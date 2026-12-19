@@ -971,16 +971,19 @@ test.describe("on Android", () => {
     );
 
     const previous = await motionIn(tab(page, "Library"));
-    const pill =
-      viewportOf(page).width < MEDIUM_MIN_WIDTH
-        ? `0.383s ${await computedEasing(page, "fast-spatial")}`
-        : GROW;
+    const isPhone = viewportOf(page).width < MEDIUM_MIN_WIDTH;
+    const grow = isPhone
+      ? `0.383s ${await computedEasing(page, "fast-spatial")}`
+      : GROW;
+    const fade = isPhone
+      ? `0.233s ${await computedEasing(page, "effects")}`
+      : GROW;
     expect(started).toContainEqual({
       tab: "History",
-      animation: `pill-grow ${pill}`,
+      animation: `pill-grow ${grow}`,
     });
     expect(started.filter(({ tab }) => tab === "Library")).toEqual([]);
-    expect(previous.transitions).toContain(pill);
+    expect(previous.transitions).toContain(fade);
   });
 
   test("only fades the sidebar's highlight", async ({ page }) => {

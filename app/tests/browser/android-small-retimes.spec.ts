@@ -188,7 +188,7 @@ test.describe("the bottom bar", { tag: "@native" }, () => {
     );
   }
 
-  test("grows the new tab's pill on the fast spatial spring and fills its icon on the effects time", async ({
+  test("grows the new tab's pill on the fast spatial spring, and fades pills and fills icons on the effects time", async ({
     page,
   }) => {
     await notePlayed(page);
@@ -211,8 +211,8 @@ test.describe("the bottom bar", { tag: "@native" }, () => {
         expect.objectContaining({
           tab: "library",
           name: "opacity",
-          ms: FAST_SPATIAL_MS,
-          easing: spring,
+          ms: EFFECTS_MS,
+          easing: effects,
         }),
       ]),
     );

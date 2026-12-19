@@ -310,7 +310,7 @@
                   data-slot="navigation-pill"
                   class={[
                     "absolute inset-none rounded-full bg-accent-soft transition-opacity expanded:hidden desktop-shell:hidden motion-navigation:duration-fade motion-navigation:ease-out",
-                    "android:motion-navigation:duration-grow android:motion-navigation:ease-emphasized android:max-medium:motion-navigation:duration-fast-spatial android:max-medium:motion-navigation:ease-fast-spatial",
+                    "android:motion-navigation:duration-grow android:motion-navigation:ease-emphasized android:max-medium:motion-navigation:duration-effects android:max-medium:motion-navigation:ease-effects",
                     look.tone,
                     !isShown && "opacity-0",
                     isArriving &&
