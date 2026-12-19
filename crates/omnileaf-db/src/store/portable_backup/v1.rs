@@ -20,14 +20,30 @@ use super::{framing, model};
 
 pub(super) const VERSION: u8 = 1;
 
+/// The most records a version 1 file holds, a limit the build that wrote them kept to.
+pub(super) const MAX_RECORDS: usize = 200_000;
+
+#[cfg(test)]
 pub(super) fn encode(data: &model::LibraryData) -> Result<Vec<u8>, Error> {
     framing::frame(VERSION, &Backup::from(data))
 }
 
-pub(super) fn decode(payload: &[u8]) -> Result<model::LibraryData, Error> {
-    let backup: Backup =
-        serde_json::from_slice(payload).map_err(|_| Error::InvalidPortableBackup)?;
-    backup.try_into()
+pub(super) fn read(source: impl std::io::Read) -> Result<model::LibraryData, Error> {
+    let payload = framing::read_payload(source)?;
+    let backup: Backup = serde_json::from_slice(&payload).map_err(|_| Error::BackupDamaged)?;
+    let data = model::LibraryData::try_from(backup)?;
+    let records = data.reading.len()
+        + data.bookmarks.len()
+        + data.categories.len()
+        + data.tags.len()
+        + data.category_members.len()
+        + data.tag_members.len()
+        + data.series_edits.len()
+        + data.preferences.tabs.len();
+    if records > MAX_RECORDS {
+        return Err(Error::BackupDamaged);
+    }
+    Ok(data)
 }
 
 #[derive(Serialize, Deserialize)]
@@ -298,11 +314,11 @@ fn required<'de, D: serde::Deserializer<'de>, T: Deserialize<'de>>(
 }
 
 fn id<T: FromStr + fmt::Display>(text: &str) -> Result<T, Error> {
-    let id: T = text.parse().map_err(|_| Error::InvalidPortableBackup)?;
+    let id: T = text.parse().map_err(|_| Error::BackupDamaged)?;
     if id.to_string() == text {
         Ok(id)
     } else {
-        Err(Error::InvalidPortableBackup)
+        Err(Error::BackupDamaged)
     }
 }
 
@@ -416,6 +432,9 @@ impl TryFrom<Backup> for model::LibraryData {
             })?,
             series_edits: ids(backup.series_edits, model::SeriesEdit::try_from)?,
             preferences: backup.preferences.try_into()?,
+            history: None,
+            removed: None,
+            folders: Vec::new(),
         })
     }
 }
@@ -619,7 +638,7 @@ impl TryFrom<Tab> for TabPlace {
             (TabKind::All, None) => StoredTab::All,
             (TabKind::NewChapters, None) => StoredTab::NewChapters,
             (TabKind::Category, Some(id)) => StoredTab::Category(id),
-            _ => return Err(Error::InvalidPortableBackup),
+            _ => return Err(Error::BackupDamaged),
         };
         Ok(Self {
             tab: stored,

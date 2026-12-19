@@ -109,6 +109,51 @@ fn latest_session(
         })
         .optional()?)
 }
+const REMOVE_SESSIONS: &str = "DELETE FROM reading_session WHERE profile = ?1";
+const RESTORE_SESSION: &str = "INSERT INTO reading_session
+    (profile, book_id, started_at_ms, ended_at_ms, utc_offset_minutes, page, page_count, first_page)
+    VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)";
+/// A reading session as a backup holds it, written back as it was.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct PastSession {
+    pub(crate) book: BookId,
+    pub(crate) started_at_ms: i64,
+    pub(crate) ended_at_ms: i64,
+    pub(crate) utc_offset_minutes: i16,
+    pub(crate) first_page: Option<u32>,
+    pub(crate) page: u32,
+    pub(crate) page_count: u32,
+}
+
+pub(crate) fn replace_sessions(
+    connection: &Connection,
+    profile: ProfileId,
+    sessions: &[PastSession],
+) -> Result<(), Error> {
+    connection.execute(REMOVE_SESSIONS, [profile.as_bytes()])?;
+    insert_sessions(connection, profile, sessions)
+}
+
+fn insert_sessions(
+    connection: &Connection,
+    profile: ProfileId,
+    sessions: &[PastSession],
+) -> Result<(), Error> {
+    let mut insert = connection.prepare(RESTORE_SESSION)?;
+    for session in sessions {
+        insert.execute((
+            profile.as_bytes(),
+            session.book.as_bytes(),
+            session.started_at_ms,
+            session.ended_at_ms,
+            session.utc_offset_minutes,
+            session.page,
+            session.page_count,
+            session.first_page,
+        ))?;
+    }
+    Ok(())
+}
 
 #[cfg(test)]
 mod tests {

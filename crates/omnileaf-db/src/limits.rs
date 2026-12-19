@@ -52,6 +52,18 @@ const fn is_bidi_control(character: char) -> bool {
     matches!(character, '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}')
 }
 
+/// Cleans text as a name and cuts it to `most` bytes at a character boundary.
+#[must_use]
+pub fn cleaned_within(text: &str, most: usize) -> String {
+    let mut cleaned = cleaned_name(text);
+    let mut end = cleaned.len().min(most);
+    while !cleaned.is_char_boundary(end) {
+        end -= 1;
+    }
+    cleaned.truncate(end);
+    cleaned.trim_end().to_owned()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

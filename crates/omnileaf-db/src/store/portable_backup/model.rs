@@ -12,10 +12,23 @@ use crate::{
     store::SeriesEdits,
 };
 
-use super::BackupCounts;
+pub(super) use crate::store::session::PastSession as Session;
 
-pub(super) const MAX_RECORDS: usize = 200_000;
+use super::{BackupCounts, v2::RecordCounts};
 
+pub(super) const MOST_READING: usize = 1_000_000;
+pub(super) const MOST_BOOKMARKS: usize = 1_000_000;
+pub(super) const MOST_SESSIONS: usize = 4_000_000;
+pub(super) const MOST_HIDDEN_FROM_HISTORY: usize = 1_000_000;
+pub(super) const MOST_CATEGORIES: usize = 10_000;
+pub(super) const MOST_TAGS: usize = 100_000;
+pub(super) const MOST_MEMBERS: usize = 2_000_000;
+pub(super) const MOST_SERIES_EDITS: usize = 100_000;
+pub(super) const MOST_REMOVED_BOOKS: usize = 1_000_000;
+pub(super) const MOST_FOLDERS: usize = 1_000;
+const MOST_UTC_OFFSET_MINUTES: i16 = 18 * 60;
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(super) struct LibraryData {
     pub(super) reading: Vec<Reading>,
     pub(super) bookmarks: Vec<Bookmark>,
@@ -25,8 +38,41 @@ pub(super) struct LibraryData {
     pub(super) tag_members: Vec<TagMember>,
     pub(super) series_edits: Vec<SeriesEdit>,
     pub(super) preferences: Preferences,
+    /// Reading history, which a version 1 file never held and so leaves as it is.
+    pub(super) history: Option<History>,
+    /// Books taken out of the library, which a version 1 file never held and so leaves as they are.
+    pub(super) removed: Option<Vec<BookId>>,
+    pub(super) folders: Vec<FolderHint>,
 }
 
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(super) struct History {
+    pub(super) sessions: Vec<Session>,
+    pub(super) hidden: Vec<HiddenBook>,
+    pub(super) cleared_at_ms: Option<i64>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) struct HiddenBook {
+    pub(super) book: BookId,
+    pub(super) hidden_at_ms: i64,
+}
+
+/// A library folder as a backup names it, by its name and where it was, never by its full path or grant.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FolderHint {
+    pub kind: FolderKind,
+    pub name: String,
+    pub place: String,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FolderKind {
+    Home,
+    Linked,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) struct Reading {
     pub(super) book: BookId,
     pub(super) position: Option<u32>,
@@ -34,37 +80,44 @@ pub(super) struct Reading {
     pub(super) read: Option<bool>,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) struct Bookmark {
     pub(super) book: BookId,
     pub(super) page: u32,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) struct Category {
     pub(super) id: CategoryId,
     pub(super) name: String,
     pub(super) order: u64,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) struct Tag {
     pub(super) id: TagId,
     pub(super) name: String,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) struct CategoryMember {
     pub(super) series: SeriesId,
     pub(super) category: CategoryId,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) struct TagMember {
     pub(super) series: SeriesId,
     pub(super) tag: TagId,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) struct SeriesEdit {
     pub(super) series: SeriesId,
     pub(super) edits: SeriesEdits,
 }
 
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(super) struct Preferences {
     pub(super) view: Option<StoredLibraryView>,
     pub(super) listing: Option<SeriesListing>,
@@ -75,39 +128,73 @@ pub(super) struct Preferences {
 
 impl LibraryData {
     pub(super) fn counts(&self) -> BackupCounts {
-        let books: BTreeSet<_> = self
-            .reading
-            .iter()
-            .map(|reading| reading.book)
-            .chain(self.bookmarks.iter().map(|bookmark| bookmark.book))
-            .collect();
-        let series: BTreeSet<_> = self
-            .category_members
-            .iter()
-            .map(|member| member.series)
-            .chain(self.tag_members.iter().map(|member| member.series))
-            .chain(self.series_edits.iter().map(|edit| edit.series))
-            .collect();
         BackupCounts {
-            books: count(books.len()),
-            series: count(series.len()),
+            books: count(self.reading.len()),
             bookmarks: count(self.bookmarks.len()),
             categories: count(self.categories.len()),
+            tags: count(self.tags.len()),
         }
     }
 
+    pub(super) fn record_counts(&self) -> RecordCounts {
+        let history = self.history.as_ref();
+        RecordCounts {
+            reading: count(self.reading.len()),
+            bookmarks: count(self.bookmarks.len()),
+            sessions: count(history.map_or(0, |history| history.sessions.len())),
+            hidden_from_history: count(history.map_or(0, |history| history.hidden.len())),
+            history_cleared: u32::from(
+                history.is_some_and(|history| history.cleared_at_ms.is_some()),
+            ),
+            categories: count(self.categories.len()),
+            tags: count(self.tags.len()),
+            category_members: count(self.category_members.len()),
+            tag_members: count(self.tag_members.len()),
+            series_edits: count(self.series_edits.len()),
+            removed_books: count(self.removed.as_ref().map_or(0, Vec::len)),
+            folders: count(self.folders.len()),
+        }
+    }
+
+    pub(super) fn newest_history_at_ms(&self) -> Option<i64> {
+        self.history
+            .iter()
+            .flat_map(|history| &history.sessions)
+            .map(|session| session.ended_at_ms)
+            .max()
+    }
+
     pub(super) fn validate(&self) -> Result<(), Error> {
-        let records = self.reading.len()
-            + self.bookmarks.len()
-            + self.categories.len()
-            + self.tags.len()
-            + self.category_members.len()
-            + self.tag_members.len()
-            + self.series_edits.len()
-            + self.preferences.tabs.len();
-        if records > MAX_RECORDS
-            || self.preferences.hidden_file_types.len() > limits::MAX_HIDDEN_FILE_TYPES
-        {
+        let history = self.history.as_ref();
+        let within_limits = [
+            (self.reading.len(), MOST_READING),
+            (self.bookmarks.len(), MOST_BOOKMARKS),
+            (
+                history.map_or(0, |history| history.sessions.len()),
+                MOST_SESSIONS,
+            ),
+            (
+                history.map_or(0, |history| history.hidden.len()),
+                MOST_HIDDEN_FROM_HISTORY,
+            ),
+            (self.categories.len(), MOST_CATEGORIES),
+            (self.tags.len(), MOST_TAGS),
+            (self.category_members.len(), MOST_MEMBERS),
+            (self.tag_members.len(), MOST_MEMBERS),
+            (self.series_edits.len(), MOST_SERIES_EDITS),
+            (
+                self.removed.as_ref().map_or(0, Vec::len),
+                MOST_REMOVED_BOOKS,
+            ),
+            (self.folders.len(), MOST_FOLDERS),
+            (
+                self.preferences.hidden_file_types.len(),
+                limits::MAX_HIDDEN_FILE_TYPES,
+            ),
+        ]
+        .into_iter()
+        .all(|(held, most)| held <= most);
+        if !within_limits {
             return Err(Error::PortableBackupTooLarge);
         }
         let categories = unique(self.categories.iter().map(|category| category.id))?;
@@ -131,6 +218,13 @@ impl LibraryData {
                 .map(|member| (member.series, member.tag)),
         )?;
         unique(self.series_edits.iter().map(|edit| edit.series))?;
+        unique(self.removed.iter().flatten())?;
+        if let Some(history) = history {
+            history.validate()?;
+        }
+        if !self.folders.iter().all(FolderHint::is_valid) {
+            return Err(Error::BackupDamaged);
+        }
         let is_valid = self
             .categories
             .iter()
@@ -153,9 +247,39 @@ impl LibraryData {
             })
             && self.series_edits.iter().all(SeriesEdit::is_valid);
         if !is_valid {
-            return Err(Error::InvalidPortableBackup);
+            return Err(Error::BackupDamaged);
         }
         self.preferences.validate(&categories)
+    }
+}
+
+impl History {
+    fn validate(&self) -> Result<(), Error> {
+        unique(self.hidden.iter().map(|hidden| hidden.book))?;
+        let is_valid = self.sessions.iter().all(Session::is_valid)
+            && self.hidden.iter().all(|hidden| hidden.hidden_at_ms >= 0)
+            && self.cleared_at_ms.is_none_or(|cleared| cleared >= 0);
+        if is_valid {
+            Ok(())
+        } else {
+            Err(Error::BackupDamaged)
+        }
+    }
+}
+
+impl Session {
+    fn is_valid(&self) -> bool {
+        self.started_at_ms >= 0
+            && self.ended_at_ms >= self.started_at_ms
+            && (-MOST_UTC_OFFSET_MINUTES..=MOST_UTC_OFFSET_MINUTES)
+                .contains(&self.utc_offset_minutes)
+            && self.page < self.page_count
+    }
+}
+
+impl FolderHint {
+    fn is_valid(&self) -> bool {
+        is_clean_name(&self.name) && (self.place.is_empty() || is_clean_name(&self.place))
     }
 }
 
@@ -184,7 +308,7 @@ impl Preferences {
             || !has_valid_tabs
             || !self.hidden_file_types.iter().all(|text| is_file_type(text))
         {
-            return Err(Error::InvalidPortableBackup);
+            return Err(Error::BackupDamaged);
         }
         unique(self.tabs.iter().map(|place| match &place.tab {
             StoredTab::All => (0, ""),
@@ -204,7 +328,7 @@ fn unique<T: Ord>(values: impl Iterator<Item = T>) -> Result<BTreeSet<T>, Error>
     let mut seen = BTreeSet::new();
     for value in values {
         if !seen.insert(value) {
-            return Err(Error::InvalidPortableBackup);
+            return Err(Error::BackupDamaged);
         }
     }
     Ok(seen)

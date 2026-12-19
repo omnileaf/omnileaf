@@ -7,20 +7,22 @@ use crate::{
     Error,
     adult_content::set_adult_content,
     hidden_file_types::hide_file_type,
+    history::replace_hidden_history,
     library_listing::set_library_listing,
     library_tabs::set_library_tabs,
     library_view::set_library_view,
     store::{
-        BookmarkKey, Key, LabelKey, LatestKey, MaximumKey, SeriesEditKey,
+        BookmarkKey, Key, LabelKey, LatestKey, MaximumKey, RemovalKey, SeriesEditKey,
         key::{Address, read_inheritance_address},
-        local::LocalReplica,
+        local::{LocalReplica, current_profile},
         register,
         series_edit::{encode_people_keeping_unread, encode_tags},
+        session::replace_sessions,
         writer::book_halves,
     },
 };
 
-use super::model::{LibraryData, Preferences};
+use super::model::{History, LibraryData, Preferences};
 
 const CLEAR_PREFERENCES: &str = "DELETE FROM library_view;
     DELETE FROM library_listing;
@@ -35,10 +37,10 @@ const CLEARED_AT_ONCE: usize = 10_000;
 
 type RegisterKey = (Vec<u8>, String, Vec<u8>, String);
 
-pub(super) fn clear_registers(connection: &Connection) -> Result<(), Error> {
+pub(super) fn clear_registers(connection: &Connection, clears_removals: bool) -> Result<(), Error> {
     let mut after: RegisterKey = (Vec::new(), String::new(), Vec::new(), String::new());
     loop {
-        let (remove, read) = portable_addresses(connection, &mut after)?;
+        let (remove, read) = portable_addresses(connection, &mut after, clears_removals)?;
         for address in remove {
             register::remove(connection, &address)?;
         }
@@ -51,6 +53,7 @@ pub(super) fn clear_registers(connection: &Connection) -> Result<(), Error> {
 fn portable_addresses(
     connection: &Connection,
     after: &mut RegisterKey,
+    clears_removals: bool,
 ) -> Result<(Vec<Address>, usize), Error> {
     let profile = ProfileId::default_profile();
     let mut statement = connection.prepare_cached(PORTABLE_REGISTERS)?;
@@ -73,10 +76,10 @@ fn portable_addresses(
         let field: String = row.get(3)?;
         *after = (scope.to_vec(), entity.clone(), id.to_vec(), field.clone());
         if &scope == profile.as_bytes() && entity == "book" && field == "read.inherited" {
-            let book = BookId::try_from(id.as_slice()).map_err(|_| Error::InvalidPortableBackup)?;
+            let book = BookId::try_from(id.as_slice()).map_err(|_| Error::BackupDamaged)?;
             remove.push(read_inheritance_address(profile, book));
         } else if let Ok(Some(key)) = Key::stored(&entity, &id, &field)
-            && !matches!(key, Key::Removal(_))
+            && (clears_removals || !matches!(key, Key::Removal(_)))
         {
             let address = key.address(profile);
             if address.profile.as_bytes() == &scope {
@@ -166,6 +169,9 @@ pub(super) fn write_registers(
             set(SeriesEditKey::Adult(series).into(), Value::Bool(true))?;
         }
     }
+    for &book in data.removed.iter().flatten() {
+        set(RemovalKey::Removed(book).into(), Value::Bool(true))?;
+    }
     local.save(transaction)
 }
 
@@ -201,7 +207,7 @@ fn write_reading(
         }
     }
     for (book, mark) in marks {
-        let book = BookId::try_from(book.as_slice()).map_err(|_| Error::InvalidPortableBackup)?;
+        let book = BookId::try_from(book.as_slice()).map_err(|_| Error::BackupDamaged)?;
         let key = LatestKey::BookRead(book).into();
         set(key, latest, mark.map_or(Value::Null, Value::Bool))?;
     }
@@ -238,4 +244,18 @@ pub(super) fn write_preferences(
         hide_file_type(transaction, file_type)?;
     }
     set_library_tabs(transaction, &preferences.tabs)
+}
+
+pub(super) fn replace_history(
+    transaction: &Transaction<'_>,
+    history: &History,
+) -> Result<(), Error> {
+    let profile = current_profile(transaction)?;
+    replace_sessions(transaction, profile, &history.sessions)?;
+    let hidden: Vec<_> = history
+        .hidden
+        .iter()
+        .map(|hidden| (hidden.book, hidden.hidden_at_ms))
+        .collect();
+    replace_hidden_history(transaction, &hidden, history.cleared_at_ms)
 }

@@ -2,10 +2,9 @@ use omnileaf_sync_proto::{BookId, SeriesId};
 use rusqlite::Connection;
 
 use super::{
-    framing::{HEADER_BYTES, MAGIC},
-    model::{self, MAX_RECORDS},
-    restore,
-    v1::{self, VERSION},
+    framing::{HEADER_BYTES, MAGIC, MAX_LIBRARY_BACKUP_BYTES},
+    model, restore,
+    v1::{self, MAX_RECORDS, VERSION},
     *,
 };
 use crate::{Database, limits, scratch::ScratchLibrary, store::Clock};
@@ -23,9 +22,31 @@ async fn an_empty_library_exports_a_valid_backup() {
     let folder = ScratchLibrary::new("portable");
     let store = Store::new(Database::open(&folder.config).unwrap(), TestClock);
 
-    let bytes = store.export_backup().await.unwrap();
+    let bytes = version_one(&store).await;
 
     assert!(PortableBackup::parse(&bytes).is_ok());
+}
+
+fn making() -> BackupMaking {
+    BackupMaking {
+        app_version: "0.1.0".into(),
+        device: "Sample Phone".into(),
+        made_at_ms: 1_790_000_000_000,
+        utc_offset_minutes: 0,
+        tells_counts: true,
+    }
+}
+
+/// Exports in the version 1 format, so these tests keep checking the version 1 reader against the library.
+pub(super) async fn version_one(store: &Store) -> Vec<u8> {
+    store
+        .database()
+        .read(|connection| {
+            let profile = require_default_profile(connection)?;
+            v1::encode(&export::read(connection, profile)?)
+        })
+        .await
+        .unwrap()
 }
 
 fn store_on(folder: &ScratchLibrary) -> Store {
@@ -46,27 +67,32 @@ fn book(byte: u8) -> BookId {
 #[tokio::test]
 async fn rejects_future_truncated_corrupt_and_oversized_backups() {
     let folder = ScratchLibrary::new("portable-corrupt");
-    let mut bytes = store_on(&folder).export_backup().await.unwrap();
+    let mut bytes = version_one(&store_on(&folder)).await;
 
     assert!(matches!(
         PortableBackup::parse(&bytes[..bytes.len() - 1]),
-        Err(Error::InvalidPortableBackup)
+        Err(Error::BackupDamaged)
     ));
-    bytes[MAGIC.len()] += 1;
+    bytes[MAGIC.len()] = 3;
     assert!(matches!(
         PortableBackup::parse(&bytes),
-        Err(Error::PortableBackupVersion { version: 2 })
+        Err(Error::BackupFromNewerApp { format: 3 })
     ));
     bytes[MAGIC.len()] = VERSION;
     let last_byte = bytes.last_mut().unwrap();
     *last_byte ^= 1;
     assert!(matches!(
         PortableBackup::parse(&bytes),
-        Err(Error::InvalidPortableBackup)
+        Err(Error::BackupDamaged)
     ));
     assert!(matches!(
         PortableBackup::parse(&vec![0; MAX_LIBRARY_BACKUP_BYTES + 1]),
-        Err(Error::PortableBackupTooLarge)
+        Err(Error::NotABackup)
+    ));
+    let oversized = [MAGIC, &[VERSION], &vec![b' '; MAX_LIBRARY_BACKUP_BYTES]].concat();
+    assert!(matches!(
+        PortableBackup::parse(&oversized),
+        Err(Error::BackupDamaged)
     ));
 }
 
@@ -74,7 +100,7 @@ async fn rejects_future_truncated_corrupt_and_oversized_backups() {
 async fn checksum_valid_documents_with_unknown_fields_or_wrong_ids_are_rejected() {
     let folder = ScratchLibrary::new("portable-invalid");
     let store = store_on(&folder);
-    let bytes = store.export_backup().await.unwrap();
+    let bytes = version_one(&store).await;
     let json_start = HEADER_BYTES;
     let mut json: serde_json::Value = serde_json::from_slice(&bytes[json_start..]).unwrap();
     json["reading"] = serde_json::json!([{
@@ -91,7 +117,7 @@ async fn checksum_valid_documents_with_unknown_fields_or_wrong_ids_are_rejected(
 
     assert!(matches!(
         PortableBackup::parse(&forged),
-        Err(Error::InvalidPortableBackup)
+        Err(Error::BackupDamaged)
     ));
 
     json["reading"] = serde_json::json!([]);
@@ -107,9 +133,9 @@ async fn checksum_valid_documents_with_unknown_fields_or_wrong_ids_are_rejected(
 
     assert!(matches!(
         PortableBackup::parse(&forged),
-        Err(Error::InvalidPortableBackup)
+        Err(Error::BackupDamaged)
     ));
-    assert_eq!(store.export_backup().await.unwrap(), bytes);
+    assert_eq!(version_one(&store).await, bytes);
 }
 
 #[tokio::test]
@@ -182,21 +208,21 @@ async fn replaces_supported_state_and_keeps_the_destination_node() {
             .unwrap()
     };
     let destination_node = node();
-    let bytes = original.export_backup().await.unwrap();
+    let bytes = version_one(&original).await;
     let preview = PortableBackup::parse(&bytes).unwrap();
     assert_eq!(
-        preview.counts(),
+        preview.summary().counts,
         BackupCounts {
             books: 1,
-            series: 1,
             bookmarks: 1,
-            categories: 1
+            categories: 1,
+            tags: 1,
         }
     );
 
     restored.restore_backup(preview).await.unwrap();
 
-    assert_eq!(restored.export_backup().await.unwrap(), bytes);
+    assert_eq!(version_one(&restored).await, bytes);
     assert_eq!(node(), destination_node);
 }
 
@@ -215,8 +241,8 @@ async fn rolls_back_replacement_on_a_late_write_failure_and_can_retry() {
         .write(|writer| writer.set_read(book(42), true))
         .await
         .unwrap();
-    let before = restored.export_backup().await.unwrap();
-    let incoming = original.export_backup().await.unwrap();
+    let before = version_one(&restored).await;
+    let incoming = version_one(&original).await;
     let connection = Connection::open(&target.config.path).unwrap();
     connection
         .execute_batch(
@@ -231,7 +257,7 @@ async fn rolls_back_replacement_on_a_late_write_failure_and_can_retry() {
             .await
             .is_err()
     );
-    assert_eq!(restored.export_backup().await.unwrap(), before);
+    assert_eq!(version_one(&restored).await, before);
 
     connection
         .execute_batch("DROP TRIGGER refuse_import")
@@ -240,14 +266,14 @@ async fn rolls_back_replacement_on_a_late_write_failure_and_can_retry() {
         .restore_backup(PortableBackup::parse(&incoming).unwrap())
         .await
         .unwrap();
-    assert_eq!(restored.export_backup().await.unwrap(), incoming);
+    assert_eq!(version_one(&restored).await, incoming);
 }
 
 #[tokio::test]
 async fn confines_personal_restore_to_the_default_profile() {
     let folder = ScratchLibrary::new("portable-profile");
     let store = store_on(&folder);
-    let bytes = store.export_backup().await.unwrap();
+    let bytes = version_one(&store).await;
     let another: ProfileId = "0b5e1a3c-7d2f-8a4b-9c6d-1e2f3a4b5c6d".parse().unwrap();
     store.switch_profile(another).await.unwrap();
     store
@@ -256,7 +282,7 @@ async fn confines_personal_restore_to_the_default_profile() {
         .unwrap();
 
     assert!(matches!(
-        store.export_backup().await,
+        store.export_backup(making(), Vec::new()).await,
         Err(Error::PortableBackupProfile)
     ));
     assert!(matches!(
@@ -325,7 +351,7 @@ async fn refuses_files_that_are_not_backups_or_hold_invalid_records() {
         .write(|tx| crate::hidden_file_types::hide_file_type(tx, "rar"))
         .await
         .unwrap();
-    let before = store.export_backup().await.unwrap();
+    let before = version_one(&store).await;
     let valid: serde_json::Value = serde_json::from_slice(&before[HEADER_BYTES..]).unwrap();
     let category = valid["categories"][0].clone();
     let other_name = valid["categories"][1]["name"].as_str().unwrap().to_owned();
@@ -343,6 +369,13 @@ async fn refuses_files_that_are_not_backups_or_hold_invalid_records() {
     for (case, bytes) in [
         ("not a backup", b"%PDF-1.7 not a backup".to_vec()),
         ("empty", Vec::new()),
+    ] {
+        assert!(
+            matches!(PortableBackup::parse(&bytes), Err(Error::NotABackup)),
+            "{case}"
+        );
+    }
+    for (case, bytes) in [
         (
             "dangling label",
             forged(&valid, |json| json["categories"] = serde_json::json!([])),
@@ -390,24 +423,21 @@ async fn refuses_files_that_are_not_backups_or_hold_invalid_records() {
         ),
     ] {
         assert!(
-            matches!(
-                PortableBackup::parse(&bytes),
-                Err(Error::InvalidPortableBackup)
-            ),
+            matches!(PortableBackup::parse(&bytes), Err(Error::BackupDamaged)),
             "{case}"
         );
     }
     assert!(matches!(
         PortableBackup::parse(&too_many),
-        Err(Error::PortableBackupTooLarge)
+        Err(Error::BackupDamaged)
     ));
-    assert_eq!(store.export_backup().await.unwrap(), before);
+    assert_eq!(version_one(&store).await, before);
 }
 
 #[tokio::test]
 async fn version_one_refuses_any_field_it_does_not_define_and_other_versions_are_refused() {
     let folder = ScratchLibrary::new("portable-format-rule");
-    let bytes = store_on(&folder).export_backup().await.unwrap();
+    let bytes = version_one(&store_on(&folder)).await;
     let valid: serde_json::Value = serde_json::from_slice(&bytes[HEADER_BYTES..]).unwrap();
     let added_view_field = forged(&valid, |json| {
         json["preferences"]["view"] = serde_json::json!({ "added_later": true });
@@ -434,15 +464,20 @@ async fn version_one_refuses_any_field_it_does_not_define_and_other_versions_are
     ] {
         assert!(matches!(
             PortableBackup::parse(&refused),
-            Err(Error::InvalidPortableBackup)
+            Err(Error::BackupDamaged)
         ));
     }
-    for version in [0, VERSION + 1, u8::MAX] {
-        let mut other = bytes.clone();
+    let mut other = bytes.clone();
+    other[MAGIC.len()] = 0;
+    assert!(matches!(
+        PortableBackup::parse(&other),
+        Err(Error::BackupDamaged)
+    ));
+    for version in [3, u8::MAX] {
         other[MAGIC.len()] = version;
         assert!(matches!(
             PortableBackup::parse(&other),
-            Err(Error::PortableBackupVersion { version: refused }) if refused == version
+            Err(Error::BackupFromNewerApp { format }) if format == version
         ));
     }
 }
@@ -480,7 +515,7 @@ async fn restore_keeps_the_destination_folder_links() {
     };
     let linked = links();
 
-    let incoming = store_on(&source).export_backup().await.unwrap();
+    let incoming = version_one(&store_on(&source)).await;
     restored
         .restore_backup(PortableBackup::parse(&incoming).unwrap())
         .await
@@ -521,6 +556,9 @@ fn limit_sized(from_book: u32, page: u32) -> model::LibraryData {
             tabs: Vec::new(),
             hidden_file_types: Vec::new(),
         },
+        history: None,
+        removed: None,
+        folders: Vec::new(),
     }
 }
 
@@ -532,12 +570,12 @@ async fn restores_a_backup_at_the_record_limit() {
 
     let backup = PortableBackup::parse(&bytes).unwrap();
     assert_eq!(
-        backup.counts().books,
+        backup.summary().counts.books,
         u32::try_from(MAX_RECORDS / 2).unwrap()
     );
     restored.restore_backup(backup).await.unwrap();
 
-    assert_eq!(restored.export_backup().await.unwrap(), bytes);
+    assert_eq!(version_one(&restored).await, bytes);
 }
 
 #[tokio::test]
@@ -556,7 +594,7 @@ async fn restores_a_limit_sized_backup_over_a_limit_sized_library() {
         .await
         .unwrap();
 
-    assert_eq!(restored.export_backup().await.unwrap(), second);
+    assert_eq!(version_one(&restored).await, second);
 }
 
 #[tokio::test]
@@ -619,7 +657,7 @@ async fn the_library_refuses_only_names_and_text_too_long_for_a_backup() {
     .await
     .unwrap();
 
-    assert!(PortableBackup::parse(&store.export_backup().await.unwrap()).is_ok());
+    assert!(PortableBackup::parse(&version_one(&store).await).is_ok());
 }
 
 #[tokio::test]
@@ -704,7 +742,7 @@ async fn a_library_an_older_build_stored_with_control_characters_exports_and_res
         .await
         .unwrap();
 
-    let bytes = original.export_backup().await.unwrap();
+    let bytes = version_one(&original).await;
     let restored = store_on(&target);
     restored
         .restore_backup(PortableBackup::parse(&bytes).unwrap())

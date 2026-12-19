@@ -6,11 +6,17 @@ use crate::{catalog::RootId, store::Key};
 
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
-    #[error("read the library backup: invalid contents")]
-    InvalidPortableBackup,
-    #[error("read library backup version {version}, which this build does not support")]
-    PortableBackupVersion { version: u8 },
-    #[error("the library backup exceeds its size limit")]
+    #[error("read a file that is not a library backup")]
+    NotABackup,
+    #[error("read a library backup that is damaged or cut short")]
+    BackupDamaged,
+    #[error("read library backup format {format}, which a newer build wrote")]
+    BackupFromNewerApp { format: u8 },
+    #[error("read the library backup file")]
+    BackupRead(#[source] io::Error),
+    #[error("write the library backup file")]
+    BackupWrite(#[source] io::Error),
+    #[error("the library holds more of one kind of record than a backup may")]
     PortableBackupTooLarge,
     #[error("use the default library profile for portable backup")]
     PortableBackupProfile,

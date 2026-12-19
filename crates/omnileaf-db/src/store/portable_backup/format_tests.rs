@@ -1,0 +1,516 @@
+use omnileaf_sync_proto::ProfileId;
+use rusqlite::{Connection, types::Value};
+
+use super::{
+    model::{FolderHint, FolderKind, LibraryData, SeriesEdit},
+    sample::{BOOKS_PER_SERIES, book, invented_library, seed_catalogue, series},
+    v2::{self, test_stream},
+    *,
+};
+use crate::{
+    Database,
+    adult_content::{AdultTreatment, StoredAdultContent, set_adult_content},
+    catalog::{AndroidTree, NewRoot, RootKind, RootLocator, TreeUri, add_root},
+    scratch::ScratchLibrary,
+    store::{Clock, SeriesEdits},
+};
+
+struct FixedClock;
+
+impl Clock for FixedClock {
+    fn now_unix_ms(&self) -> u64 {
+        1_790_000_000_000
+    }
+}
+
+fn store_on(folder: &ScratchLibrary) -> Store {
+    Store::new(Database::open(&folder.config).unwrap(), FixedClock)
+}
+
+fn making(tells_counts: bool) -> BackupMaking {
+    BackupMaking {
+        app_version: "0.1.0".into(),
+        device: "Sample Phone".into(),
+        made_at_ms: 1_790_000_000_000,
+        utc_offset_minutes: 60,
+        tells_counts,
+    }
+}
+
+fn written(data: &LibraryData, tells_counts: bool) -> Vec<u8> {
+    let header = header(&making(tells_counts), ProfileId::default_profile(), data);
+    v2::write(data, &header, Vec::new()).unwrap()
+}
+
+async fn exported(store: &Store, tells_counts: bool) -> Vec<u8> {
+    store
+        .export_backup(making(tells_counts), Vec::new())
+        .await
+        .unwrap()
+}
+
+async fn restored(store: &Store, data: &LibraryData) {
+    store
+        .restore_backup(PortableBackup::parse(&written(data, true)).unwrap())
+        .await
+        .unwrap();
+}
+
+fn every_table(path: &std::path::Path) -> Vec<(String, Vec<Vec<Value>>)> {
+    let connection = Connection::open(path).unwrap();
+    let names: Vec<String> = connection
+        .prepare("SELECT name FROM sqlite_schema WHERE type = 'table' ORDER BY name")
+        .unwrap()
+        .query_map([], |row| row.get(0))
+        .unwrap()
+        .collect::<Result<_, _>>()
+        .unwrap();
+    let mut tables = vec![(
+        "schema".to_owned(),
+        connection
+            .prepare("SELECT type, name, tbl_name, sql FROM sqlite_schema ORDER BY type, name")
+            .unwrap()
+            .query_map([], |row| {
+                (0..4)
+                    .map(|column| row.get(column))
+                    .collect::<Result<_, _>>()
+            })
+            .unwrap()
+            .collect::<Result<_, _>>()
+            .unwrap(),
+    )];
+    for name in names {
+        let mut statement = connection
+            .prepare(&format!("SELECT * FROM \"{name}\""))
+            .unwrap();
+        let columns = statement.column_count();
+        let mut rows: Vec<Vec<Value>> = statement
+            .query_map([], |row| {
+                (0..columns).map(|column| row.get(column)).collect()
+            })
+            .unwrap()
+            .collect::<Result<_, _>>()
+            .unwrap();
+        rows.sort_by_key(|row| format!("{row:?}"));
+        tables.push((name, rows));
+    }
+    tables
+}
+
+#[test]
+fn every_kind_of_record_reads_back_as_it_was_written() {
+    let data = invented_library(300);
+    let history = data.history.as_ref().unwrap();
+    assert!(history.sessions.len() > 300);
+    assert!(!history.hidden.is_empty());
+    assert!(!data.removed.as_ref().unwrap().is_empty());
+    assert!(!data.series_edits.is_empty());
+    assert!(!data.bookmarks.is_empty());
+
+    let backup = PortableBackup::parse(&written(&data, true)).unwrap();
+
+    assert_eq!(backup.data, data);
+    let header = backup.header.unwrap();
+    assert_eq!(header.device, "Sample Phone");
+    assert_eq!(header.app_version, "0.1.0");
+    assert_eq!(header.made_at_ms, 1_790_000_000_000);
+    assert_eq!(header.utc_offset_minutes, 60);
+    assert_eq!(header.level, v2::LEVEL);
+    assert_eq!(header.counts, Some(data.record_counts()));
+}
+
+#[tokio::test]
+async fn a_generated_library_comes_back_whole_through_a_restore() {
+    let data = invented_library(200);
+    let folder = ScratchLibrary::new("portable-v2-round-trip");
+    let store = store_on(&folder);
+
+    restored(&store, &data).await;
+
+    let mut found = PortableBackup::parse(&exported(&store, true).await)
+        .unwrap()
+        .data;
+    assert!(found.folders.is_empty());
+    found.folders.clone_from(&data.folders);
+    assert_eq!(found, data);
+}
+
+#[tokio::test]
+async fn names_each_folder_by_its_name_and_place_never_its_path() {
+    let folder = ScratchLibrary::new("portable-v2-folders");
+    let store = store_on(&folder);
+    store
+        .database()
+        .write(|transaction| {
+            let tree = AndroidTree::new(
+                TreeUri::parse(
+                    "content://com.android.externalstorage.documents/tree/primary%3ASample%20Comics"
+                        .to_owned(),
+                )?,
+                "Sample Comics".to_owned(),
+                "Internal storage".to_owned(),
+            )?;
+            for (kind, locator) in [
+                (
+                    RootKind::Home,
+                    RootLocator::Path("/home/sample-person/Omnileaf".into()),
+                ),
+                (RootKind::Linked, RootLocator::AndroidTree(tree)),
+            ] {
+                add_root(
+                    transaction,
+                    &NewRoot {
+                        kind,
+                        locator,
+                        added_at_ms: 1,
+                    },
+                )?;
+            }
+            Ok(())
+        })
+        .await
+        .unwrap();
+
+    let bytes = exported(&store, true).await;
+
+    assert_eq!(
+        PortableBackup::parse(&bytes).unwrap().folders(),
+        [
+            FolderHint {
+                kind: FolderKind::Home,
+                name: "Omnileaf".into(),
+                place: String::new(),
+            },
+            FolderHint {
+                kind: FolderKind::Linked,
+                name: "Sample Comics".into(),
+                place: "Internal storage".into(),
+            },
+        ]
+    );
+    let records = test_stream::records_of(&bytes);
+    for private in [&b"sample-person"[..], b"content://", b"primary"] {
+        assert!(
+            !records
+                .windows(private.len())
+                .any(|window| window == private)
+        );
+    }
+}
+
+#[test]
+fn the_summary_tells_when_where_and_how_much_without_restoring() {
+    let data = invented_library(100);
+
+    let summary = PortableBackup::parse(&written(&data, false))
+        .unwrap()
+        .summary();
+
+    assert_eq!(
+        summary.counts,
+        BackupCounts {
+            books: u32::try_from(data.reading.len()).unwrap(),
+            bookmarks: u32::try_from(data.bookmarks.len()).unwrap(),
+            categories: 12,
+            tags: 14,
+        }
+    );
+    let newest = data
+        .history
+        .as_ref()
+        .unwrap()
+        .sessions
+        .iter()
+        .map(|session| session.ended_at_ms)
+        .max();
+    assert_eq!(summary.newest_history_at_ms, newest);
+    let header = summary.header.unwrap();
+    assert_eq!(
+        (header.made_at_ms, header.device.as_str(), header.counts),
+        (1_790_000_000_000, "Sample Phone", None)
+    );
+}
+
+#[test]
+fn the_header_reads_alone_and_holds_no_name_and_counts_only_when_told() {
+    let data = invented_library(50);
+    let names: Vec<&str> = data
+        .categories
+        .iter()
+        .map(|category| category.name.as_str())
+        .chain(data.tags.iter().map(|tag| tag.name.as_str()))
+        .chain(
+            data.series_edits
+                .iter()
+                .filter_map(|edit| edit.edits.title.as_deref()),
+        )
+        .chain(data.folders.iter().map(|folder| folder.name.as_str()))
+        .collect();
+
+    for tells_counts in [false, true] {
+        let bytes = written(&data, tells_counts);
+        let records = test_stream::records_of(&bytes);
+        let header_record = test_stream::bodies(&records).remove(0).1;
+        for name in &names {
+            assert!(
+                !header_record
+                    .windows(name.len())
+                    .any(|window| window == name.as_bytes()),
+                "{name}"
+            );
+        }
+        let alone = read_backup_header(&bytes[..]).unwrap().unwrap();
+        assert_eq!(alone.counts.is_some(), tells_counts);
+        assert_eq!(
+            alone,
+            PortableBackup::parse(&bytes).unwrap().header.unwrap()
+        );
+        if !tells_counts {
+            assert_eq!(header_record.last(), Some(&0));
+        }
+    }
+}
+
+#[tokio::test]
+async fn hidden_and_adult_data_are_in_every_backup_whatever_the_display_settings() {
+    let folder = ScratchLibrary::new("portable-v2-adult");
+    let store = store_on(&folder);
+    let mut data = invented_library(20);
+    let adult = series(0);
+    data.series_edits.retain(|edit| edit.series != adult);
+    data.series_edits.push(SeriesEdit {
+        series: adult,
+        edits: SeriesEdits {
+            is_adult: true,
+            ..SeriesEdits::default()
+        },
+    });
+    data.series_edits.sort_by_key(|edit| edit.series);
+    restored(&store, &data).await;
+    store
+        .database()
+        .write(|transaction| {
+            set_adult_content(
+                transaction,
+                &StoredAdultContent {
+                    treatment: AdultTreatment::Hide,
+                    counts_age_ratings: true,
+                },
+            )
+        })
+        .await
+        .unwrap();
+
+    let found = PortableBackup::parse(&exported(&store, false).await)
+        .unwrap()
+        .data;
+
+    assert!(
+        found
+            .series_edits
+            .iter()
+            .any(|edit| edit.series == adult && edit.edits.is_adult)
+    );
+    let history = found.history.unwrap();
+    assert_eq!(history.hidden, data.history.as_ref().unwrap().hidden);
+    assert!(
+        history
+            .sessions
+            .iter()
+            .any(|session| (0..BOOKS_PER_SERIES).any(|number| session.book == book(0, number)))
+    );
+}
+
+#[tokio::test]
+async fn a_restore_that_fails_at_its_last_write_leaves_every_table_as_it_was() {
+    let folder = ScratchLibrary::new("portable-v2-rollback");
+    let store = store_on(&folder);
+    seed_catalogue(&store, 30).await.unwrap();
+    restored(&store, &invented_library(20)).await;
+    let before = every_table(&folder.config.path);
+    Connection::open(&folder.config.path)
+        .unwrap()
+        .execute_batch(
+            "CREATE TRIGGER refuse_restore BEFORE INSERT ON hidden_file_type
+            BEGIN SELECT RAISE(ABORT, 'test write failure'); END",
+        )
+        .unwrap();
+    let mut after_trigger = every_table(&folder.config.path);
+
+    assert!(
+        store
+            .restore_backup(PortableBackup::parse(&written(&invented_library(30), true)).unwrap())
+            .await
+            .is_err()
+    );
+
+    let mut now = every_table(&folder.config.path);
+    for tables in [&mut after_trigger, &mut now] {
+        tables.retain(|(name, _)| name != "schema");
+    }
+    assert_eq!(now, after_trigger);
+    assert_eq!(
+        now,
+        before
+            .into_iter()
+            .filter(|(name, _)| name != "schema")
+            .collect::<Vec<_>>()
+    );
+}
+
+fn assert_refused(bytes: &[u8], expected: fn(&Error) -> bool, case: &str) {
+    match PortableBackup::parse(bytes) {
+        Ok(_) => panic!("{case}: read as a backup"),
+        Err(error) => assert!(expected(&error), "{case}: {error:?}"),
+    }
+}
+
+const fn is_not_a_backup(error: &Error) -> bool {
+    matches!(error, Error::NotABackup)
+}
+
+const fn is_damaged(error: &Error) -> bool {
+    matches!(error, Error::BackupDamaged)
+}
+
+const fn is_newer(error: &Error) -> bool {
+    matches!(error, Error::BackupFromNewerApp { .. })
+}
+
+#[test]
+fn tells_a_file_that_is_not_a_backup_from_a_damaged_one_and_one_from_a_newer_app() {
+    let data = invented_library(5);
+    let bytes = written(&data, true);
+    let records = test_stream::records_of(&bytes);
+    let bodies = test_stream::bodies(&records);
+    let rewritten = |edit: &dyn Fn(&mut Records)| {
+        let mut changed = bodies.clone();
+        edit(&mut changed);
+        test_stream::file_of(&test_stream::sealed(&changed))
+    };
+    let with = |at: usize, value: u8| {
+        let mut changed = bytes.clone();
+        changed[at] = value;
+        changed
+    };
+    let format_at = MAGIC_LENGTH;
+
+    for (case, file) in [
+        ("empty", Vec::new()),
+        (
+            "another kind of file",
+            b"%PDF-1.7 not a backup at all".to_vec(),
+        ),
+        ("a different start", b"OMNILEAF-BACKUQ\0\x02\0\x01".to_vec()),
+        ("one stray byte", vec![b'X']),
+    ] {
+        assert_refused(&file, is_not_a_backup, case);
+    }
+    for (case, file) in [
+        ("its start cut short", bytes[..8].to_vec()),
+        ("cut before its format", bytes[..MAGIC_LENGTH].to_vec()),
+        ("format zero", with(format_at, 0)),
+        ("a byte flipped inside", {
+            let mut changed = bytes.clone();
+            let middle = bytes.len() / 2;
+            changed[middle] ^= 0x10;
+            changed
+        }),
+        (
+            "a byte added after its end",
+            [bytes.as_slice(), &[0]].concat(),
+        ),
+        (
+            "a second frame after its end",
+            [bytes.as_slice(), &bytes[format_at + 3..]].concat(),
+        ),
+        (
+            "a record changed under its hash",
+            test_stream::file_of(&{
+                let mut changed = records.clone();
+                let at = records.len() / 2;
+                changed[at] ^= 1;
+                changed
+            }),
+        ),
+        (
+            "a record dropped",
+            rewritten(&|records| {
+                records.remove(2);
+            }),
+        ),
+        (
+            "records out of order",
+            rewritten(&|records| {
+                let last = records.len() - 2;
+                records.swap(1, last);
+            }),
+        ),
+        (
+            "an unknown kind",
+            rewritten(&|records| records.insert(1, (0x12, vec![1, 2, 3]))),
+        ),
+        (
+            "a second header",
+            rewritten(&|records| {
+                let header = records[0].clone();
+                records.insert(1, header);
+            }),
+        ),
+        (
+            "no preferences",
+            rewritten(&|records| {
+                records.pop();
+            }),
+        ),
+        (
+            "a body longer than its record",
+            rewritten(&|records| records[1].1.push(0)),
+        ),
+    ] {
+        assert_refused(&file, is_damaged, case);
+    }
+    for (case, file) in [
+        ("format three", with(format_at, 3)),
+        ("the last format a byte holds", with(format_at, u8::MAX)),
+        ("a password", with(format_at + 1, 1)),
+        ("another codec", with(format_at + 2, 2)),
+    ] {
+        assert_refused(&file, is_newer, case);
+    }
+}
+
+#[tokio::test]
+async fn a_file_cut_at_any_point_is_damaged_and_changes_nothing() {
+    let folder = ScratchLibrary::new("portable-v2-cut");
+    let store = store_on(&folder);
+    restored(&store, &invented_library(4)).await;
+    let before = every_table(&folder.config.path);
+    let bytes = written(&invented_library(3), true);
+    let records = test_stream::records_of(&bytes);
+    let mut boundaries = vec![0];
+    let mut middles = Vec::new();
+    for (kind, body) in test_stream::bodies(&records) {
+        let start = *boundaries.last().unwrap();
+        let length = test_stream::record_length(kind, &body);
+        middles.push(start + length / 2);
+        boundaries.push(start + length);
+    }
+    let end_starts = *boundaries.last().unwrap();
+    assert!(records.len() - end_starts > blake3::OUT_LEN);
+    middles.push(end_starts + (records.len() - end_starts) / 2);
+    boundaries.push(records.len() - 1);
+
+    for cut in boundaries.iter().chain(&middles) {
+        let file = test_stream::file_of(&records[..*cut]);
+        assert_refused(&file, is_damaged, &format!("records cut at {cut}"));
+    }
+    for cut in 1..bytes.len() {
+        assert_refused(&bytes[..cut], is_damaged, &format!("file cut at {cut}"));
+    }
+    assert_eq!(every_table(&folder.config.path), before);
+}
+
+const MAGIC_LENGTH: usize = 16;
+
+type Records = Vec<(u8, Vec<u8>)>;
