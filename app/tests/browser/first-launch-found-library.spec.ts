@@ -209,6 +209,24 @@ for (const platform of ["android", "linux"] as const) {
       });
     }
   });
+
+  test.describe(`a library already in the home folder, uncounted while 18+ series are left out, on ${platform}`, () => {
+    testOnlyInItsWebview(platform);
+    test.use({
+      backend: {
+        ...homeOn(platform),
+        foundLibrary: () => ({ ...FOUND, series: null, books: null }),
+      },
+    });
+
+    test("gives only its last backup", async ({ page }) => {
+      await goToTheHomeFolder(page);
+
+      expect(await factsOf(homeCard(page))).toEqual([
+        ["Last backup", "October 12, 2026"],
+      ]);
+    });
+  });
 }
 
 test.describe("a library already in the home folder on a desktop", () => {

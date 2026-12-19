@@ -2,7 +2,8 @@ import type { Locator, Page } from "@playwright/test";
 
 import { NEW_LIBRARY_LISTING } from "../../src/lib/library/library-listing.ts";
 import { sampleSeriesId } from "../../src/lib/sample-library/sample-library.ts";
-import type { FakeBackend } from "./fake-backend.ts";
+import { emitFakeEvent, type FakeBackend } from "./fake-backend.ts";
+import { adding, folderScans, tellScansTo } from "./fake-folder-scans.ts";
 import { expect, test } from "./fixtures.ts";
 import { freshSampleLibraryOn, serveSampleArt } from "./screens.ts";
 
@@ -606,3 +607,177 @@ for (const folderCase of FOLDER_CASES) {
     },
   );
 }
+
+const scanning = freshSampleLibraryOn("linux", { rescan: "changes" });
+const ADDED_BOOKS = 3;
+const counting = freshSampleLibraryOn("linux", { folders: "counting" });
+
+interface ScanWords {
+  readonly rescan: string;
+  readonly added: string;
+}
+
+const COUNTED_SCAN: ScanWords = {
+  rescan: "Rescanned {folder}. 2 books added. 1 book updated. 1 book removed.",
+  added: "Added 3 books from {folder}",
+};
+
+const UNCOUNTED_SCAN: ScanWords = {
+  rescan: "Rescanned {folder}. Books added. Books updated. Books removed.",
+  added: "Added books from {folder}",
+};
+
+const FOLDER_NAME = /Sample Comics|Folder \d+/gu;
+
+function oneLine(text: string): string {
+  return text.replaceAll(/\s+/gu, " ").trim();
+}
+
+function unnamed(text: string): string {
+  return oneLine(text).replaceAll(FOLDER_NAME, "{folder}");
+}
+
+function foldersOf(page: Page): Locator {
+  return page.getByRole("region", { name: "Folders" });
+}
+
+async function tellScans(page: Page, backend: FakeBackend): Promise<void> {
+  await emitFakeEvent(
+    page,
+    "folder-scans-replaced",
+    await backend.libraryFolderScans(),
+  );
+}
+
+async function scanWords(page: Page): Promise<ScanWords> {
+  await page.goto("/settings/library");
+  const folders = foldersOf(page);
+
+  await folders.getByRole("button", { name: /^Rescan /u }).click();
+  await tellScans(page, scanning.backend);
+  const rescan = folders.getByText(/^Rescanned /u).locator("..");
+  await expect(rescan).toBeVisible();
+
+  await folders.getByRole("button", { name: "Add a folder" }).click();
+  const added = page.getByText(/^Added .*books? from /u).first();
+  await expect(added).toBeVisible();
+
+  return {
+    rescan: unnamed(await rescan.innerText()),
+    added: unnamed((await added.textContent()) ?? ""),
+  };
+}
+
+async function countingWords(page: Page): Promise<string> {
+  await page.goto("/settings/library");
+  const row = foldersOf(page)
+    .getByRole("listitem")
+    .filter({ hasText: "Counting…" });
+  await expect(row).toBeVisible();
+  return /Counting….*$/u.exec(oneLine(await row.innerText()))?.[0] ?? "";
+}
+
+const leftOut = { screenshotMode: false, hidden: false };
+
+const scanningBackend: FakeBackend = {
+  ...scanning.backend,
+  setScreenshotMode: (on) => {
+    leftOut.screenshotMode = on;
+    return scanning.backend.setScreenshotMode(on);
+  },
+  setLibraryAdultContent: (chosen) => {
+    leftOut.hidden = chosen.treatment === "hide";
+    return scanning.backend.setLibraryAdultContent(chosen);
+  },
+};
+
+test.describe("a scan while 18+ series are left out", () => {
+  test.use({
+    backend: {
+      ...scanningBackend,
+      addLibraryFolder: adding(() => ({
+        name: "Sample Comics",
+        series: 1,
+        books: ADDED_BOOKS,
+        unreadableBooks: 0,
+        unsupportedBooks: 0,
+        unreadableFolders: 0,
+      })),
+    },
+  });
+
+  test.beforeEach(({ page }) => {
+    scanning.startAfresh();
+    tellScansTo(page);
+    leftOut.screenshotMode = false;
+    leftOut.hidden = false;
+    folderScans.leaveCountsOutWhile(
+      () => leftOut.screenshotMode || leftOut.hidden,
+    );
+  });
+
+  test.afterEach(() => {
+    folderScans.leaveCountsOutWhile(() => false);
+  });
+
+  test("counts nothing it added or changed in Screenshot mode, and counts again once off", async ({
+    page,
+  }) => {
+    const seen = await seenOffOnOff(page, () => scanWords(page));
+
+    expect(seen).toEqual({
+      off: COUNTED_SCAN,
+      on: UNCOUNTED_SCAN,
+      offAgain: COUNTED_SCAN,
+    });
+  });
+
+  test("counts nothing it added or changed under Hide, and counts again under Show", async ({
+    page,
+  }) => {
+    const seen = [];
+    for (const treatment of ["hide", "show"] as const) {
+      await scanningBackend.setLibraryAdultContent({
+        treatment,
+        countsAgeRatings: true,
+      });
+      seen.push(await scanWords(page));
+    }
+
+    expect(seen).toEqual([UNCOUNTED_SCAN, COUNTED_SCAN]);
+  });
+});
+
+test.describe("a folder being counted while 18+ series are left out", () => {
+  test.use({ backend: counting.backend });
+
+  test.beforeEach(() => {
+    counting.startAfresh();
+  });
+
+  const COUNTED = "Counting… 38 so far";
+  const UNCOUNTED = "Counting…";
+
+  test("says it is counting without a number in Screenshot mode, and counts again once off", async ({
+    page,
+  }) => {
+    const seen = await seenOffOnOff(page, () => countingWords(page));
+
+    expect(seen).toEqual({ off: COUNTED, on: UNCOUNTED, offAgain: COUNTED });
+  });
+
+  test("says it is counting without a number under Hide, and counts again under Show", async ({
+    page,
+  }) => {
+    const seen = [];
+    for (const treatment of ["hide", "show"] as const) {
+      await counting.backend.setLibraryAdultContent({
+        treatment,
+        countsAgeRatings: true,
+      });
+      seen.push(await countingWords(page));
+    }
+
+    expect(seen).toEqual([UNCOUNTED, COUNTED]);
+  });
+});
