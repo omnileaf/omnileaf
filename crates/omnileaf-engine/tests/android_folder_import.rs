@@ -616,7 +616,7 @@ async fn losing_access_while_books_are_filed_ends_the_import_counting_what_it_co
 
     assert!(matches!(
         step(&library, scan),
-        ImportStep::Finished { result } if result.books == Some(BOOKS_IN_FIRST_BATCH) && result.unreadable_books == 1
+        ImportStep::Finished { result } if result.books == Some(BOOKS_IN_FIRST_BATCH) && result.unreadable_books == Some(1)
     ));
 }
 

@@ -2,7 +2,7 @@ import { expect, test } from "vitest";
 
 import type { FolderScan } from "#lib/ipc/bindings.ts";
 
-import { addedTitle, addsBooks } from "./scan-wording.ts";
+import { addedTitle, addsBooks, problemsIn } from "./scan-wording.ts";
 
 const SCAN: FolderScan = {
   name: "Comics",
@@ -32,4 +32,31 @@ test.each([
   [0, false],
 ])("takes a scan that counted %s books as adding some: %s", (books, adds) => {
   expect(addsBooks({ ...SCAN, books })).toBe(adds);
+});
+
+test("counts the files a scan couldn't read while 18+ series are shown", () => {
+  expect(
+    problemsIn({
+      ...SCAN,
+      unreadableBooks: 2,
+      unreadableFolders: 1,
+      skippedTypes: [{ fileType: "cbr", files: 3, firstLocations: [] }],
+    }),
+  ).toBe(
+    "Couldn’t read 2 books in it. 3 CBR files can’t be opened yet. Couldn’t read 1 folder inside it.",
+  );
+});
+
+test("says a scan left files unread, without a count, while 18+ series are left out", () => {
+  expect(
+    problemsIn({
+      ...SCAN,
+      unreadableBooks: null,
+      unsupportedBooks: null,
+      unreadableFolders: null,
+      skippedTypes: [{ fileType: "cbr", files: null, firstLocations: [] }],
+    }),
+  ).toBe(
+    "Some books couldn’t be read. Some CBR files can’t be opened yet. Some folders inside it couldn’t be read.",
+  );
 });

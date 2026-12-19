@@ -8,28 +8,25 @@ import { assertNever } from "#lib/assert-never.ts";
 import { m } from "#lib/paraglide/messages.js";
 
 import { folderTitle } from "./folder-title";
-import { unsupportedLines } from "./unsupported-lines";
-
-type Counted = (inputs: { count: number }) => string;
+import {
+  countLines,
+  unreadableBookLines,
+  unreadableFolderLines,
+  unsupportedLines,
+} from "./unsupported-lines";
 
 type Change = "added" | "updated" | "moved" | "removed";
-
-type UnreadableCount = "unreadableBooks" | "unreadableFolders";
 
 const CHANGE_LINES = [
   ["added", m.library_rescan_added, m.library_rescan_added_uncounted],
   ["updated", m.library_rescan_updated, m.library_rescan_updated_uncounted],
   ["moved", m.library_rescan_moved, m.library_rescan_moved_uncounted],
   ["removed", m.library_rescan_removed, m.library_rescan_removed_uncounted],
-] as const satisfies readonly (readonly [Change, Counted, () => string])[];
-
-const UNREADABLE_BOOK_LINES = [
-  ["unreadableBooks", m.library_folder_unreadable_books],
-] as const satisfies readonly (readonly [UnreadableCount, Counted])[];
-
-const UNREADABLE_FOLDER_LINES = [
-  ["unreadableFolders", m.library_folder_unreadable_subfolders],
-] as const satisfies readonly (readonly [UnreadableCount, Counted])[];
+] as const satisfies readonly (readonly [
+  Change,
+  (inputs: { count: number }) => string,
+  () => string,
+])[];
 
 export function rescanReport(
   folder: LibraryFolder,
@@ -62,27 +59,14 @@ function rescannedReport(
   return [
     headline,
     ...changed,
-    ...countedLines(outcome, UNREADABLE_BOOK_LINES),
+    ...unreadableBookLines(outcome.unreadableBooks),
     ...unsupportedLines(outcome.unsupportedBooks, skippedTypes),
-    ...countedLines(outcome, UNREADABLE_FOLDER_LINES),
+    ...unreadableFolderLines(outcome.unreadableFolders),
   ];
 }
 
 function changeLines(changes: FileChanges): string[] {
-  return CHANGE_LINES.flatMap(([change, counted, uncounted]) => {
-    const count = changes[change];
-    if (count === null) {
-      return [uncounted()];
-    }
-    return count > 0 ? [counted({ count })] : [];
-  });
-}
-
-function countedLines(
-  changes: FileChanges,
-  lines: readonly (readonly [UnreadableCount, Counted])[],
-): string[] {
-  return lines
-    .filter(([change]) => changes[change] > 0)
-    .map(([change, line]) => line({ count: changes[change] }));
+  return CHANGE_LINES.flatMap(([change, counted, uncounted]) =>
+    countLines(changes[change], counted, uncounted),
+  );
 }

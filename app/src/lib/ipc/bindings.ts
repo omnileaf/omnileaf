@@ -582,15 +582,15 @@ export type EditedTitle = {
 	edited: string | null,
 };
 
-/**  Each change is left out, unless there was none, while 18+ series are, since any other number could count theirs. */
+/**  Each count is left out, unless it is zero, while 18+ series are, since a file changed or unread could be one of theirs. */
 export type FileChanges = {
 	added: number | null,
 	updated: number | null,
 	moved: number | null,
 	removed: number | null,
-	unreadableBooks: number,
-	unsupportedBooks: number,
-	unreadableFolders: number,
+	unreadableBooks: number | null,
+	unsupportedBooks: number | null,
+	unreadableFolders: number | null,
 };
 
 export type FileOpenRequested = null;
@@ -645,9 +645,12 @@ export type FolderScan = {
 	series: number | null,
 	/**  Left out, unless none were found, while 18+ series are, since any other number could count theirs. */
 	books: number | null,
-	unreadableBooks: number,
-	unsupportedBooks: number,
-	unreadableFolders: number,
+	/**  Left out, unless none were found, while 18+ series are, since a file left unread could be one of theirs. */
+	unreadableBooks: number | null,
+	/**  Left out, unless none were found, while 18+ series are, since a file left unread could be one of theirs. */
+	unsupportedBooks: number | null,
+	/**  Left out, unless none were found, while 18+ series are, since a folder left unread could be one of theirs. */
+	unreadableFolders: number | null,
 	skippedTypes?: SkippedType[],
 };
 
@@ -1346,7 +1349,8 @@ export type SignInOutcome = "signedIn" | "cancelled" | "failed";
 
 export type SkippedType = {
 	fileType: FileType,
-	files: number,
+	/**  Left out while 18+ series are, since a file skipped could be one of theirs. */
+	files: number | null,
 	firstLocations: string[],
 };
 

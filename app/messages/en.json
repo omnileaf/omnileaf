@@ -744,6 +744,7 @@
       }
     }
   ],
+  "library_folder_unreadable_books_uncounted": "Some books couldn’t be read.",
   "library_folder_unsupported_books": [
     {
       "declarations": [
@@ -758,6 +759,7 @@
       }
     }
   ],
+  "library_folder_unsupported_books_uncounted": "Some files are RAR archives, which this version can’t open yet.",
   "library_skipped_type": [
     {
       "declarations": [
@@ -773,6 +775,7 @@
       }
     }
   ],
+  "library_skipped_type_uncounted": "Some {type} files can’t be opened yet.",
   "library_folder_unreadable_subfolders": [
     {
       "declarations": [
@@ -787,6 +790,7 @@
       }
     }
   ],
+  "library_folder_unreadable_subfolders_uncounted": "Some folders inside it couldn’t be read.",
   "library_folder_unreadable_title": "Couldn’t read that folder",
   "library_folder_unreadable_body": "Omnileaf may not be allowed to open it, or it may have moved. Your library hasn’t changed.",
   "library_choose_another_folder": "Choose another folder",

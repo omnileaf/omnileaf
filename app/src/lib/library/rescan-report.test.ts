@@ -63,10 +63,28 @@ test("says a folder is up to date when nothing changed, counted or not", () => {
   expect(reportOf({})).toEqual(["Comics is up to date."]);
 });
 
-test("keeps counting the books it couldn't read while 18+ series are left out", () => {
-  expect(reportOf({ added: null, unreadableBooks: 2 })).toEqual([
-    "Rescanned Comics.",
-    "Books added.",
-    "Couldn’t read 2 books in it.",
+test("says books, folders and files were left unread, without a count, while 18+ series are left out", () => {
+  expect(
+    reportOf({
+      unreadableBooks: null,
+      unsupportedBooks: null,
+      unreadableFolders: null,
+    }),
+  ).toEqual([
+    "Comics is up to date.",
+    "Some books couldn’t be read.",
+    "Some files are RAR archives, which this version can’t open yet.",
+    "Some folders inside it couldn’t be read.",
+  ]);
+});
+
+test("counts the books, folders and files left unread while 18+ series are shown", () => {
+  expect(
+    reportOf({ unreadableBooks: 1, unsupportedBooks: 2, unreadableFolders: 3 }),
+  ).toEqual([
+    "Comics is up to date.",
+    "Couldn’t read 1 book in it.",
+    "2 files are RAR archives, which this version can’t open yet.",
+    "Couldn’t read 3 folders inside it.",
   ]);
 });

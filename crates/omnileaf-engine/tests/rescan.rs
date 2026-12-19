@@ -325,7 +325,7 @@ async fn keeps_an_older_reader_s_details_of_a_book_it_cannot_open_and_reads_them
     assert_eq!(
         first,
         rescanned(FileChanges {
-            unreadable_books: 1,
+            unreadable_books: Some(1),
             ..FileChanges::default()
         })
     );
@@ -686,7 +686,7 @@ async fn keeps_a_book_whose_file_can_no_longer_be_read() {
     assert_eq!(
         outcome,
         rescanned(FileChanges {
-            unreadable_books: 1,
+            unreadable_books: Some(1),
             ..FileChanges::default()
         })
     );
@@ -738,7 +738,7 @@ async fn counts_a_new_cbr_of_a_rar_version_it_cannot_open_as_unreadable() {
     assert_eq!(
         outcome,
         rescanned(FileChanges {
-            unreadable_books: 1,
+            unreadable_books: Some(1),
             ..FileChanges::default()
         })
     );
@@ -759,7 +759,7 @@ async fn counts_a_new_book_it_cannot_open_yet_apart_from_damaged_ones() {
     assert_eq!(
         outcome,
         rescanned(FileChanges {
-            unsupported_books: 1,
+            unsupported_books: Some(1),
             ..FileChanges::default()
         })
     );
@@ -779,7 +779,7 @@ async fn counts_a_new_file_of_a_type_it_reads_holding_an_archive_it_cannot_as_un
     assert_eq!(
         outcome,
         rescanned(FileChanges {
-            unreadable_books: 1,
+            unreadable_books: Some(1),
             ..FileChanges::default()
         })
     );
@@ -789,7 +789,7 @@ async fn counts_a_new_file_of_a_type_it_reads_holding_an_archive_it_cannot_as_un
 fn skipped_cbr_in_series_01(name: &str) -> SkippedType {
     SkippedType {
         file_type: FileType::try_from("cbr".to_owned()).unwrap(),
-        files: 1,
+        files: Some(1),
         first_locations: vec![Path::new(SERIES_01).join(name).display().to_string()],
     }
 }
@@ -971,7 +971,7 @@ async fn keeps_the_books_under_a_subfolder_it_cannot_read() {
     assert_eq!(
         outcome,
         rescanned(FileChanges {
-            unreadable_folders: 1,
+            unreadable_folders: Some(1),
             ..FileChanges::default()
         })
     );
@@ -997,7 +997,7 @@ async fn rescans_rather_than_finds_empty_a_folder_left_with_only_a_subfolder_it_
         outcome,
         rescanned(FileChanges {
             removed: Some(2),
-            unreadable_folders: 1,
+            unreadable_folders: Some(1),
             ..FileChanges::default()
         })
     );
@@ -1091,9 +1091,9 @@ fn tells_the_interface_what_a_rescan_found_by_kind() {
             updated: Some(2),
             moved: Some(3),
             removed: Some(4),
-            unreadable_books: 5,
-            unsupported_books: 7,
-            unreadable_folders: 6,
+            unreadable_books: Some(5),
+            unsupported_books: Some(7),
+            unreadable_folders: Some(6),
         }),
         RescanOutcome::Unreachable,
         RescanOutcome::FoundEmpty,

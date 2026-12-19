@@ -11,21 +11,25 @@ mod support;
     reason = "these tests read the counts told, never how scans ended"
 )]
 mod told_scans;
+mod tree_of_folder;
 
-use std::{fs, path::Path};
+use std::{fs, path::Path, sync::Arc};
 
 use books::{write_book, write_book_with};
 use omnileaf_engine::{
     AdultContent, AdultTreatment, DropMode, DropOutcome, FileChanges, FolderId, FolderScan,
     FolderScanState, FoundLibrary, HomeChoice, ImportStep, Library, RescanOutcome, ResultKept,
-    ScanCount, ScanStep, ScanTask, found_library_in,
+    RootLocator, ScanCount, ScanStep, ScanTask, found_library_in,
 };
+use omnileaf_formats::Storage;
 use support::{FixedClock, ScratchFolder};
 use told_scans::{running_counts, told_states};
+use tree_of_folder::TreeOfFolder;
 
 const PLAIN: &str = "Sample Series 01";
 const RATED: &str = "Sample Forbidden Tale";
 const RATED_18: &str = "<ComicInfo><AgeRating>R18+</AgeRating></ComicInfo>";
+const IMPORTED: &str = "Sample Imports";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum View {
@@ -35,6 +39,8 @@ enum View {
     Hide,
     HideIgnoringRatings,
 }
+
+const LEFT_OUT_AND_SHOWN: [View; 3] = [View::Show, View::ScreenshotMode, View::Hide];
 
 const VIEWS: [View; 5] = [
     View::Show,
@@ -88,10 +94,16 @@ fn nonzero(count: Option<u32>) -> Option<u32> {
 }
 
 fn numbers_of_scan(scan: &FolderScan) -> Vec<u32> {
-    [scan.series, scan.books]
-        .into_iter()
-        .filter_map(nonzero)
-        .collect()
+    [
+        scan.series,
+        scan.books,
+        scan.unreadable_books,
+        scan.unsupported_books,
+        scan.unreadable_folders,
+    ]
+    .into_iter()
+    .filter_map(nonzero)
+    .collect()
 }
 
 fn numbers_of_changes(changes: &FileChanges) -> Vec<u32> {
@@ -100,6 +112,9 @@ fn numbers_of_changes(changes: &FileChanges) -> Vec<u32> {
         changes.updated,
         changes.moved,
         changes.removed,
+        changes.unreadable_books,
+        changes.unsupported_books,
+        changes.unreadable_folders,
     ]
     .into_iter()
     .filter_map(nonzero)
@@ -180,11 +195,11 @@ async fn tells_how_many_books_a_scan_added_only_while_18_plus_series_are_shown()
     assert_eq!(
         seen,
         [
-            (View::Show, Some(2), Some(3), 1, true),
-            (View::Blur, Some(2), Some(3), 1, true),
-            (View::ScreenshotMode, None, None, 1, true),
-            (View::Hide, None, None, 1, true),
-            (View::HideIgnoringRatings, None, None, 1, true),
+            (View::Show, Some(2), Some(3), Some(1), true),
+            (View::Blur, Some(2), Some(3), Some(1), true),
+            (View::ScreenshotMode, None, None, None, true),
+            (View::Hide, None, None, None, true),
+            (View::HideIgnoringRatings, None, None, None, true),
         ]
     );
 }
@@ -207,6 +222,7 @@ async fn tells_what_a_rescan_changed_counted_only_while_18_plus_series_are_shown
             Some(RATED_18),
         );
         fs::remove_file(comics.path().join(PLAIN).join("v02.cbz")).unwrap();
+        fs::write(comics.path().join(RATED).join("v01.cbz"), b"damaged since").unwrap();
         view.turn_on(&library).await;
         let mut told = library.folder_scans().subscribe();
 
@@ -226,25 +242,38 @@ async fn tells_what_a_rescan_changed_counted_only_while_18_plus_series_are_shown
         ));
     }
 
-    let changed = |added, removed| {
+    let changed = |added, removed, unreadable_books| {
         RescanOutcome::Rescanned(FileChanges {
             added,
             removed,
-            unreadable_books: 1,
+            unreadable_books,
             ..FileChanges::default()
         })
     };
-    let unchanged = || vec![changed(Some(0), Some(0))];
-    let counted = || changed(Some(1), Some(1));
-    let uncounted = || changed(None, None);
+    let counted = || {
+        (
+            changed(Some(1), Some(1), Some(2)),
+            vec![changed(Some(0), Some(0), Some(2))],
+        )
+    };
+    let uncounted = || {
+        (
+            changed(None, None, None),
+            vec![changed(Some(0), Some(0), None)],
+        )
+    };
+    let seen: Vec<_> = seen
+        .into_iter()
+        .map(|(view, rescan, every, told)| (view, (rescan, every), told))
+        .collect();
     assert_eq!(
         seen,
         [
-            (View::Show, counted(), unchanged(), true),
-            (View::Blur, counted(), unchanged(), true),
-            (View::ScreenshotMode, uncounted(), unchanged(), true),
-            (View::Hide, uncounted(), unchanged(), true),
-            (View::HideIgnoringRatings, uncounted(), unchanged(), true),
+            (View::Show, counted(), true),
+            (View::Blur, counted(), true),
+            (View::ScreenshotMode, uncounted(), true),
+            (View::Hide, uncounted(), true),
+            (View::HideIgnoringRatings, uncounted(), true),
         ]
     );
 }
@@ -386,4 +415,133 @@ async fn counts_a_found_library_only_while_it_and_this_one_show_18_plus_series()
             ),
         ]
     );
+}
+
+type ScanCounts = (Option<u32>, Option<u32>, Option<u32>);
+
+fn scan_counts(scan: &FolderScan) -> ScanCounts {
+    (scan.series, scan.books, scan.unreadable_books)
+}
+
+const COUNTED_SCAN: ScanCounts = (Some(2), Some(3), Some(1));
+const UNCOUNTED_SCAN: ScanCounts = (None, None, None);
+
+fn expected_scans(views: &[View]) -> Vec<(View, ScanCounts)> {
+    views
+        .iter()
+        .map(|view| {
+            (
+                *view,
+                if view.counts() {
+                    COUNTED_SCAN
+                } else {
+                    UNCOUNTED_SCAN
+                },
+            )
+        })
+        .collect()
+}
+
+#[tokio::test]
+async fn tells_how_many_books_an_android_import_added_only_while_18_plus_series_are_shown() {
+    let mut seen = Vec::new();
+    for view in LEFT_OUT_AND_SHOWN {
+        let scratch = ScratchFolder::new(&format!("uncounted-import-{view:?}"));
+        write_comics(&scratch.path().join(IMPORTED));
+        let tree = TreeOfFolder::over(scratch, IMPORTED);
+        let RootLocator::AndroidTree(picked) = tree.locator() else {
+            panic!("expected a tree");
+        };
+        let storage = ScratchFolder::new(&format!("uncounted-import-{view:?}-home"));
+        let library = Library::open(storage.path().to_path_buf(), FixedClock)
+            .await
+            .unwrap()
+            .reading_trees_with(Arc::new(move |_| {
+                let files: Arc<dyn Storage> = tree.clone();
+                files
+            }));
+        view.turn_on(&library).await;
+
+        let job = library.queue_android_import(picked).await.unwrap();
+        let id = job.id();
+        library.run_android_import(job).await.unwrap();
+
+        let result = library
+            .folder_scans()
+            .current()
+            .into_iter()
+            .find_map(|state| match state.task {
+                ScanTask::Importing {
+                    step: ImportStep::Finished { result },
+                    ..
+                } if state.scan == id => Some(result),
+                ScanTask::Adding { .. }
+                | ScanTask::Importing { .. }
+                | ScanTask::Rescanning { .. } => None,
+            })
+            .unwrap();
+        seen.push((view, scan_counts(&result)));
+    }
+
+    assert_eq!(seen, expected_scans(&LEFT_OUT_AND_SHOWN));
+}
+
+#[tokio::test]
+async fn tells_what_a_folder_found_again_changed_only_while_18_plus_series_are_shown() {
+    let mut seen = Vec::new();
+    for view in LEFT_OUT_AND_SHOWN {
+        let (library, _home) = library_in(&format!("uncounted-relocate-{view:?}")).await;
+        let comics = ScratchFolder::new(&format!("uncounted-relocate-{view:?}-comics"));
+        let before = comics.path().join("Before");
+        let after = comics.path().join("After");
+        write_comics(&before);
+        library.add_folder(before.clone()).await.unwrap();
+        let folder = linked_folder(&library).await;
+        fs::rename(&before, &after).unwrap();
+        write_book_with(&after.join(RATED).join("v02.cbz"), 4, Some(RATED_18));
+        view.turn_on(&library).await;
+
+        let relocated = library.relocate_folder(folder, after).await.unwrap();
+
+        let RescanOutcome::Rescanned(changes) = relocated.outcome else {
+            panic!("expected the folder read again");
+        };
+        seen.push((view, (changes.added, changes.unreadable_books)));
+    }
+
+    assert_eq!(
+        seen,
+        [
+            (View::Show, (Some(1), Some(1))),
+            (View::ScreenshotMode, (None, None)),
+            (View::Hide, (None, None)),
+        ]
+    );
+}
+
+#[tokio::test]
+async fn tells_how_many_books_a_dropped_folder_added_only_while_18_plus_series_are_shown() {
+    let mut seen = Vec::new();
+    for view in LEFT_OUT_AND_SHOWN {
+        let (library, _home) = library_in(&format!("uncounted-drop-add-{view:?}")).await;
+        let comics = ScratchFolder::new(&format!("uncounted-drop-add-{view:?}-comics"));
+        write_comics(comics.path());
+        view.turn_on(&library).await;
+
+        let outcome = library
+            .drop_files(vec![comics.path().to_path_buf()], DropMode::Add)
+            .await
+            .unwrap();
+
+        let DropOutcome::Added { folders } = outcome else {
+            panic!("expected the folder added");
+        };
+        seen.push((view, folders.iter().map(scan_counts).collect::<Vec<_>>()));
+    }
+
+    let expected: Vec<_> = expected_scans(&LEFT_OUT_AND_SHOWN)
+        .into_iter()
+        .map(|(view, counts)| (view, vec![counts]))
+        .collect();
+    assert_eq!(seen, expected);
 }

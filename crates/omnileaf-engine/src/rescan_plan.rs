@@ -69,7 +69,7 @@ impl Plan {
         let mut to_read = Vec::new();
         let mut plan = Self {
             changes: FileChanges {
-                unreadable_folders: saturating_u32(layout.unreadable_folders.len()),
+                unreadable_folders: Some(saturating_u32(layout.unreadable_folders.len())),
                 ..FileChanges::default()
             },
             unread: UnreadBooks::default(),
@@ -153,8 +153,8 @@ impl Plan {
     pub(crate) fn finish(self) -> Finished {
         Finished {
             changes: FileChanges {
-                unreadable_books: self.unread.unreadable,
-                unsupported_books: self.unread.unsupported,
+                unreadable_books: Some(self.unread.unreadable),
+                unsupported_books: Some(self.unread.unsupported),
                 ..self.changes
             },
             skipped_types: self.unread.skipped.into(),

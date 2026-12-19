@@ -261,11 +261,23 @@ function uncountedCount(count: ScanCount): ScanCount {
   return count.total === 0 ? count : { ...count, scanned: null, total: null };
 }
 
+type SkippedTypes = NonNullable<FolderScan["skippedTypes"]>;
+
+function uncountedTypes(skipped: SkippedTypes): SkippedTypes {
+  return skipped.map((type) => ({ ...type, files: uncounted(type.files) }));
+}
+
 function uncountedScan(scan: FolderScan): FolderScan {
   return {
     ...scan,
     series: uncounted(scan.series),
     books: uncounted(scan.books),
+    unreadableBooks: uncounted(scan.unreadableBooks),
+    unsupportedBooks: uncounted(scan.unsupportedBooks),
+    unreadableFolders: uncounted(scan.unreadableFolders),
+    ...(scan.skippedTypes === undefined
+      ? {}
+      : { skippedTypes: uncountedTypes(scan.skippedTypes) }),
   };
 }
 
@@ -276,6 +288,9 @@ function uncountedChanges(changes: FileChanges): FileChanges {
     updated: uncounted(changes.updated),
     moved: uncounted(changes.moved),
     removed: uncounted(changes.removed),
+    unreadableBooks: uncounted(changes.unreadableBooks),
+    unsupportedBooks: uncounted(changes.unsupportedBooks),
+    unreadableFolders: uncounted(changes.unreadableFolders),
   };
 }
 
@@ -313,6 +328,9 @@ function uncountedTask(task: Task): Task {
               ...step,
               result: {
                 ...step.result,
+                ...(step.result.skippedTypes === undefined
+                  ? {}
+                  : { skippedTypes: uncountedTypes(step.result.skippedTypes) }),
                 outcome: {
                   kind: "rescanned",
                   ...uncountedChanges(step.result.outcome),

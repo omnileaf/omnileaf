@@ -42,9 +42,12 @@ pub struct FolderScan {
     pub series: Option<u32>,
     /// Left out, unless none were found, while 18+ series are, since any other number could count theirs.
     pub books: Option<u32>,
-    pub unreadable_books: u32,
-    pub unsupported_books: u32,
-    pub unreadable_folders: u32,
+    /// Left out, unless none were found, while 18+ series are, since a file left unread could be one of theirs.
+    pub unreadable_books: Option<u32>,
+    /// Left out, unless none were found, while 18+ series are, since a file left unread could be one of theirs.
+    pub unsupported_books: Option<u32>,
+    /// Left out, unless none were found, while 18+ series are, since a folder left unread could be one of theirs.
+    pub unreadable_folders: Option<u32>,
     #[specta(optional)]
     pub skipped_types: Vec<SkippedType>,
 }
@@ -142,9 +145,9 @@ pub(crate) async fn scan_until(
         name: folder_name(&target.folder),
         series: Some(saturating_u32(tally.series.len())),
         books: Some(saturating_u32(tally.books.len())),
-        unreadable_books: tally.unread.unreadable,
-        unsupported_books: tally.unread.unsupported,
-        unreadable_folders: saturating_u32(layout.unreadable_folders.len()),
+        unreadable_books: Some(tally.unread.unreadable),
+        unsupported_books: Some(tally.unread.unsupported),
+        unreadable_folders: Some(saturating_u32(layout.unreadable_folders.len())),
         skipped_types: tally.unread.skipped.into(),
     })
 }

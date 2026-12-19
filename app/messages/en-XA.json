@@ -744,6 +744,7 @@
       }
     }
   ],
+  "library_folder_unreadable_books_uncounted": "⟦Šöɱé ƀööķš çöûļðñ’ţ ƀé ŕéáð.············⟧",
   "library_folder_unsupported_books": [
     {
       "declarations": [
@@ -758,6 +759,7 @@
       }
     }
   ],
+  "library_folder_unsupported_books_uncounted": "⟦Šöɱé ƒíļéš áŕé ŔÁŔ áŕçĥíṽéš, ŵĥíçĥ ţĥíš ṽéŕšíöñ çáñ’ţ öþéñ ýéţ.··························⟧",
   "library_skipped_type": [
     {
       "declarations": [
@@ -773,6 +775,7 @@
       }
     }
   ],
+  "library_skipped_type_uncounted": "⟦Šöɱé {type} ƒíļéš çáñ’ţ ƀé öþéñéð ýéţ.················⟧",
   "library_folder_unreadable_subfolders": [
     {
       "declarations": [
@@ -787,6 +790,7 @@
       }
     }
   ],
+  "library_folder_unreadable_subfolders_uncounted": "⟦Šöɱé ƒöļðéŕš íñšíðé íţ çöûļðñ’ţ ƀé ŕéáð.················⟧",
   "library_folder_unreadable_title": "⟦Çöûļðñ’ţ ŕéáð ţĥáţ ƒöļðéŕ··········⟧",
   "library_folder_unreadable_body": "⟦Öɱñíļéáƒ ɱáý ñöţ ƀé áļļöŵéð ţö öþéñ íţ, öŕ íţ ɱáý ĥáṽé ɱöṽéð. Ýöûŕ ļíƀŕáŕý ĥášñ’ţ çĥáñĝéð.····································⟧",
   "library_choose_another_folder": "⟦Çĥööšé áñöţĥéŕ ƒöļðéŕ·········⟧",

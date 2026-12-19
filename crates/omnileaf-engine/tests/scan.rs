@@ -164,9 +164,9 @@ async fn scans_each_series_folder_into_a_series_of_its_books() {
             name: SAMPLE_LIBRARY_NAME.to_owned(),
             series: Some(3),
             books: Some(7),
-            unreadable_books: 0,
-            unsupported_books: 0,
-            unreadable_folders: 0,
+            unreadable_books: Some(0),
+            unsupported_books: Some(0),
+            unreadable_folders: Some(0),
             skipped_types: Vec::new(),
         }
     );
@@ -593,7 +593,7 @@ async fn counts_the_books_it_cannot_read_and_carries_on() {
     let (scanned, scan, _) = Scanned::folder("scan-damaged", comics.path()).await;
 
     assert_eq!(scanned.series(), owned(&[("Sample Series 01", 1)]));
-    assert_eq!((scan.books, scan.unreadable_books), (Some(1), 1));
+    assert_eq!((scan.books, scan.unreadable_books), (Some(1), Some(1)));
 }
 
 #[cfg(not(feature = "rar"))]
@@ -612,7 +612,7 @@ async fn counts_the_rar_books_it_cannot_open_yet_apart_from_damaged_ones() {
 
     assert_eq!(
         (scan.books, scan.unreadable_books, scan.unsupported_books),
-        (Some(1), 1, 1)
+        (Some(1), Some(1), Some(1))
     );
 }
 
@@ -654,7 +654,7 @@ async fn scans_a_cbr_and_a_rar_as_books_of_their_series() {
             scan.unsupported_books,
             scan.skipped_types
         ),
-        (Some(3), 0, 0, Vec::new())
+        (Some(3), Some(0), Some(0), Vec::new())
     );
     assert_eq!(scanned.series(), owned(&[("Sample Series 01", 3)]));
 }
@@ -675,7 +675,7 @@ async fn counts_a_cbr_of_a_rar_version_it_cannot_open_as_unreadable() {
             scan.unsupported_books,
             scan.skipped_types
         ),
-        (Some(1), 1, 0, Vec::new())
+        (Some(1), Some(1), Some(0), Vec::new())
     );
 }
 
@@ -692,7 +692,7 @@ async fn lists_a_file_it_skips_for_a_type_the_app_does_not_read() {
         scan.skipped_types,
         [SkippedType {
             file_type: cbr_type(),
-            files: 1,
+            files: Some(1),
             first_locations: vec![location_in_series("v02.cbr")],
         }]
     );
@@ -710,10 +710,10 @@ async fn lists_a_plain_rar_file_among_the_files_it_skips() {
     assert_eq!(
         (scan.unsupported_books, scan.skipped_types),
         (
-            1,
+            Some(1),
             vec![SkippedType {
                 file_type: FileType::try_from("rar".to_owned()).unwrap(),
-                files: 1,
+                files: Some(1),
                 first_locations: vec![location_in_series("v02.rar")],
             }]
         )
@@ -734,7 +734,7 @@ async fn counts_a_file_of_a_type_it_reads_holding_an_archive_it_cannot_as_unread
             scan.unsupported_books,
             scan.skipped_types
         ),
-        (2, 0, Vec::new())
+        (Some(2), Some(0), Vec::new())
     );
 }
 
@@ -750,7 +750,7 @@ async fn counts_as_unsupported_exactly_the_files_it_lists_as_skipped() {
 
     let (_, scan, _) = Scanned::folder("scan-skipped-all-listed", comics.path()).await;
 
-    let listed: u32 = scan.skipped_types.iter().map(|skipped| skipped.files).sum();
+    let listed: Option<u32> = scan.skipped_types.iter().map(|skipped| skipped.files).sum();
     assert_eq!(scan.unsupported_books, listed);
 }
 
@@ -768,7 +768,7 @@ async fn counts_a_damaged_cbr_as_unreadable_without_listing_it() {
             scan.unsupported_books,
             scan.skipped_types
         ),
-        (1, 0, Vec::new())
+        (Some(1), Some(0), Vec::new())
     );
 }
 
@@ -787,7 +787,7 @@ async fn lists_only_the_first_files_of_a_type_it_skips_with_how_many_it_skipped(
         scan.skipped_types,
         [SkippedType {
             file_type: cbr_type(),
-            files: 25,
+            files: Some(25),
             first_locations: names[..LOCATIONS_LISTED_PER_TYPE]
                 .iter()
                 .map(|name| location_in_series(name))
@@ -812,7 +812,7 @@ async fn scans_a_cb7_as_a_book_of_its_series() {
     let (scanned, scan, _) = Scanned::folder("scan-cb7", comics.path()).await;
 
     assert_eq!(scanned.books_in("Sample Series 01"), ["v01", "v02"]);
-    assert_eq!((scan.books, scan.unreadable_books), (Some(2), 0));
+    assert_eq!((scan.books, scan.unreadable_books), (Some(2), Some(0)));
 }
 
 #[tokio::test]
@@ -915,7 +915,7 @@ async fn scans_a_book_whose_comic_info_cannot_be_read_with_no_details() {
 
     let (scanned, scan, _) = Scanned::folder("scan-broken-details", comics.path()).await;
 
-    assert_eq!((scan.books, scan.unreadable_books), (Some(1), 0));
+    assert_eq!((scan.books, scan.unreadable_books), (Some(1), Some(0)));
     assert_eq!(
         stored_details(&scanned.connection()),
         [vec![Value::Null; 11]]
@@ -1054,7 +1054,7 @@ async fn counts_the_folders_it_cannot_read_and_carries_on() {
     let (_, scan, _) = Scanned::folder("scan-locked", comics.path()).await;
 
     fs::set_permissions(&locked, fs::Permissions::from_mode(0o755)).unwrap();
-    assert_eq!((scan.books, scan.unreadable_folders), (Some(1), 1));
+    assert_eq!((scan.books, scan.unreadable_folders), (Some(1), Some(1)));
 }
 
 #[tokio::test]

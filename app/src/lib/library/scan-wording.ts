@@ -2,7 +2,11 @@ import type { FolderScan } from "#lib/ipc/bindings.ts";
 import { m } from "#lib/paraglide/messages.js";
 import { folderStandIn } from "#lib/screenshot-mode/stand-ins.ts";
 
-import { unsupportedLines } from "./unsupported-lines";
+import {
+  unreadableBookLines,
+  unreadableFolderLines,
+  unsupportedLines,
+} from "./unsupported-lines";
 
 export function folderNameShown(
   scan: FolderScan,
@@ -23,15 +27,9 @@ export function addedTitle(scan: FolderScan, name: string): string {
 
 export function problemsIn(scan: FolderScan): string | undefined {
   const problems = [
-    scan.unreadableBooks > 0
-      ? m.library_folder_unreadable_books({ count: scan.unreadableBooks })
-      : undefined,
+    ...unreadableBookLines(scan.unreadableBooks),
     ...unsupportedLines(scan.unsupportedBooks, scan.skippedTypes),
-    scan.unreadableFolders > 0
-      ? m.library_folder_unreadable_subfolders({
-          count: scan.unreadableFolders,
-        })
-      : undefined,
-  ].filter((problem) => problem !== undefined);
+    ...unreadableFolderLines(scan.unreadableFolders),
+  ];
   return problems.length === 0 ? undefined : problems.join(" ");
 }

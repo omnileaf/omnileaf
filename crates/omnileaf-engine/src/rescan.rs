@@ -52,7 +52,7 @@ pub enum RescanOutcome {
     FoundEmpty,
 }
 
-/// Each change is left out, unless there was none, while 18+ series are, since any other number could count theirs.
+/// Each count is left out, unless it is zero, while 18+ series are, since a file changed or unread could be one of theirs.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Type)]
 #[serde(rename_all = "camelCase")]
 pub struct FileChanges {
@@ -60,9 +60,9 @@ pub struct FileChanges {
     pub updated: Option<u32>,
     pub moved: Option<u32>,
     pub removed: Option<u32>,
-    pub unreadable_books: u32,
-    pub unsupported_books: u32,
-    pub unreadable_folders: u32,
+    pub unreadable_books: Option<u32>,
+    pub unsupported_books: Option<u32>,
+    pub unreadable_folders: Option<u32>,
 }
 
 impl Default for FileChanges {
@@ -72,9 +72,9 @@ impl Default for FileChanges {
             updated: Some(0),
             moved: Some(0),
             removed: Some(0),
-            unreadable_books: 0,
-            unsupported_books: 0,
-            unreadable_folders: 0,
+            unreadable_books: Some(0),
+            unsupported_books: Some(0),
+            unreadable_folders: Some(0),
         }
     }
 }

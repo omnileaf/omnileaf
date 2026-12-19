@@ -1,5 +1,6 @@
 use crate::{
     DropOutcome, FileChanges, FolderRescan, FolderScan, FoundLibrary, HomeChoice, RescanOutcome,
+    SkippedType,
     folder_scans::{FolderScanState, ImportStep, ScanCount, ScanStep, ScanTask},
 };
 
@@ -31,11 +32,25 @@ fn uncounted(count: Option<u32>) -> Option<u32> {
     count.filter(|count| *count == 0)
 }
 
+fn uncounted_types(skipped: Vec<SkippedType>) -> Vec<SkippedType> {
+    skipped
+        .into_iter()
+        .map(|skipped| SkippedType {
+            files: uncounted(skipped.files),
+            ..skipped
+        })
+        .collect()
+}
+
 impl Uncounted for FolderScan {
     fn uncounted(self) -> Self {
         Self {
             series: uncounted(self.series),
             books: uncounted(self.books),
+            unreadable_books: uncounted(self.unreadable_books),
+            unsupported_books: uncounted(self.unsupported_books),
+            unreadable_folders: uncounted(self.unreadable_folders),
+            skipped_types: uncounted_types(self.skipped_types),
             ..self
         }
     }
@@ -48,7 +63,9 @@ impl Uncounted for FileChanges {
             updated: uncounted(self.updated),
             moved: uncounted(self.moved),
             removed: uncounted(self.removed),
-            ..self
+            unreadable_books: uncounted(self.unreadable_books),
+            unsupported_books: uncounted(self.unsupported_books),
+            unreadable_folders: uncounted(self.unreadable_folders),
         }
     }
 }
@@ -67,6 +84,7 @@ impl Uncounted for FolderRescan {
     fn uncounted(self) -> Self {
         Self {
             outcome: self.outcome.uncounted(),
+            skipped_types: uncounted_types(self.skipped_types),
             ..self
         }
     }
@@ -196,5 +214,69 @@ impl Uncounted for HomeChoice {
             Self::OverlapsHome => Self::OverlapsHome,
             Self::Empty => Self::Empty,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::file_type::FileType;
+
+    fn skipped_cbr(files: Option<u32>) -> SkippedType {
+        SkippedType {
+            file_type: FileType::try_from("cbr".to_owned()).expect("a file type"),
+            files,
+            first_locations: vec!["Sample Series 01/v02.cbr".to_owned()],
+        }
+    }
+
+    fn scan_of(count: Option<u32>, skipped: Option<u32>) -> FolderScan {
+        FolderScan {
+            name: "Sample Comics".to_owned(),
+            series: count,
+            books: count,
+            unreadable_books: count,
+            unsupported_books: count,
+            unreadable_folders: count,
+            skipped_types: vec![skipped_cbr(skipped)],
+        }
+    }
+
+    #[test]
+    fn leaves_every_count_of_a_scan_out_but_a_zero() {
+        assert_eq!(
+            [
+                scan_of(Some(2), Some(2)).uncounted(),
+                scan_of(Some(0), Some(1)).uncounted()
+            ],
+            [scan_of(None, None), scan_of(Some(0), None)]
+        );
+    }
+
+    #[test]
+    fn leaves_every_count_of_a_rescan_out_but_a_zero() {
+        let changes = |count| FileChanges {
+            added: count,
+            updated: count,
+            moved: count,
+            removed: count,
+            unreadable_books: count,
+            unsupported_books: count,
+            unreadable_folders: count,
+        };
+        let rescan = |count, skipped| FolderRescan {
+            id: serde_json::from_value(serde_json::json!("1")).expect("a folder id"),
+            name: "Sample Comics".to_owned(),
+            outcome: RescanOutcome::Rescanned(changes(count)),
+            skipped_types: vec![skipped_cbr(skipped)],
+        };
+
+        assert_eq!(
+            [
+                rescan(Some(3), Some(3)).uncounted(),
+                rescan(Some(0), Some(1)).uncounted()
+            ],
+            [rescan(None, None), rescan(Some(0), None)]
+        );
     }
 }

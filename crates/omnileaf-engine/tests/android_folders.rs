@@ -220,7 +220,10 @@ async fn reads_every_book_of_an_android_folder_whose_provider_times_out_opens_in
 
     let scan = library.add_folder(sample_tree()).await.unwrap();
 
-    assert_eq!((scan.books, scan.unreadable_books), (Some(SAMPLE_BOOKS), 0));
+    assert_eq!(
+        (scan.books, scan.unreadable_books),
+        (Some(SAMPLE_BOOKS), Some(0))
+    );
 }
 
 #[tokio::test]
