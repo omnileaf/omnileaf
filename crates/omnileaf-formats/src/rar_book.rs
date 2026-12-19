@@ -116,14 +116,14 @@ impl RarBook {
         }
         let last = wanted.keys().max().copied().unwrap_or_default();
         let is_solid = self.listing.entries.iter().any(|entry| entry.is_solid);
-        let decoded_before_last = self
+        let skipped_before_last = self
             .listing
             .entries
             .iter()
-            .filter(|entry| entry.index < last)
+            .filter(|entry| entry.index < last && !wanted.contains_key(&entry.index))
             .map(|entry| entry.unpacked_size)
             .fold(0, u64::saturating_add);
-        if is_solid && decoded_before_last > self.skip_limit_bytes {
+        if is_solid && skipped_before_last > self.skip_limit_bytes {
             return Err(FormatError::TooMuchToSkip {
                 path: self.path.clone(),
                 limit: self.skip_limit_bytes,
@@ -755,22 +755,63 @@ mod tests {
         assert_eq!(page.ok(), Some(page_bytes(THREE_PAGES[2])));
     }
 
+    fn solid_fixture(skip_limit_bytes: u64) -> RarBook {
+        let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/rar_fixtures/rar5-solid.cbr");
+        let file = File::open(&path).unwrap_or_else(|error| panic!("{error}"));
+        let mut book = RarBook::from_file(file, &path, &Limits::default())
+            .unwrap_or_else(|error| panic!("{error}"));
+        book.skip_limit_bytes = skip_limit_bytes;
+        book
+    }
+
     #[test]
-    fn a_digest_refuses_to_decode_more_than_the_skip_limit_of_a_solid_archive() {
+    fn a_digest_of_a_solid_archive_never_counts_the_pages_it_samples_as_skipped() {
+        let fixture = solid_fixture(0);
+        let largest = fixture.listing.pages.iter().map(|page| page.size).max();
+        let total: u64 = fixture.listing.pages.iter().map(|page| page.size).sum();
+        let mut book = solid_fixture(largest.unwrap_or_default());
+        assert!(book.listing.entries.iter().any(|entry| entry.is_solid));
+        assert!(total > book.skip_limit_bytes);
+
+        let digest = book.pages_digest();
+
+        assert!(digest.is_ok(), "{digest:?}");
+    }
+
+    #[test]
+    fn a_digest_of_a_solid_omnibus_reads_as_a_forward_read_of_its_pages_does() {
+        let mut book = solid_fixture(1);
+        let mut stored_order: Vec<usize> = (0..book.pages().len()).collect();
+        stored_order.sort_by_key(|&page| book.listing.page_entries[page]);
+        let forward: Vec<_> = stored_order
+            .into_iter()
+            .map(|page| book.read_page(page).map(|bytes| bytes.len()))
+            .collect();
+
+        let digest = book.pages_digest();
+
+        assert!(forward.iter().all(Result::is_ok), "{forward:?}");
+        assert!(digest.is_ok(), "{digest:?}");
+    }
+
+    #[test]
+    fn a_digest_refuses_to_decode_more_than_the_skip_limit_ahead_of_a_solid_page() {
         let scratch = ScratchFolder::new("rar-digest-skip-limit");
         let solid = RarOptions {
             packing: Packing::Solid,
             ..RarOptions::of(Format::RAR5)
         };
-        let mut book = book(&scratch, &THREE_PAGES, &solid);
+        let mut book = book(&scratch, &["notes.txt", "1.png"], &solid);
         book.skip_limit_bytes = SMALL_SKIP_LIMIT_BYTES;
 
-        let digest = book.pages_digest();
+        let (read, digest) = (book.read_page(0), book.pages_digest());
 
-        assert!(
-            matches!(digest, Err(FormatError::TooMuchToSkip { limit, .. }) if limit == SMALL_SKIP_LIMIT_BYTES),
-            "{digest:?}"
-        );
+        for refused in [read.map(|_| ()), digest.map(|_| ())] {
+            assert!(
+                matches!(refused, Err(FormatError::TooMuchToSkip { limit, .. }) if limit == SMALL_SKIP_LIMIT_BYTES),
+                "{refused:?}"
+            );
+        }
     }
 
     #[test]
