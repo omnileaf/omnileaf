@@ -70,6 +70,7 @@ class Device {
   failsToFinish = false;
   folders: WireFolder[] = [];
   books = new Map<string, number>();
+  hiddenBooks = new Map<string, number>();
   series = new Map<string, number>();
   shelf: WireSeries[] = [];
   adultContent: AdultContent = { treatment: "show", countsAgeRatings: false };
@@ -82,6 +83,7 @@ class Device {
     this.failsToFinish = false;
     this.folders = [HOME_FOLDER];
     this.books = new Map();
+    this.hiddenBooks = new Map();
     this.series = new Map();
     this.shelf = [];
     this.adultContent = { treatment: "show", countsAgeRatings: false };
@@ -135,6 +137,8 @@ const FIRST_LAUNCH_BACKEND: FakeBackend = {
   },
   libraryFolders: () => ({ folders: [...device.folders], next: null }),
   libraryFolderBookCount: (id) => device.books.get(id) ?? 0,
+  libraryFolderVisibleBookCount: (id) =>
+    (device.books.get(id) ?? 0) - (device.hiddenBooks.get(id) ?? 0),
   folderSeriesCount: (id) => device.series.get(id) ?? 0,
   librarySeries: () => ({ series: device.shelf, next: null }),
   libraryAdultContent: () => device.adultContent,
@@ -1671,6 +1675,22 @@ test.describe("once folders are linked", () => {
     device.folders = [HOME_FOLDER, SAMPLE_COMICS, MANGA];
     device.books.set(SAMPLE_COMICS.id, 7).set(MANGA.id, 38);
     device.series.set(SAMPLE_COMICS.id, 3).set(MANGA.id, 32);
+  });
+
+  test("counts only the books of the series it shows, as it counts the series", async ({
+    page,
+  }) => {
+    device.books.set(MANGA.id, 43);
+    device.hiddenBooks.set(MANGA.id, 5);
+
+    await goTo(page, FOUND_HEADING);
+
+    await expect(
+      page
+        .getByRole("region", { name: "Folders" })
+        .getByRole("listitem")
+        .nth(1),
+    ).toContainText("32 series · 38 books");
   });
 
   test("sets the leaf beside the check badge without running past it", async ({

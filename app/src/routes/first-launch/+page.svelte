@@ -84,7 +84,7 @@
   const folders = new LibraryFolders(
     commands.libraryFolders,
     commands.removeLibraryFolder,
-    commands.libraryFolderBookCount,
+    commands.libraryFolderVisibleBookCount,
   );
 
   const pickerQuestion = new PickerQuestion(
