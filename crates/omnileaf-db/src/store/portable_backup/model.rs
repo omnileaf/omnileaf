@@ -21,9 +21,9 @@ use super::{
         limits::{
             DESKTOP_COVERS_PER_ROW, MOST_BOOKMARKS, MOST_CATEGORIES, MOST_FOLDERS,
             MOST_HIDDEN_FILE_TYPES, MOST_HIDDEN_FROM_HISTORY, MOST_LISTED_NAMES, MOST_MEMBERS,
-            MOST_NAME_BYTES, MOST_READING, MOST_REMOVED_BOOKS, MOST_SERIES_EDITS, MOST_SESSIONS,
-            MOST_SUMMARY_BYTES, MOST_TAGS, MOST_UTC_OFFSET_MINUTES, PHONE_COVERS_PER_ROW,
-            TABLET_COVERS_PER_ROW,
+            MOST_NAME_BYTES, MOST_NAMES_IN_EDITS, MOST_READING, MOST_REMOVED_BOOKS,
+            MOST_SERIES_EDITS, MOST_SESSIONS, MOST_SUMMARY_BYTES, MOST_TAGS,
+            MOST_UTC_OFFSET_MINUTES, PHONE_COVERS_PER_ROW, TABLET_COVERS_PER_ROW,
         },
         rules::{is_clean_name, is_clean_text, is_file_type, is_valid_edit},
     },
@@ -179,6 +179,16 @@ impl LibraryData {
         }
     }
 
+    fn names_in_edits(&self) -> usize {
+        self.series_edits
+            .iter()
+            .map(|edit| {
+                edit.edits.people.as_ref().map_or(0, Vec::len)
+                    + edit.edits.tags.as_ref().map_or(0, Vec::len)
+            })
+            .sum()
+    }
+
     pub(super) fn record_counts(&self) -> RecordCounts {
         let history = self.history.as_ref();
         RecordCounts {
@@ -230,6 +240,7 @@ impl LibraryData {
                 MOST_REMOVED_BOOKS,
             ),
             (self.folders.len(), MOST_FOLDERS),
+            (self.names_in_edits(), MOST_NAMES_IN_EDITS),
             (
                 self.preferences.hidden_file_types.len(),
                 MOST_HIDDEN_FILE_TYPES,

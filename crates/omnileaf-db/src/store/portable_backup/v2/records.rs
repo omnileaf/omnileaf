@@ -17,7 +17,7 @@ use super::{
         MOST_LISTED_NAMES, MOST_NAME_BYTES, MOST_ROLES, MOST_SUMMARY_BYTES, MOST_TABS,
         MOST_UTC_OFFSET_MINUTES,
     },
-    rules::is_clean_text,
+    rules::{is_clean_name, is_clean_text},
     wire::{Body, ID_BYTES, ReadFailure, put_optional_page, put_signed, put_text, put_varint},
 };
 
@@ -201,7 +201,7 @@ pub(super) fn category(body: &mut Body<'_>) -> Result<Category, ReadFailure> {
     Ok(Category {
         id: body.id()?,
         order: body.varint()?,
-        name: body.text(MOST_NAME_BYTES)?,
+        name: name(body)?,
     })
 }
 
@@ -213,7 +213,7 @@ pub(super) fn put_tag(out: &mut Vec<u8>, tag: &Tag) {
 pub(super) fn tag(body: &mut Body<'_>) -> Result<Tag, ReadFailure> {
     Ok(Tag {
         id: body.id()?,
-        name: body.text(MOST_NAME_BYTES)?,
+        name: name(body)?,
     })
 }
 
@@ -279,24 +279,27 @@ pub(super) fn put_series_edit(out: &mut Vec<u8>, edit: &SeriesEdit) {
     }
 }
 
-pub(super) fn series_edit(body: &mut Body<'_>) -> Result<SeriesEdit, ReadFailure> {
+pub(super) fn series_edit(
+    body: &mut Body<'_>,
+    names_left: &mut usize,
+) -> Result<SeriesEdit, ReadFailure> {
     let series = body.id()?;
     let flags = body.byte()?;
     if flags & !EDIT_FLAGS != 0 {
         return Err(ReadFailure::Damaged);
     }
     let has = |flag: u8| flags & flag != 0;
-    let title = has(HAS_TITLE)
-        .then(|| body.text(MOST_NAME_BYTES))
-        .transpose()?;
+    let title = has(HAS_TITLE).then(|| name(body)).transpose()?;
     let summary = has(HAS_SUMMARY)
         .then(|| body.text(MOST_SUMMARY_BYTES))
         .transpose()?;
-    let people = has(HAS_PEOPLE).then(|| people(body)).transpose()?;
+    let people = has(HAS_PEOPLE)
+        .then(|| people(body, names_left))
+        .transpose()?;
     let tags = has(HAS_TAGS)
         .then(|| {
             let count = body.count(MOST_LISTED_NAMES)?;
-            (0..count).map(|_| body.text(MOST_NAME_BYTES)).collect()
+            (0..count).map(|_| listed_name(body, names_left)).collect()
         })
         .transpose()?;
     Ok(SeriesEdit {
@@ -311,11 +314,11 @@ pub(super) fn series_edit(body: &mut Body<'_>) -> Result<SeriesEdit, ReadFailure
     })
 }
 
-fn people(body: &mut Body<'_>) -> Result<Vec<EditedPerson>, ReadFailure> {
+fn people(body: &mut Body<'_>, names_left: &mut usize) -> Result<Vec<EditedPerson>, ReadFailure> {
     let count = body.count(MOST_LISTED_NAMES)?;
     (0..count)
         .map(|_| {
-            let name = body.text(MOST_NAME_BYTES)?;
+            let name = listed_name(body, names_left)?;
             let roles = body.count(MOST_ROLES)?;
             let roles = (0..roles)
                 .map(|_| codes::role::of(body.byte()?).ok_or(ReadFailure::Damaged))
@@ -323,6 +326,31 @@ fn people(body: &mut Body<'_>) -> Result<Vec<EditedPerson>, ReadFailure> {
             Ok(EditedPerson { name, roles })
         })
         .collect()
+}
+
+/// Reads a name as format 2 holds it, refusing an empty or unclean one before keeping it.
+fn name(body: &mut Body<'_>) -> Result<String, ReadFailure> {
+    let name = body.text(MOST_NAME_BYTES)?;
+    if is_clean_name(&name) {
+        Ok(name)
+    } else {
+        Err(ReadFailure::Damaged)
+    }
+}
+
+fn place(body: &mut Body<'_>) -> Result<String, ReadFailure> {
+    let place = body.text(MOST_NAME_BYTES)?;
+    if is_clean_text(&place, MOST_NAME_BYTES) {
+        Ok(place)
+    } else {
+        Err(ReadFailure::Damaged)
+    }
+}
+
+/// Reads a person or tag of a series edit, counting it against the names one file may list.
+fn listed_name(body: &mut Body<'_>, names_left: &mut usize) -> Result<String, ReadFailure> {
+    *names_left = names_left.checked_sub(1).ok_or(ReadFailure::Damaged)?;
+    name(body)
 }
 
 pub(super) fn put_removed(out: &mut Vec<u8>, book: omnileaf_sync_proto::BookId) {
@@ -342,8 +370,8 @@ pub(super) fn put_folder(out: &mut Vec<u8>, folder: &FolderHint) {
 pub(super) fn folder(body: &mut Body<'_>) -> Result<FolderHint, ReadFailure> {
     Ok(FolderHint {
         kind: codes::folder::of(body.byte()?).ok_or(ReadFailure::Damaged)?,
-        name: body.text(MOST_NAME_BYTES)?,
-        place: body.text(MOST_NAME_BYTES)?,
+        name: name(body)?,
+        place: place(body)?,
     })
 }
 

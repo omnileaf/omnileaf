@@ -24,6 +24,8 @@ pub(in crate::store::portable_backup) const MOST_MEMBERS: usize = 2_000_000;
 pub(in crate::store::portable_backup) const MOST_SERIES_EDITS: usize = 100_000;
 pub(in crate::store::portable_backup) const MOST_REMOVED_BOOKS: usize = 1_000_000;
 pub(in crate::store::portable_backup) const MOST_FOLDERS: usize = 1_000;
+/// The people and tags all series edits of one file list together, 100 times what 10,000 edited series with ten each would.
+pub(in crate::store::portable_backup) const MOST_NAMES_IN_EDITS: usize = 1_000_000;
 
 /// The largest record body: a series edit with every field at its limit fits with room to spare.
 pub(in crate::store::portable_backup) const MOST_BODY_BYTES: usize = 9 * 1024 * 1024;
@@ -119,5 +121,6 @@ mod tests {
         assert_eq!(MOST_DECOMPRESSED_BYTES, 268_435_456);
         assert_eq!(MOST_WINDOW_LOG, 23);
         assert_eq!(WRITTEN_WINDOW_LOG, 21);
+        assert_eq!(MOST_NAMES_IN_EDITS, 1_000_000);
     }
 }

@@ -12,7 +12,10 @@ use crate::Error;
 
 pub use header::{BackupHeader, RecordCounts};
 use kind::Kind;
-use limits::{MOST_BODY_BYTES, MOST_DECOMPRESSED_BYTES, MOST_WINDOW_LOG, WRITTEN_WINDOW_LOG};
+use limits::{
+    MOST_BODY_BYTES, MOST_DECOMPRESSED_BYTES, MOST_NAMES_IN_EDITS, MOST_WINDOW_LOG,
+    WRITTEN_WINDOW_LOG,
+};
 use wire::{Body, ReadFailure, put_varint, read_exactly};
 
 use super::{
@@ -303,6 +306,12 @@ impl<R: Read> Read for Tracked<R> {
     }
 }
 
+/// What reading one record needs from the records before it.
+struct ReadState {
+    previous_start: i64,
+    names_left: usize,
+}
+
 struct RecordReader<R> {
     source: R,
     hash: blake3::Hasher,
@@ -346,7 +355,10 @@ impl<R: Read> RecordReader<R> {
         };
         let mut preferences = None;
         let mut counts = RecordCounts::default();
-        let mut previous_start = 0;
+        let mut state = ReadState {
+            previous_start: 0,
+            names_left: MOST_NAMES_IN_EDITS,
+        };
         loop {
             let (kind, body) = self.next()?;
             if kind == Kind::End {
@@ -355,7 +367,7 @@ impl<R: Read> RecordReader<R> {
             if let Some(count) = counts.of_mut(kind) {
                 *count += 1;
             }
-            Self::take(kind, body, &mut data, &mut preferences, &mut previous_start)?;
+            Self::take(kind, body, &mut data, &mut preferences, &mut state)?;
         }
         let expected_records = self.records - 1;
         let expected_hash = self.hash.finalize();
@@ -378,15 +390,15 @@ impl<R: Read> RecordReader<R> {
         mut body: Body<'_>,
         data: &mut LibraryData,
         preferences: &mut Option<Preferences>,
-        previous_start: &mut i64,
+        state: &mut ReadState,
     ) -> Result<(), ReadFailure> {
         let history = data.history.get_or_insert_default();
         match kind {
             Kind::Reading => data.reading.push(records::reading(&mut body)?),
             Kind::Bookmark => data.bookmarks.push(records::bookmark(&mut body)?),
             Kind::Session => {
-                let session = records::session(&mut body, *previous_start)?;
-                *previous_start = session.started_at_ms;
+                let session = records::session(&mut body, state.previous_start)?;
+                state.previous_start = session.started_at_ms;
                 history.sessions.push(session);
             }
             Kind::HistoryHidden => history.hidden.push(records::hidden(&mut body)?),
@@ -397,7 +409,9 @@ impl<R: Read> RecordReader<R> {
                 .category_members
                 .push(records::category_member(&mut body)?),
             Kind::TagMember => data.tag_members.push(records::tag_member(&mut body)?),
-            Kind::SeriesEdit => data.series_edits.push(records::series_edit(&mut body)?),
+            Kind::SeriesEdit => data
+                .series_edits
+                .push(records::series_edit(&mut body, &mut state.names_left)?),
             Kind::RemovedBook => data
                 .removed
                 .get_or_insert_default()
@@ -528,6 +542,14 @@ pub(super) mod test_stream {
         let mut body = Vec::new();
         super::records::put_header(&mut body, header);
         body
+    }
+
+    pub(in super::super) fn put_text(out: &mut Vec<u8>, text: &str) {
+        super::wire::put_text(out, text);
+    }
+
+    pub(in super::super) fn put_count(out: &mut Vec<u8>, count: usize) {
+        put_varint(out, count as u64);
     }
 
     pub(in super::super) fn put_text_of_length(out: &mut Vec<u8>, length: usize) {

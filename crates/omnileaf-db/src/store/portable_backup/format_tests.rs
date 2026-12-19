@@ -7,7 +7,8 @@ use super::{
     v2::{
         self,
         limits::{
-            MOST_APP_VERSION_BYTES, MOST_DECOMPRESSED_BYTES, MOST_DEVICE_BYTES, MOST_SUMMARY_BYTES,
+            MOST_APP_VERSION_BYTES, MOST_DECOMPRESSED_BYTES, MOST_DEVICE_BYTES, MOST_LISTED_NAMES,
+            MOST_NAMES_IN_EDITS, MOST_SUMMARY_BYTES,
         },
         test_stream,
     },
@@ -994,6 +995,114 @@ async fn reads_and_restores_names_a_library_may_hold_however_alike() {
     };
     assert_eq!(name_of(first).as_deref(), Some("Shelf"));
     assert_eq!(name_of(second).as_deref(), Some("SHELF (2)"));
+}
+
+/// A file whose series edits each list as many tags as an edit may, short and distinct.
+fn file_of_listed_tags(edits: usize) -> Vec<u8> {
+    const SERIES_EDIT: u8 = 0x34;
+    let bytes = written(&invented_library(1), false);
+    let bodies = test_stream::bodies(&test_stream::records_of(&bytes));
+    let before = bodies
+        .iter()
+        .filter(|(kind, _)| *kind < SERIES_EDIT)
+        .cloned();
+    let after = bodies
+        .iter()
+        .filter(|(kind, _)| *kind > SERIES_EDIT)
+        .cloned();
+    let mut tags = vec![1 << 3];
+    test_stream::put_count(&mut tags, MOST_LISTED_NAMES);
+    for number in 0..MOST_LISTED_NAMES {
+        test_stream::put_text(&mut tags, &format!("{number:x}"));
+    }
+    test_stream::file_of_records(
+        before
+            .chain((0..edits).map(|number| {
+                let mut body = series(200_000 + u32::try_from(number).unwrap())
+                    .as_bytes()
+                    .to_vec();
+                body.extend_from_slice(&tags);
+                (SERIES_EDIT, body)
+            }))
+            .chain(after),
+    )
+}
+
+#[test]
+fn refuses_a_file_whose_edits_list_more_names_than_format_two_allows() {
+    let within = MOST_NAMES_IN_EDITS / MOST_LISTED_NAMES;
+
+    assert!(PortableBackup::parse(&file_of_listed_tags(within)).is_ok());
+    assert_refused(
+        &file_of_listed_tags(within + 1),
+        is_damaged,
+        "an edit past the names cap",
+    );
+}
+
+#[test]
+fn refuses_to_write_edits_listing_more_names_than_format_two_allows() {
+    let mut data = invented_library(1);
+    data.series_edits = (0..=MOST_NAMES_IN_EDITS / MOST_LISTED_NAMES)
+        .map(|number| SeriesEdit {
+            series: series(200_000 + u32::try_from(number).unwrap()),
+            edits: SeriesEdits {
+                tags: Some(
+                    (0..MOST_LISTED_NAMES)
+                        .map(|tag| format!("{tag:x}"))
+                        .collect(),
+                ),
+                ..SeriesEdits::default()
+            },
+        })
+        .collect();
+    data.series_edits.sort_by_key(|edit| edit.series);
+
+    assert!(matches!(
+        data.validate(),
+        Err(Error::PortableBackupTooLarge)
+    ));
+}
+
+#[test]
+fn refuses_an_empty_or_unclean_name_wherever_it_is_read() {
+    let bytes = written(&invented_library(2), false);
+    let bodies = test_stream::bodies(&test_stream::records_of(&bytes));
+    let series_id = series(300_000);
+    let edit = |list_flag: u8, name: &str| {
+        let mut body = series_id.as_bytes().to_vec();
+        body.push(list_flag);
+        if list_flag == 1 {
+            test_stream::put_text(&mut body, name);
+            return body;
+        }
+        test_stream::put_count(&mut body, 1);
+        test_stream::put_text(&mut body, name);
+        if list_flag == 1 << 2 {
+            body.push(0);
+        }
+        body
+    };
+    let with_edit = |body: Vec<u8>| {
+        let mut changed: Vec<(u8, Vec<u8>)> = bodies
+            .iter()
+            .filter(|(kind, _)| *kind != 0x34)
+            .cloned()
+            .collect();
+        let at = changed.iter().position(|(kind, _)| *kind > 0x34).unwrap();
+        changed.insert(at, (0x34, body));
+        test_stream::file_of(&test_stream::sealed(&changed))
+    };
+    assert!(PortableBackup::parse(&with_edit(edit(1 << 3, "Sample"))).is_ok());
+    for (case, flag) in [("a title", 1), ("a person", 1 << 2), ("a tag", 1 << 3)] {
+        for name in ["", " Sample", "Sam\nple", "\u{202E}Sample"] {
+            assert_refused(
+                &with_edit(edit(flag, name)),
+                is_damaged,
+                &format!("{case} {name:?}"),
+            );
+        }
+    }
 }
 
 const MAGIC_LENGTH: usize = 16;
