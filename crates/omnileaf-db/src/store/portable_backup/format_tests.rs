@@ -370,40 +370,62 @@ async fn bulk_history_restores_every_table_as_one_session_at_a_time_does() {
 }
 
 #[tokio::test]
-async fn a_restore_that_fails_at_its_last_write_leaves_every_table_as_it_was() {
-    let folder = ScratchLibrary::new("portable-v2-rollback");
-    let store = store_on(&folder);
-    seed_catalogue(&store, 30).await.unwrap();
-    restored(&store, &invented_library(20)).await;
-    let before = every_table(&folder.config.path);
-    Connection::open(&folder.config.path)
-        .unwrap()
-        .execute_batch(
-            "CREATE TRIGGER refuse_restore BEFORE INSERT ON hidden_file_type
-            BEGIN SELECT RAISE(ABORT, 'test write failure'); END",
-        )
-        .unwrap();
-    let mut after_trigger = every_table(&folder.config.path);
+async fn a_restore_that_fails_at_any_stage_leaves_every_table_and_the_trigger_as_they_were() {
+    let incoming = invented_library(30);
+    assert!(!incoming.history.as_ref().unwrap().hidden.is_empty());
+    let trigger = |path: &std::path::Path| -> String {
+        Connection::open(path)
+            .unwrap()
+            .query_row(
+                "SELECT sql FROM sqlite_schema
+                WHERE type = 'trigger' AND name = 'reading_session_marks_series_read_after_insert'",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap()
+    };
+    for (stage, refused) in [
+        ("clearing the registers", "BEFORE DELETE ON sync_register"),
+        ("writing the registers", "BEFORE INSERT ON sync_register"),
+        ("removing the sessions", "BEFORE DELETE ON reading_session"),
+        ("inserting the sessions", "BEFORE INSERT ON reading_session"),
+        (
+            "hiding books from history",
+            "BEFORE INSERT ON history_hidden",
+        ),
+        ("rebuilding the projections", "BEFORE INSERT ON book_state"),
+        (
+            "writing the preferences",
+            "BEFORE INSERT ON hidden_file_type",
+        ),
+    ] {
+        let folder = ScratchLibrary::new("portable-v2-rollback");
+        let store = store_on(&folder);
+        seed_catalogue(&store, 30).await.unwrap();
+        restored(&store, &invented_library(20)).await;
+        let was = trigger(&folder.config.path);
+        let data_tables = || {
+            let mut tables = every_table(&folder.config.path);
+            tables.retain(|(name, _)| name != "schema");
+            tables
+        };
+        let before = data_tables();
+        Connection::open(&folder.config.path)
+            .unwrap()
+            .execute_batch(&format!(
+                "CREATE TRIGGER refuse_restore {refused}
+                BEGIN SELECT RAISE(ABORT, 'test write failure'); END"
+            ))
+            .unwrap();
 
-    assert!(
-        store
-            .restore_backup(PortableBackup::parse(&written(&invented_library(30), true)).unwrap())
-            .await
-            .is_err()
-    );
+        let refusal = store
+            .restore_backup(PortableBackup::parse(&written(&incoming, true)).unwrap())
+            .await;
 
-    let mut now = every_table(&folder.config.path);
-    for tables in [&mut after_trigger, &mut now] {
-        tables.retain(|(name, _)| name != "schema");
+        assert!(refusal.is_err(), "{stage}");
+        assert_eq!(data_tables(), before, "{stage}");
+        assert_eq!(trigger(&folder.config.path), was, "{stage}");
     }
-    assert_eq!(now, after_trigger);
-    assert_eq!(
-        now,
-        before
-            .into_iter()
-            .filter(|(name, _)| name != "schema")
-            .collect::<Vec<_>>()
-    );
 }
 
 fn assert_refused(bytes: &[u8], expected: fn(&Error) -> bool, case: &str) {
