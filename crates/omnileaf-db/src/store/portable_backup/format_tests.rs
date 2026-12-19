@@ -901,6 +901,52 @@ fn records_ending_exactly_at_the_budget_still_refuse_anything_after_the_end() {
     }
 }
 
+#[test]
+fn every_file_the_writer_accepts_its_reader_accepts_at_the_budget_edge() {
+    let data = invented_library(3);
+    let header = header(&making(true), ProfileId::default_profile(), &data);
+    let length = u64::try_from(test_stream::records_of(&written(&data, true)).len()).unwrap();
+
+    for budget in length - 2..=length + 2 {
+        let file = v2::write_within(&data, &header, Vec::new(), budget);
+        let is_written = file.is_ok();
+        if let Ok(file) = file {
+            assert!(
+                v2::read_within(&file[MAGIC_LENGTH + 1..], budget).is_ok(),
+                "{budget}"
+            );
+        } else {
+            assert!(
+                matches!(file, Err(Error::PortableBackupTooLarge)),
+                "{budget}"
+            );
+        }
+        assert_eq!(is_written, budget >= length, "{budget}");
+    }
+}
+
+#[tokio::test]
+async fn refuses_to_write_a_library_past_the_budget_its_reader_would_refuse() {
+    let mut data = invented_library(1);
+    data.series_edits = (0..=usize::try_from(MOST_DECOMPRESSED_BYTES).unwrap()
+        / MOST_SUMMARY_BYTES)
+        .map(|number| SeriesEdit {
+            series: series(100_000 + u32::try_from(number).unwrap()),
+            edits: SeriesEdits {
+                summary: Some("a".repeat(MOST_SUMMARY_BYTES)),
+                ..SeriesEdits::default()
+            },
+        })
+        .collect();
+    data.series_edits.sort_by_key(|edit| edit.series);
+    let header = header(&making(true), ProfileId::default_profile(), &data);
+
+    assert!(matches!(
+        v2::write(&data, &header, std::io::sink()),
+        Err(Error::PortableBackupTooLarge)
+    ));
+}
+
 const MAGIC_LENGTH: usize = 16;
 
 type Records = Vec<(u8, Vec<u8>)>;
