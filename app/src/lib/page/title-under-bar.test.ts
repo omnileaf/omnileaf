@@ -1,0 +1,77 @@
+import { afterEach, expect, test } from "vitest";
+
+import { followTitleUnderBar, titleShownInBar } from "./title-under-bar";
+
+const BAR_PX = 64;
+const TITLE_PX = 40;
+
+afterEach(() => {
+  document.body.replaceChildren();
+});
+
+test("shows nothing of the title in the bar while the page's own title is below it", () => {
+  expect(titleShownInBar({ top: BAR_PX, height: TITLE_PX }, BAR_PX)).toBe(0);
+  expect(titleShownInBar({ top: 200, height: TITLE_PX }, BAR_PX)).toBe(0);
+});
+
+test("shows the title in the bar as far as the page's own title has gone under it", () => {
+  expect(titleShownInBar({ top: BAR_PX - 10, height: TITLE_PX }, BAR_PX)).toBe(
+    0.25,
+  );
+  expect(titleShownInBar({ top: BAR_PX - 20, height: TITLE_PX }, BAR_PX)).toBe(
+    0.5,
+  );
+});
+
+test("shows the whole title once the page's own title has just left under the bar", () => {
+  expect(
+    titleShownInBar({ top: BAR_PX - TITLE_PX, height: TITLE_PX }, BAR_PX),
+  ).toBe(1);
+  expect(titleShownInBar({ top: -500, height: TITLE_PX }, BAR_PX)).toBe(1);
+});
+
+function screenWithTitle(): {
+  main: HTMLElement;
+  bar: HTMLElement;
+  title: HTMLElement;
+} {
+  const main = document.createElement("main");
+  main.style.cssText = "position: fixed; inset: 0; overflow-y: auto;";
+  const bar = document.createElement("header");
+  bar.style.cssText = `position: sticky; top: 0; height: ${String(BAR_PX)}px;`;
+  const title = document.createElement("h1");
+  title.style.cssText = `margin: 0; margin-top: 100px; height: ${String(TITLE_PX)}px;`;
+  const rest = document.createElement("div");
+  rest.style.height = "3000px";
+  main.append(bar, title, rest);
+  document.body.append(main);
+  return { main, bar, title };
+}
+
+test("follows the page's title as the screen scrolls", () => {
+  const { main, bar } = screenWithTitle();
+  const shown: number[] = [];
+
+  const stop = followTitleUnderBar(bar, (part) => shown.push(part));
+  main.scrollTop = 120;
+  main.dispatchEvent(new Event("scroll"));
+  stop();
+  main.scrollTop = 400;
+  main.dispatchEvent(new Event("scroll"));
+
+  expect(shown).toEqual([0, 0.5]);
+});
+
+test("follows the page's title when it grows without a scroll", async () => {
+  const { main, bar, title } = screenWithTitle();
+  main.scrollTop = 120;
+  const shown: number[] = [];
+  const stop = followTitleUnderBar(bar, (part) => shown.push(part));
+
+  title.style.height = `${String(TITLE_PX * 2)}px`;
+  await new Promise((frame) => requestAnimationFrame(frame));
+  await new Promise((frame) => requestAnimationFrame(frame));
+  stop();
+
+  expect(shown.at(-1)).toBe(0.25);
+});
