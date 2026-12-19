@@ -27,7 +27,7 @@ function folderRow(sample: SampleLibraryFixture) {
 }
 
 const NOTICE_DISMISS = xpath(
-  "//*[@data-sonner-toast]//button[@aria-label='Dismiss']",
+  "//*[@data-sonner-toast][not(@data-removed='true')]//button[@aria-label='Dismiss']",
 );
 
 const NOTICE_SETTLE_MS = 1_500;
