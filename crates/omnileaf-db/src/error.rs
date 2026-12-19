@@ -14,6 +14,8 @@ pub enum Error {
     PortableBackupTooLarge,
     #[error("use the default library profile for portable backup")]
     PortableBackupProfile,
+    #[error("close the reader before restoring the library backup")]
+    PortableBackupReaderOpen,
     #[error("keep a name within its length limit")]
     NameTooLong,
     #[error("keep a summary, or a list of people or tags, within its length limit")]

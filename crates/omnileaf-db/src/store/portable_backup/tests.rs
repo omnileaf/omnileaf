@@ -1,9 +1,10 @@
 use omnileaf_sync_proto::{BookId, SeriesId};
+use rusqlite::Connection;
 
 use super::{
     framing::{HEADER_BYTES, MAGIC},
-    model::MAX_RECORDS,
-    v1::VERSION,
+    model::{self, MAX_RECORDS},
+    v1::{self, VERSION},
     *,
 };
 use crate::{Database, limits, scratch::ScratchLibrary, store::Clock};
@@ -28,6 +29,17 @@ async fn an_empty_library_exports_a_valid_backup() {
 
 fn store_on(folder: &ScratchLibrary) -> Store {
     Store::new(Database::open(&folder.config).unwrap(), TestClock)
+}
+
+fn book(byte: u8) -> BookId {
+    use omnileaf_sync_proto::{Fingerprint, ImageEntry};
+    BookId::local(
+        &Fingerprint::pmf1([ImageEntry {
+            crc32: u32::from(byte),
+            size: 1,
+        }])
+        .unwrap(),
+    )
 }
 
 #[tokio::test]
@@ -97,6 +109,178 @@ async fn checksum_valid_documents_with_unknown_fields_or_wrong_ids_are_rejected(
         Err(Error::InvalidPortableBackup)
     ));
     assert_eq!(store.export_backup().await.unwrap(), bytes);
+}
+
+#[tokio::test]
+async fn replaces_supported_state_and_keeps_the_destination_node() {
+    use crate::{
+        adult_content::{AdultTreatment, StoredAdultContent, set_adult_content},
+        store::SeriesEdits,
+    };
+    let source = ScratchLibrary::new("portable-unicode");
+    let target = ScratchLibrary::new("portable-replace");
+    let original = store_on(&source);
+    let restored = store_on(&target);
+    let read_book = book(11);
+    let obsolete = book(12);
+    let series = SeriesId::local("宇宙").unwrap();
+    let unicode_summary = "海岸の物語 🪁 ".repeat(4000);
+
+    original
+        .write(move |writer| {
+            writer.set_position(read_book, 2)?;
+            writer.raise_furthest(read_book, 5)?;
+            writer.set_read(read_book, false)?;
+            writer.set_bookmark(read_book, 4, true)?;
+            let category = writer.create_category("乗り物 🌿")?;
+            writer.set_category_members(category, &[series], true)?;
+            let tag = writer.create_tag("Δράμα")?;
+            writer.set_tag_members(tag, &[series], true)?;
+            writer.edit_series(
+                series,
+                SeriesEdits {
+                    title: Some("משל 🪁".into()),
+                    summary: Some(unicode_summary),
+                    is_adult: true,
+                    ..SeriesEdits::default()
+                },
+            )
+        })
+        .await
+        .unwrap();
+    original
+        .database()
+        .write(|transaction| {
+            set_adult_content(
+                transaction,
+                &StoredAdultContent {
+                    treatment: AdultTreatment::Blur,
+                    counts_age_ratings: false,
+                },
+            )?;
+            crate::hidden_file_types::hide_file_type(transaction, "rar")
+        })
+        .await
+        .unwrap();
+    restored
+        .write(move |writer| {
+            writer.set_read(obsolete, true)?;
+            writer.set_bookmark(obsolete, 1, true)?;
+            writer.create_category("Old shelf")?;
+            Ok(())
+        })
+        .await
+        .unwrap();
+
+    let connection = Connection::open(&target.config.path).unwrap();
+    let node = || {
+        connection
+            .query_row("SELECT node_id FROM sync_local", [], |row| {
+                row.get::<_, [u8; 16]>(0)
+            })
+            .unwrap()
+    };
+    let destination_node = node();
+    let bytes = original.export_backup().await.unwrap();
+    let preview = PortableBackup::parse(&bytes).unwrap();
+    assert_eq!(
+        preview.counts(),
+        BackupCounts {
+            books: 1,
+            series: 1,
+            bookmarks: 1,
+            categories: 1
+        }
+    );
+
+    restored.restore_backup(preview).await.unwrap();
+
+    assert_eq!(restored.export_backup().await.unwrap(), bytes);
+    assert_eq!(node(), destination_node);
+}
+
+#[tokio::test]
+async fn rolls_back_replacement_on_a_late_write_failure_and_can_retry() {
+    let source = ScratchLibrary::new("portable-retry-source");
+    let target = ScratchLibrary::new("portable-retry-target");
+    let original = store_on(&source);
+    let restored = store_on(&target);
+    original
+        .database()
+        .write(|tx| crate::hidden_file_types::hide_file_type(tx, "rar"))
+        .await
+        .unwrap();
+    restored
+        .write(|writer| writer.set_read(book(42), true))
+        .await
+        .unwrap();
+    let before = restored.export_backup().await.unwrap();
+    let incoming = original.export_backup().await.unwrap();
+    let connection = Connection::open(&target.config.path).unwrap();
+    connection
+        .execute_batch(
+            "CREATE TRIGGER refuse_import BEFORE INSERT ON hidden_file_type
+        BEGIN SELECT RAISE(ABORT, 'test write failure'); END",
+        )
+        .unwrap();
+
+    assert!(
+        restored
+            .restore_backup(PortableBackup::parse(&incoming).unwrap())
+            .await
+            .is_err()
+    );
+    assert_eq!(restored.export_backup().await.unwrap(), before);
+
+    connection
+        .execute_batch("DROP TRIGGER refuse_import")
+        .unwrap();
+    restored
+        .restore_backup(PortableBackup::parse(&incoming).unwrap())
+        .await
+        .unwrap();
+    assert_eq!(restored.export_backup().await.unwrap(), incoming);
+}
+
+#[tokio::test]
+async fn confines_personal_restore_to_the_default_profile() {
+    let folder = ScratchLibrary::new("portable-profile");
+    let store = store_on(&folder);
+    let bytes = store.export_backup().await.unwrap();
+    let another: ProfileId = "0b5e1a3c-7d2f-8a4b-9c6d-1e2f3a4b5c6d".parse().unwrap();
+    store.switch_profile(another).await.unwrap();
+    store
+        .write(|writer| writer.set_position(book(12), 4))
+        .await
+        .unwrap();
+
+    assert!(matches!(
+        store.export_backup().await,
+        Err(Error::PortableBackupProfile)
+    ));
+    assert!(matches!(
+        store
+            .restore_backup(PortableBackup::parse(&bytes).unwrap())
+            .await,
+        Err(Error::PortableBackupProfile)
+    ));
+
+    store
+        .switch_profile(ProfileId::default_profile())
+        .await
+        .unwrap();
+    store
+        .restore_backup(PortableBackup::parse(&bytes).unwrap())
+        .await
+        .unwrap();
+    store.switch_profile(another).await.unwrap();
+    let reading = store
+        .database()
+        .read(|connection| crate::store::reading_state(connection, book(12)))
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(reading.position_page, Some(4));
 }
 
 fn forge(json: &serde_json::Value) -> Vec<u8> {
@@ -260,4 +444,116 @@ async fn version_one_refuses_any_field_it_does_not_define_and_other_versions_are
             Err(Error::PortableBackupVersion { version: refused }) if refused == version
         ));
     }
+}
+
+#[tokio::test]
+async fn restore_keeps_the_destination_folder_links() {
+    use crate::catalog::{NewRoot, RootKind, RootLocator, add_root};
+    let source = ScratchLibrary::new("portable-links-source");
+    let target = ScratchLibrary::new("portable-links-target");
+    let restored = store_on(&target);
+    restored
+        .database()
+        .write(|transaction| {
+            add_root(
+                transaction,
+                &NewRoot {
+                    kind: RootKind::Linked,
+                    locator: RootLocator::Path("/storage/comics".into()),
+                    added_at_ms: 1,
+                },
+            )
+            .map(drop)
+        })
+        .await
+        .unwrap();
+    let links = || {
+        Connection::open(&target.config.path)
+            .unwrap()
+            .query_row(
+                "SELECT group_concat(location) FROM library_root",
+                [],
+                |row| row.get::<_, String>(0),
+            )
+            .unwrap()
+    };
+    let linked = links();
+
+    let incoming = store_on(&source).export_backup().await.unwrap();
+    restored
+        .restore_backup(PortableBackup::parse(&incoming).unwrap())
+        .await
+        .unwrap();
+
+    assert_eq!(links(), linked);
+}
+
+fn limit_sized(from_book: u32, page: u32) -> model::LibraryData {
+    let half = u32::try_from(MAX_RECORDS / 2).unwrap();
+    let mut books: Vec<_> = many_books(from_book + half)
+        .skip(usize::try_from(from_book).unwrap())
+        .collect();
+    books.sort_unstable();
+    model::LibraryData {
+        reading: books
+            .iter()
+            .map(|&book| model::Reading {
+                book,
+                position: Some(page),
+                furthest: Some(page + 4),
+                read: None,
+            })
+            .collect(),
+        bookmarks: books
+            .iter()
+            .map(|&book| model::Bookmark { book, page })
+            .collect(),
+        categories: Vec::new(),
+        tags: Vec::new(),
+        category_members: Vec::new(),
+        tag_members: Vec::new(),
+        series_edits: Vec::new(),
+        preferences: model::Preferences {
+            view: None,
+            listing: None,
+            adult_content: None,
+            tabs: Vec::new(),
+            hidden_file_types: Vec::new(),
+        },
+    }
+}
+
+#[tokio::test]
+async fn restores_a_backup_at_the_record_limit() {
+    let target = ScratchLibrary::new("portable-limit-target");
+    let bytes = v1::encode(&limit_sized(0, 3)).unwrap();
+    let restored = store_on(&target);
+
+    let backup = PortableBackup::parse(&bytes).unwrap();
+    assert_eq!(
+        backup.counts().books,
+        u32::try_from(MAX_RECORDS / 2).unwrap()
+    );
+    restored.restore_backup(backup).await.unwrap();
+
+    assert_eq!(restored.export_backup().await.unwrap(), bytes);
+}
+
+#[tokio::test]
+async fn restores_a_limit_sized_backup_over_a_limit_sized_library() {
+    let target = ScratchLibrary::new("portable-limit-over");
+    let restored = store_on(&target);
+    let first = v1::encode(&limit_sized(0, 3)).unwrap();
+    restored
+        .restore_backup(PortableBackup::parse(&first).unwrap())
+        .await
+        .unwrap();
+    let second = v1::encode(&limit_sized(u32::try_from(MAX_RECORDS).unwrap(), 5)).unwrap();
+
+    restored
+        .restore_backup(PortableBackup::parse(&second).unwrap())
+        .await
+        .unwrap();
+
+    assert_eq!(restored.export_backup().await.unwrap(), second);
 }

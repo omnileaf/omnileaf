@@ -1,6 +1,7 @@
 mod export;
 mod framing;
 mod model;
+mod restore;
 mod v1;
 
 use omnileaf_sync_proto::ProfileId;
@@ -8,7 +9,7 @@ use rusqlite::Connection;
 
 use crate::{
     Error,
-    store::{Store, local::current_profile},
+    store::{Changed, Store, announce, local::current_profile, projector},
 };
 
 pub use framing::MAX_LIBRARY_BACKUP_BYTES;
@@ -52,6 +53,30 @@ impl Store {
             })
             .await
     }
+
+    pub async fn restore_backup(&self, backup: PortableBackup) -> Result<(), Error> {
+        let now = self.clock().now_unix_ms();
+        let subscribers = self.subscribers.clone();
+        self.database()
+            .write_then(
+                move |transaction| {
+                    require_default_profile(transaction)?;
+                    let before = projector::shown_keys(transaction)?;
+                    let data = backup.0;
+                    restore::clear_registers(transaction)?;
+                    restore::write_registers(transaction, &data, now)?;
+                    let mut changed = projector::rebuild(transaction)?;
+                    restore::write_preferences(transaction, &data.preferences)?;
+                    if let Changed::Registers { keys, .. } = &mut changed {
+                        keys.extend(before);
+                    }
+                    Ok(changed)
+                },
+                move |changed| announce(&subscribers, changed),
+            )
+            .await?;
+        Ok(())
+    }
 }
 
 fn require_default_profile(connection: &Connection) -> Result<(), Error> {
@@ -63,3 +88,6 @@ fn require_default_profile(connection: &Connection) -> Result<(), Error> {
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod golden;
