@@ -72,11 +72,10 @@ test.describe(
         const finger = await fingerOnWords(page, shown);
 
         await finger.to(by / 2);
-        const followed = await sidewaysOf(shown);
+        await expect.poll(() => sidewaysOf(shown)).toBe(by / 2);
         await finger.to(by);
         await finger.release();
 
-        expect(followed).toBe(by / 2);
         await expect(shown).toHaveCount(0);
       });
     }
