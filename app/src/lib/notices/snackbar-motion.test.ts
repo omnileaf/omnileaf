@@ -313,7 +313,7 @@ function hitAtMiddleOf(box: DOMRect): Element | null {
 }
 
 for (const [motion, reduce] of [
-  ["", async () => undefined],
+  ["", () => Promise.resolve()],
   [" under reduced motion", reduceMotionInTheMediaQuery],
 ] as const) {
   test(`keeps a fading snackbar taking taps${motion}, so nothing beneath it is pressed`, async () => {
