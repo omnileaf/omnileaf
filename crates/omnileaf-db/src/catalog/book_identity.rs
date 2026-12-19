@@ -78,6 +78,7 @@ const LEARN_BOOK_DIGEST: &str = "UPDATE book SET pages_digest = ?2 WHERE id = ?1
 /// Why a book's content digest could not be worked out.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum DigestFailure {
+    NotAsked,
     Unreachable,
     Unreadable,
     Damaged,
@@ -87,7 +88,7 @@ pub enum DigestFailure {
 impl DigestFailure {
     const fn holds_until_the_file_changes(self) -> bool {
         match self {
-            Self::Unreachable | Self::Unreadable => false,
+            Self::NotAsked | Self::Unreachable | Self::Unreadable => false,
             Self::Damaged | Self::Unsupported => true,
         }
     }
@@ -275,6 +276,7 @@ enum Unknown {
 }
 
 /// Works out which book each newly read file belongs to, digesting files only when its version-1 book is held by another file or its group already holds a split book.
+/// It keeps four rules: one content never has two book IDs at once; version 1 of a fingerprint belongs to one content while any state recorded under it remains; no existing book's ID is rewritten; and a scan that meets no held ID hashes nothing and runs no extra statement.
 ///
 /// # Errors
 ///
@@ -340,6 +342,7 @@ pub fn identify_books(
 }
 
 /// Lists the files filed provisionally under a book another file holds, to read and identify again; a file whose digest, or whose holder's digest, was remembered as damaged or unsupported is not listed and stays as it is until either file changes.
+/// Progress recorded under version 1 while a different content was merged there stays with version 1, and the split that content moves to starts empty.
 ///
 /// # Errors
 ///
@@ -591,13 +594,6 @@ impl Evidence {
             if other.tried == Some(Tried::Refused) {
                 return provisional;
             }
-            let newcomer_digest = match tried_digest(file.root, &file.location, own_tried, digest) {
-                Ok(content) => content,
-                Err(unknown) => {
-                    remember_failure(file, &unknown, identities);
-                    return provisional;
-                }
-            };
             let holder_digest = match tried_digest(other.root, &other.location, other.tried, digest)
             {
                 Ok(content) => content,
@@ -606,8 +602,15 @@ impl Evidence {
                     return provisional;
                 }
             };
-            identities.learn(file.root, &file.location, Tried::Digest(newcomer_digest));
             identities.learn(other.root, &other.location, Tried::Digest(holder_digest));
+            let newcomer_digest = match tried_digest(file.root, &file.location, own_tried, digest) {
+                Ok(content) => content,
+                Err(unknown) => {
+                    remember_failure(file, &unknown, identities);
+                    return provisional;
+                }
+            };
+            identities.learn(file.root, &file.location, Tried::Digest(newcomer_digest));
             identities.verified.insert(v1, holder_digest);
             group.verified = Some(holder_digest);
             return place(
@@ -701,11 +704,11 @@ fn tried_digest(
 
 fn remember_failure(file: &BookFile, unknown: &Unknown, identities: &mut BookIdentities) {
     match unknown {
+        Unknown::Now(DigestFailure::NotAsked) | Unknown::AlreadyRefused => {}
         Unknown::Now(failure) if failure.holds_until_the_file_changes() => {
             identities.learn(file.root, &file.location, Tried::Refused);
         }
         Unknown::Now(_) => identities.unsettle(file),
-        Unknown::AlreadyRefused => {}
     }
 }
 
@@ -716,11 +719,11 @@ fn remember_holder_failure(
     identities: &mut BookIdentities,
 ) {
     match unknown {
+        Unknown::Now(DigestFailure::NotAsked) | Unknown::AlreadyRefused => {}
         Unknown::Now(failure) if failure.holds_until_the_file_changes() => {
             identities.learn(holder.root, &holder.location, Tried::Refused);
         }
         Unknown::Now(_) => identities.unsettle(newcomer),
-        Unknown::AlreadyRefused => {}
     }
 }
 
@@ -802,6 +805,11 @@ mod tests {
     const MODIFIED_AT_MS: i64 = 1_780_000_000_000;
     const RECORDING_THREE_NEW_BOOKS: usize = 86;
     const RECORDING_THREE_CHANGED_BOOKS: usize = 51;
+    const DISTINCT_BOOKS: u32 = 100;
+    const COPIES: u32 = 40;
+    const COPIES_LOOKUPS: usize = 5;
+    const RECORDING_COPIES_NEW: usize = 3819;
+    const RECORDING_COPIES_CHANGED: usize = 2065;
 
     #[test]
     fn reads_what_identifies_a_book_through_the_keys_of_its_book_its_file_and_its_removal() {
@@ -869,8 +877,7 @@ mod tests {
     }
 
     #[test]
-    fn identifies_books_nobody_else_holds_with_the_one_lookup_the_removed_check_ran_and_no_digest()
-    {
+    fn invariant_an_ordinary_scan_hashes_nothing_and_runs_no_extra_statement() {
         let scratch = ScratchLibrary::new("identify-books-statements");
         drop(Database::open(&scratch.config).unwrap());
         let mut connection = open_writer(&scratch.config).unwrap();
@@ -902,8 +909,8 @@ mod tests {
                 .collect();
             removed_among(connection, &books).unwrap();
         });
-        let new_run = identify_and_record(&mut connection, &new);
-        let changed_run = identify_and_record(&mut connection, &changed);
+        let new_run = identify_and_record(&mut connection, &new, digest_nothing);
+        let changed_run = identify_and_record(&mut connection, &changed, digest_nothing);
 
         assert_eq!(
             (new_run, changed_run),
@@ -914,7 +921,86 @@ mod tests {
         );
     }
 
-    fn identify_and_record(connection: &mut Connection, books: &[ScannedBook]) -> (usize, usize) {
+    #[test]
+    fn invariant_a_scan_with_copies_records_nothing_until_digests_are_asked_for() {
+        let scratch = ScratchLibrary::new("identify-copies-statements");
+        drop(Database::open(&scratch.config).unwrap());
+        let mut connection = open_writer(&scratch.config).unwrap();
+        let root = {
+            let transaction = connection.transaction().unwrap();
+            let root = add_root(
+                &transaction,
+                &NewRoot {
+                    kind: RootKind::Linked,
+                    locator: RootLocator::Path(PathBuf::from("/media/Comics")),
+                    added_at_ms: MODIFIED_AT_MS,
+                },
+            )
+            .unwrap();
+            transaction.commit().unwrap();
+            root
+        };
+        let library = |modified_at_ms| -> Vec<ScannedBook> {
+            (1..=DISTINCT_BOOKS)
+                .map(|number| copy_of(root, number, number, modified_at_ms))
+                .chain(
+                    (DISTINCT_BOOKS + 1..=DISTINCT_BOOKS + COPIES)
+                        .map(|series| copy_of(root, 1, series, modified_at_ms)),
+                )
+                .collect()
+        };
+
+        let new_run = identify_and_record(&mut connection, &library(MODIFIED_AT_MS), not_asked);
+        let changed_run =
+            identify_and_record(&mut connection, &library(MODIFIED_AT_MS + 1), not_asked);
+
+        assert_eq!(
+            (new_run, changed_run),
+            (
+                (COPIES_LOOKUPS, RECORDING_COPIES_NEW),
+                (COPIES_LOOKUPS, RECORDING_COPIES_CHANGED)
+            )
+        );
+        assert!(unsettled_files(&connection).unwrap().is_empty());
+    }
+
+    fn digest_nothing(_: RootId, location: &Path) -> Result<ContentDigest, DigestFailure> {
+        panic!(
+            "digested {} though nobody else holds it",
+            location.display()
+        )
+    }
+
+    fn not_asked(_: RootId, _: &Path) -> Result<ContentDigest, DigestFailure> {
+        Err(DigestFailure::NotAsked)
+    }
+
+    fn copy_of(root: RootId, crc32: u32, series: u32, modified_at_ms: i64) -> ScannedBook {
+        let series = format!("Sample Series {series:03}");
+        ScannedBook {
+            series: NewSeries::local(&series, MODIFIED_AT_MS).unwrap(),
+            named_series: None,
+            fingerprint: Fingerprint::pmf1([ImageEntry { crc32, size: 100 }]).unwrap(),
+            title: "Volume 01".to_owned(),
+            added_at_ms: MODIFIED_AT_MS,
+            page_count: 1,
+            details: BookDetails::default(),
+            file: BookFile {
+                root,
+                location: PathBuf::from(format!("{series}/Volume 01.cbz")),
+                size_bytes: 100,
+                modified_at_ms,
+            },
+            numbering: None,
+            name_language: None,
+        }
+    }
+
+    fn identify_and_record(
+        connection: &mut Connection,
+        books: &[ScannedBook],
+        digest: fn(RootId, &Path) -> Result<ContentDigest, DigestFailure>,
+    ) -> (usize, usize) {
         let files: Vec<FileToIdentify> = books
             .iter()
             .map(|book| FileToIdentify {
@@ -924,13 +1010,7 @@ mod tests {
             .collect();
         let mut identities = BookIdentities::default();
         let identifying = statements_run(connection, |connection| {
-            identities = identify_books(connection, &files, |_, location| {
-                panic!(
-                    "digested {} though nobody else holds it",
-                    location.display()
-                )
-            })
-            .unwrap();
+            identities = identify_books(connection, &files, digest).unwrap();
         });
         let recording = statements_run(connection, |connection| {
             let transaction = connection.transaction().unwrap();

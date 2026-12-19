@@ -439,9 +439,9 @@ pub(crate) async fn identify<'a>(
         .await?)
 }
 
-/// Scans read no page digests yet, so every file sharing a book's fingerprint stays with that book as before.
+/// Scans read no page digests yet, so every file sharing a book's fingerprint stays with that book as before and nothing is recorded about it.
 fn no_digest_yet(_: RootId, _: &Path) -> Result<ContentDigest, DigestFailure> {
-    Err(DigestFailure::Unreachable)
+    Err(DigestFailure::NotAsked)
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

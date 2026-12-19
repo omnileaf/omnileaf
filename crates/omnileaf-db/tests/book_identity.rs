@@ -259,9 +259,12 @@ async fn an_unreadable_newcomer_is_filed_provisionally_and_tried_again_on_its_ne
     let first = library.scan(&[library.newcomer()], &disk).await;
     let second = library.scan(&[library.newcomer()], &disk).await;
 
-    assert_eq!((first, second, disk.reads()), (vec![v1()], vec![v1()], 2));
+    assert_eq!((first, second, disk.reads()), (vec![v1()], vec![v1()], 3));
     assert_eq!(library.file_digest(NEWCOMER).await, (None, false));
-    assert_eq!(library.file_digest(HOLDER).await, (None, false));
+    assert_eq!(
+        library.file_digest(HOLDER).await,
+        (Some(pages(HOLDER_PAGES).as_bytes().to_vec()), true)
+    );
     assert_eq!(library.book_digest(v1()).await, None);
 }
 
@@ -283,8 +286,8 @@ async fn a_damaged_or_unsupported_newcomer_is_tried_again_only_once_its_file_cha
             .await;
 
         assert_eq!((first, unchanged), (vec![v1()], vec![v1()]), "{failure:?}");
-        assert_eq!((reads_unchanged, changed), (1, vec![v1()]), "{failure:?}");
-        assert_eq!(disk.reads(), 2, "{failure:?}");
+        assert_eq!((reads_unchanged, changed), (2, vec![v1()]), "{failure:?}");
+        assert_eq!(disk.reads(), 3, "{failure:?}");
         assert_eq!(
             library.file_digest(NEWCOMER).await,
             (None, true),
@@ -667,8 +670,24 @@ async fn hashes_no_newcomer_while_the_holder_is_remembered_as_damaged() {
     let changed = library.book(SECOND_SERIES, NEWCOMER, CHANGED_AT_MS);
     let again = library.scan(&[changed], &disk).await;
 
-    assert_eq!((reads, again, disk.reads() - reads), (2, vec![v1()], 0));
+    assert_eq!((reads, again, disk.reads() - reads), (1, vec![v1()], 0));
     assert_eq!(library.file_digest(HOLDER).await, (None, true));
+}
+
+#[tokio::test]
+async fn decodes_no_newcomer_while_the_holder_is_unreachable() {
+    let library = Library::open("identity-holder-unplugged").await;
+    let disk = Disk::holding(&[
+        (HOLDER, Err(DigestFailure::Unreachable)),
+        (NEWCOMER, Ok(pages(OTHER_PAGES))),
+    ]);
+    library.scan(&[library.holder()], &disk).await;
+
+    let first = library.scan(&[library.newcomer()], &disk).await;
+    let again = library.scan(&[library.newcomer()], &disk).await;
+
+    assert_eq!((first, again, disk.reads()), (vec![v1()], vec![v1()], 2));
+    assert_eq!(library.unsettled().await.len(), 1);
 }
 
 #[tokio::test]
