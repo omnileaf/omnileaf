@@ -1212,12 +1212,21 @@ async fn portable_backup_restores_progress_marks_labels_and_edits_after_explicit
             categories: 2
         }
     );
+    let Shelf {
+        library: source_library,
+        router: source_router,
+        home: _source_home,
+        comics,
+        cache,
+    } = source;
+    drop(source_router);
+    drop(source_library);
 
     let destination = ScratchFolder::new("backup-destination");
     let fresh = Library::open(destination.path().to_path_buf(), FixedClock)
         .await
         .unwrap();
-    let router = ResourceRouter::open(source.cache.path()).unwrap();
+    let router = ResourceRouter::open(cache.path()).unwrap();
     fresh.restore_backup(backup).await.unwrap();
     let before = fresh.series(LibraryListing::default(), None).await.unwrap();
     assert!(before.series.is_empty());
@@ -1226,11 +1235,7 @@ async fn portable_backup_restores_progress_marks_labels_and_edits_after_explicit
     assert_eq!(fresh.view().await.unwrap(), view);
 
     let relinked = ScratchFolder::new("backup-relinked");
-    fs::rename(
-        source.comics.path().join(FOLDER),
-        relinked.path().join(FOLDER),
-    )
-    .unwrap();
+    fs::rename(comics.path().join(FOLDER), relinked.path().join(FOLDER)).unwrap();
     fresh
         .add_folder(relinked.path().join(FOLDER))
         .await
