@@ -525,6 +525,29 @@ test("drops an Android dialog in over 0.5s on the emphasized curve, moving and u
   ]);
 });
 
+test("drops an Android phone dialog and its scrim in on emphasized decelerate, and takes them out on the emphasized curve", async () => {
+  const dialog = await openAlertOn("android", PHONE);
+  const scrim = overlay();
+  const opening = [dialog, scrim].map((part) => {
+    const style = getComputedStyle(part);
+    return [style.transitionDuration, style.transitionTimingFunction];
+  });
+
+  for (const part of [dialog, scrim]) {
+    part.setAttribute("data-state", "closed");
+  }
+
+  expect(opening).toEqual([
+    ["0.5s", "cubic-bezier(0.05, 0.7, 0.1, 1)"],
+    ["0.5s", "cubic-bezier(0.05, 0.7, 0.1, 1)"],
+  ]);
+  expect(
+    [dialog, scrim].map(
+      (part) => getComputedStyle(part).transitionTimingFunction,
+    ),
+  ).toEqual(["cubic-bezier(0.2, 0, 0, 1)", "cubic-bezier(0.2, 0, 0, 1)"]);
+});
+
 test("only fades a dialog in on Linux", async () => {
   const dialog = await openAlertOn("linux", DESKTOP_WINDOW);
 

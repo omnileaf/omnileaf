@@ -2528,6 +2528,129 @@
         transform: translateY(-22px) scaleY(0.9);
         clip-path: inset(0 0 100% 0 round var(--radius-android-xl));
       }
+
+      @variant max-medium {
+        --dialog-shadow-room: calc(-1 * var(--spacing-lg));
+        --dialog-folded: inset(
+          var(--dialog-shadow-room) var(--dialog-shadow-room) 100%
+            var(--dialog-shadow-room) round var(--radius-android-xl)
+        );
+        clip-path: inset(var(--dialog-shadow-room));
+        transition-timing-function: var(--ease-emphasized-decelerate);
+
+        @starting-style {
+          clip-path: var(--dialog-folded);
+        }
+
+        &[data-starting-style],
+        &[data-state="closed"] {
+          clip-path: var(--dialog-folded);
+        }
+
+        &[data-state="closed"] {
+          transition-timing-function: var(--ease-flyout);
+        }
+      }
+    }
+  }
+}
+
+@custom-variant motion-surface {
+  @media (prefers-reduced-motion: no-preference) {
+    &:where(:not([data-moves-with="reader"])):where(
+        :root:not([data-system-motion="removed"], [data-still~="sheets"]) *
+      ) {
+      @slot;
+    }
+    &:where([data-moves-with="reader"]):where(
+        :root:not([data-system-motion="removed"], [data-still~="reader"]) *
+      ) {
+      @slot;
+    }
+  }
+  &:where(:not([data-moves-with="reader"])):where(
+      :root[data-system-motion="kept"]:not([data-still~="sheets"]) *
+    ) {
+    @slot;
+  }
+  &:where([data-moves-with="reader"]):where(
+      :root[data-system-motion="kept"]:not([data-still~="reader"]) *
+    ) {
+    @slot;
+  }
+}
+@custom-variant motion-surface-reduced {
+  @media (prefers-reduced-motion: reduce) {
+    &:where(:not([data-moves-with="reader"])):where(
+        :root:not([data-system-motion], [data-still~="sheets"]) *
+      ) {
+      @slot;
+    }
+    &:where([data-moves-with="reader"]):where(
+        :root:not([data-system-motion], [data-still~="reader"]) *
+      ) {
+      @slot;
+    }
+  }
+}
+
+@utility fade-when-reduced {
+  @variant motion-surface-reduced {
+    transition-property: opacity;
+    transition-duration: var(--transition-duration-fade-reduced);
+    transition-timing-function: var(--ease-effects);
+
+    @starting-style {
+      opacity: 0;
+    }
+
+    &[data-starting-style],
+    &[data-state="closed"] {
+      opacity: 0;
+    }
+  }
+}
+
+@utility menu-grow {
+  &[class]:where([data-platform="android"] *) {
+    @variant max-medium {
+      @variant motion-surface {
+        --menu-shadow-room: calc(-1 * var(--spacing-lg));
+        --menu-folded: inset(
+          var(--menu-shadow-room) var(--menu-shadow-room) 100%
+            var(--menu-shadow-room)
+        );
+        clip-path: inset(var(--menu-shadow-room));
+        transition-property: opacity, clip-path;
+        transition-duration:
+          var(--transition-duration-fast-effects),
+          var(--transition-duration-flyout);
+        transition-timing-function: var(--ease-effects), var(--ease-emphasized);
+
+        &[data-side="top"],
+        &:is([data-side="left"], [data-side="right"])[data-align="end"] {
+          --menu-folded: inset(
+            100% var(--menu-shadow-room) var(--menu-shadow-room)
+              var(--menu-shadow-room)
+          );
+        }
+
+        @starting-style {
+          opacity: 0;
+          clip-path: var(--menu-folded);
+        }
+
+        &[data-starting-style],
+        &[data-state="closed"] {
+          opacity: 0;
+          clip-path: var(--menu-folded);
+        }
+
+        &[data-state="closed"] {
+          transition-duration: var(--transition-duration-menu-close);
+          transition-timing-function: var(--ease-emphasized-accelerate);
+        }
+      }
     }
   }
 }
