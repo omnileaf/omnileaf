@@ -341,3 +341,37 @@ test("settles a turn made while the last one still slides on the curve", async (
     ),
   ).not.toContain(false);
 });
+
+const LONG_BOOK = Array.from({ length: 8 }, () => PAGE);
+
+async function landOn(
+  shown: Awaited<ReturnType<typeof showBook>>,
+  at: number,
+): Promise<Turned> {
+  const turned = await turnTo(shown, at);
+  for (const animation of slidingPages()) {
+    animation.finish();
+  }
+  await expect.poll(() => slidingPages().length).toBe(0);
+  await settledOrFailed(at + 1);
+  return turned;
+}
+
+test("settles a tap back on the curve when the page past it was let go while reading on, then on the spring once pages are drawn past", async () => {
+  const shown = await showBook(0, LONG_BOOK);
+  await shown.rerender({ spreads: LONG_BOOK.map((_, index) => [index]) });
+  for (const at of [1, 2, 3, 4, 5]) {
+    await landOn(shown, at);
+  }
+  await expect
+    .poll(() => document.querySelector('img[alt="Page 4"]'))
+    .toBeNull();
+
+  const back = await landOn(shown, 4);
+  await settledOrFailed(4);
+  await settledOrFailed(7);
+  const onward = await turnTo(shown, 5);
+
+  expect(back.easings).toEqual([expect.stringMatching(CURVE)]);
+  expect(onward.easings).toEqual([expect.stringMatching(SPRING)]);
+});

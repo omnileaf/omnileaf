@@ -623,7 +623,7 @@
     startingPlace = undefined;
   }
 
-  /** Forgets how the page's last image fared, so an image mounted afresh shows only once it decodes and a failure clears once it loads. */
+  /** Forgets how the page's last image fared, so an image mounted afresh shows only once it decodes and a failure clears once it loads, and a page counts as decoded only while its image is on the page. */
   function freshImage(index: number): Attachment<HTMLImageElement> {
     return () => {
       untrack(() => {
@@ -633,6 +633,11 @@
         retries.delete(index);
         groundedPages.delete(index);
       });
+      return () => {
+        untrack(() => {
+          decoded.delete(index);
+        });
+      };
     };
   }
 
