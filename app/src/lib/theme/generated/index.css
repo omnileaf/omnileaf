@@ -29,6 +29,20 @@
   --ease-flyout: var(--native-ease-flyout);
   --transition-duration-pane: var(--native-duration-pane);
   --ease-pane: var(--native-ease-pane);
+  --transition-duration-fast-spatial: var(--native-duration-fast-spatial);
+  --transition-duration-spatial: var(--native-duration-spatial);
+  --transition-duration-slow-spatial: var(--native-duration-slow-spatial);
+  --transition-duration-effects: var(--native-duration-effects);
+  --transition-duration-fast-effects: var(--native-duration-fast-effects);
+  --transition-duration-snackbar-in: var(--native-duration-snackbar-in);
+  --transition-duration-snackbar-out: var(--native-duration-snackbar-out);
+  --transition-duration-menu-close: var(--native-duration-menu-close);
+  --transition-duration-fade-reduced: var(--native-duration-fade-reduced);
+  --ease-fast-spatial: var(--native-ease-fast-spatial);
+  --ease-spatial: var(--native-ease-spatial);
+  --ease-effects: var(--native-ease-effects);
+  --ease-emphasized-decelerate: var(--native-ease-emphasized-decelerate);
+  --ease-emphasized-accelerate: var(--native-ease-emphasized-accelerate);
   --color-native-glass: var(--native-color-glass);
   --blur-native-glass: var(--native-blur-glass);
   --shadow-native-shadow-glass: var(--native-shadow-shadow-glass);
@@ -679,6 +693,14 @@
     --native-duration-tooltip: 0ms;
     --native-duration-flyout: 0ms;
     --native-duration-pane: 0ms;
+    --native-duration-fast-spatial: 0ms;
+    --native-duration-spatial: 0ms;
+    --native-duration-slow-spatial: 0ms;
+    --native-duration-effects: 0ms;
+    --native-duration-fast-effects: 0ms;
+    --native-duration-snackbar-in: 0ms;
+    --native-duration-snackbar-out: 0ms;
+    --native-duration-menu-close: 0ms;
   }
 }
 
@@ -695,4 +717,13 @@
   --native-duration-tooltip: 0ms;
   --native-duration-flyout: 0ms;
   --native-duration-pane: 0ms;
+  --native-duration-fast-spatial: 0ms;
+  --native-duration-spatial: 0ms;
+  --native-duration-slow-spatial: 0ms;
+  --native-duration-effects: 0ms;
+  --native-duration-fast-effects: 0ms;
+  --native-duration-snackbar-in: 0ms;
+  --native-duration-snackbar-out: 0ms;
+  --native-duration-menu-close: 0ms;
+  --native-duration-fade-reduced: 0ms;
 }
