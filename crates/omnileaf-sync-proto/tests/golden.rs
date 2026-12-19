@@ -385,6 +385,7 @@ fn the_golden_entries_from_before_page_samples_keep_every_byte() {
         span_digest(fingerprints, "\"rule\": {", 1090),
         span_digest(fingerprints, "\"vectors\": [", 4968),
         span_digest(ids, "{", 5027),
+        span_digest(fingerprints, "\"sample_content\":", 81),
     ];
 
     assert_eq!(
@@ -393,6 +394,7 @@ fn the_golden_entries_from_before_page_samples_keep_every_byte() {
             "8f6878e2b54176467dd80ec6cc81db1da7984f86a7aa4211b5cc1ec4f07bbb76",
             "f03c3542dfc0f610b5bc8915d24ca3cb59903246405b955ed05bbde260bb46af",
             "b936d17a205ba37f7bcc1417344a2f8a43dadf0772d33c02c1256456f1e4b669",
+            "64f5beb7e0b0e8389369323b66b521476522292b4a67ef79173397683705bab5",
         ]
     );
 }
