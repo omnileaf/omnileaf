@@ -185,3 +185,35 @@ for (const { screen, width, height } of ANDROID_WIDER_SCREENS) {
     ).toBe(true);
   });
 }
+
+test.each([
+  { screen: "phone", ...PHONE, ease: /^linear\(/ },
+  ...ANDROID_WIDER_SCREENS.map(({ screen, width, height }) => ({
+    screen,
+    width,
+    height,
+    ease: /^cubic-bezier\(0\.32, 0\.72, 0, 1\)$/,
+  })),
+])(
+  "fades an Android $screen tooltip in over 150 ms on its own curve",
+  async ({ width, height, ease }) => {
+    await page.viewport(width, height);
+    document.documentElement.dataset.platform = "android";
+    document.documentElement.dataset.theme = "light";
+    const screen = await render(TooltipHarness, {
+      label: "Rescan",
+      onclick: () => undefined,
+    });
+    await userEvent.hover(
+      screen.getByRole("button", { name: "Rescan Sample Comics" }),
+    );
+    const label = page.getByText("Rescan", { exact: true });
+    await expect.element(label).toBeVisible();
+
+    const card = label.element().closest("[data-tooltip-content]");
+    const style = card && getComputedStyle(card);
+
+    expect(style?.transitionDuration).toBe("0.15s");
+    expect(style?.transitionTimingFunction).toMatch(ease);
+  },
+);
