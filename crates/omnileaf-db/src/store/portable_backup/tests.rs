@@ -354,7 +354,6 @@ async fn refuses_files_that_are_not_backups_or_hold_invalid_records() {
     let before = version_one(&store).await;
     let valid: serde_json::Value = serde_json::from_slice(&before[HEADER_BYTES..]).unwrap();
     let category = valid["categories"][0].clone();
-    let other_name = valid["categories"][1]["name"].as_str().unwrap().to_owned();
     let named = |name: &str| {
         forged(&valid, |json| {
             json["categories"][0]["name"] = serde_json::json!(name);
@@ -404,10 +403,6 @@ async fn refuses_files_that_are_not_backups_or_hold_invalid_records() {
         ("untrimmed name", named(" Shelf")),
         ("control character", named("Sh\u{0}elf")),
         ("bidi override", named("Sh\u{202E}elf")),
-        (
-            "names alike once normalised",
-            named(&other_name.to_uppercase()),
-        ),
         (
             "file type",
             forged(&valid, |json| {

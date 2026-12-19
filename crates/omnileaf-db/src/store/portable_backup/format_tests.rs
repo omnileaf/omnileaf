@@ -969,6 +969,33 @@ fn writes_a_frame_its_reader_allows_with_a_window_of_exactly_2_mib_at_any_level(
     }
 }
 
+#[tokio::test]
+async fn reads_and_restores_names_a_library_may_hold_however_alike() {
+    let mut data = invented_library(2);
+    let (first, second) = (data.categories[0].id, data.categories[1].id);
+    data.categories[0].name = "Shelf".into();
+    data.categories[1].name = "SHELF".into();
+    data.tags[0].name = "Ｔａｇ".into();
+    data.tags[1].name = "tag".into();
+    let folder = ScratchLibrary::new("portable-v2-alike");
+    let store = store_on(&folder);
+
+    restored(&store, &data).await;
+
+    let found = PortableBackup::parse(&exported(&store, true).await)
+        .unwrap()
+        .data;
+    let name_of = |id| {
+        found
+            .categories
+            .iter()
+            .find(|category| category.id == id)
+            .map(|category| category.name.clone())
+    };
+    assert_eq!(name_of(first).as_deref(), Some("Shelf"));
+    assert_eq!(name_of(second).as_deref(), Some("SHELF (2)"));
+}
+
 const MAGIC_LENGTH: usize = 16;
 
 type Records = Vec<(u8, Vec<u8>)>;

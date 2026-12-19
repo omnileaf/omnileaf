@@ -23,8 +23,9 @@ use super::{
             MOST_HIDDEN_FILE_TYPES, MOST_HIDDEN_FROM_HISTORY, MOST_LISTED_NAMES, MOST_MEMBERS,
             MOST_NAME_BYTES, MOST_READING, MOST_REMOVED_BOOKS, MOST_SERIES_EDITS, MOST_SESSIONS,
             MOST_SUMMARY_BYTES, MOST_TAGS, MOST_UTC_OFFSET_MINUTES, PHONE_COVERS_PER_ROW,
-            TABLET_COVERS_PER_ROW, is_clean_name, is_clean_text, is_file_type,
+            TABLET_COVERS_PER_ROW,
         },
+        rules::{is_clean_name, is_clean_text, is_file_type, is_valid_edit},
     },
 };
 
@@ -241,8 +242,6 @@ impl LibraryData {
         }
         let categories = unique(self.categories.iter().map(|category| category.id))?;
         let tags = unique(self.tags.iter().map(|tag| tag.id))?;
-        unique(self.categories.iter().map(|category| norm(&category.name)))?;
-        unique(self.tags.iter().map(|tag| norm(&tag.name)))?;
         unique(self.reading.iter().map(|reading| reading.book))?;
         unique(
             self.bookmarks
@@ -326,30 +325,8 @@ impl FolderHint {
 }
 
 impl SeriesEdit {
-    fn fits(&self) -> bool {
-        let edits = &self.edits;
-        edits
-            .title
-            .iter()
-            .chain(edits.people.iter().flatten().map(|person| &person.name))
-            .chain(edits.tags.iter().flatten())
-            .all(|name| name.len() <= MOST_NAME_BYTES)
-            && edits
-                .summary
-                .as_ref()
-                .is_none_or(|summary| summary.len() <= MOST_SUMMARY_BYTES)
-            && edits
-                .people
-                .as_ref()
-                .is_none_or(|people| people.len() <= MOST_LISTED_NAMES)
-            && edits
-                .tags
-                .as_ref()
-                .is_none_or(|tags| tags.len() <= MOST_LISTED_NAMES)
-    }
-
     fn is_valid(&self) -> bool {
-        !self.edits.is_empty() && self.fits() && self.edits.clone().normalized() == self.edits
+        is_valid_edit(&self.edits)
     }
 }
 

@@ -3,6 +3,7 @@ mod header;
 mod kind;
 pub(super) mod limits;
 mod records;
+pub(super) mod rules;
 mod wire;
 
 use std::io::{self, BufReader, Read, Write};

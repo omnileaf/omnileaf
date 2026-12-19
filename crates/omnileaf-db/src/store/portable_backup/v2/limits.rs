@@ -1,7 +1,5 @@
 use std::ops::RangeInclusive;
 
-use crate::limits::cleaned_name;
-
 pub(in crate::store::portable_backup) const MOST_NAME_BYTES: usize = 4 * 1024;
 pub(in crate::store::portable_backup) const MOST_SUMMARY_BYTES: usize = 256 * 1024;
 pub(in crate::store::portable_backup) const MOST_LISTED_NAMES: usize = 1024;
@@ -36,24 +34,6 @@ pub(in crate::store::portable_backup) const MOST_DECOMPRESSED_BYTES: u64 = 256 *
 pub(in crate::store::portable_backup) const MOST_WINDOW_LOG: u32 = 23;
 /// The zstd window the writer always uses, 2 MiB, whatever the level and the zstd release.
 pub(in crate::store::portable_backup) const WRITTEN_WINDOW_LOG: u32 = 21;
-
-/// A name as format 2 holds it: cleaned, not empty and within its limit.
-pub(in crate::store::portable_backup) fn is_clean_name(name: &str) -> bool {
-    !name.is_empty() && is_clean_text(name, MOST_NAME_BYTES)
-}
-
-/// Text as format 2 holds it: cleaned the way names are, and within `most` bytes.
-pub(in crate::store::portable_backup) fn is_clean_text(text: &str, most: usize) -> bool {
-    text.len() <= most && cleaned_name(text) == text
-}
-
-pub(in crate::store::portable_backup) fn is_file_type(text: &str) -> bool {
-    !text.is_empty()
-        && text.len() <= MOST_FILE_TYPE_BYTES
-        && text
-            .bytes()
-            .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit())
-}
 
 #[cfg(test)]
 mod tests {

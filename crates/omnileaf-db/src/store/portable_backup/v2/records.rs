@@ -15,8 +15,9 @@ use super::{
     limits::{
         MOST_APP_VERSION_BYTES, MOST_DEVICE_BYTES, MOST_FILE_TYPE_BYTES, MOST_HIDDEN_FILE_TYPES,
         MOST_LISTED_NAMES, MOST_NAME_BYTES, MOST_ROLES, MOST_SUMMARY_BYTES, MOST_TABS,
-        MOST_UTC_OFFSET_MINUTES, is_clean_text,
+        MOST_UTC_OFFSET_MINUTES,
     },
+    rules::is_clean_text,
     wire::{Body, ID_BYTES, ReadFailure, put_optional_page, put_signed, put_text, put_varint},
 };
 
