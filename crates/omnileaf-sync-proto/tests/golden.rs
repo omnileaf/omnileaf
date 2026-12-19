@@ -8,8 +8,8 @@ mod support;
 use std::fmt::Write;
 
 use omnileaf_sync_proto::{
-    BookId, BookmarkId, CategoryId, Fingerprint, FolderImage, Hlc, ImageEntry, PageSample,
-    PagesDigest, ProfileId, SeriesId, SourceId, TagId, Value, norm,
+    BookId, BookmarkId, CategoryId, FileDigest, Fingerprint, FolderImage, Hlc, ImageEntry,
+    PageSample, PagesDigest, ProfileId, SeriesId, SourceId, TagId, Value, norm,
 };
 use serde::Deserialize;
 
@@ -117,6 +117,7 @@ enum FingerprintInput {
     Dir1 { files: Vec<(String, u64)> },
     Raw1 { size: u64 },
     Pgs1 { pages: Vec<(u64, String)> },
+    File1 { size: u64 },
 }
 
 #[derive(Deserialize)]
@@ -148,7 +149,7 @@ fn fingerprint_of(input: &FingerprintInput) -> Option<Fingerprint> {
             let content = support::sample_file(*size);
             Fingerprint::raw1(*size, &support::raw1_samples(&content)).unwrap()
         }
-        FingerprintInput::Pgs1 { .. } => return None,
+        FingerprintInput::Pgs1 { .. } | FingerprintInput::File1 { .. } => return None,
     };
     Some(fingerprint)
 }
@@ -160,15 +161,28 @@ fn v1_fingerprint(hex_digest: &str) -> Option<Fingerprint> {
         .find_map(|vector| fingerprint_of(&vector.input))
 }
 
-fn pages_digest_of(input: &FingerprintInput) -> Option<PagesDigest> {
-    let FingerprintInput::Pgs1 { pages } = input else {
-        return None;
-    };
-    let samples = pages.iter().map(|(size, sample_digest)| PageSample {
-        size: *size,
-        sample_digest: unhex(sample_digest).try_into().unwrap(),
-    });
-    Some(PagesDigest::pgs1(samples).unwrap())
+const FILE_PIECE_LENGTH: usize = 4096;
+
+fn evidence_of(input: &FingerprintInput) -> Option<[u8; 32]> {
+    match input {
+        FingerprintInput::Pgs1 { pages } => {
+            let samples = pages.iter().map(|(size, sample_digest)| PageSample {
+                size: *size,
+                sample_digest: unhex(sample_digest).try_into().unwrap(),
+            });
+            Some(*PagesDigest::pgs1(samples).unwrap().as_bytes())
+        }
+        FingerprintInput::File1 { size } => {
+            let mut digester = FileDigest::file1(*size);
+            for piece in support::sample_file(*size).chunks(FILE_PIECE_LENGTH) {
+                digester.update(piece);
+            }
+            Some(*digester.finish().unwrap().as_bytes())
+        }
+        FingerprintInput::Pmf1 { .. }
+        | FingerprintInput::Dir1 { .. }
+        | FingerprintInput::Raw1 { .. } => None,
+    }
 }
 
 fn hex(bytes: &[u8]) -> String {
@@ -188,7 +202,7 @@ fn fingerprints_and_book_ids_match_the_golden_vectors() {
                 *fingerprint.as_bytes(),
                 Some(BookId::local(&fingerprint).to_string()),
             ),
-            None => (*pages_digest_of(&vector.input).unwrap().as_bytes(), None),
+            None => (evidence_of(&vector.input).unwrap(), None),
         };
 
         assert_eq!(hex(&digest), vector.fingerprint, "{:?}", vector.input);

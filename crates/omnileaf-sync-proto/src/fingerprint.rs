@@ -12,6 +12,7 @@ const RAW1_EDGE_LENGTH: u64 = 64 * 1024;
 const RAW1_SLICE_LENGTH: u64 = 16 * 1024;
 const RAW1_SLICE_SPACING: u64 = 9;
 const PGS1_CONTEXT: &str = "omnileaf.app pages v1";
+const FILE1_CONTEXT: &str = "omnileaf.app file v1";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum FingerprintKind {
@@ -59,6 +60,68 @@ impl PagesDigest {
     #[must_use]
     pub const fn as_bytes(&self) -> &[u8; 32] {
         &self.0
+    }
+}
+
+impl From<[u8; 32]> for PagesDigest {
+    fn from(digest: [u8; 32]) -> Self {
+        Self(digest)
+    }
+}
+
+/// A digest of every byte of a file that tells apart two books whose raw1 fingerprints are equal, and is never a book's fingerprint itself.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct FileDigest([u8; 32]);
+
+impl FileDigest {
+    /// Starts the file1 digest of a file of `size` bytes: BLAKE3 in key-derivation mode with context `omnileaf.app file v1` over the size as a little-endian `u64` and then every byte of the file in order.
+    #[must_use]
+    pub fn file1(size: u64) -> FileDigester {
+        let mut hasher = blake3::Hasher::new_derive_key(FILE1_CONTEXT);
+        hasher.update(&size.to_le_bytes());
+        FileDigester {
+            hasher,
+            size,
+            read: 0,
+        }
+    }
+
+    #[must_use]
+    pub const fn as_bytes(&self) -> &[u8; 32] {
+        &self.0
+    }
+}
+
+impl From<[u8; 32]> for FileDigest {
+    fn from(digest: [u8; 32]) -> Self {
+        Self(digest)
+    }
+}
+
+/// A file1 digest being fed the file's bytes in order, in pieces of any length.
+#[derive(Clone, Debug)]
+pub struct FileDigester {
+    hasher: blake3::Hasher,
+    size: u64,
+    read: u64,
+}
+
+impl FileDigester {
+    pub fn update(&mut self, bytes: &[u8]) -> &mut Self {
+        self.hasher.update(bytes);
+        let length = u64::try_from(bytes.len()).unwrap_or(u64::MAX);
+        self.read = self.read.saturating_add(length);
+        self
+    }
+
+    pub fn finish(&self) -> Result<FileDigest, FingerprintError> {
+        if self.read != self.size {
+            return Err(FingerprintError::FileLength {
+                expected: self.size,
+                actual: self.read,
+            });
+        }
+        Ok(FileDigest(*self.hasher.finalize().as_bytes()))
     }
 }
 
@@ -135,6 +198,8 @@ pub enum FingerprintError {
     TooManyImages { count: usize },
     #[error("an image name of {length} bytes does not fit its 32-bit length prefix")]
     NameTooLong { length: usize },
+    #[error("the file gave {actual} bytes where its size says {expected}")]
+    FileLength { expected: u64, actual: u64 },
     #[error("sample {index} holds {actual} bytes where its range holds {expected}")]
     SampleLength {
         index: usize,

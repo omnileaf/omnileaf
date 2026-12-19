@@ -1,11 +1,12 @@
 {
-  "contract": "pmf v1, dir v1, raw v1, pages v1, book.local.v1, book.split.v1",
+  "contract": "pmf v1, dir v1, raw v1, pages v1, file v1, book.local.v1, book.split.v1",
   "rule": {
     "pmf1": "BLAKE3 derive_key(\"omnileaf.app pmf v1\") over the image count as a little-endian u32, then the (crc32, size) pairs sorted ascending, each a little-endian u32 then a little-endian u64; an archive with no images takes raw1 instead",
     "dir1": "BLAKE3 derive_key(\"omnileaf.app dir v1\") over the image count as a little-endian u32, then for each image, sorted by the bytes of norm(file name) and then by size and the file name's own bytes, its normalised name as a little-endian u32 length and the bytes followed by its size as a little-endian u64, then [0, min(64 KiB, size)) of the first image and [size - min(64 KiB, size), size) of the last",
     "raw1": "BLAKE3 derive_key(\"omnileaf.app raw v1\") over the file size as a little-endian u64, then ten ranges in order: [0, min(64 KiB, size)), [size - min(64 KiB, size), size), and for i in 1..=8 [floor(size * i / 9), min(floor(size * i / 9) + 16 KiB, size)); ranges are clamped to the file and may overlap or repeat",
     "book.local.v1": "the entity-id derivation over the 32-byte fingerprint as the only part",
     "pgs1": "BLAKE3 derive_key(\"omnileaf.app pages v1\") over the image count as a little-endian u32, then the (size, sample digest) records sorted ascending by size and then by the digest's bytes, each the size as a little-endian u64 then the 32 digest bytes; a book without images has none, and it is never a book's fingerprint, only the evidence book.split.v1 takes",
+    "file1": "BLAKE3 derive_key(\"omnileaf.app file v1\") over the file size as a little-endian u64, then every byte of the file in order; an empty file is its size alone; it is never a book's fingerprint, only the evidence book.split.v1 takes for a raw1 book, and its vectors' files follow sample_content",
     "book.split.v1": "the entity-id derivation over two 32-byte parts, the version-1 fingerprint (pmf1, dir1 or raw1) and then the content digest (pgs1, or the whole-file digest for a raw1 book), for a book whose content differs from the book already holding that fingerprint's book.local.v1 id; ids.json holds its vectors"
   },
   "sample_content": "byte i of each raw file and of each folder image is i mod 251",
@@ -308,6 +309,31 @@
         ]
       ],
       "fingerprint": "8d8c877484256c17739b48aa298051c7ce7225a711d103bc99f6e7f2dd92f0da"
+    },
+    {
+      "kind": "file1",
+      "size": 0,
+      "fingerprint": "234d3cc0bc473f5e68fa45b09d6250dd26111075bb9ce2af2c98e5c0eb2fc806"
+    },
+    {
+      "kind": "file1",
+      "size": 1,
+      "fingerprint": "b0e8d2f08c50a8e70974049d8a93b097adc2ffebb4bad757b622ee217030c405"
+    },
+    {
+      "kind": "file1",
+      "size": 100,
+      "fingerprint": "95ca0fb85c2d7c89e2bce6510918cf2e1adfd5025eded168540a0f6236aceb56"
+    },
+    {
+      "kind": "file1",
+      "size": 65536,
+      "fingerprint": "c488aa4882baf12d75ea12e5035801d011c958c3af02d54fb54b5ee7118e30a4"
+    },
+    {
+      "kind": "file1",
+      "size": 1000003,
+      "fingerprint": "b7f6fd6b404526df19583ac3828aae76cc70b8423d7b570a398869222ccd09f3"
     }
   ]
 }

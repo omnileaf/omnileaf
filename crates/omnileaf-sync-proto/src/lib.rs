@@ -8,8 +8,8 @@ mod value;
 
 pub use clock::{ClockError, Hlc};
 pub use fingerprint::{
-    Fingerprint, FingerprintError, FingerprintKind, FolderImage, FolderManifest, ImageEntry,
-    PageSample, PagesDigest, RAW1_SAMPLE_COUNT,
+    FileDigest, FileDigester, Fingerprint, FingerprintError, FingerprintKind, FolderImage,
+    FolderManifest, ImageEntry, PageSample, PagesDigest, RAW1_SAMPLE_COUNT,
 };
 pub use id::{
     BookId, BookmarkId, CategoryId, IdError, KeyError, ProfileId, SeriesId, SourceId, TagId,

@@ -3,8 +3,8 @@ mod support;
 use std::ops::Range;
 
 use omnileaf_sync_proto::{
-    BookId, Fingerprint, FingerprintError, FingerprintKind, FolderImage, FolderManifest,
-    ImageEntry, PageSample, PagesDigest,
+    BookId, FileDigest, Fingerprint, FingerprintError, FingerprintKind, FolderImage,
+    FolderManifest, ImageEntry, PageSample, PagesDigest,
 };
 use proptest::prelude::*;
 
@@ -117,6 +117,60 @@ fn raw_fingerprints_reject_a_sample_of_the_wrong_length() {
             ..
         })
     ));
+}
+
+fn file1_in_pieces(content: &[u8], piece: usize) -> Result<FileDigest, FingerprintError> {
+    let mut digester = FileDigest::file1(content.len() as u64);
+    for bytes in content.chunks(piece) {
+        digester.update(bytes);
+    }
+    digester.finish()
+}
+
+#[test]
+fn file_digests_change_when_a_byte_raw_fingerprints_skip_changes() {
+    let mut content = support::sample_file(300 * KIB);
+    let (raw, file) = (
+        raw1_of(&content).unwrap(),
+        file1_in_pieces(&content, 4096).unwrap(),
+    );
+
+    content[usize::try_from(90 * KIB).unwrap()] ^= 1;
+
+    assert_eq!(raw1_of(&content).unwrap(), raw);
+    assert_ne!(file1_in_pieces(&content, 4096).unwrap(), file);
+}
+
+#[test]
+fn file_digests_refuse_a_file_shorter_or_longer_than_its_size() {
+    let content = support::sample_file(100);
+
+    let short = FileDigest::file1(101).update(&content).finish();
+    let long = FileDigest::file1(99).update(&content).finish();
+
+    assert_eq!(
+        short,
+        Err(FingerprintError::FileLength {
+            expected: 101,
+            actual: 100
+        })
+    );
+    assert_eq!(
+        long,
+        Err(FingerprintError::FileLength {
+            expected: 99,
+            actual: 100
+        })
+    );
+}
+
+#[test]
+fn file_digests_of_an_empty_file_differ_from_its_raw_fingerprint() {
+    let digest = FileDigest::file1(0).finish().unwrap();
+
+    let raw = raw1_of(&[]).unwrap();
+
+    assert_ne!(digest.as_bytes(), raw.as_bytes());
 }
 
 fn image(name: &str, size: u64) -> FolderImage {
@@ -447,6 +501,16 @@ proptest! {
 
         prop_assert_ne!(split, BookId::local(&fingerprint));
         prop_assert_eq!(split == BookId::split(&fingerprint, &other_content), content == other_content);
+    }
+
+    #[test]
+    fn file_digests_take_the_bytes_in_pieces_of_any_length(
+        content in prop::collection::vec(any::<u8>(), 0..20_000),
+        piece in 1..5_000_usize,
+    ) {
+        let whole = FileDigest::file1(content.len() as u64).update(&content).finish().unwrap();
+
+        prop_assert_eq!(file1_in_pieces(&content, piece).unwrap(), whole);
     }
 
     #[test]
