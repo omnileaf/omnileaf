@@ -453,11 +453,27 @@ test.describe("sending it another way", () => {
     expect(await keptCodes(page)).toEqual([FAKE_REPORT_CODE]);
   });
 
+  test("offers Open on GitHub as a link, since it leaves the app for a web page", async ({
+    page,
+  }) => {
+    await openReport(page);
+
+    await expect(
+      waysOut(page).getByRole("link", {
+        name: "Open on GitHub Opens in your browser",
+        exact: true,
+      }),
+    ).toBeVisible();
+    await expect(
+      waysOut(page).getByRole("button", { name: /Open on GitHub/ }),
+    ).toHaveCount(0);
+  });
+
   test("opens the report as a new issue on GitHub", async ({ page }) => {
     await openReport(page);
 
     await waysOut(page)
-      .getByRole("button", { name: /^Open on GitHub/ })
+      .getByRole("link", { name: /^Open on GitHub/ })
       .click();
 
     await expect.poll(() => shared).toEqual(["opened"]);
@@ -489,7 +505,7 @@ test.describe("sending it another way", () => {
 
     await waysOut(page).getByRole("button", { name: "Copy report" }).click();
     await waysOut(page)
-      .getByRole("button", { name: /^Open on GitHub/ })
+      .getByRole("link", { name: /^Open on GitHub/ })
       .click();
 
     await expect.poll(() => shared).toEqual(["copied", "opened"]);
@@ -792,7 +808,7 @@ test.describe("when the device turns the report down", () => {
     await openReport(page);
 
     await waysOut(page)
-      .getByRole("button", { name: /^Open on GitHub/ })
+      .getByRole("link", { name: /^Open on GitHub/ })
       .click();
 
     await expect(shownAlert(page)).toHaveText(

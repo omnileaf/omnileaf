@@ -43,7 +43,7 @@ function versionRowButton(page: Page) {
 }
 
 function linkRow(page: Page, name: string) {
-  return page.getByRole("button", { name: new RegExp(`^${name}`) });
+  return page.getByRole("link", { name: new RegExp(`^${name}`) });
 }
 
 function appIcon(page: Page) {

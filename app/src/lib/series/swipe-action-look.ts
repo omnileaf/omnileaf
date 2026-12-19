@@ -7,6 +7,7 @@ export interface SwipeActionLook {
   readonly action: string;
   readonly content: string;
   readonly iconSize: number;
+  readonly icon: string;
   readonly showsLabel: boolean;
 }
 
@@ -18,6 +19,7 @@ const PLAIN_LOOK: SwipeActionLook = {
     "flex-col gap-2xs px-md text-caption font-bold min-block-touch-target",
   content: "shrink-0 flex-col gap-2xs",
   iconSize: 20,
+  icon: "",
   showsLabel: true,
 };
 
@@ -29,6 +31,9 @@ export const PLAIN_SWIPE_LOOKS: SwipeLooks = {
 
 const TONAL_PANEL = "bg-native-row-current px-md text-native-on-row-current";
 
+const ANDROID_ICON_GROWTH =
+  "transition-transform duration-morph ease-emphasized";
+
 const ANDROID_LABEL =
   "px-md text-native-button/native-button font-native-button tracking-native-button min-block-touch-target";
 
@@ -37,6 +42,7 @@ const ANDROID_ACTING_LOOK: SwipeActionLook = {
   action: `${ANDROID_LABEL} whitespace-nowrap`,
   content: "shrink-0 gap-sm",
   iconSize: 24,
+  icon: ANDROID_ICON_GROWTH,
   showsLabel: true,
 };
 
@@ -52,6 +58,7 @@ export const ANDROID_SWIPE_LOOKS: SwipeLooks = {
     action: "px-md min-block-touch-target",
     content: "shrink-0",
     iconSize: 24,
+    icon: `${ANDROID_ICON_GROWTH} scale-85`,
     showsLabel: false,
   },
   acting: ANDROID_ACTING_LOOK,

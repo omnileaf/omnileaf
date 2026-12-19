@@ -139,7 +139,7 @@
       />
       <span
         aria-hidden="true"
-        class="pointer-events-none absolute inset-none rounded-list-cover border border-cover-edge"
+        class="pointer-events-none absolute inset-none rounded-list-cover border border-cover-edge android:max-medium:border-native-menu-rule"
       ></span>
     </button>
   {/if}

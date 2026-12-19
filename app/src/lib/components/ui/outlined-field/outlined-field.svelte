@@ -52,7 +52,7 @@
       OUTLINED_FIELD_LABEL_RESTS,
       restsAtTop && OUTLINED_FIELD_LABEL_RESTS_AT_TOP,
       isInvalid
-        ? "android:max-medium:group-focus-within/outlined-field:text-danger"
+        ? "android:max-medium:text-danger"
         : "android:max-medium:group-focus-within/outlined-field:text-accent",
       labelClass,
     )}

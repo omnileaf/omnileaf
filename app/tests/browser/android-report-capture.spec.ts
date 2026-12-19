@@ -623,6 +623,43 @@ test.describe("Android report screenshots", { tag: "@native" }, () => {
     expect(label.x - rowStart).toBe(56);
   });
 
+  for (const colorScheme of ["light", "dark"] as const) {
+    test(`edges the thumbnail 1px in Android's outline variant, not a cover's edge, ${colorScheme}`, async ({
+      page,
+    }) => {
+      await page.emulateMedia({ colorScheme });
+      await openReport(page);
+      await takeAndUse(page);
+
+      const drawn = await page
+        .getByRole("button", { name: "Preview screenshot" })
+        .locator("span.border")
+        .evaluate((edge) => {
+          function resolved(colour: string): string {
+            const token = document.createElement("div");
+            token.style.color = colour;
+            document.body.append(token);
+            const value = getComputedStyle(token).color;
+            token.remove();
+            return value;
+          }
+          const style = getComputedStyle(edge);
+          return {
+            width: style.borderTopWidth,
+            colour: style.borderTopColor,
+            outlineVariant: resolved("var(--android-palette-separator)"),
+          };
+        });
+
+      expect(drawn).toEqual({
+        width: "1px",
+        colour: drawn.outlineVariant,
+        outlineVariant:
+          colorScheme === "light" ? "rgb(171, 180, 172)" : "rgb(65, 74, 67)",
+      });
+    });
+  }
+
   test("puts focus back on the thumbnail when its preview closes", async ({
     page,
   }) => {
