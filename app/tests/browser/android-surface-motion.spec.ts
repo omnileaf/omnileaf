@@ -106,14 +106,16 @@ async function noteStartedTransitions(page: Page): Promise<void> {
   });
 }
 
+/** Reads two frames on, since a transition's start is announced on the frame after it begins. */
 function startedOn(page: Page, who: string): Promise<Started[]> {
-  return page.evaluate(
-    (name) =>
-      (window.startedTransitions ?? [])
-        .filter((started) => started.who === name)
-        .sort((one, other) => one.property.localeCompare(other.property)),
-    who,
-  );
+  return page.evaluate(async (name) => {
+    for (let frame = 0; frame < 2; frame += 1) {
+      await new Promise(requestAnimationFrame);
+    }
+    return (window.startedTransitions ?? [])
+      .filter((started) => started.who === name)
+      .sort((one, other) => one.property.localeCompare(other.property));
+  }, who);
 }
 
 async function forgetStarted(page: Page): Promise<void> {
