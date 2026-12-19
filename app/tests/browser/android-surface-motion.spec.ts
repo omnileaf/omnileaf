@@ -1,5 +1,6 @@
 import type { Locator, Page } from "@playwright/test";
 
+import { BackSwipes, moved, started } from "./back-swipe.ts";
 import type { FakeChannel } from "./fake-backend.ts";
 import { boxOf, DEFAULT_BACKEND, expect, settle, test } from "./fixtures.ts";
 import { BOOK_ID, readerBackend, servePages } from "./reader-book.ts";
@@ -17,6 +18,9 @@ const PAST_A_THIRD = 0.4;
 const PULL_UP_PX = -60;
 const DRAG_STEPS = 6;
 const HELD_GROWTH_MS = 100_000;
+const PART_GROWN = 0.2;
+const BACK_PROGRESS = 0.6;
+const backSwipes = new BackSwipes();
 
 interface Started {
   readonly who: string;
@@ -39,6 +43,7 @@ let shelf = new FakeShelf([]);
 test.beforeEach(() => {
   shelf = new FakeShelf([{ state: "started", page: 14 }]);
   systemMotions = undefined;
+  backSwipes.forget();
 });
 
 test.use({
@@ -62,47 +67,105 @@ test.use({
       systemMotions = channel;
       return null;
     },
+    watchBackSwipes: backSwipes.watch,
   },
 });
 
-/** Notes every transition the moment it starts, with its timing and its first and last values, so a test never races one that has already ended. */
+/** Notes every transition and animation the moment it starts, with its timing and its first and last values, so a test never races one that has already ended. */
 async function noteStartedTransitions(page: Page): Promise<void> {
   await page.addInitScript(() => {
     window.startedTransitions = [];
-    document.addEventListener("transitionrun", (event) => {
-      const { target } = event;
+    const whoIs = (target: Element): string => {
+      if (
+        target.matches("[data-dialog-overlay], [data-alert-dialog-overlay]")
+      ) {
+        return "scrim";
+      }
+      if (target.matches("[data-tooltip-content]")) {
+        return "tooltip";
+      }
+      return target.getAttribute("role") ?? target.tagName.toLowerCase();
+    };
+    const note = (
+      target: EventTarget | null,
+      property: string,
+      key: string,
+      isRunning: (animation: Animation) => boolean,
+    ): void => {
       if (!(target instanceof Element)) {
         return;
       }
-      const transition = target
-        .getAnimations()
-        .find(
-          (animation): animation is CSSTransition =>
-            animation instanceof CSSTransition &&
-            animation.transitionProperty === event.propertyName,
-        );
-      const effect = transition?.effect;
+      const effect = target.getAnimations().find(isRunning)?.effect;
       if (!(effect instanceof KeyframeEffect)) {
         return;
       }
       const keyframes = effect.getKeyframes();
-      const key = event.propertyName.replace(/-([a-z])/g, (_, letter: string) =>
-        letter.toUpperCase(),
-      );
-      const who = target.matches(
-        "[data-dialog-overlay], [data-alert-dialog-overlay]",
-      )
-        ? "scrim"
-        : (target.getAttribute("role") ?? target.tagName.toLowerCase());
+      const timing = effect.getTiming().easing ?? "linear";
       window.startedTransitions?.push({
-        who,
-        property: event.propertyName,
+        who: whoIs(target),
+        property,
         ms: Number(effect.getComputedTiming().duration),
-        easing: effect.getTiming().easing ?? "",
+        easing: timing === "linear" ? (keyframes[0]?.easing ?? timing) : timing,
         from: String(keyframes[0]?.[key]),
         to: String(keyframes.at(-1)?.[key]),
       });
+    };
+    document.addEventListener("transitionrun", (event) => {
+      note(
+        event.target,
+        event.propertyName,
+        event.propertyName.replace(/-([a-z])/g, (_, letter: string) =>
+          letter.toUpperCase(),
+        ),
+        (animation) =>
+          animation instanceof CSSTransition &&
+          animation.transitionProperty === event.propertyName,
+      );
     });
+    document.addEventListener("animationstart", (event) => {
+      note(
+        event.target,
+        event.animationName,
+        "clipPath",
+        (animation) =>
+          animation instanceof CSSAnimation &&
+          animation.animationName === event.animationName,
+      );
+    });
+  });
+}
+
+/** Holds a menu's reveal part of the way open and reads where its clip starts. */
+function holdRevealAt(
+  menu: Locator,
+  share: number,
+): Promise<{ readonly from: string }> {
+  return menu.evaluate((element, part) => {
+    const reveal = element
+      .getAnimations()
+      .find(
+        (animation) =>
+          animation instanceof CSSAnimation &&
+          animation.animationName === "menu-reveal",
+      );
+    const effect = reveal?.effect;
+    const duration = Number(effect?.getComputedTiming().duration);
+    if (
+      reveal === undefined ||
+      !(effect instanceof KeyframeEffect) ||
+      !Number.isFinite(duration)
+    ) {
+      throw new Error("the menu is not being uncovered");
+    }
+    reveal.pause();
+    reveal.currentTime = duration * part;
+    return { from: String(effect.getKeyframes()[0]?.clipPath) };
+  }, share);
+}
+
+async function slowReveals(page: Page): Promise<void> {
+  await page.addStyleTag({
+    content: `:root, :root * { --native-duration-flyout: ${String(HELD_GROWTH_MS)}ms !important; }`,
   });
 }
 
@@ -191,8 +254,37 @@ async function reportSystemMotion(isRemoved: boolean): Promise<void> {
   await systemMotions?.send(isRemoved);
 }
 
-function properties(started: Started[]): string[] {
-  return started.map(({ property }) => property);
+function properties(transitions: Started[]): string[] {
+  return transitions.map(({ property }) => property);
+}
+
+async function holdBack(page: Page, sheet: Locator): Promise<string | null> {
+  await settle(sheet);
+  await backSwipes.send(started());
+  await backSwipes.send(moved(BACK_PROGRESS));
+  await page.evaluate(
+    () =>
+      new Promise((frame) => {
+        requestAnimationFrame(() => {
+          frame(undefined);
+        });
+      }),
+  );
+  return sheet.getAttribute("data-back");
+}
+
+async function showTooltip(page: Page): Promise<Locator> {
+  const more = page.getByRole("button", {
+    name: `More for ${shelf.titleOf(0)}`,
+  });
+  await more.focus();
+  await page.keyboard.press("Shift+Tab");
+  await settle(page.locator("body"));
+  await forgetStarted(page);
+  await page.keyboard.press("Tab");
+  const tooltip = page.locator("[data-tooltip-content]");
+  await expect(tooltip).toBeVisible();
+  return tooltip;
 }
 
 test.describe(
@@ -216,11 +308,11 @@ test.describe(
         expect(started).toEqual([
           {
             who: "menu",
-            property: "clip-path",
+            property: "menu-reveal",
             ms: 500,
             easing: EMPHASIZED,
             from: "inset(-16px -16px 100%)",
-            to: "inset(-16px)",
+            to: expect.any(String),
           },
           {
             who: "menu",
@@ -237,9 +329,7 @@ test.describe(
         page,
       }) => {
         await openSeries(page);
-        await page.addStyleTag({
-          content: `:root, :root * { --native-duration-flyout: ${String(HELD_GROWTH_MS)}ms !important; }`,
-        });
+        await slowReveals(page);
         await page
           .getByRole("button", {
             name: `More for ${SERIES_TITLE}`,
@@ -257,12 +347,76 @@ test.describe(
               menu
                 .getAnimations()
                 .map((animation) =>
-                  animation instanceof CSSTransition
-                    ? `${animation.transitionProperty} ${animation.playState}`
+                  animation instanceof CSSAnimation
+                    ? `${animation.animationName} ${animation.playState}`
                     : "",
                 ),
             ),
-        ).toContain("clip-path running");
+        ).toContain("menu-reveal running");
+      });
+
+      test("acts on an item already uncovered while the menu is still opening", async ({
+        page,
+      }) => {
+        await openSeries(page);
+        await slowReveals(page);
+        const menu = await openMenu(page);
+        await holdRevealAt(menu, PART_GROWN);
+        const edit = page.getByRole("menuitem", { name: "Edit details" });
+        const isUncovered = await edit.evaluate((item) => {
+          const box = item.getBoundingClientRect();
+          const hit = document.elementFromPoint(
+            box.left + box.width / 2,
+            box.top + box.height / 2,
+          );
+          return hit !== null && item.contains(hit);
+        });
+
+        await edit.tap();
+
+        expect(isUncovered).toBe(true);
+        await expect(
+          page.getByRole("textbox", { name: "Title" }),
+        ).toBeVisible();
+      });
+
+      test("fades a tooltip in over fast effects", async ({ page }) => {
+        await openSeries(page);
+
+        await showTooltip(page);
+
+        const shown = (await startedOn(page, "tooltip")).filter(
+          ({ to }) => to === "1",
+        );
+        expect(shown).toEqual([
+          expect.objectContaining({
+            property: "opacity",
+            ms: 150,
+            easing: expect.stringMatching(SPRING),
+          }),
+        ]);
+      });
+
+      test("shrinks an ordinary sheet under a back swipe while only the reader is held still", async ({
+        page,
+      }) => {
+        await holdStill(page, "reader");
+        await openSeries(page);
+
+        const sheet = await openBookSheet(page);
+
+        expect(await holdBack(page, sheet)).toBe("held");
+      });
+
+      test("holds an ordinary sheet still under a back swipe with Sheets and menus off", async ({
+        page,
+      }) => {
+        await holdStill(page, "sheets");
+        await openSeries(page);
+
+        const sheet = await openBookSheet(page);
+
+        expect(await holdBack(page, sheet)).toBeNull();
       });
 
       test("closes a menu in 150 ms on the emphasized accelerate curve", async ({
@@ -398,22 +552,121 @@ test.describe(
 
     test.describe("the reader's sheets", () => {
       test.use({
-        backend: readerBackend(DEFAULT_BACKEND, {
-          reading: { state: "started", page: 14 },
-          startPage: 13,
-        }),
+        backend: readerBackend(
+          { ...DEFAULT_BACKEND, watchBackSwipes: backSwipes.watch },
+          {
+            reading: { state: "started", page: 14 },
+            startPage: 13,
+          },
+        ),
       });
 
-      async function openReadingSettings(page: Page): Promise<void> {
+      async function openBook(page: Page): Promise<void> {
         await servePages(page);
         await page.goto(`/read/${BOOK_ID}`);
+      }
+
+      async function openReadingSettings(page: Page): Promise<Locator> {
+        await openBook(page);
         await page
           .getByRole("button", { name: "Reading settings", exact: true })
           .tap();
-        await expect(
-          page.getByRole("dialog", { name: "Reading settings" }),
-        ).toBeVisible();
+        const sheet = page.getByRole("dialog", { name: "Reading settings" });
+        await expect(sheet).toBeVisible();
+        return sheet;
       }
+
+      async function openJumpToBook(page: Page): Promise<Locator> {
+        await openBook(page);
+        await page.getByRole("button", { name: /Jump to a book/u }).tap();
+        const sheet = page.getByRole("dialog", { name: "Jump to a book" });
+        await expect(sheet).toBeVisible();
+        return sheet;
+      }
+
+      test("holds Reading settings still under a back swipe with Reader controls off", async ({
+        page,
+      }) => {
+        await holdStill(page, "reader");
+
+        const sheet = await openReadingSettings(page);
+
+        expect(await holdBack(page, sheet)).toBeNull();
+      });
+
+      test("shrinks Reading settings under a back swipe with only Sheets and menus off", async ({
+        page,
+      }) => {
+        await holdStill(page, "sheets");
+
+        const sheet = await openReadingSettings(page);
+
+        expect(await holdBack(page, sheet)).toBe("held");
+      });
+
+      test("raises Jump to a book while Sheets and menus is off", async ({
+        page,
+      }) => {
+        await holdStill(page, "sheets");
+
+        await openJumpToBook(page);
+
+        expect(properties(await startedOn(page, "dialog"))).toContain(
+          "translate",
+        );
+      });
+
+      test("shows Jump to a book at once with Reader controls off", async ({
+        page,
+      }) => {
+        await holdStill(page, "reader");
+
+        await openJumpToBook(page);
+
+        expect(await startedOn(page, "dialog")).toEqual([]);
+        expect(await startedOn(page, "scrim")).toEqual([]);
+      });
+
+      test("grows the Direction menu up from its bottom edge, above the reader's bar", async ({
+        page,
+      }) => {
+        await openBook(page);
+        await slowReveals(page);
+
+        await page
+          .getByRole("group", { name: "Quick settings" })
+          .getByRole("button")
+          .first()
+          .click();
+
+        const menu = page.getByRole("menu", { name: "Reading direction" });
+        await expect(menu).toHaveAttribute("data-side", "top");
+        expect(await holdRevealAt(menu, 0)).toEqual({
+          from: "inset(100% -16px -16px)",
+        });
+      });
+
+      test("expands Reading settings on emphasized decelerate after it slid back from a drag", async ({
+        page,
+      }) => {
+        await page.clock.install();
+        const sheet = await openReadingSettings(page);
+        await settle(sheet);
+        const { height } = await boxOf(sheet);
+        await dragSheet(page, sheet, height * UNDER_A_THIRD);
+        await settle(sheet);
+        await forgetStarted(page);
+
+        await sheet.locator("[data-sheet-handle]").tap();
+
+        expect(await startedOn(page, "dialog")).toContainEqual(
+          expect.objectContaining({
+            property: "height",
+            ms: 400,
+            easing: DECELERATE,
+          }),
+        );
+      });
 
       test("raises Reading settings as every sheet rises while Sheets and menus is off", async ({
         page,
@@ -483,6 +736,14 @@ test.describe(
         expect(await startedOn(page, "scrim")).toEqual([
           expect.objectContaining({ property: "opacity", ms: 150 }),
         ]);
+      });
+
+      test("shows a tooltip at once", async ({ page }) => {
+        await openSeries(page);
+
+        await showTooltip(page);
+
+        expect(await startedOn(page, "tooltip")).toEqual([]);
       });
 
       test("fades a sheet in where it rests, without rising", async ({
@@ -561,6 +822,17 @@ test.describe(
           expect(await startedOn(page, "scrim")).toEqual([]);
         });
       }
+
+      test("shows a tooltip at once with Sheets and menus off", async ({
+        page,
+      }) => {
+        await holdStill(page, "sheets");
+        await openSeries(page);
+
+        await showTooltip(page);
+
+        expect(await startedOn(page, "tooltip")).toEqual([]);
+      });
     });
   },
 );

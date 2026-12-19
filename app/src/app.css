@@ -2740,6 +2740,9 @@
             var(--menu-shadow-room)
         );
         clip-path: inset(var(--menu-shadow-room));
+        animation-name: menu-reveal;
+        animation-duration: var(--transition-duration-flyout);
+        animation-timing-function: var(--ease-emphasized);
         transition-property: opacity, clip-path;
         transition-duration:
           var(--transition-duration-fast-effects),
@@ -2756,21 +2759,27 @@
 
         @starting-style {
           opacity: 0;
-          clip-path: var(--menu-folded);
         }
 
-        &[data-starting-style],
+        &[data-starting-style] {
+          opacity: 0;
+        }
+
         &[data-state="closed"] {
           opacity: 0;
           clip-path: var(--menu-folded);
-        }
-
-        &[data-state="closed"] {
+          animation-name: none;
           transition-duration: var(--transition-duration-menu-close);
           transition-timing-function: var(--ease-emphasized-accelerate);
         }
       }
     }
+  }
+}
+
+@keyframes menu-reveal {
+  from {
+    clip-path: var(--menu-folded);
   }
 }
 
