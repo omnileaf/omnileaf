@@ -6,14 +6,12 @@ ALTER TABLE book_file ADD COLUMN pages_digest BLOB
 ALTER TABLE book_file ADD COLUMN pages_digest_rev INTEGER
     CHECK (pages_digest_rev IS NULL OR pages_digest_rev >= 1);
 
+CREATE INDEX book_by_digested_content ON book (content_fp) WHERE pages_digest IS NOT NULL;
+
 CREATE TABLE removed_book_pages (
     book_id BLOB NOT NULL PRIMARY KEY CHECK (length(book_id) = 16),
+    content_fp BLOB NOT NULL CHECK (length(content_fp) = 32),
     pages_digest BLOB NOT NULL CHECK (length(pages_digest) = 32)
 ) STRICT, WITHOUT ROWID;
 
-CREATE TRIGGER removed_book_pages_kept_after_book_delete AFTER DELETE ON book
-WHEN old.pages_digest IS NOT NULL AND EXISTS (SELECT 1 FROM book_removed WHERE book_id = old.id)
-BEGIN
-    INSERT INTO removed_book_pages (book_id, pages_digest) VALUES (old.id, old.pages_digest)
-        ON CONFLICT (book_id) DO UPDATE SET pages_digest = excluded.pages_digest;
-END;
+CREATE INDEX removed_book_pages_by_content ON removed_book_pages (content_fp);

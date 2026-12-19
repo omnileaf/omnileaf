@@ -17,6 +17,14 @@ use crate::{
     },
 };
 
+const KEEP_REMOVED_PAGES: &str =
+    "INSERT INTO removed_book_pages (book_id, content_fp, pages_digest)
+    SELECT id, content_fp, pages_digest FROM book
+    WHERE id = ?1 AND content_fp IS NOT NULL AND pages_digest IS NOT NULL
+    ON CONFLICT (book_id) DO UPDATE SET
+        content_fp = excluded.content_fp,
+        pages_digest = excluded.pages_digest";
+const FORGET_REMOVED_PAGES: &str = "DELETE FROM removed_book_pages WHERE book_id = ?1";
 const MARKED_BOOKS_IN_CATALOG: &str = "SELECT book_removed.book_id FROM book_removed
     CROSS JOIN book ON book.id = book_removed.book_id";
 
@@ -71,6 +79,10 @@ pub(crate) fn remove_catalog_rows(
             .push(file.location.clone());
         files_of.entry(file.book).or_default().push(file);
     }
+    let mut keep_pages = connection.prepare_cached(KEEP_REMOVED_PAGES)?;
+    for book in &books {
+        keep_pages.execute([book.as_bytes()])?;
+    }
     for (root, locations) in &locations_in {
         delete_book_files_leaving_no_place(connection, *root, locations)?;
     }
@@ -84,6 +96,13 @@ pub(crate) fn remove_catalog_rows(
         }
     }
     Ok(removed)
+}
+
+pub(crate) fn forget_removed_pages(connection: &Connection, book: BookId) -> Result<(), Error> {
+    connection
+        .prepare_cached(FORGET_REMOVED_PAGES)?
+        .execute([book.as_bytes()])?;
+    Ok(())
 }
 
 #[cfg(test)]
