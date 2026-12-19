@@ -34,6 +34,13 @@ const FADE = {
   value: { default: "150ms", ios: "150ms", android: "150ms" },
 };
 
+const FADE_UNDER_REDUCED_MOTION = {
+  name: "fade-reduced",
+  kind: "duration",
+  value: { default: "150ms", ios: "150ms", android: "150ms" },
+  removedMotion: "0ms",
+};
+
 function render(...entries: readonly object[]): ReadonlyMap<string, string> {
   return renderPlatformTokens({ tokens: entries });
 }
@@ -330,6 +337,44 @@ test("stops movement the same way once the system reports its animations removed
 :root[data-system-motion="removed"] [data-theme],
 :root[data-system-motion="removed"][data-platform] [data-theme] {
   --native-duration-move: 0ms;
+}
+`,
+  );
+});
+
+test("keeps a fade under the reduced motion media query and stops it with the rest once the system removes animations", () => {
+  const index = render(FADE_UNDER_REDUCED_MOTION, MOVE).get("index.css");
+
+  expect(index).toContain(
+    `@media (prefers-reduced-motion: reduce) {
+  :root:not([data-system-motion="kept"]),
+  :root:not([data-system-motion="kept"])[data-platform],
+  :root:not([data-system-motion="kept"]) [data-theme],
+  :root:not([data-system-motion="kept"])[data-platform] [data-theme] {
+    --native-duration-move: 0ms;
+  }
+}
+`,
+  );
+  expect(index).toContain(
+    `:root[data-system-motion="removed"],
+:root[data-system-motion="removed"][data-platform],
+:root[data-system-motion="removed"] [data-theme],
+:root[data-system-motion="removed"][data-platform] [data-theme] {
+  --native-duration-fade-reduced: 0ms;
+  --native-duration-move: 0ms;
+}
+`,
+  );
+});
+
+test("leaves out the media query when only removed animations stop a token", () => {
+  const index = render(FADE_UNDER_REDUCED_MOTION).get("index.css") ?? "";
+
+  expect(index).not.toContain("prefers-reduced-motion");
+  expect(index).toContain(
+    `:root[data-system-motion="removed"][data-platform] [data-theme] {
+  --native-duration-fade-reduced: 0ms;
 }
 `,
   );
