@@ -4,8 +4,16 @@ export const RIPPLE_ROW = `${RIPPLE} android:max-medium:active:transition-none`;
 
 export const RIPPLE_IN_SHAPE = "ripple-before";
 
-const HOST = `.${RIPPLE}, .${RIPPLE_IN_SHAPE}`;
-const TURNED_OFF = ':disabled, [aria-disabled="true"], [data-disabled]';
+export const RIPPLE_OVER = "ripple-after";
+
+export const RIPPLE_IN_PART = "ripple-part";
+
+export const RIPPLE_PART = "data-ripple-part";
+
+const HOST = `.${RIPPLE}, .${RIPPLE_IN_SHAPE}, .${RIPPLE_OVER}, .${RIPPLE_IN_PART}`;
+/** bits-ui marks a tooltip's trigger `data-disabled` while the tooltip is off, which says nothing about the control itself. */
+const TURNED_OFF =
+  ':disabled, [aria-disabled="true"], [data-disabled]:not([data-tooltip-trigger])';
 const PRESSING_KEYS = new Set(["Enter", " "]);
 const SPREAD = "ripple-spread";
 const FADE = "ripple-fade";
@@ -52,18 +60,45 @@ function animationOf(
     );
 }
 
+function boxShape(element: Element): Shape {
+  const box = element.getBoundingClientRect();
+  return {
+    left: box.left,
+    top: box.top,
+    width: box.width,
+    height: box.height,
+    style: getComputedStyle(element),
+  };
+}
+
+/** A layer drawn over the content on `::after` sits where its insets put it, which is not always the middle. */
+function overShape(host: HTMLElement): Shape {
+  const box = host.getBoundingClientRect();
+  const style = getComputedStyle(host, "::after");
+  return {
+    left: box.left + host.clientLeft + Number.parseFloat(style.left),
+    top: box.top + host.clientTop + Number.parseFloat(style.top),
+    width: Number.parseFloat(style.width),
+    height: Number.parseFloat(style.height),
+    style,
+  };
+}
+
 /** The looks that draw their pressed shade on `::before` centre it in the control, so the ripple's shape is that centred box. */
 function shapeOf(host: HTMLElement): Shape {
-  const box = host.getBoundingClientRect();
-  if (!host.classList.contains(RIPPLE_IN_SHAPE)) {
-    return {
-      left: box.left,
-      top: box.top,
-      width: box.width,
-      height: box.height,
-      style: getComputedStyle(host),
-    };
+  if (host.classList.contains(RIPPLE_OVER)) {
+    return overShape(host);
   }
+  const part = host.classList.contains(RIPPLE_IN_PART)
+    ? host.querySelector(`[${RIPPLE_PART}]`)
+    : null;
+  if (part !== null) {
+    return boxShape(part);
+  }
+  if (!host.classList.contains(RIPPLE_IN_SHAPE)) {
+    return boxShape(host);
+  }
+  const box = host.getBoundingClientRect();
   const style = getComputedStyle(host, "::before");
   const width = Number.parseFloat(style.width);
   const height = Number.parseFloat(style.height);

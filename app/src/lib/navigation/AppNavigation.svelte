@@ -304,6 +304,7 @@
                 ]}
                 data-held-press={press.held === destination.section ||
                   undefined}
+                data-ripple-part={platform === "android" || undefined}
               >
                 <span
                   data-slot="navigation-pill"
