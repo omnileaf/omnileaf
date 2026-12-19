@@ -1,7 +1,11 @@
 use omnileaf_sync_proto::SeriesId;
 use rusqlite::{Connection, OptionalExtension};
 
-use crate::{Error, catalog::PersonRole};
+use crate::{
+    Error,
+    catalog::PersonRole,
+    limits::{MAX_LISTED_NAMES, MAX_NAME_BYTES, MAX_SUMMARY_BYTES},
+};
 
 const LINE_BREAK: char = '\n';
 const ROLE_SEPARATOR: char = '\t';
@@ -38,6 +42,35 @@ impl SeriesEdits {
             people: self.people.map(clean_people),
             tags: self.tags.as_deref().map(clean_tags),
             is_adult: self.is_adult,
+        }
+    }
+
+    pub(crate) fn too_long(&self) -> Option<Error> {
+        let names_fit = self
+            .title
+            .as_ref()
+            .into_iter()
+            .chain(self.people.iter().flatten().map(|person| &person.name))
+            .chain(self.tags.iter().flatten())
+            .all(|name| name.len() <= MAX_NAME_BYTES);
+        let text_fits = self
+            .summary
+            .as_ref()
+            .is_none_or(|summary| summary.len() <= MAX_SUMMARY_BYTES)
+            && self
+                .people
+                .as_ref()
+                .is_none_or(|people| people.len() <= MAX_LISTED_NAMES)
+            && self
+                .tags
+                .as_ref()
+                .is_none_or(|tags| tags.len() <= MAX_LISTED_NAMES);
+        if !names_fit {
+            Some(Error::NameTooLong)
+        } else if !text_fits {
+            Some(Error::TextTooLong)
+        } else {
+            None
         }
     }
 
