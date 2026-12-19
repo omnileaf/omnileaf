@@ -136,3 +136,133 @@ test("keeps a book that isn't connected from opening and tags it on an Android t
     touched,
   }).toEqual({ links: 1, touched: ["Volume 1"] });
 });
+
+const BOARD_ROW = {
+  height: 72,
+  heightWithProgress: 80,
+  linesInset: 14,
+  titleTopWithProgress: 12,
+  stripTop: 64,
+  strip: 4,
+  badgeGap: 8,
+} as const;
+
+const STARTED_BOOK = book(2, { state: "started", page: 9 });
+const NEW_BOOK: SeriesBook = { ...book(3), isNew: true };
+
+function rowOf(title: string): HTMLElement {
+  const row = page
+    .getByText(title, { exact: true })
+    .element()
+    .closest<HTMLElement>("a, button");
+  if (row === null) {
+    throw new Error(`${title} has no row`);
+  }
+  return row;
+}
+
+function placeIn(row: HTMLElement) {
+  const box = row.getBoundingClientRect();
+  const title = row.querySelector('[data-slot="item-title"]');
+  const summary = row.querySelector('[data-slot="item-description"]');
+  const strip = row.querySelector('[role="progressbar"]');
+  if (title === null || summary === null) {
+    throw new Error("the row has no title or summary");
+  }
+  return {
+    top: box.top,
+    height: box.height,
+    titleTop: title.getBoundingClientRect().top - box.top,
+    belowSummary: box.bottom - summary.getBoundingClientRect().bottom,
+    stripTop:
+      strip === null ? undefined : strip.getBoundingClientRect().top - box.top,
+    strip: strip?.getBoundingClientRect().height,
+  };
+}
+
+async function androidRows(books: readonly SeriesBook[]) {
+  await page.viewport(PHONE.width, PHONE.height);
+  document.documentElement.dataset.theme = "light";
+  followCorePlatform("android");
+  const screen = await render(BookListHarness, { phone: "android", books });
+  await expect.element(page.getByText("Volume 1").first()).toBeVisible();
+  return screen;
+}
+
+test("centres the two lines of an Android phone's book row that has no progress", async () => {
+  await androidRows([book(1, { state: "read" }), NEW_BOOK]);
+
+  const read = placeIn(rowOf("Volume 1"));
+
+  expect({
+    height: read.height,
+    titleTop: read.titleTop,
+    belowSummary: read.belowSummary,
+    strip: read.strip,
+  }).toEqual({
+    height: BOARD_ROW.height,
+    titleTop: BOARD_ROW.linesInset,
+    belowSummary: BOARD_ROW.linesInset,
+    strip: undefined,
+  });
+});
+
+test("grows an Android phone's book row with progress to 80px, its strip 8px below the summary", async () => {
+  await androidRows([book(1, { state: "read" }), STARTED_BOOK]);
+
+  const started = placeIn(rowOf("Volume 2"));
+
+  expect({
+    height: started.height,
+    titleTop: started.titleTop,
+    stripTop: started.stripTop,
+    strip: started.strip,
+  }).toEqual({
+    height: BOARD_ROW.heightWithProgress,
+    titleTop: BOARD_ROW.titleTopWithProgress,
+    stripTop: BOARD_ROW.stripTop,
+    strip: BOARD_ROW.strip,
+  });
+});
+
+test("sets an Android phone's New badge 8px after the book's title", async () => {
+  await androidRows([book(1), NEW_BOOK]);
+  const row = rowOf("Volume 3");
+  const title = row.querySelector('[data-slot="item-title"]');
+  const badge = row.querySelector('[data-slot="badge"]');
+  if (title === null || badge === null) {
+    throw new Error("the row has no title or badge");
+  }
+
+  expect(
+    badge.getBoundingClientRect().left - title.getBoundingClientRect().right,
+  ).toBe(BOARD_ROW.badgeGap);
+});
+
+test("grows only the row of a book that gains progress while the list is open", async () => {
+  const screen = await androidRows([
+    book(1, { state: "read" }),
+    book(2),
+    book(3),
+  ]);
+  const before = ["Volume 1", "Volume 2", "Volume 3"].map(
+    (title) => placeIn(rowOf(title)).top,
+  );
+
+  await screen.rerender({
+    books: [book(1, { state: "read" }), STARTED_BOOK, book(3)],
+  });
+  await expect
+    .poll(() => placeIn(rowOf("Volume 2")).height)
+    .toBe(BOARD_ROW.heightWithProgress);
+
+  expect(
+    ["Volume 1", "Volume 2", "Volume 3"].map(
+      (title) => placeIn(rowOf(title)).top,
+    ),
+  ).toEqual([
+    before[0],
+    before[1],
+    (before[2] ?? 0) + BOARD_ROW.heightWithProgress - BOARD_ROW.height,
+  ]);
+});

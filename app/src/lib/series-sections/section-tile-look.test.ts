@@ -945,3 +945,34 @@ for (const [platform, where, window] of [
     }).toEqual({ said: [], opens: "link", tags: 0, cover: "1" });
   });
 }
+
+async function justReadCaptionOn(
+  platform: Parameters<typeof followCorePlatform>[0],
+  screen: Screen,
+) {
+  await page.viewport(screen.window.width, screen.window.height);
+  followCorePlatform(platform);
+  await render(SectionCoversHarness, {
+    tiles: [RECENT_VOLUME],
+    width: screen.booksColumn,
+    justRead: RECENT_VOLUME.book.id,
+  });
+  const caption = page.getByText(/^Read just now · /);
+  await expect.element(caption).toBeVisible();
+  const style = getComputedStyle(caption.element());
+  return [
+    style.fontSize,
+    style.lineHeight,
+    style.fontWeight,
+    style.letterSpacing,
+  ];
+}
+
+test("tracks the caption of the volume just read 0.4px on an Android phone, as the other tile captions", async () => {
+  expect(await justReadCaptionOn("android", SCREENS.android)).toEqual([
+    "12px",
+    "16px",
+    "400",
+    "0.4px",
+  ]);
+});

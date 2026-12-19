@@ -79,6 +79,7 @@
 
   interface PhoneList {
     readonly plate: string;
+    readonly roomAbove: string;
     readonly surface: string;
     readonly progress: "beside" | "below";
     readonly pickingProgress: "beside" | "none";
@@ -93,6 +94,7 @@
   const PHONE_LISTS: Readonly<Record<PhonePlatform, PhoneList>> = {
     ios: {
       plate: "overflow-hidden rounded-native-group bg-native-group",
+      roomAbove: "",
       surface: "bg-native-group",
       progress: "beside",
       pickingProgress: "beside",
@@ -104,7 +106,8 @@
       swipeLooks: PLAIN_SWIPE_LOOKS,
     },
     android: {
-      plate: "-ms-page-start -me-page-end mbs-xs",
+      plate: "-ms-page-start -me-page-end",
+      roomAbove: "mbs-xs",
       surface: "bg-native-grouped-ground",
       progress: "below",
       pickingProgress: "none",
@@ -139,6 +142,7 @@
     onSwiped,
     onNotConnected,
     onFindFolder,
+    startsSection = false,
   }: {
     phone: PhonePlatform | undefined;
     books: readonly SeriesBook[];
@@ -159,6 +163,7 @@
     onSwiped: (book: SeriesBook, mark: ReadMark) => void;
     onNotConnected?: ((book: SeriesBook) => void) | undefined;
     onFindFolder?: ((book: SeriesBook) => void) | undefined;
+    startsSection?: boolean;
   } = $props();
 
   const marksNotConnected = marksBooksNotConnected(currentPlatform());
@@ -821,7 +826,7 @@
     />
   </Card>
 {:else}
-  <div data-book-plate class={phone.plate}>
+  <div data-book-plate class={[phone.plate, !startsSection && phone.roomAbove]}>
     <VirtualGrid {...grid} class="row-rules grid-cols-1" />
   </div>
 {/if}

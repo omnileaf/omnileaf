@@ -270,3 +270,29 @@ test("ends an Android phone's book sheet 8px below its last row, above the gestu
     .poll(() => boxOf(sheet).bottom - boxOf(last).bottom)
     .toBe(BOARD_SHEET.belowLastRow);
 });
+
+test("greys the icons of the actions a book that isn't connected turns off, as their words", async () => {
+  await openAwaySheet([]);
+
+  const colours = ["Continue reading", "Show the file", "Delete"].map(
+    (name) => {
+      const row = page
+        .getByRole("dialog")
+        .getByRole("button", { name })
+        .element();
+      const icon = row.querySelector("svg, [data-icon]");
+      const words = row.querySelector("[data-slot=item-title]");
+      if (icon === null || words === null) {
+        throw new Error(`${name} has no icon or words`);
+      }
+      return [getComputedStyle(icon).color, getComputedStyle(words).color];
+    },
+  );
+
+  expect(colours.map(([icon, words]) => icon === words)).toEqual([
+    true,
+    true,
+    true,
+  ]);
+  expect(colours[0]?.[0]).not.toBe(BOARD_SHEET.muted);
+});

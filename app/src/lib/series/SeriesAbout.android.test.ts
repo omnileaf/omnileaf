@@ -830,3 +830,29 @@ test("keeps an iPhone's Details row with an ink lead icon and a muted chevron", 
   expect(lead).not.toBe(chevron);
   expect(body.color).toBe(lead);
 });
+
+test("sets an Android phone's Edit details 16px in from both edges, like the cards above it", async () => {
+  await page.viewport(PHONE.width, PHONE.height);
+  document.documentElement.dataset.theme = "light";
+  followCorePlatform("android");
+  await render(SeriesAbout, {
+    overview: OVERVIEW,
+    cover: { kind: "none" },
+    coverUrl: () => "",
+    isWide: false,
+    onMarkAll: () => Promise.resolve(),
+    editing: { kind: "offered", onEdit: () => undefined },
+  });
+  await page.getByRole("button", { name: "Details" }).click();
+
+  const edit = page
+    .getByRole("button", { name: "Edit details" })
+    .element()
+    .getBoundingClientRect();
+  const details = document.querySelector("dl")?.getBoundingClientRect();
+
+  expect([
+    edit.left - (details?.left ?? Number.NaN),
+    (details?.right ?? Number.NaN) - edit.right,
+  ]).toEqual([16, 16]);
+});

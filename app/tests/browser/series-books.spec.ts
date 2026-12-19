@@ -163,18 +163,23 @@ async function unevenRows(page: Page): Promise<string[]> {
     const boxes = rows.map((row) => ({
       at: Number(row.getAttribute("aria-posinset")),
       box: row.getBoundingClientRect(),
+      hasProgress: row.querySelector('[role="progressbar"]') !== null,
     }));
-    const [first] = boxes;
-    if (first === undefined) {
+    if (boxes.length === 0) {
       return ["no rows drawn"];
     }
-    const stride = first.box.height;
+    const heightOf = new Map<boolean, number>();
     return boxes
-      .filter(
-        ({ at, box }) =>
-          Math.abs(box.height - stride) > slack ||
-          Math.abs(box.top - first.box.top - (at - first.at) * stride) > slack,
-      )
+      .filter(({ at, box, hasProgress }, index) => {
+        const height = heightOf.get(hasProgress) ?? box.height;
+        heightOf.set(hasProgress, height);
+        const above = boxes[index - 1];
+        const isAfterAbove =
+          above === undefined ||
+          (above.at === at - 1 &&
+            Math.abs(box.top - above.box.bottom) <= slack);
+        return Math.abs(box.height - height) > slack || !isAfterAbove;
+      })
       .map(({ at, box }) => `${String(at)}: ${String(box.height)}`);
   }, ROW_SLACK_PX);
 }
@@ -314,7 +319,7 @@ test.describe("the series' books on a phone", { tag: "@native" }, () => {
     { name: "the default text", scale: undefined },
     { name: "the largest text in a long language", scale: LARGEST_TEXT_SCALE },
   ]) {
-    test(`keeps every row the same height as a long series scrolls, at ${look.name}`, async ({
+    test(`keeps rows of a kind one height and in step as a long series scrolls, at ${look.name}`, async ({
       page,
       platform,
     }) => {
