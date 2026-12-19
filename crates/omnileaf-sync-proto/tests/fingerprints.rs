@@ -3,7 +3,8 @@ mod support;
 use std::ops::Range;
 
 use omnileaf_sync_proto::{
-    BookId, Fingerprint, FingerprintError, FingerprintKind, FolderImage, FolderManifest, ImageEntry,
+    BookId, ContentDigest, FileDigest, Fingerprint, FingerprintError, FingerprintKind, FolderImage,
+    FolderManifest, ImageEntry, PageSample, PagesDigest, SplitError,
 };
 use proptest::prelude::*;
 
@@ -116,6 +117,60 @@ fn raw_fingerprints_reject_a_sample_of_the_wrong_length() {
             ..
         })
     ));
+}
+
+fn file1_in_pieces(content: &[u8], piece: usize) -> Result<FileDigest, FingerprintError> {
+    let mut digester = FileDigest::file1(content.len() as u64);
+    for bytes in content.chunks(piece) {
+        digester.update(bytes);
+    }
+    digester.finish()
+}
+
+#[test]
+fn file_digests_change_when_a_byte_raw_fingerprints_skip_changes() {
+    let mut content = support::sample_file(300 * KIB);
+    let (raw, file) = (
+        raw1_of(&content).unwrap(),
+        file1_in_pieces(&content, 4096).unwrap(),
+    );
+
+    content[usize::try_from(90 * KIB).unwrap()] ^= 1;
+
+    assert_eq!(raw1_of(&content).unwrap(), raw);
+    assert_ne!(file1_in_pieces(&content, 4096).unwrap(), file);
+}
+
+#[test]
+fn file_digests_refuse_a_file_shorter_or_longer_than_its_size() {
+    let content = support::sample_file(100);
+
+    let short = FileDigest::file1(101).update(&content).finish();
+    let long = FileDigest::file1(99).update(&content).finish();
+
+    assert_eq!(
+        short,
+        Err(FingerprintError::FileLength {
+            expected: 101,
+            actual: 100
+        })
+    );
+    assert_eq!(
+        long,
+        Err(FingerprintError::FileLength {
+            expected: 99,
+            actual: 100
+        })
+    );
+}
+
+#[test]
+fn file_digests_of_an_empty_file_differ_from_its_raw_fingerprint() {
+    let digest = FileDigest::file1(0).finish().unwrap();
+
+    let raw = raw1_of(&[]).unwrap();
+
+    assert_ne!(digest.as_bytes(), raw.as_bytes());
 }
 
 fn image(name: &str, size: u64) -> FolderImage {
@@ -244,6 +299,215 @@ fn books_with_different_pages_get_different_ids() {
     );
 }
 
+fn pages_digest(bytes: [u8; 32]) -> ContentDigest {
+    ContentDigest::Pages(PagesDigest::from(bytes))
+}
+
+fn file_digest(bytes: [u8; 32]) -> ContentDigest {
+    ContentDigest::File(FileDigest::from(bytes))
+}
+
+#[test]
+fn a_split_book_never_takes_the_id_its_fingerprint_gives_the_book_holding_it() {
+    let fingerprint = Fingerprint::pmf1(three_pages()).unwrap();
+
+    let split = BookId::split(&fingerprint, &pages_digest([0x5a; 32])).unwrap();
+    let split_by_its_own_bytes =
+        BookId::split(&fingerprint, &pages_digest(*fingerprint.as_bytes())).unwrap();
+
+    assert_ne!(split, BookId::local(&fingerprint));
+    assert_ne!(split_by_its_own_bytes, BookId::local(&fingerprint));
+}
+
+#[test]
+fn split_books_of_one_fingerprint_get_one_id_for_each_content() {
+    let fingerprint = Fingerprint::pmf1(three_pages()).unwrap();
+
+    let split = BookId::split(&fingerprint, &pages_digest([0x5a; 32]));
+
+    assert_eq!(
+        split,
+        BookId::split(&fingerprint, &pages_digest([0x5a; 32]))
+    );
+    assert_ne!(
+        split,
+        BookId::split(&fingerprint, &pages_digest([0x5b; 32]))
+    );
+}
+
+#[test]
+fn split_books_of_different_fingerprints_get_different_ids_for_the_same_content() {
+    let fingerprint = Fingerprint::pmf1(three_pages()).unwrap();
+    let other = Fingerprint::pmf1([page(0x9999, 1)]).unwrap();
+
+    let split = BookId::split(&fingerprint, &pages_digest([0x5a; 32]));
+
+    assert_ne!(split, BookId::split(&other, &pages_digest([0x5a; 32])));
+}
+
+#[test]
+fn page_books_are_split_only_by_their_pages_digest() {
+    let manifest = Fingerprint::pmf1(three_pages()).unwrap();
+    let folder = support::dir1_of_sample_files(three_files());
+
+    let by_file = [
+        BookId::split(&manifest, &file_digest([0x5a; 32])),
+        BookId::split(&folder, &file_digest([0x5a; 32])),
+    ];
+
+    assert_eq!(
+        by_file,
+        [
+            Err(SplitError::WrongDigest {
+                fingerprint: FingerprintKind::Pmf1
+            }),
+            Err(SplitError::WrongDigest {
+                fingerprint: FingerprintKind::Dir1
+            }),
+        ]
+    );
+    assert!(BookId::split(&folder, &pages_digest([0x5a; 32])).is_ok());
+}
+
+#[test]
+fn raw_books_are_split_only_by_their_file_digest() {
+    let raw = raw1_of(&support::sample_file(100)).unwrap();
+
+    let by_pages = BookId::split(&raw, &pages_digest([0x5a; 32]));
+
+    assert_eq!(
+        by_pages,
+        Err(SplitError::WrongDigest {
+            fingerprint: FingerprintKind::Raw1
+        })
+    );
+    assert!(BookId::split(&raw, &file_digest([0x5a; 32])).is_ok());
+}
+
+fn sampled(size: u64, digest_byte: u8) -> PageSample {
+    PageSample {
+        size,
+        sample_digest: [digest_byte; 32],
+    }
+}
+
+fn three_samples() -> Vec<PageSample> {
+    vec![sampled(900, 0x11), sampled(800, 0x22), sampled(700, 0x33)]
+}
+
+#[test]
+fn page_sample_digests_ignore_the_page_order() {
+    let mut reversed = three_samples();
+    reversed.reverse();
+
+    let digest = PagesDigest::pgs1(reversed).unwrap();
+
+    assert_eq!(digest, PagesDigest::pgs1(three_samples()).unwrap());
+}
+
+#[test]
+fn page_sample_digests_change_when_a_size_or_a_sampled_digest_changes() {
+    let original = PagesDigest::pgs1(three_samples()).unwrap();
+    let mut resized = three_samples();
+    resized[1].size += 1;
+    let mut resampled = three_samples();
+    resampled[1].sample_digest[31] ^= 1;
+
+    assert_ne!(PagesDigest::pgs1(resized).unwrap(), original);
+    assert_ne!(PagesDigest::pgs1(resampled).unwrap(), original);
+}
+
+#[test]
+fn page_sample_digests_change_when_a_page_is_added_or_removed() {
+    let original = PagesDigest::pgs1(three_samples()).unwrap();
+
+    let added = PagesDigest::pgs1(three_samples().into_iter().chain([sampled(600, 0x44)])).unwrap();
+    let removed = PagesDigest::pgs1(three_samples().into_iter().take(2)).unwrap();
+
+    assert_ne!(added, original);
+    assert_ne!(removed, original);
+}
+
+#[test]
+fn page_sample_digests_count_repeated_pages() {
+    let once = PagesDigest::pgs1([sampled(900, 0x11)]).unwrap();
+
+    let twice = PagesDigest::pgs1([sampled(900, 0x11), sampled(900, 0x11)]).unwrap();
+
+    assert_ne!(once, twice);
+}
+
+#[test]
+fn page_sample_digests_keep_pages_of_one_size_apart_by_their_samples() {
+    let pair = PagesDigest::pgs1([sampled(700, 0x01), sampled(700, 0x02)]).unwrap();
+
+    let other = PagesDigest::pgs1([sampled(700, 0x01), sampled(700, 0x03)]).unwrap();
+
+    assert_ne!(pair, other);
+    assert_eq!(
+        pair,
+        PagesDigest::pgs1([sampled(700, 0x02), sampled(700, 0x01)]).unwrap()
+    );
+}
+
+#[test]
+fn page_sample_digests_differ_from_the_page_manifest_of_the_same_numbers() {
+    let digest = PagesDigest::pgs1([sampled(0, 0)]).unwrap();
+
+    let manifest = Fingerprint::pmf1([page(0, 0)]).unwrap();
+
+    assert_ne!(digest.as_bytes(), manifest.as_bytes());
+}
+
+#[test]
+fn a_book_without_images_has_no_page_sample_digest() {
+    let digest = PagesDigest::pgs1([]);
+
+    assert_eq!(digest, Err(FingerprintError::NoImages));
+}
+
+fn samples() -> impl Strategy<Value = Vec<PageSample>> {
+    prop::collection::vec((any::<u64>(), any::<[u8; 32]>()), 1..64).prop_map(|records| {
+        records
+            .into_iter()
+            .map(|(size, sample_digest)| PageSample {
+                size,
+                sample_digest,
+            })
+            .collect()
+    })
+}
+
+#[derive(Clone, Copy, Debug)]
+enum SampleEdit {
+    Size(u64),
+    Digest { byte: usize, bit: u8 },
+}
+
+fn edited(
+    mut samples: Vec<PageSample>,
+    index: prop::sample::Index,
+    edit: SampleEdit,
+) -> Vec<PageSample> {
+    let sample = index.get_mut(&mut samples);
+    match edit {
+        SampleEdit::Size(flip) => sample.size ^= flip,
+        SampleEdit::Digest { byte, bit } => {
+            if let Some(sampled) = sample.sample_digest.get_mut(byte) {
+                *sampled ^= 1 << bit;
+            }
+        }
+    }
+    samples
+}
+
+fn sample_edits() -> impl Strategy<Value = SampleEdit> {
+    prop_oneof![
+        (1..=u64::MAX).prop_map(SampleEdit::Size),
+        (0..32_usize, 0..8_u8).prop_map(|(byte, bit)| SampleEdit::Digest { byte, bit }),
+    ]
+}
+
 fn entries() -> impl Strategy<Value = Vec<ImageEntry>> {
     prop::collection::vec((any::<u32>(), any::<u64>()), 1..64).prop_map(|pairs| {
         pairs
@@ -259,6 +523,49 @@ proptest! {
         (original, shuffled) in entries().prop_flat_map(|pages| (Just(pages.clone()), Just(pages).prop_shuffle()))
     ) {
         prop_assert_eq!(Fingerprint::pmf1(shuffled).unwrap(), Fingerprint::pmf1(original).unwrap());
+    }
+
+    #[test]
+    fn page_sample_digests_ignore_any_reordering(
+        (original, shuffled) in samples().prop_flat_map(|pages| (Just(pages.clone()), Just(pages).prop_shuffle()))
+    ) {
+        prop_assert_eq!(PagesDigest::pgs1(shuffled).unwrap(), PagesDigest::pgs1(original).unwrap());
+    }
+
+    #[test]
+    fn page_sample_digests_change_with_any_edit_to_a_page(
+        original in samples(),
+        index in any::<prop::sample::Index>(),
+        edit in sample_edits(),
+    ) {
+        let changed = edited(original.clone(), index, edit);
+
+        prop_assert_ne!(PagesDigest::pgs1(changed).unwrap(), PagesDigest::pgs1(original).unwrap());
+    }
+
+    #[test]
+    fn split_ids_never_equal_the_local_id_and_follow_the_content(
+        pages in entries(),
+        content in any::<[u8; 32]>(),
+        other_content in any::<[u8; 32]>(),
+    ) {
+        let fingerprint = Fingerprint::pmf1(pages).unwrap();
+
+        let split = BookId::split(&fingerprint, &pages_digest(content)).unwrap();
+
+        prop_assert_ne!(split, BookId::local(&fingerprint));
+        let other = BookId::split(&fingerprint, &pages_digest(other_content)).unwrap();
+        prop_assert_eq!(split == other, content == other_content);
+    }
+
+    #[test]
+    fn file_digests_take_the_bytes_in_pieces_of_any_length(
+        content in prop::collection::vec(any::<u8>(), 0..20_000),
+        piece in 1..5_000_usize,
+    ) {
+        let whole = FileDigest::file1(content.len() as u64).update(&content).finish().unwrap();
+
+        prop_assert_eq!(file1_in_pieces(&content, piece).unwrap(), whole);
     }
 
     #[test]
