@@ -193,14 +193,14 @@ async fn lists_a_folder_gone_missing_with_the_series_it_hides() {
                 folder.is_shown_anyway
             ))
             .collect::<Vec<_>>(),
-        [(shelf.scanned.id, FolderProblem::Missing, 2, false)]
+        [(shelf.scanned.id, FolderProblem::Missing, Some(2), false)]
     );
     assert_eq!(
         (
             shelf.titles().await,
             library.hidden_series_count().await.unwrap()
         ),
-        (Vec::<String>::new(), 2)
+        (Vec::<String>::new(), Some(2))
     );
 }
 

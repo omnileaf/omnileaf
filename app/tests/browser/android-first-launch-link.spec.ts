@@ -71,7 +71,7 @@ test.use({
     ...DEFAULT_BACKEND,
     firstLaunchFinished: () => false,
     libraryFolders: () => ({ folders: [...linked], next: null }),
-    libraryFolderBookCount: (id) => (id === MANGA.id ? 214 : 0),
+    libraryFolderVisibleBookCount: (id) => (id === MANGA.id ? 214 : 0),
     addLibraryFolder: adding(async (report) => {
       const ended = new Promise<void>((resolve) => {
         endScan = resolve;

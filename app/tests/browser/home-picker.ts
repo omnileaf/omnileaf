@@ -105,6 +105,7 @@ export function pickingAHome(): FakeBackend {
     firstLaunchFinished: () => !picker.isFirstLaunch,
     libraryFolders: () => ({ folders: picker.folders(), next: null }),
     libraryFolderBookCount: () => 12,
+    libraryFolderVisibleBookCount: () => 12,
     chooseHomeFolder: () => {
       picker.chooses += 1;
       const pick = picker.picks.shift() ?? null;

@@ -459,7 +459,7 @@ async fn keeps_a_bookmarked_folder_and_its_books_hidden_when_its_bookmark_wont_o
                 .unwrap(),
             library.hidden_series_count().await.unwrap()
         ),
-        (0, 3)
+        (0, Some(3))
     );
 }
 

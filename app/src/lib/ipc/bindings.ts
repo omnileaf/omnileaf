@@ -189,16 +189,18 @@ export const commands = {
 	seriesMissingFolder: (id: string & { readonly __brand: "SeriesId" }) => typedError<{
 	folder: LibraryFolder,
 	problem: FolderProblem,
-	hiddenSeries: number,
+	/**  Left out while 18+ series are, since any number of them could tell that a folder holds some. */
+	hiddenSeries: number | null,
 	isShownAnyway: boolean,
 } | null, IpcError>(__TAURI_INVOKE("series_missing_folder", { id })),
 	bookMissingFolder: (id: string & { readonly __brand: "BookId" }) => typedError<{
 	folder: LibraryFolder,
 	problem: FolderProblem,
-	hiddenSeries: number,
+	/**  Left out while 18+ series are, since any number of them could tell that a folder holds some. */
+	hiddenSeries: number | null,
 	isShownAnyway: boolean,
 } | null, IpcError>(__TAURI_INVOKE("book_missing_folder", { id })),
-	libraryHiddenSeriesCount: () => typedError<number, IpcError>(__TAURI_INVOKE("library_hidden_series_count")),
+	libraryHiddenSeriesCount: () => typedError<number | null, IpcError>(__TAURI_INVOKE("library_hidden_series_count")),
 	showMissingLibraryFolder: (id: string & { readonly __brand: "FolderId" }, isShown: boolean) => typedError<null, IpcError>(__TAURI_INVOKE("show_missing_library_folder", { id, isShown })),
 	relocateLibraryFolder: (id: string & { readonly __brand: "FolderId" }) => typedError<{
 	id: string & { readonly __brand: "FolderId" },
@@ -920,7 +922,8 @@ export type LockWords = {
 export type MissingFolder = {
 	folder: LibraryFolder,
 	problem: FolderProblem,
-	hiddenSeries: number,
+	/**  Left out while 18+ series are, since any number of them could tell that a folder holds some. */
+	hiddenSeries: number | null,
 	isShownAnyway: boolean,
 };
 

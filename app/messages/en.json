@@ -176,6 +176,7 @@
       }
     }
   ],
+  "missing_folder_body_uncounted": "Its folder or drive may be disconnected. Your reading progress is safe.",
   "missing_drive_title": "The drive with {name} isn’t connected",
   "missing_drive_body": [
     {
@@ -192,6 +193,7 @@
       }
     }
   ],
+  "missing_drive_body_uncounted": "Connect it to see its series again. Your reading progress is safe.",
   "missing_access_title": "Omnileaf can’t open {name}",
   "missing_access_body": "Android took away access to this folder. Your reading progress is safe.",
   "missing_sign_in_title": "Sign in to see {name}",
@@ -213,6 +215,7 @@
       }
     }
   ],
+  "missing_shown_body_uncounted": "Its series can’t be opened until it’s back. Your reading progress is safe.",
   "missing_hide_again": "Hide them again",
   "missing_show_anyway": "Show them anyway",
   "missing_find_folder": "Find the folder",
@@ -3277,6 +3280,7 @@
       }
     }
   ],
+  "attention_hidden_uncounted": "Hidden until it’s back",
   "attention_shown_series": [
     {
       "declarations": [
@@ -3291,6 +3295,7 @@
       }
     }
   ],
+  "attention_shown_uncounted": "Can’t be opened until it’s back",
   "attention_find": "Find it",
   "attention_close": "Close",
   "attention_count_label": [

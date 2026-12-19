@@ -38,17 +38,30 @@ const FOLDER_FIXES = {
   shareUnreachable: m.missing_choose_again,
 } satisfies Record<FolderProblem["kind"], () => string>;
 
+function folderDetail({ hiddenSeries, isShownAnyway }: MissingFolder): string {
+  if (hiddenSeries === 0) {
+    return m.library_not_connected();
+  }
+  if (hiddenSeries === null) {
+    return isShownAnyway
+      ? m.attention_shown_uncounted()
+      : m.attention_hidden_uncounted();
+  }
+  return isShownAnyway
+    ? m.attention_shown_series({ count: hiddenSeries })
+    : m.attention_hidden_series({ count: hiddenSeries });
+}
+
 function missingFolderWording(
-  { folder, problem, hiddenSeries, isShownAnyway }: MissingFolder,
+  missing: MissingFolder,
   usesStandIns: boolean,
 ): ProblemWording {
+  const { folder, problem } = missing;
   const name = usesStandIns ? folderStandIn(folder.name) : folder.name;
   return {
     icon: "unplug",
     title: FOLDER_TITLES[problem.kind]({ name }),
-    detail: isShownAnyway
-      ? m.attention_shown_series({ count: hiddenSeries })
-      : m.attention_hidden_series({ count: hiddenSeries }),
+    detail: folderDetail(missing),
     fix:
       problem.kind === "looksEmpty" && !showsLibraryFolders(currentPlatform())
         ? m.attention_find()

@@ -140,8 +140,11 @@ export interface FreshSampleLibrary {
 }
 
 /** A sample library each test can start afresh, since a backend handed to `test.use` lives for the whole worker. */
-export function freshSampleLibraryOn(platform: Platform): FreshSampleLibrary {
-  let current = sampleLibraryOn(platform);
+export function freshSampleLibraryOn(
+  platform: Platform,
+  asked: Readonly<Record<string, string>> = {},
+): FreshSampleLibrary {
+  let current = sampleLibraryOn(platform, asked);
   const delegated = Object.fromEntries(
     Object.keys(current).map((name) => [
       name,
@@ -154,7 +157,7 @@ export function freshSampleLibraryOn(platform: Platform): FreshSampleLibrary {
   return {
     backend: delegated as unknown as FakeBackend,
     startAfresh: () => {
-      current = sampleLibraryOn(platform);
+      current = sampleLibraryOn(platform, asked);
     },
   };
 }

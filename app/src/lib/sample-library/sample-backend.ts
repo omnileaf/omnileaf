@@ -1430,6 +1430,8 @@ export function sampleBackend(
     hidesAdult() && isAdult(series);
   const shownLibrary = (): SampleSeries[] =>
     library.filter((series) => !isHiddenAdult(series));
+  const countUnlessHidingAdult = (count: number): number | null =>
+    hidesAdult() ? null : count;
   const storage = {
     cachedPagesBytes: SAMPLE_STORAGE.cachedPagesBytes,
     coversBytes: SAMPLE_STORAGE.coversBytes,
@@ -1524,7 +1526,7 @@ export function sampleBackend(
     return {
       folder: missingFolderOf(kind),
       problem: MISSING_FOLDERS[kind].problem,
-      hiddenSeries: missingSeries.size,
+      hiddenSeries: countUnlessHidingAdult(missingSeries.size),
       isShownAnyway: missingFolder.isShownAnyway,
     };
   }
@@ -1533,7 +1535,7 @@ export function sampleBackend(
     return {
       folder: troubledFolder(),
       problem: { kind: "looksEmpty" } as const,
-      hiddenSeries: EMPTIED_FOLDER_SERIES.size,
+      hiddenSeries: countUnlessHidingAdult(EMPTIED_FOLDER_SERIES.size),
       isShownAnyway: emptiedFolder.isShownAnyway,
     };
   }
@@ -1556,8 +1558,8 @@ export function sampleBackend(
     return holds ? missingFolderEntry(scenario.missing) : null;
   }
 
-  function hiddenSeries(): number {
-    return library.filter(isOutOfReach).length;
+  function hiddenSeries(): number | null {
+    return countUnlessHidingAdult(library.filter(isOutOfReach).length);
   }
 
   const addedAt = (series: SampleSeries): number =>
