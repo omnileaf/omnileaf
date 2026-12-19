@@ -43,6 +43,7 @@ pub(crate) struct TreeOfFolder {
     is_lost: AtomicBool,
     held_open: Mutex<Option<HeldOpen>>,
     observe_open: Mutex<Option<oneshot::Sender<File>>>,
+    trees_made: AtomicU64,
 }
 
 struct HeldOpen {
@@ -191,6 +192,7 @@ impl TreeOfFolder {
             is_lost: AtomicBool::new(false),
             held_open: Mutex::new(None),
             observe_open: Mutex::new(None),
+            trees_made: AtomicU64::new(0),
         })
     }
 
@@ -277,7 +279,14 @@ impl TreeOfFolder {
 
     pub(crate) fn opener(self: &Arc<Self>) -> OpenTree {
         let tree = Arc::clone(self);
-        Arc::new(move |_| Arc::clone(&tree) as Arc<dyn Storage>)
+        Arc::new(move |_| {
+            tree.trees_made.fetch_add(1, Ordering::SeqCst);
+            Arc::clone(&tree) as Arc<dyn Storage>
+        })
+    }
+
+    pub(crate) fn take_trees_made(&self) -> u64 {
+        self.trees_made.swap(0, Ordering::SeqCst)
     }
 
     fn wait_to_open(&self) -> io::Result<()> {

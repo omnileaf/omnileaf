@@ -167,6 +167,7 @@ pub struct Library {
     android_imports: Arc<AndroidImports>,
     pub(crate) local_storage: Arc<dyn omnileaf_formats::Storage>,
     open_tree: Option<OpenTree>,
+    reading_trees: sync::Mutex<Vec<(AndroidTree, Arc<dyn omnileaf_formats::Storage>)>>,
     pub(crate) opened_files: OpenedFiles,
 }
 
@@ -324,6 +325,7 @@ impl Library {
             android_imports: Arc::default(),
             local_storage: Arc::new(LocalStorage),
             open_tree: None,
+            reading_trees: sync::Mutex::default(),
             opened_files: OpenedFiles::default(),
         };
         library.set_home(home).await?;
@@ -2992,11 +2994,30 @@ impl Library {
     }
 
     fn file_in(&self, locator: &RootLocator, location: &Path) -> Option<FileInStorage> {
-        let files = self.files_of(locator)?;
+        let storage = match locator {
+            RootLocator::Path(_) | RootLocator::AppleBookmark { .. } => {
+                Arc::clone(&self.local_storage)
+            }
+            RootLocator::AndroidTree(tree) => self.reading_tree(tree)?,
+        };
         Some(FileInStorage {
-            storage: files.storage,
-            path: files.folder.join(location),
+            storage,
+            path: root_folder(locator).join(location),
         })
+    }
+
+    fn reading_tree(&self, tree: &AndroidTree) -> Option<Arc<dyn omnileaf_formats::Storage>> {
+        let mut kept = self
+            .reading_trees
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        if let Some((_, storage)) = kept.iter().find(|(kept, _)| kept == tree) {
+            return Some(Arc::clone(storage));
+        }
+        let storage = self.open_tree.as_ref()?(tree);
+        kept.retain(|(kept, _)| kept.uri() != tree.uri());
+        kept.push((tree.clone(), Arc::clone(&storage)));
+        Some(storage)
     }
 
     fn files_of(&self, locator: &RootLocator) -> Option<RootFiles> {
