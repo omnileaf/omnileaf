@@ -198,15 +198,3 @@ impl Uncounted for HomeChoice {
         }
     }
 }
-
-impl<T: Uncounted> Uncounted for Vec<T> {
-    fn uncounted(self) -> Self {
-        self.into_iter().map(Uncounted::uncounted).collect()
-    }
-}
-
-impl<T: Uncounted> Uncounted for Option<T> {
-    fn uncounted(self) -> Self {
-        self.map(Uncounted::uncounted)
-    }
-}
