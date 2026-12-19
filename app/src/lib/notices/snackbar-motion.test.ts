@@ -291,10 +291,7 @@ test("brings the next snackbar in on an Android phone only once the one before i
   await expect.element(toastSaying("Ready")).toBeVisible();
 });
 
-test("lets a tap reach what lies beneath a snackbar while it goes", async () => {
-  const notices = await renderOn("android");
-  const shown = await shownAndSettled(notices, STAYS);
-  const box = shown.getBoundingClientRect();
+function placeBeneath(box: DOMRect): HTMLButtonElement {
   const beneath = document.createElement("button");
   beneath.dataset.beneath = "";
   Object.assign(beneath.style, {
@@ -305,17 +302,65 @@ test("lets a tap reach what lies beneath a snackbar while it goes", async () => 
     height: `${String(box.height)}px`,
   });
   document.body.prepend(beneath);
+  return beneath;
+}
+
+function hitAtMiddleOf(box: DOMRect): Element | null {
+  return document.elementFromPoint(
+    box.left + box.width / 2,
+    box.top + box.height / 2,
+  );
+}
+
+for (const [motion, reduce] of [
+  ["", async () => undefined],
+  [" under reduced motion", reduceMotionInTheMediaQuery],
+] as const) {
+  test(`keeps a fading snackbar taking taps${motion}, so nothing beneath it is pressed`, async () => {
+    await reduce();
+    const notices = await renderOn("android");
+    const shown = await shownAndSettled(notices, STAYS);
+    const box = shown.getBoundingClientRect();
+    placeBeneath(box);
+    const leaving = holdOnceMarked("data-removed", "true");
+
+    notices.withdraw(STAYS);
+    const { motions } = await leaving;
+
+    expect(motions.map(({ name }) => name)).toEqual(["opacity"]);
+    expect(shown.contains(hitAtMiddleOf(box))).toBe(true);
+  });
+}
+
+test("does nothing when a fading Undo is tapped after its offer lapsed", async () => {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  const notices = await renderOn("android");
+  const undo = vi.fn();
+  const commit = vi.fn();
+  const entering = holdOnceMarked("data-mounted", "true");
+  notices.offerUndo({ title: "Removed Sample Series 07", undo, commit });
+  finish(await entering);
   const leaving = holdOnceMarked("data-removed", "true");
 
-  notices.withdraw(STAYS);
-  await leaving;
+  vi.advanceTimersByTime(UNDO_WINDOW_MS);
+  const { element } = await leaving;
+  await tick();
+  const button = [...element.querySelectorAll("button")].find(
+    (candidate) => candidate.textContent.trim() === "Undo",
+  );
+  if (button === undefined) {
+    throw new Error("the fading snackbar has no Undo");
+  }
+  expect(button.contains(hitAtMiddleOf(button.getBoundingClientRect()))).toBe(
+    true,
+  );
+  button.click();
+  await tick();
 
-  expect(
-    document.elementFromPoint(
-      box.left + box.width / 2,
-      box.top + box.height / 2,
-    ),
-  ).toBe(beneath);
+  expect({
+    undone: undo.mock.calls.length,
+    committed: commit.mock.calls.length,
+  }).toEqual({ undone: 0, committed: 1 });
 });
 
 test("keeps a plain snackbar's five seconds from when it comes in, not from when it was asked for", async () => {
@@ -565,6 +610,22 @@ for (const [still, marks] of [
       entering: toastElement("Ready").getAnimations().length,
       oldOpacity: getComputedStyle(first).opacity,
     }).toEqual({ leaving: 0, entering: 0, oldOpacity: "0" });
+  });
+
+  test(`lets a tap reach what lies beneath a snackbar gone at once with ${still}`, async () => {
+    Object.assign(document.documentElement.dataset, marks);
+    const notices = await renderOn("android");
+    notices.show(STAYS);
+    await expect.element(toastSaying(STAYS.title)).toBeVisible();
+    const box = toastElement(STAYS.title).getBoundingClientRect();
+    const beneath = placeBeneath(box);
+
+    notices.withdraw(STAYS);
+    await expect
+      .element(toastSaying(STAYS.title))
+      .toHaveAttribute("data-removed", "true");
+
+    expect(hitAtMiddleOf(box)).toBe(beneath);
   });
 
   test(`sends a swiped snackbar away at once with ${still}`, async () => {
