@@ -325,3 +325,29 @@ fn membership_fields_match_the_golden_vectors() {
         assert_eq!(read_back, Some(vector.id), "{}", vector.field);
     }
 }
+
+fn span_digest(text: &str, from: &str, length: usize) -> String {
+    let start = text.find(from).unwrap();
+    hex(blake3::hash(text.as_bytes().get(start..start + length).unwrap()).as_bytes())
+}
+
+#[test]
+fn the_golden_entries_from_before_page_samples_keep_every_byte() {
+    let fingerprints = include_str!("golden/fingerprints.json");
+    let ids = include_str!("golden/ids.json");
+
+    let spans = [
+        span_digest(fingerprints, "\"rule\": {", 1090),
+        span_digest(fingerprints, "\"vectors\": [", 4968),
+        span_digest(ids, "{", 5027),
+    ];
+
+    assert_eq!(
+        spans,
+        [
+            "8f6878e2b54176467dd80ec6cc81db1da7984f86a7aa4211b5cc1ec4f07bbb76",
+            "f03c3542dfc0f610b5bc8915d24ca3cb59903246405b955ed05bbde260bb46af",
+            "b936d17a205ba37f7bcc1417344a2f8a43dadf0772d33c02c1256456f1e4b669",
+        ]
+    );
+}
