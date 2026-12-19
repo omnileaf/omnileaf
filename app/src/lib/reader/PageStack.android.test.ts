@@ -269,6 +269,7 @@ async function turnTo(
 }
 
 const SPRING = /^linear\(/;
+const EARLY_IN_THE_SETTLE = 0.1;
 const CURVE = /^(cubic-bezier\(|ease)/;
 
 test("settles a turn on the spring when a drawn page lies past the one it lands on", async () => {
@@ -314,4 +315,29 @@ test("settles a turn on the curve while the page past it has not loaded", async 
   const turned = await turnTo(shown, 1);
 
   expect(turned.easings).toEqual([expect.stringMatching(CURVE)]);
+});
+
+test("settles a turn made while the last one still slides on the curve", async () => {
+  const shown = await showBook(0, [PAGE, PAGE, PAGE, PAGE]);
+  await shown.rerender({ spreads: [[0], [1], [2], [3]] });
+  await settledOrFailed(3);
+  await turnTo(shown, 1);
+  for (const animation of slidingPages()) {
+    animation.pause();
+    animation.currentTime =
+      Number(animation.effect?.getTiming().duration) * EARLY_IN_THE_SETTLE;
+  }
+
+  await shown.rerender({ shown: 2, stripAt: 2, isSettling: true });
+
+  await expect
+    .poll(() =>
+      slidingPages().some((animation) => animation.playState === "running"),
+    )
+    .toBe(true);
+  expect(
+    slidingPages().map((animation) =>
+      CURVE.test(String(animation.effect?.getTiming().easing)),
+    ),
+  ).not.toContain(false);
 });
