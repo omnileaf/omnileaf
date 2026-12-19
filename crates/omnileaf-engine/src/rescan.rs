@@ -329,7 +329,7 @@ async fn record_batches(
         .await?;
         let read = match &mut replacement {
             Some(replacement) => {
-                identified.keep_books_of(&identities);
+                identified.keep(&identities);
                 replacement.defer(read, &removed, &identities)
             }
             None => read,
@@ -371,7 +371,7 @@ async fn record_batches(
 
 impl PendingRenames {
     fn capture(&mut self, recording: &mut RescanBatch) {
-        self.identities.keep_books_of(&recording.identities);
+        self.identities.keep(&recording.identities);
         let identities = &recording.identities;
         for book in &recording.scanned {
             let id = identities.of(&book.fingerprint, &book.file);
@@ -453,7 +453,7 @@ async fn record_replacement_folders(
             files.file(book);
         }
         let mut known = BookIdentities::default();
-        known.keep_books_of(identified);
+        known.keep(identified);
         let mut recording = plan.sort(checked, &BTreeSet::new(), known);
         recording.verifying_folders = verifying_folders;
         if let Some(rename) = &mut rename {

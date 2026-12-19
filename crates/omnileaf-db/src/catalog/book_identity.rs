@@ -11,37 +11,58 @@ use rusqlite::{Connection, Row, params_from_iter, types::Value};
 use crate::{
     Error,
     catalog::{
-        BookFile, RootId, book_batches::BOOKS_PER_QUERY, native_path, removed_among,
-        stored_id::stored_optional_id,
+        BookFile, RootId,
+        book_batches::BOOKS_PER_QUERY,
+        native_path, removed_among,
+        stored_id::{stored_id, stored_optional_id},
     },
 };
 
 const EVIDENCE_COLUMNS: &str = "SELECT asked.book_id, asked.root_id, asked.location,
-        reading.root_id AS reading_root, reading.location AS reading_location,
+        book.id IS NOT NULL AS is_held,
         book.pages_digest AS held_digest,
-        reading.pages_digest AS reading_digest,
-        coalesce(reading.pages_digest_rev = reading.rev, 0) AS reading_tried,
+        reading.root_id AS reading_root, reading.location AS reading_location,
+        other.root_id AS other_root, other.location AS other_location,
+        other.pages_digest AS other_digest,
+        coalesce(other.pages_digest_rev = other.rev, 0) AS other_tried,
         removed.book_id IS NOT NULL AS is_removed,
         CASE WHEN removed.book_id IS NOT NULL THEN removed_pages.pages_digest END AS removed_digest,
+        EXISTS (
+            SELECT 1 FROM book AS member
+            WHERE member.content_fp = asked.content_fp AND member.pages_digest IS NOT NULL
+                AND member.id != asked.book_id
+        ) OR EXISTS (
+            SELECT 1 FROM removed_book_pages AS gone
+            WHERE gone.content_fp = asked.content_fp AND gone.book_id != asked.book_id
+        ) AS has_members,
         own.book_id AS own_book,
         own.size_bytes AS own_size,
         own.modified_at_ms AS own_modified,
         own.pages_digest AS own_digest,
         coalesce(own.pages_digest_rev = own.rev, 0) AS own_tried,
-        own_book.pages_digest AS own_book_digest
+        coalesce(own_book.content_fp = asked.content_fp, 0) AS own_in_group
     FROM asked
     LEFT JOIN book ON book.id = asked.book_id
     LEFT JOIN book_file AS reading
         ON reading.id = (SELECT min(id) FROM book_file WHERE book_id = asked.book_id)
+    LEFT JOIN book_file AS other ON other.id = (
+        SELECT min(id) FROM book_file
+        WHERE book_id = asked.book_id
+            AND (root_id, location) IS NOT (asked.root_id, asked.location)
+    )
     LEFT JOIN book_removed AS removed ON removed.book_id = asked.book_id
     LEFT JOIN removed_book_pages AS removed_pages ON removed_pages.book_id = asked.book_id
     LEFT JOIN book_file AS own ON own.root_id = asked.root_id AND own.location = asked.location
     LEFT JOIN book AS own_book ON own_book.id = own.book_id
-    WHERE book.id IS NOT NULL OR removed.book_id IS NOT NULL OR own.book_id != asked.book_id";
+    WHERE book.id IS NOT NULL OR removed.book_id IS NOT NULL OR own.book_id != asked.book_id
+        OR has_members";
+const MEMBERS_OF_GROUP: &str = "SELECT id FROM book
+    WHERE content_fp = ?1 AND pages_digest IS NOT NULL AND id != ?2
+    UNION
+    SELECT book_id AS id FROM removed_book_pages WHERE content_fp = ?1 AND book_id != ?2";
 const LEARN_FILE_DIGEST: &str = "UPDATE book_file SET pages_digest = ?3, pages_digest_rev = rev
     WHERE root_id = ?1 AND location = ?2";
-const LEARN_BOOK_DIGEST: &str =
-    "UPDATE book SET pages_digest = ?2 WHERE id = ?1 AND pages_digest IS NULL";
+const LEARN_BOOK_DIGEST: &str = "UPDATE book SET pages_digest = ?2 WHERE id = ?1";
 
 /// Why a book's content digest could not be worked out.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -70,19 +91,22 @@ pub struct FileToIdentify {
 /// The book each newly read file belongs to, with the digests learned on the way, to record with the files.
 #[derive(Clone, Debug, Default)]
 pub struct BookIdentities {
-    books: BTreeMap<RootId, BTreeMap<PathBuf, BookId>>,
+    files: BTreeMap<RootId, BTreeMap<PathBuf, FileIdentity>>,
     removed: BTreeSet<BookId>,
-    learned_files: BTreeMap<(RootId, PathBuf), Tried>,
-    learned_books: BTreeMap<BookId, ContentDigest>,
+    verified: BTreeMap<BookId, ContentDigest>,
+}
+
+#[derive(Clone, Copy, Debug, Default)]
+struct FileIdentity {
+    book: Option<BookId>,
+    learned: Option<Tried>,
 }
 
 impl BookIdentities {
     #[must_use]
     pub fn of(&self, fingerprint: &Fingerprint, file: &BookFile) -> BookId {
-        self.books
-            .get(&file.root)
-            .and_then(|files| files.get(&file.location))
-            .copied()
+        self.identity(file.root, &file.location)
+            .and_then(|identity| identity.book)
             .unwrap_or_else(|| BookId::local(fingerprint))
     }
 
@@ -91,21 +115,34 @@ impl BookIdentities {
         &self.removed
     }
 
-    pub fn keep_books_of(&mut self, other: &Self) {
-        for (root, files) in &other.books {
-            self.books.entry(*root).or_default().extend(
-                files
-                    .iter()
-                    .map(|(location, book)| (location.clone(), *book)),
-            );
+    pub fn keep(&mut self, other: &Self) {
+        for (root, files) in &other.files {
+            let kept = self.files.entry(*root).or_default();
+            for (location, identity) in files {
+                kept.insert(location.clone(), *identity);
+            }
         }
+        self.verified.extend(other.verified.iter());
+    }
+
+    fn identity(&self, root: RootId, location: &Path) -> Option<&FileIdentity> {
+        self.files.get(&root).and_then(|files| files.get(location))
+    }
+
+    fn entry(&mut self, root: RootId, location: &Path) -> &mut FileIdentity {
+        self.files
+            .entry(root)
+            .or_default()
+            .entry(location.to_path_buf())
+            .or_default()
     }
 
     fn file(&mut self, file: &BookFile, book: BookId) {
-        self.books
-            .entry(file.root)
-            .or_default()
-            .insert(file.location.clone(), book);
+        self.entry(file.root, &file.location).book = Some(book);
+    }
+
+    fn learn(&mut self, root: RootId, location: &Path, tried: Tried) {
+        self.entry(root, location).learned = Some(tried);
     }
 }
 
@@ -116,31 +153,80 @@ enum Tried {
 }
 
 #[derive(Clone, Debug)]
-struct Holder {
+struct GroupFile {
     root: RootId,
     location: PathBuf,
     tried: Option<Tried>,
 }
 
+impl GroupFile {
+    fn is(&self, file: &BookFile) -> bool {
+        self.root == file.root && self.location == file.location
+    }
+}
+
 #[derive(Clone, Debug, Default)]
 struct Group {
-    holder: Option<Holder>,
+    is_held: bool,
     verified: Option<ContentDigest>,
+    reading: Option<GroupFile>,
     is_removed: bool,
     removed_digest: Option<ContentDigest>,
+    has_members: bool,
+    members: BTreeSet<BookId>,
+    arrived: Vec<GroupFile>,
+}
+
+impl Group {
+    fn is_verified(&self) -> bool {
+        self.verified.is_some()
+            || self.removed_digest.is_some()
+            || self.has_members
+            || !self.members.is_empty()
+    }
+
+    fn known_content(&self) -> Option<ContentDigest> {
+        self.verified.or(self.removed_digest)
+    }
+
+    fn other_arrival(&self, file: &BookFile) -> Option<GroupFile> {
+        self.arrived
+            .iter()
+            .find(|arrived| !arrived.is(file))
+            .cloned()
+    }
+
+    fn claim(&mut self, file: &BookFile, tried: Option<Tried>) {
+        let claimed = GroupFile {
+            root: file.root,
+            location: file.location.clone(),
+            tried,
+        };
+        if self.reading.is_none() {
+            self.reading = Some(claimed.clone());
+        }
+        self.is_held = true;
+        self.arrived.push(claimed);
+    }
+}
+
+#[derive(Clone, Debug, Default)]
+struct AskedFile {
+    other: Option<GroupFile>,
+    own: Option<OwnFile>,
 }
 
 #[derive(Clone, Copy, Debug)]
 struct OwnFile {
     book: BookId,
     tried: Option<Tried>,
-    book_digest: Option<ContentDigest>,
+    is_in_group: bool,
 }
 
 #[derive(Default)]
 struct Evidence {
     groups: BTreeMap<BookId, Group>,
-    own: BTreeMap<(RootId, PathBuf), OwnFile>,
+    asked: BTreeMap<(RootId, PathBuf), AskedFile>,
 }
 
 enum Unknown {
@@ -148,7 +234,7 @@ enum Unknown {
     Now(DigestFailure),
 }
 
-/// Works out which book each newly read file belongs to, digesting files only when another file already holds its version-1 book.
+/// Works out which book each newly read file belongs to, digesting files only when its version-1 book is held by another file or its group already holds a split book.
 ///
 /// # Errors
 ///
@@ -163,6 +249,7 @@ pub fn identify_books(
     for batch in files.chunks(BOOKS_PER_QUERY) {
         evidence.read(connection, batch)?;
     }
+    evidence.read_members(connection, files)?;
     let mut identities = BookIdentities::default();
     let mut resolved = Vec::with_capacity(files.len());
     for file in files {
@@ -172,11 +259,11 @@ pub fn identify_books(
         }
         resolved.push(book);
     }
-    let split: Vec<BookId> = identities
-        .books
-        .values()
-        .flat_map(BTreeMap::values)
-        .copied()
+    let split: Vec<BookId> = resolved
+        .iter()
+        .zip(files)
+        .filter(|(book, file)| **book != BookId::local(&file.fingerprint))
+        .map(|(book, _)| *book)
         .collect::<BTreeSet<_>>()
         .into_iter()
         .collect();
@@ -204,9 +291,20 @@ pub(crate) fn record_learned_digests(
     connection: &Connection,
     identities: &BookIdentities,
 ) -> Result<(), Error> {
-    if !identities.learned_files.is_empty() {
+    let learned: Vec<(RootId, &Path, Tried)> = identities
+        .files
+        .iter()
+        .flat_map(|(root, files)| {
+            files.iter().filter_map(|(location, identity)| {
+                identity
+                    .learned
+                    .map(|tried| (*root, location.as_path(), tried))
+            })
+        })
+        .collect();
+    if !learned.is_empty() {
         let mut learn = connection.prepare_cached(LEARN_FILE_DIGEST)?;
-        for ((root, location), tried) in &identities.learned_files {
+        for (root, location, tried) in learned {
             let digest = match tried {
                 Tried::Digest(digest) => Some(digest.as_bytes().to_vec()),
                 Tried::Refused => None,
@@ -214,9 +312,9 @@ pub(crate) fn record_learned_digests(
             learn.execute((root.0, native_path::to_bytes(location), digest))?;
         }
     }
-    if !identities.learned_books.is_empty() {
+    if !identities.verified.is_empty() {
         let mut learn = connection.prepare_cached(LEARN_BOOK_DIGEST)?;
-        for (book, digest) in &identities.learned_books {
+        for (book, digest) in &identities.verified {
             learn.execute((book.as_bytes(), digest.as_bytes()))?;
         }
     }
@@ -231,11 +329,41 @@ impl Evidence {
                 Value::from(BookId::local(&file.fingerprint).as_bytes().to_vec()),
                 Value::from(file.file.root.0),
                 Value::from(native_path::to_bytes(&file.file.location)),
+                Value::from(file.fingerprint.as_bytes().to_vec()),
             ]
         });
         let mut rows = statement.query(params_from_iter(parameters))?;
         while let Some(row) = rows.next()? {
             self.note(row, files)?;
+        }
+        Ok(())
+    }
+
+    fn read_members(
+        &mut self,
+        connection: &Connection,
+        files: &[FileToIdentify],
+    ) -> Result<(), Error> {
+        let flagged: Vec<(BookId, Fingerprint)> = files
+            .iter()
+            .map(|file| (BookId::local(&file.fingerprint), file.fingerprint))
+            .filter(|(v1, _)| self.groups.get(v1).is_some_and(|group| group.has_members))
+            .collect::<BTreeMap<_, _>>()
+            .into_iter()
+            .collect();
+        if flagged.is_empty() {
+            return Ok(());
+        }
+        let mut statement = connection.prepare_cached(MEMBERS_OF_GROUP)?;
+        for (v1, fingerprint) in flagged {
+            let members = statement
+                .query_map((fingerprint.as_bytes(), v1.as_bytes()), |row| {
+                    stored_id::<BookId>(row, "id")
+                })?
+                .collect::<Result<BTreeSet<_>, _>>()?;
+            if let Some(group) = self.groups.get_mut(&v1) {
+                group.members.extend(members);
+            }
         }
         Ok(())
     }
@@ -254,42 +382,44 @@ impl Evidence {
         };
         let kind = asked.fingerprint.kind();
         if let Entry::Vacant(group) = self.groups.entry(v1) {
-            let reading_root: Option<i64> = row.get("reading_root")?;
-            let holder = match reading_root {
-                Some(reading_root) => Some(Holder {
-                    root: RootId(reading_root),
-                    location: native_path::stored_native_path(row, 4)?,
-                    tried: tried(row, "reading_tried", "reading_digest", kind)?,
-                }),
-                None => None,
-            };
             group.insert(Group {
-                holder,
+                is_held: row.get("is_held")?,
                 verified: stored_digest(row, "held_digest", kind)?,
+                reading: group_file(row, "reading_root", 6, None)?,
                 is_removed: row.get("is_removed")?,
                 removed_digest: stored_digest(row, "removed_digest", kind)?,
+                has_members: row.get("has_members")?,
+                members: BTreeSet::new(),
+                arrived: Vec::new(),
             });
         }
-        if let Some(own_book) = stored_optional_id::<BookId>(row, "own_book")? {
-            let size: Option<i64> = row.get("own_size")?;
-            let modified: Option<i64> = row.get("own_modified")?;
-            let unchanged = size.and_then(|size| u64::try_from(size).ok())
-                == Some(asked.file.size_bytes)
-                && modified == Some(asked.file.modified_at_ms);
-            let tried = if unchanged {
-                tried(row, "own_tried", "own_digest", kind)?
-            } else {
-                None
-            };
-            self.own.insert(
-                (root, location),
-                OwnFile {
-                    book: own_book,
-                    tried,
-                    book_digest: stored_digest(row, "own_book_digest", kind)?,
-                },
-            );
-        }
+        let other_tried = tried(row, "other_tried", "other_digest", kind)?;
+        let own = match stored_optional_id::<BookId>(row, "own_book")? {
+            Some(book) => {
+                let size: Option<i64> = row.get("own_size")?;
+                let modified: Option<i64> = row.get("own_modified")?;
+                let unchanged = size.and_then(|size| u64::try_from(size).ok())
+                    == Some(asked.file.size_bytes)
+                    && modified == Some(asked.file.modified_at_ms);
+                Some(OwnFile {
+                    book,
+                    tried: if unchanged {
+                        tried(row, "own_tried", "own_digest", kind)?
+                    } else {
+                        None
+                    },
+                    is_in_group: row.get("own_in_group")?,
+                })
+            }
+            None => None,
+        };
+        self.asked.insert(
+            (root, location),
+            AskedFile {
+                other: group_file(row, "other_root", 8, other_tried)?,
+                own,
+            },
+        );
         Ok(())
     }
 
@@ -302,77 +432,124 @@ impl Evidence {
         let fingerprint = &newcomer.fingerprint;
         let file = &newcomer.file;
         let v1 = BookId::local(fingerprint);
-        let own = self.own.get(&(file.root, file.location.clone())).copied();
-        let own_split = own.and_then(|own| {
-            let content = own.book_digest?;
-            (own.book != v1 && BookId::split(fingerprint, &content).ok() == Some(own.book))
-                .then_some(own.book)
-        });
-        let provisional = own_split.unwrap_or(v1);
-        let own_tried = own.and_then(|own| own.tried);
+        let asked = self
+            .asked
+            .get(&(file.root, file.location.clone()))
+            .cloned()
+            .unwrap_or_default();
+        let own_member = asked
+            .own
+            .filter(|own| own.is_in_group && own.book != v1)
+            .map(|own| own.book);
+        let is_v1_file = asked.own.is_some_and(|own| own.book == v1);
+        let own_tried = asked.own.and_then(|own| own.tried);
+        let provisional = own_member.unwrap_or(v1);
         let group = self.groups.entry(v1).or_default();
-        let Some(holder) = group.holder.clone() else {
-            if own_split.is_none() && group.removed_digest.is_none() {
-                group.holder = Some(Holder {
-                    root: file.root,
-                    location: file.location.clone(),
-                    tried: None,
-                });
+        group.members.extend(own_member);
+        let other = asked.other.or_else(|| group.other_arrival(file));
+        let is_reading = group
+            .reading
+            .as_ref()
+            .is_some_and(|reading| reading.is(file));
+        let Some(other) = other else {
+            if !group.is_verified() {
+                if !is_v1_file {
+                    group.claim(file, None);
+                }
                 return v1;
             }
             let Some(content) = learn_digest(file, own_tried, digest, identities) else {
                 return provisional;
             };
-            if group.removed_digest == Some(content) {
+            if is_v1_file {
+                group.verified = Some(content);
+                identities.verified.insert(v1, content);
                 return v1;
             }
-            return split_or(fingerprint, &content, provisional, identities);
+            return place(fingerprint, content, group, file, provisional, identities);
         };
-        if holder.root == file.root && holder.location == file.location {
-            return v1;
-        }
-        if let Some(verified) = group.verified {
+        if is_reading && group.verified.is_none() {
             let Some(content) = learn_digest(file, own_tried, digest, identities) else {
-                return provisional;
-            };
-            if content == verified {
                 return v1;
-            }
-            return split_or(fingerprint, &content, provisional, identities);
-        }
-        let newcomer_digest = match tried_digest(file.root, &file.location, own_tried, digest) {
-            Ok(content) => content,
-            Err(unknown) => {
-                remember_refusal(file.root, &file.location, &unknown, identities);
-                return provisional;
-            }
-        };
-        let holder_digest = match tried_digest(holder.root, &holder.location, holder.tried, digest)
-        {
-            Ok(content) => content,
-            Err(unknown) => {
-                remember_refusal(holder.root, &holder.location, &unknown, identities);
-                return provisional;
-            }
-        };
-        identities.learned_files.insert(
-            (file.root, file.location.clone()),
-            Tried::Digest(newcomer_digest),
-        );
-        identities.learned_files.insert(
-            (holder.root, holder.location.clone()),
-            Tried::Digest(holder_digest),
-        );
-        identities.learned_books.insert(v1, holder_digest);
-        group.verified = Some(holder_digest);
-        if let Some(holder) = &mut group.holder {
-            holder.tried = Some(Tried::Digest(holder_digest));
-        }
-        if newcomer_digest == holder_digest {
+            };
+            group.verified = Some(content);
+            identities.verified.insert(v1, content);
             return v1;
         }
-        split_or(fingerprint, &newcomer_digest, provisional, identities)
+        if group.verified.is_none() && group.is_held {
+            if other.tried == Some(Tried::Refused) {
+                return provisional;
+            }
+            let newcomer_digest = match tried_digest(file.root, &file.location, own_tried, digest) {
+                Ok(content) => content,
+                Err(unknown) => {
+                    remember_refusal(file.root, &file.location, &unknown, identities);
+                    return provisional;
+                }
+            };
+            let holder_digest = match tried_digest(other.root, &other.location, other.tried, digest)
+            {
+                Ok(content) => content,
+                Err(unknown) => {
+                    remember_refusal(other.root, &other.location, &unknown, identities);
+                    return provisional;
+                }
+            };
+            identities.learn(file.root, &file.location, Tried::Digest(newcomer_digest));
+            identities.learn(other.root, &other.location, Tried::Digest(holder_digest));
+            identities.verified.insert(v1, holder_digest);
+            group.verified = Some(holder_digest);
+            return place(
+                fingerprint,
+                newcomer_digest,
+                group,
+                file,
+                provisional,
+                identities,
+            );
+        }
+        let Some(content) = learn_digest(file, own_tried, digest, identities) else {
+            return provisional;
+        };
+        place(fingerprint, content, group, file, provisional, identities)
     }
+}
+
+fn place(
+    fingerprint: &Fingerprint,
+    content: ContentDigest,
+    group: &mut Group,
+    file: &BookFile,
+    provisional: BookId,
+    identities: &mut BookIdentities,
+) -> BookId {
+    let v1 = BookId::local(fingerprint);
+    if group.known_content() == Some(content) {
+        return v1;
+    }
+    let split = match BookId::split(fingerprint, &content) {
+        Ok(split) => split,
+        Err(error) => {
+            tracing::warn!(%error, "a book's content digest does not suit its fingerprint");
+            return provisional;
+        }
+    };
+    if group.members.contains(&split) {
+        identities.verified.insert(split, content);
+        return split;
+    }
+    if group.known_content().is_none() && (group.is_held || !group.is_removed) {
+        group.claim(file, Some(Tried::Digest(content)));
+        group.verified = Some(content);
+        identities.verified.insert(v1, content);
+        return v1;
+    }
+    if group.known_content().is_none() {
+        return v1;
+    }
+    group.members.insert(split);
+    identities.verified.insert(split, content);
+    split
 }
 
 fn learn_digest(
@@ -383,9 +560,7 @@ fn learn_digest(
 ) -> Option<ContentDigest> {
     match tried_digest(file.root, &file.location, tried, digest) {
         Ok(content) => {
-            identities
-                .learned_files
-                .insert((file.root, file.location.clone()), Tried::Digest(content));
+            identities.learn(file.root, &file.location, Tried::Digest(content));
             Some(content)
         }
         Err(unknown) => {
@@ -417,28 +592,24 @@ fn remember_refusal(
     if let Unknown::Now(failure) = unknown
         && failure.holds_until_the_file_changes()
     {
-        identities
-            .learned_files
-            .insert((root, location.to_path_buf()), Tried::Refused);
+        identities.learn(root, location, Tried::Refused);
     }
 }
 
-fn split_or(
-    fingerprint: &Fingerprint,
-    content: &ContentDigest,
-    provisional: BookId,
-    identities: &mut BookIdentities,
-) -> BookId {
-    match BookId::split(fingerprint, content) {
-        Ok(split) => {
-            identities.learned_books.insert(split, *content);
-            split
-        }
-        Err(error) => {
-            tracing::warn!(%error, "a book's content digest does not suit its fingerprint");
-            provisional
-        }
-    }
+fn group_file(
+    row: &Row<'_>,
+    root_column: &str,
+    location_column: usize,
+    tried: Option<Tried>,
+) -> rusqlite::Result<Option<GroupFile>> {
+    let Some(root) = row.get::<_, Option<i64>>(root_column)? else {
+        return Ok(None);
+    };
+    Ok(Some(GroupFile {
+        root: RootId(root),
+        location: native_path::stored_native_path(row, location_column)?,
+        tried,
+    }))
 }
 
 fn tried(
@@ -473,8 +644,10 @@ fn stored_digest(
 }
 
 fn evidence_of(count: usize) -> String {
-    let asked = vec!["(?, ?, ?)"; count].join(", ");
-    format!("WITH asked (book_id, root_id, location) AS (VALUES {asked}) {EVIDENCE_COLUMNS}")
+    let asked = vec!["(?, ?, ?, ?)"; count].join(", ");
+    format!(
+        "WITH asked (book_id, root_id, location, content_fp) AS (VALUES {asked}) {EVIDENCE_COLUMNS}"
+    )
 }
 
 #[cfg(test)]
@@ -516,12 +689,41 @@ mod tests {
                 "SCAN asked",
                 "SEARCH book USING PRIMARY KEY (id=?) LEFT-JOIN",
                 "SEARCH reading USING INTEGER PRIMARY KEY (rowid=?) LEFT-JOIN",
-                "CORRELATED SCALAR SUBQUERY 2",
+                "CORRELATED SCALAR SUBQUERY 4",
                 "SEARCH book_file USING COVERING INDEX book_file_by_book (book_id=?)",
+                "SEARCH other USING INTEGER PRIMARY KEY (rowid=?) LEFT-JOIN",
+                "CORRELATED SCALAR SUBQUERY 5",
+                "SEARCH book_file USING INDEX book_file_by_book (book_id=?)",
                 "SEARCH removed USING PRIMARY KEY (book_id=?) LEFT-JOIN",
                 "SEARCH removed_pages USING PRIMARY KEY (book_id=?) LEFT-JOIN",
                 "SEARCH own USING INDEX sqlite_autoindex_book_file_1 (root_id=? AND location=?) LEFT-JOIN",
+                "CORRELATED SCALAR SUBQUERY 2",
+                "SEARCH member USING INDEX book_by_digested_content (content_fp=?)",
+                "CORRELATED SCALAR SUBQUERY 3",
+                "SEARCH gone USING COVERING INDEX removed_book_pages_by_content (content_fp=?)",
                 "SEARCH own_book USING PRIMARY KEY (id=?) LEFT-JOIN",
+                "CORRELATED SCALAR SUBQUERY 2",
+                "SEARCH member USING INDEX book_by_digested_content (content_fp=?)",
+                "CORRELATED SCALAR SUBQUERY 3",
+                "SEARCH gone USING COVERING INDEX removed_book_pages_by_content (content_fp=?)",
+            ]
+        );
+    }
+
+    #[test]
+    fn lists_the_split_and_removed_books_of_a_group_through_their_content_indexes() {
+        let scratch = ScratchLibrary::new("group-members-plan");
+
+        let plan = scratch.query_plan(MEMBERS_OF_GROUP);
+
+        assert_eq!(
+            plan,
+            [
+                "MERGE (UNION)",
+                "LEFT",
+                "SEARCH book USING INDEX book_by_digested_content (content_fp=?)",
+                "RIGHT",
+                "SEARCH removed_book_pages USING COVERING INDEX removed_book_pages_by_content (content_fp=?)",
             ]
         );
     }

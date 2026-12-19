@@ -295,6 +295,7 @@ mod tests {
         catalog::{
             BookDetails, BookFile, DigestFailure, FileToIdentify, NewRoot, NewSeries, RootId,
             RootKind, RootLocator, add_root, identify_books, record_identified_books,
+            remove_book_files, remove_books_without_files,
         },
     };
     use omnileaf_sync_proto::{ContentDigest, Fingerprint, ImageEntry, PagesDigest};
@@ -308,6 +309,15 @@ mod tests {
 
     #[tokio::test]
     async fn counts_a_split_book_found_in_another_place_as_moved() {
+        assert_eq!(moved_split_book(false).await, (1, 0, 1));
+    }
+
+    #[tokio::test]
+    async fn counts_a_split_book_found_in_another_place_as_moved_once_its_holder_is_gone() {
+        assert_eq!(moved_split_book(true).await, (1, 0, 1));
+    }
+
+    async fn moved_split_book(holder_gone: bool) -> (usize, usize, u32) {
         let folder = ScratchFolder::new("split-book-moved");
         let database = Database::open(&Config {
             path: folder.path().join("library.sqlite"),
@@ -337,6 +347,15 @@ mod tests {
             })
             .await
             .unwrap();
+        if holder_gone {
+            database
+                .write(move |transaction| {
+                    let books = remove_book_files(transaction, root, &[PathBuf::from(HOLDER)])?;
+                    remove_books_without_files(transaction, &books)
+                })
+                .await
+                .unwrap();
+        }
         let moved = book(root, MOVED);
         let files = to_identify(std::slice::from_ref(&moved));
         let identities = database
@@ -363,8 +382,11 @@ mod tests {
             identities,
         );
 
-        assert_eq!((recording.moved.len(), recording.scanned.len()), (1, 0));
-        assert_eq!(plan.changes.moved, 1);
+        (
+            recording.moved.len(),
+            recording.scanned.len(),
+            plan.changes.moved,
+        )
     }
 
     fn digest(_: RootId, location: &Path) -> Result<ContentDigest, DigestFailure> {

@@ -192,7 +192,8 @@ pub fn record_verified_placements(
     moved.iter().try_for_each(|book| {
         let id = identities.of(&book.fingerprint, &book.file);
         recorder.record(book.placement(id), None).map(|_| ())
-    })
+    })?;
+    record_learned_digests(transaction, identities)
 }
 
 #[tracing::instrument(skip_all, fields(books = scanned.len()))]

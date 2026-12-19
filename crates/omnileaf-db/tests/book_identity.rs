@@ -1,15 +1,21 @@
+#![expect(
+    clippy::unwrap_used,
+    reason = "each test builds its own scratch library, so a failed set-up should stop the test"
+)]
+
 mod identity_support;
 mod support;
 
-use std::{collections::BTreeSet, path::PathBuf};
+use std::{collections::BTreeSet, path::PathBuf, sync::Arc};
 
 use identity_support::{
-    CHANGED_AT_MS, Disk, FIRST_SERIES, HOLDER, HOLDER_PAGES, Library, NEWCOMER, OTHER_PAGES,
-    RENAMED, RENAMED_FOLDER, SECOND_SERIES, THIRD, THIRD_PAGES, THIRD_SERIES, holding_two_contents,
-    pages, split, v1,
+    CHANGED_AT_MS, Disk, FIRST_SERIES, HOLDER, HOLDER_PAGES, Library, MODIFIED_AT_MS, NEWCOMER,
+    OTHER_PAGES, RENAMED, RENAMED_FOLDER, SECOND_SERIES, THIRD, THIRD_PAGES, THIRD_SERIES,
+    holding_two_contents, pages, split, v1,
 };
 use omnileaf_db::catalog::{
-    DigestFailure, SeriesFolderScan, record_renamed_folder, record_verified_move_details,
+    BookIdentities, DigestFailure, RescanBatch, SeriesFolderScan, record_renamed_folder,
+    record_verified_move_details,
 };
 
 #[tokio::test]
@@ -343,11 +349,7 @@ async fn keeps_each_content_s_book_whichever_order_they_are_read_again() {
 #[tokio::test]
 async fn recognises_a_split_book_whose_folder_was_renamed_as_the_same_book() {
     let library = Library::open("identity-renamed-split").await;
-    let disk = Disk::holding(&[
-        (HOLDER, Ok(pages(HOLDER_PAGES))),
-        (NEWCOMER, Ok(pages(OTHER_PAGES))),
-        (RENAMED, Ok(pages(OTHER_PAGES))),
-    ]);
+    let disk = renamed_split_disk();
     library
         .scan(
             &[library.in_folder(HOLDER), library.in_folder(NEWCOMER)],
@@ -355,47 +357,212 @@ async fn recognises_a_split_book_whose_folder_was_renamed_as_the_same_book() {
         )
         .await;
     let series_before = library.series_id_of(split(OTHER_PAGES)).await;
-    let renamed_book = library.in_folder(RENAMED);
-    let identities = library
-        .identify(std::slice::from_ref(&renamed_book), &disk)
-        .await;
-    let root = library.root;
 
-    let (may_move, renames) = library
-        .store
-        .database()
-        .write(move |transaction| {
-            let folders =
-                BTreeSet::from([PathBuf::from(FIRST_SERIES), PathBuf::from(RENAMED_FOLDER)]);
-            let scan = SeriesFolderScan {
-                root,
-                book_counts: folders.iter().map(|folder| (folder.clone(), 1)).collect(),
-                folders: folders.clone(),
-                unreadable_folders: Vec::new(),
-                folder_ids: BTreeSet::from([renamed_book.series.id()]),
-            };
-            let proof = scan.prepare_rename_proof(transaction, &[PathBuf::from(NEWCOMER)])?;
-            let may_move = (proof.may_move(split(OTHER_PAGES)), proof.may_move(v1()));
-            let placements =
-                record_verified_move_details(transaction, vec![renamed_book], &identities)?;
-            let (folders_renamed, _) =
-                proof.resolve_placements(placements, &BTreeSet::new(), &identities);
-            for renamed in &folders_renamed {
-                record_renamed_folder(transaction, renamed, &folders, &identities)?;
-            }
-            Ok((may_move, folders_renamed.len()))
-        })
-        .await
-        .unwrap();
-    library.remove_file(NEWCOMER).await;
+    let renamed = rename_the_split_folder(&library, &disk).await;
 
-    assert_eq!((may_move, renames), ((true, false), 1));
+    assert_eq!(renamed, ((true, false), 1));
     assert_eq!(library.book_at(RENAMED).await, split(OTHER_PAGES));
     assert_eq!(
         library.series_id_of(split(OTHER_PAGES)).await,
         series_before
     );
     assert_eq!(library.book_at(HOLDER).await, v1());
+}
+
+#[tokio::test]
+async fn recognises_a_split_book_whose_folder_was_renamed_once_its_holder_is_gone() {
+    let library = Library::open("identity-renamed-split-holder-gone").await;
+    let disk = renamed_split_disk();
+    library
+        .scan(
+            &[library.in_folder(HOLDER), library.in_folder(NEWCOMER)],
+            &disk,
+        )
+        .await;
+    library.remove_file(HOLDER).await;
+    let series_before = library.series_id_of(split(OTHER_PAGES)).await;
+
+    let renamed = rename_the_split_folder(&library, &disk).await;
+
+    assert_eq!(renamed, ((true, false), 1));
+    assert_eq!(library.book_at(RENAMED).await, split(OTHER_PAGES));
+    assert_eq!(
+        library.series_id_of(split(OTHER_PAGES)).await,
+        series_before
+    );
+}
+
+#[tokio::test]
+async fn keeps_the_digests_learned_for_a_book_held_back_for_a_folder_rename() {
+    let library = Library::open("identity-renamed-split-digests").await;
+    let disk = renamed_split_disk();
+    library
+        .scan(
+            &[library.in_folder(HOLDER), library.in_folder(NEWCOMER)],
+            &disk,
+        )
+        .await;
+    rename_the_split_folder(&library, &disk).await;
+    library.remove_file(HOLDER).await;
+    let unreadable = Disk::holding(&[(RENAMED, Err(DigestFailure::Unreadable))]);
+
+    let changed = library.book(RENAMED_FOLDER, RENAMED, CHANGED_AT_MS);
+    let after_failure = library.scan(&[changed], &unreadable).await;
+
+    let digest = Some(pages(OTHER_PAGES).as_bytes().to_vec());
+    assert_eq!(after_failure, [split(OTHER_PAGES)]);
+    assert_eq!(library.book_digest(split(OTHER_PAGES)).await, digest);
+}
+
+#[tokio::test]
+async fn keeps_the_digests_learned_for_a_book_held_back_for_a_later_batch() {
+    let library = Library::open("identity-held-back-batch").await;
+    let disk = holding_two_contents();
+    library.scan(&[library.holder()], &disk).await;
+    let newcomer = library.newcomer();
+    let learned = library
+        .identify(std::slice::from_ref(&newcomer), &disk)
+        .await;
+    let mut held_back = BookIdentities::default();
+    held_back.keep(&learned);
+
+    library
+        .store
+        .record_rescan_batch(
+            RescanBatch {
+                scanned: vec![newcomer],
+                identities: held_back,
+                ..RescanBatch::default()
+            },
+            Arc::new(BTreeSet::new()),
+        )
+        .await
+        .unwrap();
+
+    let digest = Some(pages(OTHER_PAGES).as_bytes().to_vec());
+    assert_eq!(library.book_at(NEWCOMER).await, split(OTHER_PAGES));
+    assert_eq!(
+        library.book_digest(split(OTHER_PAGES)).await,
+        digest.clone()
+    );
+    assert_eq!(library.file_digest(NEWCOMER).await, (digest, true));
+}
+
+#[tokio::test]
+async fn files_a_moved_split_book_with_its_split_once_its_holder_is_gone() {
+    let library = Library::open("identity-moved-split-holder-gone").await;
+    let disk = renamed_split_disk();
+    library
+        .scan(&[library.holder(), library.newcomer()], &disk)
+        .await;
+    library.remove_file(HOLDER).await;
+
+    let moved = library.book(RENAMED_FOLDER, RENAMED, MODIFIED_AT_MS);
+    let identities = library.identify(std::slice::from_ref(&moved), &disk).await;
+
+    assert_eq!(
+        identities.of(&moved.fingerprint, &moved.file),
+        split(OTHER_PAGES)
+    );
+}
+
+#[tokio::test]
+async fn files_a_copy_of_a_split_book_with_its_split_once_its_holder_is_gone() {
+    let library = Library::open("identity-split-copy-holder-gone").await;
+    let disk = Disk::holding(&[
+        (HOLDER, Ok(pages(HOLDER_PAGES))),
+        (NEWCOMER, Ok(pages(OTHER_PAGES))),
+        (THIRD, Ok(pages(OTHER_PAGES))),
+    ]);
+    library
+        .scan(&[library.holder(), library.newcomer()], &disk)
+        .await;
+    library.remove_file(HOLDER).await;
+
+    let copy = library.scan(&[library.third()], &disk).await;
+
+    assert_eq!(copy, [split(OTHER_PAGES)]);
+    assert_eq!(library.book_at(THIRD).await, split(OTHER_PAGES));
+}
+
+#[tokio::test]
+async fn keeps_a_removed_split_book_out_once_its_holder_is_gone() {
+    let library = Library::open("identity-removed-split-holder-gone").await;
+    let disk = holding_two_contents();
+    library
+        .scan(&[library.holder(), library.newcomer()], &disk)
+        .await;
+    library.remove_from_library(split(OTHER_PAGES)).await;
+    library.remove_file(HOLDER).await;
+
+    let identities = library.identify(&[library.newcomer()], &disk).await;
+
+    let newcomer = library.newcomer();
+    assert_eq!(
+        identities.of(&newcomer.fingerprint, &newcomer.file),
+        split(OTHER_PAGES)
+    );
+    assert!(identities.removed().contains(&split(OTHER_PAGES)));
+}
+
+#[tokio::test]
+async fn gives_version_one_to_new_content_only_after_every_split_in_the_batch_is_known() {
+    let library = Library::open("identity-one-batch-holder-gone").await;
+    let disk = holding_two_contents();
+    library
+        .scan(&[library.holder(), library.newcomer()], &disk)
+        .await;
+    library.remove_file(HOLDER).await;
+    let changed = library.book(SECOND_SERIES, NEWCOMER, CHANGED_AT_MS);
+
+    let ids = library.scan(&[library.third(), changed], &disk).await;
+
+    assert_eq!(ids, [v1(), split(OTHER_PAGES)]);
+    assert_eq!(library.book_at(NEWCOMER).await, split(OTHER_PAGES));
+    assert_eq!(
+        library.book_digest(v1()).await,
+        Some(pages(THIRD_PAGES).as_bytes().to_vec())
+    );
+}
+
+#[tokio::test]
+async fn files_the_holder_s_overwritten_file_apart_from_the_copies_it_leaves() {
+    let library = Library::open("identity-overwritten-holder").await;
+    let copied = Disk::holding(&[
+        (HOLDER, Ok(pages(HOLDER_PAGES))),
+        (NEWCOMER, Ok(pages(HOLDER_PAGES))),
+    ]);
+    library
+        .scan(&[library.holder(), library.newcomer()], &copied)
+        .await;
+    let overwritten = Disk::holding(&[
+        (HOLDER, Ok(pages(THIRD_PAGES))),
+        (NEWCOMER, Ok(pages(HOLDER_PAGES))),
+    ]);
+
+    let changed = library.book(FIRST_SERIES, HOLDER, CHANGED_AT_MS);
+    let ids = library.scan(&[changed], &overwritten).await;
+
+    assert_eq!((ids, overwritten.reads()), (vec![split(THIRD_PAGES)], 1));
+    assert_eq!(library.book_at(NEWCOMER).await, v1());
+}
+
+#[tokio::test]
+async fn hashes_no_newcomer_while_the_holder_is_remembered_as_damaged() {
+    let library = Library::open("identity-holder-damaged").await;
+    let disk = Disk::holding(&[
+        (HOLDER, Err(DigestFailure::Damaged)),
+        (NEWCOMER, Ok(pages(OTHER_PAGES))),
+    ]);
+    library.scan(&[library.holder()], &disk).await;
+    library.scan(&[library.newcomer()], &disk).await;
+    let reads = disk.reads();
+
+    let changed = library.book(SECOND_SERIES, NEWCOMER, CHANGED_AT_MS);
+    let again = library.scan(&[changed], &disk).await;
+
+    assert_eq!((reads, again, disk.reads() - reads), (2, vec![v1()], 0));
+    assert_eq!(library.file_digest(HOLDER).await, (None, true));
 }
 
 #[tokio::test]
@@ -433,4 +600,49 @@ async fn removing_a_book_again_keeps_only_the_digest_it_holds_then() {
     assert!(library.removed_pages().await.is_empty());
     assert_eq!(identities.of(&third.fingerprint, &third.file), v1());
     assert!(identities.removed().contains(&v1()));
+}
+
+fn renamed_split_disk() -> Disk {
+    Disk::holding(&[
+        (HOLDER, Ok(pages(HOLDER_PAGES))),
+        (NEWCOMER, Ok(pages(OTHER_PAGES))),
+        (RENAMED, Ok(pages(OTHER_PAGES))),
+    ])
+}
+
+async fn rename_the_split_folder(library: &Library, disk: &Disk) -> ((bool, bool), usize) {
+    let renamed_book = library.in_folder(RENAMED);
+    let learned = library
+        .identify(std::slice::from_ref(&renamed_book), disk)
+        .await;
+    let mut identities = BookIdentities::default();
+    identities.keep(&learned);
+    let root = library.root;
+    let renamed = library
+        .store
+        .database()
+        .write(move |transaction| {
+            let folders =
+                BTreeSet::from([PathBuf::from(FIRST_SERIES), PathBuf::from(RENAMED_FOLDER)]);
+            let scan = SeriesFolderScan {
+                root,
+                book_counts: folders.iter().map(|folder| (folder.clone(), 1)).collect(),
+                folders: folders.clone(),
+                unreadable_folders: Vec::new(),
+                folder_ids: BTreeSet::from([renamed_book.series.id()]),
+            };
+            let proof = scan.prepare_rename_proof(transaction, &[PathBuf::from(NEWCOMER)])?;
+            let may_move = (proof.may_move(split(OTHER_PAGES)), proof.may_move(v1()));
+            let placements =
+                record_verified_move_details(transaction, vec![renamed_book], &identities)?;
+            let (folders_renamed, _) =
+                proof.resolve_placements(placements, &BTreeSet::new(), &identities);
+            for renamed in &folders_renamed {
+                record_renamed_folder(transaction, renamed, &folders, &identities)?;
+            }
+            Ok((may_move, folders_renamed.len()))
+        })
+        .await;
+    library.remove_file(NEWCOMER).await;
+    renamed.unwrap()
 }
