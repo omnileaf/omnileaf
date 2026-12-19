@@ -19,11 +19,12 @@ use super::{
     v2::{
         RecordCounts,
         limits::{
-            DESKTOP_COVERS_PER_ROW, MOST_BOOKMARKS, MOST_CATEGORIES, MOST_FOLDERS,
-            MOST_HIDDEN_FILE_TYPES, MOST_HIDDEN_FROM_HISTORY, MOST_LISTED_NAMES, MOST_MEMBERS,
-            MOST_NAME_BYTES, MOST_NAMES_IN_EDITS, MOST_READING, MOST_REMOVED_BOOKS,
-            MOST_SERIES_EDITS, MOST_SESSIONS, MOST_SUMMARY_BYTES, MOST_TAGS,
-            MOST_UTC_OFFSET_MINUTES, PHONE_COVERS_PER_ROW, TABLET_COVERS_PER_ROW,
+            DESKTOP_COVERS_PER_ROW, MOST_BOOKMARKS, MOST_CATEGORIES, MOST_CATEGORY_ORDER,
+            MOST_FOLDERS, MOST_HIDDEN_FILE_TYPES, MOST_HIDDEN_FROM_HISTORY, MOST_LISTED_NAMES,
+            MOST_MEMBERS, MOST_NAME_BYTES, MOST_NAMES_IN_EDITS, MOST_PAGES, MOST_READING,
+            MOST_REMOVED_BOOKS, MOST_SERIES_EDITS, MOST_SESSION_MS, MOST_SESSIONS,
+            MOST_SUMMARY_BYTES, MOST_TAGS, MOST_TIME_MS, MOST_UTC_OFFSET_MINUTES,
+            PHONE_COVERS_PER_ROW, TABLET_COVERS_PER_ROW,
         },
         rules::{is_clean_name, is_clean_text, is_file_type, is_valid_edit},
     },
@@ -171,6 +172,7 @@ impl LibraryData {
         self.preferences
             .hidden_file_types
             .retain(|file_type| is_file_type(file_type) && file_types.insert(file_type.clone()));
+        self.bring_numbers_within_limits();
         if let Some(view) = &mut self.preferences.view {
             view.phone_covers_per_row = within(view.phone_covers_per_row, &PHONE_COVERS_PER_ROW);
             view.tablet_covers_per_row = within(view.tablet_covers_per_row, &TABLET_COVERS_PER_ROW);
@@ -187,6 +189,51 @@ impl LibraryData {
                     + edit.edits.tags.as_ref().map_or(0, Vec::len)
             })
             .sum()
+    }
+
+    /// Brings pages, times and orders an older build or another device stored into format 2's ranges, keeping their order.
+    fn bring_numbers_within_limits(&mut self) {
+        let last_page = MOST_PAGES - 1;
+        for reading in &mut self.reading {
+            reading.position = reading.position.map(|page| page.min(last_page));
+            reading.furthest = reading.furthest.map(|page| page.min(last_page));
+        }
+        self.bookmarks.retain(|bookmark| bookmark.page < MOST_PAGES);
+        if let Some(history) = &mut self.history {
+            for session in &mut history.sessions {
+                session.page_count = session.page_count.clamp(1, MOST_PAGES);
+                session.page = session.page.min(session.page_count - 1);
+                session.first_page = session.first_page.map(|page| page.min(last_page));
+                session.started_at_ms = session.started_at_ms.clamp(0, MOST_TIME_MS);
+                session.ended_at_ms = session.ended_at_ms.clamp(
+                    session.started_at_ms,
+                    session
+                        .started_at_ms
+                        .saturating_add(MOST_SESSION_MS)
+                        .min(MOST_TIME_MS),
+                );
+            }
+            for hidden in &mut history.hidden {
+                hidden.hidden_at_ms = hidden.hidden_at_ms.clamp(0, MOST_TIME_MS);
+            }
+            history.cleared_at_ms = history
+                .cleared_at_ms
+                .map(|cleared| cleared.clamp(0, MOST_TIME_MS));
+        }
+        if self
+            .categories
+            .iter()
+            .any(|category| category.order > MOST_CATEGORY_ORDER)
+        {
+            let mut in_order: Vec<_> = self.categories.iter_mut().collect();
+            in_order.sort_by_key(|category| (category.order, category.id));
+            for (category, order) in in_order
+                .into_iter()
+                .zip((1..).map(|step: u64| step * 1_000))
+            {
+                category.order = order;
+            }
+        }
     }
 
     pub(super) fn record_counts(&self) -> RecordCounts {
@@ -280,7 +327,7 @@ impl LibraryData {
         let is_valid = self
             .categories
             .iter()
-            .all(|category| is_clean_name(&category.name) && i64::try_from(category.order).is_ok())
+            .all(|category| is_clean_name(&category.name) && category.order <= MOST_CATEGORY_ORDER)
             && self.tags.iter().all(|tag| is_clean_name(&tag.name))
             && self
                 .category_members
@@ -290,8 +337,14 @@ impl LibraryData {
                 .tag_members
                 .iter()
                 .all(|member| tags.contains(&member.tag))
+            && self
+                .bookmarks
+                .iter()
+                .all(|bookmark| bookmark.page < MOST_PAGES)
             && self.reading.iter().all(|reading| {
                 (reading.position.is_some() || reading.furthest.is_some() || reading.read.is_some())
+                    && reading.position.is_none_or(|page| page < MOST_PAGES)
+                    && reading.furthest.is_none_or(|page| page < MOST_PAGES)
                     && reading
                         .position
                         .zip(reading.furthest)
@@ -309,8 +362,11 @@ impl History {
     fn validate(&self) -> Result<(), Error> {
         unique(self.hidden.iter().map(|hidden| hidden.book))?;
         let is_valid = self.sessions.iter().all(Session::is_valid)
-            && self.hidden.iter().all(|hidden| hidden.hidden_at_ms >= 0)
-            && self.cleared_at_ms.is_none_or(|cleared| cleared >= 0);
+            && self
+                .hidden
+                .iter()
+                .all(|hidden| is_time(hidden.hidden_at_ms))
+            && self.cleared_at_ms.is_none_or(is_time);
         if is_valid {
             Ok(())
         } else {
@@ -321,11 +377,14 @@ impl History {
 
 impl Session {
     fn is_valid(&self) -> bool {
-        self.started_at_ms >= 0
-            && self.ended_at_ms >= self.started_at_ms
+        is_time(self.started_at_ms)
+            && is_time(self.ended_at_ms)
+            && (0..=MOST_SESSION_MS).contains(&(self.ended_at_ms - self.started_at_ms))
             && (-MOST_UTC_OFFSET_MINUTES..=MOST_UTC_OFFSET_MINUTES)
                 .contains(&self.utc_offset_minutes)
             && self.page < self.page_count
+            && self.page_count <= MOST_PAGES
+            && self.first_page.is_none_or(|page| page < MOST_PAGES)
     }
 }
 
@@ -468,6 +527,11 @@ fn tab_key(tab: &StoredTab) -> (u8, &str) {
         StoredTab::NewChapters => (1, ""),
         StoredTab::Category(id) => (2, id.as_str()),
     }
+}
+
+/// A time as format 2 holds it: from the start of 1970 to the end of the year 9999.
+const fn is_time(at_ms: i64) -> bool {
+    at_ms >= 0 && at_ms <= MOST_TIME_MS
 }
 
 fn count(len: usize) -> u32 {

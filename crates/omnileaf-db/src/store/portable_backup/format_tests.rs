@@ -2,15 +2,16 @@ use omnileaf_sync_proto::{CategoryId, ProfileId, TagId};
 use rusqlite::{Connection, types::Value};
 
 use super::{
-    model::{Category, FolderHint, FolderKind, LibraryData, SeriesEdit, Tag},
+    model::{Category, FolderHint, FolderKind, History, LibraryData, SeriesEdit, Tag},
     sample::{BOOKS_PER_SERIES, book, invented_library, seed_catalogue, series},
     v2::{
         self,
         limits::{
-            MOST_APP_VERSION_BYTES, MOST_BOOKMARKS, MOST_CATEGORIES, MOST_DECOMPRESSED_BYTES,
-            MOST_DEVICE_BYTES, MOST_FOLDERS, MOST_HIDDEN_FROM_HISTORY, MOST_LISTED_NAMES,
-            MOST_MEMBERS, MOST_NAMES_IN_EDITS, MOST_READING, MOST_REMOVED_BOOKS, MOST_SERIES_EDITS,
-            MOST_SESSIONS, MOST_SUMMARY_BYTES, MOST_TAGS,
+            MOST_APP_VERSION_BYTES, MOST_BOOKMARKS, MOST_CATEGORIES, MOST_CATEGORY_ORDER,
+            MOST_DECOMPRESSED_BYTES, MOST_DEVICE_BYTES, MOST_FOLDERS, MOST_HIDDEN_FROM_HISTORY,
+            MOST_LISTED_NAMES, MOST_MEMBERS, MOST_NAMES_IN_EDITS, MOST_PAGES, MOST_READING,
+            MOST_REMOVED_BOOKS, MOST_SERIES_EDITS, MOST_SESSION_MS, MOST_SESSIONS,
+            MOST_SUMMARY_BYTES, MOST_TAGS, MOST_TIME_MS,
         },
         test_stream,
     },
@@ -1335,6 +1336,137 @@ async fn restoring_the_costliest_file_over_a_full_library_stays_within_768_mib()
         peak / (1024 * 1024)
     );
     assert!(peak < 768 * 1024 * 1024, "{peak}");
+}
+
+/// A library with every number at the largest format 2 allows: pages, times, a session as long as one may be, offsets at both ends and the last category order.
+fn library_at_its_largest_numbers() -> LibraryData {
+    let mut data = invented_library(2);
+    let last_page = MOST_PAGES - 1;
+    for reading in &mut data.reading {
+        reading.position = Some(last_page);
+        reading.furthest = Some(last_page);
+    }
+    for bookmark in &mut data.bookmarks {
+        bookmark.page = last_page;
+    }
+    data.bookmarks.dedup_by_key(|bookmark| bookmark.book);
+    let history = data.history.as_mut().unwrap();
+    for (index, session) in history.sessions.iter_mut().enumerate() {
+        session.started_at_ms = MOST_TIME_MS - MOST_SESSION_MS;
+        session.ended_at_ms = MOST_TIME_MS;
+        session.utc_offset_minutes = if index % 2 == 0 { 1_080 } else { -1_080 };
+        session.page = last_page;
+        session.page_count = MOST_PAGES;
+        session.first_page = Some(last_page);
+    }
+    for hidden in &mut history.hidden {
+        hidden.hidden_at_ms = MOST_TIME_MS;
+    }
+    history.cleared_at_ms = Some(MOST_TIME_MS);
+    for category in &mut data.categories {
+        category.order = MOST_CATEGORY_ORDER;
+    }
+    data
+}
+
+fn written_at(data: &LibraryData, made_at_ms: u64) -> Vec<u8> {
+    let header = BackupHeader {
+        made_at_ms,
+        ..header(&making(false), ProfileId::default_profile(), data)
+    };
+    v2::write(data, &header, Vec::new()).unwrap()
+}
+
+#[tokio::test]
+async fn refuses_a_time_one_past_the_year_9999_in_every_field_and_changes_nothing() {
+    let folder = ScratchLibrary::new("portable-v2-times");
+    let store = store_on(&folder);
+    seed_catalogue(&store, 2).await.unwrap();
+    restored(&store, &invented_library(2)).await;
+    let before = every_table(&folder.config.path);
+    let at_cap = library_at_its_largest_numbers();
+    let past = MOST_TIME_MS + 1;
+    let changed = |change: &dyn Fn(&mut History)| {
+        let mut data = at_cap.clone();
+        change(data.history.as_mut().unwrap());
+        written_at(&data, MOST_TIME_MS.unsigned_abs())
+    };
+
+    for (field, file) in [
+        (
+            "when the file was made",
+            written_at(&at_cap, past.unsigned_abs()),
+        ),
+        (
+            "a session's start",
+            changed(&|history| {
+                history.sessions[0].started_at_ms = past;
+                history.sessions[0].ended_at_ms = past;
+            }),
+        ),
+        (
+            "a session's end",
+            changed(&|history| history.sessions[0].ended_at_ms = past),
+        ),
+        (
+            "a session's length",
+            changed(&|history| {
+                history.sessions[0].started_at_ms -= 1;
+            }),
+        ),
+        (
+            "a hidden book's time",
+            changed(&|history| history.hidden[0].hidden_at_ms = past),
+        ),
+        (
+            "when history was cleared",
+            changed(&|history| history.cleared_at_ms = Some(past)),
+        ),
+    ] {
+        assert_refused(&file, is_damaged, field);
+    }
+    assert_eq!(every_table(&folder.config.path), before);
+}
+
+#[tokio::test]
+async fn restores_a_file_with_every_number_at_its_largest_and_keeps_working() {
+    let folder = ScratchLibrary::new("portable-v2-largest");
+    let store = store_on(&folder);
+    seed_catalogue(&store, 2).await.unwrap();
+    let data = library_at_its_largest_numbers();
+    assert!(!data.history.as_ref().unwrap().hidden.is_empty());
+
+    store
+        .restore_backup(
+            PortableBackup::parse(&written_at(&data, MOST_TIME_MS.unsigned_abs())).unwrap(),
+        )
+        .await
+        .unwrap();
+
+    store
+        .write(|writer| writer.create_category("Sample Shelf New").map(drop))
+        .await
+        .unwrap();
+    let connection = Connection::open(&folder.config.path).unwrap();
+    let (read_ms, last_day): (i64, i64) = connection
+        .query_row(
+            "SELECT sum(ended_at_ms - started_at_ms), max(local_day) FROM reading_session",
+            [],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )
+        .unwrap();
+    assert!(read_ms > 0 && last_day > 0);
+    let found = PortableBackup::parse(&exported(&store, true).await)
+        .unwrap()
+        .data;
+    assert_eq!(found.history, data.history);
+    assert_eq!(found.categories.len(), data.categories.len() + 1);
+    assert!(
+        found
+            .categories
+            .iter()
+            .all(|category| category.order <= MOST_CATEGORY_ORDER)
+    );
 }
 
 const MAGIC_LENGTH: usize = 16;

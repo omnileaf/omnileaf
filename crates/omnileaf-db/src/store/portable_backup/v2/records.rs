@@ -15,7 +15,7 @@ use super::{
     limits::{
         MOST_APP_VERSION_BYTES, MOST_DEVICE_BYTES, MOST_FILE_TYPE_BYTES, MOST_HIDDEN_FILE_TYPES,
         MOST_LISTED_NAMES, MOST_NAME_BYTES, MOST_ROLES, MOST_SUMMARY_BYTES, MOST_TABS,
-        MOST_UTC_OFFSET_MINUTES,
+        MOST_TIME_MS, MOST_UTC_OFFSET_MINUTES,
     },
     rules::{is_clean_name, is_clean_text},
     wire::{Body, ID_BYTES, ReadFailure, put_optional_page, put_signed, put_text, put_varint},
@@ -81,7 +81,7 @@ pub(super) fn header(body: &mut Body<'_>) -> Result<BackupHeader, ReadFailure> {
     };
     let is_valid = is_clean_text(&app_version, MOST_APP_VERSION_BYTES)
         && is_clean_text(&device, MOST_DEVICE_BYTES)
-        && i64::try_from(made_at_ms).is_ok()
+        && i64::try_from(made_at_ms).is_ok_and(|at_ms| at_ms <= MOST_TIME_MS)
         && (-MOST_UTC_OFFSET_MINUTES..=MOST_UTC_OFFSET_MINUTES).contains(&utc_offset_minutes);
     if !is_valid {
         return Err(ReadFailure::Damaged);

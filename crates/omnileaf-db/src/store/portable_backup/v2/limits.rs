@@ -10,6 +10,14 @@ pub(in crate::store::portable_backup) const MOST_FILE_TYPE_BYTES: usize = 255;
 pub(in crate::store::portable_backup) const MOST_APP_VERSION_BYTES: usize = 64;
 pub(in crate::store::portable_backup) const MOST_DEVICE_BYTES: usize = 128;
 pub(in crate::store::portable_backup) const MOST_UTC_OFFSET_MINUTES: i16 = 18 * 60;
+/// The last millisecond of the year 9999, past which no time in a file goes, so a session's local day stays within 64 bits.
+pub(in crate::store::portable_backup) const MOST_TIME_MS: i64 = 253_402_300_799_999;
+/// The longest session, a year and a day, so the sum of every session's length stays within 64 bits.
+pub(in crate::store::portable_backup) const MOST_SESSION_MS: i64 = 31_622_400_000;
+/// The pages a book may have: page numbers stay below it and page counts at most it, 100 times the entries an archive may hold.
+pub(in crate::store::portable_backup) const MOST_PAGES: u32 = 1_000_000;
+/// The largest category order, so the next one a new category takes stays exact in 64 bits and in the interface's numbers.
+pub(in crate::store::portable_backup) const MOST_CATEGORY_ORDER: u64 = 1_000_000_000_000_000;
 pub(in crate::store::portable_backup) const PHONE_COVERS_PER_ROW: RangeInclusive<u8> = 2..=5;
 pub(in crate::store::portable_backup) const TABLET_COVERS_PER_ROW: RangeInclusive<u8> = 3..=8;
 pub(in crate::store::portable_backup) const DESKTOP_COVERS_PER_ROW: RangeInclusive<u8> = 4..=12;
@@ -110,6 +118,10 @@ mod tests {
             ]
         );
         assert_eq!(MOST_UTC_OFFSET_MINUTES, 1_080);
+        assert_eq!(MOST_TIME_MS, 253_402_300_799_999);
+        assert_eq!(MOST_SESSION_MS, 31_622_400_000);
+        assert_eq!(MOST_PAGES, 1_000_000);
+        assert_eq!(MOST_CATEGORY_ORDER, 1_000_000_000_000_000);
         assert_eq!(
             [
                 PHONE_COVERS_PER_ROW,

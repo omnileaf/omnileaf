@@ -189,7 +189,9 @@ impl Store {
 fn header(making: &BackupMaking, profile: ProfileId, data: &model::LibraryData) -> BackupHeader {
     BackupHeader {
         app_version: cleaned_within(&making.app_version, v2::limits::MOST_APP_VERSION_BYTES),
-        made_at_ms: making.made_at_ms.min(i64::MAX.unsigned_abs()),
+        made_at_ms: making
+            .made_at_ms
+            .min(v2::limits::MOST_TIME_MS.unsigned_abs()),
         utc_offset_minutes: making.utc_offset_minutes.clamp(
             -v2::limits::MOST_UTC_OFFSET_MINUTES,
             v2::limits::MOST_UTC_OFFSET_MINUTES,
