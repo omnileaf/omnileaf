@@ -4,6 +4,11 @@ import { render } from "vitest-browser-svelte";
 
 import "../../../../app.css";
 
+import {
+  forgetMotionStates,
+  holdStill,
+  reduceMotionInTheMediaQuery,
+} from "../../../../../tests/components/motion-states";
 import { resolvedColour } from "../../../../../tests/components/resolved-colour";
 
 import { followCorePlatform } from "#lib/page/platform.ts";
@@ -208,3 +213,39 @@ for (const { system, loading, turn } of MOTION_CASES) {
     }
   });
 }
+
+for (const loading of ["on", "off"] as const) {
+  test(`keeps an Android phone's spinner turning at half speed under reduced motion with Loading ${loading}`, async () => {
+    await reduceMotionInTheMediaQuery();
+    androidPhone();
+    if (loading === "off") {
+      holdStill("loading");
+    }
+    try {
+      const screen = await render(Spinner, { size: 20 });
+
+      const turns = partsOf(screen.container)
+        .drawing.getAnimations()
+        .filter((animation) => animation instanceof CSSAnimation)
+        .map((animation) => animation.effect?.getComputedTiming().duration);
+
+      expect(turns).toEqual([2000]);
+    } finally {
+      await forgetMotionStates();
+    }
+  });
+}
+
+test("stands a spinner still on other platforms under reduced motion", async () => {
+  await reduceMotionInTheMediaQuery();
+  followCorePlatform("ios");
+  try {
+    const screen = await render(Spinner, { size: 20 });
+
+    const icon = screen.getByRole("img", { includeHidden: true }).element();
+
+    expect(icon.getAnimations()).toEqual([]);
+  } finally {
+    await forgetMotionStates();
+  }
+});

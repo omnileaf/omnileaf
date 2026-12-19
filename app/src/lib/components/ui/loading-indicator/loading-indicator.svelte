@@ -19,7 +19,7 @@
   aria-hidden="true"
   data-slot="loading-indicator"
   class={cn(
-    "inline-grid shrink-0 text-native-progress-fill motion-safe:animate-indicator-turn",
+    "inline-grid shrink-0 text-native-progress-fill motion-safe:animate-indicator-turn android:max-medium:motion-gentle:animate-indicator-turn",
     className,
   )}
 >
@@ -31,7 +31,7 @@
       data-step={step}
       style:--indicator-step={step}
       class={[
-        "col-start-1 row-start-1 motion-safe:animate-indicator-shape",
+        "col-start-1 row-start-1 motion-safe:animate-indicator-shape android:max-medium:motion-gentle:animate-indicator-shape",
         step > 0 && "opacity-0",
       ]}
     >

@@ -231,6 +231,13 @@
     @slot;
   }
 }
+@custom-variant motion-gentle {
+  @media (prefers-reduced-motion: reduce) {
+    &:where(:root:not([data-system-motion]) *) {
+      @slot;
+    }
+  }
+}
 @custom-variant select-focused (&:has(select:focus-visible));
 @custom-variant with-card-action (&:has(> [data-slot="card-action"]));
 @custom-variant while-picking (&:where(main[data-holds-picking] *));
@@ -2925,6 +2932,15 @@
     --transition-duration-indicator-cycle: var(
       --transition-duration-indicator-cycle-slow
     );
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    :root:not([data-system-motion]) {
+      --transition-duration-spin: var(--transition-duration-spin-slow);
+      --transition-duration-indicator-cycle: var(
+        --transition-duration-indicator-cycle-slow
+      );
+    }
   }
 
   a,
