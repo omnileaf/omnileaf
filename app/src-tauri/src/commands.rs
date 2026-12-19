@@ -548,7 +548,7 @@ async fn book_missing_folder(
 
 #[tauri::command]
 #[specta::specta]
-async fn library_hidden_series_count(library: State<'_, Library>) -> Result<u32, IpcError> {
+async fn library_hidden_series_count(library: State<'_, Library>) -> Result<Option<u32>, IpcError> {
     Ok(library.hidden_series_count().await?)
 }
 

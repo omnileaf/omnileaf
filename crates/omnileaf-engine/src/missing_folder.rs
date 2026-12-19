@@ -29,7 +29,8 @@ const DRIVE_MOUNTS: [(&[&str], usize); 4] = [
 pub struct MissingFolder {
     pub folder: LibraryFolder,
     pub problem: FolderProblem,
-    pub hidden_series: u32,
+    /// Left out while 18+ series are, since any number of them could tell that a folder holds some.
+    pub hidden_series: Option<u32>,
     pub is_shown_anyway: bool,
 }
 
@@ -57,7 +58,7 @@ impl From<UnreachableShare> for FolderProblem {
 
 pub(crate) struct MissingRoot {
     root: LibraryRoot,
-    hidden_series: u32,
+    hidden_series: Option<u32>,
     remembered_share: Option<ShareAddress>,
     looks_empty: bool,
 }
@@ -66,9 +67,12 @@ impl MissingRoot {
     pub(crate) fn read(
         connection: &Connection,
         root: LibraryRoot,
+        leaves_out_adult: bool,
     ) -> Result<Self, omnileaf_db::Error> {
         Ok(Self {
-            hidden_series: hidden_series_count(connection, Some(root.id))?,
+            hidden_series: (!leaves_out_adult)
+                .then(|| hidden_series_count(connection, Some(root.id)))
+                .transpose()?,
             remembered_share: root_share(connection, root.id)?.map(ShareAddress::new),
             looks_empty: root_looks_empty(connection, root.id)?,
             root,

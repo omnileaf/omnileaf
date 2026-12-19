@@ -542,7 +542,7 @@
       missingFolders = missing.data;
       folderNotices.show(missing.data);
     }
-    hiddenSeries = hidden.status === "ok" ? hidden.data : 0;
+    hiddenSeries = hidden.status === "ok" ? (hidden.data ?? 0) : 0;
   }
 
   const showSeries = leavingToShow(commands.showSeriesInFolder, folderShown);

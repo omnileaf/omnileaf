@@ -630,7 +630,7 @@ async fn counts_the_series_of_an_android_folder_that_looks_empty_as_hidden() {
     }
     assert_eq!(rescan_linked(&library).await, RescanOutcome::FoundEmpty);
 
-    let hidden = library.hidden_series_count().await.unwrap();
+    let hidden = library.hidden_series_count().await.unwrap().unwrap();
 
     assert_eq!(usize::try_from(hidden).unwrap(), listed);
 }

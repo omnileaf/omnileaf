@@ -21,6 +21,7 @@ function problemOf(kind: FolderProblem["kind"]): FolderProblem {
 function missingFolder(
   kind: FolderProblem["kind"],
   isShownAnyway = false,
+  hiddenSeries: number | null = 41,
 ): Problem {
   return {
     kind: "missingFolder",
@@ -33,7 +34,7 @@ function missingFolder(
         isAvailable: false,
       },
       problem: problemOf(kind),
-      hiddenSeries: 41,
+      hiddenSeries,
       isShownAnyway,
     } as MissingFolder,
   };
@@ -66,6 +67,24 @@ test("says a folder on a disconnected drive isn't connected", () => {
     fix: "Find it",
   });
 });
+
+test.each([
+  [null, false, "Hidden until it’s back"],
+  [null, true, "Can’t be opened until it’s back"],
+  [0, false, "Not connected"],
+  [0, true, "Not connected"],
+])(
+  "gives no count for a missing folder counted as %s, shown anyway %s",
+  (hiddenSeries, isShownAnyway, detail) => {
+    expect(
+      wordsOf(missingFolder("missing", isShownAnyway, hiddenSeries)),
+    ).toEqual({
+      title: "Comics isn’t there",
+      detail,
+      fix: "Find it",
+    });
+  },
+);
 
 test("offers to choose a folder again once access to it is lost", () => {
   expect(wordsOf(missingFolder("lostAccess"))).toMatchObject({
