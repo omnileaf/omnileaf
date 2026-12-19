@@ -8,11 +8,12 @@ use std::{
 use omnileaf_db::{
     Database,
     catalog::{
-        BookFile, FolderRenameProof, RescanBatch, RootId, RootKind, SeriesFolderScan, StoredFile,
-        has_protected_named_series, prior_replacement_files, protected_series,
-        record_renamed_folder, record_verified_move_details, record_verified_placements,
-        remember_replacement_series, remove_book_files, remove_books_without_files,
-        replacement_folder_aliases, resolve_replacement_folders, root_files, root_was_replaced,
+        BookFile, BookIdentities, FolderRenameProof, RescanBatch, RootId, RootKind,
+        SeriesFolderScan, StoredFile, has_protected_named_series, prior_replacement_files,
+        protected_series, record_renamed_folder, record_verified_move_details,
+        record_verified_placements, remember_replacement_series, remove_book_files,
+        remove_books_without_files, replacement_folder_aliases, resolve_replacement_folders,
+        root_files, root_was_replaced,
     },
     store::Store,
 };
@@ -548,18 +549,19 @@ async fn record_possible_rename(
         }
         let placed = database
             .write_deferring_volume_counts(move |transaction| {
-                record_verified_move_details(transaction, verified)
+                record_verified_move_details(transaction, verified, &BookIdentities::default())
             })
             .await?;
         placements.extend(placed);
     }
 
-    let (moves, ordinary) = proof.resolve_placements(placements, &other_copies);
+    let (moves, ordinary) =
+        proof.resolve_placements(placements, &other_copies, &BookIdentities::default());
     for moved in moves {
         let observed = Arc::clone(&observed);
         database
             .write_deferring_volume_counts(move |transaction| {
-                record_renamed_folder(transaction, &moved, &observed)
+                record_renamed_folder(transaction, &moved, &observed, &BookIdentities::default())
             })
             .await?;
     }
@@ -572,7 +574,12 @@ async fn record_possible_rename(
         let observed = Arc::clone(&observed);
         database
             .write_deferring_volume_counts(move |transaction| {
-                record_verified_placements(transaction, &batch, &observed)
+                record_verified_placements(
+                    transaction,
+                    &batch,
+                    &observed,
+                    &BookIdentities::default(),
+                )
             })
             .await?;
     }
