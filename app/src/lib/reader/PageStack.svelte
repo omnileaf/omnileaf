@@ -124,6 +124,8 @@
     readonly kind: "slide" | "cut";
     readonly start: SlideStart;
     readonly isFlying: boolean;
+    readonly settle: SlideSettle;
+    readonly overshoot: number;
   }
 
   interface HeldPoint {
@@ -169,7 +171,13 @@
     turnsOnScreen(
       flight === undefined
         ? { from: slide, to: slide }
-        : { from: flight.from, to: flight.kind === "cut" ? flight.from : 0 },
+        : {
+            from: flight.from,
+            to:
+              flight.kind === "cut"
+                ? flight.from
+                : -flight.from * flight.overshoot,
+          },
       spaceWidth,
       nextSide,
     ),
@@ -400,6 +408,13 @@
     return offset * nextSide * spaceWidth;
   }
 
+  /** A spring bounces past the page it lands on, uncovering the page beyond, so only a slide of one page or less settles on it and the pages drawn stay three. */
+  function settleFor(from: number): SlideSettle {
+    return settle === "spring" && Math.abs(from) <= spaceWidth
+      ? "spring"
+      : "curve";
+  }
+
   function followTurn(at: number, across: number, settles: boolean): void {
     const turned = at - lastPosition;
     followHeading(turned);
@@ -410,12 +425,18 @@
       stopFlying();
       drawn = undefined;
       const from = shift + restOf(turned);
+      const flightSettle = settleFor(from);
       flight = {
         from,
         kind:
           Math.abs(from) < LONGEST_SLIDE_SPREADS * spaceWidth ? "slide" : "cut",
         start,
         isFlying: false,
+        settle: flightSettle,
+        overshoot:
+          scroller === undefined
+            ? 0
+            : slideTiming(scroller, start, flightSettle).overshoot,
       };
     } else if (!settles && flight !== undefined) {
       stopFlying();
@@ -445,7 +466,7 @@
     if (leaving === undefined || scroller === undefined) {
       return;
     }
-    const timing = slideTiming(scroller, leaving.start, settle);
+    const timing = slideTiming(scroller, leaving.start, leaving.settle);
     const painted = [...scroller.querySelectorAll<HTMLElement>("[data-turns]")];
     if (timing.duration <= 0 || painted.length === 0) {
       land();

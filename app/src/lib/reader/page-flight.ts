@@ -39,6 +39,7 @@ const SETTLES = {
 export interface SlideTiming {
   readonly duration: number;
   readonly easing: string;
+  readonly overshoot: number;
 }
 
 export function turnsOnScreen(
@@ -64,8 +65,20 @@ export function slideTiming(
 ): SlideTiming {
   const style = getComputedStyle(element);
   const tokens = SETTLES[settle];
+  const easing = style.getPropertyValue(tokens.easings[start]).trim();
   return {
     duration: durationMs(style.getPropertyValue(tokens.duration)),
-    easing: style.getPropertyValue(tokens.easings[start]).trim(),
+    easing,
+    overshoot: overshootOf(easing),
   };
+}
+
+/** How far past its end a `linear()` easing carries, as a share of the whole move, so a spring's bounce never uncovers the screen. */
+export function overshootOf(easing: string): number {
+  const stops = /^linear\((?<stops>.*)\)$/.exec(easing)?.groups?.stops;
+  if (stops === undefined) {
+    return 0;
+  }
+  const outputs = stops.split(",").map((stop) => Number.parseFloat(stop));
+  return Math.max(0, ...outputs.filter(Number.isFinite).map((out) => out - 1));
 }
