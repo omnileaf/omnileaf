@@ -17,7 +17,7 @@ use crate::{
         local::{LocalReplica, current_profile},
         register,
         series_edit::{encode_people_keeping_unread, encode_tags},
-        session::replace_sessions,
+        session::{SessionInsertion, replace_sessions},
         writer::book_halves,
     },
 };
@@ -249,9 +249,10 @@ pub(super) fn write_preferences(
 pub(super) fn replace_history(
     transaction: &Transaction<'_>,
     history: &History,
+    insertion: SessionInsertion,
 ) -> Result<(), Error> {
     let profile = current_profile(transaction)?;
-    replace_sessions(transaction, profile, &history.sessions)?;
+    replace_sessions(transaction, profile, &history.sessions, insertion)?;
     let hidden: Vec<_> = history
         .hidden
         .iter()

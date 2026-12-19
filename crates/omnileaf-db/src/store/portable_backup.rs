@@ -13,7 +13,9 @@ use rusqlite::Connection;
 use crate::{
     Error,
     limits::cleaned_within,
-    store::{Changed, Store, announce, local::current_profile, projector},
+    store::{
+        Changed, Store, announce, local::current_profile, projector, session::SessionInsertion,
+    },
 };
 
 pub use model::{FolderHint, FolderKind};
@@ -147,6 +149,15 @@ impl Store {
     }
 
     pub async fn restore_backup(&self, backup: PortableBackup) -> Result<(), Error> {
+        self.restore_backup_with(backup, SessionInsertion::Bulk)
+            .await
+    }
+
+    async fn restore_backup_with(
+        &self,
+        backup: PortableBackup,
+        insertion: SessionInsertion,
+    ) -> Result<(), Error> {
         let now = self.clock().now_unix_ms();
         let subscribers = self.subscribers.clone();
         self.database()
@@ -158,7 +169,7 @@ impl Store {
                     restore::clear_registers(transaction, data.removed.is_some())?;
                     restore::write_registers(transaction, &data, now)?;
                     if let Some(history) = &data.history {
-                        restore::replace_history(transaction, history)?;
+                        restore::replace_history(transaction, history, insertion)?;
                     }
                     let mut changed = projector::rebuild(transaction)?;
                     restore::write_preferences(transaction, &data.preferences)?;

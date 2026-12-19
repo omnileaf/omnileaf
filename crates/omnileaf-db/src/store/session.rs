@@ -113,6 +113,16 @@ const REMOVE_SESSIONS: &str = "DELETE FROM reading_session WHERE profile = ?1";
 const RESTORE_SESSION: &str = "INSERT INTO reading_session
     (profile, book_id, started_at_ms, ended_at_ms, utc_offset_minutes, page, page_count, first_page)
     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)";
+const MARKS_SERIES_READ: &str = "reading_session_marks_series_read_after_insert";
+const TRIGGER_SQL: &str = "SELECT sql FROM sqlite_schema WHERE type = 'trigger' AND name = ?1";
+const SERIES_READ_AFTER_RESTORE: &str = "UPDATE series SET last_read_at_ms = newest.ended_at_ms
+    FROM (SELECT book.series_local_id AS local_id,
+            max(reading_session.ended_at_ms) AS ended_at_ms
+        FROM reading_session CROSS JOIN book ON book.id = reading_session.book_id
+        WHERE reading_session.profile = ?1
+        GROUP BY book.series_local_id) AS newest
+    WHERE series.local_id = newest.local_id AND newest.ended_at_ms > series.last_read_at_ms";
+
 /// A reading session as a backup holds it, written back as it was.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct PastSession {
@@ -125,13 +135,34 @@ pub(crate) struct PastSession {
     pub(crate) page_count: u32,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum SessionInsertion {
+    /// Sets each series' last read time once after every session is in, instead of a trigger per session.
+    Bulk,
+    #[cfg(test)]
+    OneByOne,
+}
+
 pub(crate) fn replace_sessions(
     connection: &Connection,
     profile: ProfileId,
     sessions: &[PastSession],
+    insertion: SessionInsertion,
 ) -> Result<(), Error> {
     connection.execute(REMOVE_SESSIONS, [profile.as_bytes()])?;
-    insert_sessions(connection, profile, sessions)
+    match insertion {
+        SessionInsertion::Bulk => {
+            let trigger: String =
+                connection.query_row(TRIGGER_SQL, [MARKS_SERIES_READ], |row| row.get(0))?;
+            connection.execute_batch(&format!("DROP TRIGGER {MARKS_SERIES_READ}"))?;
+            insert_sessions(connection, profile, sessions)?;
+            connection.execute(SERIES_READ_AFTER_RESTORE, [profile.as_bytes()])?;
+            connection.execute_batch(&trigger)?;
+        }
+        #[cfg(test)]
+        SessionInsertion::OneByOne => insert_sessions(connection, profile, sessions)?,
+    }
+    Ok(())
 }
 
 fn insert_sessions(

@@ -322,6 +322,48 @@ async fn hidden_and_adult_data_are_in_every_backup_whatever_the_display_settings
 }
 
 #[tokio::test]
+async fn bulk_history_restores_every_table_as_one_session_at_a_time_does() {
+    let earlier = invented_library(60);
+    let mut later = invented_library(80);
+    for session in &mut later.history.as_mut().unwrap().sessions {
+        session.ended_at_ms += 5_000;
+    }
+    let first = ScratchLibrary::new("portable-v2-bulk");
+    let second = ScratchLibrary::new("portable-v2-one-by-one");
+    {
+        let store = store_on(&first);
+        seed_catalogue(&store, 80).await.unwrap();
+        restored(&store, &earlier).await;
+    }
+    Connection::open(&first.config.path)
+        .unwrap()
+        .execute("VACUUM INTO ?1", [second.config.path.to_str().unwrap()])
+        .unwrap();
+    let (bulk, one_by_one) = (store_on(&first), store_on(&second));
+    let backup = || PortableBackup::parse(&written(&later, true)).unwrap();
+
+    bulk.restore_backup_with(backup(), SessionInsertion::Bulk)
+        .await
+        .unwrap();
+    one_by_one
+        .restore_backup_with(backup(), SessionInsertion::OneByOne)
+        .await
+        .unwrap();
+
+    let tables = every_table(&first.config.path);
+    assert_eq!(tables, every_table(&second.config.path));
+    let read_series: i64 = Connection::open(&first.config.path)
+        .unwrap()
+        .query_row(
+            "SELECT count(*) FROM series WHERE last_read_at_ms > 0",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap();
+    assert!(read_series > 40);
+}
+
+#[tokio::test]
 async fn a_restore_that_fails_at_its_last_write_leaves_every_table_as_it_was() {
     let folder = ScratchLibrary::new("portable-v2-rollback");
     let store = store_on(&folder);
