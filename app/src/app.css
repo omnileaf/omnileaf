@@ -978,6 +978,7 @@
   --z-index-tab-bar: 1;
   --z-index-top-tab-bar: 2;
   --z-index-touch-target: 1;
+  --z-index-over-ripple: 1;
   --z-index-veil: 1;
   --z-index-drag-box: 5;
   --z-index-dialog: 20;

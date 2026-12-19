@@ -300,7 +300,7 @@
                   look.iconHolder,
                   !isSelected &&
                     "max-expanded:group-hover:tint-hover max-expanded:group-active:tint-pressed",
-                  "android:max-expanded:motion-navigation:data-held-press:tint-pressed",
+                  "android:max-medium:isolate android:max-expanded:motion-navigation:data-held-press:tint-pressed",
                 ]}
                 data-held-press={press.held === destination.section ||
                   undefined}
@@ -323,7 +323,7 @@
                   {isArriving}
                   size={ICON_SIZE}
                   class={[
-                    "relative macos:inactive:text-muted desktop-shell:block-sidebar-icon desktop-shell:inline-sidebar-icon",
+                    "relative android:max-medium:z-over-ripple macos:inactive:text-muted desktop-shell:block-sidebar-icon desktop-shell:inline-sidebar-icon",
                     look.icon,
                     isShown && look.currentIcon,
                     isArriving &&

@@ -386,6 +386,35 @@ function historyTab(page: Page): Locator {
     .getByRole("link", { name: "History" });
 }
 
+async function pixelsOf(page: Page, element: Locator): Promise<number[]> {
+  const png = await page.screenshot({ clip: await boxOf(element) });
+  return page.evaluate(async (base64) => {
+    const image = new Image();
+    image.src = `data:image/png;base64,${base64}`;
+    await image.decode();
+    const canvas = document.createElement("canvas");
+    canvas.width = image.width;
+    canvas.height = image.height;
+    const context = canvas.getContext("2d", { willReadFrequently: true });
+    if (context === null) {
+      throw new Error("no 2d canvas");
+    }
+    context.drawImage(image, 0, 0);
+    return [...context.getImageData(0, 0, image.width, image.height).data];
+  }, png.toString("base64"));
+}
+
+/** The places of the pixels drawn exactly in the icon's colour, so a layer over the icon shows as a change. */
+function inkIn(pixels: readonly number[], colour: readonly number[]): number[] {
+  const ink: number[] = [];
+  for (let at = 0; at < pixels.length; at += 4) {
+    if (colour.every((channel, offset) => pixels[at + offset] === channel)) {
+      ink.push(at);
+    }
+  }
+  return ink;
+}
+
 async function settleTheBar(page: Page): Promise<void> {
   await page.getByRole("navigation", { name: "Main" }).evaluate((bar) => {
     for (const animation of bar.getAnimations({ subtree: true })) {
@@ -509,6 +538,40 @@ test.describe(
       await expect(tab).toHaveAttribute("data-ripple", "held");
 
       expect(await page.screenshot({ clip: spot })).not.toEqual(atRest);
+      await cancelTouch(session);
+    });
+
+    test("keeps the current tab's icon in its own colour over the ripple", async ({
+      page,
+    }) => {
+      await page.goto("/");
+      const tab = page
+        .getByRole("navigation", { name: "Main" })
+        .getByRole("link", { name: "Library" });
+      await expect(tab).toHaveAttribute("aria-current", "page");
+      await settleTheBar(page);
+      const icon = tab.locator('[data-slot="navigation-icon"]');
+      const colour = await icon.evaluate((element) =>
+        (getComputedStyle(element).color.match(/\d+/g) ?? [])
+          .slice(0, 3)
+          .map(Number),
+      );
+      const pill = await pillOffset(tab);
+      const atRest = await pixelsOf(page, icon);
+      const inkAtRest = inkIn(atRest, colour);
+      const session = await page.context().newCDPSession(page);
+
+      await touch(page, session, "touchStart", tab, {
+        x: pill.x + 4,
+        y: pill.y + 4,
+      });
+      await finishRipples(tab);
+      await expect(tab).toHaveAttribute("data-ripple", "held");
+      const pressed = await pixelsOf(page, icon);
+
+      expect(inkAtRest.length).toBeGreaterThan(0);
+      expect(inkIn(pressed, colour)).toEqual(inkAtRest);
+      expect(pressed).not.toEqual(atRest);
       await cancelTouch(session);
     });
 
