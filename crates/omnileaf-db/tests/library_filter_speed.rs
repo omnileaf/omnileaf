@@ -14,7 +14,8 @@ use omnileaf_db::{
     catalog::{
         Cursor, Inclusion, PageRequest, PageSize, SeriesFilter, SeriesFormat, SeriesListing,
         SeriesOrder, SeriesSort, category_series_count, category_series_page,
-        categoryless_series_count, categoryless_series_page, series_count, series_page,
+        categoryless_series_count, categoryless_series_page, hidden_series_count, missing_roots,
+        series_count, series_page,
     },
 };
 use omnileaf_sync_proto::CategoryId;
@@ -77,6 +78,7 @@ const MISSING_SINCE_MS: i64 = 1_790_000_000_000;
 const SAMPLES: usize = 40;
 const BUDGET: Duration = Duration::from_millis(2);
 const CROWDED_BUDGET: Duration = Duration::from_millis(4);
+const MISSING_FOLDER_COUNT_BUDGET: Duration = Duration::from_micros(500);
 /// A tag on a tenth or a fifth of the library is too common to sort only its series and too rare to stop soon in walking past the rest, so its page is the slowest a tag filter reads.
 const EVERY_TENTH_TAGGED_CROWDED: u32 = 10;
 const CROWDED_TAG: &str = "lantern";
@@ -298,6 +300,55 @@ async fn reads_each_page_and_count_of_the_series_with_few_pages_left_on_a_tenth_
         eprintln!("{filter:?}: {outcome}");
         if !outcome.is_within_budget() {
             over_budget.push(format!("{filter:?}: {outcome}"));
+        }
+    }
+
+    assert_eq!(over_budget, Vec::<String>::new());
+}
+
+#[tokio::test]
+#[expect(
+    clippy::print_stderr,
+    reason = "the gate logs the measured timings so each platform's margin under the budget shows on every run"
+)]
+#[ignore = "a timing budget means something only in an optimised build, so the gate runs it on its own in release"]
+async fn counts_the_series_a_missing_folder_of_10_000_hides_within_500_us_at_p95() {
+    let trial = trial_within(
+        "a count of the series hidden by a missing folder of 10,000 series",
+        MISSING_FOLDER_COUNT_BUDGET,
+    );
+    let folder = ScratchFolder::new("missing-folder-count-speed");
+    let database = Database::open(&library_config(&folder)).unwrap();
+    add_generated_library(&database).await;
+    database
+        .write(|transaction| {
+            transaction.execute(
+                "UPDATE library_root SET unavailable_since_ms = ?1",
+                [MISSING_SINCE_MS],
+            )?;
+            Ok(())
+        })
+        .await
+        .unwrap();
+    let roots = database.read(missing_roots).await.unwrap();
+
+    let mut over_budget = Vec::new();
+    for root in roots {
+        let outcome = trial
+            .run(
+                async |_| (),
+                async |()| {
+                    let hidden = database
+                        .read(move |connection| hidden_series_count(connection, Some(root.id)))
+                        .await
+                        .unwrap();
+                    assert!(hidden > 0);
+                },
+            )
+            .await;
+        eprintln!("{:?}: {outcome}", root.id);
+        if !outcome.is_within_budget() {
+            over_budget.push(format!("{:?}: {outcome}", root.id));
         }
     }
 
