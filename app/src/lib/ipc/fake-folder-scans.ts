@@ -61,20 +61,28 @@ export class FakeFolderScans {
   #lastScan = 0;
   #lastRevision = 0;
 
+  #leavesCountsOut: () => boolean = () => false;
+
   constructor(
     private readonly tell: (state: FakeScanState) => void | Promise<void>,
-    private readonly told: (state: FakeScanState) => FakeScanState = (state) =>
-      state,
   ) {}
 
+  leaveCountsOutWhile(leavesCountsOut: () => boolean): void {
+    this.#leavesCountsOut = leavesCountsOut;
+  }
+
+  #told(state: FakeScanState): FakeScanState {
+    return this.#leavesCountsOut() ? uncountedScanState(state) : state;
+  }
+
   readonly list = (): FakeScanState[] =>
-    this.#entries.map((entry) => this.told(entry.state));
+    this.#entries.map((entry) => this.#told(entry.state));
 
   async retell(): Promise<void> {
     for (const entry of this.#entries) {
       this.#lastRevision += 1;
       entry.state = { ...entry.state, revision: this.#lastRevision };
-      await this.tell(this.told(entry.state));
+      await this.tell(this.#told(entry.state));
     }
   }
 
@@ -209,7 +217,7 @@ export class FakeFolderScans {
     if (!isUnderway(told.task) && entry.kept === "never") {
       this.#entries = this.#entries.filter((kept) => kept !== entry);
     }
-    await this.tell(this.told(told));
+    await this.tell(this.#told(told));
   }
 }
 
@@ -317,6 +325,6 @@ function uncountedTask(task: Task): Task {
   }
 }
 
-export function uncountedScanState(state: FakeScanState): FakeScanState {
+function uncountedScanState(state: FakeScanState): FakeScanState {
   return { ...state, task: uncountedTask(state.task) };
 }

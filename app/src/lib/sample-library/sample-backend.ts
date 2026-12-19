@@ -30,10 +30,7 @@ import {
 } from "#lib/ipc/bindings.ts";
 import { assertNever } from "#lib/assert-never.ts";
 import { CommandFailure, type FakeBackend } from "#lib/ipc/fake-backend.ts";
-import {
-  FakeFolderScans,
-  uncountedScanState,
-} from "#lib/ipc/fake-folder-scans.ts";
+import { FakeFolderScans } from "#lib/ipc/fake-folder-scans.ts";
 import { NEW_APP_LOCK } from "#lib/app-lock/app-lock.ts";
 import { NEW_ADULT_CONTENT } from "#lib/library/adult-content.ts";
 import { NEW_LIBRARY_LISTING } from "#lib/library/library-listing.ts";
@@ -119,6 +116,7 @@ import {
 type LibraryState = (typeof LIBRARY_STATES)[number];
 type SeriesState = "ready" | "loading" | "failed" | "empty";
 type SkippedKind = (typeof SKIPPED_KINDS)[number];
+type RescanKind = (typeof RESCAN_KINDS)[number];
 type HiddenKind = (typeof HIDDEN_KINDS)[number];
 type RemovalKind = (typeof REMOVAL_KINDS)[number];
 
@@ -135,6 +133,7 @@ export interface SampleScenario {
   readonly homeRead: HomeRead;
   readonly space: SpaceKind;
   readonly skipped: SkippedKind;
+  readonly rescan: RescanKind;
   readonly hidden: HiddenKind;
   readonly removal: RemovalKind;
   readonly backdrop: WindowBackdrop;
@@ -212,6 +211,8 @@ const FILE_FAILURES = [
   "other",
 ] as const satisfies readonly RemovalFailure[];
 const SKIPPED_KINDS = ["none", "types"] as const;
+const RESCAN_KINDS = ["unchanged", "changes"] as const;
+const RESCAN_CHANGES = { added: 2, updated: 1, moved: 0, removed: 1 } as const;
 const HIDDEN_KINDS = ["none", "types"] as const;
 const SKIPPED_TYPES = [
   {
@@ -406,6 +407,7 @@ export function scenarioFrom(search: URLSearchParams): SampleScenario {
     homeRead: oneOf(HOME_READS, search.get("homeread"), "done"),
     space: oneOf(SPACE_KINDS, search.get("space"), "plenty"),
     skipped: oneOf(SKIPPED_KINDS, search.get("skipped"), "none"),
+    rescan: oneOf(RESCAN_KINDS, search.get("rescan"), "unchanged"),
     hidden: oneOf(HIDDEN_KINDS, search.get("hidden"), "none"),
     removal: oneOf(REMOVAL_KINDS, search.get("removal"), "clean"),
     backdrop: oneOf(WINDOW_BACKDROPS, search.get("backdrop"), "none"),
@@ -986,12 +988,9 @@ export function sampleBackend(
   const hiddenTypes = new Set<string>(
     scenario.hidden === "types" ? FILE_TYPES_NOT_READ_YET : [],
   );
-  const scans = new FakeFolderScans(
-    (state) => {
-      events.emit("folder-scan-changed", state);
-    },
-    (state) => (hidesAdult() ? uncountedScanState(state) : state),
-  );
+  const scans = new FakeFolderScans((state) => {
+    events.emit("folder-scan-changed", state);
+  });
   const removedBooks = new Map<string, RemovedBook>();
 
   function troubledFolder() {
@@ -1438,6 +1437,7 @@ export function sampleBackend(
     library.filter((series) => !isHiddenAdult(series));
   const countUnlessHidingAdult = (count: number): number | null =>
     hidesAdult() ? null : count;
+  scans.leaveCountsOutWhile(hidesAdult);
   const storage = {
     cachedPagesBytes: SAMPLE_STORAGE.cachedPagesBytes,
     coversBytes: SAMPLE_STORAGE.coversBytes,
@@ -3625,10 +3625,9 @@ export function sampleBackend(
                   : content.libraryFolder.name,
               outcome: {
                 kind: "rescanned",
-                added: 0,
-                updated: 0,
-                moved: 0,
-                removed: 0,
+                ...(scenario.rescan === "changes"
+                  ? RESCAN_CHANGES
+                  : { added: 0, updated: 0, moved: 0, removed: 0 }),
                 unreadableBooks: 0,
                 unsupportedBooks:
                   scenario.skipped === "types" ? SKIPPED_FILES : 0,

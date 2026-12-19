@@ -4107,3 +4107,80 @@ test("starts the folder waiting its turn once Remove cancels the one counting, a
     ],
   ]);
 });
+
+const ADULT_SERIES = 17;
+
+test("reports books added, updated and removed by a rescan when asked to", async () => {
+  const { backend } = backendFor("rescan=changes");
+
+  await backend.rescanLibraryFolder(LIBRARY_FOLDER, "untilForgotten");
+
+  expect(
+    finishedRescanOf(await backend.libraryFolderScans()).outcome,
+  ).toMatchObject({ added: 2, updated: 1, moved: 0, removed: 1 });
+});
+
+test("tells a rescan and an add without counts while 18+ series are hidden", async () => {
+  const { backend } = backendFor("rescan=changes");
+  await backend.setLibraryAdultContent({
+    treatment: "hide",
+    countsAgeRatings: true,
+  });
+
+  await backend.rescanLibraryFolder(LIBRARY_FOLDER, "untilForgotten");
+  const rescanned = finishedRescanOf(await backend.libraryFolderScans());
+  await backend.removeFromLibrary(
+    [{ kind: "series", id: sampleSeriesId(ADULT_SERIES) }],
+    false,
+  );
+  await backend.addLibraryFolder("untilForgotten");
+  const added = finishedAddOf(
+    (await backend.libraryFolderScans()).filter(
+      (state) => state.task.kind === "adding",
+    ),
+  );
+
+  expect(rescanned.outcome).toMatchObject({
+    added: null,
+    updated: null,
+    moved: 0,
+    removed: null,
+  });
+  expect([added.series, added.books]).toEqual([null, null]);
+});
+
+test("tells a kept scan's counts again once Screenshot mode is turned off", async () => {
+  const { backend } = backendFor("rescan=changes");
+  await backend.rescanLibraryFolder(LIBRARY_FOLDER, "untilForgotten");
+
+  await backend.setScreenshotMode(true);
+  const inScreenshotMode = finishedRescanOf(await backend.libraryFolderScans());
+  await backend.setScreenshotMode(false);
+  const afterwards = finishedRescanOf(await backend.libraryFolderScans());
+
+  expect(inScreenshotMode.outcome).toMatchObject({ added: null });
+  expect(afterwards.outcome).toMatchObject({ added: 2 });
+});
+
+test("counts a found library and copied files only while 18+ series are shown", async () => {
+  const { backend } = backendFor("launch=first&home=library");
+  const shown = await backend.foundLibrary();
+  const copied = await backend.dropFiles(["/x/One.cbz"], "copy");
+  await backend.setLibraryAdultContent({
+    treatment: "hide",
+    countsAgeRatings: false,
+  });
+
+  expect([shown?.series, copied]).toEqual([
+    expect.any(Number),
+    { kind: "copied", files: 1 },
+  ]);
+  expect(await backend.foundLibrary()).toMatchObject({
+    series: null,
+    books: null,
+  });
+  expect(await backend.dropFiles(["/x/One.cbz"], "copy")).toEqual({
+    kind: "copied",
+    files: null,
+  });
+});
