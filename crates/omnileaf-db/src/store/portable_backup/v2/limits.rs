@@ -30,6 +30,11 @@ pub(in crate::store::portable_backup) const MOST_FOLDERS: usize = 1_000;
 /// The largest record body: a series edit with every field at its limit fits with room to spare.
 pub(in crate::store::portable_backup) const MOST_BODY_BYTES: usize = 9 * 1024 * 1024;
 
+/// Every decompressed byte of one file, about 55 times the 4.7 MB a 100,000-book library with its history writes.
+pub(in crate::store::portable_backup) const MOST_DECOMPRESSED_BYTES: u64 = 256 * 1024 * 1024;
+/// The largest zstd window a reader accepts, 8 MiB; level 3 writes at most 2 MiB.
+pub(in crate::store::portable_backup) const MOST_WINDOW_LOG: u32 = 23;
+
 /// A name as format 2 holds it: cleaned, not empty and within its limit.
 pub(in crate::store::portable_backup) fn is_clean_name(name: &str) -> bool {
     !name.is_empty() && is_clean_text(name, MOST_NAME_BYTES)
@@ -129,5 +134,7 @@ mod tests {
             ],
             [2..=5, 3..=8, 4..=12]
         );
+        assert_eq!(MOST_DECOMPRESSED_BYTES, 268_435_456);
+        assert_eq!(MOST_WINDOW_LOG, 23);
     }
 }

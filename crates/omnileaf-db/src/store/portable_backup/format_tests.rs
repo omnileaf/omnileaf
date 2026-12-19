@@ -4,7 +4,11 @@ use rusqlite::{Connection, types::Value};
 use super::{
     model::{FolderHint, FolderKind, LibraryData, SeriesEdit},
     sample::{BOOKS_PER_SERIES, book, invented_library, seed_catalogue, series},
-    v2::{self, test_stream},
+    v2::{
+        self,
+        limits::{MOST_DECOMPRESSED_BYTES, MOST_SUMMARY_BYTES},
+        test_stream,
+    },
     *,
 };
 use crate::{
@@ -551,6 +555,91 @@ async fn a_file_cut_at_any_point_is_damaged_and_changes_nothing() {
         assert_refused(&bytes[..cut], is_damaged, &format!("file cut at {cut}"));
     }
     assert_eq!(every_table(&folder.config.path), before);
+}
+
+/// A file of series edits whose summaries are each as long as a summary may be, which zstd shrinks to almost nothing.
+fn file_of_long_summaries(edits: usize) -> Vec<u8> {
+    const SERIES_EDIT: u8 = 0x34;
+    let bytes = written(&invented_library(1), false);
+    let bodies = test_stream::bodies(&test_stream::records_of(&bytes));
+    let before = bodies
+        .iter()
+        .filter(|(kind, _)| *kind < SERIES_EDIT)
+        .cloned();
+    let after = bodies
+        .iter()
+        .filter(|(kind, _)| *kind > SERIES_EDIT)
+        .cloned();
+    test_stream::file_of_records(
+        before
+            .chain((0..edits).map(|number| {
+                let mut body = series(100_000 + u32::try_from(number).unwrap())
+                    .as_bytes()
+                    .to_vec();
+                body.push(1 << 1);
+                test_stream::put_text_of_length(&mut body, MOST_SUMMARY_BYTES);
+                (SERIES_EDIT, body)
+            }))
+            .chain(after),
+    )
+}
+
+#[test]
+fn refuses_a_small_file_that_expands_past_the_decompressed_budget() {
+    let record = 16 + 1 + 3 + MOST_SUMMARY_BYTES;
+    let past_budget = usize::try_from(MOST_DECOMPRESSED_BYTES).unwrap() / record + 1;
+    assert_eq!(
+        PortableBackup::parse(&file_of_long_summaries(8))
+            .unwrap()
+            .data
+            .series_edits
+            .len(),
+        8
+    );
+
+    let file = file_of_long_summaries(past_budget);
+
+    assert!(file.len() < 1024 * 1024, "{}", file.len());
+    assert_refused(&file, is_damaged, "past the budget");
+}
+
+#[test]
+fn refuses_a_frame_with_a_larger_window_a_checksum_a_size_or_a_dictionary() {
+    let bytes = written(&invented_library(2), true);
+    let records = test_stream::records_of(&bytes);
+    assert!(PortableBackup::parse(&test_stream::file_of(&records)).is_ok());
+    let descriptor_at = MAGIC_LENGTH + 3 + 4;
+    let with = |at: usize, value: u8| {
+        let mut changed = bytes.clone();
+        changed[at] = value;
+        changed
+    };
+    for (case, file) in [
+        ("a 16 MiB window", with(descriptor_at + 1, (24 - 10) << 3)),
+        (
+            "a window just over 8 MiB",
+            with(descriptor_at + 1, ((23 - 10) << 3) | 1),
+        ),
+        ("a checksum", test_stream::file_of_checked(&records)),
+        ("its size", zstd_with_size(&records)),
+        ("a dictionary id", with(descriptor_at, 0b01)),
+        ("a skippable frame first", {
+            let mut file = bytes[..MAGIC_LENGTH + 3].to_vec();
+            file.extend([0x50, 0x2A, 0x4D, 0x18, 0, 0, 0, 0]);
+            file.extend(&bytes[MAGIC_LENGTH + 3..]);
+            file
+        }),
+    ] {
+        assert_refused(&file, is_damaged, case);
+    }
+    assert!(PortableBackup::parse(&with(descriptor_at + 1, (23 - 10) << 3)).is_ok());
+}
+
+fn zstd_with_size(records: &[u8]) -> Vec<u8> {
+    let mut file = test_stream::file_of(&[]);
+    file.truncate(MAGIC_LENGTH + 3);
+    file.extend(zstd::bulk::compress(records, 3).unwrap());
+    file
 }
 
 const MAGIC_LENGTH: usize = 16;

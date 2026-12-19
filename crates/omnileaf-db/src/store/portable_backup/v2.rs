@@ -11,7 +11,7 @@ use crate::Error;
 
 pub use header::{BackupHeader, RecordCounts};
 use kind::Kind;
-use limits::MOST_BODY_BYTES;
+use limits::{MOST_BODY_BYTES, MOST_DECOMPRESSED_BYTES, MOST_WINDOW_LOG};
 use wire::{Body, ReadFailure, put_varint, read_exactly};
 
 use super::{
@@ -24,6 +24,8 @@ pub(super) const LEVEL: u8 = 3;
 const NO_FLAGS: u8 = 0;
 const ZSTD: u8 = 1;
 const LONGEST_LENGTH: usize = 4;
+const ZSTD_FRAME_MAGIC: [u8; 4] = [0x28, 0xB5, 0x2F, 0xFD];
+const FRAME_START_BYTES: usize = 6;
 
 /// The bytes before the compressed records, which the end record's hash covers too.
 fn preamble() -> Vec<u8> {
@@ -183,14 +185,24 @@ fn decode(
     source: impl Read,
     until: ReadUntil,
 ) -> Result<(BackupHeader, Option<LibraryData>), ReadFailure> {
-    let decoder = zstd::stream::read::Decoder::with_buffer(BufReader::new(source))
-        .map_err(ReadFailure::Source)?
-        .single_frame();
-    let mut reader = RecordReader::new(decoder);
+    let mut source = source;
+    let mut frame_start = [0; FRAME_START_BYTES];
+    read_exactly(&mut source, &mut frame_start)?;
+    if !is_allowed_frame_start(frame_start) {
+        return Err(ReadFailure::Damaged);
+    }
+    let mut decoder =
+        zstd::stream::read::Decoder::with_buffer(BufReader::new((&frame_start[..]).chain(source)))
+            .map_err(ReadFailure::Source)?
+            .single_frame();
+    decoder
+        .window_log_max(MOST_WINDOW_LOG)
+        .map_err(ReadFailure::Source)?;
+    let mut reader = RecordReader::new(decoder.take(MOST_DECOMPRESSED_BYTES));
     let read = reader.read_all(until)?;
     if until == ReadUntil::End {
         reader.require_end_of_stream()?;
-        let mut rest = reader.source.finish();
+        let mut rest = reader.source.into_inner().finish();
         if !rest.buffer().is_empty() {
             return Err(ReadFailure::Damaged);
         }
@@ -205,6 +217,15 @@ fn decode(
         }
     }
     Ok(read)
+}
+
+/// Accepts only a standard zstd frame with no dictionary, checksum or content size and a window within the limit.
+fn is_allowed_frame_start([m0, m1, m2, m3, descriptor, window]: [u8; FRAME_START_BYTES]) -> bool {
+    let window_log = 10 + u32::from(window >> 3);
+    let mantissa = window & 0b111;
+    [m0, m1, m2, m3] == ZSTD_FRAME_MAGIC
+        && descriptor == 0
+        && (window_log < MOST_WINDOW_LOG || (window_log == MOST_WINDOW_LOG && mantissa == 0))
 }
 
 /// Keeps the file's own read failure apart from damage the decompressor reports.
@@ -398,7 +419,7 @@ impl From<ReadFailure> for Error {
 
 #[cfg(test)]
 pub(super) mod test_stream {
-    use std::io::Read;
+    use std::io::{Read, Write};
 
     use super::{FORMAT, LEVEL, NO_FLAGS, ZSTD, kind::Kind, preamble, wire::put_varint};
     use crate::store::portable_backup::framing::MAGIC;
@@ -412,10 +433,56 @@ pub(super) mod test_stream {
         records
     }
 
+    /// Compresses records the way the writer does, so only what a test changes can make a reader refuse them.
     pub(in super::super) fn file_of(records: &[u8]) -> Vec<u8> {
-        let mut file = [MAGIC, &[FORMAT, NO_FLAGS, ZSTD]].concat();
-        file.extend(zstd::encode_all(records, i32::from(LEVEL)).unwrap());
-        file
+        compressed(records, false)
+    }
+
+    pub(in super::super) fn file_of_checked(records: &[u8]) -> Vec<u8> {
+        compressed(records, true)
+    }
+
+    fn compressed(records: &[u8], is_checked: bool) -> Vec<u8> {
+        let file = [MAGIC, &[FORMAT, NO_FLAGS, ZSTD]].concat();
+        let mut encoder = zstd::stream::write::Encoder::new(file, i32::from(LEVEL)).unwrap();
+        encoder.include_checksum(is_checked).unwrap();
+        encoder.include_contentsize(false).unwrap();
+        encoder.write_all(records).unwrap();
+        encoder.finish().unwrap()
+    }
+
+    /// Streams records and their end record into a file without holding the decompressed stream.
+    pub(in super::super) fn file_of_records(
+        bodies: impl Iterator<Item = (u8, Vec<u8>)>,
+    ) -> Vec<u8> {
+        let file = [MAGIC, &[FORMAT, NO_FLAGS, ZSTD]].concat();
+        let mut encoder = zstd::stream::write::Encoder::new(file, i32::from(LEVEL)).unwrap();
+        encoder.include_contentsize(false).unwrap();
+        let mut hash = blake3::Hasher::new();
+        hash.update(&preamble());
+        let mut count = 0_u64;
+        for (kind, body) in bodies {
+            let mut head = vec![kind];
+            put_varint(&mut head, body.len() as u64);
+            for part in [&head, &body] {
+                hash.update(part);
+                encoder.write_all(part).unwrap();
+            }
+            count += 1;
+        }
+        let mut end = Vec::new();
+        put_varint(&mut end, count);
+        end.extend_from_slice(hash.finalize().as_bytes());
+        let mut head = vec![Kind::End.byte()];
+        put_varint(&mut head, end.len() as u64);
+        encoder.write_all(&head).unwrap();
+        encoder.write_all(&end).unwrap();
+        encoder.finish().unwrap()
+    }
+
+    pub(in super::super) fn put_text_of_length(out: &mut Vec<u8>, length: usize) {
+        put_varint(out, length as u64);
+        out.resize(out.len() + length, b'a');
     }
 
     pub(in super::super) fn record_length(kind: u8, body: &[u8]) -> usize {
