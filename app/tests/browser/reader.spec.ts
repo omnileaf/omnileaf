@@ -1226,6 +1226,29 @@ test.describe("the controls still to come", () => {
     });
   }
 
+  test("keeps the top bar's buttons as they are while the first page draws, off a phone", async ({
+    page,
+    platform,
+  }) => {
+    test.skip(
+      (platform === "android" || platform === "ios") &&
+        viewportOf(page).width < MEDIUM_MIN_WIDTH,
+      "a phone mounts the bar's tooltips once the page is drawn",
+    );
+    await openBook(page);
+    const isFirstBookmarkKept = await page.evaluateHandle(() => {
+      const first = document.querySelector(
+        "main > header [aria-label='Bookmark this page']",
+      );
+      return () => first?.isConnected === true;
+    });
+
+    await expect(shownPage(page, 1)).toBeVisible();
+    await framesPassed(page);
+
+    expect(await isFirstBookmarkKept.evaluate((isKept) => isKept())).toBe(true);
+  });
+
   test("puts keyboard shortcuts and the bookmark in the top bar, before full screen", async ({
     page,
   }) => {

@@ -100,13 +100,13 @@
     areTooltipsWaiting?: boolean;
   } = $props();
 
-  letTooltipsWait(() => areTooltipsWaiting);
-
   const JUMP_ICON_SIZE = 12;
 
   const chrome = getReaderChrome();
   const isOnPhone = $derived(chrome.isOnPhone);
   const floats = $derived(chrome.floats);
+
+  letTooltipsWait(() => isOnPhone && areTooltipsWaiting);
   const jumpLook = $derived(jumpTriggerLook(platform, chrome.width));
   const commandButton = $derived(readerCommandButton(platform, chrome.width));
   const iconSize = $derived(readerIconSize(platform));
