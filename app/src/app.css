@@ -1016,6 +1016,8 @@
 
   --animate-pill-grow: pill-grow var(--transition-duration-grow)
     var(--ease-emphasized);
+  --animate-pill-spring: pill-grow var(--transition-duration-fast-spatial)
+    var(--ease-fast-spatial);
   --animate-nav-pop: nav-pop var(--transition-duration-move) var(--ease-glass);
   --animate-book-open: book-open var(--transition-duration-move) var(--ease-out);
   --animate-needle-swing: needle-swing var(--transition-duration-move)

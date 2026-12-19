@@ -18,7 +18,6 @@ import { bookTitle, entry, seriesTitle } from "./history-entries.ts";
 const FADE = "0.15s ease-out";
 const GROW = "0.2s cubic-bezier(0.2, 0, 0, 1)";
 const SLIDE = "0.35s cubic-bezier(0.32, 0.72, 0, 1)";
-const PILL_GROW = `pill-grow ${GROW}`;
 const ICON_POP = "nav-pop 0.3s cubic-bezier(0.32, 0.72, 0, 1)";
 const ICON_MOVE_TIMING = "0.3s ease-out";
 const SWAY_TIMING = "0.3s ease-in-out";
@@ -690,6 +689,18 @@ function iconLayersOf(link: Locator): Promise<IconLayers> {
   });
 }
 
+/** Reads a motion token as the browser writes it back, so a spring's `linear()` matches a computed style. */
+function computedEasing(page: Page, token: string): Promise<string> {
+  return page.evaluate((name) => {
+    const probe = document.createElement("div");
+    probe.style.transitionTimingFunction = `var(--ease-${name})`;
+    document.body.append(probe);
+    const easing = getComputedStyle(probe).transitionTimingFunction;
+    probe.remove();
+    return easing;
+  }, token);
+}
+
 async function iconFadesWhile(
   page: Page,
   act: () => Promise<void>,
@@ -956,9 +967,16 @@ test.describe("on Android", () => {
     );
 
     const previous = await motionIn(tab(page, "Library"));
-    expect(started).toContainEqual({ tab: "History", animation: PILL_GROW });
+    const pill =
+      viewportOf(page).width < MEDIUM_MIN_WIDTH
+        ? `0.383s ${await computedEasing(page, "fast-spatial")}`
+        : GROW;
+    expect(started).toContainEqual({
+      tab: "History",
+      animation: `pill-grow ${pill}`,
+    });
     expect(started.filter(({ tab }) => tab === "Library")).toEqual([]);
-    expect(previous.transitions).toContain(GROW);
+    expect(previous.transitions).toContain(pill);
   });
 
   test("only fades the sidebar's highlight", async ({ page }) => {
@@ -1550,9 +1568,7 @@ test.describe("on Android", () => {
     expect(library).toEqual({ outlined: "1", filled: "0" });
   });
 
-  test("crossfades both tabs' icons over the pill's growth", async ({
-    page,
-  }) => {
+  test("crossfades both tabs' icons as the pill grows", async ({ page }) => {
     test.skip(
       viewportOf(page).width >= EXPANDED_MIN_WIDTH,
       "bar and rail only",
@@ -1564,12 +1580,16 @@ test.describe("on Android", () => {
       openTabAndSettle(page, "History"),
     );
 
+    const fade =
+      viewportOf(page).width < MEDIUM_MIN_WIDTH
+        ? `0.233s ${await computedEasing(page, "effects")}`
+        : GROW;
     expect(faded).toEqual(
       [
-        `History filled ${GROW}`,
-        `History outlined ${GROW}`,
-        `Library filled ${GROW}`,
-        `Library outlined ${GROW}`,
+        `History filled ${fade}`,
+        `History outlined ${fade}`,
+        `Library filled ${fade}`,
+        `Library outlined ${fade}`,
       ].toSorted(),
     );
   });
