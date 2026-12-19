@@ -1,11 +1,12 @@
 {
-  "contract": "pmf v1, dir v1, raw v1, pages v1, file v1, book.local.v1, book.split.v1",
+  "contract": "pmf v1, dir v1, raw v1, pages v1, page v1, file v1, book.local.v1, book.split.v1",
   "rule": {
     "pmf1": "BLAKE3 derive_key(\"omnileaf.app pmf v1\") over the image count as a little-endian u32, then the (crc32, size) pairs sorted ascending, each a little-endian u32 then a little-endian u64; an archive with no images takes raw1 instead",
     "dir1": "BLAKE3 derive_key(\"omnileaf.app dir v1\") over the image count as a little-endian u32, then for each image, sorted by the bytes of norm(file name) and then by size and the file name's own bytes, its normalised name as a little-endian u32 length and the bytes followed by its size as a little-endian u64, then [0, min(64 KiB, size)) of the first image and [size - min(64 KiB, size), size) of the last",
     "raw1": "BLAKE3 derive_key(\"omnileaf.app raw v1\") over the file size as a little-endian u64, then ten ranges in order: [0, min(64 KiB, size)), [size - min(64 KiB, size), size), and for i in 1..=8 [floor(size * i / 9), min(floor(size * i / 9) + 16 KiB, size)); ranges are clamped to the file and may overlap or repeat",
     "book.local.v1": "the entity-id derivation over the 32-byte fingerprint as the only part",
-    "pgs1": "BLAKE3 derive_key(\"omnileaf.app pages v1\") over the image count as a little-endian u32, then the (size, sample digest) records sorted ascending by size and then by the digest's bytes, each the size as a little-endian u64 then the 32 digest bytes; a book without images has none, and it is never a book's fingerprint, only the evidence book.split.v1 takes; how each page's sample digest is made (which bytes of the page, which hash, how its head and tail are joined) is defined with the format readers and is not part of this rule yet, so these vectors take sample digests as given",
+    "pgs1": "BLAKE3 derive_key(\"omnileaf.app pages v1\") over the image count as a little-endian u32, then the (size, sample digest) records sorted ascending by size and then by the digest's bytes, each the size as a little-endian u64 then the 32 digest bytes; a book without images has none, and it is never a book's fingerprint, only the evidence book.split.v1 takes; it takes the same image entries as the book's pmf1 or dir1 fingerprint, each page's sample digest is page1 of that entry's uncompressed bytes, and these vectors take sample digests as given",
+    "page1": "BLAKE3 derive_key(\"omnileaf.app page v1\") over one page's uncompressed size as a little-endian u64, then, for a page of 16 KiB (16384 bytes) or less, every byte of the page once in order, and for a larger page its bytes [0, 8192) followed by [size - 8192, size), which never overlap; it is the sample digest pgs1 records for that page, and its vectors' pages follow sample_content",
     "file1": "BLAKE3 derive_key(\"omnileaf.app file v1\") over the file size as a little-endian u64, then every byte of the file in order; an empty file is its size alone; it is never a book's fingerprint, only the evidence book.split.v1 takes for a raw1 book, and its vectors' files follow sample_content",
     "book.split.v1": "the entity-id derivation over two 32-byte parts, the version-1 fingerprint and then the content digest, which is pgs1 for a pmf1 or dir1 book and file1 for a raw1 book (any other pairing is refused), for a book whose content differs from the book already holding that fingerprint's book.local.v1 id; ids.json holds its vectors, whose digest kind follows the fingerprint's"
   },
@@ -630,6 +631,51 @@
         ]
       ],
       "fingerprint": "281a6f74ff022225b9a4eebf76189a6db1cacd465e488bc1929817a5b23b40dc"
+    },
+    {
+      "kind": "page1",
+      "size": 0,
+      "fingerprint": "e1b7dcdef077a48e3164c053bb27d0d0480ce91e93820525a1628ee05d94e676"
+    },
+    {
+      "kind": "page1",
+      "size": 1,
+      "fingerprint": "319d02370b84831035be54e3c2089ebff26884c99ac06c815a15024ae95652bb"
+    },
+    {
+      "kind": "page1",
+      "size": 8191,
+      "fingerprint": "c3ef71f71942b2e1424acccafd5e5f4178a149554629df3241ff706e66222944"
+    },
+    {
+      "kind": "page1",
+      "size": 8192,
+      "fingerprint": "8468c7ec1032fb58efe853182438952c11989bd8393db561bdd218c787bf1805"
+    },
+    {
+      "kind": "page1",
+      "size": 8193,
+      "fingerprint": "13eadb639c4d8cf8db03c2a41f30c78cd83ddacbd7eae3363bf3b3451d1743e7"
+    },
+    {
+      "kind": "page1",
+      "size": 16383,
+      "fingerprint": "efed2894b67cc69c2187fcf596278e2f7fbfed85487495ed5d9d8e7aefd68ed7"
+    },
+    {
+      "kind": "page1",
+      "size": 16384,
+      "fingerprint": "f4c97a9a2b4750af960dab67ac640e2c272c092170b159f1a867c418f57184d6"
+    },
+    {
+      "kind": "page1",
+      "size": 16385,
+      "fingerprint": "c2709966c994586a6ef62976cb3b5bb0e6594e95a1d46c90672565e5c658e560"
+    },
+    {
+      "kind": "page1",
+      "size": 1000003,
+      "fingerprint": "fd32773c9a98265b7a3829b96dae031590d6a28c7ee46d56da4b55b93e12cc8d"
     }
   ]
 }

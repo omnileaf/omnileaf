@@ -12,6 +12,9 @@ const RAW1_EDGE_LENGTH: u64 = 64 * 1024;
 const RAW1_SLICE_LENGTH: u64 = 16 * 1024;
 const RAW1_SLICE_SPACING: u64 = 9;
 const PGS1_CONTEXT: &str = "omnileaf.app pages v1";
+const PAGE1_CONTEXT: &str = "omnileaf.app page v1";
+const PAGE1_EDGE_LENGTH: u64 = 8 * 1024;
+const PAGE1_WHOLE_PAGE_LIMIT: u64 = 2 * PAGE1_EDGE_LENGTH;
 const FILE1_CONTEXT: &str = "omnileaf.app file v1";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -33,6 +36,36 @@ pub struct ImageEntry {
 pub struct PageSample {
     pub size: u64,
     pub sample_digest: [u8; 32],
+}
+
+impl PageSample {
+    /// The bytes of a page of `size` bytes that its page1 sample digest takes: the whole page and an empty tail up to 16 KiB, else its first and last 8 KiB.
+    #[must_use]
+    pub fn page1_ranges(size: u64) -> [Range<u64>; 2] {
+        if size <= PAGE1_WHOLE_PAGE_LIMIT {
+            [0..size, size..size]
+        } else {
+            [0..PAGE1_EDGE_LENGTH, size - PAGE1_EDGE_LENGTH..size]
+        }
+    }
+
+    /// BLAKE3 in key-derivation mode with context `omnileaf.app page v1` over the page's size as a little-endian `u64`, then the head and then the tail its `page1_ranges` name.
+    pub fn page1(size: u64, head: &[u8], tail: &[u8]) -> Result<Self, FingerprintError> {
+        let mut hasher = blake3::Hasher::new_derive_key(PAGE1_CONTEXT);
+        hasher.update(&size.to_le_bytes());
+        for (index, (sample, range)) in [head, tail]
+            .into_iter()
+            .zip(Self::page1_ranges(size))
+            .enumerate()
+        {
+            check_sample(index, sample, &range)?;
+            hasher.update(sample);
+        }
+        Ok(Self {
+            size,
+            sample_digest: *hasher.finalize().as_bytes(),
+        })
+    }
 }
 
 /// A digest of a book's page bytes that tells apart two books whose version-1 fingerprints are equal, and is never a book's fingerprint itself.
