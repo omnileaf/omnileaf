@@ -19,6 +19,9 @@ const PULL_UP_PX = -60;
 const DRAG_STEPS = 6;
 const HELD_GROWTH_MS = 100_000;
 const PART_GROWN = 0.2;
+const REVEAL_STEP_MS = 5;
+const ROLES = 7;
+const LAST_ROLE_TAPPABLE_MS = 250;
 const BACK_PROGRESS = 0.6;
 const backSwipes = new BackSwipes();
 
@@ -161,6 +164,41 @@ function holdRevealAt(
     reveal.currentTime = duration * part;
     return { from: String(effect.getKeyframes()[0]?.clipPath) };
   }, share);
+}
+
+/** Steps a menu's held reveal through its whole time and notes when the middle of each item first takes a tap. */
+function tappableTimes(menu: Locator): Promise<(number | null)[]> {
+  return menu.evaluate((element, stepMs) => {
+    const reveal = element
+      .getAnimations()
+      .find(
+        (animation) =>
+          animation instanceof CSSAnimation &&
+          animation.animationName === "menu-reveal",
+      );
+    const duration = Number(reveal?.effect?.getComputedTiming().duration);
+    if (reveal === undefined || !Number.isFinite(duration)) {
+      throw new Error("the menu is not being uncovered");
+    }
+    reveal.pause();
+    const items = [...element.querySelectorAll("[role=option]")];
+    const times: (number | null)[] = items.map(() => null);
+    for (let ms = 0; ms <= duration; ms += stepMs) {
+      reveal.currentTime = ms;
+      getComputedStyle(element).getPropertyValue("clip-path");
+      items.forEach((item, index) => {
+        const box = item.getBoundingClientRect();
+        const hit = document.elementFromPoint(
+          box.left + box.width / 2,
+          box.top + box.height / 2,
+        );
+        if (times[index] === null && hit !== null && item.contains(hit)) {
+          times[index] = ms;
+        }
+      });
+    }
+    return times;
+  }, REVEAL_STEP_MS);
 }
 
 async function slowReveals(page: Page): Promise<void> {
@@ -378,6 +416,29 @@ test.describe(
         await expect(
           page.getByRole("textbox", { name: "Title" }),
         ).toBeVisible();
+      });
+
+      test("lets every role of the seven-item Role menu be tapped within 250 ms, top first", async ({
+        page,
+      }) => {
+        await openSeries(page);
+        await openMenu(page);
+        await page.getByRole("menuitem", { name: "Edit details" }).click();
+        await page.getByRole("button", { name: "Add a person" }).click();
+        await page.getByRole("combobox", { name: "Role" }).click();
+        const roles = page.getByRole("listbox");
+        await expect(roles).toBeVisible();
+
+        const times = await tappableTimes(roles);
+
+        expect(times).toHaveLength(ROLES);
+        expect(times.every((ms) => ms !== null)).toBe(true);
+        expect(times).toEqual(
+          [...times].sort((one, other) => (one ?? 0) - (other ?? 0)),
+        );
+        expect(
+          Math.max(...times.map((ms) => ms ?? Infinity)),
+        ).toBeLessThanOrEqual(LAST_ROLE_TAPPABLE_MS);
       });
 
       test("fades a tooltip in over fast effects", async ({ page }) => {
