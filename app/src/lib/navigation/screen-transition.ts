@@ -14,6 +14,7 @@ export interface StepTaken {
   readonly isSamePath: boolean;
   readonly isDrawnByGesture: boolean;
   readonly isPassingThrough: boolean;
+  readonly isMadeByApp: boolean;
 }
 
 export interface MotionAllowed {
@@ -40,11 +41,13 @@ export function screenStep({
   isSamePath,
   isDrawnByGesture,
   isPassingThrough,
+  isMadeByApp,
 }: StepTaken): ScreenStep | undefined {
   if (
     isSamePath ||
     isDrawnByGesture ||
     isPassingThrough ||
+    isMadeByApp ||
     !isStackScreen(fromRoute) ||
     !isStackScreen(toRoute)
   ) {

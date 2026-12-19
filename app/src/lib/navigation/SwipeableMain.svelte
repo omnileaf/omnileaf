@@ -36,6 +36,7 @@
     type ScrollPlace,
   } from "./hold-scroll";
   import { isLeavingGuarded } from "./leave-guard";
+  import { isMadeByApp } from "./navigate-to";
   import { followOverlayBack, willOverlayTakeBack } from "./overlay-back";
   import { ScrollMemory } from "./scroll-memory";
   import { focusArrival } from "./page-heading";
@@ -166,6 +167,7 @@
       isSamePath: from.url.pathname === to.url.pathname,
       isDrawnByGesture: androidBack.phase !== "resting",
       isPassingThrough: backGoesUp.isPassingThrough,
+      isMadeByApp: isMadeByApp(to.url),
     });
     if (step === undefined) {
       return;
