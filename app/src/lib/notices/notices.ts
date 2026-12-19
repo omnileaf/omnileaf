@@ -111,6 +111,9 @@ export class Notices {
   readonly #noticesShown = new Map<Notice, Shown>();
   readonly #queuesOneAtATime: boolean;
   readonly #waiting: Notice[] = [];
+  #untilGone: (() => Promise<void> | undefined) | undefined;
+  #leaving = 0;
+  #undoWaiting: UndoOffer | undefined;
   readonly #afterClear = new Set<() => void>();
   #toastBatch = new ToastBatch();
   #undoShown: (Shown & { readonly offer: UndoOffer }) | undefined;
@@ -138,11 +141,21 @@ export class Notices {
   }
 
   get undoOffer(): UndoOffer | undefined {
-    return this.#undoShown?.offer;
+    return this.#undoShown?.offer ?? this.#undoWaiting;
+  }
+
+  /** Where notices show one at a time, the next comes in only once the one going has gone; `untilGone` answers undefined where nothing needs waiting for. */
+  waitForExits(untilGone: () => Promise<void> | undefined): () => void {
+    this.#untilGone = untilGone;
+    return () => {
+      if (this.#untilGone === untilGone) {
+        this.#untilGone = undefined;
+      }
+    };
   }
 
   show(notice: Notice): void {
-    if (this.#queuesOneAtATime && this.#shown.size > 0) {
+    if (this.#queuesOneAtATime && (this.#shown.size > 0 || this.#leaving > 0)) {
       this.#waiting.push(notice);
       return;
     }
@@ -223,6 +236,15 @@ export class Notices {
       return;
     }
     this.#undoShown?.toast.dismiss();
+    if (this.#leaving > 0) {
+      this.#undoWaiting?.commit?.();
+      this.#undoWaiting = offer;
+      return;
+    }
+    this.#presentUndo(offer);
+  }
+
+  #presentUndo(offer: UndoOffer): void {
     const batch = this.#toastBatch;
     const shown = this.#present(
       UndoToast,
@@ -257,6 +279,13 @@ export class Notices {
   }
 
   undo(): void {
+    const waiting =
+      this.#undoShown === undefined ? this.#undoWaiting : undefined;
+    if (waiting !== undefined) {
+      this.#undoWaiting = undefined;
+      waiting.undo();
+      return;
+    }
     const shown = this.#undoShown ?? this.#undoSettling;
     if (shown === undefined) {
       return;
@@ -407,14 +436,44 @@ export class Notices {
     }
   }
 
-  #forget(id: string): void {
-    if (!this.#shown.delete(id)) {
+  #letNextInOnceGone(): void {
+    const gone = this.#queuesOneAtATime ? this.#untilGone?.() : undefined;
+    if (gone === undefined) {
+      if (this.#leaving === 0) {
+        this.#letNextIn();
+      }
+      return;
+    }
+    this.#leaving += 1;
+    const letIn = (): void => {
+      this.#leaving -= 1;
+      if (this.#leaving === 0) {
+        this.#letNextIn();
+      }
+    };
+    void gone.then(letIn, letIn);
+  }
+
+  #letNextIn(): void {
+    const offer = this.#undoWaiting;
+    if (offer !== undefined) {
+      this.#undoWaiting = undefined;
+      this.#presentUndo(offer);
+    }
+    if (this.#shown.size > 0) {
       return;
     }
     const next = this.#waiting.shift();
     if (next !== undefined) {
       this.show(next);
     }
+  }
+
+  #forget(id: string): void {
+    if (!this.#shown.delete(id)) {
+      return;
+    }
+    this.#letNextInOnceGone();
     clearTimeout(this.#lapses.get(id)?.timer);
     this.#lapses.delete(id);
     this.#heldWhileHidden.delete(id);

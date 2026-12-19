@@ -126,28 +126,40 @@ async function pendingUndo(
   };
 }
 
-test.each(["linux", "windows", "android"] as const)(
+async function undoUnderScreenshotMode(
+  platform: "linux" | "windows" | "android",
+) {
+  const { notices, offer, undo, commit, enableMode } =
+    await pendingUndo(platform);
+  await expect
+    .element(page.getByText(PRIVATE_UNDO, { exact: true }))
+    .toBeVisible();
+
+  enableMode();
+
+  expect(document.body.textContent).not.toContain(PRIVATE_UNDO);
+  expect(document.body.textContent).not.toContain(PRIVATE_UNDO_BODY);
+  expect(notices.undoOffer).toBe(offer);
+  await expect
+    .element(page.getByText("Undo is available", { exact: true }))
+    .toBeVisible();
+  await page.getByRole("button", { name: "Undo", exact: true }).click();
+  expect(undo).toHaveBeenCalledOnce();
+  expect(commit).not.toHaveBeenCalled();
+}
+
+test.each(["linux", "windows"] as const)(
   "%s hides private Undo text and still lets the person undo",
   async (platform) => {
-    const { notices, offer, undo, commit, enableMode } =
-      await pendingUndo(platform);
-    await expect
-      .element(page.getByText(PRIVATE_UNDO, { exact: true }))
-      .toBeVisible();
-
-    enableMode();
-
-    expect(document.body.textContent).not.toContain(PRIVATE_UNDO);
-    expect(document.body.textContent).not.toContain(PRIVATE_UNDO_BODY);
-    expect(notices.undoOffer).toBe(offer);
-    await expect
-      .element(page.getByText("Undo is available", { exact: true }))
-      .toBeVisible();
-    await page.getByRole("button", { name: "Undo", exact: true }).click();
-    expect(undo).toHaveBeenCalledOnce();
-    expect(commit).not.toHaveBeenCalled();
+    await undoUnderScreenshotMode(platform);
   },
 );
+
+test("android hides private Undo text, still lets the person undo, then lets in the notice that waited", async () => {
+  await undoUnderScreenshotMode("android");
+
+  await expect.element(page.getByText("Screenshot mode is on")).toBeVisible();
+});
 
 test("commits at the original Undo deadline after Screenshot mode turns on", async () => {
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });

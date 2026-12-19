@@ -144,6 +144,7 @@
   >
     <DrawerContent
       to="main"
+      movesWith="reader"
       onDismiss={onClose}
       height={isOnPhone ? "large" : "fit"}
       ground={isOnPhone ? "grouped" : "plain"}
