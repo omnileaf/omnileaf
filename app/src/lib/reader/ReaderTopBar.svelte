@@ -20,7 +20,6 @@
   import { Button } from "#lib/components/ui/button/index.ts";
   import { ANDROID_HELD_HEADER_CONTROL } from "#lib/components/ui/button/looks.ts";
   import { Tooltip } from "#lib/components/ui/tooltip/index.ts";
-  import { letTooltipsWait } from "#lib/components/ui/tooltip/tooltips-wait.ts";
   import type { Platform } from "#lib/ipc/bindings.ts";
   import { isPointer, usesCommandKey } from "#lib/page/platform.ts";
   import { UNDER_ANDROID_READER_BAR } from "#lib/page/top-bar.ts";
@@ -73,7 +72,6 @@
     onJump,
     onSettings,
     onFullScreen,
-    areTooltipsWaiting = false,
   }: {
     seriesHref: ResolvedPathname;
     backHref: ResolvedPathname;
@@ -97,7 +95,6 @@
     onJump: (() => void) | undefined;
     onSettings: () => void;
     onFullScreen: () => void;
-    areTooltipsWaiting?: boolean;
   } = $props();
 
   const JUMP_ICON_SIZE = 12;
@@ -105,8 +102,6 @@
   const chrome = getReaderChrome();
   const isOnPhone = $derived(chrome.isOnPhone);
   const floats = $derived(chrome.floats);
-
-  letTooltipsWait(() => isOnPhone && areTooltipsWaiting);
   const jumpLook = $derived(jumpTriggerLook(platform, chrome.width));
   const commandButton = $derived(readerCommandButton(platform, chrome.width));
   const iconSize = $derived(readerIconSize(platform));

@@ -7,7 +7,7 @@
   import { currentPlatform, phoneOf } from "#lib/page/platform.ts";
   import { gapInsideSafeArea, type ScreenEdges } from "#lib/page/safe-area.ts";
 
-  import { tooltipsWaiting } from "./tooltips-wait.ts";
+  import { areTooltipsShared } from "./shared-tooltips.ts";
 
   const TOOLTIP_KEY = `bg-tooltip-key text-on-tooltip-key ${WINDOWS_PLAIN_KEY}`;
   const TRIGGER_GAP_PX = 4;
@@ -20,9 +20,6 @@
   >[0];
   type PointerEvent = Parameters<
     NonNullable<TooltipPrimitive.TriggerProps["onpointerdown"]>
-  >[0];
-  type FocusEvent = Parameters<
-    NonNullable<TooltipPrimitive.TriggerProps["onfocus"]>
   >[0];
 
   let {
@@ -38,8 +35,6 @@
     onpointerup,
     onpointercancel,
     onpointerleave,
-    child,
-    children,
     ...restProps
   }: TooltipPrimitive.TriggerProps & {
     label: string | undefined;
@@ -58,17 +53,17 @@
       : undefined,
   );
 
-  const isWaiting = tooltipsWaiting();
+  const isShared = areTooltipsShared();
   const longPress = new LongPress();
   let open = $state(false);
   let isPointerDown = $state(false);
   let screenEdgeGap = $state<ScreenEdges | number>(SCREEN_EDGE_GAP_PX);
-  let isFocusedWhileWaiting = false;
-  let refocusesOnMount = $state(false);
+  let isLabelMade = $state(!isShared);
 
   $effect.pre(() => {
     if (open) {
       screenEdgeGap = gapInsideSafeArea(SCREEN_EDGE_GAP_PX);
+      isLabelMade = true;
     }
   });
 
@@ -89,25 +84,6 @@
     longPress.released();
   }
 
-  function lift(event: PointerEvent): void {
-    if (longPress.wasHeld) {
-      event.preventDefault();
-    } else {
-      onpointerup?.(event);
-    }
-    release();
-  }
-
-  function cancel(event: PointerEvent): void {
-    onpointercancel?.(event);
-    release();
-  }
-
-  function leave(event: PointerEvent): void {
-    onpointerleave?.(event);
-    release();
-  }
-
   function click(event: ClickEvent): void {
     longPress.clicked(event);
     if (!event.defaultPrevented) {
@@ -115,65 +91,35 @@
     }
   }
 
-  const waitingProps = $derived({
-    ...restProps,
-    "data-pointer-down": isPointerDown ? "" : undefined,
-    onpointerdown: press,
-    onpointerup: lift,
-    onpointercancel: cancel,
-    onpointerleave: leave,
-    onclick: click,
-    onfocus: (event: FocusEvent) => {
-      isFocusedWhileWaiting = true;
-      restProps.onfocus?.(event);
-    },
-    onblur: (event: FocusEvent) => {
-      isFocusedWhileWaiting = false;
-      restProps.onblur?.(event);
-    },
-  });
-
-  $effect.pre(() => {
-    if (!isWaiting()) {
-      refocusesOnMount = isFocusedWhileWaiting;
-    }
-  });
-
-  $effect(() => {
-    if (!refocusesOnMount || ref === null) {
-      return;
-    }
-    refocusesOnMount = false;
-    const focused = document.activeElement;
-    if (focused === null || focused === document.body) {
-      ref.focus({ focusVisible: true });
-    }
-  });
-
   $effect(() => release);
 </script>
 
-{#if isWaiting()}
-  {#if child === undefined}
-    <button {...waitingProps}>{@render children?.()}</button>
-  {:else}
-    {@render child({ props: waitingProps })}
-  {/if}
-{:else}
-  <TooltipPrimitive.Provider ignoreNonKeyboardFocus>
-    <TooltipPrimitive.Root bind:open disabled={label === undefined}>
-      <TooltipPrimitive.Trigger
-        bind:ref
-        {...restProps}
-        {...child === undefined ? {} : { child }}
-        {...children === undefined ? {} : { children }}
-        data-pointer-down={isPointerDown ? "" : undefined}
-        onpointerdown={press}
-        onpointerup={lift}
-        onpointercancel={cancel}
-        onpointerleave={leave}
-        onclick={click}
-      />
+{#snippet tooltip()}
+  <TooltipPrimitive.Root bind:open disabled={label === undefined}>
+    <TooltipPrimitive.Trigger
+      bind:ref
+      {...restProps}
+      data-pointer-down={isPointerDown ? "" : undefined}
+      onpointerdown={press}
+      onpointerup={(event) => {
+        if (longPress.wasHeld) {
+          event.preventDefault();
+        } else {
+          onpointerup?.(event);
+        }
+        release();
+      }}
+      onpointercancel={(event) => {
+        onpointercancel?.(event);
+        release();
+      }}
+      onpointerleave={(event) => {
+        onpointerleave?.(event);
+        release();
+      }}
+      onclick={click}
+    />
+    {#if isLabelMade}
       <TooltipPrimitive.Portal>
         <TooltipPrimitive.Content
           aria-hidden="true"
@@ -195,6 +141,14 @@
           />
         </TooltipPrimitive.Content>
       </TooltipPrimitive.Portal>
-    </TooltipPrimitive.Root>
+    {/if}
+  </TooltipPrimitive.Root>
+{/snippet}
+
+{#if isShared}
+  {@render tooltip()}
+{:else}
+  <TooltipPrimitive.Provider ignoreNonKeyboardFocus>
+    {@render tooltip()}
   </TooltipPrimitive.Provider>
 {/if}

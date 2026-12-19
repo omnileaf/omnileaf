@@ -103,6 +103,7 @@
     tapZonesFor,
   } from "#lib/reader/tap-zones.ts";
   import ReaderPanel from "#lib/reader/ReaderPanel.svelte";
+  import SharedTooltips from "#lib/components/ui/tooltip/SharedTooltips.svelte";
   import ReaderTopBar from "#lib/reader/ReaderTopBar.svelte";
   import { edgeToEdgeBarFill } from "#lib/reader/reader-bar.ts";
   import {
@@ -239,8 +240,7 @@
   let hasShownUpNext = $state(false);
   let isHoldFromAnotherBook = untrack(() => isPagedInto);
   const controls = new ReaderControls(CONTROLS_HIDE_AFTER_MS);
-  let hasOpened = $state(false);
-  let areTooltipsUp = $state(false);
+  let hasOpened = false;
   const skipUpNext = getSkipUpNextSetting();
   const notices = getNotices();
   const chrome = untrack(() => new ReaderChrome(platform));
@@ -1546,22 +1546,6 @@
     );
   }
 
-  $effect(() => {
-    if (areTooltipsUp || !hasOpened || !controls.isShown) {
-      return;
-    }
-    let waiting: ReturnType<typeof setTimeout> | undefined;
-    const frame = requestAnimationFrame(() => {
-      waiting = setTimeout(() => {
-        areTooltipsUp = true;
-      });
-    });
-    return () => {
-      cancelAnimationFrame(frame);
-      clearTimeout(waiting);
-    };
-  });
-
   onMount(() => {
     if (isGuideDue || isPagedInto || hidesControlsUnderStripFound) {
       controls.hide();
@@ -1950,53 +1934,54 @@
         ]}
         {...controlEvents}
       >
-        <ReaderTopBar
-          {seriesHref}
-          backHref={wayBack.href}
-          backLabel={wayBack.label}
-          isBackToSeries={wayBack.isSeries}
-          onBack={() => {
-            void leaveReader();
-          }}
-          isInLibrary={book.isInLibrary}
-          {platform}
-          seriesTitle={named.seriesTitle}
-          bookTitle={named.title}
-          {pageNumber}
-          {pageCount}
-          quickSettings={isStrip ? undefined : quickSettings}
-          {more}
-          {isSettingsOpen}
-          {areShortcutsOpen}
-          bookmark={bookmarks === null
-            ? null
-            : {
-                label:
-                  spread.length > 1
-                    ? m.reader_bookmark_pages()
-                    : m.reader_bookmark(),
-                isPressed: isBookmarked,
-              }}
-          {isJumpOpen}
-          onJump={book.isInLibrary
-            ? () => {
-                act("jump");
-              }
-            : undefined}
-          onBookmark={() => {
-            void toggleBookmark();
-          }}
-          onShortcuts={() => {
-            act("shortcuts");
-          }}
-          onSettings={() => {
-            openSettings(!isSettingsOpen);
-          }}
-          onFullScreen={() => {
-            act("fullScreen");
-          }}
-          areTooltipsWaiting={!areTooltipsUp}
-        />
+        <SharedTooltips isShared={platform === "android"}>
+          <ReaderTopBar
+            {seriesHref}
+            backHref={wayBack.href}
+            backLabel={wayBack.label}
+            isBackToSeries={wayBack.isSeries}
+            onBack={() => {
+              void leaveReader();
+            }}
+            isInLibrary={book.isInLibrary}
+            {platform}
+            seriesTitle={named.seriesTitle}
+            bookTitle={named.title}
+            {pageNumber}
+            {pageCount}
+            quickSettings={isStrip ? undefined : quickSettings}
+            {more}
+            {isSettingsOpen}
+            {areShortcutsOpen}
+            bookmark={bookmarks === null
+              ? null
+              : {
+                  label:
+                    spread.length > 1
+                      ? m.reader_bookmark_pages()
+                      : m.reader_bookmark(),
+                  isPressed: isBookmarked,
+                }}
+            {isJumpOpen}
+            onJump={book.isInLibrary
+              ? () => {
+                  act("jump");
+                }
+              : undefined}
+            onBookmark={() => {
+              void toggleBookmark();
+            }}
+            onShortcuts={() => {
+              act("shortcuts");
+            }}
+            onSettings={() => {
+              openSettings(!isSettingsOpen);
+            }}
+            onFullScreen={() => {
+              act("fullScreen");
+            }}
+          />
+        </SharedTooltips>
       </header>
       {#if autoScroll !== "off" && !controls.isShown}
         <AutoScrollBar

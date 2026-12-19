@@ -1226,27 +1226,32 @@ test.describe("the controls still to come", () => {
     });
   }
 
-  test("keeps the top bar's buttons as they are while the first page draws, off a phone", async ({
+  test("keeps the top bar's buttons as they are while the first page draws", async ({
     page,
-    platform,
   }) => {
-    test.skip(
-      (platform === "android" || platform === "ios") &&
-        viewportOf(page).width < MEDIUM_MIN_WIDTH,
-      "a phone mounts the bar's tooltips once the page is drawn",
-    );
-    await openBook(page);
-    const isFirstBookmarkKept = await page.evaluateHandle(() => {
-      const first = document.querySelector(
-        "main > header [aria-label='Bookmark this page']",
-      );
-      return () => first?.isConnected === true;
+    await page.addInitScript(() => {
+      const seen = { first: null as Element | null };
+      Object.assign(window, { firstBookmark: seen });
+      new MutationObserver((_changes, observer) => {
+        seen.first = document.querySelector(
+          "main > header [aria-label='Bookmark this page']",
+        );
+        if (seen.first !== null) {
+          observer.disconnect();
+        }
+      }).observe(document, { childList: true, subtree: true });
     });
+    await openBook(page);
 
     await expect(shownPage(page, 1)).toBeVisible();
     await framesPassed(page);
 
-    expect(await isFirstBookmarkKept.evaluate((isKept) => isKept())).toBe(true);
+    const isFirstKept = await page.evaluate(
+      () =>
+        (window as { firstBookmark?: { first: Element | null } }).firstBookmark
+          ?.first?.isConnected,
+    );
+    expect(isFirstKept).toBe(true);
   });
 
   test("puts keyboard shortcuts and the bookmark in the top bar, before full screen", async ({

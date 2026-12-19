@@ -783,6 +783,73 @@ test.describe("the reader's bars on a phone", { tag: "@native" }, () => {
     await page.mouse.up();
   });
 
+  test("keeps the top bar's buttons as they are while the first page draws on a phone", async ({
+    page,
+  }) => {
+    await page.addInitScript(() => {
+      const seen = { first: null as Element | null };
+      Object.assign(window, { firstBack: seen });
+      new MutationObserver((_changes, observer) => {
+        seen.first = document.querySelector("main > header a[href]");
+        if (seen.first !== null) {
+          observer.disconnect();
+        }
+      }).observe(document, { childList: true, subtree: true });
+    });
+    await openBook(page);
+
+    await expect(
+      page.getByRole("img", { name: "Page 1", exact: true }),
+    ).toBeVisible();
+    await framesPassed(page);
+
+    const isFirstKept = await page.evaluate(
+      () =>
+        (window as { firstBack?: { first: Element | null } }).firstBack?.first
+          ?.isConnected,
+    );
+    expect(isFirstKept).toBe(true);
+  });
+
+  test("goes back on a tap of the way back that began before the first page was drawn", async ({
+    page,
+    platform,
+  }) => {
+    if (platform !== "android") {
+      test.skip();
+      return;
+    }
+    await page.addInitScript(() => {
+      localStorage.setItem("omnileaf.longPress", "long");
+    });
+    let letPagesThrough = (): void => undefined;
+    const pagesHeld = new Promise<void>((resolve) => {
+      letPagesThrough = resolve;
+    });
+    await servePages(page, () => pagesHeld);
+    await page.goto(`/read/${BOOK_ID}`);
+    const box = await boxOf(
+      topBar(page).getByRole("link", { name: BACK_TO_SERIES }),
+    );
+    const session = await page.context().newCDPSession(page);
+    await session.send("Input.dispatchTouchEvent", {
+      type: "touchStart",
+      touchPoints: [{ x: box.x + box.width / 2, y: box.y + box.height / 2 }],
+    });
+
+    letPagesThrough();
+    await expect(
+      page.getByRole("img", { name: "Page 1", exact: true }),
+    ).toBeVisible();
+    await framesPassed(page);
+    await session.send("Input.dispatchTouchEvent", {
+      type: "touchEnd",
+      touchPoints: [],
+    });
+
+    await expect(page).toHaveURL(new RegExp(`/series/${BOOK_SERIES_ID}$`));
+  });
+
   test("names Android's coming-soon bar action in a tooltip once a finger is held on it", async ({
     page,
     platform,
