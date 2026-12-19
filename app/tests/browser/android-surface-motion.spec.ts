@@ -586,6 +586,34 @@ test.describe(
         });
       });
 
+      test("folds a confirm dialog back up over 150 ms on emphasized accelerate, its scrim keeping pace", async ({
+        page,
+      }) => {
+        await openSeries(page);
+        const dialog = await openDiscard(page);
+        await settle(dialog);
+        await forgetStarted(page);
+
+        await page.getByRole("button", { name: "Keep editing" }).click();
+
+        await expect(dialog).toHaveCount(0);
+        const folding = await startedOn(page, "alertdialog");
+        const scrims = await startedOn(page, "scrim");
+        expect(
+          folding.map(({ property, ms, easing }) => [property, ms, easing]),
+        ).toEqual([
+          ["clip-path", 150, ACCELERATE],
+          ["opacity", 150, ACCELERATE],
+          ["transform", 150, ACCELERATE],
+        ]);
+        expect(folding.at(-1)?.to).toBe("translateY(-22px) scaleY(0.9)");
+        expect(scrims.at(-1)).toMatchObject({
+          property: "opacity",
+          ms: 150,
+          easing: ACCELERATE,
+        });
+      });
+
       test("raises a sheet on emphasized decelerate over 400 ms with its scrim, and lowers both on emphasized accelerate over 300 ms", async ({
         page,
       }) => {

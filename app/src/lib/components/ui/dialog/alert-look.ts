@@ -134,7 +134,7 @@ const ANDROID_TEXT_BUTTON =
 const ANDROID_LOOK: AlertLook = {
   ...TODAYS_ALERT_LOOK,
   scrim:
-    "max-medium:bg-native-scrim max-medium:motion-sheets:duration-flyout max-medium:motion-sheets:ease-emphasized-decelerate max-medium:motion-sheets:closed:ease-flyout max-medium:fade-when-reduced",
+    "max-medium:bg-native-scrim max-medium:motion-sheets:duration-flyout max-medium:motion-sheets:ease-emphasized-decelerate max-medium:motion-sheets:closed:duration-menu-close max-medium:motion-sheets:closed:ease-emphasized-accelerate max-medium:fade-when-reduced",
   surface:
     "max-medium:fade-when-reduced max-medium:gap-none max-medium:rounded-native-dialog max-medium:border-none max-medium:p-xl max-medium:inline-max max-medium:min-inline-android-dialog max-medium:max-inline-android-dialog-limit",
   badge: "max-medium:hidden",
