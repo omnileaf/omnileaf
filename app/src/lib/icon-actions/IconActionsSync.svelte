@@ -2,8 +2,8 @@
   import { Channel } from "@tauri-apps/api/core";
   import { onMount, tick } from "svelte";
 
-  import { goto } from "$app/navigation";
   import { lastUnfinishedBookPage } from "#lib/history/last-book.ts";
+  import { navigateByItself } from "#lib/navigation/navigate-to.ts";
   import { commands, type IconAction } from "#lib/ipc/bindings.ts";
   import { getScreenshotMode } from "#lib/screenshot-mode/screenshot-mode.svelte.ts";
 
@@ -20,7 +20,7 @@
         screenshotMode.toggle();
       },
       lastUnfinishedBookPage,
-      open: (page) => goto(page),
+      open: (page) => navigateByItself(page),
     });
   }
 

@@ -25,6 +25,15 @@ export const NATIVE_TOP_BAR = {
   lift: "-mbs-native-top-bar-lift",
 };
 
+const PERCENT = 100;
+
+export function partlyFilledBar(shown: number): string | undefined {
+  if (shown <= 0 || shown >= 1) {
+    return undefined;
+  }
+  return `color-mix(in srgb, var(--native-color-top-bar-scrolled) ${String(shown * PERCENT)}%, transparent)`;
+}
+
 export const ANDROID_BAR_TITLE_INSET = "ps-xs pe-sm";
 
 const BAR_UNDER_ARROW_PX = 12;

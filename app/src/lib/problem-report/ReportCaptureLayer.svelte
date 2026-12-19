@@ -10,7 +10,7 @@
   import { resolve } from "$app/paths";
   import { events, type Platform } from "#lib/ipc/bindings.ts";
   import { countCommandsIn } from "#lib/ipc/ipc-activity.ts";
-  import { navigateTo } from "#lib/navigation/navigate-to.ts";
+  import { navigateByItself } from "#lib/navigation/navigate-to.ts";
   import { ownExcursions } from "#lib/page/own-excursions.ts";
   import { getNotices } from "#lib/notices/notices.ts";
   import { m } from "#lib/paraglide/messages.js";
@@ -50,13 +50,13 @@
           events.libraryChanged.listen(() => {
             heard();
           }),
-        goTo: (path) => navigateTo(path),
+        goTo: (path) => navigateByItself(path),
         isOwnScreenOpen: () => ownExcursions.isOpen,
         goToReport: async () => {
-          await navigateTo(resolve("/(app)/settings/about"), {
+          await navigateByItself(resolve("/(app)/settings/about"), {
             replace: true,
           });
-          await navigateTo(resolve("/(app)/settings/about/report"));
+          await navigateByItself(resolve("/(app)/settings/about/report"));
         },
         sayRefused: (refusal) => {
           notices.show({

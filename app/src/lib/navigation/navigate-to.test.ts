@@ -23,7 +23,9 @@ vi.mock("$app/navigation", () => ({
 }));
 
 import {
+  isMadeByApp,
   navigateAcrossOverlays,
+  navigateByItself,
   navigateTo,
   navigationStartedTo,
   optionsOfLinkClick,
@@ -75,6 +77,7 @@ test("lets a before-navigate hook find a navigation's options while SvelteKit st
       href: target.href,
       options: { state: { libraryTag: "Sea" } },
       isAcrossOverlays: false,
+      isMadeByApp: false,
     },
   ]);
   expect(navigationStartedTo(target)).toBeUndefined();
@@ -102,6 +105,20 @@ test("marks a navigation that must go through overlays", async () => {
   await navigateAcrossOverlays("/history");
 
   expect(found).toEqual([true]);
+});
+
+test("tells a page the app opened by itself from one the person stepped to", async () => {
+  const target = new URL("/settings/about/report", location.href);
+  const found: boolean[] = [];
+  kit.whileStarting = () => {
+    found.push(isMadeByApp(target));
+  };
+
+  await navigateByItself("/settings/about/report");
+  await navigateTo("/settings/about/report");
+
+  expect(found).toEqual([true, false]);
+  expect(isMadeByApp(target)).toBe(false);
 });
 
 test("reads a link's replace and reset options from its own attributes", () => {

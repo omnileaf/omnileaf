@@ -1,8 +1,8 @@
-import { goto } from "$app/navigation";
 import type { ResolvedPathname } from "$app/types";
 import { commands, type Platform } from "#lib/ipc/bindings.ts";
 
 import { resolvedPathOf } from "./app-path";
+import { navigateByItself } from "./navigate-to";
 
 type AskForSavedRoute = typeof commands.savedRoute;
 
@@ -16,7 +16,7 @@ interface OpeningSteps {
 }
 
 const LIVE_STEPS: OpeningSteps = {
-  open: goto,
+  open: (page) => navigateByItself(page),
   tell: () => commands.openingPageShown(),
 };
 
