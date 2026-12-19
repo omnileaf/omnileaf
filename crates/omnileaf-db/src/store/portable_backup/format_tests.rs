@@ -7,8 +7,10 @@ use super::{
     v2::{
         self,
         limits::{
-            MOST_APP_VERSION_BYTES, MOST_DECOMPRESSED_BYTES, MOST_DEVICE_BYTES, MOST_LISTED_NAMES,
-            MOST_NAMES_IN_EDITS, MOST_SUMMARY_BYTES,
+            MOST_APP_VERSION_BYTES, MOST_BOOKMARKS, MOST_CATEGORIES, MOST_DECOMPRESSED_BYTES,
+            MOST_DEVICE_BYTES, MOST_FOLDERS, MOST_HIDDEN_FROM_HISTORY, MOST_LISTED_NAMES,
+            MOST_MEMBERS, MOST_NAMES_IN_EDITS, MOST_READING, MOST_REMOVED_BOOKS, MOST_SERIES_EDITS,
+            MOST_SESSIONS, MOST_SUMMARY_BYTES, MOST_TAGS,
         },
         test_stream,
     },
@@ -1103,6 +1105,164 @@ fn refuses_an_empty_or_unclean_name_wherever_it_is_read() {
             );
         }
     }
+}
+
+/// Builds the file that costs a reader the most memory while passing every limit: the records that cost the most memory per byte at their count limits, then bookmarks and members filling what the budget leaves.
+#[expect(
+    clippy::too_many_lines,
+    reason = "every record kind's body, count and order sit in one place to check against the limits"
+)]
+fn costliest_file() -> (Vec<u8>, RecordCounts, u64) {
+    let template = *series(0).as_bytes();
+    let id = |space: u8, number: u32| {
+        let mut bytes = template;
+        bytes[0..4].copy_from_slice(&number.to_be_bytes());
+        bytes[4] = space;
+        bytes
+    };
+    let count = |most: usize| u32::try_from(most).unwrap();
+    let length =
+        |kind: u8, body: &[u8]| u64::try_from(test_stream::record_length(kind, body)).unwrap();
+    let mut header = header(
+        &making(false),
+        ProfileId::default_profile(),
+        &LibraryData::default(),
+    );
+    header.counts = None;
+    let header = test_stream::header_body(&header);
+    let reading = |number: u32| [&id(1, number)[..], &[1, 1, 2]].concat();
+    let session = |number: u32| {
+        [
+            &id(1, number % count(MOST_READING))[..],
+            &[0, 0, 0, 1, 0, 1],
+        ]
+        .concat()
+    };
+    let hidden = |number: u32| [&id(1, number)[..], &[0]].concat();
+    let category = |number: u32| [&id(2, number)[..], &[0, 1, b'c']].concat();
+    let people_per_edit = MOST_NAMES_IN_EDITS / MOST_SERIES_EDITS;
+    let mut edit_body = vec![1 << 2];
+    test_stream::put_count(&mut edit_body, people_per_edit);
+    for person in 0..people_per_edit {
+        test_stream::put_text(&mut edit_body, &format!("{person:x}"));
+        edit_body.extend([8, 0, 1, 2, 3, 4, 5, 6, 7]);
+    }
+    let edit = |number: u32| [&id(4, number)[..], &edit_body].concat();
+    let bookmark = |number: u32| {
+        [
+            &id(1, number % count(MOST_READING))[..],
+            &test_stream::varint(u64::from(number / count(MOST_READING))),
+        ]
+        .concat()
+    };
+    let category_member =
+        |number: u32| [id(4, number / 2), id(2, number % count(MOST_CATEGORIES))].concat();
+    let tag_member = |number: u32| [id(4, number / 2), id(3, number % count(MOST_TAGS))].concat();
+    let removed = |number: u32| id(5, number).to_vec();
+    let folder = |_: u32| vec![1, 1, b'f', 0];
+    let preferences = vec![0, 0, 0, 0, 0];
+    let fixed = length(0x01, &header)
+        + u64::from(count(MOST_READING)) * length(0x10, &reading(0))
+        + u64::from(count(MOST_SESSIONS)) * length(0x20, &session(0))
+        + u64::from(count(MOST_HIDDEN_FROM_HISTORY)) * length(0x21, &hidden(0))
+        + u64::from(count(MOST_CATEGORIES)) * length(0x30, &category(0))
+        + u64::from(count(MOST_TAGS)) * 18
+        + u64::from(count(MOST_SERIES_EDITS)) * length(0x34, &edit(0))
+        + length(0x50, &preferences)
+        + 64;
+    let mut room = MOST_DECOMPRESSED_BYTES - fixed;
+    let mut fill = |most: usize, each: u64| {
+        let fitting = u32::try_from((room / each).min(u64::try_from(most).unwrap())).unwrap();
+        room -= u64::from(fitting) * each;
+        fitting
+    };
+    let bookmarks = fill(MOST_BOOKMARKS, length(0x11, &bookmark(0)));
+    let category_members = fill(MOST_MEMBERS, length(0x32, &category_member(0)));
+    let tag_members = fill(MOST_MEMBERS, length(0x33, &tag_member(0)));
+    let removed_books = fill(MOST_REMOVED_BOOKS, length(0x40, &removed(0)));
+    let folders = fill(MOST_FOLDERS, length(0x41, &folder(0)));
+    let tags = u64::from(count(MOST_TAGS));
+    let tag_name_length = usize::try_from((room / tags).saturating_sub(3).clamp(1, 4_096)).unwrap();
+    let tag_name = "t".repeat(tag_name_length);
+    let tag = |number: u32| {
+        let mut body = id(3, number).to_vec();
+        test_stream::put_text(&mut body, &tag_name);
+        body
+    };
+    let counts = RecordCounts {
+        reading: count(MOST_READING),
+        bookmarks,
+        sessions: count(MOST_SESSIONS),
+        hidden_from_history: count(MOST_HIDDEN_FROM_HISTORY),
+        categories: count(MOST_CATEGORIES),
+        tags: count(MOST_TAGS),
+        category_members,
+        tag_members,
+        series_edits: count(MOST_SERIES_EDITS),
+        removed_books,
+        folders,
+        ..RecordCounts::default()
+    };
+    let decompressed: u64 = fixed - u64::from(count(MOST_TAGS)) * 18
+        + tags * length(0x31, &tag(0))
+        + u64::from(bookmarks) * length(0x11, &bookmark(0))
+        + u64::from(category_members) * length(0x32, &category_member(0))
+        + u64::from(tag_members) * length(0x33, &tag_member(0))
+        + u64::from(removed_books) * length(0x40, &removed(0))
+        + u64::from(folders) * length(0x41, &folder(0));
+    assert!(decompressed <= MOST_DECOMPRESSED_BYTES, "{decompressed}");
+    let records = std::iter::once((0x01, header))
+        .chain((0..counts.reading).map(|number| (0x10, reading(number))))
+        .chain((0..bookmarks).map(|number| (0x11, bookmark(number))))
+        .chain((0..counts.sessions).map(|number| (0x20, session(number))))
+        .chain((0..counts.hidden_from_history).map(|number| (0x21, hidden(number))))
+        .chain((0..counts.categories).map(|number| (0x30, category(number))))
+        .chain((0..counts.tags).map(|number| (0x31, tag(number))))
+        .chain((0..category_members).map(|number| (0x32, category_member(number))))
+        .chain((0..tag_members).map(|number| (0x33, tag_member(number))))
+        .chain((0..counts.series_edits).map(|number| (0x34, edit(number))))
+        .chain((0..removed_books).map(|number| (0x40, removed(number))))
+        .chain((0..folders).map(|number| (0x41, folder(number))))
+        .chain(std::iter::once((0x50, preferences)));
+    (test_stream::file_of_records(records), counts, decompressed)
+}
+
+/// Peak resident memory since it was last reset, in bytes, which Linux keeps per process.
+#[cfg(target_os = "linux")]
+fn peak_memory() -> u64 {
+    let status = std::fs::read_to_string("/proc/self/status").unwrap();
+    let kib: u64 = status
+        .lines()
+        .find_map(|line| line.strip_prefix("VmHWM:"))
+        .and_then(|value| value.trim().trim_end_matches("kB").trim().parse().ok())
+        .unwrap();
+    kib * 1024
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+#[ignore = "measures the peak memory of reading the costliest file format 2 allows; run alone in release"]
+#[expect(
+    clippy::print_stderr,
+    reason = "the measurement is the result a person reads"
+)]
+fn reading_the_costliest_file_stays_well_under_a_gigabyte() {
+    let (file, counts, decompressed) = costliest_file();
+    std::fs::write("/proc/self/clear_refs", "5").unwrap();
+    let before = peak_memory();
+
+    let backup = PortableBackup::parse(&file).unwrap();
+    let summary = backup.summary();
+
+    let peak = peak_memory();
+    assert_eq!(summary.counts.books, counts.reading);
+    eprintln!(
+        "file {} bytes, {decompressed} decompressed, {counts:?}; peak {} MiB before reading, {} MiB while reading and previewing",
+        file.len(),
+        before / (1024 * 1024),
+        peak / (1024 * 1024)
+    );
+    assert!(peak < 1024 * 1024 * 1024, "{peak}");
 }
 
 const MAGIC_LENGTH: usize = 16;

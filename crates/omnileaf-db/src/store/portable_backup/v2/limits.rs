@@ -16,11 +16,11 @@ pub(in crate::store::portable_backup) const DESKTOP_COVERS_PER_ROW: RangeInclusi
 
 pub(in crate::store::portable_backup) const MOST_READING: usize = 1_000_000;
 pub(in crate::store::portable_backup) const MOST_BOOKMARKS: usize = 1_000_000;
-pub(in crate::store::portable_backup) const MOST_SESSIONS: usize = 4_000_000;
+pub(in crate::store::portable_backup) const MOST_SESSIONS: usize = 2_000_000;
 pub(in crate::store::portable_backup) const MOST_HIDDEN_FROM_HISTORY: usize = 1_000_000;
 pub(in crate::store::portable_backup) const MOST_CATEGORIES: usize = 10_000;
 pub(in crate::store::portable_backup) const MOST_TAGS: usize = 100_000;
-pub(in crate::store::portable_backup) const MOST_MEMBERS: usize = 2_000_000;
+pub(in crate::store::portable_backup) const MOST_MEMBERS: usize = 1_000_000;
 pub(in crate::store::portable_backup) const MOST_SERIES_EDITS: usize = 100_000;
 pub(in crate::store::portable_backup) const MOST_REMOVED_BOOKS: usize = 1_000_000;
 pub(in crate::store::portable_backup) const MOST_FOLDERS: usize = 1_000;
@@ -105,7 +105,7 @@ mod tests {
             ],
             [
                 4_096, 262_144, 1_024, 8, 10_002, 1_024, 255, 64, 128, 1_000_000, 1_000_000,
-                4_000_000, 1_000_000, 10_000, 100_000, 2_000_000, 100_000, 1_000_000, 1_000,
+                2_000_000, 1_000_000, 10_000, 100_000, 1_000_000, 100_000, 1_000_000, 1_000,
                 9_437_184,
             ]
         );

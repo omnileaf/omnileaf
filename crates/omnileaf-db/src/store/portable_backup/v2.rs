@@ -548,6 +548,12 @@ pub(super) mod test_stream {
         super::wire::put_text(out, text);
     }
 
+    pub(in super::super) fn varint(value: u64) -> Vec<u8> {
+        let mut out = Vec::new();
+        put_varint(&mut out, value);
+        out
+    }
+
     pub(in super::super) fn put_count(out: &mut Vec<u8>, count: usize) {
         put_varint(out, count as u64);
     }
