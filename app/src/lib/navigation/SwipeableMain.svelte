@@ -140,7 +140,7 @@
       scrollMemory.leave(from.url, placeOf(swiped.element, to?.url));
     }
     if (isIos || isAndroid) {
-      previousScreens.keep(page.url.pathname, swiped.element);
+      previousScreens.keepAfterThisTask(page.url.pathname, swiped.element);
     }
   });
 
@@ -186,6 +186,7 @@
   }
 
   onNavigate((navigation) => {
+    previousScreens.takeWaiting();
     const { type, from } = navigation;
     androidBack.navigationGoesAhead(
       type === "popstate" && from !== null
