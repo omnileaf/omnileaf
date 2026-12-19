@@ -480,6 +480,12 @@ pub(super) mod test_stream {
         encoder.finish().unwrap()
     }
 
+    pub(in super::super) fn header_body(header: &super::BackupHeader) -> Vec<u8> {
+        let mut body = Vec::new();
+        super::records::put_header(&mut body, header);
+        body
+    }
+
     pub(in super::super) fn put_text_of_length(out: &mut Vec<u8>, length: usize) {
         put_varint(out, length as u64);
         out.resize(out.len() + length, b'a');

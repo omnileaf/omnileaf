@@ -6,7 +6,9 @@ use super::{
     sample::{BOOKS_PER_SERIES, book, invented_library, seed_catalogue, series},
     v2::{
         self,
-        limits::{MOST_DECOMPRESSED_BYTES, MOST_SUMMARY_BYTES},
+        limits::{
+            MOST_APP_VERSION_BYTES, MOST_DECOMPRESSED_BYTES, MOST_DEVICE_BYTES, MOST_SUMMARY_BYTES,
+        },
         test_stream,
     },
     *,
@@ -640,6 +642,96 @@ fn zstd_with_size(records: &[u8]) -> Vec<u8> {
     file.truncate(MAGIC_LENGTH + 3);
     file.extend(zstd::bulk::compress(records, 3).unwrap());
     file
+}
+
+#[test]
+fn refuses_header_text_a_writer_would_have_cleaned_and_values_out_of_range() {
+    let bytes = written(&invented_library(2), true);
+    let mut bodies = test_stream::bodies(&test_stream::records_of(&bytes));
+    let header = PortableBackup::parse(&bytes).unwrap().header.unwrap();
+    let file_with = |bodies: &[(u8, Vec<u8>)]| test_stream::file_of(&test_stream::sealed(bodies));
+
+    for (case, changed) in [
+        (
+            "a bidi control in the device",
+            BackupHeader {
+                device: "Sample\u{202E}Phone".into(),
+                ..header.clone()
+            },
+        ),
+        (
+            "a line break in the device",
+            BackupHeader {
+                device: "Sample\nPhone".into(),
+                ..header.clone()
+            },
+        ),
+        (
+            "a padded device",
+            BackupHeader {
+                device: " Sample Phone".into(),
+                ..header.clone()
+            },
+        ),
+        (
+            "a device past its limit",
+            BackupHeader {
+                device: "a".repeat(MOST_DEVICE_BYTES + 1),
+                ..header.clone()
+            },
+        ),
+        (
+            "a control character in the app version",
+            BackupHeader {
+                app_version: "0.1\u{7}".into(),
+                ..header.clone()
+            },
+        ),
+        (
+            "an app version past its limit",
+            BackupHeader {
+                app_version: "1".repeat(MOST_APP_VERSION_BYTES + 1),
+                ..header.clone()
+            },
+        ),
+        (
+            "an offset past 18 hours",
+            BackupHeader {
+                utc_offset_minutes: 1_081,
+                ..header.clone()
+            },
+        ),
+        (
+            "a time past what the library stores",
+            BackupHeader {
+                made_at_ms: u64::MAX,
+                ..header.clone()
+            },
+        ),
+    ] {
+        bodies[0].1 = test_stream::header_body(&changed);
+        assert_refused(&file_with(&bodies), is_damaged, case);
+    }
+    bodies[0].1 = test_stream::header_body(&header);
+    assert!(PortableBackup::parse(&file_with(&bodies)).is_ok());
+}
+
+#[test]
+fn writes_the_header_text_it_was_given_cleaned_and_cut_to_its_limits() {
+    let data = invented_library(2);
+    let mut asked = making(true);
+    asked.device = format!("Sample\u{202E}\nPhone {}", "9".repeat(200));
+    asked.app_version = "0.1.0\u{7}".into();
+    asked.utc_offset_minutes = i16::MAX;
+    let header = header(&asked, ProfileId::default_profile(), &data);
+    let bytes = v2::write(&data, &header, Vec::new()).unwrap();
+
+    let found = PortableBackup::parse(&bytes).unwrap().header.unwrap();
+
+    assert!(found.device.starts_with("Sample Phone 99"));
+    assert_eq!(found.device.len(), MOST_DEVICE_BYTES);
+    assert_eq!(found.app_version, "0.1.0");
+    assert_eq!(found.utc_offset_minutes, 1_080);
 }
 
 const MAGIC_LENGTH: usize = 16;
