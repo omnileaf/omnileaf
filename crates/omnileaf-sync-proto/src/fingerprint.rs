@@ -64,6 +64,7 @@ impl PagesDigest {
 }
 
 impl From<[u8; 32]> for PagesDigest {
+    /// Restores a stored pages digest, whose bytes must have come from the pgs1 rule.
     fn from(digest: [u8; 32]) -> Self {
         Self(digest)
     }
@@ -93,6 +94,7 @@ impl FileDigest {
 }
 
 impl From<[u8; 32]> for FileDigest {
+    /// Restores a stored file digest, whose bytes must have come from the file1 rule.
     fn from(digest: [u8; 32]) -> Self {
         Self(digest)
     }
