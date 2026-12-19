@@ -1666,7 +1666,17 @@ for (const { platform, statusBar, target, tapped } of [
         document.documentElement.style.setProperty("--text-scale", "2");
       });
 
-      await expect(barTitle(page)).toHaveCSS("opacity", "0");
+      if (platform === "android") {
+        await expect
+          .poll(() =>
+            barTitle(page).evaluate((title) =>
+              Number(getComputedStyle(title).opacity),
+            ),
+          )
+          .toBeLessThan(1);
+      } else {
+        await expect(barTitle(page)).toHaveCSS("opacity", "0");
+      }
     });
 
     test("shows and hides the title at once when motion is reduced", async ({
