@@ -14,6 +14,7 @@ import {
   refused,
 } from "./failed-actions.ts";
 import {
+  boxOf,
   DEFAULT_BACKEND,
   expect,
   framesPassed,
@@ -343,6 +344,23 @@ test.describe(
 
           await expectTheNoticeToLapse(page, failure.warning);
           await expect(card).toBeVisible();
+        });
+
+        test("lets the warning go by itself though the press left the mouse where it rose", async ({
+          page,
+        }) => {
+          await page.goto("/");
+          await settle(notice(page, failure.card));
+          for (const button of failure.press) {
+            await page.getByRole("button", { name: button }).click();
+          }
+          const box = await boxOf(
+            notices(page).filter({ hasText: failure.warning }),
+          );
+
+          await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+
+          await expectTheNoticeToLapse(page, failure.warning);
         });
       });
     }
