@@ -6,7 +6,7 @@
 mod support;
 
 use std::{
-    collections::BTreeMap,
+    collections::{BTreeMap, BTreeSet},
     path::{Path, PathBuf},
     sync::{
         Arc,
@@ -18,9 +18,10 @@ use omnileaf_db::{
     Database,
     catalog::{
         BookDetails, BookFile, BookIdentities, DigestFailure, FileToIdentify, NewRoot, NewSeries,
-        RootId, RootKind, RootLocator, ScannedBook, add_root, identify_books,
-        record_identified_books, remove_book_files, remove_books_without_files,
-        remove_marked_books,
+        RootId, RootKind, RootLocator, ScannedBook, SeriesFolder, SeriesFolderScan, SeriesNaming,
+        Sourced, ValueSource, add_root, identify_books, record_identified_books,
+        record_renamed_folder, record_verified_move_details, remove_book_files,
+        remove_books_without_files, remove_marked_books,
     },
 };
 use omnileaf_sync_proto::{BookId, ContentDigest, Fingerprint, ImageEntry, PagesDigest};
@@ -35,6 +36,8 @@ const THIRD_SERIES: &str = "Sample Series 03";
 const HOLDER: &str = "Sample Series 01/Volume 01.cbz";
 const NEWCOMER: &str = "Sample Series 02/Volume 01.cbz";
 const THIRD: &str = "Sample Series 03/Volume 01.cbz";
+const RENAMED_FOLDER: &str = "Sample Series 04";
+const RENAMED: &str = "Sample Series 04/Volume 01.cbz";
 const HOLDER_PAGES: u8 = 1;
 const OTHER_PAGES: u8 = 2;
 const THIRD_PAGES: u8 = 3;
@@ -118,6 +121,29 @@ impl Library {
             },
             numbering: None,
             name_language: None,
+        }
+    }
+
+    fn in_folder(&self, location: &str) -> ScannedBook {
+        let folder = location.split('/').next().unwrap();
+        let series = NewSeries::folder(
+            SeriesFolder {
+                linked_folder: "Comics",
+                location: Path::new(folder),
+            },
+            SeriesNaming {
+                title: Sourced {
+                    value: folder.to_owned(),
+                    source: ValueSource::FolderName,
+                },
+                year: None,
+            },
+            MODIFIED_AT_MS,
+        )
+        .unwrap();
+        ScannedBook {
+            series,
+            ..self.book(folder, location, MODIFIED_AT_MS)
         }
     }
 
@@ -210,6 +236,20 @@ impl Library {
             .read(move |connection| {
                 Ok(connection.query_row(
                     "SELECT series.title FROM book JOIN series ON series.local_id = book.series_local_id
+                     WHERE book.id = ?1",
+                    [book.as_bytes()],
+                    |row| row.get(0),
+                )?)
+            })
+            .await
+            .unwrap()
+    }
+
+    async fn series_id_of(&self, book: BookId) -> Vec<u8> {
+        self.database
+            .read(move |connection| {
+                Ok(connection.query_row(
+                    "SELECT series.id FROM book JOIN series ON series.local_id = book.series_local_id
                      WHERE book.id = ?1",
                     [book.as_bytes()],
                     |row| row.get(0),
@@ -664,4 +704,61 @@ async fn keeps_each_content_s_book_whichever_order_they_are_read_again() {
     assert_eq!(again, [split(OTHER_PAGES), v1()]);
     assert_eq!(library.book_at(HOLDER).await, v1());
     assert_eq!(library.book_at(NEWCOMER).await, split(OTHER_PAGES));
+}
+
+#[tokio::test]
+async fn recognises_a_split_book_whose_folder_was_renamed_as_the_same_book() {
+    let library = Library::open("identity-renamed-split").await;
+    let disk = Disk::holding(&[
+        (HOLDER, Ok(pages(HOLDER_PAGES))),
+        (NEWCOMER, Ok(pages(OTHER_PAGES))),
+        (RENAMED, Ok(pages(OTHER_PAGES))),
+    ]);
+    library
+        .scan(
+            &[library.in_folder(HOLDER), library.in_folder(NEWCOMER)],
+            &disk,
+        )
+        .await;
+    let series_before = library.series_id_of(split(OTHER_PAGES)).await;
+    let renamed_book = library.in_folder(RENAMED);
+    let identities = library
+        .identify(std::slice::from_ref(&renamed_book), &disk)
+        .await;
+    let root = library.root;
+
+    let (may_move, renames) = library
+        .database
+        .write(move |transaction| {
+            let folders =
+                BTreeSet::from([PathBuf::from(FIRST_SERIES), PathBuf::from(RENAMED_FOLDER)]);
+            let scan = SeriesFolderScan {
+                root,
+                book_counts: folders.iter().map(|folder| (folder.clone(), 1)).collect(),
+                folders: folders.clone(),
+                unreadable_folders: Vec::new(),
+                folder_ids: BTreeSet::from([renamed_book.series.id()]),
+            };
+            let proof = scan.prepare_rename_proof(transaction, &[PathBuf::from(NEWCOMER)])?;
+            let may_move = (proof.may_move(split(OTHER_PAGES)), proof.may_move(v1()));
+            let placements =
+                record_verified_move_details(transaction, vec![renamed_book], &identities)?;
+            let (folders_renamed, _) =
+                proof.resolve_placements(placements, &BTreeSet::new(), &identities);
+            for renamed in &folders_renamed {
+                record_renamed_folder(transaction, renamed, &folders, &identities)?;
+            }
+            Ok((may_move, folders_renamed.len()))
+        })
+        .await
+        .unwrap();
+    library.remove_file(NEWCOMER).await;
+
+    assert_eq!((may_move, renames), ((true, false), 1));
+    assert_eq!(library.book_at(RENAMED).await, split(OTHER_PAGES));
+    assert_eq!(
+        library.series_id_of(split(OTHER_PAGES)).await,
+        series_before
+    );
+    assert_eq!(library.book_at(HOLDER).await, v1());
 }
