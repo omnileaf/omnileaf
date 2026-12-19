@@ -114,6 +114,21 @@ impl RarBook {
             }
             wanted.insert(entry.index, crc32);
         }
+        let last = wanted.keys().max().copied().unwrap_or_default();
+        let is_solid = self.listing.entries.iter().any(|entry| entry.is_solid);
+        let decoded_before_last = self
+            .listing
+            .entries
+            .iter()
+            .filter(|entry| entry.index < last)
+            .map(|entry| entry.unpacked_size)
+            .fold(0, u64::saturating_add);
+        if is_solid && decoded_before_last > self.skip_limit_bytes {
+            return Err(FormatError::TooMuchToSkip {
+                path: self.path.clone(),
+                limit: self.skip_limit_bytes,
+            });
+        }
         let path = self.path.clone();
         let samples = self.with_walk(0, |walk| {
             let mut samples = Vec::with_capacity(wanted.len());
@@ -738,6 +753,35 @@ mod tests {
         let page = book.read_page(2);
 
         assert_eq!(page.ok(), Some(page_bytes(THREE_PAGES[2])));
+    }
+
+    #[test]
+    fn a_digest_refuses_to_decode_more_than_the_skip_limit_of_a_solid_archive() {
+        let scratch = ScratchFolder::new("rar-digest-skip-limit");
+        let solid = RarOptions {
+            packing: Packing::Solid,
+            ..RarOptions::of(Format::RAR5)
+        };
+        let mut book = book(&scratch, &THREE_PAGES, &solid);
+        book.skip_limit_bytes = SMALL_SKIP_LIMIT_BYTES;
+
+        let digest = book.pages_digest();
+
+        assert!(
+            matches!(digest, Err(FormatError::TooMuchToSkip { limit, .. }) if limit == SMALL_SKIP_LIMIT_BYTES),
+            "{digest:?}"
+        );
+    }
+
+    #[test]
+    fn a_digest_passes_the_skip_limit_in_an_archive_that_is_not_solid() {
+        let scratch = ScratchFolder::new("rar-digest-skip-limit-not-solid");
+        let mut book = book(&scratch, &THREE_PAGES, &RarOptions::of(Format::RAR5));
+        book.skip_limit_bytes = SMALL_SKIP_LIMIT_BYTES;
+
+        let digest = book.pages_digest();
+
+        assert!(digest.is_ok(), "{digest:?}");
     }
 
     fn page_bytes(name: &str) -> Vec<u8> {

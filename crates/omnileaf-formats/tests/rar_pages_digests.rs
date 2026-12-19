@@ -116,3 +116,19 @@ fn a_rar_entry_whose_bytes_differ_from_its_header_has_no_digest() {
         );
     }
 }
+
+#[test]
+fn a_solid_rar4_is_refused_as_it_is_when_opened() {
+    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/rar_fixtures/rar4-solid.cbr");
+
+    let digest = pages_digest(&path);
+
+    assert!(matches!(
+        open_book(&path),
+        Err(FormatError::UnsupportedCompression { .. })
+    ));
+    assert!(
+        matches!(digest, Err(FormatError::UnsupportedCompression { .. })),
+        "{digest:?}"
+    );
+}
