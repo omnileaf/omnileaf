@@ -16,7 +16,7 @@ use crate::{
     error::read_failed,
     fingerprint::{fingerprint_failed, is_counted_zip_entry, raw_fingerprint},
     limits::{COMIC_INFO_LIMIT, COMIC_INFO_NAME, read_start, read_within},
-    pages_digest::{file_digest, pages_of, sample_by_range, sample_stream},
+    pages_digest::{STORED_SIZES, file_digest, pages_of, sample_by_range, sample_stream},
     zip_book::{check_page, corrupt},
 };
 
@@ -129,6 +129,12 @@ impl SalvagedZipBook {
         let mut samples = Vec::with_capacity(self.images.len());
         for image in self.images.clone() {
             let sample = if image.is_stored {
+                if image.compressed_size != image.size {
+                    return Err(corrupt(
+                        &self.path,
+                        ZipError::InvalidArchive(STORED_SIZES.into()),
+                    ));
+                }
                 let start = image.end - image.compressed_size;
                 sample_by_range(&mut &*self.file, start, image.size, length)
                     .map_err(|source| corrupt(&self.path, ZipError::Io(source)))?

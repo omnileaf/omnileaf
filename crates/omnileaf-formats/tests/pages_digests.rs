@@ -6,10 +6,11 @@
 
 mod support;
 
-use std::{fs, ops::Range, path::Path};
+use std::{fs, ops::Range, path::Path, sync::Arc};
 
 use omnileaf_formats::{
-    FormatError, Limits, fingerprint_book, open_book, open_book_with, pages_digest,
+    Damage, FormatError, Limits, LocalStorage, Storage, fingerprint_book, open_book,
+    open_book_with, pages_digest, salvage_book_in,
 };
 use omnileaf_sync_proto::{BookId, ContentDigest, FileDigest, PageSample, PagesDigest};
 use omnileaf_testkit::{
@@ -280,4 +281,93 @@ fn an_archive_without_images_is_told_apart_by_its_whole_file() {
     let digest = pages_digest(&path).unwrap();
 
     assert_eq!(digest, ContentDigest::File(file1.finish().unwrap()));
+}
+
+const CENTRAL_HEADER: &[u8] = b"PK\x01\x02";
+const CENTRAL_CRC_OFFSET: usize = 16;
+const CENTRAL_SIZE_OFFSETS: [usize; 2] = [20, 24];
+const LOCAL_UNCOMPRESSED_SIZE_OFFSET: usize = 22;
+
+fn central_header(archive: &[u8], entry: usize) -> usize {
+    archive
+        .windows(CENTRAL_HEADER.len())
+        .enumerate()
+        .filter(|(_, window)| *window == CENTRAL_HEADER)
+        .nth(entry)
+        .unwrap()
+        .0
+}
+
+fn write_u32(archive: &mut [u8], at: usize, value: u32) {
+    archive[at..at + 4].copy_from_slice(&value.to_le_bytes());
+}
+
+fn read_u32(archive: &[u8], at: usize) -> u32 {
+    u32::from_le_bytes(archive[at..at + 4].try_into().unwrap())
+}
+
+fn salvaged_digest(path: &Path) -> Result<ContentDigest, FormatError> {
+    let storage: Arc<dyn Storage> = Arc::new(LocalStorage);
+    let mut book = salvage_book_in(&storage, path, &Limits::default()).unwrap();
+    assert_eq!(book.damage(), Some(Damage::EndsEarly));
+    book.pages_digest()
+}
+
+fn without_central_directory(archive: &[u8]) -> Vec<u8> {
+    archive[..central_header(archive, 0)].to_vec()
+}
+
+#[test]
+fn a_salvaged_zip_gives_the_digest_of_a_whole_one() {
+    let scratch = ScratchFolder::new("digest-salvaged");
+    for compression in [Compression::Stored, Compression::Deflated] {
+        let archive = cbz(&pages(), compression).unwrap();
+        let path = scratch.write("book.cbz", &without_central_directory(&archive));
+
+        assert_eq!(
+            salvaged_digest(&path).unwrap(),
+            digest_of(&pages()),
+            "{compression:?}"
+        );
+    }
+}
+
+#[test]
+fn a_salvaged_stored_entry_whose_local_sizes_disagree_has_no_digest() {
+    let scratch = ScratchFolder::new("digest-salvaged-lying");
+    let mut archive = without_central_directory(&cbz(&pages(), Compression::Stored).unwrap());
+    let stated = read_u32(&archive, LOCAL_UNCOMPRESSED_SIZE_OFFSET);
+    write_u32(&mut archive, LOCAL_UNCOMPRESSED_SIZE_OFFSET, stated + 1000);
+    let path = scratch.write("book.cbz", &archive);
+
+    let digest = salvaged_digest(&path);
+
+    assert!(
+        matches!(digest, Err(FormatError::Corrupt { .. })),
+        "{digest:?}"
+    );
+}
+
+#[test]
+fn a_stored_entry_whose_directory_disagrees_with_its_local_header_has_no_digest() {
+    let scratch = ScratchFolder::new("digest-directory-lies");
+    let archive = cbz(&pages(), Compression::Stored).unwrap();
+    let large = central_header(&archive, 1);
+    let mut wrong_crc = archive.clone();
+    let crc = read_u32(&wrong_crc, large + CENTRAL_CRC_OFFSET);
+    write_u32(&mut wrong_crc, large + CENTRAL_CRC_OFFSET, crc ^ 1);
+    let mut shorter = archive.clone();
+    for offset in CENTRAL_SIZE_OFFSETS {
+        let size = read_u32(&shorter, large + offset);
+        write_u32(&mut shorter, large + offset, size - 100);
+    }
+
+    for (name, lying) in [("crc.cbz", wrong_crc), ("sizes.cbz", shorter)] {
+        let digest = pages_digest(&scratch.write(name, &lying));
+
+        assert!(
+            matches!(digest, Err(FormatError::Corrupt { .. })),
+            "{name} {digest:?}"
+        );
+    }
 }

@@ -19,7 +19,9 @@ use crate::{
 };
 
 const FILE_PIECE_LENGTH: usize = 64 * 1024;
-const STORED_SIZES: &str = "a stored entry whose packed and unpacked sizes differ";
+const DATA_DESCRIPTOR_FLAG: u8 = 0x08;
+const ZIP64_SIZE_MARKER: u32 = u32::MAX;
+pub(crate) const STORED_SIZES: &str = "a stored entry whose packed and unpacked sizes differ";
 
 pub fn pages_digest(path: &Path) -> Result<ContentDigest, FormatError> {
     pages_digest_with(path, &Limits::default())
@@ -69,7 +71,7 @@ pub(crate) fn archive_pages_digest<R: Read + Seek>(
             if compressed != size {
                 return Err(corrupt(path, ZipError::InvalidArchive(STORED_SIZES.into())));
             }
-            stored_entry_start(raw, entry.header_start())
+            stored_entry_start(raw, entry.header_start(), entry.crc32(), size)
                 .and_then(|start| sample_by_range(raw, start, size, length))
                 .map_err(as_corrupt)?
         } else {
@@ -91,22 +93,69 @@ pub(crate) fn archive_pages_digest<R: Read + Seek>(
     pages_of(path, samples)
 }
 
-fn stored_entry_start(raw: &mut (impl Read + Seek), header: u64) -> io::Result<u64> {
+/// A local header whose general-purpose bit 3 is set leaves its CRC-32 and sizes to a data descriptor, and a ZIP64 one marks its sizes as all ones.
+fn stored_entry_start(
+    raw: &mut (impl Read + Seek),
+    header: u64,
+    crc32: u32,
+    size: u64,
+) -> io::Result<u64> {
     raw.seek(SeekFrom::Start(header))?;
     let mut fixed = [0; LOCAL_HEADER_LENGTH];
     raw.read_exact(&mut fixed)?;
-    let [s0, s1, s2, s3, .., n0, n1, e0, e1] = fixed;
+    let [
+        s0,
+        s1,
+        s2,
+        s3,
+        _,
+        _,
+        f0,
+        _,
+        _,
+        _,
+        _,
+        _,
+        _,
+        _,
+        c0,
+        c1,
+        c2,
+        c3,
+        p0,
+        p1,
+        p2,
+        p3,
+        u0,
+        u1,
+        u2,
+        u3,
+        n0,
+        n1,
+        e0,
+        e1,
+    ] = fixed;
     if [s0, s1, s2, s3] != LOCAL_HEADER_SIGNATURE {
-        return Err(io::Error::new(
-            io::ErrorKind::InvalidData,
-            "an entry without its local header",
-        ));
+        return Err(invalid("an entry without its local header"));
+    }
+    let sizes = [[p0, p1, p2, p3], [u0, u1, u2, u3]].map(u32::from_le_bytes);
+    let disagrees = f0 & DATA_DESCRIPTOR_FLAG == 0
+        && (u32::from_le_bytes([c0, c1, c2, c3]) != crc32
+            || sizes
+                .iter()
+                .any(|&local| local != ZIP64_SIZE_MARKER && u64::from(local) != size));
+    if disagrees {
+        return Err(invalid("a local header that disagrees with the directory"));
     }
     header
         .checked_add(LOCAL_HEADER_LENGTH as u64)
         .and_then(|end| end.checked_add(u64::from(u16::from_le_bytes([n0, n1]))))
         .and_then(|end| end.checked_add(u64::from(u16::from_le_bytes([e0, e1]))))
-        .ok_or_else(|| io::ErrorKind::InvalidData.into())
+        .ok_or_else(|| invalid("a local header past the largest offset"))
+}
+
+fn invalid(message: &'static str) -> io::Error {
+    io::Error::new(io::ErrorKind::InvalidData, message)
 }
 
 pub(crate) fn folder_pages_digest(
