@@ -1926,7 +1926,7 @@
     {:else if !isOffPages}
       <header
         class={[
-          "absolute transition-all motion-reader:duration-fade motion-reader:ease-out android:max-medium:motion-reader:ease-effects",
+          "absolute transition-all motion-reader:duration-fade motion-reader:ease-out android:max-medium:motion-reader:duration-fast-effects android:max-medium:motion-reader:ease-effects",
           chrome.isCommandBar
             ? "inset-x-none inset-bs-none"
             : [
@@ -2015,7 +2015,7 @@
       {#if isStripShown && chrome.spans}
         <div
           class={[
-            "transition-opacity motion-reader:duration-fade motion-reader:ease-out android:max-medium:motion-reader:ease-effects",
+            "transition-opacity motion-reader:duration-fade motion-reader:ease-out android:max-medium:motion-reader:duration-fast-effects android:max-medium:motion-reader:ease-effects",
             !controls.isShown && "pointer-events-none opacity-0",
           ]}
           {...controlEvents}
@@ -2041,7 +2041,7 @@
       {/if}
       <div
         class={[
-          "absolute transition-all motion-reader:duration-fade motion-reader:ease-out android:max-medium:motion-reader:ease-effects",
+          "absolute transition-all motion-reader:duration-fade motion-reader:ease-out android:max-medium:motion-reader:duration-fast-effects android:max-medium:motion-reader:ease-effects",
           chrome.isCommandBar
             ? "inset-x-none inset-be-none"
             : [
