@@ -2898,7 +2898,7 @@ mod tests {
     #[test]
     fn keeps_every_book_and_file_kept_from_before_page_digests_with_none_recorded() {
         const BEFORE_PAGE_DIGESTS: usize = 83;
-        type StoredDigests = (Option<Vec<u8>>, Option<Vec<u8>>, Option<i64>);
+        type StoredDigests = (Option<Vec<u8>>, Option<Vec<u8>>, Option<i64>, bool);
         let scratch = ScratchLibrary::new("page-digests-upgrade");
         drop(Database::open_with(&scratch.config, &MIGRATIONS[..BEFORE_PAGE_DIGESTS]).unwrap());
         let connection = Connection::open(&scratch.config.path).unwrap();
@@ -2933,15 +2933,21 @@ mod tests {
         assert_eq!(files_and_books(&connection), files_before);
         let digests: Vec<StoredDigests> = connection
             .prepare(
-                "SELECT book.pages_digest, book_file.pages_digest, book_file.pages_digest_rev
+                "SELECT book.pages_digest, book_file.pages_digest, book_file.pages_digest_rev,
+                     book_file.pages_unsettled
                  FROM book JOIN book_file ON book_file.book_id = book.id ORDER BY book_file.id",
             )
             .unwrap()
-            .query_map([], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))
+            .query_map([], |row| {
+                Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?))
+            })
             .unwrap()
             .collect::<Result<_, _>>()
             .unwrap();
-        assert_eq!(digests, [(None, None, None), (None, None, None)]);
+        assert_eq!(
+            digests,
+            [(None, None, None, false), (None, None, None, false)]
+        );
     }
 
     fn files_and_books(connection: &Connection) -> Vec<(Vec<u8>, Vec<u8>, i64)> {

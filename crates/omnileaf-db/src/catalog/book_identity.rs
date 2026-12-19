@@ -40,7 +40,8 @@ const EVIDENCE_COLUMNS: &str = "SELECT asked.book_id, asked.root_id, asked.locat
         own.modified_at_ms AS own_modified,
         own.pages_digest AS own_digest,
         coalesce(own.pages_digest_rev = own.rev, 0) AS own_tried,
-        coalesce(own_book.content_fp = asked.content_fp, 0) AS own_in_group
+        coalesce(own_book.content_fp = asked.content_fp, 0) AS own_in_group,
+        coalesce(own.pages_unsettled, 0) AS own_unsettled
     FROM asked
     LEFT JOIN book ON book.id = asked.book_id
     LEFT JOIN book_file AS reading
@@ -60,8 +61,18 @@ const MEMBERS_OF_GROUP: &str = "SELECT id FROM book
     WHERE content_fp = ?1 AND pages_digest IS NOT NULL AND id != ?2
     UNION
     SELECT book_id AS id FROM removed_book_pages WHERE content_fp = ?1 AND book_id != ?2";
-const LEARN_FILE_DIGEST: &str = "UPDATE book_file SET pages_digest = ?3, pages_digest_rev = rev
+const LEARN_FILE_DIGEST: &str = "UPDATE book_file
+    SET pages_digest = ?3, pages_digest_rev = rev, pages_unsettled = 0
     WHERE root_id = ?1 AND location = ?2";
+const UNSETTLE_FILE: &str = "UPDATE book_file
+    SET pages_digest = NULL, pages_digest_rev = NULL, pages_unsettled = ?3
+    WHERE root_id = ?1 AND location = ?2";
+const UNSETTLE_OTHER_FILES: &str = "UPDATE book_file SET
+        pages_unsettled = 1,
+        pages_digest_rev = CASE WHEN pages_digest IS NULL THEN NULL ELSE pages_digest_rev END
+    WHERE book_id = ?1 AND (root_id, location) IS NOT (?2, ?3) AND pages_digest IS NOT ?4";
+const UNSETTLED_FILES: &str =
+    "SELECT root_id, location, book_id FROM book_file WHERE pages_unsettled = 1";
 const LEARN_BOOK_DIGEST: &str = "UPDATE book SET pages_digest = ?2 WHERE id = ?1";
 
 /// Why a book's content digest could not be worked out.
@@ -82,6 +93,14 @@ impl DigestFailure {
     }
 }
 
+/// A file filed provisionally under a book another file holds, because a digest could not be read then.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct UnsettledFile {
+    pub root: RootId,
+    pub location: PathBuf,
+    pub book: BookId,
+}
+
 #[derive(Clone, Debug)]
 pub struct FileToIdentify {
     pub fingerprint: Fingerprint,
@@ -94,12 +113,15 @@ pub struct BookIdentities {
     files: BTreeMap<RootId, BTreeMap<PathBuf, FileIdentity>>,
     removed: BTreeSet<BookId>,
     verified: BTreeMap<BookId, ContentDigest>,
+    unsettled_others: BTreeMap<BookId, (RootId, PathBuf, ContentDigest)>,
 }
 
 #[derive(Clone, Copy, Debug, Default)]
 struct FileIdentity {
     book: Option<BookId>,
     learned: Option<Tried>,
+    unsettled: Option<bool>,
+    regrouped: bool,
 }
 
 impl BookIdentities {
@@ -115,6 +137,13 @@ impl BookIdentities {
         &self.removed
     }
 
+    /// Whether the file left another book of its own fingerprint, so that book's reading state stays where it is.
+    #[must_use]
+    pub fn left_its_group_book(&self, file: &BookFile) -> bool {
+        self.identity(file.root, &file.location)
+            .is_some_and(|identity| identity.regrouped)
+    }
+
     pub fn keep(&mut self, other: &Self) {
         for (root, files) in &other.files {
             let kept = self.files.entry(*root).or_default();
@@ -123,6 +152,12 @@ impl BookIdentities {
             }
         }
         self.verified.extend(other.verified.iter());
+        self.unsettled_others.extend(
+            other
+                .unsettled_others
+                .iter()
+                .map(|(book, other)| (*book, other.clone())),
+        );
     }
 
     fn identity(&self, root: RootId, location: &Path) -> Option<&FileIdentity> {
@@ -143,6 +178,10 @@ impl BookIdentities {
 
     fn learn(&mut self, root: RootId, location: &Path, tried: Tried) {
         self.entry(root, location).learned = Some(tried);
+    }
+
+    fn unsettle(&mut self, file: &BookFile) {
+        self.entry(file.root, &file.location).unsettled = Some(true);
     }
 }
 
@@ -221,6 +260,7 @@ struct OwnFile {
     book: BookId,
     tried: Option<Tried>,
     is_in_group: bool,
+    is_unsettled: bool,
 }
 
 #[derive(Default)]
@@ -254,8 +294,20 @@ pub fn identify_books(
     let mut resolved = Vec::with_capacity(files.len());
     for file in files {
         let book = evidence.resolve(file, &mut digest, &mut identities);
-        if book != BookId::local(&file.fingerprint) {
+        let v1 = BookId::local(&file.fingerprint);
+        if book != v1 {
             identities.file(&file.file, book);
+        }
+        if let Some(own) = evidence.own_of(&file.file) {
+            if (own.book == v1 || own.is_in_group) && own.book != book {
+                identities
+                    .entry(file.file.root, &file.file.location)
+                    .regrouped = true;
+            }
+            let identity = identities.entry(file.file.root, &file.file.location);
+            if own.is_unsettled && identity.learned.is_none() && identity.unsettled.is_none() {
+                identity.unsettled = Some(false);
+            }
         }
         resolved.push(book);
     }
@@ -287,10 +339,58 @@ pub fn identify_books(
     Ok(identities)
 }
 
+/// Lists the files filed provisionally under a book another file holds, to read and identify again; a file whose digest, or whose holder's digest, was remembered as damaged or unsupported is not listed and stays as it is until either file changes.
+///
+/// # Errors
+///
+/// Fails when the catalog cannot be read.
+#[tracing::instrument(skip_all)]
+pub fn unsettled_files(connection: &Connection) -> Result<Vec<UnsettledFile>, Error> {
+    Ok(connection
+        .prepare_cached(UNSETTLED_FILES)?
+        .query_map([], |row| {
+            Ok(UnsettledFile {
+                root: RootId(row.get("root_id")?),
+                location: native_path::stored_native_path(row, 1)?,
+                book: stored_id(row, "book_id")?,
+            })
+        })?
+        .collect::<Result<_, _>>()?)
+}
+
 pub(crate) fn record_learned_digests(
     connection: &Connection,
     identities: &BookIdentities,
 ) -> Result<(), Error> {
+    let unsettled: Vec<(RootId, &Path, bool)> = identities
+        .files
+        .iter()
+        .flat_map(|(root, files)| {
+            files.iter().filter_map(|(location, identity)| {
+                identity
+                    .unsettled
+                    .filter(|_| identity.learned.is_none())
+                    .map(|unsettled| (*root, location.as_path(), unsettled))
+            })
+        })
+        .collect();
+    if !unsettled.is_empty() {
+        let mut unsettle = connection.prepare_cached(UNSETTLE_FILE)?;
+        for (root, location, is_unsettled) in unsettled {
+            unsettle.execute((root.0, native_path::to_bytes(location), is_unsettled))?;
+        }
+    }
+    if !identities.unsettled_others.is_empty() {
+        let mut unsettle = connection.prepare_cached(UNSETTLE_OTHER_FILES)?;
+        for (book, (root, location, digest)) in &identities.unsettled_others {
+            unsettle.execute((
+                book.as_bytes(),
+                root.0,
+                native_path::to_bytes(location),
+                digest.as_bytes(),
+            ))?;
+        }
+    }
     let learned: Vec<(RootId, &Path, Tried)> = identities
         .files
         .iter()
@@ -409,6 +509,7 @@ impl Evidence {
                         None
                     },
                     is_in_group: row.get("own_in_group")?,
+                    is_unsettled: row.get("own_unsettled")?,
                 })
             }
             None => None,
@@ -421,6 +522,12 @@ impl Evidence {
             },
         );
         Ok(())
+    }
+
+    fn own_of(&self, file: &BookFile) -> Option<OwnFile> {
+        self.asked
+            .get(&(file.root, file.location.clone()))
+            .and_then(|asked| asked.own)
     }
 
     fn resolve(
@@ -469,11 +576,15 @@ impl Evidence {
             return place(fingerprint, content, group, file, provisional, identities);
         };
         if is_reading && group.verified.is_none() {
-            let Some(content) = learn_digest(file, own_tried, digest, identities) else {
+            let Ok(content) = tried_digest(file.root, &file.location, own_tried, digest) else {
                 return v1;
             };
+            identities.learn(file.root, &file.location, Tried::Digest(content));
             group.verified = Some(content);
             identities.verified.insert(v1, content);
+            identities
+                .unsettled_others
+                .insert(v1, (file.root, file.location.clone(), content));
             return v1;
         }
         if group.verified.is_none() && group.is_held {
@@ -483,7 +594,7 @@ impl Evidence {
             let newcomer_digest = match tried_digest(file.root, &file.location, own_tried, digest) {
                 Ok(content) => content,
                 Err(unknown) => {
-                    remember_refusal(file.root, &file.location, &unknown, identities);
+                    remember_failure(file, &unknown, identities);
                     return provisional;
                 }
             };
@@ -491,7 +602,7 @@ impl Evidence {
             {
                 Ok(content) => content,
                 Err(unknown) => {
-                    remember_refusal(other.root, &other.location, &unknown, identities);
+                    remember_holder_failure(&other, file, &unknown, identities);
                     return provisional;
                 }
             };
@@ -564,7 +675,7 @@ fn learn_digest(
             Some(content)
         }
         Err(unknown) => {
-            remember_refusal(file.root, &file.location, &unknown, identities);
+            remember_failure(file, &unknown, identities);
             None
         }
     }
@@ -583,16 +694,28 @@ fn tried_digest(
     }
 }
 
-fn remember_refusal(
-    root: RootId,
-    location: &Path,
+fn remember_failure(file: &BookFile, unknown: &Unknown, identities: &mut BookIdentities) {
+    match unknown {
+        Unknown::Now(failure) if failure.holds_until_the_file_changes() => {
+            identities.learn(file.root, &file.location, Tried::Refused);
+        }
+        Unknown::Now(_) => identities.unsettle(file),
+        Unknown::AlreadyRefused => {}
+    }
+}
+
+fn remember_holder_failure(
+    holder: &GroupFile,
+    newcomer: &BookFile,
     unknown: &Unknown,
     identities: &mut BookIdentities,
 ) {
-    if let Unknown::Now(failure) = unknown
-        && failure.holds_until_the_file_changes()
-    {
-        identities.learn(root, location, Tried::Refused);
+    match unknown {
+        Unknown::Now(failure) if failure.holds_until_the_file_changes() => {
+            identities.learn(holder.root, &holder.location, Tried::Refused);
+        }
+        Unknown::Now(_) => identities.unsettle(newcomer),
+        Unknown::AlreadyRefused => {}
     }
 }
 
@@ -707,6 +830,18 @@ mod tests {
                 "CORRELATED SCALAR SUBQUERY 3",
                 "SEARCH gone USING COVERING INDEX removed_book_pages_by_content (content_fp=?)",
             ]
+        );
+    }
+
+    #[test]
+    fn lists_the_unsettled_files_from_an_index_holding_only_them() {
+        let scratch = ScratchLibrary::new("unsettled-files-plan");
+
+        let plan = scratch.query_plan(UNSETTLED_FILES);
+
+        assert_eq!(
+            plan,
+            ["SCAN book_file USING COVERING INDEX book_file_unsettled"]
         );
     }
 

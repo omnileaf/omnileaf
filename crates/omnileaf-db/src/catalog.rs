@@ -78,7 +78,9 @@ pub use book_details::{
     AgeRating, BookDetails, BookPerson, DETAILS_READER_VERSION, PersonRole, ReadingDirection,
 };
 pub use book_files_to_remove::{BookFileToRemove, DisposalAccess, files_of_books};
-pub use book_identity::{BookIdentities, DigestFailure, FileToIdentify, identify_books};
+pub use book_identity::{
+    BookIdentities, DigestFailure, FileToIdentify, UnsettledFile, identify_books, unsettled_files,
+};
 pub use book_to_read::{BookCopyCursor, BookToRead, book_copy_after, book_to_read};
 pub use category_series::{category_series_count, category_series_page};
 pub use categoryless_series::{categoryless_series_count, categoryless_series_page};

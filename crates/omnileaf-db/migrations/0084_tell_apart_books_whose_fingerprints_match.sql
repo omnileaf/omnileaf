@@ -6,6 +6,12 @@ ALTER TABLE book_file ADD COLUMN pages_digest BLOB
 ALTER TABLE book_file ADD COLUMN pages_digest_rev INTEGER
     CHECK (pages_digest_rev IS NULL OR pages_digest_rev >= 1);
 
+ALTER TABLE book_file ADD COLUMN pages_unsettled INTEGER NOT NULL DEFAULT 0
+    CHECK (pages_unsettled IN (0, 1));
+
+CREATE INDEX book_file_unsettled ON book_file (root_id, location, book_id)
+    WHERE pages_unsettled = 1;
+
 CREATE INDEX book_by_digested_content ON book (content_fp) WHERE pages_digest IS NOT NULL;
 
 CREATE TABLE removed_book_pages (

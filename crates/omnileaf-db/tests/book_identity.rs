@@ -14,8 +14,8 @@ use identity_support::{
     holding_two_contents, pages, split, v1,
 };
 use omnileaf_db::catalog::{
-    BookIdentities, DigestFailure, RescanBatch, SeriesFolderScan, record_renamed_folder,
-    record_verified_move_details,
+    BookIdentities, DigestFailure, RescanBatch, SeriesFolderScan, UnsettledFile,
+    record_renamed_folder, record_verified_move_details,
 };
 
 #[tokio::test]
@@ -295,33 +295,143 @@ async fn a_damaged_or_unsupported_newcomer_is_tried_again_only_once_its_file_cha
 }
 
 #[tokio::test]
-async fn files_the_newcomer_provisionally_while_the_holder_is_unreachable_and_verifies_it_later() {
+async fn reads_a_newcomer_filed_while_the_holder_was_unreachable_again_into_its_own_book() {
     let library = Library::open("identity-unreachable-holder").await;
     let unplugged = Disk::holding(&[
         (HOLDER, Err(DigestFailure::Unreachable)),
         (NEWCOMER, Ok(pages(OTHER_PAGES))),
     ]);
     library.scan(&[library.holder()], &unplugged).await;
-
+    library.seed_state(v1()).await;
     let provisional = library.scan(&[library.newcomer()], &unplugged).await;
     let cached = (
         library.file_digest(NEWCOMER).await,
         library.book_digest(v1()).await,
     );
+    let holder_before = library.state_of(v1()).await;
+
+    let listed = library.unsettled().await;
     let plugged_in = holding_two_contents();
-    let verified = library.scan(&[library.newcomer()], &plugged_in).await;
+    let read_again: Vec<_> = listed
+        .iter()
+        .map(|file| {
+            library.book(
+                SECOND_SERIES,
+                file.location.to_str().unwrap(),
+                MODIFIED_AT_MS,
+            )
+        })
+        .collect();
+    let verified = library.scan(&read_again, &plugged_in).await;
 
     assert_eq!(provisional, [v1()]);
     assert_eq!(cached, ((None, false), None));
     assert_eq!(
-        (verified, plugged_in.reads()),
-        (vec![split(OTHER_PAGES)], 2)
+        listed,
+        [UnsettledFile {
+            root: library.root,
+            location: PathBuf::from(NEWCOMER),
+            book: v1(),
+        }]
     );
-    assert_eq!(library.book_at(NEWCOMER).await, split(OTHER_PAGES));
+    assert_eq!(verified, [split(OTHER_PAGES)]);
     assert_eq!(
         library.series_title_of(split(OTHER_PAGES)).await,
         SECOND_SERIES
     );
+    assert_eq!(library.state_of(v1()).await, holder_before);
+    let split_state = library.state_of(split(OTHER_PAGES)).await;
+    assert!(split_state[..3].iter().all(Vec::is_empty));
+    assert!(library.unsettled().await.is_empty());
+}
+
+#[tokio::test]
+async fn reads_a_true_copy_filed_while_the_holder_was_unreachable_again_as_a_copy() {
+    let library = Library::open("identity-unreachable-holder-copy").await;
+    let unplugged = Disk::holding(&[
+        (HOLDER, Err(DigestFailure::Unreachable)),
+        (NEWCOMER, Ok(pages(HOLDER_PAGES))),
+    ]);
+    library.scan(&[library.holder()], &unplugged).await;
+    library.scan(&[library.newcomer()], &unplugged).await;
+    let plugged_in = Disk::holding(&[
+        (HOLDER, Ok(pages(HOLDER_PAGES))),
+        (NEWCOMER, Ok(pages(HOLDER_PAGES))),
+    ]);
+
+    let verified = library.scan(&[library.newcomer()], &plugged_in).await;
+
+    assert_eq!(verified, [v1()]);
+    assert_eq!(
+        library.book_digest(v1()).await,
+        Some(pages(HOLDER_PAGES).as_bytes().to_vec())
+    );
+    assert!(library.unsettled().await.is_empty());
+}
+
+#[tokio::test]
+async fn lists_no_file_whose_pair_was_remembered_as_damaged_or_unsupported() {
+    for (holder, newcomer) in [
+        (Ok(pages(HOLDER_PAGES)), Err(DigestFailure::Damaged)),
+        (Ok(pages(HOLDER_PAGES)), Err(DigestFailure::Unsupported)),
+        (Err(DigestFailure::Damaged), Ok(pages(OTHER_PAGES))),
+    ] {
+        let library = Library::open("identity-refused-unlisted").await;
+        let disk = Disk::holding(&[(HOLDER, holder), (NEWCOMER, newcomer)]);
+        library.scan(&[library.holder()], &disk).await;
+
+        library.scan(&[library.newcomer()], &disk).await;
+
+        assert!(
+            library.unsettled().await.is_empty(),
+            "{holder:?} {newcomer:?}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn lists_an_unreadable_newcomer_to_read_again() {
+    let library = Library::open("identity-unreadable-listed").await;
+    let disk = Disk::holding(&[
+        (HOLDER, Ok(pages(HOLDER_PAGES))),
+        (NEWCOMER, Err(DigestFailure::Unreadable)),
+    ]);
+    library.scan(&[library.holder()], &disk).await;
+
+    library.scan(&[library.newcomer()], &disk).await;
+
+    let listed: Vec<PathBuf> = library
+        .unsettled()
+        .await
+        .into_iter()
+        .map(|file| file.location)
+        .collect();
+    assert_eq!(listed, [PathBuf::from(NEWCOMER)]);
+}
+
+#[tokio::test]
+async fn lists_the_other_files_again_once_the_holder_is_read_with_changed_content() {
+    let library = Library::open("identity-holder-changed").await;
+    let disk = Disk::holding(&[
+        (HOLDER, Ok(pages(HOLDER_PAGES))),
+        (NEWCOMER, Err(DigestFailure::Damaged)),
+    ]);
+    library.scan(&[library.holder()], &disk).await;
+    library.scan(&[library.newcomer()], &disk).await;
+    let before = library.unsettled().await;
+
+    let changed = library.book(FIRST_SERIES, HOLDER, CHANGED_AT_MS);
+    let holder = library.scan(&[changed], &disk).await;
+
+    let listed: Vec<PathBuf> = library
+        .unsettled()
+        .await
+        .into_iter()
+        .map(|file| file.location)
+        .collect();
+    assert!(before.is_empty());
+    assert_eq!(holder, [v1()]);
+    assert_eq!(listed, [PathBuf::from(NEWCOMER)]);
 }
 
 #[tokio::test]

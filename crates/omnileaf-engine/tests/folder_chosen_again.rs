@@ -2319,6 +2319,8 @@ fn stage_partial_v79_replacement(shelf: &Shelf, other: &Path, matching: BookId) 
          ALTER TABLE book DROP COLUMN pages_digest;
          ALTER TABLE book_file DROP COLUMN pages_digest;
          ALTER TABLE book_file DROP COLUMN pages_digest_rev;
+         DROP INDEX book_file_unsettled;
+         ALTER TABLE book_file DROP COLUMN pages_unsettled;
          DROP TABLE stand_in;
          DROP TABLE stand_in_last_number;
          DROP TRIGGER stand_ins_pruned_after_library_root_share_address_update;

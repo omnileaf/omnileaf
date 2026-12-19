@@ -17,8 +17,8 @@ use omnileaf_db::{
     catalog::{
         BookDetails, BookFile, BookIdentities, DigestFailure, FileToIdentify, NewRoot, NewSeries,
         RootId, RootKind, RootLocator, ScannedBook, SeriesFolder, SeriesNaming, Sourced,
-        ValueSource, add_root, identify_books, record_identified_books, remove_book_files,
-        remove_books_without_files,
+        UnsettledFile, ValueSource, add_root, identify_books, record_identified_books,
+        remove_book_files, remove_books_without_files, unsettled_files,
     },
     store::{Clock, Store},
 };
@@ -350,6 +350,10 @@ impl Library {
             .write(move |writer| writer.restore_removed(&[book]))
             .await
             .unwrap();
+    }
+
+    pub(crate) async fn unsettled(&self) -> Vec<UnsettledFile> {
+        self.store.database().read(unsettled_files).await.unwrap()
     }
 
     pub(crate) async fn remove_file(&self, location: &str) {
