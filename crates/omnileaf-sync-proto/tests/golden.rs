@@ -8,8 +8,9 @@ mod support;
 use std::fmt::Write;
 
 use omnileaf_sync_proto::{
-    BookId, BookmarkId, CategoryId, FileDigest, Fingerprint, FolderImage, Hlc, ImageEntry,
-    PageSample, PagesDigest, ProfileId, SeriesId, SourceId, TagId, Value, norm,
+    BookId, BookmarkId, CategoryId, ContentDigest, FileDigest, Fingerprint, FingerprintKind,
+    FolderImage, Hlc, ImageEntry, PageSample, PagesDigest, ProfileId, SeriesId, SourceId, TagId,
+    Value, norm,
 };
 use serde::Deserialize;
 
@@ -85,11 +86,11 @@ fn ids_match_the_golden_vectors() {
                     .unwrap()
                     .to_string()
             }
-            ("book.split.v1", None, Some([fingerprint, content_digest])) => BookId::split(
-                &v1_fingerprint(fingerprint).unwrap(),
-                &unhex(content_digest).try_into().unwrap(),
-            )
-            .to_string(),
+            ("book.split.v1", None, Some([fingerprint, content_digest])) => {
+                let fingerprint = v1_fingerprint(fingerprint).unwrap();
+                let content = content_digest_for(&fingerprint, content_digest);
+                BookId::split(&fingerprint, &content).unwrap().to_string()
+            }
             ("bookmark.v1", None, Some([book, page])) => {
                 BookmarkId::of(book.parse().unwrap(), page.parse().unwrap()).to_string()
             }
@@ -159,6 +160,14 @@ fn v1_fingerprint(hex_digest: &str) -> Option<Fingerprint> {
         .iter()
         .filter(|vector| vector.fingerprint == hex_digest)
         .find_map(|vector| fingerprint_of(&vector.input))
+}
+
+fn content_digest_for(fingerprint: &Fingerprint, hex_digest: &str) -> ContentDigest {
+    let bytes: [u8; 32] = unhex(hex_digest).try_into().unwrap();
+    match fingerprint.kind() {
+        FingerprintKind::Pmf1 | FingerprintKind::Dir1 => PagesDigest::from(bytes).into(),
+        FingerprintKind::Raw1 => FileDigest::from(bytes).into(),
+    }
 }
 
 const FILE_PIECE_LENGTH: usize = 4096;

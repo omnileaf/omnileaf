@@ -3,8 +3,8 @@ mod support;
 use std::ops::Range;
 
 use omnileaf_sync_proto::{
-    BookId, FileDigest, Fingerprint, FingerprintError, FingerprintKind, FolderImage,
-    FolderManifest, ImageEntry, PageSample, PagesDigest,
+    BookId, ContentDigest, FileDigest, Fingerprint, FingerprintError, FingerprintKind, FolderImage,
+    FolderManifest, ImageEntry, PageSample, PagesDigest, SplitError,
 };
 use proptest::prelude::*;
 
@@ -299,12 +299,21 @@ fn books_with_different_pages_get_different_ids() {
     );
 }
 
+fn pages_digest(bytes: [u8; 32]) -> ContentDigest {
+    ContentDigest::Pages(PagesDigest::from(bytes))
+}
+
+fn file_digest(bytes: [u8; 32]) -> ContentDigest {
+    ContentDigest::File(FileDigest::from(bytes))
+}
+
 #[test]
 fn a_split_book_never_takes_the_id_its_fingerprint_gives_the_book_holding_it() {
     let fingerprint = Fingerprint::pmf1(three_pages()).unwrap();
 
-    let split = BookId::split(&fingerprint, &[0x5a; 32]);
-    let split_by_its_own_bytes = BookId::split(&fingerprint, fingerprint.as_bytes());
+    let split = BookId::split(&fingerprint, &pages_digest([0x5a; 32])).unwrap();
+    let split_by_its_own_bytes =
+        BookId::split(&fingerprint, &pages_digest(*fingerprint.as_bytes())).unwrap();
 
     assert_ne!(split, BookId::local(&fingerprint));
     assert_ne!(split_by_its_own_bytes, BookId::local(&fingerprint));
@@ -314,10 +323,16 @@ fn a_split_book_never_takes_the_id_its_fingerprint_gives_the_book_holding_it() {
 fn split_books_of_one_fingerprint_get_one_id_for_each_content() {
     let fingerprint = Fingerprint::pmf1(three_pages()).unwrap();
 
-    let split = BookId::split(&fingerprint, &[0x5a; 32]);
+    let split = BookId::split(&fingerprint, &pages_digest([0x5a; 32]));
 
-    assert_eq!(split, BookId::split(&fingerprint, &[0x5a; 32]));
-    assert_ne!(split, BookId::split(&fingerprint, &[0x5b; 32]));
+    assert_eq!(
+        split,
+        BookId::split(&fingerprint, &pages_digest([0x5a; 32]))
+    );
+    assert_ne!(
+        split,
+        BookId::split(&fingerprint, &pages_digest([0x5b; 32]))
+    );
 }
 
 #[test]
@@ -325,9 +340,48 @@ fn split_books_of_different_fingerprints_get_different_ids_for_the_same_content(
     let fingerprint = Fingerprint::pmf1(three_pages()).unwrap();
     let other = Fingerprint::pmf1([page(0x9999, 1)]).unwrap();
 
-    let split = BookId::split(&fingerprint, &[0x5a; 32]);
+    let split = BookId::split(&fingerprint, &pages_digest([0x5a; 32]));
 
-    assert_ne!(split, BookId::split(&other, &[0x5a; 32]));
+    assert_ne!(split, BookId::split(&other, &pages_digest([0x5a; 32])));
+}
+
+#[test]
+fn page_books_are_split_only_by_their_pages_digest() {
+    let manifest = Fingerprint::pmf1(three_pages()).unwrap();
+    let folder = support::dir1_of_sample_files(three_files());
+
+    let by_file = [
+        BookId::split(&manifest, &file_digest([0x5a; 32])),
+        BookId::split(&folder, &file_digest([0x5a; 32])),
+    ];
+
+    assert_eq!(
+        by_file,
+        [
+            Err(SplitError::WrongDigest {
+                fingerprint: FingerprintKind::Pmf1
+            }),
+            Err(SplitError::WrongDigest {
+                fingerprint: FingerprintKind::Dir1
+            }),
+        ]
+    );
+    assert!(BookId::split(&folder, &pages_digest([0x5a; 32])).is_ok());
+}
+
+#[test]
+fn raw_books_are_split_only_by_their_file_digest() {
+    let raw = raw1_of(&support::sample_file(100)).unwrap();
+
+    let by_pages = BookId::split(&raw, &pages_digest([0x5a; 32]));
+
+    assert_eq!(
+        by_pages,
+        Err(SplitError::WrongDigest {
+            fingerprint: FingerprintKind::Raw1
+        })
+    );
+    assert!(BookId::split(&raw, &file_digest([0x5a; 32])).is_ok());
 }
 
 fn sampled(size: u64, digest_byte: u8) -> PageSample {
@@ -497,10 +551,11 @@ proptest! {
     ) {
         let fingerprint = Fingerprint::pmf1(pages).unwrap();
 
-        let split = BookId::split(&fingerprint, &content);
+        let split = BookId::split(&fingerprint, &pages_digest(content)).unwrap();
 
         prop_assert_ne!(split, BookId::local(&fingerprint));
-        prop_assert_eq!(split == BookId::split(&fingerprint, &other_content), content == other_content);
+        let other = BookId::split(&fingerprint, &pages_digest(other_content)).unwrap();
+        prop_assert_eq!(split == other, content == other_content);
     }
 
     #[test]

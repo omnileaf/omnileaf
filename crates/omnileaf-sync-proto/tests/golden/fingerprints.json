@@ -7,7 +7,7 @@
     "book.local.v1": "the entity-id derivation over the 32-byte fingerprint as the only part",
     "pgs1": "BLAKE3 derive_key(\"omnileaf.app pages v1\") over the image count as a little-endian u32, then the (size, sample digest) records sorted ascending by size and then by the digest's bytes, each the size as a little-endian u64 then the 32 digest bytes; a book without images has none, and it is never a book's fingerprint, only the evidence book.split.v1 takes",
     "file1": "BLAKE3 derive_key(\"omnileaf.app file v1\") over the file size as a little-endian u64, then every byte of the file in order; an empty file is its size alone; it is never a book's fingerprint, only the evidence book.split.v1 takes for a raw1 book, and its vectors' files follow sample_content",
-    "book.split.v1": "the entity-id derivation over two 32-byte parts, the version-1 fingerprint (pmf1, dir1 or raw1) and then the content digest (pgs1, or the whole-file digest for a raw1 book), for a book whose content differs from the book already holding that fingerprint's book.local.v1 id; ids.json holds its vectors"
+    "book.split.v1": "the entity-id derivation over two 32-byte parts, the version-1 fingerprint and then the content digest, which is pgs1 for a pmf1 or dir1 book and file1 for a raw1 book (any other pairing is refused), for a book whose content differs from the book already holding that fingerprint's book.local.v1 id; ids.json holds its vectors, whose digest kind follows the fingerprint's"
   },
   "sample_content": "byte i of each raw file and of each folder image is i mod 251",
   "vectors": [

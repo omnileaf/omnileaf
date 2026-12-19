@@ -98,6 +98,35 @@ impl From<[u8; 32]> for FileDigest {
     }
 }
 
+/// The evidence that tells apart books sharing a version-1 fingerprint: the pages digest for a pmf1 or dir1 book and the file digest for a raw1 book.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum ContentDigest {
+    Pages(PagesDigest),
+    File(FileDigest),
+}
+
+impl ContentDigest {
+    #[must_use]
+    pub const fn as_bytes(&self) -> &[u8; 32] {
+        match self {
+            Self::Pages(digest) => digest.as_bytes(),
+            Self::File(digest) => digest.as_bytes(),
+        }
+    }
+}
+
+impl From<PagesDigest> for ContentDigest {
+    fn from(digest: PagesDigest) -> Self {
+        Self::Pages(digest)
+    }
+}
+
+impl From<FileDigest> for ContentDigest {
+    fn from(digest: FileDigest) -> Self {
+        Self::File(digest)
+    }
+}
+
 /// A file1 digest being fed the file's bytes in order, in pieces of any length.
 #[derive(Clone, Debug)]
 pub struct FileDigester {
