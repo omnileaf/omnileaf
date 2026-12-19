@@ -386,6 +386,16 @@ function historyTab(page: Page): Locator {
     .getByRole("link", { name: "History" });
 }
 
+async function settleTheBar(page: Page): Promise<void> {
+  await page.getByRole("navigation", { name: "Main" }).evaluate((bar) => {
+    for (const animation of bar.getAnimations({ subtree: true })) {
+      if (animation.effect?.getComputedTiming().iterations !== Infinity) {
+        animation.finish();
+      }
+    }
+  });
+}
+
 async function pillOffset(tab: Locator): Promise<{ x: number; y: number }> {
   const pill = await boxOf(tab.locator("[data-ripple-part]"));
   const box = await boxOf(tab);
@@ -465,9 +475,40 @@ test.describe(
       await expect(part).toHaveCSS("--ripple-y", "6px");
       await expect
         .poll(() =>
-          part.evaluate((element) => getComputedStyle(element).backgroundImage),
+          part.evaluate(
+            (element) => getComputedStyle(element, "::after").backgroundImage,
+          ),
         )
         .toContain("radial-gradient");
+      await cancelTouch(session);
+    });
+
+    test("draws the current tab's ripple over its pill, where the finger is", async ({
+      page,
+    }) => {
+      await page.goto("/");
+      const tab = page
+        .getByRole("navigation", { name: "Main" })
+        .getByRole("link", { name: "Library" });
+      await expect(tab).toHaveAttribute("aria-current", "page");
+      await settleTheBar(page);
+      const pill = await pillOffset(tab);
+      const box = await boxOf(tab);
+      const finger = { x: pill.x + 10, y: pill.y + 6 };
+      const spot = {
+        x: box.x + finger.x - 2,
+        y: box.y + finger.y - 2,
+        width: 4,
+        height: 4,
+      };
+      const atRest = await page.screenshot({ clip: spot });
+      const session = await page.context().newCDPSession(page);
+
+      await touch(page, session, "touchStart", tab, finger);
+      await finishRipples(tab);
+      await expect(tab).toHaveAttribute("data-ripple", "held");
+
+      expect(await page.screenshot({ clip: spot })).not.toEqual(atRest);
       await cancelTouch(session);
     });
 

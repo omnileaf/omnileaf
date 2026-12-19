@@ -1959,6 +1959,15 @@
         &[data-ripple] [data-ripple-part] {
           --ripple-radius: inherit;
           --ripple-strength: inherit;
+        }
+        &[data-ripple] [data-ripple-part]::after {
+          content: "";
+          position: absolute;
+          inset: 0;
+          border-radius: inherit;
+          pointer-events: none;
+          --ripple-radius: inherit;
+          --ripple-strength: inherit;
           --ripple-layer: radial-gradient(
             circle var(--ripple-radius) at var(--ripple-x) var(--ripple-y),
             color-mix(
@@ -1970,8 +1979,7 @@
               100%,
             transparent 100%
           );
-          background-image:
-            var(--ripple-layer), var(--tint-layer, none) !important;
+          background-image: var(--ripple-layer);
         }
         &[data-ripple="spreading"] {
           animation: ripple-spread var(--transition-duration-spatial)

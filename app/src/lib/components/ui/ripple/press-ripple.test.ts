@@ -626,7 +626,7 @@ describe("on an Android phone's tab, which ripples inside its pill", () => {
     expect(tab.dataset.ripple).toBe("spreading");
   });
 
-  test("spreads the ripple in the pill from the finger, to the pill's farthest corner", async () => {
+  test("spreads the ripple over the pill from the finger, to the pill's farthest corner", async () => {
     const { tab, pill } = await showTab();
     const finger = { x: PILL.left + 10, y: PILL.top + 6 };
 
@@ -635,7 +635,10 @@ describe("on an Android phone's tab, which ripples inside its pill", () => {
     const spread = animationNamed(tab, "ripple-spread");
     expect(getComputedStyle(pill).getPropertyValue("--ripple-x")).toBe("10px");
     expect(getComputedStyle(pill).getPropertyValue("--ripple-y")).toBe("6px");
-    expect(getComputedStyle(pill).backgroundImage).toContain("radial-gradient");
+    expect(getComputedStyle(pill, "::after").backgroundImage).toContain(
+      "radial-gradient",
+    );
+    expect(getComputedStyle(pill).backgroundImage).toBe("none");
     expect(drawsRipple(tab)).toBe(false);
     expect(
       Number.parseFloat(valueAt(pill, spread, SPREAD_MS, "--ripple-radius")),
@@ -670,6 +673,6 @@ describe("on an Android phone's tab, which ripples inside its pill", () => {
     pointer(tab, "pointerdown", { x: 20, y: 12 });
 
     expect(rippleAnimations(tab)).toEqual([]);
-    expect(getComputedStyle(pill).backgroundImage).toBe("none");
+    expect(getComputedStyle(pill, "::after").backgroundImage).toBe("none");
   });
 });
