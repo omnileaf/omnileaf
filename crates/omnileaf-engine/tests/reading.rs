@@ -337,6 +337,20 @@ impl Shelf {
             .unwrap();
     }
 
+    /// Closes the library and its page reader but keeps their folders, since Windows moves no folder while the reader still holds a book in it open.
+    fn closed(self) -> (ScratchFolder, ScratchFolder, ScratchFolder) {
+        let Self {
+            library,
+            router,
+            home,
+            comics,
+            cache,
+        } = self;
+        drop(router);
+        drop(library);
+        (home, comics, cache)
+    }
+
     async fn close(&self, opened: &OpenedBook) {
         self.library.close_book(opened.id).await.unwrap();
     }
@@ -1212,15 +1226,7 @@ async fn portable_backup_restores_progress_marks_labels_and_edits_after_explicit
             categories: 2
         }
     );
-    let Shelf {
-        library: source_library,
-        router: source_router,
-        home: _source_home,
-        comics,
-        cache,
-    } = source;
-    drop(source_router);
-    drop(source_library);
+    let (_source_home, comics, cache) = source.closed();
 
     let destination = ScratchFolder::new("backup-destination");
     let fresh = Library::open(destination.path().to_path_buf(), FixedClock)
