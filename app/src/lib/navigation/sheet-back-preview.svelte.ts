@@ -26,12 +26,16 @@ const END_ROUNDING_PX = 1;
 
 const NO_SHAPE: SheetBackShape = { scale: 1, layoutHeight: 0 };
 const REST_SCALE = "1";
-const SHEETS_STILL = "sheets";
+const READER_GROUP = "reader";
+const SHEETS_GROUP = "sheets";
 const FOLLOWING_FINGER = "translate, transform, rotate";
 
-export function isSheetMotionOn(): boolean {
+/** A sheet moves with Sheets and menus unless it names another group, as the reader's sheets name Reader controls. */
+export function isSheetMotionOn(sheet: HTMLElement | null): boolean {
+  const group =
+    sheet?.dataset.movesWith === READER_GROUP ? READER_GROUP : SHEETS_GROUP;
   const still = document.documentElement.dataset.still ?? "";
-  return !reducedMotion.isReduced && !still.split(" ").includes(SHEETS_STILL);
+  return !reducedMotion.isReduced && !still.split(" ").includes(group);
 }
 
 function resettingStyle(): string {
@@ -124,7 +128,7 @@ export class SheetBackPreview {
 
   constructor(
     sheet: () => HTMLElement | null,
-    isMotionOn: () => boolean = isSheetMotionOn,
+    isMotionOn: () => boolean = () => isSheetMotionOn(sheet()),
     scheduler: PreviewScheduler = BROWSER_SCHEDULER,
   ) {
     this.#sheet = sheet;
