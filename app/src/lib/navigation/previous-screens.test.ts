@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 
-import { areaStyle, PreviousScreens } from "./previous-screens";
+import { areaStyle, PreviousScreens, showCopy } from "./previous-screens";
 
 function screenSaying(text: string): HTMLElement {
   const screen = document.createElement("main");
@@ -174,4 +174,33 @@ test("places a layer over the area a screen took", () => {
     layer.style.width,
     layer.style.height,
   ]).toEqual(["1px", "2px", "30px", "40px"]);
+});
+
+test("still hands over the screen just left that would not come back as it was copied", () => {
+  const screens = new PreviousScreens(
+    () => false,
+    (pathname) => pathname !== "/",
+  );
+  screens.keep("/", screenSaying("Library"));
+
+  expect(screens.leftFrom("/")?.content.textContent).toBe("Library");
+});
+
+test("leaves a copy where another layer took it when its first layer goes", () => {
+  const screens = new PreviousScreens(() => false);
+  screens.keep("/", screenSaying("Library"));
+  const copy = screens.leftFrom("/");
+  if (copy === undefined) {
+    throw new Error("no copy kept");
+  }
+  const first = document.createElement("div");
+  const second = document.createElement("div");
+  const removeFirst = showCopy(copy)(first);
+  showCopy(copy)(second);
+
+  if (typeof removeFirst === "function") {
+    removeFirst();
+  }
+
+  expect(copy.content.parentElement).toBe(second);
 });

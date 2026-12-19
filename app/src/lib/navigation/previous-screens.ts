@@ -22,7 +22,9 @@ export function showCopy(shown: ScreenCopy): Attachment<HTMLElement> {
     holder.append(shown.content);
     shown.content.scrollTop = shown.scrollTop;
     return () => {
-      shown.content.remove();
+      if (shown.content.parentElement === holder) {
+        shown.content.remove();
+      }
     };
   };
 }
@@ -57,6 +59,10 @@ export class PreviousScreens {
       this.comesBackAsCopied(pathname)
       ? copy
       : undefined;
+  }
+
+  leftFrom(pathname: string): ScreenCopy | undefined {
+    return this.#copies.get(pathname);
   }
 
   landOn(pathname: string): void {
