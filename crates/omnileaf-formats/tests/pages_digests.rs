@@ -10,7 +10,7 @@ use std::{fs, ops::Range, path::Path, sync::Arc};
 
 use omnileaf_formats::{
     Damage, FormatError, Limits, LocalStorage, Storage, fingerprint_book, open_book,
-    open_book_with, pages_digest, salvage_book_in,
+    open_book_with, pages_digest, pages_digest_with, salvage_book_in,
 };
 use omnileaf_sync_proto::{BookId, ContentDigest, FileDigest, PageSample, PagesDigest};
 use omnileaf_testkit::{
@@ -370,4 +370,25 @@ fn a_stored_entry_whose_directory_disagrees_with_its_local_header_has_no_digest(
             "{name} {digest:?}"
         );
     }
+}
+
+#[test]
+fn a_cb7_larger_in_total_than_allowed_has_no_digest_as_it_does_not_open() {
+    let scratch = ScratchFolder::new("digest-cb7-total");
+    let path = scratch.write("book.cb7", &cb7(&pages(), Packing::Solid).unwrap());
+    let limits = Limits {
+        max_total_bytes: LARGE_PAGE as u64,
+        ..Limits::default()
+    };
+
+    let digest = pages_digest_with(&path, &limits);
+
+    assert!(matches!(
+        open_book_with(&path, &limits),
+        Err(FormatError::TooLargeInTotal { .. })
+    ),);
+    assert!(
+        matches!(digest, Err(FormatError::TooLargeInTotal { .. })),
+        "{digest:?}"
+    );
 }

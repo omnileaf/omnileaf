@@ -442,6 +442,17 @@ pub(crate) fn pages_digest(
     limits: &Limits,
 ) -> Result<ContentDigest, FormatError> {
     let (mut source, archive) = read_archive(file, path, limits)?;
+    let total = archive
+        .files
+        .iter()
+        .map(|entry| entry.size)
+        .fold(0, u64::saturating_add);
+    if total > limits.max_total_bytes {
+        return Err(FormatError::TooLargeInTotal {
+            path: path.to_owned(),
+            limit: limits.max_total_bytes,
+        });
+    }
     archive_pages_digest(path, &archive, &mut source, limits)
 }
 
