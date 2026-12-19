@@ -674,7 +674,9 @@ async function countingWords(page: Page): Promise<string> {
     .getByRole("listitem")
     .filter({ hasText: "Counting…" });
   await expect(row).toBeVisible();
-  return /Counting….*$/u.exec(oneLine(await row.innerText()))?.[0] ?? "";
+  return (
+    /Counting…[^·]*/u.exec(oneLine(await row.innerText()))?.[0] ?? ""
+  ).trim();
 }
 
 const leftOut = { screenshotMode: false, hidden: false };
@@ -691,93 +693,101 @@ const scanningBackend: FakeBackend = {
   },
 };
 
-test.describe("a scan while 18+ series are left out", () => {
-  test.use({
-    backend: {
-      ...scanningBackend,
-      addLibraryFolder: adding(() => ({
-        name: "Sample Comics",
-        series: 1,
-        books: ADDED_BOOKS,
-        unreadableBooks: 0,
-        unsupportedBooks: 0,
-        unreadableFolders: 0,
-      })),
-    },
-  });
-
-  test.beforeEach(({ page }) => {
-    scanning.startAfresh();
-    tellScansTo(page);
-    leftOut.screenshotMode = false;
-    leftOut.hidden = false;
-    folderScans.leaveCountsOutWhile(
-      () => leftOut.screenshotMode || leftOut.hidden,
-    );
-  });
-
-  test.afterEach(() => {
-    folderScans.leaveCountsOutWhile(() => false);
-  });
-
-  test("counts nothing it added or changed in Screenshot mode, and counts again once off", async ({
-    page,
-  }) => {
-    const seen = await seenOffOnOff(page, () => scanWords(page));
-
-    expect(seen).toEqual({
-      off: COUNTED_SCAN,
-      on: UNCOUNTED_SCAN,
-      offAgain: COUNTED_SCAN,
+test.describe(
+  "a scan while 18+ series are left out",
+  { tag: "@native" },
+  () => {
+    test.use({
+      backend: {
+        ...scanningBackend,
+        addLibraryFolder: adding(() => ({
+          name: "Sample Comics",
+          series: 1,
+          books: ADDED_BOOKS,
+          unreadableBooks: 0,
+          unsupportedBooks: 0,
+          unreadableFolders: 0,
+        })),
+      },
     });
-  });
 
-  test("counts nothing it added or changed under Hide, and counts again under Show", async ({
-    page,
-  }) => {
-    const seen = [];
-    for (const treatment of ["hide", "show"] as const) {
-      await scanningBackend.setLibraryAdultContent({
-        treatment,
-        countsAgeRatings: true,
+    test.beforeEach(({ page }) => {
+      scanning.startAfresh();
+      tellScansTo(page);
+      leftOut.screenshotMode = false;
+      leftOut.hidden = false;
+      folderScans.leaveCountsOutWhile(
+        () => leftOut.screenshotMode || leftOut.hidden,
+      );
+    });
+
+    test.afterEach(() => {
+      folderScans.leaveCountsOutWhile(() => false);
+    });
+
+    test("counts nothing it added or changed in Screenshot mode, and counts again once off", async ({
+      page,
+    }) => {
+      const seen = await seenOffOnOff(page, () => scanWords(page));
+
+      expect(seen).toEqual({
+        off: COUNTED_SCAN,
+        on: UNCOUNTED_SCAN,
+        offAgain: COUNTED_SCAN,
       });
-      seen.push(await scanWords(page));
-    }
+    });
 
-    expect(seen).toEqual([UNCOUNTED_SCAN, COUNTED_SCAN]);
-  });
-});
+    test("counts nothing it added or changed under Hide, and counts again under Show", async ({
+      page,
+    }) => {
+      const seen = [];
+      for (const treatment of ["hide", "show"] as const) {
+        await scanningBackend.setLibraryAdultContent({
+          treatment,
+          countsAgeRatings: true,
+        });
+        seen.push(await scanWords(page));
+      }
 
-test.describe("a folder being counted while 18+ series are left out", () => {
-  test.use({ backend: counting.backend });
+      expect(seen).toEqual([UNCOUNTED_SCAN, COUNTED_SCAN]);
+    });
+  },
+);
 
-  test.beforeEach(() => {
-    counting.startAfresh();
-  });
+test.describe(
+  "a folder being counted while 18+ series are left out",
+  { tag: "@native" },
+  () => {
+    test.use({ backend: counting.backend });
 
-  const COUNTED = "Counting… 38 so far";
-  const UNCOUNTED = "Counting…";
+    test.beforeEach(() => {
+      counting.startAfresh();
+    });
 
-  test("says it is counting without a number in Screenshot mode, and counts again once off", async ({
-    page,
-  }) => {
-    const seen = await seenOffOnOff(page, () => countingWords(page));
+    const COUNTED = "Counting… 38 so far";
+    const UNCOUNTED = "Counting…";
 
-    expect(seen).toEqual({ off: COUNTED, on: UNCOUNTED, offAgain: COUNTED });
-  });
+    test("says it is counting without a number in Screenshot mode, and counts again once off", async ({
+      page,
+    }) => {
+      const seen = await seenOffOnOff(page, () => countingWords(page));
 
-  test("says it is counting without a number under Hide, and counts again under Show", async ({
-    page,
-  }) => {
-    const seen = [];
-    for (const treatment of ["hide", "show"] as const) {
-      await counting.backend.setLibraryAdultContent({
-        treatment,
-        countsAgeRatings: true,
-      });
-      seen.push(await countingWords(page));
-    }
+      expect(seen).toEqual({ off: COUNTED, on: UNCOUNTED, offAgain: COUNTED });
+    });
 
-    expect(seen).toEqual([UNCOUNTED, COUNTED]);
-  });
-});
+    test("says it is counting without a number under Hide, and counts again under Show", async ({
+      page,
+    }) => {
+      const seen = [];
+      for (const treatment of ["hide", "show"] as const) {
+        await counting.backend.setLibraryAdultContent({
+          treatment,
+          countsAgeRatings: true,
+        });
+        seen.push(await countingWords(page));
+      }
+
+      expect(seen).toEqual([UNCOUNTED, COUNTED]);
+    });
+  },
+);
