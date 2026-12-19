@@ -13,6 +13,7 @@
   import { NoticeRegion } from "./notice-region.svelte";
   import { MARKS_NOTICE_REGION, TAKES_TAPS_ABOVE_MODALS } from "./notice-taps";
   import type { Notices } from "./notices";
+  import { untilToastsGone } from "./toast-exit";
   import {
     DOCKED_BAR_TOAST_ROOM,
     NAVIGATION_TOAST_ROOM,
@@ -101,6 +102,14 @@
   );
 
   const region = new NoticeRegion(untrack(() => notices));
+
+  $effect(() =>
+    notices.waitForExits(() =>
+      platform === "android" && !isWide.current
+        ? untilToastsGone(region.element)
+        : undefined,
+    ),
+  );
 </script>
 
 <svelte:window
