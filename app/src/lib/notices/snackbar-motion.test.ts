@@ -25,7 +25,6 @@ const SNACKBAR_OUT_MS = 200;
 const FAST_SPATIAL_MS = 383;
 const REDUCED_FADE_MS = 150;
 const SONNER_MS = 400;
-const RISE_PX = 16;
 const SHORT_SWIPE_PX = 20;
 const FAR_SWIPE_PX = 90;
 const SLOW_SWIPE_MS = 1000;
@@ -229,7 +228,7 @@ async function shownAndSettled(
   return toastElement(notice.title);
 }
 
-test("brings a snackbar in on an Android phone over 500 ms on the emphasized decelerate curve, fading in as it rises 16px", async () => {
+test("brings a snackbar in on an Android phone over 500 ms on the emphasized decelerate curve, fading in as it rises its own height", async () => {
   const notices = await renderOn("android");
   const entering = holdOnceMarked("data-mounted", "true");
 
@@ -249,7 +248,7 @@ test("brings a snackbar in on an Android phone over 500 ms on the emphasized dec
       name: "translate",
       ms: SNACKBAR_IN_MS,
       ease: decelerate,
-      from: { translate: `0px ${String(RISE_PX)}px` },
+      from: { translate: "0px 100%" },
       to: { translate: "none" },
     },
   });
