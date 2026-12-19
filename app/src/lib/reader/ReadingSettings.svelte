@@ -101,6 +101,7 @@
   >
     <DrawerContent
       to="main"
+      movesWith="reader"
       backdrop={sheet.backdrop}
       onDismiss={onClose}
       stops={sheet.stops?.[

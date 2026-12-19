@@ -18,15 +18,19 @@ interface Press {
 const PRIMARY_BUTTON = 0;
 const EXPAND_TRAVEL_PX = 32;
 
+export type DragEnd = "returning" | "closing";
+
 export class SheetDrag {
   offset = $state(0);
   isDragging = $state(false);
+  ended = $state<DragEnd>();
   #sheetHeight = $state(1);
   #press: Press | undefined;
 
   constructor(
     private readonly onDismiss: () => void,
     private readonly onExpand: () => void,
+    private readonly closingShare: () => number | undefined = () => undefined,
   ) {}
 
   get backdropOpacity(): number {
@@ -85,16 +89,23 @@ export class SheetDrag {
     }
     const isExpanding =
       press.gesture === "captured-expand" && this.offset <= -EXPAND_TRAVEL_PX;
-    const isClosing = isDismissed({
-      offset: this.offset,
-      sheetHeight: this.#sheetHeight,
-      elapsedMs: performance.now() - press.atMs,
-    });
+    const isClosing = isDismissed(
+      {
+        offset: this.offset,
+        sheetHeight: this.#sheetHeight,
+        elapsedMs: performance.now() - press.atMs,
+      },
+      this.closingShare(),
+    );
+    const wasMoved = this.isDragging && this.offset !== 0;
     this.cancelled();
     if (isClosing) {
+      this.ended = "closing";
       this.onDismiss();
     } else if (isExpanding) {
       this.onExpand();
+    } else if (wasMoved) {
+      this.ended = "returning";
     }
   }
 
@@ -105,5 +116,6 @@ export class SheetDrag {
     this.#press = undefined;
     this.isDragging = false;
     this.offset = 0;
+    this.ended = undefined;
   }
 }
