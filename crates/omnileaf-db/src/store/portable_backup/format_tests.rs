@@ -946,6 +946,19 @@ fn every_file_the_writer_accepts_its_reader_accepts_at_the_budget_edge() {
     }
 }
 
+#[test]
+fn writes_nothing_at_all_when_it_refuses_a_backup_past_the_budget() {
+    let data = invented_library(3);
+    let header = header(&making(true), ProfileId::default_profile(), &data);
+    let length = u64::try_from(test_stream::records_of(&written(&data, true)).len()).unwrap();
+    let mut out = Vec::new();
+
+    let refused = v2::write_within(&data, &header, &mut out, length - 1);
+
+    assert!(matches!(refused, Err(Error::PortableBackupTooLarge)));
+    assert!(out.is_empty(), "{} bytes written", out.len());
+}
+
 #[tokio::test]
 async fn refuses_to_write_a_library_past_the_budget_its_reader_would_refuse() {
     let mut data = invented_library(1);

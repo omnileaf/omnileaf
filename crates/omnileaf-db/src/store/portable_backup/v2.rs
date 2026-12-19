@@ -44,13 +44,16 @@ pub(super) fn write<W: Write>(
     write_within(data, header, out, MOST_DECOMPRESSED_BYTES)
 }
 
-/// Writes as `write` does with another decompressed budget, refusing a library past it as its reader would.
+/// Writes as `write` does with another decompressed budget, refusing a library past it as its reader would before writing anything.
 pub(super) fn write_within<W: Write>(
     data: &LibraryData,
     header: &BackupHeader,
     mut out: W,
     budget: u64,
 ) -> Result<W, Error> {
+    let mut counting = RecordWriter::<io::Sink>::new(None, budget);
+    emit(data, header, &mut counting)?;
+    counting.end()?;
     let preamble = preamble();
     out.write_all(&preamble).map_err(Error::BackupWrite)?;
     let mut encoder = zstd::stream::write::Encoder::new(out, i32::from(header.level))
@@ -64,15 +67,19 @@ pub(super) fn write_within<W: Write>(
     encoder
         .include_contentsize(false)
         .map_err(Error::BackupWrite)?;
-    let mut records = RecordWriter {
-        out: encoder,
-        hash: blake3::Hasher::new(),
-        records: 0,
-        body: Vec::new(),
-        written: 0,
-        budget,
-    };
+    let mut records = RecordWriter::new(Some(encoder), budget);
     records.hash.update(&preamble);
+    emit(data, header, &mut records)?;
+    records
+        .end()?
+        .ok_or_else(|| Error::BackupWrite(io::ErrorKind::BrokenPipe.into()))
+}
+
+fn emit<W: Write>(
+    data: &LibraryData,
+    header: &BackupHeader,
+    records: &mut RecordWriter<W>,
+) -> Result<(), Error> {
     records.write(Kind::Header, |out| records::put_header(out, header))?;
     for reading in &data.reading {
         records.write(Kind::Reading, |out| records::put_reading(out, reading))?;
@@ -81,7 +88,7 @@ pub(super) fn write_within<W: Write>(
         records.write(Kind::Bookmark, |out| records::put_bookmark(out, bookmark))?;
     }
     if let Some(history) = &data.history {
-        write_history(&mut records, history)?;
+        write_history(records, history)?;
     }
     for category in &data.categories {
         records.write(Kind::Category, |out| records::put_category(out, category))?;
@@ -108,8 +115,7 @@ pub(super) fn write_within<W: Write>(
     }
     records.write(Kind::Preferences, |out| {
         records::put_preferences(out, &data.preferences);
-    })?;
-    records.end()
+    })
 }
 
 fn write_history<W: Write>(records: &mut RecordWriter<W>, history: &History) -> Result<(), Error> {
@@ -131,8 +137,9 @@ fn write_history<W: Write>(records: &mut RecordWriter<W>, history: &History) -> 
     Ok(())
 }
 
+/// Writes records into a compressor, or with none only counts them, so a library past the budget is refused before a byte is written.
 struct RecordWriter<W: Write> {
-    out: zstd::stream::write::Encoder<'static, W>,
+    out: Option<zstd::stream::write::Encoder<'static, W>>,
     hash: blake3::Hasher,
     records: u64,
     body: Vec<u8>,
@@ -141,6 +148,17 @@ struct RecordWriter<W: Write> {
 }
 
 impl<W: Write> RecordWriter<W> {
+    fn new(out: Option<zstd::stream::write::Encoder<'static, W>>, budget: u64) -> Self {
+        Self {
+            out,
+            hash: blake3::Hasher::new(),
+            records: 0,
+            body: Vec::new(),
+            written: 0,
+            budget,
+        }
+    }
+
     fn write(&mut self, kind: Kind, fill: impl FnOnce(&mut Vec<u8>)) -> Result<(), Error> {
         self.body.clear();
         fill(&mut self.body);
@@ -163,20 +181,26 @@ impl<W: Write> RecordWriter<W> {
         if self.written > self.budget {
             return Err(Error::PortableBackupTooLarge);
         }
-        self.out.write_all(head).map_err(Error::BackupWrite)?;
-        self.out.write_all(body).map_err(Error::BackupWrite)
+        let Some(out) = &mut self.out else {
+            return Ok(());
+        };
+        out.write_all(head).map_err(Error::BackupWrite)?;
+        out.write_all(body).map_err(Error::BackupWrite)
     }
 
-    fn end(mut self) -> Result<W, Error> {
+    fn end(mut self) -> Result<Option<W>, Error> {
         let mut body = Vec::new();
         put_varint(&mut body, self.records);
         body.extend_from_slice(self.hash.finalize().as_bytes());
         let mut head = vec![Kind::End.byte()];
         put_varint(&mut head, body.len() as u64);
         self.put(&head, &body)?;
-        let mut out = self.out.finish().map_err(Error::BackupWrite)?;
+        let Some(out) = self.out else {
+            return Ok(None);
+        };
+        let mut out = out.finish().map_err(Error::BackupWrite)?;
         out.flush().map_err(Error::BackupWrite)?;
-        Ok(out)
+        Ok(Some(out))
     }
 }
 

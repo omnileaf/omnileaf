@@ -16,7 +16,7 @@ pub enum Error {
     BackupRead(#[source] io::Error),
     #[error("write the library backup file")]
     BackupWrite(#[source] io::Error),
-    #[error("the library holds more of one kind of record than a backup may")]
+    #[error("write a library backup larger than a backup may be")]
     PortableBackupTooLarge,
     #[error("write a library backup of data the backup format cannot hold")]
     PortableBackupUnwritable,
