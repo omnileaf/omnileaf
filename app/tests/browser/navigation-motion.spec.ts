@@ -373,7 +373,9 @@ async function pillFramesWhilePressing(
       frames.push({
         isPressed: root.matches(":active"),
         isHeld: holder.hasAttribute("data-held-press"),
-        isTinted: getComputedStyle(holder).backgroundImage !== "none",
+        isTinted:
+          getComputedStyle(holder).getPropertyValue("--tint-layer").trim() !==
+          "",
         pill: Number(getComputedStyle(pill).opacity),
       });
       requestAnimationFrame(record);
@@ -765,7 +767,7 @@ function testReducingMotion(): void {
 }
 
 function testHoldingStillWithNavigationOff(): void {
-  test("plays nothing on a tab change with Navigation animations off", async ({
+  test("plays nothing but the press ripple on a tab change with Navigation animations off", async ({
     page,
   }) => {
     await page.goto("/settings/advanced");
@@ -793,7 +795,9 @@ function testHoldingStillWithNavigationOff(): void {
       openTabAndSettle(page, "History"),
     );
 
-    expect(started).toEqual([]);
+    expect(
+      started.filter(({ animation }) => !animation.startsWith("ripple-")),
+    ).toEqual([]);
     expect(await faded.jsonValue()).toEqual([]);
   });
 }
