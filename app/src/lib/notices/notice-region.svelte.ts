@@ -5,6 +5,10 @@ import { focusPageHeading } from "#lib/navigation/page-heading.ts";
 
 import type { Notices } from "./notices";
 
+function isFromKeyboard(target: EventTarget | null): boolean {
+  return target instanceof Element && target.matches(":focus-visible");
+}
+
 export class NoticeRegion {
   element: HTMLElement | undefined;
   #cameFrom: HTMLElement | undefined;
@@ -12,9 +16,11 @@ export class NoticeRegion {
   #isFocusWithin = $state(false);
   #isTapped = $state(false);
   readonly #notices: Notices;
+  readonly #holdsOnlyWhileTouched: () => boolean;
 
-  constructor(notices: Notices) {
+  constructor(notices: Notices, holdsOnlyWhileTouched = () => false) {
     this.#notices = notices;
+    this.#holdsOnlyWhileTouched = holdsOnlyWhileTouched;
 
     $effect(() => {
       if (notices.onScreen.length === 0) {
@@ -42,7 +48,8 @@ export class NoticeRegion {
   }
 
   noteFocusArriving = (event: FocusEvent): void => {
-    this.#isFocusWithin = true;
+    this.#isFocusWithin =
+      !this.#holdsOnlyWhileTouched() || isFromKeyboard(event.target);
     const from = event.relatedTarget;
     if (from instanceof HTMLElement && !this.#isInside(from)) {
       this.#cameFrom = from;
@@ -64,6 +71,12 @@ export class NoticeRegion {
   noteTap = (event: PointerEvent): void => {
     if (event.pointerType !== "mouse") {
       this.#isTapped = true;
+    }
+  };
+
+  noteLift = (event: PointerEvent): void => {
+    if (event.pointerType !== "mouse" && this.#holdsOnlyWhileTouched()) {
+      this.#isTapped = false;
     }
   };
 

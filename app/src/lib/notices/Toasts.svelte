@@ -93,15 +93,23 @@
   const position: ToasterProps["position"] = $derived(
     isBannerFromTop ? "top-center" : (`bottom-${endSide}` as const),
   );
-  const swipeDirections: ToasterProps["swipeDirections"] = $derived(
-    isWide.current ? [endSide] : [PHONE_EDGE[platform]],
-  );
+  const swipeDirections: ToasterProps["swipeDirections"] = $derived.by(() => {
+    if (isWide.current) {
+      return [endSide];
+    }
+    return platform === "android"
+      ? ["bottom", "left", "right"]
+      : [PHONE_EDGE[platform]];
+  });
 
   setSnackbarRoom(() =>
     reservesSnackbarRoom ? notices.snackbarRoom : undefined,
   );
 
-  const region = new NoticeRegion(untrack(() => notices));
+  const region = new NoticeRegion(
+    untrack(() => notices),
+    () => platform === "android" && !isWide.current,
+  );
 
   $effect(() =>
     notices.waitForExits(() =>
@@ -120,6 +128,8 @@
     run: region.undoFromKeyboard,
   })}
   onpointerdown={region.forgetTapElsewhere}
+  onpointerup={region.noteLift}
+  onpointercancel={region.noteLift}
 />
 
 {#if platform === "windows"}
