@@ -109,6 +109,12 @@ export class SheetDrag {
     }
   }
 
+  settled(): void {
+    if (this.ended === "returning") {
+      this.ended = undefined;
+    }
+  }
+
   cancelled(event?: PointerEvent): void {
     if (event !== undefined && event.pointerId !== this.#press?.pointerId) {
       return;

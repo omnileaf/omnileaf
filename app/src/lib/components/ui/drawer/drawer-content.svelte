@@ -128,6 +128,7 @@
 
   function expand(): void {
     if (canExpand) {
+      drag.settled();
       isExpanded = true;
     }
   }
@@ -311,6 +312,11 @@
     onpointermove={move}
     onpointerup={(event) => {
       drag.released(event);
+    }}
+    ontransitionend={(event) => {
+      if (event.target === event.currentTarget) {
+        drag.settled();
+      }
     }}
     onpointercancel={(event) => {
       drag.cancelled(event);
