@@ -301,17 +301,17 @@ impl ScanLog {
         state.told(self.adult.leaves_counts_out())
     }
 
-    fn leave_adult_out(&mut self, adult: AdultLeftOut) -> Vec<FolderScanState> {
+    fn leave_adult_out(&mut self, adult: AdultLeftOut) -> Option<Vec<FolderScanState>> {
         let left_out_before = self.adult.leaves_counts_out();
         self.adult = adult;
         if left_out_before == adult.leaves_counts_out() {
-            return Vec::new();
+            return None;
         }
         for entry in &mut self.entries {
             self.last_revision += 1;
             entry.state.revision = self.last_revision;
         }
-        self.current()
+        Some(self.current())
     }
 }
 
@@ -319,6 +319,7 @@ impl ScanLog {
 pub struct FolderScans {
     log: Arc<Mutex<ScanLog>>,
     told: broadcast::Sender<FolderScanState>,
+    replaced: broadcast::Sender<()>,
 }
 
 impl Default for FolderScans {
@@ -326,6 +327,7 @@ impl Default for FolderScans {
         Self {
             log: Arc::default(),
             told: broadcast::Sender::new(SCAN_STATE_BACKLOG),
+            replaced: broadcast::Sender::new(SCAN_STATE_BACKLOG),
         }
     }
 }
@@ -341,6 +343,11 @@ impl FolderScans {
         self.told.subscribe()
     }
 
+    #[must_use]
+    pub fn subscribe_replaced(&self) -> broadcast::Receiver<()> {
+        self.replaced.subscribe()
+    }
+
     pub fn forget(&self, scans: &[ScanId]) {
         self.log().forget(scans);
     }
@@ -350,24 +357,30 @@ impl FolderScans {
     }
 
     pub(crate) fn screenshot_mode_turned(&self, is_on: bool) {
-        let mut log = self.log();
-        let adult = AdultLeftOut {
+        self.leave_adult_out(|adult| AdultLeftOut {
             screenshot_mode: is_on,
-            ..log.adult
-        };
-        for state in log.leave_adult_out(adult) {
-            self.tell(state);
-        }
+            ..adult
+        });
     }
 
     pub(crate) fn adult_hiding_set(&self, hides_adult: bool) {
-        let mut log = self.log();
-        let adult = AdultLeftOut {
+        self.leave_adult_out(|adult| AdultLeftOut {
             hides_adult,
-            ..log.adult
+            ..adult
+        });
+    }
+
+    fn leave_adult_out(&self, change: impl FnOnce(AdultLeftOut) -> AdultLeftOut) {
+        let mut log = self.log();
+        let adult = change(log.adult);
+        let Some(retold) = log.leave_adult_out(adult) else {
+            return;
         };
-        for state in log.leave_adult_out(adult) {
+        for state in retold {
             self.tell(state);
+        }
+        if self.replaced.send(()).is_err() {
+            tracing::trace!("no one follows the folder scans");
         }
     }
 

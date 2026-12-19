@@ -3,7 +3,12 @@ import type { Locator, Page } from "@playwright/test";
 import { NEW_LIBRARY_LISTING } from "../../src/lib/library/library-listing.ts";
 import { sampleSeriesId } from "../../src/lib/sample-library/sample-library.ts";
 import { emitFakeEvent, type FakeBackend } from "./fake-backend.ts";
-import { adding, folderScans, tellScansTo } from "./fake-folder-scans.ts";
+import {
+  adding,
+  folderScans,
+  tellScansReplaced,
+  tellScansTo,
+} from "./fake-folder-scans.ts";
 import { expect, test } from "./fixtures.ts";
 import { freshSampleLibraryOn, serveSampleArt } from "./screens.ts";
 
@@ -688,12 +693,12 @@ const scanningBackend: FakeBackend = {
   ...scanning.backend,
   setScreenshotMode: async (on) => {
     leftOut.screenshotMode = on;
-    await folderScans.retell();
+    await tellScansReplaced();
     return scanning.backend.setScreenshotMode(on);
   },
   setLibraryAdultContent: async (chosen) => {
     leftOut.hidden = chosen.treatment === "hide";
-    await folderScans.retell();
+    await tellScansReplaced();
     return scanning.backend.setLibraryAdultContent(chosen);
   },
 };
@@ -772,6 +777,39 @@ test.describe(
       ).toBeVisible();
       await expect(scanNumbers(page)).toHaveCount(0);
     });
+
+    for (const { mode, turnOn } of [
+      {
+        mode: "Hide",
+        turnOn: () =>
+          scanningBackend.setLibraryAdultContent(HIDE_EVERY_18_PLUS),
+      },
+      {
+        mode: "Screenshot mode",
+        turnOn: () => scanningBackend.setScreenshotMode(true),
+      },
+    ]) {
+      test(`leaves no count on an earlier add's card once ${mode} is turned on while a later add runs`, async ({
+        page,
+      }) => {
+        await page.goto("/settings/library");
+        const addFolder = foldersOf(page).getByRole("button", {
+          name: "Add a folder",
+        });
+        await addFolder.click();
+        await expect(
+          page.getByText("Added 3 books from Sample Comics", { exact: true }),
+        ).toBeVisible();
+        heldAdd = Promise.withResolvers<undefined>();
+        await addFolder.click();
+        await expect(page.getByText(/812 so far/u).first()).toBeVisible();
+
+        await turnOn();
+
+        await expect(scanNumbers(page)).toHaveCount(0);
+        await expect(page.getByText(/\d+ books? from /u)).toHaveCount(0);
+      });
+    }
 
     test("takes the count off a result already shown once Hide is turned on", async ({
       page,

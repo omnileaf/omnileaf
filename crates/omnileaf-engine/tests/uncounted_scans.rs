@@ -545,3 +545,18 @@ async fn tells_how_many_books_a_dropped_folder_added_only_while_18_plus_series_a
         .collect();
     assert_eq!(seen, expected);
 }
+
+#[tokio::test]
+async fn replaces_every_scan_told_each_time_18_plus_series_start_or_stop_being_left_out() {
+    let (library, _home) = library_in("uncounted-replaced").await;
+    let mut replaced = library.folder_scans().subscribe_replaced();
+
+    View::ScreenshotMode.turn_on(&library).await;
+    View::Hide.turn_on(&library).await;
+    View::HideIgnoringRatings.turn_on(&library).await;
+    View::Blur.turn_on(&library).await;
+    View::Show.turn_on(&library).await;
+
+    let replacements = std::iter::from_fn(|| replaced.try_recv().ok()).count();
+    assert_eq!(replacements, 2);
+}

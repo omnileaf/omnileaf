@@ -8,7 +8,7 @@
   import ToastCard, { TOAST_ICON_SIZE } from "#lib/notices/ToastCard.svelte";
   import { m } from "#lib/paraglide/messages.js";
 
-  import type { FolderOutcome } from "./followed-add.svelte";
+  import type { ScanCard } from "./scan-cards.svelte";
   import { scanCount, scanFill } from "./scan-count.svelte";
   import type { ScanStep } from "./scan-step";
   import { addedTitle, addsBooks } from "./scan-wording";
@@ -20,7 +20,7 @@
     problemsIn,
     onShow,
   }: {
-    adding: { readonly outcome: FolderOutcome };
+    adding: ScanCard;
     toast: ToastHandle;
     folderName: (scan: FolderScan) => string;
     problemsIn: (scan: FolderScan) => string | undefined;
@@ -33,7 +33,7 @@
   const titleId = `${id}-title`;
   const countId = `${id}-count`;
 
-  let finished: FolderScan | undefined = $state();
+  let hasSettled = $state(false);
 
   const step: ScanStep = $derived(
     adding.outcome.kind === "finding" || adding.outcome.kind === "reading"
@@ -42,7 +42,7 @@
   );
   const count = scanCount(() => step);
   const shownScan: FolderScan | undefined = $derived(
-    adding.outcome.kind === "scanned" ? adding.outcome.scan : finished,
+    adding.outcome.kind === "scanned" ? adding.outcome.scan : undefined,
   );
 
   function settle(scan: FolderScan): void {
@@ -54,34 +54,39 @@
   }
 
   $effect(() => {
-    if (finished !== undefined) {
-      return;
-    }
     const { outcome } = adding;
     if (outcome.kind === "scanned") {
-      finished = outcome.scan;
-      settle(outcome.scan);
-    } else if (outcome.kind === "idle" || outcome.kind === "adding") {
+      if (!hasSettled) {
+        hasSettled = true;
+        settle(outcome.scan);
+      }
+    } else if (
+      hasSettled ||
+      outcome.kind === "idle" ||
+      outcome.kind === "adding"
+    ) {
       toast.dismiss();
     }
   });
 </script>
 
-{#if finished === undefined || shownScan === undefined}
-  <ToastCard tone="plain" title={findingTitle} onDismiss={toast.dismiss}>
-    {#snippet icon()}
-      <Spinner
-        size={TOAST_ICON_SIZE}
-        class="text-accent android:text-android-inverse-primary"
+{#if shownScan === undefined}
+  {#if !hasSettled}
+    <ToastCard tone="plain" title={findingTitle} onDismiss={toast.dismiss}>
+      {#snippet icon()}
+        <Spinner
+          size={TOAST_ICON_SIZE}
+          class="text-accent android:text-android-inverse-primary"
+        />
+      {/snippet}
+      <Progress
+        aria-labelledby={titleId}
+        aria-describedby={count.label === undefined ? undefined : countId}
+        {...scanFill(step)}
+        class="mbs-xs block-progress-compact"
       />
-    {/snippet}
-    <Progress
-      aria-labelledby={titleId}
-      aria-describedby={count.label === undefined ? undefined : countId}
-      {...scanFill(step)}
-      class="mbs-xs block-progress-compact"
-    />
-  </ToastCard>
+    </ToastCard>
+  {/if}
 {:else}
   <ToastCard
     tone="plain"

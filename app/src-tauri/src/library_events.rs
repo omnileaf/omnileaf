@@ -41,6 +41,7 @@ pub(crate) struct LibraryChangesForwarding {
     _changes: JoinHandle<()>,
     _saves: JoinHandle<()>,
     _scans: JoinHandle<()>,
+    _scan_replacements: JoinHandle<()>,
     _count_visibility: JoinHandle<()>,
 }
 
@@ -54,7 +55,11 @@ impl LibraryChangesForwarding {
         Self {
             _changes: tauri::async_runtime::spawn(forward(app.clone(), changes)),
             _saves: tauri::async_runtime::spawn(forward_saves(app.clone(), saves)),
-            _scans: tauri::async_runtime::spawn(forward_scans(app.clone(), scans)),
+            _scans: tauri::async_runtime::spawn(forward_scans(app.clone(), scans.clone())),
+            _scan_replacements: tauri::async_runtime::spawn(forward_scan_replacements(
+                app.clone(),
+                scans,
+            )),
             _count_visibility: tauri::async_runtime::spawn(forward_count_visibility(
                 app, visibility, profiles,
             )),
@@ -135,6 +140,25 @@ async fn forward_scans(app: AppHandle, scans: FolderScans) {
     }
 }
 
+async fn forward_scan_replacements(app: AppHandle, scans: FolderScans) {
+    let mut replaced = scans.subscribe_replaced();
+    while let Some(states) = scans_replaced(&replaced.recv().await, &scans) {
+        if let Err(error) = FolderScansReplaced(states).emit(&app) {
+            tracing::warn!(%error, "tell the interface every folder scan again");
+        }
+    }
+}
+
+fn scans_replaced(
+    received: &Result<(), RecvError>,
+    scans: &FolderScans,
+) -> Option<Vec<FolderScanState>> {
+    match received {
+        Ok(()) | Err(RecvError::Lagged(_)) => Some(scans.current()),
+        Err(RecvError::Closed) => None,
+    }
+}
+
 fn scans_told(
     received: Result<FolderScanState, RecvError>,
     scans: &FolderScans,
@@ -154,7 +178,7 @@ mod tests {
     use omnileaf_engine::FolderScans;
     use tokio::sync::broadcast::error::RecvError;
 
-    use super::{ScansTold, scans_told};
+    use super::{ScansTold, scans_replaced, scans_told};
 
     #[test]
     fn tells_every_current_scan_at_once_after_falling_behind() {
@@ -172,5 +196,22 @@ mod tests {
         let told = scans_told(Err(RecvError::Closed), &scans);
 
         assert_eq!(told, None);
+    }
+
+    #[test]
+    fn tells_every_current_scan_once_they_are_replaced_or_missed() {
+        let scans = FolderScans::default();
+
+        let told =
+            [Ok(()), Err(RecvError::Lagged(1))].map(|received| scans_replaced(&received, &scans));
+
+        assert_eq!(told, [Some(Vec::new()), Some(Vec::new())]);
+    }
+
+    #[test]
+    fn stops_telling_replacements_once_the_scans_are_gone() {
+        let scans = FolderScans::default();
+
+        assert_eq!(scans_replaced(&Err(RecvError::Closed), &scans), None);
     }
 }

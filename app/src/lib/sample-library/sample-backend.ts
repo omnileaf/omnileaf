@@ -3527,7 +3527,9 @@ export function sampleBackend(
         events.emit("library-changed", null);
       }
       if (hidesAdult() !== hidBefore) {
-        void scans.retell();
+        void scans.retell().then(() => {
+          events.emit("folder-scans-replaced", scans.list());
+        });
       }
       return null;
     },
@@ -3701,7 +3703,9 @@ export function sampleBackend(
         screenshotMode = on;
         events.emit("library-changed", null);
         if (hidesAdult() !== hidBefore) {
-          void scans.retell();
+          void scans.retell().then(() => {
+            events.emit("folder-scans-replaced", scans.list());
+          });
         }
       }
       return undefined;

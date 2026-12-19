@@ -4,8 +4,8 @@
   import { goto } from "$app/navigation";
   import { resolve } from "$app/paths";
   import { reportFailure } from "#lib/errors/report-failure.ts";
-  import { commands } from "#lib/ipc/bindings.ts";
-  import { getNotices } from "#lib/notices/notices.ts";
+  import { commands, events } from "#lib/ipc/bindings.ts";
+  import { getNotices, type Notice } from "#lib/notices/notices.ts";
   import { getScreenshotMode } from "#lib/screenshot-mode/screenshot-mode.svelte.ts";
   import { folderStandIn } from "#lib/screenshot-mode/stand-ins.ts";
 
@@ -25,6 +25,7 @@
 
   const notices = getNotices();
   const screenshotMode = getScreenshotMode();
+  let droppedShown: Notice[] = [];
 
   async function dataOf<Data>(
     pending: Promise<
@@ -51,6 +52,7 @@
         shownName(scan.name),
       )) {
         notices.show(notice);
+        droppedShown.push(notice);
       }
     },
     onFailed: (error, files) => {
@@ -70,7 +72,15 @@
     drop.setAltHeld(false);
   }
 
+  function withdrawDropped(): void {
+    for (const notice of droppedShown) {
+      notices.withdraw(notice);
+    }
+    droppedShown = [];
+  }
+
   onMount(() => {
+    const stopReplaced = events.folderScansReplaced.listen(withdrawDropped);
     const stop = listenForWindowDrag((drag) => {
       void drop.handle(drag);
     }, reportFailure);
@@ -79,6 +89,9 @@
     }
     window.addEventListener("blur", letGoOfAlt);
     return () => {
+      void stopReplaced.then((unlisten) => {
+        unlisten();
+      });
       stop();
       for (const type of ALT_TRACKING_EVENTS) {
         window.removeEventListener(type, followAlt as EventListener);
