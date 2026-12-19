@@ -6,6 +6,7 @@ import "../../../../app.css";
 import type { Platform } from "#lib/ipc/bindings.ts";
 import { followCorePlatform } from "#lib/page/platform.ts";
 
+import { BUTTON_LOOKS } from "../button/looks.ts";
 import { followPressRipples } from "./press-ripple.ts";
 
 const PHONE = { width: 390, height: 844 };
@@ -68,12 +69,22 @@ function key(host: Element, type: "keydown" | "keyup", name: string): void {
 
 function rippleAnimations(host: Element): CSSAnimation[] {
   return host
-    .getAnimations()
+    .getAnimations({ subtree: true })
     .filter(
       (animation): animation is CSSAnimation =>
         animation instanceof CSSAnimation &&
+        animation.effect instanceof KeyframeEffect &&
+        animation.effect.target === host &&
         animation.animationName.startsWith("ripple-"),
     );
+}
+
+function nextFrame(): Promise<void> {
+  return new Promise((resolve) => {
+    requestAnimationFrame(() => {
+      resolve();
+    });
+  });
 }
 
 function animationNamed(host: Element, name: string): CSSAnimation {
@@ -101,14 +112,6 @@ function valueAt(
   animation.pause();
   animation.currentTime = ms;
   return getComputedStyle(host).getPropertyValue(property);
-}
-
-function nextFrame(): Promise<void> {
-  return new Promise((resolve) => {
-    requestAnimationFrame(() => {
-      resolve();
-    });
-  });
 }
 
 function drawsRipple(host: Element): boolean {
@@ -419,6 +422,57 @@ describe("on an Android phone", () => {
     expect(drawsRipple(host)).toBe(false);
     expect(host.hasAttribute("data-ripple")).toBe(false);
   });
+});
+
+describe("on an Android phone's control whose pressed shade is a smaller shape inside it", () => {
+  for (const look of ["row-action", "dismiss"] as const) {
+    test(`spreads the ${look} ripple within the shape, from the finger`, async () => {
+      const host = await showHost("android");
+      host.className = `${BUTTON_LOOKS[look]} block-touch-target inline-touch-target before:block-pointer-target before:inline-pointer-target`;
+      host.style.removeProperty("inline-size");
+      host.style.removeProperty("block-size");
+      const frame = document.createElement("div");
+      frame.style.position = "relative";
+      host.replaceWith(frame);
+      frame.append(host);
+      const box = host.getBoundingClientRect();
+      const shape = getComputedStyle(host, "::before");
+      const inset = {
+        x: Number.parseFloat(shape.left) - host.offsetLeft,
+        y: Number.parseFloat(shape.top) - host.offsetTop,
+      };
+      const size = {
+        width: Number.parseFloat(shape.width),
+        height: Number.parseFloat(shape.height),
+      };
+      const finger = { x: inset.x + 4, y: inset.y + 6 };
+
+      pointer(host, "pointerdown", finger);
+
+      const spread = animationNamed(host, "ripple-spread");
+      expect(
+        spread.effect instanceof KeyframeEffect && spread.effect.pseudoElement,
+      ).toBe("::before");
+      expect(getComputedStyle(host).getPropertyValue("--ripple-x")).toBe("4px");
+      expect(getComputedStyle(host).getPropertyValue("--ripple-y")).toBe("6px");
+      expect(
+        Number.parseFloat(
+          getComputedStyle(host).getPropertyValue("--ripple-end"),
+        ),
+      ).toBeCloseTo(
+        Math.hypot(Math.max(4, size.width - 4), Math.max(6, size.height - 6)),
+        1,
+      );
+      expect(getComputedStyle(host, "::before").backgroundImage).toContain(
+        "radial-gradient",
+      );
+      expect(drawsRipple(host)).toBe(false);
+      expect(host.getBoundingClientRect().toJSON()).toEqual(box.toJSON());
+      expect(Number.parseFloat(getComputedStyle(host, "::before").width)).toBe(
+        size.width,
+      );
+    });
+  }
 });
 
 describe("everywhere else", () => {

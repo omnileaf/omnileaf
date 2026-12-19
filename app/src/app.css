@@ -1871,6 +1871,42 @@
   }
 }
 
+@utility ripple-before {
+  @variant android {
+    @variant max-medium {
+      @variant motion-safe {
+        &[data-ripple]::before {
+          --ripple-layer: radial-gradient(
+            circle var(--ripple-radius) at var(--ripple-x) var(--ripple-y),
+            color-mix(
+                in srgb,
+                currentColor
+                  calc(var(--pressed-strength) * var(--ripple-strength)),
+                transparent
+              )
+              100%,
+            transparent 100%
+          );
+          background-image:
+            var(--ripple-layer), var(--tint-layer, none) !important;
+        }
+        &[data-ripple="spreading"]::before {
+          animation: ripple-spread var(--transition-duration-spatial)
+            var(--ease-effects) both;
+        }
+        &[data-ripple="held"]::before {
+          --ripple-radius: var(--ripple-end);
+        }
+        &[data-ripple="fading"]::before {
+          --ripple-radius: var(--ripple-end);
+          animation: ripple-fade var(--transition-duration-fast-effects)
+            var(--ease-effects) both;
+        }
+      }
+    }
+  }
+}
+
 @utility inline-tab {
   inline-size: calc(100% / var(--tab-count));
 }

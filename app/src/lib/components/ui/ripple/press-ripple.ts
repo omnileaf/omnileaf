@@ -2,7 +2,9 @@ export const RIPPLE = "ripple";
 
 export const RIPPLE_ROW = `${RIPPLE} android:max-medium:active:transition-none`;
 
-const HOST = `.${RIPPLE}`;
+export const RIPPLE_IN_SHAPE = "ripple-before";
+
+const HOST = `.${RIPPLE}, .${RIPPLE_IN_SHAPE}`;
 const TURNED_OFF = ':disabled, [aria-disabled="true"], [data-disabled]';
 const PRESSING_KEYS = new Set(["Enter", " "]);
 const SPREAD = "ripple-spread";
@@ -27,19 +29,54 @@ interface Point {
   readonly y: number;
 }
 
+interface Shape {
+  readonly left: number;
+  readonly top: number;
+  readonly width: number;
+  readonly height: number;
+  readonly style: CSSStyleDeclaration;
+}
+
 function animationOf(
   host: HTMLElement,
   name: string,
 ): CSSAnimation | undefined {
   return host
-    .getAnimations()
+    .getAnimations({ subtree: true })
     .find(
       (animation): animation is CSSAnimation =>
-        animation instanceof CSSAnimation && animation.animationName === name,
+        animation instanceof CSSAnimation &&
+        animation.effect instanceof KeyframeEffect &&
+        animation.effect.target === host &&
+        animation.animationName === name,
     );
 }
 
-function farthestCorner({ x, y }: Point, box: DOMRect): number {
+/** The looks that draw their pressed shade on `::before` centre it in the control, so the ripple's shape is that centred box. */
+function shapeOf(host: HTMLElement): Shape {
+  const box = host.getBoundingClientRect();
+  if (!host.classList.contains(RIPPLE_IN_SHAPE)) {
+    return {
+      left: box.left,
+      top: box.top,
+      width: box.width,
+      height: box.height,
+      style: getComputedStyle(host),
+    };
+  }
+  const style = getComputedStyle(host, "::before");
+  const width = Number.parseFloat(style.width);
+  const height = Number.parseFloat(style.height);
+  return {
+    left: box.left + (box.width - width) / 2,
+    top: box.top + (box.height - height) / 2,
+    width,
+    height,
+    style,
+  };
+}
+
+function farthestCorner({ x, y }: Point, box: Shape): number {
   const across = Math.max(x, box.width - x);
   const down = Math.max(y, box.height - y);
   return Math.hypot(across, down);
@@ -118,16 +155,14 @@ export function followPressRipples(root: Document): () => void {
     by: number | string,
     at: Point,
     from: Point,
+    shape: Shape,
   ): void {
     const ripple = nextRipple;
     nextRipple += 1;
     ripples.set(host, ripple);
     host.style.setProperty("--ripple-x", px(at.x));
     host.style.setProperty("--ripple-y", px(at.y));
-    host.style.setProperty(
-      "--ripple-end",
-      px(farthestCorner(at, host.getBoundingClientRect())),
-    );
+    host.style.setProperty("--ripple-end", px(farthestCorner(at, shape)));
     enter(host, "spreading");
     const spreading = animationOf(host, SPREAD);
     if (spreading === undefined) {
@@ -176,7 +211,7 @@ export function followPressRipples(root: Document): () => void {
     }
     host.style.setProperty(
       "--ripple-end",
-      getComputedStyle(host).getPropertyValue("--ripple-radius"),
+      shapeOf(host).style.getPropertyValue("--ripple-radius"),
     );
     fade(host, ripple);
   }
@@ -190,12 +225,13 @@ export function followPressRipples(root: Document): () => void {
       return;
     }
     cancel();
-    const box = host.getBoundingClientRect();
+    const shape = shapeOf(host);
     start(
       host,
       event.pointerId,
-      { x: event.clientX - box.left, y: event.clientY - box.top },
+      { x: event.clientX - shape.left, y: event.clientY - shape.top },
       { x: event.clientX, y: event.clientY },
+      shape,
     );
   }
 
@@ -231,12 +267,15 @@ export function followPressRipples(root: Document): () => void {
       return;
     }
     cancel();
-    const box = host.getBoundingClientRect();
-    const centre = { x: box.width / 2, y: box.height / 2 };
-    start(host, event.key, centre, {
-      x: box.left + centre.x,
-      y: box.top + centre.y,
-    });
+    const shape = shapeOf(host);
+    const centre = { x: shape.width / 2, y: shape.height / 2 };
+    start(
+      host,
+      event.key,
+      centre,
+      { x: shape.left + centre.x, y: shape.top + centre.y },
+      shape,
+    );
   }
 
   function keyLifted(event: KeyboardEvent): void {

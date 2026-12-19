@@ -3,10 +3,14 @@ import { expect, test } from "vitest";
 import { listRowLook } from "#lib/library/list-row-look.ts";
 import { TINTED } from "#lib/settings/setting-row-look.ts";
 
-import { buttonClasses, variantClasses } from "../button/looks.ts";
+import {
+  BUTTON_LOOKS,
+  buttonClasses,
+  variantClasses,
+} from "../button/looks.ts";
 import { ITEM_LOOKS } from "../item/looks.ts";
 import { menuLook } from "../menu-look.ts";
-import { RIPPLE } from "./press-ripple.ts";
+import { RIPPLE, RIPPLE_IN_SHAPE } from "./press-ripple.ts";
 
 const PRESSED_AT_ONCE = "android:max-medium:active:transition-none";
 
@@ -54,4 +58,15 @@ test("draws a chosen menu item's pressed layer as a tint the ripple can sit on",
     "data-highlighted:tint-native-row-pressed",
   );
   expect(menuLook("android").chosenItem).not.toContain("bg-linear");
+});
+
+test.each([
+  ["a row's More button", BUTTON_LOOKS["row-action"]],
+  ["a notice's close button", BUTTON_LOOKS.dismiss],
+])("ripples %s within its smaller pressed shape, shown at once", (_, look) => {
+  expect(classesOf(look)).toContain(RIPPLE_IN_SHAPE);
+  expect(classesOf(look)).not.toContain(RIPPLE);
+  expect(classesOf(look)).toContain(
+    "android:max-medium:active:before:transition-none",
+  );
 });
