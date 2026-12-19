@@ -2751,7 +2751,10 @@
       --y: translateY(0);
     }
 
-    &[data-removed="true"] {
+    &[data-removed="true"]:where(
+        :root[data-still~="sheets"] *,
+        :root[data-system-motion="removed"] *
+      ) {
       pointer-events: none;
     }
 
