@@ -7,15 +7,15 @@ mod library_seed;
 mod speed;
 mod support;
 
-use std::{num::NonZeroUsize, time::Duration};
+use std::{num::NonZeroUsize, path::PathBuf, time::Duration};
 
 use omnileaf_db::{
     Database,
     catalog::{
-        Cursor, Inclusion, PageRequest, PageSize, SeriesFilter, SeriesFormat, SeriesListing,
-        SeriesOrder, SeriesSort, category_series_count, category_series_page,
-        categoryless_series_count, categoryless_series_page, hidden_series_count, missing_roots,
-        series_count, series_page,
+        Cursor, Inclusion, NewRoot, PageRequest, PageSize, RootKind, RootLocator, SeriesFilter,
+        SeriesFormat, SeriesListing, SeriesOrder, SeriesSort, add_root, category_series_count,
+        category_series_page, categoryless_series_count, categoryless_series_page,
+        hidden_series_count, library_roots, missing_roots, series_count, series_page,
     },
 };
 use omnileaf_sync_proto::CategoryId;
@@ -45,7 +45,7 @@ const READ_LATELY_MS: i64 = 2_000;
 const SESSION_PAGE_COUNT: u32 = 24;
 const EVERY_HUNDREDTH_COPIED: u32 = 100;
 const COPIED_REMAINDER: u32 = 2;
-const COPIES_FOLDER: &[u8] = b"/media/Copies";
+const COPIES_FOLDER: &str = "/media/Copies";
 const EVERY_HUNDREDTH_IN_A_RARE_LANGUAGE: u32 = 100;
 const RARE_LANGUAGE_REMAINDER: u32 = 3;
 const RARE_LANGUAGE: &str = "ja";
@@ -120,6 +120,35 @@ fn filters() -> [SeriesFilter; 18] {
 
 fn brief_reads() -> [SeriesFilter; 1] {
     [SeriesFilter::NONE.with_pages_left_at_most(Some(BRIEF_PAGES_LEFT))]
+}
+
+#[tokio::test]
+async fn stores_the_copies_folder_as_the_app_stores_a_folder() {
+    let folder = ScratchFolder::new("copies-folder-stored");
+    let database = Database::open(&library_config(&folder)).unwrap();
+
+    let roots = database
+        .write(|transaction| {
+            store_first_books_twice(transaction, EVERY_HUNDREDTH_COPIED, COPIED_REMAINDER)?;
+            library_roots(
+                transaction,
+                &PageRequest {
+                    after: None,
+                    size: PageSize::try_from(PAGE_SIZE).unwrap(),
+                },
+            )
+        })
+        .await
+        .unwrap();
+
+    assert_eq!(
+        roots
+            .items
+            .into_iter()
+            .map(|root| root.locator)
+            .collect::<Vec<_>>(),
+        [RootLocator::Path(PathBuf::from(COPIES_FOLDER))]
+    );
 }
 
 #[tokio::test]
@@ -957,11 +986,14 @@ fn store_first_books_twice(
     transaction: &Transaction<'_>,
     every: u32,
     remainder: u32,
-) -> rusqlite::Result<()> {
-    transaction.execute(
-        "INSERT INTO library_root (kind, locator_kind, location, added_at_ms)
-        VALUES ('linked', 'path', ?1, 0)",
-        [COPIES_FOLDER],
+) -> Result<(), omnileaf_db::Error> {
+    add_root(
+        transaction,
+        &NewRoot {
+            kind: RootKind::Linked,
+            locator: RootLocator::Path(PathBuf::from(COPIES_FOLDER)),
+            added_at_ms: 0,
+        },
     )?;
     transaction.execute(
         "INSERT INTO book_file (book_id, root_id, location, size_bytes, modified_at_ms)
