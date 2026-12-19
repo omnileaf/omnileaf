@@ -734,6 +734,43 @@ fn writes_the_header_text_it_was_given_cleaned_and_cut_to_its_limits() {
     assert_eq!(found.utc_offset_minutes, 1_080);
 }
 
+#[tokio::test]
+async fn restoring_older_history_leaves_last_read_as_if_the_newer_had_never_been() {
+    let older = invented_library(40);
+    let mut newer = invented_library(40);
+    for session in &mut newer.history.as_mut().unwrap().sessions {
+        session.started_at_ms += 400 * 86_400_000;
+        session.ended_at_ms += 400 * 86_400_000;
+    }
+    let replaced = ScratchLibrary::new("portable-v2-last-read-replaced");
+    let only_older = ScratchLibrary::new("portable-v2-last-read-older");
+    for (folder, backups) in [
+        (&replaced, vec![&newer, &older]),
+        (&only_older, vec![&older]),
+    ] {
+        let store = store_on(folder);
+        seed_catalogue(&store, 40).await.unwrap();
+        for data in backups {
+            restored(&store, data).await;
+        }
+    }
+    let last_read = |folder: &ScratchLibrary| -> Vec<(Vec<u8>, i64)> {
+        Connection::open(&folder.config.path)
+            .unwrap()
+            .prepare("SELECT id, last_read_at_ms FROM series ORDER BY id")
+            .unwrap()
+            .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))
+            .unwrap()
+            .collect::<Result<_, _>>()
+            .unwrap()
+    };
+
+    let found = last_read(&replaced);
+
+    assert_eq!(found, last_read(&only_older));
+    assert!(found.iter().any(|(_, at)| *at > 0));
+}
+
 const MAGIC_LENGTH: usize = 16;
 
 type Records = Vec<(u8, Vec<u8>)>;

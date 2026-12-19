@@ -115,13 +115,16 @@ const RESTORE_SESSION: &str = "INSERT INTO reading_session
     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)";
 const MARKS_SERIES_READ: &str = "reading_session_marks_series_read_after_insert";
 const TRIGGER_SQL: &str = "SELECT sql FROM sqlite_schema WHERE type = 'trigger' AND name = ?1";
-const SERIES_READ_AFTER_RESTORE: &str = "UPDATE series SET last_read_at_ms = newest.ended_at_ms
-    FROM (SELECT book.series_local_id AS local_id,
-            max(reading_session.ended_at_ms) AS ended_at_ms
-        FROM reading_session CROSS JOIN book ON book.id = reading_session.book_id
-        WHERE reading_session.profile = ?1
-        GROUP BY book.series_local_id) AS newest
-    WHERE series.local_id = newest.local_id AND newest.ended_at_ms > series.last_read_at_ms";
+/// Sets every series' last read time from the sessions left, since removing sessions lowers it and no trigger does.
+const SERIES_READ_AFTER_RESTORE: &str = "UPDATE series SET last_read_at_ms = wanted.last_read_at_ms
+    FROM (SELECT series.local_id, coalesce(newest.ended_at_ms, 0) AS last_read_at_ms
+        FROM series LEFT JOIN (SELECT book.series_local_id AS local_id,
+                max(reading_session.ended_at_ms) AS ended_at_ms
+            FROM reading_session CROSS JOIN book ON book.id = reading_session.book_id
+            GROUP BY book.series_local_id) AS newest
+            ON newest.local_id = series.local_id) AS wanted
+    WHERE series.local_id = wanted.local_id
+        AND series.last_read_at_ms != wanted.last_read_at_ms";
 
 /// A reading session as a backup holds it, written back as it was.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -156,11 +159,14 @@ pub(crate) fn replace_sessions(
                 connection.query_row(TRIGGER_SQL, [MARKS_SERIES_READ], |row| row.get(0))?;
             connection.execute_batch(&format!("DROP TRIGGER {MARKS_SERIES_READ}"))?;
             insert_sessions(connection, profile, sessions)?;
-            connection.execute(SERIES_READ_AFTER_RESTORE, [profile.as_bytes()])?;
+            connection.execute(SERIES_READ_AFTER_RESTORE, [])?;
             connection.execute_batch(&trigger)?;
         }
         #[cfg(test)]
-        SessionInsertion::OneByOne => insert_sessions(connection, profile, sessions)?,
+        SessionInsertion::OneByOne => {
+            insert_sessions(connection, profile, sessions)?;
+            connection.execute(SERIES_READ_AFTER_RESTORE, [])?;
+        }
     }
     Ok(())
 }
