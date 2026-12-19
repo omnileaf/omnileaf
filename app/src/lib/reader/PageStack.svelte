@@ -408,11 +408,22 @@
     return offset * nextSide * spaceWidth;
   }
 
-  /** A spring bounces past the page it lands on, uncovering the page beyond, so only a slide of one page or less settles on it and the pages drawn stay three. */
+  /** A spring bounces past the page it lands on, uncovering the page beyond, so only a slide of one page or less settles on it, the pages drawn stay three, and something drawn must lie past it. */
   function settleFor(from: number): SlideSettle {
-    return settle === "spring" && Math.abs(from) <= spaceWidth
+    if (settle !== "spring" || from === 0 || Math.abs(from) > spaceWidth) {
+      return "curve";
+    }
+    return isDrawnAt(position + Math.sign(from) * nextSide)
       ? "spring"
       : "curve";
+  }
+
+  function isDrawnAt(at: number): boolean {
+    const beyond = spreads[at];
+    if (beyond === undefined) {
+      return edges.some((edge) => edge.at === at);
+    }
+    return beyond.every((index) => isBlank || decoded.has(index));
   }
 
   function followTurn(at: number, across: number, settles: boolean): void {
