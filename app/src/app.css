@@ -1785,7 +1785,90 @@
 
 @utility tint-* {
   --tint: --value(--color-*);
-  background-image: linear-gradient(var(--tint), var(--tint));
+  --tint-layer: linear-gradient(var(--tint), var(--tint));
+  background-image: var(--tint-layer);
+}
+
+@property --tint-layer {
+  syntax: "*";
+  inherits: false;
+}
+
+@property --ripple-layer {
+  syntax: "*";
+  inherits: false;
+}
+
+@property --ripple-radius {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
+@property --ripple-strength {
+  syntax: "<number>";
+  inherits: false;
+  initial-value: 1;
+}
+
+@property --pressed-strength {
+  syntax: "<percentage>";
+  inherits: true;
+  initial-value: 10%;
+}
+
+@keyframes ripple-spread {
+  from {
+    --ripple-radius: 0px;
+  }
+  to {
+    --ripple-radius: var(--ripple-end);
+  }
+}
+
+@keyframes ripple-fade {
+  from {
+    --ripple-strength: 1;
+  }
+  to {
+    --ripple-strength: 0;
+  }
+}
+
+@utility ripple {
+  @variant android {
+    @variant max-medium {
+      @variant motion-safe {
+        &[data-ripple] {
+          --ripple-layer: radial-gradient(
+            circle var(--ripple-radius) at var(--ripple-x) var(--ripple-y),
+            color-mix(
+                in srgb,
+                currentColor
+                  calc(var(--pressed-strength) * var(--ripple-strength)),
+                transparent
+              )
+              100%,
+            transparent 100%
+          );
+          background-image:
+            var(--ripple-layer), var(--tint-layer, none) !important;
+        }
+        &[data-ripple="spreading"] {
+          animation: ripple-spread var(--transition-duration-spatial)
+            var(--ease-effects) both;
+        }
+        &[data-ripple="held"] {
+          --ripple-radius: var(--ripple-end);
+        }
+        &[data-ripple="fading"] {
+          --ripple-radius: var(--ripple-end);
+          animation: ripple-fade var(--transition-duration-fast-effects)
+            var(--ease-effects) both;
+        }
+      }
+    }
+  }
 }
 
 @utility inline-tab {

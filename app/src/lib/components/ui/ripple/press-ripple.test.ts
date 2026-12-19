@@ -1,0 +1,392 @@
+import { afterEach, beforeEach, describe, expect, test } from "vitest";
+import { page } from "vitest/browser";
+
+import "../../../../app.css";
+
+import type { Platform } from "#lib/ipc/bindings.ts";
+import { followCorePlatform } from "#lib/page/platform.ts";
+
+import { followPressRipples } from "./press-ripple.ts";
+
+const PHONE = { width: 390, height: 844 };
+const TABLET = { width: 820, height: 1180 };
+const SPREAD_MS = 450;
+const FADE_MS = 150;
+const PAST_SLOP_PX = 9;
+const WITHIN_SLOP_PX = 7;
+const HOST_WIDTH = 200;
+const HOST_HEIGHT = 48;
+const FINGER = { x: 30, y: 10 };
+
+let stopFollowing: (() => void) | undefined;
+
+async function showHost(
+  platform: Platform,
+  screen: { width: number; height: number } = PHONE,
+  attributes: Record<string, string> = {},
+): Promise<HTMLButtonElement> {
+  followCorePlatform(platform);
+  await page.viewport(screen.width, screen.height);
+  const host = document.createElement("button");
+  host.type = "button";
+  host.className = "ripple rounded-full text-foreground";
+  host.textContent = "Continue reading";
+  host.style.inlineSize = `${String(HOST_WIDTH)}px`;
+  host.style.blockSize = `${String(HOST_HEIGHT)}px`;
+  for (const [name, value] of Object.entries(attributes)) {
+    host.setAttribute(name, value);
+  }
+  document.body.append(host);
+  return host;
+}
+
+function pointer(
+  host: Element,
+  type: string,
+  offset: { x: number; y: number } = FINGER,
+  pointerId = 1,
+): void {
+  const box = host.getBoundingClientRect();
+  host.dispatchEvent(
+    new PointerEvent(type, {
+      pointerId,
+      pointerType: "touch",
+      isPrimary: true,
+      bubbles: true,
+      cancelable: true,
+      clientX: box.left + offset.x,
+      clientY: box.top + offset.y,
+    }),
+  );
+}
+
+function key(host: Element, type: "keydown" | "keyup", name: string): void {
+  host.dispatchEvent(
+    new KeyboardEvent(type, { key: name, bubbles: true, cancelable: true }),
+  );
+}
+
+function rippleAnimations(host: Element): CSSAnimation[] {
+  return host
+    .getAnimations()
+    .filter(
+      (animation): animation is CSSAnimation =>
+        animation instanceof CSSAnimation &&
+        animation.animationName.startsWith("ripple-"),
+    );
+}
+
+function animationNamed(host: Element, name: string): CSSAnimation {
+  const found = rippleAnimations(host).find(
+    (animation) => animation.animationName === name,
+  );
+  if (found === undefined) {
+    throw new Error(`no ${name} animation`);
+  }
+  return found;
+}
+
+function keyframesOf(animation: CSSAnimation): ComputedKeyframe[] {
+  return animation.effect instanceof KeyframeEffect
+    ? animation.effect.getKeyframes()
+    : [];
+}
+
+function valueAt(
+  host: HTMLElement,
+  animation: CSSAnimation,
+  ms: number,
+  property: string,
+): string {
+  animation.pause();
+  animation.currentTime = ms;
+  return getComputedStyle(host).getPropertyValue(property);
+}
+
+function drawsRipple(host: Element): boolean {
+  return getComputedStyle(host).backgroundImage.includes("radial-gradient");
+}
+
+function farthestCorner({ x, y }: { x: number; y: number }): number {
+  return Math.max(
+    Math.hypot(x, y),
+    Math.hypot(HOST_WIDTH - x, y),
+    Math.hypot(x, HOST_HEIGHT - y),
+    Math.hypot(HOST_WIDTH - x, HOST_HEIGHT - y),
+  );
+}
+
+function effectsCurve(): string {
+  const token = getComputedStyle(document.documentElement)
+    .getPropertyValue("--ease-effects")
+    .trim();
+  return String(
+    new KeyframeEffect(null, [{ easing: token }, {}]).getKeyframes().at(0)
+      ?.easing,
+  );
+}
+
+function timingOf(animation: CSSAnimation): {
+  duration: number;
+  easing: string;
+} {
+  return {
+    duration: Number(animation.effect?.getComputedTiming().duration),
+    easing: String(keyframesOf(animation).at(0)?.easing),
+  };
+}
+
+beforeEach(() => {
+  stopFollowing = followPressRipples(document);
+});
+
+afterEach(() => {
+  stopFollowing?.();
+  stopFollowing = undefined;
+  delete document.documentElement.dataset.platform;
+  delete document.documentElement.dataset.systemMotion;
+  document.body.replaceChildren();
+});
+
+describe("on an Android phone", () => {
+  test("spreads a ripple from the finger to the farthest corner over the spatial time on the effects curve", async () => {
+    const host = await showHost("android");
+
+    pointer(host, "pointerdown");
+
+    const spread = animationNamed(host, "ripple-spread");
+    expect(timingOf(spread)).toEqual({
+      duration: SPREAD_MS,
+      easing: effectsCurve(),
+    });
+    expect(drawsRipple(host)).toBe(true);
+    expect(valueAt(host, spread, 0, "--ripple-radius")).toBe("0px");
+    expect(
+      Number.parseFloat(valueAt(host, spread, SPREAD_MS, "--ripple-radius")),
+    ).toBeCloseTo(farthestCorner(FINGER), 1);
+    expect(getComputedStyle(host).getPropertyValue("--ripple-x")).toBe(
+      `${String(FINGER.x)}px`,
+    );
+    expect(getComputedStyle(host).getPropertyValue("--ripple-y")).toBe(
+      `${String(FINGER.y)}px`,
+    );
+  });
+
+  test("finishes the whole spread after a quick tap, then fades out over the fast effects time", async () => {
+    const host = await showHost("android");
+    pointer(host, "pointerdown");
+    const spread = animationNamed(host, "ripple-spread");
+
+    pointer(host, "pointerup");
+
+    expect(rippleAnimations(host).map((a) => a.animationName)).toEqual([
+      "ripple-spread",
+    ]);
+    spread.finish();
+    await expect
+      .poll(() => rippleAnimations(host).map((a) => a.animationName))
+      .toEqual(["ripple-fade"]);
+    const fade = animationNamed(host, "ripple-fade");
+    expect(timingOf(fade)).toEqual({
+      duration: FADE_MS,
+      easing: effectsCurve(),
+    });
+    expect(valueAt(host, fade, 0, "--ripple-strength")).toBe("1");
+    expect(valueAt(host, fade, FADE_MS, "--ripple-strength")).toBe("0");
+  });
+
+  test("keeps the grown ripple still while the finger stays, and fades once it lifts", async () => {
+    const host = await showHost("android");
+    pointer(host, "pointerdown");
+
+    animationNamed(host, "ripple-spread").finish();
+
+    await expect.poll(() => rippleAnimations(host)).toEqual([]);
+    expect(drawsRipple(host)).toBe(true);
+    pointer(host, "pointerup");
+    expect(rippleAnimations(host).map((a) => a.animationName)).toEqual([
+      "ripple-fade",
+    ]);
+  });
+
+  test("leaves nothing behind once the ripple has faded", async () => {
+    const host = await showHost("android");
+    pointer(host, "pointerdown");
+    animationNamed(host, "ripple-spread").finish();
+    await expect.poll(() => rippleAnimations(host)).toEqual([]);
+    pointer(host, "pointerup");
+
+    animationNamed(host, "ripple-fade").finish();
+
+    await expect.poll(() => drawsRipple(host)).toBe(false);
+    expect(host.hasAttribute("data-ripple")).toBe(false);
+    expect(host.getAttribute("style")).toBe(
+      `inline-size: ${String(HOST_WIDTH)}px; block-size: ${String(HOST_HEIGHT)}px;`,
+    );
+  });
+
+  for (const [gesture, turnsAway] of [
+    [
+      "the finger moves past the touch slop",
+      (host: Element) => {
+        pointer(host, "pointermove", {
+          x: FINGER.x,
+          y: FINGER.y + PAST_SLOP_PX,
+        });
+      },
+    ],
+    [
+      "the system takes the touch for a scroll",
+      (host: Element) => {
+        pointer(host, "pointercancel");
+      },
+    ],
+  ] as const) {
+    test(`stops spreading and fades at once when ${gesture}`, async () => {
+      const host = await showHost("android");
+      pointer(host, "pointerdown");
+      const spread = animationNamed(host, "ripple-spread");
+      spread.currentTime = SPREAD_MS / 2;
+      const grownSoFar =
+        getComputedStyle(host).getPropertyValue("--ripple-radius");
+
+      turnsAway(host);
+
+      expect(rippleAnimations(host).map((a) => a.animationName)).toEqual([
+        "ripple-fade",
+      ]);
+      expect(getComputedStyle(host).getPropertyValue("--ripple-radius")).toBe(
+        grownSoFar,
+      );
+    });
+  }
+
+  test("keeps spreading while the finger stays within the touch slop", async () => {
+    const host = await showHost("android");
+    pointer(host, "pointerdown");
+
+    pointer(host, "pointermove", {
+      x: FINGER.x + WITHIN_SLOP_PX,
+      y: FINGER.y,
+    });
+
+    expect(rippleAnimations(host).map((a) => a.animationName)).toEqual([
+      "ripple-spread",
+    ]);
+  });
+
+  test("never adds an element, changes the target's size or stops the press reaching it", async () => {
+    const host = await showHost("android");
+    const box = host.getBoundingClientRect();
+    const nodes = document.body.querySelectorAll("*").length;
+    const pressesSeen: string[] = [];
+    host.addEventListener("pointerdown", () => pressesSeen.push("down"));
+    host.addEventListener("click", () => pressesSeen.push("click"));
+
+    pointer(host, "pointerdown");
+    host.click();
+
+    expect(pressesSeen).toEqual(["down", "click"]);
+    expect(document.body.querySelectorAll("*").length).toBe(nodes);
+    expect(host.getBoundingClientRect().toJSON()).toEqual(box.toJSON());
+  });
+
+  test("spreads from the centre when a key presses the control", async () => {
+    const host = await showHost("android");
+    host.focus();
+
+    key(host, "keydown", "Enter");
+
+    animationNamed(host, "ripple-spread");
+    expect(getComputedStyle(host).getPropertyValue("--ripple-x")).toBe(
+      `${String(HOST_WIDTH / 2)}px`,
+    );
+    expect(getComputedStyle(host).getPropertyValue("--ripple-y")).toBe(
+      `${String(HOST_HEIGHT / 2)}px`,
+    );
+    animationNamed(host, "ripple-spread").finish();
+    await expect.poll(() => rippleAnimations(host)).toEqual([]);
+    key(host, "keyup", "Enter");
+    expect(rippleAnimations(host).map((a) => a.animationName)).toEqual([
+      "ripple-fade",
+    ]);
+  });
+
+  test("shows no ripple for a screen reader's activation, which has no press", async () => {
+    const host = await showHost("android");
+
+    host.click();
+
+    expect(rippleAnimations(host)).toEqual([]);
+    expect(drawsRipple(host)).toBe(false);
+  });
+
+  for (const [state, attributes] of [
+    ["disabled", { disabled: "" }],
+    ["turned off", { "aria-disabled": "true" }],
+  ] as const) {
+    test(`shows no ripple on a ${state} control`, async () => {
+      const host = await showHost("android", PHONE, attributes);
+
+      pointer(host, "pointerdown");
+
+      expect(rippleAnimations(host)).toEqual([]);
+      expect(drawsRipple(host)).toBe(false);
+    });
+  }
+
+  test("ripples only the innermost control under the finger", async () => {
+    const row = await showHost("android");
+    const inner = document.createElement("span");
+    inner.className = "ripple";
+    inner.textContent = "More";
+    row.append(inner);
+
+    pointer(inner, "pointerdown", { x: 1, y: 1 });
+
+    expect(rippleAnimations(inner).map((a) => a.animationName)).toEqual([
+      "ripple-spread",
+    ]);
+    expect(rippleAnimations(row)).toEqual([]);
+  });
+
+  test("keeps the pressed tint under the ripple", async () => {
+    const host = await showHost("android");
+    host.classList.add("tint-pressed");
+
+    pointer(host, "pointerdown");
+
+    const layers = getComputedStyle(host).backgroundImage;
+    expect(layers).toContain("radial-gradient");
+    expect(layers).toContain("linear-gradient");
+  });
+
+  test("shows the state layer only once Android removes animations", async () => {
+    document.documentElement.dataset.systemMotion = "removed";
+    const host = await showHost("android");
+
+    pointer(host, "pointerdown");
+
+    expect(rippleAnimations(host)).toEqual([]);
+    expect(drawsRipple(host)).toBe(false);
+    expect(host.hasAttribute("data-ripple")).toBe(false);
+  });
+});
+
+describe("everywhere else", () => {
+  for (const [where, platform, screen] of [
+    ["an Android tablet", "android", TABLET],
+    ["an iPhone", "ios", PHONE],
+    ["Linux", "linux", PHONE],
+  ] as const) {
+    test(`shows no ripple on ${where}`, async () => {
+      const host = await showHost(platform, screen);
+
+      pointer(host, "pointerdown");
+
+      expect(rippleAnimations(host)).toEqual([]);
+      expect(drawsRipple(host)).toBe(false);
+      expect(host.hasAttribute("data-ripple")).toBe(false);
+    });
+  }
+});
