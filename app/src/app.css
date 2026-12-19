@@ -2667,7 +2667,7 @@
         }
 
         &[data-state="closed"] {
-          transition-duration: var(--transition-duration-menu-close);
+          transition-duration: var(--transition-duration-surface-close);
           transition-timing-function: var(--ease-emphasized-accelerate);
         }
       }

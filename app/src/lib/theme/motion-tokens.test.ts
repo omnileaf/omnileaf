@@ -198,6 +198,7 @@ const EXPRESSIVE_DURATIONS: Readonly<Record<string, string>> = {
   "snackbar-in": "500ms",
   "snackbar-out": "200ms",
   "menu-close": "150ms",
+  "surface-close": "150ms",
 };
 
 const EXPRESSIVE_EASES: Readonly<Record<string, string>> = {

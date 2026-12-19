@@ -37,6 +37,7 @@
   --transition-duration-snackbar-in: var(--native-duration-snackbar-in);
   --transition-duration-snackbar-out: var(--native-duration-snackbar-out);
   --transition-duration-menu-close: var(--native-duration-menu-close);
+  --transition-duration-surface-close: var(--native-duration-surface-close);
   --transition-duration-fade-reduced: var(--native-duration-fade-reduced);
   --ease-fast-spatial: var(--native-ease-fast-spatial);
   --ease-spatial: var(--native-ease-spatial);
@@ -701,6 +702,7 @@
     --native-duration-snackbar-in: 0ms;
     --native-duration-snackbar-out: 0ms;
     --native-duration-menu-close: 0ms;
+    --native-duration-surface-close: 0ms;
   }
 }
 
@@ -725,5 +727,6 @@
   --native-duration-snackbar-in: 0ms;
   --native-duration-snackbar-out: 0ms;
   --native-duration-menu-close: 0ms;
+  --native-duration-surface-close: 0ms;
   --native-duration-fade-reduced: 0ms;
 }
