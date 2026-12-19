@@ -617,7 +617,10 @@ mod tests {
         ORDER BY series.local_id";
 
     fn migrated_library_kept_before_the_table() -> Connection {
-        let before = MIGRATIONS.len() - 1;
+        let before = MIGRATIONS
+            .iter()
+            .position(|migration| migration.name == "0083_number_the_stand_ins_of_screenshot_mode")
+            .unwrap();
         let mut connection = library_at(&MIGRATIONS[..before]);
         for local_id in 1..=SERIES_KEPT_BEFORE {
             add_series_with_writer(&connection, local_id, "Author A");

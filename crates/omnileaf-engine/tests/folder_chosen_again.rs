@@ -2314,7 +2314,12 @@ fn stage_partial_v79_replacement(shelf: &Shelf, other: &Path, matching: BookId) 
         .unwrap();
     connection
         .execute_batch(
-            "DROP TABLE stand_in;
+            "DROP TRIGGER removed_book_pages_kept_after_book_delete;
+         DROP TABLE removed_book_pages;
+         ALTER TABLE book DROP COLUMN pages_digest;
+         ALTER TABLE book_file DROP COLUMN pages_digest;
+         ALTER TABLE book_file DROP COLUMN pages_digest_rev;
+         DROP TABLE stand_in;
          DROP TABLE stand_in_last_number;
          DROP TRIGGER stand_ins_pruned_after_library_root_share_address_update;
          DROP TABLE stand_in_prune;
