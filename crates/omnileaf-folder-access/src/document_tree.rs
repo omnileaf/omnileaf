@@ -188,48 +188,38 @@ impl<D: Documents> DocumentTree<D> {
         }
     }
 
-    fn current_file(&self, path: &Path) -> io::Result<Document> {
-        let mut current: Option<Document> = None;
-        for component in self.inside(path)?.components() {
-            let parent = match current.as_ref() {
-                Some(folder) if folder.is_folder => Some(&folder.id),
-                Some(_) => return Err(io::ErrorKind::NotADirectory.into()),
-                None => None,
-            };
-            let documents = self.documents.children(&self.tree, parent)?;
-            current = Some(named(&documents, component.as_os_str())?);
+    /// Answers from the folders listed before and lists them again once when that answer fails, since the provider's folders may have changed since.
+    fn through_listings<T>(&self, path: &Path, reach: impl Fn() -> io::Result<T>) -> io::Result<T> {
+        let listed = self.listed_folders_on(path);
+        match reach() {
+            Err(_) if !listed.is_empty() => {
+                self.forget(&listed);
+                reach()
+            }
+            reached => reached,
         }
-        current
-            .filter(|document| !document.is_folder)
-            .ok_or_else(|| io::ErrorKind::IsADirectory.into())
     }
 
-    fn open_document(&self, document: &Document) -> io::Result<File> {
-        let file = self.documents.open(&self.tree, &document.id)?;
-        self.copies.seekable(file)
+    fn listed_folders_on(&self, path: &Path) -> Vec<PathBuf> {
+        let Ok(inside) = self.inside(path) else {
+            return Vec::new();
+        };
+        let listings = self.listings();
+        inside
+            .ancestors()
+            .filter(|folder| listings.contains_key(*folder))
+            .map(Path::to_path_buf)
+            .collect()
     }
-}
 
-impl<D: Documents> Storage for DocumentTree<D> {
-    fn entries(&self, folder: &Path) -> io::Result<Vec<Entry>> {
-        let documents = self.list(self.inside(folder)?)?;
-        let mut times_named: BTreeMap<&str, usize> = BTreeMap::new();
-        for document in &documents {
-            *times_named.entry(&document.name).or_default() += 1;
+    fn forget(&self, folders: &[PathBuf]) {
+        let mut listings = self.listings();
+        for folder in folders {
+            listings.remove(folder);
         }
-        Ok(documents
-            .iter()
-            .map(|document| Entry {
-                name: document.name.clone().into(),
-                kind: self.kind_of(
-                    document,
-                    times_named.get(document.name.as_str()) == Some(&1),
-                ),
-            })
-            .collect())
     }
 
-    fn details(&self, path: &Path) -> io::Result<Details> {
+    fn listed_details(&self, path: &Path) -> io::Result<Details> {
         let inside = self.inside(path)?;
         let Some((folder, name)) = split(inside) else {
             return self.folder_details(inside, None);
@@ -251,14 +241,44 @@ impl<D: Documents> Storage for DocumentTree<D> {
         })
     }
 
-    fn file_version(&self, path: &Path) -> io::Result<Option<FileVersion>> {
-        let document = self.current_file(path)?;
+    fn open_document(&self, document: &Document) -> io::Result<File> {
         let file = self.documents.open(&self.tree, &document.id)?;
-        FileVersion::from_open_file(&file)
+        self.copies.seekable(file)
+    }
+}
+
+impl<D: Documents> Storage for DocumentTree<D> {
+    fn entries(&self, folder: &Path) -> io::Result<Vec<Entry>> {
+        let documents = self.through_listings(folder, || self.list(self.inside(folder)?))?;
+        let mut times_named: BTreeMap<&str, usize> = BTreeMap::new();
+        for document in &documents {
+            *times_named.entry(&document.name).or_default() += 1;
+        }
+        Ok(documents
+            .iter()
+            .map(|document| Entry {
+                name: document.name.clone().into(),
+                kind: self.kind_of(
+                    document,
+                    times_named.get(document.name.as_str()) == Some(&1),
+                ),
+            })
+            .collect())
+    }
+
+    fn details(&self, path: &Path) -> io::Result<Details> {
+        self.through_listings(path, || self.listed_details(path))
+    }
+
+    fn file_version(&self, path: &Path) -> io::Result<Option<FileVersion>> {
+        self.through_listings(path, || {
+            let file = self.documents.open(&self.tree, &self.file(path)?.id)?;
+            FileVersion::from_open_file(&file)
+        })
     }
 
     fn open(&self, file: &Path) -> io::Result<File> {
-        self.open_document(&self.file(file)?)
+        self.through_listings(file, || self.open_document(&self.file(file)?))
     }
 
     fn remove(&self, file: &Path) -> io::Result<()> {
@@ -316,7 +336,8 @@ mod tests {
 
     struct FakeDocuments {
         folder: ScratchFolder,
-        paths: Mutex<Vec<PathBuf>>,
+        paths: Mutex<Vec<(PathBuf, usize)>>,
+        replacements: Mutex<BTreeMap<PathBuf, usize>>,
         served_names: Mutex<BTreeMap<String, String>>,
         failure: Mutex<Option<io::ErrorKind>>,
         listings: AtomicUsize,
@@ -332,6 +353,7 @@ mod tests {
             Arc::new(Self {
                 folder: ScratchFolder::new(TREE_NAME),
                 paths: Mutex::default(),
+                replacements: Mutex::default(),
                 served_names: Mutex::default(),
                 failure: Mutex::default(),
                 listings: AtomicUsize::new(0),
@@ -358,15 +380,35 @@ mod tests {
             *self.failure.lock().unwrap() = Some(kind);
         }
 
+        fn replace(&self, name: &str, bytes: &[u8]) {
+            let path = self.folder.write(name, bytes);
+            *self.replacements.lock().unwrap().entry(path).or_default() += 1;
+        }
+
+        fn replacements_of(&self, path: &Path) -> usize {
+            self.replacements
+                .lock()
+                .unwrap()
+                .get(path)
+                .copied()
+                .unwrap_or_default()
+        }
+
         fn id_of(&self, path: PathBuf) -> DocumentId {
+            let replaced = self.replacements_of(&path);
             let mut paths = self.paths.lock().unwrap();
-            paths.push(path);
+            paths.push((path, replaced));
             DocumentId::new(format!("doc-{}", paths.len() - 1))
         }
 
-        fn path_of(&self, id: &DocumentId) -> PathBuf {
+        fn path_of(&self, id: &DocumentId) -> io::Result<PathBuf> {
             let index: usize = id.as_str().trim_start_matches("doc-").parse().unwrap();
-            self.paths.lock().unwrap()[index].clone()
+            let (path, replaced) = self.paths.lock().unwrap()[index].clone();
+            if replaced == self.replacements_of(&path) {
+                Ok(path)
+            } else {
+                Err(io::ErrorKind::NotFound.into())
+            }
         }
 
         fn failed(&self) -> io::Result<()> {
@@ -407,8 +449,10 @@ mod tests {
         ) -> io::Result<Vec<Document>> {
             self.failed()?;
             self.listings.fetch_add(1, Ordering::SeqCst);
-            let path =
-                folder.map_or_else(|| self.folder.path().to_path_buf(), |id| self.path_of(id));
+            let path = match folder {
+                Some(id) => self.path_of(id)?,
+                None => self.folder.path().to_path_buf(),
+            };
             let mut found: Vec<PathBuf> = fs::read_dir(path)?
                 .map(|entry| entry.map(|entry| entry.path()))
                 .collect::<io::Result<_>>()?;
@@ -419,7 +463,7 @@ mod tests {
         fn open(&self, _tree: &TreeUri, document: &DocumentId) -> io::Result<File> {
             self.failed()?;
             self.opens.fetch_add(1, Ordering::SeqCst);
-            let file = File::open(self.path_of(document))?;
+            let file = File::open(self.path_of(document)?)?;
             if self.is_streaming.load(Ordering::SeqCst) {
                 Ok(streamed(file))
             } else {
@@ -432,7 +476,7 @@ mod tests {
             if let Some(kind) = *self.delete_failure.lock().unwrap() {
                 return Err(kind.into());
             }
-            fs::remove_file(self.path_of(document))
+            fs::remove_file(self.path_of(document)?)
         }
     }
 
@@ -511,6 +555,14 @@ mod tests {
         fn deletes(&self) -> usize {
             self.documents.deletes.load(Ordering::SeqCst)
         }
+
+        fn open_as_the_reader_does(&self, inside: &str) -> io::Result<Vec<u8>> {
+            let book = in_tree(inside);
+            self.tree.details(&book)?;
+            let bytes = read_all(self.tree.open(&book)?);
+            self.tree.file_version(&book)?;
+            Ok(bytes)
+        }
     }
 
     fn in_tree(inside: &str) -> PathBuf {
@@ -580,6 +632,88 @@ mod tests {
 
         assert_eq!((first, second), (BOOK.to_vec(), BOOK.to_vec()));
         assert_eq!(fixture.listings(), 3);
+    }
+
+    #[test]
+    fn opens_a_book_again_and_the_next_in_its_series_without_listing_a_folder() {
+        let fixture = Fixture::new();
+        fixture.write("Series/v1.cbz", BOOK);
+        fixture.write("Series/v2.cbz", b"next");
+        fixture.open_as_the_reader_does("Series/v1.cbz").unwrap();
+        let listed = fixture.listings();
+
+        let again = fixture.open_as_the_reader_does("Series/v1.cbz").unwrap();
+        let next = fixture.open_as_the_reader_does("Series/v2.cbz").unwrap();
+
+        assert_eq!((again, next), (BOOK.to_vec(), b"next".to_vec()));
+        assert_eq!((listed, fixture.listings()), (2, 2));
+    }
+
+    #[test]
+    fn opens_the_new_document_of_a_book_replaced_since_its_folder_was_listed() {
+        let fixture = Fixture::new();
+        fixture.write("Series/v1.cbz", BOOK);
+        fixture.open_as_the_reader_does("Series/v1.cbz").unwrap();
+
+        fixture.documents.replace("Series/v1.cbz", b"replaced");
+
+        let opened = fixture.open_as_the_reader_does("Series/v1.cbz").unwrap();
+        assert_eq!(opened, b"replaced");
+    }
+
+    #[test]
+    fn a_book_deleted_since_its_folder_was_listed_is_not_found() {
+        let fixture = Fixture::new();
+        let file = fixture.write("Series/v1.cbz", BOOK);
+        fixture.open_as_the_reader_does("Series/v1.cbz").unwrap();
+
+        fs::remove_file(file).unwrap();
+
+        let opened = fixture.open_as_the_reader_does("Series/v1.cbz");
+        assert_eq!(opened.unwrap_err().kind(), io::ErrorKind::NotFound);
+    }
+
+    #[test]
+    fn finds_a_book_whose_folder_was_renamed_under_the_new_name_only() {
+        let fixture = Fixture::new();
+        fixture.write("Series/v1.cbz", BOOK);
+        fixture.open_as_the_reader_does("Series/v1.cbz").unwrap();
+        let folder = fixture.documents.folder.path();
+
+        fs::rename(folder.join("Series"), folder.join("Renamed")).unwrap();
+
+        let old = fixture.open_as_the_reader_does("Series/v1.cbz");
+        let new = fixture.open_as_the_reader_does("Renamed/v1.cbz").unwrap();
+        assert_eq!(old.unwrap_err().kind(), io::ErrorKind::NotFound);
+        assert_eq!(new, BOOK);
+    }
+
+    #[test]
+    fn a_grant_revoked_since_the_folders_were_listed_fails_the_open_and_the_tree() {
+        let fixture = Fixture::new();
+        fixture.write("Series/v1.cbz", BOOK);
+        fixture.open_as_the_reader_does("Series/v1.cbz").unwrap();
+
+        fixture.documents.fail_with(io::ErrorKind::PermissionDenied);
+
+        let opened = fixture.open_as_the_reader_does("Series/v1.cbz");
+        let tree = fixture.tree.details(Path::new(TREE_NAME));
+        assert_eq!(opened.unwrap_err().kind(), io::ErrorKind::PermissionDenied);
+        assert_eq!(tree.unwrap_err().kind(), io::ErrorKind::PermissionDenied);
+    }
+
+    #[test]
+    fn opens_a_book_a_rescan_found_since_its_folder_was_listed_by_listing_again() {
+        let fixture = Fixture::new();
+        fixture.write("Series/v1.cbz", BOOK);
+        fixture.open_as_the_reader_does("Series/v1.cbz").unwrap();
+        let listed = fixture.listings();
+
+        fixture.write("Series/v2.cbz", b"next");
+
+        let found = fixture.open_as_the_reader_does("Series/v2.cbz").unwrap();
+        assert_eq!(found, b"next");
+        assert_eq!(fixture.listings(), listed + 2);
     }
 
     #[test]
