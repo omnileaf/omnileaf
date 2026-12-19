@@ -18,6 +18,8 @@ pub enum Error {
     BackupWrite(#[source] io::Error),
     #[error("the library holds more of one kind of record than a backup may")]
     PortableBackupTooLarge,
+    #[error("write a library backup of data the backup format cannot hold")]
+    PortableBackupUnwritable,
     #[error("use the default library profile for portable backup")]
     PortableBackupProfile,
     #[error("close the reader before restoring the library backup")]

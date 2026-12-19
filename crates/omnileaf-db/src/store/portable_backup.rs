@@ -137,9 +137,13 @@ impl Store {
             .read(move |connection| {
                 let transaction = connection.unchecked_transaction()?;
                 let profile = require_default_profile(&transaction)?;
-                let data = export::read(&transaction, profile)?;
+                let mut data = export::read(&transaction, profile)?;
                 drop(transaction);
-                data.validate()?;
+                data.make_writable();
+                data.validate().map_err(|error| match error {
+                    Error::BackupDamaged => Error::PortableBackupUnwritable,
+                    other => other,
+                })?;
                 let header = header(&making, profile, &data);
                 v2::write(&data, &header, out)
             })

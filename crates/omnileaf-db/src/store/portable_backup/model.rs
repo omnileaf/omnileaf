@@ -8,7 +8,8 @@ use crate::{
     catalog::SeriesListing,
     library_tabs::{StoredTab, TabPlace},
     library_view::StoredLibraryView,
-    store::SeriesEdits,
+    limits::cleaned_within,
+    store::{EditedPerson, SeriesEdits},
 };
 
 pub(super) use crate::store::session::PastSession as Session;
@@ -132,6 +133,48 @@ impl LibraryData {
             bookmarks: count(self.bookmarks.len()),
             categories: count(self.categories.len()),
             tags: count(self.tags.len()),
+        }
+    }
+
+    /// Turns what an older build or a changed rule left in the library into what format 2 holds, so writing a backup never fails on it.
+    pub(super) fn make_writable(&mut self) {
+        give_unique_names(
+            self.categories
+                .iter_mut()
+                .map(|category| &mut category.name),
+        );
+        give_unique_names(self.tags.iter_mut().map(|tag| &mut tag.name));
+        for edit in &mut self.series_edits {
+            edit.edits = writable_edits(std::mem::take(&mut edit.edits));
+        }
+        self.series_edits.retain(|edit| !edit.edits.is_empty());
+        for folder in &mut self.folders {
+            folder.name = writable_name(&folder.name);
+            folder.place = cleaned_within(&folder.place, MOST_NAME_BYTES);
+        }
+        let categories: BTreeSet<String> = self
+            .categories
+            .iter()
+            .map(|category| category.id.to_string())
+            .collect();
+        let mut tabs = BTreeSet::new();
+        self.preferences.tabs.retain(|place| {
+            let is_known = match &place.tab {
+                StoredTab::All | StoredTab::NewChapters => true,
+                StoredTab::Category(id) => categories.contains(id),
+            };
+            let (kind, id) = tab_key(&place.tab);
+            is_known && tabs.insert((kind, id.to_owned()))
+        });
+        let mut file_types = BTreeSet::new();
+        self.preferences
+            .hidden_file_types
+            .retain(|file_type| is_file_type(file_type) && file_types.insert(file_type.clone()));
+        if let Some(view) = &mut self.preferences.view {
+            view.phone_covers_per_row = within(view.phone_covers_per_row, &PHONE_COVERS_PER_ROW);
+            view.tablet_covers_per_row = within(view.tablet_covers_per_row, &TABLET_COVERS_PER_ROW);
+            view.desktop_covers_per_row =
+                within(view.desktop_covers_per_row, &DESKTOP_COVERS_PER_ROW);
         }
     }
 
@@ -329,13 +372,79 @@ impl Preferences {
         {
             return Err(Error::BackupDamaged);
         }
-        unique(self.tabs.iter().map(|place| match &place.tab {
-            StoredTab::All => (0, ""),
-            StoredTab::NewChapters => (1, ""),
-            StoredTab::Category(id) => (2, id.as_str()),
-        }))?;
+        unique(self.tabs.iter().map(|place| tab_key(&place.tab)))?;
         unique(self.hidden_file_types.iter())?;
         Ok(())
+    }
+}
+
+const UNTITLED: &str = "Untitled";
+
+/// Keeps the first of names alike once normalised and numbers the rest, " (2)", " (3)" and on, in the order given.
+fn give_unique_names<'a>(names: impl Iterator<Item = &'a mut String>) {
+    let mut taken = BTreeSet::new();
+    for name in names {
+        let base = writable_name(name);
+        let mut candidate = base.clone();
+        let mut number = 2_u32;
+        while !taken.insert(norm(&candidate)) {
+            let suffix = format!(" ({number})");
+            let shortened = cleaned_within(&base, MOST_NAME_BYTES - suffix.len());
+            candidate = format!("{shortened}{suffix}");
+            number += 1;
+        }
+        *name = candidate;
+    }
+}
+
+fn writable_name(name: &str) -> String {
+    let cleaned = cleaned_within(name, MOST_NAME_BYTES);
+    if cleaned.is_empty() {
+        UNTITLED.to_owned()
+    } else {
+        cleaned
+    }
+}
+
+fn writable_edits(edits: SeriesEdits) -> SeriesEdits {
+    let name = |name: String| cleaned_within(&name, MOST_NAME_BYTES);
+    SeriesEdits {
+        title: edits.title.map(name),
+        summary: edits.summary.map(|mut summary| {
+            let mut end = summary.len().min(MOST_SUMMARY_BYTES);
+            while !summary.is_char_boundary(end) {
+                end -= 1;
+            }
+            summary.truncate(end);
+            summary
+        }),
+        people: edits.people.map(|people| {
+            people
+                .into_iter()
+                .take(MOST_LISTED_NAMES)
+                .map(|person| EditedPerson {
+                    name: name(person.name),
+                    roles: person.roles,
+                })
+                .collect()
+        }),
+        tags: edits
+            .tags
+            .map(|tags| tags.into_iter().take(MOST_LISTED_NAMES).map(name).collect()),
+        is_adult: edits.is_adult,
+    }
+    .normalized()
+}
+
+fn within(count: u8, range: &std::ops::RangeInclusive<u8>) -> u8 {
+    count.clamp(*range.start(), *range.end())
+}
+
+fn tab_key(tab: &StoredTab) -> (u8, &str) {
+    match tab {
+        StoredTab::All => (0, ""),
+        StoredTab::NewChapters => (1, ""),
+        StoredTab::Category(id) => (2, id.as_str()),
     }
 }
 

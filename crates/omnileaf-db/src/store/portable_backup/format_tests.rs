@@ -1,8 +1,8 @@
-use omnileaf_sync_proto::ProfileId;
+use omnileaf_sync_proto::{CategoryId, ProfileId, TagId};
 use rusqlite::{Connection, types::Value};
 
 use super::{
-    model::{FolderHint, FolderKind, LibraryData, SeriesEdit},
+    model::{Category, FolderHint, FolderKind, LibraryData, SeriesEdit, Tag},
     sample::{BOOKS_PER_SERIES, book, invented_library, seed_catalogue, series},
     v2::{
         self,
@@ -17,8 +17,10 @@ use crate::{
     Database,
     adult_content::{AdultTreatment, StoredAdultContent, set_adult_content},
     catalog::{AndroidTree, NewRoot, RootKind, RootLocator, TreeUri, add_root},
+    hidden_file_types::hide_file_type,
+    library_tabs::{StoredTab, TabPlace, set_library_tabs},
     scratch::ScratchLibrary,
-    store::{Clock, SeriesEdits},
+    store::{Clock, SeriesEdits, projector},
 };
 
 struct FixedClock;
@@ -791,6 +793,95 @@ async fn restoring_older_history_leaves_last_read_as_if_the_newer_had_never_been
 
     assert_eq!(found, last_read(&only_older));
     assert!(found.iter().any(|(_, at)| *at > 0));
+}
+
+#[tokio::test]
+async fn exports_a_library_holding_what_older_builds_left_behind() {
+    let folder = ScratchLibrary::new("portable-v2-stale");
+    let store = store_on(&folder);
+    let id = |text: &str| -> CategoryId { text.parse().unwrap() };
+    let shelves = [
+        (id("3c12626d-0429-8053-ae50-5dcc5b12dd0b"), "Shelf\u{85}"),
+        (id("ac6cd812-df4e-810c-a5c6-52b594f93794"), "SHELF"),
+        (id("5d703a3e-169a-8559-8f96-879f31f3e22c"), "\u{7}"),
+    ];
+    let gone = id("b00ba9b5-da86-8092-b25c-65c1e14c7db1");
+    let stale = LibraryData {
+        categories: shelves
+            .iter()
+            .map(|&(id, name)| Category {
+                id,
+                name: name.into(),
+                order: 1_000,
+            })
+            .collect(),
+        tags: ["Tag\u{92}s", "tags"]
+            .into_iter()
+            .map(|name| Tag {
+                id: TagId::from_name(name).unwrap(),
+                name: name.into(),
+            })
+            .collect(),
+        ..LibraryData::default()
+    };
+    store
+        .database()
+        .write_then(
+            move |transaction| {
+                restore::write_registers(transaction, &stale, 1)?;
+                let changed = projector::rebuild(transaction)?;
+                set_library_tabs(
+                    transaction,
+                    &[
+                        TabPlace {
+                            tab: StoredTab::Category(gone.to_string()),
+                            is_hidden: false,
+                        },
+                        TabPlace {
+                            tab: StoredTab::All,
+                            is_hidden: false,
+                        },
+                    ],
+                )?;
+                hide_file_type(transaction, "r.ar")?;
+                hide_file_type(transaction, "cbz")?;
+                Ok(changed)
+            },
+            |_| {},
+        )
+        .await
+        .unwrap();
+
+    let found = PortableBackup::parse(&exported(&store, true).await)
+        .unwrap()
+        .data;
+
+    let names: Vec<(CategoryId, &str)> = found
+        .categories
+        .iter()
+        .map(|category| (category.id, category.name.as_str()))
+        .collect();
+    assert_eq!(
+        names,
+        [
+            (shelves[0].0, "Shelf"),
+            (shelves[2].0, "Untitled"),
+            (shelves[1].0, "SHELF (2)"),
+        ]
+    );
+    let mut tags: Vec<&str> = found.tags.iter().map(|tag| tag.name.as_str()).collect();
+    tags.sort_unstable();
+    assert_eq!(tags.len(), 2);
+    assert!(tags.contains(&"Tags") || tags.contains(&"tags"));
+    assert!(tags.iter().any(|tag| tag.ends_with(" (2)")));
+    assert_eq!(
+        found.preferences.tabs,
+        [TabPlace {
+            tab: StoredTab::All,
+            is_hidden: false,
+        }]
+    );
+    assert_eq!(found.preferences.hidden_file_types, ["cbz"]);
 }
 
 const MAGIC_LENGTH: usize = 16;
