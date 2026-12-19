@@ -947,6 +947,28 @@ async fn refuses_to_write_a_library_past_the_budget_its_reader_would_refuse() {
     ));
 }
 
+#[test]
+fn writes_a_frame_its_reader_allows_with_a_window_of_exactly_2_mib_at_any_level() {
+    let data = invented_library(6_000);
+    for level in [v2::LEVEL, 19] {
+        let header = BackupHeader {
+            level,
+            ..header(&making(true), ProfileId::default_profile(), &data)
+        };
+        let file = v2::write(&data, &header, Vec::new()).unwrap();
+        assert!(test_stream::records_of(&file).len() > 2 * 1024 * 1024);
+
+        let frame_start: [u8; 6] = file[MAGIC_LENGTH + 3..MAGIC_LENGTH + 9].try_into().unwrap();
+
+        assert_eq!(
+            frame_start,
+            [0x28, 0xB5, 0x2F, 0xFD, 0, (21 - 10) << 3],
+            "level {level}"
+        );
+        assert!(PortableBackup::parse(&file).is_ok(), "level {level}");
+    }
+}
+
 const MAGIC_LENGTH: usize = 16;
 
 type Records = Vec<(u8, Vec<u8>)>;

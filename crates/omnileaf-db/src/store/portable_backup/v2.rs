@@ -11,7 +11,7 @@ use crate::Error;
 
 pub use header::{BackupHeader, RecordCounts};
 use kind::Kind;
-use limits::{MOST_BODY_BYTES, MOST_DECOMPRESSED_BYTES, MOST_WINDOW_LOG};
+use limits::{MOST_BODY_BYTES, MOST_DECOMPRESSED_BYTES, MOST_WINDOW_LOG, WRITTEN_WINDOW_LOG};
 use wire::{Body, ReadFailure, put_varint, read_exactly};
 
 use super::{
@@ -50,6 +50,9 @@ pub(super) fn write_within<W: Write>(
     let preamble = preamble();
     out.write_all(&preamble).map_err(Error::BackupWrite)?;
     let mut encoder = zstd::stream::write::Encoder::new(out, i32::from(header.level))
+        .map_err(Error::BackupWrite)?;
+    encoder
+        .window_log(WRITTEN_WINDOW_LOG)
         .map_err(Error::BackupWrite)?;
     encoder
         .include_checksum(false)

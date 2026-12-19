@@ -34,6 +34,8 @@ pub(in crate::store::portable_backup) const MOST_BODY_BYTES: usize = 9 * 1024 * 
 pub(in crate::store::portable_backup) const MOST_DECOMPRESSED_BYTES: u64 = 256 * 1024 * 1024;
 /// The largest zstd window a reader accepts, 8 MiB; level 3 writes at most 2 MiB.
 pub(in crate::store::portable_backup) const MOST_WINDOW_LOG: u32 = 23;
+/// The zstd window the writer always uses, 2 MiB, whatever the level and the zstd release.
+pub(in crate::store::portable_backup) const WRITTEN_WINDOW_LOG: u32 = 21;
 
 /// A name as format 2 holds it: cleaned, not empty and within its limit.
 pub(in crate::store::portable_backup) fn is_clean_name(name: &str) -> bool {
@@ -136,5 +138,6 @@ mod tests {
         );
         assert_eq!(MOST_DECOMPRESSED_BYTES, 268_435_456);
         assert_eq!(MOST_WINDOW_LOG, 23);
+        assert_eq!(WRITTEN_WINDOW_LOG, 21);
     }
 }
