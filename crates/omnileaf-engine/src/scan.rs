@@ -6,7 +6,7 @@ use std::{
 };
 
 use omnileaf_db::{
-    catalog::{ScannedBook, record_scanned_books},
+    catalog::{ScannedBook, record_identified_books},
     store::Store,
 };
 use omnileaf_formats::Storage;
@@ -169,11 +169,11 @@ async fn record_batches(
             return Err(LibraryError::AndroidImportCancelled);
         }
         let found = tally.count(read);
-        bring_back_marked(store, &found).await?;
+        let identities = bring_back_marked(store, &found).await?;
         let filed_in = store
             .database()
             .write_deferring_volume_counts(move |transaction| {
-                record_scanned_books(transaction, &found)
+                record_identified_books(transaction, &found, &identities)
             })
             .await?;
         tally.series.extend(filed_in);

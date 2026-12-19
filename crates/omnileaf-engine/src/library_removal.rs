@@ -12,14 +12,14 @@ use std::{
 use omnileaf_db::{
     Database, Error,
     catalog::{
-        BookFileToRemove, DisposalAccess, RootId, RootLocator, ScannedBook, books_of_series,
-        files_of_books, removed_among,
+        BookFileToRemove, BookIdentities, DigestFailure, DisposalAccess, FileToIdentify, RootId,
+        RootLocator, ScannedBook, books_of_series, files_of_books, identify_books,
     },
     rusqlite::Connection,
     store::Store,
 };
 use omnileaf_formats::Storage;
-use omnileaf_sync_proto::BookId as StoredBookId;
+use omnileaf_sync_proto::{BookId as StoredBookId, ContentDigest};
 use serde::{Deserialize, Serialize};
 use specta::Type;
 use tokio::{task::spawn_blocking, time::timeout};
@@ -420,20 +420,28 @@ impl From<DisposalFailure> for FileOutcome {
     }
 }
 
-pub(crate) async fn marked_among<'a>(
+pub(crate) async fn identify<'a>(
     database: &Database,
     books: impl IntoIterator<Item = &'a ScannedBook>,
-) -> Result<BTreeSet<StoredBookId>, LibraryError> {
-    let found: Vec<StoredBookId> = books
+) -> Result<BookIdentities, LibraryError> {
+    let found: Vec<FileToIdentify> = books
         .into_iter()
-        .map(|book| StoredBookId::local(&book.fingerprint))
+        .map(|book| FileToIdentify {
+            fingerprint: book.fingerprint,
+            file: book.file.clone(),
+        })
         .collect();
     if found.is_empty() {
-        return Ok(BTreeSet::new());
+        return Ok(BookIdentities::default());
     }
     Ok(database
-        .read(move |connection| removed_among(connection, &found))
+        .read(move |connection| identify_books(connection, &found, no_digest_yet))
         .await?)
+}
+
+/// Scans read no page digests yet, so every file sharing a book's fingerprint stays with that book as before.
+fn no_digest_yet(_: RootId, _: &Path) -> Result<ContentDigest, DigestFailure> {
+    Err(DigestFailure::Unreachable)
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -445,30 +453,36 @@ pub(crate) enum RemovedBooks {
 pub(crate) async fn bring_back_marked(
     store: &Store,
     books: &[ScannedBook],
-) -> Result<(), LibraryError> {
-    let marked = marked_among(store.database(), books).await?;
-    restore(store, marked).await
+) -> Result<BookIdentities, LibraryError> {
+    let identities = identify(store.database(), books).await?;
+    restore(store, identities.removed().clone()).await?;
+    Ok(identities)
 }
 
 pub(crate) async fn marked_to_leave_out<'a>(
     store: &Store,
     removed: &RemovedBooks,
     books: impl IntoIterator<Item = &'a ScannedBook>,
-) -> Result<BTreeSet<StoredBookId>, LibraryError> {
+) -> Result<(BTreeSet<StoredBookId>, BookIdentities), LibraryError> {
     let batch: Vec<&ScannedBook> = books.into_iter().collect();
-    let marked = marked_among(store.database(), batch.iter().copied()).await?;
+    let identities = identify(store.database(), batch.iter().copied()).await?;
+    let marked = identities.removed().clone();
     match removed {
-        RemovedBooks::LeftOut => Ok(marked),
+        RemovedBooks::LeftOut => Ok((marked, identities)),
         RemovedBooks::BringingBackUnder(destinations) => {
-            let under = found_under(&batch, destinations);
+            let under = found_under(&batch, destinations, &identities);
             let (bring_back, leave_out) = marked.into_iter().partition(|id| under.contains(id));
             restore(store, bring_back).await?;
-            Ok(leave_out)
+            Ok((leave_out, identities))
         }
     }
 }
 
-fn found_under(books: &[&ScannedBook], destinations: &[PathBuf]) -> BTreeSet<StoredBookId> {
+fn found_under(
+    books: &[&ScannedBook],
+    destinations: &[PathBuf],
+    identities: &BookIdentities,
+) -> BTreeSet<StoredBookId> {
     books
         .iter()
         .filter(|book| {
@@ -476,7 +490,7 @@ fn found_under(books: &[&ScannedBook], destinations: &[PathBuf]) -> BTreeSet<Sto
                 .iter()
                 .any(|destination| book.file.location.starts_with(destination))
         })
-        .map(|book| StoredBookId::local(&book.fingerprint))
+        .map(|book| identities.of(&book.fingerprint, &book.file))
         .collect()
 }
 

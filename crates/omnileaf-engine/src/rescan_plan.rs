@@ -3,7 +3,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use omnileaf_db::catalog::{RescanBatch, ScannedBook, StoredFile};
+use omnileaf_db::catalog::{BookIdentities, RescanBatch, ScannedBook, StoredFile};
 use omnileaf_sync_proto::BookId;
 
 use crate::{
@@ -98,7 +98,12 @@ impl Plan {
         (plan, to_read)
     }
 
-    pub(crate) fn sort(&mut self, read: Vec<ReadBook>, removed: &BTreeSet<BookId>) -> RescanBatch {
+    pub(crate) fn sort(
+        &mut self,
+        read: Vec<ReadBook>,
+        removed: &BTreeSet<BookId>,
+        identities: BookIdentities,
+    ) -> RescanBatch {
         let mut recording = RescanBatch {
             replacing_root: self.replacing_root,
             scope_named_joins: self.observe_unchanged,
@@ -116,7 +121,7 @@ impl Plan {
                     continue;
                 }
             };
-            let id = BookId::local(&book.fingerprint);
+            let id = identities.of(&book.fingerprint, &book.file);
             if removed.contains(&id) {
                 self.leave_out(known);
                 continue;
@@ -147,6 +152,7 @@ impl Plan {
                 }
             }
         }
+        recording.identities = identities;
         recording
     }
 
@@ -280,4 +286,130 @@ fn relative_to(folder: &Path, paths: &[PathBuf]) -> Vec<PathBuf> {
         .filter_map(|path| path.strip_prefix(folder).ok())
         .map(Path::to_path_buf)
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use omnileaf_db::{
+        Config, Database,
+        catalog::{
+            BookDetails, BookFile, DigestFailure, FileToIdentify, NewRoot, NewSeries, RootId,
+            RootKind, RootLocator, add_root, identify_books, record_identified_books,
+        },
+    };
+    use omnileaf_sync_proto::{ContentDigest, Fingerprint, ImageEntry, PagesDigest};
+    use omnileaf_testkit::ScratchFolder;
+
+    use super::*;
+
+    const HOLDER: &str = "Sample Series 01/Volume 01.cbz";
+    const SPLIT: &str = "Sample Series 02/Volume 01.cbz";
+    const MOVED: &str = "Sample Series 03/Volume 01.cbz";
+
+    #[tokio::test]
+    async fn counts_a_split_book_found_in_another_place_as_moved() {
+        let folder = ScratchFolder::new("split-book-moved");
+        let database = Database::open(&Config {
+            path: folder.path().join("library.sqlite"),
+            backup_dir: folder.path().join("backups"),
+            mmap_size_bytes: 0,
+        })
+        .unwrap();
+        let root = database
+            .write(|transaction| {
+                add_root(
+                    transaction,
+                    &NewRoot {
+                        kind: RootKind::Linked,
+                        locator: RootLocator::Path(PathBuf::from("/media/Comics")),
+                        added_at_ms: 0,
+                    },
+                )
+            })
+            .await
+            .unwrap();
+        let first = vec![book(root, HOLDER), book(root, SPLIT)];
+        let recorded = first.clone();
+        database
+            .write(move |transaction| {
+                let identities = identify_books(transaction, &to_identify(&recorded), digest)?;
+                record_identified_books(transaction, &recorded, &identities)
+            })
+            .await
+            .unwrap();
+        let moved = book(root, MOVED);
+        let files = to_identify(std::slice::from_ref(&moved));
+        let identities = database
+            .read(move |connection| identify_books(connection, &files, digest))
+            .await
+            .unwrap();
+        let split = BookId::split(&moved.fingerprint, &pages(2)).unwrap();
+        let mut plan = Plan {
+            changes: FileChanges::default(),
+            unread: UnreadBooks::default(),
+            gone: vec![PathBuf::from(SPLIT)],
+            gone_books: BTreeMap::from([(split, 1)]),
+            replacing_root: false,
+            observe_unchanged: false,
+            unchanged: Vec::new(),
+        };
+
+        let recording = plan.sort(
+            vec![ReadBook {
+                book: Ok(moved),
+                known: Known::NotYet,
+            }],
+            &BTreeSet::new(),
+            identities,
+        );
+
+        assert_eq!((recording.moved.len(), recording.scanned.len()), (1, 0));
+        assert_eq!(plan.changes.moved, 1);
+    }
+
+    fn digest(_: RootId, location: &Path) -> Result<ContentDigest, DigestFailure> {
+        match location.to_str() {
+            Some(HOLDER) => Ok(pages(1)),
+            Some(SPLIT | MOVED) => Ok(pages(2)),
+            _ => Err(DigestFailure::Unreachable),
+        }
+    }
+
+    fn pages(content: u8) -> ContentDigest {
+        PagesDigest::from([content; 32]).into()
+    }
+
+    fn to_identify(books: &[ScannedBook]) -> Vec<FileToIdentify> {
+        books
+            .iter()
+            .map(|book| FileToIdentify {
+                fingerprint: book.fingerprint,
+                file: book.file.clone(),
+            })
+            .collect()
+    }
+
+    fn book(root: RootId, location: &str) -> ScannedBook {
+        ScannedBook {
+            series: NewSeries::local(location.split('/').next().unwrap(), 0).unwrap(),
+            named_series: None,
+            fingerprint: Fingerprint::pmf1([ImageEntry {
+                crc32: 7,
+                size: 100,
+            }])
+            .unwrap(),
+            title: "Volume 01".to_owned(),
+            added_at_ms: 0,
+            page_count: 1,
+            details: BookDetails::default(),
+            file: BookFile {
+                root,
+                location: PathBuf::from(location),
+                size_bytes: 100,
+                modified_at_ms: 0,
+            },
+            numbering: None,
+            name_language: None,
+        }
+    }
 }
