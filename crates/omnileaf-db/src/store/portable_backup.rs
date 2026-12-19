@@ -166,19 +166,18 @@ impl Store {
             .write_then(
                 move |transaction| {
                     require_default_profile(transaction)?;
-                    let before = projector::shown_keys(transaction)?;
-                    let data = backup.data;
-                    restore::clear_registers(transaction, data.removed.is_some())?;
-                    restore::write_registers(transaction, &data, now)?;
-                    if let Some(history) = &data.history {
-                        restore::replace_history(transaction, history, insertion)?;
-                    }
-                    let mut changed = projector::rebuild(transaction)?;
-                    restore::write_preferences(transaction, &data.preferences)?;
-                    if let Changed::Registers { keys, .. } = &mut changed {
-                        keys.extend(before);
-                    }
-                    Ok(changed)
+                    let preferences = {
+                        let data = backup.data;
+                        restore::clear_registers(transaction, data.removed.is_some())?;
+                        restore::write_registers(transaction, &data, now)?;
+                        if let Some(history) = &data.history {
+                            restore::replace_history(transaction, history, insertion)?;
+                        }
+                        data.preferences
+                    };
+                    projector::rebuild_replacing(transaction)?;
+                    restore::write_preferences(transaction, &preferences)?;
+                    Ok(Changed::Replaced)
                 },
                 move |changed| announce(&subscribers, changed),
             )

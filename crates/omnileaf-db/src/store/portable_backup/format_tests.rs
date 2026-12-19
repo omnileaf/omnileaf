@@ -1282,6 +1282,61 @@ fn reading_the_costliest_file_stays_well_under_a_gigabyte() {
     assert!(peak < 1024 * 1024 * 1024, "{peak}");
 }
 
+/// Where the two steps of the restore measurement keep the full library between their processes.
+fn full_library_config() -> crate::Config {
+    let folder = std::env::temp_dir().join("omnileaf-costliest-full-library");
+    crate::Config {
+        path: folder.join("library.sqlite"),
+        backup_dir: folder.join("backups"),
+        mmap_size_bytes: 0,
+    }
+}
+
+#[tokio::test]
+#[ignore = "first step of the restore measurement: fills a library to every limit, in its own process"]
+async fn fills_a_library_to_every_limit_for_the_restore_measurement() {
+    let config = full_library_config();
+    let folder = config.path.parent().unwrap().to_owned();
+    let _ = std::fs::remove_dir_all(&folder);
+    std::fs::create_dir_all(&folder).unwrap();
+    let store = Store::new(Database::open(&config).unwrap(), FixedClock);
+    let (file, _, _) = costliest_file();
+
+    store
+        .restore_backup(PortableBackup::parse(&file).unwrap())
+        .await
+        .unwrap();
+}
+
+#[cfg(target_os = "linux")]
+#[tokio::test]
+#[ignore = "second step of the restore measurement, in a fresh process after the first: restores the costliest file over the full library; run in release"]
+#[expect(
+    clippy::print_stderr,
+    reason = "the measurement is the result a person reads"
+)]
+async fn restoring_the_costliest_file_over_a_full_library_stays_within_768_mib() {
+    let config = full_library_config();
+    assert!(config.path.exists(), "run the first step first");
+    let (file, counts, _) = costliest_file();
+    let store = Store::new(Database::open(&config).unwrap(), FixedClock);
+    std::fs::write("/proc/self/clear_refs", "5").unwrap();
+    let before = peak_memory();
+
+    let backup = PortableBackup::parse(&file).unwrap();
+    store.restore_backup(backup).await.unwrap();
+
+    let peak = peak_memory();
+    drop(store);
+    std::fs::remove_dir_all(config.path.parent().unwrap()).unwrap();
+    eprintln!(
+        "{counts:?}; peak {} MiB before restoring, {} MiB while reading and restoring",
+        before / (1024 * 1024),
+        peak / (1024 * 1024)
+    );
+    assert!(peak < 768 * 1024 * 1024, "{peak}");
+}
+
 const MAGIC_LENGTH: usize = 16;
 
 type Records = Vec<(u8, Vec<u8>)>;
