@@ -16,7 +16,9 @@ const POINTER_SLOP_PX = 2;
 const RESISTANCE_PX = 8;
 const RESISTANCE_FREE_PULL = 2;
 const FLICK_PX_PER_MS = 0.4;
-const CLOSING_SHARE = 0.25;
+const A_QUARTER = 0.25;
+
+export const A_THIRD = 1 / 3;
 
 export function dragStartFrom(
   travel: PointerTravel,
@@ -47,12 +49,15 @@ export function backdropOpacity(offset: number, sheetHeight: number): number {
   return Math.min(Math.max(1 - offset / sheetHeight, 0), 1);
 }
 
-export function isDismissed(release: DragRelease): boolean {
+export function isDismissed(
+  release: DragRelease,
+  closingShare = A_QUARTER,
+): boolean {
   if (release.offset <= 0) {
     return false;
   }
   if (release.offset / release.elapsedMs > FLICK_PX_PER_MS) {
     return true;
   }
-  return release.offset >= release.sheetHeight * CLOSING_SHARE;
+  return release.offset >= release.sheetHeight * closingShare;
 }

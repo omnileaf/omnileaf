@@ -135,6 +135,42 @@ test("holds a sheet still while the document holds sheets still", () => {
   expect([sheet.phase, sheet.style]).toEqual([undefined, undefined]);
 });
 
+test("holds a reader sheet still while the document holds the reader still", () => {
+  const element = sheetShowing("open", 2 * BODY_AT_REST_PX);
+  element.dataset.movesWith = "reader";
+  const sheet = new SheetBackPreview(() => element);
+
+  document.documentElement.dataset.still = "reader";
+  reducedMotion.followSystem(false);
+  sheet.follow(started);
+  sheet.follow(moved(1));
+
+  expect([sheet.phase, sheet.style]).toEqual([undefined, undefined]);
+});
+
+test("shrinks a reader sheet while only sheets are held still", () => {
+  const element = sheetShowing("open", 2 * BODY_AT_REST_PX);
+  element.dataset.movesWith = "reader";
+  const sheet = new SheetBackPreview(() => element);
+
+  document.documentElement.dataset.still = "sheets";
+  reducedMotion.followSystem(false);
+  sheet.follow(started);
+
+  expect(sheet.phase).toBe("held");
+});
+
+test("shrinks an ordinary sheet while only the reader is held still", () => {
+  const element = sheetShowing("open", 2 * BODY_AT_REST_PX);
+  const sheet = new SheetBackPreview(() => element);
+
+  document.documentElement.dataset.still = "reader";
+  reducedMotion.followSystem(false);
+  sheet.follow(started);
+
+  expect(sheet.phase).toBe("held");
+});
+
 test("holds a sheet still once the system reports its animations removed", () => {
   const element = sheetShowing("open", 2 * BODY_AT_REST_PX);
   const sheet = new SheetBackPreview(() => element);
