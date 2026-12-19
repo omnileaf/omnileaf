@@ -26,6 +26,7 @@ function step(taken: Partial<StepTaken>): ReturnType<typeof screenStep> {
     isSamePath: false,
     isDrawnByGesture: false,
     isPassingThrough: false,
+    isMadeByApp: false,
     ...taken,
   });
 }
@@ -97,6 +98,18 @@ test("leaves a step taken only on the way to a replace as it is", () => {
       fromRoute: SERIES,
       toRoute: LIBRARY,
       isPassingThrough: true,
+    }),
+  ).toBeUndefined();
+});
+
+test("leaves a page the app opened by itself as it is", () => {
+  expect(step({ isMadeByApp: true })).toBeUndefined();
+  expect(
+    step({
+      depthChange: -1,
+      fromRoute: SERIES,
+      toRoute: LIBRARY,
+      isMadeByApp: true,
     }),
   ).toBeUndefined();
 });

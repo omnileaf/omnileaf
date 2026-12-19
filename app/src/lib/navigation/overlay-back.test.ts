@@ -554,6 +554,7 @@ const STARTED_ACROSS = {
   href: "https://app.test/series/1",
   options: undefined,
   isAcrossOverlays: true,
+  isMadeByApp: false,
 };
 
 test("leaves a navigation that was started to go across overlays alone", () => {
@@ -571,6 +572,7 @@ test("carries a goto's own options to the navigation that follows its give-back"
     href: "https://app.test/",
     options: { state: { libraryTag: "Sea" } },
     isAcrossOverlays: false,
+    isMadeByApp: false,
   };
 
   expect(optionsToCarry(navigation("goto", "/"), started)).toEqual({
