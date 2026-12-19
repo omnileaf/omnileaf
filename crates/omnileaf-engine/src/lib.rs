@@ -34,6 +34,7 @@ mod home_move;
 mod ipc_brand;
 mod lane;
 mod library;
+mod library_backup;
 mod library_book;
 mod library_category;
 mod library_changes;
@@ -145,6 +146,7 @@ pub use library::{
     AndroidImport, Library, LibraryError, LibraryFolders, OpenTree, SeriesShown, ShownInTree,
     ShownOnDisk,
 };
+pub use library_backup::{LibraryBackup, LibraryBackupPreview, MAX_LIBRARY_BACKUP_BYTES};
 pub use library_book::{
     BookCursor, BookFileState, BookId, BookReading, BooksShown, ClearedBookmarks, ReadMark,
     SeriesBook, SeriesBookListing, SeriesBookPage,
