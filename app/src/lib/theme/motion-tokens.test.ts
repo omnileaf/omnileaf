@@ -188,3 +188,153 @@ for (const platform of PLATFORMS) {
     expectTodaysMotion(platform, isTodaysStilled);
   });
 }
+
+const EXPRESSIVE_DURATIONS: Readonly<Record<string, string>> = {
+  "fast-spatial": "383ms",
+  spatial: "450ms",
+  "slow-spatial": "600ms",
+  effects: "233ms",
+  "fast-effects": "150ms",
+  "snackbar-in": "500ms",
+  "snackbar-out": "200ms",
+  "menu-close": "150ms",
+};
+
+const EXPRESSIVE_EASES: Readonly<Record<string, string>> = {
+  "fast-spatial":
+    "linear(0, 0.02, 0.07, 0.15, 0.25 7.8%, 0.65 15.5%, 0.81, 0.93, 1.015, 1.07 29.9%, 1.09, 1.092 38.3%, 1.015 55.9%, 0.99 66.2%, 1)",
+  spatial:
+    "linear(0, 0.018, 0.06, 0.13, 0.2 9%, 0.53 18%, 0.692, 0.82, 0.9, 0.96, 0.99 45%, 1.012 54%, 1)",
+  effects:
+    "linear(0, 0.016 2%, 0.08 5%, 0.26, 0.45, 0.605, 0.726, 0.815 33%, 0.89, 0.935 47%, 0.972 58%, 0.996, 1)",
+  "emphasized-decelerate": "cubic-bezier(0.05, 0.7, 0.1, 1)",
+  "emphasized-accelerate": "cubic-bezier(0.3, 0, 0.8, 0.15)",
+};
+
+function drawnByName(
+  kind: MotionKind,
+  table: Readonly<Record<string, string>>,
+): Record<string, string> {
+  return Object.fromEntries(
+    Object.keys(table).map((name) => [name, tokenDrawn(kind, name)]),
+  );
+}
+
+function drawnLiterals(
+  kind: MotionKind,
+  table: Readonly<Record<string, string>>,
+  stilled: boolean,
+): Record<string, string> {
+  return Object.fromEntries(
+    Object.entries(table).map(([name, value]) => [
+      name,
+      drawnAs(kind, stilled ? "0ms" : value),
+    ]),
+  );
+}
+
+function expectExpressiveMotion(stilled: boolean): void {
+  expect({
+    durations: drawnByName("duration", EXPRESSIVE_DURATIONS),
+    eases: drawnByName("ease", EXPRESSIVE_EASES),
+  }).toEqual({
+    durations: drawnLiterals("duration", EXPRESSIVE_DURATIONS, stilled),
+    eases: drawnLiterals("ease", EXPRESSIVE_EASES, false),
+  });
+}
+
+const REDUCED_FADE = "0.15s";
+
+for (const platform of PLATFORMS) {
+  test(`draws the Expressive durations and curves on ${platform}`, () => {
+    followCorePlatform(platform);
+
+    expectExpressiveMotion(false);
+  });
+
+  test(`stops the Expressive durations on ${platform} under the reduced motion media query`, async () => {
+    followCorePlatform(platform);
+    await reduceMotionInTheMediaQuery();
+
+    expectExpressiveMotion(true);
+  });
+
+  test(`stops the Expressive durations on ${platform} once the system removes its animations`, () => {
+    followCorePlatform(platform);
+    document.documentElement.dataset.systemMotion = "removed";
+
+    expectExpressiveMotion(true);
+  });
+
+  test(`fades over ${REDUCED_FADE} on ${platform} with no motion setting`, () => {
+    followCorePlatform(platform);
+
+    expect(tokenDrawn("duration", "fade-reduced")).toBe(REDUCED_FADE);
+  });
+
+  test(`keeps the reduced motion fade on ${platform} under the media query, while the ordinary fade stops`, async () => {
+    followCorePlatform(platform);
+    await reduceMotionInTheMediaQuery();
+
+    expect({
+      reduced: tokenDrawn("duration", "fade-reduced"),
+      ordinary: tokenDrawn("duration", "fade"),
+    }).toEqual({ reduced: REDUCED_FADE, ordinary: "0s" });
+  });
+
+  test(`keeps the reduced motion fade on ${platform} when the system keeps its animations`, async () => {
+    followCorePlatform(platform);
+    document.documentElement.dataset.systemMotion = "kept";
+    await reduceMotionInTheMediaQuery();
+
+    expect(tokenDrawn("duration", "fade-reduced")).toBe(REDUCED_FADE);
+  });
+
+  test(`stops the reduced motion fade on ${platform} once the system removes its animations`, () => {
+    followCorePlatform(platform);
+    document.documentElement.dataset.systemMotion = "removed";
+
+    expect(tokenDrawn("duration", "fade-reduced")).toBe("0s");
+  });
+}
+
+test("moves the morph at the fast spatial pace, the one value both names share", () => {
+  followCorePlatform("android");
+
+  expect(tokenDrawn("duration", "morph")).toBe(
+    tokenDrawn("duration", "fast-spatial"),
+  );
+});
+
+test("draws Android's sheets on the named emphasized curves", () => {
+  followCorePlatform("android");
+
+  expect({
+    in: tokenDrawn("ease", "sheet-in"),
+    out: tokenDrawn("ease", "sheet-out"),
+  }).toEqual({
+    in: tokenDrawn("ease", "emphasized-decelerate"),
+    out: tokenDrawn("ease", "emphasized-accelerate"),
+  });
+});
+
+test("reaches the new tokens through Tailwind's duration and ease classes", () => {
+  followCorePlatform("android");
+  const spring = document.createElement("div");
+  spring.className = "duration-spatial ease-spatial";
+  const fade = document.createElement("div");
+  fade.className = "duration-fade-reduced ease-effects";
+  document.body.append(spring, fade);
+
+  expect({
+    springDuration: getComputedStyle(spring).transitionDuration,
+    springEase: getComputedStyle(spring).transitionTimingFunction,
+    fadeDuration: getComputedStyle(fade).transitionDuration,
+    fadeEase: getComputedStyle(fade).transitionTimingFunction,
+  }).toEqual({
+    springDuration: "0.45s",
+    springEase: tokenDrawn("ease", "spatial"),
+    fadeDuration: REDUCED_FADE,
+    fadeEase: tokenDrawn("ease", "effects"),
+  });
+});

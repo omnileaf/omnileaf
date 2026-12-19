@@ -1121,7 +1121,11 @@ export const TOKEN_THEME = {
     "tight",
   ],
   ease: [
+    "effects",
     "emphasized",
+    "emphasized-accelerate",
+    "emphasized-decelerate",
+    "fast-spatial",
     "flyout",
     "glass",
     "indicator",
@@ -1129,6 +1133,7 @@ export const TOKEN_THEME = {
     "pane",
     "sheet-in",
     "sheet-out",
+    "spatial",
     "tooltip",
   ],
   animate: [
