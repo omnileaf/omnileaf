@@ -7,10 +7,12 @@ import type {
 } from "#lib/ipc/bindings.ts";
 
 import {
+  allHeard,
   type FolderScanFollower,
   type FolderScanSource,
   followFolderScans,
   type Heard,
+  oneHeard,
   type ScanId,
 } from "./folder-scans";
 import type { FolderList } from "./library-folders.svelte";
@@ -304,3 +306,26 @@ test("keeps a rescan it shows running while a full list still has it", () => {
 
   expect(rescans.status.kind).toBe("reading");
 });
+
+const HEARD_STATE: FolderScanState = {
+  scan: 1 as ScanId,
+  revision: 1,
+  task: { kind: "rescanning", folder: COMICS.id, step: READING },
+};
+
+test("hears a scan's state and a list of them as the core sends them", () => {
+  expect([oneHeard(HEARD_STATE), allHeard([HEARD_STATE])]).toEqual([
+    { kind: "one", state: HEARD_STATE },
+    { kind: "all", states: [HEARD_STATE] },
+  ]);
+});
+
+test.each([null, undefined, 3, "folders", [null], [{ scan: 1 }]])(
+  "ignores an event whose payload is not what the core sends: %j",
+  (payload) => {
+    expect([oneHeard(payload), allHeard(payload)]).toEqual([
+      undefined,
+      undefined,
+    ]);
+  },
+);

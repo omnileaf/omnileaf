@@ -35,15 +35,44 @@ export interface Following {
   readonly onEnded?: (states: readonly FolderScanState[]) => void;
 }
 
+function isScanState(payload: unknown): payload is FolderScanState {
+  return (
+    typeof payload === "object" &&
+    payload !== null &&
+    "scan" in payload &&
+    "revision" in payload &&
+    "task" in payload
+  );
+}
+
+export function oneHeard(payload: unknown): Heard | undefined {
+  return isScanState(payload) ? { kind: "one", state: payload } : undefined;
+}
+
+export function allHeard(payload: unknown): Heard | undefined {
+  return Array.isArray(payload) && payload.every(isScanState)
+    ? { kind: "all", states: payload }
+    : undefined;
+}
+
+function heardOnly(onHeard: (heard: Heard) => void) {
+  return (heard: Heard | undefined): void => {
+    if (heard !== undefined) {
+      onHeard(heard);
+    }
+  };
+}
+
 export const CORE_FOLDER_SCANS: FolderScanSource = {
   read: () => commands.libraryFolderScans(),
   listen: async (onHeard) => {
+    const hear = heardOnly(onHeard);
     const stopOne = await events.folderScanChanged.listen((event) => {
-      onHeard({ kind: "one", state: event.payload });
+      hear(oneHeard(event.payload));
     });
     try {
       const stopAll = await events.folderScansReplaced.listen((event) => {
-        onHeard({ kind: "all", states: event.payload });
+        hear(allHeard(event.payload));
       });
       return () => {
         stopOne();
