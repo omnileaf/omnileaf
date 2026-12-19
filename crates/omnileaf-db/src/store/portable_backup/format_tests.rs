@@ -884,6 +884,23 @@ async fn exports_a_library_holding_what_older_builds_left_behind() {
     assert_eq!(found.preferences.hidden_file_types, ["cbz"]);
 }
 
+#[test]
+fn records_ending_exactly_at_the_budget_still_refuse_anything_after_the_end() {
+    let records = test_stream::records_of(&written(&invented_library(2), true));
+    let budget = u64::try_from(records.len()).unwrap();
+    let read = |file: &[u8], budget: u64| v2::read_within(&file[MAGIC_LENGTH + 1..], budget);
+
+    assert!(read(&test_stream::file_of(&records), budget).is_ok());
+    assert!(matches!(
+        read(&test_stream::file_of(&records), budget - 1),
+        Err(Error::BackupDamaged)
+    ));
+    for trailing in [vec![0], vec![0xFF; 200_000]] {
+        let file = test_stream::file_of(&[records.as_slice(), &trailing].concat());
+        assert!(matches!(read(&file, budget), Err(Error::BackupDamaged)));
+    }
+}
+
 const MAGIC_LENGTH: usize = 16;
 
 type Records = Vec<(u8, Vec<u8>)>;

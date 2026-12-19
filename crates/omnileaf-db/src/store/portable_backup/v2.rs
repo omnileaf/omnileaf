@@ -148,11 +148,20 @@ impl<W: Write> RecordWriter<W> {
 
 /// Reads the records after the format byte, checking the end record before handing back anything.
 pub(super) fn read(source: impl Read) -> Result<(BackupHeader, LibraryData), Error> {
-    read_records(source, ReadUntil::End).map(|(header, data)| (header, data.unwrap_or_default()))
+    read_within(source, MOST_DECOMPRESSED_BYTES)
+}
+
+/// Reads as `read` does with another decompressed budget, so a test can reach the budget's edge with a small file.
+pub(super) fn read_within(
+    source: impl Read,
+    budget: u64,
+) -> Result<(BackupHeader, LibraryData), Error> {
+    read_records(source, ReadUntil::End, budget)
+        .map(|(header, data)| (header, data.unwrap_or_default()))
 }
 
 pub(super) fn read_header(source: impl Read) -> Result<BackupHeader, Error> {
-    read_records(source, ReadUntil::Header).map(|(header, _)| header)
+    read_records(source, ReadUntil::Header, MOST_DECOMPRESSED_BYTES).map(|(header, _)| header)
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -164,6 +173,7 @@ enum ReadUntil {
 fn read_records(
     mut source: impl Read,
     until: ReadUntil,
+    budget: u64,
 ) -> Result<(BackupHeader, Option<LibraryData>), Error> {
     let mut settings = [0; 2];
     read_exactly(&mut source, &mut settings)?;
@@ -174,7 +184,7 @@ fn read_records(
         source,
         failure: None,
     };
-    let decoded = decode(&mut tracked, until);
+    let decoded = decode(&mut tracked, until, budget);
     if let Some(failure) = tracked.failure {
         return Err(Error::BackupRead(failure));
     }
@@ -184,6 +194,7 @@ fn read_records(
 fn decode(
     source: impl Read,
     until: ReadUntil,
+    budget: u64,
 ) -> Result<(BackupHeader, Option<LibraryData>), ReadFailure> {
     let mut source = source;
     let mut frame_start = [0; FRAME_START_BYTES];
@@ -198,11 +209,12 @@ fn decode(
     decoder
         .window_log_max(MOST_WINDOW_LOG)
         .map_err(ReadFailure::Source)?;
-    let mut reader = RecordReader::new(decoder.take(MOST_DECOMPRESSED_BYTES));
+    let mut reader = RecordReader::new(decoder.take(budget));
     let read = reader.read_all(until)?;
     if until == ReadUntil::End {
-        reader.require_end_of_stream()?;
-        let mut rest = reader.source.into_inner().finish();
+        let mut decoder = reader.source.into_inner();
+        require_end_of_stream(&mut decoder)?;
+        let mut rest = decoder.finish();
         if !rest.buffer().is_empty() {
             return Err(ReadFailure::Damaged);
         }
@@ -217,6 +229,19 @@ fn decode(
         }
     }
     Ok(read)
+}
+
+/// Asks the decompressor itself for more, since the budget's limit reads as an end of its own.
+fn require_end_of_stream(decoder: &mut impl Read) -> Result<(), ReadFailure> {
+    let mut rest = [0; 1];
+    loop {
+        match decoder.read(&mut rest) {
+            Ok(0) => return Ok(()),
+            Ok(_) => return Err(ReadFailure::Damaged),
+            Err(error) if error.kind() == io::ErrorKind::Interrupted => {}
+            Err(error) => return Err(ReadFailure::Source(error)),
+        }
+    }
 }
 
 /// Accepts only a standard zstd frame with no dictionary, checksum or content size and a window within the limit.
@@ -393,18 +418,6 @@ impl<R: Read> RecordReader<R> {
             }
         }
         Body::new(&bytes).count(MOST_BODY_BYTES)
-    }
-
-    fn require_end_of_stream(&mut self) -> Result<(), ReadFailure> {
-        let mut rest = [0; 1];
-        loop {
-            match self.source.read(&mut rest) {
-                Ok(0) => return Ok(()),
-                Ok(_) => return Err(ReadFailure::Damaged),
-                Err(error) if error.kind() == io::ErrorKind::Interrupted => {}
-                Err(error) => return Err(ReadFailure::Source(error)),
-            }
-        }
     }
 }
 
