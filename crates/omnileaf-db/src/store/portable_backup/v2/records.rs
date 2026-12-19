@@ -5,7 +5,6 @@ use crate::{
     catalog::{SeriesFilter, SeriesListing, SeriesSort},
     library_tabs::{StoredTab, TabPlace},
     library_view::{OnCovers, StoredLibraryView},
-    limits::{MAX_FILE_TYPE_BYTES, MAX_HIDDEN_FILE_TYPES, MAX_LISTED_NAMES, MAX_NAME_BYTES},
     store::series_edit::{EditedPerson, SeriesEdits},
 };
 
@@ -13,19 +12,18 @@ use super::{
     codes,
     header::{BackupHeader, RecordCounts},
     kind::COUNTED,
+    limits::{
+        MOST_APP_VERSION_BYTES, MOST_DEVICE_BYTES, MOST_FILE_TYPE_BYTES, MOST_HIDDEN_FILE_TYPES,
+        MOST_LISTED_NAMES, MOST_NAME_BYTES, MOST_ROLES, MOST_SUMMARY_BYTES, MOST_TABS,
+    },
     wire::{Body, ID_BYTES, ReadFailure, put_optional_page, put_signed, put_text, put_varint},
 };
-use crate::limits::MAX_SUMMARY_BYTES;
 
 use super::super::model::{
     Bookmark, Category, CategoryMember, FolderHint, HiddenBook, Preferences, Reading, SeriesEdit,
     Session, Tag, TagMember,
 };
 
-pub(in crate::store::portable_backup) const MOST_APP_VERSION_BYTES: usize = 64;
-pub(in crate::store::portable_backup) const MOST_DEVICE_BYTES: usize = 128;
-const MOST_ROLES: usize = 8;
-const MOST_TABS: usize = 10_002;
 const HAS_TITLE: u8 = 1;
 const HAS_SUMMARY: u8 = 1 << 1;
 const HAS_PEOPLE: u8 = 1 << 2;
@@ -194,7 +192,7 @@ pub(super) fn category(body: &mut Body<'_>) -> Result<Category, ReadFailure> {
     Ok(Category {
         id: body.id()?,
         order: body.varint()?,
-        name: body.text(MAX_NAME_BYTES)?,
+        name: body.text(MOST_NAME_BYTES)?,
     })
 }
 
@@ -206,7 +204,7 @@ pub(super) fn put_tag(out: &mut Vec<u8>, tag: &Tag) {
 pub(super) fn tag(body: &mut Body<'_>) -> Result<Tag, ReadFailure> {
     Ok(Tag {
         id: body.id()?,
-        name: body.text(MAX_NAME_BYTES)?,
+        name: body.text(MOST_NAME_BYTES)?,
     })
 }
 
@@ -280,16 +278,16 @@ pub(super) fn series_edit(body: &mut Body<'_>) -> Result<SeriesEdit, ReadFailure
     }
     let has = |flag: u8| flags & flag != 0;
     let title = has(HAS_TITLE)
-        .then(|| body.text(MAX_NAME_BYTES))
+        .then(|| body.text(MOST_NAME_BYTES))
         .transpose()?;
     let summary = has(HAS_SUMMARY)
-        .then(|| body.text(MAX_SUMMARY_BYTES))
+        .then(|| body.text(MOST_SUMMARY_BYTES))
         .transpose()?;
     let people = has(HAS_PEOPLE).then(|| people(body)).transpose()?;
     let tags = has(HAS_TAGS)
         .then(|| {
-            let count = body.count(MAX_LISTED_NAMES)?;
-            (0..count).map(|_| body.text(MAX_NAME_BYTES)).collect()
+            let count = body.count(MOST_LISTED_NAMES)?;
+            (0..count).map(|_| body.text(MOST_NAME_BYTES)).collect()
         })
         .transpose()?;
     Ok(SeriesEdit {
@@ -305,10 +303,10 @@ pub(super) fn series_edit(body: &mut Body<'_>) -> Result<SeriesEdit, ReadFailure
 }
 
 fn people(body: &mut Body<'_>) -> Result<Vec<EditedPerson>, ReadFailure> {
-    let count = body.count(MAX_LISTED_NAMES)?;
+    let count = body.count(MOST_LISTED_NAMES)?;
     (0..count)
         .map(|_| {
-            let name = body.text(MAX_NAME_BYTES)?;
+            let name = body.text(MOST_NAME_BYTES)?;
             let roles = body.count(MOST_ROLES)?;
             let roles = (0..roles)
                 .map(|_| codes::role::of(body.byte()?).ok_or(ReadFailure::Damaged))
@@ -335,8 +333,8 @@ pub(super) fn put_folder(out: &mut Vec<u8>, folder: &FolderHint) {
 pub(super) fn folder(body: &mut Body<'_>) -> Result<FolderHint, ReadFailure> {
     Ok(FolderHint {
         kind: codes::folder::of(body.byte()?).ok_or(ReadFailure::Damaged)?,
-        name: body.text(MAX_NAME_BYTES)?,
-        place: body.text(MAX_NAME_BYTES)?,
+        name: body.text(MOST_NAME_BYTES)?,
+        place: body.text(MOST_NAME_BYTES)?,
     })
 }
 
@@ -436,9 +434,9 @@ pub(super) fn preferences(body: &mut Body<'_>) -> Result<Preferences, ReadFailur
             })
         })
         .collect::<Result<_, _>>()?;
-    let hidden_file_types = body.count(MAX_HIDDEN_FILE_TYPES)?;
+    let hidden_file_types = body.count(MOST_HIDDEN_FILE_TYPES)?;
     let hidden_file_types = (0..hidden_file_types)
-        .map(|_| body.text(MAX_FILE_TYPE_BYTES))
+        .map(|_| body.text(MOST_FILE_TYPE_BYTES))
         .collect::<Result<_, _>>()?;
     Ok(Preferences {
         view,

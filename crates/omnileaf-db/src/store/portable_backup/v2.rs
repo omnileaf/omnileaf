@@ -1,6 +1,7 @@
 mod codes;
 mod header;
 mod kind;
+pub(super) mod limits;
 mod records;
 mod wire;
 
@@ -10,7 +11,7 @@ use crate::Error;
 
 pub use header::{BackupHeader, RecordCounts};
 use kind::Kind;
-pub(super) use records::{MOST_APP_VERSION_BYTES, MOST_DEVICE_BYTES};
+use limits::MOST_BODY_BYTES;
 use wire::{Body, ReadFailure, put_varint, read_exactly};
 
 use super::{
@@ -22,7 +23,6 @@ pub(super) const FORMAT: u8 = 2;
 pub(super) const LEVEL: u8 = 3;
 const NO_FLAGS: u8 = 0;
 const ZSTD: u8 = 1;
-const MOST_BODY_BYTES: usize = 16 * 1024 * 1024;
 const LONGEST_LENGTH: usize = 4;
 
 /// The bytes before the compressed records, which the end record's hash covers too.

@@ -11,15 +11,20 @@ use crate::{
     library_listing::library_listing,
     library_tabs::library_tabs,
     library_view::library_view,
-    limits::{MAX_NAME_BYTES, cleaned_name, cleaned_within},
+    limits::{cleaned_name, cleaned_within},
     store::series_edit::series_edits,
 };
 
-use super::model::{
-    Bookmark, Category, CategoryMember, FolderHint, FolderKind, HiddenBook, History, LibraryData,
-    MOST_BOOKMARKS, MOST_CATEGORIES, MOST_FOLDERS, MOST_HIDDEN_FROM_HISTORY, MOST_MEMBERS,
-    MOST_READING, MOST_REMOVED_BOOKS, MOST_SERIES_EDITS, MOST_SESSIONS, MOST_TAGS, Preferences,
-    Reading, SeriesEdit, Session, Tag, TagMember,
+use super::{
+    model::{
+        Bookmark, Category, CategoryMember, FolderHint, FolderKind, HiddenBook, History,
+        LibraryData, Preferences, Reading, SeriesEdit, Session, Tag, TagMember,
+    },
+    v2::limits::{
+        MOST_BOOKMARKS, MOST_CATEGORIES, MOST_FOLDERS, MOST_HIDDEN_FROM_HISTORY, MOST_MEMBERS,
+        MOST_NAME_BYTES, MOST_READING, MOST_REMOVED_BOOKS, MOST_SERIES_EDITS, MOST_SESSIONS,
+        MOST_TAGS,
+    },
 };
 
 const READING: &str = "SELECT book_id, position_page, furthest_page, is_read
@@ -155,8 +160,8 @@ fn read_folders(connection: &Connection) -> Result<Vec<FolderHint>, Error> {
                 RootKind::Home => FolderKind::Home,
                 RootKind::Linked => FolderKind::Linked,
             },
-            name: cleaned_within(&shown_root_name(&root.locator), MAX_NAME_BYTES),
-            place: cleaned_within(&folder_place(&root.locator), MAX_NAME_BYTES),
+            name: cleaned_within(&shown_root_name(&root.locator), MOST_NAME_BYTES),
+            place: cleaned_within(&folder_place(&root.locator), MOST_NAME_BYTES),
         })
     })
 }

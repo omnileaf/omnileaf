@@ -8,25 +8,24 @@ use crate::{
     catalog::SeriesListing,
     library_tabs::{StoredTab, TabPlace},
     library_view::StoredLibraryView,
-    limits::{self, is_clean_name, is_file_type},
     store::SeriesEdits,
 };
 
 pub(super) use crate::store::session::PastSession as Session;
 
-use super::{BackupCounts, v2::RecordCounts};
-
-pub(super) const MOST_READING: usize = 1_000_000;
-pub(super) const MOST_BOOKMARKS: usize = 1_000_000;
-pub(super) const MOST_SESSIONS: usize = 4_000_000;
-pub(super) const MOST_HIDDEN_FROM_HISTORY: usize = 1_000_000;
-pub(super) const MOST_CATEGORIES: usize = 10_000;
-pub(super) const MOST_TAGS: usize = 100_000;
-pub(super) const MOST_MEMBERS: usize = 2_000_000;
-pub(super) const MOST_SERIES_EDITS: usize = 100_000;
-pub(super) const MOST_REMOVED_BOOKS: usize = 1_000_000;
-pub(super) const MOST_FOLDERS: usize = 1_000;
-const MOST_UTC_OFFSET_MINUTES: i16 = 18 * 60;
+use super::{
+    BackupCounts,
+    v2::{
+        RecordCounts,
+        limits::{
+            DESKTOP_COVERS_PER_ROW, MOST_BOOKMARKS, MOST_CATEGORIES, MOST_FOLDERS,
+            MOST_HIDDEN_FILE_TYPES, MOST_HIDDEN_FROM_HISTORY, MOST_LISTED_NAMES, MOST_MEMBERS,
+            MOST_NAME_BYTES, MOST_READING, MOST_REMOVED_BOOKS, MOST_SERIES_EDITS, MOST_SESSIONS,
+            MOST_SUMMARY_BYTES, MOST_TAGS, MOST_UTC_OFFSET_MINUTES, PHONE_COVERS_PER_ROW,
+            TABLET_COVERS_PER_ROW, is_clean_name, is_clean_text, is_file_type,
+        },
+    },
+};
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(super) struct LibraryData {
@@ -189,7 +188,7 @@ impl LibraryData {
             (self.folders.len(), MOST_FOLDERS),
             (
                 self.preferences.hidden_file_types.len(),
-                limits::MAX_HIDDEN_FILE_TYPES,
+                MOST_HIDDEN_FILE_TYPES,
             ),
         ]
         .into_iter()
@@ -279,24 +278,44 @@ impl Session {
 
 impl FolderHint {
     fn is_valid(&self) -> bool {
-        is_clean_name(&self.name) && (self.place.is_empty() || is_clean_name(&self.place))
+        is_clean_name(&self.name) && is_clean_text(&self.place, MOST_NAME_BYTES)
     }
 }
 
 impl SeriesEdit {
+    fn fits(&self) -> bool {
+        let edits = &self.edits;
+        edits
+            .title
+            .iter()
+            .chain(edits.people.iter().flatten().map(|person| &person.name))
+            .chain(edits.tags.iter().flatten())
+            .all(|name| name.len() <= MOST_NAME_BYTES)
+            && edits
+                .summary
+                .as_ref()
+                .is_none_or(|summary| summary.len() <= MOST_SUMMARY_BYTES)
+            && edits
+                .people
+                .as_ref()
+                .is_none_or(|people| people.len() <= MOST_LISTED_NAMES)
+            && edits
+                .tags
+                .as_ref()
+                .is_none_or(|tags| tags.len() <= MOST_LISTED_NAMES)
+    }
+
     fn is_valid(&self) -> bool {
-        !self.edits.is_empty()
-            && self.edits.too_long().is_none()
-            && self.edits.clone().normalized() == self.edits
+        !self.edits.is_empty() && self.fits() && self.edits.clone().normalized() == self.edits
     }
 }
 
 impl Preferences {
     fn validate(&self, categories: &BTreeSet<CategoryId>) -> Result<(), Error> {
         let has_valid_view = self.view.is_none_or(|view| {
-            limits::PHONE_COVERS_PER_ROW.contains(&view.phone_covers_per_row)
-                && limits::TABLET_COVERS_PER_ROW.contains(&view.tablet_covers_per_row)
-                && limits::DESKTOP_COVERS_PER_ROW.contains(&view.desktop_covers_per_row)
+            PHONE_COVERS_PER_ROW.contains(&view.phone_covers_per_row)
+                && TABLET_COVERS_PER_ROW.contains(&view.tablet_covers_per_row)
+                && DESKTOP_COVERS_PER_ROW.contains(&view.desktop_covers_per_row)
         });
         let has_valid_tabs = self.tabs.iter().all(|place| match &place.tab {
             StoredTab::All | StoredTab::NewChapters => true,

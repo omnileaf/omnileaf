@@ -1,3 +1,8 @@
+use super::limits::{
+    MOST_BOOKMARKS, MOST_CATEGORIES, MOST_FOLDERS, MOST_HIDDEN_FROM_HISTORY, MOST_MEMBERS,
+    MOST_READING, MOST_REMOVED_BOOKS, MOST_SERIES_EDITS, MOST_SESSIONS, MOST_TAGS,
+};
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub(super) enum Kind {
     Header,
@@ -78,12 +83,16 @@ impl Kind {
     pub(super) const fn most(self) -> usize {
         match self {
             Self::Header | Self::HistoryCleared | Self::Preferences | Self::End => 1,
-            Self::Reading | Self::Bookmark | Self::HistoryHidden | Self::RemovedBook => 1_000_000,
-            Self::Session => 4_000_000,
-            Self::Category => 10_000,
-            Self::CategoryMember | Self::TagMember => 2_000_000,
-            Self::Tag | Self::SeriesEdit => 100_000,
-            Self::FolderHint => 1_000,
+            Self::Reading => MOST_READING,
+            Self::Bookmark => MOST_BOOKMARKS,
+            Self::Session => MOST_SESSIONS,
+            Self::HistoryHidden => MOST_HIDDEN_FROM_HISTORY,
+            Self::Category => MOST_CATEGORIES,
+            Self::Tag => MOST_TAGS,
+            Self::CategoryMember | Self::TagMember => MOST_MEMBERS,
+            Self::SeriesEdit => MOST_SERIES_EDITS,
+            Self::RemovedBook => MOST_REMOVED_BOOKS,
+            Self::FolderHint => MOST_FOLDERS,
         }
     }
 }
