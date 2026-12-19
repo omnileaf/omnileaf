@@ -2314,7 +2314,8 @@ fn stage_partial_v79_replacement(shelf: &Shelf, other: &Path, matching: BookId) 
         .unwrap();
     connection
         .execute_batch(
-            "DROP TABLE removed_book_pages;
+            "DROP TRIGGER book_pages_kept_after_delete;
+         DROP TABLE kept_book_pages;
          DROP INDEX book_by_digested_content;
          ALTER TABLE book DROP COLUMN pages_digest;
          ALTER TABLE book_file DROP COLUMN pages_digest;

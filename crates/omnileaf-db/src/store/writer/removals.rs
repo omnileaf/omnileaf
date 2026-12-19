@@ -3,7 +3,7 @@ use omnileaf_sync_proto::{BookId, MergeClass, Value};
 use super::Writer;
 use crate::{
     Error,
-    catalog::{BookFileToRemove, forget_removed_pages, remove_catalog_rows, removed_among},
+    catalog::{BookFileToRemove, remove_catalog_rows, removed_among},
     store::key::RemovalKey,
 };
 
@@ -23,11 +23,7 @@ impl Writer<'_> {
             RemovalKey::Removed(book).into(),
             MergeClass::LastWriterWins,
             &Value::Bool(is_removed),
-        )?;
-        if !is_removed {
-            forget_removed_pages(self.connection, book)?;
-        }
-        Ok(())
+        )
     }
 
     #[tracing::instrument(skip_all, fields(books = books.len()))]

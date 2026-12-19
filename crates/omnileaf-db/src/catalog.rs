@@ -125,7 +125,6 @@ pub use relocated_roots::{
     prior_replacement_files, protected_series, relocate_roots, remember_replacement_series,
     root_was_replaced,
 };
-pub(crate) use removed_books::forget_removed_pages;
 pub(crate) use removed_books::remove_catalog_rows;
 pub use removed_books::{RemovedBook, remove_marked_books, removed_among};
 pub use renamed_series::{FolderRenameProof, SeriesFolderScan, record_renamed_folder};

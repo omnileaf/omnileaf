@@ -616,7 +616,7 @@ async fn keeps_a_removed_split_book_out_once_its_holder_is_gone() {
 }
 
 #[tokio::test]
-async fn gives_version_one_to_new_content_only_after_every_split_in_the_batch_is_known() {
+async fn files_every_content_of_a_batch_by_its_group_once_the_holder_s_file_is_gone() {
     let library = Library::open("identity-one-batch-holder-gone").await;
     let disk = holding_two_contents();
     library
@@ -627,12 +627,8 @@ async fn gives_version_one_to_new_content_only_after_every_split_in_the_batch_is
 
     let ids = library.scan(&[library.third(), changed], &disk).await;
 
-    assert_eq!(ids, [v1(), split(OTHER_PAGES)]);
+    assert_eq!(ids, [split(THIRD_PAGES), split(OTHER_PAGES)]);
     assert_eq!(library.book_at(NEWCOMER).await, split(OTHER_PAGES));
-    assert_eq!(
-        library.book_digest(v1()).await,
-        Some(pages(THIRD_PAGES).as_bytes().to_vec())
-    );
 }
 
 #[tokio::test]
@@ -676,40 +672,53 @@ async fn hashes_no_newcomer_while_the_holder_is_remembered_as_damaged() {
 }
 
 #[tokio::test]
-async fn restoring_a_removed_book_forgets_its_digest() {
+async fn restoring_a_removed_book_keeps_its_digest_so_only_its_own_content_takes_version_one() {
     let library = Library::open("identity-restored-holder").await;
     let disk = holding_two_contents();
     library
         .scan(&[library.holder(), library.newcomer()], &disk)
         .await;
     library.remove_from_library(v1()).await;
-    let kept = library.removed_pages().await;
 
     library.restore(v1()).await;
+    let identities = library
+        .identify(&[library.holder(), library.third()], &disk)
+        .await;
 
-    assert_eq!(kept.len(), 1);
-    assert!(library.removed_pages().await.is_empty());
+    let (holder, third) = (library.holder(), library.third());
+    assert_eq!(library.kept_pages().await.len(), 1);
+    assert_eq!(identities.of(&holder.fingerprint, &holder.file), v1());
+    assert_eq!(
+        identities.of(&third.fingerprint, &third.file),
+        split(THIRD_PAGES)
+    );
 }
 
 #[tokio::test]
-async fn removing_a_book_again_keeps_only_the_digest_it_holds_then() {
-    let library = Library::open("identity-removed-again").await;
+async fn invariant_version_one_keeps_one_content_while_state_under_it_remains() {
+    let library = Library::open("identity-invariant-version-one").await;
     let disk = holding_two_contents();
     library
         .scan(&[library.holder(), library.newcomer()], &disk)
         .await;
-    library.remove_from_library(v1()).await;
-    library.restore(v1()).await;
-    library.remove_file(NEWCOMER).await;
-    library.scan(&[library.holder()], &disk).await;
+    library.seed_state(v1()).await;
+    library.remove_file(HOLDER).await;
+    let state_left = library.state_of(v1()).await;
 
-    library.remove_from_library(v1()).await;
-    let identities = library.identify(&[library.third()], &disk).await;
+    let third = library.scan(&[library.third()], &disk).await;
+    let returned = library.scan(&[library.holder()], &disk).await;
 
-    let third = library.third();
-    assert!(library.removed_pages().await.is_empty());
-    assert_eq!(identities.of(&third.fingerprint, &third.file), v1());
-    assert!(identities.removed().contains(&v1()));
+    assert_eq!(third, [split(THIRD_PAGES)]);
+    assert_eq!(returned, [v1()]);
+    assert_eq!(
+        library.book_digest(v1()).await,
+        Some(pages(HOLDER_PAGES).as_bytes().to_vec())
+    );
+    let state_now = library.state_of(v1()).await;
+    for table in [0, 1, 2, 4, 5] {
+        assert_eq!(state_now[table], state_left[table]);
+    }
+    assert_eq!(state_now[0].len(), 1);
 }
 
 fn renamed_split_disk() -> Disk {

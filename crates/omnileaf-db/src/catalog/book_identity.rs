@@ -26,13 +26,13 @@ const EVIDENCE_COLUMNS: &str = "SELECT asked.book_id, asked.root_id, asked.locat
         other.pages_digest AS other_digest,
         coalesce(other.pages_digest_rev = other.rev, 0) AS other_tried,
         removed.book_id IS NOT NULL AS is_removed,
-        CASE WHEN removed.book_id IS NOT NULL THEN removed_pages.pages_digest END AS removed_digest,
+        kept.pages_digest AS kept_digest,
         EXISTS (
             SELECT 1 FROM book AS member
             WHERE member.content_fp = asked.content_fp AND member.pages_digest IS NOT NULL
                 AND member.id != asked.book_id
         ) OR EXISTS (
-            SELECT 1 FROM removed_book_pages AS gone
+            SELECT 1 FROM kept_book_pages AS gone
             WHERE gone.content_fp = asked.content_fp AND gone.book_id != asked.book_id
         ) AS has_members,
         own.book_id AS own_book,
@@ -52,15 +52,15 @@ const EVIDENCE_COLUMNS: &str = "SELECT asked.book_id, asked.root_id, asked.locat
             AND (root_id, location) IS NOT (asked.root_id, asked.location)
     )
     LEFT JOIN book_removed AS removed ON removed.book_id = asked.book_id
-    LEFT JOIN removed_book_pages AS removed_pages ON removed_pages.book_id = asked.book_id
+    LEFT JOIN kept_book_pages AS kept ON kept.book_id = asked.book_id
     LEFT JOIN book_file AS own ON own.root_id = asked.root_id AND own.location = asked.location
     LEFT JOIN book AS own_book ON own_book.id = own.book_id
-    WHERE book.id IS NOT NULL OR removed.book_id IS NOT NULL OR own.book_id != asked.book_id
-        OR has_members";
+    WHERE book.id IS NOT NULL OR removed.book_id IS NOT NULL OR kept.book_id IS NOT NULL
+        OR own.book_id != asked.book_id OR has_members";
 const MEMBERS_OF_GROUP: &str = "SELECT id FROM book
     WHERE content_fp = ?1 AND pages_digest IS NOT NULL AND id != ?2
     UNION
-    SELECT book_id AS id FROM removed_book_pages WHERE content_fp = ?1 AND book_id != ?2";
+    SELECT book_id AS id FROM kept_book_pages WHERE content_fp = ?1 AND book_id != ?2";
 const LEARN_FILE_DIGEST: &str = "UPDATE book_file
     SET pages_digest = ?3, pages_digest_rev = rev, pages_unsettled = 0
     WHERE root_id = ?1 AND location = ?2";
@@ -210,7 +210,7 @@ struct Group {
     verified: Option<ContentDigest>,
     reading: Option<GroupFile>,
     is_removed: bool,
-    removed_digest: Option<ContentDigest>,
+    kept_digest: Option<ContentDigest>,
     has_members: bool,
     members: BTreeSet<BookId>,
     arrived: Vec<GroupFile>,
@@ -219,13 +219,13 @@ struct Group {
 impl Group {
     fn is_verified(&self) -> bool {
         self.verified.is_some()
-            || self.removed_digest.is_some()
+            || self.kept_digest.is_some()
             || self.has_members
             || !self.members.is_empty()
     }
 
     fn known_content(&self) -> Option<ContentDigest> {
-        self.verified.or(self.removed_digest)
+        self.verified.or(self.kept_digest)
     }
 
     fn other_arrival(&self, file: &BookFile) -> Option<GroupFile> {
@@ -487,7 +487,7 @@ impl Evidence {
                 verified: stored_digest(row, "held_digest", kind)?,
                 reading: group_file(row, "reading_root", 6, None)?,
                 is_removed: row.get("is_removed")?,
-                removed_digest: stored_digest(row, "removed_digest", kind)?,
+                kept_digest: stored_digest(row, "kept_digest", kind)?,
                 has_members: row.get("has_members")?,
                 members: BTreeSet::new(),
                 arrived: Vec::new(),
@@ -636,6 +636,11 @@ fn place(
 ) -> BookId {
     let v1 = BookId::local(fingerprint);
     if group.known_content() == Some(content) {
+        if group.verified.is_none() {
+            group.claim(file, Some(Tried::Digest(content)));
+            group.verified = Some(content);
+            identities.verified.insert(v1, content);
+        }
         return v1;
     }
     let split = match BookId::split(fingerprint, &content) {
@@ -818,17 +823,17 @@ mod tests {
                 "CORRELATED SCALAR SUBQUERY 5",
                 "SEARCH book_file USING INDEX book_file_by_book (book_id=?)",
                 "SEARCH removed USING PRIMARY KEY (book_id=?) LEFT-JOIN",
-                "SEARCH removed_pages USING PRIMARY KEY (book_id=?) LEFT-JOIN",
+                "SEARCH kept USING PRIMARY KEY (book_id=?) LEFT-JOIN",
                 "SEARCH own USING INDEX sqlite_autoindex_book_file_1 (root_id=? AND location=?) LEFT-JOIN",
                 "CORRELATED SCALAR SUBQUERY 2",
                 "SEARCH member USING INDEX book_by_digested_content (content_fp=?)",
                 "CORRELATED SCALAR SUBQUERY 3",
-                "SEARCH gone USING COVERING INDEX removed_book_pages_by_content (content_fp=?)",
+                "SEARCH gone USING COVERING INDEX kept_book_pages_by_content (content_fp=?)",
                 "SEARCH own_book USING PRIMARY KEY (id=?) LEFT-JOIN",
                 "CORRELATED SCALAR SUBQUERY 2",
                 "SEARCH member USING INDEX book_by_digested_content (content_fp=?)",
                 "CORRELATED SCALAR SUBQUERY 3",
-                "SEARCH gone USING COVERING INDEX removed_book_pages_by_content (content_fp=?)",
+                "SEARCH gone USING COVERING INDEX kept_book_pages_by_content (content_fp=?)",
             ]
         );
     }
@@ -858,7 +863,7 @@ mod tests {
                 "LEFT",
                 "SEARCH book USING INDEX book_by_digested_content (content_fp=?)",
                 "RIGHT",
-                "SEARCH removed_book_pages USING COVERING INDEX removed_book_pages_by_content (content_fp=?)",
+                "SEARCH kept_book_pages USING COVERING INDEX kept_book_pages_by_content (content_fp=?)",
             ]
         );
     }

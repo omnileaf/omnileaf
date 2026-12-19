@@ -226,13 +226,13 @@ impl Library {
             .unwrap()
     }
 
-    pub(crate) async fn removed_pages(&self) -> Vec<Vec<Value>> {
+    pub(crate) async fn kept_pages(&self) -> Vec<Vec<Value>> {
         self.store
             .database()
             .read(|connection| {
                 Ok(rows(
                     connection,
-                    "SELECT book_id, pages_digest FROM removed_book_pages WHERE ?1 IS NOT NULL ORDER BY book_id",
+                    "SELECT book_id, pages_digest FROM kept_book_pages WHERE ?1 IS NOT NULL ORDER BY book_id",
                     v1(),
                 ))
             })
