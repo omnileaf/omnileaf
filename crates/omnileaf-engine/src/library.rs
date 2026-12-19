@@ -105,6 +105,7 @@ use crate::{
     rescan_schedule::{Check, RescanSchedule},
     saturating_u32::saturating_u32,
     scan::{find_books_in, scan, walk},
+    scan_counts::Uncounted,
     scan_target::Target,
     series_details::shown_details,
     series_overview::SeriesDetailSources,
@@ -328,6 +329,8 @@ impl Library {
         };
         library.set_home(home).await?;
         library.store.database().write(prune_stand_ins_soon).await?;
+        let adult = library.adult_content().await?;
+        library.folder_scans.adult_hiding_set(adult.hides_adult());
         Ok(library)
     }
 
@@ -393,7 +396,7 @@ impl Library {
         folder: impl Into<RootLocator>,
     ) -> Result<FolderScan, LibraryError> {
         let (_, added) = self.add_folder_kept(folder.into(), ScanStarter::App).await;
-        added
+        Ok(self.counts_told(added?))
     }
 
     pub async fn add_folder_followed(
@@ -480,8 +483,8 @@ impl Library {
             };
             return Ok(FolderScan {
                 name: folder_name(&folder),
-                series,
-                books,
+                series: Some(series),
+                books: Some(books),
                 unreadable_books: changes.unreadable_books,
                 unsupported_books: changes.unsupported_books,
                 unreadable_folders: changes.unreadable_folders,
@@ -1800,6 +1803,7 @@ impl Library {
         if was_on != is_on {
             self.note_catalog_written();
         }
+        self.folder_scans.screenshot_mode_turned(is_on);
     }
 
     #[must_use]
@@ -1839,7 +1843,12 @@ impl Library {
         if changed {
             self.note_catalog_written();
         }
+        self.folder_scans.adult_hiding_set(content.hides_adult());
         Ok(())
+    }
+
+    pub(crate) fn counts_told<T: Uncounted>(&self, told: T) -> T {
+        told.told(self.folder_scans.leaves_counts_out())
     }
 
     pub(crate) async fn cover_access(&self, cover: Cover) -> Result<CoverAccess, LibraryError> {
@@ -2372,7 +2381,8 @@ impl Library {
             RootChoice::AlreadyLinked => return Err(LibraryError::FolderAlreadyInLibrary { id }),
         };
         self.note_catalog_written();
-        self.rescan_while_scanning(id, scanning, rescan).await.1
+        let rescanned = self.rescan_while_scanning(id, scanning, rescan).await.1;
+        Ok(self.counts_told(rescanned?))
     }
 
     #[tracing::instrument(skip_all, fields(folder = %id))]
@@ -2432,9 +2442,11 @@ impl Library {
     #[tracing::instrument(skip_all, fields(folder = %id))]
     pub async fn rescan_folder(&self, id: FolderId) -> Result<FolderRescan, LibraryError> {
         let scanning = self.catalog_change_lock.lock().await;
-        self.rescan_while_scanning(id, scanning, RescanRequest::UNASKED)
+        let rescanned = self
+            .rescan_while_scanning(id, scanning, RescanRequest::UNASKED)
             .await
-            .1
+            .1;
+        Ok(self.counts_told(rescanned?))
     }
 
     #[tracing::instrument(skip_all, fields(folder = %id))]
@@ -2632,7 +2644,7 @@ impl Library {
                 )
                 .await?;
                 if let RescanOutcome::Rescanned(changes) = &rescanned.outcome
-                    && changes.removed > 0
+                    && changes.removed.is_some_and(|removed| removed > 0)
                 {
                     self.note_catalog_written();
                 }
@@ -2840,6 +2852,11 @@ impl Library {
             catalog: self.catalog_writes.subscribe(),
             synced: self.store.subscribe(),
         }
+    }
+
+    #[must_use]
+    pub fn home_choice_told(&self, choice: HomeChoice) -> HomeChoice {
+        self.counts_told(choice)
     }
 
     pub fn found_library(&self) -> Option<FoundLibrary> {

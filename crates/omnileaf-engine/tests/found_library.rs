@@ -71,8 +71,8 @@ async fn finds_the_series_and_books_of_a_library_already_in_a_folder() {
     assert_eq!(
         found,
         Some(FoundLibrary {
-            series: SAMPLE_SERIES,
-            books: SAMPLE_BOOKS,
+            series: Some(SAMPLE_SERIES),
+            books: Some(SAMPLE_BOOKS),
             last_backup_at_ms: None,
         })
     );

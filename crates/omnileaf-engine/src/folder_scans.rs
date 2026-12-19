@@ -7,6 +7,7 @@ use tokio::sync::broadcast;
 use crate::{
     FolderId, FolderRescan, FolderScan, LibraryError, ScanProgress, describe_error,
     ipc_brand::branded_number,
+    scan_counts::{AdultLeftOut, Uncounted},
 };
 
 const SCAN_STATE_BACKLOG: usize = 64;
@@ -110,11 +111,16 @@ pub enum ImportStep {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Type)]
 #[serde(tag = "stage", rename_all = "camelCase")]
 pub enum ScanCount {
-    Finding { found: u32 },
-    Reading { scanned: u32, total: u32 },
+    /// Left out, unless none were found yet, while 18+ series are, since any other number could count theirs.
+    Finding { found: Option<u32> },
+    /// Both left out, unless there is nothing to read, while 18+ series are, since any other number could count theirs.
+    Reading {
+        scanned: Option<u32>,
+        total: Option<u32>,
+    },
 }
 
-const NOTHING_FOUND_YET: ScanCount = ScanCount::Finding { found: 0 };
+const NOTHING_FOUND_YET: ScanCount = ScanCount::Finding { found: Some(0) };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Type)]
 #[serde(rename_all = "camelCase")]
@@ -214,8 +220,11 @@ impl ScanTask {
 
 fn count_of(progress: &ScanProgress) -> ScanCount {
     match *progress {
-        ScanProgress::Reading { scanned, total } => ScanCount::Reading { scanned, total },
-        ScanProgress::Finding { found } => ScanCount::Finding { found },
+        ScanProgress::Reading { scanned, total } => ScanCount::Reading {
+            scanned: Some(scanned),
+            total: Some(total),
+        },
+        ScanProgress::Finding { found } => ScanCount::Finding { found: Some(found) },
         ScanProgress::Adding { .. } => NOTHING_FOUND_YET,
     }
 }
@@ -230,6 +239,7 @@ struct ScanLog {
     last_scan: u32,
     last_revision: u32,
     entries: Vec<Entry>,
+    adult: AdultLeftOut,
 }
 
 impl ScanLog {
@@ -283,8 +293,25 @@ impl ScanLog {
     fn current(&self) -> Vec<FolderScanState> {
         self.entries
             .iter()
-            .map(|entry| entry.state.clone())
+            .map(|entry| self.told(entry.state.clone()))
             .collect()
+    }
+
+    fn told(&self, state: FolderScanState) -> FolderScanState {
+        state.told(self.adult.leaves_counts_out())
+    }
+
+    fn leave_adult_out(&mut self, adult: AdultLeftOut) -> Vec<FolderScanState> {
+        let left_out_before = self.adult.leaves_counts_out();
+        self.adult = adult;
+        if left_out_before == adult.leaves_counts_out() {
+            return Vec::new();
+        }
+        for entry in &mut self.entries {
+            self.last_revision += 1;
+            entry.state.revision = self.last_revision;
+        }
+        self.current()
     }
 }
 
@@ -318,11 +345,37 @@ impl FolderScans {
         self.log().forget(scans);
     }
 
+    pub(crate) fn leaves_counts_out(&self) -> bool {
+        self.log().adult.leaves_counts_out()
+    }
+
+    pub(crate) fn screenshot_mode_turned(&self, is_on: bool) {
+        let mut log = self.log();
+        let adult = AdultLeftOut {
+            screenshot_mode: is_on,
+            ..log.adult
+        };
+        for state in log.leave_adult_out(adult) {
+            self.tell(state);
+        }
+    }
+
+    pub(crate) fn adult_hiding_set(&self, hides_adult: bool) {
+        let mut log = self.log();
+        let adult = AdultLeftOut {
+            hides_adult,
+            ..log.adult
+        };
+        for state in log.leave_adult_out(adult) {
+            self.tell(state);
+        }
+    }
+
     pub(crate) fn start(&self, task: ScanTask, kept: ResultKept) -> ScanHandle {
         let mut log = self.log();
         let started = log.start(task, kept);
         let scan = started.scan;
-        self.tell(started);
+        self.tell(log.told(started));
         ScanHandle {
             scans: self.clone(),
             scan,
@@ -333,7 +386,7 @@ impl FolderScans {
     fn change(&self, scan: ScanId, change: impl FnOnce(&mut ScanTask)) {
         let mut log = self.log();
         if let Some(changed) = log.change(scan, ScanTask::is_running, change) {
-            self.tell(changed);
+            self.tell(log.told(changed));
         }
     }
 
@@ -348,7 +401,7 @@ impl FolderScans {
                 }
             },
         ) {
-            self.tell(changed);
+            self.tell(log.told(changed));
         }
     }
 
@@ -528,8 +581,8 @@ mod tests {
                     folder: folder("2"),
                     step: ScanStep::Running {
                         count: ScanCount::Reading {
-                            scanned: 6,
-                            total: 20
+                            scanned: Some(6),
+                            total: Some(20)
                         },
                     },
                 },

@@ -175,7 +175,7 @@ async fn rescans_every_folder_once_its_turn_comes_and_finds_the_books_added_mean
     assert_eq!(
         running.outcome_of_linked(&rescans),
         Some(RescanOutcome::Rescanned(FileChanges {
-            added: 1,
+            added: Some(1),
             ..FileChanges::default()
         }))
     );

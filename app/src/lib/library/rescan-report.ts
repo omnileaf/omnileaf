@@ -12,20 +12,24 @@ import { unsupportedLines } from "./unsupported-lines";
 
 type Counted = (inputs: { count: number }) => string;
 
+type Change = "added" | "updated" | "moved" | "removed";
+
+type UnreadableCount = "unreadableBooks" | "unreadableFolders";
+
 const CHANGE_LINES = [
-  ["added", m.library_rescan_added],
-  ["updated", m.library_rescan_updated],
-  ["moved", m.library_rescan_moved],
-  ["removed", m.library_rescan_removed],
-] as const satisfies readonly (readonly [keyof FileChanges, Counted])[];
+  ["added", m.library_rescan_added, m.library_rescan_added_uncounted],
+  ["updated", m.library_rescan_updated, m.library_rescan_updated_uncounted],
+  ["moved", m.library_rescan_moved, m.library_rescan_moved_uncounted],
+  ["removed", m.library_rescan_removed, m.library_rescan_removed_uncounted],
+] as const satisfies readonly (readonly [Change, Counted, () => string])[];
 
 const UNREADABLE_BOOK_LINES = [
   ["unreadableBooks", m.library_folder_unreadable_books],
-] as const satisfies readonly (readonly [keyof FileChanges, Counted])[];
+] as const satisfies readonly (readonly [UnreadableCount, Counted])[];
 
 const UNREADABLE_FOLDER_LINES = [
   ["unreadableFolders", m.library_folder_unreadable_subfolders],
-] as const satisfies readonly (readonly [keyof FileChanges, Counted])[];
+] as const satisfies readonly (readonly [UnreadableCount, Counted])[];
 
 export function rescanReport(
   folder: LibraryFolder,
@@ -50,7 +54,7 @@ function rescannedReport(
   outcome: FileChanges,
   skippedTypes: readonly SkippedType[],
 ): string[] {
-  const changed = countedLines(outcome, CHANGE_LINES);
+  const changed = changeLines(outcome);
   const headline =
     changed.length === 0
       ? m.library_rescan_up_to_date({ name })
@@ -64,9 +68,19 @@ function rescannedReport(
   ];
 }
 
+function changeLines(changes: FileChanges): string[] {
+  return CHANGE_LINES.flatMap(([change, counted, uncounted]) => {
+    const count = changes[change];
+    if (count === null) {
+      return [uncounted()];
+    }
+    return count > 0 ? [counted({ count })] : [];
+  });
+}
+
 function countedLines(
   changes: FileChanges,
-  lines: readonly (readonly [keyof FileChanges, Counted])[],
+  lines: readonly (readonly [UnreadableCount, Counted])[],
 ): string[] {
   return lines
     .filter(([change]) => changes[change] > 0)

@@ -26,15 +26,22 @@
 
   const shown = lastShown(() => found);
 
-  function detailOf({ library }: FoundHome): string {
+  function detailOf({ library }: FoundHome): string | undefined {
     const { series, books, lastBackupAtMs } = library;
-    if (lastBackupAtMs === null) {
-      return m.home_use_found_detail({ series, books });
+    const date =
+      lastBackupAtMs === null
+        ? undefined
+        : new Intl.DateTimeFormat(dateLocale(), {
+            dateStyle: "long",
+          }).format(lastBackupAtMs);
+    if (series === null || books === null) {
+      return date === undefined
+        ? undefined
+        : m.home_use_found_last_backup({ date });
     }
-    const date = new Intl.DateTimeFormat(dateLocale(), {
-      dateStyle: "long",
-    }).format(lastBackupAtMs);
-    return m.home_use_found_detail_backed_up({ series, books, date });
+    return date === undefined
+      ? m.home_use_found_detail({ series, books })
+      : m.home_use_found_detail_backed_up({ series, books, date });
   }
 </script>
 

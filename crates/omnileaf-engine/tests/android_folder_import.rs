@@ -281,7 +281,9 @@ async fn cancels_a_finding_import_and_a_queued_import_without_reading_the_queued
 
     assert_eq!(step(&library, a), ImportStep::Cancelled);
     assert!(first_files.take_opened().is_empty());
-    assert!(matches!(step(&library, c), ImportStep::Finished { result } if result.books == 1));
+    assert!(
+        matches!(step(&library, c), ImportStep::Finished { result } if result.books == Some(1))
+    );
     assert_eq!(
         library
             .folders(None)
@@ -336,7 +338,7 @@ async fn unlinks_a_partly_filed_import_and_keeps_the_other_copy_and_its_reading_
             ImportStep::Running {
                 count:
                     ScanCount::Reading {
-                        scanned: BOOKS_IN_FIRST_BATCH,
+                        scanned: Some(BOOKS_IN_FIRST_BATCH),
                         ..
                     },
             },
@@ -411,7 +413,9 @@ async fn removes_a_completed_import_from_its_original_row_without_removing_a_lat
     finished.await.unwrap().unwrap();
     library.cancel_android_import(scan).await.unwrap();
 
-    assert!(matches!(step(&library, again), ImportStep::Finished { result } if result.books == 1));
+    assert!(
+        matches!(step(&library, again), ImportStep::Finished { result } if result.books == Some(1))
+    );
     assert!(
         library
             .uses_android_tree(tree(FIRST_TREE).uri())
@@ -524,8 +528,12 @@ async fn a_whole_library_rescan_asked_while_imports_wait_runs_after_the_one_coun
     waiting.await.unwrap().unwrap();
 
     assert!(rescanned.iter().any(|rescan| rescan.id == already_linked));
-    assert!(matches!(step(&library, a), ImportStep::Finished { result } if result.books == 2));
-    assert!(matches!(step(&library, b), ImportStep::Finished { result } if result.books == 3));
+    assert!(
+        matches!(step(&library, a), ImportStep::Finished { result } if result.books == Some(2))
+    );
+    assert!(
+        matches!(step(&library, b), ImportStep::Finished { result } if result.books == Some(3))
+    );
     assert_eq!(waiting_files.take_opened().len(), 3);
     assert_eq!(
         linked_book_counts(&library).await,
@@ -608,7 +616,7 @@ async fn losing_access_while_books_are_filed_ends_the_import_counting_what_it_co
 
     assert!(matches!(
         step(&library, scan),
-        ImportStep::Finished { result } if result.books == BOOKS_IN_FIRST_BATCH && result.unreadable_books == 1
+        ImportStep::Finished { result } if result.books == Some(BOOKS_IN_FIRST_BATCH) && result.unreadable_books == 1
     ));
 }
 

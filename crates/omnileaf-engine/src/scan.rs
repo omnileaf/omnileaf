@@ -38,8 +38,10 @@ pub(crate) enum ScanProgress {
 #[serde(rename_all = "camelCase")]
 pub struct FolderScan {
     pub name: String,
-    pub series: u32,
-    pub books: u32,
+    /// Left out, unless none were found, while 18+ series are, since any other number could count theirs.
+    pub series: Option<u32>,
+    /// Left out, unless none were found, while 18+ series are, since any other number could count theirs.
+    pub books: Option<u32>,
     pub unreadable_books: u32,
     pub unsupported_books: u32,
     pub unreadable_folders: u32,
@@ -138,8 +140,8 @@ pub(crate) async fn scan_until(
     settled?;
     Ok(FolderScan {
         name: folder_name(&target.folder),
-        series: saturating_u32(tally.series.len()),
-        books: saturating_u32(tally.books.len()),
+        series: Some(saturating_u32(tally.series.len())),
+        books: Some(saturating_u32(tally.books.len())),
         unreadable_books: tally.unread.unreadable,
         unsupported_books: tally.unread.unsupported,
         unreadable_folders: saturating_u32(layout.unreadable_folders.len()),

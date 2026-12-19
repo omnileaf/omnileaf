@@ -377,7 +377,7 @@ async fn a_rescan_forgets_a_stored_book_another_device_marked_removed() {
     assert_eq!(
         outcome,
         rescanned(FileChanges {
-            removed: 1,
+            removed: Some(1),
             ..FileChanges::default()
         })
     );
@@ -400,7 +400,7 @@ async fn a_rescan_counts_no_move_for_a_book_another_device_marked_removed() {
     assert_eq!(
         outcome,
         rescanned(FileChanges {
-            removed: 1,
+            removed: Some(1),
             ..FileChanges::default()
         })
     );
@@ -422,7 +422,7 @@ async fn a_file_changed_into_a_removed_book_forgets_the_book_it_held_and_stays_o
     assert_eq!(
         first,
         rescanned(FileChanges {
-            removed: 1,
+            removed: Some(1),
             ..FileChanges::default()
         })
     );
@@ -616,7 +616,7 @@ async fn removing_waits_for_a_running_scan_then_removes_what_it_recorded() {
     let report = removal.await.unwrap();
 
     assert!(waited.is_err());
-    assert_eq!(scan.books, 3);
+    assert_eq!(scan.books, Some(3));
     assert_eq!(report, counts(0, 3));
 }
 

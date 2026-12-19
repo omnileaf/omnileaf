@@ -52,16 +52,31 @@ pub enum RescanOutcome {
     FoundEmpty,
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Type)]
+/// Each change is left out, unless there was none, while 18+ series are, since any other number could count theirs.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Type)]
 #[serde(rename_all = "camelCase")]
 pub struct FileChanges {
-    pub added: u32,
-    pub updated: u32,
-    pub moved: u32,
-    pub removed: u32,
+    pub added: Option<u32>,
+    pub updated: Option<u32>,
+    pub moved: Option<u32>,
+    pub removed: Option<u32>,
     pub unreadable_books: u32,
     pub unsupported_books: u32,
     pub unreadable_folders: u32,
+}
+
+impl Default for FileChanges {
+    fn default() -> Self {
+        Self {
+            added: Some(0),
+            updated: Some(0),
+            moved: Some(0),
+            removed: Some(0),
+            unreadable_books: 0,
+            unsupported_books: 0,
+            unreadable_folders: 0,
+        }
+    }
 }
 
 pub(crate) struct Rescan {
@@ -159,7 +174,7 @@ pub(crate) async fn rescan(
     let removed = forget(database, root, finished.gone).await?;
     Ok(Rescan {
         outcome: RescanOutcome::Rescanned(FileChanges {
-            removed,
+            removed: Some(removed),
             ..finished.changes
         }),
         skipped_types: finished.skipped_types,

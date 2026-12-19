@@ -3,7 +3,8 @@
 
   const FOLDER_ICON_SIZE = 18;
 
-  let { title, detail }: { title: string; detail: string } = $props();
+  let { title, detail }: { title: string; detail?: string | undefined } =
+    $props();
 </script>
 
 <div class="flex items-center gap-md rounded-card bg-well px-list-row py-md">
@@ -16,6 +17,8 @@
     <p class="truncate text-callout font-semibold max-medium:text-body">
       {title}
     </p>
-    <p class="text-footnote text-muted">{detail}</p>
+    {#if detail !== undefined}
+      <p class="text-footnote text-muted">{detail}</p>
+    {/if}
   </div>
 </div>

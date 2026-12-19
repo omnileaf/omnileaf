@@ -145,13 +145,13 @@ async fn adds_a_folder_and_scans_the_books_in_it() {
         .await
         .unwrap();
 
-    assert_eq!((scan.series, scan.books), (3, 7));
+    assert_eq!((scan.series, scan.books), (Some(3), Some(7)));
     let last_count = running_counts(&told_states(&mut told)).last().copied();
     assert_eq!(
         last_count,
         Some(ScanCount::Reading {
-            scanned: 7,
-            total: 7
+            scanned: Some(7),
+            total: Some(7)
         })
     );
     assert_eq!(
@@ -224,7 +224,7 @@ async fn adds_a_bookmarked_folder_and_scans_the_books_in_it() {
 
     let scan = library.add_folder(picked).await.unwrap();
 
-    assert_eq!((scan.series, scan.books), (3, 7));
+    assert_eq!((scan.series, scan.books), (Some(3), Some(7)));
     assert_eq!(
         kinds_and_names(&all_folders(&library).await),
         [
@@ -649,7 +649,7 @@ async fn reads_a_folder_picked_inside_the_home_as_the_home() {
         .await
         .unwrap();
 
-    assert_eq!((scan.series, scan.books), (3, 7));
+    assert_eq!((scan.series, scan.books), (Some(3), Some(7)));
     assert_eq!(
         kinds_and_names(&all_folders(&library).await),
         [(FolderKind::Home, "library-inside-home")]
@@ -716,7 +716,7 @@ async fn reads_a_folder_picked_inside_the_home_through_private_var_as_the_home()
         .await
         .unwrap();
 
-    assert_eq!((scan.series, scan.books), (3, 7));
+    assert_eq!((scan.series, scan.books), (Some(3), Some(7)));
     assert_eq!(
         kinds_and_names(&all_folders(&library).await),
         [(FolderKind::Home, "library-private-inside-home")]

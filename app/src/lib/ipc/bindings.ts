@@ -223,8 +223,10 @@ export const commands = {
 	forgetFolderScans: (forgotten: (number & { readonly __brand: "ScanId" })[]) => __TAURI_INVOKE<void>("forget_folder_scans", { forgotten }),
 	removeBooksOfEmptiedFolder: (id: string & { readonly __brand: "FolderId" }) => typedError<BooksRemoval, IpcError>(__TAURI_INVOKE("remove_books_of_emptied_folder", { id })),
 	foundLibrary: () => __TAURI_INVOKE<{
-	series: number,
-	books: number,
+	/**  Left out while that library or this one leaves 18+ series out, since any number could count theirs. */
+	series: number | null,
+	/**  Left out while that library or this one leaves 18+ series out, since any number could count theirs. */
+	books: number | null,
 	/**  Crosses as a plain number, which holds every such date exactly. */
 	lastBackupAtMs: number | null,
 } | null>("found_library"),
@@ -543,7 +545,9 @@ export type DropMode =
 /**  Copies the files and folders into the home folder. */
 "copy";
 
-export type DropOutcome = { kind: "reading"; book: string & { readonly __brand: "BookId" }; isInLibrary: boolean } | { kind: "added"; folders: FolderScan[] } | { kind: "copied"; files: number };
+export type DropOutcome = { kind: "reading"; book: string & { readonly __brand: "BookId" }; isInLibrary: boolean } | { kind: "added"; folders: FolderScan[] } | { kind: "copied"; 
+/**  Left out while 18+ series are, since the files copied could be some of theirs. */
+files: number | null };
 
 /**  What a drop would hold, read from the dragged paths alone. */
 export type DropSummary = {
@@ -578,11 +582,12 @@ export type EditedTitle = {
 	edited: string | null,
 };
 
+/**  Each change is left out, unless there was none, while 18+ series are, since any other number could count theirs. */
 export type FileChanges = {
-	added: number,
-	updated: number,
-	moved: number,
-	removed: number,
+	added: number | null,
+	updated: number | null,
+	moved: number | null,
+	removed: number | null,
 	unreadableBooks: number,
 	unsupportedBooks: number,
 	unreadableFolders: number,
@@ -636,8 +641,10 @@ export type FolderRescan = {
 
 export type FolderScan = {
 	name: string,
-	series: number,
-	books: number,
+	/**  Left out, unless none were found, while 18+ series are, since any other number could count theirs. */
+	series: number | null,
+	/**  Left out, unless none were found, while 18+ series are, since any other number could count theirs. */
+	books: number | null,
 	unreadableBooks: number,
 	unsupportedBooks: number,
 	unreadableFolders: number,
@@ -658,8 +665,10 @@ export type FolderScansReplaced = FolderScanState[];
 export type FoundDetail = "reasons" | "titlesOnly";
 
 export type FoundLibrary = {
-	series: number,
-	books: number,
+	/**  Left out while that library or this one leaves 18+ series out, since any number could count theirs. */
+	series: number | null,
+	/**  Left out while that library or this one leaves 18+ series out, since any number could count theirs. */
+	books: number | null,
 	/**  Crosses as a plain number, which holds every such date exactly. */
 	lastBackupAtMs: number | null,
 };
@@ -1133,7 +1142,11 @@ export type SavedProblemReport = {
 	file: string,
 };
 
-export type ScanCount = { stage: "finding"; found: number } | { stage: "reading"; scanned: number; total: number };
+export type ScanCount = 
+/**  Left out, unless none were found yet, while 18+ series are, since any other number could count theirs. */
+{ stage: "finding"; found: number | null } | 
+/**  Both left out, unless there is nothing to read, while 18+ series are, since any other number could count theirs. */
+{ stage: "reading"; scanned: number | null; total: number | null };
 
 export type ScanEnded = {
 	scan: number & { readonly __brand: "ScanId" },

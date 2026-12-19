@@ -131,8 +131,8 @@ async fn finds_the_library_already_in_a_chosen_folder() {
         choice,
         HomeChoice::Found {
             library: FoundLibrary {
-                series: SAMPLE_SERIES,
-                books: SAMPLE_BOOKS,
+                series: Some(SAMPLE_SERIES),
+                books: Some(SAMPLE_BOOKS),
                 last_backup_at_ms: None,
             }
         }

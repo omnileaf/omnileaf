@@ -14,7 +14,7 @@
   import { folderRemovals } from "./folder-removals.ts";
   import { type FolderOutcome, FollowedAdd } from "./followed-add.svelte";
   import ScanToast from "./ScanToast.svelte";
-  import { folderNameShown, problemsIn } from "./scan-wording";
+  import { addsBooks, folderNameShown, problemsIn } from "./scan-wording";
 
   let {
     source,
@@ -46,7 +46,7 @@
     if (
       before !== undefined &&
       task.step.kind === "finished" &&
-      task.step.result.books > 0 &&
+      addsBooks(task.step.result) &&
       !removals.hasImport(scan)
     ) {
       followInToast({ outcome: { kind: "scanned", scan: task.step.result } });
@@ -69,7 +69,7 @@
       (!android.isOn &&
         (outcome.kind === "finding" || outcome.kind === "reading")) ||
       (outcome.kind === "scanned" &&
-        outcome.scan.books > 0 &&
+        addsBooks(outcome.scan) &&
         followed.wasSeenRunning)
     );
   }

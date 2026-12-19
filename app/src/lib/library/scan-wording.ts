@@ -11,6 +11,16 @@ export function folderNameShown(
   return usesStandIns ? folderStandIn(scan.name) : scan.name;
 }
 
+export function addsBooks(scan: FolderScan): boolean {
+  return scan.books !== 0;
+}
+
+export function addedTitle(scan: FolderScan, name: string): string {
+  return scan.books === null
+    ? m.library_scan_added_uncounted({ name })
+    : m.library_scan_added({ books: scan.books, name });
+}
+
 export function problemsIn(scan: FolderScan): string | undefined {
   const problems = [
     scan.unreadableBooks > 0

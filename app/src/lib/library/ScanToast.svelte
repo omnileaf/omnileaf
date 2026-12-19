@@ -11,6 +11,7 @@
   import type { FolderOutcome } from "./followed-add.svelte";
   import { scanCount, scanFill } from "./scan-count.svelte";
   import type { ScanStep } from "./scan-step";
+  import { addedTitle, addsBooks } from "./scan-wording";
 
   let {
     adding,
@@ -42,10 +43,10 @@
   const count = scanCount(() => step);
 
   function settle(scan: FolderScan): void {
-    if (scan.books === 0) {
-      toast.dismiss();
-    } else {
+    if (addsBooks(scan)) {
       toast.lapse(NOTICE_WINDOW_MS);
+    } else {
+      toast.dismiss();
     }
   }
 
@@ -81,10 +82,7 @@
 {:else}
   <ToastCard
     tone="plain"
-    title={m.library_scan_added({
-      books: finished.books,
-      name: folderName(finished),
-    })}
+    title={addedTitle(finished, folderName(finished))}
     body={problemsIn(finished)}
     action={onShow === undefined
       ? undefined

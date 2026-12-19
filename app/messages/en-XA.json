@@ -728,6 +728,7 @@
       }
     }
   ],
+  "library_scan_added_uncounted": "⟦Áððéð ƀööķš ƒŕöɱ {name}··········⟧",
   "library_scan_show": "⟦Šĥöŵ··⟧",
   "library_folder_unreadable_books": [
     {
@@ -841,6 +842,7 @@
       }
     }
   ],
+  "home_use_found_last_backup": "⟦Ļášţ ƀáçķûþ {date}········⟧",
   "home_use_found_body": "⟦Öɱñíļéáƒ ŕéšţáŕţš ŵíţĥ íţ. Ýöûŕ çûŕŕéñţ ļíƀŕáŕý šţáýš ŵĥéŕé íţ íš.···························⟧",
   "home_use_found_confirm": "⟦Ûšé ţĥíš ļíƀŕáŕý·······⟧",
   "home_use_found_cancel": "⟦Çáñçéļ···⟧",
@@ -1227,6 +1229,7 @@
       }
     }
   ],
+  "library_rescan_added_uncounted": "⟦Ɓööķš áððéð.·····⟧",
   "library_rescan_updated": [
     {
       "declarations": [
@@ -1241,6 +1244,7 @@
       }
     }
   ],
+  "library_rescan_updated_uncounted": "⟦Ɓööķš ûþðáţéð.······⟧",
   "library_rescan_moved": [
     {
       "declarations": [
@@ -1255,6 +1259,7 @@
       }
     }
   ],
+  "library_rescan_moved_uncounted": "⟦Ɓööķš ɱöṽéð öŕ ŕéñáɱéð.··········⟧",
   "library_rescan_removed": [
     {
       "declarations": [
@@ -1269,6 +1274,7 @@
       }
     }
   ],
+  "library_rescan_removed_uncounted": "⟦Ɓööķš ŕéɱöṽéð.······⟧",
   "library_rescan_unreachable": "⟦{name} íšñ’ţ áṽáíļáƀļé. Íţš ƀööķš šţáý íñ ýöûŕ ļíƀŕáŕý ûñţíļ íţ’š ƀáçķ.·····························⟧",
   "library_rescan_failed": "⟦Çöûļðñ’ţ ŕéšçáñ {name}. Ţŕý áĝáíñ.··············⟧",
   "library_rescan_all_failed": "⟦Çöûļðñ’ţ ŕéšçáñ ýöûŕ ļíƀŕáŕý. Ţŕý áĝáíñ.················⟧",
@@ -3430,6 +3436,7 @@
       }
     }
   ],
+  "drop_copied_uncounted": "⟦Çöþíéð ƒíļéš íñţö ýöûŕ ĥöɱé ƒöļðéŕ··············⟧",
   "drop_copy_into_home": "⟦Çöþý íñţö ýöûŕ ĥöɱé ƒöļðéŕ···········⟧",
   "drop_some_refused": [
     {

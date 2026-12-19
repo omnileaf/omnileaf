@@ -30,7 +30,10 @@ import {
 } from "#lib/ipc/bindings.ts";
 import { assertNever } from "#lib/assert-never.ts";
 import { CommandFailure, type FakeBackend } from "#lib/ipc/fake-backend.ts";
-import { FakeFolderScans } from "#lib/ipc/fake-folder-scans.ts";
+import {
+  FakeFolderScans,
+  uncountedScanState,
+} from "#lib/ipc/fake-folder-scans.ts";
 import { NEW_APP_LOCK } from "#lib/app-lock/app-lock.ts";
 import { NEW_ADULT_CONTENT } from "#lib/library/adult-content.ts";
 import { NEW_LIBRARY_LISTING } from "#lib/library/library-listing.ts";
@@ -983,9 +986,12 @@ export function sampleBackend(
   const hiddenTypes = new Set<string>(
     scenario.hidden === "types" ? FILE_TYPES_NOT_READ_YET : [],
   );
-  const scans = new FakeFolderScans((state) => {
-    events.emit("folder-scan-changed", state);
-  });
+  const scans = new FakeFolderScans(
+    (state) => {
+      events.emit("folder-scan-changed", state);
+    },
+    (state) => (hidesAdult() ? uncountedScanState(state) : state),
+  );
   const removedBooks = new Map<string, RemovedBook>();
 
   function troubledFolder() {
@@ -3220,7 +3226,7 @@ export function sampleBackend(
         ? { kind: "reading", book: sampleBookId(1, 1), isInLibrary: false }
         : mode === "add"
           ? { kind: "added", folders: [] }
-          : { kind: "copied", files: 1 },
+          : { kind: "copied", files: countUnlessHidingAdult(1) },
     markBooks: (books, mark) => {
       for (const id of books) {
         if (mark === "read") {
@@ -3514,10 +3520,14 @@ export function sampleBackend(
       const changed =
         chosen.treatment !== adultContent.treatment ||
         chosen.countsAgeRatings !== adultContent.countsAgeRatings;
+      const hidBefore = hidesAdult();
       adultContent = chosen;
       events.emit("folder-count-visibility-changed", null);
       if (changed) {
         events.emit("library-changed", null);
+      }
+      if (hidesAdult() !== hidBefore) {
+        void scans.retell();
       }
       return null;
     },
@@ -3642,8 +3652,8 @@ export function sampleBackend(
     foundLibrary: () =>
       scenario.home === "library"
         ? {
-            series: library.length,
-            books: bookCount(library),
+            series: countUnlessHidingAdult(library.length),
+            books: countUnlessHidingAdult(bookCount(library)),
             lastBackupAtMs: LAST_BACKUP_MS,
           }
         : null,
@@ -3688,8 +3698,12 @@ export function sampleBackend(
     setLearnsReadingSpeed: () => undefined,
     setScreenshotMode: (on) => {
       if (screenshotMode !== on) {
+        const hidBefore = hidesAdult();
         screenshotMode = on;
         events.emit("library-changed", null);
+        if (hidesAdult() !== hidBefore) {
+          void scans.retell();
+        }
       }
       return undefined;
     },

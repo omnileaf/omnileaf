@@ -124,25 +124,25 @@ impl Plan {
             match known {
                 Known::Unverified(previous) => {
                     if previous.book != id {
-                        self.changes.updated = self.changes.updated.saturating_add(1);
+                        one_more(&mut self.changes.updated);
                         recording.displaced.push(previous.book);
                     }
                     recording.scanned.push(book);
                 }
                 Known::DetailsUnread(kept) if kept.book == id => recording.scanned.push(book),
                 Known::Changed(previous) | Known::DetailsUnread(previous) => {
-                    self.changes.updated = self.changes.updated.saturating_add(1);
+                    one_more(&mut self.changes.updated);
                     if previous.book != id {
                         recording.replaced.push((previous.book, id));
                     }
                     recording.scanned.push(book);
                 }
                 Known::NotYet if self.take_gone(id) => {
-                    self.changes.moved = self.changes.moved.saturating_add(1);
+                    one_more(&mut self.changes.moved);
                     recording.moved.push(book);
                 }
                 Known::NotYet => {
-                    self.changes.added = self.changes.added.saturating_add(1);
+                    one_more(&mut self.changes.added);
                     recording.scanned.push(book);
                 }
             }
@@ -280,4 +280,8 @@ fn relative_to(folder: &Path, paths: &[PathBuf]) -> Vec<PathBuf> {
         .filter_map(|path| path.strip_prefix(folder).ok())
         .map(Path::to_path_buf)
         .collect()
+}
+
+fn one_more(count: &mut Option<u32>) {
+    *count = Some(count.unwrap_or(0).saturating_add(1));
 }

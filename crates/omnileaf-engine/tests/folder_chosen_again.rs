@@ -630,7 +630,7 @@ async fn keeps_the_series_when_its_folder_is_renamed(name: &str, kind: Kind) {
 
     assert!(matches!(
         shelf.rescan(shelf.linked).await,
-        RescanOutcome::Rescanned(changes) if changes.moved == 35
+        RescanOutcome::Rescanned(changes) if changes.moved == Some(35)
     ));
     assert_eq!(shelf.kept().await, expected);
     shelf.rescan(shelf.linked).await;
@@ -1637,7 +1637,7 @@ async fn files_renamed_inside_still_present_series_do_not_need_a_second_read() {
     tokio::select! {
         () = pause.opened.notified() => panic!("an ordinary file move was read twice"),
         outcome = shelf.rescan(shelf.linked) => {
-            assert!(matches!(outcome, RescanOutcome::Rescanned(changes) if changes.moved == 2));
+            assert!(matches!(outcome, RescanOutcome::Rescanned(changes) if changes.moved == Some(2)));
         }
         () = tokio::time::sleep(omnileaf_testkit::GENEROUS_WAIT) => panic!("rescan did not finish"),
     }
