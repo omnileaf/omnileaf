@@ -16,7 +16,7 @@ use crate::{
             last_read_rows, last_updated_place, last_updated_rows, time_left_place, time_left_rows,
             unread_count_place, unread_count_rows,
         },
-        staged_rows::{Listing, Read, TitlePlace, snapshot, title_place, title_rows},
+        staged_rows::{Listing, Read, TitlePlace, snapshot, title_place, title_rows, unplanned},
     },
 };
 
@@ -116,8 +116,12 @@ const BY_TIME_LEFT_SORTED: Directions<Position> = sorted_directions! {
 
 const FEW_IN_NO_CATEGORY: i64 = 1_500;
 
-const IN_NO_CATEGORY_ARE_FEW: &str = "SELECT count(*) < :few FROM (
-    SELECT 1 FROM series_kept_categories INDEXED BY series_in_no_category WHERE kept = 0 LIMIT :few)";
+const IN_NO_CATEGORY_ARE_FEW: &str = concat!(
+    "SELECT count(*) < :few FROM (
+    SELECT 1 FROM series_kept_categories INDEXED BY series_in_no_category WHERE kept = 0 LIMIT ",
+    unplanned!(":few"),
+    ")"
+);
 
 const FEW_SERIES_IN_NO_CATEGORY: &str = concat!(
     "SELECT count(*)",
@@ -234,10 +238,14 @@ mod tests {
 
     use omnileaf_sync_proto::{CategoryId, SeriesId};
     use proptest::{collection::vec, prelude::*};
+    use rusqlite::ToSql;
 
     use super::*;
     use crate::{
         Database,
+        catalog::staged_rows::plans::{
+            connection_to_an_empty_library, times_a_page_is_planned_again_on_reuse,
+        },
         migration::{self, MIGRATIONS},
         scratch::ScratchLibrary,
         store::projector::{set_category_kept, set_category_membership},
@@ -470,5 +478,56 @@ mod tests {
             .collect::<Result<_, _>>()
             .unwrap();
         assert_eq!(kept, [1, 0, 0]);
+    }
+
+    fn page_queries_of<P>(directions: &Directions<P>) -> [&'static str; 4] {
+        [
+            directions.ascending.first_page_query,
+            directions.ascending.next_page_query,
+            directions.descending.first_page_query,
+            directions.descending.next_page_query,
+        ]
+    }
+
+    #[test]
+    fn reuses_each_query_of_the_page_of_series_in_no_category_from_the_statement_cache_without_planning_it_again()
+     {
+        let scratch = ScratchLibrary::new("categoryless-page-reuse");
+        let connection = connection_to_an_empty_library(&scratch);
+        let also: [(&str, &dyn ToSql); 1] = [(":few", &FEW_IN_NO_CATEGORY)];
+        let in_order = [
+            BY_DATE_ADDED,
+            BY_LAST_READ,
+            BY_LAST_UPDATED,
+            BY_UNREAD_COUNT,
+            BY_TIME_LEFT,
+        ];
+        let sorted = [
+            BY_DATE_ADDED_SORTED,
+            BY_LAST_READ_SORTED,
+            BY_LAST_UPDATED_SORTED,
+            BY_UNREAD_COUNT_SORTED,
+            BY_TIME_LEFT_SORTED,
+        ];
+        let queries: Vec<&str> = page_queries_of(&BY_TITLE)
+            .into_iter()
+            .chain(page_queries_of(&BY_TITLE_SORTED))
+            .chain(in_order.iter().chain(&sorted).flat_map(page_queries_of))
+            .chain([IN_NO_CATEGORY_ARE_FEW])
+            .collect();
+
+        let planned_again: Vec<i32> = queries
+            .iter()
+            .map(|query| {
+                times_a_page_is_planned_again_on_reuse(
+                    &connection,
+                    query,
+                    &SeriesFilter::NONE,
+                    &also,
+                )
+            })
+            .collect();
+
+        assert_eq!(planned_again, vec![0; queries.len()]);
     }
 }

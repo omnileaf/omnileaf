@@ -17,7 +17,8 @@ use omnileaf_db::{
     catalog::{
         BookDetails, BookFile, Cursor, Inclusion, NewRoot, NewSeries, PageRequest, PageSize,
         RootId, RootKind, RootLocator, ScannedBook, SeriesFilter, SeriesFormat, SeriesListing,
-        SeriesOrder, SeriesSort, SeriesSummary, add_root, record_scanned_books, series_page,
+        SeriesOrder, SeriesSort, SeriesSummary, add_root, record_scanned_books, series_count,
+        series_page,
     },
     store::{Continuity, SessionPlace, Store, Writer},
 };
@@ -228,6 +229,14 @@ impl Shelf {
             .into_iter()
             .map(|page| page.into_iter().map(|series| series.title).collect())
             .collect()
+    }
+
+    async fn count(&self, filter: SeriesFilter) -> u32 {
+        self.store
+            .database()
+            .read(move |connection| series_count(connection, &filter))
+            .await
+            .unwrap()
     }
 
     async fn listed_series(&self, listing: SeriesListing, size: u16) -> Vec<SeriesSummary> {
@@ -566,6 +575,40 @@ async fn pages_hundreds_of_quick_reads_from_z_to_a() {
 
     let from_z_to_a: Vec<u32> = quick.into_iter().rev().collect();
     assert_eq!(pages, pages_of(&from_z_to_a, PAGE_OF_TWO_HUNDRED.into()));
+}
+
+#[tokio::test]
+async fn pages_and_counts_hundreds_of_quick_reads_in_progress_beside_unstarted_series_in_every_sort()
+ {
+    let shelf = Shelf::holding("many-quick-reads-every-sort", LONG_SHELF).await;
+    let quick: Vec<u32> = all_but_multiples_of(EVERY_SIXTH, LONG_SHELF).collect();
+    shelf
+        .move_to_page(quick.iter().copied(), LAST_PAGE_BUT_ONE)
+        .await;
+    let matching = titles_of(quick.iter().copied());
+
+    for sort in every_sort() {
+        let listing = SeriesListing {
+            sort,
+            filter: QUICK_READS,
+        };
+        let walked: Vec<String> = shelf
+            .listed_by_each_stage_in_order(listing.clone(), &matching)
+            .await
+            .into_iter()
+            .map(|series| series.title)
+            .collect();
+        assert_eq!(walked.len(), quick.len(), "{sort:?}");
+
+        let pages = shelf.pages(listing, PAGE_OF_TWO_HUNDRED).await;
+
+        let expected: Vec<Vec<String>> = walked
+            .chunks(PAGE_OF_TWO_HUNDRED.into())
+            .map(<[String]>::to_vec)
+            .collect();
+        assert_eq!(pages, expected, "{sort:?}");
+    }
+    assert_eq!(shelf.count(QUICK_READS).await as usize, quick.len());
 }
 
 #[tokio::test]
