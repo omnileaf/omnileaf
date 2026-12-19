@@ -1,6 +1,10 @@
 import { expect, test } from "vitest";
 
-import { foldsBarActionsIntoMore, hasLargeTitle } from "./top-bar";
+import {
+  foldsBarActionsIntoMore,
+  hasLargeTitle,
+  partlyFilledBar,
+} from "./top-bar";
 
 test.each(["compact", "medium", "expanded"] as const)(
   "sets a large title on an iOS screen at %s width",
@@ -32,3 +36,16 @@ test.each(["android", "linux", "macos", "windows"] as const)(
     expect(foldsBarActionsIntoMore(platform)).toBe(false);
   },
 );
+
+test("leaves a bar that is clear or wholly filled to its own colours", () => {
+  expect([partlyFilledBar(0), partlyFilledBar(1)]).toEqual([
+    undefined,
+    undefined,
+  ]);
+});
+
+test("fills a bar with as much of the scrolled colour as the title has gone under it", () => {
+  expect(partlyFilledBar(0.25)).toBe(
+    "color-mix(in srgb, var(--native-color-top-bar-scrolled) 25%, transparent)",
+  );
+});

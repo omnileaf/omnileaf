@@ -24,6 +24,16 @@ test("has nowhere to go back to on the screen the app opened on", () => {
   expect(new BackDepth().canGoBack).toBe(false);
 });
 
+test("counts how many entries deep the shown one is", () => {
+  const depth = new BackDepth();
+
+  depth.push(null);
+  depth.push(null);
+  depth.replace(null);
+
+  expect(depth.level).toBe(2);
+});
+
 test("has somewhere to go back to once the page pushes an entry", () => {
   const depth = new BackDepth();
 

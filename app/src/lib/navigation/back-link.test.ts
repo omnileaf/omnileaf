@@ -43,3 +43,10 @@ test("takes the screen's own way back before one shown beside it, as the collaps
     wayBackFrom(bare)?.getAttribute("href"),
   ]).toEqual(["/series/1", "/"]);
 });
+
+test("passes over the way back of a copy of a screen drawn beside the page", () => {
+  place('<div inert><a href="/series/1" data-back-link>Series</a></div>');
+  const screen = place("<p>Library</p>");
+
+  expect(wayBackFrom(screen)).toBeUndefined();
+});

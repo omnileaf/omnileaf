@@ -15,6 +15,7 @@ import {
   test,
   testOnlyInItsWebview,
 } from "./fixtures.ts";
+import { holdScriptedAnimations } from "./held-animations.ts";
 import { takeReportPicture } from "./report-picture.ts";
 import { targetsTooSmall } from "./target-sizes.ts";
 import { devToolsFinger } from "./touch-finger.ts";
@@ -601,6 +602,29 @@ test.describe("Android report screenshots", { tag: "@native" }, () => {
       });
     });
   }
+
+  test("brings the report back from a capture without sliding a screen in", async ({
+    page,
+  }) => {
+    await holdScriptedAnimations(page);
+    await openReport(page);
+
+    await takeAndUse(page);
+
+    await expect(page).toHaveURL(REPORT);
+    expect(
+      await page
+        .getByRole("main")
+        .evaluate(
+          (main) =>
+            main
+              .getAnimations()
+              .filter((animation) => animation.constructor === Animation)
+              .length,
+        ),
+    ).toBe(0);
+    await expect(page.locator("[data-outgoing-screen]")).toHaveCount(0);
+  });
 
   test("draws the taken screenshot as a 24px wide 2:3 thumbnail in the icon column, its title 56px in", async ({
     page,

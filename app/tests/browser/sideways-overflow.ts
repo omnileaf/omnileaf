@@ -12,11 +12,27 @@ interface ExpectedClip {
   readonly pixels: number;
 }
 
-export function sidewaysOverflow(
+/** A screen sliding in sits part-way past the edge on purpose, so overflow is judged once the screen has arrived. */
+function screenArrived(page: Page): Promise<unknown> {
+  return page.evaluate(() =>
+    Promise.all(
+      (document.querySelector("main")?.getAnimations() ?? [])
+        .filter(
+          (animation) =>
+            animation.constructor === Animation &&
+            animation.playState === "running",
+        )
+        .map((animation) => animation.finished.catch(() => undefined)),
+    ),
+  );
+}
+
+export async function sidewaysOverflow(
   page: Page,
   within = "main",
   expectedClip?: ExpectedClip,
 ): Promise<string[]> {
+  await screenArrived(page);
   return page.evaluate(
     ([
       scope,

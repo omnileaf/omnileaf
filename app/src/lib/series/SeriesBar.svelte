@@ -2,6 +2,11 @@
   import { ChevronLeft } from "@lucide/svelte";
 
   import { resolve } from "$app/paths";
+  import {
+    AnimationsSetting,
+    getAnimationsSetting,
+    hasAnimationsSetting,
+  } from "#lib/appearance/animations.svelte.ts";
   import { cn } from "#lib/components/cn.ts";
   import { Button } from "#lib/components/ui/button/index.ts";
   import { Icon } from "#lib/components/ui/icon/index.ts";
@@ -9,6 +14,7 @@
   import type { ReadMark, SeriesOverview } from "#lib/ipc/bindings.ts";
   import { WindowWidth } from "#lib/page/breakpoints.ts";
   import { marksHeroBar } from "#lib/page/page-marks.ts";
+  import { followTitleUnderBar } from "#lib/page/title-under-bar.ts";
   import {
     currentPlatform,
     hasTopTabBar,
@@ -19,6 +25,7 @@
     ANDROID_TOP_APP_BAR,
     backIcon,
     NATIVE_TOP_BAR,
+    partlyFilledBar,
     UNDER_ANDROID_TOP_APP_BAR,
   } from "#lib/page/top-bar.ts";
   import { m } from "#lib/paraglide/messages.js";
@@ -84,6 +91,25 @@
     phoneOf(platform, width.current) === "android",
   );
   const placement = $derived(isTitleUnderBar ? "folded" : restingPlacement);
+  const animations = hasAnimationsSetting()
+    ? getAnimationsSetting()
+    : new AnimationsSetting(undefined);
+  let titleGoneUnder = $state(0);
+  const titleShown = $derived.by(() => {
+    if (isTitleUnderBar) {
+      return 1;
+    }
+    return animations.moves("navigation") ? titleGoneUnder : 0;
+  });
+
+  function followTitle(bar: HTMLElement): (() => void) | undefined {
+    if (!isAndroidPhone) {
+      return undefined;
+    }
+    return followTitleUnderBar(bar, (shown) => {
+      titleGoneUnder = shown;
+    });
+  }
   const hasTabsAtTop = $derived(hasTopTabBar(platform, width.current));
   const barBlock = $derived.by(() => {
     if (hasTabsAtTop) {
@@ -122,16 +148,22 @@
 <header
   bind:clientHeight={height}
   {@attach marksHeroBar}
+  {@attach followTitle}
   class={[
-    "sticky -inset-bs-page-top z-series-bar -ms-page-start -me-page-end flex items-center gap-sm ps-series-bar-start pe-series-bar-end motion-safe:transition-colors motion-safe:duration-fade while-picking:invisible",
+    "sticky -inset-bs-page-top z-series-bar -ms-page-start -me-page-end flex items-center gap-sm ps-series-bar-start pe-series-bar-end while-picking:invisible",
+    !isAndroidPhone &&
+      "motion-safe:transition-colors motion-safe:duration-fade",
     barBlock,
     isNative ? NATIVE_TOP_BAR.edge : "border-be",
-    isTitleUnderBar
+    (isAndroidPhone ? titleShown >= 1 : isTitleUnderBar)
       ? isNative
         ? NATIVE_TOP_BAR.scrolled
         : TODAYS_SCROLLED
       : "border-transparent",
   ]}
+  style:background-color={isAndroidPhone
+    ? partlyFilledBar(titleShown)
+    : undefined}
 >
   {#if isAndroidPhone}
     <Tooltip label={back.label} {...UNDER_ANDROID_TOP_APP_BAR}>
@@ -145,10 +177,16 @@
   <span
     aria-hidden="true"
     class={[
-      "flex-1 truncate motion-safe:transition-opacity motion-safe:duration-fade ios:text-center",
+      "flex-1 truncate ios:text-center",
       isNative ? NATIVE_TOP_BAR.barTitle : TODAYS_TITLE,
-      isTitleUnderBar ? "opacity-100" : "opacity-0",
+      isAndroidPhone
+        ? undefined
+        : [
+            "motion-safe:transition-opacity motion-safe:duration-fade",
+            isTitleUnderBar ? "opacity-100" : "opacity-0",
+          ],
     ]}
+    style:opacity={isAndroidPhone ? titleShown : undefined}
   >
     {title}
   </span>

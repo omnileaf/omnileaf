@@ -7,6 +7,7 @@ export interface StartedNavigation {
   readonly href: string;
   readonly options: NavigationOptions | undefined;
   readonly isAcrossOverlays: boolean;
+  readonly isMadeByApp: boolean;
 }
 
 const underway = new Map<string, StartedNavigation>();
@@ -15,9 +16,10 @@ function start(
   target: NavigationTarget,
   options: NavigationOptions | undefined,
   isAcrossOverlays: boolean,
+  isMadeByApp = false,
 ): Promise<void> {
   const href = new URL(target, location.href).href;
-  const navigation = { href, options, isAcrossOverlays };
+  const navigation = { href, options, isAcrossOverlays, isMadeByApp };
   underway.set(href, navigation);
   const forget = (): void => {
     if (underway.get(href) === navigation) {
@@ -43,6 +45,18 @@ export function navigateAcrossOverlays(
   options?: NavigationOptions,
 ): Promise<void> {
   return start(target, options, true);
+}
+
+/** Opens a page the app chose itself rather than one the person stepped to, so the screens change without a transition. */
+export function navigateByItself(
+  target: NavigationTarget,
+  options?: NavigationOptions,
+): Promise<void> {
+  return start(target, options, false, true);
+}
+
+export function isMadeByApp(to: URL): boolean {
+  return navigationStartedTo(to)?.isMadeByApp === true;
 }
 
 export function navigationStartedTo(to: URL): StartedNavigation | undefined {
