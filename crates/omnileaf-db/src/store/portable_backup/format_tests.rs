@@ -403,6 +403,11 @@ async fn a_restore_that_fails_at_any_stage_leaves_every_table_and_the_trigger_as
             "writing the preferences",
             "BEFORE INSERT ON hidden_file_type",
         ),
+        (
+            "setting the last read times",
+            "BEFORE UPDATE OF last_read_at_ms ON series",
+        ),
+        ("putting the trigger back", ""),
     ] {
         let folder = ScratchLibrary::new("portable-v2-rollback");
         let store = store_on(&folder);
@@ -414,20 +419,32 @@ async fn a_restore_that_fails_at_any_stage_leaves_every_table_and_the_trigger_as
             tables.retain(|(name, _)| name != "schema");
             tables
         };
-        let before = data_tables();
-        Connection::open(&folder.config.path)
-            .unwrap()
-            .execute_batch(&format!(
+        let refusing = if refused.is_empty() {
+            "CREATE TABLE refuse_restore_before_the_trigger (id INTEGER PRIMARY KEY)".to_owned()
+        } else {
+            format!(
                 "CREATE TRIGGER refuse_restore {refused}
                 BEGIN SELECT RAISE(ABORT, 'test write failure'); END"
-            ))
+            )
+        };
+        Connection::open(&folder.config.path)
+            .unwrap()
+            .execute_batch(&refusing)
             .unwrap();
+        let before = data_tables();
 
         let refusal = store
             .restore_backup(PortableBackup::parse(&written(&incoming, true)).unwrap())
             .await;
 
-        assert!(refusal.is_err(), "{stage}");
+        assert!(
+            matches!(
+                &refusal,
+                Err(Error::Statement(rusqlite::Error::SqliteFailure(_, Some(message))))
+                    if message == "test write failure"
+            ),
+            "{stage}: {refusal:?}"
+        );
         assert_eq!(data_tables(), before, "{stage}");
         assert_eq!(trigger(&folder.config.path), was, "{stage}");
     }

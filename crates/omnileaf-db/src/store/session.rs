@@ -160,6 +160,8 @@ pub(crate) fn replace_sessions(
             connection.execute_batch(&format!("DROP TRIGGER {MARKS_SERIES_READ}"))?;
             insert_sessions(connection, profile, sessions)?;
             connection.execute(SERIES_READ_AFTER_RESTORE, [])?;
+            #[cfg(test)]
+            refuse_if_a_test_asks(connection)?;
             connection.execute_batch(&trigger)?;
         }
         #[cfg(test)]
@@ -167,6 +169,24 @@ pub(crate) fn replace_sessions(
             insert_sessions(connection, profile, sessions)?;
             connection.execute(SERIES_READ_AFTER_RESTORE, [])?;
         }
+    }
+    Ok(())
+}
+
+/// Fails the restore just before the trigger goes back when a test has made the table that asks for it.
+#[cfg(test)]
+fn refuse_if_a_test_asks(connection: &Connection) -> Result<(), Error> {
+    let is_asked: bool = connection.query_row(
+        "SELECT EXISTS (SELECT 1 FROM sqlite_schema WHERE name = 'refuse_restore_before_the_trigger')",
+        [],
+        |row| row.get(0),
+    )?;
+    if is_asked {
+        return Err(rusqlite::Error::SqliteFailure(
+            rusqlite::ffi::Error::new(rusqlite::ffi::SQLITE_ABORT),
+            Some("test write failure".to_owned()),
+        )
+        .into());
     }
     Ok(())
 }
