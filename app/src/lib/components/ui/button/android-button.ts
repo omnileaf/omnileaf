@@ -1,3 +1,4 @@
+import { RIPPLE } from "../ripple/press-ripple.ts";
 import type { ButtonSize, ButtonVariant } from "./looks.ts";
 
 const RESTING_SHAPE = {
@@ -65,7 +66,7 @@ export function androidButtonStates(
   const focusedLayer = isStandardIconButton(variant, isIconOnly)
     ? FOCUSED_STANDARD_ICON_LAYER
     : FOCUSED_LAYER[variant];
-  return `transition-shape ${RESTING_SHAPE[size]} ${PRESSED_SHAPE[size]} ${DISABLED[variant]} ${focusedLayer} ${icon}`;
+  return `${RIPPLE} transition-shape ${RESTING_SHAPE[size]} ${PRESSED_SHAPE[size]} ${DISABLED[variant]} ${focusedLayer} ${icon}`;
 }
 
 export const ANDROID_PHONE_OPEN_MENU_BUTTON =

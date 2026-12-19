@@ -3,6 +3,7 @@ import type { WidthClass } from "#lib/page/breakpoints.ts";
 import { hasNativeLook, isPhone } from "#lib/page/platform.ts";
 import { NATIVE_TOP_BAR } from "#lib/page/top-bar.ts";
 
+import { RIPPLE } from "../ripple/press-ripple.ts";
 import { androidButtonStates, isStandardIconButton } from "./android-button.ts";
 import { macosButtonClasses } from "./macos-button.ts";
 import { windowsButtonClasses } from "./windows-button.ts";
@@ -26,7 +27,7 @@ const NATIVE_HEADER_CONTROL = `flex items-center justify-center gap-sm transitio
 export const ANDROID_HELD_HEADER_CONTROL =
   "not-disabled:data-pointer-down:rounded-android-sm not-disabled:data-pointer-down:tint-native-icon-button-plain-pressed";
 
-const ANDROID_HEADER_CONTROL = `flex items-center justify-center gap-sm transition-shape not-disabled:active:rounded-android-sm not-disabled:active:tint-native-icon-button-plain-pressed ${ANDROID_HELD_HEADER_CONTROL} not-disabled:focus-visible:tint-native-icon-button-plain-pressed ${NATIVE_TOP_BAR.barButton} ${FOCUS_RING}`;
+const ANDROID_HEADER_CONTROL = `${RIPPLE} flex items-center justify-center gap-sm transition-shape not-disabled:active:rounded-android-sm not-disabled:active:tint-native-icon-button-plain-pressed ${ANDROID_HELD_HEADER_CONTROL} not-disabled:focus-visible:tint-native-icon-button-plain-pressed ${NATIVE_TOP_BAR.barButton} ${FOCUS_RING}`;
 
 export const BUTTON_LOOKS = {
   text: `font-medium text-foreground android:text-accent ios:font-semibold ${FOCUS_RING}`,

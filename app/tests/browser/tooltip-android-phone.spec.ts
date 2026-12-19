@@ -17,6 +17,8 @@ const RESTING_RADIUS = "20px";
 const HELD_RADIUS = "8px";
 const HELD_TINT = "rgba(164, 174, 165, 0.1)";
 const HELD_FILL = `linear-gradient(${HELD_TINT}, ${HELD_TINT})`;
+const HELD_RIPPLE_INK = "color(srgb 0.870588 0.909804 0.87451 / 0.1)";
+const HELD_RIPPLE = `radial-gradient(28.2843px at 20px 20px, ${HELD_RIPPLE_INK} 100%, rgba(0, 0, 0, 0) 100%)`;
 
 test.use({
   backend: {
@@ -128,7 +130,10 @@ test.describe(
         });
 
         await expect(tooltip).toHaveCSS("opacity", "1");
-        await expect(back).toHaveCSS("background-image", HELD_FILL);
+        await expect(back).toHaveCSS(
+          "background-image",
+          `${HELD_RIPPLE}, ${HELD_FILL}`,
+        );
         await expect(back).toHaveCSS("border-top-left-radius", HELD_RADIUS);
         expect(await boxOf(back)).toEqual({
           ...box,

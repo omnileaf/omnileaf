@@ -1,5 +1,7 @@
 import type { Platform } from "#lib/ipc/bindings.ts";
 
+import { RIPPLE } from "./ripple/press-ripple.ts";
+
 export interface MenuLook {
   readonly surface: string;
   readonly item: string;
@@ -35,7 +37,7 @@ const NATIVE_LOOK: MenuLook = {
   dangerItem:
     "max-medium:text-native-on-button-destructive max-medium:data-highlighted:text-native-on-button-destructive",
   chosenItem:
-    "max-medium:data-[state=checked]:rounded-native-menu-item-end max-medium:data-[state=checked]:bg-native-menu-chosen max-medium:data-[state=checked]:text-native-on-menu-chosen max-medium:data-[state=checked]:data-highlighted:bg-linear-to-r max-medium:data-[state=checked]:data-highlighted:from-native-row-pressed max-medium:data-[state=checked]:data-highlighted:to-native-row-pressed",
+    "max-medium:data-[state=checked]:rounded-native-menu-item-end max-medium:data-[state=checked]:bg-native-menu-chosen max-medium:data-[state=checked]:text-native-on-menu-chosen max-medium:data-[state=checked]:data-highlighted:tint-native-row-pressed",
   check: "max-medium:order-first",
   uncheckedCheck: "",
   rule: "max-medium:mx-native-menu-rule-inline max-medium:my-native-menu-rule-block max-medium:border-native-menu-rule",
@@ -61,7 +63,7 @@ const MENU_LOOKS = {
   },
   android: {
     ...NATIVE_LOOK,
-    item: `${NATIVE_LOOK.item} max-medium:gap-md max-medium:data-disabled:text-native-on-control-disabled`,
+    item: `${RIPPLE} ${NATIVE_LOOK.item} max-medium:gap-md max-medium:data-disabled:text-native-on-control-disabled`,
     leadingIcon:
       "max-medium:[&>:is(svg,[data-icon]):first-child]:block-native-menu-icon max-medium:[&>:is(svg,[data-icon]):first-child]:inline-native-menu-icon max-medium:[[role=menu]:has([role=menuitem]>:is(svg,[data-icon]):first-child)_&:not(:has(>:is(svg,[data-icon]):first-child))]:ps-[calc(var(--spacing-native-menu-item-inline)+var(--spacing-native-menu-icon)+var(--spacing-md))]",
     leadingIconInk:
