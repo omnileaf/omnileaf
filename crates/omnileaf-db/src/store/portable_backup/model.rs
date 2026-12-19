@@ -1,4 +1,4 @@
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use omnileaf_sync_proto::{BookId, CategoryId, SeriesId, TagId, norm};
 
@@ -368,20 +368,54 @@ impl Preferences {
 
 const UNTITLED: &str = "Untitled";
 
-/// Keeps the first of names alike once normalised and numbers the rest, " (2)", " (3)" and on, in the order given.
+/// Keeps every name no other is alike to and the first real one of each alike group, then numbers the rest " (2)", " (3)" and on, never as a name already taken.
 fn give_unique_names<'a>(names: impl Iterator<Item = &'a mut String>) {
+    let mut names: Vec<&mut String> = names.collect();
+    let wanted: Vec<(String, bool)> = names
+        .iter()
+        .map(|name| {
+            let cleaned = cleaned_within(name, MOST_NAME_BYTES);
+            if cleaned.is_empty() {
+                (UNTITLED.to_owned(), true)
+            } else {
+                (cleaned, false)
+            }
+        })
+        .collect();
     let mut taken = BTreeSet::new();
-    for name in names {
-        let base = writable_name(name);
-        let mut candidate = base.clone();
-        let mut number = 2_u32;
-        while !taken.insert(norm(&candidate)) {
-            let suffix = format!(" ({number})");
-            let shortened = cleaned_within(&base, MOST_NAME_BYTES - suffix.len());
-            candidate = format!("{shortened}{suffix}");
-            number += 1;
+    let mut keeps = vec![false; wanted.len()];
+    for stand_ins in [false, true] {
+        for ((name, is_stand_in), keep) in wanted.iter().zip(&mut keeps) {
+            if *is_stand_in == stand_ins && taken.insert(norm(name)) {
+                *keep = true;
+            }
         }
-        *name = candidate;
+    }
+    let mut next_numbers = BTreeMap::new();
+    for ((name, (wanted, _)), keep) in names.iter_mut().zip(wanted).zip(keeps) {
+        **name = if keep {
+            wanted
+        } else {
+            numbered(&wanted, &mut taken, &mut next_numbers)
+        };
+    }
+}
+
+/// The first of "Name (2)", "Name (3)" and on that no name taken is alike to, its stem cut to stay within the limit, going on from the number the same name last got.
+fn numbered(
+    name: &str,
+    taken: &mut BTreeSet<String>,
+    next_numbers: &mut BTreeMap<String, u32>,
+) -> String {
+    let next = next_numbers.entry(norm(name)).or_insert(2);
+    loop {
+        let suffix = format!(" ({next})");
+        let stem = cleaned_within(name, MOST_NAME_BYTES - suffix.len());
+        let candidate = format!("{stem}{suffix}");
+        *next += 1;
+        if taken.insert(norm(&candidate)) {
+            return candidate;
+        }
     }
 }
 
@@ -448,4 +482,55 @@ fn unique<T: Ord>(values: impl Iterator<Item = T>) -> Result<BTreeSet<T>, Error>
         }
     }
     Ok(seen)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn renamed(names: &[&str]) -> Vec<String> {
+        let mut names: Vec<String> = names.iter().map(|&name| name.to_owned()).collect();
+        give_unique_names(names.iter_mut());
+        names
+    }
+
+    #[test]
+    fn keeps_names_already_unique_and_numbers_only_the_clashes() {
+        assert_eq!(
+            renamed(&["manga", "Manga (2)", "MANGA"]),
+            ["manga", "Manga (2)", "MANGA (3)"]
+        );
+        assert_eq!(
+            renamed(&["Shelf", "SHELF", "shelf", "Shelf (3)"]),
+            ["Shelf", "SHELF (2)", "shelf (4)", "Shelf (3)"]
+        );
+        assert_eq!(renamed(&["Ａ", "a", "A (2)"]), ["Ａ", "a (3)", "A (2)"]);
+    }
+
+    #[test]
+    fn gives_an_empty_name_untitled_without_taking_a_real_untitled() {
+        assert_eq!(
+            renamed(&["\u{7}", "Untitled"]),
+            ["Untitled (2)", "Untitled"]
+        );
+        assert_eq!(renamed(&["", " "]), ["Untitled", "Untitled (2)"]);
+    }
+
+    #[test]
+    fn numbers_many_alike_names_without_starting_again_each_time() {
+        let names = renamed(&vec!["t"; 20_000]);
+
+        assert_eq!(names[0], "t");
+        assert_eq!(names[19_999], "t (20000)");
+    }
+
+    #[test]
+    fn cuts_the_stem_so_a_numbered_name_stays_within_its_limit() {
+        let long = "a".repeat(MOST_NAME_BYTES);
+        let names = renamed(&[&long, &long.to_uppercase()]);
+
+        assert_eq!(names[0], long);
+        assert_eq!(names[1].len(), MOST_NAME_BYTES);
+        assert!(names[1].ends_with("A (2)"));
+    }
 }
