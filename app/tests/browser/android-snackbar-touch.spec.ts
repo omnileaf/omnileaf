@@ -9,6 +9,13 @@ const TOUCHED_AFTER_MS = 6_000;
 const LIFT_MARGIN_MS = 1_000;
 const SWIPE_PX = 200;
 const SWIPE_STEPS = 10;
+const WOBBLE_PX = 5;
+const WOBBLE_MS = 30;
+const FLICK_PX = 60;
+const SLOW_STEP_PX = 10;
+const SLOW_STEP_MS = 200;
+const SLOW_STEPS = 6;
+const PAUSED_AHEAD_MS = 1_000;
 
 test.use({
   backend: {
@@ -38,13 +45,18 @@ async function showSnackbar(page: Page): Promise<Locator> {
   return shown;
 }
 
-async function fingerOnWords(page: Page, shown: Locator): Promise<Finger> {
+async function fingerOnWords(
+  page: Page,
+  shown: Locator,
+  steps = SWIPE_STEPS,
+): Promise<Finger> {
   const { x, y, height } = await boxOf(shown.getByText("Letters deleted"));
-  return devToolsFinger(
-    page,
-    { x: x + height, y: y + height / 2 },
-    { steps: SWIPE_STEPS },
-  );
+  return devToolsFinger(page, { x: x + height, y: y + height / 2 }, { steps });
+}
+
+async function stopTheClock(page: Page): Promise<void> {
+  const now = await page.evaluate(() => Date.now());
+  await page.clock.pauseAt(now + PAUSED_AHEAD_MS);
 }
 
 function sidewaysOf(shown: Locator): Promise<number> {
@@ -96,6 +108,85 @@ test.describe(
       await page.clock.runFor(2 * LIFT_MARGIN_MS);
 
       await expect(showing(page)).toHaveCount(0);
+    });
+
+    for (const [way, x, y] of [
+      ["sideways", WOBBLE_PX, 0],
+      ["down", 0, WOBBLE_PX],
+    ] as const) {
+      test(`keeps a snackbar whose words a finger wobbles ${way} for a moment`, async ({
+        page,
+      }) => {
+        await page.clock.install();
+        const shown = await showSnackbar(page);
+        await stopTheClock(page);
+        const finger = await fingerOnWords(page, shown, 1);
+
+        await finger.to(x, y);
+        await page.clock.runFor(WOBBLE_MS);
+        await finger.release();
+
+        await expect(shown).toHaveAttribute("data-swiping", "false");
+        await expect(showing(page)).toHaveCount(1);
+      });
+    }
+
+    test("sends a snackbar away when a finger flicks it", async ({ page }) => {
+      await page.clock.install();
+      const shown = await showSnackbar(page);
+      await stopTheClock(page);
+      const finger = await fingerOnWords(page, shown);
+
+      await finger.to(-FLICK_PX);
+      await finger.release();
+
+      await expect(showing(page)).toHaveCount(0);
+    });
+
+    test("sends a snackbar away when a finger drags it slowly past the threshold", async ({
+      page,
+    }) => {
+      await page.clock.install();
+      const shown = await showSnackbar(page);
+      await stopTheClock(page);
+      const finger = await fingerOnWords(page, shown, 1);
+
+      for (let step = 1; step <= SLOW_STEPS; step += 1) {
+        await finger.to(step * SLOW_STEP_PX);
+        await page.clock.runFor(SLOW_STEP_MS);
+      }
+      await finger.release();
+
+      await expect(showing(page)).toHaveCount(0);
+    });
+
+    test("holds a snackbar while something focuses its Undo without a pointer, as an accessibility service does", async ({
+      page,
+    }) => {
+      await page.clock.install();
+      const shown = await showSnackbar(page);
+
+      await shown.getByRole("button", { name: "Undo" }).evaluate((undo) => {
+        undo.focus();
+      });
+      await page.clock.runFor(HELD_LONG_MS);
+
+      await expect(showing(page)).toHaveCount(1);
+    });
+
+    test("holds a snackbar a finger tapped once the keyboard moves focus into it", async ({
+      page,
+    }) => {
+      await page.clock.install();
+      const shown = await showSnackbar(page);
+      const finger = await fingerOnWords(page, shown);
+      await finger.release();
+
+      await page.keyboard.press("Tab");
+      await expect(shown.getByRole("button", { name: "Undo" })).toBeFocused();
+      await page.clock.runFor(HELD_LONG_MS);
+
+      await expect(showing(page)).toHaveCount(1);
     });
 
     test("lets a snackbar a finger has tapped go on its own", async ({

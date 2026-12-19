@@ -1,12 +1,32 @@
 import type { Attachment } from "svelte/attachments";
 import { on } from "svelte/events";
 
+import { TOUCH_SLOP_PX } from "#lib/components/ui/touch-slop.ts";
 import { focusPageHeading } from "#lib/navigation/page-heading.ts";
 
 import type { Notices } from "./notices";
 
+const SWIPED = ["--swipe-amount-x", "--swipe-amount-y"] as const;
+
+interface Press {
+  readonly pointerId: number;
+  readonly x: number;
+  readonly y: number;
+}
+
 function isFromKeyboard(target: EventTarget | null): boolean {
   return target instanceof Element && target.matches(":focus-visible");
+}
+
+/** The toast library dismisses on the speed of a release alone, so a tap that drifts a few pixels would count as a swipe. */
+function forgetSwipe(target: EventTarget | null): void {
+  const toast =
+    target instanceof Element ? target.closest("[data-sonner-toast]") : null;
+  if (toast instanceof HTMLElement) {
+    for (const amount of SWIPED) {
+      toast.style.setProperty(amount, "0px");
+    }
+  }
 }
 
 export class NoticeRegion {
@@ -15,6 +35,8 @@ export class NoticeRegion {
   #isPointerOver = $state(false);
   #isFocusWithin = $state(false);
   #isTapped = $state(false);
+  #touched: Node | undefined;
+  #press: Press | undefined;
   readonly #notices: Notices;
   readonly #holdsOnlyWhileTouched: () => boolean;
 
@@ -27,6 +49,7 @@ export class NoticeRegion {
         this.#isPointerOver = false;
         this.#isFocusWithin = false;
         this.#isTapped = false;
+        this.#touched = undefined;
       }
     });
 
@@ -47,9 +70,17 @@ export class NoticeRegion {
     return target instanceof Node && this.element?.contains(target) === true;
   }
 
+  #isFocusFromTouch(target: EventTarget | null): boolean {
+    return (
+      this.#touched !== undefined &&
+      target instanceof Node &&
+      target.contains(this.#touched)
+    );
+  }
+
   noteFocusArriving = (event: FocusEvent): void => {
     this.#isFocusWithin =
-      !this.#holdsOnlyWhileTouched() || isFromKeyboard(event.target);
+      !this.#isFocusFromTouch(event.target) || isFromKeyboard(event.target);
     const from = event.relatedTarget;
     if (from instanceof HTMLElement && !this.#isInside(from)) {
       this.#cameFrom = from;
@@ -72,6 +103,35 @@ export class NoticeRegion {
     if (event.pointerType !== "mouse") {
       this.#isTapped = true;
     }
+    if (!this.#holdsOnlyWhileTouched()) {
+      return;
+    }
+    if (event.pointerType !== "mouse" && event.target instanceof Node) {
+      this.#touched = event.target;
+    }
+    this.#press = {
+      pointerId: event.pointerId,
+      x: event.clientX,
+      y: event.clientY,
+    };
+  };
+
+  holdShortSwipe = (event: PointerEvent): void => {
+    const press = this.#press;
+    if (press?.pointerId !== event.pointerId) {
+      return;
+    }
+    this.#press = undefined;
+    const travel = Math.hypot(event.clientX - press.x, event.clientY - press.y);
+    if (travel <= TOUCH_SLOP_PX) {
+      forgetSwipe(event.target);
+    }
+  };
+
+  forgetPress = (event: PointerEvent): void => {
+    if (this.#press?.pointerId === event.pointerId) {
+      this.#press = undefined;
+    }
   };
 
   noteLift = (event: PointerEvent): void => {
@@ -83,6 +143,7 @@ export class NoticeRegion {
   forgetTapElsewhere = (event: PointerEvent): void => {
     if (!this.#isInside(event.target)) {
       this.#isTapped = false;
+      this.#touched = undefined;
     }
   };
 

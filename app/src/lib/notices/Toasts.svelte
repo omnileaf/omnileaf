@@ -143,6 +143,8 @@
     onfocusout={region.noteFocusLeaving}
     onclickcapture={region.returnFocusFromButton}
     onpointerdown={region.noteTap}
+    onpointerupcapture={region.holdShortSwipe}
+    onpointercancel={region.forgetPress}
     onpointerenter={region.notePointerEntering}
     onpointerleave={region.notePointerLeaving}
   >
