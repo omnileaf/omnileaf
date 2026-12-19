@@ -7,6 +7,8 @@
   import { currentPlatform, phoneOf } from "#lib/page/platform.ts";
   import { gapInsideSafeArea, type ScreenEdges } from "#lib/page/safe-area.ts";
 
+  import { tooltipsWaiting } from "./tooltips-wait.ts";
+
   const TOOLTIP_KEY = `bg-tooltip-key text-on-tooltip-key ${WINDOWS_PLAIN_KEY}`;
   const TRIGGER_GAP_PX = 4;
   const ANDROID_PHONE_LOOK =
@@ -18,6 +20,9 @@
   >[0];
   type PointerEvent = Parameters<
     NonNullable<TooltipPrimitive.TriggerProps["onpointerdown"]>
+  >[0];
+  type FocusEvent = Parameters<
+    NonNullable<TooltipPrimitive.TriggerProps["onfocus"]>
   >[0];
 
   let {
@@ -33,6 +38,8 @@
     onpointerup,
     onpointercancel,
     onpointerleave,
+    child,
+    children,
     ...restProps
   }: TooltipPrimitive.TriggerProps & {
     label: string | undefined;
@@ -51,10 +58,13 @@
       : undefined,
   );
 
+  const isWaiting = tooltipsWaiting();
   const longPress = new LongPress();
   let open = $state(false);
   let isPointerDown = $state(false);
   let screenEdgeGap = $state<ScreenEdges | number>(SCREEN_EDGE_GAP_PX);
+  let isFocusedWhileWaiting = false;
+  let refocusesOnMount = $state(false);
 
   $effect.pre(() => {
     if (open) {
@@ -79,6 +89,25 @@
     longPress.released();
   }
 
+  function lift(event: PointerEvent): void {
+    if (longPress.wasHeld) {
+      event.preventDefault();
+    } else {
+      onpointerup?.(event);
+    }
+    release();
+  }
+
+  function cancel(event: PointerEvent): void {
+    onpointercancel?.(event);
+    release();
+  }
+
+  function leave(event: PointerEvent): void {
+    onpointerleave?.(event);
+    release();
+  }
+
   function click(event: ClickEvent): void {
     longPress.clicked(event);
     if (!event.defaultPrevented) {
@@ -86,54 +115,86 @@
     }
   }
 
+  const waitingProps = $derived({
+    ...restProps,
+    "data-pointer-down": isPointerDown ? "" : undefined,
+    onpointerdown: press,
+    onpointerup: lift,
+    onpointercancel: cancel,
+    onpointerleave: leave,
+    onclick: click,
+    onfocus: (event: FocusEvent) => {
+      isFocusedWhileWaiting = true;
+      restProps.onfocus?.(event);
+    },
+    onblur: (event: FocusEvent) => {
+      isFocusedWhileWaiting = false;
+      restProps.onblur?.(event);
+    },
+  });
+
+  $effect.pre(() => {
+    if (!isWaiting()) {
+      refocusesOnMount = isFocusedWhileWaiting;
+    }
+  });
+
+  $effect(() => {
+    if (!refocusesOnMount || ref === null) {
+      return;
+    }
+    refocusesOnMount = false;
+    const focused = document.activeElement;
+    if (focused === null || focused === document.body) {
+      ref.focus({ focusVisible: true });
+    }
+  });
+
   $effect(() => release);
 </script>
 
-<TooltipPrimitive.Provider ignoreNonKeyboardFocus>
-  <TooltipPrimitive.Root bind:open disabled={label === undefined}>
-    <TooltipPrimitive.Trigger
-      bind:ref
-      {...restProps}
-      data-pointer-down={isPointerDown ? "" : undefined}
-      onpointerdown={press}
-      onpointerup={(event) => {
-        if (longPress.wasHeld) {
-          event.preventDefault();
-        } else {
-          onpointerup?.(event);
-        }
-        release();
-      }}
-      onpointercancel={(event) => {
-        onpointercancel?.(event);
-        release();
-      }}
-      onpointerleave={(event) => {
-        onpointerleave?.(event);
-        release();
-      }}
-      onclick={click}
-    />
-    <TooltipPrimitive.Portal>
-      <TooltipPrimitive.Content
-        aria-hidden="true"
-        escapeKeydownBehavior="defer-otherwise-ignore"
-        data-theme={triggerTheme}
-        {side}
-        {sideOffset}
-        {align}
-        {alignOffset}
-        collisionPadding={screenEdgeGap}
-        class="z-tooltip flex items-center gap-sm rounded-tooltip border-tooltip-edge bg-tooltip px-tooltip-inline py-tooltip-block text-caption text-on-tooltip fade-motion shadow-tooltip duration-tooltip ease-tooltip android:max-medium:ease-effects macos:border windows:items-baseline windows:border windows:pbe-sm windows:backdrop-blur-menu {ANDROID_PHONE_LOOK}"
-      >
-        <span>{label}</span>
-        {#each keys ?? [] as key (key)}
-          <Kbd class={TOOLTIP_KEY}>{key}</Kbd>
-        {/each}
-        <TooltipPrimitive.Arrow
-          class="text-tooltip android:max-medium:hidden macos:hidden windows:hidden"
-        />
-      </TooltipPrimitive.Content>
-    </TooltipPrimitive.Portal>
-  </TooltipPrimitive.Root>
-</TooltipPrimitive.Provider>
+{#if isWaiting()}
+  {#if child === undefined}
+    <button {...waitingProps}>{@render children?.()}</button>
+  {:else}
+    {@render child({ props: waitingProps })}
+  {/if}
+{:else}
+  <TooltipPrimitive.Provider ignoreNonKeyboardFocus>
+    <TooltipPrimitive.Root bind:open disabled={label === undefined}>
+      <TooltipPrimitive.Trigger
+        bind:ref
+        {...restProps}
+        {...child === undefined ? {} : { child }}
+        {...children === undefined ? {} : { children }}
+        data-pointer-down={isPointerDown ? "" : undefined}
+        onpointerdown={press}
+        onpointerup={lift}
+        onpointercancel={cancel}
+        onpointerleave={leave}
+        onclick={click}
+      />
+      <TooltipPrimitive.Portal>
+        <TooltipPrimitive.Content
+          aria-hidden="true"
+          escapeKeydownBehavior="defer-otherwise-ignore"
+          data-theme={triggerTheme}
+          {side}
+          {sideOffset}
+          {align}
+          {alignOffset}
+          collisionPadding={screenEdgeGap}
+          class="z-tooltip flex items-center gap-sm rounded-tooltip border-tooltip-edge bg-tooltip px-tooltip-inline py-tooltip-block text-caption text-on-tooltip fade-motion shadow-tooltip duration-tooltip ease-tooltip android:max-medium:ease-effects macos:border windows:items-baseline windows:border windows:pbe-sm windows:backdrop-blur-menu {ANDROID_PHONE_LOOK}"
+        >
+          <span>{label}</span>
+          {#each keys ?? [] as key (key)}
+            <Kbd class={TOOLTIP_KEY}>{key}</Kbd>
+          {/each}
+          <TooltipPrimitive.Arrow
+            class="text-tooltip android:max-medium:hidden macos:hidden windows:hidden"
+          />
+        </TooltipPrimitive.Content>
+      </TooltipPrimitive.Portal>
+    </TooltipPrimitive.Root>
+  </TooltipPrimitive.Provider>
+{/if}

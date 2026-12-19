@@ -1719,3 +1719,60 @@ test.describe(
     });
   },
 );
+
+test.describe(
+  "the reader's bar tooltips the first time the bars show",
+  { tag: "@native" },
+  () => {
+    test.use({ hasSeenReaderGuide: false });
+
+    async function openBookUnderItsGuide(page: Page): Promise<void> {
+      await openBook(page);
+      await page.getByRole("button", { name: "Got it" }).click();
+      await expectControlsHidden(page);
+    }
+
+    test("names Android's coming-soon bar action in a tooltip held as the bars first show", async ({
+      page,
+      platform,
+    }) => {
+      if (platform !== "android") {
+        test.skip();
+        return;
+      }
+      await openBookUnderItsGuide(page);
+      await page.getByRole("button", { name: "Show the controls" }).click();
+      const bookmark = topBar(page).getByRole("button", {
+        name: "Bookmark this page",
+        exact: true,
+      });
+      await expect(topBar(page)).toHaveCSS("opacity", "1");
+
+      await holdFingerOn(page, bookmark);
+
+      await expect(comingSoonTooltip(page, "Bookmark this page")).toBeVisible();
+    });
+
+    test("names the way back in a tooltip once the keyboard first reaches the hidden bars", async ({
+      page,
+    }) => {
+      await openBookUnderItsGuide(page);
+      const back = topBar(page).getByRole("link", { name: BACK_TO_SERIES });
+
+      for (let step = 0; step < 12; step += 1) {
+        if (await back.evaluate((link) => link === document.activeElement)) {
+          break;
+        }
+        await page.keyboard.press("Tab");
+        await framesPassed(page);
+      }
+
+      await expect(back).toBeFocused();
+      await expect(
+        page
+          .locator("[data-tooltip-content]")
+          .filter({ hasText: BACK_TO_SERIES }),
+      ).toBeVisible();
+    });
+  },
+);

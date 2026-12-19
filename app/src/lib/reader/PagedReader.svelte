@@ -239,7 +239,8 @@
   let hasShownUpNext = $state(false);
   let isHoldFromAnotherBook = untrack(() => isPagedInto);
   const controls = new ReaderControls(CONTROLS_HIDE_AFTER_MS);
-  let hasOpened = false;
+  let hasOpened = $state(false);
+  let areTooltipsUp = $state(false);
   const skipUpNext = getSkipUpNextSetting();
   const notices = getNotices();
   const chrome = untrack(() => new ReaderChrome(platform));
@@ -1545,6 +1546,22 @@
     );
   }
 
+  $effect(() => {
+    if (areTooltipsUp || !hasOpened || !controls.isShown) {
+      return;
+    }
+    let waiting: ReturnType<typeof setTimeout> | undefined;
+    const frame = requestAnimationFrame(() => {
+      waiting = setTimeout(() => {
+        areTooltipsUp = true;
+      });
+    });
+    return () => {
+      cancelAnimationFrame(frame);
+      clearTimeout(waiting);
+    };
+  });
+
   onMount(() => {
     if (isGuideDue || isPagedInto || hidesControlsUnderStripFound) {
       controls.hide();
@@ -1978,6 +1995,7 @@
           onFullScreen={() => {
             act("fullScreen");
           }}
+          areTooltipsWaiting={!areTooltipsUp}
         />
       </header>
       {#if autoScroll !== "off" && !controls.isShown}
