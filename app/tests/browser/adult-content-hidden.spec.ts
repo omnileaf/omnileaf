@@ -680,18 +680,31 @@ async function countingWords(page: Page): Promise<string> {
 }
 
 const leftOut = { screenshotMode: false, hidden: false };
+const FOUND_SO_FAR = 812;
+let heldAdd: PromiseWithResolvers<undefined> | undefined;
 
 const scanningBackend: FakeBackend = {
   ...scanning.backend,
-  setScreenshotMode: (on) => {
+  setScreenshotMode: async (on) => {
     leftOut.screenshotMode = on;
+    await folderScans.retell();
     return scanning.backend.setScreenshotMode(on);
   },
-  setLibraryAdultContent: (chosen) => {
+  setLibraryAdultContent: async (chosen) => {
     leftOut.hidden = chosen.treatment === "hide";
+    await folderScans.retell();
     return scanning.backend.setLibraryAdultContent(chosen);
   },
 };
+
+const HIDE_EVERY_18_PLUS = {
+  treatment: "hide",
+  countsAgeRatings: true,
+} as const;
+
+function scanNumbers(page: Page): Locator {
+  return page.getByText(/\d+ so far|\d+ books? from /u);
+}
 
 test.describe(
   "a scan while 18+ series are left out",
@@ -700,14 +713,21 @@ test.describe(
     test.use({
       backend: {
         ...scanningBackend,
-        addLibraryFolder: adding(() => ({
-          name: "Sample Comics",
-          series: 1,
-          books: ADDED_BOOKS,
-          unreadableBooks: 0,
-          unsupportedBooks: 0,
-          unreadableFolders: 0,
-        })),
+        addLibraryFolder: adding(async (report) => {
+          const held = heldAdd;
+          if (held !== undefined) {
+            await report({ stage: "finding", found: FOUND_SO_FAR });
+            await held.promise;
+          }
+          return {
+            name: "Sample Comics",
+            series: 1,
+            books: ADDED_BOOKS,
+            unreadableBooks: 0,
+            unsupportedBooks: 0,
+            unreadableFolders: 0,
+          };
+        }),
       },
     });
 
@@ -722,7 +742,48 @@ test.describe(
     });
 
     test.afterEach(() => {
+      heldAdd?.resolve(undefined);
+      heldAdd = undefined;
       folderScans.leaveCountsOutWhile(() => false);
+    });
+
+    test("takes the count off a notice still counting once Hide is turned on", async ({
+      page,
+    }) => {
+      heldAdd = Promise.withResolvers<undefined>();
+      await page.goto("/settings/library");
+      await foldersOf(page)
+        .getByRole("button", { name: "Add a folder" })
+        .click();
+      await expect(page.getByText(/812 so far/u).first()).toBeVisible();
+
+      await scanningBackend.setLibraryAdultContent(HIDE_EVERY_18_PLUS);
+
+      await expect(scanNumbers(page)).toHaveCount(0);
+      heldAdd.resolve(undefined);
+      await expect(
+        page.getByText("Added books from Sample Comics", { exact: true }),
+      ).toBeVisible();
+      await expect(scanNumbers(page)).toHaveCount(0);
+    });
+
+    test("takes the count off a result already shown once Hide is turned on", async ({
+      page,
+    }) => {
+      await page.goto("/settings/library");
+      await foldersOf(page)
+        .getByRole("button", { name: "Add a folder" })
+        .click();
+      await expect(
+        page.getByText("Added 3 books from Sample Comics", { exact: true }),
+      ).toBeVisible();
+
+      await scanningBackend.setLibraryAdultContent(HIDE_EVERY_18_PLUS);
+
+      await expect(
+        page.getByText("Added books from Sample Comics", { exact: true }),
+      ).toBeVisible();
+      await expect(scanNumbers(page)).toHaveCount(0);
     });
 
     test("counts nothing it added or changed in Screenshot mode, and counts again once off", async ({
