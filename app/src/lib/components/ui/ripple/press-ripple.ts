@@ -98,8 +98,19 @@ export function followPressRipples(root: Document): () => void {
           clear(host);
         }
       },
-      () => undefined,
+      () => {
+        letGoIfStopped(host, ripple, "fading");
+      },
     );
+  }
+
+  function letGoIfStopped(host: HTMLElement, ripple: number, phase: Phase) {
+    if (isCurrent(host, ripple) && host.dataset.ripple === phase) {
+      if (press?.host === host) {
+        press = undefined;
+      }
+      clear(host);
+    }
   }
 
   function start(
@@ -136,7 +147,9 @@ export function followPressRipples(root: Document): () => void {
           enter(host, "held");
         }
       },
-      () => undefined,
+      () => {
+        letGoIfStopped(host, ripple, "spreading");
+      },
     );
   }
 

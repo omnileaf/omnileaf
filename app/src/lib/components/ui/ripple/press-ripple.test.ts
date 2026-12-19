@@ -103,6 +103,14 @@ function valueAt(
   return getComputedStyle(host).getPropertyValue(property);
 }
 
+function nextFrame(): Promise<void> {
+  return new Promise((resolve) => {
+    requestAnimationFrame(() => {
+      resolve();
+    });
+  });
+}
+
 function drawsRipple(host: Element): boolean {
   return getComputedStyle(host).backgroundImage.includes("radial-gradient");
 }
@@ -251,6 +259,7 @@ describe("on an Android phone", () => {
         getComputedStyle(host).getPropertyValue("--ripple-radius");
 
       turnsAway(host);
+      await nextFrame();
 
       expect(rippleAnimations(host).map((a) => a.animationName)).toEqual([
         "ripple-fade",
@@ -360,6 +369,45 @@ describe("on an Android phone", () => {
     expect(layers).toContain("radial-gradient");
     expect(layers).toContain("linear-gradient");
   });
+
+  for (const [why, stops, restores] of [
+    [
+      "the control is hidden",
+      (host: HTMLElement) => {
+        host.style.display = "none";
+      },
+      (host: HTMLElement) => {
+        host.style.removeProperty("display");
+      },
+    ],
+    [
+      "Android removes animations",
+      () => {
+        document.documentElement.dataset.systemMotion = "removed";
+      },
+      () => {
+        delete document.documentElement.dataset.systemMotion;
+      },
+    ],
+  ] as const) {
+    test(`lets go of a spreading ripple when ${why} mid-press`, async () => {
+      const host = await showHost("android");
+      pointer(host, "pointerdown");
+      animationNamed(host, "ripple-spread");
+
+      stops(host);
+
+      await expect
+        .poll(() => {
+          rippleAnimations(host);
+          return host.hasAttribute("data-ripple");
+        })
+        .toBe(false);
+      restores(host);
+      expect(rippleAnimations(host)).toEqual([]);
+      expect(drawsRipple(host)).toBe(false);
+    });
+  }
 
   test("shows the state layer only once Android removes animations", async () => {
     document.documentElement.dataset.systemMotion = "removed";
