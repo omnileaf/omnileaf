@@ -3,7 +3,8 @@ mod support;
 use std::ops::Range;
 
 use omnileaf_sync_proto::{
-    BookId, Fingerprint, FingerprintError, FingerprintKind, FolderImage, FolderManifest, ImageEntry,
+    BookId, Fingerprint, FingerprintError, FingerprintKind, FolderImage, FolderManifest,
+    ImageEntry, PageSample, PagesDigest,
 };
 use proptest::prelude::*;
 
@@ -244,6 +245,130 @@ fn books_with_different_pages_get_different_ids() {
     );
 }
 
+fn sampled(size: u64, digest_byte: u8) -> PageSample {
+    PageSample {
+        size,
+        sample_digest: [digest_byte; 32],
+    }
+}
+
+fn three_samples() -> Vec<PageSample> {
+    vec![sampled(900, 0x11), sampled(800, 0x22), sampled(700, 0x33)]
+}
+
+#[test]
+fn page_sample_digests_ignore_the_page_order() {
+    let mut reversed = three_samples();
+    reversed.reverse();
+
+    let digest = PagesDigest::pgs1(reversed).unwrap();
+
+    assert_eq!(digest, PagesDigest::pgs1(three_samples()).unwrap());
+}
+
+#[test]
+fn page_sample_digests_change_when_a_size_or_a_sampled_digest_changes() {
+    let original = PagesDigest::pgs1(three_samples()).unwrap();
+    let mut resized = three_samples();
+    resized[1].size += 1;
+    let mut resampled = three_samples();
+    resampled[1].sample_digest[31] ^= 1;
+
+    assert_ne!(PagesDigest::pgs1(resized).unwrap(), original);
+    assert_ne!(PagesDigest::pgs1(resampled).unwrap(), original);
+}
+
+#[test]
+fn page_sample_digests_change_when_a_page_is_added_or_removed() {
+    let original = PagesDigest::pgs1(three_samples()).unwrap();
+
+    let added = PagesDigest::pgs1(three_samples().into_iter().chain([sampled(600, 0x44)])).unwrap();
+    let removed = PagesDigest::pgs1(three_samples().into_iter().take(2)).unwrap();
+
+    assert_ne!(added, original);
+    assert_ne!(removed, original);
+}
+
+#[test]
+fn page_sample_digests_count_repeated_pages() {
+    let once = PagesDigest::pgs1([sampled(900, 0x11)]).unwrap();
+
+    let twice = PagesDigest::pgs1([sampled(900, 0x11), sampled(900, 0x11)]).unwrap();
+
+    assert_ne!(once, twice);
+}
+
+#[test]
+fn page_sample_digests_keep_pages_of_one_size_apart_by_their_samples() {
+    let pair = PagesDigest::pgs1([sampled(700, 0x01), sampled(700, 0x02)]).unwrap();
+
+    let other = PagesDigest::pgs1([sampled(700, 0x01), sampled(700, 0x03)]).unwrap();
+
+    assert_ne!(pair, other);
+    assert_eq!(
+        pair,
+        PagesDigest::pgs1([sampled(700, 0x02), sampled(700, 0x01)]).unwrap()
+    );
+}
+
+#[test]
+fn page_sample_digests_differ_from_the_page_manifest_of_the_same_numbers() {
+    let digest = PagesDigest::pgs1([sampled(0, 0)]).unwrap();
+
+    let manifest = Fingerprint::pmf1([page(0, 0)]).unwrap();
+
+    assert_ne!(digest.as_bytes(), manifest.as_bytes());
+}
+
+#[test]
+fn a_book_without_images_has_no_page_sample_digest() {
+    let digest = PagesDigest::pgs1([]);
+
+    assert_eq!(digest, Err(FingerprintError::NoImages));
+}
+
+fn samples() -> impl Strategy<Value = Vec<PageSample>> {
+    prop::collection::vec((any::<u64>(), any::<[u8; 32]>()), 1..64).prop_map(|records| {
+        records
+            .into_iter()
+            .map(|(size, sample_digest)| PageSample {
+                size,
+                sample_digest,
+            })
+            .collect()
+    })
+}
+
+#[derive(Clone, Copy, Debug)]
+enum SampleEdit {
+    Size(u64),
+    Digest { byte: usize, bit: u8 },
+}
+
+fn edited(
+    mut samples: Vec<PageSample>,
+    index: prop::sample::Index,
+    edit: SampleEdit,
+) -> Vec<PageSample> {
+    let sample = index.get_mut(&mut samples);
+    match edit {
+        SampleEdit::Size(flip) => sample.size ^= flip,
+        SampleEdit::Digest { byte, bit } => {
+            if let Some(sampled) = sample.sample_digest.get_mut(byte) {
+                *sampled ^= 1 << bit;
+            }
+        }
+    }
+    samples
+}
+
+fn sample_edits() -> impl Strategy<Value = SampleEdit> {
+    prop_oneof![
+        (1..=u64::MAX).prop_map(SampleEdit::Size),
+        (0..32_usize, 0..8_u8).prop_map(|(byte, bit)| SampleEdit::Digest { byte, bit }),
+    ]
+}
+
 fn entries() -> impl Strategy<Value = Vec<ImageEntry>> {
     prop::collection::vec((any::<u32>(), any::<u64>()), 1..64).prop_map(|pairs| {
         pairs
@@ -259,6 +384,24 @@ proptest! {
         (original, shuffled) in entries().prop_flat_map(|pages| (Just(pages.clone()), Just(pages).prop_shuffle()))
     ) {
         prop_assert_eq!(Fingerprint::pmf1(shuffled).unwrap(), Fingerprint::pmf1(original).unwrap());
+    }
+
+    #[test]
+    fn page_sample_digests_ignore_any_reordering(
+        (original, shuffled) in samples().prop_flat_map(|pages| (Just(pages.clone()), Just(pages).prop_shuffle()))
+    ) {
+        prop_assert_eq!(PagesDigest::pgs1(shuffled).unwrap(), PagesDigest::pgs1(original).unwrap());
+    }
+
+    #[test]
+    fn page_sample_digests_change_with_any_edit_to_a_page(
+        original in samples(),
+        index in any::<prop::sample::Index>(),
+        edit in sample_edits(),
+    ) {
+        let changed = edited(original.clone(), index, edit);
+
+        prop_assert_ne!(PagesDigest::pgs1(changed).unwrap(), PagesDigest::pgs1(original).unwrap());
     }
 
     #[test]

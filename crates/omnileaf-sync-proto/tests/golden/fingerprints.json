@@ -1,10 +1,11 @@
 {
-  "contract": "pmf v1, dir v1, raw v1, book.local.v1",
+  "contract": "pmf v1, dir v1, raw v1, pages v1, book.local.v1",
   "rule": {
     "pmf1": "BLAKE3 derive_key(\"omnileaf.app pmf v1\") over the image count as a little-endian u32, then the (crc32, size) pairs sorted ascending, each a little-endian u32 then a little-endian u64; an archive with no images takes raw1 instead",
     "dir1": "BLAKE3 derive_key(\"omnileaf.app dir v1\") over the image count as a little-endian u32, then for each image, sorted by the bytes of norm(file name) and then by size and the file name's own bytes, its normalised name as a little-endian u32 length and the bytes followed by its size as a little-endian u64, then [0, min(64 KiB, size)) of the first image and [size - min(64 KiB, size), size) of the last",
     "raw1": "BLAKE3 derive_key(\"omnileaf.app raw v1\") over the file size as a little-endian u64, then ten ranges in order: [0, min(64 KiB, size)), [size - min(64 KiB, size), size), and for i in 1..=8 [floor(size * i / 9), min(floor(size * i / 9) + 16 KiB, size)); ranges are clamped to the file and may overlap or repeat",
-    "book.local.v1": "the entity-id derivation over the 32-byte fingerprint as the only part"
+    "book.local.v1": "the entity-id derivation over the 32-byte fingerprint as the only part",
+    "pgs1": "BLAKE3 derive_key(\"omnileaf.app pages v1\") over the image count as a little-endian u32, then the (size, sample digest) records sorted ascending by size and then by the digest's bytes, each the size as a little-endian u64 then the 32 digest bytes; a book without images has none, and it is never a book's fingerprint, only the evidence book.split.v1 takes"
   },
   "sample_content": "byte i of each raw file and of each folder image is i mod 251",
   "vectors": [
@@ -218,6 +219,94 @@
       "size": 1000003,
       "fingerprint": "7ef95e5e7ed58a7fc1d62ac72229b0f5d3be957ac112be348ac5c53b090eb6bb",
       "book_id": "e0ae9188-d00e-88ab-947f-70a9357af8c3"
+    },
+    {
+      "kind": "pgs1",
+      "pages": [
+        [
+          0,
+          "0000000000000000000000000000000000000000000000000000000000000000"
+        ]
+      ],
+      "fingerprint": "b8b2cfcdd62a63396361c4fb37bb8110a97560723de834c7f29a50ab87e228fd"
+    },
+    {
+      "kind": "pgs1",
+      "pages": [
+        [
+          900,
+          "1111111111111111111111111111111111111111111111111111111111111111"
+        ],
+        [
+          800,
+          "2222222222222222222222222222222222222222222222222222222222222222"
+        ],
+        [
+          700,
+          "3333333333333333333333333333333333333333333333333333333333333333"
+        ]
+      ],
+      "fingerprint": "cdfb854cb790dc00b142f55431bb2edb479794845e20f5494b74929045e3fe3b"
+    },
+    {
+      "kind": "pgs1",
+      "pages": [
+        [
+          700,
+          "3333333333333333333333333333333333333333333333333333333333333333"
+        ],
+        [
+          800,
+          "2222222222222222222222222222222222222222222222222222222222222222"
+        ],
+        [
+          900,
+          "1111111111111111111111111111111111111111111111111111111111111111"
+        ]
+      ],
+      "fingerprint": "cdfb854cb790dc00b142f55431bb2edb479794845e20f5494b74929045e3fe3b"
+    },
+    {
+      "kind": "pgs1",
+      "pages": [
+        [
+          900,
+          "1111111111111111111111111111111111111111111111111111111111111111"
+        ],
+        [
+          900,
+          "1111111111111111111111111111111111111111111111111111111111111111"
+        ]
+      ],
+      "fingerprint": "aacff5cc8a4105dd0977c069c27814eecc171bada757d74936a27354823b1b6b"
+    },
+    {
+      "kind": "pgs1",
+      "pages": [
+        [
+          700,
+          "0202020202020202020202020202020202020202020202020202020202020202"
+        ],
+        [
+          700,
+          "0101010101010101010101010101010101010101010101010101010101010101"
+        ]
+      ],
+      "fingerprint": "2338a22cc0bbae63871cb27a40e477b53ae06c176acd8d650e3e0d23673f4afa"
+    },
+    {
+      "kind": "pgs1",
+      "pages": [
+        [
+          18446744073709551615,
+          "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+        ],
+        [
+          1,
+          "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f"
+        ]
+      ],
+      "fingerprint": "8d8c877484256c17739b48aa298051c7ce7225a711d103bc99f6e7f2dd92f0da"
     }
   ]
 }

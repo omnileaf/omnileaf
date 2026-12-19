@@ -11,6 +11,7 @@ const RAW1_CONTEXT: &str = "omnileaf.app raw v1";
 const RAW1_EDGE_LENGTH: u64 = 64 * 1024;
 const RAW1_SLICE_LENGTH: u64 = 16 * 1024;
 const RAW1_SLICE_SPACING: u64 = 9;
+const PGS1_CONTEXT: &str = "omnileaf.app pages v1";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum FingerprintKind {
@@ -24,6 +25,41 @@ pub enum FingerprintKind {
 pub struct ImageEntry {
     pub crc32: u32,
     pub size: u64,
+}
+
+/// An image's uncompressed size and the digest of the bytes sampled from it, ordered by size and then by the digest's bytes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct PageSample {
+    pub size: u64,
+    pub sample_digest: [u8; 32],
+}
+
+/// A digest of a book's page bytes that tells apart two books whose version-1 fingerprints are equal, and is never a book's fingerprint itself.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct PagesDigest([u8; 32]);
+
+impl PagesDigest {
+    /// BLAKE3 in key-derivation mode with context `omnileaf.app pages v1` over the sample count as a little-endian `u32`, then each sample in ascending order as its size in a little-endian `u64` followed by its 32 digest bytes.
+    pub fn pgs1(samples: impl IntoIterator<Item = PageSample>) -> Result<Self, FingerprintError> {
+        let mut samples: Vec<PageSample> = samples.into_iter().collect();
+        if samples.is_empty() {
+            return Err(FingerprintError::NoImages);
+        }
+        let count = entry_count(samples.len())?;
+        samples.sort_unstable();
+        let mut hasher = blake3::Hasher::new_derive_key(PGS1_CONTEXT);
+        hasher.update(&count.to_le_bytes());
+        for sample in &samples {
+            hasher.update(&sample.size.to_le_bytes());
+            hasher.update(&sample.sample_digest);
+        }
+        Ok(Self(*hasher.finalize().as_bytes()))
+    }
+
+    #[must_use]
+    pub const fn as_bytes(&self) -> &[u8; 32] {
+        &self.0
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

@@ -9,7 +9,7 @@ mod value;
 pub use clock::{ClockError, Hlc};
 pub use fingerprint::{
     Fingerprint, FingerprintError, FingerprintKind, FolderImage, FolderManifest, ImageEntry,
-    RAW1_SAMPLE_COUNT,
+    PageSample, PagesDigest, RAW1_SAMPLE_COUNT,
 };
 pub use id::{
     BookId, BookmarkId, CategoryId, IdError, KeyError, ProfileId, SeriesId, SourceId, TagId,

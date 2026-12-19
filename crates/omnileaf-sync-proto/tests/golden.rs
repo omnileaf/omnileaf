@@ -8,8 +8,8 @@ mod support;
 use std::fmt::Write;
 
 use omnileaf_sync_proto::{
-    BookId, BookmarkId, CategoryId, Fingerprint, FolderImage, Hlc, ImageEntry, ProfileId, SeriesId,
-    SourceId, TagId, Value, norm,
+    BookId, BookmarkId, CategoryId, Fingerprint, FolderImage, Hlc, ImageEntry, PageSample,
+    PagesDigest, ProfileId, SeriesId, SourceId, TagId, Value, norm,
 };
 use serde::Deserialize;
 
@@ -111,6 +111,7 @@ enum FingerprintInput {
     Pmf1 { entries: Vec<(u32, u64)> },
     Dir1 { files: Vec<(String, u64)> },
     Raw1 { size: u64 },
+    Pgs1 { pages: Vec<(u64, String)> },
 }
 
 #[derive(Deserialize)]
@@ -118,11 +119,11 @@ struct FingerprintVector {
     #[serde(flatten)]
     input: FingerprintInput,
     fingerprint: String,
-    book_id: String,
+    book_id: Option<String>,
 }
 
-fn fingerprint_of(input: &FingerprintInput) -> Fingerprint {
-    match input {
+fn fingerprint_of(input: &FingerprintInput) -> Option<Fingerprint> {
+    let fingerprint = match input {
         FingerprintInput::Pmf1 { entries } => Fingerprint::pmf1(
             entries
                 .iter()
@@ -142,7 +143,20 @@ fn fingerprint_of(input: &FingerprintInput) -> Fingerprint {
             let content = support::sample_file(*size);
             Fingerprint::raw1(*size, &support::raw1_samples(&content)).unwrap()
         }
-    }
+        FingerprintInput::Pgs1 { .. } => return None,
+    };
+    Some(fingerprint)
+}
+
+fn pages_digest_of(input: &FingerprintInput) -> Option<PagesDigest> {
+    let FingerprintInput::Pgs1 { pages } = input else {
+        return None;
+    };
+    let samples = pages.iter().map(|(size, sample_digest)| PageSample {
+        size: *size,
+        sample_digest: unhex(sample_digest).try_into().unwrap(),
+    });
+    Some(PagesDigest::pgs1(samples).unwrap())
 }
 
 fn hex(bytes: &[u8]) -> String {
@@ -157,20 +171,16 @@ fn fingerprints_and_book_ids_match_the_golden_vectors() {
     let vectors: Vec<FingerprintVector> = golden(include_str!("golden/fingerprints.json"));
 
     for vector in vectors {
-        let fingerprint = fingerprint_of(&vector.input);
+        let (digest, book_id) = match fingerprint_of(&vector.input) {
+            Some(fingerprint) => (
+                *fingerprint.as_bytes(),
+                Some(BookId::local(&fingerprint).to_string()),
+            ),
+            None => (*pages_digest_of(&vector.input).unwrap().as_bytes(), None),
+        };
 
-        assert_eq!(
-            hex(fingerprint.as_bytes()),
-            vector.fingerprint,
-            "{:?}",
-            vector.input
-        );
-        assert_eq!(
-            BookId::local(&fingerprint).to_string(),
-            vector.book_id,
-            "{:?}",
-            vector.input
-        );
+        assert_eq!(hex(&digest), vector.fingerprint, "{:?}", vector.input);
+        assert_eq!(book_id, vector.book_id, "{:?}", vector.input);
     }
 }
 
