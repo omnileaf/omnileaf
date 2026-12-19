@@ -201,10 +201,10 @@ function tappableTimes(menu: Locator): Promise<(number | null)[]> {
   }, REVEAL_STEP_MS);
 }
 
-/** Holds the reveal of the menu `item` sits in at the first moment the top of the item shows, and says whether its middle shows yet. */
+/** Holds the reveal of the menu or list `item` sits in at the first moment the top of the item shows, and says whether its middle shows yet. */
 function holdRevealAtTopOf(item: Locator): Promise<boolean> {
   return item.evaluate((element, stepMs) => {
-    const menu = element.closest("[role=menu]");
+    const menu = element.closest("[role=menu], [role=listbox]");
     const reveal = menu
       ?.getAnimations()
       .find(
@@ -504,6 +504,26 @@ test.describe(
         await expect(
           page.getByRole("textbox", { name: "Title" }),
         ).toBeVisible();
+      });
+
+      test("chooses the role a finger taps as soon as the Role menu's reveal shows it, the menu opened with a finger too", async ({
+        page,
+      }) => {
+        await openSeries(page);
+        await openMenu(page);
+        await page.getByRole("menuitem", { name: "Edit details" }).click();
+        await page.getByRole("button", { name: "Add a person" }).click();
+        const role = page.getByRole("combobox", { name: "Role" });
+        await tapWithFinger(page, role);
+        const last = page.getByRole("option").last();
+        const lastRole = (await last.textContent())?.trim() ?? "";
+        const isMiddleShown = await holdRevealAtTopOf(last);
+
+        await tapWithFinger(page, last);
+
+        expect(isMiddleShown).toBe(false);
+        await expect(page.getByRole("listbox")).toHaveCount(0);
+        await expect(role).toContainText(lastRole);
       });
 
       test("fades a tooltip in over fast effects", async ({ page }) => {
