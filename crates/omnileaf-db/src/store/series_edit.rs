@@ -4,7 +4,7 @@ use rusqlite::{Connection, OptionalExtension};
 use crate::{
     Error,
     catalog::PersonRole,
-    limits::{MAX_LISTED_NAMES, MAX_NAME_BYTES, MAX_SUMMARY_BYTES},
+    limits::{MAX_LISTED_NAMES, MAX_NAME_BYTES, MAX_SUMMARY_BYTES, cleaned_name},
 };
 
 const LINE_BREAK: char = '\n';
@@ -33,7 +33,7 @@ pub struct EditedPerson {
 }
 
 impl SeriesEdits {
-    /// A name or tag with a line break or tab is written with a space, because the registers keep lists as lines.
+    /// A name or tag with a line break or tab is written with a space, because the registers keep lists as lines, and loses other control characters, which file metadata can carry.
     #[must_use]
     pub fn normalized(self) -> Self {
         Self {
@@ -84,15 +84,8 @@ impl SeriesEdits {
 }
 
 fn clean(text: &str) -> Option<String> {
-    let spaced: String = text
-        .chars()
-        .map(|character| match character {
-            '\n' | '\r' | '\t' => ' ',
-            other => other,
-        })
-        .collect();
-    let trimmed = spaced.trim();
-    (!trimmed.is_empty()).then(|| trimmed.to_owned())
+    let cleaned = cleaned_name(text);
+    (!cleaned.is_empty()).then_some(cleaned)
 }
 
 fn clean_people(people: Vec<EditedPerson>) -> Vec<EditedPerson> {

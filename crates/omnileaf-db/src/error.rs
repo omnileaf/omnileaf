@@ -18,6 +18,8 @@ pub enum Error {
     PortableBackupReaderOpen,
     #[error("keep a name within its length limit")]
     NameTooLong,
+    #[error("name a category or tag with more than control characters and white space")]
+    NameEmpty,
     #[error("keep a summary, or a list of people or tags, within its length limit")]
     TextTooLong,
     #[error("open database {}", path.display())]
