@@ -201,6 +201,49 @@ function tappableTimes(menu: Locator): Promise<(number | null)[]> {
   }, REVEAL_STEP_MS);
 }
 
+/** Holds the reveal of the menu `item` sits in at the first moment the top of the item shows, and says whether its middle shows yet. */
+function holdRevealAtTopOf(item: Locator): Promise<boolean> {
+  return item.evaluate((element, stepMs) => {
+    const menu = element.closest("[role=menu]");
+    const reveal = menu
+      ?.getAnimations()
+      .find(
+        (animation) =>
+          animation instanceof CSSAnimation &&
+          animation.animationName === "menu-reveal",
+      );
+    const duration = Number(reveal?.effect?.getComputedTiming().duration);
+    if (menu === null || reveal === undefined || !Number.isFinite(duration)) {
+      throw new Error("the menu is not being uncovered");
+    }
+    reveal.pause();
+    const isShownAt = (y: number): boolean => {
+      const box = element.getBoundingClientRect();
+      const hit = document.elementFromPoint(box.left + box.width / 2, y);
+      return hit !== null && element.contains(hit);
+    };
+    for (let ms = 0; ms <= duration; ms += stepMs) {
+      reveal.currentTime = ms;
+      getComputedStyle(menu).getPropertyValue("clip-path");
+      const box = element.getBoundingClientRect();
+      if (isShownAt(box.top + 1)) {
+        return isShownAt(box.top + box.height / 2);
+      }
+    }
+    throw new Error("the reveal never showed the item");
+  }, REVEAL_STEP_MS);
+}
+
+async function tapWithFinger(page: Page, target: Locator): Promise<void> {
+  const { x, y, width, height } = await boxOf(target);
+  const finger = await devToolsFinger(
+    page,
+    { x: x + width / 2, y: y + height / 2 },
+    { steps: 1 },
+  );
+  await finger.release();
+}
+
 async function slowReveals(page: Page): Promise<void> {
   await page.addStyleTag({
     content: `:root, :root * { --native-duration-flyout: ${String(HELD_GROWTH_MS)}ms !important; }`,
@@ -439,6 +482,28 @@ test.describe(
         expect(
           Math.max(...times.map((ms) => ms ?? Infinity)),
         ).toBeLessThanOrEqual(LAST_ROLE_TAPPABLE_MS);
+      });
+
+      test("acts on an item a finger taps as soon as the reveal shows it, the menu opened with a finger too", async ({
+        page,
+      }) => {
+        await openSeries(page);
+        await tapWithFinger(
+          page,
+          page.getByRole("button", {
+            name: `More for ${SERIES_TITLE}`,
+            exact: true,
+          }),
+        );
+        const edit = page.getByRole("menuitem", { name: "Edit details" });
+        const isMiddleShown = await holdRevealAtTopOf(edit);
+
+        await tapWithFinger(page, edit);
+
+        expect(isMiddleShown).toBe(false);
+        await expect(
+          page.getByRole("textbox", { name: "Title" }),
+        ).toBeVisible();
       });
 
       test("fades a tooltip in over fast effects", async ({ page }) => {
