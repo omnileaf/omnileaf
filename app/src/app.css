@@ -2742,6 +2742,76 @@
   transition: none;
 }
 
+:root[data-platform="android"]
+  [data-sonner-toaster][data-y-position]
+  [data-sonner-toast][data-y-position] {
+  @variant max-medium {
+    &[data-mounted="false"],
+    &[data-removed="true"][data-front="true"] {
+      --y: translateY(0);
+    }
+
+    &[data-removed="true"]:where(
+        :root[data-still~="sheets"] *,
+        :root[data-system-motion="removed"] *
+      ) {
+      pointer-events: none;
+    }
+
+    &[data-swipe-out="true"] {
+      opacity: 0;
+    }
+
+    &:where(:root[data-still~="sheets"] *) {
+      transition: none;
+      animation: none;
+    }
+
+    @variant motion-sheets {
+      transition-property: opacity, translate, transform, height;
+      transition-duration:
+        var(--transition-duration-snackbar-in),
+        var(--transition-duration-snackbar-in),
+        var(--transition-duration-fast-spatial),
+        var(--transition-duration-fast-spatial);
+      transition-timing-function:
+        var(--ease-emphasized-decelerate), var(--ease-emphasized-decelerate),
+        var(--ease-fast-spatial), var(--ease-fast-spatial);
+
+      &[data-mounted="false"] {
+        translate: 0 100%;
+      }
+
+      &[data-swiping="true"] {
+        transition: none;
+      }
+
+      &[data-removed="true"] {
+        transition-property: opacity, transform;
+        transition-duration: var(--transition-duration-snackbar-out);
+        transition-timing-function: var(--ease-emphasized-accelerate);
+      }
+
+      &[data-swipe-out="true"] {
+        animation-duration: var(--transition-duration-snackbar-out);
+        animation-timing-function: var(--ease-emphasized-accelerate);
+      }
+    }
+
+    @variant motion-reduce {
+      &:not(:where(:root[data-still~="sheets"] *)) {
+        transition: opacity var(--transition-duration-fade-reduced)
+          var(--ease-effects) !important;
+        animation: none !important;
+
+        &[data-swiping="true"]:not([data-removed="true"]) {
+          transition: none !important;
+        }
+      }
+    }
+  }
+}
+
 :root[data-platform="android"][data-tap-targets="larger"],
 :root[data-platform="android"][data-tap-targets="larger"] [data-theme] {
   --spacing-touch-target: var(--native-spacing-target);
