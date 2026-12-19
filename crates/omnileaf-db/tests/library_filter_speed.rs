@@ -7,14 +7,15 @@ mod library_seed;
 mod speed;
 mod support;
 
-use std::{num::NonZeroUsize, time::Duration};
+use std::{num::NonZeroUsize, path::PathBuf, time::Duration};
 
 use omnileaf_db::{
     Database,
     catalog::{
-        Cursor, Inclusion, PageRequest, PageSize, SeriesFilter, SeriesFormat, SeriesListing,
-        SeriesOrder, SeriesSort, category_series_count, category_series_page,
-        categoryless_series_count, categoryless_series_page, series_count, series_page,
+        Cursor, Inclusion, NewRoot, PageRequest, PageSize, RootKind, RootLocator, SeriesFilter,
+        SeriesFormat, SeriesListing, SeriesOrder, SeriesSort, add_root, category_series_count,
+        category_series_page, categoryless_series_count, categoryless_series_page,
+        hidden_series_count, library_roots, missing_roots, series_count, series_page,
     },
 };
 use omnileaf_sync_proto::CategoryId;
@@ -44,7 +45,7 @@ const READ_LATELY_MS: i64 = 2_000;
 const SESSION_PAGE_COUNT: u32 = 24;
 const EVERY_HUNDREDTH_COPIED: u32 = 100;
 const COPIED_REMAINDER: u32 = 2;
-const COPIES_FOLDER: &[u8] = b"/media/Copies";
+const COPIES_FOLDER: &str = "/media/Copies";
 const EVERY_HUNDREDTH_IN_A_RARE_LANGUAGE: u32 = 100;
 const RARE_LANGUAGE_REMAINDER: u32 = 3;
 const RARE_LANGUAGE: &str = "ja";
@@ -77,6 +78,7 @@ const MISSING_SINCE_MS: i64 = 1_790_000_000_000;
 const SAMPLES: usize = 40;
 const BUDGET: Duration = Duration::from_millis(2);
 const CROWDED_BUDGET: Duration = Duration::from_millis(4);
+const MISSING_FOLDER_COUNT_BUDGET: Duration = Duration::from_micros(500);
 /// A tag on a tenth or a fifth of the library is too common to sort only its series and too rare to stop soon in walking past the rest, so its page is the slowest a tag filter reads.
 const EVERY_TENTH_TAGGED_CROWDED: u32 = 10;
 const CROWDED_TAG: &str = "lantern";
@@ -118,6 +120,35 @@ fn filters() -> [SeriesFilter; 18] {
 
 fn brief_reads() -> [SeriesFilter; 1] {
     [SeriesFilter::NONE.with_pages_left_at_most(Some(BRIEF_PAGES_LEFT))]
+}
+
+#[tokio::test]
+async fn stores_the_copies_folder_as_the_app_stores_a_folder() {
+    let folder = ScratchFolder::new("copies-folder-stored");
+    let database = Database::open(&library_config(&folder)).unwrap();
+
+    let roots = database
+        .write(|transaction| {
+            store_first_books_twice(transaction, EVERY_HUNDREDTH_COPIED, COPIED_REMAINDER)?;
+            library_roots(
+                transaction,
+                &PageRequest {
+                    after: None,
+                    size: PageSize::try_from(PAGE_SIZE).unwrap(),
+                },
+            )
+        })
+        .await
+        .unwrap();
+
+    assert_eq!(
+        roots
+            .items
+            .into_iter()
+            .map(|root| root.locator)
+            .collect::<Vec<_>>(),
+        [RootLocator::Path(PathBuf::from(COPIES_FOLDER))]
+    );
 }
 
 #[tokio::test]
@@ -298,6 +329,55 @@ async fn reads_each_page_and_count_of_the_series_with_few_pages_left_on_a_tenth_
         eprintln!("{filter:?}: {outcome}");
         if !outcome.is_within_budget() {
             over_budget.push(format!("{filter:?}: {outcome}"));
+        }
+    }
+
+    assert_eq!(over_budget, Vec::<String>::new());
+}
+
+#[tokio::test]
+#[expect(
+    clippy::print_stderr,
+    reason = "the gate logs the measured timings so each platform's margin under the budget shows on every run"
+)]
+#[ignore = "a timing budget means something only in an optimised build, so the gate runs it on its own in release"]
+async fn counts_the_series_a_missing_folder_of_10_000_hides_within_500_us_at_p95() {
+    let trial = trial_within(
+        "a count of the series hidden by a missing folder of 10,000 series",
+        MISSING_FOLDER_COUNT_BUDGET,
+    );
+    let folder = ScratchFolder::new("missing-folder-count-speed");
+    let database = Database::open(&library_config(&folder)).unwrap();
+    add_generated_library(&database).await;
+    database
+        .write(|transaction| {
+            transaction.execute(
+                "UPDATE library_root SET unavailable_since_ms = ?1",
+                [MISSING_SINCE_MS],
+            )?;
+            Ok(())
+        })
+        .await
+        .unwrap();
+    let roots = database.read(missing_roots).await.unwrap();
+
+    let mut over_budget = Vec::new();
+    for root in roots {
+        let outcome = trial
+            .run(
+                async |_| (),
+                async |()| {
+                    let hidden = database
+                        .read(move |connection| hidden_series_count(connection, Some(root.id)))
+                        .await
+                        .unwrap();
+                    assert!(hidden > 0);
+                },
+            )
+            .await;
+        eprintln!("{:?}: {outcome}", root.id);
+        if !outcome.is_within_budget() {
+            over_budget.push(format!("{:?}: {outcome}", root.id));
         }
     }
 
@@ -906,11 +986,14 @@ fn store_first_books_twice(
     transaction: &Transaction<'_>,
     every: u32,
     remainder: u32,
-) -> rusqlite::Result<()> {
-    transaction.execute(
-        "INSERT INTO library_root (kind, locator_kind, location, added_at_ms)
-        VALUES ('linked', 'path', ?1, 0)",
-        [COPIES_FOLDER],
+) -> Result<(), omnileaf_db::Error> {
+    add_root(
+        transaction,
+        &NewRoot {
+            kind: RootKind::Linked,
+            locator: RootLocator::Path(PathBuf::from(COPIES_FOLDER)),
+            added_at_ms: 0,
+        },
     )?;
     transaction.execute(
         "INSERT INTO book_file (book_id, root_id, location, size_bytes, modified_at_ms)

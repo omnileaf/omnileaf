@@ -6,6 +6,7 @@ import type { MissingFolderActions } from "./missing-folder-notices.ts";
 import {
   type MissingFolderWording,
   remedyOf,
+  shownBodyOf,
   wordingOf,
 } from "./missing-folder-wording.ts";
 
@@ -116,7 +117,7 @@ export function missingFolderCardOf({
       return missing.isShownAnyway
         ? {
             title: wording.title,
-            body: m.missing_shown_body({ count: missing.hiddenSeries }),
+            body: shownBodyOf(missing),
             actions: [find, hide],
           }
         : {
@@ -180,7 +181,7 @@ function looksEmptyCard({
   if (missing.isShownAnyway) {
     return {
       title: wording.title,
-      body: m.missing_shown_body({ count: missing.hiddenSeries }),
+      body: shownBodyOf(missing),
       actions: [
         find,
         {

@@ -89,7 +89,7 @@ test.use({
     firstLaunchFinished: () => hasFinished,
     libraryFolders: () => ({ folders: [...folders], next: null }),
     foundLibrary: () => foundLibrary,
-    libraryFolderBookCount: (id) => (id === MANGA.id ? 214 : 38),
+    libraryFolderVisibleBookCount: (id) => (id === MANGA.id ? 214 : 38),
     folderSeriesCount: (id) => (id === MANGA.id ? 32 : 3),
     addLibraryFolder: adding(async (report) => {
       const ended = new Promise<void>((resolve) => {

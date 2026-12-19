@@ -159,7 +159,7 @@ struct KeptSeries {
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct Kept {
     series: Vec<KeptSeries>,
-    hidden_series: u32,
+    hidden_series: Option<u32>,
 }
 
 struct Shelf {

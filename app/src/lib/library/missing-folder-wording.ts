@@ -22,6 +22,17 @@ const REMEDIES = {
   shareUnreachable: "chooseAgain",
 } as const satisfies Record<FolderProblem["kind"], MissingFolderRemedy>;
 
+function countedSeries({ hiddenSeries }: MissingFolder): number | null {
+  return hiddenSeries === 0 ? null : hiddenSeries;
+}
+
+export function shownBodyOf(missing: MissingFolder): string {
+  const count = countedSeries(missing);
+  return count === null
+    ? m.missing_shown_body_uncounted()
+    : m.missing_shown_body({ count });
+}
+
 export function remedyOf(missing: MissingFolder): MissingFolderRemedy {
   return REMEDIES[missing.problem.kind];
 }
@@ -32,18 +43,24 @@ export function wordingOf(
   isAndroidPhone = false,
 ): MissingFolderWording {
   const { name } = missing.folder;
-  const count = missing.hiddenSeries;
+  const count = countedSeries(missing);
   const { problem } = missing;
   switch (problem.kind) {
     case "missing":
       return {
         title: m.missing_folder_title({ name }),
-        body: m.missing_folder_body({ name, count }),
+        body:
+          count === null
+            ? m.missing_folder_body_uncounted()
+            : m.missing_folder_body({ name, count }),
       };
     case "driveDisconnected":
       return {
         title: m.missing_drive_title({ name }),
-        body: m.missing_drive_body({ name, count }),
+        body:
+          count === null
+            ? m.missing_drive_body_uncounted()
+            : m.missing_drive_body({ name, count }),
       };
     case "lostAccess":
       return {

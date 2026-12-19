@@ -138,3 +138,40 @@ test("keeps Show them anyway and Find the folder on iPhone and iPad, with no Sho
   expect(asked.showAnyway).toHaveBeenCalledWith(OLD_COMICS);
   expect(asked.find).toHaveBeenCalledWith(OLD_COMICS, undefined);
 });
+
+const UNCOUNTED_BODIES = [
+  [
+    "missing",
+    false,
+    "Its folder or drive may be disconnected. Your reading progress is safe.",
+  ],
+  [
+    "driveDisconnected",
+    false,
+    "Connect it to see its series again. Your reading progress is safe.",
+  ],
+  [
+    "missing",
+    true,
+    "Its series can’t be opened until it’s back. Your reading progress is safe.",
+  ],
+] as const;
+
+test.each(
+  [null, 0].flatMap((hiddenSeries) =>
+    UNCOUNTED_BODIES.map((body) => [hiddenSeries, ...body] as const),
+  ),
+)(
+  "keeps the card of a folder counted as %s, %s, shown anyway %s, without a count",
+  (hiddenSeries, kind, isShownAnyway, body) => {
+    const { card } = cardOn("linux", false, {
+      ...OLD_COMICS,
+      hiddenSeries,
+      problem: { kind },
+      isShownAnyway,
+    });
+
+    expect(card.body).toBe(body);
+    expect(card.actions).not.toHaveLength(0);
+  },
+);

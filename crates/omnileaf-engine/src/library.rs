@@ -2191,13 +2191,15 @@ impl Library {
         &self,
         shares: &impl ShareLookup,
     ) -> Result<Vec<MissingFolder>, LibraryError> {
+        let adult_seen = self.adult_seen();
         let roots = self
             .store
             .database()
-            .read(|connection| {
+            .read(move |connection| {
+                let leaves_out_adult = adult_seen.view(connection)?.leaves_out_adult_series();
                 missing_roots(connection)?
                     .into_iter()
-                    .map(|root| MissingRoot::read(connection, root))
+                    .map(|root| MissingRoot::read(connection, root, leaves_out_adult))
                     .collect::<Result<Vec<_>, _>>()
             })
             .await?;
@@ -2239,12 +2241,14 @@ impl Library {
         + 'static,
         shares: &impl ShareLookup,
     ) -> Result<Option<MissingFolder>, LibraryError> {
+        let adult_seen = self.adult_seen();
         let root = self
             .store
             .database()
             .read(move |connection| {
+                let leaves_out_adult = adult_seen.view(connection)?.leaves_out_adult_series();
                 missing_root(connection)?
-                    .map(|root| MissingRoot::read(connection, root))
+                    .map(|root| MissingRoot::read(connection, root, leaves_out_adult))
                     .transpose()
             })
             .await?;
@@ -2320,11 +2324,17 @@ impl Library {
         })
     }
 
-    pub async fn hidden_series_count(&self) -> Result<u32, LibraryError> {
+    pub async fn hidden_series_count(&self) -> Result<Option<u32>, LibraryError> {
+        let adult_seen = self.adult_seen();
         Ok(self
             .store
             .database()
-            .read(|connection| hidden_series_count(connection, None))
+            .read(move |connection| {
+                let leaves_out_adult = adult_seen.view(connection)?.leaves_out_adult_series();
+                (!leaves_out_adult)
+                    .then(|| hidden_series_count(connection, None))
+                    .transpose()
+            })
             .await?)
     }
 
