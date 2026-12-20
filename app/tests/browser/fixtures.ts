@@ -890,6 +890,7 @@ export const APP_PAGES = [
   "/settings/general",
   "/settings/general/language",
   "/settings/advanced",
+  "/settings/backups",
   "/settings/about",
   "/settings/about/licences",
   "/settings/about/report",
