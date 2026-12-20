@@ -12,6 +12,10 @@ pub enum Error {
     BackupDamaged,
     #[error("read library backup format {format}, which a newer build wrote")]
     BackupFromNewerApp { format: u8 },
+    #[error("open a library backup sealed with a password without one")]
+    BackupNeedsPassword,
+    #[error("open a library backup with a password other than the one it was sealed with")]
+    BackupWrongPassword,
     #[error("read the library backup file")]
     BackupRead(#[source] io::Error),
     #[error("write the library backup file")]

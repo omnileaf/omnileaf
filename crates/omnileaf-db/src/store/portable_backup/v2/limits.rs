@@ -45,6 +45,19 @@ pub(in crate::store::portable_backup) const MOST_WINDOW_LOG: u32 = 23;
 /// The zstd window the writer always uses, 2 MiB, whatever the level and the zstd release.
 pub(in crate::store::portable_backup) const WRITTEN_WINDOW_LOG: u32 = 21;
 
+/// The memory a password's key derivation may ask for, in KiB: 8 MiB to 256 MiB, so a hostile file never makes a reader allocate more.
+pub(in crate::store::portable_backup) const KEY_MEMORY_KIB: RangeInclusive<u32> = 8_192..=262_144;
+/// The passes over that memory a key derivation may ask for, so the slowest file takes about five times what the writer's own does.
+pub(in crate::store::portable_backup) const KEY_PASSES: RangeInclusive<u32> = 1..=4;
+pub(in crate::store::portable_backup) const KEY_LANES: RangeInclusive<u32> = 1..=4;
+pub(in crate::store::portable_backup) const WRITTEN_KEY_MEMORY_KIB: u32 = 65_536;
+pub(in crate::store::portable_backup) const WRITTEN_KEY_PASSES: u32 = 3;
+pub(in crate::store::portable_backup) const WRITTEN_KEY_LANES: u32 = 1;
+/// The compressed bytes each sealed chunk holds, apart from the last, which holds 1 to this many.
+pub(in crate::store::portable_backup) const CHUNK_BYTES: usize = 64 * 1024;
+/// The chunks of one sealed file, 272 MiB of compressed records, more than zstd's bound for the decompressed budget.
+pub(in crate::store::portable_backup) const MOST_CHUNKS: u32 = 4_352;
+
 #[cfg(test)]
 mod tests {
     use omnileaf_sync_proto::SeriesId;
@@ -134,5 +147,35 @@ mod tests {
         assert_eq!(MOST_WINDOW_LOG, 23);
         assert_eq!(WRITTEN_WINDOW_LOG, 21);
         assert_eq!(MOST_NAMES_IN_EDITS, 1_000_000);
+        assert_eq!(
+            [KEY_MEMORY_KIB, KEY_PASSES, KEY_LANES],
+            [8_192..=262_144, 1..=4, 1..=4]
+        );
+        assert_eq!(
+            [
+                WRITTEN_KEY_MEMORY_KIB,
+                WRITTEN_KEY_PASSES,
+                WRITTEN_KEY_LANES
+            ],
+            [65_536, 3, 1]
+        );
+        assert_eq!(CHUNK_BYTES, 65_536);
+        assert_eq!(MOST_CHUNKS, 4_352);
+    }
+
+    #[test]
+    fn the_writer_derives_its_key_within_what_a_reader_accepts() {
+        assert!(KEY_MEMORY_KIB.contains(&WRITTEN_KEY_MEMORY_KIB));
+        assert!(KEY_PASSES.contains(&WRITTEN_KEY_PASSES));
+        assert!(KEY_LANES.contains(&WRITTEN_KEY_LANES));
+    }
+
+    #[test]
+    fn the_chunk_limit_holds_every_frame_the_decompressed_budget_allows() {
+        let most_frame =
+            zstd::zstd_safe::compress_bound(usize::try_from(MOST_DECOMPRESSED_BYTES).unwrap());
+        let most_sealed = usize::try_from(MOST_CHUNKS).unwrap() * CHUNK_BYTES;
+
+        assert!(most_frame < most_sealed, "{most_frame} {most_sealed}");
     }
 }
