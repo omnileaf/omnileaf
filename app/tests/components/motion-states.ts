@@ -48,7 +48,7 @@ function rounded(easing: string): string {
 /** Reads a motion token the way the browser writes it back, so a spring's `linear()` compares as computed. */
 export function easingToken(name: string): string {
   const probe = document.createElement("div");
-  probe.style.transitionTimingFunction = `var(--ease-${name})`;
+  probe.style.transitionTimingFunction = `var(--native-ease-${name})`;
   document.body.append(probe);
   const easing = getComputedStyle(probe).transitionTimingFunction;
   probe.remove();

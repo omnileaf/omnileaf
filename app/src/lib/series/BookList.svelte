@@ -51,6 +51,7 @@
   import {
     ANDROID_SWIPE_LOOKS,
     PLAIN_SWIPE_LOOKS,
+    ROW_SWIPE_MOTION,
     type SwipeActionLook,
     type SwipeLooks,
     swipeStageOf,
@@ -614,8 +615,7 @@
               ? JUST_READ_ROW
               : phone.surface,
           isCapsule && "rounded-full",
-          !swipe.isDragging &&
-            "motion-safe:transition-transform motion-safe:duration-slide",
+          !swipe.isDragging && ROW_SWIPE_MOTION.settle,
         ]}
         style:translate="{swipe.offsetOf(book.id)}px 0"
         onpointerdown={(event) => {

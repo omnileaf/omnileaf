@@ -1,10 +1,21 @@
 import { flushSync } from "svelte";
-import { expect, test } from "vitest";
+import { afterEach, expect, test } from "vitest";
+import { page } from "vitest/browser";
 import { render } from "vitest-browser-svelte";
 
 import "../../app.css";
 
+import { followCorePlatform } from "#lib/page/platform.ts";
 import { ACT_PAST_OPEN_PX } from "#lib/series/row-swipe.svelte.ts";
+import {
+  easingToken,
+  forgetMotionStates,
+  holdStill,
+  PHONE,
+  reduceMotionInTheMediaQuery,
+  removeAnimationsOnThePhone,
+  transitionsOn,
+} from "../../../tests/components/motion-states";
 import { swipeAcross } from "../../../tests/components/row-swipe-finger";
 import type { SwipeSide } from "#lib/series/swipe.ts";
 
@@ -127,4 +138,66 @@ test("runs the full swipe when an open row is swiped on past the margin", async 
   swipeAcross(shown.row, -PAST_MARGIN_PX);
 
   expect(shown.ran).toEqual(["full swipe"]);
+});
+
+afterEach(async () => {
+  await forgetMotionStates();
+});
+
+interface Settling {
+  readonly row: readonly { readonly ms: number; readonly easing: string }[];
+  readonly actions: readonly { readonly ms: number; readonly easing: string }[];
+}
+
+async function openedOn(platform: "android" | "ios"): Promise<Settling> {
+  followCorePlatform(platform);
+  await page.viewport(PHONE.width, PHONE.height);
+  const shown = await renderRow();
+  const strip = shown.row.nextElementSibling;
+  if (strip === null) {
+    throw new Error("the row has no actions");
+  }
+
+  swipeAcross(shown.row, -shown.widthPx * SHORT_SWIPE);
+  flushSync();
+
+  const timing = ({ ms, easing }: { ms: number; easing: string }) => ({
+    ms,
+    easing,
+  });
+  return {
+    row: transitionsOn(shown.row).map(timing),
+    actions: transitionsOn(strip).map(timing),
+  };
+}
+
+test("settles an Android phone row on the spatial spring as its actions fade in on effects", async () => {
+  expect(await openedOn("android")).toEqual({
+    row: [{ ms: 450, easing: easingToken("spatial") }],
+    actions: [{ ms: 233, easing: easingToken("effects") }],
+  });
+});
+
+for (const [state, enter] of [
+  ["under reduced motion", reduceMotionInTheMediaQuery],
+  ["once the phone removes animations", removeAnimationsOnThePhone],
+  [
+    "with Sheets and menus off",
+    () => {
+      holdStill("sheets");
+    },
+  ],
+] as const) {
+  test(`puts an Android phone row and its actions in place at once ${state}`, async () => {
+    await enter();
+
+    expect(await openedOn("android")).toEqual({ row: [], actions: [] });
+  });
+}
+
+test("keeps an iPhone row settling over the slide on the plain ease", async () => {
+  expect(await openedOn("ios")).toEqual({
+    row: [{ ms: 350, easing: "ease" }],
+    actions: [{ ms: 350, easing: "ease" }],
+  });
 });
