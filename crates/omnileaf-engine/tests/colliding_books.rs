@@ -14,8 +14,9 @@ use std::{
 };
 
 use omnileaf_engine::{
-    BookId, BookReading, FolderId, FolderScan, Library, LibraryListing, ReadingArrival, Resource,
-    ResourceRouter, RootLocator, SeriesBookListing, SmartFilter, UtcOffset,
+    BookId, BookReading, FileFate, FolderId, FolderScan, Library, LibraryListing, ReadingArrival,
+    RemovalTarget, Resource, ResourceRouter, RootLocator, SeriesBookListing, SmartFilter,
+    UtcOffset,
 };
 use omnileaf_testkit::{Compression, colliding_books, colliding_covers};
 use support::{FixedClock, ScratchFolder};
@@ -23,6 +24,7 @@ use tree_of_folder::{Opening, TreeOfFolder};
 
 const FIRST: &str = "Sample Series 01";
 const SECOND: &str = "Sample Series 02";
+const THIRD: &str = "Sample Series 03";
 const READ_TO: u32 = 1;
 const READ_TO_SHOWN: u32 = 2;
 const BOOKMARKED: u32 = 1;
@@ -465,4 +467,30 @@ async fn opens_a_different_book_from_outside_apart_from_the_one_sharing_its_fing
         colliding_covers().unwrap()[1]
     );
     assert_eq!(shelf.reading(holder).await, Some(BookReading::NotStarted));
+}
+
+#[tokio::test]
+async fn keeps_showing_a_different_book_after_the_holder_is_removed_from_the_library() {
+    let shelf = Shelf::on_disk("colliding-holder-removed").await;
+    shelf.write(FIRST, 0);
+    let second = shelf.write(SECOND, 1);
+    shelf.add().await;
+    let newcomer = shelf.book_in(SECOND).await;
+    let holder = shelf.book_in(FIRST).await;
+    shelf
+        .library
+        .remove_from_library(&[RemovalTarget::Book { id: holder }], FileFate::keep())
+        .await
+        .unwrap();
+    assert_eq!(shelf.shelved().await, [(SECOND.to_owned(), vec![newcomer])]);
+    fs::remove_file(second).unwrap();
+    shelf.write(THIRD, 1);
+
+    shelf.rescan().await;
+
+    assert_eq!(shelf.shelved().await, [(THIRD.to_owned(), vec![newcomer])]);
+    assert_eq!(
+        shelf.first_page(newcomer).await,
+        colliding_covers().unwrap()[1]
+    );
 }
