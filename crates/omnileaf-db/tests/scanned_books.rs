@@ -3,6 +3,7 @@
     reason = "each test builds its own scratch library, so a failed set-up should stop the test"
 )]
 
+mod stored_paths;
 mod support;
 
 use std::path::{Path, PathBuf};
@@ -19,6 +20,7 @@ use omnileaf_db::{
     rusqlite::{Row, types::Value},
 };
 use omnileaf_sync_proto::{BookId, Fingerprint, ImageEntry, SeriesId, SourceId};
+use stored_paths::stored_location;
 use support::{ScratchFolder, library_config};
 
 const ADDED_AT_MS: i64 = 1_790_000_000_000;
@@ -238,18 +240,6 @@ fn fingerprint(page_crc: u32) -> Fingerprint {
         size: 1,
     }])
     .unwrap()
-}
-
-/// Unix stores a path as its raw bytes.
-#[cfg(unix)]
-fn stored_location(location: &str) -> Vec<u8> {
-    location.as_bytes().to_vec()
-}
-
-/// Windows stores a path as little-endian UTF-16 units.
-#[cfg(windows)]
-fn stored_location(location: &str) -> Vec<u8> {
-    location.encode_utf16().flat_map(u16::to_le_bytes).collect()
 }
 
 fn sample_details() -> BookDetails {
