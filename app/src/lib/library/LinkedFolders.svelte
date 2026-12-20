@@ -1,6 +1,6 @@
 <script lang="ts">
   import { FolderMinus } from "@lucide/svelte";
-  import { type Snippet, tick, untrack } from "svelte";
+  import { onMount, type Snippet, tick, untrack } from "svelte";
 
   import { Icon } from "#lib/components/ui/icon/index.ts";
   import {
@@ -111,6 +111,7 @@
   }
 
   const removals = folderRemovals();
+  onMount(() => removals.rereadWhenRemoved(() => folders.load()));
   const shownFolders = $derived(
     folders.list.kind === "loaded"
       ? folders.list.linked.filter(
@@ -291,7 +292,11 @@
       return;
     }
     const outcome = await folders.remove(folder);
-    endRemoval(folder);
+    if (outcome === "removed") {
+      await removals.removed(folder.id);
+    } else {
+      endRemoval(folder);
+    }
     notRemoved = outcome === "failed" ? folder : undefined;
     if (outcome === "removed") {
       adding.dismissLegacy();
