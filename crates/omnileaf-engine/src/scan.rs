@@ -10,7 +10,7 @@ use omnileaf_db::{
     store::Store,
 };
 use omnileaf_formats::Storage;
-use omnileaf_sync_proto::{Fingerprint, SeriesId};
+use omnileaf_sync_proto::{BookId, SeriesId};
 use serde::Serialize;
 use specta::Type;
 use tokio::{sync::watch, task::spawn_blocking};
@@ -50,7 +50,7 @@ pub struct FolderScan {
 #[derive(Default)]
 struct Tally {
     scanned: u32,
-    books: HashSet<Fingerprint>,
+    books: HashSet<BookId>,
     unread: UnreadBooks,
     series: BTreeSet<SeriesId>,
 }
@@ -158,6 +158,7 @@ async fn record_batches(
     let total = saturating_u32(layout.books.len());
     on_progress(ScanProgress::Reading { scanned: 0, total });
     let reader = BookReader::new(target.clone());
+    let places = target.digest_places();
     for batch in layout.books.chunks(BOOKS_PER_BATCH) {
         if should_stop() {
             return Err(LibraryError::AndroidImportCancelled);
@@ -169,7 +170,12 @@ async fn record_batches(
             return Err(LibraryError::AndroidImportCancelled);
         }
         let found = tally.count(read);
-        let identities = bring_back_marked(store, &found).await?;
+        let identities = bring_back_marked(store, &places, &found).await?;
+        tally.books.extend(
+            found
+                .iter()
+                .map(|book| identities.of(&book.fingerprint, &book.file)),
+        );
         let filed_in = store
             .database()
             .write_deferring_volume_counts(move |transaction| {
@@ -191,10 +197,7 @@ impl Tally {
         for book in read {
             self.scanned = self.scanned.saturating_add(1);
             match book {
-                Ok(book) => {
-                    self.books.insert(book.fingerprint);
-                    found.push(book);
-                }
+                Ok(book) => found.push(book),
                 Err(unread) => self.unread.count(&unread),
             }
         }

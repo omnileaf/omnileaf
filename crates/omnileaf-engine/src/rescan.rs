@@ -314,6 +314,7 @@ async fn record_batches(
         observed: Arc::clone(&observed),
     });
     let mut identified = BookIdentities::default();
+    let places = target.digest_places();
     loop {
         let batch: Vec<ToRead> = to_read.by_ref().take(BOOKS_PER_BATCH).collect();
         if batch.is_empty() {
@@ -323,6 +324,7 @@ async fn record_batches(
         scanned = scanned.saturating_add(saturating_u32(read.len()));
         let (removed, identities) = Box::pin(marked_to_leave_out(
             store,
+            &places,
             removed_books,
             read.iter().filter_map(|read| read.book.as_ref().ok()),
         ))

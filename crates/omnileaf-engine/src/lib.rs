@@ -12,6 +12,7 @@ mod books_removal;
 mod byte_budget;
 mod chapter_volumes;
 mod clock;
+mod content_digests;
 mod cover_path;
 mod cover_thumbnails;
 mod crash_report;

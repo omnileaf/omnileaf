@@ -1,0 +1,350 @@
+#![expect(
+    clippy::unwrap_used,
+    clippy::indexing_slicing,
+    reason = "each test builds its own scratch library, so a failed set-up should stop the test"
+)]
+
+mod support;
+mod tree_of_folder;
+
+use std::{
+    fs,
+    path::{Path, PathBuf},
+    sync::Arc,
+};
+
+use omnileaf_engine::{
+    BookId, BookReading, FolderId, FolderScan, Library, LibraryListing, ReadingArrival, Resource,
+    ResourceRouter, RootLocator, SeriesBookListing, SmartFilter, UtcOffset,
+};
+use omnileaf_testkit::{Compression, colliding_books, colliding_covers};
+use support::{FixedClock, ScratchFolder};
+use tree_of_folder::{Opening, TreeOfFolder};
+
+const FIRST: &str = "Sample Series 01";
+const SECOND: &str = "Sample Series 02";
+const READ_TO: u32 = 1;
+const READ_TO_SHOWN: u32 = 2;
+const BOOKMARKED: u32 = 1;
+const TRUE_COPIES: usize = 40;
+
+enum Place {
+    Disk(ScratchFolder),
+    Tree(Arc<TreeOfFolder>),
+}
+
+struct Shelf {
+    library: Library,
+    router: ResourceRouter,
+    place: Place,
+    _home: ScratchFolder,
+    _cache: ScratchFolder,
+}
+
+fn write_book(folder: &Path, series: &str, content: usize) -> PathBuf {
+    let path = folder.join(series).join("v01.cbz");
+    fs::create_dir_all(path.parent().unwrap()).unwrap();
+    let books = colliding_books(Compression::Stored).unwrap();
+    fs::write(&path, &books[content]).unwrap();
+    path
+}
+
+impl Shelf {
+    async fn on_disk(name: &str) -> Self {
+        Self::open(
+            name,
+            Place::Disk(ScratchFolder::new(&format!("{name}-comics"))),
+        )
+        .await
+    }
+
+    async fn in_a_tree(name: &str, contents: &[(&'static str, usize)]) -> Self {
+        let contents = contents.to_vec();
+        let tree = TreeOfFolder::written_by(
+            &format!("{name}-tree"),
+            move |folder| {
+                contents
+                    .iter()
+                    .map(|(series, content)| write_book(folder, series, *content))
+                    .collect()
+            },
+            Opening::Immediately,
+        );
+        Self::open(name, Place::Tree(tree)).await
+    }
+
+    async fn open(name: &str, place: Place) -> Self {
+        let home = ScratchFolder::new(&format!("{name}-home"));
+        let cache = ScratchFolder::new(&format!("{name}-cache"));
+        let library = Library::open(home.path().to_path_buf(), FixedClock)
+            .await
+            .unwrap();
+        let library = match &place {
+            Place::Disk(_) => library,
+            Place::Tree(tree) => library.reading_trees_with(tree.opener()),
+        };
+        Self {
+            library,
+            router: ResourceRouter::open(cache.path()).unwrap(),
+            place,
+            _home: home,
+            _cache: cache,
+        }
+    }
+
+    fn folder(&self) -> &Path {
+        match &self.place {
+            Place::Disk(comics) => comics.path(),
+            Place::Tree(_) => unreachable!("a tree's books are written as it is made"),
+        }
+    }
+
+    fn write(&self, series: &str, content: usize) -> PathBuf {
+        write_book(self.folder(), series, content)
+    }
+
+    async fn add(&self) -> FolderScan {
+        let locator = match &self.place {
+            Place::Disk(comics) => RootLocator::Path(comics.path().to_path_buf()),
+            Place::Tree(tree) => tree.locator(),
+        };
+        self.library.add_folder(locator).await.unwrap()
+    }
+
+    async fn rescan(&self) {
+        let folder = self.linked().await;
+        self.library.rescan_folder(folder).await.unwrap();
+    }
+
+    async fn linked(&self) -> FolderId {
+        self.library
+            .folders(None)
+            .await
+            .unwrap()
+            .folders
+            .last()
+            .unwrap()
+            .id
+    }
+
+    async fn shelved(&self) -> Vec<(String, Vec<BookId>)> {
+        let listed = self
+            .library
+            .series(LibraryListing::default(), None)
+            .await
+            .unwrap();
+        let mut shelved = Vec::new();
+        for series in listed.series {
+            let books = self
+                .library
+                .series_books(series.id, SeriesBookListing::default(), None)
+                .await
+                .unwrap()
+                .books
+                .into_iter()
+                .map(|book| book.id)
+                .collect();
+            shelved.push((series.title, books));
+        }
+        shelved
+    }
+
+    async fn book_in(&self, series: &str) -> BookId {
+        let shelved = self.shelved().await;
+        let (_, books) = shelved.iter().find(|(title, _)| title == series).unwrap();
+        books[0]
+    }
+
+    async fn reading(&self, book: BookId) -> Option<BookReading> {
+        let listed = self
+            .library
+            .series(LibraryListing::default(), None)
+            .await
+            .unwrap();
+        for series in listed.series {
+            let books = self
+                .library
+                .series_books(series.id, SeriesBookListing::default(), None)
+                .await
+                .unwrap()
+                .books;
+            if let Some(found) = books.into_iter().find(|listed| listed.id == book) {
+                return Some(found.reading);
+            }
+        }
+        None
+    }
+
+    async fn first_page(&self, book: BookId) -> Vec<u8> {
+        let opened = self
+            .router
+            .open_book(&self.library, book, Vec::new())
+            .await
+            .unwrap();
+        let page = format!("/{}", opened.pages[0].path);
+        self.library.close_book(opened.id).await.unwrap();
+        match self.router.respond(&self.library, &page).await {
+            Resource::Immutable { body, .. } => body,
+            Resource::NotFound | Resource::Failed => Vec::new(),
+        }
+    }
+
+    async fn bookmarks(&self, book: BookId) -> Option<Vec<u32>> {
+        let opened = self
+            .router
+            .open_book(&self.library, book, Vec::new())
+            .await
+            .unwrap();
+        self.library.close_book(opened.id).await.unwrap();
+        opened.bookmarked_pages
+    }
+
+    async fn covers(&self) -> Vec<Resource> {
+        let listed = self
+            .library
+            .series(LibraryListing::default(), None)
+            .await
+            .unwrap();
+        let mut covers = Vec::new();
+        for series in listed.series {
+            let cover = format!("/{}", series.cover.unwrap());
+            covers.push(self.router.respond(&self.library, &cover).await);
+        }
+        covers
+    }
+
+    async fn read_to(&self, book: BookId, page: u32) {
+        let opened = self
+            .router
+            .open_book(&self.library, book, Vec::new())
+            .await
+            .unwrap();
+        self.library
+            .reading_restored(
+                opened.id,
+                opened.start_page,
+                UtcOffset::UTC,
+                ReadingArrival::Opened,
+            )
+            .await
+            .unwrap();
+        self.library
+            .page_shown(opened.id, page, UtcOffset::UTC)
+            .await
+            .unwrap();
+        self.library.close_book(opened.id).await.unwrap();
+        self.library.put_away().await.unwrap();
+    }
+
+    async fn duplicates(&self) -> Vec<String> {
+        let mut listing = LibraryListing::default();
+        listing.filter.smart = vec![SmartFilter::Duplicates];
+        self.library
+            .series(listing, None)
+            .await
+            .unwrap()
+            .series
+            .into_iter()
+            .map(|series| series.title)
+            .collect()
+    }
+
+    async fn holds_two_books_apart(&self, contents: [usize; 2]) {
+        let covers = colliding_covers().unwrap();
+        let (first, second) = (self.book_in(FIRST).await, self.book_in(SECOND).await);
+        assert_ne!(first, second);
+        assert_eq!(
+            self.shelved().await,
+            [
+                (FIRST.to_owned(), vec![first]),
+                (SECOND.to_owned(), vec![second])
+            ]
+        );
+        assert_eq!(self.first_page(first).await, covers[contents[0]]);
+        assert_eq!(self.first_page(second).await, covers[contents[1]]);
+        let shown = self.covers().await;
+        assert!(
+            shown
+                .iter()
+                .all(|cover| matches!(cover, Resource::Immutable { .. })),
+            "{shown:?}"
+        );
+        assert_ne!(shown[0], shown[1]);
+        assert!(self.duplicates().await.is_empty());
+
+        self.read_to(first, READ_TO).await;
+        self.library
+            .bookmark_pages(second, vec![BOOKMARKED], true)
+            .await
+            .unwrap();
+
+        assert_eq!(
+            self.reading(first).await,
+            Some(BookReading::Started {
+                page: Some(READ_TO_SHOWN)
+            })
+        );
+        assert_eq!(self.reading(second).await, Some(BookReading::NotStarted));
+        assert_eq!(self.bookmarks(first).await, Some(Vec::new()));
+        assert_eq!(self.bookmarks(second).await, Some(vec![BOOKMARKED]));
+    }
+}
+
+#[tokio::test]
+async fn shows_two_different_books_sharing_a_fingerprint_apart_when_scanned_together() {
+    for contents in [[0, 1], [1, 0]] {
+        let shelf = Shelf::on_disk("colliding-together").await;
+        shelf.write(FIRST, contents[0]);
+        shelf.write(SECOND, contents[1]);
+
+        let scan = shelf.add().await;
+
+        assert_eq!((scan.series, scan.books), (2, 2), "{contents:?}");
+        shelf.holds_two_books_apart(contents).await;
+    }
+}
+
+#[tokio::test]
+async fn shows_two_different_books_sharing_a_fingerprint_apart_when_the_second_arrives_later() {
+    for contents in [[0, 1], [1, 0]] {
+        let shelf = Shelf::on_disk("colliding-later").await;
+        shelf.write(FIRST, contents[0]);
+        let first_scan = shelf.add().await;
+        shelf.write(SECOND, contents[1]);
+
+        shelf.rescan().await;
+
+        assert_eq!(first_scan.books, 1, "{contents:?}");
+        shelf.holds_two_books_apart(contents).await;
+    }
+}
+
+#[tokio::test]
+async fn shows_two_different_books_sharing_a_fingerprint_apart_in_an_android_folder() {
+    let shelf = Shelf::in_a_tree("colliding-tree", &[(FIRST, 0), (SECOND, 1)]).await;
+
+    let scan = shelf.add().await;
+
+    assert_eq!((scan.series, scan.books), (2, 2));
+    shelf.holds_two_books_apart([0, 1]).await;
+}
+
+#[tokio::test]
+async fn keeps_forty_true_copies_one_book_with_forty_files() {
+    let shelf = Shelf::on_disk("colliding-true-copies").await;
+    let original = shelf.write(FIRST, 0);
+    for copy in 1..TRUE_COPIES {
+        let path = shelf
+            .folder()
+            .join(FIRST)
+            .join(format!("v01 copy {copy:02}.cbz"));
+        fs::copy(&original, path).unwrap();
+    }
+
+    let scan = shelf.add().await;
+
+    let folder = shelf.linked().await;
+    assert_eq!((scan.series, scan.books), (1, 1));
+    assert_eq!(shelf.library.folder_book_count(folder).await.unwrap(), 1);
+    assert_eq!(shelf.duplicates().await, [FIRST]);
+}
