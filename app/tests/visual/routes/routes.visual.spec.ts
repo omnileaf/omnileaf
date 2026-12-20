@@ -166,6 +166,9 @@ const ROUTE_STATES = {
   "settings-general-time-format": sampleRoute("/settings/general/time-format"),
   "settings-advanced": swept("advanced settings"),
   "settings-advanced-animations": swept("animation settings"),
+  "settings-backups": sampleRoute("/settings/backups", {
+    backend: (platform) => sampleLibraryOn(platform, { backups: "recent" }),
+  }),
   "settings-storage": swept("storage settings"),
   "settings-about": swept("about"),
   "settings-about-whats-new": sampleRoute("/settings/about/whats-new", {

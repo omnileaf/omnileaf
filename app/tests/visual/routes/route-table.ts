@@ -164,6 +164,15 @@ export const SHOT_ROUTES = [
     heading: "Animations",
   },
   {
+    baseline: "settings-backups",
+    route: "/(app)/settings/backups",
+    heading: "Backups",
+    shownOn: {
+      platforms: ["android"],
+      reason: "Backups are on Android phones only",
+    },
+  },
+  {
     baseline: "settings-storage",
     route: "/(app)/settings/storage",
     heading: "Storage",
