@@ -167,6 +167,8 @@ pub struct Library {
     android_imports: Arc<AndroidImports>,
     pub(crate) local_storage: Arc<dyn omnileaf_formats::Storage>,
     open_tree: Option<OpenTree>,
+    keep_tree: Option<OpenTree>,
+    reading_trees: sync::Mutex<Vec<(AndroidTree, Arc<dyn omnileaf_formats::Storage>)>>,
     pub(crate) opened_files: OpenedFiles,
 }
 
@@ -549,6 +551,8 @@ impl Library {
             android_imports: Arc::default(),
             local_storage: Arc::new(LocalStorage),
             open_tree: None,
+            keep_tree: None,
+            reading_trees: sync::Mutex::default(),
             opened_files: OpenedFiles::default(),
         };
         library.set_home(home).await?;
@@ -560,6 +564,15 @@ impl Library {
     pub fn reading_trees_with(self, open: OpenTree) -> Self {
         Self {
             open_tree: Some(open),
+            ..self
+        }
+    }
+
+    /// Opens the trees the library keeps for reading, which may trust what they listed once for longer than a scan's tree does.
+    #[must_use]
+    pub fn keeping_trees_with(self, keep: OpenTree) -> Self {
+        Self {
+            keep_tree: Some(keep),
             ..self
         }
     }
@@ -639,9 +652,11 @@ impl Library {
     ) -> (ScanId, Result<FolderScan, LibraryError>) {
         let scan = self.folder_scans.start(starter.adding(), starter.kept());
         let id = scan.id();
+        let read = folder.clone();
         let added = self
             .read_added_folder(folder, |progress| scan.step(&progress))
             .await;
+        self.let_reading_tree_go(&read);
         scan.added(&added);
         (id, added)
     }
@@ -2603,10 +2618,14 @@ impl Library {
     #[tracing::instrument(skip_all, fields(folder = %id))]
     pub async fn remove_folder(&self, id: FolderId) -> Result<(), LibraryError> {
         let _scanning = self.catalog_change_lock.lock().await;
-        self.store
-            .database()
+        let database = self.store.database();
+        let root = database
+            .read(move |connection| library_root(connection, id.0))
+            .await?;
+        database
             .write(move |transaction| remove_root(transaction, id.0))
             .await?;
+        self.let_reading_tree_go(&root.locator);
         self.android_imports.forget_link(id);
         self.note_catalog_written();
         Ok(())
@@ -2820,6 +2839,7 @@ impl Library {
             tracing::warn!("keep the books of a folder this device can't open");
             RescanOutcome::Unreachable.into()
         };
+        self.let_reading_tree_go(&root.locator);
         self.note_availability(root.id, root.unavailable_since_ms, &rescan.outcome)
             .await?;
         Ok(FolderRescan {
@@ -3217,11 +3237,39 @@ impl Library {
     }
 
     fn file_in(&self, locator: &RootLocator, location: &Path) -> Option<FileInStorage> {
-        let files = self.files_of(locator)?;
+        let storage = match locator {
+            RootLocator::Path(_) | RootLocator::AppleBookmark { .. } => {
+                Arc::clone(&self.local_storage)
+            }
+            RootLocator::AndroidTree(tree) => self.reading_tree(tree)?,
+        };
         Some(FileInStorage {
-            storage: files.storage,
-            path: files.folder.join(location),
+            storage,
+            path: root_folder(locator).join(location),
         })
+    }
+
+    fn let_reading_tree_go(&self, locator: &RootLocator) {
+        if let RootLocator::AndroidTree(tree) = locator {
+            self.reading_trees
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .retain(|(kept, _)| kept.uri() != tree.uri());
+        }
+    }
+
+    fn reading_tree(&self, tree: &AndroidTree) -> Option<Arc<dyn omnileaf_formats::Storage>> {
+        let mut kept = self
+            .reading_trees
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        if let Some((_, storage)) = kept.iter().find(|(kept, _)| kept == tree) {
+            return Some(Arc::clone(storage));
+        }
+        let storage = self.keep_tree.as_ref().or(self.open_tree.as_ref())?(tree);
+        kept.retain(|(kept, _)| kept.uri() != tree.uri());
+        kept.push((tree.clone(), Arc::clone(&storage)));
+        Some(storage)
     }
 
     fn files_of(&self, locator: &RootLocator) -> Option<RootFiles> {

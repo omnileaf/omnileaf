@@ -134,6 +134,30 @@ impl<R: Runtime> Documents for FolderAccess<R> {
             .run_mobile_plugin(DELETE_DOCUMENT, DocumentRequest::document(tree, document))
             .map_err(io_error)
     }
+
+    fn children_placed(
+        &self,
+        tree: &TreeUri,
+        folder: &DocumentId,
+    ) -> io::Result<(Vec<Document>, Option<Vec<String>>)> {
+        let listing: Listing = self
+            .0
+            .run_mobile_plugin(LIST_DOCUMENTS, DocumentRequest::placed(tree, folder))
+            .map_err(io_error)?;
+        Ok(listing.into_placed())
+    }
+
+    fn open_placed(
+        &self,
+        tree: &TreeUri,
+        document: &DocumentId,
+    ) -> io::Result<(File, Option<Vec<String>>)> {
+        let opened: OpenedDocument = self
+            .0
+            .run_mobile_plugin(OPEN_DOCUMENT, DocumentRequest::placed(tree, document))
+            .map_err(io_error)?;
+        opened.into_placed()
+    }
 }
 
 fn io_error(error: PluginInvokeError) -> io::Error {

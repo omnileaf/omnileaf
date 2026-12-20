@@ -9,7 +9,7 @@ use std::{
     io,
     path::{Path, PathBuf},
     sync::{
-        Arc, Mutex,
+        Arc, Mutex, Weak,
         atomic::{AtomicBool, AtomicU64, Ordering},
         mpsc,
     },
@@ -43,7 +43,12 @@ pub(crate) struct TreeOfFolder {
     is_lost: AtomicBool,
     held_open: Mutex<Option<HeldOpen>>,
     observe_open: Mutex<Option<oneshot::Sender<File>>>,
+    trees_made: AtomicU64,
+    kept: Mutex<Vec<Weak<KeptTree>>>,
 }
+
+/// A tree the library keeps for reading, which the test can see let go.
+pub(crate) struct KeptTree(Arc<TreeOfFolder>);
 
 struct HeldOpen {
     reached: oneshot::Sender<()>,
@@ -191,6 +196,8 @@ impl TreeOfFolder {
             is_lost: AtomicBool::new(false),
             held_open: Mutex::new(None),
             observe_open: Mutex::new(None),
+            trees_made: AtomicU64::new(0),
+            kept: Mutex::default(),
         })
     }
 
@@ -277,7 +284,29 @@ impl TreeOfFolder {
 
     pub(crate) fn opener(self: &Arc<Self>) -> OpenTree {
         let tree = Arc::clone(self);
-        Arc::new(move |_| Arc::clone(&tree) as Arc<dyn Storage>)
+        Arc::new(move |_| {
+            tree.trees_made.fetch_add(1, Ordering::SeqCst);
+            Arc::clone(&tree) as Arc<dyn Storage>
+        })
+    }
+
+    pub(crate) fn keeper(self: &Arc<Self>) -> OpenTree {
+        let tree = Arc::clone(self);
+        Arc::new(move |_| {
+            let kept = Arc::new(KeptTree(Arc::clone(&tree)));
+            tree.kept.lock().unwrap().push(Arc::downgrade(&kept));
+            kept as Arc<dyn Storage>
+        })
+    }
+
+    pub(crate) fn kept_trees(&self) -> (usize, usize) {
+        let kept = self.kept.lock().unwrap();
+        let alive = kept.iter().filter(|tree| tree.strong_count() > 0).count();
+        (kept.len(), alive)
+    }
+
+    pub(crate) fn take_trees_made(&self) -> u64 {
+        self.trees_made.swap(0, Ordering::SeqCst)
     }
 
     fn wait_to_open(&self) -> io::Result<()> {
@@ -342,5 +371,29 @@ impl Storage for TreeOfFolder {
             observe.send(opened.try_clone()?).unwrap();
         }
         Ok(opened)
+    }
+}
+
+impl fmt::Debug for KeptTree {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.debug_struct("KeptTree").finish_non_exhaustive()
+    }
+}
+
+impl Storage for KeptTree {
+    fn entries(&self, folder: &Path) -> io::Result<Vec<Entry>> {
+        self.0.entries(folder)
+    }
+
+    fn details(&self, path: &Path) -> io::Result<Details> {
+        self.0.details(path)
+    }
+
+    fn file_version(&self, path: &Path) -> io::Result<Option<FileVersion>> {
+        self.0.file_version(path)
+    }
+
+    fn open(&self, file: &Path) -> io::Result<File> {
+        self.0.open(file)
     }
 }
