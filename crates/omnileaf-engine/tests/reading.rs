@@ -1817,3 +1817,46 @@ async fn a_restore_says_whether_its_safety_copy_left_history_out() {
 
     assert_eq!(restored.history_left_out, None);
 }
+
+#[tokio::test]
+async fn a_restore_says_how_much_history_its_safety_copy_left_out() {
+    use omnileaf_engine::LibraryBackup;
+
+    const MOST_SESSIONS: u64 = 2_000_000;
+    const ADDED: u64 = 2_000_005;
+
+    let shelf = Shelf::with_two_books("backup-safety-copy-history-left-out").await;
+    let earlier = shelf
+        .library
+        .export_backup(backup_making(), Vec::new())
+        .await
+        .unwrap()
+        .out;
+    read_and_label(&shelf).await;
+    shelf.library.put_away().await.unwrap();
+    rusqlite::Connection::open(shelf.home.path().join(DATABASE_FILE))
+        .unwrap()
+        .execute(
+            "INSERT INTO reading_session
+                (book_id, started_at_ms, ended_at_ms, utc_offset_minutes, page, page_count, first_page, profile)
+            WITH RECURSIVE number(value) AS (SELECT 1 UNION ALL SELECT value + 1 FROM number WHERE value < ?1)
+            SELECT book_id, value, value, 0, page, page_count, first_page, profile
+            FROM reading_session, number WHERE id = 1",
+            [ADDED],
+        )
+        .unwrap();
+
+    let restored = shelf
+        .library
+        .restore_backup_keeping(
+            LibraryBackup::parse(&earlier).unwrap(),
+            backup_making(),
+            |copy| async move { Ok::<_, ()>(copy) },
+        )
+        .await
+        .unwrap();
+
+    let left_out = restored.history_left_out.unwrap();
+    assert_eq!(left_out.sessions, ADDED + 1 - MOST_SESSIONS);
+    assert!(left_out.kept_from_ms.is_some());
+}

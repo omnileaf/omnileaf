@@ -636,7 +636,9 @@ mod tests {
         .await
     }
 
-    fn parts(outcome: RestoreOutcome) -> (RecentId, Vec<FolderToLink>, Option<u64>) {
+    type Parts = (RecentId, Vec<FolderToLink>, Option<u64>, Option<i64>);
+
+    fn parts(outcome: RestoreOutcome) -> Parts {
         match outcome {
             RestoreOutcome::Restored {
                 safety_copy,
@@ -646,6 +648,7 @@ mod tests {
                 safety_copy,
                 folders_to_link,
                 history_left_out.and_then(|left_out| left_out.sessions),
+                history_left_out.and_then(|left_out| left_out.kept_from_ms),
             ),
             other => panic!("a committed restore must stay restored, not {other:?}"),
         }
@@ -653,14 +656,15 @@ mod tests {
 
     #[tokio::test]
     async fn a_committed_restore_tells_its_safety_copy_folders_and_history_left_out() {
-        let (copy, folders, sessions) = parts(outcome_with(true, true, Some(true)).await);
+        let (copy, folders, sessions, kept_from) =
+            parts(outcome_with(true, true, Some(true)).await);
 
         assert_eq!(
             copy.file,
             "omnileaf-before-restore-2026-12-20-1402.omnileaf-backup"
         );
         assert_eq!(folders, named(&["Manga"]));
-        assert_eq!(sessions, Some(12));
+        assert_eq!((sessions, kept_from), (Some(12), Some(5)));
     }
 
     #[tokio::test]
@@ -672,9 +676,9 @@ mod tests {
 
         assert_eq!(unremembered.1, named(&["Manga"]));
         assert_eq!(unfiltered.1, named(&["Comics", "Manga"]));
-        assert_eq!(uncounted.2, None);
-        assert_eq!(withheld.2, None);
-        for (copy, _, _) in [unremembered, unfiltered, uncounted, withheld] {
+        assert_eq!((uncounted.2, uncounted.3), (None, Some(5)));
+        assert_eq!((withheld.2, withheld.3), (None, Some(5)));
+        for (copy, _, _, _) in [unremembered, unfiltered, uncounted, withheld] {
             assert_eq!(
                 copy.file,
                 "omnileaf-before-restore-2026-12-20-1402.omnileaf-backup"
