@@ -23,6 +23,7 @@ unicode-normalization.workspace = true
 omnileaf-formats.workspace = true
 omnileaf-testkit.workspace = true
 proptest.workspace = true
+rusqlite = { workspace = true, features = ["trace"] }
 tokio = { workspace = true, features = ["macros", "rt"] }
 
 [lints]
