@@ -367,7 +367,11 @@ mod tests {
     #[cfg(unix)]
     use std::io::{Seek, SeekFrom};
 
-    use omnileaf_testkit::ScratchFolder;
+    use omnileaf_engine::{
+        BookId, Library, LibraryListing, ResourceRouter, RootLocator, SeriesBookListing,
+        SystemClock,
+    };
+    use omnileaf_testkit::{ScratchFolder, write_sample_library};
 
     use super::*;
 
@@ -924,6 +928,98 @@ mod tests {
         fixture.open_as_the_reader_does("Series/v1.cbz").unwrap();
 
         assert_eq!(fixture.places(), 0);
+    }
+
+    async fn first_two_books(library: &Library) -> [BookId; 2] {
+        let series = library
+            .series(LibraryListing::default(), None)
+            .await
+            .unwrap();
+        let books = library
+            .series_books(
+                series.series.first().unwrap().id,
+                SeriesBookListing::default(),
+                None,
+            )
+            .await
+            .unwrap();
+        let mut ids = books.books.iter().map(|book| book.id);
+        [ids.next().unwrap(), ids.next().unwrap()]
+    }
+
+    #[tokio::test]
+    async fn opens_each_book_from_its_own_file_after_a_rescan_of_two_that_swapped_names() {
+        let documents = FakeDocuments::new();
+        write_sample_library(documents.folder.path()).unwrap();
+        let (home, cache, copies) = (
+            ScratchFolder::new("swap-home"),
+            ScratchFolder::new("swap-cache"),
+            ScratchFolder::new("swap-copies"),
+        );
+        let (scanned, kept, scan_copies) = (
+            Arc::clone(&documents),
+            Arc::clone(&documents),
+            copies.path().to_path_buf(),
+        );
+        let kept_copies = scan_copies.clone();
+        let library = Library::open(home.path().to_path_buf(), SystemClock)
+            .await
+            .unwrap()
+            .reading_trees_with(Arc::new(move |tree: &AndroidTree| {
+                Arc::new(DocumentTree::new(
+                    Arc::clone(&scanned),
+                    tree,
+                    scan_copies.clone(),
+                ))
+            }))
+            .keeping_trees_with(Arc::new(move |tree: &AndroidTree| {
+                Arc::new(DocumentTree::kept(
+                    Arc::clone(&kept),
+                    tree,
+                    kept_copies.clone(),
+                ))
+            }));
+        let uri = TreeUri::parse("content://documents.test/tree/primary%3AComics".to_owned());
+        let tree = AndroidTree::new(uri.unwrap(), TREE_NAME.to_owned(), String::new()).unwrap();
+        library
+            .add_folder(RootLocator::AndroidTree(tree))
+            .await
+            .unwrap();
+        let router = ResourceRouter::open(cache.path()).unwrap();
+        let [first, next] = first_two_books(&library).await;
+        let [one, two] = {
+            let mut paths = Vec::new();
+            for book in [next, first] {
+                documents.opened.lock().unwrap().clear();
+                router.open_book(&library, book, Vec::new()).await.unwrap();
+                let opened = documents.opened.lock().unwrap()[0].clone();
+                let inside = opened.strip_prefix(documents.folder.path()).unwrap();
+                paths.push(inside.to_string_lossy().into_owned());
+            }
+            [paths[1].clone(), paths[0].clone()]
+        };
+
+        documents.rename(&one, "swapping");
+        documents.rename(&two, &one);
+        documents.rename("swapping", &two);
+        let folder = library.folders(None).await.unwrap().folders.remove(0);
+        library.rescan_folder(folder.id).await.unwrap();
+        documents.opened.lock().unwrap().clear();
+        let reopened = ScratchFolder::new("swap-cache-after");
+        ResourceRouter::open(reopened.path())
+            .unwrap()
+            .open_book(&library, first, Vec::new())
+            .await
+            .unwrap();
+
+        let now_named = library.book_file_name(first).await.unwrap().unwrap().name;
+        let opened = documents.opened.lock().unwrap().clone();
+        let read = opened.last().and_then(|path| path.file_name());
+        assert_eq!(
+            read.map(|name| name.to_string_lossy().into_owned()),
+            Some(now_named),
+            "{opened:?}"
+        );
     }
 
     #[test]
