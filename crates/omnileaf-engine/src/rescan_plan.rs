@@ -291,6 +291,9 @@ fn relative_to(folder: &Path, paths: &[PathBuf]) -> Vec<PathBuf> {
 }
 
 #[cfg(test)]
+mod identity_sequences;
+
+#[cfg(test)]
 mod tests {
     use omnileaf_db::{
         Config, Database,

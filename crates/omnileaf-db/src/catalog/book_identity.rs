@@ -261,6 +261,7 @@ struct OwnFile {
     tried: Option<Tried>,
     is_in_group: bool,
     is_unsettled: bool,
+    settled_digest: Option<ContentDigest>,
 }
 
 #[derive(Default)]
@@ -513,6 +514,7 @@ impl Evidence {
                     },
                     is_in_group: row.get("own_in_group")?,
                     is_unsettled: row.get("own_unsettled")?,
+                    settled_digest: stored_digest(row, "own_digest", kind)?,
                 })
             }
             None => None,
@@ -578,8 +580,14 @@ impl Evidence {
             }
             let joins_a_member = BookId::split(fingerprint, &content)
                 .is_ok_and(|split| group.members.contains(&split));
+            let was_version_one_s_content = asked.own.is_some_and(|own| {
+                own.book == v1
+                    && !own.is_unsettled
+                    && own.settled_digest.is_some()
+                    && own.settled_digest == group.known_content()
+            });
             let book = place(fingerprint, content, group, file, provisional, identities);
-            if is_v1_file && book != v1 && !joins_a_member {
+            if was_version_one_s_content && book != v1 && !joins_a_member {
                 identities.entry(file.root, &file.location).carries_state = true;
             }
             return book;
