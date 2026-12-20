@@ -913,7 +913,7 @@ mod tests {
     fn holds_any_of(written: &[u8], plain: &[u8]) -> bool {
         plain
             .chunks(CHUNK_BYTES)
-            .map(|chunk| &chunk[..chunk.len().min(24)])
+            .filter_map(|chunk| chunk.get(..24))
             .any(|needle| written.windows(needle.len()).any(|window| window == needle))
     }
 
