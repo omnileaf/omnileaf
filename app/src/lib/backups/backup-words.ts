@@ -1,0 +1,275 @@
+import type {
+  BackupHolds,
+  BackupStatus,
+  CopyFailure,
+  Every,
+  HistoryLeftOutShown,
+  Keep,
+  RecentBackup,
+  Refusal,
+} from "#lib/ipc/bindings.ts";
+import { m } from "#lib/paraglide/messages.js";
+import { placeStandIn } from "#lib/screenshot-mode/stand-ins.ts";
+
+import {
+  backupWhen,
+  type Clock,
+  daysBefore,
+  lastBackupSummary,
+  longDate,
+} from "./backup-dates.ts";
+
+const DAYS_BEFORE_ATTENTION = 3;
+
+export const EVERY_CHOICES: readonly Every[] = [
+  "sixHours",
+  "twelveHours",
+  "day",
+  "week",
+];
+
+export const KEEP_CHOICES: readonly Keep[] = [
+  "three",
+  "seven",
+  "fourteen",
+  "thirty",
+];
+
+const EVERY_NAMES = {
+  sixHours: m.backups_every_six_hours,
+  twelveHours: m.backups_every_twelve_hours,
+  day: m.backups_every_day,
+  week: m.backups_every_week,
+} satisfies Record<Every, () => string>;
+
+const KEPT_COUNTS = {
+  three: 3,
+  seven: 7,
+  fourteen: 14,
+  thirty: 30,
+} satisfies Record<Keep, number>;
+
+export function everyName(every: Every): string {
+  return EVERY_NAMES[every]();
+}
+
+export function keepName(keep: Keep): string {
+  return m.backups_keep_last({ count: KEPT_COUNTS[keep] });
+}
+
+/** The home folder's Backups folder as the page names it, each part a stand-in under Screenshot mode. */
+export function homeBackupsPlace(home: string, usesStandIns: boolean): string {
+  const place = m.backups_home_place({ home });
+  return usesStandIns ? placeStandIn(place) : place;
+}
+
+export interface BackupsSummary {
+  readonly text: string;
+  readonly isStopped: boolean;
+}
+
+export type BackupsAttention =
+  | { readonly kind: "folder" }
+  | { readonly kind: "missed"; readonly days: number };
+
+/** Backups that are on but have failed, or found no folder, for three days in a row ask for attention. */
+export function backupsAttention(
+  status: BackupStatus,
+  now: number,
+): BackupsAttention | undefined {
+  if (!status.settings.on) {
+    return undefined;
+  }
+  const { folderProblem, failure, late, lastBackup } = status;
+  if (
+    folderProblem !== null &&
+    daysBefore(folderProblem.sinceMs, now) >= DAYS_BEFORE_ATTENTION
+  ) {
+    return { kind: "folder" };
+  }
+  if ((failure !== null || late) && lastBackup !== null) {
+    const days = daysBefore(lastBackup.atMs, now);
+    return days >= DAYS_BEFORE_ATTENTION ? { kind: "missed", days } : undefined;
+  }
+  return undefined;
+}
+
+export function backupsSummary(
+  status: BackupStatus,
+  clock: Clock,
+): BackupsSummary {
+  if (!status.settings.on) {
+    return { text: m.backups_summary_off(), isStopped: false };
+  }
+  if (
+    status.folderProblem !== null ||
+    status.failure !== null ||
+    backupsAttention(status, clock.now) !== undefined
+  ) {
+    return { text: m.backups_stopped(), isStopped: true };
+  }
+  return status.lastBackup === null
+    ? { text: m.backups_summary_none(), isStopped: false }
+    : {
+        text: lastBackupSummary(status.lastBackup.atMs, clock),
+        isStopped: false,
+      };
+}
+
+export type Tone = "plain" | "warning" | "danger";
+
+export type LineAction = "chooseFolderAgain" | "chooseFolder";
+
+export interface StatusWords {
+  readonly value: string;
+  readonly valueTone: Tone;
+  readonly line: string;
+  readonly lineTone: Tone;
+  readonly lineAction: LineAction | undefined;
+  readonly isLate: boolean;
+  readonly leftOut: string | undefined;
+}
+
+export function leftOutWords(left: HistoryLeftOutShown): string {
+  if (left.keptFromMs === null) {
+    return m.backups_left_out_oldest();
+  }
+  const date = longDate(left.keptFromMs);
+  return left.sessions === null
+    ? m.backups_left_out_before({ date })
+    : m.backups_left_out_sessions_before({ count: left.sessions, date });
+}
+
+export function undoLosesWords(left: HistoryLeftOutShown): string {
+  return left.keptFromMs === null
+    ? m.backups_undo_loses_oldest()
+    : m.backups_undo_loses_before({ date: longDate(left.keptFromMs) });
+}
+
+/** Backups go inside the app while the record says the last one went there and no folder problem explains why. */
+export function goesInsideApp(status: BackupStatus): boolean {
+  return (
+    status.folderProblem === null && status.lastBackup?.place === "insideApp"
+  );
+}
+
+export function statusWords(
+  status: BackupStatus,
+  homePlace: string,
+  clock: Clock,
+): StatusWords {
+  const { lastBackup, failure, folderProblem, late } = status;
+  const isLate = status.settings.on && late && lastBackup !== null;
+  const value =
+    lastBackup === null
+      ? m.backups_none_yet()
+      : isLate && daysBefore(lastBackup.atMs, clock.now) > 0
+        ? m.backups_days_ago({ count: daysBefore(lastBackup.atMs, clock.now) })
+        : backupWhen(lastBackup.atMs, clock);
+  const leftOut =
+    status.historyLeftOut === null
+      ? undefined
+      : leftOutWords(status.historyLeftOut);
+  const words = {
+    value,
+    valueTone: isLate ? "warning" : "plain",
+    isLate,
+    leftOut,
+  } as const;
+  if (folderProblem !== null) {
+    return {
+      ...words,
+      line: m.backups_couldnt_save_to({ place: homePlace }),
+      lineTone: "danger",
+      lineAction:
+        folderProblem.kind === "unreachable"
+          ? "chooseFolderAgain"
+          : "chooseFolder",
+    };
+  }
+  if (failure !== null) {
+    return {
+      ...words,
+      line:
+        failure.kind === "outOfSpace"
+          ? m.backups_out_of_space()
+          : m.backups_failed_on({ when: backupWhen(failure.atMs, clock) }),
+      lineTone: "danger",
+      lineAction: undefined,
+    };
+  }
+  return {
+    ...words,
+    line: goesInsideApp(status) ? m.backups_inside_app() : homePlace,
+    lineTone: "plain",
+    lineAction: undefined,
+  };
+}
+
+export function recentTitle(backup: RecentBackup, clock: Clock): string {
+  return backupWhen(backup.atMs, clock);
+}
+
+export function recentDetail(backup: RecentBackup): string {
+  return backup.kind === "beforeRestoring"
+    ? m.backups_before_restoring()
+    : backup.device;
+}
+
+export function holdsWords(holds: BackupHolds | null): string {
+  if (holds === null) {
+    return m.backups_holds_uncounted();
+  }
+  return m.backups_holds_counts({
+    books: m.backups_holds_books({ count: holds.books }),
+    bookmarks: m.backups_holds_bookmarks({ count: holds.bookmarks }),
+    categories: m.backups_holds_categories({ count: holds.categories }),
+    tags: m.backups_holds_tags({ count: holds.tags }),
+  });
+}
+
+const REFUSALS = {
+  notABackup: m.backups_not_a_backup,
+  damaged: m.backups_damaged,
+  fromNewerApp: m.backups_from_newer,
+  needsMoreMemory: m.backups_open_memory,
+  unreadable: m.backups_unreadable,
+} satisfies Record<Refusal, () => string>;
+
+export function refusalWords(refusal: Refusal): string {
+  return REFUSALS[refusal]();
+}
+
+const COPY_FAILURES = {
+  unwritable: m.backups_copy_failed,
+  needsMoreMemory: m.backups_copy_memory,
+  tooLarge: m.backups_copy_too_large,
+  passwordEmpty: m.backups_copy_failed,
+  passwordTooLong: m.backups_password_too_long,
+} satisfies Record<CopyFailure, () => string>;
+
+export function copyFailureWords(failure: CopyFailure): string {
+  return COPY_FAILURES[failure]();
+}
+
+/** Where Android says a copy was saved, as "Drive › Backups", with stand-ins under Screenshot mode, or undefined when it tells nothing. */
+export function savedPlace(
+  provider: string | null,
+  folder: string | null,
+  usesStandIns: boolean,
+): string | undefined {
+  const parts = [provider, folder].filter(
+    (part): part is string => part !== null && part !== "",
+  );
+  if (parts.length === 0) {
+    return undefined;
+  }
+  const place = parts.join(" › ");
+  return usesStandIns ? placeStandIn(place) : place;
+}
+
+export function savedWords(place: string | undefined): string {
+  return place === undefined
+    ? m.backups_saved()
+    : m.backups_saved_to({ place });
+}

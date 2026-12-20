@@ -3638,5 +3638,195 @@
   "undo_failed": "⟦Çöûļðñ’ţ ûñðö. Ţŕý áĝáíñ.··········⟧",
   "sheet_close": "⟦Çļöšé··⟧",
   "sheet_collapse": "⟦Çöļļáþšé····⟧",
-  "sheet_expand": "⟦Éẋþáñð···⟧"
+  "sheet_expand": "⟦Éẋþáñð···⟧",
+  "backups_title": "⟦Ɓáçķûþš···⟧",
+  "backups_summary_today": "⟦Ļášţ ƀáçķûþ ţöðáý, {time}··········⟧",
+  "backups_summary_yesterday": "⟦Ļášţ ƀáçķûþ ýéšţéŕðáý, {time}············⟧",
+  "backups_summary_on": "⟦Ļášţ ƀáçķûþ {when}········⟧",
+  "backups_summary_none": "⟦Ñö ƀáçķûþ ýéţ······⟧",
+  "backups_summary_off": "⟦Ɓáçķûþš áŕé öƒƒ······⟧",
+  "backups_stopped": "⟦Ɓáçķûþš šţöþþéð······⟧",
+  "backups_today_at": "⟦Ţöðáý, {time}······⟧",
+  "backups_yesterday_at": "⟦Ýéšţéŕðáý, {time}·······⟧",
+  "backups_day_at": "⟦{day}, {time}······⟧",
+  "backups_days_ago": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural",
+        "local formattedCount = count: number"
+      ],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "⟦{formattedCount} ðáý áĝö··········⟧",
+        "countPlural=other": "⟦{formattedCount} ðáýš áĝö··········⟧"
+      }
+    }
+  ],
+  "backups_last_backup": "⟦Ļášţ ƀáçķûþ·····⟧",
+  "backups_none_yet": "⟦Ñöñé ýéţ····⟧",
+  "backups_home_place": "⟦{home} › Ɓáçķûþš·······⟧",
+  "backups_inside_app": "⟦Íñšíðé ţĥé áþþ······⟧",
+  "backups_couldnt_save_to": "⟦Çöûļðñ’ţ šáṽé ţö {place}··········⟧",
+  "backups_choose_folder_again": "⟦Çĥööšé ţĥé ƒöļðéŕ áĝáíñ··········⟧",
+  "backups_choose_folder": "⟦Çĥööšé á ƒöļðéŕ······⟧",
+  "backups_erased_with_app": "⟦Éŕášéð ŵíţĥ ţĥé áþþ.········⟧",
+  "backups_late": "⟦Áñðŕöíð ðíðñ’ţ ŕûñ ţĥé ļášţ ƀáçķûþš.···············⟧",
+  "backups_battery_settings": "⟦Ɓáţţéŕý šéţţíñĝš·······⟧",
+  "backups_out_of_space": "⟦Çöûļðñ’ţ ƀáçķ ûþ. Ţĥíš þĥöñé íš öûţ öƒ šþáçé.··················⟧",
+  "backups_failed_on": "⟦Çöûļðñ’ţ ƀáçķ ûþ öñ {when}···········⟧",
+  "backups_left_out_before": "⟦Ţĥé ļášţ ƀáçķûþ ļéƒţ öûţ ŕéáðíñĝ ƒŕöɱ ƀéƒöŕé {date}.·····················⟧",
+  "backups_left_out_oldest": "⟦Ţĥé ļášţ ƀáçķûþ ļéƒţ öûţ ţĥé öļðéšţ ŕéáðíñĝ.··················⟧",
+  "backups_left_out_sessions_before": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural",
+        "local formattedCount = count: number"
+      ],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "⟦Ţĥé ļášţ ƀáçķûþ ļéƒţ öûţ {formattedCount} ŕéáðíñĝ šéššíöñ ƒŕöɱ ƀéƒöŕé {date}.·······························⟧",
+        "countPlural=other": "⟦Ţĥé ļášţ ƀáçķûþ ļéƒţ öûţ {formattedCount} ŕéáðíñĝ šéššíöñš ƒŕöɱ ƀéƒöŕé {date}.································⟧"
+      }
+    }
+  ],
+  "backups_back_up_now": "⟦Ɓáçķ ûþ ñöŵ·····⟧",
+  "backups_backing_up": "⟦Ɓáçķíñĝ ûþ…·····⟧",
+  "backups_restore": "⟦Ŕéšţöŕé…····⟧",
+  "backups_automatic": "⟦Áûţöɱáţíç····⟧",
+  "backups_automatic_switch": "⟦Áûţöɱáţíç ƀáçķûþš·······⟧",
+  "backups_how_often": "⟦Ĥöŵ öƒţéñ····⟧",
+  "backups_every_six_hours": "⟦Éṽéŕý 6 ĥöûŕš······⟧",
+  "backups_every_twelve_hours": "⟦Éṽéŕý 12 ĥöûŕš······⟧",
+  "backups_every_day": "⟦Éṽéŕý ðáý····⟧",
+  "backups_every_week": "⟦Éṽéŕý ŵééķ····⟧",
+  "backups_keep": "⟦Ķééþ··⟧",
+  "backups_keep_last": "⟦Ļášţ {count}·····⟧",
+  "backups_folder": "⟦Ƒöļðéŕ···⟧",
+  "backups_recent": "⟦Ŕéçéñţ···⟧",
+  "backups_before_restoring": "⟦Ɓéƒöŕé ŕéšţöŕíñĝ·······⟧",
+  "backups_save_copy": "⟦Šáṽé á çöþý…·····⟧",
+  "backups_footer": "⟦Ĥöļðš ýöûŕ þŕöĝŕéšš, ƀööķɱáŕķš, ĥíšţöŕý, çáţéĝöŕíéš, ţáĝš, šéŕíéš éðíţš, Ļíƀŕáŕý šéţţíñĝš áñð ƒöļðéŕ ñáɱéš. Ñöţ ýöûŕ ƀööķš.··················································⟧",
+  "backups_backed_up": "⟦Ɓáçķéð ûþ····⟧",
+  "backups_backup_failed": "⟦Çöûļðñ’ţ ƀáçķ ûþ. Ñöţĥíñĝ ŵáš šáṽéð.···············⟧",
+  "backups_nothing_to_back_up": "⟦Ñöţĥíñĝ ţö ƀáçķ ûþ ýéţ.··········⟧",
+  "backups_try_again": "⟦Ţŕý áĝáíñ····⟧",
+  "backups_copy_title": "⟦Šáṽé á çöþý·····⟧",
+  "backups_copy_password": "⟦Þáššŵöŕð (öþţíöñáļ)········⟧",
+  "backups_copy_confirm": "⟦Çöñƒíŕɱ þáššŵöŕð·······⟧",
+  "backups_copy_note": "⟦Ýöû’ļļ ñééð íţ ţö ŕéšţöŕé. Íţ çáñ’ţ ƀé ŕéçöṽéŕéð.····················⟧",
+  "backups_copy_mismatch": "⟦Þáššŵöŕðš ðöñ’ţ ɱáţçĥ.·········⟧",
+  "backups_copy_save": "⟦Šáṽé…··⟧",
+  "backups_copy_saving": "⟦Šáṽíñĝ…···⟧",
+  "backups_show_password": "⟦Šĥöŵ ţĥé þáššŵöŕð·······⟧",
+  "backups_saved_to": "⟦Šáṽéð ţö {place}·······⟧",
+  "backups_saved": "⟦Šáṽéð··⟧",
+  "backups_copy_failed": "⟦Çöûļðñ’ţ šáṽé ţĥé çöþý.··········⟧",
+  "backups_copy_memory": "⟦Çöûļðñ’ţ šáṽé ţĥé çöþý. Ţĥíš þĥöñé ðöéšñ’ţ ĥáṽé éñöûĝĥ ƒŕéé ɱéɱöŕý.···························⟧",
+  "backups_copy_too_large": "⟦Çöûļðñ’ţ šáṽé ţĥé çöþý. Ţĥé ļíƀŕáŕý íš ţöö ļáŕĝé ƒöŕ öñé ƀáçķûþ.··························⟧",
+  "backups_password_too_long": "⟦Ţĥáţ þáššŵöŕð íš ţöö ļöñĝ.···········⟧",
+  "backups_not_a_backup": "⟦Ţĥáţ ƒíļé íšñ’ţ áñ Öɱñíļéáƒ ƀáçķûþ.··············⟧",
+  "backups_damaged": "⟦Ţĥíš ƀáçķûþ íš ðáɱáĝéð áñð çáñ’ţ ƀé ŕéáð.·················⟧",
+  "backups_from_newer": "⟦Ţĥíš ƀáçķûþ íš ƒŕöɱ á ñéŵéŕ Öɱñíļéáƒ. Ûþðáţé ţĥé áþþ, ţĥéñ ţŕý áĝáíñ.····························⟧",
+  "backups_open_memory": "⟦Ţĥíš þĥöñé ðöéšñ’ţ ĥáṽé éñöûĝĥ ƒŕéé ɱéɱöŕý ţö öþéñ ţĥíš ƀáçķûþ.··························⟧",
+  "backups_unreadable": "⟦Çöûļðñ’ţ ŕéáð ţĥáţ ƀáçķûþ.···········⟧",
+  "backups_password_title": "⟦Ţĥíš ƀáçķûþ ĥáš á þáššŵöŕð···········⟧",
+  "backups_password": "⟦Þáššŵöŕð····⟧",
+  "backups_open": "⟦Öþéñ··⟧",
+  "backups_wrong_password": "⟦Ţĥáţ þáššŵöŕð ðöéšñ’ţ öþéñ ţĥíš ƀáçķûþ.················⟧",
+  "backups_preview_title": "⟦Ŕéšţöŕé ţĥíš ƀáçķûþ?········⟧",
+  "backups_made": "⟦Ṁáðé··⟧",
+  "backups_holds": "⟦Ĥöļðš··⟧",
+  "backups_made_on": "⟦{date} · {device}·······⟧",
+  "backups_holds_books": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural",
+        "local formattedCount = count: number"
+      ],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "⟦Þŕöĝŕéšš ƒöŕ {formattedCount} ƀööķ··············⟧",
+        "countPlural=other": "⟦Þŕöĝŕéšš ƒöŕ {formattedCount} ƀööķš··············⟧"
+      }
+    }
+  ],
+  "backups_holds_bookmarks": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural",
+        "local formattedCount = count: number"
+      ],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "⟦{formattedCount} ƀööķɱáŕķ··········⟧",
+        "countPlural=other": "⟦{formattedCount} ƀööķɱáŕķš···········⟧"
+      }
+    }
+  ],
+  "backups_holds_categories": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural",
+        "local formattedCount = count: number"
+      ],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "⟦{formattedCount} çáţéĝöŕý··········⟧",
+        "countPlural=other": "⟦{formattedCount} çáţéĝöŕíéš···········⟧"
+      }
+    }
+  ],
+  "backups_holds_tags": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural",
+        "local formattedCount = count: number"
+      ],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "⟦{formattedCount} ţáĝ········⟧",
+        "countPlural=other": "⟦{formattedCount} ţáĝš·········⟧"
+      }
+    }
+  ],
+  "backups_holds_counts": "⟦{books} · {bookmarks} · {categories} · {tags}··················⟧",
+  "backups_holds_uncounted": "⟦Þŕöĝŕéšš, ƀööķɱáŕķš, ĥíšţöŕý, çáţéĝöŕíéš áñð ţáĝš····················⟧",
+  "backups_preview_body": "⟦Ţĥíš ŕéþļáçéš ýöûŕ þŕöĝŕéšš, ƀööķɱáŕķš, ĥíšţöŕý, çáţéĝöŕíéš, ţáĝš, šéŕíéš éðíţš áñð Ļíƀŕáŕý šéţţíñĝš öñ ţĥíš þĥöñé.··············································⟧",
+  "backups_read_since": "⟦Ýöû’ṽé ŕéáð šíñçé ţĥéñ. Ţĥáţ ŕéáðíñĝ ŵíļļ ƀé ļöšţ.····················⟧",
+  "backups_restore_confirm": "⟦Ŕéšţöŕé···⟧",
+  "backups_restoring": "⟦Ŕéšţöŕíñĝ…····⟧",
+  "backups_restored": "⟦Ļíƀŕáŕý ŕéšţöŕéð·······⟧",
+  "backups_undo_loses_before": "⟦Ûñðö ŵöñ’ţ ƀŕíñĝ ƀáçķ ŕéáðíñĝ ƒŕöɱ ƀéƒöŕé {date}.····················⟧",
+  "backups_undo_loses_oldest": "⟦Ûñðö ŵöñ’ţ ƀŕíñĝ ƀáçķ ţĥé öļðéšţ ŕéáðíñĝ.·················⟧",
+  "backups_restore_undone": "⟦Ŕéšţöŕé ûñðöñé······⟧",
+  "backups_undo_failed": "⟦Çöûļðñ’ţ ûñðö. Ýöûŕ éáŕļíéŕ ļíƀŕáŕý íš íñ Ŕéçéñţ áš Ɓéƒöŕé ŕéšţöŕíñĝ.····························⟧",
+  "backups_restore_failed": "⟦Çöûļðñ’ţ ŕéšţöŕé. Ñöţĥíñĝ çĥáñĝéð.··············⟧",
+  "backups_book_open": "⟦Çļöšé ţĥé ƀööķ ýöû’ŕé ŕéáðíñĝ, ţĥéñ ŕéšţöŕé.··················⟧",
+  "backups_link_title": "⟦Ļíñķ ýöûŕ ƒöļðéŕš ţö ƀŕíñĝ ţĥé ƀööķš ƀáçķ·················⟧",
+  "backups_link_body": "⟦Þŕöĝŕéšš ŕéţûŕñš áš éáçĥ ƀööķ íš ƒöûñð.················⟧",
+  "backups_link_was": "⟦ŵáš {place}·····⟧",
+  "backups_link": "⟦Ļíñķ··⟧",
+  "backups_link_folder": "⟦Ļíñķ {name}·····⟧",
+  "backups_not_now": "⟦Ñöţ ñöŵ···⟧",
+  "backups_attention_folder": "⟦Öɱñíļéáƒ çáñ’ţ šáṽé ţö {place}.·············⟧",
+  "backups_attention_days": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural",
+        "local formattedCount = count: number"
+      ],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "⟦Ţĥé ļášţ ƀáçķûþ ŵáš {formattedCount} ðáý áĝö.··················⟧",
+        "countPlural=other": "⟦Ţĥé ļášţ ƀáçķûþ ŵáš {formattedCount} ðáýš áĝö.···················⟧"
+      }
+    }
+  ]
 }

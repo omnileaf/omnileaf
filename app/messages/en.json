@@ -3639,5 +3639,195 @@
   "undo_failed": "Couldn’t undo. Try again.",
   "sheet_close": "Close",
   "sheet_collapse": "Collapse",
-  "sheet_expand": "Expand"
+  "sheet_expand": "Expand",
+  "backups_title": "Backups",
+  "backups_summary_today": "Last backup today, {time}",
+  "backups_summary_yesterday": "Last backup yesterday, {time}",
+  "backups_summary_on": "Last backup {when}",
+  "backups_summary_none": "No backup yet",
+  "backups_summary_off": "Backups are off",
+  "backups_stopped": "Backups stopped",
+  "backups_today_at": "Today, {time}",
+  "backups_yesterday_at": "Yesterday, {time}",
+  "backups_day_at": "{day}, {time}",
+  "backups_days_ago": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural",
+        "local formattedCount = count: number"
+      ],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "{formattedCount} day ago",
+        "countPlural=other": "{formattedCount} days ago"
+      }
+    }
+  ],
+  "backups_last_backup": "Last backup",
+  "backups_none_yet": "None yet",
+  "backups_home_place": "{home} › Backups",
+  "backups_inside_app": "Inside the app",
+  "backups_couldnt_save_to": "Couldn’t save to {place}",
+  "backups_choose_folder_again": "Choose the folder again",
+  "backups_choose_folder": "Choose a folder",
+  "backups_erased_with_app": "Erased with the app.",
+  "backups_late": "Android didn’t run the last backups.",
+  "backups_battery_settings": "Battery settings",
+  "backups_out_of_space": "Couldn’t back up. This phone is out of space.",
+  "backups_failed_on": "Couldn’t back up on {when}",
+  "backups_left_out_before": "The last backup left out reading from before {date}.",
+  "backups_left_out_oldest": "The last backup left out the oldest reading.",
+  "backups_left_out_sessions_before": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural",
+        "local formattedCount = count: number"
+      ],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "The last backup left out {formattedCount} reading session from before {date}.",
+        "countPlural=other": "The last backup left out {formattedCount} reading sessions from before {date}."
+      }
+    }
+  ],
+  "backups_back_up_now": "Back up now",
+  "backups_backing_up": "Backing up…",
+  "backups_restore": "Restore…",
+  "backups_automatic": "Automatic",
+  "backups_automatic_switch": "Automatic backups",
+  "backups_how_often": "How often",
+  "backups_every_six_hours": "Every 6 hours",
+  "backups_every_twelve_hours": "Every 12 hours",
+  "backups_every_day": "Every day",
+  "backups_every_week": "Every week",
+  "backups_keep": "Keep",
+  "backups_keep_last": "Last {count}",
+  "backups_folder": "Folder",
+  "backups_recent": "Recent",
+  "backups_before_restoring": "Before restoring",
+  "backups_save_copy": "Save a copy…",
+  "backups_footer": "Holds your progress, bookmarks, history, categories, tags, series edits, Library settings and folder names. Not your books.",
+  "backups_backed_up": "Backed up",
+  "backups_backup_failed": "Couldn’t back up. Nothing was saved.",
+  "backups_nothing_to_back_up": "Nothing to back up yet.",
+  "backups_try_again": "Try again",
+  "backups_copy_title": "Save a copy",
+  "backups_copy_password": "Password (optional)",
+  "backups_copy_confirm": "Confirm password",
+  "backups_copy_note": "You’ll need it to restore. It can’t be recovered.",
+  "backups_copy_mismatch": "Passwords don’t match.",
+  "backups_copy_save": "Save…",
+  "backups_copy_saving": "Saving…",
+  "backups_show_password": "Show the password",
+  "backups_saved_to": "Saved to {place}",
+  "backups_saved": "Saved",
+  "backups_copy_failed": "Couldn’t save the copy.",
+  "backups_copy_memory": "Couldn’t save the copy. This phone doesn’t have enough free memory.",
+  "backups_copy_too_large": "Couldn’t save the copy. The library is too large for one backup.",
+  "backups_password_too_long": "That password is too long.",
+  "backups_not_a_backup": "That file isn’t an Omnileaf backup.",
+  "backups_damaged": "This backup is damaged and can’t be read.",
+  "backups_from_newer": "This backup is from a newer Omnileaf. Update the app, then try again.",
+  "backups_open_memory": "This phone doesn’t have enough free memory to open this backup.",
+  "backups_unreadable": "Couldn’t read that backup.",
+  "backups_password_title": "This backup has a password",
+  "backups_password": "Password",
+  "backups_open": "Open",
+  "backups_wrong_password": "That password doesn’t open this backup.",
+  "backups_preview_title": "Restore this backup?",
+  "backups_made": "Made",
+  "backups_holds": "Holds",
+  "backups_made_on": "{date} · {device}",
+  "backups_holds_books": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural",
+        "local formattedCount = count: number"
+      ],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "Progress for {formattedCount} book",
+        "countPlural=other": "Progress for {formattedCount} books"
+      }
+    }
+  ],
+  "backups_holds_bookmarks": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural",
+        "local formattedCount = count: number"
+      ],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "{formattedCount} bookmark",
+        "countPlural=other": "{formattedCount} bookmarks"
+      }
+    }
+  ],
+  "backups_holds_categories": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural",
+        "local formattedCount = count: number"
+      ],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "{formattedCount} category",
+        "countPlural=other": "{formattedCount} categories"
+      }
+    }
+  ],
+  "backups_holds_tags": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural",
+        "local formattedCount = count: number"
+      ],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "{formattedCount} tag",
+        "countPlural=other": "{formattedCount} tags"
+      }
+    }
+  ],
+  "backups_holds_counts": "{books} · {bookmarks} · {categories} · {tags}",
+  "backups_holds_uncounted": "Progress, bookmarks, history, categories and tags",
+  "backups_preview_body": "This replaces your progress, bookmarks, history, categories, tags, series edits and Library settings on this phone.",
+  "backups_read_since": "You’ve read since then. That reading will be lost.",
+  "backups_restore_confirm": "Restore",
+  "backups_restoring": "Restoring…",
+  "backups_restored": "Library restored",
+  "backups_undo_loses_before": "Undo won’t bring back reading from before {date}.",
+  "backups_undo_loses_oldest": "Undo won’t bring back the oldest reading.",
+  "backups_restore_undone": "Restore undone",
+  "backups_undo_failed": "Couldn’t undo. Your earlier library is in Recent as Before restoring.",
+  "backups_restore_failed": "Couldn’t restore. Nothing changed.",
+  "backups_book_open": "Close the book you’re reading, then restore.",
+  "backups_link_title": "Link your folders to bring the books back",
+  "backups_link_body": "Progress returns as each book is found.",
+  "backups_link_was": "was {place}",
+  "backups_link": "Link",
+  "backups_link_folder": "Link {name}",
+  "backups_not_now": "Not now",
+  "backups_attention_folder": "Omnileaf can’t save to {place}.",
+  "backups_attention_days": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural",
+        "local formattedCount = count: number"
+      ],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "The last backup was {formattedCount} day ago.",
+        "countPlural=other": "The last backup was {formattedCount} days ago."
+      }
+    }
+  ]
 }
