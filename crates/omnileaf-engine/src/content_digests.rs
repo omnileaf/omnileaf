@@ -23,6 +23,7 @@ type Digests = BTreeMap<(RootId, PathBuf), Result<ContentDigest, DigestFailure>>
 pub(crate) struct DigestPlaces {
     open: BTreeMap<RootId, (Arc<dyn Storage>, PathBuf)>,
     open_root: OpenRoot,
+    gone: Arc<BTreeSet<(RootId, PathBuf)>>,
 }
 
 impl DigestPlaces {
@@ -30,7 +31,19 @@ impl DigestPlaces {
         Self {
             open: BTreeMap::new(),
             open_root,
+            gone: Arc::default(),
         }
+    }
+
+    /// A file the scan found gone still holds its book until the scan ends, so a file moved there is filed as before without digesting either.
+    #[must_use]
+    pub(crate) fn without(mut self, root: RootId, gone: &[PathBuf]) -> Self {
+        self.gone = Arc::new(
+            gone.iter()
+                .map(|location| (root, location.clone()))
+                .collect(),
+        );
+        self
     }
 
     #[must_use]
@@ -93,11 +106,15 @@ pub(crate) async fn identify(
     let mut known: Arc<Digests> = Arc::default();
     loop {
         let (asking, answers) = (Arc::clone(&files), Arc::clone(&known));
+        let gone = Arc::clone(&places.gone);
         let (identities, asked) = database
             .read(move |connection| {
                 let mut asked = BTreeSet::new();
                 let identities = identify_books(connection, &asking, |root, location: &Path| {
                     let key = (root, location.to_path_buf());
+                    if gone.contains(&key) {
+                        return Err(DigestFailure::NotAsked);
+                    }
                     answers.get(&key).copied().unwrap_or_else(|| {
                         asked.insert(key);
                         Err(DigestFailure::NotAsked)

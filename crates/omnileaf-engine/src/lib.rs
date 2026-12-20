@@ -94,6 +94,7 @@ mod series_naming;
 mod series_numbering;
 mod series_overview;
 mod series_volume;
+mod settling;
 mod side_borders;
 mod skipped_types;
 mod stand_ins;

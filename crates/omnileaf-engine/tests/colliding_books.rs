@@ -27,6 +27,7 @@ const READ_TO: u32 = 1;
 const READ_TO_SHOWN: u32 = 2;
 const BOOKMARKED: u32 = 1;
 const TRUE_COPIES: usize = 40;
+const LOCAL_HEADER: [u8; 4] = *b"PK\x03\x04";
 
 enum Place {
     Disk(ScratchFolder),
@@ -47,6 +48,20 @@ fn write_book(folder: &Path, series: &str, content: usize) -> PathBuf {
     let books = colliding_books(Compression::Stored).unwrap();
     fs::write(&path, &books[content]).unwrap();
     path
+}
+
+/// Breaks the local header of the archive's second page, which a scan never reads but a digest of the pages does.
+fn damage_a_page(path: &Path) {
+    let mut bytes = fs::read(path).unwrap();
+    let second = bytes
+        .windows(LOCAL_HEADER.len())
+        .enumerate()
+        .filter(|(_, window)| *window == LOCAL_HEADER)
+        .nth(1)
+        .unwrap()
+        .0;
+    bytes[second + 3] ^= 0xFF;
+    fs::write(path, &bytes).unwrap();
 }
 
 impl Shelf {
@@ -347,4 +362,69 @@ async fn keeps_forty_true_copies_one_book_with_forty_files() {
     assert_eq!((scan.series, scan.books), (1, 1));
     assert_eq!(shelf.library.folder_book_count(folder).await.unwrap(), 1);
     assert_eq!(shelf.duplicates().await, [FIRST]);
+}
+
+#[tokio::test]
+async fn settles_a_newcomer_into_its_own_book_once_its_holder_s_folder_comes_back() {
+    let shelf = Shelf::on_disk("colliding-unplugged").await;
+    shelf.write(FIRST, 0);
+    shelf.add().await;
+    let holder_folder = shelf.linked().await;
+    let holder = shelf.book_in(FIRST).await;
+    shelf.read_to(holder, READ_TO).await;
+    let other = ScratchFolder::new("colliding-unplugged-other");
+    write_book(other.path(), SECOND, 1);
+    let unplugged = shelf.folder().with_extension("unplugged");
+    fs::rename(shelf.folder(), &unplugged).unwrap();
+
+    let scan = shelf
+        .library
+        .add_folder(other.path().to_path_buf())
+        .await
+        .unwrap();
+
+    assert_eq!(scan.books, 1);
+    assert_eq!(shelf.shelved().await, [(FIRST.to_owned(), vec![holder])]);
+    fs::rename(&unplugged, shelf.folder()).unwrap();
+
+    shelf.library.rescan_folder(holder_folder).await.unwrap();
+
+    let newcomer = shelf.book_in(SECOND).await;
+    assert_ne!(newcomer, holder);
+    assert_eq!(
+        shelf.shelved().await,
+        [
+            (FIRST.to_owned(), vec![holder]),
+            (SECOND.to_owned(), vec![newcomer])
+        ]
+    );
+    assert_eq!(
+        shelf.reading(holder).await,
+        Some(BookReading::Started {
+            page: Some(READ_TO_SHOWN)
+        })
+    );
+    assert_eq!(shelf.reading(newcomer).await, Some(BookReading::NotStarted));
+    assert_eq!(
+        shelf.first_page(newcomer).await,
+        colliding_covers().unwrap()[1]
+    );
+}
+
+#[tokio::test]
+async fn keeps_a_damaged_newcomer_with_the_book_it_matches_and_reads_it_once() {
+    let shelf = Shelf::on_disk("colliding-damaged").await;
+    shelf.write(FIRST, 0);
+    damage_a_page(&shelf.write(SECOND, 1));
+
+    let scan = shelf.add().await;
+    shelf.rescan().await;
+
+    let holder = shelf.book_in(FIRST).await;
+    assert_eq!(scan.books, 1);
+    assert_eq!(shelf.shelved().await, [(FIRST.to_owned(), vec![holder])]);
+    assert_eq!(
+        shelf.first_page(holder).await,
+        colliding_covers().unwrap()[0]
+    );
 }
