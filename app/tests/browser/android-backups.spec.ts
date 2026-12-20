@@ -231,6 +231,87 @@ test.describe(
       });
     });
 
+    test.describe("slow answers", () => {
+      sampleWith({
+        backups: "recent",
+        backupnow: "slow",
+        copy: "slow",
+        restore: "slow",
+      });
+
+      test("show Backing up… on the button and leave the rest of the page usable", async ({
+        page,
+      }) => {
+        await backups(page);
+
+        await page.getByRole("button", { name: "Back up now" }).tap();
+
+        const busy = page.getByRole("button", { name: "Backing up…" });
+        await expect(busy).toBeVisible();
+        await expect(busy.locator("[role=status], svg").first()).toBeVisible();
+        await page.getByRole("button", { name: /^How often/ }).tap();
+        await expect(
+          page.getByRole("dialog", { name: "How often" }),
+        ).toBeVisible();
+        await page
+          .getByRole("dialog", { name: "How often" })
+          .getByRole("button", { name: "Cancel" })
+          .tap();
+        await expect(notice(page, "Backed up")).toBeVisible();
+        await expect(
+          page.getByRole("button", { name: "Back up now" }),
+        ).toBeVisible();
+      });
+
+      test("show Saving… while a copy is written, with Cancel held", async ({
+        page,
+      }) => {
+        await backups(page);
+        await page.getByRole("button", { name: "Save a copy…" }).tap();
+        const sheet = page.getByRole("dialog", { name: "Save a copy" });
+
+        await sheet.getByRole("button", { name: "Save…" }).tap();
+
+        await expect(
+          sheet.getByRole("button", { name: "Saving…" }),
+        ).toBeVisible();
+        await expect(
+          sheet.getByRole("button", { name: "Cancel" }),
+        ).toHaveAttribute("aria-disabled", "true");
+        await expect(notice(page, "Saved to Drive › Backups")).toBeVisible();
+        await expect(sheet).toBeHidden();
+      });
+
+      test("keep the dialog through Back and a tap outside while restoring, then one Back leaves", async ({
+        page,
+      }) => {
+        await page.goto("/settings");
+        await page.getByRole("link", { name: /^Backups/ }).tap();
+        await expect(
+          page.getByRole("heading", { level: 1, name: "Backups" }),
+        ).toBeVisible();
+        await page.getByRole("button", { name: "Restore…" }).tap();
+        const preview = page.getByRole("alertdialog");
+        await preview.getByRole("button", { name: "Restore" }).tap();
+        await expect(
+          preview.getByRole("button", { name: "Restoring…" }),
+        ).toBeVisible();
+
+        await page.goBack();
+        await page.goBack();
+        await page.touchscreen.tap(8, 8);
+
+        await expect(preview).toBeVisible();
+        await expect(page).toHaveURL(/\/settings\/backups$/u);
+        await expect(notice(page, "Library restored")).toBeVisible();
+        await expect(preview).toBeHidden();
+        await page.goBack();
+        await expect(
+          page.getByRole("heading", { level: 1, name: "Settings" }),
+        ).toBeVisible();
+      });
+    });
+
     test.describe("a backup with a password", () => {
       sampleWith({ backups: "recent", restore: "password" });
 
