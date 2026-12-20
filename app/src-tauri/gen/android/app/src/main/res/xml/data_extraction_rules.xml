@@ -18,9 +18,11 @@
         <exclude domain="root" path="app_webview/variations_seed_new" />
         <exclude domain="root" path="app_webview/variations_stamp" />
         <exclude domain="root" path="app_webview/webview_data.lock" />
+        <exclude domain="root" path="app_webview/last-exit-info" />
         <exclude domain="file" path="profileInstalled" />
         <exclude domain="sharedpref" path="app_lock.xml" />
         <exclude domain="sharedpref" path="update_check.xml" />
+        <exclude domain="sharedpref" path="PluginPermStates.xml" />
         <exclude domain="sharedpref" path="WebViewChromiumPrefs.xml" />
         <exclude domain="sharedpref" path="AwOriginVisitLoggerPrefs.xml" />
     </device-transfer>

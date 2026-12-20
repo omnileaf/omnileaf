@@ -1,7 +1,15 @@
-import { readdir, readFile } from "node:fs/promises";
+import { readFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 
 import { expect, test } from "vitest";
+
+import {
+  LEFT_BEHIND_ON_TRANSFER,
+  PREFERENCES_CARRIED_ON_TRANSFER,
+  sourceFilesIn,
+  storesOpenedIn,
+  undecidedStores,
+} from "./android-backup-rules.ts";
 
 const ANDROID_MAIN = resolve(
   import.meta.dirname,
@@ -28,22 +36,6 @@ const EVERY_DOMAIN = [
   "device_database",
   "device_sharedpref",
 ];
-
-const LEFT_BEHIND_ON_TRANSFER = [
-  { domain: "root", path: "crash-report.json" },
-  { domain: "root", path: "app_webview/pref_store" },
-  { domain: "root", path: "app_webview/variations_seed" },
-  { domain: "root", path: "app_webview/variations_seed_new" },
-  { domain: "root", path: "app_webview/variations_stamp" },
-  { domain: "root", path: "app_webview/webview_data.lock" },
-  { domain: "file", path: "profileInstalled" },
-  { domain: "sharedpref", path: "app_lock.xml" },
-  { domain: "sharedpref", path: "update_check.xml" },
-  { domain: "sharedpref", path: "WebViewChromiumPrefs.xml" },
-  { domain: "sharedpref", path: "AwOriginVisitLoggerPrefs.xml" },
-];
-
-const OWN_PREFERENCES_CARRIED_ON_TRANSFER = ["starting_theme.xml"];
 
 interface Rule {
   kind: string;
@@ -85,30 +77,6 @@ function excludingAll(domains: string[]): Rule[] {
   return domains.map((domain) => ({ kind: "exclude", domain, path: "." }));
 }
 
-async function kotlinFiles(folder: string): Promise<string[]> {
-  const entries = await readdir(folder, {
-    recursive: true,
-    withFileTypes: true,
-  });
-  return entries
-    .filter((entry) => entry.isFile() && entry.name.endsWith(".kt"))
-    .map((entry) => join(entry.parentPath, entry.name));
-}
-
-/** Names each preferences file a Kotlin source opens, or the unresolved argument so the test fails until it is decided. */
-function preferencesOpenedIn(source: string): string[] {
-  return [...source.matchAll(/getSharedPreferences\(\s*([^,]+),/g)].map(
-    (found) => {
-      const argument = (found[1] ?? "").trim();
-      const literal = /^"([^"]+)"$/.exec(argument)?.[1];
-      const constant = new RegExp(
-        String.raw`const val ${argument} = "([^"]+)"`,
-      ).exec(source)?.[1];
-      return `${literal ?? constant ?? argument}.xml`;
-    },
-  );
-}
-
 test("the app opts in to Android's backup through its data extraction rules", async () => {
   const manifest = await readFile(MANIFEST, "utf8");
   const application = attributesOf(
@@ -138,26 +106,54 @@ test("a phone-to-phone transfer leaves behind only what belongs to this phone or
   );
 });
 
-test("every preferences file the app opens is decided for a phone-to-phone transfer", async () => {
+test("every store the app's own Kotlin opens is decided for a phone-to-phone transfer", async () => {
   const sources = await Promise.all(
-    (await Promise.all(KOTLIN_SOURCES.map(kotlinFiles)))
+    (await Promise.all(KOTLIN_SOURCES.map(sourceFilesIn)))
       .flat()
       .map((file) => readFile(file, "utf8")),
   );
-  const opened = new Set(sources.flatMap(preferencesOpenedIn));
-  const decided = new Set([
-    ...OWN_PREFERENCES_CARRIED_ON_TRANSFER,
-    ...LEFT_BEHIND_ON_TRANSFER.filter(
-      (rule) => rule.domain === "sharedpref",
-    ).map((rule) => rule.path),
-  ]);
+  const opened = sources.flatMap(storesOpenedIn);
 
-  expect([...opened].filter((name) => !decided.has(name))).toEqual([]);
-  expect(opened).toEqual(
+  expect(undecidedStores(opened)).toEqual([]);
+  expect(new Set(opened)).toEqual(
     new Set([
-      ...OWN_PREFERENCES_CARRIED_ON_TRANSFER,
+      ...PREFERENCES_CARRIED_ON_TRANSFER,
       "app_lock.xml",
       "update_check.xml",
     ]),
   );
+});
+
+test("reads the file each kind of preferences or data store call opens", () => {
+  const source = `
+    private const val LOCK = "app_lock"
+    val PREFERENCES: String = "plugin_states"
+    context.getSharedPreferences(LOCK, Context.MODE_PRIVATE)
+    activity.getSharedPreferences("PluginPermStates", Activity.MODE_PRIVATE)
+    context.getSharedPreferences(PREFERENCES, 0)
+    context.getSharedPreferences(nameFromSomewhere(), 0)
+    val Context.store by preferencesDataStore(name = "reading")
+    DataStoreFactory.create { context.dataStoreFile("history.pb") }
+    PreferenceManager.getDefaultSharedPreferences(context)
+    activity.getPreferences(Context.MODE_PRIVATE)
+  `;
+
+  expect(storesOpenedIn(source)).toEqual([
+    "app_lock.xml",
+    "PluginPermStates.xml",
+    "plugin_states.xml",
+    "unresolved nameFromSomewhere().xml",
+    "datastore/reading.preferences_pb",
+    "datastore/history.pb",
+    "getDefaultSharedPreferences call",
+    "getPreferences call",
+  ]);
+  expect(undecidedStores(storesOpenedIn(source))).toEqual([
+    "datastore/history.pb",
+    "datastore/reading.preferences_pb",
+    "getDefaultSharedPreferences call",
+    "getPreferences call",
+    "plugin_states.xml",
+    "unresolved nameFromSomewhere().xml",
+  ]);
 });
