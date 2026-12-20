@@ -192,7 +192,7 @@
       <Button
         type="button"
         variant="primary"
-        aria-disabled={!copy.canSave || undefined}
+        aria-disabled={(!copy.isSaving && !copy.canSave) || undefined}
         isBusy={copy.isSaving}
         class="aria-disabled:bg-native-control-disabled aria-disabled:text-native-on-control-disabled"
         onclick={() => {

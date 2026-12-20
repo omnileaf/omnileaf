@@ -162,6 +162,9 @@ test("shows Restoring… on the button while the restore runs", async () => {
   await expect
     .element(page.getByRole("button", { name: "Restoring…" }))
     .toHaveAttribute("aria-disabled", "true");
+  await expect
+    .element(page.getByRole("button", { name: "Cancel" }))
+    .toHaveAttribute("aria-disabled", "true");
 });
 
 test("lists each folder to link by name and where it was, with stand-ins under Screenshot mode", async () => {
@@ -256,5 +259,25 @@ test("says a password can't be only spaces, in place of the muted line, and keep
   ).toEqual([]);
   await expect
     .element(page.getByRole("button", { name: "Save…" }))
+    .toHaveAttribute("aria-disabled", "true");
+});
+
+test("keeps Save… filled, with its spinner, while the copy is saved", async () => {
+  await onAndroidPhone();
+  const copy = new SaveCopy(
+    () => new Promise(() => undefined),
+    () => ({ show: () => undefined }),
+    () => false,
+  );
+  copy.open();
+  await render(SaveCopySheet, { copy });
+
+  await page.getByRole("button", { name: "Save…" }).click();
+
+  const saving = page.getByRole("button", { name: "Saving…" });
+  await expect.element(saving).toBeVisible();
+  await expect.element(saving).not.toHaveAttribute("aria-disabled");
+  await expect
+    .element(page.getByRole("button", { name: "Cancel" }))
     .toHaveAttribute("aria-disabled", "true");
 });

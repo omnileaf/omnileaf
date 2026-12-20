@@ -75,6 +75,8 @@
     children: Snippet;
   } = $props();
 
+  const HELD_CANCEL =
+    "aria-disabled:text-native-on-control-disabled max-medium:aria-disabled:text-native-on-control-disabled";
   const iosPhone = new IosPhone();
   const sheetLook = $derived(
     iosPhone.isOn && tone === "danger" ? iosPhoneLook : undefined,
@@ -173,7 +175,8 @@
                 bind:ref={buttons.cancel}
                 type="button"
                 {...alert.buttons.cancel}
-                class={alert.cancel}
+                class={cn(alert.cancel, HELD_CANCEL)}
+                aria-disabled={(isBusy && busyLabel !== undefined) || undefined}
                 onclick={onCancel}
               >
                 {cancelLabel}
