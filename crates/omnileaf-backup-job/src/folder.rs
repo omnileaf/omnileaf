@@ -7,8 +7,9 @@ use std::{
 /// The app's own folder that backups go to when the home folder is inside the app or its Backups folder cannot be reached.
 pub const PRIVATE_FOLDER: &str = "backups";
 
-/// A folder backups are written into, by name only, since a folder picked on Android has no path.
+/// A folder backups are written into, by name only, since a folder picked on Android has no path; a step the folder refuses for good fails with `io::ErrorKind::Unsupported`.
 pub trait BackupFolder {
+    /// The names in the folder, failing when the folder can't be reached.
     fn names(&self) -> io::Result<Vec<String>>;
 
     /// Creates a file open for reading and writing, so it can be read back once written.
@@ -21,8 +22,8 @@ pub trait BackupFolder {
 
 /// Reaches the Backups folder inside a home folder picked on Android.
 pub trait HomeFolders {
-    /// The Backups folder of the home folder at `tree`, made when missing, or absent when Android no longer lets the app reach it.
-    fn backups_in(&self, tree: &str) -> Option<Box<dyn BackupFolder + '_>>;
+    /// The Backups folder of the home folder at `tree`, made when missing; its listing fails when Android no longer lets the app reach it.
+    fn backups_in(&self, tree: &str) -> Box<dyn BackupFolder + '_>;
 }
 
 /// A folder on the device's own file system.

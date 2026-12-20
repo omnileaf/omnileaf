@@ -5,13 +5,6 @@ const MINUTE_MS: i64 = 60_000;
 const MINUTES_PER_DAY: i64 = 24 * 60;
 const MOST_IN_ONE_MINUTE: u32 = 1_000;
 
-/// Where an automatic backup sorts among the others: the minute in its name, then the number that tells apart two made in the same minute.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
-pub(crate) struct BackupKey {
-    minute: u64,
-    number: u32,
-}
-
 /// `omnileaf-2026-12-20-1402.omnileaf-backup`, in the device's local time when the backup was made.
 pub(crate) fn backup_name(made_at_ms: i64, utc_offset_minutes: i16) -> String {
     let minutes = made_at_ms.div_euclid(MINUTE_MS) + i64::from(utc_offset_minutes);
@@ -43,47 +36,6 @@ pub(crate) fn free_name(name: &str, taken: &[String]) -> String {
 
 pub(crate) fn partial_name(name: &str) -> String {
     format!("{name}{PARTIAL}")
-}
-
-/// The key of a finished automatic backup's name, absent for every other file, a copy made before restoring and one still being written included.
-pub(crate) fn automatic_key(name: &str) -> Option<BackupKey> {
-    let stamp = name.strip_prefix(PREFIX)?.strip_suffix(EXTENSION)?;
-    let (when, number) = match stamp.get(15..) {
-        Some("") => (stamp, 1),
-        Some(rest) => (
-            stamp.get(..15)?,
-            rest.strip_prefix('-')
-                .filter(|digits| is_digits(digits) && !digits.starts_with('0'))?
-                .parse()
-                .ok()?,
-        ),
-        None => return None,
-    };
-    let bytes = when.as_bytes();
-    let dashes = [4, 7, 10];
-    let shaped = bytes.len() == 15
-        && bytes.iter().enumerate().all(|(index, byte)| {
-            if dashes.contains(&index) {
-                *byte == b'-'
-            } else {
-                byte.is_ascii_digit()
-            }
-        });
-    if !shaped {
-        return None;
-    }
-    let minute = when.replace('-', "").parse().ok()?;
-    Some(BackupKey { minute, number })
-}
-
-/// Whether the name is an automatic backup left half written by a run that stopped.
-pub(crate) fn is_abandoned_partial(name: &str) -> bool {
-    name.strip_suffix(PARTIAL)
-        .is_some_and(|finished| automatic_key(finished).is_some())
-}
-
-fn is_digits(text: &str) -> bool {
-    !text.is_empty() && text.bytes().all(|byte| byte.is_ascii_digit())
 }
 
 fn civil_from_days(days: i64) -> (i64, i64, i64) {
@@ -139,30 +91,5 @@ mod tests {
             free_name(name, &taken),
             "omnileaf-2026-12-20-1402-3.omnileaf-backup"
         );
-    }
-
-    #[test]
-    fn knows_only_finished_automatic_backups_by_their_names() {
-        let automatic = [
-            "omnileaf-2026-12-20-1402.omnileaf-backup",
-            "omnileaf-2026-12-20-1402-2.omnileaf-backup",
-        ];
-        let others = [
-            "omnileaf-before-restore-2026-12-20-1402.omnileaf-backup",
-            "omnileaf-2026-12-20-1402.omnileaf-backup.partial",
-            "omnileaf-2026-12-20-1402-02.omnileaf-backup",
-            "omnileaf-2026-12-20-1402-.omnileaf-backup",
-            "omnileaf-2026-12-20-14o2.omnileaf-backup",
-            "omnileaf-2026-12-20-1402.omnileaf-backup (1)",
-            "My omnileaf-2026-12-20-1402.omnileaf-backup",
-            "omnileaf-2026-12-20-1402.zip",
-            "notes.txt",
-        ];
-
-        assert!(automatic.iter().all(|name| automatic_key(name).is_some()));
-        assert!(others.iter().all(|name| automatic_key(name).is_none()));
-        assert!(automatic_key(automatic[0]) < automatic_key(automatic[1]));
-        assert!(is_abandoned_partial(others[1]));
-        assert!(!is_abandoned_partial(automatic[0]));
     }
 }

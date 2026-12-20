@@ -15,9 +15,40 @@ pub struct BackupRecord {
     /// When a run last found the library backed up, by writing a backup or by finding nothing changed since the last one.
     pub checked_at_ms: Option<i64>,
     pub last_failure: Option<LastFailure>,
-    /// When backups first had to go inside the app because the home folder's Backups folder could not be reached, until it can be again.
-    pub folder_unavailable_since_ms: Option<i64>,
+    /// Why backups go inside the app instead of the home folder's Backups folder, until a backup reaches that folder again.
+    pub folder_problem: Option<FolderProblem>,
     pub history_left_out: Option<HistoryLeftOut>,
+    /// The automatic backups this device wrote and still keeps, the only files pruning ever deletes.
+    pub written: Vec<KeptBackup>,
+    /// Files this device began writing and neither named nor deleted, which a later run deletes.
+    pub unfinished: Vec<KeptBackup>,
+}
+
+/// A file automatic backups wrote, by the folder it is in and its name.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct KeptBackup {
+    pub place: BackupPlace,
+    pub file: String,
+    pub at_ms: i64,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FolderProblem {
+    pub kind: FolderProblemKind,
+    pub since_ms: i64,
+    /// The home folder the problem was found in, so choosing another one tries it at once.
+    pub tree: String,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub enum FolderProblemKind {
+    /// The folder was moved, deleted or its grant revoked, so choosing it again fixes it.
+    Unreachable,
+    /// The folder's documents provider refuses to open a file for writing or to rename one, so only another folder fixes it.
+    CannotHoldBackups,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

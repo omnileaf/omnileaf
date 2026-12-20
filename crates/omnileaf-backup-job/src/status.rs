@@ -3,7 +3,9 @@ use std::path::Path;
 use serde::Serialize;
 use specta::Type;
 
-use crate::{AutomaticBackups, BackupPlace, BackupRecord, HistoryLeftOut, LastFailure};
+use crate::{
+    AutomaticBackups, BackupPlace, BackupRecord, FolderProblemKind, HistoryLeftOut, LastFailure,
+};
 
 const DAY_MS: i64 = 86_400_000;
 
@@ -17,10 +19,18 @@ pub struct BackupStatus {
     pub failure: Option<LastFailure>,
     /// Automatic backups are on but none ran for longer than twice the interval and a day, as when Android stops the app's jobs.
     pub late: bool,
-    /// Crosses as a plain number, which holds every such date exactly.
-    #[specta(type = Option<i32>)]
-    pub folder_unavailable_since_ms: Option<i64>,
+    /// Why backups go inside the app instead of the home folder's Backups folder, and since when.
+    pub folder_problem: Option<HomeFolderProblem>,
     pub history_left_out: Option<HistoryLeftOut>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct HomeFolderProblem {
+    pub kind: FolderProblemKind,
+    /// Crosses as a plain number, which holds every such date exactly.
+    #[specta(type = i32)]
+    pub since_ms: i64,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Type)]
@@ -60,7 +70,13 @@ impl BackupStatus {
             last_backup,
             failure,
             late,
-            folder_unavailable_since_ms: record.folder_unavailable_since_ms,
+            folder_problem: record
+                .folder_problem
+                .as_ref()
+                .map(|problem| HomeFolderProblem {
+                    kind: problem.kind,
+                    since_ms: problem.since_ms,
+                }),
             history_left_out: record.history_left_out,
         }
     }

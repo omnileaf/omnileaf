@@ -13,7 +13,7 @@ export function automaticBackupsWith(settings: AutomaticBackups): BackupStatus {
     lastBackup: null,
     failure: null,
     late: false,
-    folderUnavailableSinceMs: null,
+    folderProblem: null,
     historyLeftOut: null,
   };
 }

@@ -11,11 +11,12 @@ mod status;
 
 pub use folder::{BackupFolder, HomeFolders, PRIVATE_FOLDER, PathFolder};
 pub use record::{
-    BackupPlace, BackupRecord, FailureKind, HistoryLeftOut, LastFailure, LastSuccess,
+    BackupPlace, BackupRecord, FailureKind, FolderProblem, FolderProblemKind, HistoryLeftOut,
+    KeptBackup, LastFailure, LastSuccess,
 };
 pub use run::{BackupRun, Making, back_up_if_due};
 pub use settings::{AutomaticBackups, Every, Keep};
-pub use status::{BackupStatus, LastBackup};
+pub use status::{BackupStatus, HomeFolderProblem, LastBackup};
 
 #[cfg(test)]
 mod tests;

@@ -100,11 +100,11 @@ struct JniFolder<'homes, 'env, 'local> {
 }
 
 impl HomeFolders for JniHomes<'_, '_> {
-    fn backups_in(&self, tree: &str) -> Option<Box<dyn BackupFolder + '_>> {
-        Some(Box::new(JniFolder {
+    fn backups_in(&self, tree: &str) -> Box<dyn BackupFolder + '_> {
+        Box::new(JniFolder {
             homes: self,
             tree: tree.to_owned(),
-        }))
+        })
     }
 }
 

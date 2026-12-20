@@ -12,6 +12,7 @@ import type {
   AutomaticBackups,
   BackupPlace,
   FailureKind,
+  FolderProblemKind,
 } from "../../src/lib/ipc/bindings.ts";
 import { ANDROID_TEST_APP_ID, adbFile, adbShell } from "./android-settings.ts";
 import {
@@ -72,7 +73,10 @@ interface BackupRecord {
   } | null;
   readonly checkedAtMs: number | null;
   readonly lastFailure: { readonly kind: FailureKind } | null;
-  readonly folderUnavailableSinceMs: number | null;
+  readonly folderProblem: {
+    readonly kind: FolderProblemKind;
+    readonly sinceMs: number;
+  } | null;
 }
 
 async function adb(...args: readonly string[]): Promise<void> {
@@ -390,7 +394,7 @@ describeOnEmulator("automatic backups", (appSession) => {
       await reopenTheApp(appSession());
 
       expect(recorded.lastSuccess?.place).toBe("insideApp");
-      expect(recorded.folderUnavailableSinceMs).toBeTypeOf("number");
+      expect(recorded.folderProblem?.kind).toBe("unreachable");
       expect(inside.split(/\r?\n/u)).toEqual([recorded.lastSuccess?.file]);
     },
     TEST_TIMEOUT_MS,

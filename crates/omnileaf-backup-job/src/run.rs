@@ -1,20 +1,17 @@
 use std::{
     fmt::Write as _,
-    fs::File,
-    io::{self, BufReader, BufWriter, Seek, SeekFrom},
+    io::{self, Read, Seek, SeekFrom, Write},
     path::Path,
 };
 
 use omnileaf_engine::{BackupMaking, BackupSnapshot, LibraryBackup, LibraryError};
 
 use crate::{
-    AutomaticBackups, BackupPlace, BackupRecord, FailureKind, HistoryLeftOut, LastFailure,
-    LastSuccess,
+    AutomaticBackups, BackupPlace, BackupRecord, FailureKind, FolderProblem, FolderProblemKind,
+    HistoryLeftOut, KeptBackup, LastFailure, LastSuccess,
     folder::{BackupFolder, HomeFolders, PRIVATE_FOLDER, PathFolder},
-    names::{automatic_key, backup_name, free_name, is_abandoned_partial, partial_name},
+    names::{backup_name, free_name, partial_name},
 };
-
-const WRITE_BUFFER_BYTES: usize = 64 * 1024;
 
 /// Who is asking and when, which the backup's header and name carry.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -63,10 +60,25 @@ impl BackupRun {
     }
 }
 
-/// Why writing into one folder failed, told apart because only an unreachable folder sends the backup, still unwritten, inside the app instead.
+/// Why writing into one folder failed, told apart because a folder that refuses a step sends the backup inside the app instead.
 enum WriteFailure {
-    FolderUnreachable(Box<BackupSnapshot>),
+    Refused(FolderProblemKind),
     Failed(FailureKind),
+}
+
+/// The folder this run writes into, with what it listed when the run looked.
+struct Target<'a> {
+    place: BackupPlace,
+    folder: &'a dyn BackupFolder,
+    names: Vec<String>,
+}
+
+/// One run's state, saved to the record as each step changes it.
+struct Run<'a> {
+    data_folder: &'a Path,
+    making: &'a Making,
+    settings: AutomaticBackups,
+    record: BackupRecord,
 }
 
 /// Backs up the library in `data_folder` when automatic backups are on, one is due and the library changed since the last, taking the turn with `take_turn` before reading the record and skipping when another holds it.
@@ -83,76 +95,97 @@ pub fn back_up_if_due<Turn>(
     let Some(_turn) = take_turn() else {
         return BackupRun::Busy;
     };
-    let mut record = BackupRecord::read(data_folder);
-    if !is_due(record.checked_at_ms, settings, making.now_ms) {
+    let mut run = Run {
+        data_folder,
+        making,
+        settings,
+        record: BackupRecord::read(data_folder),
+    };
+    if !is_due(run.record.checked_at_ms, settings, making.now_ms) {
         return BackupRun::NotDue;
     }
     let snapshot = match omnileaf_engine::read_backup_snapshot(data_folder) {
         Ok(snapshot) => snapshot,
-        Err(error) => return skipped_or_failed(&error, data_folder, &mut record, making),
+        Err(error) => return run.skipped_or_failed(&error),
     };
     if !snapshot.holds_anything() {
-        if record.last_success.is_some() {
-            record.checked_at_ms = Some(making.now_ms);
-            keep(&record, data_folder);
+        if run.record.last_success.is_some() {
+            run.checked();
         }
         return BackupRun::NothingToBackUp;
     }
+    let private = PathFolder(data_folder.join(PRIVATE_FOLDER));
+    let tree = snapshot.home_tree().map(str::to_owned);
+    let home = tree
+        .as_deref()
+        .filter(|tree| !run.refused_by(tree))
+        .map(|tree| homes.backups_in(tree));
+    let target = match (tree.as_deref(), &home) {
+        (Some(tree), Some(home)) => {
+            if let Ok(names) = home.names() {
+                run.clear_problem(FolderProblemKind::Unreachable);
+                Some(Target {
+                    place: BackupPlace::HomeBackups,
+                    folder: home.as_ref(),
+                    names,
+                })
+            } else {
+                run.note_problem(FolderProblemKind::Unreachable, tree);
+                None
+            }
+        }
+        (None, _) => {
+            run.record.folder_problem = None;
+            None
+        }
+        (Some(_), None) => None,
+    };
+    let target = match target {
+        Some(target) => target,
+        None => match private.names() {
+            Ok(names) => Target {
+                place: BackupPlace::InsideApp,
+                folder: &private,
+                names,
+            },
+            Err(_) => return run.fail(FailureKind::Unwritable),
+        },
+    };
     let digest = hex(&snapshot.digest());
-    if record
-        .last_success
-        .as_ref()
-        .is_some_and(|success| success.digest == digest)
-    {
-        record.checked_at_ms = Some(making.now_ms);
-        keep(&record, data_folder);
+    if run.still_holds(&target, &digest) {
+        run.checked();
         return BackupRun::Unchanged;
     }
-    let private = PathFolder(data_folder.join(PRIVATE_FOLDER));
-    let unreachable_since = Some(record.folder_unavailable_since_ms.unwrap_or(making.now_ms));
-    let home = snapshot.home_tree().map(|tree| homes.backups_in(tree));
-    let (place, written, unavailable_since) = match home {
-        Some(Some(backups)) => match write_into(backups.as_ref(), snapshot, settings, making) {
-            Err(WriteFailure::FolderUnreachable(snapshot)) => (
-                BackupPlace::InsideApp,
-                write_into(&private, *snapshot, settings, making),
-                unreachable_since,
-            ),
-            written => (BackupPlace::HomeBackups, written, None),
-        },
-        Some(None) => (
-            BackupPlace::InsideApp,
-            write_into(&private, snapshot, settings, making),
-            unreachable_since,
-        ),
-        None => (
-            BackupPlace::InsideApp,
-            write_into(&private, snapshot, settings, making),
-            None,
-        ),
+    let (bytes, history_left_out) = match backup_bytes(snapshot, making) {
+        Ok(written) => written,
+        Err(kind) => return run.fail(kind),
+    };
+    let written = match run.write_into(&target, &bytes) {
+        Err(WriteFailure::Refused(kind)) if target.place == BackupPlace::HomeBackups => {
+            if let Some(tree) = tree.as_deref() {
+                run.note_problem(kind, tree);
+            }
+            match private.names() {
+                Ok(names) => {
+                    let inside = Target {
+                        place: BackupPlace::InsideApp,
+                        folder: &private,
+                        names,
+                    };
+                    run.write_into(&inside, &bytes)
+                        .map(|file| (file, BackupPlace::InsideApp, &private as &dyn BackupFolder))
+                }
+                Err(_) => Err(WriteFailure::Failed(FailureKind::Unwritable)),
+            }
+        }
+        written => written.map(|file| (file, target.place, target.folder)),
     };
     match written {
-        Ok((file, history_left_out)) => {
-            record.last_success = Some(LastSuccess {
-                at_ms: making.now_ms,
-                place,
-                file,
-                digest,
-            });
-            record.checked_at_ms = Some(making.now_ms);
-            record.folder_unavailable_since_ms = unavailable_since;
-            record.history_left_out = history_left_out;
-            keep(&record, data_folder);
-            BackupRun::Written(place)
-        }
-        Err(WriteFailure::Failed(kind)) => fail(kind, data_folder, &mut record, making),
-        Err(WriteFailure::FolderUnreachable(_)) => {
-            fail(FailureKind::Unwritable, data_folder, &mut record, making)
-        }
+        Ok((file, place, folder)) => run.succeeded(folder, place, file, digest, history_left_out),
+        Err(WriteFailure::Failed(kind)) => run.fail(kind),
+        Err(WriteFailure::Refused(_)) => run.fail(FailureKind::Unwritable),
     }
 }
-
-type Written = Result<(String, Option<HistoryLeftOut>), WriteFailure>;
 
 /// A run is due once the period, less the early share Android may run a periodic job at, has passed since the last check, or when the clock went back past it.
 fn is_due(checked_at_ms: Option<i64>, settings: AutomaticBackups, now_ms: i64) -> bool {
@@ -162,82 +195,183 @@ fn is_due(checked_at_ms: Option<i64>, settings: AutomaticBackups, now_ms: i64) -
     })
 }
 
-fn skipped_or_failed(
-    error: &LibraryError,
-    data_folder: &Path,
-    record: &mut BackupRecord,
-    making: &Making,
-) -> BackupRun {
-    match error {
-        LibraryError::Database(database) => match database {
-            omnileaf_db::Error::NotYetUpgraded { .. } => BackupRun::WaitsForUpgrade,
-            omnileaf_db::Error::NotALibrary { .. } | omnileaf_db::Error::Open { .. } => {
-                BackupRun::NoLibrary
-            }
-            omnileaf_db::Error::NewerSchema { .. } => BackupRun::FromNewerApp,
-            _ => fail(FailureKind::Unwritable, data_folder, record, making),
-        },
-        _ => fail(FailureKind::Unwritable, data_folder, record, making),
-    }
-}
-
-fn fail(
-    kind: FailureKind,
-    data_folder: &Path,
-    record: &mut BackupRecord,
-    making: &Making,
-) -> BackupRun {
-    record.last_failure = Some(LastFailure {
-        at_ms: making.now_ms,
-        kind,
-    });
-    keep(record, data_folder);
-    BackupRun::Failed(kind)
-}
-
-/// A record that fails to save costs only a backup written again on the next run, so the run's outcome stands.
-fn keep(record: &BackupRecord, data_folder: &Path) {
-    drop(record.save(data_folder));
-}
-
-/// Writes the backup as a partial file, reads it back whole, and only then gives it its name and prunes the older ones, so a cut or empty file never passes as a backup and no backup is deleted for one that failed.
-fn write_into(
-    folder: &dyn BackupFolder,
-    snapshot: BackupSnapshot,
-    settings: AutomaticBackups,
-    making: &Making,
-) -> Written {
-    let Ok(taken) = folder.names() else {
-        return Err(WriteFailure::FolderUnreachable(Box::new(snapshot)));
-    };
-    let name = free_name(
-        &backup_name(making.now_ms, making.utc_offset_minutes),
-        &taken,
-    );
-    let partial = partial_name(&name);
-    let Ok(file) = folder.create(&partial) else {
-        return Err(WriteFailure::FolderUnreachable(Box::new(snapshot)));
-    };
-    let history_left_out = match write_and_read_back(snapshot, making, file) {
-        Ok(left_out) => left_out,
-        Err(kind) => {
-            drop(folder.delete(&partial));
-            return Err(WriteFailure::Failed(kind));
+impl Run<'_> {
+    fn skipped_or_failed(&mut self, error: &LibraryError) -> BackupRun {
+        match error {
+            LibraryError::Database(database) => match database {
+                omnileaf_db::Error::NotYetUpgraded { .. } => BackupRun::WaitsForUpgrade,
+                omnileaf_db::Error::NotALibrary { .. } | omnileaf_db::Error::Open { .. } => {
+                    BackupRun::NoLibrary
+                }
+                omnileaf_db::Error::NewerSchema { .. } => BackupRun::FromNewerApp,
+                _ => self.fail(FailureKind::Unwritable),
+            },
+            _ => self.fail(FailureKind::Unwritable),
         }
-    };
-    if folder.rename(&partial, &name).is_err() {
-        drop(folder.delete(&partial));
-        return Err(WriteFailure::Failed(FailureKind::Unwritable));
     }
-    prune(folder, settings, &name);
-    Ok((name, history_left_out))
+
+    /// Whether the last backup holds what this run would write and is still listed where it would write it.
+    fn still_holds(&self, target: &Target<'_>, digest: &str) -> bool {
+        self.record.last_success.as_ref().is_some_and(|success| {
+            success.digest == digest
+                && success.place == target.place
+                && target.names.contains(&success.file)
+        })
+    }
+
+    /// A folder that refused to hold backups is not tried again until another home folder is chosen.
+    fn refused_by(&self, tree: &str) -> bool {
+        self.record.folder_problem.as_ref().is_some_and(|problem| {
+            problem.kind == FolderProblemKind::CannotHoldBackups && problem.tree == tree
+        })
+    }
+
+    fn note_problem(&mut self, kind: FolderProblemKind, tree: &str) {
+        let since_ms = self
+            .record
+            .folder_problem
+            .as_ref()
+            .filter(|problem| problem.kind == kind && problem.tree == tree)
+            .map_or(self.making.now_ms, |problem| problem.since_ms);
+        self.record.folder_problem = Some(FolderProblem {
+            kind,
+            since_ms,
+            tree: tree.to_owned(),
+        });
+        self.keep();
+    }
+
+    fn clear_problem(&mut self, kind: FolderProblemKind) {
+        if self
+            .record
+            .folder_problem
+            .as_ref()
+            .is_some_and(|problem| problem.kind == kind)
+        {
+            self.record.folder_problem = None;
+            self.keep();
+        }
+    }
+
+    fn checked(&mut self) {
+        self.record.checked_at_ms = Some(self.making.now_ms);
+        self.keep();
+    }
+
+    fn fail(&mut self, kind: FailureKind) -> BackupRun {
+        self.record.last_failure = Some(LastFailure {
+            at_ms: self.making.now_ms,
+            kind,
+        });
+        self.keep();
+        BackupRun::Failed(kind)
+    }
+
+    fn succeeded(
+        &mut self,
+        folder: &dyn BackupFolder,
+        place: BackupPlace,
+        file: String,
+        digest: String,
+        history_left_out: Option<HistoryLeftOut>,
+    ) -> BackupRun {
+        self.prune(folder, place, &file);
+        if place == BackupPlace::HomeBackups {
+            self.record.folder_problem = None;
+        }
+        self.record.last_success = Some(LastSuccess {
+            at_ms: self.making.now_ms,
+            place,
+            file,
+            digest,
+        });
+        self.record.checked_at_ms = Some(self.making.now_ms);
+        self.record.history_left_out = history_left_out;
+        self.keep();
+        BackupRun::Written(place)
+    }
+
+    /// A record that fails to save costs only a backup written again on the next run, so the run's outcome stands.
+    fn keep(&self) {
+        drop(self.record.save(self.data_folder));
+    }
+
+    /// Writes the backup as a partial file recorded as unfinished, reads it back and compares it byte for byte, and only then gives it its name, so a cut or empty file never passes as a backup.
+    fn write_into(&mut self, target: &Target<'_>, bytes: &[u8]) -> Result<String, WriteFailure> {
+        self.clean_unfinished(target);
+        let name = free_name(
+            &backup_name(self.making.now_ms, self.making.utc_offset_minutes),
+            &target.names,
+        );
+        let partial = partial_name(&name);
+        let unfinished = KeptBackup {
+            place: target.place,
+            file: partial.clone(),
+            at_ms: self.making.now_ms,
+        };
+        self.record.unfinished.push(unfinished.clone());
+        self.keep();
+        let written = put(target.folder, &partial, bytes).and_then(|()| {
+            target
+                .folder
+                .rename(&partial, &name)
+                .map_err(|error| refusal(&error))
+        });
+        if written.is_ok() || is_gone(target.folder.delete(&partial)) {
+            self.record.unfinished.retain(|kept| *kept != unfinished);
+        }
+        if written.is_ok() {
+            self.record.written.push(KeptBackup {
+                place: target.place,
+                file: name.clone(),
+                at_ms: self.making.now_ms,
+            });
+        }
+        self.keep();
+        written.map(|()| name)
+    }
+
+    /// Deletes the files earlier runs left half written in this folder, forgetting those already gone.
+    fn clean_unfinished(&mut self, target: &Target<'_>) {
+        let folder = target.folder;
+        self.record.unfinished.retain(|kept| {
+            kept.place != target.place
+                || (target.names.contains(&kept.file) && !is_gone(folder.delete(&kept.file)))
+        });
+    }
+
+    /// Deletes this device's automatic backups past the number kept, the oldest first, never the one just written and never a file this device did not record writing, so a saved copy or another device's backups in the same folder stay.
+    fn prune(&mut self, folder: &dyn BackupFolder, place: BackupPlace, written: &str) {
+        let Ok(names) = folder.names() else {
+            return;
+        };
+        self.record
+            .written
+            .retain(|kept| kept.place != place || names.contains(&kept.file));
+        let mut older: Vec<KeptBackup> = self
+            .record
+            .written
+            .iter()
+            .filter(|kept| kept.place == place && kept.file != written)
+            .cloned()
+            .collect();
+        older.sort_unstable_by(|left, right| {
+            (right.at_ms, &right.file).cmp(&(left.at_ms, &left.file))
+        });
+        let kept_besides_written = self.settings.keep.count().saturating_sub(1);
+        for past in older.into_iter().skip(kept_besides_written) {
+            if is_gone(folder.delete(&past.file)) {
+                self.record.written.retain(|kept| *kept != past);
+            }
+        }
+    }
 }
 
-fn write_and_read_back(
+/// Writes the backup into memory and reads it whole once, so every folder it goes to gets the same checked bytes.
+fn backup_bytes(
     snapshot: BackupSnapshot,
     making: &Making,
-    file: File,
-) -> Result<Option<HistoryLeftOut>, FailureKind> {
+) -> Result<(Vec<u8>, Option<HistoryLeftOut>), FailureKind> {
     let header = BackupMaking {
         app_version: making.app_version.clone(),
         device: making.device.clone(),
@@ -246,23 +380,46 @@ fn write_and_read_back(
         tells_counts: true,
     };
     let exported = snapshot
-        .write(&header, BufWriter::with_capacity(WRITE_BUFFER_BYTES, file))
-        .map_err(|error| match error {
-            omnileaf_db::Error::BackupWrite(error) => kind_of(&error),
-            _ => FailureKind::Unwritable,
-        })?;
-    let mut file = exported
-        .out
-        .into_inner()
-        .map_err(|error| kind_of(error.error()))?;
-    file.sync_all().map_err(|error| kind_of(&error))?;
-    file.seek(SeekFrom::Start(0))
-        .map_err(|error| kind_of(&error))?;
-    LibraryBackup::read(BufReader::new(file)).map_err(|_| FailureKind::Unwritable)?;
-    Ok(exported.history_left_out.map(|left_out| HistoryLeftOut {
+        .write(&header, Vec::new())
+        .map_err(|_| FailureKind::Unwritable)?;
+    LibraryBackup::parse(&exported.out).map_err(|_| FailureKind::Unwritable)?;
+    let history_left_out = exported.history_left_out.map(|left_out| HistoryLeftOut {
         sessions: left_out.sessions,
         kept_from_ms: left_out.kept_from_ms,
-    }))
+    });
+    Ok((exported.out, history_left_out))
+}
+
+fn put(folder: &dyn BackupFolder, partial: &str, bytes: &[u8]) -> Result<(), WriteFailure> {
+    let mut file = folder.create(partial).map_err(|error| refusal(&error))?;
+    file.write_all(bytes)
+        .and_then(|()| file.sync_all())
+        .and_then(|()| file.seek(SeekFrom::Start(0)))
+        .map_err(|error| WriteFailure::Failed(kind_of(&error)))?;
+    let mut read_back = Vec::with_capacity(bytes.len());
+    file.read_to_end(&mut read_back)
+        .map_err(|error| WriteFailure::Failed(kind_of(&error)))?;
+    if read_back == bytes {
+        Ok(())
+    } else {
+        Err(WriteFailure::Failed(FailureKind::Unwritable))
+    }
+}
+
+/// A step a folder refuses for good means it can't hold backups, and any other failure that it can't be reached now.
+fn refusal(error: &io::Error) -> WriteFailure {
+    WriteFailure::Refused(if error.kind() == io::ErrorKind::Unsupported {
+        FolderProblemKind::CannotHoldBackups
+    } else {
+        FolderProblemKind::Unreachable
+    })
+}
+
+fn is_gone(deleted: io::Result<()>) -> bool {
+    match deleted {
+        Ok(()) => true,
+        Err(error) => error.kind() == io::ErrorKind::NotFound,
+    }
 }
 
 fn kind_of(error: &io::Error) -> FailureKind {
@@ -270,28 +427,6 @@ fn kind_of(error: &io::Error) -> FailureKind {
         FailureKind::OutOfSpace
     } else {
         FailureKind::Unwritable
-    }
-}
-
-/// Deletes the automatic backups past the number kept, the oldest first, and any left half written, never the one just written and never a copy made before restoring or anything else in the folder.
-fn prune(folder: &dyn BackupFolder, settings: AutomaticBackups, written: &str) {
-    let Ok(names) = folder.names() else {
-        return;
-    };
-    let mut older: Vec<_> = names
-        .iter()
-        .filter(|name| name.as_str() != written)
-        .filter_map(|name| automatic_key(name).map(|key| (key, name)))
-        .collect();
-    older.sort_unstable_by(|(left, _), (right, _)| right.cmp(left));
-    let kept_besides_written = settings.keep.count().saturating_sub(1);
-    let past_kept = older
-        .into_iter()
-        .skip(kept_besides_written)
-        .map(|(_, name)| name);
-    let abandoned = names.iter().filter(|name| is_abandoned_partial(name));
-    for name in past_kept.chain(abandoned) {
-        drop(folder.delete(name));
     }
 }
 

@@ -380,8 +380,8 @@ export type BackupStatus = {
 	failure: LastFailure | null,
 	/**  Automatic backups are on but none ran for longer than twice the interval and a day, as when Android stops the app's jobs. */
 	late: boolean,
-	/**  Crosses as a plain number, which holds every such date exactly. */
-	folderUnavailableSinceMs: number | null,
+	/**  Why backups go inside the app instead of the home folder's Backups folder, and since when. */
+	folderProblem: HomeFolderProblem | null,
 	historyLeftOut: HistoryLeftOut | null,
 };
 
@@ -659,6 +659,12 @@ export type FolderPage = {
 
 export type FolderProblem = { kind: "missing" } | { kind: "driveDisconnected" } | { kind: "lostAccess" } | { kind: "looksEmpty" } | { kind: "needsSignIn"; share: NetworkShare } | { kind: "needsMounting"; share: NetworkShare } | { kind: "shareUnreachable"; share: NetworkShare };
 
+export type FolderProblemKind = 
+/**  The folder was moved, deleted or its grant revoked, so choosing it again fixes it. */
+"unreachable" | 
+/**  The folder's documents provider refuses to open a file for writing or to rename one, so only another folder fixes it. */
+"cannotHoldBackups";
+
 export type FolderRescan = {
 	id: string & { readonly __brand: "FolderId" },
 	name: string,
@@ -760,6 +766,12 @@ export type HistorySeries = {
 export type HomeArrival = "moved" | "moveFailed";
 
 export type HomeChoice = { kind: "current" } | { kind: "found"; library: FoundLibrary } | { kind: "foundFromANewerVersion" } | { kind: "overlapsHome" } | { kind: "empty" };
+
+export type HomeFolderProblem = {
+	kind: FolderProblemKind,
+	/**  Crosses as a plain number, which holds every such date exactly. */
+	sinceMs: number,
+};
 
 export type HomeMoved = { kind: "restarting" } | { kind: "moved"; folder: string & { readonly __brand: "FolderId" } };
 
