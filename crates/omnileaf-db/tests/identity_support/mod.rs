@@ -25,7 +25,10 @@ use omnileaf_db::{
 use omnileaf_sync_proto::{BookId, ContentDigest, Fingerprint, ImageEntry, PagesDigest};
 use rusqlite::{Connection, types::Value};
 
-use crate::support::{ScratchFolder, library_config};
+use crate::{
+    stored_paths::stored_location,
+    support::{ScratchFolder, library_config},
+};
 
 pub(crate) const MODIFIED_AT_MS: i64 = 1_780_000_000_000;
 pub(crate) const CHANGED_AT_MS: i64 = 1_780_000_100_000;
@@ -241,13 +244,13 @@ impl Library {
     }
 
     pub(crate) async fn book_at(&self, location: &str) -> BookId {
-        let location = PathBuf::from(location);
+        let location = stored_location(location);
         self.store
             .database()
             .read(move |connection| {
                 Ok(connection.query_row(
                     "SELECT book_id FROM book_file WHERE location = ?1",
-                    [location.as_os_str().as_encoded_bytes()],
+                    [location],
                     |row| row.get::<_, Vec<u8>>(0),
                 )?)
             })
@@ -285,14 +288,14 @@ impl Library {
     }
 
     pub(crate) async fn file_digest(&self, location: &str) -> (Option<Vec<u8>>, bool) {
-        let location = PathBuf::from(location);
+        let location = stored_location(location);
         self.store
             .database()
             .read(move |connection| {
                 Ok(connection.query_row(
                     "SELECT pages_digest, pages_digest_rev IS NOT NULL FROM book_file
                      WHERE location = ?1",
-                    [location.as_os_str().as_encoded_bytes()],
+                    [location],
                     |row| Ok((row.get(0)?, row.get(1)?)),
                 )?)
             })
