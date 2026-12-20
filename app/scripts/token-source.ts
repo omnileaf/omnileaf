@@ -13,6 +13,7 @@ const KINDS = [
   "radius",
   "spacing",
   "duration",
+  "delay",
   "ease",
   "text",
   "leading",
