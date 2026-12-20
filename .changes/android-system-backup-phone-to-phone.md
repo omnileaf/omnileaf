@@ -4,4 +4,4 @@ area: platform
 credit: [kaiserbh]
 ---
 
-On Android, Google's cloud backup no longer takes a copy of your library. Moving to a new phone with Android's phone-to-phone transfer still brings your library and settings along, but not App lock.
+On Android, Google's cloud backup no longer copies your library. Moving to a new phone with Android's own transfer brings your reading progress and settings, but not App lock; choose your folders again there.
