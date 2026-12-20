@@ -30,6 +30,11 @@ const SEARCH_FIELD = "input[type=search], main input";
 const TITLE_FIELD = JSON.stringify("main textarea[id$='-title']");
 
 const DRAWN_WITHIN_MS = 10_000;
+/** The reader's first-open guide tints the whole page on a phone, so its page shows its own colour only once the guide is put away. */
+const READER_WITHOUT_GUIDE = `if (!location.pathname.startsWith("/read/")) return false;
+if (document.querySelector("main button[aria-label='Show the controls']") === null) return false;
+[...document.querySelectorAll("button")].find((button) => button.textContent.trim() === "Got it")?.click();
+return document.querySelector("[role=note]") === null;`;
 const EDITING = "This screen can’t be captured while you’re editing.";
 /** A test that stops midway leaves capturing on, which would cover the next test's first tap. */
 const END_CAPTURING = `window.releaseReportCapture?.();
@@ -70,6 +75,10 @@ const SCREENS: readonly (readonly [
     async (session) => {
       await clickWhenShown(session, SERIES);
       await clickWhenShown(session, BOOK);
+      await session.waitUntil(
+        READER_WITHOUT_GUIDE,
+        "the reader with its guide put away",
+      );
     },
   ],
   [
