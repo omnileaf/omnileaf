@@ -28,6 +28,9 @@ impl Writer<'_> {
         includes: impl Fn(SeriesEditKey) -> bool,
     ) -> Result<(), Error> {
         let wanted = edits.normalized();
+        if let Some(too_long) = wanted.too_long() {
+            return Err(too_long);
+        }
         let kept = series_edits(self.connection, series)?;
         let title = SeriesEditKey::Title(series);
         if includes(title) && wanted.title != kept.title {

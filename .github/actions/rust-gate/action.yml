@@ -40,7 +40,18 @@ runs:
     - name: Keep the antivirus from scanning the scratch and build folders the timings write to
       if: runner.os == 'Windows'
       shell: pwsh
-      run: Add-MpPreference -ExclusionPath $env:TEMP, $env:RUNNER_TEMP, $env:GITHUB_WORKSPACE
+      run: |
+        $folders = $env:TEMP, $env:RUNNER_TEMP, $env:GITHUB_WORKSPACE
+        foreach ($attempt in 1..4) {
+          try {
+            Add-MpPreference -ExclusionPath $folders -ErrorAction Stop
+            exit 0
+          } catch {
+            Write-Output "::warning::The antivirus service did not answer on attempt ${attempt}: $_"
+            Start-Sleep -Seconds 15
+          }
+        }
+        exit 1
 
     - name: Allow for stalls on shared runners in the timing budgets
       if: inputs.budget-slack != ''

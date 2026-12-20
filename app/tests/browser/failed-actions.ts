@@ -70,12 +70,14 @@ export async function expectOnlyTheFailureNotice(
   expect(reports.offered).toEqual([]);
 }
 
+/** A click leaves the test's mouse where it pressed, and a notice that rises under a resting mouse holds as a hovered one should, so the mouse moves off first. */
 export async function expectTheNoticeToLapse(
   page: Page,
   failure: string,
 ): Promise<void> {
   const notice = notices(page).filter({ hasText: failure });
   await expect(notice).toHaveCount(1);
+  await page.mouse.move(0, 0);
   await page.clock.runFor(UNDO_WINDOW_MS / 2);
   await expect(notice).toHaveCount(1);
   await page.clock.runFor(UNDO_WINDOW_MS);

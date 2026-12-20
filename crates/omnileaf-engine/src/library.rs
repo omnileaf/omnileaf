@@ -106,7 +106,7 @@ use crate::{
     saturating_u32::saturating_u32,
     scan::{find_books_in, scan, walk},
     scan_counts::Uncounted,
-    scan_target::Target,
+    scan_target::{OpenRoot, Target},
     series_details::shown_details,
     series_overview::SeriesDetailSources,
     stand_ins::found,
@@ -168,6 +168,8 @@ pub struct Library {
     android_imports: Arc<AndroidImports>,
     pub(crate) local_storage: Arc<dyn omnileaf_formats::Storage>,
     open_tree: Option<OpenTree>,
+    keep_tree: Option<OpenTree>,
+    reading_trees: sync::Mutex<Vec<(AndroidTree, Arc<dyn omnileaf_formats::Storage>)>>,
     pub(crate) opened_files: OpenedFiles,
 }
 
@@ -209,6 +211,18 @@ impl RootFiles {
             Ok(Details::Folder { .. })
         )
     }
+}
+
+fn open_root(
+    local: &Arc<dyn omnileaf_formats::Storage>,
+    open_tree: Option<&OpenTree>,
+    locator: &RootLocator,
+) -> Option<(Arc<dyn omnileaf_formats::Storage>, PathBuf)> {
+    let storage = match locator {
+        RootLocator::Path(_) | RootLocator::AppleBookmark { .. } => Arc::clone(local),
+        RootLocator::AndroidTree(tree) => open_tree?(tree),
+    };
+    Some((storage, root_folder(locator)))
 }
 
 #[derive(Clone, Copy, Default)]
@@ -275,9 +289,36 @@ pub enum LibraryError {
 
 impl LibraryError {
     #[must_use]
+    pub const fn is_book_open(&self) -> bool {
+        matches!(
+            self,
+            Self::Database(omnileaf_db::Error::PortableBackupReaderOpen)
+        )
+    }
+
+    /// Which length or emptiness limit a name or text broke, so each can be told apart from a database failure.
+    #[must_use]
+    pub const fn name_limit(&self) -> Option<NameLimit> {
+        match self {
+            Self::Database(omnileaf_db::Error::NameTooLong) => Some(NameLimit::NameTooLong),
+            Self::Database(omnileaf_db::Error::NameEmpty) => Some(NameLimit::NameEmpty),
+            Self::Database(omnileaf_db::Error::TextTooLong) => Some(NameLimit::TextTooLong),
+            _ => None,
+        }
+    }
+
+    #[must_use]
     pub fn was_written_by_a_newer_version(&self) -> bool {
         matches!(self, Self::Database(omnileaf_db::Error::NewerSchema { .. }))
     }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum NameLimit {
+    NameTooLong,
+    NameEmpty,
+    /// A summary, or a list of people or tags, past its length limit.
+    TextTooLong,
 }
 
 pub(crate) struct BookToOpen {
@@ -286,6 +327,192 @@ pub(crate) struct BookToOpen {
 }
 
 impl Library {
+    /// Writes a backup into `out` once the page being read is saved, so the backup holds it.
+    pub async fn export_backup<W: std::io::Write + Send + 'static>(
+        &self,
+        making: crate::BackupMaking,
+        out: W,
+    ) -> Result<crate::ExportedBackup<W>, LibraryError> {
+        self.reading.save_now().await?;
+        let _turn = crate::library_backup::take_backup_turn().await;
+        Ok(self.store.export_backup(making, out).await?)
+    }
+
+    /// Writes a backup sealed with a password, as `export_backup` does, for a copy that leaves the device.
+    pub async fn export_sealed_backup<W: std::io::Write + Send + 'static>(
+        &self,
+        making: crate::BackupMaking,
+        password: impl std::borrow::Borrow<crate::BackupPassword> + Send + Sync + 'static,
+        out: W,
+    ) -> Result<crate::ExportedBackup<W>, LibraryError> {
+        self.reading.save_now().await?;
+        let _turn = crate::library_backup::take_backup_turn().await;
+        Ok(self
+            .store
+            .export_sealed_backup(making, password, out)
+            .await?)
+    }
+
+    /// Waits for a backup being written to finish, so a restore never fails because a job was backing up.
+    pub async fn restore_backup(&self, backup: crate::LibraryBackup) -> Result<(), LibraryError> {
+        let _turn = crate::library_backup::take_backup_turn().await;
+        let _catalog = self.catalog_change_lock.lock().await;
+        if self.schedule_gate.borrow().is_book_open {
+            return Err(omnileaf_db::Error::PortableBackupReaderOpen.into());
+        }
+        crate::library_backup::note_restore_begun();
+        self.reading
+            .restore_backup(backup.0, Arc::default())
+            .await?;
+        self.end_undo_session();
+        self.note_catalog_written();
+        Ok(())
+    }
+
+    /// Writes a backup of the library as it is, hands it to `keep` and only once that kept it restores `backup` over it, all in one turn, so the safety copy is exactly the library the restore replaced.
+    pub async fn restore_backup_keeping<K, E, Kept>(
+        &self,
+        backup: crate::LibraryBackup,
+        making: crate::BackupMaking,
+        keep: impl FnOnce(Vec<u8>) -> Kept,
+    ) -> Result<crate::Restored<K>, crate::RestoreRefused<K, E>>
+    where
+        Kept: Future<Output = Result<K, E>>,
+    {
+        self.restore_backup_keeping_sessions(backup, making, None, keep)
+            .await
+    }
+
+    /// Restores as `restore_backup_keeping` does, its safety copy keeping only the newest `most_sessions` sessions when given, fewer than the format allows.
+    pub(crate) async fn restore_backup_keeping_sessions<K, E, Kept>(
+        &self,
+        backup: crate::LibraryBackup,
+        making: crate::BackupMaking,
+        most_sessions: Option<usize>,
+        keep: impl FnOnce(Vec<u8>) -> Kept,
+    ) -> Result<crate::Restored<K>, crate::RestoreRefused<K, E>>
+    where
+        Kept: Future<Output = Result<K, E>>,
+    {
+        use crate::RestoreRefused as Refused;
+        if let Err(error) = self.reading.save_now().await {
+            return Err(Refused::NotExported(error, Box::new(backup)));
+        }
+        let _turn = crate::library_backup::take_backup_turn().await;
+        let _catalog = self.catalog_change_lock.lock().await;
+        let is_reading = match self.reading.is_reading().await {
+            Ok(is_reading) => is_reading,
+            Err(error) => return Err(Refused::NotExported(error, Box::new(backup))),
+        };
+        if is_reading || self.schedule_gate.borrow().is_book_open {
+            return Err(Refused::BookOpen(Box::new(backup)));
+        }
+        let (safety_copy, history_left_out) =
+            match self.export_safety_copy(making, most_sessions).await {
+                Ok(exported) => (exported.out, exported.history_left_out),
+                Err(error) => return Err(Refused::NotExported(error.into(), Box::new(backup))),
+            };
+        if let Err(error) = crate::library_backup::checked_backup(&safety_copy, None) {
+            return Err(Refused::NotExported(error, Box::new(backup)));
+        }
+        let kept = match keep(safety_copy).await {
+            Ok(kept) => kept,
+            Err(error) => return Err(Refused::NotKept(error, Box::new(backup))),
+        };
+        let folders = backup.folders().to_vec();
+        crate::library_backup::note_restore_begun();
+        let committed = Arc::new(AtomicBool::new(false));
+        let restored = self
+            .reading
+            .restore_backup(backup.0, Arc::clone(&committed))
+            .await;
+        if let Err(error) = restored {
+            if !committed.load(Ordering::SeqCst) {
+                return Err(Refused::Failed(error, kept));
+            }
+            tracing::warn!(error = %crate::describe_error(&error), "report a restore that committed");
+        }
+        self.end_undo_session();
+        self.note_catalog_written();
+        Ok(crate::Restored {
+            kept,
+            folders,
+            history_left_out,
+        })
+    }
+
+    async fn export_safety_copy(
+        &self,
+        making: crate::BackupMaking,
+        most_sessions: Option<usize>,
+    ) -> Result<crate::ExportedBackup<Vec<u8>>, omnileaf_db::Error> {
+        match most_sessions {
+            Some(most) => {
+                self.store
+                    .export_backup_keeping_sessions(making, Vec::new(), most)
+                    .await
+            }
+            None => self.store.export_backup(making, Vec::new()).await,
+        }
+    }
+
+    /// Writes a copy of the library for the person to keep, sealed when a password is given, and reads it back whole with that password, so a copy that would not restore is never handed on.
+    pub async fn export_checked_copy(
+        &self,
+        making: crate::BackupMaking,
+        password: Option<crate::BackupPassword>,
+    ) -> Result<Vec<u8>, LibraryError> {
+        let password = password.map(std::sync::Arc::new);
+        let bytes = match &password {
+            Some(password) => {
+                self.export_sealed_backup(making, std::sync::Arc::clone(password), Vec::new())
+                    .await?
+                    .out
+            }
+            None => self.export_backup(making, Vec::new()).await?.out,
+        };
+        crate::library_backup::checked_backup(&bytes, password.as_deref())?;
+        Ok(bytes)
+    }
+
+    /// Saves the page reading reached without ending the reading, so a backup read from the library's file holds it.
+    pub async fn save_reading(&self) -> Result<(), LibraryError> {
+        self.reading.save_now().await
+    }
+
+    /// The preview of a backup as this device may tell it, with no count while 18+ series are left out here or were hidden in the backup.
+    pub async fn restore_preview(
+        &self,
+        backup: &crate::LibraryBackup,
+    ) -> Result<crate::RestorePreview, LibraryError> {
+        let tells_counts = self.tells_counts().await?;
+        let newest = self.store.newest_reading_at_ms().await?;
+        Ok(backup.restore_preview(tells_counts, newest))
+    }
+
+    /// Whether a count may be told, which it may not while Hide or Screenshot mode leaves 18+ series out, since any count could tell that some are there.
+    pub async fn tells_counts(&self) -> Result<bool, LibraryError> {
+        Ok(!self.adult_view().await?.leaves_out_adult_series())
+    }
+
+    /// The linked folders among `folders` that no folder of this library matches by name and place, so a card can ask for them to be linked again.
+    pub async fn folders_to_link(
+        &self,
+        folders: &[crate::BackupFolder],
+    ) -> Result<Vec<crate::BackupFolder>, LibraryError> {
+        let linked = self.store.folder_hints().await?;
+        Ok(folders
+            .iter()
+            .filter(|folder| {
+                folder.kind == crate::BackupFolderKind::Linked
+                    && !linked
+                        .iter()
+                        .any(|here| here.name == folder.name && here.place == folder.place)
+            })
+            .cloned()
+            .collect())
+    }
+
     #[tracing::instrument(skip_all)]
     pub async fn open(
         folders: impl Into<LibraryFolders>,
@@ -325,6 +552,8 @@ impl Library {
             android_imports: Arc::default(),
             local_storage: Arc::new(LocalStorage),
             open_tree: None,
+            keep_tree: None,
+            reading_trees: sync::Mutex::default(),
             opened_files: OpenedFiles::default(),
         };
         library.set_home(home).await?;
@@ -338,6 +567,15 @@ impl Library {
     pub fn reading_trees_with(self, open: OpenTree) -> Self {
         Self {
             open_tree: Some(open),
+            ..self
+        }
+    }
+
+    /// Opens the trees the library keeps for reading, which may trust what they listed once for longer than a scan's tree does.
+    #[must_use]
+    pub fn keeping_trees_with(self, keep: OpenTree) -> Self {
+        Self {
+            keep_tree: Some(keep),
             ..self
         }
     }
@@ -417,9 +655,11 @@ impl Library {
     ) -> (ScanId, Result<FolderScan, LibraryError>) {
         let scan = self.folder_scans.start(starter.adding(), starter.kept());
         let id = scan.id();
+        let read = folder.clone();
         let added = self
             .read_added_folder(folder, |progress| scan.step(&progress))
             .await;
+        self.let_reading_tree_go(&read);
         scan.added(&added);
         (id, added)
     }
@@ -2388,10 +2628,14 @@ impl Library {
     #[tracing::instrument(skip_all, fields(folder = %id))]
     pub async fn remove_folder(&self, id: FolderId) -> Result<(), LibraryError> {
         let _scanning = self.catalog_change_lock.lock().await;
-        self.store
-            .database()
+        let database = self.store.database();
+        let root = database
+            .read(move |connection| library_root(connection, id.0))
+            .await?;
+        database
             .write(move |transaction| remove_root(transaction, id.0))
             .await?;
+        self.let_reading_tree_go(&root.locator);
         self.android_imports.forget_link(id);
         self.note_catalog_written();
         Ok(())
@@ -2607,6 +2851,7 @@ impl Library {
             tracing::warn!("keep the books of a folder this device can't open");
             RescanOutcome::Unreachable.into()
         };
+        self.let_reading_tree_go(&root.locator);
         self.note_availability(root.id, root.unavailable_since_ms, &rescan.outcome)
             .await?;
         Ok(FolderRescan {
@@ -3009,24 +3254,50 @@ impl Library {
     }
 
     fn file_in(&self, locator: &RootLocator, location: &Path) -> Option<FileInStorage> {
-        let files = self.files_of(locator)?;
-        Some(FileInStorage {
-            storage: files.storage,
-            path: files.folder.join(location),
-        })
-    }
-
-    fn files_of(&self, locator: &RootLocator) -> Option<RootFiles> {
         let storage = match locator {
             RootLocator::Path(_) | RootLocator::AppleBookmark { .. } => {
                 Arc::clone(&self.local_storage)
             }
-            RootLocator::AndroidTree(tree) => self.open_tree.as_ref()?(tree),
+            RootLocator::AndroidTree(tree) => self.reading_tree(tree)?,
         };
-        Some(RootFiles {
+        Some(FileInStorage {
             storage,
-            folder: root_folder(locator),
+            path: root_folder(locator).join(location),
         })
+    }
+
+    fn let_reading_tree_go(&self, locator: &RootLocator) {
+        if let RootLocator::AndroidTree(tree) = locator {
+            self.reading_trees
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .retain(|(kept, _)| kept.uri() != tree.uri());
+        }
+    }
+
+    fn reading_tree(&self, tree: &AndroidTree) -> Option<Arc<dyn omnileaf_formats::Storage>> {
+        let mut kept = self
+            .reading_trees
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        if let Some((_, storage)) = kept.iter().find(|(kept, _)| kept == tree) {
+            return Some(Arc::clone(storage));
+        }
+        let storage = self.keep_tree.as_ref().or(self.open_tree.as_ref())?(tree);
+        kept.retain(|(kept, _)| kept.uri() != tree.uri());
+        kept.push((tree.clone(), Arc::clone(&storage)));
+        Some(storage)
+    }
+
+    fn files_of(&self, locator: &RootLocator) -> Option<RootFiles> {
+        let (storage, folder) = open_root(&self.local_storage, self.open_tree.as_ref(), locator)?;
+        Some(RootFiles { storage, folder })
+    }
+
+    pub(crate) fn root_opener(&self) -> OpenRoot {
+        let local = Arc::clone(&self.local_storage);
+        let open_tree = self.open_tree.clone();
+        Arc::new(move |locator| open_root(&local, open_tree.as_ref(), locator))
     }
 
     async fn target(
@@ -3042,6 +3313,7 @@ impl Library {
             folder: files.folder,
             hidden: self.hidden_file_types().await?,
             added_at_ms: self.now_ms(),
+            open_root: self.root_opener(),
         })
     }
 

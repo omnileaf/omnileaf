@@ -53,6 +53,9 @@ const SEND_OUTCOMES = {
   seriesNotFound: "notSent",
   searchTooLong: "notSent",
   cursorForAnotherList: "notSent",
+  nameTooLong: "notSent",
+  nameEmpty: "notSent",
+  textTooLong: "notSent",
   bookNotFound: "notSent",
   bookUnreadable: "notSent",
   bookNotConnected: "notSent",
@@ -71,6 +74,7 @@ const SEND_OUTCOMES = {
   reportRefused: "notSent",
   appLockUnavailable: "notSent",
   updateCheckUnavailable: "notSent",
+  backupsUnavailable: "notSent",
   internal: "notSent",
 } as const satisfies Record<IpcErrorCode, SendFailure | undefined>;
 

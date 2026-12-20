@@ -183,6 +183,28 @@ test.describe("on an Android phone", () => {
     ]);
   });
 
+  test("brings the Library back the same way after Android's Back key, which starts a back that never moves", async ({
+    page,
+  }) => {
+    await showScreen(page, LIBRARY);
+    await openInApp(page, SERIES);
+    await backSwipes.send(started());
+
+    await page.goBack();
+    await expect(page).toHaveURL(LIBRARY);
+
+    const [arriving] = await played(main(page));
+    expect(arriving?.frames).toEqual([
+      { translate: "-30px", opacity: "0" },
+      { translate: "0px", opacity: "1" },
+    ]);
+    const leaving = await played(outgoing(page));
+    expect(leaving.at(-1)?.frames).toEqual([
+      { translate: "0px" },
+      { translate: "30px" },
+    ]);
+  });
+
   test("slides a settings page in from Settings", async ({ page }) => {
     await showScreen(page, SETTINGS);
 

@@ -68,6 +68,12 @@ async fn open_reading(home: &Path, tree: &Arc<TreeOfFolder>) -> Library {
     open(home).await.reading_trees_with(tree.opener())
 }
 
+async fn open_keeping(home: &Path, tree: &Arc<TreeOfFolder>) -> Library {
+    open_reading(home, tree)
+        .await
+        .keeping_trees_with(tree.keeper())
+}
+
 async fn linked_folder(library: &Library) -> LibraryFolder {
     let page = library.folders(None).await.unwrap();
     page.folders
@@ -90,6 +96,23 @@ async fn first_book(library: &Library) -> BookId {
         .await
         .unwrap();
     books.books.first().unwrap().id
+}
+
+async fn first_two_books(library: &Library) -> [BookId; 2] {
+    let series = library
+        .series(LibraryListing::default(), None)
+        .await
+        .unwrap();
+    let books = library
+        .series_books(
+            series.series.first().unwrap().id,
+            SeriesBookListing::default(),
+            None,
+        )
+        .await
+        .unwrap();
+    let mut ids = books.books.iter().map(|book| book.id);
+    [ids.next().unwrap(), ids.next().unwrap()]
 }
 
 async fn rescan_linked(library: &Library) -> RescanOutcome {
@@ -263,6 +286,85 @@ async fn rescans_an_unchanged_android_folder_without_opening_a_file() {
     assert_eq!(tree.take_opened(), Vec::<PathBuf>::new());
 }
 
+async fn remove_while_the_next_open_is_held(
+    library: &Arc<Library>,
+    tree: &TreeOfFolder,
+    scan: impl Future<Output = Result<(), LibraryError>> + Send + 'static,
+) {
+    let mut held = tree.hold_the_next_open();
+    let mut scanning = tokio::spawn(scan);
+    timeout(GENEROUS_WAIT, held.reached(&mut scanning))
+        .await
+        .unwrap();
+    let folder = linked_folder(library).await;
+    let removing_library = Arc::clone(library);
+    let mut removing = tokio::spawn(async move { removing_library.remove_folder(folder.id).await });
+
+    let removed_mid_scan = timeout(TIMED_OUT_AFTER, &mut removing).await.is_ok();
+    held.release();
+
+    timeout(GENEROUS_WAIT, scanning)
+        .await
+        .unwrap()
+        .unwrap()
+        .unwrap();
+    timeout(GENEROUS_WAIT, removing)
+        .await
+        .unwrap()
+        .unwrap()
+        .unwrap();
+    assert!(!removed_mid_scan, "the folder was removed mid-scan");
+}
+
+async fn assert_only_the_home_folder_is_left(library: &Library) {
+    let folders = library.folders(None).await.unwrap().folders;
+    let series = library
+        .series(LibraryListing::default(), None)
+        .await
+        .unwrap()
+        .series;
+    assert_eq!(
+        (
+            folders.iter().map(|folder| folder.kind).collect::<Vec<_>>(),
+            series.len()
+        ),
+        (vec![FolderKind::Home], 0)
+    );
+}
+
+#[tokio::test]
+async fn removes_a_folder_asked_to_go_during_its_first_scan_once_the_scan_has_ended() {
+    let home = ScratchFolder::new("tree-removed-mid-add-home");
+    let tree = TreeOfFolder::new("tree-removed-mid-add-comics");
+    let library = Arc::new(open_reading(home.path(), &tree).await);
+    let adding = Arc::clone(&library);
+
+    remove_while_the_next_open_is_held(&library, &tree, async move {
+        adding.add_folder(sample_tree()).await.map(drop)
+    })
+    .await;
+
+    assert_only_the_home_folder_is_left(&library).await;
+}
+
+#[tokio::test]
+async fn removes_a_folder_asked_to_go_during_a_rescan_once_the_rescan_has_ended() {
+    let home = ScratchFolder::new("tree-removed-mid-rescan-home");
+    let tree = TreeOfFolder::new("tree-removed-mid-rescan-comics");
+    let library = Arc::new(open_reading(home.path(), &tree).await);
+    library.add_folder(sample_tree()).await.unwrap();
+    tree.change_every_archive(SystemTime::UNIX_EPOCH + ARCHIVES_CHANGED_AT);
+    let rescanning = Arc::clone(&library);
+
+    remove_while_the_next_open_is_held(&library, &tree, async move {
+        rescan_linked(&rescanning).await;
+        Ok(())
+    })
+    .await;
+
+    assert_only_the_home_folder_is_left(&library).await;
+}
+
 #[tokio::test]
 async fn keeps_the_books_of_an_android_folder_it_lost_access_to() {
     let home = ScratchFolder::new("tree-lost-home");
@@ -366,6 +468,84 @@ async fn refuses_to_open_an_unreadable_book_of_an_android_folder_still_there_as_
 
     assert!(
         matches!(opened, Err(OpenBookError::Unreadable { id, .. }) if id == book),
+        "{opened:?}"
+    );
+}
+
+#[tokio::test]
+async fn opens_the_books_of_an_android_folder_through_one_tree_it_keeps() {
+    let home = ScratchFolder::new("tree-kept-home");
+    let cache = ScratchFolder::new("tree-kept-cache");
+    let tree = TreeOfFolder::new("tree-kept-comics");
+    let library = open_keeping(home.path(), &tree).await;
+    library.add_folder(sample_tree()).await.unwrap();
+    let router = ResourceRouter::open(cache.path()).unwrap();
+    let [first, next] = first_two_books(&library).await;
+    tree.take_trees_made();
+
+    for book in [first, first, next] {
+        router.open_book(&library, book, Vec::new()).await.unwrap();
+    }
+
+    assert_eq!(tree.kept_trees(), (1, 1));
+    assert_eq!(tree.take_trees_made(), 0);
+}
+
+#[tokio::test]
+async fn reads_an_android_folder_through_a_new_kept_tree_once_a_rescan_of_it_ends() {
+    let home = ScratchFolder::new("tree-kept-rescan-home");
+    let cache = ScratchFolder::new("tree-kept-rescan-cache");
+    let tree = TreeOfFolder::new("tree-kept-rescan-comics");
+    let library = open_keeping(home.path(), &tree).await;
+    library.add_folder(sample_tree()).await.unwrap();
+    let router = ResourceRouter::open(cache.path()).unwrap();
+    let [first, _] = first_two_books(&library).await;
+    router.open_book(&library, first, Vec::new()).await.unwrap();
+    tree.take_trees_made();
+
+    rescan_linked(&library).await;
+    let made_by_the_rescan = tree.take_trees_made();
+    router.open_book(&library, first, Vec::new()).await.unwrap();
+
+    assert!(made_by_the_rescan > 0);
+    assert_eq!(tree.kept_trees(), (2, 1));
+}
+
+#[tokio::test]
+async fn lets_the_kept_tree_of_an_android_folder_go_once_the_folder_is_removed() {
+    let home = ScratchFolder::new("tree-kept-removed-home");
+    let cache = ScratchFolder::new("tree-kept-removed-cache");
+    let tree = TreeOfFolder::new("tree-kept-removed-comics");
+    let library = open_keeping(home.path(), &tree).await;
+    library.add_folder(sample_tree()).await.unwrap();
+    let router = ResourceRouter::open(cache.path()).unwrap();
+    let [first, _] = first_two_books(&library).await;
+    router.open_book(&library, first, Vec::new()).await.unwrap();
+
+    library
+        .remove_folder(linked_folder(&library).await.id)
+        .await
+        .unwrap();
+
+    assert_eq!(tree.kept_trees(), (1, 0));
+}
+
+#[tokio::test]
+async fn refuses_to_open_a_book_of_an_android_folder_lost_after_reading_from_it() {
+    let home = ScratchFolder::new("tree-kept-lost-home");
+    let cache = ScratchFolder::new("tree-kept-lost-cache");
+    let tree = TreeOfFolder::new("tree-kept-lost-comics");
+    let library = open_reading(home.path(), &tree).await;
+    library.add_folder(sample_tree()).await.unwrap();
+    let router = ResourceRouter::open(cache.path()).unwrap();
+    let [first, next] = first_two_books(&library).await;
+    router.open_book(&library, first, Vec::new()).await.unwrap();
+    tree.lose_access();
+
+    let opened = router.open_book(&library, next, Vec::new()).await;
+
+    assert!(
+        matches!(opened, Err(OpenBookError::NotConnected { id }) if id == next),
         "{opened:?}"
     );
 }

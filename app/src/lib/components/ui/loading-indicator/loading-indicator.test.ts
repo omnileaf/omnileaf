@@ -1,9 +1,17 @@
 import { afterEach, expect, test } from "vitest";
+import { page } from "vitest/browser";
 import { render } from "vitest-browser-svelte";
 
 import "../../../../app.css";
 
 import { followCorePlatform } from "#lib/page/platform.ts";
+
+import {
+  forgetMotionStates,
+  holdStill,
+  reduceMotionInTheMediaQuery,
+  TABLET,
+} from "../../../../../tests/components/motion-states";
 
 import LoadingIndicator from "./loading-indicator.svelte";
 import { LOADING_INDICATOR_SHAPES } from "./shapes.ts";
@@ -18,7 +26,8 @@ const ANDROID_ACCENT = {
   dark: "rgb(120, 217, 159)",
 } as const;
 
-afterEach(() => {
+afterEach(async () => {
+  await forgetMotionStates();
   const root = document.documentElement;
   delete root.dataset.platform;
   delete root.dataset.theme;
@@ -206,6 +215,32 @@ test("runs no animation while it is hidden", async () => {
     target: hidden,
     props: { size: SIZE },
   });
+
+  expect(cssAnimationsOf(drawingOf(screen.container))).toEqual([]);
+});
+
+for (const loading of ["on", "off"] as const) {
+  test(`keeps turning at half speed on an Android phone under reduced motion with Loading ${loading}`, async () => {
+    await reduceMotionInTheMediaQuery();
+    followCorePlatform("android");
+    if (loading === "off") {
+      holdStill("loading");
+    }
+    const screen = await render(LoadingIndicator, { size: SIZE });
+
+    const animations = cssAnimationsOf(drawingOf(screen.container));
+
+    expect(animations.map(cycleOf)).toEqual(
+      Array<number>(STEPS + 1).fill(SLOW_CYCLE_MS),
+    );
+  });
+}
+
+test("rests on one shape on an Android tablet under reduced motion", async () => {
+  await reduceMotionInTheMediaQuery();
+  await page.viewport(TABLET.width, TABLET.height);
+  followCorePlatform("android");
+  const screen = await render(LoadingIndicator, { size: SIZE });
 
   expect(cssAnimationsOf(drawingOf(screen.container))).toEqual([]);
 });

@@ -783,6 +783,73 @@ test.describe("the reader's bars on a phone", { tag: "@native" }, () => {
     await page.mouse.up();
   });
 
+  test("keeps the top bar's buttons as they are while the first page draws on a phone", async ({
+    page,
+  }) => {
+    await page.addInitScript(() => {
+      const seen = { first: null as Element | null };
+      Object.assign(window, { firstBack: seen });
+      new MutationObserver((_changes, observer) => {
+        seen.first = document.querySelector("main > header a[href]");
+        if (seen.first !== null) {
+          observer.disconnect();
+        }
+      }).observe(document, { childList: true, subtree: true });
+    });
+    await openBook(page);
+
+    await expect(
+      page.getByRole("img", { name: "Page 1", exact: true }),
+    ).toBeVisible();
+    await framesPassed(page);
+
+    const isFirstKept = await page.evaluate(
+      () =>
+        (window as { firstBack?: { first: Element | null } }).firstBack?.first
+          ?.isConnected,
+    );
+    expect(isFirstKept).toBe(true);
+  });
+
+  test("goes back on a tap of the way back that began before the first page was drawn", async ({
+    page,
+    platform,
+  }) => {
+    if (platform !== "android") {
+      test.skip();
+      return;
+    }
+    await page.addInitScript(() => {
+      localStorage.setItem("omnileaf.longPress", "long");
+    });
+    let letPagesThrough = (): void => undefined;
+    const pagesHeld = new Promise<void>((resolve) => {
+      letPagesThrough = resolve;
+    });
+    await servePages(page, () => pagesHeld);
+    await page.goto(`/read/${BOOK_ID}`);
+    const box = await boxOf(
+      topBar(page).getByRole("link", { name: BACK_TO_SERIES }),
+    );
+    const session = await page.context().newCDPSession(page);
+    await session.send("Input.dispatchTouchEvent", {
+      type: "touchStart",
+      touchPoints: [{ x: box.x + box.width / 2, y: box.y + box.height / 2 }],
+    });
+
+    letPagesThrough();
+    await expect(
+      page.getByRole("img", { name: "Page 1", exact: true }),
+    ).toBeVisible();
+    await framesPassed(page);
+    await session.send("Input.dispatchTouchEvent", {
+      type: "touchEnd",
+      touchPoints: [],
+    });
+
+    await expect(page).toHaveURL(new RegExp(`/series/${BOOK_SERIES_ID}$`));
+  });
+
   test("names Android's coming-soon bar action in a tooltip once a finger is held on it", async ({
     page,
     platform,
@@ -1716,6 +1783,63 @@ test.describe(
         `${String(LAST_PAIR_END - 1)}–${String(LAST_PAIR_END)} / ${String(LONG_BOOK_PAGES)}`,
       );
       expect((await boxOf(track)).width).toBe(firstWidth);
+    });
+  },
+);
+
+test.describe(
+  "the reader's bar tooltips the first time the bars show",
+  { tag: "@native" },
+  () => {
+    test.use({ hasSeenReaderGuide: false });
+
+    async function openBookUnderItsGuide(page: Page): Promise<void> {
+      await openBook(page);
+      await page.getByRole("button", { name: "Got it" }).click();
+      await expectControlsHidden(page);
+    }
+
+    test("names Android's coming-soon bar action in a tooltip held as the bars first show", async ({
+      page,
+      platform,
+    }) => {
+      if (platform !== "android") {
+        test.skip();
+        return;
+      }
+      await openBookUnderItsGuide(page);
+      await page.getByRole("button", { name: "Show the controls" }).click();
+      const bookmark = topBar(page).getByRole("button", {
+        name: "Bookmark this page",
+        exact: true,
+      });
+      await expect(topBar(page)).toHaveCSS("opacity", "1");
+
+      await holdFingerOn(page, bookmark);
+
+      await expect(comingSoonTooltip(page, "Bookmark this page")).toBeVisible();
+    });
+
+    test("names the way back in a tooltip once the keyboard first reaches the hidden bars", async ({
+      page,
+    }) => {
+      await openBookUnderItsGuide(page);
+      const back = topBar(page).getByRole("link", { name: BACK_TO_SERIES });
+
+      for (let step = 0; step < 12; step += 1) {
+        if (await back.evaluate((link) => link === document.activeElement)) {
+          break;
+        }
+        await page.keyboard.press("Tab");
+        await framesPassed(page);
+      }
+
+      await expect(back).toBeFocused();
+      await expect(
+        page
+          .locator("[data-tooltip-content]")
+          .filter({ hasText: BACK_TO_SERIES }),
+      ).toBeVisible();
     });
   },
 );

@@ -3,6 +3,7 @@ mod book_batches;
 mod book_bookmarks;
 mod book_details;
 mod book_files_to_remove;
+mod book_identity;
 mod book_to_read;
 mod category_series;
 mod categoryless_series;
@@ -77,6 +78,9 @@ pub use book_details::{
     AgeRating, BookDetails, BookPerson, DETAILS_READER_VERSION, PersonRole, ReadingDirection,
 };
 pub use book_files_to_remove::{BookFileToRemove, DisposalAccess, files_of_books};
+pub use book_identity::{
+    BookIdentities, DigestFailure, FileToIdentify, UnsettledFile, identify_books, unsettled_files,
+};
 pub use book_to_read::{BookCopyCursor, BookToRead, book_copy_after, book_to_read};
 pub use category_series::{category_series_count, category_series_page};
 pub use categoryless_series::{categoryless_series_count, categoryless_series_page};
@@ -128,6 +132,7 @@ pub use root::{
     AndroidTree, AppleBookmark, LibraryRoot, NewRoot, RootId, RootKind, RootLocator, TreeUri,
     add_root, relocate_root, remove_root, root_at_tree, root_trees,
 };
+pub(crate) use root::{stored_root, stored_root_columns};
 pub use root_availability::{
     mark_root_available, mark_root_unavailable, note_root_looks_empty, root_looks_empty,
     show_root_while_missing,
@@ -142,8 +147,9 @@ pub use root_names::{
 pub use root_share::{remember_root_share, root_share};
 pub(crate) use scanned_book::record_rescanned_books;
 pub use scanned_book::{
-    BookFile, RescanBatch, ScannedBook, ScannedPlacement, record_moved_books, record_scanned_books,
-    record_verified_move_details, record_verified_placements,
+    BookFile, RescanBatch, ScannedBook, ScannedPlacement, record_identified_books,
+    record_moved_books, record_scanned_books, record_verified_move_details,
+    record_verified_placements,
 };
 pub use search_findings::{
     MATCHED_FIELDS_NAMED, MatchedField, ReadingPlace, SeriesFindings, in_one_read, search_findings,

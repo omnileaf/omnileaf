@@ -55,8 +55,12 @@ export class AnimationsSetting {
     return !this.#still.has(group);
   }
 
+  get isMotionReduced(): boolean {
+    return this.#motion.isReduced;
+  }
+
   moves(group: AnimationGroup): boolean {
-    return this.isOn(group) && !this.#motion.isReduced;
+    return this.isOn(group) && !this.isMotionReduced;
   }
 
   #storedGroups(): AnimationGroup[] {

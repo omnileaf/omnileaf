@@ -117,6 +117,7 @@ pub(crate) const MIGRATIONS: &[Migration] = &[
     migration!("0081_keep_pre_replacement_membership"),
     migration!("0082_invalidate_ambiguous_legacy_files"),
     migration!("0083_number_the_stand_ins_of_screenshot_mode"),
+    migration!("0084_tell_apart_books_whose_fingerprints_match"),
 ];
 
 pub(crate) fn pending(
@@ -2892,6 +2893,74 @@ mod tests {
             plan,
             ["SEARCH book USING COVERING INDEX book_by_series_and_added (series_local_id=?)"]
         );
+    }
+
+    #[test]
+    fn keeps_every_book_and_file_kept_from_before_page_digests_with_none_recorded() {
+        const BEFORE_PAGE_DIGESTS: usize = 83;
+        type StoredDigests = (Option<Vec<u8>>, Option<Vec<u8>>, Option<i64>, bool);
+        let scratch = ScratchLibrary::new("page-digests-upgrade");
+        drop(Database::open_with(&scratch.config, &MIGRATIONS[..BEFORE_PAGE_DIGESTS]).unwrap());
+        let connection = Connection::open(&scratch.config.path).unwrap();
+        connection
+            .execute_batch(
+                "INSERT INTO library_root (id, kind, locator_kind, location, added_at_ms)
+                 VALUES (7, 'linked', 'path', x'2f6d65646961', 0);
+                 INSERT INTO series (local_id, id, source_id, natural_key, title, title_key, added_at_ms)
+                 VALUES (12, zeroblob(16), zeroblob(16), 'sample series 01', 'Sample Series 01', x'', 0);",
+            )
+            .unwrap();
+        connection
+            .execute(
+                "INSERT INTO book (id, series_local_id, title, reading_order_key, added_at_ms)
+                 VALUES (?1, 12, 'Volume 01', x'', 0)",
+                [book(1).as_bytes()],
+            )
+            .unwrap();
+        for location in ["a.cbz", "b.cbz"] {
+            connection
+                .execute(
+                    "INSERT INTO book_file (book_id, root_id, location, size_bytes, modified_at_ms)
+                     VALUES (?1, 7, ?2, 1, 0)",
+                    (book(1).as_bytes(), location.as_bytes()),
+                )
+                .unwrap();
+        }
+        let files_before = files_and_books(&connection);
+
+        drop(Database::open(&scratch.config).unwrap());
+
+        assert_eq!(files_and_books(&connection), files_before);
+        let digests: Vec<StoredDigests> = connection
+            .prepare(
+                "SELECT book.pages_digest, book_file.pages_digest, book_file.pages_digest_rev,
+                     book_file.pages_unsettled
+                 FROM book JOIN book_file ON book_file.book_id = book.id ORDER BY book_file.id",
+            )
+            .unwrap()
+            .query_map([], |row| {
+                Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?))
+            })
+            .unwrap()
+            .collect::<Result<_, _>>()
+            .unwrap();
+        assert_eq!(
+            digests,
+            [(None, None, None, false), (None, None, None, false)]
+        );
+    }
+
+    fn files_and_books(connection: &Connection) -> Vec<(Vec<u8>, Vec<u8>, i64)> {
+        connection
+            .prepare(
+                "SELECT book.id, book_file.location, book_file.rev
+                 FROM book JOIN book_file ON book_file.book_id = book.id ORDER BY book_file.id",
+            )
+            .unwrap()
+            .query_map([], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))
+            .unwrap()
+            .collect::<Result<_, _>>()
+            .unwrap()
     }
 
     fn schema_of(path: &Path) -> Schema {

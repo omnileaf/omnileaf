@@ -33,6 +33,7 @@ export class PreviousScreens {
   readonly #copies = new Map<string, ScreenCopy>();
   readonly #madeWithStandIns = new WeakMap<ScreenCopy, boolean>();
   #landingOn: string | undefined;
+  #waiting: { readonly take: () => void; readonly timer: number } | undefined;
 
   constructor(
     private readonly usesStandIns: () => boolean,
@@ -43,9 +44,27 @@ export class PreviousScreens {
   ) {}
 
   keep(pathname: string, screen: HTMLElement): void {
+    this.takeWaiting();
     const copy = copyOf(screen);
     this.#madeWithStandIns.set(copy, this.usesStandIns());
     this.#copies.set(pathname, copy);
+  }
+
+  keepAfterThisTask(pathname: string, screen: HTMLElement): void {
+    this.takeWaiting();
+    const take = () => {
+      this.#waiting = undefined;
+      this.keep(pathname, screen);
+    };
+    this.#waiting = { take, timer: window.setTimeout(take) };
+  }
+
+  takeWaiting(): void {
+    const waiting = this.#waiting;
+    if (waiting !== undefined) {
+      window.clearTimeout(waiting.timer);
+      waiting.take();
+    }
   }
 
   isCurrent(copy: ScreenCopy): boolean {
@@ -53,6 +72,7 @@ export class PreviousScreens {
   }
 
   of(pathname: string): ScreenCopy | undefined {
+    this.takeWaiting();
     const copy = this.#copies.get(pathname);
     return copy !== undefined &&
       this.isCurrent(copy) &&
@@ -62,6 +82,7 @@ export class PreviousScreens {
   }
 
   leftFrom(pathname: string): ScreenCopy | undefined {
+    this.takeWaiting();
     return this.#copies.get(pathname);
   }
 
@@ -74,12 +95,14 @@ export class PreviousScreens {
   }
 
   landedOn(pathname: string): ScreenCopy | undefined {
+    this.takeWaiting();
     const isLanding = this.#landingOn === pathname;
     this.#landingOn = undefined;
     return isLanding ? this.of(pathname) : undefined;
   }
 
   forgetAllBut(waysBack: ReadonlySet<string>): void {
+    this.takeWaiting();
     for (const kept of this.#copies.keys()) {
       if (!waysBack.has(kept)) {
         this.#copies.delete(kept);
@@ -96,6 +119,7 @@ export class PreviousScreens {
   }
 
   forgetAll(): void {
+    this.takeWaiting();
     this.#copies.clear();
   }
 }

@@ -525,6 +525,7 @@ mod tests {
             folder: PathBuf::from(GENERATED_LIBRARY_NAME),
             hidden: HiddenFileTypes::default(),
             added_at_ms: 0,
+            open_root: Arc::new(|_| None),
         }
     }
 
@@ -895,6 +896,7 @@ mod tests {
             folder: PathBuf::from("/media/Sample Library"),
             hidden: HiddenFileTypes::default(),
             added_at_ms: 0,
+            open_root: Arc::new(|_| None),
         };
         let found = FoundBook {
             path: PathBuf::from("/media/Elsewhere/v01.cbz"),

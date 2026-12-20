@@ -103,6 +103,7 @@
     tapZonesFor,
   } from "#lib/reader/tap-zones.ts";
   import ReaderPanel from "#lib/reader/ReaderPanel.svelte";
+  import SharedTooltips from "#lib/components/ui/tooltip/SharedTooltips.svelte";
   import ReaderTopBar from "#lib/reader/ReaderTopBar.svelte";
   import { edgeToEdgeBarFill } from "#lib/reader/reader-bar.ts";
   import {
@@ -1341,8 +1342,18 @@
     },
   };
 
+  const isAndroidPhone = $derived(
+    phoneOf(platform, chrome.width) === "android",
+  );
+
+  function slideMoves(): boolean {
+    return isAndroidPhone
+      ? !animations.isMotionReduced
+      : animations.moves("reader");
+  }
+
   function slidesPages(): boolean {
-    return look.pageTurn === "slide" && animations.moves("reader");
+    return look.pageTurn === "slide" && slideMoves();
   }
 
   function onSwipeStart(event: PointerEvent): void {
@@ -1417,7 +1428,7 @@
   };
 
   function settleSlide(): void {
-    isSettling ||= slide !== 0 && animations.moves("reader");
+    isSettling ||= slide !== 0 && slideMoves();
     slide = 0;
   }
 
@@ -1867,6 +1878,7 @@
                 screenshotMode.options.blankReaderPages}
               {slide}
               {isSettling}
+              settle={isAndroidPhone ? "spring" : "curve"}
               startAt={startAt?.kind === "spread" ? startAt : undefined}
               onNextPage={() => {
                 act("next");
@@ -1915,7 +1927,7 @@
     {:else if !isOffPages}
       <header
         class={[
-          "absolute transition-all motion-reader:duration-fade motion-reader:ease-out",
+          "absolute transition-all motion-reader:duration-fade motion-reader:ease-out android:max-medium:motion-reader:duration-fast-effects android:max-medium:motion-reader:ease-effects",
           chrome.isCommandBar
             ? "inset-x-none inset-bs-none"
             : [
@@ -1933,52 +1945,54 @@
         ]}
         {...controlEvents}
       >
-        <ReaderTopBar
-          {seriesHref}
-          backHref={wayBack.href}
-          backLabel={wayBack.label}
-          isBackToSeries={wayBack.isSeries}
-          onBack={() => {
-            void leaveReader();
-          }}
-          isInLibrary={book.isInLibrary}
-          {platform}
-          seriesTitle={named.seriesTitle}
-          bookTitle={named.title}
-          {pageNumber}
-          {pageCount}
-          quickSettings={isStrip ? undefined : quickSettings}
-          {more}
-          {isSettingsOpen}
-          {areShortcutsOpen}
-          bookmark={bookmarks === null
-            ? null
-            : {
-                label:
-                  spread.length > 1
-                    ? m.reader_bookmark_pages()
-                    : m.reader_bookmark(),
-                isPressed: isBookmarked,
-              }}
-          {isJumpOpen}
-          onJump={book.isInLibrary
-            ? () => {
-                act("jump");
-              }
-            : undefined}
-          onBookmark={() => {
-            void toggleBookmark();
-          }}
-          onShortcuts={() => {
-            act("shortcuts");
-          }}
-          onSettings={() => {
-            openSettings(!isSettingsOpen);
-          }}
-          onFullScreen={() => {
-            act("fullScreen");
-          }}
-        />
+        <SharedTooltips isShared={platform === "android" && chrome.isOnPhone}>
+          <ReaderTopBar
+            {seriesHref}
+            backHref={wayBack.href}
+            backLabel={wayBack.label}
+            isBackToSeries={wayBack.isSeries}
+            onBack={() => {
+              void leaveReader();
+            }}
+            isInLibrary={book.isInLibrary}
+            {platform}
+            seriesTitle={named.seriesTitle}
+            bookTitle={named.title}
+            {pageNumber}
+            {pageCount}
+            quickSettings={isStrip ? undefined : quickSettings}
+            {more}
+            {isSettingsOpen}
+            {areShortcutsOpen}
+            bookmark={bookmarks === null
+              ? null
+              : {
+                  label:
+                    spread.length > 1
+                      ? m.reader_bookmark_pages()
+                      : m.reader_bookmark(),
+                  isPressed: isBookmarked,
+                }}
+            {isJumpOpen}
+            onJump={book.isInLibrary
+              ? () => {
+                  act("jump");
+                }
+              : undefined}
+            onBookmark={() => {
+              void toggleBookmark();
+            }}
+            onShortcuts={() => {
+              act("shortcuts");
+            }}
+            onSettings={() => {
+              openSettings(!isSettingsOpen);
+            }}
+            onFullScreen={() => {
+              act("fullScreen");
+            }}
+          />
+        </SharedTooltips>
       </header>
       {#if autoScroll !== "off" && !controls.isShown}
         <AutoScrollBar
@@ -2004,7 +2018,7 @@
       {#if isStripShown && chrome.spans}
         <div
           class={[
-            "transition-opacity motion-reader:duration-fade motion-reader:ease-out",
+            "transition-opacity motion-reader:duration-fade motion-reader:ease-out android:max-medium:motion-reader:duration-fast-effects android:max-medium:motion-reader:ease-effects",
             !controls.isShown && "pointer-events-none opacity-0",
           ]}
           {...controlEvents}
@@ -2030,7 +2044,7 @@
       {/if}
       <div
         class={[
-          "absolute transition-all motion-reader:duration-fade motion-reader:ease-out",
+          "absolute transition-all motion-reader:duration-fade motion-reader:ease-out android:max-medium:motion-reader:duration-fast-effects android:max-medium:motion-reader:ease-effects",
           chrome.isCommandBar
             ? "inset-x-none inset-be-none"
             : [
