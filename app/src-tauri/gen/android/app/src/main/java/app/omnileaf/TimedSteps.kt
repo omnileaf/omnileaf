@@ -13,21 +13,16 @@ import java.util.concurrent.atomic.AtomicBoolean
 private val PROVIDER_STEPS: ExecutorService =
     Executors.newCachedThreadPool { run -> Thread(run, "backup-provider-step").apply { isDaemon = true } }
 
-/** Gives all documents-provider steps of one backup run one time limit, so a hung provider never holds the run long. */
+/** Runs each documents-provider step on a thread the run can stop waiting for, so a hung provider never holds it long. */
 internal class TimedSteps(
-    budget: Duration,
-    private val now: () -> Long = System::nanoTime,
     private val executor: ExecutorService = PROVIDER_STEPS,
 ) {
-    private val deadline = now() + budget.toNanos()
-
-    /** The step's answer, or null once the time is up; an answer that comes later is handed to [late], which undoes it. */
+    /** The step's answer, or null once [limit] has passed; an answer that comes later is handed to [late], which undoes it. */
     fun <T : Any> run(
+        limit: Duration,
         step: () -> T?,
         late: (T) -> Unit = {},
     ): T? {
-        val left = deadline - now()
-        if (left <= 0) return null
         val claimed = AtomicBoolean(false)
         val answer =
             executor.submit(
@@ -38,7 +33,7 @@ internal class TimedSteps(
                 },
             )
         return try {
-            answer.get(left, TimeUnit.NANOSECONDS)
+            answer.get(limit.toNanos(), TimeUnit.NANOSECONDS)
         } catch (_: TimeoutException) {
             if (claimed.compareAndSet(false, true)) null else answer.get()
         } catch (_: ExecutionException) {

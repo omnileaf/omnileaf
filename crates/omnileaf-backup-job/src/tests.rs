@@ -1,6 +1,6 @@
 use std::{
     cell::Cell,
-    fs::{self, File, OpenOptions},
+    fs::{self, File},
     io,
     path::{Path, PathBuf},
     sync::Mutex,
@@ -33,7 +33,7 @@ impl BackupFolder for GoneFolder {
         Err(io::ErrorKind::PermissionDenied.into())
     }
 
-    fn create(&self, _name: &str) -> io::Result<File> {
+    fn put(&self, _name: &str, _bytes: &[u8]) -> io::Result<()> {
         Err(io::ErrorKind::PermissionDenied.into())
     }
 
@@ -86,7 +86,7 @@ impl HomeFolders for HomeBackups {
     }
 }
 
-/// Opens each new file for writing only, so reading a backup back fails as it would on a provider that hands over a cut file.
+/// Keeps only half of each file, so reading a backup back fails as it does on a provider that cuts files.
 struct UnreadableFolder(PathFolder);
 
 impl BackupFolder for UnreadableFolder {
@@ -94,12 +94,12 @@ impl BackupFolder for UnreadableFolder {
         self.0.names()
     }
 
-    fn create(&self, name: &str) -> io::Result<File> {
+    fn put(&self, name: &str, bytes: &[u8]) -> io::Result<()> {
         fs::create_dir_all(&self.0.0)?;
-        OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .open(self.0.0.join(name))
+        fs::write(self.0.0.join(name), &bytes[..bytes.len() / 2])?;
+        Err(io::Error::other(
+            "the file read back differs from what was written",
+        ))
     }
 
     fn rename(&self, from: &str, to: &str) -> io::Result<()> {
@@ -128,10 +128,10 @@ impl BackupFolder for RefusingFolder {
         self.inner.names()
     }
 
-    fn create(&self, name: &str) -> io::Result<File> {
+    fn put(&self, name: &str, bytes: &[u8]) -> io::Result<()> {
         match self.refuses {
             RefusedStep::OpeningForWriting => Err(io::ErrorKind::Unsupported.into()),
-            RefusedStep::Renaming => self.inner.create(name),
+            RefusedStep::Renaming => self.inner.put(name, bytes),
         }
     }
 
@@ -162,8 +162,8 @@ impl BackupFolder for Borrowed<'_> {
         self.0.names()
     }
 
-    fn create(&self, name: &str) -> io::Result<File> {
-        self.0.create(name)
+    fn put(&self, name: &str, bytes: &[u8]) -> io::Result<()> {
+        self.0.put(name, bytes)
     }
 
     fn rename(&self, from: &str, to: &str) -> io::Result<()> {
@@ -822,8 +822,8 @@ impl BackupFolder for TurnWatchingFolder<'_> {
         self.inner.names()
     }
 
-    fn create(&self, name: &str) -> io::Result<File> {
-        self.inner.create(name)
+    fn put(&self, name: &str, bytes: &[u8]) -> io::Result<()> {
+        self.inner.put(name, bytes)
     }
 
     fn rename(&self, from: &str, to: &str) -> io::Result<()> {
@@ -945,11 +945,11 @@ impl BackupFolder for FlakyFolder {
         self.inner.names()
     }
 
-    fn create(&self, name: &str) -> io::Result<File> {
+    fn put(&self, name: &str, bytes: &[u8]) -> io::Result<()> {
         if self.failing.get() {
             return Err(io::Error::other("the provider is offline"));
         }
-        self.inner.create(name)
+        self.inner.put(name, bytes)
     }
 
     fn rename(&self, from: &str, to: &str) -> io::Result<()> {

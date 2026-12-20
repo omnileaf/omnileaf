@@ -1,6 +1,6 @@
 use std::{
     fmt::Write as _,
-    io::{self, Read, Seek, SeekFrom, Write},
+    io,
     path::Path,
     sync::{Mutex, TryLockError},
 };
@@ -419,19 +419,13 @@ fn backup_bytes(
 }
 
 fn put(folder: &dyn BackupFolder, partial: &str, bytes: &[u8]) -> Result<(), WriteFailure> {
-    let mut file = folder.create(partial).map_err(|error| refusal(&error))?;
-    file.write_all(bytes)
-        .and_then(|()| file.sync_all())
-        .and_then(|()| file.seek(SeekFrom::Start(0)))
-        .map_err(|error| WriteFailure::Failed(kind_of(&error)))?;
-    let mut read_back = Vec::with_capacity(bytes.len());
-    file.read_to_end(&mut read_back)
-        .map_err(|error| WriteFailure::Failed(kind_of(&error)))?;
-    if read_back == bytes {
-        Ok(())
-    } else {
-        Err(WriteFailure::Failed(FailureKind::Unwritable))
-    }
+    folder.put(partial, bytes).map_err(|error| {
+        if error.kind() == io::ErrorKind::Unsupported {
+            WriteFailure::Refused(FolderProblemKind::CannotHoldBackups)
+        } else {
+            WriteFailure::Failed(kind_of(&error))
+        }
+    })
 }
 
 /// A step a folder refuses for good means it can't hold backups, and any other failure that it can't be reached now.

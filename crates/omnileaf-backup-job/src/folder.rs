@@ -1,6 +1,6 @@
 use std::{
-    fs::{self, File, OpenOptions},
-    io,
+    fs::{self, OpenOptions},
+    io::{self, Read, Seek, SeekFrom, Write},
     path::PathBuf,
 };
 
@@ -15,8 +15,8 @@ pub trait BackupFolder {
     /// The names in the folder, failing when the folder can't be reached.
     fn names(&self) -> io::Result<Vec<String>>;
 
-    /// Creates a file open for reading and writing, so it can be read back once written.
-    fn create(&self, name: &str) -> io::Result<File>;
+    /// Writes `bytes` as a new file, flushes it to storage, reads it back and compares, failing unless the file holds exactly those bytes.
+    fn put(&self, name: &str, bytes: &[u8]) -> io::Result<()>;
 
     fn rename(&self, from: &str, to: &str) -> io::Result<()>;
 
@@ -40,13 +40,25 @@ impl BackupFolder for PathFolder {
             .collect()
     }
 
-    fn create(&self, name: &str) -> io::Result<File> {
+    fn put(&self, name: &str, bytes: &[u8]) -> io::Result<()> {
         fs::create_dir_all(&self.0)?;
-        OpenOptions::new()
+        let mut file = OpenOptions::new()
             .read(true)
             .write(true)
             .create_new(true)
-            .open(self.0.join(name))
+            .open(self.0.join(name))?;
+        file.write_all(bytes)?;
+        file.sync_all()?;
+        file.seek(SeekFrom::Start(0))?;
+        let mut read_back = Vec::with_capacity(bytes.len());
+        file.read_to_end(&mut read_back)?;
+        if read_back == bytes {
+            Ok(())
+        } else {
+            Err(io::Error::other(
+                "the file read back differs from what was written",
+            ))
+        }
     }
 
     fn rename(&self, from: &str, to: &str) -> io::Result<()> {

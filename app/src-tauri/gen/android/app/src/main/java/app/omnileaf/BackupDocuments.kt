@@ -1,0 +1,119 @@
+package app.omnileaf
+
+import android.content.ContentResolver
+import android.net.Uri
+import android.provider.DocumentsContract
+import android.provider.DocumentsContract.Document
+import java.io.FileInputStream
+import java.io.FileOutputStream
+
+private const val BACKUPS_FOLDER = "Backups"
+private const val BACKUP_TYPE = "application/octet-stream"
+private const val HOLDS_BACKUPS = Document.FLAG_SUPPORTS_WRITE or Document.FLAG_SUPPORTS_RENAME
+
+internal sealed interface Put {
+    data class Written(
+        val document: Uri,
+    ) : Put
+
+    /** The provider lacks the write or rename capability, so no backup can ever be kept in this folder. */
+    data object Refused : Put
+
+    /** Anything else, an offline or vanished provider included, which a later run tries again. */
+    data object Failed : Put
+}
+
+internal data class Child(
+    val document: Uri,
+    val isFolder: Boolean,
+)
+
+/** The documents a backup run reads and writes in a home folder's Backups folder. */
+internal class BackupDocuments(
+    private val resolver: ContentResolver,
+) {
+    /** Writes the bytes as a new document and reads them back; a document that fails any step is deleted. */
+    fun put(
+        tree: Uri,
+        name: String,
+        bytes: ByteArray,
+    ): Put {
+        val created =
+            try {
+                DocumentsContract.createDocument(resolver, backups(tree), BACKUP_TYPE, name)
+            } catch (_: UnsupportedOperationException) {
+                null
+            }
+        val put =
+            when {
+                created == null -> Put.Refused
+                !holdsBackups(created) -> Put.Refused
+                else -> write(created, bytes)
+            }
+        if (put !is Put.Written && created != null) reached { DocumentsContract.deleteDocument(resolver, created) }
+        return put
+    }
+
+    fun file(
+        tree: Uri,
+        name: String,
+    ): Uri? = children(backups(tree))[name]?.takeUnless { it.isFolder }?.document
+
+    /** A file named Backups in the way counts as a folder the app can't reach, rather than making a second folder beside it. */
+    fun backups(tree: Uri): Uri {
+        val top = DocumentsContract.buildDocumentUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree))
+        val existing = children(top)[BACKUPS_FOLDER]
+        if (existing != null) {
+            check(existing.isFolder) { "the home folder holds a file named $BACKUPS_FOLDER" }
+            return existing.document
+        }
+        return requireNotNull(DocumentsContract.createDocument(resolver, top, Document.MIME_TYPE_DIR, BACKUPS_FOLDER)) {
+            "make the $BACKUPS_FOLDER folder"
+        }
+    }
+
+    /** A documents provider answers a listing of a folder it can't reach with no cursor at all. */
+    fun children(folder: Uri): Map<String, Child> {
+        val listing = DocumentsContract.buildChildDocumentsUriUsingTree(folder, DocumentsContract.getDocumentId(folder))
+        val columns = arrayOf(Document.COLUMN_DOCUMENT_ID, Document.COLUMN_DISPLAY_NAME, Document.COLUMN_MIME_TYPE)
+        val cursor = requireNotNull(resolver.query(listing, columns, null, null, null)) { "list a folder of the home folder" }
+        return cursor.use {
+            buildMap {
+                while (it.moveToNext()) {
+                    val name: String = it.getString(1) ?: continue
+                    val document = DocumentsContract.buildDocumentUriUsingTree(folder, it.getString(0))
+                    put(name, Child(document, it.getString(2) == Document.MIME_TYPE_DIR))
+                }
+            }
+        }
+    }
+
+    /** A provider that answers no flags is trusted to write and rename, since the steps themselves still report a refusal. */
+    private fun holdsBackups(document: Uri): Boolean =
+        resolver.query(document, arrayOf(Document.COLUMN_FLAGS), null, null, null)?.use { flags ->
+            !flags.moveToFirst() || flags.getInt(0) and HOLDS_BACKUPS == HOLDS_BACKUPS
+        } ?: true
+
+    /** Only `UnsupportedOperationException` says a provider never opens files for writing; every other failure may pass. */
+    @Suppress("TooGenericExceptionCaught")
+    private fun write(
+        document: Uri,
+        bytes: ByteArray,
+    ): Put =
+        try {
+            resolver.openFileDescriptor(document, "rw")?.use { opened ->
+                FileOutputStream(opened.fileDescriptor).run {
+                    write(bytes)
+                    flush()
+                }
+                opened.fileDescriptor.sync()
+                val reading = FileInputStream(opened.fileDescriptor)
+                reading.channel.position(0)
+                if (reading.readBytes().contentEquals(bytes)) Put.Written(document) else Put.Failed
+            } ?: Put.Failed
+        } catch (_: UnsupportedOperationException) {
+            Put.Refused
+        } catch (_: Exception) {
+            Put.Failed
+        }
+}

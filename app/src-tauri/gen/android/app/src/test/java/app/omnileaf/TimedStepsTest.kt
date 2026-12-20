@@ -7,26 +7,26 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 
 private const val WAIT_SECONDS = 5L
+private val SHORT_LIMIT: Duration = Duration.ofMillis(50)
 
 class TimedStepsTest {
+    private val steps = TimedSteps()
+
     @Test
     fun `answers a step that finishes in time`() {
-        val steps = TimedSteps(Duration.ofSeconds(WAIT_SECONDS))
-
-        assertEquals("listed", steps.run({ "listed" }))
+        assertEquals("listed", steps.run(Duration.ofSeconds(WAIT_SECONDS), { "listed" }))
     }
 
     @Test
     fun `gives up on a step that hangs and undoes its late answer`() {
-        val steps = TimedSteps(Duration.ofMillis(50))
         val release = CountDownLatch(1)
         val undone = CountDownLatch(1)
         var lateAnswer: String? = null
 
         val answer =
-            steps.run({
+            steps.run(SHORT_LIMIT, {
                 release.await()
-                "created"
+                "written"
             }) { late ->
                 lateAnswer = late
                 undone.countDown()
@@ -34,18 +34,17 @@ class TimedStepsTest {
         release.countDown()
 
         assertEquals(true, undone.await(WAIT_SECONDS, TimeUnit.SECONDS))
-        assertEquals(null to "created", answer to lateAnswer)
+        assertEquals(null to "written", answer to lateAnswer)
     }
 
     @Test
-    fun `runs no step once the run's time is up`() {
-        var clock = 0L
-        val steps = TimedSteps(Duration.ofNanos(10), now = { clock })
-        clock = 10
-        var ran = false
+    fun `gives every step its own limit, so a step after one that hung still runs`() {
+        val hung = CountDownLatch(1)
+        steps.run(SHORT_LIMIT, { hung.await() })
 
-        val answer = steps.run({ ran = true })
+        val next = steps.run(Duration.ofSeconds(WAIT_SECONDS), { "renamed" })
+        hung.countDown()
 
-        assertEquals(null to false, answer to ran)
+        assertEquals("renamed", next)
     }
 }

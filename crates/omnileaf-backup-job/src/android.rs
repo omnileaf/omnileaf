@@ -1,8 +1,6 @@
 use std::{
     cell::RefCell,
-    fs::File,
     io,
-    os::fd::{FromRawFd, OwnedFd, RawFd},
     panic::{self, AssertUnwindSafe},
     path::{Path, PathBuf},
 };
@@ -19,8 +17,9 @@ use crate::{
 };
 
 const NAMES: &str = "(Ljava/lang/String;)[Ljava/lang/String;";
-const CREATE: &str = "(Ljava/lang/String;Ljava/lang/String;)I";
+const PUT: &str = "(Ljava/lang/String;Ljava/lang/String;[B)I";
 const RENAME: &str = "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)I";
+const PUT_DONE: jint = 0;
 const CANNOT_HOLD_BACKUPS: jint = -2;
 const RENAMED: jint = 0;
 const RENAME_REFUSED: jint = 2;
@@ -139,10 +138,32 @@ impl BackupFolder for JniFolder<'_, '_, '_> {
             .collect()
     }
 
-    fn create(&self, name: &str) -> io::Result<File> {
-        match self.call("create", CREATE, &[name], number)? {
+    fn put(&self, name: &str, bytes: &[u8]) -> io::Result<()> {
+        let mut env = self.homes.env.borrow_mut();
+        let tree = env.new_string(&self.tree);
+        let tree = cleared(&mut env, tree)?;
+        let name = env.new_string(name);
+        let name = cleared(&mut env, name)?;
+        let bytes = env.byte_array_from_slice(bytes);
+        let bytes = cleared(&mut env, bytes)?;
+        let put = env
+            .call_method(
+                self.homes.homes,
+                "put",
+                PUT,
+                &[
+                    JValue::Object(&tree),
+                    JValue::Object(&name),
+                    JValue::Object(&bytes),
+                ],
+            )
+            .and_then(number);
+        match cleared(&mut env, put)? {
+            PUT_DONE => Ok(()),
             CANNOT_HOLD_BACKUPS => Err(io::ErrorKind::Unsupported.into()),
-            fd => adopt(fd).ok_or_else(|| io::ErrorKind::PermissionDenied.into()),
+            _ => Err(io::Error::other(
+                "the documents provider did not write the backup",
+            )),
         }
     }
 
@@ -213,16 +234,4 @@ fn text(env: &RefCell<JNIEnv<'_>>, text: &JString<'_>) -> Option<String> {
     let mut env = env.borrow_mut();
     let read = env.get_string(text).map(String::from);
     cleared(&mut env, read).ok()
-}
-
-#[expect(
-    unsafe_code,
-    reason = "Kotlin hands a descriptor over as a bare number, which only an unsafe call can take ownership of"
-)]
-fn adopt(fd: RawFd) -> Option<File> {
-    if fd < 0 {
-        return None;
-    }
-    // SAFETY: `fd` is non-negative and came from `ParcelFileDescriptor.detachFd()` in this process, which gave up Kotlin's ownership of the open descriptor and never touches it again, so this `OwnedFd` is its only owner.
-    Some(File::from(unsafe { OwnedFd::from_raw_fd(fd) }))
 }
