@@ -4,7 +4,7 @@ use super::{
     framing::MAGIC,
     model::{History, LibraryData, Session},
     sample::{book, invented_library, seed_catalogue},
-    v2::{self, test_stream},
+    v2::{self, test_sealing::password, test_stream},
 };
 use crate::{
     Error,
@@ -267,4 +267,70 @@ async fn a_library_past_the_budget_without_its_sessions_is_still_refused() {
     .await;
 
     assert!(matches!(refused, Err(Error::PortableBackupTooLarge)));
+}
+
+#[tokio::test]
+async fn sessions_sharing_a_start_at_the_cut_are_left_out_in_the_order_they_were_stored() {
+    let mut all = sessions(14);
+    all[2].started_at_ms = all[1].started_at_ms;
+    all[2].ended_at_ms = all[2].started_at_ms + 600_000;
+    let (_folder, store) = store_holding("trim-tie", &library_with(all.clone(), None)).await;
+
+    let exported = export_within(&store, most_sessions(12)).await.unwrap();
+
+    assert_ne!(all[1].book, all[2].book);
+    assert_eq!(
+        exported.history_left_out,
+        Some(HistoryLeftOut {
+            sessions: 2,
+            kept_from_ms: Some(all[1].started_at_ms),
+        })
+    );
+    let history = history_of(&exported.out);
+    assert_eq!(history.sessions, all[2..]);
+    assert_eq!(history.cleared_at_ms, Some(all[1].started_at_ms - 1));
+}
+
+#[tokio::test]
+async fn a_sealed_export_trims_as_a_plain_one_does_and_restores_the_same_history() {
+    let all = sessions(200);
+    let kept_from = all[188].started_at_ms;
+    let (_source_folder, source) =
+        store_holding("trim-sealed-source", &library_with(all, None)).await;
+    let plain = export_within(&source, most_sessions(12)).await.unwrap();
+    let sealing = password("sample password");
+    let sealed = source
+        .export_with(
+            making(true),
+            Vec::new(),
+            most_sessions(12),
+            move |data, header, out, budget| {
+                v2::write_sealed(data, header, &sealing, out, budget).map(drop)
+            },
+        )
+        .await
+        .unwrap();
+    let destination_folder = ScratchLibrary::new("trim-sealed-destination");
+    let destination = store_on(&destination_folder);
+    seed_catalogue(&destination, 3).await.unwrap();
+
+    let opened =
+        PortableBackup::read_with_password(&sealed.out[..], &password("sample password")).unwrap();
+    assert_eq!(sealed.history_left_out, plain.history_left_out);
+    assert_eq!(opened.data, PortableBackup::parse(&plain.out).unwrap().data);
+    destination.restore_backup(opened).await.unwrap();
+
+    let books = HistoryOf::Books {
+        matching: String::new(),
+    };
+    let had: Vec<_> = listed(&source, books.clone(), 200)
+        .await
+        .into_iter()
+        .filter(|(_, started)| *started >= kept_from)
+        .collect();
+    assert_eq!(listed(&destination, books, 200).await, had);
+    assert_eq!(
+        listed(&destination, HistoryOf::Everything, 200).await,
+        listed(&source, HistoryOf::Everything, 12).await
+    );
 }
