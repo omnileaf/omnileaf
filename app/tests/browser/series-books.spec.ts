@@ -498,6 +498,7 @@ test.describe("the series' books on a phone", { tag: "@native" }, () => {
 
     await expect(showChoices(page)).toBeVisible();
     await expect(searchField(page)).toHaveCount(0);
+    await revealRows(page);
     await expect(bookRows(page)).toHaveCount(4);
     expect(new URL(page.url()).pathname).toBe(`/series/${SERIES_ID}`);
   });
