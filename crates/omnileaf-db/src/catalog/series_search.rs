@@ -418,15 +418,17 @@ mod tests {
             scratch.query_plan(CONTAINING_ANY),
         ];
 
-        let by_stage =
+        let matched_by_stage =
             "SEARCH series USING COVERING INDEX series_by_stage_and_time_left (reading_stage=?)";
+        let containing_by_stage =
+            "SEARCH series USING INDEX series_by_stage_and_time_left (reading_stage=?)";
         assert_eq!(
             plans,
             [
                 [
                     "SCAN CONSTANT ROW".to_owned(),
                     "SCALAR SUBQUERY 7".to_owned(),
-                    by_stage.to_owned(),
+                    matched_by_stage.to_owned(),
                     "LIST SUBQUERY 4".to_owned(),
                 ]
                 .into_iter()
@@ -436,7 +438,7 @@ mod tests {
                 [
                     "SCAN CONSTANT ROW".to_owned(),
                     "SCALAR SUBQUERY 3".to_owned(),
-                    by_stage.to_owned(),
+                    containing_by_stage.to_owned(),
                 ]
                 .into_iter()
                 .chain(tag_list_steps(2))
