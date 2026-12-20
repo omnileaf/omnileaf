@@ -57,6 +57,7 @@ export class RestoreFlow {
     private readonly restore: RestoreCommands,
     private readonly notices: () => Pick<Notices, "show" | "offerUndo">,
     private readonly onLibraryChanged: () => Promise<void>,
+    private readonly offersUndo: () => boolean,
   ) {}
 
   get isBusy(): boolean {
@@ -194,7 +195,7 @@ export class RestoreFlow {
         const { safetyCopy, historyLeftOut } = outcome;
         this.notices().offerUndo({
           title: m.backups_restored(),
-          ...(historyLeftOut === null
+          ...(historyLeftOut === null || !this.offersUndo()
             ? {}
             : { body: undoLosesWords(historyLeftOut) }),
           undo: () => {

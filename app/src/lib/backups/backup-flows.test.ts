@@ -80,10 +80,15 @@ function sample(change: Partial<Choice> = {}) {
   };
 }
 
-function restoreFlow(change: Partial<Choice> = {}) {
+function restoreFlow(change: Partial<Choice> = {}, offersUndo = true) {
   const said = heard();
   const changed = vi.fn(() => Promise.resolve());
-  const flow = new RestoreFlow(sample(change), () => said.notices, changed);
+  const flow = new RestoreFlow(
+    sample(change),
+    () => said.notices,
+    changed,
+    () => offersUndo,
+  );
   return { flow, said, changed };
 }
 
@@ -129,6 +134,15 @@ test("tells Undo leaves out history the safety copy could not hold", async () =>
   await flow.confirm();
 
   expect(said.offers[0]?.body).toMatch(/^Undo won’t bring back reading/u);
+});
+
+test("says nothing about what Undo leaves out while Undo is not offered", async () => {
+  const { flow, said } = restoreFlow({ restore: "trimmed" }, false);
+  await flow.choose({ kind: "file" });
+  await flow.confirm();
+
+  expect(said.offers[0]?.title).toBe("Library restored");
+  expect(said.offers[0]?.body).toBeUndefined();
 });
 
 test("asks for the password, keeps the wrong one for another try, then previews", async () => {
@@ -189,6 +203,7 @@ test("lets go of the chosen backup on Cancel", async () => {
     commands,
     () => heard().notices,
     () => Promise.resolve(),
+    () => true,
   );
   await flow.choose({ kind: "file" });
 

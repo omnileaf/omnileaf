@@ -38,6 +38,7 @@
   import { readFolderList } from "#lib/library/library-folders.svelte.ts";
   import { navigateTo } from "#lib/navigation/navigate-to.ts";
   import { getNotices } from "#lib/notices/notices.ts";
+  import { getUndoSetting } from "#lib/notices/undo-setting.svelte.ts";
   import { getNeedsAttention } from "#lib/problems/needs-attention.svelte.ts";
   import { leavingTheApp } from "#lib/page/own-excursions.ts";
   import { m } from "#lib/paraglide/messages.js";
@@ -55,6 +56,7 @@
   import SettingSwitch from "#lib/settings/SettingSwitch.svelte";
 
   const notices = getNotices();
+  const undoSetting = getUndoSetting();
   const phone = new AndroidPhone();
 
   $effect(() => {
@@ -79,6 +81,7 @@
     },
     () => notices,
     () => page.load(),
+    () => undoSetting.rules.isOffered,
   );
   const copy = new SaveCopy(
     leavingTheApp(commands.saveBackupCopy),
