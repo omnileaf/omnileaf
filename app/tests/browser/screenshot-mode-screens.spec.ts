@@ -13,8 +13,9 @@ import {
   REAL_TAGS,
   SCREENSHOT_MODE_SHORTCUT,
   turnOnScreenshotMode,
+  withSampleCategoryNames,
 } from "./screenshot-mode-names.ts";
-import { serveSampleArt } from "./screens.ts";
+import { sampleLibraryOn, serveSampleArt } from "./screens.ts";
 
 const SERIES_WITH_EVERYTHING = 4;
 const SAMPLE_WRITER = "Author A";
@@ -26,6 +27,14 @@ const SERIES_NOT_STARTED = 8;
 const REAL_CATEGORY_TAB = /^Sample Category /;
 const EDIT_DETAILS = /^Edit details/;
 const NAMES_AND_TAGS = [...REAL_NAMES, ...REAL_TAGS];
+const RESTORED_FOLDERS = [
+  /\bComics\b/u,
+  /\bManga\b/u,
+  /Internal storage/u,
+  /SD card/u,
+  /Omnileaf ›/u,
+];
+const HOLDS_COUNT = /\d+ (books|bookmarks|categories|tags)\b/u;
 
 function creatorPage(): string {
   const from = new URLSearchParams({
@@ -363,6 +372,48 @@ test.describe(
     });
 
     walkOn("android");
+
+    test.describe("turned on before Backups open", () => {
+      test.use({
+        backend: withSampleCategoryNames(
+          sampleLibraryOn("android", { backups: "recent" }),
+        ),
+      });
+
+      test.beforeEach(async ({ page }) => {
+        await serveSampleArt(page);
+        await turnOnScreenshotMode(page);
+      });
+
+      test("Backups, a restore's preview and the folders to link name nothing real and count nothing", async ({
+        page,
+      }) => {
+        await page.goto("/settings/backups");
+        await expect(
+          page.getByRole("heading", { level: 1, name: "Backups" }),
+        ).toBeVisible();
+        await expectNothingReal(page, "Backups", [
+          ...REAL_NAMES,
+          ...RESTORED_FOLDERS,
+        ]);
+
+        await page.getByRole("button", { name: "Restore…" }).click();
+        const preview = page.getByRole("alertdialog");
+        await expect(preview).toBeVisible();
+        await expect(preview).not.toContainText(HOLDS_COUNT);
+        await preview.getByRole("button", { name: "Restore" }).click();
+
+        await expect(
+          page.getByRole("region", {
+            name: "Link your folders to bring the books back",
+          }),
+        ).toBeVisible();
+        await expectNothingReal(page, "the folders to link", [
+          ...REAL_NAMES,
+          ...RESTORED_FOLDERS,
+        ]);
+      });
+    });
 
     test.describe("turned on before a series opens", () => {
       test.use({ backend: backendOn("android") });
