@@ -449,3 +449,49 @@ async fn sequence_an_overwritten_holder_read_after_a_failure_still_takes_its_pro
     assert_eq!(shelf.book_at(A).await, Some(split(3)));
     assert_eq!(shelf.progress(split(3)).await, Some(PROGRESS));
 }
+
+#[tokio::test]
+async fn sequence_a_split_s_only_file_overwritten_takes_the_split_s_progress() {
+    let mut shelf = Shelf::holder_and_split().await;
+    shelf.set_progress(split(2)).await;
+    shelf.put(B, Ok(pages(3)));
+
+    shelf.read(&[B], &[]).await;
+
+    assert_eq!(shelf.book_at(B).await, Some(split(3)));
+    assert_eq!(shelf.book_at(A).await, Some(v1()));
+    assert_eq!(shelf.progress(split(3)).await, Some(PROGRESS));
+    assert_eq!(shelf.progress(v1()).await, Some(PROGRESS));
+}
+
+#[tokio::test]
+async fn sequence_a_split_file_overwritten_beside_another_copy_leaves_the_split_its_progress() {
+    let mut shelf = Shelf::holder_and_split().await;
+    shelf.set_progress(split(2)).await;
+    shelf.put(C, Ok(pages(2)));
+    shelf.read(&[C], &[]).await;
+
+    assert_eq!(shelf.book_at(C).await, Some(split(2)));
+    shelf.put(B, Ok(pages(3)));
+
+    shelf.read(&[B], &[]).await;
+
+    assert_eq!(shelf.book_at(B).await, Some(split(3)));
+    assert_eq!(shelf.progress(split(2)).await, Some(PROGRESS));
+    assert_eq!(shelf.progress(split(3)).await, None);
+}
+
+#[tokio::test]
+async fn sequence_a_split_file_overwritten_as_its_content_arrives_leaves_the_split_its_progress() {
+    let mut shelf = Shelf::holder_and_split().await;
+    shelf.set_progress(split(2)).await;
+    shelf.put(B, Ok(pages(3)));
+    shelf.put(C, Ok(pages(2)));
+
+    shelf.read(&[B, C], &[]).await;
+
+    assert_eq!(shelf.book_at(B).await, Some(split(3)));
+    assert_eq!(shelf.book_at(C).await, Some(split(2)));
+    assert_eq!(shelf.progress(split(2)).await, Some(PROGRESS));
+    assert_eq!(shelf.progress(split(3)).await, None);
+}
