@@ -1,0 +1,133 @@
+//! Automatic backups as the page reads and changes them, and on Android the triggers that ask the background job's runner to back up when one is due.
+
+use std::{
+    path::PathBuf,
+    time::{SystemTime, UNIX_EPOCH},
+};
+
+#[cfg(target_os = "android")]
+pub(crate) use android::{back_up_if_due, opened, plugin};
+use omnileaf_backup_job::{AutomaticBackups, BackupStatus};
+use tauri::{AppHandle, Runtime};
+
+use crate::ipc_error::IpcError;
+
+#[cfg(not(target_os = "android"))]
+pub(crate) const fn opened<R: Runtime>(_app: &AppHandle<R>) {}
+
+pub(crate) async fn status(database_folder: PathBuf) -> Result<BackupStatus, IpcError> {
+    tauri::async_runtime::spawn_blocking(move || BackupStatus::read(&database_folder, now_ms()))
+        .await
+        .map_err(|error| IpcError::internal(&error))
+}
+
+/// Saves the choices and, on Android, schedules or cancels the job to match them.
+pub(crate) async fn change<R: Runtime>(
+    app: &AppHandle<R>,
+    database_folder: PathBuf,
+    settings: AutomaticBackups,
+) -> Result<BackupStatus, IpcError> {
+    let folder = database_folder.clone();
+    tauri::async_runtime::spawn_blocking(move || settings.save(&folder))
+        .await
+        .map_err(|error| IpcError::internal(&error))?
+        .map_err(|error| IpcError::internal(&error))?;
+    #[cfg(target_os = "android")]
+    android::sync_job(app).await;
+    #[cfg(not(target_os = "android"))]
+    let _ = app;
+    status(database_folder).await
+}
+
+/// Forgets why backups could not go to the home folder once one is chosen, even the same one again, so the next backup tries it.
+pub(crate) async fn home_folder_chosen(database_folder: PathBuf) {
+    let forgotten = tauri::async_runtime::spawn_blocking(move || {
+        omnileaf_backup_job::home_folder_chosen(&database_folder)
+    })
+    .await;
+    if let Ok(Err(error)) = forgotten {
+        tracing::warn!(error = %error, "forget the backup folder's problem after choosing a home folder");
+    }
+}
+
+fn now_ms() -> i64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .ok()
+        .and_then(|since| i64::try_from(since.as_millis()).ok())
+        .unwrap_or_default()
+}
+
+#[cfg(target_os = "android")]
+mod android {
+    use omnileaf_engine::describe_error;
+    use tauri::{
+        AppHandle, Manager, Runtime,
+        plugin::{Builder, PluginHandle, TauriPlugin, mobile::PluginInvokeError},
+    };
+
+    const PLUGIN_NAME: &str = "automatic-backups";
+    const ANDROID_PACKAGE: &str = "app.omnileaf";
+    const ANDROID_PLUGIN_CLASS: &str = "BackupsPlugin";
+    const SYNC_JOB: &str = "syncJob";
+    const BACK_UP_IF_DUE: &str = "backUpIfDue";
+
+    struct BackupsPlugin<R: Runtime>(PluginHandle<R>);
+
+    #[derive(Debug, thiserror::Error)]
+    enum BackupsPluginError {
+        #[error("the automatic backups plugin is not registered")]
+        NotRegistered,
+        #[error("call the automatic backups plugin")]
+        Call(#[from] PluginInvokeError),
+    }
+
+    pub(crate) fn plugin<R: Runtime>() -> TauriPlugin<R> {
+        Builder::new(PLUGIN_NAME)
+            .setup(|app, api| {
+                let handle = api.register_android_plugin(ANDROID_PACKAGE, ANDROID_PLUGIN_CLASS)?;
+                app.manage(BackupsPlugin(handle));
+                Ok(())
+            })
+            .build()
+    }
+
+    /// Schedules the job again, since a force stop deletes it, and backs up when one is due, once the library is open and upgraded.
+    pub(crate) fn opened<R: Runtime>(app: &AppHandle<R>) {
+        let app = app.clone();
+        tauri::async_runtime::spawn(async move {
+            sync_job(&app).await;
+            back_up_if_due(&app).await;
+        });
+    }
+
+    pub(crate) async fn sync_job<R: Runtime>(app: &AppHandle<R>) {
+        warn_unless_called(
+            call(app, SYNC_JOB).await,
+            "schedule the automatic backup job",
+        );
+    }
+
+    /// Asks the runner to back up on its own thread when one is due, as the app is opened or put away.
+    pub(crate) async fn back_up_if_due<R: Runtime>(app: &AppHandle<R>) {
+        warn_unless_called(
+            call(app, BACK_UP_IF_DUE).await,
+            "ask for an automatic backup",
+        );
+    }
+
+    async fn call<R: Runtime>(app: &AppHandle<R>, command: &str) -> Result<(), BackupsPluginError> {
+        app.try_state::<BackupsPlugin<R>>()
+            .ok_or(BackupsPluginError::NotRegistered)?
+            .0
+            .run_mobile_plugin_async::<()>(command, ())
+            .await?;
+        Ok(())
+    }
+
+    fn warn_unless_called(called: Result<(), BackupsPluginError>, what: &str) {
+        if let Err(error) = called {
+            tracing::warn!(error = %describe_error(&error), "{what}");
+        }
+    }
+}

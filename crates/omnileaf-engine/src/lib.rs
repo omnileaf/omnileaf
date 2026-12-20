@@ -150,7 +150,9 @@ pub use library::{
 };
 pub use library_backup::{
     BackupFolder, BackupFolderKind, BackupHeader, BackupMaking, BackupPassword, BackupRefusal,
-    BackupSaveFailure, ExportedBackup, HistoryLeftOut, LibraryBackup, LibraryBackupPreview,
+    BackupSaveFailure, BackupSnapshot, BackupTurn, ExportedBackup, HistoryLeftOut, LibraryBackup,
+    LibraryBackupPreview, read_backup_snapshot, restores_begun, take_backup_turn,
+    try_take_backup_turn,
 };
 pub use library_book::{
     BookCursor, BookFileState, BookId, BookReading, BooksShown, ClearedBookmarks, ReadMark,

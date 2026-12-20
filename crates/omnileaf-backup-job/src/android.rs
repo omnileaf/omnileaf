@@ -1,0 +1,236 @@
+use std::{
+    cell::RefCell,
+    io,
+    panic::{self, AssertUnwindSafe},
+    path::{Path, PathBuf},
+};
+
+use jni::{
+    JNIEnv,
+    objects::{JClass, JObject, JObjectArray, JString, JValue, JValueGen, JValueOwned},
+    sys::{jint, jlong},
+};
+
+use crate::{
+    AutomaticBackups, BackupFolder, BackupRun, EngineTurn, FOLDER_STEPS, FailureKind, HomeFolders,
+    Making, back_up_if_due, record_crash,
+};
+
+const NAMES: &str = "(Ljava/lang/String;)[Ljava/lang/String;";
+const PUT: &str = "(Ljava/lang/String;Ljava/lang/String;[B)I";
+const RENAME: &str = "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)I";
+const PUT_DONE: jint = 0;
+const CANNOT_HOLD_BACKUPS: jint = -2;
+const RENAMED: jint = 0;
+const RENAME_REFUSED: jint = 2;
+const DELETE: &str = "(Ljava/lang/String;Ljava/lang/String;)Z";
+
+#[expect(
+    unsafe_code,
+    reason = "the job calls into Rust through a JNI symbol, which only an unmangled function provides"
+)]
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_app_omnileaf_NativeBackup_backUpIfDue<'local>(
+    env: JNIEnv<'local>,
+    _class: JClass<'local>,
+    data_folder: JString<'local>,
+    homes: JObject<'local>,
+    made_at_ms: jlong,
+    utc_offset_minutes: jint,
+    device: JString<'local>,
+) -> jint {
+    let env = RefCell::new(env);
+    let folder = text(&env, &data_folder).map(PathBuf::from);
+    let run = panic::catch_unwind(AssertUnwindSafe(|| {
+        let (Some(data_folder), Some(device)) = (folder.as_deref(), text(&env, &device)) else {
+            return BackupRun::Failed(FailureKind::Unwritable);
+        };
+        let making = Making {
+            app_version: env!("CARGO_PKG_VERSION").to_owned(),
+            device,
+            now_ms: made_at_ms,
+            utc_offset_minutes: i16::try_from(utc_offset_minutes).unwrap_or_default(),
+        };
+        let homes = JniHomes {
+            env: &env,
+            homes: &homes,
+        };
+        back_up_if_due(data_folder, &homes, &making, &FOLDER_STEPS, &EngineTurn)
+    }));
+    let run = run.unwrap_or_else(|_| {
+        if let Some(folder) = folder.as_deref() {
+            drop(panic::catch_unwind(|| record_crash(folder, made_at_ms)));
+        }
+        BackupRun::Failed(FailureKind::Crashed)
+    });
+    run.code()
+}
+
+/// The job's period in milliseconds, or 0 while automatic backups are off.
+#[expect(
+    unsafe_code,
+    reason = "the job calls into Rust through a JNI symbol, which only an unmangled function provides"
+)]
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_app_omnileaf_NativeBackup_periodMs<'local>(
+    env: JNIEnv<'local>,
+    _class: JClass<'local>,
+    data_folder: JString<'local>,
+) -> jlong {
+    let env = RefCell::new(env);
+    panic::catch_unwind(AssertUnwindSafe(|| {
+        let settings = text(&env, &data_folder)
+            .map(|folder| AutomaticBackups::read(Path::new(&folder)))
+            .unwrap_or_default();
+        if settings.on {
+            settings.every.period_ms()
+        } else {
+            0
+        }
+    }))
+    .unwrap_or(0)
+}
+
+/// The Backups folders Kotlin reaches through Android's documents providers, by the home folder's tree address.
+struct JniHomes<'env, 'local> {
+    env: &'env RefCell<JNIEnv<'local>>,
+    homes: &'env JObject<'local>,
+}
+
+struct JniFolder<'homes, 'env, 'local> {
+    homes: &'homes JniHomes<'env, 'local>,
+    tree: String,
+}
+
+impl HomeFolders for JniHomes<'_, '_> {
+    fn backups_in(&self, tree: &str) -> Box<dyn BackupFolder + '_> {
+        Box::new(JniFolder {
+            homes: self,
+            tree: tree.to_owned(),
+        })
+    }
+}
+
+impl BackupFolder for JniFolder<'_, '_, '_> {
+    fn names(&self) -> io::Result<Vec<String>> {
+        let mut env = self.homes.env.borrow_mut();
+        let tree = env.new_string(&self.tree);
+        let tree = cleared(&mut env, tree)?;
+        let listed = env
+            .call_method(self.homes.homes, "names", NAMES, &[JValue::Object(&tree)])
+            .and_then(JValueGen::l);
+        let listed = cleared(&mut env, listed)?;
+        if listed.is_null() {
+            return Err(io::ErrorKind::NotFound.into());
+        }
+        let listed = JObjectArray::from(listed);
+        let count = env.get_array_length(&listed);
+        let count = cleared(&mut env, count)?;
+        (0..count)
+            .map(|index| {
+                let name = env.get_object_array_element(&listed, index);
+                let name = JString::from(cleared(&mut env, name)?);
+                let name = env.auto_local(name);
+                let text = env.get_string(&name).map(String::from);
+                cleared(&mut env, text)
+            })
+            .collect()
+    }
+
+    fn put(&self, name: &str, bytes: &[u8]) -> io::Result<()> {
+        let mut env = self.homes.env.borrow_mut();
+        let tree = env.new_string(&self.tree);
+        let tree = cleared(&mut env, tree)?;
+        let name = env.new_string(name);
+        let name = cleared(&mut env, name)?;
+        let bytes = env.byte_array_from_slice(bytes);
+        let bytes = cleared(&mut env, bytes)?;
+        let put = env
+            .call_method(
+                self.homes.homes,
+                "put",
+                PUT,
+                &[
+                    JValue::Object(&tree),
+                    JValue::Object(&name),
+                    JValue::Object(&bytes),
+                ],
+            )
+            .and_then(number);
+        match cleared(&mut env, put)? {
+            PUT_DONE => Ok(()),
+            CANNOT_HOLD_BACKUPS => Err(io::ErrorKind::Unsupported.into()),
+            _ => Err(io::Error::other(
+                "the documents provider did not write the backup",
+            )),
+        }
+    }
+
+    fn rename(&self, from: &str, to: &str) -> io::Result<()> {
+        match self.call("rename", RENAME, &[from, to], number)? {
+            RENAMED => Ok(()),
+            RENAME_REFUSED => Err(io::ErrorKind::Unsupported.into()),
+            _ => Err(io::Error::other(
+                "the documents provider did not rename the backup",
+            )),
+        }
+    }
+
+    fn delete(&self, name: &str) -> io::Result<()> {
+        if self.call("delete", DELETE, &[name], flag)? {
+            Ok(())
+        } else {
+            Err(io::Error::other(
+                "the documents provider did not delete the file",
+            ))
+        }
+    }
+}
+
+impl JniFolder<'_, '_, '_> {
+    /// Calls a Kotlin method taking the tree and `names`, clearing any exception left pending so later calls still work.
+    fn call<T>(
+        &self,
+        method: &str,
+        signature: &str,
+        names: &[&str],
+        answer: impl FnOnce(JValueOwned<'_>) -> jni::errors::Result<T>,
+    ) -> io::Result<T> {
+        let mut env = self.homes.env.borrow_mut();
+        let mut texts = Vec::with_capacity(names.len() + 1);
+        for text in std::iter::once(self.tree.as_str()).chain(names.iter().copied()) {
+            let made = env.new_string(text);
+            texts.push(cleared(&mut env, made)?);
+        }
+        let arguments: Vec<JValue<'_, '_>> =
+            texts.iter().map(|text| JValue::Object(text)).collect();
+        let called = env
+            .call_method(self.homes.homes, method, signature, &arguments)
+            .and_then(answer);
+        cleared(&mut env, called)
+    }
+}
+
+fn number(answer: JValueOwned<'_>) -> jni::errors::Result<jint> {
+    answer.i()
+}
+
+fn flag(answer: JValueOwned<'_>) -> jni::errors::Result<bool> {
+    answer.z()
+}
+
+/// Any JNI call that fails can leave a Java exception pending, which must be cleared before the next call or the job's thread dies on return.
+fn cleared<T>(env: &mut JNIEnv<'_>, called: jni::errors::Result<T>) -> io::Result<T> {
+    called.map_err(|error| {
+        if env.exception_check().unwrap_or(true) {
+            drop(env.exception_clear());
+        }
+        io::Error::other(error)
+    })
+}
+
+fn text(env: &RefCell<JNIEnv<'_>>, text: &JString<'_>) -> Option<String> {
+    let mut env = env.borrow_mut();
+    let read = env.get_string(text).map(String::from);
+    cleared(&mut env, read).ok()
+}

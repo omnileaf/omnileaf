@@ -3809,6 +3809,7 @@ dependencies = [
  "objc2-app-kit",
  "objc2-foundation",
  "objc2-ui-kit",
+ "omnileaf-backup-job",
  "omnileaf-db",
  "omnileaf-edge-swipe",
  "omnileaf-engine",
@@ -3845,6 +3846,20 @@ dependencies = [
  "webkit2gtk",
  "webpki-roots",
  "zbus",
+]
+
+[[package]]
+name = "omnileaf-backup-job"
+version = "0.0.0"
+dependencies = [
+ "jni 0.21.1",
+ "omnileaf-db",
+ "omnileaf-engine",
+ "omnileaf-testkit",
+ "serde",
+ "serde_json",
+ "specta",
+ "tokio",
 ]
 
 [[package]]

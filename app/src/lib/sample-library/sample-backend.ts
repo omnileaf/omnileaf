@@ -76,6 +76,10 @@ import {
 } from "./sample-content.ts";
 import { HELD_PAGE_PREFIX } from "./sample-art.ts";
 import { SampleReadingProgress } from "./sample-reading.ts";
+import {
+  DEFAULT_AUTOMATIC_BACKUPS,
+  automaticBackupsWith,
+} from "./sample-backups.ts";
 import { standInScreenshot } from "./sample-screenshot.ts";
 import { placeParts, SampleStandIns } from "./sample-stand-ins.ts";
 import {
@@ -1436,6 +1440,7 @@ export function sampleBackend(
     cachedPagesBytes: SAMPLE_STORAGE.cachedPagesBytes,
     coversBytes: SAMPLE_STORAGE.coversBytes,
   };
+  let automaticBackups = DEFAULT_AUTOMATIC_BACKUPS;
   const missingFolder = {
     isFound: scenario.missing === "none",
     isShownAnyway: scenario.shownMissing === "anyway",
@@ -2274,6 +2279,11 @@ export function sampleBackend(
       ],
       next: null,
     }),
+    automaticBackups: () => automaticBackupsWith(automaticBackups),
+    changeAutomaticBackups: (settings) => {
+      automaticBackups = settings;
+      return automaticBackupsWith(settings);
+    },
     checkStorage: () => {
       const freeBytes =
         SAMPLE_STORAGE.freeBytes[scenario.space] +

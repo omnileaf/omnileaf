@@ -1,14 +1,19 @@
-use std::io::Read;
+use std::{
+    io::Read,
+    path::Path,
+    sync::atomic::{AtomicU64, Ordering},
+};
 
 use omnileaf_db::store::portable_backup::{BackupSummary, PortableBackup, read_backup_header};
 use serde::Serialize;
 use specta::Type;
+use tokio::sync::{Mutex, MutexGuard};
 
 use crate::LibraryError;
 
 pub use omnileaf_db::store::portable_backup::{
-    BackupHeader, BackupMaking, BackupPassword, ExportedBackup, FolderHint as BackupFolder,
-    FolderKind as BackupFolderKind, HistoryLeftOut,
+    BackupHeader, BackupMaking, BackupPassword, BackupSnapshot, ExportedBackup,
+    FolderHint as BackupFolder, FolderKind as BackupFolderKind, HistoryLeftOut,
 };
 
 pub struct LibraryBackup(pub(crate) PortableBackup);
@@ -98,6 +103,43 @@ impl LibraryBackup {
     pub fn folders(&self) -> &[BackupFolder] {
         self.0.folders()
     }
+}
+
+static BACKUP_TURN: Mutex<()> = Mutex::const_new(());
+
+static RESTORES_BEGUN: AtomicU64 = AtomicU64::new(0);
+
+/// How many restores have begun in this process, so a backup that read the library before one began can tell its record would be stale.
+#[must_use]
+pub fn restores_begun() -> u64 {
+    RESTORES_BEGUN.load(Ordering::SeqCst)
+}
+
+pub(crate) fn note_restore_begun() {
+    RESTORES_BEGUN.fetch_add(1, Ordering::SeqCst);
+}
+
+/// Held for as long as a backup is written or a restore replaces the library, one at a time in the whole process.
+pub struct BackupTurn(
+    #[expect(dead_code, reason = "held only to keep the turn")] MutexGuard<'static, ()>,
+);
+
+/// Takes the turn only when no backup or restore holds it, so a background job skips instead of waiting.
+#[must_use]
+pub fn try_take_backup_turn() -> Option<BackupTurn> {
+    BACKUP_TURN.try_lock().ok().map(BackupTurn)
+}
+
+/// Waits for any backup or restore holding the turn to finish, then takes it.
+pub async fn take_backup_turn() -> BackupTurn {
+    BackupTurn(BACKUP_TURN.lock().await)
+}
+
+/// Reads what a backup of the library in `database_folder` holds without opening the library, so a job can run beside the app or while it is closed.
+pub fn read_backup_snapshot(database_folder: &Path) -> Result<BackupSnapshot, LibraryError> {
+    Ok(BackupSnapshot::read(
+        &database_folder.join(crate::library::DATABASE_FILE),
+    )?)
 }
 
 impl LibraryError {

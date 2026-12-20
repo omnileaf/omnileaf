@@ -312,6 +312,7 @@ impl Library {
         out: W,
     ) -> Result<crate::ExportedBackup<W>, LibraryError> {
         self.reading.save_now().await?;
+        let _turn = crate::library_backup::take_backup_turn().await;
         Ok(self.store.export_backup(making, out).await?)
     }
 
@@ -323,17 +324,21 @@ impl Library {
         out: W,
     ) -> Result<crate::ExportedBackup<W>, LibraryError> {
         self.reading.save_now().await?;
+        let _turn = crate::library_backup::take_backup_turn().await;
         Ok(self
             .store
             .export_sealed_backup(making, password, out)
             .await?)
     }
 
+    /// Waits for a backup being written to finish, so a restore never fails because a job was backing up.
     pub async fn restore_backup(&self, backup: crate::LibraryBackup) -> Result<(), LibraryError> {
+        let _turn = crate::library_backup::take_backup_turn().await;
         let _catalog = self.catalog_change_lock.lock().await;
         if self.schedule_gate.borrow().is_book_open {
             return Err(omnileaf_db::Error::PortableBackupReaderOpen.into());
         }
+        crate::library_backup::note_restore_begun();
         self.reading.restore_backup(backup.0).await?;
         self.end_undo_session();
         self.note_catalog_written();

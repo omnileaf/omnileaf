@@ -24,6 +24,7 @@ tauri-build.workspace = true
 
 [dependencies]
 getrandom.workspace = true
+omnileaf-backup-job.workspace = true
 omnileaf-edge-swipe.workspace = true
 omnileaf-engine.workspace = true
 omnileaf-formats.workspace = true

@@ -271,6 +271,8 @@ export const commands = {
 	copyCrashReport: () => typedError<null, IpcError>(__TAURI_INVOKE("copy_crash_report")),
 	declineCrashReport: () => typedError<null, IpcError>(__TAURI_INVOKE("decline_crash_report")),
 	checkStorage: () => typedError<StorageUse, IpcError>(__TAURI_INVOKE("check_storage")),
+	automaticBackups: () => typedError<BackupStatus, IpcError>(__TAURI_INVOKE("automatic_backups")),
+	changeAutomaticBackups: (settings: AutomaticBackups) => typedError<BackupStatus, IpcError>(__TAURI_INVOKE("change_automatic_backups", { settings })),
 	clearCachedPages: () => typedError<null, IpcError>(__TAURI_INVOKE("clear_cached_pages")),
 	clearCovers: () => typedError<null, IpcError>(__TAURI_INVOKE("clear_covers")),
 	showTrayMenu: (menu: TrayMenu) => typedError<null, IpcError>(__TAURI_INVOKE("show_tray_menu", { menu })),
@@ -355,7 +357,33 @@ export type AppLock = {
 
 export type AppLockTurning = "turnedOn" | "notConfirmed" | "noScreenLock";
 
+/**  What the person chose for automatic backups, kept on this device only. */
+export type AutomaticBackups = {
+	on: boolean,
+	every: Every,
+	keep: Keep,
+};
+
 export type BackSwipe = { kind: "started"; progress: number | null; edge: SwipeEdge; touchY: number | null; corner: number | null } | { kind: "moved"; progress: number | null; edge?: SwipeEdge | null; touchY?: number | null; corner?: number | null } | { kind: "released"; progress: number | null; velocity: number | null } | { kind: "cancelled" };
+
+export type BackupPlace = 
+/**  The Backups folder inside the person's home folder. */
+"homeBackups" | 
+/**  The app's own `backups` folder, erased with the app. */
+"insideApp";
+
+/**  What the Backups page shows about automatic backups. */
+export type BackupStatus = {
+	settings: AutomaticBackups,
+	lastBackup: LastBackup | null,
+	/**  The last failure, only when no backup succeeded after it. */
+	failure: LastFailure | null,
+	/**  Automatic backups are on but none ran for longer than twice the interval and a day, as when Android stops the app's jobs. */
+	late: boolean,
+	/**  Why backups go inside the app instead of the home folder's Backups folder, and since when. */
+	folderProblem: HomeFolderProblem | null,
+	historyLeftOut: HistoryLeftOut | null,
+};
 
 /**  What's wrong with a book that opens with fewer pages than its file promises, the pages past the last one in `pages` being the ones lost. */
 export type BookDamage = {
@@ -578,6 +606,12 @@ export type EditedTitle = {
 	edited: string | null,
 };
 
+export type Every = "sixHours" | "twelveHours" | "day" | "week";
+
+export type FailureKind = "outOfSpace" | "unwritable" | 
+/**  The run stopped on an error of the app's own, its native library failing to load included. */
+"crashed";
+
 export type FileChanges = {
 	added: number,
 	updated: number,
@@ -626,6 +660,12 @@ export type FolderPage = {
 };
 
 export type FolderProblem = { kind: "missing" } | { kind: "driveDisconnected" } | { kind: "lostAccess" } | { kind: "looksEmpty" } | { kind: "needsSignIn"; share: NetworkShare } | { kind: "needsMounting"; share: NetworkShare } | { kind: "shareUnreachable"; share: NetworkShare };
+
+export type FolderProblemKind = 
+/**  The folder was moved, deleted or its grant revoked, so choosing it again fixes it. */
+"unreachable" | 
+/**  The folder's documents provider refuses to open a file for writing or to rename one, so only another folder fixes it. */
+"cannotHoldBackups";
 
 export type FolderRescan = {
 	id: string & { readonly __brand: "FolderId" },
@@ -697,6 +737,14 @@ export type HistoryEntry = {
 	day: ReadingDay,
 };
 
+/**  Reading sessions the last backup left out to stay within the format's limits, the oldest first. */
+export type HistoryLeftOut = {
+	/**  Crosses as a plain number, which holds every count a backup can leave out exactly. */
+	sessions: number,
+	/**  When the oldest session the backup kept started, crossing as a plain number. */
+	keptFromMs: number | null,
+};
+
 /**  What a book, or the whole of History, was hidden behind before a change, so Undo can put it back; it crosses as a plain number of milliseconds. */
 export type HistoryMark = number;
 
@@ -720,6 +768,12 @@ export type HistorySeries = {
 export type HomeArrival = "moved" | "moveFailed";
 
 export type HomeChoice = { kind: "current" } | { kind: "found"; library: FoundLibrary } | { kind: "foundFromANewerVersion" } | { kind: "overlapsHome" } | { kind: "empty" };
+
+export type HomeFolderProblem = {
+	kind: FolderProblemKind,
+	/**  Crosses as a plain number, which holds every such date exactly. */
+	sinceMs: number,
+};
 
 export type HomeMoved = { kind: "restarting" } | { kind: "moved"; folder: string & { readonly __brand: "FolderId" } };
 
@@ -749,6 +803,8 @@ export type IpcError = {
 
 export type IpcErrorCode = "folderPickerUnavailable" | "folderChooserMissing" | "folderUnreadable" | "folderNotFound" | "folderAlreadyInLibrary" | "homeFolderKept" | "clipboardUnavailable" | "browserUnavailable" | "fileManagerUnavailable" | "systemSettingsUnavailable" | "defaultViewerUnavailable" | "noCrashReport" | "crashReportUnavailable" | "developmentBuildOnly" | "seriesNotFound" | "detailSubmissionUnavailable" | "tagsChanged" | "searchTooLong" | "cursorForAnotherList" | "bookNotFound" | "bookUnreadable" | "bookNotConnected" | "bookTypeUnsupported" | "fileTypeRead" | "bookmarksNotKept" | "labelsNotKept" | "detailsNotKept" | "reportNotSaved" | "relayUnreachable" | "relayRateLimited" | "relayBusy" | "replyAddressInvalid" | "reportRefused" | "appLockUnavailable" | "updateCheckUnavailable" | "internal";
 
+export type Keep = "three" | "seven" | "fourteen" | "thirty";
+
 export type KeyPress = "pressed" | "held";
 
 export type KnownRelease = { kind: "unchecked" } | { kind: "upToDate" } | {
@@ -767,6 +823,18 @@ export type LabelChanges = {
 export type LabelTagSources = {
 	metadata: string,
 	personal: { [key in string]: string },
+};
+
+export type LastBackup = {
+	/**  Crosses as a plain number, which holds every such date exactly. */
+	atMs: number,
+	place: BackupPlace,
+};
+
+export type LastFailure = {
+	/**  Crosses as a plain number, which holds every such date exactly. */
+	atMs: number,
+	kind: FailureKind,
 };
 
 export type LastSeen = { kind: "firstInstall" } | { kind: "notRecorded" } | { kind: "version"; version: string };

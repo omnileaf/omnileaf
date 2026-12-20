@@ -5,13 +5,19 @@ mod restore;
 mod v1;
 mod v2;
 
-use std::io::{self, Read, Write};
+use std::{
+    io::{self, Read, Write},
+    path::{Path, PathBuf},
+};
 
 use omnileaf_sync_proto::ProfileId;
 use rusqlite::Connection;
 
 use crate::{
-    Error,
+    Config, Error,
+    catalog::{RootLocator, home_root},
+    connection,
+    migration::{self, MIGRATIONS, Pending},
     store::{
         Changed, Store, announce, local::current_profile, projector, session::SessionInsertion,
     },
@@ -178,46 +184,14 @@ impl Store {
     async fn export_with<W: Write + Send + 'static>(
         &self,
         making: BackupMaking,
-        mut out: W,
+        out: W,
         limits: ExportLimits,
         write: impl Fn(&model::LibraryData, &BackupHeader, &mut W, u64) -> Result<(), Error>
         + Send
         + 'static,
     ) -> Result<ExportedBackup<W>, Error> {
         self.database()
-            .read(move |connection| {
-                let transaction = connection.unchecked_transaction()?;
-                let profile = require_default_profile(&transaction)?;
-                let (mut data, mut left_out) =
-                    export::read(&transaction, profile, limits.most_sessions)?;
-                drop(transaction);
-                data.make_writable();
-                data.validate().map_err(|error| match error {
-                    Error::BackupDamaged => Error::PortableBackupUnwritable,
-                    other => other,
-                })?;
-                loop {
-                    let header = header(&making, profile, &data);
-                    match write(&data, &header, &mut out, limits.budget) {
-                        Err(Error::PortableBackupTooLarge) => {
-                            left_out +=
-                                leave_out_sessions_past_budget(&mut data, &header, limits.budget)?;
-                        }
-                        written => {
-                            written?;
-                            break;
-                        }
-                    }
-                }
-                let history_left_out = (left_out > 0).then(|| HistoryLeftOut {
-                    sessions: left_out,
-                    kept_from_ms: data.history.as_ref().and_then(model::History::oldest_start),
-                });
-                Ok(ExportedBackup {
-                    out,
-                    history_left_out,
-                })
-            })
+            .read(move |connection| export_on(connection, &making, out, limits, write))
             .await
     }
 
@@ -273,6 +247,159 @@ impl Store {
             .await?;
         Ok(())
     }
+}
+
+/// Writes a version 2 backup straight from a library file through a read-only connection of its own, refusing a file this build would first have to upgrade, so a job never migrates a library behind the app's back.
+pub fn export_backup_from_file<W: Write>(
+    database: &Path,
+    making: &BackupMaking,
+    out: W,
+) -> Result<ExportedBackup<W>, Error> {
+    BackupSnapshot::read(database)?.write(making, out)
+}
+
+/// What a backup of a library holds, read once from its file, so a job can tell whether anything changed since its last backup before writing a byte.
+pub struct BackupSnapshot {
+    contents: Contents,
+    home_tree: Option<String>,
+}
+
+impl BackupSnapshot {
+    /// Reads a library file through a read-only connection of its own, refusing a file this build would first have to upgrade.
+    pub fn read(database: &Path) -> Result<Self, Error> {
+        let reader = connection::open_reader(&Config {
+            path: database.to_owned(),
+            backup_dir: PathBuf::new(),
+            mmap_size_bytes: 0,
+        })?;
+        match migration::pending(&reader, database, MIGRATIONS)? {
+            Pending::Current => {}
+            Pending::NewDatabase => {
+                return Err(Error::NotALibrary {
+                    path: database.to_owned(),
+                });
+            }
+            Pending::Upgrade { from } => {
+                return Err(Error::NotYetUpgraded {
+                    path: database.to_owned(),
+                    found: from,
+                });
+            }
+        }
+        let transaction = reader.unchecked_transaction()?;
+        let contents = read_contents(&transaction, FORMAT_LIMITS)?;
+        let home_tree = match home_root(&transaction)?.map(|root| root.locator) {
+            Some(RootLocator::AndroidTree(tree)) => Some(tree.uri().as_str().to_owned()),
+            Some(RootLocator::Path(_) | RootLocator::AppleBookmark { .. }) | None => None,
+        };
+        drop(transaction);
+        Ok(Self {
+            contents,
+            home_tree,
+        })
+    }
+
+    /// A hash of every record the backup holds apart from its header, which changes exactly when what a restore would write does.
+    #[must_use]
+    pub fn digest(&self) -> [u8; 32] {
+        v2::contents_digest(&self.contents.data)
+    }
+
+    /// Whether the library holds anything a restore would bring back beyond its home folder's name and the library preferences, which every library has.
+    #[must_use]
+    pub fn holds_anything(&self) -> bool {
+        self.contents.data.holds_anything()
+    }
+
+    /// The `content://` address of the home folder when it is a folder picked on Android.
+    #[must_use]
+    pub fn home_tree(&self) -> Option<&str> {
+        self.home_tree.as_deref()
+    }
+
+    pub fn write<W: Write>(
+        self,
+        making: &BackupMaking,
+        out: W,
+    ) -> Result<ExportedBackup<W>, Error> {
+        write_contents(
+            self.contents,
+            making,
+            out,
+            FORMAT_LIMITS,
+            |data, header, out, budget| v2::write_within(data, header, out, budget).map(drop),
+        )
+    }
+}
+
+/// A library's backup records as read, before any history is left out to fit the format's decompressed budget.
+struct Contents {
+    data: model::LibraryData,
+    profile: ProfileId,
+    left_out: u64,
+}
+
+/// Reads within the caller's transaction, so every record comes from one snapshot of the library.
+fn read_contents(transaction: &Connection, limits: ExportLimits) -> Result<Contents, Error> {
+    let profile = require_default_profile(transaction)?;
+    let (mut data, left_out) = export::read(transaction, profile, limits.most_sessions)?;
+    data.make_writable();
+    data.validate().map_err(|error| match error {
+        Error::BackupDamaged => Error::PortableBackupUnwritable,
+        other => other,
+    })?;
+    Ok(Contents {
+        data,
+        profile,
+        left_out,
+    })
+}
+
+fn export_on<W: Write>(
+    connection: &Connection,
+    making: &BackupMaking,
+    out: W,
+    limits: ExportLimits,
+    write: impl Fn(&model::LibraryData, &BackupHeader, &mut W, u64) -> Result<(), Error>,
+) -> Result<ExportedBackup<W>, Error> {
+    let transaction = connection.unchecked_transaction()?;
+    let contents = read_contents(&transaction, limits)?;
+    drop(transaction);
+    write_contents(contents, making, out, limits, write)
+}
+
+fn write_contents<W: Write>(
+    contents: Contents,
+    making: &BackupMaking,
+    mut out: W,
+    limits: ExportLimits,
+    write: impl Fn(&model::LibraryData, &BackupHeader, &mut W, u64) -> Result<(), Error>,
+) -> Result<ExportedBackup<W>, Error> {
+    let Contents {
+        mut data,
+        profile,
+        mut left_out,
+    } = contents;
+    loop {
+        let header = header(making, profile, &data);
+        match write(&data, &header, &mut out, limits.budget) {
+            Err(Error::PortableBackupTooLarge) => {
+                left_out += leave_out_sessions_past_budget(&mut data, &header, limits.budget)?;
+            }
+            written => {
+                written?;
+                break;
+            }
+        }
+    }
+    let history_left_out = (left_out > 0).then(|| HistoryLeftOut {
+        sessions: left_out,
+        kept_from_ms: data.history.as_ref().and_then(model::History::oldest_start),
+    });
+    Ok(ExportedBackup {
+        out,
+        history_left_out,
+    })
 }
 
 /// Leaves out the oldest sessions holding the bytes past the budget, refusing a library that is too large without any session.
@@ -337,6 +464,9 @@ mod sealed_tests;
 
 #[cfg(test)]
 mod history_trim_tests;
+
+#[cfg(test)]
+mod from_file_tests;
 
 #[cfg(test)]
 mod sample;
