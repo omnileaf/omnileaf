@@ -139,8 +139,7 @@ impl BookIdentities {
         &self.removed
     }
 
-    /// Whether the file left another book of its own fingerprint, so that book's reading state stays where it is.
-    /// Progress recorded under version 1 while a different content was provisionally merged there stays with version 1, and the split that content settles into starts empty.
+    /// Whether the file left another book of its own fingerprint, so that book's reading state stays where it is: progress recorded under version 1 while a different content was provisionally merged there stays with version 1, and the split that content settles into starts empty.
     #[must_use]
     pub fn left_its_group_book(&self, file: &BookFile) -> bool {
         self.identity(file.root, &file.location)
