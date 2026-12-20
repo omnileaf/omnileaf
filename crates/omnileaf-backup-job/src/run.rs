@@ -69,7 +69,7 @@ enum WriteFailure {
     Failed(FailureKind),
 }
 
-/// Backs up the library in `data_folder` when automatic backups are on, one is due and the library changed since the last, taking the turn with `take_turn` and skipping when another holds it.
+/// Backs up the library in `data_folder` when automatic backups are on, one is due and the library changed since the last, taking the turn with `take_turn` before reading the record and skipping when another holds it.
 pub fn back_up_if_due<Turn>(
     data_folder: &Path,
     homes: &dyn HomeFolders,
@@ -80,18 +80,22 @@ pub fn back_up_if_due<Turn>(
     if !settings.on {
         return BackupRun::Off;
     }
+    let Some(_turn) = take_turn() else {
+        return BackupRun::Busy;
+    };
     let mut record = BackupRecord::read(data_folder);
     if !is_due(record.checked_at_ms, settings, making.now_ms) {
         return BackupRun::NotDue;
     }
-    let Some(_turn) = take_turn() else {
-        return BackupRun::Busy;
-    };
     let snapshot = match omnileaf_engine::read_backup_snapshot(data_folder) {
         Ok(snapshot) => snapshot,
         Err(error) => return skipped_or_failed(&error, data_folder, &mut record, making),
     };
     if !snapshot.holds_anything() {
+        if record.last_success.is_some() {
+            record.checked_at_ms = Some(making.now_ms);
+            keep(&record, data_folder);
+        }
         return BackupRun::NothingToBackUp;
     }
     let digest = hex(&snapshot.digest());

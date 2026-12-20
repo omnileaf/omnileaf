@@ -9,7 +9,7 @@ use omnileaf_db::{
     Config, Database,
     catalog::{AndroidTree, RootLocator, TreeUri, set_home_root},
 };
-use omnileaf_engine::{Library, LibraryBackup, SystemClock};
+use omnileaf_engine::{FolderKind, Library, LibraryBackup, SystemClock};
 use omnileaf_testkit::{ScratchFolder, write_sample_library};
 
 use crate::{
@@ -130,6 +130,15 @@ impl TestLibrary {
             .add_folder(folder)
             .await
             .unwrap();
+    }
+
+    async fn unlink_folders(&self) {
+        let opened = open(self.path()).await;
+        for folder in opened.folders(None).await.unwrap().folders {
+            if folder.kind == FolderKind::Linked {
+                opened.remove_folder(folder.id).await.unwrap();
+            }
+        }
     }
 
     async fn home_on_android(&self) {
@@ -545,4 +554,40 @@ fn settings_default_to_daily_keeping_seven_and_save_what_is_chosen() {
     );
     assert_eq!(AutomaticBackups::read(data.path()), chosen);
     assert_eq!(BackupRecord::read(data.path()), BackupRecord::default());
+}
+
+#[tokio::test]
+async fn a_library_that_became_empty_is_still_checked_so_it_is_never_late() {
+    let library = TestLibrary::with_a_folder("job-emptied").await;
+    run_at(&library, &NoHomeFolders, FIRST_RUN_MS);
+    library.unlink_folders().await;
+
+    let nothing = run_at(&library, &NoHomeFolders, FIRST_RUN_MS + 30 * DAY_MS);
+    let status = BackupStatus::read(library.path(), FIRST_RUN_MS + 31 * DAY_MS);
+
+    assert_eq!(nothing, BackupRun::NothingToBackUp);
+    assert_eq!(
+        library.record().checked_at_ms,
+        Some(FIRST_RUN_MS + 30 * DAY_MS)
+    );
+    assert!(!status.late);
+}
+
+#[tokio::test]
+async fn a_run_that_waited_for_the_turn_reads_what_the_run_before_it_recorded() {
+    let library = TestLibrary::with_a_folder("job-race").await;
+
+    let waited = back_up_if_due(
+        library.path(),
+        &NoHomeFolders,
+        &making_at(FIRST_RUN_MS),
+        || {
+            let first = run_at(&library, &NoHomeFolders, FIRST_RUN_MS);
+            assert_eq!(first, BackupRun::Written(BackupPlace::InsideApp));
+            Some(())
+        },
+    );
+
+    assert_eq!(waited, BackupRun::NotDue);
+    assert_eq!(library.private_names().len(), 1);
 }
