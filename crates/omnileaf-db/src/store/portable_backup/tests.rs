@@ -5,7 +5,7 @@ use super::{
     framing::{HEADER_BYTES, MAGIC, MAX_LIBRARY_BACKUP_BYTES},
     model, restore,
     v1::{self, MAX_RECORDS, VERSION},
-    *,
+    v2, *,
 };
 use crate::{Database, limits, scratch::ScratchLibrary, store::Clock};
 
@@ -43,7 +43,7 @@ pub(super) async fn version_one(store: &Store) -> Vec<u8> {
         .database()
         .read(|connection| {
             let profile = require_default_profile(connection)?;
-            v1::encode(&export::read(connection, profile)?)
+            v1::encode(&export::read(connection, profile, v2::limits::MOST_SESSIONS)?.0)
         })
         .await
         .unwrap()

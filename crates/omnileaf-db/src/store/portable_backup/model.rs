@@ -358,6 +358,30 @@ impl LibraryData {
 }
 
 impl History {
+    /// Leaves out the `count` oldest sessions and clears History just before the oldest one kept, since History lists only sessions started after it was cleared.
+    pub(super) fn leave_out_oldest(&mut self, count: usize) {
+        let count = count.min(self.sessions.len());
+        let newest_left_out = self
+            .sessions
+            .drain(..count)
+            .next_back()
+            .map(|session| session.started_at_ms);
+        let cleared = match self.sessions.first() {
+            Some(oldest_kept) => oldest_kept
+                .started_at_ms
+                .checked_sub(1)
+                .filter(|at| *at >= 0),
+            None => newest_left_out,
+        };
+        if let Some(cleared) = cleared {
+            self.cleared_at_ms = Some(self.cleared_at_ms.map_or(cleared, |was| was.max(cleared)));
+        }
+    }
+
+    pub(super) fn oldest_start(&self) -> Option<i64> {
+        self.sessions.first().map(|session| session.started_at_ms)
+    }
+
     fn validate(&self) -> Result<(), Error> {
         unique(self.hidden.iter().map(|hidden| hidden.book))?;
         let is_valid = self.sessions.iter().all(Session::is_valid)

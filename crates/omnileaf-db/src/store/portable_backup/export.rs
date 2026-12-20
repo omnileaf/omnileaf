@@ -1,7 +1,7 @@
 use std::fmt::Debug;
 
 use omnileaf_sync_proto::{ProfileId, SeriesId};
-use rusqlite::{Connection, OptionalExtension, Row};
+use rusqlite::{Connection, OptionalExtension, Row, params};
 
 use crate::{
     Error,
@@ -22,8 +22,7 @@ use super::{
     v2::{
         limits::{
             MOST_BOOKMARKS, MOST_CATEGORIES, MOST_FOLDERS, MOST_HIDDEN_FROM_HISTORY, MOST_MEMBERS,
-            MOST_NAME_BYTES, MOST_READING, MOST_REMOVED_BOOKS, MOST_SERIES_EDITS, MOST_SESSIONS,
-            MOST_TAGS,
+            MOST_NAME_BYTES, MOST_READING, MOST_REMOVED_BOOKS, MOST_SERIES_EDITS, MOST_TAGS,
         },
         rules::{cleaned, cleaned_within},
     },
@@ -42,9 +41,10 @@ const TAG_MEMBERS: &str = "SELECT series_id, membership.tag_id
     FROM series_label_tag AS membership JOIN label_tag USING (tag_id)
     ORDER BY series_id, membership.tag_id";
 const EDITED_SERIES: &str = "SELECT series_id FROM series_edit ORDER BY series_id";
-const SESSIONS: &str = "SELECT book_id, started_at_ms, ended_at_ms, utc_offset_minutes,
+const NEWEST_SESSIONS: &str = "SELECT book_id, started_at_ms, ended_at_ms, utc_offset_minutes,
         first_page, page, page_count
-    FROM reading_session WHERE profile = ?1 ORDER BY started_at_ms, id";
+    FROM reading_session WHERE profile = ?1 ORDER BY started_at_ms DESC, id DESC LIMIT ?2";
+const SESSION_COUNT: &str = "SELECT count(*) FROM reading_session WHERE profile = ?1";
 const HIDDEN_FROM_HISTORY: &str =
     "SELECT book_id, hidden_at_ms FROM history_hidden ORDER BY book_id";
 const HISTORY_CLEARED: &str = "SELECT cleared_at_ms FROM history_cleared WHERE id = 1";
@@ -55,8 +55,14 @@ const FOLDERS: &str = concat!(
     " FROM library_root ORDER BY id"
 );
 
-pub(super) fn read(connection: &Connection, profile: ProfileId) -> Result<LibraryData, Error> {
-    Ok(LibraryData {
+/// Reads the library's data with its newest `most_sessions` sessions, telling how many older ones it left out.
+pub(super) fn read(
+    connection: &Connection,
+    profile: ProfileId,
+    most_sessions: usize,
+) -> Result<(LibraryData, u64), Error> {
+    let (history, left_out) = read_history(connection, profile, most_sessions)?;
+    let data = LibraryData {
         reading: rows(connection, READING, MOST_READING, |row| {
             let position: Option<u32> = row.get(1)?;
             let furthest: Option<u32> = row.get(2)?;
@@ -106,7 +112,7 @@ pub(super) fn read(connection: &Connection, profile: ProfileId) -> Result<Librar
             tabs: library_tabs(connection)?,
             hidden_file_types: hidden_file_types(connection)?,
         },
-        history: Some(read_history(connection, profile)?),
+        history: Some(history),
         removed: Some(rows(
             connection,
             REMOVED_BOOKS,
@@ -114,17 +120,20 @@ pub(super) fn read(connection: &Connection, profile: ProfileId) -> Result<Librar
             |row| id(row, 0),
         )?),
         folders: read_folders(connection)?,
-    })
+    };
+    Ok((data, left_out))
 }
 
-fn read_history(connection: &Connection, profile: ProfileId) -> Result<History, Error> {
-    let mut statement = connection.prepare(SESSIONS)?;
-    let mut found = statement.query([profile.as_bytes()])?;
+fn read_history(
+    connection: &Connection,
+    profile: ProfileId,
+    most_sessions: usize,
+) -> Result<(History, u64), Error> {
+    let mut statement = connection.prepare(NEWEST_SESSIONS)?;
+    let one_more = i64::try_from(most_sessions.saturating_add(1)).unwrap_or(i64::MAX);
+    let mut found = statement.query(params![profile.as_bytes(), one_more])?;
     let mut sessions = Vec::new();
     while let Some(row) = found.next()? {
-        if sessions.len() == MOST_SESSIONS {
-            return Err(Error::PortableBackupTooLarge);
-        }
         sessions.push(Session {
             book: id(row, 0)?,
             started_at_ms: row.get(1)?,
@@ -135,7 +144,8 @@ fn read_history(connection: &Connection, profile: ProfileId) -> Result<History, 
             page_count: row.get(6)?,
         });
     }
-    Ok(History {
+    sessions.reverse();
+    let mut history = History {
         sessions,
         hidden: rows(
             connection,
@@ -151,7 +161,16 @@ fn read_history(connection: &Connection, profile: ProfileId) -> Result<History, 
         cleared_at_ms: connection
             .query_row(HISTORY_CLEARED, [], |row| row.get(0))
             .optional()?,
-    })
+    };
+    if history.sessions.len() <= most_sessions {
+        return Ok((history, 0));
+    }
+    history.leave_out_oldest(history.sessions.len() - most_sessions);
+    let all: u64 = connection.query_row(SESSION_COUNT, [profile.as_bytes()], |row| row.get(0))?;
+    Ok((
+        history,
+        all.saturating_sub(u64::try_from(most_sessions).unwrap_or(u64::MAX)),
+    ))
 }
 
 fn read_folders(connection: &Connection) -> Result<Vec<FolderHint>, Error> {

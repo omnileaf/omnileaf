@@ -1244,7 +1244,8 @@ async fn portable_backup_restores_progress_marks_labels_and_edits_after_explicit
         .library
         .export_backup(backup_making(), Vec::new())
         .await
-        .unwrap();
+        .unwrap()
+        .out;
     let backup = LibraryBackup::parse(&bytes).unwrap();
     assert_preview_of_two_read_books(&backup.preview());
     let (_source_home, comics, cache) = source.closed();
@@ -1326,7 +1327,8 @@ async fn a_book_left_while_it_was_still_opening_does_not_block_a_restore() {
         .library
         .export_backup(backup_making(), Vec::new())
         .await
-        .unwrap();
+        .unwrap()
+        .out;
     let abandoned = shelf.open(0).await;
 
     shelf
@@ -1352,12 +1354,14 @@ async fn a_sealed_backup_opens_only_with_its_password_and_names_each_refusal() {
         .library
         .export_sealed_backup(backup_making(), password("sample password"), Vec::new())
         .await
-        .unwrap();
+        .unwrap()
+        .out;
     let plain = shelf
         .library
         .export_backup(backup_making(), Vec::new())
         .await
-        .unwrap();
+        .unwrap()
+        .out;
     let mut damaged = sealed.clone();
     *damaged.last_mut().unwrap() ^= 1;
 
