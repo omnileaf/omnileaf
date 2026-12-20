@@ -57,6 +57,7 @@ impl BackupRun {
             Self::Written(BackupPlace::InsideApp) => 9,
             Self::Failed(FailureKind::OutOfSpace) => 10,
             Self::Failed(FailureKind::Unwritable) => 11,
+            Self::Failed(FailureKind::Crashed) => 12,
         }
     }
 }
@@ -195,6 +196,24 @@ pub fn home_folder_chosen(data_folder: &Path) -> io::Result<()> {
     Ok(())
 }
 
+/// Records a run that stopped on a panic, once its folder lock has been given back by the unwinding.
+pub fn record_crash(data_folder: &Path, now_ms: i64) -> io::Result<()> {
+    let _folder_steps = FOLDER_STEPS
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let mut record = BackupRecord::read(data_folder);
+    note_failure(&mut record, FailureKind::Crashed, now_ms);
+    record.save(data_folder)
+}
+
+fn note_failure(record: &mut BackupRecord, kind: FailureKind, now_ms: i64) {
+    record.last_failure = Some(LastFailure {
+        at_ms: now_ms,
+        kind,
+    });
+    record.attempting_since_ms.get_or_insert(now_ms);
+}
+
 /// A run is due once the period, less the early share Android may run a periodic job at, has passed since the last check, or when the clock went back past it.
 fn is_due(checked_at_ms: Option<i64>, settings: AutomaticBackups, now_ms: i64) -> bool {
     checked_at_ms.is_none_or(|checked| {
@@ -281,14 +300,12 @@ impl Run<'_> {
 
     fn checked(&mut self) {
         self.record.checked_at_ms = Some(self.making.now_ms);
+        self.record.attempting_since_ms = None;
         self.keep();
     }
 
     fn fail(&mut self, kind: FailureKind) -> BackupRun {
-        self.record.last_failure = Some(LastFailure {
-            at_ms: self.making.now_ms,
-            kind,
-        });
+        note_failure(&mut self.record, kind, self.making.now_ms);
         self.keep();
         BackupRun::Failed(kind)
     }
@@ -312,6 +329,7 @@ impl Run<'_> {
             digest,
         });
         self.record.checked_at_ms = Some(self.making.now_ms);
+        self.record.attempting_since_ms = None;
         self.record.history_left_out = history_left_out;
         self.keep();
         BackupRun::Written(place)

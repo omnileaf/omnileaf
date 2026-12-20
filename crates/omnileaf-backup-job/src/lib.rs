@@ -14,7 +14,7 @@ pub use record::{
     BackupPlace, BackupRecord, FailureKind, FolderProblem, FolderProblemKind, HistoryLeftOut,
     KeptBackup, LastFailure, LastSuccess,
 };
-pub use run::{BackupRun, Making, back_up_if_due, home_folder_chosen};
+pub use run::{BackupRun, Making, back_up_if_due, home_folder_chosen, record_crash};
 pub use settings::{AutomaticBackups, Every, Keep};
 pub use status::{BackupStatus, HomeFolderProblem, LastBackup};
 

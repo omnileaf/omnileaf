@@ -2,6 +2,7 @@ package app.omnileaf
 
 import android.content.Context
 import android.os.Build
+import java.io.File
 import java.time.ZonedDateTime
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
@@ -20,7 +21,7 @@ internal class BackgroundBackups(
 
     /** Backs up on the calling thread when one is due, which the engine decides, or answers null when the engine could not run. */
     fun backUpIfDue(now: ZonedDateTime = ZonedDateTime.now()): Int? =
-        guarded(APP_LOG) {
+        guarded(APP_LOG, { noteFailure(now) }) {
             NativeBackup.backUpIfDue(
                 dataFolder,
                 TreeBackupHomes(context.contentResolver),
@@ -30,12 +31,18 @@ internal class BackgroundBackups(
             )
         }
 
+    private fun noteFailure(now: ZonedDateTime) {
+        guarded(APP_LOG, {}) { BackupCrashNote(File(dataFolder)).failedAt(now.toInstant().toEpochMilli()) }
+    }
+
     fun backUpSoon() {
         BACKUP_RUNS.execute { backUpIfDue() }
     }
 
     fun syncJob() {
-        guarded(APP_LOG) { BackupSchedule(SystemBackupJobs(context)).sync(NativeBackup.periodMs(dataFolder)) }
+        guarded(APP_LOG, { noteFailure(ZonedDateTime.now()) }) {
+            BackupSchedule(SystemBackupJobs(context)).sync(NativeBackup.periodMs(dataFolder))
+        }
     }
 }
 
@@ -43,15 +50,18 @@ internal class BackgroundBackups(
 @Suppress("TooGenericExceptionCaught")
 internal inline fun <T> guarded(
     log: PrivateLog,
+    failed: () -> Unit,
     step: () -> T,
 ): T? =
     try {
         step()
     } catch (_: LinkageError) {
         log.error(LogEvent.BACKUP_FAILED, LogReason.UNABLE_TO_PROCESS)
+        failed()
         null
     } catch (_: Throwable) {
         log.error(LogEvent.BACKUP_FAILED, LogReason.UNKNOWN)
+        failed()
         null
     }
 

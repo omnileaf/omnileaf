@@ -15,6 +15,8 @@ pub struct BackupRecord {
     /// When a run last found the library backed up, by writing a backup or by finding nothing changed since the last one.
     pub checked_at_ms: Option<i64>,
     pub last_failure: Option<LastFailure>,
+    /// When a run first tried and failed to back up since the last check, so backups that never succeed still turn late.
+    pub attempting_since_ms: Option<i64>,
     /// Why backups go inside the app instead of the home folder's Backups folder, until a backup reaches that folder again.
     pub folder_problem: Option<FolderProblem>,
     pub history_left_out: Option<HistoryLeftOut>,
@@ -93,6 +95,8 @@ pub struct LastFailure {
 pub enum FailureKind {
     OutOfSpace,
     Unwritable,
+    /// The run stopped on an error of the app's own, its native library failing to load included.
+    Crashed,
 }
 
 /// Reading sessions the last backup left out to stay within the format's limits, the oldest first.
@@ -147,5 +151,21 @@ impl BackupRecord {
 
     pub fn save(&self, data_folder: &Path) -> std::io::Result<()> {
         saved_file::save(&data_folder.join(RECORD_FILE), self)
+    }
+}
+
+const CRASH_NOTE_FILE: &str = "automatic-backup-crash.json";
+
+/// What the Android side notes when a run fails before the engine can record it, such as when the native library fails to load.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct CrashNote {
+    pub(crate) at_ms: Option<i64>,
+    pub(crate) first_at_ms: Option<i64>,
+}
+
+impl CrashNote {
+    pub(crate) fn read(data_folder: &Path) -> Self {
+        saved_file::read_or_default(&data_folder.join(CRASH_NOTE_FILE))
     }
 }

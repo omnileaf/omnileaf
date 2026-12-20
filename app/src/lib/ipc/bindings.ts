@@ -608,7 +608,9 @@ export type EditedTitle = {
 
 export type Every = "sixHours" | "twelveHours" | "day" | "week";
 
-export type FailureKind = "outOfSpace" | "unwritable";
+export type FailureKind = "outOfSpace" | "unwritable" | 
+/**  The run stopped on an error of the app's own, its native library failing to load included. */
+"crashed";
 
 export type FileChanges = {
 	added: number,

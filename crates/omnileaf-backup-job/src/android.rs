@@ -13,7 +13,7 @@ use jni::{
 
 use crate::{
     AutomaticBackups, BackupFolder, BackupRun, FOLDER_STEPS, FailureKind, HomeFolders, Making,
-    back_up_if_due,
+    back_up_if_due, record_crash,
 };
 
 const NAMES: &str = "(Ljava/lang/String;)[Ljava/lang/String;";
@@ -40,9 +40,9 @@ pub extern "system" fn Java_app_omnileaf_NativeBackup_backUpIfDue<'local>(
     device: JString<'local>,
 ) -> jint {
     let env = RefCell::new(env);
+    let folder = text(&env, &data_folder).map(PathBuf::from);
     let run = panic::catch_unwind(AssertUnwindSafe(|| {
-        let (Some(data_folder), Some(device)) = (text(&env, &data_folder), text(&env, &device))
-        else {
+        let (Some(data_folder), Some(device)) = (folder.as_deref(), text(&env, &device)) else {
             return BackupRun::Failed(FailureKind::Unwritable);
         };
         let making = Making {
@@ -56,15 +56,20 @@ pub extern "system" fn Java_app_omnileaf_NativeBackup_backUpIfDue<'local>(
             homes: &homes,
         };
         back_up_if_due(
-            &PathBuf::from(data_folder),
+            data_folder,
             &homes,
             &making,
             &FOLDER_STEPS,
             omnileaf_engine::try_take_backup_turn,
         )
     }));
-    run.unwrap_or(BackupRun::Failed(FailureKind::Unwritable))
-        .code()
+    let run = run.unwrap_or_else(|_| {
+        if let Some(folder) = folder.as_deref() {
+            drop(panic::catch_unwind(|| record_crash(folder, made_at_ms)));
+        }
+        BackupRun::Failed(FailureKind::Crashed)
+    });
+    run.code()
 }
 
 /// The job's period in milliseconds, or 0 while automatic backups are off.

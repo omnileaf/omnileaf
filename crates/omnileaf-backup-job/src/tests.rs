@@ -1012,3 +1012,66 @@ async fn a_folder_that_cannot_hold_backups_is_tried_again_once_a_home_folder_is_
     assert_eq!(chosen_again, BackupRun::Written(BackupPlace::HomeBackups));
     assert_eq!(library.record().folder_problem, None);
 }
+
+#[tokio::test]
+async fn failed_attempts_keep_the_first_one_and_turn_late_when_none_succeeds() {
+    let library = TestLibrary::with_a_folder("job-failing").await;
+    fs::write(library.path().join(PRIVATE_FOLDER), b"a file in the way").unwrap();
+
+    let first = run_at(&library, &NoHomeFolders, FIRST_RUN_MS);
+    let second = run_at(&library, &NoHomeFolders, FIRST_RUN_MS + DAY_MS);
+    let record = library.record();
+    let in_time = BackupStatus::read(library.path(), FIRST_RUN_MS + 3 * DAY_MS);
+    let late = BackupStatus::read(library.path(), FIRST_RUN_MS + 3 * DAY_MS + 1);
+    fs::remove_file(library.path().join(PRIVATE_FOLDER)).unwrap();
+    let succeeded = run_at(&library, &NoHomeFolders, FIRST_RUN_MS + 4 * DAY_MS);
+
+    assert_eq!(first, BackupRun::Failed(FailureKind::Unwritable));
+    assert_eq!(second, BackupRun::Failed(FailureKind::Unwritable));
+    assert_eq!(record.attempting_since_ms, Some(FIRST_RUN_MS));
+    assert_eq!(
+        record.last_failure.map(|failure| failure.at_ms),
+        Some(FIRST_RUN_MS + DAY_MS)
+    );
+    assert!(!in_time.late);
+    assert!(late.late);
+    assert_eq!(succeeded, BackupRun::Written(BackupPlace::InsideApp));
+    assert_eq!(library.record().attempting_since_ms, None);
+}
+
+#[tokio::test]
+async fn a_crash_is_recorded_as_a_failed_attempt() {
+    let library = TestLibrary::with_a_folder("job-crash").await;
+
+    crate::record_crash(library.path(), FIRST_RUN_MS).unwrap();
+    let status = BackupStatus::read(library.path(), FIRST_RUN_MS + 3 * DAY_MS + 1);
+
+    assert_eq!(
+        status.failure.map(|failure| (failure.kind, failure.at_ms)),
+        Some((FailureKind::Crashed, FIRST_RUN_MS))
+    );
+    assert!(status.late);
+}
+
+#[tokio::test]
+async fn a_failure_the_engine_never_saw_is_read_from_the_note_the_app_left() {
+    let library = TestLibrary::with_a_folder("job-crash-note").await;
+    fs::write(
+        library.path().join("automatic-backup-crash.json"),
+        format!(
+            r#"{{"atMs":{},"firstAtMs":{FIRST_RUN_MS}}}"#,
+            FIRST_RUN_MS + DAY_MS
+        ),
+    )
+    .unwrap();
+
+    let in_time = BackupStatus::read(library.path(), FIRST_RUN_MS + 3 * DAY_MS);
+    let late = BackupStatus::read(library.path(), FIRST_RUN_MS + 3 * DAY_MS + 1);
+
+    assert_eq!(
+        late.failure.map(|failure| (failure.kind, failure.at_ms)),
+        Some((FailureKind::Crashed, FIRST_RUN_MS + DAY_MS))
+    );
+    assert!(!in_time.late);
+    assert!(late.late);
+}

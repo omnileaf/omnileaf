@@ -4,7 +4,8 @@ use serde::Serialize;
 use specta::Type;
 
 use crate::{
-    AutomaticBackups, BackupPlace, BackupRecord, FolderProblemKind, HistoryLeftOut, LastFailure,
+    AutomaticBackups, BackupPlace, BackupRecord, FailureKind, FolderProblemKind, HistoryLeftOut,
+    LastFailure, record::CrashNote,
 };
 
 const DAY_MS: i64 = 86_400_000;
@@ -43,16 +44,37 @@ pub struct LastBackup {
 }
 
 impl BackupStatus {
-    /// Reads the settings and the record kept in `data_folder`.
+    /// Reads the settings, the record and any note of a failure the engine never saw, all kept in `data_folder`.
     #[must_use]
     pub fn read(data_folder: &Path, now_ms: i64) -> Self {
-        Self::of(
-            AutomaticBackups::read(data_folder),
-            &BackupRecord::read(data_folder),
-            now_ms,
-        )
+        let mut record = BackupRecord::read(data_folder);
+        let crash = CrashNote::read(data_folder);
+        if let Some(at_ms) = crash.at_ms {
+            if record
+                .last_failure
+                .is_none_or(|failure| failure.at_ms < at_ms)
+            {
+                record.last_failure = Some(LastFailure {
+                    at_ms,
+                    kind: FailureKind::Crashed,
+                });
+            }
+            if record.checked_at_ms.is_none_or(|checked| checked < at_ms) {
+                let first = crash
+                    .first_at_ms
+                    .filter(|first| record.checked_at_ms.is_none_or(|checked| *first > checked))
+                    .unwrap_or(at_ms);
+                record.attempting_since_ms = Some(
+                    record
+                        .attempting_since_ms
+                        .map_or(first, |since| since.min(first)),
+                );
+            }
+        }
+        Self::of(AutomaticBackups::read(data_folder), &record, now_ms)
     }
 
+    /// Late counts from the last check, or from the first failed attempt when none was checked since, so backups that keep failing turn late too.
     pub(crate) fn of(settings: AutomaticBackups, record: &BackupRecord, now_ms: i64) -> Self {
         let last_backup = record.last_success.as_ref().map(|success| LastBackup {
             at_ms: success.at_ms,
@@ -61,9 +83,13 @@ impl BackupStatus {
         let failure = record
             .last_failure
             .filter(|failure| last_backup.is_none_or(|backup| failure.at_ms > backup.at_ms));
+        let since = match (record.checked_at_ms, record.attempting_since_ms) {
+            (Some(checked), Some(attempting)) => Some(checked.max(attempting)),
+            (checked, attempting) => checked.or(attempting),
+        };
         let late = settings.on
-            && record.checked_at_ms.is_some_and(|checked| {
-                now_ms.saturating_sub(checked) > 2 * settings.every.period_ms() + DAY_MS
+            && since.is_some_and(|since| {
+                now_ms.saturating_sub(since) > 2 * settings.every.period_ms() + DAY_MS
             });
         Self {
             settings,
