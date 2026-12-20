@@ -9,7 +9,7 @@ use omnileaf_db::{
     catalog::{
         BookDetails, BookFile, DigestFailure, FileToIdentify, NewRoot, NewSeries, RootId, RootKind,
         RootLocator, ScannedBook, add_root, identify_books, remove_book_files,
-        remove_books_without_files,
+        remove_books_without_files, root_files,
     },
     store::{Store, reading_state},
 };
@@ -201,20 +201,15 @@ impl Shelf {
 
     async fn book_at(&self, location: &str) -> Option<BookId> {
         let location = PathBuf::from(location);
+        let root = self.root;
         self.store
             .database()
-            .read(move |connection| {
-                let mut statement =
-                    connection.prepare("SELECT book_id FROM book_file WHERE location = ?1")?;
-                let mut rows = statement.query([location.as_os_str().as_encoded_bytes()])?;
-                Ok(match rows.next()? {
-                    Some(row) => Some(row.get::<_, Vec<u8>>(0)?),
-                    None => None,
-                })
-            })
+            .read(move |connection| root_files(connection, root))
             .await
             .unwrap()
-            .map(|bytes| BookId::try_from(bytes.as_slice()).unwrap())
+            .into_iter()
+            .find(|file| file.location == location)
+            .map(|file| file.book)
     }
 
     async fn content_of(&self, book: BookId) -> Option<ContentDigest> {
