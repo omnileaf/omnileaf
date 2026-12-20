@@ -1,5 +1,6 @@
 import { goto } from "$app/navigation";
 import { resolve } from "$app/paths";
+import { BackupsPage } from "#lib/backups/backups-page.svelte.ts";
 import { commands, type MissingFolder } from "#lib/ipc/bindings.ts";
 import { leavingToShow } from "#lib/page/own-excursions.ts";
 import type { FolderFinder } from "#lib/library/folder-finder.svelte.ts";
@@ -27,6 +28,17 @@ export async function fixProblem(
 ): Promise<void> {
   if (problem.kind === "lowSpace") {
     await goto(resolve("/(app)/settings/storage"));
+    return;
+  }
+  if (problem.kind === "backupsStopped") {
+    await (problem.stopped.attention.kind === "folder"
+      ? goto(resolve("/(app)/settings/library"))
+      : new BackupsPage(commands, () => ({
+          show: (notice) => {
+            notices.show(notice);
+          },
+          withdraw: () => undefined,
+        })).backUpNow());
     return;
   }
   const fixed = await fixFolder(problem.missing, finder);

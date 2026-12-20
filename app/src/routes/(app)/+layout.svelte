@@ -57,6 +57,8 @@
   import FindFolderSheet from "#lib/library/FindFolderSheet.svelte";
   import { noticingFolderFinder } from "#lib/library/noticing-folder-finder.ts";
   import { fixProblem } from "#lib/problems/fix-problem.ts";
+  import { readBackupsStopped } from "#lib/backups/backups-stopped.ts";
+  import { AndroidPhone } from "#lib/library/android-phone.svelte.ts";
   import {
     NeedsAttention,
     type Problem,
@@ -138,11 +140,13 @@
   const storage = setStorageCheck(new StorageCheck(commands, reportFailure));
   const updateCheck = startUpdateCheck(notices);
   const updateNotices = startUpdateNotices(notices);
+  const backupsAsk = new AndroidPhone();
   const needsAttention = setNeedsAttention(
     new NeedsAttention(
       {
         missingFolders: () => commands.missingLibraryFolders(),
         storageUse: () => storage.use,
+        backupsStopped: () => readBackupsStopped(backupsAsk.isOn),
       },
       reportFailure,
     ),

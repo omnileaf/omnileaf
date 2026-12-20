@@ -153,3 +153,22 @@ test("starts with its sheet closed, opens it on asking and closes it again", () 
 
   expect(shown).toEqual([false, true, false]);
 });
+
+test("asks for attention once backups have stopped, after the problems before it", async () => {
+  const stopped = { attention: { kind: "folder" }, home: "Omnileaf" } as const;
+  const attention = new NeedsAttention(
+    {
+      missingFolders: () => Promise.resolve({ status: "ok", data: [COMICS] }),
+      storageUse: () => undefined,
+      backupsStopped: () => Promise.resolve(stopped),
+    },
+    () => undefined,
+  );
+
+  await attention.gather();
+
+  expect(attention.problems).toEqual([
+    { kind: "missingFolder", missing: COMICS },
+    { kind: "backupsStopped", stopped },
+  ]);
+});

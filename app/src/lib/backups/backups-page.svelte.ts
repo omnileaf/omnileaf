@@ -34,6 +34,7 @@ export class BackupsPage {
   constructor(
     private readonly backups: BackupsCommands,
     private readonly notices: () => Pick<Notices, "show" | "withdraw">,
+    private readonly onRead: () => void = () => undefined,
   ) {}
 
   get linksFolders(): boolean {
@@ -55,6 +56,7 @@ export class BackupsPage {
     if (folders.status === "ok") {
       this.foldersToLink = folders.data;
     }
+    this.onRead();
   }
 
   async readFoldersToLink(): Promise<void> {
@@ -72,6 +74,7 @@ export class BackupsPage {
     const changed = await this.backups.changeAutomaticBackups(settings);
     if (changed.status === "ok") {
       this.status = changed.data;
+      this.onRead();
     } else {
       this.status = before;
     }

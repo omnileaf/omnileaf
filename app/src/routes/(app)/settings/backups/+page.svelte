@@ -36,6 +36,7 @@
   import { listenForLibraryChanges } from "#lib/library/library-changes.ts";
   import { readFolderList } from "#lib/library/library-folders.svelte.ts";
   import { getNotices } from "#lib/notices/notices.ts";
+  import { getNeedsAttention } from "#lib/problems/needs-attention.svelte.ts";
   import { leavingTheApp } from "#lib/page/own-excursions.ts";
   import { m } from "#lib/paraglide/messages.js";
   import { getScreenshotMode } from "#lib/screenshot-mode/screenshot-mode.svelte.ts";
@@ -54,7 +55,14 @@
   const notices = getNotices();
   const screenshotMode = getScreenshotMode();
   const timeFormat = getTimeFormatSetting();
-  const page = new BackupsPage(commands, () => notices);
+  const needsAttention = getNeedsAttention();
+  const page = new BackupsPage(
+    commands,
+    () => notices,
+    () => {
+      void needsAttention.gather();
+    },
+  );
   const restore = new RestoreFlow(
     {
       ...commands,
