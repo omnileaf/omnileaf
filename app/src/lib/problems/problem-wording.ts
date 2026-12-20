@@ -114,7 +114,10 @@ function backupsStoppedWording(
         detail: m.backups_attention_folder({
           place: homeBackupsPlace(home, usesStandIns),
         }),
-        fix: m.backups_choose_folder_again(),
+        fix:
+          attention.problem === "unreachable"
+            ? m.backups_choose_folder_again()
+            : m.backups_choose_folder(),
       }
     : {
         ...words,

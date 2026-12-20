@@ -17,7 +17,7 @@ test("loads every state of backups with a status and a Recent list", async () =>
     const recent = await backend.recentBackups();
 
     expect(status.settings.on).toBe(state !== "off");
-    expect(status.late).toBe(state === "late");
+    expect(status.late).toBe(state === "late" || state === "failing");
     expect(recent.length > 0).toBe(state !== "none");
   }
 });

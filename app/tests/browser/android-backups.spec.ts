@@ -362,6 +362,30 @@ test.describe(
       });
     });
 
+    test.describe("backups failing for four days", () => {
+      sampleWith({ backups: "failing" });
+
+      test("show only the failure line, and Backups stopped on the Settings row", async ({
+        page,
+      }) => {
+        await backups(page);
+
+        await expect(
+          page.getByText("Couldn’t back up on Today, 13:02"),
+        ).toBeVisible();
+        await expect(
+          page.getByText("Android didn’t run the last backups."),
+        ).toHaveCount(0);
+        await expect(
+          page.getByRole("button", { name: "Battery settings" }),
+        ).toHaveCount(0);
+        await page.goto("/settings");
+        await expect(
+          page.getByRole("link", { name: "Backups Backups stopped" }),
+        ).toBeVisible();
+      });
+    });
+
     test.describe("backups only inside the app", () => {
       sampleWith({ backups: "inside" });
 

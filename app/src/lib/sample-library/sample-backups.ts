@@ -20,6 +20,7 @@ export const BACKUP_STATES = [
   "recent",
   "off",
   "late",
+  "failing",
   "unreachable",
   "refused",
   "inside",
@@ -95,6 +96,17 @@ export function sampleBackupStatus(
         late: true,
         stoppedSinceMs: LAST_BACKUP_MS - (LATE_DAYS - LATE_AFTER_DAYS) * DAY_MS,
       };
+    case "failing":
+      return {
+        ...status,
+        lastBackup: {
+          ...lastBackup,
+          atMs: LAST_BACKUP_MS - LATE_DAYS * DAY_MS,
+        },
+        failure: { atMs: LAST_BACKUP_MS - HOUR_MS, kind: "unwritable" },
+        late: true,
+        stoppedSinceMs: LAST_BACKUP_MS - LATE_AFTER_DAYS * DAY_MS,
+      };
     case "unreachable":
     case "refused":
       return {
@@ -135,7 +147,7 @@ export function sampleRecent(
     state === "inside" || state === "unreachable" || state === "refused"
       ? "insideApp"
       : "homeBackups";
-  const newest = state === "late" ? LATE_DAYS : 0;
+  const newest = state === "late" || state === "failing" ? LATE_DAYS : 0;
   const automatic = [0, 1, 2].map((older): RecentBackup => {
     const atMs = LAST_BACKUP_MS - (newest + older) * DAY_MS;
     return {

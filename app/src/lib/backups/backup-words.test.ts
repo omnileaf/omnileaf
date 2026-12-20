@@ -76,31 +76,96 @@ test("sums backups up on the Settings row in each of its four states", () => {
   ).toBe("Backups are off");
   expect(
     backupsSummary(
-      status({ failure: { atMs: NOW, kind: "unwritable" } }),
+      status({
+        failure: { atMs: NOW - 4 * DAY_MS, kind: "unwritable" },
+        stoppedSinceMs: NOW - 4 * DAY_MS,
+      }),
       CLOCK,
     ),
   ).toEqual({ text: "Backups stopped", isStopped: true });
 });
 
-test("asks for attention only after three days of a folder problem or missed backups", () => {
-  const folder = (days: number) =>
+test("says Backups stopped and asks for attention under one rule: three days since the trouble began", () => {
+  const weekly = { on: true, every: "week", keep: "seven" } as const;
+  const failedOnDaySix = () =>
     status({
-      folderProblem: { kind: "unreachable", sinceMs: NOW - days * DAY_MS },
+      settings: weekly,
+      lastBackup: { atMs: NOW - 6 * DAY_MS, place: "homeBackups" },
+      failure: { atMs: NOW, kind: "unwritable" },
+      stoppedSinceMs: NOW,
     });
-  expect(backupsAttention(folder(2), NOW)).toBeUndefined();
-  expect(backupsAttention(folder(3), NOW)).toEqual({ kind: "folder" });
+  expect(backupsAttention(failedOnDaySix(), NOW)).toBeUndefined();
+  expect(backupsSummary(failedOnDaySix(), CLOCK)).toEqual({
+    text: "Last backup Monday, 16:45",
+    isStopped: false,
+  });
+  const later = NOW + 3 * DAY_MS;
+  expect(backupsAttention(failedOnDaySix(), later)).toEqual({
+    kind: "missed",
+    days: 9,
+  });
+  expect(backupsSummary(failedOnDaySix(), { ...CLOCK, now: later })).toEqual({
+    text: "Backups stopped",
+    isStopped: true,
+  });
+});
+
+test("asks for attention only after three days of a folder problem or missed backups", () => {
+  const folder = (days: number, kind: "unreachable" | "cannotHoldBackups") =>
+    status({
+      folderProblem: { kind, sinceMs: NOW - days * DAY_MS },
+      stoppedSinceMs: NOW - days * DAY_MS,
+    });
+  expect(backupsAttention(folder(2, "unreachable"), NOW)).toBeUndefined();
+  expect(backupsAttention(folder(3, "unreachable"), NOW)).toEqual({
+    kind: "folder",
+    problem: "unreachable",
+  });
+  expect(backupsAttention(folder(3, "cannotHoldBackups"), NOW)).toEqual({
+    kind: "folder",
+    problem: "cannotHoldBackups",
+  });
   const missed = status({
     late: true,
     lastBackup: { atMs: NOW - 4 * DAY_MS, place: "homeBackups" },
+    stoppedSinceMs: NOW - DAY_MS,
   });
-  expect(backupsAttention(missed, NOW)).toEqual({ kind: "missed", days: 4 });
+  expect(backupsAttention(missed, NOW)).toBeUndefined();
+  const missedLonger = { ...missed, stoppedSinceMs: NOW - 3 * DAY_MS };
+  expect(backupsAttention(missedLonger, NOW)).toEqual({
+    kind: "missed",
+    days: 4,
+  });
   expect(
     backupsAttention(
-      { ...missed, settings: { on: false, every: "day", keep: "seven" } },
+      { ...missedLonger, settings: { on: false, every: "day", keep: "seven" } },
       NOW,
     ),
   ).toBeUndefined();
-  expect(backupsSummary(missed, CLOCK).isStopped).toBe(true);
+});
+
+test("leaves the late lines out while a failure or a folder problem explains the missed backups", () => {
+  const late = {
+    late: true,
+    lastBackup: { atMs: NOW - 4 * DAY_MS, place: "homeBackups" },
+  } as const;
+  expect(
+    statusWords(
+      status({ ...late, failure: { atMs: NOW, kind: "unwritable" } }),
+      HOME,
+      CLOCK,
+    ),
+  ).toMatchObject({ isLate: false, valueTone: "plain" });
+  expect(
+    statusWords(
+      status({
+        ...late,
+        folderProblem: { kind: "unreachable", sinceMs: NOW },
+      }),
+      HOME,
+      CLOCK,
+    ).isLate,
+  ).toBe(false);
 });
 
 test("words the status block for a late backup, a folder problem and a full phone", () => {

@@ -3,6 +3,7 @@ import type {
   BackupStatus,
   CopyFailure,
   Every,
+  FolderProblemKind,
   HistoryLeftOutShown,
   Keep,
   RecentBackup,
@@ -69,29 +70,28 @@ export interface BackupsSummary {
 }
 
 export type BackupsAttention =
-  | { readonly kind: "folder" }
+  | { readonly kind: "folder"; readonly problem: FolderProblemKind }
   | { readonly kind: "missed"; readonly days: number };
 
-/** Backups that are on but have failed, or found no folder, for three days in a row ask for attention. */
+/** Backups that are on and have failed, found no folder or run late for three days in a row ask for attention, and only then say they stopped. */
 export function backupsAttention(
   status: BackupStatus,
   now: number,
 ): BackupsAttention | undefined {
-  if (!status.settings.on) {
+  const { settings, stoppedSinceMs, folderProblem, lastBackup } = status;
+  if (
+    !settings.on ||
+    stoppedSinceMs === null ||
+    daysBefore(stoppedSinceMs, now) < DAYS_BEFORE_ATTENTION
+  ) {
     return undefined;
   }
-  const { folderProblem, failure, late, lastBackup } = status;
-  if (
-    folderProblem !== null &&
-    daysBefore(folderProblem.sinceMs, now) >= DAYS_BEFORE_ATTENTION
-  ) {
-    return { kind: "folder" };
+  if (folderProblem !== null) {
+    return { kind: "folder", problem: folderProblem.kind };
   }
-  if ((failure !== null || late) && lastBackup !== null) {
-    const days = daysBefore(lastBackup.atMs, now);
-    return days >= DAYS_BEFORE_ATTENTION ? { kind: "missed", days } : undefined;
-  }
-  return undefined;
+  return lastBackup === null
+    ? undefined
+    : { kind: "missed", days: daysBefore(lastBackup.atMs, now) };
 }
 
 export function backupsSummary(
@@ -101,11 +101,7 @@ export function backupsSummary(
   if (!status.settings.on) {
     return { text: m.backups_summary_off(), isStopped: false };
   }
-  if (
-    status.folderProblem !== null ||
-    status.failure !== null ||
-    backupsAttention(status, clock.now) !== undefined
-  ) {
+  if (backupsAttention(status, clock.now) !== undefined) {
     return { text: m.backups_stopped(), isStopped: true };
   }
   return status.lastBackup === null
@@ -159,7 +155,12 @@ export function statusWords(
   clock: Clock,
 ): StatusWords {
   const { lastBackup, failure, folderProblem, late } = status;
-  const isLate = status.settings.on && late && lastBackup !== null;
+  const isLate =
+    status.settings.on &&
+    late &&
+    lastBackup !== null &&
+    failure === null &&
+    folderProblem === null;
   const value =
     lastBackup === null
       ? m.backups_none_yet()

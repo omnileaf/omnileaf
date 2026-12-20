@@ -155,7 +155,10 @@ test("starts with its sheet closed, opens it on asking and closes it again", () 
 });
 
 test("asks for attention once backups have stopped, after the problems before it", async () => {
-  const stopped = { attention: { kind: "folder" }, home: "Omnileaf" } as const;
+  const stopped = {
+    attention: { kind: "folder", problem: "unreachable" },
+    home: "Omnileaf",
+  } as const;
   const attention = new NeedsAttention(
     {
       missingFolders: () => Promise.resolve({ status: "ok", data: [COMICS] }),
