@@ -135,12 +135,12 @@ async fn restores_the_golden_version_one_file_into_an_empty_library() {
     let store = Store::new(Database::open(&folder.config).unwrap(), FixedClock);
     let backup = PortableBackup::parse(GOLDEN).unwrap();
     assert_eq!(
-        backup.counts(),
+        backup.summary().counts,
         super::BackupCounts {
             books: 2,
-            series: 2,
             bookmarks: 2,
             categories: 2,
+            tags: 1,
         }
     );
 
@@ -211,5 +211,5 @@ async fn restores_the_golden_version_one_file_into_an_empty_library() {
         ]
     );
     assert_eq!(hidden_file_types(&connection).unwrap(), ["rar"]);
-    assert_eq!(store.export_backup().await.unwrap(), GOLDEN);
+    assert_eq!(super::tests::version_one(&store).await, GOLDEN);
 }

@@ -109,6 +109,108 @@ fn latest_session(
         })
         .optional()?)
 }
+const REMOVE_SESSIONS: &str = "DELETE FROM reading_session WHERE profile = ?1";
+const RESTORE_SESSION: &str = "INSERT INTO reading_session
+    (profile, book_id, started_at_ms, ended_at_ms, utc_offset_minutes, page, page_count, first_page)
+    VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)";
+const MARKS_SERIES_READ: &str = "reading_session_marks_series_read_after_insert";
+const TRIGGER_SQL: &str = "SELECT sql FROM sqlite_schema WHERE type = 'trigger' AND name = ?1";
+/// Sets every series' last read time from the sessions left, since removing sessions lowers it and no trigger does.
+const SERIES_READ_AFTER_RESTORE: &str = "UPDATE series SET last_read_at_ms = wanted.last_read_at_ms
+    FROM (SELECT series.local_id, coalesce(newest.ended_at_ms, 0) AS last_read_at_ms
+        FROM series LEFT JOIN (SELECT book.series_local_id AS local_id,
+                max(reading_session.ended_at_ms) AS ended_at_ms
+            FROM reading_session CROSS JOIN book ON book.id = reading_session.book_id
+            GROUP BY book.series_local_id) AS newest
+            ON newest.local_id = series.local_id) AS wanted
+    WHERE series.local_id = wanted.local_id
+        AND series.last_read_at_ms != wanted.last_read_at_ms";
+
+/// A reading session as a backup holds it, written back as it was.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct PastSession {
+    pub(crate) book: BookId,
+    pub(crate) started_at_ms: i64,
+    pub(crate) ended_at_ms: i64,
+    pub(crate) utc_offset_minutes: i16,
+    pub(crate) first_page: Option<u32>,
+    pub(crate) page: u32,
+    pub(crate) page_count: u32,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum SessionInsertion {
+    /// Sets each series' last read time once after every session is in, instead of a trigger per session.
+    Bulk,
+    #[cfg(test)]
+    OneByOne,
+}
+
+pub(crate) fn replace_sessions(
+    connection: &Connection,
+    profile: ProfileId,
+    sessions: &[PastSession],
+    insertion: SessionInsertion,
+) -> Result<(), Error> {
+    connection.execute(REMOVE_SESSIONS, [profile.as_bytes()])?;
+    match insertion {
+        SessionInsertion::Bulk => {
+            let trigger: String =
+                connection.query_row(TRIGGER_SQL, [MARKS_SERIES_READ], |row| row.get(0))?;
+            connection.execute_batch(&format!("DROP TRIGGER {MARKS_SERIES_READ}"))?;
+            insert_sessions(connection, profile, sessions)?;
+            connection.execute(SERIES_READ_AFTER_RESTORE, [])?;
+            #[cfg(test)]
+            refuse_if_a_test_asks(connection)?;
+            connection.execute_batch(&trigger)?;
+        }
+        #[cfg(test)]
+        SessionInsertion::OneByOne => {
+            insert_sessions(connection, profile, sessions)?;
+            connection.execute(SERIES_READ_AFTER_RESTORE, [])?;
+        }
+    }
+    Ok(())
+}
+
+/// Fails the restore just before the trigger goes back when a test has made the table that asks for it.
+#[cfg(test)]
+fn refuse_if_a_test_asks(connection: &Connection) -> Result<(), Error> {
+    let is_asked: bool = connection.query_row(
+        "SELECT EXISTS (SELECT 1 FROM sqlite_schema WHERE name = 'refuse_restore_before_the_trigger')",
+        [],
+        |row| row.get(0),
+    )?;
+    if is_asked {
+        return Err(rusqlite::Error::SqliteFailure(
+            rusqlite::ffi::Error::new(rusqlite::ffi::SQLITE_ABORT),
+            Some("test write failure".to_owned()),
+        )
+        .into());
+    }
+    Ok(())
+}
+
+fn insert_sessions(
+    connection: &Connection,
+    profile: ProfileId,
+    sessions: &[PastSession],
+) -> Result<(), Error> {
+    let mut insert = connection.prepare(RESTORE_SESSION)?;
+    for session in sessions {
+        insert.execute((
+            profile.as_bytes(),
+            session.book.as_bytes(),
+            session.started_at_ms,
+            session.ended_at_ms,
+            session.utc_offset_minutes,
+            session.page,
+            session.page_count,
+            session.first_page,
+        ))?;
+    }
+    Ok(())
+}
 
 #[cfg(test)]
 mod tests {

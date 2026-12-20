@@ -117,6 +117,31 @@ async fn undo_does_not_flush_pages_into_the_profile_that_replaced_its_own() {
     assert!(!written);
 }
 
+fn assert_preview_of_two_read_books(preview: &omnileaf_engine::LibraryBackupPreview) {
+    assert_eq!(
+        (
+            preview.books,
+            preview.bookmarks,
+            preview.categories,
+            preview.tags
+        ),
+        (2, 2, 2, 1)
+    );
+    assert_eq!(preview.made_at_ms, Some(1_790_000_000_000));
+    assert_eq!(preview.device.as_deref(), Some("Sample Phone"));
+    assert!(preview.newest_history_at_ms.is_some());
+}
+
+fn backup_making() -> omnileaf_engine::BackupMaking {
+    omnileaf_engine::BackupMaking {
+        app_version: "0.1.0".into(),
+        device: "Sample Phone".into(),
+        made_at_ms: 1_790_000_000_000,
+        utc_offset_minutes: 0,
+        tells_counts: false,
+    }
+}
+
 async fn shelf_with_a_series_named_in_its_files() -> (Shelf, SeriesId, SeriesId) {
     let comics = ScratchFolder::new("backup-original-comics");
     let shelf = comics.path().join(FOLDER);
@@ -1195,7 +1220,7 @@ async fn tells_of_no_save_when_no_page_was_left_to_save() {
 
 #[tokio::test]
 async fn portable_backup_restores_progress_marks_labels_and_edits_after_explicit_relink() {
-    use omnileaf_engine::{LibraryBackup, LibraryBackupPreview};
+    use omnileaf_engine::LibraryBackup;
 
     let (source, series, named_series) = shelf_with_a_series_named_in_its_files().await;
     let opened = source.restore(0).await;
@@ -1215,17 +1240,13 @@ async fn portable_backup_restores_progress_marks_labels_and_edits_after_explicit
     let (listing, view) = label_edit_and_arrange(&source.library, series, named_series).await;
     let categories = source.library.categories().await.unwrap();
 
-    let bytes = source.library.export_backup().await.unwrap();
+    let bytes = source
+        .library
+        .export_backup(backup_making(), Vec::new())
+        .await
+        .unwrap();
     let backup = LibraryBackup::parse(&bytes).unwrap();
-    assert_eq!(
-        backup.preview(),
-        LibraryBackupPreview {
-            books: 2,
-            series: 2,
-            bookmarks: 2,
-            categories: 2
-        }
-    );
+    assert_preview_of_two_read_books(&backup.preview());
     let (_source_home, comics, cache) = source.closed();
 
     let destination = ScratchFolder::new("backup-destination");
@@ -1301,7 +1322,11 @@ async fn a_book_left_while_it_was_still_opening_does_not_block_a_restore() {
     use omnileaf_engine::LibraryBackup;
 
     let shelf = Shelf::with_two_books("backup-abandoned-open").await;
-    let bytes = shelf.library.export_backup().await.unwrap();
+    let bytes = shelf
+        .library
+        .export_backup(backup_making(), Vec::new())
+        .await
+        .unwrap();
     let abandoned = shelf.open(0).await;
 
     shelf

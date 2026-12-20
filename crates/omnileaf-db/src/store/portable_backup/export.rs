@@ -1,19 +1,31 @@
 use std::fmt::Debug;
 
 use omnileaf_sync_proto::{ProfileId, SeriesId};
-use rusqlite::{Connection, Row};
+use rusqlite::{Connection, OptionalExtension, Row};
 
 use crate::{
-    Error, adult_content::adult_content, hidden_file_types::hidden_file_types,
-    library_listing::library_listing, library_tabs::library_tabs, library_view::library_view,
-    limits::cleaned_name, store::series_edit::series_edits,
+    Error,
+    adult_content::adult_content,
+    catalog::{RootKind, RootLocator, shown_root_name, stored_root, stored_root_columns},
+    hidden_file_types::hidden_file_types,
+    library_listing::library_listing,
+    library_tabs::library_tabs,
+    library_view::library_view,
+    store::series_edit::series_edits,
 };
 
 use super::{
-    framing::MAX_LIBRARY_BACKUP_BYTES,
     model::{
-        Bookmark, Category, CategoryMember, LibraryData, MAX_RECORDS, Preferences, Reading,
-        SeriesEdit, Tag, TagMember,
+        Bookmark, Category, CategoryMember, FolderHint, FolderKind, HiddenBook, History,
+        LibraryData, Preferences, Reading, SeriesEdit, Session, Tag, TagMember,
+    },
+    v2::{
+        limits::{
+            MOST_BOOKMARKS, MOST_CATEGORIES, MOST_FOLDERS, MOST_HIDDEN_FROM_HISTORY, MOST_MEMBERS,
+            MOST_NAME_BYTES, MOST_READING, MOST_REMOVED_BOOKS, MOST_SERIES_EDITS, MOST_SESSIONS,
+            MOST_TAGS,
+        },
+        rules::{cleaned, cleaned_within},
     },
 };
 
@@ -30,18 +42,22 @@ const TAG_MEMBERS: &str = "SELECT series_id, membership.tag_id
     FROM series_label_tag AS membership JOIN label_tag USING (tag_id)
     ORDER BY series_id, membership.tag_id";
 const EDITED_SERIES: &str = "SELECT series_id FROM series_edit ORDER BY series_id";
-const TEXT_BYTES: &str =
-    "SELECT coalesce((SELECT sum(length(CAST(name AS BLOB))) FROM category), 0)
-    + coalesce((SELECT sum(length(CAST(name AS BLOB))) FROM label_tag), 0)
-    + coalesce((SELECT sum(length(CAST(tab AS BLOB))) FROM library_tab), 0)
-    + coalesce((SELECT sum(length(CAST(file_type AS BLOB))) FROM hidden_file_type), 0)
-    + coalesce((SELECT sum(length(value)) FROM sync_register
-        WHERE profile = ?1 AND entity = 'series' AND field GLOB 'meta.*'), 0)";
+const SESSIONS: &str = "SELECT book_id, started_at_ms, ended_at_ms, utc_offset_minutes,
+        first_page, page, page_count
+    FROM reading_session WHERE profile = ?1 ORDER BY started_at_ms, id";
+const HIDDEN_FROM_HISTORY: &str =
+    "SELECT book_id, hidden_at_ms FROM history_hidden ORDER BY book_id";
+const HISTORY_CLEARED: &str = "SELECT cleared_at_ms FROM history_cleared WHERE id = 1";
+const REMOVED_BOOKS: &str = "SELECT book_id FROM book_removed ORDER BY book_id";
+const FOLDERS: &str = concat!(
+    "SELECT ",
+    stored_root_columns!(),
+    " FROM library_root ORDER BY id"
+);
 
-pub(super) fn read(connection: &Connection) -> Result<LibraryData, Error> {
-    check_text_size(connection)?;
+pub(super) fn read(connection: &Connection, profile: ProfileId) -> Result<LibraryData, Error> {
     Ok(LibraryData {
-        reading: rows(connection, READING, |row| {
+        reading: rows(connection, READING, MOST_READING, |row| {
             let position: Option<u32> = row.get(1)?;
             let furthest: Option<u32> = row.get(2)?;
             Ok(Reading {
@@ -51,32 +67,32 @@ pub(super) fn read(connection: &Connection) -> Result<LibraryData, Error> {
                 read: row.get(3)?,
             })
         })?,
-        bookmarks: rows(connection, BOOKMARKS, |row| {
+        bookmarks: rows(connection, BOOKMARKS, MOST_BOOKMARKS, |row| {
             Ok(Bookmark {
                 book: id(row, 0)?,
                 page: row.get(1)?,
             })
         })?,
-        categories: rows(connection, CATEGORIES, |row| {
+        categories: rows(connection, CATEGORIES, MOST_CATEGORIES, |row| {
             Ok(Category {
                 id: id(row, 0)?,
-                name: cleaned_name(&row.get::<_, String>(1)?),
+                name: cleaned(&row.get::<_, String>(1)?),
                 order: row.get(2)?,
             })
         })?,
-        tags: rows(connection, TAGS, |row| {
+        tags: rows(connection, TAGS, MOST_TAGS, |row| {
             Ok(Tag {
                 id: id(row, 0)?,
-                name: cleaned_name(&row.get::<_, String>(1)?),
+                name: cleaned(&row.get::<_, String>(1)?),
             })
         })?,
-        category_members: rows(connection, CATEGORY_MEMBERS, |row| {
+        category_members: rows(connection, CATEGORY_MEMBERS, MOST_MEMBERS, |row| {
             Ok(CategoryMember {
                 series: id(row, 0)?,
                 category: id(row, 1)?,
             })
         })?,
-        tag_members: rows(connection, TAG_MEMBERS, |row| {
+        tag_members: rows(connection, TAG_MEMBERS, MOST_MEMBERS, |row| {
             Ok(TagMember {
                 series: id(row, 0)?,
                 tag: id(row, 1)?,
@@ -90,12 +106,81 @@ pub(super) fn read(connection: &Connection) -> Result<LibraryData, Error> {
             tabs: library_tabs(connection)?,
             hidden_file_types: hidden_file_types(connection)?,
         },
+        history: Some(read_history(connection, profile)?),
+        removed: Some(rows(
+            connection,
+            REMOVED_BOOKS,
+            MOST_REMOVED_BOOKS,
+            |row| id(row, 0),
+        )?),
+        folders: read_folders(connection)?,
     })
+}
+
+fn read_history(connection: &Connection, profile: ProfileId) -> Result<History, Error> {
+    let mut statement = connection.prepare(SESSIONS)?;
+    let mut found = statement.query([profile.as_bytes()])?;
+    let mut sessions = Vec::new();
+    while let Some(row) = found.next()? {
+        if sessions.len() == MOST_SESSIONS {
+            return Err(Error::PortableBackupTooLarge);
+        }
+        sessions.push(Session {
+            book: id(row, 0)?,
+            started_at_ms: row.get(1)?,
+            ended_at_ms: row.get(2)?,
+            utc_offset_minutes: row.get(3)?,
+            first_page: row.get(4)?,
+            page: row.get(5)?,
+            page_count: row.get(6)?,
+        });
+    }
+    Ok(History {
+        sessions,
+        hidden: rows(
+            connection,
+            HIDDEN_FROM_HISTORY,
+            MOST_HIDDEN_FROM_HISTORY,
+            |row| {
+                Ok(HiddenBook {
+                    book: id(row, 0)?,
+                    hidden_at_ms: row.get(1)?,
+                })
+            },
+        )?,
+        cleared_at_ms: connection
+            .query_row(HISTORY_CLEARED, [], |row| row.get(0))
+            .optional()?,
+    })
+}
+
+fn read_folders(connection: &Connection) -> Result<Vec<FolderHint>, Error> {
+    rows(connection, FOLDERS, MOST_FOLDERS, |row| {
+        let root = stored_root(row)?;
+        Ok(FolderHint {
+            kind: match root.kind {
+                RootKind::Home => FolderKind::Home,
+                RootKind::Linked => FolderKind::Linked,
+            },
+            name: cleaned_within(&shown_root_name(&root.locator), MOST_NAME_BYTES),
+            place: cleaned_within(&folder_place(&root.locator), MOST_NAME_BYTES),
+        })
+    })
+}
+
+/// Where a folder was: an Android folder's place, and nothing for a path, whose folders could name the person.
+fn folder_place(locator: &RootLocator) -> String {
+    match locator {
+        RootLocator::AndroidTree(tree) => tree.place().to_owned(),
+        RootLocator::Path(_) | RootLocator::AppleBookmark { .. } => String::new(),
+    }
 }
 
 fn read_series_edits(connection: &Connection) -> Result<Vec<SeriesEdit>, Error> {
     let mut edits = Vec::new();
-    for series in rows(connection, EDITED_SERIES, |row| id::<SeriesId>(row, 0))? {
+    for series in rows(connection, EDITED_SERIES, MOST_SERIES_EDITS, |row| {
+        id::<SeriesId>(row, 0)
+    })? {
         let found = series_edits(connection, series)?.normalized();
         if !found.is_empty() {
             edits.push(SeriesEdit {
@@ -105,16 +190,6 @@ fn read_series_edits(connection: &Connection) -> Result<Vec<SeriesEdit>, Error> 
         }
     }
     Ok(edits)
-}
-
-fn check_text_size(connection: &Connection) -> Result<(), Error> {
-    let bytes: u64 = connection.query_row(TEXT_BYTES, [ProfileId::shared().as_bytes()], |row| {
-        row.get(0)
-    })?;
-    if usize::try_from(bytes).map_or(true, |bytes| bytes > MAX_LIBRARY_BACKUP_BYTES) {
-        return Err(Error::PortableBackupTooLarge);
-    }
-    Ok(())
 }
 
 fn id<T>(row: &Row<'_>, column: usize) -> rusqlite::Result<T>
@@ -135,12 +210,13 @@ where
 fn rows<T>(
     connection: &Connection,
     sql: &str,
+    most: usize,
     read: impl FnMut(&Row<'_>) -> rusqlite::Result<T>,
 ) -> Result<Vec<T>, Error> {
     let mut statement = connection.prepare(sql)?;
     let mut result = Vec::new();
     for entry in statement.query_map([], read)? {
-        if result.len() == MAX_RECORDS {
+        if result.len() == most {
             return Err(Error::PortableBackupTooLarge);
         }
         result.push(entry?);

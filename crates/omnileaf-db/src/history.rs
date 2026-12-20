@@ -588,6 +588,24 @@ fn stored_entry(row: &Row<'_>) -> rusqlite::Result<HistoryEntry> {
         reading: stored_reading(row)?,
     })
 }
+const FORGET_HIDDEN: &str = "DELETE FROM history_hidden";
+
+pub(crate) fn replace_hidden_history(
+    connection: &Connection,
+    hidden: &[(BookId, i64)],
+    cleared_at_ms: Option<i64>,
+) -> Result<(), Error> {
+    connection.execute(FORGET_HIDDEN, [])?;
+    connection.execute(UNCLEAR, [])?;
+    let mut hide = connection.prepare(HIDE)?;
+    for (book, hidden_at_ms) in hidden {
+        hide.execute((book.as_bytes(), hidden_at_ms))?;
+    }
+    if let Some(cleared_at_ms) = cleared_at_ms {
+        connection.execute(CLEAR, [cleared_at_ms])?;
+    }
+    Ok(())
+}
 
 #[cfg(test)]
 mod tests {
