@@ -141,3 +141,61 @@ test("keeps an Android tablet switch's knob jumping across while it grows on the
     easing: easingToken("emphasized"),
   });
 });
+
+const FAST_EFFECTS_MS = 150;
+
+async function flippedTrack(
+  platform: "android" | "ios" = "android",
+): Promise<HTMLElement> {
+  followCorePlatform(platform);
+  await page.viewport(PHONE.width, PHONE.height);
+  const shown = await render(Switch, {
+    checked: false,
+    "aria-label": "Sheets and menus",
+  });
+  const track = knobOf().parentElement;
+  if (track === null) {
+    throw new Error("the switch has no track");
+  }
+  track.getBoundingClientRect();
+  await shown.rerender({ checked: true });
+  return track;
+}
+
+test("fills an Android phone switch's track over fast effects on its spring", async () => {
+  const played = transitionsOn(await flippedTrack());
+
+  expect(played.map(({ name }) => name)).toContain("background-color");
+  for (const { ms, easing } of played) {
+    expect({ ms, easing }).toEqual({
+      ms: FAST_EFFECTS_MS,
+      easing: easingToken("effects"),
+    });
+  }
+});
+
+for (const [state, enter] of [
+  ["under reduced motion", reduceMotionInTheMediaQuery],
+  ["once the phone removes animations", removeAnimationsOnThePhone],
+  [
+    "with Sheets and menus off",
+    () => {
+      holdStill("sheets");
+    },
+  ],
+] as const) {
+  test(`fills an Android phone switch's track at once ${state}`, async () => {
+    await enter();
+
+    expect(transitionsOn(await flippedTrack())).toEqual([]);
+  });
+}
+
+test("keeps an iPhone switch's track filling over the fade on the plain ease", async () => {
+  const played = transitionsOn(await flippedTrack("ios"));
+
+  expect(played.map(({ ms, easing }) => ({ ms, easing }))).toContainEqual({
+    ms: FAST_EFFECTS_MS,
+    easing: "ease",
+  });
+});
