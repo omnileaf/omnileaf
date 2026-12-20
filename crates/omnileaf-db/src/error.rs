@@ -18,7 +18,7 @@ pub enum Error {
     BackupWrongPassword,
     #[error("open a library backup whose key needs more memory than this device gives")]
     BackupNeedsMoreMemory,
-    #[error("seal or open a library backup with a password of at least one character")]
+    #[error("seal or open a library backup with a password that is not only white space")]
     BackupPasswordEmpty,
     #[error("seal or open a library backup with a password within its length limit")]
     BackupPasswordTooLong,
