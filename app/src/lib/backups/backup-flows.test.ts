@@ -45,6 +45,7 @@ const NEVER_BACKED_UP: BackupStatus = {
   late: false,
   folderProblem: null,
   historyLeftOut: null,
+  stoppedSinceMs: null,
 };
 
 function sample(change: Partial<Choice> = {}) {

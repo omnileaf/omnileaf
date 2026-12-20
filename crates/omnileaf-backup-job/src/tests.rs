@@ -574,6 +574,61 @@ async fn the_status_tells_the_last_backup_a_later_failure_and_lateness() {
 }
 
 #[test]
+fn the_status_tells_when_backups_began_to_fail_find_no_folder_or_run_late() {
+    let weekly = AutomaticBackups {
+        every: Every::Week,
+        ..AutomaticBackups::default()
+    };
+    let backed_up = BackupRecord {
+        last_success: Some(crate::record::LastSuccess {
+            at_ms: FIRST_RUN_MS,
+            place: BackupPlace::InsideApp,
+            file: "omnileaf-backup".to_owned(),
+            digest: String::new(),
+        }),
+        checked_at_ms: Some(FIRST_RUN_MS),
+        ..BackupRecord::default()
+    };
+    let failing = BackupRecord {
+        last_failure: Some(crate::LastFailure {
+            at_ms: FIRST_RUN_MS + 7 * DAY_MS,
+            kind: FailureKind::Unwritable,
+        }),
+        attempting_since_ms: Some(FIRST_RUN_MS + 6 * DAY_MS),
+        ..backed_up.clone()
+    };
+    let no_folder = BackupRecord {
+        folder_problem: Some(crate::record::FolderProblem {
+            kind: FolderProblemKind::Unreachable,
+            since_ms: FIRST_RUN_MS + 5 * DAY_MS,
+            tree: HOME_TREE.to_owned(),
+        }),
+        ..failing.clone()
+    };
+
+    let fresh = BackupStatus::of(weekly, &backed_up, FIRST_RUN_MS + 6 * DAY_MS);
+    let failed_once = BackupStatus::of(weekly, &failing, FIRST_RUN_MS + 7 * DAY_MS);
+    let folder_first = BackupStatus::of(weekly, &no_folder, FIRST_RUN_MS + 7 * DAY_MS);
+    let late = BackupStatus::of(
+        AutomaticBackups::default(),
+        &backed_up,
+        FIRST_RUN_MS + 4 * DAY_MS,
+    );
+
+    assert_eq!(fresh.stopped_since_ms, None);
+    assert_eq!(
+        failed_once.stopped_since_ms,
+        Some(FIRST_RUN_MS + 6 * DAY_MS)
+    );
+    assert_eq!(
+        folder_first.stopped_since_ms,
+        Some(FIRST_RUN_MS + 5 * DAY_MS)
+    );
+    assert!(late.late);
+    assert_eq!(late.stopped_since_ms, Some(FIRST_RUN_MS + 3 * DAY_MS));
+}
+
+#[test]
 fn settings_default_to_daily_keeping_seven_and_save_what_is_chosen() {
     let data = ScratchFolder::new("job-settings");
     let chosen = AutomaticBackups {

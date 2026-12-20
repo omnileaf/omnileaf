@@ -23,6 +23,9 @@ pub struct BackupStatus {
     /// Why backups go inside the app instead of the home folder's Backups folder, and since when.
     pub folder_problem: Option<HomeFolderProblem>,
     pub history_left_out: Option<HistoryLeftOutShown>,
+    /// When backups began failing, finding no folder or running late, whichever came first, crossing as a plain number.
+    #[specta(type = Option<i32>)]
+    pub stopped_since_ms: Option<i64>,
 }
 
 /// Reading sessions the last backup left out, as the page may tell them.
@@ -102,10 +105,25 @@ impl BackupStatus {
             (Some(checked), Some(attempting)) => Some(checked.max(attempting)),
             (checked, attempting) => checked.or(attempting),
         };
-        let late = settings.on
-            && since.is_some_and(|since| {
-                now_ms.saturating_sub(since) > 2 * settings.every.period_ms() + DAY_MS
-            });
+        let late_from =
+            since.map(|since| since.saturating_add(2 * settings.every.period_ms() + DAY_MS));
+        let late = settings.on && late_from.is_some_and(|from| now_ms > from);
+        let failing_from = failure.map(|failure| {
+            record
+                .attempting_since_ms
+                .map_or(failure.at_ms, |first| first.min(failure.at_ms))
+        });
+        let stopped_since_ms = [
+            failing_from,
+            record
+                .folder_problem
+                .as_ref()
+                .map(|problem| problem.since_ms),
+            late_from.filter(|_| late),
+        ]
+        .into_iter()
+        .flatten()
+        .min();
         Self {
             settings,
             last_backup,
@@ -122,6 +140,7 @@ impl BackupStatus {
                 sessions: Some(left_out.sessions),
                 kept_from_ms: left_out.kept_from_ms,
             }),
+            stopped_since_ms,
         }
     }
 

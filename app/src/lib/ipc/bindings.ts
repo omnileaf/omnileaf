@@ -409,6 +409,8 @@ export type BackupStatus = {
 	/**  Why backups go inside the app instead of the home folder's Backups folder, and since when. */
 	folderProblem: HomeFolderProblem | null,
 	historyLeftOut: HistoryLeftOutShown | null,
+	/**  When backups began failing, finding no folder or running late, whichever came first, crossing as a plain number. */
+	stoppedSinceMs: number | null,
 };
 
 /**  What's wrong with a book that opens with fewer pages than its file promises, the pages past the last one in `pages` being the ones lost. */

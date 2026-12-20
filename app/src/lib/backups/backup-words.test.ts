@@ -29,6 +29,7 @@ function status(change: Partial<BackupStatus> = {}): BackupStatus {
     late: false,
     folderProblem: null,
     historyLeftOut: null,
+    stoppedSinceMs: null,
     ...change,
   };
 }

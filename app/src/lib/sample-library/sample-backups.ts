@@ -55,6 +55,7 @@ const LAST_BACKUP_MS = Date.UTC(2026, 11, 20, 14, 2);
 const SAMPLE_DEVICE = "Pixel 9 Pro";
 const LEFT_OUT_SESSIONS = 1_240;
 const LATE_DAYS = 4;
+const LATE_AFTER_DAYS = 3;
 
 /** Automatic backups as a library that has never backed up reports them. */
 export function automaticBackupsWith(settings: AutomaticBackups): BackupStatus {
@@ -65,6 +66,7 @@ export function automaticBackupsWith(settings: AutomaticBackups): BackupStatus {
     late: false,
     folderProblem: null,
     historyLeftOut: null,
+    stoppedSinceMs: null,
   };
 }
 
@@ -91,6 +93,7 @@ export function sampleBackupStatus(
           atMs: LAST_BACKUP_MS - LATE_DAYS * DAY_MS,
         },
         late: true,
+        stoppedSinceMs: LAST_BACKUP_MS - (LATE_DAYS - LATE_AFTER_DAYS) * DAY_MS,
       };
     case "unreachable":
     case "refused":
@@ -101,6 +104,7 @@ export function sampleBackupStatus(
           kind: state === "refused" ? "cannotHoldBackups" : "unreachable",
           sinceMs: LAST_BACKUP_MS - DAY_MS,
         },
+        stoppedSinceMs: LAST_BACKUP_MS - DAY_MS,
       };
     case "inside":
       return {
