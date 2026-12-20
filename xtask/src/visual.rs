@@ -1202,6 +1202,7 @@ cp "$PNPM_FIXTURE_ARCHIVE" "$2"
             .current_dir(scratch.path())
             .env("PATH", path)
             .env(RUNS_VARIABLE, runs)
+            .env("HOME", scratch.path())
             .env("PNPM_FIXTURE_ARCHIVE", scratch.path().join("pnpm.tgz"))
             .output()
             .unwrap()
@@ -1219,6 +1220,20 @@ cp "$PNPM_FIXTURE_ARCHIVE" "$2"
         let arguments = String::from_utf8(output.stdout).unwrap();
         assert!(arguments.contains("<install>\n<--frozen-lockfile>\n"));
         assert!(arguments.contains("<playwright>\n<test>\n"));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn reuses_the_verified_archive_when_the_registry_is_offline() {
+        let scratch = omnileaf_testkit::ScratchFolder::new("offline pnpm");
+        let pnpm = verified_pnpm_fixture(&scratch);
+        let run = || run_with_pnpm_fixture(&scratch, &pnpm, &[Surface::Routes]);
+        assert!(run().status.success());
+        write_executable(&scratch, "curl", "#!/bin/sh\nexit 7\n");
+
+        assert!(run().status.success());
+        fs::write(scratch.path().join("pnpm-12.34.56.tgz"), "tampered").unwrap();
+        assert!(!run().status.success());
     }
 
     #[cfg(unix)]
