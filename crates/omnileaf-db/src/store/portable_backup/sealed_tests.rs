@@ -174,7 +174,7 @@ fn refuses_a_key_derivation_outside_its_bounds_as_damage_before_running_it() {
         ("another derivation", with(kdf, &[2])),
     ];
     for (field, offset, values) in [
-        ("memory", 1, [0, 8_191, 262_145, u32::MAX]),
+        ("memory", 1, [0, 8_191, 131_073, u32::MAX]),
         ("passes", 5, [0, 5, 1_000_000, u32::MAX]),
         ("lanes", 9, [0, 5, 0x00FF_FFFF, u32::MAX]),
     ] {
@@ -204,7 +204,7 @@ fn refuses_a_key_derivation_outside_its_bounds_as_damage_before_running_it() {
 fn opens_a_file_sealed_with_the_costliest_derivation_a_reader_accepts() {
     let data = invented_library(2);
     let costliest = KeyDerivation {
-        memory_kib: 262_144,
+        memory_kib: 131_072,
         passes: 4,
         lanes: 4,
     };

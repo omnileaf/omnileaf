@@ -172,6 +172,16 @@ impl SealedHeader {
     }
 }
 
+/// Takes Argon2id's working memory without aborting when the device cannot give it, which a file within the bounds may still ask of a small phone.
+fn working_memory(blocks: usize) -> Result<Zeroizing<Vec<Block>>, Error> {
+    let mut memory = Vec::new();
+    memory
+        .try_reserve_exact(blocks)
+        .map_err(|_| Error::BackupNeedsMoreMemory)?;
+    memory.resize(blocks, Block::default());
+    Ok(Zeroizing::new(memory))
+}
+
 /// The two keys one password and one salt give: one for the header's key check and one for the chunks.
 #[cfg_attr(test, derive(Clone))]
 pub(in crate::store::portable_backup) struct Keys {
@@ -185,13 +195,13 @@ impl Keys {
         password: &BackupPassword,
         derivation: KeyDerivation,
         salt: &[u8; SALT_BYTES],
-    ) -> Result<Self, ReadFailure> {
-        let params = derivation.params()?;
-        let mut blocks = Zeroizing::new(vec![Block::default(); params.block_count()]);
+    ) -> Result<Self, Error> {
+        let params = derivation.params().map_err(|_| Error::BackupDamaged)?;
+        let mut blocks = working_memory(params.block_count())?;
         let mut key = Zeroizing::new([0; KEY_BYTES]);
         Argon2::new(Algorithm::Argon2id, Version::V0x13, params)
             .hash_password_into_with_memory(password.as_bytes(), salt, &mut *key, &mut *blocks)
-            .map_err(|_| ReadFailure::Damaged)?;
+            .map_err(|_| Error::BackupDamaged)?;
         drop(blocks);
         let secret = hkdf::Salt::new(hkdf::HKDF_SHA256, &[]).extract(&*key);
         key.zeroize();
@@ -199,7 +209,7 @@ impl Keys {
             secret
                 .expand(&[info], &CHACHA20_POLY1305)
                 .map(|okm| LessSafeKey::new(UnboundKey::from(okm)))
-                .map_err(|_| ReadFailure::Damaged)
+                .map_err(|_| Error::BackupDamaged)
         };
         Ok(Self {
             check: expand(KEY_CHECK_INFO)?,
@@ -251,8 +261,10 @@ pub(super) fn seal_header(
     };
     random.fill(&mut header.salt)?;
     random.fill(&mut header.nonce_prefix)?;
-    let keys = Keys::derive(password, derivation, &header.salt)
-        .map_err(|_| Error::PortableBackupUnwritable)?;
+    let keys = Keys::derive(password, derivation, &header.salt).map_err(|error| match error {
+        Error::BackupDamaged => Error::PortableBackupUnwritable,
+        other => other,
+    })?;
     header.key_check = keys.key_check(preamble, &header)?;
     Ok((header, keys))
 }
@@ -943,6 +955,15 @@ mod tests {
             proptest::prop_assert_eq!(nonces.len(), sealer.nonces.len());
             proptest::prop_assert!(!holds_any_of(&sealer.out.written, &plain));
         }
+    }
+
+    #[test]
+    fn working_memory_the_device_cannot_give_is_its_own_refusal_never_an_abort() {
+        assert!(matches!(
+            working_memory(usize::MAX / 2),
+            Err(Error::BackupNeedsMoreMemory)
+        ));
+        assert_eq!(working_memory(16).unwrap().len(), 16);
     }
 
     #[test]

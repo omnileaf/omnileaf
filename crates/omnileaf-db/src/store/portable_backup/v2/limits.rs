@@ -45,9 +45,9 @@ pub(in crate::store::portable_backup) const MOST_WINDOW_LOG: u32 = 23;
 /// The zstd window the writer always uses, 2 MiB, whatever the level and the zstd release.
 pub(in crate::store::portable_backup) const WRITTEN_WINDOW_LOG: u32 = 21;
 
-/// The memory a password's key derivation may ask for, in KiB: 8 MiB to 256 MiB, so a hostile file never makes a reader allocate more.
-pub(in crate::store::portable_backup) const KEY_MEMORY_KIB: RangeInclusive<u32> = 8_192..=262_144;
-/// The passes over that memory a key derivation may ask for, so the slowest file takes about five times what the writer's own does.
+/// The memory a password's key derivation may ask for, in KiB: 8 MiB to 128 MiB, twice what the writer takes, so a hostile file never makes a reader allocate more.
+pub(in crate::store::portable_backup) const KEY_MEMORY_KIB: RangeInclusive<u32> = 8_192..=131_072;
+/// The passes over that memory a key derivation may ask for, so the slowest file takes under three times what the writer's own does.
 pub(in crate::store::portable_backup) const KEY_PASSES: RangeInclusive<u32> = 1..=4;
 pub(in crate::store::portable_backup) const KEY_LANES: RangeInclusive<u32> = 1..=4;
 pub(in crate::store::portable_backup) const WRITTEN_KEY_MEMORY_KIB: u32 = 65_536;
@@ -149,7 +149,7 @@ mod tests {
         assert_eq!(MOST_NAMES_IN_EDITS, 1_000_000);
         assert_eq!(
             [KEY_MEMORY_KIB, KEY_PASSES, KEY_LANES],
-            [8_192..=262_144, 1..=4, 1..=4]
+            [8_192..=131_072, 1..=4, 1..=4]
         );
         assert_eq!(
             [

@@ -323,8 +323,7 @@ fn read_records(
     let read = SealedHeader::read(&mut tracked);
     let sealed = tracked.outcome(read)?;
     let password = password.ok_or(Error::BackupNeedsPassword)?;
-    let keys = Keys::derive(password, sealed.derivation, &sealed.salt)
-        .map_err(|_| Error::BackupDamaged)?;
+    let keys = Keys::derive(password, sealed.derivation, &sealed.salt)?;
     read_opened(tracked, &preamble, &sealed, keys, until, budget)
 }
 

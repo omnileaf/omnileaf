@@ -35,6 +35,8 @@ pub enum BackupRefusal {
     FromNewerApp,
     NeedsPassword,
     WrongPassword,
+    /// The file's key derivation asks for more memory than this device gives.
+    NeedsMoreMemory,
 }
 
 impl LibraryBackup {
@@ -101,6 +103,9 @@ impl LibraryError {
             }
             Self::Database(omnileaf_db::Error::BackupWrongPassword) => {
                 Some(BackupRefusal::WrongPassword)
+            }
+            Self::Database(omnileaf_db::Error::BackupNeedsMoreMemory) => {
+                Some(BackupRefusal::NeedsMoreMemory)
             }
             _ => None,
         }
