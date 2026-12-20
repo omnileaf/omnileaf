@@ -1,5 +1,5 @@
 use std::{
-    collections::{BTreeMap, HashMap},
+    collections::{BTreeMap, HashMap, HashSet},
     fs::File,
     io::{self, Read, Seek, SeekFrom},
     ops::{ControlFlow, Range},
@@ -8,7 +8,7 @@ use std::{
     sync::Arc,
 };
 
-use omnileaf_sync_proto::{Fingerprint, ImageEntry};
+use omnileaf_sync_proto::{ContentDigest, Fingerprint, ImageEntry};
 use sevenz_rust2::{Archive, ArchiveEntry, BlockDecoder, Coder, EncoderMethod, Password};
 
 use crate::{
@@ -19,6 +19,7 @@ use crate::{
     error::read_failed,
     fingerprint::{fingerprint_failed, raw_fingerprint},
     limits::{COMIC_INFO_LIMIT, COMIC_INFO_NAME, read_start, read_within},
+    pages_digest::{file_digest, pages_of, sample_stream},
     sevenz_header::check_header,
 };
 
@@ -124,6 +125,10 @@ impl SevenZipBook {
 
     pub(crate) fn fingerprint(&mut self) -> Result<Fingerprint, FormatError> {
         archive_fingerprint(&self.path, &self.archive, &mut self.source)
+    }
+
+    pub(crate) fn pages_digest(&mut self) -> Result<ContentDigest, FormatError> {
+        archive_pages_digest(&self.path, &self.archive, &mut self.source, &self.limits)
     }
 
     pub(crate) fn read_comic_info(&mut self) -> Result<Option<Vec<u8>>, FormatError> {
@@ -325,12 +330,7 @@ impl SevenZipBook {
     }
 
     fn block_of(&self, file: usize) -> Option<usize> {
-        self.archive
-            .stream_map
-            .file_block_index
-            .get(file)
-            .copied()
-            .flatten()
+        block_of(&self.archive, file)
     }
 }
 
@@ -416,18 +416,112 @@ fn archive_fingerprint(
     archive: &Archive,
     source: &mut Source,
 ) -> Result<Fingerprint, FormatError> {
-    let images: Option<Vec<ImageEntry>> = archive
-        .files
-        .iter()
-        .filter(|entry| !entry.is_directory && is_fingerprinted_image(&entry.name))
-        .map(image_entry)
-        .collect();
-    match images {
+    match counted_images(archive) {
         Some(images) if !images.is_empty() => {
-            Fingerprint::pmf1(images).map_err(|source| fingerprint_failed(path, source))
+            Fingerprint::pmf1(images.into_iter().map(|(_, image)| image))
+                .map_err(|source| fingerprint_failed(path, source))
         }
         Some(_) | None => raw_fingerprint(path, source),
     }
+}
+
+/// A 7z entry may be stored without a CRC-32, and a book with such an image takes raw1, so this gives none.
+fn counted_images(archive: &Archive) -> Option<Vec<(usize, ImageEntry)>> {
+    archive
+        .files
+        .iter()
+        .enumerate()
+        .filter(|(_, entry)| !entry.is_directory && is_fingerprinted_image(&entry.name))
+        .map(|(index, entry)| Some((index, image_entry(entry)?)))
+        .collect()
+}
+
+pub(crate) fn pages_digest(
+    file: File,
+    path: &Path,
+    limits: &Limits,
+) -> Result<ContentDigest, FormatError> {
+    let (mut source, archive) = read_archive(file, path, limits)?;
+    let total = archive
+        .files
+        .iter()
+        .map(|entry| entry.size)
+        .fold(0, u64::saturating_add);
+    if total > limits.max_total_bytes {
+        return Err(FormatError::TooLargeInTotal {
+            path: path.to_owned(),
+            limit: limits.max_total_bytes,
+        });
+    }
+    archive_pages_digest(path, &archive, &mut source, limits)
+}
+
+/// A solid block decodes only from its start, so each block is decoded once, in stored order, up to its last counted image.
+fn archive_pages_digest(
+    path: &Path,
+    archive: &Archive,
+    source: &mut Source,
+    limits: &Limits,
+) -> Result<ContentDigest, FormatError> {
+    let images = match counted_images(archive) {
+        Some(images) if !images.is_empty() => images,
+        Some(_) | None => return file_digest(path, source),
+    };
+    let mut samples = Vec::with_capacity(images.len());
+    let mut blocks: BTreeMap<usize, HashSet<*const ArchiveEntry>> = BTreeMap::new();
+    for (file, image) in images {
+        let Some(entry) = archive.files.get(file) else {
+            continue;
+        };
+        if entry.size > limits.max_page_bytes {
+            return Err(FormatError::PageTooLarge {
+                path: path.to_owned(),
+                name: entry.name.clone(),
+                limit: limits.max_page_bytes,
+            });
+        }
+        match block_of(archive, file) {
+            Some(block) => {
+                blocks
+                    .entry(block)
+                    .or_default()
+                    .insert(ptr::from_ref(entry));
+            }
+            None => samples.push(
+                sample_stream(&mut io::empty(), image.size)
+                    .map_err(|source| corrupt(path, source.into()))?,
+            ),
+        }
+    }
+    let password = Password::empty();
+    for (block, wanted) in blocks {
+        check_block(path, archive, block, limits)?;
+        let mut unread = wanted.len();
+        BlockDecoder::new(SINGLE_THREAD, block, archive, &password, &mut *source)
+            .for_each_entries(&mut |entry, contents| {
+                if wanted.contains(&ptr::from_ref(entry)) {
+                    samples.push(sample_stream(contents, entry.size)?);
+                    unread -= 1;
+                } else {
+                    io::copy(contents, &mut io::sink())?;
+                }
+                Ok(unread > 0)
+            })
+            .map_err(|source| corrupt(path, source))?;
+        if unread > 0 {
+            return Err(corrupt(path, sevenz_rust2::Error::FileNotFound));
+        }
+    }
+    pages_of(path, samples)
+}
+
+fn block_of(archive: &Archive, file: usize) -> Option<usize> {
+    archive
+        .stream_map
+        .file_block_index
+        .get(file)
+        .copied()
+        .flatten()
 }
 
 /// 7z stores an empty file without a stream or CRC, where a zip records the empty file's CRC of zero.

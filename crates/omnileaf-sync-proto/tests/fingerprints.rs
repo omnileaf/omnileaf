@@ -575,3 +575,153 @@ proptest! {
         prop_assert!(ranges.iter().all(|range| range.start <= range.end && range.end <= size));
     }
 }
+
+const PAGE_EDGE: u64 = 8 * KIB;
+const WHOLE_PAGE_LIMIT: u64 = 16 * KIB;
+const PAGE1_CONTEXT: &str = "omnileaf.app page v1";
+
+fn span(content: &[u8], range: Range<u64>) -> &[u8] {
+    usize::try_from(range.start)
+        .ok()
+        .zip(usize::try_from(range.end).ok())
+        .and_then(|(start, end)| content.get(start..end))
+        .unwrap_or_default()
+}
+
+fn page1_of(content: &[u8]) -> Result<PageSample, FingerprintError> {
+    let size = content.len() as u64;
+    let [head, tail] = PageSample::page1_ranges(size).map(|range| span(content, range));
+    PageSample::page1(size, head, tail)
+}
+
+fn page1_by_the_rule_text(content: &[u8]) -> [u8; 32] {
+    let size = content.len() as u64;
+    let mut hasher = blake3::Hasher::new_derive_key(PAGE1_CONTEXT);
+    hasher.update(&size.to_le_bytes());
+    if size <= WHOLE_PAGE_LIMIT {
+        hasher.update(content);
+    } else {
+        hasher.update(span(content, 0..PAGE_EDGE));
+        hasher.update(span(content, size - PAGE_EDGE..size));
+    }
+    *hasher.finalize().as_bytes()
+}
+
+#[test]
+fn page_samples_take_a_page_of_16_kib_or_less_whole_and_once() {
+    for size in [
+        0,
+        1,
+        PAGE_EDGE - 1,
+        PAGE_EDGE,
+        PAGE_EDGE + 1,
+        WHOLE_PAGE_LIMIT,
+    ] {
+        assert_eq!(
+            PageSample::page1_ranges(size),
+            [0..size, size..size],
+            "{size}"
+        );
+    }
+}
+
+#[test]
+fn page_samples_take_the_first_and_last_8_kib_of_a_larger_page() {
+    let size = WHOLE_PAGE_LIMIT + 1;
+
+    let ranges = PageSample::page1_ranges(size);
+
+    assert_eq!(ranges, [0..PAGE_EDGE, size - PAGE_EDGE..size]);
+}
+
+#[test]
+fn page_samples_follow_the_rule_text_at_every_edge_size() {
+    for size in [
+        0,
+        1,
+        PAGE_EDGE - 1,
+        PAGE_EDGE,
+        PAGE_EDGE + 1,
+        WHOLE_PAGE_LIMIT - 1,
+        WHOLE_PAGE_LIMIT,
+        WHOLE_PAGE_LIMIT + 1,
+        1_000_003,
+    ] {
+        let content = support::sample_file(size);
+
+        let sample = page1_of(&content).unwrap();
+
+        assert_eq!(sample.size, size);
+        assert_eq!(
+            sample.sample_digest,
+            page1_by_the_rule_text(&content),
+            "{size}"
+        );
+    }
+}
+
+#[test]
+fn page_samples_of_pages_sharing_a_head_and_tail_differ_by_length() {
+    let short = vec![0; 20_000];
+    let long = vec![0; 30_000];
+
+    let sample = page1_of(&short).unwrap();
+
+    assert_ne!(sample.sample_digest, page1_of(&long).unwrap().sample_digest);
+}
+
+#[test]
+fn page_samples_reject_a_head_or_tail_of_the_wrong_length() {
+    let content = support::sample_file(WHOLE_PAGE_LIMIT + 1);
+    let [head, tail] =
+        PageSample::page1_ranges(content.len() as u64).map(|range| span(&content, range));
+
+    let short_tail = PageSample::page1(content.len() as u64, head, &tail[1..]);
+    let tail_of_a_small_page = PageSample::page1(10, &content[..10], &content[..1]);
+
+    assert!(matches!(
+        short_tail,
+        Err(FingerprintError::SampleLength { index: 1, .. })
+    ));
+    assert!(matches!(
+        tail_of_a_small_page,
+        Err(FingerprintError::SampleLength {
+            index: 1,
+            expected: 0,
+            actual: 1
+        })
+    ));
+}
+
+#[test]
+fn page_samples_differ_from_the_file_digest_of_the_same_bytes() {
+    let content = support::sample_file(100);
+
+    let sample = page1_of(&content).unwrap();
+
+    assert_ne!(
+        &sample.sample_digest,
+        file1_in_pieces(&content, 4096).unwrap().as_bytes()
+    );
+}
+
+fn sampled_page() -> impl Strategy<Value = (Vec<u8>, usize)> {
+    (1..64 * 1024_usize).prop_flat_map(|size| (Just(support::sample_file(size as u64)), 0..size))
+}
+
+proptest! {
+    #[test]
+    fn page_samples_change_with_a_byte_inside_a_sampled_range_and_only_then(
+        (mut content, at) in sampled_page(),
+        flip in 1..=u8::MAX,
+    ) {
+        let original = page1_of(&content).unwrap();
+        let ranges = PageSample::page1_ranges(content.len() as u64);
+        let sampled = ranges.iter().any(|range| range.contains(&(at as u64)));
+
+        content[at] ^= flip;
+
+        let edited = page1_of(&content).unwrap();
+        prop_assert_eq!(edited.sample_digest != original.sample_digest, sampled);
+    }
+}
