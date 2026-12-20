@@ -1,0 +1,472 @@
+import type { Locator, Page } from "@playwright/test";
+
+import { expect, test } from "./fixtures.ts";
+import { freshSampleLibraryOn, serveSampleArt } from "./screens.ts";
+import { turnOnScreenshotMode } from "./screenshot-mode-names.ts";
+
+const SAMPLE_NOW = new Date("2026-12-20T16:45:00Z");
+const THREE_DAYS_LATER = new Date("2026-12-22T16:45:00Z");
+
+function backups(page: Page): Promise<void> {
+  return page.goto("/settings/backups").then(async () => {
+    await expect(
+      page.getByRole("heading", { level: 1, name: "Backups" }),
+    ).toBeVisible();
+  });
+}
+
+function notice(page: Page, title: string): Locator {
+  return page.getByRole("listitem").filter({ hasText: title });
+}
+
+function sampleWith(asked: Readonly<Record<string, string>> = {}) {
+  const sample = freshSampleLibraryOn("android", asked);
+  test.use({ backend: sample.backend, timezoneId: "UTC", locale: "en-GB" });
+  test.beforeEach(async ({ page, platform }) => {
+    test.skip(platform !== "android", "Backups are on Android phones only");
+    sample.startAfresh();
+    await serveSampleArt(page);
+    await page.clock.setFixedTime(SAMPLE_NOW);
+  });
+  return sample;
+}
+
+test.describe(
+  "Settings › Backups on an Android phone",
+  { tag: "@native" },
+  () => {
+    test.describe("with recent backups", () => {
+      sampleWith({ backups: "recent" });
+
+      test("lists Backups between Privacy and security and Storage, with the last backup", async ({
+        page,
+      }) => {
+        await page.goto("/settings");
+
+        const rows = page
+          .getByRole("list", { name: "Data and privacy" })
+          .getByRole("link");
+        await expect(rows).toHaveText([
+          /Privacy and security/,
+          /^\s*Backups\s+Last backup today, 14:02\s*$/u,
+          /Storage/,
+          /Advanced/,
+        ]);
+        await rows.nth(1).tap();
+        await expect(
+          page.getByRole("heading", { level: 1, name: "Backups" }),
+        ).toBeVisible();
+      });
+
+      test("backs up by hand and says so", async ({ page }) => {
+        await backups(page);
+
+        await page.getByRole("button", { name: "Back up now" }).tap();
+
+        await expect(notice(page, "Backed up")).toBeVisible();
+        await expect(
+          page.getByRole("button", { name: "Back up now" }),
+        ).toBeEnabled();
+      });
+
+      test("chooses how often and how many to keep, each from a dialog only Cancel closes otherwise", async ({
+        page,
+      }) => {
+        await backups(page);
+
+        await page.getByRole("button", { name: /^How often/ }).tap();
+        const dialog = page.getByRole("dialog", { name: "How often" });
+        await expect(dialog.getByRole("radio")).toHaveText([
+          "Every 6 hours",
+          "Every 12 hours",
+          "Every day",
+          "Every week",
+        ]);
+        await dialog.getByRole("radio", { name: "Every week" }).tap();
+        await expect(dialog).toBeHidden();
+        await expect(
+          page.getByRole("button", { name: /^How often/ }),
+        ).toContainText("Every week");
+
+        await page.getByRole("button", { name: /^Keep/ }).tap();
+        await page
+          .getByRole("dialog", { name: "Keep" })
+          .getByRole("button", {
+            name: "Cancel",
+          })
+          .tap();
+        await expect(page.getByRole("button", { name: /^Keep/ })).toContainText(
+          "Last 7",
+        );
+      });
+
+      test("dims How often and Keep while automatic backups are off", async ({
+        page,
+      }) => {
+        await backups(page);
+
+        await page.getByRole("switch", { name: "Automatic backups" }).tap();
+
+        await expect(
+          page.getByRole("button", { name: /^How often/ }),
+        ).toBeDisabled();
+        await expect(
+          page.getByRole("button", { name: /^Keep/ }),
+        ).toBeDisabled();
+        await page.goto("/settings");
+        await expect(
+          page.getByRole("link", { name: "Backups Backups are off" }),
+        ).toBeVisible();
+      });
+
+      test("saves a copy with a password once both fields agree", async ({
+        page,
+      }) => {
+        await backups(page);
+        await page.getByRole("button", { name: "Save a copy…" }).tap();
+        const sheet = page.getByRole("dialog", { name: "Save a copy" });
+
+        await sheet.getByLabel("Password (optional)").fill("harbour-gate");
+        await sheet.getByLabel("Confirm password").fill("harbor-gate");
+        await expect(sheet.getByText("Passwords don’t match.")).toBeVisible();
+        await expect(
+          sheet.getByRole("button", { name: "Save…" }),
+        ).toHaveAttribute("aria-disabled", "true");
+        await sheet.getByLabel("Confirm password").fill("harbour-gate");
+        await sheet.getByRole("button", { name: "Save…" }).tap();
+
+        await expect(sheet).toBeHidden();
+        await expect(notice(page, "Saved to Drive › Backups")).toBeVisible();
+      });
+
+      test("restores a backup from Recent after the one confirmation, then undoes it", async ({
+        page,
+      }) => {
+        await backups(page);
+
+        await page
+          .getByRole("button", { name: /^Today, 14:02/ })
+          .first()
+          .tap();
+        const preview = page.getByRole("alertdialog", {
+          name: "Restore this backup?",
+        });
+        await expect(preview).toContainText(
+          "Progress for 1,204 books · 86 bookmarks · 12 categories · 14 tags",
+        );
+        await expect(preview).toContainText(
+          "You’ve read since then. That reading will be lost.",
+        );
+        await preview.getByRole("button", { name: "Restore" }).tap();
+
+        await expect(preview).toBeHidden();
+        const restored = notice(page, "Library restored");
+        await expect(restored).toBeVisible();
+        await expect(
+          page.getByRole("button", {
+            name: /^Today, 15:02\s*Before restoring/,
+          }),
+        ).toBeVisible();
+        await restored.getByRole("button", { name: "Undo" }).tap();
+        await expect(notice(page, "Restore undone")).toBeVisible();
+      });
+
+      test("asks Link your folders after a restore and drops each folder once linked", async ({
+        page,
+      }) => {
+        await backups(page);
+        await page.getByRole("button", { name: "Restore…" }).tap();
+        await page
+          .getByRole("alertdialog")
+          .getByRole("button", { name: "Restore" })
+          .tap();
+
+        const card = page.getByRole("region", {
+          name: "Link your folders to bring the books back",
+        });
+        await expect(card).toContainText("was Internal storage › Comics");
+        await expect(card).toContainText("was SD card › Manga");
+        await card.getByRole("button", { name: "Link Comics" }).tap();
+        await expect(
+          card.getByRole("button", { name: "Link Comics" }),
+        ).toBeHidden();
+        await expect(
+          card.getByRole("button", { name: "Link Manga" }),
+        ).toBeVisible();
+
+        await card.getByRole("button", { name: "Not now" }).tap();
+        await expect(card).toBeHidden();
+      });
+
+      test("closes a dialog, then the sheet, then the page with Back", async ({
+        page,
+      }) => {
+        await page.goto("/settings");
+        await page.getByRole("link", { name: /^Backups/ }).tap();
+        await expect(
+          page.getByRole("heading", { level: 1, name: "Backups" }),
+        ).toBeVisible();
+
+        await page.getByRole("button", { name: "Restore…" }).tap();
+        await expect(page.getByRole("alertdialog")).toBeVisible();
+        await page.goBack();
+        await expect(page.getByRole("alertdialog")).toBeHidden();
+
+        await page.getByRole("button", { name: "Save a copy…" }).tap();
+        await expect(
+          page.getByRole("dialog", { name: "Save a copy" }),
+        ).toBeVisible();
+        await page.goBack();
+        await expect(
+          page.getByRole("dialog", { name: "Save a copy" }),
+        ).toBeHidden();
+        await expect(
+          page.getByRole("heading", { level: 1, name: "Backups" }),
+        ).toBeVisible();
+
+        await page.goBack();
+        await expect(
+          page.getByRole("heading", { level: 1, name: "Settings" }),
+        ).toBeVisible();
+      });
+    });
+
+    test.describe("a backup with a password", () => {
+      sampleWith({ backups: "recent", restore: "password" });
+
+      test("keeps a wrong password, selected, then opens with the right one", async ({
+        page,
+      }) => {
+        await backups(page);
+        await page.getByRole("button", { name: "Restore…" }).tap();
+        const asked = page.getByRole("dialog", {
+          name: "This backup has a password",
+        });
+
+        await asked.getByLabel("Password").fill("harbour-gate");
+        await asked.getByRole("button", { name: "Open" }).tap();
+        await expect(
+          asked.getByText("That password doesn’t open this backup."),
+        ).toBeVisible();
+        await expect(asked.getByLabel("Password")).toHaveValue("harbour-gate");
+        await expect(asked.getByLabel("Password")).toBeFocused();
+
+        await page.goBack();
+        await expect(asked).toBeHidden();
+        await page.getByRole("button", { name: "Restore…" }).tap();
+        await asked.getByLabel("Password").fill("sample password");
+        await asked.getByRole("button", { name: "Open" }).tap();
+        await expect(
+          page.getByRole("alertdialog", { name: "Restore this backup?" }),
+        ).toBeVisible();
+      });
+    });
+
+    for (const [restore, said] of [
+      ["notbackup", "That file isn’t an Omnileaf backup."],
+      ["damaged", "This backup is damaged and can’t be read."],
+      [
+        "newer",
+        "This backup is from a newer Omnileaf. Update the app, then try again.",
+      ],
+    ] as const) {
+      test.describe(`a chosen file that is ${restore}`, () => {
+        sampleWith({ backups: "recent", restore });
+
+        test(`refuses it with "${said}"`, async ({ page }) => {
+          await backups(page);
+
+          await page.getByRole("button", { name: "Restore…" }).tap();
+
+          await expect(notice(page, said)).toBeVisible();
+          await expect(page.getByRole("alertdialog")).toBeHidden();
+        });
+      });
+    }
+
+    test.describe("a restore that fails", () => {
+      sampleWith({ backups: "recent", restore: "fails" });
+
+      test("says nothing changed and offers to try again", async ({ page }) => {
+        await backups(page);
+        await page.getByRole("button", { name: "Restore…" }).tap();
+        await page
+          .getByRole("alertdialog")
+          .getByRole("button", { name: "Restore" })
+          .tap();
+
+        await expect(
+          notice(page, "Couldn’t restore. Nothing changed.").getByRole(
+            "button",
+            {
+              name: "Try again",
+            },
+          ),
+        ).toBeVisible();
+      });
+    });
+
+    test.describe("an Undo that fails", () => {
+      sampleWith({ backups: "recent", undo: "fails" });
+
+      test("keeps saying where the earlier library is", async ({ page }) => {
+        await backups(page);
+        await page.getByRole("button", { name: "Restore…" }).tap();
+        await page
+          .getByRole("alertdialog")
+          .getByRole("button", { name: "Restore" })
+          .tap();
+        await notice(page, "Library restored")
+          .getByRole("button", { name: "Undo" })
+          .tap();
+
+        const kept = notice(
+          page,
+          "Couldn’t undo. Your earlier library is in Recent as Before restoring.",
+        );
+        await expect(kept).toBeVisible();
+        await page.clock.runFor(30_000);
+        await expect(kept).toBeVisible();
+      });
+    });
+
+    test.describe("Back up now on a full phone", () => {
+      sampleWith({ backups: "recent", backupnow: "full" });
+
+      test("says the phone is out of space", async ({ page }) => {
+        await backups(page);
+
+        await page.getByRole("button", { name: "Back up now" }).tap();
+
+        await expect(
+          notice(page, "Couldn’t back up. This phone is out of space."),
+        ).toBeVisible();
+      });
+    });
+
+    test.describe("late backups", () => {
+      sampleWith({ backups: "late" });
+
+      test("say Android didn't run them and offer the battery settings", async ({
+        page,
+      }) => {
+        await backups(page);
+
+        await expect(page.getByText("4 days ago")).toBeVisible();
+        await expect(
+          page.getByText("Android didn’t run the last backups."),
+        ).toBeVisible();
+        await expect(
+          page.getByRole("button", { name: "Battery settings" }),
+        ).toBeVisible();
+      });
+    });
+
+    test.describe("backups only inside the app", () => {
+      sampleWith({ backups: "inside" });
+
+      test("warn they are erased with the app", async ({ page }) => {
+        await backups(page);
+
+        await expect(
+          page.getByRole("button", { name: "Folder Inside the app" }),
+        ).toBeVisible();
+        await expect(page.getByText("Erased with the app.")).toBeVisible();
+        await expect(
+          page.getByRole("button", { name: "Choose a folder" }),
+        ).toBeVisible();
+      });
+    });
+
+    test.describe("a Backups folder that can't be reached", () => {
+      sampleWith({ backups: "unreachable" });
+
+      test("says so on the page, the Settings row and, after three days, Needs attention", async ({
+        page,
+      }) => {
+        await backups(page);
+        await expect(
+          page.getByText("Couldn’t save to Omnileaf › Backups"),
+        ).toBeVisible();
+        await expect(
+          page.getByRole("button", { name: "Choose the folder again" }),
+        ).toBeVisible();
+
+        await page.clock.setFixedTime(THREE_DAYS_LATER);
+        await page.goto("/settings");
+        await expect(
+          page.getByRole("link", { name: "Backups Backups stopped" }),
+        ).toBeVisible();
+        await page.getByRole("button", { name: /^Needs attention/ }).tap();
+        const sheet = page.getByRole("dialog", { name: "Needs attention" });
+        await expect(sheet).toContainText("Backups stopped");
+        await expect(sheet).toContainText(
+          "Omnileaf can’t save to Omnileaf › Backups.",
+        );
+        await expect(
+          sheet.getByRole("button", { name: "Choose the folder again" }),
+        ).toBeVisible();
+      });
+    });
+
+    test.describe("while 18+ series are hidden", () => {
+      const sample = sampleWith({ backups: "trimmed" });
+
+      test("tells no count of what a backup holds or what it left out", async ({
+        page,
+      }) => {
+        await sample.backend.setLibraryAdultContent({
+          treatment: "hide",
+          countsAgeRatings: true,
+        });
+        await backups(page);
+
+        await expect(
+          page.getByText(/^The last backup left out reading from before /u),
+        ).toBeVisible();
+        await page.getByRole("button", { name: "Restore…" }).tap();
+        await expect(page.getByRole("alertdialog")).toContainText(
+          "Progress, bookmarks, history, categories and tags",
+        );
+      });
+    });
+
+    test.describe("under Screenshot mode", () => {
+      sampleWith({ backups: "recent" });
+
+      test("tells no count and names folders with stand-ins", async ({
+        page,
+      }) => {
+        await turnOnScreenshotMode(page);
+        await backups(page);
+
+        await expect(page.getByRole("main")).not.toContainText("Omnileaf ›");
+        await page.getByRole("button", { name: "Restore…" }).tap();
+        const preview = page.getByRole("alertdialog");
+        await expect(preview).toContainText(
+          "Progress, bookmarks, history, categories and tags",
+        );
+        await preview.getByRole("button", { name: "Restore" }).tap();
+        const card = page.getByRole("region", {
+          name: "Link your folders to bring the books back",
+        });
+        await expect(card).toBeVisible();
+        await expect(card).not.toContainText("Comics");
+        await expect(card).not.toContainText("Internal storage");
+      });
+    });
+  },
+);
+
+test.describe("Settings on other phones", () => {
+  test("lists no Backups row", async ({ page, platform }) => {
+    test.skip(platform === "android", "Android phones list Backups");
+
+    await page.goto("/settings");
+
+    await expect(
+      page.getByRole("heading", { level: 1, name: "Settings" }).first(),
+    ).toBeVisible();
+    await expect(page.getByRole("link", { name: /^Backups/ })).toHaveCount(0);
+  });
+});
