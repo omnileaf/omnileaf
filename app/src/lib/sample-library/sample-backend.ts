@@ -77,8 +77,12 @@ import {
 import { HELD_PAGE_PREFIX } from "./sample-art.ts";
 import { SampleReadingProgress } from "./sample-reading.ts";
 import {
+  BACK_UP_NOW_OUTCOMES,
   BACKUP_STATES,
+  type BackUpNowScenario,
   type BackupState,
+  COPY_OUTCOMES,
+  type CopyScenario,
   DEFAULT_AUTOMATIC_BACKUPS,
   RESTORE_OUTCOMES,
   type RestoreScenario,
@@ -161,6 +165,8 @@ export interface SampleScenario {
   readonly backups: BackupState;
   readonly restore: RestoreScenario;
   readonly undo: UndoScenario;
+  readonly backUpNow: BackUpNowScenario;
+  readonly copy: CopyScenario;
 }
 
 export interface SampleEvents {
@@ -443,6 +449,8 @@ export function scenarioFrom(search: URLSearchParams): SampleScenario {
     backups: oneOf(BACKUP_STATES, search.get("backups"), "none"),
     restore: oneOf(RESTORE_OUTCOMES, search.get("restore"), "succeeds"),
     undo: oneOf(UNDO_OUTCOMES, search.get("undo"), "succeeds"),
+    backUpNow: oneOf(BACK_UP_NOW_OUTCOMES, search.get("backupnow"), "written"),
+    copy: oneOf(COPY_OUTCOMES, search.get("copy"), "saved"),
   };
 }
 
@@ -2302,6 +2310,8 @@ export function sampleBackend(
       state: scenario.backups,
       restore: scenario.restore,
       undo: scenario.undo,
+      backUpNow: scenario.backUpNow,
+      copy: scenario.copy,
       hidesAdult,
     }),
     checkStorage: () => {

@@ -31,12 +31,20 @@ export const RESTORE_OUTCOMES = [
   "password",
   "newer",
   "damaged",
+  "notbackup",
+  "bookopen",
+  "notkept",
+  "trimmed",
 ] as const;
-export const UNDO_OUTCOMES = ["succeeds", "fails"] as const;
+export const UNDO_OUTCOMES = ["succeeds", "fails", "bookopen"] as const;
+export const BACK_UP_NOW_OUTCOMES = ["written", "fails", "full"] as const;
+export const COPY_OUTCOMES = ["saved", "cancelled", "fails"] as const;
 
 export type BackupState = (typeof BACKUP_STATES)[number];
 export type RestoreScenario = (typeof RESTORE_OUTCOMES)[number];
 export type UndoScenario = (typeof UNDO_OUTCOMES)[number];
+export type BackUpNowScenario = (typeof BACK_UP_NOW_OUTCOMES)[number];
+export type CopyScenario = (typeof COPY_OUTCOMES)[number];
 
 /** The password that opens the sample's sealed backup. */
 export const SAMPLE_BACKUP_PASSWORD = "sample password";
@@ -138,6 +146,8 @@ interface SampleBackupsChoice {
   readonly state: BackupState;
   readonly restore: RestoreScenario;
   readonly undo: UndoScenario;
+  readonly backUpNow: BackUpNowScenario;
+  readonly copy: CopyScenario;
   readonly hidesAdult: () => boolean;
 }
 
@@ -184,9 +194,14 @@ export function sampleBackupCommands(
         return { kind: "refused", refusal: "fromNewerApp" };
       case "damaged":
         return { kind: "refused", refusal: "damaged" };
+      case "notbackup":
+        return { kind: "refused", refusal: "notABackup" };
       case "password":
       case "succeeds":
-      case "fails": {
+      case "fails":
+      case "bookopen":
+      case "notkept":
+      case "trimmed": {
         handle += 1;
         const sealed = choice.restore === "password";
         chosen = { handle: `sample-${String(handle)}`, sealed };
@@ -198,15 +213,30 @@ export function sampleBackupCommands(
   };
   const isHeld = (asked: string): boolean => chosen?.handle === asked;
   return {
-    backUpNow: () =>
-      choice.state === "unreachable" || choice.state === "refused"
-        ? { kind: "written", place: "insideApp" }
-        : { kind: "written", place: "homeBackups" },
+    backUpNow: () => {
+      switch (choice.backUpNow) {
+        case "fails":
+          return { kind: "failed", failure: "unwritable" };
+        case "full":
+          return { kind: "failed", failure: "outOfSpace" };
+        case "written":
+          return choice.state === "unreachable" || choice.state === "refused"
+            ? { kind: "written", place: "insideApp" }
+            : { kind: "written", place: "homeBackups" };
+      }
+    },
     saveBackupCopy: (password) => {
       if (password === "") {
         return { kind: "failed", failure: "passwordEmpty" };
       }
-      return { kind: "saved", provider: "Drive", folder: "Backups" };
+      switch (choice.copy) {
+        case "cancelled":
+          return { kind: "cancelled" };
+        case "fails":
+          return { kind: "failed", failure: "unwritable" };
+        case "saved":
+          return { kind: "saved", provider: "Drive", folder: "Backups" };
+      }
     },
     chooseBackup: choose,
     chooseRecentBackup: choose,
@@ -232,6 +262,12 @@ export function sampleBackupCommands(
       if (!isHeld(asked) || chosen?.sealed !== false) {
         return { kind: "expired" };
       }
+      if (choice.restore === "bookopen") {
+        return { kind: "bookOpen" };
+      }
+      if (choice.restore === "notkept") {
+        return { kind: "safetyCopyNotKept", failure: "outOfSpace" };
+      }
       chosen = null;
       if (choice.restore === "fails") {
         return { kind: "failed" };
@@ -255,12 +291,21 @@ export function sampleBackupCommands(
         kind: "restored",
         safetyCopy,
         foldersToLink: foldersToLink.folders,
-        historyLeftOut: null,
+        historyLeftOut:
+          choice.restore === "trimmed"
+            ? {
+                sessions: choice.hidesAdult() ? null : LEFT_OUT_SESSIONS,
+                keptFromMs: LAST_BACKUP_MS - 400 * DAY_MS,
+              }
+            : null,
       };
     },
     undoRestore: () => {
       if (choice.undo === "fails") {
         return "failed";
+      }
+      if (choice.undo === "bookopen") {
+        return "bookOpen";
       }
       foldersToLink = { folders: [], putOff: false };
       return "undone";

@@ -141,14 +141,91 @@ test("backs up now into the folder backups go to and saves a copy", async () => 
   });
 });
 
+test("fails Back up now and Save a copy, or cancels the copy, when asked", async () => {
+  expect(await backendFor("backupnow=fails").backUpNow()).toEqual({
+    kind: "failed",
+    failure: "unwritable",
+  });
+  expect(await backendFor("backupnow=full").backUpNow()).toEqual({
+    kind: "failed",
+    failure: "outOfSpace",
+  });
+  expect(await backendFor("copy=cancelled").saveBackupCopy(null)).toEqual({
+    kind: "cancelled",
+  });
+  expect(await backendFor("copy=fails").saveBackupCopy("sample")).toEqual({
+    kind: "failed",
+    failure: "unwritable",
+  });
+});
+
+test("refuses a file that is not a backup", async () => {
+  expect(await backendFor("restore=notbackup").chooseBackup()).toEqual({
+    kind: "refused",
+    refusal: "notABackup",
+  });
+});
+
+test("keeps the chosen backup for another try while a book is open or the safety copy is not kept", async () => {
+  for (const [scenario, kind] of [
+    ["bookopen", "bookOpen"],
+    ["notkept", "safetyCopyNotKept"],
+  ] as const) {
+    const backend = backendFor(`restore=${scenario}`);
+    const chosen = await backend.chooseBackup();
+    if (chosen.kind !== "preview") {
+      throw new Error("the sample should preview a backup");
+    }
+
+    const first = await backend.restoreBackup(chosen.handle);
+    const again = await backend.restoreBackup(chosen.handle);
+
+    expect(first.kind).toBe(kind);
+    expect(again.kind).toBe(kind);
+  }
+});
+
+test("tells a restore whose safety copy left history out, with no count under Screenshot mode", async () => {
+  const backend = backendFor("restore=trimmed");
+  const told = await backend.chooseBackup();
+  const restored =
+    told.kind === "preview" ? await backend.restoreBackup(told.handle) : null;
+  await backend.setScreenshotMode(true);
+  const hidden = await backend.chooseBackup();
+  const withheld =
+    hidden.kind === "preview"
+      ? await backend.restoreBackup(hidden.handle)
+      : null;
+
+  expect(
+    restored?.kind === "restored" && restored.historyLeftOut?.sessions,
+  ).toBeGreaterThan(0);
+  expect(
+    withheld?.kind === "restored" && withheld.historyLeftOut,
+  ).toMatchObject({ sessions: null });
+});
+
+test("says Undo can't run while a book is open", async () => {
+  expect(
+    await backendFor("undo=bookopen").undoRestore({
+      place: "homeBackups",
+      file: "copy",
+    }),
+  ).toBe("bookOpen");
+});
+
 test("ignores an unknown backups, restore or undo scenario", () => {
   const scenario = scenarioFrom(
-    new URLSearchParams("backups=sideways&restore=sideways&undo=sideways"),
+    new URLSearchParams(
+      "backups=sideways&restore=sideways&undo=sideways&backupnow=sideways&copy=sideways",
+    ),
   );
 
-  expect([scenario.backups, scenario.restore, scenario.undo]).toEqual([
-    "none",
-    "succeeds",
-    "succeeds",
-  ]);
+  expect([
+    scenario.backups,
+    scenario.restore,
+    scenario.undo,
+    scenario.backUpNow,
+    scenario.copy,
+  ]).toEqual(["none", "succeeds", "succeeds", "written", "saved"]);
 });
