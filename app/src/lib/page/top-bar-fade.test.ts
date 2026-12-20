@@ -7,12 +7,14 @@ import {
   easingToken,
   forgetMotionStates,
   holdStill,
+  OTHER_THAN_ANDROID_PHONES,
   PHONE,
   reduceMotionInTheMediaQuery,
   removeAnimationsOnThePhone,
-  TABLET,
   transitionsOn,
 } from "../../../tests/components/motion-states";
+
+import type { Platform } from "#lib/ipc/bindings.ts";
 
 import { followCorePlatform } from "./platform";
 import { TOP_BAR_FADE } from "./top-bar";
@@ -30,7 +32,7 @@ interface Faded {
 }
 
 async function fadedBar(
-  platform: "android" | "ios",
+  platform: Platform,
   screen: { width: number; height: number } = PHONE,
 ): Promise<Faded[]> {
   followCorePlatform(platform);
@@ -85,14 +87,35 @@ test("keeps the top bar's fade with Sheets and menus off", async () => {
   expect(await fadedBar("android")).toHaveLength(2);
 });
 
-for (const [where, platform, screen] of [
-  ["an Android tablet", "android", TABLET],
-  ["an iPhone", "ios", PHONE],
-] as const) {
-  test(`keeps ${where}'s top bar fading over the fade on the plain ease`, async () => {
-    expect(await fadedBar(platform, screen)).toEqual([
-      { name: "background-color", ms: FADE_MS, easing: "ease" },
-      { name: "opacity", ms: FADE_MS, easing: "ease" },
-    ]);
+for (const { where, platform, screen } of OTHER_THAN_ANDROID_PHONES) {
+  for (const [state, enter] of [
+    ["", () => undefined],
+    [
+      " with Navigation off",
+      () => {
+        holdStill("navigation");
+      },
+    ],
+    [
+      " with Sheets and menus off",
+      () => {
+        holdStill("sheets");
+      },
+    ],
+  ] as const) {
+    test(`keeps ${where}'s top bar fading over the fade on the plain ease${state}`, async () => {
+      enter();
+
+      expect(await fadedBar(platform, screen)).toEqual([
+        { name: "background-color", ms: FADE_MS, easing: "ease" },
+        { name: "opacity", ms: FADE_MS, easing: "ease" },
+      ]);
+    });
+  }
+
+  test(`keeps ${where}'s top bar still under reduced motion`, async () => {
+    await reduceMotionInTheMediaQuery();
+
+    expect(await fadedBar(platform, screen)).toEqual([]);
   });
 }
