@@ -293,9 +293,14 @@ pub(crate) struct BookToOpen {
 }
 
 impl Library {
-    pub async fn export_backup(&self) -> Result<Vec<u8>, LibraryError> {
+    /// Writes a backup into `out` once the page being read is saved, so the backup holds it.
+    pub async fn export_backup<W: std::io::Write + Send + 'static>(
+        &self,
+        making: crate::BackupMaking,
+        out: W,
+    ) -> Result<W, LibraryError> {
         self.reading.save_now().await?;
-        Ok(self.store.export_backup().await?)
+        Ok(self.store.export_backup(making, out).await?)
     }
 
     pub async fn restore_backup(&self, backup: crate::LibraryBackup) -> Result<(), LibraryError> {
