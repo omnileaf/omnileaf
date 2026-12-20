@@ -6,6 +6,7 @@ import {
   expect,
   IPAD_USER_AGENT,
   IPHONE_USER_AGENT,
+  MEDIUM_MIN_WIDTH,
   openFakeApp,
   platformsShownBy,
   screenSizeAt,
@@ -173,13 +174,17 @@ export function checkEveryScreenIn(
     test(
       `${screen.name} ${passes}`,
       { tag: SCREEN_SWEEP_TAG },
-      async ({ browser, browserName, hasTouch }) => {
-        await checkEachPlatform(
-          platformsShownBy({ browserName, hasTouch }),
-          pace,
+      async ({ browser, browserName, hasTouch, viewport }) => {
+        const isPhoneSized = (viewport?.width ?? 0) < MEDIUM_MIN_WIDTH;
+        const platforms = platformsShownBy({ browserName, hasTouch }).filter(
           (platform) =>
-            test.step(`on ${platform}`, () =>
-              checkScreen(browser, screen, { platform, theme, checks })),
+            screen.isAndroidPhoneOnly !== true ||
+            (platform === "android" && isPhoneSized),
+        );
+        test.skip(platforms.length === 0, "only an Android phone shows it");
+        await checkEachPlatform(platforms, pace, (platform) =>
+          test.step(`on ${platform}`, () =>
+            checkScreen(browser, screen, { platform, theme, checks })),
         );
       },
     );

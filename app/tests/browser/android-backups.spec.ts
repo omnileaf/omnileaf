@@ -482,6 +482,19 @@ test.describe(
   },
 );
 
+test.describe("Backups away from an Android phone", { tag: "@native" }, () => {
+  test("its address goes back to Settings", async ({ page, platform }) => {
+    test.skip(platform === "android", "Android phones open Backups");
+
+    await page.goto("/settings/backups");
+
+    await expect(page).not.toHaveURL(/\/settings\/backups/u);
+    await expect(
+      page.getByRole("heading", { level: 1, name: "Backups" }),
+    ).toHaveCount(0);
+  });
+});
+
 test.describe("Settings on other phones", () => {
   test("lists no Backups row", async ({ page, platform }) => {
     test.skip(platform === "android", "Android phones list Backups");
@@ -489,7 +502,7 @@ test.describe("Settings on other phones", () => {
     await page.goto("/settings");
 
     await expect(
-      page.getByRole("heading", { level: 1, name: "Settings" }).first(),
+      page.getByRole("link", { name: /Privacy and security/ }).first(),
     ).toBeVisible();
     await expect(page.getByRole("link", { name: /^Backups/ })).toHaveCount(0);
   });

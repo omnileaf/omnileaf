@@ -66,6 +66,8 @@ export interface Screen {
   readonly shows: readonly Shown[];
   readonly excusedIcons?: (platform: Platform) => string | undefined;
   readonly hides?: string;
+  /** A screen only an Android phone shows, which every other platform and width sends away. */
+  readonly isAndroidPhoneOnly?: boolean;
 }
 
 type WireEntry = Awaited<
@@ -910,10 +912,12 @@ export const SCREENS: readonly Screen[] = [
     ...sampleScreen("backups settings", "/settings/backups", [
       heading(english.backups_title),
     ]),
+    isAndroidPhoneOnly: true,
     backend: sampleLibraryAsking({ backups: "late" }),
   },
   {
     ...sampleScreen("backups after a restore", "/settings/backups", []),
+    isAndroidPhoneOnly: true,
     backend: sampleLibraryAsking({ backups: "inside" }),
     open: async (page) => {
       await page.goto("/settings/backups");
@@ -934,6 +938,7 @@ export const SCREENS: readonly Screen[] = [
   },
   {
     ...sampleScreen("backups restore preview", "/settings/backups", []),
+    isAndroidPhoneOnly: true,
     backend: sampleLibraryAsking({ backups: "recent" }),
     open: async (page) => {
       await page.goto("/settings/backups");
@@ -946,6 +951,7 @@ export const SCREENS: readonly Screen[] = [
   },
   {
     ...sampleScreen("backups password", "/settings/backups", []),
+    isAndroidPhoneOnly: true,
     backend: sampleLibraryAsking({ backups: "recent", restore: "password" }),
     open: async (page) => {
       await page.goto("/settings/backups");
@@ -960,6 +966,7 @@ export const SCREENS: readonly Screen[] = [
   },
   {
     ...sampleScreen("backups save a copy", "/settings/backups", []),
+    isAndroidPhoneOnly: true,
     backend: sampleLibraryAsking({ backups: "recent" }),
     open: async (page) => {
       await page.goto("/settings/backups");

@@ -69,6 +69,7 @@ export interface SettingsSection {
   /** The colour of the section's tile in the iOS Settings list. */
   readonly chip: SectionChip;
   readonly isAndroidOnly?: boolean;
+  readonly isAndroidPhoneOnly?: boolean;
 }
 
 export interface ComingSoonSection {
@@ -157,7 +158,7 @@ const BACKUPS: SettingsSection = {
   icon: ArchiveArrowUp,
   iconName: "archive-restore",
   chip: "grey",
-  isAndroidOnly: true,
+  isAndroidPhoneOnly: true,
 };
 
 const STORAGE: SettingsSection = {
@@ -212,8 +213,11 @@ export const SETTINGS_SECTIONS: readonly SettingsSection[] =
 export function sectionsShown(
   sections: readonly SettingsSection[],
   drawsAndroidLists: boolean,
+  isAndroidPhone: boolean,
 ): readonly SettingsSection[] {
-  return drawsAndroidLists
-    ? sections
-    : sections.filter(({ isAndroidOnly }) => isAndroidOnly !== true);
+  return sections.filter(
+    ({ isAndroidOnly, isAndroidPhoneOnly }) =>
+      (drawsAndroidLists || isAndroidOnly !== true) &&
+      (isAndroidPhone || isAndroidPhoneOnly !== true),
+  );
 }

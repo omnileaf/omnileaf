@@ -130,7 +130,7 @@
 
   onMount(() => {
     void readLibrary();
-    if (android.isOn) {
+    if (phone.isOn) {
       void readBackups();
     }
     const stopHearingRemovals = folderRemovals.onEnded(() => {
@@ -170,12 +170,13 @@
     ...(librarySummary !== undefined && {
       "/(app)/settings/library": { text: librarySummary },
     }),
-    ...(backupsShown !== undefined && {
-      "/(app)/settings/backups": {
-        text: backupsShown.text,
-        isWarning: backupsShown.isStopped,
-      },
-    }),
+    ...(backupsShown !== undefined &&
+      phone.isOn && {
+        "/(app)/settings/backups": {
+          text: backupsShown.text,
+          isWarning: backupsShown.isStopped,
+        },
+      }),
     ...(storage.use !== undefined && {
       "/(app)/settings/storage": {
         text: m.settings_summary_storage({

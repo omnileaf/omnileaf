@@ -33,8 +33,10 @@
   import { getTimeFormatSetting } from "#lib/general/time-format.svelte.ts";
   import { commands, type Every, type Keep } from "#lib/ipc/bindings.ts";
   import { addFolderKeepingResult } from "#lib/library/add-folder.ts";
+  import { AndroidPhone } from "#lib/library/android-phone.svelte.ts";
   import { listenForLibraryChanges } from "#lib/library/library-changes.ts";
   import { readFolderList } from "#lib/library/library-folders.svelte.ts";
+  import { navigateTo } from "#lib/navigation/navigate-to.ts";
   import { getNotices } from "#lib/notices/notices.ts";
   import { getNeedsAttention } from "#lib/problems/needs-attention.svelte.ts";
   import { leavingTheApp } from "#lib/page/own-excursions.ts";
@@ -53,6 +55,13 @@
   import SettingSwitch from "#lib/settings/SettingSwitch.svelte";
 
   const notices = getNotices();
+  const phone = new AndroidPhone();
+
+  $effect(() => {
+    if (!phone.isOn) {
+      void navigateTo(resolve("/(app)/settings"), { replace: true });
+    }
+  });
   const screenshotMode = getScreenshotMode();
   const timeFormat = getTimeFormatSetting();
   const needsAttention = getNeedsAttention();
@@ -98,6 +107,9 @@
   }
 
   onMount(() => {
+    if (!phone.isOn) {
+      return;
+    }
     void page.load();
     void readHome();
     return listenForLibraryChanges(() => {
@@ -130,196 +142,200 @@
   }
 </script>
 
-<SectionHeading title={m.backups_title()} />
-{#if page.linksFolders}
-  <div class={FLUSH_BLEED}>
-    <LinkFoldersCard
-      folders={page.foldersToLink.folders}
-      usesStandIns={screenshotMode.isOn}
-      {isLinking}
-      onLink={() => {
-        void link();
-      }}
-      onPutOff={() => {
-        void page.putOffLinking();
-      }}
-    />
-  </div>
-{/if}
-{#if status !== undefined && words !== undefined}
-  <div class={FLUSH_BLEED}>
-    <BackupStatusBlock
-      {words}
-      onLineAction={chooseFolder}
-      onBatterySettings={() => {
-        void openSettingsOrWarn(
-          commands.openSystemSettings,
-          notices,
-          m.permissions_open_failed(),
-        );
-      }}
-    />
-    <div class="grid grid-cols-2 gap-sm px-lg pbe-sm">
-      <Button
-        type="button"
-        variant="primary"
-        isBusy={page.isBackingUp}
-        class="wrap-anywhere whitespace-normal min-inline-none"
-        onclick={() => {
-          void page.backUpNow();
+{#if phone.isOn}
+  <SectionHeading title={m.backups_title()} />
+  {#if page.linksFolders}
+    <div class={FLUSH_BLEED}>
+      <LinkFoldersCard
+        folders={page.foldersToLink.folders}
+        usesStandIns={screenshotMode.isOn}
+        {isLinking}
+        onLink={() => {
+          void link();
         }}
-      >
-        {page.isBackingUp ? m.backups_backing_up() : m.backups_back_up_now()}
-      </Button>
-      <Button
-        type="button"
-        variant="outline"
-        aria-haspopup="dialog"
-        isBusy={restore.step.kind === "choosing"}
-        class="wrap-anywhere whitespace-normal min-inline-none"
-        onclick={() => {
-          void restore.choose({ kind: "file" });
+        onPutOff={() => {
+          void page.putOffLinking();
         }}
-      >
-        {m.backups_restore()}
-      </Button>
-    </div>
-  </div>
-  <section aria-labelledby={automaticId}>
-    <h2 id={automaticId} class={FLUSH_LIST_HEADING}>
-      {m.backups_automatic()}
-    </h2>
-    <div class="flex flex-col">
-      <SettingSwitch
-        label={m.backups_automatic_switch()}
-        isOn={status.settings.on}
-        bleeds
-        onToggle={() => {
-          change({ on: !status.settings.on });
-        }}
-      />
-      <SettingChoiceRow
-        title={m.backups_how_often()}
-        value={everyName(status.settings.every)}
-        choices={EVERY_CHOICES.map((value) => ({
-          value,
-          label: everyName(value),
-        }))}
-        chosen={status.settings.every}
-        disabled={!status.settings.on}
-        onChoose={(every: Every) => {
-          change({ every });
-        }}
-      />
-      <SettingChoiceRow
-        title={m.backups_keep()}
-        value={keepName(status.settings.keep)}
-        choices={KEEP_CHOICES.map((value) => ({
-          value,
-          label: keepName(value),
-        }))}
-        chosen={status.settings.keep}
-        disabled={!status.settings.on}
-        onChoose={(keep: Keep) => {
-          change({ keep });
-        }}
-      />
-      <SettingActionRow
-        label={m.backups_folder()}
-        description={insideApp ? m.backups_inside_app() : homePlace}
-        bleeds
-        onPress={chooseFolder}
       />
     </div>
-    {#if insideApp}
-      <div
-        class={[
-          FLUSH_BLEED,
-          "flex flex-wrap items-center justify-between gap-sm ps-lg pe-md pbe-sm",
-        ]}
-      >
-        <p
-          class="flex items-center gap-sm text-native-row-subtitle text-warning-text"
-        >
-          <Icon name="triangle-alert" class="shrink-0" />
-          {m.backups_erased_with_app()}
-        </p>
+  {/if}
+  {#if status !== undefined && words !== undefined}
+    <div class={FLUSH_BLEED}>
+      <BackupStatusBlock
+        {words}
+        onLineAction={chooseFolder}
+        onBatterySettings={() => {
+          void openSettingsOrWarn(
+            commands.openSystemSettings,
+            notices,
+            m.permissions_open_failed(),
+          );
+        }}
+      />
+      <div class="grid grid-cols-2 gap-sm px-lg pbe-sm">
         <Button
           type="button"
-          variant="plain"
-          class="px-md"
-          onclick={chooseFolder}
-        >
-          {m.backups_choose_folder()}
-        </Button>
-      </div>
-    {/if}
-  </section>
-  {#if page.recent.length > 0}
-    <section aria-labelledby={recentId}>
-      <h2 id={recentId} class={FLUSH_LIST_HEADING}>{m.backups_recent()}</h2>
-      <ul class="flex flex-col">
-        {#each page.recent as backup (`${backup.id.place}/${backup.id.file}`)}
-          <li>
-            <SettingActionRow
-              label={recentTitle(backup, clock)}
-              description={recentDetail(backup)}
-              opensDialog
-              bleeds
-              onPress={() => {
-                void restore.choose({ kind: "recent", id: backup.id });
-              }}
-            />
-          </li>
-        {/each}
-      </ul>
-    </section>
-  {/if}
-  <div class={FLUSH_LIST}>
-    <Item look="row">
-      {#snippet child({ props })}
-        <button
-          {...props}
-          type="button"
-          aria-haspopup="dialog"
+          variant="primary"
+          isBusy={page.isBackingUp}
+          class="wrap-anywhere whitespace-normal min-inline-none"
           onclick={() => {
-            copy.open();
+            void page.backUpNow();
           }}
         >
-          <Icon name="save" class="shrink-0 text-muted" />
-          <ItemContent>
-            <ItemTitle>{m.backups_save_copy()}</ItemTitle>
-          </ItemContent>
-        </button>
-      {/snippet}
-    </Item>
-  </div>
-  <p class={FLUSH_FOOTER}>{m.backups_footer()}</p>
-{/if}
+          {page.isBackingUp ? m.backups_backing_up() : m.backups_back_up_now()}
+        </Button>
+        <Button
+          type="button"
+          variant="outline"
+          aria-haspopup="dialog"
+          isBusy={restore.step.kind === "choosing"}
+          class="wrap-anywhere whitespace-normal min-inline-none"
+          onclick={() => {
+            void restore.choose({ kind: "file" });
+          }}
+        >
+          {m.backups_restore()}
+        </Button>
+      </div>
+    </div>
+    <section aria-labelledby={automaticId}>
+      <h2 id={automaticId} class={FLUSH_LIST_HEADING}>
+        {m.backups_automatic()}
+      </h2>
+      <div class="flex flex-col">
+        <SettingSwitch
+          label={m.backups_automatic_switch()}
+          isOn={status.settings.on}
+          bleeds
+          onToggle={() => {
+            change({ on: !status.settings.on });
+          }}
+        />
+        <SettingChoiceRow
+          title={m.backups_how_often()}
+          value={everyName(status.settings.every)}
+          choices={EVERY_CHOICES.map((value) => ({
+            value,
+            label: everyName(value),
+          }))}
+          chosen={status.settings.every}
+          disabled={!status.settings.on}
+          onChoose={(every: Every) => {
+            change({ every });
+          }}
+        />
+        <SettingChoiceRow
+          title={m.backups_keep()}
+          value={keepName(status.settings.keep)}
+          choices={KEEP_CHOICES.map((value) => ({
+            value,
+            label: keepName(value),
+          }))}
+          chosen={status.settings.keep}
+          disabled={!status.settings.on}
+          onChoose={(keep: Keep) => {
+            change({ keep });
+          }}
+        />
+        <SettingActionRow
+          label={m.backups_folder()}
+          description={insideApp ? m.backups_inside_app() : homePlace}
+          bleeds
+          onPress={chooseFolder}
+        />
+      </div>
+      {#if insideApp}
+        <div
+          class={[
+            FLUSH_BLEED,
+            "flex flex-wrap items-center justify-between gap-sm ps-lg pe-md pbe-sm",
+          ]}
+        >
+          <p
+            class="flex items-center gap-sm text-native-row-subtitle text-warning-text"
+          >
+            <Icon name="triangle-alert" class="shrink-0" />
+            {m.backups_erased_with_app()}
+          </p>
+          <Button
+            type="button"
+            variant="plain"
+            class="px-md"
+            onclick={chooseFolder}
+          >
+            {m.backups_choose_folder()}
+          </Button>
+        </div>
+      {/if}
+    </section>
+    {#if page.recent.length > 0}
+      <section aria-labelledby={recentId}>
+        <h2 id={recentId} class={FLUSH_LIST_HEADING}>{m.backups_recent()}</h2>
+        <ul class="flex flex-col">
+          {#each page.recent as backup (`${backup.id.place}/${backup.id.file}`)}
+            <li>
+              <SettingActionRow
+                label={recentTitle(backup, clock)}
+                description={recentDetail(backup)}
+                opensDialog
+                bleeds
+                onPress={() => {
+                  void restore.choose({ kind: "recent", id: backup.id });
+                }}
+              />
+            </li>
+          {/each}
+        </ul>
+      </section>
+    {/if}
+    <div class={FLUSH_LIST}>
+      <Item look="row">
+        {#snippet child({ props })}
+          <button
+            {...props}
+            type="button"
+            aria-haspopup="dialog"
+            onclick={() => {
+              copy.open();
+            }}
+          >
+            <Icon name="save" class="shrink-0 text-muted" />
+            <ItemContent>
+              <ItemTitle>{m.backups_save_copy()}</ItemTitle>
+            </ItemContent>
+          </button>
+        {/snippet}
+      </Item>
+    </div>
+    <p class={FLUSH_FOOTER}>{m.backups_footer()}</p>
+  {/if}
 
-<SaveCopySheet {copy} />
-<BackupPasswordDialog
-  isOpen={restore.step.kind === "password"}
-  problem={restore.step.kind === "password" ? restore.step.problem : undefined}
-  isOpening={restore.step.kind === "password" && restore.step.isOpening}
-  onOpen={(password: string) => {
-    void restore.open(password);
-  }}
-  onType={() => {
-    restore.forgetPasswordProblem();
-  }}
-  onCancel={() => {
-    restore.cancel();
-  }}
-/>
-<RestorePreviewDialog
-  preview={restore.step.kind === "preview" ? restore.step.preview : undefined}
-  isRestoring={restore.step.kind === "preview" && restore.step.isRestoring}
-  hourCycle={timeFormat.hourCycle}
-  onRestore={() => {
-    void restore.confirm();
-  }}
-  onCancel={() => {
-    restore.cancel();
-  }}
-/>
+  <SaveCopySheet {copy} />
+  <BackupPasswordDialog
+    isOpen={restore.step.kind === "password"}
+    problem={restore.step.kind === "password"
+      ? restore.step.problem
+      : undefined}
+    isOpening={restore.step.kind === "password" && restore.step.isOpening}
+    onOpen={(password: string) => {
+      void restore.open(password);
+    }}
+    onType={() => {
+      restore.forgetPasswordProblem();
+    }}
+    onCancel={() => {
+      restore.cancel();
+    }}
+  />
+  <RestorePreviewDialog
+    preview={restore.step.kind === "preview" ? restore.step.preview : undefined}
+    isRestoring={restore.step.kind === "preview" && restore.step.isRestoring}
+    hourCycle={timeFormat.hourCycle}
+    onRestore={() => {
+      void restore.confirm();
+    }}
+    onCancel={() => {
+      restore.cancel();
+    }}
+  />
+{/if}

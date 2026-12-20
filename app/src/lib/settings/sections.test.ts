@@ -75,19 +75,14 @@ test("lists every section in the order the Settings nav draws them", () => {
   ]);
 });
 
-test("shows Accessibility and Backups only where settings draws Android lists", () => {
-  const onOtherScreens = sectionsShown(SETTINGS_SECTIONS, false).map(
-    ({ route }) => route,
-  );
-  const withAndroidLists = sectionsShown(SETTINGS_SECTIONS, true).map(
-    ({ route }) => route,
-  );
+test("shows Accessibility only where settings draws Android lists, and Backups only on an Android phone", () => {
+  const routesOf = (drawsAndroidLists: boolean, isAndroidPhone: boolean) =>
+    sectionsShown(SETTINGS_SECTIONS, drawsAndroidLists, isAndroidPhone).map(
+      ({ route }) => route,
+    );
 
-  for (const route of [
-    "/(app)/settings/accessibility",
-    "/(app)/settings/backups",
-  ] as const) {
-    expect(onOtherScreens).not.toContain(route);
-    expect(withAndroidLists).toContain(route);
-  }
+  expect(routesOf(false, false)).not.toContain("/(app)/settings/accessibility");
+  expect(routesOf(true, false)).toContain("/(app)/settings/accessibility");
+  expect(routesOf(true, false)).not.toContain("/(app)/settings/backups");
+  expect(routesOf(true, true)).toContain("/(app)/settings/backups");
 });
