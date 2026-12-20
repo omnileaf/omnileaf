@@ -1604,6 +1604,7 @@
     transparent
   );
   --color-warning-strong: var(--warning-strong);
+  --color-warning-text: var(--warning-text);
   --color-on-warning: var(--warning-foreground);
   --color-warning-icon: var(--warning-icon);
   --color-danger: var(--destructive);

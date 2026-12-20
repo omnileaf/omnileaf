@@ -51,6 +51,7 @@
     androidPhoneLook,
     tone = "danger",
     isBusy = false,
+    busyLabel,
     holdsBackHistory,
     onCloseAutoFocus = () => undefined,
     children,
@@ -68,6 +69,7 @@
     androidPhoneLook?: AndroidPhoneConfirmLook | undefined;
     tone?: AlertTone;
     isBusy?: boolean;
+    busyLabel?: string | undefined;
     holdsBackHistory?: boolean | undefined;
     onCloseAutoFocus?: (event: Event) => void;
     children: Snippet;
@@ -184,9 +186,10 @@
               {...alert.buttons.confirm}
               class={cn(CONFIRM_FILLS[tone], alert.confirm)}
               aria-disabled={isBusy || undefined}
+              isBusy={isBusy && busyLabel !== undefined}
               onclick={confirm}
             >
-              {confirmLabel}
+              {isBusy && busyLabel !== undefined ? busyLabel : confirmLabel}
             </Button>
           {/if}
         {/each}
