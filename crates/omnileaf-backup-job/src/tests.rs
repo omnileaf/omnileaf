@@ -252,6 +252,22 @@ impl SharedTurn for RestoredDuringTheRun {
     }
 }
 
+/// A restore that begins and ends while the run waits for the turn, so the run reads the restored library and its backup stands.
+struct RestoredBeforeTheTurn(Cell<u64>);
+
+impl SharedTurn for RestoredBeforeTheTurn {
+    type Held = ();
+
+    fn try_take(&self) -> Option<()> {
+        self.0.set(self.0.get() + 1);
+        Some(())
+    }
+
+    fn restores_begun(&self) -> u64 {
+        self.0.get()
+    }
+}
+
 struct TestLibrary {
     data: ScratchFolder,
     books: ScratchFolder,
@@ -1239,4 +1255,20 @@ async fn a_successful_check_starts_the_app_s_crash_note_over() {
 
     assert_eq!(written, BackupRun::Written(BackupPlace::InsideApp));
     assert!(!note.exists());
+}
+
+#[tokio::test]
+async fn the_restore_count_is_read_once_the_turn_is_held() {
+    let library = TestLibrary::with_a_folder("job-count-after-turn").await;
+
+    let run = back_up_if_due(
+        library.path(),
+        &NoHomeFolders,
+        &making_at(FIRST_RUN_MS),
+        &Mutex::new(()),
+        &RestoredBeforeTheTurn(Cell::new(0)),
+    );
+
+    assert_eq!(run, BackupRun::Written(BackupPlace::InsideApp));
+    assert_eq!(library.record().checked_at_ms, Some(FIRST_RUN_MS));
 }
