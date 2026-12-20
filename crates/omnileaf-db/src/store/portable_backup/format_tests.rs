@@ -27,7 +27,7 @@ use crate::{
     store::{Clock, SeriesEdits, projector},
 };
 
-struct FixedClock;
+pub(super) struct FixedClock;
 
 impl Clock for FixedClock {
     fn now_unix_ms(&self) -> u64 {
@@ -35,11 +35,11 @@ impl Clock for FixedClock {
     }
 }
 
-fn store_on(folder: &ScratchLibrary) -> Store {
+pub(super) fn store_on(folder: &ScratchLibrary) -> Store {
     Store::new(Database::open(&folder.config).unwrap(), FixedClock)
 }
 
-fn making(tells_counts: bool) -> BackupMaking {
+pub(super) fn making(tells_counts: bool) -> BackupMaking {
     BackupMaking {
         app_version: "0.1.0".into(),
         device: "Sample Phone".into(),
@@ -49,7 +49,7 @@ fn making(tells_counts: bool) -> BackupMaking {
     }
 }
 
-fn written(data: &LibraryData, tells_counts: bool) -> Vec<u8> {
+pub(super) fn written(data: &LibraryData, tells_counts: bool) -> Vec<u8> {
     let header = header(&making(tells_counts), ProfileId::default_profile(), data);
     v2::write(data, &header, Vec::new()).unwrap()
 }
@@ -61,14 +61,14 @@ async fn exported(store: &Store, tells_counts: bool) -> Vec<u8> {
         .unwrap()
 }
 
-async fn restored(store: &Store, data: &LibraryData) {
+pub(super) async fn restored(store: &Store, data: &LibraryData) {
     store
         .restore_backup(PortableBackup::parse(&written(data, true)).unwrap())
         .await
         .unwrap();
 }
 
-fn every_table(path: &std::path::Path) -> Vec<(String, Vec<Vec<Value>>)> {
+pub(super) fn every_table(path: &std::path::Path) -> Vec<(String, Vec<Vec<Value>>)> {
     let connection = Connection::open(path).unwrap();
     let names: Vec<String> = connection
         .prepare("SELECT name FROM sqlite_schema WHERE type = 'table' ORDER BY name")
@@ -566,7 +566,7 @@ fn tells_a_file_that_is_not_a_backup_from_a_damaged_one_and_one_from_a_newer_app
     for (case, file) in [
         ("format three", with(format_at, 3)),
         ("the last format a byte holds", with(format_at, u8::MAX)),
-        ("a password", with(format_at + 1, 1)),
+        ("a flag no format 2 file has", with(format_at + 1, 2)),
         ("another codec", with(format_at + 2, 2)),
     ] {
         assert_refused(&file, is_newer, case);
@@ -909,7 +909,7 @@ async fn exports_a_library_holding_what_older_builds_left_behind() {
 fn records_ending_exactly_at_the_budget_still_refuse_anything_after_the_end() {
     let records = test_stream::records_of(&written(&invented_library(2), true));
     let budget = u64::try_from(records.len()).unwrap();
-    let read = |file: &[u8], budget: u64| v2::read_within(&file[MAGIC_LENGTH + 1..], budget);
+    let read = |file: &[u8], budget: u64| v2::read_within(&file[MAGIC_LENGTH + 1..], None, budget);
 
     assert!(read(&test_stream::file_of(&records), budget).is_ok());
     assert!(matches!(
@@ -933,7 +933,7 @@ fn every_file_the_writer_accepts_its_reader_accepts_at_the_budget_edge() {
         let is_written = file.is_ok();
         if let Ok(file) = file {
             assert!(
-                v2::read_within(&file[MAGIC_LENGTH + 1..], budget).is_ok(),
+                v2::read_within(&file[MAGIC_LENGTH + 1..], None, budget).is_ok(),
                 "{budget}"
             );
         } else {
@@ -1260,7 +1260,7 @@ fn costliest_file() -> (Vec<u8>, RecordCounts, u64) {
 
 /// Peak resident memory since it was last reset, in bytes, which Linux keeps per process.
 #[cfg(target_os = "linux")]
-fn peak_memory() -> u64 {
+pub(super) fn peak_memory() -> u64 {
     let status = std::fs::read_to_string("/proc/self/status").unwrap();
     let kib: u64 = status
         .lines()

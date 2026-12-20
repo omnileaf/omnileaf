@@ -8,7 +8,7 @@ use super::{
         Bookmark, Category, CategoryMember, FolderHint, FolderKind, HiddenBook, History,
         LibraryData, Preferences, Reading, SeriesEdit, Session, Tag, TagMember,
     },
-    v2::{self, test_stream},
+    v2::{self, test_sealing, test_stream},
 };
 use crate::{
     Database,
@@ -25,6 +25,10 @@ use crate::{
 const GOLDEN: &[u8] = include_bytes!(concat!(
     env!("CARGO_MANIFEST_DIR"),
     "/tests/fixtures/library-backup-v2.omnileaf-backup"
+));
+const GOLDEN_SEALED: &[u8] = include_bytes!(concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/tests/fixtures/library-backup-v2-sealed.omnileaf-backup"
 ));
 
 struct FixedClock;
@@ -318,4 +322,42 @@ fn series_edits(first: SeriesId, second: SeriesId) -> Vec<SeriesEdit> {
     ];
     series_edits.sort_by_key(|edit| edit.series);
     series_edits
+}
+
+#[test]
+fn reads_the_golden_sealed_file_as_it_was_written_for_ever() {
+    let password = test_sealing::password("sample password");
+    let clear = [
+        &b"OMNILEAF-BACKUP\0"[..],
+        &[2, 1, 1, 1],
+        &65_536_u32.to_le_bytes(),
+        &3_u32.to_le_bytes(),
+        &1_u32.to_le_bytes(),
+        &(1..=16).collect::<Vec<u8>>(),
+        &(17..=23).collect::<Vec<u8>>(),
+    ]
+    .concat();
+
+    let backup = PortableBackup::read_with_password(GOLDEN_SEALED, &password).unwrap();
+
+    assert_eq!(backup.header, Some(header()));
+    assert_eq!(backup.data, data());
+    assert_eq!(GOLDEN_SEALED[..clear.len()], clear[..]);
+    let written = test_sealing::sealed_file(
+        &data(),
+        &header(),
+        &password,
+        test_sealing::KeyDerivation::WRITTEN,
+        1,
+    );
+    assert_eq!(
+        written[..test_sealing::CLEAR_BYTES],
+        GOLDEN_SEALED[..test_sealing::CLEAR_BYTES]
+    );
+    let records = |file: &[u8]| {
+        test_stream::records_of(
+            &[&clear[..19], &test_sealing::opened_frame(file, &password)].concat(),
+        )
+    };
+    assert_eq!(records(&written), records(GOLDEN_SEALED));
 }

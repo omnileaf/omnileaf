@@ -149,8 +149,8 @@ pub use library::{
     ShownOnDisk,
 };
 pub use library_backup::{
-    BackupFolder, BackupFolderKind, BackupHeader, BackupMaking, BackupRefusal, LibraryBackup,
-    LibraryBackupPreview,
+    BackupFolder, BackupFolderKind, BackupHeader, BackupMaking, BackupPassword, BackupRefusal,
+    BackupSaveFailure, LibraryBackup, LibraryBackupPreview,
 };
 pub use library_book::{
     BookCursor, BookFileState, BookId, BookReading, BooksShown, ClearedBookmarks, ReadMark,

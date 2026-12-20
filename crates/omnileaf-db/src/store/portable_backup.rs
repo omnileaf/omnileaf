@@ -18,7 +18,7 @@ use crate::{
 };
 
 pub use model::{FolderHint, FolderKind};
-pub use v2::{BackupHeader, RecordCounts};
+pub use v2::{BackupHeader, BackupPassword, RecordCounts};
 
 pub struct PortableBackup {
     header: Option<BackupHeader>,
@@ -54,11 +54,20 @@ pub struct BackupMaking {
 
 impl PortableBackup {
     /// Reads a whole backup of any format this build knows, refusing it before anything is written when any part fails its check.
-    pub fn read(mut source: impl Read) -> Result<Self, Error> {
+    pub fn read(source: impl Read) -> Result<Self, Error> {
+        Self::open(source, None)
+    }
+
+    /// Reads a backup sealed with a password, or one without, which ignores the password.
+    pub fn read_with_password(source: impl Read, password: &BackupPassword) -> Result<Self, Error> {
+        Self::open(source, Some(password))
+    }
+
+    fn open(mut source: impl Read, password: Option<&BackupPassword>) -> Result<Self, Error> {
         let (header, data) = match read_format(&mut source)? {
             v1::VERSION => (None, v1::read(source)?),
             v2::FORMAT => {
-                let (header, data) = v2::read(source)?;
+                let (header, data) = v2::read(source, password)?;
                 (Some(header), data)
             }
             0 => return Err(Error::BackupDamaged),
@@ -90,7 +99,7 @@ impl PortableBackup {
     }
 }
 
-/// Reads only as far as a backup's header, unchecked, which a version 1 file does not have.
+/// Reads only as far as a backup's header, unchecked, which a version 1 file does not have and a sealed one shows only once opened whole.
 pub fn read_backup_header(mut source: impl Read) -> Result<Option<BackupHeader>, Error> {
     match read_format(&mut source)? {
         v1::VERSION => Ok(None),
@@ -132,6 +141,15 @@ impl Store {
         making: BackupMaking,
         out: W,
     ) -> Result<W, Error> {
+        self.export_with(making, out, v2::write).await
+    }
+
+    async fn export_with<W: Write + Send + 'static>(
+        &self,
+        making: BackupMaking,
+        out: W,
+        write: impl FnOnce(&model::LibraryData, &BackupHeader, W) -> Result<W, Error> + Send + 'static,
+    ) -> Result<W, Error> {
         self.database()
             .read(move |connection| {
                 let transaction = connection.unchecked_transaction()?;
@@ -144,9 +162,22 @@ impl Store {
                     other => other,
                 })?;
                 let header = header(&making, profile, &data);
-                v2::write(&data, &header, out)
+                write(&data, &header, out)
             })
             .await
+    }
+
+    /// Writes a version 2 backup as `export_backup` does, sealed with a password that is wiped once the file is written.
+    pub async fn export_sealed_backup<W: Write + Send + 'static>(
+        &self,
+        making: BackupMaking,
+        password: BackupPassword,
+        out: W,
+    ) -> Result<W, Error> {
+        self.export_with(making, out, move |data, header, out| {
+            v2::write_sealed(data, header, &password, out)
+        })
+        .await
     }
 
     pub async fn restore_backup(&self, backup: PortableBackup) -> Result<(), Error> {
@@ -224,6 +255,9 @@ mod golden_v2;
 
 #[cfg(test)]
 mod format_tests;
+
+#[cfg(test)]
+mod sealed_tests;
 
 #[cfg(test)]
 mod sample;

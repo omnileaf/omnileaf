@@ -4,6 +4,7 @@ mod kind;
 pub(super) mod limits;
 mod records;
 pub(super) mod rules;
+mod sealed;
 mod wire;
 
 use std::io::{self, BufReader, Read, Write};
@@ -15,6 +16,10 @@ use kind::Kind;
 use limits::{
     MOST_BODY_BYTES, MOST_DECOMPRESSED_BYTES, MOST_NAMES_IN_EDITS, MOST_WINDOW_LOG,
     WRITTEN_WINDOW_LOG,
+};
+pub use sealed::BackupPassword;
+use sealed::{
+    KeyDerivation, Keys, Opener, PASSWORD, Randomness, SealedHeader, Sealer, SystemRandomness,
 };
 use wire::{Body, ReadFailure, put_varint, read_exactly};
 
@@ -31,9 +36,9 @@ const LONGEST_LENGTH: usize = 4;
 const ZSTD_FRAME_MAGIC: [u8; 4] = [0x28, 0xB5, 0x2F, 0xFD];
 const FRAME_START_BYTES: usize = 6;
 
-/// The bytes before the compressed records, which the end record's hash covers too.
-fn preamble() -> Vec<u8> {
-    [MAGIC, &[FORMAT, NO_FLAGS, ZSTD]].concat()
+/// The 19 bytes before the compressed records or a sealed file's clear header, which the end record's hash covers too.
+fn preamble(flags: u8) -> Vec<u8> {
+    [MAGIC, &[FORMAT, flags, ZSTD]].concat()
 }
 
 pub(super) fn write<W: Write>(
@@ -51,11 +56,72 @@ pub(super) fn write_within<W: Write>(
     mut out: W,
     budget: u64,
 ) -> Result<W, Error> {
+    count(data, header, budget)?;
+    let preamble = preamble(NO_FLAGS);
+    out.write_all(&preamble).map_err(Error::BackupWrite)?;
+    write_frame(data, header, &preamble, out, budget)
+}
+
+/// Writes a file sealed with a password, its salt and nonce prefix from the system's random source.
+pub(super) fn write_sealed<W: Write>(
+    data: &LibraryData,
+    header: &BackupHeader,
+    password: &BackupPassword,
+    out: W,
+) -> Result<W, Error> {
+    write_sealed_with(
+        data,
+        header,
+        password,
+        out,
+        &Sealing {
+            derivation: KeyDerivation::WRITTEN,
+            random: &SystemRandomness::new(),
+            budget: MOST_DECOMPRESSED_BYTES,
+        },
+    )
+}
+
+/// How a sealed file is made, which only tests choose other than the format's written derivation and the system's random source.
+struct Sealing<'a, R: Randomness> {
+    derivation: KeyDerivation,
+    random: &'a R,
+    budget: u64,
+}
+
+fn write_sealed_with<W: Write, R: Randomness>(
+    data: &LibraryData,
+    header: &BackupHeader,
+    password: &BackupPassword,
+    mut out: W,
+    sealing: &Sealing<'_, R>,
+) -> Result<W, Error> {
+    count(data, header, sealing.budget)?;
+    let preamble = preamble(PASSWORD);
+    let (clear_header, keys) =
+        sealed::seal_header(&preamble, password, sealing.derivation, sealing.random)?;
+    out.write_all(&preamble).map_err(Error::BackupWrite)?;
+    out.write_all(&clear_header.bytes())
+        .map_err(Error::BackupWrite)?;
+    let sealer = Sealer::new(out, &clear_header, keys);
+    write_frame(data, header, &preamble, sealer, sealing.budget)?
+        .finish()
+        .map_err(Error::BackupWrite)
+}
+
+fn count(data: &LibraryData, header: &BackupHeader, budget: u64) -> Result<(), Error> {
     let mut counting = RecordWriter::<io::Sink>::new(None, budget);
     emit(data, header, &mut counting)?;
-    counting.end()?;
-    let preamble = preamble();
-    out.write_all(&preamble).map_err(Error::BackupWrite)?;
+    counting.end().map(drop)
+}
+
+fn write_frame<W: Write>(
+    data: &LibraryData,
+    header: &BackupHeader,
+    preamble: &[u8],
+    out: W,
+    budget: u64,
+) -> Result<W, Error> {
     let mut encoder = zstd::stream::write::Encoder::new(out, i32::from(header.level))
         .map_err(Error::BackupWrite)?;
     encoder
@@ -68,7 +134,7 @@ pub(super) fn write_within<W: Write>(
         .include_contentsize(false)
         .map_err(Error::BackupWrite)?;
     let mut records = RecordWriter::new(Some(encoder), budget);
-    records.hash.update(&preamble);
+    records.hash.update(preamble);
     emit(data, header, &mut records)?;
     records
         .end()?
@@ -204,22 +270,27 @@ impl<W: Write> RecordWriter<W> {
     }
 }
 
-/// Reads the records after the format byte, checking the end record before handing back anything.
-pub(super) fn read(source: impl Read) -> Result<(BackupHeader, LibraryData), Error> {
-    read_within(source, MOST_DECOMPRESSED_BYTES)
+/// Reads the records after the format byte, checking the end record before handing back anything; a file without a password ignores one given.
+pub(super) fn read(
+    source: impl Read,
+    password: Option<&BackupPassword>,
+) -> Result<(BackupHeader, LibraryData), Error> {
+    read_within(source, password, MOST_DECOMPRESSED_BYTES)
 }
 
 /// Reads as `read` does with another decompressed budget, so a test can reach the budget's edge with a small file.
 pub(super) fn read_within(
     source: impl Read,
+    password: Option<&BackupPassword>,
     budget: u64,
 ) -> Result<(BackupHeader, LibraryData), Error> {
-    read_records(source, ReadUntil::End, budget)
+    read_records(source, password, ReadUntil::End, budget)
         .map(|(header, data)| (header, data.unwrap_or_default()))
 }
 
+/// Reads only the header record, which a sealed file holds only past its password.
 pub(super) fn read_header(source: impl Read) -> Result<BackupHeader, Error> {
-    read_records(source, ReadUntil::Header, MOST_DECOMPRESSED_BYTES).map(|(header, _)| header)
+    read_records(source, None, ReadUntil::Header, MOST_DECOMPRESSED_BYTES).map(|(header, _)| header)
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -230,27 +301,56 @@ enum ReadUntil {
 
 fn read_records(
     mut source: impl Read,
+    password: Option<&BackupPassword>,
     until: ReadUntil,
     budget: u64,
 ) -> Result<(BackupHeader, Option<LibraryData>), Error> {
     let mut settings = [0; 2];
     read_exactly(&mut source, &mut settings)?;
-    if settings != [NO_FLAGS, ZSTD] {
+    let [flags, codec] = settings;
+    if codec != ZSTD || flags & !PASSWORD != 0 {
         return Err(Error::BackupFromNewerApp { format: FORMAT });
     }
+    let preamble = preamble(flags);
     let mut tracked = Tracked {
         source,
         failure: None,
     };
-    let decoded = decode(&mut tracked, until, budget);
-    if let Some(failure) = tracked.failure {
-        return Err(Error::BackupRead(failure));
+    if flags == NO_FLAGS {
+        let decoded = decode(&mut tracked, &preamble, until, budget);
+        return tracked.outcome(decoded);
     }
-    decoded.map_err(|_| Error::BackupDamaged)
+    let read = SealedHeader::read(&mut tracked);
+    let sealed = tracked.outcome(read)?;
+    let password = password.ok_or(Error::BackupNeedsPassword)?;
+    let keys = Keys::derive(password, sealed.derivation, &sealed.salt)?;
+    read_opened(tracked, &preamble, &sealed, keys, until, budget)
+}
+
+/// Checks the key check before opening any chunk, so a wrong password and a damaged body are never told as each other.
+fn read_opened<R: Read>(
+    mut tracked: Tracked<R>,
+    preamble: &[u8],
+    sealed: &SealedHeader,
+    keys: Keys,
+    until: ReadUntil,
+    budget: u64,
+) -> Result<(BackupHeader, Option<LibraryData>), Error> {
+    if !keys.opens(preamble, sealed) {
+        return Err(Error::BackupWrongPassword);
+    }
+    let decoded = decode(
+        Opener::new(&mut tracked, sealed, keys),
+        preamble,
+        until,
+        budget,
+    );
+    tracked.outcome(decoded)
 }
 
 fn decode(
     source: impl Read,
+    preamble: &[u8],
     until: ReadUntil,
     budget: u64,
 ) -> Result<(BackupHeader, Option<LibraryData>), ReadFailure> {
@@ -267,7 +367,7 @@ fn decode(
     decoder
         .window_log_max(MOST_WINDOW_LOG)
         .map_err(ReadFailure::Source)?;
-    let mut reader = RecordReader::new(decoder.take(budget));
+    let mut reader = RecordReader::new(decoder.take(budget), preamble);
     let read = reader.read_all(until)?;
     if until == ReadUntil::End {
         let mut decoder = reader.source.into_inner();
@@ -317,6 +417,16 @@ struct Tracked<R> {
     failure: Option<io::Error>,
 }
 
+impl<R> Tracked<R> {
+    /// Tells the file's own read failure from any other, which is damage.
+    fn outcome<T>(&mut self, read: Result<T, ReadFailure>) -> Result<T, Error> {
+        if let Some(failure) = self.failure.take() {
+            return Err(Error::BackupRead(failure));
+        }
+        read.map_err(|_| Error::BackupDamaged)
+    }
+}
+
 impl<R: Read> Read for Tracked<R> {
     fn read(&mut self, buffer: &mut [u8]) -> io::Result<usize> {
         self.source.read(buffer).map_err(|error| {
@@ -346,9 +456,9 @@ struct RecordReader<R> {
 }
 
 impl<R: Read> RecordReader<R> {
-    fn new(source: R) -> Self {
+    fn new(source: R, preamble: &[u8]) -> Self {
         let mut hash = blake3::Hasher::new();
-        hash.update(&preamble());
+        hash.update(preamble);
         Self {
             source,
             hash,
@@ -500,10 +610,126 @@ impl From<ReadFailure> for Error {
 }
 
 #[cfg(test)]
+pub(super) mod test_sealing {
+    use std::io::Read;
+
+    pub(in super::super) use super::sealed::{KeyDerivation, Keys, SealedHeader};
+    use super::{
+        BackupHeader, BackupPassword, ReadUntil, Sealing, Tracked, preamble, read_exactly,
+        read_opened, sealed::FixedRandomness, write_sealed_with,
+    };
+    use crate::{
+        Error,
+        store::portable_backup::{framing::MAGIC, model::LibraryData},
+    };
+
+    /// The cheapest derivation a reader accepts, so a test can derive a key hundreds of times.
+    pub(in super::super) const CHEAP: KeyDerivation = KeyDerivation {
+        memory_kib: 8_192,
+        passes: 1,
+        lanes: 1,
+    };
+
+    pub(in super::super) const CLEAR_BYTES: usize =
+        MAGIC.len() + 3 + super::sealed::SEALED_HEADER_BYTES;
+
+    pub(in super::super) fn password(text: &str) -> BackupPassword {
+        BackupPassword::new(text.to_owned()).unwrap()
+    }
+
+    /// Seals a file with a counting salt and nonce prefix starting at `first`.
+    pub(in super::super) fn sealed_file(
+        data: &LibraryData,
+        header: &BackupHeader,
+        password: &BackupPassword,
+        derivation: KeyDerivation,
+        first: u8,
+    ) -> Vec<u8> {
+        write_sealed_with(
+            data,
+            header,
+            password,
+            Vec::new(),
+            &Sealing {
+                derivation,
+                random: &FixedRandomness::starting_at(first),
+                budget: super::MOST_DECOMPRESSED_BYTES,
+            },
+        )
+        .unwrap()
+    }
+
+    /// Seals into any writer with the cheapest derivation and a counting salt and prefix, so a test can make the writer fail.
+    pub(in super::super) fn sealed_into<W: std::io::Write>(
+        data: &LibraryData,
+        header: &BackupHeader,
+        password: &BackupPassword,
+        out: W,
+    ) -> Result<W, Error> {
+        write_sealed_with(
+            data,
+            header,
+            password,
+            out,
+            &Sealing {
+                derivation: CHEAP,
+                random: &FixedRandomness::starting_at(1),
+                budget: super::MOST_DECOMPRESSED_BYTES,
+            },
+        )
+    }
+
+    pub(in super::super) fn clear_header(file: &[u8]) -> SealedHeader {
+        SealedHeader::read(&mut &file[MAGIC.len() + 3..]).unwrap()
+    }
+
+    pub(in super::super) fn keys_of(file: &[u8], password: &BackupPassword) -> Keys {
+        let header = clear_header(file);
+        Keys::derive(password, header.derivation, &header.salt).unwrap()
+    }
+
+    /// Reads a sealed file with keys derived once before, so a test can try thousands of changed bodies.
+    pub(in super::super) fn read_with_keys(
+        file: &[u8],
+        keys: Keys,
+    ) -> Result<(BackupHeader, LibraryData), Error> {
+        let mut source = &file[MAGIC.len() + 1..];
+        let mut settings = [0; 2];
+        read_exactly(&mut source, &mut settings)?;
+        let mut tracked = Tracked {
+            source,
+            failure: None,
+        };
+        let read = SealedHeader::read(&mut tracked);
+        let sealed = tracked.outcome(read)?;
+        read_opened(
+            tracked,
+            &preamble(settings[0]),
+            &sealed,
+            keys,
+            ReadUntil::End,
+            super::MOST_DECOMPRESSED_BYTES,
+        )
+        .map(|(header, data)| (header, data.unwrap_or_default()))
+    }
+
+    /// Opens every chunk of a sealed file into the zstd frame it holds.
+    pub(in super::super) fn opened_frame(file: &[u8], password: &BackupPassword) -> Vec<u8> {
+        let header = clear_header(file);
+        let keys = keys_of(file, password);
+        let mut frame = Vec::new();
+        super::Opener::new(&file[CLEAR_BYTES..], &header, keys)
+            .read_to_end(&mut frame)
+            .unwrap();
+        frame
+    }
+}
+
+#[cfg(test)]
 pub(super) mod test_stream {
     use std::io::{Read, Write};
 
-    use super::{FORMAT, LEVEL, NO_FLAGS, ZSTD, kind::Kind, preamble, wire::put_varint};
+    use super::{FORMAT, LEVEL, NO_FLAGS, ZSTD, kind::Kind, wire::put_varint};
     use crate::store::portable_backup::framing::MAGIC;
 
     pub(in super::super) fn records_of(file: &[u8]) -> Vec<u8> {
@@ -541,7 +767,7 @@ pub(super) mod test_stream {
         let mut encoder = zstd::stream::write::Encoder::new(file, i32::from(LEVEL)).unwrap();
         encoder.include_contentsize(false).unwrap();
         let mut hash = blake3::Hasher::new();
-        hash.update(&preamble());
+        hash.update(&super::preamble(NO_FLAGS));
         let mut count = 0_u64;
         for (kind, body) in bodies {
             let mut head = vec![kind];
@@ -628,7 +854,7 @@ pub(super) mod test_stream {
             records.extend_from_slice(body);
         }
         let mut hash = blake3::Hasher::new();
-        hash.update(&preamble());
+        hash.update(&super::preamble(NO_FLAGS));
         hash.update(&records);
         let mut end = Vec::new();
         put_varint(&mut end, bodies.len() as u64);

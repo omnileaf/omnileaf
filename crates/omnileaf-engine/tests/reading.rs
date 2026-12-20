@@ -1338,3 +1338,52 @@ async fn a_book_left_while_it_was_still_opening_does_not_block_a_restore() {
     let reopened = shelf.restore(0).await;
     assert_eq!(reopened.id, abandoned.id);
 }
+
+#[tokio::test]
+async fn a_sealed_backup_opens_only_with_its_password_and_names_each_refusal() {
+    use omnileaf_engine::{BackupPassword, BackupRefusal, LibraryBackup, LibraryError};
+
+    let shelf = Shelf::with_two_books("backup-sealed").await;
+    let password = |typed: &str| BackupPassword::new(typed.to_owned()).unwrap();
+    let refusal = |read: Result<LibraryBackup, LibraryError>| {
+        read.err().and_then(|error| error.backup_refusal())
+    };
+    let sealed = shelf
+        .library
+        .export_sealed_backup(backup_making(), password("sample password"), Vec::new())
+        .await
+        .unwrap();
+    let plain = shelf
+        .library
+        .export_backup(backup_making(), Vec::new())
+        .await
+        .unwrap();
+    let mut damaged = sealed.clone();
+    *damaged.last_mut().unwrap() ^= 1;
+
+    assert_eq!(
+        refusal(LibraryBackup::parse(&sealed)),
+        Some(BackupRefusal::NeedsPassword)
+    );
+    assert_eq!(
+        refusal(LibraryBackup::read_with_password(
+            &sealed[..],
+            &password("another password")
+        )),
+        Some(BackupRefusal::WrongPassword)
+    );
+    assert_eq!(
+        refusal(LibraryBackup::read_with_password(
+            &damaged[..],
+            &password("sample password")
+        )),
+        Some(BackupRefusal::Damaged)
+    );
+    let opened =
+        LibraryBackup::read_with_password(&sealed[..], &password("sample password")).unwrap();
+    assert_eq!(
+        opened.preview(),
+        LibraryBackup::parse(&plain).unwrap().preview()
+    );
+    shelf.library.restore_backup(opened).await.unwrap();
+}

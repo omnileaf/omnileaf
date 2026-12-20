@@ -12,6 +12,16 @@ pub enum Error {
     BackupDamaged,
     #[error("read library backup format {format}, which a newer build wrote")]
     BackupFromNewerApp { format: u8 },
+    #[error("open a library backup sealed with a password without one")]
+    BackupNeedsPassword,
+    #[error("open a library backup with a password other than the one it was sealed with")]
+    BackupWrongPassword,
+    #[error("open a library backup whose key needs more memory than this device gives")]
+    BackupNeedsMoreMemory,
+    #[error("seal or open a library backup with a password of at least one character")]
+    BackupPasswordEmpty,
+    #[error("seal or open a library backup with a password within its length limit")]
+    BackupPasswordTooLong,
     #[error("read the library backup file")]
     BackupRead(#[source] io::Error),
     #[error("write the library backup file")]
@@ -20,6 +30,8 @@ pub enum Error {
     PortableBackupTooLarge,
     #[error("write a library backup of data the backup format cannot hold")]
     PortableBackupUnwritable,
+    #[error("seal a library backup whose key needs more memory than this device gives")]
+    PortableBackupNeedsMoreMemory,
     #[error("use the default library profile for portable backup")]
     PortableBackupProfile,
     #[error("close the reader before restoring the library backup")]
