@@ -44,14 +44,14 @@ const MEMORY_UNITS: [(&str, u128); 6] = [
 const RUNS_VARIABLE: &str = "OMNILEAF_VISUAL_RUNS";
 const CONFIG_PROJECTS_SEPARATOR: char = ':';
 const PROJECTS_SEPARATOR: &str = ",";
-const INSTALL: &str = "mkdir -p \"$HOME/bin\" && corepack enable --install-directory \"$HOME/bin\" && export PATH=\"$HOME/bin:$PATH\" && echo \"Node $(node --version)\" && pnpm install --frozen-lockfile";
+/// Node 26 in the Playwright image no longer includes Corepack.
+const WITH_PINNED_PNPM: &str = r#"npm exec --yes --package "$(node -p 'require("./package.json").packageManager')" -- sh -c "$@""#;
+const INSTALL: &str = r#"echo "Node $(node --version)" && pnpm install --frozen-lockfile --store-dir node_modules/.pnpm-store"#;
 const RUN_EACH_CONFIG: &str = "status=0 && for run in $OMNILEAF_VISUAL_RUNS; do config=${run%%:*}; projects=; if [ \"$config\" != \"$run\" ]; then projects=$(printf -- '--project=%s ' $(printf '%s' \"${run#*:}\" | tr , ' ')); fi; pnpm --dir app exec playwright test --config \"$config\" $projects \"$@\" || status=$?; done; exit $status";
 const SCRIPT_NAME: &str = "visual";
-const CONTAINER_ENVIRONMENT: [(&str, &str); 4] = [
+const CONTAINER_ENVIRONMENT: [(&str, &str); 2] = [
     ("HOME", CONTAINER_HOME),
-    ("COREPACK_ENABLE_DOWNLOAD_PROMPT", "0"),
     ("npm_config_update_notifier", "false"),
-    ("npm_config_store_dir", "/omnileaf/node_modules/.pnpm-store"),
 ];
 
 #[derive(Debug, PartialEq, Eq)]
@@ -491,6 +491,8 @@ impl Run<'_> {
             [
                 "sh",
                 "-c",
+                WITH_PINNED_PNPM,
+                SCRIPT_NAME,
                 &format!("{INSTALL} && {RUN_EACH_CONFIG}"),
                 SCRIPT_NAME,
             ]
@@ -1142,11 +1144,7 @@ mod tests {
         let args = args_of(|_| {});
 
         assert_eq!(
-            command_after_image(&args)
-                .iter()
-                .skip_while(|arg| *arg != SCRIPT_NAME)
-                .nth(1)
-                .map(String::as_str),
+            command_after_image(&args).last().map(String::as_str),
             Some("--workers=4")
         );
     }
