@@ -148,7 +148,7 @@ pub use library::{
 };
 pub use library_backup::{
     BackupFolder, BackupFolderKind, BackupHeader, BackupMaking, BackupPassword, BackupRefusal,
-    LibraryBackup, LibraryBackupPreview,
+    BackupSaveFailure, LibraryBackup, LibraryBackupPreview,
 };
 pub use library_book::{
     BookCursor, BookFileState, BookId, BookReading, BooksShown, ClearedBookmarks, ReadMark,
