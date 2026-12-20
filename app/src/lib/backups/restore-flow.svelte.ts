@@ -151,7 +151,7 @@ export class RestoreFlow {
         return;
       case "expired":
         this.step = IDLE;
-        this.#failed();
+        this.#warn(m.backups_choose_again());
         return;
       default:
         assertNever(answer);
@@ -211,9 +211,12 @@ export class RestoreFlow {
         return;
       case "safetyCopyNotKept":
         this.#letGo(handle);
-        this.#failed();
+        this.#failed(m.backups_copy_not_kept());
         return;
       case "expired":
+        this.step = IDLE;
+        this.#warn(m.backups_choose_again());
+        return;
       case "failed":
         this.step = IDLE;
         this.#failed();
@@ -255,10 +258,10 @@ export class RestoreFlow {
     this.notices().show(failureNotice(title, MAY_LAPSE));
   }
 
-  #failed(): void {
+  #failed(title: string = m.backups_restore_failed()): void {
     const source = this.#source;
     this.notices().show({
-      ...failureNotice(m.backups_restore_failed()),
+      ...failureNotice(title),
       action: {
         label: m.backups_try_again(),
         run: () => {

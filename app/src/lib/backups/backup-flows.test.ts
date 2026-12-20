@@ -196,6 +196,42 @@ test("tells a restore that failed or found a book open, and offers to try again 
   );
 });
 
+test("says a copy of the library couldn't be kept first, and offers to try again", async () => {
+  const { flow, said } = restoreFlow({ restore: "notkept" });
+  await flow.choose({ kind: "file" });
+  await flow.confirm();
+
+  expect(flow.step.kind).toBe("idle");
+  expect(said.shown[0]).toMatchObject({
+    title: "Couldn’t keep a copy of your library first. Nothing changed.",
+    action: { label: "Try again" },
+  });
+});
+
+test("asks for the backup again once the one chosen is no longer held", async () => {
+  const commands = sample();
+  const said = heard();
+  const flow = new RestoreFlow(
+    commands,
+    () => said.notices,
+    () => Promise.resolve(),
+    () => true,
+  );
+  await flow.choose({ kind: "file" });
+  if (flow.step.kind === "preview") {
+    await commands.discardChosenBackup(flow.step.handle);
+  }
+
+  await flow.confirm();
+
+  expect(flow.step.kind).toBe("idle");
+  expect(said.shown).toHaveLength(1);
+  expect(said.shown[0]?.title).toBe(
+    "Couldn’t restore. Choose the backup again.",
+  );
+  expect(said.shown[0]?.action).toBeUndefined();
+});
+
 test("lets go of the chosen backup on Cancel", async () => {
   const commands = sample();
   const discard = vi.spyOn(commands, "discardChosenBackup");

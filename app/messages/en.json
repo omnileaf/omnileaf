@@ -3808,6 +3808,8 @@
   "backups_restore_undone": "Restore undone",
   "backups_undo_failed": "Couldn’t undo. Your earlier library is in Recent as Before restoring.",
   "backups_restore_failed": "Couldn’t restore. Nothing changed.",
+  "backups_choose_again": "Couldn’t restore. Choose the backup again.",
+  "backups_copy_not_kept": "Couldn’t keep a copy of your library first. Nothing changed.",
   "backups_book_open": "Close the book you’re reading, then restore.",
   "backups_link_title": "Link your folders to bring the books back",
   "backups_link_body": "Progress returns as each book is found.",
