@@ -39,6 +39,14 @@
   --native-ease-effects: linear(0, 0.016 2%, 0.08 5%, 0.26, 0.45, 0.605, 0.726, 0.815 33%, 0.89, 0.935 47%, 0.972 58%, 0.996, 1);
   --native-ease-emphasized-decelerate: cubic-bezier(0.05, 0.7, 0.1, 1);
   --native-ease-emphasized-accelerate: cubic-bezier(0.3, 0, 0.8, 0.15);
+  --native-duration-pulse: 2s;
+  --native-ease-pulse: cubic-bezier(0.4, 0, 0.6, 1);
+  --native-ease-in-out: ease-in-out;
+  --native-ease-steady: linear;
+  --native-delay-ready-check: 300ms;
+  --native-delay-ready-leaf: 600ms;
+  --native-delay-ready-shelf: 300ms;
+  --native-delay-ready-shelf-step: 60ms;
   --native-color-glass: var(--card);
   --native-blur-glass: 0px;
   --native-shadow-shadow-glass: none;
