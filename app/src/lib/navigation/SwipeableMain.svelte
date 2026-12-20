@@ -21,6 +21,7 @@
   import { WindowWidth } from "#lib/page/breakpoints.ts";
   import type { SystemMotion } from "#lib/page/display-modes.ts";
   import { watchScrolled } from "#lib/page/scrolled.ts";
+  import { TOP_BAR_FADE } from "#lib/page/top-bar.ts";
 
   import AndroidBackLayers from "./AndroidBackLayers.svelte";
   import { depth } from "./android-back";
@@ -351,7 +352,8 @@
       aria-hidden="true"
       data-status-bar-surface
       class={[
-        "sticky -inset-bs-page-top z-series-bar -ms-gutter -me-page-end -mbs-page-top mbe-title-gap shrink-0 block-safe-top motion-safe:transition-colors motion-safe:duration-fade max-medium:-ms-page-start",
+        "sticky -inset-bs-page-top z-series-bar -ms-gutter -me-page-end -mbs-page-top mbe-title-gap shrink-0 block-safe-top max-medium:-ms-page-start",
+        TOP_BAR_FADE.colors,
         isScrolled ? "bg-background" : "bg-transparent",
         "over-hero:bg-transparent",
       ]}
