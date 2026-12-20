@@ -364,6 +364,21 @@ impl Library {
     where
         Kept: Future<Output = Result<K, E>>,
     {
+        self.restore_backup_keeping_sessions(backup, making, None, keep)
+            .await
+    }
+
+    /// Restores as `restore_backup_keeping` does, its safety copy keeping only the newest `most_sessions` sessions when given, fewer than the format allows.
+    pub(crate) async fn restore_backup_keeping_sessions<K, E, Kept>(
+        &self,
+        backup: crate::LibraryBackup,
+        making: crate::BackupMaking,
+        most_sessions: Option<usize>,
+        keep: impl FnOnce(Vec<u8>) -> Kept,
+    ) -> Result<crate::Restored<K>, crate::RestoreRefused<K, E>>
+    where
+        Kept: Future<Output = Result<K, E>>,
+    {
         use crate::RestoreRefused as Refused;
         if let Err(error) = self.reading.save_now().await {
             return Err(Refused::NotExported(error, Box::new(backup)));
@@ -378,7 +393,7 @@ impl Library {
             return Err(Refused::BookOpen(Box::new(backup)));
         }
         let (safety_copy, history_left_out) =
-            match self.store.export_backup(making, Vec::new()).await {
+            match self.export_safety_copy(making, most_sessions).await {
                 Ok(exported) => (exported.out, exported.history_left_out),
                 Err(error) => return Err(Refused::NotExported(error.into(), Box::new(backup))),
             };
@@ -409,6 +424,21 @@ impl Library {
             folders,
             history_left_out,
         })
+    }
+
+    async fn export_safety_copy(
+        &self,
+        making: crate::BackupMaking,
+        most_sessions: Option<usize>,
+    ) -> Result<crate::ExportedBackup<Vec<u8>>, omnileaf_db::Error> {
+        match most_sessions {
+            Some(most) => {
+                self.store
+                    .export_backup_keeping_sessions(making, Vec::new(), most)
+                    .await
+            }
+            None => self.store.export_backup(making, Vec::new()).await,
+        }
     }
 
     /// Writes a copy of the library for the person to keep, sealed when a password is given, and reads it back whole with that password, so a copy that would not restore is never handed on.

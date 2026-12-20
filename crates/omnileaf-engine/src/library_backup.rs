@@ -344,6 +344,54 @@ mod tests {
         assert!(unwritable(b"not a backup"));
     }
 
+    #[tokio::test]
+    async fn a_restore_tells_how_much_history_its_safety_copy_left_out() {
+        let folder = omnileaf_testkit::ScratchFolder::new("restore-history-left-out");
+        let library = crate::Library::open(folder.path().to_path_buf(), crate::SystemClock)
+            .await
+            .unwrap();
+        let making = BackupMaking {
+            app_version: "0.1.0".into(),
+            device: "Sample Phone".into(),
+            made_at_ms: 1,
+            utc_offset_minutes: 0,
+            tells_counts: true,
+        };
+        let earlier = library
+            .export_backup(making.clone(), Vec::new())
+            .await
+            .unwrap()
+            .out;
+        rusqlite::Connection::open(folder.path().join(crate::library::DATABASE_FILE))
+            .unwrap()
+            .execute_batch(
+                "INSERT INTO reading_session
+                    (book_id, started_at_ms, ended_at_ms, utc_offset_minutes, page, page_count)
+                VALUES (x'0190a3e4000080008000000000000001', 1000, 2000, 0, 0, 5),
+                    (x'0190a3e4000080008000000000000001', 3000, 4000, 0, 1, 5),
+                    (x'0190a3e4000080008000000000000001', 5000, 6000, 0, 2, 5)",
+            )
+            .unwrap();
+
+        let restored = library
+            .restore_backup_keeping_sessions(
+                LibraryBackup::parse(&earlier).unwrap(),
+                making,
+                Some(2),
+                |copy| async move { Ok::<_, ()>(copy) },
+            )
+            .await
+            .unwrap();
+
+        assert_eq!(
+            restored.history_left_out,
+            Some(HistoryLeftOut {
+                sessions: 1,
+                kept_from_ms: Some(3000),
+            })
+        );
+    }
+
     #[test]
     fn a_written_backup_short_of_memory_or_past_the_budget_says_so_when_saved() {
         let saved = |error: Error| LibraryError::from(unread(&error)).backup_save_failure();

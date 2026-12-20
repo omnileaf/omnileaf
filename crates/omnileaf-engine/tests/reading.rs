@@ -1819,6 +1819,7 @@ async fn a_restore_says_whether_its_safety_copy_left_history_out() {
 }
 
 #[tokio::test]
+#[ignore = "seeds two million sessions to cross the format's own limit, over a minute in debug; run with --ignored"]
 async fn a_restore_says_how_much_history_its_safety_copy_left_out() {
     use omnileaf_engine::LibraryBackup;
 

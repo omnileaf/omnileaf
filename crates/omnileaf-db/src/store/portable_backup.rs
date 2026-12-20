@@ -206,6 +206,23 @@ impl Store {
         .await
     }
 
+    /// Writes as `export_backup` does, keeping only the newest `most_sessions` sessions where that is fewer than the format allows, so leaving history out can be shown without a library of two million sessions.
+    pub async fn export_backup_keeping_sessions<W: Write + Send + 'static>(
+        &self,
+        making: BackupMaking,
+        out: W,
+        most_sessions: usize,
+    ) -> Result<ExportedBackup<W>, Error> {
+        let limits = ExportLimits {
+            most_sessions: most_sessions.min(FORMAT_LIMITS.most_sessions),
+            budget: FORMAT_LIMITS.budget,
+        };
+        self.export_with(making, out, limits, |data, header, out, budget| {
+            v2::write_within(data, header, out, budget).map(drop)
+        })
+        .await
+    }
+
     /// Writes as `export_backup` does, leaving out the oldest sessions past the format's session limit or its decompressed budget instead of refusing the library.
     async fn export_with<W: Write + Send + 'static>(
         &self,
