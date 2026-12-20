@@ -276,6 +276,10 @@ pub(super) struct Sealer<W: Write> {
     prefix: [u8; NONCE_PREFIX_BYTES],
     counter: u32,
     chunk: Zeroizing<Vec<u8>>,
+    /// Set before each chunk's first fallible step and cleared only once it is written, so a failure refuses every later write and no nonce seals twice.
+    has_failed: bool,
+    #[cfg(test)]
+    nonces: Vec<[u8; NONCE_LEN]>,
 }
 
 impl<W: Write> Sealer<W> {
@@ -286,41 +290,59 @@ impl<W: Write> Sealer<W> {
             prefix: header.nonce_prefix,
             counter: 0,
             chunk: Zeroizing::new(Vec::with_capacity(SEALED_CHUNK_BYTES)),
+            has_failed: false,
+            #[cfg(test)]
+            nonces: Vec::new(),
         }
     }
 
+    /// Spends the chunk's nonce and takes its bytes out before anything can fail, so a chunk is encrypted once and its ciphertext never sealed again.
     fn seal(&mut self, is_last: bool) -> io::Result<()> {
+        if self.has_failed {
+            return Err(failed_before());
+        }
+        self.has_failed = true;
         if self.counter >= MOST_CHUNKS {
             return Err(io::ErrorKind::FileTooLarge.into());
         }
+        let nonce = chunk_nonce(self.prefix, self.counter, is_last);
+        self.counter += 1;
+        #[cfg(test)]
+        self.nonces.push(*nonce.as_ref());
+        let mut sealing = std::mem::replace(&mut self.chunk, Zeroizing::new(Vec::new()));
         let tag = self
             .key
-            .seal_in_place_separate_tag(
-                chunk_nonce(self.prefix, self.counter, is_last),
-                Aad::empty(),
-                &mut self.chunk,
-            )
+            .seal_in_place_separate_tag(nonce, Aad::empty(), &mut sealing)
             .map_err(|_| io::Error::other("sealing a chunk failed"))?;
-        self.out.write_all(&self.chunk)?;
+        self.out.write_all(&sealing)?;
         self.out.write_all(tag.as_ref())?;
-        self.chunk.clear();
-        self.counter += 1;
+        sealing.clear();
+        self.chunk = sealing;
+        self.has_failed = false;
         Ok(())
     }
 
     /// Seals the last chunk, which is never empty since a zstd frame never is.
     pub(super) fn finish(mut self) -> io::Result<W> {
+        self.seal_last()?;
+        Ok(self.out)
+    }
+
+    fn seal_last(&mut self) -> io::Result<()> {
         if self.chunk.is_empty() {
             return Err(io::ErrorKind::UnexpectedEof.into());
         }
         self.seal(true)?;
-        self.out.flush()?;
-        Ok(self.out)
+        self.has_failed = true;
+        self.out.flush()
     }
 }
 
 impl<W: Write> Write for Sealer<W> {
     fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+        if self.has_failed {
+            return Err(failed_before());
+        }
         if bytes.is_empty() {
             return Ok(0);
         }
@@ -349,6 +371,7 @@ pub(super) struct Opener<R: Read> {
     at: usize,
     opened: usize,
     is_finished: bool,
+    has_failed: bool,
 }
 
 impl<R: Read> Opener<R> {
@@ -363,10 +386,16 @@ impl<R: Read> Opener<R> {
             at: 0,
             opened: 0,
             is_finished: false,
+            has_failed: false,
         }
     }
 
+    /// Opens the next chunk, refusing every read after a failure so no chunk is ever opened from a stream left part-read.
     fn open_next(&mut self) -> io::Result<()> {
+        if self.has_failed {
+            return Err(failed_before());
+        }
+        self.has_failed = true;
         self.sealed.clear();
         self.sealed.extend(self.ahead.take());
         let carried = self.sealed.len();
@@ -400,6 +429,7 @@ impl<R: Read> Opener<R> {
         self.at = 0;
         self.opened = opened;
         self.is_finished = is_last;
+        self.has_failed = false;
         Ok(())
     }
 
@@ -444,6 +474,10 @@ fn read_some(source: &mut impl Read, buffer: &mut [u8]) -> io::Result<usize> {
             read => return read,
         }
     }
+}
+
+fn failed_before() -> io::Error {
+    io::Error::other("an earlier part of the sealed stream failed")
 }
 
 fn damaged() -> io::Error {
@@ -791,6 +825,124 @@ mod tests {
             seal(most + 1).unwrap_err().kind(),
             io::ErrorKind::FileTooLarge
         );
+    }
+
+    /// A sink that fails the write calls a test names, with the kind it names, and takes every other.
+    struct FlakyWriter {
+        written: Vec<u8>,
+        calls: usize,
+        failures: Vec<(usize, io::ErrorKind)>,
+    }
+
+    impl Write for FlakyWriter {
+        fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+            let call = self.calls;
+            self.calls += 1;
+            if let Some((_, kind)) = self.failures.iter().find(|(at, _)| *at == call) {
+                return Err((*kind).into());
+            }
+            self.written.extend_from_slice(bytes);
+            Ok(bytes.len())
+        }
+
+        fn flush(&mut self) -> io::Result<()> {
+            Ok(())
+        }
+    }
+
+    /// Writes as a caller that retries every failed call a few times might, then seals the last chunk the same way.
+    fn seal_retrying(sealer: &mut Sealer<FlakyWriter>, plain: &[u8]) {
+        for piece in plain.chunks(7_000) {
+            let mut left = piece;
+            let mut tries = 0;
+            while !left.is_empty() && tries < 4 {
+                match sealer.write(left) {
+                    Ok(taken) => left = &left[taken..],
+                    Err(_) => tries += 1,
+                }
+            }
+        }
+        for _ in 0..4 {
+            if sealer.seal_last().is_ok() {
+                break;
+            }
+        }
+    }
+
+    fn holds_any_of(written: &[u8], plain: &[u8]) -> bool {
+        plain
+            .chunks(CHUNK_BYTES)
+            .map(|chunk| &chunk[..chunk.len().min(24)])
+            .any(|needle| written.windows(needle.len()).any(|window| window == needle))
+    }
+
+    fn random_plain(length: usize, seed: u64) -> Vec<u8> {
+        let mut state = seed | 1;
+        (0..length)
+            .map(|_| {
+                state ^= state << 13;
+                state ^= state >> 7;
+                state ^= state << 17;
+                state.to_le_bytes()[0]
+            })
+            .collect()
+    }
+
+    #[test]
+    fn a_failed_write_never_seals_a_chunk_twice_or_writes_plaintext() {
+        let plain = random_plain(3 * CHUNK_BYTES + 500, 7);
+        for kind in [io::ErrorKind::Interrupted, io::ErrorKind::Other] {
+            for failing_call in 0..8 {
+                let out = FlakyWriter {
+                    written: Vec::new(),
+                    calls: 0,
+                    failures: vec![(failing_call, kind)],
+                };
+                let mut sealer = Sealer::new(out, &header(), keys());
+
+                seal_retrying(&mut sealer, &plain);
+
+                let mut nonces = sealer.nonces.clone();
+                nonces.sort_unstable();
+                nonces.dedup();
+                assert_eq!(
+                    nonces.len(),
+                    sealer.nonces.len(),
+                    "{kind:?} at {failing_call}"
+                );
+                assert!(
+                    !holds_any_of(&sealer.out.written, &plain),
+                    "{kind:?} at {failing_call}"
+                );
+            }
+        }
+    }
+
+    proptest::proptest! {
+        #![proptest_config(proptest::prelude::ProptestConfig::with_cases(48))]
+        #[test]
+        fn no_nonce_is_used_twice_whatever_writes_fail(
+            length in 1..(3 * CHUNK_BYTES + 100),
+            seed: u64,
+            failures in proptest::collection::vec((0..40_usize, 0..3_u8), 0..6),
+        ) {
+            let plain = random_plain(length, seed);
+            let kinds = [io::ErrorKind::Interrupted, io::ErrorKind::Other, io::ErrorKind::WouldBlock];
+            let out = FlakyWriter {
+                written: Vec::new(),
+                calls: 0,
+                failures: failures.iter().map(|(at, kind)| (*at, kinds[usize::from(*kind)])).collect(),
+            };
+            let mut sealer = Sealer::new(out, &header(), keys());
+
+            seal_retrying(&mut sealer, &plain);
+
+            let mut nonces = sealer.nonces.clone();
+            nonces.sort_unstable();
+            nonces.dedup();
+            proptest::prop_assert_eq!(nonces.len(), sealer.nonces.len());
+            proptest::prop_assert!(!holds_any_of(&sealer.out.written, &plain));
+        }
     }
 
     #[test]

@@ -660,6 +660,26 @@ pub(super) mod test_sealing {
         .unwrap()
     }
 
+    /// Seals into any writer with the cheapest derivation and a counting salt and prefix, so a test can make the writer fail.
+    pub(in super::super) fn sealed_into<W: std::io::Write>(
+        data: &LibraryData,
+        header: &BackupHeader,
+        password: &BackupPassword,
+        out: W,
+    ) -> Result<W, Error> {
+        write_sealed_with(
+            data,
+            header,
+            password,
+            out,
+            &Sealing {
+                derivation: CHEAP,
+                random: &FixedRandomness::starting_at(1),
+                budget: super::MOST_DECOMPRESSED_BYTES,
+            },
+        )
+    }
+
     pub(in super::super) fn clear_header(file: &[u8]) -> SealedHeader {
         SealedHeader::read(&mut &file[MAGIC.len() + 3..]).unwrap()
     }

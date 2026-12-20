@@ -12,7 +12,7 @@ use super::{
         BackupHeader,
         test_sealing::{
             CHEAP, CLEAR_BYTES, KeyDerivation, clear_header, keys_of, opened_frame, password,
-            read_with_keys, sealed_file,
+            read_with_keys, sealed_file, sealed_into,
         },
         test_stream,
     },
@@ -412,4 +412,81 @@ fn sealing_and_opening_ten_thousand_books() {
 #[ignore = "measures sealing a 100,000-book library; run alone in release"]
 fn sealing_and_opening_a_hundred_thousand_books() {
     measure_sealing(10_000);
+}
+
+/// A file that fails one write call with the kind a test names and takes every other.
+struct FailingOnce {
+    written: Vec<u8>,
+    calls: usize,
+    failing_call: usize,
+    kind: std::io::ErrorKind,
+}
+
+impl std::io::Write for FailingOnce {
+    fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+        let call = self.calls;
+        self.calls += 1;
+        if call == self.failing_call {
+            return Err(self.kind.into());
+        }
+        self.written.extend_from_slice(bytes);
+        Ok(bytes.len())
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
+#[test]
+fn a_write_that_fails_leaves_no_plaintext_and_an_interrupted_one_is_retried_whole() {
+    let data = invented_library(1_000);
+    let header = header_of(&data);
+    let password = password("sample password");
+    let whole = sealed_into(&data, &header, &password, Vec::new()).unwrap();
+    let frame = opened_frame(&whole, &password);
+    let calls = {
+        let mut counting = FailingOnce {
+            written: Vec::new(),
+            calls: 0,
+            failing_call: usize::MAX,
+            kind: std::io::ErrorKind::Other,
+        };
+        sealed_into(&data, &header, &password, &mut counting).unwrap();
+        counting.calls
+    };
+    let needles: Vec<&[u8]> = frame.chunks(64 * 1024).map(|chunk| &chunk[..24]).collect();
+
+    for failing_call in 0..calls {
+        let mut interrupted = FailingOnce {
+            written: Vec::new(),
+            calls: 0,
+            failing_call,
+            kind: std::io::ErrorKind::Interrupted,
+        };
+        sealed_into(&data, &header, &password, &mut interrupted).unwrap();
+        assert_eq!(interrupted.written, whole, "interrupted at {failing_call}");
+        let mut failed = FailingOnce {
+            written: Vec::new(),
+            calls: 0,
+            failing_call,
+            kind: std::io::ErrorKind::Other,
+        };
+        assert!(
+            matches!(
+                sealed_into(&data, &header, &password, &mut failed),
+                Err(Error::BackupWrite(_))
+            ),
+            "failed at {failing_call}"
+        );
+        for needle in &needles {
+            assert!(
+                !failed
+                    .written
+                    .windows(needle.len())
+                    .any(|window| window == *needle),
+                "plaintext after a failure at {failing_call}"
+            );
+        }
+    }
 }
