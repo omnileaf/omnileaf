@@ -703,7 +703,6 @@ impl<'a> Placing<'a> {
         let was_its_book_s_content = own.is_some_and(|own| {
             (holds_version_one_alone
                 && own.book == v1
-                && own.settled_digest.is_some()
                 && own.settled_digest == group.known_content())
                 || own.was_settled_as_its_book_s_content(self.fingerprint, v1)
         });
