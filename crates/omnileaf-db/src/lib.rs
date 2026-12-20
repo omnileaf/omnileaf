@@ -19,6 +19,7 @@ pub mod library_copy;
 pub mod library_listing;
 pub mod library_tabs;
 pub mod library_view;
+pub mod limits;
 mod migration;
 mod reading_order;
 pub mod reading_speed;

@@ -201,6 +201,49 @@ function tappableTimes(menu: Locator): Promise<(number | null)[]> {
   }, REVEAL_STEP_MS);
 }
 
+/** Holds the reveal of the menu or list `item` sits in at the first moment the top of the item shows, and says whether its middle shows yet. */
+function holdRevealAtTopOf(item: Locator): Promise<boolean> {
+  return item.evaluate((element, stepMs) => {
+    const menu = element.closest("[role=menu], [role=listbox]");
+    const reveal = menu
+      ?.getAnimations()
+      .find(
+        (animation) =>
+          animation instanceof CSSAnimation &&
+          animation.animationName === "menu-reveal",
+      );
+    const duration = Number(reveal?.effect?.getComputedTiming().duration);
+    if (menu === null || reveal === undefined || !Number.isFinite(duration)) {
+      throw new Error("the menu is not being uncovered");
+    }
+    reveal.pause();
+    const isShownAt = (y: number): boolean => {
+      const box = element.getBoundingClientRect();
+      const hit = document.elementFromPoint(box.left + box.width / 2, y);
+      return hit !== null && element.contains(hit);
+    };
+    for (let ms = 0; ms <= duration; ms += stepMs) {
+      reveal.currentTime = ms;
+      getComputedStyle(menu).getPropertyValue("clip-path");
+      const box = element.getBoundingClientRect();
+      if (isShownAt(box.top + 1)) {
+        return isShownAt(box.top + box.height / 2);
+      }
+    }
+    throw new Error("the reveal never showed the item");
+  }, REVEAL_STEP_MS);
+}
+
+async function tapWithFinger(page: Page, target: Locator): Promise<void> {
+  const { x, y, width, height } = await boxOf(target);
+  const finger = await devToolsFinger(
+    page,
+    { x: x + width / 2, y: y + height / 2 },
+    { steps: 1 },
+  );
+  await finger.release();
+}
+
 async function slowReveals(page: Page): Promise<void> {
   await page.addStyleTag({
     content: `:root, :root * { --native-duration-flyout: ${String(HELD_GROWTH_MS)}ms !important; }`,
@@ -441,6 +484,48 @@ test.describe(
         ).toBeLessThanOrEqual(LAST_ROLE_TAPPABLE_MS);
       });
 
+      test("acts on an item a finger taps as soon as the reveal shows it, the menu opened with a finger too", async ({
+        page,
+      }) => {
+        await openSeries(page);
+        await tapWithFinger(
+          page,
+          page.getByRole("button", {
+            name: `More for ${SERIES_TITLE}`,
+            exact: true,
+          }),
+        );
+        const edit = page.getByRole("menuitem", { name: "Edit details" });
+        const isMiddleShown = await holdRevealAtTopOf(edit);
+
+        await tapWithFinger(page, edit);
+
+        expect(isMiddleShown).toBe(false);
+        await expect(
+          page.getByRole("textbox", { name: "Title" }),
+        ).toBeVisible();
+      });
+
+      test("chooses the role a finger taps as soon as the Role menu's reveal shows it, the menu opened with a finger too", async ({
+        page,
+      }) => {
+        await openSeries(page);
+        await openMenu(page);
+        await page.getByRole("menuitem", { name: "Edit details" }).click();
+        await page.getByRole("button", { name: "Add a person" }).click();
+        const role = page.getByRole("combobox", { name: "Role" });
+        await tapWithFinger(page, role);
+        const last = page.getByRole("option").last();
+        const lastRole = (await last.textContent())?.trim() ?? "";
+        const isMiddleShown = await holdRevealAtTopOf(last);
+
+        await tapWithFinger(page, last);
+
+        expect(isMiddleShown).toBe(false);
+        await expect(page.getByRole("listbox")).toHaveCount(0);
+        await expect(role).toContainText(lastRole);
+      });
+
       test("fades a tooltip in over fast effects", async ({ page }) => {
         await openSeries(page);
 
@@ -518,6 +603,34 @@ test.describe(
           property: "opacity",
           ms: 500,
           easing: DECELERATE,
+        });
+      });
+
+      test("folds a confirm dialog back up over 150 ms on emphasized accelerate, its scrim keeping pace", async ({
+        page,
+      }) => {
+        await openSeries(page);
+        const dialog = await openDiscard(page);
+        await settle(dialog);
+        await forgetStarted(page);
+
+        await page.getByRole("button", { name: "Keep editing" }).click();
+
+        await expect(dialog).toHaveCount(0);
+        const folding = await startedOn(page, "alertdialog");
+        const scrims = await startedOn(page, "scrim");
+        expect(
+          folding.map(({ property, ms, easing }) => [property, ms, easing]),
+        ).toEqual([
+          ["clip-path", 150, ACCELERATE],
+          ["opacity", 150, ACCELERATE],
+          ["transform", 150, ACCELERATE],
+        ]);
+        expect(folding.at(-1)?.to).toBe("translateY(-22px) scaleY(0.9)");
+        expect(scrims.at(-1)).toMatchObject({
+          property: "opacity",
+          ms: 150,
+          easing: ACCELERATE,
         });
       });
 

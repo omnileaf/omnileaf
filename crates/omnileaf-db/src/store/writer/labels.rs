@@ -8,6 +8,7 @@ use crate::{
     Error,
     catalog::{personal_labels_of_series, stored_id::stored_id},
     library_tabs::forget_category_tab,
+    limits::{MAX_NAME_BYTES, cleaned_name},
     store::{
         key::{Key, LabelKey},
         personal_tag_version,
@@ -47,6 +48,7 @@ impl Writer<'_> {
 
     #[tracing::instrument(skip_all, fields(name))]
     pub fn create_category(&mut self, name: &str) -> Result<CategoryId, Error> {
+        let name = &label_name(name)?;
         if let Some(category) = self.category_named(name)? {
             return Ok(category);
         }
@@ -107,6 +109,7 @@ impl Writer<'_> {
         category: CategoryId,
         to: &str,
     ) -> Result<CategoryRename, Error> {
+        let to = &label_name(to)?;
         if self
             .category_named(to)?
             .is_some_and(|holder| holder != category)
@@ -119,6 +122,7 @@ impl Writer<'_> {
 
     #[tracing::instrument(skip_all, fields(name))]
     pub fn create_tag(&mut self, name: &str) -> Result<TagId, Error> {
+        let name = &label_name(name)?;
         if let Some(tag) = self.tag_named(name)? {
             return Ok(tag);
         }
@@ -183,6 +187,7 @@ impl Writer<'_> {
 
     #[tracing::instrument(skip_all, fields(%tag, to))]
     pub fn rename_tag(&mut self, tag: TagId, to: &str) -> Result<TagId, Error> {
+        let to = &label_name(to)?;
         match self.tag_named(to)? {
             Some(target) if target != tag => {
                 let members = self.members_of(SERIES_WITH_TAG, tag.as_bytes())?;
@@ -232,5 +237,16 @@ impl Writer<'_> {
 
     fn write_label(&mut self, key: LabelKey, value: &Value) -> Result<(), Error> {
         self.write(Key::Label(key), MergeClass::LastWriterWins, value)
+    }
+}
+
+fn label_name(name: &str) -> Result<String, Error> {
+    let cleaned = cleaned_name(name);
+    if cleaned.is_empty() {
+        Err(Error::NameEmpty)
+    } else if cleaned.len() > MAX_NAME_BYTES {
+        Err(Error::NameTooLong)
+    } else {
+        Ok(cleaned)
     }
 }

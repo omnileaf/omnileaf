@@ -6,7 +6,7 @@
 mod support;
 mod tree_of_folder;
 
-use std::time::Duration;
+use std::{fs, time::Duration};
 
 use omnileaf_engine::{
     AndroidTree, FileChanges, FileFate, Library, LibraryListing, RemovalTarget, RescanOutcome,
@@ -34,6 +34,12 @@ const ONE_PAGE_LIBRARY: GeneratedLibrary = GeneratedLibrary {
     pages_per_book: 1,
     ..LIBRARY
 };
+const DISTINCT_CONTENTS: GeneratedLibrary = GeneratedLibrary {
+    series: 148,
+    books_per_series: 1,
+    ..LIBRARY
+};
+const COPIES_BUDGET: Duration = Duration::from_secs(6);
 const OPEN_LATENCY: Duration = Duration::from_millis(5);
 const SLOW_OPENS_BUDGET: Duration = Duration::from_millis(2500);
 const GENERATED_TREE: &str = "content://documents.test/tree/primary%3ADocuments%2FGenerated";
@@ -236,5 +242,54 @@ async fn scans_1_000_books_with_5_ms_opens_within_2_5_s() {
         .await;
 
     eprintln!("{outcome}; {}", tree.open_costs());
+    assert!(outcome.is_within_budget(), "{outcome}");
+}
+
+/// Its books hold small stored PNG pages, so it times the work of telling copies apart, not decoding large compressed pages.
+#[tokio::test]
+#[expect(
+    clippy::print_stderr,
+    reason = "the gate logs the measured time so each platform's margin under the budget shows on every run"
+)]
+#[ignore = "a timing budget means something only in an optimised build, so the gate runs it on its own in release"]
+async fn scans_1_000_files_holding_148_different_books_within_6_s() {
+    let trial = SpeedTrial {
+        measured: "the first scan of 1,000 files holding 148 different books",
+        sampling: Sampling::Once,
+        budget: TimingBudget::from_env(COPIES_BUDGET),
+    };
+    let comics = ScratchFolder::new("copies-scan-speed-comics");
+    let originals = write_generated_library(comics.path(), DISTINCT_CONTENTS).unwrap();
+    let copies = BOOKS as usize - originals.len();
+    for (copy, original) in originals.iter().cycle().take(copies).enumerate() {
+        let path = comics
+            .path()
+            .join(GENERATED_LIBRARY_NAME)
+            .join(format!("Copies {:03}", copy / 10))
+            .join(format!("copy {copy:03}.cbz"));
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::copy(comics.path().join(original), path).unwrap();
+    }
+
+    let outcome = trial
+        .run(
+            async |pass| {
+                let home = ScratchFolder::new(&format!("copies-scan-speed-home-{pass}"));
+                let library = Library::open(home.path().to_path_buf(), FixedClock)
+                    .await
+                    .unwrap();
+                (library, home)
+            },
+            async |(library, _home)| {
+                let scan = library
+                    .add_folder(comics.path().join(GENERATED_LIBRARY_NAME))
+                    .await
+                    .unwrap();
+                assert_eq!(scan.books, DISTINCT_CONTENTS.books());
+            },
+        )
+        .await;
+
+    eprintln!("{outcome}");
     assert!(outcome.is_within_budget(), "{outcome}");
 }

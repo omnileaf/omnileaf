@@ -6,8 +6,14 @@ import "../../../../app.css";
 import type { Platform } from "#lib/ipc/bindings.ts";
 import { followCorePlatform } from "#lib/page/platform.ts";
 
+import { coverTileLook } from "#lib/library/cover-tile.ts";
+
 import { BUTTON_LOOKS } from "../button/looks.ts";
-import { followPressRipples } from "./press-ripple.ts";
+import {
+  followPressRipples,
+  RIPPLE_IN_PART,
+  RIPPLE_PART,
+} from "./press-ripple.ts";
 
 const PHONE = { width: 390, height: 844 };
 const TABLET = { width: 820, height: 1180 };
@@ -336,6 +342,7 @@ describe("on an Android phone", () => {
   for (const [state, attributes] of [
     ["disabled", { disabled: "" }],
     ["turned off", { "aria-disabled": "true" }],
+    ["marked turned off", { "data-disabled": "" }],
   ] as const) {
     test(`shows no ripple on a ${state} control`, async () => {
       const host = await showHost("android", PHONE, attributes);
@@ -491,4 +498,181 @@ describe("everywhere else", () => {
       expect(host.hasAttribute("data-ripple")).toBe(false);
     });
   }
+});
+
+const TILE = { width: 120, height: 180 };
+const TILE_FINGER = { x: 20, y: 30 };
+const PILL = { left: 12, top: 8, width: 56, height: 32 };
+const TAB = { width: 80, height: 64 };
+
+async function showCoverTile(
+  screen: { width: number; height: number } = PHONE,
+): Promise<HTMLElement> {
+  followCorePlatform("android");
+  await page.viewport(screen.width, screen.height);
+  const tile = document.createElement("a");
+  tile.href = "#series";
+  tile.className = `${coverTileLook("android").link} block text-foreground`;
+  tile.style.inlineSize = `${String(TILE.width)}px`;
+  tile.style.blockSize = `${String(TILE.height)}px`;
+  const picture = document.createElement("span");
+  picture.className = "absolute inset-none bg-chip";
+  tile.append(picture);
+  document.body.append(tile);
+  return tile;
+}
+
+function afterLayer(tile: HTMLElement): CSSStyleDeclaration {
+  return getComputedStyle(tile, "::after");
+}
+
+describe("on an Android phone's cover tile, whose pressed layer lies over the picture", () => {
+  test("spreads the ripple on the pressed layer from the finger", async () => {
+    const tile = await showCoverTile();
+    const layer = afterLayer(tile);
+    const left = Number.parseFloat(layer.left);
+    const top = Number.parseFloat(layer.top);
+
+    pointer(tile.firstElementChild ?? tile, "pointerdown", TILE_FINGER);
+
+    const spread = animationNamed(tile, "ripple-spread");
+    expect(
+      spread.effect instanceof KeyframeEffect && spread.effect.pseudoElement,
+    ).toBe("::after");
+    expect(getComputedStyle(tile).getPropertyValue("--ripple-x")).toBe(
+      `${String(TILE_FINGER.x - left)}px`,
+    );
+    expect(getComputedStyle(tile).getPropertyValue("--ripple-y")).toBe(
+      `${String(TILE_FINGER.y - top)}px`,
+    );
+    expect(afterLayer(tile).backgroundImage).toContain("radial-gradient");
+    expect(drawsRipple(tile)).toBe(false);
+  });
+
+  test("starts a picked tile's ripple under the finger though its layer reaches further below than above", async () => {
+    const tile = await showCoverTile();
+    tile.setAttribute("aria-checked", "true");
+    tile.style.setProperty("--picked-room", "12px");
+    const layer = afterLayer(tile);
+    const left = Number.parseFloat(layer.left);
+    const top = Number.parseFloat(layer.top);
+
+    pointer(tile, "pointerdown", TILE_FINGER);
+
+    expect(top).not.toBe(Number.parseFloat(layer.bottom));
+    expect(getComputedStyle(tile).getPropertyValue("--ripple-x")).toBe(
+      `${String(TILE_FINGER.x - left)}px`,
+    );
+    expect(getComputedStyle(tile).getPropertyValue("--ripple-y")).toBe(
+      `${String(TILE_FINGER.y - top)}px`,
+    );
+  });
+
+  test("lets the ripple go once the press becomes a scroll", async () => {
+    const tile = await showCoverTile();
+    pointer(tile, "pointerdown", TILE_FINGER);
+
+    pointer(tile, "pointermove", {
+      x: TILE_FINGER.x,
+      y: TILE_FINGER.y + PAST_SLOP_PX,
+    });
+
+    expect(tile.dataset.ripple).toBe("fading");
+  });
+
+  test("shows no ripple on an Android tablet's tile", async () => {
+    const tile = await showCoverTile(TABLET);
+
+    pointer(tile, "pointerdown", TILE_FINGER);
+
+    expect(rippleAnimations(tile)).toEqual([]);
+    expect(tile.hasAttribute("data-ripple")).toBe(false);
+  });
+});
+
+async function showTab(
+  screen: { width: number; height: number } = PHONE,
+): Promise<{ tab: HTMLElement; pill: HTMLElement }> {
+  followCorePlatform("android");
+  await page.viewport(screen.width, screen.height);
+  const tab = document.createElement("a");
+  tab.href = "#history";
+  tab.className = `${RIPPLE_IN_PART} relative block text-foreground`;
+  tab.style.inlineSize = `${String(TAB.width)}px`;
+  tab.style.blockSize = `${String(TAB.height)}px`;
+  const pill = document.createElement("span");
+  pill.setAttribute(RIPPLE_PART, "");
+  pill.className = "absolute rounded-full";
+  pill.style.left = `${String(PILL.left)}px`;
+  pill.style.top = `${String(PILL.top)}px`;
+  pill.style.inlineSize = `${String(PILL.width)}px`;
+  pill.style.blockSize = `${String(PILL.height)}px`;
+  const label = document.createElement("span");
+  label.textContent = "History";
+  label.className = "absolute inset-x-none inset-be-none";
+  tab.append(pill, label);
+  document.body.append(tab);
+  return { tab, pill };
+}
+
+describe("on an Android phone's tab, which ripples inside its pill", () => {
+  test("ripples a tab whose tooltip is off", async () => {
+    const { tab } = await showTab();
+    tab.setAttribute("data-tooltip-trigger", "");
+    tab.setAttribute("data-disabled", "");
+
+    pointer(tab, "pointerdown", { x: 20, y: 12 });
+
+    expect(tab.dataset.ripple).toBe("spreading");
+  });
+
+  test("spreads the ripple over the pill from the finger, to the pill's farthest corner", async () => {
+    const { tab, pill } = await showTab();
+    const finger = { x: PILL.left + 10, y: PILL.top + 6 };
+
+    pointer(tab, "pointerdown", finger);
+
+    const spread = animationNamed(tab, "ripple-spread");
+    expect(getComputedStyle(pill).getPropertyValue("--ripple-x")).toBe("10px");
+    expect(getComputedStyle(pill).getPropertyValue("--ripple-y")).toBe("6px");
+    expect(getComputedStyle(pill, "::after").backgroundImage).toContain(
+      "radial-gradient",
+    );
+    expect(getComputedStyle(pill).backgroundImage).toBe("none");
+    expect(drawsRipple(tab)).toBe(false);
+    expect(
+      Number.parseFloat(valueAt(pill, spread, SPREAD_MS, "--ripple-radius")),
+    ).toBeCloseTo(Math.hypot(PILL.width - 10, PILL.height - 6), 1);
+  });
+
+  test("starts a press on the label from where the finger is, outside the pill", async () => {
+    const { tab, pill } = await showTab();
+    const label = tab.lastElementChild ?? tab;
+
+    pointer(label, "pointerdown", { x: 4, y: 6 });
+
+    const box = label.getBoundingClientRect();
+    const tabBox = tab.getBoundingClientRect();
+    expect(getComputedStyle(pill).getPropertyValue("--ripple-y")).toBe(
+      `${String(box.top - tabBox.top + 6 - PILL.top)}px`,
+    );
+  });
+
+  test("lets the tab's ripple go once the press becomes a swipe", async () => {
+    const { tab } = await showTab();
+    pointer(tab, "pointerdown", { x: 20, y: 12 });
+
+    pointer(tab, "pointermove", { x: 20 + PAST_SLOP_PX, y: 12 });
+
+    expect(tab.dataset.ripple).toBe("fading");
+  });
+
+  test("shows no ripple on an Android tablet's tab", async () => {
+    const { tab, pill } = await showTab(TABLET);
+
+    pointer(tab, "pointerdown", { x: 20, y: 12 });
+
+    expect(rippleAnimations(tab)).toEqual([]);
+    expect(getComputedStyle(pill, "::after").backgroundImage).toBe("none");
+  });
 });

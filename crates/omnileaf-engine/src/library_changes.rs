@@ -65,6 +65,7 @@ pub fn changes_folder_count_visibility(changed: &Changed) -> bool {
             )
         }),
         Changed::TitleOrder => false,
+        Changed::Replaced => true,
     }
 }
 
@@ -79,6 +80,7 @@ fn heard_synced(changed: &Result<Changed, RecvError>) -> Heard {
     match changed {
         Ok(
             Changed::TitleOrder
+            | Changed::Replaced
             | Changed::Registers {
                 recounted: true, ..
             },
@@ -108,6 +110,15 @@ mod tests {
     use tokio::time::timeout;
 
     use super::*;
+
+    #[test]
+    fn shows_folder_counts_again_and_wakes_the_library_when_a_restore_replaces_everything() {
+        assert!(changes_folder_count_visibility(&Changed::Replaced));
+        assert!(matches!(
+            heard_synced(&Ok(Changed::Replaced)),
+            Heard::Change
+        ));
+    }
 
     #[test]
     fn leaves_folder_counts_alone_when_reading_changes_recount_projections() {

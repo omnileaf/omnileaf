@@ -74,3 +74,17 @@ test("moves a group in script only while it is on and the system does not ask fo
     false,
   ]);
 });
+
+test("says whether the system asks for less motion, whichever groups are on", () => {
+  const query = { current: false };
+  const setting = new AnimationsSetting(
+    memoryStore(),
+    new ReducedMotion(query),
+  );
+  setting.turn("reader", false);
+  const asked = [setting.isMotionReduced];
+  query.current = true;
+  asked.push(setting.isMotionReduced);
+
+  expect(asked).toEqual([false, true]);
+});

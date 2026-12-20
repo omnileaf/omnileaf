@@ -1,7 +1,11 @@
 use omnileaf_sync_proto::SeriesId;
 use rusqlite::{Connection, OptionalExtension};
 
-use crate::{Error, catalog::PersonRole};
+use crate::{
+    Error,
+    catalog::PersonRole,
+    limits::{MAX_LISTED_NAMES, MAX_NAME_BYTES, MAX_SUMMARY_BYTES, cleaned_name},
+};
 
 const LINE_BREAK: char = '\n';
 const ROLE_SEPARATOR: char = '\t';
@@ -29,7 +33,7 @@ pub struct EditedPerson {
 }
 
 impl SeriesEdits {
-    /// A name or tag with a line break or tab is written with a space, because the registers keep lists as lines.
+    /// A name or tag with a line break or tab is written with a space, because the registers keep lists as lines, and loses other control characters, which file metadata can carry.
     #[must_use]
     pub fn normalized(self) -> Self {
         Self {
@@ -38,6 +42,35 @@ impl SeriesEdits {
             people: self.people.map(clean_people),
             tags: self.tags.as_deref().map(clean_tags),
             is_adult: self.is_adult,
+        }
+    }
+
+    pub(crate) fn too_long(&self) -> Option<Error> {
+        let names_fit = self
+            .title
+            .as_ref()
+            .into_iter()
+            .chain(self.people.iter().flatten().map(|person| &person.name))
+            .chain(self.tags.iter().flatten())
+            .all(|name| name.len() <= MAX_NAME_BYTES);
+        let text_fits = self
+            .summary
+            .as_ref()
+            .is_none_or(|summary| summary.len() <= MAX_SUMMARY_BYTES)
+            && self
+                .people
+                .as_ref()
+                .is_none_or(|people| people.len() <= MAX_LISTED_NAMES)
+            && self
+                .tags
+                .as_ref()
+                .is_none_or(|tags| tags.len() <= MAX_LISTED_NAMES);
+        if !names_fit {
+            Some(Error::NameTooLong)
+        } else if !text_fits {
+            Some(Error::TextTooLong)
+        } else {
+            None
         }
     }
 
@@ -51,15 +84,8 @@ impl SeriesEdits {
 }
 
 fn clean(text: &str) -> Option<String> {
-    let spaced: String = text
-        .chars()
-        .map(|character| match character {
-            '\n' | '\r' | '\t' => ' ',
-            other => other,
-        })
-        .collect();
-    let trimmed = spaced.trim();
-    (!trimmed.is_empty()).then(|| trimmed.to_owned())
+    let cleaned = cleaned_name(text);
+    (!cleaned.is_empty()).then_some(cleaned)
 }
 
 fn clean_people(people: Vec<EditedPerson>) -> Vec<EditedPerson> {

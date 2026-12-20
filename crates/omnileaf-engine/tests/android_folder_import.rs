@@ -526,7 +526,11 @@ async fn a_whole_library_rescan_asked_while_imports_wait_runs_after_the_one_coun
     assert!(rescanned.iter().any(|rescan| rescan.id == already_linked));
     assert!(matches!(step(&library, a), ImportStep::Finished { result } if result.books == 2));
     assert!(matches!(step(&library, b), ImportStep::Finished { result } if result.books == 3));
-    assert_eq!(waiting_files.take_opened().len(), 3);
+    let (books, copies_of_filed_books) = (3, 2);
+    assert_eq!(
+        waiting_files.take_opened().len(),
+        books + copies_of_filed_books
+    );
     assert_eq!(
         linked_book_counts(&library).await,
         vec![
@@ -681,7 +685,8 @@ async fn a_whole_library_rescan_leaves_out_a_folder_whose_import_is_still_filing
 
     assert!(rescanned.contains(&already_linked));
     assert!(!rescanned.contains(&importing));
-    assert_eq!(source.take_opened().len(), 33);
+    let (books, copies_of_filed_books) = (33, 1);
+    assert_eq!(source.take_opened().len(), books + copies_of_filed_books);
 }
 
 #[tokio::test]

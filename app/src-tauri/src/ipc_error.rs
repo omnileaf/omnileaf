@@ -1,8 +1,8 @@
 use std::error::Error;
 
 use omnileaf_engine::{
-    CrashReportError, DropError, HomeFolderError, LibraryError, OpenBookError, OpenFileError,
-    describe_error,
+    CrashReportError, DropError, HomeFolderError, LibraryError, NameLimit, OpenBookError,
+    OpenFileError, describe_error,
 };
 use serde::Serialize;
 use specta::Type;
@@ -43,6 +43,9 @@ pub(crate) enum IpcErrorCode {
     TagsChanged,
     SearchTooLong,
     CursorForAnotherList,
+    NameTooLong,
+    NameEmpty,
+    TextTooLong,
     BookNotFound,
     BookUnreadable,
     BookNotConnected,
@@ -75,6 +78,8 @@ pub(crate) enum IpcErrorCode {
     )]
     AppLockUnavailable,
     UpdateCheckUnavailable,
+    /// The Backups screens' commands are not offered on this platform yet, or Android's side of them could not be reached.
+    BackupsUnavailable,
     Internal,
 }
 
@@ -180,6 +185,23 @@ impl IpcError {
         }
     }
 
+    #[cfg(not(target_os = "android"))]
+    pub(crate) const fn backups_unavailable() -> Self {
+        Self {
+            code: IpcErrorCode::BackupsUnavailable,
+            message: "backups aren't offered here yet",
+        }
+    }
+
+    #[cfg(target_os = "android")]
+    pub(crate) fn backups_unavailable_after(error: &dyn Error) -> Self {
+        tracing::warn!(error = %describe_error(error), "reach Android's side of backups");
+        Self {
+            code: IpcErrorCode::BackupsUnavailable,
+            message: "Android's side of backups could not be reached",
+        }
+    }
+
     pub(crate) fn update_check_unavailable() -> Self {
         Self {
             code: IpcErrorCode::UpdateCheckUnavailable,
@@ -196,6 +218,18 @@ impl IpcError {
         }
     }
 
+    const fn name_limit(limit: NameLimit) -> Self {
+        let (code, message) = match limit {
+            NameLimit::NameTooLong => (IpcErrorCode::NameTooLong, "that name is too long"),
+            NameLimit::NameEmpty => (
+                IpcErrorCode::NameEmpty,
+                "that name holds nothing but spaces and control characters",
+            ),
+            NameLimit::TextTooLong => (IpcErrorCode::TextTooLong, "that text is too long"),
+        };
+        Self { code, message }
+    }
+
     pub(crate) fn internal(error: &dyn Error) -> Self {
         tracing::error!(error = %describe_error(error), "command failed");
         Self {
@@ -207,6 +241,10 @@ impl IpcError {
 
 impl From<LibraryError> for IpcError {
     fn from(error: LibraryError) -> Self {
+        if let Some(limit) = error.name_limit() {
+            tracing::warn!(error = %describe_error(&error), "library command refused");
+            return Self::name_limit(limit);
+        }
         let (code, message) = match error {
             LibraryError::FolderUnreadable { .. } => (
                 IpcErrorCode::FolderUnreadable,
@@ -427,6 +465,9 @@ mod tests {
             code_for(LibraryError::from(omnileaf_db::Error::TagsChanged {
                 series: "0190a3e4-0000-8000-8000-000000000001".parse().unwrap(),
             })),
+            code_for(LibraryError::from(omnileaf_db::Error::NameTooLong)),
+            code_for(LibraryError::from(omnileaf_db::Error::NameEmpty)),
+            code_for(LibraryError::from(omnileaf_db::Error::TextTooLong)),
             code_for(LibraryError::CreateFolder {
                 path: PathBuf::from("/data/Omnileaf"),
                 source: io::Error::from(io::ErrorKind::StorageFull),
@@ -443,6 +484,9 @@ mod tests {
                 IpcErrorCode::SearchTooLong,
                 IpcErrorCode::CursorForAnotherList,
                 IpcErrorCode::TagsChanged,
+                IpcErrorCode::NameTooLong,
+                IpcErrorCode::NameEmpty,
+                IpcErrorCode::TextTooLong,
                 IpcErrorCode::Internal,
             ]
         );

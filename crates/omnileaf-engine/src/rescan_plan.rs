@@ -3,7 +3,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use omnileaf_db::catalog::{RescanBatch, ScannedBook, StoredFile};
+use omnileaf_db::catalog::{BookIdentities, RescanBatch, ScannedBook, StoredFile};
 use omnileaf_sync_proto::BookId;
 
 use crate::{
@@ -55,6 +55,18 @@ pub(crate) struct Finished {
 }
 
 impl Plan {
+    pub(crate) fn settling() -> Self {
+        Self {
+            changes: FileChanges::default(),
+            unread: UnreadBooks::default(),
+            gone: Vec::new(),
+            gone_books: BTreeMap::new(),
+            replacing_root: false,
+            observe_unchanged: false,
+            unchanged: Vec::new(),
+        }
+    }
+
     pub(crate) fn new(
         target: &Target,
         layout: Layout,
@@ -98,7 +110,12 @@ impl Plan {
         (plan, to_read)
     }
 
-    pub(crate) fn sort(&mut self, read: Vec<ReadBook>, removed: &BTreeSet<BookId>) -> RescanBatch {
+    pub(crate) fn sort(
+        &mut self,
+        read: Vec<ReadBook>,
+        removed: &BTreeSet<BookId>,
+        identities: BookIdentities,
+    ) -> RescanBatch {
         let mut recording = RescanBatch {
             replacing_root: self.replacing_root,
             scope_named_joins: self.observe_unchanged,
@@ -116,7 +133,7 @@ impl Plan {
                     continue;
                 }
             };
-            let id = BookId::local(&book.fingerprint);
+            let id = identities.of(&book.fingerprint, &book.file);
             if removed.contains(&id) {
                 self.leave_out(known);
                 continue;
@@ -132,7 +149,9 @@ impl Plan {
                 Known::DetailsUnread(kept) if kept.book == id => recording.scanned.push(book),
                 Known::Changed(previous) | Known::DetailsUnread(previous) => {
                     self.changes.updated = self.changes.updated.saturating_add(1);
-                    if previous.book != id {
+                    if previous.book != id && identities.left_its_group_book(&book.file) {
+                        recording.displaced.push(previous.book);
+                    } else if previous.book != id {
                         recording.replaced.push((previous.book, id));
                     }
                     recording.scanned.push(book);
@@ -147,6 +166,7 @@ impl Plan {
                 }
             }
         }
+        recording.identities = identities;
         recording
     }
 
@@ -242,6 +262,10 @@ impl Plan {
 }
 
 impl Known {
+    pub(crate) const fn settling(book: BookId, location: PathBuf) -> Self {
+        Self::Changed(KnownFile { book, location })
+    }
+
     fn of(
         stored: Option<StoredFile>,
         location: PathBuf,
@@ -280,4 +304,342 @@ fn relative_to(folder: &Path, paths: &[PathBuf]) -> Vec<PathBuf> {
         .filter_map(|path| path.strip_prefix(folder).ok())
         .map(Path::to_path_buf)
         .collect()
+}
+
+#[cfg(test)]
+mod identity_sequences;
+
+#[cfg(test)]
+mod tests {
+    use omnileaf_db::{
+        Config, Database,
+        catalog::{
+            BookDetails, BookFile, DigestFailure, FileToIdentify, NewRoot, NewSeries, RootId,
+            RootKind, RootLocator, add_root, identify_books, record_identified_books,
+            remove_book_files, remove_books_without_files,
+        },
+        store::{Store, reading_state},
+    };
+    use omnileaf_sync_proto::{ContentDigest, Fingerprint, ImageEntry, PagesDigest};
+    use std::sync::Arc;
+
+    use omnileaf_testkit::ScratchFolder;
+
+    use super::*;
+    use crate::SystemClock;
+
+    const HOLDER: &str = "Sample Series 01/Volume 01.cbz";
+    const SPLIT: &str = "Sample Series 02/Volume 01.cbz";
+    const MOVED: &str = "Sample Series 03/Volume 01.cbz";
+
+    #[tokio::test]
+    async fn counts_a_split_book_found_in_another_place_as_moved() {
+        assert_eq!(moved_split_book(false).await, (1, 0, 1));
+    }
+
+    #[tokio::test]
+    async fn counts_a_split_book_found_in_another_place_as_moved_once_its_holder_is_gone() {
+        assert_eq!(moved_split_book(true).await, (1, 0, 1));
+    }
+
+    #[tokio::test]
+    async fn takes_no_reading_state_from_the_holder_when_a_provisional_copy_turns_out_different() {
+        let folder = ScratchFolder::new("provisional-copy-split");
+        let database = Database::open(&Config {
+            path: folder.path().join("library.sqlite"),
+            backup_dir: folder.path().join("backups"),
+            mmap_size_bytes: 0,
+        })
+        .unwrap();
+        let root = database
+            .write(|transaction| {
+                add_root(
+                    transaction,
+                    &NewRoot {
+                        kind: RootKind::Linked,
+                        locator: RootLocator::Path(PathBuf::from("/media/Comics")),
+                        added_at_ms: 0,
+                    },
+                )
+            })
+            .await
+            .unwrap();
+        let first = vec![book(root, HOLDER), book(root, SPLIT)];
+        database
+            .write(move |transaction| {
+                let identities = identify_books(transaction, &to_identify(&first), |_, _| {
+                    Err(DigestFailure::Unreachable)
+                })?;
+                record_identified_books(transaction, &first, &identities)
+            })
+            .await
+            .unwrap();
+        let again = book(root, SPLIT);
+        let files = to_identify(std::slice::from_ref(&again));
+        let identities = database
+            .read(move |connection| identify_books(connection, &files, digest))
+            .await
+            .unwrap();
+        let holder = BookId::local(&again.fingerprint);
+        let mut plan = Plan {
+            changes: FileChanges::default(),
+            unread: UnreadBooks::default(),
+            gone: Vec::new(),
+            gone_books: BTreeMap::new(),
+            replacing_root: false,
+            observe_unchanged: false,
+            unchanged: Vec::new(),
+        };
+
+        let recording = plan.sort(
+            vec![ReadBook {
+                book: Ok(again),
+                known: Known::DetailsUnread(KnownFile {
+                    book: holder,
+                    location: PathBuf::from(SPLIT),
+                }),
+            }],
+            &BTreeSet::new(),
+            identities,
+        );
+
+        assert_eq!(
+            (recording.replaced, recording.displaced),
+            (Vec::new(), vec![holder])
+        );
+    }
+
+    #[tokio::test]
+    async fn moves_a_holder_file_overwritten_by_a_split_s_content_to_that_split_with_no_state() {
+        let overwritten = overwrite_the_holder_s_only_file(2).await;
+
+        assert_eq!(overwritten, (Some(3), None, false, true));
+    }
+
+    #[tokio::test]
+    async fn carries_the_holder_s_state_to_a_new_split_when_its_only_file_is_overwritten() {
+        let overwritten = overwrite_the_holder_s_only_file(3).await;
+
+        assert_eq!(overwritten, (Some(3), Some(3), false, true));
+    }
+
+    async fn overwrite_the_holder_s_only_file(
+        content: u8,
+    ) -> (Option<u32>, Option<u32>, bool, bool) {
+        let folder = ScratchFolder::new("overwritten-holder-file");
+        let store = Store::new(
+            Database::open(&Config {
+                path: folder.path().join("library.sqlite"),
+                backup_dir: folder.path().join("backups"),
+                mmap_size_bytes: 0,
+            })
+            .unwrap(),
+            SystemClock,
+        );
+        let root = store
+            .database()
+            .write(|transaction| {
+                add_root(
+                    transaction,
+                    &NewRoot {
+                        kind: RootKind::Linked,
+                        locator: RootLocator::Path(PathBuf::from("/media/Comics")),
+                        added_at_ms: 0,
+                    },
+                )
+            })
+            .await
+            .unwrap();
+        let first = vec![book(root, HOLDER), book(root, SPLIT)];
+        store
+            .database()
+            .write(move |transaction| {
+                let identities = identify_books(transaction, &to_identify(&first), digest)?;
+                record_identified_books(transaction, &first, &identities)
+            })
+            .await
+            .unwrap();
+        let mut overwritten = book(root, HOLDER);
+        overwritten.file.modified_at_ms = 1;
+        let holder = BookId::local(&overwritten.fingerprint);
+        let split = BookId::split(&overwritten.fingerprint, &pages(content)).unwrap();
+        store
+            .write(move |writer| writer.set_position(holder, 3))
+            .await
+            .unwrap();
+        let files = to_identify(std::slice::from_ref(&overwritten));
+        let identities = store
+            .database()
+            .read(move |connection| {
+                identify_books(connection, &files, move |_, _| Ok(pages(content)))
+            })
+            .await
+            .unwrap();
+        let mut plan = Plan {
+            changes: FileChanges::default(),
+            unread: UnreadBooks::default(),
+            gone: Vec::new(),
+            gone_books: BTreeMap::new(),
+            replacing_root: false,
+            observe_unchanged: false,
+            unchanged: Vec::new(),
+        };
+        let recording = plan.sort(
+            vec![ReadBook {
+                book: Ok(overwritten),
+                known: Known::Changed(KnownFile {
+                    book: holder,
+                    location: PathBuf::from(HOLDER),
+                }),
+            }],
+            &BTreeSet::new(),
+            identities,
+        );
+
+        store
+            .record_rescan_batch(recording, Arc::new(BTreeSet::new()))
+            .await
+            .unwrap();
+
+        store
+            .database()
+            .read(move |connection| {
+                let holder_row: bool = connection.query_row(
+                    "SELECT EXISTS (SELECT 1 FROM book WHERE id = ?1)",
+                    [holder.as_bytes()],
+                    |row| row.get(0),
+                )?;
+                let kept: bool = connection.query_row(
+                    "SELECT EXISTS (SELECT 1 FROM kept_book_pages WHERE book_id = ?1)",
+                    [holder.as_bytes()],
+                    |row| row.get(0),
+                )?;
+                Ok((
+                    reading_state(connection, holder)?.and_then(|state| state.position_page),
+                    reading_state(connection, split)?.and_then(|state| state.position_page),
+                    holder_row,
+                    kept,
+                ))
+            })
+            .await
+            .unwrap()
+    }
+
+    async fn moved_split_book(holder_gone: bool) -> (usize, usize, u32) {
+        let folder = ScratchFolder::new("split-book-moved");
+        let database = Database::open(&Config {
+            path: folder.path().join("library.sqlite"),
+            backup_dir: folder.path().join("backups"),
+            mmap_size_bytes: 0,
+        })
+        .unwrap();
+        let root = database
+            .write(|transaction| {
+                add_root(
+                    transaction,
+                    &NewRoot {
+                        kind: RootKind::Linked,
+                        locator: RootLocator::Path(PathBuf::from("/media/Comics")),
+                        added_at_ms: 0,
+                    },
+                )
+            })
+            .await
+            .unwrap();
+        let first = vec![book(root, HOLDER), book(root, SPLIT)];
+        let recorded = first.clone();
+        database
+            .write(move |transaction| {
+                let identities = identify_books(transaction, &to_identify(&recorded), digest)?;
+                record_identified_books(transaction, &recorded, &identities)
+            })
+            .await
+            .unwrap();
+        if holder_gone {
+            database
+                .write(move |transaction| {
+                    let books = remove_book_files(transaction, root, &[PathBuf::from(HOLDER)])?;
+                    remove_books_without_files(transaction, &books)
+                })
+                .await
+                .unwrap();
+        }
+        let moved = book(root, MOVED);
+        let files = to_identify(std::slice::from_ref(&moved));
+        let identities = database
+            .read(move |connection| identify_books(connection, &files, digest))
+            .await
+            .unwrap();
+        let split = BookId::split(&moved.fingerprint, &pages(2)).unwrap();
+        let mut plan = Plan {
+            changes: FileChanges::default(),
+            unread: UnreadBooks::default(),
+            gone: vec![PathBuf::from(SPLIT)],
+            gone_books: BTreeMap::from([(split, 1)]),
+            replacing_root: false,
+            observe_unchanged: false,
+            unchanged: Vec::new(),
+        };
+
+        let recording = plan.sort(
+            vec![ReadBook {
+                book: Ok(moved),
+                known: Known::NotYet,
+            }],
+            &BTreeSet::new(),
+            identities,
+        );
+
+        (
+            recording.moved.len(),
+            recording.scanned.len(),
+            plan.changes.moved,
+        )
+    }
+
+    fn digest(_: RootId, location: &Path) -> Result<ContentDigest, DigestFailure> {
+        match location.to_str() {
+            Some(HOLDER) => Ok(pages(1)),
+            Some(SPLIT | MOVED) => Ok(pages(2)),
+            _ => Err(DigestFailure::Unreachable),
+        }
+    }
+
+    fn pages(content: u8) -> ContentDigest {
+        PagesDigest::from([content; 32]).into()
+    }
+
+    fn to_identify(books: &[ScannedBook]) -> Vec<FileToIdentify> {
+        books
+            .iter()
+            .map(|book| FileToIdentify {
+                fingerprint: book.fingerprint,
+                file: book.file.clone(),
+            })
+            .collect()
+    }
+
+    fn book(root: RootId, location: &str) -> ScannedBook {
+        ScannedBook {
+            series: NewSeries::local(location.split('/').next().unwrap(), 0).unwrap(),
+            named_series: None,
+            fingerprint: Fingerprint::pmf1([ImageEntry {
+                crc32: 7,
+                size: 100,
+            }])
+            .unwrap(),
+            title: "Volume 01".to_owned(),
+            added_at_ms: 0,
+            page_count: 1,
+            details: BookDetails::default(),
+            file: BookFile {
+                root,
+                location: PathBuf::from(location),
+                size_bytes: 100,
+                modified_at_ms: 0,
+            },
+            numbering: None,
+            name_language: None,
+        }
+    }
 }

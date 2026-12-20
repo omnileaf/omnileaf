@@ -1,5 +1,13 @@
-use std::{collections::HashMap, future, sync::Arc};
+use std::{
+    collections::HashMap,
+    future,
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    },
+};
 
+use omnileaf_db::store::portable_backup::PortableBackup;
 use omnileaf_db::{
     Error,
     store::{Continuity, ReadingState, RestoredChange, Store, Writer, reading_state},
@@ -65,6 +73,14 @@ enum Report {
     },
     SaveNow {
         saved: Saved,
+    },
+    RestoreBackup {
+        backup: Box<PortableBackup>,
+        committed: Arc<AtomicBool>,
+        saved: Saved,
+    },
+    IsReading {
+        saved: Saved<bool>,
     },
     Undo {
         write: UndoWrite,
@@ -154,6 +170,25 @@ impl ReadingProgress {
 
     pub(crate) async fn save_now(&self) -> Result<(), LibraryError> {
         self.ask(|saved| Report::SaveNow { saved }).await
+    }
+
+    /// Restores `backup`, setting `committed` the moment its transaction commits, so a caller can tell a replaced library apart whatever is reported afterwards.
+    pub(crate) async fn restore_backup(
+        &self,
+        backup: PortableBackup,
+        committed: Arc<AtomicBool>,
+    ) -> Result<(), LibraryError> {
+        self.ask(|saved| Report::RestoreBackup {
+            backup: Box::new(backup),
+            committed,
+            saved,
+        })
+        .await
+    }
+
+    /// Whether a book is being read, which refuses a restore.
+    pub(crate) async fn is_reading(&self) -> Result<bool, LibraryError> {
+        self.ask(|saved| Report::IsReading { saved }).await
     }
 
     pub(crate) async fn restore_undo(
@@ -277,6 +312,14 @@ impl Keeper {
             }
             Report::Closed { book, saved } => answer(Some(saved), self.closed(book).await),
             Report::SaveNow { saved } => answer(Some(saved), self.save().await),
+            Report::IsReading { saved } => answer(Some(saved), Ok(self.session.is_some())),
+            Report::RestoreBackup {
+                backup,
+                committed,
+                saved,
+            } => {
+                answer(Some(saved), self.restore_backup(*backup, committed).await);
+            }
             Report::Undo { write, saved } => answer(Some(saved), self.restore_undo(write).await),
             Report::PutAway { saved } => answer(Some(saved), self.stop_reading().await),
             Report::SaveBeforeOpening { book, unsaved } => {
@@ -284,6 +327,20 @@ impl Keeper {
                 answer(Some(unsaved), self.unsaved_in(book));
             }
         }
+    }
+
+    async fn restore_backup(
+        &mut self,
+        backup: PortableBackup,
+        committed: Arc<AtomicBool>,
+    ) -> Result<(), Error> {
+        if self.session.is_some() {
+            return Err(Error::PortableBackupReaderOpen);
+        }
+        self.save().await?;
+        self.store
+            .restore_backup_noting(backup, move || committed.store(true, Ordering::SeqCst))
+            .await
     }
 
     fn unsaved_in(&self, book: BookId) -> Option<ReachedPage> {

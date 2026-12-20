@@ -1,0 +1,118 @@
+use std::path::Path;
+
+use serde::{Deserialize, Serialize};
+use specta::Type;
+
+use crate::{
+    AutomaticBackups, BackupPlace, BackupRecord, FolderProblemKind, KeptBackup,
+    folder::{BackupFolder, HomeFolders, PRIVATE_FOLDER, PathFolder},
+};
+
+/// A backup the Backups page lists under Recent, newest first.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct RecentBackup {
+    pub id: RecentId,
+    pub kind: RecentKind,
+    /// Crosses as a plain number, which holds every such date exactly.
+    #[specta(type = i32)]
+    pub at_ms: i64,
+    pub device: String,
+}
+
+/// Names a backup this device recorded writing, which is all a restore from Recent may ask to read.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct RecentId {
+    pub place: BackupPlace,
+    pub file: String,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub enum RecentKind {
+    Automatic,
+    BeforeRestoring,
+}
+
+/// This device's automatic backups in the folder backups go to now, at most the number kept, and every copy written before a restore there or inside the app, each still listed in its folder; a file this device did not record writing is never listed.
+#[must_use]
+pub fn recent(data_folder: &Path, homes: &dyn HomeFolders, device: &str) -> Vec<RecentBackup> {
+    let record = BackupRecord::read(data_folder);
+    let settings = AutomaticBackups::read(data_folder);
+    let private = PathFolder(data_folder.join(PRIVATE_FOLDER));
+    let private_names = private.names().unwrap_or_default();
+    let home_tree = omnileaf_engine::read_home_tree(data_folder)
+        .ok()
+        .flatten()
+        .filter(|tree| !refused(&record, tree));
+    let home_names = home_tree
+        .as_deref()
+        .and_then(|tree| homes.backups_in(tree).names().ok());
+    let current = match (&home_tree, &home_names) {
+        (Some(tree), Some(names)) => (BackupPlace::HomeBackups, Some(tree.as_str()), names),
+        _ => (BackupPlace::InsideApp, None, &private_names),
+    };
+    let is_listed = |kept: &KeptBackup| match kept.place {
+        BackupPlace::InsideApp => private_names.contains(&kept.file),
+        BackupPlace::HomeBackups => {
+            kept.folder.as_deref() == current.1
+                && home_names
+                    .as_ref()
+                    .is_some_and(|names| names.contains(&kept.file))
+        }
+    };
+    let mut automatic: Vec<&KeptBackup> = record
+        .written_in(current.0, current.1)
+        .filter(|kept| current.2.contains(&kept.file))
+        .collect();
+    automatic.sort_unstable_by(|left, right| newest_first(left, right));
+    automatic.truncate(settings.keep.count());
+    let before_restore = record.before_restore.iter().filter(|kept| is_listed(kept));
+    let mut listed: Vec<RecentBackup> = automatic
+        .into_iter()
+        .map(|kept| (kept, RecentKind::Automatic))
+        .chain(before_restore.map(|kept| (kept, RecentKind::BeforeRestoring)))
+        .map(|(kept, kind)| RecentBackup {
+            id: RecentId {
+                place: kept.place,
+                file: kept.file.clone(),
+            },
+            kind,
+            at_ms: kept.at_ms,
+            device: kept.device.clone().unwrap_or_else(|| device.to_owned()),
+        })
+        .collect();
+    listed.sort_by(|left, right| (right.at_ms, &right.id.file).cmp(&(left.at_ms, &left.id.file)));
+    listed
+}
+
+/// The recorded backup `id` names, preferring one in the home folder backups go to now, so a restore from Recent reads only a file this device wrote.
+#[must_use]
+pub fn recorded(data_folder: &Path, id: &RecentId) -> Option<KeptBackup> {
+    let record = BackupRecord::read(data_folder);
+    let home_tree = omnileaf_engine::read_home_tree(data_folder).ok().flatten();
+    let mut named = record
+        .written
+        .iter()
+        .chain(&record.before_restore)
+        .filter(|kept| kept.place == id.place && kept.file == id.file);
+    let first = named.next()?;
+    Some(
+        std::iter::once(first)
+            .chain(named)
+            .find(|kept| kept.folder.is_some() && kept.folder == home_tree)
+            .unwrap_or(first)
+            .clone(),
+    )
+}
+
+fn refused(record: &BackupRecord, tree: &str) -> bool {
+    record.folder_problem.as_ref().is_some_and(|problem| {
+        problem.kind == FolderProblemKind::CannotHoldBackups && problem.tree == tree
+    })
+}
+
+fn newest_first(left: &KeptBackup, right: &KeptBackup) -> std::cmp::Ordering {
+    (right.at_ms, &right.file).cmp(&(left.at_ms, &left.file))
+}
