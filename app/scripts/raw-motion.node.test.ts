@@ -129,3 +129,52 @@ test("allows the token source's output, tests and Android's own back numbers", (
     ),
   ).toEqual([]);
 });
+
+test("allows the Android back-gesture constants with Windows separators", () => {
+  const allowedPath = "src\\lib\\navigation\\android-system-motion.ts";
+  const otherPath = "src\\lib\\navigation\\back-preview.ts";
+  const source = `export const LEAVING = "opacity 90ms linear";`;
+
+  const allowed = rawMotionProblems(source, allowedPath);
+  const rejected = rawMotionProblems(source, otherPath);
+
+  expect(allowed).toEqual([]);
+  expect(rejected).toEqual([
+    "line 1: a raw duration, 90ms; use a motion token",
+    "line 1: a named easing, linear; use a motion token",
+  ]);
+});
+
+test("reports Tailwind motion classes on their lines in multiline Svelte attributes", () => {
+  const source = `<div
+  class="transition-opacity
+    duration-300
+    ease-linear"
+></div>
+<div class='transition-opacity
+  duration-fade ease-effects'
+></div>`;
+
+  const problems = rawMotionProblems(source, "src/lib/Fade.svelte");
+
+  expect(problems).toEqual([
+    "line 3: a Tailwind duration or easing outside the tokens, duration-300; use a motion token",
+    "line 4: a Tailwind duration or easing outside the tokens, ease-linear; use a motion token",
+  ]);
+});
+
+test("reports numeric animate durations after inline keyframes", () => {
+  const source = `node.animate([{ opacity: 0 }, { opacity: 1 }], 300);
+node.animate({ transform: ["translate(0, 0)", "translate(0, 1px)"], opacity: [0, 1] }, 180);
+node.animate(makeFrames(0, 1), 150);
+node.animate([{ opacity: 0 }, { opacity: 1 }], duration);
+node.animate([{ opacity: 0 }, { opacity: 1 }], 0);`;
+
+  const problems = rawMotionProblems(source, "src/lib/fade.ts");
+
+  expect(problems).toEqual([
+    "line 1: a numeric duration passed to animate, 300; use a motion token",
+    "line 2: a numeric duration passed to animate, 180; use a motion token",
+    "line 3: a numeric duration passed to animate, 150; use a motion token",
+  ]);
+});

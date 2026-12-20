@@ -34,6 +34,10 @@ const NAMED_EASING =
 const VARIABLE = /var\([^()]*\)/g;
 const STRING_OR_COMMENT =
   /"(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*'|`(?:[^`\\]|\\.)*`|\/\/[^\n]*|\/\*[\s\S]*?\*\//g;
+const SVELTE_STRING_OR_COMMENT = new RegExp(
+  String.raw`(?<=\sclass\s*=\s*)(?:"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*')|${STRING_OR_COMMENT.source}`,
+  "g",
+);
 const TIME_IN_STRING = /\dm?s(?![\w-])|\}m?s(?![\w-])/;
 const STYLE_BLOCK = /(<style[^>]*>)([\s\S]*?)<\/style>/g;
 const CSS_COMMENT = /\/\*[\s\S]*?\*\//g;
@@ -41,8 +45,8 @@ const TAILWIND_MOTION_CLASS =
   /(?<=^|[\s"'`:!])(?:duration|delay|ease|animate)-(?:\[[^\]\s]*\]|\d[\w.]*|linear|in|initial)(?![\w-])/g;
 const NUMERIC_TIMING =
   /(?<![\w.])(duration|delay|durationMs)\s*:\s*(\d*\.?\d+)(?![\w.])/g;
-const ANIMATE_WITH_NUMBER =
-  /\.animate\(\s*[^,()]+(?:\([^()]*\))?\s*,\s*(\d*\.?\d+)\s*\)/g;
+const ANIMATE_CALL = /\.animate\(/g;
+const ANIMATE_DURATION = /^\s*(\d*\.?\d+)\s*,?\s*\)/;
 const WHOLE_NAMED_EASING =
   /^(?:ease|ease-in|ease-out|ease-in-out|linear|step-start|step-end)$/;
 
@@ -148,26 +152,59 @@ function isComment(text: string): boolean {
   return text.startsWith("//") || text.startsWith("/*");
 }
 
-function scriptProblems(source: string): Found[] {
-  const literals = [...source.matchAll(STRING_OR_COMMENT)].filter(
+function animateDuration(code: string, start: number): string | undefined {
+  const delimiters = /[()[\]{},]/g;
+  delimiters.lastIndex = start;
+  let depth = 0;
+  for (
+    let match = delimiters.exec(code);
+    match;
+    match = delimiters.exec(code)
+  ) {
+    const [delimiter] = match;
+    if (delimiter === ",") {
+      if (depth === 0) {
+        return ANIMATE_DURATION.exec(code.slice(delimiters.lastIndex))?.[1];
+      }
+    } else if (delimiter === "(" || delimiter === "[" || delimiter === "{") {
+      depth += 1;
+    } else if (depth === 0) {
+      return undefined;
+    } else {
+      depth -= 1;
+    }
+  }
+  return undefined;
+}
+
+function scriptProblems(
+  source: string,
+  stringOrComment = STRING_OR_COMMENT,
+): Found[] {
+  const literals = [...source.matchAll(stringOrComment)].filter(
     ([text]) => !isComment(text),
   );
   const inStrings = literals.flatMap((match) =>
     stringProblems(match[0], match.index),
   );
-  const code = source.replace(STRING_OR_COMMENT, blanked);
+  const code = source.replace(stringOrComment, blanked);
   const timings = [...code.matchAll(NUMERIC_TIMING)]
     .filter(([, , amount = ""]) => !isZero(amount))
     .map((match) => ({
       at: match.index,
       what: `a numeric ${match[1] ?? ""}, ${match[2] ?? ""}`,
     }));
-  const animations = [...code.matchAll(ANIMATE_WITH_NUMBER)]
-    .filter(([, amount = ""]) => !isZero(amount))
-    .map((match) => ({
-      at: match.index,
-      what: `a numeric duration passed to animate, ${match[1] ?? ""}`,
-    }));
+  const animations = [...code.matchAll(ANIMATE_CALL)].flatMap((match) => {
+    const amount = animateDuration(code, match.index + match[0].length);
+    return amount === undefined || isZero(amount)
+      ? []
+      : [
+          {
+            at: match.index,
+            what: `a numeric duration passed to animate, ${amount}`,
+          },
+        ];
+  });
   return [...inStrings, ...timings, ...animations];
 }
 
@@ -181,7 +218,7 @@ function svelteProblems(source: string): Found[] {
     }));
   });
   const script = source.replace(STYLE_BLOCK, blanked);
-  return [...inStyles, ...scriptProblems(script)];
+  return [...inStyles, ...scriptProblems(script, SVELTE_STRING_OR_COMMENT)];
 }
 
 function lineOf(source: string, at: number): number {
@@ -189,7 +226,8 @@ function lineOf(source: string, at: number): number {
 }
 
 export function isAllowed(path: string): boolean {
-  return RAW_MOTION_ALLOWED.some((place) => place.path.test(path));
+  const normalizedPath = path.replaceAll("\\", "/");
+  return RAW_MOTION_ALLOWED.some((place) => place.path.test(normalizedPath));
 }
 
 /** Names each duration or curve written as a raw number or keyword instead of a motion token, so motion stays in one place per platform. */
