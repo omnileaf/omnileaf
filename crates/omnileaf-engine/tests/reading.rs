@@ -1763,3 +1763,57 @@ async fn names_the_linked_folders_of_a_backup_this_library_does_not_have() {
         [folder(BackupFolderKind::Linked, "Sample Library 02")]
     );
 }
+
+#[tokio::test]
+async fn a_copy_to_keep_reads_back_whole_with_its_password_or_without_one() {
+    use omnileaf_engine::{BackupPassword, LibraryBackup};
+
+    let shelf = Shelf::with_two_books("backup-checked-copy").await;
+    read_and_label(&shelf).await;
+    let password = || BackupPassword::new("sample password".to_owned()).unwrap();
+
+    let plain = shelf
+        .library
+        .export_checked_copy(backup_making(), None)
+        .await
+        .unwrap();
+    let sealed = shelf
+        .library
+        .export_checked_copy(backup_making(), Some(password()))
+        .await
+        .unwrap();
+
+    assert!(LibraryBackup::parse(&plain).is_ok());
+    assert!(LibraryBackup::parse(&sealed).is_err());
+    let opened = LibraryBackup::read_with_password(&sealed[..], &password()).unwrap();
+    assert_eq!(
+        opened.preview(),
+        LibraryBackup::parse(&plain).unwrap().preview()
+    );
+}
+
+#[tokio::test]
+async fn a_restore_says_whether_its_safety_copy_left_history_out() {
+    use omnileaf_engine::LibraryBackup;
+
+    let shelf = Shelf::with_two_books("backup-safety-copy-history").await;
+    let earlier = shelf
+        .library
+        .export_backup(backup_making(), Vec::new())
+        .await
+        .unwrap()
+        .out;
+    read_and_label(&shelf).await;
+
+    let restored = shelf
+        .library
+        .restore_backup_keeping(
+            LibraryBackup::parse(&earlier).unwrap(),
+            backup_making(),
+            |copy| async move { Ok::<_, ()>(copy) },
+        )
+        .await
+        .unwrap();
+
+    assert_eq!(restored.history_left_out, None);
+}

@@ -327,7 +327,7 @@ impl Library {
     pub async fn export_sealed_backup<W: std::io::Write + Send + 'static>(
         &self,
         making: crate::BackupMaking,
-        password: crate::BackupPassword,
+        password: impl std::borrow::Borrow<crate::BackupPassword> + Send + Sync + 'static,
         out: W,
     ) -> Result<crate::ExportedBackup<W>, LibraryError> {
         self.reading.save_now().await?;
@@ -375,10 +375,14 @@ impl Library {
         if is_reading || self.schedule_gate.borrow().is_book_open {
             return Err(Refused::BookOpen(Box::new(backup)));
         }
-        let safety_copy = match self.store.export_backup(making, Vec::new()).await {
-            Ok(exported) => exported.out,
-            Err(error) => return Err(Refused::NotExported(error.into(), Box::new(backup))),
-        };
+        let (safety_copy, history_left_out) =
+            match self.store.export_backup(making, Vec::new()).await {
+                Ok(exported) => (exported.out, exported.history_left_out),
+                Err(error) => return Err(Refused::NotExported(error.into(), Box::new(backup))),
+            };
+        if let Err(error) = crate::library_backup::checked_backup(&safety_copy, None) {
+            return Err(Refused::NotExported(error, Box::new(backup)));
+        }
         let kept = match keep(safety_copy).await {
             Ok(kept) => kept,
             Err(error) => return Err(Refused::NotKept(error, Box::new(backup))),
@@ -390,7 +394,30 @@ impl Library {
         }
         self.end_undo_session();
         self.note_catalog_written();
-        Ok(crate::Restored { kept, folders })
+        Ok(crate::Restored {
+            kept,
+            folders,
+            history_left_out,
+        })
+    }
+
+    /// Writes a copy of the library for the person to keep, sealed when a password is given, and reads it back whole with that password, so a copy that would not restore is never handed on.
+    pub async fn export_checked_copy(
+        &self,
+        making: crate::BackupMaking,
+        password: Option<crate::BackupPassword>,
+    ) -> Result<Vec<u8>, LibraryError> {
+        let password = password.map(std::sync::Arc::new);
+        let bytes = match &password {
+            Some(password) => {
+                self.export_sealed_backup(making, std::sync::Arc::clone(password), Vec::new())
+                    .await?
+                    .out
+            }
+            None => self.export_backup(making, Vec::new()).await?.out,
+        };
+        crate::library_backup::checked_backup(&bytes, password.as_deref())?;
+        Ok(bytes)
     }
 
     /// Saves the page reading reached without ending the reading, so a backup read from the library's file holds it.

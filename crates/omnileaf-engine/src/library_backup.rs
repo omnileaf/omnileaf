@@ -68,11 +68,12 @@ pub struct BackupHolds {
     pub tags: u32,
 }
 
-/// A restore that wrote its safety copy first, and the folders the restored backup names.
+/// A restore that wrote its safety copy first, the folders the restored backup names, and the oldest history the safety copy left out to stay within the format's limits, which Undo cannot bring back.
 #[derive(Debug)]
 pub struct Restored<K> {
     pub kept: K,
     pub folders: Vec<BackupFolder>,
+    pub history_left_out: Option<HistoryLeftOut>,
 }
 
 /// Why a restore that keeps a safety copy first changed nothing, giving back what it was handed so it can be tried again.
@@ -185,6 +186,19 @@ impl LibraryBackup {
     }
 }
 
+/// Reads a backup just written back whole, refusing it as unwritable when it would not restore, so no copy that fails its own reader is kept or handed on.
+pub(crate) fn checked_backup(
+    bytes: &[u8],
+    password: Option<&BackupPassword>,
+) -> Result<(), LibraryError> {
+    let read = match password {
+        Some(password) => PortableBackup::read_with_password(bytes, password),
+        None => PortableBackup::read(bytes),
+    };
+    read.map(drop)
+        .map_err(|_| omnileaf_db::Error::PortableBackupUnwritable.into())
+}
+
 static BACKUP_TURN: Mutex<()> = Mutex::const_new(());
 
 static RESTORES_BEGUN: AtomicU64 = AtomicU64::new(0);
@@ -288,6 +302,32 @@ mod tests {
 
     fn of(error: Error) -> LibraryError {
         LibraryError::from(error)
+    }
+
+    #[test]
+    fn a_written_backup_that_does_not_read_back_whole_is_refused_as_unwritable() {
+        let unwritable = |bytes: &[u8]| {
+            matches!(
+                checked_backup(bytes, None),
+                Err(LibraryError::Database(Error::PortableBackupUnwritable))
+            )
+        };
+        let mut cut =
+            include_bytes!("../../omnileaf-db/tests/fixtures/library-backup-v2.omnileaf-backup")
+                .to_vec();
+        assert!(checked_backup(&cut, None).is_ok());
+        let corrupt = {
+            let mut corrupt = cut.clone();
+            if let Some(last) = corrupt.last_mut() {
+                *last ^= 1;
+            }
+            corrupt
+        };
+        cut.truncate(cut.len() / 2);
+
+        assert!(unwritable(&cut));
+        assert!(unwritable(&corrupt));
+        assert!(unwritable(b"not a backup"));
     }
 
     #[test]

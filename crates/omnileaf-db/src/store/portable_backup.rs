@@ -221,11 +221,11 @@ impl Store {
             .await
     }
 
-    /// Writes a version 2 backup as `export_backup` does, sealed with a password that is wiped once the file is written.
+    /// Writes a version 2 backup as `export_backup` does, sealed with a password that is wiped once the last holder of it lets go.
     pub async fn export_sealed_backup<W: Write + Send + 'static>(
         &self,
         making: BackupMaking,
-        password: BackupPassword,
+        password: impl std::borrow::Borrow<BackupPassword> + Send + Sync + 'static,
         out: W,
     ) -> Result<ExportedBackup<W>, Error> {
         self.export_with(
@@ -233,7 +233,7 @@ impl Store {
             out,
             FORMAT_LIMITS,
             move |data, header, out, budget| {
-                v2::write_sealed(data, header, &password, out, budget).map(drop)
+                v2::write_sealed(data, header, password.borrow(), out, budget).map(drop)
             },
         )
         .await
