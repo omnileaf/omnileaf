@@ -8,13 +8,13 @@ import {
   animationsOn,
   forgetMotionStates,
   holdStill,
+  OTHER_THAN_ANDROID_PHONES,
   PHONE,
   reduceMotionInTheMediaQuery,
   removeAnimationsOnThePhone,
-  TABLET,
 } from "../../../tests/components/motion-states";
 
-import type { LibraryFolder } from "#lib/ipc/bindings.ts";
+import type { LibraryFolder, Platform } from "#lib/ipc/bindings.ts";
 import { followCorePlatform } from "#lib/page/platform.ts";
 
 import type { Rescans } from "./rescans.svelte";
@@ -40,8 +40,9 @@ afterEach(async () => {
 
 async function turnsWhileRescanning(
   screen: { width: number; height: number } = PHONE,
+  platform: Platform = "android",
 ): Promise<number[]> {
-  followCorePlatform("android");
+  followCorePlatform(platform);
   await page.viewport(screen.width, screen.height);
   const shown = await render(RescanButton, {
     folder: FOLDER,
@@ -77,8 +78,20 @@ test("stands an Android phone's rescan icon still once the phone removes animati
   expect(await turnsWhileRescanning()).toEqual([]);
 });
 
-test("stands an Android tablet's rescan icon still under reduced motion", async () => {
-  await reduceMotionInTheMediaQuery();
+for (const { where, platform, screen } of OTHER_THAN_ANDROID_PHONES) {
+  test(`turns ${where}'s rescan icon once a second while it rescans`, async () => {
+    expect(await turnsWhileRescanning(screen, platform)).toEqual([1000]);
+  });
 
-  expect(await turnsWhileRescanning(TABLET)).toEqual([]);
-});
+  test(`turns ${where}'s rescan icon at half speed with Loading and progress off`, async () => {
+    holdStill("loading");
+
+    expect(await turnsWhileRescanning(screen, platform)).toEqual([2000]);
+  });
+
+  test(`stands ${where}'s rescan icon still under reduced motion`, async () => {
+    await reduceMotionInTheMediaQuery();
+
+    expect(await turnsWhileRescanning(screen, platform)).toEqual([]);
+  });
+}
