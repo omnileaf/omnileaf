@@ -1,5 +1,3 @@
-import type { Locator, Page } from "@playwright/test";
-
 import {
   accessibilityViolations,
   boxOf,
@@ -26,10 +24,6 @@ test.describe("the series page on Windows", () => {
     backend: shelf.backend(),
   });
 
-  function side(page: Page): Locator {
-    return page.getByRole("button", { name: /Reading|Unread|Read/ }).first();
-  }
-
   for (const [colorScheme, look] of Object.entries(THEMES)) {
     test.describe(`in the ${colorScheme} theme`, () => {
       test.beforeEach(async ({ page }) => {
@@ -49,15 +43,16 @@ test.describe("the series page on Windows", () => {
         expect((await boxOf(button)).height).toBe(BUTTON_HEIGHT);
       });
 
-      test("draws the reading state and Tags as standard buttons 32 tall", async ({
+      test("draws Tags as a standard button 32 tall, level with Mark read", async ({
         page,
       }) => {
-        for (const button of [
-          side(page),
-          page.getByRole("button", { name: "Tags" }),
-        ]) {
-          expect((await boxOf(button)).height).toBe(BUTTON_HEIGHT);
-        }
+        const tags = await boxOf(page.getByRole("button", { name: "Tags" }));
+        const mark = await boxOf(
+          page.getByRole("button", { name: "Mark read" }),
+        );
+
+        expect(tags.height).toBe(BUTTON_HEIGHT);
+        expect(tags.y).toBe(mark.y);
       });
 
       test("draws the Details card flat with a 1px stroke and 8px corners", async ({

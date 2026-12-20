@@ -21,9 +21,11 @@ import {
   type SeriesBook,
   type SeriesConnection,
   type SeriesFormat,
+  type SeriesMatch,
   type SignInOutcome,
   type SmartFilter,
   type SourcedLanguage,
+  type StandInKind,
   type WindowBackdrop,
 } from "#lib/ipc/bindings.ts";
 import { assertNever } from "#lib/assert-never.ts";
@@ -38,15 +40,16 @@ import { labelKey } from "#lib/library/label-key.ts";
 import { NEW_LIBRARY_TABS } from "#lib/library/library-tabs.ts";
 import { phrasesOf } from "./chapter-phrases.ts";
 import { closestTitle, isTooShortToSuggest } from "./closest-words.ts";
+import { matchedFields } from "./sample-search-match.ts";
 import { isShownBy } from "#lib/series/books-shown.ts";
 import { cleanDetailText } from "#lib/series/detail-text.ts";
 import {
+  bookNumberingOf,
   chapterCountOf,
   isFiledInVolume,
   isListedIn,
   lastVolume,
   missingVolumes,
-  numberingOf,
   numberingSummary,
   sectionsOf,
   volumeCountOf,
@@ -73,12 +76,18 @@ import {
 } from "./sample-content.ts";
 import { HELD_PAGE_PREFIX } from "./sample-art.ts";
 import { SampleReadingProgress } from "./sample-reading.ts";
+import { standInScreenshot } from "./sample-screenshot.ts";
+import { placeParts, SampleStandIns } from "./sample-stand-ins.ts";
 import {
   type UpdateKind,
   UPDATE_KINDS,
   sampleUpdates,
 } from "./sample-updates.ts";
 import {
+  BUILD_KINDS,
+  type BuildKind,
+  CAPTURE_KINDS,
+  type CaptureKind,
   CLOCK_KINDS,
   type ClockKind,
   DETAIL_KINDS,
@@ -93,6 +102,9 @@ import {
   SEARCH_KINDS,
   type SearchKind,
   SYSTEM_CLOCKS,
+  SYSTEM_CONTRAST_KINDS,
+  SYSTEM_CONTRASTS,
+  type SystemContrastKind,
   EMPTIED_FOLDER_SERIES,
   WALLPAPER_KINDS,
   type WallpaperKind,
@@ -132,6 +144,9 @@ export interface SampleScenario {
   readonly updates: UpdateKind;
   readonly shownMissing: ShownMissingKind;
   readonly reader: ReaderKind;
+  readonly build: BuildKind;
+  readonly capture: CaptureKind;
+  readonly systemContrast: SystemContrastKind;
 }
 
 export interface SampleEvents {
@@ -226,6 +241,18 @@ type MissingKind = (typeof MISSING_KINDS)[number];
 const COUNTING_FOLDERS: ReadonlySet<FolderKind> = new Set([
   "counting",
   "counting-further",
+  "importing",
+  "importing-one",
+  "importing-further",
+  "importing-beside-empty",
+]);
+const FOLDERS_FOUND_EMPTY: ReadonlySet<FolderKind> = new Set([
+  "trouble",
+  "importing-beside-empty",
+]);
+const LISTS_THE_EMPTY_FOLDER: ReadonlySet<FolderKind> = new Set([
+  ...FOLDERS_FOUND_EMPTY,
+  "unreadable",
 ]);
 const FURTHER_COUNT = 120;
 const SHOWN_MISSING_KINDS = ["hidden", "anyway"] as const;
@@ -244,15 +271,36 @@ const SAMPLE_SYSTEMS = {
   windows: "Windows 11",
   linux: "Fedora 43",
 } as const satisfies Record<Platform, string>;
-const SAMPLE_LOG = [
-  "INFO omnileaf_app: open the library",
-  "INFO omnileaf_engine::scan: found 24 books in Folder 731",
-  "WARN omnileaf_engine::scan: skip a book it couldn't read path=<path>",
-  "WARN omnileaf_engine::pages: keep a transcoded page for next time error=disk full",
-  "INFO omnileaf_engine::rescan: Series 68 gained a book",
-];
+const LOGGED_SERIES = 4;
+
+function numberedWord(word: string, number: number | undefined): string {
+  return number === undefined
+    ? word
+    : `${word} ${String(number).padStart(2, "0")}`;
+}
+
+/** The log lines a report carries, naming the folder and the series by the stand-ins the screens show, as the engine's do. */
+function sampleLog(
+  folderNumber: number | undefined,
+  seriesNumber: number | undefined,
+): string[] {
+  const folder = numberedWord("Folder", folderNumber);
+  const series = numberedWord("Series", seriesNumber);
+  return [
+    "INFO omnileaf_app: open the library",
+    `INFO omnileaf_engine::scan: found 24 books in ${folder}`,
+    "WARN omnileaf_engine::scan: skip a book it couldn't read path=<path>",
+    "WARN omnileaf_engine::pages: keep a transcoded page for next time error=disk full",
+    `INFO omnileaf_engine::rescan: ${series} gained a book`,
+  ];
+}
 
 const SAMPLE_REPORT_CODE = "R-8M4T";
+const SAVED_REPORT = "omnileaf-report-2026-10-16-142507";
+const REPORT_FRAME_ID =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/u;
+/** Android keeps the picture in use and the one being checked, and forgets older ones. */
+const KEPT_SCREENSHOTS = 2;
 const SAMPLE_STATUS_KEY = "c2FtcGxlLWtleQ";
 const SAMPLE_DOWNLOADS = {
   android: "Downloads",
@@ -366,6 +414,13 @@ export function scenarioFrom(search: URLSearchParams): SampleScenario {
     content: oneOf(CONTENT_KINDS, search.get("content"), "sample"),
     updates: oneOf(UPDATE_KINDS, search.get("updates"), "none"),
     reader: oneOf(READER_KINDS, search.get("reader"), "fine"),
+    build: oneOf(BUILD_KINDS, search.get("build"), "development"),
+    capture: oneOf(CAPTURE_KINDS, search.get("capture"), "unavailable"),
+    systemContrast: oneOf(
+      SYSTEM_CONTRAST_KINDS,
+      search.get("systemcontrast"),
+      "unreported",
+    ),
     shownMissing: oneOf(
       SHOWN_MISSING_KINDS,
       search.get("shownmissing"),
@@ -423,6 +478,13 @@ function placedAt(
 const MINUTE = 60;
 const SESSION_SECONDS = 25 * MINUTE;
 const NEVER = new Promise<never>(() => undefined);
+
+function holdsPhrases(title: string, phrases: readonly string[]): boolean {
+  const folded = title.toLocaleLowerCase();
+  return (
+    phrases.length > 0 && phrases.every((phrase) => folded.includes(phrase))
+  );
+}
 
 function shelfFor(
   scenario: SampleScenario,
@@ -951,11 +1013,30 @@ export function sampleBackend(
     });
   }
 
+  /** Android imports every folder it is given, one at a time, so a folder being counted is an import rather than a desktop's add. */
+  function importing(found: number): Promise<number> {
+    return scans.startImport(content.troubledFolders.counting, {
+      kind: "running",
+      count: { stage: "finding", found },
+    });
+  }
+
+  function foundEmpty(): ReturnType<FakeFolderScans["rescan"]> {
+    const { empty } = content.troubledFolders;
+    return scans.rescan(empty.id, "untilForgotten", () =>
+      Promise.resolve({
+        id: empty.id,
+        name: empty.name,
+        outcome: { kind: "foundEmpty" },
+      }),
+    );
+  }
+
   const troubledScans = (() => {
     if (library.length === 0) {
       return undefined;
     }
-    const { empty, counting } = content.troubledFolders;
+    const { counting } = content.troubledFolders;
     switch (scenario.folders) {
       case "healthy":
       case "unreadable":
@@ -964,16 +1045,20 @@ export function sampleBackend(
         return countingScan(counting.found);
       case "counting-further":
         return countingScan(FURTHER_COUNT);
+      case "importing":
+        return importing(counting.found).then(() =>
+          scans.startImport(content.troubledFolders.waiting, {
+            kind: "queued",
+          }),
+        );
+      case "importing-one":
+        return importing(counting.found);
+      case "importing-further":
+        return importing(FURTHER_COUNT);
       case "trouble":
-        return scans
-          .rescan(empty.id, "untilForgotten", () =>
-            Promise.resolve({
-              id: empty.id,
-              name: empty.name,
-              outcome: { kind: "foundEmpty" },
-            }),
-          )
-          .then(() => countingScan(counting.found));
+        return foundEmpty().then(() => countingScan(counting.found));
+      case "importing-beside-empty":
+        return foundEmpty().then(() => importing(counting.found));
     }
   })();
 
@@ -1055,6 +1140,50 @@ export function sampleBackend(
     detailEdits.get(series.number)?.title ?? series.title;
   const peopleOf = (series: SampleSeries): readonly SampleCreator[] =>
     detailEdits.get(series.number)?.people ?? series.creators;
+
+  const sampleStandIns = new SampleStandIns();
+
+  function folderNamesShown(): string[] {
+    const missing =
+      scenario.missing === "none" ? [] : [MISSING_FOLDERS[scenario.missing]];
+    const { empty, counting, waiting } = content.troubledFolders;
+    const named = [
+      { name: "Omnileaf", location: homeLocation },
+      content.libraryFolder,
+      ...linkedFolders,
+      ...missing,
+      empty,
+      counting,
+      waiting,
+    ];
+    return [
+      ...named.flatMap(({ name, location }) => [name, ...placeParts(location)]),
+      ...library.map((series) => series.title),
+    ];
+  }
+
+  /** Numbers every name the sample holds as the engine numbers a library's, forgetting those it no longer holds. */
+  function numberTheLibrary(): void {
+    const held = [
+      ["series", library.map((series) => sampleSeriesId(series.number))],
+      [
+        "person",
+        library.flatMap((series) => peopleOf(series).map(({ name }) => name)),
+      ],
+      ["tag", library.flatMap(tagsOf)],
+      ["category", everyCategory().map(({ id }) => id)],
+    ] as const satisfies readonly (readonly [StandInKind, string[]])[];
+    for (const [kind, names] of held) {
+      sampleStandIns.keepOnly(kind, names);
+      sampleStandIns.number(kind, names);
+    }
+    sampleStandIns.number("folder", folderNamesShown());
+  }
+
+  function numberOf(kind: StandInKind, name: string): number | undefined {
+    numberTheLibrary();
+    return sampleStandIns.numbersOf(kind, [name])[0]?.number;
+  }
 
   function categoryChangesOf(category: string) {
     const changes = categoryChanges.get(category) ?? {
@@ -1282,7 +1411,7 @@ export function sampleBackend(
     treatment: content.adultTreatment,
   };
   let libraryTabs: Parameters<FakeBackend["setLibraryTabs"]>[0] = [
-    ...NEW_LIBRARY_TABS,
+    ...(content.libraryTabs ?? NEW_LIBRARY_TABS),
   ];
   const isAdultNumbered = (series: number): boolean =>
     (adultContent.countsAgeRatings && content.adultSeries.has(series)) ||
@@ -1290,6 +1419,10 @@ export function sampleBackend(
   const isAdult = (series: SampleSeries): boolean =>
     isAdultNumbered(series.number);
   let screenshotMode = false;
+  /** Only Android takes a report's screenshot, and the sample only when asked to hand over its stand-in. */
+  const capturesStandIn =
+    scenario.capture === "stand-in" && scenario.platform === "android";
+  const keptScreenshots: string[] = [];
   let appLock: AppLock = NEW_APP_LOCK;
   const hidesAdult = (): boolean =>
     screenshotMode || adultContent.treatment === "hide";
@@ -1297,6 +1430,8 @@ export function sampleBackend(
     hidesAdult() && isAdult(series);
   const shownLibrary = (): SampleSeries[] =>
     library.filter((series) => !isHiddenAdult(series));
+  const countUnlessHidingAdult = (count: number): number | null =>
+    hidesAdult() ? null : count;
   const storage = {
     cachedPagesBytes: SAMPLE_STORAGE.cachedPagesBytes,
     coversBytes: SAMPLE_STORAGE.coversBytes,
@@ -1307,7 +1442,8 @@ export function sampleBackend(
   };
   const emptiedFolder = { isShownAnyway: false };
   const isEmptied = (series: SampleSeries): boolean =>
-    scenario.folders === "trouble" && EMPTIED_FOLDER_SERIES.has(series.number);
+    FOLDERS_FOUND_EMPTY.has(scenario.folders) &&
+    EMPTIED_FOLDER_SERIES.has(series.number);
   const isOutOfReach = (series: SampleSeries): boolean =>
     (!missingFolder.isFound &&
       !missingFolder.isShownAnyway &&
@@ -1354,10 +1490,20 @@ export function sampleBackend(
     isOutOfReach,
     hasDownloads,
   };
+  const fieldsMatching = (
+    series: SampleSeries,
+    text: string,
+  ): SeriesMatch[] | null =>
+    matchedFields(
+      {
+        title: titleOf(series),
+        tags: tagsOf(series),
+        people: peopleOf(series),
+      },
+      text,
+    );
   const namesMatching = (series: SampleSeries, text: string): boolean =>
-    titleOf(series).toLocaleLowerCase().includes(text) ||
-    (scenario.search === "harbour" &&
-      tagsOf(series).some((tag) => tag.toLocaleLowerCase().includes(text)));
+    fieldsMatching(series, text) !== null;
   const passesTextSearch = (
     series: SampleSeries,
     filter: LibraryFilter,
@@ -1380,7 +1526,7 @@ export function sampleBackend(
     return {
       folder: missingFolderOf(kind),
       problem: MISSING_FOLDERS[kind].problem,
-      hiddenSeries: missingSeries.size,
+      hiddenSeries: countUnlessHidingAdult(missingSeries.size),
       isShownAnyway: missingFolder.isShownAnyway,
     };
   }
@@ -1388,8 +1534,8 @@ export function sampleBackend(
   function emptiedFolderEntry() {
     return {
       folder: troubledFolder(),
-      problem: { kind: "missing" } as const,
-      hiddenSeries: EMPTIED_FOLDER_SERIES.size,
+      problem: { kind: "looksEmpty" } as const,
+      hiddenSeries: countUnlessHidingAdult(EMPTIED_FOLDER_SERIES.size),
       isShownAnyway: emptiedFolder.isShownAnyway,
     };
   }
@@ -1412,8 +1558,8 @@ export function sampleBackend(
     return holds ? missingFolderEntry(scenario.missing) : null;
   }
 
-  function hiddenSeries(): number {
-    return library.filter(isOutOfReach).length;
+  function hiddenSeries(): number | null {
+    return countUnlessHidingAdult(library.filter(isOutOfReach).length);
   }
 
   const addedAt = (series: SampleSeries): number =>
@@ -1460,18 +1606,34 @@ export function sampleBackend(
       : bookIdIn(series, index);
   }
 
+  /** The book the series continues from, by the engine's rule, where it was left on a page. */
+  function readingPlaceOf(series: SampleSeries) {
+    const isOpenUnread = (book: SampleBook) => isStarted(book) && !isRead(book);
+    const isLeftOpen = series.books.some(isOpenUnread);
+    const index = series.books.findIndex((book) =>
+      isLeftOpen ? isOpenUnread(book) : !isRead(book),
+    );
+    const book = series.books[index];
+    if (book?.reading.state !== "started") {
+      return null;
+    }
+    return {
+      book: bookIdIn(series, index),
+      position: index + 1,
+      title: book.title,
+      ...kindAndNumbersOf(book),
+      page: book.reading.page,
+    };
+  }
+
   function wireSeries(series: SampleSeries) {
     return {
       id: sampleSeriesId(series.number),
       localNumber: series.number,
       title: titleOf(series),
       bookCount: series.books.length,
-      volumeCount: volumeCountOf(
-        series.books.map((book) => numberingOf(book.title)),
-      ),
-      chapterCount: chapterCountOf(
-        series.books.map((book) => numberingOf(book.title)),
-      ),
+      volumeCount: volumeCountOf(series.books.map(bookNumberingOf)),
+      chapterCount: chapterCountOf(series.books.map(bookNumberingOf)),
       unreadCount: unreadCountOf(series),
       cover: seriesCoverOf(series),
       language: languageOf(series),
@@ -1760,7 +1922,7 @@ export function sampleBackend(
       isFirstPageBookmarked: kept?.has(0) ?? book.isBookmarked,
       isNew: book.isNew,
       file: wireFileState(series, book),
-      ...numberingOf(book.title),
+      ...bookNumberingOf(book),
     };
   }
 
@@ -1773,6 +1935,7 @@ export function sampleBackend(
       position: index + 1,
       title: book.title,
       matchedIn: "fileName" as const,
+      volume: bookNumberingOf(book).volume,
       file: wireFileState(series, book),
       cover: coverOf(series),
       isAdult: isAdult(series),
@@ -1780,7 +1943,7 @@ export function sampleBackend(
   }
 
   function kindAndNumbersOf(book: SampleBook) {
-    const { kind, numbers } = numberingOf(book.title);
+    const { kind, numbers } = bookNumberingOf(book);
     return { kind, numbers };
   }
 
@@ -1962,7 +2125,7 @@ export function sampleBackend(
       version: updates.version,
       platform: scenario.platform,
       sourceCode: "repo.example.org/omnileaf",
-      isDevelopmentBuild: true,
+      isDevelopmentBuild: scenario.build === "development",
       windowBackdrop: scenario.backdrop,
       checksForUpdates: updates.checks,
     }),
@@ -2014,11 +2177,18 @@ export function sampleBackend(
       );
     },
     matchSystemBars: () => null,
+    matchAndroidAppearance: () => null,
     rememberedTheme: () => null,
     followBackHistory: () => null,
     watchBackSwipes: () => null,
     allowBackSwipe: () => null,
-    watchSystemContrast: () => null,
+    watchSystemContrast: (onChange) => {
+      const reported = SYSTEM_CONTRASTS[scenario.systemContrast];
+      if (scenario.platform === "android" && reported !== undefined) {
+        void onChange.send(reported);
+      }
+      return null;
+    },
     systemAppLanguage: () => ({ offered: false, tag: null }),
     savedRoute: () => null,
     openingPageShown: () => null,
@@ -2097,8 +2267,7 @@ export function sampleBackend(
               ...(scenario.missing === "none"
                 ? []
                 : [missingFolderOf(scenario.missing)]),
-              ...(scenario.folders === "trouble" ||
-              scenario.folders === "unreadable"
+              ...(LISTS_THE_EMPTY_FOLDER.has(scenario.folders)
                 ? [troubledFolder()]
                 : []),
             ]),
@@ -2136,7 +2305,8 @@ export function sampleBackend(
       ...(scenario.missing === "none" || missingFolder.isFound
         ? []
         : [missingFolderEntry(scenario.missing)]),
-      ...(scenario.folders === "trouble" && troubledScans !== undefined
+      ...(FOLDERS_FOUND_EMPTY.has(scenario.folders) &&
+      troubledScans !== undefined
         ? [emptiedFolderEntry()]
         : []),
     ],
@@ -2159,6 +2329,7 @@ export function sampleBackend(
       return null;
     },
     showSeriesInFolder: () => null,
+    showLibraryFolderInFileManager: () => null,
     showBookInFolder: () => null,
     signInToLibraryFolder: () => {
       if (scenario.signIn === "signedIn") {
@@ -2788,7 +2959,7 @@ export function sampleBackend(
         passes(series, filter, facts),
       ).length;
     },
-    librarySearch: async (after, search) => {
+    librarySearch: async (after, search, detail) => {
       await libraryReady();
       const text = search.text.trim().toLocaleLowerCase();
       const found = sorted({
@@ -2800,30 +2971,68 @@ export function sampleBackend(
           namesMatching(series, text),
       );
       const page = pageOf(found, after);
-      return { series: page.items.map(wireSeries), next: page.next };
+      return {
+        series: page.items.map((series) => ({
+          series: wireSeries(series),
+          matched:
+            detail === "reasons" ? (fieldsMatching(series, text) ?? []) : [],
+          place: detail === "reasons" ? readingPlaceOf(series) : null,
+        })),
+        next: page.next,
+      };
     },
-    librarySpellingSuggestion: async (text) => {
+    librarySpellingSuggestion: async (search, listedTitles) => {
       await libraryReady();
-      const typed = text.trim().toLocaleLowerCase().split(/\s+/u).join(" ");
+      const typed = search.text
+        .trim()
+        .toLocaleLowerCase()
+        .split(/\s+/u)
+        .join(" ");
       if (isTooShortToSuggest(typed)) {
         return null;
       }
       const listed = shownLibrary().filter(hasBooksToFind);
-      return (
-        closestTitle(
-          typed,
-          listed.map((series) => ({ title: titleOf(series), chapterOf: null })),
-        ) ??
-        closestTitle(
-          typed,
-          listed.flatMap((series) =>
-            booksOf(series).map((book) => ({
-              title: book.title,
-              chapterOf: screenshotMode ? null : titleOf(series),
-            })),
-          ),
-        )
+      const filtered = listed.filter((series) =>
+        passesTextSearch(series, search.filter),
       );
+      const holdsChapter = (series: SampleSeries, words: string) =>
+        booksOf(series).some((book) =>
+          holdsPhrases(book.title, phrasesOf(words) ?? []),
+        );
+      if (
+        listed.some(
+          (series) =>
+            namesMatching(series, typed) || holdsChapter(series, typed),
+        )
+      ) {
+        return null;
+      }
+      const seriesWords = closestTitle(
+        typed,
+        listed.map((series) => ({ title: titleOf(series), chapterOf: null })),
+      );
+      if (
+        seriesWords !== null &&
+        filtered.some((series) => namesMatching(series, seriesWords.text))
+      ) {
+        return seriesWords;
+      }
+      if (listedTitles === "series") {
+        return null;
+      }
+      const chapterWords = closestTitle(
+        typed,
+        listed.flatMap((series) =>
+          booksOf(series).map((book) => ({
+            title: book.title,
+            chapterOf: screenshotMode ? null : titleOf(series),
+          })),
+        ),
+      );
+      return chapterWords !== null &&
+        filtered.some((series) => holdsChapter(series, chapterWords.text))
+        ? chapterWords
+        : null;
     },
     librarySearchChapters: async (search, after) => {
       await libraryReady();
@@ -2835,9 +3044,7 @@ export function sampleBackend(
         .filter((series) => passesTextSearch(series, search.filter))
         .flatMap((series) =>
           booksOf(series).flatMap((book, index) =>
-            phrases.every((phrase) =>
-              book.title.toLocaleLowerCase().includes(phrase),
-            )
+            holdsPhrases(book.title, phrases)
               ? [chapterHit(series, book, index)]
               : [],
           ),
@@ -2859,10 +3066,11 @@ export function sampleBackend(
       const series = seriesWith(id);
       const edits = detailEdits.get(series.number);
       const readNumberings = booksOf(series).map((book) => ({
-        numbering: numberingOf(book.title),
+        numbering: bookNumberingOf(book),
         isRead: isRead(book),
       }));
       const numberings = readNumberings.map(({ numbering }) => numbering);
+      const numbering = numberingSummary(numberings);
       return {
         id,
         localNumber: series.number,
@@ -2877,11 +3085,15 @@ export function sampleBackend(
                 ? null
                 : "files"
               : "edited",
+          volumes: numbering.volumes.ranges.length === 0 ? null : "fileName",
+          chapters:
+            numbering.looseChapters.ranges.length === 0 ? null : "fileName",
+          format: "files",
         },
         sections: sectionsOf(readNumberings),
         volumesRead: volumesReadOf(readNumberings),
         missingVolumes: missingVolumes(numberings),
-        numbering: numberingSummary(numberings),
+        numbering,
         lastVolume: lastVolume(numberings),
         bookCount: booksOf(series).length,
         readCount: booksOf(series).filter(isRead).length,
@@ -3315,6 +3527,7 @@ export function sampleBackend(
       return null;
     },
     removeLibraryFolder: () => null,
+    cancelLibraryFolderImport: (scan) => scans.cancelImport(scan),
     previewRemoval: (targets) => {
       const books = distinctBooksOf(targets).size;
       return {
@@ -3481,14 +3694,28 @@ export function sampleBackend(
       return undefined;
     },
     getScreenshotMode: () => screenshotMode,
+    standInNumbers: (asked) => {
+      numberTheLibrary();
+      return asked.map(({ kind, names }) => {
+        sampleStandIns.number(kind, names);
+        return { kind, numbers: sampleStandIns.numbersOf(kind, names) };
+      });
+    },
     copyVersionDetails: () => null,
     openProjectLink: () => null,
     problemReport: () => ({
       code: SAMPLE_REPORT_CODE,
       version: "0.1.0",
       system: SAMPLE_SYSTEMS[scenario.platform],
-      log: [...(content.reportLog ?? SAMPLE_LOG)],
+      log: [
+        ...(content.reportLog ??
+          sampleLog(
+            numberOf("folder", content.libraryFolder.name),
+            numberOf("series", sampleSeriesId(LOGGED_SERIES)),
+          )),
+      ],
     }),
+    shownProblemReport: () => null,
     copyProblemReport: () => null,
     sendProblemReport: () => ({
       code: SAMPLE_REPORT_CODE,
@@ -3498,12 +3725,61 @@ export function sampleBackend(
       reports.map(({ code }) => ({ code, review: { kind: "received" } })),
     copyProblemReportCode: () => null,
     openProblemReportIssue: () => null,
+    captureProblemReportScreenshot: async (id) => {
+      if (!capturesStandIn) {
+        throw new CommandFailure({
+          code: "internal",
+          message: "report screenshots need the Android app",
+        });
+      }
+      if (!screenshotMode) {
+        throw new CommandFailure({
+          code: "internal",
+          message: "report screenshot is unavailable",
+        });
+      }
+      if (!REPORT_FRAME_ID.test(id)) {
+        throw new CommandFailure({
+          code: "internal",
+          message: "invalid report screenshot frame",
+        });
+      }
+      const png = await standInScreenshot();
+      keptScreenshots.push(id);
+      keptScreenshots.splice(0, keptScreenshots.length - KEPT_SCREENSHOTS);
+      return png;
+    },
+    discardProblemReportScreenshot: (id) => {
+      const kept = keptScreenshots.indexOf(id);
+      if (kept !== -1) {
+        keptScreenshots.splice(kept, 1);
+      }
+      return null;
+    },
+    saveProblemReportWithScreenshot: (_at, id) => {
+      if (!capturesStandIn) {
+        throw new CommandFailure({
+          code: "reportNotSaved",
+          message: "no saved screenshot is available",
+        });
+      }
+      if (!keptScreenshots.includes(id)) {
+        throw new CommandFailure({
+          code: "reportNotSaved",
+          message: "the report screenshot is no longer available",
+        });
+      }
+      return {
+        place: { kind: "folder", folder: SAMPLE_DOWNLOADS.android },
+        file: `${SAVED_REPORT}.zip`,
+      };
+    },
     saveProblemReport: () => ({
       place:
         scenario.platform === "ios"
           ? { kind: "appFiles" }
           : { kind: "folder", folder: SAMPLE_DOWNLOADS[scenario.platform] },
-      file: "omnileaf-report-2026-10-16.txt",
+      file: `${SAVED_REPORT}.txt`,
     }),
     showSavedProblemReport: () => null,
     offerSavedCrashReport: () => null,

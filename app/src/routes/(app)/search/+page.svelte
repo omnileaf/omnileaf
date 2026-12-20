@@ -1,6 +1,6 @@
 <script lang="ts">
   import { ArrowLeft } from "@lucide/svelte";
-  import { onMount, type Snippet, untrack } from "svelte";
+  import { onDestroy, onMount, type Snippet, tick, untrack } from "svelte";
   import { MediaQuery } from "svelte/reactivity";
 
   import { goto } from "$app/navigation";
@@ -19,15 +19,19 @@
     type ChapterHit,
     type ChapterHitPage,
     commands,
+    type FoundSeries,
     type LibrarySearch,
     type LibrarySeries,
     type LibraryView,
+    type ListedTitles,
     type Platform,
     type SpellingSuggestion,
   } from "#lib/ipc/bindings.ts";
   import { NEW_ADULT_CONTENT } from "#lib/library/adult-content.ts";
+  import { CountFailures } from "#lib/library/count-failures.svelte.ts";
   import { coverUrl } from "#lib/library/cover-url.ts";
   import FindFolderSheet from "#lib/library/FindFolderSheet.svelte";
+  import type { MissingFolderLookup } from "#lib/library/folder-finder.svelte.ts";
   import { noticeNotConnected } from "#lib/library/missing-folder-notices.ts";
   import { noticingFolderFinder } from "#lib/library/noticing-folder-finder.ts";
   import { listenForLibraryChanges } from "#lib/library/library-changes.ts";
@@ -35,7 +39,7 @@
     type FilterCondition,
     filtersOn,
   } from "#lib/library/library-listing.ts";
-  import { librarySeriesList } from "#lib/library/library-series.svelte.ts";
+  import type { SeriesCursor } from "#lib/library/library-series.svelte.ts";
   import { LibrarySeriesCount } from "#lib/library/library-series-count.svelte.ts";
   import { StoredChoice } from "#lib/library/stored-choice.svelte.ts";
   import { SECTION_ROUTE_IDS } from "#lib/navigation/sections.ts";
@@ -79,6 +83,7 @@
   } from "#lib/search/search-query.svelte.ts";
   import { RecentSearches } from "#lib/search/recent-searches.svelte.ts";
   import ChapterTitleResults from "#lib/search/ChapterTitleResults.svelte";
+  import type { ChapterCount } from "#lib/search/chapter-count.ts";
   import { PagedList } from "#lib/paging/paged-list.svelte.ts";
   import SearchResults from "#lib/search/SearchResults.svelte";
   import SearchStart from "#lib/search/SearchStart.svelte";
@@ -93,6 +98,15 @@
   import { defaultLibraryView } from "#lib/library/library-view.ts";
 
   import type { PageProps } from "./$types";
+
+  type ChapterAnswer = "waiting" | "none" | "some" | "failed";
+
+  interface ShownChapters {
+    readonly hits: readonly ChapterHit[];
+    readonly count: ChapterCount;
+    readonly isComplete: boolean;
+    readonly hasFailed: boolean;
+  }
 
   let { data }: PageProps = $props();
 
@@ -131,14 +145,39 @@
 
   const query = new SearchQuery(filterWords(), getLocale());
 
-  const results = librarySeriesList((after) =>
-    commands.librarySearch(after, query.search),
-  );
+  let listedSearch = query.search;
+  const results = new PagedList<FoundSeries, SeriesCursor>(async (after) => {
+    const page = await commands.librarySearch(after, listedSearch, "reasons");
+    return page.status === "ok"
+      ? {
+          status: "ok",
+          data: { items: page.data.series, next: page.data.next },
+        }
+      : page;
+  });
+  let listedChapterSearch = query.search;
+  let latestChapterFirstPage = 0;
+  let chapterTotal = $state<{
+    readonly key: string;
+    readonly count: number | null;
+  }>();
   const chapters = new PagedList<
     ChapterHit,
     NonNullable<ChapterHitPage["next"]>
   >(async (after) => {
-    const page = await commands.librarySearchChapters(query.search, after);
+    const key = chaptersAskedKey;
+    const firstPage = after === null ? ++latestChapterFirstPage : null;
+    const page = await commands.librarySearchChapters(
+      listedChapterSearch,
+      after,
+    );
+    if (
+      page.status === "ok" &&
+      firstPage === latestChapterFirstPage &&
+      key === searchKey
+    ) {
+      chapterTotal = { key, count: page.data.count };
+    }
     return page.status === "ok"
       ? {
           status: "ok",
@@ -146,10 +185,19 @@
         }
       : page;
   });
+  const countFailures = new CountFailures((error) => {
+    reportError(error);
+  });
+  $effect(() => {
+    countFailures.settle();
+  });
+  onDestroy(() => {
+    countFailures.stop();
+  });
   const found = new LibrarySeriesCount(
     () => commands.librarySearchCount(query.search),
     (error) => {
-      reportError(error);
+      countFailures.hold(error, () => results.list.kind);
     },
   );
 
@@ -169,17 +217,21 @@
   const isAndroidPhone = $derived(
     phoneOf(data.appInfo.platform, width.current) === "android",
   );
+  const isAndroidTablet = $derived(
+    data.appInfo.platform === "android" && !isAndroidPhone,
+  );
   const narrowed = $derived(narrowedLine(query.conditions, query.search.text));
-  const marksNotConnected = $derived(
+  const shownLook = $derived(
     searchLook(
       data.appInfo.platform,
       phoneOf(data.appInfo.platform, width.current),
-    ).notConnected !== undefined,
+    ),
   );
+  const marksNotConnected = $derived(shownLook.notConnected !== undefined);
   const notices = getNotices();
   const folderFinder = noticingFolderFinder(
     notices,
-    () => lookAgain(searchKey),
+    refreshAfterFindingFolder,
     () => screenshotMode.isOn,
   );
   const listsChapterTitles = $derived(
@@ -194,8 +246,65 @@
   /** The search as typed with its edges trimmed, so a space after the words changes nothing. */
   const searchKey = $derived(JSON.stringify(query.search));
   let answeredKey: string | undefined = $state();
-  let latestLook = 0;
+  let latestSeriesRead = 0;
   const isAnswered = $derived(answeredKey === searchKey);
+  let chaptersAnsweredKey: string | undefined = $state();
+  let chaptersAskedKey: string | undefined;
+  let latestChapterLook = 0;
+  let chaptersKeptOnFailure = $state<{
+    readonly key: string;
+    readonly hits: readonly ChapterHit[];
+  }>();
+  const shownChapters: ShownChapters = $derived.by(() => {
+    const total = chapterTotal?.key === searchKey ? chapterTotal.count : null;
+    const countOf = (listed: number, isComplete: boolean): ChapterCount =>
+      total === null
+        ? { value: listed, isAtLeast: !isComplete }
+        : { value: total, isAtLeast: false };
+    if (chapters.list.kind === "loaded") {
+      return {
+        hits: chapters.list.items,
+        count: countOf(chapters.list.items.length, chapters.list.isComplete),
+        isComplete: chapters.list.isComplete,
+        hasFailed: false,
+      };
+    }
+    const hasFailed = chapters.list.kind === "failed";
+    const kept =
+      hasFailed && chaptersKeptOnFailure?.key === searchKey
+        ? chaptersKeptOnFailure.hits
+        : [];
+    return {
+      hits: kept,
+      count: countOf(kept.length, false),
+      isComplete: false,
+      hasFailed,
+    };
+  });
+  const chapterAnswer = $derived.by((): ChapterAnswer => {
+    if (!listsChapterTitles) {
+      return "none";
+    }
+    if (chaptersAnsweredKey !== searchKey) {
+      return "waiting";
+    }
+    if (chapters.list.kind === "failed") {
+      return "failed";
+    }
+    return shownChapters.hits.length > 0 ? "some" : "none";
+  });
+  const findsNoSeries = $derived(
+    isAnswered &&
+      results.list.kind === "loaded" &&
+      results.list.items.length === 0,
+  );
+  const findsChaptersAlone = $derived(
+    findsNoSeries && chapterAnswer === "some",
+  );
+  const chaptersFailAlone = $derived(
+    findsNoSeries && chapterAnswer === "failed",
+  );
+  const findsNothing = $derived(findsNoSeries && chapterAnswer === "none");
   let suggestion = $state<{
     readonly key: string;
     readonly found: SpellingSuggestion | null;
@@ -206,19 +315,16 @@
       : null,
   );
   $effect(() => {
-    const text = query.search.text;
-    if (
-      screenshotMode.isOn ||
-      !isAnswered ||
-      text === "" ||
-      results.list.kind !== "loaded" ||
-      results.list.items.length > 0
-    ) {
+    const search = query.search;
+    if (screenshotMode.isOn || !findsNothing || search.text === "") {
       return;
     }
     const key = searchKey;
+    const listed: ListedTitles = listsChapterTitles
+      ? "seriesAndChapters"
+      : "series";
     let isCurrent = true;
-    void commands.librarySpellingSuggestion(text).then((likely) => {
+    void commands.librarySpellingSuggestion(search, listed).then((likely) => {
       if (isCurrent) {
         suggestion = {
           key,
@@ -244,11 +350,27 @@
     if (results.list.kind === "failed") {
       return m.search_failed();
     }
-    if (!isAnswered || results.list.kind !== "loaded") {
-      return "";
+    if (
+      chaptersFailAlone ||
+      (isAnswered && chapterAnswer === "failed" && !findsNoSeries)
+    ) {
+      return m.search_failed();
     }
-    if (results.list.items.length === 0) {
+    if (findsChaptersAlone) {
+      const { value, isAtLeast } = shownChapters.count;
+      return isAtLeast
+        ? m.search_chapters_found_at_least({ count: value })
+        : m.search_chapters_found({ count: value });
+    }
+    if (findsNothing) {
       return nothingFoundTitle(query.search.text);
+    }
+    if (
+      !isAnswered ||
+      results.list.kind !== "loaded" ||
+      results.list.items.length === 0
+    ) {
+      return "";
     }
     return found.count === undefined
       ? ""
@@ -258,8 +380,12 @@
   let activeKey: string | undefined = $state();
   let drawnKey: string | undefined = $state();
   let revealResult: Reveal | undefined = $state();
+  let searchInput = $state<HTMLInputElement | null>(null);
+  let folderOpener: HTMLButtonElement | undefined;
   const shown: readonly LibrarySeries[] = $derived(
-    results.list.kind === "loaded" ? results.list.items : [],
+    results.list.kind === "loaded"
+      ? results.list.items.map((one) => one.series)
+      : [],
   );
   const activeIndex = $derived.by(() => {
     const index = shown.findIndex((series) => series.id === activeKey);
@@ -306,20 +432,61 @@
     void goto(resolve("/(app)/series/[id]", { id: series.id }));
   }
 
-  function findSeriesFolder(series: LibrarySeries): void {
-    void folderFinder.findFrom(commands.seriesMissingFolder(series.id));
+  function findSeriesFolder(
+    series: LibrarySeries,
+    opener?: HTMLButtonElement,
+  ): void {
+    if (opener === undefined || isAnswered) {
+      findFolder(commands.seriesMissingFolder(series.id), opener);
+    }
   }
 
-  function findChapterFolder(hit: ChapterHit): void {
-    void folderFinder.findFrom(commands.bookMissingFolder(hit.book));
+  function findFolder(
+    lookup: MissingFolderLookup,
+    opener: HTMLButtonElement | undefined,
+  ): void {
+    void folderFinder.findFrom(lookup, () => {
+      folderOpener = opener;
+    });
+  }
+
+  async function refreshAfterFindingFolder(): Promise<void> {
+    if (!isAndroidTablet) {
+      await lookAgain(searchKey);
+      return;
+    }
+    await Promise.all([readSeries(), found.load()]);
+  }
+
+  function returnFocusFromFolderSheet(event: Event): void {
+    if (folderFinder.shareToChoose !== undefined) {
+      event.preventDefault();
+      return;
+    }
+    const opener = folderOpener;
+    folderOpener = undefined;
+    if (opener === undefined) {
+      return;
+    }
+    event.preventDefault();
+    void tick().then(() => {
+      if (opener.isConnected) {
+        opener.focus({ preventScroll: true });
+      } else {
+        focusField();
+      }
+    });
+  }
+
+  function findChapterFolder(
+    hit: ChapterHit,
+    opener?: HTMLButtonElement,
+  ): void {
+    findFolder(commands.bookMissingFolder(hit.book), opener);
   }
 
   function focusField(): void {
-    document
-      .querySelector<HTMLElement>(
-        `[role="combobox"][aria-controls="${listId}"]`,
-      )
-      ?.focus();
+    searchInput?.focus();
   }
 
   function select(series: LibrarySeries): void {
@@ -347,8 +514,31 @@
     }
   }
 
-  function navigate(event: KeyboardEvent): boolean {
-    if (event.shiftKey || event.ctrlKey || event.altKey || event.metaKey) {
+  async function focusResult(
+    series: LibrarySeries,
+    index: number,
+  ): Promise<void> {
+    const from = document.activeElement;
+    const drawn = await revealResult?.(index);
+    const target = drawn?.firstElementChild;
+    if (
+      activeKey === series.id &&
+      (document.activeElement === from ||
+        document.activeElement === document.body) &&
+      target instanceof HTMLElement
+    ) {
+      target.focus({ preventScroll: true });
+    }
+  }
+
+  function navigate(event: KeyboardEvent, from?: LibrarySeries): boolean {
+    if (
+      (!shownLook.isListbox && !isAndroidTablet) ||
+      event.shiftKey ||
+      event.ctrlKey ||
+      event.altKey ||
+      event.metaKey
+    ) {
       return false;
     }
     const { key } = event;
@@ -356,13 +546,19 @@
       return false;
     }
     if (key === "Enter") {
+      if (!shownLook.isListbox) {
+        return false;
+      }
       if (activeSeries !== undefined) {
         open(activeSeries);
       }
       return activeSeries !== undefined;
     }
     const list = document.getElementById(listId);
-    const next = movedTo(key, activeIndex, {
+    const index = isAndroidTablet
+      ? shown.findIndex((series) => series.id === from?.id)
+      : activeIndex;
+    const next = movedTo(key, index === -1 ? undefined : index, {
       count: shown.length,
       columns: list === null ? 1 : columnsOf(list),
     });
@@ -374,21 +570,103 @@
       return false;
     }
     activeKey = series.id;
-    void reveal(series, next);
+    if (isAndroidTablet) {
+      void focusResult(series, next);
+    } else {
+      void reveal(series, next);
+    }
     return true;
+  }
+
+  function navigateFromResult(
+    event: KeyboardEvent,
+    series: LibrarySeries,
+  ): void {
+    if (navigate(event, series)) {
+      event.preventDefault();
+    } else if (event.key === "Escape") {
+      event.preventDefault();
+      focusField();
+    }
   }
 
   async function lookAgain(key: string): Promise<void> {
     activeKey = undefined;
-    const look = ++latestLook;
     void found.load();
     if (listsChapterTitles) {
-      void chapters.start();
+      void readChapters(key);
     }
-    await results.start();
-    if (look === latestLook) {
-      answeredKey = key;
+    await readSeries();
+  }
+
+  async function readSeries(): Promise<void> {
+    const key = searchKey;
+    const read = ++latestSeriesRead;
+    listedSearch = query.search;
+    if (answeredKey === key) {
+      await results.load();
+    } else {
+      answeredKey = undefined;
+      await results.start();
     }
+    if (read !== latestSeriesRead || key !== searchKey) {
+      return;
+    }
+    answeredKey = key;
+  }
+
+  function keepSeriesResultFocus(): void {
+    const focused = document.activeElement;
+    if (
+      !isAndroidTablet ||
+      !(focused instanceof HTMLElement) ||
+      document.getElementById(listId)?.contains(focused) !== true
+    ) {
+      return;
+    }
+    void tick().then(() => {
+      if (!focused.isConnected && document.activeElement === document.body) {
+        focusField();
+      }
+    });
+  }
+
+  $effect.pre(() => {
+    if (results.list.kind !== "loading") {
+      untrack(keepSeriesResultFocus);
+    }
+  });
+
+  function showAllChapters(): void {
+    if (chapters.list.kind === "loaded") {
+      chaptersKeptOnFailure = { key: searchKey, hits: chapters.list.items };
+      void chapters.loadAll();
+    } else if (chapters.list.kind === "failed") {
+      void readAllChaptersAgain();
+    }
+  }
+
+  async function readAllChaptersAgain(): Promise<void> {
+    if (await readChapters(searchKey)) {
+      await chapters.loadAll();
+    }
+  }
+
+  async function readChapters(key: string): Promise<boolean> {
+    chaptersAskedKey = key;
+    listedChapterSearch = query.search;
+    const look = ++latestChapterLook;
+    if (chaptersAnsweredKey === key) {
+      await chapters.load();
+    } else {
+      chaptersAnsweredKey = undefined;
+      await chapters.start();
+    }
+    if (look !== latestChapterLook || key !== searchKey) {
+      return false;
+    }
+    chaptersAnsweredKey = key;
+    return true;
   }
 
   /** Reads the whole address rather than its query, so arriving at the same one again still starts over. */
@@ -410,6 +688,21 @@
     }
   });
 
+  /** Asks for the chapter titles a search left unasked while its window listed none, once the window comes to list them. */
+  $effect(() => {
+    if (listsChapterTitles) {
+      untrack(() => {
+        if (isLookingFor && chaptersAskedKey !== searchKey) {
+          void readChapters(searchKey);
+        }
+      });
+    }
+  });
+
+  onDestroy(() => {
+    latestChapterFirstPage += 1;
+  });
+
   onMount(() => {
     void libraryView.load();
     void adultContent.load();
@@ -426,10 +719,10 @@
   onMount(() =>
     listenForLibraryChanges(() => {
       if (isLookingFor) {
-        void results.load();
+        void readSeries();
         void found.load();
         if (listsChapterTitles) {
-          void chapters.load();
+          void readChapters(searchKey);
         }
       }
     }, reportFailure),
@@ -438,6 +731,7 @@
 
 {#snippet searchField()}
   <SearchField
+    bind:input={searchInput}
     text={query.text}
     conditions={query.conditions}
     {filterPlace}
@@ -451,12 +745,35 @@
       }
     }}
     onEscape={close}
-    {listId}
+    listId={shownLook.isListbox ? listId : undefined}
     activeId={activeSeries === undefined || drawnKey !== activeSeries.id
       ? undefined
       : optionId(listId, activeSeries.id)}
     hasChoices={shown.length > 0}
     onKey={navigate}
+  />
+{/snippet}
+
+{#snippet chapterTitles({ hits, count, isComplete, hasFailed }: ShownChapters)}
+  <ChapterTitleResults
+    hits={screenshotMode.isOn ? hits.map(standInChapterHit) : hits}
+    {count}
+    {isComplete}
+    {hasFailed}
+    isCurrent={chaptersAnsweredKey === searchKey}
+    onShowAll={() => {
+      showAllChapters();
+    }}
+    onNotConnected={(hit: ChapterHit) => {
+      noticeNotConnected(notices, hit.title, () => {
+        findChapterFolder(hit);
+      });
+    }}
+    onFind={findChapterFolder}
+    words={query.search.text}
+    {coverUrl}
+    usesStandIns={screenshotMode.isOn}
+    {adultTreatment}
   />
 {/snippet}
 
@@ -563,7 +880,7 @@
   {/if}
   {#if !isLookingFor}
     <SearchStart
-      recent={recent.entries}
+      recent={screenshotMode.isOn ? [] : recent.entries}
       nowMs={Date.now()}
       isGrouped={isIPhone}
       onRun={type}
@@ -590,8 +907,14 @@
     {/if}
     {#if results.list.kind === "failed"}
       <p class="text-body text-muted">{m.search_failed()}</p>
+    {:else if findsChaptersAlone || chaptersFailAlone}
+      {#if shownChapters.hits.length > 0}
+        {@render chapterTitles(shownChapters)}
+      {:else}
+        <p class="text-body text-muted">{m.search_failed()}</p>
+      {/if}
     {:else if results.list.kind === "loaded" && results.list.items.length === 0}
-      {#if isAnswered}
+      {#if findsNothing}
         <NothingFound
           text={query.search.text}
           suggestion={shownSuggestion}
@@ -605,11 +928,13 @@
         onRevealReady={(reveal: Reveal) => {
           revealResult = reveal;
         }}
-        series={results.list.items}
+        found={results.list.items}
         count={found.count}
         isComplete={results.list.isComplete}
         onNearEnd={() => {
-          void results.loadMore();
+          if (isAnswered) {
+            void results.loadMore();
+          }
         }}
         {coverUrl}
         usesStandIns={screenshotMode.isOn}
@@ -618,36 +943,25 @@
         onOpen={choose}
         onSelect={select}
         onFind={findSeriesFolder}
+        onResultKey={isAndroidTablet ? navigateFromResult : undefined}
         words={query.search.text}
         {adultTreatment}
         view={libraryView.reading.kind === "read"
           ? libraryView.reading.value
           : undefined}
       />
-      {#if listsChapterTitles && chapters.list.kind === "loaded" && chapters.list.items.length > 0}
-        <ChapterTitleResults
-          hits={screenshotMode.isOn
-            ? chapters.list.items.map(standInChapterHit)
-            : chapters.list.items}
-          isComplete={chapters.list.isComplete}
-          onShowAll={() => {
-            void chapters.loadAll();
-          }}
-          onNotConnected={(hit: ChapterHit) => {
-            noticeNotConnected(notices, hit.title, () => {
-              findChapterFolder(hit);
-            });
-          }}
-          onFind={findChapterFolder}
-          words={query.search.text}
-          {coverUrl}
-          usesStandIns={screenshotMode.isOn}
-          {adultTreatment}
-        />
+      {#if listsChapterTitles && shownChapters.hits.length > 0}
+        {@render chapterTitles(shownChapters)}
+      {:else if isAnswered && chapterAnswer === "failed"}
+        <p class="text-body text-muted">{m.search_failed()}</p>
       {/if}
     {/if}
   {/if}
   <KeyHints platform={data.appInfo.platform} class="mbs-auto" />
 </div>
 
-<FindFolderSheet finder={folderFinder} platform={data.appInfo.platform} />
+<FindFolderSheet
+  finder={folderFinder}
+  platform={data.appInfo.platform}
+  onCloseAutoFocus={returnFocusFromFolderSheet}
+/>

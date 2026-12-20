@@ -119,7 +119,7 @@ impl IpcError {
     }
 
     pub(crate) fn file_manager_unavailable(error: &dyn Error) -> Self {
-        tracing::warn!(error = %describe_error(error), "show a series' file in its folder");
+        tracing::warn!(error = %describe_error(error), "show a file or folder in the file manager");
         Self {
             code: IpcErrorCode::FileManagerUnavailable,
             message: "the file manager could not be opened",
@@ -216,7 +216,8 @@ impl From<LibraryError> for IpcError {
                 IpcErrorCode::FolderNotFound,
                 "that folder isn't in the library",
             ),
-            LibraryError::FolderAlreadyInLibrary { .. } => (
+            LibraryError::FolderAlreadyInLibrary { .. }
+            | LibraryError::AndroidImportAlreadyQueued => (
                 IpcErrorCode::FolderAlreadyInLibrary,
                 "the library already reads that folder",
             ),
@@ -255,6 +256,7 @@ impl From<LibraryError> for IpcError {
             | LibraryError::Database(_)
             | LibraryError::StoredView(_)
             | LibraryError::Interrupted(_)
+            | LibraryError::AndroidImportCancelled
             | LibraryError::ReadingStopped => return Self::internal(&error),
         };
         tracing::warn!(error = %describe_error(&error), "library command refused");

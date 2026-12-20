@@ -14,7 +14,7 @@ export interface FakeChannel<Message> {
   send(message: Message): Promise<void>;
 }
 
-type Wire<Value> =
+export type Wire<Value> =
   Value extends Channel<infer Message>
     ? FakeChannel<Message>
     : Value extends number & { readonly __brand: string }

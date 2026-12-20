@@ -337,6 +337,28 @@ test("counts the series the first folder brings on an Android phone", async () =
   expect(screen.getByText("No series").elements()).toHaveLength(0);
 });
 
+test("keeps Search and More in the top bar on an Android phone when the series can't be listed", async () => {
+  await onAndroidPhone();
+  mockConvertFileSrc("android");
+  const reported = vi.spyOn(window, "reportError").mockReturnValue(undefined);
+  onTestFinished(() => {
+    reported.mockRestore();
+  });
+  listing(failedCommand);
+
+  const screen = await renderPage("off", ANDROID_DATA);
+
+  await expect
+    .element(screen.getByText("Couldn’t load your library. Try again later."))
+    .toBeVisible();
+  await expect
+    .element(screen.getByRole("link", { name: "Search the library" }))
+    .toBeInTheDocument();
+  await expect
+    .element(screen.getByRole("button", { name: "More for the library" }))
+    .toBeInTheDocument();
+});
+
 test("stops reading the series again once the page has closed", async () => {
   const counted = listing(() => []);
   const screen = await renderPage("off");

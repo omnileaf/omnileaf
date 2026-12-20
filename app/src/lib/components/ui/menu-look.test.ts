@@ -13,6 +13,7 @@ import PlatformSurfacesHarness from "./PlatformSurfacesHarness.svelte";
 
 const PHONE = { width: 390, height: 844 };
 const TABLET = { width: 820, height: 1180 };
+const BUTTON_ROOM_PX = 200;
 
 async function openMenuOn(platform: Platform, theme: string): Promise<Element> {
   document.documentElement.dataset.theme = theme;
@@ -51,6 +52,7 @@ function style(element: Element): CSSStyleDeclaration {
 afterEach(() => {
   delete document.documentElement.dataset.platform;
   delete document.documentElement.dataset.theme;
+  document.body.removeAttribute("style");
   document.body.replaceChildren();
 });
 
@@ -632,4 +634,61 @@ test("leaves a kit icon leading an Android tablet menu its own size, the other l
 
   expect(kitIconOf("Edit tags").getBoundingClientRect().width).not.toBe(20);
   expect(labelStartOf("Rename tags")).toBeLessThan(labelStartOf("Edit tags"));
+});
+
+function settled(menu: Element): Element {
+  for (const animation of menu.getAnimations()) {
+    animation.finish();
+  }
+  style(menu).getPropertyValue("clip-path");
+  return menu;
+}
+
+function foldedClipOf(menu: Element): string {
+  settled(menu).setAttribute("data-state", "closed");
+  const folding = menu
+    .getAnimations()
+    .find(
+      (animation) =>
+        animation instanceof CSSTransition &&
+        animation.transitionProperty === "clip-path",
+    );
+  const effect = folding?.effect;
+  if (!(effect instanceof KeyframeEffect)) {
+    throw new Error("the menu did not fold its clip away");
+  }
+  return String(effect.getKeyframes().at(-1)?.clipPath);
+}
+
+test("grows an Android phone menu down from its top edge when it opens below its button", async () => {
+  await page.viewport(PHONE.width, PHONE.height);
+
+  const menu = await openMenuOn("android", "light");
+
+  expect(menu.getAttribute("data-side")).toBe("bottom");
+  expect(style(settled(menu)).clipPath).toBe("inset(-16px)");
+  expect(foldedClipOf(menu)).toBe("inset(-16px -16px 100%)");
+});
+
+test("grows an Android phone menu up from its bottom edge when it opens above its button", async () => {
+  await page.viewport(PHONE.width, PHONE.height);
+  document.body.style.paddingBlockStart = `${String(PHONE.height - BUTTON_ROOM_PX)}px`;
+
+  const menu = await openMenuOn("android", "light");
+
+  expect(menu.getAttribute("data-side")).toBe("top");
+  expect(foldedClipOf(menu)).toBe("inset(100% -16px -16px)");
+});
+
+test("keeps an Android tablet menu's plain fade", async () => {
+  await page.viewport(TABLET.width, TABLET.height);
+
+  const menu = await openMenuOn("android", "light");
+
+  expect([
+    style(menu).transitionProperty,
+    style(menu).transitionDuration,
+    style(menu).transitionTimingFunction,
+    style(menu).clipPath,
+  ]).toEqual(["opacity", "0.5s", "cubic-bezier(0.2, 0, 0, 1)", "none"]);
 });

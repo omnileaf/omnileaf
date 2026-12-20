@@ -58,3 +58,11 @@ test("says a choice that couldn't be stored wasn't kept", () => {
 
   expect(titles).toEqual(["Couldn’t keep that choice. Try again."]);
 });
+
+test("lets the warning that a choice wasn't kept lapse, as the choice can be made again", () => {
+  const shownNotices: Notice[] = [];
+
+  choiceNotKept({ show: (notice) => shownNotices.push(notice) }, CORE_FAILURE);
+
+  expect(shownNotices).toEqual([expect.objectContaining({ mayLapse: true })]);
+});

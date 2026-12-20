@@ -25,6 +25,7 @@
   import { RowSwipe } from "#lib/series/row-swipe.svelte.ts";
   import {
     failureTitleOf,
+    MAY_LAPSE,
     noticeFailure,
     noticeFailureOf,
   } from "#lib/notices/notice-failure.ts";
@@ -35,7 +36,8 @@
   import { getLocale } from "#lib/paraglide/runtime.js";
   import GroupedGround from "#lib/settings/GroupedGround.svelte";
   import SectionHeading from "#lib/settings/SectionHeading.svelte";
-  import { tagStandIns } from "#lib/screenshot-mode/stand-ins.ts";
+  import { standInNumbers } from "#lib/screenshot-mode/stand-in-numbers.ts";
+  import { tagStandIn } from "#lib/screenshot-mode/stand-ins.ts";
   import { offersNameEditing } from "#lib/screenshot-mode/name-editing.ts";
   import { getScreenshotMode } from "#lib/screenshot-mode/screenshot-mode.svelte.ts";
 
@@ -103,7 +105,7 @@
     if (isRenaming) {
       return;
     }
-    const standIn = tagStandIns(tags.map(({ name }) => name))(tag);
+    const shownTag = () => (screenshotMode.isOn ? tagStandIn(tag) : tag);
     isRenaming = true;
     renameFailure = undefined;
     try {
@@ -111,23 +113,24 @@
       if (renamed.status === "error") {
         const said = failureTitleOf(
           renamed.error,
-          m.manage_tags_rename_failed({
-            tag: screenshotMode.isOn ? standIn : tag,
-          }),
+          await standInNumbers.composed(() =>
+            m.manage_tags_rename_failed({ tag: shownTag() }),
+          ),
         );
         if (said !== undefined && renaming === tag) {
           renameFailure = { name: to, message: said };
         } else if (said !== undefined) {
-          noticeFailure(notices, said);
+          noticeFailure(notices, said, MAY_LAPSE);
         }
         return;
       }
       renaming = undefined;
       if (renamed.data !== null) {
-        const title = screenshotMode.isOn ? standIn : tag;
         offerLibraryUndo(
           notices,
-          m.manage_tags_renamed({ tag: title }),
+          await standInNumbers.composed(() =>
+            m.manage_tags_renamed({ tag: shownTag() }),
+          ),
           renamed.data,
           loadTags,
         );
@@ -141,23 +144,24 @@
   }
 
   async function remove({ name: tag }: ShownTag): Promise<void> {
-    const standIn = tagStandIns(tags.map(({ name }) => name))(tag);
+    const shownTag = () => (screenshotMode.isOn ? tagStandIn(tag) : tag);
     const removed = await commands.removeLibraryTag(tag);
     if (removed.status === "error") {
       noticeFailureOf(
         notices,
         removed.error,
-        m.manage_tags_delete_failed({
-          tag: screenshotMode.isOn ? standIn : tag,
-        }),
+        await standInNumbers.composed(() =>
+          m.manage_tags_delete_failed({ tag: shownTag() }),
+        ),
+        MAY_LAPSE,
       );
       return;
     }
     tags = tags.filter((one) => one.name !== tag);
     notices.offerUndo({
-      title: m.manage_tags_deleted({
-        tag: screenshotMode.isOn ? standIn : tag,
-      }),
+      title: await standInNumbers.composed(() =>
+        m.manage_tags_deleted({ tag: shownTag() }),
+      ),
       undo: retryableUndo(
         notices,
         () =>

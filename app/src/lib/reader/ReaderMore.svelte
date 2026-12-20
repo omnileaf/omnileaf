@@ -179,7 +179,7 @@
           {...props}
           {@attach closesWhenGone}
           look="icon"
-          aria-label={m.reader_more()}
+          aria-label={m.series_book_more({ title })}
           class={button}
         >
           <ReaderIcon
@@ -244,7 +244,7 @@
     {@attach closesWhenGone}
     type="button"
     look="icon"
-    aria-label={m.reader_more()}
+    aria-label={m.series_book_more({ title })}
     aria-haspopup="dialog"
     aria-expanded={isSheetOpen}
     class={button}

@@ -1,3 +1,5 @@
+import { RIPPLE } from "#lib/components/ui/ripple/press-ripple.ts";
+
 import type { AndroidListLook } from "./android-list-look.svelte.ts";
 
 export const ROW =
@@ -24,7 +26,7 @@ export function androidRowHeight(
     : "items-center py-sm min-block-native-row-two";
 }
 
-export const TINTED = "hover:tint-hover active:tint-pressed";
+export const TINTED = `hover:tint-hover active:tint-pressed ${RIPPLE}`;
 
 export const DISABLED_ROW = "opacity-38 android:max-medium:opacity-30";
 

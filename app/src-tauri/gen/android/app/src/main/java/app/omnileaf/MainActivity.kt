@@ -1,27 +1,54 @@
 package app.omnileaf
 
+import android.app.KeyguardManager
 import android.content.Intent
 import android.content.res.Configuration
 import android.os.Bundle
 import android.view.KeyEvent
+import android.view.WindowManager
 import android.webkit.WebView
-import androidx.annotation.ColorInt
 import androidx.core.graphics.drawable.toDrawable
+import androidx.core.view.WindowCompat
+import androidx.lifecycle.Lifecycle
 
 class MainActivity : TauriActivity() {
-    private val startingTheme: StartingTheme by lazy { RememberedTheme(this).theme() }
-
-    @get:ColorInt
-    private val startingBackground: Int by lazy { getColor(startingTheme.pageBackground()) }
+    private var pageBackground: Int? = null
     private var webView: WebView? = null
+    internal val reportWebView: WebView?
+        get() =
+            webView?.takeIf { view ->
+                val appIsActive = lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) && hasWindowFocus()
+                val webViewIsVisible = appIsActive && view.isAttachedToWindow && view.isShown
+                val deviceIsUnlocked = getSystemService(KeyguardManager::class.java)?.isKeyguardLocked == false
+                val contentIsUnlocked = deviceIsUnlocked && !appLock.isCovering
+                val windowIsSecure = window.attributes.flags and WindowManager.LayoutParams.FLAG_SECURE != 0
+                webViewIsVisible && contentIsUnlocked && !windowIsSecure
+            }
     private var orientation: ScreenOrientation = ScreenOrientation.PortraitOnPhones
+    internal val reportScreenshots = ReportScreenshots()
     internal val volumeKeys = VolumeKeyCapture()
     internal val launchRequests = LaunchRequests(ChosenIconActions)
+    private val insetsController
+        get() = WindowCompat.getInsetsController(window, window.decorView)
+    internal val statusBarAppearance =
+        StatusBarAppearance(
+            current = { insetsController.isAppearanceLightStatusBars },
+            draw = { insetsController.isAppearanceLightStatusBars = it },
+        )
     private val appLock by lazy {
-        AppLockGate(this) { isCovered ->
-            backNavigation?.followCover(isCovered)
-            if (isCovered) webView?.evaluateJavascript(BLUR_FOCUSED_FIELD, null)
-        }
+        val coverCallbacks =
+            AppLockCoverCallbacks(
+                onStatusBarChanged = statusBarAppearance::showCover,
+                onCovered = { isCovered ->
+                    backNavigation?.followCover(isCovered)
+                    if (isCovered) {
+                        reportScreenshots.clear()
+                        webView?.evaluateJavascript(BLUR_FOCUSED_FIELD, null)
+                        webView?.evaluateJavascript(REPORT_SCREENSHOTS_FORGOTTEN, null)
+                    }
+                },
+            )
+        AppLockGate(this, coverCallbacks)
     }
 
     internal var backNavigation: BackNavigation? = null
@@ -30,6 +57,9 @@ class MainActivity : TauriActivity() {
     override val handleBackNavigation = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        val remembered = RememberedTheme(this)
+        val startingTheme = remembered.theme()
+        val startingBackground = shellSurface(surfaceTheme(startingTheme), remembered.colours().unresolved())
         launchRequests.takeCreating(intent.launchIntent(), savedInstanceState?.savedScreen())
         showStartingBarIcons(startingTheme)
         showTheAppBehindTheNavigationButtons()
@@ -37,6 +67,7 @@ class MainActivity : TauriActivity() {
         showPageBackground(startingBackground)
         super.onCreate(savedInstanceState)
         appLock.watch()
+        lifecycle.addObserver(reportScreenshots)
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -83,15 +114,17 @@ class MainActivity : TauriActivity() {
                 it.followCover(appLock.isCovering)
                 onBackPressedDispatcher.addCallback(this, it)
             }
-        webView.setBackgroundColor(startingBackground)
+        pageBackground?.let(webView::setBackgroundColor)
     }
 
-    fun showPageBackground(
-        @ColorInt color: Int,
-    ) {
-        window.setBackgroundDrawable(color.toDrawable())
-        webView?.setBackgroundColor(color)
-        colourRecentsCard(color)
+    internal fun showPageBackground(surface: PageSurface) {
+        pageBackground = surface.colour
+        window.setBackgroundDrawable(surface.colour.toDrawable())
+        webView?.setBackgroundColor(surface.colour)
+        colourRecentsCard(surface) { style ->
+            val recentsTheme = resources.newTheme().apply { setTo(theme) }
+            onApplyThemeResource(recentsTheme, style, false)
+        }
     }
 
     fun orient(orientation: ScreenOrientation) {
@@ -106,6 +139,7 @@ class MainActivity : TauriActivity() {
 
 /** Chromium draws an open select's options in a window of its own, above anything drawn over the page. */
 private const val BLUR_FOCUSED_FIELD = "document.activeElement?.blur()"
+private const val REPORT_SCREENSHOTS_FORGOTTEN = "dispatchEvent(new Event('omnileaf-report-screenshots-forgotten'))"
 
 private const val OPEN_ROUTE_KEY = "app.omnileaf.OPEN_ROUTE"
 

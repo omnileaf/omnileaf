@@ -1,5 +1,7 @@
 <script lang="ts">
   import { ChevronRight, ImageOff, RefreshCw } from "@lucide/svelte";
+  import { untrack } from "svelte";
+  import type { Attachment } from "svelte/attachments";
 
   import {
     EmptyDescription,
@@ -17,28 +19,60 @@
 
   let {
     failedPage,
+    retryingPage,
     slowPage,
     surface,
     bookTitle,
     onTryAgain,
     onNextPage,
+    onFocusLeft,
   }: {
     failedPage: number | undefined;
+    retryingPage: number | undefined;
     slowPage: number | undefined;
     surface: PageSurface;
     bookTitle: string;
     onTryAgain: (page: number) => void;
     onNextPage: () => void;
+    onFocusLeft: () => void;
   } = $props();
 
   const id = $props.id();
   const isFailed = $derived(failedPage !== undefined);
+  const actionsPage = $derived(failedPage ?? retryingPage);
+  const isRetrying = $derived(!isFailed && retryingPage !== undefined);
+  const loadingPage = $derived(isRetrying ? retryingPage : slowPage);
+  let actions: HTMLElement | undefined;
+  let isFocusLeavingWithActions = false;
+
+  const holdsActions: Attachment<HTMLElement> = (element) => {
+    actions = element;
+    return () => {
+      actions = undefined;
+    };
+  };
+
+  $effect.pre(() => {
+    if (actionsPage === undefined) {
+      untrack(() => {
+        isFocusLeavingWithActions =
+          actions?.contains(document.activeElement) === true;
+      });
+    }
+  });
+
+  $effect(() => {
+    if (actionsPage === undefined && isFocusLeavingWithActions) {
+      isFocusLeavingWithActions = false;
+      untrack(onFocusLeft);
+    }
+  });
   const width = new WindowWidth();
   const look = $derived(pageProblemLook(currentPlatform(), width.current));
 </script>
 
 <svelte:element
-  this={isFailed ? "section" : "div"}
+  this={actionsPage === undefined ? "div" : "section"}
   aria-labelledby={isFailed ? `${id}-problem` : undefined}
   data-theme={look.isOnSurface ? SURFACE_THEMES[surface] : undefined}
   class="pointer-events-none absolute inset-none flex flex-col items-center justify-center gap-lg px-xl"
@@ -63,21 +97,27 @@
           title: bookTitle,
         })}
       </EmptyDescription>
-    {:else if slowPage !== undefined}
+    {:else if loadingPage !== undefined}
       <PageLoading
-        label={m.reader_page_loading({ page: slowPage + 1 })}
+        label={m.reader_page_loading({ page: loadingPage + 1 })}
         {surface}
       />
     {/if}
   </div>
-  {#if failedPage !== undefined}
-    {@const failed = failedPage}
-    <div class="pointer-events-auto flex flex-wrap justify-center gap-sm">
+  {#if actionsPage !== undefined}
+    {@const failed = actionsPage}
+    <div
+      {@attach holdsActions}
+      class="pointer-events-auto flex flex-wrap justify-center gap-sm"
+    >
       <button
         type="button"
+        aria-disabled={isRetrying ? "true" : undefined}
         class={look.tryAgain}
         onclick={() => {
-          onTryAgain(failed);
+          if (!isRetrying) {
+            onTryAgain(failed);
+          }
         }}
       >
         <ReaderIcon

@@ -8,6 +8,7 @@
   import { goto, onNavigate } from "$app/navigation";
   import { resolve } from "$app/paths";
   import { getAnimationsSetting } from "#lib/appearance/animations.svelte.ts";
+  import { getThemeSetting } from "#lib/appearance/theme.svelte.ts";
   import { reportFailure } from "#lib/errors/report-failure.ts";
   import {
     commands,
@@ -25,12 +26,13 @@
     type ReaderBackSwipeState,
   } from "#lib/navigation/ReaderBackSwipe.svelte";
   import { offerLibraryUndo } from "#lib/notices/offer-library-undo.ts";
-  import { noticeFailureOf } from "#lib/notices/notice-failure.ts";
+  import { MAY_LAPSE, noticeFailureOf } from "#lib/notices/notice-failure.ts";
   import { getNotices } from "#lib/notices/notices.ts";
   import { isPointer, phoneOf, usesCommandKey } from "#lib/page/platform.ts";
   import { libraryBookFileShower } from "#lib/page/show-file.ts";
   import { m } from "#lib/paraglide/messages.js";
   import { getLocale } from "#lib/paraglide/runtime.js";
+  import { getBookPresence } from "#lib/reader/book-presence.svelte.ts";
   import { finishedReading } from "#lib/reader/finished-reading.ts";
   import { saysWhereABookOpened } from "#lib/reader/opening-notice.ts";
   import { getSmartFeatures } from "#lib/reader/smart-features.svelte.ts";
@@ -41,7 +43,7 @@
 
   import DirectionMenu from "#lib/reader/DirectionMenu.svelte";
   import OpenedOutsideLibrary from "#lib/reader/OpenedOutsideLibrary.svelte";
-  import { READER_GROUNDS } from "#lib/reader/page-surface.ts";
+  import { READER_GROUNDS, SURFACE_THEMES } from "#lib/reader/page-surface.ts";
   import { PageTurner } from "#lib/reader/page-turner.svelte.ts";
   import PageLoading from "#lib/reader/PageLoading.svelte";
   import { nextBookGeneration } from "#lib/reader/next-book-generation.ts";
@@ -102,7 +104,11 @@
   } from "#lib/reader/tap-zones.ts";
   import ReaderPanel from "#lib/reader/ReaderPanel.svelte";
   import ReaderTopBar from "#lib/reader/ReaderTopBar.svelte";
-  import { restingCountLook } from "#lib/reader/resting-count-look.ts";
+  import { edgeToEdgeBarFill } from "#lib/reader/reader-bar.ts";
+  import {
+    restingCountLook,
+    zoomPillLook,
+  } from "#lib/reader/resting-count-look.ts";
   import {
     ReaderChrome,
     setReaderChrome,
@@ -206,6 +212,8 @@
   const screenshotMode = getScreenshotMode();
   const smartFeatures = getSmartFeatures();
   const animations = getAnimationsSetting();
+  const theme = getThemeSetting();
+  const bookPresence = getBookPresence();
   const named = $derived(screenshotMode.isOn ? standInOpenedBook(book) : book);
 
   const turner = untrack(
@@ -502,6 +510,42 @@
   const isUpNextCurrent = $derived(
     turner.isPastEnd && leaving === undefined && !isStripShown,
   );
+  const showsUpNextScreen = $derived(
+    isStripShown ? turner.isPastEnd : isUpNextCurrent && !skipsUpNext,
+  );
+  const showsReaderGuide = $derived(
+    !isStripFoundDue && isGuideDue && !isOffPages,
+  );
+  const statusBarOverOverlay = $derived(
+    platform === "android" && (showsReaderGuide || areShortcutsOpen),
+  );
+  const headerSpansStatusBar = $derived(platform === "android" && chrome.spans);
+  const statusBarOverControls = $derived(
+    headerSpansStatusBar &&
+      controls.isShown &&
+      !isOffPages &&
+      !statusBarOverOverlay,
+  );
+  const statusBarOverPage = $derived(
+    platform === "android" &&
+      !statusBarOverOverlay &&
+      !statusBarOverControls &&
+      !showsUpNextScreen,
+  );
+  const statusBarTheme = $derived(
+    statusBarOverPage
+      ? SURFACE_THEMES[look.background]
+      : look.controls === "dark"
+        ? "dark"
+        : theme.resolved,
+  );
+
+  $effect(() => {
+    if (platform === "android") {
+      bookPresence.androidStatusBarTheme = statusBarTheme;
+    }
+  });
+
   const countLook = $derived(
     restingCountLook(platform, chrome.width, isStripShown ? "strip" : "pages"),
   );
@@ -580,7 +624,7 @@
   async function writeManualRead(): Promise<void> {
     const marked = await commands.markBooksUndoable([book.id], "read");
     if (marked.status === "error") {
-      noticeFailureOf(notices, marked.error, m.reader_mark_failed());
+      noticeFailureOf(notices, marked.error, m.reader_mark_failed(), MAY_LAPSE);
       return;
     }
     if (marked.data !== null) {
@@ -1003,6 +1047,7 @@
         icon: BookmarkX,
         title: m.reader_bookmark_failed(),
         body: m.reader_bookmark_failed_body(),
+        mayLapse: true,
       });
       return false;
     }
@@ -1512,6 +1557,9 @@
     heading?.focus();
     return () => {
       controls.stop();
+      if (platform === "android") {
+        bookPresence.androidStatusBarTheme = null;
+      }
       dropWaitingTap();
       stopWatchingSettingsBack?.();
     };
@@ -1823,6 +1871,9 @@
               onNextPage={() => {
                 act("next");
               }}
+              onFocusLeft={() => {
+                heading?.focus({ preventScroll: true });
+              }}
               onSettled={() => {
                 isSettling = false;
                 if (slide === 0) {
@@ -1845,6 +1896,19 @@
         {@render light()}
       {/if}
     </div>
+    {#if statusBarOverPage || statusBarOverOverlay || statusBarOverControls}
+      <div
+        aria-hidden="true"
+        data-reader-status-protection={statusBarOverControls ? undefined : ""}
+        class={[
+          "pointer-events-none absolute inset-x-none inset-bs-none block-safe-top",
+          statusBarOverOverlay && "z-notice bg-background",
+          statusBarOverPage && ["opacity-75", READER_GROUNDS[look.background]],
+          statusBarOverControls &&
+            edgeToEdgeBarFill(chrome.hasSolidBars ? "solid" : "seeThrough"),
+        ]}
+      ></div>
+    {/if}
     <h1 bind:this={heading} tabindex="-1" class="sr-only">{headingTitle}</h1>
     {#if isStripShown && turner.isPastEnd}
       {@render upNext(true)}
@@ -1855,13 +1919,17 @@
           chrome.isCommandBar
             ? "inset-x-none inset-bs-none"
             : [
-                "expanded:inset-x-lg expanded:inset-bs-md",
+                "expanded:inset-x-lg expanded:inset-bs-md android:expanded:inset-bs-reader-bar-top-wide",
                 chrome.spans
                   ? "inset-x-none inset-bs-none"
                   : "inset-x-reader-bar-inline inset-bs-reader-bar-top",
               ],
+          platform === "android" &&
+            (headerSpansStatusBar
+              ? "reader-header-status-clip"
+              : "reader-floating-header-status-clip"),
           !controls.isShown &&
-            "pointer-events-none opacity-0 android:-translate-y-md",
+            "pointer-events-none opacity-0 android:reader-header-raised",
         ]}
         {...controlEvents}
       >
@@ -2033,9 +2101,7 @@
         aria-hidden="true"
         class="pointer-events-none absolute inset-x-none inset-bs-reader-zoom-badge flex justify-center"
       >
-        <span
-          class="rounded-shadcn-control bg-chip px-md py-2xs text-caption font-medium text-foreground tabular-nums"
-        >
+        <span class={zoomPillLook(platform, chrome.width)}>
           {isPointer(platform)
             ? m.reader_zoom_key_to_fit({
                 percent: percent.format(zoom),
@@ -2080,7 +2146,7 @@
         }}
         onDone={seeStripFound}
       />
-    {:else if isGuideDue && !isOffPages}
+    {:else if showsReaderGuide}
       <ReaderGuide
         {isStrip}
         direction={reading.direction}

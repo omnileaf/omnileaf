@@ -11,6 +11,7 @@
   import { choiceFailures } from "#lib/library/choice-failures.ts";
   import { StoredChoice } from "#lib/library/stored-choice.svelte.ts";
   import { androidListLook } from "#lib/settings/android-list-look.svelte.ts";
+  import { FLUSH_LIST } from "#lib/settings/android-flush-look.ts";
   import { currentPlatform, isPointer } from "#lib/page/platform.ts";
   import { getNotices } from "#lib/notices/notices.ts";
   import { m } from "#lib/paraglide/messages.js";
@@ -70,9 +71,8 @@
           }}
         />
       </div>
-      <div data-settings-group>
+      <div data-settings-group class={android.isOn ? FLUSH_LIST : undefined}>
         <SettingSwitch
-          bleeds
           label={m.adult_content_age_ratings()}
           description={m.adult_content_age_ratings_help()}
           isOn={chosen.countsAgeRatings}

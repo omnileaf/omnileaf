@@ -9,6 +9,8 @@ import { followCorePlatform } from "#lib/page/platform.ts";
 
 import type { LibraryCategory } from "#lib/ipc/bindings.ts";
 
+import { resolvedColour } from "../../../tests/components/resolved-colour";
+
 import type { ArrangedTab } from "./library-tabs.ts";
 import LibraryTabsList from "./LibraryTabsList.svelte";
 import LibraryTabsListInSettingsHarness from "./LibraryTabsListInSettingsHarness.svelte";
@@ -366,6 +368,41 @@ test("ends a category's menu with Rename and then Delete in the danger colour", 
   ).toHaveLength(2);
 });
 
+test.each([
+  { name: "Reading", item: "Move up", at: "first" },
+  { name: "Plan to read", item: "Move down", at: "last" },
+])(
+  "turns off $item on the $at category of an Android phone's list, in the disabled ink, and says so",
+  async ({ name, item }) => {
+    await page.viewport(PHONE.width, PHONE.height);
+    followCorePlatform("android");
+    const tabs = [
+      categoryTab("reading", "Reading"),
+      categoryTab("manga", "Manga"),
+      categoryTab("plan", "Plan to read"),
+    ];
+    const screen = await render(LibraryTabsList, {
+      ...RENAMING_PROPS,
+      tabs,
+    });
+
+    await screen.getByRole("button", { name: `More for ${name}` }).click();
+    const off = screen.getByRole("menuitem", { name: item });
+    const on = screen.getByRole("menuitem", { name: "Rename" });
+    const disabledInk = resolvedColour(
+      "--color-native-on-control-disabled",
+      "color",
+    );
+
+    await expect.element(off).toHaveAttribute("aria-disabled", "true");
+    expect({
+      words: getComputedStyle(off.element()).color,
+      icon: getComputedStyle(element("[data-icon]", off.element())).color,
+    }).toEqual({ words: disabledInk, icon: disabledInk });
+    expect(getComputedStyle(on.element()).color).not.toBe(disabledInk);
+  },
+);
+
 test("offers neither Rename nor Delete for the built-in tabs", async () => {
   followCorePlatform("android");
   const screen = await render(LibraryTabsList, RENAMING_PROPS);
@@ -411,4 +448,149 @@ test("says what the page hands it in the same status as a move", async () => {
   await expect
     .element(screen.getByRole("status"))
     .toHaveTextContent("Manga deleted");
+});
+
+async function newCategoryHeight(
+  platform: "android" | "ios" | "linux",
+): Promise<number> {
+  followCorePlatform(platform);
+  await page.viewport(PHONE.width, PHONE.height);
+  const screen = await render(LibraryTabsList, {
+    ...PROPS,
+    onNewCategory: () => undefined,
+  });
+  return screen
+    .getByRole("button", { name: "New category" })
+    .element()
+    .getBoundingClientRect().height;
+}
+
+test("draws an Android phone's New category as a one-line 56px row", async () => {
+  expect(await newCategoryHeight("android")).toBe(56);
+});
+
+test("draws New category 56px tall in an Android tablet's Settings too", async () => {
+  followCorePlatform("android");
+  await page.viewport(TABLET.width, TABLET.height);
+  try {
+    const screen = await render(LibraryTabsListInSettingsHarness, {
+      ...PROPS,
+      onNewCategory: () => undefined,
+    });
+    const add = screen.getByRole("button", { name: "New category" }).element();
+
+    expect(add.getBoundingClientRect().height).toBe(56);
+  } finally {
+    await page.viewport(PHONE.width, PHONE.height);
+  }
+});
+
+test.each([
+  ["ios", 52],
+  ["linux", 64],
+] as const)(
+  "keeps the New category row's height on %s",
+  async (platform, height) => {
+    expect(await newCategoryHeight(platform)).toBe(height);
+  },
+);
+
+async function liftReading(platform: "android" | "ios" | "linux") {
+  vi.spyOn(Element.prototype, "setPointerCapture").mockImplementation(
+    () => undefined,
+  );
+  followCorePlatform(platform);
+  await page.viewport(PHONE.width, PHONE.height);
+  const screen = await render(LibraryTabsList, {
+    ...PROPS,
+    tabs: CATEGORY_TABS,
+  });
+  const row = rowNamed("Reading", screen.container);
+  const list = screen.getByRole("list").element();
+  const resting = {
+    width: row.offsetWidth,
+    height: row.offsetHeight,
+    listHeight: list.scrollHeight,
+    pageWidth: document.documentElement.scrollWidth,
+  };
+  liftBy(row, FIRST_POINTER, NUDGE);
+  await tick();
+  return { row, list, resting };
+}
+
+test("lifts an Android phone's dragged tab to 1.02 its size without moving its layout box or the list", async () => {
+  const { row, list, resting } = await liftReading("android");
+  const drawn = row.getBoundingClientRect();
+
+  expect(drawn.width / row.offsetWidth).toBeCloseTo(1.02, 3);
+  expect(drawn.height / row.offsetHeight).toBeCloseTo(1.02, 3);
+  expect({
+    width: row.offsetWidth,
+    height: row.offsetHeight,
+    listHeight: list.scrollHeight,
+    pageWidth: document.documentElement.scrollWidth,
+  }).toEqual(resting);
+});
+
+test.each(["ios", "linux"] as const)(
+  "keeps a dragged tab at its own size on %s",
+  async (platform) => {
+    const { row } = await liftReading(platform);
+
+    expect(row.getBoundingClientRect().width).toBe(row.offsetWidth);
+  },
+);
+
+test.each([
+  ["eases an Android phone's dropped tab back down to its size", "kept", 1],
+  [
+    "sets an Android phone's dropped tab back at once when motion is removed",
+    "removed",
+    0,
+  ],
+] as const)("%s", async (_, motion, animations) => {
+  document.documentElement.dataset.systemMotion = motion;
+  try {
+    const { row } = await liftReading("android");
+    press(row, FIRST_POINTER, "pointerup", NUDGE);
+    await tick();
+    await tick();
+
+    const settles = row
+      .getAnimations()
+      .filter(
+        (animation) =>
+          animation.effect instanceof KeyframeEffect &&
+          animation.effect
+            .getKeyframes()
+            .some((frame) => frame.scale === "1.02"),
+      );
+    expect(settles).toHaveLength(animations);
+  } finally {
+    delete document.documentElement.dataset.systemMotion;
+  }
+});
+
+test("eases an Android phone's dropped tab from its lifted inset back to its resting one", async () => {
+  const { row } = await liftReading("android");
+  const lifted = getComputedStyle(row).paddingInlineStart;
+  press(row, FIRST_POINTER, "pointerup", NUDGE);
+  await tick();
+  await tick();
+
+  const [settle] = row.getAnimations();
+  const frames =
+    settle?.effect instanceof KeyframeEffect
+      ? settle.effect.getKeyframes()
+      : [];
+  settle?.finish();
+  await tick();
+
+  expect(frames.map((frame) => frame.paddingInlineStart)).toEqual([
+    lifted,
+    getComputedStyle(row).paddingInlineStart,
+  ]);
+  expect(Number.parseFloat(lifted)).toBeGreaterThan(
+    Number.parseFloat(getComputedStyle(row).paddingInlineStart),
+  );
 });

@@ -10,8 +10,8 @@
 mod support;
 
 use omnileaf_engine::{
-    Inclusion, Library, LibraryError, LibraryFilter, LibraryListing, LibrarySearch,
-    SpellingSuggestion,
+    FoundDetail, Inclusion, Library, LibraryError, LibraryFilter, LibraryListing, LibrarySearch,
+    ListedTitles, SpellingSuggestion,
 };
 use omnileaf_testkit::{SAMPLE_LIBRARY_NAME, write_sample_library};
 use support::{FixedClock, ScratchFolder};
@@ -49,8 +49,14 @@ fn search(text: &str, filter: LibraryFilter) -> LibrarySearch {
 }
 
 async fn found(library: &Library, text: &str, filter: LibraryFilter) -> Vec<String> {
-    let page = library.search(search(text, filter), None).await.unwrap();
-    page.series.into_iter().map(|series| series.title).collect()
+    let page = library
+        .search(search(text, filter), None, FoundDetail::Reasons)
+        .await
+        .unwrap();
+    page.series
+        .into_iter()
+        .map(|found| found.series.title)
+        .collect()
 }
 
 #[tokio::test]
@@ -125,7 +131,11 @@ async fn refuses_text_longer_than_a_search_reads_as_a_search_too_long() {
 
     let refusals = [
         library
-            .search(search(&too_long, every_series()), None)
+            .search(
+                search(&too_long, every_series()),
+                None,
+                FoundDetail::Reasons,
+            )
             .await
             .err(),
         library
@@ -147,7 +157,10 @@ async fn suggests_the_closest_words_of_a_title_for_a_search_with_a_few_slips() {
     let (library, _comics, _home) = library_with_the_sample_series("search-spelling").await;
 
     let suggestion = library
-        .spelling_suggestion("smaple sereis 02".to_owned())
+        .spelling_suggestion(
+            search("smaple sereis 02", every_series()),
+            ListedTitles::SeriesAndChapters,
+        )
         .await
         .unwrap();
 
@@ -165,5 +178,14 @@ async fn suggests_nothing_for_text_longer_than_a_search_holds() {
     let (library, _comics, _home) = library_with_the_sample_series("search-spelling-long").await;
     let text = "a".repeat(usize::from(LibrarySearch::MAX_CHARS) + 1);
 
-    assert_eq!(library.spelling_suggestion(text).await.unwrap(), None);
+    assert_eq!(
+        library
+            .spelling_suggestion(
+                search(&text, every_series()),
+                ListedTitles::SeriesAndChapters
+            )
+            .await
+            .unwrap(),
+        None
+    );
 }

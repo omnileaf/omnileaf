@@ -11,12 +11,14 @@
     tiles,
     width,
     usesStandIns = false,
+    justRead,
     selection,
     onNotConnected,
   }: {
     tiles: readonly SectionTile[];
     width: number;
     usesStandIns?: boolean;
+    justRead?: SeriesBook["id"];
     selection?: Selection<PickKey> | undefined;
     onNotConnected?: ((book: SeriesBook) => void) | undefined;
   } = $props();
@@ -29,6 +31,7 @@
     isComplete
     onNearEnd={() => undefined}
     {usesStandIns}
+    {justRead}
     volumePage={(volume) =>
       resolve("/(app)/series/[id]/volume/[volume]", {
         id: "harness",

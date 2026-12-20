@@ -1,5 +1,5 @@
 import type { commands } from "#lib/ipc/bindings.ts";
-import { noticeIfFailed } from "#lib/notices/notice-failure.ts";
+import { MAY_LAPSE, noticeIfFailed } from "#lib/notices/notice-failure.ts";
 import type { Notices } from "#lib/notices/notices.ts";
 
 export async function openSettingsOrWarn(
@@ -7,5 +7,5 @@ export async function openSettingsOrWarn(
   notices: Pick<Notices, "show">,
   failedTitle: string,
 ): Promise<void> {
-  noticeIfFailed(notices, await open(), failedTitle);
+  noticeIfFailed(notices, await open(), failedTitle, MAY_LAPSE);
 }

@@ -43,7 +43,7 @@
   const failures = getLabelFailures();
   const screenshotMode = getScreenshotMode();
   const names = $derived(
-    screenshotMode.isOn ? standInLabelNames(draft.labels) : REAL_LABEL_NAMES,
+    screenshotMode.isOn ? standInLabelNames() : REAL_LABEL_NAMES,
   );
   let isSaving = $state(false);
   let newCategory = $state("");

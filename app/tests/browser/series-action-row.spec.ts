@@ -1,12 +1,16 @@
 import type { Locator, Page } from "@playwright/test";
 
 import type { FakeBackend } from "./fake-backend.ts";
+import type { Platform } from "../../src/lib/ipc/bindings.ts";
+
 import {
   DEFAULT_BACKEND,
   expect,
   EXPANDED_MIN_WIDTH,
+  fakeAppInfo,
   MEDIUM_MIN_WIDTH,
   test,
+  testOnlyInItsWebview,
   viewportOf,
 } from "./fixtures.ts";
 import {
@@ -19,7 +23,6 @@ const FILE_TAG = "Sample Shore";
 const SUGGESTED_TAG = "Sample Letters";
 const TYPED_TAG = "Sample Winter";
 const CATEGORY = { id: "holiday", name: "Sample Holiday" };
-const READING_STATE_NOTICE = "Coming with Trackers";
 
 let shelf: FakeShelf;
 let fileTags: string[];
@@ -254,49 +257,45 @@ test.describe("the Series action row", { tag: "@native" }, () => {
       /Sample Holiday/,
     ]);
   });
-
-  test("explains Reading state and updates it only as reading progress changes", async ({
-    page,
-  }) => {
-    await page.goto(`/series/${SERIES_ID}`);
-    const unread = about(page).getByRole("button", {
-      name: "Reading state: Unread",
-    });
-    await expect(unread).toBeDisabled();
-
-    if (test.info().project.use.hasTouch === true) {
-      await unread.tap({ force: true });
-    } else {
-      await unread.press("Enter");
-    }
-
-    await expect(
-      page.getByText(READING_STATE_NOTICE, { exact: true }),
-    ).toBeVisible();
-    await expect(unread).toHaveAccessibleDescription(READING_STATE_NOTICE);
-    await expect(unread).toBeVisible();
-    if (test.info().project.use.hasTouch !== true) {
-      await page.keyboard.press("Escape");
-      await expect(
-        page.getByText(READING_STATE_NOTICE, { exact: true }),
-      ).toBeHidden();
-      await expect(unread).toBeFocused();
-    }
-    expect(shelf.marked).toEqual([]);
-
-    await about(page)
-      .getByRole("button", { name: /^Mark (.+ )?read$/ })
-      .click();
-    await expect(
-      about(page).getByRole("button", { name: "Reading state: Read" }),
-    ).toBeDisabled();
-    await page.getByRole("button", { name: "Undo" }).click();
-    await expect(unread).toBeDisabled();
-
-    shelf.readTo(0, 1);
-    await page.reload();
-    await expect(
-      about(page).getByRole("button", { name: "Reading state: Reading" }),
-    ).toBeDisabled();
-  });
 });
+
+const PLATFORMS: readonly Platform[] = [
+  "linux",
+  "macos",
+  "windows",
+  "ios",
+  "android",
+];
+
+for (const platform of PLATFORMS) {
+  test.describe(`the Series action row on ${platform}`, () => {
+    testOnlyInItsWebview(platform);
+    test.use({
+      backend: {
+        ...DEFAULT_BACKEND,
+        ...new FakeShelf([
+          { state: "read" },
+          { state: "notStarted" },
+        ]).backend(),
+        appInfo: () => fakeAppInfo(platform),
+      },
+    });
+
+    test("holds only Tags and Mark read, with no reading state", async ({
+      page,
+    }) => {
+      await page.goto(`/series/${SERIES_ID}`);
+      const about = page.getByRole("region", { name: "About this series" });
+      const tags = about.getByRole("button", { name: /^Tags( for .+)?$/ });
+      await expect(tags).toBeVisible();
+
+      const row = tags.locator("xpath=..").getByRole("button");
+      await expect(row).toHaveCount(2);
+      await expect(row.first()).toHaveAccessibleName(/^Tags( for .+)?$/);
+      await expect(row.last()).toHaveAccessibleName(/^Mark (.+ )?read$/);
+      await expect(
+        about.getByRole("button", { name: /reading state/i }),
+      ).toHaveCount(0);
+    });
+  });
+}

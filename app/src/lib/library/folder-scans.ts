@@ -58,7 +58,7 @@ export const CORE_FOLDER_SCANS: FolderScanSource = {
 };
 
 export function hasEnded(task: ScanTask): boolean {
-  return task.step.kind !== "running";
+  return task.step.kind !== "running" && task.step.kind !== "queued";
 }
 
 export function isNothingFound(count: ScanCount): boolean {

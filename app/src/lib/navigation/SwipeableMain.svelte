@@ -7,9 +7,11 @@
     beforeNavigate,
     type AfterNavigate,
     type NavigationType,
+    type OnNavigate,
     onNavigate,
   } from "$app/navigation";
   import { navigating, page } from "$app/state";
+  import { getAnimationsSetting } from "#lib/appearance/animations.svelte.ts";
   import { reducedMotion } from "#lib/appearance/reduced-motion.svelte.ts";
   import type { SwipeEdge } from "#lib/ipc/bindings.ts";
   import { reportFailure } from "#lib/errors/report-failure.ts";
@@ -17,9 +19,11 @@
   import { listenForLibraryChanges } from "#lib/library/library-changes.ts";
   import PageNoticeSlot from "#lib/notices/PageNoticeSlot.svelte";
   import { WindowWidth } from "#lib/page/breakpoints.ts";
+  import type { SystemMotion } from "#lib/page/display-modes.ts";
   import { watchScrolled } from "#lib/page/scrolled.ts";
 
   import AndroidBackLayers from "./AndroidBackLayers.svelte";
+  import { depth } from "./android-back";
   import { AndroidBackPreview } from "./android-back-preview.svelte";
   import { getBackGoesUp } from "./back-goes-up";
   import { previewBackGestures } from "./back-preview";
@@ -32,15 +36,19 @@
     type ScrollPlace,
   } from "./hold-scroll";
   import { isLeavingGuarded } from "./leave-guard";
+  import { isMadeByApp } from "./navigate-to";
   import { followOverlayBack, willOverlayTakeBack } from "./overlay-back";
   import { ScrollMemory } from "./scroll-memory";
   import { focusArrival } from "./page-heading";
-  import { getPreviousScreens } from "./previous-screens";
+  import { areaStyle, getPreviousScreens, showCopy } from "./previous-screens";
+  import { screenMotion, screenStep } from "./screen-transition";
+  import { ScreenTransition } from "./screen-transition.svelte";
   import ScreenBehindSwipe from "./ScreenBehindSwipe.svelte";
   import { SwipedScreen } from "./swiped-screen.svelte";
   import { entryBehind, waysBackFrom } from "./ways-back";
 
   const SWITCH = '[role="switch"]';
+  const REDUCED_MOTION = "(prefers-reduced-motion: reduce)";
 
   let {
     isIos,
@@ -65,6 +73,9 @@
   });
 
   const language = getLanguageSetting();
+  const animations = getAnimationsSetting();
+  const screenTransition = new ScreenTransition();
+  let shownDepth = depth.level;
   const backGoesUp = getBackGoesUp();
   const width = new WindowWidth();
   const previousScreens = getPreviousScreens();
@@ -117,6 +128,7 @@
   }
 
   beforeNavigate(({ from, to, complete }) => {
+    screenTransition.stop();
     androidBack.navigationStarted();
     complete.catch(() => {
       androidBack.navigationStopped();
@@ -132,12 +144,55 @@
     }
   });
 
-  onNavigate(({ type, from }) => {
+  function systemMotion(): SystemMotion | undefined {
+    const reported = document.documentElement.dataset.systemMotion;
+    return reported === "removed" || reported === "kept" ? reported : undefined;
+  }
+
+  function transitionScreens({ from, to }: OnNavigate): void {
+    const main = swiped.element;
+    if (
+      !isAndroid ||
+      width.current !== "compact" ||
+      main === undefined ||
+      from === null ||
+      to === null
+    ) {
+      return;
+    }
+    const step = screenStep({
+      depthChange: depth.level - shownDepth,
+      fromRoute: from.route.id,
+      toRoute: to.route.id,
+      isSamePath: from.url.pathname === to.url.pathname,
+      isDrawnByGesture: androidBack.phase !== "resting",
+      isPassingThrough: backGoesUp.isPassingThrough,
+      isMadeByApp: isMadeByApp(to.url),
+    });
+    if (step === undefined) {
+      return;
+    }
+    const motion = screenMotion({
+      isNavigationOn: animations.isOn("navigation"),
+      prefersReducedMotion: matchMedia(REDUCED_MOTION).matches,
+      systemMotion: systemMotion(),
+    });
+    screenTransition.play(
+      main,
+      step,
+      motion,
+      previousScreens.leftFrom(from.url.pathname),
+    );
+  }
+
+  onNavigate((navigation) => {
+    const { type, from } = navigation;
     androidBack.navigationGoesAhead(
       type === "popstate" && from !== null
         ? previousScreens.of(from.url.pathname)
         : undefined,
     );
+    transitionScreens(navigation);
   });
 
   function isArrival(type: NavigationType): boolean {
@@ -189,6 +244,7 @@
       });
     }
     placeScroll(navigation, landedOn, restored);
+    shownDepth = depth.level;
     swiped.arrived();
     androidBack.navigationArrived();
     if (hasArrivedInShell) {
@@ -222,6 +278,9 @@
       ? previewBackGestures(
           (step) => {
             if (swiped.element !== undefined) {
+              if (step.kind === "started") {
+                screenTransition.stop();
+              }
               androidBack.follow(step, swiped.element);
             }
           },
@@ -238,6 +297,7 @@
       previousScreens.forgetAll();
     }, reportFailure);
     return () => {
+      screenTransition.stop();
       stopPreviewing?.();
       stopHoldingScroll?.();
       stopListening();
@@ -250,6 +310,23 @@
 {/if}
 {#if isAndroid}
   <AndroidBackLayers preview={androidBack} />
+{/if}
+{#if screenTransition.leaving !== undefined}
+  {@const leaving = screenTransition.leaving}
+  <div
+    aria-hidden="true"
+    inert
+    data-outgoing-screen
+    class="pointer-events-none fixed overflow-hidden"
+    style={areaStyle(leaving.area)}
+    {@attach screenTransition.leave(leaving)}
+  >
+    <div
+      class="flex flex-col overflow-hidden bg-background block-full inline-full"
+    >
+      <div class="contents" {@attach showCopy(leaving.copy)}></div>
+    </div>
+  </div>
 {/if}
 <main
   bind:this={swiped.element}

@@ -1,9 +1,14 @@
 <script lang="ts">
   import { FolderMinus } from "@lucide/svelte";
-  import type { Snippet } from "svelte";
+  import { type Snippet, tick, untrack } from "svelte";
 
   import { Icon } from "#lib/components/ui/icon/index.ts";
-  import type { LibraryFolder, Platform } from "#lib/ipc/bindings.ts";
+  import {
+    commands,
+    type FolderBeingAdded,
+    type LibraryFolder,
+    type Platform,
+  } from "#lib/ipc/bindings.ts";
   import type { Notices, UndoOffer } from "#lib/notices/notices.ts";
   import { WindowWidth } from "#lib/page/breakpoints.ts";
   import { phoneOf } from "#lib/page/platform.ts";
@@ -25,6 +30,12 @@
   import type { CountingLook } from "./counting-look";
   import type { FolderAdding } from "./folder-adding.svelte";
   import FolderCounting from "./FolderCounting.svelte";
+  import type { ScanId } from "./folder-scans.ts";
+  import type { FolderOutcome } from "./followed-add.svelte.ts";
+  import type {
+    ImportProgress,
+    PendingImport,
+  } from "./followed-imports.svelte.ts";
   import { FOLDER_ACTION } from "./folder-action-look";
   import { androidListLook } from "#lib/settings/android-list-look.svelte.ts";
   import { folderLocation } from "./folder-location";
@@ -76,7 +87,9 @@
   } = $props();
 
   let addButton: HTMLElement | null = $state(null);
-  let notRemoved: LibraryFolder | undefined = $state();
+  type Removable = LibraryFolder | PendingImport;
+
+  let notRemoved: Removable | undefined = $state();
   let foldersHeading: HTMLHeadingElement | undefined = $state();
   const headingId = $props.id();
   const isInCard = $derived(addPlacement === "card");
@@ -92,7 +105,6 @@
   const swipe = new RowSwipe((side) => side === "towardStart");
 
   const folderRow: Snippet<[LibraryFolder]> = linkedRow;
-  const countingRow: Snippet<[ShownFolder]> = addingRow;
 
   function isOpen(folder: LibraryFolder | undefined): boolean {
     return folder !== undefined && swipe.sideOf(folder.id) !== undefined;
@@ -101,41 +113,90 @@
   const removals = folderRemovals();
   const shownFolders = $derived(
     folders.list.kind === "loaded"
-      ? folders.list.linked.filter((folder) => !removals.has(folder.id))
+      ? folders.list.linked.filter(
+          (folder) =>
+            !removals.has(folder.id) &&
+            !adding.hidesLinkedImport(folder.id, (scan) =>
+              removals.hasImport(scan),
+            ),
+        )
       : [],
   );
 
   const isCountedFirst = $derived(android.isOn && !isInCard);
   const isCountedBesidePath = $derived(android.isOn && isInCard);
 
+  function shownImport(folder: FolderBeingAdded): ShownFolder {
+    return {
+      kind: "linked",
+      name: usesStandIns ? folderStandIn(folder.name) : folder.name,
+      location: usesStandIns ? placeStandIn(folder.location) : folder.location,
+      isAvailable: true,
+    };
+  }
+
+  function removalLabel(folder: Removable): ShownFolder {
+    return "scan" in folder
+      ? shownImport(folder.beingAdded)
+      : libraryFolderShown(folder, usesStandIns);
+  }
+
   const beingAdded = $derived.by((): ShownFolder | undefined => {
     const added = adding.beingAdded;
-    if (added === undefined) {
-      return undefined;
+    return added === undefined ||
+      shownFolders.some((shown) => shown.location === added.location)
+      ? undefined
+      : shownImport(added);
+  });
+  const imports = $derived(
+    adding.pendingImports.filter(({ scan }) => !removals.hasImport(scan)),
+  );
+  const hasPending = $derived(beingAdded !== undefined || imports.length > 0);
+
+  const isLastRowOpen = $derived(!hasPending && isOpen(shownFolders.at(-1)));
+
+  let awaitedRow: LibraryFolder["id"] | undefined = $state();
+
+  function focusAfterImport(scan: ScanId): void {
+    const folder = adding.importedFolder(scan);
+    const row = folder === undefined ? undefined : rows[folder];
+    if (row !== undefined) {
+      row.focus();
+      return;
     }
-    const folder = usesStandIns
-      ? {
-          ...added,
-          name: folderStandIn(added.name),
-          location: placeStandIn(added.location),
-        }
-      : added;
-    if (shownFolders.some((shown) => shown.location === added.location)) {
-      return undefined;
+    foldersHeading?.focus();
+    awaitedRow = folder;
+  }
+
+  $effect.pre(() => {
+    const listed = new Set(imports.map(({ scan }) => scan));
+    const focused = untrack(() =>
+      document.activeElement?.closest<HTMLElement>("[data-import-scan]"),
+    );
+    const scan = Number(focused?.dataset.importScan) as ScanId;
+    if (focused !== undefined && focused !== null && !listed.has(scan)) {
+      void tick().then(() => {
+        focusAfterImport(scan);
+      });
     }
-    return { kind: "linked", ...folder, isAvailable: true };
   });
 
-  const isLastRowOpen = $derived(
-    beingAdded === undefined && isOpen(shownFolders.at(-1)),
-  );
+  $effect(() => {
+    if (
+      awaitedRow !== undefined &&
+      shownFolders.some(({ id }) => id === awaitedRow)
+    ) {
+      rows[awaitedRow]?.focus();
+      awaitedRow = undefined;
+    }
+  });
 
   export function focusRow(folder: LibraryFolder): void {
     rows[folder.id]?.focus();
   }
 
   interface Removal {
-    readonly folders: readonly LibraryFolder[];
+    readonly folders: readonly Removable[];
     readonly offer: UndoOffer;
     isTakenOver: boolean;
   }
@@ -143,16 +204,16 @@
   let latestRemoval: Removal | undefined;
 
   function offerFor(
-    removed: readonly LibraryFolder[],
+    removed: readonly Removable[],
   ): Pick<UndoOffer, "title" | "body" | "detail"> {
-    const shown = removed.map((folder) =>
-      libraryFolderShown(folder, usesStandIns),
-    );
+    const shown = removed.map(removalLabel);
     const [only] = shown;
     if (removed.length === 1 && only !== undefined) {
       return {
         title: m.library_folder_removed({ name: folderTitle(only) }),
-        body: m.library_folder_removed_files_stay(),
+        body: removed.some((folder) => "scan" in folder)
+          ? m.library_import_removed_files_stay()
+          : m.library_folder_removed_files_stay(),
       };
     }
     const names = joinedList(shown.map(folderTitle));
@@ -161,13 +222,20 @@
       ? {
           title,
           body: names,
-          detail: m.library_folders_removed_their_files_stay(),
+          detail: removed.some((folder) => "scan" in folder)
+            ? m.library_import_removed_files_stay()
+            : m.library_folders_removed_their_files_stay(),
         }
       : { title, body: m.library_folders_removed_files_stay({ names }) };
   }
 
-  function removeWithUndo(folder: LibraryFolder): void {
-    removals.begin(folder.id);
+  function removeWithUndo(folder: Removable): void {
+    if ("scan" in folder) {
+      removals.beginImport(folder.scan);
+      adding.holdImport(folder.scan);
+    } else {
+      removals.begin(folder.id);
+    }
     foldersHeading?.focus();
     const earlier =
       latestRemoval !== undefined && notices.undoOffer === latestRemoval.offer
@@ -184,7 +252,7 @@
         ...offerFor(removed),
         undo: () => {
           for (const each of removed) {
-            removals.end(each.id);
+            endRemoval(each);
           }
         },
         commit: () => {
@@ -201,26 +269,51 @@
     notices.offerUndo(removal.offer);
   }
 
-  async function commitRemoval(folder: LibraryFolder): Promise<void> {
+  function endRemoval(folder: Removable): void {
+    if ("scan" in folder) {
+      removals.endImport(folder.scan);
+      adding.releaseImport(folder.scan);
+    } else {
+      removals.end(folder.id);
+    }
+  }
+
+  async function commitRemoval(folder: Removable): Promise<void> {
+    if ("scan" in folder) {
+      const result = await commands.cancelLibraryFolderImport(folder.scan);
+      if (result.status === "ok") {
+        removals.confirmImportRemoval(folder.scan);
+        adding.dismissImport(folder.scan);
+      }
+      await folders.load();
+      endRemoval(folder);
+      notRemoved = result.status === "error" ? folder : undefined;
+      return;
+    }
     const outcome = await folders.remove(folder);
-    removals.end(folder.id);
+    endRemoval(folder);
     notRemoved = outcome === "failed" ? folder : undefined;
     if (outcome === "removed") {
-      adding.dismiss();
+      adding.dismissLegacy();
     }
   }
 </script>
 
-{#snippet countingDetail()}
-  <FolderCounting
-    outcome={adding.outcome}
-    look={countingLook}
-    inList={isCountedFirst}
-  />
-{/snippet}
-
-{#snippet addingRow(folder: ShownFolder)}
+{#snippet addingRow(
+  folder: ShownFolder,
+  outcome: FolderOutcome | ImportProgress,
+  pending?: PendingImport,
+)}
+  {#snippet countingDetail()}
+    <FolderCounting {outcome} look={countingLook} inList={isCountedFirst} />
+  {/snippet}
+  {#snippet removePending()}
+    {#if pending !== undefined}
+      {@render removeAction(folder.name, pending)}
+    {/if}
+  {/snippet}
   <li
+    data-import-scan={pending?.scan}
     class={[
       !isInCard &&
         "windows:rounded-windows-control windows:border windows:border-windows-stroke windows:bg-native-card",
@@ -230,11 +323,12 @@
       {folder}
       isOwnCard={!isInCard}
       detail={isCountedBesidePath ? undefined : countingDetail}
+      action={pending === undefined ? undefined : removePending}
     >
       {#snippet location()}
         {#if isCountedBesidePath}
           <FolderCounting
-            outcome={adding.outcome}
+            {outcome}
             inList
             place={folderLocation(folder, platform)}
           />
@@ -244,6 +338,36 @@
       {/snippet}
     </FolderRow>
   </li>
+{/snippet}
+
+{#snippet removeAction(name: string, folder: Removable)}
+  <RowActionButton
+    label={m.library_remove_folder_label({ name })}
+    tooltip={m.library_remove_folder()}
+    class={FOLDER_ACTION}
+    onclick={() => {
+      removeWithUndo(folder);
+    }}
+  >
+    {#if android.isOn}
+      <Icon name="folder-minus" />
+    {:else}
+      <FolderMinus size={ACTION_ICON_SIZE} aria-hidden="true" />
+    {/if}
+  </RowActionButton>
+{/snippet}
+
+{#snippet pendingRows()}
+  {#if beingAdded !== undefined}
+    {@render addingRow(beingAdded, adding.legacyOutcome)}
+  {/if}
+  {#each imports as pending (pending.scan)}
+    {@render addingRow(
+      shownImport(pending.beingAdded),
+      pending.progress,
+      pending,
+    )}
+  {/each}
 {/snippet}
 
 {#snippet linkedRow(folder: LibraryFolder)}
@@ -270,20 +394,7 @@
     {#snippet action()}
       {@render rowAction?.(folder)}
       {#if !isSwipeable}
-        <RowActionButton
-          label={m.library_remove_folder_label({ name: shown.name })}
-          tooltip={m.library_remove_folder()}
-          class={FOLDER_ACTION}
-          onclick={() => {
-            removeWithUndo(folder);
-          }}
-        >
-          {#if android.isOn}
-            <Icon name="folder-minus" />
-          {:else}
-            <FolderMinus size={ACTION_ICON_SIZE} aria-hidden="true" />
-          {/if}
-        </RowActionButton>
+        {@render removeAction(shown.name, folder)}
       {/if}
     {/snippet}
   </FolderRow>
@@ -318,7 +429,7 @@
     >
       {m.library_settings_folders()}
     </h2>
-    {#if shownFolders.length > 0 || beingAdded !== undefined}
+    {#if shownFolders.length > 0 || hasPending}
       <ul
         class={[
           (!android.isOn || !isInCard) &&
@@ -328,8 +439,8 @@
           !isInCard && (android.isOn ? "bg-transparent" : "bg-card"),
         ]}
       >
-        {#if beingAdded !== undefined && isCountedFirst}
-          {@render countingRow(beingAdded)}
+        {#if isCountedFirst}
+          {@render pendingRows()}
         {/if}
         {#each shownFolders as folder, index (folder.id)}
           <li
@@ -366,12 +477,12 @@
             {@render rowNotice?.(folder)}
           </li>
         {/each}
-        {#if beingAdded !== undefined && !isCountedFirst}
-          {@render countingRow(beingAdded)}
+        {#if !isCountedFirst}
+          {@render pendingRows()}
         {/if}
       </ul>
     {/if}
-    {#if isInCard && folders.list.kind === "loaded" && shownFolders.length === 0}
+    {#if isInCard && folders.list.kind === "loaded" && shownFolders.length === 0 && !hasPending}
       <p
         class={[
           "px-lg pbe-xs",
@@ -386,7 +497,7 @@
         <div
           class={[
             "relative",
-            (shownFolders.length > 0 || beingAdded !== undefined) &&
+            (shownFolders.length > 0 || hasPending) &&
               !isLastRowOpen &&
               !android.isOn &&
               "before:absolute before:inset-s-ios-folder-separator-native before:inset-e-none before:inset-bs-none before:border-bs before:border-ios-separator",
@@ -416,7 +527,7 @@
   {#if notRemoved !== undefined}
     <p role="alert" class="mbs-sm px-xs">
       {m.library_remove_folder_failed({
-        name: libraryFolderShown(notRemoved, usesStandIns).name,
+        name: removalLabel(notRemoved).name,
       })}
     </p>
   {/if}
@@ -440,9 +551,25 @@
     <FolderNotice
       {adding}
       {usesStandIns}
+      outcome={adding.legacyOutcome}
+      dismissOutcome={() => {
+        adding.dismissLegacy();
+      }}
       onDismissed={() => {
         addButton?.focus();
       }}
     />
+    {#each adding.importResults.filter(({ scan }) => !removals.hasImport(scan)) as { scan, result } (scan)}
+      <FolderNotice
+        {usesStandIns}
+        outcome={{ kind: "scanned", scan: result }}
+        dismissOutcome={() => {
+          adding.dismissImport(scan);
+        }}
+        onDismissed={() => {
+          addButton?.focus();
+        }}
+      />
+    {/each}
   </div>
 </section>

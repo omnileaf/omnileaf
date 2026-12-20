@@ -6,7 +6,7 @@ import type {
 import type { Notices } from "#lib/notices/notices.ts";
 import { m } from "#lib/paraglide/messages.js";
 
-import { sayMarkFailed } from "./mark-failed-notice.ts";
+import { sayMarkFailed, sayUndoOfMarkFailed } from "./mark-failed-notice.ts";
 import type { SeriesId } from "./series-id.ts";
 import { seriesBookList } from "./series-books.svelte.ts";
 
@@ -37,10 +37,14 @@ export async function markEveryBook(
   { series, listing, mark, notices }: EveryBookMarking,
   read: ReadMark,
 ): Promise<void> {
-  const markOrSay = async (books: BookId[], to: ReadMark): Promise<boolean> => {
+  const markOrSay = async (
+    books: BookId[],
+    to: ReadMark,
+    sayFailed: (notices: Pick<Notices, "show">) => void,
+  ): Promise<boolean> => {
     const isDone = await mark(books, to);
     if (!isDone) {
-      sayMarkFailed(notices);
+      sayFailed(notices);
     }
     return isDone;
   };
@@ -54,13 +58,16 @@ export async function markEveryBook(
   const changing = every.list.items
     .filter((book) => !isMarked(book, read))
     .map((book) => book.id);
-  if (changing.length === 0 || !(await markOrSay(changing, read))) {
+  if (
+    changing.length === 0 ||
+    !(await markOrSay(changing, read, sayMarkFailed))
+  ) {
     return;
   }
   notices.offerUndo({
     title: markedTitle(read, changing.length),
     undo: () => {
-      void markOrSay(changing, opposite(read));
+      void markOrSay(changing, opposite(read), sayUndoOfMarkFailed);
     },
   });
 }

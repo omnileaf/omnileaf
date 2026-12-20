@@ -1,12 +1,21 @@
 import { expect, test } from "vitest";
 
-import type { LibraryFilter } from "#lib/ipc/bindings.ts";
+import type { LibraryFilter, SystemContrast } from "#lib/ipc/bindings.ts";
 import type { FakeBackend } from "#lib/ipc/fake-backend.ts";
 import { NEW_LIBRARY_LISTING } from "#lib/library/library-listing.ts";
 
 import { sampleBackend, scenarioFrom } from "./sample-backend.ts";
 import { isHeldSampleArt, sampleArt } from "./sample-art.ts";
+import { STAND_IN_SCREENSHOT } from "./sample-screenshot.ts";
 import { LONG_TITLE, sampleBookId, sampleSeriesId } from "./sample-library.ts";
+
+async function listedBy(
+  backend: Pick<FakeBackend, "librarySearch">,
+  search: Parameters<FakeBackend["librarySearch"]>[1],
+) {
+  const page = await backend.librarySearch(null, search, "reasons");
+  return { ...page, series: page.series.map((found) => found.series) };
+}
 
 const EVERYTHING: LibraryFilter = NEW_LIBRARY_LISTING.filter;
 const WHOLE_LIBRARY = 21;
@@ -104,7 +113,7 @@ test("holds the library as it is while searching for harbour finds nothing of it
 test("finds three series and two chapter titles for harbour when asked", async () => {
   const backend = backendFor("?search=harbour");
 
-  const series = await backend.librarySearch(null, harbourSearch());
+  const series = await listedBy(backend, harbourSearch());
 
   expect(series.series.map(({ title }) => title)).toEqual([
     "Sample Series 01",
@@ -126,7 +135,7 @@ test("still finds three series for harbour with Series 04's details from its fil
 
 test("gives The Harbour Letters three books", async () => {
   const backend = backendFor("?search=harbour");
-  const found = await backend.librarySearch(null, harbourSearch());
+  const found = await listedBy(backend, harbourSearch());
   const letters = found.series.find(
     ({ title }) => title === "The Harbour Letters",
   );
@@ -180,7 +189,7 @@ test("leaves the other series' details alone when asked for a file's", async () 
   expect(details.tags.edited).toBeNull();
 });
 
-test("hides the series of a folder found empty and lists the folder as missing, as the engine does", async () => {
+test("hides the series of a folder found empty and lists the folder as looking empty, as the engine does", async () => {
   const before = backendFor();
   const backend = backendFor("?folders=trouble");
 
@@ -190,7 +199,7 @@ test("hides the series of a folder found empty and lists the folder as missing, 
   expect(missing).toMatchObject([
     {
       folder: { name: "Sample Archive", isAvailable: false },
-      problem: { kind: "missing" },
+      problem: { kind: "looksEmpty" },
       hiddenSeries: 2,
       isShownAnyway: false,
     },
@@ -502,13 +511,16 @@ test("leaves every new state off unless asked, and takes an unknown value for th
     homeRead: "done",
     folders: "healthy",
     hidden: "none",
+    build: "development",
+    capture: "unavailable",
+    systemContrast: "unreported",
   };
 
   expect(scenarioFrom(new URLSearchParams())).toMatchObject(off);
   expect(
     scenarioFrom(
       new URLSearchParams(
-        "?platform=android&updates=x&shownmissing=x&reader=x&homeread=x&folders=x&hidden=x",
+        "?platform=android&updates=x&shownmissing=x&reader=x&homeread=x&folders=x&hidden=x&build=x&capture=x&systemcontrast=x",
       ),
     ),
   ).toMatchObject(off);
@@ -549,4 +561,252 @@ test("allows notices once a person turns them on", async () => {
     canShow: true,
     access: "allowed",
   });
+});
+
+test("reports a development build unless asked for a shipped one", async () => {
+  expect((await backendFor().appInfo()).isDevelopmentBuild).toBe(true);
+  expect(
+    (await backendFor("?build=sideways").appInfo()).isDevelopmentBuild,
+  ).toBe(true);
+  expect(
+    (await backendFor("?platform=android&build=release").appInfo())
+      .isDevelopmentBuild,
+  ).toBe(false);
+});
+
+test("is a build its store updated to 0.2.0, with the notes and no update check of its own, when asked for it", async () => {
+  const backend = backendFor("?platform=android&updates=store-updated");
+  const { installed, earlier } = await backend.whatsNew();
+
+  expect(await backend.appInfo()).toMatchObject({
+    version: "0.2.0",
+    checksForUpdates: false,
+  });
+  expect(installed?.version).toBe("0.2.0");
+  expect(earlier.map(({ version }) => version)).toEqual(["0.1.1", "0.1.0"]);
+  expect(() => backend.updateStatus()).toThrow("doesn't check for updates");
+  expect(await backend.whatsNewNotice({ kind: "notRecorded" })).toMatchObject({
+    kind: "show",
+    notes: { version: "0.2.0" },
+  });
+});
+
+test("counts one folder Android is importing with nothing queued after it, when asked for one import", async () => {
+  const backend = backendFor(
+    "?platform=android&content=designs-first-launch&folders=importing-one",
+  );
+  const { folders } = await backend.libraryFolders(null);
+  const scans = await backend.libraryFolderScans();
+
+  expect(folders.map(({ name }) => name)).toEqual(["Omnileaf", "Manga"]);
+  expect(scans.map(({ task }) => task)).toMatchObject([
+    {
+      kind: "importing",
+      beingAdded: { name: "Comics", location: "Internal storage › Comics" },
+      folder: null,
+      step: { kind: "running", count: { stage: "finding", found: 38 } },
+    },
+  ]);
+  expect(await backend.libraryFolderScans()).toEqual(scans);
+});
+
+test("counts the one import further on when asked for an import counted to 120", async () => {
+  const scans = await backendFor(
+    "?platform=android&content=designs-first-launch&folders=importing-further",
+  ).libraryFolderScans();
+
+  expect(scans.map(({ task }) => task)).toMatchObject([
+    {
+      kind: "importing",
+      step: { kind: "running", count: { stage: "finding", found: 120 } },
+    },
+  ]);
+});
+
+test("imports one folder beside a folder found empty, hiding that folder's series as the engine does", async () => {
+  const backend = backendFor(
+    "?platform=android&content=designs-settings-folders&folders=importing-beside-empty",
+  );
+  const { folders } = await backend.libraryFolders(null);
+  const scans = await backend.libraryFolderScans();
+
+  expect(folders.map(({ name, isAvailable }) => [name, isAvailable])).toEqual([
+    ["Omnileaf", true],
+    ["Comics", true],
+    ["Old comics", false],
+  ]);
+  expect(scans.map(({ task }) => task)).toMatchObject([
+    {
+      kind: "rescanning",
+      folder: folders[2]?.id,
+      step: { kind: "finished", result: { outcome: { kind: "foundEmpty" } } },
+    },
+    {
+      kind: "importing",
+      beingAdded: { name: "Manga", location: "SD card › Manga" },
+      folder: null,
+      step: { kind: "running", count: { stage: "finding", found: 38 } },
+    },
+  ]);
+  expect(
+    (await backend.missingLibraryFolders()).map(({ folder, problem }) => [
+      folder.name,
+      problem.kind,
+    ]),
+  ).toEqual([["Old comics", "looksEmpty"]]);
+  expect(await backend.libraryHiddenSeriesCount()).toBe(
+    await backendFor(
+      "?platform=android&content=designs-settings-folders&folders=trouble",
+    ).libraryHiddenSeriesCount(),
+  );
+});
+
+test("keeps a desktop's add for the counting folder in the trouble state, as before", async () => {
+  const [, counting] = await backendFor(
+    "?platform=android&content=designs-settings-folders&folders=trouble",
+  ).libraryFolderScans();
+
+  expect(counting?.task.kind).toBe("adding");
+});
+
+const FRAME_ID = "0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d";
+const OTHER_FRAME_ID = "1a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d";
+const THIRD_FRAME_ID = "2a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d";
+const REPORT_TIME = { day: 20_742, secondOfDay: 52_000 };
+
+async function captureFails(
+  backend: FakeBackend,
+  id = FRAME_ID,
+): Promise<unknown> {
+  try {
+    await backend.captureProblemReportScreenshot(id);
+    return undefined;
+  } catch (error) {
+    return error;
+  }
+}
+
+async function saveFails(
+  backend: FakeBackend,
+  id = FRAME_ID,
+): Promise<unknown> {
+  try {
+    await backend.saveProblemReportWithScreenshot(REPORT_TIME, id);
+    return undefined;
+  } catch (error) {
+    return error;
+  }
+}
+
+async function pictureSize(png: string) {
+  const image = new Image();
+  image.src = `data:image/png;base64,${png}`;
+  await image.decode();
+  return { width: image.naturalWidth, height: image.naturalHeight };
+}
+
+test("refuses a report's screenshot and its save as before unless asked for the stand-in", async () => {
+  const backend = backendFor("?platform=android");
+  await backend.setScreenshotMode(true);
+
+  expect(await captureFails(backend)).toMatchObject({
+    error: {
+      code: "internal",
+      message: "report screenshots need the Android app",
+    },
+  });
+  expect(await saveFails(backend)).toMatchObject({
+    error: {
+      code: "reportNotSaved",
+      message: "no saved screenshot is available",
+    },
+  });
+});
+
+test("refuses the stand-in on any platform but Android, whatever the address asks", async () => {
+  for (const platform of ["linux", "windows", "macos", "ios"]) {
+    const backend = backendFor(`?platform=${platform}&capture=stand-in`);
+    await backend.setScreenshotMode(true);
+
+    expect(await captureFails(backend)).toMatchObject({
+      error: { message: "report screenshots need the Android app" },
+    });
+  }
+});
+
+test("takes the stand-in only in Screenshot mode and for a well-formed picture, as Android does", async () => {
+  const backend = backendFor("?platform=android&capture=stand-in");
+
+  expect(await captureFails(backend)).toMatchObject({
+    error: { code: "internal", message: "report screenshot is unavailable" },
+  });
+  await backend.setScreenshotMode(true);
+  expect(await captureFails(backend, "not-a-picture")).toMatchObject({
+    error: { code: "internal", message: "invalid report screenshot frame" },
+  });
+  expect(await captureFails(backend)).toBeUndefined();
+});
+
+test("hands over a stand-in PNG the size of a phone's capture", async () => {
+  const backend = backendFor("?platform=android&capture=stand-in");
+  await backend.setScreenshotMode(true);
+
+  const png = await backend.captureProblemReportScreenshot(FRAME_ID);
+
+  expect(STAND_IN_SCREENSHOT).toEqual({ width: 473, height: 1002 });
+  expect(await pictureSize(png)).toEqual(STAND_IN_SCREENSHOT);
+});
+
+test("saves a report with a kept stand-in to Downloads as an archive, and refuses one discarded or forgotten", async () => {
+  const backend = backendFor("?platform=android&capture=stand-in");
+  await backend.setScreenshotMode(true);
+  await backend.captureProblemReportScreenshot(FRAME_ID);
+
+  expect(
+    await backend.saveProblemReportWithScreenshot(REPORT_TIME, FRAME_ID),
+  ).toEqual({
+    place: { kind: "folder", folder: "Downloads" },
+    file: "omnileaf-report-2026-10-16-142507.zip",
+  });
+  await backend.discardProblemReportScreenshot(FRAME_ID);
+  expect(await saveFails(backend)).toMatchObject({
+    error: {
+      code: "reportNotSaved",
+      message: "the report screenshot is no longer available",
+    },
+  });
+  await backend.captureProblemReportScreenshot(FRAME_ID);
+  await backend.captureProblemReportScreenshot(OTHER_FRAME_ID);
+  await backend.captureProblemReportScreenshot(THIRD_FRAME_ID);
+  expect(await saveFails(backend, FRAME_ID)).toMatchObject({
+    error: { code: "reportNotSaved" },
+  });
+  expect(await saveFails(backend, OTHER_FRAME_ID)).toBeUndefined();
+  expect(await saveFails(backend, THIRD_FRAME_ID)).toBeUndefined();
+});
+
+function contrastsReported(search: string): SystemContrast[] {
+  const reported: SystemContrast[] = [];
+  void backendFor(search).watchSystemContrast({
+    send: (contrast) => {
+      reported.push(contrast);
+      return Promise.resolve();
+    },
+  });
+  return reported;
+}
+
+test("reports no system contrast until asked, as before", () => {
+  expect(contrastsReported("?platform=android")).toEqual([]);
+});
+
+test("reports each contrast level Android has when asked, on Android only", () => {
+  for (const level of ["standard", "medium", "high"] as const) {
+    expect(
+      contrastsReported(`?platform=android&systemcontrast=${level}`),
+    ).toEqual([level]);
+    expect(
+      contrastsReported(`?platform=linux&systemcontrast=${level}`),
+    ).toEqual([]);
+  }
 });

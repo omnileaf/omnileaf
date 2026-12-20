@@ -6,6 +6,7 @@ import type {
   IpcErrorCode,
 } from "../../src/lib/ipc/bindings.ts";
 import { NEW_APP_LOCK } from "../../src/lib/app-lock/app-lock.ts";
+import { expectTheNoticeToLapse } from "./failed-actions.ts";
 import { CommandFailure } from "./fake-backend.ts";
 import {
   accessibilityViolations,
@@ -286,6 +287,18 @@ test.describe("App lock on an Android phone", { tag: "@native" }, () => {
     ).toBeVisible();
   });
 
+  test("lets the warning that a screen lock is needed go by itself, as the switch can be tried again", async ({
+    page,
+  }) => {
+    await page.clock.install();
+    turning = "noScreenLock";
+    await openAppLock(page);
+
+    await lockSwitch(page).click();
+
+    await expectTheNoticeToLapse(page, "Set a screen lock on this phone first");
+  });
+
   test("offers the four times as radio rows on the page once the lock is on, After 1 minute chosen", async ({
     page,
   }) => {
@@ -370,6 +383,20 @@ test.describe("App lock on an Android phone", { tag: "@native" }, () => {
     await lockSwitch(page).click();
 
     await expect(page.getByText(NOT_CHANGED)).toBeVisible();
+    await expect(lockSwitch(page)).toBeChecked();
+  });
+
+  test("lets the warning that the lock wasn't changed go by itself, as the switch is as it was", async ({
+    page,
+  }) => {
+    await page.clock.install();
+    lock = { ...NEW_APP_LOCK, isOn: true };
+    await openAppLock(page);
+    failingCode = "internal";
+
+    await lockSwitch(page).click();
+
+    await expectTheNoticeToLapse(page, NOT_CHANGED);
     await expect(lockSwitch(page)).toBeChecked();
   });
 

@@ -4,9 +4,11 @@ use rusqlite::{Connection, Row, ToSql, named_params};
 use crate::{
     Error,
     catalog::{
+        BookNumber,
         chapter_positions::{ReadingOrder, places},
         cover::{Cover, join_series_cover, stored_cover},
         cursor::{Cursor, Position},
+        numbering::stored_numbering,
         page::{Page, PageRequest},
         search_text::Lookup,
         series_connection::note_book_connections,
@@ -37,6 +39,8 @@ pub struct ChapterHit {
     pub position: u32,
     pub title: String,
     pub matched_in: ChapterTitleSource,
+    /// The volume a chapter is read inside.
+    pub volume: Option<BookNumber>,
     pub is_connected: bool,
     pub cover: Option<Cover>,
     pub is_rated_adult: bool,
@@ -90,7 +94,9 @@ const HITS_AMONG: &str = concat!(
                     SELECT 1 FROM book_title_fts
                     WHERE book_title_fts MATCH :phrases AND rowid = comic_info.id)
         ) AS is_found_by_comic_info_too,
-        book.series_local_id, book.reading_order_key
+        book.series_local_id, book.reading_order_key,
+        book.kind, book.first_number, book.last_number, book.number_source,
+        book.volume_number, book.volume_source
     FROM json_each(:ids)
     CROSS JOIN book_title_search ON book_title_search.id = json_each.value
     CROSS JOIN book ON book.id = book_title_search.book_id
@@ -105,6 +111,15 @@ const BOOKS_COUNT: &str = concat!(
     " WHERE book_title_fts MATCH :phrases AND book_title_fts.rowid <= :window_end
         AND series.reading_stage IN (:unstarted, :in_progress, :finished)",
     smart_conditions!()
+);
+
+const ANY_BOOK: &str = concat!(
+    "SELECT EXISTS (SELECT 1 FROM ",
+    candidate_tables!(),
+    " WHERE book_title_fts MATCH :phrases AND book_title_fts.rowid <= :window_end
+        AND series.reading_stage IN (:unstarted, :in_progress, :finished)",
+    smart_conditions!(),
+    ")"
 );
 
 struct CandidateWindow<'p> {
@@ -207,6 +222,7 @@ struct HitAwaitingPosition {
     book: BookId,
     title: String,
     matched_in: ChapterTitleSource,
+    volume: Option<BookNumber>,
     cover: Option<Cover>,
     is_rated_adult: bool,
     is_marked_adult: bool,
@@ -222,6 +238,7 @@ impl HitAwaitingPosition {
             position,
             title: self.title,
             matched_in: self.matched_in,
+            volume: self.volume,
             is_connected: true,
             cover: self.cover,
             is_rated_adult: self.is_rated_adult,
@@ -319,6 +336,29 @@ pub fn search_chapters_count(
     Ok(Some(count))
 }
 
+/// Whether the search finds a chapter title, counting a search with more candidates than one call reads as finding one, as its count does.
+#[tracing::instrument(skip_all, fields(filter = ?search.filter))]
+pub(crate) fn search_finds_a_chapter(
+    connection: &Connection,
+    search: &SeriesSearch,
+) -> Result<bool, Error> {
+    let Lookup::Phrases(phrases) = &search.text.0 else {
+        return Ok(false);
+    };
+    let _snapshot = snapshot(connection)?;
+    let tags = TagParams::read(connection, &search.filter)?;
+    let filter = FilterParams::of(&search.filter, &tags);
+    let window = CandidateWindow::read(connection, phrases, &filter)?;
+    if window.leaves_more {
+        return Ok(true);
+    }
+    let mut params = filter.named().to_vec();
+    params.extend_from_slice(&window.bound());
+    Ok(connection
+        .prepare_cached(ANY_BOOK)?
+        .query_row(params.as_slice(), |row| row.get(0))?)
+}
+
 fn index_id_after(after: Option<&Cursor>) -> Result<i64, Error> {
     match after.map(|cursor| &cursor.0) {
         None => Ok(BEFORE_FIRST_CANDIDATE),
@@ -364,6 +404,9 @@ fn hit(row: &Row<'_>) -> rusqlite::Result<Option<HitAwaitingPosition>> {
         } else {
             ChapterTitleSource::FileName
         },
+        volume: stored_numbering(row)?
+            .and_then(|numbering| numbering.volume())
+            .map(|volume| volume.value),
         cover: stored_cover(row)?,
         is_rated_adult: row.get("is_rated_adult")?,
         is_marked_adult: row.get("is_marked_adult")?,
@@ -460,6 +503,25 @@ mod tests {
                 .chain(candidates_walked("0:M1<"))
                 .chain(tag_probe_steps(2))
                 .collect::<Vec<_>>()
+        );
+    }
+
+    #[test]
+    fn asks_whether_any_candidate_book_passes_in_row_order_reaching_each_by_primary_key() {
+        let scratch = ScratchLibrary::new("chapter-any-plan");
+
+        let plan = scratch.query_plan(ANY_BOOK);
+
+        assert_eq!(
+            plan,
+            [
+                "SCAN CONSTANT ROW".to_owned(),
+                "SCALAR SUBQUERY 5".to_owned()
+            ]
+            .into_iter()
+            .chain(candidates_walked("0:M1<"))
+            .chain(tag_probe_steps(2))
+            .collect::<Vec<_>>()
         );
     }
 }

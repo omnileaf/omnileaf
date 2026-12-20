@@ -47,6 +47,7 @@
     "eslint-plugin-better-tailwindcss": "4.11.0",
     "eslint-plugin-es-x": "10.1.0",
     "eslint-plugin-svelte": "3.24.1",
+    "fflate": "0.8.3",
     "globals": "17.15.0",
     "prettier": "3.10.2",
     "prettier-plugin-svelte": "4.2.0",
@@ -62,7 +63,7 @@
   },
   "dependencies": {
     "@internationalized/date": "3.12.4",
-    "@lucide/svelte": "1.87.0",
+    "@lucide/svelte": "1.89.0",
     "bits-ui": "2.22.0",
     "cn": "0.5.2",
     "runed": "0.38.0",

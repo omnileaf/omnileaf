@@ -9,9 +9,12 @@ pub struct PersistedGrant {
 #[must_use]
 pub fn grants_to_release(
     persisted: &[PersistedGrant],
-    kept: &[TreeUri],
+    kept: Option<&[TreeUri]>,
     listed_at_ms: i64,
 ) -> Vec<TreeUri> {
+    let Some(kept) = kept else {
+        return Vec::new();
+    };
     persisted
         .iter()
         .filter(|grant| grant.persisted_at_ms < listed_at_ms && !kept.contains(&grant.uri))
@@ -43,7 +46,7 @@ mod tests {
             granted("removed", LISTED_AT_MS - 1),
         ];
 
-        let released = grants_to_release(&persisted, &[tree("comics")], LISTED_AT_MS);
+        let released = grants_to_release(&persisted, Some(&[tree("comics")]), LISTED_AT_MS);
 
         assert_eq!(released, [tree("removed")]);
     }
@@ -52,8 +55,38 @@ mod tests {
     fn keeps_a_grant_taken_after_the_folders_were_listed() {
         let persisted = [granted("picking", LISTED_AT_MS)];
 
-        let released = grants_to_release(&persisted, &[], LISTED_AT_MS);
+        let released = grants_to_release(&persisted, Some(&[]), LISTED_AT_MS);
 
         assert!(released.is_empty());
+    }
+
+    #[test]
+    fn keeps_a_grant_only_for_its_own_tree_not_for_one_inside_or_around_it() {
+        let persisted = [
+            granted("primary%3AComics", LISTED_AT_MS - 1),
+            granted("primary%3AComics%2FMarvel", LISTED_AT_MS - 1),
+            granted("primary%3ABooks%2FNovels", LISTED_AT_MS - 1),
+        ];
+
+        let released = grants_to_release(
+            &persisted,
+            Some(&[tree("primary%3AComics"), tree("primary%3ABooks")]),
+            LISTED_AT_MS,
+        );
+
+        assert_eq!(
+            released,
+            [
+                tree("primary%3AComics%2FMarvel"),
+                tree("primary%3ABooks%2FNovels")
+            ]
+        );
+    }
+
+    #[test]
+    fn releases_nothing_when_the_folders_in_use_cannot_be_read() {
+        let persisted = [granted("comics", LISTED_AT_MS - 1)];
+
+        assert!(grants_to_release(&persisted, None, LISTED_AT_MS).is_empty());
     }
 }

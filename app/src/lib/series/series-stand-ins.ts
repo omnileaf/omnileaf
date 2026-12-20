@@ -28,7 +28,7 @@ function seriesOf(
   };
 }
 
-function bookStandIn(position: number): string {
+export function bookStandIn(position: number): string {
   return m.stand_in_series_book({
     number: new Intl.NumberFormat(getLocale()).format(position),
   });
@@ -48,7 +48,7 @@ export function standInOverview(overview: SeriesOverview): SeriesOverview {
       name: writerStandIn(creator.name),
     })),
     summary: overview.summary === null ? null : m.stand_in_summary(),
-    tags: overview.tags.map((_, index) => tagStandIn(index)),
+    tags: overview.tags.map((tag) => tagStandIn(tag)),
     cover: null,
     folder: overview.folder === null ? null : folderStandIn(overview.folder),
     folderPath: overview.folderPath.map((folder) => folderStandIn(folder)),

@@ -28,6 +28,8 @@ const RESTING_INSET_PX = 24;
 const READ_BOOK = 2;
 const RAISED_TEXT_SCALE = 1.5;
 const NARROW_SHORT_SWIPE = 0.4;
+const ACTION_ICON_PX = 24;
+const SHORT_ICON_SCALE = 0.85;
 
 let shelf = new FakeShelf([]);
 let failsBookmarks = false;
@@ -434,7 +436,7 @@ test.describe(
       { side: "left", share: -SHORT_SWIPE },
       { side: "right", share: SHORT_SWIPE },
     ] as const) {
-      test(`draws a ${side} swipe short of acting in grey, with its icon alone`, async ({
+      test(`draws a ${side} swipe short of acting in grey, with its icon alone at 85%`, async ({
         page,
       }) => {
         await openSeries(page);
@@ -447,7 +449,11 @@ test.describe(
           await tokenColour(page, "--color-chip"),
         );
         await expect(action).toHaveText("");
-        await expect(action.locator("svg, [data-icon]")).toBeVisible();
+        const icon = action.locator("svg, [data-icon]");
+        await expect(icon).toBeVisible();
+        await expect
+          .poll(async () => (await boxOf(icon)).width)
+          .toBeCloseTo(ACTION_ICON_PX * SHORT_ICON_SCALE, 1);
         await lift(finger);
       });
     }
@@ -456,7 +462,7 @@ test.describe(
       { side: "left", share: -FULL_SWIPE, label: "Bookmark" },
       { side: "right", share: FULL_SWIPE, label: "Mark read" },
     ] as const) {
-      test(`draws a ${side} swipe past acting in the tonal colour, its icon beside ${label}`, async ({
+      test(`draws a ${side} swipe past acting in the tonal colour, its icon grown to full size beside ${label}`, async ({
         page,
       }) => {
         await openSeries(page);
@@ -469,6 +475,11 @@ test.describe(
           await tokenColour(page, "--color-native-row-current"),
         );
         await expect(action).toHaveText(label);
+        await expect
+          .poll(
+            async () => (await boxOf(action.locator("svg, [data-icon]"))).width,
+          )
+          .toBe(ACTION_ICON_PX);
         const icon = await boxOf(action.locator("svg, [data-icon]"));
         const words = await labelBoxOf(action, label);
         expect(icon.x + icon.width).toBeLessThan(words.x);

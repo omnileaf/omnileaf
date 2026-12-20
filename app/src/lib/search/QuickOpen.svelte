@@ -121,7 +121,7 @@
         {
           name: "recent",
           label: m.quick_open_recent(),
-          choices: recent.map((searched): Choice => ({
+          choices: (usesStandIns ? [] : recent).map((searched): Choice => ({
             kind: "search",
             text: searched,
             isRecent: true,
@@ -283,10 +283,14 @@
       selectFirstChoice();
       return;
     }
-    const page = await commands.librarySearch(null, {
-      text: typed,
-      filter: NEW_LIBRARY_LISTING.filter,
-    });
+    const page = await commands.librarySearch(
+      null,
+      {
+        text: typed,
+        filter: NEW_LIBRARY_LISTING.filter,
+      },
+      "titlesOnly",
+    );
     if (!quickOpen.isOpen || search !== latestSearch) {
       return;
     }
@@ -295,7 +299,9 @@
       return;
     }
     clearFailedSearch();
-    series = page.data.series.slice(0, SERIES_SHOWN);
+    series = page.data.series
+      .slice(0, SERIES_SHOWN)
+      .map((found) => found.series);
     isAnswered = true;
     selectFirstChoice();
   }

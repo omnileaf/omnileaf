@@ -125,7 +125,7 @@
     onOpenAutoFocus={focusSheet}
     to="main"
     dimsBehind
-    class="overflow-y-auto bg-background inline-reader-shortcuts expanded:inline-reader-shortcuts-wide"
+    class="overflow-y-auto bg-background inline-reader-shortcuts expanded:inline-reader-shortcuts-wide android:inset-bs-safe-top"
   >
     <div
       class="sticky inset-bs-none flex items-center gap-md bg-background px-lg pbs-lg"

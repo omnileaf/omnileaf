@@ -8,7 +8,11 @@ mod books;
 mod scanned;
 mod support;
 
-use std::{fs, path::PathBuf};
+use std::{
+    fs,
+    future::{Future, ready},
+    path::{Path, PathBuf},
+};
 
 use books::write_book;
 use omnileaf_db::{
@@ -16,7 +20,10 @@ use omnileaf_db::{
     catalog::{BookListing, SeriesListing, SeriesOrder, SeriesSort, series_books, series_page},
     store::{ReadingState, Store, reading_state},
 };
-use omnileaf_engine::{BooksRemoval, FolderKind, LibraryFolder, RescanOutcome};
+use omnileaf_engine::{
+    BooksRemoval, FolderKind, FolderProblem, FolderShown, Library, LibraryFolder, LibraryListing,
+    RescanOutcome, ShareLookup, UnreachableShare,
+};
 use omnileaf_sync_proto::BookId;
 use scanned::{Scanned, owned, whole_page};
 use support::{FixedClock, ScratchFolder};
@@ -236,4 +243,150 @@ async fn never_removes_the_books_of_the_home_folder() {
         .unwrap();
 
     assert_eq!(removal, BooksRemoval::Kept);
+}
+
+#[tokio::test]
+async fn shows_a_folder_found_empty_at_its_own_place_on_disk() {
+    let linked = Linked::new("emptied-shown").await;
+    linked.empty().await;
+
+    let shown = linked
+        .scanned
+        .library
+        .folder_shown(linked.scanned.id)
+        .await
+        .unwrap();
+
+    assert_eq!(shown, FolderShown::Disk(linked.comics.path().to_path_buf()));
+}
+
+#[tokio::test]
+async fn refuses_to_show_a_folder_the_library_does_not_have() {
+    let linked = Linked::new("emptied-shown-unknown").await;
+    let unknown: omnileaf_engine::FolderId = "999".parse().unwrap();
+
+    let shown = linked.scanned.library.folder_shown(unknown).await;
+
+    assert!(shown.is_err());
+}
+
+struct NoShares;
+
+impl ShareLookup for NoShares {
+    fn unreachable_share(
+        &self,
+        _folder: &Path,
+    ) -> impl Future<Output = Option<UnreachableShare>> + Send {
+        ready(None)
+    }
+}
+
+async fn problems_of(library: &Library) -> Vec<FolderProblem> {
+    library
+        .missing_folders(&NoShares)
+        .await
+        .unwrap()
+        .into_iter()
+        .map(|missing| missing.problem)
+        .collect()
+}
+
+impl Linked {
+    async fn problems(&self) -> Vec<FolderProblem> {
+        problems_of(&self.scanned.library).await
+    }
+
+    async fn listed_series(&self) -> usize {
+        self.scanned
+            .library
+            .series(LibraryListing::default(), None)
+            .await
+            .unwrap()
+            .series
+            .len()
+    }
+}
+
+#[tokio::test]
+async fn reports_a_folder_on_disk_that_looks_empty_as_looking_empty() {
+    let linked = Linked::new("emptied-problem").await;
+    linked.empty().await;
+
+    let problems = linked.problems().await;
+
+    assert_eq!(problems, [FolderProblem::LooksEmpty]);
+}
+
+#[tokio::test]
+async fn lists_its_series_again_once_its_books_are_back() {
+    let linked = Linked::new("emptied-back").await;
+    let away = ScratchFolder::new("emptied-back-away");
+    for series in [SERIES_01, SERIES_02] {
+        fs::rename(linked.path(series), away.path().join(series)).unwrap();
+    }
+    assert_eq!(linked.rescan().await, RescanOutcome::FoundEmpty);
+    assert_eq!(linked.listed_series().await, 0);
+
+    for series in [SERIES_01, SERIES_02] {
+        fs::rename(away.path().join(series), linked.path(series)).unwrap();
+    }
+    linked.rescan().await;
+
+    assert_eq!(linked.listed_series().await, 2);
+    assert_eq!(linked.problems().await, []);
+}
+
+#[tokio::test]
+async fn keeps_a_folder_that_looked_empty_looking_empty_after_a_restart() {
+    let linked = Linked::new("emptied-restart").await;
+    linked.empty().await;
+    let Linked { scanned, comics } = linked;
+    let Scanned { library, home, .. } = scanned;
+    drop(library);
+
+    let reopened = Library::open(home.path().to_path_buf(), FixedClock)
+        .await
+        .unwrap();
+
+    assert_eq!(problems_of(&reopened).await, [FolderProblem::LooksEmpty]);
+    drop(comics);
+}
+
+#[tokio::test]
+async fn calls_a_folder_that_looked_empty_missing_once_a_rescan_finds_it_gone() {
+    let linked = Linked::new("emptied-gone").await;
+    linked.empty().await;
+    fs::remove_dir_all(linked.comics.path()).unwrap();
+
+    assert_eq!(linked.rescan().await, RescanOutcome::Unreachable);
+
+    assert_eq!(linked.problems().await, [FolderProblem::Missing]);
+}
+
+#[tokio::test]
+async fn lists_the_series_of_a_folder_that_looks_empty_once_shown_anyway() {
+    let linked = Linked::new("emptied-shown-anyway").await;
+    linked.empty().await;
+
+    linked
+        .scanned
+        .library
+        .show_missing_folder(linked.scanned.id, true)
+        .await
+        .unwrap();
+
+    let missing = linked
+        .scanned
+        .library
+        .missing_folders(&NoShares)
+        .await
+        .unwrap();
+    assert_eq!(linked.listed_series().await, 2);
+    assert_eq!(
+        missing
+            .into_iter()
+            .map(|missing| (missing.problem, missing.is_shown_anyway))
+            .collect::<Vec<_>>(),
+        [(FolderProblem::LooksEmpty, true)]
+    );
 }

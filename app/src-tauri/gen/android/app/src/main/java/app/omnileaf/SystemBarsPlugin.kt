@@ -16,6 +16,7 @@ import app.tauri.plugin.PluginManager
 @InvokeArg
 class BarIcons(
     var areDark: Boolean = false,
+    var statusAreDark: Boolean? = null,
 )
 
 @InvokeArg
@@ -48,29 +49,43 @@ class SystemBarsPlugin(
     @Command
     fun showIcons(invoke: Invoke) {
         val icons = invoke.parseArgs(BarIcons::class.java)
-        val shownActivity = PluginManager.activity ?: return invoke.reject("no activity is showing the app")
-        shownActivity.runOnUiThread { shownActivity.showBarIcons(icons) }
-        invoke.resolve()
+        val shownActivity = PluginManager.activity as? MainActivity ?: return invoke.reject("no activity is showing the app")
+        shownActivity.runOnUiThread {
+            val statusAreDark = shownActivity.statusBarAppearance.forPage(icons.statusAreDark ?: icons.areDark)
+            shownActivity.showBarIcons(icons, statusAreDark)
+            invoke.resolve()
+        }
     }
 
     @Command
     fun showBackground(invoke: Invoke) {
         val background = invoke.parseArgs(WindowBackground::class.java)
-        val color = background.shown.color()
         val shownActivity = PluginManager.activity as? MainActivity ?: return invoke.reject("no activity is showing the app")
-        RememberedTheme(shownActivity).keep(background.remembered)
-        shownActivity.keepStartingTheme(background.remembered)
-        shownActivity.runOnUiThread { shownActivity.showPageBackground(color) }
-        invoke.resolve()
+        val appearance = invoke.getArgs().optJSONObject("shell")?.let(::decodeShellAppearance)
+        val colours = appearance?.colour?.preference() ?: remembered.colours()
+        val saved = remembered.keep(background.remembered, colours)
+        shownActivity.runOnUiThread {
+            shownActivity.keepStartingTheme(background.remembered)
+            val shown = background.shown.color()
+            val shownTheme =
+                if (shown == shownActivity.getColor(R.color.page_background_dark)) SurfaceTheme.DARK else SurfaceTheme.LIGHT
+            val shownSurface = PageSurface(shown, shownTheme.fixedRecents)
+            val surface = appearance?.surface(shownSurface) { shownActivity.shellSurface(it.theme, it.colours) }
+            shownActivity.showPageBackground(surface ?: shownSurface)
+            if (saved) invoke.resolve() else invoke.reject("could not keep the starting appearance")
+        }
     }
 }
 
-fun ComponentActivity.showBarIcons(icons: BarIcons) {
+fun ComponentActivity.showBarIcons(
+    icons: BarIcons,
+    statusAreDark: Boolean = icons.statusAreDark ?: icons.areDark,
+) {
     enableEdgeToEdge(
-        statusBarStyle = barStyle(icons),
-        navigationBarStyle = barStyle(icons),
+        statusBarStyle = barStyle(statusAreDark),
+        navigationBarStyle = barStyle(icons.areDark),
     )
 }
 
-private fun barStyle(icons: BarIcons): SystemBarStyle =
-    if (icons.areDark) SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT) else SystemBarStyle.dark(Color.TRANSPARENT)
+private fun barStyle(areDark: Boolean): SystemBarStyle =
+    if (areDark) SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT) else SystemBarStyle.dark(Color.TRANSPARENT)

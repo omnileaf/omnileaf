@@ -17,6 +17,7 @@ const AWAY: ChapterHit = {
   position: 4,
   title: "Salt and Harbour Lights",
   matchedIn: "fileName",
+  volume: null,
   file: { kind: "notConnected" },
   cover: null,
   isAdult: false,
@@ -33,6 +34,7 @@ const THERE: ChapterHit = {
 
 afterEach(() => {
   delete document.documentElement.dataset.platform;
+  delete document.documentElement.dataset.theme;
 });
 
 async function renderHits(
@@ -47,7 +49,9 @@ async function renderHits(
   followCorePlatform(platform);
   return render(ChapterTitleResults, {
     hits: handlers.hits ?? [THERE, AWAY],
+    count: { value: (handlers.hits ?? [THERE, AWAY]).length, isAtLeast: false },
     isComplete: true,
+    hasFailed: false,
     onShowAll: () => undefined,
     onNotConnected: handlers.onNotConnected ?? (() => undefined),
     onFind: handlers.onFind ?? (() => undefined),
@@ -186,4 +190,17 @@ test("stops the words of a chapter that isn't connected 40px before its Find the
     .getBoundingClientRect();
 
   expect(find.left - words.getBoundingClientRect().right).toBe(40);
+});
+
+test("keeps the matched word of a chapter that isn't connected in ink while the rest of its title greys, on an Android phone", async () => {
+  document.documentElement.dataset.theme = "light";
+  const screen = await renderHits("android");
+  const row = screen.getByRole("button", { name: /Salt and Harbour Lights/ });
+  const matched = row.getByText("Harbour", { exact: true }).element();
+  const rest = row.getByText("Salt and", { exact: true }).element();
+
+  expect([
+    getComputedStyle(matched).color,
+    getComputedStyle(rest).color,
+  ]).toEqual(["rgb(44, 53, 46)", "rgb(88, 97, 90)"]);
 });

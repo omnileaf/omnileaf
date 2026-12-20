@@ -1,10 +1,14 @@
 import { goto } from "$app/navigation";
 import { resolve } from "$app/paths";
 import { commands, type MissingFolder } from "#lib/ipc/bindings.ts";
+import { leavingToShow } from "#lib/page/own-excursions.ts";
 import type { FolderFinder } from "#lib/library/folder-finder.svelte.ts";
 import { rescanFolderReportingFailure } from "#lib/library/rescan-folder.ts";
 import { shownFolderName } from "#lib/library/shown-folder-name.ts";
+import { currentPlatform } from "#lib/page/platform.ts";
+import { showsLibraryFolders } from "#lib/page/show-file.ts";
 import {
+  MAY_LAPSE,
   noticeFailure,
   noticeIfFailed,
   type Outcome,
@@ -28,9 +32,9 @@ export async function fixProblem(
   const fixed = await fixFolder(problem.missing, finder);
   const title = notFixedWords(problem.missing, screenshotMode.isOn);
   if (fixed.status === "failed") {
-    noticeFailure(notices, title);
+    noticeFailure(notices, title, MAY_LAPSE);
   } else {
-    noticeIfFailed(notices, fixed, title);
+    noticeIfFailed(notices, fixed, title, MAY_LAPSE);
   }
 }
 
@@ -39,9 +43,14 @@ export function notFixedWords(
   usesStandIns: boolean,
 ): string {
   const name = shownFolderName(folder, usesStandIns);
-  return problem.kind === "needsSignIn"
-    ? m.missing_sign_in_failed_title({ name })
-    : m.library_rescan_failed({ name });
+  switch (problem.kind) {
+    case "needsSignIn":
+      return m.missing_sign_in_failed_title({ name });
+    case "looksEmpty":
+      return m.library_show_folder_failed({ name });
+    default:
+      return m.library_rescan_failed({ name });
+  }
 }
 
 async function fixFolder(
@@ -57,6 +66,15 @@ async function fixFolder(
     }
     case "needsMounting":
       return rescanFolderReportingFailure(missing.folder.id);
+    case "looksEmpty":
+      if (showsLibraryFolders(currentPlatform())) {
+        return leavingToShow(
+          commands.showLibraryFolderInFileManager,
+          (_shown, id) => id,
+        )(missing.folder.id);
+      }
+      finder.find(missing);
+      return { status: "ok" };
     default:
       finder.find(missing);
       return { status: "ok" };

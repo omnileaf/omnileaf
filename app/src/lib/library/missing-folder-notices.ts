@@ -1,10 +1,13 @@
 import { FolderCheck, TriangleAlert, Unplug } from "@lucide/svelte";
+import { SvelteMap } from "svelte/reactivity";
 
 import { assertNever } from "#lib/assert-never.ts";
 
 import type { MissingFolder } from "#lib/ipc/bindings.ts";
 import type { Notices, ToastHandle } from "#lib/notices/notices.ts";
+import { currentPlatform } from "#lib/page/platform.ts";
 import { m } from "#lib/paraglide/messages.js";
+import { standInNumbers } from "#lib/screenshot-mode/stand-in-numbers.ts";
 import { standInMissingFolder } from "#lib/screenshot-mode/stand-ins.ts";
 
 import { wordingOf } from "./missing-folder-wording.ts";
@@ -12,10 +15,12 @@ import MissingFolderToast from "./MissingFolderToast.svelte";
 
 export interface MissingFolderActions {
   readonly showAnyway: (missing: MissingFolder) => void;
+  readonly hide: (missing: MissingFolder) => void;
   readonly find: (missing: MissingFolder, opener?: HTMLElement) => void;
   readonly unlink: (missing: MissingFolder) => void;
   readonly signIn: (missing: MissingFolder) => void;
   readonly tryAgain: (missing: MissingFolder) => void;
+  readonly showFolder: (missing: MissingFolder) => void;
 }
 
 const dismissedThisVisit = new Set<string>();
@@ -37,6 +42,7 @@ function placeOf({ folder, problem }: MissingFolder): string {
     case "missing":
     case "driveDisconnected":
     case "lostAccess":
+    case "looksEmpty":
       return folder.location;
     default:
       return assertNever(problem);
@@ -64,36 +70,48 @@ function shownMissing(
   return usesStandIns ? standInMissingFolder(missing) : missing;
 }
 
-export function noticeFolderBack(
+export async function noticeFolderBack(
   notices: Notices,
   missing: MissingFolder,
   usesStandIns: boolean,
-): void {
-  const shown = shownMissing(missing, usesStandIns);
+): Promise<void> {
+  const words = await standInNumbers.composed(() => {
+    const shown = shownMissing(missing, usesStandIns);
+    return {
+      title: m.missing_back_title({ name: shown.folder.name }),
+      body: m.missing_back_body({ share: placeOf(shown) }),
+    };
+  });
   notices.show({
     tone: "plain",
     icon: FolderCheck,
-    title: m.missing_back_title({ name: shown.folder.name }),
-    body: m.missing_back_body({ share: placeOf(shown) }),
+    ...words,
     runsIntoTitle: true,
   });
 }
 
-export function noticeFolderStillMissing(
+export async function noticeFolderStillMissing(
   notices: Notices,
   missing: MissingFolder,
   usesStandIns: boolean,
-): void {
+): Promise<void> {
+  const words = await standInNumbers.composed(() =>
+    wordingOf(shownMissing(missing, usesStandIns), true),
+  );
   notices.show({
     tone: "warning",
     icon: TriangleAlert,
-    ...wordingOf(shownMissing(missing, usesStandIns), true),
+    ...words,
   });
 }
 
-/** One warning for each missing folder whose series are hidden, until it's fixed, or dismissed for as long as the app stays open. */
+interface ShownFolderNotice {
+  readonly missing: MissingFolder;
+  readonly toast: ToastHandle;
+}
+
 export class MissingFolderNotices {
-  readonly #shown = new Map<string, ToastHandle>();
+  readonly #shown = new SvelteMap<string, ShownFolderNotice>();
   readonly #stillFailing = new Set<string>();
 
   constructor(
@@ -103,9 +121,11 @@ export class MissingFolderNotices {
   ) {}
 
   show(missing: readonly MissingFolder[]): void {
+    const canHideAgain = currentPlatform() !== "android";
     const wanted = missing.filter(
-      ({ folder, isShownAnyway }) =>
-        !isShownAnyway && !dismissedThisVisit.has(folder.id),
+      ({ folder, isShownAnyway, problem }) =>
+        (!isShownAnyway || (canHideAgain && problem.kind === "looksEmpty")) &&
+        !dismissedThisVisit.has(folder.id),
     );
     const wantedIds = new Set<string>(wanted.map(({ folder }) => folder.id));
     for (const id of this.#shown.keys()) {
@@ -114,8 +134,15 @@ export class MissingFolderNotices {
       }
     }
     for (const folder of wanted) {
-      if (!this.#shown.has(folder.folder.id)) {
+      const id = folder.folder.id;
+      const shown = this.#shown.get(id);
+      if (shown === undefined) {
         this.#present(folder);
+      } else if (
+        folder.problem.kind === "looksEmpty" ||
+        shown.missing.problem.kind === "looksEmpty"
+      ) {
+        this.#shown.set(id, { ...shown, missing: folder });
       }
     }
   }
@@ -127,14 +154,14 @@ export class MissingFolderNotices {
 
   stillFailing(missing: MissingFolder): void {
     const { id } = missing.folder;
-    this.#shown.get(id)?.dismiss();
+    this.#shown.get(id)?.toast.dismiss();
     this.#stillFailing.add(id);
     this.#present(missing);
   }
 
   back(missing: MissingFolder, usesStandIns: boolean): void {
     this.#withdraw(missing.folder.id);
-    noticeFolderBack(this.notices, missing, usesStandIns);
+    void noticeFolderBack(this.notices, missing, usesStandIns);
   }
 
   withdrawAll(): void {
@@ -144,7 +171,7 @@ export class MissingFolderNotices {
   }
 
   #withdraw(id: string): void {
-    this.#shown.get(id)?.dismiss();
+    this.#shown.get(id)?.toast.dismiss();
     this.#shown.delete(id);
     this.#stillFailing.delete(id);
   }
@@ -154,10 +181,13 @@ export class MissingFolderNotices {
       return;
     }
     const { id } = missing.folder;
+    const shown = this.#shown;
     const toast = this.notices.present(
       MissingFolderToast,
       (handle) => ({
-        missing,
+        get missing() {
+          return shown.get(id)?.missing ?? missing;
+        },
         isStillFailing: this.#stillFailing.has(id),
         toast: {
           ...handle,
@@ -171,6 +201,6 @@ export class MissingFolderNotices {
       }),
       "assertive",
     );
-    this.#shown.set(id, toast);
+    this.#shown.set(id, { missing, toast });
   }
 }

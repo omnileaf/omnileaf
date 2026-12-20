@@ -13,8 +13,9 @@ mod support;
 use books::write_book_with;
 use omnileaf_engine::{
     AdultContent, AdultTreatment, CreditRole, DetailEdits, DetailField, DetailSubmission,
-    Inclusion, Library, LibraryError, LibraryFilter, LibraryListing, LibrarySearch, LibrarySeries,
-    LibrarySort, LibrarySortBy, LibraryUndoOutcome, SeriesId, SeriesPerson, SortDirection,
+    FoundDetail, Inclusion, Library, LibraryError, LibraryFilter, LibraryListing, LibrarySearch,
+    LibrarySeries, LibrarySort, LibrarySortBy, LibraryUndoOutcome, SeriesId, SeriesPerson,
+    SortDirection,
 };
 use support::{FixedClock, ScratchFolder};
 
@@ -27,6 +28,7 @@ const WRITTEN_AND_TAGGED: &str = "<ComicInfo>
 </ComicInfo>";
 const PLAIN: &str = "<ComicInfo><Tags>trains</Tags></ComicInfo>";
 const RATED_18: &str = "<ComicInfo><Tags>trains</Tags><AgeRating>R18+</AgeRating></ComicInfo>";
+const FORMAT_AND_VOLUME: &str = "<ComicInfo><Format>Manga</Format><Volume>3</Volume></ComicInfo>";
 const SERIES_03: &str = "Sample Series 03";
 const EVERY_CREDIT: &str = "<ComicInfo>
     <Writer>Sample Writer, Sample Inker</Writer>
@@ -101,12 +103,12 @@ impl Scanned {
             filter: LibraryListing::default().filter,
         };
         self.library
-            .search(search, None)
+            .search(search, None, FoundDetail::Reasons)
             .await
             .unwrap()
             .series
             .into_iter()
-            .map(|series| series.title)
+            .map(|found| found.series.title)
             .collect()
     }
 }
@@ -229,7 +231,14 @@ async fn reports_sources_for_the_displayed_title_year_and_creators_in_one_overvi
 
     assert_eq!(
         before["detailSources"],
-        serde_json::json!({ "title": "folderName", "year": "folderName", "creators": "files" })
+        serde_json::json!({
+            "title": "folderName",
+            "year": "folderName",
+            "creators": "files",
+            "volumes": "fileName",
+            "chapters": null,
+            "format": null
+        })
     );
     assert_eq!(overview.year, Some(2019));
     assert_eq!(overview.creators[0].name, "File Writer");
@@ -254,7 +263,57 @@ async fn reports_sources_for_the_displayed_title_year_and_creators_in_one_overvi
     assert_eq!(refreshed.creators, overview.creators);
     assert_eq!(
         after["detailSources"],
-        serde_json::json!({ "title": "edited", "year": "folderName", "creators": "edited" })
+        serde_json::json!({
+            "title": "edited",
+            "year": "folderName",
+            "creators": "edited",
+            "volumes": "fileName",
+            "chapters": null,
+            "format": null
+        })
+    );
+}
+
+#[tokio::test]
+async fn reports_the_files_as_the_source_of_the_format_and_numbers_they_give_through_any_edit() {
+    let scanned = Scanned::with(
+        "detail-sources-format",
+        &[
+            (SERIES_01, FORMAT_AND_VOLUME),
+            (SERIES_01, FORMAT_AND_VOLUME),
+        ],
+    )
+    .await;
+    let series = scanned.series_named(SERIES_01).await;
+
+    scanned
+        .library
+        .edit_series_details(
+            series,
+            DetailEdits {
+                title: Some("Edited Title".to_owned()),
+                people: Some(vec![person("Edited Artist", &[CreditRole::Penciller])]),
+                tags: Some(vec!["lanterns".to_owned()]),
+                summary: Some("An edited summary.".to_owned()),
+                is_marked_adult: true,
+            },
+        )
+        .await
+        .unwrap();
+    let overview = scanned.library.series_overview(series).await.unwrap();
+    let json = serde_json::to_value(&overview).unwrap();
+
+    assert_eq!(overview.format.as_deref(), Some("Manga"));
+    assert_eq!(
+        json["detailSources"],
+        serde_json::json!({
+            "title": "edited",
+            "year": null,
+            "creators": "edited",
+            "volumes": "files",
+            "chapters": null,
+            "format": "files"
+        })
     );
 }
 

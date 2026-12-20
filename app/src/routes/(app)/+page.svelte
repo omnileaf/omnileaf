@@ -1,7 +1,8 @@
 <script lang="ts">
   import { CircleAlert, FolderOpen, RefreshCw } from "@lucide/svelte";
-  import { onMount, type Snippet, tick, untrack } from "svelte";
-  import { MediaQuery } from "svelte/reactivity";
+  import { onDestroy, onMount, type Snippet, tick, untrack } from "svelte";
+  import { MediaQuery, SvelteSet } from "svelte/reactivity";
+  import { leavingTheApp, leavingToShow } from "#lib/page/own-excursions.ts";
 
   import { beforeNavigate } from "$app/navigation";
   import { resolve } from "$app/paths";
@@ -30,6 +31,7 @@
   import { addFolderKeepingResult } from "#lib/library/add-folder.ts";
   import ActiveFilters from "#lib/library/ActiveFilters.svelte";
   import AddFolderButton from "#lib/library/AddFolderButton.svelte";
+  import { CountFailures } from "#lib/library/count-failures.svelte.ts";
   import { categorySource } from "#lib/library/category-source.svelte.ts";
   import CategoryTabs from "#lib/library/CategoryTabs.svelte";
   import { TAB_ROW_ROOM } from "#lib/library/category-tabs-look.ts";
@@ -91,7 +93,6 @@
   import {
     type AdultSeen,
     filtersOn,
-    selectedTags,
     tagChoice,
     withoutFilters,
     NEW_LIBRARY_LISTING,
@@ -146,9 +147,11 @@
   import { sendingNewest } from "#lib/navigation/newest-call.ts";
   import { focusPageHeading } from "#lib/navigation/page-heading.ts";
   import { choiceFailures } from "#lib/library/choice-failures.ts";
-  import { folderFindFailure } from "#lib/library/folder-find-failure.ts";
+  import { noticeFolderFindFailure } from "#lib/library/folder-find-failure.ts";
   import { shownFolderName } from "#lib/library/shown-folder-name.ts";
+  import { folderShown, showLibraryFolder } from "#lib/page/show-file.ts";
   import {
+    MAY_LAPSE,
     noticeFailure,
     noticeFailureOf,
     noticeIfFailed,
@@ -187,7 +190,7 @@
     folderStandIn,
     OWN_NAME,
     standInCategory,
-    tagStandIns,
+    tagStandIn,
     writerStandIn,
   } from "#lib/screenshot-mode/stand-ins.ts";
   import LibrarySearchEntry from "#lib/search/LibrarySearchEntry.svelte";
@@ -328,10 +331,19 @@
   const chosenTabKey = $derived(
     chosenTab === undefined ? ALL_SERIES : tabKey(chosenTab),
   );
+  const countFailures = new CountFailures((error) => {
+    reportError(error);
+  });
+  $effect(() => {
+    countFailures.settle();
+  });
+  onDestroy(() => {
+    countFailures.stop();
+  });
   const pages = new TabPages(
     listedBy,
-    (error) => {
-      reportError(error);
+    (error, listShown) => {
+      countFailures.hold(error, listShown);
     },
     returnedTo?.pages,
   );
@@ -372,6 +384,22 @@
             m.missing_show_failed({
               name: shownFolderName(folder, screenshotMode.isOn),
             }),
+            MAY_LAPSE,
+          );
+        })
+        .then(loadMissingFolders);
+    },
+    hide: ({ folder }) => {
+      void commands
+        .showMissingLibraryFolder(folder.id, false)
+        .then((hidden) => {
+          noticeIfFailed(
+            notices,
+            hidden,
+            m.missing_hide_failed({
+              name: shownFolderName(folder, screenshotMode.isOn),
+            }),
+            MAY_LAPSE,
           );
         })
         .then(loadMissingFolders);
@@ -394,7 +422,26 @@
       void signInTo(missing);
     },
     tryAgain: readAgain,
+    showFolder: ({ folder }) => {
+      void showOnce(folder);
+    },
   };
+  const opening = new SvelteSet<LibraryFolder["id"]>();
+
+  async function showOnce(folder: LibraryFolder): Promise<void> {
+    if (opening.has(folder.id)) {
+      return;
+    }
+    opening.add(folder.id);
+    try {
+      await showLibraryFolder(
+        { id: folder.id, name: shownFolderName(folder, screenshotMode.isOn) },
+        notices,
+      );
+    } finally {
+      opening.delete(folder.id);
+    }
+  }
   const folderNotices = new MissingFolderNotices(
     notices,
     folderHandlers,
@@ -402,10 +449,10 @@
   );
 
   const folderFinder = new FolderFinder(
-    ({ folder }) => commands.relocateLibraryFolder(folder.id),
+    leavingTheApp(({ folder }) => commands.relocateLibraryFolder(folder.id)),
     {
       onError: (error) => {
-        noticeFailureOf(notices, error, folderFindFailure(error));
+        noticeFolderFindFailure(notices, error);
       },
       onShareStillUnreachable: (missing) => {
         folderNotices.stillFailing(missing);
@@ -467,9 +514,16 @@
           m.library_rescan_failed({
             name: shownFolderName(folder, screenshotMode.isOn),
           }),
+          MAY_LAPSE,
         );
       })
       .then(loadMissingFolders);
+  }
+
+  function focusedFolderNoticeId(): string | undefined {
+    return document.activeElement?.closest<HTMLElement>(
+      "[data-folder-notice-id]",
+    )?.dataset.folderNoticeId;
   }
 
   async function loadMissingFolders(): Promise<void> {
@@ -478,21 +532,30 @@
       commands.libraryHiddenSeriesCount(),
     ]);
     if (missing.status === "ok") {
+      const focusedId = focusedFolderNoticeId();
+      if (
+        focusedId !== undefined &&
+        !missing.data.some(({ folder }) => folder.id === focusedId)
+      ) {
+        focusPageHeading({ preventScroll: true });
+      }
       missingFolders = missing.data;
       folderNotices.show(missing.data);
     }
-    hiddenSeries = hidden.status === "ok" ? hidden.data : 0;
+    hiddenSeries = hidden.status === "ok" ? (hidden.data ?? 0) : 0;
   }
 
+  const showSeries = leavingToShow(commands.showSeriesInFolder, folderShown);
+
   function showInFolder(series: LibrarySeries): void {
-    void commands.showSeriesInFolder(series.id).then((shown) => {
-      noticeIfFailed(notices, shown, m.show_file_failed());
+    void showSeries(series.id).then((shown) => {
+      noticeIfFailed(notices, shown, m.show_file_failed(), MAY_LAPSE);
     });
   }
 
   async function showPickedInFolder(): Promise<void> {
     const shown = await Promise.allSettled(
-      Array.from(selection.picked, (id) => commands.showSeriesInFolder(id)),
+      Array.from(selection.picked, (id) => showSeries(id)),
     );
     let hasFolderFailure = false;
     for (const result of shown) {
@@ -509,7 +572,7 @@
       }
     }
     if (hasFolderFailure) {
-      noticeFailure(notices, m.show_file_failed());
+      noticeFailure(notices, m.show_file_failed(), MAY_LAPSE);
     }
   }
 
@@ -522,6 +585,7 @@
       m.library_remove_folder_failed({
         name: shownFolderName(folder, screenshotMode.isOn),
       }),
+      MAY_LAPSE,
     );
     await loadMissingFolders();
   }
@@ -641,9 +705,7 @@
       return OWN_NAME;
     }
     const aliases = filterChoices.tagAliases;
-    const selected = selectedTags(chosenListing?.filter.tags ?? [], aliases);
-    const standIn = tagStandIns([...filterChoices.tags, ...selected.keys()]);
-    return (tag: string) => standIn(tagChoice(tag, aliases));
+    return (tag: string) => tagStandIn(tagChoice(tag, aliases));
   });
   let listedTab = $state.raw<ArrangedTab | undefined>();
   let isFilterOn = $state(false);
@@ -697,7 +759,11 @@
     (tab) => countOf(tab, NEW_LIBRARY_LISTING),
     (error, key) => {
       if (tabsCountedForChosen.some((tab) => tabKey(tab) === key)) {
-        reportError(error);
+        const held = pages.held.find((shown) => shown.key === key);
+        countFailures.hold(
+          error,
+          () => held?.page.series.list.kind ?? "loaded",
+        );
       }
     },
     returnedTo?.unfilteredCounts,
@@ -1225,11 +1291,16 @@
     isRemoving = false;
     removing = undefined;
     if (removed.status !== "ok") {
-      noticeFailureOf(notices, removed.error, m.library_remove_failed());
+      noticeFailureOf(
+        notices,
+        removed.error,
+        m.library_remove_failed(),
+        MAY_LAPSE,
+      );
       return;
     }
     selection.end();
-    noteRemoval(notices, removed.data, screenshotMode.isOn);
+    void noteRemoval(notices, removed.data, screenshotMode.isOn);
     void library.load();
     recountSeries();
     pages.refreshBeside();
@@ -1247,7 +1318,12 @@
   async function markRead(series: SeriesId[]): Promise<void> {
     const marked = await commands.markSeriesRead(series);
     if (marked.status !== "ok") {
-      noticeFailureOf(notices, marked.error, m.library_mark_read_failed());
+      noticeFailureOf(
+        notices,
+        marked.error,
+        m.library_mark_read_failed(),
+        MAY_LAPSE,
+      );
       return;
     }
     selection.end();
@@ -1703,7 +1779,7 @@
             selection.begin();
           }}
         />
-      {:else if isEmpty && androidPhone.isOn}
+      {:else if (isEmpty || library.list.kind === "failed") && androidPhone.isOn}
         <LibrarySearchEntry platform={data.appInfo.platform} />
         <LibraryMore
           bind:trigger={moreTrigger}
@@ -1840,6 +1916,7 @@
       {#each cardedFolders as card (card.folder.id)}
         <div
           class="mbs-sm ios:mbs-none"
+          data-folder-notice-id={card.folder.id}
           hidden={androidPhone.isOn &&
             folderFinder.isChoosingFolder(card.folder.id)}
         >
@@ -1847,21 +1924,10 @@
             missing={card}
             isStillFailing={stillFailing.includes(card.folder.id)}
             handlers={folderHandlers}
-            onHide={({ folder }: MissingFolder) => {
-              void commands
-                .showMissingLibraryFolder(folder.id, false)
-                .then((hidden) => {
-                  noticeIfFailed(
-                    notices,
-                    hidden,
-                    m.missing_hide_failed({
-                      name: shownFolderName(folder, screenshotMode.isOn),
-                    }),
-                  );
-                })
-                .then(loadMissingFolders);
-            }}
             onDismiss={({ folder }: MissingFolder) => {
+              if (focusedFolderNoticeId() === folder.id) {
+                focusPageHeading({ preventScroll: true });
+              }
               dismissForThisVisit(folder.id);
               missingFolders = [...missingFolders];
             }}
@@ -1965,11 +2031,10 @@
                   "flex flex-col gap-xl android:max-medium:gap-sm",
                 ]}
               >
-                {#each groups as group, index (group.key)}
+                {#each groups as group (group.key)}
                   <SeriesGroup
                     name={group.name}
-                    startsList={index === 0 &&
-                      !tabsWithContinue.includes(chosenTabKey)}
+                    followsContinueRow={tabsWithContinue.includes(chosenTabKey)}
                     creator={group.creator}
                     pointer={group.pointer}
                     listSeries={group.listSeries}

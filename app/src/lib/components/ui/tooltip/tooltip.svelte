@@ -23,7 +23,6 @@
   let {
     label,
     keys,
-    openOnClick = false,
     side = "top",
     sideOffset = TRIGGER_GAP_PX,
     align = "center",
@@ -38,7 +37,6 @@
   }: TooltipPrimitive.TriggerProps & {
     label: string | undefined;
     keys?: readonly string[];
-    openOnClick?: boolean;
     side?: "top" | "right" | "bottom" | "left";
     sideOffset?: number;
     align?: "start" | "center" | "end";
@@ -84,9 +82,6 @@
   function click(event: ClickEvent): void {
     longPress.clicked(event);
     if (!event.defaultPrevented) {
-      if (openOnClick && label !== undefined) {
-        open = true;
-      }
       onclick?.(event);
     }
   }
@@ -95,11 +90,7 @@
 </script>
 
 <TooltipPrimitive.Provider ignoreNonKeyboardFocus>
-  <TooltipPrimitive.Root
-    bind:open
-    disabled={label === undefined}
-    disableCloseOnTriggerClick={openOnClick}
-  >
+  <TooltipPrimitive.Root bind:open disabled={label === undefined}>
     <TooltipPrimitive.Trigger
       bind:ref
       {...restProps}
@@ -126,16 +117,14 @@
     <TooltipPrimitive.Portal>
       <TooltipPrimitive.Content
         aria-hidden="true"
-        escapeKeydownBehavior={openOnClick
-          ? "defer-otherwise-close"
-          : "defer-otherwise-ignore"}
+        escapeKeydownBehavior="defer-otherwise-ignore"
         data-theme={triggerTheme}
         {side}
         {sideOffset}
         {align}
         {alignOffset}
         collisionPadding={screenEdgeGap}
-        class="z-tooltip flex items-center gap-sm rounded-tooltip border-tooltip-edge bg-tooltip px-tooltip-inline py-tooltip-block text-caption text-on-tooltip fade-motion shadow-tooltip duration-tooltip ease-tooltip macos:border windows:items-baseline windows:border windows:pbe-sm windows:backdrop-blur-menu {ANDROID_PHONE_LOOK}"
+        class="z-tooltip flex items-center gap-sm rounded-tooltip border-tooltip-edge bg-tooltip px-tooltip-inline py-tooltip-block text-caption text-on-tooltip fade-motion shadow-tooltip duration-tooltip ease-tooltip android:max-medium:ease-effects macos:border windows:items-baseline windows:border windows:pbe-sm windows:backdrop-blur-menu {ANDROID_PHONE_LOOK}"
       >
         <span>{label}</span>
         {#each keys ?? [] as key (key)}

@@ -8,10 +8,13 @@ import { CommandFailure, type FakeBackend } from "./fake-backend.ts";
 import {
   ErrorReports,
   expectOnlyTheFailureNotice,
+  expectTheNoticeToLapse,
+  expectTheNoticeToStay,
   notices,
   refused,
 } from "./failed-actions.ts";
 import {
+  boxOf,
   DEFAULT_BACKEND,
   expect,
   framesPassed,
@@ -257,6 +260,139 @@ test.describe("a series' folder, when showing it fails", () => {
   });
 });
 
+interface CardFailure {
+  readonly name: string;
+  readonly problem: FolderProblem;
+  readonly folder: string;
+  readonly card: string;
+  readonly overrides: Partial<FakeBackend>;
+  readonly press: readonly string[];
+  readonly warning: string;
+}
+
+const CHOOSER_MISSING = new CommandFailure({
+  code: "folderChooserMissing",
+  message: "the folder failed",
+});
+
+const LAPSING_CARD_FAILURES: readonly CardFailure[] = [
+  {
+    name: "finding a folder that isn't there",
+    problem: { kind: "missing" },
+    folder: "Comics",
+    card: "Comics isn’t there",
+    overrides: { relocateLibraryFolder: refused },
+    press: ["Find the folder"],
+    warning: "Couldn’t use that folder. Try again.",
+  },
+  {
+    name: "showing its series anyway",
+    problem: { kind: "missing" },
+    folder: "Comics",
+    card: "Comics isn’t there",
+    overrides: { showMissingLibraryFolder: refused },
+    press: ["Show them anyway"],
+    warning: "Couldn’t show Comics. Try again.",
+  },
+  {
+    name: "reading a share the system mounts again",
+    problem: { kind: "needsMounting", share: NAS_MANGA },
+    folder: "Manga",
+    card: "Mount Manga’s share again",
+    overrides: { rescanLibraryFolder: refused },
+    press: ["Try again"],
+    warning: "Couldn’t rescan Manga. Try again.",
+  },
+  {
+    name: "unlinking a folder Omnileaf lost access to",
+    problem: { kind: "lostAccess" },
+    folder: "Manga",
+    card: "Omnileaf can’t open Manga",
+    overrides: { removeLibraryFolder: refused },
+    press: ["Unlink it", "Remove folder"],
+    warning: "Couldn’t remove Manga. Try again.",
+  },
+];
+
+test.describe(
+  "a folder's card on an Android phone, when acting on it fails",
+  { tag: "@native" },
+  () => {
+    test.beforeEach(async ({ page, platform }) => {
+      test.skip(platform !== "android", "Android shows one notice at a time");
+      await page.clock.install();
+    });
+
+    for (const failure of LAPSING_CARD_FAILURES) {
+      test.describe(failure.name, () => {
+        test.use({ backend: backendMissing(failure.overrides) });
+
+        test.beforeEach(() => {
+          missing = [folderWith(failure.problem, failure.folder)];
+        });
+
+        test("lets the warning go by itself, as the card stays to try again", async ({
+          page,
+        }) => {
+          await page.goto("/");
+          const card = notice(page, failure.card);
+          await settle(card);
+
+          for (const button of failure.press) {
+            await page.getByRole("button", { name: button }).click();
+          }
+
+          await expectTheNoticeToLapse(page, failure.warning);
+          await expect(card).toBeVisible();
+        });
+
+        test("lets the warning go by itself though the press left the mouse where it rose", async ({
+          page,
+        }) => {
+          await page.goto("/");
+          await settle(notice(page, failure.card));
+          for (const button of failure.press) {
+            await page.getByRole("button", { name: button }).click();
+          }
+          const box = await boxOf(
+            notices(page).filter({ hasText: failure.warning }),
+          );
+
+          await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+
+          await expectTheNoticeToLapse(page, failure.warning);
+        });
+      });
+    }
+
+    test.describe("finding a folder with no folder chooser on the phone", () => {
+      test.use({
+        backend: backendMissing({
+          relocateLibraryFolder: () => {
+            throw CHOOSER_MISSING;
+          },
+        }),
+      });
+
+      test.beforeEach(() => {
+        missing = [folderWith({ kind: "missing" }, "Comics")];
+      });
+
+      test("keeps the warning, as trying again can't help", async ({
+        page,
+      }) => {
+        await page.goto("/");
+        const card = notice(page, "Comics isn’t there");
+        await settle(card);
+
+        await card.getByRole("button", { name: "Find the folder" }).click();
+
+        await expectTheNoticeToStay(page, "Couldn’t open a folder chooser");
+      });
+    });
+  },
+);
+
 test.describe(
   "a problem needing attention on an Android phone, when fixing it fails",
   { tag: "@native" },
@@ -270,21 +406,23 @@ test.describe(
       ];
     });
 
-    test("says it couldn't sign in, in one notice and no error dialog", async ({
+    test("says it couldn't sign in, in one notice that goes by itself and no error dialog", async ({
       page,
     }) => {
+      await page.clock.install();
       await page.goto("/");
       await page.getByRole("button", { name: /need.*attention/i }).click();
       const sheet = page.getByRole("dialog", { name: /Needs attention/i });
       await settle(sheet);
 
-      await sheet.getByRole("button", { name: "Sign in" }).click();
+      await sheet.getByRole("button", { name: "Sign in" }).tap();
 
       await expectOnlyTheFailureNotice(
         page,
         "Couldn’t sign in to Manga",
         reports,
       );
+      await expectTheNoticeToLapse(page, "Couldn’t sign in to Manga");
     });
   },
 );
@@ -443,9 +581,10 @@ test.describe(
       missing = [folderWith({ kind: "missing" }, "Comics")];
     });
 
-    test("says the series couldn't be hidden, in one notice and no error dialog", async ({
+    test("says the series couldn't be hidden, in one notice that goes by itself and no error dialog", async ({
       page,
     }) => {
+      await page.clock.install();
       await page.goto("/");
       const card = notice(page, "Comics isn’t there");
       await settle(card);
@@ -459,6 +598,7 @@ test.describe(
         "Couldn’t hide Comics. Try again.",
         reports,
       );
+      await expectTheNoticeToLapse(page, "Couldn’t hide Comics. Try again.");
     });
   },
 );

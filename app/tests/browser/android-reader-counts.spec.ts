@@ -15,12 +15,15 @@ import {
   BOOK_TITLE,
   openLongStrip,
   PAGE_COUNT,
+  pinchTo,
   readerBackend,
   servePages,
   tallStripBook,
 } from "./reader-book.ts";
 
 const PILL_HEIGHT = 24;
+const ELEVATION_TWO =
+  /rgba\(0, 0, 0, 0\.3\) 0px 1px 2px 0px, rgba\(0, 0, 0, 0\.15\) 0px 2px 6px 2px$/u;
 const PAGED_PILL_LIFT = 40;
 const STRIP_PILL_LIFT = 32;
 const GUIDES_SEEN = ["omnileaf.readerGuide.leftToRight"];
@@ -72,7 +75,7 @@ test.describe("the page count on an Android phone", { tag: "@native" }, () => {
       },
     });
 
-    test("rests as a 24 tall pill on the bar's colour, 40 above the screen's foot", async ({
+    test("rests as a 24 tall pill on the bar's colour, raised to elevation 2, 40 above the screen's foot", async ({
       page,
     }) => {
       await page.addInitScript((guides) => {
@@ -97,8 +100,46 @@ test.describe("the page count on an Android phone", { tag: "@native" }, () => {
         "background-color",
         await tokenColour(page, "--native-color-top-bar-scrolled", "dark"),
       );
+      await expect(pill).toHaveCSS("box-shadow", ELEVATION_TWO);
       await expect(pill).toHaveText(`14 / ${String(PAGE_COUNT)}`);
     });
+
+    for (const theme of ["dark", "light"] as const) {
+      test(`draws the zoom level in the same 24 tall pill, raised to elevation 2, ${theme}`, async ({
+        page,
+      }) => {
+        await page.emulateMedia({ colorScheme: theme });
+        await page.addInitScript(
+          ({ guides, look }) => {
+            for (const guide of guides) {
+              localStorage.setItem(guide, "seen");
+            }
+            localStorage.setItem("omnileaf.readerSettings.all", look);
+          },
+          {
+            guides: GUIDES_SEEN,
+            look: JSON.stringify({
+              controls: theme === "dark" ? "dark" : "matchApp",
+            }),
+          },
+        );
+        await servePages(page);
+        await page.goto(`/read/${BOOK_ID}`);
+        await hideTheControls(page);
+        const zoomPill = page.getByText("200% · Double-tap to fit");
+
+        await pinchTo(page, 2);
+
+        await expect(zoomPill).toBeVisible();
+        expect((await boxOf(zoomPill)).height).toBeCloseTo(PILL_HEIGHT, 0);
+        await expectPillType(zoomPill);
+        await expect(zoomPill).toHaveCSS(
+          "background-color",
+          await tokenColour(page, "--native-color-top-bar-scrolled", theme),
+        );
+        await expect(zoomPill).toHaveCSS("box-shadow", ELEVATION_TWO);
+      });
+    }
   });
 
   test.describe("in a long strip", () => {
@@ -129,6 +170,7 @@ test.describe("the page count on an Android phone", { tag: "@native" }, () => {
         "background-color",
         await tokenColour(page, "--native-color-notice", "dark"),
       );
+      await expect(pill).toHaveCSS("box-shadow", "none");
       await expect(pill).toHaveText(
         `${BOOK_TITLE} · Page 1 of ${String(PAGE_COUNT)}`,
       );

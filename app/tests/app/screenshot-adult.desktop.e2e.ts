@@ -13,7 +13,7 @@ const MARK_ADULT = `return ${INVOKE}("library_series", { after: null, listing: {
 const SCREENSHOT_MODE = (on: boolean): string =>
   `return ${INVOKE}("set_screenshot_mode", { on: ${String(on)} }).then(() => true);`;
 
-const FOUND_TITLES = `return ${INVOKE}("library_search", { after: null, search: { text: "Sample", filter: ${FILTER} } }).then((page) => page.series.map((series) => series.title).join("|"));`;
+const FOUND_TITLES = `return ${INVOKE}("library_search", { after: null, search: { text: "Sample", filter: ${FILTER} }, detail: "titlesOnly" }).then((page) => page.series.map((found) => found.series.title).join("|"));`;
 
 const SERIES_COUNT = `return ${INVOKE}("library_series_count", { filter: ${FILTER} });`;
 

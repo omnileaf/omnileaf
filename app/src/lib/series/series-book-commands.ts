@@ -10,7 +10,7 @@ import {
   type RemovalTarget,
   type SeriesBook,
 } from "#lib/ipc/bindings.ts";
-import { noticeFailureOf } from "#lib/notices/notice-failure.ts";
+import { MAY_LAPSE, noticeFailureOf } from "#lib/notices/notice-failure.ts";
 import { offerLibraryUndo } from "#lib/notices/offer-library-undo.ts";
 import type { Notices } from "#lib/notices/notices.ts";
 import { showBookFile } from "#lib/page/show-file.ts";
@@ -71,6 +71,7 @@ export function seriesBookCommands({
       icon: BookmarkX,
       title: m.series_bookmark_failed(),
       body: m.series_bookmark_failed_body(),
+      mayLapse: true,
     });
   }
 
@@ -188,6 +189,7 @@ export function seriesBookCommands({
         notices,
         removed.error,
         m.remove_failed({ count: targets.length }),
+        MAY_LAPSE,
       );
       return undefined;
     }

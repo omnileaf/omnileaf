@@ -1,6 +1,6 @@
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
-import { afterEach, expect, test, vi } from "vitest";
-import { page } from "vitest/browser";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-svelte";
 
 import "../../app.css";
@@ -9,43 +9,63 @@ import { resolvedColour } from "../../../tests/components/resolved-colour";
 
 import {
   commands,
+  type FoundSeries,
   type LibrarySeries,
   type Platform,
 } from "#lib/ipc/bindings.ts";
 import type { CoverPath } from "#lib/library/cover-url.ts";
 import { followCorePlatform } from "#lib/page/platform.ts";
 
+import {
+  forgetStandIns,
+  keepStandIns,
+} from "../../../tests/components/kept-stand-ins";
 import SearchResults from "./SearchResults.svelte";
 import { NEW_LIBRARY_LISTING } from "#lib/library/library-listing.ts";
 
 const REAL_TITLE = "Hidden Story";
 const REAL_ID = "0190a3e4-0000-8000-8000-0000000000a1" as LibrarySeries["id"];
-const STAND_IN = /^Series \d{2,3}$/;
+const STAND_IN = "Series 04";
+
+beforeEach(() => {
+  keepStandIns({
+    series: [{ name: "0190a3e4-0000-8000-8000-0000000000a1", number: 4 }],
+  });
+});
 
 afterEach(() => {
   clearMocks();
+  forgetStandIns();
   delete document.documentElement.dataset.platform;
   delete document.documentElement.dataset.theme;
 });
 
-async function foundSeries(): Promise<readonly LibrarySeries[]> {
+async function foundSeries(): Promise<readonly FoundSeries[]> {
   mockIPC(() => ({
     series: [
       {
-        id: "0190a3e4-0000-8000-8000-0000000000a1",
-        localNumber: 1,
-        title: REAL_TITLE,
-        bookCount: 3,
-        unreadCount: 3,
-        cover: "thumb/v1/0190a3e4-0000-8000-8000-0000000000a1/1/1",
+        matched: [{ field: "title" }],
+        place: null,
+        series: {
+          id: "0190a3e4-0000-8000-8000-0000000000a1",
+          localNumber: 1,
+          title: REAL_TITLE,
+          bookCount: 3,
+          unreadCount: 3,
+          cover: "thumb/v1/0190a3e4-0000-8000-8000-0000000000a1/1/1",
+        },
       },
     ],
     next: null,
   }));
-  const page = await commands.librarySearch(null, {
-    text: "hidden",
-    filter: NEW_LIBRARY_LISTING.filter,
-  });
+  const page = await commands.librarySearch(
+    null,
+    {
+      text: "hidden",
+      filter: NEW_LIBRARY_LISTING.filter,
+    },
+    "reasons",
+  );
   if (page.status === "error") {
     throw new Error("the backend found no series");
   }
@@ -56,7 +76,7 @@ const fakeCoverUrl = (path: CoverPath): string => `omni://localhost/${path}`;
 
 test("shows a stand-in for each title and no cover while Screenshot mode is on", async () => {
   const screen = await render(SearchResults, {
-    series: await foundSeries(),
+    found: await foundSeries(),
     count: 1,
     isComplete: true,
     onNearEnd: () => undefined,
@@ -80,7 +100,7 @@ test("shows a stand-in for each title and no cover while Screenshot mode is on",
 
 test("shows each real title and cover while Screenshot mode is off", async () => {
   const screen = await render(SearchResults, {
-    series: await foundSeries(),
+    found: await foundSeries(),
     count: 1,
     isComplete: true,
     onNearEnd: () => undefined,
@@ -106,7 +126,7 @@ test("marks the matched word on the accent-soft fill on an iPhone", async () => 
   document.documentElement.dataset.theme = "light";
   followCorePlatform("ios");
   const screen = await render(SearchResults, {
-    series: await foundSeries(),
+    found: await foundSeries(),
     count: 1,
     isComplete: true,
     onNearEnd: () => undefined,
@@ -134,7 +154,7 @@ test("sets a result in 17 point regular type over two 15 point muted lines, unde
   document.documentElement.dataset.theme = "light";
   followCorePlatform("ios");
   const screen = await render(SearchResults, {
-    series: await foundSeries(),
+    found: await foundSeries(),
     count: 1,
     isComplete: true,
     onNearEnd: () => undefined,
@@ -199,9 +219,9 @@ async function renderOn(
   await page.viewport(WIDE_WINDOW, 800);
   document.documentElement.dataset.theme = options.theme ?? "light";
   followCorePlatform(platform);
-  const series = await foundSeries();
+  const found = await foundSeries();
   return render(SearchResults, {
-    series,
+    found,
     count: 1,
     isComplete: true,
     onNearEnd: () => undefined,
@@ -283,7 +303,9 @@ test("keeps the chip fill behind the matched word on Windows", async () => {
 
 test("puts the title of the selected result on the accent, with no fill behind the result, on a Mac", async () => {
   const series = await foundSeries();
-  const screen = await renderOn("macos", { activeKey: series[0]?.id ?? "" });
+  const screen = await renderOn("macos", {
+    activeKey: series[0]?.series.id ?? "",
+  });
   const option = screen.getByRole("option").nth(0);
 
   const title = getComputedStyle(
@@ -368,6 +390,14 @@ const AWAY: LibrarySeries = {
   isConnected: false,
 };
 
+function byTitle(series: readonly LibrarySeries[]): FoundSeries[] {
+  return series.map((one) => ({
+    series: one,
+    matched: [{ field: "title" }],
+    place: null,
+  }));
+}
+
 async function renderAway(
   platform: Platform,
   handlers: {
@@ -380,10 +410,10 @@ async function renderAway(
   document.documentElement.dataset.theme = "light";
   followCorePlatform(platform);
   return render(SearchResults, {
-    series: [
+    found: byTitle([
       AWAY,
       { ...AWAY, id: REAL_ID, title: REAL_TITLE, isConnected: true },
-    ],
+    ]),
     count: 2,
     isComplete: true,
     onNearEnd: () => undefined,
@@ -403,7 +433,7 @@ async function renderAway(
 test("dims, mutes and tags a series that isn't connected on an Android phone", async () => {
   const screen = await renderAway("android");
 
-  const away = screen.getByRole("option", { name: /The Harbour Letters/ });
+  const away = screen.getByRole("button", { name: /^The Harbour Letters/ });
   const cover = away.element().querySelector('[data-slot="list-cover"]');
 
   await expect.element(away.getByText("Not connected")).toBeVisible();
@@ -415,7 +445,7 @@ test("dims, mutes and tags a series that isn't connected on an Android phone", a
 test("leaves a connected series untagged on an Android phone", async () => {
   const screen = await renderAway("android");
 
-  const connected = screen.getByRole("option", {
+  const connected = screen.getByRole("link", {
     name: new RegExp(REAL_TITLE),
   });
 
@@ -430,7 +460,9 @@ test("finds the folder from the icon that ends a series that isn't connected, wi
     onOpen: ({ title }) => opened.push(title),
   });
 
-  await screen.getByTitle("Find the folder").first().click();
+  await screen
+    .getByRole("button", { name: "Find the folder for The Harbour Letters" })
+    .click();
 
   expect({ found, opened }).toEqual({
     found: ["The Harbour Letters"],
@@ -438,7 +470,7 @@ test("finds the folder from the icon that ends a series that isn't connected, wi
   });
 });
 
-test("tags no series off an Android phone", async () => {
+test("tags no series on Windows", async () => {
   const screen = await renderAway("windows");
 
   expect(screen.getByText("Not connected").elements()).toHaveLength(0);
@@ -452,9 +484,11 @@ test("dims and tags a series that isn't connected on an Android tablet", async (
     900,
   );
 
-  const away = screen.getByRole("option", { name: /The Harbour Letters/ });
+  const away = screen.getByRole("button", { name: /^The Harbour Letters/ });
   const cover = away.element().querySelector('[data-slot="list-cover"]');
-  await screen.getByTitle("Find the folder").first().click();
+  await screen
+    .getByRole("button", { name: "Find the folder for The Harbour Letters" })
+    .click();
 
   await expect.element(away.getByText("Not connected")).toBeVisible();
   expect({
@@ -467,14 +501,14 @@ const LONG_TITLE =
   "The Lighthouse Keeper and the Long Winter of the Northern Harbour";
 
 test.each(["ltr", "rtl"] as const)(
-  "wraps a long series title onto two lines on an Android phone, %s, its option named in full",
+  "wraps a long series title onto two lines on an Android phone, %s, its link named in full",
   async (direction) => {
     await page.viewport(390, 800);
     document.documentElement.dir = direction;
     document.documentElement.dataset.theme = "light";
     followCorePlatform("android");
     const screen = await render(SearchResults, {
-      series: [{ ...AWAY, title: LONG_TITLE, isConnected: true }],
+      found: byTitle([{ ...AWAY, title: LONG_TITLE, isConnected: true }]),
       count: 1,
       isComplete: true,
       onNearEnd: () => undefined,
@@ -490,7 +524,7 @@ test.each(["ltr", "rtl"] as const)(
       adultTreatment: "show",
     });
 
-    const found = screen.getByRole("option").nth(0);
+    const found = screen.getByRole("link").nth(0);
     const title = found.getByText(LONG_TITLE).element();
     const lines = Math.round(
       title.getBoundingClientRect().height /
@@ -505,5 +539,231 @@ test.each(["ltr", "rtl"] as const)(
     await expect
       .element(found)
       .toHaveAccessibleName(new RegExp(`^${LONG_TITLE}`));
+  },
+);
+
+test.each([
+  { direction: "ltr", scale: "1", lines: 1 },
+  { direction: "rtl", scale: "1", lines: 1 },
+  { direction: "ltr", scale: "2", lines: 2 },
+  { direction: "rtl", scale: "2", lines: 2 },
+] as const)(
+  "fits a long matched line in $lines line(s) ending with an ellipsis on an Android phone, $direction, at text scale $scale",
+  async ({ direction, scale, lines }) => {
+    await page.viewport(390, 800);
+    document.documentElement.dir = direction;
+    document.documentElement.style.setProperty("--text-scale", scale);
+    document.documentElement.dataset.theme = "light";
+    followCorePlatform("android");
+    const screen = await render(SearchResults, {
+      found: [
+        {
+          series: { ...AWAY, isConnected: true, volumeCount: 8 },
+          matched: [
+            { field: "tag", name: `${LONG_TITLE} ${LONG_TITLE}` },
+            { field: "person", name: "Author Harbour", role: "writer" },
+          ],
+          place: null,
+        },
+      ],
+      count: 1,
+      isComplete: true,
+      onNearEnd: () => undefined,
+      coverUrl: fakeCoverUrl,
+      usesStandIns: false,
+      listId: "results",
+      activeKey: undefined,
+      onOpen: () => undefined,
+      onSelect: () => undefined,
+      onFind: () => undefined,
+      words: "harbour",
+      view: undefined,
+      adultTreatment: "show",
+    });
+
+    const line = screen.container.querySelector("[data-matched-in]");
+    if (!(line instanceof HTMLElement)) {
+      throw new Error("the result names no matched field");
+    }
+    await expect
+      .poll(() =>
+        Math.round(
+          line.clientHeight /
+            Number.parseFloat(getComputedStyle(line).lineHeight),
+        ),
+      )
+      .toBe(lines);
+    const isCut =
+      line.scrollWidth > line.clientWidth ||
+      line.scrollHeight > line.clientHeight;
+    document.documentElement.removeAttribute("dir");
+    document.documentElement.style.removeProperty("--text-scale");
+
+    expect(isCut).toBe(true);
+  },
+);
+
+test("lists an Android phone's series results as links and buttons, not a listbox", async () => {
+  const opened: string[] = [];
+  const screen = await renderAway("android", {
+    onOpen: ({ title }) => opened.push(title),
+  });
+
+  await screen.getByRole("link", { name: new RegExp(REAL_TITLE) }).click();
+  await screen.getByRole("button", { name: /^The Harbour Letters/ }).click();
+
+  expect({
+    listbox: screen.getByRole("listbox").elements().length,
+    options: screen.getByRole("option").elements().length,
+    items: screen.getByRole("listitem").elements().length,
+    opened,
+  }).toEqual({
+    listbox: 0,
+    options: 0,
+    items: 2,
+    opened: [REAL_TITLE, "The Harbour Letters"],
+  });
+});
+
+test("reaches an Android phone's Find the folder by keyboard right after its row, a 40px button with a 48px target the row's tap never covers", async () => {
+  const screen = await renderAway("android");
+  const row = screen
+    .getByRole("button", { name: /^The Harbour Letters/ })
+    .element();
+  const find = screen
+    .getByRole("button", { name: "Find the folder for The Harbour Letters" })
+    .element();
+  row.focus();
+
+  await userEvent.tab();
+  const box = find.getBoundingClientRect();
+  const target = getComputedStyle(find, "::before");
+  const hit = document.elementFromPoint(
+    box.left + box.width / 2,
+    box.top + box.height / 2,
+  );
+
+  expect({
+    focused: document.activeElement === find,
+    isExposed: find.closest("[aria-hidden=true]") === null,
+    size: [box.width, box.height],
+    target: [target.width, target.height],
+    hitsFind: hit !== null && find.contains(hit),
+    insideRow: row.contains(find),
+  }).toEqual({
+    focused: true,
+    isExposed: true,
+    size: [40, 40],
+    target: ["48px", "48px"],
+    hitsFind: true,
+    insideRow: false,
+  });
+});
+
+test.each<[string, Platform, number]>([
+  ["an iPhone", "ios", 390],
+  ["Windows", "windows", 1280],
+  ["a Mac", "macos", 1280],
+])(
+  "keeps the results a listbox of options on %s",
+  async (_, platform, width) => {
+    const screen = await renderAway(platform, {}, width);
+
+    expect({
+      listbox: screen.getByRole("listbox").elements().length,
+      options: screen.getByRole("option").elements().length,
+    }).toEqual({ listbox: 1, options: 2 });
+  },
+);
+
+async function renderReason(
+  platform: Platform,
+  {
+    width = 390,
+    theme = "light",
+    scale = "1",
+    isConnected = true,
+  }: {
+    width?: number;
+    theme?: "light" | "dark";
+    scale?: "1" | "2";
+    isConnected?: boolean;
+  } = {},
+) {
+  await page.viewport(width, 800);
+  document.documentElement.dataset.theme = theme;
+  document.documentElement.style.setProperty("--text-scale", scale);
+  followCorePlatform(platform);
+  const screen = await render(SearchResults, {
+    found: [
+      {
+        series: { ...AWAY, title: "Night Letters", isConnected },
+        matched: [{ field: "tag", name: "Harbour gate" }],
+        place: null,
+      },
+    ],
+    count: 1,
+    isComplete: true,
+    onNearEnd: () => undefined,
+    coverUrl: fakeCoverUrl,
+    usesStandIns: false,
+    listId: "results",
+    activeKey: undefined,
+    onOpen: () => undefined,
+    onSelect: () => undefined,
+    onFind: () => undefined,
+    words: "harbour",
+    view: undefined,
+    adultTreatment: "show",
+  });
+  const line = screen.container.querySelector("[data-matched-in]");
+  const mark = line?.querySelector("mark");
+  if (!(line instanceof HTMLElement) || !(mark instanceof HTMLElement)) {
+    throw new Error("the result marks no word in its reason line");
+  }
+  document.documentElement.style.removeProperty("--text-scale");
+  return {
+    line: getComputedStyle(line).color,
+    mark: getComputedStyle(mark).color,
+  };
+}
+
+test.each([
+  { theme: "light", scale: "1", isConnected: true },
+  { theme: "dark", scale: "1", isConnected: true },
+  { theme: "light", scale: "2", isConnected: true },
+  { theme: "light", scale: "1", isConnected: false },
+  { theme: "dark", scale: "1", isConnected: false },
+] as const)(
+  "draws the reason line's matched word in ink on its muted line on an Android phone, $theme, text scale $scale, connected $isConnected",
+  async (options) => {
+    const colours = await renderReason("android", options);
+
+    expect(colours).toEqual({
+      line: resolvedColour("--color-muted", "color"),
+      mark: resolvedColour("--color-foreground", "color"),
+    });
+  },
+);
+
+test.each<[string, Platform, number, "inherits" | "ink" | "warning"]>([
+  ["an iPhone", "ios", 390, "inherits"],
+  ["an Android tablet", "android", 900, "ink"],
+  ["Windows", "windows", 1280, "ink"],
+  ["Linux", "linux", 1280, "ink"],
+  ["a Mac", "macos", 1280, "warning"],
+])(
+  "keeps the reason line's matched word in its own platform's colour on %s",
+  async (_, platform, width, ink) => {
+    const colours = await renderReason(platform, { width });
+
+    expect(colours.mark).toBe(
+      ink === "inherits"
+        ? colours.line
+        : resolvedColour(
+            ink === "ink" ? "--color-foreground" : "--color-on-warning",
+            "color",
+          ),
+    );
   },
 );

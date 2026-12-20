@@ -8,7 +8,7 @@ pub(crate) use android::{match_theme, plugin, remembered_preference};
 #[cfg(target_os = "ios")]
 pub(crate) use ios::match_theme;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Type)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize, Type)]
 #[serde(rename_all = "lowercase")]
 pub(crate) enum Theme {
     Light,
@@ -23,6 +23,105 @@ pub(crate) enum ThemePreference {
     Dark,
 }
 
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize, Type)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+enum AndroidColours {
+    Omnileaf,
+    WallpaperFallback,
+    Wallpaper { rgb: u32 },
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize, Type)]
+#[serde(
+    tag = "kind",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
+enum AndroidPage {
+    Shell,
+    Reader { status_theme: Option<Theme> },
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct AndroidAppearance {
+    theme: Theme,
+    preference: ThemePreference,
+    colours: AndroidColours,
+    page: AndroidPage,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize)]
+struct AndroidShellAppearance {
+    theme: Theme,
+    colours: AndroidColours,
+    page: AndroidPage,
+}
+
+impl From<AndroidAppearance> for SystemBarsAppearance {
+    fn from(appearance: AndroidAppearance) -> Self {
+        let (theme, status_theme) = match appearance.page {
+            AndroidPage::Shell => (appearance.theme, None),
+            AndroidPage::Reader { status_theme } => (Theme::Dark, status_theme),
+        };
+        Self {
+            theme,
+            preference: appearance.preference,
+            status_theme,
+            android_shell: Some(AndroidShellAppearance {
+                theme: appearance.theme,
+                colours: appearance.colours,
+                page: appearance.page,
+            }),
+        }
+    }
+}
+
+#[derive(Clone, Copy)]
+pub(crate) struct SystemBarsAppearance {
+    #[cfg_attr(
+        not(any(target_os = "android", test)),
+        expect(dead_code, reason = "only Android uses the reader's window theme")
+    )]
+    pub(crate) theme: Theme,
+    #[cfg_attr(
+        not(any(target_os = "android", target_os = "ios", windows, test)),
+        expect(
+            dead_code,
+            reason = "only Android, iOS, and Windows restyle native surfaces"
+        )
+    )]
+    pub(crate) preference: ThemePreference,
+    #[cfg_attr(
+        not(any(target_os = "android", test)),
+        expect(
+            dead_code,
+            reason = "only Android overrides its status icons for the reader"
+        )
+    )]
+    pub(crate) status_theme: Option<Theme>,
+    #[cfg_attr(
+        not(any(target_os = "android", test)),
+        expect(dead_code, reason = "only Android repaints its shell surfaces")
+    )]
+    android_shell: Option<AndroidShellAppearance>,
+}
+
+impl SystemBarsAppearance {
+    pub(crate) fn legacy(
+        theme: Theme,
+        preference: ThemePreference,
+        status_theme: Option<Theme>,
+    ) -> Self {
+        Self {
+            theme,
+            preference,
+            status_theme,
+            android_shell: None,
+        }
+    }
+}
+
 #[derive(Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 #[cfg_attr(
@@ -31,6 +130,7 @@ pub(crate) enum ThemePreference {
 )]
 struct BarIcons {
     are_dark: bool,
+    status_are_dark: bool,
 }
 
 #[cfg_attr(
@@ -38,9 +138,10 @@ struct BarIcons {
     expect(dead_code, reason = "only Android restyles its system bar icons")
 )]
 impl BarIcons {
-    fn for_theme(theme: Theme) -> Self {
+    fn for_theme(theme: Theme, status_theme: Option<Theme>) -> Self {
         Self {
             are_dark: theme == Theme::Light,
+            status_are_dark: status_theme.unwrap_or(theme) == Theme::Light,
         }
     }
 }
@@ -163,6 +264,7 @@ pub(crate) async fn remembered_preference(
 struct WindowBackground {
     shown: PageBackground,
     remembered: StartingTheme,
+    shell: Option<AndroidShellAppearance>,
 }
 
 #[cfg_attr(
@@ -173,10 +275,15 @@ struct WindowBackground {
     )
 )]
 impl WindowBackground {
-    fn for_appearance(preference: ThemePreference, theme: Theme) -> Self {
+    fn for_appearance(
+        preference: ThemePreference,
+        theme: Theme,
+        shell: Option<AndroidShellAppearance>,
+    ) -> Self {
         Self {
             shown: PageBackground::for_theme(theme),
             remembered: StartingTheme::for_preference(preference),
+            shell,
         }
     }
 }
@@ -207,14 +314,13 @@ fn window_theme(preference: ThemePreference) -> Option<tauri::Theme> {
 )]
 pub(crate) async fn match_theme(
     app: &tauri::AppHandle,
-    _theme: Theme,
-    preference: ThemePreference,
+    appearance: SystemBarsAppearance,
 ) -> Result<(), crate::ipc_error::IpcError> {
     use tauri::Manager;
 
     for window in app.webview_windows().values() {
         window
-            .set_theme(window_theme(preference))
+            .set_theme(window_theme(appearance.preference))
             .map_err(|error| crate::ipc_error::IpcError::internal(&error))?;
     }
     Ok(())
@@ -227,8 +333,7 @@ pub(crate) async fn match_theme(
 )]
 pub(crate) async fn match_theme(
     _app: &tauri::AppHandle,
-    _theme: Theme,
-    _preference: ThemePreference,
+    _appearance: SystemBarsAppearance,
 ) -> Result<(), crate::ipc_error::IpcError> {
     Ok(())
 }
@@ -240,7 +345,9 @@ mod android {
         plugin::{Builder, PluginHandle, TauriPlugin, mobile::PluginInvokeError},
     };
 
-    use super::{BarIcons, RememberedTheme, Theme, ThemePreference, WindowBackground};
+    use super::{
+        BarIcons, RememberedTheme, SystemBarsAppearance, ThemePreference, WindowBackground,
+    };
     use crate::ipc_error::IpcError;
 
     const PLUGIN_NAME: &str = "system-bars";
@@ -285,29 +392,33 @@ mod android {
 
     pub(crate) async fn match_theme(
         app: &AppHandle,
-        theme: Theme,
-        preference: ThemePreference,
+        appearance: SystemBarsAppearance,
     ) -> Result<(), IpcError> {
-        restyle(app, theme, preference)
+        restyle(app, appearance)
             .await
             .map_err(|error| IpcError::internal(&error))
     }
 
     async fn restyle(
         app: &AppHandle,
-        theme: Theme,
-        preference: ThemePreference,
+        appearance: SystemBarsAppearance,
     ) -> Result<(), SystemBarsError> {
+        let SystemBarsAppearance {
+            theme,
+            preference,
+            status_theme,
+            android_shell,
+        } = appearance;
         let bars = app
             .try_state::<SystemBars>()
             .ok_or(SystemBarsError::NotRegistered)?;
         bars.0
-            .run_mobile_plugin_async::<()>(SHOW_ICONS, BarIcons::for_theme(theme))
+            .run_mobile_plugin_async::<()>(SHOW_ICONS, BarIcons::for_theme(theme, status_theme))
             .await?;
         bars.0
             .run_mobile_plugin_async::<()>(
                 SHOW_BACKGROUND,
-                WindowBackground::for_appearance(preference, theme),
+                WindowBackground::for_appearance(preference, theme, android_shell),
             )
             .await?;
         Ok(())
@@ -319,7 +430,7 @@ mod ios {
     use omnileaf_system_bars::SystemBars;
     use tauri::{AppHandle, Manager, Wry, plugin::mobile::PluginInvokeError};
 
-    use super::{Theme, ThemePreference, interface_style};
+    use super::{SystemBarsAppearance, ThemePreference, interface_style};
     use crate::ipc_error::IpcError;
 
     #[derive(Debug, thiserror::Error)]
@@ -332,10 +443,9 @@ mod ios {
 
     pub(crate) async fn match_theme(
         app: &AppHandle,
-        _theme: Theme,
-        preference: ThemePreference,
+        appearance: SystemBarsAppearance,
     ) -> Result<(), IpcError> {
-        restyle(app, preference)
+        restyle(app, appearance.preference)
             .await
             .map_err(|error| IpcError::internal(&error))
     }
@@ -354,14 +464,16 @@ mod tests {
     use omnileaf_system_bars::InterfaceStyle;
 
     use super::{
-        BarIcons, PageBackground, RememberedTheme, StartingTheme, Theme, ThemePreference,
-        WindowBackground, interface_style, window_theme,
+        AndroidAppearance, AndroidColours, AndroidPage, BarIcons, PageBackground, RememberedTheme,
+        StartingTheme, SystemBarsAppearance, Theme, ThemePreference, WindowBackground,
+        interface_style, window_theme,
     };
 
     const THEME_CSS: &str = include_str!("../../src/theme.css");
     const DARK_THEME_RULE: &str = "[data-theme=\"dark\"] {";
     const ANDROID_WINDOW_TOKEN: &str = "--android-palette-window:";
     const ANDROID_COLORS: &str = include_str!("../gen/android/app/src/main/res/values/colors.xml");
+    const LEGACY_RECENTS: &str = include_str!("../gen/android/app/src/main/res/values/recents.xml");
 
     #[test]
     fn reads_the_theme_android_remembered_as_the_page_s_preference() {
@@ -424,17 +536,84 @@ mod tests {
     }
 
     #[test]
-    fn a_light_theme_asks_for_dark_icons() {
-        let icons = BarIcons::for_theme(Theme::Light);
+    fn legacy_recents_bar_strips_match_each_page_surface() {
+        let backgrounds = [
+            ("Omnileaf.Light", "@color/page_background_light"),
+            ("Omnileaf.Dark", "@color/page_background_dark"),
+            ("Wallpaper.Light", "@android:color/system_neutral1_10"),
+            ("Wallpaper.Dark", "@android:color/system_neutral1_900"),
+        ];
 
-        assert_eq!(icons, BarIcons { are_dark: true });
+        for (style, colour) in backgrounds {
+            let (_, resource) = LEGACY_RECENTS
+                .split_once(&format!("name=\"Recents.{style}\""))
+                .unwrap();
+            let (contents, _) = resource.split_once("</style>").unwrap();
+            for attr in ["colorBackground", "statusBarColor", "navigationBarColor"] {
+                assert!(
+                    contents.contains(&format!("<item name=\"android:{attr}\">{colour}</item>"))
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn a_light_theme_asks_for_dark_icons() {
+        let icons = BarIcons::for_theme(Theme::Light, None);
+
+        assert_eq!(
+            icons,
+            BarIcons {
+                are_dark: true,
+                status_are_dark: true
+            }
+        );
     }
 
     #[test]
     fn a_dark_theme_asks_for_light_icons() {
-        let icons = BarIcons::for_theme(Theme::Dark);
+        let icons = BarIcons::for_theme(Theme::Dark, None);
 
-        assert_eq!(icons, BarIcons { are_dark: false });
+        assert_eq!(
+            icons,
+            BarIcons {
+                are_dark: false,
+                status_are_dark: false
+            }
+        );
+    }
+
+    #[test]
+    fn light_reader_controls_change_only_the_status_icons() {
+        let appearance = SystemBarsAppearance::from(AndroidAppearance {
+            theme: Theme::Light,
+            preference: ThemePreference::Light,
+            colours: AndroidColours::Wallpaper { rgb: 0xf9_f9_fe },
+            page: AndroidPage::Reader {
+                status_theme: Some(Theme::Light),
+            },
+        });
+        let icons = BarIcons::for_theme(appearance.theme, appearance.status_theme);
+        let background = WindowBackground::for_appearance(
+            appearance.preference,
+            appearance.theme,
+            appearance.android_shell,
+        );
+
+        assert_eq!(background.shown, PageBackground::DARK);
+        assert_eq!(background.remembered, StartingTheme::Light);
+        assert_eq!(
+            serde_json::to_value(background.shell).unwrap(),
+            serde_json::json!({
+                "theme": "light",
+                "colours": { "kind": "wallpaper", "rgb": 0xf9_f9_fe },
+                "page": { "kind": "reader", "statusTheme": "light" },
+            }),
+        );
+        assert_eq!(
+            serde_json::to_value(icons).unwrap(),
+            serde_json::json!({ "areDark": false, "statusAreDark": true })
+        );
     }
 
     #[test]
@@ -475,39 +654,44 @@ mod tests {
 
     #[test]
     fn a_chosen_light_theme_is_shown_and_remembered_for_the_next_start() {
-        let background = WindowBackground::for_appearance(ThemePreference::Light, Theme::Light);
+        let background =
+            WindowBackground::for_appearance(ThemePreference::Light, Theme::Light, None);
 
         assert_eq!(
             background,
             WindowBackground {
                 shown: PageBackground::LIGHT,
                 remembered: StartingTheme::Light,
+                shell: None,
             }
         );
     }
 
     #[test]
     fn a_chosen_dark_theme_is_shown_and_remembered_for_the_next_start() {
-        let background = WindowBackground::for_appearance(ThemePreference::Dark, Theme::Dark);
+        let background = WindowBackground::for_appearance(ThemePreference::Dark, Theme::Dark, None);
 
         assert_eq!(
             background,
             WindowBackground {
                 shown: PageBackground::DARK,
                 remembered: StartingTheme::Dark,
+                shell: None,
             }
         );
     }
 
     #[test]
     fn following_the_system_shows_the_devices_theme_and_leaves_the_next_start_to_the_device() {
-        let background = WindowBackground::for_appearance(ThemePreference::System, Theme::Dark);
+        let background =
+            WindowBackground::for_appearance(ThemePreference::System, Theme::Dark, None);
 
         assert_eq!(
             background,
             WindowBackground {
                 shown: PageBackground::DARK,
                 remembered: StartingTheme::Device,
+                shell: None,
             }
         );
     }

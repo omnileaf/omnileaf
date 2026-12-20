@@ -20,7 +20,7 @@ pub struct SeriesVolume {
 }
 
 impl SeriesVolume {
-    pub(crate) fn new(volume: BookNumber, found: catalog::VolumeOverview) -> Self {
+    pub(crate) fn new(volume: BookNumber, found: catalog::VolumeOverview, now_ms: i64) -> Self {
         Self {
             volume,
             folder: found
@@ -32,7 +32,7 @@ impl SeriesVolume {
             book_count: found.book_count,
             read_count: found.read_count,
             page_count: found.page_count,
-            up_next: found.up_next.map(SeriesBook::from),
+            up_next: found.up_next.map(|book| SeriesBook::at(book, now_ms)),
         }
     }
 }

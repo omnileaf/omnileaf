@@ -1,6 +1,7 @@
 import type {
   DetailEdits,
   SystemClock,
+  SystemContrast,
   WallpaperColours,
 } from "#lib/ipc/bindings.ts";
 
@@ -17,10 +18,22 @@ export const FOLDER_KINDS = [
   "trouble",
   "counting",
   "counting-further",
+  "importing",
+  "importing-one",
+  "importing-further",
+  "importing-beside-empty",
   "unreadable",
 ] as const;
 export const SEARCH_KINDS = ["none", "harbour"] as const;
 export const DETAIL_KINDS = ["folder", "file"] as const;
+export const BUILD_KINDS = ["development", "release"] as const;
+export const CAPTURE_KINDS = ["unavailable", "stand-in"] as const;
+export const SYSTEM_CONTRAST_KINDS = [
+  "unreported",
+  "standard",
+  "medium",
+  "high",
+] as const;
 export const READER_KINDS = [
   "fine",
   "page-fails",
@@ -34,6 +47,17 @@ export type FolderKind = (typeof FOLDER_KINDS)[number];
 export type SearchKind = (typeof SEARCH_KINDS)[number];
 export type DetailKind = (typeof DETAIL_KINDS)[number];
 export type ReaderKind = (typeof READER_KINDS)[number];
+export type BuildKind = (typeof BUILD_KINDS)[number];
+export type CaptureKind = (typeof CAPTURE_KINDS)[number];
+export type SystemContrastKind = (typeof SYSTEM_CONTRAST_KINDS)[number];
+
+/** The level Android reports for each contrast the address can ask for; unreported sends none, as the sample always did. */
+export const SYSTEM_CONTRASTS = {
+  unreported: undefined,
+  standard: "standard",
+  medium: "medium",
+  high: "high",
+} as const satisfies Record<SystemContrastKind, SystemContrast | undefined>;
 
 /** The name a page's path starts with when the page's read fails, as no art is drawn for it. */
 export const FAILING_PAGE_PREFIX = "unreadable-";
@@ -100,6 +124,10 @@ export const TROUBLED_FOLDERS = {
     name: "Sample Weekly",
     location: "/media/Sample Weekly",
     found: 38,
+  },
+  waiting: {
+    name: "Sample Monthly",
+    location: "/media/Sample Monthly",
   },
 } as const;
 

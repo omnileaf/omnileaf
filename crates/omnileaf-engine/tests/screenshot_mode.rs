@@ -10,16 +10,22 @@
 mod books;
 mod support;
 
-use std::sync::{
-    Arc,
-    atomic::{AtomicU64, Ordering},
+use std::{
+    fs,
+    path::{Path, PathBuf},
+    sync::{
+        Arc,
+        atomic::{AtomicU64, Ordering},
+    },
 };
 
 use books::write_book_with;
 use omnileaf_engine::{
-    AdultContent, AdultTreatment, Clock, DetailEdits, FolderId, FolderKind, HistoryOf, Inclusion,
-    LabelChanges, Library, LibraryListing, LibrarySearch, LibrarySort, LibrarySortBy, ProbedFormat,
-    ReadMark, ReadingArrival, ResourceRouter, SeriesBookListing, SortDirection, UtcOffset,
+    AdultContent, AdultTreatment, Clock, DetailEdits, FolderId, FolderKind, FoundDetail, HistoryOf,
+    Inclusion, LabelChanges, Library, LibraryListing, LibrarySearch, LibrarySort, LibrarySortBy,
+    ListedTitles, ProbedFormat, ReadMark, ReadingArrival, RescanOutcome, ResourceRouter,
+    SeriesBookListing, ShareLookup, SortDirection, StandInKind, StandInsAsked, UnreachableShare,
+    UtcOffset,
 };
 use support::{NOW_UNIX_MS, ScratchFolder};
 
@@ -27,11 +33,24 @@ const SHOWN: &str = "Sample Series 01";
 const RATED: &str = "Sample Forbidden Tale";
 const MARKED: &str = "Sample Series 03";
 const OTHER: &str = "Sample Series 04";
+const RATED_ONLY: &str = "Sample Rated Tale";
+const MARKED_ONLY: &str = "Sample Series 12";
 const PLAIN_WRITER: &str = "<ComicInfo><Writer>Pat Writer</Writer><Tags>shared</Tags>
     <LanguageISO>en</LanguageISO></ComicInfo>";
 const RATED_18: &str = "<ComicInfo><Writer>Pat Writer</Writer><AgeRating>R18+</AgeRating>
     <Tags>forbidden</Tags><LanguageISO>fr</LanguageISO><Manga>Yes</Manga></ComicInfo>";
 const MINUTE_MS: u64 = 60_000;
+
+struct NoShares;
+
+impl ShareLookup for NoShares {
+    fn unreachable_share(
+        &self,
+        _folder: &Path,
+    ) -> impl Future<Output = Option<UnreachableShare>> + Send {
+        std::future::ready(None)
+    }
+}
 
 #[derive(Clone)]
 struct SteppedClock(Arc<AtomicU64>);
@@ -338,7 +357,7 @@ impl Scanned {
                     .series,
             ),
             series_count: library.series_count(filter.clone()).await.unwrap(),
-            found: titles(library.search(search.clone(), None).await.unwrap().series),
+            found: found_titles(library, search.clone()).await,
             found_count: library.search_count(search.clone()).await.unwrap(),
             chapters_found: chapters
                 .hits
@@ -381,7 +400,13 @@ impl Scanned {
                 .map(|series| series.title)
                 .collect(),
             suggestion: library
-                .spelling_suggestion("Forbiden".to_owned())
+                .spelling_suggestion(
+                    LibrarySearch {
+                        text: "Forbiden".to_owned(),
+                        filter: LibraryListing::default().filter,
+                    },
+                    ListedTitles::SeriesAndChapters,
+                )
                 .await
                 .unwrap()
                 .map(|suggestion| suggestion.text),
@@ -395,6 +420,14 @@ fn support_day() -> omnileaf_engine::LocalDay {
 
 fn titles(series: Vec<omnileaf_engine::LibrarySeries>) -> Vec<String> {
     series.into_iter().map(|series| series.title).collect()
+}
+
+async fn found_titles(library: &omnileaf_engine::Library, search: LibrarySearch) -> Vec<String> {
+    let page = library
+        .search(search, None, FoundDetail::Reasons)
+        .await
+        .unwrap();
+    titles(page.series.into_iter().map(|found| found.series).collect())
 }
 
 fn names(titles: &[&str]) -> Vec<String> {
@@ -742,6 +775,139 @@ async fn counts_exactly_the_series_each_label_choice_and_related_list_shows_whil
     );
 }
 
+type HiddenWhileMissing = (Vec<Option<u32>>, Option<u32>);
+
+impl Scanned {
+    async fn hidden_while_missing(&self) -> HiddenWhileMissing {
+        let missing = self.library.missing_folders(&NoShares).await.unwrap();
+        (
+            missing.iter().map(|folder| folder.hidden_series).collect(),
+            self.library.hidden_series_count().await.unwrap(),
+        )
+    }
+
+    /// Reads the counts with Show, Blur, Screenshot mode, Hide and Hide of only series marked by hand, in that order.
+    async fn hidden_in_each_view(&self) -> [HiddenWhileMissing; 5] {
+        let mut seen = Vec::new();
+        for content in [AdultContent::default(), BLUR_EVERY_18_PLUS] {
+            self.library.set_adult_content(content).await.unwrap();
+            seen.push(self.hidden_while_missing().await);
+        }
+        self.library.set_screenshot_mode(true);
+        seen.push(self.hidden_while_missing().await);
+        self.library.set_screenshot_mode(false);
+        for content in [HIDE_EVERY_18_PLUS, HIDE_ONLY_MARKED] {
+            self.library.set_adult_content(content).await.unwrap();
+            seen.push(self.hidden_while_missing().await);
+        }
+        self.library
+            .set_adult_content(AdultContent::default())
+            .await
+            .unwrap();
+        seen.try_into().unwrap()
+    }
+
+    async fn go_missing(&self, folder: FolderId, path: &Path) -> PathBuf {
+        let moved = path.with_extension("moved");
+        fs::rename(path, &moved).unwrap();
+        let rescan = self.library.rescan_folder(folder).await.unwrap();
+        assert_eq!(rescan.outcome, RescanOutcome::Unreachable);
+        moved
+    }
+}
+
+#[tokio::test]
+async fn gives_no_count_for_a_missing_folder_while_18_plus_series_are_left_out() {
+    let scanned = Scanned::read_in("screenshot-mode-missing-count", &[]).await;
+    let folder = scanned.linked_folder().await;
+    let moved = scanned.go_missing(folder, scanned.comics.path()).await;
+
+    let seen = scanned.hidden_in_each_view().await;
+    fs::rename(&moved, scanned.comics.path()).unwrap();
+
+    let counted = (vec![Some(4)], Some(4));
+    let uncounted = (vec![None], None);
+    assert_eq!(
+        seen,
+        [
+            counted.clone(),
+            counted,
+            uncounted.clone(),
+            uncounted.clone(),
+            uncounted
+        ]
+    );
+}
+
+#[tokio::test]
+async fn gives_no_count_for_a_missing_folder_of_only_18_plus_series_rated_or_marked() {
+    let scanned = Scanned::read_in("screenshot-mode-missing-adult-only", &[]).await;
+    let comics = scanned.linked_folder().await;
+    let adults = ScratchFolder::new("screenshot-mode-missing-adult-only-adults");
+    write_book_with(
+        &adults.path().join(RATED_ONLY).join("v01.cbz"),
+        11,
+        Some(RATED_18),
+    );
+    write_book_with(
+        &adults.path().join(MARKED_ONLY).join("v01.cbz"),
+        12,
+        Some(PLAIN_WRITER),
+    );
+    scanned
+        .library
+        .add_folder(adults.path().to_path_buf())
+        .await
+        .unwrap();
+    let marked = scanned.series_named(MARKED_ONLY).await;
+    scanned
+        .library
+        .edit_series_details(
+            marked,
+            DetailEdits {
+                title: None,
+                people: None,
+                tags: None,
+                summary: None,
+                is_marked_adult: true,
+            },
+        )
+        .await
+        .unwrap();
+    let folder = scanned
+        .library
+        .folders(None)
+        .await
+        .unwrap()
+        .folders
+        .into_iter()
+        .find(|folder| folder.kind == FolderKind::Linked && folder.id != comics)
+        .unwrap()
+        .id;
+    let moved = scanned.go_missing(folder, adults.path()).await;
+
+    let seen = scanned.hidden_in_each_view().await;
+    fs::rename(&moved, adults.path()).unwrap();
+
+    let counted = (vec![Some(2)], Some(2));
+    let uncounted = (vec![None], None);
+    assert_eq!(
+        seen,
+        [
+            counted.clone(),
+            counted,
+            uncounted.clone(),
+            uncounted.clone(),
+            uncounted
+        ]
+    );
+}
+
+const BLUR_EVERY_18_PLUS: AdultContent = AdultContent {
+    treatment: AdultTreatment::Blur,
+    counts_age_ratings: true,
+};
+
 const HIDE_EVERY_18_PLUS: AdultContent = AdultContent {
     treatment: AdultTreatment::Hide,
     counts_age_ratings: true,
@@ -867,7 +1033,7 @@ async fn ignores_a_chosen_18_plus_only_filter_while_the_setting_is_hide() {
         .series_count(only_adult.filter.clone())
         .await
         .unwrap();
-    let found = titles(scanned.library.search(search, None).await.unwrap().series);
+    let found = found_titles(&scanned.library, search).await;
 
     assert_eq!(listed, names(&[SHOWN, OTHER]));
     assert_eq!(counted, 2);
@@ -1005,12 +1171,16 @@ impl Scanned {
             text: title.to_owned(),
             filter: LibraryListing::default().filter,
         };
-        let found = library.search(search.clone(), None).await.unwrap().series;
+        let found = library
+            .search(search.clone(), None, FoundDetail::Reasons)
+            .await
+            .unwrap()
+            .series;
         numbers.extend(
             found
                 .iter()
-                .filter(|one| one.id == id)
-                .map(|one| one.local_number),
+                .filter(|one| one.series.id == id)
+                .map(|one| one.series.local_number),
         );
         let chapters = library
             .search_chapters(
@@ -1100,13 +1270,25 @@ async fn numbers_a_series_the_same_on_every_screen_whatever_the_sort_or_filter()
         .await
         .unwrap()
         .clean(&format!("INFO scan: found {SHOWN}"));
+    let id = scanned.series_named(SHOWN).await.to_string();
+    let [kept] = scanned
+        .library
+        .stand_in_numbers(vec![StandInsAsked {
+            kind: StandInKind::Series,
+            names: vec![id],
+        }])
+        .await
+        .unwrap()
+        .try_into()
+        .unwrap();
+    let stand_in = kept.numbers[0].number;
 
     assert_eq!(numbers.len(), 22, "{numbers:?}");
     assert!(
         numbers.iter().all(|number| *number == listed),
         "{numbers:?}"
     );
-    assert_eq!(logged, format!("INFO scan: found Series {listed:02}"));
+    assert_eq!(logged, format!("INFO scan: found Series {stand_in:02}"));
 }
 
 #[tokio::test]

@@ -26,6 +26,7 @@ import {
 } from "./fixtures.ts";
 import { settleOnceAnswered } from "./screens.ts";
 import { sampleSeries, type WireSeries } from "./series-catalog.ts";
+import { foundByTitle } from "./found-series.ts";
 
 const NARROW_DESKTOP_WINDOW = { width: 360, height: 800 };
 
@@ -107,7 +108,10 @@ const SEARCHING_BACKEND: FakeBackend = {
     series: CATALOG.map(({ series }) => series),
     next: null,
   }),
-  librarySearch: (_after, search) => ({ series: found(search), next: null }),
+  librarySearch: (_after, search) => ({
+    series: foundByTitle(found(search)),
+    next: null,
+  }),
   librarySearchCount: (search) => found(search).length,
 };
 
@@ -118,13 +122,18 @@ function isDesktop(page: Page): boolean {
 }
 
 function searchField(page: Page): Locator {
-  return page
-    .getByRole("main")
-    .getByRole("combobox", { name: "Search your library" });
+  const main = page.getByRole("main");
+  const name = "Search your library";
+  return main
+    .getByRole("combobox", { name })
+    .or(main.getByRole("searchbox", { name }));
 }
 
 function results(page: Page): Locator {
-  return page.getByRole("listbox", { name: "Series found" });
+  const name = "Series found";
+  return page
+    .getByRole("listbox", { name })
+    .or(page.getByRole("list", { name }));
 }
 
 async function openSearch(page: Page): Promise<void> {
@@ -661,7 +670,7 @@ test.describe("as the library changes under a search", () => {
     backend: {
       ...SEARCHING_BACKEND,
       librarySearch: (_after, search) => ({
-        series: found(search, shelf),
+        series: foundByTitle(found(search, shelf)),
         next: null,
       }),
       librarySearchCount: (search) => found(search, shelf).length,
@@ -710,7 +719,7 @@ test.describe("while a search is still out", () => {
         if (search.text === HELD_TEXT) {
           await held;
         }
-        return { series: found(search), next: null };
+        return { series: foundByTitle(found(search)), next: null };
       },
     },
   });
@@ -805,7 +814,7 @@ test.describe("the search page's one status", () => {
             message: "the search failed",
           });
         }
-        return { series: found(search), next: null };
+        return { series: foundByTitle(found(search)), next: null };
       },
     },
   });
@@ -837,7 +846,7 @@ test.describe("a long list of results", () => {
   test.use({
     backend: {
       ...SEARCHING_BACKEND,
-      librarySearch: () => ({ series: LONG_LIST, next: null }),
+      librarySearch: () => ({ series: foundByTitle(LONG_LIST), next: null }),
       librarySearchCount: () => LONG_LIST.length,
     },
   });
@@ -1293,7 +1302,7 @@ test.describe("with a likely spelling for a search that finds nothing", () => {
   test.use({
     backend: {
       ...SEARCHING_BACKEND,
-      librarySpellingSuggestion: (text) =>
+      librarySpellingSuggestion: ({ text }) =>
         text === "harbor gat"
           ? { text: "harbour gate", chapterOf: "Sample Series 04" }
           : text === "harbuor"

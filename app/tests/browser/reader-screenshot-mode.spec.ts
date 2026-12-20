@@ -19,6 +19,7 @@ import {
   readerBook,
   servePages,
   tallStripBackend,
+  READER_MORE,
 } from "./reader-book.ts";
 import { contrastUnder } from "./reader-paint.ts";
 import type { WireBook } from "./series-shelf.ts";
@@ -216,7 +217,12 @@ test.describe("the reader in Screenshot mode", { tag: "@native" }, () => {
   });
 
   test("names no real series or book in the More sheet", async ({ page }) => {
-    await page.getByRole("button", { name: "More", exact: true }).click();
+    const more = page.getByRole("button", { name: READER_MORE });
+    const moreName = (await more.getAttribute("aria-label")) ?? "";
+    for (const name of REAL_NAMES) {
+      expect(moreName).not.toContain(name);
+    }
+    await more.click();
 
     await expect(
       page.getByRole("dialog").or(page.getByRole("menu")).first(),
@@ -363,7 +369,7 @@ test.describe(
         await page.goto(`/read/${BOOK_ID}`);
 
         await expect(page.getByRole("heading", { level: 1 })).toBeFocused();
-        await expect(page.getByText(/\.cbr is a CBR file/)).toBeVisible();
+        await expect(page.getByText(/^File 01 is a CBR file/u)).toBeVisible();
         await expectNoRealName(page);
       });
     });

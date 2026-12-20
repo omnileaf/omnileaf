@@ -51,5 +51,9 @@ required-features = ["rar"]
 name = "rar_speed"
 required-features = ["rar"]
 
+[[test]]
+name = "rar_pages_digests"
+required-features = ["rar"]
+
 [lints]
 workspace = true

@@ -7,9 +7,9 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use flate2::Crc;
+use flate2::{Crc, CrcReader};
 use omnileaf_libarchive::{DEFAULT_LIMIT_BYTES, Entry, EntryKind, Error, Reader};
-use omnileaf_sync_proto::{Fingerprint, ImageEntry};
+use omnileaf_sync_proto::{ContentDigest, Fingerprint, ImageEntry};
 use unicode_normalization::UnicodeNormalization;
 
 use crate::{
@@ -19,6 +19,7 @@ use crate::{
     error::read_failed,
     fingerprint::{fingerprint_failed, raw_fingerprint},
     limits::{COMIC_INFO_LIMIT, COMIC_INFO_NAME, read_start, read_within},
+    pages_digest::{file_digest, pages_of, sample_stream},
 };
 
 const ENDS_EARLY: &str = "libarchive found fewer entries than the headers list";
@@ -58,13 +59,18 @@ impl fmt::Debug for Cursor {
 
 impl RarBook {
     pub(crate) fn from_file(file: File, path: &Path, limits: &Limits) -> Result<Self, FormatError> {
-        let cloned = file.try_clone().map_err(read_failed(path))?;
-        let (source, listing) = read_listing(cloned, path, limits)?;
-        if listing.pages.is_empty() {
+        let book = Self::with_any_pages(file, path, limits)?;
+        if book.listing.pages.is_empty() {
             return Err(FormatError::NoPages {
                 path: path.to_owned(),
             });
         }
+        Ok(book)
+    }
+
+    fn with_any_pages(file: File, path: &Path, limits: &Limits) -> Result<Self, FormatError> {
+        let cloned = file.try_clone().map_err(read_failed(path))?;
+        let (source, listing) = read_listing(cloned, path, limits)?;
         Ok(Self {
             path: path.to_owned(),
             file,
@@ -89,6 +95,66 @@ impl RarBook {
 
     pub(crate) fn fingerprint(&mut self) -> Result<Fingerprint, FormatError> {
         listing_fingerprint(&self.path, &self.listing, &mut self.source)
+    }
+
+    /// A RAR decodes only forwards, so one walk samples every counted image in stored order, each decoded whole and checked against its header's CRC-32.
+    pub(crate) fn pages_digest(&mut self) -> Result<ContentDigest, FormatError> {
+        let images = match counted_images(&self.listing) {
+            Some(images) if !images.is_empty() => images,
+            Some(_) | None => return file_digest(&self.path, &mut self.source),
+        };
+        let mut wanted = HashMap::new();
+        for (entry, crc32) in images {
+            if entry.unpacked_size > self.limits.max_page_bytes {
+                return Err(FormatError::PageTooLarge {
+                    path: self.path.clone(),
+                    name: entry.name.clone(),
+                    limit: self.limits.max_page_bytes,
+                });
+            }
+            wanted.insert(entry.index, crc32);
+        }
+        let last = wanted.keys().max().copied().unwrap_or_default();
+        let is_solid = self.listing.entries.iter().any(|entry| entry.is_solid);
+        let skipped_before_last = self
+            .listing
+            .entries
+            .iter()
+            .filter(|entry| entry.index < last && !wanted.contains_key(&entry.index))
+            .map(|entry| entry.unpacked_size)
+            .fold(0, u64::saturating_add);
+        if is_solid && skipped_before_last > self.skip_limit_bytes {
+            return Err(FormatError::TooMuchToSkip {
+                path: self.path.clone(),
+                limit: self.skip_limit_bytes,
+            });
+        }
+        let path = self.path.clone();
+        let samples = self.with_walk(0, |walk| {
+            let mut samples = Vec::with_capacity(wanted.len());
+            while samples.len() < wanted.len() {
+                let entry = walk.next_file()?;
+                let Some(&expected_crc32) = wanted.get(&entry.index) else {
+                    continue;
+                };
+                let (sample, crc32) = walk
+                    .read(|contents| {
+                        let mut checked = CrcReader::new(contents);
+                        let sample = sample_stream(&mut checked, entry.unpacked_size);
+                        Ok(sample.map(|sample| (sample, checked.crc().sum())))
+                    })?
+                    .map_err(|error| match error.downcast::<Error>() {
+                        Ok(error) => failed(&path, error),
+                        Err(other) => corrupt(&path, other.to_string()),
+                    })?;
+                if crc32 != expected_crc32 {
+                    return Err(corrupt(&path, different_from_header(entry.index)));
+                }
+                samples.push(sample);
+            }
+            Ok(samples)
+        })?;
+        pages_of(&self.path, samples)
     }
 
     pub(crate) fn read_comic_info(&mut self) -> Result<Option<Vec<u8>>, FormatError> {
@@ -393,23 +459,34 @@ fn listing_fingerprint(
     listing: &RarListing,
     source: &mut Source,
 ) -> Result<Fingerprint, FormatError> {
-    let images: Option<Vec<ImageEntry>> = listing
-        .entries
-        .iter()
-        .filter(|entry| is_fingerprinted_image(&entry.name))
-        .map(|entry| {
-            Some(ImageEntry {
-                crc32: entry.crc32?,
-                size: entry.unpacked_size,
-            })
-        })
-        .collect();
-    match images {
+    match counted_images(listing) {
         Some(images) if !images.is_empty() => {
-            Fingerprint::pmf1(images).map_err(|source| fingerprint_failed(path, source))
+            Fingerprint::pmf1(images.into_iter().map(|(entry, crc32)| ImageEntry {
+                crc32,
+                size: entry.unpacked_size,
+            }))
+            .map_err(|source| fingerprint_failed(path, source))
         }
         Some(_) | None => raw_fingerprint(path, source),
     }
+}
+
+/// A RAR 5 entry may carry a BLAKE2 hash in place of a CRC-32, and a book with such an image takes raw1, so this gives none.
+fn counted_images(listing: &RarListing) -> Option<Vec<(&RarEntry, u32)>> {
+    listing
+        .entries
+        .iter()
+        .filter(|entry| is_fingerprinted_image(&entry.name))
+        .map(|entry| Some((entry, entry.crc32?)))
+        .collect()
+}
+
+pub(crate) fn pages_digest(
+    file: File,
+    path: &Path,
+    limits: &Limits,
+) -> Result<ContentDigest, FormatError> {
+    RarBook::with_any_pages(file, path, limits)?.pages_digest()
 }
 
 fn page_too_large(path: &Path, listing: &RarListing, limits: &Limits, index: usize) -> FormatError {
@@ -676,6 +753,76 @@ mod tests {
         let page = book.read_page(2);
 
         assert_eq!(page.ok(), Some(page_bytes(THREE_PAGES[2])));
+    }
+
+    fn solid_fixture(skip_limit_bytes: u64) -> RarBook {
+        let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/rar_fixtures/rar5-solid.cbr");
+        let file = File::open(&path).unwrap_or_else(|error| panic!("{error}"));
+        let mut book = RarBook::from_file(file, &path, &Limits::default())
+            .unwrap_or_else(|error| panic!("{error}"));
+        book.skip_limit_bytes = skip_limit_bytes;
+        book
+    }
+
+    #[test]
+    fn a_digest_of_a_solid_archive_never_counts_the_pages_it_samples_as_skipped() {
+        let fixture = solid_fixture(0);
+        let largest = fixture.listing.pages.iter().map(|page| page.size).max();
+        let total: u64 = fixture.listing.pages.iter().map(|page| page.size).sum();
+        let mut book = solid_fixture(largest.unwrap_or_default());
+        assert!(book.listing.entries.iter().any(|entry| entry.is_solid));
+        assert!(total > book.skip_limit_bytes);
+
+        let digest = book.pages_digest();
+
+        assert!(digest.is_ok(), "{digest:?}");
+    }
+
+    #[test]
+    fn a_digest_of_a_solid_omnibus_reads_as_a_forward_read_of_its_pages_does() {
+        let mut book = solid_fixture(1);
+        let mut stored_order: Vec<usize> = (0..book.pages().len()).collect();
+        stored_order.sort_by_key(|&page| book.listing.page_entries[page]);
+        let forward: Vec<_> = stored_order
+            .into_iter()
+            .map(|page| book.read_page(page).map(|bytes| bytes.len()))
+            .collect();
+
+        let digest = book.pages_digest();
+
+        assert!(forward.iter().all(Result::is_ok), "{forward:?}");
+        assert!(digest.is_ok(), "{digest:?}");
+    }
+
+    #[test]
+    fn a_digest_refuses_to_decode_more_than_the_skip_limit_ahead_of_a_solid_page() {
+        let scratch = ScratchFolder::new("rar-digest-skip-limit");
+        let solid = RarOptions {
+            packing: Packing::Solid,
+            ..RarOptions::of(Format::RAR5)
+        };
+        let mut book = book(&scratch, &["notes.txt", "1.png"], &solid);
+        book.skip_limit_bytes = SMALL_SKIP_LIMIT_BYTES;
+
+        let (read, digest) = (book.read_page(0), book.pages_digest());
+
+        for refused in [read.map(|_| ()), digest.map(|_| ())] {
+            assert!(
+                matches!(refused, Err(FormatError::TooMuchToSkip { limit, .. }) if limit == SMALL_SKIP_LIMIT_BYTES),
+                "{refused:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_digest_passes_the_skip_limit_in_an_archive_that_is_not_solid() {
+        let scratch = ScratchFolder::new("rar-digest-skip-limit-not-solid");
+        let mut book = book(&scratch, &THREE_PAGES, &RarOptions::of(Format::RAR5));
+        book.skip_limit_bytes = SMALL_SKIP_LIMIT_BYTES;
+
+        let digest = book.pages_digest();
+
+        assert!(digest.is_ok(), "{digest:?}");
     }
 
     fn page_bytes(name: &str) -> Vec<u8> {

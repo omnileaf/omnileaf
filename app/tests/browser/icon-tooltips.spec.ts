@@ -233,9 +233,11 @@ const ICON_ACTIONS: readonly IconAction[] = [
     backend: DEFAULT_BACKEND,
     reach: async (page) => {
       await page.goto("/search");
-      await page
-        .getByRole("main")
-        .getByRole("combobox", { name: "Search your library" })
+      const main = page.getByRole("main");
+      const name = "Search your library";
+      await main
+        .getByRole("combobox", { name })
+        .or(main.getByRole("searchbox", { name }))
         .pressSequentially("unread market");
       return page.getByRole("button", { name: "Remove the Unread filter" });
     },

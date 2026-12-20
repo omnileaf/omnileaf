@@ -13,6 +13,7 @@ import {
   test,
 } from "./fixtures.ts";
 import { iconsOffTheirLine } from "./icon-lines.ts";
+import { pressesBehindOpenMenu } from "./presses-behind-menu.ts";
 import { SCREENS, type Screen, visit } from "./screens.ts";
 import { SCREEN_SWEEP_TAG } from "../test-group.ts";
 import { targetsTooSmall } from "./target-sizes.ts";
@@ -20,11 +21,31 @@ import { overlaps, textClippedUnmarked } from "./text-fit.ts";
 
 type Theme = "light" | "dark";
 
+const MENU_TEXT_SHOWN = 60;
+const HAS_WORDS = /\S/u;
+
 export type PlatformPace = "side by side" | "one after another";
 
 export interface ScreenCheck {
   readonly name: string;
-  readonly problemsOn: (page: Page) => Promise<readonly string[]>;
+  readonly problemsOn: (
+    page: Page,
+    excusedIcons?: string,
+  ) => Promise<readonly string[]>;
+}
+
+async function unnamedMenus(page: Page): Promise<readonly string[]> {
+  const named = page.getByRole("menu", { name: HAS_WORDS });
+  const problems: string[] = [];
+  for (const menu of await page.getByRole("menu").all()) {
+    if ((await menu.and(named).count()) === 0) {
+      const text = await menu.innerText();
+      problems.push(
+        `a menu with no name: ${text.replaceAll(/\s+/gu, " ").slice(0, MENU_TEXT_SHOWN)}`,
+      );
+    }
+  }
+  return problems;
 }
 
 const CHECKS: readonly ScreenCheck[] = [
@@ -42,11 +63,19 @@ const CHECKS: readonly ScreenCheck[] = [
   },
   {
     name: "centres each leading icon on its first line",
-    problemsOn: iconsOffTheirLine,
+    problemsOn: (page, excusedIcons) => iconsOffTheirLine(page, excusedIcons),
   },
   {
     name: "offers targets its platform can reach",
     problemsOn: targetsTooSmall,
+  },
+  {
+    name: "names every open menu",
+    problemsOn: unnamedMenus,
+  },
+  {
+    name: "takes no press behind an open menu",
+    problemsOn: pressesBehindOpenMenu,
   },
   {
     name: "has no accessibility violations",
@@ -59,7 +88,7 @@ const CHECKS: readonly ScreenCheck[] = [
   },
 ];
 
-function appleUserAgentAt(viewport: ViewportSize | null): string {
+export function appleUserAgentAt(viewport: ViewportSize | null): string {
   return viewport !== null && screenSizeAt(viewport.width) === "phone"
     ? IPHONE_USER_AGENT
     : IPAD_USER_AGENT;
@@ -82,7 +111,10 @@ async function checkScreen(
 
     for (const check of checks) {
       expect
-        .soft(await check.problemsOn(page), `${check.name} on ${platform}`)
+        .soft(
+          await check.problemsOn(page, screen.excusedIcons?.(platform)),
+          `${check.name} on ${platform}`,
+        )
         .toEqual([]);
     }
   } finally {

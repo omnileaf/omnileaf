@@ -54,7 +54,7 @@
     unavailableLine?: string | undefined;
     location?: Snippet;
     detail?: Snippet<[Shown]> | undefined;
-    action?: Snippet;
+    action?: Snippet | undefined;
   } = $props();
 
   const platform = currentPlatform();

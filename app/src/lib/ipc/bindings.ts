@@ -10,13 +10,12 @@ export const commands = {
 	whatsNewNotice: (lastSeen: LastSeen) => __TAURI_INVOKE<WhatsNewNotice>("whats_new_notice", { lastSeen }),
 	libraryProblem: () => __TAURI_INVOKE<"writtenByANewerVersion" | "couldNotOpen" | null>("library_problem"),
 	homeArrival: () => __TAURI_INVOKE<"moved" | "moveFailed" | null>("home_arrival"),
-	addLibraryFolder: (kept: ResultKept) => typedError<{
-	scan: number & { readonly __brand: "ScanId" },
-	failure: ScanFailure | null,
-} | null, IpcError>(__TAURI_INVOKE("add_library_folder", { kept })),
+	addLibraryFolder: (kept: ResultKept) => typedError<{ scan: number & { readonly __brand: "ScanId" } } | ScanEnded | null, IpcError>(__TAURI_INVOKE("add_library_folder", { kept })),
+	cancelLibraryFolderImport: (scan: number & { readonly __brand: "ScanId" }) => typedError<null, IpcError>(__TAURI_INVOKE("cancel_library_folder_import", { scan })),
 	linkLibraryFolder: (folder: string, kept: ResultKept) => typedError<ScanEnded, IpcError>(__TAURI_INVOKE("link_library_folder", { folder, kept })),
 	addOpenedBookFolder: (book: string & { readonly __brand: "BookId" }) => typedError<FolderScan, IpcError>(__TAURI_INVOKE("add_opened_book_folder", { book })),
-	matchSystemBars: (theme: Theme, preference: ThemePreference) => typedError<null, IpcError>(__TAURI_INVOKE("match_system_bars", { theme, preference })),
+	matchSystemBars: (theme: Theme, preference: ThemePreference, statusTheme: "light" | "dark" | null) => typedError<null, IpcError>(__TAURI_INVOKE("match_system_bars", { theme, preference, statusTheme })),
+	matchAndroidAppearance: (appearance: AndroidAppearance) => typedError<null, IpcError>(__TAURI_INVOKE("match_android_appearance", { appearance })),
 	rememberedTheme: () => typedError<"system" | "light" | "dark" | null, IpcError>(__TAURI_INVOKE("remembered_theme")),
 	followBackHistory: (canGoBack: boolean) => typedError<null, IpcError>(__TAURI_INVOKE("follow_back_history", { canGoBack })),
 	watchBackSwipes: (onSwipe: Channel<BackSwipe>) => typedError<null, IpcError>(__TAURI_INVOKE("watch_back_swipes", { onSwipe })),
@@ -92,7 +91,7 @@ export const commands = {
 	folderSeriesCounts: (folders: (string & { readonly __brand: "FolderId" })[], filter: LibraryFilter) => typedError<number[], IpcError>(__TAURI_INVOKE("folder_series_counts", { folders, filter })),
 	writerlessSeries: (after: string & { readonly __brand: "SeriesCursor" } | null, listing: LibraryListing) => typedError<SeriesPage, IpcError>(__TAURI_INVOKE("writerless_series", { after, listing })),
 	writerlessSeriesCount: (filter: LibraryFilter) => typedError<number, IpcError>(__TAURI_INVOKE("writerless_series_count", { filter })),
-	librarySearch: (after: string & { readonly __brand: "SeriesCursor" } | null, search: LibrarySearch) => typedError<SeriesPage, IpcError>(__TAURI_INVOKE("library_search", { after, search })),
+	librarySearch: (after: string & { readonly __brand: "SeriesCursor" } | null, search: LibrarySearch, detail: FoundDetail) => typedError<FoundSeriesPage, IpcError>(__TAURI_INVOKE("library_search", { after, search, detail })),
 	librarySearchChapters: (search: LibrarySearch, after: string & { readonly __brand: "ChapterCursor" } | null) => typedError<ChapterHitPage, IpcError>(__TAURI_INVOKE("library_search_chapters", { search, after })),
 	librarySearchCount: (search: LibrarySearch) => typedError<number, IpcError>(__TAURI_INVOKE("library_search_count", { search })),
 	seriesOverview: (id: string & { readonly __brand: "SeriesId" }) => typedError<SeriesOverview, IpcError>(__TAURI_INVOKE("series_overview", { id })),
@@ -181,25 +180,27 @@ export const commands = {
 	setLibraryAdultContent: (content: AdultContent) => typedError<null, IpcError>(__TAURI_INVOKE("set_library_adult_content", { content })),
 	libraryTabs: () => typedError<LibraryTab[], IpcError>(__TAURI_INVOKE("library_tabs")),
 	setLibraryTabs: (tabs: LibraryTab[]) => typedError<null, IpcError>(__TAURI_INVOKE("set_library_tabs", { tabs })),
-	librarySpellingSuggestion: (text: string) => typedError<{
+	librarySpellingSuggestion: (search: LibrarySearch, listed: ListedTitles) => typedError<{
 	text: string,
 	/**  The series holding the chapter, when the text is a chapter title rather than a series'. */
 	chapterOf: string | null,
-} | null, IpcError>(__TAURI_INVOKE("library_spelling_suggestion", { text })),
+} | null, IpcError>(__TAURI_INVOKE("library_spelling_suggestion", { search, listed })),
 	missingLibraryFolders: () => typedError<MissingFolder[], IpcError>(__TAURI_INVOKE("missing_library_folders")),
 	seriesMissingFolder: (id: string & { readonly __brand: "SeriesId" }) => typedError<{
 	folder: LibraryFolder,
 	problem: FolderProblem,
-	hiddenSeries: number,
+	/**  Left out while 18+ series are, since any number of them could tell that a folder holds some. */
+	hiddenSeries: number | null,
 	isShownAnyway: boolean,
 } | null, IpcError>(__TAURI_INVOKE("series_missing_folder", { id })),
 	bookMissingFolder: (id: string & { readonly __brand: "BookId" }) => typedError<{
 	folder: LibraryFolder,
 	problem: FolderProblem,
-	hiddenSeries: number,
+	/**  Left out while 18+ series are, since any number of them could tell that a folder holds some. */
+	hiddenSeries: number | null,
 	isShownAnyway: boolean,
 } | null, IpcError>(__TAURI_INVOKE("book_missing_folder", { id })),
-	libraryHiddenSeriesCount: () => typedError<number, IpcError>(__TAURI_INVOKE("library_hidden_series_count")),
+	libraryHiddenSeriesCount: () => typedError<number | null, IpcError>(__TAURI_INVOKE("library_hidden_series_count")),
 	showMissingLibraryFolder: (id: string & { readonly __brand: "FolderId" }, isShown: boolean) => typedError<null, IpcError>(__TAURI_INVOKE("show_missing_library_folder", { id, isShown })),
 	relocateLibraryFolder: (id: string & { readonly __brand: "FolderId" }) => typedError<{
 	id: string & { readonly __brand: "FolderId" },
@@ -208,8 +209,9 @@ export const commands = {
 	skippedTypes?: SkippedType[],
 } | null, IpcError>(__TAURI_INVOKE("relocate_library_folder", { id })),
 	signInToLibraryFolder: (id: string & { readonly __brand: "FolderId" }) => typedError<SignInOutcome, IpcError>(__TAURI_INVOKE("sign_in_to_library_folder", { id })),
-	showSeriesInFolder: (series: string & { readonly __brand: "SeriesId" }) => typedError<null, IpcError>(__TAURI_INVOKE("show_series_in_folder", { series })),
-	showBookInFolder: (book: string & { readonly __brand: "BookId" }) => typedError<null, IpcError>(__TAURI_INVOKE("show_book_in_folder", { book })),
+	showSeriesInFolder: (series: string & { readonly __brand: "SeriesId" }) => typedError<string & { readonly __brand: "FolderId" } | null, IpcError>(__TAURI_INVOKE("show_series_in_folder", { series })),
+	showBookInFolder: (book: string & { readonly __brand: "BookId" }) => typedError<string & { readonly __brand: "FolderId" } | null, IpcError>(__TAURI_INVOKE("show_book_in_folder", { book })),
+	showLibraryFolderInFileManager: (id: string & { readonly __brand: "FolderId" }) => typedError<null, IpcError>(__TAURI_INVOKE("show_library_folder_in_file_manager", { id })),
 	removeLibraryFolder: (id: string & { readonly __brand: "FolderId" }) => typedError<null, IpcError>(__TAURI_INVOKE("remove_library_folder", { id })),
 	previewRemoval: (targets: RemovalTarget[]) => typedError<RemovalPreview, IpcError>(__TAURI_INVOKE("preview_removal", { targets })),
 	removeFromLibrary: (targets: RemovalTarget[], deleteFiles: boolean) => typedError<RemovalReport, IpcError>(__TAURI_INVOKE("remove_from_library", { targets, deleteFiles })),
@@ -240,15 +242,25 @@ export const commands = {
 	setLearnsReadingSpeed: (isOn: boolean) => __TAURI_INVOKE<void>("set_learns_reading_speed", { isOn }),
 	setScreenshotMode: (on: boolean) => __TAURI_INVOKE<void>("set_screenshot_mode", { on }),
 	getScreenshotMode: () => __TAURI_INVOKE<boolean>("get_screenshot_mode"),
+	standInNumbers: (asked: StandInsAsked[]) => typedError<StandInsFound[], IpcError>(__TAURI_INVOKE("stand_in_numbers", { asked })),
 	copyVersionDetails: () => typedError<null, IpcError>(__TAURI_INVOKE("copy_version_details")),
 	openProjectLink: (link: ProjectLink) => typedError<null, IpcError>(__TAURI_INVOKE("open_project_link", { link })),
 	problemReport: () => typedError<ProblemReportPreview, IpcError>(__TAURI_INVOKE("problem_report")),
+	shownProblemReport: () => __TAURI_INVOKE<{
+	code: ReportCode,
+	version: string,
+	system: string | null,
+	log: string[],
+} | null>("shown_problem_report"),
 	copyProblemReport: () => typedError<null, IpcError>(__TAURI_INVOKE("copy_problem_report")),
 	sendProblemReport: (replyTo: string | null) => typedError<SentProblemReport, IpcError>(__TAURI_INVOKE("send_problem_report", { replyTo })),
 	problemReportStatuses: (reports: SentReportKey[]) => typedError<ProblemReportStatus[], IpcError>(__TAURI_INVOKE("problem_report_statuses", { reports })),
 	copyProblemReportCode: (code: ReportCode) => typedError<null, IpcError>(__TAURI_INVOKE("copy_problem_report_code", { code })),
 	openProblemReportIssue: () => typedError<null, IpcError>(__TAURI_INVOKE("open_problem_report_issue")),
-	saveProblemReport: (today: number) => typedError<SavedProblemReport, IpcError>(__TAURI_INVOKE("save_problem_report", { today })),
+	captureProblemReportScreenshot: (id: string) => typedError<string, IpcError>(__TAURI_INVOKE("capture_problem_report_screenshot", { id })),
+	discardProblemReportScreenshot: (id: string) => typedError<null, IpcError>(__TAURI_INVOKE("discard_problem_report_screenshot", { id })),
+	saveProblemReport: (at: ReportTime) => typedError<SavedProblemReport, IpcError>(__TAURI_INVOKE("save_problem_report", { at })),
+	saveProblemReportWithScreenshot: (at: ReportTime, screenshotId: string) => typedError<SavedProblemReport, IpcError>(__TAURI_INVOKE("save_problem_report_with_screenshot", { at, screenshotId })),
 	showSavedProblemReport: () => typedError<null, IpcError>(__TAURI_INVOKE("show_saved_problem_report")),
 	offerSavedCrashReport: () => typedError<{
 	details: string,
@@ -302,6 +314,8 @@ export type AccentColours = {
 	darkText: number,
 };
 
+export type AddedFolder = { scan: number & { readonly __brand: "ScanId" } } | ScanEnded;
+
 /**  How the library treats series that count as 18+, and whether an adult age rating in their details makes them count. */
 export type AdultContent = {
 	treatment: AdultTreatment,
@@ -313,6 +327,17 @@ export type AdultTreatment = "show" |
 "blur" | 
 /**  Leaves them out of the library, its counts and search. */
 "hide";
+
+export type AndroidAppearance = {
+	theme: Theme,
+	preference: ThemePreference,
+	colours: AndroidColours,
+	page: AndroidPage,
+};
+
+export type AndroidColours = { kind: "omnileaf" } | { kind: "wallpaperFallback" } | { kind: "wallpaper"; rgb: number };
+
+export type AndroidPage = { kind: "shell" } | { kind: "reader"; statusTheme: Theme | null };
 
 export type AppInfo = {
 	version: string,
@@ -405,6 +430,8 @@ export type ChapterHit = {
 	position: number,
 	title: string,
 	matchedIn: ChapterTitleSource,
+	/**  The volume a chapter is read inside. */
+	volume: number | null,
 	file: BookFileState,
 	cover: string & { readonly __brand: "CoverPath" } | null,
 	isAdult: boolean,
@@ -598,7 +625,7 @@ export type FolderPage = {
 	next: string & { readonly __brand: "FolderCursor" } | null,
 };
 
-export type FolderProblem = { kind: "missing" } | { kind: "driveDisconnected" } | { kind: "lostAccess" } | { kind: "needsSignIn"; share: NetworkShare } | { kind: "needsMounting"; share: NetworkShare } | { kind: "shareUnreachable"; share: NetworkShare };
+export type FolderProblem = { kind: "missing" } | { kind: "driveDisconnected" } | { kind: "lostAccess" } | { kind: "looksEmpty" } | { kind: "needsSignIn"; share: NetworkShare } | { kind: "needsMounting"; share: NetworkShare } | { kind: "shareUnreachable"; share: NetworkShare };
 
 export type FolderRescan = {
 	id: string & { readonly __brand: "FolderId" },
@@ -627,11 +654,26 @@ export type FolderScanState = {
 
 export type FolderScansReplaced = FolderScanState[];
 
+/**  Whether a search says what matched each series and where its reading stands, which a list of titles alone has no use for. */
+export type FoundDetail = "reasons" | "titlesOnly";
+
 export type FoundLibrary = {
 	series: number,
 	books: number,
 	/**  Crosses as a plain number, which holds every such date exactly. */
 	lastBackupAtMs: number | null,
+};
+
+export type FoundSeries = {
+	series: LibrarySeries,
+	/**  The first fields the words matched, the title first, then tags, then people; empty for a search with no words. */
+	matched: SeriesMatch[],
+	place: ReadingPlace | null,
+};
+
+export type FoundSeriesPage = {
+	series: FoundSeries[],
+	next: string & { readonly __brand: "SeriesCursor" } | null,
 };
 
 export type FullScreenChange = "toggle" | "leave";
@@ -690,6 +732,8 @@ export type IconActionsMenu = {
 	continueReading: string,
 	searchLibrary: string,
 };
+
+export type ImportStep = { kind: "queued" } | { kind: "running"; count: ScanCount } | { kind: "finished"; result: FolderScan } | { kind: "failed"; failure: ScanFailure } | { kind: "cancelled" };
 
 export type Inclusion = "any" | "only" | "hide";
 
@@ -800,7 +844,7 @@ export type LibrarySearch = {
 
 export type LibrarySeries = {
 	id: string & { readonly __brand: "SeriesId" },
-	/**  Grows in the order series join the library and never changes, so Screenshot mode numbers a series the same on every screen. */
+	/**  Grows in the order series join the library and never changes. */
 	localNumber: number,
 	title: string,
 	bookCount: number,
@@ -862,6 +906,9 @@ export type LibraryWriter = {
 	seriesCount: number,
 };
 
+/**  The titles a search lists on a platform: every platform lists series, and some list chapter titles under them. */
+export type ListedTitles = "series" | "seriesAndChapters";
+
 export type LockAfter = "immediately" | "oneMinute" | "fiveMinutes" | "thirtyMinutes";
 
 export type LockWords = {
@@ -875,7 +922,8 @@ export type LockWords = {
 export type MissingFolder = {
 	folder: LibraryFolder,
 	problem: FolderProblem,
-	hiddenSeries: number,
+	/**  Left out while 18+ series are, since any number of them could tell that a folder holds some. */
+	hiddenSeries: number | null,
 	isShownAnyway: boolean,
 };
 
@@ -901,6 +949,11 @@ export type NumberRange = {
 export type NumberRangeSummary = {
 	ranges: NumberRange[],
 	moreRanges: number,
+};
+
+export type NumberedName = {
+	name: string,
+	number: number,
 };
 
 export type OnCovers = {
@@ -986,6 +1039,19 @@ export type ReadingDay = {
 
 export type ReadingDirection = "leftToRight" | "rightToLeft";
 
+/**  The book a series is being read in and the page it was left on, as its Continue card names them. */
+export type ReadingPlace = {
+	book: string & { readonly __brand: "BookId" },
+	/**  Counting from 1 in the series' order. */
+	position: number,
+	title: string,
+	/**  Absent, like the numbers, for a book found before the library read numbers from names, until it is scanned again. */
+	kind: BookKind | null,
+	numbers: NumberRange | null,
+	/**  Counting from 1. */
+	page: number,
+};
+
 export type ReadingSaved = {
 	book: string & { readonly __brand: "BookId" },
 	series: string & { readonly __brand: "SeriesId" },
@@ -1048,6 +1114,12 @@ export type ReportCode = string;
 
 export type ReportReview = { kind: "received" } | { kind: "reviewing" } | { kind: "published"; issue: number } | { kind: "duplicate"; issue: number } | { kind: "closed" } | { kind: "unknown" };
 
+/**  When a report is saved, on the device's own clock, so each report of a day gets a name of its own. */
+export type ReportTime = {
+	day: number,
+	secondOfDay: number,
+};
+
 export type RescanOutcome = {
 	kind: "rescanned",
 } & FileChanges | { kind: "unreachable" } | { kind: "foundEmpty" };
@@ -1072,7 +1144,7 @@ export type ScanFailure = "folderUnreadable" | "folderNotFound" | "folderAlready
 
 export type ScanStep<Finished> = { kind: "running"; count: ScanCount } | { kind: "finished"; result: Finished } | { kind: "failed"; failure: ScanFailure };
 
-export type ScanTask = { kind: "adding"; startedBy: StartedBy; beingAdded: FolderBeingAdded | null; step: ScanStep<FolderScan> } | { kind: "rescanning"; folder: string & { readonly __brand: "FolderId" }; step: ScanStep<FolderRescan> };
+export type ScanTask = { kind: "adding"; startedBy: StartedBy; beingAdded: FolderBeingAdded | null; step: ScanStep<FolderScan> } | { kind: "importing"; beingAdded: FolderBeingAdded; folder: string & { readonly __brand: "FolderId" } | null; step: ImportStep } | { kind: "rescanning"; folder: string & { readonly __brand: "FolderId" }; step: ScanStep<FolderRescan> };
 
 export type ScreenOrientation = "followDevice" | 
 /**  Upright on phones and turning with the device on tablets, as the rest of the app is laid out. */
@@ -1102,7 +1174,7 @@ export type SeriesBook = {
 	pageCount: number | null,
 	isBookmarked: boolean,
 	isFirstPageBookmarked: boolean,
-	/**  Whether the library found the book since its series was last looked at. */
+	/**  The New badge expires a fixed time after the library first found the book. */
 	isNew: boolean,
 	file: BookFileState,
 	/**  Absent, like the numbers, volume and section, for a book found before the library read numbers from names, until it is scanned again. */
@@ -1143,6 +1215,12 @@ export type SeriesDetailSources = {
 	title: SeriesDetailSource | null,
 	year: SeriesDetailSource | null,
 	creators: SeriesDetailSource | null,
+	/**  Where most of the volume numbers the Volumes total counts came from. */
+	volumes?: SeriesDetailSource | null,
+	/**  Where most of the loose chapter numbers the Chapters total counts came from. */
+	chapters?: SeriesDetailSource | null,
+	/**  Always the files when a format shows, since Edit details has no format to edit. */
+	format?: SeriesDetailSource | null,
 };
 
 /**  A series' details as its files give them, each with the edit kept over it, which is never written into the files. */
@@ -1168,6 +1246,11 @@ export type SeriesLabels = {
 	suggestedTags: string[],
 	tagSources?: LabelTagSources | null,
 };
+
+/**  A field of a series the searched words matched, named with the words it holds. */
+export type SeriesMatch = { field: "title" } | { field: "tag"; name: string } | 
+/**  The role is absent for a person their books credit without one. */
+{ field: "person"; name: string; role: CreditRole | null };
 
 export type SeriesNeighbour = {
 	id: string & { readonly __brand: "BookId" },
@@ -1282,6 +1365,19 @@ export type SpellingSuggestion = {
 	text: string,
 	/**  The series holding the chapter, when the text is a chapter title rather than a series'. */
 	chapterOf: string | null,
+};
+
+/**  What Screenshot mode stands in for by a number of its own, each kind numbered from one; a series and a category go by their ids. */
+export type StandInKind = "series" | "person" | "folder" | "file" | "tag" | "category" | "server";
+
+export type StandInsAsked = {
+	kind: StandInKind,
+	names: string[],
+};
+
+export type StandInsFound = {
+	kind: StandInKind,
+	numbers: NumberedName[],
 };
 
 export type StartedBy = "page" | "app";

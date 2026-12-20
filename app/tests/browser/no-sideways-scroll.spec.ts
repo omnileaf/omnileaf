@@ -8,6 +8,7 @@ import {
   boxOf,
   expect,
   LARGEST_TEXT_SCALE,
+  MEDIUM_MIN_WIDTH,
   onPlatform,
   setTextScale,
   settle,
@@ -34,6 +35,7 @@ const TEXT_SCALES = {
   "the largest text": LARGEST_TEXT_SCALE,
 };
 const DRAG_DISTANCE = 30;
+const ANDROID_LIFT_SCALE = 1.02;
 
 function withoutFolderChooser(): FakeBackend {
   return {
@@ -114,6 +116,7 @@ for (const platform of PLATFORMS) {
             const handle = page.locator(`[data-tab-handle="${ALL_SERIES}"]`);
             const row = page.locator("[data-tab-row]").filter({ has: handle });
             const box = await boxOf(handle);
+            const resting = await boxOf(row);
             const middle = {
               x: box.x + box.width / 2,
               y: box.y + box.height / 2,
@@ -123,7 +126,17 @@ for (const platform of PLATFORMS) {
             await page.mouse.down();
             await page.mouse.move(middle.x, middle.y + DRAG_DISTANCE);
             await expect(row).not.toHaveCSS("box-shadow", "none");
-            const overflowing = await sidewaysOverflow(page);
+            const overflowing = await sidewaysOverflow(
+              page,
+              "main",
+              platform === "android"
+                ? {
+                    parent: "ul",
+                    child: `[data-tab-row="${ALL_SERIES}"]`,
+                    pixels: (resting.width * (ANDROID_LIFT_SCALE - 1)) / 2,
+                  }
+                : undefined,
+            );
             await page.mouse.up();
 
             expect(overflowing).toEqual([]);
@@ -165,7 +178,7 @@ for (const platform of PLATFORMS) {
           });
         }
 
-        test("fits a folder found empty, with its offer to remove its books", async ({
+        test("fits a folder found empty, with its actions", async ({
           page,
         }) => {
           await page.goto("/settings/library");
@@ -178,7 +191,12 @@ for (const platform of PLATFORMS) {
             })
             .click();
           await expect(
-            page.getByRole("button", { name: messages.library_remove_books }),
+            page.getByRole("heading", {
+              name: messages.library_found_empty_title.replace(
+                "{name}",
+                LONG_FOLDER_NAME,
+              ),
+            }),
           ).toBeVisible();
 
           const overflowing = await sidewaysOverflow(page);
@@ -188,7 +206,12 @@ for (const platform of PLATFORMS) {
 
         test("fits the question to remove the books of a folder found empty", async ({
           page,
+          viewport,
         }) => {
+          test.skip(
+            platform === "android" && (viewport?.width ?? 0) < MEDIUM_MIN_WIDTH,
+            "an Android phone's card offers only Show the folder",
+          );
           await page.goto("/settings/library");
           await page
             .getByRole("button", {

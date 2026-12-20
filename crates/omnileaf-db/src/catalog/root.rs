@@ -5,7 +5,7 @@ use std::{
 };
 
 use rusqlite::{
-    OptionalExtension, Row, ToSql, Transaction,
+    Connection, OptionalExtension, Row, ToSql, Transaction,
     types::{Assign, FromSql, FromSqlError, FromSqlResult, Type, ValueRef},
 };
 
@@ -35,6 +35,11 @@ const BOOKS_FOUND_ONLY_IN_ROOT: &str = "DELETE FROM book
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct RootId(pub(crate) i64);
 
+impl RootId {
+    /// Stands for the folder of a file opened from outside the library, since the catalog's rows count from 1.
+    pub const OUTSIDE_THE_LIBRARY: Self = Self(0);
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum RootKind {
     Home,
@@ -54,7 +59,7 @@ pub enum RootLocator {
 }
 
 /// The `content://` address of a document tree, as the Android folder picker hands it over.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct TreeUri(String);
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -158,6 +163,31 @@ pub struct LibraryRoot {
     pub unavailable_since_ms: Option<i64>,
     /// Lists its series though it's missing, as asked, until it comes back.
     pub shows_while_missing: bool,
+}
+
+pub fn root_at_tree(connection: &Connection, tree: &TreeUri) -> Result<Option<RootId>, Error> {
+    let id = connection
+        .prepare("SELECT id FROM library_root WHERE location = ?1 AND locator_kind = ?2")?
+        .query_row((tree.as_str().as_bytes(), ANDROID_TREE_LOCATOR), |row| {
+            row.get(0)
+        })
+        .optional()?;
+    Ok(id.map(RootId))
+}
+
+pub fn root_trees(connection: &Connection) -> Result<Vec<TreeUri>, Error> {
+    let mut statement =
+        connection.prepare("SELECT location FROM library_root WHERE locator_kind = ?1")?;
+    let trees = statement
+        .query_map([ANDROID_TREE_LOCATOR], |row| {
+            let malformed = |error: Box<dyn std::error::Error + Send + Sync>| {
+                rusqlite::Error::FromSqlConversionFailure(0, Type::Blob, error)
+            };
+            let uri = String::from_utf8(row.get(0)?).map_err(|error| malformed(error.into()))?;
+            TreeUri::parse(uri).map_err(|error| malformed(error.into()))
+        })?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+    Ok(trees)
 }
 
 #[tracing::instrument(skip_all, fields(kind = ?root.kind))]

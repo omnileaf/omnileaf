@@ -41,6 +41,9 @@
   const titleSource = $derived(sourceLine(sources?.title));
   const peopleSource = $derived(sourceLine(sources?.creators));
   const yearSource = $derived(sourceLine(sources?.year));
+  const volumesSource = $derived(sourceLine(sources?.volumes));
+  const chaptersSource = $derived(sourceLine(sources?.chapters));
+  const formatSource = $derived(sourceLine(sources?.format));
 
   const volumes = $derived(
     isAndroidPhone
@@ -129,19 +132,34 @@
     {#if volumes !== undefined}
       <div class={ROW}>
         <dt class={TERM}>{m.series_section_volumes()}</dt>
-        <dd class={["wrap-anywhere", VALUE]}>{volumes}</dd>
+        <dd class={["wrap-anywhere", VALUE]}>
+          {volumes}
+          {#if volumesSource !== undefined}
+            {@render source(volumesSource)}
+          {/if}
+        </dd>
       </div>
     {/if}
     {#if chapters !== undefined}
       <div class={ROW}>
         <dt class={TERM}>{m.series_section_chapters()}</dt>
-        <dd class={["wrap-anywhere", VALUE]}>{chapters}</dd>
+        <dd class={["wrap-anywhere", VALUE]}>
+          {chapters}
+          {#if chaptersSource !== undefined}
+            {@render source(chaptersSource)}
+          {/if}
+        </dd>
       </div>
     {/if}
     {#if overview.format !== null}
       <div class={ROW}>
         <dt class={TERM}>{m.series_detail_format()}</dt>
-        <dd class={["wrap-anywhere", VALUE]}>{overview.format}</dd>
+        <dd class={["wrap-anywhere", VALUE]}>
+          {overview.format}
+          {#if formatSource !== undefined}
+            {@render source(formatSource)}
+          {/if}
+        </dd>
       </div>
     {/if}
   </dl>

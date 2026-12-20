@@ -5,6 +5,7 @@ import { NEW_ADULT_CONTENT } from "../../src/lib/library/adult-content.ts";
 import { refused } from "./failed-actions.ts";
 import { DEFAULT_BACKEND, expect, test } from "./fixtures.ts";
 import { sampleSeries } from "./series-catalog.ts";
+import { foundByTitle } from "./found-series.ts";
 
 const CATALOG = sampleSeries(3).map((series, index) => ({
   ...series,
@@ -23,6 +24,7 @@ const CHAPTER_HITS = [
     position: 1,
     title: ADULT_CHAPTER,
     matchedIn: "fileName" as const,
+    volume: null,
     file: { kind: "present" as const },
     cover: ADULT?.cover ?? null,
     isAdult: true,
@@ -36,7 +38,7 @@ test.use({
   backend: {
     ...DEFAULT_BACKEND,
     librarySeries: () => ({ series: CATALOG, next: null }),
-    librarySearch: () => ({ series: CATALOG, next: null }),
+    librarySearch: () => ({ series: foundByTitle(CATALOG), next: null }),
     librarySearchCount: () => CATALOG.length,
     librarySearchChapters: () => ({
       hits: CHAPTER_HITS,
@@ -51,7 +53,7 @@ async function search(page: Page): Promise<void> {
   await page.goto("/search");
   await page
     .getByRole("main")
-    .getByRole("combobox", { name: "Search your library" })
+    .getByRole("searchbox", { name: "Search your library" })
     .fill("sample");
   await expect(
     page.getByRole("link", { name: new RegExp(ADULT_CHAPTER) }),
@@ -60,8 +62,9 @@ async function search(page: Page): Promise<void> {
 
 function seriesCover(page: Page): Locator {
   return page
-    .getByRole("listbox", { name: "Series found" })
-    .getByRole("option", { name: new RegExp(ADULT_TITLE) })
+    .getByRole("list", { name: "Series found" })
+    .getByRole("listitem")
+    .filter({ hasText: ADULT_TITLE })
     .locator('[data-slot="list-cover"] img');
 }
 

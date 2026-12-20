@@ -321,3 +321,31 @@ describe("in an iPhone's bottom bar", () => {
     });
   }
 });
+
+test.each([
+  ["a list of results", "results", "combobox"],
+  ["no list of results", undefined, "searchbox"],
+] as const)(
+  "names the field a combobox only when it drives %s",
+  async (_, listId, role) => {
+    const screen = await render(SearchField, {
+      text: "harbour",
+      conditions: [],
+      filterPlace: "field",
+      onType: () => undefined,
+      onRemove: () => undefined,
+      onClear: () => undefined,
+      onEscape: () => undefined,
+      listId,
+      activeId: "results-one",
+      hasChoices: true,
+      onKey: () => false,
+    });
+    const field = screen.getByRole(role, { name: "Search your library" });
+
+    await expect.element(field).toBeVisible();
+    expect(field.element().hasAttribute("aria-activedescendant")).toBe(
+      listId !== undefined,
+    );
+  },
+);

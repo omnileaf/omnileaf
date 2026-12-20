@@ -15,6 +15,14 @@ import {
   sampleSeriesId,
 } from "./sample-library.ts";
 
+async function listedBy(
+  backend: Pick<FakeBackend, "librarySearch">,
+  search: Parameters<FakeBackend["librarySearch"]>[1],
+) {
+  const page = await backend.librarySearch(null, search, "reasons");
+  return { ...page, series: page.series.map((found) => found.series) };
+}
+
 const NEWEST_FIRST: LibraryListing = {
   ...NEW_LIBRARY_LISTING,
   sort: { by: "dateAdded", direction: "descending" },
@@ -118,6 +126,12 @@ test("offers the ordinary sample, the designs and the designs' named variants, a
     "designs-settings-folders",
     "designs-no-downloads",
     "designs-reader-problems",
+    "designs-tabs-volume-10",
+    "designs-volume-5-started",
+    "designs-harbour-search",
+    "designs-more-categories",
+    "designs-edit-details-two-people",
+    "designs-chapter-not-connected",
   ]);
   const unknown = backendFor("designs-sideways");
 
@@ -436,6 +450,9 @@ test("makes Series 07 a webtoon of 142 chapters and Series 02 five volumes in th
   expect(seven[137]?.reading.state).toBe("started");
   expect(seven[140]?.isNew).toBe(true);
   expect(seven[141]?.isNew).toBe(true);
+  expect(
+    [seven[136], seven[137], seven[138]].map((chapter) => chapter?.pageCount),
+  ).toEqual([64, 64, 58]);
   expect(two.map(({ reading }) => reading.state)).toEqual([
     "read",
     "read",
@@ -762,7 +779,7 @@ test("turns up a not-connected series and chapter among the results of a search 
   const asked = "&missing=drive&search=harbour&shownmissing=anyway";
   const backend = backendFor("designs-not-connected-search", asked);
   const search = { text: "harbour", filter: NEWEST_FIRST.filter };
-  const found = await backend.librarySearch(null, search);
+  const found = await listedBy(backend, search);
   const chapters = await backend.librarySearchChapters(search, null);
 
   expect(
@@ -783,7 +800,7 @@ test("hides the missing folder's series from that search until they are shown, a
     "designs-not-connected-search",
     "&missing=drive&search=harbour",
   );
-  const found = await backend.librarySearch(null, {
+  const found = await listedBy(backend, {
     text: "harbour",
     filter: NEWEST_FIRST.filter,
   });
@@ -974,7 +991,7 @@ test("finds Series 04, The Harbour Letters and Series 01 in that order, and two 
   const asked = "&missing=drive&search=harbour&shownmissing=anyway";
   const backend = backendFor("designs-not-connected-search", asked);
   const search = { text: "harbour", filter: NEWEST_FIRST.filter };
-  const found = await backend.librarySearch(null, search);
+  const found = await listedBy(backend, search);
   const chapters = await backend.librarySearchChapters(search, null);
 
   expect(found.series.map(({ title }) => title)).toEqual([
@@ -985,7 +1002,7 @@ test("finds Series 04, The Harbour Letters and Series 01 in that order, and two 
   expect(
     chapters.hits.map(({ title, seriesTitle }) => [title, seriesTitle]),
   ).toEqual([
-    ["Volume 3 · The Harbour Gate at Night", NUMBERED(4)],
+    ["Chapter 12 · The Harbour Gate at Night", NUMBERED(4)],
     ["Chapter 4 · Salt and Harbour Lights", NUMBERED(2)],
   ]);
   expect((await booksOf(backend, 2)).map(({ title }) => title)).toEqual([
@@ -1016,7 +1033,7 @@ test("heads the not-connected search's shelf with Series 04 and leaves a search 
     "Volume 4 · Salt and Harbour Lights",
   ]);
   expect(
-    (await base.librarySearch(null, search)).series.map(({ title }) => title),
+    (await listedBy(base, search)).series.map(({ title }) => title),
   ).toEqual([NUMBERED(1), "The Harbour Letters"]);
 });
 
@@ -1046,4 +1063,247 @@ test("keeps the strip series beside a missing folder's hiding of Series 02 and 0
     (await backend.seriesOverview(sampleSeriesId(STRIP_SERIES_NUMBER)))
       .connection,
   ).toEqual({ kind: "connected" });
+});
+
+test("leaves Series 04's Volume 5 unread in the base with 2 h 36 min still left, and keeps it at page 31 in the volume-5-started variant", async () => {
+  const base = backendFor("designs");
+  const started = backendFor("designs-volume-5-started");
+  const [baseBooks, startedBooks] = await Promise.all([
+    booksOf(base, 4),
+    booksOf(started, 4),
+  ]);
+  const baseOverview = await base.seriesOverview(sampleSeriesId(4));
+
+  expect(baseBooks[4]?.reading).toEqual({ state: "notStarted" });
+  expect(baseOverview.bookmarkCount).toBe(2);
+  expect(baseOverview.upNext?.title).toBe("Volume 3");
+  expect(startedBooks[4]?.reading).toEqual({ state: "started", page: 31 });
+  expect(startedBooks.map(({ pageCount }) => pageCount)).toEqual([
+    188, 176, 192, 184, 190, 186, 200, 196,
+  ]);
+  expect(baseOverview.secondsLeft).toBe(
+    (await started.seriesOverview(sampleSeriesId(4))).secondsLeft,
+  );
+  expect(await tilesApartFrom("designs-volume-5-started", [4])).toEqual({
+    same: true,
+    differing: [],
+  });
+});
+
+test("continues Series 04 on Volume 10 at page 42, with Volume 3's chapters and the first special read, in the tabs-volume-10 variant", async () => {
+  const backend = backendFor("designs-tabs-volume-10");
+  const overview = await backend.seriesOverview(sampleSeriesId(4));
+  const books = await booksOf(backend, 4);
+  const stateOf = (title: string) =>
+    books.find((book) => book.title === title)?.reading.state;
+
+  expect(overview.upNext?.title).toBe("Volume 10");
+  expect(overview.upNext?.reading).toEqual({ state: "started", page: 42 });
+  expect(overview.volumesRead).toEqual({ volumes: 12, read: 9 });
+  expect(
+    books
+      .filter(({ title }) => title.startsWith("Volume 3 · "))
+      .every(({ reading }) => reading.state === "read"),
+  ).toBe(true);
+  expect([stateOf("Volume 11"), stateOf("Volume 12")]).toEqual([
+    "notStarted",
+    "notStarted",
+  ]);
+  expect([stateOf("Special 1"), stateOf("Special 2")]).toEqual([
+    "read",
+    "notStarted",
+  ]);
+  expect(await tilesApartFrom("designs-tabs-volume-10", [4])).toEqual({
+    same: true,
+    differing: [],
+  });
+});
+
+test("finds the not-connected search's series and chapters, all connected, in the harbour-search variant", async () => {
+  const backend = backendFor("designs-harbour-search", "&search=harbour");
+  const search = { text: "harbour", filter: NEWEST_FIRST.filter };
+  const found = await listedBy(backend, search);
+  const chapters = await backend.librarySearchChapters(search, null);
+
+  expect(found.series.map(({ title }) => title)).toEqual([
+    NUMBERED(4),
+    "The Harbour Letters",
+    NUMBERED(1),
+  ]);
+  expect(chapters.hits.map(({ title }) => title)).toEqual([
+    "Chapter 12 · The Harbour Gate at Night",
+    "Chapter 4 · Salt and Harbour Lights",
+  ]);
+  expect(chapters.hits.map(({ file }) => file.kind)).toEqual([
+    "present",
+    "present",
+  ]);
+});
+
+test("says where each series matched, where Series 04's reading stands and the volume of its chapter, as the engine would, in the harbour-search variant", async () => {
+  const backend = backendFor("designs-harbour-search", "&search=harbour");
+  const search = { text: "harbour", filter: NEWEST_FIRST.filter };
+  const found = await backend.librarySearch(null, search, "reasons");
+  const chapters = await backend.librarySearchChapters(search, null);
+
+  expect(
+    found.series.map(({ series, matched, place }) => ({
+      title: series.title,
+      matched,
+      place:
+        place === null
+          ? null
+          : { title: place.title, kind: place.kind, page: place.page },
+    })),
+  ).toEqual([
+    {
+      title: NUMBERED(4),
+      matched: [{ field: "tag", name: "Harbour gate" }],
+      place: { title: "Volume 3", kind: "volume", page: 14 },
+    },
+    {
+      title: "The Harbour Letters",
+      matched: [{ field: "title" }],
+      place: null,
+    },
+    {
+      title: NUMBERED(1),
+      matched: [
+        { field: "tag", name: "Harbour life" },
+        { field: "person", name: "Author Harbour", role: "writer" },
+      ],
+      place: null,
+    },
+  ]);
+  expect(chapters.hits.map(({ volume }) => volume)).toEqual([3, null]);
+});
+
+test("lists seven categories and shows New chapters as a tab in the more-categories variant, and leaves the 128-series variant's four", async () => {
+  const backend = backendFor("designs-more-categories");
+  const names = async (asked: FakeBackend) =>
+    (await asked.libraryCategories()).map(({ name }) => name);
+
+  expect(await names(backend)).toEqual([
+    "Reading",
+    "Manga",
+    "Comics",
+    "Plan to read",
+    "Favourites",
+    "Seinen",
+    "Sea stories",
+  ]);
+  expect(await backend.libraryTabs()).toEqual([
+    { id: { kind: "all" }, isHidden: false },
+    { id: { kind: "newChapters" }, isHidden: false },
+  ]);
+  expect(await backend.librarySeriesCount(NEWEST_FIRST.filter)).toBe(128);
+  expect(await names(backendFor("designs-128-series"))).toEqual([
+    "Reading",
+    "Manga",
+    "Comics",
+    "Plan to read",
+  ]);
+  expect(
+    (await backendFor("designs-128-series").libraryTabs()).find(
+      ({ id }) => id.kind === "newChapters",
+    )?.isHidden,
+  ).toBe(true);
+});
+
+test("keeps two people from the file, story and art, in the edit-details-two-people variant, and the rest as the edit-details variant", async () => {
+  const backend = backendFor(
+    "designs-edit-details-two-people",
+    "&details=file",
+  );
+  const details = await backend.seriesDetails(sampleSeriesId(4));
+  const twelve = await backendFor(
+    "designs-edit-details",
+    "&details=file",
+  ).seriesDetails(sampleSeriesId(4));
+
+  expect(
+    details.people.fromFile.map(({ name, roles }) => [
+      rolesWording(roles),
+      name,
+    ]),
+  ).toEqual([
+    ["Story", "Author A"],
+    ["Art", "Author C"],
+  ]);
+  expect({ ...details, people: null }).toEqual({ ...twelve, people: null });
+});
+
+test("gives the long-titled series' eight volumes the page counts the designs draw, and Author A Series 06's letters, in the long-title variant", async () => {
+  const backend = backendFor("designs-long-title");
+  const books = await booksOf(backend, 19);
+  const six = await backend.seriesOverview(sampleSeriesId(6));
+
+  expect(books.map(({ pageCount }) => pageCount)).toEqual([
+    188, 176, 192, 184, 190, 186, 200, 196,
+  ]);
+  expect(
+    six.creators.map(({ name, roles }) => [name, rolesWording(roles)]),
+  ).toEqual([["Author A", "Story and letters"]]);
+  expect(
+    (await backendFor("designs").seriesOverview(sampleSeriesId(6))).creators,
+  ).toHaveLength(1);
+});
+
+test("offers the designs' file summary back in the base's Edit details, and the ordinary sample's own without the designs", async () => {
+  const summaryOf = async (content: string) =>
+    (
+      await backendFor(content, "&details=file").seriesDetails(
+        sampleSeriesId(4),
+      )
+    ).summary.fromFile;
+
+  expect(await summaryOf("designs")).toBe(
+    "A lighthouse keeper’s apprentice spends every winter writing letters to a sister across the northern sea.",
+  );
+  expect(await summaryOf("sample")).toBe(
+    "A lighthouse keeper’s apprentice spends a winter writing letters.",
+  );
+});
+
+async function webtoonTilesApart(kind: string): Promise<string[]> {
+  const [webtoon, variant] = await Promise.all([
+    tiles(backendFor("designs-webtoon")),
+    tiles(backendFor(kind)),
+  ]);
+  return variant
+    .filter(
+      (tile) =>
+        JSON.stringify(tile) !==
+        JSON.stringify(webtoon.find(({ id }) => id === tile.id)),
+    )
+    .map(({ title }) => title);
+}
+
+test("leaves only the chapter being read of Series 07 not connected, once a folder is missing", async () => {
+  const backend = backendFor(
+    "designs-chapter-not-connected",
+    "&platform=android&missing=drive",
+  );
+  const overview = await backend.seriesOverview(sampleSeriesId(7));
+  const books = await booksOf(backend, 7);
+  const away = books.filter(({ file }) => file.kind === "notConnected");
+
+  expect(overview.connection).toEqual({
+    kind: "partlyConnected",
+    booksNotConnected: 1,
+  });
+  expect(overview.sections.map(({ section }) => section)).toEqual(["chapters"]);
+  expect(books).toHaveLength(142);
+  expect(away.map(({ title, reading }) => [title, reading])).toEqual([
+    ["Chapter 138", { state: "started", page: 32 }],
+  ]);
+  expect(await backend.bookMissingFolder(sampleBookId(7, 138))).not.toBeNull();
+  expect(await backend.bookMissingFolder(sampleBookId(7, 137))).toBeNull();
+});
+
+test("keeps every chapter of Series 07 connected while no folder is missing, and the library as the webtoon variant draws it", async () => {
+  const books = await booksOf(backendFor("designs-chapter-not-connected"), 7);
+
+  expect(books.every(({ file }) => file.kind === "present")).toBe(true);
+  expect(await webtoonTilesApart("designs-chapter-not-connected")).toEqual([]);
 });

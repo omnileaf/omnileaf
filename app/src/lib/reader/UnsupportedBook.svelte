@@ -17,7 +17,7 @@
     FileType,
     Platform,
   } from "#lib/ipc/bindings.ts";
-  import { noticeFailureOf } from "#lib/notices/notice-failure.ts";
+  import { MAY_LAPSE, noticeFailureOf } from "#lib/notices/notice-failure.ts";
   import type { Notices } from "#lib/notices/notices.ts";
   import { retryableUndo } from "#lib/notices/retryable-undo.ts";
   import { WindowWidth } from "#lib/page/breakpoints.ts";
@@ -104,7 +104,7 @@
     hiding = "asking";
     const hidden = await hideFilesLike(book);
     if (hidden.status === "error") {
-      noticeFailureOf(notices, hidden.error, m.reader_hide_failed());
+      noticeFailureOf(notices, hidden.error, m.reader_hide_failed(), MAY_LAPSE);
       hiding = "offered";
       return;
     }

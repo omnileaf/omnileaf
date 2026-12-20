@@ -36,6 +36,7 @@
     children,
     actions,
     isDismissable = true,
+    folderNoticeId,
     onDismiss,
   }: {
     severity: InfoBarSeverity;
@@ -47,6 +48,7 @@
     children?: Snippet | undefined;
     actions?: Snippet | undefined;
     isDismissable?: boolean;
+    folderNoticeId?: string | undefined;
     onDismiss: () => void;
   } = $props();
 
@@ -56,6 +58,7 @@
 <div
   {@attach stacksWhenCrowded}
   data-severity={severity}
+  data-folder-notice-id={folderNoticeId}
   class={[
     "group/bar relative flex items-start gap-x-md rounded-native-info-bar border border-native-info-bar-edge ps-lg pe-native-info-bar-end font-ui text-label text-native-on-info-bar min-block-native-info-bar data-stacked:flex-wrap",
     "group-data-floating/info-bars:rounded-native-info-bar-floating group-data-floating/info-bars:border-native-info-bar-floating-edge group-data-floating/info-bars:bg-native-info-bar-floating group-data-floating/info-bars:shadow-native-info-bar-floating-lift group-data-floating/info-bars:backdrop-blur-native-info-bar-floating",
@@ -94,7 +97,7 @@
   </div>
   {#if hasActions}
     <div
-      class="my-sm ms-auto flex shrink-0 items-center gap-sm group-data-stacked/bar:my-none group-data-stacked/bar:basis-full group-data-stacked/bar:ps-native-info-bar-stacked-indent group-data-stacked/bar:pbs-md group-data-stacked/bar:pbe-native-info-bar-stacked-end"
+      class="my-sm ms-auto flex shrink-0 items-center gap-sm group-data-stacked/bar:my-none group-data-stacked/bar:basis-full group-data-stacked/bar:flex-wrap group-data-stacked/bar:ps-native-info-bar-stacked-indent group-data-stacked/bar:pbs-md group-data-stacked/bar:pbe-native-info-bar-stacked-end"
     >
       {#if action !== undefined}
         {@const shown = action}

@@ -25,6 +25,7 @@
   import { watchScrolled } from "#lib/page/scrolled.ts";
   import { ANDROID_BAR_TITLE_INSET } from "#lib/page/top-bar.ts";
   import {
+    MAY_LAPSE,
     noticeFailure,
     noticeFailureOf,
   } from "#lib/notices/notice-failure.ts";
@@ -186,7 +187,7 @@
   }
 
   function failToOpen(error: unknown): void {
-    noticeFailureOf(notices, error, m.edit_details_open_failed());
+    noticeFailureOf(notices, error, m.edit_details_open_failed(), MAY_LAPSE);
     void backToSeries();
   }
 
@@ -238,7 +239,7 @@
     }
     const saved = await saveDetails(series.id, editing, notices);
     if (saved.kind === "failed" && saved.said !== undefined) {
-      noticeFailure(notices, saved.said);
+      noticeFailure(notices, saved.said, MAY_LAPSE);
     }
     if (saved.kind !== "saved") {
       return;
@@ -252,6 +253,7 @@
 
 {#if offersEditing}
   <div
+    data-report-capture-refuses="editing"
     data-ground={isIosPhone ? "grouped" : undefined}
     class={[
       "flex flex-1 flex-col min-block-none",

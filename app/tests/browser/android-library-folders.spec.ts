@@ -502,6 +502,7 @@ test.describe(
       let countRequests: string[];
       let mangaCount = 0;
       let addsToExistingFolder: boolean;
+      let isMangaFoundEmpty: boolean;
 
       test.use({
         backend: {
@@ -522,7 +523,9 @@ test.describe(
           rescanLibraryFolder: rescanning((id) => ({
             id,
             name: MANGA.name,
-            outcome: { kind: "foundEmpty" },
+            outcome: isMangaFoundEmpty
+              ? { kind: "foundEmpty" }
+              : { kind: "rescanned", ...NO_CHANGES, removed: 4 },
           })),
           libraryFolderBookCount: () => 4,
           removeBooksOfEmptiedFolder: () => {
@@ -561,6 +564,7 @@ test.describe(
         comicsCount = 12;
         mangaCount = 4;
         addsToExistingFolder = false;
+        isMangaFoundEmpty = true;
         countRequests = [];
       });
 
@@ -604,11 +608,9 @@ test.describe(
           "Sample Manga Looks empty · SD card › Private Parent › Sample Manga",
         );
 
-        await page.getByRole("button", { name: "Remove its books" }).click();
-        const question = page.getByRole("alertdialog", {
-          name: "Remove its books?",
-        });
-        await question.getByRole("button", { name: "Remove 4 books" }).click();
+        isMangaFoundEmpty = false;
+        mangaCount = 0;
+        await row.getByRole("button", { name: "Rescan Sample Manga" }).click();
 
         await expect(row).toHaveText(
           "Sample Manga 0 books · SD card › Private Parent › Sample Manga",
@@ -893,6 +895,33 @@ test.describe(
         ]);
         expect(spinner.x).toBe(name.x);
         expect(words - (spinner.x + spinner.width)).toBe(SPINNER_TO_WORDS);
+      });
+
+      test("draws the counting indicator as an accent arc that stands still while the system removes animations", async ({
+        page,
+      }) => {
+        await page.goto("/settings/library");
+        const row = page.getByRole("listitem").filter({ hasText: "Counting…" });
+        const spinner = row.locator('[data-slot="spinner"]');
+        const accent = await tokenColour(page, "--color-native-progress-fill");
+        const turns = () =>
+          spinner.evaluate((element) =>
+            element
+              .getAnimations()
+              .filter((animation) => animation instanceof CSSAnimation)
+              .map((animation) => animation.animationName),
+          );
+
+        await expect(spinner.locator("[data-part=arc]")).toHaveCSS(
+          "stroke",
+          accent,
+        );
+        await expect(spinner.locator("[data-part=track]")).toHaveCount(0);
+        const moving = await turns();
+        await page.emulateMedia({ reducedMotion: "reduce" });
+        await expect.poll(turns).toEqual([]);
+
+        expect(moving).toEqual(["spin"]);
       });
 
       test("keeps the spinner beside the first line when the count and path wrap", async ({

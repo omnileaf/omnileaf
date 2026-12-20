@@ -3,13 +3,32 @@ import { SvelteSet } from "svelte/reactivity";
 
 import type { LibraryFolder } from "#lib/ipc/bindings.ts";
 
+import type { ScanId } from "./folder-scans.ts";
 import type { ReadFolders } from "./library-folders.svelte.ts";
 
 type FolderId = LibraryFolder["id"];
 
 export class FolderRemovals {
   readonly #pending = new SvelteSet<FolderId>();
+  readonly #pendingImports = new SvelteSet<ScanId>();
+  readonly #removedImports = new SvelteSet<ScanId>();
   readonly #onEnded = new Set<() => void>();
+
+  hasImport(scan: ScanId): boolean {
+    return this.#pendingImports.has(scan) || this.#removedImports.has(scan);
+  }
+
+  beginImport(scan: ScanId): void {
+    this.#pendingImports.add(scan);
+  }
+
+  endImport(scan: ScanId): void {
+    this.#pendingImports.delete(scan);
+  }
+
+  confirmImportRemoval(scan: ScanId): void {
+    this.#removedImports.add(scan);
+  }
 
   has(id: FolderId): boolean {
     return this.#pending.has(id);

@@ -24,7 +24,7 @@
   } = $props();
 
   const ANDROID_PHONE_CARD =
-    "android:max-medium:mx-lg android:max-medium:mbe-sm android:max-medium:gap-y-xs android:max-medium:[&>[data-icon]]:row-span-2";
+    "android:max-medium:mx-lg android:max-medium:mbe-sm";
 </script>
 
 <Alert

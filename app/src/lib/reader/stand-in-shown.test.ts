@@ -24,7 +24,7 @@ function place(): BookPlace {
   };
 }
 
-test("names an unsupported file's book, series and file by stand-ins, keeping the file's extension", () => {
+test("names an unsupported file's book, series and file by stand-ins, the file without its extension", () => {
   const shown = standInShown({
     kind: "unsupported",
     place: place(),
@@ -36,7 +36,10 @@ test("names an unsupported file's book, series and file by stand-ins, keeping th
   for (const name of REAL_NAMES) {
     expect(words).not.toContain(name);
   }
-  expect(shown.kind === "unsupported" && shown.file?.name).toMatch(/\.cbr$/);
+  expect(shown.kind === "unsupported" && shown.file).toEqual({
+    name: "File",
+    fileType: "cbr",
+  });
 });
 
 test("names an unreadable book's place by stand-ins", () => {

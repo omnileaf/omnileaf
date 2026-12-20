@@ -30,10 +30,12 @@ private fun Activity.showRecentsScreenshot(isShown: Boolean) {
     }
 }
 
-/** Android draws the recent apps card and its bar strips from the task description, else from the theme. */
+/** Android 12 copies the theme's background into the task description when the activity applies a style. */
 internal fun Activity.colourRecentsCard(
-    @ColorInt background: Int,
+    surface: PageSurface,
+    applyTheme: (Int) -> Unit,
 ) {
+    val background = surface.colour
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
         setTaskDescription(
             ActivityManager.TaskDescription
@@ -45,6 +47,7 @@ internal fun Activity.colourRecentsCard(
                 .build(),
         )
     } else {
+        applyTheme(surface.recentsStyle)
         colourRecentsCardBeforeTiramisu(background)
     }
 }

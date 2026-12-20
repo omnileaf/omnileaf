@@ -18,6 +18,7 @@
     BreadcrumbSeparator,
   } from "#lib/components/ui/breadcrumb/index.ts";
   import { Button } from "#lib/components/ui/button/index.ts";
+  import { ANDROID_HELD_HEADER_CONTROL } from "#lib/components/ui/button/looks.ts";
   import { Tooltip } from "#lib/components/ui/tooltip/index.ts";
   import type { Platform } from "#lib/ipc/bindings.ts";
   import { isPointer, usesCommandKey } from "#lib/page/platform.ts";
@@ -169,7 +170,11 @@
         aria-keyshortcuts={isWindows ? WINDOWS_BACK_KEYS : undefined}
         class={cn(
           chrome.spans
-            ? [readerButton(platform, chrome.width), "mx-xs text-foreground"]
+            ? [
+                readerButton(platform, chrome.width),
+                "mx-xs text-foreground",
+                platform === "android" && ANDROID_HELD_HEADER_CONTROL,
+              ]
             : readerBackLook(platform, chrome.width),
           floats && "text-native-on-top-bar",
           !isOnPhone &&

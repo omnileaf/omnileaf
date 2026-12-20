@@ -13,6 +13,7 @@ icu_locale_core.workspace = true
 icu_provider.workspace = true
 omnileaf-sync-proto.workspace = true
 rusqlite.workspace = true
+serde.workspace = true
 thiserror.workspace = true
 tokio = { workspace = true, features = ["sync"] }
 tracing.workspace = true
@@ -22,6 +23,7 @@ unicode-normalization.workspace = true
 omnileaf-formats.workspace = true
 omnileaf-testkit.workspace = true
 proptest.workspace = true
+rusqlite = { workspace = true, features = ["trace"] }
 tokio = { workspace = true, features = ["macros", "rt"] }
 
 [lints]

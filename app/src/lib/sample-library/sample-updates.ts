@@ -11,7 +11,13 @@ import type {
   WhatsNewNotice,
 } from "#lib/ipc/bindings.ts";
 
-export const UPDATE_KINDS = ["none", "available", "notify", "updated"] as const;
+export const UPDATE_KINDS = [
+  "none",
+  "available",
+  "notify",
+  "updated",
+  "store-updated",
+] as const;
 
 export type UpdateKind = (typeof UPDATE_KINDS)[number];
 
@@ -60,6 +66,10 @@ const NOTES: Record<UpdateKind, WhatsNew> = {
   available: { installed: FIRST_NOTES, earlier: [] },
   notify: { installed: FIRST_NOTES, earlier: [] },
   updated: { installed: NEWER_NOTES, earlier: [PATCH_NOTES, FIRST_NOTES] },
+  "store-updated": {
+    installed: NEWER_NOTES,
+    earlier: [PATCH_NOTES, FIRST_NOTES],
+  },
 };
 
 const INSTALLED_VERSIONS = {
@@ -67,6 +77,7 @@ const INSTALLED_VERSIONS = {
   available: FIRST_VERSION,
   notify: FIRST_VERSION,
   updated: NEWER_VERSION,
+  "store-updated": NEWER_VERSION,
 } as const satisfies Record<UpdateKind, string>;
 
 /** What a build that checks for updates answers, kept for as long as the page is open. */
@@ -86,7 +97,7 @@ export interface SampleUpdates {
 
 /** Only the installed notes a person has not read yet are offered as a sheet; a version already seen, or a build that was never updated, offers none. */
 function noticeFor(kind: UpdateKind, lastSeen: LastSeen): WhatsNewNotice {
-  if (kind !== "updated") {
+  if (INSTALLED_VERSIONS[kind] !== NEWER_VERSION) {
     return { kind: "nothing" };
   }
   switch (lastSeen.kind) {
@@ -109,16 +120,17 @@ export function sampleUpdates(kind: UpdateKind): SampleUpdates {
   const status = (): UpdateStatus => ({
     isAutomatic,
     release:
-      kind === "updated"
+      INSTALLED_VERSIONS[kind] === NEWER_VERSION
         ? { kind: "upToDate" }
         : { kind: "newer", ...NEWER, notice },
   });
   return {
     version: INSTALLED_VERSIONS[kind],
-    checks: kind !== "none",
+    checks: kind !== "none" && kind !== "store-updated",
     status,
     checked: () => ({
-      outcome: kind === "updated" ? "upToDate" : "available",
+      outcome:
+        INSTALLED_VERSIONS[kind] === NEWER_VERSION ? "upToDate" : "available",
       status: status(),
     }),
     setAutomatic: (isOn) => {

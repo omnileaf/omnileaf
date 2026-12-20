@@ -25,17 +25,20 @@ macro_rules! insert_book {
 }
 
 macro_rules! in_its_only_file {
-    () => {
-        "(
+    ($filter:literal) => {
+        concat!(
+            "(
             NOT EXISTS (
                 SELECT 1 FROM book_file
-                WHERE book_id = ?1 AND (root_id, location) IS NOT (:file_root, :file_location)
-            )
+                WHERE book_id = ?1 AND (root_id, location) IS NOT (:file_root, :file_location)",
+            $filter,
+            ")
             OR EXISTS (
                 SELECT 1 FROM series AS kept
                 WHERE kept.local_id = book.series_local_id AND kept.title_source IS NULL
             )
         )"
+        )
     };
 }
 
@@ -79,9 +82,15 @@ macro_rules! move_book {
 
 const ADD_BOOK: &str = insert_book!("");
 const ADD_OR_RELABEL_BOOK: &str = add_or_relabel_book!("TRUE");
-const ADD_OR_RELABEL_BOOK_IN_ITS_ONLY_FILE: &str = add_or_relabel_book!(in_its_only_file!());
+const ADD_OR_RELABEL_BOOK_IN_ITS_ONLY_FILE: &str = add_or_relabel_book!(in_its_only_file!(""));
+const ADD_OR_RELABEL_BOOK_IN_VERIFIED_FILE: &str = add_or_relabel_book!(in_its_only_file!(
+    " AND (root_id != :file_root OR rename_eligible = 1)"
+));
 const MOVE_BOOK: &str = move_book!("TRUE");
-const MOVE_BOOK_IN_ITS_ONLY_FILE: &str = move_book!(in_its_only_file!());
+const MOVE_BOOK_IN_ITS_ONLY_FILE: &str = move_book!(in_its_only_file!(""));
+const MOVE_BOOK_IN_VERIFIED_FILE: &str = move_book!(in_its_only_file!(
+    " AND (root_id != :file_root OR rename_eligible = 1)"
+));
 const FILE_ROOT: &str = ":file_root";
 const FILE_LOCATION: &str = ":file_location";
 const BOOKS_OF_SERIES: &str = "SELECT id FROM book
@@ -99,6 +108,7 @@ const REMOVE_BOOK_WITHOUT_FILES: &str = "DELETE FROM book
 #[derive(Clone, Copy)]
 pub(crate) enum Filing {
     FollowingItsOnlyFile,
+    IgnoringUnverifiedFilesInRoot,
     WhereFoundNow,
 }
 
@@ -144,6 +154,10 @@ impl<'t> BookFiler<'t> {
                 ADD_OR_RELABEL_BOOK_IN_ITS_ONLY_FILE,
                 MOVE_BOOK_IN_ITS_ONLY_FILE,
             ),
+            Filing::IgnoringUnverifiedFilesInRoot => (
+                ADD_OR_RELABEL_BOOK_IN_VERIFIED_FILE,
+                MOVE_BOOK_IN_VERIFIED_FILE,
+            ),
             Filing::WhereFoundNow => (ADD_OR_RELABEL_BOOK, MOVE_BOOK),
         };
         Ok(Self {
@@ -156,14 +170,19 @@ impl<'t> BookFiler<'t> {
         })
     }
 
-    pub(crate) fn file(&mut self, book: &NewBook, file: &BookFile) -> Result<(), Error> {
+    pub(crate) fn file(
+        &mut self,
+        id: BookId,
+        book: &NewBook,
+        file: &BookFile,
+    ) -> Result<(), Error> {
         let file = match self.filing {
-            Filing::FollowingItsOnlyFile => Some(file),
+            Filing::FollowingItsOnlyFile | Filing::IgnoringUnverifiedFilesInRoot => Some(file),
             Filing::WhereFoundNow => None,
         };
-        let is_added = run(&mut self.add, book_columns(book), file)? > 0;
+        let is_added = run(&mut self.add, book_columns(id, book), file)? > 0;
         let book_key = [
-            Value::from(book.id().as_bytes().to_vec()),
+            Value::from(id.as_bytes().to_vec()),
             Value::from(book.series.as_bytes().to_vec()),
         ];
         let is_moved = run(&mut self.move_to_series, book_key, file)? > 0;
@@ -177,7 +196,7 @@ impl<'t> BookFiler<'t> {
         }
         if let Some(name_language) = &book.name_language {
             self.fill_name_language
-                .execute((book.id().as_bytes(), name_language))?;
+                .execute((id.as_bytes(), name_language))?;
         }
         Ok(())
     }
@@ -232,7 +251,7 @@ pub(crate) fn series_of_book(
 }
 
 fn insert(statement: &mut Statement<'_>, book: &NewBook) -> Result<usize, Error> {
-    Ok(statement.execute(params_from_iter(book_columns(book)))?)
+    Ok(statement.execute(params_from_iter(book_columns(book.id(), book)))?)
 }
 
 fn run(
@@ -250,12 +269,12 @@ fn run(
     Ok(statement.raw_execute()?)
 }
 
-fn book_columns(book: &NewBook) -> [Value; 15] {
+fn book_columns(id: BookId, book: &NewBook) -> [Value; 15] {
     let numbering = book.numbering.as_ref();
     let number = numbering.and_then(Numbering::number);
     let volume = numbering.and_then(Numbering::volume);
     [
-        Value::from(book.id().as_bytes().to_vec()),
+        Value::from(id.as_bytes().to_vec()),
         Value::from(book.series.as_bytes().to_vec()),
         Value::from(book.title.clone()),
         Value::from(reading_order_key(numbering, &book.title)),
@@ -316,7 +335,7 @@ mod tests {
         };
 
         let outcome = BookFiler::new(&transaction, Filing::FollowingItsOnlyFile)
-            .and_then(|mut filer| filer.file(&book, &file));
+            .and_then(|mut filer| filer.file(book.id(), &book, &file));
 
         assert!(matches!(outcome, Err(Error::UnknownSeries { id }) if id == book.series));
     }

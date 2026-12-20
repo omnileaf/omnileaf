@@ -2,14 +2,7 @@ import type { Locator, Page } from "@playwright/test";
 
 import type { Platform } from "../../src/lib/ipc/bindings.ts";
 
-import {
-  boxOf,
-  expect,
-  LARGEST_TEXT_SCALE,
-  setTextScale,
-  test,
-  tokenColour,
-} from "./fixtures.ts";
+import { boxOf, expect, test, tokenColour } from "./fixtures.ts";
 import {
   FakeShelf,
   SERIES_FOLDER,
@@ -18,7 +11,8 @@ import {
 } from "./series-shelf.ts";
 
 const TABLET = { width: 820, height: 1180 };
-const NARROWEST_WINDOW = { width: 200, height: 568 };
+const ANDROID_PAGE_INSET = 16;
+const ANDROID_ACTION_GAP = 8;
 const TOOLTIP_UNDER_THE_BAR = 0;
 
 type PhonePlatform = Extract<Platform, "ios" | "android">;
@@ -55,10 +49,6 @@ async function openSeries(page: Page): Promise<void> {
 
 function back(page: Page): Locator {
   return page.getByRole("link", { name: "Back to the library" });
-}
-
-function readingState(page: Page): Locator {
-  return page.getByRole("button", { name: "Reading state: Reading" });
 }
 
 function markRead(page: Page): Locator {
@@ -171,17 +161,16 @@ test.describe(
       }
 
       await openSeries(page);
-      const state = await boxOf(readingState(page));
       const mark = await boxOf(markRead(page));
       const tag = await boxOf(tags(page));
 
-      expect(state.height).toBeCloseTo(BUTTON_HEIGHT[platform], 0);
+      expect(tag.height).toBeCloseTo(BUTTON_HEIGHT[platform], 0);
       expect(mark.height).toBeCloseTo(BUTTON_HEIGHT[platform], 0);
       expect(mark.width).toBeCloseTo(mark.height, 0);
       expect(tag.width).toBeCloseTo(tag.height, 0);
     });
 
-    test("centres the actions on an iPhone and stretches the reading state on Android", async ({
+    test("centres Tags and Mark read on an iPhone and starts them at the page's edge, 8 apart, on Android", async ({
       page,
       platform,
     }) => {
@@ -191,18 +180,16 @@ test.describe(
       }
 
       await openSeries(page);
-      const state = await boxOf(readingState(page));
+      const tag = await boxOf(tags(page));
       const mark = await boxOf(markRead(page));
       const pageWidth = page.viewportSize()?.width ?? 0;
 
       if (platform === "ios") {
-        expect((state.x + mark.x + mark.width) / 2).toBeCloseTo(
-          pageWidth / 2,
-          0,
-        );
+        expect((tag.x + mark.x + mark.width) / 2).toBeCloseTo(pageWidth / 2, 0);
         await expect(markRead(page)).toHaveCSS("border-top-width", "0px");
       } else {
-        expect(state.width).toBeGreaterThan(pageWidth / 2);
+        expect(tag.x).toBeCloseTo(ANDROID_PAGE_INSET, 0);
+        expect(mark.x - (tag.x + tag.width)).toBeCloseTo(ANDROID_ACTION_GAP, 0);
         expect(
           await markRead(page).evaluate(
             (element) => getComputedStyle(element).boxShadow,
@@ -224,9 +211,13 @@ test.describe(
       await page.setViewportSize(TABLET);
 
       await openSeries(page);
-      const state = await boxOf(readingState(page));
+      const mark = await boxOf(
+        page
+          .getByRole("region", { name: "About this series" })
+          .getByRole("button", { name: /^Mark (.+ )?read$/ }),
+      );
 
-      expect(state.height).toBeGreaterThan(BUTTON_HEIGHT[platform]);
+      expect(mark.height).toBeGreaterThan(BUTTON_HEIGHT[platform]);
     });
 
     test("opens the details from a row with a chevron", async ({
@@ -278,31 +269,6 @@ test.describe(
       ).toBeLessThan(0);
     });
 
-    test("truncates a long reading state inside the narrowest window at the largest text", async ({
-      page,
-      platform,
-    }) => {
-      if (platform !== "ios" && platform !== "android") {
-        test.skip();
-        return;
-      }
-      await page.addInitScript(() => {
-        window.localStorage.setItem("omnileaf.language", "en-XA");
-      });
-      await page.setViewportSize(NARROWEST_WINDOW);
-      await setTextScale(page, LARGEST_TEXT_SCALE);
-
-      await openSeries(page);
-      const state = page
-        .getByRole("region", { name: /⟦/ })
-        .first()
-        .getByRole("button", { name: /^⟦Ŕéáðíñĝ šţáţé/ });
-      const box = await boxOf(state);
-
-      expect(box.x).toBeGreaterThanOrEqual(0);
-      expect(box.x + box.width).toBeLessThanOrEqual(NARROWEST_WINDOW.width);
-    });
-
     test("keeps today's details button on a tablet", async ({
       page,
       platform,
@@ -338,7 +304,7 @@ test.describe(
       expect(start.y).toBeGreaterThan(cover.y + cover.height);
     });
 
-    test("puts Continue straight under the name block on an Android phone, before the reading state", async ({
+    test("puts Continue straight under the name block on an Android phone, before Tags", async ({
       page,
       platform,
     }) => {
@@ -354,10 +320,10 @@ test.describe(
           .getByRole("img", { name: /^Cover of/ }),
       );
       const card = await boxOf(continueCard(page));
-      const state = await boxOf(readingState(page));
+      const tag = await boxOf(tags(page));
 
       expect(card.y - (cover.y + cover.height)).toBeCloseTo(16, 0);
-      expect(state.y - (card.y + card.height)).toBeCloseTo(24, 0);
+      expect(tag.y - (card.y + card.height)).toBeCloseTo(24, 0);
     });
 
     test("keeps an Android tablet's series top as it was: Continue outside the name block and the linked folder alone", async ({

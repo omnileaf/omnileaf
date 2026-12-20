@@ -176,6 +176,7 @@
       }
     }
   ],
+  "missing_folder_body_uncounted": "⟦Íţš ƒöļðéŕ öŕ ðŕíṽé ɱáý ƀé ðíšçöññéçţéð. Ýöûŕ ŕéáðíñĝ þŕöĝŕéšš íš šáƒé.·····························⟧",
   "missing_drive_title": "⟦Ţĥé ðŕíṽé ŵíţĥ {name} íšñ’ţ çöññéçţéð···············⟧",
   "missing_drive_body": [
     {
@@ -192,6 +193,7 @@
       }
     }
   ],
+  "missing_drive_body_uncounted": "⟦Çöññéçţ íţ ţö šéé íţš šéŕíéš áĝáíñ. Ýöûŕ ŕéáðíñĝ þŕöĝŕéšš íš šáƒé.···························⟧",
   "missing_access_title": "⟦Öɱñíļéáƒ çáñ’ţ öþéñ {name}···········⟧",
   "missing_access_body": "⟦Áñðŕöíð ţööķ áŵáý áççéšš ţö ţĥíš ƒöļðéŕ. Ýöûŕ ŕéáðíñĝ þŕöĝŕéšš íš šáƒé.·····························⟧",
   "missing_sign_in_title": "⟦Šíĝñ íñ ţö šéé {name}·········⟧",
@@ -213,6 +215,7 @@
       }
     }
   ],
+  "missing_shown_body_uncounted": "⟦Íţš šéŕíéš çáñ’ţ ƀé öþéñéð ûñţíļ íţ’š ƀáçķ. Ýöûŕ ŕéáðíñĝ þŕöĝŕéšš íš šáƒé.······························⟧",
   "missing_hide_again": "⟦Ĥíðé ţĥéɱ áĝáíñ······⟧",
   "missing_show_anyway": "⟦Šĥöŵ ţĥéɱ áñýŵáý·······⟧",
   "missing_find_folder": "⟦Ƒíñð ţĥé ƒöļðéŕ······⟧",
@@ -699,6 +702,8 @@
     }
   ],
   "library_folder_no_books": "⟦Ƒöûñð ñö ƀööķš íñ {name}.··········⟧",
+  "library_import_removed_files_stay": "⟦Ţĥé ƒíļéš šţáý ŵĥéŕé ţĥéý áŕé.············⟧",
+  "library_folder_waiting_to_count": "⟦Ŵáíţíñĝ ţö çöûñţ·······⟧",
   "library_folder_counting": "⟦Çöûñţíñĝ…····⟧",
   "library_folder_counting_so_far": [
     {
@@ -1015,6 +1020,28 @@
   "report_log_empty": "⟦Ñöţĥíñĝ ļöĝĝéð ýéţ········⟧",
   "report_log_show": "⟦Šĥöŵ··⟧",
   "report_log_hide": "⟦Ĥíðé··⟧",
+  "report_screenshot": "⟦Šçŕééñšĥöţ····⟧",
+  "report_screenshot_add": "⟦Áðð á šçŕééñšĥöţ·······⟧",
+  "report_screenshot_local": "⟦Íñçļûðéð íñ ţĥé šáṽéð ƒíļé öñļý·············⟧",
+  "report_screenshot_taken": "⟦Ţáķéñ íñ Šçŕééñšĥöţ ɱöðé··········⟧",
+  "report_screenshot_retake": "⟦Ţáķé áñöţĥéŕ·····⟧",
+  "report_screenshot_taking": "⟦Ţáķíñĝ á šçŕééñšĥöţ········⟧",
+  "report_screenshot_include": "⟦Íñçļûðé ţĥé šçŕééñšĥöţ·········⟧",
+  "report_screenshot_check": "⟦Çĥéçķ šçŕééñšĥöţ·······⟧",
+  "report_screenshot_preview": "⟦Þŕéṽíéŵ šçŕééñšĥöţ········⟧",
+  "report_screenshot_use": "⟦Ûšé šçŕééñšĥöţ······⟧",
+  "report_screenshot_cancel": "⟦Çáñçéļ···⟧",
+  "report_screenshot_done": "⟦Ðöñé··⟧",
+  "report_screenshot_failed": "⟦Çöûļðñ’ţ ţáķé á šçŕééñšĥöţ. Ţŕý áĝáíñ.················⟧",
+  "report_screenshot_go": "⟦Ĝö ţö ţĥé šçŕééñ ţĥáţ šĥöŵš ţĥé þŕöƀļéɱ, ţĥéñ ţáþ Çáþţûŕé.························⟧",
+  "report_capture": "⟦Çáþţûŕé···⟧",
+  "report_capture_controls": "⟦Šçŕééñšĥöţ ƒöŕ ţĥé ŕéþöŕţ··········⟧",
+  "report_capture_editing": "⟦Ţĥíš šçŕééñ çáñ’ţ ƀé çáþţûŕéð ŵĥíļé ýöû’ŕé éðíţíñĝ.·····················⟧",
+  "report_capture_overlay": "⟦Çļöšé ŵĥáţ’š öþéñ, ţĥéñ ţáþ Çáþţûŕé.···············⟧",
+  "report_capture_changing": "⟦Ţĥé šçŕééñ ŵáš šţíļļ çĥáñĝíñĝ. Ţŕý áĝáíñ.·················⟧",
+  "report_capture_unnumbered": "⟦Šçŕééñšĥöţ ɱöðé çöûļðñ’ţ ĥíðé éṽéŕý ñáɱé. Ţŕý áĝáíñ.·····················⟧",
+  "report_capture_unavailable": "⟦Á šçŕééñšĥöţ íšñ’ţ áṽáíļáƀļé ŕíĝĥţ ñöŵ. Ýöû çáñ šţíļļ šáṽé ţĥé ŕéþöŕţ.····························⟧",
+  "report_capture_started": "⟦Ĝö ţö ţĥé šçŕééñ ţĥáţ šĥöŵš ţĥé þŕöƀļéɱ, ţĥéñ ţáþ Çáþţûŕé. Çáñçéļ ĝöéš ƀáçķ ţö ţĥé ŕéþöŕţ.····································⟧",
   "report_failed": "⟦Çöûļðñ’ţ þûţ ţĥé ŕéþöŕţ ţöĝéţĥéŕ.··············⟧",
   "report_try_again": "⟦Ţŕý áĝáíñ····⟧",
   "report_reply_email": "⟦Éɱáíļ ƒöŕ á ŕéþļý (öþţíöñáļ)············⟧",
@@ -1173,7 +1200,7 @@
   "library_remove_folder_cancel": "⟦Çáñçéļ···⟧",
   "library_remove_folder_failed": "⟦Çöûļðñ’ţ ŕéɱöṽé {name}. Ţŕý áĝáíñ.··············⟧",
   "library_folder_removed": "⟦{name} ŕéɱöṽéð······⟧",
-  "library_folder_removed_files_stay": "⟦Íţš ƒíļéš šţáý ŵĥéŕé ţĥéý áŕé.············⟧",
+  "library_folder_removed_files_stay": "⟦Íţš ƀööķš ļéƒţ ýöûŕ ļíƀŕáŕý. Íţš ƒíļéš šţáý ŵĥéŕé ţĥéý áŕé.························⟧",
   "library_folders_removed": "⟦{count} ŕéɱöṽéð······⟧",
   "library_folders_none": "⟦Ñö ƒöļðéŕš ļíñķéð. Áðð öñé ţö ƒíļļ ýöûŕ ļíƀŕáŕý.····················⟧",
   "library_folders_removed_files_stay": "⟦{names}. Ţĥéíŕ ƒíļéš šţáý ŵĥéŕé ţĥéý áŕé.·················⟧",
@@ -1263,6 +1290,9 @@
   ],
   "library_found_empty_title": "⟦{name} ļööķš éɱþţý········⟧",
   "library_found_empty_body": "⟦Íţš ƀööķš šţáý íñ ýöûŕ ļíƀŕáŕý íñ çášé íţš ðŕíṽé íšñ’ţ çöññéçţéð. Íƒ ýöû éɱþţíéð íţ, ŕéɱöṽé ţĥéɱ.·······································⟧",
+  "library_found_empty_body_hidden": "⟦Íţš šéŕíéš áŕé ĥíððéñ ûñţíļ íţš ƀööķš áŕé ƀáçķ. Íţ ɱáý ĥáṽé ɱöṽéð, öŕ íţš ðŕíṽé íšñ’ţ çöññéçţéð.·······································⟧",
+  "library_show_folder_label": "⟦{action}, {name}·······⟧",
+  "library_show_folder_failed": "⟦Çöûļðñ’ţ öþéñ {name}. Íţ ɱáý ĥáṽé ɱöṽéð, öŕ íţš ðŕíṽé íšñ’ţ çöññéçţéð.····························⟧",
   "library_remove_books_title": "⟦Ŕéɱöṽé íţš ƀööķš?·······⟧",
   "library_remove_books_detail": [
     {
@@ -1553,6 +1583,12 @@
   "stand_in_file": "⟦Ƒíļé {number}······⟧",
   "stand_in_category": "⟦Çáţéĝöŕý {number}·······⟧",
   "stand_in_server": "⟦Šéŕṽéŕ {number}······⟧",
+  "stand_in_unnumbered_writer": "⟦Ŵŕíţéŕ···⟧",
+  "stand_in_unnumbered_tag": "⟦Ţáĝ··⟧",
+  "stand_in_unnumbered_folder": "⟦Ƒöļðéŕ···⟧",
+  "stand_in_unnumbered_file": "⟦Ƒíļé··⟧",
+  "stand_in_unnumbered_category": "⟦Çáţéĝöŕý····⟧",
+  "stand_in_unnumbered_server": "⟦Šéŕṽéŕ···⟧",
   "notice_dismiss": "⟦Ðíšɱíšš···⟧",
   "notice_region": "⟦Ñöţíƒíçáţíöñš······⟧",
   "notice_title_and_body": "⟦{title}. {body}······⟧",
@@ -1725,12 +1761,54 @@
       }
     }
   ],
+  "search_chapters_heading_at_least": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural",
+        "local formattedCount = count: number"
+      ],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "⟦Çĥáþţéŕ ţíţļéš · {formattedCount}+··············⟧",
+        "countPlural=other": "⟦Çĥáþţéŕ ţíţļéš · {formattedCount}+··············⟧"
+      }
+    }
+  ],
   "search_show_all": "⟦Šĥöŵ áļļ····⟧",
   "search_series_heading": "⟦Šéŕíéš áñð ƀööķš · {count}···········⟧",
   "search_scope": "⟦Šéáŕçĥ íñ····⟧",
   "search_scope_manga": "⟦Ṁáñĝá··⟧",
   "search_scope_books": "⟦Ɓööķš··⟧",
   "search_matched_title": "⟦Ţíţļé··⟧",
+  "search_matched_in": "⟦{field}: {words}·······⟧",
+  "search_matched_tag": "⟦Ţáĝ··⟧",
+  "search_matched_writer": "⟦Ŵŕíţéŕ···⟧",
+  "search_matched_penciller": "⟦Þéñçíļļéŕ····⟧",
+  "search_matched_inker": "⟦Íñķéŕ··⟧",
+  "search_matched_colourist": "⟦Çöļöûŕíšţ····⟧",
+  "search_matched_letterer": "⟦Ļéţţéŕéŕ····⟧",
+  "search_matched_cover_artist": "⟦Çöṽéŕ áŕţíšţ·····⟧",
+  "search_matched_editor": "⟦Éðíţöŕ···⟧",
+  "search_matched_translator": "⟦Ţŕáñšļáţöŕ····⟧",
+  "search_matched_creator": "⟦Çŕéáţöŕ···⟧",
+  "search_matched_fields": "⟦{first} · {second}········⟧",
+  "search_count_and_place": "⟦{count} · {place}·······⟧",
+  "search_reading_place": [
+    {
+      "declarations": [
+        "input book",
+        "input page",
+        "local formattedPage = page: number"
+      ],
+      "match": {
+        "*": "⟦{book}, þáĝé {formattedPage}············⟧"
+      }
+    }
+  ],
+  "search_chapter_in_book": "⟦{series} · {book}·······⟧",
+  "search_result_name": "⟦{title}, {matched}, {count}···········⟧",
+  "search_result_name_unmatched": "⟦{title}, {count}·······⟧",
   "search_results": "⟦Šéŕíéš ƒöûñð·····⟧",
   "search_found": [
     {
@@ -1743,6 +1821,34 @@
       "match": {
         "countPlural=one": "⟦{formattedCount} šéŕíéš ƒöûñð············⟧",
         "countPlural=other": "⟦{formattedCount} šéŕíéš ƒöûñð············⟧"
+      }
+    }
+  ],
+  "search_chapters_found": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural",
+        "local formattedCount = count: number"
+      ],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "⟦{formattedCount} çĥáþţéŕ ţíţļé ƒöûñð···············⟧",
+        "countPlural=other": "⟦{formattedCount} çĥáþţéŕ ţíţļéš ƒöûñð···············⟧"
+      }
+    }
+  ],
+  "search_chapters_found_at_least": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural",
+        "local formattedCount = count: number"
+      ],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "⟦Áţ ļéášţ {formattedCount} çĥáþţéŕ ţíţļé ƒöûñð··················⟧",
+        "countPlural=other": "⟦Áţ ļéášţ {formattedCount} çĥáþţéŕ ţíţļéš ƒöûñð···················⟧"
       }
     }
   ],
@@ -2597,11 +2703,6 @@
   "edit_details_save_failed": "⟦Çöûļðñ’ţ šáṽé ţĥé ðéţáíļš. Ţŕý áĝáíñ.···············⟧",
   "edit_details_open_failed": "⟦Çöûļðñ’ţ öþéñ ţĥé ðéţáíļš. Ţŕý áĝáíñ.···············⟧",
   "series_show_the_folder": "⟦Šĥöŵ ţĥé ƒöļðéŕ······⟧",
-  "series_reading_state": "⟦Ŕéáðíñĝ šţáţé: {state}·········⟧",
-  "series_reading_state_trackers": "⟦Çöɱíñĝ ŵíţĥ Ţŕáçķéŕš········⟧",
-  "series_state_unread": "⟦Ûñŕéáð···⟧",
-  "series_state_reading": "⟦Ŕéáðíñĝ···⟧",
-  "series_state_read": "⟦Ŕéáð··⟧",
   "series_tags_for": "⟦Ţáĝš ƒöŕ {title}·······⟧",
   "series_mark_series_read": "⟦Ṁáŕķ {title} ŕéáð·······⟧",
   "series_mark_series_unread": "⟦Ṁáŕķ {title} ûñŕéáð········⟧",
@@ -2988,7 +3089,6 @@
   "reader_volume_keys": "⟦Ṽöļûɱé ķéýš ţûŕñ þáĝéš·········⟧",
   "reader_volume_keys_help": "⟦Öñļý íñ ţĥé ŕéáðéŕ; éṽéŕýŵĥéŕé éļšé ţĥéý çĥáñĝé ţĥé ṽöļûɱé.························⟧",
   "reader_actions": "⟦Ŕéáðéŕ áçţíöñš······⟧",
-  "reader_more": "⟦Ṁöŕé··⟧",
   "reader_mark_read": "⟦Ṁáŕķ ŕéáð····⟧",
   "reader_start_over": "⟦Šţáŕţ öṽéŕ····⟧",
   "reader_show_file": "⟦Šĥöŵ ţĥé ƒíļé······⟧",
@@ -3179,6 +3279,7 @@
       }
     }
   ],
+  "attention_hidden_uncounted": "⟦Ĥíððéñ ûñţíļ íţ’š ƀáçķ·········⟧",
   "attention_shown_series": [
     {
       "declarations": [
@@ -3193,6 +3294,7 @@
       }
     }
   ],
+  "attention_shown_uncounted": "⟦Çáñ’ţ ƀé öþéñéð ûñţíļ íţ’š ƀáçķ·············⟧",
   "attention_find": "⟦Ƒíñð íţ···⟧",
   "attention_close": "⟦Çļöšé··⟧",
   "attention_count_label": [

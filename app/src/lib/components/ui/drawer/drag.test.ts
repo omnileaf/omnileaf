@@ -1,6 +1,7 @@
 import { expect, test } from "vitest";
 
 import {
+  A_THIRD,
   backdropOpacity,
   dragStartFrom,
   isDismissed,
@@ -80,4 +81,28 @@ test("springs back when let go raised, however quickly", () => {
   expect(
     isDismissed({ offset: -10, sheetHeight: SHEET_HEIGHT, elapsedMs: 5 }),
   ).toBe(false);
+});
+
+test("closes a sheet asked to close past a third only once let go past it", () => {
+  expect(
+    isDismissed(
+      { offset: 133, sheetHeight: SHEET_HEIGHT, elapsedMs: 1000 },
+      A_THIRD,
+    ),
+  ).toBe(false);
+  expect(
+    isDismissed(
+      { offset: 134, sheetHeight: SHEET_HEIGHT, elapsedMs: 1000 },
+      A_THIRD,
+    ),
+  ).toBe(true);
+});
+
+test("still closes a sheet asked to close past a third on a quick flick down", () => {
+  expect(
+    isDismissed(
+      { offset: 40, sheetHeight: SHEET_HEIGHT, elapsedMs: 80 },
+      A_THIRD,
+    ),
+  ).toBe(true);
 });

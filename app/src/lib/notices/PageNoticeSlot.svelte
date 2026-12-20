@@ -2,4 +2,4 @@
   import { holdsPageNotices } from "./page-notice-slot.svelte";
 </script>
 
-<div {@attach holdsPageNotices} class="contents"></div>
+<div data-page-notice-slot {@attach holdsPageNotices} class="contents"></div>

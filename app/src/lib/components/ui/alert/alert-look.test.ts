@@ -9,6 +9,7 @@ import { resolvedColour } from "../../../../../tests/components/resolved-colour"
 import type { Platform } from "#lib/ipc/bindings.ts";
 
 import AlertHarness from "./AlertHarness.svelte";
+import TitleAndWordsAlert from "./TitleAndWordsAlert.svelte";
 import type { AlertTone } from "./tones.ts";
 
 const ICON_SIZE = 16;
@@ -154,5 +155,81 @@ test.each([
     expect(await warningIconColour(platform, screen, "dark")).toBe(
       resolvedColour("--color-on-warning", "color"),
     );
+  },
+);
+
+function partsOf(alert: HTMLElement): {
+  title: DOMRect;
+  words: DOMRect;
+  card: DOMRect;
+} {
+  const part = (slot: string): DOMRect => {
+    const element = alert.querySelector(`[data-slot=${slot}]`);
+    if (element === null) {
+      throw new Error(`the alert has no ${slot}`);
+    }
+    return element.getBoundingClientRect();
+  };
+  return {
+    title: part("alert-title"),
+    words: part("alert-description"),
+    card: alert.getBoundingClientRect(),
+  };
+}
+
+async function titleRowOn(
+  platform: Platform,
+  screen: { readonly width: number; readonly height: number },
+): Promise<{ title: number; words: number }> {
+  await page.viewport(screen.width, screen.height);
+  const { alert } = await showAlert(platform, "warning", false);
+  const { title, words, card } = partsOf(alert);
+  return {
+    title: title.top - card.top,
+    words: words.top - title.bottom,
+  };
+}
+
+test("sets an Android phone alert's title on its own 20px line, its words 4px under it", async () => {
+  await page.viewport(PHONE.width, PHONE.height);
+  const { alert } = await showAlert("android", "warning", false);
+  const { title, words, card } = partsOf(alert);
+
+  expect({
+    title: [title.top - card.top, title.height],
+    words: words.top - title.bottom,
+  }).toEqual({ title: [16, 20], words: 4 });
+});
+
+test("ends an Android phone alert of a title and words 20px under its words, as the designs' alert does", async () => {
+  await page.viewport(PHONE.width, PHONE.height);
+  document.documentElement.dataset.platform = "android";
+  await render(TitleAndWordsAlert, {});
+  const alert =
+    document.querySelector<HTMLElement>("[data-slot=alert]") ?? document.body;
+  const { words, card } = partsOf(alert);
+
+  expect(card.bottom - words.bottom).toBe(20);
+});
+
+test.each([
+  ["an Android tablet", "android", TABLET, { title: 16, words: 2 }],
+  ["an iPhone", "ios", PHONE, { title: 13, words: 2 }],
+  [
+    "a Linux desktop",
+    "linux",
+    { width: 1280, height: 800 },
+    { title: 13, words: 2 },
+  ],
+  [
+    "a Windows desktop",
+    "windows",
+    { width: 1280, height: 800 },
+    { title: 15, words: 2 },
+  ],
+] as const)(
+  "keeps an alert's title row where it sits on %s",
+  async (_name, platform, screen, expected) => {
+    expect(await titleRowOn(platform, screen)).toEqual(expected);
   },
 );

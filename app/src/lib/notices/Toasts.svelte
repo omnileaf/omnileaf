@@ -13,6 +13,7 @@
   import { NoticeRegion } from "./notice-region.svelte";
   import { MARKS_NOTICE_REGION, TAKES_TAPS_ABOVE_MODALS } from "./notice-taps";
   import type { Notices } from "./notices";
+  import { untilToastsGone } from "./toast-exit";
   import {
     DOCKED_BAR_TOAST_ROOM,
     NAVIGATION_TOAST_ROOM,
@@ -92,15 +93,31 @@
   const position: ToasterProps["position"] = $derived(
     isBannerFromTop ? "top-center" : (`bottom-${endSide}` as const),
   );
-  const swipeDirections: ToasterProps["swipeDirections"] = $derived(
-    isWide.current ? [endSide] : [PHONE_EDGE[platform]],
-  );
+  const swipeDirections: ToasterProps["swipeDirections"] = $derived.by(() => {
+    if (isWide.current) {
+      return [endSide];
+    }
+    return platform === "android"
+      ? ["bottom", "left", "right"]
+      : [PHONE_EDGE[platform]];
+  });
 
   setSnackbarRoom(() =>
     reservesSnackbarRoom ? notices.snackbarRoom : undefined,
   );
 
-  const region = new NoticeRegion(untrack(() => notices));
+  const region = new NoticeRegion(
+    untrack(() => notices),
+    () => platform === "android" && !isWide.current,
+  );
+
+  $effect(() =>
+    notices.waitForExits(() =>
+      platform === "android" && !isWide.current
+        ? untilToastsGone(region.element)
+        : undefined,
+    ),
+  );
 </script>
 
 <svelte:window
@@ -111,6 +128,8 @@
     run: region.undoFromKeyboard,
   })}
   onpointerdown={region.forgetTapElsewhere}
+  onpointerup={region.noteLift}
+  onpointercancel={region.noteLift}
 />
 
 {#if platform === "windows"}
@@ -124,6 +143,8 @@
     onfocusout={region.noteFocusLeaving}
     onclickcapture={region.returnFocusFromButton}
     onpointerdown={region.noteTap}
+    onpointerupcapture={region.holdShortSwipe}
+    onpointercancel={region.forgetPress}
     onpointerenter={region.notePointerEntering}
     onpointerleave={region.notePointerLeaving}
   >

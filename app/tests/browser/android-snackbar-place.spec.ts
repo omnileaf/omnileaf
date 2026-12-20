@@ -11,6 +11,7 @@ import {
   viewportOf,
 } from "./fixtures.ts";
 import { sampleSeries } from "./series-catalog.ts";
+import { foundByTitle } from "./found-series.ts";
 
 const GAP = 16;
 const GESTURE_INSET = "24px";
@@ -29,7 +30,7 @@ test.use({
     ...DEFAULT_BACKEND,
     libraryTags: () => [{ name: "Letters", seriesCount: 1 }],
     librarySeries: () => ({ series: CATALOG, next: null }),
-    librarySearch: () => ({ series: CATALOG, next: null }),
+    librarySearch: () => ({ series: foundByTitle(CATALOG), next: null }),
     librarySearchCount: () => CATALOG.length,
     librarySearchChapters: () => ({ hits: [], next: null, count: 0 }),
   },
@@ -83,10 +84,10 @@ test.describe(
         await giveTheScreenAGestureInset(page);
         await page
           .getByRole("main")
-          .getByRole("combobox", { name: "Search your library" })
+          .getByRole("searchbox", { name: "Search your library" })
           .fill("harbour");
         await page
-          .getByRole("option", { name: new RegExp(AWAY_TITLE) })
+          .getByRole("button", { name: new RegExp(`^${AWAY_TITLE}`) })
           .click();
         const card = snackbar(page, `${AWAY_TITLE} isn’t connected`);
         await expect(card).toBeVisible();

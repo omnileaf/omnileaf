@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { leavingTheApp } from "#lib/page/own-excursions.ts";
   import { TriangleAlert } from "@lucide/svelte";
   import { onMount } from "svelte";
 
@@ -54,6 +55,7 @@
   import { getNotices } from "#lib/notices/notices.ts";
   import Toasts from "#lib/notices/Toasts.svelte";
   import { getScreenshotMode } from "#lib/screenshot-mode/screenshot-mode.svelte.ts";
+  import { standInNumbers } from "#lib/screenshot-mode/stand-in-numbers.ts";
   import { m } from "#lib/paraglide/messages.js";
 
   import type { PageProps } from "./$types";
@@ -82,7 +84,7 @@
   const folders = new LibraryFolders(
     commands.libraryFolders,
     commands.removeLibraryFolder,
-    commands.libraryFolderBookCount,
+    commands.libraryFolderVisibleBookCount,
   );
 
   const pickerQuestion = new PickerQuestion(
@@ -101,7 +103,7 @@
   );
   const homeChange = new HomeFolderChange(
     {
-      choose: commands.chooseHomeFolder,
+      choose: leavingTheApp(commands.chooseHomeFolder),
       use: commands.useFoundLibrary,
       move: commands.moveHomeFolder,
     },
@@ -155,11 +157,13 @@
     resumingAt = undefined;
   }
 
-  function showHomeArrival(): void {
-    const notice = homeArrivalNotice(homeArrival, folders.list, {
-      platform: data.appInfo.platform,
-      usesStandIns: screenshotMode.isOn,
-    });
+  async function showHomeArrival(): Promise<void> {
+    const notice = await standInNumbers.composed(() =>
+      homeArrivalNotice(homeArrival, folders.list, {
+        platform: data.appInfo.platform,
+        usesStandIns: screenshotMode.isOn,
+      }),
+    );
     if (notice !== undefined) {
       notices.show(notice);
     }

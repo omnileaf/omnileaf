@@ -50,7 +50,7 @@ function volume(
   first: number,
   reading: SeriesBook["reading"],
   cover: CoverPath | null = null,
-): SectionTile {
+): Extract<SectionTile, { kind: "book" }> {
   return {
     kind: "book",
     book: {
@@ -453,12 +453,22 @@ function captionOf(link: HTMLElement): {
   };
 }
 
-function coverOf(link: HTMLElement): DOMRect {
+function coverOf(link: Element): DOMRect {
   const cover = link.firstElementChild;
   if (cover === null) {
     throw new Error("the tile drew no cover");
   }
   return cover.getBoundingClientRect();
+}
+
+function newBadgeIn(link: Element): HTMLElement {
+  const badge = link.querySelector<HTMLElement>(
+    ":scope > span:first-child > [data-slot='badge']",
+  );
+  if (badge === null) {
+    throw new Error("the tile drew no New badge over its cover");
+  }
+  return badge;
 }
 
 test("lines up the titles of a started and an unstarted volume on an Android phone", async () => {
@@ -515,9 +525,6 @@ function chapterVolume(
   counts: ChapterVolume | undefined,
 ): SectionTile {
   const chapter = volume(volumeNumber, { state: "notStarted" });
-  if (chapter.kind !== "book") {
-    throw new Error("the chapter is not a book");
-  }
   return {
     kind: "volume",
     volume: volumeNumber,
@@ -525,6 +532,133 @@ function chapterVolume(
     counts,
   };
 }
+
+const RECENT_VOLUME = volume(1, { state: "read" });
+const NEW_VOLUME: SectionTile = {
+  ...RECENT_VOLUME,
+  book: { ...RECENT_VOLUME.book, isNew: true, isBookmarked: true },
+};
+const RECENT_SPECIAL = volume(3, { state: "notStarted" });
+const NEW_SPECIAL: SectionTile = {
+  ...RECENT_SPECIAL,
+  book: {
+    ...RECENT_SPECIAL.book,
+    title: "A winter special",
+    kind: "special",
+    section: "specials",
+    numbers: null,
+    isNew: true,
+  },
+};
+
+test.each([1, 2])(
+  "shows New on individual Android phone covers at %sx text and names the covered books",
+  async (scale) => {
+    await page.viewport(
+      ANDROID_PHONE_WINDOW.width,
+      ANDROID_PHONE_WINDOW.height,
+    );
+    followCorePlatform("android");
+    zoomText(scale);
+    const chapter = volume(4, { state: "notStarted" }).book;
+    await render(SectionCoversHarness, {
+      tiles: [
+        NEW_VOLUME,
+        volume(2, { state: "read" }),
+        NEW_SPECIAL,
+        {
+          kind: "volume",
+          volume: 4,
+          chapters: [{ ...chapter, kind: "chapter", volume: 4, isNew: true }],
+          counts: undefined,
+        },
+      ],
+      width: PHONE_BOOKS_COLUMN,
+    });
+
+    for (const name of ["Volume 1 New Read", "A winter special New Unread"]) {
+      const link = page.getByRole("link", { name, exact: true });
+      await expect.element(link).toBeVisible();
+      const badge = newBadgeIn(link.element());
+      await expect.element(badge).toBeVisible();
+      expect(badge.textContent).toBe("New");
+      const chip = badge.getBoundingClientRect();
+      const art = coverOf(link.element());
+      expect(chip.left).toBeGreaterThanOrEqual(art.left);
+      expect(chip.right).toBeLessThanOrEqual(art.right);
+      expect(chip.top).toBeGreaterThanOrEqual(art.top);
+      expect(chip.bottom).toBeLessThanOrEqual(art.bottom);
+      expect(badge.scrollHeight).toBeLessThanOrEqual(badge.clientHeight);
+    }
+    const read = page.getByRole("link", {
+      name: "Volume 1 New Read",
+      exact: true,
+    });
+    const check = read.element().querySelector("[data-read-mark]");
+    const badge = newBadgeIn(read.element());
+    expect(check).not.toBeNull();
+    expect(badge.getBoundingClientRect().top).toBeGreaterThanOrEqual(
+      check?.getBoundingClientRect().bottom ?? 0,
+    );
+    const expired = page.getByRole("link", {
+      name: "Volume 2 Read",
+      exact: true,
+    });
+    await expect.element(expired).toBeVisible();
+    expect(read.element().getBoundingClientRect().height).toBe(
+      expired.element().getBoundingClientRect().height,
+    );
+    const aggregate = page.getByRole("link", { name: "Volume 4", exact: true });
+    await expect.element(aggregate).toBeVisible();
+    for (const link of [expired, aggregate]) {
+      await expect.element(link.getByText("New")).not.toBeInTheDocument();
+    }
+  },
+);
+
+test("keeps New and Just read visible together on an Android phone cover", async () => {
+  await page.viewport(ANDROID_PHONE_WINDOW.width, ANDROID_PHONE_WINDOW.height);
+  followCorePlatform("android");
+  await render(SectionCoversHarness, {
+    tiles: [NEW_VOLUME],
+    width: PHONE_BOOKS_COLUMN,
+    justRead: RECENT_VOLUME.book.id,
+  });
+
+  const link = page.getByRole("link", {
+    name: "Volume 1 New Read just now · 190 pages",
+    exact: true,
+  });
+  await expect.element(link).toBeVisible();
+  await expect.element(newBadgeIn(link.element())).toBeVisible();
+  await expect
+    .element(link.getByText("Just read", { exact: true }))
+    .toBeVisible();
+});
+
+test.each([
+  ["ios", "phone", SCREENS.android],
+  ["android", "desktop", DESKTOP_SCREEN],
+  ["linux", "desktop", DESKTOP_SCREEN],
+] as const)(
+  "keeps the %s %s cover caption of a newly discovered book",
+  async (platform, _size, screen) => {
+    await page.viewport(screen.window.width, screen.window.height);
+    followCorePlatform(platform);
+    await render(SectionCoversHarness, {
+      tiles: [NEW_VOLUME, NEW_SPECIAL],
+      width: screen.booksColumn,
+    });
+
+    for (const name of ["Volume 1 Read", "A winter special Unread"]) {
+      const link = page.getByRole("link", { name, exact: true });
+      await expect.element(link).toBeVisible();
+      await expect
+        .element(link.getByText("New", { exact: true }))
+        .not.toBeInTheDocument();
+    }
+  },
+);
 
 async function drawPicking(tiles: readonly SectionTile[]): Promise<{
   readonly list: HTMLElement;
@@ -666,9 +800,7 @@ test("ends chosen Android volumes' frames on one line when only some have a coun
 
 function awayVolume(first: number): SectionTile {
   const tile = volume(first, { state: "read" });
-  return tile.kind === "book"
-    ? { ...tile, book: { ...tile.book, file: { kind: "notConnected" } } }
-    : tile;
+  return { ...tile, book: { ...tile.book, file: { kind: "notConnected" } } };
 }
 
 async function drawAwayTiles(
@@ -813,3 +945,34 @@ for (const [platform, where, window] of [
     }).toEqual({ said: [], opens: "link", tags: 0, cover: "1" });
   });
 }
+
+async function justReadCaptionOn(
+  platform: Parameters<typeof followCorePlatform>[0],
+  screen: Screen,
+) {
+  await page.viewport(screen.window.width, screen.window.height);
+  followCorePlatform(platform);
+  await render(SectionCoversHarness, {
+    tiles: [RECENT_VOLUME],
+    width: screen.booksColumn,
+    justRead: RECENT_VOLUME.book.id,
+  });
+  const caption = page.getByText(/^Read just now · /);
+  await expect.element(caption).toBeVisible();
+  const style = getComputedStyle(caption.element());
+  return [
+    style.fontSize,
+    style.lineHeight,
+    style.fontWeight,
+    style.letterSpacing,
+  ];
+}
+
+test("tracks the caption of the volume just read 0.4px on an Android phone, as the other tile captions", async () => {
+  expect(await justReadCaptionOn("android", SCREENS.android)).toEqual([
+    "12px",
+    "16px",
+    "400",
+    "0.4px",
+  ]);
+});

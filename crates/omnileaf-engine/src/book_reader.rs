@@ -77,20 +77,41 @@ impl BookReader {
         &self,
         batch: Vec<FoundBook>,
     ) -> Result<Vec<Result<ScannedBook, UnreadableBook>>, LibraryError> {
-        let reader = self.clone();
-        Ok(spawn_blocking(move || reader.read_each(&batch)).await?)
+        self.read_until(batch, || false).await
     }
 
+    pub(crate) async fn read_until(
+        &self,
+        batch: Vec<FoundBook>,
+        should_stop: impl Fn() -> bool + Sync + Send + 'static,
+    ) -> Result<Vec<Result<ScannedBook, UnreadableBook>>, LibraryError> {
+        let reader = self.clone();
+        spawn_blocking(move || reader.read_each_until(&batch, &should_stop)).await?
+    }
+
+    #[cfg(test)]
     fn read_each(&self, batch: &[FoundBook]) -> Vec<Result<ScannedBook, UnreadableBook>> {
+        self.read_each_until(batch, &|| false).unwrap()
+    }
+
+    fn read_each_until(
+        &self,
+        batch: &[FoundBook],
+        should_stop: &(impl Fn() -> bool + Sync),
+    ) -> Result<Vec<Result<ScannedBook, UnreadableBook>>, LibraryError> {
         let overlap = Overlap {
             at_once: self.books_read_at_once(),
             is_slow: is_timed_out,
+            should_stop,
         };
         let Overlapped {
             mut read,
             in_company,
         } = read_at_most(batch, &overlap, |found| self.read_found_book(found));
-        self.read_again_what_timed_out(batch, &mut read, in_company);
+        self.read_again_what_timed_out(batch, &mut read, in_company, should_stop);
+        if should_stop() {
+            return Err(LibraryError::AndroidImportCancelled);
+        }
         for (found, book) in batch.iter().zip(&read) {
             if let Err(error) = book
                 && !error.is_hidden()
@@ -98,7 +119,7 @@ impl BookReader {
                 warn_unreadable(found, error);
             }
         }
-        read
+        Ok(read)
     }
 
     fn books_read_at_once(&self) -> NonZeroUsize {
@@ -115,8 +136,12 @@ impl BookReader {
         batch: &[FoundBook],
         read: &mut [Result<ScannedBook, UnreadableBook>],
         in_company: usize,
+        should_stop: &impl Fn() -> bool,
     ) {
         for (found, book) in batch.iter().zip(read).take(in_company) {
+            if should_stop() {
+                return;
+            }
             if is_timed_out(book) {
                 self.has_timed_out.store(true, Ordering::Relaxed);
                 *book = self.read_found_book(found);
@@ -500,6 +525,7 @@ mod tests {
             folder: PathBuf::from(GENERATED_LIBRARY_NAME),
             hidden: HiddenFileTypes::default(),
             added_at_ms: 0,
+            open_root: Arc::new(|_| None),
         }
     }
 
@@ -870,6 +896,7 @@ mod tests {
             folder: PathBuf::from("/media/Sample Library"),
             hidden: HiddenFileTypes::default(),
             added_at_ms: 0,
+            open_root: Arc::new(|_| None),
         };
         let found = FoundBook {
             path: PathBuf::from("/media/Elsewhere/v01.cbz"),

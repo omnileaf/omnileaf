@@ -95,7 +95,7 @@ describe("roleWords", () => {
         "penciller",
         "writer",
       ],
-      ["story", "art", "colours", "letters", "cover", "editing", "translation"],
+      ["story", "art", "colours", "letters", "cover", "translation", "editing"],
     ],
   ] satisfies [CreditRole[], string[]][])("words %j as %j", (roles, words) => {
     expect(roleWords(roles)).toEqual(words);

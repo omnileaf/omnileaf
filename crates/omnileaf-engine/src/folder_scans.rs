@@ -64,6 +64,11 @@ pub enum ScanTask {
         being_added: Option<FolderBeingAdded>,
         step: ScanStep<FolderScan>,
     },
+    Importing {
+        being_added: FolderBeingAdded,
+        folder: Option<FolderId>,
+        step: ImportStep,
+    },
     Rescanning {
         folder: FolderId,
         step: ScanStep<FolderRescan>,
@@ -92,6 +97,16 @@ pub enum ScanStep<Finished> {
     Failed { failure: ScanFailure },
 }
 
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Type)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum ImportStep {
+    Queued,
+    Running { count: ScanCount },
+    Finished { result: FolderScan },
+    Failed { failure: ScanFailure },
+    Cancelled,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Type)]
 #[serde(tag = "stage", rename_all = "camelCase")]
 pub enum ScanCount {
@@ -115,7 +130,8 @@ impl From<&LibraryError> for ScanFailure {
         match error {
             LibraryError::FolderUnreadable { .. } => Self::FolderUnreadable,
             LibraryError::FolderNotFound { .. } => Self::FolderNotFound,
-            LibraryError::FolderAlreadyInLibrary { .. } => Self::FolderAlreadyInLibrary,
+            LibraryError::FolderAlreadyInLibrary { .. }
+            | LibraryError::AndroidImportAlreadyQueued => Self::FolderAlreadyInLibrary,
             _ => Self::Internal,
         }
     }
@@ -127,6 +143,9 @@ impl ScanTask {
             self,
             Self::Adding {
                 step: ScanStep::Running { .. },
+                ..
+            } | Self::Importing {
+                step: ImportStep::Queued | ImportStep::Running { .. },
                 ..
             } | Self::Rescanning {
                 step: ScanStep::Running { .. },
@@ -141,7 +160,9 @@ impl ScanTask {
             (Self::Rescanning { folder, .. }, Self::Rescanning { folder: other, .. }) => {
                 folder == other
             }
-            (Self::Adding { .. }, Self::Rescanning { .. })
+            (Self::Importing { .. }, _)
+            | (_, Self::Importing { .. })
+            | (Self::Adding { .. }, Self::Rescanning { .. })
             | (Self::Rescanning { .. }, Self::Adding { .. }) => false,
         }
     }
@@ -154,7 +175,15 @@ impl ScanTask {
                     location: location.clone(),
                 });
             }
-            (Self::Rescanning { .. }, ScanProgress::Adding { .. }) => {}
+            (Self::Importing { .. } | Self::Rescanning { .. }, ScanProgress::Adding { .. }) => {}
+            (
+                Self::Importing { step, .. },
+                ScanProgress::Finding { .. } | ScanProgress::Reading { .. },
+            ) => {
+                *step = ImportStep::Running {
+                    count: count_of(progress),
+                }
+            }
             (
                 Self::Adding { step, .. },
                 ScanProgress::Finding { .. } | ScanProgress::Reading { .. },
@@ -178,6 +207,7 @@ impl ScanTask {
         match self {
             Self::Adding { step, .. } => *step = ScanStep::Failed { failure },
             Self::Rescanning { step, .. } => *step = ScanStep::Failed { failure },
+            Self::Importing { step, .. } => *step = ImportStep::Failed { failure },
         }
     }
 }
@@ -223,13 +253,17 @@ impl ScanLog {
     fn change(
         &mut self,
         scan: ScanId,
+        accepts: impl FnOnce(&ScanTask) -> bool,
         change: impl FnOnce(&mut ScanTask),
     ) -> Option<FolderScanState> {
         let at = self
             .entries
             .iter()
-            .position(|entry| entry.state.scan == scan && entry.state.task.is_running())?;
+            .position(|entry| entry.state.scan == scan)?;
         let entry = self.entries.get_mut(at)?;
+        if !accepts(&entry.state.task) {
+            return None;
+        }
         self.last_revision += 1;
         entry.state.revision = self.last_revision;
         change(&mut entry.state.task);
@@ -285,7 +319,8 @@ impl FolderScans {
     }
 
     pub(crate) fn start(&self, task: ScanTask, kept: ResultKept) -> ScanHandle {
-        let started = self.log().start(task, kept);
+        let mut log = self.log();
+        let started = log.start(task, kept);
         let scan = started.scan;
         self.tell(started);
         ScanHandle {
@@ -296,8 +331,23 @@ impl FolderScans {
     }
 
     fn change(&self, scan: ScanId, change: impl FnOnce(&mut ScanTask)) {
-        let changed = self.log().change(scan, change);
-        if let Some(changed) = changed {
+        let mut log = self.log();
+        if let Some(changed) = log.change(scan, ScanTask::is_running, change) {
+            self.tell(changed);
+        }
+    }
+
+    pub(crate) fn cancel_import(&self, scan: ScanId) {
+        let mut log = self.log();
+        if let Some(changed) = log.change(
+            scan,
+            |task| matches!(task, ScanTask::Importing { step, .. } if !matches!(step, ImportStep::Cancelled)),
+            |task| {
+                if let ScanTask::Importing { step, .. } = task {
+                    *step = ImportStep::Cancelled;
+                }
+            },
+        ) {
             self.tell(changed);
         }
     }
@@ -368,6 +418,31 @@ impl ScanHandle {
 
     pub(crate) fn step(&self, progress: &ScanProgress) {
         self.scans.change(self.scan, |task| task.counted(progress));
+    }
+
+    pub(crate) fn linked(&self, id: FolderId) {
+        self.scans.change(self.scan, |task| {
+            if let ScanTask::Importing { folder, .. } = task {
+                *folder = Some(id);
+            }
+        });
+    }
+
+    pub(crate) fn imported(mut self, result: &Result<FolderScan, LibraryError>) {
+        self.has_ended = true;
+        self.scans.change(self.scan, |task| match (task, result) {
+            (ScanTask::Importing { step, .. }, Ok(scan)) => {
+                *step = ImportStep::Finished {
+                    result: scan.clone(),
+                };
+            }
+            (task, result) => task.failed(failure_of(result)),
+        });
+    }
+
+    pub(crate) fn cancelled(mut self) {
+        self.has_ended = true;
+        self.scans.cancel_import(self.scan);
     }
 
     pub(crate) fn added(mut self, result: &Result<FolderScan, LibraryError>) {

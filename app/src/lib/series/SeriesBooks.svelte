@@ -754,6 +754,7 @@
       }}
       {onNotConnected}
       {onFindFolder}
+      startsSection={controls.kind === "above" && !showsOwnHeading}
     />
     {#if isPhonePicking && phone !== undefined}
       <PickingToolbar

@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { ownExcursions } from "#lib/page/own-excursions.ts";
+  import ReportCaptureLayer from "#lib/problem-report/ReportCaptureLayer.svelte";
   import { onMount, untrack } from "svelte";
 
   import { afterNavigate } from "$app/navigation";
@@ -10,12 +12,15 @@
     coloursSettingForDocument,
     setColoursSetting,
   } from "#lib/appearance/colours.svelte.ts";
-  import { systemBarsTheme } from "#lib/appearance/theme.ts";
+  import { systemBarsTheme, type Theme } from "#lib/appearance/theme.ts";
   import {
     setThemeSetting,
     themeSettingForDocument,
   } from "#lib/appearance/theme.svelte.ts";
-  import { followWallpaperColours } from "#lib/appearance/wallpaper-colours.ts";
+  import {
+    followWallpaperColours,
+    type WallpaperResolution,
+  } from "#lib/appearance/wallpaper-colours.ts";
   import {
     crashReportSettingForDocument,
     setCrashReportSetting,
@@ -29,7 +34,16 @@
   import type { PromptLook } from "#lib/crash-report/look.ts";
   import IconActionsSync from "#lib/icon-actions/IconActionsSync.svelte";
   import { androidArtwork } from "#lib/icons/android-artwork.ts";
-  import { commands } from "#lib/ipc/bindings.ts";
+  import {
+    type AndroidAppearance,
+    type AndroidColours,
+    commands,
+  } from "#lib/ipc/bindings.ts";
+  import {
+    FolderRemovals,
+    shareFolderRemovals,
+  } from "#lib/library/folder-removals.ts";
+  import { followPressRipples } from "#lib/components/ui/ripple/press-ripple.ts";
   import { followHistoryForBack } from "#lib/navigation/android-back.ts";
   import {
     followHistoryEntries,
@@ -42,8 +56,14 @@
     LibraryReturn,
     setLibraryReturn,
   } from "#lib/library/library-return.ts";
-  import { rescanEveryFolder } from "#lib/library/rescan-folder.ts";
-  import { CoalescedRescan } from "#lib/library/coalesced-rescan.ts";
+  import {
+    rescanEveryFolder,
+    rescanFolderOnce,
+  } from "#lib/library/rescan-folder.ts";
+  import {
+    CoalescedRescan,
+    setEveryFolderRescan,
+  } from "#lib/library/coalesced-rescan.ts";
   import {
     HiddenFileTypes,
     setHiddenFileTypes,
@@ -58,6 +78,7 @@
     setUndoSetting,
     undoSettingForDocument,
   } from "#lib/notices/undo-setting.svelte.ts";
+  import { afterNextPaint } from "#lib/page/after-next-paint.ts";
   import { WindowWidth } from "#lib/page/breakpoints.ts";
   import { followWindowBackdropOnceThemed } from "#lib/page/display-modes.ts";
   import { isPhone, isPointer, opensHandedFiles } from "#lib/page/platform.ts";
@@ -76,6 +97,9 @@
     screenshotModeForDocument,
     setScreenshotMode,
   } from "#lib/screenshot-mode/screenshot-mode.svelte.ts";
+  import { standInNumbers } from "#lib/screenshot-mode/stand-in-numbers.ts";
+  import { standInSource } from "#lib/screenshot-mode/stand-in-source.ts";
+  import { listenForLibraryChanges } from "#lib/library/library-changes.ts";
   import {
     scheduledRescansSettingForDocument,
     setScheduledRescansSetting,
@@ -123,6 +147,8 @@
   import "../app.css";
 
   const APP_ROUTES = "/(app)";
+  /** Android acknowledges the window's appearance request before SystemUI finishes applying the glyph tint. */
+  const ANDROID_STATUS_BAR_HANDOFF_MS = 300;
 
   let { data, children }: LayoutProps = $props();
 
@@ -140,13 +166,30 @@
     });
   }
   const colours = setColoursSetting(coloursSettingForDocument());
+  const startingColours = untrack(() => data.androidColours);
+  let followedWallpaper = $state<WallpaperResolution>();
+  const loadedWallpaper = $derived(data.androidColours?.resolution);
+  const wallpaperSurfaces = $derived(
+    (loadedWallpaper?.request ?? 0) > (followedWallpaper?.request ?? 0)
+      ? loadedWallpaper?.surfaces
+      : followedWallpaper?.surfaces,
+  );
   const language = setLanguageSetting(languageSettingForDocument());
+  standInNumbers.connect(standInSource(reportFailure));
   const screenshotMode = setScreenshotMode(
     screenshotModeForDocument({
       setOn: (isOn) => commands.setScreenshotMode(isOn),
       reportFailure,
     }),
   );
+  $effect(() => {
+    if (!screenshotMode.isOn) {
+      return undefined;
+    }
+    return listenForLibraryChanges(() => {
+      standInNumbers.refresh();
+    }, reportFailure);
+  });
   const startsInScreenshotMode = screenshotMode.isOn;
   const engineReadyAtStart = screenshotMode.engineReady;
   const screenshotModeShortcut = setScreenshotModeShortcut(
@@ -168,6 +211,7 @@
   const animations = setAnimationsSetting(animationsSettingForDocument());
   setSwipeActionsSetting(swipeActionsSettingForDocument());
   const undo = setUndoSetting(undoSettingForDocument());
+  shareFolderRemovals(new FolderRemovals());
   const notices = setNotices(
     new Notices(
       () => undo.rules,
@@ -175,6 +219,9 @@
       undefined,
       () => commands.screenReaderIsRunning(),
     ),
+  );
+  const everyFolderRescan = setEveryFolderRescan(
+    new CoalescedRescan(rescanEveryFolder, notices),
   );
   setHiddenFileTypes(
     new HiddenFileTypes(
@@ -184,7 +231,7 @@
         hideLike: commands.hideFilesLike,
         show: commands.showFileType,
       },
-      new CoalescedRescan(rescanEveryFolder, notices),
+      everyFolderRescan,
     ),
   );
   const bookPresence = setBookPresence(new BookPresence());
@@ -200,6 +247,11 @@
   followHistoryForBack(() => data.appInfo.platform);
   followReaderOrigin();
   giveBackOverlayEntriesBeforeLeavingPage();
+  $effect(() =>
+    data.appInfo.platform === "android"
+      ? followPressRipples(document)
+      : undefined,
+  );
   afterNavigate(({ type }) => {
     if (type === "enter") {
       void showOpeningPage(data.pageToRestore, data.appInfo.platform);
@@ -210,26 +262,19 @@
     screenshotMode.settle();
   }
 
+  const keepsOwnReturns = $derived(data.appInfo.platform === "android");
   const rescansOnReturn = $derived(
     !isPointer(data.appInfo.platform) && data.libraryProblem === null,
   );
 
-  let isRescanningOnReturn = false;
-
-  async function rescanOnReturn(): Promise<void> {
-    if (isRescanningOnReturn) {
-      return;
-    }
-    isRescanningOnReturn = true;
-    try {
-      await rescanEveryFolder();
-    } finally {
-      isRescanningOnReturn = false;
-    }
-  }
-
   function followColours(): void {
-    void followWallpaperColours(data.appInfo.platform, colours.choice);
+    void followWallpaperColours(data.appInfo.platform, colours.choice).then(
+      (resolution) => {
+        if (resolution !== undefined) {
+          followedWallpaper = resolution;
+        }
+      },
+    );
   }
 
   function followSystemLanguage(): void {
@@ -241,6 +286,7 @@
   }
 
   const rereadsColoursOnFocus = $derived(data.appInfo.platform === "windows");
+  let androidAppearanceRefresh = $state(0);
 
   function followFocus(): void {
     settleScreenshotMode();
@@ -253,26 +299,120 @@
     settleScreenshotMode();
     if (document.visibilityState === "visible") {
       followColours();
+      if (
+        keepsThemeNatively &&
+        (colours.choice === "wallpaper" || lastAndroidStatus?.theme === null)
+      ) {
+        androidAppearanceRefresh += 1;
+      }
       followSystemLanguage();
       followPhoneClock();
     }
-    if (rescansOnReturn && document.visibilityState === "visible") {
-      void rescanOnReturn();
+    if (document.visibilityState === "hidden") {
+      ownExcursions.hidden();
+      return;
     }
+    const ownReturn = ownExcursions.returned();
+    if (!rescansOnReturn) {
+      return;
+    }
+    if (keepsOwnReturns && ownReturn !== undefined) {
+      for (const folder of ownReturn.folders) {
+        void rescanFolderOnce(folder);
+      }
+      return;
+    }
+    void everyFolderRescan.request("quiet");
   }
 
+  let matchingSystemBars = Promise.resolve();
+  let lastAndroidStatus:
+    { readonly theme: Theme | null; readonly isReader: boolean } | undefined;
+  let isAndroidStatusBarSettling = $state(false);
   $effect(() => {
     if (!isThemeKept) {
       return;
     }
-    void followWindowBackdropOnceThemed(
-      data.appInfo.windowBackdrop,
-      commands.matchSystemBars(
-        systemBarsTheme(themeSetting.resolved, bookPresence.isOpen),
-        themeSetting.preference,
-      ),
-    );
+    const backdrop = data.appInfo.windowBackdrop;
+    const isReader = bookPresence.isOpen;
+    const shellTheme = themeSetting.resolved;
+    const theme = systemBarsTheme(shellTheme, isReader);
+    const appearanceRefresh = androidAppearanceRefresh;
+    const preference = themeSetting.preference;
+    const statusTheme = isReader ? bookPresence.androidStatusBarTheme : null;
+    const androidAppearance: AndroidAppearance | null = keepsThemeNatively
+      ? {
+          theme: shellTheme,
+          preference,
+          colours: androidColours(wallpaperSurfaces?.[shellTheme]),
+          page: isReader ? { kind: "reader", statusTheme } : { kind: "shell" },
+        }
+      : null;
+    const androidStatusTheme = statusTheme ?? theme;
+    const priorAndroidStatusTheme =
+      lastAndroidStatus === undefined
+        ? themeSetting.resolved
+        : lastAndroidStatus.theme;
+    const protectsStatusBar =
+      keepsThemeNatively &&
+      (untrack(() => isAndroidStatusBarSettling) ||
+        ((isReader || lastAndroidStatus?.isReader === true) &&
+          androidStatusTheme !== priorAndroidStatusTheme));
+    if (protectsStatusBar) {
+      isAndroidStatusBarSettling = true;
+    }
+
+    let superseded = false;
+    const isSuperseded = (): boolean =>
+      superseded || appearanceRefresh !== androidAppearanceRefresh;
+    let handoffEnd: ReturnType<typeof setTimeout> | undefined;
+    matchingSystemBars = matchingSystemBars
+      .then(async () => {
+        if (isSuperseded()) {
+          return;
+        }
+        if (protectsStatusBar) {
+          await new Promise<void>(afterNextPaint);
+        }
+        if (isSuperseded()) {
+          return;
+        }
+        if (keepsThemeNatively) {
+          lastAndroidStatus = { theme: null, isReader };
+        }
+        try {
+          const matching =
+            androidAppearance === null
+              ? commands.matchSystemBars(theme, preference, statusTheme)
+              : commands.matchAndroidAppearance(androidAppearance);
+          await followWindowBackdropOnceThemed(backdrop, matching);
+          const { status } = await matching;
+          if (keepsThemeNatively && status === "ok") {
+            lastAndroidStatus = { theme: androidStatusTheme, isReader };
+          }
+        } finally {
+          if (protectsStatusBar && !isSuperseded()) {
+            handoffEnd = setTimeout(() => {
+              isAndroidStatusBarSettling = false;
+            }, ANDROID_STATUS_BAR_HANDOFF_MS);
+          }
+        }
+      })
+      .catch(reportFailure);
+    return () => {
+      superseded = true;
+      clearTimeout(handoffEnd);
+    };
   });
+
+  function androidColours(rgb: number | undefined): AndroidColours {
+    if (colours.choice === "omnileaf") {
+      return { kind: "omnileaf" };
+    }
+    return rgb === undefined
+      ? { kind: "wallpaperFallback" }
+      : { kind: "wallpaper", rgb };
+  }
 
   $effect(() => {
     void commands.setAppLanguage(language.resolved);
@@ -282,7 +422,15 @@
     libraryReturn.forgetUnlessDrawnWith(screenshotMode.isOn);
   });
 
-  $effect(followColours);
+  let hasFollowedColours = false;
+  $effect(() => {
+    const shouldRead =
+      hasFollowedColours || colours.choice !== startingColours?.choice;
+    hasFollowedColours = true;
+    if (shouldRead) {
+      followColours();
+    }
+  });
 
   $effect(followSystemLanguage);
 
@@ -328,7 +476,7 @@
     androidArtwork.attachAfterFirstPaint();
     void crashReporting.offerSaved();
     if (data.libraryProblem === null) {
-      void rescanEveryFolder();
+      void everyFolderRescan.request("quiet");
     }
     const stopFollowingWindow = followWindowActivity(window);
     const stopDelivering = appInterfaceErrors.deliverTo((error) => {
@@ -372,6 +520,13 @@
 {:else}
   {@render children()}
 {/if}
+{#if isAndroidStatusBarSettling}
+  <div
+    aria-hidden="true"
+    data-android-status-bar-handoff
+    class="pointer-events-none fixed inset-x-none inset-bs-none z-tooltip bg-android-status-bar-handoff block-safe-top"
+  ></div>
+{/if}
 <ScreenshotModeNotice
   platform={data.appInfo.platform}
   offersConfirmation={page.route.id?.startsWith(APP_ROUTES) === true}
@@ -394,3 +549,4 @@
   {/if}
 {/key}
 <CrashReportPrompt reporting={crashReporting} look={promptLook} />
+<ReportCaptureLayer platform={data.appInfo.platform} />

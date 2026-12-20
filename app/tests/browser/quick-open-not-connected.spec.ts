@@ -13,6 +13,7 @@ import {
   test,
 } from "./fixtures.ts";
 import { sampleSeries } from "./series-catalog.ts";
+import { foundByTitle } from "./found-series.ts";
 
 const LIBRARY = sampleSeries(6);
 const AWAY_SERIES = sampleSeries(1, 7).map((series) => ({
@@ -65,7 +66,7 @@ test.use({
       next: null,
     }),
     bookMissingFolder: (book) => (book === AWAY_BOOK ? FOLDER : null),
-    librarySearch: () => ({ series: AWAY_SERIES, next: null }),
+    librarySearch: () => ({ series: foundByTitle(AWAY_SERIES), next: null }),
     seriesMissingFolder: (id) => {
       asked.push(`series ${id}`);
       return FOLDER;

@@ -111,6 +111,13 @@ pub(crate) const MIGRATIONS: &[Migration] = &[
     migration!("0075_count_the_volumes_of_each_series_by_number"),
     migration!("0076_find_series_by_file_and_personal_tags"),
     migration!("0077_read_the_translators_of_each_book"),
+    migration!("0078_remember_the_folders_that_look_empty"),
+    migration!("0079_scope_series_rename_evidence_to_its_root"),
+    migration!("0080_isolate_replaced_library_roots"),
+    migration!("0081_keep_pre_replacement_membership"),
+    migration!("0082_invalidate_ambiguous_legacy_files"),
+    migration!("0083_number_the_stand_ins_of_screenshot_mode"),
+    migration!("0084_tell_apart_books_whose_fingerprints_match"),
 ];
 
 pub(crate) fn pending(
@@ -275,7 +282,10 @@ mod tests {
     use super::*;
     use crate::{
         Database, Language,
-        catalog::{PageRequest, PageSize, PersonRole, native_path, writers},
+        catalog::{
+            PageRequest, PageSize, PersonRole, RootChoice, RootId, RootLocator, book_to_read,
+            choose_root_again, native_path, protected_series, writers,
+        },
         connection,
         first_launch::first_launch_finished,
         library_view::{
@@ -329,6 +339,170 @@ mod tests {
             );
             assert_eq!(backup.exists(), version > 0, "backup of version {version}");
         }
+    }
+
+    #[test]
+    fn migrates_existing_file_evidence_and_can_upgrade_again_from_the_v78_backup() {
+        const BEFORE_RENAME_EVIDENCE: u32 = 78;
+        let scratch = ScratchLibrary::new("rename-evidence-upgrade");
+        let v78 = &MIGRATIONS[..usize::try_from(BEFORE_RENAME_EVIDENCE).unwrap()];
+        drop(Database::open_with(&scratch.config, v78).unwrap());
+        let connection = Connection::open(&scratch.config.path).unwrap();
+        connection.execute_batch(
+            "INSERT INTO library_root (id, kind, locator_kind, location, added_at_ms, looks_empty)
+                VALUES (7, 'linked', 'path', x'2f6d65646961', 0, 1);
+             INSERT INTO library_root (id, kind, locator_kind, location, added_at_ms)
+                VALUES (8, 'linked', 'path', x'2f7368656c66', 0);
+             INSERT INTO series (id, source_id, natural_key, title, title_key, added_at_ms)
+                VALUES (zeroblob(16), zeroblob(16), 'sample series', 'Sample Series', x'', 0);
+             INSERT INTO book (id, series_local_id, title, reading_order_key, added_at_ms)
+                VALUES (zeroblob(16), 1, 'Volume 01', x'', 0);
+             INSERT INTO book_file (book_id, root_id, location, size_bytes, modified_at_ms)
+                VALUES (zeroblob(16), 7, x'763031', 128, 0),
+                    (zeroblob(16), 8, x'763032', 128, 0);
+             UPDATE library_root SET location = x'2f6f746865722d7368656c66' WHERE id = 8;",
+        ).unwrap();
+        drop(connection);
+
+        drop(Database::open(&scratch.config).unwrap());
+        let recovery = ScratchLibrary::new("rename-evidence-recovery");
+        std::fs::copy(
+            scratch.backup_path(BEFORE_RENAME_EVIDENCE),
+            &recovery.config.path,
+        )
+        .unwrap();
+        assert_eq!(
+            schema_of(&recovery.config.path).0,
+            i64::from(BEFORE_RENAME_EVIDENCE)
+        );
+        drop(Database::open(&recovery.config).unwrap());
+
+        for path in [&scratch.config.path, &recovery.config.path] {
+            let connection = Connection::open(path).unwrap();
+            let evidence = connection
+                .prepare(
+                    "SELECT book_file.location, rename_eligible, looks_empty FROM book_file
+                 JOIN library_root ON library_root.id = book_file.root_id
+                 ORDER BY library_root.id",
+                )
+                .unwrap()
+                .query_map([], |row| {
+                    Ok((
+                        row.get::<_, Vec<u8>>(0)?,
+                        row.get::<_, bool>(1)?,
+                        row.get::<_, bool>(2)?,
+                    ))
+                })
+                .unwrap()
+                .collect::<Result<Vec<_>, _>>()
+                .unwrap();
+            assert_eq!(
+                evidence,
+                [
+                    (b"v01".to_vec(), false, true),
+                    (b"v02".to_vec(), false, false),
+                ]
+            );
+        }
+    }
+
+    #[test]
+    fn upgrading_keeps_existing_books_readable_and_reopening_keeps_replacement_guards() {
+        const BEFORE_ROOT_ISOLATION: usize = 79;
+        let scratch = ScratchLibrary::new("root-isolation-upgrade");
+        drop(Database::open_with(&scratch.config, &MIGRATIONS[..BEFORE_ROOT_ISOLATION]).unwrap());
+        let connection = Connection::open(&scratch.config.path).unwrap();
+        let series = SeriesId::local("Sample Series").unwrap();
+        let root = native_path::to_bytes(Path::new("Original"));
+        let path = native_path::to_bytes(Path::new("Sample Series").join("v01.cbz").as_path());
+        let book = BookId::local(
+            &Fingerprint::pmf1([ImageEntry {
+                crc32: 42,
+                size: 128,
+            }])
+            .unwrap(),
+        );
+        connection
+            .execute(
+                "INSERT INTO library_root (id, kind, locator_kind, location, added_at_ms)
+             VALUES (7, 'linked', 'path', ?1, 0)",
+                [&root],
+            )
+            .unwrap();
+        connection.execute(
+            "INSERT INTO series (local_id, id, source_id, natural_key, title, title_key, added_at_ms)
+             VALUES (12, ?1, zeroblob(16), 'sample series', 'Sample Series', x'', 0)",
+            [series.as_bytes()],
+        ).unwrap();
+        connection.execute_batch(
+            "INSERT INTO series_folder (root_id, location, series_local_id, group_location, group_key)
+             VALUES (7, x'736572696573', 12, x'', x'');",
+        ).unwrap();
+        connection
+            .execute(
+                "INSERT INTO book (id, series_local_id, title, reading_order_key, added_at_ms)
+             VALUES (?1, 12, 'Volume 01', x'', 0)",
+                [book.as_bytes()],
+            )
+            .unwrap();
+        connection.execute(
+            "INSERT INTO book_file (book_id, root_id, location, size_bytes, modified_at_ms, rename_eligible)
+             VALUES (?1, 7, ?2, 128, 0, 0)",
+            (book.as_bytes(), path),
+        ).unwrap();
+        drop(connection);
+        drop(Database::open(&scratch.config).unwrap());
+
+        let state = |connection: &Connection| {
+            connection
+                .query_row(
+                    "SELECT was_replaced, replacement_pending, series_local_id
+                     FROM library_root JOIN series_folder ON series_folder.root_id = library_root.id
+                     WHERE library_root.id = 7",
+                    [],
+                    |row| {
+                        Ok((
+                            row.get::<_, bool>(0)?,
+                            row.get::<_, bool>(1)?,
+                            row.get::<_, i64>(2)?,
+                        ))
+                    },
+                )
+                .unwrap()
+        };
+        let mut connection = Connection::open(&scratch.config.path).unwrap();
+        assert_eq!(state(&connection), (false, true, 12));
+        assert_eq!(
+            book_to_read(&connection, book).unwrap().unwrap().series,
+            series
+        );
+        let picked = RootLocator::Path(PathBuf::from("Replacement"));
+        let transaction = connection.transaction().unwrap();
+        assert!(matches!(
+            choose_root_again(&transaction, RootId(7), picked.clone()).unwrap(),
+            RootChoice::Substituted
+        ));
+        transaction.commit().unwrap();
+        let after_replacement = state(&connection);
+        assert!(after_replacement.0);
+        assert!(after_replacement.1);
+        assert_eq!(after_replacement.2, 12);
+        drop(connection);
+        drop(Database::open(&scratch.config).unwrap());
+
+        let mut reopened = Connection::open(&scratch.config.path).unwrap();
+        let transaction = reopened.transaction().unwrap();
+        assert!(matches!(
+            choose_root_again(&transaction, RootId(7), picked).unwrap(),
+            RootChoice::Same
+        ));
+        transaction.commit().unwrap();
+        assert_eq!(state(&reopened), after_replacement);
+        assert!(book_to_read(&reopened, book).unwrap().is_none());
+        assert_eq!(
+            protected_series(&reopened, RootId(7)).unwrap().get(&series),
+            Some(&None)
+        );
     }
 
     #[test]
@@ -2719,6 +2893,74 @@ mod tests {
             plan,
             ["SEARCH book USING COVERING INDEX book_by_series_and_added (series_local_id=?)"]
         );
+    }
+
+    #[test]
+    fn keeps_every_book_and_file_kept_from_before_page_digests_with_none_recorded() {
+        const BEFORE_PAGE_DIGESTS: usize = 83;
+        type StoredDigests = (Option<Vec<u8>>, Option<Vec<u8>>, Option<i64>, bool);
+        let scratch = ScratchLibrary::new("page-digests-upgrade");
+        drop(Database::open_with(&scratch.config, &MIGRATIONS[..BEFORE_PAGE_DIGESTS]).unwrap());
+        let connection = Connection::open(&scratch.config.path).unwrap();
+        connection
+            .execute_batch(
+                "INSERT INTO library_root (id, kind, locator_kind, location, added_at_ms)
+                 VALUES (7, 'linked', 'path', x'2f6d65646961', 0);
+                 INSERT INTO series (local_id, id, source_id, natural_key, title, title_key, added_at_ms)
+                 VALUES (12, zeroblob(16), zeroblob(16), 'sample series 01', 'Sample Series 01', x'', 0);",
+            )
+            .unwrap();
+        connection
+            .execute(
+                "INSERT INTO book (id, series_local_id, title, reading_order_key, added_at_ms)
+                 VALUES (?1, 12, 'Volume 01', x'', 0)",
+                [book(1).as_bytes()],
+            )
+            .unwrap();
+        for location in ["a.cbz", "b.cbz"] {
+            connection
+                .execute(
+                    "INSERT INTO book_file (book_id, root_id, location, size_bytes, modified_at_ms)
+                     VALUES (?1, 7, ?2, 1, 0)",
+                    (book(1).as_bytes(), location.as_bytes()),
+                )
+                .unwrap();
+        }
+        let files_before = files_and_books(&connection);
+
+        drop(Database::open(&scratch.config).unwrap());
+
+        assert_eq!(files_and_books(&connection), files_before);
+        let digests: Vec<StoredDigests> = connection
+            .prepare(
+                "SELECT book.pages_digest, book_file.pages_digest, book_file.pages_digest_rev,
+                     book_file.pages_unsettled
+                 FROM book JOIN book_file ON book_file.book_id = book.id ORDER BY book_file.id",
+            )
+            .unwrap()
+            .query_map([], |row| {
+                Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?))
+            })
+            .unwrap()
+            .collect::<Result<_, _>>()
+            .unwrap();
+        assert_eq!(
+            digests,
+            [(None, None, None, false), (None, None, None, false)]
+        );
+    }
+
+    fn files_and_books(connection: &Connection) -> Vec<(Vec<u8>, Vec<u8>, i64)> {
+        connection
+            .prepare(
+                "SELECT book.id, book_file.location, book_file.rev
+                 FROM book JOIN book_file ON book_file.book_id = book.id ORDER BY book_file.id",
+            )
+            .unwrap()
+            .query_map([], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))
+            .unwrap()
+            .collect::<Result<_, _>>()
+            .unwrap()
     }
 
     fn schema_of(path: &Path) -> Schema {

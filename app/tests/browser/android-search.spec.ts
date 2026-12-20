@@ -11,6 +11,7 @@ import {
   tokenColour,
 } from "./fixtures.ts";
 import { sampleSeries } from "./series-catalog.ts";
+import { foundByTitle } from "./found-series.ts";
 
 const CATALOG = sampleSeries(6);
 const CHIP_HEIGHT = 32;
@@ -32,6 +33,7 @@ const CHAPTER_HITS = [1, 2].map((position) => ({
   position,
   title: `Harbour chapter ${String(position)}`,
   matchedIn: "fileName" as const,
+  volume: null,
   file: { kind: "present" as const },
   cover: CATALOG[0]?.cover ?? null,
   isAdult: false,
@@ -42,16 +44,15 @@ test.use({
     ...DEFAULT_BACKEND,
     librarySeries: () => ({ series: CATALOG, next: null }),
     librarySearch: (_after, search) => ({
-      series: search.text.includes(NOTHING) ? [] : CATALOG,
+      series: foundByTitle(search.text.includes(NOTHING) ? [] : CATALOG),
       next: null,
     }),
     librarySearchCount: (search) =>
       search.text.includes(NOTHING) ? 0 : CATALOG.length,
-    librarySearchChapters: () => ({
-      hits: CHAPTER_HITS,
-      next: null,
-      count: CHAPTER_HITS.length,
-    }),
+    librarySearchChapters: (search) =>
+      search.text.includes(NOTHING)
+        ? { hits: [], next: null, count: 0 }
+        : { hits: CHAPTER_HITS, next: null, count: CHAPTER_HITS.length },
   },
 });
 
@@ -63,7 +64,7 @@ async function openSearch(page: Page): Promise<Locator> {
   await page.goto("/search");
   await page
     .getByRole("main")
-    .getByRole("combobox", { name: "Search your library" })
+    .getByRole("searchbox", { name: "Search your library" })
     .fill("sample");
   const chips = scope(page);
   await expect(chips).toBeVisible();
@@ -96,7 +97,7 @@ test.describe(
     }) => {
       await page.goto("/search");
       const bar = page.locator("[data-search-bar]");
-      const field = bar.getByRole("combobox").locator("xpath=..");
+      const field = bar.getByRole("searchbox").locator("xpath=..");
 
       expect((await boxOf(bar)).height).toBe(72);
       expect((await boxOf(bar)).width).toBe(page.viewportSize()?.width ?? 0);
@@ -122,7 +123,7 @@ test.describe(
     }) => {
       await page.goto("/search");
       const bar = page.locator("[data-search-bar]");
-      await bar.getByRole("combobox").fill("sample");
+      await bar.getByRole("searchbox").fill("sample");
       const clear = bar.getByRole("button", { name: "Clear" });
 
       expect(await boxOf(clear)).toMatchObject({ width: 48, height: 48 });
@@ -232,7 +233,7 @@ test.describe(
       await page.goto("/search");
       const field = page
         .getByRole("main")
-        .getByRole("combobox", { name: "Search your library" });
+        .getByRole("searchbox", { name: "Search your library" });
       await field.fill("unread sample");
       const inField = field.locator("xpath=..");
       const chip = inField.getByRole("listitem").filter({ hasText: "Unread" });
@@ -270,7 +271,7 @@ test.describe(
       await page.goto("/search");
       await page
         .getByRole("main")
-        .getByRole("combobox", { name: "Search your library" })
+        .getByRole("searchbox", { name: "Search your library" })
         .fill(NOTHING);
       const title = page.getByRole("heading", { name: /^Nothing matches/ });
       await expect(title).toBeVisible();
@@ -346,7 +347,10 @@ test.describe(
       page,
     }) => {
       await openSearch(page);
-      const row = page.getByRole("option").first();
+      const row = page
+        .getByRole("list", { name: "Series found" })
+        .getByRole("listitem")
+        .first();
       const title = row.locator("p").first();
       const match = row.locator("mark").first();
 
@@ -365,7 +369,7 @@ test.describe(
       await expect(
         page
           .getByRole("main")
-          .getByRole("combobox", { name: "Search your library" }),
+          .getByRole("searchbox", { name: "Search your library" }),
       ).toHaveAttribute("placeholder", "Search your library");
     });
 
@@ -440,7 +444,7 @@ test.describe(
       await page.goto("/search");
       await page
         .getByRole("main")
-        .getByRole("combobox", { name: "Search your library" })
+        .getByRole("searchbox", { name: "Search your library" })
         .fill("sample");
 
       await expect(
@@ -553,7 +557,7 @@ test.describe(
       await page.goto("/search");
       await page
         .getByRole("main")
-        .getByRole("combobox", { name: "Search your library" })
+        .getByRole("searchbox", { name: "Search your library" })
         .fill("unread sample");
       const line = page.getByText("Unread only, matching “sample”.", {
         exact: true,
@@ -585,7 +589,7 @@ test.describe(
       await page.goto("/search");
       const field = page
         .getByRole("main")
-        .getByRole("combobox", { name: "Search your library" });
+        .getByRole("searchbox", { name: "Search your library" });
       const status = page.getByRole("main").getByRole("status");
 
       await field.fill("sample");
@@ -613,7 +617,7 @@ test.describe(
       await page.goto("/search");
       await page
         .getByRole("main")
-        .getByRole("combobox", { name: "Search your library" })
+        .getByRole("searchbox", { name: "Search your library" })
         .fill(NOTHING);
       const icon = page.locator("[data-slot=empty-media]");
       const title = page.getByRole("heading", { name: /^Nothing matches/ });
@@ -655,7 +659,7 @@ test.describe(
       await page.goto("/search");
       const field = page
         .getByRole("main")
-        .getByRole("combobox", { name: "Search your library" });
+        .getByRole("searchbox", { name: "Search your library" });
       await field.fill("unread sample");
       const chip = field
         .locator("xpath=..")
@@ -692,7 +696,7 @@ test.describe(
       await page.goto("/search");
       await page
         .getByRole("main")
-        .getByRole("combobox", { name: "Search your library" })
+        .getByRole("searchbox", { name: "Search your library" })
         .fill("unread started sample");
       const removes = [
         page.getByRole("button", { name: "Remove the Unread filter" }),
@@ -743,7 +747,7 @@ test.describe(
       await page.goto("/search");
       const field = page
         .getByRole("main")
-        .getByRole("combobox", { name: "Search your library" });
+        .getByRole("searchbox", { name: "Search your library" });
       const scrolled = () =>
         page.evaluate(() =>
           Math.max(
@@ -775,7 +779,7 @@ test.describe(
         await page.goto("/search");
         await page
           .getByRole("main")
-          .getByRole("combobox", { name: "Search your library" })
+          .getByRole("searchbox", { name: "Search your library" })
           .fill("unread sample");
         const remove = page.getByRole("button", {
           name: "Remove the Unread filter",
@@ -806,7 +810,7 @@ test.describe(
       await page.goto("/search");
       await page
         .getByRole("main")
-        .getByRole("combobox", { name: "Search your library" })
+        .getByRole("searchbox", { name: "Search your library" })
         .fill("unread started finished sample");
       const row = page.getByRole("list", { name: "Filters" });
       await expect(row.getByRole("listitem")).toHaveCount(3);
@@ -863,7 +867,7 @@ test.describe(
         sectionHeading(page, /^Series and books/),
       );
       const series = await boxOf(
-        page.getByRole("listbox", { name: "Series found" }),
+        page.getByRole("list", { name: "Series found" }),
       );
       const chapters = await boxOf(sectionHeading(page, /^Chapter titles/));
 
@@ -892,8 +896,8 @@ test.describe(
     }) => {
       await openSearch(page);
       const result = page
-        .getByRole("listbox", { name: "Series found" })
-        .getByRole("option")
+        .getByRole("list", { name: "Series found" })
+        .getByRole("listitem")
         .first();
       const row = await boxOf(result);
       const cover = await boxOf(result.locator('[data-slot="list-cover"]'));
@@ -949,7 +953,10 @@ for (const [bar, inset] of [
         backend: {
           ...DEFAULT_BACKEND,
           librarySeries: () => ({ series: LONG_CATALOG, next: null }),
-          librarySearch: () => ({ series: LONG_CATALOG, next: null }),
+          librarySearch: () => ({
+            series: foundByTitle(LONG_CATALOG),
+            next: null,
+          }),
           librarySearchCount: () => LONG_CATALOG.length,
         },
       });
@@ -1005,17 +1012,17 @@ for (const [bar, inset] of [
         await page.goto("/search");
         await page
           .getByRole("main")
-          .getByRole("combobox", { name: "Search your library" })
+          .getByRole("searchbox", { name: "Search your library" })
           .fill("sample");
-        const results = page.getByRole("listbox", { name: "Series found" });
-        await expect(results.getByRole("option").first()).toBeVisible();
+        const results = page.getByRole("list", { name: "Series found" });
+        await expect(results.getByRole("listitem").first()).toBeVisible();
 
         await page.getByRole("main").evaluate((main) => {
           main.scrollTo({ top: main.scrollHeight });
         });
-        const last = results.getByRole("option", {
-          name: new RegExp(LONG_CATALOG.at(-1)?.title ?? ""),
-        });
+        const last = results
+          .getByRole("listitem")
+          .filter({ hasText: LONG_CATALOG.at(-1)?.title ?? "" });
         await expect(last).toBeVisible();
         const lastBox = await boxOf(last);
         const height = page.viewportSize()?.height ?? 0;
@@ -1042,7 +1049,7 @@ test.describe(
       backend: {
         ...DEFAULT_BACKEND,
         librarySeries: () => ({ series: CATALOG, next: null }),
-        librarySearch: () => ({ series: [], next: null }),
+        librarySearch: () => ({ series: foundByTitle([]), next: null }),
         librarySearchCount: () => 0,
         librarySearchChapters: () => ({ hits: [], next: null, count: 0 }),
         librarySpellingSuggestion: () => ({
@@ -1062,7 +1069,7 @@ test.describe(
       await page.goto("/search");
       await page
         .getByRole("main")
-        .getByRole("combobox", { name: "Search your library" })
+        .getByRole("searchbox", { name: "Search your library" })
         .fill("harbor gat");
       const hint = page.getByText("Did you mean", { exact: false });
       await expect(hint).toBeVisible();

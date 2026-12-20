@@ -4,7 +4,7 @@ use std::{
     sync::Arc,
 };
 
-use omnileaf_sync_proto::Fingerprint;
+use omnileaf_sync_proto::{ContentDigest, Fingerprint};
 
 use crate::{
     Entry, EntryKind, FormatError, Limits, Page, Storage,
@@ -13,6 +13,7 @@ use crate::{
     fingerprint::folder_fingerprint,
     is_ignored, is_page_image,
     limits::{COMIC_INFO_LIMIT, COMIC_INFO_NAME, read_start, read_within},
+    pages_digest::folder_pages_digest,
 };
 
 #[derive(Debug)]
@@ -84,6 +85,10 @@ impl FolderBook {
 
     pub(crate) fn fingerprint(&self) -> Result<Fingerprint, FormatError> {
         folder_fingerprint(&*self.storage, &self.path, &self.entries)
+    }
+
+    pub(crate) fn pages_digest(&self) -> Result<ContentDigest, FormatError> {
+        folder_pages_digest(&*self.storage, &self.path, &self.entries)
     }
 
     pub(crate) fn read_comic_info(&self) -> Result<Option<Vec<u8>>, FormatError> {

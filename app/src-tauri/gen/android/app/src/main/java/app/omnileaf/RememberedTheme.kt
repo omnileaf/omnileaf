@@ -1,12 +1,13 @@
 package app.omnileaf
 
+import android.annotation.SuppressLint
 import android.content.Context
-import androidx.core.content.edit
 import app.tauri.plugin.JSObject
 import org.json.JSONObject
 
 private const val PREFERENCES = "starting_theme"
 private const val THEME_KEY = "theme"
+private const val WALLPAPER_KEY = "uses_wallpaper"
 
 internal fun storedStartingTheme(stored: String?): StartingTheme? = StartingTheme.entries.find { it.name == stored }
 
@@ -21,7 +22,18 @@ class RememberedTheme(
 
     fun theme(): StartingTheme = stored() ?: StartingTheme.DEVICE
 
-    fun keep(theme: StartingTheme) {
-        preferences.edit(commit = true) { putString(THEME_KEY, theme.name) }
-    }
+    internal fun colours(): ShellColours =
+        if (preferences.getBoolean(WALLPAPER_KEY, false)) ShellColours.WALLPAPER else ShellColours.OMNILEAF
+
+    // SharedPreferences.edit from KTX discards the result of the synchronous commit.
+    @SuppressLint("UseKtx")
+    internal fun keep(
+        theme: StartingTheme,
+        colours: ShellColours,
+    ): Boolean =
+        preferences
+            .edit()
+            .putString(THEME_KEY, theme.name)
+            .putBoolean(WALLPAPER_KEY, colours == ShellColours.WALLPAPER)
+            .commit()
 }

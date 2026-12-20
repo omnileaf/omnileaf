@@ -1,4 +1,4 @@
-use omnileaf_db::catalog::{self, Numbering};
+use omnileaf_db::catalog::{self, Numbering, Sourced};
 
 use crate::{BookNumber, NumberRange};
 
@@ -33,27 +33,28 @@ pub(crate) fn last_volume(placed: &[Numbering]) -> Option<BookNumber> {
     placed
         .iter()
         .filter_map(volumes_held)
-        .map(|(_, last)| last.into())
+        .map(|held| held.value.last().into())
         .max()
 }
 
-pub(crate) fn volumes_held(
-    numbering: &Numbering,
-) -> Option<(catalog::BookNumber, catalog::BookNumber)> {
+pub(crate) fn volumes_held(numbering: &Numbering) -> Option<Sourced<catalog::NumberRange>> {
     match *numbering {
-        Numbering::Volume { numbers } => Some((numbers.value.first(), numbers.value.last())),
+        Numbering::Volume { numbers } => Some(numbers),
         Numbering::Chapter {
             volume: Some(volume),
             ..
-        } => Some((volume.value, volume.value)),
+        } => Some(Sourced {
+            value: catalog::NumberRange::single(volume.value),
+            source: volume.source,
+        }),
         Numbering::Chapter { volume: None, .. } | Numbering::Special { .. } => None,
     }
 }
 
 fn whole_volumes(numbering: &Numbering) -> Option<(u32, u32)> {
-    let (first, last) = volumes_held(numbering)?;
-    let first = first.thousandths().div_ceil(THOUSANDTHS_PER_VOLUME);
-    let last = last.thousandths() / THOUSANDTHS_PER_VOLUME;
+    let held = volumes_held(numbering)?.value;
+    let first = held.first().thousandths().div_ceil(THOUSANDTHS_PER_VOLUME);
+    let last = held.last().thousandths() / THOUSANDTHS_PER_VOLUME;
     (first <= last).then_some((first, last))
 }
 

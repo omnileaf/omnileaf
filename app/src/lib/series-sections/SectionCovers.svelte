@@ -68,6 +68,7 @@
   {#if tile.kind === "book"}
     <SectionCover
       book={tile.book}
+      showsNew={isAndroidPhone && tile.book.isNew}
       isJustRead={isAndroidPhone &&
         tile.book.id === justRead &&
         tile.book.reading.state === "read"}

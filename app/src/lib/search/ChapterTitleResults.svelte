@@ -13,7 +13,9 @@
   import RowActionButton from "#lib/library/RowActionButton.svelte";
   import { realLook, standInLook } from "#lib/library/series-look.ts";
 
+  import type { ChapterCount } from "./chapter-count";
   import { matchedWords } from "./matched-words";
+  import { chapterBookLine } from "./chapter-book-line";
   import { ANDROID_SEARCH_LOOK, searchLook } from "./search-look";
 
   const PREVIEW = 5;
@@ -22,7 +24,10 @@
 
   let {
     hits,
+    count,
     isComplete,
+    hasFailed,
+    isCurrent = true,
     onShowAll,
     onNotConnected,
     onFind,
@@ -32,10 +37,13 @@
     adultTreatment,
   }: {
     hits: readonly ChapterHit[];
+    count: ChapterCount;
     isComplete: boolean;
+    hasFailed: boolean;
+    isCurrent?: boolean;
     onShowAll: () => void;
     onNotConnected: (hit: ChapterHit) => void;
-    onFind: (hit: ChapterHit) => void;
+    onFind: (hit: ChapterHit, opener: HTMLButtonElement) => void;
     words: string;
     coverUrl: CoverUrl;
     usesStandIns: boolean;
@@ -56,7 +64,7 @@
   let isExpanded = $state(false);
   const shown = $derived(isExpanded ? hits : hits.slice(0, PREVIEW));
   const hasMore = $derived(
-    !isExpanded && (hits.length > PREVIEW || !isComplete),
+    hasFailed || (!isExpanded && (hits.length > PREVIEW || !isComplete)),
   );
 </script>
 
@@ -77,13 +85,15 @@
   <span class="flex flex-1 flex-col min-inline-none">
     <span class={[look.title, away?.title]}>
       {#each matchedWords(hit.title, words) as part, index (index)}
-        <span class={[part.isMatch && android.isOn && MATCH_WEIGHT]}>
+        <span
+          class={[part.isMatch && android.isOn && [MATCH_WEIGHT, away?.mark]]}
+        >
           {part.text}
         </span>
       {/each}
     </span>
-    <span class={[look.line, away?.line]}>
-      {hit.seriesTitle}
+    <span data-chapter-book class={[look.line, away?.line]}>
+      {chapterBookLine(hit.seriesTitle, hit.volume)}
       {#if away !== undefined}
         <NotConnectedTag class={away.tag} />
       {/if}
@@ -94,7 +104,11 @@
 <section aria-labelledby={headingId} class={look.section}>
   <div class="flex items-baseline justify-between">
     <h2 id={headingId} class={look.heading}>
-      {m.search_chapters_heading({ count: numbers.format(hits.length) })}
+      {count.isAtLeast
+        ? m.search_chapters_heading_at_least({
+            count: numbers.format(count.value),
+          })
+        : m.search_chapters_heading({ count: numbers.format(count.value) })}
     </h2>
     {#if hasMore}
       <Button
@@ -102,21 +116,34 @@
         variant="link"
         size="small"
         onclick={() => {
-          isExpanded = true;
-          onShowAll();
+          if (isCurrent) {
+            isExpanded = true;
+            onShowAll();
+          }
         }}
       >
         {m.search_show_all()}
       </Button>
     {/if}
   </div>
+  {#if hasFailed}
+    <p class="text-body text-muted">{m.search_failed()}</p>
+  {/if}
   <ul class={["flex flex-col", android.isOn && BLEED]}>
     {#each shown as hit (hit.book)}
       {@const away =
         hit.file.kind === "notConnected" ? look.notConnected : undefined}
       <li class={["flex items-center", away?.chapterItem]}>
         {#if away === undefined}
-          <a href={resolve("/read/[book]", { book: hit.book })} class={rowLook}>
+          <a
+            href={resolve("/read/[book]", { book: hit.book })}
+            class={rowLook}
+            onclick={(event) => {
+              if (!isCurrent) {
+                event.preventDefault();
+              }
+            }}
+          >
             {@render chapter(hit, away)}
           </a>
         {:else}
@@ -124,7 +151,9 @@
             type="button"
             class={[rowLook, "text-start", away.chapterOpens]}
             onclick={() => {
-              onNotConnected(hit);
+              if (isCurrent) {
+                onNotConnected(hit);
+              }
             }}
           >
             {@render chapter(hit, away)}
@@ -133,8 +162,12 @@
             label={m.missing_find_folder_for({ title: hit.seriesTitle })}
             tooltip={m.missing_find_folder()}
             class={away.chapterFind}
-            onclick={() => {
-              onFind(hit);
+            onclick={(
+              event: MouseEvent & { currentTarget: HTMLButtonElement },
+            ) => {
+              if (isCurrent) {
+                onFind(hit, event.currentTarget);
+              }
             }}
           >
             <Icon name="folder-search" />

@@ -20,6 +20,10 @@ import {
 import { NEW_ADULT_CONTENT } from "../../src/lib/library/adult-content.ts";
 import { NEW_LIBRARY_TABS } from "../../src/lib/library/library-tabs.ts";
 import { NEW_LIBRARY_LISTING } from "../../src/lib/library/library-listing.ts";
+import {
+  placeParts,
+  SampleStandIns,
+} from "../../src/lib/sample-library/sample-stand-ins.ts";
 import type { ScreenSize } from "../../src/lib/library/library-view.ts";
 import type { KeptReport } from "../../src/lib/problem-report/your-reports.svelte.ts";
 import {
@@ -29,6 +33,7 @@ import {
 } from "./fake-backend.ts";
 import { CROP_SUFFIXES } from "./reader-book.ts";
 import { folderScans, rescanning, tellScansTo } from "./fake-folder-scans.ts";
+import { foundByTitle } from "./found-series.ts";
 
 export { sidewaysOverflow } from "./sideways-overflow.ts";
 export {
@@ -123,7 +128,7 @@ export const DEFAULT_BACKEND: FakeBackend = {
   libraryFolders: () => ({ folders: [], next: null }),
   librarySeries: () => ({ series: [], next: null }),
   librarySeriesCount: () => 0,
-  librarySearch: () => ({ series: [], next: null }),
+  librarySearch: () => ({ series: foundByTitle([]), next: null }),
   librarySearchChapters: () => ({ hits: [], next: null, count: 0 }),
   folderSeries: () => ({ series: [], next: null }),
   folderSeriesCount: () => 0,
@@ -249,6 +254,7 @@ export const DEFAULT_BACKEND: FakeBackend = {
   relocateLibraryFolder: () => null,
   signInToLibraryFolder: () => "cancelled",
   showSeriesInFolder: () => null,
+  showLibraryFolderInFileManager: () => null,
   showBookInFolder: () => null,
   setLibraryTabs: () => null,
   libraryTags: () => [],
@@ -260,11 +266,13 @@ export const DEFAULT_BACKEND: FakeBackend = {
   removeLibraryCategory: () => null,
   setScreenshotMode: () => undefined,
   getScreenshotMode: () => false,
+  standInNumbers: (asked) => asked.map(({ kind }) => ({ kind, numbers: [] })),
   libraryAdultContent: () => NEW_ADULT_CONTENT,
   setLibraryAdultContent: () => null,
   libraryView: () => DEFAULT_LIBRARY_VIEW,
   setLibraryView: () => null,
   removeLibraryFolder: () => null,
+  cancelLibraryFolderImport: () => null,
   previewRemoval: () => ({ books: 0, files: 0, folders: 0 }),
   removeFromLibrary: () => ({ removedSeries: 0, removedBooks: 0, files: [] }),
   libraryFolderBookCount: () => 0,
@@ -285,6 +293,7 @@ export const DEFAULT_BACKEND: FakeBackend = {
   setBookOpen: () => undefined,
   setLearnsReadingSpeed: () => undefined,
   matchSystemBars: () => null,
+  matchAndroidAppearance: () => null,
   rememberedTheme: () => null,
   followBackHistory: () => null,
   watchBackSwipes: () => null,
@@ -330,6 +339,7 @@ export const DEFAULT_BACKEND: FakeBackend = {
     system: FAKE_SYSTEM,
     log: [],
   }),
+  shownProblemReport: () => null,
   copyProblemReport: () => null,
   sendProblemReport: () => ({
     code: FAKE_REPORT_CODE,
@@ -339,6 +349,19 @@ export const DEFAULT_BACKEND: FakeBackend = {
     reports.map(({ code }) => ({ code, review: { kind: "received" } })),
   copyProblemReportCode: () => null,
   openProblemReportIssue: () => null,
+  captureProblemReportScreenshot: () => {
+    throw new CommandFailure({
+      code: "internal",
+      message: "no screenshot fixture was installed",
+    });
+  },
+  discardProblemReportScreenshot: () => null,
+  saveProblemReportWithScreenshot: () => {
+    throw new CommandFailure({
+      code: "reportNotSaved",
+      message: "no saved screenshot is available",
+    });
+  },
   saveProblemReport: () => ({
     place: { kind: "folder", folder: "~/Downloads" },
     file: "omnileaf-report-2026-10-16.txt",
@@ -506,10 +529,14 @@ export interface Pixels {
   readonly rgba: readonly number[];
 }
 
-export async function screenshotPixels(page: Page, clip: Box): Promise<Pixels> {
+export async function screenshotPixels(
+  page: Page,
+  clip: Box,
+  animations: "allow" | "disabled" = "disabled",
+): Promise<Pixels> {
   const png = await page.screenshot({
     clip,
-    animations: "disabled",
+    animations,
     caret: "hide",
   });
   return page.evaluate(async (base64) => {
@@ -928,6 +955,67 @@ async function markReaderGuideSeen(page: Page): Promise<void> {
   });
 }
 
+async function answeredOr<Answer>(
+  ask: () => Answer | Promise<Answer>,
+  fallback: Answer,
+): Promise<Answer> {
+  try {
+    return await ask();
+  } catch {
+    return fallback;
+  }
+}
+
+/** Numbers the names a test's backend holds as the engine numbers a library's, so the screens show them as they would. */
+async function numberHeldNames(
+  backend: FakeBackend,
+  kept: SampleStandIns,
+): Promise<void> {
+  const tags = await answeredOr(() => backend.libraryTags(), []);
+  const choiceTags = await answeredOr(
+    async () => (await backend.libraryFilterChoices()).tags,
+    [],
+  );
+  const categories = await answeredOr(() => backend.libraryCategories(), []);
+  const folders = await answeredOr(
+    async () => (await backend.libraryFolders(null)).folders,
+    [],
+  );
+  const missing = await answeredOr(() => backend.missingLibraryFolders(), []);
+  const held = [
+    ["tag", [...tags.map(({ name }) => name), ...choiceTags]],
+    ["category", categories.map(({ id }) => id)],
+  ] as const;
+  for (const [kind, names] of held) {
+    kept.keepOnly(kind, names);
+    kept.number(kind, names);
+  }
+  kept.number(
+    "folder",
+    [...folders, ...missing.map(({ folder }) => folder)].flatMap(
+      ({ name, location }) => [name, ...placeParts(location)],
+    ),
+  );
+}
+
+/** Gives each page a stand-in table of its own unless the test brings one, so no number carries from one test to the next. */
+function withOwnStandIns(backend: FakeBackend): FakeBackend {
+  if (backend.standInNumbers !== DEFAULT_BACKEND.standInNumbers) {
+    return backend;
+  }
+  const kept = new SampleStandIns();
+  return {
+    ...backend,
+    standInNumbers: async (asked) => {
+      await numberHeldNames(backend, kept);
+      return asked.map(({ kind, names }) => {
+        kept.number(kind, names);
+        return { kind, numbers: kept.numbersOf(kind, names) };
+      });
+    },
+  };
+}
+
 export async function openFakeApp(
   context: BrowserContext,
   backend: FakeBackend,
@@ -936,7 +1024,7 @@ export async function openFakeApp(
   drawAfterEachResize(page);
   await markReaderGuideSeen(page);
   tellScansTo(page);
-  await installFakeBackend(page, backend);
+  await installFakeBackend(page, withOwnStandIns(backend));
   return page;
 }
 
@@ -956,9 +1044,11 @@ export const test = base.extend<{
     tellScansTo(page);
     await installFakeBackend(
       page,
-      platform === undefined
-        ? backend
-        : { ...backend, appInfo: () => fakeAppInfo(platform) },
+      withOwnStandIns(
+        platform === undefined
+          ? backend
+          : { ...backend, appInfo: () => fakeAppInfo(platform) },
+      ),
     );
     await use(page);
   },

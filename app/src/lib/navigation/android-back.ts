@@ -59,6 +59,10 @@ export class BackDepth {
     return this.#at > 0;
   }
 
+  get level(): number {
+    return this.#at;
+  }
+
   push(state: unknown): object {
     this.#at += 1;
     return withDepth(state, this.#at);

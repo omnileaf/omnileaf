@@ -143,7 +143,9 @@ test("removes a folder at once and offers to undo it", async ({ page }) => {
   await expect(page.getByRole("alertdialog")).toHaveCount(0);
   await expect(
     page.getByRole("listitem").filter({ hasText: "Sample Comics removed" }),
-  ).toContainText("Its files stay where they are.");
+  ).toContainText(
+    "Its books left your library. Its files stay where they are.",
+  );
   await expect(
     page.getByRole("heading", { level: 2, name: "Folders" }),
   ).toBeFocused();
@@ -424,7 +426,9 @@ test.describe("a linked folder's Remove on a phone", { tag: "@native" }, () => {
     await expect(folders.getByRole("listitem")).toHaveCount(0);
     await expect(
       page.getByRole("listitem").filter({ hasText: "Sample Comics removed" }),
-    ).toContainText("Its files stay where they are.");
+    ).toContainText(
+      "Its books left your library. Its files stay where they are.",
+    );
   });
 
   test("opens the row on Remove when the keyboard reaches it on an iPhone", async ({
@@ -474,9 +478,12 @@ test.describe("a linked folder's Remove on a phone", { tag: "@native" }, () => {
       .getByRole("listitem")
       .filter({ hasText: "Sample Comics removed" });
     const title = bar.getByText("Sample Comics removed", { exact: true });
-    const body = bar.getByText("Its files stay where they are.", {
-      exact: true,
-    });
+    const body = bar.getByText(
+      "Its books left your library. Its files stay where they are.",
+      {
+        exact: true,
+      },
+    );
     await expect(body).toBeVisible();
 
     await expect

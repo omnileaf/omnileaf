@@ -41,7 +41,7 @@
   import { commands, type HistoryEntry } from "#lib/ipc/bindings.ts";
   import { AndroidPhone } from "#lib/library/android-phone.svelte.ts";
   import { listenForLibraryChanges } from "#lib/library/library-changes.ts";
-  import { noticeFailureOf } from "#lib/notices/notice-failure.ts";
+  import { MAY_LAPSE, noticeFailureOf } from "#lib/notices/notice-failure.ts";
   import { getNotices } from "#lib/notices/notices.ts";
   import { retryableUndo } from "#lib/notices/retryable-undo.ts";
   import { getUndoSetting } from "#lib/notices/undo-setting.svelte.ts";
@@ -127,7 +127,12 @@
   async function remove(entry: HistoryEntry): Promise<void> {
     const removed = await commands.removeFromHistory(entry.book);
     if (removed.status === "error") {
-      noticeFailureOf(notices, removed.error, m.history_remove_failed());
+      noticeFailureOf(
+        notices,
+        removed.error,
+        m.history_remove_failed(),
+        MAY_LAPSE,
+      );
       return;
     }
     await history.load();
@@ -147,7 +152,12 @@
   async function clear(): Promise<void> {
     const cleared = await commands.clearHistory();
     if (cleared.status === "error") {
-      noticeFailureOf(notices, cleared.error, m.history_clear_failed());
+      noticeFailureOf(
+        notices,
+        cleared.error,
+        m.history_clear_failed(),
+        MAY_LAPSE,
+      );
       return;
     }
     wasCleared = true;

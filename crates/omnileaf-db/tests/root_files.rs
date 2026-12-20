@@ -175,6 +175,7 @@ fn stored(book: BookId, location: &str, size_bytes: u64) -> StoredFile {
         size_bytes,
         modified_at_ms: MODIFIED_AT_MS,
         has_details: true,
+        rename_eligible: true,
     }
 }
 

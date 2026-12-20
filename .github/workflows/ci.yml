@@ -300,7 +300,7 @@ jobs:
         with:
           save-if: ${{ github.ref == 'refs/heads/main' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]') }}
 
-      - uses: taiki-e/install-action@b581dad4aab2de49d9f6c9a8dfadeeef765c8960 # v2.90.13
+      - uses: taiki-e/install-action@b1bff72f9b577aab3eca17ec2d85fb5926c2c457 # v2.90.19
         with:
           tool: cargo-deny@0.20.2,cargo-about@0.9.2
 
@@ -343,7 +343,7 @@ jobs:
         with:
           save-if: ${{ github.ref == 'refs/heads/main' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]') }}
 
-      - uses: taiki-e/install-action@b581dad4aab2de49d9f6c9a8dfadeeef765c8960 # v2.90.13
+      - uses: taiki-e/install-action@b1bff72f9b577aab3eca17ec2d85fb5926c2c457 # v2.90.19
         with:
           tool: cargo-nextest@0.9.146,cargo-llvm-cov@0.9.1
 
@@ -957,6 +957,9 @@ jobs:
           script: |
             cargo xtask check --only android
             if [ "$RUN_SLOW_SPECS" = true ]; then pnpm --dir app test:android:slow; fi
+            adb -e shell wm size 1600x2560
+            adb -e shell wm density 320
+            OMNILEAF_REQUIRE_TABLET_LAYOUT=1 pnpm --dir app test:android tablet-search-folder-recovery.android.e2e.ts
 
       - name: Keep the Appium log of failed tests
         if: failure()

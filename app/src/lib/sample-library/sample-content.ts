@@ -1,4 +1,8 @@
-import type { AdultTreatment, Platform } from "#lib/ipc/bindings.ts";
+import type {
+  AdultTreatment,
+  LibraryTab,
+  Platform,
+} from "#lib/ipc/bindings.ts";
 import { NEW_ADULT_CONTENT } from "#lib/library/adult-content.ts";
 
 import { DESIGN_CONTENT } from "./sample-design-content.ts";
@@ -49,6 +53,10 @@ export interface TroubledFolders {
     readonly location: string;
     readonly found: number;
   };
+  readonly waiting: {
+    readonly name: string;
+    readonly location: string;
+  };
 }
 
 export interface LinkedFolder {
@@ -82,6 +90,8 @@ export interface SampleContent {
   readonly pickedHome: string | null;
   /** The titles a search for harbour finds chapters under, by series and position, or null for the ordinary sample's own. */
   readonly searchChapters: HarbourChapters | null;
+  /** The library's tabs in their kept order, or null for a new library's own. */
+  readonly libraryTabs: readonly LibraryTab[] | null;
 }
 
 const SAMPLE_CONTENT: SampleContent = {
@@ -101,6 +111,7 @@ const SAMPLE_CONTENT: SampleContent = {
   downloadedSeries: null,
   pickedHome: null,
   searchChapters: null,
+  libraryTabs: null,
 };
 
 export function contentFor(kind: ContentKind): SampleContent {

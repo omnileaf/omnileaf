@@ -7,6 +7,14 @@ import { NEW_LIBRARY_LISTING } from "#lib/library/library-listing.ts";
 import { sampleBackend, scenarioFrom } from "./sample-backend.ts";
 import { LONG_TITLE, sampleBookId, sampleSeriesId } from "./sample-library.ts";
 
+async function listedBy(
+  backend: Pick<FakeBackend, "librarySearch">,
+  search: Parameters<FakeBackend["librarySearch"]>[1],
+) {
+  const page = await backend.librarySearch(null, search, "reasons");
+  return { ...page, series: page.series.map((found) => found.series) };
+}
+
 const NEWEST_FIRST: LibraryListing = {
   ...NEW_LIBRARY_LISTING,
   sort: { by: "dateAdded", direction: "descending" },
@@ -147,7 +155,7 @@ test("marks Series 07 and 08 as the 18+ series, shown until 18+ content is set t
   expect(await backend.librarySeriesCount(NEWEST_FIRST.filter)).toBe(10);
 });
 
-test("opens Sample Series 04 with the eight books the designs draw", async () => {
+test("opens Sample Series 04 with the eight books the designs draw, Volume 5 unread", async () => {
   const books = await booksOf(designs(), 4);
 
   expect(books.map(({ title }) => title)).toEqual(
@@ -158,7 +166,7 @@ test("opens Sample Series 04 with the eight books the designs draw", async () =>
     "read",
     "started",
     "notStarted",
-    "started",
+    "notStarted",
     "notStarted",
     "notStarted",
     "notStarted",
@@ -298,9 +306,7 @@ async function whatIsShown(backend: FakeBackend) {
       ({ seriesTitle }) => seriesTitle,
     ),
     historySeries: (await backend.historySeries()).map(({ title }) => title),
-    found: (await backend.librarySearch(null, text)).series.map(
-      ({ title }) => title,
-    ),
+    found: (await listedBy(backend, text)).series.map(({ title }) => title),
     foundCount: await backend.librarySearchCount(text),
     related: overview.related.map(({ title }) => title),
     reading: (
@@ -524,7 +530,7 @@ test("names the unsupported file Extras.cbr only while the sixth volume is unsup
 
 test("answers the harbour search with the designs' content as the ordinary sample's state does", async () => {
   const backend = backendFor("?content=designs&search=harbour");
-  const found = await backend.librarySearch(null, {
+  const found = await listedBy(backend, {
     text: "harbour",
     filter: NEWEST_FIRST.filter,
   });

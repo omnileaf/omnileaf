@@ -16,6 +16,7 @@ import {
   type NoticeAction,
   NOTICE_WINDOW_MS,
   Notices,
+  UNDO_WINDOW_MS,
 } from "./notices";
 import SelfDismissingToastHarness from "./SelfDismissingToastHarness.svelte";
 import Toasts from "./Toasts.svelte";
@@ -350,6 +351,148 @@ test("keeps a warning until it's dismissed", async () => {
   await expect
     .element(toastSaying(UNAVAILABLE.title))
     .toHaveAttribute("data-removed", "false");
+});
+
+const LAPSING: Notice = { ...UNAVAILABLE, mayLapse: true };
+
+function setPageHidden(isHidden: boolean): void {
+  Object.defineProperty(document, "visibilityState", {
+    configurable: true,
+    get: () => (isHidden ? "hidden" : "visible"),
+  });
+  document.dispatchEvent(new Event("visibilitychange"));
+}
+
+test("on Android lets a warning that may lapse go after the Undo time", async () => {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  const notices = await renderToastsOn("android");
+  notices.show(LAPSING);
+  await expect.element(toastSaying(LAPSING.title)).toBeVisible();
+
+  vi.advanceTimersByTime(UNDO_WINDOW_MS - 1);
+  await expect
+    .element(toastSaying(LAPSING.title))
+    .toHaveAttribute("data-removed", "false");
+  vi.advanceTimersByTime(1);
+
+  await expect
+    .element(toastSaying(LAPSING.title))
+    .toHaveAttribute("data-removed", "true");
+});
+
+test("on Android keeps a warning that says a change didn't happen until it's dismissed", async () => {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  const notices = await renderToastsOn("android");
+  notices.show(UNAVAILABLE);
+  await expect.element(toastSaying(UNAVAILABLE.title)).toBeVisible();
+
+  vi.advanceTimersByTime(UNDO_WINDOW_MS * 10);
+
+  await expect
+    .element(toastSaying(UNAVAILABLE.title))
+    .toHaveAttribute("data-removed", "false");
+});
+
+test("keeps a warning with an action until it's dismissed", async () => {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  const notices = await renderToastsOn("android");
+  notices.show({ ...LAPSING, action: START_OVER });
+  await expect.element(toastSaying(LAPSING.title)).toBeVisible();
+
+  vi.advanceTimersByTime(UNDO_WINDOW_MS * 10);
+
+  await expect
+    .element(toastSaying(LAPSING.title))
+    .toHaveAttribute("data-removed", "false");
+});
+
+test("keeps a warning that may lapse until it's dismissed off Android", async () => {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  const notices = await renderToasts();
+  notices.show(LAPSING);
+  await expect.element(toastSaying(LAPSING.title)).toBeVisible();
+
+  vi.advanceTimersByTime(UNDO_WINDOW_MS * 10);
+
+  await expect
+    .element(toastSaying(LAPSING.title))
+    .toHaveAttribute("data-removed", "false");
+});
+
+test("lets the next notice show once it lapsed", async () => {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  const notices = await renderToastsOn("android");
+  notices.show(LAPSING);
+  notices.show(READY);
+  await expect.element(toastSaying(LAPSING.title)).toBeVisible();
+  await expect.element(toastSaying(READY.title)).not.toBeInTheDocument();
+
+  vi.advanceTimersByTime(UNDO_WINDOW_MS);
+
+  await expect.element(toastSaying(READY.title)).toBeVisible();
+});
+
+test("holds a lapsing Android warning while focus is in it", async () => {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  const notices = await renderToastsOn("android");
+  notices.show(LAPSING);
+  const dismiss = page.getByRole("button", { name: "Dismiss" });
+  await expect.element(dismiss).toBeVisible();
+  dismiss.element().focus();
+  flushSync();
+
+  vi.advanceTimersByTime(UNDO_WINDOW_MS * 3);
+
+  await expect
+    .element(toastSaying(LAPSING.title))
+    .toHaveAttribute("data-removed", "false");
+});
+
+test("holds a lapsing Android warning while the app is hidden, then gives it its whole window", async () => {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  try {
+    const notices = await renderToastsOn("android");
+    notices.show(LAPSING);
+    await expect.element(toastSaying(LAPSING.title)).toBeVisible();
+    vi.advanceTimersByTime(UNDO_WINDOW_MS / 2);
+
+    setPageHidden(true);
+    vi.advanceTimersByTime(UNDO_WINDOW_MS * 6);
+    await expect
+      .element(toastSaying(LAPSING.title))
+      .toHaveAttribute("data-removed", "false");
+    setPageHidden(false);
+    vi.advanceTimersByTime(UNDO_WINDOW_MS - 1);
+    await expect
+      .element(toastSaying(LAPSING.title))
+      .toHaveAttribute("data-removed", "false");
+    vi.advanceTimersByTime(1);
+
+    await expect
+      .element(toastSaying(LAPSING.title))
+      .toHaveAttribute("data-removed", "true");
+  } finally {
+    Reflect.deleteProperty(document, "visibilityState");
+  }
+});
+
+test("waits for the app to come back before a warning shown while hidden starts to lapse", async () => {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  try {
+    const notices = await renderToastsOn("android");
+    setPageHidden(true);
+    notices.show(LAPSING);
+    vi.advanceTimersByTime(UNDO_WINDOW_MS * 6);
+    setPageHidden(false);
+
+    vi.advanceTimersByTime(UNDO_WINDOW_MS - 1);
+
+    await expect
+      .element(toastSaying(LAPSING.title))
+      .toHaveAttribute("data-removed", "false");
+  } finally {
+    Reflect.deleteProperty(document, "visibilityState");
+  }
 });
 
 test("spreads the stack while focus is in it", async () => {

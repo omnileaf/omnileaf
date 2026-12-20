@@ -1,7 +1,6 @@
 package app.omnileaf
 
 import android.app.Activity
-import android.os.Build
 import app.tauri.annotation.Command
 import app.tauri.annotation.TauriPlugin
 import app.tauri.plugin.Invoke
@@ -14,13 +13,10 @@ class WallpaperColoursPlugin(
 ) : Plugin(activity) {
     @Command
     fun read(invoke: Invoke) {
-        val resources =
-            when {
-                Build.VERSION.SDK_INT >= Build.VERSION_CODES.CINNAMON_BUN -> roleColours() + inverseRoleColours()
-                Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE -> paletteTones() + roleColours()
-                else -> paletteTones()
-            }
-        invoke.resolve(JSObject().put("colours", wallpaperScheme(resources, activity::getColor).toJson()))
+        val scheme =
+            activity.readWallpaperScheme()
+                ?: return invoke.reject("Android's wallpaper colours are unavailable")
+        invoke.resolve(JSObject().put("colours", scheme.toJson()))
     }
 }
 

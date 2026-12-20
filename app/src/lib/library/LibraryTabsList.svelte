@@ -98,14 +98,14 @@
   const asksFirst = isPointer(currentPlatform());
   const rowLook = $derived(
     android.isOn
-      ? "gap-xs ps-xs pe-md min-block-native-row-two"
+      ? "gap-xs min-block-native-row-two"
       : ios.isOn
         ? "gap-sm ps-lg pe-xs min-block-native-row"
         : "gap-sm py-sm ps-xs pe-sm min-block-row",
   );
   const newCategoryLook = $derived(
     android.isOn
-      ? "gap-xs ps-sm pe-md text-native-on-button-plain min-block-native-row-two"
+      ? "gap-xs ps-sm pe-md text-native-on-button-plain min-block-native-row"
       : rowLook,
   );
   const leadingSlotLook = $derived(
@@ -341,6 +341,9 @@
     aria-label={isMac ? m.library_tabs_title_mac() : m.library_tabs_title()}
     class={[
       "flex flex-col",
+      android.isOn &&
+        (drag !== undefined || settling !== undefined) &&
+        "overflow-x-clip",
       ios.isOn && "divide-y divide-ios-separator",
       isDesktopLook && "divide-y divide-border",
     ]}
@@ -360,6 +363,8 @@
         class={[
           "flex items-center",
           rowLook,
+          android.isOn &&
+            (isLifted ? "native-tab-lift-padding" : "ps-xs pe-md"),
           !isRaised &&
             (drag !== undefined || settling?.easesNeighbours === true) &&
             "transition-transform duration-move ease-emphasized",
@@ -369,7 +374,7 @@
               : "relative z-drag-box rounded-card bg-card"),
           isLifted &&
             (android.isOn
-              ? "-translate-y-native-drag-lift shadow-native-dragged-row-lift"
+              ? "-translate-y-native-drag-lift scale-(--native-scale-drag-lift) shadow-native-dragged-row-lift"
               : "shadow-dialog"),
         ]}
       >

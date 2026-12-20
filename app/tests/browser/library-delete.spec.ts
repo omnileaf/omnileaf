@@ -1,5 +1,6 @@
 import type { Locator, Page } from "@playwright/test";
 
+import { expectTheNoticeToLapse } from "./failed-actions.ts";
 import { CommandFailure, type FakeBackend } from "./fake-backend.ts";
 import { DEFAULT_BACKEND, expect, test } from "./fixtures.ts";
 import { sampleSeries } from "./series-catalog.ts";
@@ -146,6 +147,24 @@ test.describe("when removing fails", () => {
       seriesList(page).getByRole("checkbox", { checked: true }),
     ).toHaveCount(2);
   });
+
+  test(
+    "lets the warning go by itself on an Android phone, as the series stay selected to try again",
+    { tag: "@native" },
+    async ({ page, platform }) => {
+      test.skip(platform !== "android", "Android shows one notice at a time");
+      await pickTwo(page);
+      await page.clock.install();
+      const dialog = await openDelete(page);
+
+      await dialog.getByRole("button", { name: "Remove" }).click();
+
+      await expectTheNoticeToLapse(
+        page,
+        "Couldn’t remove the series. Try again.",
+      );
+    },
+  );
 });
 
 test("says how many files in how many folders go before it deletes them", async ({

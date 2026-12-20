@@ -1,10 +1,10 @@
 use std::{
-    collections::BTreeSet,
+    collections::{BTreeMap, BTreeSet},
     path::{MAIN_SEPARATOR_STR, Path, PathBuf},
 };
 
 use omnileaf_sync_proto::SeriesId;
-use rusqlite::{Connection, Statement, Transaction};
+use rusqlite::{Connection, OptionalExtension, Statement, Transaction};
 
 use crate::{
     Error,
@@ -21,10 +21,17 @@ use crate::{
 const ADD_FOLDER: &str = "INSERT INTO series_folder
          (root_id, location, series_local_id, group_location, year, group_key)
      SELECT ?1, ?2, local_id, ?4, ?5, ?6 FROM series WHERE id = ?3
-     ON CONFLICT DO NOTHING";
+     ON CONFLICT (root_id, location) DO UPDATE SET
+         series_local_id = excluded.series_local_id,
+         group_location = excluded.group_location,
+         year = excluded.year,
+         group_key = excluded.group_key,
+         replacement_pending = 0
+     WHERE series_folder.replacement_pending = 1";
 const SERIES_OF_FOLDER: &str = "SELECT series.id
      FROM series_folder JOIN series ON series.local_id = series_folder.series_local_id
-     WHERE series_folder.root_id = ?1 AND series_folder.location = ?2";
+     WHERE series_folder.root_id = ?1 AND series_folder.location = ?2
+         AND (series_folder.replacement_pending = 0 OR ?3)";
 const JOIN_FOLDERS: &str = "UPDATE series_folder SET series_local_id = joined.local_id
      FROM series AS joined, series AS left_behind
      WHERE joined.id = ?1 AND left_behind.id = ?2
@@ -32,15 +39,28 @@ const JOIN_FOLDERS: &str = "UPDATE series_folder SET series_local_id = joined.lo
 const MOVE_SERIES_BOOKS: &str = "UPDATE book SET series_local_id = joined.local_id
      FROM series AS joined, series AS left_behind
      WHERE joined.id = ?1 AND left_behind.id = ?2 AND book.series_local_id = left_behind.local_id";
+const JOIN_REPLACEMENT_FOLDER: &str = "UPDATE series_folder
+    SET series_local_id = (SELECT local_id FROM series WHERE id = ?1)
+    WHERE root_id = ?2 AND location = ?3";
+const MOVE_REPLACEMENT_FOLDER_BOOKS: &str = "UPDATE book SET series_local_id = joined.local_id
+    FROM series AS joined, series AS left_behind
+    WHERE joined.id = ?1 AND left_behind.id = ?2 AND book.series_local_id = left_behind.local_id
+      AND EXISTS (SELECT 1 FROM book_file AS file WHERE file.book_id = book.id
+          AND file.root_id = ?3 AND (file.location = ?4 OR (file.location >= ?5 AND file.location < ?6)))
+      AND NOT EXISTS (SELECT 1 FROM book_file AS file WHERE file.book_id = book.id
+          AND file.rename_eligible = 1 AND NOT (file.root_id = ?3
+              AND (file.location = ?4 OR (file.location >= ?5 AND file.location < ?6))))";
 
 const FORGET_EMPTIED_FOLDER: &str = "DELETE FROM series_folder
      WHERE root_id = ?1 AND location = ?2
+         AND replacement_pending = 0
          AND NOT EXISTS (SELECT 1 FROM book_file WHERE root_id = ?1 AND location = ?2)
          AND NOT EXISTS (
              SELECT 1 FROM book_file WHERE root_id = ?1 AND location >= ?3 AND location < ?4
          )";
 
 pub(crate) struct FolderJoins<'t> {
+    transaction: &'t Transaction<'t>,
     add: Statement<'t>,
     series_of_folder: Statement<'t>,
     join: Statement<'t>,
@@ -51,11 +71,15 @@ pub(crate) struct FoundIn<'a> {
     pub(crate) root: RootId,
     pub(crate) series: &'a NewSeries,
     pub(crate) named_series: Option<&'a NamedSeries>,
+    pub(crate) observed: Option<&'a BTreeSet<PathBuf>>,
+    pub(crate) restoring: bool,
+    pub(crate) scope_named_joins: bool,
 }
 
 impl<'t> FolderJoins<'t> {
     pub(crate) fn new(transaction: &'t Transaction<'_>) -> Result<Self, Error> {
         Ok(Self {
+            transaction,
             add: transaction.prepare(ADD_FOLDER)?,
             series_of_folder: transaction.prepare(SERIES_OF_FOLDER)?,
             join: transaction.prepare(JOIN_FOLDERS)?,
@@ -72,31 +96,117 @@ impl<'t> FolderJoins<'t> {
         let own = found.series.id();
         let (location, year) = match &found.series.key {
             SeriesKey::Folder { location, year, .. } => (location, year.map(|year| year.value)),
-            SeriesKey::Local | SeriesKey::Named => return Ok(own),
+            SeriesKey::Local | SeriesKey::Named => {
+                series.add_or_rename(found.series, collation)?;
+                return Ok(own);
+            }
         };
-        let group = location.parent().unwrap_or_else(|| Path::new(""));
-        let location = native_path::to_bytes(location);
-        self.add.execute((
-            found.root.0,
-            &location,
-            own.as_bytes(),
-            native_path::to_bytes(group),
-            year,
-            group_key(collation, group),
-        ))?;
-        let filed_in = self
-            .series_of_folder
-            .query_row((found.root.0, &location), |row| stored_id(row, "id"))?;
-        Ok(match found.named_series {
-            Some(named) if filed_in == own => {
+        let (filed_in, can_join) = if let Some(id) =
+            self.series_at_during_replacement(found.root, location, found.restoring)?
+        {
+            if id == own {
+                series.add_or_rename(found.series, collation)?;
+            }
+            (
+                id,
+                found.named_series.is_some() && series.can_join_named(id, found.series)?,
+            )
+        } else {
+            if let Some(named) = found
+                .named_series
+                .filter(|named| found.scope_named_joins || named.is_replacement())
+            {
                 series.add_or_rename(named.as_series(), collation)?;
-                self.join.execute((named.id().as_bytes(), own.as_bytes()))?;
-                self.move_books
-                    .execute((named.id().as_bytes(), own.as_bytes()))?;
+                self.add_at(found.root, location, named.id(), year, collation)?;
+                return Ok(named.id());
+            }
+            let id = series.add_folder(found, collation)?;
+            self.add_at(found.root, location, id, year, collation)?;
+            (id, true)
+        };
+        Ok(match found.named_series {
+            Some(named) if can_join => {
+                series.add_or_rename(named.as_series(), collation)?;
+                if found.scope_named_joins || named.is_replacement() {
+                    self.join_replacement_folder(found.root, location, filed_in, named.id())?;
+                } else {
+                    self.join
+                        .execute((named.id().as_bytes(), filed_in.as_bytes()))?;
+                    self.move_books
+                        .execute((named.id().as_bytes(), filed_in.as_bytes()))?;
+                }
                 named.id()
             }
             Some(_) | None => filed_in,
         })
+    }
+
+    fn join_replacement_folder(
+        &self,
+        root: RootId,
+        location: &Path,
+        from: SeriesId,
+        to: SeriesId,
+    ) -> Result<(), Error> {
+        let (first, past) = locations_inside(location);
+        let location = native_path::to_bytes(location);
+        self.transaction
+            .prepare_cached(JOIN_REPLACEMENT_FOLDER)?
+            .execute((to.as_bytes(), root.0, &location))?;
+        self.transaction
+            .prepare_cached(MOVE_REPLACEMENT_FOLDER_BOOKS)?
+            .execute((
+                to.as_bytes(),
+                from.as_bytes(),
+                root.0,
+                location,
+                first,
+                past,
+            ))?;
+        Ok(())
+    }
+
+    pub(crate) fn series_at(
+        &mut self,
+        root: RootId,
+        location: &Path,
+    ) -> Result<Option<SeriesId>, Error> {
+        self.series_at_during_replacement(root, location, false)
+    }
+
+    fn series_at_during_replacement(
+        &mut self,
+        root: RootId,
+        location: &Path,
+        restoring: bool,
+    ) -> Result<Option<SeriesId>, Error> {
+        Ok(self
+            .series_of_folder
+            .query_row(
+                (root.0, native_path::to_bytes(location), restoring),
+                |row| stored_id(row, "id"),
+            )
+            .optional()?)
+    }
+
+    pub(crate) fn add_at(
+        &mut self,
+        root: RootId,
+        location: &Path,
+        series: SeriesId,
+        year: Option<u16>,
+        collation: &TitleCollation,
+    ) -> Result<(), Error> {
+        let group = location.parent().unwrap_or_else(|| Path::new(""));
+        self.add.execute((
+            root.0,
+            native_path::to_bytes(location),
+            series.as_bytes(),
+            native_path::to_bytes(group),
+            year,
+            group_key(collation, group),
+        ))?;
+        Ok(())
     }
 }
 
@@ -115,6 +225,64 @@ pub(crate) fn forget_emptied_folders(
             first_inside,
             past_inside,
         ))?;
+    }
+    Ok(())
+}
+
+#[derive(Default)]
+pub struct ReplacementFolderAliases {
+    pub pending: BTreeMap<PathBuf, SeriesId>,
+    pub verified: BTreeSet<PathBuf>,
+}
+
+pub fn replacement_folder_aliases(
+    connection: &Connection,
+    root: RootId,
+) -> Result<ReplacementFolderAliases, Error> {
+    let mut statement = connection.prepare_cached(
+        "SELECT folder.location, folder.replacement_pending, series.id
+         FROM series_folder AS folder JOIN series ON series.local_id = folder.series_local_id
+         WHERE folder.root_id = ?1",
+    )?;
+    let mut rows = statement.query([root.0])?;
+    let mut aliases = ReplacementFolderAliases::default();
+    while let Some(row) = rows.next()? {
+        let location = native_path::stored_native_path(row, 0)?;
+        if row.get::<_, bool>(1)? {
+            aliases.pending.insert(location, stored_id(row, "id")?);
+        } else {
+            aliases.verified.insert(location);
+        }
+    }
+    Ok(aliases)
+}
+
+pub fn resolve_replacement_folders(
+    transaction: &Transaction<'_>,
+    root: RootId,
+    verified: &[PathBuf],
+    retired: &[PathBuf],
+    files: &[PathBuf],
+) -> Result<(), Error> {
+    let mut verify = transaction.prepare_cached(
+        "UPDATE series_folder SET replacement_pending = 0
+         WHERE root_id = ?1 AND location = ?2 AND replacement_pending = 1",
+    )?;
+    let mut retire = transaction.prepare_cached(
+        "DELETE FROM series_folder WHERE root_id = ?1 AND location = ?2 AND replacement_pending = 1",
+    )?;
+    for path in verified {
+        verify.execute((root.0, native_path::to_bytes(path)))?;
+    }
+    for path in retired {
+        retire.execute((root.0, native_path::to_bytes(path)))?;
+    }
+    let mut trust = transaction.prepare_cached(
+        "UPDATE book_file SET rename_eligible = 1, rev = rev + 1
+         WHERE root_id = ?1 AND location = ?2 AND rename_eligible = 0",
+    )?;
+    for path in files {
+        trust.execute((root.0, native_path::to_bytes(path)))?;
     }
     Ok(())
 }

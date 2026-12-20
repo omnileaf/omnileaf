@@ -284,7 +284,7 @@ async fn counts_the_books_found_so_far_until_all_are_found() {
 fn being_added(state: &FolderScanState) -> Option<&FolderBeingAdded> {
     match &state.task {
         ScanTask::Adding { being_added, .. } => being_added.as_ref(),
-        ScanTask::Rescanning { .. } => None,
+        ScanTask::Rescanning { .. } | ScanTask::Importing { .. } => None,
     }
 }
 

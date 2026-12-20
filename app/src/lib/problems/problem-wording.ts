@@ -1,5 +1,7 @@
 import type { IconName } from "#lib/icons/names.ts";
 import type { FolderProblem, MissingFolder } from "#lib/ipc/bindings.ts";
+import { currentPlatform } from "#lib/page/platform.ts";
+import { showsLibraryFolders } from "#lib/page/show-file.ts";
 import { m } from "#lib/paraglide/messages.js";
 import { folderStandIn } from "#lib/screenshot-mode/stand-ins.ts";
 import { formatBytes } from "#lib/storage/bytes.ts";
@@ -20,6 +22,7 @@ const FOLDER_TITLES = {
   missing: m.missing_folder_title,
   driveDisconnected: m.attention_drive_title,
   lostAccess: m.missing_access_title,
+  looksEmpty: m.library_found_empty_title,
   needsSignIn: m.missing_sign_in_title,
   needsMounting: m.missing_mount_title,
   shareUnreachable: m.missing_access_title,
@@ -29,23 +32,40 @@ const FOLDER_FIXES = {
   missing: m.attention_find,
   driveDisconnected: m.attention_find,
   lostAccess: m.missing_choose_again,
+  looksEmpty: m.series_show_the_folder,
   needsSignIn: m.missing_sign_in,
   needsMounting: m.missing_try_again,
   shareUnreachable: m.missing_choose_again,
 } satisfies Record<FolderProblem["kind"], () => string>;
 
+function folderDetail({ hiddenSeries, isShownAnyway }: MissingFolder): string {
+  if (hiddenSeries === 0) {
+    return m.library_not_connected();
+  }
+  if (hiddenSeries === null) {
+    return isShownAnyway
+      ? m.attention_shown_uncounted()
+      : m.attention_hidden_uncounted();
+  }
+  return isShownAnyway
+    ? m.attention_shown_series({ count: hiddenSeries })
+    : m.attention_hidden_series({ count: hiddenSeries });
+}
+
 function missingFolderWording(
-  { folder, problem, hiddenSeries, isShownAnyway }: MissingFolder,
+  missing: MissingFolder,
   usesStandIns: boolean,
 ): ProblemWording {
+  const { folder, problem } = missing;
   const name = usesStandIns ? folderStandIn(folder.name) : folder.name;
   return {
     icon: "unplug",
     title: FOLDER_TITLES[problem.kind]({ name }),
-    detail: isShownAnyway
-      ? m.attention_shown_series({ count: hiddenSeries })
-      : m.attention_hidden_series({ count: hiddenSeries }),
-    fix: FOLDER_FIXES[problem.kind](),
+    detail: folderDetail(missing),
+    fix:
+      problem.kind === "looksEmpty" && !showsLibraryFolders(currentPlatform())
+        ? m.attention_find()
+        : FOLDER_FIXES[problem.kind](),
   };
 }
 

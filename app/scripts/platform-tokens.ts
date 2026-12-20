@@ -150,24 +150,26 @@ function indexFile(
         : [`  --${tailwindName}-${token.name}: var(${nativeName(token)});`];
     }),
   );
-  const stilledAt = (indent: string) =>
-    tokens.flatMap((token) =>
-      token.reducedMotion === undefined
-        ? []
-        : [declaration(token, token.reducedMotion, indent)],
-    );
-  const stilled = stilledAt("    ");
+  const stilled = tokens.flatMap((token) =>
+    token.reducedMotion === undefined
+      ? []
+      : [declaration(token, token.reducedMotion, "    ")],
+  );
   const reducedMotion =
     stilled.length === 0
       ? []
       : [
           `@media (prefers-reduced-motion: reduce) {\n${everyThemedPartUnder(UNLESS_SYSTEM_KEEPS_MOTION, "  ")} {\n${stilled.join("\n")}\n  }\n}\n`,
-          block(
-            everyThemedPartUnder(SYSTEM_REMOVED_MOTION, ""),
-            stilledAt("  "),
-          ),
         ];
-  return [`${imports}\n`, theme, ...reducedMotion].join("\n");
+  const removed = tokens.flatMap((token) => {
+    const value = token.reducedMotion ?? token.removedMotion;
+    return value === undefined ? [] : [declaration(token, value)];
+  });
+  const removedMotion =
+    removed.length === 0
+      ? []
+      : [block(everyThemedPartUnder(SYSTEM_REMOVED_MOTION, ""), removed)];
+  return [`${imports}\n`, theme, ...reducedMotion, ...removedMotion].join("\n");
 }
 
 export function renderPlatformTokens(

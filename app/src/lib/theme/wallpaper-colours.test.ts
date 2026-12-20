@@ -82,6 +82,7 @@ const WALLPAPER_KEYS = [
 ] as const;
 
 const MARKS: readonly Pair[] = [
+  ["button-primary", "--background"],
   ["button-outline-edge", "card"],
   ["switch-off-border", "card"],
   ["secondary", "--color-dialog"],

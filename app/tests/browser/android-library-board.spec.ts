@@ -13,6 +13,17 @@ const BAR_UNDER_ACTIONS = 12;
 const SETTLE_MS = 300;
 const SLOW_READ_MS = 1500;
 const TAB_ROW_HEIGHT = 48;
+const BAR_ACTIONS: BarActions = {
+  search: [294, 12, 40, 40],
+  more: [342, 12, 40, 40],
+  targets: ["48px 48px", "48px 48px"],
+};
+const OFFERED_WITHOUT_SERIES = [
+  "Edit categories",
+  "Manage tags",
+  "Library settings",
+];
+const OFFERED_WITHOUT_LABELS = ["Edit categories", "Library settings"];
 
 function firstCover(page: Page): Locator {
   return page
@@ -110,6 +121,39 @@ function framesThatMoved(frames: readonly HeadFrame[]): HeadFrame[] {
   );
 }
 
+interface BarActions {
+  readonly search: readonly number[];
+  readonly more: readonly number[];
+  readonly targets: readonly string[];
+}
+
+async function barActions(page: Page): Promise<BarActions> {
+  const header = page.locator("[data-title-bar]");
+  const search = header.getByRole("link", { name: "Search" });
+  const more = header.getByRole("button", { name: "More for the library" });
+  const placeOf = async (action: Locator): Promise<number[]> => {
+    const box = await boxOf(action);
+    return [box.x, box.y, box.width, box.height].map(Math.round);
+  };
+  const targetOf = (action: Locator): Promise<string> =>
+    action.evaluate((element) => {
+      const target = getComputedStyle(element, "::before");
+      return `${target.width} ${target.height}`;
+    });
+  return {
+    search: await placeOf(search),
+    more: await placeOf(more),
+    targets: [await targetOf(search), await targetOf(more)],
+  };
+}
+
+async function moreOffers(page: Page): Promise<string[]> {
+  await page.getByRole("button", { name: "More for the library" }).click();
+  const items = page.getByRole("menuitem");
+  await expect(items).not.toHaveCount(0);
+  return (await items.allTextContents()).map((text) => text.trim());
+}
+
 async function pressOf(link: Locator): Promise<string> {
   return link.evaluate(
     (element) => getComputedStyle(element, "::after").backgroundColor,
@@ -179,6 +223,26 @@ test.describe("An Android phone's library", { tag: "@native" }, () => {
       const compact = await firstCover(page).ariaSnapshot();
 
       expect(compact.split("\n")[0]).toBe(grid.split("\n")[0]);
+    });
+
+    test("starts a list's first row 8px under a 48px tab row", async ({
+      page,
+    }) => {
+      display = "list";
+      await page.goto("/");
+      const row = page
+        .getByRole("list", { name: "Series" })
+        .getByRole("listitem")
+        .first();
+      await expect(row).toBeVisible();
+      const tabRow = page
+        .getByRole("tablist", { name: "Categories" })
+        .locator("xpath=..");
+
+      const [tabs, first] = await Promise.all([boxOf(tabRow), boxOf(row)]);
+
+      expect(tabs.height).toBe(TAB_ROW_HEIGHT);
+      expect(first.y - (tabs.y + tabs.height)).toBe(8);
     });
   });
 
@@ -365,6 +429,7 @@ test.describe("An Android phone's library", { tag: "@native" }, () => {
         header.getByRole("button", { name: "More for the library" }),
       ).toBeVisible();
       await expect(header.getByRole("button")).toHaveCount(1);
+      expect(await barActions(page)).toEqual(BAR_ACTIONS);
     });
 
     test("leaves Select series out of More when there is nothing to select", async ({
@@ -379,10 +444,130 @@ test.describe("An Android phone's library", { tag: "@native" }, () => {
         page.getByRole("menuitem", { name: "Select series" }),
       ).toHaveCount(0);
     });
+
+    test("offers the library's settings in More", async ({ page }) => {
+      await page.goto("/");
+
+      expect(await moreOffers(page)).toEqual(OFFERED_WITHOUT_SERIES);
+    });
+  });
+
+  test.describe("when only its count fails", () => {
+    const readable = sampleLibraryOn("android");
+    test.use({
+      backend: {
+        ...readable,
+        librarySeriesCount: () => {
+          throw new CommandFailure({
+            code: "internal",
+            message: "the count couldn't be read",
+          });
+        },
+      },
+    });
+
+    test("still offers to report the problem, since the page doesn't say", async ({
+      page,
+    }) => {
+      await page.goto("/");
+
+      await expect(
+        page.getByRole("heading", { name: "Something went wrong" }),
+      ).toBeVisible();
+    });
   });
 
   test.describe("when it fails to load", () => {
-    test.use({ backend: sampleLibraryOn("android", { library: "failed" }) });
+    const unreadable = sampleLibraryOn("android", { library: "failed" });
+    let countsRefused = 0;
+    test.use({
+      backend: {
+        ...unreadable,
+        librarySeriesCount: async (filter) => {
+          try {
+            return await unreadable.librarySeriesCount(filter);
+          } finally {
+            countsRefused += 1;
+          }
+        },
+      },
+    });
+
+    for (const [way, open] of [
+      ["opened", (page: Page) => page.goto("/")],
+      [
+        "reached from Settings",
+        async (page: Page) => {
+          await page.goto("/settings");
+          await page.getByRole("heading", { name: "Settings" }).waitFor();
+          await page
+            .getByRole("navigation", { name: "Main" })
+            .getByRole("link", { name: "Library" })
+            .click();
+        },
+      ],
+    ] as const) {
+      test(`shows its own failure and no problem report over it when ${way}`, async ({
+        page,
+      }) => {
+        countsRefused = 0;
+
+        await open(page);
+
+        await expect(
+          page.getByRole("heading", { name: /^Couldn’t load/ }),
+        ).toBeVisible();
+        await expect.poll(() => countsRefused).toBeGreaterThan(0);
+        await page.evaluate(
+          () =>
+            new Promise((done) => {
+              requestAnimationFrame(() => requestAnimationFrame(done));
+            }),
+        );
+        await expect(
+          page.getByRole("heading", { name: "Something went wrong" }),
+        ).toHaveCount(0);
+      });
+    }
+
+    test("keeps Search and More in the top bar where the empty library has them, and nothing else", async ({
+      page,
+    }) => {
+      await page.goto("/");
+      await expect(
+        page.getByRole("heading", { name: /^Couldn’t load/ }),
+      ).toBeVisible();
+
+      const header = page.locator("[data-title-bar]");
+
+      await expect(header.getByRole("button")).toHaveCount(1);
+      expect(await barActions(page)).toEqual(BAR_ACTIONS);
+    });
+
+    test("opens search from the top bar", async ({ page }) => {
+      await page.goto("/");
+      await expect(
+        page.getByRole("heading", { name: /^Couldn’t load/ }),
+      ).toBeVisible();
+
+      await page
+        .locator("[data-title-bar]")
+        .getByRole("link", { name: "Search" })
+        .click();
+
+      await expect(page).toHaveURL(/\/search/);
+    });
+
+    test("offers the library's settings in More, and nothing that needs series", async ({
+      page,
+    }) => {
+      await page.goto("/");
+      await expect(
+        page.getByRole("heading", { name: /^Couldn’t load/ }),
+      ).toBeVisible();
+
+      expect(await moreOffers(page)).toEqual(OFFERED_WITHOUT_LABELS);
+    });
 
     test("sets the failure 24px in from the screen's edges", async ({
       page,

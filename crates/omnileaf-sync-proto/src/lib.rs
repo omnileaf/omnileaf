@@ -8,11 +8,12 @@ mod value;
 
 pub use clock::{ClockError, Hlc};
 pub use fingerprint::{
-    Fingerprint, FingerprintError, FingerprintKind, FolderImage, FolderManifest, ImageEntry,
-    RAW1_SAMPLE_COUNT,
+    ContentDigest, FileDigest, FileDigester, Fingerprint, FingerprintError, FingerprintKind,
+    FolderImage, FolderManifest, ImageEntry, PageSample, PagesDigest, RAW1_SAMPLE_COUNT,
 };
 pub use id::{
-    BookId, BookmarkId, CategoryId, IdError, KeyError, ProfileId, SeriesId, SourceId, TagId,
+    BookId, BookmarkId, CategoryId, IdError, KeyError, ProfileId, SeriesId, SourceId, SplitError,
+    TagId,
 };
 pub use node::{NODE_ID_LENGTH, NodeId, NodeIdError};
 pub use norm::norm;

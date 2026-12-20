@@ -230,6 +230,7 @@
           <Button
             {...props}
             look="bar-icon"
+            aria-label={m.library_more_categories()}
             class="shrink-0 gap-sm px-md text-small font-medium min-block-pointer-button windows:text-label windows:font-regular"
           >
             {m.library_categories_more()}

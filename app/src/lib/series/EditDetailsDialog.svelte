@@ -16,6 +16,7 @@
   import { lastShown } from "#lib/page/last-shown.svelte.ts";
   import { phoneOf } from "#lib/page/platform.ts";
   import {
+    MAY_LAPSE,
     noticeFailure,
     noticeFailureOf,
   } from "#lib/notices/notice-failure.ts";
@@ -102,7 +103,12 @@
       return;
     }
     if (read.kind === "failed") {
-      noticeFailureOf(notices, read.error, m.edit_details_open_failed());
+      noticeFailureOf(
+        notices,
+        read.error,
+        m.edit_details_open_failed(),
+        MAY_LAPSE,
+      );
       onClose();
       return;
     }
@@ -144,7 +150,7 @@
     if (sent === editing) {
       problem = { message: said, at: JSON.stringify(sent.draft) };
     } else {
-      noticeFailure(notices, said);
+      noticeFailure(notices, said, MAY_LAPSE);
     }
   }
 

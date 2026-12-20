@@ -22,6 +22,14 @@ import { NEW_LIBRARY_LISTING } from "#lib/library/library-listing.ts";
 import { NEW_LIBRARY_TABS } from "#lib/library/library-tabs.ts";
 import { shownRole } from "#lib/series/creator-role.ts";
 
+async function listedBy(
+  backend: Pick<FakeBackend, "librarySearch">,
+  search: Parameters<FakeBackend["librarySearch"]>[1],
+) {
+  const page = await backend.librarySearch(null, search, "reasons");
+  return { ...page, series: page.series.map((found) => found.series) };
+}
+
 const NEWEST_FIRST: LibraryListing = {
   ...NEW_LIBRARY_LISTING,
   sort: { by: "dateAdded", direction: "descending" },
@@ -611,6 +619,25 @@ test("keeps demo provenance with the values it displays after a source-only edit
     creators: before.creators,
     detailSources: { title: "edited", year: "files", creators: "edited" },
   });
+});
+
+test("says the sample's volume and chapter numbers came from the file names and its format from the files", async () => {
+  const { backend } = backendFor();
+  const sourcesOf = async (number: number) =>
+    (await backend.seriesOverview(sampleSeriesId(number))).detailSources;
+
+  expect([await sourcesOf(4), await sourcesOf(11)]).toEqual([
+    expect.objectContaining({
+      volumes: "fileName",
+      chapters: null,
+      format: "files",
+    }),
+    expect.objectContaining({
+      volumes: null,
+      chapters: "fileName",
+      format: "files",
+    }),
+  ]);
 });
 
 test("includes the held ranges in the same overview that names missing volumes", async () => {
@@ -1548,7 +1575,7 @@ test("leaves adult series out of the list, its count and search once they're hid
   });
 
   const page = await backend.librarySeries(null, NEWEST_FIRST);
-  const found = await backend.librarySearch(null, {
+  const found = await listedBy(backend, {
     text: "Sample Series 1",
     filter: NEWEST_FIRST.filter,
   });
@@ -1615,7 +1642,7 @@ test.each(HIDING_WAYS)(
       history: (await backend.readingHistory(null, everything)).entries,
       historySeries: await backend.historySeries(),
       found: (
-        await backend.librarySearch(null, {
+        await listedBy(backend, {
           text: "Sample Series 1",
           filter: NEWEST_FIRST.filter,
         })
@@ -2254,25 +2281,87 @@ test("offers no app lock off Android", async () => {
 test("suggests the words of a chapter title close to a search, naming its series", async () => {
   const { backend } = backendFor();
 
-  expect(await backend.librarySpellingSuggestion("harbor gat")).toEqual({
+  expect(
+    await backend.librarySpellingSuggestion(
+      chapterSearch("harbor gat"),
+      "seriesAndChapters",
+    ),
+  ).toEqual({
     text: "harbour gate",
     chapterOf: LONG_TITLE,
   });
 });
 
+test("suggests nothing for a chapter title typed exactly", async () => {
+  const { backend } = backendFor();
+
+  const suggested = [];
+  for (const text of ["volume 2", "arrival", "harbour gate"]) {
+    suggested.push(
+      await backend.librarySpellingSuggestion(
+        chapterSearch(text),
+        "seriesAndChapters",
+      ),
+    );
+  }
+
+  expect(suggested).toEqual([null, null, null]);
+});
+
+test("suggests no chapter title where the search lists series alone", async () => {
+  const { backend } = backendFor();
+
+  const suggested = [];
+  for (const text of ["harbor gat", "volume 2"]) {
+    suggested.push(
+      await backend.librarySpellingSuggestion(chapterSearch(text), "series"),
+    );
+  }
+
+  expect(suggested).toEqual([null, null]);
+});
+
+test("suggests no title the search's filter leaves out", async () => {
+  const { backend } = backendFor();
+  const suggested = [];
+
+  for (const text of ["smaple", "harbor gat"]) {
+    suggested.push(
+      await backend.librarySpellingSuggestion(
+        chapterSearch(text, { tags: ["No such tag"] }),
+        "seriesAndChapters",
+      ),
+    );
+  }
+
+  expect(suggested).toEqual([null, null]);
+});
+
 test("suggests the words of a series title close to a search", async () => {
   const { backend } = backendFor();
 
-  expect(await backend.librarySpellingSuggestion("smaple")).toEqual({
-    text: "sample",
-    chapterOf: null,
-  });
+  const suggested = [];
+  for (const listed of ["seriesAndChapters", "series"] as const) {
+    suggested.push(
+      await backend.librarySpellingSuggestion(chapterSearch("smaple"), listed),
+    );
+  }
+
+  expect(suggested).toEqual([
+    { text: "sample", chapterOf: null },
+    { text: "sample", chapterOf: null },
+  ]);
 });
 
 test("suggests nothing for a search close to no title", async () => {
   const { backend } = backendFor();
 
-  expect(await backend.librarySpellingSuggestion("quixotic")).toBeNull();
+  expect(
+    await backend.librarySpellingSuggestion(
+      chapterSearch("quixotic"),
+      "seriesAndChapters",
+    ),
+  ).toBeNull();
 });
 
 test("hides the series of a missing folder, saying how many", async () => {
@@ -3528,6 +3617,7 @@ test("finds a chapter by its file name, naming its series, book and position wit
         position: 1,
         title: "Volume 1 · Arrival at the Harbour Gate",
         matchedIn: "fileName",
+        volume: null,
         file: { kind: "present" },
         cover: "covers/19-4",
         isAdult: false,
@@ -3540,6 +3630,7 @@ test("finds a chapter by its file name, naming its series, book and position wit
         position: 148,
         title: "Chapter 148 · The Harbour Gate at Night",
         matchedIn: "fileName",
+        volume: null,
         file: { kind: "present" },
         cover: "covers/11-1",
         isAdult: false,
@@ -3767,7 +3858,12 @@ test.each(HIDING_WAYS)(
 test("suggests the words of a series title before those of a chapter title nearer the search", async () => {
   const { backend } = backendFor();
 
-  expect(await backend.librarySpellingSuggestion("lettr")).toEqual({
+  expect(
+    await backend.librarySpellingSuggestion(
+      chapterSearch("lettr"),
+      "seriesAndChapters",
+    ),
+  ).toEqual({
     text: "letters",
     chapterOf: null,
   });
@@ -3777,7 +3873,12 @@ test("suggests the words of a chapter title without naming its series while scre
   const { backend } = backendFor();
   await backend.setScreenshotMode(true);
 
-  expect(await backend.librarySpellingSuggestion("harbor gat")).toEqual({
+  expect(
+    await backend.librarySpellingSuggestion(
+      chapterSearch("harbor gat"),
+      "seriesAndChapters",
+    ),
+  ).toEqual({
     text: "harbour gate",
     chapterOf: null,
   });
@@ -3786,7 +3887,12 @@ test("suggests the words of a chapter title without naming its series while scre
 test("suggests no chapter title for a series whose books are none", async () => {
   const { backend } = backendFor("series=empty");
 
-  expect(await backend.librarySpellingSuggestion("harbor gat")).toBeNull();
+  expect(
+    await backend.librarySpellingSuggestion(
+      chapterSearch("harbor gat"),
+      "seriesAndChapters",
+    ),
+  ).toBeNull();
 });
 
 const MARKED_ADULT = {
@@ -3811,14 +3917,24 @@ test("suggests no chapter title of an adult series the library hides", async () 
     countsAgeRatings: true,
   });
 
-  expect(await backend.librarySpellingSuggestion("harbor gat")).toBeNull();
+  expect(
+    await backend.librarySpellingSuggestion(
+      chapterSearch("harbor gat"),
+      "seriesAndChapters",
+    ),
+  ).toBeNull();
 });
 
 test("suggests a chapter title of an adult series the library shows", async () => {
   const { backend } = backendFor();
   await markHarbourSeriesAdult(backend);
 
-  expect(await backend.librarySpellingSuggestion("harbor gat")).toEqual({
+  expect(
+    await backend.librarySpellingSuggestion(
+      chapterSearch("harbor gat"),
+      "seriesAndChapters",
+    ),
+  ).toEqual({
     text: "harbour gate",
     chapterOf: LONG_TITLE,
   });
@@ -3827,10 +3943,16 @@ test("suggests a chapter title of an adult series the library shows", async () =
 test("suggests no chapter title of an adult series while screenshot mode is on, and one once it is off", async () => {
   const { backend } = backendFor();
   await backend.editSeriesDetails(sampleSeriesId(19), MARKED_ADULT);
-  const shown = await backend.librarySpellingSuggestion("arrivl at");
+  const shown = await backend.librarySpellingSuggestion(
+    chapterSearch("arrivl at"),
+    "seriesAndChapters",
+  );
   await backend.setScreenshotMode(true);
 
-  const hidden = await backend.librarySpellingSuggestion("arrivl at");
+  const hidden = await backend.librarySpellingSuggestion(
+    chapterSearch("arrivl at"),
+    "seriesAndChapters",
+  );
 
   expect([shown, hidden]).toEqual([
     { text: "arrival at", chapterOf: LONG_TITLE },
@@ -3847,7 +3969,7 @@ async function searchedSeries(
   formats: LibraryFilter["formats"],
 ) {
   const search = { text, filter: { ...EVERY_SERIES, formats } };
-  const page = await backend.librarySearch(null, search);
+  const page = await listedBy(backend, search);
   return {
     titles: page.series.map((series) => series.title).toSorted(),
     count: await backend.librarySearchCount(search),
@@ -3925,4 +4047,63 @@ test("counts the volumes of each sample series as its series page does, and its 
   expect(series.every((one) => one.chapterCount <= one.bookCount)).toBe(true);
   expect(series.some((one) => one.volumeCount > 0)).toBe(true);
   expect(series.some((one) => one.chapterCount > 0)).toBe(true);
+});
+
+test("draws one folder counting and one waiting its turn, keeping the waiting one until Remove cancels it", async () => {
+  const { backend } = backendFor("?folders=importing");
+  const importing = (states: ScanStates) =>
+    states.flatMap(({ scan, task }) =>
+      task.kind === "importing"
+        ? [{ scan, name: task.beingAdded.name, step: task.step.kind }]
+        : [],
+    );
+  const before = importing(await backend.libraryFolderScans());
+  const waiting = before.find(({ step }) => step === "queued");
+  await backend.forgetFolderScans(before.map(({ scan }) => scan));
+  await backend.cancelLibraryFolderImport(
+    waiting?.scan as Parameters<FakeBackend["cancelLibraryFolderImport"]>[0],
+  );
+
+  expect(before.map(({ name, step }) => [name, step])).toEqual([
+    ["Sample Weekly", "running"],
+    ["Sample Monthly", "queued"],
+  ]);
+  expect(
+    importing(await backend.libraryFolderScans()).map(({ name, step }) => [
+      name,
+      step,
+    ]),
+  ).toEqual([
+    ["Sample Weekly", "running"],
+    ["Sample Monthly", "cancelled"],
+  ]);
+});
+
+test("starts the folder waiting its turn once Remove cancels the one counting, as the engine does", async () => {
+  const { backend } = backendFor("?folders=importing");
+  const importing = (states: ScanStates) =>
+    states.flatMap(({ scan, task }) =>
+      task.kind === "importing"
+        ? [{ scan, name: task.beingAdded.name, step: task.step }]
+        : [],
+    );
+  const before = importing(await backend.libraryFolderScans());
+  const counting = before.find(({ step }) => step.kind === "running");
+
+  await backend.cancelLibraryFolderImport(
+    counting?.scan as Parameters<FakeBackend["cancelLibraryFolderImport"]>[0],
+  );
+
+  expect(
+    importing(await backend.libraryFolderScans()).map(({ name, step }) => [
+      name,
+      step,
+    ]),
+  ).toEqual([
+    ["Sample Weekly", { kind: "cancelled" }],
+    [
+      "Sample Monthly",
+      { kind: "running", count: { stage: "finding", found: 0 } },
+    ],
+  ]);
 });

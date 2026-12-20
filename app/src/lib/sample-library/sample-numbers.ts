@@ -67,6 +67,17 @@ export function numberingOf(title: string): SampleNumbering {
   };
 }
 
+/** A book's numbering, with the volume folder of a chapter whose title does not name it. */
+export function bookNumberingOf(book: {
+  readonly title: string;
+  readonly volume?: number;
+}): SampleNumbering {
+  const numbering = numberingOf(book.title);
+  return book.volume !== undefined && numbering.kind === "chapter"
+    ? { ...numbering, volume: book.volume, section: "volumes" }
+    : numbering;
+}
+
 export function isListedIn(
   section: BookSection | null | undefined,
   book: SampleNumbering,

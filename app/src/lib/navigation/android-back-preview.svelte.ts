@@ -194,9 +194,21 @@ export class AndroidBackPreview {
 
   navigationGoesAhead(leaving: ScreenCopy | undefined): void {
     this.#gesturesBeforeNavigating ??= this.#gesturesStarted;
-    if (leaving !== undefined && this.#isGestureFromBeforeNavigating()) {
+    if (!this.#isGestureFromBeforeNavigating()) {
+      return;
+    }
+    if (this.#motion.kind === "following" && !this.#hasMoved()) {
+      this.#rest();
+      return;
+    }
+    if (leaving !== undefined) {
       this.#leave(leaving);
     }
+  }
+
+  /** Android starts a back for its Back key or button too, at no progress, and that back never moves. */
+  #hasMoved(): boolean {
+    return (this.#now?.progress ?? 0) > (this.#start?.progress ?? 0);
   }
 
   navigationStopped(): void {

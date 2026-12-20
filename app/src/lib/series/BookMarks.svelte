@@ -1,9 +1,10 @@
 <script lang="ts">
   import { Bookmark } from "@lucide/svelte";
 
-  import { Badge } from "#lib/components/ui/badge/index.ts";
   import type { SeriesBook } from "#lib/ipc/bindings.ts";
   import { m } from "#lib/paraglide/messages.js";
+
+  import NewBookBadge from "./NewBookBadge.svelte";
 
   const ICON_SIZE = 14;
 
@@ -29,5 +30,5 @@
   />
 {/if}
 {#if book.isNew}
-  <Badge look="secondary">{m.series_book_new()}</Badge>
+  <NewBookBadge />
 {/if}

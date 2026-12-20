@@ -2,7 +2,9 @@ use omnileaf_db::catalog::{self, Cursor, Page};
 use serde::{Deserialize, Serialize};
 use specta::{Type, Types, datatype::DataType};
 
-use crate::{AdultContent, BookFileState, BookId, CoverPath, SeriesId, ipc_brand::branded_string};
+use crate::{
+    AdultContent, BookFileState, BookId, BookNumber, CoverPath, SeriesId, ipc_brand::branded_string,
+};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Type)]
 #[serde(rename_all = "camelCase")]
@@ -21,6 +23,8 @@ pub struct ChapterHit {
     pub position: u32,
     pub title: String,
     pub matched_in: ChapterTitleSource,
+    /// The volume a chapter is read inside.
+    pub volume: Option<BookNumber>,
     pub file: BookFileState,
     pub cover: Option<CoverPath>,
     pub is_adult: bool,
@@ -57,6 +61,7 @@ impl ChapterHit {
             position: hit.position,
             title: hit.title,
             matched_in: hit.matched_in.into(),
+            volume: hit.volume.map(Into::into),
             file: BookFileState::of_connection(hit.is_connected),
             cover: hit.cover.map(CoverPath),
             is_adult: adult.counts_as_adult(hit.is_rated_adult, hit.is_marked_adult),
@@ -138,6 +143,7 @@ mod tests {
             position: 3,
             title: "Chapter 3".to_owned(),
             matched_in: catalog::ChapterTitleSource::ComicInfo,
+            volume: Some(catalog::BookNumber::from_thousandths(2500)),
             is_connected: true,
             cover: None,
             is_rated_adult: false,
@@ -153,7 +159,7 @@ mod tests {
     }
 
     #[test]
-    fn hands_a_hit_over_with_its_ids_position_and_the_title_it_matched_in() {
+    fn hands_a_hit_over_with_its_ids_position_volume_and_the_title_it_matched_in() {
         let stored = stored_hit();
 
         let hit = ChapterHit::new(stored, counting_age_ratings(true));
@@ -168,6 +174,7 @@ mod tests {
                 position: 3,
                 title: "Chapter 3".to_owned(),
                 matched_in: ChapterTitleSource::ComicInfo,
+                volume: Some(catalog::BookNumber::from_thousandths(2500).into()),
                 file: BookFileState::Present,
                 cover: None,
                 is_adult: false,

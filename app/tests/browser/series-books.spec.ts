@@ -163,18 +163,23 @@ async function unevenRows(page: Page): Promise<string[]> {
     const boxes = rows.map((row) => ({
       at: Number(row.getAttribute("aria-posinset")),
       box: row.getBoundingClientRect(),
+      hasProgress: row.querySelector('[role="progressbar"]') !== null,
     }));
-    const [first] = boxes;
-    if (first === undefined) {
+    if (boxes.length === 0) {
       return ["no rows drawn"];
     }
-    const stride = first.box.height;
+    const heightOf = new Map<boolean, number>();
     return boxes
-      .filter(
-        ({ at, box }) =>
-          Math.abs(box.height - stride) > slack ||
-          Math.abs(box.top - first.box.top - (at - first.at) * stride) > slack,
-      )
+      .filter(({ at, box, hasProgress }, index) => {
+        const height = heightOf.get(hasProgress) ?? box.height;
+        heightOf.set(hasProgress, height);
+        const above = boxes[index - 1];
+        const isAfterAbove =
+          above === undefined ||
+          (above.at === at - 1 &&
+            Math.abs(box.top - above.box.bottom) <= slack);
+        return Math.abs(box.height - height) > slack || !isAfterAbove;
+      })
       .map(({ at, box }) => `${String(at)}: ${String(box.height)}`);
   }, ROW_SLACK_PX);
 }
@@ -197,6 +202,82 @@ async function isCut(text: Locator): Promise<boolean> {
 function isOnPhone(platform: Platform | undefined): platform is PhonePlatform {
   return platform === "ios" || platform === "android";
 }
+
+test.describe("Find a book on an Android tablet", { tag: "@native" }, () => {
+  test.skip(({ platform }) => platform !== "android", "Android Back");
+
+  test.beforeEach(async ({ page }) => {
+    await page.setViewportSize(TABLET);
+    await page.goto("/");
+    await openSeries(page);
+    await expect(page.getByRole("group", { name: "Show" })).toBeVisible();
+    await expect(searchField(page)).toBeHidden();
+    await findBook(page).click();
+    await expect(searchField(page)).toBeFocused();
+  });
+
+  for (const search of ["empty", "filtered"] as const) {
+    test(`closes ${search} search before leaving the series`, async ({
+      page,
+    }) => {
+      if (search === "filtered") {
+        await searchField(page).fill("zzz");
+        await expect(bookRows(page)).toHaveCount(0);
+      }
+
+      await page.goBack();
+
+      await expect(page).toHaveURL(new RegExp(`/series/${SERIES_ID}$`));
+      await expect(searchField(page)).toBeHidden();
+      await expect(findBook(page)).toBeFocused();
+      await expect(bookRows(page)).toHaveCount(4);
+
+      await page.goBack();
+
+      await expect(page).toHaveURL(/\/$/);
+    });
+  }
+
+  test("closes a book's sheet before closing search", async ({ page }) => {
+    const title = shelf.titleOf(1);
+    await searchField(page).fill(title);
+    await expect(bookRows(page)).toHaveCount(1);
+    await bookMore(page, 1).click();
+    const sheet = page.getByRole("dialog", { name: title });
+    await expect(sheet).toBeVisible();
+
+    await page.goBack();
+
+    await expect(sheet).toBeHidden();
+    await expect(searchField(page)).toHaveValue(title);
+    await expect(bookRows(page)).toHaveCount(1);
+
+    await page.goBack();
+
+    await expect(searchField(page)).toBeHidden();
+    await expect(findBook(page)).toBeFocused();
+    await expect(bookRows(page)).toHaveCount(4);
+  });
+
+  test("returns from the reader without an extra search entry", async ({
+    page,
+  }) => {
+    await searchField(page).fill(shelf.titleOf(2));
+    await expect(bookRows(page)).toHaveCount(1);
+
+    await bookRows(page).getByRole("link").click();
+    await expect(page).toHaveURL(new RegExp(`/read/${shelf.idOf(2)}$`));
+    await page.goBack();
+
+    await expect(page).toHaveURL(new RegExp(`/series/${SERIES_ID}$`));
+    await expect(searchField(page)).toBeHidden();
+    await expect(bookRows(page)).toHaveCount(4);
+
+    await page.goBack();
+
+    await expect(page).toHaveURL(/\/$/);
+  });
+});
 
 test.describe("the series' books on a phone", { tag: "@native" }, () => {
   test("sets the books in an inset plate on an iPhone and edge to edge on Android", async ({
@@ -238,7 +319,7 @@ test.describe("the series' books on a phone", { tag: "@native" }, () => {
     { name: "the default text", scale: undefined },
     { name: "the largest text in a long language", scale: LARGEST_TEXT_SCALE },
   ]) {
-    test(`keeps every row the same height as a long series scrolls, at ${look.name}`, async ({
+    test(`keeps rows of a kind one height and in step as a long series scrolls, at ${look.name}`, async ({
       page,
       platform,
     }) => {
@@ -417,6 +498,7 @@ test.describe("the series' books on a phone", { tag: "@native" }, () => {
 
     await expect(showChoices(page)).toBeVisible();
     await expect(searchField(page)).toHaveCount(0);
+    await revealRows(page);
     await expect(bookRows(page)).toHaveCount(4);
     expect(new URL(page.url()).pathname).toBe(`/series/${SERIES_ID}`);
   });

@@ -19,7 +19,7 @@
   import type { FileType } from "#lib/ipc/bindings.ts";
   import { AndroidPhone } from "#lib/library/android-phone.svelte.ts";
   import { getHiddenFileTypes } from "#lib/library/hidden-file-types.svelte.ts";
-  import { noticeFailureOf } from "#lib/notices/notice-failure.ts";
+  import { MAY_LAPSE, noticeFailureOf } from "#lib/notices/notice-failure.ts";
   import { getNotices } from "#lib/notices/notices.ts";
   import { retryableUndo } from "#lib/notices/retryable-undo.ts";
   import { PLATED_LIST } from "#lib/page/plates.ts";
@@ -85,6 +85,7 @@
           notices,
           shown.error,
           m.hidden_file_type_show_failed({ type }),
+          MAY_LAPSE,
         );
         return;
       }

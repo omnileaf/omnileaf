@@ -1,8 +1,10 @@
+use std::path::{Path, PathBuf};
+
 use rusqlite::{Connection, Transaction, TransactionBehavior};
 
 use crate::{
     Config, Error, backup,
-    catalog::settle_volume_counts,
+    catalog::{settle_stand_ins, settle_volume_counts},
     checkpoint::{Checkpointer, hand_checkpoints_over},
     connection,
     migration::{self, MIGRATIONS, Migration, Pending},
@@ -14,6 +16,8 @@ const READER_COUNT: usize = 3;
 
 #[cfg(test)]
 const FIRST_SETTLING_SCHEMA: usize = 75;
+#[cfg(test)]
+const FIRST_STAND_IN_SCHEMA: usize = 83;
 
 type Settle = fn(&Transaction<'_>) -> Result<(), Error>;
 
@@ -23,6 +27,8 @@ pub struct Database {
     writer: ConnectionWorkers,
     checkpointer: Checkpointer,
     settle: Settle,
+    prunes_stand_ins: bool,
+    directory: PathBuf,
 }
 
 impl Database {
@@ -33,7 +39,7 @@ impl Database {
         keep_titles_sorted(&transaction)?;
         settle_volume_counts(&transaction)?;
         transaction.commit()?;
-        Self::serve(config, writer, settle_volume_counts)
+        Self::serve(config, writer, settle_volume_counts, true)
     }
 
     #[cfg(test)]
@@ -44,10 +50,21 @@ impl Database {
         } else {
             settle_volume_counts
         };
-        Self::serve(config, migrated_writer(config, migrations)?, settle)
+        let prunes_stand_ins = migrations.len() >= FIRST_STAND_IN_SCHEMA;
+        Self::serve(
+            config,
+            migrated_writer(config, migrations)?,
+            settle,
+            prunes_stand_ins,
+        )
     }
 
-    fn serve(config: &Config, mut writer: Connection, settle: Settle) -> Result<Self, Error> {
+    fn serve(
+        config: &Config,
+        mut writer: Connection,
+        settle: Settle,
+        prunes_stand_ins: bool,
+    ) -> Result<Self, Error> {
         let readers = (0..READER_COUNT)
             .map(|_| connection::open_reader(config))
             .collect::<Result<_, _>>()?;
@@ -58,7 +75,18 @@ impl Database {
             readers: ConnectionWorkers::spawn("omnileaf-db-reader", readers)?,
             checkpointer,
             settle,
+            prunes_stand_ins,
+            directory: config
+                .path
+                .parent()
+                .unwrap_or_else(|| Path::new("."))
+                .to_owned(),
         })
+    }
+
+    #[must_use]
+    pub fn directory(&self) -> &Path {
+        &self.directory
     }
 
     pub fn write<T, F>(&self, job: F) -> impl Future<Output = Result<T, Error>> + use<T, F>
@@ -77,7 +105,20 @@ impl Database {
         T: Send + 'static,
         F: FnOnce(&Transaction<'_>) -> Result<T, Error> + Send + 'static,
     {
-        self.write_settling(job, |_| {}, leave_unsettled)
+        self.write_deferring_volume_counts_then(job, |_| {})
+    }
+
+    pub(crate) fn write_deferring_volume_counts_then<T, F, C>(
+        &self,
+        job: F,
+        committed: C,
+    ) -> impl Future<Output = Result<T, Error>> + use<T, F, C>
+    where
+        T: Send + 'static,
+        F: FnOnce(&Transaction<'_>) -> Result<T, Error> + Send + 'static,
+        C: FnOnce(&T) + Send + 'static,
+    {
+        self.write_settling(job, committed, leave_unsettled)
     }
 
     pub fn settle_volume_counts(&self) -> impl Future<Output = Result<(), Error>> + use<> {
@@ -109,11 +150,15 @@ impl Database {
         C: FnOnce(&T) + Send + 'static,
     {
         let checkpoints = self.checkpointer.requests();
+        let prunes_stand_ins = self.prunes_stand_ins;
         self.writer.submit(move |connection| {
             let transaction =
                 connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
             let value = job(&transaction)?;
             settle(&transaction)?;
+            if prunes_stand_ins {
+                settle_stand_ins(&transaction)?;
+            }
             transaction.commit()?;
             checkpoints.request_if_due();
             committed(&value);

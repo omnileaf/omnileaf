@@ -57,6 +57,7 @@ export function unreadableFileNotice(error: unknown): Notice | undefined {
         icon: TriangleAlert,
         title: m.reader_unreadable(),
         body: m.reader_unreadable_body(),
+        mayLapse: true,
       };
     case "bookTypeUnsupported":
       return {
@@ -64,6 +65,7 @@ export function unreadableFileNotice(error: unknown): Notice | undefined {
         icon: TriangleAlert,
         title: m.reader_unsupported_title(),
         body: m.reader_unsupported_body_types(),
+        mayLapse: true,
       };
     default:
       return undefined;

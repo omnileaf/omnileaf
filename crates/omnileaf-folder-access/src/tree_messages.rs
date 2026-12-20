@@ -18,7 +18,7 @@ const SEPARATOR_STAND_IN: &str = "_";
 const UNREADABLE_NAME: &str = "";
 
 #[derive(Debug)]
-pub(crate) struct PickedTree(AndroidTree);
+pub(crate) struct PickedTree(pub(crate) AndroidTree);
 
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]

@@ -33,7 +33,7 @@
     covers,
     kept,
     keeps,
-    startsList = false,
+    followsContinueRow = false,
   }: {
     name: string;
     creator?: string | undefined;
@@ -48,10 +48,10 @@
     >;
     kept?: KeptGroup | undefined;
     keeps?: ((keep: KeepGroup) => () => void) | undefined;
-    startsList?: boolean;
+    followsContinueRow?: boolean;
   } = $props();
 
-  const ANDROID_HEAD = "flex items-center gap-sm pbe-lg -me-md";
+  const ANDROID_HEAD = "flex items-center gap-sm pbs-lg pbe-lg -me-md";
   const HEADING_TYPE =
     "text-native-group-heading/native-group-heading font-native-group-heading tracking-native-group-heading";
   const ANDROID_OPEN = cn(
@@ -162,10 +162,15 @@
     bind:this={section}
     {@attach whileNear(followNearness)}
     aria-labelledby={headingId}
-    class={["flex flex-col", !android.isOn && "gap-md"]}
+    class={["flex flex-col", android.isOn ? "group/series-section" : "gap-md"]}
   >
     {#if android.isOn}
-      <div class={[ANDROID_HEAD, startsList ? "pbs-sm" : "pbs-lg"]}>
+      <div
+        class={[
+          ANDROID_HEAD,
+          !followsContinueRow && "group-first/series-section:pbs-sm",
+        ]}
+      >
         <div class="flex flex-1 flex-col min-inline-none">
           <h2 id={headingId} class={HEADING_TYPE}>{name}</h2>
           {@render seriesCount(ROW_SUBTITLE_MUTED_TYPE)}

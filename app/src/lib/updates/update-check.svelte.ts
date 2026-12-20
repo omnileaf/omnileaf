@@ -9,7 +9,7 @@ import {
 } from "#lib/ipc/bindings.ts";
 import { isCoreFailure } from "#lib/errors/core-failure.ts";
 import { choiceNotKept } from "#lib/library/choice-failures.ts";
-import { noticeFailure } from "#lib/notices/notice-failure.ts";
+import { MAY_LAPSE, noticeFailure } from "#lib/notices/notice-failure.ts";
 import type { Notices } from "#lib/notices/notices.ts";
 import { m } from "#lib/paraglide/messages.js";
 
@@ -212,7 +212,7 @@ export function startUpdateCheck(notices: Pick<Notices, "show">): UpdateCheck {
         choiceNotKept(notices, error);
       },
       releasePageNotOpened: () => {
-        noticeFailure(notices, m.about_release_page_failed());
+        noticeFailure(notices, m.about_release_page_failed(), MAY_LAPSE);
       },
     },
     UPDATE_ASKS,
