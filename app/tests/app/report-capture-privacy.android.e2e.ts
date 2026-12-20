@@ -35,6 +35,12 @@ const READER_WITHOUT_GUIDE = `if (!location.pathname.startsWith("/read/")) retur
 if (document.querySelector("main button[aria-label='Show the controls']") === null) return false;
 [...document.querySelectorAll("button")].find((button) => button.textContent.trim() === "Got it")?.click();
 return document.querySelector("[role=note]") === null;`;
+const SERIES_LINKED = `[...document.querySelectorAll("main a[href*='/series/']")]
+  .some((link) => (link.textContent + (link.getAttribute("aria-label") ?? "")).includes(${JSON.stringify(PRIVATE_NAMES.series)}))`;
+const LIBRARY_SHOWN = `return location.pathname === "/" && ${SERIES_LINKED};`;
+const SERIES_PAGE_SHOWN = `return location.pathname.startsWith("/series/")
+  && (document.querySelector("main h1")?.textContent ?? "").includes(${JSON.stringify(PRIVATE_NAMES.series)});`;
+const SEARCH_FOUND = `return location.pathname.startsWith("/search") && ${SERIES_LINKED};`;
 const EDITING = "This screen can’t be captured while you’re editing.";
 /** A test that stops midway leaves capturing on, which would cover the next test's first tap. */
 const END_CAPTURING = `window.releaseReportCapture?.();
@@ -63,11 +69,17 @@ const SCREENS: readonly (readonly [
   string,
   (session: Session) => Promise<void>,
 ])[] = [
-  ["the Library", () => Promise.resolve()],
+  [
+    "the Library",
+    async (session) => {
+      await session.waitUntil(LIBRARY_SHOWN, "the Library with the series");
+    },
+  ],
   [
     "the series' page",
     async (session) => {
       await clickWhenShown(session, SERIES);
+      await session.waitUntil(SERIES_PAGE_SHOWN, "the series' page");
     },
   ],
   [
@@ -97,6 +109,7 @@ const SCREENS: readonly (readonly [
         field.value = ${JSON.stringify(PRIVATE_NAMES.series)};
         field.dispatchEvent(new Event("input", { bubbles: true }));
         return true;`);
+      await session.waitUntil(SEARCH_FOUND, "the series found by the search");
     },
   ],
 ];
