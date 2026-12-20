@@ -362,15 +362,14 @@ mod tests {
             .await
             .unwrap()
             .out;
-        rusqlite::Connection::open(folder.path().join(crate::library::DATABASE_FILE))
-            .unwrap()
-            .execute_batch(
-                "INSERT INTO reading_session
-                    (book_id, started_at_ms, ended_at_ms, utc_offset_minutes, page, page_count)
-                VALUES (x'0190a3e4000080008000000000000001', 1000, 2000, 0, 0, 5),
-                    (x'0190a3e4000080008000000000000001', 3000, 4000, 0, 1, 5),
-                    (x'0190a3e4000080008000000000000001', 5000, 6000, 0, 2, 5)",
+        library
+            .restore_backup(
+                LibraryBackup::parse(include_bytes!(
+                    "../../omnileaf-db/tests/fixtures/library-backup-v2.omnileaf-backup"
+                ))
+                .unwrap(),
             )
+            .await
             .unwrap();
 
         let restored = library
@@ -387,7 +386,7 @@ mod tests {
             restored.history_left_out,
             Some(HistoryLeftOut {
                 sessions: 1,
-                kept_from_ms: Some(3000),
+                kept_from_ms: Some(1_789_100_000_000),
             })
         );
     }
