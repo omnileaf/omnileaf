@@ -6,7 +6,7 @@ use std::{
 
 use rusqlite::{
     OptionalExtension, Row, ToSql, Transaction,
-    types::{FromSql, FromSqlError, FromSqlResult, ToSqlOutput, Type, ValueRef},
+    types::{Assign, FromSql, FromSqlError, FromSqlResult, Type, ValueRef},
 };
 
 use crate::{Error, catalog::native_path};
@@ -365,11 +365,12 @@ fn unsupported_locator(kind_column: usize, kind: String) -> rusqlite::Error {
 }
 
 impl ToSql for RootKind {
-    fn to_sql(&self) -> rusqlite::Result<ToSqlOutput<'_>> {
-        Ok(ToSqlOutput::from(match self {
+    fn to_sql(&self, target: Assign<'_>) -> rusqlite::Result<()> {
+        let kind = match self {
             Self::Home => HOME_KIND,
             Self::Linked => LINKED_KIND,
-        }))
+        };
+        kind.to_sql(target)
     }
 }
 
