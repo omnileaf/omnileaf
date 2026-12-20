@@ -9,7 +9,7 @@ use std::{
 
 use jni::{
     JNIEnv,
-    objects::{JClass, JObject, JObjectArray, JString, JValue, JValueGen},
+    objects::{JClass, JObject, JObjectArray, JString, JValue, JValueGen, JValueOwned},
     sys::{jint, jlong},
 };
 
@@ -19,7 +19,10 @@ use crate::{
 
 const NAMES: &str = "(Ljava/lang/String;)[Ljava/lang/String;";
 const CREATE: &str = "(Ljava/lang/String;Ljava/lang/String;)I";
-const RENAME: &str = "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Z";
+const RENAME: &str = "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)I";
+const CANNOT_HOLD_BACKUPS: jint = -2;
+const RENAMED: jint = 0;
+const RENAME_REFUSED: jint = 2;
 const DELETE: &str = "(Ljava/lang/String;Ljava/lang/String;)Z";
 
 #[expect(
@@ -111,7 +114,8 @@ impl HomeFolders for JniHomes<'_, '_> {
 impl BackupFolder for JniFolder<'_, '_, '_> {
     fn names(&self) -> io::Result<Vec<String>> {
         let mut env = self.homes.env.borrow_mut();
-        let tree = env.new_string(&self.tree).map_err(io::Error::other)?;
+        let tree = env.new_string(&self.tree);
+        let tree = cleared(&mut env, tree)?;
         let listed = env
             .call_method(self.homes.homes, "names", NAMES, &[JValue::Object(&tree)])
             .and_then(JValueGen::l);
@@ -120,63 +124,61 @@ impl BackupFolder for JniFolder<'_, '_, '_> {
             return Err(io::ErrorKind::NotFound.into());
         }
         let listed = JObjectArray::from(listed);
-        let count = env.get_array_length(&listed).map_err(io::Error::other)?;
+        let count = env.get_array_length(&listed);
+        let count = cleared(&mut env, count)?;
         (0..count)
             .map(|index| {
-                let name = env
-                    .get_object_array_element(&listed, index)
-                    .map_err(io::Error::other)?;
-                let name = env.auto_local(JString::from(name));
-                env.get_string(&name)
-                    .map(String::from)
-                    .map_err(io::Error::other)
+                let name = env.get_object_array_element(&listed, index);
+                let name = JString::from(cleared(&mut env, name)?);
+                let name = env.auto_local(name);
+                let text = env.get_string(&name).map(String::from);
+                cleared(&mut env, text)
             })
             .collect()
     }
 
     fn create(&self, name: &str) -> io::Result<File> {
-        let fd = self.call("create", CREATE, &[name], |value| value.i().map(Some))?;
-        fd.and_then(adopt)
-            .ok_or_else(|| io::ErrorKind::PermissionDenied.into())
+        match self.call("create", CREATE, &[name], number)? {
+            CANNOT_HOLD_BACKUPS => Err(io::ErrorKind::Unsupported.into()),
+            fd => adopt(fd).ok_or_else(|| io::ErrorKind::PermissionDenied.into()),
+        }
     }
 
     fn rename(&self, from: &str, to: &str) -> io::Result<()> {
-        self.succeeded("rename", RENAME, &[from, to])
+        match self.call("rename", RENAME, &[from, to], number)? {
+            RENAMED => Ok(()),
+            RENAME_REFUSED => Err(io::ErrorKind::Unsupported.into()),
+            _ => Err(io::Error::other(
+                "the documents provider did not rename the backup",
+            )),
+        }
     }
 
     fn delete(&self, name: &str) -> io::Result<()> {
-        self.succeeded("delete", DELETE, &[name])
+        if self.call("delete", DELETE, &[name], flag)? {
+            Ok(())
+        } else {
+            Err(io::Error::other(
+                "the documents provider did not delete the file",
+            ))
+        }
     }
 }
 
 impl JniFolder<'_, '_, '_> {
-    #[expect(
-        clippy::redundant_closure_for_method_calls,
-        reason = "the method path is tied to one lifetime of the answer, which the call's answer outlives"
-    )]
-    fn succeeded(&self, method: &str, signature: &str, names: &[&str]) -> io::Result<()> {
-        let done = self.call(method, signature, names, |value| value.z())?;
-        if done {
-            Ok(())
-        } else {
-            Err(io::Error::other(format!(
-                "the documents provider refused to {method}"
-            )))
-        }
-    }
-
-    /// Calls a Kotlin method taking the tree and `names`, clearing any exception it threw so later calls still work.
+    /// Calls a Kotlin method taking the tree and `names`, clearing any exception left pending so later calls still work.
     fn call<T>(
         &self,
         method: &str,
         signature: &str,
         names: &[&str],
-        answer: impl FnOnce(jni::objects::JValueOwned<'_>) -> jni::errors::Result<T>,
+        answer: impl FnOnce(JValueOwned<'_>) -> jni::errors::Result<T>,
     ) -> io::Result<T> {
         let mut env = self.homes.env.borrow_mut();
         let mut texts = Vec::with_capacity(names.len() + 1);
         for text in std::iter::once(self.tree.as_str()).chain(names.iter().copied()) {
-            texts.push(env.new_string(text).map_err(io::Error::other)?);
+            let made = env.new_string(text);
+            texts.push(cleared(&mut env, made)?);
         }
         let arguments: Vec<JValue<'_, '_>> =
             texts.iter().map(|text| JValue::Object(text)).collect();
@@ -187,9 +189,18 @@ impl JniFolder<'_, '_, '_> {
     }
 }
 
+fn number(answer: JValueOwned<'_>) -> jni::errors::Result<jint> {
+    answer.i()
+}
+
+fn flag(answer: JValueOwned<'_>) -> jni::errors::Result<bool> {
+    answer.z()
+}
+
+/// Any JNI call that fails can leave a Java exception pending, which must be cleared before the next call or the job's thread dies on return.
 fn cleared<T>(env: &mut JNIEnv<'_>, called: jni::errors::Result<T>) -> io::Result<T> {
     called.map_err(|error| {
-        if matches!(error, jni::errors::Error::JavaException) {
+        if env.exception_check().unwrap_or(true) {
             drop(env.exception_clear());
         }
         io::Error::other(error)
@@ -197,7 +208,9 @@ fn cleared<T>(env: &mut JNIEnv<'_>, called: jni::errors::Result<T>) -> io::Resul
 }
 
 fn text(env: &RefCell<JNIEnv<'_>>, text: &JString<'_>) -> Option<String> {
-    env.borrow_mut().get_string(text).ok().map(String::from)
+    let mut env = env.borrow_mut();
+    let read = env.get_string(text).map(String::from);
+    cleared(&mut env, read).ok()
 }
 
 #[expect(

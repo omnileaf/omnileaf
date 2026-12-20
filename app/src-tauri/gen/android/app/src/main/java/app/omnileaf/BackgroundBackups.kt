@@ -18,19 +18,51 @@ internal class BackgroundBackups(
     private val context = context.applicationContext
     private val dataFolder: String = this.context.applicationInfo.dataDir
 
-    /** Backs up on the calling thread when one is due, which the engine decides. */
-    fun backUpIfDue(now: ZonedDateTime = ZonedDateTime.now()): Int =
-        NativeBackup.backUpIfDue(
-            dataFolder,
-            TreeBackupHomes(context.contentResolver),
-            now.toInstant().toEpochMilli(),
-            now.offset.totalSeconds / SECONDS_PER_MINUTE,
-            Build.MODEL,
-        )
+    /** Backs up on the calling thread when one is due, which the engine decides, or answers null when the engine could not run. */
+    fun backUpIfDue(now: ZonedDateTime = ZonedDateTime.now()): Int? =
+        guarded(APP_LOG) {
+            NativeBackup.backUpIfDue(
+                dataFolder,
+                TreeBackupHomes(context.contentResolver),
+                now.toInstant().toEpochMilli(),
+                now.offset.totalSeconds / SECONDS_PER_MINUTE,
+                Build.MODEL,
+            )
+        }
 
     fun backUpSoon() {
         BACKUP_RUNS.execute { backUpIfDue() }
     }
 
-    fun syncJob() = BackupSchedule(SystemBackupJobs(context)).sync(NativeBackup.periodMs(dataFolder))
+    fun syncJob() {
+        guarded(APP_LOG) { BackupSchedule(SystemBackupJobs(context)).sync(NativeBackup.periodMs(dataFolder)) }
+    }
+}
+
+/** A library that fails to load or an error the engine leaves pending must not end the app's process, so each entry logs it. */
+@Suppress("TooGenericExceptionCaught")
+internal inline fun <T> guarded(
+    log: PrivateLog,
+    step: () -> T,
+): T? =
+    try {
+        step()
+    } catch (_: LinkageError) {
+        log.error(LogEvent.BACKUP_FAILED, LogReason.UNABLE_TO_PROCESS)
+        null
+    } catch (_: Throwable) {
+        log.error(LogEvent.BACKUP_FAILED, LogReason.UNKNOWN)
+        null
+    }
+
+/** Calls [finished] however [work] ends, so the job always tells Android it is done. */
+internal inline fun finishing(
+    work: () -> Unit,
+    finished: () -> Unit,
+) {
+    try {
+        work()
+    } finally {
+        finished()
+    }
 }

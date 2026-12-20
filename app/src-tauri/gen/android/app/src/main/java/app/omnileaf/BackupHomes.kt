@@ -2,30 +2,41 @@ package app.omnileaf
 
 import android.content.ContentResolver
 import android.net.Uri
+import android.os.ParcelFileDescriptor
 import android.provider.DocumentsContract
 import android.provider.DocumentsContract.Document
 import androidx.core.net.toUri
+import java.time.Duration
 
 private const val BACKUPS_FOLDER = "Backups"
 private const val BACKUP_TYPE = "application/octet-stream"
 private const val NO_DESCRIPTOR = -1
+private const val CANNOT_HOLD_BACKUPS = -2
+private const val RENAMED = 0
+private const val NOT_RENAMED = 1
+private const val RENAME_REFUSED = 2
+private const val HOLDS_BACKUPS = Document.FLAG_SUPPORTS_WRITE or Document.FLAG_SUPPORTS_RENAME
+
+/** Local folder steps take well under a second and a job may run ten minutes, so a minute bounds a slow provider. */
+private val FOLDER_STEPS_LIMIT: Duration = Duration.ofMinutes(1)
 
 /** The Backups folder inside a home folder picked on Android, which the backup engine calls by these names through JNI. */
 internal interface BackupHomes {
     /** The names in the Backups folder, made when missing, or null when Android no longer lets the app reach the home folder. */
     fun names(tree: String): Array<String>?
 
-    /** A descriptor open for reading and writing on a new file, which the engine takes over, or -1 when the file can't be made. */
+    /** A read-write descriptor the engine takes over, -2 when the provider can't write or rename it, or -1 on failure. */
     fun create(
         tree: String,
         name: String,
     ): Int
 
+    /** 0 once renamed, 2 when the folder's provider refuses renaming, or 1 when the rename failed otherwise. */
     fun rename(
         tree: String,
         from: String,
         to: String,
-    ): Boolean
+    ): Int
 
     fun delete(
         tree: String,
@@ -38,30 +49,76 @@ private data class Child(
     val isFolder: Boolean,
 )
 
+private sealed interface Created {
+    data class Opened(
+        val document: Uri,
+        val file: ParcelFileDescriptor,
+    ) : Created
+
+    data object Refused : Created
+}
+
 internal class TreeBackupHomes(
     private val resolver: ContentResolver,
+    private val steps: TimedSteps = TimedSteps(FOLDER_STEPS_LIMIT),
 ) : BackupHomes {
-    override fun names(tree: String): Array<String>? = reached { children(backups(tree.toUri())).keys.toTypedArray() }
+    override fun names(tree: String): Array<String>? = steps.run({ reached { children(backups(tree.toUri())).keys.toTypedArray() } })
 
     override fun create(
         tree: String,
         name: String,
     ): Int =
-        reached {
-            val created = DocumentsContract.createDocument(resolver, backups(tree.toUri()), BACKUP_TYPE, name)
-            created?.let { resolver.openFileDescriptor(it, "rw") }?.detachFd()
-        } ?: NO_DESCRIPTOR
+        when (val created = steps.run({ reached { createOpen(tree.toUri(), name) } }, ::undo)) {
+            is Created.Opened -> created.file.detachFd()
+            Created.Refused -> CANNOT_HOLD_BACKUPS
+            null -> NO_DESCRIPTOR
+        }
 
     override fun rename(
         tree: String,
         from: String,
         to: String,
-    ): Boolean = reached { file(tree.toUri(), from)?.let { DocumentsContract.renameDocument(resolver, it, to) != null } } == true
+    ): Int = steps.run({ reached { renamed(tree.toUri(), from, to) } }) ?: NOT_RENAMED
 
     override fun delete(
         tree: String,
         name: String,
-    ): Boolean = reached { file(tree.toUri(), name)?.let { DocumentsContract.deleteDocument(resolver, it) } } == true
+    ): Boolean = steps.run({ reached { file(tree.toUri(), name)?.let { DocumentsContract.deleteDocument(resolver, it) } } }) == true
+
+    /** A provider unable to write or rename would leave a cut or misnamed file each run, so the document is deleted. */
+    private fun createOpen(
+        tree: Uri,
+        name: String,
+    ): Created? {
+        val created = DocumentsContract.createDocument(resolver, backups(tree), BACKUP_TYPE, name) ?: return null
+        val opened = if (resolver.holdsBackups(created)) resolver.openForWriting(created) else null
+        if (opened == null) {
+            DocumentsContract.deleteDocument(resolver, created)
+            return Created.Refused
+        }
+        return Created.Opened(created, opened)
+    }
+
+    private fun renamed(
+        tree: Uri,
+        from: String,
+        to: String,
+    ): Int {
+        val document = file(tree, from) ?: return NOT_RENAMED
+        return try {
+            if (DocumentsContract.renameDocument(resolver, document, to) != null) RENAMED else NOT_RENAMED
+        } catch (_: UnsupportedOperationException) {
+            RENAME_REFUSED
+        }
+    }
+
+    /** A file made after its run gave up waiting is closed and deleted, so it never lingers half written. */
+    private fun undo(created: Created) {
+        if (created is Created.Opened) {
+            created.file.close()
+            reached { DocumentsContract.deleteDocument(resolver, created.document) }
+        }
+    }
 
     private fun file(
         tree: Uri,
@@ -97,6 +154,14 @@ internal class TreeBackupHomes(
         }
     }
 }
+
+private fun ContentResolver.openForWriting(document: Uri): ParcelFileDescriptor? = reached { openFileDescriptor(document, "rw") }
+
+/** A provider that answers no flags is trusted to write and rename, since the steps themselves still report a refusal. */
+private fun ContentResolver.holdsBackups(document: Uri): Boolean =
+    query(document, arrayOf(Document.COLUMN_FLAGS), null, null, null)?.use { flags ->
+        !flags.moveToFirst() || flags.getInt(0) and HOLDS_BACKUPS == HOLDS_BACKUPS
+    } ?: true
 
 /** A revoked grant, a moved folder and a vanished provider each throw differently; the engine needs only the failure. */
 @Suppress("TooGenericExceptionCaught")
