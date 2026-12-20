@@ -23,6 +23,28 @@ internal sealed interface Put {
     data object Failed : Put
 }
 
+internal enum class Creation {
+    MADE,
+
+    /** The provider threw `UnsupportedOperationException`: it never makes documents here. */
+    REFUSED,
+
+    /** The provider made no document this time, which a later run tries again. */
+    FAILED,
+}
+
+/** Only a refusal for good or a document lacking the write or rename capability shuts a folder out; any other failure is tried again. */
+internal fun decidePut(
+    creation: Creation,
+    holdsBackups: () -> Boolean,
+    write: () -> Put,
+): Put =
+    when (creation) {
+        Creation.FAILED -> Put.Failed
+        Creation.REFUSED -> Put.Refused
+        Creation.MADE -> if (holdsBackups()) write() else Put.Refused
+    }
+
 internal data class Child(
     val document: Uri,
     val isFolder: Boolean,
@@ -38,18 +60,21 @@ internal class BackupDocuments(
         name: String,
         bytes: ByteArray,
     ): Put {
+        var refused = false
         val created =
             try {
                 DocumentsContract.createDocument(resolver, backups(tree), BACKUP_TYPE, name)
             } catch (_: UnsupportedOperationException) {
+                refused = true
                 null
             }
-        val put =
+        val creation =
             when {
-                created == null -> Put.Refused
-                !holdsBackups(created) -> Put.Refused
-                else -> write(created, bytes)
+                created != null -> Creation.MADE
+                refused -> Creation.REFUSED
+                else -> Creation.FAILED
             }
+        val put = decidePut(creation, { created != null && holdsBackups(created) }) { created?.let { write(it, bytes) } ?: Put.Failed }
         if (put !is Put.Written && created != null) reached { DocumentsContract.deleteDocument(resolver, created) }
         return put
     }
