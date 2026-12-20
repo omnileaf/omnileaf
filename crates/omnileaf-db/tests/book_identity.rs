@@ -4,6 +4,7 @@
 )]
 
 mod identity_support;
+mod stored_paths;
 mod support;
 
 use std::{collections::BTreeSet, path::PathBuf, sync::Arc};
