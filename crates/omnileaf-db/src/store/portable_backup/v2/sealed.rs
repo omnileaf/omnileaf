@@ -14,8 +14,8 @@ use zeroize::{Zeroize, Zeroizing};
 
 use super::{
     limits::{
-        CHUNK_BYTES, KEY_LANES, KEY_MEMORY_KIB, KEY_PASSES, MOST_CHUNKS, WRITTEN_KEY_LANES,
-        WRITTEN_KEY_MEMORY_KIB, WRITTEN_KEY_PASSES,
+        CHUNK_BYTES, KEY_LANES, KEY_MEMORY_KIB, KEY_PASSES, MOST_CHUNKS, MOST_PASSWORD_BYTES,
+        WRITTEN_KEY_LANES, WRITTEN_KEY_MEMORY_KIB, WRITTEN_KEY_PASSES,
     },
     wire::{ReadFailure, read_exactly},
 };
@@ -38,18 +38,24 @@ const CHUNKS_INFO: &[u8] = b"omnileaf-backup chunks";
 pub struct BackupPassword(Zeroizing<String>);
 
 impl BackupPassword {
-    /// Takes a typed password in Unicode's composed form, so the same password typed on another device opens the file; an empty one is no password.
-    #[must_use]
-    pub fn new(typed: String) -> Option<Self> {
+    /// Takes a typed password in Unicode's composed form, so the same password typed on another device opens the file; the caller wipes any copy of its own.
+    ///
+    /// # Errors
+    ///
+    /// Refuses a password that is empty or longer than 1,024 bytes once composed.
+    pub fn new(typed: String) -> Result<Self, Error> {
         let typed = Zeroizing::new(typed);
-        if typed.is_empty() {
-            return None;
-        }
-        let mut composed = Zeroizing::new(String::with_capacity(typed.len() * 3));
+        let mut composed = Zeroizing::new(String::with_capacity(MOST_PASSWORD_BYTES + 4));
         for character in typed.nfc() {
+            if composed.len() + character.len_utf8() > MOST_PASSWORD_BYTES {
+                return Err(Error::BackupPasswordTooLong);
+            }
             composed.push(character);
         }
-        Some(Self(composed))
+        if composed.is_empty() {
+            return Err(Error::BackupPasswordEmpty);
+        }
+        Ok(Self(composed))
     }
 
     fn as_bytes(&self) -> &[u8] {
@@ -196,6 +202,9 @@ impl Keys {
         derivation: KeyDerivation,
         salt: &[u8; SALT_BYTES],
     ) -> Result<Self, Error> {
+        if password.as_bytes().len() > MOST_PASSWORD_BYTES {
+            return Err(Error::BackupPasswordTooLong);
+        }
         let params = derivation.params().map_err(|_| Error::BackupDamaged)?;
         let mut blocks = working_memory(params.block_count())?;
         let mut key = Zeroizing::new([0; KEY_BYTES]);
@@ -639,8 +648,28 @@ mod tests {
         let decomposed = BackupPassword::new("cafe\u{301}".into()).unwrap();
 
         assert_eq!(composed.as_bytes(), decomposed.as_bytes());
-        assert!(BackupPassword::new(String::new()).is_none());
+        assert!(matches!(
+            BackupPassword::new(String::new()),
+            Err(Error::BackupPasswordEmpty)
+        ));
         assert_eq!(format!("{composed:?}"), "BackupPassword(..)");
+    }
+
+    #[test]
+    fn a_password_holds_at_most_1024_bytes_once_composed() {
+        let new =
+            |typed: String| BackupPassword::new(typed).map(|password| password.as_bytes().len());
+
+        assert_eq!(new("a".repeat(1_024)).unwrap(), 1_024);
+        assert_eq!(new("\u{1D11E}".repeat(256)).unwrap(), 1_024);
+        assert_eq!(new("e\u{301}".repeat(512)).unwrap(), 1_024);
+        for too_long in [
+            "a".repeat(1_025),
+            "\u{1D11E}".repeat(257),
+            "e\u{301}".repeat(513),
+        ] {
+            assert!(matches!(new(too_long), Err(Error::BackupPasswordTooLong)));
+        }
     }
 
     const CHEAP: KeyDerivation = KeyDerivation {

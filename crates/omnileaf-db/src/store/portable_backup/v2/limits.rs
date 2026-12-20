@@ -55,6 +55,8 @@ pub(in crate::store::portable_backup) const WRITTEN_KEY_PASSES: u32 = 3;
 pub(in crate::store::portable_backup) const WRITTEN_KEY_LANES: u32 = 1;
 /// The compressed bytes each sealed chunk holds, apart from the last, which holds 1 to this many.
 pub(in crate::store::portable_backup) const CHUNK_BYTES: usize = 64 * 1024;
+/// The UTF-8 bytes a password may hold once composed, at least one, the same for sealing and opening.
+pub(in crate::store::portable_backup) const MOST_PASSWORD_BYTES: usize = 1_024;
 /// The chunks of one sealed file, 272 MiB of compressed records, more than zstd's bound for the decompressed budget.
 pub(in crate::store::portable_backup) const MOST_CHUNKS: u32 = 4_352;
 
@@ -161,6 +163,7 @@ mod tests {
         );
         assert_eq!(CHUNK_BYTES, 65_536);
         assert_eq!(MOST_CHUNKS, 4_352);
+        assert_eq!(MOST_PASSWORD_BYTES, 1_024);
     }
 
     #[test]

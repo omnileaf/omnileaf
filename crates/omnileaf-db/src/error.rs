@@ -18,6 +18,10 @@ pub enum Error {
     BackupWrongPassword,
     #[error("open a library backup whose key needs more memory than this device gives")]
     BackupNeedsMoreMemory,
+    #[error("seal or open a library backup with a password of at least one character")]
+    BackupPasswordEmpty,
+    #[error("seal or open a library backup with a password within its length limit")]
+    BackupPasswordTooLong,
     #[error("read the library backup file")]
     BackupRead(#[source] io::Error),
     #[error("write the library backup file")]
