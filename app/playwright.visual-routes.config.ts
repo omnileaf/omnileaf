@@ -22,5 +22,8 @@ export default defineConfig<PlatformOption>({
   expect: { toHaveScreenshot: { ...STEADY_SCREENSHOT, scale: "css" } },
   use: { ...PINNED_SURFACE_BASE.use, baseURL: PREVIEW_URL },
   projects: withSteadyRaster(ROUTE_PROJECTS),
-  webServer: PREVIEW_SERVER,
+  webServer: {
+    ...PREVIEW_SERVER,
+    env: { ...PREVIEW_SERVER.env, VITE_BUILD_DATE: "" },
+  },
 });
