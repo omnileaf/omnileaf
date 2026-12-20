@@ -391,7 +391,22 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn moves_an_overwritten_holder_file_to_its_split_and_leaves_the_holder_s_state() {
+    async fn moves_a_holder_file_overwritten_by_a_split_s_content_to_that_split_with_no_state() {
+        let overwritten = overwrite_the_holder_s_only_file(2).await;
+
+        assert_eq!(overwritten, (Some(3), None, false, true));
+    }
+
+    #[tokio::test]
+    async fn carries_the_holder_s_state_to_a_new_split_when_its_only_file_is_overwritten() {
+        let overwritten = overwrite_the_holder_s_only_file(3).await;
+
+        assert_eq!(overwritten, (Some(3), Some(3), false, true));
+    }
+
+    async fn overwrite_the_holder_s_only_file(
+        content: u8,
+    ) -> (Option<u32>, Option<u32>, bool, bool) {
         let folder = ScratchFolder::new("overwritten-holder-file");
         let store = Store::new(
             Database::open(&Config {
@@ -428,7 +443,7 @@ mod tests {
         let mut overwritten = book(root, HOLDER);
         overwritten.file.modified_at_ms = 1;
         let holder = BookId::local(&overwritten.fingerprint);
-        let split = BookId::split(&overwritten.fingerprint, &pages(2)).unwrap();
+        let split = BookId::split(&overwritten.fingerprint, &pages(content)).unwrap();
         store
             .write(move |writer| writer.set_position(holder, 3))
             .await
@@ -436,7 +451,9 @@ mod tests {
         let files = to_identify(std::slice::from_ref(&overwritten));
         let identities = store
             .database()
-            .read(move |connection| identify_books(connection, &files, |_, _| Ok(pages(2))))
+            .read(move |connection| {
+                identify_books(connection, &files, move |_, _| Ok(pages(content)))
+            })
             .await
             .unwrap();
         let mut plan = Plan {
@@ -465,17 +482,28 @@ mod tests {
             .await
             .unwrap();
 
-        let (holder_state, split_state) = store
+        store
             .database()
             .read(move |connection| {
+                let holder_row: bool = connection.query_row(
+                    "SELECT EXISTS (SELECT 1 FROM book WHERE id = ?1)",
+                    [holder.as_bytes()],
+                    |row| row.get(0),
+                )?;
+                let kept: bool = connection.query_row(
+                    "SELECT EXISTS (SELECT 1 FROM kept_book_pages WHERE book_id = ?1)",
+                    [holder.as_bytes()],
+                    |row| row.get(0),
+                )?;
                 Ok((
                     reading_state(connection, holder)?.and_then(|state| state.position_page),
-                    reading_state(connection, split)?,
+                    reading_state(connection, split)?.and_then(|state| state.position_page),
+                    holder_row,
+                    kept,
                 ))
             })
             .await
-            .unwrap();
-        assert_eq!((holder_state, split_state), (Some(3), None));
+            .unwrap()
     }
 
     async fn moved_split_book(holder_gone: bool) -> (usize, usize, u32) {

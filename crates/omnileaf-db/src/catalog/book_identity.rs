@@ -123,6 +123,7 @@ struct FileIdentity {
     learned: Option<Tried>,
     unsettled: Option<bool>,
     regrouped: bool,
+    carries_state: bool,
 }
 
 impl BookIdentities {
@@ -298,7 +299,10 @@ pub fn identify_books(
             identities.file(&file.file, book);
         }
         if let Some(own) = evidence.own_of(&file.file) {
-            if (own.book == v1 || own.is_in_group) && own.book != book {
+            let carries_state = identities
+                .identity(file.file.root, &file.file.location)
+                .is_some_and(|identity| identity.carries_state);
+            if (own.book == v1 || own.is_in_group) && own.book != book && !carries_state {
                 identities
                     .entry(file.file.root, &file.file.location)
                     .regrouped = true;
@@ -572,7 +576,13 @@ impl Evidence {
                 identities.verified.insert(v1, content);
                 return v1;
             }
-            return place(fingerprint, content, group, file, provisional, identities);
+            let joins_a_member = BookId::split(fingerprint, &content)
+                .is_ok_and(|split| group.members.contains(&split));
+            let book = place(fingerprint, content, group, file, provisional, identities);
+            if is_v1_file && book != v1 && !joins_a_member {
+                identities.entry(file.root, &file.location).carries_state = true;
+            }
+            return book;
         };
         if is_reading && group.known_content().is_none() {
             let Ok(content) = tried_digest(file.root, &file.location, own_tried, digest) else {
