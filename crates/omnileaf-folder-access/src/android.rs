@@ -135,6 +135,18 @@ impl<R: Runtime> Documents for FolderAccess<R> {
             .map_err(io_error)
     }
 
+    fn children_placed(
+        &self,
+        tree: &TreeUri,
+        folder: &DocumentId,
+    ) -> io::Result<(Vec<Document>, Option<Vec<String>>)> {
+        let listing: Listing = self
+            .0
+            .run_mobile_plugin(LIST_DOCUMENTS, DocumentRequest::placed(tree, folder))
+            .map_err(io_error)?;
+        Ok(listing.into_placed())
+    }
+
     fn open_placed(
         &self,
         tree: &TreeUri,

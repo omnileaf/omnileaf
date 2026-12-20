@@ -114,7 +114,21 @@ public class FolderAccessPlugin
         public fun listDocuments(invoke: Invoke) {
             val args = invoke.parseArgs(DocumentArgs::class.java)
             answer(invoke) {
-                scope.withinBound(LISTING_BOUND) { signal -> trees.children(args.tree.toUri(), args.document, signal) }
+                val folder = args.document
+                val names =
+                    if (args.place && folder != null) {
+                        scope
+                            .withinBound(LISTING_BOUND) { signal -> trees.place(args.tree.toUri(), folder, signal) }
+                            .optJSONArray("names")
+                    } else {
+                        null
+                    }
+                val listing =
+                    scope.withinBound(LISTING_BOUND) { signal -> trees.children(args.tree.toUri(), folder, signal) }
+                if (names != null) {
+                    listing.put("names", names)
+                }
+                listing
             }
         }
 

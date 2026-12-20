@@ -33,6 +33,8 @@ struct Picked {
 #[derive(Debug, Deserialize)]
 pub(crate) struct Listing {
     documents: Vec<ListedDocument>,
+    #[serde(default)]
+    names: Option<Vec<String>>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -116,6 +118,15 @@ impl From<ListedDocument> for Document {
 impl Listing {
     pub(crate) fn into_documents(self) -> Vec<Document> {
         self.documents.into_iter().map(Document::from).collect()
+    }
+
+    #[cfg_attr(
+        not(any(target_os = "android", test)),
+        expect(dead_code, reason = "only Android asks where a listed folder lives")
+    )]
+    pub(crate) fn into_placed(self) -> (Vec<Document>, Option<Vec<String>>) {
+        let names = self.names.clone();
+        (self.into_documents(), names)
     }
 }
 
@@ -215,6 +226,19 @@ mod tests {
         serde_json::from_str::<Listing>(&reply)
             .unwrap()
             .into_documents()
+    }
+
+    #[test]
+    fn reads_where_a_listed_folder_lives_and_no_place_when_none_came() {
+        let placed: Listing =
+            serde_json::from_str(r#"{"documents":[],"names":["Series","Book"]}"#).unwrap();
+        let unplaced: Listing = serde_json::from_str(r#"{"documents":[]}"#).unwrap();
+
+        assert_eq!(
+            placed.into_placed().1,
+            Some(vec!["Series".to_owned(), "Book".to_owned()])
+        );
+        assert_eq!(unplaced.into_placed().1, None);
     }
 
     #[test]
