@@ -30,6 +30,14 @@
   --icon: url("./framework7/macwindow.svg");
 }
 
+[data-icon="archive-restore"] {
+  --icon: url("./lucide/archive-restore.svg");
+}
+
+:root[data-platform="ios"] [data-icon="archive-restore"] {
+  --icon: url("./lucide/light/archive-restore.svg");
+}
+
 [data-icon="arrow-down"] {
   --icon: url("./lucide/arrow-down.svg");
 }

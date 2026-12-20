@@ -2,6 +2,7 @@ export const ICON_NAMES = [
   "accessibility",
   "activity",
   "app-window",
+  "archive-restore",
   "arrow-down",
   "arrow-down-up",
   "arrow-drop-down",

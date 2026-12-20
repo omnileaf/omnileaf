@@ -2,6 +2,7 @@ import type { IconName } from "./names.ts";
 
 export const LUCIDE_ON_ANDROID = {
   AppWindow: "app-window",
+  ArchiveArrowUp: "archive-restore",
   ArrowDown: "arrow-down",
   ArrowDownUp: "arrow-down-up",
   ArrowLeft: "arrow-left",
