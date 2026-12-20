@@ -1,11 +1,14 @@
 import type {
   AutomaticBackups,
+  BackUpNow,
   BackupStatus,
   ChosenBackup,
   OpenedBackup,
   RecentBackup,
   RecentId,
+  RestoreOutcome,
   RestorePreview,
+  SavedCopy,
 } from "../ipc/bindings.ts";
 import type { FakeBackend } from "../ipc/fake-backend.ts";
 
@@ -36,10 +39,16 @@ export const RESTORE_OUTCOMES = [
   "bookopen",
   "notkept",
   "trimmed",
+  "slow",
 ] as const;
 export const UNDO_OUTCOMES = ["succeeds", "fails", "bookopen"] as const;
-export const BACK_UP_NOW_OUTCOMES = ["written", "fails", "full"] as const;
-export const COPY_OUTCOMES = ["saved", "cancelled", "fails"] as const;
+export const BACK_UP_NOW_OUTCOMES = [
+  "written",
+  "fails",
+  "full",
+  "slow",
+] as const;
+export const COPY_OUTCOMES = ["saved", "cancelled", "fails", "slow"] as const;
 
 export type BackupState = (typeof BACKUP_STATES)[number];
 export type RestoreScenario = (typeof RESTORE_OUTCOMES)[number];
@@ -49,6 +58,9 @@ export type CopyScenario = (typeof COPY_OUTCOMES)[number];
 
 /** The password that opens the sample's sealed backup. */
 export const SAMPLE_BACKUP_PASSWORD = "sample password";
+
+/** How long a slow sample answer takes, long enough to see what the page shows meanwhile. */
+export const SLOW_ANSWER_MS = 3_000;
 
 const HOUR_MS = 3_600_000;
 const DAY_MS = 24 * HOUR_MS;
@@ -190,6 +202,20 @@ type BackupCommands = Pick<
   | "putOffLinkingFolders"
 >;
 
+const SAVED: SavedCopy = {
+  kind: "saved",
+  provider: "Drive",
+  folder: "Backups",
+};
+
+function afterAWhile<Answer>(answer: Answer): Promise<Answer> {
+  return new Promise((settle) => {
+    setTimeout(() => {
+      settle(answer);
+    }, SLOW_ANSWER_MS);
+  });
+}
+
 /** The sample's backup commands, and a way for adding a folder to link the next folder a restore named, as picking it would. */
 export interface SampleBackups {
   readonly commands: BackupCommands;
@@ -237,7 +263,8 @@ export function sampleBackupCommands(
       case "fails":
       case "bookopen":
       case "notkept":
-      case "trimmed": {
+      case "trimmed":
+      case "slow": {
         handle += 1;
         const sealed = choice.restore === "password";
         chosen = { handle: `sample-${String(handle)}`, sealed };
@@ -248,6 +275,52 @@ export function sampleBackupCommands(
     }
   };
   const isHeld = (asked: string): boolean => chosen?.handle === asked;
+  const written = (): BackUpNow =>
+    choice.state === "unreachable" || choice.state === "refused"
+      ? { kind: "written", place: "insideApp" }
+      : { kind: "written", place: "homeBackups" };
+  const restore = (asked: string): RestoreOutcome => {
+    if (!isHeld(asked) || chosen?.sealed !== false) {
+      return { kind: "expired" };
+    }
+    if (choice.restore === "bookopen") {
+      return { kind: "bookOpen" };
+    }
+    if (choice.restore === "notkept") {
+      return { kind: "safetyCopyNotKept", failure: "outOfSpace" };
+    }
+    chosen = null;
+    if (choice.restore === "fails") {
+      return { kind: "failed" };
+    }
+    const madeAt = LAST_BACKUP_MS + HOUR_MS;
+    const safetyCopy: RecentId = {
+      place: "homeBackups",
+      file: sampleBackupName(madeAt, "before-restore-"),
+    };
+    beforeRestoring.unshift({
+      id: safetyCopy,
+      kind: "beforeRestoring",
+      atMs: madeAt,
+      device: SAMPLE_DEVICE,
+    });
+    foldersToLink = {
+      folders: SAMPLE_FOLDERS_TO_LINK.map((folder) => ({ ...folder })),
+      putOff: false,
+    };
+    return {
+      kind: "restored",
+      safetyCopy,
+      foldersToLink: foldersToLink.folders,
+      historyLeftOut:
+        choice.restore === "trimmed"
+          ? {
+              sessions: choice.hidesAdult() ? null : LEFT_OUT_SESSIONS,
+              keptFromMs: LAST_BACKUP_MS - 400 * DAY_MS,
+            }
+          : null,
+    };
+  };
   const commands: BackupCommands = {
     backUpNow: () => {
       switch (choice.backUpNow) {
@@ -256,9 +329,9 @@ export function sampleBackupCommands(
         case "full":
           return { kind: "failed", failure: "outOfSpace" };
         case "written":
-          return choice.state === "unreachable" || choice.state === "refused"
-            ? { kind: "written", place: "insideApp" }
-            : { kind: "written", place: "homeBackups" };
+          return written();
+        case "slow":
+          return afterAWhile(written());
       }
     },
     saveBackupCopy: (password) => {
@@ -271,7 +344,9 @@ export function sampleBackupCommands(
         case "fails":
           return { kind: "failed", failure: "unwritable" };
         case "saved":
-          return { kind: "saved", provider: "Drive", folder: "Backups" };
+          return SAVED;
+        case "slow":
+          return afterAWhile(SAVED);
       }
     },
     chooseBackup: choose,
@@ -294,48 +369,8 @@ export function sampleBackupCommands(
         chosen = null;
       }
     },
-    restoreBackup: (asked) => {
-      if (!isHeld(asked) || chosen?.sealed !== false) {
-        return { kind: "expired" };
-      }
-      if (choice.restore === "bookopen") {
-        return { kind: "bookOpen" };
-      }
-      if (choice.restore === "notkept") {
-        return { kind: "safetyCopyNotKept", failure: "outOfSpace" };
-      }
-      chosen = null;
-      if (choice.restore === "fails") {
-        return { kind: "failed" };
-      }
-      const madeAt = LAST_BACKUP_MS + HOUR_MS;
-      const safetyCopy: RecentId = {
-        place: "homeBackups",
-        file: sampleBackupName(madeAt, "before-restore-"),
-      };
-      beforeRestoring.unshift({
-        id: safetyCopy,
-        kind: "beforeRestoring",
-        atMs: madeAt,
-        device: SAMPLE_DEVICE,
-      });
-      foldersToLink = {
-        folders: SAMPLE_FOLDERS_TO_LINK.map((folder) => ({ ...folder })),
-        putOff: false,
-      };
-      return {
-        kind: "restored",
-        safetyCopy,
-        foldersToLink: foldersToLink.folders,
-        historyLeftOut:
-          choice.restore === "trimmed"
-            ? {
-                sessions: choice.hidesAdult() ? null : LEFT_OUT_SESSIONS,
-                keptFromMs: LAST_BACKUP_MS - 400 * DAY_MS,
-              }
-            : null,
-      };
-    },
+    restoreBackup: (asked) =>
+      choice.restore === "slow" ? afterAWhile(restore(asked)) : restore(asked),
     undoRestore: () => {
       if (choice.undo === "fails") {
         return "failed";
