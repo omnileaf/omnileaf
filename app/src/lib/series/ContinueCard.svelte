@@ -11,7 +11,7 @@
   } from "#lib/components/ui/card/index.ts";
   import { Progress } from "#lib/components/ui/progress/index.ts";
   import { readingTime } from "#lib/history/reading-time.ts";
-  import type { SeriesBook, SeriesOverview } from "#lib/ipc/bindings.ts";
+  import type { SeriesBook } from "#lib/ipc/bindings.ts";
   import CoverImage from "#lib/library/CoverImage.svelte";
   import type { CoverUrl } from "#lib/library/cover-url.ts";
   import type { ShownCover } from "#lib/library/series-look.ts";
@@ -21,18 +21,32 @@
   import { m } from "#lib/paraglide/messages.js";
   import { getSmartFeatures } from "#lib/reader/smart-features.svelte.ts";
 
+  import {
+    type ContinuePlace,
+    type ContinueProgress,
+    type ContinueWords,
+    longStripWhere,
+  } from "./continue-card.ts";
   import ContinueLink from "./ContinueLink.svelte";
 
   let {
-    overview,
+    progress,
+    words,
     cover,
     coverUrl,
     isWide,
+    onFind,
+    place = "pageOfPages",
+    usesStandIns = false,
   }: {
-    overview: SeriesOverview;
+    progress: ContinueProgress;
+    words: ContinueWords;
     cover: ShownCover;
     coverUrl: CoverUrl;
     isWide: boolean;
+    onFind: (book: SeriesBook) => void;
+    place?: ContinuePlace;
+    usesStandIns?: boolean;
   } = $props();
 
   const NO_COVER_ICON_SIZE = 24;
@@ -44,12 +58,12 @@
   const titleId = $props.id();
   const countId = `${titleId}-count`;
   const next = $derived(
-    overview.upNext?.reading.state === "read" ? null : overview.upNext,
+    progress.upNext?.reading.state === "read" ? null : progress.upNext,
   );
 
   function heading(book: SeriesBook | null): string {
     if (book === null) {
-      return m.series_all_read();
+      return words.allRead();
     }
     return book.reading.state === "started"
       ? m.series_card_continue()
@@ -57,20 +71,23 @@
   }
 
   function withTimeLeft(place: string): string {
-    return overview.secondsLeft === null || !smartFeatures.showsTimeLeft
+    return progress.secondsLeft === null || !smartFeatures.showsTimeLeft
       ? place
       : m.series_time_left({
           where: place,
-          time: readingTime(overview.secondsLeft),
+          time: readingTime(progress.secondsLeft),
         });
   }
 
   function where(book: SeriesBook | null): string {
     if (book === null) {
-      return m.series_all_read_body();
+      return words.allReadBody();
     }
     const { title, reading, pageCount } = book;
     if (reading.state === "started") {
+      if (place === "howFarIn") {
+        return longStripWhere(title, reading.page, pageCount);
+      }
       if (reading.page === null) {
         return title;
       }
@@ -92,11 +109,14 @@
   <Card
     role="region"
     aria-labelledby={titleId}
-    class="grid grid-cols-details items-center gap-x-lg gap-y-xs p-lg shadow-none android:max-medium:border-0 android:max-medium:bg-chip!"
+    class="grid grid-cols-details items-center gap-x-lg gap-y-xs p-lg shadow-none android:max-medium:gap-y-md android:max-medium:border-0 android:max-medium:bg-chip!"
   >
     <span
       data-continue-cover
-      class="relative row-span-4 flex aspect-cover items-center justify-center self-start overflow-hidden rounded-native-cover bg-chip text-muted inline-native-continue-cover"
+      class={[
+        "relative row-span-4 flex aspect-cover items-center justify-center self-start overflow-hidden rounded-native-cover bg-chip text-muted inline-native-continue-cover",
+        cover.kind === "standIn" && "android:max-medium:bg-background",
+      ]}
     >
       {#if cover.kind === "none"}
         <BookImage size={NO_COVER_ICON_SIZE} aria-hidden="true" />
@@ -114,20 +134,26 @@
     </CardDescription>
     <Progress
       aria-labelledby={countId}
-      max={overview.bookCount}
-      value={overview.readCount}
+      max={progress.bookCount}
+      value={progress.readCount}
+      class="android:max-medium:block-progress-thin"
     />
     <p
       id={countId}
       class="text-small text-muted tabular-nums android:max-medium:tracking-native-row-subtitle"
     >
-      {m.series_read_count({
-        read: overview.readCount,
-        total: overview.bookCount,
+      {words.readCount({
+        read: progress.readCount,
+        total: progress.bookCount,
       })}
     </p>
     {#if next !== null}
-      <ContinueLink book={next} class="col-span-full mbs-sm" />
+      <ContinueLink
+        book={next}
+        class="col-span-full mbs-sm android:max-medium:mbs-none"
+        isStandIn={usesStandIns}
+        {onFind}
+      />
     {/if}
   </Card>
 {:else}
@@ -152,23 +178,28 @@
     >
       <Progress
         aria-labelledby={countId}
-        max={overview.bookCount}
-        value={overview.readCount}
+        max={progress.bookCount}
+        value={progress.readCount}
         class="expanded:flex-1 expanded:basis-series-card-progress expanded:min-inline-series-card-progress"
       />
       <p id={countId} class="text-small text-nowrap text-muted tabular-nums">
-        {m.series_read_count({
-          read: overview.readCount,
-          total: overview.bookCount,
+        {words.readCount({
+          read: progress.readCount,
+          total: progress.bookCount,
         })}
       </p>
       {#if next !== null && isWide}
-        <ContinueLink book={next} />
+        <ContinueLink book={next} isStandIn={usesStandIns} {onFind} />
       {/if}
     </CardContent>
     {#if next !== null && !isWide}
       <CardFooter class="px-series-card">
-        <ContinueLink book={next} class="flex-1" />
+        <ContinueLink
+          book={next}
+          class="flex-1"
+          isStandIn={usesStandIns}
+          {onFind}
+        />
       </CardFooter>
     {/if}
   </Card>

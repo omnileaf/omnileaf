@@ -41,7 +41,7 @@ impl Shelf {
         let library = Library::open(home.path().to_path_buf(), FixedClock)
             .await
             .unwrap();
-        library.add_folder(comics, |_| {}).await.unwrap();
+        library.add_folder(comics).await.unwrap();
         Self {
             library,
             _scratch: shelf,

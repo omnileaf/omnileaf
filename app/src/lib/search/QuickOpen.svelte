@@ -9,13 +9,20 @@
   import { Input } from "#lib/components/ui/input/index.ts";
   import { InputGroup } from "#lib/components/ui/input-group/index.ts";
   import { Kbd } from "#lib/components/ui/kbd/index.ts";
+  import { AndroidPhone } from "#lib/library/android-phone.svelte.ts";
   import {
     commands,
     type HistoryEntry,
     type LibrarySeries,
+    type MissingFolder,
     type Platform,
     SEARCH_MAX_CHARS,
   } from "#lib/ipc/bindings.ts";
+  import type { FolderFinder } from "#lib/library/folder-finder.svelte.ts";
+  import { marksBooksNotConnected } from "#lib/library/not-connected.ts";
+  import { leaveOverlaysThen } from "#lib/navigation/overlay-back.ts";
+  import InlineProblem from "#lib/library/InlineProblem.svelte";
+  import { failureTitleOf } from "#lib/notices/notice-failure.ts";
   import {
     type FilterCondition,
     NEW_LIBRARY_LISTING,
@@ -23,6 +30,7 @@
   import { browserPreferenceStore } from "#lib/preferences/stored-preference.ts";
   import { m } from "#lib/paraglide/messages.js";
   import { getLocale } from "#lib/paraglide/runtime.js";
+  import type { BookId } from "#lib/reader/opened-book.ts";
 
   import { isComposing } from "./composition";
   import {
@@ -45,6 +53,7 @@
     readonly start: number;
   }
 
+  const android = new AndroidPhone();
   const SERIES_SHOWN = 6;
   const UNFINISHED_SHOWN = 2;
   const RECENT_SHOWN = 3;
@@ -57,16 +66,26 @@
     platform,
     quickOpen,
     usesStandIns,
+    finder,
+    missingFolders,
+    onListingChosen,
   }: {
     platform: Platform;
     quickOpen: QuickOpenState;
     usesStandIns: boolean;
+    finder: Pick<FolderFinder, "find" | "findFrom">;
+    missingFolders: readonly MissingFolder[];
+    onListingChosen: () => void;
   } = $props();
 
+  const marksAway = $derived(marksBooksNotConnected(platform));
+  let searchFailure = $state<string | undefined>();
+
   let text = $state("");
-  let answered = $state("");
+  let isAnswered = $state(true);
   let series: readonly LibrarySeries[] = $state([]);
   let unfinished: readonly HistoryEntry[] = $state([]);
+  let awayBooks: ReadonlyMap<string, MissingFolder> = $state(new Map());
   let recent: readonly string[] = $state([]);
   let selectedKey = $state("");
   let latestSearch = 0;
@@ -102,7 +121,7 @@
         {
           name: "recent",
           label: m.quick_open_recent(),
-          choices: recent.map((searched): Choice => ({
+          choices: (usesStandIns ? [] : recent).map((searched): Choice => ({
             kind: "search",
             text: searched,
             isRecent: true,
@@ -119,6 +138,12 @@
             ...(SETTINGS_PLACE === undefined
               ? []
               : [{ kind: "place" as const, place: SETTINGS_PLACE }]),
+            ...(marksAway
+              ? missingFolders.map((missing): Choice => ({
+                  kind: "findFolder",
+                  missing,
+                }))
+              : []),
           ],
         },
       ]);
@@ -147,7 +172,6 @@
     ]);
   });
   const choices = $derived(groups.flatMap((group) => group.choices));
-  const isAnswered = $derived(answered === text);
   const findsNothing = $derived(
     isAnswered &&
       text.trim() !== "" &&
@@ -168,8 +192,9 @@
 
   function showWithNothingTyped(): void {
     text = "";
-    answered = "";
+    isAnswered = true;
     series = [];
+    clearFailedSearch();
     recent = new RecentSearches(browserPreferenceStore()).entries
       .slice(0, RECENT_SHOWN)
       .map((entry) => entry.text);
@@ -180,10 +205,54 @@
 
   async function loadUnfinished(): Promise<void> {
     const page = await commands.readingHistory(null, { kind: "unfinished" });
-    unfinished =
+    const shown =
       page.status === "ok" ? page.data.entries.slice(0, UNFINISHED_SHOWN) : [];
+    awayBooks =
+      marksAway && missingFolders.length > 0
+        ? await awayFoldersOf(shown)
+        : new Map();
+    unfinished = shown;
     if (text === "") {
       selectFirstChoice();
+    }
+  }
+
+  async function awayFoldersOf(
+    entries: readonly HistoryEntry[],
+  ): Promise<ReadonlyMap<string, MissingFolder>> {
+    const looked = await Promise.all(
+      entries.map(async ({ book }) => {
+        const missing = await commands.bookMissingFolder(book);
+        return missing.status === "ok" && missing.data !== null
+          ? ([book, missing.data] as const)
+          : undefined;
+      }),
+    );
+    return new Map(looked.filter((away) => away !== undefined));
+  }
+
+  function isAway(choice: Choice): boolean {
+    switch (choice.kind) {
+      case "continue":
+        return awayBooks.has(choice.entry.book);
+      case "series":
+        return marksAway && !choice.series.isConnected;
+      case "place":
+      case "search":
+      case "showLibrary":
+      case "findFolder":
+        return false;
+    }
+  }
+
+  function findFolderOf(choice: Choice): void {
+    if (choice.kind === "continue") {
+      const missing = awayBooks.get(choice.entry.book);
+      if (missing !== undefined) {
+        finder.find(missing);
+      }
+    } else if (choice.kind === "series") {
+      void finder.findFrom(commands.seriesMissingFolder(choice.series.id));
     }
   }
 
@@ -194,32 +263,46 @@
       ...listing,
       filter: { ...NEW_LIBRARY_LISTING.filter, [state]: "only" },
     });
+    onListingChosen();
     await goto(resolve("/(app)"));
+  }
+
+  function clearFailedSearch(): void {
+    searchFailure = undefined;
   }
 
   async function lookFor(typed: string): Promise<void> {
     text = typed;
     selectedKey = "";
+    series = [];
     const search = ++latestSearch;
-    if (typed.trim() === "") {
-      series = [];
-      answered = typed;
+    const isBlank = typed.trim() === "";
+    isAnswered = isBlank;
+    if (isBlank) {
+      clearFailedSearch();
       selectFirstChoice();
       return;
     }
-    const page = await commands.librarySearch(null, {
-      text: typed,
-      filter: NEW_LIBRARY_LISTING.filter,
-    });
-    if (search !== latestSearch) {
+    const page = await commands.librarySearch(
+      null,
+      {
+        text: typed,
+        filter: NEW_LIBRARY_LISTING.filter,
+      },
+      "titlesOnly",
+    );
+    if (!quickOpen.isOpen || search !== latestSearch) {
       return;
     }
     if (page.status === "error") {
-      reportError(page.error);
+      searchFailure = failureTitleOf(page.error, m.search_failed());
+      return;
     }
-    series =
-      page.status === "ok" ? page.data.series.slice(0, SERIES_SHOWN) : [];
-    answered = typed;
+    clearFailedSearch();
+    series = page.data.series
+      .slice(0, SERIES_SHOWN)
+      .map((found) => found.series);
+    isAnswered = true;
     selectFirstChoice();
   }
 
@@ -239,30 +322,41 @@
     selectedKey = choices[0] === undefined ? "" : choiceKey(choices[0]);
   }
 
+  function readBook(book: BookId): void {
+    leaveOverlaysThen(() => goto(resolve("/read/[book]", { book })));
+  }
+
   function choose(choice: Choice | undefined): void {
     if (choice === undefined) {
       return;
     }
     quickOpen.close();
+    if (isAway(choice)) {
+      findFolderOf(choice);
+      return;
+    }
     switch (choice.kind) {
       case "series":
-        void goto(
-          choice.series.continuesFrom === null
-            ? resolve("/(app)/series/[id]", { id: choice.series.id })
-            : resolve("/read/[book]", { book: choice.series.continuesFrom }),
-        );
+        if (choice.series.continuesFrom === null) {
+          void goto(resolve("/(app)/series/[id]", { id: choice.series.id }));
+        } else {
+          readBook(choice.series.continuesFrom);
+        }
         return;
       case "place":
         void goto(resolve(choice.place.route));
         return;
       case "continue":
-        void goto(resolve("/read/[book]", { book: choice.entry.book }));
+        readBook(choice.entry.book);
         return;
       case "search":
         void goto(resolve(`/(app)/search${searchQuery(choice.text)}`));
         return;
       case "showLibrary":
         void showLibrary(choice.state);
+        return;
+      case "findFolder":
+        finder.find(choice.missing);
         return;
     }
   }
@@ -346,6 +440,7 @@
             <Input
               {...props}
               aria-label={m.quick_open_field()}
+              placeholder={android.isOn ? m.quick_open_field() : undefined}
               aria-labelledby={undefined}
               aria-expanded={choices.length > 0}
               aria-controls={listboxId}
@@ -361,7 +456,9 @@
             />
           {/snippet}
         </Command.Input>
-        <Kbd aria-hidden="true">{m.search_escape_key()}</Kbd>
+        {#if !android.isOn}
+          <Kbd aria-hidden="true">{m.search_escape_key()}</Kbd>
+        {/if}
       </InputGroup>
       <Command.List
         id={listboxId}
@@ -388,6 +485,7 @@
                     {choice}
                     isActive={choiceKey(choice) === selectedKey}
                     {usesStandIns}
+                    isNotConnected={isAway(choice)}
                     onChoose={() => {
                       choose(choice);
                     }}
@@ -399,6 +497,12 @@
         </Command.Viewport>
       </Command.List>
     </Command.Root>
+    {#if searchFailure !== undefined}
+      <InlineProblem
+        message={searchFailure}
+        class="m-sm px-option-inline py-sm"
+      />
+    {/if}
     <p
       id={nothingFoundId}
       role="status"
@@ -415,11 +519,9 @@
       class="flex items-center gap-lg border-bs border-border px-lg text-caption text-muted block-key-hints"
     >
       <span>{m.search_key_move()}</span>
-      <span
-        >{platform === "macos"
-          ? m.search_key_open_mac()
-          : m.search_key_open()}</span
-      >
+      <span>
+        {platform === "macos" ? m.search_key_open_mac() : m.search_key_open()}
+      </span>
       <span>
         {platform === "macos"
           ? m.search_key_next_group_mac()

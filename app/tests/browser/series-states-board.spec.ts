@@ -89,7 +89,7 @@ test.describe("when the series can't be read", () => {
     const alert = page.getByRole("alert");
 
     await expect(alert).toContainText(
-      "Couldn't load this series. Try again later.",
+      "Couldn’t load this series. Try again later.",
     );
     await expect(alert).toContainText("Nothing in your library has changed.");
     await expect(page.locator("[data-series-band]")).toHaveCount(0);
@@ -131,6 +131,52 @@ test.describe("a series whose books have gone", () => {
     await page.getByRole("button", { name: "Rescan the folder" }).click();
 
     await expect.poll(() => rescans).toBe(before + 1);
+  });
+});
+
+test.describe("a series whose books have gone, rescanned while the launch rescan runs", () => {
+  const held = { rescans: 0, inFlight: 0, mostInFlight: 0 };
+  const releases: (() => void)[] = [];
+  const shelf = new FakeShelf([]).backend();
+
+  test.use({
+    backend: {
+      ...shelf,
+      rescanLibraryFolders: async () => {
+        held.rescans += 1;
+        held.inFlight += 1;
+        held.mostInFlight = Math.max(held.mostInFlight, held.inFlight);
+        await new Promise<void>((release) => releases.push(release));
+        held.inFlight -= 1;
+        return [];
+      },
+    },
+  });
+
+  test.beforeEach(() => {
+    held.rescans = 0;
+    held.inFlight = 0;
+    held.mostInFlight = 0;
+    releases.length = 0;
+  });
+
+  test("stays busy until a rescan started after the press has finished, without running two at once", async ({
+    page,
+  }) => {
+    await page.goto(`/series/${SERIES_ID}`);
+    await expect.poll(() => held.rescans).toBe(1);
+    const rescan = page.getByRole("button", { name: "Rescan the folder" });
+
+    await rescan.click();
+    await expect(rescan).toHaveAttribute("aria-busy", "true");
+    const whileLaunchRan = held.rescans;
+    releases.shift()?.();
+    await expect.poll(() => held.rescans).toBe(2);
+    await expect(rescan).toHaveAttribute("aria-busy", "true");
+    releases.shift()?.();
+
+    await expect(rescan).not.toHaveAttribute("aria-busy");
+    expect([whileLaunchRan, held.mostInFlight]).toEqual([1, 1]);
   });
 });
 

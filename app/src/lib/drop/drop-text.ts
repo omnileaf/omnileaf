@@ -3,8 +3,8 @@ import type {
   RefusalReason,
   RefusedDrop,
 } from "#lib/ipc/bindings.ts";
+import { joinedList } from "#lib/language/joined-list.ts";
 import { m } from "#lib/paraglide/messages.js";
-import { getLocale } from "#lib/paraglide/runtime.js";
 import { formatBytes } from "#lib/storage/bytes.ts";
 
 const BYTES_PER_KILOBYTE = 1000;
@@ -20,13 +20,6 @@ const REFUSAL_SENTENCE = {
 const REFUSAL_REASONS = Object.keys(
   REFUSAL_SENTENCE,
 ) as readonly RefusalReason[];
-
-function listed(names: readonly string[]): string {
-  return new Intl.ListFormat(getLocale(), {
-    style: "long",
-    type: "conjunction",
-  }).format(names);
-}
 
 export function dropWhat(
   summary: DropSummary,
@@ -57,7 +50,7 @@ export function refusalLines(
       ? []
       : [
           REFUSAL_SENTENCE[reason]({
-            names: listed(names),
+            names: joinedList(names),
             count: names.length,
           }),
         ];

@@ -217,6 +217,10 @@ fn relay_base() -> String {
 }
 
 /// Reads roots from `webpki-roots` rather than the platform verifier, which on Android needs a JNI start-up step and would set this one platform apart.
+#[expect(
+    deprecated,
+    reason = "rustls deprecates its ring provider for lacking post-quantum key exchange; this build stays on ring until another provider is chosen"
+)]
 fn http_client() -> Result<Client, RelayError> {
     let provider = Arc::new(rustls::crypto::ring::default_provider());
     let roots = rustls::RootCertStore::from_iter(webpki_roots::TLS_SERVER_ROOTS.iter().cloned());
@@ -322,6 +326,7 @@ mod tests {
                 source_code: "repo.example.org/omnileaf".to_owned(),
                 is_development_build: true,
                 window_backdrop: omnileaf_engine::WindowBackdrop::None,
+                checks_for_updates: false,
             }),
             LogStandIns::default().clean_log(&[
                 "WARN omnileaf_engine::scan: skip a book\tpath=/home/reader/Comics/Old.cbz"

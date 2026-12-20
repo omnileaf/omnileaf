@@ -25,11 +25,19 @@ const EXAMPLE = [
   ["Sample Series 05.cbz", "A one-shot"],
 ] as const;
 
+const GUIDE_TITLE = "How folders are read";
+
+function guideHeading(page: Page): Locator {
+  return page.getByRole("heading", { name: GUIDE_TITLE }).last();
+}
+
+async function expectGuideShown(page: Page): Promise<void> {
+  await expect(guideHeading(page)).toBeVisible();
+}
+
 async function openGuide(page: Page): Promise<void> {
   await page.goto("/settings/library/folders");
-  await expect(
-    page.getByRole("heading", { name: "How folders are read" }).last(),
-  ).toBeVisible();
+  await expectGuideShown(page);
 }
 
 function example(page: Page): Locator {
@@ -43,7 +51,7 @@ test("says files are read where they are and never changed", async ({
 
   await expect(
     page.getByText(
-      "Omnileaf reads your files where they are and never moves, renames or changes them.",
+      "Omnileaf reads your files where they are and never moves or changes them.",
       { exact: false },
     ),
   ).toBeVisible();
@@ -83,16 +91,29 @@ test("indents each name by how deep it sits in the folder", async ({
   expect(chapter).toBeGreaterThan(volume);
 });
 
-test("lists the naming rules in plain words", async ({ page }) => {
+test("lists the naming rules under Folders and Files, each with its example names and a short sentence", async ({
+  page,
+}) => {
   await openGuide(page);
+  const folders = page.getByRole("list", { name: "Folders", exact: true });
+  const files = page.getByRole("list", { name: "Files", exact: true });
 
-  const rules = page
-    .getByRole("list", { name: "What the names mean" })
-    .getByRole("listitem");
-  await expect(rules).toHaveCount(7);
-  await expect(rules.last()).toHaveText(
-    "Details inside a file (its ComicInfo.xml) come before any name.",
+  await expect(
+    page.getByRole("heading", { name: "What the names mean" }),
+  ).toBeVisible();
+  await expect(folders.getByRole("listitem")).toHaveCount(4);
+  await expect(files.getByRole("listitem")).toHaveCount(5);
+  await expect(folders.getByRole("listitem").first()).toHaveText(
+    /^\s*Series\s+Sample Series 04 \(2019\)\s+Named after the folder; a year in brackets is its year\.\s*$/,
   );
+  await expect(files.getByRole("listitem").last()).toHaveText(
+    /^\s*Details inside a file\s+ComicInfo\.xml\s+Come before any name\.\s*$/,
+  );
+  await expect(files.getByRole("listitem").first().locator("code")).toHaveText([
+    "Volume 1",
+    "Vol. 01",
+    "v01",
+  ]);
 });
 
 test("keeps the guide inside a small phone at the largest text", async ({
@@ -110,4 +131,36 @@ test("has no accessibility violations", async ({ page }) => {
   await openGuide(page);
 
   expect(await accessibilityViolations(page)).toEqual([]);
+});
+
+test.describe("the guide in Settings > Library", { tag: "@native" }, () => {
+  function guideRow(page: Page): Locator {
+    return page.getByRole("link", { name: GUIDE_TITLE, exact: true });
+  }
+
+  test("lists the guide last, with no summary", async ({ page }) => {
+    await page.goto("/settings/library");
+
+    const entries = page
+      .getByRole("list")
+      .filter({ has: guideRow(page) })
+      .getByRole("listitem");
+
+    await expect(entries.last().getByRole("link")).toHaveAccessibleName(
+      GUIDE_TITLE,
+    );
+  });
+
+  test("opens the guide from its row, and Back returns to Library", async ({
+    page,
+  }) => {
+    await page.goto("/settings/library");
+
+    await guideRow(page).click();
+    await expectGuideShown(page);
+    await page.getByRole("link", { name: "Back to Library" }).click();
+
+    await expect(page).toHaveURL(/\/settings\/library$/);
+    await expect(guideRow(page)).toBeVisible();
+  });
 });

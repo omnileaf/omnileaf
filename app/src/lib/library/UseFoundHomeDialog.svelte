@@ -2,20 +2,23 @@
   import { Library } from "@lucide/svelte";
 
   import ConfirmDialog from "#lib/page/ConfirmDialog.svelte";
+  import { dateLocale } from "#lib/general/date-locale.ts";
   import { lastShown } from "#lib/page/last-shown.svelte.ts";
   import { m } from "#lib/paraglide/messages.js";
-  import { getLocale } from "#lib/paraglide/runtime.js";
+  import { placeStandIn } from "#lib/screenshot-mode/stand-ins.ts";
 
   import FolderWell from "./FolderWell.svelte";
   import type { FoundHome } from "./home-folder-change.svelte";
 
   let {
     found,
+    usesStandIns = false,
     isBusy,
     onUse,
     onCancel,
   }: {
     found: FoundHome | undefined;
+    usesStandIns?: boolean;
     isBusy: boolean;
     onUse: () => void;
     onCancel: () => void;
@@ -28,7 +31,7 @@
     if (lastBackupAtMs === null) {
       return m.home_use_found_detail({ series, books });
     }
-    const date = new Intl.DateTimeFormat(getLocale(), {
+    const date = new Intl.DateTimeFormat(dateLocale(), {
       dateStyle: "long",
     }).format(lastBackupAtMs);
     return m.home_use_found_detail_backed_up({ series, books, date });
@@ -48,7 +51,9 @@
 >
   {#if shown.current !== undefined}
     <FolderWell
-      title={shown.current.location}
+      title={usesStandIns
+        ? placeStandIn(shown.current.location)
+        : shown.current.location}
       detail={detailOf(shown.current)}
     />
     <p class="text-footnote text-muted max-medium:text-label">

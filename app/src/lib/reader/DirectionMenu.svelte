@@ -16,12 +16,17 @@
   import { takeBackWithinScreen } from "#lib/navigation/back-within-screen.ts";
   import { m } from "#lib/paraglide/messages.js";
 
-  import { quickSettingLook } from "#lib/reader/quick-setting.ts";
+  import {
+    type AutoMarkRoom,
+    quickSettingLook,
+  } from "#lib/reader/quick-setting.ts";
   import { getReaderChrome } from "#lib/reader/reader-chrome.svelte.ts";
   import QuickSettingIcon from "#lib/reader/QuickSettingIcon.svelte";
+  import { readerPopupLook } from "#lib/reader/reader-popup-look.ts";
   import {
     DIRECTION_CHOICES,
     type DirectionChoice,
+    type ReadingModeChoice,
     type SeriesReadingDirection,
   } from "#lib/reader/reading-direction.svelte.ts";
 
@@ -33,7 +38,10 @@
     leftToRight: m.reader_direction_automatic_left_to_right,
     rightToLeft: m.reader_direction_automatic_right_to_left,
   } as const;
-  const CHOICE_ICON_SIZE = 16;
+  const HIDDEN_AUTO_MARK = {
+    inline: "invisible",
+    behind: "hidden",
+  } as const satisfies Record<AutoMarkRoom, string>;
   const CHOICE_ICONS = {
     automatic: Scan,
     leftToRight: ArrowRight,
@@ -50,9 +58,9 @@
     onOpenChange: (isOpen: boolean) => void;
   } = $props();
 
-  const isAutomatic = $derived(reading.choice === "automatic");
   const chrome = getReaderChrome();
   const look = $derived(quickSettingLook(chrome.platform, chrome.width));
+  const popup = $derived(readerPopupLook(chrome.platform, chrome.width));
   let isOpen = $state(false);
 
   $effect(() => {
@@ -79,37 +87,61 @@
   }
 </script>
 
+{#snippet words(choice: ReadingModeChoice)}
+  {@const showsAutoMark = choice === "automatic"}
+  <span class={look.words}>
+    <span class="grid min-inline-none">
+      {#each ["leftToRight", "rightToLeft"] as const as shown (shown)}
+        <span
+          class={[
+            "col-start-1 row-start-1",
+            look.directionName,
+            reading.direction !== shown && "invisible",
+          ]}
+          aria-hidden={reading.direction !== shown}
+        >
+          {DIRECTION_NAMES[shown]()}
+        </span>
+      {/each}
+    </span>
+    <span
+      class={[
+        look.autoMark,
+        !showsAutoMark && HIDDEN_AUTO_MARK[look.autoMarkRoom],
+      ]}
+      aria-hidden={!showsAutoMark}
+    >
+      {m.reader_direction_auto()}
+    </span>
+  </span>
+{/snippet}
+
 <DropdownMenu.Root bind:open={isOpen} {onOpenChange}>
   <DropdownMenu.Trigger
-    class={cn(look.button, reading.direction === "rightToLeft" && look.lit)}
+    class={cn(
+      look.button,
+      reading.direction === "rightToLeft"
+        ? look.lit
+        : isOpen && popup.isPressedWhileOpen && look.open,
+    )}
   >
     <QuickSettingIcon
       name="arrow-left-right"
       fallback={ArrowLeftRight}
       {look}
     />
-    <span class={look.words}>
-      <span class="grid min-inline-none">
-        {#each ["leftToRight", "rightToLeft"] as const as shown (shown)}
-          <span
-            class={[
-              "col-start-1 row-start-1",
-              look.directionName,
-              reading.direction !== shown && "invisible",
-            ]}
-            aria-hidden={reading.direction !== shown}
-          >
-            {DIRECTION_NAMES[shown]()}
-          </span>
-        {/each}
+    {#if look.autoMarkRoom === "behind"}
+      <span class="grid items-start justify-items-center max-inline-full">
+        <span class="invisible col-start-1 row-start-1 grid" aria-hidden="true">
+          {@render words("automatic")}
+        </span>
+        <span class="col-start-1 row-start-1 grid">
+          {@render words(reading.choice)}
+        </span>
       </span>
-      <span
-        class={[look.autoMark, !isAutomatic && "invisible"]}
-        aria-hidden={!isAutomatic}
-      >
-        {m.reader_direction_auto()}
-      </span>
-    </span>
+    {:else}
+      {@render words(reading.choice)}
+    {/if}
     {#if look.hasChevron}
       <ChevronDown
         size={look.iconSize}
@@ -118,23 +150,29 @@
       />
     {/if}
   </DropdownMenu.Trigger>
-  <DropdownMenuContent to="main" aria-label={m.reader_direction()}>
-    <p class="px-sm py-icon-gap text-caption font-medium text-muted">
+  <DropdownMenuContent
+    to="main"
+    aria-label={m.reader_direction()}
+    sideOffset={popup.openerGap}
+    collisionPadding={popup.screenEdgeGap}
+    class={popup.menu}
+  >
+    <p class={popup.menuHeading}>
       {m.reader_direction()}
     </p>
     <DropdownMenu.RadioGroup value={reading.choice} onValueChange={choose}>
       {#each DIRECTION_CHOICES as choice (choice)}
         {@const Icon = CHOICE_ICONS[choice]}
         <DropdownMenuRadioItem value={choice}>
-          <span class="flex items-center gap-sm">
-            <Icon size={CHOICE_ICON_SIZE} aria-hidden="true" />
+          <span class={popup.choice}>
+            <Icon size={popup.choiceIconSize} aria-hidden="true" />
             {choiceName(choice)}
           </span>
         </DropdownMenuRadioItem>
       {/each}
     </DropdownMenu.RadioGroup>
-    <DropdownMenu.Separator class="-mx-xs my-xs border-bs border-border" />
-    <p class="px-sm py-icon-gap text-caption text-muted max-inline-reader-note">
+    <DropdownMenu.Separator class={popup.menuRule} />
+    <p class={popup.menuNote}>
       {reading.isDetected
         ? m.reader_direction_found({ series: seriesTitle })
         : m.reader_direction_remembered({ series: seriesTitle })}

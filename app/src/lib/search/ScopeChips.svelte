@@ -11,6 +11,7 @@
   import { SEARCH_SCOPES, type SearchScope } from "./search-query.svelte";
 
   const CHECK_SIZE = 16;
+  const ANDROID_CHECK_SIZE = 18;
   const NATIVE_CHIP =
     "snap-start border-0 bg-native-button-outline text-native-button/native-button font-native-button tracking-native-button block-auto min-block-native-segment touch:touch-target-around aria-pressed:bg-native-accent-soft aria-pressed:font-native-segment-selected";
   const MAC_BAR =
@@ -97,7 +98,7 @@
             isChosen
               ? [
                   ANDROID_FILTER_CHIP.chosen,
-                  "aria-pressed:border-transparent aria-pressed:bg-native-accent-soft aria-pressed:font-native-button",
+                  "border-0 ps-sm aria-pressed:border-transparent aria-pressed:bg-native-accent-soft aria-pressed:font-native-button aria-pressed:text-native-on-button-secondary",
                 ]
               : ANDROID_FILTER_CHIP.other,
           ]
@@ -107,9 +108,12 @@
             ? MAC_CHIP
             : undefined}
     >
-      <span class="flex items-center gap-xs">
+      <span class={["flex items-center", isMaterial ? "gap-sm" : "gap-xs"]}>
         {#if isChosen && !isMac}
-          <Check size={CHECK_SIZE} aria-hidden="true" />
+          <Check
+            size={isMaterial ? ANDROID_CHECK_SIZE : CHECK_SIZE}
+            aria-hidden="true"
+          />
         {/if}
         {LABELS[choice]()}
       </span>

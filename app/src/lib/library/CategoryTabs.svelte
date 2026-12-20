@@ -23,6 +23,7 @@
   import { WindowWidth } from "#lib/page/breakpoints.ts";
   import { currentPlatform, isPhone } from "#lib/page/platform.ts";
   import { m } from "#lib/paraglide/messages.js";
+  import { marksActionRow } from "#lib/notices/toast-room.ts";
 
   import CategoryGlyph from "./CategoryGlyph.svelte";
   import { categoryTabsLook } from "./category-tabs-look.ts";
@@ -137,7 +138,10 @@
     followedTab = chosen;
     if (onPhone) {
       strip.scrollBy({
-        left: stepToCentre(strip, tab),
+        left:
+          look.followsChosen === "centre"
+            ? stepToCentre(strip, tab)
+            : stepIntoView(strip, tab),
         behavior:
           isChange && animations.moves("navigation") ? "smooth" : "auto",
       });
@@ -226,6 +230,7 @@
           <Button
             {...props}
             look="bar-icon"
+            aria-label={m.library_more_categories()}
             class="shrink-0 gap-sm px-md text-small font-medium min-block-pointer-button windows:text-label windows:font-regular"
           >
             {m.library_categories_more()}
@@ -290,7 +295,6 @@
           <SheetBar
             title={m.library_categories()}
             {titleId}
-            description={m.library_categories_every_description()}
             closeLabel={m.library_close()}
             actionLabel={m.library_categories_edit_short()}
             onClose={() => {
@@ -308,14 +312,9 @@
                 <LibraryGlyph size={SHEET_ICON_SIZE} />
               </span>
             {/if}
-            <div class="flex flex-col">
-              <DialogTitle id={titleId} class={look.sheet.title}>
-                {m.library_categories()}
-              </DialogTitle>
-              <Dialog.Description class={look.sheet.description}>
-                {m.library_categories_every_description()}
-              </Dialog.Description>
-            </div>
+            <DialogTitle id={titleId} class={look.sheet.title}>
+              {m.library_categories()}
+            </DialogTitle>
           </div>
         {/if}
         <div
@@ -347,7 +346,7 @@
             </button>
           {/each}
         </div>
-        <div class={look.sheet.foot}>
+        <div class={look.sheet.foot} {@attach marksActionRow}>
           {#if !look.sheet.isBarred}
             <Button
               type="button"
@@ -356,6 +355,7 @@
                 : { variant: editPhone.variant, size: editPhone.size }}
               class={[
                 "flex flex-1 items-center justify-center gap-sm",
+                look.sheet.footButton,
                 editPhone === undefined
                   ? "rounded-full text-body min-block-touch-target"
                   : editPhone.fit,
@@ -376,6 +376,7 @@
               : { variant: newPhone.variant, size: newPhone.size }}
             class={[
               "flex flex-1 items-center justify-center gap-sm",
+              look.sheet.footButton,
               newPhone === undefined
                 ? "rounded-full bg-chip text-body font-semibold min-block-touch-target"
                 : newPhone.fit,

@@ -7,11 +7,16 @@
     EyeOff,
     GripVertical,
     Menu,
+    Pencil,
+    Plus,
+    Trash,
   } from "@lucide/svelte";
   import { tick } from "svelte";
 
+  import { ANDROID_PHONE_OPEN_MENU_BUTTON } from "#lib/components/ui/button/android-button.ts";
   import { Button } from "#lib/components/ui/button/index.ts";
   import { Icon } from "#lib/components/ui/icon/index.ts";
+  import type { IconName } from "#lib/icons/names.ts";
   import {
     DropdownMenu,
     DropdownMenuContent,
@@ -20,65 +25,131 @@
     DropdownMenuTrigger,
   } from "#lib/components/ui/dropdown-menu/index.ts";
   import { Tooltip } from "#lib/components/ui/tooltip/index.ts";
-  import { ROW_SUBTITLE_TYPE } from "#lib/components/ui/item/looks.ts";
+  import {
+    ROW_FOCUS_RING,
+    ROW_SUBTITLE_TYPE,
+  } from "#lib/components/ui/item/looks.ts";
   import { NOTICE_WINDOW_MS } from "#lib/notices/notices.ts";
   import { GROUP_PLATE } from "#lib/page/plates.ts";
   import { m } from "#lib/paraglide/messages.js";
   import { FLUSH_LIST } from "#lib/settings/android-flush-look.ts";
+  import { TINTED } from "#lib/settings/setting-row-look.ts";
 
-  import { AndroidPhone } from "./android-phone.svelte.ts";
-  import { currentPlatform } from "#lib/page/platform.ts";
+  import { androidListLook } from "#lib/settings/android-list-look.svelte.ts";
+  import { currentPlatform, isPointer } from "#lib/page/platform.ts";
 
+  import { AndroidPhone } from "./android-phone.svelte";
   import { IosPhone } from "./ios-phone.svelte.ts";
-  import { type ArrangedTab, tabKey } from "./library-tabs.ts";
+  import {
+    type ArrangedTab,
+    type TabAnnouncement,
+    tabKey,
+    tabNameShown,
+  } from "./library-tabs.ts";
+  import { RowDrag, type Slot } from "./row-drag.ts";
+  import { poseOf, settleRow } from "./settle-row.ts";
   import { moved, shownAs } from "./tab-order.ts";
 
   const ICON_SIZE = 16;
+  const ANDROID_MENU_ICON_SIZE = 20;
   const BADGE_ICON_SIZE = 12;
   const ANDROID_BADGE_ICON_SIZE = 14;
+  const NO_BUTTONS = 0;
   const ANDROID_BADGE =
     "gap-xs rounded-label-badge bg-chip px-sm py-xs text-caption font-medium tracking-native-row-title";
 
   interface Drag {
     readonly key: string;
-    readonly order: readonly ArrangedTab[];
+    readonly pointerId: number;
+    readonly rowCount: number;
+    readonly rows: RowDrag;
+  }
+
+  interface Settling {
+    readonly key: string;
+    readonly easesNeighbours: boolean;
   }
 
   let {
     tabs,
     detailOf,
     onArrange,
+    onNewCategory,
+    onRename,
+    onDelete,
+    said,
+    usesStandIns = false,
   }: {
     tabs: readonly ArrangedTab[];
     detailOf: (tab: ArrangedTab) => string;
     onArrange: (tabs: readonly ArrangedTab[]) => void;
+    onNewCategory?: (() => void) | undefined;
+    onRename?: ((tab: ArrangedTab) => void) | undefined;
+    onDelete?: ((tab: ArrangedTab) => void) | undefined;
+    said?: { readonly text: TabAnnouncement } | undefined;
+    usesStandIns?: boolean;
   } = $props();
 
-  const android = new AndroidPhone();
-  const isMac = currentPlatform() === "macos";
-  const IOS_ICON_SIZE = 20;
+  const android = androidListLook();
+  const androidPhone = new AndroidPhone();
   const ios = new IosPhone();
+  const isDesktopLook = $derived(!android.isOn && !ios.isOn);
+  const isMac = currentPlatform() === "macos";
+  const asksFirst = isPointer(currentPlatform());
+  const rowLook = $derived(
+    android.isOn
+      ? "gap-xs min-block-native-row-two"
+      : ios.isOn
+        ? "gap-sm ps-lg pe-xs min-block-native-row"
+        : "gap-sm py-sm ps-xs pe-sm min-block-row",
+  );
+  const newCategoryLook = $derived(
+    android.isOn
+      ? "gap-xs ps-sm pe-md text-native-on-button-plain min-block-native-row"
+      : rowLook,
+  );
+  const leadingSlotLook = $derived(
+    android.isOn
+      ? "native-target block-native-button inline-native-button"
+      : "block-pointer-button inline-pointer-button touch:block-touch-target touch:inline-touch-target",
+  );
+  const nameLook = $derived([
+    "truncate",
+    android.isOn && "text-body tracking-native-row-title",
+    ios.isOn &&
+      "text-native-row-title/native-row-title tracking-native-row-title",
+    isDesktopLook && "font-medium",
+  ]);
+  const IOS_ICON_SIZE = 20;
   let list = $state<HTMLElement | null>(null);
   let drag = $state<Drag | undefined>();
-  let announcement = $state("");
+  let settling = $state<Settling | undefined>();
+  let announcement = $state<TabAnnouncement>();
   let quiet: ReturnType<typeof setTimeout> | undefined;
-  const listed = $derived(drag?.order ?? tabs);
 
-  function announce(text: string): void {
+  function announce(text: TabAnnouncement): void {
     announcement = text;
     clearTimeout(quiet);
     quiet = setTimeout(() => {
-      announcement = "";
+      announcement = undefined;
     }, NOTICE_WINDOW_MS);
   }
 
+  $effect(() => {
+    if (said !== undefined) {
+      announce(said.text);
+    }
+  });
+
   function announceMove(tab: ArrangedTab, from: number, to: number): void {
-    const place = { tab: tab.name, position: to + 1, count: tabs.length };
-    announce(
-      to < from
+    const position = to + 1;
+    const count = tabs.length;
+    announce((usesStandIns) => {
+      const place = { tab: tabNameShown(tab, usesStandIns), position, count };
+      return to < from
         ? m.library_tabs_moved_up(place)
-        : m.library_tabs_moved_down(place),
-    );
+        : m.library_tabs_moved_down(place);
+    });
   }
 
   function handleOf(key: string): HTMLElement | null {
@@ -87,6 +158,51 @@
         `[data-tab-handle="${CSS.escape(key)}"]`,
       ) ?? null
     );
+  }
+
+  function rowOf(key: string): HTMLElement | null {
+    return (
+      list?.querySelector<HTMLElement>(`[data-tab-row="${CSS.escape(key)}"]`) ??
+      null
+    );
+  }
+
+  function listTop(): number {
+    return list?.getBoundingClientRect().top ?? 0;
+  }
+
+  function slotsOfRows(): Slot[] {
+    const origin = listTop();
+    return [
+      ...(list?.querySelectorAll<HTMLElement>("[data-tab-row]") ?? []),
+    ].map((row) => {
+      const { top, height } = row.getBoundingClientRect();
+      return { top: top - origin, height };
+    });
+  }
+
+  function finishSettling(): void {
+    for (const animation of list?.getAnimations({ subtree: true }) ?? []) {
+      animation.finish();
+    }
+    settling = undefined;
+  }
+
+  function isUnderTheDrag({ key, rowCount, rows }: Drag): boolean {
+    const tab = tabs[rows.from];
+    return (
+      tabs.length === rowCount && tab !== undefined && tabKey(tab.id) === key
+    );
+  }
+
+  $effect.pre(() => {
+    if (drag !== undefined && !isUnderTheDrag(drag)) {
+      void endDrag(false);
+    }
+  });
+
+  function isDragPointer(event: PointerEvent): boolean {
+    return drag?.pointerId === event.pointerId;
   }
 
   async function move(from: number, to: number): Promise<void> {
@@ -103,228 +219,373 @@
 
   function moveWithKeys(event: KeyboardEvent, at: number): void {
     const step = { ArrowUp: -1, ArrowDown: 1 }[event.key];
-    if (!event.altKey || step === undefined) {
+    if (!event.altKey || step === undefined || drag !== undefined) {
       return;
     }
     event.preventDefault();
     void move(at, at + step);
   }
 
-  function startDrag(event: PointerEvent, tab: ArrangedTab): void {
-    if (event.button !== 0) {
+  function startDrag(event: PointerEvent, at: number): void {
+    const tab = tabs[at];
+    if (event.button !== 0 || tab === undefined || drag !== undefined) {
       return;
     }
     event.preventDefault();
+    finishSettling();
     (event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
-    drag = { key: tabKey(tab.id), order: tabs };
-  }
-
-  function dragTo(event: PointerEvent): void {
-    if (drag === undefined || list === null) {
-      return;
-    }
-    const rows = [...list.querySelectorAll<HTMLElement>("[data-tab-row]")];
-    const over = rows.findIndex(
-      (row) => event.clientY < row.getBoundingClientRect().bottom,
-    );
-    const { key } = drag;
-    const from = drag.order.findIndex(({ id }) => tabKey(id) === key);
     drag = {
-      key,
-      order: moved(drag.order, from, over === -1 ? rows.length - 1 : over),
+      key: tabKey(tab.id),
+      pointerId: event.pointerId,
+      rowCount: tabs.length,
+      rows: new RowDrag(at, slotsOfRows(), event.clientY - listTop()),
     };
   }
 
-  function drop(): void {
+  function dragTo(event: PointerEvent): void {
+    if (drag === undefined || !isDragPointer(event)) {
+      return;
+    }
+    if (event.buttons === NO_BUTTONS) {
+      void endDrag(true);
+      return;
+    }
+    drag = { ...drag, rows: drag.rows.to(event.clientY - listTop()) };
+  }
+
+  async function endDrag(keepsGap: boolean): Promise<void> {
     if (drag === undefined) {
       return;
     }
-    const { key, order } = drag;
+    const { key, rows } = drag;
+    const tab = tabs[rows.from];
+    const isMoved =
+      keepsGap &&
+      tab !== undefined &&
+      tabKey(tab.id) === key &&
+      rows.gap !== rows.from;
+    const liftedRow = rowOf(key);
+    const lifted = liftedRow === null ? undefined : poseOf(liftedRow);
+    settling = { key, easesNeighbours: !isMoved };
     drag = undefined;
-    const from = tabs.findIndex(({ id }) => tabKey(id) === key);
-    const to = order.findIndex(({ id }) => tabKey(id) === key);
-    const tab = tabs[from];
-    if (tab !== undefined && from !== to) {
-      onArrange(order);
-      announceMove(tab, from, to);
+    if (isMoved) {
+      onArrange(moved(tabs, rows.from, rows.gap));
+      announceMove(tab, rows.from, rows.gap);
+    }
+    try {
+      await tick();
+      const row = rowOf(key);
+      const settle =
+        row === null || lifted === undefined
+          ? undefined
+          : settleRow(row, lifted);
+      await settle?.finished.then(
+        () => undefined,
+        () => undefined,
+      );
+    } finally {
+      stopSettling(key);
+    }
+  }
+
+  function stopSettling(key: string): void {
+    if (settling?.key === key) {
+      settling = undefined;
+    }
+  }
+
+  function drop(event: PointerEvent): void {
+    if (isDragPointer(event)) {
+      void endDrag(true);
+    }
+  }
+
+  function cancelDrag(event: PointerEvent): void {
+    if (isDragPointer(event)) {
+      void endDrag(false);
+    }
+  }
+
+  function cancelDragWhenHidden(): void {
+    if (document.visibilityState === "hidden") {
+      void endDrag(false);
     }
   }
 </script>
 
-<ul
-  bind:this={list}
-  aria-label={isMac ? m.library_tabs_title_mac() : m.library_tabs_title()}
+{#snippet menuIcon(Lucide: typeof ArrowUp, name: IconName)}
+  {#if androidPhone.isOn}
+    <Icon {name} size={ANDROID_MENU_ICON_SIZE} />
+  {:else}
+    <Lucide size={ICON_SIZE} aria-hidden="true" />
+  {/if}
+{/snippet}
+
+<svelte:document onvisibilitychange={cancelDragWhenHidden} />
+<svelte:window
+  onblur={() => {
+    void endDrag(false);
+  }}
+/>
+
+<div
+  data-settings-group
   class={android.isOn
     ? FLUSH_LIST
     : ios.isOn
       ? `flex flex-col divide-y divide-ios-separator overflow-hidden ${GROUP_PLATE}`
       : "flex flex-col divide-y divide-border rounded-card border border-border bg-card"}
 >
-  {#each listed as tab, at (tabKey(tab.id))}
-    {@const key = tabKey(tab.id)}
-    <li
-      data-tab-row
-      class={[
-        "flex items-center",
-        android.isOn
-          ? "gap-xs ps-xs pe-md min-block-native-row-two"
-          : ios.isOn
-            ? "gap-sm ps-lg pe-xs min-block-native-row"
-            : "gap-sm py-sm ps-xs pe-sm",
-        drag?.key === key &&
-          (android.isOn
-            ? "relative z-drag-box -translate-y-native-drag-lift scale-102 rounded-native-segment bg-android-container-high shadow-dialog"
-            : "relative z-drag-box rounded-card bg-card shadow-dialog"),
-      ]}
-    >
-      <button
-        type="button"
-        data-tab-handle={key}
-        aria-label={m.library_tabs_move({ tab: tab.name })}
+  <ul
+    bind:this={list}
+    aria-label={isMac ? m.library_tabs_title_mac() : m.library_tabs_title()}
+    class={[
+      "flex flex-col",
+      android.isOn &&
+        (drag !== undefined || settling !== undefined) &&
+        "overflow-x-clip",
+      ios.isOn && "divide-y divide-ios-separator",
+      isDesktopLook && "divide-y divide-border",
+    ]}
+  >
+    {#each tabs as tab, at (tabKey(tab.id))}
+      {@const key = tabKey(tab.id)}
+      {@const isLifted = drag?.key === key}
+      {@const isRaised = isLifted || settling?.key === key}
+      <li
+        data-tab-row={key}
+        style:inset-block-start={isLifted
+          ? `${String(drag?.rows.offset ?? 0)}px`
+          : undefined}
+        style:translate={drag !== undefined && !isLifted
+          ? `0 ${String(drag.rows.shiftOf(at))}px`
+          : undefined}
         class={[
-          "flex shrink-0 cursor-grab touch-none items-center justify-center rounded-control text-muted focus-visible:outline-2 focus-visible:outline-accent",
-          android.isOn
-            ? "native-target block-native-button inline-native-button"
-            : "block-pointer-button inline-pointer-button touch:block-touch-target touch:inline-touch-target",
-          ios.isOn && "order-last",
-        ]}
-        onkeydown={(event) => {
-          moveWithKeys(event, at);
-        }}
-        onpointerdown={(event) => {
-          startDrag(event, tab);
-        }}
-        onpointermove={dragTo}
-        onpointerup={drop}
-        onpointercancel={drop}
-      >
-        {#if ios.isOn}
-          <Menu size={IOS_ICON_SIZE} aria-hidden="true" />
-        {:else if android.isOn}
-          <Icon name="grip-vertical" />
-        {:else}
-          <GripVertical size={ICON_SIZE} aria-hidden="true" />
-        {/if}
-      </button>
-      <span
-        class={[
-          "flex flex-1 flex-col min-inline-none",
-          android.isOn ? "ps-xs" : "gap-2xs",
+          "flex items-center",
+          rowLook,
+          android.isOn &&
+            (isLifted ? "native-tab-lift-padding" : "ps-xs pe-md"),
+          !isRaised &&
+            (drag !== undefined || settling?.easesNeighbours === true) &&
+            "transition-transform duration-move ease-emphasized",
+          isRaised &&
+            (android.isOn
+              ? "relative z-drag-box rounded-android-md bg-android-container-low"
+              : "relative z-drag-box rounded-card bg-card"),
+          isLifted &&
+            (android.isOn
+              ? "-translate-y-native-drag-lift scale-(--native-scale-drag-lift) shadow-native-dragged-row-lift"
+              : "shadow-dialog"),
         ]}
       >
-        <span
+        <button
+          type="button"
+          data-tab-handle={key}
+          aria-label={m.library_tabs_move({
+            tab: tabNameShown(tab, usesStandIns),
+          })}
           class={[
-            "truncate",
-            android.isOn && "text-body tracking-native-row-title",
-            ios.isOn &&
-              "text-native-row-title/native-row-title tracking-native-row-title",
-            !android.isOn && !ios.isOn && "font-medium",
-          ]}>{tab.name}</span
+            "flex shrink-0 cursor-grab touch-none items-center justify-center rounded-control text-muted focus-visible:outline-2 focus-visible:outline-accent",
+            leadingSlotLook,
+            ios.isOn && "order-last",
+          ]}
+          onkeydown={(event) => {
+            moveWithKeys(event, at);
+          }}
+          onpointerdown={(event) => {
+            startDrag(event, at);
+          }}
+          onpointermove={dragTo}
+          onpointerup={drop}
+          onlostpointercapture={drop}
+          onpointercancel={cancelDrag}
         >
+          {#if ios.isOn}
+            <Menu size={IOS_ICON_SIZE} aria-hidden="true" />
+          {:else if android.isOn}
+            <Icon name="grip-vertical" />
+          {:else}
+            <GripVertical size={ICON_SIZE} aria-hidden="true" />
+          {/if}
+        </button>
         <span
           class={[
-            "text-muted",
-            android.isOn || ios.isOn ? ROW_SUBTITLE_TYPE : "text-detail",
-          ]}>{detailOf(tab)}</span
-        >
-      </span>
-      {#if tab.isHidden}
-        <span
-          data-tab-badge
-          class={[
-            "flex shrink-0 items-center text-muted",
-            android.isOn
-              ? ANDROID_BADGE
-              : [
-                  "gap-2xs text-detail",
-                  !ios.isOn && "rounded-full border border-border px-sm",
-                ],
+            "flex flex-1 flex-col min-inline-none",
+            android.isOn ? "ps-xs" : "gap-2xs",
           ]}
         >
-          {#if android.isOn}
-            <Icon name="eye-off" size={ANDROID_BADGE_ICON_SIZE} />
-          {:else if !ios.isOn}
-            <EyeOff size={BADGE_ICON_SIZE} aria-hidden="true" />
-          {/if}
-          {m.library_tabs_hidden()}
+          <span class={nameLook}>{tabNameShown(tab, usesStandIns)}</span>
+          <span
+            class={[
+              "text-muted",
+              android.isOn || ios.isOn ? ROW_SUBTITLE_TYPE : "text-detail",
+            ]}
+          >
+            {detailOf(tab)}
+          </span>
         </span>
-      {/if}
-      <DropdownMenu>
-        <DropdownMenuTrigger>
-          {#snippet child({ props: menuProps })}
-            <Tooltip
-              label={m.library_tabs_more({ tab: tab.name })}
-              {...menuProps}
-            >
-              {#snippet child({ props })}
-                <Button
-                  {...props}
-                  look="icon"
-                  class={[
-                    android.isOn &&
-                      "native-target block-native-button inline-native-button",
-                    ios.isOn && "block-native-button inline-native-button",
-                  ]}
-                  aria-label={m.library_tabs_more({ tab: tab.name })}
-                >
-                  {#if android.isOn}
-                    <Icon name="ellipsis" />
-                  {:else}
-                    <Ellipsis
-                      size={ios.isOn ? IOS_ICON_SIZE : ICON_SIZE}
-                      aria-hidden="true"
-                    />
-                  {/if}
-                </Button>
-              {/snippet}
-            </Tooltip>
-          {/snippet}
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="end">
-          <DropdownMenuItem
-            disabled={at === 0}
-            onSelect={() => {
-              void move(at, at - 1);
-            }}
+        {#if tab.isHidden}
+          <span
+            data-tab-badge
+            class={[
+              "flex shrink-0 items-center text-muted",
+              android.isOn
+                ? ANDROID_BADGE
+                : [
+                    "gap-2xs text-detail",
+                    !ios.isOn && "rounded-full border border-border px-sm",
+                  ],
+            ]}
           >
-            <ArrowUp size={ICON_SIZE} aria-hidden="true" />
-            {m.library_tabs_move_up()}
-          </DropdownMenuItem>
-          <DropdownMenuItem
-            disabled={at === listed.length - 1}
-            onSelect={() => {
-              void move(at, at + 1);
-            }}
+            {#if android.isOn}
+              <Icon name="eye-off" size={ANDROID_BADGE_ICON_SIZE} />
+            {:else if !ios.isOn}
+              <EyeOff size={BADGE_ICON_SIZE} aria-hidden="true" />
+            {/if}
+            {m.library_tabs_hidden()}
+          </span>
+        {/if}
+        <DropdownMenu>
+          <DropdownMenuTrigger>
+            {#snippet child({ props: menuProps })}
+              <Tooltip
+                label={m.library_tabs_more({
+                  tab: tabNameShown(tab, usesStandIns),
+                })}
+                {...menuProps}
+              >
+                {#snippet child({ props })}
+                  <Button
+                    {...props}
+                    data-tab-more
+                    look="icon"
+                    class={[
+                      android.isOn &&
+                        "native-target text-muted block-native-button inline-native-button",
+                      androidPhone.isOn && ANDROID_PHONE_OPEN_MENU_BUTTON,
+                      ios.isOn && "block-native-button inline-native-button",
+                    ]}
+                    aria-label={m.library_tabs_more({
+                      tab: tabNameShown(tab, usesStandIns),
+                    })}
+                  >
+                    {#if android.isOn}
+                      <Icon name="ellipsis" />
+                    {:else}
+                      <Ellipsis
+                        size={ios.isOn ? IOS_ICON_SIZE : ICON_SIZE}
+                        aria-hidden="true"
+                      />
+                    {/if}
+                  </Button>
+                {/snippet}
+              </Tooltip>
+            {/snippet}
+          </DropdownMenuTrigger>
+          <DropdownMenuContent
+            align="end"
+            class="android:max-medium:min-inline-native-tab-row-menu"
           >
-            <ArrowDown size={ICON_SIZE} aria-hidden="true" />
-            {m.library_tabs_move_down()}
-          </DropdownMenuItem>
-          {#if tab.id.kind !== "all"}
-            <DropdownMenuSeparator />
             <DropdownMenuItem
+              disabled={at === 0}
               onSelect={() => {
-                onArrange(shownAs(tabs, at, tab.isHidden));
+                void move(at, at - 1);
               }}
             >
-              {#if tab.isHidden}
-                <Eye size={ICON_SIZE} aria-hidden="true" />
-                {isMac ? m.library_tabs_show_mac() : m.library_tabs_show()}
-              {:else}
-                <EyeOff size={ICON_SIZE} aria-hidden="true" />
-                {isMac ? m.library_tabs_hide_mac() : m.library_tabs_hide()}
-              {/if}
+              {@render menuIcon(ArrowUp, "arrow-up")}
+              {m.library_tabs_move_up()}
             </DropdownMenuItem>
-          {/if}
-        </DropdownMenuContent>
-      </DropdownMenu>
-    </li>
-  {/each}
-</ul>
-<p
-  role="status"
-  class={announcement === ""
-    ? "sr-only"
-    : "fixed inset-e-lg inset-be-lg z-notice rounded-control border border-border bg-card px-md py-sm text-small shadow-dialog"}
->
-  {announcement}
-</p>
+            <DropdownMenuItem
+              disabled={at === tabs.length - 1}
+              onSelect={() => {
+                void move(at, at + 1);
+              }}
+            >
+              {@render menuIcon(ArrowDown, "arrow-down")}
+              {m.library_tabs_move_down()}
+            </DropdownMenuItem>
+            {#if tab.id.kind !== "all"}
+              <DropdownMenuSeparator />
+              <DropdownMenuItem
+                onSelect={() => {
+                  onArrange(shownAs(tabs, at, tab.isHidden));
+                }}
+              >
+                {#if tab.isHidden}
+                  {@render menuIcon(Eye, "eye")}
+                  {isMac ? m.library_tabs_show_mac() : m.library_tabs_show()}
+                {:else}
+                  {@render menuIcon(EyeOff, "eye-off")}
+                  {isMac ? m.library_tabs_hide_mac() : m.library_tabs_hide()}
+                {/if}
+              </DropdownMenuItem>
+            {/if}
+            {#if tab.id.kind === "category" && onDelete !== undefined}
+              <DropdownMenuSeparator />
+              {#if onRename !== undefined}
+                <DropdownMenuItem
+                  onSelect={() => {
+                    onRename(tab);
+                  }}
+                >
+                  {@render menuIcon(Pencil, "pencil")}
+                  {asksFirst
+                    ? m.library_tabs_rename_ask()
+                    : m.library_tabs_rename()}
+                </DropdownMenuItem>
+              {/if}
+              <DropdownMenuItem
+                tone="danger"
+                onSelect={() => {
+                  onDelete(tab);
+                }}
+              >
+                {@render menuIcon(Trash, "trash")}
+                {asksFirst
+                  ? m.library_tabs_delete_ask()
+                  : m.library_tabs_delete()}
+              </DropdownMenuItem>
+            {/if}
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </li>
+    {/each}
+  </ul>
+  {#if onNewCategory !== undefined}
+    <button
+      type="button"
+      class={[
+        "flex items-center text-start transition-control inline-full",
+        newCategoryLook,
+        TINTED,
+        ROW_FOCUS_RING,
+        isDesktopLook && "rounded-ee-card rounded-es-card",
+      ]}
+      onclick={onNewCategory}
+    >
+      <span
+        class={[
+          "flex shrink-0 items-center justify-center",
+          !android.isOn && "text-muted",
+          leadingSlotLook,
+          ios.isOn && "order-last",
+        ]}
+      >
+        {#if android.isOn}
+          <Icon name="plus" />
+        {:else}
+          <Plus
+            size={ios.isOn ? IOS_ICON_SIZE : ICON_SIZE}
+            aria-hidden="true"
+          />
+        {/if}
+      </span>
+      <span class={["flex-1", android.isOn && "ms-sm", nameLook]}>
+        {isMac
+          ? m.library_tabs_new_category_mac()
+          : m.library_tabs_new_category()}
+      </span>
+    </button>
+  {/if}
+</div>
+<p role="status" class="sr-only">{announcement?.(usesStandIns) ?? ""}</p>

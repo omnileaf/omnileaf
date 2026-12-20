@@ -13,12 +13,23 @@ import WithAppContext from "../../../tests/components/WithAppContext.svelte";
 import JumpToBookListHarness from "./JumpToBookListHarness.svelte";
 
 const PHONE = { width: 400, height: 800 };
-const BADGE = { height: 20, paddingInline: "8px" };
+const BADGE = { height: 24, paddingInline: "8px", tracking: "0.5px" };
+const PROGRESS_ROW = { height: 88, paddingBlock: "12px" };
+const LONG_TITLE =
+  "Chapter 148 · The Harbour Gate at Night, Where the Lanterns Burn";
 const DETAIL_ICON = 16;
+const ANDROID_BAR = { width: 120, gapAbove: 8 };
+const SHARED_BAR_WIDTH = 160;
 
-const ListWithAppContext = WithAppContext<{ platform: Platform }>;
+const ListWithAppContext = WithAppContext<{
+  platform: Platform;
+  currentTitle?: string | undefined;
+}>;
 
-async function openList(platform: Platform): Promise<void> {
+async function openList(
+  platform: Platform,
+  currentTitle?: string,
+): Promise<void> {
   document.body.replaceChildren();
   followCorePlatform(platform);
   document.documentElement.dataset.theme = "light";
@@ -26,7 +37,7 @@ async function openList(platform: Platform): Promise<void> {
   await render(ListWithAppContext, {
     screenshotMode: screenshotModeTurned("off"),
     page: JumpToBookListHarness,
-    pageProps: { platform },
+    pageProps: { platform, currentTitle },
   });
 }
 
@@ -48,6 +59,19 @@ function badge(): HTMLElement {
   return element;
 }
 
+function currentRowBar(): { bar: DOMRect; lineAbove: DOMRect } {
+  const row = document.querySelector("[aria-current='true']");
+  const bar = row?.querySelector("[role='progressbar']");
+  const line = row?.querySelector("[data-slot='item-description']");
+  if (bar == null || line == null) {
+    throw new Error("the current row drew no bar under its page line");
+  }
+  return {
+    bar: bar.getBoundingClientRect(),
+    lineAbove: line.getBoundingClientRect(),
+  };
+}
+
 afterEach(() => {
   delete document.documentElement.dataset.platform;
   delete document.documentElement.dataset.theme;
@@ -62,7 +86,7 @@ test("keeps a read book's title in the strong ink on Android", async () => {
   );
 });
 
-test("colours Android's Reading badge in the accent, 20 tall with 8 either side", async () => {
+test("colours Android's Reading badge in the accent, 24 tall with 8 either side and 0.5 tracking", async () => {
   await openList("android");
   const style = getComputedStyle(badge());
 
@@ -74,6 +98,56 @@ test("colours Android's Reading badge in the accent, 20 tall with 8 either side"
   );
   expect(badge().getBoundingClientRect().height).toBe(BADGE.height);
   expect(style.paddingLeft).toBe(BADGE.paddingInline);
+  expect(style.letterSpacing).toBe(BADGE.tracking);
+});
+
+test("gives Android's row with a progress bar 12 above and below and 88 in all", async () => {
+  await openList("android");
+  const row = document.querySelector<HTMLElement>("[aria-current='true']");
+  if (row === null) {
+    throw new Error("the list drew no current row");
+  }
+  const style = getComputedStyle(row);
+
+  expect([style.paddingTop, style.paddingBottom]).toEqual([
+    PROGRESS_ROW.paddingBlock,
+    PROGRESS_ROW.paddingBlock,
+  ]);
+  expect(row.getBoundingClientRect().height).toBe(PROGRESS_ROW.height);
+});
+
+test("draws Android's current row bar 120 wide, 8 under its page line", async () => {
+  await openList("android");
+  const { bar, lineAbove } = currentRowBar();
+
+  expect(bar.width).toBeCloseTo(ANDROID_BAR.width, 0);
+  expect(bar.top - lineAbove.bottom).toBeCloseTo(ANDROID_BAR.gapAbove, 0);
+});
+
+test("keeps the iPhone's current row bar at the shared 160", async () => {
+  await openList("ios");
+
+  expect(currentRowBar().bar.width).toBeCloseTo(SHARED_BAR_WIDTH, 0);
+});
+
+test("moves Android's Reading badge under a title too long to share its line", async () => {
+  await openList("android", LONG_TITLE);
+  const title = rowTitle(LONG_TITLE).getBoundingClientRect();
+  const reading = badge().getBoundingClientRect();
+
+  expect(reading.top).toBeGreaterThanOrEqual(title.bottom);
+  expect(reading.left).toBe(title.left);
+});
+
+test("draws Android's bookmark marks in the muted colour of the line below", async () => {
+  await openList("android");
+  const mark = document.querySelector("li a [data-icon='bookmark']");
+  const line = document.querySelector("li a [data-slot='item-description']");
+  if (mark === null || line === null) {
+    throw new Error("the list drew no bookmark mark");
+  }
+
+  expect(getComputedStyle(mark).color).toBe(getComputedStyle(line).color);
 });
 
 test("draws Android's check and bookmark as 16 Material icons", async () => {

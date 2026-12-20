@@ -4,6 +4,7 @@ import {
   boxOf,
   expect,
   sidewaysOverflow,
+  tabTo,
   test,
   testOnlyInItsWebview,
   tokenColour,
@@ -20,7 +21,6 @@ const ROW_GAP = "10px";
 const MARK_SIZE = 16;
 const MARK_TO_WORDS = "6px";
 const DOT_SIZE = 4.8;
-const TAB_STOPS_AT_MOST = 40;
 const TITLE_TYPE = { fontSize: "13px", fontWeight: "510", lineHeight: "16px" };
 const SUB_TYPE = { fontSize: "11px", lineHeight: "14px" };
 const HEADING_TYPE = {
@@ -60,18 +60,6 @@ function endingWith(value: string): RegExp {
   return new RegExp(
     `${value.replaceAll(/[$()*+.?[\\\]^{|}]/g, String.raw`\$&`)}$`,
   );
-}
-
-async function focusByKeyboard(page: Page, target: Locator): Promise<void> {
-  for (let presses = 0; presses < TAB_STOPS_AT_MOST; presses += 1) {
-    if (
-      await target.evaluate((element) => element === document.activeElement)
-    ) {
-      return;
-    }
-    await page.keyboard.press("Tab");
-  }
-  await expect(target).toBeFocused();
 }
 
 async function holdOn(page: Page, locator: Locator): Promise<void> {
@@ -226,7 +214,7 @@ test.describe("a group of radio buttons on the General page", () => {
         }
       }, contrast);
       const radio = page.getByRole("radio", { name: "Library" });
-      await focusByKeyboard(page, radio);
+      await tabTo(page, radio);
 
       await expect(markOf(radio)).toHaveCSS("outline-style", "solid");
       const mark = markOf(radio);
@@ -297,12 +285,10 @@ test("shows no line under the General page's radio buttons yet keeps it for assi
 }) => {
   await page.goto("/settings/general");
   const radio = page.getByRole("radio", { name: "Last book" });
-  const hint = page.getByText("The reader, where you left it");
+  const hint = page.getByText("Where you left off");
 
   await expect(group(page, "Omnileaf opens on")).toBeVisible();
-  await expect(radio).toHaveAccessibleDescription(
-    /The reader, where you left it/,
-  );
+  await expect(radio).toHaveAccessibleDescription(/Where you left off/);
   const box = await boxOf(hint);
   expect(box.width).toBeLessThanOrEqual(1);
   expect(box.height).toBeLessThanOrEqual(1);
@@ -328,9 +314,6 @@ test.describe("the 18+ content page's lead line", () => {
 });
 
 test.describe("the 18+ content page's age ratings switch", () => {
-  const FOOTER =
-    "First launch offers the same choice. It applies straight away.";
-
   test.beforeEach(async ({ page }) => {
     await page.goto("/settings/library/adult-content");
     await expect(
@@ -354,16 +337,8 @@ test.describe("the 18+ content page's age ratings switch", () => {
     await expect(row).toHaveCSS("padding-left", PLATE_INSET);
   });
 
-  test("ends with a footer in 11px muted type", async ({ page }) => {
-    const footer = page.getByText(FOOTER);
-
-    await expect(footer).toBeVisible();
-    await expect(footer).toHaveCSS("font-size", SUB_TYPE.fontSize);
-    await expect(footer).toHaveCSS("line-height", SUB_TYPE.lineHeight);
-    await expect(footer).toHaveCSS(
-      "color",
-      await tokenColour(page, "--color-muted"),
-    );
+  test("ends with the switch, with no footer under it", async ({ page }) => {
+    await expect(page.getByText(/^First launch offers/)).toHaveCount(0);
   });
 });
 
@@ -376,6 +351,7 @@ const SETTINGS_PAGES = [
   "/settings/library",
   "/settings/library/adult-content",
   "/settings/library/folders",
+  "/settings/library/hidden-types",
   "/settings/library/tabs",
   "/settings/library/tags",
   "/settings/reading",
@@ -444,9 +420,7 @@ for (const [name, platform, viewport] of [
       ).toHaveCSS("border-top-width", "1px");
       await expect(plate).toHaveCSS("border-radius", "0px");
       await expect(plate).toHaveCSS("padding-left", "0px");
-      await expect(
-        page.getByText("The reader, where you left it"),
-      ).toBeVisible();
+      await expect(page.getByText("Where you left off")).toBeVisible();
     });
   });
 }

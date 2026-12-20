@@ -18,6 +18,7 @@ import "../../app.css";
 
 import { type BookId, bookIdIn } from "./opened-book.ts";
 import UnsupportedBook from "./UnsupportedBook.svelte";
+import { leavesNowhere, seriesWayBackOf } from "./way-back-for-tests";
 
 type Hidden = Awaited<ReturnType<typeof commands.hideFilesLike>>;
 
@@ -33,6 +34,7 @@ function place(): BookPlace {
     id: BOOK,
     title: "Volume 6",
     series: SERIES,
+    seriesNumber: 1,
     seriesTitle: "Sample Series 04",
     isInLibrary: true,
   };
@@ -79,6 +81,8 @@ async function shown(
   const notices = new Notices();
   const screen = await render(UnsupportedBook, {
     place: shownPlace,
+    wayBack: seriesWayBackOf(shownPlace),
+    onBack: leavesNowhere,
     file,
     platform: "linux",
     hideFilesLike: fileTypes.hideFilesLike,
@@ -90,6 +94,7 @@ async function shown(
   return {
     screen,
     fileTypes,
+    notices,
     hide: screen.getByRole("button", { name: "Hide files like this" }),
   };
 }
@@ -105,14 +110,14 @@ test("names the file and the type this version can't open", async () => {
     .element(
       screen.getByRole("heading", {
         level: 1,
-        name: "Omnileaf can't open this file",
+        name: "Omnileaf can’t open this file",
       }),
     )
     .toBeVisible();
   await expect
     .element(
       screen.getByText(
-        "Volume 6.cbr is a CBR file, which this version can't open yet. The file stays where it is.",
+        "Volume 6.cbr is a CBR file, which this version can’t open yet. The file stays where it is.",
       ),
     )
     .toBeVisible();
@@ -124,7 +129,7 @@ test("says the file stays where it is even when it can't name the file", async (
   await expect
     .element(
       screen.getByText(
-        "This version can't open files like this one yet. The file stays where it is.",
+        "This version can’t open files like this one yet. The file stays where it is.",
       ),
     )
     .toBeVisible();
@@ -205,7 +210,7 @@ test("asks to hide only once while the first ask is on its way", async () => {
   expect(fileTypes.hiddenLike).toHaveLength(1);
 });
 
-test("keeps Hide on offer when hiding fails", async () => {
+test("keeps Hide on offer, without reporting, when hiding fails", async () => {
   const reported = vi.spyOn(window, "reportError").mockReturnValue(undefined);
   const fileTypes = new FileTypes();
   fileTypes.answer = Promise.resolve({ status: "error", error: BOOK_GONE });
@@ -213,17 +218,42 @@ test("keeps Hide on offer when hiding fails", async () => {
 
   await hide.click();
 
-  await expect.poll(() => reported.mock.calls).toEqual([[BOOK_GONE]]);
+  await expect
+    .element(toastSaying("Couldn’t hide that file type. Try again."))
+    .toBeVisible();
   await expect.element(hide).not.toHaveAttribute("aria-disabled", "true");
+  expect(reported).not.toHaveBeenCalled();
 });
 
-test("says hiding keeps files of the type out of the library from now on", async () => {
+test("lets the warning that hiding failed lapse, as Hide stays on offer", async () => {
+  vi.spyOn(window, "reportError").mockReturnValue(undefined);
+  const fileTypes = new FileTypes();
+  fileTypes.answer = Promise.resolve({ status: "error", error: BOOK_GONE });
+  const { hide, notices } = await shown(CBR_FILE, { fileTypes });
+  const show = vi.spyOn(notices, "show");
+
+  await hide.click();
+
+  await expect
+    .poll(() => show.mock.calls)
+    .toEqual([
+      [
+        expect.objectContaining({
+          title: "Couldn’t hide that file type. Try again.",
+          mayLapse: true,
+        }),
+      ],
+    ]);
+});
+
+test("says hiding keeps files of the type out of the library, and where to bring them back", async () => {
   const { screen } = await shown(CBR_FILE);
 
   await expect
     .element(
       screen.getByText(
-        "Hiding keeps CBR files out of your library from now on.",
+        "Hiding keeps CBR files out of your library from now on. You can bring them back in Settings › Library.",
+        { exact: true },
       ),
     )
     .toBeVisible();

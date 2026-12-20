@@ -5,6 +5,7 @@ import {
   accessibilityViolations,
   expect,
   onPlatform,
+  rescanning,
   settle,
   test,
   testOnlyInItsWebview,
@@ -62,11 +63,11 @@ const FOLDER_FOUND_EMPTY: FakeBackend = {
     next: null,
   }),
   libraryFolderBookCount: () => 3,
-  rescanLibraryFolder: (id) => ({
+  rescanLibraryFolder: rescanning((id) => ({
     id,
     name: "Sample Comics",
     outcome: { kind: "foundEmpty" },
-  }),
+  })),
 };
 
 async function openSeries(page: Page): Promise<void> {

@@ -1,6 +1,14 @@
+#[cfg(target_os = "android")]
+mod android_folder_import;
+mod android_setting;
+mod app_lock;
+mod app_updates;
+mod automatic_backups;
 mod back_navigation;
 mod back_swipe;
 mod commands;
+#[cfg(test)]
+mod content_policy;
 mod crash_reporting;
 mod default_viewer;
 mod document_handover;
@@ -20,9 +28,12 @@ mod folder_storage;
 #[cfg(desktop)]
 mod folder_watch;
 mod full_screen;
+#[cfg(any(target_os = "android", test))]
+mod grant_gate;
 mod home_folder;
 mod icon_actions;
 mod ipc_error;
+mod library_backup;
 mod library_events;
 mod library_problem;
 mod main_window;
@@ -31,28 +42,41 @@ mod open_with;
 mod power_mode;
 mod problem_reporting;
 mod put_away;
+#[cfg(any(all(target_os = "android", not(debug_assertions)), test))]
+mod release_log;
+#[cfg(test)]
+#[path = "../build/release_notes.rs"]
+mod release_notes;
 #[cfg(target_os = "android")]
 mod report_downloads;
 mod report_relay;
 mod report_sending;
+mod restored_route;
 mod runtime_config;
 mod scheduled_rescans;
 mod screen_orientation;
 mod screen_reader;
 mod share_sign_in;
+mod shown_folder;
 mod storage;
 mod system_app_language;
 mod system_bars;
+mod system_bold_text;
+mod system_clock;
 mod system_contrast;
+mod system_font_scale;
+mod system_reduced_motion;
 mod system_settings;
 mod system_sign_in;
 mod tls_provider;
 mod tray;
 #[cfg(target_os = "android")]
 mod tree_storage;
+mod update_notices;
 mod version_details;
 mod volume_keys;
 mod wallpaper_colours;
+mod whats_new;
 mod window_backdrop;
 
 use std::{
@@ -64,12 +88,10 @@ use std::{
 use omnileaf_engine::HomeFolderSetting;
 use omnileaf_engine::{
     Core, HomeArrival, Library, LibraryFolders, RecentLog, ResourceRouter, SystemClock,
-    describe_error,
+    WindowBackdrop, describe_error,
 };
 use tauri::{App, Manager};
-use tracing_subscriber::{
-    Layer, filter::LevelFilter, layer::SubscriberExt, util::SubscriberInitExt,
-};
+use tracing_subscriber::{Layer, layer::SubscriberExt, util::SubscriberInitExt};
 
 use crate::{
     library_events::LibraryChangesForwarding,
@@ -90,7 +112,7 @@ pub fn run() {
     tls_provider::install_default();
     let recent_log = RecentLog::default();
     tracing_subscriber::registry()
-        .with(tracing_subscriber::fmt::layer().with_filter(LevelFilter::INFO))
+        .with(console_log())
         .with(recent_log.clone())
         .init();
     let config = RuntimeConfig::from_environment();
@@ -138,7 +160,8 @@ pub fn run() {
                 }
             };
             let window_backdrop = main_window::open(app, window_backdrop)?;
-            app.manage(Core::new().with_window_backdrop(window_backdrop));
+            app.manage(core_of_this_build(window_backdrop));
+            app.manage(whats_new::bundled_notes()?);
             crash_reporting::install(app.handle());
             report_relay::install(app.handle());
             app.manage(launch);
@@ -147,27 +170,13 @@ pub fn run() {
         });
     #[cfg(desktop)]
     let app = app.plugin(tauri_plugin_dialog::init());
-    #[cfg(target_os = "linux")]
-    let app = app.on_page_load(omni_protocol::show_to_every_page);
+    let app = main_window::with_undo_lifetime(app);
     #[cfg(target_os = "macos")]
     let app = app
         .manage(full_screen::FullScreenWatch::default())
         .on_window_event(full_screen::keep_keys_on_leaving);
     #[cfg(target_os = "android")]
-    let app = app
-        .plugin(omnileaf_folder_access::init())
-        .plugin(system_bars::plugin())
-        .plugin(power_mode::plugin())
-        .plugin(system_contrast::plugin())
-        .plugin(system_app_language::plugin())
-        .plugin(wallpaper_colours::plugin())
-        .plugin(back_navigation::plugin())
-        .plugin(screen_orientation::plugin())
-        .plugin(system_settings::plugin())
-        .plugin(report_downloads::plugin())
-        .plugin(icon_actions::plugin())
-        .plugin(volume_keys::plugin())
-        .plugin(open_with::plugin());
+    let app = with_android_plugins(app);
     #[cfg(target_os = "ios")]
     let app = app
         .plugin(omnileaf_folder_access::init())
@@ -189,6 +198,56 @@ pub fn run() {
         });
 }
 
+#[cfg(target_os = "android")]
+fn with_android_plugins(app: tauri::Builder<tauri::Wry>) -> tauri::Builder<tauri::Wry> {
+    let app = app
+        .plugin(omnileaf_folder_access::init())
+        .plugin(system_bars::plugin())
+        .plugin(power_mode::plugin())
+        .plugin(android_setting::plugin::<
+            system_contrast::SystemContrastSetting,
+        >())
+        .plugin(system_app_language::plugin())
+        .plugin(android_setting::plugin::<system_bold_text::SystemBoldText>())
+        .plugin(android_setting::plugin::<system_font_scale::SystemFontScale>())
+        .plugin(android_setting::plugin::<
+            system_reduced_motion::SystemReducedMotion,
+        >())
+        .plugin(system_clock::plugin())
+        .plugin(wallpaper_colours::plugin())
+        .plugin(back_navigation::plugin())
+        .plugin(screen_orientation::plugin())
+        .plugin(app_lock::plugin())
+        .plugin(system_settings::plugin())
+        .plugin(report_downloads::plugin())
+        .plugin(icon_actions::plugin())
+        .plugin(volume_keys::plugin())
+        .plugin(open_with::plugin())
+        .plugin(restored_route::plugin())
+        .plugin(automatic_backups::plugin())
+        .manage(library_backup::chosen_backups());
+    if cfg!(feature = "update-check") {
+        app.plugin(app_updates::plugin())
+            .plugin(update_notices::plugin())
+    } else {
+        app
+    }
+}
+
+/// Android sends a release build's standard output to logcat, which other apps and bug reports can read.
+#[cfg(all(target_os = "android", not(debug_assertions)))]
+fn console_log<S: tracing::Subscriber>() -> impl Layer<S> {
+    release_log::ReleaseLog::new(std::io::stdout)
+}
+
+#[cfg(not(all(target_os = "android", not(debug_assertions))))]
+fn console_log<S>() -> impl Layer<S>
+where
+    S: tracing::Subscriber + for<'span> tracing_subscriber::registry::LookupSpan<'span>,
+{
+    tracing_subscriber::fmt::layer().with_filter(tracing_subscriber::filter::LevelFilter::INFO)
+}
+
 fn open_library(app: &App, config: &RuntimeConfig) -> Result<Option<HomeArrival>, Box<dyn Error>> {
     let data_dir = config.data_dir.as_deref();
     let (folders, home_arrival) = library_folders(app, data_dir)?;
@@ -203,6 +262,11 @@ fn open_library(app: &App, config: &RuntimeConfig) -> Result<Option<HomeArrival>
         &library,
     ));
     app.manage(library);
+    automatic_backups::opened(app.handle());
+    #[cfg(target_os = "android")]
+    app.manage(android_folder_import::AndroidFolderImports::default());
+    #[cfg(target_os = "android")]
+    android_folder_import::release_unused_at_launch(app.handle().clone());
     app.manage(ScheduledRescans::start(app.handle().clone()));
     #[cfg(desktop)]
     app.manage(folder_watch::FolderWatching::start(
@@ -264,5 +328,39 @@ fn cache_folder(app: &App, data_dir: Option<&Path>) -> tauri::Result<PathBuf> {
     match data_dir {
         Some(data_dir) => Ok(data_dir.join(CACHE_FOLDER)),
         None => app.path().app_cache_dir(),
+    }
+}
+
+fn core_of_this_build(window_backdrop: WindowBackdrop) -> Core {
+    let core = Core::new().with_window_backdrop(window_backdrop);
+    if cfg!(feature = "update-check") {
+        core.with_update_check()
+    } else {
+        core
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use omnileaf_engine::WindowBackdrop;
+
+    use super::core_of_this_build;
+
+    #[test]
+    fn checks_for_updates_only_in_a_build_with_the_update_check() {
+        let core = core_of_this_build(WindowBackdrop::None);
+
+        let checks_for_updates = core.app_info().checks_for_updates;
+
+        assert_eq!(checks_for_updates, cfg!(feature = "update-check"));
+    }
+
+    #[test]
+    fn keeps_the_window_backdrop_it_was_given() {
+        let core = core_of_this_build(WindowBackdrop::Mica);
+
+        let window_backdrop = core.app_info().window_backdrop;
+
+        assert_eq!(window_backdrop, WindowBackdrop::Mica);
     }
 }

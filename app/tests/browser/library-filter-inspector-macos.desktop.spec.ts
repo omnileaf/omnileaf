@@ -90,7 +90,7 @@ test("narrows the toolbar and the covers to the column beside the inspector", as
 }) => {
   const box = await boxOf(await openInspector(page));
 
-  const search = await boxOf(page.getByPlaceholder("Search the library"));
+  const search = await boxOf(page.getByPlaceholder("Search your library"));
   const covers = await boxOf(page.getByRole("list", { name: "Series" }));
   expect(search.x + search.width).toBeLessThanOrEqual(box.x);
   expect(covers.x + covers.width).toBeLessThanOrEqual(box.x);

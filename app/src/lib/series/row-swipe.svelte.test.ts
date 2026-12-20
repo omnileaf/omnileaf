@@ -1,9 +1,9 @@
 import { afterEach, expect, test } from "vitest";
 
-import { RowSwipe } from "./row-swipe.svelte";
+import { ACT_PAST_OPEN_PX, RowSwipe } from "./row-swipe.svelte";
 
 const NARROW_ROW_PX = 288;
-const CAPSULE = { revealPx: () => 112, actPastOpenPx: 48 };
+const CAPSULE = { revealPx: () => 112, actPastOpenPx: ACT_PAST_OPEN_PX };
 
 let row: HTMLElement | undefined;
 
@@ -52,6 +52,31 @@ test("acts on a swipe past half an open row when its action is the fixed one", (
   swipe.pressed(finger("pointerdown", 0), "book", target);
   swipe.moved(finger("pointermove", 40));
   const outcome = swipe.released();
+
+  expect(outcome).toEqual({ kind: "act", side: "towardEnd" });
+});
+
+test("acts on a closed row only once its action is clear by the open margin when it asks to", () => {
+  const swipe = new RowSwipe(() => true);
+  const target = narrowRow();
+  const clearing = { ...CAPSULE, closedRowClearsItsActions: true };
+  const swipeClosed = (across: number) => {
+    swipe.pressed(finger("pointerdown", 0), "book", target);
+    swipe.moved(finger("pointermove", across));
+    return swipe.released(clearing).kind;
+  };
+
+  const outcomes = [swipeClosed(159)];
+  swipe.close();
+  outcomes.push(swipeClosed(160));
+
+  expect(outcomes).toEqual(["reveal", "act"]);
+});
+
+test("acts on a closed row past half its width when it does not ask to clear its action", () => {
+  const swipe = new RowSwipe(() => true);
+
+  const outcome = swipeFrom(swipe, narrowRow(), 150);
 
   expect(outcome).toEqual({ kind: "act", side: "towardEnd" });
 });
@@ -112,4 +137,49 @@ test("stops an open row at rest when it is dragged past it toward a side with no
   swipe.moved(finger("pointermove", 200));
 
   expect(swipe.offsetOf("book")).toBe(0);
+});
+
+test("tells a drag short of acting from one past it, while the finger is still down", () => {
+  const swipe = new RowSwipe(() => true);
+  swipe.pressed(finger("pointerdown", 0), "book", narrowRow());
+
+  swipe.moved(finger("pointermove", -60));
+  const short = swipe.letGoOutcome("book");
+  swipe.moved(finger("pointermove", -150));
+  const past = swipe.letGoOutcome("book");
+
+  expect([short, past]).toEqual([
+    { kind: "reveal", side: "towardStart" },
+    { kind: "act", side: "towardStart" },
+  ]);
+});
+
+test("leaves the drag going on after telling what letting go would do", () => {
+  const swipe = new RowSwipe(() => true);
+  swipe.pressed(finger("pointerdown", 0), "book", narrowRow());
+  swipe.moved(finger("pointermove", 150));
+
+  swipe.letGoOutcome("book");
+
+  expect({
+    isDragging: swipe.isDragging,
+    released: swipe.released(),
+  }).toEqual({
+    isDragging: true,
+    released: { kind: "act", side: "towardEnd" },
+  });
+});
+
+test("tells a row at rest or another row's drag would do nothing", () => {
+  const swipe = new RowSwipe(() => true);
+  const target = narrowRow();
+  swipeFrom(swipe, target, -60);
+  const resting = swipe.letGoOutcome("book");
+  swipe.pressed(finger("pointerdown", 0), "other", target);
+  swipe.moved(finger("pointermove", 150));
+
+  expect([resting, swipe.letGoOutcome("book")]).toEqual([
+    { kind: "rest" },
+    { kind: "rest" },
+  ]);
 });

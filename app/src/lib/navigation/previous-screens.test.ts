@@ -1,6 +1,6 @@
-import { expect, test } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
 
-import { PreviousScreens } from "./previous-screens";
+import { areaStyle, PreviousScreens, showCopy } from "./previous-screens";
 
 function screenSaying(text: string): HTMLElement {
   const screen = document.createElement("main");
@@ -8,19 +8,64 @@ function screenSaying(text: string): HTMLElement {
   return screen;
 }
 
-test("keeps the screens a back link can lead up to", () => {
-  const screens = new PreviousScreens();
-  screens.keep("/settings", screenSaying("Settings"));
-  screens.keep("/settings/privacy", screenSaying("Privacy"));
-
-  screens.forgetAllButAbove("/settings/privacy/screenshot-mode");
-
-  expect(screens.of("/settings")?.content.textContent).toBe("Settings");
-  expect(screens.of("/settings/privacy")?.content.textContent).toBe("Privacy");
+afterEach(() => {
+  vi.useRealTimers();
 });
 
-test("forgets the screens no back link leads up to", () => {
-  const screens = new PreviousScreens();
+test("copies a leaving screen only once the task that left it has ended", () => {
+  vi.useFakeTimers();
+  const screens = new PreviousScreens(() => false);
+  const screen = screenSaying("Series");
+  const copied = vi.spyOn(screen.firstChild as Text, "cloneNode");
+
+  screens.keepAfterThisTask("/series/1", screen);
+
+  expect(copied).not.toHaveBeenCalled();
+  vi.runAllTimers();
+  expect(copied).toHaveBeenCalledOnce();
+  expect(screens.of("/series/1")?.content.textContent).toBe("Series");
+});
+
+test("copies a leaving screen at once when its copy is asked for first", () => {
+  vi.useFakeTimers();
+  const screens = new PreviousScreens(() => false);
+  const screen = screenSaying("Series");
+  const copied = vi.spyOn(screen.firstChild as Text, "cloneNode");
+  screens.keepAfterThisTask("/series/1", screen);
+
+  const copy = screens.leftFrom("/series/1");
+  vi.runAllTimers();
+
+  expect(copy?.content.textContent).toBe("Series");
+  expect(copied).toHaveBeenCalledOnce();
+});
+
+test("copies a leaving screen as it was before the next screen replaces it", () => {
+  vi.useFakeTimers();
+  const screens = new PreviousScreens(() => false);
+  const screen = screenSaying("Series");
+  screens.keepAfterThisTask("/series/1", screen);
+
+  screens.takeWaiting();
+  screen.textContent = "Reader";
+  vi.runAllTimers();
+
+  expect(screens.of("/series/1")?.content.textContent).toBe("Series");
+});
+
+test("keeps the screens a way back can lead to", () => {
+  const screens = new PreviousScreens(() => false);
+  screens.keep("/", screenSaying("Library"));
+  screens.keep("/history", screenSaying("History"));
+
+  screens.forgetAllBut(new Set(["/", "/history", "/series/1"]));
+
+  expect(screens.of("/")?.content.textContent).toBe("Library");
+  expect(screens.of("/history")?.content.textContent).toBe("History");
+});
+
+test("forgets the screens no way back leads to", () => {
+  const screens = new PreviousScreens(() => false);
   screens.keep("/", screenSaying("Library"));
   screens.keep("/history", screenSaying("History"));
   screens.keep(
@@ -28,15 +73,58 @@ test("forgets the screens no back link leads up to", () => {
     screenSaying("Screenshot mode"),
   );
 
-  screens.forgetAllButAbove("/settings/privacy");
+  screens.forgetAllBut(new Set(["/", "/settings", "/settings/privacy"]));
 
-  expect(screens.of("/")).toBeUndefined();
+  expect(screens.of("/")?.content.textContent).toBe("Library");
   expect(screens.of("/history")).toBeUndefined();
   expect(screens.of("/settings/privacy/screenshot-mode")).toBeUndefined();
 });
 
+test("shows no copy of a screen that would not come back as it was copied", () => {
+  const screens = new PreviousScreens(
+    () => false,
+    (pathname) => pathname !== "/",
+  );
+  screens.keep("/", screenSaying("Library"));
+  screens.keep("/history", screenSaying("History"));
+  screens.landOn("/");
+
+  const shown = [screens.of("/"), screens.landedOn("/")];
+
+  expect(shown).toEqual([undefined, undefined]);
+  expect(screens.of("/history")?.content.textContent).toBe("History");
+});
+
+test("keeps, after a stay away, only the screens a way back leads to that come back as they were left", () => {
+  const screens = new PreviousScreens(
+    () => false,
+    () => true,
+    (pathname) => pathname === "/",
+  );
+  screens.keep("/", screenSaying("Library"));
+  screens.keep("/history", screenSaying("History"));
+  screens.keep("/series/1", screenSaying("Series"));
+
+  screens.forgetAllButAsLeft(new Set(["/", "/history"]));
+
+  expect([
+    screens.of("/")?.content.textContent,
+    screens.of("/history"),
+    screens.of("/series/1"),
+  ]).toEqual(["Library", undefined, undefined]);
+});
+
+test("keeps nothing after a stay away when no screen comes back as it was left", () => {
+  const screens = new PreviousScreens(() => false);
+  screens.keep("/", screenSaying("Library"));
+
+  screens.forgetAllButAsLeft(new Set(["/"]));
+
+  expect(screens.of("/")).toBeUndefined();
+});
+
 test("forgets every screen once it would show out of date", () => {
-  const screens = new PreviousScreens();
+  const screens = new PreviousScreens(() => false);
   screens.keep("/settings", screenSaying("Settings"));
 
   screens.forgetAll();
@@ -45,7 +133,7 @@ test("forgets every screen once it would show out of date", () => {
 });
 
 test("lands on the screen it kept once the swipe's navigation arrives there", () => {
-  const screens = new PreviousScreens();
+  const screens = new PreviousScreens(() => false);
   screens.keep("/series/1", screenSaying("Series"));
   screens.landOn("/series/1");
 
@@ -55,7 +143,7 @@ test("lands on the screen it kept once the swipe's navigation arrives there", ()
 });
 
 test("lands nowhere later once the swipe's navigation went nowhere", () => {
-  const screens = new PreviousScreens();
+  const screens = new PreviousScreens(() => false);
   screens.keep("/series/1", screenSaying("Series"));
   screens.landOn("/series/1");
   screens.cancelLanding();
@@ -63,4 +151,101 @@ test("lands nowhere later once the swipe's navigation went nowhere", () => {
   const landed = screens.landedOn("/series/1");
 
   expect(landed).toBeUndefined();
+});
+
+test("refuses a copy made with real content once screenshot mode is on", () => {
+  let usesStandIns = false;
+  const screens = new PreviousScreens(() => usesStandIns);
+  screens.keep("/", screenSaying("Library"));
+
+  usesStandIns = true;
+
+  expect(screens.of("/")).toBeUndefined();
+});
+
+test("refuses a copy made with stand-ins once screenshot mode is off", () => {
+  let usesStandIns = true;
+  const screens = new PreviousScreens(() => usesStandIns);
+  screens.keep("/", screenSaying("Library"));
+
+  usesStandIns = false;
+
+  expect(screens.of("/")).toBeUndefined();
+});
+
+test("lands on no copy made in the other mode", () => {
+  let usesStandIns = false;
+  const screens = new PreviousScreens(() => usesStandIns);
+  screens.keep("/series/1", screenSaying("Series"));
+  screens.landOn("/series/1");
+
+  usesStandIns = true;
+
+  expect(screens.landedOn("/series/1")).toBeUndefined();
+});
+
+test("keeps a copy for the mode it was made in", () => {
+  const screens = new PreviousScreens(() => true);
+  screens.keep("/", screenSaying("Library"));
+
+  expect(screens.of("/")?.content.textContent).toBe("Library");
+});
+
+test("tells a copy made in the other mode is no longer current, though it was forgotten", () => {
+  let usesStandIns = false;
+  const screens = new PreviousScreens(() => usesStandIns);
+  screens.keep("/", screenSaying("Library"));
+  const copy = screens.of("/");
+  screens.forgetAll();
+
+  const whileSame = copy !== undefined && screens.isCurrent(copy);
+  usesStandIns = true;
+  const afterChange = copy !== undefined && screens.isCurrent(copy);
+
+  expect([whileSame, afterChange]).toEqual([true, false]);
+});
+
+test("places a layer over the area a screen took", () => {
+  const layer = document.createElement("div");
+
+  layer.setAttribute(
+    "style",
+    areaStyle({ left: 1, top: 2, width: 30, height: 40 }),
+  );
+
+  expect([
+    layer.style.left,
+    layer.style.top,
+    layer.style.width,
+    layer.style.height,
+  ]).toEqual(["1px", "2px", "30px", "40px"]);
+});
+
+test("still hands over the screen just left that would not come back as it was copied", () => {
+  const screens = new PreviousScreens(
+    () => false,
+    (pathname) => pathname !== "/",
+  );
+  screens.keep("/", screenSaying("Library"));
+
+  expect(screens.leftFrom("/")?.content.textContent).toBe("Library");
+});
+
+test("leaves a copy where another layer took it when its first layer goes", () => {
+  const screens = new PreviousScreens(() => false);
+  screens.keep("/", screenSaying("Library"));
+  const copy = screens.leftFrom("/");
+  if (copy === undefined) {
+    throw new Error("no copy kept");
+  }
+  const first = document.createElement("div");
+  const second = document.createElement("div");
+  const removeFirst = showCopy(copy)(first);
+  showCopy(copy)(second);
+
+  if (typeof removeFirst === "function") {
+    removeFirst();
+  }
+
+  expect(copy.content.parentElement).toBe(second);
 });

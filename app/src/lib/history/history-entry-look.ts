@@ -2,31 +2,73 @@ import {
   ROW_SUBTITLE_TYPE,
   ROW_TITLE_TYPE,
 } from "#lib/components/ui/item/looks.ts";
+import { ANDROID_PHONE_OPEN_MENU_BUTTON } from "#lib/components/ui/button/android-button.ts";
+import type { NativeTrack } from "#lib/components/ui/progress/index.ts";
 import type { Platform } from "#lib/ipc/bindings.ts";
+import { ANDROID_LIST_COVER } from "#lib/library/list-row-look.ts";
+import type { WidthClass } from "#lib/page/breakpoints.ts";
+import { phoneOf } from "#lib/page/platform.ts";
+import { ANDROID_PHONE_ICON_BUTTON_STATES } from "#lib/search/search-look.ts";
+
+export const ENTRY_WORDS = "flex flex-1 flex-col min-inline-none";
 
 export interface HistoryEntryLook {
+  readonly row: string;
+  readonly link: string;
+  readonly coverGap: string;
+  readonly words: string;
   readonly title: string;
   readonly line: string;
   readonly opensMenu: boolean;
   readonly menuButton: string;
   readonly bar: string;
+  readonly barTrack: NativeTrack;
+  readonly cover: string;
+  readonly coverSkeleton: string;
+  readonly showsFinishedBar: boolean;
 }
 
+const TODAYS_COVER = "rounded-history-cover inline-history-cover";
+const TODAYS_COVER_SKELETON = `${TODAYS_COVER} block-history-cover`;
+
 const TODAYS_LOOK: HistoryEntryLook = {
+  row: "gap-xs",
+  link: "",
+  coverGap: "gap-md",
+  words: "gap-2xs",
   title: "line-clamp-2 text-small font-semibold",
   line: "line-clamp-2 text-detail text-muted tabular-nums",
   opensMenu: false,
   menuButton: "hidden large:flex",
-  bar: "inline-history-bar",
+  bar: "block-progress-compact inline-history-bar",
+  barTrack: "split",
+  cover: TODAYS_COVER,
+  coverSkeleton: TODAYS_COVER_SKELETON,
+  showsFinishedBar: true,
 };
 
 const ANDROID_LOOK: HistoryEntryLook = {
+  row: "gap-lg",
+  link: "pe-sm",
+  coverGap: "gap-lg",
+  words: "",
   title: `line-clamp-2 ${ROW_TITLE_TYPE}`,
   line: `line-clamp-2 text-muted tabular-nums ${ROW_SUBTITLE_TYPE}`,
   opensMenu: true,
   menuButton:
     "flex block-touch-target inline-touch-target before:block-touch-target before:inline-touch-target",
-  bar: "inline-history-bar max-medium:inline-native-history-bar",
+  bar: "inline-full mbs-sm",
+  barTrack: "continuous",
+  cover: TODAYS_COVER,
+  coverSkeleton: TODAYS_COVER_SKELETON,
+  showsFinishedBar: false,
+};
+
+const ANDROID_PHONE_LOOK: HistoryEntryLook = {
+  ...ANDROID_LOOK,
+  menuButton: `flex me-xs text-muted block-native-button inline-native-button before:block-touch-target before:inline-touch-target ${ANDROID_PHONE_ICON_BUTTON_STATES} ${ANDROID_PHONE_OPEN_MENU_BUTTON}`,
+  cover: ANDROID_LIST_COVER,
+  coverSkeleton: `aspect-cover ${ANDROID_LIST_COVER}`,
 };
 
 const HISTORY_ENTRY_LOOKS = {
@@ -37,6 +79,11 @@ const HISTORY_ENTRY_LOOKS = {
   windows: TODAYS_LOOK,
 } satisfies Record<Platform, HistoryEntryLook>;
 
-export function historyEntryLook(platform: Platform): HistoryEntryLook {
-  return HISTORY_ENTRY_LOOKS[platform];
+export function historyEntryLook(
+  platform: Platform,
+  width: WidthClass,
+): HistoryEntryLook {
+  return phoneOf(platform, width) === "android"
+    ? ANDROID_PHONE_LOOK
+    : HISTORY_ENTRY_LOOKS[platform];
 }

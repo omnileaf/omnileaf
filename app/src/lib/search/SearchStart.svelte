@@ -3,10 +3,10 @@
 
   import { Button } from "#lib/components/ui/button/index.ts";
   import { Icon } from "#lib/components/ui/icon/index.ts";
+  import { dateLocale } from "#lib/general/date-locale.ts";
   import type { IconName } from "#lib/icons/names.ts";
   import { FILTER_CONDITIONS } from "#lib/library/library-listing.ts";
   import { m } from "#lib/paraglide/messages.js";
-  import { getLocale } from "#lib/paraglide/runtime.js";
 
   import { AndroidPhone } from "#lib/library/android-phone.svelte.ts";
 
@@ -57,7 +57,7 @@
   const words = filterWords();
   const android = new AndroidPhone();
   const look = $derived(startLook(isGrouped, android.isOn));
-  const locale = getLocale();
+  const datesIn = dateLocale();
 </script>
 
 <div class={look.body}>
@@ -88,11 +88,11 @@
                   <RotateCcwClock size={look.iconSize} aria-hidden="true" />
                 {/if}
               </span>
-              <span data-slot="item-title" class="flex-1 truncate"
-                >{entry.text}</span
-              >
+              <span data-slot="item-title" class="flex-1 truncate">
+                {entry.text}
+              </span>
               <span class="text-detail text-muted max-medium:hidden">
-                {searchedWhen(entry.atMs, nowMs, locale)}
+                {searchedWhen(entry.atMs, nowMs, datesIn)}
               </span>
             </button>
           </li>
@@ -110,13 +110,13 @@
               <Icon name={searchable.icon} size={look.iconSize} />
             </span>
             <span
-              class="flex flex-1 flex-wrap items-baseline justify-between gap-x-md min-inline-none"
+              class="flex flex-1 flex-wrap items-center justify-between gap-x-md min-inline-none"
             >
               <span data-slot="item-title" class="wrap-anywhere">
                 {searchable.label()}
               </span>
               {#if searchable.note !== undefined}
-                <span class="text-detail wrap-anywhere text-muted">
+                <span class={["wrap-anywhere", look.note]}>
                   {searchable.note()}
                 </span>
               {/if}
@@ -128,9 +128,9 @@
           <span data-slot="item-media" class={look.lead}>
             <BookOpen size={look.iconSize} aria-hidden="true" />
           </span>
-          <span data-slot="item-title" class="flex-1"
-            >{m.search_by_title()}</span
-          >
+          <span data-slot="item-title" class="flex-1">
+            {m.search_by_title()}
+          </span>
           <span class="text-detail text-muted max-medium:hidden">
             {m.search_by_title_example()}
           </span>

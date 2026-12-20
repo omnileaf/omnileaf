@@ -14,7 +14,7 @@ use std::{
 
 use omnileaf_engine::{
     BookId, Clock, Inclusion, Library, LibraryFilter, LibraryListing, LibrarySeries, LibrarySort,
-    LibrarySortBy, ReadMark, SeriesBookListing, SeriesId, SortDirection,
+    LibrarySortBy, ReadMark, SeriesBookListing, SeriesId, SeriesShown, ShownOnDisk, SortDirection,
 };
 use omnileaf_testkit::{SAMPLE_LIBRARY_NAME, write_sample_library};
 use support::{FixedClock, NOW_UNIX_MS, ScratchFolder};
@@ -55,7 +55,7 @@ async fn lists_the_series_found_by_title_each_with_a_cover() {
         .await
         .unwrap();
     library
-        .add_folder(comics.path().join(SAMPLE_LIBRARY_NAME), |_| {})
+        .add_folder(comics.path().join(SAMPLE_LIBRARY_NAME))
         .await
         .unwrap();
 
@@ -95,7 +95,7 @@ async fn counts_every_book_of_a_series_just_found_as_unread() {
         .await
         .unwrap();
     library
-        .add_folder(comics.path().join(SAMPLE_LIBRARY_NAME), |_| {})
+        .add_folder(comics.path().join(SAMPLE_LIBRARY_NAME))
         .await
         .unwrap();
 
@@ -121,7 +121,7 @@ async fn counts_the_series_found() {
         .await
         .unwrap();
     library
-        .add_folder(comics.path().join(SAMPLE_LIBRARY_NAME), |_| {})
+        .add_folder(comics.path().join(SAMPLE_LIBRARY_NAME))
         .await
         .unwrap();
 
@@ -142,7 +142,7 @@ async fn names_each_series_by_an_id_of_its_own() {
         .await
         .unwrap();
     library
-        .add_folder(comics.path().join(SAMPLE_LIBRARY_NAME), |_| {})
+        .add_folder(comics.path().join(SAMPLE_LIBRARY_NAME))
         .await
         .unwrap();
 
@@ -167,7 +167,7 @@ async fn library_with_the_sample_series(name: &str) -> (Library, ScratchFolder, 
         .await
         .unwrap();
     library
-        .add_folder(comics.path().join(SAMPLE_LIBRARY_NAME), |_| {})
+        .add_folder(comics.path().join(SAMPLE_LIBRARY_NAME))
         .await
         .unwrap();
     (library, comics, home)
@@ -193,7 +193,7 @@ async fn library_adding_one_series_at_a_time(
             folder.join(series),
         )
         .unwrap();
-        library.add_folder(folder, |_| {}).await.unwrap();
+        library.add_folder(folder).await.unwrap();
     }
     (library, comics, home)
 }
@@ -474,7 +474,7 @@ async fn finds_the_file_of_a_series_first_book_to_show_in_its_folder() {
         .await
         .unwrap();
     library
-        .add_folder(comics.path().join(SAMPLE_LIBRARY_NAME), |_| {})
+        .add_folder(comics.path().join(SAMPLE_LIBRARY_NAME))
         .await
         .unwrap();
     let page = library
@@ -483,8 +483,11 @@ async fn finds_the_file_of_a_series_first_book_to_show_in_its_folder() {
         .unwrap();
     let first = page.series.first().unwrap();
 
-    let file = library.series_file(first.id).await.unwrap().unwrap();
+    let shown = library.series_shown(first.id).await.unwrap();
 
+    let Some(SeriesShown::Disk(ShownOnDisk::File(file))) = shown else {
+        panic!("expected a file to show, got {shown:?}");
+    };
     assert_eq!(
         (file.parent().map(Path::to_path_buf), file.is_file()),
         (
@@ -508,7 +511,7 @@ async fn finds_the_file_of_a_book_to_show_in_its_folder() {
         .await
         .unwrap();
     library
-        .add_folder(comics.path().join(SAMPLE_LIBRARY_NAME), |_| {})
+        .add_folder(comics.path().join(SAMPLE_LIBRARY_NAME))
         .await
         .unwrap();
     let first = first_series(&library).await;

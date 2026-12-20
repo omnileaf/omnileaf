@@ -1,10 +1,11 @@
 import type { Locator, Page } from "@playwright/test";
 
 import { expect } from "./fixtures.ts";
+import { OPEN_MENU } from "./open-menu.ts";
 
-const CONTROLS =
-  "a[href], button, input, select, textarea, summary, [role=button], [role=checkbox], [role=switch], [role=tab], [role=radio]";
-const POPUP_TRIGGERS =
+export const CONTROLS =
+  "a[href], button, input, select, textarea, summary, [role=button], [role=checkbox], [role=switch], [role=tab], [role=radio], [role=menuitem], [role=menuitemradio], [role=menuitemcheckbox]";
+export const POPUP_TRIGGERS =
   "[aria-haspopup]:not([aria-haspopup=false]), [data-slot=select-trigger]";
 const MOST_CONTROLS_PER_SCREEN = 30;
 const ACTION_TIMEOUT_MS = 2_000;
@@ -19,11 +20,18 @@ declare global {
   }
 }
 
-function markOneControlPerLook(page: Page, controls: string): Promise<number> {
+export function markOneControlPerLook(
+  page: Page,
+  controls: string,
+): Promise<number> {
   return page.evaluate(
-    ({ selector, most }) => {
+    ({ selector, most, openMenu }) => {
       const looks = new Set<string>();
-      for (const control of document.querySelectorAll<HTMLElement>(selector)) {
+      const scope =
+        [...document.querySelectorAll<HTMLElement>(openMenu)].findLast(
+          (menu) => menu.getBoundingClientRect().width > 0,
+        ) ?? document;
+      for (const control of scope.querySelectorAll<HTMLElement>(selector)) {
         const look = `${control.tagName} ${control.getAttribute("class") ?? ""}`;
         const { width, height } = control.getBoundingClientRect();
         const isHoverable =
@@ -38,7 +46,7 @@ function markOneControlPerLook(page: Page, controls: string): Promise<number> {
       }
       return looks.size;
     },
-    { selector: controls, most: MOST_CONTROLS_PER_SCREEN },
+    { selector: controls, most: MOST_CONTROLS_PER_SCREEN, openMenu: OPEN_MENU },
   );
 }
 
@@ -203,12 +211,21 @@ export function shiftsOnHover(page: Page): Promise<string[]> {
   });
 }
 
+async function closeAndBlur(page: Page): Promise<void> {
+  await page.keyboard.press("Escape");
+  await page.evaluate(() => {
+    if (document.activeElement instanceof HTMLElement) {
+      document.activeElement.blur();
+    }
+  });
+}
+
 /** Opens each menu, list and popover on the screen and names whatever moves behind it, such as a page that loses its scrollbar. */
 export function shiftsOnOpening(page: Page): Promise<string[]> {
   return shiftsWhile(page, {
     controls: POPUP_TRIGGERS,
     verb: "opening",
     act: (control) => control.click({ timeout: ACTION_TIMEOUT_MS }),
-    undo: (shown) => shown.keyboard.press("Escape"),
+    undo: closeAndBlur,
   });
 }

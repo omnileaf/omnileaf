@@ -5,12 +5,14 @@ import { render } from "vitest-browser-svelte";
 import "../../app.css";
 
 import type { Platform } from "#lib/ipc/bindings.ts";
+import { followCorePlatform } from "#lib/page/platform.ts";
 import { m } from "#lib/paraglide/messages.js";
 
 import { resolvedColour } from "../../../tests/components/resolved-colour";
 import NewCategoryDialog from "./NewCategoryDialog.svelte";
 
 const DESKTOP_WINDOW = { width: 1280, height: 800 } as const;
+const PHONE_WINDOW = { width: 390, height: 844 } as const;
 const PLATFORMS: readonly Platform[] = ["linux", "ios", "windows"];
 
 interface FieldSize {
@@ -74,3 +76,21 @@ for (const size of FIELD_SIZES) {
     expect(getComputedStyle(field).fontSize).toBe(size.text);
   });
 }
+
+test("opens with the name field focused on an Android phone", async () => {
+  await page.viewport(PHONE_WINDOW.width, PHONE_WINDOW.height);
+  followCorePlatform("android");
+  document.documentElement.dataset.theme = "light";
+
+  await render(NewCategoryDialog, {
+    isOpen: true,
+    onAdd: () => {},
+    onClose: () => {},
+  });
+
+  await expect
+    .element(
+      page.getByRole("textbox", { name: m.library_tabs_category_name() }),
+    )
+    .toHaveFocus();
+});

@@ -3,20 +3,30 @@
 
   import { Alert, AlertTitle } from "#lib/components/ui/alert/index.ts";
   import { Button } from "#lib/components/ui/button/index.ts";
+  import { Icon } from "#lib/components/ui/icon/index.ts";
   import { Input } from "#lib/components/ui/input/index.ts";
-  import { CARD_PLATE } from "#lib/page/plates.ts";
+  import {
+    OUTLINED_FIELD_CONTROL,
+    OutlinedField,
+  } from "#lib/components/ui/outlined-field/index.ts";
+  import { AndroidPhone } from "#lib/library/android-phone.svelte.ts";
   import { currentPlatform } from "#lib/page/platform.ts";
   import { m } from "#lib/paraglide/messages.js";
 
   import { reportLook } from "./report-look.ts";
+  import { CurrentReportRowsLook } from "./report-rows-look.ts";
   import type { ReportSharing } from "./report-sharing.svelte";
   import { failureMessage } from "./share-failure";
 
   const ICON_SIZE = 16;
+  const PHONE_ICON_SIZE = 24;
 
   let { sharing }: { sharing: ReportSharing } = $props();
 
-  const look = reportLook(currentPlatform());
+  const platform = currentPlatform();
+  const rowsLook = new CurrentReportRowsLook();
+  const phone = new AndroidPhone();
+  const look = $derived(reportLook(platform, rowsLook.current));
   const fieldId = $props.id();
   const hintId = `${fieldId}-hint`;
   const refusalId = `${fieldId}-refusal`;
@@ -28,25 +38,48 @@
   const isAddressRefused = $derived(failure?.code === "replyAddressInvalid");
 </script>
 
-<div class="mbs-lg mbe-xs flex flex-col">
-  <div class={["flex flex-col gap-sm", look.card, look.isPlated && CARD_PLATE]}>
-    <label for={fieldId} class="text-label font-medium">
-      {m.report_reply_email()}
-    </label>
-    <Input
-      id={fieldId}
-      type="email"
-      autocomplete="email"
-      placeholder={m.report_reply_email_placeholder()}
-      aria-describedby={isAddressRefused ? `${hintId} ${refusalId}` : hintId}
-      aria-invalid={isAddressRefused}
-      value={sharing.replyTo}
-      oninput={(event: Event & { currentTarget: HTMLInputElement }) => {
-        sharing.replyTo = event.currentTarget.value;
-      }}
-      class={look.field}
-    />
-    <p id={hintId} class="text-small text-muted">
+{#snippet replyField(fieldClass: string, placeholder?: string)}
+  <Input
+    id={fieldId}
+    type="email"
+    autocomplete="email"
+    {placeholder}
+    aria-describedby={isAddressRefused ? `${hintId} ${refusalId}` : hintId}
+    aria-invalid={isAddressRefused}
+    value={sharing.replyTo}
+    oninput={(event: Event & { currentTarget: HTMLInputElement }) => {
+      sharing.replyTo = event.currentTarget.value;
+    }}
+    class={fieldClass}
+  />
+{/snippet}
+
+<div
+  class={[
+    "mbe-xs flex flex-col android:mbe-none",
+    phone.isOn ? "mbs-sm" : "mbs-lg",
+  ]}
+>
+  <div class={["flex flex-col", phone.isOn ? "gap-xs" : "gap-sm", look.card]}>
+    {#if phone.isOn}
+      <OutlinedField
+        label={m.report_reply_email()}
+        labelFor={fieldId}
+        isInvalid={isAddressRefused}
+        isEmpty={sharing.replyTo === ""}
+      >
+        {@render replyField(OUTLINED_FIELD_CONTROL)}
+      </OutlinedField>
+    {:else}
+      <label for={fieldId} class="text-label font-medium">
+        {m.report_reply_email()}
+      </label>
+      {@render replyField(look.field, m.report_reply_email_placeholder())}
+    {/if}
+    <p
+      id={hintId}
+      class={["text-muted", phone.isOn ? "px-lg text-caption" : "text-small"]}
+    >
       {m.report_reply_email_hint()}
     </p>
     {#if failure !== undefined && isAddressRefused}
@@ -60,17 +93,25 @@
       </p>
     {/if}
   </div>
-  <div class="mbs-xl flex flex-col gap-sm">
+  <div class={["flex flex-col", phone.isOn ? "mbs-lg" : "mbs-xl gap-sm"]}>
     <Button
       type="button"
       {...look.send}
+      size={phone.isOn ? "large" : "regular"}
       aria-describedby={noteId}
       onClickPromise={() => sharing.share("send")}
     >
-      <Send size={ICON_SIZE} aria-hidden="true" />
+      {#if phone.isOn}
+        <Icon name="send" size={PHONE_ICON_SIZE} />
+      {:else}
+        <Send size={ICON_SIZE} aria-hidden="true" />
+      {/if}
       {m.report_send()}
     </Button>
-    <p id={noteId} class="mbs-md text-small text-muted">
+    <p
+      id={noteId}
+      class={["text-small text-muted", phone.isOn ? "mbs-sm pbe-sm" : "mbs-md"]}
+    >
       {m.report_send_note()}
     </p>
   </div>

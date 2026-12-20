@@ -9,6 +9,19 @@ use serde::Deserialize;
 #[derive(Debug, Deserialize)]
 pub(crate) struct OpenedDocument {
     fd: RawFd,
+    #[serde(default)]
+    names: Option<Vec<String>>,
+}
+
+impl OpenedDocument {
+    #[cfg_attr(
+        not(any(target_os = "android", test)),
+        expect(dead_code, reason = "only Android asks where an opened document lives")
+    )]
+    pub(crate) fn into_placed(self) -> io::Result<(File, Option<Vec<String>>)> {
+        let names = self.names.clone();
+        Ok((File::try_from(self)?, names))
+    }
 }
 
 impl TryFrom<OpenedDocument> for File {
@@ -57,6 +70,23 @@ mod tests {
         let mut bytes = Vec::new();
         file.read_to_end(&mut bytes).unwrap();
         assert_eq!(bytes, b"book");
+    }
+
+    #[test]
+    fn reads_where_an_opened_document_lives_and_no_place_when_none_came() {
+        let folder = ScratchFolder::new("descriptor-place");
+        let book = folder.write("a.cbz", b"book");
+        let fd = File::open(&book).unwrap().into_raw_fd();
+        let placed: OpenedDocument =
+            serde_json::from_str(&format!(r#"{{"fd":{fd},"names":["Series","a.cbz"]}}"#)).unwrap();
+
+        let (_, names) = placed.into_placed().unwrap();
+        let (_, none) = opened(File::open(book).unwrap().into_raw_fd())
+            .into_placed()
+            .unwrap();
+
+        assert_eq!(names, Some(vec!["Series".to_owned(), "a.cbz".to_owned()]));
+        assert_eq!(none, None);
     }
 
     #[test]

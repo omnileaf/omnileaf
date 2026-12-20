@@ -9,7 +9,11 @@
     label,
     class: className,
     children,
-  }: { label: string; class: string; children: Snippet } = $props();
+  }: {
+    label: string;
+    class: string;
+    children: Snippet;
+  } = $props();
 </script>
 
 <Tooltip

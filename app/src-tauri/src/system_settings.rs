@@ -3,7 +3,7 @@ use tauri::{AppHandle, Runtime};
 use tauri_plugin_opener::OpenerExt;
 
 #[cfg(target_os = "android")]
-pub(crate) use android::plugin;
+pub(crate) use android::{plugin, read_screen_reader};
 
 #[cfg(target_os = "macos")]
 const SETTINGS_URL: &str = "x-apple.systempreferences:com.apple.preference.security?Privacy";
@@ -29,11 +29,20 @@ pub(crate) enum SystemSettingsError {
     )]
     #[error("only Windows has a page of colour settings to open")]
     NoColourSettings,
+    #[cfg_attr(
+        target_os = "android",
+        expect(
+            dead_code,
+            reason = "only Android has a page of accessibility settings"
+        )
+    )]
+    #[error("only Android has a page of accessibility settings to open")]
+    AccessibilitySettingsAndroidOnly,
     #[cfg(any(target_os = "macos", windows, target_os = "ios"))]
     #[error("open the system's settings")]
     Opener(#[from] tauri_plugin_opener::Error),
     #[cfg(target_os = "android")]
-    #[error("open the app's page in Android's settings")]
+    #[error("open a page of Android's settings")]
     Android(#[from] android::AppSettingsError),
 }
 
@@ -63,6 +72,20 @@ pub(crate) fn open_colours<R: Runtime>(_app: &AppHandle<R>) -> Result<(), System
 }
 
 #[cfg(target_os = "android")]
+pub(crate) fn open_accessibility<R: Runtime>(
+    app: &AppHandle<R>,
+) -> Result<(), SystemSettingsError> {
+    Ok(android::open_accessibility_settings(app)?)
+}
+
+#[cfg(not(target_os = "android"))]
+pub(crate) fn open_accessibility<R: Runtime>(
+    _app: &AppHandle<R>,
+) -> Result<(), SystemSettingsError> {
+    Err(SystemSettingsError::AccessibilitySettingsAndroidOnly)
+}
+
+#[cfg(target_os = "android")]
 mod android {
     use tauri::{
         AppHandle, Manager, Runtime,
@@ -73,6 +96,7 @@ mod android {
     const ANDROID_PACKAGE: &str = "app.omnileaf";
     const ANDROID_PLUGIN_CLASS: &str = "AppSettingsPlugin";
     const OPEN_APP_SETTINGS: &str = "openAppSettings";
+    const OPEN_ACCESSIBILITY_SETTINGS: &str = "openAccessibilitySettings";
 
     struct AppSettingsPlugin<R: Runtime>(PluginHandle<R>);
 
@@ -80,8 +104,10 @@ mod android {
     pub(crate) enum AppSettingsError {
         #[error("the app settings plugin is not registered")]
         NotRegistered,
-        #[error("ask Android to show the app's settings")]
+        #[error("call the Android settings plugin")]
         Open(#[from] PluginInvokeError),
+        #[error("Android took too long to report the screen reader state")]
+        ProbeTimedOut,
     }
 
     pub(crate) fn plugin<R: Runtime>() -> TauriPlugin<R> {
@@ -94,13 +120,43 @@ mod android {
             .build()
     }
 
-    pub(super) fn open_app_settings<R: Runtime>(
+    #[derive(serde::Deserialize)]
+    struct ScreenReaderStatus {
+        running: bool,
+    }
+
+    pub(crate) async fn read_screen_reader<R: Runtime>(
         app: &AppHandle<R>,
-    ) -> Result<(), AppSettingsError> {
+    ) -> Result<bool, AppSettingsError> {
         let plugin = app
             .try_state::<AppSettingsPlugin<R>>()
             .ok_or(AppSettingsError::NotRegistered)?;
-        Ok(plugin.0.run_mobile_plugin(OPEN_APP_SETTINGS, ())?)
+        let status: ScreenReaderStatus = tokio::time::timeout(
+            std::time::Duration::from_secs(2),
+            plugin.0.run_mobile_plugin_async("readScreenReader", ()),
+        )
+        .await
+        .map_err(|_elapsed| AppSettingsError::ProbeTimedOut)??;
+        Ok(status.running)
+    }
+
+    pub(super) fn open_app_settings<R: Runtime>(
+        app: &AppHandle<R>,
+    ) -> Result<(), AppSettingsError> {
+        show(app, OPEN_APP_SETTINGS)
+    }
+
+    pub(super) fn open_accessibility_settings<R: Runtime>(
+        app: &AppHandle<R>,
+    ) -> Result<(), AppSettingsError> {
+        show(app, OPEN_ACCESSIBILITY_SETTINGS)
+    }
+
+    fn show<R: Runtime>(app: &AppHandle<R>, command: &str) -> Result<(), AppSettingsError> {
+        let plugin = app
+            .try_state::<AppSettingsPlugin<R>>()
+            .ok_or(AppSettingsError::NotRegistered)?;
+        Ok(plugin.0.run_mobile_plugin(command, ())?)
     }
 }
 
@@ -124,5 +180,17 @@ mod tests {
         let opened = open_colours(app.handle());
 
         assert!(matches!(opened, Err(SystemSettingsError::NoColourSettings)));
+    }
+
+    #[test]
+    fn has_no_accessibility_settings_to_open_on_linux() {
+        let app = tauri::test::mock_app();
+
+        let opened = open_accessibility(app.handle());
+
+        assert!(matches!(
+            opened,
+            Err(SystemSettingsError::AccessibilitySettingsAndroidOnly)
+        ));
     }
 }

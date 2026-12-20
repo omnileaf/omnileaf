@@ -14,12 +14,17 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 default = ["rar"]
 e2e = ["dep:tauri-plugin-wdio-webdriver"]
 rar = ["omnileaf-engine/rar"]
+update-check = []
 
 [build-dependencies]
+semver.workspace = true
+serde.workspace = true
+serde_json.workspace = true
 tauri-build.workspace = true
 
 [dependencies]
 getrandom.workspace = true
+omnileaf-backup-job.workspace = true
 omnileaf-edge-swipe.workspace = true
 omnileaf-engine.workspace = true
 omnileaf-formats.workspace = true
@@ -43,6 +48,7 @@ tracing-subscriber.workspace = true
 webpki-roots.workspace = true
 
 [target.'cfg(target_os = "android")'.dependencies]
+serde_json.workspace = true
 thiserror.workspace = true
 tokio = { workspace = true, features = ["time"] }
 
@@ -88,6 +94,7 @@ omnileaf-db.workspace = true
 omnileaf-relay.workspace = true
 omnileaf-system-bars.workspace = true
 omnileaf-testkit.workspace = true
+semver.workspace = true
 serde_json.workspace = true
 tauri = { workspace = true, features = ["test"] }
 tokio = { workspace = true, features = ["macros", "net", "rt", "rt-multi-thread", "test-util"] }

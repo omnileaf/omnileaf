@@ -1,22 +1,27 @@
 mod key;
 mod local;
+pub mod portable_backup;
 pub(crate) mod projector;
+mod read_inheritance;
 mod reading_state;
 mod register;
 mod series_edit;
 mod session;
+mod tag_versions;
 mod writer;
 
-use std::{collections::BTreeSet, sync::Arc};
+use std::{collections::BTreeSet, path::PathBuf, sync::Arc};
 
 pub use key::{BookmarkKey, Key, LabelKey, LatestKey, MaximumKey, RemovalKey, SeriesEditKey};
 pub(crate) use local::current_profile;
 use omnileaf_sync_proto::ProfileId;
 pub use reading_state::{ReadingState, reading_state};
+use rusqlite::{Connection, Transaction};
 pub use series_edit::{EditedPerson, SeriesEdits, series_edits};
 pub use session::{Continuity, SessionPlace};
-use tokio::sync::broadcast;
-pub use writer::{RemovedFromLibrary, Writer};
+pub(crate) use tag_versions::{metadata_tag_version, personal_tag_version};
+use tokio::sync::{broadcast, watch};
+pub use writer::{CategoryRename, LibraryUndo, RemovedFromLibrary, RestoredChange, Writer};
 
 pub(crate) fn reproject_series_edits(connection: &rusqlite::Connection) -> Result<(), Error> {
     projector::reproject_series_edits(connection)
@@ -24,6 +29,7 @@ pub(crate) fn reproject_series_edits(connection: &rusqlite::Connection) -> Resul
 
 use crate::{
     Database, Error, Language,
+    catalog::{RescanBatch, record_rescanned_books, remove_books_without_files},
     title_key::{Resorted, sort_titles_for},
 };
 
@@ -41,13 +47,15 @@ pub enum Changed {
         recounted: bool,
     },
     TitleOrder,
+    /// Every projection was rebuilt from registers a restore replaced, so a listener treats everything as changed.
+    Replaced,
 }
 
 impl Changed {
     fn is_empty(&self) -> bool {
         match self {
             Self::Registers { keys, .. } => keys.is_empty(),
-            Self::TitleOrder => false,
+            Self::TitleOrder | Self::Replaced => false,
         }
     }
 }
@@ -56,6 +64,7 @@ pub struct Store {
     database: Database,
     clock: Arc<dyn Clock>,
     subscribers: broadcast::Sender<Changed>,
+    profiles: watch::Sender<()>,
 }
 
 impl Store {
@@ -65,6 +74,7 @@ impl Store {
             database,
             clock: Arc::new(clock),
             subscribers: broadcast::Sender::new(CHANGE_BACKLOG),
+            profiles: watch::Sender::new(()),
         }
     }
 
@@ -84,23 +94,85 @@ impl Store {
         self.subscribers.subscribe()
     }
 
+    #[must_use]
+    pub fn subscribe_to_profile_changes(&self) -> watch::Receiver<()> {
+        self.profiles.subscribe()
+    }
+
     pub fn write<T, F>(&self, job: F) -> impl Future<Output = Result<T, Error>> + use<T, F>
     where
         T: Send + 'static,
         F: FnOnce(&mut Writer<'_>) -> Result<T, Error> + Send + 'static,
     {
+        self.write_then(job, |_| {})
+    }
+
+    pub fn write_then<T, F, C>(
+        &self,
+        job: F,
+        committed: C,
+    ) -> impl Future<Output = Result<T, Error>> + use<T, F, C>
+    where
+        T: Send + 'static,
+        F: FnOnce(&mut Writer<'_>) -> Result<T, Error> + Send + 'static,
+        C: FnOnce(&T) + Send + 'static,
+    {
         let clock = Arc::clone(&self.clock);
         let subscribers = self.subscribers.clone();
         let written = self.database.write_then(
-            move |transaction| {
-                let mut writer = Writer::begin(transaction, clock.now_unix_ms())?;
-                let value = job(&mut writer)?;
-                let changed = writer.finish()?;
-                Ok((value, changed))
+            move |transaction| with_writer(transaction, clock.as_ref(), job),
+            move |(value, changed)| {
+                committed(value);
+                announce(&subscribers, changed);
             },
-            move |(_, changed)| announce(&subscribers, changed),
         );
         async move { Ok(written.await?.0) }
+    }
+
+    /// Finishes each replacement in its own batch so a retry can safely skip the unchanged file.
+    pub async fn record_rescan_batch(
+        &self,
+        mut batch: RescanBatch,
+        observed: Arc<BTreeSet<PathBuf>>,
+    ) -> Result<(), Error> {
+        let replaced = std::mem::take(&mut batch.replaced);
+        let mut previous = std::mem::take(&mut batch.displaced);
+        let record = move |transaction: &Transaction<'_>| {
+            record_rescanned_books(transaction, &batch, &observed)
+        };
+        if replaced.is_empty() {
+            if previous.is_empty() {
+                return self.database.write_deferring_volume_counts(record).await;
+            }
+            return self
+                .database
+                .write_deferring_volume_counts(move |transaction| {
+                    record(transaction)?;
+                    remove_books_without_files(transaction, &previous)?;
+                    Ok(())
+                })
+                .await;
+        }
+
+        let clock = Arc::clone(&self.clock);
+        let subscribers = self.subscribers.clone();
+        self.database
+            .write_deferring_volume_counts_then(
+                move |transaction| {
+                    record(transaction)?;
+                    let written = with_writer(transaction, clock.as_ref(), |writer| {
+                        replaced
+                            .iter()
+                            .try_for_each(|&(old, new)| writer.carry_reading_state(old, new))
+                    })?;
+                    previous.extend(replaced.into_iter().map(|(old, _)| old));
+                    remove_books_without_files(transaction, &previous)?;
+                    Ok(written)
+                },
+                move |((), changed)| announce(&subscribers, changed),
+            )
+            .await
+            .map(drop)
     }
 
     pub fn rebuild_projections(&self) -> impl Future<Output = Result<(), Error>> + use<> {
@@ -117,17 +189,24 @@ impl Store {
         profile: ProfileId,
     ) -> impl Future<Output = Result<(), Error>> + use<> {
         let subscribers = self.subscribers.clone();
+        let profiles = self.profiles.clone();
         let switched = self.database.write_then(
             move |transaction| {
+                let profile_changed = current_profile(transaction)? != profile;
                 let shown_before = projector::shown_keys(transaction)?;
                 local::switch_profile(transaction, profile)?;
                 let mut changed = projector::rebuild(transaction)?;
                 if let Changed::Registers { keys, .. } = &mut changed {
                     keys.extend(shown_before);
                 }
-                Ok(changed)
+                Ok((changed, profile_changed))
             },
-            move |changed| announce(&subscribers, changed),
+            move |(changed, profile_changed)| {
+                announce(&subscribers, changed);
+                if *profile_changed {
+                    profiles.send_replace(());
+                }
+            },
         );
         async move { switched.await.map(drop) }
     }
@@ -146,6 +225,16 @@ impl Store {
         );
         async move { sorted.await.map(drop) }
     }
+}
+
+fn with_writer<T>(
+    connection: &Connection,
+    clock: &dyn Clock,
+    job: impl FnOnce(&mut Writer<'_>) -> Result<T, Error>,
+) -> Result<(T, Changed), Error> {
+    let mut writer = Writer::begin(connection, clock.now_unix_ms())?;
+    let value = job(&mut writer)?;
+    Ok((value, writer.finish()?))
 }
 
 fn announce(subscribers: &broadcast::Sender<Changed>, changed: &Changed) {

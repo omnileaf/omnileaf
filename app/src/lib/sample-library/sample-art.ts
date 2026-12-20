@@ -7,6 +7,9 @@ const ART_COLOURS: Readonly<Record<string, string>> = {
   "3": "oklch(0.398 0.07 227.392)",
   "4": "oklch(0.828 0.189 84.429)",
   "5": "oklch(0.769 0.188 70.08)",
+  "6": "oklch(0.975 0.004 95)",
+  "7": "oklch(0.2 0.01 260)",
+  "8": "oklch(0.55 0.24 27)",
 };
 const FALLBACK_COLOUR = "oklch(0.556 0 0)";
 const COVER = /^covers\/\d+-(\d)(?:-\d+)?$/;
@@ -46,6 +49,16 @@ function strip(colour: string, number: string): string {
 <rect x="40" y="1780" width="720" height="540" rx="8" fill="${colour}" fill-opacity="0.2"/>
 <text x="400" y="2120" font-family="system-ui, sans-serif" font-size="140" font-weight="700" text-anchor="middle" fill="oklch(0.3 0 0)">${number}</text>
 </svg>`;
+}
+
+/** The name a page's path starts with when its read is held open and never answered. */
+export const HELD_PAGE_PREFIX = "held-";
+
+const HELD_PAGE = new RegExp(`^(?:pages|strips)/${HELD_PAGE_PREFIX}`);
+
+/** Whether a page's read is to be held open for as long as the page stays open, so the reader keeps its loading indicator. */
+export function isHeldSampleArt(path: string): boolean {
+  return HELD_PAGE.test(path);
 }
 
 /** Draws the sample library's covers and pages as SVG, in the colours the boards give their sample covers. */

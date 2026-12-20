@@ -10,9 +10,8 @@ import {
   viewportOf,
 } from "./fixtures.ts";
 
-const SWITCH_NAME = "Check folders for new books while Omnileaf is open";
-const SWITCH_HELP =
-  "New books show up without a rescan. Turn off to save battery.";
+const SWITCH_NAME = "Check folders for new books";
+const SWITCH_HELP = "While Omnileaf is open. Off saves battery.";
 const TOUCH_TARGET = 44;
 const PHONE_MAX_WIDTH = 599;
 
@@ -26,6 +25,10 @@ const IS_ON_BY_DEFAULT = {
 
 function scheduledRescansSwitch(page: Page) {
   return page.getByRole("switch", { name: SWITCH_NAME });
+}
+
+function checksFromLibrarySettings(platform: Platform): boolean {
+  return platform === "android";
 }
 
 for (const platform of ["ios", "android", "linux"] as const) {
@@ -58,6 +61,10 @@ for (const platform of ["ios", "android", "linux"] as const) {
     test("offers the checks in Advanced with what they mean", async ({
       page,
     }) => {
+      test.skip(
+        checksFromLibrarySettings(platform),
+        "Android checks folders from Settings › Library",
+      );
       await page.goto("/settings/advanced");
 
       const checks = scheduledRescansSwitch(page);
@@ -72,6 +79,10 @@ for (const platform of ["ios", "android", "linux"] as const) {
     test("turns the checks over at once and keeps the choice", async ({
       page,
     }) => {
+      test.skip(
+        checksFromLibrarySettings(platform),
+        "Android checks folders from Settings › Library",
+      );
       await page.goto("/settings/advanced");
       const wasOn = IS_ON_BY_DEFAULT[platform];
 
@@ -91,6 +102,10 @@ for (const platform of ["ios", "android", "linux"] as const) {
     });
 
     test("spans the pane in a row tall enough to touch", async ({ page }) => {
+      test.skip(
+        checksFromLibrarySettings(platform),
+        "Android checks folders from Settings › Library",
+      );
       await page.goto("/settings/advanced");
       const checks = scheduledRescansSwitch(page);
       const isIPhone =
@@ -100,15 +115,8 @@ for (const platform of ["ios", "android", "linux"] as const) {
       const row = await boxOf(rowOfSwitch);
       const pane = await boxOf(rowOfSwitch.locator(".."));
 
-      const runsPastThePane =
-        platform === "android" && viewportOf(page).width <= PHONE_MAX_WIDTH;
-      if (runsPastThePane) {
-        expect(row.x).toBeLessThanOrEqual(pane.x);
-        expect(row.width).toBeGreaterThanOrEqual(pane.width);
-      } else {
-        expect(row.x).toBeCloseTo(pane.x, 0);
-        expect(row.width).toBeCloseTo(pane.width, 0);
-      }
+      expect(row.x).toBeCloseTo(pane.x, 0);
+      expect(row.width).toBeCloseTo(pane.width, 0);
       expect(row.height).toBeGreaterThanOrEqual(TOUCH_TARGET);
     });
   });

@@ -1,7 +1,9 @@
 import type { Locator, Page } from "@playwright/test";
 
+import { OPEN_MENU } from "./open-menu.ts";
+
 const CONTROLS =
-  "button, a[href], [role=button], [role=checkbox], [role=switch], [role=tab], [role=radio]";
+  "button, a[href], [role=button], [role=checkbox], [role=switch], [role=tab], [role=radio], [role=menuitem], [role=menuitemradio], [role=menuitemcheckbox]";
 const MOST_CONTROLS_PER_SCREEN = 20;
 const ACTION_TIMEOUT_MS = 2_000;
 const INK_DISTANCE = 48;
@@ -11,16 +13,20 @@ const OPENED = "[role=menu], [role=listbox], [role=dialog], [role=alertdialog]";
 
 type State = "hovered" | "focused" | "pressed";
 
-function markOneControlPerLook(page: Page): Promise<number> {
+export function markOneControlPerLook(page: Page): Promise<number> {
   return page.evaluate(
-    ({ selector, most }) => {
+    ({ selector, most, openMenu }) => {
       for (const marked of document.querySelectorAll<HTMLElement>(
         "[data-ink-check]",
       )) {
         delete marked.dataset.inkCheck;
       }
       const looks = new Set<string>();
-      for (const control of document.querySelectorAll<HTMLElement>(selector)) {
+      const scope =
+        [...document.querySelectorAll<HTMLElement>(openMenu)].findLast(
+          (menu) => menu.getBoundingClientRect().width > 0,
+        ) ?? document;
+      for (const control of scope.querySelectorAll<HTMLElement>(selector)) {
         const look = `${control.tagName} ${control.getAttribute("class") ?? ""}`;
         const { width, height } = control.getBoundingClientRect();
         const isReachable =
@@ -35,7 +41,7 @@ function markOneControlPerLook(page: Page): Promise<number> {
       }
       return looks.size;
     },
-    { selector: CONTROLS, most: MOST_CONTROLS_PER_SCREEN },
+    { selector: CONTROLS, most: MOST_CONTROLS_PER_SCREEN, openMenu: OPEN_MENU },
   );
 }
 
@@ -86,32 +92,40 @@ function inkOf(page: Page, picture: Buffer): Promise<number> {
 }
 
 async function pictureOf(page: Page, control: Locator): Promise<Buffer> {
-  const words = await control.evaluate((element) => {
-    const boxes: DOMRect[] = [];
-    const texts = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
-    for (let node = texts.nextNode(); node !== null; node = texts.nextNode()) {
-      if (/\S/.test(node.textContent ?? "")) {
-        const range = document.createRange();
-        range.selectNodeContents(node);
-        boxes.push(...range.getClientRects());
+  const words = await control.evaluate(
+    (element) => {
+      const boxes: DOMRect[] = [];
+      const texts = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
+      for (
+        let node = texts.nextNode();
+        node !== null;
+        node = texts.nextNode()
+      ) {
+        if (/\S/.test(node.textContent ?? "")) {
+          const range = document.createRange();
+          range.selectNodeContents(node);
+          boxes.push(...range.getClientRects());
+        }
       }
-    }
-    for (const art of element.querySelectorAll("svg, img")) {
-      boxes.push(art.getBoundingClientRect());
-    }
-    const drawn = boxes.filter((box) => box.width > 1 && box.height > 1);
-    if (drawn.length === 0) {
-      return null;
-    }
-    const left = Math.min(...drawn.map((box) => box.left));
-    const top = Math.min(...drawn.map((box) => box.top));
-    return {
-      x: left,
-      y: top,
-      width: Math.max(...drawn.map((box) => box.right)) - left,
-      height: Math.max(...drawn.map((box) => box.bottom)) - top,
-    };
-  });
+      for (const art of element.querySelectorAll("svg, img")) {
+        boxes.push(art.getBoundingClientRect());
+      }
+      const drawn = boxes.filter((box) => box.width > 1 && box.height > 1);
+      if (drawn.length === 0) {
+        return null;
+      }
+      const left = Math.min(...drawn.map((box) => box.left));
+      const top = Math.min(...drawn.map((box) => box.top));
+      return {
+        x: left,
+        y: top,
+        width: Math.max(...drawn.map((box) => box.right)) - left,
+        height: Math.max(...drawn.map((box) => box.bottom)) - top,
+      };
+    },
+    undefined,
+    { timeout: ACTION_TIMEOUT_MS },
+  );
   if (words === null) {
     throw new Error("the control draws no words or icon");
   }
@@ -128,13 +142,14 @@ async function inkWhile(
   control: Locator,
   state: State,
 ): Promise<number | undefined> {
+  const openedBefore = await page.locator(OPENED).count();
   try {
     if (state === "hovered") {
       await control.hover({ timeout: ACTION_TIMEOUT_MS });
     } else if (state === "focused") {
       await control.focus({ timeout: ACTION_TIMEOUT_MS });
     } else {
-      const box = await control.boundingBox();
+      const box = await control.boundingBox({ timeout: ACTION_TIMEOUT_MS });
       if (box === null) {
         return undefined;
       }
@@ -150,8 +165,8 @@ async function inkWhile(
       await page.mouse.up();
     }
     await page.mouse.move(0, 0);
-    await control.blur().catch(() => undefined);
-    if ((await page.locator(OPENED).count()) > 0) {
+    await control.blur({ timeout: ACTION_TIMEOUT_MS }).catch(() => undefined);
+    if ((await page.locator(OPENED).count()) > openedBefore) {
       await page.keyboard.press("Escape");
     }
   }
@@ -174,11 +189,15 @@ export async function controlsLostOnInteraction(page: Page): Promise<string[]> {
         .then((picture) => inkOf(page, picture))
         .catch(() => 0);
       if (resting > 0) {
-        const isPressable = await control.evaluate(
-          (element) =>
-            element.tagName === "BUTTON" &&
-            !element.hasAttribute("aria-haspopup"),
-        );
+        const isPressable = await control
+          .evaluate(
+            (element) =>
+              element.tagName === "BUTTON" &&
+              !element.hasAttribute("aria-haspopup"),
+            undefined,
+            { timeout: ACTION_TIMEOUT_MS },
+          )
+          .catch(() => false);
         const states: readonly State[] = isPressable
           ? ["hovered", "focused", "pressed"]
           : ["hovered", "focused"];
@@ -189,6 +208,7 @@ export async function controlsLostOnInteraction(page: Page): Promise<string[]> {
               (element, nameLength) =>
                 `${element.tagName.toLowerCase()} “${(element.getAttribute("aria-label") ?? element.textContent).trim().slice(0, nameLength)}”`,
               NAME_LENGTH,
+              { timeout: ACTION_TIMEOUT_MS },
             );
             problems.push(
               `${name} keeps ${String(Math.round((ink / resting) * 100))}% of its ink when ${state}`,

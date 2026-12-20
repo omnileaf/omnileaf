@@ -15,10 +15,11 @@ use omnileaf_db::{
     adult_content::AdultHiding,
     catalog::{
         Cursor, Inclusion, PageRequest, PageSize, SearchText, SeriesFilter, SeriesSearch,
-        closest_chapter_title, closest_title_words, search_chapters, search_chapters_count,
-        search_count, search_page,
+        SpellingAsked, closest_chapter_title, closest_title_words, findable_spelling,
+        search_chapters, search_chapters_count, search_count, search_findings, search_page,
     },
 };
+use omnileaf_sync_proto::norm;
 use omnileaf_testkit::{Sampling, SpeedTrial, Statistic, TimingBudget};
 use speed::add_generated_series;
 use support::{ScratchFolder, library_config};
@@ -37,15 +38,41 @@ const BOOK_TITLES: [&str; 10] = [
 ];
 const EVERY_TENTH_BOOK_TITLED_IN_COMIC_INFO: u32 = 10;
 const EVERY_HUNDREDTH_FINISHED: u32 = 100;
+/// The series left part-way through their third book, so a page of results says where reading stands.
+const EVERY_TENTH_BEING_READ: u32 = 10;
+const BOOK_BEING_READ: u32 = 3;
+const PAGE_LEFT_ON: u32 = 13;
 const PAGE_SIZE: u16 = 50;
 const SAMPLES: usize = 40;
 const BUDGET: Duration = Duration::from_millis(10);
+const WHOLE_SPELLING_BUDGET: Duration = Duration::from_millis(20);
+const NO_SERIES_TAG: &str = "No Series Tag";
 
 const GENRES: u32 = 50;
 const EVERY_TWENTIETH_CREDITED: u32 = 20;
 const EVERY_FIVE_HUNDREDTH_BOOKMARKED: u32 = 500;
 const LONE_TAG: &str = "Lone Tag";
 const SERIES_HOLDING_THE_LONE_TAG: u32 = 7_777;
+
+struct PersonalTag {
+    id: [u8; 16],
+    name: &'static str,
+    held_by_one_series_in: u32,
+}
+
+/// Named so the searched words "special" and "volume" find a tenth and a fifth of the library by a personal tag.
+const PERSONAL_TAGS: [PersonalTag; 2] = [
+    PersonalTag {
+        id: [1; 16],
+        name: "Special Picks",
+        held_by_one_series_in: 10,
+    },
+    PersonalTag {
+        id: [2; 16],
+        name: "Volume Club",
+        held_by_one_series_in: 5,
+    },
+];
 
 const LONG_SERIES: &str = "Long Series";
 const LONG_TAG: &str = "Long Tag";
@@ -63,7 +90,13 @@ const CHAPTER_TEXTS: [&str; 6] = [
     "harbor gate",
 ];
 
-const TEXTS: [&str; 17] = [
+/// A page of series found by title, each naming many tags and people, so saying what matched reads all of them.
+const CROWDED_SERIES: u32 = 50;
+const TAGS_PER_CROWDED_SERIES: u32 = 30;
+const PEOPLE_PER_CROWDED_SERIES: u32 = 20;
+const CROWDED: &str = "crowded";
+
+const TEXTS: [&str; 18] = [
     "sample",
     "sample series",
     "series 09",
@@ -81,6 +114,7 @@ const TEXTS: [&str; 17] = [
     "volume 1",
     "chapter 12",
     "special",
+    CROWDED,
 ];
 
 const LONG_SPELLING_SERIES: &str = "The Long And Winding Chronicles Of The Lantern Keepers";
@@ -237,6 +271,8 @@ async fn searches_10_000_series_within_10_ms_at_p95() {
     let folder = ScratchFolder::new("search-speed");
     let database = Database::open(&library_config(&folder)).unwrap();
     add_generated_library(&database).await;
+    add_crowded_series(&database).await;
+    assert_personal_tags_found(&database).await;
 
     let mut over_budget = Vec::new();
     for target in Target::ALL {
@@ -279,10 +315,37 @@ async fn searches_10_000_series_within_10_ms_at_p95() {
         )
         .await,
     );
+    over_budget.extend(time_whole_spellings(&database).await);
     over_budget.extend(time_spellings_among_hidden_series().await);
     over_budget.extend(time_spellings_behind_a_hidden_block().await);
 
     assert_eq!(over_budget, Vec::<String>::new());
+}
+
+async fn assert_personal_tags_found(database: &Database) {
+    for (word, tag) in ["special", "volume"].into_iter().zip(&PERSONAL_TAGS) {
+        let search = SeriesSearch {
+            text: SearchText::parse(word).unwrap().unwrap(),
+            filter: SeriesFilter::NONE,
+        };
+        let tag_id = tag.id;
+        let (found, carrying) = database
+            .read(move |connection| {
+                let carrying: u32 = connection.query_row(
+                    "SELECT count(*) FROM series_label_tag WHERE tag_id = ?1",
+                    [tag_id],
+                    |row| row.get(0),
+                )?;
+                Ok((search_count(connection, &search)?, carrying))
+            })
+            .await
+            .unwrap();
+        assert_eq!(
+            found, carrying,
+            "{word:?} finds the series tagged {:?}",
+            tag.name
+        );
+    }
 }
 
 fn long_series_title(number: u32) -> String {
@@ -345,6 +408,66 @@ async fn time_spellings(
         }
     }
     over_budget
+}
+
+/// Filters a suggestion is checked through: none, a hundredth of the library, and one no series passes, so every candidate is read and searched for.
+fn whole_spelling_filters() -> [SeriesFilter; 3] {
+    [
+        SeriesFilter::NONE,
+        SeriesFilter::NONE.with_finished(Inclusion::Only),
+        SeriesFilter::NONE.with_tags(vec![NO_SERIES_TAG.to_owned()]),
+    ]
+}
+
+#[expect(
+    clippy::print_stderr,
+    reason = "the gate logs the measured timings so each platform's margin under the budget shows on every run"
+)]
+async fn time_whole_spellings(database: &Database) -> Vec<String> {
+    let trial = SpeedTrial {
+        measured: "a whole spelling suggestion over 100,000 books",
+        sampling: Sampling::Repeated {
+            samples: NonZeroUsize::new(SAMPLES).unwrap(),
+            statistic: Statistic::Percentile95,
+        },
+        budget: TimingBudget::from_env(WHOLE_SPELLING_BUDGET),
+    };
+    let mut over_budget = Vec::new();
+    for filter in whole_spelling_filters() {
+        for spelling in &SPELLINGS {
+            let text = spelling.text;
+            let outcome = trial
+                .run(
+                    async |_| (),
+                    async |()| {
+                        suggest_whole(database, text, filter.clone()).await;
+                    },
+                )
+                .await;
+            let case = format!("whole spelling {text:?} through {filter:?}");
+            eprintln!("{case}: {outcome}");
+            if !outcome.is_within_budget() {
+                over_budget.push(format!("{case}: {outcome}"));
+            }
+        }
+    }
+    over_budget
+}
+
+async fn suggest_whole(database: &Database, text: &'static str, filter: SeriesFilter) -> bool {
+    database
+        .read(move |connection| {
+            let asked = SpellingAsked {
+                text,
+                filter: &filter,
+                every_series: &SeriesFilter::NONE,
+                lists_chapters: true,
+                hiding: AdultHiding::default(),
+            };
+            Ok(findable_spelling(connection, &asked)?.is_some())
+        })
+        .await
+        .unwrap()
 }
 
 async fn assert_spellings(database: &Database, spellings: &[Spelling], hiding: AdultHiding) {
@@ -431,6 +554,43 @@ async fn add_late_crowd(database: &Database) {
     .await;
 }
 
+async fn add_crowded_series(database: &Database) {
+    let names: Vec<String> = (1..=CROWDED_SERIES)
+        .map(|number| format!("Crowded Shelf {number:02}"))
+        .collect();
+    let series: Vec<SeriesSeed<'_>> = names.iter().map(|name| SeriesSeed::named(name)).collect();
+    seed_library(database, &series).await;
+    database
+        .write(|transaction| {
+            transaction.execute(
+                "INSERT OR IGNORE INTO book_details (book_id)
+                SELECT book.id FROM book JOIN series ON series.local_id = book.series_local_id
+                WHERE series.title LIKE 'Crowded Shelf %'",
+                [],
+            )?;
+            transaction.execute(
+                "INSERT INTO book_tag (book_id, kind, name)
+                SELECT book.id, 'tag', 'Shelf Tag ' || series.local_id || '-' || tag.value
+                FROM book JOIN series ON series.local_id = book.series_local_id
+                CROSS JOIN (WITH RECURSIVE counted(value) AS (SELECT 1 UNION ALL SELECT value + 1 FROM counted WHERE value < ?1) SELECT value FROM counted) AS tag
+                WHERE series.title LIKE 'Crowded Shelf %'",
+                [TAGS_PER_CROWDED_SERIES],
+            )?;
+            transaction.execute(
+                "INSERT INTO book_person (book_id, role, name)
+                SELECT book.id, CASE WHEN person.value % 2 = 0 THEN 'writer' ELSE 'penciller' END,
+                    'Shelf Person ' || series.local_id || '-' || person.value
+                FROM book JOIN series ON series.local_id = book.series_local_id
+                CROSS JOIN (WITH RECURSIVE counted(value) AS (SELECT 1 UNION ALL SELECT value + 1 FROM counted WHERE value < ?1) SELECT value FROM counted) AS person
+                WHERE series.title LIKE 'Crowded Shelf %'",
+                [PEOPLE_PER_CROWDED_SERIES],
+            )?;
+            Ok(())
+        })
+        .await
+        .unwrap();
+}
+
 async fn add_generated_library(database: &Database) {
     add_long_series(database).await;
     seed_library(database, &[SeriesSeed::named(LONG_SPELLING_SERIES)]).await;
@@ -443,6 +603,24 @@ async fn add_generated_library(database: &Database) {
                 SELECT book.id, 1 FROM book JOIN series ON series.local_id = book.series_local_id
                 WHERE series.added_at_ms % ?1 = 0",
                 [EVERY_HUNDREDTH_FINISHED],
+            )?;
+            transaction.execute(
+                "INSERT INTO book_state (book_id, position_page)
+                SELECT ranked.id, ?3 FROM (
+                    SELECT book.id, series.added_at_ms,
+                        row_number() OVER (
+                            PARTITION BY book.series_local_id ORDER BY book.reading_order_key
+                        ) AS position
+                    FROM book JOIN series ON series.local_id = book.series_local_id
+                ) AS ranked
+                WHERE ranked.position = ?2 AND ranked.added_at_ms % ?1 = 0
+                    AND ranked.added_at_ms % ?4 != 0",
+                [
+                    EVERY_TENTH_BEING_READ,
+                    BOOK_BEING_READ,
+                    PAGE_LEFT_ON,
+                    EVERY_HUNDREDTH_FINISHED,
+                ],
             )?;
             transaction.execute(
                 "INSERT INTO book_details (book_id, title)
@@ -492,6 +670,17 @@ async fn add_generated_library(database: &Database) {
                 WHERE series.added_at_ms = ?2",
                 (LONG_TAG, LONG_SERIES_ADDED_AT_MS),
             )?;
+            for tag in &PERSONAL_TAGS {
+                transaction.execute(
+                    "INSERT INTO label_tag (tag_id, name, norm_name) VALUES (?1, ?2, ?3)",
+                    (tag.id, tag.name, norm(tag.name)),
+                )?;
+                transaction.execute(
+                    "INSERT INTO series_label_tag (series_id, tag_id)
+                    SELECT series.id, ?1 FROM series WHERE series.added_at_ms % ?2 = 0",
+                    (tag.id, tag.held_by_one_series_in),
+                )?;
+            }
             Ok(())
         })
         .await
@@ -527,7 +716,11 @@ async fn page(
     };
     database
         .read(move |connection| match target {
-            Target::Series => search_page(connection, &search, &request).map(|page| page.next),
+            Target::Series => {
+                let page = search_page(connection, &search, &request)?;
+                search_findings(connection, Some(&search.text), &page.items)?;
+                Ok(page.next)
+            }
             Target::Chapters => {
                 search_chapters(connection, &search, &request).map(|page| page.next)
             }

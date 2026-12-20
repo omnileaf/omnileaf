@@ -36,7 +36,7 @@ test("speaks of gaps when the missing volumes fall in several places", () => {
   };
 
   expect(sectionNote("volumes", series)).toBe(
-    "Volumes 2, 5, and 6 aren’t in the folder. The gaps keep the others in place.",
+    "Volumes 2, 5 and 6 aren’t in the folder. The gaps keep the others in place.",
   );
 });
 
@@ -52,7 +52,7 @@ const UP_TO_A_DECIMAL: NotedSeries = {
 
 test("names the volumes missing below a decimal last volume", () => {
   expect(sectionNote("volumes", UP_TO_A_DECIMAL)).toBe(
-    "Volumes 2, 4, and 7–9 aren’t in the folder. The gaps keep the others in place.",
+    "Volumes 2, 4 and 7–9 aren’t in the folder. The gaps keep the others in place.",
   );
 });
 

@@ -17,6 +17,18 @@ test.each<[BadgeLook, string[]]>([
     "count",
     ["rounded-label-badge", "bg-accent", "font-medium", "text-on-accent"],
   ],
+  [
+    "android-count",
+    [
+      "rounded-full",
+      "bg-danger-fill",
+      "text-on-danger",
+      "font-medium",
+      "text-native-count-badge/native-count-badge",
+      "block-lg",
+      "min-inline-lg",
+    ],
+  ],
   ["condition", ["rounded-full", "bg-accent-soft", "text-detail"]],
   ["outline", ["rounded-label-badge", "border", "border-border"]],
   ["secondary", ["rounded-label-badge", "bg-chip", "text-on-chip"]],

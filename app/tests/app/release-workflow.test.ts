@@ -35,8 +35,13 @@ test("reads the iOS signing secrets only in gated steps and the check", () => {
   }
 });
 
-test("lists the iOS job among what the draft release waits for", () => {
-  expect(WORKFLOW).toMatch(/needs: \[version, desktop, android, ios\]/u);
+test("waits for release notes before TestFlight and for all builds before drafting", () => {
+  expect(WORKFLOW).toMatch(
+    / {2}ios:\n {4}name: .*\n {4}needs: \[version, notes\]/u,
+  );
+  expect(WORKFLOW).toMatch(
+    / {2}publish:\n {4}name: .*\n {4}needs: \[version, notes, desktop, android, ios\]/u,
+  );
 });
 
 test("names a step ungated when its if line lacks the secrets check", () => {

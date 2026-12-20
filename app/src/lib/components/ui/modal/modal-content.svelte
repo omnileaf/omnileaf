@@ -29,6 +29,7 @@
     phoneGround = "plain",
     phoneOverlayClass,
     wideOverlayClass,
+    holdsBackHistory,
     onDismiss,
     children,
     ...restProps
@@ -41,6 +42,7 @@
     phoneGround?: SheetGround;
     phoneOverlayClass?: string;
     wideOverlayClass?: string;
+    holdsBackHistory?: boolean | undefined;
     onDismiss: () => void;
     children: Snippet<[ModalView]>;
   } = $props();
@@ -53,6 +55,7 @@
     bind:ref
     class={phoneClass}
     overlayClass={phoneOverlayClass}
+    {holdsBackHistory}
     {...restProps}
   >
     {@render children("phone")}
@@ -77,6 +80,7 @@
     bind:ref
     class={wideClass}
     overlayClass={wideOverlayClass}
+    {holdsBackHistory}
     {...restProps}
   >
     {@render children("wide")}

@@ -1,6 +1,7 @@
 import type { Page } from "@playwright/test";
 
 import {
+  adding,
   boxOf,
   DEFAULT_BACKEND,
   EXPANDED_MIN_WIDTH,
@@ -49,14 +50,14 @@ for (const width of [MEDIUM_MIN_WIDTH, EXPANDED_MIN_WIDTH]) {
       viewport: { width, height: WINDOW_HEIGHT },
       backend: {
         ...DEFAULT_BACKEND,
-        addLibraryFolder: () => ({
+        addLibraryFolder: adding(() => ({
           name: SCANNED_FOLDER,
           series: 34,
           books: 342,
           unreadableBooks: 0,
           unsupportedBooks: 0,
           unreadableFolders: 2,
-        }),
+        })),
       },
     });
 

@@ -10,7 +10,6 @@ import androidx.core.graphics.drawable.IconCompat
 import app.tauri.annotation.Command
 import app.tauri.annotation.InvokeArg
 import app.tauri.annotation.TauriPlugin
-import app.tauri.plugin.Channel
 import app.tauri.plugin.Invoke
 import app.tauri.plugin.Plugin
 
@@ -40,11 +39,6 @@ class IconShortcut {
 @InvokeArg
 class ShownShortcuts {
     var shortcuts: Array<IconShortcut> = emptyArray()
-}
-
-@InvokeArg
-class Watching {
-    lateinit var channel: Channel
 }
 
 @TauriPlugin

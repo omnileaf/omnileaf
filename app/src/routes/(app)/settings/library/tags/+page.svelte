@@ -2,43 +2,91 @@
   import { Pencil, Search, Trash } from "@lucide/svelte";
   import { onMount } from "svelte";
 
-  import { ROW_SUBTITLE_TYPE } from "#lib/components/ui/item/looks.ts";
+  import {
+    ROW_SUBTITLE_TYPE,
+    ROW_TITLE_TYPE,
+  } from "#lib/components/ui/item/looks.ts";
   import { Button } from "#lib/components/ui/button/index.ts";
+  import { Icon } from "#lib/components/ui/icon/index.ts";
   import { Input } from "#lib/components/ui/input/index.ts";
   import { InputGroup } from "#lib/components/ui/input-group/index.ts";
   import { Tooltip } from "#lib/components/ui/tooltip/index.ts";
+  import { reportFailure } from "#lib/errors/report-failure.ts";
   import { commands, type LibraryTag } from "#lib/ipc/bindings.ts";
+  import { androidListLook } from "#lib/settings/android-list-look.svelte.ts";
   import { AndroidPhone } from "#lib/library/android-phone.svelte.ts";
   import { IosPhone } from "#lib/library/ios-phone.svelte.ts";
   import { listenForLibraryChanges } from "#lib/library/library-changes.ts";
+  import type { RenameFailure } from "#lib/library/rename-failure.ts";
   import RenameTagDialog from "#lib/library/RenameTagDialog.svelte";
+  import { type ShownTag, shownTags } from "#lib/library/shown-tag.ts";
   import SwipeActions from "#lib/library/SwipeActions.svelte";
   import { GROUP_PLATE } from "#lib/page/plates.ts";
   import { RowSwipe } from "#lib/series/row-swipe.svelte.ts";
+  import {
+    failureTitleOf,
+    MAY_LAPSE,
+    noticeFailure,
+    noticeFailureOf,
+  } from "#lib/notices/notice-failure.ts";
+  import { offerLibraryUndo } from "#lib/notices/offer-library-undo.ts";
   import { getNotices } from "#lib/notices/notices.ts";
+  import { retryableUndo } from "#lib/notices/retryable-undo.ts";
   import { m } from "#lib/paraglide/messages.js";
   import { getLocale } from "#lib/paraglide/runtime.js";
   import GroupedGround from "#lib/settings/GroupedGround.svelte";
   import SectionHeading from "#lib/settings/SectionHeading.svelte";
+  import { standInNumbers } from "#lib/screenshot-mode/stand-in-numbers.ts";
+  import { tagStandIn } from "#lib/screenshot-mode/stand-ins.ts";
+  import { offersNameEditing } from "#lib/screenshot-mode/name-editing.ts";
+  import { getScreenshotMode } from "#lib/screenshot-mode/screenshot-mode.svelte.ts";
 
   const ICON_SIZE = 16;
+  const PHONE_ICON_SIZE = 24;
   const ANDROID_NOTE = `pbs-sm pbe-sm text-muted ${ROW_SUBTITLE_TYPE}`;
+  const PHONE_NOTE = `mbs-sm pbs-xs pbe-sm text-muted ${ROW_SUBTITLE_TYPE}`;
+  const PHONE_ROW_BUTTON =
+    "native-target rounded-full text-muted block-native-button inline-native-button hover:bg-hover active:bg-pressed";
   const ROW_BUTTON =
     "transition-control block-touch-target inline-touch-target hover:bg-hover active:bg-pressed ios:rounded-ios-button desktop:rounded-shadcn-control desktop:block-compact-button desktop:inline-compact-button";
 
-  const android = new AndroidPhone();
+  const android = androidListLook();
+  const phone = new AndroidPhone();
+  const noteLook = $derived(
+    phone.isOn
+      ? PHONE_NOTE
+      : android.isOn
+        ? ANDROID_NOTE
+        : "text-footnote text-muted",
+  );
   const ios = new IosPhone();
   const swipe = new RowSwipe((side) => side === "towardStart");
   const notices = getNotices();
+  const screenshotMode = getScreenshotMode();
   const locale = getLocale();
   let tags = $state<readonly LibraryTag[]>([]);
   let found = $state("");
   let renaming = $state<string | undefined>();
+  let renameFailure = $state<RenameFailure | undefined>();
+  let isRenaming = false;
+  $effect(() => {
+    if (renaming === undefined) {
+      renameFailure = undefined;
+    }
+  });
+  const offersRenaming = $derived(offersNameEditing(screenshotMode.isOn));
+  $effect(() => {
+    if (!offersRenaming) {
+      renaming = undefined;
+    }
+  });
   const listId = $props.id();
 
+  const labelled = $derived(shownTags(tags, screenshotMode.isOn));
+  const renamed = $derived(labelled.find(({ name }) => name === renaming));
   const shown = $derived(
-    tags.filter((tag) =>
-      tag.name
+    labelled.filter((tag) =>
+      tag.label
         .toLocaleLowerCase(locale)
         .includes(found.trim().toLocaleLowerCase(locale)),
     ),
@@ -54,34 +102,78 @@
   }
 
   async function rename(tag: string, to: string): Promise<void> {
-    renaming = undefined;
-    const renamed = await commands.renameLibraryTag(tag, to);
-    if (renamed.status === "error") {
-      reportError(renamed.error);
+    if (isRenaming) {
+      return;
     }
-    await loadTags();
+    const shownTag = () => (screenshotMode.isOn ? tagStandIn(tag) : tag);
+    isRenaming = true;
+    renameFailure = undefined;
+    try {
+      const renamed = await commands.renameLibraryTagUndoable(tag, to);
+      if (renamed.status === "error") {
+        const said = failureTitleOf(
+          renamed.error,
+          await standInNumbers.composed(() =>
+            m.manage_tags_rename_failed({ tag: shownTag() }),
+          ),
+        );
+        if (said !== undefined && renaming === tag) {
+          renameFailure = { name: to, message: said };
+        } else if (said !== undefined) {
+          noticeFailure(notices, said, MAY_LAPSE);
+        }
+        return;
+      }
+      renaming = undefined;
+      if (renamed.data !== null) {
+        offerLibraryUndo(
+          notices,
+          await standInNumbers.composed(() =>
+            m.manage_tags_renamed({ tag: shownTag() }),
+          ),
+          renamed.data,
+          loadTags,
+        );
+      }
+      await loadTags();
+    } catch (error) {
+      reportFailure(error);
+    } finally {
+      isRenaming = false;
+    }
   }
 
-  async function remove(tag: string): Promise<void> {
+  async function remove({ name: tag }: ShownTag): Promise<void> {
+    const shownTag = () => (screenshotMode.isOn ? tagStandIn(tag) : tag);
     const removed = await commands.removeLibraryTag(tag);
     if (removed.status === "error") {
-      reportError(removed.error);
+      noticeFailureOf(
+        notices,
+        removed.error,
+        await standInNumbers.composed(() =>
+          m.manage_tags_delete_failed({ tag: shownTag() }),
+        ),
+        MAY_LAPSE,
+      );
       return;
     }
     tags = tags.filter((one) => one.name !== tag);
     notices.offerUndo({
-      title: m.manage_tags_deleted({ tag }),
-      undo: () => {
-        void commands
-          .labelSeries(removed.data, {
+      title: await standInNumbers.composed(() =>
+        m.manage_tags_deleted({ tag: shownTag() }),
+      ),
+      undo: retryableUndo(
+        notices,
+        () =>
+          commands.labelSeries(removed.data, {
             categoriesAdded: [],
             categoriesRemoved: [],
             categoriesCreated: [],
             tagsAdded: [tag],
             tagsRemoved: [],
-          })
-          .then(loadTags);
-      },
+          }),
+        loadTags,
+      ),
     });
   }
 
@@ -89,7 +181,7 @@
     void loadTags();
     return listenForLibraryChanges(() => {
       void loadTags();
-    }, reportError);
+    }, reportFailure);
   });
 </script>
 
@@ -100,7 +192,7 @@
   />
   <div
     class={[
-      "mbs-pane-gap flex flex-col android:max-medium:mbs-none",
+      "mbs-pane-gap flex flex-col android:mbs-none",
       android.isOn ? "gap-none" : "gap-sm",
     ]}
   >
@@ -109,7 +201,15 @@
         ? "gap-lg rounded-full bg-android-container-high ps-lg pe-lg text-muted block-native-row"
         : "gap-sm rounded-control border border-border bg-card px-md text-muted block-pointer-button focus-within:border-accent touch:block-touch-target"}
     >
-      <Search size={ICON_SIZE} aria-hidden="true" class="shrink-0" />
+      {#if phone.isOn}
+        <Icon
+          name="search"
+          size={PHONE_ICON_SIZE}
+          class="shrink-0 text-foreground"
+        />
+      {:else}
+        <Search size={ICON_SIZE} aria-hidden="true" class="shrink-0" />
+      {/if}
       <Input
         type="search"
         value={found}
@@ -122,11 +222,11 @@
       />
     </InputGroup>
     {#if tags.length === 0}
-      <p class={android.isOn ? ANDROID_NOTE : "text-footnote text-muted"}>
+      <p class={noteLook}>
         {m.manage_tags_none()}
       </p>
     {:else}
-      <p class={android.isOn ? ANDROID_NOTE : "text-footnote text-muted"}>
+      <p class={noteLook}>
         {m.manage_tags_intro({ count: tags.length })}
       </p>
       <ul
@@ -140,38 +240,45 @@
       >
         {#each shown as tag (tag.name)}
           {#if ios.isOn}
+            {@const removeTag = () => {
+              void remove(tag);
+            }}
             <li>
               <SwipeActions
                 {swipe}
                 key={tag.name}
                 actions={[
-                  {
-                    name: "rename",
-                    label: m.manage_tags_rename({ tag: tag.name }),
-                    words: m.manage_tags_rename_action(),
-                    isDestructive: false,
-                    act: () => {
-                      renaming = tag.name;
-                    },
-                  },
+                  ...(offersRenaming
+                    ? [
+                        {
+                          name: "rename",
+                          label: m.manage_tags_rename({ tag: tag.label }),
+                          words: m.manage_tags_rename_action(),
+                          isDestructive: false,
+                          act: () => {
+                            renaming = tag.name;
+                          },
+                        },
+                      ]
+                    : []),
                   {
                     name: "delete",
-                    label: m.manage_tags_delete({ tag: tag.name }),
+                    label: m.manage_tags_delete({ tag: tag.label }),
                     words: m.manage_tags_delete_action(),
                     isDestructive: true,
-                    act: () => {
-                      void remove(tag.name);
-                    },
+                    act: removeTag,
                   },
                 ]}
+                onFullSwipe={removeTag}
               >
                 <span
                   class="flex items-center gap-md ps-lg pe-lg min-block-native-row"
                 >
                   <span
                     class="flex-1 truncate text-native-row-title/native-row-title"
-                    >{tag.name}</span
                   >
+                    {tag.label}
+                  </span>
                   <span class="shrink-0 text-muted">
                     {m.library_series_count({ count: tag.seriesCount })}
                   </span>
@@ -183,7 +290,10 @@
               class={[
                 "flex items-center",
                 android.isOn
-                  ? "gap-sm py-sm ps-lg pe-sm min-block-native-row-two"
+                  ? [
+                      "gap-sm py-sm ps-lg min-block-native-row-two",
+                      phone.isOn ? "pe-xl" : "pe-sm",
+                    ]
                   : "gap-sm py-sm ps-list-row pe-sm",
               ]}
             >
@@ -196,9 +306,11 @@
                 <span
                   class={[
                     "truncate",
-                    android.isOn ? "text-body" : "font-medium",
-                  ]}>{tag.name}</span
+                    android.isOn ? ROW_TITLE_TYPE : "font-medium",
+                  ]}
                 >
+                  {tag.label}
+                </span>
                 <span
                   class={[
                     "text-muted",
@@ -208,33 +320,43 @@
                   {m.library_series_count({ count: tag.seriesCount })}
                 </span>
               </span>
-              <Tooltip label={m.manage_tags_rename({ tag: tag.name })}>
+              {#if offersRenaming}
+                <Tooltip label={m.manage_tags_rename({ tag: tag.label })}>
+                  {#snippet child({ props })}
+                    <Button
+                      {...props}
+                      look="icon"
+                      class={phone.isOn ? PHONE_ROW_BUTTON : ROW_BUTTON}
+                      aria-label={m.manage_tags_rename({ tag: tag.label })}
+                      onclick={() => {
+                        renaming = tag.name;
+                      }}
+                    >
+                      {#if phone.isOn}
+                        <Icon name="pencil" size={PHONE_ICON_SIZE} />
+                      {:else}
+                        <Pencil size={ICON_SIZE} aria-hidden="true" />
+                      {/if}
+                    </Button>
+                  {/snippet}
+                </Tooltip>
+              {/if}
+              <Tooltip label={m.manage_tags_delete({ tag: tag.label })}>
                 {#snippet child({ props })}
                   <Button
                     {...props}
                     look="icon"
-                    class={ROW_BUTTON}
-                    aria-label={m.manage_tags_rename({ tag: tag.name })}
+                    class={phone.isOn ? PHONE_ROW_BUTTON : ROW_BUTTON}
+                    aria-label={m.manage_tags_delete({ tag: tag.label })}
                     onclick={() => {
-                      renaming = tag.name;
+                      void remove(tag);
                     }}
                   >
-                    <Pencil size={ICON_SIZE} aria-hidden="true" />
-                  </Button>
-                {/snippet}
-              </Tooltip>
-              <Tooltip label={m.manage_tags_delete({ tag: tag.name })}>
-                {#snippet child({ props })}
-                  <Button
-                    {...props}
-                    look="icon"
-                    class={ROW_BUTTON}
-                    aria-label={m.manage_tags_delete({ tag: tag.name })}
-                    onclick={() => {
-                      void remove(tag.name);
-                    }}
-                  >
-                    <Trash size={ICON_SIZE} aria-hidden="true" />
+                    {#if phone.isOn}
+                      <Icon name="trash" size={PHONE_ICON_SIZE} />
+                    {:else}
+                      <Trash size={ICON_SIZE} aria-hidden="true" />
+                    {/if}
                   </Button>
                 {/snippet}
               </Tooltip>
@@ -245,7 +367,9 @@
     {/if}
   </div>
   <RenameTagDialog
-    tag={renaming}
+    usesStandIns={screenshotMode.isOn}
+    tag={renamed}
+    failure={renameFailure}
     onRename={(tag: string, to: string) => {
       void rename(tag, to);
     }}

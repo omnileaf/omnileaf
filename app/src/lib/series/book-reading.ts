@@ -53,3 +53,9 @@ export function bookSummary(
     ? m.series_book_read_pages({ pages })
     : m.series_book_unread_pages({ pages });
 }
+
+export function justReadWords(pages: SeriesBook["pageCount"]): string {
+  return pages === null
+    ? m.series_book_read_just_now()
+    : m.series_book_read_just_now_pages({ pages });
+}

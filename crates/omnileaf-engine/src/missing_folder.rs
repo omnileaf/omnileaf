@@ -3,7 +3,10 @@ use std::{
     path::{Component, MAIN_SEPARATOR_STR, Path, PathBuf},
 };
 
-use omnileaf_db::catalog::{LibraryRoot, RootLocator};
+use omnileaf_db::{
+    catalog::{LibraryRoot, RootLocator, hidden_series_count, root_looks_empty, root_share},
+    rusqlite::Connection,
+};
 use serde::Serialize;
 use specta::Type;
 use tokio::task::spawn_blocking;
@@ -26,7 +29,8 @@ const DRIVE_MOUNTS: [(&[&str], usize); 4] = [
 pub struct MissingFolder {
     pub folder: LibraryFolder,
     pub problem: FolderProblem,
-    pub hidden_series: u32,
+    /// Left out while 18+ series are, since any number of them could tell that a folder holds some.
+    pub hidden_series: Option<u32>,
     pub is_shown_anyway: bool,
 }
 
@@ -36,6 +40,7 @@ pub enum FolderProblem {
     Missing,
     DriveDisconnected,
     LostAccess,
+    LooksEmpty,
     NeedsSignIn { share: NetworkShare },
     NeedsMounting { share: NetworkShare },
     ShareUnreachable { share: NetworkShare },
@@ -51,31 +56,67 @@ impl From<UnreachableShare> for FolderProblem {
     }
 }
 
-impl MissingFolder {
-    pub(crate) fn of(root: LibraryRoot, problem: FolderProblem, hidden_series: u32) -> Self {
-        let is_shown_anyway = root.shows_while_missing;
-        Self {
-            folder: LibraryFolder::from(root),
+pub(crate) struct MissingRoot {
+    root: LibraryRoot,
+    hidden_series: Option<u32>,
+    remembered_share: Option<ShareAddress>,
+    looks_empty: bool,
+}
+
+impl MissingRoot {
+    pub(crate) fn read(
+        connection: &Connection,
+        root: LibraryRoot,
+        leaves_out_adult: bool,
+    ) -> Result<Self, omnileaf_db::Error> {
+        Ok(Self {
+            hidden_series: (!leaves_out_adult)
+                .then(|| hidden_series_count(connection, Some(root.id)))
+                .transpose()?,
+            remembered_share: root_share(connection, root.id)?.map(ShareAddress::new),
+            looks_empty: root_looks_empty(connection, root.id)?,
+            root,
+        })
+    }
+
+    pub(crate) async fn into_missing_folder(self, shares: &impl ShareLookup) -> MissingFolder {
+        let problem = problem_of(
+            &self.root.locator,
+            self.remembered_share,
+            shares,
+            self.looks_empty,
+        )
+        .await;
+        MissingFolder {
+            is_shown_anyway: self.root.shows_while_missing,
+            folder: LibraryFolder::from(self.root),
             problem,
-            hidden_series,
-            is_shown_anyway,
+            hidden_series: self.hidden_series,
         }
     }
 }
 
-pub(crate) async fn problem_of(
+async fn problem_of(
     locator: &RootLocator,
     remembered: Option<ShareAddress>,
     shares: &impl ShareLookup,
+    looks_empty: bool,
 ) -> FolderProblem {
     match locator {
-        RootLocator::AndroidTree(tree) => share_of_tree(tree)
-            .map_or(FolderProblem::LostAccess, |share| {
+        RootLocator::AndroidTree(tree) => {
+            if looks_empty {
+                return FolderProblem::LooksEmpty;
+            }
+            share_of_tree(tree).map_or(FolderProblem::LostAccess, |share| {
                 FolderProblem::ShareUnreachable { share }
-            }),
+            })
+        }
         RootLocator::Path(path) | RootLocator::AppleBookmark { path, .. } => {
             if let Some(unreachable) = unreachable_share_of(path, remembered, shares).await {
                 return FolderProblem::from(unreachable);
+            }
+            if looks_empty {
+                return FolderProblem::LooksEmpty;
             }
             let Some(drive) = drive_of(path) else {
                 return FolderProblem::Missing;
@@ -191,6 +232,7 @@ mod tests {
             &folder(),
             None,
             &UnreachableAt(ShareSignIn::System(address)),
+            false,
         )
         .await;
 
@@ -203,6 +245,7 @@ mod tests {
             &folder(),
             None,
             &UnreachableAt(ShareSignIn::MountedBySystem),
+            false,
         )
         .await;
 
@@ -210,15 +253,42 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn calls_a_folder_that_reads_empty_on_no_share_looking_empty() {
+        let problem = problem_of(&folder(), None, &NoShares, true).await;
+
+        assert_eq!(problem, FolderProblem::LooksEmpty);
+    }
+
+    #[tokio::test]
+    async fn keeps_a_share_problem_ahead_of_looking_empty() {
+        let problem = problem_of(
+            &folder(),
+            None,
+            &UnreachableAt(ShareSignIn::MountedBySystem),
+            true,
+        )
+        .await;
+
+        assert_eq!(problem, FolderProblem::NeedsMounting { share: nas_manga() });
+    }
+
+    #[tokio::test]
+    async fn calls_an_android_folder_that_reads_empty_looking_empty() {
+        let problem = problem_of(&tree("documents.test", "nas"), None, &NoShares, true).await;
+
+        assert_eq!(problem, FolderProblem::LooksEmpty);
+    }
+
+    #[tokio::test]
     async fn calls_a_folder_on_no_share_and_no_drive_missing() {
-        let problem = problem_of(&folder(), None, &NoShares).await;
+        let problem = problem_of(&folder(), None, &NoShares, false).await;
 
         assert_eq!(problem, FolderProblem::Missing);
     }
 
     #[tokio::test]
     async fn names_the_share_an_android_folder_from_another_provider_is_on() {
-        let problem = problem_of(&tree("documents.test", "nas"), None, &NoShares).await;
+        let problem = problem_of(&tree("documents.test", "nas"), None, &NoShares, false).await;
 
         assert_eq!(
             problem,
@@ -228,7 +298,7 @@ mod tests {
 
     #[tokio::test]
     async fn names_an_android_share_by_its_folder_when_its_provider_has_no_name() {
-        let problem = problem_of(&tree("documents.test", ""), None, &NoShares).await;
+        let problem = problem_of(&tree("documents.test", ""), None, &NoShares, false).await;
 
         assert_eq!(
             problem,
@@ -248,12 +318,14 @@ mod tests {
                 &tree("com.android.externalstorage.documents", ""),
                 None,
                 &NoShares,
+                false,
             )
             .await,
             problem_of(
                 &tree("com.android.providers.downloads.documents", ""),
                 None,
                 &NoShares,
+                false,
             )
             .await,
         ];

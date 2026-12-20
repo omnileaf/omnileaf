@@ -1,16 +1,14 @@
 <script lang="ts">
   import { ChevronLeft, ChevronRight, Play } from "@lucide/svelte";
-  import { onMount } from "svelte";
 
   import { resolve } from "$app/paths";
   import { Button } from "#lib/components/ui/button/index.ts";
   import { Card } from "#lib/components/ui/card/index.ts";
   import { Tooltip } from "#lib/components/ui/tooltip/index.ts";
-  import { historyList } from "#lib/history/history-list.svelte.ts";
   import SessionProgress from "#lib/history/SessionProgress.svelte";
   import type { HistoryEntry } from "#lib/ipc/bindings.ts";
+  import type { ContinueBooks } from "#lib/library/continue-books.ts";
   import { coverUrl } from "#lib/library/cover-url.ts";
-  import { listenForLibraryChanges } from "#lib/library/library-changes.ts";
   import ListCover from "#lib/library/ListCover.svelte";
   import {
     realLook,
@@ -25,11 +23,17 @@
   const PLAY_ICON_SIZE = 16;
   const EDGE_SLACK_PX = 1;
 
-  let { usesStandIns }: { usesStandIns: boolean } = $props();
+  let {
+    usesStandIns,
+    reading,
+  }: {
+    usesStandIns: boolean;
+    reading: ContinueBooks;
+  } = $props();
 
-  const books = historyList(() => ({ kind: "unfinished" }));
+  const books = $derived(reading.books);
   const headingId = $props.id();
-  let list: HTMLUListElement | undefined = $state();
+  let list: HTMLUListElement | null = $state(null);
   let isAtStart = $state(true);
   let isAtEnd = $state(true);
 
@@ -60,13 +64,14 @@
   function coverOf(entry: HistoryEntry): ShownCover {
     return (usesStandIns ? standInLook : realLook)({
       id: entry.series,
+      localNumber: entry.seriesNumber,
       title: entry.seriesTitle,
       cover: entry.cover,
     }).cover;
   }
 
   function noteEdges(): void {
-    if (list === undefined) {
+    if (list === null) {
       return;
     }
     const scrolled = Math.abs(list.scrollLeft);
@@ -75,7 +80,7 @@
   }
 
   function page(towardsEnd: boolean): void {
-    if (list === undefined) {
+    if (list === null) {
       return;
     }
     const readsRightToLeft = getComputedStyle(list).direction === "rtl";
@@ -87,13 +92,6 @@
     if (entries.length > 0) {
       noteEdges();
     }
-  });
-
-  onMount(() => {
-    void books.start();
-    return listenForLibraryChanges(() => {
-      void books.load();
-    }, reportError);
   });
 </script>
 

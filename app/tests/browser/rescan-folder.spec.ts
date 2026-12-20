@@ -5,11 +5,14 @@ import pseudo from "../../messages/en-XA.json" with { type: "json" };
 import { CommandFailure, type FakeBackend } from "./fake-backend.ts";
 import {
   accessibilityViolations,
+  boxOf,
   DEFAULT_BACKEND,
   expect,
+  rescanning,
   settle,
   sidewaysOverflow,
   test,
+  tokenColour,
 } from "./fixtures.ts";
 
 type WireFolder = Awaited<
@@ -124,15 +127,15 @@ test.describe("with a folder whose files changed", () => {
   test.use({
     backend: {
       ...FOLDERS_BACKEND,
-      rescanLibraryFolder: async (id, onProgress) => {
-        await onProgress.send({ stage: "finding", found: 0 });
-        await onProgress.send({ stage: "reading", scanned: 2, total: 2 });
+      rescanLibraryFolder: rescanning(async (id, report) => {
+        await report({ stage: "finding", found: 0 });
+        await report({ stage: "reading", scanned: 2, total: 2 });
         return {
           id,
           name: SAMPLE_COMICS.name,
           outcome: { kind: "rescanned", ...NO_CHANGES, added: 1, moved: 1 },
         };
-      },
+      }),
     },
   });
 
@@ -167,10 +170,10 @@ test.describe("while a folder is being rescanned", () => {
   test.use({
     backend: {
       ...FOLDERS_BACKEND,
-      rescanLibraryFolder: async (_, onProgress) => {
-        await onProgress.send({ stage: "reading", scanned: 3, total: 7 });
+      rescanLibraryFolder: rescanning(async (_, report) => {
+        await report({ stage: "reading", scanned: 3, total: 7 });
         return new Promise(() => undefined);
-      },
+      }),
     },
   });
 
@@ -240,11 +243,11 @@ test.describe("with a folder that isn't available", () => {
         folders: [HOME, { ...SAMPLE_COMICS, isAvailable: false }],
         next: null,
       }),
-      rescanLibraryFolder: (id) => ({
+      rescanLibraryFolder: rescanning((id) => ({
         id,
         name: SAMPLE_COMICS.name,
         outcome: { kind: "unreachable" },
-      }),
+      })),
     },
   });
 
@@ -257,7 +260,7 @@ test.describe("with a folder that isn't available", () => {
       page.getByRole("region", { name: "Folders" }).getByRole("listitem"),
     ).toHaveText(["Sample Comics Not available · /media/Sample Comics"]);
     await expect(rescanReport(page)).toHaveText(
-      "Sample Comics isn't available. Its books stay in your library until it's back.",
+      "Sample Comics isn’t available. Its books stay in your library until it’s back.",
     );
   });
 
@@ -267,7 +270,7 @@ test.describe("with a folder that isn't available", () => {
     }) => {
       await page.emulateMedia({ colorScheme });
       await rescanSampleComics(page);
-      await expect(rescanReport(page)).toContainText("isn't available");
+      await expect(rescanReport(page)).toContainText("isn’t available");
 
       const violations = await accessibilityViolations(page);
 
@@ -283,11 +286,11 @@ test.describe("with a folder found empty", () => {
     backend: {
       ...FOLDERS_BACKEND,
       libraryFolderBookCount: () => 3,
-      rescanLibraryFolder: (id) => ({
+      rescanLibraryFolder: rescanning((id) => ({
         id,
         name: SAMPLE_COMICS.name,
         outcome: { kind: "foundEmpty" },
-      }),
+      })),
       removeBooksOfEmptiedFolder: (id) => {
         calls.removed.push(id);
         return { kind: "removed", books: 3 };
@@ -303,7 +306,7 @@ test.describe("with a folder found empty", () => {
     await rescanSampleComics(page);
 
     const row = sampleComicsRow(page);
-    await expect(row.getByText("No books found")).toBeVisible();
+    await expect(row.getByText(/^Looks empty\b/)).toBeVisible();
     await expect(
       row
         .getByRole("status")
@@ -318,7 +321,7 @@ test.describe("with a folder found empty", () => {
     await rescanSampleComics(page);
 
     await expect(
-      sampleComicsRow(page).getByText("No books found · /media/Sample Comics"),
+      sampleComicsRow(page).getByText("Looks empty · /media/Sample Comics"),
     ).toBeVisible();
   });
 
@@ -464,11 +467,11 @@ test.describe("with a folder whose books couldn't be removed", () => {
     backend: {
       ...FOLDERS_BACKEND,
       libraryFolderBookCount: () => 3,
-      rescanLibraryFolder: (id) => ({
+      rescanLibraryFolder: rescanning((id) => ({
         id,
         name: SAMPLE_COMICS.name,
         outcome: { kind: "foundEmpty" },
-      }),
+      })),
       removeBooksOfEmptiedFolder: () => {
         throw new CommandFailure({
           code: "internal",
@@ -493,7 +496,7 @@ test.describe("with a folder whose books couldn't be removed", () => {
 
     const alert = sampleComicsRow(page).getByRole("alert");
     await expect(
-      alert.getByRole("heading", { name: "Couldn't remove the books" }),
+      alert.getByRole("heading", { name: "Couldn’t remove the books" }),
     ).toBeVisible();
     await expect(
       alert.getByRole("button", { name: "Rescan", exact: true }),
@@ -525,11 +528,11 @@ test.describe("a folder found empty, on a phone", { tag: "@native" }, () => {
     backend: {
       ...FOLDERS_BACKEND,
       libraryFolderBookCount: () => 3,
-      rescanLibraryFolder: (id) => ({
+      rescanLibraryFolder: rescanning((id) => ({
         id,
         name: SAMPLE_COMICS.name,
         outcome: { kind: "foundEmpty" },
-      }),
+      })),
       removeBooksOfEmptiedFolder: () => ({ kind: "removed", books: 3 }),
     },
   });
@@ -572,18 +575,41 @@ test.describe("a folder found empty, on a phone", { tag: "@native" }, () => {
     await expect(sampleComicsRow(page)).toBeFocused();
   });
 
-  test("warns under the folder's row on an Android phone", async ({
+  test("warns above the folders with a warning triangle on an Android phone", async ({
     page,
     platform,
   }) => {
-    test.skip(platform !== "android", "Android warns under the row");
+    test.skip(platform !== "android", "Android warns above the folders");
     await rescanSampleComics(page);
+    const warning = warningOf(page);
+    const folders = page.getByRole("heading", { name: "Folders" });
 
+    await expect(warning.locator('[data-icon="triangle-alert"]')).toBeVisible();
     await expect(
-      sampleComicsRow(page)
-        .getByRole("status")
-        .getByRole("heading", { name: "Sample Comics looks empty" }),
-    ).toBeVisible();
+      sampleComicsRow(page).getByRole("status").filter({
+        hasText: "looks empty",
+      }),
+    ).toHaveCount(0);
+    expect((await boxOf(warning)).y).toBeLessThan((await boxOf(folders)).y);
+  });
+
+  test("draws the emptied folder's row in the error colour on an Android phone, as its board does", async ({
+    page,
+    platform,
+  }) => {
+    test.skip(platform !== "android", "Android's emptied folder row");
+    await rescanSampleComics(page);
+    const row = sampleComicsRow(page);
+    const danger = await tokenColour(page, "--color-danger");
+
+    await expect(row.locator('[data-icon="folder"]')).toHaveCSS(
+      "color",
+      danger,
+    );
+    await expect(row.getByText("/media/Sample Comics")).toHaveCSS(
+      "color",
+      danger,
+    );
   });
 
   for (const colorScheme of ["light", "dark"] as const) {
@@ -592,9 +618,7 @@ test.describe("a folder found empty, on a phone", { tag: "@native" }, () => {
     }) => {
       await page.emulateMedia({ colorScheme });
       await rescanSampleComics(page);
-      await expect(
-        warningOf(page).getByRole("button", { name: "Remove its books" }),
-      ).toBeVisible();
+      await expect(warningOf(page).getByRole("button").first()).toBeVisible();
 
       const violations = await accessibilityViolations(page);
 

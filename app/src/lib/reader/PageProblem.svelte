@@ -1,0 +1,145 @@
+<script lang="ts">
+  import { ChevronRight, ImageOff, RefreshCw } from "@lucide/svelte";
+  import { untrack } from "svelte";
+  import type { Attachment } from "svelte/attachments";
+
+  import {
+    EmptyDescription,
+    EmptyMedia,
+    EmptyTitle,
+  } from "#lib/components/ui/empty/index.ts";
+  import { WindowWidth } from "#lib/page/breakpoints.ts";
+  import { currentPlatform } from "#lib/page/platform.ts";
+  import { m } from "#lib/paraglide/messages.js";
+
+  import { pageProblemLook } from "./page-problem-look.ts";
+  import { type PageSurface, SURFACE_THEMES } from "./page-surface.ts";
+  import PageLoading from "./PageLoading.svelte";
+  import ReaderIcon from "./ReaderIcon.svelte";
+
+  let {
+    failedPage,
+    retryingPage,
+    slowPage,
+    surface,
+    bookTitle,
+    onTryAgain,
+    onNextPage,
+    onFocusLeft,
+  }: {
+    failedPage: number | undefined;
+    retryingPage: number | undefined;
+    slowPage: number | undefined;
+    surface: PageSurface;
+    bookTitle: string;
+    onTryAgain: (page: number) => void;
+    onNextPage: () => void;
+    onFocusLeft: () => void;
+  } = $props();
+
+  const id = $props.id();
+  const isFailed = $derived(failedPage !== undefined);
+  const actionsPage = $derived(failedPage ?? retryingPage);
+  const isRetrying = $derived(!isFailed && retryingPage !== undefined);
+  const loadingPage = $derived(isRetrying ? retryingPage : slowPage);
+  let actions: HTMLElement | undefined;
+  let isFocusLeavingWithActions = false;
+
+  const holdsActions: Attachment<HTMLElement> = (element) => {
+    actions = element;
+    return () => {
+      actions = undefined;
+    };
+  };
+
+  $effect.pre(() => {
+    if (actionsPage === undefined) {
+      untrack(() => {
+        isFocusLeavingWithActions =
+          actions?.contains(document.activeElement) === true;
+      });
+    }
+  });
+
+  $effect(() => {
+    if (actionsPage === undefined && isFocusLeavingWithActions) {
+      isFocusLeavingWithActions = false;
+      untrack(onFocusLeft);
+    }
+  });
+  const width = new WindowWidth();
+  const look = $derived(pageProblemLook(currentPlatform(), width.current));
+</script>
+
+<svelte:element
+  this={actionsPage === undefined ? "div" : "section"}
+  aria-labelledby={isFailed ? `${id}-problem` : undefined}
+  data-theme={look.isOnSurface ? SURFACE_THEMES[surface] : undefined}
+  class="pointer-events-none absolute inset-none flex flex-col items-center justify-center gap-lg px-xl"
+>
+  <div role="status" class={look.words}>
+    {#if failedPage !== undefined}
+      <EmptyMedia class={look.media}>
+        <ReaderIcon
+          name="image-off"
+          fallback={ImageOff}
+          isKit={look.hasKitIcons}
+          size={look.iconSize}
+          kitSize={look.iconSize}
+        />
+      </EmptyMedia>
+      <EmptyTitle id="{id}-problem" class={look.title}>
+        {m.reader_page_failed()}
+      </EmptyTitle>
+      <EmptyDescription class="text-small">
+        {m.reader_page_failed_body({
+          page: failedPage + 1,
+          title: bookTitle,
+        })}
+      </EmptyDescription>
+    {:else if loadingPage !== undefined}
+      <PageLoading
+        label={m.reader_page_loading({ page: loadingPage + 1 })}
+        {surface}
+      />
+    {/if}
+  </div>
+  {#if actionsPage !== undefined}
+    {@const failed = actionsPage}
+    <div
+      {@attach holdsActions}
+      class="pointer-events-auto flex flex-wrap justify-center gap-sm"
+    >
+      <button
+        type="button"
+        aria-disabled={isRetrying ? "true" : undefined}
+        class={look.tryAgain}
+        onclick={() => {
+          if (!isRetrying) {
+            onTryAgain(failed);
+          }
+        }}
+      >
+        <ReaderIcon
+          name="refresh-cw"
+          fallback={RefreshCw}
+          isKit={look.hasKitIcons}
+          size={look.buttonIconSize}
+          kitSize={look.buttonIconSize}
+        />
+        {m.reader_try_again()}
+      </button>
+      <button type="button" class={look.nextPage} onclick={onNextPage}>
+        {m.reader_next_page()}
+        <ReaderIcon
+          name="chevron-right"
+          fallback={ChevronRight}
+          isKit={look.hasKitIcons}
+          size={look.buttonIconSize}
+          kitSize={look.buttonIconSize}
+          class="rtl:-scale-x-100"
+        />
+      </button>
+    </div>
+  {/if}
+</svelte:element>

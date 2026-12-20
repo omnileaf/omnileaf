@@ -8,7 +8,8 @@ export type SwipeOutcome =
 
 const REVEAL_PX = 48;
 const ACT_SHARE = 0.5;
-const DRAG_SLOP_PX = 10;
+const FARTHEST_ACT_SHARE = 0.85;
+const ROW_SWIPE_SLOP_PX = 10;
 
 export interface SwipeEnd {
   /** Pixels moved toward the row's inline end, negative toward its start. */
@@ -16,6 +17,7 @@ export interface SwipeEnd {
   readonly rowWidth: number;
   readonly openPx: number;
   readonly actPastOpenPx: number;
+  readonly closedActPx?: number;
 }
 
 export function swipeOutcome(
@@ -30,13 +32,25 @@ export function swipeOutcome(
   const halfRow = swiped.rowWidth * ACT_SHARE;
   const actAt =
     swiped.openPx === 0
-      ? halfRow
+      ? Math.max(
+          halfRow,
+          Math.min(
+            swiped.closedActPx ?? 0,
+            swiped.rowWidth * FARTHEST_ACT_SHARE,
+          ),
+        )
       : Math.max(halfRow, swiped.openPx + swiped.actPastOpenPx);
   return distance >= actAt ? { kind: "act", side } : { kind: "reveal", side };
 }
 
+export function crossesRowSwipeSlop(travel: number): boolean {
+  return travel > ROW_SWIPE_SLOP_PX;
+}
+
 export function isSidewaysDrag(across: number, down: number): boolean {
-  return Math.abs(across) > DRAG_SLOP_PX && Math.abs(across) > Math.abs(down);
+  return (
+    crossesRowSwipeSlop(Math.abs(across)) && Math.abs(across) > Math.abs(down)
+  );
 }
 
 export function travelToward(

@@ -1,11 +1,13 @@
 import type { NumberRange, SeriesBook } from "#lib/ipc/bindings.ts";
+import { joinedList } from "#lib/language/joined-list.ts";
 import { m } from "#lib/paraglide/messages.js";
 import { getLocale } from "#lib/paraglide/runtime.js";
 
-export type NumberedBook = Pick<
-  SeriesBook,
-  "kind" | "numbers" | "volume" | "title"
->;
+type KindAndNumbers = Pick<SeriesBook, "kind" | "numbers">;
+
+export type NamedBook = KindAndNumbers & Pick<SeriesBook, "title">;
+
+export type NumberedBook = NamedBook & Pick<SeriesBook, "volume">;
 
 export interface GapWords {
   readonly title: string;
@@ -33,17 +35,38 @@ function rangeWords(range: NumberRange, names: RangeNames): string {
     : names.many(range);
 }
 
-export function bookWords(book: NumberedBook): string {
-  if (book.numbers === null) {
-    return book.title;
+export type BookKindName = "volume" | "chapter" | "book";
+
+type BookName =
+  | { readonly kind: "volume" | "chapter"; readonly numbers: NumberRange }
+  | { readonly kind: "book" };
+
+function bookName({ kind, numbers }: KindAndNumbers): BookName {
+  if (numbers === null) {
+    return { kind: "book" };
   }
-  switch (book.kind) {
+  switch (kind) {
     case "volume":
-      return rangeWords(book.numbers, VOLUME_NAMES);
     case "chapter":
-      return rangeWords(book.numbers, CHAPTER_NAMES);
+      return { kind, numbers };
     case "special":
     case null:
+      return { kind: "book" };
+  }
+}
+
+export function bookKindName(book: KindAndNumbers): BookKindName {
+  return bookName(book).kind;
+}
+
+export function bookWords(book: NamedBook): string {
+  const name = bookName(book);
+  switch (name.kind) {
+    case "volume":
+      return rangeWords(name.numbers, VOLUME_NAMES);
+    case "chapter":
+      return rangeWords(name.numbers, CHAPTER_NAMES);
+    case "book":
       return book.title;
   }
 }
@@ -90,7 +113,5 @@ function runNumbers(
 
 export function missingVolumeNumbers(missing: readonly NumberRange[]): string {
   const numbers = new Intl.NumberFormat(getLocale());
-  return new Intl.ListFormat(getLocale(), { type: "conjunction" }).format(
-    missing.flatMap((run) => runNumbers(run, numbers)),
-  );
+  return joinedList(missing.flatMap((run) => runNumbers(run, numbers)));
 }

@@ -5,9 +5,11 @@
   import { cn } from "#lib/components/cn.ts";
   import { Button } from "#lib/components/ui/button/index.ts";
   import {
+    ACCENT_CONFIRM_FILL,
     type AlertAction,
     alertLook,
     type AlertTone,
+    type AndroidPhoneConfirmLook,
     CONTENT_DIALOG_PANEL,
     type ConfirmPhoneLook,
     type IosPhoneConfirmLook,
@@ -18,6 +20,7 @@
   import { DialogTitle } from "#lib/components/ui/dialog/index.ts";
   import AppIcon from "#lib/first-launch/AppIcon.svelte";
   import { ModalContent } from "#lib/components/ui/modal/index.ts";
+  import { marksActionRow } from "#lib/notices/toast-room.ts";
 
   import { IosPhone } from "#lib/library/ios-phone.svelte.ts";
 
@@ -31,8 +34,7 @@
   } as const satisfies Record<AlertTone, string>;
   const CONFIRM_FILLS = {
     danger: "",
-    accent:
-      "bg-accent text-on-accent hover:bg-accent-hover active:bg-accent-pressed",
+    accent: ACCENT_CONFIRM_FILL,
   } as const satisfies Record<AlertTone, string>;
 
   let {
@@ -46,8 +48,11 @@
     phoneLook = "sheet",
     iosPhoneLook,
     macLook,
+    androidPhoneLook,
     tone = "danger",
     isBusy = false,
+    holdsBackHistory,
+    onCloseAutoFocus = () => undefined,
     children,
   }: {
     isOpen: boolean;
@@ -60,8 +65,11 @@
     phoneLook?: ConfirmPhoneLook;
     iosPhoneLook?: IosPhoneConfirmLook | undefined;
     macLook?: MacConfirmLook | undefined;
+    androidPhoneLook?: AndroidPhoneConfirmLook | undefined;
     tone?: AlertTone;
     isBusy?: boolean;
+    holdsBackHistory?: boolean | undefined;
+    onCloseAutoFocus?: (event: Event) => void;
     children: Snippet;
   } = $props();
 
@@ -69,13 +77,14 @@
   const sheetLook = $derived(
     iosPhone.isOn && tone === "danger" ? iosPhoneLook : undefined,
   );
-  const isAlert = $derived(
-    opensAsAlert(currentPlatform(), phoneLook, sheetLook, macLook),
-  );
+  const looks = $derived({
+    iosPhone: sheetLook,
+    mac: macLook,
+    androidPhone: androidPhoneLook,
+  });
+  const isAlert = $derived(opensAsAlert(currentPlatform(), phoneLook, looks));
   const alert = $derived(
-    isAlert
-      ? alertLook(currentPlatform(), sheetLook, macLook)
-      : TODAYS_ALERT_LOOK,
+    isAlert ? alertLook(currentPlatform(), looks) : TODAYS_ALERT_LOOK,
   );
 
   const buttons: Record<AlertAction, HTMLButtonElement | null> = $state({
@@ -113,8 +122,10 @@
       : "gap-lg rounded-ss-confirm-sheet rounded-se-confirm-sheet px-sheet-inline pbe-page-bottom max-block-dialog-limit"}
     phoneOverlayClass={alert.scrim}
     wideOverlayClass={alert.scrim}
+    {holdsBackHistory}
     onDismiss={onCancel}
     onOpenAutoFocus={focusDefaultButton}
+    {onCloseAutoFocus}
   >
     <div class={cn("flex items-center gap-md", alert.header)}>
       {#if alert.showsAppIcon}
@@ -143,6 +154,7 @@
         {@render children()}
       </AlertDialog.Description>
       <div
+        {@attach marksActionRow}
         class={cn(
           "mbs-xs",
           isAlert

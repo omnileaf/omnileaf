@@ -5,6 +5,7 @@
     ToggleGroup,
     ToggleGroupItem,
   } from "#lib/components/ui/toggle-group/index.ts";
+  import { FILTER_SETTING_LABEL_TYPE } from "#lib/library/filter-sheet-look.ts";
   import SegmentedControl from "#lib/page/SegmentedControl.svelte";
 
   import type { SettingChoiceControl } from "./setting-choice-control.ts";
@@ -19,6 +20,8 @@
   let {
     label,
     hint,
+    note,
+    noteClass,
     choices,
     chosen,
     isStacked = false,
@@ -26,9 +29,12 @@
     control = "toggle",
     onChoose,
     children,
+    class: className,
   }: {
     label: string;
     hint?: string;
+    note?: string | undefined;
+    noteClass?: string;
     choices: readonly ChoiceOption<Choice>[];
     chosen: Choice;
     isStacked?: boolean;
@@ -36,9 +42,12 @@
     control?: SettingChoiceControl;
     onChoose: (choice: Choice) => void;
     children?: Snippet;
+    class?: string | undefined;
   } = $props();
 
   const id = $props.id();
+  const noteId = `${id}-note`;
+  const describedBy = $derived(note === undefined ? undefined : noteId);
   const isPills = $derived(control === "pills");
   const values = $derived(choices.map((choice) => choice.value));
   const labels = $derived(
@@ -48,6 +57,9 @@
         () => choice.phoneLabel ?? choice.label,
       ]),
     ) as Record<Choice, () => string>,
+  );
+  const labelType = $derived(
+    isPills ? FILTER_SETTING_LABEL_TYPE : "text-small font-medium",
   );
   const disabledValues = $derived(
     choices.filter((choice) => choice.disabled).map((choice) => choice.value),
@@ -64,13 +76,14 @@
     !isStacked &&
       !isPills &&
       "expanded:grid expanded:grid-cols-setting-grid expanded:items-center expanded:gap-x-md expanded:min-block-setting-grid-row",
+    className,
   ]}
 >
   {#if hint === undefined}
-    <p {id} class="text-small font-medium">{label}</p>
+    <p {id} class={labelType}>{label}</p>
   {:else}
     <div class="flex flex-col gap-2xs">
-      <p {id} class="text-small font-medium">{label}</p>
+      <p {id} class={labelType}>{label}</p>
       <p class="text-detail text-muted">{hint}</p>
     </div>
   {/if}
@@ -81,12 +94,14 @@
       {chosen}
       disabledOptions={disabledValues}
       labelledBy={id}
+      {describedBy}
       isFullWidth
       {onChoose}
     />
   {:else}
     <ToggleGroup
       aria-labelledby={id}
+      aria-describedby={describedBy}
       class={[
         hint === undefined && !isInline && "inline-full",
         isInline && "inline-setting-control",
@@ -132,4 +147,7 @@
     </ToggleGroup>
   {/if}
   {@render children?.()}
+  {#if note !== undefined}
+    <p id={noteId} class={noteClass}>{note}</p>
+  {/if}
 </div>

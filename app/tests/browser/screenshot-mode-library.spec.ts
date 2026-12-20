@@ -37,8 +37,11 @@ const SERIES: readonly WireSeries[] = [
   "16e4b7f0-c5a2-8d39-a8f1-2b9e6c3d0a75",
 ].map((id, index) => ({
   id,
+  localNumber: index + 1,
   title: `${REAL_TITLE} ${String(index + 1)}`,
   bookCount: index + 2,
+  volumeCount: 0,
+  chapterCount: 0,
   unreadCount: index + 1,
   cover: `thumb/v1/${id}/1/1`,
   language: null,

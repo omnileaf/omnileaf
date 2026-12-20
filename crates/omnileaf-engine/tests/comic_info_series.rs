@@ -65,7 +65,7 @@ impl ScannedComics {
     async fn rescan(&self) {
         self.scanned
             .library
-            .rescan_folder(self.scanned.id, |_| {})
+            .rescan_folder(self.scanned.id)
             .await
             .unwrap();
     }

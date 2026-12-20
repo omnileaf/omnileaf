@@ -3,12 +3,13 @@
 
   import { goto } from "$app/navigation";
   import { resolve } from "$app/paths";
+  import { reportFailure } from "#lib/errors/report-failure.ts";
   import { commands } from "#lib/ipc/bindings.ts";
   import { getNotices } from "#lib/notices/notices.ts";
   import { getScreenshotMode } from "#lib/screenshot-mode/screenshot-mode.svelte.ts";
   import { folderStandIn } from "#lib/screenshot-mode/stand-ins.ts";
 
-  import { droppedNotices, reportFileFailure } from "./drop-notices.ts";
+  import { droppedNotices, noticeDroppedFailure } from "./drop-notices.ts";
   import { dropTargetAt } from "./drop-target-at.ts";
   import { FileDrop } from "./file-drop.svelte.ts";
   import FileDropOverlay from "./FileDropOverlay.svelte";
@@ -52,8 +53,8 @@
         notices.show(notice);
       }
     },
-    onFailed: (error) => {
-      reportFileFailure(notices, error, reportError);
+    onFailed: (error, files) => {
+      noticeDroppedFailure(notices, error, files);
     },
   });
 
@@ -72,7 +73,7 @@
   onMount(() => {
     const stop = listenForWindowDrag((drag) => {
       void drop.handle(drag);
-    }, reportError);
+    }, reportFailure);
     for (const type of ALT_TRACKING_EVENTS) {
       window.addEventListener(type, followAlt as EventListener);
     }

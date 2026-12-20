@@ -13,6 +13,7 @@
 
   import LightSliders from "./LightSliders.svelte";
   import { quickSettingLook } from "./quick-setting.ts";
+  import { readerPopupLook } from "./reader-popup-look.ts";
   import { getReaderChrome } from "./reader-chrome.svelte.ts";
   import QuickSettingIcon from "./QuickSettingIcon.svelte";
   import type { ReaderLight } from "./reader-settings.svelte.ts";
@@ -33,6 +34,7 @@
   const chrome = getReaderChrome();
   const look = $derived(quickSettingLook(chrome.platform, chrome.width));
   const opensSheet = $derived(chrome.floats);
+  const popup = $derived(readerPopupLook(chrome.platform, chrome.width));
 
   function open(isNowOpen: boolean): void {
     isOpen = isNowOpen;
@@ -99,13 +101,15 @@
     <PopoverContent
       to="main"
       customAnchor={button}
+      sideOffset={popup.openerGap}
+      collisionPadding={popup.screenEdgeGap}
       aria-labelledby={titleId}
-      class="flex flex-col gap-md p-lg inline-reader-light"
+      class={popup.panel}
     >
-      <p id={titleId} class="text-small font-semibold">
+      <p id={titleId} class={popup.panelTitle}>
         {m.reader_light_title()}
       </p>
-      <LightSliders {light} {onChange} />
+      <LightSliders {light} layout={popup.sliders} {onChange} />
     </PopoverContent>
   </Popover.Root>
 {/if}

@@ -1,56 +1,93 @@
-import type { CreatorRole, SeriesCreator } from "#lib/ipc/bindings.ts";
+import type { SeriesCreator } from "#lib/ipc/bindings.ts";
 
-type Credited = Pick<SeriesCreator, "name" | "role">;
+import {
+  ROLE_WORD_ORDER,
+  type RoleWord,
+  roleWords,
+  type ShownRole,
+  shownRole,
+} from "./creator-role.ts";
 
 export type Credits =
   | {
       readonly kind: "by";
-      readonly names: readonly string[];
+      readonly creators: readonly SeriesCreator[];
       readonly more: number;
     }
   | {
       readonly kind: "roles";
-      readonly credits: readonly { role: CreatorRole; name: string }[];
+      readonly credits: readonly {
+        role: ShownRole;
+        creator: SeriesCreator;
+      }[];
       readonly more: number;
     };
 
 export interface RoleCredit {
-  readonly role: CreatorRole | null;
-  readonly names: readonly string[];
+  readonly role: ShownRole | null;
+  readonly creators: readonly SeriesCreator[];
+}
+
+export interface WordCredit {
+  readonly word: RoleWord | null;
+  readonly creators: readonly SeriesCreator[];
 }
 
 const NAMED_WITHOUT_ROLES = 2;
-const ROLE_ORDER: readonly (CreatorRole | null)[] = [
+const ROLE_ORDER: readonly (ShownRole | null)[] = [
   "storyAndArt",
   "story",
   "art",
   null,
 ];
 
-export function creatorsByRole(creators: readonly Credited[]): RoleCredit[] {
+export function creatorsByRole(
+  creators: readonly SeriesCreator[],
+): RoleCredit[] {
   return ROLE_ORDER.map((role) => ({
     role,
-    names: creators
-      .filter((creator) => creator.role === role)
-      .map((creator) => creator.name),
-  })).filter((credit) => credit.names.length > 0);
+    creators: creators.filter((creator) => shownRole(creator.roles) === role),
+  })).filter((credit) => credit.creators.length > 0);
 }
 
-export function creditsOf(creators: readonly Credited[]): Credits | undefined {
+export function creatorsByWord(
+  creators: readonly SeriesCreator[],
+): WordCredit[] {
+  const worded = creators.map((creator) => ({
+    creator,
+    words: roleWords(creator.roles),
+  }));
+  return [...ROLE_WORD_ORDER, null]
+    .map((word) => ({
+      word,
+      creators: worded
+        .filter(({ words }) =>
+          word === null ? words.length === 0 : words.includes(word),
+        )
+        .map(({ creator }) => creator),
+    }))
+    .filter((credit) => credit.creators.length > 0);
+}
+
+export function creditsOf(
+  creators: readonly SeriesCreator[],
+): Credits | undefined {
   if (creators.length === 0) {
     return undefined;
   }
   const byRole = creatorsByRole(creators);
-  const credits = byRole.flatMap(({ role, names: [name] }) =>
-    role === null || name === undefined ? [] : [{ role, name }],
+  const credits = byRole.flatMap(({ role, creators: [creator] }) =>
+    role === null || creator === undefined ? [] : [{ role, creator }],
   );
   const hasRoles = credits.length === byRole.length;
   const isOneRole = credits.length === 1 && credits[0]?.role === "storyAndArt";
   if (!hasRoles || isOneRole) {
-    const names = creators
-      .slice(0, NAMED_WITHOUT_ROLES)
-      .map((creator) => creator.name);
-    return { kind: "by", names, more: creators.length - names.length };
+    const shown = creators.slice(0, NAMED_WITHOUT_ROLES);
+    return {
+      kind: "by",
+      creators: shown,
+      more: creators.length - shown.length,
+    };
   }
   return { kind: "roles", credits, more: creators.length - credits.length };
 }

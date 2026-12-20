@@ -34,6 +34,12 @@ const PAGE_WITH_A_HIDDEN_DUPLICATE: Readonly<Record<string, unknown>> = {
   "GET /session/duplicates/element/shown/displayed": true,
   "GET /session/duplicates/element/hidden/text": "About",
   "GET /session/duplicates/element/shown/text": "About Version 1.2.3",
+  "GET /session/duplicates/element/shown/rect": {
+    x: 12,
+    y: 40,
+    width: 280,
+    height: 144,
+  },
 };
 
 function reply(response: ServerResponse, status: number, value: unknown) {
@@ -124,6 +130,59 @@ test("finds an element the page shows within the time given", async () => {
   const found = await session.findWithin(xpath("//a"), 50);
 
   expect(await found?.text()).toBe("About Version 1.2.3");
+});
+
+test("reads the size the page draws an element at", async () => {
+  const session = await Session.start(
+    await serverShowing(PAGE_WITH_A_HIDDEN_DUPLICATE),
+    {},
+  );
+  const element = await session.waitFor(xpath("//a"));
+
+  const size = await element.size();
+
+  expect(size).toEqual({ width: 280, height: 144 });
+});
+
+test("reads where the page draws an element", async () => {
+  const session = await Session.start(
+    await serverShowing(PAGE_WITH_A_HIDDEN_DUPLICATE),
+    {},
+  );
+  const element = await session.waitFor(xpath("//a"));
+
+  const rect = await element.rect();
+
+  expect(rect).toEqual({ x: 12, y: 40, width: 280, height: 144 });
+});
+
+test("sends pointer actions to the driver as given", async () => {
+  const bodies: unknown[] = [];
+  const server = await serve((route, response, body) => {
+    if (route === "POST /session") {
+      reply(response, 200, { sessionId: "pointer" });
+    } else if (route === "POST /session/pointer/actions") {
+      bodies.push(JSON.parse(body));
+      reply(response, 200, null);
+    } else {
+      reply(response, 404, { error: "unknown command", message: "" });
+    }
+  });
+  const session = await Session.start(server, {});
+  const pen = {
+    type: "pointer",
+    id: "pen",
+    parameters: { pointerType: "pen" },
+    actions: [
+      { type: "pointerMove", duration: 0, x: 10, y: 20 },
+      { type: "pointerDown", button: 0 },
+      { type: "pointerUp", button: 0 },
+    ],
+  } as const;
+
+  await session.perform([pen]);
+
+  expect(bodies).toEqual([{ actions: [pen] }]);
 });
 
 const SCRIPT_TIMED_OUT = {
@@ -328,10 +387,15 @@ test("passes over a match that is removed while it is checked", async () => {
   expect(await element.text()).toBe("About Version 1.2.3");
 });
 
+interface ReplacingServerOptions {
+  readonly requests?: string[];
+  readonly replacements?: readonly string[];
+}
+
 function serverReplacingItsElementOnce(
   staleRoute: string,
   answers: Readonly<Record<string, unknown>>,
-  requests: string[] = [],
+  { requests = [], replacements = ["new"] }: ReplacingServerOptions = {},
 ): Promise<URL> {
   let lookups = 0;
   return serve((route, response) => {
@@ -340,7 +404,12 @@ function serverReplacingItsElementOnce(
       reply(response, 200, { sessionId: "replaced" });
     } else if (route === "POST /session/replaced/elements") {
       lookups += 1;
-      reply(response, 200, [{ [ELEMENT_KEY]: lookups === 1 ? "old" : "new" }]);
+      const ids = lookups === 1 ? ["old"] : replacements;
+      reply(
+        response,
+        200,
+        ids.map((id) => ({ [ELEMENT_KEY]: id })),
+      );
     } else if (route.endsWith("/displayed")) {
       reply(response, 200, true);
     } else if (route === staleRoute) {
@@ -374,7 +443,7 @@ test("clicks the match that replaced one removed after it was found", async () =
     await serverReplacingItsElementOnce(
       "POST /session/replaced/element/old/click",
       { "POST /session/replaced/element/new/click": null },
-      requests,
+      { requests },
     ),
     {},
   );
@@ -383,6 +452,124 @@ test("clicks the match that replaced one removed after it was found", async () =
   await element.click();
 
   expect(requests).toContain("POST /session/replaced/element/new/click");
+});
+
+test("gives up a click on a match the page removed as it moved on", async () => {
+  const requests: string[] = [];
+  const session = await Session.start(
+    await serverReplacingItsElementOnce(
+      "POST /session/replaced/element/old/click",
+      {},
+      { requests, replacements: [] },
+    ),
+    {},
+  );
+  const element = await session.waitFor(xpath("//a"));
+
+  await element.clickUnlessStale();
+
+  expect(requests).toContain("POST /session/replaced/element/old/click");
+  expect(
+    requests.filter((route) => route === "POST /session/replaced/elements"),
+  ).toHaveLength(1);
+});
+
+test("reports a click the page refused for a reason other than removing the match", async () => {
+  const session = await Session.start(
+    await serverShowing(PAGE_WITH_A_HIDDEN_DUPLICATE, {
+      "POST /session/duplicates/element/shown/click":
+        "element not interactable",
+    }),
+    {},
+  );
+  const element = await session.waitFor(xpath("//a"));
+
+  const click = element.clickUnlessStale();
+
+  await expect(click).rejects.toThrow("element not interactable");
+});
+
+const COVERED =
+  'Element <a href="/read/1"> is not clickable at point (61, 453). Other element would receive the click: <div class="notice">...</div>';
+
+function serverCoveringItsLinkFor(
+  refusals: number,
+  clicks: { count: number },
+): Promise<URL> {
+  return serve((route, response) => {
+    if (route === "POST /session/duplicates/element/shown/click") {
+      clicks.count += 1;
+      if (clicks.count <= refusals) {
+        reply(response, 400, {
+          error: "element click intercepted",
+          message: COVERED,
+        });
+      } else {
+        reply(response, 200, null);
+      }
+    } else if (route in PAGE_WITH_A_HIDDEN_DUPLICATE) {
+      reply(response, 200, PAGE_WITH_A_HIDDEN_DUPLICATE[route]);
+    } else {
+      reply(response, 404, { error: "no such element", message: "" });
+    }
+  });
+}
+
+test("clicks again once a notice that covered the match has gone", async () => {
+  const clicks = { count: 0 };
+  const session = await Session.start(
+    await serverCoveringItsLinkFor(2, clicks),
+    {},
+  );
+  const element = await session.waitFor(xpath("//a"));
+
+  await element.click();
+
+  expect(clicks.count).toBe(3);
+});
+
+test("names what still covers the match when it never clears", async () => {
+  const clicks = { count: 0 };
+  const session = await Session.start(
+    await serverCoveringItsLinkFor(Number.POSITIVE_INFINITY, clicks),
+    {},
+  );
+  const element = await session.waitFor(xpath("//a"));
+
+  const click = element.click(300);
+
+  await expect(click).rejects.toThrow(
+    /^element click intercepted: .*Other element would receive the click: <div class="notice">\.\.\.<\/div>; still covered after 300 ms$/,
+  );
+  expect(clicks.count).toBeGreaterThan(1);
+});
+
+test("reports another refusal of a click at once", async () => {
+  const requests: string[] = [];
+  const session = await Session.start(
+    await serve((route, response) => {
+      requests.push(route);
+      if (route === "POST /session/duplicates/element/shown/click") {
+        reply(response, 400, {
+          error: "element not interactable",
+          message: "",
+        });
+      } else if (route in PAGE_WITH_A_HIDDEN_DUPLICATE) {
+        reply(response, 200, PAGE_WITH_A_HIDDEN_DUPLICATE[route]);
+      } else {
+        reply(response, 404, { error: "no such element", message: "" });
+      }
+    }),
+    {},
+  );
+  const element = await session.waitFor(xpath("//a"));
+
+  await expect(element.click()).rejects.toThrow("element not interactable");
+  expect(
+    requests.filter(
+      (route) => route === "POST /session/duplicates/element/shown/click",
+    ),
+  ).toHaveLength(1);
 });
 
 test("waits until a script run in the page says what it waits for holds", async () => {
@@ -547,8 +734,10 @@ test("comes back to the page's context through the older route when a native dri
   expect(switchedTo).toEqual([{ name: "NATIVE_APP" }, { name: "WEBVIEW_1" }]);
 });
 
-test("relaunches the app and goes on in the web view of the new launch, not the old one", async () => {
+test("relaunches the app the way it is given and goes on in the web view of the new launch, not the old one", async () => {
   const switchedTo: unknown[] = [];
+  const driverScripts: unknown[] = [];
+  let relaunches = 0;
   let contextsAsked = 0;
   const server = await serve((route, response, body) => {
     if (route === "POST /session") {
@@ -568,6 +757,7 @@ test("relaunches the app and goes on in the web view of the new launch, not the 
       switchedTo.push(JSON.parse(body));
       reply(response, 200, null);
     } else if (route === "POST /session/relaunch/execute/sync") {
+      driverScripts.push(JSON.parse(body));
       reply(response, 200, null);
     } else {
       reply(response, 404, { error: "no such element", message: "" });
@@ -575,8 +765,13 @@ test("relaunches the app and goes on in the web view of the new launch, not the 
   });
   const session = await Session.start(server, {});
 
-  await session.relaunchApp("app.example");
+  await session.relaunchApp(() => {
+    relaunches += 1;
+    return Promise.resolve();
+  });
 
+  expect(relaunches).toBe(1);
+  expect(driverScripts).toEqual([]);
   expect(switchedTo).toEqual([{ name: "WEBVIEW_2" }]);
 });
 

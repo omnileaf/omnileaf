@@ -9,6 +9,7 @@ import {
   sortedBy,
   readStateOf,
   toggledIn,
+  toggledTag,
   withInclusion,
   withoutFilters,
   withReadState,
@@ -222,9 +223,9 @@ test("adds a format, language or tag on choosing it, and takes it off on choosin
   expect(toggledIn(mangaAndBooks, "formats", "manga").filter.formats).toEqual([
     "book",
   ]);
-  expect(toggledIn(NEW_LIBRARY_LISTING, "tags", "Sea").filter.tags).toEqual([
-    "Sea",
-  ]);
+  expect(toggledTag(NEW_LIBRARY_LISTING, "Sea", undefined).filter.tags).toEqual(
+    ["Sea"],
+  );
 });
 
 test("sets 18+ and Bookmarked to any, only or hide", () => {
@@ -257,4 +258,40 @@ test("turns a smart filter on and off, counting each one on as a filter", () => 
   expect(quickReads.filter.smart).toEqual(["quickReads"]);
   expect(filtersOn(quickReads.filter)).toBe(1);
   expect(toggledIn(quickReads, "smart", "quickReads").filter.smart).toEqual([]);
+});
+
+test("counts and toggles spellings as a single saved filter", () => {
+  const aliases = { harbour: "Harbour", ｈａｒｂｏｕｒ: "Harbour" };
+  const listing = {
+    ...NEW_LIBRARY_LISTING,
+    filter: {
+      ...NEW_LIBRARY_LISTING.filter,
+      tags: ["harbour", "Sea", "ｈａｒｂｏｕｒ", "Harbour"],
+    },
+  };
+
+  expect(filtersOn(listing.filter, aliases)).toBe(2);
+  expect(toggledTag(listing, "Harbour", aliases).filter.tags).toEqual(["Sea"]);
+});
+
+const ONLY_ADULT_UNREAD: LibraryListing = {
+  ...NEWEST_UNREAD,
+  filter: { ...NEWEST_UNREAD.filter, adult: "only" },
+};
+
+test("counts no saved 18+ choice while 18+ series are left out", () => {
+  expect([
+    filtersOn(ONLY_ADULT_UNREAD.filter, undefined, { leavesOutAdult: true }),
+    filtersOn(ONLY_ADULT_UNREAD.filter, undefined, { leavesOutAdult: false }),
+  ]).toEqual([2, 3]);
+});
+
+test("keeps the saved 18+ choice on clearing the filters while 18+ series are left out", () => {
+  expect([
+    withoutFilters(ONLY_ADULT_UNREAD, { leavesOutAdult: true }).filter,
+    withoutFilters(ONLY_ADULT_UNREAD, { leavesOutAdult: false }).filter,
+  ]).toEqual([
+    { ...NEW_LIBRARY_LISTING.filter, adult: "only" },
+    NEW_LIBRARY_LISTING.filter,
+  ]);
 });

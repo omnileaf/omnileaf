@@ -13,7 +13,7 @@
   } as const;
 
   const AT_START = {
-    row: "flex items-center gap-md ps-lg pe-md pbs-sheet-gap",
+    row: "flex items-center gap-md ps-lg pe-md",
     heading: "flex flex-1 flex-col text-start min-inline-none",
     subtitle: "text-small",
     done: "plain",

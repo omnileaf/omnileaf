@@ -7,6 +7,7 @@
   import { Button } from "#lib/components/ui/button/index.ts";
   import { DialogTitle } from "#lib/components/ui/dialog/index.ts";
   import { DrawerContent } from "#lib/components/ui/drawer/index.ts";
+  import { sheetDragZone } from "#lib/components/ui/drawer/sheet.ts";
   import { EXPANDED_QUERY } from "#lib/page/breakpoints.ts";
   import { m } from "#lib/paraglide/messages.js";
 
@@ -100,11 +101,15 @@
   >
     <DrawerContent
       to="main"
+      movesWith="reader"
       backdrop={sheet.backdrop}
       onDismiss={onClose}
-      class="max-block-reader-sheet"
+      stops={sheet.stops?.[
+        reading.mode === "longStrip" ? "longStrip" : "paged"
+      ]}
+      class={[sheet.height, sheet.surface]}
     >
-      <div class={sheet.header}>
+      <div {...sheetDragZone} class={sheet.header}>
         {#if sheet.hasBadge}
           <span
             class="flex items-center justify-center rounded-shadcn-control bg-chip block-reader-dense inline-reader-dense"
@@ -126,7 +131,7 @@
           </Button>
         {/if}
       </div>
-      <div class={["overflow-y-auto pbs-md pbe-sheet-bottom", sheet.body]}>
+      <div class={["overflow-y-auto pbe-sheet-bottom", sheet.list, sheet.body]}>
         <ReadingSettingsContent
           {settings}
           {reading}

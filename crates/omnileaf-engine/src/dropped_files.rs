@@ -11,8 +11,7 @@ use tokio::task::spawn_blocking;
 
 use crate::{
     BookId, FileToRead, FileType, FolderId, FolderScan, Library, LibraryError, OpenFileError,
-    library_layout::folder_name,
-    scan::{find_books_in, saturating_u32},
+    library_layout::folder_name, saturating_u32::saturating_u32, scan::find_books_in,
 };
 
 /// What a drop would hold, read from the dragged paths alone.
@@ -202,7 +201,7 @@ impl Library {
         let mut scans = Vec::with_capacity(folders.len());
         let mut first_failure = None;
         for folder in folders {
-            match self.add_folder(folder, |_| {}).await {
+            match self.add_folder(folder).await {
                 Ok(scan) => scans.push(scan),
                 Err(error) => {
                     first_failure.get_or_insert(error);

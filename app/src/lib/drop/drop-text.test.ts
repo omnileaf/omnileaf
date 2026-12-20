@@ -48,8 +48,8 @@ test("groups the refused names by reason in one sentence each", () => {
   );
 
   expect(lines).toEqual([
-    "notes.pdf and readme.txt aren't comics or books Omnileaf reads.",
-    "Volume 6.cbr is a comic type this version can't read yet.",
+    "notes.pdf and readme.txt aren’t comics or books Omnileaf reads.",
+    "Volume 6.cbr is a comic type this version can’t read yet.",
   ]);
 });
 
@@ -68,7 +68,7 @@ test("shows the refused files under the names given for them", () => {
     () => "Folder 07",
   );
 
-  expect(lines).toEqual(["Folder 07 isn't a comic or book Omnileaf reads."]);
+  expect(lines).toEqual(["Folder 07 isn’t a comic or book Omnileaf reads."]);
 });
 
 test("counts the files that cannot be read among a mixed drop and says why", () => {
@@ -81,9 +81,9 @@ test("counts the files that cannot be read among a mixed drop and says why", () 
   );
 
   expect(lines).toEqual([
-    "2 files can't be read here",
-    "notes.pdf isn't a comic or book Omnileaf reads.",
-    "Volume 6.cbr is a comic type this version can't read yet.",
+    "2 files can’t be read here",
+    "notes.pdf isn’t a comic or book Omnileaf reads.",
+    "Volume 6.cbr is a comic type this version can’t read yet.",
   ]);
 });
 
@@ -94,8 +94,8 @@ test("counts one file that cannot be read in the singular", () => {
   );
 
   expect(lines).toEqual([
-    "1 file can't be read here",
-    "Folder 07 isn't a comic or book Omnileaf reads.",
+    "1 file can’t be read here",
+    "Folder 07 isn’t a comic or book Omnileaf reads.",
   ]);
 });
 

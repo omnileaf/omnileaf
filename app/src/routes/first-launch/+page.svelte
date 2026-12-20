@@ -1,13 +1,14 @@
 <script lang="ts">
+  import { leavingTheApp } from "#lib/page/own-excursions.ts";
   import { TriangleAlert } from "@lucide/svelte";
   import { onMount } from "svelte";
 
-  import { goto } from "$app/navigation";
   import { resolve } from "$app/paths";
   import { page } from "$app/state";
   import { getThemeSetting } from "#lib/appearance/theme.svelte.ts";
   import ChoicesStep from "#lib/first-launch/ChoicesStep.svelte";
   import { deviceKindOf } from "#lib/first-launch/device.ts";
+  import FolderGuideStep from "#lib/first-launch/FolderGuideStep.svelte";
   import FoundLibraryStep from "#lib/first-launch/FoundLibraryStep.svelte";
   import { FIRST_LAUNCH_ROUTE } from "#lib/first-launch/gate.ts";
   import HomeStep from "#lib/first-launch/HomeStep.svelte";
@@ -33,7 +34,7 @@
   } from "#lib/ipc/bindings.ts";
   import { NEW_ADULT_CONTENT } from "#lib/library/adult-content.ts";
   import { NEW_LIBRARY_LISTING } from "#lib/library/library-listing.ts";
-  import { addFolderWithProgress } from "#lib/library/add-folder.ts";
+  import { addFolderOnce } from "#lib/library/add-folder.ts";
   import { FolderAdding } from "#lib/library/folder-adding.svelte.ts";
   import { folderTitle } from "#lib/library/folder-title.ts";
   import {
@@ -42,19 +43,29 @@
   } from "#lib/library/home-arrival.ts";
   import { HomeFolderChange } from "#lib/library/home-folder-change.svelte.ts";
   import { LibraryFolders } from "#lib/library/library-folders.svelte.ts";
+  import {
+    CORE_FOLDER_SCANS,
+    followFolderScans,
+  } from "#lib/library/folder-scans.ts";
   import { readMovedHome } from "#lib/library/read-moved-home.ts";
-  import { rescanFolderWithProgress } from "#lib/library/rescan-folder.ts";
+  import { rescanFolderOnce } from "#lib/library/rescan-folder.ts";
   import { Rescans } from "#lib/library/rescans.svelte.ts";
   import { SECTION_ROUTE_IDS } from "#lib/navigation/sections.ts";
+  import { choiceNotKept } from "#lib/library/choice-failures.ts";
   import { getNotices } from "#lib/notices/notices.ts";
   import Toasts from "#lib/notices/Toasts.svelte";
+  import { getScreenshotMode } from "#lib/screenshot-mode/screenshot-mode.svelte.ts";
+  import { standInNumbers } from "#lib/screenshot-mode/stand-in-numbers.ts";
   import { m } from "#lib/paraglide/messages.js";
 
   import type { PageProps } from "./$types";
+  import { whatsNewSeenForApp } from "#lib/whats-new/whats-new-seen.ts";
+  import { navigateTo } from "#lib/navigation/navigate-to.ts";
 
   let { data }: PageProps = $props();
 
   const notices = getNotices();
+  const screenshotMode = getScreenshotMode();
   const theme = getThemeSetting();
 
   const device = $derived(deviceKindOf(data.appInfo.platform));
@@ -67,32 +78,32 @@
       ? "ready"
       : (resumingAt ?? page.state.firstLaunchStep ?? "welcome"),
   );
+  const showsFolderGuide = $derived(page.state.folderGuide === true);
+  const view = $derived(showsFolderGuide ? "folder-guide" : step);
 
   const folders = new LibraryFolders(
     commands.libraryFolders,
     commands.removeLibraryFolder,
-    commands.libraryFolderBookCount,
+    commands.libraryFolderVisibleBookCount,
   );
 
   const pickerQuestion = new PickerQuestion(
     () => data.appInfo.platform === "android",
   );
   const adding = new FolderAdding(
-    addFolderWithProgress,
+    addFolderOnce,
     () => notices,
-    () => {
-      void folders.load();
-    },
     () => pickerQuestion.ask(),
   );
 
   const rescans = new Rescans(
-    rescanFolderWithProgress,
+    rescanFolderOnce,
     commands.removeBooksOfEmptiedFolder,
+    () => folders.list,
   );
   const homeChange = new HomeFolderChange(
     {
-      choose: commands.chooseHomeFolder,
+      choose: leavingTheApp(commands.chooseHomeFolder),
       use: commands.useFoundLibrary,
       move: commands.moveHomeFolder,
     },
@@ -103,13 +114,20 @@
 
   let adultTreatment: AdultTreatment = $state("blur");
   let card: HTMLElement | undefined = $state();
-  let shownStep: FirstLaunchStep | undefined;
+  let shownView: typeof view | undefined;
 
   onMount(() => {
     if (resumingAt !== undefined) {
       void resumeAt(resumingAt);
     }
-    void folders.load().then(showHomeArrival);
+    const loaded = folders.load();
+    void loaded.then(showHomeArrival);
+    return followFolderScans(CORE_FOLDER_SCANS, [adding, rescans], {
+      ready: loaded,
+      onEnded: () => {
+        void folders.load();
+      },
+    });
   });
 
   function arrivalToTell(): HomeArrival | null {
@@ -121,24 +139,30 @@
     return isFreshLaunch && homeArrival === "moved" ? "home" : undefined;
   }
 
-  async function resumeAt(resumed: FirstLaunchStep): Promise<void> {
-    await goto(resolve(FIRST_LAUNCH_ROUTE), {
+  function pushFirstLaunchState(state: typeof page.state): Promise<void> {
+    return navigateTo(resolve(FIRST_LAUNCH_ROUTE), { shallow: true, state });
+  }
+
+  function replaceFirstLaunchState(state: typeof page.state): Promise<void> {
+    return navigateTo(resolve(FIRST_LAUNCH_ROUTE), {
       shallow: true,
       replace: true,
-      state: { firstLaunchStep: "welcome" },
+      state,
     });
-    await goto(resolve(FIRST_LAUNCH_ROUTE), {
-      shallow: true,
-      state: { firstLaunchStep: resumed },
-    });
+  }
+
+  async function resumeAt(resumed: FirstLaunchStep): Promise<void> {
+    await replaceFirstLaunchState({ firstLaunchStep: "welcome" });
+    await pushFirstLaunchState({ firstLaunchStep: resumed });
     resumingAt = undefined;
   }
 
-  function showHomeArrival(): void {
-    const notice = homeArrivalNotice(
-      homeArrival,
-      folders.list,
-      data.appInfo.platform,
+  async function showHomeArrival(): Promise<void> {
+    const notice = await standInNumbers.composed(() =>
+      homeArrivalNotice(homeArrival, folders.list, {
+        platform: data.appInfo.platform,
+        usesStandIns: screenshotMode.isOn,
+      }),
     );
     if (notice !== undefined) {
       notices.show(notice);
@@ -146,14 +170,12 @@
   }
 
   async function readMovedHomeBooks(moved: LibraryFolder["id"]): Promise<void> {
-    await readMovedHome(folders, rescans, moved);
-    if (rescans.status.kind === "failed") {
+    const unread = await readMovedHome(folders, rescans, moved);
+    if (unread !== undefined) {
       notices.show({
         tone: "warning",
         icon: TriangleAlert,
-        title: m.library_rescan_failed({
-          name: folderTitle(rescans.status.folder),
-        }),
+        title: m.library_rescan_failed({ name: folderTitle(unread) }),
       });
     }
   }
@@ -175,19 +197,20 @@
   }
 
   $effect(() => {
-    if (shownStep !== undefined && shownStep !== step) {
+    if (shownView !== undefined && shownView !== view) {
       card?.querySelector<HTMLHeadingElement>("h1")?.focus();
     }
-    shownStep = step;
+    shownView = view;
   });
+
+  async function showFolderGuide(): Promise<void> {
+    await pushFirstLaunchState({ firstLaunchStep: step, folderGuide: true });
+  }
 
   async function next(): Promise<void> {
     const after = stepAfter(step);
     if (after !== undefined) {
-      await goto(resolve(FIRST_LAUNCH_ROUTE), {
-        shallow: true,
-        state: { firstLaunchStep: after },
-      });
+      await pushFirstLaunchState({ firstLaunchStep: after });
     }
   }
 
@@ -212,20 +235,23 @@
       : [];
   }
 
-  async function keepAdultTreatment(): Promise<void> {
+  async function keepAdultTreatment(): Promise<boolean> {
     const current = await commands.libraryAdultContent();
     const kept = await commands.setLibraryAdultContent({
       ...(current.status === "ok" ? current.data : NEW_ADULT_CONTENT),
       treatment: adultTreatment,
     });
     if (kept.status === "error") {
-      reportError(kept.error);
+      choiceNotKept(notices, kept.error);
+      return false;
     }
+    return true;
   }
 
   async function leaveChoices(): Promise<void> {
-    await keepAdultTreatment();
-    await next();
+    if (await keepAdultTreatment()) {
+      await next();
+    }
   }
 
   function back(): void {
@@ -254,9 +280,14 @@
     if (result.status === "error") {
       return "failed";
     }
+    await whatsNewSeenForApp()
+      .recordFirstInstall(data.appInfo.version, commands.whatsNewNotice)
+      .catch((error: unknown) => {
+        reportError(error);
+      });
     isLeaving = true;
     await dropStepEntries();
-    await goto(resolve(SECTION_ROUTE_IDS.library), {
+    await navigateTo(resolve(SECTION_ROUTE_IDS.library), {
       replace: true,
       refreshAll: true,
     });
@@ -286,10 +317,13 @@
         isSetupPage ? "min-block-none" : "pbs-safe-top expanded:pbs-none",
       ]}
     >
-      {#if step === "welcome"}
+      {#if showsFolderGuide}
+        <FolderGuideStep onBack={back} />
+      {:else if step === "welcome"}
         <WelcomeStep {device} onNext={next} />
       {:else if step === "home" && foundLibrary !== null}
         <FoundLibraryStep
+          usesStandIns={screenshotMode.isOn}
           platform={data.appInfo.platform}
           folders={folders.list}
           found={foundLibrary}
@@ -304,6 +338,7 @@
         />
       {:else if step === "home"}
         <HomeStep
+          usesStandIns={screenshotMode.isOn}
           platform={data.appInfo.platform}
           folders={folders.list}
           scan={rescans.status}
@@ -323,6 +358,9 @@
           {notices}
           onBack={back}
           onNext={next}
+          onShowFolderGuide={() => {
+            void showFolderGuide();
+          }}
         />
       {:else if step === "choices"}
         <ChoicesStep

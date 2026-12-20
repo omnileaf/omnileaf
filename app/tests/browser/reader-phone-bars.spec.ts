@@ -5,6 +5,7 @@ import {
   boxOf,
   DEFAULT_BACKEND,
   expect,
+  framesPassed,
   LARGEST_TEXT_SCALE,
   setTextScale,
   settle,
@@ -12,6 +13,7 @@ import {
   test,
   tokenColour,
   viewportOf,
+  zoomTextLikeAndroid,
 } from "./fixtures.ts";
 import {
   BOOK_ID,
@@ -23,6 +25,7 @@ import {
   readerBackend,
   readerBook,
   servePages,
+  READER_MORE,
 } from "./reader-book.ts";
 
 const TABLET = { width: 820, height: 1180 };
@@ -30,6 +33,8 @@ const IOS_BAR_BUTTON_PX = 44;
 const ANDROID_TARGET_PX = 48;
 const ANDROID_BUTTON_PX = 40;
 const ANDROID_ICON_PX = 24;
+const BOOK_LINE_GAP_PX = 2;
+const NAME_FLOOR_REM = 1.5;
 const ANDROID_ROW_PX = 56;
 const ANDROID_SHEET_TITLE = { size: "22px", leading: "28px", weight: "400" };
 const READER_THEME = "dark";
@@ -37,8 +42,13 @@ const BACK_TO_LIBRARY = "Back to the library";
 const MORE_ROWS = ["Mark read", "Start over", "Show the file", BACK_TO_LIBRARY];
 const NO_BLUR = "none";
 const CLEAR = "rgba(0, 0, 0, 0)";
+const LONG_BOOK_PAGES = 120;
+const LAST_PAIR_END = LONG_BOOK_PAGES - 1;
 const BACK_TO_SERIES = `Back to ${BOOK_SERIES_TITLE}`;
 const FIRST_PAGE = `Page 1 of ${String(PAGE_COUNT)}`;
+const PAGE_ON_THE_LINE = new RegExp(
+  `^· (${FIRST_PAGE}|1 of ${String(PAGE_COUNT)})$`,
+);
 const LANDSCAPE_TABLET = { width: 1180, height: 820 };
 const TABLET_MENU_RULE_INSET = "-4px";
 const CAPSULE_INLINE_PADDING = "12px";
@@ -59,6 +69,8 @@ const GESTURE_BAR_PX = 24;
 const ANDROID_TOP_BAR_PX = 64;
 const ANDROID_BOTTOM_BAR_BLOCK_PX = 8;
 const SQUARE = "0px";
+const CENTRED_WITHIN_PX = 1;
+const EN_XA_LEFT_TO_RIGHT = "⟦Ļéƒţ ţö ŕíĝĥţ······⟧";
 const NO_BORDER = "0px";
 const NO_SHADOW = "none";
 
@@ -114,6 +126,15 @@ function quickSettings(page: Page): Locator {
   return page.getByRole("group", { name: "Quick settings" });
 }
 
+function textCentreOf(label: Locator): Promise<number> {
+  return label.evaluate((element) => {
+    const range = document.createRange();
+    range.selectNodeContents(element);
+    const box = range.getBoundingClientRect();
+    return box.left + box.width / 2;
+  });
+}
+
 function controlBars(page: Page): Locator {
   return page.locator("main > header, main > div:has(input[type=range])");
 }
@@ -129,6 +150,84 @@ async function openBookBeforeControlsHide(page: Page): Promise<void> {
   await openBook(page);
   const now = await page.evaluate(() => Date.now());
   await page.clock.pauseAt(now + CONTROLS_PAUSE_AHEAD_MS);
+}
+
+interface FadeFrames {
+  readonly fades: number;
+  readonly backgroundAnimations: readonly string[];
+  readonly fills: Readonly<Record<"start" | "middle" | "end", string[]>>;
+}
+
+function fadeFrames(page: Page): Promise<FadeFrames> {
+  return page.evaluate(() => {
+    const bars = [
+      document.querySelector("main > header > div"),
+      document.querySelector("main > div:has(input[type=range]) > div"),
+    ].filter((bar) => bar !== null);
+    const targetOf = (animation: Animation): Element | null =>
+      animation.effect instanceof KeyframeEffect
+        ? animation.effect.target
+        : null;
+    const running = document.getAnimations();
+    const fades = running.filter((animation) => {
+      const target = targetOf(animation);
+      return target !== null && bars.some((bar) => target.contains(bar));
+    });
+    const animatesBackground = (animation: Animation): boolean => {
+      if (animation instanceof CSSTransition) {
+        return animation.transitionProperty.startsWith("background");
+      }
+      return (
+        animation.effect instanceof KeyframeEffect &&
+        animation.effect
+          .getKeyframes()
+          .some((frame) =>
+            Object.keys(frame).some((key) => key.startsWith("background")),
+          )
+      );
+    };
+    const backgroundAnimationsNow = (): string[] =>
+      document
+        .getAnimations()
+        .filter((animation) => {
+          const target = targetOf(animation);
+          return (
+            target !== null &&
+            bars.some((bar) => bar === target || bar.contains(target)) &&
+            animatesBackground(animation)
+          );
+        })
+        .map((animation) => targetOf(animation)?.outerHTML.slice(0, 80) ?? "");
+    const fillsAt = (share: number): string[] => {
+      for (const fade of fades) {
+        fade.pause();
+        const { endTime = 0 } = fade.effect?.getComputedTiming() ?? {};
+        fade.currentTime = Math.min(
+          Number(endTime) * share,
+          Number(endTime) - 1,
+        );
+      }
+      return bars.map((bar) => getComputedStyle(bar).backgroundColor);
+    };
+    const start = fillsAt(0);
+    const middle = fillsAt(0.5);
+    const backgroundAnimations = backgroundAnimationsNow();
+    const end = fillsAt(1);
+    for (const fade of fades) {
+      fade.finish();
+    }
+    return {
+      fades: fades.length,
+      backgroundAnimations,
+      fills: { start, middle, end },
+    };
+  });
+}
+
+async function chooseSolidBars(page: Page): Promise<void> {
+  await page.addInitScript(() => {
+    localStorage.setItem("omnileaf.solidReaderBars", "on");
+  });
 }
 
 function spillsOf(within: Locator): Promise<string[]> {
@@ -242,8 +341,43 @@ test.describe("the reader's bars on a phone", { tag: "@native" }, () => {
       "data-icon",
       platform === "ios" ? "chevron-left" : "arrow-left",
     );
-    const side = platform === "ios" ? IOS_BAR_BUTTON_PX : ANDROID_TARGET_PX;
+    const side = platform === "ios" ? IOS_BAR_BUTTON_PX : ANDROID_BUTTON_PX;
     expect([box.width, box.height]).toEqual([side, side]);
+    if (platform === "android") {
+      expect(await targetOf(back)).toEqual({
+        width: ANDROID_TARGET_PX,
+        height: ANDROID_TARGET_PX,
+      });
+      const padding = (ANDROID_TARGET_PX - ANDROID_BUTTON_PX) / 2;
+      await page.touchscreen.tap(box.x - padding + 1, box.y + box.height / 2);
+      await expect(page).toHaveURL(new RegExp(`/series/${BOOK_SERIES_ID}$`));
+    }
+  });
+
+  test("sets Android's ▾ 2px after the book's name and 2px before its page, as Jump to a book's board does", async ({
+    page,
+    platform,
+  }) => {
+    if (platform !== "android") {
+      test.skip();
+      return;
+    }
+    await openBook(page);
+
+    const title = topBar(page).getByRole("button", { name: /Jump to a book/ });
+    const name = await boxOf(title.getByText(BOOK_TITLE, { exact: true }));
+    const chevron = await boxOf(title.locator('[data-icon="chevron-down"]'));
+    const pageText = title.getByText(PAGE_ON_THE_LINE);
+    const count = await boxOf(pageText);
+    const countStart = await pageText.evaluate((element) =>
+      Number.parseFloat(getComputedStyle(element).paddingInlineStart),
+    );
+
+    expect(chevron.x - (name.x + name.width)).toBeCloseTo(BOOK_LINE_GAP_PX, 1);
+    expect(count.x + countStart - (chevron.x + chevron.width)).toBeCloseTo(
+      BOOK_LINE_GAP_PX,
+      1,
+    );
   });
 
   test("floats the iPhone's title between the back circle and one glass capsule of actions", async ({
@@ -263,7 +397,11 @@ test.describe("the reader's bars on a phone", { tag: "@native" }, () => {
     await expect(title).toContainText(BOOK_TITLE);
     await expect(title).toContainText(`· ${FIRST_PAGE}`);
     await expect(actions.getByRole("button")).toHaveCount(3);
-    for (const name of ["Bookmark this page", "Reading settings", "More"]) {
+    for (const name of [
+      "Bookmark this page",
+      "Reading settings",
+      READER_MORE,
+    ]) {
       await expect(
         actions.getByRole("button", { name, exact: true }),
       ).toBeVisible();
@@ -397,7 +535,7 @@ test.describe("the reader's bars on a phone", { tag: "@native" }, () => {
     );
   });
 
-  test("words the iPhone's title and its page from whole messages in a longer language", async ({
+  test("words the iPhone's title from whole messages in a longer language, its page as the line draws it", async ({
     page,
     platform,
   }) => {
@@ -412,10 +550,15 @@ test.describe("the reader's bars on a phone", { tag: "@native" }, () => {
 
     const title = topBar(page).locator("button[aria-keyshortcuts=G]:visible");
 
-    await expect(title).toHaveAccessibleName(
-      new RegExp(`^⟦${BOOK_SERIES_TITLE} ${BOOK_TITLE} [^⟦⟧]*⟧$`),
-    );
-    await expect(title.getByText(/^⟦·/)).toBeVisible();
+    const pageText = title.getByText(/^⟦·/);
+    await expect(pageText).toBeVisible();
+    const drawn = (await pageText.textContent())?.trim() ?? "";
+    const named = (await title.getAttribute("aria-label")) ?? "";
+
+    expect(
+      named.startsWith(`⟦${BOOK_SERIES_TITLE} ${BOOK_TITLE} ${drawn}, `),
+    ).toBe(true);
+    expect(named.endsWith("⟧")).toBe(true);
   });
 
   test("draws no plate behind the phone's Reading settings while its sheet is open", async ({
@@ -472,7 +615,9 @@ test.describe("the reader's bars on a phone", { tag: "@native" }, () => {
     }
     await openBook(page);
 
-    await readerActions(page).getByRole("button", { name: "More" }).click();
+    await readerActions(page)
+      .getByRole("button", { name: READER_MORE })
+      .click();
 
     const menu = page.getByRole("menu");
     const actions = menu.getByRole("group", {
@@ -555,7 +700,7 @@ test.describe("the reader's bars on a phone", { tag: "@native" }, () => {
     expect(spilling).toEqual([]);
   });
 
-  test("draws Android's bar actions as plain icons in the muted ink with a 48 dp target", async ({
+  test("draws Android's bar actions as plain icons in the main ink with a 48 dp target", async ({
     page,
     platform,
   }) => {
@@ -564,9 +709,13 @@ test.describe("the reader's bars on a phone", { tag: "@native" }, () => {
       return;
     }
     await openBook(page);
-    const muted = await tokenColour(page, "--secondary-text", READER_THEME);
+    const main = await tokenColour(page, "--foreground", READER_THEME);
 
-    for (const name of ["Bookmark this page", "Reading settings", "More"]) {
+    for (const name of [
+      "Bookmark this page",
+      "Reading settings",
+      READER_MORE,
+    ]) {
       const action = topBar(page).getByRole("button", { name, exact: true });
       const box = await boxOf(action);
       const icon = await boxOf(action.locator("[data-icon]"));
@@ -583,8 +732,31 @@ test.describe("the reader's bars on a phone", { tag: "@native" }, () => {
         ANDROID_ICON_PX,
         ANDROID_ICON_PX,
       ]);
-      await expect(action).toHaveCSS("color", muted);
+      await expect(action).toHaveCSS("color", main);
       await expect(action).toHaveCSS("background-color", CLEAR);
+    }
+  });
+
+  test("draws Android's bar actions in the muted ink once Solid bars is on", async ({
+    page,
+    platform,
+  }) => {
+    if (platform !== "android") {
+      test.skip();
+      return;
+    }
+    await chooseSolidBars(page);
+    await openBook(page);
+    const muted = await tokenColour(page, "--secondary-text", READER_THEME);
+
+    for (const name of [
+      "Bookmark this page",
+      "Reading settings",
+      READER_MORE,
+    ]) {
+      await expect(
+        topBar(page).getByRole("button", { name, exact: true }),
+      ).toHaveCSS("color", muted);
     }
   });
 
@@ -609,6 +781,73 @@ test.describe("the reader's bars on a phone", { tag: "@native" }, () => {
 
     await expect(bookmark).toHaveCSS("background-image", NO_TINT);
     await page.mouse.up();
+  });
+
+  test("keeps the top bar's buttons as they are while the first page draws on a phone", async ({
+    page,
+  }) => {
+    await page.addInitScript(() => {
+      const seen = { first: null as Element | null };
+      Object.assign(window, { firstBack: seen });
+      new MutationObserver((_changes, observer) => {
+        seen.first = document.querySelector("main > header a[href]");
+        if (seen.first !== null) {
+          observer.disconnect();
+        }
+      }).observe(document, { childList: true, subtree: true });
+    });
+    await openBook(page);
+
+    await expect(
+      page.getByRole("img", { name: "Page 1", exact: true }),
+    ).toBeVisible();
+    await framesPassed(page);
+
+    const isFirstKept = await page.evaluate(
+      () =>
+        (window as { firstBack?: { first: Element | null } }).firstBack?.first
+          ?.isConnected,
+    );
+    expect(isFirstKept).toBe(true);
+  });
+
+  test("goes back on a tap of the way back that began before the first page was drawn", async ({
+    page,
+    platform,
+  }) => {
+    if (platform !== "android") {
+      test.skip();
+      return;
+    }
+    await page.addInitScript(() => {
+      localStorage.setItem("omnileaf.longPress", "long");
+    });
+    let letPagesThrough = (): void => undefined;
+    const pagesHeld = new Promise<void>((resolve) => {
+      letPagesThrough = resolve;
+    });
+    await servePages(page, () => pagesHeld);
+    await page.goto(`/read/${BOOK_ID}`);
+    const box = await boxOf(
+      topBar(page).getByRole("link", { name: BACK_TO_SERIES }),
+    );
+    const session = await page.context().newCDPSession(page);
+    await session.send("Input.dispatchTouchEvent", {
+      type: "touchStart",
+      touchPoints: [{ x: box.x + box.width / 2, y: box.y + box.height / 2 }],
+    });
+
+    letPagesThrough();
+    await expect(
+      page.getByRole("img", { name: "Page 1", exact: true }),
+    ).toBeVisible();
+    await framesPassed(page);
+    await session.send("Input.dispatchTouchEvent", {
+      type: "touchEnd",
+      touchPoints: [],
+    });
+
+    await expect(page).toHaveURL(new RegExp(`/series/${BOOK_SERIES_ID}$`));
   });
 
   test("names Android's coming-soon bar action in a tooltip once a finger is held on it", async ({
@@ -648,7 +887,63 @@ test.describe("the reader's bars on a phone", { tag: "@native" }, () => {
     await expect(next).not.toHaveCSS("background-image", NO_TINT);
   });
 
-  test("runs Android's bars edge to edge on the container colour, past the status and gesture bars, as the boards draw them", async ({
+  for (const choice of ["Left to right", "Right to left"] as const) {
+    test(`centres Android's direction label under its icon once ${choice} is chosen`, async ({
+      page,
+      platform,
+    }) => {
+      if (platform !== "android") {
+        test.skip();
+        return;
+      }
+      await openBook(page);
+      const direction = quickSettings(page).getByRole("button", {
+        name: /to (left|right)/,
+      });
+
+      await direction.click();
+      await page
+        .getByRole("menuitemradio", { name: choice, exact: true })
+        .click();
+
+      const icon = await boxOf(direction.locator("[data-icon]"));
+      const label = direction
+        .getByText(choice, { exact: true })
+        .filter({ visible: true });
+      await expect
+        .poll(async () =>
+          Math.abs((await textCentreOf(label)) - (icon.x + icon.width / 2)),
+        )
+        .toBeLessThanOrEqual(CENTRED_WITHIN_PX);
+    });
+  }
+
+  test("keeps Android's quick settings strip the same height once a fixed direction drops the AUTO mark, at the largest text in a longer language", async ({
+    page,
+    platform,
+  }) => {
+    if (platform !== "android") {
+      test.skip();
+      return;
+    }
+    await page.addInitScript(() => {
+      window.localStorage.setItem("omnileaf.language", "en-XA");
+    });
+    await setTextScale(page, LARGEST_TEXT_SCALE);
+    await openBook(page);
+    const strip = page.getByRole("group", { name: /Ǫûíçķ šéţţíñĝš/ });
+    const automaticHeight = (await boxOf(strip)).height;
+
+    await strip.getByRole("button", { name: EN_XA_LEFT_TO_RIGHT }).click();
+    await page
+      .getByRole("menuitemradio", { name: EN_XA_LEFT_TO_RIGHT, exact: true })
+      .click();
+
+    await expect(page.getByRole("menu")).toBeHidden();
+    expect((await boxOf(strip)).height).toBe(automaticHeight);
+  });
+
+  test("runs Android's bars edge to edge, see-through, past the status and gesture bars, as the boards draw them", async ({
     page,
     platform,
   }) => {
@@ -661,7 +956,7 @@ test.describe("the reader's bars on a phone", { tag: "@native" }, () => {
     const { width, height } = viewportOf(page);
     const container = await tokenColour(
       page,
-      "--native-color-top-bar-scrolled",
+      "--native-color-reader-bar-fill",
       READER_THEME,
     );
 
@@ -695,6 +990,59 @@ test.describe("the reader's bars on a phone", { tag: "@native" }, () => {
     }
   });
 
+  test("fills Android's bars with the container colour once Solid bars is on", async ({
+    page,
+    platform,
+  }) => {
+    if (platform !== "android") {
+      test.skip();
+      return;
+    }
+    await chooseSolidBars(page);
+    await openBook(page);
+    const container = await tokenColour(
+      page,
+      "--native-color-top-bar-scrolled",
+      READER_THEME,
+    );
+
+    for (const bar of [topBar(page).locator("> div"), bottomBar(page)]) {
+      await expect(bar).toHaveCSS("background-color", container);
+    }
+  });
+
+  test("keeps Android's see-through fill at the start, middle and end of the bars' fade out and back in, with nothing animating their background", async ({
+    page,
+    platform,
+  }) => {
+    if (platform !== "android") {
+      test.skip();
+      return;
+    }
+    await openBookBeforeControlsHide(page);
+    const fill = await tokenColour(
+      page,
+      "--native-color-reader-bar-fill",
+      READER_THEME,
+    );
+
+    await page.getByRole("button", { name: "Hide the controls" }).click();
+    const hiding = await fadeFrames(page);
+    await expectControlsHidden(page);
+    await page.getByRole("button", { name: "Show the controls" }).click();
+    const showing = await fadeFrames(page);
+
+    for (const fade of [hiding, showing]) {
+      expect(fade.fades).toBeGreaterThan(0);
+      expect(fade.backgroundAnimations).toEqual([]);
+      expect(fade.fills).toEqual({
+        start: [fill, fill],
+        middle: [fill, fill],
+        end: [fill, fill],
+      });
+    }
+  });
+
   test("opens Android's More as a sheet of 56 dp rows under the book, its series and page", async ({
     page,
     platform,
@@ -705,7 +1053,7 @@ test.describe("the reader's bars on a phone", { tag: "@native" }, () => {
     }
     await openBook(page);
 
-    await topBar(page).getByRole("button", { name: "More" }).click();
+    await topBar(page).getByRole("button", { name: READER_MORE }).click();
     const sheet = page.getByRole("dialog", { name: BOOK_TITLE });
     await settle(sheet);
 
@@ -715,12 +1063,7 @@ test.describe("the reader's bars on a phone", { tag: "@native" }, () => {
     await expect(heading).toHaveCSS("line-height", ANDROID_SHEET_TITLE.leading);
     await expect(heading).toHaveCSS("font-weight", ANDROID_SHEET_TITLE.weight);
     for (const name of MORE_ROWS) {
-      const row = sheet.getByRole(
-        name === BACK_TO_LIBRARY ? "link" : "button",
-        {
-          name,
-        },
-      );
+      const row = sheet.getByRole("menuitem", { name });
       expect((await boxOf(row)).height).toBe(ANDROID_ROW_PX);
     }
     const rule = sheet.getByRole("separator");
@@ -742,7 +1085,7 @@ test.describe("the reader's bars on a phone", { tag: "@native" }, () => {
       }
       await page.emulateMedia({ colorScheme });
       await openBook(page);
-      await topBar(page).getByRole("button", { name: "More" }).click();
+      await topBar(page).getByRole("button", { name: READER_MORE }).click();
       await settle(page.getByRole("dialog", { name: BOOK_TITLE }));
 
       expect(await accessibilityViolations(page)).toEqual([]);
@@ -758,11 +1101,11 @@ test.describe("the reader's bars on a phone", { tag: "@native" }, () => {
       return;
     }
     await openBook(page);
-    await topBar(page).getByRole("button", { name: "More" }).click();
+    await topBar(page).getByRole("button", { name: READER_MORE }).click();
     const sheet = page.getByRole("dialog", { name: BOOK_TITLE });
     await settle(sheet);
 
-    await sheet.getByRole("button", { name: "Show the file" }).click();
+    await sheet.getByRole("menuitem", { name: "Show the file" }).click();
 
     await expect.poll(() => shownInFolder).toEqual([BOOK_ID]);
     await expect(sheet).toHaveCount(0);
@@ -826,7 +1169,7 @@ test.describe("the reader's bars on a phone", { tag: "@native" }, () => {
 
     const overlaps = await overlappingTargets([
       topBar(page).getByRole("link", { name: BACK_TO_SERIES }),
-      ...["Bookmark this page", "Reading settings", "More"].map((name) =>
+      ...["Bookmark this page", "Reading settings", READER_MORE].map((name) =>
         topBar(page).getByRole("button", { name, exact: true }),
       ),
     ]);
@@ -843,7 +1186,7 @@ test.describe("the reader's bars on a phone", { tag: "@native" }, () => {
       return;
     }
     await openBookBeforeControlsHide(page);
-    const more = topBar(page).getByRole("button", { name: "More" });
+    const more = topBar(page).getByRole("button", { name: READER_MORE });
     await more.click();
     const sheet = page.getByRole("dialog", { name: BOOK_TITLE });
     await expect(sheet).toBeVisible();
@@ -877,7 +1220,7 @@ test.describe("the reader's bars on a phone", { tag: "@native" }, () => {
       return;
     }
     await openBookBeforeControlsHide(page);
-    await topBar(page).getByRole("button", { name: "More" }).click();
+    await topBar(page).getByRole("button", { name: READER_MORE }).click();
     const sheet = page.getByRole("dialog", { name: BOOK_TITLE });
     await expect(sheet).toBeVisible();
 
@@ -914,7 +1257,7 @@ test.describe("the reader's bars on a phone", { tag: "@native" }, () => {
       "background-color",
       CLEAR,
     );
-    await page.getByRole("button", { name: "More", exact: true }).click();
+    await page.getByRole("button", { name: READER_MORE }).click();
     await expect(page.getByRole("dialog")).toBeVisible();
     await expect(page.getByRole("menu")).toHaveCount(0);
   });
@@ -925,7 +1268,7 @@ test.describe("the reader's bars on a phone", { tag: "@native" }, () => {
     await page.setViewportSize(LANDSCAPE_TABLET);
     await openBook(page);
 
-    await page.getByRole("button", { name: "More", exact: true }).click();
+    await page.getByRole("button", { name: READER_MORE }).click();
 
     const menu = page.getByRole("menu");
     const rule = menu.getByRole("separator");
@@ -1007,6 +1350,309 @@ test.describe(
   },
 );
 
+const USUAL_BOOKS = [
+  { title: "Chapter 12", page: 41, pageCount: 64 },
+  { title: "Volume 3", page: 14, pageCount: 192 },
+] as const;
+const PHONE_WIDTHS = [390, 360] as const;
+
+for (const book of USUAL_BOOKS) {
+  test.describe(
+    `Android's top app bar reading ${book.title}`,
+    { tag: "@native" },
+    () => {
+      test.use({
+        backend: {
+          ...readerBackend(DEFAULT_BACKEND),
+          openBook: () => ({
+            ...readerBook(
+              {
+                reading: { state: "started", page: book.page - 1 },
+                startPage: book.page - 1,
+              },
+              book.pageCount,
+            ),
+            title: book.title,
+          }),
+        },
+      });
+
+      for (const width of PHONE_WIDTHS) {
+        test(`draws ${book.title} whole beside its page on a ${String(width)} wide phone`, async ({
+          page,
+          platform,
+        }) => {
+          if (platform !== "android") {
+            test.skip();
+            return;
+          }
+          await page.setViewportSize({ width, height: 800 });
+          await servePages(page);
+          await page.goto(`/read/${BOOK_ID}`);
+          const title = topBar(page).getByRole("button", {
+            name: /Jump to a book/,
+          });
+          const name = title.getByText(book.title, { exact: true });
+          const pageText = title.getByText(
+            new RegExp(
+              `^· (Page ${String(book.page)} of ${String(book.pageCount)}|${String(book.page)} of ${String(book.pageCount)})$`,
+            ),
+          );
+          await expect(pageText).toBeVisible();
+          const line = await name.evaluate((element) => {
+            const named = element.parentElement;
+            const whole = named?.parentElement;
+            return {
+              nameNeeds: element.scrollWidth,
+              besideName: (named?.offsetWidth ?? 0) - element.clientWidth,
+              room: whole?.clientWidth ?? 0,
+              isCut: element.scrollWidth > element.clientWidth,
+            };
+          });
+          const pageBox = await boxOf(pageText);
+          const fitsBesidePage =
+            line.nameNeeds +
+              line.besideName +
+              BOOK_LINE_GAP_PX +
+              pageBox.width <=
+            line.room;
+
+          expect(line.isCut).toBe(!fitsBesidePage);
+        });
+      }
+    },
+  );
+}
+
+async function drawnAndNamed(
+  page: Page,
+  width: number,
+  scale: number,
+): Promise<{ drawn: string; named: string }> {
+  await page.setViewportSize({ width, height: 800 });
+  await servePages(page);
+  await page.goto(`/read/${BOOK_ID}`);
+  await zoomTextLikeAndroid(page, scale);
+  const title = topBar(page).getByRole("button", { name: /Jump to a book/ });
+  await expect(title).toBeVisible();
+  await framesPassed(page);
+  return title.evaluate((button: HTMLElement) => ({
+    drawn: button.innerText.replace(/\s+/gu, " ").trim(),
+    named: button.getAttribute("aria-label") ?? "",
+  }));
+}
+
+test.describe(
+  "the words Android's jump button draws, in its name",
+  { tag: "@native" },
+  () => {
+    test.use({
+      backend: {
+        ...readerBackend(DEFAULT_BACKEND),
+        openBook: () => ({
+          ...readerBook(NOT_STARTED),
+          title: LONG_BOOK_TITLE,
+        }),
+      },
+    });
+
+    for (const scale of [1, LARGEST_TEXT_SCALE]) {
+      test(`names the button with everything a long title's line draws at ${String(scale * 100)}% text`, async ({
+        page,
+        platform,
+      }) => {
+        if (platform !== "android") {
+          test.skip();
+          return;
+        }
+        const { drawn, named } = await drawnAndNamed(page, 390, scale);
+
+        expect(named).toContain(drawn);
+        expect(named).toContain("1 of 30");
+      });
+    }
+  },
+);
+
+test.describe(
+  "the words Android's jump button draws for a short name, in its name",
+  { tag: "@native" },
+  () => {
+    test.use({
+      backend: {
+        ...readerBackend(DEFAULT_BACKEND),
+        openBook: () => ({ ...readerBook(NOT_STARTED), title: "Vol 3" }),
+      },
+    });
+
+    test("names the button with everything a short title's line draws", async ({
+      page,
+      platform,
+    }) => {
+      if (platform !== "android") {
+        test.skip();
+        return;
+      }
+      const { drawn, named } = await drawnAndNamed(page, 390, 1);
+
+      expect(named).toContain(drawn);
+      expect(drawn).toContain(`· ${FIRST_PAGE}`);
+    });
+  },
+);
+
+test.describe(
+  "the phones' book line in a longer language",
+  { tag: "@native" },
+  () => {
+    test.use({
+      backend: {
+        ...readerBackend(DEFAULT_BACKEND),
+        openBook: () => ({
+          ...readerBook(NOT_STARTED),
+          title: LONG_BOOK_TITLE,
+        }),
+      },
+    });
+
+    for (const width of [390, 360]) {
+      for (const scale of [1, LARGEST_TEXT_SCALE]) {
+        test(`keeps every part of a long title's book line inside it in en-XA on a ${String(width)} wide phone at ${String(scale * 100)}% text`, async ({
+          page,
+          platform,
+        }) => {
+          if (
+            platform === undefined ||
+            !["ios", "android"].includes(platform) ||
+            (platform === "ios" && scale !== 1)
+          ) {
+            test.skip();
+            return;
+          }
+          await page.addInitScript(() => {
+            window.localStorage.setItem("omnileaf.language", "en-XA");
+          });
+          await page.setViewportSize({ width, height: 800 });
+          await servePages(page);
+          await page.goto(`/read/${BOOK_ID}`);
+          await zoomTextLikeAndroid(page, scale);
+          const title = topBar(page).locator(
+            "button[aria-keyshortcuts=G]:visible",
+          );
+          await expect(title).toBeVisible();
+          await framesPassed(page);
+
+          const spills = await title.evaluate((button) => {
+            const line = button.lastElementChild;
+            if (line === null) {
+              return ["no book line"];
+            }
+            const edge = line.getBoundingClientRect();
+            return [...line.querySelectorAll(":scope > *")]
+              .filter((part) => getComputedStyle(part).visibility !== "hidden")
+              .flatMap((part) => {
+                const box = part.getBoundingClientRect();
+                return box.right > edge.right + 0.5 ||
+                  box.left < edge.left - 0.5
+                  ? [`${part.className} runs past the line`]
+                  : [];
+              });
+          });
+
+          expect(spills).toEqual([]);
+        });
+      }
+    }
+  },
+);
+
+test.describe(
+  "Android's top app bar for a long book name",
+  { tag: "@native" },
+  () => {
+    test.use({
+      backend: {
+        ...readerBackend(DEFAULT_BACKEND),
+        openBook: () => ({
+          ...readerBook(NOT_STARTED),
+          title: LONG_BOOK_TITLE,
+        }),
+      },
+    });
+
+    async function bookLineAt(page: Page, width: number, scale: number) {
+      await page.setViewportSize({ width, height: 800 });
+      await servePages(page);
+      await page.goto(`/read/${BOOK_ID}`);
+      await zoomTextLikeAndroid(page, scale);
+      const title = topBar(page).getByRole("button", {
+        name: /Jump to a book/,
+      });
+      const name = title.getByText(LONG_BOOK_TITLE, { exact: true });
+      const pageText = title.getByText(PAGE_ON_THE_LINE);
+      await expect(name).toBeAttached();
+      await expect(pageText).toBeVisible();
+      const cut = (element: Element) =>
+        element.scrollWidth > element.clientWidth;
+      const line = await boxOf(pageText);
+      const button = await boxOf(title);
+      return {
+        isNameCut: await name.evaluate(cut),
+        isPageCut: await pageText.evaluate(cut),
+        overrun: line.x + line.width - (button.x + button.width),
+      };
+    }
+
+    for (const width of [390, 360]) {
+      test(`shortens a long book name and keeps its page number whole on a ${String(width)} wide phone`, async ({
+        page,
+        platform,
+      }) => {
+        if (platform !== "android") {
+          test.skip();
+          return;
+        }
+        const drawn = await bookLineAt(page, width, 1);
+
+        expect(drawn).toMatchObject({ isNameCut: true, isPageCut: false });
+        expect(drawn.overrun).toBeLessThanOrEqual(0);
+      });
+
+      test(`gives a long book name at least its floor and leaves the page to the button's name on a ${String(width)} wide phone at the largest text`, async ({
+        page,
+        platform,
+      }) => {
+        if (platform !== "android") {
+          test.skip();
+          return;
+        }
+        await page.setViewportSize({ width, height: 800 });
+        await servePages(page);
+        await page.goto(`/read/${BOOK_ID}`);
+        await zoomTextLikeAndroid(page, LARGEST_TEXT_SCALE);
+        const title = topBar(page).getByRole("button", {
+          name: /Jump to a book/,
+        });
+        const name = title.getByText(LONG_BOOK_TITLE, { exact: true });
+        await expect(name).toBeAttached();
+        await expect(title.getByText(PAGE_ON_THE_LINE)).toHaveCount(0);
+        const drawn = await name.evaluate((element, floorRem) => {
+          const rootSize = Number.parseFloat(
+            getComputedStyle(document.documentElement).fontSize,
+          );
+          return {
+            width: element.getBoundingClientRect().width,
+            floor: Math.min(floorRem * rootSize, element.scrollWidth),
+          };
+        }, NAME_FLOOR_REM);
+
+        expect(drawn.width).toBeGreaterThanOrEqual(drawn.floor);
+        await expect(title).toHaveAccessibleName(new RegExp(FIRST_PAGE));
+      });
+    }
+  },
+);
+
 test.describe(
   "the reader's bars on a phone over a long strip",
   { tag: "@native" },
@@ -1073,37 +1719,127 @@ test.describe(
   },
 );
 
+test.describe("the iPhone's time left in the book", { tag: "@native" }, () => {
+  test.use({
+    backend: {
+      ...readerBackend(DEFAULT_BACKEND),
+      openBook: () => ({
+        ...readerBook(NOT_STARTED),
+        secondsPerPage: SECONDS_PER_PAGE,
+      }),
+    },
+  });
+
+  test("says the time left on a glass capsule in the bar's ink", async ({
+    page,
+    platform,
+  }) => {
+    if (platform !== "ios") {
+      test.skip();
+      return;
+    }
+    await openBook(page);
+
+    const timeLeft = page.getByText(/left in this book/);
+
+    expect(await blurOf(timeLeft)).not.toBe(NO_BLUR);
+    await expect(timeLeft).toHaveCSS(
+      "color",
+      await tokenColour(page, "--native-color-on-top-bar", READER_THEME),
+    );
+  });
+});
+
 test.describe(
-  "the iPhone's time left in the chapter",
+  "the Android phone's page slider in a long book",
   { tag: "@native" },
   () => {
     test.use({
       backend: {
         ...readerBackend(DEFAULT_BACKEND),
-        openBook: () => ({
-          ...readerBook(NOT_STARTED),
-          secondsPerPage: SECONDS_PER_PAGE,
-        }),
+        openBook: () => readerBook(NOT_STARTED, LONG_BOOK_PAGES),
       },
     });
 
-    test("says the time left on a glass capsule in the bar's ink", async ({
+    test("keeps the slider's track as wide on the first page as on the last pair", async ({
       page,
       platform,
     }) => {
-      if (platform !== "ios") {
+      if (platform !== "android") {
         test.skip();
         return;
       }
       await openBook(page);
+      await quickSettings(page)
+        .getByRole("button", { name: "Two pages" })
+        .click();
+      const slider = page.getByRole("slider", { name: "Page" });
+      const track = page.locator("[data-slider-root]");
+      const firstWidth = (await boxOf(track)).width;
 
-      const timeLeft = page.getByText(/left in this chapter/);
+      await slider.fill(String(LAST_PAIR_END));
 
-      expect(await blurOf(timeLeft)).not.toBe(NO_BLUR);
-      await expect(timeLeft).toHaveCSS(
-        "color",
-        await tokenColour(page, "--native-color-on-top-bar", READER_THEME),
+      await expect(page.locator("[data-reader-count]")).toHaveText(
+        `${String(LAST_PAIR_END - 1)}–${String(LAST_PAIR_END)} / ${String(LONG_BOOK_PAGES)}`,
       );
+      expect((await boxOf(track)).width).toBe(firstWidth);
+    });
+  },
+);
+
+test.describe(
+  "the reader's bar tooltips the first time the bars show",
+  { tag: "@native" },
+  () => {
+    test.use({ hasSeenReaderGuide: false });
+
+    async function openBookUnderItsGuide(page: Page): Promise<void> {
+      await openBook(page);
+      await page.getByRole("button", { name: "Got it" }).click();
+      await expectControlsHidden(page);
+    }
+
+    test("names Android's coming-soon bar action in a tooltip held as the bars first show", async ({
+      page,
+      platform,
+    }) => {
+      if (platform !== "android") {
+        test.skip();
+        return;
+      }
+      await openBookUnderItsGuide(page);
+      await page.getByRole("button", { name: "Show the controls" }).click();
+      const bookmark = topBar(page).getByRole("button", {
+        name: "Bookmark this page",
+        exact: true,
+      });
+      await expect(topBar(page)).toHaveCSS("opacity", "1");
+
+      await holdFingerOn(page, bookmark);
+
+      await expect(comingSoonTooltip(page, "Bookmark this page")).toBeVisible();
+    });
+
+    test("names the way back in a tooltip once the keyboard first reaches the hidden bars", async ({
+      page,
+    }) => {
+      await openBookUnderItsGuide(page);
+      const back = topBar(page).getByRole("link", { name: BACK_TO_SERIES });
+
+      for (let step = 0; step < 12; step += 1) {
+        if (await back.evaluate((link) => link === document.activeElement)) {
+          break;
+        }
+        await page.keyboard.press("Tab");
+        await framesPassed(page);
+      }
+
+      await expect(back).toBeFocused();
+      await expect(
+        page
+          .locator("[data-tooltip-content]")
+          .filter({ hasText: BACK_TO_SERIES }),
+      ).toBeVisible();
     });
   },
 );

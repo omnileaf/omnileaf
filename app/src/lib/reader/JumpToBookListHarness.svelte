@@ -6,7 +6,15 @@
   import JumpToBookList from "./JumpToBookList.svelte";
   import { ReaderChrome, setReaderChrome } from "./reader-chrome.svelte.ts";
 
-  let { platform }: { platform: Platform } = $props();
+  let {
+    platform,
+    currentTitle = "Volume 2",
+    bookCount = 3,
+  }: {
+    platform: Platform;
+    currentTitle?: string | undefined;
+    bookCount?: number;
+  } = $props();
 
   setReaderChrome(untrack(() => new ReaderChrome(platform)));
 
@@ -16,7 +24,7 @@
     isBookmarked: boolean,
   ): SeriesBook {
     return {
-      id: `0190a3e4-0000-8000-8000-00000000000${String(position)}` as SeriesBook["id"],
+      id: `0190a3e4-0000-8000-8000-${String(position).padStart(12, "0")}` as SeriesBook["id"],
       position,
       title: `Volume ${String(position)}`,
       cover: null,
@@ -24,8 +32,9 @@
       reading,
       pageCount: 188,
       isBookmarked,
+      isFirstPageBookmarked: isBookmarked,
       isNew: false,
-      isFileMissing: false,
+      file: { kind: "present" },
       kind: "volume",
       numbers: { first: position, last: position },
       volume: null,
@@ -33,11 +42,16 @@
     };
   }
 
-  const started = bookWith(2, { state: "started", page: 14 }, false);
+  const started = {
+    ...bookWith(2, { state: "started", page: 14 }, false),
+    title: untrack(() => currentTitle),
+  };
   const books = [
     bookWith(1, { state: "read" }, true),
     started,
-    bookWith(3, { state: "notStarted" }, false),
+    ...Array.from({ length: untrack(() => bookCount) - 2 }, (_, index) =>
+      bookWith(index + 3, { state: "notStarted" }, false),
+    ),
   ];
 
   function nothing(): void {}

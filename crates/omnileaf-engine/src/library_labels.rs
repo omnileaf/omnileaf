@@ -1,14 +1,20 @@
+use std::collections::{BTreeMap, BTreeSet};
+
+use omnileaf_sync_proto::norm;
 use serde::{Deserialize, Serialize};
 use specta::Type;
 
-use omnileaf_db::catalog::{
-    SeriesLabelHoldings, StoredCategory, StoredTag, library_categories, library_tags,
-    series_labels as stored_series_labels,
+use omnileaf_db::{
+    catalog::{
+        SeriesLabelHoldings, StoredCategory, StoredTag, labels_of_single_series,
+        library_categories, library_tags, series_labels as stored_series_labels,
+    },
+    store::CategoryRename as StoredRename,
 };
 
 use crate::{
-    Library, LibraryError, SeriesId,
-    library_category::{CategoryId, LibraryCategory},
+    Library, LibraryError, LibraryUndoId, SeriesId, UndoableCategoryRename,
+    library_category::{CategoryId, CategoryRename, LibraryCategory},
 };
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Type)]
@@ -18,6 +24,14 @@ pub struct SeriesLabels {
     pub categories: Vec<CategoryHeld>,
     pub tags: Vec<TagHeld>,
     pub suggested_tags: Vec<String>,
+    #[specta(optional)]
+    pub tag_sources: Option<LabelTagSources>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize, Type)]
+pub struct LabelTagSources {
+    pub metadata: String,
+    pub personal: BTreeMap<String, String>,
 }
 
 /// How many of the series asked about are in the category.
@@ -52,6 +66,8 @@ pub struct LabelChanges {
     pub categories_created: Vec<String>,
     pub tags_added: Vec<String>,
     pub tags_removed: Vec<String>,
+    #[specta(optional)]
+    pub tag_sources: Option<LabelTagSources>,
 }
 
 impl Library {
@@ -71,11 +87,18 @@ impl Library {
     }
 
     pub async fn series_labels(&self, series: Vec<SeriesId>) -> Result<SeriesLabels, LibraryError> {
-        let series: Vec<_> = series.into_iter().map(|id| id.0).collect();
+        let series = distinct_series(series);
+        let adult_seen = self.adult_seen();
         let held = self
             .store
             .database()
-            .read(move |connection| stored_series_labels(connection, &series))
+            .read(move |connection| {
+                let snapshot = connection.unchecked_transaction()?;
+                match series.as_slice() {
+                    [id] => labels_of_single_series(&snapshot, *id, adult_seen.hiding(&snapshot)?),
+                    _ => stored_series_labels(&snapshot, &series),
+                }
+            })
             .await?;
         Ok(SeriesLabels::from(held))
     }
@@ -86,7 +109,10 @@ impl Library {
         series: Vec<SeriesId>,
         changes: LabelChanges,
     ) -> Result<(), LibraryError> {
-        let series: Vec<_> = series.into_iter().map(|id| id.0).collect();
+        let series = distinct_series(series);
+        if changes.tag_sources.is_some() && series.len() != 1 {
+            return Err(omnileaf_db::Error::TagSourcesNeedOneSeries.into());
+        }
         Ok(self
             .store
             .write(move |writer| {
@@ -99,9 +125,22 @@ impl Library {
                         writer.set_category_members(category, &series, false)?;
                     }
                 }
-                for name in changes.tags_removed.iter().filter_map(|name| named(name)) {
-                    if let Some(tag) = writer.tag_named(name)? {
-                        writer.set_tag_members(tag, &series, false)?;
+                let removed_tags: BTreeSet<_> = changes
+                    .tags_removed
+                    .iter()
+                    .filter_map(|name| named(name))
+                    .map(norm)
+                    .collect();
+                if let ([id], Some(sources)) = (series.as_slice(), changes.tag_sources) {
+                    if !removed_tags.is_empty() {
+                        writer.remove_observed_tags(*id, &removed_tags, &sources.personal)?;
+                        writer.remove_metadata_tags(*id, &removed_tags, &sources.metadata)?;
+                    }
+                } else {
+                    for name in &removed_tags {
+                        if let Some(tag) = writer.tag_named(name)? {
+                            writer.set_tag_members(tag, &series, false)?;
+                        }
                     }
                 }
                 for name in changes
@@ -131,6 +170,80 @@ impl Library {
     }
 
     #[tracing::instrument(skip_all)]
+    pub async fn rename_library_category(
+        &self,
+        category: CategoryId,
+        to: String,
+    ) -> Result<CategoryRename, LibraryError> {
+        let Some(to) = named(&to).map(str::to_owned) else {
+            return Ok(CategoryRename::NameEmpty);
+        };
+        let Some(category) = category.stored() else {
+            return Ok(CategoryRename::Gone);
+        };
+        Ok(self
+            .store
+            .write(move |writer| {
+                if !writer.has_category(category)? {
+                    return Ok(CategoryRename::Gone);
+                }
+                Ok(match writer.rename_category(category, &to)? {
+                    StoredRename::Renamed => CategoryRename::Renamed,
+                    StoredRename::NameTaken => CategoryRename::NameTaken,
+                })
+            })
+            .await?)
+    }
+
+    #[tracing::instrument(skip_all)]
+    pub async fn rename_library_category_undoable(
+        &self,
+        category: CategoryId,
+        to: String,
+    ) -> Result<UndoableCategoryRename, LibraryError> {
+        let session = self.recent_undo.session();
+        let Some(to) = named(&to).map(str::to_owned) else {
+            return Ok(UndoableCategoryRename::NameEmpty);
+        };
+        let Some(category) = category.stored() else {
+            return Ok(UndoableCategoryRename::Gone);
+        };
+        let renamed = self
+            .store
+            .write(move |writer| {
+                if !writer.has_category(category)? {
+                    return Ok(Err(UndoableCategoryRename::Gone));
+                }
+                Ok(writer
+                    .rename_category_undoable(category, &to)?
+                    .ok_or(UndoableCategoryRename::NameTaken))
+            })
+            .await?;
+        Ok(match renamed {
+            Err(refused) => refused,
+            Ok(change) => UndoableCategoryRename::Renamed {
+                undo: self.recent_undo.keep(change, session).await,
+            },
+        })
+    }
+
+    #[tracing::instrument(skip_all)]
+    pub async fn remove_library_category(&self, category: CategoryId) -> Result<(), LibraryError> {
+        let Some(category) = category.stored() else {
+            return Ok(());
+        };
+        Ok(self
+            .store
+            .write(move |writer| {
+                if writer.has_category(category)? {
+                    writer.delete_category(category)?;
+                }
+                Ok(())
+            })
+            .await?)
+    }
+
+    #[tracing::instrument(skip_all)]
     pub async fn rename_library_tag(&self, tag: String, to: String) -> Result<(), LibraryError> {
         let (Some(tag), Some(to)) = (named(&tag), named(&to)) else {
             return Ok(());
@@ -148,6 +261,32 @@ impl Library {
     }
 
     #[tracing::instrument(skip_all)]
+    pub async fn rename_library_tag_undoable(
+        &self,
+        tag: String,
+        to: String,
+    ) -> Result<Option<LibraryUndoId>, LibraryError> {
+        let session = self.recent_undo.session();
+        let (Some(tag), Some(to)) = (named(&tag), named(&to)) else {
+            return Ok(None);
+        };
+        let (tag, to) = (tag.to_owned(), to.to_owned());
+        let renamed = self
+            .store
+            .write(move |writer| {
+                writer
+                    .tag_named(&tag)?
+                    .map(|tag| writer.rename_tag_undoable(tag, &to))
+                    .transpose()
+            })
+            .await?;
+        let Some(change) = renamed else {
+            return Ok(None);
+        };
+        Ok(Some(self.recent_undo.keep(change, session).await))
+    }
+
+    #[tracing::instrument(skip_all)]
     pub async fn remove_library_tag(&self, tag: String) -> Result<Vec<SeriesId>, LibraryError> {
         let Some(tag) = named(&tag).map(str::to_owned) else {
             return Ok(Vec::new());
@@ -161,6 +300,13 @@ impl Library {
             .await?;
         Ok(carried.into_iter().map(SeriesId).collect())
     }
+}
+
+fn distinct_series(series: Vec<SeriesId>) -> Vec<omnileaf_sync_proto::SeriesId> {
+    let mut ids: Vec<_> = series.into_iter().map(|id| id.0).collect();
+    ids.sort_unstable();
+    ids.dedup();
+    ids
 }
 
 fn named(name: &str) -> Option<&str> {
@@ -207,6 +353,10 @@ impl From<SeriesLabelHoldings> for SeriesLabels {
                 })
                 .collect(),
             suggested_tags: held.suggested_tags,
+            tag_sources: held.tag_sources.map(|sources| LabelTagSources {
+                metadata: sources.metadata,
+                personal: sources.personal,
+            }),
         }
     }
 }

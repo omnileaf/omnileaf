@@ -2,7 +2,7 @@ use std::{io, path::Path, sync::Arc};
 
 use crate::{
     BookId, CacheSizes, CoverPath, Library, OpenedBook, PagePath, PageThumbnailPath, ProbedFormat,
-    Resource,
+    ReadyBookRequest, Resource,
     cover_path::THUMBNAIL_VERSION,
     cover_thumbnails::{CoverThumbnails, ThumbnailError},
     decode_permits::{DECODES_AT_ONCE, DecodePermits},
@@ -43,6 +43,13 @@ impl ResourceRouter {
         Ok(Self { thumbnails, pages })
     }
 
+    #[cfg(test)]
+    pub(crate) fn with_pages(cache_folder: &Path, pages: Pages) -> Self {
+        let folder = cache_folder.join(THUMBNAIL_FOLDER).join(THUMBNAIL_VERSION);
+        let thumbnails = CoverThumbnails::open(folder, Arc::new(DecodePermits::new(1))).unwrap();
+        Self { thumbnails, pages }
+    }
+
     pub async fn cache_sizes(&self) -> CacheSizes {
         let (cached_pages_bytes, covers_bytes) =
             tokio::join!(self.pages.cached_bytes(), self.thumbnails.cached_bytes());
@@ -77,6 +84,15 @@ impl ResourceRouter {
         undecodable: Vec<ProbedFormat>,
     ) -> Result<OpenedBook, OpenBookError> {
         self.pages.open_book(library, book, undecodable).await
+    }
+
+    #[tracing::instrument(skip_all, fields(book = %request.book, crop = ?request.crop))]
+    pub async fn ready_book(&self, library: &Library, request: ReadyBookRequest) {
+        self.pages.ready_book(library, request).await;
+    }
+
+    pub fn drop_ready_book(&self, generation: u64) {
+        self.pages.drop_ready_book(generation);
     }
 
     #[tracing::instrument(skip_all, fields(%path))]

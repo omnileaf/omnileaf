@@ -13,9 +13,9 @@ mod support;
 use std::{fs, path::Path, time::Duration};
 
 use omnileaf_engine::{
-    CategoryId, DetailEdits, FolderId, FolderKind, LabelChanges, Library, LibraryFilter,
-    LibraryListing, LibrarySearch, OpenedBook, ProbedFormat, ResourceRouter, SeriesBookListing,
-    SeriesId, SeriesPage, SmartFilter, UtcOffset,
+    CategoryId, DetailEdits, FolderId, FolderKind, FoundDetail, LabelChanges, Library,
+    LibraryFilter, LibraryListing, LibrarySearch, OpenedBook, ProbedFormat, ReadingArrival,
+    ResourceRouter, SeriesBookListing, SeriesId, SeriesPage, SmartFilter, UtcOffset,
 };
 use omnileaf_testkit::{ArchiveEntry, Compression, PageShape, cbz, page_jpeg};
 use stepped_clock::SteppedClock;
@@ -66,7 +66,7 @@ impl Shelf {
             .await
             .unwrap();
         library
-            .add_folder(comics.path().join(FOLDER), |_| {})
+            .add_folder(comics.path().join(FOLDER))
             .await
             .unwrap();
         let cache = ScratchFolder::new(&format!("{name}-cache"));
@@ -115,7 +115,12 @@ impl Shelf {
     async fn read_on(&self, title: &str, pages: u32, seconds_a_page: u64) {
         let opened = self.open(title).await;
         self.library
-            .reading_restored(opened.id, opened.start_page, UtcOffset::UTC)
+            .reading_restored(
+                opened.id,
+                opened.start_page,
+                UtcOffset::UTC,
+                ReadingArrival::Opened,
+            )
             .await
             .unwrap();
         for page in opened.start_page + 1..=opened.start_page + pages {
@@ -423,9 +428,20 @@ async fn narrows_a_search_to_the_quick_reads_at_the_learned_pace() {
         filter: quick_reads_filter(),
     };
 
-    let found = shelf.library.search(search, None).await.unwrap();
+    let found = shelf
+        .library
+        .search(search, None, FoundDetail::Reasons)
+        .await
+        .unwrap();
 
-    assert_eq!(series_titles(found), titles(&[SHORT]));
+    assert_eq!(
+        found
+            .series
+            .into_iter()
+            .map(|found| found.series.title)
+            .collect::<Vec<_>>(),
+        titles(&[SHORT])
+    );
 }
 
 #[tokio::test]

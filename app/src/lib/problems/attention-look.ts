@@ -2,6 +2,10 @@ import type {
   ButtonLook,
   ButtonVariant,
 } from "#lib/components/ui/button/looks.ts";
+import {
+  ROW_SUBTITLE_MUTED_TYPE,
+  ROW_TITLE_TYPE,
+} from "#lib/components/ui/item/looks.ts";
 import type { Platform } from "#lib/ipc/bindings.ts";
 
 export interface AttentionFix {
@@ -65,9 +69,8 @@ const ANDROID_LOOK: AttentionLook = {
   list: "flex flex-col",
   row: "gap-lg py-sm min-block-native-row-two",
   icon: "text-muted",
-  title: "text-body font-regular",
-  detail:
-    "line-clamp-2 text-native-row-subtitle/native-row-subtitle text-muted",
+  title: ROW_TITLE_TYPE,
+  detail: `line-clamp-2 ${ROW_SUBTITLE_MUTED_TYPE}`,
   fix: { variant: "secondary", class: "max-inline-1/2" },
   badge:
     "inline-flex items-center justify-center rounded-full bg-danger-fill px-2xs text-caption font-semibold text-on-danger block-lg min-inline-lg",

@@ -2,8 +2,11 @@
   import { FolderOpen, FolderSearch, RefreshCw } from "@lucide/svelte";
 
   import { Button } from "#lib/components/ui/button/index.ts";
+  import { Icon } from "#lib/components/ui/icon/index.ts";
   import type { Platform } from "#lib/ipc/bindings.ts";
+  import { WindowWidth } from "#lib/page/breakpoints.ts";
   import EmptyState from "#lib/page/EmptyState.svelte";
+  import { phoneOf } from "#lib/page/platform.ts";
   import { showFolderLabel } from "#lib/page/show-file.ts";
   import { m } from "#lib/paraglide/messages.js";
 
@@ -11,6 +14,7 @@
   import { SERIES_CONTROL } from "./series-control.ts";
 
   const ICON_SIZE = 16;
+  const BUTTON_ICON_SIZE = 20;
   const TOUCH: readonly Platform[] = ["android", "ios"];
 
   let {
@@ -23,6 +27,10 @@
     onShowFolder: () => void;
   } = $props();
 
+  const width = new WindowWidth();
+  const isAndroidPhone = $derived(
+    phoneOf(platform, width.current) === "android",
+  );
   const nativeOrder = $derived(
     platform === "windows"
       ? (["rescan", "show"] as const)
@@ -36,10 +44,11 @@
 </script>
 
 <div
-  class="rounded-card border border-border bg-card py-2xl android:max-medium:bg-transparent"
+  class="rounded-card border border-border bg-card py-2xl android:max-medium:border-0 android:max-medium:bg-transparent android:max-medium:py-empty-block-android android:max-medium:inset-ring android:max-medium:inset-ring-border"
 >
   <EmptyState
     icon={FolderSearch}
+    iconName="folder-search"
     title={m.series_no_books()}
     body={m.series_no_books_body()}
   >
@@ -68,6 +77,22 @@
             </Button>
           {/if}
         {/each}
+      </div>
+    {:else if isAndroidPhone}
+      <div class="mbs-sm flex flex-col items-center gap-lg">
+        <Button type="button" variant="primary" onClickPromise={onRescan}>
+          <Icon name="refresh-cw" size={BUTTON_ICON_SIZE} />
+          {m.series_rescan()}
+        </Button>
+        <Button
+          type="button"
+          variant="outline"
+          class="text-muted"
+          onclick={onShowFolder}
+        >
+          <Icon name="folder-open" size={BUTTON_ICON_SIZE} />
+          {showFolder}
+        </Button>
       </div>
     {:else}
       <div class="mbs-lg flex flex-wrap justify-center gap-sm">

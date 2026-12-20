@@ -12,17 +12,21 @@ import {
   WINDOWS_TOGGLED_ON,
 } from "./windows-reader-bar.ts";
 
+export type AutoMarkRoom = "inline" | "behind";
+
 export interface QuickSettingLook {
   readonly button: string;
   readonly toggle: string;
   readonly toggleLabel: string;
   readonly lit: string;
   readonly on: string;
+  readonly open: string;
   readonly iconSize: number;
   readonly hasKitIcons: boolean;
   readonly hasChevron: boolean;
   readonly directionName: string;
   readonly autoMark: string;
+  readonly autoMarkRoom: AutoMarkRoom;
   readonly hasPill: boolean;
   readonly pill: string;
   readonly words: string;
@@ -41,11 +45,13 @@ const SEGMENT_LOOK: QuickSettingLook = {
   toggleLabel: "",
   lit: SEGMENT_LIT,
   on: `${SEGMENT_LIT} font-semibold`,
+  open: "",
   iconSize: 16,
   hasKitIcons: false,
   hasChevron: true,
   directionName: "truncate",
   autoMark: AUTO_MARK,
+  autoMarkRoom: "inline",
   hasPill: false,
   pill: "",
   words: "contents",
@@ -62,11 +68,13 @@ const CAPSULE_LOOK: QuickSettingLook = {
   toggleLabel: "sr-only",
   lit: CAPSULE_LIT,
   on: CAPSULE_LIT,
+  open: "",
   iconSize: 22,
   hasKitIcons: true,
   hasChevron: true,
   directionName: "truncate",
   autoMark: AUTO_MARK,
+  autoMarkRoom: "inline",
   hasPill: false,
   pill: "",
   words: "contents",
@@ -79,11 +87,13 @@ const WINDOWS_LOOK: QuickSettingLook = {
   toggleLabel: WINDOWS_COMMAND_LABEL,
   lit: WINDOWS_TOGGLED_ON,
   on: "",
+  open: "",
   iconSize: WINDOWS_ICON_SIZE,
   hasKitIcons: false,
   hasChevron: false,
   directionName: "text-center max-medium:sr-only",
   autoMark: "sr-only",
+  autoMarkRoom: "inline",
   hasPill: false,
   pill: "",
   words: "contents",
@@ -102,12 +112,14 @@ const STRIP_LOOK: QuickSettingLook = {
   toggleLabel: "",
   lit: STRIP_LIT,
   on: STRIP_LIT,
+  open: "[&>[data-pill]]:bg-native-row-pressed",
   iconSize: 24,
   hasKitIcons: true,
   hasChevron: false,
   directionName: "truncate",
   autoMark:
     "rounded-auto-mark border border-current px-xs text-reader-thumbnail font-medium tracking-native-tab",
+  autoMarkRoom: "behind",
   hasPill: true,
   pill: "flex items-center justify-center rounded-full block-native-reader-quick-pill-block inline-native-reader-quick-pill-inline",
   words:

@@ -1,0 +1,313 @@
+use std::{
+    collections::BTreeMap,
+    sync::{
+        Arc,
+        atomic::{AtomicU64, Ordering},
+    },
+};
+
+use omnileaf_db::{
+    Error,
+    store::{LibraryUndo, RestoredChange, Store, Writer},
+};
+use omnileaf_sync_proto::ProfileId;
+use serde::{Deserialize, Serialize};
+use specta::{Type, Types, datatype::DataType};
+use tokio::sync::{Mutex, OwnedMutexGuard};
+
+use crate::{
+    DetailEditId, DetailSubmission, LibraryError, SeriesId, ipc_brand::branded_number,
+    reading_progress::ReadingProgress,
+};
+
+const RECENT_UNDO_LIMIT: usize = 32;
+const DETAIL_EDIT_LIMIT: usize = 32;
+
+#[derive(Clone, Copy, Ord, PartialOrd, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(transparent)]
+pub struct LibraryUndoId(u32);
+
+impl Type for LibraryUndoId {
+    fn definition(types: &mut Types) -> DataType {
+        branded_number("LibraryUndoId", types)
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub enum LibraryUndoOutcome {
+    Restored,
+    NameTaken,
+    Unavailable,
+}
+
+#[derive(Default)]
+pub(crate) struct RecentUndo {
+    session: Arc<AtomicU64>,
+    recent: Arc<Mutex<RecentChanges>>,
+}
+
+#[derive(Default)]
+struct RecentChanges {
+    session: u64,
+    last: u32,
+    changes: BTreeMap<LibraryUndoId, Option<LibraryUndo>>,
+    last_editor: u32,
+    editors: BTreeMap<DetailEditId, DetailEditor>,
+}
+
+struct DetailEditor {
+    series: SeriesId,
+    profile: ProfileId,
+    saved: Option<SavedDetails>,
+}
+
+struct SavedDetails {
+    request: DetailSubmission,
+    receipt: Option<LibraryUndoId>,
+}
+
+enum DetailSave {
+    Replay(Option<LibraryUndoId>),
+    Written(Option<LibraryUndo>),
+}
+
+impl RecentChanges {
+    fn retain_session(&mut self, session: u64) {
+        if self.session != session {
+            self.session = session;
+            self.changes.clear();
+            self.editors.clear();
+        }
+    }
+
+    fn next_undo_id(&mut self) -> LibraryUndoId {
+        self.last = self.last.wrapping_add(1);
+        LibraryUndoId(self.last)
+    }
+
+    fn keep_undo(&mut self, id: LibraryUndoId, change: LibraryUndo) {
+        if self.changes.len() >= RECENT_UNDO_LIMIT {
+            self.changes.pop_first();
+        }
+        self.changes.insert(id, Some(change));
+    }
+
+    fn begin_edit(
+        &mut self,
+        series: SeriesId,
+        profile: ProfileId,
+    ) -> Result<DetailEditId, LibraryError> {
+        self.last_editor = self
+            .last_editor
+            .checked_add(1)
+            .ok_or(LibraryError::DetailSubmissionUnavailable)?;
+        let editor = DetailEditId(self.last_editor);
+        if self.editors.len() >= DETAIL_EDIT_LIMIT {
+            self.editors.pop_first();
+        }
+        self.editors.insert(
+            editor,
+            DetailEditor {
+                series,
+                profile,
+                saved: None,
+            },
+        );
+        Ok(editor)
+    }
+}
+
+impl RecentUndo {
+    pub(crate) fn session(&self) -> u64 {
+        self.session.load(Ordering::Acquire)
+    }
+
+    pub(crate) fn end_session(&self) {
+        self.session.fetch_add(1, Ordering::AcqRel);
+    }
+
+    pub(crate) async fn keep(&self, change: LibraryUndo, session: u64) -> LibraryUndoId {
+        let mut recent = self.recent.lock().await;
+        let active = self.session();
+        recent.retain_session(active);
+        let id = recent.next_undo_id();
+        if session == active {
+            recent.keep_undo(id, change);
+        }
+        id
+    }
+
+    pub(crate) async fn begin_detail_edit(
+        &self,
+        store: &Store,
+        series: SeriesId,
+    ) -> Result<DetailEditId, LibraryError> {
+        let session = self.session();
+        let mut recent = self.recent.lock().await;
+        let profile = store.write(|writer| Ok(writer.undo_profile())).await?;
+        if self.session() != session {
+            return Err(LibraryError::DetailSubmissionUnavailable);
+        }
+        recent.retain_session(session);
+        recent.begin_edit(series, profile)
+    }
+
+    pub(crate) async fn save_details(
+        &self,
+        store: &Store,
+        series: SeriesId,
+        request: DetailSubmission,
+    ) -> Result<Option<LibraryUndoId>, LibraryError> {
+        let session = self.session();
+        let mut recent = Arc::clone(&self.recent).lock_owned().await;
+        if self.session() != session || request.revision == 0 {
+            return Err(LibraryError::DetailSubmissionUnavailable);
+        }
+        recent.retain_session(session);
+        let editor = recent
+            .editors
+            .get(&request.editor)
+            .filter(|editor| editor.series == series)
+            .ok_or(LibraryError::DetailSubmissionUnavailable)?;
+        let replay = match &editor.saved {
+            Some(saved) if saved.request == request => Some(saved.receipt),
+            Some(saved) if request.revision <= saved.request.revision => {
+                return Err(LibraryError::DetailSubmissionUnavailable);
+            }
+            _ => None,
+        };
+        let profile = editor.profile;
+        let receipt = recent.next_undo_id();
+        let active = Arc::clone(&self.session);
+        let edits = request.edits.clone();
+        let fields: Vec<_> = request
+            .fields
+            .iter()
+            .map(|field| field.key(series))
+            .collect();
+
+        let saved = store
+            .write_then(
+                move |writer| {
+                    if active.load(Ordering::Acquire) != session || writer.undo_profile() != profile
+                    {
+                        return Ok(Err(LibraryError::DetailSubmissionUnavailable));
+                    }
+                    if let Some(replay) = replay {
+                        return Ok(Ok(DetailSave::Replay(replay)));
+                    }
+                    let written = writer.edit_series_undoable(series.0, edits.stored(), &fields)?;
+                    Ok(
+                        written.map_or(Err(LibraryError::SeriesNotFound { id: series }), |undo| {
+                            Ok(DetailSave::Written((!undo.is_empty()).then_some(undo)))
+                        }),
+                    )
+                },
+                move |saved| {
+                    if let Ok(DetailSave::Written(undo)) = saved {
+                        if let Some(undo) = undo {
+                            recent.keep_undo(receipt, undo.clone());
+                        }
+                        if let Some(editor) = recent.editors.get_mut(&request.editor) {
+                            editor.saved = Some(SavedDetails {
+                                request,
+                                receipt: undo.as_ref().map(|_| receipt),
+                            });
+                        }
+                    }
+                },
+            )
+            .await??;
+        Ok(match saved {
+            DetailSave::Replay(receipt) => receipt,
+            DetailSave::Written(undo) => undo.map(|_| receipt),
+        })
+    }
+
+    pub(crate) async fn restore(
+        &self,
+        store: &Store,
+        reading: &ReadingProgress,
+        id: LibraryUndoId,
+    ) -> Result<LibraryUndoOutcome, LibraryError> {
+        let mut recent = Arc::clone(&self.recent).lock_owned().await;
+        let session = self.session();
+        recent.retain_session(session);
+        let Some(change) = recent.changes.get(&id) else {
+            return Ok(LibraryUndoOutcome::Unavailable);
+        };
+        let Some(undo) = change.clone() else {
+            return Ok(LibraryUndoOutcome::Restored);
+        };
+        let affects_reading = undo.affects_reading();
+        let write = UndoWrite {
+            id,
+            undo,
+            recent,
+            active: Arc::clone(&self.session),
+            session,
+        };
+        let restored = if affects_reading {
+            reading.restore_undo(write).await?
+        } else {
+            write.run(store, |_| Ok(())).await?.1
+        };
+        Ok(match restored {
+            RestoredChange::Restored => LibraryUndoOutcome::Restored,
+            RestoredChange::NameTaken => LibraryUndoOutcome::NameTaken,
+            RestoredChange::Unavailable => LibraryUndoOutcome::Unavailable,
+        })
+    }
+
+    pub(crate) async fn dismiss(&self, id: LibraryUndoId) {
+        self.recent.lock().await.changes.remove(&id);
+    }
+}
+
+/// Owns the receipt through the queued transaction so losing the caller cannot lose its result.
+pub(crate) struct UndoWrite {
+    id: LibraryUndoId,
+    undo: LibraryUndo,
+    recent: OwnedMutexGuard<RecentChanges>,
+    active: Arc<AtomicU64>,
+    session: u64,
+}
+
+impl UndoWrite {
+    pub(crate) async fn run<T: Send + 'static>(
+        self,
+        store: &Store,
+        before: impl FnOnce(&mut Writer<'_>) -> Result<T, Error> + Send + 'static,
+    ) -> Result<(Option<T>, RestoredChange), Error> {
+        let Self {
+            id,
+            undo,
+            mut recent,
+            active,
+            session,
+        } = self;
+        store
+            .write_then(
+                move |writer| {
+                    if active.load(Ordering::Acquire) != session
+                        || !writer.is_in_undo_profile(&undo)
+                    {
+                        return Ok((None, RestoredChange::Unavailable));
+                    }
+                    let saved = before(writer)?;
+                    Ok((Some(saved), writer.restore(&undo)?))
+                },
+                move |(_, restored)| match restored {
+                    RestoredChange::Restored => {
+                        recent.changes.insert(id, None);
+                    }
+                    RestoredChange::NameTaken => {}
+                    RestoredChange::Unavailable => {
+                        recent.changes.remove(&id);
+                    }
+                },
+            )
+            .await
+    }
+}

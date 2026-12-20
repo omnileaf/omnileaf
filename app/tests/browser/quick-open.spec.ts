@@ -7,7 +7,12 @@ import {
   type LibrarySearch,
   SEARCH_MAX_CHARS,
 } from "../../src/lib/ipc/bindings.ts";
-import { CommandFailure, type FakeBackend } from "./fake-backend.ts";
+import { refused } from "./failed-actions.ts";
+import {
+  CommandFailure,
+  commandsAsked,
+  type FakeBackend,
+} from "./fake-backend.ts";
 import {
   accessibilityViolations,
   DEFAULT_BACKEND,
@@ -20,6 +25,7 @@ import {
   watchTransitions,
 } from "./fixtures.ts";
 import { sampleSeries, type WireSeries } from "./series-catalog.ts";
+import { foundByTitle } from "./found-series.ts";
 
 const FILTER_WORD_TITLE = "Finished Business";
 const LENGTHY_TITLE = `The Lengthy Tale ${"of Many Volumes ".repeat(14)}`;
@@ -27,8 +33,11 @@ const LENGTHY_TITLE = `The Lengthy Tale ${"of Many Volumes ".repeat(14)}`;
 function seriesTitled(number: number, title: string): WireSeries {
   return {
     id: `0190a3e4-0000-8000-8000-${String(number).padStart(12, "0")}`,
+    localNumber: number,
     title,
     bookCount: 1,
+    volumeCount: 0,
+    chapterCount: 0,
     unreadCount: 1,
     cover: null,
     language: null,
@@ -76,7 +85,10 @@ function found(search: LibrarySearch): WireSeries[] {
 const SEARCHING_BACKEND: FakeBackend = {
   ...DEFAULT_BACKEND,
   librarySeries: () => ({ series: [...CATALOG], next: null }),
-  librarySearch: (_after, search) => ({ series: found(search), next: null }),
+  librarySearch: (_after, search) => ({
+    series: foundByTitle(found(search)),
+    next: null,
+  }),
   librarySearchCount: (search) => found(search).length,
   setLibraryListing: (listing) => {
     storedListing = listing;
@@ -89,12 +101,15 @@ const SEARCHING_BACKEND: FakeBackend = {
     }
     return {
       id: series.id,
+      localNumber: series.localNumber,
       title: series.title,
       bookCount: series.bookCount,
       readCount: 0,
       bookmarkCount: 0,
+      connection: { kind: "connected" },
       cover: null,
       folder: null,
+      folderPath: [],
       upNext: null,
       format: null,
       creators: [],
@@ -104,6 +119,7 @@ const SEARCHING_BACKEND: FakeBackend = {
       secondsLeft: null,
       year: null,
       sections: [],
+      volumesRead: null,
       missingVolumes: [],
       lastVolume: null,
     };
@@ -553,7 +569,7 @@ test.describe("while a search is still out", () => {
         if (search.text === HELD_TEXT) {
           await held;
         }
-        return { series: found(search), next: null };
+        return { series: foundByTitle(found(search)), next: null };
       },
     },
   });
@@ -618,6 +634,91 @@ test.describe("while a search is still out", () => {
     await expect(quickOpen(page).getByRole("status")).toHaveText("");
     release();
     await expect(options(page)).toHaveCount(SERIES_SHOWN + SEARCH_ACTION);
+  });
+});
+
+test.describe("when Quick open cannot search", () => {
+  let refusing = false;
+  let release: () => void;
+  let held: Promise<void>;
+  let asked: string[];
+
+  test.use({
+    backend: {
+      ...SEARCHING_BACKEND,
+      librarySearch: async (_after, search) => {
+        asked.push(search.text);
+        if (search.text === "held failure") {
+          await held;
+          return refused();
+        }
+        if (refusing) {
+          return refused();
+        }
+        return { series: foundByTitle(found(search)), next: null };
+      },
+    },
+  });
+
+  test.beforeEach(() => {
+    refusing = false;
+    asked = [];
+    held = new Promise((resolve) => {
+      release = resolve;
+    });
+  });
+
+  test("clears an earlier empty result when returning to its text while search still fails", async ({
+    page,
+  }) => {
+    await openLibrary(page);
+    await pressQuickOpen(page);
+    await field(page).fill("zzz");
+    const summary = quickOpen(page).getByRole("status");
+    const failed = quickOpen(page)
+      .getByRole("alert")
+      .filter({ hasText: "Couldn’t search your library" });
+    await expect(summary).toHaveText("Nothing called “zzz”");
+
+    refusing = true;
+    await field(page).press("z");
+    await expect(failed).toHaveCount(1);
+    await field(page).press("Backspace");
+    await expect.poll(() => asked).toEqual(["zzz", "zzzz", "zzz"]);
+    await expect
+      .poll(async () => (await commandsAsked(page)).unanswered)
+      .toBe(0);
+
+    await expect(failed).toHaveCount(1);
+    await expect(summary).toHaveText("");
+
+    refusing = false;
+    await field(page).fill("0001");
+    await expect(selected(page)).toContainText("Sample Series 0001");
+    await expect(failed).toHaveCount(0);
+    await field(page).fill("zzz");
+    await expect(summary).toHaveText("Nothing called “zzz”");
+  });
+
+  test("ignores an overtaken failure after a newer search succeeds", async ({
+    page,
+  }) => {
+    await openLibrary(page);
+    await pressQuickOpen(page);
+    await field(page).fill("held failure");
+    await expect.poll(() => asked).toEqual(["held failure"]);
+
+    await field(page).fill("0001");
+    await expect(selected(page)).toContainText("Sample Series 0001");
+    release();
+    await expect
+      .poll(async () => (await commandsAsked(page)).unanswered)
+      .toBe(0);
+
+    await expect(selected(page)).toContainText("Sample Series 0001");
+    await expect(
+      page.getByText("Couldn’t search your library", { exact: false }),
+    ).toHaveCount(0);
   });
 });
 

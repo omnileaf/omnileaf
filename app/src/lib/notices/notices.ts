@@ -7,8 +7,13 @@ import { CircleCheck } from "@lucide/svelte";
 import type { Platform } from "#lib/ipc/bindings.ts";
 import type { Glyph } from "#lib/page/glyph.ts";
 import { currentPlatform } from "#lib/page/platform.ts";
+import { m } from "#lib/paraglide/messages.js";
 
+import { failureNotice } from "./notice-failure.ts";
 import NoticeToast from "./NoticeToast.svelte";
+import { ToastBatch } from "./toast-batch.svelte";
+import ToastContents from "./ToastContents.svelte";
+import { SnackbarRoom } from "./toast-room";
 import { NEW_UNDO_RULES, type UndoRules } from "./undo-setting.svelte";
 import UndoToast from "./UndoToast.svelte";
 
@@ -41,12 +46,31 @@ export interface Notice {
   readonly icon: Glyph;
   readonly title: string;
   readonly body?: string;
+  readonly runsIntoTitle?: boolean;
+  readonly detail?: string;
   readonly action?: NoticeAction;
+  /** Whether a warning may go away by itself where notices wait one at a time, as it only answers a tap the person can repeat; a warning stays until closed otherwise. */
+  readonly mayLapse?: boolean;
+  readonly undoRetryExpired?: () => void;
 }
+
+export interface PageVisibility {
+  readonly isHidden: () => boolean;
+  readonly onChange: (listener: () => void) => void;
+}
+
+const DOCUMENT_VISIBILITY: PageVisibility = {
+  isHidden: () => document.visibilityState === "hidden",
+  onChange: (listener) => {
+    document.addEventListener("visibilitychange", listener);
+  },
+};
 
 export interface UndoOffer {
   readonly title: string;
   readonly body?: string;
+  readonly runsIntoTitle?: boolean;
+  readonly detail?: string;
   readonly undo: () => void;
   /** Makes the change for good once it can no longer be undone. */
   readonly commit?: () => void;
@@ -75,15 +99,23 @@ interface Shown {
 let toastsMade = 0;
 
 export class Notices {
+  readonly snackbarRoom = new SnackbarRoom();
   #isHeld = false;
   readonly #undoRules: () => UndoRules;
   readonly #surface: NoticeSurface;
   readonly #isScreenReaderOn: () => Promise<boolean>;
   readonly #shown = new SvelteMap<string, ShownNotice>();
   readonly #lapses = new Map<string, Lapse>();
+  readonly #heldWhileHidden = new Set<string>();
+  readonly #page: PageVisibility;
   readonly #noticesShown = new Map<Notice, Shown>();
   readonly #queuesOneAtATime: boolean;
   readonly #waiting: Notice[] = [];
+  #untilGone: (() => Promise<void> | undefined) | undefined;
+  #leaving = 0;
+  #undoWaiting: UndoOffer | undefined;
+  readonly #afterClear = new Set<() => void>();
+  #toastBatch = new ToastBatch();
   #undoShown: (Shown & { readonly offer: UndoOffer }) | undefined;
   #undoSettling: (Shown & { readonly offer: UndoOffer }) | undefined;
 
@@ -92,7 +124,12 @@ export class Notices {
     surface: NoticeSurface = noticeSurfaceOn(currentPlatform()),
     queuesOneAtATime: boolean = currentPlatform() === "android",
     isScreenReaderOn: () => Promise<boolean> = () => Promise.resolve(false),
+    page: PageVisibility = DOCUMENT_VISIBILITY,
   ) {
+    this.#page = page;
+    page.onChange(() => {
+      this.#followPageVisibility();
+    });
     this.#isScreenReaderOn = isScreenReaderOn;
     this.#queuesOneAtATime = queuesOneAtATime;
     this.#undoRules = undoRules;
@@ -104,11 +141,21 @@ export class Notices {
   }
 
   get undoOffer(): UndoOffer | undefined {
-    return this.#undoShown?.offer;
+    return this.#undoShown?.offer ?? this.#undoWaiting;
+  }
+
+  /** Where notices show one at a time, the next comes in only once the one going has gone; `untilGone` answers undefined where nothing needs waiting for. */
+  waitForExits(untilGone: () => Promise<void> | undefined): () => void {
+    this.#untilGone = untilGone;
+    return () => {
+      if (this.#untilGone === untilGone) {
+        this.#untilGone = undefined;
+      }
+    };
   }
 
   show(notice: Notice): void {
-    if (this.#queuesOneAtATime && this.#shown.size > 0) {
+    if (this.#queuesOneAtATime && (this.#shown.size > 0 || this.#leaving > 0)) {
       this.#waiting.push(notice);
       return;
     }
@@ -118,9 +165,58 @@ export class Notices {
       notice.tone === "warning" ? "assertive" : "polite",
     );
     this.#noticesShown.set(notice, shown);
-    if (notice.tone === "plain") {
+    if (this.#lapsesToFreeTheQueue(notice)) {
+      this.#heldWhileHidden.add(shown.id);
+      this.#setUndoWindow(shown);
+    } else if (notice.undoRetryExpired !== undefined) {
+      this.#setUndoWindow(shown);
+    } else if (notice.tone === "plain") {
       shown.toast.lapse(NOTICE_WINDOW_MS);
     }
+  }
+
+  /** A warning left on screen keeps every later notice waiting where they show one at a time, Undo offers included. */
+  #lapsesToFreeTheQueue(notice: Notice): boolean {
+    return (
+      this.#queuesOneAtATime &&
+      notice.tone === "warning" &&
+      notice.action === undefined &&
+      notice.mayLapse === true
+    );
+  }
+
+  #followPageVisibility(): void {
+    for (const id of this.#heldWhileHidden) {
+      const lapse = this.#lapses.get(id);
+      if (lapse === undefined) {
+        continue;
+      }
+      if (this.#page.isHidden()) {
+        clearTimeout(lapse.timer);
+        lapse.timer = undefined;
+      } else if (!this.#isHeld) {
+        this.#startLapse(id, lapse);
+      }
+    }
+  }
+
+  showUndoRetry(run: () => void, expired: () => void): void {
+    let wasRun = false;
+    this.show({
+      ...failureNotice(m.undo_failed()),
+      action: {
+        label: m.undo_action(),
+        run: () => {
+          wasRun = true;
+          run();
+        },
+      },
+      undoRetryExpired: () => {
+        if (!wasRun) {
+          expired();
+        }
+      },
+    });
   }
 
   offerUndo(offer: UndoOffer): void {
@@ -131,14 +227,29 @@ export class Notices {
         icon: CircleCheck,
         title: offer.title,
         ...(offer.body === undefined ? {} : { body: offer.body }),
+        ...(offer.runsIntoTitle === undefined
+          ? {}
+          : { runsIntoTitle: offer.runsIntoTitle }),
+        ...(offer.detail === undefined ? {} : { detail: offer.detail }),
       });
       offer.commit?.();
       return;
     }
     this.#undoShown?.toast.dismiss();
+    if (this.#leaving > 0) {
+      this.#undoWaiting?.commit?.();
+      this.#undoWaiting = offer;
+      return;
+    }
+    this.#presentUndo(offer);
+  }
+
+  #presentUndo(offer: UndoOffer): void {
+    const batch = this.#toastBatch;
     const shown = this.#present(
       UndoToast,
       (toast) => ({
+        batch,
         offer: {
           ...offer,
           undo: () => {
@@ -150,6 +261,11 @@ export class Notices {
       "polite",
     );
     this.#undoShown = { ...shown, offer };
+    this.#setUndoWindow(shown);
+  }
+
+  #setUndoWindow(shown: Shown): void {
+    const rules = this.#undoRules();
     shown.toast.lapse(rules.windowSeconds * MS_PER_SECOND);
     if (rules.waitsForScreenReader) {
       void this.#keepWhileScreenReaderIsOn(shown.toast);
@@ -163,6 +279,13 @@ export class Notices {
   }
 
   undo(): void {
+    const waiting =
+      this.#undoShown === undefined ? this.#undoWaiting : undefined;
+    if (waiting !== undefined) {
+      this.#undoWaiting = undefined;
+      waiting.undo();
+      return;
+    }
     const shown = this.#undoShown ?? this.#undoSettling;
     if (shown === undefined) {
       return;
@@ -179,6 +302,40 @@ export class Notices {
       this.#waiting.splice(waitingAt, 1);
     }
     this.#noticesShown.get(notice)?.toast.dismiss();
+  }
+
+  onCleared(listener: () => void): () => void {
+    this.#afterClear.add(listener);
+    return () => {
+      this.#afterClear.delete(listener);
+    };
+  }
+
+  clearForScreenshotMode(): void {
+    const kept = new Set<string>();
+    if (this.#undoShown !== undefined) {
+      kept.add(this.#undoShown.id);
+    }
+    for (const [notice, shown] of this.#noticesShown) {
+      if (notice.undoRetryExpired !== undefined) {
+        kept.add(shown.id);
+      }
+    }
+    const waiting = this.#waiting.filter(
+      (notice) => notice.undoRetryExpired !== undefined,
+    );
+    this.#waiting.splice(0, this.#waiting.length, ...waiting);
+    this.#toastBatch.clear(kept);
+    this.#toastBatch = new ToastBatch();
+    for (const id of [...this.#shown.keys()]) {
+      if (!kept.has(id)) {
+        this.#forget(id);
+        this.#takeAway(id);
+      }
+    }
+    for (const listener of this.#afterClear) {
+      listener();
+    }
   }
 
   hold(): void {
@@ -248,10 +405,10 @@ export class Notices {
       },
     });
     if (this.#surface === "toasts") {
-      toast.custom(content, {
+      toast.custom(ToastContents<Props>, {
         id,
         duration: Number.POSITIVE_INFINITY,
-        componentProps: props,
+        componentProps: { id, content, props, batch: this.#toastBatch },
         important: politeness === "assertive",
         onDismiss: () => {
           this.#forget(id);
@@ -263,6 +420,10 @@ export class Notices {
 
   #startLapse(id: string, lapse: Lapse): void {
     clearTimeout(lapse.timer);
+    if (this.#heldWhileHidden.has(id) && this.#page.isHidden()) {
+      lapse.timer = undefined;
+      return;
+    }
     lapse.timer = setTimeout(() => {
       this.#forget(id);
       this.#takeAway(id);
@@ -275,17 +436,53 @@ export class Notices {
     }
   }
 
-  #forget(id: string): void {
-    this.#shown.delete(id);
+  #letNextInOnceGone(): void {
+    const gone = this.#queuesOneAtATime ? this.#untilGone?.() : undefined;
+    if (gone === undefined) {
+      if (this.#leaving === 0) {
+        this.#letNextIn();
+      }
+      return;
+    }
+    this.#leaving += 1;
+    const letIn = (): void => {
+      this.#leaving -= 1;
+      if (this.#leaving === 0) {
+        this.#letNextIn();
+      }
+    };
+    void gone.then(letIn, letIn);
+  }
+
+  #letNextIn(): void {
+    const offer = this.#undoWaiting;
+    if (offer !== undefined) {
+      this.#undoWaiting = undefined;
+      this.#presentUndo(offer);
+    }
+    if (this.#shown.size > 0) {
+      return;
+    }
     const next = this.#waiting.shift();
     if (next !== undefined) {
       this.show(next);
     }
+  }
+
+  #forget(id: string): void {
+    if (!this.#shown.delete(id)) {
+      return;
+    }
+    this.#letNextInOnceGone();
     clearTimeout(this.#lapses.get(id)?.timer);
     this.#lapses.delete(id);
+    this.#heldWhileHidden.delete(id);
     for (const [notice, shown] of this.#noticesShown) {
       if (shown.id === id) {
         this.#noticesShown.delete(notice);
+        if (notice.undoRetryExpired !== undefined) {
+          queueMicrotask(notice.undoRetryExpired);
+        }
       }
     }
     const undoShown = this.#undoShown;

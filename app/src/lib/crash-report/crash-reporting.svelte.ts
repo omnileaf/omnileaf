@@ -53,19 +53,28 @@ const SEND_OUTCOMES = {
   seriesNotFound: "notSent",
   searchTooLong: "notSent",
   cursorForAnotherList: "notSent",
+  nameTooLong: "notSent",
+  nameEmpty: "notSent",
+  textTooLong: "notSent",
   bookNotFound: "notSent",
   bookUnreadable: "notSent",
+  bookNotConnected: "notSent",
   bookTypeUnsupported: "notSent",
   fileTypeRead: "notSent",
   bookmarksNotKept: "notSent",
   labelsNotKept: "notSent",
   detailsNotKept: "notSent",
+  detailSubmissionUnavailable: "notSent",
+  tagsChanged: "notSent",
   reportNotSaved: "notSent",
   relayUnreachable: "notSent",
   relayRateLimited: "notSent",
   relayBusy: "notSent",
   replyAddressInvalid: "notSent",
   reportRefused: "notSent",
+  appLockUnavailable: "notSent",
+  updateCheckUnavailable: "notSent",
+  backupsUnavailable: "notSent",
   internal: "notSent",
 } as const satisfies Record<IpcErrorCode, SendFailure | undefined>;
 
@@ -73,6 +82,8 @@ export class CrashReporting {
   prompt: CrashReportPrompt = $state(HIDDEN);
 
   #interfaceErrorOffered = false;
+
+  #hasLookedForSaved = $state(false);
 
   #isSending = false;
 
@@ -85,10 +96,18 @@ export class CrashReporting {
     this.copying = new DetailsCopying(backend.copyCrashReport);
   }
 
+  get isQuiet(): boolean {
+    return this.#hasLookedForSaved && this.prompt.kind === "hidden";
+  }
+
   async offerSaved(): Promise<void> {
-    const saved = await this.backend.offerSavedCrashReport();
-    if (saved.status === "ok" && saved.data !== null) {
-      await this.follow(saved.data);
+    try {
+      const saved = await this.backend.offerSavedCrashReport();
+      if (saved.status === "ok" && saved.data !== null) {
+        await this.follow(saved.data);
+      }
+    } finally {
+      this.#hasLookedForSaved = true;
     }
   }
 

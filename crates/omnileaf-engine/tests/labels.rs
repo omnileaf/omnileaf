@@ -6,7 +6,8 @@
 mod support;
 
 use omnileaf_engine::{
-    CategoryId, LabelChanges, Library, LibraryCategory, LibraryListing, LibraryTag, SeriesId,
+    CategoryId, CategoryRename, LabelChanges, Library, LibraryCategory, LibraryListing, LibraryTab,
+    LibraryTabId, LibraryTag, SeriesId,
 };
 use omnileaf_testkit::{SAMPLE_LIBRARY_NAME, write_sample_library};
 use support::{FixedClock, ScratchFolder};
@@ -27,7 +28,7 @@ impl Labelled {
             .await
             .unwrap();
         library
-            .add_folder(comics.path().join(SAMPLE_LIBRARY_NAME), |_| {})
+            .add_folder(comics.path().join(SAMPLE_LIBRARY_NAME))
             .await
             .unwrap();
         let series = library
@@ -142,6 +143,38 @@ async fn makes_a_category_and_puts_the_series_in_it_in_one_write() {
             .unwrap(),
         2
     );
+}
+
+#[tokio::test]
+async fn lists_and_counts_the_series_in_no_category() {
+    let labelled = Labelled::open("labels-categoryless").await;
+    labelled.label(2, creating("Sample Shelf")).await;
+
+    let mut listed: Vec<String> = labelled
+        .library
+        .categoryless_series(LibraryListing::default(), None)
+        .await
+        .unwrap()
+        .series
+        .into_iter()
+        .map(|series| series.title)
+        .collect();
+    listed.sort();
+    let counted = labelled
+        .library
+        .categoryless_series_count(LibraryListing::default().filter)
+        .await
+        .unwrap();
+
+    let mut uncategorised: Vec<String> = labelled
+        .series
+        .iter()
+        .skip(2)
+        .map(|(title, _)| title.clone())
+        .collect();
+    uncategorised.sort();
+    let expected_count = u32::try_from(uncategorised.len()).unwrap();
+    assert_eq!((listed, counted), (uncategorised, expected_count));
 }
 
 #[tokio::test]
@@ -302,6 +335,166 @@ async fn tells_how_many_of_the_series_asked_hold_each_category_and_tag() {
     assert!(labels.keeps_labels);
 }
 
+fn names(categories: &[LibraryCategory]) -> Vec<&str> {
+    categories
+        .iter()
+        .map(|category| category.name.as_str())
+        .collect()
+}
+
+#[tokio::test]
+async fn renames_a_category_keeping_its_series_and_its_place() {
+    let labelled = Labelled::open("labels-category-rename").await;
+    labelled.label(2, creating("Sample Shelf")).await;
+    labelled.label(1, creating("Other Name")).await;
+    let shelf = labelled.category("Sample Shelf").await;
+
+    let renamed = labelled
+        .library
+        .rename_library_category(shelf.id.clone(), "  Plan to read ".to_owned())
+        .await
+        .unwrap();
+
+    let categories = labelled.library.categories().await.unwrap();
+    assert_eq!(renamed, CategoryRename::Renamed);
+    assert_eq!(names(&categories), ["Plan to read", "Other Name"]);
+    assert_eq!(categories[0].id, shelf.id);
+    assert_eq!(labelled.titles_in(&shelf.id).await, labelled.titles(2));
+}
+
+#[tokio::test]
+async fn refuses_to_rename_a_category_to_another_category_s_name_or_to_nothing() {
+    let labelled = Labelled::open("labels-category-rename-refused").await;
+    labelled.label(2, creating("Sample Shelf")).await;
+    labelled.label(1, creating("Other Name")).await;
+    let shelf = labelled.category("Sample Shelf").await;
+
+    let taken = labelled
+        .library
+        .rename_library_category(shelf.id.clone(), "OTHER name".to_owned())
+        .await
+        .unwrap();
+    let empty = labelled
+        .library
+        .rename_library_category(shelf.id.clone(), "   ".to_owned())
+        .await
+        .unwrap();
+
+    assert_eq!(
+        (taken, empty),
+        (CategoryRename::NameTaken, CategoryRename::NameEmpty)
+    );
+    assert_eq!(
+        names(&labelled.library.categories().await.unwrap()),
+        ["Sample Shelf", "Other Name"]
+    );
+}
+
+#[tokio::test]
+async fn says_a_category_that_has_gone_is_gone_instead_of_renaming_it() {
+    let labelled = Labelled::open("labels-category-rename-gone").await;
+    labelled.label(1, creating("Sample Shelf")).await;
+    let shelf = labelled.category("Sample Shelf").await;
+    labelled
+        .library
+        .remove_library_category(shelf.id.clone())
+        .await
+        .unwrap();
+
+    let renamed = labelled
+        .library
+        .rename_library_category(shelf.id, "Plan to read".to_owned())
+        .await
+        .unwrap();
+
+    assert_eq!(renamed, CategoryRename::Gone);
+    assert_eq!(labelled.library.categories().await.unwrap(), Vec::new());
+}
+
+#[tokio::test]
+async fn removes_a_category_and_keeps_its_series_in_the_library() {
+    let labelled = Labelled::open("labels-category-remove").await;
+    labelled.label(2, creating("Sample Shelf")).await;
+    labelled.label(1, creating("Other Name")).await;
+    let shelf = labelled.category("Sample Shelf").await;
+    let other = labelled.category("Other Name").await;
+    let library_before = labelled
+        .library
+        .series(LibraryListing::default(), None)
+        .await
+        .unwrap()
+        .series
+        .len();
+
+    labelled
+        .library
+        .remove_library_category(shelf.id.clone())
+        .await
+        .unwrap();
+
+    assert_eq!(
+        labelled.library.categories().await.unwrap(),
+        std::slice::from_ref(&other)
+    );
+    assert_eq!(labelled.titles_in(&shelf.id).await, Vec::<String>::new());
+    assert_eq!(labelled.titles_in(&other.id).await, labelled.titles(1));
+    assert_eq!(
+        labelled
+            .library
+            .series(LibraryListing::default(), None)
+            .await
+            .unwrap()
+            .series
+            .len(),
+        library_before
+    );
+}
+
+#[tokio::test]
+async fn brings_a_deleted_category_s_name_back_as_a_new_shown_tab() {
+    let labelled = Labelled::open("labels-category-remove-tab").await;
+    labelled.label(1, creating("Sample Shelf")).await;
+    let shelf = labelled.category("Sample Shelf").await;
+    let shelf_tab = LibraryTabId::Category {
+        id: shelf.id.clone(),
+    };
+    labelled
+        .library
+        .set_tabs(vec![LibraryTab {
+            id: shelf_tab.clone(),
+            is_hidden: true,
+        }])
+        .await
+        .unwrap();
+
+    labelled
+        .library
+        .remove_library_category(shelf.id.clone())
+        .await
+        .unwrap();
+    labelled.label(0, creating("Sample Shelf")).await;
+
+    let again = labelled.category("Sample Shelf").await;
+    let tabs = labelled.library.tabs().await.unwrap();
+    assert_eq!(again.id, shelf.id);
+    assert!(tabs.iter().all(|tab| tab.id != shelf_tab));
+}
+
+#[tokio::test]
+async fn removes_nothing_for_a_category_the_library_does_not_keep() {
+    let labelled = Labelled::open("labels-category-remove-unknown").await;
+    labelled.label(1, creating("Sample Shelf")).await;
+    let before = labelled.library.categories().await.unwrap();
+
+    labelled
+        .library
+        .remove_library_category(CategoryId::from("not-a-category".to_owned()))
+        .await
+        .unwrap();
+
+    assert_eq!(labelled.library.categories().await.unwrap(), before);
+}
+
 #[tokio::test]
 async fn counts_the_series_carrying_each_tag() {
     let labelled = Labelled::open("labels-tag-count").await;
@@ -375,6 +568,72 @@ async fn merges_a_renamed_tag_into_the_tag_already_of_that_name() {
             series_count: 3
         }]
     );
+}
+
+#[tokio::test]
+async fn replacing_the_document_revokes_an_outstanding_undo() {
+    let labelled = Labelled::open("labels-undo-ended-session").await;
+    labelled.label(2, tagging("storms")).await;
+    let old = labelled
+        .library
+        .rename_library_tag_undoable("storms".into(), "Weather".into())
+        .await
+        .unwrap()
+        .unwrap();
+
+    labelled.library.end_undo_session();
+
+    assert_eq!(
+        labelled.library.undo_library_change(old).await.unwrap(),
+        omnileaf_engine::LibraryUndoOutcome::Unavailable
+    );
+    let recent = labelled
+        .library
+        .rename_library_tag_undoable("Weather".into(), "wind".into())
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        labelled.library.undo_library_change(recent).await.unwrap(),
+        omnileaf_engine::LibraryUndoOutcome::Restored
+    );
+    assert_eq!(labelled.tag("Weather").await.series_count, 2);
+}
+
+#[tokio::test]
+async fn repeating_an_undo_for_a_tag_merge_leaves_later_tag_edits_in_place() {
+    let labelled = Labelled::open("labels-tag-merge-undo").await;
+    labelled.label(2, tagging("storms")).await;
+    labelled
+        .library
+        .label_series(labelled.ids(3)[1..].to_vec(), tagging("weather"))
+        .await
+        .unwrap();
+    let undo = labelled
+        .library
+        .rename_library_tag_undoable("storms".into(), "Weather".into())
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(labelled.tag("weather").await.series_count, 3);
+
+    assert_eq!(
+        labelled.library.undo_library_change(undo).await.unwrap(),
+        omnileaf_engine::LibraryUndoOutcome::Restored
+    );
+
+    assert_eq!(labelled.tag("weather").await.series_count, 2);
+    assert_eq!(labelled.tag("storms").await.series_count, 2);
+    labelled
+        .library
+        .rename_library_tag("storms".into(), "wind".into())
+        .await
+        .unwrap();
+    assert_eq!(
+        labelled.library.undo_library_change(undo).await.unwrap(),
+        omnileaf_engine::LibraryUndoOutcome::Restored
+    );
+    assert_eq!(labelled.tag("wind").await.series_count, 2);
 }
 
 #[tokio::test]

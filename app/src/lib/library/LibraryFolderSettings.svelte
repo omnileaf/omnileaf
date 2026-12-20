@@ -1,22 +1,33 @@
 <script lang="ts">
   import { Trash } from "@lucide/svelte";
-  import { onMount, type Snippet, tick } from "svelte";
+  import { onMount, type Snippet, tick, untrack } from "svelte";
+  import { SvelteSet } from "svelte/reactivity";
 
   import { assertNever } from "#lib/assert-never.ts";
   import ChangeHomeButton from "#lib/first-launch/ChangeHomeButton.svelte";
   import ChangeHomeRow from "#lib/first-launch/ChangeHomeRow.svelte";
-  import type { LibraryFolder, Platform } from "#lib/ipc/bindings.ts";
+  import type {
+    FolderScanState,
+    LibraryFolder,
+    Platform,
+  } from "#lib/ipc/bindings.ts";
   import type { Notices } from "#lib/notices/notices.ts";
   import { WindowWidth } from "#lib/page/breakpoints.ts";
-  import { phoneOf } from "#lib/page/platform.ts";
+  import { isPhone, phoneOf } from "#lib/page/platform.ts";
+  import {
+    showLibraryFolder,
+    showsLibraryFolders,
+  } from "#lib/page/show-file.ts";
   import { m } from "#lib/paraglide/messages.js";
+  import { libraryFolderShown } from "#lib/screenshot-mode/stand-ins.ts";
   import { FLUSH_NOTE } from "#lib/settings/android-flush-look.ts";
 
   import type { AddFolder } from "./add-folder";
-  import { AndroidPhone } from "./android-phone.svelte";
+  import { androidListLook } from "#lib/settings/android-list-look.svelte.ts";
   import EmptiedFolderCard from "./EmptiedFolderCard.svelte";
   import { folderLocation } from "./folder-location";
   import { FolderAdding } from "./folder-adding.svelte";
+  import { type FolderScanSource, followFolderScans } from "./folder-scans";
   import { folderTitle } from "./folder-title";
   import HomeFolder from "./HomeFolder.svelte";
   import {
@@ -42,53 +53,82 @@
   } from "./rescans.svelte";
   import RescanStatus from "./RescanStatus.svelte";
   import UseFoundHomeDialog from "./UseFoundHomeDialog.svelte";
+  import {
+    VisibleFolderBookCounts,
+    type VisibleFolderCountSource,
+  } from "./visible-folder-book-counts.svelte";
 
   let {
     listFolders,
     removeFolder,
     countFolderBooks,
+    visibleFolderCounts,
     addFolder,
     rescanFolder,
     removeFolderBooks,
+    folderScans,
     homeCommands,
     notices,
     usesStandIns,
     platform,
-    onShowBooks,
   }: {
     listFolders: ListFolders;
     removeFolder: RemoveFolder;
     countFolderBooks: CountFolderBooks;
+    visibleFolderCounts?: VisibleFolderCountSource | undefined;
     addFolder: AddFolder;
     rescanFolder: RescanFolder;
     removeFolderBooks: RemoveFolderBooks;
+    folderScans: FolderScanSource;
     homeCommands: HomeCommands;
     notices: Notices;
     usesStandIns: boolean;
     platform: Platform;
-    onShowBooks?: (() => void) | undefined;
   } = $props();
 
   const width = new WindowWidth();
-  const android = new AndroidPhone();
+  const android = androidListLook();
   const isNative = $derived(phoneOf(platform, width.current) === "ios");
+  const warnsAboveFolders = $derived(isPhone(platform, width.current));
 
   const folders = new LibraryFolders(
     (after) => listFolders(after),
     (id) => removeFolder(id),
     (id) => countFolderBooks(id),
   );
+  const counts = new VisibleFolderBookCounts();
+  let receivesScans = $state(false);
+  const countSource = $derived(
+    receivesScans && phoneOf(platform, width.current) === "android"
+      ? visibleFolderCounts
+      : undefined,
+  );
+
+  $effect(() => {
+    const source = countSource;
+    const linked = folders.list.kind === "loaded" ? folders.list.linked : [];
+    untrack(() => {
+      counts.follow(source, linked);
+    });
+  });
+
   const adding = new FolderAdding(
-    (onProgress) => addFolder(onProgress),
+    () => addFolder(),
     () => notices,
-    () => {
-      void folders.load();
-    },
   );
   const rescans = new Rescans(
-    (id, onProgress) => rescanFolder(id, onProgress),
+    (id) => rescanFolder(id),
     (id) => removeFolderBooks(id),
+    () => folders.list,
   );
+
+  $effect(() => {
+    if (folders.list.kind === "loaded") {
+      untrack(() => {
+        rescans.showPending();
+      });
+    }
+  });
 
   const homeChange = new HomeFolderChange(
     {
@@ -97,13 +137,61 @@
       move: () => homeCommands.move(),
     },
     () => notices,
-    (moved) => readMovedHome(folders, rescans, moved),
+    async (moved) => {
+      await readMovedHome(folders, rescans, moved);
+    },
   );
   let changeHomeButton: HTMLButtonElement | null = $state(null);
 
-  onMount(() => {
-    void folders.load();
+  $effect(() => () => {
+    counts.follow(undefined, []);
   });
+
+  onMount(() =>
+    followFolderScans(folderScans, [adding, rescans], {
+      onListenSettled: (status) => {
+        receivesScans = status === "listening";
+        return folders.load();
+      },
+      onEnded: refreshCompletedScans,
+      onReplaced: () => {
+        if (receivesScans) {
+          counts.refreshAll();
+          void folders.load();
+        }
+      },
+    }),
+  );
+
+  function refreshCompletedScans(ended: readonly FolderScanState[]): void {
+    if (!receivesScans) {
+      return;
+    }
+    const linked = folders.list.kind === "loaded" ? folders.list.linked : [];
+    const needsAllCounts = ended.some(
+      ({ task }) =>
+        task.kind === "importing" ||
+        (task.kind === "adding" && task.beingAdded === null),
+    );
+    if (needsAllCounts || countSource?.scanImpact() === "library") {
+      counts.refreshAll();
+    } else {
+      counts.refresh(
+        ended.flatMap(({ task }) =>
+          task.kind === "rescanning"
+            ? [task.folder]
+            : task.kind === "adding"
+              ? linked
+                  .filter(
+                    (folder) => folder.location === task.beingAdded?.location,
+                  )
+                  .map((folder) => folder.id)
+              : [],
+        ),
+      );
+    }
+    void folders.load();
+  }
 
   function homeHint(): string {
     switch (platform) {
@@ -168,6 +256,7 @@
   ): Promise<void> {
     askingToRemoveBooks = undefined;
     const removed = await rescans.removeBooks(folder);
+    counts.refresh([folder.id]);
     await folders.load();
     await returnFocus(asker, folder);
     if (removed !== undefined) {
@@ -176,7 +265,7 @@
         icon: Trash,
         title: m.library_books_removed({
           count: removed,
-          name: folderTitle(folder),
+          name: folderTitle(libraryFolderShown(folder, usesStandIns)),
         }),
       });
     }
@@ -195,6 +284,28 @@
   }
 
   const folderNotice: Snippet<[LibraryFolder]> = emptiedNotice;
+
+  const opening = new SvelteSet<LibraryFolder["id"]>();
+
+  async function showEmptied(
+    folder: LibraryFolder,
+    asker: HTMLButtonElement,
+  ): Promise<void> {
+    if (opening.has(folder.id)) {
+      return;
+    }
+    opening.add(folder.id);
+    const shown = libraryFolderShown(folder, usesStandIns);
+    try {
+      await showLibraryFolder(
+        { id: folder.id, name: folderTitle(shown) },
+        notices,
+      );
+    } finally {
+      opening.delete(folder.id);
+    }
+    await returnFocus(asker, folder);
+  }
 
   async function rescanEmptied(
     folder: LibraryFolder,
@@ -234,7 +345,7 @@
   {@const emptied = rescans.emptied(folder)}
   {#if emptied !== undefined}
     {@const card = {
-      folder,
+      folder: libraryFolderShown(folder, usesStandIns),
       emptied,
       isBusy: rescans.isBusy,
       onRescan: (asker: HTMLButtonElement) => {
@@ -247,7 +358,15 @@
     {#if isNative}
       <NativeEmptiedFolderCard {...card} />
     {:else}
-      <EmptiedFolderCard {...card} />
+      <EmptiedFolderCard
+        {...card}
+        isOpening={opening.has(folder.id)}
+        onShow={showsLibraryFolders(platform)
+          ? (asker: HTMLButtonElement) => {
+              void showEmptied(folder, asker);
+            }
+          : undefined}
+      />
     {/if}
   {/if}
 {/snippet}
@@ -259,30 +378,25 @@
 {/snippet}
 
 {#snippet rescanButton(folder: LibraryFolder)}
-  <RescanButton
-    {folder}
-    {rescans}
-    onFinished={() => {
-      void folders.load();
-    }}
-  />
+  <RescanButton {folder} {rescans} {usesStandIns} />
 {/snippet}
 
 <div
-  class="mbs-pane-gap flex flex-col gap-pane-gap android:max-medium:mbs-none two-pane:max-inline-section"
+  class="mbs-pane-gap flex flex-col gap-pane-gap android:mbs-none android:gap-none two-pane:max-inline-section"
 >
   <HomeFolder
     folders={folders.list}
+    {usesStandIns}
     {platform}
     change={platform === "ios" ? undefined : changeHome}
     rowAction={rescanButton}
   >
-    <RescanStatus status={rescans.status} kind="home" />
+    <RescanStatus status={rescans.status} {usesStandIns} kind="home" />
     <p
       class={[
         "mbs-sm text-muted",
         android.isOn
-          ? FLUSH_NOTE
+          ? `${FLUSH_NOTE} max-medium:mbs-none max-medium:after-worded-status:mbs-sm`
           : isNative
             ? "px-lg text-native-notice-body/native-notice-body"
             : "px-xs text-caption",
@@ -299,21 +413,22 @@
     {adding}
     {notices}
     {usesStandIns}
-    {onShowBooks}
     rowAction={rescanButton}
-    rowNotice={isNative ? undefined : emptiedNotice}
-    listNotice={isNative ? emptiedNotices : undefined}
+    bookCount={(folder: LibraryFolder) => counts.of(folder, countSource)}
+    rowNotice={warnsAboveFolders ? undefined : emptiedNotice}
+    listNotice={warnsAboveFolders ? emptiedNotices : undefined}
     isFoundEmpty={(folder: LibraryFolder) =>
       rescans.emptied(folder) !== undefined}
   >
     {#snippet status()}
-      <RescanStatus status={rescans.status} kind="linked" />
+      <RescanStatus status={rescans.status} {usesStandIns} kind="linked" />
     {/snippet}
   </LinkedFolders>
 </div>
 
 <UseFoundHomeDialog
   found={homeChange.found}
+  {usesStandIns}
   isBusy={homeChange.isBusy}
   onUse={() => {
     void homeChange.use();
@@ -325,6 +440,7 @@
 
 <RemoveBooksDialog
   folder={askingToRemoveBooks}
+  {usesStandIns}
   books={booksToRemove}
   onConfirm={(folder: LibraryFolder) => {
     void removeBooks(folder, booksRemovalAsker);

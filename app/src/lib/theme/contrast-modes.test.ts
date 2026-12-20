@@ -14,7 +14,7 @@ type Channels = readonly [red: number, green: number, blue: number];
 
 interface ContrastCase {
   readonly platform: Platform;
-  readonly contrast: Contrast;
+  readonly contrast: Contrast | undefined;
   readonly text: readonly Pair[];
   readonly marks: readonly Pair[];
 }
@@ -47,6 +47,25 @@ const ANDROID_TEXT: readonly Pair[] = [
   ["on-button-destructive", "card"],
   ["on-segment", "segment-fill"],
   ["on-segment-selected", "segment-selected"],
+  ["on-bar-badge", "bar-badge"],
+  ["--foreground", "--background"],
+  ["--muted-foreground", "--background"],
+  ["--muted-foreground", "--card"],
+  ["--muted-foreground", "--muted"],
+  ["--primary", "--background"],
+  ["--primary-foreground", "--primary"],
+  ["--accent-foreground", "--accent"],
+  ["--destructive", "--background"],
+  ["--destructive-foreground", "--destructive"],
+  ["--color-on-danger", "--color-danger-fill"],
+  ["--color-on-danger", "--color-danger-hover"],
+  ["--color-on-danger", "--color-danger-pressed"],
+  ["--color-on-chip", "--color-chip"],
+  ["--text-color-accent", "--color-accent-soft"],
+  ["--color-on-accent-soft", "--color-accent-soft"],
+  ["--foreground", "--color-empty-art"],
+  ["on-button-plain", "accent-soft"],
+  ["on-cover-badge", "cover-badge"],
 ];
 
 const ANDROID_MARKS: readonly Pair[] = [
@@ -54,6 +73,36 @@ const ANDROID_MARKS: readonly Pair[] = [
   ["focus-ring", "sheet"],
   ["button-outline-edge", "card"],
   ["switch-off-border", "card"],
+  ["switch-thumb", "switch-on"],
+  ["--ring", "--background"],
+  ["--control-edge", "--background"],
+  ["--control-edge", "--card"],
+  ["switch-on", "accent-soft"],
+];
+
+const ANDROID_RISING: readonly Pair[] = [
+  ["on-bar-badge", "bar-badge"],
+  ["on-button-primary", "button-primary"],
+  ["switch-thumb", "switch-on"],
+  ["--foreground", "--background"],
+  ["--muted-foreground", "--background"],
+  ["--muted-foreground", "--muted"],
+  ["--primary", "--background"],
+  ["--primary-foreground", "--primary"],
+  ["--accent-foreground", "--accent"],
+  ["--destructive", "--background"],
+  ["--destructive-foreground", "--destructive"],
+  ["--color-on-danger", "--color-danger-fill"],
+  ["--ring", "--background"],
+  ["--control-edge", "--background"],
+  ["on-tab-pill", "tab-pill"],
+  ["on-button-secondary", "button-secondary"],
+  ["on-jump-current", "jump-current"],
+  ["on-cover-badge", "cover-badge"],
+  ["--color-on-chip", "--color-chip"],
+  ["--text-color-accent", "--color-accent-soft"],
+  ["--foreground", "--color-empty-art"],
+  ["--color-on-danger", "--color-danger-pressed"],
 ];
 
 const CASES: readonly ContrastCase[] = [
@@ -65,6 +114,12 @@ const CASES: readonly ContrastCase[] = [
       ["focus-ring", "card"],
       ["focus-ring", "grouped-ground"],
     ],
+  },
+  {
+    platform: "android",
+    contrast: undefined,
+    text: ANDROID_TEXT,
+    marks: ANDROID_MARKS,
   },
   {
     platform: "android",
@@ -80,9 +135,17 @@ const CASES: readonly ContrastCase[] = [
   },
 ];
 
+const RAISED_CONTRAST_CASES = CASES.filter(
+  (contrastCase) => contrastCase.contrast !== undefined,
+);
+
 const THEMES = ["light", "dark"] as const;
 
 const OPAQUE = 255;
+
+function variableOf(token: string): string {
+  return token.startsWith("--") ? token : `--native-color-${token}`;
+}
 
 function paint(tokens: readonly string[]): Uint8ClampedArray {
   const context = document.createElement("canvas").getContext("2d");
@@ -90,7 +153,7 @@ function paint(tokens: readonly string[]): Uint8ClampedArray {
     throw new Error("The test browser has no 2D canvas");
   }
   for (const token of tokens) {
-    context.fillStyle = resolvedColour(`--native-color-${token}`, "color");
+    context.fillStyle = resolvedColour(variableOf(token), "color");
     context.fillRect(0, 0, 1, 1);
   }
   return context.getImageData(0, 0, 1, 1).data;
@@ -141,7 +204,7 @@ afterEach(() => {
 
 for (const { platform, contrast, text, marks } of CASES) {
   for (const theme of THEMES) {
-    test(`holds text at ${String(TEXT_RATIO)}:1 and marks at ${String(MARK_RATIO)}:1 on ${platform} in ${theme} with ${contrast} contrast`, () => {
+    test(`holds text at ${String(TEXT_RATIO)}:1 and marks at ${String(MARK_RATIO)}:1 on ${platform} in ${theme} with ${contrast ?? "standard"} contrast`, () => {
       followCorePlatform(platform);
       document.documentElement.dataset.theme = theme;
 
@@ -161,10 +224,10 @@ for (const { platform, contrast, text, marks } of CASES) {
   }
 }
 
-for (const { platform, contrast, marks } of CASES) {
+for (const { platform, contrast, marks } of RAISED_CONTRAST_CASES) {
   const rings = marks.filter(([ink]) => ink === "focus-ring");
   for (const theme of THEMES) {
-    test(`draws the focus ring at least as strongly on ${platform} in ${theme} with ${contrast} contrast as without it`, () => {
+    test(`draws the focus ring at least as strongly on ${platform} in ${theme} with ${String(contrast)} contrast as without it`, () => {
       followCorePlatform(platform);
       document.documentElement.dataset.theme = theme;
       const withoutContrast = rings.map(paintedRatio);
@@ -174,6 +237,30 @@ for (const { platform, contrast, marks } of CASES) {
       rings.forEach((pair, index) => {
         expect(paintedRatio(pair), pair.join(" on ")).toBeGreaterThanOrEqual(
           withoutContrast[index] ?? Number.POSITIVE_INFINITY,
+        );
+      });
+    });
+  }
+}
+
+const RISING_STEPS = [
+  [undefined, "medium"],
+  ["medium", "high"],
+] as const;
+
+for (const [lower, higher] of RISING_STEPS) {
+  for (const theme of THEMES) {
+    test(`draws android's text and marks at least as strongly with ${higher} contrast as with ${lower ?? "standard"} in ${theme}`, () => {
+      followCorePlatform("android");
+      document.documentElement.dataset.theme = theme;
+      followDisplayModes({ contrast: lower, transparency: undefined });
+      const lowerRatios = ANDROID_RISING.map(contrastRatio);
+
+      followDisplayModes({ contrast: higher, transparency: undefined });
+
+      ANDROID_RISING.forEach((pair, index) => {
+        expect(contrastRatio(pair), pair.join(" on ")).toBeGreaterThanOrEqual(
+          lowerRatios[index] ?? Number.POSITIVE_INFINITY,
         );
       });
     });

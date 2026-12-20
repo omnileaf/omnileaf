@@ -14,6 +14,8 @@
   import { Icon } from "#lib/components/ui/icon/index.ts";
   import { Skeleton } from "#lib/components/ui/skeleton/index.ts";
   import { Tooltip } from "#lib/components/ui/tooltip/index.ts";
+  import { reportFailure } from "#lib/errors/report-failure.ts";
+  import { dateLocale } from "#lib/general/date-locale.ts";
   import { getTimeFormatSetting } from "#lib/general/time-format.svelte.ts";
   import type { HistoryEntryActions } from "#lib/history/history-entry-actions.ts";
   import HistoryEntryRow from "#lib/history/HistoryEntryRow.svelte";
@@ -25,6 +27,10 @@
   } from "#lib/history/history-groups.ts";
   import { readingTime } from "#lib/history/reading-time.ts";
   import { whenFormats } from "#lib/history/history-line.ts";
+  import {
+    ENTRY_WORDS,
+    historyEntryLook,
+  } from "#lib/history/history-entry-look.ts";
   import { historyList } from "#lib/history/history-list.svelte.ts";
   import {
     deviceLocale,
@@ -35,11 +41,17 @@
   import { commands, type HistoryEntry } from "#lib/ipc/bindings.ts";
   import { AndroidPhone } from "#lib/library/android-phone.svelte.ts";
   import { listenForLibraryChanges } from "#lib/library/library-changes.ts";
+  import { MAY_LAPSE, noticeFailureOf } from "#lib/notices/notice-failure.ts";
   import { getNotices } from "#lib/notices/notices.ts";
+  import { retryableUndo } from "#lib/notices/retryable-undo.ts";
+  import { getUndoSetting } from "#lib/notices/undo-setting.svelte.ts";
+  import { EMPTY_ACTION_GAP } from "#lib/page/empty-action.ts";
+  import { endsOnBack } from "#lib/page/ends-on-back.svelte.ts";
+  import { variantClasses } from "#lib/components/ui/button/looks.ts";
+  import { WindowWidth } from "#lib/page/breakpoints.ts";
   import EmptyState from "#lib/page/EmptyState.svelte";
   import { whenInView } from "#lib/paging/in-view.ts";
   import { m } from "#lib/paraglide/messages.js";
-  import { getLocale } from "#lib/paraglide/runtime.js";
   import CollectionHeading from "#lib/screenshot-mode/CollectionHeading.svelte";
   import { getScreenshotMode } from "#lib/screenshot-mode/screenshot-mode.svelte.ts";
   import { ANDROID_SEARCH_VIEW } from "#lib/search/search-look.ts";
@@ -50,10 +62,13 @@
   let { data }: PageProps = $props();
 
   const ANDROID_HISTORY_SEARCH_BAR =
-    "-ms-page-start -me-page-end px-sm block-native-search-view-bar";
+    "-ms-page-start -me-page-end -mbs-title-gap gap-xs px-sm block-native-top-bar";
   const ICON_SIZE = 18;
   const FIELD_ICON_SIZE = 16;
+  const ANDROID_ACTION_ICON_SIZE = 20;
   const SKELETON_ROWS = 6;
+  const OUTLINED_GO_TO_LIBRARY =
+    "flex items-center gap-sm rounded-full border border-border bg-card px-lg font-medium min-block-touch-target hover:tint-hover active:tint-pressed desktop:min-block-pointer-button";
   const GROUP_NAMES = {
     today: m.history_today,
     yesterday: m.history_yesterday,
@@ -63,9 +78,17 @@
 
   const screenshotMode = getScreenshotMode();
   const notices = getNotices();
+  const undo = getUndoSetting();
   const timeFormat = getTimeFormatSetting();
-  const formats = $derived(whenFormats(getLocale(), timeFormat.hourCycle));
+  const formats = $derived(whenFormats(dateLocale(), timeFormat.hourCycle));
   const platform = $derived(data.appInfo.platform);
+  const goToLibraryLook = $derived(
+    platform === "android"
+      ? `gap-sm ${variantClasses("primary", "regular", false, platform)}`
+      : OUTLINED_GO_TO_LIBRARY,
+  );
+  const width = new WindowWidth();
+  const entryLook = $derived(historyEntryLook(platform, width.current));
   const headingId = $props.id();
   const android = new AndroidPhone();
 
@@ -104,33 +127,48 @@
   async function remove(entry: HistoryEntry): Promise<void> {
     const removed = await commands.removeFromHistory(entry.book);
     if (removed.status === "error") {
-      reportError(removed.error);
+      noticeFailureOf(
+        notices,
+        removed.error,
+        m.history_remove_failed(),
+        MAY_LAPSE,
+      );
       return;
     }
     await history.load();
     notices.offerUndo({
       title: m.history_removed(),
-      undo: () => {
-        void commands
-          .restoreToHistory(entry.book, removed.data)
-          .then(() => history.load());
-      },
+      ...(android.isOn && !undo.rules.isOffered
+        ? { body: m.history_undo_off() }
+        : {}),
+      undo: retryableUndo(
+        notices,
+        () => commands.restoreToHistory(entry.book, removed.data),
+        () => history.load(),
+      ),
     });
   }
 
   async function clear(): Promise<void> {
     const cleared = await commands.clearHistory();
     if (cleared.status === "error") {
-      reportError(cleared.error);
+      noticeFailureOf(
+        notices,
+        cleared.error,
+        m.history_clear_failed(),
+        MAY_LAPSE,
+      );
       return;
     }
     wasCleared = true;
     await history.load();
     notices.offerUndo({
       title: m.history_cleared(),
-      undo: () => {
-        void commands.restoreHistory(cleared.data).then(() => history.load());
-      },
+      undo: retryableUndo(
+        notices,
+        () => commands.restoreHistory(cleared.data),
+        () => history.load(),
+      ),
     });
   }
 
@@ -181,9 +219,11 @@
     void history.load();
   }
 
+  endsOnBack(() => isSearching, stopSearching);
+
   onMount(() => {
     void history.start();
-    return listenForLibraryChanges(readAgain, reportError);
+    return listenForLibraryChanges(readAgain, reportFailure);
   });
 </script>
 
@@ -292,7 +332,7 @@
     />
   </div>
 {:else}
-  <div class="android:max-medium:-ms-xs android:max-medium:-me-md">
+  <div class="android:max-medium:-me-md">
     <CollectionHeading
       {platform}
       title={m.history_title()}
@@ -309,16 +349,23 @@
   <div
     role="status"
     aria-label={m.history_loading()}
-    class="mbs-lg flex flex-col gap-md"
+    class="mbs-lg flex flex-col gap-md android:max-medium:mbs-none android:max-medium:gap-none android:max-medium:pbs-sm"
   >
     {#each { length: SKELETON_ROWS }, row (row)}
-      <div class="flex items-center gap-md ps-xs">
-        <Skeleton
-          class="shrink-0 rounded-history-cover block-history-cover inline-history-cover"
-        />
-        <div class="flex flex-1 flex-col gap-xs">
-          <Skeleton class="block-sm inline-3/5" />
-          <Skeleton class="block-sm inline-4/5" />
+      <div
+        class={[
+          "flex items-center ps-xs android:ps-none android:max-medium:py-sm android:max-medium:pe-sm",
+          entryLook.coverGap,
+        ]}
+      >
+        <Skeleton class={["shrink-0", entryLook.coverSkeleton]} />
+        <div class={[ENTRY_WORDS, "gap-xs android:max-medium:gap-sm"]}>
+          <Skeleton
+            class="block-sm inline-3/5 android:max-medium:block-skeleton-book-line-android android:max-medium:inline-7/10"
+          />
+          <Skeleton
+            class="block-sm inline-4/5 android:max-medium:block-md android:max-medium:inline-9/20"
+          />
         </div>
       </div>
     {/each}
@@ -327,21 +374,23 @@
   {#if matching.trim() !== ""}
     <EmptyState
       icon={Search}
+      class="android:max-medium:-mbe-xl android:max-medium:px-sm"
       title={m.history_no_match({ text: matching.trim() })}
       body={m.history_no_match_body()}
     />
   {:else}
     <EmptyState
       icon={RotateCcwClock}
+      class="android:max-medium:-mbe-xl"
       title={wasCleared ? m.history_cleared_title() : m.history_empty_title()}
       body={wasCleared ? m.history_cleared_body() : m.history_empty_body()}
     >
-      <a
-        href={resolve("/(app)")}
-        class="mbs-lg flex items-center gap-sm rounded-full border border-border bg-card px-lg font-medium min-block-touch-target hover:tint-hover active:tint-pressed desktop:min-block-pointer-button"
-      >
+      <a href={resolve("/(app)")} class={[EMPTY_ACTION_GAP, goToLibraryLook]}>
         {#if platform === "android"}
-          <Icon name="library" size={FIELD_ICON_SIZE} />
+          <Icon
+            name="library"
+            size={android.isOn ? ANDROID_ACTION_ICON_SIZE : FIELD_ICON_SIZE}
+          />
         {:else}
           <LibraryBig size={FIELD_ICON_SIZE} aria-hidden="true" />
         {/if}
@@ -352,7 +401,7 @@
 {:else}
   <div
     role="presentation"
-    class="mbs-md flex flex-col gap-md large:mbs-lg"
+    class="mbs-md flex flex-col gap-md large:mbs-lg android:max-medium:mbs-none android:max-medium:gap-none"
     onkeydown={moveThroughEntries}
   >
     {#each groups as group, index (group.name)}
@@ -383,6 +432,7 @@
               {formats}
               usesStandIns={screenshotMode.isOn}
               {actions}
+              look={entryLook}
             />
           {/each}
         </ul>

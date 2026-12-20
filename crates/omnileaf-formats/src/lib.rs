@@ -9,6 +9,7 @@ mod fingerprint;
 mod folder;
 mod limits;
 mod natural;
+mod pages_digest;
 #[cfg(feature = "rar")]
 mod rar_book;
 #[cfg(feature = "rar")]
@@ -19,7 +20,10 @@ mod sevenz_header;
 mod storage;
 mod zip_book;
 
-pub use book::{Book, Damage, Page, open_book, open_book_in, open_book_with, salvage_book_in};
+pub use book::{
+    Book, Damage, Page, RecognisedBook, open_book, open_book_in, open_book_with, recognise_book_in,
+    salvage_book_in,
+};
 pub use book_name::{
     BookName, LanguageTag, Number, NumberRange, SeriesName, read_book_name, read_series_name,
     read_volume_folder_name,
@@ -32,8 +36,10 @@ pub use error::{FormatError, UnsupportedArchive};
 pub use fingerprint::{fingerprint_book, fingerprint_book_with};
 pub use limits::Limits;
 pub use natural::natural_cmp;
+pub use pages_digest::{pages_digest, pages_digest_in, pages_digest_with};
 #[cfg(feature = "rar")]
 pub use rar_book::RarBook;
 #[cfg(feature = "rar")]
 pub use rar_header::{RarEntry, RarFormat, RarListing};
-pub use storage::{Details, Entry, EntryKind, LocalStorage, Storage};
+pub use sevenz_book::SevenZipBook;
+pub use storage::{Details, Entry, EntryKind, FileVersion, LocalStorage, Storage};

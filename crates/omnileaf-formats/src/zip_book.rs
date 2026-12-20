@@ -5,7 +5,7 @@ use std::{
     sync::Arc,
 };
 
-use omnileaf_sync_proto::Fingerprint;
+use omnileaf_sync_proto::{ContentDigest, Fingerprint};
 use zip::{ZipArchive, result::ZipError};
 
 use crate::{
@@ -16,6 +16,7 @@ use crate::{
     error::read_failed,
     fingerprint::archive_fingerprint,
     limits::{COMIC_INFO_LIMIT, COMIC_INFO_NAME, read_start, read_within},
+    pages_digest::archive_pages_digest,
 };
 
 #[derive(Debug)]
@@ -84,6 +85,15 @@ impl ZipBook {
         archive_fingerprint(&self.path, &mut self.archive, &*self.file)
     }
 
+    pub(crate) fn pages_digest(&mut self) -> Result<ContentDigest, FormatError> {
+        archive_pages_digest(
+            &self.path,
+            &mut self.archive,
+            &mut &*self.file,
+            &self.limits,
+        )
+    }
+
     pub(crate) fn read_comic_info(&mut self) -> Result<Option<Vec<u8>>, FormatError> {
         let mut comic_info = None;
         for name in self.archive.file_names() {
@@ -118,6 +128,16 @@ impl ZipBook {
             name,
             limit,
         })
+    }
+
+    pub(crate) fn read_page_for_cache(
+        &mut self,
+        index: usize,
+        limit: u64,
+    ) -> Result<Option<Vec<u8>>, FormatError> {
+        let limit = limit.min(self.limits.max_page_bytes);
+        let (_, bytes) = self.read_entry(index, |entry| read_within(entry, limit))?;
+        Ok(bytes)
     }
 
     pub(crate) fn read_page_start(

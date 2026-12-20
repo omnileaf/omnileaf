@@ -1,5 +1,12 @@
 <script lang="ts">
-  import { BookmarkPlus, Eye, EyeOff, Trash, X } from "@lucide/svelte";
+  import {
+    BookmarkMinus,
+    BookmarkPlus,
+    Eye,
+    EyeOff,
+    Trash,
+    X,
+  } from "@lucide/svelte";
   import { Portal } from "bits-ui";
   import { MediaQuery } from "svelte/reactivity";
 
@@ -8,10 +15,12 @@
   import { Kbd } from "#lib/components/ui/kbd/index.ts";
   import { Tooltip } from "#lib/components/ui/tooltip/index.ts";
   import type { ReadMark } from "#lib/ipc/bindings.ts";
-  import { EXPANDED_QUERY } from "#lib/page/breakpoints.ts";
+  import { EXPANDED_QUERY, FINE_POINTER_QUERY } from "#lib/page/breakpoints.ts";
   import { currentPlatform } from "#lib/page/platform.ts";
   import SelectionToolbar from "#lib/page/SelectionToolbar.svelte";
   import { m } from "#lib/paraglide/messages.js";
+
+  import type { BookmarkAction } from "./bookmark-toggle";
 
   const ICON_SIZE = 16;
   const MARKS = [
@@ -27,20 +36,26 @@
   let {
     count,
     onMark,
-    onBookmark,
+    bookmark,
     onDelete,
     onClear,
     element = $bindable(),
   }: {
     count: number;
     onMark: (mark: ReadMark) => void;
-    onBookmark?: (() => void) | undefined;
+    bookmark?: BookmarkAction | undefined;
     onDelete?: (() => void) | undefined;
     onClear: () => void;
     element?: HTMLElement | undefined;
   } = $props();
 
   const isWide = new MediaQuery(EXPANDED_QUERY);
+  const hasFinePointer = new MediaQuery(FINE_POINTER_QUERY);
+  const bookmarkLabel = $derived(
+    bookmark?.isBookmarking === false
+      ? m.series_remove_bookmark()
+      : m.series_bookmark(),
+  );
   const isInTitleBar = $derived(
     currentPlatform() === "macos" && isWide.current,
   );
@@ -67,15 +82,17 @@
           <Icon name={glyph} />
         </Button>
       {/each}
-      {#if onBookmark !== undefined}
+      {#if bookmark !== undefined}
         <Button
           type="button"
           variant="plain"
           iconOnly
-          label={m.series_bookmark()}
-          onclick={onBookmark}
+          label={bookmarkLabel}
+          onclick={bookmark.onBookmark}
         >
-          <Icon name="bookmark" />
+          <Icon
+            name={bookmark.isBookmarking ? "bookmark" : "bookmark-filled"}
+          />
         </Button>
       {/if}
       {#if onDelete !== undefined}
@@ -116,12 +133,12 @@
         {/snippet}
       </Tooltip>
     {/each}
-    {#if onBookmark !== undefined}
+    {#if bookmark !== undefined}
       <Tooltip
-        label={m.series_bookmark()}
+        label={bookmarkLabel}
         type="button"
-        aria-label={m.series_bookmark()}
-        onclick={onBookmark}
+        aria-label={bookmarkLabel}
+        onclick={bookmark.onBookmark}
       >
         {#snippet child({ props })}
           <Button
@@ -129,7 +146,11 @@
             look="bar-icon"
             class="block-pointer-target inline-pointer-target"
           >
-            <BookmarkPlus size={ICON_SIZE} aria-hidden="true" />
+            {#if bookmark.isBookmarking}
+              <BookmarkPlus size={ICON_SIZE} aria-hidden="true" />
+            {:else}
+              <BookmarkMinus size={ICON_SIZE} aria-hidden="true" />
+            {/if}
           </Button>
         {/snippet}
       </Tooltip>
@@ -157,9 +178,9 @@
     <Tooltip
       label={m.series_clear_selection()}
       type="button"
-      aria-label={m.series_clear_selection_with_key({
-        key: m.series_escape_key(),
-      })}
+      aria-label={hasFinePointer.current
+        ? m.series_clear_selection_with_key({ key: m.series_escape_key() })
+        : m.series_clear_selection()}
       aria-keyshortcuts="Escape"
       onclick={onClear}
     >
@@ -169,7 +190,9 @@
           look="bar-icon"
           class="px-sm text-muted block-pointer-target"
         >
-          <Kbd>{m.series_escape_key()}</Kbd>
+          {#if hasFinePointer.current}
+            <Kbd>{m.series_escape_key()}</Kbd>
+          {/if}
           <X size={ICON_SIZE} aria-hidden="true" />
         </Button>
       {/snippet}

@@ -3,7 +3,9 @@ use rusqlite::{Connection, ToSql, named_params};
 use crate::{
     Error,
     catalog::{
-        series_listing::{Inclusion, SeriesFilter, SeriesFormat, SortDirection, StageParams},
+        series_listing::{
+            Inclusion, SeriesFilter, SeriesFormat, SortDirection, StageParams, TagParams,
+        },
         series_page::Directions,
         staged_rows::Listing,
         value_list::json_list,
@@ -101,10 +103,9 @@ macro_rules! bookmarked_candidates {
 macro_rules! tagged_candidates {
     () => {
         concat!(
-            " FROM series NOT INDEXED WHERE series.local_id IN (
-                SELECT series_tag.series_local_id FROM json_each(:tag_list) AS wanted
-                JOIN series_tag ON series_tag.name = wanted.value)
-            AND series.reading_stage IN (:unstarted, :in_progress, :finished)"
+            " FROM series NOT INDEXED WHERE series.local_id IN (",
+            $crate::catalog::series_listing::tagged_local_ids!(),
+            ") AND series.reading_stage IN (:unstarted, :in_progress, :finished)"
         )
     };
 }
@@ -148,7 +149,9 @@ macro_rules! are_few {
         concat!(
             "SELECT count(*) < :few FROM (SELECT 1",
             $candidates,
-            " LIMIT :few)"
+            " LIMIT ",
+            $crate::catalog::staged_rows::unplanned!(":few"),
+            ")"
         )
     };
 }
@@ -161,8 +164,13 @@ const RATED_ADULT_ARE_FEW: &str = are_few!(rated_adult_candidates!());
 const MANGA_ARE_FEW: &str = are_few!(manga_candidates!());
 const BOOKMARKED_ARE_FEW: &str = are_few!(bookmarked_candidates!());
 /// Counts the entries of the chosen tags' index rather than the series, which can only overcount, so it never takes a crowded tag for a rare one.
-const TAGGED_ARE_FEW: &str = "SELECT count(*) < :few FROM (
-    SELECT 1 FROM series_tag WHERE name IN (SELECT value FROM json_each(:tag_list)) LIMIT :few)";
+const TAGGED_ARE_FEW: &str = concat!(
+    "SELECT count(*) < :few FROM (",
+    crate::catalog::series_listing::tagged_local_ids!(),
+    " LIMIT ",
+    crate::catalog::staged_rows::unplanned!(":few"),
+    ")"
+);
 
 /// SQLite works out every result column of a row before sorting it, so only the keys are sorted and the page's other columns read afterwards.
 macro_rules! sorted_page {
@@ -174,7 +182,9 @@ macro_rules! sorted_page {
             $seek,
             " ORDER BY ",
             $order,
-            " LIMIT :limit) ",
+            " LIMIT ",
+            $crate::catalog::staged_rows::unplanned!(":limit"),
+            ") ",
             $crate::catalog::staged_rows::summary_columns!(),
             "CASE WHEN series.reading_stage = :in_progress THEN ",
             $crate::catalog::series_books::book_up_next!(),
@@ -326,7 +336,11 @@ pub(crate) struct Gatherings<P> {
 }
 
 impl Gathering {
-    pub(crate) fn of(connection: &Connection, filter: &SeriesFilter) -> Result<Self, Error> {
+    pub(crate) fn of(
+        connection: &Connection,
+        filter: &SeriesFilter,
+        tags: &TagParams,
+    ) -> Result<Self, Error> {
         let stages = StageParams::of(filter);
         if let Some(before) = filter.last_read_before_ms
             && are_few(
@@ -363,9 +377,7 @@ impl Gathering {
         {
             return Ok(Self::FewInLanguages);
         }
-        if let Some(tags) = json_list(&filter.tags)
-            && tagged_are_few(connection, &tags)?
-        {
+        if tags.normalized.is_some() && tagged_are_few(connection, tags)? {
             return Ok(Self::FewTagged);
         }
         if filter.formats.contains(&SeriesFormat::Manga)
@@ -419,25 +431,22 @@ pub(crate) fn stages_holding_matches(
     {
         return Ok(StageParams::of(filter));
     }
-    let mut forgotten = connection.prepare(FORGOTTEN_AT_STAGE)?;
-    let mut duplicated = connection.prepare(DUPLICATED_AT_STAGE)?;
-    let mut quick = connection.prepare(QUICK_AT_STAGE)?;
     StageParams::of(filter).keeping(|stage| {
         let holds_forgotten = match filter.last_read_before_ms {
-            Some(before) => forgotten.query_row(
+            Some(before) => connection.prepare_cached(FORGOTTEN_AT_STAGE)?.query_row(
                 named_params! { ":stage": stage, ":last_read_before_ms": before },
                 |row| row.get(0),
             )?,
             None => true,
         };
         let holds_duplicated = match filter.duplicates {
-            Inclusion::Only => {
-                duplicated.query_row(named_params! { ":stage": stage }, |row| row.get(0))?
-            }
+            Inclusion::Only => connection
+                .prepare_cached(DUPLICATED_AT_STAGE)?
+                .query_row(named_params! { ":stage": stage }, |row| row.get(0))?,
             Inclusion::Any | Inclusion::Hide => true,
         };
         let holds_quick_reads = match filter.pages_left_at_most {
-            Some(pages_left) => quick.query_row(
+            Some(pages_left) => connection.prepare_cached(QUICK_AT_STAGE)?.query_row(
                 named_params! { ":stage": stage, ":pages_left_at_most": pages_left },
                 |row| row.get(0),
             )?,
@@ -447,9 +456,9 @@ pub(crate) fn stages_holding_matches(
     })
 }
 
-fn tagged_are_few(connection: &Connection, tags: &str) -> Result<bool, Error> {
+fn tagged_are_few(connection: &Connection, tags: &TagParams) -> Result<bool, Error> {
     Ok(connection.prepare_cached(TAGGED_ARE_FEW)?.query_row(
-        named_params! { ":few": FEW_TAGGED_SERIES, ":tag_list": tags },
+        named_params! { ":few": FEW_TAGGED_SERIES, ":tag_list": tags.normalized, ":file_tags": tags.file_spellings },
         |row| row.get(0),
     )?)
 }
@@ -472,8 +481,13 @@ fn are_few(
 mod tests {
     use rusqlite::Connection;
 
+    use rusqlite::ToSql;
+
     use super::*;
-    use crate::{Database, letter_case::add_fold_case, scratch::ScratchLibrary};
+    use crate::{
+        Database, catalog::staged_rows::plans::times_planned_again_on_reuse,
+        letter_case::add_fold_case, scratch::ScratchLibrary,
+    };
 
     const READ_AT_MS: i64 = 1;
     const FORGOTTEN: SeriesFilter =
@@ -518,7 +532,8 @@ mod tests {
         }
 
         fn gathering(&self, filter: &SeriesFilter) -> Gathering {
-            Gathering::of(&self.connection, filter).unwrap()
+            let tags = TagParams::read(&self.connection, filter).unwrap();
+            Gathering::of(&self.connection, filter, &tags).unwrap()
         }
     }
 
@@ -918,9 +933,15 @@ mod tests {
             plan,
             [
                 "CO-ROUTINE (subquery-2)",
+                "COMPOUND QUERY",
+                "LEFT-MOST SUBQUERY",
+                "SCAN wanted VIRTUAL TABLE INDEX 1:",
                 "SEARCH series_tag USING COVERING INDEX series_tag_by_name (name=?)",
-                "LIST SUBQUERY 1",
-                "SCAN json_each VIRTUAL TABLE INDEX 1:",
+                "UNION ALL",
+                "SCAN wanted VIRTUAL TABLE INDEX 1:",
+                "SEARCH label_tag USING COVERING INDEX label_tag_by_norm_name (norm_name=?)",
+                "SEARCH series_label_tag USING COVERING INDEX series_label_tag_by_tag (tag_id=?)",
+                "SEARCH labelled USING COVERING INDEX sqlite_autoindex_series_1 (id=?)",
                 "SCAN (subquery-2)",
             ]
         );
@@ -1056,5 +1077,45 @@ mod tests {
                 "SEARCH series USING INDEX series_with_duplicates_by_stage (reading_stage=?)"
             )
         );
+    }
+
+    #[test]
+    fn reuses_each_check_a_page_makes_before_reading_from_the_statement_cache_without_planning_it_again()
+     {
+        let library = Library::read_and_copied("gathering-checks-reuse", 3);
+        let stages = StageParams::of(&SeriesFilter::NONE);
+        let bound: Vec<(&str, &dyn ToSql)> = stages
+            .named()
+            .into_iter()
+            .chain([
+                (":few", &FEW_SERIES as &dyn ToSql),
+                (":stage", &0_i64),
+                (":last_read_before_ms", &READ_AT_MS),
+                (":pages_left_at_most", &PAGES_LEFT_AT_MOST),
+                (":language_list", &"[\"ja\"]"),
+                (":tag_list", &"[\"storms\"]"),
+                (":file_tags", &"[\"storms\"]"),
+            ])
+            .collect();
+        let checks = [
+            FORGOTTEN_ARE_FEW,
+            DUPLICATED_ARE_FEW,
+            QUICK_ARE_FEW,
+            LANGUAGES_ARE_FEW,
+            RATED_ADULT_ARE_FEW,
+            MANGA_ARE_FEW,
+            BOOKMARKED_ARE_FEW,
+            TAGGED_ARE_FEW,
+            FORGOTTEN_AT_STAGE,
+            DUPLICATED_AT_STAGE,
+            QUICK_AT_STAGE,
+        ];
+
+        let planned_again: Vec<i32> = checks
+            .iter()
+            .map(|check| times_planned_again_on_reuse(&library.connection, check, &bound))
+            .collect();
+
+        assert_eq!(planned_again, vec![0; checks.len()]);
     }
 }

@@ -8,7 +8,7 @@
   import ToastCard, { TOAST_ICON_SIZE } from "#lib/notices/ToastCard.svelte";
   import { m } from "#lib/paraglide/messages.js";
 
-  import type { FolderAdding } from "./folder-adding.svelte";
+  import type { FolderOutcome } from "./followed-add.svelte";
   import { scanCount, scanFill } from "./scan-count.svelte";
   import type { ScanStep } from "./scan-step";
 
@@ -19,7 +19,7 @@
     problemsIn,
     onShow,
   }: {
-    adding: FolderAdding;
+    adding: { readonly outcome: FolderOutcome };
     toast: ToastHandle;
     folderName: (scan: FolderScan) => string;
     problemsIn: (scan: FolderScan) => string | undefined;
@@ -104,8 +104,8 @@
   <span id={titleId}>{m.library_scan_finding()}</span>
   {#if count.label !== undefined}
     <span aria-hidden="true">·</span>
-    <span aria-hidden="true" id={countId} class="tabular-nums"
-      >{count.label}</span
-    >
+    <span aria-hidden="true" id={countId} class="tabular-nums">
+      {count.label}
+    </span>
   {/if}
 {/snippet}

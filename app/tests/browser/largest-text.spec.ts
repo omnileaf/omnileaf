@@ -23,6 +23,7 @@ import {
 import { BOOK_ID, readerBackend, servePages } from "./reader-book.ts";
 import { pagedSeries, sampleSeries } from "./series-catalog.ts";
 import { FakeShelf, SERIES_ID, SERIES_TITLE } from "./series-shelf.ts";
+import { foundByTitle } from "./found-series.ts";
 
 const PAGES = [
   ...APP_PAGES,
@@ -84,6 +85,7 @@ function historyEntry(
     book: `0190a3e4-0000-8000-8000-00000000000${String(number)}`,
     bookTitle: `Sample Series 0${String(number)} v0${String(number)}`,
     series: `0190a3e4-0000-8000-8001-00000000000${String(number)}`,
+    seriesNumber: number,
     seriesTitle: `Sample Series 0${String(number)}`,
     position: number,
     cover: null,
@@ -313,9 +315,11 @@ for (const platform of PLATFORMS) {
     }) => {
       await page.goto("/search");
 
-      await page
-        .getByRole("main")
-        .getByRole("combobox", { name: "Search your library" })
+      const main = page.getByRole("main");
+      const name = "Search your library";
+      await main
+        .getByRole("combobox", { name })
+        .or(main.getByRole("searchbox", { name }))
         .pressSequentially("unread started finished harbour");
       await expect(
         page.getByRole("button", { name: /^Remove the/ }),
@@ -347,7 +351,10 @@ for (const platform of PLATFORMS) {
       test.use({
         backend: {
           ...onPlatform(platform).backend,
-          librarySearch: () => ({ series: sampleSeries(3), next: null }),
+          librarySearch: () => ({
+            series: foundByTitle(sampleSeries(3)),
+            next: null,
+          }),
           librarySearchCount: () => 3,
         },
       });
@@ -363,7 +370,7 @@ for (const platform of PLATFORMS) {
           await page.setViewportSize({ width, height: PHONE_HEIGHT });
           await page.goto("/search?q=sample");
           await expect(
-            page.getByRole("listbox", { name: "Series found" }),
+            page.locator('[aria-label="Series found"] > li').first(),
           ).toBeVisible();
 
           await expectNothingSpills(page);
@@ -512,7 +519,7 @@ for (const platform of PLATFORMS) {
             await page
               .getByRole("main")
               .getByRole("button", {
-                name: /^(Get started|Continue|Skip, I'll add them later|Skip for now)$/,
+                name: /^(Get started|Continue|Skip, I’ll add them later|Skip for now)$/,
               })
               .click();
             await expect(page.getByRole("heading", { level: 1 })).toBeFocused();

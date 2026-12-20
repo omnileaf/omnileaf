@@ -23,6 +23,7 @@ import {
   readerBackend,
   readerBook,
   servePages,
+  READER_MORE,
 } from "./reader-book.ts";
 
 type Box = Awaited<ReturnType<typeof boxOf>>;
@@ -38,20 +39,27 @@ const DRAWN_CRUMB_LINE = 20;
 const BELOW_LARGE = { width: 1000, height: 800 };
 const LONG_SERIES_TITLE = "A Series Whose Title Runs Well Past Its Crumb";
 
+let restored: number[];
+
 const marked: { books: readonly string[]; mark: string }[] = [];
 
 test.use({
   backend: {
     ...readerBackend(DEFAULT_BACKEND),
-    markBooks: (books, mark) => {
+    markBooksUndoable: (books, mark) => {
       marked.push({ books, mark });
-      return null;
+      return 1;
+    },
+    undoLibraryChange: (id) => {
+      restored.push(id);
+      return "restored";
     },
   },
 });
 
 test.beforeEach(() => {
   marked.length = 0;
+  restored = [];
 });
 
 function isWide(page: Page): boolean {
@@ -92,8 +100,8 @@ async function openBook(page: Page): Promise<void> {
 }
 
 async function openMore(page: Page): Promise<Locator> {
-  await page.getByRole("button", { name: "More", exact: true }).click();
-  const more = isWide(page) ? page.getByRole("menu") : page.getByRole("dialog");
+  await page.getByRole("button", { name: READER_MORE }).click();
+  const more = page.getByRole("dialog").or(page.getByRole("menu")).first();
   await settle(more);
   return more;
 }
@@ -146,7 +154,7 @@ test("sizes the bar's buttons as the boards do", async ({ page }) => {
   await openBook(page);
   const size = isWide(page) ? DESKTOP_BUTTON : DENSE_BUTTON;
 
-  for (const name of ["Reading settings", "More"]) {
+  for (const name of ["Reading settings", READER_MORE]) {
     const box = await boxOf(page.getByRole("button", { name, exact: true }));
     expect([box.width, box.height]).toEqual([size, size]);
   }
@@ -256,17 +264,83 @@ test("starts the book over from More", async ({ page }) => {
   );
 });
 
-test("marks the book read from More", async ({ page }) => {
+test(
+  "undoes marking the book read from More",
+  { tag: "@native" },
+  async ({ page }) => {
+    await openBook(page);
+
+    const more = await openMore(page);
+    await more
+      .getByRole("menuitem", { name: "Mark read" })
+      .or(more.getByRole("button", { name: "Mark read" }))
+      .click();
+
+    await expect
+      .poll(() => marked)
+      .toEqual([{ books: [BOOK_ID], mark: "read" }]);
+    await page.getByRole("button", { name: "Undo" }).click();
+
+    await expect.poll(() => restored).toEqual([1]);
+  },
+);
+
+test.describe("repeating the same reader mark", () => {
+  test.use({
+    backend: {
+      ...readerBackend(DEFAULT_BACKEND),
+      markBooksUndoable: (books, mark) => {
+        const isAlreadyMarked = marked.length > 0;
+        marked.push({ books, mark });
+        return isAlreadyMarked ? null : 1;
+      },
+      undoLibraryChange: (id) => {
+        restored.push(id);
+        return "restored";
+      },
+    },
+  });
+
+  test("keeps the first Undo when the book is already read", async ({
+    page,
+  }) => {
+    await openBook(page);
+    for (let activation = 0; activation < 2; activation += 1) {
+      const more = await openMore(page);
+      await more
+        .getByRole("menuitem", { name: "Mark read" })
+        .or(more.getByRole("button", { name: "Mark read" }))
+        .click();
+    }
+    await expect.poll(() => marked.length).toBe(2);
+
+    await page.getByRole("button", { name: "Undo", exact: true }).click();
+
+    await expect.poll(() => restored).toEqual([1]);
+  });
+});
+
+test("shows the mark notice alone when Undo is off", async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem(
+      "omnileaf.undo",
+      JSON.stringify({
+        isOffered: false,
+        windowSeconds: 10,
+        holdsWhileHoveredOrFocused: true,
+      }),
+    );
+  });
   await openBook(page);
 
   const more = await openMore(page);
   await more
-    .getByRole(isWide(page) ? "menuitem" : "button", {
-      name: "Mark read",
-    })
+    .getByRole("menuitem", { name: "Mark read" })
+    .or(more.getByRole("button", { name: "Mark read" }))
     .click();
 
-  await expect.poll(() => marked).toEqual([{ books: [BOOK_ID], mark: "read" }]);
+  await expect(page.getByText("Marked as read", { exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Undo" })).toHaveCount(0);
 });
 
 test("goes back to the library from More, past the series", async ({
@@ -300,7 +374,7 @@ for (const colorScheme of ["light", "dark"] as const) {
 test.describe("on Android", () => {
   test.use({ backend: readerBackend(onPlatform("android").backend) });
 
-  test("lays the bars on the surface container, a phone's on the top bar's own, with no edge or blur, as Material 3 does", async ({
+  test("lays the bars on the surface container, a phone's see-through on the top bar's own colour, with no edge or blur, as Material 3 does", async ({
     page,
   }) => {
     await page.emulateMedia({ colorScheme: "dark" });
@@ -314,9 +388,32 @@ test.describe("on Android", () => {
       await tokenColour(
         page,
         viewportOf(page).width < MEDIUM_MIN_WIDTH
-          ? "--native-color-top-bar-scrolled"
+          ? "--native-color-reader-bar-fill"
           : "--android-container",
       ),
+    );
+    await expect(bar).toHaveCSS("backdrop-filter", "none");
+  });
+
+  test("lays a phone's bars on the top bar's own colour once Solid bars is on, with no edge or blur", async ({
+    page,
+  }) => {
+    test.skip(
+      viewportOf(page).width >= MEDIUM_MIN_WIDTH,
+      "a tablet's bars float on the surface container either way",
+    );
+    await page.addInitScript(() => {
+      localStorage.setItem("omnileaf.solidReaderBars", "on");
+    });
+    await page.emulateMedia({ colorScheme: "dark" });
+    await openBook(page);
+
+    const bar = page.locator("main header > div");
+
+    expect(await drawnEdgeOf(bar)).toBe("rgba(0, 0, 0, 0)");
+    await expect(bar).toHaveCSS(
+      "background-color",
+      await tokenColour(page, "--native-color-top-bar-scrolled"),
     );
     await expect(bar).toHaveCSS("backdrop-filter", "none");
   });

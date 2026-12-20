@@ -45,6 +45,16 @@ impl<K: Clone + Eq + Hash, V> MemoryCache<K, V> {
         }
     }
 
+    pub fn retain(&mut self, mut keep: impl FnMut(&K) -> bool) {
+        self.values.retain(|key, _| {
+            let keep = keep(key);
+            if !keep {
+                self.recency.forget(key);
+            }
+            keep
+        });
+    }
+
     #[must_use]
     pub fn stored_bytes(&self) -> u64 {
         self.recency.stored_bytes()

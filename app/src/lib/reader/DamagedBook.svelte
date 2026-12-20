@@ -23,6 +23,7 @@
   import { m } from "#lib/paraglide/messages.js";
 
   import BookBackNav from "./BookBackNav.svelte";
+  import type { ReaderWayBack } from "./reader-way-back.ts";
   import { librarySeriesKey } from "./opened-book.ts";
   import ReaderIcon from "./ReaderIcon.svelte";
   import ProblemHeading from "./ProblemHeading.svelte";
@@ -38,12 +39,16 @@
     platform,
     onRead,
     onShowFile,
+    wayBack,
+    onBack,
   }: {
     book: OpenedBook;
     damage: BookDamage;
     platform: Platform;
     onRead: () => void;
     onShowFile: (() => void) | undefined;
+    wayBack: ReaderWayBack;
+    onBack: () => Promise<void>;
   } = $props();
 
   const settings = untrack(() => readerSettings(librarySeriesKey(book)));
@@ -64,22 +69,32 @@
 >
   <BookBackNav
     {platform}
+    {wayBack}
+    {onBack}
     place={{
       id: book.id,
       title: book.title,
       series: book.series,
+      seriesNumber: book.seriesNumber,
       seriesTitle: book.seriesTitle,
       isInLibrary: book.isInLibrary,
     }}
   />
   <div
-    class="flex flex-1 items-center justify-center px-md pbe-xl expanded:px-xl android:max-medium:px-lg"
+    class="flex flex-1 items-center justify-center px-md pbe-xl expanded:px-xl android:max-medium:px-lg android:max-medium:pbs-sm android:max-medium:pbe-android-problem-foot"
   >
-    <section class="flex flex-col gap-lg inline-full max-inline-damaged-book">
-      <ProblemHeading icon={FileExclamationPoint} {platform} {look}>
+    <section
+      class="flex flex-col gap-lg inline-full max-inline-damaged-book android:max-medium:gap-android-problem-gap"
+    >
+      <ProblemHeading
+        icon={FileExclamationPoint}
+        kitIcon={look.hasKitIcons ? "file-exclamation-point" : undefined}
+        {platform}
+        {look}
+      >
         {m.reader_damaged_title({ title: book.title })}
       </ProblemHeading>
-      <p class={["text-body expanded:text-small", PROBLEM_TEXT[layout]]}>
+      <p class={[look.text.lead, PROBLEM_TEXT[layout]]}>
         {m.reader_damaged_count({
           readable,
           promised: damage.promisedPages,
@@ -91,15 +106,13 @@
         iconName="triangle-alert"
         role="alert"
       >
-        <AlertTitle
-          class="text-small font-semibold android:max-medium:font-medium"
-        >
+        <AlertTitle class={look.text.noticeTitle}>
           {m.reader_damaged_ends_early({
             first: readable + 1,
             last: damage.promisedPages,
           })}
         </AlertTitle>
-        <AlertDescription class="text-small">
+        <AlertDescription class={look.text.noticeBody}>
           {m.reader_damaged_ends_early_body()}
         </AlertDescription>
       </Alert>

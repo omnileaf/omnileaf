@@ -105,3 +105,43 @@ test("marks each Android legend entry with an 8 round dot in its part's colour",
     );
   }
 });
+
+test("keeps every part of the Android bar at least 4 wide, so a sliver of free space still shows", async () => {
+  followCorePlatform("android");
+  const screen = await render(StorageMeter, { used: USED });
+
+  const meter = screen.getByRole("meter").element();
+
+  for (const part of meter.children) {
+    expect(part.getBoundingClientRect().width).toBeGreaterThanOrEqual(4);
+  }
+});
+
+test("leaves Omnileaf's part out of the Android bar while it uses nothing", async () => {
+  followCorePlatform("android");
+  const screen = await render(StorageMeter, {
+    used: { ...USED, omnileafBytes: 0 },
+  });
+
+  const meter = screen.getByRole("meter").element();
+
+  expect(meter.children).toHaveLength(2);
+  expect(getComputedStyle(childOf(meter, 0)).backgroundColor).toBe(
+    "rgb(88, 97, 90)",
+  );
+});
+
+test("leaves the free part out of the Android bar while nothing is free", async () => {
+  followCorePlatform("android");
+  const screen = await render(StorageMeter, {
+    used: { ...USED, freeBytes: 0 },
+  });
+
+  const meter = screen.getByRole("meter").element();
+
+  expect(meter.children).toHaveLength(2);
+  expect(childOf(meter, 1).getBoundingClientRect().right).toBeCloseTo(
+    meter.getBoundingClientRect().right,
+    0,
+  );
+});

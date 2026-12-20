@@ -1,7 +1,9 @@
-import type { Page, Route } from "@playwright/test";
+import { expect, type Page, type Route } from "@playwright/test";
 
 import type { PageCrop } from "../../src/lib/ipc/bindings.ts";
 import { type FakeBackend, fakeProtocolRoute } from "./fake-backend.ts";
+
+export const READER_MORE = /^More for /u;
 
 type WireBook = Awaited<ReturnType<FakeBackend["openBook"]>>;
 type WireReading = WireBook["reading"];
@@ -15,6 +17,8 @@ export const PREVIOUS_BOOK = {
   title: "Sample Series 01 v01",
   cover: null,
   reading: { state: "read" },
+  kind: null,
+  numbers: null,
   pageCount: null,
 } as const;
 export const NEXT_BOOK = {
@@ -22,6 +26,8 @@ export const NEXT_BOOK = {
   title: "Sample Series 01 v03",
   cover: null,
   reading: { state: "notStarted" },
+  kind: null,
+  numbers: null,
   pageCount: null,
 } as const;
 export const BOOK_SERIES_TITLE = "Sample Series 01";
@@ -59,19 +65,25 @@ export const NOT_STARTED: WireOpening = {
   startPage: 0,
 };
 
-export function readerBook({ reading, startPage }: WireOpening): WireBook {
+export function readerBook(
+  { reading, startPage }: WireOpening,
+  pageCount = PAGE_COUNT,
+): WireBook {
   return {
     id: BOOK_ID,
     title: BOOK_TITLE,
     series: BOOK_SERIES_ID,
+    seriesNumber: 1,
     seriesTitle: BOOK_SERIES_TITLE,
-    pages: Array.from({ length: PAGE_COUNT }, (_, index) => ({
+    pages: Array.from({ length: pageCount }, (_, index) => ({
       path: `page/v1/${BOOK_ID}/1/${String(index)}`,
       thumbnail: `page-thumb/v1/${BOOK_ID}/1/${String(index)}`,
       size: { width: PAGE_WIDTH, height: PAGE_HEIGHT },
     })),
     startPage,
     reading,
+    kind: null,
+    numbers: null,
     position: BOOK_POSITION,
     previous: PREVIOUS_BOOK,
     next: NEXT_BOOK,
@@ -107,11 +119,23 @@ export function pageIndexOf(url: string): number | undefined {
   return found?.[1] === undefined ? undefined : Number(found[1]);
 }
 
+const PAUSE_AHEAD_MS = 1000;
+export const LOADING_A_PAGE = /^Loading page \d+$/;
+
+export async function pauseTheClock(page: Page): Promise<void> {
+  await page.clock.install();
+  await page.clock.pauseAt(
+    (await page.evaluate(() => Date.now())) + PAUSE_AHEAD_MS,
+  );
+}
+
 const IMMUTABLE = { "cache-control": "public, max-age=31536000, immutable" };
+export const AS_ANDROID_SERVES = { "cache-control": "no-store" };
 
 export async function servePages(
   page: Page,
   before: (route: Route, index: number) => Promise<void> = async () => {},
+  headers: Record<string, string> = IMMUTABLE,
 ): Promise<number[]> {
   const asked: number[] = [];
   await page.route(fakeProtocolRoute("omni"), async (route) => {
@@ -120,7 +144,7 @@ export async function servePages(
     if (thumbnailOf !== undefined) {
       await route.fulfill({
         contentType: "image/svg+xml",
-        headers: IMMUTABLE,
+        headers,
         body: pageImage(Number(thumbnailOf)),
       });
       return;
@@ -134,7 +158,7 @@ export async function servePages(
     await before(route, index);
     await route.fulfill({
       contentType: "image/svg+xml",
-      headers: IMMUTABLE,
+      headers,
       body: pageImage(index, cropOf(PAGE_PATH.exec(url)?.[2])),
     });
   });
@@ -149,6 +173,54 @@ export const readerBackend = (
   openBook: () => readerBook(opening),
 });
 
+const TALL_PAGE = { width: 800, height: 2400 } as const;
+
+export const tallStripBook = (
+  secondsPerPage: number | null = null,
+  pageCount = PAGE_COUNT,
+) => {
+  const book = readerBook(NOT_STARTED, pageCount);
+  return {
+    ...book,
+    secondsPerPage,
+    pages: book.pages.map((page) => ({ ...page, size: TALL_PAGE })),
+  };
+};
+
+export const tallStripBackend = (
+  base: FakeBackend,
+  secondsPerPage: number | null = null,
+): FakeBackend => ({
+  ...base,
+  openBook: () => tallStripBook(secondsPerPage),
+});
+
+export async function openLongStrip(
+  page: Page,
+  stored: Record<string, string> = {},
+): Promise<void> {
+  await markStripSeen(page, stored);
+  await servePages(page);
+  await page.goto(`/read/${BOOK_ID}`);
+  await expect(page.locator("[data-strip]")).toBeVisible();
+}
+
+export async function markStripSeen(
+  page: Page,
+  stored: Record<string, string> = {},
+): Promise<void> {
+  await page.addInitScript(
+    ({ series, entries }) => {
+      localStorage.setItem(`omnileaf.stripFound.${series}`, "seen");
+      localStorage.setItem("omnileaf.readerGuide.strip", "seen");
+      for (const [key, value] of Object.entries(entries)) {
+        localStorage.setItem(key, value);
+      }
+    },
+    { series: BOOK_SERIES_ID, entries: stored },
+  );
+}
+
 export async function pinchTo(page: Page, scale: number): Promise<void> {
   await page.evaluate((pinched) => {
     const viewport = window.visualViewport;
@@ -161,4 +233,27 @@ export async function pinchTo(page: Page, scale: number): Promise<void> {
     });
     viewport.dispatchEvent(new Event("resize"));
   }, scale);
+}
+
+export function pageDrawnAtRest(page: Page): Promise<number> {
+  return page.evaluate(() => {
+    const area = document
+      .querySelector("[data-shown-page]")
+      ?.getBoundingClientRect();
+    if (area === undefined) {
+      return Number.NaN;
+    }
+    const centre = area.left + area.width / 2;
+    const drawn = [
+      ...document.querySelectorAll<HTMLImageElement>('main img[alt^="Page "]'),
+    ].find((image) => {
+      const box = image.getBoundingClientRect();
+      return (
+        image.checkVisibility({ visibilityProperty: true }) &&
+        box.left <= centre &&
+        centre <= box.right
+      );
+    });
+    return Number(/Page (\d+)/.exec(drawn?.alt ?? "")?.[1]);
+  });
 }

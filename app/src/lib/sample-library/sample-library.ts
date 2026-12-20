@@ -1,10 +1,10 @@
 import type {
-  CreatorRole,
+  CreditRole,
   ReadingDirection,
   RelatedReason,
 } from "#lib/ipc/bindings.ts";
 
-export type SampleArt = 1 | 2 | 3 | 4 | 5;
+export type SampleArt = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8;
 
 export type SampleFile = "present" | "missing" | "damaged" | "unsupported";
 
@@ -21,11 +21,17 @@ export interface SampleBook {
   readonly isNew: boolean;
   readonly file: SampleFile;
   readonly slot?: number;
+  /** The tone of the book's cover, where it differs from its series'. */
+  readonly art?: SampleArt;
+  /** A book whose file sits in the missing folder while the rest of its series does not. */
+  readonly inMissingFolder?: boolean;
+  /** The volume folder a chapter is filed in, where its title does not name the volume. */
+  readonly volume?: number;
 }
 
 export interface SampleCreator {
   readonly name: string;
-  readonly role: CreatorRole | null;
+  readonly roles: CreditRole[];
 }
 
 export interface SampleSeries {
@@ -40,6 +46,8 @@ export interface SampleSeries {
   readonly isStrip: boolean;
   readonly related: readonly SampleRelation[];
   readonly books: readonly SampleBook[];
+  readonly language?: string | null;
+  readonly year?: number;
 }
 
 export interface SampleRelation {
@@ -59,10 +67,10 @@ export function sampleBookId(series: number, book: number): string {
   return `${ID_PREFIX}-8001-${String(series).padStart(BOOK_DIGITS, "0")}${String(book).padStart(BOOK_DIGITS, "0")}`;
 }
 
-const NOT_STARTED: SampleReading = { state: "notStarted" };
-const READ: SampleReading = { state: "read" };
+export const NOT_STARTED: SampleReading = { state: "notStarted" };
+export const READ: SampleReading = { state: "read" };
 
-function book(
+export function book(
   title: string,
   pageCount: number,
   reading: SampleReading = NOT_STARTED,
@@ -77,7 +85,11 @@ function book(
   };
 }
 
-function volumes(count: number, readUpTo: number, pages = 180): SampleBook[] {
+export function volumes(
+  count: number,
+  readUpTo: number,
+  pages = 180,
+): SampleBook[] {
   return Array.from({ length: count }, (_, index) =>
     book(
       `Volume ${String(index + 1)}`,
@@ -93,13 +105,19 @@ export const STRIP_CHAPTERS = 12;
 export const STRIP_CHAPTER_PAGES = 64;
 const STRIP_SAVED_PAGE = 41;
 
-function stripChapters(): SampleBook[] {
-  return Array.from({ length: STRIP_CHAPTERS }, (_, index) => {
+/** The strip series' chapters: those before the current one read, the current one saved partway, the rest unread. */
+export function stripChapters(
+  count = STRIP_CHAPTERS,
+  current = STRIP_CHAPTERS,
+): SampleBook[] {
+  return Array.from({ length: count }, (_, index) => {
     const number = index + 1;
     const reading: SampleReading =
-      number < STRIP_CHAPTERS
+      number < current
         ? READ
-        : { state: "started", page: STRIP_SAVED_PAGE };
+        : number === current
+          ? { state: "started", page: STRIP_SAVED_PAGE }
+          : NOT_STARTED;
     return book(`Chapter ${String(number)}`, STRIP_CHAPTER_PAGES, reading);
   });
 }
@@ -126,7 +144,7 @@ function sample04Books(sixth: SampleFile): SampleBook[] {
   });
 }
 
-const LONG_CHAPTER_TITLES: Readonly<Record<number, string>> = {
+export const LONG_CHAPTER_TITLES: Readonly<Record<number, string>> = {
   144: "The Night Ferry",
   145: "Salt and Lanterns",
   146: "A Letter Unsent",
@@ -196,7 +214,7 @@ function filedChapters(): SampleBook[] {
   );
 }
 
-function series(
+export function series(
   number: number,
   title: string,
   art: SampleArt,
@@ -237,10 +255,10 @@ function numbered(number: number): string {
 export function sampleLibrary(sixthVolume: SampleFile): SampleSeries[] {
   return [
     series(1, numbered(1), 1, volumes(12, 9), {
-      creators: [{ name: AUTHOR_A, role: "storyAndArt" }],
+      creators: [{ name: AUTHOR_A, roles: ["writer", "penciller"] }],
     }),
     series(4, numbered(4), 2, sample04Books(sixthVolume), {
-      creators: [{ name: AUTHOR_A, role: "storyAndArt" }],
+      creators: [{ name: AUTHOR_A, roles: ["writer", "penciller"] }],
       summary:
         "A lighthouse keeper’s apprentice spends a winter at the harbour gate, writing letters to a sister across the northern sea.",
       tags: ["Slice of life", "Seinen", "Sea", "Letters"],
@@ -263,10 +281,10 @@ export function sampleLibrary(sixthVolume: SampleFile): SampleSeries[] {
       {
         format: "Light novel",
         creators: [
-          { name: AUTHOR_A, role: "story" },
-          { name: "Author B", role: "story" },
-          { name: "Author C", role: "art" },
-          { name: "Author D", role: "art" },
+          { name: AUTHOR_A, roles: ["writer"] },
+          { name: "Author B", roles: ["writer"] },
+          { name: "Author C", roles: ["penciller"] },
+          { name: "Author D", roles: ["penciller"] },
         ],
         summary:
           "A lighthouse keeper’s apprentice spends a winter at the harbour gate, writing letters to a sister across the northern sea.",
@@ -278,7 +296,7 @@ export function sampleLibrary(sixthVolume: SampleFile): SampleSeries[] {
     }),
     series(5, numbered(5), 1, volumes(1, 1)),
     series(6, numbered(6), 3, volumes(9, 7), {
-      creators: [{ name: AUTHOR_A, role: "story" }],
+      creators: [{ name: AUTHOR_A, roles: ["writer"] }],
       tags: ["Slice of life"],
     }),
     series(8, numbered(8), 2, volumes(4, 0)),
@@ -287,7 +305,7 @@ export function sampleLibrary(sixthVolume: SampleFile): SampleSeries[] {
     series(11, numbered(11), 1, longSeriesBooks()),
     series(12, numbered(12), 3, volumes(30, 0)),
     series(7, numbered(7), 4, volumes(5, 3), {
-      creators: [{ name: AUTHOR_A, role: "story" }],
+      creators: [{ name: AUTHOR_A, roles: ["writer"] }],
     }),
     series(13, numbered(13), 5, volumes(7, 2)),
     series(14, numbered(14), 1, volumes(3, 0)),

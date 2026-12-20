@@ -1,38 +1,50 @@
 <script lang="ts">
-  import { Check } from "@lucide/svelte";
-
   import { resolve } from "$app/paths";
+  import { Icon } from "#lib/components/ui/icon/index.ts";
   import type { SeriesBook } from "#lib/ipc/bindings.ts";
   import CoverImage from "#lib/library/CoverImage.svelte";
-  import { PICKED_COVER_RING } from "#lib/library/cover-tile.ts";
   import { coverUrl } from "#lib/library/cover-url.ts";
   import PickableLink from "#lib/library/PickableLink.svelte";
   import SelectionMark from "#lib/library/SelectionMark.svelte";
   import type { ShownCover } from "#lib/library/series-look.ts";
   import type { Selection } from "#lib/page/selection.svelte.ts";
-  import { progressWords } from "#lib/series/book-reading.ts";
+  import { m } from "#lib/paraglide/messages.js";
+  import { justReadWords, progressWords } from "#lib/series/book-reading.ts";
   import BookProgress from "#lib/series/BookProgress.svelte";
+  import JustReadBadge from "#lib/series/JustReadBadge.svelte";
+  import NewBookBadge from "#lib/series/NewBookBadge.svelte";
+  import NotConnectedTag from "#lib/library/NotConnectedTag.svelte";
+  import { standInBook } from "#lib/series/series-stand-ins.ts";
 
   import { bookWords, volumeWords } from "./book-number-words";
   import type { SectionTileLook } from "./section-tile";
-
-  type BookId = SeriesBook["id"];
-
-  const READ_MARK_ICON_SIZE = 14;
+  import type { PickKey } from "./section-tiles";
 
   let {
     book,
     cover,
     look,
     selection,
+    marksPicks,
+    showsNew,
+    isJustRead = false,
+    isStandIn = false,
+    onNotConnected,
     order,
   }: {
     book: SeriesBook;
     cover: ShownCover;
     look: SectionTileLook;
-    selection: Selection<BookId> | undefined;
-    order: () => readonly BookId[];
+    selection: Selection<PickKey> | undefined;
+    marksPicks: boolean;
+    showsNew: boolean;
+    isJustRead?: boolean;
+    isStandIn?: boolean;
+    onNotConnected?: ((book: SeriesBook) => void) | undefined;
+    order: () => readonly PickKey[];
   } = $props();
+
+  const name = $derived(isStandIn ? standInBook(book).title : bookWords(book));
 
   const meta = $derived(
     [volumeWords(book), progressWords(book)]
@@ -40,35 +52,75 @@
       .join(" · "),
   );
   const isSelecting = $derived(selection?.isSelecting === true);
+  const showsFinish = $derived(isJustRead && !isSelecting);
   const isPicked = $derived(selection?.has(book.id) === true);
+  const isAway = $derived(onNotConnected !== undefined);
+
+  function sayWhyAway(): void {
+    onNotConnected?.({ ...book, title: name });
+  }
 </script>
 
-<div data-book-id={book.id}>
+<div data-pick-key={book.id} class={look.cell}>
   <PickableLink
     id={book.id}
     href={resolve("/read/[book]", { book: book.id })}
-    title={bookWords(book)}
+    title={name}
     {selection}
     {order}
     data-book-link
-    class={look.link}
+    onActivate={isAway ? sayWhyAway : undefined}
+    class={[
+      look.link,
+      showsFinish && "bg-native-row-current text-native-on-row-current",
+    ]}
   >
-    <span class={[look.cover, isPicked && PICKED_COVER_RING]}>
+    <span
+      class={[look.cover, isPicked && look.pickedCover, isAway && look.away]}
+    >
       <CoverImage {cover} {coverUrl} />
       {#if isSelecting}
-        <SelectionMark isOn={isPicked} />
+        {#if marksPicks}
+          <SelectionMark isOn={isPicked} />
+        {/if}
       {:else if book.reading.state === "read"}
         <span data-read-mark aria-hidden="true" class={look.readMark}>
-          <Check size={READ_MARK_ICON_SIZE} />
+          <Icon name="check" size={look.readCheckSize} />
         </span>
       {/if}
+      {#if showsNew}
+        <NewBookBadge placement="cover" />
+      {/if}
     </span>
-    <span aria-hidden="true" class="contents">
+    <span aria-hidden="true" class={look.progressRow}>
       <BookProgress {book} class="inline-full" />
     </span>
-    <span class="flex flex-col min-inline-none">
-      <span class={look.title}>{bookWords(book)}</span>
-      <span class={look.meta}>{meta}</span>
+    <span class={[look.caption, showsFinish && "items-start p-xs"]}>
+      <span
+        class={[
+          look.title,
+          showsFinish && "max-inline-full",
+          isAway && "text-muted",
+        ]}
+      >
+        {name}
+      </span>
+      {#if showsNew}
+        <span class="sr-only">{m.series_book_new()}</span>
+      {/if}
+      {#if showsFinish}
+        <JustReadBadge />
+        <span
+          class="text-native-tile-meta/native-tile-meta font-native-tile-meta tracking-native-tile-meta wrap-anywhere"
+        >
+          {justReadWords(book.pageCount)}
+        </span>
+      {:else if isAway}
+        <span class={look.meta}>{meta}</span>
+        <NotConnectedTag class={look.awayTag} />
+      {:else}
+        <span class={look.meta}>{meta}</span>
+      {/if}
     </span>
   </PickableLink>
 </div>

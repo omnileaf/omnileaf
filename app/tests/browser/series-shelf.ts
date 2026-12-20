@@ -40,7 +40,10 @@ export class FakeShelf {
   }[] = [];
   readonly bookmarksCleared: string[][] = [];
   readonly #books: WireBook[];
+  readonly #bookmarkedPages = new Map<string, Set<number>>();
   readonly #details: SeriesDetails;
+  readonly #undo = new Map<number, Map<string, WireReading>>();
+  #lastUndo = 0;
   #laterPages: Promise<void> = Promise.resolve();
 
   constructor(
@@ -57,8 +60,9 @@ export class FakeShelf {
       reading,
       pageCount,
       isBookmarked: false,
+      isFirstPageBookmarked: false,
       isNew: false,
-      isFileMissing: false,
+      file: { kind: "present" },
       kind: null,
       numbers: null,
       volume: null,
@@ -76,7 +80,38 @@ export class FakeShelf {
   }
 
   bookmark(index: number): void {
-    this.#bookAt(index).isBookmarked = true;
+    this.bookmarkPagesOf(index, [0]);
+  }
+
+  bookmarkPagesOf(index: number, pages: readonly number[]): void {
+    this.#setBookmarks(this.#bookAt(index).id, pages, true);
+  }
+
+  bookmarkedPagesOf(index: number): number[] {
+    return [
+      ...(this.#bookmarkedPages.get(this.#bookAt(index).id) ?? []),
+    ].toSorted((first, second) => first - second);
+  }
+
+  #setBookmarks(
+    id: string,
+    pages: readonly number[],
+    isBookmarked: boolean,
+  ): void {
+    const kept = this.#bookmarkedPages.get(id) ?? new Set<number>();
+    for (const page of pages) {
+      if (isBookmarked) {
+        kept.add(page);
+      } else {
+        kept.delete(page);
+      }
+    }
+    this.#bookmarkedPages.set(id, kept);
+    const book = this.#books.find((candidate) => candidate.id === id);
+    if (book !== undefined) {
+      book.isBookmarked = kept.size > 0;
+      book.isFirstPageBookmarked = kept.has(0);
+    }
   }
 
   markNew(index: number): void {
@@ -107,6 +142,15 @@ export class FakeShelf {
     return book;
   }
 
+  finishReading(id: string): boolean {
+    const book = this.#books.find((candidate) => candidate.id === id);
+    if (book === undefined || book.reading.state === "read") {
+      return false;
+    }
+    book.reading = { state: "read" };
+    return true;
+  }
+
   backend(): FakeBackend {
     return {
       ...DEFAULT_BACKEND,
@@ -116,17 +160,21 @@ export class FakeShelf {
         }
         return {
           id: SERIES_ID,
+          localNumber: 1,
           title: SERIES_TITLE,
           bookCount: this.#books.length,
           readCount: this.#books.filter((book) => book.reading.state === "read")
             .length,
           bookmarkCount: this.#books.filter((book) => book.isBookmarked).length,
+          connection: { kind: "connected" },
           cover: null,
           folder: SERIES_FOLDER,
+          folderPath: [SERIES_TITLE],
           upNext: this.#upNext() ?? null,
           ...this.#details,
           year: null,
           sections: [],
+          volumesRead: null,
           missingVolumes: [],
           lastVolume: null,
         };
@@ -158,28 +206,57 @@ export class FakeShelf {
         }
         return null;
       },
+      markBooksUndoable: (books, mark) => {
+        this.#lastUndo += 1;
+        this.#undo.set(
+          this.#lastUndo,
+          new Map(
+            this.#books
+              .filter((book) => books.includes(book.id))
+              .map(({ id, reading }) => [id, reading]),
+          ),
+        );
+        void this.backend().markBooks(books, mark);
+        return this.#lastUndo;
+      },
+      undoLibraryChange: (id) => {
+        const earlier = this.#undo.get(id);
+        if (earlier === undefined) {
+          return "unavailable";
+        }
+        for (const book of this.#books) {
+          const reading = earlier.get(book.id);
+          if (reading !== undefined) {
+            book.reading = reading;
+          }
+        }
+        this.#undo.delete(id);
+        return "restored";
+      },
+      dismissLibraryUndo: (id) => {
+        this.#undo.delete(id);
+        return null;
+      },
       bookmarkPages: (book, pages, isBookmarked) => {
         this.bookmarked.push({ book, pages: [...pages], isBookmarked });
-        const bookmarking = this.#books.find(
-          (candidate) => candidate.id === book,
-        );
-        if (bookmarking !== undefined) {
-          bookmarking.isBookmarked = isBookmarked;
-        }
+        this.#setBookmarks(book, pages, isBookmarked);
         return null;
       },
       clearBookmarks: (books) => {
         this.bookmarksCleared.push([...books]);
-        let cleared = 0;
-        for (const book of this.#books) {
-          if (books.includes(book.id) && book.isBookmarked) {
-            book.isBookmarked = false;
-            cleared += 1;
-          }
-        }
-        return cleared;
+        return this.#books
+          .filter((book) => books.includes(book.id) && book.isBookmarked)
+          .map((book) => {
+            const pages = this.#pagesOf(book.id);
+            this.#setBookmarks(book.id, pages, false);
+            return { book: book.id, pages };
+          });
       },
     };
+  }
+
+  #pagesOf(id: string): number[] {
+    return [...(this.#bookmarkedPages.get(id) ?? [])];
   }
 
   #upNext(): WireBook | undefined {

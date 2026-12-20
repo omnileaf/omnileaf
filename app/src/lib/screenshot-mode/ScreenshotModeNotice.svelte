@@ -9,7 +9,13 @@
   import { getScreenshotModeShortcut } from "./shortcut-setting.svelte";
   import { turnedOnNotice } from "./turned-on-notice";
 
-  let { platform }: { platform: Platform } = $props();
+  let {
+    platform,
+    offersConfirmation = true,
+  }: {
+    platform: Platform;
+    offersConfirmation?: boolean;
+  } = $props();
 
   const screenshotMode = getScreenshotMode();
   const shortcut = getScreenshotModeShortcut();
@@ -31,6 +37,9 @@
         shown = undefined;
       }
       if (isOn) {
+        notices.clearForScreenshotMode();
+      }
+      if (isOn && offersConfirmation) {
         shown = turnedOnNotice(
           screenshotMode.activity,
           platform,

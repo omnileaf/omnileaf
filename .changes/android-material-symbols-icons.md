@@ -1,6 +1,7 @@
 ---
 type: fix
 area: platform
+credit: [kaiserbh]
 ---
 
-On Android, migrate navigation and screen icons to native Material Symbols to match the Material 3 design boards.
+On Android phones, icons use Material Symbols, as the Android designs draw them; a set bookmark is filled, and select fields end in Material's dropdown arrow.

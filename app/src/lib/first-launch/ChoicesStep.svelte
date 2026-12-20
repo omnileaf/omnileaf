@@ -3,10 +3,13 @@
 
   import ThemeChoice from "#lib/appearance/ThemeChoice.svelte";
   import type { AdultTreatment } from "#lib/ipc/bindings.ts";
+  import { AndroidPhone } from "#lib/library/android-phone.svelte.ts";
   import WidthWording from "#lib/page/WidthWording.svelte";
   import { atEveryWidth, type WordingByWidth } from "#lib/page/wording.ts";
   import { currentPlatform } from "#lib/page/platform.ts";
   import { m } from "#lib/paraglide/messages.js";
+  import { getSmartFeatures } from "#lib/reader/smart-features.svelte.ts";
+  import SettingSwitch from "#lib/settings/SettingSwitch.svelte";
 
   import CoversChoice from "./CoversChoice.svelte";
   import OpenFilesChoice from "./OpenFilesChoice.svelte";
@@ -41,6 +44,8 @@
 
   const appearanceHelp = $derived(APPEARANCE_HELP[device]);
   const isSetupPage = usesSetupPages(currentPlatform());
+  const android = new AndroidPhone();
+  const features = getSmartFeatures();
 </script>
 
 {#snippet appearanceHelpText()}
@@ -67,6 +72,17 @@
     <CoversChoice chosen={adultTreatment} onChoose={onChooseAdult} />
     {#if device === "desktop"}
       <OpenFilesChoice />
+    {/if}
+    {#if android.isOn}
+      <SettingSwitch
+        label={m.reader_learn_speed()}
+        description={m.first_launch_choices_learn_speed_help()}
+        isOn={features.learnsReadingSpeed}
+        onToggle={() => {
+          features.turn("learnsReadingSpeed", !features.learnsReadingSpeed);
+        }}
+        bleeds
+      />
     {/if}
   </div>
   {#snippet actions()}

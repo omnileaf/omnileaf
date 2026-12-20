@@ -1,4 +1,4 @@
-import { afterEach, expect, test } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
 import { page } from "vitest/browser";
 import { render } from "vitest-browser-svelte";
 
@@ -32,7 +32,11 @@ async function sheetOn(
   platform: Platform,
   theme: string,
   callerClass?: string,
-  shape: { height?: SheetHeight; backdrop?: SheetBackdrop } = {},
+  shape: {
+    height?: SheetHeight;
+    backdrop?: SheetBackdrop;
+    onDismiss?: () => void;
+  } = {},
 ): Promise<DrawnSheet> {
   document.documentElement.dataset.theme = theme;
   followCorePlatform(platform);
@@ -42,7 +46,7 @@ async function sheetOn(
   return {
     sheet: sheet.element(),
     handle: asElement(
-      sheet.element().querySelector(":scope > span[aria-hidden]"),
+      sheet.element().querySelector(":scope > [data-sheet-handle]"),
     ),
     scrim: asElement(document.querySelector("[data-dialog-overlay]")),
     content: page.getByText("Mark read").element(),
@@ -102,6 +106,38 @@ test("rounds Android's sheet by 28 with a 32 by 4 handle centred in a 48 tall ar
   expect(content.getBoundingClientRect().top - top).toBeCloseTo(48, 0);
   expect(backgroundOf(handle)).toBe("rgba(88, 97, 90, 0.4)");
   expect(backgroundOf(scrim)).toMatch(/^rgba\(0, 0, 0, 0\.32\d*\)$/);
+});
+
+test("makes Android's handle a button named Close that dismisses the sheet", async () => {
+  await page.viewport(PHONE.width, PHONE.height);
+  const onDismiss = vi.fn();
+  await sheetOn("android", "light", undefined, { onDismiss });
+
+  await page
+    .getByRole("dialog", { name: "Volume 3" })
+    .getByRole("button", { name: "Close" })
+    .click();
+
+  expect(onDismiss).toHaveBeenCalledOnce();
+});
+
+test.each<Platform>(["ios", "linux"])(
+  "keeps the handle out of reach of assistive technology on %s",
+  async (platform) => {
+    await page.viewport(PHONE.width, PHONE.height);
+
+    const { handle } = await sheetOn(platform, "light");
+
+    expect(handle.getAttribute("aria-hidden")).toBe("true");
+  },
+);
+
+test("keeps the handle out of reach of assistive technology on an Android tablet", async () => {
+  await page.viewport(TABLET.width, TABLET.height);
+
+  const { handle } = await sheetOn("android", "light");
+
+  expect(handle.getAttribute("aria-hidden")).toBe("true");
 });
 
 test("darkens Android's sheet and handle for the dark theme", async () => {

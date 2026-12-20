@@ -23,7 +23,7 @@ export interface DropPorts {
   drop(paths: string[], mode: DropMode): Promise<DropOutcome>;
   targetAt(at: Point): DropTarget | null;
   onDropped(outcome: DropOutcome, mode: DropMode): void;
-  onFailed(error: unknown): void;
+  onFailed(error: unknown, files: number): void;
 }
 
 function sameFiles(
@@ -89,7 +89,7 @@ export class FileDrop {
       },
       (error: unknown) => {
         if (generation === this.#generation) {
-          this.#ports.onFailed(error);
+          this.#ports.onFailed(error, paths.length);
         }
       },
     );
@@ -115,7 +115,7 @@ export class FileDrop {
     try {
       this.#ports.onDropped(await this.#ports.drop(paths, mode), mode);
     } catch (error) {
-      this.#ports.onFailed(error);
+      this.#ports.onFailed(error, paths.length);
     }
   }
 

@@ -1,11 +1,8 @@
 use std::{cmp::Reverse, collections::HashMap};
 
-use crate::{SeriesId, crash_report::scrub};
+use crate::crash_report::scrub;
 
 const LINE_BYTE_LIMIT: usize = 1_000;
-const STAND_IN_NUMBERS: u32 = 999;
-const FNV_OFFSET_BASIS: u32 = 0x811c_9dc5;
-const FNV_PRIME: u32 = 0x0100_0193;
 
 #[derive(Clone, Debug, Default)]
 pub struct LogStandIns {
@@ -31,15 +28,15 @@ struct NameStandIn {
 impl LogStandIns {
     #[must_use]
     pub fn new(
-        series: impl IntoIterator<Item = (SeriesId, String)>,
-        folders: impl IntoIterator<Item = String>,
+        series: impl IntoIterator<Item = (u32, String)>,
+        folders: impl IntoIterator<Item = (u32, String)>,
     ) -> Self {
-        let series = series.into_iter().map(|(id, title)| NameStandIn {
-            stand_in: format!("Series {:02}", stand_in_number(&id.to_string())),
+        let series = series.into_iter().map(|(number, title)| NameStandIn {
+            stand_in: format!("Series {number:02}"),
             name: title,
         });
-        let folders = folders.into_iter().map(|name| NameStandIn {
-            stand_in: format!("Folder {:02}", stand_in_number(&name)),
+        let folders = folders.into_iter().map(|(number, name)| NameStandIn {
+            stand_in: format!("Folder {number:02}"),
             name,
         });
         let mut by_first_word: HashMap<String, Vec<NameStandIn>> = HashMap::new();
@@ -105,12 +102,4 @@ fn first_word(text: &str) -> &str {
         .find(|next: char| !next.is_alphanumeric())
         .unwrap_or(text.len());
     text.get(..end).unwrap_or_default()
-}
-
-/// The number Screenshot mode's interface draws from a name, by 32-bit FNV-1a over its UTF-16 code units as JavaScript strings hold them.
-fn stand_in_number(name: &str) -> u32 {
-    let hash = name.encode_utf16().fold(FNV_OFFSET_BASIS, |hash, unit| {
-        (hash ^ u32::from(unit)).wrapping_mul(FNV_PRIME)
-    });
-    hash % STAND_IN_NUMBERS + 1
 }

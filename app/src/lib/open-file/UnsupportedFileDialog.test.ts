@@ -20,11 +20,11 @@ test("tells the person the file type is not supported, with one way to dismiss i
   const dialog = page.getByRole("alertdialog");
   await expect.element(dialog).toBeVisible();
   await expect
-    .element(dialog.getByText("Omnileaf can't open this file"))
+    .element(dialog.getByText("Omnileaf can’t open this file"))
     .toBeVisible();
   await expect
     .element(
-      dialog.getByText("This file type isn't supported", { exact: false }),
+      dialog.getByText("Omnileaf opens CBZ and CB7 files.", { exact: false }),
     )
     .toBeVisible();
   await expect.element(dialog.getByRole("button")).toHaveLength(1);

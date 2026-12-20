@@ -1,6 +1,12 @@
 import { expect, test } from "vitest";
 
-import { type LibraryFilter, type LibraryListing } from "#lib/ipc/bindings.ts";
+import { NEW_APP_LOCK } from "#lib/app-lock/app-lock.ts";
+import {
+  type DetailEdits,
+  type DetailField,
+  type LibraryFilter,
+  type LibraryListing,
+} from "#lib/ipc/bindings.ts";
 import { CommandFailure, type FakeBackend } from "#lib/ipc/fake-backend.ts";
 
 import { sampleBackend, scenarioFrom } from "./sample-backend.ts";
@@ -14,11 +20,26 @@ import {
 } from "./sample-library.ts";
 import { NEW_LIBRARY_LISTING } from "#lib/library/library-listing.ts";
 import { NEW_LIBRARY_TABS } from "#lib/library/library-tabs.ts";
+import { shownRole } from "#lib/series/creator-role.ts";
+
+async function listedBy(
+  backend: Pick<FakeBackend, "librarySearch">,
+  search: Parameters<FakeBackend["librarySearch"]>[1],
+) {
+  const page = await backend.librarySearch(null, search, "reasons");
+  return { ...page, series: page.series.map((found) => found.series) };
+}
 
 const NEWEST_FIRST: LibraryListing = {
   ...NEW_LIBRARY_LISTING,
   sort: { by: "dateAdded", direction: "descending" },
 };
+
+function kindAndNumbers(
+  book: { kind: unknown; numbers: unknown } | null,
+): { kind: unknown; numbers: unknown } | null {
+  return book === null ? null : { kind: book.kind, numbers: book.numbers };
+}
 
 function backendFor(search = "") {
   const emitted: string[] = [];
@@ -29,6 +50,27 @@ function backendFor(search = "") {
 }
 
 type RemovalTarget = Parameters<FakeBackend["removeFromLibrary"]>[0][number];
+
+type ScanStates = Awaited<ReturnType<FakeBackend["libraryFolderScans"]>>;
+
+function finishedRescanOf(states: ScanStates) {
+  const [state] = states;
+  if (
+    state?.task.kind !== "rescanning" ||
+    state.task.step.kind !== "finished"
+  ) {
+    throw new Error("no rescan of the sample folder finished");
+  }
+  return state.task.step.result;
+}
+
+function finishedAddOf(states: ScanStates) {
+  const [state] = states;
+  if (state?.task.kind !== "adding" || state.task.step.kind !== "finished") {
+    throw new Error("no add of the sample folder finished");
+  }
+  return state.task.step.result;
+}
 
 test("lists the library as the boards draw it, newest first", async () => {
   const { backend } = backendFor();
@@ -41,6 +83,20 @@ test("lists the library as the boards draw it, newest first", async () => {
     "Sample Series 02",
     LONG_TITLE,
     "Sample Series 03",
+  ]);
+});
+
+test("bundles no release notes, so the sample library never shows what's new", async () => {
+  const { backend } = backendFor();
+
+  const answers = [
+    await backend.whatsNew(),
+    await backend.whatsNewNotice({ kind: "notRecorded" }),
+  ];
+
+  expect(answers).toEqual([
+    { installed: null, earlier: [] },
+    { kind: "nothing" },
   ]);
 });
 
@@ -99,14 +155,107 @@ test("opens Volume 3 of Sample Series 04 on its saved page beside its neighbours
   expect(opened.next?.title).toBe("Volume 4");
 });
 
+test("opens a volume with its kind and number and its neighbours' own", async () => {
+  const { backend } = backendFor();
+
+  const opened = await backend.openBook(sampleBookId(4, 3), []);
+
+  expect([opened.previous, opened, opened.next].map(kindAndNumbers)).toEqual([
+    { kind: "volume", numbers: { first: 2, last: 2 } },
+    { kind: "volume", numbers: { first: 3, last: 3 } },
+    { kind: "volume", numbers: { first: 4, last: 4 } },
+  ]);
+});
+
+test("opens a chapter with its kind and number and its neighbours' own", async () => {
+  const { backend } = backendFor();
+
+  const opened = await backend.openBook(sampleBookId(11, 148), []);
+
+  expect([opened.previous, opened, opened.next].map(kindAndNumbers)).toEqual([
+    { kind: "chapter", numbers: { first: 147, last: 147 } },
+    { kind: "chapter", numbers: { first: 148, last: 148 } },
+    { kind: "chapter", numbers: { first: 149, last: 149 } },
+  ]);
+});
+
+test("opens a chapter filed in a volume as a chapter, and the next one with its number", async () => {
+  const { backend } = backendFor();
+
+  const opened = await backend.openBook(sampleBookId(21, 8), []);
+
+  expect([opened.previous, opened, opened.next].map(kindAndNumbers)).toEqual([
+    { kind: "chapter", numbers: { first: 7, last: 7 } },
+    { kind: "chapter", numbers: { first: 8, last: 8 } },
+    { kind: "chapter", numbers: { first: 9, last: 9 } },
+  ]);
+});
+
+test("leaves the book before the first and the book after the last out", async () => {
+  const { backend } = backendFor();
+
+  const first = await backend.openBook(sampleBookId(4, 1), []);
+  const last = await backend.openBook(sampleBookId(4, 8), []);
+
+  expect([first.previous, last.next]).toEqual([null, null]);
+  expect(kindAndNumbers(first.next)).toEqual({
+    kind: "volume",
+    numbers: { first: 2, last: 2 },
+  });
+});
+
+const VOLUME_3_START_PAGE = 13;
+
+async function openVolume3(backend: FakeBackend, page = VOLUME_3_START_PAGE) {
+  await backend.readingRestored(sampleBookId(4, 3), page, 0, "opened");
+}
+
 test("keeps the page last shown, so the series carries on from it", async () => {
   const { backend, emitted } = backendFor();
+  await openVolume3(backend);
 
   await backend.pageShown(sampleBookId(4, 3), 40, 0);
   const overview = await backend.seriesOverview(sampleSeriesId(4));
 
-  expect(overview.upNext?.reading).toEqual({ state: "started", page: 40 });
+  expect(overview.upNext?.reading).toEqual({ state: "started", page: 41 });
   expect(emitted).toContain("reading-saved");
+});
+
+const VOLUME_3_LAST_PAGE = 191;
+
+test("marks a volume read once its last page is shown, so the series carries on from the next", async () => {
+  const { backend } = backendFor();
+  const before = await backend.seriesOverview(sampleSeriesId(4));
+  await openVolume3(backend);
+
+  await backend.pageShown(sampleBookId(4, 3), VOLUME_3_LAST_PAGE, 0);
+  const after = await backend.seriesOverview(sampleSeriesId(4));
+
+  expect({
+    title: after.upNext?.title,
+    readCount: after.readCount - before.readCount,
+    volumesRead:
+      (after.volumesRead?.read ?? 0) - (before.volumesRead?.read ?? 0),
+  }).toEqual({ title: "Volume 4", readCount: 1, volumesRead: 1 });
+});
+
+test("leaves a started volume unread when the reader opens it on its last page", async () => {
+  const { backend } = backendFor();
+
+  await openVolume3(backend, VOLUME_3_LAST_PAGE);
+  const overview = await backend.seriesOverview(sampleSeriesId(4));
+
+  expect(overview.upNext?.title).toBe("Volume 3");
+});
+
+test("marks a volume read once the reader turns forward from the last page it opened on", async () => {
+  const { backend } = backendFor();
+  await openVolume3(backend, VOLUME_3_LAST_PAGE);
+
+  await backend.turnedPastEnd(sampleBookId(4, 3));
+  const overview = await backend.seriesOverview(sampleSeriesId(4));
+
+  expect(overview.upNext?.title).toBe("Volume 4");
 });
 
 test("marks books read and says the library changed", async () => {
@@ -134,6 +283,35 @@ test("says the library changed when screenshot mode turns on or off, and not whe
   ]).toEqual([0, 2]);
 });
 
+test("counts the books of each sample folder after reconnecting and removing a book", async () => {
+  const { backend, emitted } = backendFor("missing=folder");
+  const { folders } = await backend.libraryFolders(null);
+  const linked = folders.filter((folder) => folder.kind === "linked");
+  const reconnected = linked.find((folder) => folder.name === "Comics");
+  const primary = linked.find((folder) => folder.name !== "Comics");
+  if (primary === undefined || reconnected === undefined) {
+    throw new Error("expected both sample folders");
+  }
+  const total = await backend.libraryFolderBookCount(primary.id);
+  await backend.relocateLibraryFolder(reconnected.id);
+
+  expect(await backend.libraryFolderVisibleBookCount(reconnected.id)).toBe(102);
+  expect(await backend.libraryFolderVisibleBookCount(primary.id)).toBe(
+    total - 102,
+  );
+
+  await backend.removeFromLibrary(
+    [{ kind: "book", id: sampleBookId(3, 1) }],
+    false,
+  );
+
+  expect(await backend.libraryFolderVisibleBookCount(reconnected.id)).toBe(101);
+  expect(await backend.libraryFolderVisibleBookCount(primary.id)).toBe(
+    total - 102,
+  );
+  expect(emitted).toContain("folder-count-visibility-changed");
+});
+
 test("shows an empty library when asked for one", async () => {
   const { backend } = backendFor("library=empty");
 
@@ -148,6 +326,27 @@ test("fails to load the library when asked to", async () => {
   const listing = backend.librarySeries(null, NEW_LIBRARY_LISTING);
 
   await expect(listing).rejects.toBeInstanceOf(CommandFailure);
+});
+
+test("counts the library and names its categories while its covers are still loading", async () => {
+  const { backend } = backendFor("library=loading");
+  const listing = (async () =>
+    backend.librarySeries(null, NEW_LIBRARY_LISTING))();
+  const ready = backendFor().backend;
+
+  const counted = await backend.librarySeriesCount(NEW_LIBRARY_LISTING.filter);
+  const categories = await backend.libraryCategories();
+
+  expect(counted).toBe(
+    await ready.librarySeriesCount(NEW_LIBRARY_LISTING.filter),
+  );
+  expect(categories).toEqual(await ready.libraryCategories());
+  expect(
+    await Promise.race([
+      listing.then(() => "listed"),
+      Promise.resolve("still loading"),
+    ]),
+  ).toBe("still loading");
 });
 
 test("can't open a book whose file is missing", async () => {
@@ -192,6 +391,16 @@ test("can't open Volume 6 when its file is of a type this version doesn't read",
   });
 });
 
+test("can't open a book whose folder is missing, as not connected", async () => {
+  const { backend } = backendFor("?missing=folder");
+
+  const opening = (async () => backend.openBook(sampleBookId(3, 1), []))();
+
+  await expect(opening).rejects.toMatchObject({
+    error: { code: "bookNotConnected" },
+  });
+});
+
 test("names Volume 6's file as a CBR file when this version can't read it", async () => {
   const { backend } = backendFor("volume6=unsupported");
 
@@ -221,6 +430,23 @@ test("lists the file types hidden in order", async () => {
   expect(await backend.hiddenFileTypes()).toEqual(["cbr", "rar"]);
 });
 
+test("starts with CBR and RAR hidden when asked to", async () => {
+  const { backend } = backendFor("hidden=types");
+
+  expect(await backend.hiddenFileTypes()).toEqual(["cbr", "rar"]);
+});
+
+test("hides a type shown again once more, as Undo asks", async () => {
+  const { backend } = backendFor("hidden=types");
+
+  await backend.showFileType("rar");
+  const shown = await backend.hiddenFileTypes();
+  await backend.hideFileType("rar");
+
+  expect(shown).toEqual(["cbr"]);
+  expect(await backend.hiddenFileTypes()).toEqual(["cbr", "rar"]);
+});
+
 test("refuses to hide a file type this version reads", async () => {
   const { backend } = backendFor();
 
@@ -234,9 +460,8 @@ test("refuses to hide a file type this version reads", async () => {
 test("names the file types a rescan skipped when asked to", async () => {
   const { backend } = backendFor("skipped=types");
 
-  const rescan = await backend.rescanLibraryFolder("folder", {
-    send: () => Promise.resolve(),
-  });
+  await backend.rescanLibraryFolder("folder", "untilForgotten");
+  const rescan = finishedRescanOf(await backend.libraryFolderScans());
 
   expect(
     rescan.skippedTypes?.map(({ fileType, files }) => [fileType, files]),
@@ -250,12 +475,11 @@ test("names the file types a rescan skipped when asked to", async () => {
 test("adds a folder holding only files of types it skips when asked to", async () => {
   const { backend } = backendFor("skipped=types");
 
-  const scan = await backend.addLibraryFolder({
-    send: () => Promise.resolve(),
-  });
+  await backend.addLibraryFolder("untilForgotten");
+  const scan = finishedAddOf(await backend.libraryFolderScans());
 
   expect(scan).toMatchObject({ books: 0, unsupportedBooks: 4 });
-  expect(scan?.skippedTypes?.map(({ fileType }) => fileType)).toEqual([
+  expect(scan.skippedTypes?.map(({ fileType }) => fileType)).toEqual([
     "cbr",
     "rar",
   ]);
@@ -368,9 +592,75 @@ test("sums up each series by its year, the books in each section, the volumes it
   const overviews = [await summed(4), await summed(11)];
 
   expect(overviews).toEqual([
-    [2008, [{ section: "volumes", bookCount: 8 }], [], 8],
-    [2015, [{ section: "chapters", bookCount: 154 }], [], null],
+    [2008, [{ section: "volumes", bookCount: 8, readCount: 2 }], [], 8],
+    [2015, [{ section: "chapters", bookCount: 154, readCount: 147 }], [], null],
   ]);
+});
+
+test("keeps demo provenance with the values it displays after a source-only edit", async () => {
+  const { backend } = backendFor();
+  const id = sampleSeriesId(4);
+  const before = await backend.seriesOverview(id);
+  expect(before).toMatchObject({
+    detailSources: { title: "folderName", year: "files", creators: "files" },
+  });
+
+  await backend.editSeriesDetails(id, {
+    title: before.title,
+    people: before.creators.map(({ name, roles }) => ({ name, roles })),
+    tags: null,
+    summary: null,
+    isMarkedAdult: false,
+  });
+
+  expect(await backend.seriesOverview(id)).toMatchObject({
+    title: before.title,
+    year: before.year,
+    creators: before.creators,
+    detailSources: { title: "edited", year: "files", creators: "edited" },
+  });
+});
+
+test("says the sample's volume and chapter numbers came from the file names and its format from the files", async () => {
+  const { backend } = backendFor();
+  const sourcesOf = async (number: number) =>
+    (await backend.seriesOverview(sampleSeriesId(number))).detailSources;
+
+  expect([await sourcesOf(4), await sourcesOf(11)]).toEqual([
+    expect.objectContaining({
+      volumes: "fileName",
+      chapters: null,
+      format: "files",
+    }),
+    expect.objectContaining({
+      volumes: null,
+      chapters: "fileName",
+      format: "files",
+    }),
+  ]);
+});
+
+test("includes the held ranges in the same overview that names missing volumes", async () => {
+  const { backend } = backendFor();
+
+  await expect(
+    backend.seriesOverview(sampleSeriesId(4)),
+  ).resolves.toMatchObject({
+    numbering: {
+      volumes: { ranges: [{ first: 1, last: 8 }], moreRanges: 0 },
+      looseChapters: { ranges: [], moreRanges: 0 },
+    },
+    missingVolumes: [],
+  });
+  await expect(
+    backend.seriesOverview(sampleSeriesId(11)),
+  ).resolves.toMatchObject({
+    numbering: {
+      volumes: { ranges: [], moreRanges: 0 },
+      looseChapters: { ranges: [{ first: 1, last: 154 }], moreRanges: 0 },
+    },
+    missingVolumes: [],
+  });
 });
 
 test("lists each series book with its own cover, and none for a book whose file is missing", async () => {
@@ -418,7 +708,9 @@ test("lists a creator's series with their role on each", async () => {
 
   const found = await backend.creatorSeries("Author A");
 
-  expect(found.slice(0, 3).map(({ title, role }) => [title, role])).toEqual([
+  expect(
+    found.slice(0, 3).map(({ title, roles }) => [title, shownRole(roles)]),
+  ).toEqual([
     ["Sample Series 01", "storyAndArt"],
     ["Sample Series 04", "storyAndArt"],
     [LONG_TITLE, "story"],
@@ -466,6 +758,39 @@ test("keeps the boards' categories, each listing only its own series", async () 
       NEW_LIBRARY_LISTING.filter,
     ),
   ).toBe(sea.series.length);
+});
+
+test("lists and counts only the series in no category", async () => {
+  const { backend } = backendFor();
+  const categories = await backend.libraryCategories();
+  await backend.labelSeries([sampleSeriesId(2), sampleSeriesId(5)], {
+    categoriesAdded: [],
+    categoriesRemoved: categories.map(({ id }) => id),
+    categoriesCreated: [],
+    tagsAdded: [],
+    tagsRemoved: [],
+  });
+  const pages = await Promise.all(
+    categories.map(async ({ id }) =>
+      backend.categorySeries(id, null, NEW_LIBRARY_LISTING),
+    ),
+  );
+  const categorised = new Set(
+    pages.flatMap(({ series }) => series.map(({ title }) => title)),
+  );
+  const every = await backend.librarySeries(null, NEW_LIBRARY_LISTING);
+  const uncategorised = every.series
+    .map(({ title }) => title)
+    .filter((title) => !categorised.has(title));
+
+  const inNone = await backend.categorylessSeries(null, NEW_LIBRARY_LISTING);
+  const count = await backend.categorylessSeriesCount(
+    NEW_LIBRARY_LISTING.filter,
+  );
+
+  expect(uncategorised).toHaveLength(2);
+  expect(inNone.series.map(({ title }) => title)).toEqual(uncategorised);
+  expect(count).toBe(uncategorised.length);
 });
 
 test("keeps no categories in an empty library", async () => {
@@ -556,20 +881,29 @@ const STRIP_CHAPTERS_RESET = [
 const STRIP_RESET_PAGE = 1;
 const STRIP_TITLE = "Sample Series 20";
 
+async function showPageFromOne(
+  backend: FakeBackend,
+  book: string,
+  pageFromOne: number,
+) {
+  await backend.readingRestored(book, pageFromOne, 0, "opened");
+  await backend.pageShown(book, pageFromOne - 1, 0);
+}
+
 async function leaveStripPagesLeft(backend: FakeBackend, pagesLeft: number) {
   for (const chapter of STRIP_CHAPTERS_RESET) {
-    await backend.pageShown(
+    await showPageFromOne(
+      backend,
       sampleBookId(STRIP_SERIES_NUMBER, chapter),
       STRIP_RESET_PAGE,
-      0,
     );
   }
   const leftOutsideLast =
     STRIP_CHAPTERS_RESET.length * (STRIP_CHAPTER_PAGES - STRIP_RESET_PAGE);
-  await backend.pageShown(
+  await showPageFromOne(
+    backend,
     sampleBookId(STRIP_SERIES_NUMBER, STRIP_LAST_CHAPTER),
     STRIP_CHAPTER_PAGES - (pagesLeft - leftOutsideLast),
-    0,
   );
 }
 
@@ -728,6 +1062,492 @@ test("puts the series in a category and a new one, tags them, and takes a tag of
   );
 });
 
+test("keeps source tags in the sample Series overview until a label edit removes them", async () => {
+  const { backend } = backendFor();
+  const id = sampleSeriesId(4);
+  const addedTag = "Sample Lanterns";
+  const removedTag = "Sea";
+  const before = await backend.seriesOverview(id);
+
+  const { tagSources } = await backend.seriesLabels([id]);
+  await backend.labelSeries([id, id], {
+    tagSources: tagSources ?? null,
+    categoriesAdded: [],
+    categoriesRemoved: [],
+    categoriesCreated: [],
+    tagsAdded: [addedTag],
+    tagsRemoved: [removedTag],
+  });
+
+  const overview = await backend.seriesOverview(id);
+  const labels = await backend.seriesLabels([id]);
+  const details = await backend.seriesDetails(id);
+  const tagged = await backend.librarySeries(null, {
+    ...NEW_LIBRARY_LISTING,
+    filter: { ...NEW_LIBRARY_LISTING.filter, tags: [addedTag] },
+  });
+
+  expect(before.tags).toContain(removedTag);
+  expect(overview.tags).toEqual([
+    ...before.tags.filter((tag) => tag !== removedTag),
+    addedTag,
+  ]);
+  expect(labels.tags.map(({ tag }) => tag).toSorted()).toEqual(
+    overview.tags.toSorted(),
+  );
+  expect(details.tags.fromFile).toContain(removedTag);
+  expect(details.tags.edited).toEqual(
+    before.tags.filter((tag) => tag !== removedTag),
+  );
+  expect(
+    await saveSampleDetails(backend, id, NO_DETAIL_EDITS, ["tags"]),
+  ).toEqual(expect.any(Number));
+  const reset = await backend.seriesOverview(id);
+  expect(reset.tags).toContain(removedTag);
+  expect(reset.tags).toContain(addedTag);
+  expect(tagged.series.map((series) => series.id)).toEqual([id]);
+});
+
+const NO_DETAIL_EDITS = {
+  title: null,
+  people: null,
+  tags: null,
+  summary: null,
+  isMarkedAdult: false,
+};
+
+const NO_LABEL_CHANGES = {
+  categoriesAdded: [],
+  categoriesRemoved: [],
+  categoriesCreated: [],
+  tagsAdded: [],
+  tagsRemoved: [],
+};
+
+async function saveSampleDetails(
+  backend: FakeBackend,
+  id: string,
+  edits: DetailEdits,
+  fields: DetailField[],
+) {
+  const editor = await backend.beginDetailEdit(id);
+  return backend.editSeriesDetailsUndoable(id, {
+    editor,
+    revision: 1,
+    edits,
+    fields,
+  });
+}
+
+test("retries the same detail submission without overwriting a later save", async () => {
+  const { backend, emitted } = backendFor();
+  const id = sampleSeriesId(4);
+  await backend.editSeriesDetails(id, { ...NO_DETAIL_EDITS, title: "A" });
+  const editor = await backend.beginDetailEdit(id);
+  const submission = {
+    editor,
+    revision: 2,
+    edits: { ...NO_DETAIL_EDITS, title: "B" },
+    fields: ["title", "summary"] satisfies DetailField[],
+  };
+  const receipt = await backend.editSeriesDetailsUndoable(id, submission);
+  expect(receipt).toEqual(expect.any(Number));
+  await saveSampleDetails(backend, id, { ...NO_DETAIL_EDITS, title: "C" }, [
+    "title",
+  ]);
+
+  expect(
+    await backend.editSeriesDetailsUndoable(id, structuredClone(submission)),
+  ).toBe(receipt);
+  expect((await backend.seriesDetails(id)).title.edited).toBe("C");
+  expect(emitted).toEqual([
+    "library-changed",
+    "library-changed",
+    "library-changed",
+  ]);
+
+  for (const changed of [
+    { ...submission, fields: submission.fields.toReversed() },
+    { ...submission, edits: { ...submission.edits, summary: "Changed" } },
+    { ...submission, revision: 1 },
+    { ...submission, revision: 0 },
+    { ...submission, revision: 2 ** 32 },
+    { ...submission, editor: -1 },
+  ]) {
+    await expect(
+      backend.editSeriesDetailsUndoable(id, changed),
+    ).rejects.toMatchObject({
+      error: { code: "detailSubmissionUnavailable" },
+    });
+  }
+  await expect(
+    backend.editSeriesDetailsUndoable(sampleSeriesId(19), submission),
+  ).rejects.toMatchObject({ error: { code: "detailSubmissionUnavailable" } });
+
+  const noChange = { ...submission, revision: 3, fields: [] };
+  expect(await backend.editSeriesDetailsUndoable(id, noChange)).toBeNull();
+  expect(await backend.editSeriesDetailsUndoable(id, noChange)).toBeNull();
+});
+
+test("evicts the oldest issued detail editor after opening 32 more", async () => {
+  const { backend } = backendFor();
+  const id = sampleSeriesId(4);
+  const oldest = await backend.beginDetailEdit(id);
+  let newest = oldest;
+  for (let index = 0; index < 32; index += 1) {
+    newest = await backend.beginDetailEdit(id);
+  }
+  const submission = { revision: 1, edits: NO_DETAIL_EDITS, fields: [] };
+  await expect(
+    backend.editSeriesDetailsUndoable(id, { ...submission, editor: oldest }),
+  ).rejects.toMatchObject({ error: { code: "detailSubmissionUnavailable" } });
+  expect(
+    await backend.editSeriesDetailsUndoable(id, {
+      ...submission,
+      editor: newest,
+    }),
+  ).toBeNull();
+});
+
+test("undoes only changed detail fields and replays a successful undo without writing again", async () => {
+  const { backend } = backendFor();
+  const id = sampleSeriesId(4);
+  const receipt = await saveSampleDetails(
+    backend,
+    id,
+    { ...NO_DETAIL_EDITS, title: "Harbour", tags: ["Ignored"] },
+    ["title", "summary", "title"],
+  );
+  if (receipt === null) {
+    throw new Error("expected a detail Undo receipt");
+  }
+  expect((await backend.seriesDetails(id)).tags.edited).toBeNull();
+  const { tagSources } = await backend.seriesLabels([id]);
+  await backend.labelSeries([id], {
+    ...NO_LABEL_CHANGES,
+    tagsRemoved: ["Sea"],
+    tagSources: tagSources ?? null,
+  });
+  await saveSampleDetails(
+    backend,
+    id,
+    { ...NO_DETAIL_EDITS, summary: "Later summary" },
+    ["summary"],
+  );
+
+  expect(
+    await Promise.all([
+      backend.undoLibraryChange(receipt),
+      backend.undoLibraryChange(receipt),
+    ]),
+  ).toEqual(["restored", "restored"]);
+  const details = await backend.seriesDetails(id);
+  expect(details.title.edited).toBeNull();
+  expect(details.tags.edited).toEqual(["Slice of life", "Seinen", "Letters"]);
+  expect(details.summary.edited).toBe("Later summary");
+
+  await saveSampleDetails(
+    backend,
+    id,
+    { ...NO_DETAIL_EDITS, title: "Later title" },
+    ["title"],
+  );
+  expect(await backend.undoLibraryChange(receipt)).toBe("restored");
+  expect((await backend.seriesDetails(id)).title.edited).toBe("Later title");
+});
+
+test("wakes folder counts when a details save marks a series adult and when it is undone", async () => {
+  const { backend, emitted } = backendFor();
+  const id = sampleSeriesId(4);
+
+  const receipt = await saveSampleDetails(
+    backend,
+    id,
+    { ...NO_DETAIL_EDITS, isMarkedAdult: true },
+    ["adultMark"],
+  );
+  const marked = emitted.filter(
+    (event) => event === "folder-count-visibility-changed",
+  ).length;
+  await backend.undoLibraryChange(receipt ?? 0);
+
+  expect(marked).toBe(1);
+  expect(
+    emitted.filter((event) => event === "folder-count-visibility-changed"),
+  ).toHaveLength(2);
+});
+
+test("returns no detail Undo receipt for empty and normalized unchanged edits", async () => {
+  const { backend, emitted } = backendFor();
+  const id = sampleSeriesId(4);
+  expect(await saveSampleDetails(backend, id, NO_DETAIL_EDITS, [])).toBeNull();
+  const first = await saveSampleDetails(
+    backend,
+    id,
+    { ...NO_DETAIL_EDITS, title: "Harbour", tags: ["Blue sea"] },
+    ["title", "tags"],
+  );
+  expect(first).not.toBeNull();
+  expect(
+    await saveSampleDetails(
+      backend,
+      id,
+      {
+        ...NO_DETAIL_EDITS,
+        title: " Harbour ",
+        tags: ["Blue\tsea", "Blue sea"],
+      },
+      ["title", "tags"],
+    ),
+  ).toBeNull();
+  expect(emitted).toEqual(["library-changed"]);
+  expect(first !== null && (await backend.undoLibraryChange(first))).toBe(
+    "restored",
+  );
+});
+
+test("rejects the whole detail Undo after a field changes away and back", async () => {
+  const { backend } = backendFor();
+  const id = sampleSeriesId(4);
+  const original = { ...NO_DETAIL_EDITS, title: "Harbour", summary: "Letters" };
+  const receipt = await saveSampleDetails(backend, id, original, [
+    "title",
+    "summary",
+  ]);
+  if (receipt === null) {
+    throw new Error("expected a detail Undo receipt");
+  }
+  await backend.editSeriesDetails(id, { ...original, title: "Coast" });
+  await backend.editSeriesDetails(id, original);
+
+  expect(await backend.undoLibraryChange(receipt)).toBe("unavailable");
+  const details = await backend.seriesDetails(id);
+  expect(details.title.edited).toBe("Harbour");
+  expect(details.summary.edited).toBe("Letters");
+});
+
+test("leaves labels untouched when a batch includes a missing series", async () => {
+  const { backend, emitted } = backendFor();
+  const id = sampleSeriesId(4);
+  const before = await backend.seriesLabels([id]);
+
+  await expect(
+    backend.labelSeries([id, sampleSeriesId(999)], {
+      ...NO_LABEL_CHANGES,
+      categoriesCreated: ["Failed batch"],
+      tagsAdded: ["Failed batch"],
+      tagsRemoved: ["Sea"],
+    }),
+  ).rejects.toThrow(CommandFailure);
+
+  expect(await backend.seriesLabels([id])).toEqual(before);
+  expect(emitted).toEqual([]);
+});
+
+test("refuses a removal from a stale tag snapshot and applies none of the save", async () => {
+  const { backend } = backendFor();
+  const id = sampleSeriesId(4);
+  const { tagSources } = await backend.seriesLabels([id]);
+  await backend.editSeriesDetails(id, { ...NO_DETAIL_EDITS, tags: ["Sea"] });
+  const before = await backend.seriesLabels([id]);
+
+  const saved = backend.labelSeries([id], {
+    ...NO_LABEL_CHANGES,
+    categoriesCreated: ["Stale category"],
+    tagsAdded: ["Stale tag"],
+    tagsRemoved: ["Sea"],
+    tagSources: tagSources ?? null,
+  });
+
+  await expect(saved).rejects.toMatchObject({ error: { code: "tagsChanged" } });
+  expect(await backend.seriesLabels([id])).toEqual(before);
+});
+
+test("refuses stale file and personal tag snapshots and removes from a current one", async () => {
+  const { backend } = backendFor();
+  const id = sampleSeriesId(4);
+  const names = async () => (await backend.seriesOverview(id)).tags;
+  await backend.labelSeries([id], { ...NO_LABEL_CHANGES, tagsAdded: ["Sea"] });
+  const staleMetadata = (await backend.seriesLabels([id])).tagSources;
+  await backend.editSeriesDetails(id, {
+    ...NO_DETAIL_EDITS,
+    tags: ["Sea", " Blue\twater "],
+  });
+  const edited = await backend.seriesLabels([id]);
+  await expect(
+    backend.labelSeries([id], {
+      ...NO_LABEL_CHANGES,
+      tagsRemoved: [" SEA "],
+      tagSources: staleMetadata ?? null,
+    }),
+  ).rejects.toMatchObject({ error: { code: "tagsChanged" } });
+  expect(await backend.seriesLabels([id])).toEqual(edited);
+
+  const staleMembership = edited.tagSources;
+  await backend.labelSeries([id], {
+    ...NO_LABEL_CHANGES,
+    tagsRemoved: ["sea"],
+  });
+  await backend.labelSeries([id], { ...NO_LABEL_CHANGES, tagsAdded: ["Sea"] });
+  const readded = await backend.seriesLabels([id]);
+  await expect(
+    backend.labelSeries([id], {
+      ...NO_LABEL_CHANGES,
+      tagsRemoved: [" sEa "],
+      tagSources: staleMembership ?? null,
+    }),
+  ).rejects.toMatchObject({ error: { code: "tagsChanged" } });
+  expect(await backend.seriesLabels([id])).toEqual(readded);
+
+  await backend.labelSeries([id], {
+    ...NO_LABEL_CHANGES,
+    tagsRemoved: [" sEa "],
+    tagSources: readded.tagSources ?? null,
+  });
+  expect(await names()).not.toContain("Sea");
+});
+
+test("rejects a tag snapshot sent for several distinct series before editing labels", async () => {
+  const { backend, emitted } = backendFor();
+  const id = sampleSeriesId(4);
+  const other = sampleSeriesId(19);
+  const before = await backend.seriesLabels([id]);
+  const otherBefore = await backend.seriesLabels([other]);
+
+  await expect(
+    backend.labelSeries([id, other, id], {
+      ...NO_LABEL_CHANGES,
+      tagSources: before.tagSources ?? null,
+      categoriesCreated: ["Rejected category"],
+      tagsAdded: ["Rejected tag"],
+      tagsRemoved: ["Sea"],
+    }),
+  ).rejects.toThrow(CommandFailure);
+
+  expect(await backend.seriesLabels([id])).toEqual(before);
+  expect(await backend.seriesLabels([other])).toEqual(otherBefore);
+  expect(emitted).toEqual([]);
+});
+
+test("refuses tag source versions issued for another series", async () => {
+  const { backend } = backendFor();
+  const origin = sampleSeriesId(4);
+  const target = sampleSeriesId(19);
+  await backend.labelSeries([origin, target], {
+    ...NO_LABEL_CHANGES,
+    tagsAdded: ["Sea"],
+  });
+  const originSources = (await backend.seriesLabels([origin])).tagSources;
+  const before = await backend.seriesLabels([target]);
+  expect(Object.keys(before.tagSources?.personal ?? {})).toEqual(
+    Object.keys(originSources?.personal ?? {}),
+  );
+
+  await expect(
+    backend.labelSeries([target], {
+      ...NO_LABEL_CHANGES,
+      tagSources: originSources ?? null,
+      tagsRemoved: ["Sea"],
+    }),
+  ).rejects.toMatchObject({ error: { code: "tagsChanged" } });
+
+  expect(await backend.seriesLabels([target])).toEqual(before);
+  expect((await backend.seriesDetails(target)).tags.edited).toBeNull();
+});
+
+test("keeps personal tag identity through a rename and invalidates old observations", async () => {
+  const { backend } = backendFor();
+  const id = sampleSeriesId(4);
+  await backend.labelSeries([id], {
+    ...NO_LABEL_CHANGES,
+    tagsAdded: ["Lantern"],
+  });
+  const before = (await backend.seriesLabels([id])).tagSources;
+  await backend.renameLibraryTag("Lantern", "Lamp");
+  const after = (await backend.seriesLabels([id])).tagSources;
+  const identities = Object.keys(before?.personal ?? {});
+  expect(identities).toHaveLength(1);
+  expect(identities).not.toContain("lantern");
+  expect(Object.keys(after?.personal ?? {})).toEqual(identities);
+  expect(before?.personal).not.toEqual(after?.personal);
+
+  await expect(
+    backend.labelSeries([id], {
+      ...NO_LABEL_CHANGES,
+      tagSources: before ?? null,
+      tagsRemoved: ["lamp"],
+    }),
+  ).rejects.toMatchObject({ error: { code: "tagsChanged" } });
+  expect((await backend.seriesOverview(id)).tags).toContain("Lamp");
+  await backend.labelSeries([id], {
+    ...NO_LABEL_CHANGES,
+    tagSources: after ?? null,
+    tagsRemoved: ["lamp"],
+  });
+  expect((await backend.seriesOverview(id)).tags).not.toContain("Lamp");
+});
+
+test("removes a file tag by a spelling that differs only by case folding", async () => {
+  const { backend } = backendFor();
+  const id = sampleSeriesId(4);
+  await backend.editSeriesDetails(id, {
+    ...NO_DETAIL_EDITS,
+    tags: ["Straße", "Sea"],
+  });
+  const { tagSources } = await backend.seriesLabels([id]);
+
+  await backend.labelSeries([id], {
+    ...NO_LABEL_CHANGES,
+    tagsRemoved: ["STRASSE"],
+    tagSources: tagSources ?? null,
+  });
+
+  expect((await backend.seriesOverview(id)).tags).toEqual(["Sea"]);
+});
+
+test("offers one filter choice for tag spellings across visible series", async () => {
+  const { backend } = backendFor();
+  const id = sampleSeriesId(4);
+  const other = sampleSeriesId(19);
+  await backend.editSeriesDetails(other, { ...NO_DETAIL_EDITS, tags: ["SEA"] });
+
+  const choices = await backend.libraryFilterChoices();
+  expect(choices.tags.filter((tag) => tag.toLowerCase() === "sea")).toEqual([
+    "SEA",
+  ]);
+  expect(choices.tagAliases?.Sea).toBe("SEA");
+  expect(choices.tagAliases?.SEA).toBeUndefined();
+  const listing = await backend.librarySeries(null, {
+    ...NEW_LIBRARY_LISTING,
+    filter: { ...NEW_LIBRARY_LISTING.filter, tags: ["  sea  "] },
+  });
+  expect(listing.series.map(({ id }) => id)).toEqual(
+    expect.arrayContaining([id, other]),
+  );
+});
+
+test("removes only personal memberships from a bulk label write", async () => {
+  const { backend } = backendFor();
+  const id = sampleSeriesId(4);
+  const ids = [id, sampleSeriesId(19)];
+  await backend.labelSeries(ids, { ...NO_LABEL_CHANGES, tagsAdded: ["Sea"] });
+  expect((await backend.seriesLabels(ids)).tagSources).toBeNull();
+
+  await backend.labelSeries(ids, {
+    ...NO_LABEL_CHANGES,
+    tagSources: null,
+    tagsRemoved: [" sea "],
+  });
+
+  for (const series of ids) {
+    expect((await backend.seriesOverview(series)).tags).toContain("Sea");
+    expect((await backend.seriesDetails(series)).tags.edited).toBeNull();
+    expect((await backend.seriesLabels([series])).tagSources?.personal).toEqual(
+      {},
+    );
+  }
+});
+
 test("marks the series rated 18+ as adult while age ratings count, and none once they don't", async () => {
   const { backend } = backendFor();
   const adultTitles = async () =>
@@ -755,7 +1575,7 @@ test("leaves adult series out of the list, its count and search once they're hid
   });
 
   const page = await backend.librarySeries(null, NEWEST_FIRST);
-  const found = await backend.librarySearch(null, {
+  const found = await listedBy(backend, {
     text: "Sample Series 1",
     filter: NEWEST_FIRST.filter,
   });
@@ -776,63 +1596,93 @@ async function listedTitles(backend: ReturnType<typeof backendFor>["backend"]) {
   return page.series.map((series) => series.title);
 }
 
-test("leaves the adult series out of every list and count while screenshot mode is on, and brings them back once it's off", async () => {
-  const { backend } = backendFor();
-  const everything = { kind: "everything" } as const;
-  const before = {
-    listed: await listedTitles(backend),
-    count: await backend.librarySeriesCount(NEWEST_FIRST.filter),
-    history: (await backend.readingHistory(null, everything)).entries,
-    historySeries: await backend.historySeries(),
-  };
+const HIDING_WAYS = [
+  {
+    way: "screenshot mode is on",
+    hide: async (backend: FakeBackend) => {
+      await backend.setScreenshotMode(true);
+    },
+    show: async (backend: FakeBackend) => {
+      await backend.setScreenshotMode(false);
+    },
+  },
+  {
+    way: "18+ content is set to Hide",
+    hide: async (backend: FakeBackend) => {
+      await backend.setLibraryAdultContent({
+        treatment: "hide",
+        countsAgeRatings: true,
+      });
+    },
+    show: async (backend: FakeBackend) => {
+      await backend.setLibraryAdultContent({
+        treatment: "show",
+        countsAgeRatings: true,
+      });
+    },
+  },
+];
 
-  await backend.setScreenshotMode(true);
-  const hidden = {
-    listed: await listedTitles(backend),
-    count: await backend.librarySeriesCount(NEWEST_FIRST.filter),
-    history: (await backend.readingHistory(null, everything)).entries,
-    historySeries: await backend.historySeries(),
-    found: (
-      await backend.librarySearch(null, {
+test.each(HIDING_WAYS)(
+  "leaves the adult series out of every list and count while $way, and brings them back after",
+  async ({ hide, show }) => {
+    const { backend } = backendFor();
+    const everything = { kind: "everything" } as const;
+    const before = {
+      listed: await listedTitles(backend),
+      count: await backend.librarySeriesCount(NEWEST_FIRST.filter),
+      history: (await backend.readingHistory(null, everything)).entries,
+      historySeries: await backend.historySeries(),
+    };
+
+    await hide(backend);
+    const hidden = {
+      listed: await listedTitles(backend),
+      count: await backend.librarySeriesCount(NEWEST_FIRST.filter),
+      history: (await backend.readingHistory(null, everything)).entries,
+      historySeries: await backend.historySeries(),
+      found: (
+        await listedBy(backend, {
+          text: "Sample Series 1",
+          filter: NEWEST_FIRST.filter,
+        })
+      ).series.map((series) => series.title),
+      foundCount: await backend.librarySearchCount({
         text: "Sample Series 1",
         filter: NEWEST_FIRST.filter,
-      })
-    ).series.map((series) => series.title),
-    foundCount: await backend.librarySearchCount({
-      text: "Sample Series 1",
-      filter: NEWEST_FIRST.filter,
-    }),
-  };
-  await backend.setScreenshotMode(false);
+      }),
+    };
+    await show(backend);
 
-  expect(ADULT_TITLES.every((title) => before.listed.includes(title))).toBe(
-    true,
-  );
-  expect(
-    ADULT_TITLES.every((title) =>
-      before.historySeries.some((series) => series.title === title),
-    ),
-  ).toBe(true);
-  expect(hidden.listed.filter((title) => ADULT_TITLES.includes(title))).toEqual(
-    [],
-  );
-  expect(hidden.count).toBe(hidden.listed.length);
-  expect(hidden.foundCount).toBe(hidden.found.length);
-  expect(hidden.found).not.toContain("Sample Series 17");
-  expect(
-    [
-      ...hidden.history.map(({ seriesTitle }) => seriesTitle),
-      ...hidden.historySeries.map(({ title }) => title),
-    ].filter((title) => ADULT_TITLES.includes(title)),
-  ).toEqual([]);
-  expect(await listedTitles(backend)).toEqual(before.listed);
-  expect(await backend.librarySeriesCount(NEWEST_FIRST.filter)).toBe(
-    before.count,
-  );
-  expect((await backend.readingHistory(null, everything)).entries).toEqual(
-    before.history,
-  );
-});
+    expect(ADULT_TITLES.every((title) => before.listed.includes(title))).toBe(
+      true,
+    );
+    expect(
+      ADULT_TITLES.every((title) =>
+        before.historySeries.some((series) => series.title === title),
+      ),
+    ).toBe(true);
+    expect(
+      hidden.listed.filter((title) => ADULT_TITLES.includes(title)),
+    ).toEqual([]);
+    expect(hidden.count).toBe(hidden.listed.length);
+    expect(hidden.foundCount).toBe(hidden.found.length);
+    expect(hidden.found).not.toContain("Sample Series 17");
+    expect(
+      [
+        ...hidden.history.map(({ seriesTitle }) => seriesTitle),
+        ...hidden.historySeries.map(({ title }) => title),
+      ].filter((title) => ADULT_TITLES.includes(title)),
+    ).toEqual([]);
+    expect(await listedTitles(backend)).toEqual(before.listed);
+    expect(await backend.librarySeriesCount(NEWEST_FIRST.filter)).toBe(
+      before.count,
+    );
+    expect((await backend.readingHistory(null, everything)).entries).toEqual(
+      before.history,
+    );
+  },
+);
 
 test("reports whether screenshot mode is on and leaves the stored adult setting alone", async () => {
   const { backend } = backendFor();
@@ -845,33 +1695,36 @@ test("reports whether screenshot mode is on and leaves the stored adult setting 
   expect(await backend.libraryAdultContent()).toEqual(stored);
 });
 
-test("counts the writers, folder groups and creator series the same way as their lists while screenshot mode is on", async () => {
-  const { backend } = backendFor();
-  await backend.setScreenshotMode(true);
+test.each(HIDING_WAYS)(
+  "counts the writers, folder groups and creator series the same way as their lists while $way",
+  async ({ hide }) => {
+    const { backend } = backendFor();
+    await hide(backend);
 
-  const groups = (await backend.folderGroups(null)).groups;
-  const groupCounts = groups.reduce(
-    (sum, { seriesCount }) => sum + seriesCount,
-    0,
-  );
-  const writers = (await backend.libraryWriters(null)).writers;
-  const writerLists = await Promise.all(
-    writers.map(async ({ name }) => ({
-      name,
-      counted: await backend.writerSeriesCount(name, NEWEST_FIRST.filter),
-      listed: (await backend.writerSeries(name, null, NEWEST_FIRST)).series
-        .length,
-    })),
-  );
+    const groups = (await backend.folderGroups(null)).groups;
+    const groupCounts = groups.reduce(
+      (sum, { seriesCount }) => sum + seriesCount,
+      0,
+    );
+    const writers = (await backend.libraryWriters(null)).writers;
+    const writerLists = await Promise.all(
+      writers.map(async ({ name }) => ({
+        name,
+        counted: await backend.writerSeriesCount(name, NEWEST_FIRST.filter),
+        listed: (await backend.writerSeries(name, null, NEWEST_FIRST)).series
+          .length,
+      })),
+    );
 
-  expect(groupCounts).toBe(
-    await backend.librarySeriesCount(NEWEST_FIRST.filter),
-  );
-  expect(
-    writerLists.filter(({ counted, listed }) => counted !== listed),
-  ).toEqual([]);
-  expect(writers.every(({ seriesCount }) => seriesCount > 0)).toBe(true);
-});
+    expect(groupCounts).toBe(
+      await backend.librarySeriesCount(NEWEST_FIRST.filter),
+    );
+    expect(
+      writerLists.filter(({ counted, listed }) => counted !== listed),
+    ).toEqual([]);
+    expect(writers.every(({ seriesCount }) => seriesCount > 0)).toBe(true);
+  },
+);
 
 const MARKED_BY_HAND = {
   title: null,
@@ -880,71 +1733,108 @@ const MARKED_BY_HAND = {
   isMarkedAdult: true,
 } as const;
 
-test("counts and offers only the tags, and relates only the series, that screenshot mode leaves shown", async () => {
-  const { backend } = backendFor();
-  await backend.editSeriesDetails(sampleSeriesId(7), {
-    ...MARKED_BY_HAND,
-    tags: ["Hidden only"],
-  });
-  const before = {
-    tags: (await backend.libraryTags()).map(({ name }) => name),
-    offered: (await backend.libraryFilterChoices()).tags,
-    related: (await backend.seriesOverview(sampleSeriesId(4))).related.map(
-      ({ title }) => title,
-    ),
-  };
+test.each(HIDING_WAYS)(
+  "counts and offers only the tags, and relates only the series, left shown while $way",
+  async ({ hide }) => {
+    const { backend } = backendFor();
+    await backend.editSeriesDetails(sampleSeriesId(7), {
+      ...MARKED_BY_HAND,
+      tags: ["Hidden only"],
+    });
+    const before = {
+      tags: (await backend.libraryTags()).map(({ name }) => name),
+      offered: (await backend.libraryFilterChoices()).tags,
+      related: (await backend.seriesOverview(sampleSeriesId(4))).related.map(
+        ({ title }) => title,
+      ),
+    };
 
-  await backend.setScreenshotMode(true);
-  const after = {
-    tags: await backend.libraryTags(),
-    offered: await backend.libraryFilterChoices(),
-    related: (await backend.seriesOverview(sampleSeriesId(4))).related.map(
-      ({ title }) => title,
-    ),
-  };
+    await hide(backend);
+    const after = {
+      tags: await backend.libraryTags(),
+      offered: await backend.libraryFilterChoices(),
+      related: (await backend.seriesOverview(sampleSeriesId(4))).related.map(
+        ({ title }) => title,
+      ),
+    };
 
-  expect(before.tags).toContain("Hidden only");
-  expect(before.offered).toContain("Hidden only");
-  expect(before.related).toContain("Sample Series 07");
-  expect(after.tags.map(({ name }) => name)).not.toContain("Hidden only");
-  expect(after.offered.tags).not.toContain("Hidden only");
-  expect(after.offered.ratesAdult).toBe(false);
-  expect(after.related).not.toContain("Sample Series 07");
-  for (const { name, seriesCount } of after.tags) {
-    expect(
-      await backend.librarySeriesCount({
-        ...NEWEST_FIRST.filter,
-        tags: [name],
-      }),
-    ).toBe(seriesCount);
-  }
+    expect(before.tags).toContain("Hidden only");
+    expect(before.offered).toContain("Hidden only");
+    expect(before.related).toContain("Sample Series 07");
+    expect(after.tags.map(({ name }) => name)).not.toContain("Hidden only");
+    expect(after.offered.tags).not.toContain("Hidden only");
+    expect(after.offered.ratesAdult).toBe(false);
+    expect(after.related).not.toContain("Sample Series 07");
+    for (const { name, seriesCount } of after.tags) {
+      expect(
+        await backend.librarySeriesCount({
+          ...NEWEST_FIRST.filter,
+          tags: [name],
+        }),
+      ).toBe(seriesCount);
+    }
+  },
+);
+
+test.each(HIDING_WAYS)(
+  "gives no sessions or summary for a book of a series hidden while $way",
+  async ({ hide }) => {
+    const { backend } = backendFor();
+    await backend.editSeriesDetails(sampleSeriesId(11), {
+      ...MARKED_BY_HAND,
+      tags: null,
+    });
+    const read = (
+      await backend.readingHistory(null, { kind: "everything" })
+    ).entries.find(({ seriesTitle }) => seriesTitle === "Sample Series 11");
+    if (read === undefined) {
+      throw new Error("the sample has read nothing of series 11");
+    }
+
+    const shown = [
+      await backend.bookSessions(read.book),
+      await backend.readingSummary(read.book),
+    ];
+    await hide(backend);
+    const hidden = [
+      await backend.bookSessions(read.book),
+      await backend.readingSummary(read.book),
+    ];
+
+    expect(shown.every((found) => found !== null)).toBe(true);
+    expect(hidden).toEqual([null, null]);
+  },
+);
+
+test("says the library changed when 18+ content changes, and not when it stays as it is", async () => {
+  const { backend, emitted } = backendFor();
+  const hidden = { treatment: "hide", countsAgeRatings: true } as const;
+
+  await backend.setLibraryAdultContent(hidden);
+  await backend.setLibraryAdultContent(hidden);
+  await backend.setLibraryAdultContent({ ...hidden, treatment: "show" });
+
+  expect(emitted.filter((event) => event === "library-changed")).toHaveLength(
+    2,
+  );
 });
 
-test("gives no sessions or summary for a book of a series screenshot mode hides", async () => {
+test("ignores a chosen 18+ Only filter and offers no 18+ choice while 18+ content is set to Hide", async () => {
   const { backend } = backendFor();
-  await backend.editSeriesDetails(sampleSeriesId(11), {
-    ...MARKED_BY_HAND,
-    tags: null,
+  const onlyAdult = { ...NEWEST_FIRST.filter, adult: "only" } as const;
+  await backend.setLibraryAdultContent({
+    treatment: "hide",
+    countsAgeRatings: true,
   });
-  const read = (
-    await backend.readingHistory(null, { kind: "everything" })
-  ).entries.find(({ seriesTitle }) => seriesTitle === "Sample Series 11");
-  if (read === undefined) {
-    throw new Error("the sample has read nothing of series 11");
-  }
 
-  const shown = [
-    await backend.bookSessions(read.book),
-    await backend.readingSummary(read.book),
-  ];
-  await backend.setScreenshotMode(true);
-  const hidden = [
-    await backend.bookSessions(read.book),
-    await backend.readingSummary(read.book),
-  ];
+  const listed = (
+    await backend.librarySeries(null, { ...NEWEST_FIRST, filter: onlyAdult })
+  ).series.map((series) => series.title);
 
-  expect(shown.every((found) => found !== null)).toBe(true);
-  expect(hidden).toEqual([null, null]);
+  expect(listed).toEqual(await listedTitles(backend));
+  expect(listed.filter((title) => ADULT_TITLES.includes(title))).toEqual([]);
+  expect(await backend.librarySeriesCount(onlyAdult)).toBe(listed.length);
+  expect((await backend.libraryFilterChoices()).ratesAdult).toBe(false);
 });
 
 test("remembers the choice for adult content", async () => {
@@ -1041,8 +1931,8 @@ test("leaves out the writers and series hidden with their missing folder", async
   await backend.editSeriesDetails(sampleSeriesId(6), {
     title: null,
     people: [
-      { name: "Author A", role: "story" },
-      { name: "Author E", role: "story" },
+      { name: "Author A", roles: ["writer"] },
+      { name: "Author E", roles: ["writer"] },
     ],
     tags: null,
     summary: null,
@@ -1093,7 +1983,7 @@ test("takes a series out of the unnamed group once its details name a writer", a
   const { backend } = backendFor();
   await backend.editSeriesDetails(sampleSeriesId(2), {
     title: null,
-    people: [{ name: "Author E", role: "story" }],
+    people: [{ name: "Author E", roles: ["writer"] }],
     tags: null,
     summary: null,
     isMarkedAdult: false,
@@ -1131,6 +2021,66 @@ test("renames a tag on every series carrying it", async () => {
   ]);
 });
 
+test("carries memberships added after an in-place tag rename back under the original name on Undo", async () => {
+  const { backend } = backendFor();
+  const receipt = await backend.renameLibraryTagUndoable("Seinen", "Grown-up");
+  if (receipt === null) {
+    throw new Error("expected an Undo receipt");
+  }
+  await backend.labelSeries([sampleSeriesId(3)], {
+    categoriesAdded: [],
+    categoriesRemoved: [],
+    categoriesCreated: [],
+    tagsAdded: ["Grown-up"],
+    tagsRemoved: [],
+  });
+
+  expect(await backend.undoLibraryChange(receipt)).toBe("restored");
+
+  const tags = await backend.libraryTags();
+  expect(tags.find(({ name }) => name === "Seinen")?.seriesCount).toBe(2);
+  expect(tags.some(({ name }) => name === "Grown-up")).toBe(false);
+});
+
+test("refuses an old tag Undo after its name is merged away and given to a new tag", async () => {
+  const { backend } = backendFor();
+  const original = sampleSeriesId(3);
+  const other = sampleSeriesId(5);
+  const withoutOtherLabels = {
+    categoriesAdded: [],
+    categoriesRemoved: [],
+    categoriesCreated: [],
+    tagsRemoved: [],
+  };
+  await backend.labelSeries([original], {
+    ...withoutOtherLabels,
+    tagsAdded: ["Sea"],
+  });
+  await backend.labelSeries([original], {
+    ...withoutOtherLabels,
+    tagsAdded: ["Letters"],
+  });
+  const first = await backend.renameLibraryTagUndoable("Sea", "Ocean");
+  if (first === null) {
+    throw new Error("expected the first Undo receipt");
+  }
+  await backend.renameLibraryTagUndoable("Ocean", "Letters");
+  await backend.labelSeries([other], {
+    ...withoutOtherLabels,
+    tagsAdded: ["Ocean"],
+  });
+
+  expect(await backend.undoLibraryChange(first)).toBe("unavailable");
+
+  const originalLabels = (await backend.seriesLabels([original])).tags;
+  const otherLabels = (await backend.seriesLabels([other])).tags;
+  expect(originalLabels).toContainEqual({ tag: "Letters", holding: 1 });
+  expect(otherLabels).toContainEqual({ tag: "Ocean", holding: 1 });
+  expect((await backend.libraryTags()).some(({ name }) => name === "Sea")).toBe(
+    false,
+  );
+});
+
 test("removes a tag from every series, naming them so it can go back", async () => {
   const { backend } = backendFor();
 
@@ -1147,6 +2097,72 @@ test("removes a tag from every series, naming them so it can go back", async () 
     held,
     (await backend.libraryTags()).some((tag) => tag.name === "Seinen"),
   ]).toEqual([[sampleSeriesId(4)], true]);
+});
+
+test("refuses an old category Undo after two later renames return to the same name", async () => {
+  const { backend } = backendFor();
+  const category = (await backend.libraryCategories()).find(
+    ({ name }) => name === "Reading",
+  );
+  if (category === undefined) {
+    throw new Error("expected the Reading category");
+  }
+  const first = await backend.renameLibraryCategoryUndoable(
+    category.id,
+    "Fresh",
+  );
+  if (first.kind !== "renamed") {
+    throw new Error("expected the first Undo receipt");
+  }
+  await backend.renameLibraryCategory(category.id, "Newer");
+  await backend.renameLibraryCategoryUndoable(category.id, "Fresh");
+
+  expect(await backend.undoLibraryChange(first.undo)).toBe("unavailable");
+
+  expect(
+    (await backend.libraryCategories()).find(({ id }) => id === category.id)
+      ?.name,
+  ).toBe("Fresh");
+});
+
+test("renames a category, refusing a name another category has", async () => {
+  const { backend } = backendFor();
+  const plan = "plan-to-read";
+
+  const taken = await backend.renameLibraryCategory(plan, "manga");
+  const renamed = await backend.renameLibraryCategory(plan, " Later ");
+  const names = (await backend.libraryCategories()).map(({ name }) => name);
+
+  expect([taken.kind, renamed.kind]).toEqual(["nameTaken", "renamed"]);
+  expect(names).toContain("Later");
+  expect(names).not.toContain("Plan to read");
+});
+
+test("deletes a category and leaves its series in the library", async () => {
+  const { backend } = backendFor();
+  const manga = "manga";
+  const before = await backend.librarySeriesCount(NEW_LIBRARY_LISTING.filter);
+
+  await backend.removeLibraryCategory(manga);
+
+  expect(
+    (await backend.libraryCategories()).some(({ id }) => id === manga),
+  ).toBe(false);
+  expect(await backend.librarySeriesCount(NEW_LIBRARY_LISTING.filter)).toBe(
+    before,
+  );
+  expect(
+    (await backend.renameLibraryCategory(manga, "Comics again")).kind,
+  ).toBe("gone");
+});
+
+test("refuses an empty name before saying a category has gone, as the core does", async () => {
+  const { backend } = backendFor();
+  await backend.removeLibraryCategory("manga");
+
+  const renamed = await backend.renameLibraryCategory("manga", "  ");
+
+  expect(renamed.kind).toBe("nameEmpty");
 });
 
 test("lists the series read last first, then those never read", async () => {
@@ -1233,28 +2249,119 @@ test("remembers the library's tabs as they were set", async () => {
   expect(await backend.libraryTabs()).toEqual(tabs);
 });
 
+test("starts with the app lock off, waiting a minute", async () => {
+  const { backend } = backendFor("platform=android");
+
+  expect(await backend.appLock()).toEqual(NEW_APP_LOCK);
+});
+
+test("keeps the app lock's delay once it is turned off again", async () => {
+  const { backend } = backendFor("platform=android");
+  await backend.turnAppLockOn("Turn on app lock");
+  await backend.chooseLockAfter("fiveMinutes");
+
+  await backend.turnAppLockOff();
+
+  expect(await backend.appLock()).toEqual({
+    ...NEW_APP_LOCK,
+    lockAfter: "fiveMinutes",
+  });
+});
+
+test("offers no app lock off Android", async () => {
+  const { backend } = backendFor("platform=ios");
+
+  const reading = (async () => backend.appLock())();
+
+  await expect(reading).rejects.toMatchObject({
+    error: { code: "appLockUnavailable" },
+  });
+});
+
 test("suggests the words of a chapter title close to a search, naming its series", async () => {
   const { backend } = backendFor();
 
-  expect(await backend.librarySpellingSuggestion("harbor gat")).toEqual({
+  expect(
+    await backend.librarySpellingSuggestion(
+      chapterSearch("harbor gat"),
+      "seriesAndChapters",
+    ),
+  ).toEqual({
     text: "harbour gate",
     chapterOf: LONG_TITLE,
   });
 });
 
+test("suggests nothing for a chapter title typed exactly", async () => {
+  const { backend } = backendFor();
+
+  const suggested = [];
+  for (const text of ["volume 2", "arrival", "harbour gate"]) {
+    suggested.push(
+      await backend.librarySpellingSuggestion(
+        chapterSearch(text),
+        "seriesAndChapters",
+      ),
+    );
+  }
+
+  expect(suggested).toEqual([null, null, null]);
+});
+
+test("suggests no chapter title where the search lists series alone", async () => {
+  const { backend } = backendFor();
+
+  const suggested = [];
+  for (const text of ["harbor gat", "volume 2"]) {
+    suggested.push(
+      await backend.librarySpellingSuggestion(chapterSearch(text), "series"),
+    );
+  }
+
+  expect(suggested).toEqual([null, null]);
+});
+
+test("suggests no title the search's filter leaves out", async () => {
+  const { backend } = backendFor();
+  const suggested = [];
+
+  for (const text of ["smaple", "harbor gat"]) {
+    suggested.push(
+      await backend.librarySpellingSuggestion(
+        chapterSearch(text, { tags: ["No such tag"] }),
+        "seriesAndChapters",
+      ),
+    );
+  }
+
+  expect(suggested).toEqual([null, null]);
+});
+
 test("suggests the words of a series title close to a search", async () => {
   const { backend } = backendFor();
 
-  expect(await backend.librarySpellingSuggestion("smaple")).toEqual({
-    text: "sample",
-    chapterOf: null,
-  });
+  const suggested = [];
+  for (const listed of ["seriesAndChapters", "series"] as const) {
+    suggested.push(
+      await backend.librarySpellingSuggestion(chapterSearch("smaple"), listed),
+    );
+  }
+
+  expect(suggested).toEqual([
+    { text: "sample", chapterOf: null },
+    { text: "sample", chapterOf: null },
+  ]);
 });
 
 test("suggests nothing for a search close to no title", async () => {
   const { backend } = backendFor();
 
-  expect(await backend.librarySpellingSuggestion("quixotic")).toBeNull();
+  expect(
+    await backend.librarySpellingSuggestion(
+      chapterSearch("quixotic"),
+      "seriesAndChapters",
+    ),
+  ).toBeNull();
 });
 
 test("hides the series of a missing folder, saying how many", async () => {
@@ -1307,14 +2414,67 @@ test("lists the series of a missing folder shown anyway as not connected", async
   ]);
 });
 
+async function connectionsOfSeries(backend: FakeBackend, number: number) {
+  const series = sampleSeriesId(number);
+  const overview = await backend.seriesOverview(series);
+  const page = await backend.seriesBooks(
+    series,
+    { shown: "all", direction: "ascending" },
+    null,
+  );
+  return [
+    overview.connection,
+    new Set(page.books.map((book) => book.file.kind)),
+  ];
+}
+
+test("tells a series of a missing folder and its books apart from one connected with a missing file", async () => {
+  const { backend } = backendFor("?missing=folder");
+
+  expect([
+    await connectionsOfSeries(backend, 3),
+    await connectionsOfSeries(backend, 4),
+  ]).toEqual([
+    [{ kind: "notConnected" }, new Set(["notConnected"])],
+    [{ kind: "connected" }, new Set(["present", "missing"])],
+  ]);
+});
+
+test("finds the missing folder of a series and a book only while they aren't connected", async () => {
+  const { backend } = backendFor("?missing=folder");
+
+  const found = await Promise.all([
+    backend.seriesMissingFolder(sampleSeriesId(3)),
+    backend.bookMissingFolder(sampleBookId(3, 1)),
+    backend.seriesMissingFolder(sampleSeriesId(4)),
+    backend.bookMissingFolder(sampleBookId(4, 1)),
+  ]);
+
+  expect(found.map((missing) => missing?.folder.name ?? null)).toEqual([
+    "Comics",
+    "Comics",
+    null,
+    null,
+  ]);
+});
+
+test("finds no missing folder for a series or a book the library doesn't hold", async () => {
+  const { backend } = backendFor("?missing=folder");
+
+  const found = await Promise.all([
+    backend.seriesMissingFolder(sampleSeriesId(999)),
+    backend.bookMissingFolder(sampleBookId(999, 1)),
+  ]);
+
+  expect(found).toEqual([null, null]);
+});
+
 test("lists the series of a folder found again as connected", async () => {
   const { backend } = backendFor("?missing=folder");
   const [missing] = await backend.missingLibraryFolders();
   await backend.showMissingLibraryFolder(missing?.folder.id ?? "", true);
 
-  await backend.relocateLibraryFolder(missing?.folder.id ?? "", {
-    send: () => Promise.resolve(),
-  });
+  await backend.relocateLibraryFolder(missing?.folder.id ?? "");
 
   expect(await connectionOfSeriesThree(backend)).toBe(true);
 });
@@ -1323,9 +2483,7 @@ test("finds a missing folder again where it went", async () => {
   const { backend } = backendFor("?missing=folder");
   const [missing] = await backend.missingLibraryFolders();
 
-  await backend.relocateLibraryFolder(missing?.folder.id ?? "", {
-    send: () => Promise.resolve(),
-  });
+  await backend.relocateLibraryFolder(missing?.folder.id ?? "");
 
   expect([
     await backend.missingLibraryFolders(),
@@ -1373,7 +2531,6 @@ test("leaves a share missing when choosing it again is cancelled or fails", asyn
       const [missing] = await backend.missingLibraryFolders();
       const relocated = await backend.relocateLibraryFolder(
         missing?.folder.id ?? "",
-        { send: () => Promise.resolve() },
       );
       return [
         relocated?.outcome.kind ?? null,
@@ -1501,7 +2658,7 @@ test("gives a series' details as its files say, with nothing edited", async () =
   expect(details).toEqual({
     title: { fromFile: "Sample Series 04", source: "folderName", edited: null },
     people: {
-      fromFile: [{ name: "Author A", role: "storyAndArt" }],
+      fromFile: [{ name: "Author A", roles: ["writer", "penciller"] }],
       edited: null,
     },
     tags: {
@@ -1526,7 +2683,7 @@ test("shows the edited details over the files' everywhere the series appears", a
 
   await backend.editSeriesDetails(series, {
     title: "The Harbour Gate",
-    people: [{ name: "Author C", role: "art" }],
+    people: [{ name: "Author C", roles: ["penciller"] }],
     tags: ["Seinen"],
     summary: "Letters across the sea.",
     isMarkedAdult: true,
@@ -1538,7 +2695,10 @@ test("shows the edited details over the files' everywhere the series appears", a
 
   expect({
     title: overview.title,
-    creators: overview.creators.map(({ name, role }) => [name, role]),
+    creators: overview.creators.map(({ name, roles }) => [
+      name,
+      shownRole(roles),
+    ]),
     tags: overview.tags,
     summary: overview.summary,
     listed: [listed?.title, listed?.isAdult],
@@ -1805,14 +2965,142 @@ test("lists the chapters filed in one volume of the sample series that files cha
   ]);
 });
 
+test("counts the chapters read and started in each volume of the sample series that files chapters in volumes", async () => {
+  const { backend } = backendFor();
+
+  const [filed, unfiled] = await Promise.all([
+    backend.seriesChapterVolumes(sampleSeriesId(21)),
+    backend.seriesChapterVolumes(sampleSeriesId(4)),
+  ]);
+
+  expect([filed, unfiled]).toEqual([
+    [
+      { volume: 1, bookCount: 4, readCount: 4, startedCount: 4 },
+      { volume: 2, bookCount: 4, readCount: 1, startedCount: 2 },
+    ],
+    [],
+  ]);
+});
+
+test("goes on inside each volume of the sample series that files chapters in volumes from its chapter up next, and counts its pages", async () => {
+  const { backend } = backendFor();
+  const series = sampleSeriesId(21);
+
+  const [first, second] = await Promise.all([
+    backend.seriesVolume(series, 1),
+    backend.seriesVolume(series, 2),
+  ]);
+
+  expect([
+    first?.upNext,
+    second?.upNext?.title,
+    second?.upNext?.reading,
+    second?.pageCount,
+  ]).toEqual([
+    null,
+    "Volume 2 · Chapter 6",
+    { state: "started", page: 11 },
+    112,
+  ]);
+});
+
+test("goes on inside a volume of the sample series from its started chapter before an earlier chapter not read", async () => {
+  const { backend } = backendFor();
+  const series = sampleSeriesId(21);
+  const { books } = await backend.seriesBooks(series, VOLUME_TWO, null);
+  const chapterFive = books
+    .filter((book) => book.title === "Volume 2 · Chapter 5")
+    .map((book) => book.id);
+  await backend.markBooks(chapterFive, "unread");
+
+  const overview = await backend.seriesVolume(series, 2);
+  const after = await backend.seriesBooks(series, VOLUME_TWO, null);
+
+  expect([
+    after.books.slice(0, 2).map((book) => [book.title, book.reading.state]),
+    overview?.upNext?.title,
+  ]).toEqual([
+    [
+      ["Volume 2 · Chapter 5", "notStarted"],
+      ["Volume 2 · Chapter 6", "started"],
+    ],
+    "Volume 2 · Chapter 6",
+  ]);
+});
+
+test("puts a started chapter back on its page when it is marked read, then unread", async () => {
+  const { backend } = backendFor();
+  const series = sampleSeriesId(21);
+  const started = sampleBookId(21, 6);
+  await backend.markBooks([started], "read");
+
+  await backend.markBooks([started], "unread");
+
+  const { books } = await backend.seriesBooks(series, VOLUME_TWO, null);
+  expect(books.find((book) => book.id === started)?.reading).toEqual({
+    state: "started",
+    page: 11,
+  });
+});
+
+test("keeps the new page and refuses Undo once reading supersedes a mark", async () => {
+  const { backend } = backendFor();
+  const series = sampleSeriesId(21);
+  const book = sampleBookId(21, 6);
+  await backend.readingRestored(book, 10, 0, "opened");
+  const undo = await backend.markBooksUndoable([book], "read");
+  if (undo === null) {
+    throw new Error("expected an Undo receipt");
+  }
+  await backend.pageShown(book, 13, 0);
+  await backend.closeBook(book);
+
+  const reopened = await backend.openBook(book, []);
+  expect(reopened.startPage).toBe(13);
+  expect(reopened.reading).toEqual({ state: "started", page: 14 });
+  expect(await backend.undoLibraryChange(undo)).toBe("unavailable");
+
+  const { books } = await backend.seriesBooks(series, VOLUME_TWO, null);
+  expect(books.find((one) => one.id === book)?.reading).toEqual({
+    state: "started",
+    page: 14,
+  });
+  expect((await backend.openBook(book, [])).startPage).toBe(13);
+});
+
+test("does not replace the receipt from the first mark when the book is already marked read", async () => {
+  const { backend } = backendFor();
+  const book = sampleBookId(21, 6);
+  const undo = await backend.markBooksUndoable([book], "read");
+
+  expect(await backend.markBooksUndoable([book], "read")).toBeNull();
+
+  if (undo === null) {
+    throw new Error("expected an Undo receipt");
+  }
+  expect(await backend.undoLibraryChange(undo)).toBe("restored");
+});
+
+test("leaves a started chapter on its page when it is marked unread", async () => {
+  const { backend } = backendFor();
+  const series = sampleSeriesId(21);
+  const started = sampleBookId(21, 6);
+
+  await backend.markBooks([started], "unread");
+
+  const { books } = await backend.seriesBooks(series, VOLUME_TWO, null);
+  expect(books.find((book) => book.id === started)?.reading).toEqual({
+    state: "started",
+    page: 11,
+  });
+});
+
 const SHOWING_EVERY_BOOK = {
   shown: "all",
   direction: "ascending",
 } as const;
 
 const LIBRARY_FOLDER = "folder";
-
-const NO_PROGRESS_CHANNEL = { send: () => Promise.resolve() };
 
 test("drops a removed series and its books from the library", async () => {
   const { backend } = backendFor();
@@ -1953,7 +3241,7 @@ test("previews a series again after its folder is added back", async () => {
   const { backend } = backendFor();
   const targets: RemovalTarget[] = [{ kind: "series", id: sampleSeriesId(8) }];
   await backend.removeFromLibrary(targets, false);
-  await backend.addLibraryFolder(NO_PROGRESS_CHANNEL);
+  await backend.addLibraryFolder("never");
 
   const preview = await backend.previewRemoval(targets);
 
@@ -2084,7 +3372,7 @@ test("leaves removed books removed after a rescan", async () => {
     false,
   );
 
-  await backend.rescanLibraryFolder(LIBRARY_FOLDER, NO_PROGRESS_CHANNEL);
+  await backend.rescanLibraryFolder(LIBRARY_FOLDER, "never");
 
   const { books } = await backend.seriesBooks(
     sampleSeriesId(1),
@@ -2106,7 +3394,8 @@ test("brings removed books back with their reading when the folder is added agai
     false,
   );
 
-  const scan = await backend.addLibraryFolder(NO_PROGRESS_CHANNEL);
+  await backend.addLibraryFolder("untilForgotten");
+  const scan = finishedAddOf(await backend.libraryFolderScans());
 
   const eight = await backend.seriesBooks(
     sampleSeriesId(8),
@@ -2132,7 +3421,7 @@ test("brings removed books back with their reading when the folder is added agai
   expect(await backend.librarySeriesCount(NEW_LIBRARY_LISTING.filter)).toBe(21);
 });
 
-test("wakes library changes when it removes", async () => {
+test("wakes library and folder count changes when it removes a book", async () => {
   const { backend, emitted } = backendFor();
 
   await backend.removeFromLibrary(
@@ -2140,7 +3429,10 @@ test("wakes library changes when it removes", async () => {
     false,
   );
 
-  expect(emitted).toEqual(["library-changed"]);
+  expect(emitted).toEqual([
+    "library-changed",
+    "folder-count-visibility-changed",
+  ]);
 });
 
 test("keeps the art of the books after a removed one where it was", async () => {
@@ -2252,9 +3544,11 @@ test("wakes library changes when a removal is undone by adding the folder", asyn
   );
   emitted.length = 0;
 
-  await backend.addLibraryFolder(NO_PROGRESS_CHANNEL);
+  await backend.addLibraryFolder("never");
 
-  expect(emitted).toEqual(["library-changed"]);
+  expect(emitted.filter((event) => event === "library-changed")).toEqual([
+    "library-changed",
+  ]);
 });
 
 type ChapterHit = Awaited<
@@ -2305,7 +3599,7 @@ test("finds no chapter for fewer than three characters, answering an empty page 
   expect(page).toEqual({ hits: [], next: null, count: 0 });
 });
 
-test("finds a chapter by its file name, naming its series, book and position", async () => {
+test("finds a chapter by its file name, naming its series, book and position with its series' cover", async () => {
   const { backend } = backendFor();
 
   const page = await backend.librarySearchChapters(
@@ -2317,19 +3611,29 @@ test("finds a chapter by its file name, naming its series, book and position", a
     hits: [
       {
         series: sampleSeriesId(19),
+        seriesNumber: 19,
         seriesTitle: LONG_TITLE,
         book: sampleBookId(19, 1),
         position: 1,
         title: "Volume 1 · Arrival at the Harbour Gate",
         matchedIn: "fileName",
+        volume: null,
+        file: { kind: "present" },
+        cover: "covers/19-4",
+        isAdult: false,
       },
       {
         series: sampleSeriesId(11),
+        seriesNumber: 11,
         seriesTitle: "Sample Series 11",
         book: sampleBookId(11, 148),
         position: 148,
         title: "Chapter 148 · The Harbour Gate at Night",
         matchedIn: "fileName",
+        volume: null,
+        file: { kind: "present" },
+        cover: "covers/11-1",
+        isAdult: false,
       },
     ],
     next: null,
@@ -2345,6 +3649,27 @@ test("reports every hit as found by file name, the sample books holding no Comic
   expect(new Set(hits.map((hit) => hit.matchedIn))).toEqual(
     new Set(["fileName"]),
   );
+});
+
+async function chapterFileStatesOfSeries(backend: FakeBackend, number: number) {
+  const hits = await everyChapterHit(backend, "volume");
+  return new Set(
+    hits
+      .filter((hit) => hit.series === sampleSeriesId(number))
+      .map((hit) => hit.file.kind),
+  );
+}
+
+test("tells the chapters found in a series of a missing folder apart from those of a connected series", async () => {
+  const { backend } = backendFor("?missing=folder");
+  const [missing] = await backend.missingLibraryFolders();
+
+  await backend.showMissingLibraryFolder(missing?.folder.id ?? "", true);
+
+  expect([
+    await chapterFileStatesOfSeries(backend, 3),
+    await chapterFileStatesOfSeries(backend, 4),
+  ]).toEqual([new Set(["notConnected"]), new Set(["present", "missing"])]);
 });
 
 test("finds a chapter whatever the letter case and order of the words typed", async () => {
@@ -2505,32 +3830,40 @@ test("leaves the adult series out of the hits once they are hidden", async () =>
   ]).toEqual([true, false]);
 });
 
-test("leaves the hidden series out of the hits, the count and the cursor while screenshot mode is on", async () => {
-  const { backend } = backendFor();
-  const adult = new Set([13, 17].map(sampleSeriesId));
-  const search = chapterSearch("volume", {
-    unread: "only",
-    formats: ["manga"],
-  });
-  const everyone = await backend.librarySearchChapters(search, null);
-  await backend.setScreenshotMode(true);
+test.each(HIDING_WAYS)(
+  "leaves the hidden series out of the hits, the count and the cursor while $way",
+  async ({ hide }) => {
+    const { backend } = backendFor();
+    const adult = new Set([13, 17].map(sampleSeriesId));
+    const search = chapterSearch("volume", {
+      unread: "only",
+      formats: ["manga"],
+    });
+    const everyone = await backend.librarySearchChapters(search, null);
+    await hide(backend);
 
-  const first = await backend.librarySearchChapters(search, null);
-  const second = await backend.librarySearchChapters(search, first.next);
+    const first = await backend.librarySearchChapters(search, null);
+    const second = await backend.librarySearchChapters(search, first.next);
 
-  expect([
-    everyone.count,
-    [...first.hits, ...second.hits].filter((hit) => adult.has(hit.series)),
-    [first.count, second.count],
-    [first.hits.length, second.hits.length],
-    second.next,
-  ]).toEqual([47, [], [40, 40], [20, 20], null]);
-});
+    expect([
+      everyone.count,
+      [...first.hits, ...second.hits].filter((hit) => adult.has(hit.series)),
+      [first.count, second.count],
+      [first.hits.length, second.hits.length],
+      second.next,
+    ]).toEqual([47, [], [40, 40], [20, 20], null]);
+  },
+);
 
 test("suggests the words of a series title before those of a chapter title nearer the search", async () => {
   const { backend } = backendFor();
 
-  expect(await backend.librarySpellingSuggestion("lettr")).toEqual({
+  expect(
+    await backend.librarySpellingSuggestion(
+      chapterSearch("lettr"),
+      "seriesAndChapters",
+    ),
+  ).toEqual({
     text: "letters",
     chapterOf: null,
   });
@@ -2540,7 +3873,12 @@ test("suggests the words of a chapter title without naming its series while scre
   const { backend } = backendFor();
   await backend.setScreenshotMode(true);
 
-  expect(await backend.librarySpellingSuggestion("harbor gat")).toEqual({
+  expect(
+    await backend.librarySpellingSuggestion(
+      chapterSearch("harbor gat"),
+      "seriesAndChapters",
+    ),
+  ).toEqual({
     text: "harbour gate",
     chapterOf: null,
   });
@@ -2549,7 +3887,12 @@ test("suggests the words of a chapter title without naming its series while scre
 test("suggests no chapter title for a series whose books are none", async () => {
   const { backend } = backendFor("series=empty");
 
-  expect(await backend.librarySpellingSuggestion("harbor gat")).toBeNull();
+  expect(
+    await backend.librarySpellingSuggestion(
+      chapterSearch("harbor gat"),
+      "seriesAndChapters",
+    ),
+  ).toBeNull();
 });
 
 const MARKED_ADULT = {
@@ -2574,14 +3917,24 @@ test("suggests no chapter title of an adult series the library hides", async () 
     countsAgeRatings: true,
   });
 
-  expect(await backend.librarySpellingSuggestion("harbor gat")).toBeNull();
+  expect(
+    await backend.librarySpellingSuggestion(
+      chapterSearch("harbor gat"),
+      "seriesAndChapters",
+    ),
+  ).toBeNull();
 });
 
 test("suggests a chapter title of an adult series the library shows", async () => {
   const { backend } = backendFor();
   await markHarbourSeriesAdult(backend);
 
-  expect(await backend.librarySpellingSuggestion("harbor gat")).toEqual({
+  expect(
+    await backend.librarySpellingSuggestion(
+      chapterSearch("harbor gat"),
+      "seriesAndChapters",
+    ),
+  ).toEqual({
     text: "harbour gate",
     chapterOf: LONG_TITLE,
   });
@@ -2590,10 +3943,16 @@ test("suggests a chapter title of an adult series the library shows", async () =
 test("suggests no chapter title of an adult series while screenshot mode is on, and one once it is off", async () => {
   const { backend } = backendFor();
   await backend.editSeriesDetails(sampleSeriesId(19), MARKED_ADULT);
-  const shown = await backend.librarySpellingSuggestion("arrivl at");
+  const shown = await backend.librarySpellingSuggestion(
+    chapterSearch("arrivl at"),
+    "seriesAndChapters",
+  );
   await backend.setScreenshotMode(true);
 
-  const hidden = await backend.librarySpellingSuggestion("arrivl at");
+  const hidden = await backend.librarySpellingSuggestion(
+    chapterSearch("arrivl at"),
+    "seriesAndChapters",
+  );
 
   expect([shown, hidden]).toEqual([
     { text: "arrival at", chapterOf: LONG_TITLE },
@@ -2610,7 +3969,7 @@ async function searchedSeries(
   formats: LibraryFilter["formats"],
 ) {
   const search = { text, filter: { ...EVERY_SERIES, formats } };
-  const page = await backend.librarySearch(null, search);
+  const page = await listedBy(backend, search);
   return {
     titles: page.series.map((series) => series.title).toSorted(),
     count: await backend.librarySearchCount(search),
@@ -2647,5 +4006,104 @@ test("finds only the series holding manga by text for the Manga format, whatever
     { titles: manga, count: manga.length },
     { titles: manga, count: manga.length },
     { titles: [], count: 0 },
+  ]);
+});
+
+test("keeps the sample library's covers flat on android and stacks them elsewhere, as a new library does", async () => {
+  const platforms = ["android", "ios", "macos", "windows", "linux"] as const;
+
+  const stacked = await Promise.all(
+    platforms.map(async (platform) => {
+      const { backend } = backendFor(`platform=${platform}`);
+      return (await backend.libraryView()).stacksSeriesCovers;
+    }),
+  );
+
+  expect(stacked).toEqual([false, true, true, true, true]);
+});
+
+test("counts the volumes of each sample series as its series page does, and its chapters by how its books are numbered", async () => {
+  const { backend } = backendFor();
+
+  const { series } = await backend.librarySeries(null, NEW_LIBRARY_LISTING);
+
+  const onSeriesPage = await Promise.all(
+    series.map(async (one) => {
+      const overview = await backend.seriesOverview(one.id);
+      return {
+        volumes: overview.volumesRead?.volumes ?? 0,
+        chapters:
+          overview.sections.find(({ section }) => section === "chapters")
+            ?.bookCount ?? 0,
+      };
+    }),
+  );
+  expect(series.map((one) => one.volumeCount)).toEqual(
+    onSeriesPage.map(({ volumes }) => volumes),
+  );
+  expect(series.map((one) => one.chapterCount)).toEqual(
+    onSeriesPage.map(({ chapters }) => chapters),
+  );
+  expect(series.every((one) => one.chapterCount <= one.bookCount)).toBe(true);
+  expect(series.some((one) => one.volumeCount > 0)).toBe(true);
+  expect(series.some((one) => one.chapterCount > 0)).toBe(true);
+});
+
+test("draws one folder counting and one waiting its turn, keeping the waiting one until Remove cancels it", async () => {
+  const { backend } = backendFor("?folders=importing");
+  const importing = (states: ScanStates) =>
+    states.flatMap(({ scan, task }) =>
+      task.kind === "importing"
+        ? [{ scan, name: task.beingAdded.name, step: task.step.kind }]
+        : [],
+    );
+  const before = importing(await backend.libraryFolderScans());
+  const waiting = before.find(({ step }) => step === "queued");
+  await backend.forgetFolderScans(before.map(({ scan }) => scan));
+  await backend.cancelLibraryFolderImport(
+    waiting?.scan as Parameters<FakeBackend["cancelLibraryFolderImport"]>[0],
+  );
+
+  expect(before.map(({ name, step }) => [name, step])).toEqual([
+    ["Sample Weekly", "running"],
+    ["Sample Monthly", "queued"],
+  ]);
+  expect(
+    importing(await backend.libraryFolderScans()).map(({ name, step }) => [
+      name,
+      step,
+    ]),
+  ).toEqual([
+    ["Sample Weekly", "running"],
+    ["Sample Monthly", "cancelled"],
+  ]);
+});
+
+test("starts the folder waiting its turn once Remove cancels the one counting, as the engine does", async () => {
+  const { backend } = backendFor("?folders=importing");
+  const importing = (states: ScanStates) =>
+    states.flatMap(({ scan, task }) =>
+      task.kind === "importing"
+        ? [{ scan, name: task.beingAdded.name, step: task.step }]
+        : [],
+    );
+  const before = importing(await backend.libraryFolderScans());
+  const counting = before.find(({ step }) => step.kind === "running");
+
+  await backend.cancelLibraryFolderImport(
+    counting?.scan as Parameters<FakeBackend["cancelLibraryFolderImport"]>[0],
+  );
+
+  expect(
+    importing(await backend.libraryFolderScans()).map(({ name, step }) => [
+      name,
+      step,
+    ]),
+  ).toEqual([
+    ["Sample Weekly", { kind: "cancelled" }],
+    [
+      "Sample Monthly",
+      { kind: "running", count: { stage: "finding", found: 0 } },
+    ],
   ]);
 });

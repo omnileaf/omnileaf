@@ -1,9 +1,11 @@
-import type { SeriesPerson } from "#lib/ipc/bindings.ts";
+import { joinedList } from "#lib/language/joined-list.ts";
+import { unitList } from "#lib/language/unit-list.ts";
 import { m } from "#lib/paraglide/messages.js";
 import { getLocale } from "#lib/paraglide/runtime.js";
 
-import { roleName } from "./creator-role.ts";
+import { roleWordsWording } from "./creator-role.ts";
 import type { ChangedField, EditableField } from "./detail-edits.ts";
+import type { PersonChip } from "./person-chips.ts";
 
 const CHANGED_NAMES = {
   title: () => m.edit_details_changed_title(),
@@ -27,29 +29,45 @@ const BACK_TO_FILE_TITLES = {
   summary: () => m.edit_details_summary_back(),
 } satisfies Record<EditableField, () => string>;
 
-export function personLabel(person: SeriesPerson): string {
-  return person.role === null
-    ? person.name
-    : m.edit_details_person({ role: roleName(person.role), name: person.name });
+export function chipLabel({ name, word }: PersonChip): string {
+  return word === null
+    ? name
+    : m.edit_details_person({ role: roleWordsWording([word]), name });
 }
 
-export function removePersonLabel(person: SeriesPerson): string {
-  return m.edit_details_remove_named({ name: personLabel(person) });
+export function removeChipLabel(chip: PersonChip): string {
+  return m.edit_details_remove_named({ name: chipLabel(chip) });
+}
+
+export function removeFromRoleLabel({ name, word }: PersonChip): string {
+  switch (word) {
+    case "story":
+      return m.edit_details_remove_story({ name });
+    case "art":
+      return m.edit_details_remove_art({ name });
+    case "colours":
+      return m.edit_details_remove_colours({ name });
+    case "letters":
+      return m.edit_details_remove_letters({ name });
+    case "cover":
+      return m.edit_details_remove_cover({ name });
+    case "editing":
+      return m.edit_details_remove_editing({ name });
+    case "translation":
+      return m.edit_details_remove_translation({ name });
+    case null:
+      return m.edit_details_remove_named({ name });
+  }
 }
 
 export function fileValuesWording(values: readonly string[]): string {
   return m.edit_details_from_file_listed({
-    values: new Intl.ListFormat(getLocale(), {
-      type: "unit",
-      style: "short",
-    }).format(values),
+    values: unitList().format(values),
   });
 }
 
 export function changedWording(fields: readonly ChangedField[]): string {
-  const named = new Intl.ListFormat(getLocale(), {
-    type: "conjunction",
-  }).format(fields.map((field) => CHANGED_NAMES[field]()));
+  const named = joinedList(fields.map((field) => CHANGED_NAMES[field]()));
   const first = named.at(0)?.toLocaleUpperCase(getLocale()) ?? "";
   return m.edit_details_changed({ fields: `${first}${named.slice(1)}` });
 }

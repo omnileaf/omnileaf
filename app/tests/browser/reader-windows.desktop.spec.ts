@@ -16,6 +16,7 @@ import {
   NOT_STARTED,
   readerBackend,
   servePages,
+  READER_MORE,
 } from "./reader-book.ts";
 
 const SETTINGS_KEY = "omnileaf.readerSettings.all";
@@ -142,7 +143,7 @@ for (const [scheme, theme] of Object.entries(THEMES)) {
         expect({ name, ...box }).toMatchObject({ name, ...COMMAND_BUTTON });
       }
       expect(
-        (await boxOf(page.getByRole("button", { name: "More" }))).width,
+        (await boxOf(page.getByRole("button", { name: READER_MORE }))).width,
       ).toBe(MORE_WIDTH);
     });
 

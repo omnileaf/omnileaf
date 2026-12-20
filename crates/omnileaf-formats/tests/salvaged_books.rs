@@ -55,6 +55,37 @@ fn names_of(entries: &[ArchiveEntry]) -> Vec<String> {
     entries.iter().map(|entry| entry.name.clone()).collect()
 }
 
+const LOCAL_HEADER_SIGNATURE: &[u8] = b"PK\x03\x04";
+
+fn without_local_header(archive: &mut [u8], entry: usize) {
+    let at = archive
+        .windows(LOCAL_HEADER_SIGNATURE.len())
+        .enumerate()
+        .filter(|(_, window)| *window == LOCAL_HEADER_SIGNATURE)
+        .nth(entry)
+        .unwrap()
+        .0;
+    archive
+        .get_mut(at..at + LOCAL_HEADER_SIGNATURE.len())
+        .unwrap()
+        .fill(0);
+}
+
+#[test]
+fn salvages_the_prefix_if_a_local_header_is_damaged_but_the_directory_is_intact() {
+    let scratch = ScratchFolder::new("salvage-local-header");
+    let entries = pages();
+    let mut archive = cbz(&entries, Compression::Stored).unwrap();
+    without_local_header(&mut archive, 2);
+    let path = scratch.write("book.cbz", &archive);
+
+    let mut book = salvage(&path).unwrap();
+
+    assert_eq!(book.damage(), Some(Damage::EndsEarly));
+    assert_eq!(page_names(&book), names_of(&entries[..2]));
+    assert_eq!(book.read_page(0).unwrap(), entries[0].bytes);
+}
+
 #[test]
 fn opens_the_pages_before_the_point_an_archive_is_cut_short() {
     let scratch = ScratchFolder::new("salvage-cut");

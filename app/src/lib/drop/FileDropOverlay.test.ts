@@ -118,12 +118,12 @@ test("explains why nothing was added instead of offering the targets", async () 
 
   await expect.element(page.getByText("Nothing added")).toBeVisible();
   await expect
-    .element(page.getByText("notes.pdf isn't a comic or book Omnileaf reads."))
+    .element(page.getByText("notes.pdf isn’t a comic or book Omnileaf reads."))
     .toBeVisible();
   await expect
     .element(
       page.getByText(
-        "Volume 6.cbr is a comic type this version can't read yet.",
+        "Volume 6.cbr is a comic type this version can’t read yet.",
       ),
     )
     .toBeVisible();
@@ -209,10 +209,10 @@ test("counts the files that cannot be read beneath the targets in a mixed drop",
   });
 
   await expect
-    .element(page.getByText("1 file can't be read here"))
+    .element(page.getByText("1 file can’t be read here"))
     .toBeVisible();
   await expect
-    .element(page.getByText("notes.pdf isn't a comic or book Omnileaf reads."))
+    .element(page.getByText("notes.pdf isn’t a comic or book Omnileaf reads."))
     .toBeVisible();
   await expect.element(page.getByText("Read now")).toBeVisible();
 });
@@ -221,6 +221,6 @@ test("says nothing of unreadable files when all can be read", async () => {
   await render(FileDropOverlay, { state: OFFERING, shownName });
 
   await expect
-    .element(page.getByText(/can't be read here/u))
+    .element(page.getByText(/can’t be read here/u))
     .not.toBeInTheDocument();
 });

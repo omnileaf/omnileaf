@@ -42,7 +42,7 @@ async function renderWith(...results: (OpenResult | Promise<OpenResult>)[]) {
   await render(AboutFailures, { copying, opening });
   return {
     opened,
-    sourceCode: page.getByRole("button", { name: /^Source code/ }),
+    sourceCode: page.getByRole("link", { name: /^Source code/ }),
     alert: page.getByRole("alert"),
   };
 }
@@ -53,6 +53,15 @@ test("shows where the source code lives", async () => {
   await expect
     .element(sourceCode.getByText(SOURCE_CODE, { exact: true }))
     .toBeVisible();
+});
+
+test("offers the source code as a link, since it leaves the app for a web page", async () => {
+  const { sourceCode } = await renderWith();
+
+  await expect.element(sourceCode).toBeVisible();
+  expect(page.getByRole("button", { name: /Source code/ }).elements()).toEqual(
+    [],
+  );
 });
 
 test("says the source code opens in the browser", async () => {
@@ -78,7 +87,7 @@ test("says the browser could not be opened", async () => {
 
   await expect
     .element(alert)
-    .toHaveTextContent("Couldn't open your browser. Try again.");
+    .toHaveTextContent("Couldn’t open your browser. Try again.");
 });
 
 test("clears the failure once a later link opens", async () => {
@@ -86,7 +95,7 @@ test("clears the failure once a later link opens", async () => {
   await sourceCode.click();
   await expect
     .element(alert)
-    .toHaveTextContent("Couldn't open your browser. Try again.");
+    .toHaveTextContent("Couldn’t open your browser. Try again.");
 
   await sourceCode.click();
 
@@ -99,7 +108,7 @@ test("takes the failure down while it tries again, so a repeat is announced", as
   await sourceCode.click();
   await expect
     .element(alert)
-    .toHaveTextContent("Couldn't open your browser. Try again.");
+    .toHaveTextContent("Couldn’t open your browser. Try again.");
 
   await sourceCode.click();
 
@@ -115,8 +124,8 @@ test("draws the Android source code row with a Material icon and no Lucide glyph
     look: "android",
   });
 
-  const row = page.getByRole("button", { name: /^Source code/ }).element();
+  const row = page.getByRole("link", { name: /^Source code/ }).element();
 
   expect(row.querySelector("[data-icon=code]")).not.toBeNull();
-  expect(row.querySelectorAll("svg").length).toBe(1);
+  expect(row.querySelectorAll("svg").length).toBe(0);
 });

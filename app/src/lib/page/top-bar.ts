@@ -11,6 +11,10 @@ export const NATIVE_TOP_BAR = {
     "flex items-center text-native-large-title leading-native-large-title font-native-large-title tracking-native-large-title text-native-on-top-bar",
   barTitle:
     "text-native-bar-title leading-native-bar-title font-native-bar-title tracking-native-bar-title text-native-on-top-bar",
+  barSubtitle:
+    "block truncate text-muted text-native-bar-subtitle/native-bar-subtitle font-native-bar-subtitle tracking-native-bar-subtitle",
+  countLine:
+    "text-native-collection-count/native-collection-count font-native-collection-count tracking-native-collection-count",
   barButton:
     "shrink-0 rounded-full bg-native-bar-button font-native-bar-button text-native-on-bar-button shadow-native-bar-button-lift ios:backdrop-blur-ios block-native-target inline-native-target",
   barButtonRow:
@@ -19,6 +23,51 @@ export const NATIVE_TOP_BAR = {
   scrolled:
     "border-native-top-bar-scrolled-edge bg-native-top-bar-scrolled backdrop-blur-ios",
   lift: "-mbs-native-top-bar-lift",
+};
+
+const PERCENT = 100;
+
+export function partlyFilledBar(shown: number): string | undefined {
+  if (shown <= 0 || shown >= 1) {
+    return undefined;
+  }
+  return `color-mix(in srgb, var(--native-color-top-bar-scrolled) ${String(shown * PERCENT)}%, transparent)`;
+}
+
+export const ANDROID_BAR_TITLE_INSET = "ps-xs pe-sm";
+
+const BAR_UNDER_ARROW_PX = 12;
+const GAP_UNDER_READER_BAR_PX = 24;
+const BACK_TOOLTIP_INSET_PX = 4;
+
+function tooltipUnderArrow(gapPx: number) {
+  return {
+    side: "bottom",
+    sideOffset: gapPx,
+    align: "start",
+    alignOffset: BACK_TOOLTIP_INSET_PX,
+  } as const;
+}
+
+export const UNDER_ANDROID_READER_BAR = tooltipUnderArrow(
+  BAR_UNDER_ARROW_PX + GAP_UNDER_READER_BAR_PX,
+);
+
+export const UNDER_ANDROID_TOP_APP_BAR = tooltipUnderArrow(BAR_UNDER_ARROW_PX);
+
+export const ANDROID_PHONE_BACK_PRESS =
+  "transition-shape [&:is(:active,[data-pointer-down])]:rounded-android-sm data-pointer-down:bg-pressed";
+
+export const ANDROID_TOP_APP_BAR =
+  "box-content pbs-safe-top min-block-native-top-bar";
+
+export const ANDROID_PINNED_BAR = `sticky -inset-bs-page-top z-series-bar -ms-page-start -me-page-end -mbs-page-top flex items-center ${ANDROID_TOP_APP_BAR} motion-safe:transition-colors motion-safe:duration-fade`;
+
+export const ANDROID_PINNED_HEAD = {
+  row: "sticky inset-bs-under-folding-bar z-series-bar -ms-page-start -me-page-end ps-page-start pe-page-end motion-safe:transition-colors motion-safe:duration-fade",
+  folded: "bg-native-top-bar-scrolled",
+  unfolded: "bg-background",
+  clearedBelow: "**:scroll-mbs-(--pinned-head-bottom)",
 };
 
 const BACK_ICON = {

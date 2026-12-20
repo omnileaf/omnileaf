@@ -9,9 +9,12 @@
 )]
 mod support;
 
+use std::{fs, path::PathBuf};
+
 use omnileaf_engine::{
-    BookReading, BooksShown, Changed, Library, LibraryError, LibraryListing, ReadMark, SeriesBook,
-    SeriesBookListing, SeriesId, SortDirection,
+    BookReading, BooksShown, Changed, ClearedBookmarks, DetailEdits, FileFate, FolderKind, Library,
+    LibraryError, LibraryListing, ReadMark, RemovalTarget, SeriesBook, SeriesBookListing, SeriesId,
+    SeriesShown, ShownOnDisk, SortDirection,
 };
 use omnileaf_testkit::{SAMPLE_LIBRARY_NAME, write_sample_library};
 use support::{FixedClock, ScratchFolder};
@@ -21,7 +24,7 @@ const ADDED_AT_MS: i64 = 1_790_000_000_000;
 
 struct SampleLibrary {
     library: Library,
-    _comics: ScratchFolder,
+    comics: ScratchFolder,
     _home: ScratchFolder,
 }
 
@@ -34,12 +37,12 @@ impl SampleLibrary {
             .await
             .unwrap();
         library
-            .add_folder(comics.path().join(SAMPLE_LIBRARY_NAME), |_| {})
+            .add_folder(comics.path().join(SAMPLE_LIBRARY_NAME))
             .await
             .unwrap();
         Self {
             library,
-            _comics: comics,
+            comics,
             _home: home,
         }
     }
@@ -55,6 +58,31 @@ impl SampleLibrary {
             .find(|series| series.title == title)
             .unwrap()
             .id
+    }
+
+    fn series_folder(&self, title: &str) -> PathBuf {
+        self.comics.path().join(SAMPLE_LIBRARY_NAME).join(title)
+    }
+
+    async fn empty_by_a_rescan(&self, title: &str) {
+        for file in fs::read_dir(self.series_folder(title)).unwrap() {
+            fs::remove_file(file.unwrap().path()).unwrap();
+        }
+        self.rescan().await;
+    }
+
+    async fn remove_folder_by_a_rescan(&self, title: &str) {
+        fs::remove_dir_all(self.series_folder(title)).unwrap();
+        self.rescan().await;
+    }
+
+    async fn rescan(&self) {
+        let folders = self.library.folders(None).await.unwrap().folders;
+        let linked = folders
+            .into_iter()
+            .find(|folder| folder.kind == FolderKind::Linked)
+            .unwrap();
+        self.library.rescan_folder(linked.id).await.unwrap();
     }
 
     async fn books(&self, series: SeriesId) -> Vec<SeriesBook> {
@@ -212,6 +240,36 @@ async fn lists_the_books_with_a_bookmarked_page_and_counts_them_in_the_overview(
 }
 
 #[tokio::test]
+async fn tells_a_bookmarked_first_page_apart_from_bookmarks_on_other_pages() {
+    let sample = SampleLibrary::open("first-page-bookmarks").await;
+    let series = sample.series_named(FIRST_SERIES).await;
+    let books = sample.books(series).await;
+    sample
+        .library
+        .bookmark_pages(books[0].id, vec![0], true)
+        .await
+        .unwrap();
+    sample
+        .library
+        .bookmark_pages(books[1].id, vec![2, 5], true)
+        .await
+        .unwrap();
+
+    let listed = sample
+        .listed_books(series, SeriesBookListing::default())
+        .await;
+
+    assert_eq!(
+        listed
+            .iter()
+            .take(3)
+            .map(|book| (book.is_bookmarked, book.is_first_page_bookmarked))
+            .collect::<Vec<_>>(),
+        [(true, true), (true, false), (false, false)]
+    );
+}
+
+#[tokio::test]
 async fn lists_no_book_as_bookmarked_once_every_bookmark_was_taken_off() {
     let sample = SampleLibrary::open("bookmarks-taken-off").await;
     let series = sample.series_named(FIRST_SERIES).await;
@@ -238,7 +296,7 @@ async fn lists_no_book_as_bookmarked_once_every_bookmark_was_taken_off() {
 }
 
 #[tokio::test]
-async fn takes_every_bookmark_off_the_books_asked_for_and_counts_the_pages_cleared() {
+async fn takes_every_bookmark_off_the_books_asked_for_and_gives_the_pages_cleared_in_each() {
     let sample = SampleLibrary::open("bookmarks-cleared").await;
     let series = sample.series_named(FIRST_SERIES).await;
     let books = sample.books(series).await;
@@ -271,7 +329,19 @@ async fn takes_every_bookmark_off_the_books_asked_for_and_counts_the_pages_clear
     let left = sample.listed_books(series, bookmarked).await;
     assert_eq!(
         (cleared, left.iter().map(|book| book.id).collect::<Vec<_>>()),
-        (3, vec![books[2].id])
+        (
+            vec![
+                ClearedBookmarks {
+                    book: books[0].id,
+                    pages: vec![0, 1],
+                },
+                ClearedBookmarks {
+                    book: books[1].id,
+                    pages: vec![2],
+                },
+            ],
+            vec![books[2].id]
+        )
     );
 }
 
@@ -302,6 +372,115 @@ async fn refuses_an_overview_of_a_series_the_library_does_not_hold() {
     assert!(
         matches!(outcome, Err(LibraryError::SeriesNotFound { id }) if id == series),
         "{outcome:?}"
+    );
+}
+
+#[tokio::test]
+async fn sums_up_a_series_whose_books_left_its_folder_with_no_books_cover_or_up_next() {
+    let sample = SampleLibrary::open("overview-of-emptied-series").await;
+    let series = sample.series_named(FIRST_SERIES).await;
+    sample.empty_by_a_rescan(FIRST_SERIES).await;
+
+    let overview = sample.library.series_overview(series).await.unwrap();
+
+    assert_eq!(
+        (
+            overview.title.as_str(),
+            overview.book_count,
+            overview.cover,
+            overview.up_next,
+        ),
+        (FIRST_SERIES, 0, None, None)
+    );
+}
+
+#[tokio::test]
+async fn refuses_an_overview_of_a_series_whose_books_were_removed_from_the_library() {
+    let sample = SampleLibrary::open("overview-of-removed-series").await;
+    let series = sample.series_named(FIRST_SERIES).await;
+    sample
+        .library
+        .remove_from_library(&[RemovalTarget::Series { id: series }], FileFate::keep())
+        .await
+        .unwrap();
+
+    let outcome = sample.library.series_overview(series).await;
+
+    assert!(
+        matches!(outcome, Err(LibraryError::SeriesNotFound { id }) if id == series),
+        "{outcome:?}"
+    );
+}
+
+#[tokio::test]
+async fn refuses_the_details_of_a_series_whose_books_left_its_folder() {
+    let sample = SampleLibrary::open("details-of-emptied-series").await;
+    let series = sample.series_named(FIRST_SERIES).await;
+    sample.empty_by_a_rescan(FIRST_SERIES).await;
+
+    let outcome = sample.library.series_details(series).await;
+
+    assert!(
+        matches!(outcome, Err(LibraryError::SeriesNotFound { id }) if id == series),
+        "{outcome:?}"
+    );
+}
+
+#[tokio::test]
+async fn refuses_to_edit_the_details_of_a_series_whose_books_left_its_folder() {
+    let sample = SampleLibrary::open("edit-emptied-series").await;
+    let series = sample.series_named(FIRST_SERIES).await;
+    sample.empty_by_a_rescan(FIRST_SERIES).await;
+
+    let outcome = sample
+        .library
+        .edit_series_details(
+            series,
+            DetailEdits {
+                title: Some("Renamed".to_owned()),
+                people: None,
+                tags: None,
+                summary: None,
+                is_marked_adult: false,
+            },
+        )
+        .await;
+
+    assert!(
+        matches!(outcome, Err(LibraryError::SeriesNotFound { id }) if id == series),
+        "{outcome:?}"
+    );
+}
+
+#[tokio::test]
+async fn shows_the_folder_a_series_books_left() {
+    let sample = SampleLibrary::open("show-emptied-series").await;
+    let series = sample.series_named(FIRST_SERIES).await;
+    sample.empty_by_a_rescan(FIRST_SERIES).await;
+
+    let shown = sample.library.series_shown(series).await.unwrap();
+
+    assert_eq!(
+        shown,
+        Some(SeriesShown::Disk(ShownOnDisk::Folder(
+            sample.series_folder(FIRST_SERIES)
+        )))
+    );
+}
+
+#[tokio::test]
+async fn shows_the_folder_above_a_series_folder_that_is_gone() {
+    let sample = SampleLibrary::open("show-removed-series-folder").await;
+    let series = sample.series_named(FIRST_SERIES).await;
+    sample.remove_folder_by_a_rescan(FIRST_SERIES).await;
+
+    let shown = sample.library.series_shown(series).await.unwrap();
+
+    assert_eq!(
+        shown,
+        Some(SeriesShown::Disk(ShownOnDisk::Folder(
+            sample.comics.path().join(SAMPLE_LIBRARY_NAME)
+        )))
     );
 }
 

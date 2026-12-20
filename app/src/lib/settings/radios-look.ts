@@ -1,8 +1,12 @@
-import { ROW_SUBTITLE_TYPE } from "#lib/components/ui/item/looks.ts";
+import {
+  ROW_SUBTITLE_TYPE,
+  ROW_TITLE_TYPE,
+} from "#lib/components/ui/item/looks.ts";
 import type { Platform } from "#lib/ipc/bindings.ts";
 
 import { FLUSH_HEADING, FLUSH_LIST } from "./android-flush-look.ts";
 import { LIST_HEADING } from "./grouped-rows-look.ts";
+import { SWITCH_CARD } from "./setting-row-look.ts";
 
 export interface RadiosLook {
   readonly section: string;
@@ -22,8 +26,7 @@ const ACCENT_DOT =
   "rounded-full bg-accent block-radio-dot inline-radio-dot android:bg-native-button-primary";
 
 const TODAYS_LOOK: RadiosLook = {
-  section:
-    "flex flex-col gap-sm rounded-card border border-border bg-card p-list-row",
+  section: SWITCH_CARD,
   heading: "font-semibold",
   group: "flex flex-col divide-y divide-border",
   row: "flex items-start gap-md rounded-control py-sm text-start transition-control inline-full hover:tint-hover focus-visible:outline-offset-2 active:tint-pressed touch:min-block-touch-target",
@@ -40,10 +43,10 @@ const ANDROID_PHONE_LOOK: RadiosLook = {
   section: FLUSH_LIST,
   heading: FLUSH_HEADING,
   group: "flex flex-col",
-  row: `flex items-center gap-lg py-xs ps-lg pe-xl text-start text-body transition-control inline-full hover:tint-hover focus-visible:outline-offset-2 active:tint-pressed min-block-touch-target`,
+  row: `flex items-center gap-lg py-xs ps-lg pe-xl text-start ${ROW_TITLE_TYPE} transition-control inline-full hover:tint-hover focus-visible:outline-offset-2 active:tint-pressed min-block-touch-target`,
   mark: "flex shrink-0 items-center justify-center rounded-full border-2 block-radio inline-radio",
   markOn: "border-radio-edge-on",
-  markOff: "border-control-edge",
+  markOff: "border-control-edge android:max-medium:border-muted",
   dot: ACCENT_DOT,
   words: "flex flex-col break-words min-inline-none",
   label: "tracking-native-row-title",

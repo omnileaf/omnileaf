@@ -9,6 +9,7 @@
 </script>
 
 <nav
+  data-app-navigation
   aria-label={m.navigation_label()}
   class="fixed inset-x-lg inset-bs-page-top z-top-tab-bar mx-auto rounded-full bg-native-tab-bar p-xs shadow-native-shadow-glass backdrop-blur-glass backdrop-saturate-160 inline-top-tab-bar block-native-top-tab-bar"
 >
@@ -24,8 +25,10 @@
             isSelected
               ? "bg-native-tab-pill text-native-on-tab-pill"
               : "text-native-on-tab",
-          ]}><span class="truncate">{label()}</span></a
+          ]}
         >
+          <span class="truncate">{label()}</span>
+        </a>
       </li>
     {/each}
   </ul>

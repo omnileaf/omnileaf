@@ -1,24 +1,29 @@
 <script lang="ts">
-  import { EyeOff, LayoutGrid, Tags } from "@lucide/svelte";
+  import { leavingTheApp } from "#lib/page/own-excursions.ts";
+  import { EyeOff, FileX, FolderOpen, LayoutGrid, Tags } from "@lucide/svelte";
   import { onMount } from "svelte";
 
-  import { goto } from "$app/navigation";
-  import { resolve } from "$app/paths";
   import {
     type AdultContent,
     type AdultTreatment,
     commands,
+    events,
   } from "#lib/ipc/bindings.ts";
   import { NEW_ADULT_CONTENT } from "#lib/library/adult-content.ts";
-  import { addFolderWithProgress } from "#lib/library/add-folder.ts";
-  import { AndroidPhone } from "#lib/library/android-phone.svelte.ts";
+  import { addFolderKeepingResult } from "#lib/library/add-folder.ts";
+  import { CORE_FOLDER_SCANS } from "#lib/library/folder-scans.ts";
+  import { androidListLook } from "#lib/settings/android-list-look.svelte.ts";
   import LibraryFolderSettings from "#lib/library/LibraryFolderSettings.svelte";
-  import { rescanFolderWithProgress } from "#lib/library/rescan-folder.ts";
+  import { getLibraryReturn } from "#lib/library/library-return.ts";
+  import { rescanFolderKeepingResult } from "#lib/library/rescan-folder.ts";
   import { getNotices } from "#lib/notices/notices.ts";
   import { m } from "#lib/paraglide/messages.js";
   import RescanSchedule from "#lib/scheduled-rescans/RescanSchedule.svelte";
   import { getScheduledRescansSetting } from "#lib/scheduled-rescans/scheduled-rescans.svelte.ts";
+  import { reportFailure } from "#lib/errors/report-failure.ts";
   import { getScreenshotMode } from "#lib/screenshot-mode/screenshot-mode.svelte.ts";
+  import { hiddenTypesSummary } from "#lib/settings/hidden-file-types.ts";
+  import { getHiddenFileTypes } from "#lib/library/hidden-file-types.svelte.ts";
   import {
     FLUSH_FOOTER,
     FLUSH_LIST,
@@ -26,6 +31,7 @@
   import SectionHeading from "#lib/settings/SectionHeading.svelte";
   import GroupedGround from "#lib/settings/GroupedGround.svelte";
   import SettingsEntries from "#lib/settings/SettingsEntries.svelte";
+  import { choiceFailures } from "#lib/library/choice-failures.ts";
   import { StoredChoice } from "#lib/library/stored-choice.svelte.ts";
 
   import type { PageProps } from "./$types";
@@ -33,9 +39,79 @@
   let { data }: PageProps = $props();
 
   const screenshotMode = getScreenshotMode();
+  const libraryReturn = getLibraryReturn();
   const notices = getNotices();
   const scheduledRescans = getScheduledRescansSetting();
-  const android = new AndroidPhone();
+  const android = androidListLook();
+
+  let folderCountVisibility = $state(0);
+  let countPolicy = $state<AdultContent>();
+  let listensForVisibility = $state(false);
+  let latestPolicyRead = 0;
+
+  async function readAdultContent(): ReturnType<
+    typeof commands.libraryAdultContent
+  > {
+    const read = ++latestPolicyRead;
+    const result = await commands.libraryAdultContent();
+    if (read === latestPolicyRead) {
+      countPolicy = result.status === "ok" ? result.data : undefined;
+    }
+    return result;
+  }
+
+  function scanImpact(): "folder" | "library" {
+    return countPolicy === undefined ||
+      (countPolicy.countsAgeRatings &&
+        (screenshotMode.isOn || countPolicy.treatment === "hide"))
+      ? "library"
+      : "folder";
+  }
+
+  const visibleFolderCounts = $derived(
+    listensForVisibility
+      ? {
+          isScreenshotMode: screenshotMode.isOn,
+          visibility: folderCountVisibility,
+          ready: screenshotMode.engineReady,
+          scanImpact,
+          count: commands.libraryFolderVisibleBookCount,
+        }
+      : undefined,
+  );
+
+  onMount(() => {
+    if (data.appInfo.platform !== "android") {
+      return;
+    }
+    let active = true;
+    const listening = events.folderCountVisibilityChanged
+      .listen(() => {
+        if (active) {
+          folderCountVisibility += 1;
+          readAdultContent().catch(reportFailure);
+        }
+      })
+      .then(
+        (stop) => {
+          if (active) {
+            listensForVisibility = true;
+          }
+          return stop;
+        },
+        (error: unknown) => {
+          reportFailure(error);
+          return undefined;
+        },
+      );
+
+    return () => {
+      active = false;
+      void listening.then((stop) => {
+        stop?.();
+      });
+    };
+  });
 
   const TREATMENT_LABELS = {
     show: m.adult_content_show,
@@ -45,22 +121,29 @@
 
   const adultContent = new StoredChoice<AdultContent>(
     {
-      read: () => commands.libraryAdultContent(),
-      store: (chosen: AdultContent) => commands.setLibraryAdultContent(chosen),
+      read: readAdultContent,
+      store: libraryReturn.forgettingOnAdultContentChange(
+        (chosen: AdultContent) => commands.setLibraryAdultContent(chosen),
+      ),
       fallback: NEW_ADULT_CONTENT,
     },
-    (error) => {
-      reportError(error);
-    },
+    choiceFailures(notices),
   );
 
   let tagCount = $state<number | undefined>();
+  const hiddenFileTypes = getHiddenFileTypes();
+  const hiddenTypes = $derived(
+    hiddenFileTypes.reading.kind === "read"
+      ? hiddenTypesSummary(hiddenFileTypes.reading.types)
+      : undefined,
+  );
 
   onMount(() => {
     void adultContent.load();
     void commands.libraryTags().then((kept) => {
       tagCount = kept.status === "ok" ? kept.data.length : undefined;
     });
+    void hiddenFileTypes.load();
   });
 </script>
 
@@ -68,25 +151,26 @@
   <SectionHeading title={m.library_title()} />
   <LibraryFolderSettings
     listFolders={commands.libraryFolders}
-    removeFolder={commands.removeLibraryFolder}
+    removeFolder={libraryReturn.forgettingOnFolderRemoval(
+      commands.removeLibraryFolder,
+    )}
     countFolderBooks={commands.libraryFolderBookCount}
-    addFolder={addFolderWithProgress}
-    rescanFolder={rescanFolderWithProgress}
+    {visibleFolderCounts}
+    addFolder={addFolderKeepingResult}
+    rescanFolder={rescanFolderKeepingResult}
     removeFolderBooks={commands.removeBooksOfEmptiedFolder}
+    folderScans={CORE_FOLDER_SCANS}
     homeCommands={{
-      choose: commands.chooseHomeFolder,
-      use: commands.useFoundLibrary,
-      move: commands.moveHomeFolder,
+      choose: leavingTheApp(commands.chooseHomeFolder),
+      use: libraryReturn.forgettingOnFoundLibraryUse(commands.useFoundLibrary),
+      move: libraryReturn.forgettingOnHomeFolderMove(commands.moveHomeFolder),
     }}
     {notices}
     usesStandIns={screenshotMode.isOn}
     platform={data.appInfo.platform}
-    onShowBooks={() => {
-      void goto(resolve("/(app)"));
-    }}
   />
   {#if android.isOn}
-    <div class="mbs-xl">
+    <div data-settings-group>
       <div class={FLUSH_LIST}>
         <RescanSchedule
           schedule={scheduledRescans}
@@ -96,7 +180,7 @@
       <p class={FLUSH_FOOTER}>{m.advanced_scheduled_rescans_help()}</p>
     </div>
   {/if}
-  <div class="mbs-xl">
+  <div data-settings-group class="mbs-xl">
     <SettingsEntries
       entries={[
         {
@@ -104,7 +188,6 @@
           icon: LayoutGrid,
           iconName: "layout-grid",
           label: m.library_tabs_title(),
-          summary: m.library_tabs_summary(),
         },
         {
           route: "/(app)/settings/library/tags",
@@ -127,6 +210,23 @@
               }
             : {}),
         },
+        {
+          route: "/(app)/settings/library/folders",
+          icon: FolderOpen,
+          iconName: "folder-open",
+          label: m.folder_guide_title(),
+        },
+        ...(hiddenTypes === undefined
+          ? []
+          : [
+              {
+                route: "/(app)/settings/library/hidden-types",
+                icon: FileX,
+                iconName: "file-x",
+                label: m.hidden_file_types_title(),
+                summary: hiddenTypes,
+              } as const,
+            ]),
       ]}
     />
   </div>

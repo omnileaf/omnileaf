@@ -2,6 +2,7 @@ import { isRecord, listOf } from "./json.ts";
 
 const ELEMENT_KEY = "element-6066-11e4-a52e-4f735466cecf";
 const STALE_ELEMENT = "stale element reference";
+const CLICK_INTERCEPTED = "element click intercepted";
 const UNKNOWN_COMMAND = "unknown command";
 const SCRIPT_TIMEOUT = "script timeout";
 const NATIVE_CONTEXT = "NATIVE_APP";
@@ -36,15 +37,54 @@ export interface Locator {
 export interface WebElement {
   /** Collapses whitespace, since the desktop driver returns raw `textContent` where the standard returns rendered text. */
   text(): Promise<string>;
-  click(): Promise<void>;
+  click(timeoutMs?: number): Promise<void>;
+  clickUnlessStale(): Promise<void>;
+  size(): Promise<ElementSize>;
+  rect(): Promise<ElementRect>;
+}
+
+export interface ElementSize {
+  readonly width: number;
+  readonly height: number;
+}
+
+export interface ElementRect extends ElementSize {
+  readonly x: number;
+  readonly y: number;
+}
+
+export type PointerAction =
+  | {
+      readonly type: "pointerMove";
+      readonly duration: number;
+      readonly x: number;
+      readonly y: number;
+    }
+  | { readonly type: "pointerDown" | "pointerUp"; readonly button: 0 }
+  | { readonly type: "pause"; readonly duration: number };
+
+export interface PointerSource {
+  readonly type: "pointer";
+  readonly id: string;
+  readonly parameters: { readonly pointerType: string };
+  readonly actions: readonly PointerAction[];
+}
+
+export interface KeySource {
+  readonly type: "key";
+  readonly id: string;
+  readonly actions: readonly {
+    readonly type: "keyDown" | "keyUp";
+    readonly value: string;
+  }[];
 }
 
 export class WebDriverError extends Error {
   constructor(
     readonly code: string,
-    message: string,
+    readonly detail: string,
   ) {
-    super(`${code}: ${message}`);
+    super(`${code}: ${detail}`);
     this.name = "WebDriverError";
   }
 }
@@ -81,8 +121,19 @@ export function xpath(value: string): Locator {
   return { using: "xpath", value };
 }
 
+function isStaleElement(error: unknown): boolean {
+  return error instanceof WebDriverError && error.code === STALE_ELEMENT;
+}
+
 function property(value: unknown, key: string): unknown {
   return isRecord(value) ? value[key] : undefined;
+}
+
+function requireNumber(value: unknown, what: string): number {
+  if (typeof value !== "number") {
+    throw new TypeError(`expected ${what} to be a number`);
+  }
+  return value;
 }
 
 function requireString(value: unknown, what: string): string {
@@ -294,18 +345,9 @@ export class Session {
     return answer;
   }
 
-  async relaunchApp(bundleId: string): Promise<void> {
+  async relaunchApp(relaunch: () => Promise<void>): Promise<void> {
     const before = await this.currentContext();
-    await this.runMobileCommand(
-      "terminateApp",
-      { bundleId },
-      RELAUNCH_TIMEOUT_MS,
-    );
-    await this.runMobileCommand(
-      "activateApp",
-      { bundleId },
-      RELAUNCH_TIMEOUT_MS,
-    );
+    await relaunch();
     const webview = await pollUntil(
       () => this.webviewContextOtherThan(before),
       RELAUNCH_TIMEOUT_MS,
@@ -362,6 +404,20 @@ export class Session {
       await send(`${this.endpoint}/url`, "GET"),
       "page address",
     );
+  }
+
+  async perform(
+    sources: readonly (PointerSource | KeySource)[],
+  ): Promise<void> {
+    await send(`${this.endpoint}/actions`, "POST", { actions: sources });
+  }
+
+  async screenshot(): Promise<Buffer> {
+    const encoded = await send(`${this.endpoint}/screenshot`, "GET");
+    if (typeof encoded !== "string") {
+      throw new Error("WebDriver returned no screenshot");
+    }
+    return Buffer.from(encoded, "base64");
   }
 
   async back(): Promise<void> {
@@ -452,9 +508,7 @@ export class Session {
       try {
         return await action(id);
       } catch (error) {
-        if (!(
-          error instanceof WebDriverError && error.code === STALE_ELEMENT
-        )) {
+        if (!isStaleElement(error)) {
           throw error;
         }
         id = await this.waitForId(locator, ELEMENT_TIMEOUT_MS);
@@ -463,8 +517,21 @@ export class Session {
     };
     return {
       text: () => use((element) => this.textOf(element)),
-      click: () => use((element) => this.clickOn(element)),
+      click: (timeoutMs) => use((element) => this.clickOn(element, timeoutMs)),
+      clickUnlessStale: () => this.clickUnlessStale(id),
+      size: () => use((element) => this.sizeOf(element)),
+      rect: () => use((element) => this.rectOf(element)),
     };
+  }
+
+  private async clickUnlessStale(element: string): Promise<void> {
+    try {
+      await this.clickOn(element);
+    } catch (error) {
+      if (!isStaleElement(error)) {
+        throw error;
+      }
+    }
   }
 
   private async findShown(locator: Locator): Promise<string | undefined> {
@@ -489,15 +556,54 @@ export class Session {
       );
       return shown === true;
     } catch (error) {
-      if (error instanceof WebDriverError && error.code === STALE_ELEMENT) {
+      if (isStaleElement(error)) {
         return false;
       }
       throw error;
     }
   }
 
-  private async clickOn(element: string): Promise<void> {
-    await send(`${this.endpoint}/element/${element}/click`, "POST", {});
+  /** A notice can slide over the element and the driver then refuses the click, so the click is tried again until the notice leaves. */
+  private async clickOn(
+    element: string,
+    timeoutMs = ELEMENT_TIMEOUT_MS,
+  ): Promise<void> {
+    const deadline = performance.now() + timeoutMs;
+    for (;;) {
+      try {
+        await send(`${this.endpoint}/element/${element}/click`, "POST", {});
+        return;
+      } catch (error) {
+        if (
+          !(error instanceof WebDriverError) ||
+          error.code !== CLICK_INTERCEPTED
+        ) {
+          throw error;
+        }
+        if (performance.now() > deadline) {
+          throw new WebDriverError(
+            error.code,
+            `${error.detail}; still covered after ${String(timeoutMs)} ms`,
+          );
+        }
+      }
+      await delay(POLL_INTERVAL_MS);
+    }
+  }
+
+  private async sizeOf(element: string): Promise<ElementSize> {
+    const { width, height } = await this.rectOf(element);
+    return { width, height };
+  }
+
+  private async rectOf(element: string): Promise<ElementRect> {
+    const rect = await send(`${this.endpoint}/element/${element}/rect`, "GET");
+    return {
+      x: requireNumber(property(rect, "x"), "element x"),
+      y: requireNumber(property(rect, "y"), "element y"),
+      width: requireNumber(property(rect, "width"), "element width"),
+      height: requireNumber(property(rect, "height"), "element height"),
+    };
   }
 
   private async textOf(element: string): Promise<string> {

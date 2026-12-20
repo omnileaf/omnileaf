@@ -3,13 +3,15 @@
   import type { Component, Snippet } from "svelte";
   import type { ClassValue } from "svelte/elements";
 
+  import { cn } from "#lib/components/cn.ts";
   import {
     RadioGroup,
     RadioGroupItem,
   } from "#lib/components/ui/radio-group/index.ts";
 
-  import { currentPlatform, hasNativeLook } from "./platform";
-  import { followFittingColumns } from "./segment-columns";
+  import { WindowWidth } from "./breakpoints";
+  import { currentPlatform, hasNativeLook, phoneOf } from "./platform";
+  import { followFittingColumns, followLineOfItsOwn } from "./segment-columns";
   import SegmentFace from "./SegmentFace.svelte";
 
   type Size = "small" | "regular";
@@ -24,9 +26,13 @@
     readonly describedBy?: string | undefined;
     readonly size?: Size;
     readonly isFullWidth?: boolean;
+    readonly hugsLabels?: boolean;
+    readonly isAtRowEnd?: boolean;
     readonly isSetupRow?: boolean;
     readonly hasWindowsLook?: boolean;
     readonly hasEqualColumns?: boolean;
+    readonly spansLastRow?: boolean;
+    readonly fitsOneRowByWidest?: boolean;
     readonly onChoose: (option: Option) => void;
     readonly onFit?: ((isOneRow: boolean) => void) | undefined;
     readonly class?: ClassValue;
@@ -70,8 +76,50 @@
       "bg-native-segment-fill font-native-segment text-native-on-segment",
   };
 
+  const ANDROID_SEGMENT = {
+    motion: "transition-shape",
+    pressed:
+      "active:rounded-android-sm first-of-type:active:rounded-s-native-segment-end last-of-type:active:rounded-e-native-segment-end",
+    pillPressed: "active:rounded-android-sm",
+    focus:
+      "focus-visible:outline-(length:--focus-ring-width) focus-visible:outline-(color:--focus-ring-color) focus-visible:outline-offset-(--focus-ring-offset)",
+    disabled:
+      "data-disabled:bg-native-control-disabled data-disabled:text-native-on-control-disabled",
+    chosenLayer:
+      "active:tint-native-segment-selected-pressed focus-visible:tint-native-segment-selected-pressed",
+    unchosenLayer:
+      "active:tint-native-segment-pressed focus-visible:tint-native-segment-pressed",
+  };
+
+  const SHARED_SEGMENT = {
+    motion: "transition-control",
+    disabled: "data-disabled:opacity-50",
+  };
+
+  const HUGGING = {
+    track: "inline-fit",
+    segment: "flex-auto",
+    face: "px-native-segment-hugging-inline",
+  };
+
+  const PILL_ROWS = {
+    track: "gap-xs",
+    segment: "rounded-full",
+  };
+
+  const ANDROID_PILL_ROW = "rounded-[calc(var(--spacing-touch-target)/2)]";
+
   const ANDROID_PHONE_SMALL_FACE =
     "max-medium:gap-sm max-medium:px-lg max-medium:text-native-segment max-medium:leading-native-segment max-medium:tracking-native-segment";
+
+  const ANDROID_PHONE_REGULAR = {
+    face: "max-medium:px-lg",
+    onRow: "max-medium:flex-auto",
+    tightestFace: "max-medium:px-md",
+  };
+
+  const RULER =
+    "invisible absolute inset-x-none inset-bs-none flex overflow-hidden block-none";
 
   const MACOS_SMALL = {
     track: "min-block-native-button-small rounded-native-button-small",
@@ -107,9 +155,13 @@
     describedBy,
     size = "regular",
     isFullWidth = false,
+    hugsLabels = false,
+    isAtRowEnd = false,
     isSetupRow = false,
     hasWindowsLook = false,
     hasEqualColumns = false,
+    spansLastRow = false,
+    fitsOneRowByWidest = false,
     onChoose,
     onFit,
     class: className,
@@ -120,6 +172,8 @@
   const look = $derived(LOOKS[size]);
   const platform = currentPlatform();
   const isNative = hasNativeLook(platform);
+  const isAndroid = platform === "android";
+  const segmentLook = isAndroid ? ANDROID_SEGMENT : SHARED_SEGMENT;
   const isMacos = platform === "macos";
   const isMacosSmall = $derived(isMacos && size === "small");
   const usesNativeTokens = isNative || isMacos;
@@ -138,24 +192,61 @@
     if (platform === "android" && size === "small") {
       return `${look.face} ${ANDROID_PHONE_SMALL_FACE}`;
     }
-    return usesNativeTokens && size === "regular"
-      ? NATIVE_LOOK.face
-      : look.face;
+    if (usesNativeTokens && size === "regular") {
+      if (hugsLabels) {
+        return `${NATIVE_LOOK.face} ${HUGGING.face}`;
+      }
+      return isAndroid
+        ? `${NATIVE_LOOK.face} ${ANDROID_PHONE_REGULAR.face}`
+        : NATIVE_LOOK.face;
+    }
+    return look.face;
   });
+
+  const width = new WindowWidth();
+  const givesUpPadding = $derived(
+    phoneOf(platform, width.current) === "android" &&
+      size === "regular" &&
+      !hugsLabels,
+  );
+  const rulerFace = $derived(
+    givesUpPadding ? cn(face, ANDROID_PHONE_REGULAR.tightestFace) : face,
+  );
 
   function onRowOf(): string {
     if (hasEqualMacosColumns) {
       return EQUAL_COLUMNS.segment;
+    }
+    if (hugsLabels) {
+      return HUGGING.segment;
+    }
+    if (isAndroid && size === "regular") {
+      return `${look.onRow} ${ANDROID_PHONE_REGULAR.onRow}`;
     }
     return isMacosSmall ? "flex-auto" : look.onRow;
   }
 
   let track = $state<HTMLElement | null>(null);
   let ruler: HTMLElement | undefined = $state();
+  let roomyRuler: HTMLElement | undefined = $state();
   let fittedColumns: number | undefined = $state();
-  const columns = $derived(fittedColumns ?? options.length);
+  let roomyColumns: number | undefined = $state();
+  const isRoomy = $derived(
+    roomyColumns === undefined || roomyColumns === options.length,
+  );
+  const columns = $derived.by(() => {
+    const tightest = fittedColumns ?? options.length;
+    return tightest === options.length || roomyColumns === undefined
+      ? tightest
+      : roomyColumns;
+  });
   const isOneRow = $derived(columns === options.length);
+  const segmentFace = $derived(isRoomy || !isOneRow ? face : rulerFace);
   const isCrowded = $derived(crowded !== undefined && !isOneRow);
+  const isPillRows = $derived(spansLastRow && !isOneRow);
+  const lastSpan = $derived(
+    isPillRows ? columns - ((options.length - 1) % columns) : 1,
+  );
 
   $effect(() => {
     if (track === null || ruler === undefined) {
@@ -167,8 +258,41 @@
       (fitted) => {
         fittedColumns = fitted;
       },
-      hasEqualMacosColumns,
+      {
+        fitsOneRowByWidest: hasEqualMacosColumns || fitsOneRowByWidest,
+        spansLastRow,
+        room: isAtRowEnd ? (track.parentElement ?? undefined) : undefined,
+      },
     );
+  });
+
+  $effect(() => {
+    if (!givesUpPadding || track === null || roomyRuler === undefined) {
+      return;
+    }
+    return followFittingColumns(
+      track,
+      roomyRuler,
+      (fitted) => {
+        roomyColumns = fitted;
+      },
+      {
+        fitsOneRowByWidest,
+        spansLastRow,
+        room: isAtRowEnd ? (track.parentElement ?? undefined) : undefined,
+      },
+    );
+  });
+
+  let hasLineOfItsOwn = $state(false);
+
+  $effect(() => {
+    if (!isAtRowEnd || track === null) {
+      return;
+    }
+    return followLineOfItsOwn(track, (isOwnLine) => {
+      hasLineOfItsOwn = isOwnLine;
+    });
   });
 
   $effect(() => {
@@ -194,31 +318,53 @@
     isOneRow && !hasEqualMacosColumns ? "flex" : "grid",
     hasEqualMacosColumns && isOneRow && EQUAL_COLUMNS.track,
     usesNativeTokens
-      ? [NATIVE_LOOK.track, isMacosSmall && MACOS_SMALL.track]
+      ? [
+          NATIVE_LOOK.track,
+          isMacosSmall && MACOS_SMALL.track,
+          isPillRows && PILL_ROWS.track,
+        ]
       : isWindows
         ? WINDOWS_LOOK.track
         : ["bg-chip", look.track],
     !isFullWidth && look.capped,
+    hugsLabels && HUGGING.track,
+    isAtRowEnd && [
+      "shrink-0",
+      hasLineOfItsOwn && "grow",
+      !isOneRow && "basis-full",
+    ],
     className,
   ]}
 >
-  {#each options as option (option)}
+  {#each options as option, index (option)}
     <RadioGroupItem
       value={option}
+      style={index === options.length - 1 && lastSpan > 1
+        ? `grid-column: span ${String(lastSpan)}`
+        : undefined}
       disabled={disabledOptions.includes(option)}
       class={[
-        "relative flex items-center justify-center transition-control data-disabled:pointer-events-none data-disabled:opacity-50",
+        "relative flex items-center justify-center data-disabled:pointer-events-none",
+        segmentLook.motion,
+        segmentLook.disabled,
+        isAndroid && [
+          isPillRows ? ANDROID_SEGMENT.pillPressed : ANDROID_SEGMENT.pressed,
+          ANDROID_SEGMENT.focus,
+        ],
         isNative
           ? "native-target"
           : "before:absolute before:inset-x-none before:-inset-y-xs",
         isMacos && "segment-divider focus-visible:outline-offset-1",
         isMacos && chosen !== option && "hover:bg-native-control-fill-hover",
         usesNativeTokens
-          ? [NATIVE_LOOK.segment, isMacosSmall && MACOS_SMALL.segment]
+          ? [
+              isPillRows ? "min-block-native-segment" : NATIVE_LOOK.segment,
+              isMacosSmall && MACOS_SMALL.segment,
+            ]
           : isWindows
             ? WINDOWS_LOOK.segment
             : look.segment,
-        face,
+        segmentFace,
         isOneRow
           ? [onRowOf(), "text-nowrap"]
           : "min-inline-none touch:min-block-touch-target",
@@ -234,6 +380,11 @@
               ? "bg-raised font-semibold text-foreground shadow-raised"
               : "font-medium text-foreground hover:bg-hover",
         isMacosSmall && MACOS_SMALL.corners,
+        isAndroid &&
+          (chosen === option
+            ? ANDROID_SEGMENT.chosenLayer
+            : ANDROID_SEGMENT.unchosenLayer),
+        isPillRows && (isAndroid ? ANDROID_PILL_ROW : PILL_ROWS.segment),
         segmentClass,
       ]}
     >
@@ -245,30 +396,35 @@
       />
     </RadioGroupItem>
   {/each}
-  <span
-    bind:this={ruler}
-    aria-hidden="true"
-    class="invisible absolute inset-x-none inset-bs-none flex overflow-hidden block-none"
-  >
-    {#each options as option (option)}
-      <span
-        class={[
-          "flex flex-none items-center",
-          face,
-          isMacosSmall && MACOS_SMALL.segment,
-          segmentClass,
-        ]}
-      >
-        <SegmentFace
-          label={labels[option]()}
-          icon={icons?.[option]}
-          iconClass={look.icon}
-          isShown={false}
-        />
-      </span>
-    {/each}
+  <span bind:this={ruler} aria-hidden="true" class={RULER}>
+    {@render copies(rulerFace)}
   </span>
+  {#if givesUpPadding}
+    <span bind:this={roomyRuler} aria-hidden="true" class={RULER}>
+      {@render copies(face)}
+    </span>
+  {/if}
 </RadioGroup>
 {#if isCrowded}
   {@render crowded?.()}
 {/if}
+
+{#snippet copies(copyFace: string)}
+  {#each options as option (option)}
+    <span
+      class={cn(
+        "flex flex-none items-center",
+        copyFace,
+        isMacosSmall && MACOS_SMALL.segment,
+        segmentClass,
+      )}
+    >
+      <SegmentFace
+        label={labels[option]()}
+        icon={icons?.[option]}
+        iconClass={look.icon}
+        isShown={false}
+      />
+    </span>
+  {/each}
+{/snippet}

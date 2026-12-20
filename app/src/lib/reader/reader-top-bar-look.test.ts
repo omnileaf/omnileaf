@@ -4,21 +4,30 @@ import { render } from "vitest-browser-svelte";
 
 import "../../app.css";
 
+import { solidReaderBars } from "#lib/accessibility/solid-reader-bars.svelte.ts";
 import type { Platform } from "#lib/ipc/bindings.ts";
 import { followCorePlatform } from "#lib/page/platform.ts";
 
+import { resolvedColour } from "../../../tests/components/resolved-colour";
 import ReaderTopBarHarness from "./ReaderTopBarHarness.svelte";
 
 const PHONE = { width: 400, height: 800 };
 const CHEVRON_PX = 16;
 const SERIES = "Sample Series";
+const BAR_EDGE = 4;
+const BACK_FACE = 40;
+const BACK_HIT_OUTSET = 4;
+const ACTION_GAP = 8;
 
-async function openBar(platform: Platform): Promise<void> {
+async function openBar(
+  platform: Platform,
+  isBookmarked = false,
+): Promise<void> {
   document.body.replaceChildren();
   followCorePlatform(platform);
   document.documentElement.dataset.theme = "light";
   await page.viewport(PHONE.width, PHONE.height);
-  await render(ReaderTopBarHarness, { platform });
+  await render(ReaderTopBarHarness, { platform, isBookmarked });
 }
 
 function jumpTrigger(): HTMLElement {
@@ -32,7 +41,7 @@ function jumpTrigger(): HTMLElement {
 }
 
 function textOf(text: string): HTMLElement {
-  const element = [...jumpTrigger().querySelectorAll("span")].find(
+  const element = [...jumpTrigger().querySelectorAll("span")].findLast(
     (span) => span.textContent.trim() === text,
   );
   if (!(element instanceof HTMLElement)) {
@@ -42,6 +51,7 @@ function textOf(text: string): HTMLElement {
 }
 
 afterEach(() => {
+  solidReaderBars.choose(false);
   delete document.documentElement.dataset.platform;
   delete document.documentElement.dataset.theme;
   document.body.replaceChildren();
@@ -56,7 +66,8 @@ test("sets Android's series title at 22 over 28 in a regular weight inside the j
   expect(style.fontWeight).toBe("400");
 });
 
-test("sets Android's book line at 12 over 16 with the book name in the strong ink and a 16 chevron after it", async () => {
+test("sets Android's book line at 12 over 16 with a 16 chevron after the book name, in the strong ink on solid bars", async () => {
+  solidReaderBars.choose(true);
   await openBar("android");
   const book = getComputedStyle(textOf("Volume 2"));
   const pageText = getComputedStyle(textOf("· Page 4 of 64"));
@@ -88,4 +99,61 @@ test("keeps the iPhone's 14 semibold series title", async () => {
 
   expect(style.fontSize).toBe("14px");
   expect(style.fontWeight).toBe("600");
+});
+
+function boxNamed(role: "link" | "button", name: string): DOMRect {
+  const element = page.getByRole(role, { name, exact: true }).element();
+  return element.getBoundingClientRect();
+}
+
+test("leads Android's top bar with a 40px back face inside a 48px target, followed by the title", async () => {
+  await openBar("android");
+  const back = boxNamed("link", "Back to Sample Series");
+  const backLink = page
+    .getByRole("link", { name: "Back to Sample Series" })
+    .element();
+
+  expect([back.left, back.width, back.height]).toEqual([
+    BAR_EDGE + BACK_HIT_OUTSET,
+    BACK_FACE,
+    BACK_FACE,
+  ]);
+  const midY = back.top + back.height / 2;
+  expect(backLink.contains(document.elementFromPoint(BAR_EDGE, midY))).toBe(
+    true,
+  );
+  expect(backLink.contains(document.elementFromPoint(BAR_EDGE - 1, midY))).toBe(
+    false,
+  );
+  expect(getComputedStyle(backLink).color).toBe(
+    getComputedStyle(textOf(SERIES)).color,
+  );
+  expect(jumpTrigger().getBoundingClientRect().left).toBe(
+    back.right + BACK_HIT_OUTSET,
+  );
+});
+
+test("runs Android's title up to the actions, which sit 8 apart and 4 from the end", async () => {
+  await openBar("android");
+  const bookmark = boxNamed("button", "Bookmark this page");
+  const settings = boxNamed("button", "Reading settings");
+  const more = boxNamed("button", "More for Volume 2");
+
+  expect(bookmark.left - jumpTrigger().getBoundingClientRect().right).toBe(
+    ACTION_GAP,
+  );
+  expect(settings.left - bookmark.right).toBe(ACTION_GAP);
+  expect(more.left - settings.right).toBe(ACTION_GAP);
+  expect(PHONE.width - more.right).toBe(BAR_EDGE);
+});
+
+test("draws Android's bookmarked page's icon in the accent", async () => {
+  await openBar("android", true);
+  const bookmark = page
+    .getByRole("button", { name: "Bookmark this page" })
+    .element();
+
+  expect(getComputedStyle(bookmark).color).toBe(
+    resolvedColour("--color-accent", "color"),
+  );
 });

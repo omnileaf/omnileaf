@@ -17,7 +17,9 @@
     FileType,
     Platform,
   } from "#lib/ipc/bindings.ts";
+  import { MAY_LAPSE, noticeFailureOf } from "#lib/notices/notice-failure.ts";
   import type { Notices } from "#lib/notices/notices.ts";
+  import { retryableUndo } from "#lib/notices/retryable-undo.ts";
   import { WindowWidth } from "#lib/page/breakpoints.ts";
   import {
     bookProblemLook,
@@ -28,6 +30,7 @@
   import { m } from "#lib/paraglide/messages.js";
 
   import BookBackNav from "./BookBackNav.svelte";
+  import type { ReaderWayBack } from "./reader-way-back.ts";
   import ReaderIcon from "./ReaderIcon.svelte";
   import { fileKindsOpened, fileTypeLabel } from "./file-types.ts";
   import ProblemHeading from "./ProblemHeading.svelte";
@@ -52,8 +55,12 @@
     showFileType,
     onShowFile,
     notices,
+    wayBack,
+    onBack,
   }: {
     place: BookPlace | null;
+    wayBack: ReaderWayBack;
+    onBack: () => Promise<void>;
     file: BookFile | null;
     platform: Platform;
     hideFilesLike: typeof commands.hideFilesLike;
@@ -97,7 +104,7 @@
     hiding = "asking";
     const hidden = await hideFilesLike(book);
     if (hidden.status === "error") {
-      reportError(hidden.error);
+      noticeFailureOf(notices, hidden.error, m.reader_hide_failed(), MAY_LAPSE);
       hiding = "offered";
       return;
     }
@@ -109,19 +116,14 @@
     notices.offerUndo({
       title: m.file_type_hidden({ type: fileTypeLabel(fileType) }),
       body: m.file_type_hidden_note(),
-      undo: () => {
-        void showAgain(fileType);
-      },
+      undo: retryableUndo(
+        notices,
+        () => showFileType(fileType),
+        () => {
+          hiding = "offered";
+        },
+      ),
     });
-  }
-
-  async function showAgain(fileType: FileType): Promise<void> {
-    const shown = await showFileType(fileType);
-    if (shown.status === "error") {
-      reportError(shown.error);
-      return;
-    }
-    hiding = "offered";
   }
 </script>
 
@@ -130,25 +132,27 @@
   data-ground="grouped"
   class="flex flex-col bg-background text-foreground min-block-dvh touch:bg-native-grouped-ground"
 >
-  <BookBackNav {place} {platform} />
+  <BookBackNav {place} {platform} {wayBack} {onBack} />
   <div
-    class="flex flex-1 items-center justify-center px-md pbe-xl expanded:px-xl android:max-medium:px-lg"
+    class="flex flex-1 items-center justify-center px-md pbe-xl expanded:px-xl android:max-medium:px-lg android:max-medium:pbs-sm android:max-medium:pbe-android-problem-foot"
   >
-    <section class="flex flex-col gap-lg inline-full max-inline-damaged-book">
-      <ProblemHeading icon={FileX} {platform} {look}>
+    <section
+      class="flex flex-col gap-lg inline-full max-inline-damaged-book android:max-medium:gap-android-problem-gap"
+    >
+      <ProblemHeading
+        icon={FileX}
+        kitIcon={look.hasKitIcons ? "file-x" : undefined}
+        {platform}
+        {look}
+      >
         {m.reader_unsupported_title()}
       </ProblemHeading>
-      <p
-        class={[
-          "text-body wrap-anywhere expanded:text-small",
-          PROBLEM_TEXT[layout],
-        ]}
-      >
+      <p class={["wrap-anywhere", look.text.lead, PROBLEM_TEXT[layout]]}>
         {body}
       </p>
-      <Card class="flex flex-col gap-md py-lg">
+      <Card class={["flex flex-col gap-md py-lg", look.card]}>
         <CardHeader class="px-lg">
-          <CardTitle class="text-body expanded:text-small">
+          <CardTitle class={look.text.cardTitle}>
             {m.reader_opens_title()}
           </CardTitle>
         </CardHeader>
@@ -160,7 +164,7 @@
               </li>
             {/each}
           </ul>
-          <p class="text-small text-muted">{m.reader_not_yet()}</p>
+          <p class={[look.text.note, "text-muted"]}>{m.reader_not_yet()}</p>
         </CardContent>
       </Card>
       <div class={group}>
@@ -171,7 +175,13 @@
             class={[other, "aria-disabled:opacity-60"]}
             onclick={() => hide(place.id)}
           >
-            <EyeOff size={BUTTON_ICON_SIZE} aria-hidden="true" />
+            <ReaderIcon
+              name="eye-off"
+              fallback={EyeOff}
+              isKit={look.hasKitIcons}
+              size={BUTTON_ICON_SIZE}
+              kitSize={KIT_BUTTON_ICON_SIZE}
+            />
             {m.reader_hide_files_like()}
           </button>
         {/if}
@@ -189,7 +199,7 @@
         {/if}
       </div>
       {#if place !== null}
-        <p class={["text-small text-muted", PROBLEM_CAPTION[layout]]}>
+        <p class={[look.text.note, "text-muted", PROBLEM_CAPTION[layout]]}>
           {caption}
         </p>
       {/if}

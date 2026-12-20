@@ -1,20 +1,22 @@
 <script lang="ts">
-  import { Plus } from "@lucide/svelte";
-  import { onMount } from "svelte";
+  import { onMount, tick, untrack } from "svelte";
 
-  import { Button } from "#lib/components/ui/button/index.ts";
-  import { Icon } from "#lib/components/ui/icon/index.ts";
+  import { assertNever } from "#lib/assert-never.ts";
+
   import { NativeSelect } from "#lib/components/ui/native-select/index.ts";
+  import { reportFailure } from "#lib/errors/report-failure.ts";
   import {
     commands,
     type LibraryCategory,
     type LibraryTab,
   } from "#lib/ipc/bindings.ts";
-  import { AndroidPhone } from "#lib/library/android-phone.svelte.ts";
+  import { androidListLook } from "#lib/settings/android-list-look.svelte.ts";
   import { IosPhone } from "#lib/library/ios-phone.svelte.ts";
   import { listenForLibraryChanges } from "#lib/library/library-changes.ts";
+  import { getLibraryReturn } from "#lib/library/library-return.ts";
   import {
     ALL_SERIES,
+    forgetTabUsedLast,
     LibraryOpensOn,
     OPENS_ON_LAST_TAB,
   } from "#lib/library/library-tab.svelte.ts";
@@ -22,35 +24,77 @@
   import {
     type ArrangedTab,
     arrangedTabs,
+    type CategoryTab,
+    type TabAnnouncement,
+    tabNameShown,
     NEW_LIBRARY_TABS,
     tabKey,
   } from "#lib/library/library-tabs.ts";
+  import DeleteCategoryDialog from "#lib/library/DeleteCategoryDialog.svelte";
   import LibraryTabsList from "#lib/library/LibraryTabsList.svelte";
+  import type { RefusedName } from "#lib/library/category-name.ts";
+  import RenameCategoryDialog from "#lib/library/RenameCategoryDialog.svelte";
+  import type { RenameFailure } from "#lib/library/rename-failure.ts";
   import GroupedChoiceRow from "#lib/settings/GroupedChoiceRow.svelte";
   import SettingChoiceRow from "#lib/settings/SettingChoiceRow.svelte";
   import NewCategoryDialog from "#lib/library/NewCategoryDialog.svelte";
   import { currentPlatform } from "#lib/page/platform.ts";
+  import {
+    failureTitleOf,
+    MAY_LAPSE,
+    noticeFailure,
+    noticeFailureOf,
+  } from "#lib/notices/notice-failure.ts";
+  import { offerLibraryUndo } from "#lib/notices/offer-library-undo.ts";
+  import { getNotices } from "#lib/notices/notices.ts";
   import { m } from "#lib/paraglide/messages.js";
   import GroupedGround from "#lib/settings/GroupedGround.svelte";
   import {
-    FLUSH_FOOTER,
+    ANDROID_CHOICE_CARD,
     FLUSH_NOTE,
   } from "#lib/settings/android-flush-look.ts";
   import SectionHeading from "#lib/settings/SectionHeading.svelte";
+  import { getScreenshotMode } from "#lib/screenshot-mode/screenshot-mode.svelte.ts";
+  import { offersNameEditing } from "#lib/screenshot-mode/name-editing.ts";
 
-  const ICON_SIZE = 16;
-  const NEW_CATEGORY_ICON_SIZE = 20;
-  const ANDROID_NEW_CATEGORY =
-    "native-target my-sm gap-sm self-start rounded-full px-lg text-native-row-subtitle/native-row-subtitle font-medium text-muted block-native-button";
-  const android = new AndroidPhone();
+  const android = androidListLook();
   const ios = new IosPhone();
 
+  const libraryReturn = getLibraryReturn();
+  const notices = getNotices();
+  const screenshotMode = getScreenshotMode();
   let keptTabs = $state<readonly LibraryTab[]>(NEW_LIBRARY_TABS);
   let categories = $state<readonly LibraryCategory[]>([]);
+  let hasReadTabs = $state(false);
+  let hasReadCategories = $state(false);
   let seriesCounts = $state<ReadonlyMap<string, number>>(new Map());
   let keepsLabels = $state(false);
   let isNaming = $state(false);
+  let renaming = $state<CategoryTab | undefined>();
+  let renameFailure = $state<RenameFailure | undefined>();
+  $effect(() => {
+    if (renaming === undefined) {
+      renameFailure = undefined;
+    }
+  });
+  $effect(() => {
+    if (!offersNameEditing(screenshotMode.isOn)) {
+      renaming = undefined;
+    }
+  });
+  let isRenaming = $state(false);
+  let refused = $state<RefusedName | undefined>();
+  let deleting = $state<CategoryTab | undefined>();
+  let isDeleting = $state(false);
+  let focusAfterDelete: string | undefined;
+  let said = $state<{ readonly text: TabAnnouncement } | undefined>();
+  const namesBesideRenamed = $derived(
+    categories
+      .filter(({ id }) => id !== renaming?.id.id)
+      .map(({ name }) => name),
+  );
   const isMac = currentPlatform() === "macos";
+  const isAndroid = currentPlatform() === "android";
   const arranged = $derived(
     arrangedTabs(keptTabs, categories).map((tab) =>
       isMac && tab.id.kind === "all"
@@ -58,12 +102,24 @@
         : tab,
     ),
   );
+  $effect(() => {
+    if (hasReadTabs && hasReadCategories) {
+      const tabs = arrangedTabs(keptTabs, categories);
+      untrack(() => {
+        libraryReturn.forgetUnlessTabsAre(tabs);
+      });
+    }
+  });
+
   const opensOn = new LibraryOpensOn();
   const opensOnLabelId = $props.id();
   const openable = $derived(
     arranged
       .filter(({ isHidden }) => !isHidden)
-      .map((tab) => ({ key: tabKey(tab.id), name: tab.name })),
+      .map((tab) => ({
+        key: tabKey(tab.id),
+        name: tabNameShown(tab, screenshotMode.isOn),
+      })),
   );
   const shownOpensOn = $derived(
     opensOn.choice === OPENS_ON_LAST_TAB ||
@@ -71,6 +127,129 @@
       ? opensOn.choice
       : ALL_SERIES,
   );
+
+  const opensOnChoices = $derived([
+    { value: OPENS_ON_LAST_TAB, label: m.library_opens_on_last() },
+    ...openable.map(({ key, name }) => ({ value: key, label: name })),
+  ]);
+
+  function announce(text: TabAnnouncement): void {
+    said = { text };
+  }
+
+  function moreButtonOf(key: string): HTMLElement | null {
+    return document.querySelector<HTMLElement>(
+      `[data-tab-row="${CSS.escape(key)}"] [data-tab-more]`,
+    );
+  }
+
+  function asCategory(tab: ArrangedTab): CategoryTab | undefined {
+    return tab.id.kind === "category" ? { ...tab, id: tab.id } : undefined;
+  }
+
+  function keyBeside(tab: CategoryTab): string | undefined {
+    const at = arranged.findIndex(({ id }) => tabKey(id) === tab.id.id);
+    const beside = arranged[at + 1] ?? arranged[at - 1];
+    return beside === undefined ? undefined : tabKey(beside.id);
+  }
+
+  async function rename(tab: CategoryTab, to: string): Promise<void> {
+    if (isRenaming) {
+      return;
+    }
+    isRenaming = true;
+    renameFailure = undefined;
+    try {
+      const renamed = await commands.renameLibraryCategoryUndoable(
+        tab.id.id,
+        to,
+      );
+      if (renamed.status === "error") {
+        const said = failureTitleOf(
+          renamed.error,
+          m.library_tabs_rename_failed({
+            tab: tabNameShown(tab, screenshotMode.isOn),
+          }),
+        );
+        if (said !== undefined && renaming?.id.id === tab.id.id) {
+          renameFailure = { name: to, message: said };
+        } else if (said !== undefined) {
+          noticeFailure(notices, said, MAY_LAPSE);
+        }
+        return;
+      }
+      switch (renamed.data.kind) {
+        case "renamed": {
+          const title = screenshotMode.isOn
+            ? m.library_tabs_rename_kept({ tab: tabNameShown(tab, true) })
+            : m.library_tabs_renamed({ tab: tab.name, name: to });
+          offerLibraryUndo(notices, title, renamed.data.undo, loadCategories);
+          try {
+            await loadCategories();
+          } finally {
+            renaming = undefined;
+          }
+          return;
+        }
+        case "gone":
+          renaming = undefined;
+          return;
+        case "nameTaken":
+          refused = { name: to, problem: "taken" };
+          return;
+        case "nameEmpty":
+          refused = { name: to, problem: "empty" };
+          return;
+        default:
+          assertNever(renamed.data);
+      }
+    } catch (error) {
+      reportFailure(error);
+    } finally {
+      isRenaming = false;
+    }
+  }
+
+  async function remove(tab: CategoryTab): Promise<void> {
+    isDeleting = true;
+    focusAfterDelete = keyBeside(tab);
+    const removed = await commands.removeLibraryCategory(tab.id.id);
+    await Promise.all([loadCategories(), loadTabs()]);
+    isDeleting = false;
+    deleting = undefined;
+    if (removed.status === "error") {
+      focusAfterDelete = undefined;
+      noticeFailureOf(
+        notices,
+        removed.error,
+        m.library_tabs_delete_failed({
+          tab: tabNameShown(tab, screenshotMode.isOn),
+        }),
+        MAY_LAPSE,
+      );
+      return;
+    }
+    opensOn.forget(tab.id.id);
+    forgetTabUsedLast(tab.id.id);
+    announce((usesStandIns) =>
+      m.library_tabs_deleted({ tab: tabNameShown(tab, usesStandIns) }),
+    );
+  }
+
+  async function focusBesideDeleted(event: Event): Promise<void> {
+    const key = focusAfterDelete;
+    focusAfterDelete = undefined;
+    if (key === undefined) {
+      return;
+    }
+    event.preventDefault();
+    await tick();
+    moreButtonOf(key)?.focus();
+  }
+
+  function chooseOpensOn(choice: string): void {
+    opensOn.choose(choice);
+  }
 
   const opensOnLabel = $derived(
     shownOpensOn === OPENS_ON_LAST_TAB
@@ -97,10 +276,17 @@
   }
 
   async function arrange(next: readonly ArrangedTab[]): Promise<void> {
+    const before = keptTabs;
     keptTabs = next.map(({ id, isHidden }) => ({ id, isHidden }));
     const saved = await commands.setLibraryTabs([...keptTabs]);
     if (saved.status === "error") {
-      reportError(saved.error);
+      keptTabs = before;
+      noticeFailureOf(
+        notices,
+        saved.error,
+        m.library_tabs_arrange_failed(),
+        MAY_LAPSE,
+      );
     }
   }
 
@@ -108,6 +294,7 @@
     const kept = await commands.libraryTabs();
     if (kept.status === "ok") {
       keptTabs = kept.data;
+      hasReadTabs = true;
     }
   }
 
@@ -117,6 +304,7 @@
       return;
     }
     categories = kept.data;
+    hasReadCategories = true;
     const counted = await Promise.all(
       kept.data.map(async ({ id }) => {
         const count = await commands.categorySeriesCount(
@@ -148,7 +336,12 @@
       tagsRemoved: [],
     });
     if (added.status === "error") {
-      reportError(added.error);
+      noticeFailureOf(
+        notices,
+        added.error,
+        m.library_labels_failed(),
+        MAY_LAPSE,
+      );
       return;
     }
     await loadCategories();
@@ -160,7 +353,7 @@
     void loadLabelSupport();
     return listenForLibraryChanges(() => {
       void loadCategories();
-    }, reportError);
+    }, reportFailure);
   });
 </script>
 
@@ -170,7 +363,7 @@
     parent={{ route: "/(app)/settings/library", title: m.library_title() }}
   />
   <div
-    class="mbs-pane-gap flex flex-col gap-sm android:max-medium:mbs-none android:max-medium:gap-none"
+    class="mbs-pane-gap flex flex-col gap-sm android:mbs-none android:gap-none"
   >
     <p class={android.isOn ? FLUSH_NOTE : "text-footnote text-muted"}>
       {#if isMac}
@@ -182,78 +375,63 @@
     </p>
     <LibraryTabsList
       tabs={arranged}
+      usesStandIns={screenshotMode.isOn}
       {detailOf}
       onArrange={(next: readonly ArrangedTab[]) => {
         void arrange(next);
       }}
-    />
-    {#if keepsLabels}
-      <div class={["flex flex-wrap gap-sm", !android.isOn && "mbs-sm"]}>
-        <Button
-          type="button"
-          look="outline"
-          class={[
-            "flex items-center font-medium",
-            android.isOn
-              ? ANDROID_NEW_CATEGORY
-              : "gap-xs rounded-full px-md min-block-pointer-button touch:min-block-touch-target",
-          ]}
-          onclick={() => {
+      onNewCategory={keepsLabels
+        ? () => {
             isNaming = true;
-          }}
-        >
-          {#if android.isOn}
-            <Icon name="plus" size={NEW_CATEGORY_ICON_SIZE} />
-          {:else}
-            <Plus size={ICON_SIZE} aria-hidden="true" />
-          {/if}
-          {isMac
-            ? m.library_tabs_new_category_mac()
-            : m.library_tabs_new_category()}
-        </Button>
-      </div>
-    {/if}
+          }
+        : undefined}
+      onRename={keepsLabels && offersNameEditing(screenshotMode.isOn)
+        ? (tab: ArrangedTab) => {
+            refused = undefined;
+            renaming = asCategory(tab);
+          }
+        : undefined}
+      onDelete={keepsLabels
+        ? (tab: ArrangedTab) => {
+            deleting = asCategory(tab);
+          }
+        : undefined}
+      {said}
+    />
   </div>
   {#if android.isOn}
-    <div class="mbs-lg flex flex-col">
+    <div data-settings-group class="flex flex-col">
       <SettingChoiceRow
         title={m.library_opens_on()}
         value={opensOnLabel}
-        choices={[
-          { value: OPENS_ON_LAST_TAB, label: m.library_opens_on_last() },
-          ...openable.map(({ key, name }) => ({ value: key, label: name })),
-        ]}
+        choices={opensOnChoices}
         chosen={shownOpensOn}
-        onChoose={(choice: string) => {
-          opensOn.choose(choice);
-        }}
+        onChoose={chooseOpensOn}
       />
-      <p class={FLUSH_FOOTER}>
-        {m.library_opens_on_help()}
-      </p>
     </div>
+  {:else if isAndroid}
+    <section class={["mbs-lg", ANDROID_CHOICE_CARD]}>
+      <SettingChoiceRow
+        bleed=""
+        title={m.library_opens_on()}
+        value={opensOnLabel}
+        choices={opensOnChoices}
+        chosen={shownOpensOn}
+        onChoose={chooseOpensOn}
+      />
+    </section>
   {:else if ios.isOn}
-    <div class="mbs-lg flex flex-col gap-sm">
+    <div class="mbs-lg">
       <GroupedChoiceRow
         title={m.library_opens_on()}
         value={opensOnLabel}
-        choices={[
-          { value: OPENS_ON_LAST_TAB, label: m.library_opens_on_last() },
-          ...openable.map(({ key, name }) => ({ value: key, label: name })),
-        ]}
+        choices={opensOnChoices}
         chosen={shownOpensOn}
-        onChoose={(choice: string) => {
-          opensOn.choose(choice);
-        }}
+        onChoose={chooseOpensOn}
       />
-      <p class="px-sm text-native-list-sub/native-list-sub text-muted">
-        {m.library_opens_on_help()}
-      </p>
     </div>
   {:else}
-    <section
-      class="mbs-lg flex flex-col gap-sm rounded-card border border-border bg-card p-md"
-    >
+    <section class="mbs-lg rounded-card border border-border bg-card p-md">
       <div
         class="flex flex-col gap-sm desktop:medium:grid desktop:medium:grid-cols-setting-grid desktop:medium:items-center desktop:medium:gap-x-md"
       >
@@ -265,19 +443,10 @@
           value={shownOpensOn}
           class="desktop:medium:inline-setting-control"
           fieldClass="touch:text-body touch:block-touch-target"
-          onchange={({
-            currentTarget: { value },
-          }: Event & { currentTarget: HTMLSelectElement }) => {
-            opensOn.choose(value);
-          }}
-        >
-          <option value={OPENS_ON_LAST_TAB}>{m.library_opens_on_last()}</option>
-          {#each openable as { key, name } (key)}
-            <option value={key}>{name}</option>
-          {/each}
-        </NativeSelect>
+          choices={opensOnChoices}
+          onChoose={chooseOpensOn}
+        />
       </div>
-      <p class="text-detail text-muted">{m.library_opens_on_help()}</p>
     </section>
   {/if}
   <NewCategoryDialog
@@ -287,6 +456,44 @@
     }}
     onClose={() => {
       isNaming = false;
+    }}
+  />
+  <RenameCategoryDialog
+    usesStandIns={screenshotMode.isOn}
+    name={renaming?.name}
+    otherNames={namesBesideRenamed}
+    {refused}
+    failure={renameFailure}
+    isBusy={isRenaming}
+    onRename={(to: string) => {
+      if (renaming !== undefined) {
+        void rename(renaming, to);
+      }
+    }}
+    onClose={() => {
+      renaming = undefined;
+    }}
+  />
+  <DeleteCategoryDialog
+    usesStandIns={screenshotMode.isOn}
+    category={deleting === undefined
+      ? undefined
+      : {
+          id: deleting.id.id,
+          name: deleting.name,
+          seriesCount: seriesCounts.get(deleting.id.id),
+        }}
+    isBusy={isDeleting}
+    onDelete={() => {
+      if (deleting !== undefined) {
+        void remove(deleting);
+      }
+    }}
+    onCancel={() => {
+      deleting = undefined;
+    }}
+    onCloseAutoFocus={(event: Event) => {
+      void focusBesideDeleted(event);
     }}
   />
 </GroupedGround>

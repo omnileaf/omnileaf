@@ -1,8 +1,9 @@
-import type { Locator } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 
-import type { FakeBackend } from "./fake-backend.ts";
+import { emitFakeEvent, type FakeBackend } from "./fake-backend.ts";
 import {
   accessibilityViolations,
+  adding,
   boxOf,
   DEFAULT_BACKEND,
   expect,
@@ -11,6 +12,8 @@ import {
   testOnlyInItsWebview,
   tokenColour,
 } from "./fixtures.ts";
+
+import { SCREENSHOT_MODE_SHORTCUT } from "./screenshot-mode-names.ts";
 
 type WireFolder = Awaited<
   ReturnType<FakeBackend["libraryFolders"]>
@@ -51,7 +54,7 @@ const library = new SampleLibrary();
 const LIBRARY_BACKEND: FakeBackend = {
   ...DEFAULT_BACKEND,
   libraryFolders: () => ({ folders: [...library.folders], next: null }),
-  addLibraryFolder: () => {
+  addLibraryFolder: adding(() => {
     library.folders.push(SAMPLE_LIBRARY);
     return {
       name: SAMPLE_LIBRARY.name,
@@ -61,7 +64,7 @@ const LIBRARY_BACKEND: FakeBackend = {
       unsupportedBooks: 0,
       unreadableFolders: 0,
     };
-  },
+  }),
   removeLibraryFolder: (id) => {
     library.folders = library.folders.filter((folder) => folder.id !== id);
     return null;
@@ -140,7 +143,9 @@ test("removes a folder at once and offers to undo it", async ({ page }) => {
   await expect(page.getByRole("alertdialog")).toHaveCount(0);
   await expect(
     page.getByRole("listitem").filter({ hasText: "Sample Comics removed" }),
-  ).toContainText("Its files stay where they are.");
+  ).toContainText(
+    "Its books left your library. Its files stay where they are.",
+  );
   await expect(
     page.getByRole("heading", { level: 2, name: "Folders" }),
   ).toBeFocused();
@@ -154,6 +159,26 @@ test("brings the folder back with Undo", async ({ page }) => {
 
   await page.getByRole("button", { name: "Undo" }).click();
 
+  await expect(folders.getByRole("listitem")).toHaveCount(1);
+  expect(library.folders).toContain(SAMPLE_COMICS);
+});
+
+test("keeps folder unlink Undo available after Screenshot mode turns on", async ({
+  page,
+}) => {
+  await page.goto("/settings/library");
+  const folders = page.getByRole("region", { name: "Folders" });
+  await folders.getByRole("button", { name: "Remove Sample Comics" }).click();
+  const before = page.getByText("Sample Comics removed", { exact: true });
+  await expect(before).toBeVisible();
+
+  await page.keyboard.press(SCREENSHOT_MODE_SHORTCUT);
+
+  const undo = page.getByRole("button", { name: "Undo", exact: true });
+  expect(await before.count()).toBe(0);
+  expect(library.folders).toContain(SAMPLE_COMICS);
+  await expect(undo).toBeVisible();
+  await undo.click();
   await expect(folders.getByRole("listitem")).toHaveCount(1);
   expect(library.folders).toContain(SAMPLE_COMICS);
 });
@@ -189,6 +214,84 @@ test("removes the folder for good once Undo lapses", async ({ page }) => {
   await expect.poll(() => library.folders).not.toContain(SAMPLE_COMICS);
   await expect(folders.getByRole("listitem")).toHaveCount(0);
 });
+
+test.describe(
+  "the Settings overview's folder count on a phone",
+  { tag: "@native" },
+  () => {
+    test.skip(
+      ({ isMobile, viewport }) => !isMobile || (viewport?.width ?? 0) > 600,
+      "the overview and a section share the screen on wider windows",
+    );
+    test.beforeEach(({ platform }) => {
+      test.skip(platform === "ios", "iPhone rows swipe to remove");
+    });
+
+    const LIBRARY_CHANGED = "library-changed";
+
+    function folderCount(page: Page): Locator {
+      return page.getByRole("main").getByText(/\d+ folders?\b/);
+    }
+
+    async function removeSampleComicsAndGoBack(page: Page): Promise<void> {
+      library.folders = [HOME, SAMPLE_COMICS, SAMPLE_LIBRARY];
+      await page.goto("/settings");
+      await expect(folderCount(page)).toContainText("2 folders");
+      await page
+        .getByRole("main")
+        .getByRole("link", { name: /^Library\b/ })
+        .click();
+      await page
+        .getByRole("region", { name: "Folders" })
+        .getByRole("button", { name: "Remove Sample Comics" })
+        .click();
+      await page.getByRole("link", { name: "Back to Settings" }).click();
+    }
+
+    test("leaves out a folder removed while its Undo is offered", async ({
+      page,
+    }) => {
+      await removeSampleComicsAndGoBack(page);
+
+      await expect(folderCount(page)).toContainText("1 folder");
+      expect(library.folders).toContain(SAMPLE_COMICS);
+    });
+
+    test("counts the folder again after Undo", async ({ page }) => {
+      await removeSampleComicsAndGoBack(page);
+      await expect(folderCount(page)).toContainText("1 folder");
+
+      await page.getByRole("button", { name: "Undo" }).click();
+
+      await expect(folderCount(page)).toContainText("2 folders");
+    });
+
+    test("keeps the folder out once its removal is made for good", async ({
+      page,
+    }) => {
+      await page.clock.install();
+      await removeSampleComicsAndGoBack(page);
+      await expect(folderCount(page)).toContainText("1 folder");
+
+      await page.clock.runFor(UNDO_WINDOW_MS);
+
+      await expect.poll(() => library.folders).not.toContain(SAMPLE_COMICS);
+      await expect(folderCount(page)).toContainText("1 folder");
+    });
+
+    test("recounts when the library changes while the overview is open", async ({
+      page,
+    }) => {
+      await page.goto("/settings");
+      await expect(folderCount(page)).toContainText("1 folder");
+
+      library.folders = [HOME, SAMPLE_COMICS, SAMPLE_LIBRARY];
+      await emitFakeEvent(page, LIBRARY_CHANGED);
+
+      await expect(folderCount(page)).toContainText("2 folders");
+    });
+  },
+);
 
 test.describe("on a desktop", () => {
   test.skip(({ isMobile }) => isMobile, "keyboards only");
@@ -323,7 +426,9 @@ test.describe("a linked folder's Remove on a phone", { tag: "@native" }, () => {
     await expect(folders.getByRole("listitem")).toHaveCount(0);
     await expect(
       page.getByRole("listitem").filter({ hasText: "Sample Comics removed" }),
-    ).toContainText("Its files stay where they are.");
+    ).toContainText(
+      "Its books left your library. Its files stay where they are.",
+    );
   });
 
   test("opens the row on Remove when the keyboard reaches it on an iPhone", async ({
@@ -357,6 +462,82 @@ test.describe("a linked folder's Remove on a phone", { tag: "@native" }, () => {
 
     await expect(remove).toHaveText("");
     expect(await isUncovered(remove)).toBe(true);
+  });
+
+  test("puts where a removed folder's files stay on its own line under the title on an Android phone", async ({
+    page,
+    platform,
+  }) => {
+    test.skip(platform !== "android", "Android's snackbar lines");
+    await page.goto("/settings/library");
+    await page
+      .getByRole("region", { name: "Folders" })
+      .getByRole("button", { name: "Remove Sample Comics" })
+      .click();
+    const bar = page
+      .getByRole("listitem")
+      .filter({ hasText: "Sample Comics removed" });
+    const title = bar.getByText("Sample Comics removed", { exact: true });
+    const body = bar.getByText(
+      "Its books left your library. Its files stay where they are.",
+      {
+        exact: true,
+      },
+    );
+    await expect(body).toBeVisible();
+
+    await expect
+      .poll(async () => {
+        const [titleBox, bodyBox] = await Promise.all([
+          boxOf(title),
+          boxOf(body),
+        ]);
+        return [
+          Math.round(bodyBox.y - (titleBox.y + titleBox.height)),
+          Math.round(bodyBox.x - titleBox.x),
+        ];
+      })
+      .toEqual([0, 0]);
+  });
+
+  test("names the removed folders and that their files stay on lines of their own, with Undo under them, on an Android phone", async ({
+    page,
+    platform,
+  }) => {
+    test.skip(platform !== "android", "Android's snackbar lines");
+    library.folders = [HOME, SAMPLE_COMICS, SAMPLE_LIBRARY];
+    await page.goto("/settings/library");
+    const folders = page.getByRole("region", { name: "Folders" });
+    await folders.getByRole("button", { name: "Remove Sample Comics" }).click();
+    await folders
+      .getByRole("button", { name: "Remove Sample Library" })
+      .click();
+    const bar = page.getByRole("listitem").filter({ hasText: "2 removed" });
+    const title = bar.getByText("2 removed", { exact: true });
+    const names = bar.getByText("Sample Comics and Sample Library", {
+      exact: true,
+    });
+    const filesStay = bar.getByText("Their files stay where they are.", {
+      exact: true,
+    });
+    const undo = bar.getByRole("button", { name: "Undo" });
+    await expect(filesStay).toBeVisible();
+
+    await expect
+      .poll(async () => {
+        const [titleBox, namesBox, filesStayBox, undoBox] = await Promise.all([
+          boxOf(title),
+          boxOf(names),
+          boxOf(filesStay),
+          boxOf(undo),
+        ]);
+        return [
+          Math.round(namesBox.y - (titleBox.y + titleBox.height)),
+          Math.round(filesStayBox.y - (namesBox.y + namesBox.height)),
+          undoBox.y >= filesStayBox.y + filesStayBox.height,
+        ];
+      })
+      .toEqual([0, 0, true]);
   });
 
   for (const colorScheme of ["light", "dark"] as const) {

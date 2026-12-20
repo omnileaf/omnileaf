@@ -13,8 +13,9 @@ export function book(
     reading,
     pageCount: 188,
     isBookmarked: false,
+    isFirstPageBookmarked: false,
     isNew: false,
-    isFileMissing: false,
+    file: { kind: "present" },
     kind: null,
     numbers: null,
     volume: null,
@@ -27,4 +28,17 @@ export function chapter(
   numbers: NumberRange | null = { first: position, last: position },
 ): SeriesBook {
   return { ...book(position), kind: "chapter", numbers, section: "chapters" };
+}
+
+export function namedBook(
+  name: string,
+  shape: Partial<SeriesBook>,
+): SeriesBook {
+  return {
+    ...book(1),
+    id: name as SeriesBook["id"],
+    title: name,
+    pageCount: null,
+    ...shape,
+  };
 }

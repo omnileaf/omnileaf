@@ -33,14 +33,25 @@ runs:
         key: ${{ inputs.cache-key }}
         save-if: ${{ github.ref == 'refs/heads/main' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]') }}
 
-    - uses: taiki-e/install-action@c509219cf42fba86913069efd0ade2458c59337b # v2.90.1
+    - uses: taiki-e/install-action@b1bff72f9b577aab3eca17ec2d85fb5926c2c457 # v2.90.19
       with:
         tool: cargo-nextest@0.9.146
 
     - name: Keep the antivirus from scanning the scratch and build folders the timings write to
       if: runner.os == 'Windows'
       shell: pwsh
-      run: Add-MpPreference -ExclusionPath $env:TEMP, $env:RUNNER_TEMP, $env:GITHUB_WORKSPACE
+      run: |
+        $folders = $env:TEMP, $env:RUNNER_TEMP, $env:GITHUB_WORKSPACE
+        foreach ($attempt in 1..4) {
+          try {
+            Add-MpPreference -ExclusionPath $folders -ErrorAction Stop
+            exit 0
+          } catch {
+            Write-Output "::warning::The antivirus service did not answer on attempt ${attempt}: $_"
+            Start-Sleep -Seconds 15
+          }
+        }
+        exit 1
 
     - name: Allow for stalls on shared runners in the timing budgets
       if: inputs.budget-slack != ''
@@ -48,6 +59,21 @@ runs:
       env:
         BUDGET_SLACK: ${{ inputs.budget-slack }}
       run: echo "OMNILEAF_BUDGET_SLACK=$BUDGET_SLACK" >> "$GITHUB_ENV"
+
+    - name: Name the processor the timing budgets run on
+      if: inputs.cache-key == 'budgets' && runner.os != 'Windows'
+      shell: bash
+      run: |
+        if [ "$RUNNER_OS" = macOS ]; then
+          sysctl -n machdep.cpu.brand_string
+        else
+          lscpu | grep -E '^(Model name|CPU\(s\)):'
+        fi
+
+    - name: Name the processor the timing budgets run on
+      if: inputs.cache-key == 'budgets' && runner.os == 'Windows'
+      shell: pwsh
+      run: Get-CimInstance Win32_Processor | Select-Object -ExpandProperty Name
 
     - name: Run the gate
       shell: bash

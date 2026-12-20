@@ -15,7 +15,7 @@ import { FakeShelf, SERIES_ID, SERIES_TITLE } from "./series-shelf.ts";
 
 const FROM_FILES = {
   title: { fromFile: SERIES_TITLE, source: "folderName", edited: null },
-  people: { fromFile: [{ name: "Author A", role: "story" }], edited: null },
+  people: { fromFile: [{ name: "Author A", roles: ["writer"] }], edited: null },
   tags: { fromFile: ["Seinen", "Sea"], edited: null },
   summary: { fromFile: "A lighthouse keeper’s apprentice.", edited: null },
   year: null,
@@ -56,7 +56,7 @@ const CHECKBOX = {
 const RATED_NOTE =
   "Rated 18+ in the file. To change that, turn off Use age ratings from book details in Settings › Library.";
 const RATINGS_OFF_NOTE =
-  "The file rates it Adults Only 18+, but Use age ratings from book details is off in Settings › Library, so only this box counts.";
+  "The file rates it 18+, but age ratings are off in Settings › Library › 18+ content, so only this box counts.";
 
 let details: SeriesDetails = FROM_FILES;
 let sent: boolean[] = [];
@@ -70,7 +70,7 @@ const BACKEND: FakeBackend = {
     shelf.backend().seriesBooks(id, listing, after),
   keepsDetailEdits: () => true,
   seriesDetails: () => details,
-  editSeriesDetails: (_, edits) => {
+  editSeriesDetailsUndoable: (_, { edits }) => {
     sent = [...sent, edits.isMarkedAdult];
     return null;
   },

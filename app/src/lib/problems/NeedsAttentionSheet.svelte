@@ -17,6 +17,7 @@
   import type { NeedsAttention, Problem } from "./needs-attention.svelte";
   import NeedsAttentionList from "./NeedsAttentionList.svelte";
   import type { WordingContext } from "./problem-wording";
+  import { marksActionRow } from "#lib/notices/toast-room.ts";
 
   const ICON_SIZE = 18;
   const TODAYS_PANEL =
@@ -58,12 +59,12 @@
     phoneLook={isWindows ? "dialog" : "drawer"}
     phoneClass={isWindows
       ? cn(CONTENT_DIALOG_PANEL, look.surface)
-      : "gap-lg px-sheet-inline pbs-sheet-gap pbe-sheet-bottom"}
+      : "gap-lg px-sheet-inline pbs-sheet-gap pbe-sheet-bottom android:gap-lg android:px-none android:pbe-safe-bottom"}
     phoneOverlayClass={look.scrim}
     wideOverlayClass={look.scrim}
     onDismiss={close}
   >
-    <div class="flex items-center gap-md">
+    <div class="flex items-center gap-md android:max-medium:px-lg">
       <span
         aria-hidden="true"
         class={cn(
@@ -75,7 +76,7 @@
       </span>
       <DialogTitle
         class={cn(
-          "text-title font-bold android:max-medium:font-regular",
+          "text-title font-bold android:max-medium:text-heading android:max-medium:font-regular",
           look.title,
         )}
       >
@@ -93,7 +94,10 @@
       />
     </div>
     {#if isWindows}
-      <div class={cn("-mbe-xl flex justify-end", look.actions)}>
+      <div
+        {@attach marksActionRow}
+        class={cn("-mbe-xl flex justify-end", look.actions)}
+      >
         <Button type="button" variant="primary" onclick={close}>
           {m.attention_close()}
         </Button>

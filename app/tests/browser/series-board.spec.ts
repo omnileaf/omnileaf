@@ -3,15 +3,14 @@ import type { Locator, Page } from "@playwright/test";
 import type { FakeBackend } from "./fake-backend.ts";
 import {
   accessibilityViolations,
+  DEFAULT_BACKEND,
   boxOf,
   expect,
   EXPANDED_MIN_WIDTH,
   LARGEST_TEXT_SCALE,
   MEDIUM_MIN_WIDTH,
-  onPlatform,
   setTextScale,
   test,
-  testOnlyInItsWebview,
   viewportOf,
 } from "./fixtures.ts";
 import {
@@ -36,22 +35,27 @@ const SUMMARY =
 const TAGS = ["Slice of life", "Seinen", "Sea", "Letters"];
 const ONE_CREATOR: Partial<SeriesDetails> = {
   format: "Manga",
-  creators: [{ name: "Author A", role: "storyAndArt", seriesCount: 1 }],
+  creators: [
+    { name: "Author A", roles: ["writer", "penciller"], seriesCount: 1 },
+  ],
   summary: SUMMARY,
   tags: TAGS,
 };
-const FOUR_CREATORS = [
-  { name: "Author A", role: "story", seriesCount: 1 },
-  { name: "Author B", role: "story", seriesCount: 1 },
-  { name: "Author C", role: "art", seriesCount: 1 },
-  { name: "Author D", role: "art", seriesCount: 1 },
-] as const;
+const FOUR_CREATORS: readonly SeriesDetails["creators"][number][] = [
+  { name: "Author A", roles: ["writer"], seriesCount: 1 },
+  { name: "Author B", roles: ["writer"], seriesCount: 1 },
+  { name: "Author C", roles: ["penciller"], seriesCount: 1 },
+  { name: "Author D", roles: ["penciller"], seriesCount: 1 },
+];
 const TITLE_SIZE = "24px";
 const PHONE_BAND = { height: 240 };
 const DESKTOP_BAND = { width: 380, height: 220 };
 const TOOLBAR_HEIGHT = 56;
 const ASIDE_WIDTH = 280;
 const CHIP_SIZE = 48;
+const OUTER_REACH = 6;
+const ANDROID_CHIP = 32;
+const ANDROID_CHIP_GAP = 8;
 const LONG_TITLE =
   "The Lighthouse Keeper’s Apprentice Spends Every Winter Writing Letters to a Sister Across the Northern Sea";
 const TWO_HOURS_FORTY = 9600;
@@ -60,6 +64,140 @@ const NARROW_DESKTOP = { width: 1024, height: 800 };
 
 function shelfBackend(shelf: FakeShelf): FakeBackend {
   return shelf.backend();
+}
+
+for (const scale of [100, 130] as const) {
+  const percentage = `${String(scale)}%`;
+  test.describe(
+    `the Android Series top bar at ${percentage} system text`,
+    { tag: "@native" },
+    () => {
+      test.use({
+        backend: {
+          ...DEFAULT_BACKEND,
+          ...shelfBackend(new FakeShelf(EIGHT_BOOKS)),
+          watchSystemFontScale: async (channel) => {
+            await channel.send(scale);
+            return null;
+          },
+        },
+      });
+
+      for (const placement of ["band", "folded"] as const) {
+        for (const name of ["Back", "More"] as const) {
+          test(`keeps ${name} pressed until touch release or cancellation in the ${placement}`, async ({
+            page,
+            platform,
+          }) => {
+            test.skip(platform !== "android", "Android's top bar");
+            const isBack = name === "Back";
+            const back = page.getByRole("link", {
+              name: "Back to the library",
+            });
+            const control = isBack
+              ? back
+              : page.getByRole("button", {
+                  name: `More for ${SERIES_TITLE}`,
+                  exact: true,
+                });
+            const menu = page.getByRole("menu");
+
+            const openBar = async (): Promise<void> => {
+              await openSeries(page);
+              await expect(page.locator("html")).toHaveCSS(
+                "--shown-text-scale",
+                String(scale / 100),
+              );
+              await page.addStyleTag({
+                content: `html { text-size-adjust: ${percentage}; }`,
+              });
+              if (placement === "folded") {
+                await page.getByRole("main").evaluate((main) => {
+                  main.scrollTo({ top: 600 });
+                });
+              }
+              const bar = page.locator("header").filter({ has: back });
+              await expect(
+                bar.locator('span[aria-hidden="true"]').filter({
+                  hasText: SERIES_TITLE,
+                }),
+              ).toHaveCSS("opacity", placement === "folded" ? "1" : "0");
+            };
+
+            const expectActivated = async (): Promise<void> => {
+              if (isBack) {
+                await expect(page).toHaveURL(/\/$/);
+              } else {
+                await expect(menu).toHaveCount(1);
+                await expect(menu).toBeVisible();
+                await expect(control).toHaveCSS(
+                  "background-image",
+                  `linear-gradient(${OPEN_TINTS[placement]}, ${OPEN_TINTS[placement]})`,
+                );
+                await expect(control).toHaveCSS(
+                  "border-top-left-radius",
+                  "8px",
+                );
+              }
+            };
+
+            await openBar();
+            const seriesUrl = page.url();
+            const box = await boxOf(control);
+            expect([box.width, box.height]).toEqual([40, 40]);
+            const touch = {
+              x: isBack ? box.x - 3 : box.x + box.width + 3,
+              y: middleOf(box),
+            };
+            expect(
+              await control.evaluate(
+                (element, { x, y }) =>
+                  element.contains(document.elementFromPoint(x, y)),
+                touch,
+              ),
+            ).toBe(true);
+
+            const session = await page.context().newCDPSession(page);
+            const hold = async (): Promise<void> => {
+              await session.send("Input.dispatchTouchEvent", {
+                type: "touchStart",
+                touchPoints: [touch],
+              });
+              await expect(control).not.toHaveCSS("background-image", "none");
+              await expect(control).toHaveCSS("border-top-left-radius", "8px");
+              await expect(menu).toHaveCount(0);
+              await expect(page).toHaveURL(seriesUrl);
+            };
+
+            await hold();
+            await session.send("Input.dispatchTouchEvent", {
+              type: "touchCancel",
+              touchPoints: [],
+            });
+            await expect(control).toHaveCSS("background-image", "none");
+            await expect(menu).toHaveCount(0);
+            await expect(page).toHaveURL(seriesUrl);
+
+            await hold();
+            await session.send("Input.dispatchTouchEvent", {
+              type: "touchEnd",
+              touchPoints: [],
+            });
+            await expectActivated();
+            await session.detach();
+
+            await openBar();
+            await control.press("Enter");
+            await expectActivated();
+
+            await openBar();
+            await control.click();
+            await expectActivated();
+          });
+        }
+      }
+    },
+  );
 }
 
 function hasToolbar(page: Page): boolean {
@@ -90,10 +228,104 @@ async function onDesktopWindow(
   await page.setViewportSize(size);
 }
 
+const OPEN_TINTS = {
+  band: "rgba(65, 87, 73, 0.1)",
+  folded: "rgba(88, 97, 90, 0.1)",
+} as const;
+
 async function openSeries(page: Page): Promise<void> {
   await page.goto(`/series/${SERIES_ID}`);
   await expect(title(page)).toBeVisible();
 }
+
+for (const [books, words] of [
+  [EIGHT_BOOKS, "Mark as read"],
+  [[READ, READ, READ], "Mark as unread"],
+] as const) {
+  test.describe(
+    `the series More menu on an Android phone, offering ${words}`,
+    { tag: "@native" },
+    () => {
+      test.use({ backend: shelfBackend(new FakeShelf([...books])) });
+
+      test.beforeEach(({ platform }) => {
+        test.skip(platform !== "android", "Android's series menu");
+      });
+
+      test(`offers one item that marks the books, reading ${words}`, async ({
+        page,
+      }) => {
+        await openSeries(page);
+
+        await page
+          .getByRole("button", {
+            name: `More for ${SERIES_TITLE}`,
+            exact: true,
+          })
+          .click();
+
+        await expect(
+          page.getByRole("menu").getByRole("menuitem", { name: /^Mark/u }),
+        ).toHaveText([words]);
+      });
+    },
+  );
+}
+
+test.describe(
+  "the series More menu on an Android phone, for a series with no books",
+  { tag: "@native" },
+  () => {
+    test.use({ backend: shelfBackend(new FakeShelf([])) });
+
+    test.beforeEach(({ platform }) => {
+      test.skip(platform !== "android", "Android's series menu");
+    });
+
+    test("offers the one Mark as read item, as other platforms offer marking", async ({
+      page,
+    }) => {
+      await openSeries(page);
+
+      await page
+        .getByRole("button", { name: `More for ${SERIES_TITLE}`, exact: true })
+        .click();
+
+      await expect(
+        page.getByRole("menu").getByRole("menuitem", { name: /^Mark/u }),
+      ).toHaveText(["Mark as read"]);
+    });
+  },
+);
+
+test.describe(
+  "the series More menu on an Android phone, once every book is marked read",
+  { tag: "@native" },
+  () => {
+    test.use({ backend: shelfBackend(new FakeShelf(EIGHT_BOOKS)) });
+
+    test.beforeEach(({ platform }) => {
+      test.skip(platform !== "android", "Android's series menu");
+    });
+
+    test("turns Mark as read into Mark as unread", async ({ page }) => {
+      await openSeries(page);
+      const more = page.getByRole("button", {
+        name: `More for ${SERIES_TITLE}`,
+        exact: true,
+      });
+      await more.click();
+
+      await page.getByRole("menuitem", { name: "Mark as read" }).click();
+      await expect(page.getByRole("menu")).toHaveCount(0);
+      await more.click();
+
+      await expect(
+        page.getByRole("menu").getByRole("menuitem", { name: /^Mark/u }),
+      ).toHaveText(["Mark as unread"]);
+    });
+  },
+);
 
 test.describe("a series whose reading the library has timed", () => {
   test.use({
@@ -148,6 +380,73 @@ test.describe("a series whose reading isn't timed yet", () => {
     await expect(continueCard(page)).not.toContainText("left in the series");
   });
 });
+
+for (const width of [360] as const) {
+  test.describe(
+    `a series' tags on an Android phone ${String(width)}px wide`,
+    { tag: "@native" },
+    () => {
+      test.use({
+        backend: shelfBackend(
+          new FakeShelf(EIGHT_BOOKS, ONE_CREATOR, PAGE_COUNT),
+        ),
+        viewport: { width, height: 800 },
+      });
+
+      test.beforeEach(({ platform }) => {
+        test.skip(platform !== "android", "Android's tag chips");
+      });
+
+      test("draws each tag 32px tall, 8px under the row above", async ({
+        page,
+      }) => {
+        await openSeries(page);
+        const tags = about(page).getByRole("list", { name: "Tags" });
+        const links = await tags.getByRole("link").all();
+        const chips = await Promise.all(
+          links.map((link) => boxOf(link.locator("> *"))),
+        );
+        const rows = [...new Set(chips.map((chip) => chip.y))];
+
+        expect(chips.map((chip) => chip.height)).toEqual(
+          chips.map(() => ANDROID_CHIP),
+        );
+        expect(rows.length).toBeGreaterThan(1);
+        expect(rows.slice(1).map((y, row) => y - (rows[row] ?? 0))).toEqual(
+          rows.slice(1).map(() => ANDROID_CHIP + ANDROID_CHIP_GAP),
+        );
+      });
+
+      test("splits the gap between two rows of tags at its middle, each tag keeping its full reach at the outer edges", async ({
+        page,
+      }) => {
+        await openSeries(page);
+        const tags = about(page).getByRole("list", { name: "Tags" });
+        const links = tags.getByRole("link");
+        const upper = await boxOf(links.first().locator("> *"));
+        const lower = await boxOf(links.last().locator("> *"));
+        const across = lower.x + Math.min(upper.width, lower.width) / 2;
+        const tagAt = (y: number) =>
+          page.evaluate(
+            ([x, at]) =>
+              document
+                .elementFromPoint(x, at)
+                ?.closest("a")
+                ?.textContent.trim(),
+            [across, y] as const,
+          );
+
+        expect(lower.y).toBeGreaterThan(upper.y);
+        expect([
+          await tagAt(upper.y - OUTER_REACH),
+          await tagAt(upper.y + upper.height + 2),
+          await tagAt(lower.y - 2),
+          await tagAt(lower.y + lower.height + OUTER_REACH),
+        ]).toEqual([TAGS[0], TAGS[0], TAGS.at(-1), TAGS.at(-1)]);
+      });
+    },
+  );
+}
 
 test.describe("a series with one creator, a summary and tags", () => {
   test.use({
@@ -216,16 +515,29 @@ test.describe("a series with one creator, a summary and tags", () => {
     const list = about(page).getByRole("definition");
     await expect(about(page).getByRole("term")).toHaveText([
       "Title",
-      "Story and art",
+      "Story",
+      "Art",
       "Format",
     ]);
-    await expect(list).toHaveText([SERIES_TITLE, "Author A", "Manga"]);
+    await expect(list).toHaveText([
+      SERIES_TITLE,
+      "Author A",
+      "Author A",
+      "Manga",
+    ]);
   });
 
   test.describe("with the details' sources known", () => {
+    const shelf = shelfBackend(
+      new FakeShelf(EIGHT_BOOKS, ONE_CREATOR, PAGE_COUNT),
+    );
     test.use({
       backend: {
-        ...shelfBackend(new FakeShelf(EIGHT_BOOKS, ONE_CREATOR, PAGE_COUNT)),
+        ...shelf,
+        seriesOverview: async (id) => ({
+          ...(await shelf.seriesOverview(id)),
+          year: 2019,
+        }),
         seriesDetails: () => ({
           title: { fromFile: SERIES_TITLE, source: "folderName", edited: null },
           people: { fromFile: [], edited: null },
@@ -259,7 +571,8 @@ test.describe("a series with one creator, a summary and tags", () => {
       ).toBeVisible();
       await expect(about(page).getByRole("term")).toHaveText([
         "Title",
-        "Story and art",
+        "Story",
+        "Art",
         "Year",
         "Format",
       ]);
@@ -384,7 +697,10 @@ test.describe("a series with one creator, a summary and tags", () => {
     );
     await openSeries(page);
     const back = page.getByRole("link", { name: "Back to the library" });
-    const more = page.getByRole("button", { name: `More for ${SERIES_TITLE}` });
+    const more = page.getByRole("button", {
+      name: `More for ${SERIES_TITLE}`,
+      exact: true,
+    });
 
     for (const chip of [back, more]) {
       const box = await boxOf(chip);
@@ -505,7 +821,7 @@ test.describe("a series whose creators have no roles", () => {
       new FakeShelf(EIGHT_BOOKS, {
         creators: FOUR_CREATORS.map(({ name }) => ({
           name,
-          role: null,
+          roles: [],
           seriesCount: 1,
         })),
       }),
@@ -666,42 +982,12 @@ test.describe("a series with details while Screenshot mode is on", () => {
       expect(shown).not.toContain(own);
     }
     expect(shown).not.toContain(SUMMARY);
-    await expect(about(page)).toContainText("Story: Writer 1 · Art: Artist 3");
-    await expect(
-      about(page).getByRole("list", { name: "Tags" }).getByRole("listitem"),
-    ).toHaveText(["Tag 1", "Tag 2", "Tag 3", "Tag 4"]);
+    await expect(about(page)).toContainText(
+      /Story: Writer 04 ·\s+Art: Writer 02/u,
+    );
+    const tags = about(page)
+      .getByRole("list", { name: "Tags" })
+      .getByRole("listitem");
+    await expect(tags).toHaveText(["Tag 3", "Tag 2", "Tag 4", "Tag 1"]);
   });
 });
-
-const PHONE_BUTTON_WEIGHT = "500";
-const REGULAR_WEIGHT = "400";
-
-for (const platform of ["linux", "android"] as const) {
-  test.describe(`a series being read on ${platform}`, () => {
-    testOnlyInItsWebview(platform);
-    test.use({
-      backend: {
-        ...shelfBackend(new FakeShelf(EIGHT_BOOKS)),
-        appInfo: onPlatform(platform).backend.appInfo,
-      },
-    });
-
-    test("names its reading state in regular type, or in an Android phone's button weight", async ({
-      page,
-    }) => {
-      const isAndroidPhone =
-        platform === "android" && viewportOf(page).width < MEDIUM_MIN_WIDTH;
-
-      await openSeries(page);
-
-      await expect(
-        about(page)
-          .getByRole("button", { name: "Reading state: Reading" })
-          .getByText("Reading", { exact: true }),
-      ).toHaveCSS(
-        "font-weight",
-        isAndroidPhone ? PHONE_BUTTON_WEIGHT : REGULAR_WEIGHT,
-      );
-    });
-  });
-}

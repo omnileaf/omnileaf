@@ -1,5 +1,6 @@
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
-import { afterEach, expect, test } from "vitest";
+import { flushSync } from "svelte";
+import { afterEach, beforeEach, expect, test } from "vitest";
 import { type Locator, page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-svelte";
 
@@ -13,20 +14,27 @@ import {
   type Platform,
   type LibraryFolder,
   type RescanOutcome,
-  type ScanProgress,
 } from "#lib/ipc/bindings.ts";
 import { Notices } from "#lib/notices/notices.ts";
 import { followCorePlatform } from "#lib/page/platform.ts";
+import { swipeAcross } from "../../../tests/components/row-swipe-finger";
 import Toasts from "#lib/notices/Toasts.svelte";
 
 import { clearToasts } from "../../../tests/components/clear-toasts";
+import { FakeScanSource } from "../../../tests/components/fake-scan-source";
+import {
+  forgetStandIns,
+  keepStandIns,
+} from "../../../tests/components/kept-stand-ins";
 import { resolvedColour } from "../../../tests/components/resolved-colour";
 
 import type { AddFolder } from "./add-folder";
+import { FolderRemovals } from "./folder-removals.ts";
 import type { HomeCommands } from "./home-folder-change.svelte";
-import LibraryFolderSettings from "./LibraryFolderSettings.svelte";
+import LibraryFolderSettingsHarness from "./LibraryFolderSettingsHarness.svelte";
 import type { RescanFolder } from "./rescan-folder";
 import type { RemoveFolderBooks } from "./rescans.svelte";
+import type { ScanReport } from "#lib/ipc/fake-folder-scans.ts";
 
 const ANDROID_TABLET_WIDTH = 800;
 
@@ -36,6 +44,7 @@ type FolderId = Parameters<RemoveFolder>[0];
 
 type WireFolder = Omit<LibraryFolder, "id"> & { readonly id: string };
 
+const ANDROID_TABLET = { width: 820, height: 1180 } as const;
 const HOME: WireFolder = {
   id: "1",
   kind: "home",
@@ -124,9 +133,26 @@ const FOUND_CHOICE: HomeChoice = {
   library: { series: FOUND_SERIES, books: FOUND_BOOKS, lastBackupAtMs: null },
 };
 
+const scanSource = new FakeScanSource();
+
+beforeEach(() => {
+  scanSource.clear();
+  keepStandIns({
+    folders: [
+      { name: "Sample Comics", number: 3 },
+      { name: "media", number: 1 },
+      { name: "Sample Library", number: 4 },
+      { name: "Omnileaf", number: 2 },
+      { name: "data", number: 5 },
+      { name: "Sample Manga", number: 6 },
+    ],
+  });
+});
+
 function rescanning(outcome: RescanOutcome): RescanFolder {
-  return (id) =>
-    Promise.resolve({ status: "ok", data: { id, name: "", outcome } });
+  return scanSource.rescanning((id) =>
+    Promise.resolve({ id, name: "", outcome }),
+  );
 }
 
 const NOTHING_CHANGED = rescanning({ kind: "rescanned", ...NO_CHANGES });
@@ -135,20 +161,21 @@ const BOOKS_REMOVED: RemoveFolderBooks = () =>
   Promise.resolve({ status: "ok", data: { kind: "removed", books: 3 } });
 
 class PendingRescan {
-  report: (progress: ScanProgress) => void = () => undefined;
+  report: ScanReport = () => Promise.resolve();
   finish: (outcome: RescanOutcome) => void = () => undefined;
 
-  readonly rescanFolder: RescanFolder = (id, onProgress) => {
-    this.report = onProgress;
+  readonly rescanFolder: RescanFolder = scanSource.rescanning((id, report) => {
+    this.report = report;
     return new Promise((resolve) => {
       this.finish = (outcome) => {
-        resolve({ status: "ok", data: { id, name: "", outcome } });
+        resolve({ id, name: "", outcome });
       };
     });
-  };
+  });
 }
 
 afterEach(async () => {
+  forgetStandIns();
   delete document.documentElement.dataset.platform;
   delete document.documentElement.dataset.theme;
   await clearToasts();
@@ -156,8 +183,17 @@ afterEach(async () => {
   clearMocks();
 });
 
-function serveFolders(folders: readonly WireFolder[]): void {
+function serveFolders(
+  folders: readonly WireFolder[],
+  showFolder?: (id: unknown) => unknown,
+): void {
   mockIPC((command, payload) => {
+    if (
+      command === "show_library_folder_in_file_manager" &&
+      showFolder !== undefined
+    ) {
+      return showFolder(Reflect.get(payload ?? {}, "id"));
+    }
     if (command !== "library_folders") {
       throw new Error(`the test serves no command \`${command}\``);
     }
@@ -207,6 +243,7 @@ async function renderSettings({
   removeFolderBooks = BOOKS_REMOVED,
   homeCommands = new HomeCommandsAsked().commands,
   platform = "linux",
+  removals = new FolderRemovals(),
 }: {
   addFolder?: AddFolder;
   removeFolder?: RemoveFolder;
@@ -215,15 +252,18 @@ async function renderSettings({
   removeFolderBooks?: RemoveFolderBooks;
   homeCommands?: HomeCommands;
   platform?: Platform;
+  removals?: FolderRemovals;
 } = {}) {
   const notices = new Notices();
-  const screen = await render(LibraryFolderSettings, {
+  const screen = await render(LibraryFolderSettingsHarness, {
+    removals,
     listFolders: commands.libraryFolders,
     removeFolder,
     countFolderBooks,
     addFolder,
     rescanFolder,
     removeFolderBooks,
+    folderScans: scanSource,
     homeCommands,
     notices,
     usesStandIns: false,
@@ -231,6 +271,7 @@ async function renderSettings({
   });
   await render(Toasts, { notices, platform: "linux", theme: "light" });
   return {
+    screen,
     notices,
     toasts: page.getByRole("region", { name: "Notifications F6" }),
     home: screen.getByRole("region", { name: "Home folder" }),
@@ -251,6 +292,131 @@ test("shows the home folder apart from the linked folders", async () => {
   await expect
     .element(folders.getByRole("listitem"))
     .toHaveTextContent("Sample Comics /media/Sample Comics");
+});
+
+test("masks loaded folders while a new folder listing is still pending", async () => {
+  const listing = { folders: [HOME, COMICS], next: null };
+  const pending = Promise.withResolvers<typeof listing>();
+  let isFirst = true;
+  mockIPC((command) => {
+    if (command !== "library_folders") {
+      throw new Error(`the test serves no command \`${command}\``);
+    }
+    if (isFirst) {
+      isFirst = false;
+      return listing;
+    }
+    return pending.promise;
+  });
+  const { screen, folders } = await renderSettings();
+  await expect
+    .element(folders.getByText(COMICS.name, { exact: true }))
+    .toBeVisible();
+
+  await screen.rerender({ usesStandIns: true });
+
+  expect(folders.getByText(COMICS.name, { exact: true }).query()).toBeNull();
+  expect(
+    folders.getByText(COMICS.location, { exact: true }).query(),
+  ).toBeNull();
+  await expect
+    .element(folders.getByText("Folder 03", { exact: true }))
+    .toBeVisible();
+  pending.resolve(listing);
+});
+
+test("masks the path in the confirmation for a found home folder", async () => {
+  serveFolders([HOME, COMICS]);
+  const asked = new HomeCommandsAsked(FOUND_CHOICE);
+  const { screen, home, dialog } = await renderSettings({
+    homeCommands: asked.commands,
+  });
+  await home.getByRole("button", { name: "Change", exact: true }).click();
+  await expect.element(dialog.getByText(CHOSEN_HOME)).toBeVisible();
+
+  await screen.rerender({ usesStandIns: true });
+
+  expect(dialog.getByText(CHOSEN_HOME).query()).toBeNull();
+  await expect.element(dialog.getByText("/Folder 01/Folder 04")).toBeVisible();
+  await dialog.getByRole("button", { name: "Use this library" }).click();
+  expect(asked.uses).toBe(1);
+});
+
+test("masks a remove-books dialog and a notice from a removal already in progress", async () => {
+  serveFolders([HOME, COMICS]);
+  const pending =
+    Promise.withResolvers<Awaited<ReturnType<RemoveFolderBooks>>>();
+  const { screen, folders, dialog, toasts } = await renderSettings({
+    rescanFolder: FOUND_EMPTY,
+    removeFolderBooks: () => pending.promise,
+  });
+  await folders.getByRole("button", { name: "Rescan Sample Comics" }).click();
+  await folders.getByRole("button", { name: "Remove its books" }).click();
+  await expect
+    .element(dialog.getByText(COMICS.location, { exact: false }))
+    .toBeVisible();
+
+  await screen.rerender({ usesStandIns: true });
+
+  expect(
+    dialog.getByText(COMICS.location, { exact: false }).query(),
+  ).toBeNull();
+  await dialog.getByRole("button", { name: "Remove 342 books" }).click();
+  pending.resolve({ status: "ok", data: { kind: "removed", books: 3 } });
+  await expect
+    .element(toasts.getByText("Removed 3 books of Folder 03", { exact: true }))
+    .toBeVisible();
+});
+
+test("masks a rescan already in progress and its report", async () => {
+  serveFolders([HOME, COMICS]);
+  const pending = new PendingRescan();
+  const { screen, folders } = await renderSettings({
+    rescanFolder: pending.rescanFolder,
+  });
+  await folders.getByRole("button", { name: "Rescan Sample Comics" }).click();
+  await pending.report({ stage: "reading", scanned: 3, total: 7 });
+  await expect
+    .element(rescanReport(folders))
+    .toHaveTextContent("Checking Sample Comics for changes");
+
+  await screen.rerender({ usesStandIns: true });
+
+  expect(folders.getByText(/Checking Sample Comics/).query()).toBeNull();
+  await expect
+    .element(
+      folders.getByText("Checking Folder 03 for changes", { exact: true }),
+    )
+    .toBeVisible();
+  pending.finish({ kind: "rescanned", ...NO_CHANGES });
+  await expect
+    .element(folders.getByText(/^Folder 03 is up to date/))
+    .toBeVisible();
+});
+
+test("masks an unlink failure that arrives after the mode is enabled", async () => {
+  serveFolders([HOME, COMICS]);
+  const asked = Promise.withResolvers<FolderId>();
+  const pending = Promise.withResolvers<Awaited<ReturnType<RemoveFolder>>>();
+  const { screen, folders, toasts } = await renderSettings({
+    removeFolder: (id) => {
+      asked.resolve(id);
+      return pending.promise;
+    },
+  });
+  await folders.getByRole("button", { name: "Remove Sample Comics" }).click();
+
+  await screen.rerender({ usesStandIns: true });
+  await toasts.getByRole("button", { name: "Dismiss", exact: true }).click();
+  expect(await asked.promise).toBe(COMICS.id);
+  pending.resolve({
+    status: "error",
+    error: { code: "internal", message: "Unlink failed" },
+  });
+
+  await expect
+    .element(folders.getByRole("alert").getByText(/^Couldn’t remove Folder 03/))
+    .toBeVisible();
 });
 
 test("says on iOS that the library stays inside the app, and where Files shows it", async () => {
@@ -290,20 +456,17 @@ test("lists a folder once it is added", async () => {
   const library = [HOME];
   serveFolders(library);
   const { folders } = await renderSettings({
-    addFolder: () => {
+    addFolder: scanSource.adding(() => {
       library.push(COMICS);
       return Promise.resolve({
-        status: "ok",
-        data: {
-          name: COMICS.name,
-          series: 3,
-          books: 7,
-          unreadableBooks: 0,
-          unsupportedBooks: 0,
-          unreadableFolders: 0,
-        },
+        name: COMICS.name,
+        series: 3,
+        books: 7,
+        unreadableBooks: 0,
+        unsupportedBooks: 0,
+        unreadableFolders: 0,
       });
-    },
+    }),
   });
 
   await folders.getByRole("button", { name: "Add a folder" }).click();
@@ -317,13 +480,10 @@ test("lists a folder that was saved before its scan failed", async () => {
   const library = [HOME];
   serveFolders(library);
   const { folders } = await renderSettings({
-    addFolder: () => {
+    addFolder: scanSource.adding(() => {
       library.push(COMICS);
-      return Promise.resolve({
-        status: "error",
-        error: { code: "internal", message: "the scan stopped" },
-      });
-    },
+      return Promise.resolve("internal");
+    }),
   });
 
   await folders.getByRole("button", { name: "Add a folder" }).click();
@@ -334,7 +494,8 @@ test("lists a folder that was saved before its scan failed", async () => {
 });
 
 test("says when the folders couldn't be loaded", async () => {
-  const screen = await render(LibraryFolderSettings, {
+  const screen = await render(LibraryFolderSettingsHarness, {
+    removals: new FolderRemovals(),
     listFolders: () =>
       Promise.resolve({
         status: "error",
@@ -345,6 +506,7 @@ test("says when the folders couldn't be loaded", async () => {
     addFolder: NOTHING_PICKED,
     rescanFolder: NOTHING_CHANGED,
     removeFolderBooks: BOOKS_REMOVED,
+    folderScans: scanSource,
     homeCommands: new HomeCommandsAsked().commands,
     notices: new Notices(),
     usesStandIns: false,
@@ -352,7 +514,7 @@ test("says when the folders couldn't be loaded", async () => {
   });
 
   await expect
-    .element(screen.getByText("Couldn't load your folders. Try again later."))
+    .element(screen.getByText("Couldn’t load your folders. Try again later."))
     .toBeVisible();
 });
 
@@ -378,6 +540,44 @@ test("titles the home folder's row Home folder rather than its folder on disk", 
   await expect
     .element(home.getByText("app.omnileaf", { exact: true }))
     .not.toBeInTheDocument();
+});
+
+test("names the home folder in the app's own storage App storage on an Android tablet too", async () => {
+  serveFolders([
+    {
+      id: "1",
+      kind: "home",
+      name: "app.omnileaf",
+      location: "/data/user/0/app.omnileaf",
+      isAvailable: true,
+    },
+  ]);
+  await page.viewport(ANDROID_TABLET.width, ANDROID_TABLET.height);
+  followCorePlatform("android");
+
+  const { home } = await renderSettings({ platform: "android" });
+
+  await expect.element(home.getByText("App storage")).toBeVisible();
+  expect(home.getByText("/data/user/0/app.omnileaf").elements()).toHaveLength(
+    0,
+  );
+});
+
+test("tints the home folder's drive icon muted, as its path, on an Android phone", async () => {
+  serveFolders([HOME]);
+  await page.viewport(390, 844);
+  document.documentElement.dataset.theme = "light";
+  followCorePlatform("android");
+
+  const { home } = await renderSettings({ platform: "android" });
+  await expect.element(home.getByText("/data/Omnileaf")).toBeVisible();
+  const drive = home.element().querySelector("[data-icon=hard-drive]");
+  const path = home.getByText("/data/Omnileaf").element();
+  if (drive === null) {
+    throw new Error("the home folder drew no drive icon");
+  }
+
+  expect(getComputedStyle(drive).color).toBe(getComputedStyle(path).color);
 });
 
 test("offers Remove on linked folders only", async () => {
@@ -435,7 +635,7 @@ test("removes a folder at once and offers to undo it", async () => {
   await expect
     .element(toasts.getByRole("listitem").filter({ hasText: "removed" }))
     .toHaveTextContent(
-      "Sample Comics removed Its files stay where they are. Undo Ctrl Z",
+      "Sample Comics removed Its books left your library. Its files stay where they are. Undo Ctrl Z",
     );
   await expect.element(dialog).not.toBeInTheDocument();
   expect(removed).toEqual([]);
@@ -546,6 +746,40 @@ test("removes the folder for good once its Undo is gone", async () => {
     .toHaveTextContent("Sample Manga /media/Sample Manga");
 });
 
+test("keeps a folder removed on an earlier visit gone once its removal lands", async () => {
+  const library = [HOME, COMICS];
+  serveFolders(library);
+  const landing = Promise.withResolvers<undefined>();
+  const removeFolder: RemoveFolder = async (id) => {
+    await landing.promise;
+    library.splice(
+      library.findIndex((folder) => folder.id === id),
+      1,
+    );
+    return { status: "ok", data: null };
+  };
+  const removals = new FolderRemovals();
+  const earlier = await renderSettings({ removeFolder, removals });
+  await earlier.folders
+    .getByRole("button", { name: "Remove Sample Comics" })
+    .click();
+  earlier.notices.offerUndo({ title: "A later change", undo: () => undefined });
+  await earlier.screen.unmount();
+  const { folders } = await renderSettings({ removeFolder, removals });
+  const nothingLinked = folders.getByText(
+    "No folders linked. Add one to fill your library.",
+  );
+  await expect.element(nothingLinked).toBeVisible();
+
+  landing.resolve(undefined);
+
+  await expect.poll(() => library).toEqual([HOME]);
+  await expect.poll(() => removals.has(COMICS.id as FolderId)).toBe(false);
+  flushSync();
+  expect(folders.getByText(COMICS.name, { exact: true }).query()).toBeNull();
+  await expect.element(nothingLinked).toBeVisible();
+});
+
 test("brings the folder back and says so when it couldn't be removed", async () => {
   serveFolders([HOME, COMICS]);
   const { folders, notices } = await renderSettings({
@@ -561,7 +795,7 @@ test("brings the folder back and says so when it couldn't be removed", async () 
 
   await expect
     .element(folders.getByRole("alert"))
-    .toHaveTextContent("Couldn't remove Sample Comics. Try again.");
+    .toHaveTextContent("Couldn’t remove Sample Comics. Try again.");
   await expect
     .element(folders.getByText("Sample Comics", { exact: true }))
     .toBeVisible();
@@ -726,43 +960,41 @@ test("reports the books and folders a rescan couldn't read or open yet", async (
   await folders.getByRole("button", { name: "Rescan Sample Comics" }).click();
 
   await expect
-    .element(folders.getByText("Couldn't read 2 folders inside it."))
+    .element(folders.getByText("Couldn’t read 2 folders inside it."))
     .toBeVisible();
   expect(linesOf(rescanReport(folders))).toEqual([
     "Sample Comics is up to date.",
-    "Couldn't read 1 book in it.",
-    "3 files are RAR archives, which this version can't open yet.",
-    "Couldn't read 2 folders inside it.",
+    "Couldn’t read 1 book in it.",
+    "3 files are RAR archives, which this version can’t open yet.",
+    "Couldn’t read 2 folders inside it.",
   ]);
 });
 
 test("names each type of file a rescan skipped", async () => {
   serveFolders([HOME, COMICS]);
   const { folders } = await renderSettings({
-    rescanFolder: (id) =>
+    rescanFolder: scanSource.rescanning((id) =>
       Promise.resolve({
-        status: "ok",
-        data: {
-          id,
-          name: "",
-          outcome: { kind: "rescanned", ...NO_CHANGES, unsupportedBooks: 4 },
-          skippedTypes: [
-            { fileType: "cbr", files: 3, firstLocations: [] },
-            { fileType: "rar", files: 1, firstLocations: [] },
-          ],
-        },
+        id,
+        name: "",
+        outcome: { kind: "rescanned", ...NO_CHANGES, unsupportedBooks: 4 },
+        skippedTypes: [
+          { fileType: "cbr", files: 3, firstLocations: [] },
+          { fileType: "rar", files: 1, firstLocations: [] },
+        ],
       }),
+    ),
   });
 
   await folders.getByRole("button", { name: "Rescan Sample Comics" }).click();
 
   await expect
-    .element(folders.getByText("1 RAR file can't be opened yet."))
+    .element(folders.getByText("1 RAR file can’t be opened yet."))
     .toBeVisible();
   expect(linesOf(rescanReport(folders))).toEqual([
     "Sample Comics is up to date.",
-    "3 CBR files can't be opened yet.",
-    "1 RAR file can't be opened yet.",
+    "3 CBR files can’t be opened yet.",
+    "1 RAR file can’t be opened yet.",
   ]);
 });
 
@@ -774,7 +1006,7 @@ test("shows how far a rescan has got", async () => {
   });
   await folders.getByRole("button", { name: "Rescan Sample Comics" }).click();
 
-  pending.report({ stage: "reading", scanned: 3, total: 7 });
+  void pending.report({ stage: "reading", scanned: 3, total: 7 });
 
   await expect
     .element(rescanReport(folders))
@@ -797,7 +1029,7 @@ test("keeps a rescan's report when word of it arrives after it finished", async 
     .element(rescanReport(folders))
     .toHaveTextContent("Sample Comics is up to date.");
 
-  pending.report({ stage: "reading", scanned: 2, total: 2 });
+  void pending.report({ stage: "reading", scanned: 2, total: 2 });
 
   await expect
     .element(rescanReport(folders))
@@ -835,7 +1067,7 @@ test("keeps the books of a folder the rescan couldn't reach", async () => {
   await expect
     .element(rescanReport(folders))
     .toHaveTextContent(
-      "Sample Comics isn't available. Its books stay in your library until it's back.",
+      "Sample Comics isn’t available. Its books stay in your library until it’s back.",
     );
 });
 
@@ -848,7 +1080,7 @@ function emptyingComics(): {
     library,
     rescanFolder: (id) => {
       library.splice(1, 1, { ...COMICS, isAvailable: false });
-      return FOUND_EMPTY(id, () => undefined);
+      return FOUND_EMPTY(id);
     },
   };
 }
@@ -871,7 +1103,7 @@ test("marks a folder the rescan found empty as having no books, not as unavailab
   await folders.getByRole("button", { name: "Rescan Sample Comics" }).click();
 
   await expect
-    .element(comicsRow(folders).getByText("No books found"))
+    .element(comicsRow(folders).getByText(/^Looks empty\b/))
     .toBeVisible();
   await expect
     .element(comicsRow(folders).getByText("Not available"))
@@ -893,7 +1125,7 @@ test("warns under its row that a folder the rescan found empty looks empty", asy
   await expect
     .element(
       warning.getByText(
-        "Its books stay in your library in case its drive isn't connected. If you emptied it, remove them.",
+        "Its books stay in your library in case its drive isn’t connected. If you emptied it, remove them.",
       ),
     )
     .toBeVisible();
@@ -903,6 +1135,120 @@ test("warns under its row that a folder the rescan found empty looks empty", asy
   await expect
     .element(warning.getByRole("button", { name: "Remove its books" }))
     .toBeVisible();
+});
+
+function blurWhatHasFocus(): void {
+  if (document.activeElement instanceof HTMLElement) {
+    document.activeElement.blur();
+  }
+}
+
+test("shows a folder that looks empty in the file manager and keeps focus on its button", async () => {
+  const shown: unknown[] = [];
+  serveFolders([HOME, COMICS], (id) => {
+    shown.push(id);
+    blurWhatHasFocus();
+    return null;
+  });
+  const { folders, toasts } = await renderSettings({
+    rescanFolder: FOUND_EMPTY,
+  });
+  await folders.getByRole("button", { name: "Rescan Sample Comics" }).click();
+  const show = folders.getByRole("button", {
+    name: "Show in folder, Sample Comics",
+  });
+
+  await show.click();
+
+  await expect.poll(() => shown).toEqual([COMICS.id]);
+  await expect.element(show).toHaveFocus();
+  expect(toasts.getByRole("status").elements()).toEqual([]);
+});
+
+test("says a folder that looks empty could not be opened, and keeps its card", async () => {
+  serveFolders([HOME, COMICS], () => {
+    blurWhatHasFocus();
+    // eslint-disable-next-line @typescript-eslint/only-throw-error -- a failed command rejects with its plain error object, which is what the bindings read
+    throw { code: "fileManagerUnavailable", message: "no such folder" };
+  });
+  const { folders, toasts } = await renderSettings({
+    rescanFolder: FOUND_EMPTY,
+  });
+  await folders.getByRole("button", { name: "Rescan Sample Comics" }).click();
+  const show = folders.getByRole("button", {
+    name: "Show in folder, Sample Comics",
+  });
+
+  await show.click();
+
+  await expect
+    .element(
+      toasts.getByText(
+        "Couldn’t open Sample Comics. It may have moved, or its drive isn’t connected.",
+      ),
+    )
+    .toBeVisible();
+  await expect
+    .element(
+      folders.getByRole("heading", { name: "Sample Comics looks empty" }),
+    )
+    .toBeVisible();
+  await expect.element(show).toHaveFocus();
+});
+
+test("opens a folder that looks empty once while an open is in progress, and offers it again after a failure", async () => {
+  const opening = Promise.withResolvers<null>();
+  let opens = 0;
+  serveFolders([HOME, COMICS], () => {
+    opens += 1;
+    return opening.promise;
+  });
+  const { folders, toasts } = await renderSettings({
+    rescanFolder: FOUND_EMPTY,
+  });
+  await folders.getByRole("button", { name: "Rescan Sample Comics" }).click();
+  const show = folders.getByRole("button", {
+    name: "Show in folder, Sample Comics",
+  });
+  await expect.element(show).toBeEnabled();
+
+  const button = show.element();
+  if (!(button instanceof HTMLButtonElement)) {
+    throw new Error("Show the folder is not a button");
+  }
+  button.click();
+  button.click();
+
+  await expect.element(show).toBeDisabled();
+  expect(opens).toBe(1);
+  opening.reject({ code: "fileManagerUnavailable", message: "no such folder" });
+  await expect
+    .element(toasts.getByText("Couldn’t open Sample Comics", { exact: false }))
+    .toBeVisible();
+  await expect.element(show).toBeEnabled();
+  expect(opens).toBe(1);
+});
+
+test("offers only Show the folder on an Android phone's card for a folder that looks empty", async () => {
+  serveFolders([HOME, COMICS], () => null);
+  await page.viewport(390, 844);
+  followCorePlatform("android");
+  const { screen } = await renderSettings({
+    rescanFolder: FOUND_EMPTY,
+    platform: "android",
+  });
+  await screen.getByRole("button", { name: "Rescan Sample Comics" }).click();
+
+  const card = screen.getByRole("status", {
+    name: "Sample Comics looks empty",
+  });
+
+  await expect
+    .element(
+      card.getByRole("button", { name: "Show the folder, Sample Comics" }),
+    )
+    .toBeVisible();
+  expect(card.getByRole("button").elements()).toHaveLength(1);
 });
 
 test("leaves a folder found empty out of the rescan report, since its warning says it", async () => {
@@ -929,10 +1275,7 @@ test("keeps the warning of a folder found empty while another folder is rescanne
   ];
   const { folders } = await renderSettings({
     rescanFolder: (id) =>
-      rescanning(rescans.shift() ?? { kind: "foundEmpty" })(
-        id,
-        () => undefined,
-      ),
+      rescanning(rescans.shift() ?? { kind: "foundEmpty" })(id),
   });
   await folders.getByRole("button", { name: "Rescan Sample Comics" }).click();
   await expect
@@ -957,10 +1300,7 @@ test("rescans a folder found empty from its warning", async () => {
   ];
   const { folders } = await renderSettings({
     rescanFolder: (id) =>
-      rescanning(rescans.shift() ?? { kind: "foundEmpty" })(
-        id,
-        () => undefined,
-      ),
+      rescanning(rescans.shift() ?? { kind: "foundEmpty" })(id),
   });
   await folders.getByRole("button", { name: "Rescan Sample Comics" }).click();
 
@@ -1055,7 +1395,7 @@ test("drops the question to remove the books once the folder is rescanned while 
       const outcome = rescans.shift();
       return outcome === undefined
         ? new Promise(() => undefined)
-        : rescanning(outcome)(id, () => undefined);
+        : rescanning(outcome)(id);
     },
     countFolderBooks: () =>
       new Promise((resolve) => {
@@ -1165,10 +1505,7 @@ test("rescans a folder whose books stayed because it holds books again", async (
   ];
   const { folders, dialog, toasts } = await renderSettings({
     rescanFolder: (id) =>
-      rescanning(outcomes.shift() ?? { kind: "foundEmpty" })(
-        id,
-        () => undefined,
-      ),
+      rescanning(outcomes.shift() ?? { kind: "foundEmpty" })(id),
     removeFolderBooks: () =>
       Promise.resolve({ status: "ok", data: { kind: "kept" } }),
   });
@@ -1195,7 +1532,7 @@ test("turns the warning into an alert when the books couldn't be removed", async
 
   const alert = comicsRow(folders).getByRole("alert");
   await expect
-    .element(alert.getByRole("heading", { name: "Couldn't remove the books" }))
+    .element(alert.getByRole("heading", { name: "Couldn’t remove the books" }))
     .toBeVisible();
   await expect
     .element(
@@ -1242,7 +1579,7 @@ test("never offers to remove the books of a folder the rescan couldn't reach", a
   await expect
     .element(rescanReport(folders))
     .toHaveTextContent(
-      "Sample Comics isn't available. Its books stay in your library until it's back.",
+      "Sample Comics isn’t available. Its books stay in your library until it’s back.",
     );
   expect(
     folders.getByRole("button", { name: "Remove its books" }).elements(),
@@ -1263,7 +1600,7 @@ test("says when a rescan failed", async () => {
 
   await expect
     .element(rescanReport(folders))
-    .toHaveTextContent("Couldn't rescan Sample Comics. Try again.");
+    .toHaveTextContent("Couldn’t rescan Sample Comics. Try again.");
 });
 
 test("reports a rescan of the home folder under the home folder", async () => {
@@ -1293,7 +1630,7 @@ test("shows a folder as available once a rescan reaches it again", async () => {
   const { folders } = await renderSettings({
     rescanFolder: (id) => {
       library.splice(1, 1, COMICS);
-      return NOTHING_CHANGED(id, () => undefined);
+      return NOTHING_CHANGED(id);
     },
   });
 
@@ -1436,7 +1773,7 @@ test("goes back to Change when the found library is turned down", async () => {
 });
 
 for (const [choice, title] of [
-  [{ kind: "overlapsHome" }, "Couldn't move your library there"],
+  [{ kind: "overlapsHome" }, "Couldn’t move your library there"],
   [{ kind: "foundFromANewerVersion" }, "That library is from a newer Omnileaf"],
 ] as const) {
   test(`warns "${title}" and moves nothing`, async () => {
@@ -1465,7 +1802,7 @@ test("warns and lets Change work again when the move fails", async () => {
   await change.click();
 
   await expect
-    .element(toasts.getByText("Couldn't use that folder"))
+    .element(toasts.getByText("Couldn’t use that folder"))
     .toBeVisible();
   await expect.element(change).not.toHaveAttribute("aria-disabled");
 });
@@ -1482,7 +1819,7 @@ test("warns when the found library can't be used", async () => {
   await dialog.getByRole("button", { name: "Use this library" }).click();
 
   await expect
-    .element(toasts.getByText("Couldn't use that folder"))
+    .element(toasts.getByText("Couldn’t use that folder"))
     .toBeVisible();
 });
 
@@ -1613,23 +1950,6 @@ test("draws a focus outline on the Add a folder row on an iPhone", async () => {
 
 const FULL_SWIPE_SHARE = 0.75;
 const SHORT_SWIPE_PX = -80;
-
-function swipeAcross(target: Element, across: number): void {
-  const box = target.getBoundingClientRect();
-  const at = (moved: number): PointerEventInit => ({
-    pointerType: "touch",
-    pointerId: 7,
-    isPrimary: true,
-    bubbles: true,
-    clientX: box.x + box.width / 2 + moved,
-    clientY: box.y + box.height / 2,
-  });
-  target.dispatchEvent(new PointerEvent("pointerdown", at(0)));
-  for (const moved of [across / 4, across / 2, across]) {
-    target.dispatchEvent(new PointerEvent("pointermove", at(moved)));
-  }
-  target.dispatchEvent(new PointerEvent("pointerup", at(across)));
-}
 
 function isUncovered(control: Locator): boolean {
   const box = control.element().getBoundingClientRect();
@@ -1947,7 +2267,7 @@ test("gives each folder found empty its own named warning on an iPhone", async (
   ).toHaveLength(2);
 });
 
-test("keeps the looks empty warning under its folder's row on an Android phone", async () => {
+test("puts the looks empty warning above the folders on an Android phone", async () => {
   serveFolders([HOME, COMICS]);
   await page.viewport(390, 844);
   followCorePlatform("android");
@@ -1959,12 +2279,13 @@ test("keeps the looks empty warning under its folder's row on an Android phone",
   await folders.getByRole("button", { name: "Rescan Sample Comics" }).click();
 
   await expect
-    .element(
-      comicsRow(folders).getByRole("heading", {
-        name: "Sample Comics looks empty",
-      }),
-    )
+    .element(page.getByRole("heading", { name: "Sample Comics looks empty" }))
     .toBeVisible();
+  expect(
+    comicsRow(folders)
+      .getByRole("heading", { name: "Sample Comics looks empty" })
+      .elements(),
+  ).toHaveLength(0);
 });
 
 test("drops a folder's warning while its removal can still be undone on an iPhone", async () => {
@@ -2010,12 +2331,12 @@ test("turns the iPhone warning into an alert that tries removing the books again
   await dialog.getByRole("button", { name: "Remove 342 books" }).click();
   const alert = page
     .getByRole("alert")
-    .filter({ hasText: "Couldn't remove the books" });
+    .filter({ hasText: "Couldn’t remove the books" });
   await expect
     .element(
       alert.getByRole("heading", {
         level: 3,
-        name: "Couldn't remove the books",
+        name: "Couldn’t remove the books",
       }),
     )
     .toBeVisible();
@@ -2116,4 +2437,127 @@ test("keeps the Android tonal circle tile on the home folder at tablet width", a
   expect(style?.borderRadius).not.toBe("0px");
   expect(style?.backgroundColor).not.toBe("rgba(0, 0, 0, 0)");
   expect(style?.borderTopColor).toBe("rgba(0, 0, 0, 0)");
+});
+
+test("draws the Add a folder row's plus in the muted ink under an ink label on an Android phone", async () => {
+  serveFolders([HOME, COMICS]);
+  await page.viewport(390, 844);
+  document.documentElement.dataset.theme = "light";
+  followCorePlatform("android");
+  const { folders } = await renderSettings({ platform: "android" });
+
+  const add = folders.getByRole("button", { name: "Add a folder" });
+  await expect.element(add).toBeVisible();
+  const plus = add.element().querySelector("[data-icon=plus]");
+
+  expect(getComputedStyle(plus ?? document.body).color).toBe(
+    resolvedColour("--color-muted", "color"),
+  );
+  expect(getComputedStyle(add.element()).color).toBe(
+    resolvedColour("--color-foreground", "color"),
+  );
+});
+
+const NONE_LINKED = "No folders linked. Add one to fill your library.";
+
+test("sets No folders linked in the muted body medium role on an Android phone", async () => {
+  serveFolders([HOME]);
+  await page.viewport(390, 844);
+  document.documentElement.dataset.theme = "light";
+  followCorePlatform("android");
+  const { folders } = await renderSettings({ platform: "android" });
+  const none = folders.getByText(NONE_LINKED);
+  await expect.element(none).toBeVisible();
+
+  const style = getComputedStyle(none.element());
+
+  expect([
+    style.fontSize,
+    style.lineHeight,
+    style.letterSpacing,
+    style.color,
+  ]).toEqual([
+    "14px",
+    "20px",
+    "0.25px",
+    resolvedColour("--color-muted", "color"),
+  ]);
+});
+
+test("keeps No folders linked in the body ink on an iPhone", async () => {
+  serveFolders([HOME]);
+  await page.viewport(390, 844);
+  document.documentElement.dataset.theme = "light";
+  followCorePlatform("ios");
+  const { folders } = await renderSettings({ platform: "ios" });
+  const none = folders.getByText(NONE_LINKED);
+  await expect.element(none).toBeVisible();
+
+  expect(getComputedStyle(none.element()).color).toBe(
+    resolvedColour("--color-foreground", "color"),
+  );
+});
+
+test("gives the removed names and that their files stay lines of their own, with Undo under them, on an Android phone", async () => {
+  const library = [HOME, COMICS, MANGA];
+  serveFolders(library);
+  await page.viewport(390, 844);
+  followCorePlatform("android");
+  const { removeFolder } = removingFrom(library);
+  const { folders, toasts } = await renderSettings({
+    removeFolder,
+    platform: "android",
+  });
+
+  await removeComicsThenManga(folders);
+
+  const shared = toasts.getByRole("listitem").filter({ hasText: "2 removed" });
+  await expect.element(shared).toBeVisible();
+  const names = shared.getByText("Sample Comics and Sample Manga", {
+    exact: true,
+  });
+  const filesStay = shared.getByText("Their files stay where they are.", {
+    exact: true,
+  });
+  const undo = shared.getByRole("button", { name: "Undo" });
+  await expect.element(names).toBeVisible();
+  await expect.element(filesStay).toBeVisible();
+  const namesBox = names.element().getBoundingClientRect();
+  const filesStayBox = filesStay.element().getBoundingClientRect();
+
+  expect(filesStayBox.top).toBeGreaterThanOrEqual(namesBox.bottom);
+  expect(undo.element().getBoundingClientRect().top).toBeGreaterThanOrEqual(
+    filesStayBox.bottom,
+  );
+});
+
+test("keeps a single removal's Undo beside its two lines on an Android phone", async () => {
+  const library = [HOME, COMICS, MANGA];
+  serveFolders(library);
+  await page.viewport(390, 844);
+  followCorePlatform("android");
+  const { removeFolder } = removingFrom(library);
+  const { folders, toasts } = await renderSettings({
+    removeFolder,
+    platform: "android",
+  });
+
+  await folders.getByRole("button", { name: "Remove Sample Comics" }).click();
+
+  const notice = toasts
+    .getByRole("listitem")
+    .filter({ hasText: "Sample Comics removed" });
+  await expect.element(notice).toBeVisible();
+  const filesStay = notice
+    .getByText("Its books left your library. Its files stay where they are.", {
+      exact: true,
+    })
+    .element()
+    .getBoundingClientRect();
+  expect(
+    notice
+      .getByRole("button", { name: "Undo" })
+      .element()
+      .getBoundingClientRect().top,
+  ).toBeLessThan(filesStay.bottom);
 });

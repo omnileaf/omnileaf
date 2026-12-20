@@ -46,6 +46,12 @@ export const PORTED_CODE: readonly PortedCode[] = [
     folder: "src/lib/icons/material-symbols",
   },
   {
+    name: "m3-svelte",
+    version: "7.2.1",
+    licence: "Apache-2.0",
+    folder: "src/lib/components/ui/loading-indicator",
+  },
+  {
     name: "lucide-static",
     version: "1.58.0",
     licence: "ISC",

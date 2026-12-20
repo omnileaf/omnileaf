@@ -8,7 +8,7 @@ use crate::{
         cursor::Position,
         gathering::stages_holding_matches,
         series_connection::note_connections,
-        series_listing::{FilterParams, SeriesFilter},
+        series_listing::{FilterParams, SeriesFilter, TagParams},
         series_page::SeriesSummary,
         stored_id::{stored_id, stored_optional_id},
     },
@@ -30,11 +30,19 @@ pub(crate) struct TitlePlace {
 
 macro_rules! summary_columns {
     () => {
-        "SELECT series.id AS id, series.title, series.title_key, series.book_count, series.added_at_ms,
+        "SELECT series.id AS id, series.local_id AS local_number, series.title, series.title_key, series.book_count,
+            series.volume_count, series.chapter_books, series.added_at_ms,
             series.last_read_at_ms, series.updated_at_ms, series.time_left_key,
             cover.book_id AS cover_book, cover.id AS cover_file, cover.rev AS cover_rev,
             series.unread_count, series.language, series.adult_rated_books - series.marked_adult > 0 AS is_rated_adult,
             series.marked_adult = 1 AS is_marked_adult, "
+    };
+}
+
+/// SQLite plans a statement again whenever a compared parameter or a LIMIT whose value its plan read is bound again or cleared, which every reuse from rusqlite's statement cache does, and a unary plus keeps the value out of the plan.
+macro_rules! unplanned {
+    ($parameter:literal) => {
+        concat!("+", $parameter)
     };
 }
 
@@ -52,7 +60,7 @@ macro_rules! series_at_stage {
             FROM series ",
             $crate::catalog::cover::join_series_cover!(),
             " WHERE series.reading_stage = ",
-            $stage,
+            $crate::catalog::staged_rows::unplanned!($stage),
             $crate::catalog::series_listing::smart_conditions!(),
             $condition
         )
@@ -90,7 +98,8 @@ macro_rules! listing {
                 },
                 " ORDER BY ",
                 $order,
-                " LIMIT :limit"
+                " LIMIT ",
+                $crate::catalog::staged_rows::unplanned!(":limit")
             ),
             next_page_query: concat!(
                 $with,
@@ -119,7 +128,8 @@ macro_rules! listing {
                 $seek,
                 " ORDER BY ",
                 $order,
-                " LIMIT :limit"
+                " LIMIT ",
+                $crate::catalog::staged_rows::unplanned!(":limit")
             ),
             sort_position: $position,
         }
@@ -129,10 +139,12 @@ macro_rules! listing {
 pub(crate) use listing;
 pub(crate) use series_at_stage;
 pub(crate) use summary_columns;
+pub(crate) use unplanned;
 
 pub(crate) struct Read<'c> {
     pub(crate) connection: &'c Connection,
     pub(crate) filter: &'c SeriesFilter,
+    pub(crate) tags: TagParams,
     pub(crate) limit: i64,
     pub(crate) bound: &'c [(&'static str, &'c dyn ToSql)],
 }
@@ -240,7 +252,7 @@ impl<P> Listing<P> {
     ) -> Result<Vec<(SeriesSummary, P)>, Error> {
         let _snapshot = snapshot(read.connection)?;
         let stages = stages_holding_matches(read.connection, read.filter)?;
-        let filter = FilterParams::with_stages(read.filter, stages);
+        let filter = FilterParams::with_stages(read.filter, stages, &read.tags);
         let mut params = filter.named().to_vec();
         params.push((":limit", &read.limit));
         params.extend_from_slice(read.bound);
@@ -258,8 +270,11 @@ impl<P> Listing<P> {
 fn summary(row: &Row<'_>) -> rusqlite::Result<SeriesSummary> {
     Ok(SeriesSummary {
         id: stored_id(row, "id")?,
+        local_number: row.get("local_number")?,
         title: row.get("title")?,
         book_count: row.get("book_count")?,
+        volume_count: row.get("volume_count")?,
+        chapter_count: row.get("chapter_books")?,
         unread_count: row.get("unread_count")?,
         added_at_ms: row.get("added_at_ms")?,
         cover: stored_cover(row)?,
@@ -273,8 +288,19 @@ fn summary(row: &Row<'_>) -> rusqlite::Result<SeriesSummary> {
 
 #[cfg(test)]
 pub(crate) mod plans {
-    const TAG_SUBQUERIES_OF_EACH_STAGE: [u8; 3] = [2, 7, 10];
-    const IN_PROGRESS_BOOK_UP_NEXT_SUBQUERIES: (u8, u8) = (4, 5);
+    use rusqlite::{Connection, StatementStatus, ToSql};
+
+    use crate::{
+        Database,
+        catalog::series_listing::{FilterParams, SeriesFilter, TagParams},
+        letter_case::add_fold_case,
+        scratch::ScratchLibrary,
+    };
+
+    const PAGE_ROWS: i64 = 101;
+
+    const TAG_SUBQUERIES_OF_EACH_STAGE: [u8; 3] = [2, 9, 14];
+    const IN_PROGRESS_BOOK_UP_NEXT_SUBQUERIES: (u8, u8) = (6, 7);
 
     pub(crate) fn merging_each_stage(series_step: &str) -> Vec<String> {
         let [unstarted, in_progress, finished] = [0, 1, 2].map(|stage| {
@@ -297,6 +323,11 @@ pub(crate) mod plans {
             "SEARCH series_tag USING PRIMARY KEY (series_local_id=? AND name=?)".to_owned(),
             format!("LIST SUBQUERY {}", subquery - 1),
             "SCAN json_each VIRTUAL TABLE INDEX 1:".to_owned(),
+            format!("CORRELATED SCALAR SUBQUERY {}", subquery + 2),
+            "SEARCH label_tag USING COVERING INDEX label_tag_by_norm_name (norm_name=?)".to_owned(),
+            format!("LIST SUBQUERY {}", subquery + 1),
+            "SCAN json_each VIRTUAL TABLE INDEX 1:".to_owned(),
+            "SEARCH series_label_tag USING PRIMARY KEY (series_id=? AND tag_id=?)".to_owned(),
         ]
         .into()
     }
@@ -305,8 +336,17 @@ pub(crate) mod plans {
     pub(crate) fn tag_list_steps(subquery: u8) -> Vec<String> {
         [
             format!("LIST SUBQUERY {subquery}"),
+            "COMPOUND QUERY".to_owned(),
+            "LEFT-MOST SUBQUERY".to_owned(),
             "SCAN wanted VIRTUAL TABLE INDEX 1:".to_owned(),
             "SEARCH series_tag USING COVERING INDEX series_tag_by_name (name=?)".to_owned(),
+            "CREATE BLOOM FILTER".to_owned(),
+            "UNION ALL".to_owned(),
+            "SCAN wanted VIRTUAL TABLE INDEX 1:".to_owned(),
+            "SEARCH label_tag USING COVERING INDEX label_tag_by_norm_name (norm_name=?)".to_owned(),
+            "SEARCH series_label_tag USING COVERING INDEX series_label_tag_by_tag (tag_id=?)"
+                .to_owned(),
+            "SEARCH labelled USING COVERING INDEX sqlite_autoindex_series_1 (id=?)".to_owned(),
             "CREATE BLOOM FILTER".to_owned(),
         ]
         .into()
@@ -355,6 +395,57 @@ pub(crate) mod plans {
             .into_iter()
             .chain(["SEARCH cover USING INTEGER PRIMARY KEY (rowid=?) LEFT-JOIN".to_owned()])
             .collect()
+    }
+
+    /// Reads `query` twice through the statement cache, binding each parameter it names from `bound`, and returns how often SQLite planned it again.
+    pub(crate) fn times_planned_again_on_reuse(
+        connection: &Connection,
+        query: &str,
+        bound: &[(&str, &dyn ToSql)],
+    ) -> i32 {
+        for _ in 0..2 {
+            let mut statement = connection.prepare_cached(query).unwrap();
+            for index in 1..=statement.parameter_count() {
+                let name = statement.parameter_name(index).unwrap();
+                let (_, value) = bound.iter().find(|(bound, _)| *bound == name).unwrap();
+                statement.raw_bind_parameter(index, *value).unwrap();
+            }
+            statement.raw_query().next().unwrap();
+        }
+        connection
+            .prepare_cached(query)
+            .unwrap()
+            .get_status(StatementStatus::RePrepare)
+    }
+
+    /// Reads a page `query` twice through the statement cache under `filter`, binding `also` beside the filter, the limit and a cursor, and returns how often SQLite planned it again.
+    pub(crate) fn times_a_page_is_planned_again_on_reuse(
+        connection: &Connection,
+        query: &str,
+        filter: &SeriesFilter,
+        also: &[(&str, &dyn ToSql)],
+    ) -> i32 {
+        let tags = TagParams::read(connection, filter).unwrap();
+        let filter_params = FilterParams::of(filter, &tags);
+        let after_id = [0_u8; 16];
+        let bound: Vec<(&str, &dyn ToSql)> = filter_params
+            .named()
+            .into_iter()
+            .chain([
+                (":limit", &PAGE_ROWS as &dyn ToSql),
+                (":after_key", &0_i64),
+                (":after_id", &after_id),
+            ])
+            .chain(also.iter().copied())
+            .collect();
+        times_planned_again_on_reuse(connection, query, &bound)
+    }
+
+    pub(crate) fn connection_to_an_empty_library(scratch: &ScratchLibrary) -> Connection {
+        drop(Database::open(&scratch.config).unwrap());
+        let connection = Connection::open(&scratch.config.path).unwrap();
+        add_fold_case(&connection).unwrap();
+        connection
     }
 
     pub(crate) fn merging([unstarted, in_progress, finished]: [Vec<String>; 3]) -> Vec<String> {

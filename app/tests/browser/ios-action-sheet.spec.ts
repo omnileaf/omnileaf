@@ -67,7 +67,7 @@ async function openRemove(page: Page): Promise<Locator> {
   await page.waitForTimeout(HELD_MS);
   const picked = list.getByRole("checkbox").first();
   await picked.dispatchEvent("pointerup", touch);
-  await picked.dispatchEvent("click");
+  await picked.dispatchEvent("click", { detail: 1 });
   await tap(
     page
       .getByRole("group", { name: "Selected series" })

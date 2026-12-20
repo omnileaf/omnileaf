@@ -24,16 +24,19 @@ interface Revealed {
 }
 
 export const REVEALED_PX = 112;
+export const ACT_PAST_OPEN_PX = 48;
 
 export interface OpenAction {
   readonly revealPx: () => number;
   readonly actPastOpenPx: number;
+  readonly closedRowClearsItsActions?: boolean;
 }
 
-const FIXED_ACTION: OpenAction = {
-  revealPx: () => REVEALED_PX,
-  actPastOpenPx: 0,
-};
+export function fixedAction(revealPx: number): OpenAction {
+  return { revealPx: () => revealPx, actPastOpenPx: 0 };
+}
+
+const FIXED_ACTION = fixedAction(REVEALED_PX);
 
 function directionOf(row: HTMLElement): Direction {
   return getComputedStyle(row).direction === "rtl" ? "rtl" : "ltr";
@@ -121,23 +124,42 @@ export class RowSwipe {
     return travel === 0 || this.canSwipe(side) ? movedRight : 0;
   }
 
-  released(action: OpenAction = FIXED_ACTION): SwipeOutcome {
+  letGoOutcome(key: string, action: OpenAction = FIXED_ACTION): SwipeOutcome {
+    const press = this.#press;
+    if (press?.key !== key || !this.isDragging) {
+      return { kind: "rest" };
+    }
+    return this.#outcomeOf(press, action);
+  }
+
+  #outcomeOf(press: Press, action: OpenAction): SwipeOutcome {
+    return swipeOutcome(
+      {
+        travel: travelToward(this.#movedRight, press.direction),
+        rowWidth: press.width,
+        openPx: Math.abs(press.base),
+        actPastOpenPx: action.actPastOpenPx,
+        closedActPx:
+          action.closedRowClearsItsActions === true
+            ? action.revealPx() + action.actPastOpenPx
+            : 0,
+      },
+      this.canSwipe,
+    );
+  }
+
+  released(
+    action: OpenAction = FIXED_ACTION,
+    releaseClick: "swallow" | "handledByCaller" = "swallow",
+  ): SwipeOutcome {
     const press = this.#press;
     this.#press = undefined;
     if (press === undefined || !this.isDragging) {
       return { kind: "rest" };
     }
     this.isDragging = false;
-    this.#isClickSwallowed = true;
-    const outcome = swipeOutcome(
-      {
-        travel: travelToward(this.#movedRight, press.direction),
-        rowWidth: press.width,
-        openPx: Math.abs(press.base),
-        actPastOpenPx: action.actPastOpenPx,
-      },
-      this.canSwipe,
-    );
+    this.#isClickSwallowed = releaseClick === "swallow";
+    const outcome = this.#outcomeOf(press, action);
     this.#revealed =
       outcome.kind === "reveal"
         ? {

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { CircleAlert, Palette } from "@lucide/svelte";
+  import { Palette } from "@lucide/svelte";
   import type { ClassValue } from "svelte/elements";
 
   import { Button } from "#lib/components/ui/button/index.ts";
@@ -8,6 +8,7 @@
   import { getNotices } from "#lib/notices/notices.ts";
   import { GROUP_PLATE } from "#lib/page/plates.ts";
   import { m } from "#lib/paraglide/messages.js";
+  import { openSettingsOrWarn } from "#lib/settings/open-settings.ts";
 
   import {
     COLOURS_CHOICES,
@@ -31,19 +32,12 @@
 
   const followsWindows = $derived(colours.choice === "wallpaper");
 
-  function isColoursChoice(value: string): value is ColoursChoice {
-    return COLOURS_CHOICES.some((choice) => choice === value);
-  }
-
-  async function openColourSettings(): Promise<void> {
-    const opened = await commands.openColourSettings();
-    if (opened.status === "error") {
-      notices.show({
-        tone: "warning",
-        icon: CircleAlert,
-        title: m.appearance_windows_colour_settings_failed(),
-      });
-    }
+  function openColourSettings(): Promise<void> {
+    return openSettingsOrWarn(
+      commands.openColourSettings,
+      notices,
+      m.appearance_windows_colour_settings_failed(),
+    );
   }
 </script>
 
@@ -81,16 +75,12 @@
     aria-describedby={hintId}
     value={colours.choice}
     class="shrink-0 inline-setting-control"
-    onchange={({
-      currentTarget,
-    }: Event & { currentTarget: HTMLSelectElement }) => {
-      if (isColoursChoice(currentTarget.value)) {
-        colours.choose(currentTarget.value);
-      }
+    choices={COLOURS_CHOICES.map((choice) => ({
+      value: choice,
+      label: CHOICE_LABELS[choice](),
+    }))}
+    onChoose={(choice: ColoursChoice) => {
+      colours.choose(choice);
     }}
-  >
-    {#each COLOURS_CHOICES as choice (choice)}
-      <option value={choice}>{CHOICE_LABELS[choice]()}</option>
-    {/each}
-  </NativeSelect>
+  />
 </section>

@@ -1,29 +1,15 @@
 import type { Locator, Page } from "@playwright/test";
 
-import type { FakeBackend } from "./fake-backend.ts";
 import { DEFAULT_BACKEND, expect, test } from "./fixtures.ts";
 import {
   BOOK_ID,
   BOOK_SERIES_ID,
-  NOT_STARTED,
   readerBackend,
-  readerBook,
   servePages,
+  tallStripBackend,
 } from "./reader-book.ts";
 
-const TALL_PAGES: FakeBackend = {
-  ...readerBackend(DEFAULT_BACKEND),
-  openBook: () => {
-    const book = readerBook(NOT_STARTED);
-    return {
-      ...book,
-      pages: book.pages.map((page) => ({
-        ...page,
-        size: { width: 800, height: 2400 },
-      })),
-    };
-  },
-};
+const TALL_PAGES = tallStripBackend(DEFAULT_BACKEND);
 
 async function openBook(
   page: Page,
@@ -64,7 +50,7 @@ test.describe("Reading settings", () => {
     const endOfBook = page.getByRole("region", { name: "End of a book" });
     const skip = endOfBook.getByRole("switch", { name: "Skip Up next" });
     await expect(skip).toHaveAccessibleDescription(
-      "Go straight to the next book; Up next doesn’t show. Also on Up next.",
+      "Go straight to the next book.",
     );
 
     await skip.click();
@@ -107,7 +93,7 @@ test.describe("a book of tall pages", () => {
     ).toHaveText("Automatic (long strip)");
   });
 
-  test("pages through it once Choose the reading mode for each series is off", async ({
+  test("pages through it once Pick paged or long strip for each series is off", async ({
     page,
   }) => {
     await openBook(page, {
@@ -127,7 +113,7 @@ test.describe("Settings > Reader", () => {
   }) => {
     await page.goto("/settings/reading");
     await page
-      .getByRole("combobox", { name: "Reading mode for new series" })
+      .getByRole("combobox", { name: "Reading mode", exact: true })
       .selectOption({ label: "Long strip" });
 
     await servePages(page);
@@ -149,22 +135,18 @@ test.describe("Settings > Reader", () => {
       page
         .getByRole("region", { name: "End of a book" })
         .getByRole("switch", { name: "Skip Up next" }),
-    ).toHaveAccessibleDescription(
-      "Go straight to the next book; Up next doesn’t show. Also on Up next.",
-    );
+    ).toHaveAccessibleDescription("Go straight to the next book.");
   });
 
-  test("offers Choose the reading mode for each series among the smart features", async ({
+  test("offers Pick paged or long strip for each series among the smart features", async ({
     page,
   }) => {
     await page.goto("/settings/reading");
 
     await expect(
       page.getByRole("region", { name: "Smart features" }).getByRole("switch", {
-        name: "Choose the reading mode for each series",
+        name: "Pick paged or long strip for each series",
       }),
-    ).toHaveAccessibleDescription(
-      "Reads a series’ details and its pages to pick paged or long strip.",
-    );
+    ).toHaveAccessibleDescription("From its details and pages.");
   });
 });

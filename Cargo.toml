@@ -13,6 +13,7 @@ publish = false
 
 [workspace.dependencies]
 anyhow = "1.0.104"
+argon2 = { version = "0.5.3", default-features = false, features = ["zeroize"] }
 axum = { version = "0.8.9", default-features = false, features = ["http1", "json", "tokio"] }
 base64 = { version = "0.23.1", default-features = false, features = ["alloc"] }
 blake3 = { version = "1.8.7", default-features = false, features = ["pure"] }
@@ -21,7 +22,7 @@ clap = { version = "4.6.7", features = ["derive"] }
 libc = "0.2.189"
 local-ip-address = "0.6.13"
 maud = { version = "0.27.0", default-features = false }
-notify = "8.2.0"
+notify = "9.0.0"
 dispatch2 = { version = "0.3.1", default-features = false, features = ["std"] }
 objc2-app-kit = { version = "0.3.2", default-features = false, features = ["std", "NSAccessibility", "NSWorkspace"] }
 objc2-ui-kit = { version = "0.3.2", default-features = false, features = ["std", "UIAccessibility"] }
@@ -32,15 +33,17 @@ getrandom = { version = "0.4.3", features = ["std"] }
 gtk = "0.18.2"
 hmac = "0.13.0"
 icu_casemap = "=2.4.0"
-icu_collator = "=2.4.0"
+icu_collator = "=2.4.1"
 icu_locale_core = { version = "=2.4.0", features = ["alloc"] }
 icu_provider = { version = "=2.4.0", default-features = false }
 image-webp = "0.2.4"
 imagesize = { version = "0.15.0", default-features = false, features = ["bmp", "gif", "heif", "jpeg", "jxl", "png", "webp"] }
+jni = { version = "0.21.1", default-features = false }
 jpeg-decoder = { version = "0.3.2", default-features = false, features = ["rayon"] }
 jpeg-encoder = { version = "0.7.1", default-features = false, features = ["std"] }
 jxl-oxide = { version = "0.12.6", default-features = false }
 omnileaf-admin = { path = "crates/omnileaf-admin" }
+omnileaf-backup-job = { path = "crates/omnileaf-backup-job" }
 omnileaf-cache = { path = "crates/omnileaf-cache" }
 omnileaf-db = { path = "crates/omnileaf-db" }
 omnileaf-edge-swipe = { path = "crates/omnileaf-edge-swipe" }
@@ -61,13 +64,16 @@ png = "0.18.1"
 proptest = "1.11.0"
 quick-xml = "0.42.0"
 reqwest = { version = "0.13.5", default-features = false, features = ["rustls-no-provider", "json", "http2"] }
-rusqlite = { version = "0.41.1", default-features = false, features = ["bundled", "cache", "fallible_uint", "functions", "hooks"] }
+ring = { version = "0.17.14", default-features = false }
+rusqlite = { version = "0.43.0", default-features = false, features = ["bundled", "cache", "fallible_uint", "functions", "hooks"] }
 rustix = { version = "1.1.5", features = ["fs"] }
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+semver = "1.0.28"
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.151"
+tempfile = "3.27.0"
 sha2 = "0.11.1"
-sevenz-rust2 = { version = "0.24.0", default-features = false }
+sevenz-rust2 = { version = "0.27.0", default-features = false }
 specta = { version = "=2.0.0-rc.25", features = ["derive"] }
 specta-typescript = "=0.0.12"
 tauri = "2.12.0"
@@ -82,16 +88,18 @@ tauri-specta = { version = "=2.0.0-rc.25", features = ["derive", "typescript"] }
 thiserror = "2.0.21"
 tokio = { version = "1.53.1", default-features = false }
 tower = { version = "0.5.3", default-features = false, features = ["util"] }
-trash = { version = "5.3.0", default-features = false, features = ["chrono", "coinit_apartmentthreaded", "freedesktop"] }
+trash = { version = "5.4.0", default-features = false, features = ["jiff", "coinit_apartmentthreaded", "freedesktop"] }
 tracing = "0.1.44"
 tracing-subscriber = "0.3.23"
 unicode-normalization = "0.1.26"
 uuid = { version = "1.26.1", default-features = false, features = ["v8"] }
 webpki-roots = "1.0.11"
 webkit2gtk = { version = "2.0.2", features = ["v2_34"] }
-windows-sys = { version = "0.61.2", features = ["Win32_Foundation", "Win32_Graphics_Dwm", "Win32_NetworkManagement_WNet", "Win32_Security", "Win32_Storage_FileSystem", "Win32_System_IO", "Win32_System_Ioctl", "Win32_System_Power", "Win32_System_Registry", "Win32_UI_WindowsAndMessaging"] }
+windows-sys = { version = "0.101.0", features = ["Win32_Foundation", "Win32_Graphics_Dwm", "Win32_NetworkManagement_WNet", "Win32_Security", "Win32_Storage_FileSystem", "Win32_System_IO", "Win32_System_Ioctl", "Win32_System_Power", "Win32_System_Registry", "Win32_UI_WindowsAndMessaging"] }
 zbus = { version = "5.19.0", default-features = false, features = ["tokio"] }
+zeroize = { version = "1.9.1", default-features = false, features = ["alloc"] }
 zip = { version = "9.0.4", default-features = false, features = ["deflate-flate2"] }
+zstd = { version = "0.13.6", default-features = false }
 
 [workspace.lints.rust]
 unsafe_code = "forbid"
@@ -115,6 +123,8 @@ unimplemented = "warn"
 unwrap_used = "warn"
 
 [profile.dev.package]
+argon2.opt-level = 3
+blake2.opt-level = 3
 crc32fast.opt-level = 3
 fast_image_resize.opt-level = 3
 fdeflate.opt-level = 3
@@ -125,6 +135,9 @@ miniz_oxide.opt-level = 3
 omnileaf-imaging.opt-level = 3
 png.opt-level = 3
 
-# Lets the Android activity turn off Tauri's always-on back callback, so Android 16 plays its back-to-home preview; drop once a Tauri release includes https://github.com/omnileaf/tauri/commit/03c1073c191ac0dbfb99b8f5831bfb493a7e4176
+# Tauri enables its Android back callback only while the webview can go back, so Android 16 plays its back-to-home preview; drop once a Tauri release includes https://github.com/tauri-apps/tauri/pull/16548
 [patch.crates-io]
-tauri = { git = "https://github.com/omnileaf/tauri", rev = "162277dcecf51ea24345a8a6b344a93215e0b732" }
+tauri = { git = "https://github.com/tauri-apps/tauri", rev = "3375654358f8168c691650118a6846e1948ab62c" }
+tauri-build = { git = "https://github.com/tauri-apps/tauri", rev = "3375654358f8168c691650118a6846e1948ab62c" }
+tauri-plugin = { git = "https://github.com/tauri-apps/tauri", rev = "3375654358f8168c691650118a6846e1948ab62c" }
+tauri-utils = { git = "https://github.com/tauri-apps/tauri", rev = "3375654358f8168c691650118a6846e1948ab62c" }

@@ -9,6 +9,7 @@
 
   import {
     ANDROID_ADD_CHIP,
+    ANDROID_ADD_CHIP_PLUS,
     ANDROID_CHIP_CROSS_SIZE,
     ANDROID_DETAIL_CHIP,
     DETAIL_CHIP,
@@ -35,6 +36,8 @@
     isMacos = false,
     isSheet = false,
     onAdd,
+    onPress,
+    ref = $bindable(),
   }: {
     label: string;
     isGrouped?: boolean;
@@ -42,6 +45,8 @@
     isMacos?: boolean;
     isSheet?: boolean;
     onAdd: (name: string) => void;
+    onPress?: (() => void) | undefined;
+    ref?: HTMLElement | undefined;
   } = $props();
 
   const typing: Snippet<[string]> = typingInput;
@@ -56,6 +61,14 @@
     }
     isTyping = false;
     typed = "";
+  }
+
+  function press(): void {
+    if (onPress === undefined) {
+      isTyping = true;
+    } else {
+      onPress();
+    }
   }
 
   function focusOnShow(field: HTMLInputElement): void {
@@ -100,13 +113,7 @@
     {@render typing(SHEET_ADD_ROW_FIELD)}
   </div>
 {:else if isSheet}
-  <button
-    type="button"
-    class={SHEET_ADD_ROW}
-    onclick={() => {
-      isTyping = true;
-    }}
-  >
+  <button bind:this={ref} type="button" class={SHEET_ADD_ROW} onclick={press}>
     {@render plusColumn()}
     {label}
   </button>
@@ -114,18 +121,23 @@
   {@render typing(isMacos ? MACOS_TYPING_FIELD : TYPING_CHIP)}
 {:else if isMacos}
   <Button
+    bind:ref={
+      () => ref ?? null,
+      (element: HTMLElement | null) => {
+        ref = element ?? undefined;
+      }
+    }
     type="button"
     variant="secondary"
     size="small"
-    onclick={() => {
-      isTyping = true;
-    }}
+    onclick={press}
   >
     <Plus size={MACOS_ICON_SIZE} aria-hidden="true" />
     {label}
   </Button>
 {:else}
   <button
+    bind:this={ref}
     type="button"
     class={cn(
       DETAIL_CHIP,
@@ -134,12 +146,14 @@
       isAndroid && ANDROID_DETAIL_CHIP,
       isAndroid && ANDROID_ADD_CHIP,
     )}
-    onclick={() => {
-      isTyping = true;
-    }}
+    onclick={press}
   >
     {#if isAndroid}
-      <Icon name="plus" size={ANDROID_CHIP_CROSS_SIZE} />
+      <Icon
+        name="plus"
+        size={ANDROID_CHIP_CROSS_SIZE}
+        class={ANDROID_ADD_CHIP_PLUS}
+      />
     {:else}
       <Plus size={ICON_SIZE} aria-hidden="true" />
     {/if}

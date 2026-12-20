@@ -2,6 +2,7 @@ import type { Page } from "@playwright/test";
 
 import type { FakeBackend } from "./fake-backend.ts";
 import {
+  adding,
   boxOf,
   DEFAULT_BACKEND,
   expect,
@@ -10,6 +11,7 @@ import {
   test,
   tokenColour,
 } from "./fixtures.ts";
+import { folderRow, goToStep, openFolderGuide } from "./first-launch-steps.ts";
 
 type WireFolder = Awaited<
   ReturnType<FakeBackend["libraryFolders"]>
@@ -23,7 +25,11 @@ const HOME: WireFolder = {
   isAvailable: true,
 };
 
+const LINK_STEP = 2;
 const LINK_HEADING = "Already have comics or books?";
+const GUIDE_HEADING = "How folders are read";
+const BAR_TITLE_SIZE = "22px";
+const BAR_TITLE_LINE = "28px";
 const HERO_ICON_SIZE = 32;
 const PLAIN_BUTTON_WEIGHT = "500";
 const TRANSPARENT = "rgba(0, 0, 0, 0)";
@@ -65,17 +71,18 @@ test.use({
     ...DEFAULT_BACKEND,
     firstLaunchFinished: () => false,
     libraryFolders: () => ({ folders: [...linked], next: null }),
-    libraryFolderBookCount: (id) => (id === MANGA.id ? 214 : 0),
-    addLibraryFolder: async (onProgress) => {
-      await onProgress.send({
+    libraryFolderVisibleBookCount: (id) => (id === MANGA.id ? 214 : 0),
+    addLibraryFolder: adding(async (report) => {
+      const ended = new Promise<void>((resolve) => {
+        endScan = resolve;
+      });
+      await report({
         stage: "adding",
         name: COMICS.name,
         location: COMICS.location,
       });
-      await onProgress.send({ stage: "finding", found: 38 });
-      await new Promise<void>((resolve) => {
-        endScan = resolve;
-      });
+      await report({ stage: "finding", found: 38 });
+      await ended;
       linked = [...linked, COMICS];
       return {
         name: COMICS.name,
@@ -85,7 +92,7 @@ test.use({
         unsupportedBooks: 0,
         unreadableFolders: 0,
       };
-    },
+    }),
   },
 });
 
@@ -99,9 +106,7 @@ test.afterEach(() => {
 });
 
 async function goToTheLinkStep(page: Page): Promise<void> {
-  await page.goto("/first-launch");
-  await page.getByRole("button", { name: "Get started" }).click();
-  await page.getByRole("button", { name: "Continue" }).click();
+  await goToStep(page, LINK_STEP);
   await expect(
     page.getByRole("heading", { level: 1, name: LINK_HEADING }),
   ).toBeVisible();
@@ -122,7 +127,7 @@ test.describe(
       const hero = page
         .getByRole("heading", { level: 1, name: LINK_HEADING })
         .locator("xpath=preceding-sibling::*[1]");
-      const icon = hero.locator("svg");
+      const icon = hero.locator("svg, [data-icon]");
 
       const box = await icon.boundingBox();
 
@@ -187,13 +192,6 @@ test.describe(
       await expect(page.getByText("Counting… 38 so far")).toBeVisible();
     }
 
-    function folderRow(page: Page, name: string) {
-      return page
-        .getByRole("region", { name: "Folders" })
-        .getByRole("listitem")
-        .filter({ hasText: name });
-    }
-
     test("lists each folder as a three-line item: its name, where it is, then how many books", async ({
       page,
     }) => {
@@ -251,12 +249,21 @@ test.describe(
         .getByRole("region", { name: "Folders" })
         .getByRole("listitem");
 
-      await expect(rows.nth(0)).toHaveCSS("border-bottom-width", "1px");
+      await expect(rows.nth(0)).toHaveCSS("border-bottom-width", "0px");
       await expect(rows.nth(1)).toHaveCSS("border-bottom-width", "0px");
-      await expect(rows.nth(1).locator("xpath=..")).toHaveCSS(
-        "border-top-width",
-        "1px",
-      );
+      expect(
+        await rows
+          .nth(1)
+          .evaluate((row) => [
+            getComputedStyle(row, "::before").top,
+            getComputedStyle(row, "::before").borderTopWidth,
+          ]),
+      ).toEqual(["0px", "1px"]);
+      const container = rows.nth(1).locator("xpath=..");
+      await expect(container).toHaveCSS("border-top-width", "0px");
+      expect(
+        await container.evaluate((list) => getComputedStyle(list).boxShadow),
+      ).toContain("0px 0px 0px 1px inset");
     });
 
     test("wraps a long place onto more lines inside the page", async ({
@@ -300,7 +307,7 @@ test.describe(
       const row = folderRow(page, COMICS.name);
       const indicator = row.locator("[data-slot=spinner]");
 
-      await expect(indicator).toHaveAttribute("width", String(SPINNER_SIZE));
+      await expect(indicator).toHaveCSS("width", `${String(SPINNER_SIZE)}px`);
       await expect(row.getByText(COMICS.location)).toBeVisible();
       await expect(row.getByRole("button", { name: /Remove/ })).toHaveCount(0);
     });
@@ -319,6 +326,87 @@ test.describe(
         );
         await expect(button).toHaveCSS("font-weight", BUTTON_LABEL_WEIGHT);
       }
+    });
+
+    test.describe("the folder guide from the folder step", () => {
+      test("opens How folders are read with the example folder as a tree", async ({
+        page,
+      }) => {
+        await goToTheLinkStep(page);
+
+        await openFolderGuide(page);
+
+        await expect(
+          page.getByRole("list", { name: "An example folder" }),
+        ).toBeVisible();
+        await expect(
+          page.getByRole("heading", { level: 1, name: LINK_HEADING }),
+        ).toHaveCount(0);
+      });
+
+      test("titles the guide in a top bar beside Back, with no step progress", async ({
+        page,
+      }) => {
+        await goToTheLinkStep(page);
+        await openFolderGuide(page);
+        const bar = page.getByRole("main").locator("header");
+
+        const title = bar.getByRole("heading", {
+          level: 1,
+          name: GUIDE_HEADING,
+        });
+
+        await expect(bar.getByRole("button", { name: "Back" })).toBeVisible();
+        await expect(title).toHaveCSS("font-size", BAR_TITLE_SIZE);
+        await expect(title).toHaveCSS("line-height", BAR_TITLE_LINE);
+        await expect(title).toHaveCSS("font-weight", REGULAR_WEIGHT);
+        await expect(page.getByRole("progressbar")).toHaveCount(0);
+        await expect(page.getByRole("main").locator("footer")).toHaveCount(0);
+      });
+
+      test("Back returns to the folder step with the linked folder still listed", async ({
+        page,
+      }) => {
+        await goToTheLinkStep(page);
+        await openFolderGuide(page);
+
+        await page
+          .getByRole("main")
+          .getByRole("button", { name: "Back", exact: true })
+          .click();
+
+        await expect(
+          page.getByRole("heading", { level: 1, name: LINK_HEADING }),
+        ).toBeFocused();
+        await expect(folderRow(page, MANGA.name)).toBeVisible();
+      });
+
+      test("the system back returns to the folder step, not the one before it", async ({
+        page,
+      }) => {
+        await goToTheLinkStep(page);
+        await openFolderGuide(page);
+
+        await page.goBack();
+
+        await expect(
+          page.getByRole("heading", { level: 1, name: LINK_HEADING }),
+        ).toBeVisible();
+        await expect(folderRow(page, MANGA.name)).toBeVisible();
+      });
+
+      test("keeps a folder being added while the guide is open", async ({
+        page,
+      }) => {
+        await startCounting(page);
+        await openFolderGuide(page);
+
+        await page.goBack();
+
+        await expect(page.getByText("Counting… 38 so far")).toBeVisible();
+        endScan();
+        await expect(folderRow(page, COMICS.name)).toBeVisible();
+      });
     });
   },
 );

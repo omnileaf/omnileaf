@@ -4,9 +4,11 @@
   import { cn } from "#lib/components/cn.ts";
   import type { Platform } from "#lib/ipc/bindings.ts";
   import { WindowWidth } from "#lib/page/breakpoints.ts";
+  import { FoldingBar } from "#lib/page/folding-bar.svelte.ts";
   import PageHeading from "#lib/page/PageHeading.svelte";
   import { hasTopTabBar, isPhone } from "#lib/page/platform.ts";
   import PageToolbar from "#lib/page/PageToolbar.svelte";
+  import { watchHeadingUnderBar } from "#lib/page/title-under-bar.ts";
   import {
     foldingBarLook,
     hasLargeTitle as hasLargeTitleOn,
@@ -25,6 +27,8 @@
     readonly platform: Platform;
     readonly largeTitle?: boolean | undefined;
     readonly stacksCount?: boolean | undefined;
+    readonly foldedCount?: string | undefined;
+    readonly folding?: FoldingBar | undefined;
   }
 
   let {
@@ -37,6 +41,8 @@
     platform,
     largeTitle,
     stacksCount = false,
+    foldedCount,
+    folding = new FoldingBar(),
   }: Props = $props();
 
   const width = new WindowWidth();
@@ -46,35 +52,29 @@
       actions !== undefined,
   );
   let bar = $state<HTMLElement | null>(null);
-  let isTitleUnderBar = $state(false);
   const stacksUnderTitle = $derived(
     stacksCount && platform === "android" && isPhone(platform, width.current),
   );
   const hasTabsAtTop = $derived(hasTopTabBar(platform, width.current));
-  const isTitleFoldedIntoBar = $derived(isTitleUnderBar && !hasTabsAtTop);
+  const isTitleFoldedIntoBar = $derived(folding.isTitleUnder && !hasTabsAtTop);
+  const foldedSubtitle = $derived(stacksUnderTitle ? foldedCount : undefined);
 
   $effect(() => {
     const heading = header?.querySelector("h1");
     if (!hasLargeTitle || bar === null || heading == null) {
       return;
     }
-    const barBottom = bar.getBoundingClientRect().bottom;
-    const watching = new IntersectionObserver(
-      ([seen]) => {
-        if (seen !== undefined) {
-          isTitleUnderBar =
-            !seen.isIntersecting &&
-            seen.boundingClientRect.bottom <= (seen.rootBounds?.top ?? 0);
-        }
+    return watchHeadingUnderBar(
+      heading,
+      bar.getBoundingClientRect().bottom,
+      (isUnder) => {
+        folding.isTitleUnder = isUnder;
       },
-      { rootMargin: `${String(-barBottom)}px 0px 0px 0px` },
     );
-    watching.observe(heading);
-    return () => {
-      watching.disconnect();
-    };
   });
 
+  const TWO_ROW_START_INSET =
+    "heading-two-rows:ios:ps-xs android:medium:heading-two-rows:ps-xs";
   const FITS = ["roomy", "crowded", "stacked"] as const;
 
   let header: HTMLElement | undefined = $state();
@@ -139,9 +139,10 @@
 {#if hasLargeTitle && actions !== undefined}
   <div
     bind:this={bar}
+    bind:offsetHeight={folding.height}
     data-title-bar
     class={cn(
-      "sticky -inset-bs-page-top z-series-bar -ms-page-start -me-page-end -mbs-page-top flex items-center pe-page-end pbs-page-top pbe-xs motion-safe:transition-colors motion-safe:duration-fade",
+      "sticky -inset-bs-page-top z-series-bar -ms-page-start -me-page-end -mbs-page-top flex shrink-0 items-center pe-page-end pbs-page-top pbe-xs motion-safe:transition-colors motion-safe:duration-fade",
       NATIVE_TOP_BAR.edge,
       foldingBar.row,
       hasTabsAtTop && "pbe-native-top-bar-folded-title",
@@ -162,12 +163,17 @@
         foldingBar.title,
         NATIVE_TOP_BAR.barTitle,
         hasTabsAtTop && "absolute inset-x-none inset-be-xs",
-        isTitleFoldedIntoBar || (hasTabsAtTop && isTitleUnderBar)
+        isTitleFoldedIntoBar || (hasTabsAtTop && folding.isTitleUnder)
           ? "opacity-100"
           : "opacity-0",
       ]}
     >
-      {title}
+      {#if foldedSubtitle === undefined}
+        {title}
+      {:else}
+        <span class="block truncate">{title}</span>
+        <span class={NATIVE_TOP_BAR.barSubtitle}>{foldedSubtitle}</span>
+      {/if}
     </span>
     <div
       class={[
@@ -192,8 +198,18 @@
     class={[
       "grid grid-cols-collection-heading items-center heading-two-rows:flex heading-two-rows:flex-wrap heading-two-rows:gap-x-title-count in-toolbar:flex in-toolbar:flex-1 in-toolbar:gap-sm in-toolbar:min-inline-none",
       stacksUnderTitle
-        ? "pbs-xs pbe-lg heading-two-rows:gap-y-none"
-        : "heading-two-rows:gap-y-2xs",
+        ? [
+            "content-end heading-two-rows:gap-y-none",
+            count === undefined
+              ? "pbe-md min-block-medium-bar-title-alone"
+              : "pbe-lg min-block-medium-bar-title",
+          ]
+        : [
+            "heading-two-rows:gap-y-2xs",
+            count === undefined &&
+              !showsLabel &&
+              "android:max-medium:heading-two-rows:gap-y-none",
+          ],
     ]}
   >
     <div
@@ -216,7 +232,7 @@
         <div
           class={[
             "heading-two-rows:order-4 heading-crowded:basis-full in-toolbar:min-inline-none",
-            !stacksUnderTitle && "heading-two-rows:touch:ps-xs",
+            !stacksUnderTitle && TWO_ROW_START_INSET,
           ]}
         >
           {@render count()}
@@ -231,7 +247,7 @@
       <div
         class={[
           "flex justify-self-start text-nowrap heading-one-row:col-span-full heading-one-row:row-start-2 heading-one-row:mbs-md heading-two-rows:order-5 heading-label-inline:col-start-2 heading-label-inline:row-start-1 heading-label-inline:ms-title-count heading-label-inline:ps-xs heading-label-below:col-span-full heading-label-below:row-start-2 heading-label-below:mbs-md heading-crowded:col-span-full heading-crowded:col-start-1 heading-crowded:row-start-2 heading-crowded:ms-none heading-crowded:mbs-md heading-crowded:ps-none in-toolbar:shrink-0",
-          count === undefined && "heading-two-rows:touch:ps-xs",
+          count === undefined && TWO_ROW_START_INSET,
           stacksUnderTitle && "heading-two-rows:mbs-xs",
         ]}
       >
@@ -241,7 +257,7 @@
     {#if actions !== undefined && !hasLargeTitle}
       <div
         bind:this={buttons}
-        class="col-start-4 row-start-1 ms-title-count flex items-center justify-self-end *:native-target medium:gap-sm android:max-large:gap-none android:max-large:*:mx-xs android:max-large:*:block-native-button android:max-large:*:inline-native-button heading-two-rows:order-2 heading-two-rows:ms-auto heading-stacked:order-6 heading-stacked:col-span-full heading-stacked:col-start-1 heading-stacked:row-start-auto heading-stacked:mbs-sm heading-stacked:basis-full heading-stacked:justify-end in-toolbar:ms-auto in-toolbar:shrink-0"
+        class="col-start-4 row-start-1 ms-title-count flex items-center justify-self-end *:native-target medium:gap-sm android:max-large:gap-none android:max-large:*:mx-xs android:max-large:*:block-native-button android:max-large:*:inline-native-button android:max-medium:*:text-native-on-icon-button-plain heading-two-rows:order-2 heading-two-rows:ms-auto heading-stacked:order-6 heading-stacked:col-span-full heading-stacked:col-start-1 heading-stacked:row-start-auto heading-stacked:mbs-sm heading-stacked:basis-full heading-stacked:justify-end in-toolbar:ms-auto in-toolbar:shrink-0"
       >
         {@render actions()}
       </div>

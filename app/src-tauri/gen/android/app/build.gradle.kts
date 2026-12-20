@@ -1,3 +1,4 @@
+import com.android.build.api.artifact.SingleArtifact
 import java.util.Properties
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
@@ -20,16 +21,27 @@ val keepDeprecationsAsWarnings = "-Xwarning-level=DEPRECATION:warning"
 
 val releaseKeystore: String? = System.getenv("ANDROID_KEYSTORE_PATH")
 
+val isBuiltWithUpdateCheck = providers.environmentVariable("OMNILEAF_UPDATE_CHECK").orNull == "on"
+
+val isAppTestBuild = providers.environmentVariable("OMNILEAF_ANDROID_TEST_BUILD").orNull == "1"
+
+if (isAppTestBuild) {
+    layout.buildDirectory.set(rootProject.layout.buildDirectory.dir("e2e-app"))
+}
+
 android {
     compileSdk = 37
     namespace = "app.omnileaf"
     defaultConfig {
         manifestPlaceholders["usesCleartextTraffic"] = "false"
+        manifestPlaceholders["appLabel"] = "@string/app_name"
+        manifestPlaceholders["activityLabel"] = "@string/main_activity_title"
         applicationId = "app.omnileaf"
-        minSdk = 26
+        minSdk = 31
         targetSdk = 37
         versionCode = tauriProperties.getProperty("tauri.android.versionCode", "1").toInt()
         versionName = tauriProperties.getProperty("tauri.android.versionName", "1.0")
+        buildConfigField("boolean", "UPDATE_CHECK", isBuiltWithUpdateCheck.toString())
     }
     signingConfigs {
         if (releaseKeystore != null) {
@@ -79,6 +91,32 @@ android {
     }
 }
 
+/** Tauri’s CLI rewrites an `applicationIdSuffix` line in the debug build type, so the test ID is set on the variant instead. */
+androidComponents {
+    onVariants(selector().withBuildType("debug")) { variant ->
+        if (isAppTestBuild) {
+            variant.applicationId.set("app.omnileaf.e2e")
+            variant.manifestPlaceholders.put("appLabel", "Omnileaf Test")
+            variant.manifestPlaceholders.put("activityLabel", "Omnileaf Test")
+        }
+    }
+
+    onVariants(selector().withName("universalDebug")) { variant ->
+        if (isAppTestBuild) {
+            val exportTestApk = tasks.register<Copy>("exportAndroidTestApk") {
+                from(variant.artifacts.get(SingleArtifact.APK)) {
+                    include("*.apk")
+                    rename { "omnileaf-e2e.apk" }
+                }
+                into(rootProject.layout.buildDirectory.dir("test-apk"))
+            }
+            tasks.matching { it.name == "assembleUniversalDebug" }.configureEach {
+                finalizedBy(exportTestApk)
+            }
+        }
+    }
+}
+
 kotlin {
     compilerOptions {
         jvmTarget = JvmTarget.JVM_17
@@ -94,11 +132,13 @@ rust {
 dependencies {
     implementation(libs.androidx.webkit)
     implementation(libs.androidx.appcompat)
+    implementation(libs.androidx.biometric)
     implementation(libs.androidx.activity.ktx)
     implementation(libs.androidx.core.ktx)
     implementation(libs.material)
     implementation(libs.androidx.lifecycle.process)
     testImplementation(libs.junit)
+    testImplementation(libs.org.json)
     androidTestImplementation(libs.androidx.test.ext.junit)
     androidTestImplementation(libs.androidx.test.espresso.core)
 }

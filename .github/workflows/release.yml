@@ -39,9 +39,36 @@ jobs:
             echo "prerelease=false" >> "$GITHUB_OUTPUT"
           fi
 
+  notes:
+    name: write the release notes
+    needs: version
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install the pinned toolchain
+        run: rustup toolchain install
+
+      - name: Write the release notes
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/notes"
+          cargo xtask changes notes --version "$VERSION" --format markdown > "$RUNNER_TEMP/notes/notes.md"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: notes-body
+          if-no-files-found: error
+          retention-days: 7
+          path: ${{ runner.temp }}/notes/notes.md
+
   desktop:
     name: desktop installers (${{ matrix.platform }})
-    needs: version
+    needs: [version, notes]
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 60
     strategy:
@@ -107,7 +134,7 @@ jobs:
 
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
 
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .node-version
           cache: pnpm
@@ -158,7 +185,7 @@ jobs:
 
       - name: Sign the Windows installer
         if: steps.signpath.outputs.configured == 'true'
-        uses: signpath/github-action-submit-signing-request@f6d04783b4569d051e0c80105fe66e82819d0092 # v3
+        uses: signpath/github-action-submit-signing-request@a2c5b60d9c75f073142b653c354b632eedce097b # v3
         with:
           api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
           organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
@@ -183,7 +210,7 @@ jobs:
 
   android:
     name: android apk
-    needs: version
+    needs: [version, notes]
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
@@ -224,7 +251,7 @@ jobs:
         uses: gradle/actions/wrapper-validation@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
 
       - if: steps.keystore.outputs.configured == 'true'
-        uses: actions/setup-java@77dd5b2ce225ea11469928ac317850245a74ae78 # v6.2.0
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
           java-version: '21'
@@ -237,7 +264,7 @@ jobs:
         uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
 
       - if: steps.keystore.outputs.configured == 'true'
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .node-version
           cache: pnpm
@@ -252,7 +279,9 @@ jobs:
 
       - name: Build the signed APK
         if: steps.keystore.outputs.configured == 'true'
-        run: pnpm --dir app tauri android build --apk --target aarch64 armv7
+        env:
+          OMNILEAF_UPDATE_CHECK: "on"
+        run: pnpm --dir app tauri android build --apk --target aarch64 armv7 --features update-check
 
       - name: Build the signed Play bundle
         if: steps.keystore.outputs.configured == 'true'
@@ -281,7 +310,7 @@ jobs:
 
   ios:
     name: ios build for TestFlight
-    needs: version
+    needs: [version, notes]
     runs-on: macos-15
     timeout-minutes: 60
     steps:
@@ -330,10 +359,10 @@ jobs:
           mkdir -p "$profiles"
           printf '%s' "$PROFILE" | base64 --decode > "$profiles/omnileaf.mobileprovision"
 
-      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         if: steps.signing.outputs.configured == 'true'
 
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         if: steps.signing.outputs.configured == 'true'
         with:
           node-version-file: .node-version
@@ -368,7 +397,7 @@ jobs:
 
   publish:
     name: draft the release
-    needs: [version, desktop, android, ios]
+    needs: [version, notes, desktop, android, ios]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -379,6 +408,11 @@ jobs:
           pattern: release-*
           merge-multiple: true
           path: release
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: notes-body
+          path: ${{ runner.temp }}/notes
 
       - name: Draft the release
         env:
@@ -391,7 +425,7 @@ jobs:
           cd release
           sha256sum -- * > SHA256SUMS
           mapfile -t files < <(find . -maxdepth 1 -type f | LC_ALL=C sort)
-          flags=(--draft --verify-tag --generate-notes --title "Omnileaf $VERSION")
+          flags=(--draft --verify-tag --notes-file "$RUNNER_TEMP/notes/notes.md" --title "Omnileaf $VERSION")
           if [[ "$PRERELEASE" == "true" ]]; then
             flags+=(--prerelease)
           fi

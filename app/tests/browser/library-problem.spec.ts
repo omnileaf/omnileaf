@@ -58,7 +58,7 @@ test.describe("with a library that couldn't be opened", () => {
     await expect(
       page.getByRole("heading", {
         level: 1,
-        name: "Your library couldn't be opened",
+        name: "Your library couldn’t be opened",
       }),
     ).toBeVisible();
     await expect(

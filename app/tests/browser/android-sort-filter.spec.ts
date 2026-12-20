@@ -7,12 +7,15 @@ import {
   boxOf,
   DEFAULT_BACKEND,
   expect,
+  framesPassed,
+  setTextScale,
   settle,
   test,
   tokenColour,
 } from "./fixtures.ts";
 import { pagedSeries, sampleSeries } from "./series-catalog.ts";
 
+const EMPTY_NOTE_TO_ACTION = 16;
 const LIBRARY = sampleSeries(12);
 const FEW_CHOICES: LibraryFilterChoices = {
   formats: [],
@@ -61,6 +64,28 @@ const ROW_TITLE_SIZE = "16px";
 const ROW_TITLE_LINE = "24px";
 const REMOVE_ICON_SIZE = 18;
 const CHIPS_ROW_START = 16;
+const CHIPS_ROW_HEIGHT = 56;
+const CHIPS_ROW_INSET = 12;
+const TAP_BESIDE_CROSS = 20;
+const ROW_SETTINGS = ["Display", "Covers per row"] as const;
+const SETTING_BLOCK_PADDING = "8px";
+const SETTING_COLUMN_GAP = "16px";
+const SETTING_ROW_GAP = 8;
+const STEPPER_GAP = "16px";
+const SIDE_BY_SIDE = [
+  { width: 360, names: ROW_SETTINGS },
+  { width: 320, names: ["Covers per row"] },
+] as const;
+const SQUEEZED_WIDTH = 200;
+const UNDER_ITS_NAME = [
+  { textSize: "system", width: 320 },
+  { textSize: "larger", width: 320 },
+] as const;
+const LARGE_TEXT = [
+  { scale: 1.3, width: 390 },
+  { scale: 1.3, width: 360 },
+  { scale: 2, width: 390 },
+] as const;
 const FILTERED_LISTING = {
   ...NEW_LIBRARY_LISTING,
   filter: {
@@ -238,6 +263,23 @@ test.describe(
 
         await expect(order).not.toHaveAttribute("aria-label", before ?? "");
       });
+
+      test("sorts by what is picked from the field's menu", async ({
+        page,
+      }) => {
+        const sheet = await openSheet(page);
+        const field = sheet.getByRole("combobox", { name: "Sort by" });
+
+        await field.click();
+        await page
+          .getByRole("listbox", { name: "Sort by" })
+          .getByRole("option", { name: "Recently read" })
+          .click();
+
+        await expect(page.getByRole("listbox")).toBeHidden();
+        await expect(field).toHaveText("Recently read");
+        await expect(sheet).toBeVisible();
+      });
     });
 
     test.describe("the filter settings", () => {
@@ -375,14 +417,16 @@ test.describe(
 
         expect((await boxOf(chip)).height).toBeCloseTo(CHIP_HEIGHT, 0);
         await expect(chip).toHaveCSS("border-top-left-radius", CHIP_RADIUS);
-        await expect(chip).toHaveCSS("border-top-width", "1px");
         await expect(chip).toHaveCSS("font-size", HEADING_SIZE);
         await expect(chip).toHaveCSS("line-height", HEADING_LINE);
         await expect(chip).toHaveCSS("font-weight", HEADING_WEIGHT);
-        await expect(chip).toHaveCSS(
-          "border-top-color",
-          await tokenColour(page, "--native-color-button-outline-edge"),
+        const outline = await tokenColour(
+          page,
+          "--native-color-button-outline-edge",
         );
+        expect(
+          await chip.evaluate((element) => getComputedStyle(element).boxShadow),
+        ).toContain(`${outline} 0px 0px 0px 1px inset`);
       });
 
       test("fills a chosen chip with the soft accent and ticks it", async ({
@@ -467,11 +511,53 @@ test.describe(
         expect(chipBox.height).toBeCloseTo(CHIP_HEIGHT, 0);
         expect(chipBox.x).toBeCloseTo(CHIPS_ROW_START, 0);
         await expect(chip).toHaveCSS("border-top-left-radius", CHIP_RADIUS);
-        await expect(chip).toHaveCSS("border-top-width", "1px");
+        await expect(chip).toHaveCSS("border-top-width", "0px");
         await expect(chip).toHaveCSS(
-          "border-top-color",
-          await tokenColour(page, "--native-color-button-outline-edge"),
+          "box-shadow",
+          new RegExp(
+            `${RegExp.escape(await tokenColour(page, "--native-color-button-outline-edge"))} 0px 0px 0px 1px inset`,
+          ),
         );
+      });
+
+      for (const reach of [-TAP_BESIDE_CROSS, TAP_BESIDE_CROSS]) {
+        test(`removes a filter from a finger ${String(Math.abs(reach))}px ${reach < 0 ? "above" : "below"} its cross`, async ({
+          page,
+        }) => {
+          const chips = await openLibrary(page);
+          const remove = chips
+            .getByRole("button", { name: /^Remove / })
+            .first();
+          const name = (await remove.getAttribute("aria-label")) ?? "";
+          const cross = await boxOf(remove);
+          const finger = await page.context().newCDPSession(page);
+          const at = {
+            x: cross.x + cross.width / 2,
+            y: cross.y + cross.height / 2 + reach,
+          };
+
+          await finger.send("Input.dispatchTouchEvent", {
+            type: "touchStart",
+            touchPoints: [at],
+          });
+          await finger.send("Input.dispatchTouchEvent", {
+            type: "touchEnd",
+            touchPoints: [],
+          });
+
+          await expect(chips.getByRole("button", { name })).toHaveCount(0);
+        });
+      }
+
+      test("sets the chips in a 56px row, 12px from its top as drawn", async ({
+        page,
+      }) => {
+        const chips = await openLibrary(page);
+        const row = await boxOf(chips.locator("xpath=../.."));
+        const chip = await boxOf(chips.getByRole("listitem").first());
+
+        expect(row.height).toBeCloseTo(CHIPS_ROW_HEIGHT, 0);
+        expect(chip.y - row.y).toBeCloseTo(CHIPS_ROW_INSET, 0);
       });
 
       test("ends each chip with an 18px cross that removes the filter", async ({
@@ -480,7 +566,7 @@ test.describe(
         const chips = await openLibrary(page);
         const remove = chips.getByRole("button", { name: /^Remove / }).first();
 
-        const icon = await boxOf(remove.locator("svg"));
+        const icon = await boxOf(remove.locator("svg, [data-icon]"));
         await remove.click();
 
         expect(icon.width).toBeCloseTo(REMOVE_ICON_SIZE, 0);
@@ -565,29 +651,79 @@ test.describe(
         }
       });
 
-      for (const name of ["Display", "Group by"]) {
-        test(`sets ${name} with its words at the start and its three options at the end of one row, no icons`, async ({
-          page,
-        }) => {
-          const sheet = await openView(page);
-          const sheetBox = await boxOf(sheet);
-          const words = await boxOf(sheet.getByText(name, { exact: true }));
-          const group = sheet.getByRole("radiogroup", { name, exact: true });
-          const groupBox = await boxOf(group);
-
-          expect(words.x - sheetBox.x).toBeCloseTo(SETTING_START, 0);
-          expect(
-            sheetBox.x + sheetBox.width - (groupBox.x + groupBox.width),
-          ).toBeCloseTo(SETTING_END, 0);
-          expect(groupBox.y).toBeLessThan(words.y + words.height);
-          await expect(group.getByRole("radio")).toHaveCount(3);
-          await expect(group.locator("svg")).toHaveCount(0);
-          await expect(sheet.getByText(name, { exact: true })).toHaveCSS(
-            "font-weight",
-            HEADING_WEIGHT,
-          );
+      test("sets Group by on its own line, Creator's hint under it and its four choices across the row, Creator last", async ({
+        page,
+      }) => {
+        const sheet = await openView(page);
+        const group = sheet.getByRole("radiogroup", {
+          name: "Group by",
+          exact: true,
         });
-      }
+        await group.getByRole("radio", { name: "Creator" }).click();
+        const sheetBox = await boxOf(sheet);
+        const label = sheet.getByText("Group by", { exact: true });
+        const words = await boxOf(label);
+        const hint = await boxOf(
+          sheet.getByText("A series with two writers shows under both."),
+        );
+        const groupBox = await boxOf(group);
+
+        expect(words.x - sheetBox.x).toBeCloseTo(SETTING_START, 0);
+        expect(hint.y).toBeGreaterThanOrEqual(words.y + words.height);
+        expect(groupBox.y).toBeGreaterThanOrEqual(hint.y + hint.height);
+        expect(groupBox.x - sheetBox.x).toBeCloseTo(SETTING_START, 0);
+        expect(
+          sheetBox.x + sheetBox.width - (groupBox.x + groupBox.width),
+        ).toBeCloseTo(SETTING_END, 0);
+        await expect(label).toHaveCSS("font-weight", HEADING_WEIGHT);
+        await expect(group.getByRole("radio")).toHaveCount(4);
+        await expect(group.getByRole("radio").last()).toHaveAccessibleName(
+          "Creator",
+        );
+        await expect(group.locator("svg, [data-icon]")).toHaveCount(0);
+        await expect(group).toHaveAccessibleDescription(
+          "A series with two writers shows under both.",
+        );
+      });
+
+      test("offers Stack series covers as a switch, on until it is turned off", async ({
+        page,
+      }) => {
+        const sheet = await openView(page);
+        const stacks = sheet.getByRole("switch", {
+          name: /^Stack series covers/,
+        });
+
+        await expect(stacks).toBeChecked();
+        await stacks.click();
+
+        await expect(stacks).not.toBeChecked();
+      });
+
+      test("sets Display with its words at the start and its three options at the end of one row, no icons", async ({
+        page,
+      }) => {
+        const sheet = await openView(page);
+        const sheetBox = await boxOf(sheet);
+        const words = await boxOf(sheet.getByText("Display", { exact: true }));
+        const group = sheet.getByRole("radiogroup", {
+          name: "Display",
+          exact: true,
+        });
+        const groupBox = await boxOf(group);
+
+        expect(words.x - sheetBox.x).toBeCloseTo(SETTING_START, 0);
+        expect(
+          sheetBox.x + sheetBox.width - (groupBox.x + groupBox.width),
+        ).toBeCloseTo(SETTING_END, 0);
+        expect(groupBox.y).toBeLessThan(words.y + words.height);
+        await expect(group.getByRole("radio")).toHaveCount(3);
+        await expect(group.locator("svg, [data-icon]")).toHaveCount(0);
+        await expect(sheet.getByText("Display", { exact: true })).toHaveCSS(
+          "font-weight",
+          HEADING_WEIGHT,
+        );
+      });
 
       test("sets Covers per row with its words at the start and its group at the end of one row", async ({
         page,
@@ -607,6 +743,182 @@ test.describe(
         ).toBeCloseTo(SETTING_END, 0);
         expect(group.y).toBeLessThan(words.y + words.height);
       });
+
+      async function rowSetting(sheet: Locator, name: string) {
+        const label = sheet.getByText(name, { exact: true });
+        const group = sheet.getByRole("radiogroup", { name, exact: true });
+        return {
+          label,
+          group,
+          row: label.locator("xpath=.."),
+          sheetBox: await boxOf(sheet),
+          words: await boxOf(label),
+          groupBox: await boxOf(group),
+        };
+      }
+
+      async function expectAtRowEnd(sheet: Locator, name: string) {
+        const { group, sheetBox, words, groupBox } = await rowSetting(
+          sheet,
+          name,
+        );
+        const tops = await group
+          .getByRole("radio")
+          .evaluateAll((radios) =>
+            radios.map((radio) => radio.getBoundingClientRect().top),
+          );
+
+        expect(words.x - sheetBox.x, name).toBeCloseTo(SETTING_START, 0);
+        expect(
+          sheetBox.x + sheetBox.width - (groupBox.x + groupBox.width),
+          name,
+        ).toBeCloseTo(SETTING_END, 0);
+        expect(groupBox.y, name).toBeLessThan(words.y + words.height);
+        expect(new Set(tops).size, name).toBe(1);
+      }
+
+      for (const { width, names } of SIDE_BY_SIDE) {
+        test(`keeps ${names.join(" and ")} side by side at the row's end, ${String(width)}px wide`, async ({
+          page,
+        }) => {
+          await page.setViewportSize({ width, height: 844 });
+
+          const sheet = await openView(page);
+
+          for (const name of names) {
+            await expectAtRowEnd(sheet, name);
+          }
+        });
+      }
+
+      for (const { textSize, width } of UNDER_ITS_NAME) {
+        test(`sets Display's choices under its name across the row when they cannot share its line, ${String(width)}px wide at the ${textSize} text size`, async ({
+          page,
+        }) => {
+          await page.addInitScript((size) => {
+            window.localStorage.setItem("omnileaf.textSize", size);
+          }, textSize);
+          await page.setViewportSize({ width, height: 844 });
+
+          const sheet = await openView(page);
+          const { row, words, groupBox } = await rowSetting(sheet, "Display");
+          const rowBox = await boxOf(row);
+
+          expect(groupBox.y).toBeGreaterThanOrEqual(words.y + words.height);
+          expect(groupBox.x - rowBox.x).toBeCloseTo(SETTING_START, 0);
+          expect(
+            rowBox.x + rowBox.width - (groupBox.x + groupBox.width),
+          ).toBeCloseTo(SETTING_END, 0);
+        });
+      }
+
+      test("puts Display's and Covers per row's choices back side by side once the sheet has room again", async ({
+        page,
+      }) => {
+        const sheet = await openView(page);
+        const { width, height } = page.viewportSize() ?? {
+          width: 0,
+          height: 0,
+        };
+        await page.setViewportSize({ width: SQUEEZED_WIDTH, height });
+        await framesPassed(page);
+
+        await page.setViewportSize({ width, height });
+        await framesPassed(page);
+
+        for (const name of ROW_SETTINGS) {
+          await expectAtRowEnd(sheet, name);
+        }
+      });
+
+      test("pads each row setting 8px above and below, 16px between its name and its choices", async ({
+        page,
+      }) => {
+        const sheet = await openView(page);
+
+        for (const name of ROW_SETTINGS) {
+          const { row } = await rowSetting(sheet, name);
+          await expect(row).toHaveCSS("padding-top", SETTING_BLOCK_PADDING);
+          await expect(row).toHaveCSS("padding-bottom", SETTING_BLOCK_PADDING);
+          await expect(row).toHaveCSS("column-gap", SETTING_COLUMN_GAP);
+        }
+      });
+
+      test("sets Covers per row's helper line 8px under its choices, at the row's start", async ({
+        page,
+      }) => {
+        const sheet = await openView(page);
+        const { sheetBox, groupBox } = await rowSetting(
+          sheet,
+          "Covers per row",
+        );
+
+        const helper = await boxOf(
+          sheet.getByText(/^Fits as many as the width allows/),
+        );
+
+        await expect(
+          sheet.getByText(/^Fits as many as the width allows/),
+        ).toHaveCSS("letter-spacing", "0.25px");
+        expect(helper.x - sheetBox.x).toBeCloseTo(SETTING_START, 0);
+        expect(helper.y - (groupBox.y + groupBox.height)).toBeCloseTo(
+          SETTING_ROW_GAP,
+          0,
+        );
+      });
+
+      test("sets the stepper's range 8px under Covers per row's choices, 16px clear of the stepper", async ({
+        page,
+      }) => {
+        const sheet = await openView(page);
+        await sheet.getByRole("radio", { name: "Choose" }).click();
+        const { sheetBox, groupBox } = await rowSetting(
+          sheet,
+          "Covers per row",
+        );
+        const range = sheet.getByText(/on this phone$/);
+        const stepperRow = range.locator("xpath=../..");
+
+        const rangeBox = await boxOf(range);
+        const stepperRowBox = await boxOf(stepperRow);
+
+        expect(rangeBox.x - sheetBox.x).toBeCloseTo(SETTING_START, 0);
+        expect(stepperRowBox.y - (groupBox.y + groupBox.height)).toBeCloseTo(
+          SETTING_ROW_GAP,
+          0,
+        );
+        await expect(stepperRow).toHaveCSS("column-gap", STEPPER_GAP);
+      });
+
+      for (const { scale, width } of LARGE_TEXT) {
+        test(`moves Display's and Covers per row's choices under their names, across the row, at ${String(scale)}x text and ${String(width)}px`, async ({
+          page,
+        }) => {
+          await setTextScale(page, scale);
+          await page.setViewportSize({ width, height: 844 });
+
+          const sheet = await openView(page);
+
+          for (const name of ROW_SETTINGS) {
+            const { sheetBox, words, groupBox } = await rowSetting(sheet, name);
+            expect(groupBox.y, name).toBeGreaterThanOrEqual(
+              words.y + words.height,
+            );
+            expect(groupBox.x - sheetBox.x, name).toBeCloseTo(SETTING_START, 0);
+            expect(
+              sheetBox.x + sheetBox.width - (groupBox.x + groupBox.width),
+              name,
+            ).toBeCloseTo(SETTING_END, 0);
+          }
+          const choices = await sheet
+            .getByRole("radiogroup", { name: "Covers per row" })
+            .getByRole("radio")
+            .evaluateAll((radios) =>
+              radios.map((radio) => radio.getBoundingClientRect().top),
+            );
+          expect(new Set(choices).size).toBe(1);
+        });
+      }
 
       test("draws the Covers per row stepper as two 40px soft-accent circles round a 16px count, at the end of its row", async ({
         page,
@@ -633,10 +945,7 @@ test.describe(
         expect(
           sheetBox.x + sheetBox.width - (groupBox.x + groupBox.width),
         ).toBeCloseTo(SETTING_END, 0);
-        await expect(fewer).toHaveCSS(
-          "border-top-left-radius",
-          "3.35544e+07px",
-        );
+        await expect(fewer).toHaveCSS("border-top-left-radius", "20px");
         await expect(fewer).toHaveCSS(
           "background-color",
           await tokenColour(page, "--native-color-accent-soft"),
@@ -700,13 +1009,30 @@ test.describe(
         await expect(title).toHaveCSS("font-weight", "400");
         await expect(line).toHaveCSS("font-size", "14px");
         await expect(line).toHaveCSS("line-height", "20px");
-        expect((await boxOf(region.locator("svg").first())).width).toBeCloseTo(
-          48,
-          0,
-        );
+        expect(
+          (await boxOf(region.locator("svg, [data-icon]").first())).width,
+        ).toBeCloseTo(48, 0);
         await expect(
           region.getByRole("button", { name: "Clear all filters" }),
         ).toBeVisible();
+      });
+
+      test("sets Clear all filters 16px under its line, as Material's empty state does", async ({
+        page,
+      }) => {
+        await page.goto("/");
+        const region = page.getByRole("region", {
+          name: "No series match these filters",
+        });
+        const clear = region.getByRole("button", { name: "Clear all filters" });
+        await expect(clear).toBeVisible();
+
+        const [line, button] = await Promise.all([
+          boxOf(region.locator('[data-slot="empty-description"]')),
+          boxOf(clear),
+        ]);
+
+        expect(button.y - (line.y + line.height)).toBe(EMPTY_NOTE_TO_ACTION);
       });
     });
 

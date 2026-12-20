@@ -22,10 +22,18 @@
   import { currentPlatform, phoneOf } from "#lib/page/platform.ts";
   import { m } from "#lib/paraglide/messages.js";
 
-  import { type BarPlacement, menuChip } from "./series-chip.ts";
+  import type { MarkAllWords } from "./mark-all-words.ts";
+  import {
+    ANDROID_TOP_BAR_PRESS,
+    type BarPlacement,
+    menuChip,
+  } from "./series-chip.ts";
+  import { showsTopBarTouchPress } from "./top-bar-press.ts";
 
   const ICON_SIZE = 20;
   const ITEM_ICON_SIZE = 16;
+  const PHONE_ITEM_ICON_SIZE = 20;
+  const PHONE_MENU_GAP_PX = 4;
 
   let {
     title,
@@ -34,6 +42,8 @@
     onEditDetails,
     showFolder,
     placement,
+    markWords,
+    isEveryBookRead,
   }: {
     title: string;
     placement: BarPlacement;
@@ -44,12 +54,27 @@
       readonly label: string;
       readonly onShow: (() => void) | undefined;
     };
+    markWords: MarkAllWords;
+    isEveryBookRead: boolean | undefined;
   } = $props();
 
   const platform = currentPlatform();
   const width = new WindowWidth();
   const isAndroidPhone = $derived(
     phoneOf(platform, width.current) === "android",
+  );
+  const itemIcon = $derived(
+    isAndroidPhone
+      ? { size: PHONE_ITEM_ICON_SIZE, class: "text-muted" }
+      : { size: ITEM_ICON_SIZE },
+  );
+  const oneMarkItem = $derived(
+    isAndroidPhone && isEveryBookRead !== undefined
+      ? markWords.oneItem
+      : undefined,
+  );
+  const menuPlace = $derived(
+    isAndroidPhone ? { sideOffset: PHONE_MENU_GAP_PX } : {},
   );
 </script>
 
@@ -58,9 +83,13 @@
     {#snippet child({ props })}
       <Button
         {...props}
+        {@attach isAndroidPhone && showsTopBarTouchPress}
         look="icon"
         aria-label={m.series_book_more({ title })}
-        class={menuChip(platform, width.current, placement)}
+        class={[
+          menuChip(platform, width.current, placement),
+          isAndroidPhone && ANDROID_TOP_BAR_PRESS[placement],
+        ]}
       >
         {#if isAndroidPhone}
           <Icon name="ellipsis" />
@@ -70,47 +99,65 @@
       </Button>
     {/snippet}
   </DropdownMenuTrigger>
-  <DropdownMenuContent to="main" align="end">
-    <DropdownMenuItem
-      onSelect={() => {
-        void onMarkAll("read");
-      }}
-    >
-      <Eye size={ITEM_ICON_SIZE} aria-hidden="true" />
-      {m.series_mark_every_read()}
-    </DropdownMenuItem>
-    <DropdownMenuItem
-      onSelect={() => {
-        void onMarkAll("unread");
-      }}
-    >
-      <EyeOff size={ITEM_ICON_SIZE} aria-hidden="true" />
-      {m.series_mark_every_unread()}
-    </DropdownMenuItem>
-    {#if onLabel !== undefined || onEditDetails !== undefined}
+  <DropdownMenuContent to="main" align="end" {...menuPlace}>
+    {#if oneMarkItem !== undefined}
+      <DropdownMenuItem
+        onSelect={() => {
+          void onMarkAll(isEveryBookRead === true ? "unread" : "read");
+        }}
+      >
+        {#if isEveryBookRead === true}
+          <EyeOff {...itemIcon} aria-hidden="true" />
+          {oneMarkItem.unread()}
+        {:else}
+          <Eye {...itemIcon} aria-hidden="true" />
+          {oneMarkItem.read()}
+        {/if}
+      </DropdownMenuItem>
+    {:else}
+      <DropdownMenuItem
+        onSelect={() => {
+          void onMarkAll("read");
+        }}
+      >
+        <Eye {...itemIcon} aria-hidden="true" />
+        {markWords.read()}
+      </DropdownMenuItem>
+      <DropdownMenuItem
+        onSelect={() => {
+          void onMarkAll("unread");
+        }}
+      >
+        <EyeOff {...itemIcon} aria-hidden="true" />
+        {markWords.unread()}
+      </DropdownMenuItem>
+    {/if}
+    {#if !isAndroidPhone && (onLabel !== undefined || onEditDetails !== undefined)}
       <DropdownMenuSeparator />
     {/if}
     {#if onLabel !== undefined}
       <DropdownMenuItem onSelect={onLabel}>
-        <Tags size={ITEM_ICON_SIZE} aria-hidden="true" />
+        <Tags {...itemIcon} aria-hidden="true" />
         {m.library_labels_menu()}
       </DropdownMenuItem>
     {/if}
     {#if onEditDetails !== undefined}
       <DropdownMenuItem onSelect={onEditDetails}>
-        <Pencil size={ITEM_ICON_SIZE} aria-hidden="true" />
+        <Pencil {...itemIcon} aria-hidden="true" />
         {m.edit_details_menu()}
       </DropdownMenuItem>
     {/if}
-    <DropdownMenuSeparator />
+    {#if !isAndroidPhone}
+      <DropdownMenuSeparator />
+    {/if}
     {#if showFolder.onShow === undefined}
       <DropdownMenuItem disabled>
-        <FolderOpen size={ITEM_ICON_SIZE} aria-hidden="true" />
+        <FolderOpen {...itemIcon} aria-hidden="true" />
         {m.reader_coming_soon({ feature: showFolder.label })}
       </DropdownMenuItem>
     {:else}
       <DropdownMenuItem onSelect={showFolder.onShow}>
-        <FolderOpen size={ITEM_ICON_SIZE} aria-hidden="true" />
+        <FolderOpen {...itemIcon} aria-hidden="true" />
         {showFolder.label}
       </DropdownMenuItem>
     {/if}

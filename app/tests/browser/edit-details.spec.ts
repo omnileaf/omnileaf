@@ -1,13 +1,18 @@
 import type { Locator, Page } from "@playwright/test";
 
 import type { Platform, SeriesDetails } from "../../src/lib/ipc/bindings.ts";
-import type { FakeBackend } from "./fake-backend.ts";
+import { expectTheFailureSaidIn, notices } from "./failed-actions.ts";
+import { CommandFailure, type FakeBackend } from "./fake-backend.ts";
 import {
   accessibilityViolations,
+  boxesOverlap,
   boxOf,
   DEFAULT_BACKEND,
   expect,
   EXPANDED_MIN_WIDTH,
+  framesPassed,
+  isUncovered,
+  lengthOf,
   MEDIUM_MIN_WIDTH,
   onPlatform,
   settle,
@@ -19,6 +24,7 @@ import {
 import { FakeShelf, SERIES_ID, SERIES_TITLE } from "./series-shelf.ts";
 
 type WireEdits = Parameters<FakeBackend["editSeriesDetails"]>[1];
+type WireSubmission = Parameters<FakeBackend["editSeriesDetailsUndoable"]>[1];
 
 const FILE_TITLE = SERIES_TITLE;
 const TYPED_TITLE = "The Harbour Gate";
@@ -28,8 +34,8 @@ const FROM_FILES = {
   title: { fromFile: FILE_TITLE, source: "folderName", edited: null },
   people: {
     fromFile: [
-      { name: "Author A", role: "story" },
-      { name: "Author C", role: "art" },
+      { name: "Author A", roles: ["writer"] },
+      { name: "Author C", roles: ["penciller"] },
     ],
     edited: null,
   },
@@ -47,8 +53,11 @@ const FROM_FILES = {
 
 const LISTED_SERIES = {
   id: SERIES_ID,
+  localNumber: 1,
   title: SERIES_TITLE,
   bookCount: 3,
+  volumeCount: 0,
+  chapterCount: 0,
   unreadCount: 3,
   cover: null,
   language: null,
@@ -58,8 +67,20 @@ const LISTED_SERIES = {
   continuesFrom: null,
 };
 
+const OTHER_SERIES_TITLE = "Harbour Lights";
+const SAVE_FAILED = "Couldn’t save the details. Try again.";
+const DETAILS_SAVED = "Details saved";
+const OTHER_LISTED_SERIES = {
+  ...LISTED_SERIES,
+  id: "0190a3e4-0000-8000-8000-0000000000b7",
+  localNumber: 7,
+  title: OTHER_SERIES_TITLE,
+};
+
 let details: SeriesDetails = FROM_FILES;
 let sent: WireEdits[] = [];
+let submissions: WireSubmission[] = [];
+let undoDetails: (() => void) | undefined;
 let shelf = new FakeShelf([
   { state: "notStarted" },
   { state: "notStarted" },
@@ -73,7 +94,10 @@ const EDITING_BACKEND: FakeBackend = {
   seriesLabels: () => ({
     keepsLabels: true,
     categories: [],
-    tags: [],
+    tags: (details.tags.edited ?? details.tags.fromFile).map((tag) => ({
+      tag,
+      holding: 1,
+    })),
     suggestedTags: [],
   }),
   seriesOverview: (id) => shelf.backend().seriesOverview(id),
@@ -81,9 +105,50 @@ const EDITING_BACKEND: FakeBackend = {
     shelf.backend().seriesBooks(id, listing, after),
   keepsDetailEdits: () => true,
   seriesDetails: () => details,
-  editSeriesDetails: (_, edits) => {
-    sent = [...sent, edits];
+  labelSeries: (_, changes) => {
+    const tags = details.tags.edited ?? details.tags.fromFile;
+    details = {
+      ...details,
+      tags: {
+        ...details.tags,
+        edited: tags.filter((tag) => !changes.tagsRemoved.includes(tag)),
+      },
+    };
     return null;
+  },
+  editSeriesDetailsUndoable: (_, submission) => {
+    const previous = submissions.at(-1);
+    submissions.push(submission);
+    if (previous?.revision === submission.revision) {
+      expect(submission).toEqual(previous);
+      return 1;
+    }
+    const { edits, fields } = submission;
+    sent = [...sent, edits];
+    const before = details;
+    if (fields.includes("title")) {
+      details = {
+        ...details,
+        title: { ...details.title, edited: edits.title },
+      };
+    }
+    if (fields.includes("tags")) {
+      details = { ...details, tags: { ...details.tags, edited: edits.tags } };
+    }
+    undoDetails = () => {
+      if (fields.includes("title")) {
+        details = { ...details, title: before.title };
+      }
+      if (fields.includes("tags")) {
+        details = { ...details, tags: before.tags };
+      }
+    };
+    return 1;
+  },
+  undoLibraryChange: () => {
+    undoDetails?.();
+    undoDetails = undefined;
+    return "restored";
   },
 };
 
@@ -92,11 +157,71 @@ test.use({ backend: EDITING_BACKEND });
 test.beforeEach(() => {
   details = FROM_FILES;
   sent = [];
+  submissions = [];
+  undoDetails = undefined;
   shelf = new FakeShelf([
     { state: "notStarted" },
     { state: "notStarted" },
     { state: "notStarted" },
   ]);
+});
+
+test("removes private fields while leaving Edit details in Screenshot mode", async ({
+  page,
+}) => {
+  await page.goto(`/series/${SERIES_ID}/edit`);
+  const title = page.getByRole("textbox", { name: "Title", exact: true });
+  await expect(title).toHaveValue(FILE_TITLE);
+
+  const fields = await privateFieldsWhenTurningOn(page);
+
+  expect(fields.join("\n")).not.toContain(FILE_TITLE);
+  await expect(page).toHaveURL(new RegExp(`/series/${SERIES_ID}$`));
+});
+
+async function privateFieldsWhenTurningOn(page: Page): Promise<string[]> {
+  return page.evaluate(async () => {
+    window.dispatchEvent(
+      new KeyboardEvent("keydown", {
+        code: "KeyH",
+        key: "H",
+        ctrlKey: true,
+        shiftKey: true,
+        cancelable: true,
+      }),
+    );
+    await Promise.resolve();
+    await Promise.resolve();
+    const fields = [
+      ...document.querySelectorAll(
+        "main input, main textarea, [role=dialog] input, [role=dialog] textarea",
+      ),
+    ].map((field) =>
+      field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement
+        ? field.value
+        : "",
+    );
+    const descriptions = [...document.querySelectorAll("[role=dialog]")].map(
+      (dialog) => dialog.textContent,
+    );
+    return [...fields, ...descriptions];
+  });
+}
+
+test("removes private fields before the Edit details dialog closes", async ({
+  page,
+}) => {
+  const shown = await openEditor(page);
+  await expect(
+    shown.getByRole("textbox", { name: "Title", exact: true }),
+  ).toHaveValue(FILE_TITLE);
+
+  const fields = await privateFieldsWhenTurningOn(page);
+
+  expect(fields.join("\n")).not.toContain(FILE_TITLE);
+  await expect(page.getByRole("dialog", { name: "Edit details" })).toHaveCount(
+    0,
+  );
 });
 
 function isWide(page: Page): boolean {
@@ -118,18 +243,6 @@ async function tap(target: Locator): Promise<void> {
   await target.dispatchEvent("pointerdown", touch);
   await target.dispatchEvent("pointerup", touch);
   await target.dispatchEvent("click");
-}
-
-async function lengthOf(page: Page, token: `--${string}`): Promise<number> {
-  return page.evaluate((name) => {
-    const probe = document.createElement("div");
-    probe.style.blockSize = `var(${name})`;
-    probe.style.position = "absolute";
-    document.body.append(probe);
-    const length = probe.getBoundingClientRect().height;
-    probe.remove();
-    return length;
-  }, token);
 }
 
 function seriesMenuButton(page: Page): Locator {
@@ -159,6 +272,17 @@ async function openEditor(page: Page, platform?: Platform): Promise<Locator> {
   return shown;
 }
 
+async function editFromCover(page: Page, title: string): Promise<Locator> {
+  await page
+    .getByRole("list", { name: "Series" })
+    .getByRole("link", { name: title })
+    .click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Edit details…" }).click();
+  const shown = editor(page);
+  await expect(shown.getByRole("textbox", { name: "Title" })).toBeVisible();
+  return shown;
+}
+
 async function leave(page: Page, shown: Locator): Promise<void> {
   await shown
     .getByRole("button", { name: isWide(page) ? "Cancel" : "Close" })
@@ -167,6 +291,17 @@ async function leave(page: Page, shown: Locator): Promise<void> {
 
 async function save(shown: Locator): Promise<void> {
   await shown.getByRole("button", { name: "Save" }).click();
+}
+
+async function expectSaveFailureSeen(
+  page: Page,
+  shown: Locator,
+): Promise<void> {
+  if (isWide(page)) {
+    await expectTheFailureSaidIn(page, shown, SAVE_FAILED);
+    return;
+  }
+  await expect(notices(page).filter({ hasText: SAVE_FAILED })).toBeVisible();
 }
 
 test("shows each detail with what the file says under it", async ({ page }) => {
@@ -235,19 +370,236 @@ test("says the details are saved, and Undo puts back what they were", async ({
 
   await expect(page.getByText("Details saved")).toBeVisible();
   await expect(
-    page.getByText("Your changes show only in Omnileaf", { exact: true }),
+    page.getByText("Your changes show only in Omnileaf.", { exact: true }),
   ).toBeVisible();
   await page.getByRole("button", { name: "Undo" }).click();
 
-  await expect
-    .poll(() => sent.at(-1))
-    .toEqual({
-      title: null,
-      people: null,
-      tags: ["Seinen"],
-      summary: null,
-      isMarkedAdult: false,
+  await expect.poll(() => details.title.edited).toBeNull();
+  expect(details.tags.edited).toEqual(["Seinen"]);
+});
+
+test("keeps a tag removed after saving a title when undoing the title", async ({
+  page,
+}) => {
+  test.skip(!isWide(page), "uses the wide Tags dialog");
+  const shown = await openEditor(page);
+  await shown
+    .getByRole("textbox", { name: "Title", exact: true })
+    .fill(TYPED_TITLE);
+  await save(shown);
+  await expect(page.getByText("Details saved")).toBeVisible();
+
+  await page
+    .getByRole("region", { name: "About this series" })
+    .getByRole("button", { name: /^Tags/u })
+    .click();
+  const tags = page.getByRole("dialog", { name: "Categories and tags" });
+  await tags.getByRole("button", { name: "Remove Sea", exact: true }).click();
+  await tags.getByRole("button", { name: "Done" }).click();
+  await expect.poll(() => details.tags.edited).toEqual(["Seinen"]);
+  await page.getByRole("button", { name: "Undo", exact: true }).click();
+
+  await expect.poll(() => details.title.edited).toBeNull();
+  expect(details.tags.edited).toEqual(["Seinen"]);
+});
+
+test.describe("a details save whose reply is late", () => {
+  let reply: PromiseWithResolvers<null>;
+  let asked = 0;
+  test.beforeEach(() => {
+    reply = Promise.withResolvers<null>();
+    asked = 0;
+  });
+  test.use({
+    backend: {
+      ...EDITING_BACKEND,
+      librarySeries: () => ({
+        series: [LISTED_SERIES, OTHER_LISTED_SERIES],
+        next: null,
+      }),
+      librarySeriesCount: () => 2,
+      editSeriesDetailsUndoable: async (id, submission) => {
+        asked += 1;
+        await reply.promise;
+        return EDITING_BACKEND.editSeriesDetailsUndoable(id, submission);
+      },
+    },
+  });
+
+  async function saveThenDiscard(page: Page, shown: Locator): Promise<void> {
+    await shown
+      .getByRole("textbox", { name: "Title", exact: true })
+      .fill(TYPED_TITLE);
+    await save(shown);
+    await expect.poll(() => asked).toBe(1);
+    await leave(page, shown);
+    await discardConfirm(page).getByRole("button", { name: "Discard" }).click();
+    await expect(editor(page)).toHaveCount(0);
+  }
+
+  test("keeps saving without a failure, then closes and offers Undo when it succeeds", async ({
+    page,
+  }) => {
+    await page.clock.install();
+    const shown = await openEditor(page);
+    const title = shown.getByRole("textbox", { name: "Title", exact: true });
+    await title.fill(TYPED_TITLE);
+    await save(shown);
+    await expect.poll(() => asked).toBe(1);
+
+    await page.clock.fastForward(6_000);
+    const saving = shown.getByRole("button", { name: "Save" });
+    await expect(saving).toHaveAttribute("aria-busy", "true");
+    await expect(saving).toHaveAttribute("aria-disabled", "true");
+    await expect(
+      shown.getByRole("button", { name: isWide(page) ? "Cancel" : "Close" }),
+    ).not.toHaveAttribute("aria-disabled");
+    await saving.dispatchEvent("click");
+    await framesPassed(page);
+    await expect(
+      page.getByText("Couldn’t save the details. Try again."),
+    ).toHaveCount(0);
+    await expect(title).toBeVisible();
+    expect(asked).toBe(1);
+    reply.resolve(null);
+
+    await expect(page.getByText("Details saved")).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: "Undo", exact: true }),
+    ).toBeVisible();
+    await expect(title).toBeHidden();
+    expect(details.title.edited).toBe(TYPED_TITLE);
+  });
+  test("leaves another series' editor open with what was typed when a discarded save lands", async ({
+    page,
+    hasTouch,
+  }) => {
+    test.skip(
+      hasTouch || !isWide(page),
+      "a pointer opens the Library's dialog",
+    );
+    await page.goto("/");
+    await saveThenDiscard(page, await editFromCover(page, SERIES_TITLE));
+
+    const other = await editFromCover(page, OTHER_SERIES_TITLE);
+    const title = other.getByRole("textbox", { name: "Title", exact: true });
+    await title.fill(LONG_TITLE);
+    reply.resolve(null);
+
+    await expect(page.getByText("Details saved")).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: "Undo", exact: true }),
+    ).toBeVisible();
+    await framesPassed(page);
+    await expect(title).toHaveValue(LONG_TITLE);
+    expect(details.title.edited).toBe(TYPED_TITLE);
+  });
+
+  test("keeps the reopened editor open and shows the saved details when a discarded save lands", async ({
+    page,
+  }) => {
+    test.skip(!isWide(page), "a wide window edits in a dialog");
+    await saveThenDiscard(page, await openEditor(page));
+    await page
+      .getByRole("region", { name: "Details" })
+      .getByRole("button", { name: "Edit details" })
+      .click();
+    const title = editor(page).getByRole("textbox", {
+      name: "Title",
+      exact: true,
     });
+    await expect(title).toHaveValue(FILE_TITLE);
+
+    reply.resolve(null);
+
+    await expect(page.getByText("Details saved")).toBeVisible();
+    await expect(title).toHaveValue(TYPED_TITLE);
+    await expect(editor(page).getByText("Edited")).toBeVisible();
+    await leave(page, editor(page));
+    await expect(discardConfirm(page)).toHaveCount(0);
+    await expect(editor(page)).toHaveCount(0);
+  });
+
+  test("keeps what was typed in the reopened editor when a discarded save lands", async ({
+    page,
+  }) => {
+    test.skip(!isWide(page), "a wide window edits in a dialog");
+    await saveThenDiscard(page, await openEditor(page));
+    await page
+      .getByRole("region", { name: "Details" })
+      .getByRole("button", { name: "Edit details" })
+      .click();
+    const title = editor(page).getByRole("textbox", {
+      name: "Title",
+      exact: true,
+    });
+    await title.fill(LONG_TITLE);
+
+    reply.resolve(null);
+
+    await expect(page.getByText("Details saved")).toBeVisible();
+    await framesPassed(page);
+    await expect(title).toHaveValue(LONG_TITLE);
+  });
+});
+
+const FIRST_REPLY_LOST: FakeBackend = {
+  ...EDITING_BACKEND,
+  editSeriesDetailsUndoable: (id, submission) => {
+    const saved = EDITING_BACKEND.editSeriesDetailsUndoable(id, submission);
+    if (submissions.length === 1) {
+      throw new CommandFailure({
+        code: "internal",
+        message: "the reply to the save was lost",
+      });
+    }
+    return saved;
+  },
+};
+
+test.describe("a details save whose first reply fails after it is kept", () => {
+  test.use({ backend: FIRST_REPLY_LOST });
+
+  test("retries the committed save and keeps a later title", async ({
+    page,
+  }) => {
+    const shown = await openEditor(page);
+    await shown
+      .getByRole("textbox", { name: "Title", exact: true })
+      .fill(TYPED_TITLE);
+    await save(shown);
+    await expectSaveFailureSeen(page, shown);
+    expect(details.title.edited).toBe(TYPED_TITLE);
+
+    details = { ...details, title: { ...details.title, edited: LONG_TITLE } };
+    await save(shown);
+
+    await expect(page.getByText("Details saved")).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: "Undo", exact: true }),
+    ).toBeVisible();
+    expect(details.title.edited).toBe(LONG_TITLE);
+    expect(submissions.map(({ revision }) => revision)).toEqual([1, 1]);
+    expect(sent).toHaveLength(1);
+  });
+
+  test("saves a changed draft as a new submission after a failed reply", async ({
+    page,
+  }) => {
+    const shown = await openEditor(page);
+    const title = shown.getByRole("textbox", { name: "Title", exact: true });
+    await title.fill(TYPED_TITLE);
+    await save(shown);
+    await expectSaveFailureSeen(page, shown);
+
+    await title.fill(LONG_TITLE);
+    await save(shown);
+
+    await expect(page.getByText("Details saved")).toBeVisible();
+    expect(details.title.edited).toBe(LONG_TITLE);
+    expect(submissions.map(({ revision }) => revision)).toEqual([1, 2]);
+    expect(sent).toHaveLength(2);
+  });
 });
 
 test("puts the title back to the file's, with Undo", async ({ page }) => {
@@ -282,7 +634,7 @@ test("lets an emptied title fall back to the file's, greyed in the field", async
 
   await expect(title).toHaveAttribute("placeholder", FILE_TITLE);
   await expect(title).toHaveAccessibleDescription(
-    `Left empty, so the file’s title shows: “${FILE_TITLE}”. Type to set your own.`,
+    `Left empty, the file’s title shows: “${FILE_TITLE}”.`,
   );
   await expect(shown.getByText("Edited")).toHaveCount(0);
   await save(shown);
@@ -352,6 +704,25 @@ test("Discard leaves without saving", async ({ page }) => {
   expect(sent).toEqual([]);
 });
 
+test("dismisses the discard prompt with a second Back on narrow Linux", async ({
+  page,
+  platform,
+}) => {
+  test.skip(platform !== undefined || isWide(page), "Linux's compact page");
+  const shown = await openEditor(page);
+  const title = shown.getByRole("textbox", { name: "Title" });
+  await title.fill(TYPED_TITLE);
+  const dialog = discardConfirm(page);
+
+  await page.goBack();
+  await expect(dialog).toBeVisible();
+  await page.goBack();
+
+  await expect(dialog).toBeHidden();
+  await expect(page).toHaveURL(`/series/${SERIES_ID}/edit`);
+  await expect(title).toHaveValue(TYPED_TITLE);
+});
+
 test("leaves at once with nothing changed", async ({ page }) => {
   const shown = await openEditor(page);
 
@@ -371,7 +742,7 @@ test("shows the first eight people, then Show all", async ({ page }) => {
     people: {
       fromFile: Array.from({ length: 12 }, (_, index) => ({
         name: `Author ${String(index + 1)}`,
-        role: "story",
+        roles: ["writer"],
       })),
       edited: null,
     },
@@ -485,7 +856,7 @@ test.describe("a file rated 18+", () => {
       await expect(mark).not.toBeChecked();
       await expect(mark).toBeEnabled();
       await expect(mark).toHaveAccessibleDescription(
-        "The file rates it Adults Only 18+, but Use age ratings from book details is off in Settings › Library, so only this switch counts.",
+        "The file rates it 18+, but age ratings are off in Settings › Library › 18+ content, so only this switch counts.",
       );
       await mark.click();
       await save(shown);
@@ -498,21 +869,35 @@ test.describe("a file rated 18+", () => {
 });
 
 test.describe("on Android", () => {
+  let shownFolders: string[] = [];
+
   test.use({
     backend: {
       ...EDITING_BACKEND,
       appInfo: onPlatform("android").backend.appInfo,
+      showSeriesInFolder: (series) => {
+        shownFolders = [...shownFolders, series];
+        return null;
+      },
     },
   });
 
-  test("names Show the folder in the ⋯ menu, coming soon", async ({ page }) => {
+  test.beforeEach(() => {
+    shownFolders = [];
+  });
+
+  test("shows the series' folder from Show the folder in the ⋯ menu", async ({
+    page,
+  }) => {
     test.skip(isWide(page), "a wide page has no series bar");
     await page.goto(`/series/${SERIES_ID}`);
     await seriesMenuButton(page).click();
+    const showFolder = page.getByRole("menuitem", { name: "Show the folder" });
+    await expect(showFolder).toBeEnabled();
 
-    await expect(
-      page.getByRole("menuitem", { name: "Show the folder · coming soon" }),
-    ).toBeDisabled();
+    await showFolder.click();
+
+    await expect.poll(() => shownFolders).toEqual([SERIES_ID]);
   });
 });
 
@@ -938,7 +1323,88 @@ test.describe("on an iPhone", { tag: "@native" }, () => {
     await expect(page).toHaveURL(new RegExp(`/series/${SERIES_ID}$`));
     expect(sent).toHaveLength(1);
   });
+
+  test.describe("when a save fails", () => {
+    test.use({ backend: FIRST_REPLY_LOST });
+
+    test("says so inside the sheet, where a person sees it, and clears it at the next change", async ({
+      page,
+      platform,
+    }) => {
+      const shown = await openEditor(page, platform);
+      const title = shown.getByRole("textbox", { name: "Title" });
+      await title.fill(TYPED_TITLE);
+
+      await tap(shown.getByRole("button", { name: "Save" }));
+
+      await expectTheFailureSaidIn(page, shown, SAVE_FAILED);
+      await title.fill(LONG_TITLE);
+      await expect(shown.getByRole("alert")).toHaveCount(0);
+    });
+  });
 });
+
+test.describe(
+  "a Details saved notice that lands while another sheet is open",
+  { tag: "@native" },
+  () => {
+    let reply: PromiseWithResolvers<null>;
+    let asked = 0;
+    test.beforeEach(() => {
+      reply = Promise.withResolvers<null>();
+      asked = 0;
+    });
+    test.use({
+      backend: {
+        ...EDITING_BACKEND,
+        editSeriesDetailsUndoable: async (id, submission) => {
+          asked += 1;
+          await reply.promise;
+          return EDITING_BACKEND.editSeriesDetailsUndoable(id, submission);
+        },
+      },
+    });
+
+    test("is drawn above the sheet, clear of its Done", async ({
+      page,
+      platform,
+    }) => {
+      test.skip(platform === undefined, "a phone's own sheet");
+      const shown = await openEditor(page, platform);
+      await shown.getByRole("textbox", { name: "Title" }).fill(TYPED_TITLE);
+      await tap(shown.getByRole("button", { name: "Save" }));
+      await expect.poll(() => asked).toBe(1);
+      await tap(shown.getByRole("button", { name: "Close" }));
+      await discardConfirm(page)
+        .getByRole("button", { name: "Discard" })
+        .click();
+      await expect(page).toHaveURL(new RegExp(`/series/${SERIES_ID}$`));
+      await page
+        .getByRole("region", { name: "About this series" })
+        .getByRole("button", { name: /^Tags/u })
+        .click();
+      const tags = page.getByRole("dialog", { name: "Categories and tags" });
+      const done = tags.getByRole("button", { name: "Done" });
+      await expect(done).toBeEnabled();
+
+      reply.resolve(null);
+
+      const notice = notices(page).filter({ hasText: DETAILS_SAVED });
+      await expect(notice).toBeVisible();
+      await settle(notice);
+      await expect(notice).toBeInViewport({ ratio: 1 });
+      await framesPassed(page);
+      expect(await isUncovered(notice)).toBe(true);
+      await expect(tags).toBeVisible();
+      expect(boxesOverlap(await boxOf(notice), await boxOf(done))).toBe(false);
+
+      await tap(notice.getByRole("button", { name: "Undo" }));
+
+      await expect.poll(() => details.title.edited).toBeNull();
+      await expect(tags).toBeVisible();
+    });
+  },
+);
 
 test.describe("Edit details on an Android phone", { tag: "@native" }, () => {
   test("keeps Edit details as its own page, not a sheet", async ({
@@ -1219,8 +1685,8 @@ test.describe(
       const shown = await openEditor(page, "ios");
       await settle(shown);
 
-      await tap(shown.getByRole("button", { name: "Add a person" }));
-      const field = shown.getByRole("textbox", { name: "Add a person" });
+      await tap(shown.getByRole("button", { name: "Add a tag" }));
+      const field = shown.getByRole("textbox", { name: "Add a tag" });
       const row = field.locator("xpath=..");
       const [fieldBox, rowBox] = await Promise.all([boxOf(field), boxOf(row)]);
       await page.mouse.move(
@@ -1241,7 +1707,7 @@ test.describe(
       await page.mouse.up();
       await field.press("Escape");
       await expect(
-        shown.getByRole("button", { name: "Add a person" }),
+        shown.getByRole("button", { name: "Add a tag" }),
       ).toBeVisible();
     });
 
@@ -1269,7 +1735,7 @@ test.describe(
         people: {
           fromFile: Array.from({ length: 12 }, (_, index) => ({
             name: `Author ${String(index + 1)}`,
-            role: "story",
+            roles: ["writer"],
           })),
           edited: null,
         },
@@ -1358,7 +1824,7 @@ test.describe(
         people: {
           fromFile: Array.from({ length: 12 }, (_, index) => ({
             name: `Author ${String(index + 1)}`,
-            role: "story",
+            roles: ["writer"],
           })),
           edited: null,
         },
@@ -1524,6 +1990,10 @@ test.describe(
   () => {
     test("keep the chips' outline", async ({ page, platform }) => {
       test.skip(platform === "ios", "an iPhone sets its own chips");
+      test.skip(
+        platform === "android",
+        "an Android chip draws its outline as an inset ring, checked in its own spec",
+      );
       const shown = await openEditor(page, platform);
 
       await expect(

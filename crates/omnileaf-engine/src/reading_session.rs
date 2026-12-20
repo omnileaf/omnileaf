@@ -59,8 +59,11 @@ enum Stage {
     Restored {
         page: u32,
     },
+    Looking {
+        page: u32,
+    },
     Reading {
-        saved: u32,
+        saved: Option<u32>,
         unsaved: Option<Unsaved>,
     },
 }
@@ -92,6 +95,10 @@ impl ReadingSession {
 
     pub(crate) const fn book(&self) -> BookId {
         self.book
+    }
+
+    pub(crate) const fn last_page(&self) -> u32 {
+        self.last_page
     }
 
     pub(crate) const fn continuity(&self) -> Continuity {
@@ -127,8 +134,36 @@ impl ReadingSession {
             && page != left
         {
             self.stage = Stage::Reading {
-                saved: left,
+                saved: Some(left),
                 unsaved: Some(Unsaved { page, save_at: now }),
+            };
+        }
+    }
+
+    pub(crate) fn looked_in(&mut self, page: u32) {
+        if self.stage == Stage::Opening && page <= self.last_page {
+            self.stage = Stage::Looking { page };
+        }
+    }
+
+    pub(crate) fn turned_past_end(&mut self, now: Instant) {
+        let (saved, on_page) = match self.stage {
+            Stage::Opening | Stage::Looking { .. } => return,
+            Stage::Restored { page } => (Some(page), page),
+            Stage::Reading { saved, unsaved } => {
+                match unsaved.map(|unsaved| unsaved.page).or(saved) {
+                    Some(page) => (saved, page),
+                    None => return,
+                }
+            }
+        };
+        if on_page == self.last_page {
+            self.stage = Stage::Reading {
+                saved,
+                unsaved: Some(Unsaved {
+                    page: on_page,
+                    save_at: now,
+                }),
             };
         }
     }
@@ -141,10 +176,12 @@ impl ReadingSession {
         }
         let (saved, unsaved) = match self.stage {
             Stage::Opening => return,
-            Stage::Restored { page } => (page, None),
+            Stage::Looking { page: looked } if looked == page => return,
+            Stage::Looking { .. } => (None, None),
+            Stage::Restored { page } => (Some(page), None),
             Stage::Reading { saved, unsaved } => (saved, unsaved),
         };
-        let unsaved = (page != saved).then(|| Unsaved {
+        let unsaved = (Some(page) != saved).then(|| Unsaved {
             page,
             save_at: unsaved.map_or(now + READING_SAVE_DELAY, |unsaved| unsaved.save_at),
         });
@@ -157,7 +194,10 @@ impl ReadingSession {
                 unsaved: Some(unsaved),
                 ..
             } => Some(unsaved.save_at),
-            Stage::Opening | Stage::Restored { .. } | Stage::Reading { unsaved: None, .. } => None,
+            Stage::Opening
+            | Stage::Restored { .. }
+            | Stage::Looking { .. }
+            | Stage::Reading { unsaved: None, .. } => None,
         }
     }
 
@@ -174,9 +214,9 @@ impl ReadingSession {
 
     pub(crate) fn on_page(&self) -> Option<ReachedPage> {
         let page = match self.stage {
-            Stage::Opening => return None,
+            Stage::Opening | Stage::Looking { .. } => return None,
             Stage::Restored { page } => page,
-            Stage::Reading { saved, unsaved } => unsaved.map_or(saved, |unsaved| unsaved.page),
+            Stage::Reading { saved, unsaved } => unsaved.map(|unsaved| unsaved.page).or(saved)?,
         };
         Some(self.reached(page))
     }
@@ -193,7 +233,7 @@ impl ReadingSession {
     pub(crate) fn saved(&mut self, reached: ReachedPage) {
         if let Stage::Reading { unsaved, .. } = self.stage {
             self.stage = Stage::Reading {
-                saved: reached.page,
+                saved: Some(reached.page),
                 unsaved: unsaved.filter(|unsaved| unsaved.page != reached.page),
             };
         }

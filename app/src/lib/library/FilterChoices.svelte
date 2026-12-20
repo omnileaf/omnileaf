@@ -13,6 +13,7 @@
   import { WindowWidth } from "#lib/page/breakpoints.ts";
   import { currentPlatform, phoneOf } from "#lib/page/platform.ts";
   import { m } from "#lib/paraglide/messages.js";
+  import type { NameOf } from "#lib/screenshot-mode/stand-ins.ts";
   import SettingChoice from "#lib/reader/SettingChoice.svelte";
 
   import {
@@ -21,8 +22,8 @@
     READ_STATE_LABELS,
   } from "./filter-labels";
   import {
-    ANDROID_FILTER_CHIP,
     ANDROID_FILTER_HEADING,
+    ANDROID_SUGGESTION_CHIP,
     MAC_INSPECTOR,
     MAC_INSPECTOR_CHIP,
     MAC_INSPECTOR_SMART,
@@ -42,8 +43,10 @@
     readStateOf,
     reversed,
     SORTS,
+    selectedTags,
     sortedBy,
     toggledIn,
+    toggledTag,
     withInclusion,
     withReadState,
   } from "./library-listing";
@@ -68,12 +71,14 @@
   let {
     listing,
     choices,
+    tagName,
     onChoose,
     groups,
     isInspector = false,
   }: {
     listing: LibraryListing;
     choices: LibraryFilterChoices;
+    tagName: NameOf;
     onChoose: (listing: LibraryListing) => void;
     groups?: GroupLook | undefined;
     isInspector?: boolean;
@@ -115,13 +120,16 @@
       return "px-native-inspector-chip-inline";
     }
     if (isAndroidPhone) {
-      return [
-        ANDROID_FILTER_CHIP.chip,
-        ANDROID_FILTER_CHIP.other,
-        "text-native-on-button-plain",
-      ];
+      return ANDROID_SUGGESTION_CHIP.chip;
     }
     return "flex items-center gap-xs rounded-control px-md text-small font-medium block-search-chip ios:max-medium:rounded-full ios:max-medium:border-0 ios:max-medium:bg-native-button-outline ios:max-medium:block-native-segment touch:touch-target-around";
+  }
+
+  function plusSizeOf(): number {
+    if (isInspector) {
+      return MAC_INSPECTOR_CHIP.iconSize;
+    }
+    return isAndroidPhone ? ANDROID_SUGGESTION_CHIP.plusSize : PLUS_SIZE;
   }
 
   const headingClass = $derived(headingClassOf());
@@ -144,12 +152,14 @@
 
   let showsEveryTag = $state(false);
 
+  const chosenTags = $derived([
+    ...selectedTags(listing.filter.tags, choices.tagAliases).keys(),
+  ]);
   const tagsShown = $derived(
     showsEveryTag
       ? choices.tags
       : choices.tags.filter(
-          (tag, index) =>
-            index < TAGS_AT_FIRST || listing.filter.tags.includes(tag),
+          (tag, index) => index < TAGS_AT_FIRST || chosenTags.includes(tag),
         ),
   );
 
@@ -281,11 +291,11 @@
     {#if choices.tags.length > 0}
       <FilterToggles
         label={m.library_filter_tags()}
-        options={tagsShown.map((tag) => ({ value: tag, label: tag }))}
-        chosen={listing.filter.tags}
+        options={tagsShown.map((tag) => ({ value: tag, label: tagName(tag) }))}
+        chosen={chosenTags}
         {isInspector}
         onToggle={(tag: string) => {
-          toggle("tags", tag);
+          onChoose(toggledTag(listing, tag, choices.tagAliases));
         }}
       >
         {#if tagsShown.length < choices.tags.length}
@@ -298,8 +308,9 @@
             }}
           >
             <Plus
-              size={isInspector ? MAC_INSPECTOR_CHIP.iconSize : PLUS_SIZE}
+              size={plusSizeOf()}
               aria-hidden="true"
+              class={isAndroidPhone ? ANDROID_SUGGESTION_CHIP.plus : undefined}
             />
             {m.library_more_tags()}
           </Button>

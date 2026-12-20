@@ -24,6 +24,7 @@ import {
   transitionsOf,
   viewportOf,
   watchTransitions,
+  zoomTextLikeAndroid,
 } from "./fixtures.ts";
 import { pagedSeries, sampleSeries } from "./series-catalog.ts";
 import {
@@ -47,6 +48,7 @@ interface ListLook {
 }
 
 const LINUX_PANEL_WIDTH = 400;
+const STRIDE_PRECISION = 0.5;
 const NARROWING = 100;
 const NARROWEST_COVER = 64;
 const NARROWEST_SCREENS = [320, 600, 840, 1200];
@@ -358,6 +360,33 @@ test.describe("at every text size", () => {
     });
   }
 
+  for (const scale of LARGE_TEXT_SCALES) {
+    test(`gives a compact title room for about eight characters a line with Android's font at ${String(scale)} times its size`, async ({
+      page,
+    }) => {
+      await openWith(page, {
+        ...CHOSEN_VIEW,
+        display: "compact",
+        coversPerRow: MOST_COVERS_PER_ROW,
+      });
+      await zoomTextLikeAndroid(page, scale);
+      const title = firstSeries(page).getByText(FIRST_TITLE);
+
+      for (const width of READABLE_TITLE_WIDTHS) {
+        await page.setViewportSize({ width, height: SCREEN_HEIGHT });
+
+        const room = await title.evaluate(
+          (element) =>
+            element.clientWidth /
+            Number.parseFloat(getComputedStyle(element).fontSize),
+        );
+        expect(room, `at ${String(width)}px`).toBeGreaterThanOrEqual(
+          READABLE_TITLE_EMS,
+        );
+      }
+    });
+  }
+
   test("shows a compact title in a tablet's narrowest covers at the most covers per row", async ({
     page,
   }) => {
@@ -409,11 +438,8 @@ test.describe("at every text size", () => {
       "aria-posinset",
       String(SERIES_IN_CATALOG),
     );
-    expect(
-      await seriesList(page).evaluate((list) =>
-        list.parentElement?.style.getPropertyValue("--row-count"),
-      ),
-    ).toBe(String(Math.ceil(SERIES_IN_CATALOG / columns)));
+    const layout = await rowLayoutOf(seriesList(page));
+    expect(layout.rowStride).toBeCloseTo(layout.firstRowStride, 1);
   });
 
   test("keeps a dense grid's book counts inside their columns in the pseudo-locale at every width", async ({
@@ -567,21 +593,26 @@ function stepButton(options: Locator, step: "Fewer" | "More"): Locator {
 interface RowLayout {
   readonly lastBottom: number;
   readonly screenBottom: number;
-  readonly rowStride: string;
-  readonly firstRowStride: string;
+  readonly rowStride: number;
+  readonly firstRowStride: number;
 }
 
 function rowLayoutOf(list: Locator): Promise<RowLayout> {
   return list.evaluate((element) => {
     const first = element.firstElementChild;
     const last = element.lastElementChild;
-    const rowGap = Number.parseFloat(getComputedStyle(element).rowGap);
+    const style = getComputedStyle(element);
+    const rowGap = Number.parseFloat(style.rowGap);
+    const columns = style.gridTemplateColumns
+      .split(" ")
+      .filter((track) => track !== "").length;
+    const count = Number(first?.getAttribute("aria-setsize"));
+    const room = element.parentElement?.getBoundingClientRect().height ?? 0;
     return {
       lastBottom: last?.getBoundingClientRect().bottom ?? 0,
       screenBottom: window.innerHeight,
-      rowStride:
-        element.parentElement?.style.getPropertyValue("--row-stride") ?? "",
-      firstRowStride: `${String((first?.getBoundingClientRect().height ?? 0) + rowGap)}px`,
+      rowStride: room / Math.ceil(count / columns),
+      firstRowStride: (first?.getBoundingClientRect().height ?? 0) + rowGap,
     };
   });
 }
@@ -592,7 +623,8 @@ async function expectRowsToFillTheScreen(page: Page): Promise<void> {
       const layout = await rowLayoutOf(seriesList(page));
       return {
         fillsTheScreen: layout.lastBottom >= layout.screenBottom,
-        stridesByTheFirstRow: layout.rowStride === layout.firstRowStride,
+        stridesByTheFirstRow:
+          Math.abs(layout.rowStride - layout.firstRowStride) < STRIDE_PRECISION,
       };
     })
     .toEqual({ fillsTheScreen: true, stridesByTheFirstRow: true });

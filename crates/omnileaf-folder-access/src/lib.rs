@@ -14,6 +14,7 @@ mod handed_document;
 mod handed_messages;
 #[cfg(target_os = "ios")]
 mod ios;
+mod listings;
 #[cfg_attr(
     not(any(target_os = "android", test)),
     expect(dead_code, reason = "only Android's folders have a place to work out")

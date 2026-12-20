@@ -6,6 +6,7 @@
     Maximize,
     SlidersHorizontal,
   } from "@lucide/svelte";
+  import { mergeProps } from "bits-ui";
   import type { Snippet } from "svelte";
 
   import type { ResolvedPathname } from "$app/types";
@@ -17,26 +18,30 @@
     BreadcrumbSeparator,
   } from "#lib/components/ui/breadcrumb/index.ts";
   import { Button } from "#lib/components/ui/button/index.ts";
+  import { ANDROID_HELD_HEADER_CONTROL } from "#lib/components/ui/button/looks.ts";
   import { Tooltip } from "#lib/components/ui/tooltip/index.ts";
   import type { Platform } from "#lib/ipc/bindings.ts";
   import { isPointer, usesCommandKey } from "#lib/page/platform.ts";
+  import { UNDER_ANDROID_READER_BAR } from "#lib/page/top-bar.ts";
   import { m } from "#lib/paraglide/messages.js";
 
   import ComingSoon from "#lib/reader/ComingSoon.svelte";
 
   import {
-    EDGE_TO_EDGE_BARS,
+    edgeToEdgeBars,
     READER_CAPSULE,
     READER_GLASS,
     readerBackLook,
+    readerButton,
     readerCommandButton,
     readerIconSize,
   } from "./reader-bar.ts";
   import { getReaderChrome } from "./reader-chrome.svelte.ts";
   import ReaderBackArrow from "./ReaderBackArrow.svelte";
   import ReaderCommandLabel from "./ReaderCommandLabel.svelte";
+  import ReaderBookLine from "./ReaderBookLine.svelte";
   import ReaderIcon from "./ReaderIcon.svelte";
-  import { jumpTriggerLook } from "./jump-trigger-look.ts";
+  import { jumpTriggerLook, type PageStage } from "./jump-trigger-look.ts";
   import {
     WINDOWS_BACK_KEYS,
     WINDOWS_BAR,
@@ -46,6 +51,10 @@
 
   let {
     seriesHref,
+    backHref,
+    backLabel,
+    isBackToSeries,
+    onBack,
     isInLibrary,
     platform,
     seriesTitle,
@@ -65,6 +74,10 @@
     onFullScreen,
   }: {
     seriesHref: ResolvedPathname;
+    backHref: ResolvedPathname;
+    backLabel: string;
+    isBackToSeries: boolean;
+    onBack: () => void;
     isInLibrary: boolean;
     platform: Platform;
     seriesTitle: string;
@@ -84,11 +97,6 @@
     onFullScreen: () => void;
   } = $props();
 
-  const backLabel = $derived(
-    isInLibrary
-      ? m.reader_back_to_series({ series: seriesTitle })
-      : m.reader_back_label(),
-  );
   const JUMP_ICON_SIZE = 12;
 
   const chrome = getReaderChrome();
@@ -98,12 +106,22 @@
   const commandButton = $derived(readerCommandButton(platform, chrome.width));
   const iconSize = $derived(readerIconSize(platform));
   const isWindows = $derived(chrome.isCommandBar);
+  let pageStage = $state<PageStage>("full");
+  const fullPage = $derived(
+    m.reader_page_after_book({
+      page: m.reader_page_of({ page: pageNumber, count: pageCount }),
+    }),
+  );
+  const shortPage = $derived(
+    m.reader_page_after_book({
+      page: m.reader_page_of_short({ page: pageNumber, count: pageCount }),
+    }),
+  );
   const jumpLabel = $derived(
     m.reader_jump_from_series_book({
       series: seriesTitle,
       title: bookTitle,
-      page: pageNumber,
-      count: pageCount,
+      page: pageStage === "short" ? shortPage : fullPage,
     }),
   );
 </script>
@@ -118,7 +136,7 @@
           "flex items-center",
           chrome.spans
             ? [
-                EDGE_TO_EDGE_BARS,
+                edgeToEdgeBars(chrome.hasSolidBars),
                 "box-content gap-sm px-xs pbs-safe-top min-block-native-top-bar",
               ]
             : [
@@ -129,6 +147,7 @@
 >
   <Tooltip
     label={backLabel}
+    {...isOnPhone && platform === "android" ? UNDER_ANDROID_READER_BAR : {}}
     keys={isPointer(platform)
       ? [
           m.reader_key_esc(),
@@ -140,19 +159,30 @@
   >
     {#snippet child({ props })}
       <a
-        {...props}
-        href={seriesHref}
+        {...mergeProps(props, {
+          onclick: (event: MouseEvent) => {
+            event.preventDefault();
+            onBack();
+          },
+        })}
+        href={backHref}
         aria-label={backLabel}
         aria-keyshortcuts={isWindows ? WINDOWS_BACK_KEYS : undefined}
         class={cn(
-          readerBackLook(platform, chrome.width),
+          chrome.spans
+            ? [
+                readerButton(platform, chrome.width),
+                "mx-xs text-foreground",
+                platform === "android" && ANDROID_HELD_HEADER_CONTROL,
+              ]
+            : readerBackLook(platform, chrome.width),
           floats && "text-native-on-top-bar",
           !isOnPhone &&
             "gap-2xs ios:max-inline-reader-back-named ios:max-expanded:shrink ios:max-expanded:ps-xs ios:max-expanded:pe-sm ios:max-expanded:inline-auto ios:max-expanded:min-inline-reader-dense",
         )}
       >
         <ReaderBackArrow {platform} {isOnPhone} />
-        {#if !isOnPhone && isInLibrary}
+        {#if !isOnPhone && isInLibrary && isBackToSeries}
           <span
             class="hidden truncate text-small text-accent max-inline-reader-crumb-book ios:max-expanded:inline"
           >
@@ -188,28 +218,13 @@
       <span class={jumpLook.series}>
         {seriesTitle}
       </span>
-      <span class={jumpLook.book}>
-        <span class={jumpLook.bookName}>{bookTitle}</span>
-        <span
-          class={[
-            "flex shrink-0 items-center gap-2xs max-inline-full",
-            jumpLook.page,
-          ]}
-        >
-          <ReaderIcon
-            name="chevron-down"
-            fallback={ChevronDown}
-            isKit={jumpLook.hasKitChevron}
-            size={JUMP_ICON_SIZE}
-            class={jumpLook.chevron}
-          />
-          <span class="truncate">
-            {m.reader_page_after_book({
-              page: m.reader_page_of({ page: pageNumber, count: pageCount }),
-            })}
-          </span>
-        </span>
-      </span>
+      <ReaderBookLine
+        {bookTitle}
+        {fullPage}
+        {shortPage}
+        look={jumpLook}
+        bind:stage={pageStage}
+      />
     </button>
   {:else}
     <div
@@ -259,8 +274,9 @@
         <a
           href={seriesHref}
           class="-my-xs block truncate py-xs text-muted transition-control max-inline-reader-crumb-series hover:text-foreground"
-          >{seriesTitle}</a
         >
+          {seriesTitle}
+        </a>
       </BreadcrumbItem>
       <BreadcrumbSeparator class="text-muted" />
       <BreadcrumbItem class="min-inline-none">
@@ -283,9 +299,9 @@
                   isJumpOpen && "bg-hover",
                 )}
               >
-                <span class="truncate max-inline-reader-crumb-book"
-                  >{bookTitle}</span
-                >
+                <span class="truncate max-inline-reader-crumb-book">
+                  {bookTitle}
+                </span>
                 <ChevronDown
                   size={JUMP_ICON_SIZE}
                   aria-hidden="true"
@@ -377,6 +393,7 @@
             class={cn(
               commandButton,
               bookmark.isPressed && !isOnPhone && !isWindows && "bg-hover",
+              bookmark.isPressed && chrome.spans && "text-accent",
             )}
           >
             <ReaderIcon

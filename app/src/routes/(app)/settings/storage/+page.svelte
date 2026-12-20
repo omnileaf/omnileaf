@@ -1,7 +1,8 @@
 <script lang="ts">
   import { onMount } from "svelte";
 
-  import { AndroidPhone } from "#lib/library/android-phone.svelte.ts";
+  import { FILTER_SETTING_LABEL_TYPE } from "#lib/library/filter-sheet-look.ts";
+  import { androidListLook } from "#lib/settings/android-list-look.svelte.ts";
   import { WindowWidth } from "#lib/page/breakpoints.ts";
   import { CARD_PLATE } from "#lib/page/plates.ts";
   import { m } from "#lib/paraglide/messages.js";
@@ -26,7 +27,7 @@
   let { data }: PageProps = $props();
 
   const storage = getStorageCheck();
-  const android = new AndroidPhone();
+  const android = androidListLook();
   const card = $derived(android.isOn ? FLAT_CARD : CARD);
   const bleed = $derived(android.isOn && FLUSH_BLEED);
   const width = new WindowWidth();
@@ -44,9 +45,10 @@
 <SectionHeading title={m.storage_title()} />
 {#if storage.use !== undefined}
   <div
-    class="mbs-pane-gap flex flex-col gap-pane-gap android:max-medium:mbs-none android:max-medium:gap-none"
+    class="mbs-pane-gap flex flex-col gap-pane-gap android:mbs-none android:gap-none"
   >
     <section
+      data-settings-end
       aria-labelledby={meterHeadingId}
       class={[
         "flex flex-col",
@@ -58,14 +60,17 @@
       <h2
         id={meterHeadingId}
         class={android.isOn
-          ? "text-native-row-subtitle/native-row-subtitle font-medium"
+          ? FILTER_SETTING_LABEL_TYPE
           : "text-label font-semibold"}
       >
         {deviceName}
       </h2>
       <StorageMeter used={storage.use} />
     </section>
-    <section class={["flex flex-col overflow-hidden", card, bleed]}>
+    <section
+      data-settings-group
+      class={["flex flex-col overflow-hidden", card, bleed]}
+    >
       <div class={["flex flex-col", !android.isOn && "divide-y divide-border"]}>
         <CacheRow
           title={m.storage_cached_pages()}
@@ -90,7 +95,7 @@
         class={[
           "px-lg text-muted max-inline-prose",
           android.isOn
-            ? "pbs-sm pbe-lg text-native-row-subtitle/native-row-subtitle"
+            ? "pbs-sm pbe-lg text-native-row-subtitle"
             : "pbe-md text-detail",
         ]}
       >

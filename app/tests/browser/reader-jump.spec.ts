@@ -16,7 +16,7 @@ import {
   tokenColour,
   viewportOf,
 } from "./fixtures.ts";
-import type { FakeBackend } from "./fake-backend.ts";
+import { emitFakeEvent, type FakeBackend } from "./fake-backend.ts";
 import {
   BOOK_ID,
   BOOK_SERIES_TITLE,
@@ -25,6 +25,7 @@ import {
   readerBackend,
   readerBook,
   servePages,
+  READER_MORE,
 } from "./reader-book.ts";
 import type { WireBook } from "./series-shelf.ts";
 
@@ -32,6 +33,11 @@ const PAGES = 30;
 const PHONE_TITLE_TRIGGER_PX = 48;
 const DESKTOP_CRUMB_TRIGGER_PX = 32;
 const IOS_TOUCH_TARGET_PX = 44;
+const ANDROID_TITLE_BELOW_TOP = 48;
+const ANDROID_FIND_HEIGHT = 56;
+const ANDROID_FIND_ICON = 24;
+const ANDROID_FIND_BELOW_HEADER = 8;
+const ANDROID_FIND_TO_SHOW = 8;
 
 function bookAt(index: number, change: Partial<WireBook> = {}): WireBook {
   const id = `0190a3e4-0000-8000-8000-0000000000${(0xb0 + index).toString(16)}`;
@@ -43,8 +49,9 @@ function bookAt(index: number, change: Partial<WireBook> = {}): WireBook {
     reading: index === 0 ? { state: "read" } : { state: "notStarted" },
     pageCount: PAGES,
     isBookmarked: false,
+    isFirstPageBookmarked: false,
     isNew: false,
-    isFileMissing: false,
+    file: { kind: "present" },
     kind: null,
     numbers: null,
     volume: null,
@@ -62,7 +69,7 @@ function shelfOf(books: readonly WireBook[]): FakeBackend {
 }
 
 const PICKED = bookAt(3);
-const MISSING = bookAt(4, { isFileMissing: true });
+const MISSING = bookAt(4, { file: { kind: "missing" } });
 const UNREAD = bookAt(5);
 const READ = bookAt(0);
 const LAST = bookAt(7);
@@ -209,6 +216,69 @@ test("shows only the unread or bookmarked books when asked", async ({
   await expect(list.getByRole("listitem")).toHaveCount(7);
 });
 
+test.describe("undoing a mark with Jump to a book open", () => {
+  const before = bookAt(3, { reading: { state: "started", page: 12 } });
+  let marked: boolean;
+  test.use({
+    backend: {
+      ...shelfOf(EIGHT_BOOKS),
+      openBook: (id) => ({
+        ...readerBook(NOT_STARTED),
+        id,
+        title: id === before.id ? before.title : BOOK_TITLE,
+      }),
+      seriesBooks: () => ({
+        books: EIGHT_BOOKS.map((book) =>
+          book.id === before.id
+            ? {
+                ...before,
+                reading: marked ? { state: "read" } : before.reading,
+              }
+            : book,
+        ),
+        next: null,
+      }),
+      markBooksUndoable: () => {
+        marked = true;
+        return 1;
+      },
+      undoLibraryChange: () => {
+        marked = false;
+        return "restored";
+      },
+    },
+  });
+
+  test("refreshes the Unread filter and restores the prior page after moving to another book", async ({
+    page,
+  }) => {
+    test.skip(
+      !isWide(page),
+      "the desktop jump panel keeps the Undo button reachable",
+    );
+    marked = false;
+    await servePages(page);
+    await page.goto(`/read/${before.id}`);
+    await page.getByRole("button", { name: READER_MORE }).click();
+    await page.getByRole("menuitem", { name: "Mark read" }).click();
+    const from = await openJumpList(page);
+    await from.getByRole("link", { name: new RegExp(BOOK_TITLE, "u") }).click();
+    await expect(page).toHaveURL(new RegExp(`/read/${BOOK_ID}$`, "u"));
+
+    const list = await openJumpList(page);
+    await list.getByRole("radio", { name: "Unread" }).click();
+    const restored = list.getByRole("link", {
+      name: new RegExp(before.title, "u"),
+    });
+    await expect(restored).toHaveCount(0);
+    await page.getByRole("button", { name: "Undo", exact: true }).click();
+    await expect.poll(() => marked).toBe(false);
+    await emitFakeEvent(page, "library-changed");
+
+    await expect(restored).toContainText("Page 12");
+  });
+});
+
 test("keeps the shown books' segments as wide as they were as the choice changes", async ({
   page,
 }) => {
@@ -249,7 +319,7 @@ test("lists Jump to a book among the keyboard shortcuts", async ({ page }) => {
 
   const sheet = page.getByRole("dialog", { name: "Keyboard shortcuts" });
   await expect(sheet).toContainText("Jump to a book, or close it");
-  await expect(sheet).toContainText("letter keys such as G type");
+  await expect(sheet).toContainText("In a text field, letters type");
 });
 
 for (const colorScheme of ["light", "dark"] as const) {
@@ -422,6 +492,137 @@ test.describe("a long series on a phone", { tag: "@native" }, () => {
       "background-color",
       await tokenColour(page, "--input-group-fill", "dark"),
     );
+  });
+});
+
+const CURRENT_LAST = [
+  ...Array.from({ length: 38 }, (_, index) => bookAt(index + 2)),
+  bookAt(1, { reading: { state: "started", page: 1 } }),
+];
+
+test.describe("a long series read to its end", { tag: "@native" }, () => {
+  test.use({ backend: shelfOf(CURRENT_LAST) });
+
+  test("opens the list on the book being read", async ({ page }) => {
+    await openBook(page);
+
+    const list = await openJumpList(page);
+
+    await expect(list.locator("[aria-current='true']")).toBeInViewport();
+  });
+});
+
+test.describe(
+  "a long series read to its end on an Android phone",
+  { tag: "@native" },
+  () => {
+    test.use({ backend: shelfOf(CURRENT_LAST) });
+
+    test.beforeEach(({ platform }) => {
+      test.skip(platform !== "android", "the Android phone's sheet");
+    });
+
+    test("keeps Find a book and Show above the list, which opens on the book being read", async ({
+      page,
+    }) => {
+      await openBook(page);
+      const sheet = await openJumpList(page);
+      const find = sheet.getByRole("searchbox", { name: "Find a book" });
+      const show = sheet.getByRole("radiogroup", { name: "Show" });
+      const list = sheet.getByRole("list");
+
+      await expect(sheet.locator("[aria-current='true']")).toBeInViewport();
+      await expect(find).toBeInViewport({ ratio: 1 });
+      await expect(show).toBeInViewport({ ratio: 1 });
+      expect((await boxOf(list)).y).toBeGreaterThanOrEqual(
+        (await boxOf(show)).y + (await boxOf(show)).height,
+      );
+      const field = await boxOf(sheet.locator("[data-slot=input-group]"));
+      expect(Math.round((await boxOf(show)).y - (field.y + field.height))).toBe(
+        ANDROID_FIND_TO_SHOW,
+      );
+      expect(
+        await list.evaluate((element) => element.scrollTop),
+      ).toBeGreaterThan(0);
+    });
+
+    test("brings the first match into view when Find a book narrows the list", async ({
+      page,
+    }) => {
+      await openBook(page);
+      const sheet = await openJumpList(page);
+
+      await sheet.getByRole("searchbox", { name: "Find a book" }).fill("v1");
+
+      const first = sheet.getByRole("listitem").first();
+      await expect(first).toContainText(`${BOOK_SERIES_TITLE} v10`);
+      await expect(first).toBeInViewport();
+    });
+
+    test("brings the first book into view when Show changes", async ({
+      page,
+    }) => {
+      await openBook(page);
+      const sheet = await openJumpList(page);
+
+      await sheet
+        .getByRole("radiogroup", { name: "Show" })
+        .getByRole("radio", { name: "Unread" })
+        .click();
+
+      await expect(sheet.getByRole("listitem").first()).toBeInViewport();
+    });
+
+    test("brings the first book into view when the order turns round", async ({
+      page,
+    }) => {
+      await openBook(page);
+      const sheet = await openJumpList(page);
+
+      await sheet.getByRole("button", { name: /^Sort/ }).click();
+
+      await expect(sheet.getByRole("listitem").first()).toBeInViewport();
+    });
+  },
+);
+
+test.describe("a long series on an Android phone", { tag: "@native" }, () => {
+  test.use({ backend: shelfOf(LONG_SERIES) });
+
+  test.beforeEach(({ platform }) => {
+    test.skip(platform !== "android", "the Android phone's sheet");
+  });
+
+  test("heads the sheet 48px below its top and draws Find a book 56px tall and round, as the board does", async ({
+    page,
+  }) => {
+    await openBook(page);
+    const sheet = await openJumpList(page);
+    const top = (await boxOf(sheet)).y;
+
+    const title = await boxOf(
+      sheet.getByRole("heading", { name: "Jump to a book" }),
+    );
+    const field = sheet.locator("[data-slot=input-group]");
+
+    const subtitle = await boxOf(
+      sheet.getByText(/books$/, { exact: false }).first(),
+    );
+    expect(Math.round(title.y - top)).toBe(ANDROID_TITLE_BELOW_TOP);
+    expect(
+      Math.round((await boxOf(field)).y - (subtitle.y + subtitle.height)),
+    ).toBe(ANDROID_FIND_BELOW_HEADER);
+    expect(Math.round((await boxOf(field)).height)).toBe(ANDROID_FIND_HEIGHT);
+    expect(
+      await field.evaluate((element) =>
+        Number.parseFloat(getComputedStyle(element).borderTopLeftRadius),
+      ),
+    ).toBeGreaterThanOrEqual(ANDROID_FIND_HEIGHT / 2);
+    expect(
+      Math.round(
+        (await boxOf(field.locator("svg, [data-icon]").first())).width,
+      ),
+    ).toBe(ANDROID_FIND_ICON);
   });
 });
 
@@ -618,6 +819,41 @@ test.describe("Jump to a book on a phone", { tag: "@native" }, () => {
     ).toHaveCount(1);
   });
 
+  test("dims a missing book's title but keeps why readable, fills the bookmark and draws Sort in the muted colour on an Android phone", async ({
+    page,
+    platform,
+  }) => {
+    test.skip(platform !== "android", "the Android phone's sheet");
+    await openBook(page);
+    const sheet = await openJumpList(page);
+
+    const missing = sheet
+      .getByRole("listitem")
+      .filter({ hasText: MISSING.title })
+      .locator("> *");
+    const bookmark = sheet.locator("[data-icon='bookmark']");
+    const sort = sheet.getByRole("button", { name: /^Sort/ });
+
+    await expect(missing).toHaveCSS("opacity", "1");
+    await expect(missing.getByText(MISSING.title, { exact: true })).toHaveCSS(
+      "opacity",
+      "0.38",
+    );
+    await expect(missing.getByText("File missing: moved or deleted")).toHaveCSS(
+      "opacity",
+      "1",
+    );
+    await expect(bookmark).toHaveAttribute("data-filled", "");
+    const readLine = sheet
+      .getByRole("link", { name: READ.title })
+      .locator("[data-slot=item-description]");
+    await expect(sort).toHaveCSS(
+      "color",
+      await readLine.evaluate((element) => getComputedStyle(element).color),
+    );
+    expect(await accessibilityViolations(page)).toEqual([]);
+  });
+
   test("keeps the phone's current book in its own colours when the tab pill changes", async ({
     page,
     platform,
@@ -657,7 +893,9 @@ test.describe("Jump to a book on a phone", { tag: "@native" }, () => {
     await openBook(page);
     const sheet = await openJumpList(page);
     const current = sheet.getByRole("link", { name: new RegExp(BOOK_TITLE) });
-    const unread = current.getByRole("progressbar").locator("> :last-child");
+    const unread = current
+      .locator("[role='progressbar']")
+      .locator("> :last-child");
 
     const row = await current.evaluate(
       (element) => getComputedStyle(element).backgroundColor,
@@ -763,6 +1001,59 @@ test.describe("Jump to a book on a phone", { tag: "@native" }, () => {
     await expect(sort).toContainText(PSEUDO_IN_ORDER);
     expect((await boxOf(sort)).y).toBeGreaterThanOrEqual(show.y + show.height);
   });
+
+  for (const textZoom of [130, 100]) {
+    test.describe(`at Android's font size ${String(textZoom)}%`, () => {
+      const COLUMNS = 2;
+      const COLUMN_GAP = 8;
+
+      test.use({
+        backend: {
+          ...shelfOf(EIGHT_BOOKS),
+          watchSystemFontScale: async (channel) => {
+            await channel.send(textZoom);
+            return null;
+          },
+        },
+      });
+
+      test(
+        textZoom === 130
+          ? "gives the Android phone's Show its own row and Sort its word in the row's first half"
+          : "keeps the Android phone's Sort an icon beside Show",
+        async ({ page, platform }) => {
+          test.skip(platform !== "android", "Android's font size");
+          await openBook(page);
+          await expect(page.locator("html")).toHaveCSS(
+            "--shown-text-scale",
+            String(textZoom / 100),
+          );
+          await page.addStyleTag({
+            content: `html { text-size-adjust: ${String(textZoom)}%; }`,
+          });
+          const sheet = await openJumpList(page);
+
+          const show = await boxOf(sheet.getByRole("radiogroup"));
+          const sort = sheet.getByRole("button", { name: /^Sort/ });
+          const sortBox = await boxOf(sort);
+
+          if (textZoom === 130) {
+            await expect(sort).toContainText("In order");
+            expect(sortBox.y).toBeGreaterThanOrEqual(show.y + show.height);
+            expect(sortBox.x).toBe(show.x);
+            expect(sortBox.width).toBeCloseTo(
+              (show.width - COLUMN_GAP) / COLUMNS,
+              0,
+            );
+          } else {
+            await expect(sort).not.toContainText("In order");
+            expect(sortBox.y).toBe(show.y);
+            expect(sortBox.width).toBe(sortBox.height);
+          }
+        },
+      );
+    });
+  }
 
   test("keeps the sheet's own header and toggle buttons on a tablet", async ({
     page,

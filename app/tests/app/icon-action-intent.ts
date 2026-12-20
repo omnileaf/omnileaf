@@ -1,9 +1,12 @@
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 
-const MAIN_ACTIVITY = "app.omnileaf/.MainActivity";
+import { ANDROID_TEST_MAIN_COMPONENT } from "./android-settings.ts";
+
 const OPEN_ICON_ACTION = "app.omnileaf.OPEN_ICON_ACTION";
 const CHOSEN_ICON_ACTION = "app.omnileaf.CHOSEN_ICON_ACTION";
+const LAUNCH = "android.intent.action.MAIN";
+const LAUNCHER = "android.intent.category.LAUNCHER";
 const ADB_TIMEOUT_MS = 30_000;
 
 export const NEW_TASK = 0x10000000;
@@ -23,7 +26,7 @@ export async function chooseOnTheIcon(
       "start",
       "-W",
       "-n",
-      MAIN_ACTIVITY,
+      ANDROID_TEST_MAIN_COMPONENT,
       "-f",
       `0x${flags.toString(16)}`,
       "-a",
@@ -31,6 +34,25 @@ export async function chooseOnTheIcon(
       "--es",
       CHOSEN_ICON_ACTION,
       action,
+    ],
+    { timeout: ADB_TIMEOUT_MS },
+  );
+}
+
+export async function openFromTheLauncher(): Promise<void> {
+  await run(
+    "adb",
+    [
+      "shell",
+      "am",
+      "start",
+      "-W",
+      "-n",
+      ANDROID_TEST_MAIN_COMPONENT,
+      "-a",
+      LAUNCH,
+      "-c",
+      LAUNCHER,
     ],
     { timeout: ADB_TIMEOUT_MS },
   );

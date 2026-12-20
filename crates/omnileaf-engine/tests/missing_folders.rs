@@ -11,6 +11,11 @@ mod books;
 )]
 mod scanned;
 mod support;
+#[expect(
+    dead_code,
+    reason = "these tests read only how the scans ended, never their counts"
+)]
+mod told_scans;
 
 use std::{
     fs,
@@ -19,11 +24,13 @@ use std::{
 
 use books::write_book;
 use omnileaf_engine::{
-    FolderProblem, LibraryListing, NetworkShare, RescanOutcome, ShareAddress, ShareLookup,
-    ShareSignIn, UnreachableShare,
+    BookFileState, FolderId, FolderProblem, LibraryListing, NetworkShare, RescanOutcome,
+    SeriesBookListing, SeriesConnection, SeriesId, ShareAddress, ShareLookup, ShareSignIn,
+    UnreachableShare,
 };
 use scanned::Scanned;
 use support::ScratchFolder;
+use told_scans::{Ended, scans_ended};
 
 const SERIES_01: &str = "Sample Series 01";
 const SERIES_02: &str = "Sample Series 02";
@@ -81,7 +88,7 @@ impl Shelf {
         let rescan = self
             .scanned
             .library
-            .rescan_folder(self.scanned.id, |_| {})
+            .rescan_folder(self.scanned.id)
             .await
             .unwrap();
         assert_eq!(rescan.outcome, RescanOutcome::Unreachable);
@@ -102,6 +109,55 @@ impl Shelf {
 }
 
 impl Shelf {
+    async fn series_id(&self, title: &str) -> SeriesId {
+        let page = self
+            .scanned
+            .library
+            .series(LibraryListing::default(), None)
+            .await
+            .unwrap();
+        page.series
+            .into_iter()
+            .find(|series| series.title == title)
+            .unwrap()
+            .id
+    }
+
+    async fn missing_folders_of_series_and_book(
+        &self,
+        series: SeriesId,
+        shares: &impl ShareLookup,
+    ) -> [Option<(FolderId, FolderProblem)>; 2] {
+        let library = &self.scanned.library;
+        let books = library
+            .series_books(series, SeriesBookListing::default(), None)
+            .await
+            .unwrap();
+        let of_series = library
+            .missing_folder_of_series(series, shares)
+            .await
+            .unwrap();
+        let of_book = library
+            .missing_folder_of_book(books.books.first().unwrap().id, shares)
+            .await
+            .unwrap();
+        [of_series, of_book].map(|missing| missing.map(|found| (found.folder.id, found.problem)))
+    }
+
+    async fn series_connection(&self, title: &str) -> (SeriesConnection, Vec<BookFileState>) {
+        let library = &self.scanned.library;
+        let series = self.series_id(title).await;
+        let overview = library.series_overview(series).await.unwrap();
+        let books = library
+            .series_books(series, SeriesBookListing::default(), None)
+            .await
+            .unwrap();
+        (
+            overview.connection,
+            books.books.iter().map(|book| book.file).collect(),
+        )
+    }
+
     async fn connections(&self) -> Vec<(String, bool)> {
         let page = self
             .scanned
@@ -137,14 +193,14 @@ async fn lists_a_folder_gone_missing_with_the_series_it_hides() {
                 folder.is_shown_anyway
             ))
             .collect::<Vec<_>>(),
-        [(shelf.scanned.id, FolderProblem::Missing, 2, false)]
+        [(shelf.scanned.id, FolderProblem::Missing, Some(2), false)]
     );
     assert_eq!(
         (
             shelf.titles().await,
             library.hidden_series_count().await.unwrap()
         ),
-        (Vec::<String>::new(), 2)
+        (Vec::<String>::new(), Some(2))
     );
 }
 
@@ -307,6 +363,22 @@ async fn shows_the_series_of_a_missing_folder_once_asked() {
 }
 
 #[tokio::test]
+async fn tells_of_a_moved_folder_being_read_where_it_went() {
+    let shelf = Shelf::new("missing-found-told").await;
+    let moved = shelf.move_away().await;
+    let mut told = shelf.scanned.library.folder_scans().subscribe();
+
+    shelf
+        .scanned
+        .library
+        .relocate_folder(shelf.scanned.id, moved)
+        .await
+        .unwrap();
+
+    assert_eq!(scans_ended(&mut told), [Ended::Rescanned(shelf.scanned.id)]);
+}
+
+#[tokio::test]
 async fn finds_a_moved_folder_where_it_went() {
     let shelf = Shelf::new("missing-found").await;
     let moved = shelf.move_away().await;
@@ -314,7 +386,7 @@ async fn finds_a_moved_folder_where_it_went() {
     let rescan = shelf
         .scanned
         .library
-        .relocate_folder(shelf.scanned.id, moved, |_| {})
+        .relocate_folder(shelf.scanned.id, moved)
         .await
         .unwrap();
 
@@ -366,7 +438,7 @@ async fn lists_them_as_connected_when_the_folder_is_found_where_it_moved() {
     shelf
         .scanned
         .library
-        .relocate_folder(shelf.scanned.id, moved, |_| {})
+        .relocate_folder(shelf.scanned.id, moved)
         .await
         .unwrap();
 
@@ -395,4 +467,64 @@ async fn lists_a_series_of_a_hidden_missing_folder_nowhere() {
         .unwrap();
 
     assert_eq!(shelf.connections().await, Vec::<(String, bool)>::new());
+}
+
+#[tokio::test]
+async fn shows_a_series_and_its_books_as_connected_while_their_folder_is_there() {
+    let shelf = Shelf::new("missing-overview-connected").await;
+
+    assert_eq!(
+        shelf.series_connection(SERIES_01).await,
+        (SeriesConnection::Connected, vec![BookFileState::Present])
+    );
+}
+
+#[tokio::test]
+async fn shows_a_series_of_a_missing_folder_and_its_books_as_not_connected() {
+    let shelf = Shelf::new("missing-overview-not-connected").await;
+    shelf.move_away().await;
+
+    shelf
+        .scanned
+        .library
+        .show_missing_folder(shelf.scanned.id, true)
+        .await
+        .unwrap();
+
+    assert_eq!(
+        shelf.series_connection(SERIES_01).await,
+        (
+            SeriesConnection::NotConnected,
+            vec![BookFileState::NotConnected]
+        )
+    );
+}
+
+#[tokio::test]
+async fn finds_no_missing_folder_for_a_series_or_its_book_while_their_folder_is_there() {
+    let shelf = Shelf::new("missing-folder-of-connected").await;
+    let series = shelf.series_id(SERIES_01).await;
+
+    let missing = shelf
+        .missing_folders_of_series_and_book(series, &MountedShares)
+        .await;
+
+    assert_eq!(missing, [None, None]);
+}
+
+#[tokio::test]
+async fn finds_the_missing_folder_of_a_series_and_its_book_with_the_share_it_is_on() {
+    let shelf = Shelf::new("missing-folder-of-not-connected").await;
+    let series = shelf.series_id(SERIES_01).await;
+    shelf.move_away().await;
+
+    let missing = shelf
+        .missing_folders_of_series_and_book(series, &MountedShares)
+        .await;
+
+    let found = Some((
+        shelf.scanned.id,
+        FolderProblem::NeedsMounting { share: nas_manga() },
+    ));
+    assert_eq!(missing, [found.clone(), found]);
 }

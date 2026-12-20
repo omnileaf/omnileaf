@@ -4,6 +4,7 @@ import type {
   LibraryTabId,
 } from "#lib/ipc/bindings.ts";
 import { m } from "#lib/paraglide/messages.js";
+import { categoryStandIn } from "#lib/screenshot-mode/stand-ins.ts";
 
 import { ALL_SERIES, NEW_CHAPTERS } from "./library-tab.svelte.ts";
 
@@ -18,6 +19,21 @@ export interface ArrangedTab {
   readonly id: LibraryTabId;
   readonly name: string;
   readonly isHidden: boolean;
+}
+
+export interface CategoryTab extends ArrangedTab {
+  readonly id: Extract<LibraryTabId, { kind: "category" }>;
+}
+
+export type TabAnnouncement = (usesStandIns: boolean) => string;
+
+export function tabNameShown(
+  tab: Pick<ArrangedTab, "id" | "name">,
+  usesStandIns: boolean,
+): string {
+  return usesStandIns && tab.id.kind === "category"
+    ? categoryStandIn(tab.id.id)
+    : tab.name;
 }
 
 export function tabKey(id: LibraryTabId): string {

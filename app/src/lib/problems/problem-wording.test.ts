@@ -1,6 +1,7 @@
 import { expect, test } from "vitest";
 
 import type { FolderProblem, MissingFolder } from "#lib/ipc/bindings.ts";
+import { followCorePlatform } from "#lib/page/platform.ts";
 import { folderStandIn } from "#lib/screenshot-mode/stand-ins.ts";
 import type { DeviceWord } from "#lib/storage/device.ts";
 
@@ -20,6 +21,7 @@ function problemOf(kind: FolderProblem["kind"]): FolderProblem {
 function missingFolder(
   kind: FolderProblem["kind"],
   isShownAnyway = false,
+  hiddenSeries: number | null = 41,
 ): Problem {
   return {
     kind: "missingFolder",
@@ -32,7 +34,7 @@ function missingFolder(
         isAvailable: false,
       },
       problem: problemOf(kind),
-      hiddenSeries: 41,
+      hiddenSeries,
       isShownAnyway,
     } as MissingFolder,
   };
@@ -65,6 +67,24 @@ test("says a folder on a disconnected drive isn't connected", () => {
     fix: "Find it",
   });
 });
+
+test.each([
+  [null, false, "Hidden until it’s back"],
+  [null, true, "Can’t be opened until it’s back"],
+  [0, false, "Not connected"],
+  [0, true, "Not connected"],
+])(
+  "gives no count for a missing folder counted as %s, shown anyway %s",
+  (hiddenSeries, isShownAnyway, detail) => {
+    expect(
+      wordsOf(missingFolder("missing", isShownAnyway, hiddenSeries)),
+    ).toEqual({
+      title: "Comics isn’t there",
+      detail,
+      fix: "Find it",
+    });
+  },
+);
 
 test("offers to choose a folder again once access to it is lost", () => {
   expect(wordsOf(missingFolder("lostAccess"))).toMatchObject({
@@ -125,3 +145,19 @@ test("says how much is left on a tablet", () => {
 test("says only how much is left on a computer", () => {
   expect(wordsOf(LOW_SPACE, false, "computer").detail).toBe("1.1 GB left");
 });
+
+test.each([
+  ["android", "Show the folder"],
+  ["linux", "Show the folder"],
+  ["ios", "Find it"],
+] as const)(
+  "says a folder that looks empty looks empty on %s, and offers %s",
+  (platform, fix) => {
+    followCorePlatform(platform);
+
+    const words = wordsOf(missingFolder("looksEmpty"));
+
+    delete document.documentElement.dataset.platform;
+    expect(words).toMatchObject({ title: "Comics looks empty", fix });
+  },
+);

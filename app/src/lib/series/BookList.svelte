@@ -1,7 +1,15 @@
 <script lang="ts">
-  import { Eye, EyeOff } from "@lucide/svelte";
+  import {
+    Bookmark,
+    BookmarkMinus,
+    Eye,
+    EyeOff,
+    type LucideIcon,
+  } from "@lucide/svelte";
+  import { tick } from "svelte";
 
   import { resolve } from "$app/paths";
+  import { assertNever } from "#lib/assert-never.ts";
   import { LongPress } from "#lib/components/long-press.ts";
   import { Button } from "#lib/components/ui/button/index.ts";
   import { Card } from "#lib/components/ui/card/index.ts";
@@ -11,7 +19,8 @@
   import { ROW_FOCUS_RING } from "#lib/components/ui/item/looks.ts";
   import type { ReadMark, SeriesBook } from "#lib/ipc/bindings.ts";
   import { ANDROID_SUBHEADING } from "#lib/library/filter-sheet-look.ts";
-  import type { PhonePlatform } from "#lib/page/platform.ts";
+  import { marksBooksNotConnected } from "#lib/library/not-connected.ts";
+  import { currentPlatform, type PhonePlatform } from "#lib/page/platform.ts";
   import { m } from "#lib/paraglide/messages.js";
   import { chapterRunWords } from "#lib/series-sections/book-number-words.ts";
   import {
@@ -27,50 +36,96 @@
   import PhoneBookRowText from "./PhoneBookRowText.svelte";
   import type { Selection } from "#lib/page/selection.svelte.ts";
   import BookSheet from "./BookSheet.svelte";
-  import { REVEALED_PX, RowSwipe } from "./row-swipe.svelte";
-  import type { SwipeOutcome } from "./swipe";
-  import { getSwipeActionsSetting } from "./swipe-actions.svelte";
+  import { bookmarkToggleOf } from "./bookmark-toggle";
+  import {
+    ACT_PAST_OPEN_PX,
+    fixedAction,
+    REVEALED_PX,
+    RowSwipe,
+  } from "./row-swipe.svelte";
+  import {
+    crossesRowSwipeSlop,
+    type SwipeOutcome,
+    type SwipeSide,
+  } from "./swipe";
+  import {
+    ANDROID_SWIPE_LOOKS,
+    PLAIN_SWIPE_LOOKS,
+    type SwipeActionLook,
+    type SwipeLooks,
+    swipeStageOf,
+  } from "./swipe-action-look";
+  import {
+    getSwipeActionsSetting,
+    type SwipeAction,
+    swipeChoicesOn,
+  } from "./swipe-actions.svelte";
 
   type BookId = SeriesBook["id"];
+  interface SwipeDeed {
+    readonly icon: LucideIcon;
+    readonly label: string;
+    readonly act: () => void;
+  }
 
-  const LONG_PRESS_MS = 500;
-  const SWIPE_ICON_SIZE = 20;
   const CAPSULE_GAP_PX = 8;
   const CAPSULE_WIDEST_REVEAL_PX = 156;
-  const CAPSULE_ACT_PAST_OPEN_PX = 48;
-  const RUN_HEADING = `flex items-end block-full ps-native-row-start pbe-sm ${ANDROID_SUBHEADING}`;
+  const FITTED_WIDEST_SHARE = 0.5;
+  const RUN_HEADING = `ps-native-row-start pbs-lg pbe-sm ${ANDROID_SUBHEADING}`;
+
+  const JUST_READ_ROW = "bg-native-row-current text-native-on-row-current";
+
+  type SwipeOpening = "capsule" | "fitted" | "fixed";
 
   interface PhoneList {
     readonly plate: string;
+    readonly roomAbove: string;
     readonly surface: string;
     readonly progress: "beside" | "below";
+    readonly pickingProgress: "beside" | "none";
     readonly more: "menu" | "sheet";
     readonly longPress: "menu" | "pick";
-    readonly isSwipeCapsule: boolean;
+    readonly swipeOpening: SwipeOpening;
+    readonly pickedRow: string;
+    readonly checkTarget: string;
+    readonly swipeLooks: SwipeLooks;
   }
 
   const PHONE_LISTS: Readonly<Record<PhonePlatform, PhoneList>> = {
     ios: {
       plate: "overflow-hidden rounded-native-group bg-native-group",
+      roomAbove: "",
       surface: "bg-native-group",
       progress: "beside",
+      pickingProgress: "beside",
       more: "menu",
       longPress: "menu",
-      isSwipeCapsule: true,
+      swipeOpening: "capsule",
+      pickedRow: "",
+      checkTarget: "contents",
+      swipeLooks: PLAIN_SWIPE_LOOKS,
     },
     android: {
       plate: "-ms-page-start -me-page-end",
+      roomAbove: "mbs-xs",
       surface: "bg-native-grouped-ground",
       progress: "below",
+      pickingProgress: "none",
       more: "sheet",
       longPress: "pick",
-      isSwipeCapsule: false,
+      swipeOpening: "fitted",
+      pickedRow:
+        "data-picked:bg-native-row-current data-picked:text-native-on-row-current data-picked:[--secondary-text:var(--native-color-on-row-current)]",
+      checkTarget:
+        "flex shrink-0 items-center justify-center block-native-button inline-native-button",
+      swipeLooks: ANDROID_SWIPE_LOOKS,
     },
   };
 
   let {
     phone: phonePlatform,
     books,
+    justRead,
     rows,
     seriesTitle,
     hasTwoLineTitles,
@@ -80,13 +135,18 @@
     onStartPicking,
     onPickedNone,
     onMark,
-    onBookmark,
-    onRemoveBookmark,
+    onToggleBookmark,
+    onSwipeBookmark,
     onDelete,
+    onShowFile,
     onSwiped,
+    onNotConnected,
+    onFindFolder,
+    startsSection = false,
   }: {
     phone: PhonePlatform | undefined;
     books: readonly SeriesBook[];
+    justRead?: BookId | undefined;
     rows: BookRows;
     seriesTitle: string;
     hasTwoLineTitles: boolean;
@@ -96,22 +156,27 @@
     onStartPicking: (book: SeriesBook) => void;
     onPickedNone: () => void;
     onMark: (books: BookId[], mark: ReadMark) => void;
-    onBookmark?: ((book: BookId) => void) | undefined;
-    onRemoveBookmark?: ((book: BookId) => void) | undefined;
+    onToggleBookmark?: ((book: SeriesBook) => void) | undefined;
+    onSwipeBookmark?: ((book: SeriesBook) => void) | undefined;
     onDelete?: ((book: BookId) => void) | undefined;
-    onSwiped: (
-      book: SeriesBook,
-      mark: ReadMark,
-      how: "swiped" | "tapped",
-    ) => void;
+    onShowFile?: ((book: BookId) => void) | undefined;
+    onSwiped: (book: SeriesBook, mark: ReadMark) => void;
+    onNotConnected?: ((book: SeriesBook) => void) | undefined;
+    onFindFolder?: ((book: SeriesBook) => void) | undefined;
+    startsSection?: boolean;
   } = $props();
 
+  const marksNotConnected = marksBooksNotConnected(currentPlatform());
   const phone = $derived(
     phonePlatform === undefined ? undefined : PHONE_LISTS[phonePlatform],
   );
-  const longPress = new LongPress(LONG_PRESS_MS);
+  const longPress = new LongPress();
+  const swipeActionPress = new LongPress();
+  let swipePress:
+    { readonly pointerId: number; readonly row: HTMLElement } | undefined;
   let menuFor: BookId | undefined = $state();
   let isContextMenu = $state(false);
+  let fittedIconOnlyFor: BookId | undefined = $state();
   const listedRows: readonly ChapterRow[] = $derived(
     rows === "chapterRuns"
       ? chapterRuns(books)
@@ -126,24 +191,100 @@
     cell: listedRow,
     itemRole: (listed: ChapterRow) =>
       listed.kind === "run" ? "presentation" : "listitem",
+    isHeading: (listed: ChapterRow) => listed.kind === "run",
   });
   const ids = $derived(books.map((book) => book.id));
   const swipeActions = getSwipeActionsSetting();
+  const swipeChoices = $derived(swipeChoicesOn(phonePlatform));
+  const swipeOpening: SwipeOpening = $derived(phone?.swipeOpening ?? "fixed");
   const swipe = new RowSwipe(
-    (side) => swipeActions.actionFor(side) !== "nothing",
+    (side) => swipeActions.actionFor(side, swipeChoices) !== "nothing",
   );
 
-  function swiped(book: SeriesBook, outcome: SwipeOutcome): void {
+  function markingDeed(book: SeriesBook): SwipeDeed {
+    const mark = bookActions(book.reading).mark;
+    return {
+      icon: mark === "read" ? Eye : EyeOff,
+      label: mark === "read" ? m.series_mark_read() : m.series_mark_unread(),
+      act: () => {
+        onSwiped(book, mark);
+      },
+    };
+  }
+
+  function bookmarkingDeed(book: SeriesBook): SwipeDeed {
+    const act = () => onSwipeBookmark?.(book);
+    return bookmarkToggleOf([book]).isBookmarking
+      ? { icon: Bookmark, label: m.series_bookmark(), act }
+      : { icon: BookmarkMinus, label: m.series_remove_bookmark(), act };
+  }
+
+  function swipeDeedOf(
+    book: SeriesBook,
+    action: SwipeAction,
+  ): SwipeDeed | undefined {
+    switch (action) {
+      case "markRead":
+        return markingDeed(book);
+      case "bookmark":
+        return bookmarkingDeed(book);
+      case "nothing":
+        return undefined;
+      default:
+        return assertNever(action);
+    }
+  }
+
+  function swipeLookOf(book: SeriesBook): SwipeActionLook {
+    const looks = phone?.swipeLooks ?? PLAIN_SWIPE_LOOKS;
+    return looks[
+      swipeStageOf(swipe.isRevealed(book.id), swipe.letGoOutcome(book.id))
+    ];
+  }
+
+  function tapRevealed(deed: SwipeDeed): void {
+    swipe.close();
+    deed.act();
+  }
+
+  function pressSwipeAction(event: PointerEvent, book: BookId): void {
+    swipeActionPress.pointerWentDown(event);
     if (
-      outcome.kind === "act" &&
-      swipeActions.actionFor(outcome.side) === "markRead"
+      phonePlatform === "android" &&
+      event.pointerType === "touch" &&
+      event.isPrimary &&
+      swipe.isRevealed(book)
     ) {
-      onSwiped(book, bookActions(book.reading).mark, "swiped");
+      swipeActionPress.pressed(event);
+    }
+  }
+
+  /** Chromium can deliver both touch pointer events on a revealed action without dispatching a click. */
+  function releaseSwipeAction(
+    event: PointerEvent,
+    book: BookId,
+    deed: SwipeDeed,
+  ): void {
+    swipeActionPress.moved(event, crossesRowSwipeSlop);
+    const isTap =
+      swipe.isRevealed(book) && swipeActionPress.cancelForGesture(event);
+    swipeActionPress.released(event);
+    if (isTap) {
+      tapRevealed(deed);
+    }
+  }
+
+  function swiped(book: SeriesBook, outcome: SwipeOutcome): void {
+    if (outcome.kind === "act") {
+      swipeDeedOf(
+        book,
+        swipeActions.actionFor(outcome.side, swipeChoices),
+      )?.act();
     }
   }
 
   function held(book: SeriesBook): void {
-    swipe.cancelled();
+    cancelSwipe();
     swipe.close();
     if (phone?.longPress === "menu") {
       menuFor = book.id;
@@ -153,26 +294,122 @@
     }
   }
 
+  function swipeActionOf(row: HTMLElement): HTMLElement | undefined {
+    const action = row.parentElement?.querySelector("[data-swipe-action]");
+    return action instanceof HTMLElement ? action : undefined;
+  }
+
+  function unwrappedWidthOf(element: HTMLElement): number {
+    const { inlineSize, flex } = element.style;
+    element.style.inlineSize = "max-content";
+    element.style.flex = "none";
+    const width = Math.ceil(element.getBoundingClientRect().width);
+    element.style.inlineSize = inlineSize;
+    element.style.flex = flex;
+    return width;
+  }
+
+  function inlinePaddingOf(element: HTMLElement): number {
+    const style = getComputedStyle(element);
+    return (
+      Number.parseFloat(style.paddingInlineStart) +
+      Number.parseFloat(style.paddingInlineEnd)
+    );
+  }
+
   function capsuleRevealPx(row: HTMLElement): number {
-    const word = row.parentElement?.querySelector("[data-swipe-action] > *");
-    const action = word?.parentElement;
-    if (!(word instanceof HTMLElement) || action == null) {
+    const action = swipeActionOf(row);
+    if (action === undefined) {
       return REVEALED_PX;
     }
-    const style = getComputedStyle(action);
-    const measured =
-      word.offsetWidth +
-      Number.parseFloat(style.paddingInlineStart) +
-      Number.parseFloat(style.paddingInlineEnd) +
-      CAPSULE_GAP_PX;
+    const measured = unwrappedWidthOf(action) + CAPSULE_GAP_PX;
     return Math.min(Math.max(measured, REVEALED_PX), CAPSULE_WIDEST_REVEAL_PX);
   }
 
-  function releasePress(): void {
-    longPress.released();
+  async function fitRevealToAction(
+    book: SeriesBook,
+    side: SwipeSide,
+    row: HTMLElement,
+  ): Promise<void> {
+    fittedIconOnlyFor = undefined;
+    await tick();
+    const action = swipeActionOf(row);
+    const panel = action?.parentElement;
+    if (action === undefined || panel == null || !swipe.isRevealed(book.id)) {
+      return;
+    }
+
+    const fitted = unwrappedWidthOf(action) + inlinePaddingOf(panel);
+    const revealPx = Math.min(fitted, row.offsetWidth * FITTED_WIDEST_SHARE);
+    const { inlineSize } = panel.style;
+    panel.style.inlineSize = `${String(revealPx)}px`;
+    if (
+      action.offsetHeight > row.offsetHeight ||
+      action.scrollWidth > action.clientWidth
+    ) {
+      fittedIconOnlyFor = book.id;
+    }
+    panel.style.inlineSize = inlineSize;
+    swipe.reveal(book.id, side, row, fixedAction(revealPx));
   }
 
-  $effect(() => releasePress);
+  function beginSwipe(
+    event: PointerEvent,
+    book: SeriesBook,
+    row: HTMLElement,
+  ): void {
+    if (
+      event.pointerType === "mouse" ||
+      (event.isTrusted && !event.isPrimary) ||
+      swipePress !== undefined
+    ) {
+      return;
+    }
+    swipePress = { pointerId: event.pointerId, row };
+    swipe.pressed(event, book.id, row);
+  }
+
+  function ownsSwipe(event: PointerEvent): boolean {
+    return swipePress?.pointerId === event.pointerId;
+  }
+
+  function cancelSwipe(): void {
+    swipePress = undefined;
+    swipe.cancelled();
+  }
+
+  function movePress(event: PointerEvent): void {
+    if (phone !== undefined) {
+      longPress.moved(event, crossesRowSwipeSlop);
+    }
+  }
+
+  function beginSelectionPress(event: PointerEvent): void {
+    longPress.pressed(event);
+  }
+
+  function preventCheckboxSpaceClick(event: KeyboardEvent): void {
+    if (event.key === " ") {
+      event.preventDefault();
+    }
+  }
+
+  function cancelPress(event: PointerEvent): void {
+    longPress.released(event);
+    if (ownsSwipe(event)) {
+      cancelSwipe();
+    }
+  }
+
+  function watchRow(row: HTMLElement): () => void {
+    const stop = longPress.watchTarget(row);
+    return () => {
+      stop();
+      if (swipePress?.row === row) {
+        cancelSwipe();
+      }
+    };
+  }
 
   function pickRunOnShift(event: MouseEvent, book: SeriesBook): void {
     if (event.shiftKey) {
@@ -184,26 +421,46 @@
 
 {#snippet row(book: SeriesBook)}
   {@const isPicked = selection.has(book.id)}
+  {@const isJustRead =
+    phonePlatform === "android" &&
+    book.id === justRead &&
+    book.reading.state === "read"}
   {#if selection.isSelecting && phone !== undefined}
-    <Item look="row" data-picked={isPicked || undefined} class="cursor-pointer">
+    <Item
+      look="row"
+      data-picked={isPicked || undefined}
+      class={["cursor-pointer", phone.pickedRow, isJustRead && JUST_READ_ROW]}
+    >
       {#snippet child({ props })}
-        <label {...props}>
-          <Checkbox
-            bind:checked={
-              () => isPicked,
-              () => {
-                selection.toggle(book.id);
-                if (selection.count === 0) {
-                  onPickedNone();
+        <label
+          {...props}
+          {@attach longPress.watchTarget}
+          onpointerdown={beginSelectionPress}
+          onpointermove={movePress}
+          onpointerup={cancelPress}
+          onpointercancel={cancelPress}
+          onpointerleave={cancelPress}
+        >
+          <span class={phone.checkTarget}>
+            <Checkbox
+              bind:checked={
+                () => isPicked,
+                () => {
+                  selection.toggle(book.id);
+                  if (selection.count === 0) {
+                    onPickedNone();
+                  }
                 }
               }
-            }
-            aria-label={m.series_select_book({ title: book.title })}
-            class="rounded-native-select block-native-select inline-native-select aria-checked:border-native-button-primary aria-checked:bg-native-button-primary aria-checked:text-native-on-button-primary"
-          />
+              aria-label={m.series_select_book({ title: book.title })}
+              onkeyup={preventCheckboxSpaceClick}
+              class="rounded-native-select block-native-select inline-native-select aria-checked:border-native-button-primary aria-checked:bg-native-button-primary aria-checked:text-native-on-button-primary"
+            />
+          </span>
           <PhoneBookRowText
             {book}
-            progress={phone.progress}
+            {isJustRead}
+            progress={phone.pickingProgress}
             hasTwoLineTitle={hasTwoLineTitles}
           />
         </label>
@@ -241,52 +498,105 @@
   {:else}
     {@const side = swipe.sideOf(book.id)}
     {@const action =
-      side === undefined ? "nothing" : swipeActions.actionFor(side)}
-    {@const mark = bookActions(book.reading).mark}
-    {@const isCapsule = phone?.isSwipeCapsule === true && action === "markRead"}
+      side === undefined
+        ? "nothing"
+        : swipeActions.actionFor(side, swipeChoices)}
+    {@const deed = swipeDeedOf(book, action)}
+    {@const isCapsule = swipeOpening === "capsule" && action === "markRead"}
+    {@const restsFitted =
+      swipeOpening === "fitted" && swipe.isRevealed(book.id)}
+    {@const isFittedIconOnly = restsFitted && fittedIconOnlyFor === book.id}
+    {@const swipeLook = swipeLookOf(book)}
+    {@const whyAway =
+      marksNotConnected && book.file.kind === "notConnected"
+        ? onNotConnected
+        : undefined}
     <div class="relative overflow-hidden">
-      {#if side !== undefined && action === "markRead"}
+      {#if side !== undefined && deed !== undefined}
         <div
           class={[
-            "absolute inset-none flex items-center",
-            isCapsule
-              ? "bg-native-grouped-ground p-2xs"
-              : "bg-accent px-sm text-on-accent",
+            "absolute flex items-center",
+            restsFitted
+              ? [
+                  "inset-y-none",
+                  side === "towardEnd" ? "inset-s-none" : "inset-e-none",
+                ]
+              : "inset-none",
+            isCapsule ? "bg-native-grouped-ground p-2xs" : swipeLook.panel,
             side === "towardEnd" ? "justify-start" : "justify-end",
           ]}
+          style:inline-size={restsFitted
+            ? `${String(Math.abs(swipe.offsetOf(book.id)))}px`
+            : undefined}
         >
           <Button
+            {@attach swipeActionPress.watchTarget}
             type="button"
             look="icon"
             tabindex={swipe.isRevealed(book.id) ? 0 : -1}
             aria-hidden={!swipe.isRevealed(book.id)}
+            aria-label={isFittedIconOnly ? deed.label : undefined}
             data-swipe-action
             style={isCapsule
               ? `inline-size: ${String(Math.max(Math.abs(swipe.offsetOf(book.id)) - CAPSULE_GAP_PX, 0))}px`
               : undefined}
-            class={isCapsule
-              ? "gap-xs self-stretch overflow-hidden rounded-full bg-native-button-primary px-md text-caption font-bold whitespace-nowrap text-native-on-button-primary"
-              : "flex-col gap-2xs px-md text-caption font-bold min-block-touch-target"}
-            onclick={() => {
-              swipe.close();
-              onSwiped(book, mark, "tapped");
+            class={[
+              isCapsule
+                ? "gap-xs self-stretch overflow-hidden rounded-full bg-native-button-primary px-md text-caption font-bold whitespace-nowrap text-native-on-button-primary"
+                : swipeLook.action,
+              isFittedIconOnly && "flex-1",
+            ]}
+            onpointerdown={(event: PointerEvent) => {
+              pressSwipeAction(event, book.id);
+            }}
+            onpointermove={(event: PointerEvent) => {
+              swipeActionPress.moved(event, crossesRowSwipeSlop);
+            }}
+            onpointerup={(event: PointerEvent) => {
+              releaseSwipeAction(event, book.id, deed);
+            }}
+            onpointercancel={(event: PointerEvent) => {
+              swipeActionPress.released(event);
+            }}
+            onpointerleave={(event: PointerEvent) => {
+              swipeActionPress.released(event);
+            }}
+            onclick={(event: MouseEvent) => {
+              swipeActionPress.clicked(event);
+              const isSecondaryAndroidTouch =
+                phonePlatform === "android" &&
+                event instanceof PointerEvent &&
+                event.pointerType === "touch" &&
+                !event.isPrimary;
+              if (
+                !event.defaultPrevented &&
+                !isSecondaryAndroidTouch &&
+                swipe.isRevealed(book.id)
+              ) {
+                tapRevealed(deed);
+              }
             }}
           >
             <span
               class={[
                 "flex items-center",
-                isCapsule ? "gap-xs" : "flex-col gap-2xs",
-                isCapsule && swipe.isRevealed(book.id)
-                  ? "text-center whitespace-normal min-inline-none"
-                  : "shrink-0",
+                isCapsule
+                  ? [
+                      "gap-xs",
+                      swipe.isRevealed(book.id)
+                        ? "text-center whitespace-normal min-inline-none"
+                        : "shrink-0",
+                    ]
+                  : swipeLook.content,
               ]}
             >
-              {#if mark === "read"}
-                <Eye size={SWIPE_ICON_SIZE} aria-hidden="true" />
-                {m.series_mark_read()}
-              {:else}
-                <EyeOff size={SWIPE_ICON_SIZE} aria-hidden="true" />
-                {m.series_mark_unread()}
+              <deed.icon
+                size={swipeLook.iconSize}
+                aria-hidden="true"
+                class={["shrink-0", swipeLook.icon]}
+              />
+              {#if swipeLook.showsLabel && !isFittedIconOnly}
+                {deed.label}
               {/if}
             </span>
           </Button>
@@ -294,56 +604,70 @@
       {/if}
       <div
         role="presentation"
+        {@attach watchRow}
         data-swiped
         class={[
           "relative flex touch-pan-y items-center select-none",
           phone === undefined
             ? "gap-xs bg-card py-sm ps-md pe-2xs min-block-book-row"
-            : phone.surface,
+            : isJustRead
+              ? JUST_READ_ROW
+              : phone.surface,
           isCapsule && "rounded-full",
           !swipe.isDragging &&
             "motion-safe:transition-transform motion-safe:duration-slide",
         ]}
         style:translate="{swipe.offsetOf(book.id)}px 0"
         onpointerdown={(event) => {
-          if (event.currentTarget instanceof HTMLElement) {
-            swipe.pressed(event, book.id, event.currentTarget);
-          }
+          beginSwipe(event, book, event.currentTarget);
           longPress.pressed(event, () => {
             held(book);
           });
         }}
         onpointermove={(event) => {
-          if (swipe.moved(event)) {
-            releasePress();
+          movePress(event);
+          if (ownsSwipe(event) && swipe.moved(event)) {
+            longPress.cancelForGesture(event);
           }
         }}
         onpointerupcapture={(event) => {
+          const isRevealed = swipe.isRevealed(book.id);
           const isRowGesture =
             swipe.isDragging ||
-            swipe.isRevealed(book.id) ||
+            isRevealed ||
             (isContextMenu && menuFor === book.id);
-          releasePress();
-          swiped(
-            book,
-            swipe.released(
-              phone?.isSwipeCapsule === true
-                ? {
-                    revealPx: () => capsuleRevealPx(event.currentTarget),
-                    actPastOpenPx: CAPSULE_ACT_PAST_OPEN_PX,
-                  }
-                : undefined,
-            ),
-          );
+          if (
+            isRevealed &&
+            ownsSwipe(event) &&
+            longPress.cancelForGesture(event)
+          ) {
+            swipe.close();
+          }
+          longPress.released(event);
           if (isRowGesture) {
             event.stopPropagation();
           }
+          if (!ownsSwipe(event)) {
+            return;
+          }
+          swipePress = undefined;
+          const row = event.currentTarget;
+          const outcome = swipe.released(
+            swipeOpening === "capsule"
+              ? {
+                  revealPx: () => capsuleRevealPx(row),
+                  actPastOpenPx: ACT_PAST_OPEN_PX,
+                }
+              : undefined,
+            "handledByCaller",
+          );
+          swiped(book, outcome);
+          if (outcome.kind === "reveal" && swipeOpening === "fitted") {
+            void fitRevealToAction(book, outcome.side, row);
+          }
         }}
-        onpointercancel={() => {
-          releasePress();
-          swipe.cancelled();
-        }}
-        onpointerleave={releasePress}
+        onpointercancel={cancelPress}
+        onpointerleave={cancelPress}
         onclickcapture={(event) => {
           swipe.clicked(event, book.id);
         }}
@@ -351,7 +675,17 @@
           event.preventDefault();
         }}
       >
-        {#if phone === undefined}
+        {#if phone === undefined && whyAway !== undefined}
+          <button
+            type="button"
+            class="flex flex-1 items-center self-stretch text-start min-inline-none"
+            onclick={() => {
+              whyAway(book);
+            }}
+          >
+            <BookRowText {book} isNotConnected />
+          </button>
+        {:else if phone === undefined}
           <a
             href={resolve("/read/[book]", { book: book.id })}
             draggable="false"
@@ -362,20 +696,43 @@
         {:else}
           <Item
             look="row"
-            class={["self-stretch min-inline-none", ROW_FOCUS_RING]}
+            class={[
+              "self-stretch min-inline-none",
+              ROW_FOCUS_RING,
+              whyAway !== undefined && "text-start",
+            ]}
           >
             {#snippet child({ props })}
-              <a
-                {...props}
-                href={resolve("/read/[book]", { book: book.id })}
-                draggable="false"
-              >
-                <PhoneBookRowText
-                  {book}
-                  progress={phone.progress}
-                  hasTwoLineTitle={hasTwoLineTitles}
-                />
-              </a>
+              {#if whyAway === undefined}
+                <a
+                  {...props}
+                  href={resolve("/read/[book]", { book: book.id })}
+                  draggable="false"
+                >
+                  <PhoneBookRowText
+                    {book}
+                    {isJustRead}
+                    progress={phone.progress}
+                    hasTwoLineTitle={hasTwoLineTitles}
+                  />
+                </a>
+              {:else}
+                <button
+                  {...props}
+                  type="button"
+                  onclick={() => {
+                    whyAway(book);
+                  }}
+                >
+                  <PhoneBookRowText
+                    {book}
+                    {isJustRead}
+                    progress={phone.progress}
+                    hasTwoLineTitle={hasTwoLineTitles}
+                    isNotConnected
+                  />
+                </button>
+              {/if}
             {/snippet}
           </Item>
         {/if}
@@ -387,6 +744,10 @@
               () => menuFor === book.id,
               (isOpen: boolean) => {
                 if (isOpen) {
+                  if (swipe.isRevealed(book.id)) {
+                    swipe.close();
+                    return;
+                  }
                   menuFor = book.id;
                 } else if (menuFor === book.id) {
                   menuFor = undefined;
@@ -412,20 +773,25 @@
             onSelect={() => {
               onStartPicking(book);
             }}
-            onBookmark={onBookmark === undefined
+            onToggleBookmark={onToggleBookmark === undefined
               ? undefined
               : () => {
-                  onBookmark(book.id);
+                  onToggleBookmark(book);
                 }}
-            onRemoveBookmark={onRemoveBookmark === undefined
+            onShowFile={onShowFile === undefined
               ? undefined
               : () => {
-                  onRemoveBookmark(book.id);
+                  onShowFile(book.id);
                 }}
             onDelete={onDelete === undefined
               ? undefined
               : () => {
                   onDelete(book.id);
+                }}
+            onFind={onFindFolder === undefined
+              ? undefined
+              : () => {
+                  onFindFolder(book);
                 }}
           />
         {/if}
@@ -443,8 +809,8 @@
 {/snippet}
 
 <svelte:window
-  onpointerdowncapture={() => {
-    longPress.pointerWentDown();
+  onpointerdowncapture={(event: PointerEvent) => {
+    longPress.pointerWentDown(event);
   }}
   onclickcapture={(event: MouseEvent) => {
     longPress.clicked(event);
@@ -460,13 +826,7 @@
     />
   </Card>
 {:else}
-  <div data-book-plate class={phone.plate}>
-    <VirtualGrid
-      {...grid}
-      class={[
-        "row-rules grid-cols-1",
-        rows === "chapterRuns" && "auto-rows-fr",
-      ]}
-    />
+  <div data-book-plate class={[phone.plate, !startsSection && phone.roomAbove]}>
+    <VirtualGrid {...grid} class="row-rules grid-cols-1" />
   </div>
 {/if}

@@ -4,7 +4,10 @@ use std::{
 };
 
 use omnileaf_db::{
-    catalog::{BookFileId, BookReading, BookToRead, RootLocator},
+    catalog::{
+        BookFile, BookFileId, BookReading, BookToRead, FileToIdentify, RootId, RootLocator,
+        files_of_books, root_folder,
+    },
     store::ReadingState,
 };
 use omnileaf_formats::{FormatError, Limits, Storage, open_book_in};
@@ -14,8 +17,10 @@ use specta::Type;
 use tokio::task::spawn_blocking;
 
 use crate::{
-    BookId, FileType, FolderScan, Library, LibraryError, ScanProgress,
-    file_in_storage::FileInStorage, library_layout::folder_name,
+    BookId, FileType, FolderScan, Library, LibraryError,
+    content_digests::{self, DigestPlaces},
+    file_in_storage::FileInStorage,
+    library_layout::folder_name,
 };
 
 /// A book the reader opened from a file outside the library, which the library doesn't list.
@@ -87,11 +92,11 @@ impl Library {
             let mut book = open_book_in(reading_storage, &read_path, &Limits::default())?;
             let fingerprint = book.fingerprint()?;
             let pages = book.pages().len();
-            Ok::<_, FormatError>((StoredBookId::local(&fingerprint), pages))
+            Ok::<_, FormatError>((fingerprint, pages))
         })
         .await
         .map_err(LibraryError::from)?;
-        let (book, pages) = read.map_err(|source| match FileType::of(&path) {
+        let (fingerprint, pages) = read.map_err(|source| match FileType::of(&path) {
             Some(file_type) if file_type.is_unsupported_given(&source) => {
                 OpenFileError::UnsupportedType {
                     path: path.clone(),
@@ -104,7 +109,15 @@ impl Library {
                 source: Box::new(source),
             },
         })?;
-        if self.stored_book_to_read(book).await?.is_some() {
+        let book = self
+            .opened_book(Arc::clone(&storage), &path, fingerprint)
+            .await?;
+        if let Some(found) = self.stored_book_to_read(book).await?
+            && let Some(copy) = self.book_file(&found)
+            && spawn_blocking(move || copy.has_fingerprint(fingerprint))
+                .await
+                .map_err(LibraryError::from)?
+        {
             return Ok(FileToRead {
                 book: BookId(book),
                 is_in_library: true,
@@ -136,12 +149,46 @@ impl Library {
         })
     }
 
-    /// Fails with [`LibraryError::BookNotFound`] for a book with no folder outside the library to add, such as one the library holds or a document handed over by Android.
-    pub async fn add_opened_book_folder(
+    /// Resolves the book a file from outside the library opens the way a scan would, digesting only the opened file and only once its fingerprint's books were told apart, so a different book keeps its own ID and reading.
+    async fn opened_book(
         &self,
-        book: BookId,
-        on_progress: impl FnMut(ScanProgress) + Send,
-    ) -> Result<FolderScan, LibraryError> {
+        storage: Arc<dyn Storage>,
+        path: &Path,
+        fingerprint: omnileaf_sync_proto::Fingerprint,
+    ) -> Result<StoredBookId, LibraryError> {
+        let v1 = StoredBookId::local(&fingerprint);
+        let held = self
+            .store
+            .database()
+            .read(move |connection| files_of_books(connection, &[v1]))
+            .await?;
+        if held
+            .iter()
+            .any(|file| root_folder(&file.root).join(&file.location) == path)
+        {
+            return Ok(v1);
+        }
+        let file = BookFile {
+            root: RootId::OUTSIDE_THE_LIBRARY,
+            location: path.to_path_buf(),
+            size_bytes: 0,
+            modified_at_ms: 0,
+        };
+        let places = DigestPlaces::only(RootId::OUTSIDE_THE_LIBRARY, storage, PathBuf::new());
+        let identities = content_digests::identify(
+            self.store.database(),
+            &places,
+            vec![FileToIdentify {
+                fingerprint,
+                file: file.clone(),
+            }],
+        )
+        .await?;
+        Ok(identities.of(&fingerprint, &file))
+    }
+
+    /// Fails with [`LibraryError::BookNotFound`] for a book with no folder outside the library to add, such as one the library holds or a document handed over by Android.
+    pub async fn add_opened_book_folder(&self, book: BookId) -> Result<FolderScan, LibraryError> {
         let folder = self
             .opened_files
             .lock()
@@ -149,7 +196,7 @@ impl Library {
             .get(&book.0)
             .and_then(|opened| opened.folder.clone())
             .ok_or(LibraryError::BookNotFound { id: book })?;
-        self.add_folder(folder, on_progress).await
+        self.add_folder(folder).await
     }
 
     pub(crate) async fn opened_file_to_read(&self, book: StoredBookId) -> Option<BookToRead> {
@@ -164,13 +211,17 @@ impl Library {
             id: book,
             title: opened.title,
             series: StoredSeriesId::local(&opened.series_title).ok()?,
+            series_number: 0,
             series_title: opened.series_title,
             file: BookFileId::UNSTORED,
             rev: 0,
+            file_stamp: None,
+            needs_verification: false,
             root: RootLocator::Path(opened.folder.unwrap_or_default()),
             location: opened.file_name,
             reading,
             page_count: Some(opened.page_count),
+            numbering: None,
         })
     }
 

@@ -4,11 +4,12 @@ import { join } from "node:path";
 import { afterAll, expect, test } from "vitest";
 
 import { openLibraryPage, useAppSession } from "./app-session.ts";
+import { capability } from "./app-under-test.ts";
 import {
   appContainer,
-  capability,
   copyNewBookInto,
   onMyIphoneOmnileaf,
+  relaunchOnSimulator,
 } from "./ios-app-data.ts";
 import { xpath } from "./webdriver.ts";
 
@@ -54,7 +55,7 @@ test(
     await rm(join(home, COPIED_SERIES), { recursive: true, force: true });
     await copyNewBookInto(home, COPIED_SERIES);
 
-    await appSession().relaunchApp(capability("appium:bundleId"));
+    await appSession().relaunchApp(relaunchOnSimulator);
     await openLibraryPage(appSession());
 
     const series = await appSession().waitFor(

@@ -2,6 +2,7 @@
   import { onMount } from "svelte";
 
   import { AndroidPhone } from "#lib/library/android-phone.svelte.ts";
+  import { androidListLook } from "#lib/settings/android-list-look.svelte.ts";
   import { ROW_SUBTITLE_TYPE } from "#lib/components/ui/item/looks.ts";
   import { m } from "#lib/paraglide/messages.js";
   import SettingRadios from "#lib/settings/SettingRadios.svelte";
@@ -31,12 +32,12 @@
 
   const HINTS = {
     omnileaf: m.appearance_colours_omnileaf_hint(),
-    wallpaper: m.appearance_colours_wallpaper_hint(),
-  } satisfies Record<ColoursChoice, string>;
+  } satisfies Partial<Record<ColoursChoice, string>>;
 
   const colours = getColoursSetting();
   const theme = getThemeSetting();
-  const onPhone = new AndroidPhone();
+  const onPhone = androidListLook();
+  const phone = new AndroidPhone();
   let swatch = $state<WallpaperSwatch | null>(null);
 
   const shown = $derived(swatch?.[theme.resolved]);
@@ -68,18 +69,18 @@
           style:background={choice === "wallpaper"
             ? WALLPAPER_SWATCH
             : OMNILEAF_SWATCH}
-          class="block shrink-0 rounded-full border border-border block-colour-swatch inline-colour-swatch"
+          class="block shrink-0 rounded-full border border-border block-colour-swatch inline-colour-swatch max-medium:border-control-edge"
         ></span>
       {/snippet}
     </SettingRadios>
     <div
       class={[
-        "flex flex-col gap-2xs pbs-sm text-muted",
+        "flex flex-col gap-2xs text-muted",
+        phone.isOn ? "pbs-md" : "pbs-sm",
         ROW_SUBTITLE_TYPE,
         onPhone.isOn && "-mx-page-start -me-page-end ps-lg pe-lg",
       ]}
     >
-      <p>{m.appearance_colours_android_version()}</p>
       <p>{m.appearance_colours_covers()}</p>
     </div>
   </div>

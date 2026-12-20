@@ -1,21 +1,358 @@
+import { getContext, setContext } from "svelte";
 import type { Attachment } from "svelte/attachments";
 import { on } from "svelte/events";
+import { SvelteMap } from "svelte/reactivity";
+
+import { MEDIUM_QUERY } from "#lib/page/breakpoints.ts";
+
+export const DOCKED_BAR_TOAST_ROOM = "--docked-bar-toast-room";
+export const NAVIGATION_TOAST_ROOM = "--navigation-toast-room";
+export const SHEET_BAR_TOAST_ROOM = "--sheet-bar-toast-room";
+export const SHEET_FOOT_TOAST_ROOM = "--sheet-foot-toast-room";
+
+const sheetRooms = new Map<string, Map<HTMLElement, number>>();
+
+const RISE_STEPS = 100;
+const RISE_SHARES = Array.from(
+  { length: RISE_STEPS + 1 },
+  (_, step) => step / RISE_STEPS,
+);
+
+function watchRiseOffTheBottom(
+  element: HTMLElement,
+  onRise: () => void,
+): () => void {
+  let height = -1;
+  let rises: IntersectionObserver | undefined;
+  const follow = (): void => {
+    const nextHeight = Math.round(element.getBoundingClientRect().height);
+    if (nextHeight === height) {
+      return;
+    }
+    height = nextHeight;
+    rises?.disconnect();
+    rises = new IntersectionObserver(onRise, {
+      rootMargin: `0px 0px -${String(height)}px 0px`,
+      threshold: RISE_SHARES,
+    });
+    rises.observe(element);
+  };
+  follow();
+  const resizes = new ResizeObserver(follow);
+  resizes.observe(element);
+  return () => {
+    resizes.disconnect();
+    rises?.disconnect();
+  };
+}
+
+function watchRoomBelow(
+  element: HTMLElement,
+  report: (room: number) => void,
+  motion?: HTMLElement,
+): () => void {
+  const measure = (): void => {
+    const box = element.getBoundingClientRect();
+    report(box.height === 0 ? 0 : window.innerHeight - box.top);
+  };
+  measure();
+  const resizes = new ResizeObserver(measure);
+  resizes.observe(element);
+  const stopWatchingRise = watchRiseOffTheBottom(element, measure);
+  const stopListening = on(window, "resize", measure);
+  const stopWatchingMotion =
+    motion === undefined ? undefined : on(motion, "transitionend", measure);
+  return () => {
+    resizes.disconnect();
+    stopWatchingRise();
+    stopListening();
+    stopWatchingMotion?.();
+  };
+}
+
+export function dockedBarRoom(): number {
+  const room = Number.parseFloat(
+    getComputedStyle(document.documentElement).getPropertyValue(
+      DOCKED_BAR_TOAST_ROOM,
+    ),
+  );
+  return Number.isFinite(room) ? Math.max(0, room) : 0;
+}
 
 export function makesToastRoom(property: string): Attachment<HTMLElement> {
   return (element) => {
     const root = document.documentElement;
-    const measure = (): void => {
-      const room = window.innerHeight - element.getBoundingClientRect().top;
+    const stop = watchRoomBelow(element, (room) => {
       root.style.setProperty(property, `${String(room)}px`);
-    };
-    measure();
-    const observer = new ResizeObserver(measure);
-    observer.observe(element);
-    const stopListening = on(window, "resize", measure);
+    });
     return () => {
-      observer.disconnect();
-      stopListening();
+      stop();
       root.style.removeProperty(property);
     };
   };
+}
+
+function restingTop(element: HTMLElement): number {
+  let top = 0;
+  for (
+    let at: Element | null = element;
+    at instanceof HTMLElement;
+    at = at.offsetParent
+  ) {
+    top += at.offsetTop;
+  }
+  return top;
+}
+
+export const ACTION_ROW = "data-action-row";
+const NOTICE_EDGE_PX = 112;
+const NOTICE_BLOCK_PX = 120;
+
+function noticeBlock(): number {
+  const heights = [...document.querySelectorAll("[data-sonner-toast]")].map(
+    (toast) => toast.getBoundingClientRect().height,
+  );
+  return Math.max(NOTICE_BLOCK_PX, ...heights);
+}
+
+function crossesNoticeColumn(row: DOMRect): boolean {
+  if (!matchMedia(MEDIUM_QUERY).matches) {
+    return true;
+  }
+  const column = document
+    .querySelector("[data-sonner-toaster]")
+    ?.getBoundingClientRect();
+  return (
+    column === undefined ||
+    column.width === 0 ||
+    (row.left < column.right && column.left < row.right)
+  );
+}
+
+const MOVING_PROPERTIES = [
+  "transform",
+  "translate",
+  "scale",
+  "rotate",
+] as const;
+type MovingProperty = (typeof MOVING_PROPERTIES)[number];
+
+function endsOfMotion(
+  sheet: HTMLElement,
+): Partial<Record<MovingProperty, string>> | undefined {
+  const ends: Partial<Record<MovingProperty, string>> = {};
+  for (const motion of sheet.getAnimations()) {
+    if (
+      motion.playState !== "running" ||
+      !(motion.effect instanceof KeyframeEffect)
+    ) {
+      continue;
+    }
+    const frames = motion.effect.getKeyframes();
+    const last = frames.at(-1);
+    for (const property of MOVING_PROPERTIES) {
+      if (!frames.some((frame) => property in frame)) {
+        continue;
+      }
+      const end = last?.[property];
+      if (typeof end !== "string") {
+        return undefined;
+      }
+      ends[property] = end;
+    }
+  }
+  return Object.keys(ends).length === 0 ? undefined : ends;
+}
+
+function placeWithin(
+  row: HTMLElement,
+  sheet: HTMLElement,
+): { x: number; y: number } | undefined {
+  let x = sheet.clientLeft;
+  let y = sheet.clientTop;
+  let at: Element | null = row;
+  while (at instanceof HTMLElement && at !== sheet) {
+    x += at.offsetLeft;
+    y += at.offsetTop;
+    at = at.offsetParent;
+    if (at instanceof HTMLElement && at !== sheet) {
+      x += at.clientLeft;
+      y += at.clientTop;
+    }
+  }
+  if (at !== sheet) {
+    return undefined;
+  }
+  for (
+    let up = row.parentElement;
+    up !== null && up !== sheet.parentElement;
+    up = up.parentElement
+  ) {
+    x -= up.scrollLeft;
+    y -= up.scrollTop;
+  }
+  return { x, y };
+}
+
+/** Where an action row comes to rest while its fixed sheet slides or drops in, drawn on a hidden copy of the sheet's box at its transforms' end values; at rest, or in any sheet this cannot follow, it is the row's own box. */
+export function restingBoxOf(row: HTMLElement): DOMRect {
+  const box = row.getBoundingClientRect();
+  const sheet = row.closest("[role=dialog], [role=alertdialog]");
+  if (
+    !(sheet instanceof HTMLElement) ||
+    getComputedStyle(sheet).position !== "fixed"
+  ) {
+    return box;
+  }
+  const ends = endsOfMotion(sheet);
+  const place = ends === undefined ? undefined : placeWithin(row, sheet);
+  if (ends === undefined || place === undefined) {
+    return box;
+  }
+  const look = getComputedStyle(sheet);
+  const copy = document.createElement("div");
+  Object.assign(copy.style, {
+    position: "fixed",
+    visibility: "hidden",
+    pointerEvents: "none",
+    boxSizing: "border-box",
+    margin: "0",
+    left: `${String(sheet.offsetLeft)}px`,
+    top: `${String(sheet.offsetTop)}px`,
+    width: `${String(sheet.offsetWidth)}px`,
+    height: `${String(sheet.offsetHeight)}px`,
+    transformOrigin: look.transformOrigin,
+  });
+  for (const property of MOVING_PROPERTIES) {
+    copy.style[property] = ends[property] ?? look[property];
+  }
+  const mark = document.createElement("div");
+  Object.assign(mark.style, {
+    position: "absolute",
+    margin: "0",
+    left: `${String(place.x)}px`,
+    top: `${String(place.y)}px`,
+    width: `${String(row.offsetWidth)}px`,
+    height: `${String(row.offsetHeight)}px`,
+  });
+  copy.append(mark);
+  document.body.append(copy);
+  const resting = mark.getBoundingClientRect();
+  copy.remove();
+  return resting;
+}
+
+function actionRowRoom(row: HTMLElement): number {
+  const box = restingBoxOf(row);
+  const band = window.innerHeight - NOTICE_EDGE_PX - noticeBlock();
+  return box.height > 0 &&
+    box.top < window.innerHeight &&
+    box.bottom > band &&
+    crossesNoticeColumn(box)
+    ? window.innerHeight - box.top
+    : 0;
+}
+
+function barRoom(bar: HTMLElement): number {
+  return restingTop(bar) + bar.offsetHeight;
+}
+
+function holdsRoom(
+  property: string,
+  roomOf: (element: HTMLElement) => number,
+): Attachment<HTMLElement> {
+  return (element) => {
+    const root = document.documentElement;
+    const rooms = sheetRooms.get(property) ?? new Map<HTMLElement, number>();
+    sheetRooms.set(property, rooms);
+    const write = (): void => {
+      root.style.setProperty(
+        property,
+        `${String(Math.max(0, ...rooms.values()))}px`,
+      );
+    };
+    const measure = (): void => {
+      rooms.set(element, roomOf(element));
+      write();
+    };
+    measure();
+    const resizes = new ResizeObserver(measure);
+    resizes.observe(element);
+    const modal =
+      element.closest("[role=dialog], [role=alertdialog]") ?? element;
+    if (modal !== element) {
+      resizes.observe(modal);
+    }
+    const stops = [
+      on(window, "resize", measure),
+      on(modal, "transitionrun", measure),
+      on(modal, "animationstart", measure),
+      on(modal, "transitionend", measure),
+      on(modal, "scroll", measure, { capture: true, passive: true }),
+    ];
+    return () => {
+      resizes.disconnect();
+      for (const stop of stops) {
+        stop();
+      }
+      rooms.delete(element);
+      if (rooms.size === 0) {
+        root.style.removeProperty(property);
+      } else {
+        write();
+      }
+    };
+  };
+}
+
+export const keepsToastsBelowBar: Attachment<HTMLElement> = holdsRoom(
+  SHEET_BAR_TOAST_ROOM,
+  barRoom,
+);
+
+const keepsToastsAboveRow: Attachment<HTMLElement> = holdsRoom(
+  SHEET_FOOT_TOAST_ROOM,
+  actionRowRoom,
+);
+
+export const marksActionRow: Attachment<HTMLElement> = (row) => {
+  row.setAttribute(ACTION_ROW, "");
+  const stop = keepsToastsAboveRow(row);
+  return () => {
+    row.removeAttribute(ACTION_ROW);
+    stop?.();
+  };
+};
+
+export class SnackbarRoom {
+  readonly #cards = new SvelteMap<HTMLElement, number>();
+
+  get current(): number {
+    return Math.max(0, ...this.#cards.values());
+  }
+
+  watches: Attachment<HTMLElement> = (element) => {
+    const stop = watchRoomBelow(
+      element,
+      (room) => {
+        this.#cards.set(element, Math.ceil(room));
+      },
+      element.parentElement ?? undefined,
+    );
+    return () => {
+      stop();
+      this.#cards.delete(element);
+    };
+  };
+}
+
+const SNACKBAR_ROOM = Symbol("snackbar room");
+
+export function setSnackbarRoom(read: () => SnackbarRoom | undefined): void {
+  setContext(SNACKBAR_ROOM, read);
+}
+
+export function getSnackbarRoom():
+  (() => SnackbarRoom | undefined) | undefined {
+  return getContext(SNACKBAR_ROOM);
 }

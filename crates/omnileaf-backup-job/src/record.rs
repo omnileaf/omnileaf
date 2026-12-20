@@ -1,0 +1,181 @@
+use std::path::Path;
+
+use serde::{Deserialize, Serialize};
+use specta::Type;
+
+use crate::saved_file;
+
+const RECORD_FILE: &str = "automatic-backup-record.json";
+
+/// What automatic backups last did on this device, for the next run and for the page that tells the person.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct BackupRecord {
+    pub last_success: Option<LastSuccess>,
+    /// When a run last found the library backed up, by writing a backup or by finding nothing changed since the last one.
+    pub checked_at_ms: Option<i64>,
+    pub last_failure: Option<LastFailure>,
+    /// When a run first tried and failed to back up since the last check, so backups that never succeed still turn late.
+    pub attempting_since_ms: Option<i64>,
+    /// Why backups go inside the app instead of the home folder's Backups folder, until a backup reaches that folder again.
+    pub folder_problem: Option<FolderProblem>,
+    pub history_left_out: Option<HistoryLeftOut>,
+    /// The automatic backups this device wrote and still keeps, the only files pruning ever deletes.
+    pub written: Vec<KeptBackup>,
+    /// Files this device began writing and neither named nor deleted, which a later run deletes.
+    pub unfinished: Vec<KeptBackup>,
+    /// The copies of the library written just before a restore replaced it, which pruning never deletes.
+    pub before_restore: Vec<KeptBackup>,
+}
+
+/// A file automatic backups wrote, by the folder it is in and its name.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct KeptBackup {
+    pub place: BackupPlace,
+    /// The home folder's tree for a backup in its Backups folder, so a backup is pruned only from the folder it was written to; absent inside the app.
+    #[serde(default)]
+    pub folder: Option<String>,
+    pub file: String,
+    pub at_ms: i64,
+    /// The device's model when it wrote the file, absent for files recorded before it was kept.
+    #[serde(default)]
+    pub device: Option<String>,
+}
+
+impl KeptBackup {
+    fn is_in(&self, place: BackupPlace, folder: Option<&str>) -> bool {
+        self.place == place && self.folder.as_deref() == folder
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FolderProblem {
+    pub kind: FolderProblemKind,
+    pub since_ms: i64,
+    /// The home folder the problem was found in, so choosing another one tries it at once.
+    pub tree: String,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub enum FolderProblemKind {
+    /// The folder was moved, deleted or its grant revoked, so choosing it again fixes it.
+    Unreachable,
+    /// The folder's documents provider refuses to open a file for writing or to rename one, so only another folder fixes it.
+    CannotHoldBackups,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LastSuccess {
+    pub at_ms: i64,
+    pub place: BackupPlace,
+    pub file: String,
+    /// The hex digest of the records the backup holds, which the next run compares to tell whether anything changed.
+    pub digest: String,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub enum BackupPlace {
+    /// The Backups folder inside the person's home folder.
+    HomeBackups,
+    /// The app's own `backups` folder, erased with the app.
+    InsideApp,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct LastFailure {
+    /// Crosses as a plain number, which holds every such date exactly.
+    #[specta(type = i32)]
+    pub at_ms: i64,
+    pub kind: FailureKind,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub enum FailureKind {
+    OutOfSpace,
+    Unwritable,
+    /// The run stopped on an error of the app's own, its native library failing to load included.
+    Crashed,
+}
+
+/// Reading sessions the last backup left out to stay within the format's limits, the oldest first.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct HistoryLeftOut {
+    /// Crosses as a plain number, which holds every count a backup can leave out exactly.
+    #[specta(type = u32)]
+    pub sessions: u64,
+    /// When the oldest session the backup kept started, crossing as a plain number.
+    #[specta(type = Option<i32>)]
+    pub kept_from_ms: Option<i64>,
+}
+
+impl BackupRecord {
+    /// The backups this device wrote into one folder, never another folder's, so files left in an earlier home folder stay with the person.
+    pub(crate) fn written_in(
+        &self,
+        place: BackupPlace,
+        folder: Option<&str>,
+    ) -> impl Iterator<Item = &KeptBackup> {
+        self.written
+            .iter()
+            .filter(move |kept| kept.is_in(place, folder))
+    }
+
+    pub(crate) fn forget_written(
+        &mut self,
+        place: BackupPlace,
+        folder: Option<&str>,
+        keep: impl Fn(&KeptBackup) -> bool,
+    ) {
+        self.written
+            .retain(|kept| !kept.is_in(place, folder) || keep(kept));
+    }
+
+    pub(crate) fn forget_unfinished(
+        &mut self,
+        place: BackupPlace,
+        folder: Option<&str>,
+        keep: impl FnMut(&KeptBackup) -> bool,
+    ) {
+        let mut keep = keep;
+        self.unfinished
+            .retain(|kept| !kept.is_in(place, folder) || keep(kept));
+    }
+
+    #[must_use]
+    pub fn read(data_folder: &Path) -> Self {
+        saved_file::read_or_default(&data_folder.join(RECORD_FILE))
+    }
+
+    pub fn save(&self, data_folder: &Path) -> std::io::Result<()> {
+        saved_file::save(&data_folder.join(RECORD_FILE), self)
+    }
+}
+
+const CRASH_NOTE_FILE: &str = "automatic-backup-crash.json";
+
+/// What the Android side notes when a run fails before the engine can record it, such as when the native library fails to load.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct CrashNote {
+    pub(crate) at_ms: Option<i64>,
+    pub(crate) first_at_ms: Option<i64>,
+}
+
+impl CrashNote {
+    pub(crate) fn read(data_folder: &Path) -> Self {
+        saved_file::read_or_default(&data_folder.join(CRASH_NOTE_FILE))
+    }
+
+    /// Forgets the noted failures once a run checks the library, so failures after it count from their own first time.
+    pub(crate) fn forget(data_folder: &Path) {
+        drop(std::fs::remove_file(data_folder.join(CRASH_NOTE_FILE)));
+    }
+}

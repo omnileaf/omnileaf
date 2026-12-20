@@ -8,7 +8,7 @@ use crate::{
         gathering::sorted_directions,
         page::{Page, PageRequest},
         series_listing::{
-            FilterParams, SeriesFilter, SeriesListing, SeriesOrder, SortDirection,
+            FilterParams, SeriesFilter, SeriesListing, SeriesOrder, SortDirection, TagParams,
             counted_conditions,
         },
         series_page::{
@@ -16,7 +16,7 @@ use crate::{
             last_read_rows, last_updated_place, last_updated_rows, time_left_place, time_left_rows,
             unread_count_place, unread_count_rows,
         },
-        staged_rows::{Listing, Read, TitlePlace, title_place, title_rows},
+        staged_rows::{Listing, Read, TitlePlace, snapshot, title_place, title_rows, unplanned},
     },
 };
 
@@ -71,14 +71,21 @@ const BY_TIME_LEFT: Directions<Position> = directions! {
 
 const FEW_IN_CATEGORY: i64 = 1_500;
 
-const CATEGORY_IS_FEW: &str = "SELECT count(*) < :few FROM (
-    SELECT 1 FROM category_member WHERE category_id = :category LIMIT :few)";
+const CATEGORY_IS_FEW: &str = concat!(
+    "SELECT count(*) < :few FROM (
+    SELECT 1 FROM category_member WHERE category_id = :category LIMIT ",
+    unplanned!(":few"),
+    ")"
+);
 
 macro_rules! members_of_category {
     () => {
-        " FROM category_member CROSS JOIN series ON series.local_id = category_member.series_local_id
-            WHERE category_member.category_id = :category
-                AND series.reading_stage IN (:unstarted, :in_progress, :finished)"
+        concat!(
+            " FROM category_member CROSS JOIN series ON series.local_id = category_member.series_local_id
+            WHERE category_member.category_id = ",
+            unplanned!(":category"),
+            " AND series.reading_stage IN (:unstarted, :in_progress, :finished)"
+        )
     };
 }
 
@@ -148,9 +155,11 @@ pub fn category_series_page(
 ) -> Result<Page<SeriesSummary>, Error> {
     let category_bytes = category.as_bytes();
     let bound: [(&'static str, &dyn ToSql); 1] = [(":category", &category_bytes)];
+    let _snapshot = snapshot(connection)?;
     let read = Read {
         connection,
         filter: &listing.filter,
+        tags: TagParams::read(connection, &listing.filter)?,
         limit: request.size.rows_to_fetch(),
         bound: &bound,
     };
@@ -199,7 +208,9 @@ pub fn category_series_count(
     filter: &SeriesFilter,
 ) -> Result<u32, Error> {
     let category_bytes = category.as_bytes();
-    let filter = FilterParams::of(filter);
+    let _snapshot = snapshot(connection)?;
+    let tags = TagParams::read(connection, filter)?;
+    let filter = FilterParams::of(filter, &tags);
     let mut params = filter.named().to_vec();
     params.push((":category", &category_bytes));
     Ok(connection
@@ -210,7 +221,12 @@ pub fn category_series_count(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::scratch::ScratchLibrary;
+    use crate::{
+        catalog::staged_rows::plans::{
+            connection_to_an_empty_library, times_a_page_is_planned_again_on_reuse,
+        },
+        scratch::ScratchLibrary,
+    };
 
     const IN_CATEGORY: &str = "SEARCH category_member USING PRIMARY KEY (category_id=?)";
 
@@ -443,5 +459,56 @@ mod tests {
                 [(category(0).as_bytes().to_vec(), 1)]
             );
         }
+    }
+
+    fn page_queries_of<P>(directions: &Directions<P>) -> [&'static str; 4] {
+        [
+            directions.ascending.first_page_query,
+            directions.ascending.next_page_query,
+            directions.descending.first_page_query,
+            directions.descending.next_page_query,
+        ]
+    }
+
+    #[test]
+    fn reuses_each_query_of_a_category_s_page_from_the_statement_cache_without_planning_it_again() {
+        let scratch = ScratchLibrary::new("category-page-reuse");
+        let connection = connection_to_an_empty_library(&scratch);
+        let category = [0_u8; 16];
+        let also: [(&str, &dyn ToSql); 2] = [(":category", &category), (":few", &FEW_IN_CATEGORY)];
+        let in_order = [
+            BY_DATE_ADDED,
+            BY_LAST_READ,
+            BY_LAST_UPDATED,
+            BY_UNREAD_COUNT,
+            BY_TIME_LEFT,
+        ];
+        let sorted = [
+            BY_DATE_ADDED_SORTED,
+            BY_LAST_READ_SORTED,
+            BY_LAST_UPDATED_SORTED,
+            BY_UNREAD_COUNT_SORTED,
+            BY_TIME_LEFT_SORTED,
+        ];
+        let queries: Vec<&str> = page_queries_of(&BY_TITLE)
+            .into_iter()
+            .chain(page_queries_of(&BY_TITLE_SORTED))
+            .chain(in_order.iter().chain(&sorted).flat_map(page_queries_of))
+            .chain([CATEGORY_IS_FEW])
+            .collect();
+
+        let planned_again: Vec<i32> = queries
+            .iter()
+            .map(|query| {
+                times_a_page_is_planned_again_on_reuse(
+                    &connection,
+                    query,
+                    &SeriesFilter::NONE,
+                    &also,
+                )
+            })
+            .collect();
+
+        assert_eq!(planned_again, vec![0; queries.len()]);
     }
 }

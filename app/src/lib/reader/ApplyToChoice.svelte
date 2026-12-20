@@ -12,15 +12,20 @@
     settings,
     seriesTitle,
     control,
+    helper,
+    rowClass,
   }: {
     settings: ReaderSettings;
     seriesTitle: string;
     control: SettingChoiceControl;
+    helper: string;
+    rowClass?: string | undefined;
   } = $props();
 </script>
 
 <SettingChoice
   isStacked
+  class={rowClass}
   {control}
   label={m.reader_apply_to()}
   choices={[
@@ -31,10 +36,8 @@
   onChoose={(scope: SettingsScope) => {
     settings.applyTo(scope);
   }}
->
-  <p class="text-caption text-muted expanded:hidden">
-    {settings.scope === "series"
-      ? m.reader_applies_to_series({ series: seriesTitle })
-      : m.reader_applies_to_all()}
-  </p>
-</SettingChoice>
+  note={settings.scope === "series"
+    ? m.reader_applies_to_series({ series: seriesTitle })
+    : undefined}
+  noteClass={`${helper} expanded:hidden`}
+/>

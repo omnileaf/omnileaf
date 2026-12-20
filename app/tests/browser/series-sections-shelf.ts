@@ -1,3 +1,5 @@
+import { numberingSummary } from "../../src/lib/sample-library/sample-numbers.ts";
+
 import type { FakeBackend } from "./fake-backend.ts";
 import { DEFAULT_BACKEND } from "./fixtures.ts";
 import {
@@ -14,7 +16,7 @@ type WireOverview = Awaited<ReturnType<FakeBackend["seriesOverview"]>>;
 type WireSection = WireOverview["sections"][number];
 
 export interface ShelvedBook {
-  readonly kind: NonNullable<WireBook["kind"]>;
+  readonly kind: WireBook["kind"];
   readonly numbers?: WireRange;
   readonly volume?: number;
   readonly title?: string;
@@ -28,7 +30,10 @@ const SECTION_OF = {
   special: "specials",
 } as const;
 
-function sectionOf(book: ShelvedBook): NonNullable<WireBook["section"]> {
+function sectionOf(book: ShelvedBook): WireBook["section"] {
+  if (book.kind === null) {
+    return null;
+  }
   return book.kind === "chapter" && book.volume !== undefined
     ? "volumes"
     : SECTION_OF[book.kind];
@@ -40,7 +45,7 @@ function readInVolume(book: WireBook): number | null {
 
 function fileName(book: ShelvedBook): string {
   const first = String(book.numbers?.first ?? 0).padStart(2, "0");
-  return book.title ?? `${SERIES_TITLE} ${book.kind} ${first}.cbz`;
+  return book.title ?? `${SERIES_TITLE} ${book.kind ?? "book"} ${first}.cbz`;
 }
 
 const SPECIALS_FIRST = 0;
@@ -75,6 +80,10 @@ export function volumes(...numbers: readonly number[]): ShelvedBook[] {
   }));
 }
 
+export function notPlacedYet(...titles: readonly string[]): ShelvedBook[] {
+  return titles.map((title) => ({ kind: null, title }));
+}
+
 export function chapters(...numbers: readonly number[]): ShelvedBook[] {
   return numbers.map((first) => ({
     kind: "chapter",
@@ -102,13 +111,22 @@ export class SectionShelf {
       reading: book.reading ?? { state: "notStarted" },
       pageCount: PAGES,
       isBookmarked: false,
+      isFirstPageBookmarked: false,
       isNew: false,
-      isFileMissing: false,
+      file: { kind: "present" },
       kind: book.kind,
       numbers: book.numbers ?? null,
       volume: book.volume ?? null,
       section: sectionOf(book),
     }));
+  }
+
+  idOf(index: number): string {
+    const book = this.#books[index];
+    if (book === undefined) {
+      throw new Error(`no book at ${String(index)}`);
+    }
+    return book.id;
   }
 
   drop(section: NonNullable<WireBook["section"]>): void {
@@ -118,12 +136,32 @@ export class SectionShelf {
   #sections(): WireSection[] {
     const order = ["volumes", "chapters", "specials"] as const;
     return order
-      .map((section) => ({
-        section,
-        bookCount: this.#books.filter((book) => book.section === section)
-          .length,
-      }))
+      .map((section) => {
+        const held = this.#books.filter((book) => book.section === section);
+        return {
+          section,
+          bookCount: held.length,
+          readCount: held.filter((book) => book.reading.state === "read")
+            .length,
+        };
+      })
       .filter(({ bookCount }) => bookCount > 0);
+  }
+
+  #volumesRead(): WireOverview["volumesRead"] {
+    const readByVolume = new Map<number, boolean>();
+    for (const book of this.#books) {
+      const volume =
+        book.kind === "volume" ? (book.numbers?.first ?? null) : book.volume;
+      if (volume !== null) {
+        const isRead = book.reading.state === "read";
+        readByVolume.set(volume, (readByVolume.get(volume) ?? true) && isRead);
+      }
+    }
+    const read = [...readByVolume.values()].filter(Boolean).length;
+    return readByVolume.size === 0
+      ? null
+      : { volumes: readByVolume.size, read };
   }
 
   #lastVolume(): number | null {
@@ -131,6 +169,15 @@ export class SectionShelf {
       .map(readInVolume)
       .filter((volume) => volume !== null);
     return volumes.length === 0 ? null : Math.max(...volumes);
+  }
+
+  finishReading(id: string): boolean {
+    const book = this.#books.find((candidate) => candidate.id === id);
+    if (book === undefined || book.reading.state === "read") {
+      return false;
+    }
+    book.reading = { state: "read" };
+    return true;
   }
 
   backend(): FakeBackend {
@@ -142,14 +189,17 @@ export class SectionShelf {
         }
         return {
           id: SERIES_ID,
+          localNumber: 1,
           title: SERIES_TITLE,
           year: null,
           bookCount: this.#books.length,
           readCount: this.#books.filter((book) => book.reading.state === "read")
             .length,
           bookmarkCount: 0,
+          connection: { kind: "connected" },
           cover: null,
           folder: SERIES_FOLDER,
+          folderPath: [SERIES_TITLE],
           upNext: null,
           format: null,
           creators: [],
@@ -158,7 +208,9 @@ export class SectionShelf {
           related: [],
           secondsLeft: null,
           sections: this.#sections(),
+          volumesRead: this.#volumesRead(),
           missingVolumes: [...this.#missing],
+          numbering: numberingSummary(this.#books),
           lastVolume: this.#lastVolume(),
         };
       },
@@ -175,6 +227,10 @@ export class SectionShelf {
         const ordered =
           listing.direction === "descending" ? newestFirst(shown) : shown;
         return { books: id === SERIES_ID ? ordered : [], next: null };
+      },
+      markBooksUndoable: async (books, mark) => {
+        await this.backend().markBooks(books, mark);
+        return 1;
       },
       markBooks: (books, mark) => {
         this.marked.push({ books, mark });

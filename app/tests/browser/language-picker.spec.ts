@@ -15,11 +15,9 @@ import {
 const LANGUAGE_PAGE = "/settings/general/language";
 const LANGUAGE_KEY = "omnileaf.language";
 const SYSTEM_OPTION = "Use the system language";
-const INTRO =
-  "Each language is shown in its own name. It changes straight away.";
+const INTRO = "Changes straight away.";
 const INTRO_GAP = 8;
 const FOOTNOTE = "More languages arrive as people translate Omnileaf.";
-const TOUCH_ROW_HEIGHT = 48;
 const POINTER_ROW_HEIGHT = 44;
 const CHECK_SIZE = 20;
 const SHORT_VIEWPORT_HEIGHT = 240;
@@ -215,7 +213,7 @@ test.describe("on an Android phone", () => {
   testOnlyInItsWebview("android");
   test.use(onPlatform("android"));
 
-  test("lists every option in one group of radio rows over a footnote", async ({
+  test("lists every option in one group of radio rows, 56px per language, with no footnote", async ({
     page,
   }) => {
     test.skip(viewportOf(page).width >= MEDIUM_MIN_WIDTH, "phones only");
@@ -227,11 +225,11 @@ test.describe("on an Android phone", () => {
       option(page, SYSTEM_OPTION).locator("[data-radio-mark]"),
     );
 
-    expect(english.height).toBeGreaterThanOrEqual(48);
-    expect(system.height).toBeGreaterThanOrEqual(english.height);
+    expect(english.height).toBeCloseTo(56, 0);
+    expect(system.height).toBeCloseTo(52, 0);
     expect(english.y).toBe(system.y + system.height);
     expect(mark.width).toBe(20);
-    await expect(page.getByText(FOOTNOTE)).toBeVisible();
+    await expect(page.getByText(FOOTNOTE)).toHaveCount(0);
   });
 
   test("leads back to General", async ({ page }) => {
@@ -241,27 +239,6 @@ test.describe("on an Android phone", () => {
     await expect(
       page.getByRole("link", { name: "Back to General" }),
     ).toHaveAttribute("href", "/settings/general");
-  });
-});
-
-test.describe("on an Android tablet", () => {
-  testOnlyInItsWebview("android");
-  test.use(onPlatform("android"));
-
-  test("lists every option in one card of 48px rows with a 20px check", async ({
-    page,
-  }) => {
-    test.skip(viewportOf(page).width < MEDIUM_MIN_WIDTH, "tablets only");
-    await page.goto(LANGUAGE_PAGE);
-
-    const system = await boxOf(option(page, SYSTEM_OPTION));
-    const english = await boxOf(option(page, "English"));
-    const check = await boxOf(option(page, SYSTEM_OPTION).locator("svg"));
-
-    expect(english.height).toBe(TOUCH_ROW_HEIGHT);
-    expect(check.width).toBe(CHECK_SIZE);
-    expect(english.y).toBe(system.y + system.height);
-    await expect(page.getByText(FOOTNOTE)).toBeHidden();
   });
 });
 

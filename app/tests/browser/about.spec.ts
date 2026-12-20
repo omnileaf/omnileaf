@@ -12,6 +12,7 @@ import {
   MEDIUM_MIN_WIDTH,
   onPlatform,
   selectedByDoubleClick,
+  tabTo,
   test,
   testOnlyInItsWebview,
   viewportOf,
@@ -22,6 +23,7 @@ const ANDROID_ROW_HEIGHT = 72;
 const PHONE_ROW_HEIGHT = 64;
 const PANE_ROW_HEIGHT = 56;
 const TOUCH_BUTTON_HEIGHT = 48;
+const ANDROID_BUTTON_HEIGHT = 40;
 const POINTER_BUTTON_HEIGHT = 36;
 const PHONE_ICON_SIZE = 72;
 const SMALL_PHONE = { width: 360, height: 800 };
@@ -41,7 +43,7 @@ function versionRowButton(page: Page) {
 }
 
 function linkRow(page: Page, name: string) {
-  return page.getByRole("button", { name: new RegExp(`^${name}`) });
+  return page.getByRole("link", { name: new RegExp(`^${name}`) });
 }
 
 function appIcon(page: Page) {
@@ -153,7 +155,7 @@ test.describe("when the device turns the app down", () => {
     await copyButton(page).click();
 
     await expect(page.getByRole("main").getByRole("alert")).toHaveText(
-      "Couldn't copy the version details. Try again.",
+      "Couldn’t copy the version details. Try again.",
     );
   });
 
@@ -163,10 +165,30 @@ test.describe("when the device turns the app down", () => {
     await linkRow(page, "Source code").click();
 
     await expect(page.getByRole("main").getByRole("alert")).toHaveText(
-      "Couldn't open your browser. Try again.",
+      "Couldn’t open your browser. Try again.",
     );
   });
 });
+
+for (const platform of ["ios", "linux"] as const) {
+  test.describe(`on ${platform}`, () => {
+    testOnlyInItsWebview(platform);
+    test.use(onPlatform(platform));
+
+    test("keeps the browser's own focus ring on Source code", async ({
+      page,
+    }) => {
+      await openAbout(page);
+
+      await tabTo(page, linkRow(page, "Source code"));
+
+      await expect(linkRow(page, "Source code")).toHaveCSS(
+        "outline-style",
+        "auto",
+      );
+    });
+  });
+}
 
 test("shows where the source code lives", async ({ page }) => {
   await openAbout(page);
@@ -201,7 +223,9 @@ for (const platform of ["android", "ios"] as const) {
         platform === "android" ? ANDROID_ROW_HEIGHT : PHONE_ROW_HEIGHT;
       expect(versionRow.height).toBe(rowHeight);
       expect(sourceRow.height).toBe(rowHeight);
-      expect(button.height).toBe(TOUCH_BUTTON_HEIGHT);
+      expect(button.height).toBe(
+        platform === "android" ? ANDROID_BUTTON_HEIGHT : TOUCH_BUTTON_HEIGHT,
+      );
       expect(icon.width).toBe(PHONE_ICON_SIZE);
     });
 
@@ -262,7 +286,7 @@ for (const { platform, buttonHeight } of PANE_SIZES) {
       const icon = await boxOf(appIcon(page));
 
       await expect(
-        page.getByText(`Version ${FAKE_APP_VERSION}`, { exact: true }),
+        page.getByText(new RegExp(`^Version ${FAKE_APP_VERSION}( · |$)`)),
       ).toBeVisible();
       expect(button.height).toBe(buttonHeight);
       expect(sourceRow.height).toBe(PANE_ROW_HEIGHT);

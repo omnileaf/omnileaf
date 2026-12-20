@@ -1,20 +1,31 @@
 <script lang="ts">
-  import { m } from "#lib/paraglide/messages.js";
+  import type { LibraryGrouping } from "#lib/ipc/bindings.ts";
+  import { WindowWidth } from "#lib/page/breakpoints.ts";
+  import { NATIVE_TOP_BAR } from "#lib/page/top-bar.ts";
 
-  let { count, hidden = 0 }: { count: number; hidden?: number } = $props();
+  import { seriesCountText } from "./series-count-text.ts";
 
-  const series = $derived(
-    count === 0 ? m.library_no_series() : m.library_series_count({ count }),
-  );
+  let {
+    count,
+    hidden = 0,
+    groupBy = "none",
+  }: {
+    count: number | undefined;
+    hidden?: number;
+    groupBy?: LibraryGrouping;
+  } = $props();
+
+  const width = new WindowWidth();
+  const countLook = $derived([
+    width.current === "compact" ? NATIVE_TOP_BAR.countLine : "text-small",
+    "text-muted in-toolbar:truncate",
+  ]);
 </script>
 
-<p
-  class="text-small text-muted max-medium:text-native-collection-count/native-collection-count max-medium:font-native-collection-count max-medium:tracking-native-collection-count in-toolbar:truncate"
->
-  {hidden === 0
-    ? series
-    : m.library_series_and_hidden({
-        series,
-        hidden: m.library_hidden_count({ count: hidden }),
-      })}
-</p>
+{#if count === undefined}
+  <p aria-hidden="true" data-slot="series-count" class={countLook}>&nbsp;</p>
+{:else}
+  <p data-slot="series-count" class={countLook}>
+    {seriesCountText({ count, hidden, groupBy })}
+  </p>
+{/if}

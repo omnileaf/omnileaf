@@ -12,8 +12,8 @@ use std::{
 use omnileaf_db::{
     Database, Error,
     catalog::{
-        BookFileToRemove, RootId, RootLocator, ScannedBook, books_of_series, files_of_books,
-        removed_among,
+        BookFileToRemove, BookIdentities, DisposalAccess, FileToIdentify, RootId, RootLocator,
+        ScannedBook, books_of_series, files_of_books,
     },
     rusqlite::Connection,
     store::Store,
@@ -26,8 +26,11 @@ use tokio::{task::spawn_blocking, time::timeout};
 
 use crate::{
     BookId, LibraryError, SeriesId,
+    content_digests::{self, DigestPlaces},
     file_disposal::{Disposal, DisposalFailure, FileDisposal},
-    scan::{FileStamp, UnreadableBook, saturating_u32},
+    file_stamp::FileStamp,
+    saturating_u32::saturating_u32,
+    unreadable_book::UnreadableBook,
 };
 
 const FILE_CHECK_TIMEOUT: Duration = Duration::from_secs(5);
@@ -119,7 +122,8 @@ pub(crate) fn preview(
     targets: &[RemovalTarget],
 ) -> Result<RemovalPreview, Error> {
     let Expanded { books, .. } = expand(connection, targets)?;
-    let files = files_of_books(connection, &books)?;
+    let mut files = files_of_books(connection, &books)?;
+    files.retain(|file| file.access == DisposalAccess::Scanned);
     let held: BTreeSet<StoredBookId> = files.iter().map(|file| file.book).collect();
     let folders: BTreeSet<RootId> = files.iter().map(|file| file.root_id).collect();
     Ok(RemovalPreview {
@@ -246,6 +250,9 @@ async fn dispose_file(
     file: &BookFileToRemove,
     disposal: &impl FileDisposal,
 ) -> Result<Disposal, Fault> {
+    if file.access != DisposalAccess::Scanned {
+        return Err(DisposalFailure::Other.into());
+    }
     let Some(path) = inside(folder, &file.location) else {
         tracing::warn!(book = %file.book, "skip a file stored outside its folder");
         return Err(DisposalFailure::Other.into());
@@ -414,20 +421,19 @@ impl From<DisposalFailure> for FileOutcome {
     }
 }
 
-pub(crate) async fn marked_among<'a>(
+pub(crate) async fn identify<'a>(
     database: &Database,
+    places: &DigestPlaces,
     books: impl IntoIterator<Item = &'a ScannedBook>,
-) -> Result<BTreeSet<StoredBookId>, LibraryError> {
-    let found: Vec<StoredBookId> = books
+) -> Result<BookIdentities, LibraryError> {
+    let found: Vec<FileToIdentify> = books
         .into_iter()
-        .map(|book| StoredBookId::local(&book.fingerprint))
+        .map(|book| FileToIdentify {
+            fingerprint: book.fingerprint,
+            file: book.file.clone(),
+        })
         .collect();
-    if found.is_empty() {
-        return Ok(BTreeSet::new());
-    }
-    Ok(database
-        .read(move |connection| removed_among(connection, &found))
-        .await?)
+    content_digests::identify(database, places, found).await
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -438,31 +444,39 @@ pub(crate) enum RemovedBooks {
 
 pub(crate) async fn bring_back_marked(
     store: &Store,
+    places: &DigestPlaces,
     books: &[ScannedBook],
-) -> Result<(), LibraryError> {
-    let marked = marked_among(store.database(), books).await?;
-    restore(store, marked).await
+) -> Result<BookIdentities, LibraryError> {
+    let identities = identify(store.database(), places, books).await?;
+    restore(store, identities.removed().clone()).await?;
+    Ok(identities)
 }
 
 pub(crate) async fn marked_to_leave_out<'a>(
     store: &Store,
+    places: &DigestPlaces,
     removed: &RemovedBooks,
     books: impl IntoIterator<Item = &'a ScannedBook>,
-) -> Result<BTreeSet<StoredBookId>, LibraryError> {
+) -> Result<(BTreeSet<StoredBookId>, BookIdentities), LibraryError> {
     let batch: Vec<&ScannedBook> = books.into_iter().collect();
-    let marked = marked_among(store.database(), batch.iter().copied()).await?;
+    let identities = identify(store.database(), places, batch.iter().copied()).await?;
+    let marked = identities.removed().clone();
     match removed {
-        RemovedBooks::LeftOut => Ok(marked),
+        RemovedBooks::LeftOut => Ok((marked, identities)),
         RemovedBooks::BringingBackUnder(destinations) => {
-            let under = found_under(&batch, destinations);
+            let under = found_under(&batch, destinations, &identities);
             let (bring_back, leave_out) = marked.into_iter().partition(|id| under.contains(id));
             restore(store, bring_back).await?;
-            Ok(leave_out)
+            Ok((leave_out, identities))
         }
     }
 }
 
-fn found_under(books: &[&ScannedBook], destinations: &[PathBuf]) -> BTreeSet<StoredBookId> {
+fn found_under(
+    books: &[&ScannedBook],
+    destinations: &[PathBuf],
+    identities: &BookIdentities,
+) -> BTreeSet<StoredBookId> {
     books
         .iter()
         .filter(|book| {
@@ -470,7 +484,7 @@ fn found_under(books: &[&ScannedBook], destinations: &[PathBuf]) -> BTreeSet<Sto
                 .iter()
                 .any(|destination| book.file.location.starts_with(destination))
         })
-        .map(|book| StoredBookId::local(&book.fingerprint))
+        .map(|book| identities.of(&book.fingerprint, &book.file))
         .collect()
 }
 
@@ -554,9 +568,14 @@ mod tests {
             Connection::open_with_flags(&file, OpenFlags::SQLITE_OPEN_READ_ONLY).unwrap();
         let before = data_version(&watching);
 
-        bring_back_marked(&store, &[unmarked_book(root, 1), unmarked_book(root, 2)])
-            .await
-            .unwrap();
+        let places = DigestPlaces::new(Arc::new(|_: &RootLocator| None));
+        bring_back_marked(
+            &store,
+            &places,
+            &[unmarked_book(root, 1), unmarked_book(root, 2)],
+        )
+        .await
+        .unwrap();
 
         assert_eq!(data_version(&watching), before);
     }

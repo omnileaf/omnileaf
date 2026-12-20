@@ -224,9 +224,7 @@ test("says Ready to clean up waits for downloads while the library has none", as
   const panel = await openPanel(page);
 
   await expect(
-    panel.getByText(
-      "Ready to clean up (downloaded and finished) appears once you have downloads.",
-    ),
+    panel.getByText("Ready to clean up appears once you have downloads."),
   ).toBeVisible();
   await expect(
     panel.getByRole("switch", { name: "Ready to clean up" }),
@@ -250,7 +248,7 @@ test("names the filters that together leave nothing, says the library hasn't cha
   });
 
   await expect(noMatches).toContainText(
-    "Books and French together leave nothing. Your library hasn't changed.",
+    "Books and French together leave nothing. Your library hasn’t changed.",
   );
   await expect(
     page.getByRole("main").getByText("No series", { exact: true }),
@@ -269,7 +267,7 @@ test("says when one filter alone leaves nothing", async ({ page }) => {
 
   await expect(
     page.getByRole("region", { name: "No series match these filters" }),
-  ).toContainText("German leaves nothing. Your library hasn't changed.");
+  ).toContainText("German leaves nothing. Your library hasn’t changed.");
 });
 
 test("counts each format, language and tag chosen on the Filter button", async ({

@@ -13,6 +13,7 @@ afterEach(() => {
 });
 
 const ANDROID_TABLET_WIDTH = 800;
+const ANDROID_PHONE_WIDTH = 390;
 
 const PROPS = {
   title: "Cached pages",
@@ -45,4 +46,17 @@ test("keeps the regular row and Clear button on Android tablets", async () => {
   expect(getComputedStyle(title).fontWeight).toBe("500");
   expect(getComputedStyle(title).letterSpacing).not.toBe("0.5px");
   expect(clear.getBoundingClientRect().height).toBeGreaterThanOrEqual(44);
+});
+
+test("tracks an Android phone's Clear button 0.1px, as label large", async () => {
+  await page.viewport(ANDROID_PHONE_WIDTH, 844);
+  followCorePlatform("android");
+  const screen = await render(CacheRow, PROPS);
+  const clear = getComputedStyle(screen.getByRole("button").element());
+
+  expect([clear.fontSize, clear.fontWeight, clear.letterSpacing]).toEqual([
+    "14px",
+    "500",
+    "0.1px",
+  ]);
 });

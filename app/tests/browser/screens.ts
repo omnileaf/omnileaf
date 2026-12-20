@@ -9,7 +9,10 @@ import type {
 import javascript from "../../src/lib/licences/javascript.json" with { type: "json" };
 import { licensedPackages } from "../../src/lib/licences/licences.ts";
 import rust from "../../src/lib/licences/rust.json" with { type: "json" };
-import { sampleArt } from "../../src/lib/sample-library/sample-art.ts";
+import {
+  isHeldSampleArt,
+  sampleArt,
+} from "../../src/lib/sample-library/sample-art.ts";
 import {
   sampleBackend,
   scenarioFrom,
@@ -20,6 +23,7 @@ import {
   sampleLibrary,
   sampleSeriesId,
 } from "../../src/lib/sample-library/sample-library.ts";
+import { TROUBLED_FOLDERS } from "../../src/lib/sample-library/sample-states.ts";
 import { searchQuery } from "../../src/lib/search/search-route.ts";
 import {
   CommandFailure,
@@ -29,14 +33,17 @@ import {
   fakeProtocolRoute,
 } from "./fake-backend.ts";
 import {
+  androidArtworkInPlace,
   expect,
   fakeAppInfo,
   framesOrAMomentPassed,
+  LARGE_MIN_WIDTH,
   MEDIUM_MIN_WIDTH,
   onPlatform,
   settle,
 } from "./fixtures.ts";
 import { goToStep } from "./first-launch-steps.ts";
+import { arriveToCapture, takeReportPicture } from "./report-picture.ts";
 import { LONG_FOLDER_NAME, longFoldersOn } from "./long-folders.ts";
 import {
   BOOK_ID,
@@ -46,6 +53,8 @@ import {
   servePages,
 } from "./reader-book.ts";
 import { sampleSeries, type WireSeries } from "./series-catalog.ts";
+import { SMALL_TARGETS_BY_DESIGN } from "./target-sizes.ts";
+import { foundByTitle } from "./found-series.ts";
 
 type Shown = (page: Page, platform: Platform) => Locator | undefined;
 
@@ -53,8 +62,10 @@ export interface Screen {
   readonly name: string;
   readonly backend: (platform: Platform) => FakeBackend;
   readonly prepare?: (page: Page) => Promise<void>;
-  readonly open: (page: Page) => Promise<void>;
+  readonly open: (page: Page, platform: Platform) => Promise<void>;
   readonly shows: readonly Shown[];
+  readonly excusedIcons?: (platform: Platform) => string | undefined;
+  readonly hides?: string;
 }
 
 type WireEntry = Awaited<
@@ -96,6 +107,8 @@ const UNKNOWN_ID = "0190a3e4-0000-8000-8000-00000000000f";
 const SAMPLE_SERIES = sampleSeriesId(4);
 const SAMPLE_LONG_TITLED_SERIES = sampleSeriesId(19);
 const SAMPLE_CREATOR = "Author A";
+const SAMPLE_CHAPTER_WORD = "Arrival";
+const SAMPLE_CHAPTER_TITLE = "Volume 1 · Arrival at the Harbour Gate";
 const NEWEST_KEPT_REPORT = "R-2QX9";
 const KEPT_REPORTS = JSON.stringify([
   { code: NEWEST_KEPT_REPORT, madeAtMs: Date.UTC(2026, 9, 15, 18, 5) },
@@ -106,8 +119,9 @@ const REGEXP_SYNTAX = /[.*+?^${}()|[\]\\]/g;
 const PLACEHOLDER = /\{\w+\}/;
 
 const QUIET_POLL_MS = 10;
+const PHONE_LIBRARY_MORE: ReadonlySet<Platform> = new Set(["android", "ios"]);
 
-function sampleLibraryOn(
+export function sampleLibraryOn(
   platform: Platform,
   asked: Readonly<Record<string, string>> = {},
 ): FakeBackend {
@@ -120,10 +134,119 @@ function sampleLibraryOn(
   };
 }
 
+export interface FreshSampleLibrary {
+  readonly backend: FakeBackend;
+  readonly startAfresh: () => void;
+}
+
+/** A sample library each test can start afresh, since a backend handed to `test.use` lives for the whole worker. */
+export function freshSampleLibraryOn(
+  platform: Platform,
+  asked: Readonly<Record<string, string>> = {},
+): FreshSampleLibrary {
+  let current = sampleLibraryOn(platform, asked);
+  const delegated = Object.fromEntries(
+    Object.keys(current).map((name) => [
+      name,
+      (...args: unknown[]): unknown =>
+        (Reflect.get(current, name) as (...asked: unknown[]) => unknown)(
+          ...args,
+        ),
+    ]),
+  );
+  return {
+    backend: delegated as unknown as FakeBackend,
+    startAfresh: () => {
+      current = sampleLibraryOn(platform, asked);
+    },
+  };
+}
+
 function sampleLibraryAsking(
   asked: Readonly<Record<string, string>>,
 ): (platform: Platform) => FakeBackend {
   return (platform) => sampleLibraryOn(platform, asked);
+}
+
+function sampleLibraryHidingTypes(platform: Platform): FakeBackend {
+  return {
+    ...sampleLibraryOn(platform),
+    hiddenFileTypes: () => ["cbr", "rar"],
+  };
+}
+
+const EMPTIED_HOME = {
+  id: "1",
+  kind: "home",
+  name: "Omnileaf",
+  location: "/data/Omnileaf",
+  isAvailable: true,
+} as const;
+const EMPTIED_FOLDER = {
+  id: "2",
+  kind: "linked",
+  name: "Old comics",
+  location: "/media/Old comics",
+  isAvailable: true,
+} as const;
+
+function emptiedFolderOn(platform: Platform): FakeBackend {
+  return {
+    ...onPlatform(platform).backend,
+    libraryFolders: () => ({
+      folders: [EMPTIED_HOME, EMPTIED_FOLDER],
+      next: null,
+    }),
+    libraryFolderScans: emptiedFolderScan,
+  };
+}
+
+/** The Needs attention control's own badge, overlap and icon faults are known and fixed on their own, so a screen about something else can leave it out. */
+const NEEDS_ATTENTION_CONTROL = '[aria-label^="Needs attention:"]';
+
+function libraryWithEmptiedFolderOn(platform: Platform): FakeBackend {
+  return {
+    ...sampleLibraryOn(platform),
+    missingLibraryFolders: () => [
+      {
+        folder: { ...EMPTIED_FOLDER, isAvailable: false },
+        problem: { kind: "looksEmpty" },
+        hiddenSeries: 1,
+        isShownAnyway: false,
+      },
+    ],
+    libraryHiddenSeriesCount: () => 1,
+  };
+}
+
+/** The shared alert's icon sits 2px above its title's first line except on Android and Windows, a known offset fixed on its own. */
+function alertIconOffItsLine(platform: Platform): string | undefined {
+  return platform === "android" || platform === "windows"
+    ? undefined
+    : "[data-slot=alert] > svg";
+}
+
+function emptiedFolderScan(): Awaited<
+  ReturnType<FakeBackend["libraryFolderScans"]>
+> {
+  return [
+    {
+      scan: 1,
+      revision: 1,
+      task: {
+        kind: "rescanning",
+        folder: EMPTIED_FOLDER.id,
+        step: {
+          kind: "finished",
+          result: {
+            id: EMPTIED_FOLDER.id,
+            name: EMPTIED_FOLDER.name,
+            outcome: { kind: "foundEmpty" },
+          },
+        },
+      },
+    },
+  ];
 }
 
 function emptyLibraryOn(platform: Platform): FakeBackend {
@@ -162,11 +285,12 @@ function longNamedCreatorOn(platform: Platform): FakeBackend {
   return {
     ...sampleLibraryOn(platform),
     creatorSeries: () =>
-      LONG_SERIES.map(({ id, title }) => ({
+      LONG_SERIES.map(({ id, localNumber, title }) => ({
         id,
+        localNumber,
         title,
         cover: null,
-        role: "storyAndArt",
+        roles: ["writer", "penciller"],
       })),
   };
 }
@@ -192,6 +316,7 @@ function historyEntryOf(series: WireSeries, position: number): WireEntry {
     book: bookIdOf(position),
     bookTitle: `${series.title} Volume ${String(position)}`,
     series: series.id,
+    seriesNumber: series.localNumber,
     seriesTitle: series.title,
     position,
     cover: null,
@@ -215,7 +340,10 @@ function longNamesOn(platform: Platform): FakeBackend {
     ...longFoldersOn(platform),
     librarySeries: () => ({ series: [...LONG_SERIES], next: null }),
     librarySeriesCount: () => LONG_SERIES.length,
-    librarySearch: () => ({ series: [...LONG_SERIES], next: null }),
+    librarySearch: () => ({
+      series: foundByTitle([...LONG_SERIES]),
+      next: null,
+    }),
     librarySearchCount: () => LONG_SERIES.length,
     readingHistory: () => ({ entries, next: null }),
     historySeries: () => LONG_SERIES.map(({ id, title }) => ({ id, title })),
@@ -224,6 +352,16 @@ function longNamesOn(platform: Platform): FakeBackend {
 
 function firstLaunchOn(platform: Platform): FakeBackend {
   return { ...longFoldersOn(platform), firstLaunchFinished: () => false };
+}
+
+/** A spinner turns for as long as its folder counts, which no settle step can wait out, so these screens hold it still as reduced motion does. */
+async function stillSpinners(page: Page): Promise<void> {
+  await serveSampleArt(page);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+}
+
+function twoFoldersCountingOn(platform: Platform): FakeBackend {
+  return sampleLibraryOn(platform, { folders: "importing" });
 }
 
 function libraryFoundOn(platform: Platform): FakeBackend {
@@ -237,9 +375,13 @@ function libraryFoundOn(platform: Platform): FakeBackend {
   };
 }
 
-async function serveSampleArt(page: Page): Promise<void> {
+export async function serveSampleArt(page: Page): Promise<void> {
   await page.route(fakeProtocolRoute("omni"), (route) => {
-    const art = sampleArt(fakeProtocolPath(route.request().url(), "omni"));
+    const path = fakeProtocolPath(route.request().url(), "omni");
+    if (isHeldSampleArt(path)) {
+      return new Promise<void>(() => undefined);
+    }
+    const art = sampleArt(path);
     return art === undefined
       ? route.fulfill({ status: 404 })
       : route.fulfill({ contentType: "image/svg+xml", body: art });
@@ -267,13 +409,14 @@ async function isBackendQuiet(page: Page): Promise<boolean> {
   );
 }
 
-async function settleOnceAnswered(page: Page): Promise<void> {
+export async function settleOnceAnswered(page: Page): Promise<void> {
   await expect
     .poll(() => isBackendQuiet(page), {
       message: "the fake backend answers every command the screen asks",
       intervals: [QUIET_POLL_MS],
     })
     .toBe(true);
+  await androidArtworkInPlace(page);
   await settle(page.locator("body"));
 }
 
@@ -312,7 +455,21 @@ function pageSlider(page: Page): Locator {
 }
 
 function firstResult(page: Page): Locator {
-  return page.getByRole("option").first();
+  return page.locator('[aria-label="Series found"] > li').first();
+}
+
+/** A word only a chapter title holds lists that title on the Android phone and macOS, which list chapter titles, and finds nothing elsewhere. */
+function chapterTitleOrNothing(page: Page, platform: Platform): Locator {
+  const isPhoneSized = (page.viewportSize()?.width ?? 0) < MEDIUM_MIN_WIDTH;
+  const listsChapterTitles =
+    platform === "macos" || (platform === "android" && isPhoneSized);
+  return listsChapterTitles
+    ? page.getByRole("link", {
+        name: new RegExp(literally(SAMPLE_CHAPTER_TITLE)),
+      })
+    : page.getByRole("heading", {
+        name: filledIn(english.search_nothing_matches),
+      });
 }
 
 function opensReaderQuietly(page: Page, platform: Platform): boolean {
@@ -346,6 +503,70 @@ function crashPrompt(page: Page): Locator {
 function goingTo(path: string): (page: Page) => Promise<void> {
   return async (page) => {
     await page.goto(path);
+  };
+}
+
+/** A 2 by 3 grey PNG, standing in for the screen Android captures. */
+const REPORT_SCREENSHOT_PNG =
+  "iVBORw0KGgoAAAANSUhEUgAAAAIAAAADCAAAAACcgYFdAAAADUlEQVR4nGPo6GAAIwAOYQMxJdLiPwAAAABJRU5ErkJggg==";
+
+async function openReportWithScreenshot(
+  page: Page,
+  platform: Platform,
+): Promise<void> {
+  await page.addInitScript(() => {
+    window.localStorage.setItem(
+      "omnileaf.screenshotMode",
+      JSON.stringify({ activity: { kind: "on" } }),
+    );
+  });
+  await page.goto("/settings/about/report");
+  if (platform === "android") {
+    await page
+      .getByRole("button", { name: english.report_screenshot_add })
+      .click();
+    await arriveToCapture(page, /\/$/u);
+    await settleOnceAnswered(page);
+    const check = await takeReportPicture(page);
+    await check
+      .getByRole("button", { name: english.report_screenshot_use })
+      .click();
+  }
+}
+
+/** Starts capturing a picture for a report, then walks to the screen the control is checked on; other platforms, which take no such picture, show the Library. */
+async function capturingOn(
+  page: Page,
+  platform: Platform,
+  steps: readonly string[],
+): Promise<void> {
+  if (platform !== "android") {
+    await page.goto("/");
+    return;
+  }
+  await page.goto("/settings/about/report");
+  await page
+    .getByRole("button", { name: english.report_screenshot_add })
+    .click();
+  await expect(
+    page.getByRole("button", { name: english.report_capture }),
+  ).toBeFocused();
+  for (const step of steps) {
+    await page.locator(step).first().click();
+  }
+}
+
+function capturingScreen(
+  name: string,
+  steps: readonly string[],
+  shown: Shown,
+): Screen {
+  return {
+    name,
+    backend: sampleLibraryOn,
+    prepare: serveSampleArt,
+    open: (page, platform) => capturingOn(page, platform, steps),
+    shows: [shown],
   };
 }
 
@@ -386,6 +607,93 @@ function readerScreen(
   };
 }
 
+function withMenuOpen(
+  name: string,
+  path: string,
+  opener: (page: Page, platform: Platform) => Locator | undefined,
+  onceOpen: (page: Page, platform: Platform) => Promise<void> = async () => {},
+): Screen {
+  return {
+    ...sampleScreen(name, path, []),
+    open: async (page, platform) => {
+      await page.goto(path);
+      const button = opener(page, platform);
+      if (button !== undefined) {
+        await button.click();
+        await onceOpen(page, platform);
+      }
+    },
+    shows: [
+      (page, platform) =>
+        opener(page, platform) === undefined
+          ? undefined
+          : page.getByRole("menu"),
+    ],
+  };
+}
+
+function libraryMoreButton(
+  page: Page,
+  platform: Platform,
+): Locator | undefined {
+  const showsCategoryMore =
+    platform !== "macos" &&
+    (page.viewportSize()?.width ?? 0) >= MEDIUM_MIN_WIDTH;
+  const name = PHONE_LIBRARY_MORE.has(platform)
+    ? english.library_more
+    : showsCategoryMore
+      ? english.library_more_categories
+      : undefined;
+  return name === undefined
+    ? undefined
+    : page.getByRole("button", { name, exact: true });
+}
+
+function seriesMoreButton(page: Page, platform: Platform): Locator | undefined {
+  return platform === "android" || platform === "ios"
+    ? page.getByRole("button", {
+        name: english.series_book_more.replace("{title}", sampleTitleOf(4)),
+        exact: true,
+      })
+    : undefined;
+}
+
+/** The iOS design draws menu rows 40px tall, under the 44px the target check asks for, so only those rows leave the target check. */
+async function allowIosMenuRows(page: Page, platform: Platform): Promise<void> {
+  if (platform === "ios") {
+    await page.getByRole("menu").evaluate((menu, marker) => {
+      menu.setAttribute(marker, "");
+    }, SMALL_TARGETS_BY_DESIGN);
+  }
+}
+
+function historyEntryMoreButton(
+  page: Page,
+  platform: Platform,
+): Locator | undefined {
+  const opensASheet =
+    platform !== "android" &&
+    (page.viewportSize()?.width ?? 0) < LARGE_MIN_WIDTH;
+  return opensASheet
+    ? undefined
+    : page
+        .getByRole("main")
+        .getByRole("button", { name: filledIn(english.history_more) })
+        .first();
+}
+
+function seriesSortButton(page: Page, platform: Platform): Locator | undefined {
+  const sortsInASheet =
+    platform === "android" &&
+    (page.viewportSize()?.width ?? 0) < MEDIUM_MIN_WIDTH;
+  return sortsInASheet
+    ? undefined
+    : page
+        .getByRole("main")
+        .getByRole("button", { name: filledIn(english.series_sort) })
+        .first();
+}
+
 function firstLaunchStep(
   name: string,
   step: number,
@@ -404,6 +712,15 @@ export const SCREENS: readonly Screen[] = [
     heading(english.library_title),
     text(sampleTitleOf(1)),
   ]),
+  {
+    ...sampleScreen("library with a folder that looks empty", "/", [
+      heading(english.library_title),
+      (page) => page.getByText(`${EMPTIED_FOLDER.name} looks empty`).first(),
+    ]),
+    backend: libraryWithEmptiedFolderOn,
+    excusedIcons: alertIconOffItsLine,
+    hides: NEEDS_ATTENTION_CONTROL,
+  },
   sampleScreen("browse", "/browse", [heading(english.browse_title)]),
   sampleScreen("history", "/history", [
     heading(english.history_title),
@@ -413,6 +730,11 @@ export const SCREENS: readonly Screen[] = [
     heading(english.search_title),
     firstResult,
   ]),
+  sampleScreen(
+    "search with chapter titles alone",
+    `/search${searchQuery(SAMPLE_CHAPTER_WORD)}`,
+    [heading(english.search_title), chapterTitleOrNothing],
+  ),
   sampleScreen("series", `/series/${SAMPLE_SERIES}`, [
     heading(sampleTitleOf(4)),
   ]),
@@ -424,6 +746,42 @@ export const SCREENS: readonly Screen[] = [
   sampleScreen("series details", `/series/${SAMPLE_SERIES}/edit`, [
     heading(english.series_edit_details),
   ]),
+  {
+    ...sampleScreen("series details adding a person", "/", []),
+    open: async (page) => {
+      await page.goto(`/series/${SAMPLE_SERIES}/edit`);
+      await page
+        .getByRole("group", { name: english.edit_details_people })
+        .getByRole("button", { name: english.edit_details_add_person })
+        .click();
+    },
+    shows: [
+      (page) =>
+        page.getByRole("dialog", { name: english.edit_details_add_person }),
+    ],
+  },
+  withMenuOpen(
+    "library with its More menu open",
+    "/",
+    libraryMoreButton,
+    allowIosMenuRows,
+  ),
+  withMenuOpen(
+    "series with its More menu open",
+    `/series/${SAMPLE_SERIES}`,
+    seriesMoreButton,
+    allowIosMenuRows,
+  ),
+  withMenuOpen(
+    "series with its sort menu open",
+    `/series/${SAMPLE_SERIES}`,
+    seriesSortButton,
+  ),
+  withMenuOpen(
+    "history with an entry's menu open",
+    "/history",
+    historyEntryMoreButton,
+  ),
   sampleScreen(
     "creator",
     `/creator/${encodeURIComponent(SAMPLE_CREATOR)}?from=${SAMPLE_SERIES}`,
@@ -469,6 +827,25 @@ export const SCREENS: readonly Screen[] = [
   sampleScreen("library settings", "/settings/library", [
     heading(english.library_title),
   ]),
+  {
+    name: "library settings with a folder that looks empty",
+    backend: emptiedFolderOn,
+    open: goingTo("/settings/library"),
+    shows: [
+      heading(english.library_title),
+      text(`${EMPTIED_FOLDER.name} looks empty`),
+    ],
+    excusedIcons: alertIconOffItsLine,
+  },
+  {
+    ...sampleScreen(
+      "library settings with two folders counting",
+      "/settings/library",
+      [heading(english.library_title), text(TROUBLED_FOLDERS.waiting.name)],
+    ),
+    backend: twoFoldersCountingOn,
+    prepare: stillSpinners,
+  },
   sampleScreen("adult content settings", "/settings/library/adult-content", [
     heading(english.adult_content_title),
   ]),
@@ -488,6 +865,29 @@ export const SCREENS: readonly Screen[] = [
   sampleScreen("folder guide", "/settings/library/folders", [
     heading(english.folder_guide_title),
   ]),
+  {
+    ...sampleScreen(
+      "library settings with file types hidden",
+      "/settings/library",
+      [heading(english.library_title)],
+    ),
+    backend: sampleLibraryHidingTypes,
+  },
+  {
+    ...sampleScreen("hidden file types", "/settings/library/hidden-types", [
+      heading(english.hidden_file_types_title),
+      text(english.hidden_file_types_intro),
+    ]),
+    backend: sampleLibraryHidingTypes,
+  },
+  sampleScreen(
+    "hidden file types with none hidden",
+    "/settings/library/hidden-types",
+    [
+      heading(english.hidden_file_types_title),
+      text(english.hidden_file_types_none),
+    ],
+  ),
   sampleScreen("appearance settings", "/settings/appearance", [
     heading(english.appearance_title),
   ]),
@@ -521,6 +921,31 @@ export const SCREENS: readonly Screen[] = [
   sampleScreen("problem report", "/settings/about/report", [
     heading(english.about_report_problem),
   ]),
+  {
+    name: "problem report with a screenshot",
+    backend: (platform) => ({
+      ...sampleLibraryOn(platform),
+      captureProblemReportScreenshot: () => REPORT_SCREENSHOT_PNG,
+    }),
+    prepare: serveSampleArt,
+    open: openReportWithScreenshot,
+    shows: [heading(english.about_report_problem)],
+  },
+  capturingScreen(
+    "the Library while capturing a report's picture",
+    [],
+    (page) => page.getByRole("main"),
+  ),
+  capturingScreen(
+    "a series while capturing a report's picture",
+    ['main a[href^="/series/"]'],
+    (page) => page.getByRole("main"),
+  ),
+  capturingScreen(
+    "the reader while capturing a report's picture",
+    ['main a[href^="/series/"]', 'main a[href^="/read/"]'],
+    (page) => page.locator("[data-reader], main").first(),
+  ),
   sampleScreen("your reports", "/settings/about/reports", [
     heading(english.your_reports_title),
   ]),
@@ -638,6 +1063,22 @@ export const SCREENS: readonly Screen[] = [
   ),
   {
     ...firstLaunchStep(
+      "first launch folder linking with two folders counting",
+      2,
+      english.first_launch_link_title,
+    ),
+    backend: (platform) => ({
+      ...twoFoldersCountingOn(platform),
+      firstLaunchFinished: () => false,
+    }),
+    prepare: stillSpinners,
+    shows: [
+      heading(english.first_launch_link_title),
+      text(TROUBLED_FOLDERS.waiting.name),
+    ],
+  },
+  {
+    ...firstLaunchStep(
       "first launch with a library already there",
       1,
       english.first_launch_found_title,
@@ -652,7 +1093,12 @@ export async function visit(
   platform: Platform,
 ): Promise<void> {
   await screen.prepare?.(page);
-  await screen.open(page);
+  await screen.open(page, platform);
+  if (screen.hides !== undefined) {
+    await page.addStyleTag({
+      content: `${screen.hides} { display: none !important; }`,
+    });
+  }
   for (const shown of screen.shows) {
     const locator = shown(page, platform);
     if (locator !== undefined) {

@@ -1,11 +1,11 @@
 <script lang="ts">
-  import { Minus } from "@lucide/svelte";
   import {
     Checkbox as CheckboxPrimitive,
     type WithoutChildrenOrChild,
   } from "bits-ui";
 
   import { cn } from "#lib/components/cn.ts";
+  import { DashMark } from "#lib/icons/control-marks.ts";
 
   import CheckMark from "./check-mark.svelte";
   import { CHECKBOX_GLYPH } from "./checkbox-glyph.ts";
@@ -39,7 +39,7 @@
 >
   {#snippet children({ checked: isChecked, indeterminate: isSome })}
     {#if isSome}
-      <Minus
+      <DashMark
         size={DASH_SIZE}
         strokeWidth={DASH_STROKE}
         aria-hidden="true"

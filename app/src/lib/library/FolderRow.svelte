@@ -15,7 +15,7 @@
   import { m } from "#lib/paraglide/messages.js";
 
   import { folderTitle, type ShownFolder } from "./folder-title";
-  import { AndroidPhone } from "./android-phone.svelte";
+  import { androidListLook } from "#lib/settings/android-list-look.svelte.ts";
   import { ICON_SIZE } from "./icon-size";
 
   const SEPARATOR = " · ";
@@ -24,8 +24,8 @@
   const LOOKS = {
     android: {
       title: "text-native-row-title/native-row-title font-regular",
-      description: "text-native-row-subtitle/native-row-subtitle wrap-anywhere",
-      detail: "text-native-row-subtitle/native-row-subtitle text-muted",
+      description: "text-native-row-subtitle wrap-anywhere",
+      detail: "text-native-row-subtitle text-muted",
     },
     ios: {
       title: "truncate",
@@ -43,6 +43,7 @@
     folder,
     isFoundEmpty = false,
     isOwnCard = false,
+    unavailableLine,
     location,
     detail,
     action,
@@ -50,15 +51,16 @@
     folder: Shown;
     isFoundEmpty?: boolean;
     isOwnCard?: boolean;
+    unavailableLine?: string | undefined;
     location?: Snippet;
     detail?: Snippet<[Shown]> | undefined;
-    action?: Snippet;
+    action?: Snippet | undefined;
   } = $props();
 
   const platform = currentPlatform();
   const width = new WindowWidth();
   const isNative = $derived(phoneOf(platform, width.current) === "ios");
-  const android = new AndroidPhone();
+  const android = androidListLook();
   const look = $derived(
     android.isOn ? LOOKS.android : isNative ? LOOKS.ios : LOOKS.standard,
   );
@@ -71,19 +73,29 @@
     }
     return folder.isAvailable ? undefined : m.library_folder_unavailable();
   });
+
+  const statusLine = $derived(
+    isFoundEmpty || folder.isAvailable ? undefined : unavailableLine,
+  );
+  const leadStatus = $derived(statusLine === undefined ? status : undefined);
 </script>
 
 <Item
   look={android.isOn ? "row" : isNative ? "row-static" : "folder"}
   class={[
     isOwnCard && "windows:py-md windows:pe-lg",
-    android.isOn && "items-start",
+    android.isOn && "items-start android:max-medium:py-md",
   ]}
 >
   {#if look === LOOKS.android}
     <Icon
       name={folder.kind === "home" ? "house" : "folder"}
-      class="self-start"
+      class={[
+        "self-start",
+        status === undefined
+          ? "android:max-medium:text-muted"
+          : "android:max-medium:text-danger",
+      ]}
     />
   {:else}
     <ItemMedia
@@ -104,20 +116,34 @@
   {/if}
   <ItemContent>
     <ItemTitle class={look.title}>{folderTitle(folder)}</ItemTitle>
-    <ItemDescription class={look.description}>
-      {#if status !== undefined}<span>{status}</span>{SEPARATOR}{/if}
+    <ItemDescription
+      class={[
+        look.description,
+        status !== undefined && "android:max-medium:text-danger",
+      ]}
+    >
+      {#if leadStatus !== undefined}<span>{leadStatus}</span>{SEPARATOR}{/if}
       {#if location === undefined}
         {folder.location}
       {:else}
         {@render location()}
       {/if}
     </ItemDescription>
+    {#if statusLine !== undefined}
+      <div class={[look.detail, "android:max-medium:text-danger"]}>
+        {statusLine}
+      </div>
+    {/if}
     {#if detail !== undefined}
       <div class={look.detail}>{@render detail(folder)}</div>
     {/if}
   </ItemContent>
   {#if android.isOn}
-    <span class="flex items-center self-center">{@render action?.()}</span>
+    <span
+      class="flex items-center self-center android:max-medium:gap-sm android:max-medium:self-start"
+    >
+      {@render action?.()}
+    </span>
   {:else}
     {@render action?.()}
   {/if}

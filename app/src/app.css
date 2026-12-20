@@ -3,6 +3,7 @@
 
 @custom-variant ios (&:where([data-platform="ios"], [data-platform="ios"] *));
 @custom-variant android (&:where([data-platform="android"], [data-platform="android"] *));
+@custom-variant android-wallpaper (&:where([data-platform="android"][data-colours="wallpaper"] *));
 @custom-variant macos (&:where([data-platform="macos"], [data-platform="macos"] *));
 @custom-variant windows (&:where([data-platform="windows"], [data-platform="windows"] *));
 @custom-variant linux (&:where([data-platform="linux"], [data-platform="linux"] *));
@@ -75,11 +76,30 @@
     }
   }
 }
+@custom-variant naming-rules-beside {
+  @container (width >= 36em) {
+    @slot;
+  }
+}
 @custom-variant heading-crowded (&:where([data-crowded] *));
 @custom-variant more-contrast (&:where([data-contrast="more"] *));
 @custom-variant picked (&:where([data-picked] *));
+@custom-variant over-hero (&:where(main[data-holds-hero-bar] *));
 @custom-variant inactive (&:where([data-window-active="false"] *));
 @custom-variant drop-over (&:where([data-over="true"]));
+@custom-variant field-rests {
+  @variant android {
+    &:where(
+      [data-slot="outlined-field"][data-empty]:not(
+          :focus-within,
+          :has(:autofill)
+        )
+        *
+    ) {
+      @slot;
+    }
+  }
+}
 @custom-variant narrow-desktop {
   @variant desktop {
     @variant max-expanded {
@@ -138,40 +158,91 @@
   }
 }
 @custom-variant closed (&[data-state="closed"]);
+@custom-variant status-empty (&:has(> [role="status"]:empty));
+@custom-variant status-worded (&:has(> [role="status"] > p));
+@custom-variant after-worded-status (:has(> [role="status"] > p) + &);
 @custom-variant ios-grouped (&:where([data-platform="ios"] [data-ground="grouped"] *));
 @custom-variant grouped (&:where([data-platform="ios"] [data-ground="grouped"] *, [data-platform="android"], [data-platform="android"] *));
-@custom-variant motion-navigation {
+@custom-variant motion-safe {
   @media (prefers-reduced-motion: no-preference) {
-    &:where(:root:not([data-still~="navigation"]) *) {
+    &:where(:root:not([data-system-motion="removed"]) *) {
       @slot;
     }
+  }
+  &:where(:root[data-system-motion="kept"] *) {
+    @slot;
+  }
+}
+@custom-variant motion-reduce {
+  @media (prefers-reduced-motion: reduce) {
+    &:where(:root:not([data-system-motion="kept"]) *) {
+      @slot;
+    }
+  }
+  &:where(:root[data-system-motion="removed"] *) {
+    @slot;
+  }
+}
+@custom-variant motion-navigation {
+  @media (prefers-reduced-motion: no-preference) {
+    &:where(
+      :root:not([data-system-motion="removed"], [data-still~="navigation"]) *
+    ) {
+      @slot;
+    }
+  }
+  &:where(:root[data-system-motion="kept"]:not([data-still~="navigation"]) *) {
+    @slot;
   }
 }
 @custom-variant motion-sheets {
   @media (prefers-reduced-motion: no-preference) {
-    &:where(:root:not([data-still~="sheets"]) *) {
+    &:where(
+      :root:not([data-system-motion="removed"], [data-still~="sheets"]) *
+    ) {
       @slot;
     }
+  }
+  &:where(:root[data-system-motion="kept"]:not([data-still~="sheets"]) *) {
+    @slot;
   }
 }
 @custom-variant motion-reader {
   @media (prefers-reduced-motion: no-preference) {
-    &:where(:root:not([data-still~="reader"]) *) {
+    &:where(
+      :root:not([data-system-motion="removed"], [data-still~="reader"]) *
+    ) {
       @slot;
     }
+  }
+  &:where(:root[data-system-motion="kept"]:not([data-still~="reader"]) *) {
+    @slot;
   }
 }
 @custom-variant motion-loading {
   @media (prefers-reduced-motion: no-preference) {
-    &:where(:root:not([data-still~="loading"]) *) {
+    &:where(
+      :root:not([data-system-motion="removed"], [data-still~="loading"]) *
+    ) {
+      @slot;
+    }
+  }
+  &:where(:root[data-system-motion="kept"]:not([data-still~="loading"]) *) {
+    @slot;
+  }
+}
+@custom-variant motion-gentle {
+  @media (prefers-reduced-motion: reduce) {
+    &:where(:root:not([data-system-motion]) *) {
       @slot;
     }
   }
 }
 @custom-variant select-focused (&:has(select:focus-visible));
 @custom-variant with-card-action (&:has(> [data-slot="card-action"]));
-@custom-variant while-picking (&:where(main:has([data-picking]) *));
-@custom-variant while-phone-picks (&:where(:root:has(main [data-picking-bar]) *));
+@custom-variant while-picking (&:where(main[data-holds-picking] *));
+@custom-variant while-phone-picks (&:where(:root[data-holds-picking-bar] *));
+@custom-variant keyboard-shown (&:where(:root[data-keyboard-shown] *));
 
 @theme {
   --*: initial;
@@ -311,7 +382,16 @@
   --spacing-icon-tile: 2.25rem;
   --spacing-icon-badge: 3rem;
   --spacing-dialog: 26.25rem;
+  --spacing-choice-dialog: 19.5rem;
   --spacing-dialog-limit: calc(100% - 6px - 2em);
+  --spacing-android-dialog: min(17.5rem, var(--spacing-android-dialog-limit));
+  --spacing-android-dialog-field: 15rem;
+  --spacing-android-dialog-limit: calc(100% - 2 * var(--spacing-xl));
+  --spacing-report-screenshot-check: 25.6875rem;
+  --spacing-android-field: min(15rem, 100%);
+  --spacing-android-field-trail: 3.25rem;
+  --spacing-android-full-screen-bar: 3.5rem;
+  --spacing-android-summary-field: calc(4lh + 2 * var(--spacing-lg) - 2px);
   --spacing-edit-dialog: 37.5rem;
   --spacing-edit-dialog-height: min(45rem, calc(100% - 6px - 2em));
   --spacing-textarea: 4rem;
@@ -319,6 +399,7 @@
   --spacing-field-head: 1.75rem;
   --spacing-detail-chip: 2rem;
   --spacing-confirm-cover: 2rem;
+  --spacing-android-confirm-cover: 2.5rem;
   --spacing-header-badge: 2.5rem;
   --spacing-header-badge-icon: 1.25rem;
   --spacing-touch-button: 3.25rem;
@@ -344,6 +425,9 @@
   --spacing-ready-leaf: 1.75rem;
   --spacing-ready-leaf-reach: 1.125rem;
   --spacing-ready-leaf-lift: 0.375rem;
+  --spacing-ready-seal: 5rem;
+  --spacing-ready-seal-leaf-reach: 0.875rem;
+  --spacing-ready-seal-leaf-lift: 0.625rem;
   --spacing-shelf: 6rem;
   --spacing-shelf-cover: 3.25rem;
   --spacing-long-button: 3.5rem;
@@ -351,6 +435,11 @@
   --spacing-drop-area: 11.25rem;
   --spacing-first-launch-card: 37.5rem;
   --spacing-first-launch-lede: 20rem;
+  --spacing-first-launch-open-top: 4rem;
+  --spacing-first-launch-app-icon: 6rem;
+  --spacing-first-launch-sheet-bottom: calc(
+    var(--spacing-safe-bottom) + var(--spacing-lg)
+  );
   --spacing-cover-caption: 0.375rem;
   --spacing-cover-caption-line: 0.875rem;
   --spacing-cover-gap: 0.875rem;
@@ -359,12 +448,15 @@
   --spacing-cover-gap-wide: 1.25rem;
   --spacing-cover-gap-tight: 0.625rem;
   --spacing-cover-gap-loose: 1.125rem;
+  --spacing-pager-gap: 1rem;
   --spacing-cover-min: 4rem;
   --spacing-book-cover-min: 5.5rem;
   --spacing-read-mark-inset: 0.375rem;
   --spacing-folder-depth-1: 1.25rem;
   --spacing-folder-depth-2: 2.5rem;
   --spacing-folder-depth-3: 3.75rem;
+  --spacing-folder-row: 0.375rem;
+  --spacing-folder-rule-gap: 0.625rem;
   --spacing-cover-stack-room: 0.625rem;
   --spacing-cover-sheet: 1.5rem;
   --spacing-cover-sheet-far: 0.875rem;
@@ -385,6 +477,8 @@
   --spacing-series-row-pad-wide: 0.375rem;
   --spacing-list-cover: 3.25rem;
   --spacing-list-progress: 8.75rem;
+  --spacing-list-progress-wide: 10rem;
+  --spacing-list-row-progress: 5.5rem;
   --spacing-list-row-block: 0.625rem;
   --spacing-field-card-block: 1.125rem;
   --spacing-ways-heading-gap: 1.625rem;
@@ -422,6 +516,9 @@
   --spacing-continue-disc-small: 2rem;
   --spacing-downloaded-mark: 1.375rem;
   --spacing-compact-continue-lift: 3.25rem;
+  --spacing-compact-continue-clear: 2.75rem;
+  --spacing-continue-mark: 1.5rem;
+  --spacing-continue-mark-small: 1.25rem;
   --spacing-badge-inset-wide: 0.4375rem;
   --spacing-badge-block: 0.25rem;
   --spacing-badge-block-wide: 0.3125rem;
@@ -434,8 +531,10 @@
   --spacing-pointer-button: 2.25rem;
   --spacing-dismiss: 1.75rem;
   --spacing-empty-art: 2.5rem;
+  --spacing-empty-block-android: 2.5rem;
   --spacing-empty-icon: 1.5rem;
   --spacing-empty-lift: 0;
+  --spacing-series-error-lift: 2.5rem;
   --spacing-button: 1.25rem;
   --spacing-phone-button: 3.25rem;
   --spacing-ios-control: 3.125rem;
@@ -459,6 +558,8 @@
   --spacing-setup-button: 7.5rem;
   --spacing-setup-hero-icon: 2.5rem;
   --spacing-android-hero-icon: 2rem;
+  --spacing-lock-art: 5rem;
+  --spacing-lock-note-end: 1.25rem;
   --spacing-setup-app-icon: 4rem;
   --spacing-toolbar: 3.5rem;
   --spacing-toolbar-rule: 1rem;
@@ -487,10 +588,14 @@
   --spacing-pane-gap: 1.5rem;
   --spacing-radio: 1rem;
   --spacing-veil-disc: 2.5rem;
+  --spacing-veil-mark: 1.25rem;
+  --spacing-medium-bar-title: 4.5rem;
+  --spacing-medium-bar-title-alone: 3rem;
   --spacing-radio-dot: 0.5rem;
   --spacing-colour-swatch: 2.5rem;
   --spacing-settings-list: 17rem;
   --spacing-settings-list-widest: 17rem;
+  --spacing-android-settings-list: 22.5rem;
   --spacing-problem-top: calc(10.625rem - var(--spacing-title-gap));
   --spacing-problem-media: 3.5rem;
   --spacing-switch-length: 2rem;
@@ -538,6 +643,8 @@
   --spacing-panel-button: 2rem;
   --spacing-sheet-top: 3.75rem;
   --spacing-below-sheet-top: calc(100% - var(--spacing-sheet-top));
+  --spacing-large-sheet-top: 4.5rem;
+  --spacing-below-large-sheet-top: calc(100% - var(--spacing-large-sheet-top));
   --spacing-library-search: 15rem;
   --spacing-library-search-toolbar: 16.25rem;
   --spacing-search-field: 2.875rem;
@@ -569,6 +676,8 @@
   --spacing-result-card: 0.625rem;
   --spacing-nothing-found: 26.25rem;
   --spacing-nothing-found-lift: 10rem;
+  --spacing-nothing-found-android: 20rem;
+  --spacing-filter-word: 0.375rem;
   --spacing-quick-open: 40rem;
   --spacing-quick-open-top: 5.625rem;
   --spacing-quick-open-field: 3.5rem;
@@ -612,6 +721,7 @@
   --spacing-skeleton-card-android: 9.25rem;
   --spacing-skeleton-book-title-android: 1.125rem;
   --spacing-skeleton-book-line-android: 0.875rem;
+  --spacing-skeleton-cover-meta-android: 0.625rem;
   --spacing-skeleton-title-macos: 13.125rem;
   --spacing-skeleton-line-macos: 0.875rem;
   --spacing-skeleton-card-macos: 7rem;
@@ -636,9 +746,13 @@
   --spacing-reader-settings-room: 24.5rem;
   --spacing-reader-sheet: 85dvh;
   --spacing-reader-light: 17.5rem;
+  --spacing-reader-light-card: 18rem;
+  --spacing-reader-menu: 17.5rem;
   --spacing-reader-guide: 11rem;
   --spacing-reader-guide-wide: 26rem;
   --spacing-reader-guide-labels: 10rem;
+  --spacing-reader-guide-edge-labels: 12.5rem;
+  --spacing-reader-jump-progress: 7.5rem;
   --spacing-reader-shortcuts: 24rem;
   --spacing-reader-shortcuts-wide: 45rem;
   --spacing-reader-zoom-badge: calc(var(--spacing-safe-top) + 1rem);
@@ -660,7 +774,16 @@
   --spacing-selection-action: 3.375rem;
   --spacing-reader-bar-inline: 0.625rem;
   --spacing-reader-bar-top: calc(var(--spacing-safe-top) + 0.375rem);
+  --spacing-reader-bar-top-wide: calc(
+    var(--spacing-safe-top) + var(--spacing-md)
+  );
   --spacing-reader-bar-bottom: max(var(--spacing-safe-bottom), 1.5rem);
+  --spacing-reader-count-bottom: calc(
+    var(--spacing-reader-bar-bottom) + var(--spacing-lg)
+  );
+  --spacing-reader-strip-count-bottom: calc(
+    var(--spacing-reader-bar-bottom) + var(--spacing-sm)
+  );
   --spacing-reader-bar-block-wide: 0.3125rem;
   --spacing-reader-bar-inline-wide: 0.375rem;
   --spacing-reader-scrim-fade: 1.125rem;
@@ -669,6 +792,8 @@
   --spacing-reader-quick: 3.25rem;
   --spacing-up-next: 30rem;
   --spacing-page-problem: 16rem;
+  --spacing-page-problem-android: 20rem;
+  --spacing-android-problem-gap: 1.25rem;
   --spacing-book-problem: 22rem;
   --spacing-book-problem-wide: 30rem;
   --spacing-damaged-book: 32.5rem;
@@ -700,6 +825,9 @@
   --spacing-reader-thumbnail-wide: 3.25rem;
   --spacing-reader-strip: 45rem;
   --spacing-reader-auto-bar: 30rem;
+  --spacing-reader-auto-bar-bottom: calc(
+    var(--spacing-safe-bottom) + var(--spacing-lg)
+  );
   --spacing-strip-rail-inset: 5.5rem;
   --spacing-strip-rail-track: 0.375rem;
   --spacing-strip-rail-thumb: 3rem;
@@ -707,6 +835,8 @@
   --spacing-strip-rail-width: 1rem;
   --spacing-reader-filmstrip-gap: 0.625rem;
   --spacing-reader-filmstrip-gap-wide: 0.75rem;
+  --spacing-reader-preview-page: 2.5rem;
+  --spacing-reader-preview-gap: 0.375rem;
   --spacing-history-row: 4.875rem;
   --spacing-history-row-wide: 4.125rem;
   --spacing-history-cover: 2.5rem;
@@ -718,9 +848,13 @@
     env(safe-area-inset-top),
     var(--system-inset-top, 0px)
   );
-  --spacing-safe-bottom: max(
+  --spacing-system-bottom: max(
     env(safe-area-inset-bottom),
     var(--system-inset-bottom, 0px)
+  );
+  /* While a report's screenshot is being chosen, its control takes a strip above the system bar, and everything kept clear of the system bar keeps clear of it too. */
+  --spacing-safe-bottom: calc(
+    var(--spacing-system-bottom) + var(--report-capture-bar, 0px)
   );
   --spacing-safe-start: var(--safe-area-left);
   --spacing-safe-end: var(--safe-area-right);
@@ -731,7 +865,13 @@
     var(--spacing-safe-start) + var(--spacing-sm)
   );
   --spacing-series-bar-end: calc(var(--spacing-safe-end) + var(--spacing-sm));
+  --spacing-below-pinned-bar: calc(
+    var(--spacing-safe-top) + var(--spacing-native-top-bar) + var(--spacing-sm)
+  );
   --spacing-page-bottom: calc(var(--spacing-safe-bottom) + var(--spacing-xl));
+  --spacing-android-problem-foot: calc(
+    var(--spacing-safe-bottom) + var(--spacing-2xl)
+  );
   --spacing-gutter: 1rem;
   --spacing-page-start: calc(var(--spacing-safe-start) + var(--spacing-gutter));
   --spacing-page-end: calc(var(--spacing-safe-end) + var(--spacing-gutter));
@@ -755,12 +895,15 @@
 
   --container-prose: 27.5rem;
   --container-empty: 24rem;
+  --container-empty-phone: 20rem;
   --container-section: 45rem;
   --container-narrow: 35rem;
   --container-segmented: 22.5rem;
   --container-segmented-touch: 30rem;
   --container-crash-report: 26.25rem;
   --container-preview-sides: 18em;
+  /* A row of Report a problem narrower than this, in its title's text size, puts its action under its words. */
+  --container-included-row: 16em;
   --container-cover-title: calc(2.125em + 0.6875rem);
   --container-cover-continue: 4.5rem;
   --container-cover-disc: 6rem;
@@ -781,6 +924,7 @@
   --radius-cover: 0.375rem;
   --radius-drag-box: 0.375rem;
   --radius-list-cover: 0.25rem;
+  --radius-filter-word: 0.25rem;
   --radius-slider-cap: 0.5rem;
   --radius-slider-join: 0.125rem;
   --radius-field: 0.625rem;
@@ -834,9 +978,12 @@
   --z-index-tab-bar: 1;
   --z-index-top-tab-bar: 2;
   --z-index-touch-target: 1;
+  --z-index-over-ripple: 1;
+  --z-index-veil: 1;
   --z-index-drag-box: 5;
-  --z-index-notice: 10;
   --z-index-dialog: 20;
+  --z-index-notice: 25;
+  --z-index-menu: 27;
   --z-index-tooltip: 30;
 
   --blur-glass: 24px;
@@ -857,15 +1004,21 @@
   --shadow-back-swipe: -10px 0 28px rgb(0 0 0 / 0.18);
   --shadow-back-swipe-rtl: 10px 0 28px rgb(0 0 0 / 0.18);
   --shadow-series-cover: var(--shadow-lg);
-  --shadow-card-rest: var(--shadow-sm);
-  --shadow-reader-glass: var(--shadow-lg);
   --shadow-reader-bar: 0 10px 30px rgb(0 0 0 / 0.35);
   --shadow-reader-bar-wide: 0 10px 30px rgb(0 0 0 / 0.3);
   --shadow-reader-thumb: 0 1px 4px rgb(0 0 0 / 0.5);
   --shadow-reader-thumb-wide: 0 1px 4px rgb(0 0 0 / 0.4);
+  --shadow-android-level-1:
+    0 1px 2px 0 rgb(0 0 0 / 0.3), 0 1px 3px 1px rgb(0 0 0 / 0.15);
+  --shadow-android-level-2:
+    0 1px 2px 0 rgb(0 0 0 / 0.3), 0 2px 6px 2px rgb(0 0 0 / 0.15);
+  --shadow-android-level-3:
+    0 1px 3px 0 rgb(0 0 0 / 0.3), 0 4px 8px 3px rgb(0 0 0 / 0.15);
 
   --animate-pill-grow: pill-grow var(--transition-duration-grow)
     var(--ease-emphasized);
+  --animate-pill-spring: pill-grow var(--transition-duration-fast-spatial)
+    var(--ease-fast-spatial);
   --animate-nav-pop: nav-pop var(--transition-duration-move) var(--ease-glass);
   --animate-book-open: book-open var(--transition-duration-move) var(--ease-out);
   --animate-needle-swing: needle-swing var(--transition-duration-move)
@@ -873,7 +1026,13 @@
   --animate-hands-sweep: hands-sweep var(--transition-duration-move)
     var(--ease-out);
   --animate-gear-turn: gear-turn var(--transition-duration-move) var(--ease-out);
+  --animate-clock-rewind: clock-rewind var(--transition-duration-move)
+    ease-in-out;
+  --animate-book-pop: book-pop var(--transition-duration-move) var(--ease-out);
+  --animate-needle-sway: needle-sway var(--transition-duration-move) ease-in-out;
   --animate-spin: spin var(--transition-duration-spin) linear infinite;
+  --animate-indicator-turn: indicator-turn
+    var(--transition-duration-indicator-cycle) linear infinite;
   --animate-pulse: pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
   --animate-ready-grow: ready-grow var(--transition-duration-grow)
     var(--ease-emphasized) backwards;
@@ -929,9 +1088,94 @@
     }
   }
 
+  @keyframes clock-rewind {
+    0%,
+    100% {
+      rotate: 0deg;
+    }
+    50% {
+      rotate: -50deg;
+    }
+  }
+
+  @keyframes book-pop {
+    0%,
+    100% {
+      scale: 1;
+    }
+    40% {
+      scale: 1.12;
+    }
+  }
+
+  @keyframes needle-sway {
+    0%,
+    100% {
+      rotate: 0deg;
+    }
+    40% {
+      rotate: 30deg;
+    }
+    90% {
+      rotate: -8deg;
+    }
+  }
+
   @keyframes spin {
     to {
       rotate: 360deg;
+    }
+  }
+
+  @keyframes indicator-turn {
+    0% {
+      rotate: 0deg;
+      animation-timing-function: var(--ease-indicator);
+    }
+    14.2857% {
+      rotate: calc(1080deg * 1 / 7);
+      animation-timing-function: var(--ease-indicator);
+    }
+    28.5714% {
+      rotate: calc(1080deg * 2 / 7);
+      animation-timing-function: var(--ease-indicator);
+    }
+    42.8571% {
+      rotate: calc(1080deg * 3 / 7);
+      animation-timing-function: var(--ease-indicator);
+    }
+    57.1429% {
+      rotate: calc(1080deg * 4 / 7);
+      animation-timing-function: var(--ease-indicator);
+    }
+    71.4286% {
+      rotate: calc(1080deg * 5 / 7);
+      animation-timing-function: var(--ease-indicator);
+    }
+    85.7143% {
+      rotate: calc(1080deg * 6 / 7);
+      animation-timing-function: var(--ease-indicator);
+    }
+    100% {
+      rotate: 1080deg;
+    }
+  }
+
+  @keyframes indicator-shape {
+    0% {
+      opacity: 0;
+      animation-timing-function: var(--ease-indicator);
+    }
+    7.1428% {
+      opacity: 1;
+    }
+    21.4286% {
+      opacity: 1;
+      animation-timing-function: var(--ease-indicator);
+    }
+    28.5714%,
+    100% {
+      opacity: 0;
     }
   }
 
@@ -1071,6 +1315,153 @@
 }
 
 @theme inline {
+  --text-native-row-subtitle--line-height: var(--native-leading-row-subtitle);
+  --text-native-row-subtitle--letter-spacing: var(
+    --native-tracking-row-subtitle
+  );
+  --text-reader-thumbnail--letter-spacing: var(--phone-tracking-label-small);
+  --text-cover-title-tiny--letter-spacing: var(--phone-tracking-label-small);
+  --text-badge--letter-spacing: var(--phone-tracking-label-small);
+  --text-overline--letter-spacing: var(--phone-tracking-label-small);
+  --text-caption--letter-spacing: calc(
+    var(--phone-tracking-body-small) +
+      (var(--phone-tracking-label-medium) - var(--phone-tracking-body-small)) *
+      clamp(
+        0,
+        (
+            var(--tw-font-weight, var(--font-weight-regular)) -
+              var(--font-weight-regular)
+          ) /
+          100,
+        1
+      )
+  );
+  --text-cover-title-small--letter-spacing: calc(
+    var(--phone-tracking-body-small) +
+      (var(--phone-tracking-label-medium) - var(--phone-tracking-body-small)) *
+      clamp(
+        0,
+        (
+            var(--tw-font-weight, var(--font-weight-regular)) -
+              var(--font-weight-regular)
+          ) /
+          100,
+        1
+      )
+  );
+  --text-code--letter-spacing: calc(
+    var(--phone-tracking-body-small) +
+      (var(--phone-tracking-label-medium) - var(--phone-tracking-body-small)) *
+      clamp(
+        0,
+        (
+            var(--tw-font-weight, var(--font-weight-regular)) -
+              var(--font-weight-regular)
+          ) /
+          100,
+        1
+      )
+  );
+  --text-label--letter-spacing: calc(
+    var(--phone-tracking-body-medium) +
+      (var(--phone-tracking-title-small) - var(--phone-tracking-body-medium)) *
+      clamp(
+        0,
+        (
+            var(--tw-font-weight, var(--font-weight-regular)) -
+              var(--font-weight-regular)
+          ) /
+          100,
+        1
+      )
+  );
+  --text-small--letter-spacing: calc(
+    var(--phone-tracking-body-medium) +
+      (var(--phone-tracking-title-small) - var(--phone-tracking-body-medium)) *
+      clamp(
+        0,
+        (
+            var(--tw-font-weight, var(--font-weight-regular)) -
+              var(--font-weight-regular)
+          ) /
+          100,
+        1
+      )
+  );
+  --text-reading-small--letter-spacing: calc(
+    var(--phone-tracking-body-medium) +
+      (var(--phone-tracking-title-small) - var(--phone-tracking-body-medium)) *
+      clamp(
+        0,
+        (
+            var(--tw-font-weight, var(--font-weight-regular)) -
+              var(--font-weight-regular)
+          ) /
+          100,
+        1
+      )
+  );
+  --text-dialog-body--letter-spacing: calc(
+    var(--phone-tracking-body-medium) +
+      (var(--phone-tracking-title-small) - var(--phone-tracking-body-medium)) *
+      clamp(
+        0,
+        (
+            var(--tw-font-weight, var(--font-weight-regular)) -
+              var(--font-weight-regular)
+          ) /
+          100,
+        1
+      )
+  );
+  --text-cover-title-wide--letter-spacing: calc(
+    var(--phone-tracking-body-medium) +
+      (var(--phone-tracking-title-small) - var(--phone-tracking-body-medium)) *
+      clamp(
+        0,
+        (
+            var(--tw-font-weight, var(--font-weight-regular)) -
+              var(--font-weight-regular)
+          ) /
+          100,
+        1
+      )
+  );
+  --text-body--letter-spacing: calc(
+    var(--phone-tracking-body-large) +
+      (var(--phone-tracking-title-medium) - var(--phone-tracking-body-large)) *
+      clamp(
+        0,
+        (
+            var(--tw-font-weight, var(--font-weight-regular)) -
+              var(--font-weight-regular)
+          ) /
+          100,
+        1
+      )
+  );
+  --text-step-body--letter-spacing: calc(
+    var(--phone-tracking-body-large) +
+      (var(--phone-tracking-title-medium) - var(--phone-tracking-body-large)) *
+      clamp(
+        0,
+        (
+            var(--tw-font-weight, var(--font-weight-regular)) -
+              var(--font-weight-regular)
+          ) /
+          100,
+        1
+      )
+  );
+  --text-bar-title--letter-spacing: var(--phone-tracking-title-large);
+  --text-heading--letter-spacing: var(--phone-tracking-title-large);
+  --text-headline--letter-spacing: var(--phone-tracking-title-large);
+  --text-problem-title--letter-spacing: var(--phone-tracking-title-large);
+  --text-series-title--letter-spacing: var(--phone-tracking-title-large);
+  --text-app-name--letter-spacing: var(--phone-tracking-title-large);
+  --text-crash-screen-title--letter-spacing: var(--phone-tracking-title-large);
+  --text-display--letter-spacing: var(--phone-tracking-title-large);
+  --text-welcome-title--letter-spacing: var(--phone-tracking-title-large);
   --animate-ready-settle: ready-settle var(--transition-duration-move)
     var(--ease-emphasized)
     calc(
@@ -1078,6 +1469,13 @@
         var(--delay-ready-shelf-step)
     )
     backwards;
+  --animate-indicator-shape: indicator-shape
+    var(--transition-duration-indicator-cycle) linear
+    calc(
+      var(--transition-duration-indicator-cycle) *
+        (var(--indicator-step, 0) - 8) / 7
+    )
+    infinite;
   --color-ios-grouped: var(--ios-grouped-bg);
   --color-ios-cell: var(--ios-grouped-cell);
   --color-ios-separator: var(--ios-separator);
@@ -1102,6 +1500,7 @@
   --color-android-container-low: var(--android-container-low);
   --color-android-container: var(--android-container);
   --color-android-container-high: var(--android-container-high);
+  --color-android-container-highest: var(--android-container-highest);
   --color-android-tonal: var(--android-tonal);
   --color-android-outline: var(--android-outline);
   --color-android-inverse-primary: var(--android-inverse-primary);
@@ -1127,6 +1526,8 @@
   --radius-select: var(--select-radius);
   --radius-panel: var(--dialog-radius);
   --shadow-dialog: var(--dialog-shadow);
+  --shadow-card-rest: var(--card-rest-shadow);
+  --shadow-reader-glass: var(--reader-glass-shadow);
   --radius-sidebar-row: var(--sidebar-row-radius);
   --spacing-sidebar-row: var(--sidebar-row-height);
   --radius-shadcn-control: var(--radius-md);
@@ -1206,6 +1607,7 @@
   );
   --color-warning-strong: var(--warning-strong);
   --color-on-warning: var(--warning-foreground);
+  --color-warning-icon: var(--warning-icon);
   --color-danger: var(--destructive);
   --color-danger-fill: var(--destructive-fill);
   --color-on-danger: var(--destructive-fill-foreground);
@@ -1220,9 +1622,15 @@
   --color-pressed: var(--pressed-fill);
   --color-sheet: var(--background);
   --color-scrim: var(--overlay);
+  --color-android-status-bar-handoff: #757575;
   --color-backdrop: var(--muted);
   --color-step-off: var(--border);
   --color-cover-edge: color-mix(in oklab, var(--foreground) 10%, transparent);
+  --color-disabled-container: color-mix(
+    in oklab,
+    var(--foreground) 10%,
+    transparent
+  );
   --color-cover-sheet-far: color-mix(
     in oklab,
     var(--foreground) 8%,
@@ -1261,6 +1669,7 @@
   --color-reader: var(--reader-ground);
   --color-reader-wide: var(--reader-ground);
   --color-reader-page: var(--reader-page);
+  --color-reader-page-light: var(--reader-page-light);
   --color-reader-black: var(--reader-black);
   --color-reader-grey: var(--reader-grey);
   --color-reader-white: var(--reader-white);
@@ -1352,21 +1761,31 @@
 @utility transition-control {
   transition-property: color, background-color, border-color, opacity;
   transition-timing-function: var(--ease-out);
-  transition-duration: 0s;
+  transition-duration: var(--transition-duration-fade);
+}
 
-  @media (prefers-reduced-motion: no-preference) {
-    transition-duration: var(--transition-duration-fade);
+@utility transition-shape {
+  transition-property:
+    color, background-color, border-color, opacity, border-radius;
+  transition-timing-function:
+    var(--ease-out), var(--ease-out), var(--ease-out), var(--ease-out),
+    var(--ease-emphasized);
+  transition-duration:
+    var(--transition-duration-fade), var(--transition-duration-fade),
+    var(--transition-duration-fade), var(--transition-duration-fade), 0s;
+
+  @variant motion-navigation {
+    transition-duration:
+      var(--transition-duration-fade), var(--transition-duration-fade),
+      var(--transition-duration-fade), var(--transition-duration-fade),
+      var(--transition-duration-morph);
   }
 }
 
 @utility transition-tint {
   transition-property: color, background-color;
   transition-timing-function: var(--ease-out);
-  transition-duration: 0s;
-
-  @media (prefers-reduced-motion: no-preference) {
-    transition-duration: var(--transition-duration-fade);
-  }
+  transition-duration: var(--transition-duration-fade);
 }
 
 @utility focus-ring {
@@ -1376,7 +1795,208 @@
 
 @utility tint-* {
   --tint: --value(--color-*);
-  background-image: linear-gradient(var(--tint), var(--tint));
+  --tint-layer: linear-gradient(var(--tint), var(--tint));
+  background-image: var(--tint-layer);
+}
+
+@property --tint-layer {
+  syntax: "*";
+  inherits: false;
+}
+
+@property --ripple-layer {
+  syntax: "*";
+  inherits: false;
+}
+
+@property --ripple-radius {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
+@property --ripple-strength {
+  syntax: "<number>";
+  inherits: false;
+  initial-value: 1;
+}
+
+@property --pressed-strength {
+  syntax: "<percentage>";
+  inherits: true;
+  initial-value: 10%;
+}
+
+@keyframes ripple-spread {
+  from {
+    --ripple-radius: 0px;
+  }
+  to {
+    --ripple-radius: var(--ripple-end);
+  }
+}
+
+@keyframes ripple-fade {
+  from {
+    --ripple-strength: 1;
+  }
+  to {
+    --ripple-strength: 0;
+  }
+}
+
+@utility ripple {
+  @variant android {
+    @variant max-medium {
+      @variant motion-safe {
+        &[data-ripple] {
+          --ripple-layer: radial-gradient(
+            circle var(--ripple-radius) at var(--ripple-x) var(--ripple-y),
+            color-mix(
+                in srgb,
+                currentColor
+                  calc(var(--pressed-strength) * var(--ripple-strength)),
+                transparent
+              )
+              100%,
+            transparent 100%
+          );
+          background-image:
+            var(--ripple-layer), var(--tint-layer, none) !important;
+        }
+        &[data-ripple="spreading"] {
+          animation: ripple-spread var(--transition-duration-spatial)
+            var(--ease-effects) both;
+        }
+        &[data-ripple="held"] {
+          --ripple-radius: var(--ripple-end);
+        }
+        &[data-ripple="fading"] {
+          --ripple-radius: var(--ripple-end);
+          animation: ripple-fade var(--transition-duration-fast-effects)
+            var(--ease-effects) both;
+        }
+      }
+    }
+  }
+}
+
+@utility ripple-before {
+  @variant android {
+    @variant max-medium {
+      @variant motion-safe {
+        &[data-ripple]::before {
+          --ripple-layer: radial-gradient(
+            circle var(--ripple-radius) at var(--ripple-x) var(--ripple-y),
+            color-mix(
+                in srgb,
+                currentColor
+                  calc(var(--pressed-strength) * var(--ripple-strength)),
+                transparent
+              )
+              100%,
+            transparent 100%
+          );
+          background-image:
+            var(--ripple-layer), var(--tint-layer, none) !important;
+        }
+        &[data-ripple="spreading"]::before {
+          animation: ripple-spread var(--transition-duration-spatial)
+            var(--ease-effects) both;
+        }
+        &[data-ripple="held"]::before {
+          --ripple-radius: var(--ripple-end);
+        }
+        &[data-ripple="fading"]::before {
+          --ripple-radius: var(--ripple-end);
+          animation: ripple-fade var(--transition-duration-fast-effects)
+            var(--ease-effects) both;
+        }
+      }
+    }
+  }
+}
+
+@utility ripple-after {
+  @variant android {
+    @variant max-medium {
+      @variant motion-safe {
+        &[data-ripple]::after {
+          --ripple-layer: radial-gradient(
+            circle var(--ripple-radius) at var(--ripple-x) var(--ripple-y),
+            color-mix(
+                in srgb,
+                currentColor
+                  calc(var(--pressed-strength) * var(--ripple-strength)),
+                transparent
+              )
+              100%,
+            transparent 100%
+          );
+          background-image:
+            var(--ripple-layer), var(--tint-layer, none) !important;
+        }
+        &[data-ripple="spreading"]::after {
+          animation: ripple-spread var(--transition-duration-spatial)
+            var(--ease-effects) both;
+        }
+        &[data-ripple="held"]::after {
+          --ripple-radius: var(--ripple-end);
+        }
+        &[data-ripple="fading"]::after {
+          --ripple-radius: var(--ripple-end);
+          animation: ripple-fade var(--transition-duration-fast-effects)
+            var(--ease-effects) both;
+        }
+      }
+    }
+  }
+}
+
+@utility ripple-part {
+  @variant android {
+    @variant max-medium {
+      @variant motion-safe {
+        &[data-ripple] [data-ripple-part] {
+          --ripple-radius: inherit;
+          --ripple-strength: inherit;
+        }
+        &[data-ripple] [data-ripple-part]::after {
+          content: "";
+          position: absolute;
+          inset: 0;
+          border-radius: inherit;
+          pointer-events: none;
+          --ripple-radius: inherit;
+          --ripple-strength: inherit;
+          --ripple-layer: radial-gradient(
+            circle var(--ripple-radius) at var(--ripple-x) var(--ripple-y),
+            color-mix(
+                in srgb,
+                currentColor
+                  calc(var(--pressed-strength) * var(--ripple-strength)),
+                transparent
+              )
+              100%,
+            transparent 100%
+          );
+          background-image: var(--ripple-layer);
+        }
+        &[data-ripple="spreading"] {
+          animation: ripple-spread var(--transition-duration-spatial)
+            var(--ease-effects) both;
+        }
+        &[data-ripple="held"] {
+          --ripple-radius: var(--ripple-end);
+        }
+        &[data-ripple="fading"] {
+          --ripple-radius: var(--ripple-end);
+          animation: ripple-fade var(--transition-duration-fast-effects)
+            var(--ease-effects) both;
+        }
+      }
+    }
+  }
 }
 
 @utility inline-tab {
@@ -1501,6 +2121,13 @@
   }
 }
 
+@utility measured-label {
+  &[data-label]::after {
+    content: attr(data-label) / "";
+    white-space: nowrap;
+  }
+}
+
 @utility room-for-semibold-label {
   display: flex;
   flex-direction: column;
@@ -1537,6 +2164,36 @@
   }
 }
 
+@utility settings-dividers {
+  &
+    :is(
+      [data-settings-group],
+      [data-settings-end],
+      :has([data-settings-group], [data-settings-end])
+    )
+    ~ [data-settings-group]:not(
+      :is([data-settings-group], [data-settings-end]) *
+    ),
+  &
+    :is(
+      [data-settings-group],
+      [data-settings-end],
+      :has([data-settings-group], [data-settings-end])
+    )
+    ~ *
+    [data-settings-group]:not(
+      :is([data-settings-group], [data-settings-end]) *
+    ) {
+    margin-block-start: var(--spacing-sm);
+    border-block-start: 1px solid var(--native-color-settings-rule);
+    border-image: linear-gradient(
+        var(--native-color-settings-rule),
+        var(--native-color-settings-rule)
+      )
+      1 / 1px 0 0 / 0 100vw;
+  }
+}
+
 @utility pbs-below-top-tab-bar {
   padding-block-start: calc(
     var(--spacing-page-top) + var(--native-spacing-top-tab-bar) +
@@ -1558,6 +2215,19 @@
           var(--spacing-md)
       )
   );
+}
+
+@utility native-tab-lift-padding {
+  --tab-lift-clearance: calc(
+    50% * (1 - 1 / var(--native-scale-drag-lift)) +
+      max(
+        0px,
+        (var(--native-spacing-target) - var(--native-spacing-button)) / 2
+      ) +
+      1px
+  );
+  padding-inline-start: max(var(--spacing-xs), var(--tab-lift-clearance));
+  padding-inline-end: max(var(--spacing-md), var(--tab-lift-clearance));
 }
 
 @utility native-target {
@@ -1598,6 +2268,25 @@
   grid-template-columns: minmax(0, 1fr) fit-content(50%);
 }
 
+@utility grid-cols-folder-path {
+  grid-template-columns: repeat(2, minmax(0, max-content));
+}
+
+/* Material 3 list items centre a leading icon beside two lines of text and set it at the top beside three or more. */
+@utility list-row-lead {
+  container-type: size;
+  align-self: stretch;
+  inline-size: var(--native-spacing-icon);
+
+  & > * {
+    margin-block-start: clamp(0px, (4rem - 100cqh) * 0.75, 0.75rem);
+  }
+}
+
+@utility rule-above {
+  box-shadow: inset 0 1px 0 var(--color-border);
+}
+
 @utility touch-target-around {
   position: relative;
 
@@ -1623,7 +2312,7 @@
 }
 
 @utility grid-cols-auto-scroll {
-  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr) auto minmax(min-content, 1fr);
 }
 
 @utility grid-cols-sheet-header {
@@ -1639,12 +2328,21 @@
   grid-template-rows: 3fr 4fr 3fr;
 }
 
+@utility grid-l-zones-under-the-middle {
+  grid-template-columns: 3fr 4fr 3fr;
+  grid-template-rows: 7fr 10fr 8fr;
+}
+
 @utility grid-cols-docked-panel {
   grid-template-columns: minmax(0, 1fr) var(--spacing-docked-panel);
 }
 
 @utility inset-bs-under-toolbar {
   inset-block-start: calc(var(--spacing-toolbar) - var(--spacing-title-gap));
+}
+
+@utility inset-bs-under-folding-bar {
+  inset-block-start: calc(var(--folding-bar) - var(--spacing-page-top));
 }
 
 @utility inset-bs-docked-top {
@@ -1697,12 +2395,41 @@
   );
 }
 
+@utility reader-header-status-clip {
+  clip-path: inset(
+    calc(var(--spacing-safe-top) + var(--reader-header-lift, 0px)) 0 0
+  );
+}
+
+@utility reader-floating-header-status-clip {
+  --reader-header-top: var(--spacing-reader-bar-top);
+  @variant expanded {
+    --reader-header-top: var(--spacing-reader-bar-top-wide);
+  }
+  clip-path: inset(
+    calc(
+        var(--spacing-safe-top) - var(--reader-header-top) +
+          var(--reader-header-lift, 0px)
+      ) -100vw -100vh
+  );
+}
+
+@utility reader-header-raised {
+  --reader-header-lift: var(--spacing-md);
+  translate: 0 calc(-1 * var(--reader-header-lift));
+}
+
 @utility reader-top-scrim {
   background-image: linear-gradient(
     to bottom,
     var(--background) calc(100% - var(--spacing-reader-scrim-fade)),
     transparent
   );
+}
+
+@utility reader-bar-main-ink {
+  --secondary-text: var(--foreground);
+  --native-color-focus-ring: var(--foreground);
 }
 
 @utility grid-cols-alert {
@@ -1728,8 +2455,8 @@
 
 @utility virtual-rows {
   box-sizing: border-box;
-  block-size: calc(var(--row-count) * var(--row-stride));
-  padding-block-start: calc(var(--first-row) * var(--row-stride));
+  block-size: var(--rows-size);
+  padding-block-start: var(--rows-before);
 }
 
 @utility covers-gap-* {
@@ -1742,7 +2469,7 @@
 }
 
 @utility covers-fit-titles {
-  --covers-readable-share: min(1, (var(--text-scale) - 1) * 2);
+  --covers-readable-share: min(1, (var(--shown-text-scale) - 1) * 2);
   --covers-title-min: max(
     var(--spacing-compact-cover-min),
     var(--spacing-compact-cover-readable) * var(--covers-readable-share)
@@ -1765,10 +2492,27 @@
   inset-block-start: calc(150cqi - var(--continue-disc) - var(--spacing-sm));
 }
 
+@utility inset-bs-cover-corner {
+  inset-block-start: calc(150cqi - var(--continue-disc) - var(--spacing-xs));
+}
+
+@utility inset-bs-compact-cover-title {
+  inset-block-start: calc(
+    150cqi - var(--continue-disc) - var(--spacing-compact-continue-clear)
+  );
+}
+
 @utility inset-bs-stacked-cover-end {
   inset-block-start: calc(
     150cqi + var(--spacing-cover-stack-room) - var(--continue-disc) -
       var(--spacing-sm)
+  );
+}
+
+@utility inset-bs-phone-stacked-cover-corner {
+  inset-block-start: calc(
+    150cqi + var(--spacing-cover-stack-room-phone) - var(--continue-disc) -
+      var(--spacing-xs)
   );
 }
 
@@ -1780,26 +2524,32 @@
 }
 
 @utility grid-cols-covers-fit {
+  --covers-text-scale: var(--shown-text-scale);
   grid-template-columns: repeat(
     auto-fill,
     minmax(
       max(
-        calc(var(--spacing-cover-fit) * var(--text-scale)),
+        calc(var(--spacing-cover-fit) * var(--covers-text-scale)),
         var(--covers-title-min, 0px)
       ),
       1fr
     )
   );
+
+  @variant medium {
+    --covers-text-scale: var(--text-scale);
+  }
 }
 
 @utility grid-cols-covers-per-row {
   --covers-per-row: var(--phone-covers-per-row);
+  --covers-text-scale: var(--shown-text-scale);
   --covers-track-slack: 1px;
   grid-template-columns: repeat(
     auto-fill,
     minmax(
       max(
-        calc(var(--spacing-cover-min) * var(--text-scale)),
+        calc(var(--spacing-cover-min) * var(--covers-text-scale)),
         var(--covers-title-min, 0px),
         calc(
           (100% - (var(--covers-per-row) - 1) * var(--covers-gap, 0px)) /
@@ -1812,6 +2562,7 @@
 
   @variant medium {
     --covers-per-row: var(--tablet-covers-per-row);
+    --covers-text-scale: var(--text-scale);
   }
 
   @variant large {
@@ -1835,9 +2586,23 @@
   );
 }
 
+@utility mbs-medium-title-slack {
+  margin-block-start: max(
+    0px,
+    var(--spacing-xs) - var(--text-native-large-title) *
+      var(--leading-native-large-title) * (1 - 1 / var(--text-scale))
+  );
+}
+
 @utility reader-slider-handle {
+  --handle-width: var(--spacing-native-slider-thumb);
   inset-inline-start: var(--handle);
-  margin-inline-start: calc(var(--spacing-native-slider-thumb) / -2);
+  inline-size: var(--handle-width);
+  margin-inline-start: calc(var(--handle-width) / -2);
+
+  &:where([data-dragging] *) {
+    --handle-width: var(--spacing-2xs);
+  }
 }
 
 @utility reader-slider-fill {
@@ -1865,14 +2630,16 @@
 }
 
 @utility reader-slider-rest {
-  --dot-at: calc(100% - var(--spacing-xs) - var(--spacing-2xs)) 50%;
-  @apply reader-slider-end-dot;
-  clip-path: inset(
-    0 0 0 calc(var(--handle) + var(--spacing-sm)) round var(--spacing-2xs)
-      var(--spacing-sm) var(--spacing-sm) var(--spacing-2xs)
-  );
+  &::before {
+    --dot-at: calc(100% - var(--spacing-xs) - var(--spacing-2xs)) 50%;
+    @apply reader-slider-end-dot;
+    clip-path: inset(
+      0 0 0 calc(var(--handle) + var(--spacing-sm)) round var(--spacing-2xs)
+        var(--spacing-sm) var(--spacing-sm) var(--spacing-2xs)
+    );
+  }
 
-  &:where([dir="rtl"], [dir="rtl"] *) {
+  &:where([dir="rtl"], [dir="rtl"] *)::before {
     --dot-at: calc(var(--spacing-xs) + var(--spacing-2xs)) 50%;
     clip-path: inset(
       0 calc(var(--handle) + var(--spacing-sm)) 0 0 round var(--spacing-sm)
@@ -1927,34 +2694,34 @@
   }
 }
 
+@utility transition-sheet-stop {
+  transition-property: transform, translate, scale, rotate, block-size;
+}
+
 @utility fade-motion {
-  @media (prefers-reduced-motion: no-preference) {
-    &:where(:root:not([data-still~="sheets"]) *) {
-      transition-property: opacity;
-      transition-duration: var(--transition-duration-slide);
-      transition-timing-function: var(--ease-glass);
+  @variant motion-sheets {
+    transition-property: opacity;
+    transition-duration: var(--transition-duration-slide);
+    transition-timing-function: var(--ease-glass);
 
-      &:where([data-platform="macos"] *) {
-        transition-duration: var(--transition-duration-fade);
-      }
+    &:where([data-platform="macos"] *) {
+      transition-duration: var(--transition-duration-fade);
+    }
 
-      @starting-style {
-        opacity: 0;
-      }
+    @starting-style {
+      opacity: 0;
+    }
 
-      &[data-starting-style],
-      &[data-state="closed"] {
-        opacity: 0;
-      }
+    &[data-starting-style],
+    &[data-state="closed"] {
+      opacity: 0;
     }
   }
 }
 
 @utility dialog-drop {
-  @media (prefers-reduced-motion: no-preference) {
-    &[class]:where([data-platform="android"] *):where(
-        :root:not([data-still~="sheets"]) *
-      ) {
+  &[class]:where([data-platform="android"] *) {
+    @variant motion-sheets {
       transition-property: opacity, transform, clip-path;
       transition-duration: var(--transition-duration-flyout);
       transition-timing-function: var(--ease-flyout);
@@ -1972,7 +2739,140 @@
         transform: translateY(-22px) scaleY(0.9);
         clip-path: inset(0 0 100% 0 round var(--radius-android-xl));
       }
+
+      @variant max-medium {
+        --dialog-shadow-room: calc(-1 * var(--spacing-lg));
+        --dialog-folded: inset(
+          var(--dialog-shadow-room) var(--dialog-shadow-room) 100%
+            var(--dialog-shadow-room) round var(--radius-android-xl)
+        );
+        clip-path: inset(var(--dialog-shadow-room));
+        transition-timing-function: var(--ease-emphasized-decelerate);
+
+        @starting-style {
+          clip-path: var(--dialog-folded);
+        }
+
+        &[data-starting-style],
+        &[data-state="closed"] {
+          clip-path: var(--dialog-folded);
+        }
+
+        &[data-state="closed"] {
+          transition-duration: var(--transition-duration-surface-close);
+          transition-timing-function: var(--ease-emphasized-accelerate);
+        }
+      }
     }
+  }
+}
+
+@custom-variant motion-surface {
+  @media (prefers-reduced-motion: no-preference) {
+    &:where(:not([data-moves-with="reader"])):where(
+        :root:not([data-system-motion="removed"], [data-still~="sheets"]) *
+      ) {
+      @slot;
+    }
+    &:where([data-moves-with="reader"]):where(
+        :root:not([data-system-motion="removed"], [data-still~="reader"]) *
+      ) {
+      @slot;
+    }
+  }
+  &:where(:not([data-moves-with="reader"])):where(
+      :root[data-system-motion="kept"]:not([data-still~="sheets"]) *
+    ) {
+    @slot;
+  }
+  &:where([data-moves-with="reader"]):where(
+      :root[data-system-motion="kept"]:not([data-still~="reader"]) *
+    ) {
+    @slot;
+  }
+}
+@custom-variant motion-surface-reduced {
+  @media (prefers-reduced-motion: reduce) {
+    &:where(:not([data-moves-with="reader"])):where(
+        :root:not([data-system-motion], [data-still~="sheets"]) *
+      ) {
+      @slot;
+    }
+    &:where([data-moves-with="reader"]):where(
+        :root:not([data-system-motion], [data-still~="reader"]) *
+      ) {
+      @slot;
+    }
+  }
+}
+
+@utility fade-when-reduced {
+  @variant motion-surface-reduced {
+    transition-property: opacity;
+    transition-duration: var(--transition-duration-fade-reduced);
+    transition-timing-function: var(--ease-effects);
+
+    @starting-style {
+      opacity: 0;
+    }
+
+    &[data-starting-style],
+    &[data-state="closed"] {
+      opacity: 0;
+    }
+  }
+}
+
+@utility menu-grow {
+  &[class]:where([data-platform="android"] *) {
+    @variant max-medium {
+      @variant motion-surface {
+        --menu-shadow-room: calc(-1 * var(--spacing-lg));
+        --menu-folded: inset(
+          var(--menu-shadow-room) var(--menu-shadow-room) 100%
+            var(--menu-shadow-room)
+        );
+        clip-path: inset(var(--menu-shadow-room));
+        animation-name: menu-reveal;
+        animation-duration: var(--transition-duration-flyout);
+        animation-timing-function: var(--ease-emphasized);
+        transition-property: opacity, clip-path;
+        transition-duration:
+          var(--transition-duration-fast-effects),
+          var(--transition-duration-flyout);
+        transition-timing-function: var(--ease-effects), var(--ease-emphasized);
+
+        &[data-side="top"],
+        &:is([data-side="left"], [data-side="right"])[data-align="end"] {
+          --menu-folded: inset(
+            100% var(--menu-shadow-room) var(--menu-shadow-room)
+              var(--menu-shadow-room)
+          );
+        }
+
+        @starting-style {
+          opacity: 0;
+        }
+
+        &[data-starting-style] {
+          opacity: 0;
+        }
+
+        &[data-state="closed"] {
+          opacity: 0;
+          clip-path: var(--menu-folded);
+          animation-name: none;
+          transition-duration: var(--transition-duration-menu-close);
+          transition-timing-function: var(--ease-emphasized-accelerate);
+        }
+      }
+    }
+  }
+}
+
+@keyframes menu-reveal {
+  from {
+    clip-path: var(--menu-folded);
   }
 }
 
@@ -1991,15 +2891,32 @@
   }
 }
 
+@keyframes progress-lead {
+  from {
+    flex-basis: 0%;
+  }
+  to {
+    flex-basis: 100%;
+  }
+}
+
+@utility progress-lead {
+  flex: none;
+  flex-basis: calc(100% / 3);
+
+  @variant motion-loading {
+    animation: progress-lead var(--transition-duration-band) var(--ease-out)
+      infinite;
+  }
+}
+
 @utility progress-band {
   inline-size: calc(100% / 3);
   translate: 100%;
 
-  @media (prefers-reduced-motion: no-preference) {
-    &:where(:root:not([data-still~="loading"]) *) {
-      animation: progress-band var(--transition-duration-band) var(--ease-out)
-        infinite;
-    }
+  @variant motion-loading {
+    animation: progress-band var(--transition-duration-band) var(--ease-out)
+      infinite;
   }
 }
 
@@ -2021,12 +2938,56 @@
 :root {
   @variant android {
     --text-page-title--line-height: calc(36 / 30);
+
+    @variant max-medium {
+      --phone-tracking-label-small: calc(0.5px * var(--shown-text-scale));
+      --phone-tracking-label-medium: calc(0.5px * var(--shown-text-scale));
+      --phone-tracking-body-small: calc(0.4px * var(--shown-text-scale));
+      --phone-tracking-body-medium: calc(0.25px * var(--shown-text-scale));
+      --phone-tracking-title-small: calc(0.1px * var(--shown-text-scale));
+      --phone-tracking-body-large: calc(0.5px * var(--shown-text-scale));
+      --phone-tracking-title-medium: calc(0.15px * var(--shown-text-scale));
+      --phone-tracking-title-large: 0px;
+    }
   }
 }
 
+:root,
+[data-theme] {
+  @variant android {
+    @variant max-medium {
+      --shadow-series-cover: var(--shadow-android-level-2);
+      --card-rest-shadow: var(--shadow-android-level-1);
+      --reader-glass-shadow: var(--shadow-android-level-1);
+      --menu-shadow: var(--shadow-android-level-2);
+      --dialog-shadow: var(--shadow-android-level-3);
+    }
+  }
+}
+
+[data-theme="dark"] {
+  @variant android {
+    @variant max-medium {
+      --warning-icon: var(--warning);
+    }
+  }
+}
+
+@property --shown-text-scale {
+  syntax: "<number>";
+  inherits: true;
+  initial-value: 1;
+}
+
 @layer base {
+  /* A tap scrolls its target into view clear of the report capture's bar, as a person scrolls a row out from under it. */
+  * {
+    scroll-padding-block-end: var(--report-capture-bar, 0px);
+  }
+
   :root {
     --text-scale: 1;
+    --shown-text-scale: calc(var(--text-scale) * var(--system-font-scale, 1));
     color-scheme: light;
     touch-action: pan-x pan-y;
     -webkit-user-select: none;
@@ -2037,8 +2998,35 @@
     touch-action: manipulation;
   }
 
+  :where([data-lucide-size]) {
+    inline-size: var(--lucide-size);
+    block-size: var(--lucide-size);
+  }
+
+  [data-icon][data-lucide-size] {
+    display: block;
+    vertical-align: middle;
+  }
+
+  :where(:root[data-platform="android"]:not([data-android-artwork="missing"]))
+    [data-icon] {
+    --icon: linear-gradient(transparent, transparent);
+  }
+
   :root[data-still~="loading"] {
     --transition-duration-spin: var(--transition-duration-spin-slow);
+    --transition-duration-indicator-cycle: var(
+      --transition-duration-indicator-cycle-slow
+    );
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    :root:not([data-system-motion]) {
+      --transition-duration-spin: var(--transition-duration-spin-slow);
+      --transition-duration-indicator-cycle: var(
+        --transition-duration-indicator-cycle-slow
+      );
+    }
   }
 
   a,
@@ -2059,6 +3047,10 @@
     color: var(--color-foreground);
     font-family: var(--font-ui);
     overflow-wrap: break-word;
+  }
+
+  :root:not([data-theme]) body {
+    background-color: transparent;
   }
 
   :where([tabindex="-1"]):focus {
@@ -2083,6 +3075,113 @@
   );
 }
 
+[data-bits-floating-content-wrapper]:has(> [data-state="closed"]) {
+  z-index: var(--z-index-dialog) !important;
+  pointer-events: none !important;
+}
+
+[data-menu-shield]
+  + [data-bits-floating-content-wrapper]:has(> [data-state="open"]) {
+  z-index: var(--z-index-menu) !important;
+}
+
+[data-menu-shield]:not([data-pressed]):not(
+    :has(+ [data-bits-floating-content-wrapper] > [data-state="open"])
+  ) {
+  display: none;
+}
+
 :root[data-still~="sheets"] [data-sonner-toaster] [data-sonner-toast] {
   transition: none;
+}
+
+:root[data-platform="android"]
+  [data-sonner-toaster][data-y-position]
+  [data-sonner-toast][data-y-position] {
+  @variant max-medium {
+    &[data-mounted="false"],
+    &[data-removed="true"][data-front="true"] {
+      --y: translateY(0);
+    }
+
+    &[data-removed="true"]:where(
+        :root[data-still~="sheets"] *,
+        :root[data-system-motion="removed"] *
+      ) {
+      pointer-events: none;
+    }
+
+    &[data-swipe-out="true"] {
+      opacity: 0;
+    }
+
+    &:where(:root[data-still~="sheets"] *) {
+      transition: none;
+      animation: none;
+    }
+
+    @variant motion-sheets {
+      transition-property: opacity, translate, transform, height;
+      transition-duration:
+        var(--transition-duration-snackbar-in),
+        var(--transition-duration-snackbar-in),
+        var(--transition-duration-fast-spatial),
+        var(--transition-duration-fast-spatial);
+      transition-timing-function:
+        var(--ease-emphasized-decelerate), var(--ease-emphasized-decelerate),
+        var(--ease-fast-spatial), var(--ease-fast-spatial);
+
+      &[data-mounted="false"] {
+        translate: 0 100%;
+      }
+
+      &[data-swiping="true"] {
+        transition: none;
+      }
+
+      &[data-removed="true"] {
+        transition-property: opacity, transform;
+        transition-duration: var(--transition-duration-snackbar-out);
+        transition-timing-function: var(--ease-emphasized-accelerate);
+      }
+
+      &[data-swipe-out="true"] {
+        animation-duration: var(--transition-duration-snackbar-out);
+        animation-timing-function: var(--ease-emphasized-accelerate);
+      }
+    }
+
+    @variant motion-reduce {
+      &:not(:where(:root[data-still~="sheets"] *)) {
+        transition: opacity var(--transition-duration-fade-reduced)
+          var(--ease-effects) !important;
+        animation: none !important;
+
+        &[data-swiping="true"]:not([data-removed="true"]) {
+          transition: none !important;
+        }
+      }
+    }
+  }
+}
+
+:root[data-platform="android"][data-tap-targets="larger"],
+:root[data-platform="android"][data-tap-targets="larger"] [data-theme] {
+  --spacing-touch-target: var(--native-spacing-target);
+}
+
+:root[data-platform="android"][data-text-size] {
+  --text-scale: var(--native-scale-text);
+}
+
+:root[data-platform="android"][data-bold-text] {
+  --font-weight-regular: 700;
+  --font-weight-medium: 800;
+  --font-weight-semibold: 900;
+  --font-weight-bold: 900;
+  --font-weight-extrabold: 900;
+}
+
+:root[data-platform="android"][data-bold-text] body {
+  font-weight: var(--font-weight-regular);
 }

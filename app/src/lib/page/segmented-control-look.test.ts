@@ -4,12 +4,15 @@ import { render } from "vitest-browser-svelte";
 
 import "../../app.css";
 
+import type { Platform } from "#lib/ipc/bindings.ts";
+
 import { followDisplayModes } from "./display-modes";
 import { followCorePlatform } from "./platform";
 import SegmentedControl from "./SegmentedControl.svelte";
 
 const ANDROID_PHONE = { width: 390, height: 844 };
 const ANDROID_TABLET = { width: 820, height: 1180 };
+const DESKTOP = { width: 1280, height: 800 };
 
 const OPTIONS = ["light", "dark", "system"] as const;
 
@@ -56,6 +59,8 @@ function track(): HTMLElement {
 }
 
 afterEach(() => {
+  document.body.style.inlineSize = "";
+  delete document.documentElement.dataset.textSize;
   delete document.documentElement.dataset.platform;
   delete document.documentElement.dataset.theme;
   followDisplayModes({ contrast: undefined, transparency: undefined });
@@ -110,11 +115,211 @@ test("draws Android's connected buttons with the chosen one filled", async () =>
   ).toBeCloseTo(2, 0);
 });
 
-test("leaves Android's connected buttons unpadded, so three labels share a phone's row", async () => {
+function spareAround(name: string): number {
+  const label = segment(name).querySelector(":scope > span");
+  if (label === null) {
+    throw new Error(`the ${name} segment drew no label`);
+  }
+  return (
+    segment(name).getBoundingClientRect().width -
+    label.getBoundingClientRect().width
+  );
+}
+
+test("sizes an Android phone's connected buttons to their names with 16 either side, sharing the row's spare width", async () => {
   followCorePlatform("android");
+  await page.viewport(ANDROID_PHONE.width, ANDROID_PHONE.height);
+  await renderThemeChoice();
+
+  const spare = ["Light", "Dark", "System"].map(spareAround);
+
+  expect(getComputedStyle(segment("Light")).paddingInlineStart).toBe("16px");
+  expect(getComputedStyle(segment("System")).paddingInlineEnd).toBe("16px");
+  expect(spare[1]).toBeCloseTo(spare[0] ?? 0, 0);
+  expect(spare[2]).toBeCloseTo(spare[0] ?? 0, 0);
+  expect(spare[0]).toBeGreaterThan(32);
+});
+
+function labelsWidth(): number {
+  return ["Light", "Dark", "System"]
+    .map(
+      (name) =>
+        segment(name).querySelector(":scope > span")?.getBoundingClientRect()
+          .width ?? 0,
+    )
+    .reduce((sum, width) => sum + width, 0);
+}
+
+const REFIT_FRAMES = 6;
+
+async function squeezeTo(width: number): Promise<void> {
+  document.body.style.inlineSize = `${String(width)}px`;
+  for (let frame = 0; frame < REFIT_FRAMES; frame += 1) {
+    await new Promise((settled) => requestAnimationFrame(settled));
+  }
+}
+
+function rowsOfThemeChoice(): number {
+  return new Set(
+    ["Light", "Dark", "System"].map(
+      (name) => segment(name).getBoundingClientRect().top,
+    ),
+  ).size;
+}
+
+test("keeps a tight Android phone row on one line while 12 still fits either side of each name", async () => {
+  followCorePlatform("android");
+  await page.viewport(ANDROID_PHONE.width, ANDROID_PHONE.height);
+  await renderThemeChoice();
+  const labels = labelsWidth();
+
+  await squeezeTo(labels + 3 * 2 * 12 + 2 * 2 + 1);
+
+  expect(rowsOfThemeChoice()).toBe(1);
+  expect(segment("Light").getBoundingClientRect().height).toBeCloseTo(40, 0);
+  await expect
+    .poll(() => getComputedStyle(segment("System")).paddingInlineStart)
+    .toBe("12px");
+  expect(spareAround("System")).toBeGreaterThanOrEqual(24);
+});
+
+test("wraps an Android phone row once 12 no longer fits either side of each name", async () => {
+  followCorePlatform("android");
+  await page.viewport(ANDROID_PHONE.width, ANDROID_PHONE.height);
+  await renderThemeChoice();
+  const labels = labelsWidth();
+
+  await squeezeTo(labels + 3 * 2 * 10 + 2 * 2);
+
+  await expect.poll(rowsOfThemeChoice).toBeGreaterThan(1);
+});
+
+function touchTargetOf(name: string): number {
+  const drawn = segment(name).getBoundingClientRect().height;
+  const reach = Number.parseFloat(
+    getComputedStyle(segment(name), "::before").height,
+  );
+  return Math.max(drawn, Number.isNaN(reach) ? 0 : reach);
+}
+
+function isLabelWhole(name: string): boolean {
+  const label = segment(name).querySelector(":scope > span");
+  if (label === null) {
+    return false;
+  }
+  const box = segment(name).getBoundingClientRect();
+  const words = label.getBoundingClientRect();
+  return words.left >= box.left && words.right <= box.right;
+}
+
+test("keeps the board's 16 either side, a 48 target and every name whole once an Android phone row wraps", async () => {
+  followCorePlatform("android");
+  await page.viewport(ANDROID_PHONE.width, ANDROID_PHONE.height);
+  await renderThemeChoice();
+  const labels = labelsWidth();
+
+  await squeezeTo(labels + 3 * 2 * 10 + 2 * 2);
+  await expect.poll(rowsOfThemeChoice).toBeGreaterThan(1);
+
+  for (const name of ["Light", "Dark", "System"]) {
+    expect(getComputedStyle(segment(name)).paddingInlineStart).toBe("16px");
+    expect(getComputedStyle(segment(name)).paddingInlineEnd).toBe("16px");
+    expect(touchTargetOf(name)).toBeGreaterThanOrEqual(48);
+    expect(isLabelWhole(name)).toBe(true);
+  }
+});
+
+const SHELVES = ["any", "unread", "long", "read"] as const;
+
+const SHELF_LABELS = {
+  any: () => "Any",
+  unread: () => "Unread",
+  long: () => "Uncategorisedbooks",
+  read: () => "Read",
+};
+
+async function renderShelfChoice(): Promise<void> {
+  const heading = document.createElement("h2");
+  heading.id = "shelf-heading";
+  heading.textContent = "Shelf";
+  document.body.append(heading);
+  await render(SegmentedControl<(typeof SHELVES)[number]>, {
+    options: SHELVES,
+    labels: SHELF_LABELS,
+    chosen: "any",
+    labelledBy: "shelf-heading",
+    onChoose: () => undefined,
+  });
+}
+
+function namePastPadding(name: string): number {
+  const reserved = segment(name).querySelector(
+    ':scope > span > span[aria-hidden="true"]',
+  );
+  if (reserved === null) {
+    throw new Error(`the ${name} segment reserves no room for its name`);
+  }
+  const room = reserved.getBoundingClientRect();
+  const box = segment(name).getBoundingClientRect();
+  const style = getComputedStyle(segment(name));
+  return Math.max(
+    box.left + Number.parseFloat(style.paddingInlineStart) - room.left,
+    room.right - (box.right - Number.parseFloat(style.paddingInlineEnd)),
+  );
+}
+
+test("keeps a long word within its padding once an Android phone row of four wraps at the largest text", async () => {
+  followCorePlatform("android");
+  document.documentElement.dataset.theme = "light";
+  document.documentElement.dataset.textSize = "largest";
+  await page.viewport(ANDROID_PHONE.width, ANDROID_PHONE.height);
+  await renderShelfChoice();
+  const widest =
+    segment("Uncategorisedbooks")
+      .querySelector(":scope > span")
+      ?.getBoundingClientRect().width ?? 0;
+
+  await squeezeTo(2 * (widest + 2 * 12) + 2 + 4);
+
+  for (const name of ["Any", "Unread", "Uncategorisedbooks", "Read"]) {
+    expect(namePastPadding(name)).toBeLessThanOrEqual(0.5);
+  }
+});
+
+function measuringRows(): number {
+  return track().querySelectorAll(':scope > [aria-hidden="true"]').length;
+}
+
+test("measures a second, roomier row only on an Android phone", async () => {
+  followCorePlatform("android");
+  await page.viewport(ANDROID_PHONE.width, ANDROID_PHONE.height);
+  await renderThemeChoice();
+
+  expect(measuringRows()).toBe(2);
+});
+
+test.each<[Platform, { width: number; height: number }]>([
+  ["android", ANDROID_TABLET],
+  ["ios", ANDROID_PHONE],
+  ["linux", DESKTOP],
+])("measures only the one row on %s at %o", async (platform, viewport) => {
+  followCorePlatform(platform);
+  await page.viewport(viewport.width, viewport.height);
+  await renderThemeChoice();
+
+  expect(measuringRows()).toBe(1);
+});
+
+test("keeps an Android tablet's connected buttons unpadded and equally wide", async () => {
+  followCorePlatform("android");
+  await page.viewport(ANDROID_TABLET.width, ANDROID_TABLET.height);
   await renderThemeChoice();
 
   expect(getComputedStyle(segment("Light")).paddingInlineStart).toBe("0px");
+  expect(segment("System").getBoundingClientRect().width).toBeCloseTo(
+    segment("Dark").getBoundingClientRect().width,
+    0,
+  );
 });
 
 test("rounds both outer ends of Android's connected buttons and keeps 8 inside, as Android draws them", async () => {

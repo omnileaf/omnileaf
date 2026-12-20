@@ -20,6 +20,7 @@ const KINDS = [
   "tracking",
   "shadow",
   "blur",
+  "scale",
 ] as const;
 
 export type Kind = (typeof KINDS)[number];
@@ -34,6 +35,9 @@ export const MODES = [
   "contrast-more",
   "transparency-reduced",
   "colours-wallpaper",
+  "tap-targets-larger",
+  "text-size-larger",
+  "text-size-largest",
 ] as const;
 
 export type Mode = (typeof MODES)[number];
@@ -44,6 +48,9 @@ const MODE_PLATFORM: Record<Mode, readonly Platform[]> = {
   "contrast-more": ["ios", "macos"],
   "transparency-reduced": ["ios", "windows"],
   "colours-wallpaper": ["android", "windows"],
+  "tap-targets-larger": ["android"],
+  "text-size-larger": ["android"],
+  "text-size-largest": ["android"],
 };
 
 export interface ModeValue {
@@ -59,6 +66,7 @@ export interface Token {
   readonly defaultValue: string;
   readonly platforms: ReadonlyMap<Platform, PlatformValue>;
   readonly reducedMotion: string | undefined;
+  readonly removedMotion: string | undefined;
   readonly modes: readonly ModeValue[];
 }
 
@@ -204,6 +212,16 @@ function toPlatformValue(
   return { themed: true, light, dark };
 }
 
+function optionalString(
+  value: unknown,
+  name: string,
+  field: string,
+): string | undefined {
+  return value === undefined
+    ? undefined
+    : requireString(value, `Token "${name}" ${field}`);
+}
+
 function parseToken(raw: unknown): Token {
   if (!isRecord(raw)) {
     throw new Error("Each token must be an object.");
@@ -233,17 +251,41 @@ function parseToken(raw: unknown): Token {
   const modes = [...byMode.values()].map((values) =>
     toModeValue(name, values, platforms),
   );
-  const reducedMotion =
-    raw.reducedMotion === undefined
-      ? undefined
-      : requireString(raw.reducedMotion, `Token "${name}" reducedMotion`);
+  const reducedMotion = optionalString(
+    raw.reducedMotion,
+    name,
+    "reducedMotion",
+  );
+  const removedMotion = optionalString(
+    raw.removedMotion,
+    name,
+    "removedMotion",
+  );
+  if (reducedMotion !== undefined && removedMotion !== undefined) {
+    throw new Error(
+      `Token "${name}" sets reducedMotion and removedMotion; reducedMotion already holds once the system removes animations, so give one.`,
+    );
+  }
   const [outranking] = modes;
   if (reducedMotion !== undefined && outranking !== undefined) {
     throw new Error(
       `Token "${name}" sets reducedMotion and changes under ${outranking.mode}; reduced motion must win, so give one or the other.`,
     );
   }
-  return { name, kind, defaultValue, platforms, reducedMotion, modes };
+  if (removedMotion !== undefined && outranking !== undefined) {
+    throw new Error(
+      `Token "${name}" sets removedMotion and changes under ${outranking.mode}; removed animations must win, so give one or the other.`,
+    );
+  }
+  return {
+    name,
+    kind,
+    defaultValue,
+    platforms,
+    reducedMotion,
+    removedMotion,
+    modes,
+  };
 }
 
 function platformsOf(tokens: readonly Token[]): readonly Platform[] {

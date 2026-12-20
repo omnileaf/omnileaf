@@ -1,15 +1,22 @@
 <script lang="ts">
-  import type { Snippet } from "svelte";
+  import { type Snippet, untrack } from "svelte";
   import { MediaQuery } from "svelte/reactivity";
 
+  import { afterNavigate, beforeNavigate } from "$app/navigation";
   import { resolve } from "$app/paths";
+  import { navigating } from "$app/state";
   import { Tooltip } from "#lib/components/ui/tooltip/index.ts";
   import { paneFoldQuery } from "#lib/page/breakpoints.ts";
   import { currentPlatform } from "#lib/page/platform.ts";
   import { m } from "#lib/paraglide/messages.js";
 
+  import { AndroidPhone } from "#lib/library/android-phone.svelte.ts";
   import { categorySource } from "#lib/library/category-source.svelte.ts";
   import { tabKey } from "#lib/library/library-tabs.ts";
+  import {
+    makesToastRoom,
+    NAVIGATION_TOAST_ROOM,
+  } from "#lib/notices/toast-room.ts";
 
   import { DESTINATIONS, SIDE_END_SECTION } from "./destinations";
   import NavigationIcon from "./NavigationIcon.svelte";
@@ -17,21 +24,34 @@
   import PaneToggle from "./PaneToggle.svelte";
   import { type Section, SECTION_ROUTE_IDS } from "./sections";
   import { getSidebarSetting } from "./sidebar.svelte.ts";
+  import type { BackGoesUp } from "./back-goes-up";
+  import { TabPress } from "./tab-press.svelte.ts";
   import { COLLAPSED_TAB_BAR_LOOK, tabBarLook } from "./tab-bar.ts";
 
   const ICON_SIZE = 22;
+
+  type HistoryMoves = Pick<BackGoesUp, "isPassingThrough" | "isMoving">;
+  const STILL_HISTORY: HistoryMoves = {
+    isPassingThrough: false,
+    isMoving: false,
+  };
 
   let {
     current,
     attention,
     isCollapsed = false,
+    onOpenTabTap,
+    historyMoves = STILL_HISTORY,
   }: {
     current: Section;
     attention?: Snippet<[{ isFolded: boolean }]> | undefined;
     isCollapsed?: boolean;
+    onOpenTabTap?: ((event: MouseEvent) => void) | undefined;
+    historyMoves?: HistoryMoves;
   } = $props();
 
   const platform = currentPlatform();
+  const androidPhone = new AndroidPhone();
   const platformLook = tabBarLook(platform);
   const look = $derived(isCollapsed ? COLLAPSED_TAB_BAR_LOOK : platformLook);
   const sidebar = getSidebarSetting();
@@ -44,13 +64,65 @@
 
   let navigation: HTMLElement | undefined = $state();
   let arriving: Section | undefined = $state();
-  let previous: Section | undefined;
+  let shownSection: Section | undefined = $state();
+  const shown = $derived(shownSection ?? current);
+  const waitsForThePagesFirstPaint = platform === "android";
+  let aimedAt: Section | undefined;
+  let showing: number | undefined;
+  let settling: number | undefined;
+  const press = new TabPress(
+    {
+      request: (callback) => requestAnimationFrame(callback),
+      cancel: (handle) => {
+        cancelAnimationFrame(handle);
+      },
+    },
+    {
+      start: (ms, callback) => window.setTimeout(callback, ms),
+      stop: (handle) => {
+        clearTimeout(handle);
+      },
+    },
+  );
+
+  /** Moves the chosen tab to the page's section, skipping the screens the app only passes through on its way. */
+  function aimAt(next: Section): void {
+    if (historyMoves.isPassingThrough || aimedAt === next) {
+      return;
+    }
+    const isFirst = aimedAt === undefined;
+    aimedAt = next;
+    stopShowing();
+    if (isFirst) {
+      shownSection = next;
+      return;
+    }
+    if (!waitsForThePagesFirstPaint) {
+      shownSection = next;
+      arriving = next;
+      return;
+    }
+    showing = requestAnimationFrame(() => {
+      showing = requestAnimationFrame(() => {
+        showing = undefined;
+        shownSection = next;
+        arriving = next;
+      });
+    });
+  }
+
+  function stopShowing(): void {
+    if (showing !== undefined) {
+      cancelAnimationFrame(showing);
+      showing = undefined;
+    }
+  }
 
   $effect(() => {
-    if (previous !== undefined && previous !== current) {
-      arriving = current;
-    }
-    previous = current;
+    const next = current;
+    untrack(() => {
+      aimAt(next);
+    });
   });
 
   $effect(() => {
@@ -63,18 +135,73 @@
     };
   });
 
+  $effect(() => () => {
+    press.stop();
+    stopShowing();
+    if (settling !== undefined) {
+      cancelAnimationFrame(settling);
+    }
+  });
+
+  beforeNavigate(({ complete }) => {
+    complete.catch(() => {
+      settling = requestAnimationFrame(settleUnlessStillMoving);
+    });
+  });
+
+  afterNavigate(() => {
+    if (!historyMoves.isPassingThrough) {
+      aimAt(current);
+      press.settled(current);
+    }
+  });
+
+  function settleUnlessStillMoving(): void {
+    settling = undefined;
+    const isHistoryMoving =
+      historyMoves.isMoving || historyMoves.isPassingThrough;
+    if (navigating.to === null && !isHistoryMoving) {
+      press.settled(current);
+    }
+  }
+
   function endArrivalOnceStill(): void {
     const isMoving = navigation
       ?.getAnimations({ subtree: true })
       .some((motion) => motion instanceof CSSAnimation);
-    if (isMoving !== true) {
-      arriving = undefined;
+    if (isMoving === true) {
+      return;
     }
+    if (arriving !== undefined) {
+      press.arrived(arriving);
+    }
+    arriving = undefined;
+  }
+
+  function tabUnder(target: EventTarget | null): Section | undefined {
+    const tab = target instanceof Element ? target.closest("[data-tab]") : null;
+    if (tab === null || navigation?.contains(tab) !== true) {
+      return undefined;
+    }
+    return DESTINATIONS.find(
+      ({ section }) => section === tab.getAttribute("data-tab"),
+    )?.section;
   }
 </script>
 
+<svelte:window
+  onpointerdown={(event: PointerEvent) => {
+    press.pointerWentDown(tabUnder(event.target));
+  }}
+  onclick={(event: MouseEvent) => {
+    press.clicked(tabUnder(event.target), event.defaultPrevented, current);
+  }}
+/>
+
 <nav
+  data-app-navigation
   bind:this={navigation}
+  {@attach androidPhone.isOn && makesToastRoom(NAVIGATION_TOAST_ROOM)}
   aria-label={m.navigation_label()}
   data-sidebar-hidden={sidebar.isHidden || undefined}
   onanimationend={endArrivalOnceStill}
@@ -116,6 +243,7 @@
     ></li>
     {#each DESTINATIONS as destination (destination.section)}
       {@const isSelected = destination.section === current}
+      {@const isShown = destination.section === shown}
       {@const isWayBack = isCollapsed && isSelected}
       {@const isArriving = destination.section === arriving}
       {@const isAtSideEnd = destination.section === SIDE_END_SECTION}
@@ -138,6 +266,16 @@
         <Tooltip
           label={isFolded ? destination.label() : undefined}
           side={document.documentElement.dir === "rtl" ? "left" : "right"}
+          onclick={isSelected && !isWayBack ? onOpenTabTap : undefined}
+          onpointerup={(event: PointerEvent) => {
+            press.lifted(destination.section, event.button, current);
+          }}
+          onpointercancel={() => {
+            press.longPressed();
+          }}
+          oncontextmenu={() => {
+            press.longPressed();
+          }}
         >
           {#snippet child({ props })}
             <a
@@ -146,13 +284,14 @@
               aria-current={isSelected && !isWayBack ? "page" : undefined}
               aria-label={isWayBack ? m.search_back() : undefined}
               data-back-link={isWayBack || undefined}
+              data-tab={destination.section}
               class={[
                 "group relative flex flex-col items-center gap-xs text-caption transition-control min-block-touch-target medium:py-2xs expanded:flex-row expanded:gap-md expanded:rounded-row expanded:px-md expanded:text-label windows:focus-visible:ring-1 windows:focus-visible:ring-native-focus-ring-inner windows:focus-visible:focus-ring desktop-shell:flex-row desktop-shell:gap-sm desktop-shell:rounded-sidebar-row desktop-shell:px-sm desktop-shell:py-none desktop-shell:block-sidebar-row desktop-shell:min-block-sidebar-row sidebar-hidden:justify-center sidebar-hidden:px-none",
                 look.tab,
-                isSelected
+                isShown
                   ? "font-bold text-accent expanded:bg-accent-soft windows:before:absolute windows:before:inset-y-none windows:before:inset-s-none windows:before:my-auto windows:before:rounded-full windows:before:bg-native-nav-indicator windows:before:block-windows-indicator-length windows:before:inline-windows-indicator desktop-shell:bg-sidebar-selection desktop-shell:font-medium desktop-shell:text-on-sidebar-selection"
                   : "font-medium text-muted expanded:text-sidebar-ink expanded:hover:tint-hover expanded:active:tint-pressed desktop-shell:font-regular desktop-shell:hover:bg-sidebar-accent desktop-shell:hover:text-on-sidebar-accent windows:desktop-shell:active:bg-native-nav-item-pressed windows:desktop-shell:active:text-on-sidebar-accent",
-                isSelected ? look.currentTab : look.otherTab,
+                isShown ? look.currentTab : look.otherTab,
               ]}
             >
               <span
@@ -161,27 +300,32 @@
                   look.iconHolder,
                   !isSelected &&
                     "max-expanded:group-hover:tint-hover max-expanded:group-active:tint-pressed",
+                  "android:max-medium:isolate android:max-expanded:motion-navigation:data-held-press:tint-pressed",
                 ]}
+                data-held-press={press.held === destination.section ||
+                  undefined}
+                data-ripple-part={platform === "android" || undefined}
               >
                 <span
                   data-slot="navigation-pill"
                   class={[
                     "absolute inset-none rounded-full bg-accent-soft transition-opacity expanded:hidden desktop-shell:hidden motion-navigation:duration-fade motion-navigation:ease-out",
-                    "android:motion-navigation:duration-grow android:motion-navigation:ease-emphasized",
+                    "android:motion-navigation:duration-grow android:motion-navigation:ease-emphasized android:max-medium:motion-navigation:duration-effects android:max-medium:motion-navigation:ease-effects",
                     look.tone,
-                    !isSelected && "opacity-0",
-                    isArriving && "android:motion-navigation:animate-pill-grow",
+                    !isShown && "opacity-0",
+                    isArriving &&
+                      "android:motion-navigation:animate-pill-grow android:max-medium:motion-navigation:animate-pill-spring",
                   ]}
                 ></span>
                 <NavigationIcon
                   section={destination.section}
-                  {isSelected}
+                  isSelected={isShown}
                   {isArriving}
                   size={ICON_SIZE}
                   class={[
-                    "relative macos:inactive:text-muted desktop-shell:block-sidebar-icon desktop-shell:inline-sidebar-icon",
+                    "relative android:max-medium:z-over-ripple macos:inactive:text-muted desktop-shell:block-sidebar-icon desktop-shell:inline-sidebar-icon",
                     look.icon,
-                    isSelected && look.currentIcon,
+                    isShown && look.currentIcon,
                     isArriving &&
                       "ios:max-medium:motion-navigation:animate-nav-pop",
                   ]}
@@ -191,8 +335,10 @@
                 class={[
                   "truncate max-inline-full sidebar-hidden:sr-only",
                   isCollapsed && "sr-only",
-                ]}>{destination.label()}</span
+                ]}
               >
+                {destination.label()}
+              </span>
             </a>
           {/snippet}
         </Tooltip>

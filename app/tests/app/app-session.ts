@@ -1,11 +1,20 @@
-import { afterAll, beforeAll, beforeEach, inject } from "vitest";
+import {
+  afterAll,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  inject,
+} from "vitest";
 
 import type { AppUnderTest } from "./app-under-test.ts";
 import { finishFirstLaunchIfShown } from "./first-launch.ts";
 import { followSimulatorWindow } from "./simulator-window.ts";
 import {
   type Capabilities,
+  ELEMENT_TIMEOUT_MS,
   type Locator,
+  pollUntil,
   Session,
   xpath,
 } from "./webdriver.ts";
@@ -16,7 +25,49 @@ export function mainNavigationLink(name: string): Locator {
   return xpath(`${MAIN_NAVIGATION}//a[normalize-space()='${name}']`);
 }
 
+export function settingsRow(label: string): Locator {
+  return xpath(
+    `//main//a[not(ancestor::nav)][starts-with(normalize-space(), '${label}')]`,
+  );
+}
+
+export async function clickWhenShown(
+  session: Session,
+  target: Locator,
+): Promise<void> {
+  await (await session.waitFor(target)).click();
+}
+
+export async function shownPage(
+  session: Session,
+  title: string,
+): Promise<string> {
+  const heading = await session.waitFor(
+    xpath(`//main//h1[normalize-space()='${title}']`),
+  );
+  return heading.text();
+}
+
+export async function openSettingsPage(
+  session: Session,
+  row: string,
+): Promise<void> {
+  await clickWhenShown(session, SETTINGS_LINK);
+  await clickWhenShown(session, settingsRow(row));
+  await shownPage(session, row);
+}
+
+export async function expectStillOn(
+  session: Session,
+  windowsBefore: readonly string[],
+  page: string,
+): Promise<void> {
+  expect(await session.windows()).toEqual(windowsBefore);
+  expect(await shownPage(session, page)).toBe(page);
+}
+
 const LIBRARY_LINK = mainNavigationLink("Library");
+const BACK_LINK = xpath("//a[@data-back-link]");
 const SETTINGS_LINK = mainNavigationLink("Settings");
 const LIBRARY_SETTINGS_LINK = xpath("//main//a[@href='/settings/library']");
 const ADD_FOLDER_BUTTON = xpath("//button[normalize-space()='Add a folder']");
@@ -24,10 +75,29 @@ export const FINISHED_SCAN_REPORT = xpath(
   "//*[@data-sonner-toast or @data-info-bar]//p[starts-with(normalize-space(), 'Added ')]",
 );
 const ON_LIBRARY_PAGE = "return location.pathname === '/';";
+export const SHOWN_PATH = "return location.pathname;";
+
+async function stepTowardsTheLibrary(
+  session: Session,
+): Promise<true | undefined> {
+  if ((await session.run(ON_LIBRARY_PAGE)) === true) {
+    return true;
+  }
+  const back = await session.findWithin(BACK_LINK, 0);
+  if (back === undefined) {
+    await (await session.waitFor(LIBRARY_LINK)).click();
+  } else {
+    await back.clickUnlessStale();
+  }
+  return undefined;
+}
 
 export async function openLibraryPage(session: Session): Promise<void> {
-  await (await session.waitFor(LIBRARY_LINK)).click();
-  await session.waitUntil(ON_LIBRARY_PAGE, "the library page");
+  await pollUntil(
+    () => stepTowardsTheLibrary(session),
+    ELEMENT_TIMEOUT_MS,
+    "the library page",
+  );
 }
 
 async function sessionCapabilities(app: AppUnderTest): Promise<Capabilities> {
@@ -74,4 +144,17 @@ export function useAppSession(): () => Session {
   }
 
   return appSession;
+}
+
+export function onPhysicalDevice(): boolean {
+  return inject("androidDeviceKind") === "physical";
+}
+
+export function describeOnEmulator(
+  name: string,
+  body: (appSession: () => Session) => void,
+): void {
+  describe.skipIf(onPhysicalDevice())(name, () => {
+    body(useAppSession());
+  });
 }

@@ -1,21 +1,21 @@
+import { thrownWords } from "#lib/errors/thrown-words.ts";
 import type { InterfaceError } from "#lib/ipc/bindings.ts";
 
 const ANNOUNCED_ERROR = "omnileaf:interface-error";
-const RESIZE_LOOP_NOTICE = /^ResizeObserver loop (completed|limit exceeded)/u;
+export const RESIZE_LOOP_NOTICE =
+  /^ResizeObserver loop (completed|limit exceeded)/u;
 
 /** Browsers raise a ResizeObserver loop notice as a window error although nothing was thrown and the page keeps working. */
 function isResizeLoopNotice(event: ErrorEvent): boolean {
-  return event.error === undefined && RESIZE_LOOP_NOTICE.test(event.message);
+  const nothingThrown = event.error === undefined || event.error === null;
+  return nothingThrown && RESIZE_LOOP_NOTICE.test(event.message);
 }
 
 export function describeInterfaceError(reason: unknown): InterfaceError {
-  if (reason instanceof Error) {
-    return {
-      message: `${reason.name}: ${reason.message}`,
-      stack: reason.stack ?? null,
-    };
-  }
-  return { message: String(reason), stack: null };
+  return {
+    message: thrownWords(reason),
+    stack: reason instanceof Error ? (reason.stack ?? null) : null,
+  };
 }
 
 export function listenForInterfaceErrors(

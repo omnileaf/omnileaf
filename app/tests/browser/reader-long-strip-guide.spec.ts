@@ -1,32 +1,30 @@
 import type { Locator, Page } from "@playwright/test";
 
-import type { FakeBackend } from "./fake-backend.ts";
-import { DEFAULT_BACKEND, expect, test } from "./fixtures.ts";
+import {
+  boxOf,
+  DEFAULT_BACKEND,
+  expect,
+  MEDIUM_MIN_WIDTH,
+  test,
+  viewportOf,
+} from "./fixtures.ts";
 import {
   BOOK_ID,
   BOOK_SERIES_ID,
-  NOT_STARTED,
-  readerBackend,
-  readerBook,
   servePages,
+  tallStripBackend,
 } from "./reader-book.ts";
 
 const STRIP_FOUND_KEY = `omnileaf.stripFound.${BOOK_SERIES_ID}`;
 const STRIP_GUIDE_KEY = "omnileaf.readerGuide.strip";
 
-const TALL_PAGES: FakeBackend = {
-  ...readerBackend(DEFAULT_BACKEND),
-  openBook: () => {
-    const book = readerBook(NOT_STARTED);
-    return {
-      ...book,
-      pages: book.pages.map((page) => ({
-        ...page,
-        size: { width: 800, height: 2400 },
-      })),
-    };
-  },
-};
+const TALL_PAGES = tallStripBackend(DEFAULT_BACKEND);
+const CARD_LIFT = 16;
+const BAND_LABEL_INSET = 16;
+const CARD_PADDING = 16;
+const CARD_BORDER = 1;
+const TEXT_BUTTON_HEIGHT = 40;
+const TOUCH_TARGET = 48;
 
 test.use({ backend: TALL_PAGES });
 
@@ -48,6 +46,17 @@ function stripFound(page: Page): Locator {
   return page.getByRole("note", { name: "Opened as a long strip" });
 }
 
+function touchTargetHeight(button: Locator): Promise<number> {
+  return button.evaluate((element) => {
+    const target = getComputedStyle(element, "::before");
+    return (
+      element.getBoundingClientRect().height -
+      Number.parseFloat(target.top) -
+      Number.parseFloat(target.bottom)
+    );
+  });
+}
+
 function guide(page: Page): Locator {
   return page.getByRole("note", { name: /^(Tap|Click) to scroll$/ });
 }
@@ -58,7 +67,7 @@ test("says a series of tall pages opened as a long strip, then shows how to scro
   await openStrip(page);
 
   await expect(stripFound(page)).toContainText(
-    "Its pages are tall and never form spreads, so it reads best scrolling down. You can change it for this series.",
+    "Its pages are tall, so it reads best scrolling down.",
   );
   await expect(guide(page)).toHaveCount(0);
   await stripFound(page).getByRole("button", { name: "Got it" }).click();
@@ -112,3 +121,99 @@ test("says nothing of a long strip chosen by hand", async ({ page }) => {
   await expect(page.locator("[data-strip]")).toBeVisible();
   await expect(stripFound(page)).toHaveCount(0);
 });
+
+test(
+  "says so on an Android phone in the tap guide's card, with Change and Got it as text buttons at its end over the hidden controls",
+  { tag: "@native" },
+  async ({ page, platform }) => {
+    test.skip(
+      platform !== "android" || viewportOf(page).width >= MEDIUM_MIN_WIDTH,
+      "the Android phone look",
+    );
+    await openStrip(page);
+    const card = await boxOf(stripFound(page));
+    const change = stripFound(page).getByRole("button", { name: "Change" });
+    const done = stripFound(page).getByRole("button", { name: "Got it" });
+
+    const [changeBox, doneBox] = await Promise.all([
+      boxOf(change),
+      boxOf(done),
+    ]);
+
+    expect(viewportOf(page).height - (card.y + card.height)).toBeCloseTo(
+      CARD_LIFT,
+      0,
+    );
+    expect(
+      Math.abs(
+        card.x + card.width - (doneBox.x + doneBox.width) - CARD_PADDING,
+      ),
+    ).toBeLessThanOrEqual(CARD_BORDER);
+    expect(changeBox.y).toBeCloseTo(doneBox.y, 0);
+    expect(changeBox.x + changeBox.width).toBeLessThan(doneBox.x);
+    expect([changeBox.height, doneBox.height]).toEqual([
+      TEXT_BUTTON_HEIGHT,
+      TEXT_BUTTON_HEIGHT,
+    ]);
+    expect([
+      await touchTargetHeight(change),
+      await touchTargetHeight(done),
+    ]).toEqual([TOUCH_TARGET, TOUCH_TARGET]);
+    await expect(change).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+    await expect(done).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+    await expect(stripFound(page).locator("svg, [data-icon]")).toHaveCount(0);
+    await expect(
+      page.locator('[data-tap-zones] > button[aria-label="Show the controls"]'),
+    ).toHaveCount(1);
+  },
+);
+
+test(
+  "draws the tap guide's Got it 40 tall with a 48 touch target on an Android phone",
+  { tag: "@native" },
+  async ({ page, platform }) => {
+    test.skip(
+      platform !== "android" || viewportOf(page).width >= MEDIUM_MIN_WIDTH,
+      "the Android phone look",
+    );
+    await openStrip(page, { [STRIP_FOUND_KEY]: "seen" });
+    const done = guide(page).getByRole("button", { name: "Got it" });
+
+    const drawn = await boxOf(done);
+
+    expect(drawn.height).toBe(TEXT_BUTTON_HEIGHT);
+    expect(await touchTargetHeight(done)).toBe(TOUCH_TARGET);
+  },
+);
+
+test(
+  "names the bottom band at its top on an Android phone, clear of the tap guide's card",
+  { tag: "@native" },
+  async ({ page, platform }) => {
+    test.skip(
+      platform !== "android" || viewportOf(page).width >= MEDIUM_MIN_WIDTH,
+      "the Android phone look",
+    );
+    await openStrip(page, { [STRIP_FOUND_KEY]: "seen" });
+    await expect(guide(page)).toBeVisible();
+    const label = page
+      .locator('[aria-hidden="true"]')
+      .getByText("Scroll down", { exact: true });
+    const band = await boxOf(label);
+    const words = await label.evaluate((element) => {
+      const range = document.createRange();
+      range.selectNodeContents(element);
+      const { y, height } = range.getBoundingClientRect();
+      return {
+        top: y,
+        bottom: y + height,
+        line: Number.parseFloat(getComputedStyle(element).lineHeight),
+      };
+    });
+    const card = await boxOf(guide(page));
+
+    expect(words.top - band.y).toBeGreaterThanOrEqual(BAND_LABEL_INSET);
+    expect(words.top - band.y).toBeLessThan(BAND_LABEL_INSET + words.line / 2);
+    expect(words.bottom).toBeLessThan(card.y);
+  },
+);

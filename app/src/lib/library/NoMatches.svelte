@@ -2,19 +2,47 @@
   import { ListFilter, X } from "@lucide/svelte";
 
   import { Button } from "#lib/components/ui/button/index.ts";
+  import { Icon } from "#lib/components/ui/icon/index.ts";
   import type { LibraryFilter } from "#lib/ipc/bindings.ts";
+  import EmptyAction from "#lib/page/EmptyAction.svelte";
+  import {
+    ANDROID_PHONE_EMPTY,
+    EMPTY_ACTION_GAP,
+  } from "#lib/page/empty-action.ts";
   import EmptyState from "#lib/page/EmptyState.svelte";
+  import { joinedList } from "#lib/language/joined-list.ts";
   import { m } from "#lib/paraglide/messages.js";
-  import { getLocale } from "#lib/paraglide/runtime.js";
+  import type { NameOf } from "#lib/screenshot-mode/stand-ins.ts";
 
   import { chipsOf } from "./active-filters";
+  import { AndroidPhone } from "./android-phone.svelte";
+  import {
+    ADULT_LISTED,
+    type AdultSeen,
+    type TagAliases,
+  } from "./library-listing";
 
-  const CLEAR_ICON_SIZE = 16;
+  const ANDROID_CLEAR = `${EMPTY_ACTION_GAP} native-target flex items-center justify-center gap-sm rounded-full border-0 inset-ring inset-ring-native-button-outline-edge bg-transparent px-lg text-native-button/native-button font-native-button tracking-native-button text-muted block-native-button`;
+  const ANDROID_CLEAR_ICON_SIZE = 20;
 
-  let { filter, onClear }: { filter: LibraryFilter; onClear: () => void } =
-    $props();
+  let {
+    filter,
+    tagName,
+    tagAliases,
+    adultSeen = ADULT_LISTED,
+    onClear,
+  }: {
+    filter: LibraryFilter;
+    tagName: NameOf;
+    tagAliases?: TagAliases;
+    adultSeen?: AdultSeen;
+    onClear: () => void;
+  } = $props();
 
-  const labels = $derived(chipsOf(filter).map(({ label }) => label));
+  const android = new AndroidPhone();
+  const labels = $derived(
+    chipsOf(filter, tagName, tagAliases, adultSeen).map(({ label }) => label),
+  );
   const body = $derived.by(() => {
     const [only] = labels;
     if (labels.length === 0 || only === undefined) {
@@ -23,21 +51,32 @@
     if (labels.length === 1) {
       return m.library_no_matches_one({ filter: only });
     }
-    const filters = new Intl.ListFormat(getLocale(), {
-      type: "conjunction",
-    }).format(labels);
-    return m.library_no_matches_many({ filters });
+    return m.library_no_matches_many({ filters: joinedList(labels) });
   });
 </script>
 
-<EmptyState icon={ListFilter} title={m.library_no_matches_title()} {body}>
-  <Button
-    type="button"
-    look="outline"
-    class="mbs-lg flex items-center gap-sm rounded-full px-lg font-medium min-block-touch-target desktop:text-label desktop:min-block-pointer-button"
-    onclick={onClear}
-  >
-    <X size={CLEAR_ICON_SIZE} aria-hidden="true" />
-    {m.library_clear_all_filters()}
-  </Button>
+<EmptyState
+  icon={ListFilter}
+  title={m.library_no_matches_title()}
+  {body}
+  class={android.isOn ? ANDROID_PHONE_EMPTY : undefined}
+>
+  {#if android.isOn}
+    <Button
+      type="button"
+      look="outline"
+      class={ANDROID_CLEAR}
+      onclick={onClear}
+    >
+      <Icon name="x" size={ANDROID_CLEAR_ICON_SIZE} />
+      {m.library_clear_all_filters()}
+    </Button>
+  {:else}
+    <EmptyAction
+      icon={X}
+      label={m.library_clear_all_filters()}
+      rank="other"
+      onclick={onClear}
+    />
+  {/if}
 </EmptyState>

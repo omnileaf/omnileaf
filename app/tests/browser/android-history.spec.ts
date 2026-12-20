@@ -1,63 +1,65 @@
 import type { Page } from "@playwright/test";
 
-import { type FakeBackend } from "./fake-backend.ts";
 import {
   accessibilityViolations,
+  boxOf,
   DEFAULT_BACKEND,
   expect,
   test,
   tokenColour,
+  viewportOf,
 } from "./fixtures.ts";
+import {
+  answerOnceReleased,
+  type HeldReads,
+  releaseEvery,
+} from "./held-reads.ts";
+import {
+  entry,
+  seriesTitle,
+  THURSDAY_EVENING,
+  type WireEntry,
+} from "./history-entries.ts";
 
-type WireEntry = Awaited<
-  ReturnType<FakeBackend["readingHistory"]>
->["entries"][number];
-
-const THURSDAY_EVENING = new Date("2026-10-08T22:30:00Z");
-const MINUTE = 60;
-const DAY_MS = 86_400_000;
 const FIRST_BOOK = 4;
 const SECOND_BOOK = 1;
 const THIRD_BOOK = 3;
+const FINISHED_BOOK = 5;
+const FIRST_BOOK_PAGE = 14;
+const FIRST_BOOK_PAGES = 192;
 const TOP_BAR_HEIGHT = 64;
-const BAR_START = 12;
+const STATUS_BAR_HEIGHT = 24;
+const TITLE_START = 16;
 const BAR_END_INSET = 8;
 const MENU_REACH = 80;
+const MENU_ICON = 20;
+const MORE_BUTTON = 40;
+const MORE_END_INSET = 12;
+const CLEAR_END_INSET = 4;
+const TOUCH_TARGET = 48;
+const EMPTY_INSET = 24;
+const EMPTY_TITLE_GAP = 16;
 const HEADING_START = 16;
-const PROGRESS_TRACK_WIDTH = 120;
-const SEARCH_BAR_HEIGHT = 72;
+const LIST_HEADER_GAP = 16;
+const COVER_HEIGHT = 56;
+const TRACK_THICKNESS = 4;
+const TRACK_TO_MORE = 24;
+const COVER_TO_WORDS = 16;
+const LINE_TO_TRACK = 8;
+const SKELETON_END = 24;
+const SKELETON_COVER_TOP = 16;
+const SEARCH_WORDS_START = 56;
+const ACTION_ICON_SIZE = 20;
+const TABLET_MENU_GAP = 8;
+const FIRST_MORE = `More for ${seriesTitle(FIRST_BOOK)}, Volume 4`;
 const PHONE = { width: 390, height: 844 };
-
-function entry(
-  number: number,
-  startedAt: string,
-  readTo: WireEntry["readTo"],
-): WireEntry {
-  const id = String(number).padStart(12, "0");
-  return {
-    book: `0190a3e4-0000-8000-8000-${id}`,
-    bookTitle: `Volume ${String(number)}`,
-    series: `0190a3e4-0000-8000-8001-${id}`,
-    seriesTitle: `Sample Series ${String(number).padStart(2, "0")}`,
-    position: number,
-    cover: null,
-    startedAtMs: Date.parse(startedAt),
-    utcOffsetMinutes: 0,
-    readSeconds: 20 * MINUTE,
-    readTo,
-    reading: { state: "started", page: 14 },
-    day: {
-      day: Math.floor(Date.parse(startedAt) / DAY_MS),
-      readSeconds: 20 * MINUTE,
-    },
-  };
-}
+const TABLET = { width: 820, height: 1180 };
 
 const BOOKS: readonly WireEntry[] = [
   entry(FIRST_BOOK, "2026-10-08T21:40:00.000Z", {
     state: "page",
-    page: 14,
-    pageCount: 192,
+    page: FIRST_BOOK_PAGE,
+    pageCount: FIRST_BOOK_PAGES,
   }),
   entry(SECOND_BOOK, "2026-10-07T22:05:00.000Z", {
     state: "page",
@@ -69,6 +71,7 @@ const BOOKS: readonly WireEntry[] = [
     page: 18,
     pageCount: 40,
   }),
+  entry(FINISHED_BOOK, "2026-10-05T18:30:00.000Z", { state: "end" }),
 ];
 
 test.use({
@@ -78,8 +81,19 @@ test.use({
   },
 });
 
-async function openHistory(page: Page): Promise<void> {
-  await page.setViewportSize(PHONE);
+async function underStatusBar(page: Page): Promise<void> {
+  await page.addInitScript((top) => {
+    document.addEventListener("DOMContentLoaded", () => {
+      document.documentElement.style.setProperty(
+        "--system-inset-top",
+        `${String(top)}px`,
+      );
+    });
+  }, STATUS_BAR_HEIGHT);
+}
+
+async function openHistory(page: Page, screen = PHONE): Promise<void> {
+  await page.setViewportSize(screen);
   await page.clock.setFixedTime(THURSDAY_EVENING);
   await page.goto("/history");
   await expect(
@@ -87,12 +101,83 @@ async function openHistory(page: Page): Promise<void> {
   ).toBeVisible();
 }
 
+async function expectTrackAcrossTheColumn(
+  page: Page,
+  screen: typeof PHONE,
+): Promise<void> {
+  await openHistory(page, screen);
+  const row = page.getByRole("main").getByRole("listitem").first();
+  const column = await boxOf(
+    row.getByText(seriesTitle(FIRST_BOOK), { exact: true }).locator(".."),
+  );
+  const track = await boxOf(row.locator("[role='progressbar']"));
+
+  expect(track.x).toBe(column.x);
+  expect(track.width).toBe(column.width);
+}
+
+async function expectRowSpacing(
+  page: Page,
+  screen: typeof PHONE,
+): Promise<void> {
+  await openHistory(page, screen);
+  const row = page.getByRole("main").getByRole("listitem").first();
+  const cover = await boxOf(row.locator('[data-slot="list-cover"]'));
+  const title = row.getByText(seriesTitle(FIRST_BOOK), { exact: true });
+  const name = await boxOf(title);
+  const line = await boxOf(title.locator("xpath=following-sibling::*[1]"));
+  const track = await boxOf(row.locator("[role='progressbar']"));
+
+  expect([
+    Math.round(name.x - (cover.x + cover.width)),
+    Math.round(line.y - (name.y + name.height)),
+    Math.round(track.y - (line.y + line.height)),
+  ]).toEqual([COVER_TO_WORDS, 0, LINE_TO_TRACK]);
+}
+
+async function pressedLook(
+  page: Page,
+  selector: string,
+): Promise<{ fill: string; behind: string; target: [number, number] }> {
+  const devtools = await page.context().newCDPSession(page);
+  await devtools.send("DOM.enable");
+  await devtools.send("CSS.enable");
+  const { root } = await devtools.send("DOM.getDocument");
+  const { nodeId } = await devtools.send("DOM.querySelector", {
+    nodeId: root.nodeId,
+    selector,
+  });
+  await devtools.send("CSS.forcePseudoState", {
+    nodeId,
+    forcedPseudoClasses: ["active"],
+  });
+  const look = await page.locator(selector).evaluate((element) => {
+    const drawn = element.getBoundingClientRect();
+    const style = getComputedStyle(element);
+    const target = getComputedStyle(element, "::before");
+    const start = drawn.left + Number.parseFloat(target.left);
+    return {
+      fill:
+        style.backgroundImage === "none"
+          ? style.backgroundColor
+          : style.backgroundImage,
+      behind: target.backgroundColor,
+      target: [start, start + Number.parseFloat(target.width)] as [
+        number,
+        number,
+      ],
+    };
+  });
+  await devtools.detach();
+  return look;
+}
+
 test.describe("History on an Android phone", { tag: "@native" }, () => {
   test.beforeEach(({ platform }) => {
     test.skip(platform !== "android", "Android's top app bar");
   });
 
-  test("draws a single 64px row with the title 12px from the start and the actions 8px from the end", async ({
+  test("draws a single 64px row with the title 16px from the start and the actions 8px from the end", async ({
     page,
   }) => {
     await openHistory(page);
@@ -102,7 +187,7 @@ test.describe("History on an Android phone", { tag: "@native" }, () => {
     const clearBox = await clear.boundingBox();
 
     expect(titleBox?.height).toBe(TOP_BAR_HEIGHT);
-    expect(titleBox?.x).toBe(BAR_START);
+    expect(titleBox?.x).toBe(TITLE_START);
     expect(PHONE.width - ((clearBox?.x ?? 0) + (clearBox?.width ?? 0))).toBe(
       BAR_END_INSET,
     );
@@ -118,6 +203,25 @@ test.describe("History on an Android phone", { tag: "@native" }, () => {
       expect(await accessibilityViolations(page)).toEqual([]);
     });
   }
+
+  test("names each entry as continuing the book, saying the page once", async ({
+    page,
+  }) => {
+    await openHistory(page);
+
+    await expect(
+      page
+        .getByRole("main")
+        .getByRole("link", { name: new RegExp(seriesTitle(FIRST_BOOK)) }),
+    ).toHaveAccessibleName(
+      new RegExp(
+        `^Continue ${seriesTitle(FIRST_BOOK)}, Volume 4 · page 14 of 192 · 9:40\\sPM$`,
+      ),
+    );
+    const row = page.getByRole("main").getByRole("listitem").first();
+    await expect(row.locator("[role='progressbar']")).toHaveCount(1);
+    await expect(row.getByRole("progressbar")).toHaveCount(0);
+  });
 
   test("sets the day headings in medium-weight muted text with no reading time", async ({
     page,
@@ -156,7 +260,7 @@ test.describe("History on an Android phone", { tag: "@native" }, () => {
   }) => {
     await openHistory(page);
     const more = page
-      .getByRole("button", { name: "More for Volume 4" })
+      .getByRole("button", { name: FIRST_MORE })
       .locator('[data-icon="ellipsis"]');
 
     await expect(more).toHaveCSS("width", "24px");
@@ -167,7 +271,7 @@ test.describe("History on an Android phone", { tag: "@native" }, () => {
     page,
   }) => {
     await openHistory(page);
-    const more = page.getByRole("button", { name: "More for Volume 4" });
+    const more = page.getByRole("button", { name: FIRST_MORE });
     await more.click();
     const menu = page.getByRole("menu");
 
@@ -182,27 +286,706 @@ test.describe("History on an Android phone", { tag: "@native" }, () => {
     expect(menuBox?.y).toBeLessThan((moreBox?.y ?? 0) + MENU_REACH);
   });
 
-  test("draws each entry's progress track 120px wide", async ({ page }) => {
+  test("lists the entry's actions with 20px muted icons and no rule before Remove", async ({
+    page,
+  }) => {
+    await openHistory(page);
+    await page.getByRole("button", { name: FIRST_MORE }).click();
+    const menu = page.getByRole("menu");
+    const icons = menu.getByRole("menuitem").locator("[data-icon]");
+
+    await expect(menu.getByRole("separator")).toHaveCount(0);
+    await expect(icons).toHaveCount(3);
+    for (const icon of await icons.all()) {
+      await expect(icon).toHaveCSS("width", `${String(MENU_ICON)}px`);
+      await expect(icon).toHaveCSS(
+        "color",
+        await tokenColour(page, "--color-muted"),
+      );
+    }
+  });
+
+  test("draws each entry's more button 40px wide, 12px from the edge, ending the menu at its edge", async ({
+    page,
+  }) => {
+    await openHistory(page);
+    const more = page.getByRole("button", { name: FIRST_MORE });
+    const moreBox = await boxOf(more);
+    await more.click();
+    const menuBox = await boxOf(page.getByRole("menu"));
+
+    expect(moreBox.width).toBe(MORE_BUTTON);
+    expect(moreBox.height).toBe(MORE_BUTTON);
+    expect(PHONE.width - (moreBox.x + moreBox.width)).toBe(MORE_END_INSET);
+    expect(menuBox.x + menuBox.width).toBeCloseTo(moreBox.x + moreBox.width, 0);
+  });
+
+  test("opens an entry's menu right under its more button", async ({
+    page,
+  }) => {
+    await openHistory(page);
+    const more = page.getByRole("button", { name: FIRST_MORE });
+    const moreBox = await boxOf(more);
+    await more.click();
+    const menu = page.getByRole("menu");
+
+    await expect
+      .poll(async () => (await boxOf(menu)).y)
+      .toBe(moreBox.y + moreBox.height);
+  });
+
+  test("presses an entry's more button as a 40px circle with a 48px target", async ({
+    page,
+  }) => {
+    await openHistory(page);
+    const { fill, behind, target } = await pressedLook(
+      page,
+      `button[aria-label="${FIRST_MORE}"]`,
+    );
+
+    expect(fill).not.toBe("rgba(0, 0, 0, 0)");
+    expect(behind).toBe("rgba(0, 0, 0, 0)");
+    expect(target[1] - target[0]).toBe(TOUCH_TARGET);
+    expect(target[1]).toBeLessThanOrEqual(PHONE.width);
+  });
+
+  test("spans each entry's progress track across the text column", async ({
+    page,
+  }) => {
+    await expectTrackAcrossTheColumn(page, PHONE);
+  });
+
+  test("draws each entry's progress track 4px thick, ending 24px before its more button", async ({
+    page,
+  }) => {
+    await openHistory(page);
+    const row = page.getByRole("main").getByRole("listitem").first();
+    const track = await boxOf(row.locator("[role='progressbar']"));
+    const more = await boxOf(row.getByRole("button", { name: FIRST_MORE }));
+
+    expect(track.height).toBe(TRACK_THICKNESS);
+    expect(more.x - (track.x + track.width)).toBe(TRACK_TO_MORE);
+  });
+
+  test("ends every row's progress track at the same place, whatever its text", async ({
+    page,
+  }) => {
+    await openHistory(page);
+    const tracks = await page
+      .getByRole("main")
+      .locator("[role='progressbar']")
+      .evaluateAll((bars) =>
+        bars.map((bar) => Math.round(bar.getBoundingClientRect().right)),
+      );
+
+    expect(new Set(tracks).size).toBe(1);
+  });
+
+  test("puts each day heading 16px under the bar or the row above it", async ({
+    page,
+  }) => {
+    await openHistory(page);
+    const bar = await boxOf(
+      page.locator("header").filter({
+        has: page.getByRole("heading", { level: 1, name: "History" }),
+      }),
+    );
+    const today = await boxOf(
+      page.getByRole("heading", { level: 2, name: "Today" }),
+    );
+    const yesterday = await boxOf(
+      page.getByRole("heading", { level: 2, name: "Yesterday" }),
+    );
+    const lastToday = await boxOf(
+      page.getByRole("region", { name: "Today" }).getByRole("listitem").last(),
+    );
+
+    expect(today.y - (bar.y + bar.height)).toBe(LIST_HEADER_GAP);
+    expect(yesterday.y - (lastToday.y + lastToday.height)).toBe(
+      LIST_HEADER_GAP,
+    );
+  });
+
+  test("lines up each row's cover, text and more button on one centre with a 56px cover", async ({
+    page,
+  }) => {
+    await openHistory(page);
+    const row = page.getByRole("main").getByRole("listitem").first();
+    const cover = await boxOf(row.locator('[data-slot="list-cover"]'));
+    const name = await boxOf(
+      row.getByText("Sample Series 04", { exact: true }),
+    );
+    const bar = await boxOf(row.locator("[role='progressbar']"));
+    const more = await boxOf(row.getByRole("button", { name: FIRST_MORE }));
+    const centreOf = (box: { y: number; height: number }) =>
+      box.y + box.height / 2;
+    const textCentre = (name.y + bar.y + bar.height) / 2;
+
+    expect(cover.x).toBe(HEADING_START);
+    expect(cover.height).toBeCloseTo(COVER_HEIGHT, 0);
+    expect(Math.abs(centreOf(cover) - textCentre)).toBeLessThanOrEqual(1);
+    expect(Math.abs(centreOf(more) - centreOf(cover))).toBeLessThanOrEqual(1);
+  });
+
+  test("sets each row's words 16px after its cover, the line straight under the name and the track 8px under the line", async ({
+    page,
+  }) => {
+    await expectRowSpacing(page, PHONE);
+  });
+
+  test("fills one continuous track from its start up to the page reached", async ({
+    page,
+  }) => {
     await openHistory(page);
     const track = page
       .getByRole("main")
       .getByRole("listitem")
       .first()
-      .getByRole("progressbar");
+      .locator("[role='progressbar']");
+    const trackBox = await boxOf(track);
+    const parts = track.locator("> div");
+    const fill = await boxOf(parts.first());
 
-    expect((await track.boundingBox())?.width).toBe(PROGRESS_TRACK_WIDTH);
+    await expect(parts).toHaveCount(1);
+    await expect(track).toHaveCSS(
+      "background-color",
+      await tokenColour(page, "--native-color-progress-rest"),
+    );
+    expect(fill.x).toBe(trackBox.x);
+    expect(fill.width).toBeCloseTo(
+      (trackBox.width * FIRST_BOOK_PAGE) / FIRST_BOOK_PAGES,
+      0,
+    );
   });
 
-  test("opens the search as a flat 72px bar with no fill behind the field", async ({
+  test("draws no bar under a finished book", async ({ page }) => {
+    await openHistory(page);
+    const finished = page
+      .getByRole("main")
+      .getByRole("listitem")
+      .filter({ hasText: "Sample Series 05" });
+
+    await expect(finished).toBeVisible();
+    await expect(finished.locator("[role='progressbar']")).toHaveCount(0);
+  });
+
+  test("opens the search in place of the title, in the same bar, with nothing behind the field", async ({
+    page,
+  }) => {
+    await underStatusBar(page);
+    await openHistory(page);
+    const title = await boxOf(
+      page.getByRole("heading", { level: 1, name: "History" }),
+    );
+    const firstEntry = page.getByRole("main").getByRole("listitem").first();
+    const entryBefore = await boxOf(firstEntry);
+
+    await page.getByRole("button", { name: "Search History" }).click();
+
+    const field = page.getByRole("searchbox", { name: "Search History" });
+    await expect(field).toBeFocused();
+    const group = field.locator("xpath=ancestor::div[1]");
+    const bar = await boxOf(field.locator("xpath=ancestor::div[2]"));
+    await expect(group).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+    expect(title.y).toBeGreaterThanOrEqual(STATUS_BAR_HEIGHT);
+    expect([bar.y, bar.height]).toEqual([title.y, title.height]);
+    expect((await boxOf(firstEntry)).y).toBe(entryBefore.y);
+  });
+
+  test("starts the typed words 56px in, 4px past the back arrow's own room, and keeps Clear 4px from the end", async ({
     page,
   }) => {
     await openHistory(page);
     await page.getByRole("button", { name: "Search History" }).click();
     const field = page.getByRole("searchbox", { name: "Search History" });
-    const group = field.locator("xpath=ancestor::div[1]");
-    const bar = field.locator("xpath=ancestor::div[2]");
+    await field.fill("harbor");
 
-    await expect(group).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
-    expect((await bar.boundingBox())?.height).toBe(SEARCH_BAR_HEIGHT);
+    const back = await boxOf(
+      page.getByRole("button", { name: "Back to History" }),
+    );
+    const clear = await boxOf(
+      page.getByRole("button", { name: "Clear", exact: true }),
+    );
+
+    expect((await boxOf(field)).x).toBe(SEARCH_WORDS_START);
+    expect(back.x + back.width).toBe(SEARCH_WORDS_START - 8);
+    expect(viewportOf(page).width - (clear.x + clear.width)).toBe(4);
+  });
+
+  test("puts the title back without moving the list when the search closes", async ({
+    page,
+  }) => {
+    await underStatusBar(page);
+    await openHistory(page);
+    const firstEntry = page.getByRole("main").getByRole("listitem").first();
+    const entryBefore = await boxOf(firstEntry);
+    await page.getByRole("button", { name: "Search History" }).click();
+
+    await page.getByRole("button", { name: "Back to History" }).click();
+
+    await expect(
+      page.getByRole("heading", { level: 1, name: "History" }),
+    ).toBeVisible();
+    expect((await boxOf(firstEntry)).y).toBe(entryBefore.y);
+  });
+
+  test("closes the search and clears it on back, and leaves History on the next back", async ({
+    page,
+  }) => {
+    await openHistory(page);
+    await page.getByRole("button", { name: "Search History" }).click();
+    const field = page.getByRole("searchbox", { name: "Search History" });
+    await field.fill("Volume 4");
+    await expect(field).toHaveValue("Volume 4");
+
+    await page.goBack();
+
+    await expect(
+      page.getByRole("heading", { level: 1, name: "History" }),
+    ).toBeVisible();
+    await expect(field).toBeHidden();
+    expect(new URL(page.url()).pathname).toBe("/history");
+    await page.getByRole("button", { name: "Search History" }).click();
+    await expect(
+      page.getByRole("searchbox", { name: "Search History" }),
+    ).toHaveValue("");
+
+    await page.goBack();
+    await expect(
+      page.getByRole("searchbox", { name: "Search History" }),
+    ).toBeHidden();
+    await page.goBack();
+
+    expect(page.url()).toBe("about:blank");
   });
 });
+
+test.describe("History on an Android tablet", { tag: "@native" }, () => {
+  test.beforeEach(({ platform }) => {
+    test.skip(platform !== "android", "Android's History rows");
+  });
+
+  test("keeps an entry's menu 8px under its more button", async ({ page }) => {
+    await openHistory(page, TABLET);
+    const more = page.getByRole("button", { name: FIRST_MORE });
+    const moreBox = await boxOf(more);
+    await more.click();
+    const menu = page.getByRole("menu");
+
+    await expect
+      .poll(async () => (await boxOf(menu)).y)
+      .toBe(moreBox.y + moreBox.height + TABLET_MENU_GAP);
+  });
+
+  test("draws one continuous track and no bar under a finished book", async ({
+    page,
+  }) => {
+    await openHistory(page, TABLET);
+    const rows = page.getByRole("main").getByRole("listitem");
+    const track = rows.first().locator("[role='progressbar']");
+
+    const finished = rows.filter({ hasText: seriesTitle(FINISHED_BOOK) });
+
+    await expect(track.locator("> div")).toHaveCount(1);
+    await expect(finished).toBeVisible();
+    await expect(finished.locator("[role='progressbar']")).toHaveCount(0);
+  });
+
+  test("spans the progress track across the text column", async ({ page }) => {
+    await expectTrackAcrossTheColumn(page, TABLET);
+  });
+
+  test("sets each row's words 16px after its cover, the line straight under the name and the track 8px under the line, as on the phone", async ({
+    page,
+  }) => {
+    await expectRowSpacing(page, TABLET);
+  });
+
+  test("draws the progress track 4px thick, ending 24px before its more button", async ({
+    page,
+  }) => {
+    await openHistory(page, TABLET);
+    const row = page.getByRole("main").getByRole("listitem").first();
+    const track = await boxOf(row.locator("[role='progressbar']"));
+    const more = await boxOf(row.getByRole("button", { name: FIRST_MORE }));
+
+    expect(track.height).toBe(TRACK_THICKNESS);
+    expect(more.x - (track.x + track.width)).toBe(TRACK_TO_MORE);
+  });
+});
+
+test.describe("History loading on an Android phone", { tag: "@native" }, () => {
+  test.use({
+    backend: {
+      ...DEFAULT_BACKEND,
+      readingHistory: () => new Promise(() => undefined),
+    },
+  });
+
+  test.beforeEach(({ platform }) => {
+    test.skip(platform !== "android", "Android's History rows");
+  });
+
+  test("draws its skeleton rows where the loaded rows will sit", async ({
+    page,
+  }) => {
+    await openHistory(page);
+    const bar = await boxOf(
+      page.locator("header").filter({
+        has: page.getByRole("heading", { level: 1, name: "History" }),
+      }),
+    );
+    const loading = page.getByRole("status", { name: "Loading History" });
+    const status = await boxOf(loading);
+    const cover = await boxOf(
+      loading.locator('[data-slot="skeleton"]').first(),
+    );
+
+    expect(status.y).toBe(bar.y + bar.height);
+    expect(cover.x).toBe(HEADING_START);
+    expect(cover.height).toBeCloseTo(COVER_HEIGHT, 0);
+  });
+
+  test("starts the first skeleton cover 16px under the top bar, past the list's 8px and the row's 8px", async ({
+    page,
+  }) => {
+    await openHistory(page);
+    const loading = page.getByRole("status", { name: "Loading History" });
+    const status = await boxOf(loading);
+    const cover = await boxOf(
+      loading.locator('[data-slot="skeleton"]').first(),
+    );
+
+    expect(cover.y - status.y).toBe(SKELETON_COVER_TOP);
+  });
+
+  test("draws each skeleton row's lines 14 then 12 tall, 8px apart, 70% then 45% of the words' room up to 24px from the end", async ({
+    page,
+  }) => {
+    await openHistory(page);
+    const skeletons = page
+      .getByRole("status", { name: "Loading History" })
+      .locator('[data-slot="skeleton"]');
+    const first = await boxOf(skeletons.nth(1));
+    const second = await boxOf(skeletons.nth(2));
+    const room = viewportOf(page).width - SKELETON_END - first.x;
+
+    expect([first.height, second.height]).toEqual([14, 12]);
+    expect(second.y - (first.y + first.height)).toBeCloseTo(8, 0);
+    expect(first.width).toBeCloseTo(room * 0.7, 0);
+    expect(second.width).toBeCloseTo(room * 0.45, 0);
+  });
+});
+
+test.describe(
+  "History arriving on an Android phone",
+  { tag: "@native" },
+  () => {
+    const reads: HeldReads = { isHolding: true, waiting: [] };
+
+    test.use({
+      backend: {
+        ...DEFAULT_BACKEND,
+        readingHistory: async () => {
+          await answerOnceReleased(reads);
+          return { entries: [...BOOKS], next: null };
+        },
+      },
+    });
+
+    test.beforeEach(({ platform }) => {
+      test.skip(platform !== "android", "Android's History rows");
+      reads.isHolding = true;
+    });
+
+    test.afterEach(() => {
+      releaseEvery(reads);
+    });
+
+    test("starts the skeleton's words where the loaded row's words start", async ({
+      page,
+    }) => {
+      await openHistory(page);
+      const loading = page.getByRole("status", { name: "Loading History" });
+      const skeletonWords = await boxOf(
+        loading.locator('[data-slot="skeleton"]').nth(1),
+      );
+
+      releaseEvery(reads);
+      const name = await boxOf(
+        page
+          .getByRole("main")
+          .getByRole("listitem")
+          .first()
+          .getByText(seriesTitle(FIRST_BOOK), { exact: true }),
+      );
+
+      expect(skeletonWords.x).toBeCloseTo(name.x, 0);
+    });
+  },
+);
+
+test.describe("Empty History on an Android phone", { tag: "@native" }, () => {
+  test.use({
+    backend: {
+      ...DEFAULT_BACKEND,
+      readingHistory: () => ({ entries: [], next: null }),
+    },
+  });
+
+  test.beforeEach(({ platform }) => {
+    test.skip(platform !== "android", "Android's empty History");
+  });
+
+  test("makes Go to the library the filled button", async ({ page }) => {
+    await openHistory(page);
+    const action = page.getByRole("link", { name: "Go to the library" });
+
+    const colours = await action.evaluate((link) => {
+      const style = getComputedStyle(link);
+      return [style.backgroundColor, style.color];
+    });
+
+    expect(colours).toEqual([
+      await tokenColour(page, "--native-color-button-primary"),
+      await tokenColour(page, "--native-color-on-button-primary"),
+    ]);
+  });
+
+  test("centres the empty note between the top bar and the navigation bar, Go to the library's icon 20px", async ({
+    page,
+  }) => {
+    await openHistory(page);
+    const bar = await boxOf(
+      page.locator("header").filter({
+        has: page.getByRole("heading", { level: 1, name: "History" }),
+      }),
+    );
+    const navigation = await boxOf(
+      page.getByRole("navigation", { name: "Main" }),
+    );
+    const note = page.getByRole("main").locator("section");
+    const glyph = await boxOf(note.locator("svg, [data-icon]").first());
+    const action = page.getByRole("link", { name: "Go to the library" });
+    const button = await boxOf(action);
+    const icon = await boxOf(action.locator("svg, [data-icon]").first());
+
+    const room = (bar.y + bar.height + navigation.y) / 2;
+    const block = (glyph.y + button.y + button.height) / 2;
+    expect(Math.abs(block - room)).toBeLessThanOrEqual(1);
+    expect([icon.width, icon.height]).toEqual([
+      ACTION_ICON_SIZE,
+      ACTION_ICON_SIZE,
+    ]);
+  });
+});
+
+test.describe(
+  "searching History on an Android phone",
+  { tag: "@native" },
+  () => {
+    test.use({
+      backend: {
+        ...DEFAULT_BACKEND,
+        readingHistory: (_after, of) => ({
+          entries: of.kind === "books" && of.matching !== "" ? [] : [...BOOKS],
+          next: null,
+        }),
+      },
+    });
+
+    test.beforeEach(({ platform }) => {
+      test.skip(platform !== "android", "Android's empty History");
+    });
+
+    test("insets the no-match note 24px from each edge, its heading on 28px lines 16px above the words", async ({
+      page,
+    }) => {
+      await openHistory(page);
+      await page.getByRole("button", { name: "Search History" }).click();
+      await page
+        .getByRole("searchbox", { name: "Search History" })
+        .fill("harbor");
+      const title = page.getByRole("heading", {
+        name: "Nothing in History matches “harbor”",
+      });
+      await expect(title).toBeVisible();
+      const insets = await page
+        .locator('[data-slot="empty"]')
+        .evaluate((note) => {
+          const box = note.getBoundingClientRect();
+          const style = getComputedStyle(note);
+          return [
+            box.left + Number.parseFloat(style.paddingLeft),
+            window.innerWidth -
+              (box.right - Number.parseFloat(style.paddingRight)),
+          ];
+        });
+      const titleBox = await boxOf(title);
+      const words = await boxOf(
+        page.getByText("History searches series and book titles."),
+      );
+
+      expect(insets).toEqual([EMPTY_INSET, EMPTY_INSET]);
+      await expect(title).toHaveCSS("line-height", "28px");
+      expect(words.y - (titleBox.y + titleBox.height)).toBe(EMPTY_TITLE_GAP);
+    });
+
+    test("ends the clear button 4px from the screen's edge", async ({
+      page,
+    }) => {
+      await openHistory(page);
+      await page.getByRole("button", { name: "Search History" }).click();
+      await page
+        .getByRole("searchbox", { name: "Search History" })
+        .fill("harbor");
+      const clear = await boxOf(page.getByRole("button", { name: "Clear" }));
+
+      expect(PHONE.width - (clear.x + clear.width)).toBe(CLEAR_END_INSET);
+    });
+
+    test("centres the no-match note between the bar and the navigation bar", async ({
+      page,
+    }) => {
+      await openHistory(page);
+      await page.getByRole("button", { name: "Search History" }).click();
+      await page
+        .getByRole("searchbox", { name: "Search History" })
+        .fill("harbor");
+      const bar = await boxOf(
+        page
+          .getByRole("searchbox", { name: "Search History" })
+          .locator("xpath=ancestor::div[2]"),
+      );
+      const navigation = await boxOf(
+        page.getByRole("navigation", { name: "Main" }),
+      );
+      const icon = await boxOf(
+        page.locator('[data-slot="empty"] [data-slot="empty-media"]'),
+      );
+      const words = await boxOf(
+        page.getByText("History searches series and book titles."),
+      );
+      const noteCentre = (icon.y + words.y + words.height) / 2;
+      const gapCentre = (bar.y + bar.height + navigation.y) / 2;
+
+      expect(Math.abs(noteCentre - gapCentre)).toBeLessThanOrEqual(1);
+    });
+  },
+);
+
+test.describe(
+  "History with Undo turned off on an Android phone",
+  { tag: "@native" },
+  () => {
+    test.use({
+      backend: {
+        ...DEFAULT_BACKEND,
+        readingHistory: () => ({ entries: [...BOOKS], next: null }),
+      },
+    });
+
+    test.beforeEach(async ({ page, platform }) => {
+      test.skip(platform !== "android", "Android's History notice");
+      await page.addInitScript(() => {
+        localStorage.setItem(
+          "omnileaf.undo",
+          JSON.stringify({
+            isOffered: false,
+            windowSeconds: 10,
+            holdsWhileHoveredOrFocused: true,
+          }),
+        );
+      });
+    });
+
+    test("says where Undo is turned off when an entry is removed", async ({
+      page,
+    }) => {
+      await openHistory(page);
+      await page.getByRole("button", { name: FIRST_MORE }).click();
+      await page.getByRole("menuitem", { name: "Remove from History" }).click();
+
+      await expect(page.getByText("Removed from History")).toBeVisible();
+      await expect(
+        page.getByText("Undo is off in Settings › Advanced."),
+      ).toBeVisible();
+    });
+
+    test("puts where Undo is turned off on its own line under Removed from History", async ({
+      page,
+    }) => {
+      await openHistory(page);
+      await page.getByRole("button", { name: FIRST_MORE }).click();
+      await page.getByRole("menuitem", { name: "Remove from History" }).click();
+      const title = page.getByText("Removed from History", { exact: true });
+      const body = page.getByText("Undo is off in Settings › Advanced.", {
+        exact: true,
+      });
+      await expect(body).toBeVisible();
+
+      await expect
+        .poll(async () => {
+          const [titleBox, bodyBox] = await Promise.all([
+            boxOf(title),
+            boxOf(body),
+          ]);
+          return [
+            Math.round(bodyBox.y - (titleBox.y + titleBox.height)),
+            Math.round(bodyBox.x - titleBox.x),
+          ];
+        })
+        .toEqual([0, 0]);
+    });
+  },
+);
+
+test.describe(
+  "History's More buttons on an Android phone",
+  { tag: "@native" },
+  () => {
+    test.use({
+      backend: {
+        ...DEFAULT_BACKEND,
+        readingHistory: () => ({
+          entries: [
+            entry(FIRST_BOOK, "2026-10-08T21:40:00.000Z", {
+              state: "page",
+              page: FIRST_BOOK_PAGE,
+              pageCount: FIRST_BOOK_PAGES,
+            }),
+            {
+              ...entry(SECOND_BOOK, "2026-10-08T18:00:00.000Z", {
+                state: "page",
+                page: 3,
+                pageCount: 24,
+              }),
+              bookTitle: "Volume 4",
+            },
+          ],
+          next: null,
+        }),
+      },
+    });
+
+    test.beforeEach(({ platform }) => {
+      test.skip(platform !== "android", "Android's History rows");
+    });
+
+    test("names each More by its series and book, so two books of one title in two series sound different", async ({
+      page,
+    }) => {
+      await openHistory(page);
+      const mores = page.getByRole("button", { name: /^More for / });
+      await expect(mores).toHaveCount(2);
+      const names = await mores.evaluateAll((buttons) =>
+        buttons.map((button) => button.getAttribute("aria-label")),
+      );
+
+      expect(names).toEqual([
+        `More for ${seriesTitle(FIRST_BOOK)}, Volume 4`,
+        `More for ${seriesTitle(SECOND_BOOK)}, Volume 4`,
+      ]);
+    });
+  },
+);

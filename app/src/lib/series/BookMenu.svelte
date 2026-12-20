@@ -31,6 +31,7 @@
 
   import { bookActions } from "./book-actions";
   import { bookSummary } from "./book-reading";
+  import { bookmarkToggleOf } from "./bookmark-toggle";
 
   const ICON_SIZE = 16;
 
@@ -179,7 +180,7 @@
         {m.series_mark_unread()}
       {/if}
     </DropdownMenuItem>
-    {#if onBookmark !== undefined && !book.isBookmarked}
+    {#if onBookmark !== undefined && bookmarkToggleOf([book]).isBookmarking}
       <DropdownMenuItem onSelect={onBookmark}>
         <Bookmark size={ICON_SIZE} aria-hidden="true" />
         {m.series_bookmark()}

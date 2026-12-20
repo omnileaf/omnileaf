@@ -4,7 +4,7 @@ import {
   DEFAULT_LIBRARY_VIEW,
   type LibraryDisplay,
 } from "../../src/lib/ipc/bindings.ts";
-import type { FakeBackend } from "./fake-backend.ts";
+import { CommandFailure, type FakeBackend } from "./fake-backend.ts";
 import {
   accessibilityViolations,
   boxOf,
@@ -15,6 +15,7 @@ import {
 import { sampleSeries, type WireSeries } from "./series-catalog.ts";
 
 const HELD_MS = 600;
+const LATE_RELEASE_MS = 1_500;
 const LIBRARY = sampleSeries(6).map((series, index) => ({
   ...series,
   bookCount: 3,
@@ -81,15 +82,19 @@ async function openLibrary(page: Page): Promise<void> {
   );
 }
 
-async function startSelecting(page: Page, index: number): Promise<void> {
+async function startSelecting(
+  page: Page,
+  index: number,
+  releaseAfterMs = 0,
+): Promise<void> {
   const link = cover(page, index).getByRole("link").first();
   if (test.info().project.use.hasTouch === true) {
     const touch = { pointerType: "touch", pointerId: 3, isPrimary: true };
     await link.dispatchEvent("pointerdown", touch);
-    await page.waitForTimeout(HELD_MS);
+    await page.waitForTimeout(HELD_MS + releaseAfterMs);
     const picked = choice(page, titleOf(index));
     await picked.dispatchEvent("pointerup", touch);
-    await picked.dispatchEvent("click");
+    await picked.dispatchEvent("click", { detail: 1 });
   } else {
     await link.click({ modifiers: ["ControlOrMeta"] });
   }
@@ -106,6 +111,47 @@ test("starts selecting a series with a long press, or Ctrl-click with a pointer"
   await expect(choice(page, titleOf(1))).toBeChecked();
   await expect(choice(page, titleOf(0))).not.toBeChecked();
   await expect(page).toHaveURL(/\/$/);
+});
+
+test("lets a keyboard toggle through after a long press whose release click never came", async ({
+  page,
+}) => {
+  test.skip(
+    test.info().project.use.hasTouch !== true,
+    "a touch's release click",
+  );
+  await openLibrary(page);
+  const touch = { pointerType: "touch", pointerId: 3, isPrimary: true };
+  await cover(page, 1)
+    .getByRole("link")
+    .first()
+    .dispatchEvent("pointerdown", touch);
+  await page.waitForTimeout(HELD_MS);
+  const picked = choice(page, titleOf(1));
+  await picked.dispatchEvent("pointercancel", touch);
+  await expect(picked).toBeChecked();
+
+  await picked.focus();
+  await page.keyboard.press("Space");
+
+  await expect(page.getByText("1 selected")).toHaveCount(0);
+});
+
+test("keeps a series selected when the finger lifts long after the long press", async ({
+  page,
+}) => {
+  test.skip(
+    test.info().project.use.hasTouch !== true,
+    "a touch's release click",
+  );
+  await openLibrary(page);
+
+  await startSelecting(page, 1, LATE_RELEASE_MS);
+
+  await expect(page.getByText("1 selected").first()).toBeVisible();
+  await expect(choice(page, titleOf(1))).toBeChecked();
+  await choice(page, titleOf(1)).click();
+  await expect(choice(page, titleOf(1))).not.toBeChecked();
 });
 
 test("adds and takes off series with a tap while selecting", async ({
@@ -165,6 +211,51 @@ test("marks the series selected read, ends selecting, and offers Undo", async ({
       ...booksOf(LIBRARY[1]?.id ?? ""),
       ...booksOf(LIBRARY[2]?.id ?? ""),
     ]);
+});
+
+test.describe("when marking read fails", () => {
+  test.use({
+    backend: {
+      ...DEFAULT_BACKEND,
+      librarySeries: () => ({ series: catalog, next: null }),
+      librarySeriesCount: () => catalog.length,
+      markSeriesRead: () => {
+        throw new CommandFailure({
+          code: "internal",
+          message: "the catalog couldn't be written",
+        });
+      },
+    } satisfies FakeBackend,
+  });
+
+  test("says so and keeps the series selected", async ({ page }) => {
+    await openLibrary(page);
+    await startSelecting(page, 1);
+    await choice(page, titleOf(2)).click();
+
+    await page.getByRole("button", { name: "Mark as read" }).click();
+
+    await expect(
+      page.getByText("Couldn’t mark the series as read"),
+    ).toBeVisible();
+    await expect(choice(page, titleOf(1))).toBeChecked();
+    await expect(choice(page, titleOf(2))).toBeChecked();
+  });
+
+  test("says so for one series marked from its menu, with nothing selected", async ({
+    page,
+  }) => {
+    test.skip(test.info().project.use.hasTouch === true, "a right-click");
+    await openLibrary(page);
+
+    await cover(page, 1).getByRole("link").first().click({ button: "right" });
+    await page.getByRole("menuitem", { name: "Mark as read" }).click();
+
+    await expect(
+      page.getByText("Couldn’t mark the series as read. Try again."),
+    ).toBeVisible();
+    await expect(seriesList(page).getByRole("checkbox")).toHaveCount(0);
+  });
 });
 
 test("ends selecting from its close button, and leaves every series as it was", async ({
@@ -253,10 +344,9 @@ test("selecting has no accessibility violations", async ({ page }) => {
 });
 
 test.describe("the selection header on a phone", { tag: "@native" }, () => {
-  const BAR_BUTTON = { ios: 44, android: 48 } as const;
-  const PLAIN_BUTTON = { android: 40 } as const;
+  const BAR_BUTTON = { ios: 44, android: 40 } as const;
 
-  test("ends selecting from the phone's own bar button and offers Select all as a plain button on Android", async ({
+  test("ends selecting from the phone's own bar button and offers Select all as an icon button on Android", async ({
     page,
     platform,
   }) => {
@@ -276,7 +366,10 @@ test.describe("the selection header on a phone", { tag: "@native" }, () => {
 
     expect(cancel.width).toBeCloseTo(BAR_BUTTON[platform], 0);
     expect(cancel.height).toBeCloseTo(BAR_BUTTON[platform], 0);
-    expect(selectAll.height).toBeCloseTo(PLAIN_BUTTON[platform], 0);
+    expect([selectAll.width, selectAll.height]).toEqual([
+      BAR_BUTTON[platform],
+      BAR_BUTTON[platform],
+    ]);
   });
 
   test("ends selecting with Done, beside Select all and the count, on an iPhone", async ({

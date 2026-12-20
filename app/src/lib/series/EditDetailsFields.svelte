@@ -27,16 +27,29 @@
   } from "./detail-edits.ts";
   import {
     backToFileTitle,
+    chipLabel,
     fileValuesWording,
-    personLabel,
-    removePersonLabel,
+    removeChipLabel,
+    removeFromRoleLabel,
     useFileLabel,
   } from "./detail-wording.ts";
+  import {
+    type PersonChip,
+    personChips,
+    withoutChip,
+    withPersonAdded,
+  } from "./person-chips.ts";
   import AddDetailChip from "./AddDetailChip.svelte";
+  import AddPersonDialog from "./AddPersonDialog.svelte";
+  import type { RoleWord } from "./creator-role.ts";
+  import { focusAfterRemoval } from "./chip-removal.ts";
+  import AndroidDetailUndo from "./AndroidDetailUndo.svelte";
   import AdultMarkCheckbox from "./AdultMarkCheckbox.svelte";
   import {
     ANDROID_CHIP_CROSS_SIZE,
+    ANDROID_CHIP_REMOVE,
     ANDROID_DETAIL_CHIP,
+    ANDROID_INPUT_CHIP,
     DETAIL_CHIP,
     GROUPED_DETAIL_CHIP,
     MACOS_CHIP_CROSS,
@@ -75,8 +88,11 @@
   const CHIPS = "flex flex-wrap items-center gap-sm";
   const FROM_FILE = "text-label text-foreground/80";
   const GROUPED_FIELD_BOX = "border-0 bg-transparent p-none";
-  const ANDROID_FROM_FILE =
-    "px-lg pbs-xs text-native-group-footer/native-group-footer tracking-native-group-footer text-muted";
+  const ANDROID_NOTE =
+    "text-native-group-footer/native-group-footer tracking-native-group-footer text-muted";
+  const ANDROID_FROM_FILE = `px-lg pbs-xs ${ANDROID_NOTE}`;
+  const ANDROID_TEXT_FIELD = "flex flex-col";
+  const ANDROID_FIELD_TRAIL = "absolute -mbs-px -me-px inset-bs-sm inset-e-xs";
 
   let {
     details,
@@ -121,6 +137,8 @@
           ? GROUPED_FIELD
           : FIELD,
   );
+  const textFieldClass = $derived(isAndroid ? ANDROID_TEXT_FIELD : fieldClass);
+  const listFromFileClass = $derived(isAndroid ? ANDROID_NOTE : fromFileClass);
   const fieldCardClass = $derived(isSheet ? SHEET_FIELD_CARD : undefined);
   const listCardClass = $derived(isSheet ? SHEET_LIST_CARD : undefined);
   const switchCardClass = $derived(isSheet ? SHEET_SWITCH_CARD : undefined);
@@ -131,11 +149,13 @@
     isSheet ? SHEET_SUMMARY_TEXT : isGrouped && GROUPED_FIELD_BOX,
   );
   const sectionClass = $derived(
-    isGrouped || isAndroid
+    isGrouped
       ? "flex flex-col gap-xl"
-      : isMacos
-        ? "flex flex-col gap-md"
-        : "flex flex-col divide-y divide-border overflow-hidden rounded-card border border-border bg-card px-lg py-xs",
+      : isAndroid
+        ? "flex flex-col gap-lg"
+        : isMacos
+          ? "flex flex-col gap-md"
+          : "flex flex-col divide-y divide-border overflow-hidden rounded-card border border-border bg-card px-lg py-xs",
   );
   const chipExtras = $derived(
     cn(
@@ -159,8 +179,10 @@
   const crossClass = $derived(
     isSheet ? SHEET_CHIP_CROSS : isMacos ? MACOS_CHIP_CROSS : undefined,
   );
+  const removesByCross = $derived(isAndroid);
   const adultMark: Snippet = markAdult;
   const cross: Snippet = crossIcon;
+  const removable: Snippet<[string, string, () => void]> = removableChip;
   const titleField: Snippet = titleArea;
   const summaryField: Snippet = summaryArea;
   const isAdultLocked = $derived(details.isRatedAdult && countsAgeRatings);
@@ -178,7 +200,12 @@
     setAdult(!draft.isMarkedAdult);
   };
   const adder: Snippet<[string, (name: string) => void]> = addDetail;
+  const personAdder: Snippet = addPersonChip;
+  let isAddingPerson = $state(false);
+  let addPersonButton = $state<HTMLElement>();
   let isShowingEveryone = $state(false);
+  let peopleChips = $state<HTMLElement>();
+  let tagChips = $state<HTMLElement>();
 
   const edited = $derived({
     title: isEdited("title", details, draft),
@@ -186,10 +213,13 @@
     tags: isEdited("tags", details, draft),
     summary: isEdited("summary", details, draft),
   });
-  const peopleShown = $derived(
-    isShowingEveryone || draft.people.length <= PEOPLE_SHOWN_FIRST
-      ? draft.people
-      : draft.people.slice(0, PEOPLE_SHOWN_FIRST),
+  const isShowingFirstPeople = $derived(
+    !isShowingEveryone && draft.people.length > PEOPLE_SHOWN_FIRST,
+  );
+  const chipsShown = $derived(
+    personChips(draft.people).filter(
+      ({ at }) => !isShowingFirstPeople || at < PEOPLE_SHOWN_FIRST,
+    ),
   );
 
   function listedFromFile(
@@ -208,7 +238,10 @@
       : edited.title
         ? m.edit_details_from_file_quoted({ value: details.title.fromFile })
         : m.edit_details_file_title(),
-    people: listedFromFile("people", details.people.fromFile.map(personLabel)),
+    people: listedFromFile(
+      "people",
+      personChips(details.people.fromFile).map(chipLabel),
+    ),
     tags: listedFromFile("tags", details.tags.fromFile),
     summary:
       isLeftEmpty("summary", draft) && details.summary.fromFile !== null
@@ -233,15 +266,18 @@
     });
   }
 
-  function removePerson(at: number): void {
-    onDraft({
-      ...draft,
-      people: draft.people.filter((_, index) => index !== at),
-    });
+  function removeChip(chip: PersonChip, shownAt: number): void {
+    onDraft({ ...draft, people: withoutChip(draft.people, chip) });
+    if (removesByCross) {
+      void focusAfterRemoval(peopleChips, shownAt);
+    }
   }
 
-  function addPerson(name: string): void {
-    onDraft({ ...draft, people: [...draft.people, { name, role: null }] });
+  function addPerson(name: string, word: RoleWord): void {
+    const people = withPersonAdded(draft.people, name, word);
+    if (people !== draft.people) {
+      onDraft({ ...draft, people });
+    }
   }
 
   function addTag(tag: string): void {
@@ -250,8 +286,11 @@
     }
   }
 
-  function removeTag(tag: string): void {
+  function removeTag(tag: string, at: number): void {
     onDraft({ ...draft, tags: draft.tags.filter((kept) => kept !== tag) });
+    if (removesByCross) {
+      void focusAfterRemoval(tagChips, at);
+    }
   }
 </script>
 
@@ -260,6 +299,37 @@
     <Icon name="x" size={crossSize} />
   {:else}
     <X size={crossSize} class={crossClass} aria-hidden="true" />
+  {/if}
+{/snippet}
+
+{#snippet removableChip(
+  words: string,
+  removeLabel: string,
+  onRemove: () => void,
+)}
+  {#if removesByCross}
+    <span class={ANDROID_INPUT_CHIP}>
+      {words}
+      <button
+        type="button"
+        data-chip-remove
+        aria-label={removeLabel}
+        class={ANDROID_CHIP_REMOVE}
+        onclick={onRemove}
+      >
+        {@render cross()}
+      </button>
+    </span>
+  {:else}
+    <button
+      type="button"
+      aria-label={removeLabel}
+      class={cn(DETAIL_CHIP, "pe-sm", chipExtras)}
+      onclick={onRemove}
+    >
+      {words}
+      {@render cross()}
+    </button>
   {/if}
 {/snippet}
 
@@ -281,6 +351,7 @@
           : "text-body min-block-title-field touch:min-block-touch-target"),
       titleTextClass,
       isAndroid && OUTLINED_FIELD_MULTILINE_CONTROL,
+      isAndroid && edited.title && "pe-android-field-trail",
     ]}
   />
 {/snippet}
@@ -301,12 +372,50 @@
       !isSheet && (isMacos ? MACOS_TALL_FIELD : "text-body"),
       summaryTextClass,
       isAndroid && OUTLINED_FIELD_MULTILINE_CONTROL,
+      isAndroid && "py-lg min-block-android-summary-field",
+      isAndroid && edited.summary && "pe-android-field-trail",
     ]}
   />
 {/snippet}
 
+{#snippet undoInField(field: EditableField)}
+  {#if edited[field]}
+    <span class={ANDROID_FIELD_TRAIL}>
+      <AndroidDetailUndo
+        label={useFileLabel(field)}
+        onUndo={() => {
+          useFile(field);
+        }}
+      />
+    </span>
+  {/if}
+{/snippet}
+
+{#snippet titleUndo()}
+  {@render undoInField("title")}
+{/snippet}
+
+{#snippet summaryUndo()}
+  {@render undoInField("summary")}
+{/snippet}
+
 {#snippet addDetail(label: string, onAdd: (name: string) => void)}
   <AddDetailChip {isGrouped} {isAndroid} {isMacos} {isSheet} {label} {onAdd} />
+{/snippet}
+
+{#snippet addPersonChip()}
+  <AddDetailChip
+    bind:ref={addPersonButton}
+    {isGrouped}
+    {isAndroid}
+    {isMacos}
+    {isSheet}
+    label={m.edit_details_add_person()}
+    onAdd={() => undefined}
+    onPress={() => {
+      isAddingPerson = true;
+    }}
+  />
 {/snippet}
 
 {#snippet markAdult()}
@@ -325,13 +434,13 @@
       description={adultNote}
       isOn={draft.isMarkedAdult}
       onToggle={toggleAdult}
-      class="-mx-lg -mbe-xs inline-auto"
+      class={isAndroid ? "-mx-lg inline-auto" : "-mx-lg -mbe-xs inline-auto"}
     />
   {/if}
 {/snippet}
 
 <section class={sectionClass}>
-  <div class={fieldClass}>
+  <div class={textFieldClass}>
     <DetailFieldHead
       label={m.edit_details_title()}
       labelFor="{id}-title"
@@ -345,7 +454,12 @@
       }}
     />
     {#if isAndroid}
-      <OutlinedField label={m.edit_details_title()} labelFor="{id}-title">
+      <OutlinedField
+        label={m.edit_details_title()}
+        labelFor="{id}-title"
+        isEmpty={draft.title === ""}
+        trailing={titleUndo}
+      >
         {@render titleField()}
       </OutlinedField>
     {:else}
@@ -369,22 +483,25 @@
       }}
     />
     <DetailBox {isGrouped} cardClass={listCardClass}>
-      {#if !isSheet || peopleShown.length > 0}
-        <div role="group" aria-labelledby="{id}-people" class={chipsClass}>
-          {#each peopleShown as person, index (`${String(index)}·${person.name}`)}
-            <button
-              type="button"
-              aria-label={removePersonLabel(person)}
-              class={cn(DETAIL_CHIP, "pe-sm", chipExtras)}
-              onclick={() => {
-                removePerson(index);
-              }}
-            >
-              {personLabel(person)}
-              {@render cross()}
-            </button>
+      {#if !isSheet || chipsShown.length > 0}
+        <div
+          bind:this={peopleChips}
+          role="group"
+          aria-labelledby="{id}-people"
+          class={chipsClass}
+        >
+          {#each chipsShown as chip, index (`${String(chip.at)}·${chip.name}·${chip.word ?? ""}`)}
+            {@render removable(
+              chipLabel(chip),
+              removesByCross
+                ? removeFromRoleLabel(chip)
+                : removeChipLabel(chip),
+              () => {
+                removeChip(chip, index);
+              },
+            )}
           {/each}
-          {#if peopleShown.length < draft.people.length}
+          {#if isShowingFirstPeople}
             <button
               type="button"
               class={cn(DETAIL_CHIP, "pe-md", chipExtras)}
@@ -396,17 +513,25 @@
             </button>
           {/if}
           {#if !isSheet}
-            {@render adder(m.edit_details_add_person(), addPerson)}
+            {@render personAdder()}
           {/if}
         </div>
       {/if}
       {#if isSheet}
-        {@render adder(m.edit_details_add_person(), addPerson)}
+        {@render personAdder()}
       {/if}
     </DetailBox>
     {#if fromFile.people !== undefined}
-      <p class={fromFileClass}>{fromFile.people}</p>
+      <p class={listFromFileClass}>{fromFile.people}</p>
     {/if}
+    <AddPersonDialog
+      isOpen={isAddingPerson}
+      returnFocusTo={() => addPersonButton}
+      onAdd={addPerson}
+      onClose={() => {
+        isAddingPerson = false;
+      }}
+    />
   </div>
   <div class={fieldClass}>
     <DetailFieldHead
@@ -423,19 +548,20 @@
     />
     <DetailBox {isGrouped} cardClass={listCardClass}>
       {#if !isSheet || draft.tags.length > 0}
-        <div role="group" aria-labelledby="{id}-tags" class={chipsClass}>
-          {#each draft.tags as tag (tag)}
-            <button
-              type="button"
-              aria-label={m.edit_details_remove_named({ name: tag })}
-              class={cn(DETAIL_CHIP, "pe-sm", chipExtras)}
-              onclick={() => {
-                removeTag(tag);
-              }}
-            >
-              {tag}
-              {@render cross()}
-            </button>
+        <div
+          bind:this={tagChips}
+          role="group"
+          aria-labelledby="{id}-tags"
+          class={chipsClass}
+        >
+          {#each draft.tags as tag, index (tag)}
+            {@render removable(
+              tag,
+              m.edit_details_remove_named({ name: tag }),
+              () => {
+                removeTag(tag, index);
+              },
+            )}
           {/each}
           {#if !isSheet}
             {@render adder(m.edit_details_add_tag(), addTag)}
@@ -447,10 +573,10 @@
       {/if}
     </DetailBox>
     {#if fromFile.tags !== undefined}
-      <p class={fromFileClass}>{fromFile.tags}</p>
+      <p class={listFromFileClass}>{fromFile.tags}</p>
     {/if}
   </div>
-  <div class={fieldClass}>
+  <div class={textFieldClass}>
     <DetailFieldHead
       label={m.edit_details_summary()}
       labelFor="{id}-summary"
@@ -465,7 +591,13 @@
       }}
     />
     {#if isAndroid}
-      <OutlinedField label={m.edit_details_summary()} labelFor="{id}-summary">
+      <OutlinedField
+        label={m.edit_details_summary()}
+        labelFor="{id}-summary"
+        isEmpty={draft.summary === ""}
+        restsAtTop
+        trailing={summaryUndo}
+      >
         {@render summaryField()}
       </OutlinedField>
     {:else}

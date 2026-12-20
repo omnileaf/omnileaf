@@ -31,7 +31,7 @@ function kinds(page: Page) {
 
 async function sortLastFirst(page: Page): Promise<void> {
   await page.getByRole("button", { name: "Sort: In order" }).click();
-  await page.getByRole("menuitemradio", { name: "Last first" }).click();
+  await page.getByRole("menuitemradio", { name: "Newest first" }).click();
 }
 
 function volumeItems(page: Page) {
@@ -233,7 +233,7 @@ test.describe("a series whose last volume is a decimal", () => {
     ]);
     await expect(
       page.getByText(
-        "Volumes 2, 4, and 7–9 aren’t in the folder. The gaps keep the others in place.",
+        "Volumes 2, 4 and 7–9 aren’t in the folder. The gaps keep the others in place.",
       ),
     ).toBeVisible();
   });
@@ -328,6 +328,7 @@ test.describe("a series of volumes only", () => {
 test.describe("moving from one series to another like it", () => {
   const OTHER_SERIES = {
     id: "0190a3e4-0000-8000-8000-0000000000b2",
+    localNumber: 2,
     title: "Sample Series 12",
   };
   const shelf = new SectionShelf(volumes(1, 2, 3));

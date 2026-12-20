@@ -233,9 +233,11 @@ const ICON_ACTIONS: readonly IconAction[] = [
     backend: DEFAULT_BACKEND,
     reach: async (page) => {
       await page.goto("/search");
-      await page
-        .getByRole("main")
-        .getByRole("combobox", { name: "Search your library" })
+      const main = page.getByRole("main");
+      const name = "Search your library";
+      await main
+        .getByRole("combobox", { name })
+        .or(main.getByRole("searchbox", { name }))
         .pressSequentially("unread market");
       return page.getByRole("button", { name: "Remove the Unread filter" });
     },
@@ -332,9 +334,9 @@ const ICON_ACTIONS: readonly IconAction[] = [
       await page.goto("/");
       return page
         .getByRole("alertdialog")
-        .getByRole("button", { name: "Don't send" });
+        .getByRole("button", { name: "Don’t send" });
     },
-    label: "Don't send",
+    label: "Don’t send",
     isShownOn: isPhoneScreen,
   },
   {
@@ -376,7 +378,7 @@ async function liftFingerFrom(action: Locator): Promise<void> {
     pointerType: "touch",
     isPrimary: true,
   });
-  await action.dispatchEvent("click");
+  await action.dispatchEvent("click", { detail: 1 });
 }
 
 for (const { screen, backend, reach, label, isShownOn } of ICON_ACTIONS) {

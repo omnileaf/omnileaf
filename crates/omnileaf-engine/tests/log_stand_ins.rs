@@ -1,31 +1,28 @@
-#![expect(
-    clippy::unwrap_used,
-    reason = "each test opens its own library in a scratch folder, so a failed set-up should stop the test"
-)]
-
 #[expect(
     dead_code,
     reason = "these tests need scratch folders but none of the files support can put in them"
 )]
 mod support;
 
-use omnileaf_engine::{Library, LogStandIns, SeriesId};
+use omnileaf_engine::{Library, LogStandIns};
 use omnileaf_testkit::{SAMPLE_LIBRARY_NAME, write_sample_library};
 use proptest::prelude::*;
 use support::{FixedClock, ScratchFolder};
 
-const SERIES_ID: &str = "0190a3e4-0000-8000-8000-000000000042";
-const SERIES_STAND_IN: &str = "Series 68";
-const FOLDER_STAND_IN: &str = "Folder 731";
+const SERIES_NUMBER: u32 = 7;
+const SERIES_STAND_IN: &str = "Series 07";
+const FOLDER_NUMBER: u32 = 3;
+const FOLDER_STAND_IN: &str = "Folder 03";
 
-fn series(title: &str) -> (SeriesId, String) {
-    (
-        SeriesId::try_from(SERIES_ID.to_owned()).unwrap(),
-        title.to_owned(),
-    )
+fn series(title: &str) -> (u32, String) {
+    (SERIES_NUMBER, title.to_owned())
 }
 
-fn no_folders() -> Vec<String> {
+fn folder(name: &str) -> (u32, String) {
+    (FOLDER_NUMBER, name.to_owned())
+}
+
+fn no_folders() -> Vec<(u32, String)> {
     Vec::new()
 }
 
@@ -43,7 +40,7 @@ fn names_a_series_by_the_stand_in_screenshot_mode_gives_it() {
 
 #[test]
 fn names_a_folder_by_the_stand_in_screenshot_mode_gives_it() {
-    let stand_ins = LogStandIns::new([], ["Comics".to_owned()]);
+    let stand_ins = LogStandIns::new([], [folder("Comics")]);
 
     let cleaned = stand_ins.clean("WARN watch: Comics went missing");
 
@@ -55,13 +52,13 @@ fn names_a_folder_by_the_stand_in_screenshot_mode_gives_it() {
 
 #[test]
 fn replaces_the_longest_name_that_fits() {
-    let stand_ins = LogStandIns::new([series("Saga Deluxe")], ["Saga".to_owned()]);
+    let stand_ins = LogStandIns::new([series("Saga Deluxe")], [folder("Saga")]);
 
     let cleaned = stand_ins.clean("INFO scan: Saga Deluxe holds Saga");
 
     assert_eq!(
         cleaned,
-        format!("INFO scan: {SERIES_STAND_IN} holds Folder 955")
+        format!("INFO scan: {SERIES_STAND_IN} holds {FOLDER_STAND_IN}")
     );
 }
 
@@ -93,7 +90,7 @@ async fn names_the_library_s_series_and_folders_by_their_stand_ins() {
         .await
         .unwrap();
     library
-        .add_folder(comics.path().join(SAMPLE_LIBRARY_NAME), |_| {})
+        .add_folder(comics.path().join(SAMPLE_LIBRARY_NAME))
         .await
         .unwrap();
 
@@ -127,7 +124,7 @@ proptest! {
         folder in name(),
         shapes in (0usize..4, 0usize..4),
     ) {
-        let stand_ins = LogStandIns::new([series(&title)], [folder.clone()]);
+        let stand_ins = LogStandIns::new([series(&title)], [(FOLDER_NUMBER, folder.clone())]);
         let line = format!("{} {}", line_around(&title, shapes.0), line_around(&folder, shapes.1));
 
         let cleaned = stand_ins.clean(&line);

@@ -1,0 +1,323 @@
+import type { Locator, Page } from "@playwright/test";
+
+import { ANIMATIONS_PREFERENCE_KEY } from "../../src/lib/appearance/animations-preference.ts";
+import { sampleSeriesId } from "../../src/lib/sample-library/sample-library.ts";
+import { BackSwipes, moved, started } from "./back-swipe.ts";
+import type { FakeChannel } from "./fake-backend.ts";
+import { expect, MEDIUM_MIN_WIDTH, test, viewportOf } from "./fixtures.ts";
+import { holdScriptedAnimations } from "./held-animations.ts";
+import { sampleLibraryOn } from "./screens.ts";
+
+const LIBRARY = "/";
+const SERIES = `/series/${sampleSeriesId(4)}`;
+const SETTINGS = "/settings";
+const PRIVACY = "/settings/privacy";
+const SPATIAL_MS = 450;
+const FAST_EFFECTS_MS = 150;
+const FADE_REDUCED_MS = 150;
+const SPRING = /^linear\(/;
+const TABLET = { width: 820, height: 1180 };
+
+interface Played {
+  readonly duration: number;
+  readonly easing: string;
+  readonly frames: readonly Readonly<Record<string, string>>[];
+}
+
+const backSwipes = new BackSwipes();
+let systemReducedMotions: FakeChannel<boolean> | undefined;
+
+test.use({
+  platform: "android",
+  backend: {
+    ...sampleLibraryOn("android"),
+    watchBackSwipes: backSwipes.watch,
+    watchSystemReducedMotion: (channel) => {
+      systemReducedMotions = channel;
+      return null;
+    },
+  },
+});
+
+test.beforeEach(async ({ page }) => {
+  backSwipes.forget();
+  systemReducedMotions = undefined;
+  await holdScriptedAnimations(page);
+});
+
+function main(page: Page): Locator {
+  return page.getByRole("main");
+}
+
+function outgoing(page: Page): Locator {
+  return page.locator("[data-outgoing-screen]");
+}
+
+function played(locator: Locator): Promise<Played[]> {
+  return locator.evaluate((element) =>
+    element
+      .getAnimations()
+      .filter((animation) => animation.constructor === Animation)
+      .map((animation) => {
+        const effect = animation.effect;
+        if (!(effect instanceof KeyframeEffect)) {
+          throw new Error("a scripted animation without keyframes");
+        }
+        const timing = effect.getTiming();
+        return {
+          duration: Number(timing.duration),
+          easing: timing.easing ?? "",
+          frames: effect
+            .getKeyframes()
+            .map((frame) =>
+              Object.fromEntries(
+                ["translate", "opacity"].flatMap((property) =>
+                  property in frame
+                    ? [[property, String(frame[property])]]
+                    : [],
+                ),
+              ),
+            ),
+        };
+      }),
+  );
+}
+
+async function showScreen(page: Page, path: string): Promise<void> {
+  await page.goto(path);
+  await expect(
+    main(page).getByRole("heading", { level: 1 }).first(),
+  ).toBeAttached();
+}
+
+async function openInApp(page: Page, path: string): Promise<void> {
+  await page.evaluate((href) => {
+    const link = document.createElement("a");
+    link.href = href;
+    document.body.append(link);
+    link.click();
+    link.remove();
+  }, path);
+  await expect(page).toHaveURL(path);
+}
+
+async function reportSystemReducedMotion(isReduced: boolean): Promise<void> {
+  await expect.poll(() => systemReducedMotions).toBeDefined();
+  await systemReducedMotions?.send(isReduced);
+}
+
+async function expectStill(page: Page): Promise<void> {
+  expect(await played(main(page))).toEqual([]);
+  await expect(outgoing(page)).toHaveCount(0);
+}
+
+test.describe("on an Android phone", () => {
+  test.beforeEach(({ page }) => {
+    test.skip(
+      viewportOf(page).width >= MEDIUM_MIN_WIDTH,
+      "only a phone slides its screens",
+    );
+  });
+
+  test("slides a series in from the right and fades it in on the spatial spring", async ({
+    page,
+  }) => {
+    await showScreen(page, LIBRARY);
+
+    await openInApp(page, SERIES);
+
+    const [arriving] = await played(main(page));
+    expect(arriving?.duration).toBe(SPATIAL_MS);
+    expect(arriving?.easing).toMatch(SPRING);
+    expect(arriving?.frames).toEqual([
+      { translate: "30px", opacity: "0" },
+      { translate: "0px", opacity: "1" },
+    ]);
+  });
+
+  test("slides the Library out to the left and fades it out on fast effects", async ({
+    page,
+  }) => {
+    await showScreen(page, LIBRARY);
+
+    await openInApp(page, SERIES);
+
+    await expect(outgoing(page)).toContainText("Sample Series");
+    const leaving = await played(outgoing(page));
+    expect(
+      leaving.map(({ duration, frames }) => ({ duration, frames })),
+    ).toEqual([
+      {
+        duration: FAST_EFFECTS_MS,
+        frames: [{ opacity: "1" }, { opacity: "0" }],
+      },
+      {
+        duration: SPATIAL_MS,
+        frames: [{ translate: "0px" }, { translate: "-30px" }],
+      },
+    ]);
+    expect(leaving.map(({ easing }) => easing)).toEqual([
+      expect.stringMatching(SPRING),
+      expect.stringMatching(SPRING),
+    ]);
+  });
+
+  test("brings the Library back from the left as the series leaves to the right", async ({
+    page,
+  }) => {
+    await showScreen(page, LIBRARY);
+    await openInApp(page, SERIES);
+
+    await page.goBack();
+    await expect(page).toHaveURL(LIBRARY);
+
+    const [arriving] = await played(main(page));
+    expect(arriving?.frames).toEqual([
+      { translate: "-30px", opacity: "0" },
+      { translate: "0px", opacity: "1" },
+    ]);
+    const leaving = await played(outgoing(page));
+    expect(leaving.at(-1)?.frames).toEqual([
+      { translate: "0px" },
+      { translate: "30px" },
+    ]);
+  });
+
+  test("brings the Library back the same way after Android's Back key, which starts a back that never moves", async ({
+    page,
+  }) => {
+    await showScreen(page, LIBRARY);
+    await openInApp(page, SERIES);
+    await backSwipes.send(started());
+
+    await page.goBack();
+    await expect(page).toHaveURL(LIBRARY);
+
+    const [arriving] = await played(main(page));
+    expect(arriving?.frames).toEqual([
+      { translate: "-30px", opacity: "0" },
+      { translate: "0px", opacity: "1" },
+    ]);
+    const leaving = await played(outgoing(page));
+    expect(leaving.at(-1)?.frames).toEqual([
+      { translate: "0px" },
+      { translate: "30px" },
+    ]);
+  });
+
+  test("slides a settings page in from Settings", async ({ page }) => {
+    await showScreen(page, SETTINGS);
+
+    await openInApp(page, PRIVACY);
+
+    const [arriving] = await played(main(page));
+    expect(arriving?.frames[0]).toEqual({ translate: "30px", opacity: "0" });
+  });
+
+  test("only cross-fades the two screens under reduced motion", async ({
+    page,
+  }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await showScreen(page, LIBRARY);
+
+    await openInApp(page, SERIES);
+
+    const [arriving] = await played(main(page));
+    expect([arriving?.duration, arriving?.frames]).toEqual([
+      FADE_REDUCED_MS,
+      [{ opacity: "0" }, { opacity: "1" }],
+    ]);
+    const leaving = await played(outgoing(page));
+    expect(
+      leaving.map(({ duration, frames }) => ({ duration, frames })),
+    ).toEqual([
+      {
+        duration: FADE_REDUCED_MS,
+        frames: [{ opacity: "1" }, { opacity: "0" }],
+      },
+    ]);
+  });
+
+  test("keeps both screens still once the phone removes animations", async ({
+    page,
+  }) => {
+    await showScreen(page, LIBRARY);
+    await reportSystemReducedMotion(true);
+
+    await openInApp(page, SERIES);
+
+    await expectStill(page);
+  });
+
+  test("keeps both screens still with Navigation animations off", async ({
+    page,
+  }) => {
+    await page.addInitScript((key) => {
+      localStorage.setItem(key, "navigation");
+    }, ANIMATIONS_PREFERENCE_KEY);
+    await showScreen(page, LIBRARY);
+
+    await openInApp(page, SERIES);
+
+    await expectStill(page);
+  });
+
+  test("lets a tap while the series arrives act on the series", async ({
+    page,
+  }) => {
+    await showScreen(page, LIBRARY);
+    await openInApp(page, SERIES);
+    expect(await played(main(page))).toHaveLength(1);
+
+    await main(page).locator("a[data-back-link]").click();
+
+    await expect(page).toHaveURL(LIBRARY);
+  });
+
+  test("leaves switching tabs as it was", async ({ page }) => {
+    await showScreen(page, LIBRARY);
+
+    await page
+      .getByRole("navigation", { name: "Main" })
+      .getByRole("link", { name: "Browse" })
+      .click();
+    await expect(page).toHaveURL("/browse");
+
+    await expectStill(page);
+  });
+
+  test("leaves going back with the back gesture to the gesture's own settle", async ({
+    page,
+  }) => {
+    await showScreen(page, SETTINGS);
+    await openInApp(page, PRIVACY);
+    await backSwipes.send(started());
+    await backSwipes.send(moved(1));
+
+    await page.goBack();
+    await expect(page).toHaveURL(SETTINGS);
+
+    await expectStill(page);
+  });
+});
+
+test("keeps a tablet's screens still", async ({ page }) => {
+  await page.setViewportSize(TABLET);
+  await showScreen(page, LIBRARY);
+
+  await openInApp(page, SERIES);
+
+  await expectStill(page);
+});
+
+test.describe("on an iPhone", () => {
+  test.use({ platform: "ios", backend: sampleLibraryOn("ios") });
+
+  test("keeps the screens as they were", async ({ page }) => {
+    await showScreen(page, LIBRARY);
+
+    await openInApp(page, SERIES);
+
+    await expectStill(page);
+  });
+});

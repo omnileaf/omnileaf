@@ -8,6 +8,7 @@ import {
   testOnlyInItsWebview,
 } from "./fixtures.ts";
 import { sampleSeries } from "./series-catalog.ts";
+import { foundByTitle } from "./found-series.ts";
 
 const FOUND = sampleSeries(3);
 const SECOND = FOUND[1];
@@ -28,7 +29,7 @@ for (const platform of ["windows", "linux"] as const) {
       viewport: { width: 1280, height: 800 },
       backend: {
         ...DEFAULT_BACKEND,
-        librarySearch: () => ({ series: FOUND, next: null }),
+        librarySearch: () => ({ series: foundByTitle(FOUND), next: null }),
         librarySearchCount: () => FOUND.length,
       },
     });

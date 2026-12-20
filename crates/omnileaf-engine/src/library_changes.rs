@@ -1,6 +1,6 @@
 use std::time::Duration;
 
-use omnileaf_db::store::{Changed, Key};
+use omnileaf_db::store::{Changed, Key, SeriesEditKey};
 use tokio::sync::broadcast::{
     self,
     error::{RecvError, TryRecvError},
@@ -55,6 +55,20 @@ impl LibraryChanges {
     }
 }
 
+#[must_use]
+pub fn changes_folder_count_visibility(changed: &Changed) -> bool {
+    match changed {
+        Changed::Registers { keys, .. } => keys.iter().any(|key| {
+            matches!(
+                key,
+                Key::SeriesEdit(SeriesEditKey::Adult(_)) | Key::Removal(_)
+            )
+        }),
+        Changed::TitleOrder => false,
+        Changed::Replaced => true,
+    }
+}
+
 fn heard_catalog(written: &Result<CatalogWritten, RecvError>) -> Heard {
     match written {
         Ok(CatalogWritten) | Err(RecvError::Lagged(_)) => Heard::Change,
@@ -66,6 +80,7 @@ fn heard_synced(changed: &Result<Changed, RecvError>) -> Heard {
     match changed {
         Ok(
             Changed::TitleOrder
+            | Changed::Replaced
             | Changed::Registers {
                 recounted: true, ..
             },
@@ -95,6 +110,25 @@ mod tests {
     use tokio::time::timeout;
 
     use super::*;
+
+    #[test]
+    fn shows_folder_counts_again_and_wakes_the_library_when_a_restore_replaces_everything() {
+        assert!(changes_folder_count_visibility(&Changed::Replaced));
+        assert!(matches!(
+            heard_synced(&Ok(Changed::Replaced)),
+            Heard::Change
+        ));
+    }
+
+    #[test]
+    fn leaves_folder_counts_alone_when_reading_changes_recount_projections() {
+        let recount = Changed::Registers {
+            keys: BTreeSet::new(),
+            recounted: true,
+        };
+
+        assert!(!changes_folder_count_visibility(&recount));
+    }
 
     #[tokio::test(start_paused = true)]
     async fn wakes_the_library_when_a_removal_arrives_from_another_device() {

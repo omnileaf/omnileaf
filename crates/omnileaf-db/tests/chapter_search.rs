@@ -15,11 +15,12 @@ use std::{ops::Range, path::PathBuf};
 use omnileaf_db::{
     Error,
     catalog::{
-        AgeRating, BookDetails, BookFile, BookListing, CHAPTER_CANDIDATES_PER_CALL, ChapterHit,
-        ChapterTitleSource, Cursor, Inclusion, NewRoot, NewSeries, PageRequest, PageSize, RootId,
-        RootKind, RootLocator, ScannedBook, SearchText, SeriesFilter, SeriesFormat, SeriesSearch,
-        add_root, add_series, mark_root_unavailable, record_scanned_books, search_chapters,
-        search_chapters_count, search_page, series_books,
+        AgeRating, BookDetails, BookFile, BookListing, BookNumber, CHAPTER_CANDIDATES_PER_CALL,
+        ChapterHit, ChapterTitleSource, Cursor, Inclusion, NewRoot, NewSeries, NumberRange,
+        Numbering, PageRequest, PageSize, RootId, RootKind, RootLocator, ScannedBook, SearchText,
+        SeriesFilter, SeriesFormat, SeriesSearch, Sourced, ValueSource, add_root, add_series,
+        mark_root_unavailable, record_scanned_books, search_chapters, search_chapters_count,
+        search_page, series_books,
     },
     store::{SeriesEdits, Store},
 };
@@ -48,6 +49,7 @@ struct Chapter<'a> {
     tags: Vec<String>,
     age_rating: Option<AgeRating>,
     is_manga: Option<bool>,
+    numbering: Option<Numbering>,
 }
 
 impl<'a> Chapter<'a> {
@@ -60,6 +62,24 @@ impl<'a> Chapter<'a> {
             tags: Vec::new(),
             age_rating: None,
             is_manga: None,
+            numbering: None,
+        }
+    }
+
+    fn in_volume(self, volume: u32) -> Self {
+        let thousandths = |number: u32| BookNumber::from_thousandths(number * 1000);
+        Self {
+            numbering: Some(Numbering::Chapter {
+                number: Some(Sourced {
+                    value: NumberRange::single(thousandths(self.number)),
+                    source: ValueSource::FileName,
+                }),
+                volume: Some(Sourced {
+                    value: thousandths(volume),
+                    source: ValueSource::FolderName,
+                }),
+            }),
+            ..self
         }
     }
 
@@ -361,7 +381,7 @@ fn scanned_book(root: RootId, chapter: &Chapter<'_>) -> ScannedBook {
             size_bytes: 100,
             modified_at_ms: ADDED_AT_MS,
         },
-        numbering: None,
+        numbering: chapter.numbering,
         name_language: None,
     }
 }
@@ -412,6 +432,37 @@ async fn finds_a_book_by_its_file_name_and_says_so() {
     assert_eq!(
         found,
         [hit(LANTERNS, "Chapter 120", ChapterTitleSource::FileName)]
+    );
+}
+
+#[tokio::test]
+async fn names_the_volume_a_found_chapter_is_read_inside() {
+    let library = Library::open("chapters-in-a-volume").await;
+    library
+        .record(Chapter::titled(12, LANTERNS, "Chapter 12 · The Harbor Gate").in_volume(3))
+        .await;
+    library
+        .record(Chapter::titled(13, HARBOUR, "Harbor Gate Again"))
+        .await;
+
+    let page = library
+        .page(&search("harbor gate", SeriesFilter::NONE), None, 10)
+        .await;
+    let volumes: Vec<(String, Option<BookNumber>)> = page
+        .hits
+        .into_iter()
+        .map(|hit| (hit.series_title, hit.volume))
+        .collect();
+
+    assert_eq!(
+        volumes,
+        [
+            (
+                LANTERNS.to_owned(),
+                Some(BookNumber::from_thousandths(3000))
+            ),
+            (HARBOUR.to_owned(), None),
+        ]
     );
 }
 
@@ -1253,4 +1304,62 @@ async fn walks_books_found_by_both_titles_once_each_when_their_rows_pass_the_win
     assert!(found.iter().all(|title| title == "Harbor Gate"));
     assert!(pages.last().unwrap().next.is_none());
     assert_eq!(counted, None);
+}
+
+#[tokio::test]
+async fn hands_each_hit_the_cover_its_series_shows() {
+    let library = Library::open("chapters-series-cover").await;
+    library
+        .record(Chapter::titled(1, LANTERNS, "Arrival 01"))
+        .await;
+    library
+        .record(Chapter::titled(2, LANTERNS, "Harbor Gate 02"))
+        .await;
+
+    let pages = library
+        .pages(&search("harbor gate", SeriesFilter::NONE), WHOLE_LIBRARY)
+        .await;
+    let covers: Vec<Option<BookId>> = pages
+        .iter()
+        .flat_map(|page| {
+            page.hits
+                .iter()
+                .map(|hit| hit.cover.map(|cover| cover.book))
+        })
+        .collect();
+
+    assert_eq!(covers, [Some(BookId::local(&fingerprint_of(1)))]);
+}
+
+#[tokio::test]
+async fn says_whether_each_hit_s_series_is_rated_or_marked_18_plus() {
+    let library = Library::open("chapters-series-adult").await;
+    library
+        .record(Chapter::titled(1, LANTERNS, "Harbor Gate 01"))
+        .await;
+    library
+        .record(Chapter::titled(2, MARKET, "Harbor Gate 02").rated_adult())
+        .await;
+    library
+        .record(Chapter::titled(3, FORBIDDEN, "Harbor Gate 03"))
+        .await;
+    library.mark_adult(FORBIDDEN).await;
+
+    let pages = library
+        .pages(&search("harbor gate", SeriesFilter::NONE), WHOLE_LIBRARY)
+        .await;
+    let adult: Vec<(String, bool, bool)> = pages
+        .into_iter()
+        .flat_map(|page| page.hits)
+        .map(|hit| (hit.series_title, hit.is_rated_adult, hit.is_marked_adult))
+        .collect();
+
+    assert_eq!(
+        adult,
+        [
+            (LANTERNS.to_owned(), false, false),
+            (MARKET.to_owned(), true, false),
+            (FORBIDDEN.to_owned(), false, true),
+        ]
+    );
 }

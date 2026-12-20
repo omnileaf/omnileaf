@@ -1,9 +1,19 @@
-use std::{collections::HashMap, future, sync::Arc};
+use std::{
+    collections::HashMap,
+    future,
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    },
+};
 
+use omnileaf_db::store::portable_backup::PortableBackup;
 use omnileaf_db::{
     Error,
-    store::{Store, Writer},
+    store::{Continuity, ReadingState, RestoredChange, Store, Writer, reading_state},
 };
+use serde::{Deserialize, Serialize};
+use specta::Type;
 use tokio::{
     sync::{broadcast, mpsc, oneshot},
     task::JoinHandle,
@@ -12,6 +22,7 @@ use tokio::{
 
 use crate::{
     BookId, LibraryError, SeriesId, UtcOffset, describe_error,
+    library_undo::UndoWrite,
     reading_session::{READING_SAVE_DELAY, ReachedPage, ReadingSession},
 };
 
@@ -20,7 +31,14 @@ const SAVED_BACKLOG: usize = 64;
 /// The longest a save waits to try again, however long the store keeps failing.
 const LONGEST_RETRY_WAIT: Duration = Duration::from_secs(60);
 
-type Saved = oneshot::Sender<Result<(), Error>>;
+type Saved<T = ()> = oneshot::Sender<Result<T, Error>>;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub enum ReadingArrival {
+    Opened,
+    PagedBackInto,
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ReadingSaved {
@@ -38,7 +56,11 @@ enum Report {
         book: BookId,
         page: u32,
         utc_offset: UtcOffset,
+        arrival: ReadingArrival,
         saved: Saved,
+    },
+    TurnedPastEnd {
+        book: BookId,
     },
     Shown {
         book: BookId,
@@ -51,6 +73,18 @@ enum Report {
     },
     SaveNow {
         saved: Saved,
+    },
+    RestoreBackup {
+        backup: Box<PortableBackup>,
+        committed: Arc<AtomicBool>,
+        saved: Saved,
+    },
+    IsReading {
+        saved: Saved<bool>,
+    },
+    Undo {
+        write: UndoWrite,
+        saved: Saved<RestoredChange>,
     },
     PutAway {
         saved: Saved,
@@ -99,14 +133,20 @@ impl ReadingProgress {
         book: BookId,
         page: u32,
         utc_offset: UtcOffset,
+        arrival: ReadingArrival,
     ) -> Result<(), LibraryError> {
         self.ask(|saved| Report::Restored {
             book,
             page,
             utc_offset,
+            arrival,
             saved,
         })
         .await
+    }
+
+    pub(crate) async fn turned_past_end(&self, book: BookId) -> Result<(), LibraryError> {
+        self.tell(Report::TurnedPastEnd { book }).await
     }
 
     /// Reads the device's offset from UTC afresh, so a session started after a break keeps the local time it starts at.
@@ -132,6 +172,32 @@ impl ReadingProgress {
         self.ask(|saved| Report::SaveNow { saved }).await
     }
 
+    /// Restores `backup`, setting `committed` the moment its transaction commits, so a caller can tell a replaced library apart whatever is reported afterwards.
+    pub(crate) async fn restore_backup(
+        &self,
+        backup: PortableBackup,
+        committed: Arc<AtomicBool>,
+    ) -> Result<(), LibraryError> {
+        self.ask(|saved| Report::RestoreBackup {
+            backup: Box::new(backup),
+            committed,
+            saved,
+        })
+        .await
+    }
+
+    /// Whether a book is being read, which refuses a restore.
+    pub(crate) async fn is_reading(&self) -> Result<bool, LibraryError> {
+        self.ask(|saved| Report::IsReading { saved }).await
+    }
+
+    pub(crate) async fn restore_undo(
+        &self,
+        write: UndoWrite,
+    ) -> Result<RestoredChange, LibraryError> {
+        self.ask(|saved| Report::Undo { write, saved }).await
+    }
+
     /// Saves at once and ends the reading session, so the time the app spends put away never counts as reading.
     pub(crate) async fn put_away(&self) -> Result<(), LibraryError> {
         self.ask(|saved| Report::PutAway { saved }).await
@@ -155,7 +221,7 @@ impl ReadingProgress {
             .map_err(|_| LibraryError::ReadingStopped)
     }
 
-    async fn ask(&self, report: impl FnOnce(Saved) -> Report) -> Result<(), LibraryError> {
+    async fn ask<T>(&self, report: impl FnOnce(Saved<T>) -> Report) -> Result<T, LibraryError> {
         let (saved, outcome) = oneshot::channel();
         self.tell(report(saved)).await?;
         outcome
@@ -227,8 +293,13 @@ impl Keeper {
                 book,
                 page,
                 utc_offset,
+                arrival,
                 saved,
-            } => answer(Some(saved), self.restored(book, page, utc_offset).await),
+            } => answer(
+                Some(saved),
+                self.restored(book, page, utc_offset, arrival).await,
+            ),
+            Report::TurnedPastEnd { book } => self.turned_past_end(book).await,
             Report::Shown {
                 book,
                 page,
@@ -241,12 +312,35 @@ impl Keeper {
             }
             Report::Closed { book, saved } => answer(Some(saved), self.closed(book).await),
             Report::SaveNow { saved } => answer(Some(saved), self.save().await),
+            Report::IsReading { saved } => answer(Some(saved), Ok(self.session.is_some())),
+            Report::RestoreBackup {
+                backup,
+                committed,
+                saved,
+            } => {
+                answer(Some(saved), self.restore_backup(*backup, committed).await);
+            }
+            Report::Undo { write, saved } => answer(Some(saved), self.restore_undo(write).await),
             Report::PutAway { saved } => answer(Some(saved), self.stop_reading().await),
             Report::SaveBeforeOpening { book, unsaved } => {
                 answer(None, self.save().await);
                 answer(Some(unsaved), self.unsaved_in(book));
             }
         }
+    }
+
+    async fn restore_backup(
+        &mut self,
+        backup: PortableBackup,
+        committed: Arc<AtomicBool>,
+    ) -> Result<(), Error> {
+        if self.session.is_some() {
+            return Err(Error::PortableBackupReaderOpen);
+        }
+        self.save().await?;
+        self.store
+            .restore_backup_noting(backup, move || committed.store(true, Ordering::SeqCst))
+            .await
     }
 
     fn unsaved_in(&self, book: BookId) -> Option<ReachedPage> {
@@ -263,6 +357,7 @@ impl Keeper {
         book: BookId,
         page: u32,
         utc_offset: UtcOffset,
+        arrival: ReadingArrival,
     ) -> Result<(), Error> {
         let page_count = self.page_counts.remove(&book);
         if let Some(open) = self.session.as_mut().filter(|open| open.book() == book) {
@@ -281,14 +376,79 @@ impl Keeper {
         }
         let left = self.left_unsaved.get(&book).map(|left| left.page);
         self.session = ReadingSession::opening(book, page_count, utc_offset).map(|mut opening| {
-            opening.restored(page);
-            if let Some(left) = left {
-                opening.restored_over(left, Instant::now());
+            match arrival {
+                ReadingArrival::Opened => {
+                    opening.restored(page);
+                    if let Some(left) = left {
+                        opening.restored_over(left, Instant::now());
+                    }
+                }
+                ReadingArrival::PagedBackInto => opening.looked_in(page),
             }
             opening
         });
+        if arrival == ReadingArrival::Opened && self.has_no_place_kept(book).await {
+            self.queue_saving_the_last_page_restored_to();
+        }
         answer(None, self.save().await);
         self.record_reading().await
+    }
+
+    async fn turned_past_end(&mut self, book: BookId) {
+        let Some(last_page) = self.reading(book).map(|open| open.last_page()) else {
+            return;
+        };
+        if self.is_kept_read_on(book, last_page).await {
+            return;
+        }
+        if let Some(open) = self.reading(book) {
+            open.turned_past_end(Instant::now());
+        }
+        answer(None, self.save().await);
+    }
+
+    async fn is_kept_read_on(&self, book: BookId, last_page: u32) -> bool {
+        let kept = self
+            .store
+            .database()
+            .read(move |connection| reading_state(connection, book.0))
+            .await;
+        matches!(
+            kept,
+            Ok(Some(ReadingState {
+                is_read: Some(true),
+                position_page: Some(page),
+                ..
+            })) if page == last_page
+        )
+    }
+
+    async fn has_no_place_kept(&self, book: BookId) -> bool {
+        let kept = self
+            .store
+            .database()
+            .read(move |connection| reading_state(connection, book.0))
+            .await;
+        matches!(
+            kept,
+            Ok(None
+                | Some(ReadingState {
+                    position_page: None,
+                    ..
+                }))
+        )
+    }
+
+    fn queue_saving_the_last_page_restored_to(&mut self) {
+        let Some(open) = self.session.as_ref() else {
+            return;
+        };
+        if open.unsaved().is_some() {
+            return;
+        }
+        if let Some(reached) = open.on_page().filter(|reached| reached.is_last()) {
+            self.left_unsaved.entry(reached.book).or_insert(reached);
+        }
     }
 
     /// Stops reading `book` and saves the page reached in it, which later saves try again should this one fail.
@@ -355,35 +515,31 @@ impl Keeper {
         open
     }
 
-    #[tracing::instrument(skip_all)]
-    async fn save(&mut self) -> Result<(), Error> {
+    fn pending(&self) -> PendingReading {
         let reading = self
             .session
             .as_ref()
             .and_then(|open| Some((open.unsaved()?, open.continuity())));
-        let reached: Vec<ReachedPage> = self
+        let reached = self
             .left_unsaved
             .values()
             .copied()
             .chain(reading.map(|(reached, _)| reached))
             .collect();
-        if reached.is_empty() {
+        PendingReading { reached, reading }
+    }
+
+    #[tracing::instrument(skip_all)]
+    async fn save(&mut self) -> Result<(), Error> {
+        let pending = self.pending();
+        if pending.reached.is_empty() {
             self.end_failed_run();
             return Ok(());
         }
-        let outcome = self
-            .store
-            .write(move |writer| {
-                let told = write_reached(writer, &reached)?;
-                if let Some((reading, continuity)) = reading {
-                    writer.record_reading(&reading.place(), continuity)?;
-                }
-                Ok(told)
-            })
-            .await;
+        let outcome = self.store.write(move |writer| pending.write(writer)).await;
         match outcome {
-            Ok(told) => {
-                self.landed(&told, reading.map(|(reached, _)| reached));
+            Ok(saved) => {
+                self.landed(saved);
                 Ok(())
             }
             Err(error) => {
@@ -393,14 +549,34 @@ impl Keeper {
         }
     }
 
-    fn landed(&mut self, told: &[ReadingSaved], reading: Option<ReachedPage>) {
+    async fn restore_undo(&mut self, write: UndoWrite) -> Result<RestoredChange, Error> {
+        let pending = self.pending();
+        let has_pending = !pending.reached.is_empty();
+        let outcome = write.run(&self.store, |writer| pending.write(writer)).await;
+        match outcome {
+            Ok((saved, restored)) => {
+                if let Some(saved) = saved {
+                    self.landed(saved);
+                }
+                Ok(restored)
+            }
+            Err(error) => {
+                if has_pending {
+                    self.failed(&error);
+                }
+                Err(error)
+            }
+        }
+    }
+
+    fn landed(&mut self, SavedReading { told, reading }: SavedReading) {
         self.left_unsaved.clear();
         self.end_failed_run();
         if let (Some(open), Some(reading)) = (self.session.as_mut(), reading) {
             open.saved(reading);
             open.recorded();
         }
-        for &saved in told {
+        for saved in told {
             if self.saved.send(saved).is_err() {
                 tracing::trace!("no one is listening for reading saved");
             }
@@ -429,6 +605,29 @@ impl Keeper {
             open.save_failed(retry_at);
         }
     }
+}
+
+struct PendingReading {
+    reached: Vec<ReachedPage>,
+    reading: Option<(ReachedPage, Continuity)>,
+}
+
+impl PendingReading {
+    fn write(self, writer: &mut Writer<'_>) -> Result<SavedReading, Error> {
+        let told = write_reached(writer, &self.reached)?;
+        if let Some((reading, continuity)) = self.reading {
+            writer.record_reading(&reading.place(), continuity)?;
+        }
+        Ok(SavedReading {
+            told,
+            reading: self.reading.map(|(reached, _)| reached),
+        })
+    }
+}
+
+struct SavedReading {
+    told: Vec<ReadingSaved>,
+    reading: Option<ReachedPage>,
 }
 
 /// Writes the pages in order, so a later page reached in a book overrides an earlier one, and tells of each book written that is in the catalog.
@@ -479,13 +678,11 @@ mod tests {
     use std::sync::atomic::{AtomicU64, Ordering};
 
     use omnileaf_db::{Config, Database, store::reading_state};
-    use omnileaf_testkit::ScratchFolder;
+    use omnileaf_testkit::{CapturedLog, ScratchFolder};
     use tokio::time::Duration;
 
     use super::*;
-    use crate::{
-        Clock, SystemClock, captured_log::CapturedLog, library_book::sample_book_id as book,
-    };
+    use crate::{Clock, SystemClock, library_book::sample_book_id as book};
 
     const PAGE_COUNT: usize = 8;
     const LAST_PAGE: u32 = 7;
@@ -555,6 +752,7 @@ mod tests {
                 book,
                 page,
                 utc_offset: UtcOffset::UTC,
+                arrival: ReadingArrival::Opened,
                 saved,
             })
             .await;
@@ -601,6 +799,130 @@ mod tests {
             .await
             .unwrap();
         state.and_then(|state| state.position_page)
+    }
+
+    #[tokio::test]
+    async fn retry_joins_the_undo_started_by_a_caller_that_stopped_waiting() {
+        use crate::library_undo::{LibraryUndoOutcome, RecentUndo};
+        use std::{
+            future::{Future, poll_fn},
+            pin::pin,
+            sync::mpsc::channel,
+            task::Poll,
+        };
+
+        let folder = ScratchFolder::new("undo-dropped-reply");
+        let keeper = keeper(&folder);
+        let store = &keeper.store;
+        let progress = ReadingProgress::start(Arc::clone(store));
+        let change = store
+            .write(|writer| {
+                let tag = writer.create_tag("Weather")?;
+                writer.rename_tag_undoable(tag, "Storms")
+            })
+            .await
+            .unwrap();
+        let undo = RecentUndo::default();
+        let id = undo.keep(change, undo.session()).await;
+        let (release, held) = channel();
+        let blocker = store.database().write(move |_| {
+            assert!(held.recv().is_ok());
+            Ok(())
+        });
+
+        {
+            let mut attempt = pin!(undo.restore(store, &progress, id));
+            poll_fn(|cx| {
+                assert!(attempt.as_mut().poll(cx).is_pending());
+                Poll::Ready(())
+            })
+            .await;
+        }
+        release.send(()).unwrap();
+        blocker.await.unwrap();
+        store.database().write(|_| Ok(())).await.unwrap();
+
+        assert_eq!(
+            undo.restore(store, &progress, id).await.unwrap(),
+            LibraryUndoOutcome::Restored
+        );
+    }
+
+    #[tokio::test]
+    async fn a_queued_read_undo_checks_its_session_and_keeps_its_committed_result() {
+        use crate::library_undo::{LibraryUndoOutcome, RecentUndo};
+        use std::{
+            future::{Future, poll_fn},
+            pin::pin,
+            sync::mpsc::channel,
+            task::Poll,
+        };
+
+        for end_session in [false, true] {
+            let folder = ScratchFolder::new("queued-read-undo");
+            let mut keeper = keeper(&folder);
+            let book = book(1);
+            let store = Arc::clone(&keeper.store);
+            let (reports, mut received) = mpsc::channel(REPORT_BACKLOG);
+            let progress = ReadingProgress {
+                reports,
+                saved: keeper.saved.clone(),
+                _task: tokio::spawn(future::pending()),
+            };
+            let change = store
+                .write(move |writer| writer.mark_books_undoable(&[book.0], true))
+                .await
+                .unwrap();
+            if end_session {
+                read(&mut keeper, book, LAST_PAGE).await;
+            }
+            let saved_before = position(&keeper, book).await;
+            let undo = RecentUndo::default();
+            let id = undo.keep(change, undo.session()).await;
+
+            let (release, held) = channel();
+            let blocker = store.database().write(move |_| {
+                assert!(held.recv().is_ok());
+                Ok(())
+            });
+
+            {
+                let mut call = pin!(undo.restore(&store, &progress, id));
+                poll_fn(|cx| {
+                    assert!(call.as_mut().poll(cx).is_pending());
+                    Poll::Ready(())
+                })
+                .await;
+            }
+            {
+                let report = received.try_recv().unwrap();
+                let mut handled = pin!(keeper.hear(report));
+                poll_fn(|cx| {
+                    assert!(handled.as_mut().poll(cx).is_pending());
+                    Poll::Ready(())
+                })
+                .await;
+                if end_session {
+                    undo.end_session();
+                }
+                release.send(()).unwrap();
+                blocker.await.unwrap();
+                handled.await;
+            }
+
+            let expected = if end_session {
+                LibraryUndoOutcome::Unavailable
+            } else {
+                LibraryUndoOutcome::Restored
+            };
+            assert_eq!(undo.restore(&store, &progress, id).await.unwrap(), expected);
+            assert_eq!(position(&keeper, book).await, saved_before);
+            let is_read = store
+                .write(move |writer| writer.is_read(book.0))
+                .await
+                .unwrap();
+            assert_eq!(is_read, end_session);
+        }
     }
 
     #[tokio::test(start_paused = true)]
@@ -855,7 +1177,7 @@ mod tests {
         let folder = ScratchFolder::new("progress-warns-once");
         let mut keeper = keeper(&folder);
         let log = CapturedLog::default();
-        let _logging = tracing::subscriber::set_default(log.subscriber());
+        let _capturing = log.capture();
         refuse_saves(&keeper).await;
         read(&mut keeper, book(1), 3).await;
 
@@ -887,7 +1209,7 @@ mod tests {
         let folder = ScratchFolder::new("progress-warns-after-nothing-unsaved");
         let mut keeper = keeper(&folder);
         let log = CapturedLog::default();
-        let _logging = tracing::subscriber::set_default(log.subscriber());
+        let _capturing = log.capture();
         refuse_saves(&keeper).await;
         read(&mut keeper, book(1), 3).await;
         keeper.save().await.unwrap_err();

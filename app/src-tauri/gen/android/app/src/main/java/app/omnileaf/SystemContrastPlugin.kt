@@ -6,16 +6,10 @@ import android.os.Build
 import androidx.annotation.RequiresApi
 import androidx.appcompat.app.AppCompatActivity
 import app.tauri.annotation.Command
-import app.tauri.annotation.InvokeArg
 import app.tauri.annotation.TauriPlugin
 import app.tauri.plugin.Channel
 import app.tauri.plugin.Invoke
 import app.tauri.plugin.Plugin
-
-@InvokeArg
-class WatchingContrast {
-    lateinit var channel: Channel
-}
 
 @TauriPlugin
 class SystemContrastPlugin(
@@ -25,7 +19,7 @@ class SystemContrastPlugin(
 
     @Command
     fun watch(invoke: Invoke) {
-        val channel = invoke.parseArgs(WatchingContrast::class.java).channel
+        val channel = invoke.parseArgs(Watching::class.java).channel
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
             follow(channel)
         } else {

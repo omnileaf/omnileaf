@@ -2,7 +2,7 @@
   import { X } from "@lucide/svelte";
   import { untrack } from "svelte";
 
-  import { afterNavigate, beforeNavigate, goto } from "$app/navigation";
+  import { afterNavigate, beforeNavigate } from "$app/navigation";
   import { resolve } from "$app/paths";
   import { Button } from "#lib/components/ui/button/index.ts";
   import { Icon } from "#lib/components/ui/icon/index.ts";
@@ -10,13 +10,33 @@
   import { coverUrl } from "#lib/library/cover-url.ts";
   import { realLook } from "#lib/library/series-look.ts";
   import { resolvedPathOf } from "#lib/navigation/app-path.ts";
+  import { getBackGoesUp } from "#lib/navigation/back-goes-up.ts";
+  import { guardLeaving } from "#lib/navigation/leave-guard.ts";
+  import {
+    navigateTo,
+    navigationStartedTo,
+  } from "#lib/navigation/navigate-to.ts";
+  import {
+    leaveOverlaysThen,
+    optionsToCarry,
+  } from "#lib/navigation/overlay-back.ts";
   import { WindowWidth } from "#lib/page/breakpoints.ts";
   import { currentPlatform, phoneOf } from "#lib/page/platform.ts";
+  import { watchScrolled } from "#lib/page/scrolled.ts";
+  import { ANDROID_BAR_TITLE_INSET } from "#lib/page/top-bar.ts";
+  import {
+    MAY_LAPSE,
+    noticeFailure,
+    noticeFailureOf,
+  } from "#lib/notices/notice-failure.ts";
   import { getNotices, type UndoOffer } from "#lib/notices/notices.ts";
   import { m } from "#lib/paraglide/messages.js";
+  import { offersNameEditing } from "#lib/screenshot-mode/name-editing.ts";
+  import { getScreenshotMode } from "#lib/screenshot-mode/screenshot-mode.svelte.ts";
   import {
     changesBetween,
     type DetailDraft,
+    titleOnSave,
   } from "#lib/series/detail-edits.ts";
   import {
     type DetailsBeingEdited,
@@ -31,10 +51,14 @@
   import type { PageProps } from "./$types";
 
   const CLOSE_ICON_SIZE = 24;
+  const ANDROID_BAR =
+    "box-content min-block-android-full-screen-bar motion-safe:transition-colors motion-safe:duration-fade";
 
   let { data }: PageProps = $props();
 
   const notices = getNotices();
+  const screenshotMode = getScreenshotMode();
+  const offersEditing = $derived(offersNameEditing(screenshotMode.isOn));
   const width = new WindowWidth();
   const isIosPhone = $derived(
     phoneOf(currentPlatform(), width.current) === "ios",
@@ -45,46 +69,96 @@
 
   let series = $state<EditedSeries | undefined>();
   let editing = $state<DetailsBeingEdited | undefined>();
-  let isAsking = $state(false);
+  let leaveAfterDiscard = $state<(() => Promise<void>) | undefined>();
+  let holdsBackHistory = $state(true);
+  let scroller = $state<HTMLElement | null>(null);
+  let isScrolled = $state(false);
+  const backGoesUp = getBackGoesUp();
   let hasPageBehind = false;
+  let hasForwardHistory = false;
   let isLeavingForGood = false;
-  let leaveAgain: (() => void) | undefined;
+  let restoringEditor:
+    | {
+        readonly url: string;
+        readonly attempted: PopStateEvent;
+        readonly leave: () => Promise<void>;
+      }
+    | undefined;
 
   const changed = $derived(
     editing === undefined ? [] : changesBetween(editing.opened, editing.draft),
   );
 
-  afterNavigate(({ from }) => {
-    hasPageBehind = from !== null;
-  });
+  const snackbarRoom = $derived(notices.snackbarRoom.current);
 
-  beforeNavigate((navigation) => {
-    if (
-      isLeavingForGood ||
-      changed.length === 0 ||
-      navigation.type === "leave"
-    ) {
-      return;
+  $effect(() => guardLeaving(() => changed.length > 0));
+
+  $effect(() => {
+    if (!offersEditing) {
+      untrack(() => {
+        isLeavingForGood = true;
+        void backToSeries();
+      });
     }
-    navigation.cancel();
-    if (navigation.type === "popstate") {
-      const { delta } = navigation;
-      leaveAgain = () => {
-        history.go(delta);
-      };
-    } else {
-      const { to } = navigation;
-      leaveAgain = () => {
-        if (to !== null) {
-          void goto(resolvedPathOf(to.url));
-        }
-      };
-    }
-    isAsking = true;
   });
 
   $effect(() => {
-    const id = seriesIdIn(data.id);
+    if (scroller === null || !isAndroidPhone) {
+      return;
+    }
+    return watchScrolled(scroller, (isNowScrolled) => {
+      isScrolled = isNowScrolled;
+    });
+  });
+
+  afterNavigate((navigation) => {
+    hasPageBehind = navigation.from !== null;
+    hasForwardHistory = navigation.type === "popstate" && navigation.delta < 0;
+  });
+
+  beforeNavigate((navigation) => {
+    if (isLeavingForGood || changed.length === 0) {
+      return;
+    }
+    navigation.cancel();
+    if (navigation.type === "leave") {
+      return;
+    }
+    if (navigation.type === "popstate" && navigation.from !== null) {
+      const { delta, event, from } = navigation;
+      if (leaveAfterDiscard !== undefined && delta < 0) {
+        keepEditing();
+        return;
+      }
+      hasForwardHistory ||= delta > 0;
+      restoringEditor = {
+        url: from.url.href,
+        attempted: event,
+        leave: () => stepInHistory(delta),
+      };
+      return;
+    }
+    const { to } = navigation;
+    if (to !== null) {
+      const options = optionsToCarry(navigation, navigationStartedTo(to.url));
+      askToDiscard(() => navigateTo(resolvedPathOf(to.url), options));
+    }
+  });
+
+  /** SvelteKit restores a canceled history traversal asynchronously, and the Android dialog must push its entry from the restored editor. */
+  function askAfterRestoringEditor(event: PopStateEvent): void {
+    if (
+      restoringEditor !== undefined &&
+      event !== restoringEditor.attempted &&
+      location.href === restoringEditor.url
+    ) {
+      askToDiscard(restoringEditor.leave);
+      restoringEditor = undefined;
+    }
+  }
+
+  $effect(() => {
+    const id = offersEditing ? seriesIdIn(data.id) : undefined;
     untrack(() => {
       if (id !== undefined) {
         void load(id);
@@ -97,135 +171,208 @@
       commands.seriesOverview(id),
       detailsToEdit(id),
     ]);
-    if (overview.status !== "ok" || read.kind === "failed") {
-      reportError(overview.status === "ok" ? read : overview.error);
+    if (!offersEditing) {
+      return;
+    }
+    if (overview.status === "error") {
+      failToOpen(overview.error);
+      return;
+    }
+    if (read.kind === "failed") {
+      failToOpen(read.error);
       return;
     }
     series = { id, ...realLook(overview.data) };
     editing = read.editing;
   }
 
-  function backToSeries(): void {
+  function failToOpen(error: unknown): void {
+    noticeFailureOf(notices, error, m.edit_details_open_failed(), MAY_LAPSE);
+    void backToSeries();
+  }
+
+  function stepInHistory(delta: number): Promise<void> {
+    history.go(delta);
+    return Promise.resolve();
+  }
+
+  function backToSeries(): Promise<void> {
     if (hasPageBehind) {
-      history.back();
+      return stepInHistory(-1);
+    }
+    return backGoesUp.replaceWith(
+      resolve("/(app)/series/[id]", { id: data.id }),
+    );
+  }
+
+  function requestClose(): void {
+    if (changed.length > 0) {
+      askToDiscard(backToSeries);
       return;
     }
-    void goto(resolve("/(app)/series/[id]", { id: data.id }), {
-      replaceState: true,
-    });
+    void backToSeries();
+  }
+
+  /** A new history entry would erase the browser's existing Forward entries. */
+  function askToDiscard(leave: () => Promise<void>): void {
+    holdsBackHistory = !hasForwardHistory;
+    leaveAfterDiscard = leave;
+  }
+
+  function keepEditing(): void {
+    restoringEditor = undefined;
+    leaveAfterDiscard = undefined;
+  }
+
+  function discard(): void {
+    const leave = leaveAfterDiscard;
+    keepEditing();
+    if (leave !== undefined && editing !== undefined) {
+      editing.draft = editing.opened;
+      leaveOverlaysThen(leave);
+    }
   }
 
   async function save(): Promise<void> {
     if (series === undefined || editing === undefined) {
       return;
     }
-    if (!(await saveDetails(series.id, editing, notices))) {
+    const saved = await saveDetails(series.id, editing, notices);
+    if (saved.kind === "failed" && saved.said !== undefined) {
+      noticeFailure(notices, saved.said, MAY_LAPSE);
+    }
+    if (saved.kind !== "saved") {
       return;
     }
     isLeavingForGood = true;
-    backToSeries();
+    await backToSeries();
   }
 </script>
 
-<div
-  data-ground={isIosPhone ? "grouped" : undefined}
-  class={[
-    "flex flex-1 flex-col min-block-none",
-    isIosPhone ? "bg-native-grouped-ground" : "bg-background",
-  ]}
->
-  <header
-    class="flex shrink-0 items-center gap-xs ps-safe-start pe-safe-end pbs-safe-top"
+<svelte:window onpopstate={askAfterRestoringEditor} />
+
+{#if offersEditing}
+  <div
+    data-report-capture-refuses="editing"
+    data-ground={isIosPhone ? "grouped" : undefined}
+    class={[
+      "flex flex-1 flex-col min-block-none",
+      isIosPhone ? "bg-native-grouped-ground" : "bg-background",
+    ]}
   >
-    <div
+    <header
       class={[
-        "flex flex-1 items-center gap-xs p-sm min-block-row",
-        isIosPhone && "gap-sm px-lg py-md",
+        "flex shrink-0 items-center gap-xs ps-safe-start pe-safe-end pbs-safe-top",
+        isAndroidPhone && ANDROID_BAR,
+        isAndroidPhone && isScrolled && "bg-native-top-bar-scrolled",
       ]}
     >
-      <Button
-        type="button"
-        look={isIosPhone ? "header-control" : "icon"}
-        iconOnly
-        label={m.edit_details_close()}
-        class={isIosPhone
-          ? "ios:backdrop-blur-none"
-          : isAndroidPhone
-            ? "relative block-native-button inline-native-button before:absolute before:block-touch-target before:inline-touch-target hover:bg-hover active:bg-pressed"
-            : "relative block-touch-target inline-touch-target hover:bg-hover active:bg-pressed"}
-        onclick={backToSeries}
-      >
-        {#if isAndroidPhone}
-          <Icon name="x" />
-        {:else}
-          <X size={CLOSE_ICON_SIZE} aria-hidden="true" />
-        {/if}
-      </Button>
-      <h1
+      <div
         class={[
-          "flex-1 text-bar-title",
-          isIosPhone &&
-            "text-center text-native-bar-title/native-bar-title font-native-bar-title tracking-native-bar-title",
+          "flex flex-1 items-center gap-xs",
+          isAndroidPhone ? "ps-sm pe-md" : "p-sm min-block-row",
+          isIosPhone && "gap-sm px-lg py-md",
         ]}
-        tabindex="-1"
       >
-        {m.series_edit_details()}
-      </h1>
-      <Button
-        type="button"
-        look={isIosPhone ? "header-control" : "filled"}
-        disabled={editing === undefined}
-        class={isIosPhone
-          ? "bg-native-button-primary px-md text-native-on-button-primary shadow-none ios:backdrop-blur-none"
-          : isAndroidPhone
-            ? "relative rounded-full bg-transparent px-lg text-native-button/native-button font-native-button tracking-native-button text-native-on-button-plain shadow-none min-block-native-button before:absolute before:inset-x-none before:block-touch-target hover:bg-native-button-plain-hover active:bg-native-button-plain-pressed"
-            : "rounded-full px-lg font-semibold min-block-touch-target"}
-        onclick={() => {
-          void save();
-        }}
+        <Button
+          type="button"
+          look={isIosPhone ? "header-control" : "icon"}
+          iconOnly
+          label={m.edit_details_close()}
+          class={isIosPhone
+            ? "ios:backdrop-blur-none"
+            : isAndroidPhone
+              ? "relative block-native-button inline-native-button before:absolute before:block-touch-target before:inline-touch-target hover:bg-hover active:bg-pressed"
+              : "relative block-touch-target inline-touch-target hover:bg-hover active:bg-pressed"}
+          onclick={requestClose}
+        >
+          {#if isAndroidPhone}
+            <Icon name="x" />
+          {:else}
+            <X size={CLOSE_ICON_SIZE} aria-hidden="true" />
+          {/if}
+        </Button>
+        <h1
+          class={[
+            "flex-1 text-bar-title",
+            isAndroidPhone && ANDROID_BAR_TITLE_INSET,
+            isIosPhone &&
+              "text-center text-native-bar-title/native-bar-title font-native-bar-title tracking-native-bar-title",
+          ]}
+          tabindex="-1"
+        >
+          {m.series_edit_details()}
+        </h1>
+        <Button
+          type="button"
+          look={isIosPhone ? "header-control" : "filled"}
+          disabled={editing === undefined}
+          isBusy={editing?.saving === true}
+          class={isIosPhone
+            ? "bg-native-button-primary px-md text-native-on-button-primary shadow-none ios:backdrop-blur-none"
+            : isAndroidPhone
+              ? "relative rounded-full bg-transparent px-lg text-native-button/native-button font-native-button tracking-native-button text-native-on-button-plain shadow-none min-block-native-button before:absolute before:inset-x-none before:block-touch-target hover:bg-native-button-plain-hover active:bg-native-button-plain-pressed"
+              : "rounded-full px-lg font-semibold min-block-touch-target"}
+          onclick={() => {
+            void save();
+          }}
+        >
+          {m.edit_details_save()}
+        </Button>
+      </div>
+    </header>
+    <div
+      bind:this={scroller}
+      class="flex-1 overflow-y-auto ps-safe-start pe-safe-end pbe-safe-bottom"
+    >
+      <div
+        class={["px-lg", isAndroidPhone ? "pbs-lg pbe-lg" : "pbe-xl"]}
+        style:padding-block-end={isAndroidPhone && snackbarRoom > 0
+          ? `calc(var(--spacing-lg) + max(0px, ${String(snackbarRoom)}px - var(--spacing-safe-bottom)))`
+          : undefined}
       >
-        {m.edit_details_save()}
-      </Button>
-    </div>
-  </header>
-  <div class="flex-1 overflow-y-auto ps-safe-start pe-safe-end pbe-safe-bottom">
-    <div class="px-lg pbe-xl">
-      <div class="flex flex-col gap-md">
-        <p class="text-label text-muted">{m.edit_details_intro()}</p>
-        {#if editing !== undefined}
-          <EditDetailsFields
-            details={editing.details}
-            countsAgeRatings={editing.countsAgeRatings}
-            draft={editing.draft}
-            isGrouped={isIosPhone}
-            isAndroid={isAndroidPhone}
-            onDraft={(draft: DetailDraft) => {
-              if (editing !== undefined) {
-                editing.draft = draft;
-              }
-            }}
-            offerUndo={(offer: UndoOffer) => {
-              notices.offerUndo(offer);
-            }}
-          />
-        {/if}
+        <div class={["flex flex-col", isAndroidPhone ? "gap-lg" : "gap-md"]}>
+          <p
+            class={[
+              "text-muted",
+              isAndroidPhone ? "text-native-row-subtitle" : "text-label",
+            ]}
+          >
+            {m.edit_details_intro()}
+          </p>
+          {#if editing !== undefined}
+            <EditDetailsFields
+              details={editing.details}
+              countsAgeRatings={editing.countsAgeRatings}
+              draft={editing.draft}
+              isGrouped={isIosPhone}
+              isAndroid={isAndroidPhone}
+              onDraft={(draft: DetailDraft) => {
+                if (editing !== undefined) {
+                  editing.draft = draft;
+                }
+              }}
+              offerUndo={(offer: UndoOffer) => {
+                notices.offerUndo(offer);
+              }}
+            />
+          {/if}
+        </div>
       </div>
     </div>
   </div>
-</div>
-{#if series !== undefined}
-  <DiscardDetailsDialog
-    isOpen={isAsking}
-    {series}
-    {changed}
-    {coverUrl}
-    onDiscard={() => {
-      isAsking = false;
-      isLeavingForGood = true;
-      leaveAgain?.();
-    }}
-    onKeepEditing={() => {
-      isAsking = false;
-    }}
-  />
+  {#if series !== undefined}
+    <DiscardDetailsDialog
+      isOpen={leaveAfterDiscard !== undefined}
+      {holdsBackHistory}
+      {series}
+      title={editing === undefined
+        ? series.title
+        : titleOnSave(editing.details, editing.draft)}
+      {changed}
+      {coverUrl}
+      onDiscard={discard}
+      onKeepEditing={keepEditing}
+    />
+  {/if}
 {/if}

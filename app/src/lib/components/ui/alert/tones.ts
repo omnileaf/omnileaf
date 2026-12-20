@@ -13,7 +13,7 @@ export const ALERT_TONES = {
   warning: {
     alert:
       "border-warning-edge bg-warning-soft text-on-warning windows:bg-native-info-bar-warning windows:text-native-on-info-bar",
-    icon: "text-on-warning windows:text-native-info-bar-warning-icon",
+    icon: "text-warning-icon windows:text-native-info-bar-warning-icon",
     description: "text-on-warning windows:text-native-on-info-bar",
     strongAction: "bg-on-warning text-warning-soft",
   },

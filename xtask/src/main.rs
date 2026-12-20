@@ -13,10 +13,12 @@ mod dev;
 mod device_choice;
 mod devices;
 mod doctor;
+mod files;
 mod fixtures;
 mod fresh;
 mod fuzz_seeds;
 mod icons;
+mod json;
 mod licence_catalogue;
 mod licences;
 mod lint_comments;
@@ -31,6 +33,7 @@ mod screenshot;
 mod test_device;
 mod vendor;
 mod vendor_manifest;
+mod visual;
 mod workspace;
 
 use std::{
@@ -42,7 +45,11 @@ use std::{
 use anyhow::Context;
 use clap::{Parser, Subcommand};
 
-use crate::{policy::RepositoryFile, process::Process};
+use crate::{
+    policy::RepositoryFile,
+    process::Process,
+    test_device::{ALLOW_PHYSICAL_FLAG, PhysicalDevices},
+};
 
 const SCREENSHOTS: &str = "target/screenshots";
 const DEV_EXAMPLES: &str = "\
@@ -89,9 +96,45 @@ impl Narrowing {
     }
 }
 
+#[derive(clap::Args)]
+struct Visual {
+    /// Run only this surface's checks; every surface when left out.
+    #[arg(long, value_enum)]
+    surface: Option<visual::Surface>,
+    /// Rewrite the baselines that differ, for a deliberate change to how the interface looks.
+    #[arg(long)]
+    update: bool,
+    /// The CPUs the container may use, as Docker's `--cpus` takes them, with at most a Playwright worker for each whole one; `OMNILEAF_VISUAL_CPUS` or 4 when left out.
+    #[arg(long)]
+    cpus: Option<String>,
+    /// The memory the container may use, as Docker's `--memory` takes it, with 2g kept for the servers and at most a Playwright worker for each gigabyte beyond; `OMNILEAF_VISUAL_MEMORY` or 6g when left out.
+    #[arg(long)]
+    memory: Option<String>,
+    /// Arguments for Playwright, after `--`, such as `-- --project ios`.
+    #[arg(last = true)]
+    playwright_args: Vec<String>,
+}
+
+impl Visual {
+    fn into_request(self) -> anyhow::Result<visual::Request> {
+        Ok(visual::Request {
+            surfaces: visual::Surface::chosen(self.surface, &self.playwright_args)?,
+            baselines: if self.update {
+                visual::Baselines::Update
+            } else {
+                visual::Baselines::Compare
+            },
+            limits: visual::Limits::resolve(self.cpus, self.memory, |name| {
+                std::env::var(name).ok()
+            })?,
+            playwright_args: self.playwright_args,
+        })
+    }
+}
+
 #[derive(Subcommand)]
 enum Fragments {
-    /// Check that every fragment in `.changes` is well formed.
+    /// Check every fragment in `.changes`, every archive in `.changes/released` and that CHANGELOG.md holds each archive's section.
     Check,
     /// Fail when the change since a commit touches what people see and adds no fragment.
     Require {
@@ -102,15 +145,23 @@ enum Fragments {
         #[arg(long)]
         skip: bool,
     },
-    /// Print the release notes the fragments make.
+    /// Print the release notes under a one-line headline, reading a full release from its archive in `.changes/released` and a pre-release or the unreleased notes from the fragments.
     Notes {
-        /// The version the notes are for; `unreleased` when left out.
+        /// The version the notes are for, such as 1.2.0 or 1.2.0-rc.1; the unreleased notes when left out.
         #[arg(long)]
         version: Option<String>,
         /// What to print: markdown for the release page, json for the app's What's new notice.
         #[arg(long, value_enum, default_value = "markdown")]
         format: changelog::Format,
     },
+    /// Release a version: archive its notes in `.changes/released`, add them to the top of CHANGELOG.md and remove the fragments it used.
+    Release {
+        /// The full release version, such as 1.2.0; a pre-release is refused.
+        #[arg(long)]
+        version: String,
+    },
+    /// Rewrite each released version's section of CHANGELOG.md from its archive in `.changes/released`, with the headings and type order in `.changes/config.json`.
+    Changelog,
 }
 
 #[derive(Subcommand)]
@@ -131,9 +182,15 @@ enum Command {
         only: Option<check::Group>,
         #[command(flatten)]
         narrowing: Narrowing,
-        /// The Android device or emulator `--only android` tests on, by name; it picks one when left out.
+        /// The Android emulator `--only android` tests on, by name; it picks a running one, or boots one, when left out. A phone is named by its serial and needs `--allow-physical-device` too.
         #[arg(long)]
         android_device: Option<String>,
+        /// Let `--only android` install on and test a physical phone named by its serial with `--android-device`; the tests are written for emulators.
+        #[arg(long)]
+        allow_physical_device: bool,
+        /// Start the Android app tests with the test app `app.omnileaf.e2e` cleared; the `app.omnileaf` app is left alone.
+        #[arg(long)]
+        fresh: bool,
         /// The iOS Simulator `--only ios` tests on, by name; it picks one when left out.
         #[arg(long)]
         ios_device: Option<String>,
@@ -152,9 +209,12 @@ enum Command {
         /// The Android device or emulator to run on, by name.
         #[arg(long)]
         android_device: Option<String>,
-        /// Start the app with no data: remove it from the phones, emulators and Simulators, and give the desktop app a new data folder under `target/dev-data`.
+        /// Start the app with no data: remove `app.omnileaf` from the phones, emulators and Simulators, and give the desktop app a new data folder under `target/dev-data`.
         #[arg(long)]
         fresh: bool,
+        /// Let `--fresh` remove the app from a physical Android phone named by its serial with `--android-device`, which deletes its data.
+        #[arg(long, requires = "fresh")]
+        allow_physical_device: bool,
     },
     /// List the phones, emulators and Simulators `dev` can run the app on.
     #[command(
@@ -218,6 +278,10 @@ enum Command {
         #[arg(long)]
         device: Option<String>,
     },
+    /// Compare the interface with its screenshot baselines in the pinned Playwright container, the only place they are taken.
+    Visual(Visual),
+    /// Print the image the visual checks run in and its digest as GitHub step outputs, refusing one not pinned by a sha256 digest.
+    VisualImage,
     /// Check that the vendored libarchive files match their MANIFEST, offline unless asked to compare with upstream.
     VendorCheck {
         /// Also download the pinned upstream tarball and check the vendored files against it.
@@ -240,12 +304,19 @@ fn main() -> anyhow::Result<()> {
             only,
             narrowing,
             android_device,
+            allow_physical_device,
+            fresh,
             ios_device,
         } => {
             let steps = narrowing.apply(check::select(check::STEPS, only))?;
-            let process =
-                process_for_check(only, android_device.as_deref(), ios_device.as_deref())?
-                    .with_test_partition(narrowing.partition);
+            let process = process_for_check(
+                only,
+                android_device.as_deref(),
+                PhysicalDevices::from(allow_physical_device),
+                fresh,
+                ios_device.as_deref(),
+            )?
+            .with_test_partition(narrowing.partition);
             check::run_all(steps, &process)?;
         }
         Command::Bindings => regenerate_bindings()?,
@@ -254,28 +325,15 @@ fn main() -> anyhow::Result<()> {
             ios_device,
             android_device,
             fresh,
-        } => {
-            let devices = dev::Devices {
+            allow_physical_device,
+        } => run_dev(
+            &platforms,
+            &dev::Devices {
                 ios: ios_device,
                 android: android_device,
-            };
-            let platforms = dev::platforms_to_run(&platforms, &devices, std::env::consts::OS)?;
-            let devices = dev::settle_devices(&platforms, &devices, &Process::in_workspace())?;
-            let root = workspace::root();
-            let mut desktop_data = None;
-            if fresh {
-                fresh::clear_phones(&root, &platforms, &devices)?;
-                if platforms.contains(&dev::Platform::Desktop) {
-                    desktop_data = Some(fresh::start_desktop_data(&root)?);
-                }
-            }
-            let session = dev::Session {
-                platforms,
-                devices,
-                desktop_data,
-            };
-            dev::run(&root, &session)?;
-        }
+            },
+            fresh.then(|| PhysicalDevices::from(allow_physical_device)),
+        )?,
         Command::Devices => list_devices()?,
         Command::Doctor => {
             let os = std::env::consts::OS;
@@ -324,6 +382,18 @@ fn main() -> anyhow::Result<()> {
         Command::Sample { platform, kit } => sample::serve(sample::page(kit), platform)?,
         Command::Screenshot { device } => take_screenshot(device.as_deref())?,
         Command::VendorCheck { upstream } => check_vendored(comparison_for(upstream))?,
+        Command::Visual(visual) => run_visual_checks(&visual.into_request()?)?,
+        Command::VisualImage => {
+            print_lines(&visual::pinned_image(&workspace::root())?.step_outputs());
+        }
+    }
+    Ok(())
+}
+
+fn run_visual_checks(request: &visual::Request) -> anyhow::Result<()> {
+    let code = visual::run(&workspace::root(), request)?;
+    if code != 0 {
+        std::process::exit(code);
     }
     Ok(())
 }
@@ -347,9 +417,34 @@ fn regenerate_bindings() -> anyhow::Result<()> {
     Ok(())
 }
 
+fn run_dev(
+    platforms: &[dev::Platform],
+    chosen: &dev::Devices,
+    fresh: Option<PhysicalDevices>,
+) -> anyhow::Result<()> {
+    let platforms = dev::platforms_to_run(platforms, chosen, std::env::consts::OS)?;
+    let devices = dev::settle_devices(&platforms, chosen, &Process::in_workspace())?;
+    let root = workspace::root();
+    let mut desktop_data = None;
+    if let Some(physical) = fresh {
+        fresh::clear_phones(&root, &platforms, &devices, chosen, physical)?;
+        if platforms.contains(&dev::Platform::Desktop) {
+            desktop_data = Some(fresh::start_desktop_data(&root)?);
+        }
+    }
+    let session = dev::Session {
+        platforms,
+        devices,
+        desktop_data,
+    };
+    dev::run(&root, &session)
+}
+
 fn process_for_check(
     only: Option<check::Group>,
     android_device: Option<&str>,
+    physical: PhysicalDevices,
+    fresh: bool,
     ios_device: Option<&str>,
 ) -> anyhow::Result<Process> {
     anyhow::ensure!(
@@ -357,11 +452,19 @@ fn process_for_check(
         "--android-device only applies with --only android"
     );
     anyhow::ensure!(
+        physical == PhysicalDevices::Refused || only == Some(check::Group::Android),
+        "{ALLOW_PHYSICAL_FLAG} only applies with --only android"
+    );
+    anyhow::ensure!(
         ios_device.is_none() || only == Some(check::Group::Ios),
         "--ios-device only applies with --only ios"
     );
+    anyhow::ensure!(
+        !fresh || only == Some(check::Group::Android),
+        "--fresh only applies with --only android"
+    );
     match only {
-        Some(check::Group::Android) => ready_for_android_tests(android_device),
+        Some(check::Group::Android) => ready_for_android_tests(android_device, physical, fresh),
         Some(check::Group::Ios) => ready_for_ios_tests(ios_device),
         Some(
             check::Group::Rust
@@ -380,15 +483,29 @@ fn ready_for_ios_tests(chosen: Option<&str>) -> anyhow::Result<Process> {
     Ok(process.with_step_env(test_device::SIMULATOR_UDID, udid))
 }
 
-fn ready_for_android_tests(chosen: Option<&str>) -> anyhow::Result<Process> {
+fn ready_for_android_tests(
+    chosen: Option<&str>,
+    physical: PhysicalDevices,
+    fresh: bool,
+) -> anyhow::Result<Process> {
     let process = Process::in_workspace();
-    let toolchain = android::Toolchain::locate(|key| std::env::var_os(key), std::env::consts::OS)
+    let (os, arch) = (std::env::consts::OS, std::env::consts::ARCH);
+    let toolchain = android::Toolchain::locate(|key| std::env::var_os(key), os)
         .context("find the Android SDK; cargo xtask doctor shows how to install it")?;
-    let device = test_device::ready_android(&process, &toolchain, chosen)?;
-    test_device::build_android_app(&workspace::root(), device.target)?;
+    let android::NdkSearch::Found(ndk) = &toolchain.ndk else {
+        anyhow::bail!("find the Android NDK; cargo xtask doctor shows how to install it");
+    };
+    let compilers = ndk.lint_compilers(os, arch).with_context(|| {
+        format!("find the NDK's clang for this {arch} {os} host; the NDK ships it only for x86_64 Linux, macOS and Windows")
+    })?;
+    let device = test_device::ready_android(&process, &toolchain, chosen, physical, fresh)?;
+    let root = workspace::root();
+    test_device::build_android_app(&root, device.target)?;
     Ok(process
-        .with_step_env(test_device::ANDROID_SERIAL, device.serial)
-        .with_step_env(android::ANDROID_HOME, toolchain.sdk))
+        .with_step_envs(test_device::session_env(device.kind, &device.serial, fresh))
+        .with_step_env(android::ANDROID_HOME, toolchain.sdk)
+        .with_step_env(android::LINT_CC, compilers.cc)
+        .with_step_env(android::LINT_AR, compilers.ar))
 }
 
 fn take_screenshot(chosen: Option<&str>) -> anyhow::Result<()> {
@@ -497,19 +614,20 @@ fn work_with_fragments(fragments: Fragments) -> anyhow::Result<()> {
     let root = workspace::root();
     match fragments {
         Fragments::Check => {
-            let violations = changelog::check(&changelog::read_folder(&root)?);
-            report(&violations, "changelog fragment")
+            let violations = changelog::check(&root)?;
+            report(&violations, "changelog")
         }
         Fragments::Require { base, skip } => {
             let changed = changelog::changed_since_merge_base(&root, &base)?;
             changelog::require(&changed, skip).map_err(|missing| anyhow::anyhow!("{missing}"))
         }
         Fragments::Notes { version, format } => {
-            let notes =
-                changelog::notes(&changelog::read_folder(&root)?, version.as_deref(), format)?;
+            let notes = changelog::notes(&root, version.as_deref(), format)?;
             print_text(&notes);
             Ok(())
         }
+        Fragments::Release { version } => changelog::release(&root, &version),
+        Fragments::Changelog => changelog::rewrite(&root),
     }
 }
 
@@ -552,9 +670,11 @@ fn print_lines(lines: &[impl Display]) {
 mod tests {
     use clap::Parser;
 
-    use super::{Cli, Command, Fragments};
+    use super::{Cli, Command, Fragments, process_for_check};
     use crate::changelog;
+    use crate::check::Group;
     use crate::dev::Platform;
+    use crate::test_device::PhysicalDevices;
 
     fn parsed_platforms(args: &[&str]) -> Vec<Platform> {
         let cli = Cli::try_parse_from(["xtask", "dev"].iter().chain(args)).unwrap();
@@ -577,6 +697,115 @@ mod tests {
                 "{args:?}"
             );
         }
+    }
+
+    #[test]
+    fn hands_playwright_the_arguments_after_the_visual_flags() {
+        let cli = Cli::try_parse_from([
+            "xtask",
+            "visual",
+            "--update",
+            "--surface",
+            "kit",
+            "--",
+            "--project",
+            "ios",
+            "--update",
+        ])
+        .unwrap();
+
+        let Command::Visual(visual) = cli.command else {
+            panic!("parsed a command other than visual");
+        };
+        let request = visual.into_request().unwrap();
+        assert_eq!(request.baselines, crate::visual::Baselines::Update);
+        assert_eq!(request.surfaces, [crate::visual::Surface::Kit]);
+        assert_eq!(request.playwright_args, ["--project", "ios", "--update"]);
+    }
+
+    #[test]
+    fn names_each_visual_surface_on_the_command_line() {
+        for (name, surface) in [
+            ("kit", crate::visual::Surface::Kit),
+            ("kit-modes", crate::visual::Surface::KitModes),
+            ("routes", crate::visual::Surface::Routes),
+            ("routes-desktop", crate::visual::Surface::RoutesDesktop),
+        ] {
+            let cli = Cli::try_parse_from(["xtask", "visual", "--surface", name]).unwrap();
+
+            let Command::Visual(visual) = cli.command else {
+                panic!("parsed a command other than visual");
+            };
+            assert_eq!(visual.into_request().unwrap().surfaces, [surface], "{name}");
+        }
+    }
+
+    #[test]
+    fn narrows_the_visual_checks_to_the_surface_asked_for() {
+        let cli = Cli::try_parse_from(["xtask", "visual", "--surface", "kit"]).unwrap();
+
+        let Command::Visual(visual) = cli.command else {
+            panic!("parsed a command other than visual");
+        };
+        assert_eq!(
+            visual.into_request().unwrap().surfaces,
+            [crate::visual::Surface::Kit]
+        );
+    }
+
+    #[test]
+    fn allows_a_physical_device_only_for_the_android_tests() {
+        let refused = [None, Some(Group::Rust), Some(Group::Ios)].map(|only| {
+            process_for_check(only, None, PhysicalDevices::Allowed, false, None).is_err()
+        });
+
+        assert_eq!(refused, [true; 3]);
+    }
+
+    #[test]
+    fn each_fresh_flag_names_the_package_it_acts_on() {
+        use clap::CommandFactory;
+
+        let help_of = |subcommand: &str| {
+            Cli::command()
+                .find_subcommand_mut(subcommand)
+                .unwrap()
+                .render_long_help()
+                .to_string()
+        };
+
+        let (check, dev) = (help_of("check"), help_of("dev"));
+
+        assert_eq!(
+            (
+                check.contains("`app.omnileaf.e2e`"),
+                dev.contains("remove `app.omnileaf`")
+            ),
+            (true, true)
+        );
+    }
+
+    #[test]
+    fn parses_fresh_for_android_app_tests() {
+        let normal = Cli::try_parse_from(["xtask", "check", "--only", "android"]).unwrap();
+        let fresh =
+            Cli::try_parse_from(["xtask", "check", "--only", "android", "--fresh"]).unwrap();
+
+        assert!(matches!(
+            normal.command,
+            Command::Check { fresh: false, .. }
+        ));
+        assert!(matches!(fresh.command, Command::Check { fresh: true, .. }));
+        assert!(process_for_check(None, None, PhysicalDevices::Refused, true, None).is_err());
+    }
+
+    #[test]
+    fn allows_a_physical_device_with_fresh_only() {
+        let alone = Cli::try_parse_from(["xtask", "dev", "--allow-physical-device"]);
+        let with_fresh =
+            Cli::try_parse_from(["xtask", "dev", "--fresh", "--allow-physical-device"]);
+
+        assert_eq!((alone.is_err(), with_fresh.is_ok()), (true, true));
     }
 
     #[test]
@@ -653,6 +882,22 @@ mod tests {
                 ..
             }
         ));
+    }
+
+    #[test]
+    fn needs_a_version_to_release() {
+        let release =
+            Cli::try_parse_from(["xtask", "changes", "release", "--version", "1.2.0"]).unwrap();
+        let no_version = Cli::try_parse_from(["xtask", "changes", "release"]);
+
+        assert!(matches!(
+            release.command,
+            Command::Changes {
+                fragments: Some(Fragments::Release { version }),
+                ..
+            } if version == "1.2.0"
+        ));
+        assert!(no_version.is_err());
     }
 
     #[test]

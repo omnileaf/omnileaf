@@ -1,74 +1,147 @@
 <script lang="ts">
   import { tick } from "svelte";
+  import { on } from "svelte/events";
 
   import { beforeNavigate } from "$app/navigation";
+  import type { ResolvedPathname } from "$app/types";
   import type { ReadMark, SeriesBook } from "#lib/ipc/bindings.ts";
   import DragBox from "#lib/library/DragBox.svelte";
+  import RemoveFromLibraryDialog from "#lib/library/RemoveFromLibraryDialog.svelte";
   import { DragSelect } from "#lib/library/drag-select.svelte.ts";
-  import { currentPlatform } from "#lib/page/platform.ts";
+  import { getNotices } from "#lib/notices/notices.ts";
+  import { WindowWidth } from "#lib/page/breakpoints.ts";
+  import { marksPicking } from "#lib/page/page-marks.ts";
+  import { currentPlatform, phoneOf } from "#lib/page/platform.ts";
   import { Selection } from "#lib/page/selection.svelte.ts";
+  import { endsOnBack } from "#lib/page/ends-on-back.svelte.ts";
   import { m } from "#lib/paraglide/messages.js";
+  import {
+    type BookmarkAction,
+    bookmarkToggleOf,
+  } from "#lib/series/bookmark-toggle.ts";
+  import { sayMarkFailed } from "#lib/series/mark-failed-notice.ts";
+  import { ANDROID_PICKING } from "#lib/series/phone-picking.ts";
+  import PickingToolbar from "#lib/series/PickingToolbar.svelte";
+  import PickingTopBar from "#lib/series/PickingTopBar.svelte";
+  import {
+    type BookmarksShown,
+    bookmarksAnnounced,
+    type PickedBookCommands,
+    PickedBooks,
+  } from "#lib/series/picked-books.svelte.ts";
   import SelectionBar from "#lib/series/SelectionBar.svelte";
   import { shortcut } from "#lib/shortcut.ts";
 
   import SectionCovers from "./SectionCovers.svelte";
-  import { bookIdsOf, type SectionTile } from "./section-tiles";
+  import {
+    type PickKey,
+    pickedBooksIn,
+    pickKeysOf,
+    picksAVolumeStillComing,
+    type SectionTile,
+  } from "./section-tiles";
 
   type BookId = SeriesBook["id"];
 
   type Outcome =
     | { readonly kind: "none" }
-    | {
-        readonly kind: "marked";
-        readonly mark: ReadMark;
-        readonly count: number;
-      }
-    | { readonly kind: "failed" }
-    | { readonly kind: "pickedAll"; readonly count: number };
+    | { readonly kind: "failed"; readonly action: "mark" | "bookmark" }
+    | { readonly kind: "pickedAll"; readonly count: number }
+    | BookmarksShown;
 
   let {
     onMark,
+    bookCommands,
     onLoadAll,
     onPickedCount,
     tiles,
     ...covers
   }: {
     tiles: readonly SectionTile[];
+    justRead?: BookId | undefined;
     label: string;
     isComplete: boolean;
     onNearEnd: () => void;
     usesStandIns: boolean;
+    volumePage: (volume: number) => ResolvedPathname;
     onMark: (books: BookId[], mark: ReadMark) => Promise<boolean>;
+    bookCommands: PickedBookCommands;
     onLoadAll: () => Promise<void>;
+    onNotConnected?: ((book: SeriesBook) => void) | undefined;
     onPickedCount?: ((count: number | undefined) => void) | undefined;
   } = $props();
 
-  const selection = new Selection<BookId>();
+  const selection = new Selection<PickKey>();
   const dragSelect = new DragSelect(selection, {
-    cells: "[data-book-id]",
+    cells: "[data-pick-key]",
     idOf: (cell) =>
-      bookIdsOf(tiles).find((book) => book === cell.dataset.bookId),
+      pickKeysOf(tiles).find((key) => key === cell.dataset.pickKey),
   });
+  const pickedBookList = $derived(
+    pickedBooksIn(tiles, (key) => selection.has(key)),
+  );
+  const pickedBooks = $derived(pickedBookList.map(({ id }) => id));
   const platform = currentPlatform();
+  const width = new WindowWidth();
+  const countId = $props.id();
+  const isAndroidPhonePicking = $derived(
+    phoneOf(platform, width.current) === "android" && selection.isSelecting,
+  );
   let outcome: Outcome = $state({ kind: "none" });
   let area: HTMLElement | undefined = $state();
   let bar: HTMLElement | undefined = $state();
+  let topBar: HTMLElement | undefined = $state();
+  let pickedCount = $state<HTMLElement | null>(null);
+  let isPickingAll = $state(false);
+  const notices = getNotices();
+  const picks = new PickedBooks({
+    commands: () => bookCommands,
+    notices,
+    usesStandIns: () => covers.usesStandIns,
+    onShown: (shown) => {
+      outcome =
+        shown.kind === "failed" && isAndroidPhonePicking
+          ? { kind: "none" }
+          : shown;
+    },
+    onRemoved: end,
+  });
+  const pickedBookmark: BookmarkAction = $derived({
+    isBookmarking: bookmarkToggleOf(pickedBookList).isBookmarking,
+    onBookmark: () => {
+      void toggleBookmarks();
+    },
+  });
+
+  $effect(() => {
+    if (isAndroidPhonePicking && selection.count === 0 && !isPickingAll) {
+      void end();
+    }
+  });
+
+  $effect(() => {
+    pickedCount?.focus();
+  });
 
   $effect(() => {
     const report = onPickedCount;
-    report?.(selection.count > 0 ? selection.count : undefined);
+    report?.(pickedBooks.length > 0 ? pickedBooks.length : undefined);
     return () => {
       report?.(undefined);
     };
   });
-  let focusedBook: string | undefined;
+  let focusedTile: string | undefined;
 
-  function noteFocusedBook({ target }: FocusEvent): void {
+  function noteTile({ target }: Event): void {
     const cover =
       target instanceof Element
-        ? target.closest<HTMLElement>("[data-book-id]")
+        ? target.closest<HTMLElement>("[data-pick-key]")
         : null;
-    focusedBook = cover?.dataset.bookId ?? focusedBook;
+    focusedTile = cover?.dataset.pickKey ?? focusedTile;
+  }
+
+  function notesTouchedTile(element: HTMLElement): () => void {
+    return on(element, "pointerdown", noteTile);
   }
 
   function isFocusHereOrLost(): boolean {
@@ -76,16 +149,16 @@
     return (
       focused === null ||
       focused === document.body ||
-      [area, bar].some((part) => part?.contains(focused) === true)
+      [area, bar, topBar].some((part) => part?.contains(focused) === true)
     );
   }
 
   function coverLinkToFocus(): HTMLElement | null | undefined {
     const focused =
-      focusedBook === undefined
+      focusedTile === undefined
         ? null
         : area?.querySelector<HTMLElement>(
-            `[data-book-id="${CSS.escape(focusedBook)}"] [data-pickable-link]`,
+            `[data-pick-key="${CSS.escape(focusedTile)}"] [data-pickable-link]`,
           );
     return focused ?? area?.querySelector<HTMLElement>("[data-pickable-link]");
   }
@@ -101,11 +174,26 @@
 
   async function pickAll(): Promise<void> {
     selection.begin();
-    await onLoadAll();
+    isPickingAll = true;
+    try {
+      await onLoadAll();
+      await tick();
+      selection.pickAll(pickKeysOf(tiles));
+    } finally {
+      isPickingAll = false;
+    }
     await tick();
-    selection.pickAll(bookIdsOf(tiles));
-    outcome = { kind: "pickedAll", count: selection.count };
+    if (!isAndroidPhonePicking) {
+      outcome = { kind: "pickedAll", count: pickedBooks.length };
+    }
   }
+
+  endsOnBack(
+    () => selection.isSelecting,
+    () => {
+      void end();
+    },
+  );
 
   beforeNavigate((navigation) => {
     if (
@@ -118,29 +206,65 @@
     }
   });
 
-  async function mark(read: ReadMark): Promise<void> {
-    const picked = selection.picked;
-    const isMarked = await onMark(picked, read);
-    outcome = isMarked
-      ? { kind: "marked", mark: read, count: picked.length }
-      : { kind: "failed" };
-    if (isMarked) {
+  async function loadPickedVolumes(): Promise<void> {
+    if (
+      picksAVolumeStillComing(
+        tiles,
+        (key) => selection.has(key),
+        covers.isComplete,
+      )
+    ) {
+      await onLoadAll();
+      await tick();
+    }
+  }
+
+  async function toggleBookmarks(): Promise<void> {
+    const isBookmarking = pickedBookmark.isBookmarking;
+    await loadPickedVolumes();
+    if (await picks.toggleBookmarks(pickedBookList, isBookmarking)) {
       await end();
     }
+  }
+
+  async function askToRemove(): Promise<void> {
+    await loadPickedVolumes();
+    picks.askToRemove(pickedBooks);
+  }
+
+  async function mark(read: ReadMark): Promise<void> {
+    await loadPickedVolumes();
+    const picked = pickedBooks;
+    if (!(await onMark(picked, read))) {
+      failMarking();
+      return;
+    }
+    outcome = { kind: "none" };
+    await end();
+  }
+
+  function failMarking(): void {
+    if (!isAndroidPhonePicking) {
+      outcome = { kind: "failed", action: "mark" };
+      return;
+    }
+    outcome = { kind: "none" };
+    sayMarkFailed(notices);
   }
 
   function announced(shown: Outcome): string {
     switch (shown.kind) {
       case "none":
         return "";
-      case "marked":
-        return shown.mark === "read"
-          ? m.series_marked_read({ count: shown.count })
-          : m.series_marked_unread({ count: shown.count });
       case "failed":
-        return m.series_mark_failed();
+        return shown.action === "mark"
+          ? m.series_mark_failed()
+          : m.series_bookmark_failed();
       case "pickedAll":
         return m.series_selected_count({ count: shown.count });
+      case "bookmarked":
+      case "unbookmarked":
+        return bookmarksAnnounced(shown);
     }
   }
 </script>
@@ -167,17 +291,55 @@
   )}
 />
 
-<div bind:this={area} class="contents" onfocusin={noteFocusedBook}>
+<div
+  bind:this={area}
+  {@attach isAndroidPhonePicking && marksPicking}
+  class="contents"
+  onfocusin={noteTile}
+  {@attach notesTouchedTile}
+>
   <div class="relative" {@attach dragSelect.attach}>
     <SectionCovers {...covers} {tiles} {selection} />
     {#if dragSelect.box !== undefined}
       <DragBox box={dragSelect.box} />
     {/if}
   </div>
-  {#if selection.count > 0}
+  {#if isAndroidPhonePicking}
+    <PickingTopBar
+      bind:element={topBar}
+      bind:countElement={pickedCount}
+      picking={ANDROID_PICKING}
+      look={ANDROID_PICKING.overTopBar}
+      count={selection.count}
+      {countId}
+      {isPickingAll}
+      isAllPicked={false}
+      onEnd={() => {
+        void end();
+      }}
+      onPickAll={() => {
+        void pickAll();
+      }}
+      onPickNone={() => {
+        selection.pickOnly([]);
+      }}
+    />
+    <PickingToolbar
+      bind:element={bar}
+      picking={ANDROID_PICKING}
+      count={selection.count}
+      onMark={(read: ReadMark) => {
+        void mark(read);
+      }}
+      bookmark={pickedBookmark}
+      onDelete={() => {
+        void askToRemove();
+      }}
+    />
+  {:else if pickedBooks.length > 0}
     <SelectionBar
       bind:element={bar}
-      count={selection.count}
+      count={pickedBooks.length}
       onMark={(read: ReadMark) => {
         void mark(read);
       }}
@@ -186,6 +348,16 @@
       }}
     />
   {/if}
+  <RemoveFromLibraryDialog
+    targets={picks.removing}
+    isBusy={picks.isRemoving}
+    onConfirm={(deleteFiles: boolean) => {
+      void picks.remove(deleteFiles);
+    }}
+    onCancel={() => {
+      picks.keepBooks();
+    }}
+  />
   <p
     role="status"
     class={outcome.kind === "failed" ? "text-body text-danger" : "sr-only"}

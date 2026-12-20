@@ -9,6 +9,7 @@ import {
   NEXT_PAGE,
   openSampleBook,
   openSampleSeries,
+  pageCountOf,
   sampleBookEntry,
   sampleBookLink,
   showTheBooks,
@@ -21,9 +22,7 @@ const SERIES_HEADING = xpath("//h1[normalize-space()='Sample Series 01']");
 const FIRST_BOOK_HEADING = xpath(
   "//main//h1[normalize-space()='Sample Series 01 v01']",
 );
-const PAGE_COUNT_SHOWN = xpath(
-  "//main//span[contains(normalize-space(), ' / 8')]",
-);
+const PAGE_COUNT_SHOWN = pageCountOf(8);
 
 const appSession = useAppSession();
 
@@ -67,7 +66,7 @@ test("shows on the series page the page reached once back from the book through 
     `page ${String(reached)} shown`,
   );
 
-  await appSession().back();
+  await goBackToTheLibrary(appSession());
   await (await appSession().waitFor(FIRST_SERIES_COVER)).click();
 
   await appSession().waitFor(SERIES_HEADING);

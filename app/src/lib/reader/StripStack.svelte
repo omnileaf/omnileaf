@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { type Snippet, untrack } from "svelte";
+  import { onDestroy, type Snippet, untrack } from "svelte";
 
   import { getAnimationsSetting } from "#lib/appearance/animations.svelte.ts";
   import type { BookPage, PageCrop } from "#lib/ipc/bindings.ts";
@@ -8,10 +8,23 @@
 
   import { sizeOfPage, type StripPlace } from "#lib/reader/cropped-pages.ts";
   import type { Size } from "#lib/reader/page-fit.ts";
+  import { AskedImages } from "#lib/reader/asked-images.svelte.ts";
+  import { pageLoads } from "#lib/reader/image-loads.svelte.ts";
+  import { pagesByUrgency } from "#lib/reader/page-requests.ts";
+  import { BLANK_PAGE_LOOK } from "#lib/reader/page-surface.ts";
+  import {
+    type Heading,
+    type PagesKept,
+    type PagesOnScreen,
+    pagesAroundScreen,
+  } from "#lib/reader/page-window.ts";
+  import { ThumbRest } from "#lib/reader/thumb-rest.svelte.ts";
 
   const UNSIZED_RATIO = "1 / 3";
   const SCREEN_SHARE = 0.8;
-  const REDUCED_MOTION = "(prefers-reduced-motion: reduce)";
+  const PAGES_LEADING = 3;
+  const PAGES_TRAILING = 1;
+  const ONLY_THE_SCREEN = { ahead: 0, behind: 0 };
 
   let {
     pages,
@@ -21,6 +34,7 @@
     marks,
     overlay,
     startAt,
+    isSliderHeld,
     progress = $bindable(0),
     onShown,
     onShownReady,
@@ -32,6 +46,7 @@
     marks: readonly number[];
     overlay: Snippet;
     startAt: StripPlace | undefined;
+    isSliderHeld: boolean;
     progress?: number;
     onShown: (index: number) => void;
     onShownReady: () => void;
@@ -39,7 +54,7 @@
 
   const animations = getAnimationsSetting();
   const isCropped = $derived(crop !== "whole");
-  let scroller: HTMLDivElement | undefined = $state();
+  let scroller = $state<HTMLDivElement | null>(null);
   let spaceHeight = $state(0);
   let spaceWidth = $state(0);
   let placedWidth = 0;
@@ -49,18 +64,63 @@
   // eslint-disable-next-line svelte/prefer-svelte-reactivity -- a load sets its page's aspect ratio on the element itself, so the map only answers the template's next read and needs no reactivity
   const loadedSizes = new Map<string, Size>();
   let reported = -1;
+  let isHoldingLastPage = false;
   let isScrollPending = false;
   let unscrolled = 0;
   let scrollRange = $state(0);
-  let track: HTMLDivElement | undefined = $state();
-  let isDragging = false;
+  let track = $state<HTMLDivElement | null>(null);
+  let isRailHeld = $state(false);
+  const isAnySliderHeld = $derived(isSliderHeld || isRailHeld);
+  const asked = new AskedImages(pageLoads);
+  const thumb = new ThumbRest();
+  let onScreen: PagesOnScreen = $state.raw(
+    untrack(() => ({ first: shown, last: shown })),
+  );
+  let heading: Heading = $state("forward");
+  let lastScrollTop = 0;
+  const wanted = $derived(pagesWanted());
+
+  function keptAround(towards: Heading): PagesKept {
+    return towards === "forward"
+      ? { ahead: PAGES_LEADING, behind: PAGES_TRAILING }
+      : { ahead: PAGES_TRAILING, behind: PAGES_LEADING };
+  }
+
+  function pagesWanted(): readonly number[] {
+    if (isAnySliderHeld && thumb.restingOn !== shown) {
+      return [];
+    }
+    const kept = isAnySliderHeld ? ONLY_THE_SCREEN : keptAround(heading);
+    return pagesByUrgency(
+      pagesAroundScreen(onScreen, pages.length, kept),
+      heading,
+    );
+  }
+
+  function followScreen(element: HTMLDivElement): void {
+    const top = element.scrollTop;
+    if (top !== lastScrollTop) {
+      heading = top > lastScrollTop ? "forward" : "back";
+      lastScrollTop = top;
+    }
+    const first = pageAt(top);
+    const last = pageAt(top + element.clientHeight - 1);
+    if (first !== onScreen.first || last !== onScreen.last) {
+      onScreen = { first, last };
+    }
+  }
+
+  function letGoOfRail(): void {
+    isRailHeld = false;
+  }
 
   function measure(): void {
-    if (scroller === undefined) {
+    if (scroller === null) {
       return;
     }
     scrollRange = scroller.scrollHeight - scroller.clientHeight;
     progress = scrollRange > 0 ? scroller.scrollTop / scrollRange : 0;
+    followScreen(scroller);
   }
 
   function markAt(index: number): number {
@@ -69,14 +129,24 @@
   }
 
   export function scrubTo(along: number): void {
-    if (scroller !== undefined) {
+    if (scroller !== null) {
       scroller.scrollTop =
         along * (scroller.scrollHeight - scroller.clientHeight);
     }
   }
 
+  export function pageAlong(along: number): number {
+    if (scroller === null) {
+      return shown;
+    }
+    const range = scroller.scrollHeight - scroller.clientHeight;
+    return along >= 1
+      ? pageElements.length - 1
+      : pageAt(along * range + scroller.clientHeight / 2);
+  }
+
   function dragTo(event: PointerEvent): void {
-    if (track === undefined) {
+    if (track === null) {
       return;
     }
     const box = track.getBoundingClientRect();
@@ -96,7 +166,7 @@
     index: number,
   ): void {
     const element = pageElements[index];
-    if (crop === "whole" || scroller === undefined || element === undefined) {
+    if (crop === "whole" || scroller === null || element === undefined) {
       return;
     }
     loadedSizes.set(page.path, {
@@ -113,7 +183,10 @@
         : 0;
     element.style.aspectRatio = ratioOf(page);
     if (shareAbove > 0) {
-      scroller.scrollTop += (element.offsetHeight - before) * shareAbove;
+      keepPlaceAt(
+        scroller,
+        scroller.scrollTop + (element.offsetHeight - before) * shareAbove,
+      );
     }
     measure();
   }
@@ -134,7 +207,7 @@
   }
 
   export function place(): StripPlace | undefined {
-    if (scroller === undefined) {
+    if (scroller === null) {
       return undefined;
     }
     const page = pageAt(scroller.scrollTop);
@@ -152,18 +225,25 @@
 
   function scrollToPlace(target: StripPlace): void {
     const element = pageElements[target.page];
-    if (scroller !== undefined && element !== undefined) {
-      scroller.scrollTop =
-        element.offsetTop + element.offsetHeight * target.shareOfPage;
+    if (scroller !== null && element !== undefined) {
+      keepPlaceAt(
+        scroller,
+        element.offsetTop + element.offsetHeight * target.shareOfPage,
+      );
     }
+  }
+
+  function keepPlaceAt(element: HTMLDivElement, top: number): void {
+    element.scrollTop = top;
+    lastScrollTop = element.scrollTop;
   }
 
   function reportShown(): void {
     isScrollPending = false;
-    if (scroller === undefined) {
+    if (scroller === null) {
       return;
     }
-    const index = pageAt(scroller.scrollTop + scroller.clientHeight / 2);
+    const index = pageInView(scroller);
     if (index !== reported) {
       reported = index;
       onShown(index);
@@ -181,6 +261,20 @@
     }
   }
 
+  function pageInView(element: HTMLDivElement): number {
+    const lastPage = pageElements.length - 1;
+    const lastTop =
+      pageElements[lastPage]?.offsetTop ?? Number.POSITIVE_INFINITY;
+    const isLastPageOnScreen =
+      lastTop < element.scrollTop + element.clientHeight;
+    const hasReachedTheEnd = element.scrollTop > 0 && isAtEnd(1, element);
+    isHoldingLastPage =
+      isLastPageOnScreen && (isHoldingLastPage || hasReachedTheEnd);
+    return isHoldingLastPage
+      ? lastPage
+      : pageAt(element.scrollTop + element.clientHeight / 2);
+  }
+
   function isAtEnd(step: number, element: HTMLDivElement): boolean {
     return step > 0
       ? element.scrollTop + element.clientHeight >= element.scrollHeight - 1
@@ -189,11 +283,10 @@
 
   /** Scrolls most of a screen down for a positive `step` or up for a negative one, false at that end of the strip. */
   export function scrollByScreen(step: number): boolean {
-    if (scroller === undefined || isAtEnd(step, scroller)) {
+    if (scroller === null || isAtEnd(step, scroller)) {
       return false;
     }
-    const isSmooth =
-      animations.isOn("reader") && !window.matchMedia(REDUCED_MOTION).matches;
+    const isSmooth = animations.moves("reader");
     scroller.scrollBy({
       top: step * scroller.clientHeight * SCREEN_SHARE,
       behavior: isSmooth ? "smooth" : "instant",
@@ -203,7 +296,7 @@
 
   /** Scrolls down by `pixels`, carrying the fraction a frame can't move over to the next, false at the end of the strip. */
   export function scrollByPixels(pixels: number): boolean {
-    if (scroller === undefined || isAtEnd(1, scroller)) {
+    if (scroller === null || isAtEnd(1, scroller)) {
       return false;
     }
     unscrolled += pixels;
@@ -219,10 +312,14 @@
     return pageElements[reported]?.offsetHeight ?? 0;
   }
 
+  export function shownScreenHeight(): number {
+    return scroller?.clientHeight ?? 0;
+  }
+
   $effect(() => {
     const target = shown;
     untrack(() => {
-      if (target === reported || scroller === undefined) {
+      if (target === reported || scroller === null) {
         return;
       }
       reported = target;
@@ -247,6 +344,21 @@
 
   $effect(() => {
     untrack(onShownReady);
+  });
+
+  $effect(() => {
+    const heldOn = isAnySliderHeld ? shown : undefined;
+    untrack(() => {
+      thumb.heldOn(heldOn);
+    });
+  });
+
+  $effect(() => {
+    asked.askFor(wanted);
+  });
+
+  onDestroy(() => {
+    thumb.letGo();
   });
 
   $effect(() => {
@@ -283,13 +395,23 @@
               page: index + 1,
               count: pages.length,
             })}
-            class="border-be-2 border-reader-black bg-reader-page block-full inline-full"
-          ></div>
+            class={[
+              BLANK_PAGE_LOOK,
+              "border-be-2 border-reader-black block-full inline-full",
+            ]}
+          >
+            <span aria-hidden="true">
+              {m.reader_blank_page({
+                page: index + 1,
+                count: pages.length,
+              })}
+            </span>
+          </div>
         {:else}
           <img
-            src={omniUrl(page.path)}
+            {@attach asked.freshImage(index)}
+            {@attach asked.loadWhenAsked(index, omniUrl(page.path))}
             alt={m.reader_page({ page: index + 1 })}
-            loading="lazy"
             decoding="async"
             draggable="false"
             class="block select-none block-full inline-full"
@@ -316,18 +438,18 @@
   aria-hidden="true"
   class="absolute inset-e-md inset-bs-strip-rail-inset inset-be-strip-rail-inset hidden cursor-pointer inline-strip-rail-width desktop:block"
   onpointerdown={(event) => {
-    isDragging = true;
+    isRailHeld = true;
     event.currentTarget.setPointerCapture(event.pointerId);
     dragTo(event);
   }}
   onpointermove={(event) => {
-    if (isDragging) {
+    if (isRailHeld) {
       dragTo(event);
     }
   }}
-  onpointerup={() => {
-    isDragging = false;
-  }}
+  onpointerup={letGoOfRail}
+  onpointercancel={letGoOfRail}
+  onlostpointercapture={letGoOfRail}
 >
   <div
     class="absolute inset-none mx-auto rounded-full bg-reader-grey inline-strip-rail-track"

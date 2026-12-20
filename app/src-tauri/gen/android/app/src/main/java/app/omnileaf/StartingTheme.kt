@@ -1,12 +1,10 @@
 package app.omnileaf
 
 import android.app.Activity
-import android.content.res.Resources
-import android.os.Build
+import android.app.UiModeManager
 import androidx.activity.ComponentActivity
 import androidx.activity.enableEdgeToEdge
 import androidx.annotation.ColorRes
-import androidx.annotation.RequiresApi
 import androidx.annotation.StyleRes
 import app.tauri.annotation.InvokeArg
 
@@ -33,18 +31,22 @@ fun ComponentActivity.showStartingBarIcons(theme: StartingTheme) {
     }
 }
 
-/** From Android 13 the system keeps this theme for the app's later cold starts. */
-fun Activity.keepSplashScreenTheme(theme: StartingTheme) {
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-        splashScreen.setSplashScreenTheme(theme.splashScreenStyle())
+internal fun StartingTheme.applicationNightMode(): Int =
+    when (this) {
+        StartingTheme.DEVICE -> UiModeManager.MODE_NIGHT_AUTO
+        StartingTheme.LIGHT -> UiModeManager.MODE_NIGHT_NO
+        StartingTheme.DARK -> UiModeManager.MODE_NIGHT_YES
     }
+
+/** The system keeps an app's own night mode across cold starts and updates, and draws the splash screen in it. */
+fun Activity.keepStartingTheme(theme: StartingTheme) {
+    getSystemService(UiModeManager::class.java).setApplicationNightMode(theme.applicationNightMode())
 }
 
-@RequiresApi(Build.VERSION_CODES.TIRAMISU)
 @StyleRes
-private fun StartingTheme.splashScreenStyle(): Int =
+internal fun StartingTheme.style(): Int =
     when (this) {
-        StartingTheme.DEVICE -> Resources.ID_NULL
+        StartingTheme.DEVICE -> R.style.Theme_omnileaf_app
         StartingTheme.LIGHT -> R.style.Theme_omnileaf_app_Light
         StartingTheme.DARK -> R.style.Theme_omnileaf_app_Dark
     }

@@ -1,19 +1,21 @@
 <script lang="ts">
-  import { Trash } from "@lucide/svelte";
+  import { Tag, Trash } from "@lucide/svelte";
+  import { MediaQuery } from "svelte/reactivity";
 
   import { Button } from "#lib/components/ui/button/index.ts";
   import { Card } from "#lib/components/ui/card/index.ts";
-  import {
-    DropdownMenu,
-    DropdownMenuContent,
-    DropdownMenuItem,
-    DropdownMenuTrigger,
-  } from "#lib/components/ui/dropdown-menu/index.ts";
   import { Icon as MaterialIcon } from "#lib/components/ui/icon/index.ts";
   import { Kbd } from "#lib/components/ui/kbd/index.ts";
   import { DOCKED_BAR, DOCKED_ROW } from "#lib/navigation/tab-bar.ts";
+  import {
+    DOCKED_BAR_TOAST_ROOM,
+    makesToastRoom,
+  } from "#lib/notices/toast-room.ts";
+  import { FINE_POINTER_QUERY } from "#lib/page/breakpoints.ts";
+  import { marksPickingBar } from "#lib/page/page-marks.ts";
   import SelectionToolbar from "#lib/page/SelectionToolbar.svelte";
   import { m } from "#lib/paraglide/messages.js";
+  import { ANDROID_PICKING } from "#lib/series/phone-picking.ts";
 
   import { AndroidPhone } from "./android-phone.svelte";
   import {
@@ -25,9 +27,8 @@
   const ICON_SIZE = 18;
   const PILL_ICON_SIZE = 16;
   const ANDROID_ICON_SIZE = 24;
-  const ANDROID_MENU_ICON_SIZE = 20;
   const ANDROID_ACTION =
-    "flex flex-col items-center gap-xs rounded-native-selection-action px-md py-xs text-native-tab/native-tab font-native-tab tracking-native-tab whitespace-nowrap text-muted transition-control min-block-touch-target not-disabled:active:tint-pressed disabled:text-native-on-tab-disabled disabled:opacity-60";
+    "text-muted transition-control block-native-target inline-native-target not-disabled:active:tint-pressed disabled:text-native-on-tab-disabled disabled:opacity-60";
 
   let {
     count,
@@ -48,7 +49,8 @@
   } = $props();
 
   const android = new AndroidPhone();
-  const FEWEST_ACTIONS_NEEDING_ROOM = 4;
+  const hasFinePointer = new MediaQuery(FINE_POINTER_QUERY);
+  const FEWEST_ACTIONS_SPREAD = 3;
   const keptActions = $derived(
     selectionActions({ keepsLabels, onLabels, onMarkRead }),
   );
@@ -63,8 +65,25 @@
     ...keptActions,
     deleteAction,
   ]);
+  const androidActions = $derived<readonly SelectionAction[]>([
+    ...(keepsLabels
+      ? [
+          {
+            name: "labels",
+            icon: Tag,
+            iconName: "tag",
+            label: m.library_labels_title(),
+            act: () => {
+              onLabels("categories");
+            },
+          } satisfies SelectionAction,
+        ]
+      : []),
+    ...keptActions.filter(({ name }) => name === "read"),
+    deleteAction,
+  ]);
   const rowSpacing = $derived(
-    actions.length >= FEWEST_ACTIONS_NEEDING_ROOM
+    androidActions.length >= FEWEST_ACTIONS_SPREAD
       ? "justify-evenly gap-xs"
       : "justify-center gap-2xl",
   );
@@ -74,45 +93,28 @@
   <div
     role="group"
     aria-label={m.library_selection_toolbar()}
-    data-picking-bar
-    class="sticky -inset-be-xl z-tab-bar -mx-page-start -me-page-end shrink-0 bg-bar pbe-safe-bottom {DOCKED_BAR}"
+    {@attach marksPickingBar}
+    {@attach makesToastRoom(DOCKED_BAR_TOAST_ROOM)}
+    class="sticky -inset-be-xl z-tab-bar -mx-page-start -me-page-end -mbe-xl shrink-0 rounded-ss-native-sheet rounded-se-native-sheet bg-bar pbe-safe-bottom {DOCKED_BAR}"
   >
-    <ul class="flex px-lg {rowSpacing} {DOCKED_ROW}">
-      {#each keptActions as { name, iconName, label, act } (name)}
+    <ul class="flex items-center px-lg {rowSpacing} {DOCKED_ROW}">
+      {#each androidActions as { name, iconName, label, act } (name)}
         <li class="flex min-inline-none">
-          <button
+          <Button
             type="button"
+            look="icon"
+            iconOnly
+            {label}
             disabled={count === 0}
-            class={ANDROID_ACTION}
+            class="{ANDROID_ACTION} {name === 'delete'
+              ? ANDROID_PICKING.deleteAction
+              : ''}"
             onclick={act}
           >
             <MaterialIcon name={iconName} size={ANDROID_ICON_SIZE} />
-            {label}
-          </button>
+          </Button>
         </li>
       {/each}
-      <li class="flex min-inline-none">
-        <DropdownMenu>
-          <DropdownMenuTrigger disabled={count === 0} class={ANDROID_ACTION}>
-            <MaterialIcon name="ellipsis" size={ANDROID_ICON_SIZE} />
-            {m.library_selection_more()}
-          </DropdownMenuTrigger>
-          <DropdownMenuContent
-            to="main"
-            side="top"
-            align="end"
-            class="min-inline-native-library-menu"
-          >
-            <DropdownMenuItem tone="danger" onSelect={deleteAction.act}>
-              <MaterialIcon
-                name={deleteAction.iconName}
-                size={ANDROID_MENU_ICON_SIZE}
-              />
-              {deleteAction.label}
-            </DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
-      </li>
     </ul>
   </div>
 {:else if isPill}
@@ -141,7 +143,9 @@
       onclick={onCancel}
     >
       {m.library_cancel()}
-      <Kbd>{m.series_escape_key()}</Kbd>
+      {#if hasFinePointer.current}
+        <Kbd>{m.series_escape_key()}</Kbd>
+      {/if}
     </Button>
   </SelectionToolbar>
 {:else}

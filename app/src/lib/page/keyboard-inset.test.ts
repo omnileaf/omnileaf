@@ -1,6 +1,6 @@
 import { afterEach, expect, test, vi } from "vitest";
 
-import { followKeyboard } from "./keyboard-inset";
+import { followKeyboard, whenKeyboardOpens } from "./keyboard-inset";
 
 class FakeViewport extends EventTarget {
   height: number;
@@ -55,4 +55,39 @@ test("leaves the inset alone while the keyboard stays where it was", () => {
 
   expect(write).not.toHaveBeenCalled();
   write.mockRestore();
+});
+
+async function attributesSettled(): Promise<void> {
+  await new Promise((resolve) => {
+    setTimeout(resolve, 0);
+  });
+}
+
+test("places once as Android reports the keyboard shown and again once the page has shortened", async () => {
+  const place = vi.fn();
+  const stop = whenKeyboardOpens(root, place);
+
+  root.toggleAttribute("data-keyboard-shown", true);
+  await attributesSettled();
+  window.dispatchEvent(new Event("resize"));
+  window.dispatchEvent(new Event("resize"));
+  stop();
+  root.toggleAttribute("data-keyboard-shown", false);
+
+  expect(place).toHaveBeenCalledTimes(2);
+});
+
+test("leaves the page alone while no keyboard shows and after it closes", async () => {
+  const place = vi.fn();
+  const stop = whenKeyboardOpens(root, place);
+
+  window.dispatchEvent(new Event("resize"));
+  root.toggleAttribute("data-keyboard-shown", true);
+  await attributesSettled();
+  root.toggleAttribute("data-keyboard-shown", false);
+  await attributesSettled();
+  window.dispatchEvent(new Event("resize"));
+  stop();
+
+  expect(place).toHaveBeenCalledTimes(1);
 });

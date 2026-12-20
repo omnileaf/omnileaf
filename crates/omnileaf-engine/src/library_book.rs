@@ -1,6 +1,6 @@
 use std::fmt;
 
-use omnileaf_db::catalog::{self, BookSummary, Cursor, Page};
+use omnileaf_db::catalog::{self, BookSummary, Cursor, Numbering, Page};
 use serde::{Deserialize, Serialize};
 use specta::{Type, Types, datatype::DataType};
 
@@ -8,6 +8,8 @@ use crate::{
     BookKind, BookNumber, BookSection, CoverPath, NumberRange, SortDirection,
     ipc_brand::branded_string,
 };
+
+const NEW_BADGE_DURATION_MS: i64 = 7 * 24 * 60 * 60 * 1_000;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Type)]
 #[serde(rename_all = "camelCase")]
@@ -25,16 +27,34 @@ pub struct SeriesBook {
     /// Absent for a book found before the library counted pages as it scans, until the book is scanned again or opened.
     pub page_count: Option<u32>,
     pub is_bookmarked: bool,
-    /// Whether the library found the book since its series was last looked at.
+    pub is_first_page_bookmarked: bool,
+    /// The New badge expires a fixed time after the library first found the book.
     pub is_new: bool,
-    /// Whether the book's file was moved or deleted; never, while the library keeps no book without its file.
-    pub is_file_missing: bool,
+    pub file: BookFileState,
     /// Absent, like the numbers, volume and section, for a book found before the library read numbers from names, until it is scanned again.
     pub kind: Option<BookKind>,
     pub numbers: Option<NumberRange>,
     /// The volume a chapter is read inside.
     pub volume: Option<BookNumber>,
     pub section: Option<BookSection>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Type)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum BookFileState {
+    Present,
+    Missing,
+    NotConnected,
+}
+
+impl BookFileState {
+    pub(crate) const fn of_connection(is_connected: bool) -> Self {
+        if is_connected {
+            Self::Present
+        } else {
+            Self::NotConnected
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Type)]
@@ -95,6 +115,13 @@ pub enum ReadMark {
     Unread,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct ClearedBookmarks {
+    pub book: BookId,
+    pub pages: Vec<u32>,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Type)]
 #[serde(rename_all = "camelCase")]
 pub struct SeriesBookPage {
@@ -112,9 +139,11 @@ pub struct BookId(pub(crate) omnileaf_sync_proto::BookId);
 #[serde(into = "String", try_from = "String")]
 pub struct BookCursor(pub(crate) Cursor);
 
-impl From<BookSummary> for SeriesBook {
-    fn from(book: BookSummary) -> Self {
+impl SeriesBook {
+    pub(crate) fn at(book: BookSummary, now_ms: i64) -> Self {
         let numbering = book.numbering;
+        let (kind, numbers) = kind_and_numbers(numbering);
+        let age_ms = now_ms.saturating_sub(book.added_at_ms);
         Self {
             id: BookId(book.id),
             position: book.position,
@@ -124,18 +153,29 @@ impl From<BookSummary> for SeriesBook {
             reading: book.reading.into(),
             page_count: book.page_count,
             is_bookmarked: book.is_bookmarked,
-            is_new: false,
-            is_file_missing: false,
-            kind: numbering.map(|numbering| numbering.kind().into()),
-            numbers: numbering
-                .and_then(|numbering| numbering.number())
-                .map(|numbers| numbers.value.into()),
+            is_first_page_bookmarked: book.is_first_page_bookmarked,
+            is_new: (0..NEW_BADGE_DURATION_MS).contains(&age_ms),
+            file: BookFileState::of_connection(book.is_connected),
+            kind,
+            numbers,
             volume: numbering
                 .and_then(|numbering| numbering.volume())
                 .map(|volume| volume.value.into()),
             section: numbering.map(|numbering| numbering.section().into()),
         }
     }
+}
+
+/// The kind and numbers a book's numbering gives, absent together when the library has not read them yet.
+pub(crate) fn kind_and_numbers(
+    numbering: Option<Numbering>,
+) -> (Option<BookKind>, Option<NumberRange>) {
+    (
+        numbering.map(|numbering| numbering.kind().into()),
+        numbering
+            .and_then(|numbering| numbering.number())
+            .map(|numbers| numbers.value.into()),
+    )
 }
 
 impl From<catalog::BookReading> for BookReading {
@@ -150,10 +190,14 @@ impl From<catalog::BookReading> for BookReading {
     }
 }
 
-impl From<Page<BookSummary>> for SeriesBookPage {
-    fn from(page: Page<BookSummary>) -> Self {
+impl SeriesBookPage {
+    pub(crate) fn at(page: Page<BookSummary>, now_ms: i64) -> Self {
         Self {
-            books: page.items.into_iter().map(SeriesBook::from).collect(),
+            books: page
+                .items
+                .into_iter()
+                .map(|book| SeriesBook::at(book, now_ms))
+                .collect(),
             next: page.next.map(BookCursor),
         }
     }
@@ -222,6 +266,7 @@ mod tests {
     use super::*;
 
     const PAGE_COUNT: u32 = 176;
+    const NOW_MS: i64 = 1_790_000_000_000;
 
     fn sample_summary() -> BookSummary {
         BookSummary {
@@ -234,32 +279,56 @@ mod tests {
             page_count: Some(PAGE_COUNT),
             numbering: None,
             is_bookmarked: false,
+            is_first_page_bookmarked: false,
+            is_connected: true,
         }
     }
 
     #[test]
     fn crosses_with_the_page_count_the_library_keeps() {
-        let book = SeriesBook::from(sample_summary());
+        let book = SeriesBook::at(sample_summary(), NOW_MS);
 
         assert_eq!(book.page_count, Some(PAGE_COUNT));
     }
 
     #[test]
-    fn crosses_whether_a_book_is_bookmarked_and_leaves_its_newness_unknown_until_the_library_reads_it()
-     {
-        let book = SeriesBook::from(BookSummary {
-            is_bookmarked: true,
-            ..sample_summary()
-        });
+    fn crosses_whether_a_book_is_bookmarked() {
+        let book = SeriesBook::at(
+            BookSummary {
+                is_bookmarked: true,
+                ..sample_summary()
+            },
+            NOW_MS,
+        );
 
-        assert_eq!((book.is_bookmarked, book.is_new), (true, false));
+        assert!(book.is_bookmarked);
     }
 
     #[test]
-    fn says_no_books_file_is_missing_while_the_library_keeps_none_without_one() {
-        let book = SeriesBook::from(sample_summary());
+    fn crosses_a_book_whose_every_file_is_in_a_missing_folder_as_not_connected() {
+        let book = SeriesBook::at(
+            BookSummary {
+                is_connected: false,
+                ..sample_summary()
+            },
+            NOW_MS,
+        );
 
-        assert!(!book.is_file_missing);
+        assert_eq!(book.file, BookFileState::NotConnected);
+    }
+
+    #[test]
+    fn crosses_a_connected_book_s_file_as_present_while_the_library_keeps_none_missing() {
+        let book = SeriesBook::at(sample_summary(), NOW_MS);
+
+        assert_eq!(book.file, BookFileState::Present);
+    }
+
+    #[test]
+    fn tells_the_interface_a_book_s_file_state_by_its_kind() {
+        let json = serde_json::to_value(BookFileState::NotConnected).unwrap();
+
+        assert_eq!(json, serde_json::json!({ "kind": "notConnected" }));
     }
 
     #[test]

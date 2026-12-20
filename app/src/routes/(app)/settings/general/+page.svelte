@@ -19,7 +19,7 @@
     systemLanguage,
   } from "#lib/language/language.ts";
   import { getLanguageSetting } from "#lib/language/language.svelte.ts";
-  import { AndroidPhone } from "#lib/library/android-phone.svelte.ts";
+  import { androidListLook } from "#lib/settings/android-list-look.svelte.ts";
   import { WindowWidth } from "#lib/page/breakpoints.ts";
   import { currentPlatform, isPhone } from "#lib/page/platform.ts";
   import { GROUP_PLATE } from "#lib/page/plates.ts";
@@ -44,10 +44,7 @@
   const onPhone = $derived(isPhone(data.appInfo.platform, width.current));
   const isIosPhone = $derived(data.appInfo.platform === "ios" && onPhone);
 
-  const id = $props.id();
-  const hintId = `${id}-hint`;
-
-  const android = new AndroidPhone();
+  const android = androidListLook();
   const language = getLanguageSetting();
   const dateHeading = radiosLook(true).heading;
   const isMacos = currentPlatform() === "macos";
@@ -60,21 +57,12 @@
     lastBook: m.general_opens_last_book(),
   } satisfies Record<OpeningPlace, string>;
 
-  const systemHourCycle = new Intl.DateTimeFormat(getLocale(), {
-    hour: "numeric",
-  }).resolvedOptions().hourCycle;
-  const TIME_FORMAT_LABELS = {
-    system:
-      systemHourCycle === "h11" || systemHourCycle === "h12"
-        ? m.general_time_system_12()
-        : m.general_time_system_24(),
-    twelveHour: m.general_time_12(),
-    twentyFourHour: m.general_time_24(),
-  } satisfies Record<TimeFormat, string>;
-  const TIME_FORMAT_CHOICES = TIME_FORMATS.map((format) => ({
-    value: format,
-    label: TIME_FORMAT_LABELS[format],
-  }));
+  const timeFormatChoices = $derived(
+    TIME_FORMATS.map((format) => ({
+      value: format,
+      label: timeFormat.labels[format],
+    })),
+  );
 </script>
 
 <GroupedGround>
@@ -103,7 +91,7 @@
           <ValueLinkRow
             route="/(app)/settings/general/time-format"
             label={m.general_time_format()}
-            value={TIME_FORMAT_LABELS[timeFormat.choice]}
+            value={timeFormat.labels[timeFormat.choice]}
           />
         </div>
       </div>
@@ -121,7 +109,7 @@
           opensOn.choose(place);
         }}
       />
-      <div class="mbs-sm flex flex-col">
+      <div data-settings-group class="flex flex-col">
         <SettingChoiceRow
           title={m.language_label()}
           value={languageName(
@@ -145,13 +133,15 @@
             language.choose(choice);
           }}
         />
+      </div>
+      <div data-settings-group class="flex flex-col">
         <div class="-mx-page-start -me-page-end">
           <h2 class={dateHeading}>{m.general_dates_and_numbers()}</h2>
         </div>
         <SettingChoiceRow
           title={m.general_time_format()}
-          value={TIME_FORMAT_LABELS[timeFormat.choice]}
-          choices={TIME_FORMAT_CHOICES}
+          value={timeFormat.labels[timeFormat.choice]}
+          choices={timeFormatChoices}
           chosen={timeFormat.choice}
           onChoose={(format: TimeFormat) => {
             timeFormat.choose(format);
@@ -181,7 +171,7 @@
       <GroupedSelectRow
         heading={m.general_dates_and_numbers()}
         label={m.general_time_format()}
-        options={TIME_FORMAT_CHOICES}
+        options={timeFormatChoices}
         value={timeFormat.choice}
         onChoose={(format: TimeFormat) => {
           timeFormat.choose(format);
@@ -200,42 +190,34 @@
           opensOn.choose(place);
         }}
       />
-      <div class="flex flex-col gap-sm">
-        <div class="rounded-list border border-border bg-card">
-          <a
-            href={resolve("/(app)/settings/general/language")}
-            aria-describedby={onPhone ? hintId : undefined}
-            class={[
-              "flex items-center gap-md rounded-list py-xs ps-lg pe-md transition-control min-block-phone-row hover:bg-hover active:bg-pressed",
-              "touch:medium:py-none touch:medium:ps-list-row touch:medium:min-block-touch-target",
-              "desktop:py-none desktop:ps-list-row desktop:min-block-settings-row",
-            ]}
+      <div class="rounded-list border border-border bg-card">
+        <a
+          href={resolve("/(app)/settings/general/language")}
+          class={[
+            "flex items-center gap-md rounded-list py-xs ps-lg pe-md transition-control min-block-phone-row hover:bg-hover active:bg-pressed",
+            "touch:medium:py-none touch:medium:ps-list-row touch:medium:min-block-touch-target",
+            "desktop:py-none desktop:ps-list-row desktop:min-block-settings-row",
+          ]}
+        >
+          <span class="flex-1 font-semibold desktop:text-callout">
+            {m.language_label()}
+          </span>
+          <span
+            lang={getLocale()}
+            class="text-callout text-muted touch:medium:text-label desktop:text-label"
           >
-            <span class="flex-1 font-semibold desktop:text-callout">
-              {m.language_label()}
-            </span>
-            <span
-              lang={getLocale()}
-              class="text-callout text-muted touch:medium:text-label desktop:text-label"
-            >
-              {languageName(getLocale())}
-            </span>
-            <ChevronRight
-              size={CHEVRON_SIZE}
-              class="shrink-0 text-muted rtl:-scale-x-100"
-            />
-          </a>
-        </div>
-        {#if onPhone}
-          <p id={hintId} class="px-xs text-footnote text-muted">
-            {m.language_phone_hint()}
-          </p>
-        {/if}
+            {languageName(getLocale())}
+          </span>
+          <ChevronRight
+            size={CHEVRON_SIZE}
+            class="shrink-0 text-muted rtl:-scale-x-100"
+          />
+        </a>
       </div>
       <SettingRadios
         title={m.general_time_format()}
         options={TIME_FORMATS}
-        labels={TIME_FORMAT_LABELS}
+        labels={timeFormat.labels}
         chosen={timeFormat.choice}
         onChoose={(format: TimeFormat) => {
           timeFormat.choose(format);

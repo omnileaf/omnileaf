@@ -2,7 +2,10 @@
   import { TriangleAlert, X } from "@lucide/svelte";
 
   import type { MissingFolder } from "#lib/ipc/bindings.ts";
+  import { currentPlatform } from "#lib/page/platform.ts";
   import { m } from "#lib/paraglide/messages.js";
+  import { getScreenshotMode } from "#lib/screenshot-mode/screenshot-mode.svelte.ts";
+  import { standInMissingFolder } from "#lib/screenshot-mode/stand-ins.ts";
 
   import { missingFolderCardOf } from "./missing-folder-card.ts";
   import type { MissingFolderActions } from "./missing-folder-notices.ts";
@@ -15,23 +18,28 @@
     missing,
     isStillFailing,
     handlers,
-    onHide,
     onDismiss,
   }: {
     missing: MissingFolder;
     isStillFailing: boolean;
     handlers: MissingFolderActions;
-    onHide: (missing: MissingFolder) => void;
     onDismiss: (missing: MissingFolder) => void;
   } = $props();
+
+  const screenshotMode = getScreenshotMode();
+  const shown = $derived(
+    screenshotMode.isOn ? standInMissingFolder(missing) : missing,
+  );
 
   const titleId = $props.id();
   const content = $derived(
     missingFolderCardOf({
       missing,
+      shown,
       isStillFailing,
       handlers,
-      onHide,
+      platform: currentPlatform(),
+      isAndroidPhone: false,
     }),
   );
 </script>
@@ -50,13 +58,18 @@
     {content.title}
   </p>
   <p
-    class="col-start-2 pe-xl text-native-row-subtitle/native-row-subtitle tracking-native-row-subtitle"
+    class="col-start-2 pe-xl text-native-row-subtitle tracking-native-row-subtitle"
   >
     {content.body}
   </p>
   <div class="col-span-full -mx-native-row-start mbs-md flex flex-col">
     {#each content.actions as action, index (index)}
-      <button type="button" class={NATIVE_ALERT_ROW} onclick={action.run}>
+      <button
+        type="button"
+        class={NATIVE_ALERT_ROW}
+        aria-label={action.name}
+        onclick={action.run}
+      >
         {action.label}
       </button>
     {/each}

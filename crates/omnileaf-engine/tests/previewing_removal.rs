@@ -92,7 +92,7 @@ impl Previewing {
         let backup = ScratchFolder::new(name);
         write_book(&backup.path().join(series).join("v01.cbz"), seed);
         self.library()
-            .add_folder(backup.path().to_path_buf(), |_| {})
+            .add_folder(backup.path().to_path_buf())
             .await
             .unwrap();
         backup
@@ -171,7 +171,7 @@ async fn counts_two_copies_in_one_folder_as_two_files_in_one_folder() {
     write_book(&previewing.path("Sample Series 02/copy/v01.cbz"), 3);
     let library = previewing.library();
     let linked = library.folders(None).await.unwrap().folders.pop().unwrap();
-    library.rescan_folder(linked.id, |_| {}).await.unwrap();
+    library.rescan_folder(linked.id).await.unwrap();
     let book = previewing.books(SERIES_02).await[0];
 
     let previewed = previewing
@@ -269,7 +269,7 @@ async fn previews_a_book_removed_and_added_back_again() {
     previewing.delete(&[RemovalTarget::Book { id: book }]).await;
     previewing
         .library()
-        .add_folder(previewing.comics.path().to_path_buf(), |_| {})
+        .add_folder(previewing.comics.path().to_path_buf())
         .await
         .unwrap();
 

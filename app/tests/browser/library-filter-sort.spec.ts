@@ -52,8 +52,11 @@ function fakeSeries(
   return {
     series: {
       id: `0190a3e4-0000-8000-8000-0000000000${name}`,
+      localNumber: number,
       title: `Sample Series ${name}`,
       bookCount: 2,
+      volumeCount: 0,
+      chapterCount: 0,
       unreadCount: unread,
       cover: null,
       language: null,
@@ -582,7 +585,7 @@ test("says when no series meet the filter and clears it on asking", async ({
   const noMatches = page.getByRole("region", {
     name: "No series match these filters",
   });
-  await expect(noMatches).toContainText("Your library hasn't changed.");
+  await expect(noMatches).toContainText("Your library hasn’t changed.");
   await expect(filterButton(page)).toBeVisible();
 
   await noMatches.getByRole("button", { name: "Clear all filters" }).click();
@@ -901,7 +904,10 @@ for (const platform of ["android", "ios"] as const) {
       }
 
       const order = panel.getByRole("button", {
-        name: "Order: A to Z. Change to Z to A",
+        name: isPhone(page)
+          ? "Order: A to Z"
+          : "Order: A to Z. Change to Z to A",
+        exact: true,
       });
       const direction = await boxOf(order);
       if (isPhone(page)) {

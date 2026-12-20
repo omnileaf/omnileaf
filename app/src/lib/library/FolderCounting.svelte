@@ -4,7 +4,7 @@
   import { m } from "#lib/paraglide/messages.js";
 
   import type { CountingLook } from "./counting-look";
-  import type { FolderOutcome } from "./folder-adding.svelte";
+  import type { FolderOutcome } from "./followed-add.svelte";
   import type { RescanStatus } from "./rescans.svelte";
   import { scanFill } from "./scan-count.svelte";
   import type { ScanStep } from "./scan-step";
@@ -17,10 +17,12 @@
     outcome,
     look = "words",
     inList = false,
+    place,
   }: {
-    outcome: FolderOutcome | RescanStatus;
+    outcome: FolderOutcome | RescanStatus | { readonly kind: "queued" };
     look?: CountingLook;
     inList?: boolean;
+    place?: string | undefined;
   } = $props();
 
   const step = $derived(
@@ -30,6 +32,9 @@
   );
 
   const label = $derived.by(() => {
+    if (outcome.kind === "queued") {
+      return m.library_folder_waiting_to_count();
+    }
     if (step.kind === "reading") {
       return m.library_scan_progress({
         scanned: step.scanned,
@@ -42,19 +47,42 @@
   });
 </script>
 
-<span
-  class={["flex items-center", inList ? "gap-sm" : "gap-xs text-foreground"]}
->
+{#snippet spinner()}
   <Spinner
     size={inList ? LIST_SPINNER_SIZE : SMALL_SPINNER_SIZE}
-    class="shrink-0"
+    class={[
+      "shrink-0",
+      look === "words-and-bar" && "android:max-medium:hidden",
+    ]}
   />
-  {label}
+{/snippet}
+
+<span
+  data-report-capture-changing
+  class={[
+    "flex",
+    place === undefined ? "items-center" : "items-start",
+    inList ? "gap-sm" : "gap-xs text-foreground",
+  ]}
+>
+  {#if outcome.kind !== "queued"}
+    {#if place === undefined}
+      {@render spinner()}
+    {:else}
+      <span class="flex shrink-0 items-center block-lh">
+        {@render spinner()}
+      </span>
+    {/if}
+  {/if}
+  {place === undefined
+    ? label
+    : m.settings_summary_pair({ first: label, second: place })}
 </span>
-{#if look === "words-and-bar"}
+{#if look === "words-and-bar" && outcome.kind !== "queued"}
   <Progress
     aria-hidden="true"
     {...scanFill(step)}
-    class="mbs-xs block-progress-thin"
+    track={inList ? "split" : undefined}
+    class="mbs-xs block-progress-thin android:max-medium:me-native-button android:max-medium:mbs-sm"
   />
 {/if}

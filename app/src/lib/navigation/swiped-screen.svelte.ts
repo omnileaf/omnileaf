@@ -1,12 +1,12 @@
-import { Channel } from "@tauri-apps/api/core";
 import type { ClassValue } from "svelte/elements";
-import { prefersReducedMotion } from "svelte/motion";
 
+import { reducedMotion } from "#lib/appearance/reduced-motion.svelte.ts";
 import { assertNever } from "#lib/assert-never.ts";
 import type { BackSwipe, SwipeEdge } from "#lib/ipc/bindings.ts";
 
 import { directionOf, SETTLING_MOTION } from "./back-swipe";
-import { BackSwipeAllowance, watchBackSwipes } from "./back-swipe-allowance";
+import { BackSwipeAllowance } from "./back-swipe-allowance";
+import { watchBackSwipes } from "./back-swipe-watch";
 import { BackSwipeScreens } from "./back-swipe-screens.svelte";
 import { unlessTakenByScreen, willScreenTakeBack } from "./back-within-screen";
 import { getPreviousScreens, type ScreenCopy } from "./previous-screens";
@@ -36,6 +36,7 @@ const MOVING_LOOK = "bg-background shadow-back-swipe rtl:shadow-back-swipe-rtl";
 function acrossScreen(swipe: BackSwipe, screen: DOMRect): BackSwipe {
   const scale = window.innerWidth / screen.width;
   switch (swipe.kind) {
+    case "started":
     case "moved":
       return { ...swipe, progress: (swipe.progress ?? 0) * scale };
     case "released":
@@ -52,7 +53,7 @@ function acrossScreen(swipe: BackSwipe, screen: DOMRect): BackSwipe {
 }
 
 export class SwipedScreen {
-  element: HTMLElement | undefined = $state();
+  #element: HTMLElement | undefined = $state();
   readonly #way: WayBack;
   readonly #previousScreens = getPreviousScreens();
   readonly #allowance = new BackSwipeAllowance();
@@ -64,19 +65,18 @@ export class SwipedScreen {
     this.#way = way;
     this.#screens = new BackSwipeScreens(
       () => this.#goBack(),
-      () => prefersReducedMotion.current,
+      () => reducedMotion.isReduced,
     );
 
     $effect(() => {
       if (!way.isOn()) {
         return;
       }
-      watchBackSwipes(
-        new Channel((swipe) => {
-          this.#follow(swipe);
-        }),
-      );
+      const stopWatching = watchBackSwipes((swipe) => {
+        this.#follow(swipe);
+      });
       return () => {
+        stopWatching();
         this.#allowedFor = undefined;
         this.#allowance.withdraw();
         this.#screens.arrived();
@@ -88,6 +88,15 @@ export class SwipedScreen {
         void this.#screens.settleOnceMoved(this.element);
       }
     });
+  }
+
+  get element(): HTMLElement | undefined {
+    return this.#element;
+  }
+
+  /** Svelte sets a `bind:this` target to `null` when its element is destroyed. */
+  set element(screen: HTMLElement | null | undefined) {
+    this.#element = screen ?? undefined;
   }
 
   get behind(): ScreenBehind | undefined {

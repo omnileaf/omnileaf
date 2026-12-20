@@ -37,6 +37,7 @@
     activeId,
     hasChoices,
     onKey,
+    input = $bindable(null),
   }: {
     text: string;
     conditions: readonly FilterCondition[];
@@ -45,10 +46,11 @@
     onRemove: (condition: FilterCondition) => void;
     onClear: () => void;
     onEscape: () => void;
-    listId: string;
+    listId: string | undefined;
     activeId: string | undefined;
     hasChoices: boolean;
     onKey: (event: KeyboardEvent) => boolean;
+    input?: HTMLInputElement | null;
   } = $props();
 
   const android = new AndroidPhone();
@@ -59,7 +61,6 @@
   );
   const platform = currentPlatform();
   const isMac = platform === "macos";
-  let input = $state<HTMLInputElement | null>(null);
   const hasTokens = $derived(filterPlace === "token" && conditions.length > 0);
   const canClear = $derived(text !== "" || hasTokens);
 
@@ -146,7 +147,7 @@
       {onRemove}
       look={android.isOn ? "material" : "field"}
       class={android.isOn
-        ? "scrollbar-none flex-nowrap overflow-x-auto max-inline-2/3 min-inline-none"
+        ? "max-inline-2/3 min-inline-none"
         : isMac
           ? "scrollbar-none flex-nowrap overflow-x-auto max-inline-1/2 min-inline-none"
           : "shrink-0 flex-nowrap"}
@@ -155,11 +156,11 @@
   <Input
     bind:ref={input}
     type="search"
-    role="combobox"
+    role={listId === undefined ? undefined : "combobox"}
     aria-controls={listId}
-    aria-expanded={hasChoices}
-    aria-autocomplete="list"
-    aria-activedescendant={activeId}
+    aria-expanded={listId === undefined ? undefined : hasChoices}
+    aria-autocomplete={listId === undefined ? undefined : "list"}
+    aria-activedescendant={listId === undefined ? undefined : activeId}
     data-arrival-focus
     aria-label={m.search_field()}
     placeholder={m.search_field()}
@@ -187,7 +188,7 @@
           {...props}
           look="icon"
           class={android.isOn
-            ? ANDROID_SEARCH_VIEW.clear
+            ? ANDROID_SEARCH_VIEW.clearAtEdge
             : "relative shrink-0 bg-chip text-muted block-search-clear inline-search-clear large:hidden touch:before:absolute touch:before:block-touch-target touch:before:inline-touch-target"}
         >
           {#if android.isOn}

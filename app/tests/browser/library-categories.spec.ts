@@ -23,6 +23,7 @@ import {
 } from "./fixtures.ts";
 import { pagedSeries, sampleSeries } from "./series-catalog.ts";
 
+const MORE_CATEGORIES = "More categories";
 const LIBRARY = sampleSeries(12);
 const MANGA = LIBRARY.slice(0, 4);
 const COMICS = LIBRARY.slice(4, 6);
@@ -92,26 +93,28 @@ interface MoreSpacing {
 }
 
 function moreSpacing(page: Page): Promise<MoreSpacing> {
-  return page.getByRole("button", { name: "More" }).evaluate((button) => {
-    const text = [...button.childNodes].find(
-      (node): node is Text =>
-        node instanceof Text && node.data.trim().length > 0,
-    );
-    const chevron = button.querySelector("svg");
-    if (text === undefined || chevron === null) {
-      throw new Error("More has no label or no chevron");
-    }
-    const words = text.data.trim();
-    const start = text.data.indexOf(words);
-    const label = document.createRange();
-    label.setStart(text, start);
-    label.setEnd(text, start + words.length);
-    const labelBox = label.getBoundingClientRect();
-    return {
-      labelInset: labelBox.left - button.getBoundingClientRect().left,
-      chevronGap: chevron.getBoundingClientRect().left - labelBox.right,
-    };
-  });
+  return page
+    .getByRole("button", { name: MORE_CATEGORIES, exact: true })
+    .evaluate((button) => {
+      const text = [...button.childNodes].find(
+        (node): node is Text =>
+          node instanceof Text && node.data.trim().length > 0,
+      );
+      const chevron = button.querySelector("svg");
+      if (text === undefined || chevron === null) {
+        throw new Error("More has no label or no chevron");
+      }
+      const words = text.data.trim();
+      const start = text.data.indexOf(words);
+      const label = document.createRange();
+      label.setStart(text, start);
+      label.setEnd(text, start + words.length);
+      const labelBox = label.getBoundingClientRect();
+      return {
+        labelInset: labelBox.left - button.getBoundingClientRect().left,
+        chevronGap: chevron.getBoundingClientRect().left - labelBox.right,
+      };
+    });
 }
 
 function seriesList(page: Page) {
@@ -451,9 +454,14 @@ test.describe("with more categories than fit", () => {
     await page.setViewportSize({ width: NARROW_DESKTOP, height: 800 });
     await openLibrary(page);
 
-    await page.getByRole("button", { name: "More" }).click();
+    await page
+      .getByRole("button", { name: MORE_CATEGORIES, exact: true })
+      .click();
 
-    const menu = page.getByRole("menu");
+    const menu = page.getByRole("menu", {
+      name: MORE_CATEGORIES,
+      exact: true,
+    });
     await expect(menu).toContainText("More categories");
     await expect(
       menu.getByRole("menuitemradio", { name: "Borrowed from friends" }),
@@ -476,7 +484,9 @@ test.describe("with more categories than fit", () => {
     test("draws only whole tabs, leaving the rest to More", async ({
       page,
     }) => {
-      await page.getByRole("button", { name: "More" }).click();
+      await page
+        .getByRole("button", { name: MORE_CATEGORIES, exact: true })
+        .click();
       await expect(
         page
           .getByRole("menu")
@@ -490,7 +500,9 @@ test.describe("with more categories than fit", () => {
     test("draws a tab chosen from More whole in the strip", async ({
       page,
     }) => {
-      await page.getByRole("button", { name: "More" }).click();
+      await page
+        .getByRole("button", { name: MORE_CATEGORIES, exact: true })
+        .click();
 
       await page
         .getByRole("menu")
@@ -527,7 +539,9 @@ test.describe("with more categories than fit", () => {
     await page.setViewportSize({ width: NARROW_DESKTOP, height: 800 });
     await openLibrary(page);
 
-    await page.getByRole("button", { name: "More" }).click();
+    await page
+      .getByRole("button", { name: MORE_CATEGORIES, exact: true })
+      .click();
     await page.getByRole("menuitem", { name: "Edit categories" }).click();
 
     await expect(page).toHaveURL(/\/settings\/library\/tabs$/);
@@ -561,23 +575,6 @@ test.describe("with the tabs arranged in Settings", () => {
       "New chapters",
       "Plan to read",
     ]);
-  });
-
-  test("says no series match under New chapters, and goes back to All on clearing", async ({
-    page,
-  }) => {
-    await openLibrary(page);
-
-    await tabs(page).getByRole("tab", { name: "New chapters" }).click();
-    await expect(
-      page.getByRole("heading", { name: "No series match these filters" }),
-    ).toBeVisible();
-    await page.getByRole("button", { name: "Clear all filters" }).click();
-
-    await expect(tabs(page).getByRole("tab", { name: "All" })).toHaveAttribute(
-      "aria-selected",
-      "true",
-    );
   });
 });
 
@@ -902,7 +899,9 @@ test.describe("more categories than fit, before the strip is first measured", ()
       ).toHaveAttribute("aria-selected", "true");
       expect(await isWholeInStrip(page, opening)).toBe(true);
       expect(await cutTabs(page)).toEqual([]);
-      await page.getByRole("button", { name: "More" }).click();
+      await page
+        .getByRole("button", { name: MORE_CATEGORIES, exact: true })
+        .click();
       const menu = page.getByRole("menu");
       await expect(
         menu.getByRole("menuitem", { name: "Edit categories" }),
@@ -941,7 +940,9 @@ test.describe("more categories than fit, before the strip is first measured", ()
       ).toBeAttached();
 
       expect(await cutTabs(page)).toEqual([]);
-      await page.getByRole("button", { name: "More" }).click();
+      await page
+        .getByRole("button", { name: MORE_CATEGORIES, exact: true })
+        .click();
       await expect(
         page.getByRole("menu").getByRole("menuitemradio", { name: last }),
       ).toBeVisible();

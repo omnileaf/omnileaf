@@ -1,5 +1,7 @@
 <script lang="ts">
+  import { leavingTheApp } from "#lib/page/own-excursions.ts";
   import { CircleAlert } from "@lucide/svelte";
+  import { onDestroy } from "svelte";
 
   import { invalidate } from "$app/navigation";
   import {
@@ -12,35 +14,47 @@
   import { getNotices } from "#lib/notices/notices.ts";
   import { m } from "#lib/paraglide/messages.js";
   import IncludedRows from "#lib/problem-report/IncludedRows.svelte";
+  import ReportScreenshotRow from "#lib/problem-report/ReportScreenshotRow.svelte";
+  import { reportCaptureForDocument } from "#lib/problem-report/report-capture.svelte.ts";
   import { PROBLEM_REPORT } from "#lib/problem-report/problem-report.ts";
-  import { localDayOf } from "#lib/history/local-date.ts";
   import { appleDeviceOf } from "#lib/library/folder-location.ts";
-  import { showFileLabel } from "#lib/page/show-file.ts";
+  import { showFileLabel, showFolderLabel } from "#lib/page/show-file.ts";
   import {
     ReportSharing,
+    reportTimeOf,
     type Shared,
   } from "#lib/problem-report/report-sharing.svelte.ts";
   import SendToOmnileaf from "#lib/problem-report/SendToOmnileaf.svelte";
   import { sharedNotice } from "#lib/problem-report/shared-notice.ts";
   import WaysToSend from "#lib/problem-report/WaysToSend.svelte";
   import { yourReportsForDocument } from "#lib/problem-report/your-reports.svelte.ts";
+  import { AndroidPhone } from "#lib/library/android-phone.svelte.ts";
+  import { FLUSH_NOTE } from "#lib/settings/android-flush-look.ts";
   import SectionHeading from "#lib/settings/SectionHeading.svelte";
 
   import type { PageProps } from "./$types";
 
   let { data }: PageProps = $props();
 
+  const phone = new AndroidPhone();
+
   const notices = getNotices();
   const yourReports = yourReportsForDocument();
   const platform = $derived(data.appInfo.platform);
+  const capture = reportCaptureForDocument();
+
+  onDestroy(() => {
+    capture.reportLeft();
+  });
 
   async function showSaved(): Promise<void> {
-    const shown = await commands.showSavedProblemReport();
+    const shown = await leavingTheApp(commands.showSavedProblemReport)();
     if (shown.status === "error") {
       notices.show({
         tone: "warning",
         icon: CircleAlert,
         title: m.report_folder_unavailable(),
+        mayLapse: true,
       });
     }
   }
@@ -52,13 +66,14 @@
         tone: "warning",
         icon: CircleAlert,
         title: m.report_code_copy_failed(),
+        mayLapse: true,
       });
     }
   }
 
   const sharing = new ReportSharing(
     commands,
-    () => localDayOf(new Date()),
+    () => reportTimeOf(new Date()),
     (shared: Shared) => {
       if (data.report.status !== "ok") {
         return;
@@ -74,8 +89,12 @@
         code,
         platform,
         appleDevice: appleDeviceOf(navigator.userAgent),
+        isAndroidPhone: phone.isOn,
         showFolder: {
-          label: showFileLabel(platform),
+          label:
+            platform === "android"
+              ? showFolderLabel(platform)
+              : showFileLabel(platform),
           run: () => {
             void showSaved();
           },
@@ -91,17 +110,36 @@
         notices.show(notice);
       }
     },
+    () => capture.screenshot.attachmentId,
   );
+  sharing.replyTo = capture.replyTo;
+
+  $effect(() => {
+    capture.replyTo = sharing.replyTo;
+  });
 </script>
 
 <SectionHeading
   title={m.about_report_problem()}
   parent={{ route: "/(app)/settings/about", title: m.about_title() }}
 />
-<div class="mbs-pane-gap flex flex-col gap-sm android:max-medium:mbs-none">
-  <p class="text-detail text-muted">{m.report_intro()}</p>
+<div
+  class={[
+    "mbs-pane-gap flex flex-col android:mbs-none",
+    phone.isOn ? "gap-none" : "gap-sm",
+  ]}
+>
+  <p class={phone.isOn ? FLUSH_NOTE : "text-detail text-muted"}>
+    {m.report_intro()}
+  </p>
   {#if data.report.status === "ok"}
-    <IncludedRows report={data.report.data} />
+    <IncludedRows report={data.report.data}>
+      {#snippet screenshot()}
+        {#if platform === "android"}
+          <ReportScreenshotRow {capture} />
+        {/if}
+      {/snippet}
+    </IncludedRows>
     <SendToOmnileaf {sharing} />
     <WaysToSend {sharing} canSave />
   {:else}

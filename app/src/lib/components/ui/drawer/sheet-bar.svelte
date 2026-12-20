@@ -4,6 +4,7 @@
 
   import { Button } from "#lib/components/ui/button/index.ts";
   import { DialogTitle } from "#lib/components/ui/dialog/index.ts";
+  import { keepsToastsBelowBar } from "#lib/notices/toast-room.ts";
 
   const CLOSE_ICON_SIZE = 20;
 
@@ -15,6 +16,7 @@
     actionLabel,
     isActionPrimary = false,
     isActionDisabled = false,
+    isActionBusy = false,
     onClose,
     onAction,
   }: {
@@ -25,12 +27,16 @@
     actionLabel?: string;
     isActionPrimary?: boolean;
     isActionDisabled?: boolean;
+    isActionBusy?: boolean;
     onClose: () => void;
     onAction?: () => void;
   } = $props();
 </script>
 
-<div class="grid grid-cols-sheet-header items-center gap-sm px-lg py-md">
+<div
+  class="grid grid-cols-sheet-header items-center gap-sm px-lg py-md"
+  {@attach keepsToastsBelowBar}
+>
   <Button
     type="button"
     look="header-control"
@@ -61,6 +67,7 @@
       type="button"
       look="header-control"
       disabled={isActionDisabled}
+      isBusy={isActionBusy}
       class={[
         "col-start-3 row-start-1 justify-self-end px-md ios:backdrop-blur-none",
         isActionPrimary &&

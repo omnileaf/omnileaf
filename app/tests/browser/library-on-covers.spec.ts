@@ -13,6 +13,9 @@ import {
   DEFAULT_BACKEND,
   expect,
   onPlatform,
+  pixelAt,
+  pixelOf,
+  screenshotPixels,
   screenSizeOf,
   test,
   testOnlyInItsWebview,
@@ -22,13 +25,16 @@ import { choose, openViewOptions } from "./view-options.ts";
 
 const SWITCHES = {
   showsUnreadCount: "Unread count",
+  showsVolumeAndChapterCounts: "Volumes and chapters",
   showsDownloaded: "Downloaded",
   showsLanguage: "Language",
   showsReadingProgress: "Reading progress",
   showsContinueButton: "Continue reading button",
 } as const satisfies Record<keyof OnCovers, string>;
 
-const SWITCH_NAMES = Object.keys(SWITCHES) as (keyof OnCovers)[];
+const SWITCH_NAMES = (Object.keys(SWITCHES) as (keyof OnCovers)[]).filter(
+  (name) => name !== "showsVolumeAndChapterCounts",
+);
 
 const SWITCH_ROW_HEIGHT = {
   phone: 56,
@@ -118,7 +124,10 @@ function seriesNamed(page: Page, title: string): Locator {
 }
 
 function unreadBadge(series: Locator, count: number): Locator {
-  return series.getByRole("img", { name: `${String(count)} unread` });
+  return series.getByRole("img", {
+    name: `${String(count)} unread`,
+    includeHidden: true,
+  });
 }
 
 async function openWith(page: Page, view: Partial<LibraryView>) {
@@ -144,6 +153,23 @@ test.describe("show on covers", () => {
         checked: DEFAULT_LIBRARY_VIEW.onCovers[name],
       });
     }
+  });
+
+  test("leaves the volume and chapter counts out of the choices on a platform that draws no such counts", async ({
+    page,
+  }) => {
+    await openWith(page, {});
+
+    const options = await openViewOptions(page);
+
+    await expect(
+      options.getByRole("switch", { name: SWITCHES.showsUnreadCount }),
+    ).toBeVisible();
+    await expect(
+      options.getByRole("switch", {
+        name: SWITCHES.showsVolumeAndChapterCounts,
+      }),
+    ).toHaveCount(0);
   });
 
   test("gives each choice a row as tall as this size draws it", async ({
@@ -370,7 +396,9 @@ test.describe("unread count", () => {
 
     const second = seriesNamed(page, SECOND_TITLE);
 
-    await expect(second.getByRole("img", { name: /unread/ })).toHaveCount(0);
+    await expect(
+      second.getByRole("img", { name: /unread/, includeHidden: true }),
+    ).toHaveCount(0);
   });
 
   test("takes the unread counts off the covers once they're turned off", async ({
@@ -397,6 +425,76 @@ test.describe("unread count", () => {
       ).toBeVisible();
 
       expect(await accessibilityViolations(page)).toEqual([]);
+    });
+  }
+});
+
+const MATERIAL_PLAY_ARROW = { width: 10, height: 12.75 } as const;
+const INK_DISTANCE = 96;
+const GLYPH_TOLERANCE = 1;
+
+async function drawnInk(
+  page: Page,
+  mark: Locator,
+): Promise<{ readonly width: number; readonly height: number }> {
+  const box = await boxOf(mark);
+  const ink = await pixelOf(
+    page,
+    await mark.evaluate((element) => getComputedStyle(element).color),
+  );
+  const pixels = await screenshotPixels(page, box);
+  const scale = pixels.width / box.width;
+  const columns: number[] = [];
+  const rows: number[] = [];
+  for (let y = 0; y < pixels.height; y += 1) {
+    for (let x = 0; x < pixels.width; x += 1) {
+      const pixel = pixelAt(pixels, x, y);
+      const distance = Math.max(
+        ...[0, 1, 2].map((channel) =>
+          Math.abs((pixel[channel] ?? 0) - (ink[channel] ?? 0)),
+        ),
+      );
+      if (distance < INK_DISTANCE) {
+        columns.push(x);
+        rows.push(y);
+      }
+    }
+  }
+  return {
+    width: (Math.max(...columns) - Math.min(...columns) + 1) / scale,
+    height: (Math.max(...rows) - Math.min(...rows) + 1) / scale,
+  };
+}
+
+test.describe("Continue on an Android phone", { tag: "@native" }, () => {
+  test.beforeEach(({ platform }) => {
+    test.skip(platform !== "android", "Android's play arrow");
+  });
+
+  for (const display of ["grid", "list"] as const) {
+    test(`draws Material's play arrow in Continue on ${display}`, async ({
+      page,
+    }) => {
+      await openWith(page, {
+        display,
+        onCovers: {
+          ...DEFAULT_LIBRARY_VIEW.onCovers,
+          showsContinueButton: true,
+        },
+      });
+      const mark = seriesNamed(page, FIRST_TITLE)
+        .getByRole("link", { name: `Continue ${FIRST_TITLE}` })
+        .locator("svg, [data-icon]")
+        .filter({ visible: true });
+
+      const ink = await drawnInk(page, mark);
+
+      expect(
+        Math.abs(ink.width - MATERIAL_PLAY_ARROW.width),
+      ).toBeLessThanOrEqual(GLYPH_TOLERANCE);
+      expect(
+        Math.abs(ink.height - MATERIAL_PLAY_ARROW.height),
+      ).toBeLessThanOrEqual(GLYPH_TOLERANCE);
     });
   }
 });

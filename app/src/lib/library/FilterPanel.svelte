@@ -10,6 +10,7 @@
   import HeaderBadge from "#lib/page/HeaderBadge.svelte";
   import { currentPlatform } from "#lib/page/platform.ts";
   import { m } from "#lib/paraglide/messages.js";
+  import type { NameOf } from "#lib/screenshot-mode/stand-ins.ts";
 
   import { DOCKED_PANEL, MAC_INSPECTOR_PANEL } from "./filter-sheet-look";
   import FilterChoices from "./FilterChoices.svelte";
@@ -22,6 +23,7 @@
     id,
     listing,
     choices,
+    tagName,
     matching,
     headHeight,
     onChoose,
@@ -30,6 +32,7 @@
     id: string;
     listing: LibraryListing;
     choices: LibraryFilterChoices;
+    tagName: NameOf;
     matching: number | undefined;
     headHeight: number;
     onChoose: (listing: LibraryListing) => void;
@@ -115,7 +118,13 @@
     {@attach followsScroll}
     class="flex flex-1 flex-col overflow-y-auto px-lg pbe-lg min-block-none"
   >
-    <FilterChoices {listing} {choices} {onChoose} isInspector={isMac} />
+    <FilterChoices
+      {listing}
+      {choices}
+      {tagName}
+      {onChoose}
+      isInspector={isMac}
+    />
   </div>
   <div class={["flex items-center gap-sm border-bs border-border", look.foot]}>
     <p role="status" class={look.count}>

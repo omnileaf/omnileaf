@@ -50,7 +50,7 @@ async function startSelecting(page: Page): Promise<void> {
     name: LIBRARY[1]?.title ?? "",
   });
   await picked.dispatchEvent("pointerup", touch);
-  await picked.dispatchEvent("click");
+  await picked.dispatchEvent("click", { detail: 1 });
   await expect(page.getByText("1 selected").first()).toBeVisible();
 }
 

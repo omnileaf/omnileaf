@@ -1,33 +1,69 @@
 <script lang="ts">
-  import { ChevronRight, ImageOff, RefreshCw } from "@lucide/svelte";
-  import { type Snippet, untrack } from "svelte";
+  import { onDestroy, type Snippet, untrack } from "svelte";
   import type { Attachment } from "svelte/attachments";
   import { SvelteMap, SvelteSet } from "svelte/reactivity";
 
-  import {
-    EmptyDescription,
-    EmptyMedia,
-    EmptyTitle,
-  } from "#lib/components/ui/empty/index.ts";
-  import { Spinner } from "#lib/components/ui/spinner/index.ts";
   import type { BookPage, PageCrop } from "#lib/ipc/bindings.ts";
   import { omniUrl } from "#lib/omni/omni-url.ts";
+  import { WindowWidth } from "#lib/page/breakpoints.ts";
+  import { currentPlatform, phoneOf } from "#lib/page/platform.ts";
   import { m } from "#lib/paraglide/messages.js";
 
   import { sizeOfPage, type SpreadPlace } from "#lib/reader/cropped-pages.ts";
 
   import { fittedTo, type Size } from "#lib/reader/page-fit.ts";
-  import type { PageFit } from "#lib/reader/reader-settings.svelte.ts";
-  import type { Spread } from "#lib/reader/spreads.ts";
-  import { pagesAround } from "#lib/reader/page-window.ts";
+  import {
+    BLANK_PAGE_LOOK,
+    pageCellOf,
+    READER_GROUNDS,
+  } from "#lib/reader/page-surface.ts";
+  import type {
+    PageFit,
+    ReaderBackground,
+  } from "#lib/reader/reader-settings.svelte.ts";
+  import { spreadAt, type Spread } from "#lib/reader/spreads.ts";
+  import {
+    cellsAround,
+    drawnAfter,
+    type EdgePage,
+    edgesAround,
+    isKeepingAPage,
+    isSameSpread,
+    type PageCell,
+    spreadToHold,
+  } from "#lib/reader/page-cells.ts";
+  import {
+    type SlideSettle,
+    type SlideStart,
+    slideTiming,
+    turnsOnScreen,
+  } from "#lib/reader/page-flight.ts";
+  import {
+    type Heading,
+    type PagesKept,
+    pagesAround,
+  } from "#lib/reader/page-window.ts";
+  import PageLoading from "#lib/reader/PageLoading.svelte";
+  import {
+    showWhenSlow,
+    SPINNER_DELAY_MS,
+  } from "#lib/reader/show-when-slow.ts";
+  import PageProblem from "#lib/reader/PageProblem.svelte";
+  import { AskedImages } from "#lib/reader/asked-images.svelte.ts";
+  import { pageLoads } from "#lib/reader/image-loads.svelte.ts";
+  import { pagesByUrgency } from "#lib/reader/page-requests.ts";
+  import { ThumbRest } from "#lib/reader/thumb-rest.svelte.ts";
 
-  /** Pages decoded ahead of the one shown, enough that a turn rarely waits while the decoded pixels stay within a phone's means. */
-  const PAGES_AHEAD = 3;
+  /** Pages decoded on the side the reader is heading, enough that a turn rarely waits while the decoded pixels stay within a phone's means. */
+  const PAGES_LEADING = 3;
+  const PAGES_TRAILING = 1;
+  const TURNS_TO_CHANGE_HEADING = 2;
+  const NEIGHBOUR_TURNS = 1;
   /** How long a page may take before a spinner says it's on its way, so a quick one never flashes one. */
-  const SPINNER_DELAY_MS = 100;
-  const SPINNER_SIZE = 20;
-  const PROBLEM_ICON_SIZE = 20;
-  const BUTTON_ICON_SIZE = 16;
+  const RESTING_ZOOM = 1;
+  const LONGEST_DECODE_WAIT_MS = 250;
+  const SLOW_PAGE_ON_GROUND_MS = 250;
+  const LONGEST_SLIDE_SPREADS = 2;
   /** Asks again for a page that failed once, as the core may have dropped its request for newer ones. */
   const RETRIES = 1;
 
@@ -35,58 +71,249 @@
     pages,
     crop,
     shown,
-    spread,
+    spreads,
+    stripAt,
+    edges,
     fit,
     zoom,
     isReversed,
     overlay,
+    background,
+    pageLight,
     bookTitle,
     isBlank,
     slide,
     isSettling,
+    settle,
     startAt,
+    showsLoadingAtOnce,
+    isSliderHeld,
     onNextPage,
+    onFocusLeft,
     onShownReady,
+    onSettled,
   }: {
     pages: readonly BookPage[];
     crop: PageCrop;
     shown: number;
-    spread: Spread;
+    spreads: readonly Spread[];
+    stripAt: number;
+    edges: readonly EdgePage[];
     fit: PageFit;
     zoom: number;
     isReversed: boolean;
     overlay: Snippet;
+    background: ReaderBackground;
+    pageLight: Snippet | undefined;
     bookTitle: string;
     isBlank: boolean;
     slide: number;
     isSettling: boolean;
+    settle: SlideSettle;
     startAt: SpreadPlace | undefined;
+    showsLoadingAtOnce: boolean;
+    isSliderHeld: boolean;
     onNextPage: () => void;
+    onFocusLeft: () => void;
     onShownReady: () => void;
+    onSettled: () => void;
   } = $props();
+
+  interface Flight {
+    readonly from: number;
+    readonly kind: "slide" | "cut";
+    readonly start: SlideStart;
+    readonly isFlying: boolean;
+    readonly settle: SlideSettle;
+    readonly overshoot: number;
+  }
+
+  interface HeldPoint {
+    readonly x: number;
+    readonly y: number;
+    readonly shareAcross: number;
+    readonly shareDown: number;
+  }
 
   let scroller: HTMLDivElement | undefined = $state();
 
   const decoded = new SvelteSet<number>();
+  const decodedInView = new SvelteSet<number>();
+  const imagesInView = new WeakSet<HTMLImageElement>();
   const failed = new SvelteSet<number>();
+  const retrying = new SvelteSet<number>();
+  const groundedPages = new SvelteSet<number>();
+  const groundTimers = new SvelteMap<number, ReturnType<typeof setTimeout>>();
   const retries = new SvelteMap<number, number>();
   const croppedSizes = new SvelteMap<string, Size>();
+  const asked = new AskedImages(pageLoads);
+  const thumb = new ThumbRest();
   let spaceWidth = $state(0);
   let spaceHeight = $state(0);
-  let isSlow = $state(false);
+  let isSlow = $state(untrack(() => showsLoadingAtOnce));
   let startingPlace = untrack(() => startAt);
 
-  const kept = $derived(pagesAround(shown, pages.length, PAGES_AHEAD));
-  const isShownReady = $derived(
-    isBlank || decoded.has(shown) || failed.has(shown),
+  const shownSpread = $derived(spreadAt(spreads, shown));
+  const spread = $derived(spreads[shownSpread] ?? [shown]);
+  const position = $derived(stripAt);
+  const nextSide = $derived(isReversed ? -1 : 1);
+  let flight: Flight | undefined = $state.raw();
+  let flying: Animation[] = [];
+  let lastPosition = untrack(() => position);
+  let lastSlide = untrack(() => slide);
+  let lastSpreads = untrack(() => spreads);
+  let lastWidth = untrack(() => spaceWidth);
+  let heldPoint: HeldPoint | undefined;
+  let heading: Heading = $state("forward");
+  let turnsAgainstHeading = 0;
+  let drawn: Spread | undefined = $state.raw();
+  const onScreen = $derived(
+    turnsOnScreen(
+      flight === undefined
+        ? { from: slide, to: slide }
+        : {
+            from: flight.from,
+            to:
+              flight.kind === "cut"
+                ? flight.from
+                : -flight.from * flight.overshoot,
+          },
+      spaceWidth,
+      nextSide,
+    ),
   );
-  const isShownFailed = $derived(failed.has(shown));
+  const inView = $derived({
+    at: position,
+    low: position + onScreen.low,
+    high: position + onScreen.high,
+    reach: flight?.kind === "cut" ? 0 : NEIGHBOUR_TURNS,
+  });
+  const cells = $derived(
+    cellsAround(spreads, inView, [
+      ...pagesAround(shown, pages.length, keptAround(heading)),
+      ...(drawn ?? []),
+    ]),
+  );
+  const wanted = $derived(pagesWanted());
+  const isTargetReady = $derived(
+    cells.every((cell) => cell.offset !== 0 || cell.spread.every(isReady)),
+  );
+  const edgeCells = $derived(
+    edgesAround(
+      edges.map(({ at }) => at),
+      inView,
+    ).flatMap((cell) => {
+      const edge = edges.find(({ at }) => at === cell.at);
+      return edge === undefined ? [] : [{ ...cell, page: edge.page }];
+    }),
+  );
+
+  $effect.pre(() => {
+    const at = position;
+    const across = slide;
+    const settles = isSettling;
+    const laidOut = spreads;
+    const width = spaceWidth;
+    untrack(() => {
+      if (laidOut !== lastSpreads || width !== lastWidth) {
+        cutTo(at, across);
+        lastSpreads = laidOut;
+        lastWidth = width;
+        return;
+      }
+      followTurn(at, across, settles);
+    });
+  });
+
+  $effect(() => {
+    if (flight === undefined || flight.isFlying) {
+      return;
+    }
+    const settle = flight.kind === "cut" ? land : launch;
+    const isCaughtMidway =
+      flight.kind === "slide" && flight.start === "inMotion";
+    if (isTargetReady || isCaughtMidway) {
+      untrack(settle);
+      return;
+    }
+    const waiting = setTimeout(settle, LONGEST_DECODE_WAIT_MS);
+    return () => {
+      clearTimeout(waiting);
+    };
+  });
+
+  $effect(() => {
+    const scale = zoom;
+    untrack(() => {
+      keepHeldPoint(scale);
+    });
+  });
+
+  $effect(() => {
+    const heldOn = isSliderHeld ? shown : undefined;
+    untrack(() => {
+      thumb.heldOn(heldOn);
+    });
+  });
+
+  $effect(() => {
+    asked.askFor(wanted);
+  });
+
+  onDestroy(stopFlying);
+  onDestroy(() => {
+    thumb.letGo();
+  });
+  const isShownReady = $derived(isReady(shown));
+  const loadingInSpread = $derived(spread.find((index) => !isReady(index)));
+  const failedInSpread = $derived(spread.find((index) => failed.has(index)));
+  const retryingInSpread = $derived(
+    spread.find((index) => retrying.has(index)),
+  );
+  const isAtRest = $derived(flight === undefined && slide === 0);
+  const held = $derived(
+    spreadToHold(cells, { drawn, isAtRest }, { isReady, isDrawn }),
+  );
+  const isKeeping = $derived(
+    isKeepingAPage(cells, drawn, { isReady, isDrawn }),
+  );
+  const isOnAPage = $derived(position >= 0 && position < spreads.length);
+  const isSlowSaid = $derived(
+    isSlow && isAtRest && isOnAPage && held === undefined,
+  );
+  const width = new WindowWidth();
+  const saysProblemsOnGround = $derived(
+    phoneOf(currentPlatform(), width.current) === "android",
+  );
+  const pageCell = $derived(pageCellOf(background, saysProblemsOnGround));
+  const pagesSaidSlow = $derived(
+    saysProblemsOnGround && isSlowSaid
+      ? spread.filter((index) => !isReady(index))
+      : [],
+  );
+  const problemPage = $derived(
+    failedInSpread ??
+      retryingInSpread ??
+      (isSlowSaid ? loadingInSpread : undefined),
+  );
   const isSpreadSettled = $derived(
     isBlank || spread.every((index) => decoded.has(index) || failed.has(index)),
   );
-  const id = $props.id();
 
-  const spreadHeight = $derived(heightOfSpread());
+  function isHeld(cell: PageCell): boolean {
+    return held !== undefined && isSameSpread(cell.spread, held);
+  }
+
+  function isHiddenUnderHeld(cell: PageCell): boolean {
+    return held !== undefined && cell.offset === 0;
+  }
+
+  function pagesWanted(): readonly number[] {
+    if (!isSliderHeld) {
+      return pagesByUrgency(cells, heading);
+    }
+    return thumb.restingOn === shown ? spread : [];
+  }
 
   function ratioOf(index: number): number | undefined {
     const page = pages[index];
@@ -97,12 +324,12 @@
       : size.width / size.height;
   }
 
-  function heightOfSpread(): number | undefined {
+  function heightOfSpread(pagesShown: Spread): number | undefined {
     if (crop === "whole") {
       return undefined;
     }
     let width = 0;
-    for (const index of spread) {
+    for (const index of pagesShown) {
       const ratio = ratioOf(index);
       if (ratio === undefined) {
         return undefined;
@@ -116,24 +343,243 @@
     ).height;
   }
 
-  function sizeOf(index: number) {
+  function sizeOf(index: number, pagesShown: Spread, scale: number): Size {
     const ratio = ratioOf(index);
     if (ratio === undefined) {
-      return undefined;
+      return scaled(
+        { width: spaceWidth / pagesShown.length, height: spaceHeight },
+        scale,
+      );
     }
-    return zoomed(
+    const spreadHeight = heightOfSpread(pagesShown);
+    return scaled(
       spreadHeight === undefined
         ? fittedTo(
             { width: ratio, height: 1 },
-            { width: spaceWidth / spread.length, height: spaceHeight },
+            { width: spaceWidth / pagesShown.length, height: spaceHeight },
             fit,
           )
         : { width: spreadHeight * ratio, height: spreadHeight },
+      scale,
     );
   }
 
-  function zoomed(size: { width: number; height: number }) {
-    return { width: size.width * zoom, height: size.height * zoom };
+  function isReady(index: number): boolean {
+    return isDrawn(index) || failed.has(index);
+  }
+
+  function isDrawn(index: number): boolean {
+    return isBlank || decodedInView.has(index);
+  }
+
+  function isLeftOnGround(index: number): boolean {
+    return (
+      saysProblemsOnGround && (failed.has(index) || groundedPages.has(index))
+    );
+  }
+
+  function isLoadingSaidAtRest(index: number): boolean {
+    return isAtRest && spread.includes(index);
+  }
+
+  function followHeading(turned: number): void {
+    if (turned === 0) {
+      return;
+    }
+    const towards: Heading = turned > 0 ? "forward" : "back";
+    turnsAgainstHeading = towards === heading ? 0 : turnsAgainstHeading + 1;
+    if (turnsAgainstHeading >= TURNS_TO_CHANGE_HEADING) {
+      heading = towards;
+      turnsAgainstHeading = 0;
+    }
+  }
+
+  function keptAround(towards: Heading): PagesKept {
+    return towards === "forward"
+      ? { ahead: PAGES_LEADING, behind: PAGES_TRAILING }
+      : { ahead: PAGES_TRAILING, behind: PAGES_LEADING };
+  }
+
+  function isPainted(offset: number): boolean {
+    return offset >= onScreen.low && offset <= onScreen.high;
+  }
+
+  function restOf(offset: number): number {
+    return offset * nextSide * spaceWidth;
+  }
+
+  /** A spring bounces past the page it lands on, uncovering the page beyond, so only a slide of one page or less settles on it, the pages drawn stay three, and something drawn must lie past it. */
+  function settleFor(from: number): SlideSettle {
+    if (settle !== "spring" || from === 0 || Math.abs(from) > spaceWidth) {
+      return "curve";
+    }
+    return isDrawnAt(position + Math.sign(from) * nextSide)
+      ? "spring"
+      : "curve";
+  }
+
+  function isDrawnAt(at: number): boolean {
+    const beyond = spreads[at];
+    if (beyond === undefined) {
+      return edges.some((edge) => edge.at === at);
+    }
+    return beyond.every((index) => isBlank || decoded.has(index));
+  }
+
+  function followTurn(at: number, across: number, settles: boolean): void {
+    const turned = at - lastPosition;
+    followHeading(turned);
+    const isLetGo = lastSlide !== 0 && across === 0;
+    if (settles && (turned !== 0 || isLetGo)) {
+      const shift = flight === undefined ? lastSlide : shiftInFlight();
+      const start = flight?.isFlying === true ? "inMotion" : "fromRest";
+      stopFlying();
+      drawn = undefined;
+      const from = shift + restOf(turned);
+      const flightSettle = settleFor(from);
+      flight = {
+        from,
+        kind:
+          Math.abs(from) < LONGEST_SLIDE_SPREADS * spaceWidth ? "slide" : "cut",
+        start,
+        isFlying: false,
+        settle: flightSettle,
+        overshoot:
+          scroller === undefined
+            ? 0
+            : slideTiming(scroller, start, flightSettle).overshoot,
+      };
+    } else if (!settles && flight !== undefined) {
+      stopFlying();
+      flight = undefined;
+    }
+    if (turned !== 0 && !settles && drawn === undefined && !isSpreadSettled) {
+      isSlow = true;
+    }
+    lastPosition = at;
+    lastSlide = across;
+  }
+
+  function cutTo(at: number, across: number): void {
+    lastPosition = at;
+    lastSlide = across;
+    drawn = undefined;
+    if (flight === undefined) {
+      return;
+    }
+    stopFlying();
+    flight = undefined;
+    onSettled();
+  }
+
+  function launch(): void {
+    const leaving = flight;
+    if (leaving === undefined || scroller === undefined) {
+      return;
+    }
+    const timing = slideTiming(scroller, leaving.start, leaving.settle);
+    const painted = [...scroller.querySelectorAll<HTMLElement>("[data-turns]")];
+    if (timing.duration <= 0 || painted.length === 0) {
+      land();
+      return;
+    }
+    const batch = painted.map((cell) => {
+      const rest = restOf(Number(cell.dataset.turns));
+      return cell.animate(
+        [
+          { translate: `${String(rest + leaving.from)}px 0` },
+          { translate: `${String(rest)}px 0` },
+        ],
+        timing,
+      );
+    });
+    flying = batch;
+    const [first] = batch;
+    if (first !== undefined) {
+      first.onfinish = () => {
+        if (flying === batch) {
+          land();
+        }
+      };
+    }
+    flight = { ...leaving, isFlying: true };
+  }
+
+  function land(): void {
+    flying = [];
+    flight = undefined;
+    onSettled();
+  }
+
+  function stopFlying(): void {
+    for (const animation of flying) {
+      animation.cancel();
+    }
+    flying = [];
+  }
+
+  function placeOf(offset: number): string | undefined {
+    const shift =
+      flight === undefined ? slide : flight.isFlying ? 0 : flight.from;
+    const across = restOf(offset) + shift;
+    return across === 0 && flight === undefined
+      ? undefined
+      : `${String(across)}px 0`;
+  }
+
+  function scaled(size: { width: number; height: number }, scale: number) {
+    return { width: size.width * scale, height: size.height * scale };
+  }
+
+  function shownPagesBox(): DOMRect | undefined {
+    const shownCell = scroller?.querySelector('[data-turns="0"]');
+    const boxes = [...(shownCell?.children ?? [])].map((page) =>
+      page.getBoundingClientRect(),
+    );
+    if (boxes.length === 0) {
+      return undefined;
+    }
+    const left = Math.min(...boxes.map((box) => box.left));
+    const top = Math.min(...boxes.map((box) => box.top));
+    const right = Math.max(...boxes.map((box) => box.right));
+    const bottom = Math.max(...boxes.map((box) => box.bottom));
+    return new DOMRect(left, top, right - left, bottom - top);
+  }
+
+  export function holdPoint(point: { x: number; y: number }): void {
+    const box = shownPagesBox();
+    heldPoint =
+      box === undefined || box.width <= 0 || box.height <= 0
+        ? undefined
+        : {
+            ...point,
+            shareAcross: (point.x - box.left) / box.width,
+            shareDown: (point.y - box.top) / box.height,
+          };
+  }
+
+  function keepHeldPoint(scale: number): void {
+    const held = heldPoint;
+    heldPoint = undefined;
+    const box = shownPagesBox();
+    if (held === undefined || box === undefined || scale <= RESTING_ZOOM) {
+      return;
+    }
+    scroller?.scrollBy({
+      left: box.left + held.shareAcross * box.width - held.x,
+      top: box.top + held.shareDown * box.height - held.y,
+      behavior: "instant",
+    });
+  }
+
+  export function shiftInFlight(): number {
+    const cell = scroller?.querySelector<HTMLElement>("[data-turns]");
+    if (cell === null || cell === undefined) {
+      return 0;
+    }
+    const [across = ""] = getComputedStyle(cell).translate.split(" ");
+    const shift = Number.parseFloat(across);
+    return Number.isNaN(shift) ? 0 : shift - restOf(Number(cell.dataset.turns));
   }
 
   /** Starts each spread at its top, since a page fitted to the width scrolls down. */
@@ -177,14 +623,21 @@
     startingPlace = undefined;
   }
 
-  /** Forgets how the page's last image fared, so an image mounted afresh shows only once it decodes and a failure clears once it loads. */
+  /** Forgets how the page's last image fared, so an image mounted afresh shows only once it decodes and a failure clears once it loads, and a page counts as decoded only while its image is on the page. */
   function freshImage(index: number): Attachment<HTMLImageElement> {
     return () => {
       untrack(() => {
         decoded.delete(index);
         failed.delete(index);
+        retrying.delete(index);
         retries.delete(index);
+        groundedPages.delete(index);
       });
+      return () => {
+        untrack(() => {
+          decoded.delete(index);
+        });
+      };
     };
   }
 
@@ -195,22 +648,39 @@
     return retry === undefined ? url : `${url}?retry=${String(retry)}`;
   }
 
+  function markFailed(index: number): void {
+    failed.add(index);
+    retrying.delete(index);
+  }
+
+  function failsWhenStalled(index: number): () => void {
+    return () => {
+      markFailed(index);
+    };
+  }
+
   function tryAgain(index: number): void {
+    if (failed.has(index)) {
+      groundedPages.add(index);
+      retrying.add(index);
+    }
     failed.delete(index);
+    asked.askAgain(index);
     retries.set(index, (retries.get(index) ?? 0) + 1);
   }
 
   function onFailure(index: number): void {
     const tried = retries.get(index) ?? 0;
     if (tried < RETRIES) {
+      asked.askAgain(index);
       retries.set(index, tried + 1);
     } else {
-      failed.add(index);
+      markFailed(index);
     }
   }
 
-  function sizeToCroppedImage(image: HTMLImageElement, page: BookPage): void {
-    if (crop !== "whole") {
+  function learnImageSize(image: HTMLImageElement, page: BookPage): void {
+    if (crop !== "whole" || page.size === null) {
       croppedSizes.set(page.path, {
         width: image.naturalWidth,
         height: image.naturalHeight,
@@ -218,14 +688,76 @@
     }
   }
 
-  /** Marks the page ready only once its pixels are decoded, so turning to it never waits on a decode. */
-  async function decode(image: HTMLImageElement, index: number): Promise<void> {
+  function isLoaded(image: HTMLImageElement): boolean {
+    return image.complete && image.naturalWidth > 0;
+  }
+
+  /** Chromium and WebKit refuse `decode()` once the image's source changes, so a refusal after a change, or after the image left the page, belongs to an older ask. */
+  function isOvertaken(
+    image: HTMLImageElement,
+    source: string | null,
+  ): boolean {
+    return !image.isConnected || image.getAttribute("src") !== source;
+  }
+
+  async function decodes(image: HTMLImageElement): Promise<boolean> {
     try {
       await image.decode();
-      decoded.add(index);
+      return true;
     } catch {
-      failed.add(index);
+      return false;
     }
+  }
+
+  async function decodesWithinTwoTries(
+    image: HTMLImageElement,
+    source: string | null,
+  ): Promise<boolean> {
+    if (await decodes(image)) {
+      return true;
+    }
+    return !isOvertaken(image, source) && decodes(image);
+  }
+
+  async function decode(image: HTMLImageElement, index: number): Promise<void> {
+    const source = image.getAttribute("src");
+    const isDecoded = await decodesWithinTwoTries(image, source);
+    if (isOvertaken(image, source)) {
+      return;
+    }
+    if (!isDecoded) {
+      markFailed(index);
+      return;
+    }
+    decoded.add(index);
+    failed.delete(index);
+    retrying.delete(index);
+    groundedPages.delete(index);
+    if (imagesInView.has(image)) {
+      decodedInView.add(index);
+    }
+  }
+
+  /** Decodes the page again each time it comes into view, as a browser may drop the pixels of an image it has not painted lately. */
+  function decodeOnEntry(
+    index: number,
+    isInView: boolean,
+  ): Attachment<HTMLImageElement> {
+    return (image) => {
+      untrack(() => {
+        decodedInView.delete(index);
+      });
+      if (!isInView) {
+        return;
+      }
+      imagesInView.add(image);
+      if (isLoaded(image)) {
+        void decode(image, index);
+      }
+      return () => {
+        imagesInView.delete(image);
+      };
+    };
   }
 
   $effect(() => {
@@ -235,8 +767,76 @@
   });
 
   $effect(() => {
+    const next = drawnAfter(
+      cells,
+      untrack(() => drawn),
+      { isReady, isDrawn },
+    );
+    drawn = next;
+  });
+
+  $effect(() => {
+    if (!isKeeping) {
+      return;
+    }
+    const waiting = setTimeout(() => {
+      drawn = undefined;
+      isSlow = true;
+    }, LONGEST_DECODE_WAIT_MS);
+    return () => {
+      clearTimeout(waiting);
+    };
+  });
+
+  $effect(() => {
     if (isShownReady) {
       untrack(onShownReady);
+    }
+  });
+
+  $effect(() => {
+    const waiting = new Set(pagesSaidSlow);
+    untrack(() => {
+      const dropped = [...groundTimers].filter(
+        ([index]) => !waiting.has(index),
+      );
+      for (const [index] of dropped) {
+        groundTimers.delete(index);
+      }
+      const running = new Set(groundTimers.values());
+      for (const [, timer] of dropped) {
+        if (!running.has(timer)) {
+          clearTimeout(timer);
+        }
+      }
+      const starting = [...waiting].filter(
+        (index) => !groundTimers.has(index) && !groundedPages.has(index),
+      );
+      if (starting.length === 0) {
+        return;
+      }
+      const timer = setTimeout(() => {
+        for (const index of starting) {
+          if (groundTimers.get(index) === timer) {
+            groundTimers.delete(index);
+            groundedPages.add(index);
+          }
+        }
+      }, SLOW_PAGE_ON_GROUND_MS);
+      for (const index of starting) {
+        groundTimers.set(index, timer);
+      }
+    });
+  });
+
+  onDestroy(() => {
+    for (const timer of groundTimers.values()) {
+      clearTimeout(timer);
+    }
+  });
+
+  $effect(() => {
+    if (loadingInSpread === undefined) {
       isSlow = false;
       return;
     }
@@ -249,152 +849,178 @@
   });
 </script>
 
-<div
-  bind:this={scroller}
-  bind:clientWidth={spaceWidth}
-  bind:clientHeight={spaceHeight}
-  class={[
-    "absolute inset-none grid",
-    fit === "screen" && zoom === 1
-      ? "overflow-hidden"
-      : "overflow-auto overscroll-contain",
-  ]}
->
+<div class={["absolute inset-none contain-paint", READER_GROUNDS[background]]}>
   <div
+    bind:this={scroller}
+    bind:clientWidth={spaceWidth}
+    bind:clientHeight={spaceHeight}
     class={[
-      "col-start-1 row-start-1 flex items-center justify-center",
-      isReversed && "flex-row-reverse",
-      isSettling &&
-        "motion-reader:transition-transform motion-reader:duration-slide motion-reader:ease-emphasized",
+      "absolute inset-none grid",
+      fit === "screen" && zoom === 1
+        ? "overflow-hidden"
+        : "overflow-auto overscroll-contain",
     ]}
-    style:translate={slide !== 0 || isSettling
-      ? `${String(slide)}px 0`
-      : undefined}
-    style:min-width="{spaceWidth}px"
-    style:min-height="{spaceHeight}px"
   >
-    {#each kept as index (index)}
-      {@const page = pages[index]}
-      {#if page !== undefined}
-        {@const size = sizeOf(index)}
-        {@const isShown = spread.includes(index)}
-        <div
-          class={[
-            isShown ? "relative shrink-0" : "invisible absolute inset-none",
-            isShown && decoded.has(index) && "bg-reader-page",
-            isShown &&
-              (size === undefined
-                ? "block-full inline-full"
-                : "reader-page-size"),
-          ]}
-          style:--page-inline={size === undefined
-            ? undefined
-            : `${String(size.width)}px`}
-          style:--page-block={size === undefined
-            ? undefined
-            : `${String(size.height)}px`}
-        >
-          {#if isBlank}
-            <div
-              role="img"
-              aria-label={m.reader_page({ page: index + 1 })}
-              aria-hidden={isShown ? undefined : "true"}
-              class="flex items-center justify-center bg-reader-grey text-body font-semibold text-on-reader block-full inline-full"
-            >
-              <span aria-hidden="true">
-                {m.reader_blank_page({ page: index + 1, count: pages.length })}
-              </span>
-            </div>
-          {:else}
-            <img
-              {@attach freshImage(index)}
-              src={sourceOf(page, index)}
-              alt={m.reader_page({ page: index + 1 })}
-              aria-hidden={isShown ? undefined : "true"}
-              decoding="async"
-              draggable="false"
-              class={[
-                "object-contain select-none block-full inline-full",
-                !decoded.has(index) && "invisible",
-              ]}
-              onload={(event) => {
-                if (event.currentTarget instanceof HTMLImageElement) {
-                  sizeToCroppedImage(event.currentTarget, page);
-                  void decode(event.currentTarget, index);
-                }
-              }}
-              onerror={() => {
-                onFailure(index);
-              }}
-            />
-          {/if}
-        </div>
-      {/if}
-    {/each}
-  </div>
-  <div
-    class="sticky inset-s-none inset-bs-none col-start-1 row-start-1"
-    style:width="{spaceWidth}px"
-    style:height="{spaceHeight}px"
-  >
-    {@render overlay()}
-    <svelte:element
-      this={isShownFailed ? "section" : "div"}
-      aria-labelledby={isShownFailed ? `${id}-problem` : undefined}
-      class="pointer-events-none absolute inset-none flex flex-col items-center justify-center gap-lg px-xl"
-    >
+    {#each cells as cell (cell.spread[0])}
+      {@const isNeighbour = cell.offset !== 0}
+      {@const isOnScreen = isPainted(cell.offset)}
+      {@const isHeldUp = isHeld(cell)}
+      {@const isInView = isOnScreen || !isNeighbour || isHeldUp}
       <div
-        role="status"
-        class="flex flex-col items-center gap-sm text-center max-inline-page-problem"
+        aria-hidden={isNeighbour ? "true" : undefined}
+        data-turns={isOnScreen ? cell.offset : undefined}
+        class={[
+          "flex",
+          isNeighbour
+            ? "fixed inset-s-none inset-bs-none overflow-hidden"
+            : "col-start-1 row-start-1",
+          ((!isOnScreen && !isHeldUp) || isHiddenUnderHeld(cell)) &&
+            "invisible",
+          isReversed && "flex-row-reverse",
+        ]}
+        style:translate={placeOf(isHeldUp ? 0 : cell.offset)}
+        style:min-width="{spaceWidth}px"
+        style:min-height="{spaceHeight}px"
+        style:width={isNeighbour ? `${String(spaceWidth)}px` : "max-content"}
+        style:height={isNeighbour ? `${String(spaceHeight)}px` : undefined}
       >
-        {#if isShownFailed}
-          <EmptyMedia>
-            <ImageOff size={PROBLEM_ICON_SIZE} aria-hidden="true" />
-          </EmptyMedia>
-          <EmptyTitle
-            id="{id}-problem"
-            class="text-group-title font-semibold expanded:text-body"
-            >{m.reader_page_failed()}</EmptyTitle
-          >
-          <EmptyDescription class="text-small"
-            >{m.reader_page_failed_body({
-              page: shown + 1,
-              title: bookTitle,
-            })}</EmptyDescription
-          >
-        {:else if isSlow}
-          <Spinner size={SPINNER_SIZE} class="text-muted" />
-          <p class="text-small text-muted">
-            {m.reader_page_loading({ page: shown + 1 })}
-          </p>
-        {/if}
+        {#each cell.spread as index (index)}
+          {@const page = pages[index]}
+          {#if page !== undefined}
+            {@const size = sizeOf(
+              index,
+              cell.spread,
+              isNeighbour ? RESTING_ZOOM : zoom,
+            )}
+            {@const isShown = spread.includes(index)}
+            <div
+              class={[
+                "relative my-auto shrink-0 reader-page-size",
+                isReversed
+                  ? "first:me-auto last:ms-auto"
+                  : "first:ms-auto last:me-auto",
+                !isLeftOnGround(index) && pageCell.ground,
+              ]}
+              data-on-ground={isLeftOnGround(index) ? "" : undefined}
+              style:--page-inline="{size.width}px"
+              style:--page-block="{size.height}px"
+            >
+              {#if isBlank}
+                <div
+                  role="img"
+                  aria-label={m.reader_page({ page: index + 1 })}
+                  aria-hidden={isShown ? undefined : "true"}
+                  class={[BLANK_PAGE_LOOK, "block-full inline-full"]}
+                >
+                  <span aria-hidden="true">
+                    {m.reader_blank_page({
+                      page: index + 1,
+                      count: pages.length,
+                    })}
+                  </span>
+                </div>
+              {:else}
+                {#if isInView && !isReady(index)}
+                  <div
+                    data-page-loading
+                    aria-hidden="true"
+                    class={[
+                      "absolute inset-none",
+                      !isLeftOnGround(index) && pageCell.ground,
+                    ]}
+                  >
+                    {#if !isLoadingSaidAtRest(index)}
+                      <div
+                        {@attach showWhenSlow}
+                        class="absolute inset-none flex flex-col items-center justify-center text-center"
+                      >
+                        <PageLoading
+                          label={m.reader_page_loading({ page: index + 1 })}
+                          surface={isLeftOnGround(index)
+                            ? background
+                            : pageCell.surface}
+                        />
+                      </div>
+                    {/if}
+                  </div>
+                {/if}
+                <img
+                  {@attach freshImage(index)}
+                  {@attach asked.freshImage(index)}
+                  {@attach decodeOnEntry(index, isInView)}
+                  {@attach asked.loadWhenAsked(
+                    index,
+                    sourceOf(page, index),
+                    failsWhenStalled(index),
+                  )}
+                  data-decoded={decodedInView.has(index) ? "" : undefined}
+                  alt={m.reader_page({ page: index + 1 })}
+                  aria-hidden={isShown ? undefined : "true"}
+                  decoding="async"
+                  draggable="false"
+                  class={[
+                    "relative object-contain select-none block-full inline-full",
+                    !decoded.has(index) && "invisible",
+                  ]}
+                  onload={(event) => {
+                    if (event.currentTarget instanceof HTMLImageElement) {
+                      learnImageSize(event.currentTarget, page);
+                      void decode(event.currentTarget, index);
+                    }
+                  }}
+                  onerror={(event) => {
+                    if (event.currentTarget.isConnected) {
+                      onFailure(index);
+                    }
+                  }}
+                />
+              {/if}
+            </div>
+          {/if}
+        {/each}
       </div>
-      {#if isShownFailed}
-        <div class="pointer-events-auto flex flex-wrap justify-center gap-sm">
-          <button
-            type="button"
-            class="flex items-center gap-sm rounded-shadcn-button border border-border bg-card px-lg text-body font-medium transition-control min-block-touch-target hover:bg-hover active:bg-pressed expanded:text-small expanded:min-block-pointer-button"
-            onclick={() => {
-              tryAgain(shown);
-            }}
-          >
-            <RefreshCw size={BUTTON_ICON_SIZE} aria-hidden="true" />
-            {m.reader_try_again()}
-          </button>
-          <button
-            type="button"
-            class="flex items-center gap-sm rounded-shadcn-button bg-accent px-lg text-body font-medium text-on-accent transition-control min-block-touch-target hover:bg-accent-hover active:bg-accent-pressed expanded:text-small expanded:min-block-pointer-button"
-            onclick={onNextPage}
-          >
-            {m.reader_next_page()}
-            <ChevronRight
-              size={BUTTON_ICON_SIZE}
-              aria-hidden="true"
-              class="rtl:-scale-x-100"
-            />
-          </button>
-        </div>
-      {/if}
-    </svelte:element>
+    {/each}
+    <div
+      class="sticky inset-s-none inset-bs-none col-start-1 row-start-1"
+      style:width="{spaceWidth}px"
+      style:height="{spaceHeight}px"
+    >
+      {@render overlay()}
+      <PageProblem
+        failedPage={failedInSpread}
+        retryingPage={retryingInSpread}
+        slowPage={isSlowSaid ? loadingInSpread : undefined}
+        surface={problemPage !== undefined && isLeftOnGround(problemPage)
+          ? background
+          : pageCell.surface}
+        {bookTitle}
+        onTryAgain={tryAgain}
+        {onNextPage}
+        {onFocusLeft}
+      />
+    </div>
+    {#if pageLight !== undefined}
+      <div class="pointer-events-none fixed inset-none mix-blend-multiply">
+        {@render pageLight()}
+      </div>
+    {/if}
+    {#each edgeCells as edge (edge.at)}
+      {@const isNeighbour = edge.offset !== 0}
+      {@const isOnScreen = isPainted(edge.offset)}
+      <div
+        aria-hidden={isNeighbour ? "true" : undefined}
+        inert={isNeighbour}
+        data-turns={isOnScreen ? edge.offset : undefined}
+        class={[
+          "pointer-events-none fixed inset-s-none inset-bs-none overflow-hidden",
+          !isOnScreen && "invisible",
+        ]}
+        style:translate={placeOf(edge.offset)}
+        style:width="{spaceWidth}px"
+        style:height="{spaceHeight}px"
+      >
+        {@render edge.page({ isCurrent: !isNeighbour, isOnScreen })}
+      </div>
+    {/each}
   </div>
 </div>

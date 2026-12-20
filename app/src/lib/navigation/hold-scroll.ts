@@ -1,10 +1,29 @@
 import { on } from "svelte/events";
 
+import { shownScaleOf } from "#lib/page/shown-scale.ts";
+
 const USER_INPUTS = ["pointerdown", "wheel", "keydown"] as const;
 const SCROLL_SLACK_PX = 1;
+const ANCHOR = "a[href]";
 
-export function holdScrollTop(screen: HTMLElement, top: number): () => void {
-  const observer = new ResizeObserver(reach);
+export interface ScrollAnchor {
+  readonly href: string;
+  readonly offset: number;
+}
+
+export interface ScrollPlace {
+  readonly top: number;
+  readonly anchor: ScrollAnchor | undefined;
+}
+
+function holdWhileContentResizes(
+  screen: HTMLElement,
+  reach: (stop: () => void) => void,
+  onStop: () => void = () => undefined,
+): () => void {
+  const observer = new ResizeObserver(() => {
+    reach(stop);
+  });
   const stopListening = USER_INPUTS.map((input) => on(screen, input, stop));
 
   function stop(): void {
@@ -12,18 +31,200 @@ export function holdScrollTop(screen: HTMLElement, top: number): () => void {
     for (const stopInput of stopListening) {
       stopInput();
     }
-  }
-
-  function reach(): void {
-    screen.scrollTop = top;
-    if (screen.scrollTop >= top - SCROLL_SLACK_PX) {
-      stop();
-    }
+    onStop();
   }
 
   for (const content of screen.children) {
     observer.observe(content);
   }
-  reach();
+  reach(stop);
+  return stop;
+}
+
+interface HeldScrollTarget {
+  readonly top: number;
+  readonly isFinal: boolean;
+}
+
+export function holdScrollTop(
+  screen: HTMLElement,
+  landingTop: number | (() => HeldScrollTarget),
+): () => void {
+  return holdWhileContentResizes(screen, (stop) => {
+    const { top, isFinal } =
+      typeof landingTop === "number"
+        ? { top: landingTop, isFinal: true }
+        : landingTop();
+    screen.scrollTop = top;
+    if (isFinal && screen.scrollTop >= top - SCROLL_SLACK_PX) {
+      stop();
+    }
+  });
+}
+
+const INERT = "[inert]";
+
+function isShown(link: HTMLAnchorElement): boolean {
+  return (
+    link.getBoundingClientRect().height > 0 && link.closest(INERT) === null
+  );
+}
+
+function isPinned(link: HTMLAnchorElement, screen: HTMLElement): boolean {
+  for (
+    let at: HTMLElement | null = link;
+    at !== null && at !== screen;
+    at = at.parentElement
+  ) {
+    if (["sticky", "fixed"].includes(getComputedStyle(at).position)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function anchorIn(
+  screen: HTMLElement,
+  leavingFor: URL | undefined,
+): HTMLAnchorElement | null {
+  const box = screen.getBoundingClientRect();
+  const inView = [...screen.querySelectorAll<HTMLAnchorElement>(ANCHOR)].filter(
+    (link) => {
+      const shown = link.getBoundingClientRect();
+      return (
+        isShown(link) &&
+        shown.top >= box.top &&
+        shown.bottom <= box.bottom &&
+        !isPinned(link, screen)
+      );
+    },
+  );
+  return (
+    inView.find((link) => link.pathname === leavingFor?.pathname) ??
+    inView.at(0) ??
+    null
+  );
+}
+
+function shownOffsetOf(link: HTMLAnchorElement, screen: HTMLElement): number {
+  return (
+    (link.getBoundingClientRect().top - screen.getBoundingClientRect().top) /
+    shownScaleOf(screen)
+  );
+}
+
+export function placeOf(
+  screen: HTMLElement,
+  leavingFor: URL | undefined,
+): ScrollPlace {
+  const anchor = anchorIn(screen, leavingFor);
+  return {
+    top: screen.scrollTop,
+    anchor:
+      anchor === null
+        ? undefined
+        : {
+            href: anchor.getAttribute("href") ?? "",
+            offset: shownOffsetOf(anchor, screen),
+          },
+  };
+}
+
+function contentTopOf(link: HTMLAnchorElement, screen: HTMLElement): number {
+  return shownOffsetOf(link, screen) + screen.scrollTop;
+}
+
+function anchorOf(
+  screen: HTMLElement,
+  anchor: ScrollAnchor,
+  savedAt: number,
+): HTMLAnchorElement | null {
+  const shown = [
+    ...screen.querySelectorAll<HTMLAnchorElement>(
+      `${ANCHOR}[href="${CSS.escape(anchor.href)}"]`,
+    ),
+  ].filter(isShown);
+  const distanceFromSaved = (link: HTMLAnchorElement): number =>
+    Math.abs(contentTopOf(link, screen) - savedAt);
+  return shown.reduce<HTMLAnchorElement | null>(
+    (nearest, link) =>
+      nearest === null || distanceFromSaved(link) < distanceFromSaved(nearest)
+        ? link
+        : nearest,
+    null,
+  );
+}
+
+function scrollToPlace(screen: HTMLElement, place: ScrollPlace): void {
+  const { anchor } = place;
+  if (anchor === undefined) {
+    screen.scrollTop = place.top;
+    return;
+  }
+  const link = anchorOf(screen, anchor, place.top + anchor.offset);
+  if (link === null) {
+    screen.scrollTop = place.top;
+    return;
+  }
+  screen.scrollTop = contentTopOf(link, screen) - anchor.offset;
+}
+
+/** WebKit clamps the scroll position while a batch of DOM changes shrinks the content mid-task, and fires the scroll event only once the content has grown back. */
+function isClampedByRemovedContent(
+  changes: readonly MutationRecord[],
+  screen: HTMLElement,
+  placedAt: number,
+): boolean {
+  return (
+    changes.some((change) => change.removedNodes.length > 0) &&
+    screen.scrollTop < placedAt - SCROLL_SLACK_PX
+  );
+}
+
+export function holdScrollPlace(
+  screen: HTMLElement,
+  place: ScrollPlace,
+): () => void {
+  let placedAt = screen.scrollTop;
+  const anchoring = screen.style.overflowAnchor;
+  screen.style.overflowAnchor = "none";
+
+  function reachPlace(): void {
+    scrollToPlace(screen, place);
+    placedAt = screen.scrollTop;
+  }
+
+  function isClampedBelowPlace(): boolean {
+    return (
+      screen.scrollHeight - screen.clientHeight < placedAt - SCROLL_SLACK_PX
+    );
+  }
+
+  function isStillPlaced(): boolean {
+    return Math.abs(screen.scrollTop - placedAt) <= SCROLL_SLACK_PX;
+  }
+
+  const contentWatcher = new MutationObserver((changes) => {
+    if (
+      isStillPlaced() ||
+      isClampedByRemovedContent(changes, screen, placedAt)
+    ) {
+      reachPlace();
+    }
+  });
+  contentWatcher.observe(screen, { childList: true, subtree: true });
+  const stopWatching = on(screen, "scroll", () => {
+    if (isClampedBelowPlace()) {
+      return;
+    }
+    if (Math.abs(screen.scrollTop - placedAt) > SCROLL_SLACK_PX) {
+      stop();
+    }
+  });
+  const stop = holdWhileContentResizes(screen, reachPlace, () => {
+    contentWatcher.disconnect();
+    stopWatching();
+    screen.style.overflowAnchor = anchoring;
+  });
   return stop;
 }

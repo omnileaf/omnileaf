@@ -3,6 +3,8 @@ import type { WidthClass } from "#lib/page/breakpoints.ts";
 import { hasNativeLook, isPhone } from "#lib/page/platform.ts";
 import { NATIVE_TOP_BAR } from "#lib/page/top-bar.ts";
 
+import { RIPPLE, RIPPLE_IN_SHAPE } from "../ripple/press-ripple.ts";
+import { androidButtonStates, isStandardIconButton } from "./android-button.ts";
 import { macosButtonClasses } from "./macos-button.ts";
 import { windowsButtonClasses } from "./windows-button.ts";
 
@@ -22,6 +24,11 @@ const OUTLINED =
 
 const NATIVE_HEADER_CONTROL = `flex items-center justify-center gap-sm transition-control not-disabled:active:opacity-50 ${NATIVE_TOP_BAR.barButton} ${FOCUS_RING}`;
 
+export const ANDROID_HELD_HEADER_CONTROL =
+  "not-disabled:data-pointer-down:rounded-android-sm not-disabled:data-pointer-down:tint-native-icon-button-plain-pressed";
+
+const ANDROID_HEADER_CONTROL = `${RIPPLE} flex items-center justify-center gap-sm transition-shape not-disabled:active:rounded-android-sm not-disabled:active:tint-native-icon-button-plain-pressed ${ANDROID_HELD_HEADER_CONTROL} not-disabled:focus-visible:tint-native-icon-button-plain-pressed ${NATIVE_TOP_BAR.barButton} ${FOCUS_RING}`;
+
 export const BUTTON_LOOKS = {
   text: `font-medium text-foreground android:text-accent ios:font-semibold ${FOCUS_RING}`,
   quiet: `font-semibold text-accent transition-control not-disabled:hover:bg-hover not-disabled:active:bg-pressed ${FOCUS_RING}`,
@@ -37,8 +44,8 @@ export const BUTTON_LOOKS = {
   "bar-icon": `flex items-center justify-center gap-xs rounded-control text-foreground transition-control not-disabled:hover:bg-hover not-disabled:active:bg-pressed ${FOCUS_RING}`,
   row: "flex items-center text-start transition-control hover:bg-hover active:bg-pressed",
   inverse: `rounded-full bg-accent font-medium text-on-accent transition-control hover:opacity-85 active:opacity-70 android:medium:font-semibold ${FOCUS_RING}`,
-  dismiss: `isolate flex items-center justify-center rounded-full opacity-70 transition-control before:absolute before:z-behind before:rounded-full before:transition-control hover:opacity-100 hover:before:bg-hover active:opacity-100 active:before:bg-pressed ${FOCUS_RING}`,
-  "row-action": `isolate flex items-center justify-center rounded-full text-foreground transition-control before:absolute before:z-behind before:rounded-full before:transition-control not-disabled:hover:before:bg-hover not-disabled:active:before:bg-pressed disabled:opacity-60 ${FOCUS_RING}`,
+  dismiss: `${RIPPLE_IN_SHAPE} isolate flex items-center justify-center rounded-full opacity-70 transition-control before:absolute before:z-behind before:rounded-full before:transition-control hover:opacity-100 hover:before:bg-hover active:opacity-100 active:before:bg-pressed android:max-medium:active:before:transition-none ${FOCUS_RING}`,
+  "row-action": `${RIPPLE_IN_SHAPE} isolate flex items-center justify-center rounded-full text-foreground transition-control before:absolute before:z-behind before:rounded-full before:transition-control not-disabled:hover:before:bg-hover not-disabled:active:before:bg-pressed disabled:opacity-60 android:max-medium:active:before:transition-none ${FOCUS_RING}`,
   "about-copy": `flex shrink-0 items-center justify-center rounded-full text-muted transition-control block-touch-target inline-touch-target hover:bg-hover hover:text-foreground active:bg-pressed desktop:rounded-control desktop:block-pointer-button desktop:inline-pointer-button ${FOCUS_RING}`,
   "confirm-cancel": `${CONFIRM} bg-chip hover:tint-hover active:tint-pressed medium:border medium:border-button-outline-edge medium:bg-button-outline windows:medium:border-be-windows-stroke-strong ${FOCUS_RING}`,
   "confirm-danger": `${CONFIRM} bg-danger-fill text-on-danger hover:bg-danger-hover active:bg-danger-pressed ${FOCUS_RING}`,
@@ -69,7 +76,7 @@ const WINDOWS_VARIANT_OF: Partial<Record<ButtonLook, ButtonVariant>> = {
   "confirm-cancel": "secondary",
 };
 
-const NATIVE_BUTTON = `native-target inline-flex items-center justify-center gap-sm rounded-native-button font-native-button transition-control ${FOCUS_RING}`;
+const NATIVE_BUTTON = `native-target inline-flex items-center justify-center gap-sm rounded-native-button font-native-button ${FOCUS_RING}`;
 
 const NATIVE_SIZES = {
   small:
@@ -102,6 +109,15 @@ const NATIVE_VARIANTS = {
     "bg-native-button-destructive text-native-on-button-destructive not-disabled:not-aria-disabled:hover:tint-native-button-destructive-hover not-disabled:not-aria-disabled:active:tint-native-button-destructive-pressed",
 } satisfies Record<ButtonVariant, string>;
 
+const ANDROID_VARIANTS = {
+  ...NATIVE_VARIANTS,
+  outline:
+    "inset-ring inset-ring-native-button-outline-edge bg-native-button-outline text-native-on-button-outline not-disabled:not-aria-disabled:hover:tint-native-button-outline-hover not-disabled:not-aria-disabled:active:tint-native-button-outline-pressed",
+} satisfies Record<ButtonVariant, string>;
+
+const NATIVE_STANDARD_ICON =
+  "bg-transparent text-native-on-icon-button-plain not-disabled:not-aria-disabled:hover:tint-native-icon-button-plain-hover not-disabled:not-aria-disabled:active:tint-native-icon-button-plain-pressed";
+
 const DESKTOP_VARIANTS = {
   primary: BUTTON_LOOKS["dialog-primary"],
   secondary: BUTTON_LOOKS["dialog-secondary"],
@@ -131,7 +147,15 @@ export function variantClasses(
       : DESKTOP_VARIANTS[variant];
   }
   const shape = isIconOnly ? NATIVE_ICON_ONLY[size] : "";
-  return `${NATIVE_BUTTON} ${NATIVE_SIZES[size]} ${shape} ${NATIVE_VARIANTS[variant]}`;
+  const variants = platform === "android" ? ANDROID_VARIANTS : NATIVE_VARIANTS;
+  const colours = isStandardIconButton(variant, isIconOnly)
+    ? NATIVE_STANDARD_ICON
+    : variants[variant];
+  const states =
+    platform === "android"
+      ? androidButtonStates(variant, size, isIconOnly)
+      : "transition-control";
+  return `${NATIVE_BUTTON} ${NATIVE_SIZES[size]} ${shape} ${colours} ${states}`;
 }
 
 export function buttonClasses(
@@ -157,9 +181,12 @@ export function buttonClasses(
     return BUTTON_LOOKS[look];
   }
   if (look === "header-control") {
-    return phone.width !== undefined && isPhone(platform, phone.width)
-      ? NATIVE_HEADER_CONTROL
-      : BUTTON_LOOKS[look];
+    if (phone.width === undefined || !isPhone(platform, phone.width)) {
+      return BUTTON_LOOKS[look];
+    }
+    return platform === "android"
+      ? ANDROID_HEADER_CONTROL
+      : NATIVE_HEADER_CONTROL;
   }
   const variant = phone.variant ?? NATIVE_VARIANT_OF[look];
   if (variant === undefined) {

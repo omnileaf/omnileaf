@@ -1,4 +1,6 @@
 <script lang="ts">
+  import type { Snippet } from "svelte";
+
   import {
     ItemContent,
     ItemDescription,
@@ -7,6 +9,7 @@
   } from "#lib/components/ui/item/index.ts";
   import { Icon as MaterialIcon } from "#lib/components/ui/icon/index.ts";
   import type { IconName } from "#lib/icons/names.ts";
+  import { AndroidPhone } from "#lib/library/android-phone.svelte.ts";
   import type { Glyph } from "#lib/page/glyph.ts";
 
   import { type AboutLook, type HintKind, ROW_ICON_SIZES } from "./look";
@@ -20,32 +23,44 @@
     hint,
     hintKind = "prose",
     look,
+    leading,
   }: {
     icon: Glyph;
     iconName: IconName;
     label: string;
-    hint: string;
+    hint?: string | undefined;
     hintKind?: HintKind | undefined;
     look: AboutLook;
+    leading?: Snippet | undefined;
   } = $props();
 
+  const phone = new AndroidPhone();
   const isAddress = $derived(hintKind === "address");
 </script>
 
-{#if look === "android"}
-  <MaterialIcon name={iconName} class="shrink-0" />
+{#if leading !== undefined}
+  {@render leading()}
+{:else if look === "android"}
+  <MaterialIcon
+    name={iconName}
+    class={["shrink-0", phone.isOn && "text-muted"]}
+  />
 {:else}
   <ItemMedia aria-hidden="true" class="shrink-0">
     <Icon size={ROW_ICON_SIZES[look]} />
   </ItemMedia>
 {/if}
 <ItemContent>
-  <ItemTitle class={look === "pane" ? PANE_LABEL : undefined}>{label}</ItemTitle
-  >
-  <ItemDescription
-    dir={isAddress ? "ltr" : undefined}
-    translate={isAddress ? "no" : undefined}
-    class="text-footnote android:max-medium:text-native-row-subtitle/native-row-subtitle"
-    >{hint}</ItemDescription
-  >
+  <ItemTitle class={look === "pane" ? PANE_LABEL : undefined}>
+    {label}
+  </ItemTitle>
+  {#if hint !== undefined}
+    <ItemDescription
+      dir={isAddress ? "ltr" : undefined}
+      translate={isAddress ? "no" : undefined}
+      class={look === "android" ? "text-native-row-subtitle" : "text-footnote"}
+    >
+      {hint}
+    </ItemDescription>
+  {/if}
 </ItemContent>

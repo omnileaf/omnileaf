@@ -205,6 +205,17 @@ test("draws the recent searches as plain Material rows on an Android phone, a 24
   expect(rowOf("unread manga").titleStart).toBe(56);
 });
 
+test("ends Clear 8px in from the edge the recent searches' rows run to on an Android phone", async () => {
+  await startOn("android", PHONE, RECENT);
+
+  const clear = page.getByRole("button", { name: "Clear" }).element();
+  const rows = rowsOf("Recent searches");
+
+  expect(
+    rows.getBoundingClientRect().right - clear.getBoundingClientRect().right,
+  ).toBe(8);
+});
+
 test("keeps the plain divided rows on an iPhone when the page leaves the start ungrouped", async () => {
   await startOn("ios", PHONE, RECENT, false);
 
@@ -239,6 +250,33 @@ test("sets the Coming with books note on the title's line after it on an Android
   expect(note.top).toBeLessThan(title.bottom);
   expect(note.left).toBeGreaterThan(title.right);
   expect(note.right).toBeCloseTo(column.right, 0);
+});
+
+test("centres the Coming with books note on its title's line on an Android phone, as a row's trailing text", async () => {
+  await startOn("android", PHONE);
+
+  const { title, note } = wordsRow();
+
+  expect(note.top + note.height / 2).toBeCloseTo(
+    title.top + title.height / 2,
+    0,
+  );
+});
+
+test("scales the Coming with books note in its label small role at the largest text on an Android phone", async () => {
+  document.documentElement.style.setProperty("--text-scale", "2");
+  await startOn("android", PHONE);
+
+  const note = getComputedStyle(
+    page.getByText("Coming with books", { exact: true }).element(),
+  );
+
+  expect([
+    note.fontSize,
+    note.lineHeight,
+    note.fontWeight,
+    note.letterSpacing,
+  ]).toEqual(["22px", "32px", "500", "1px"]);
 });
 
 test("drops the Coming with books note under its title on an Android phone at the largest text", async () => {
@@ -327,5 +365,33 @@ test("keeps the three typed filters the app understands on an Android tablet, an
     await startOn(platform, size);
 
     expect(typedWords().map(visibleWord)).toEqual(Object.values(filterWords()));
+  }
+});
+
+function exampleTextTop(): number {
+  const example = page.getByText(/^For example/).element();
+  return (
+    example.getBoundingClientRect().top +
+    parseFloat(getComputedStyle(example).paddingBlockStart)
+  );
+}
+
+function lastTypedWordBottom(): number {
+  const item = typedWords().at(-1)?.closest("li");
+  return item?.getBoundingClientRect().bottom ?? Number.NaN;
+}
+
+test("starts the example sentence's text 12px under the typed filters on an Android phone", async () => {
+  await startOn("android", PHONE);
+
+  expect(exampleTextTop() - lastTypedWordBottom()).toBeCloseTo(12, 0);
+});
+
+test("keeps the example sentence's own gap under the typed filters on an Android tablet and an iPad", async () => {
+  for (const platform of ["android", "ios"] as const) {
+    document.body.replaceChildren();
+    await startOn(platform, TABLET);
+
+    expect(exampleTextTop() - lastTypedWordBottom()).toBeCloseTo(8, 0);
   }
 });

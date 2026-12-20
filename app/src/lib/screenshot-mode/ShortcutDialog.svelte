@@ -19,6 +19,7 @@
   } from "./key-combination";
   import { recordPress, takenUse, type TakenUse } from "./key-recording";
   import ShortcutKeys from "./ShortcutKeys.svelte";
+  import { marksActionRow } from "#lib/notices/toast-room.ts";
 
   type Refusal =
     | { readonly kind: "unusable" }
@@ -158,7 +159,7 @@
         </p>
       {/if}
     </div>
-    <div class="flex flex-wrap items-center gap-sm">
+    <div {@attach marksActionRow} class="flex flex-wrap items-center gap-sm">
       <Button
         type="button"
         look="tinted"

@@ -6,12 +6,18 @@ import "../../../../app.css";
 import { followCorePlatform } from "#lib/page/platform.ts";
 
 import Progress from "./progress.svelte";
+import type { NativeTrack } from "./tracks.ts";
 
-async function renderBar(value: number, max = 100): Promise<HTMLElement> {
+async function renderBar(
+  value: number,
+  max = 100,
+  track: NativeTrack = "split",
+): Promise<HTMLElement> {
   document.documentElement.dataset.theme = "light";
   const screen = await render(Progress, {
     value,
     max,
+    track,
     "aria-label": "Reading",
   });
   const bar = screen.getByRole("progressbar", { name: "Reading" }).element();
@@ -65,6 +71,19 @@ test("draws Android's fill and the rest of the track as two pills with a gap", a
   expect((restBox?.left ?? 0) - (fillBox?.right ?? 0)).toBeCloseTo(4, 0);
 });
 
+test("draws Android's continuous bar as one fill inside the rest of the track", async () => {
+  followCorePlatform("android");
+  const bar = await renderBar(32, 100, "continuous");
+
+  const parts = partsOf(bar);
+  const box = bar.getBoundingClientRect();
+
+  expect(parts).toHaveLength(1);
+  expect(getComputedStyle(bar).backgroundColor).toBe("rgb(208, 232, 215)");
+  expect(parts[0]?.left).toBeCloseTo(box.left, 0);
+  expect(parts[0]?.width).toBeCloseTo(box.width * 0.32, 0);
+});
+
 test("fills the whole native bar when there was nothing to do", async () => {
   followCorePlatform("ios");
   const bar = await renderBar(0, 0);
@@ -102,6 +121,36 @@ test("runs Android's loading band in the fill colour on the soft accent track", 
   expect(band && getComputedStyle(band).backgroundColor).toBe(
     "rgb(50, 106, 77)",
   );
+});
+
+test("splits Android's loading band from the track on each side with a 4px gap when asked", async () => {
+  followCorePlatform("android");
+  document.documentElement.dataset.theme = "light";
+  const screen = await render(Progress, {
+    value: null,
+    track: "split",
+    "aria-label": "Finding books",
+  });
+  const bar = screen
+    .getByRole("progressbar", { name: "Finding books" })
+    .element();
+  if (!(bar instanceof HTMLElement)) {
+    throw new Error("the progress bar drew no element");
+  }
+
+  const parts = [...bar.children];
+  const boxes = partsOf(bar);
+
+  expect(getComputedStyle(bar).backgroundColor).toBe("rgba(0, 0, 0, 0)");
+  expect(parts.map((part) => getComputedStyle(part).backgroundColor)).toEqual([
+    "rgb(208, 232, 215)",
+    "rgb(50, 106, 77)",
+    "rgb(208, 232, 215)",
+  ]);
+  expect([
+    (boxes[1]?.left ?? 0) - (boxes[0]?.right ?? 0),
+    (boxes[2]?.left ?? 0) - (boxes[1]?.right ?? 0),
+  ]).toEqual([4, 4]);
 });
 
 test.each([
@@ -167,4 +216,19 @@ test("keeps the other desktop platforms' bar as it was", async () => {
 
   expect(bar.getBoundingClientRect().height).toBeCloseTo(8, 0);
   expect(getComputedStyle(bar, "::before").content).toBe("none");
+});
+
+test("draws Android's bar 4px thick, as the kit draws a linear progress bar", async () => {
+  followCorePlatform("android");
+  const bar = await renderBar(32);
+
+  expect(bar.getBoundingClientRect().height).toBe(4);
+  expect(partsOf(bar).map((part) => part.height)).toEqual([4, 4]);
+});
+
+test("keeps iOS's bar 8px thick", async () => {
+  followCorePlatform("ios");
+  const bar = await renderBar(32);
+
+  expect(bar.getBoundingClientRect().height).toBe(8);
 });

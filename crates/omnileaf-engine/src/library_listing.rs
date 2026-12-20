@@ -1,3 +1,5 @@
+use std::collections::BTreeMap;
+
 use omnileaf_db::catalog::{
     FilterChoices, Inclusion as StoredInclusion, SeriesFilter, SeriesFormat as StoredFormat,
     SeriesListing, SeriesOrder, SeriesSort, SortDirection as StoredDirection,
@@ -110,6 +112,9 @@ pub struct LibraryFilterChoices {
     pub formats: Vec<SeriesFormat>,
     pub languages: Vec<String>,
     pub tags: Vec<String>,
+    #[serde(default)]
+    #[specta(optional)]
+    pub tag_aliases: BTreeMap<String, String>,
     pub rates_adult: bool,
     pub keeps_bookmarks: bool,
     pub smart: Vec<SmartFilter>,
@@ -207,7 +212,8 @@ impl LibraryFilterChoices {
             formats: stored.formats.into_iter().map(SeriesFormat::from).collect(),
             languages: stored.languages,
             tags: stored.tags,
-            rates_adult: !adult.in_screenshot_mode()
+            tag_aliases: stored.tag_aliases,
+            rates_adult: !adult.leaves_out_adult_series()
                 && adult
                     .setting()
                     .counts_as_adult(stored.holds_rated_adult, stored.holds_marked_adult),
@@ -246,7 +252,7 @@ impl LibraryFilter {
             languages: self.languages.clone(),
             tags: self.tags.clone(),
             bookmarked: self.bookmarked.into(),
-            adult: if adult.in_screenshot_mode() {
+            adult: if adult.leaves_out_adult_series() {
                 StoredInclusion::Hide
             } else {
                 self.adult.into()
@@ -473,6 +479,7 @@ mod tests {
         let overview = SeriesOverview::new(
             catalog::SeriesOverview {
                 id: omnileaf_sync_proto::SeriesId::local("Sample Series 04").unwrap(),
+                local_number: 4,
                 title: "Sample Series 04".to_owned(),
                 file_title: "Sample Series 04".to_owned(),
                 title_source: None,
@@ -482,10 +489,12 @@ mod tests {
                 read_count: 2,
                 cover: None,
                 folder: None,
+                series_folder: None,
                 pages_left: Some(pages_left),
                 is_rated_adult: false,
                 is_marked_adult: false,
                 bookmark_count: 0,
+                books_not_connected: 0,
             },
             None,
             Some(seconds_per_page),

@@ -8,8 +8,9 @@ mod support;
 use std::fmt::Write;
 
 use omnileaf_sync_proto::{
-    BookId, BookmarkId, CategoryId, Fingerprint, FolderImage, Hlc, ImageEntry, ProfileId, SeriesId,
-    SourceId, TagId, Value, norm,
+    BookId, BookmarkId, CategoryId, ContentDigest, FileDigest, Fingerprint, FingerprintKind,
+    FolderImage, Hlc, ImageEntry, PageSample, PagesDigest, ProfileId, SeriesId, SourceId, TagId,
+    Value, norm,
 };
 use serde::Deserialize;
 
@@ -34,6 +35,25 @@ fn norm_matches_the_golden_vectors() {
 
     for vector in vectors {
         assert_eq!(norm(&vector.input), vector.norm, "{:?}", vector.input);
+    }
+}
+
+#[derive(Deserialize)]
+struct NormMatches {
+    same: Vec<(String, String)>,
+    apart: Vec<(String, String)>,
+}
+
+#[test]
+fn norm_joins_and_keeps_apart_the_names_the_interface_matches() {
+    let matches: NormMatches =
+        serde_json::from_str(include_str!("golden/norm_matches.json")).unwrap();
+
+    for (one, other) in matches.same {
+        assert_eq!(norm(&one), norm(&other), "{one:?} and {other:?}");
+    }
+    for (one, other) in matches.apart {
+        assert_ne!(norm(&one), norm(&other), "{one:?} and {other:?}");
     }
 }
 
@@ -66,6 +86,11 @@ fn ids_match_the_golden_vectors() {
                     .unwrap()
                     .to_string()
             }
+            ("book.split.v1", None, Some([fingerprint, content_digest])) => {
+                let fingerprint = v1_fingerprint(fingerprint).unwrap();
+                let content = content_digest_for(&fingerprint, content_digest);
+                BookId::split(&fingerprint, &content).unwrap().to_string()
+            }
             ("bookmark.v1", None, Some([book, page])) => {
                 BookmarkId::of(book.parse().unwrap(), page.parse().unwrap()).to_string()
             }
@@ -92,6 +117,9 @@ enum FingerprintInput {
     Pmf1 { entries: Vec<(u32, u64)> },
     Dir1 { files: Vec<(String, u64)> },
     Raw1 { size: u64 },
+    Pgs1 { pages: Vec<(u64, String)> },
+    Page1 { size: u64 },
+    File1 { size: u64 },
 }
 
 #[derive(Deserialize)]
@@ -99,11 +127,11 @@ struct FingerprintVector {
     #[serde(flatten)]
     input: FingerprintInput,
     fingerprint: String,
-    book_id: String,
+    book_id: Option<String>,
 }
 
-fn fingerprint_of(input: &FingerprintInput) -> Fingerprint {
-    match input {
+fn fingerprint_of(input: &FingerprintInput) -> Option<Fingerprint> {
+    let fingerprint = match input {
         FingerprintInput::Pmf1 { entries } => Fingerprint::pmf1(
             entries
                 .iter()
@@ -123,6 +151,57 @@ fn fingerprint_of(input: &FingerprintInput) -> Fingerprint {
             let content = support::sample_file(*size);
             Fingerprint::raw1(*size, &support::raw1_samples(&content)).unwrap()
         }
+        FingerprintInput::Pgs1 { .. }
+        | FingerprintInput::Page1 { .. }
+        | FingerprintInput::File1 { .. } => return None,
+    };
+    Some(fingerprint)
+}
+
+fn v1_fingerprint(hex_digest: &str) -> Option<Fingerprint> {
+    golden::<FingerprintVector>(include_str!("golden/fingerprints.json"))
+        .iter()
+        .filter(|vector| vector.fingerprint == hex_digest)
+        .find_map(|vector| fingerprint_of(&vector.input))
+}
+
+fn content_digest_for(fingerprint: &Fingerprint, hex_digest: &str) -> ContentDigest {
+    let bytes: [u8; 32] = unhex(hex_digest).try_into().unwrap();
+    match fingerprint.kind() {
+        FingerprintKind::Pmf1 | FingerprintKind::Dir1 => PagesDigest::from(bytes).into(),
+        FingerprintKind::Raw1 => FileDigest::from(bytes).into(),
+    }
+}
+
+const FILE_PIECE_LENGTH: usize = 4096;
+
+fn evidence_of(input: &FingerprintInput) -> Option<[u8; 32]> {
+    match input {
+        FingerprintInput::Pgs1 { pages } => {
+            let samples = pages.iter().map(|(size, sample_digest)| PageSample {
+                size: *size,
+                sample_digest: unhex(sample_digest).try_into().unwrap(),
+            });
+            Some(*PagesDigest::pgs1(samples).unwrap().as_bytes())
+        }
+        FingerprintInput::Page1 { size } => {
+            let page = support::sample_file(*size);
+            let [head, tail] = PageSample::page1_ranges(*size).map(|range| {
+                page.get(usize::try_from(range.start).unwrap()..usize::try_from(range.end).unwrap())
+                    .unwrap()
+            });
+            Some(PageSample::page1(*size, head, tail).unwrap().sample_digest)
+        }
+        FingerprintInput::File1 { size } => {
+            let mut digester = FileDigest::file1(*size);
+            for piece in support::sample_file(*size).chunks(FILE_PIECE_LENGTH) {
+                digester.update(piece);
+            }
+            Some(*digester.finish().unwrap().as_bytes())
+        }
+        FingerprintInput::Pmf1 { .. }
+        | FingerprintInput::Dir1 { .. }
+        | FingerprintInput::Raw1 { .. } => None,
     }
 }
 
@@ -138,20 +217,16 @@ fn fingerprints_and_book_ids_match_the_golden_vectors() {
     let vectors: Vec<FingerprintVector> = golden(include_str!("golden/fingerprints.json"));
 
     for vector in vectors {
-        let fingerprint = fingerprint_of(&vector.input);
+        let (digest, book_id) = match fingerprint_of(&vector.input) {
+            Some(fingerprint) => (
+                *fingerprint.as_bytes(),
+                Some(BookId::local(&fingerprint).to_string()),
+            ),
+            None => (evidence_of(&vector.input).unwrap(), None),
+        };
 
-        assert_eq!(
-            hex(fingerprint.as_bytes()),
-            vector.fingerprint,
-            "{:?}",
-            vector.input
-        );
-        assert_eq!(
-            BookId::local(&fingerprint).to_string(),
-            vector.book_id,
-            "{:?}",
-            vector.input
-        );
+        assert_eq!(hex(&digest), vector.fingerprint, "{:?}", vector.input);
+        assert_eq!(book_id, vector.book_id, "{:?}", vector.input);
     }
 }
 
@@ -305,4 +380,32 @@ fn membership_fields_match_the_golden_vectors() {
         assert_eq!(field, vector.field, "{} {}", vector.kind, vector.id);
         assert_eq!(read_back, Some(vector.id), "{}", vector.field);
     }
+}
+
+fn span_digest(text: &str, from: &str, length: usize) -> String {
+    let start = text.find(from).unwrap();
+    hex(blake3::hash(text.as_bytes().get(start..start + length).unwrap()).as_bytes())
+}
+
+#[test]
+fn the_golden_entries_from_before_page_samples_keep_every_byte() {
+    let fingerprints = include_str!("golden/fingerprints.json");
+    let ids = include_str!("golden/ids.json");
+
+    let spans = [
+        span_digest(fingerprints, "\"rule\": {", 1090),
+        span_digest(fingerprints, "\"vectors\": [", 4968),
+        span_digest(ids, "{", 5027),
+        span_digest(fingerprints, "\"sample_content\":", 81),
+    ];
+
+    assert_eq!(
+        spans,
+        [
+            "8f6878e2b54176467dd80ec6cc81db1da7984f86a7aa4211b5cc1ec4f07bbb76",
+            "f03c3542dfc0f610b5bc8915d24ca3cb59903246405b955ed05bbde260bb46af",
+            "b936d17a205ba37f7bcc1417344a2f8a43dadf0772d33c02c1256456f1e4b669",
+            "64f5beb7e0b0e8389369323b66b521476522292b4a67ef79173397683705bab5",
+        ]
+    );
 }

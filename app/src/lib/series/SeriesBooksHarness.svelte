@@ -2,6 +2,7 @@
   import type { BookSection, Platform, SeriesBook } from "#lib/ipc/bindings.ts";
   import { Notices, setNotices } from "#lib/notices/notices.ts";
 
+  import { seriesBooksHeading } from "./books-heading.ts";
   import SeriesBooks from "./SeriesBooks.svelte";
   import {
     SwipeActionsSetting,
@@ -27,19 +28,27 @@
     {books}
     {sections}
     seriesTitle="Sample Series 04"
-    bookCount={8}
-    readCount={2}
-    bookmarkCount={2}
+    heading={seriesBooksHeading({
+      bookCount: 8,
+      readCount: 2,
+      bookmarkCount: 2,
+    })}
     listing={{ shown: "all", direction: "ascending" }}
     onListing={() => undefined}
     isComplete
     onNearEnd={() => undefined}
     onLoadAll={() => Promise.resolve()}
     onMark={() => Promise.resolve(true)}
-    onBookmark={() => Promise.resolve({ newlyBookmarked: 0, failed: false })}
-    onRemoveBookmarks={() => Promise.resolve(true)}
+    onMarkWithUndo={() => Promise.resolve(true)}
+    onBookmark={() => Promise.resolve({ newlyBookmarked: [], failed: false })}
+    onUndoBookmark={() => Promise.resolve()}
+    onRemoveBookmarks={() => Promise.resolve([])}
+    onRestoreBookmarks={() => Promise.resolve(true)}
     onRemove={() => Promise.resolve(undefined)}
     onShowInFolder={() => undefined}
+    onNotConnected={() => undefined}
+    onFindFolder={() => undefined}
     {platform}
+    usesStandIns={false}
   />
 </main>

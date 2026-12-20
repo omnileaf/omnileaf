@@ -2,6 +2,7 @@ import type { Page } from "@playwright/test";
 
 import {
   accessibilityViolations,
+  adding,
   DEFAULT_BACKEND,
   expect,
   onPlatform,
@@ -46,14 +47,14 @@ function screenshotModeLabel(page: Page) {
 test.use({
   backend: {
     ...DEFAULT_BACKEND,
-    addLibraryFolder: () => ({
+    addLibraryFolder: adding(() => ({
       name: REAL_FOLDER_NAME,
       series: 1,
       books: 4,
       unreadableBooks: 0,
       unsupportedBooks: 0,
       unreadableFolders: 0,
-    }),
+    })),
   },
 });
 
@@ -165,13 +166,13 @@ for (const { path, region } of FOLDER_PLACES) {
     await addFolder(page, region);
 
     await expect(
-      page.getByText("Added 4 books from Folder 848", { exact: true }),
+      page.getByText("Added 4 books from Folder 01", { exact: true }),
     ).toBeVisible();
     await expect(page.locator("body")).not.toContainText(REAL_FOLDER_NAME);
   });
 }
 
-test("a folder name already on screen is replaced when it's turned on", async ({
+test("a notice already on screen is dismissed when it's turned on", async ({
   page,
 }) => {
   await open(page, "/");
@@ -179,9 +180,7 @@ test("a folder name already on screen is replaced when it's turned on", async ({
 
   await turnOnScreenshotMode(page);
 
-  await expect(
-    page.getByText("Added 4 books from Folder 848", { exact: true }),
-  ).toBeVisible();
+  await expect(page.getByText(/^Added 4 books from /)).toHaveCount(0);
   await expect(page.locator("body")).not.toContainText(REAL_FOLDER_NAME);
 });
 
@@ -200,9 +199,7 @@ test("the label stays hidden once it's turned off in settings", async ({
   page,
 }) => {
   await open(page, "/settings/privacy/screenshot-mode");
-  await page
-    .getByRole("switch", { name: "Show the Screenshot mode label" })
-    .click();
+  await page.getByRole("switch", { name: "Screenshot mode label" }).click();
   await turnOnScreenshotMode(page);
 
   await open(page, "/");

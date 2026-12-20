@@ -9,41 +9,56 @@ import { GROUP_PLATE } from "#lib/page/plates.ts";
 export interface JumpListLook {
   readonly root: string;
   readonly find: string;
+  readonly findIconSize: number;
   readonly tools: string;
   readonly list: string;
   readonly row: ItemLook;
   readonly rowLayout: string;
+  readonly progressRow: string;
   readonly current: string;
+  readonly titleLine: string;
   readonly title: string;
+  readonly bookmark: string;
   readonly currentTitle: string;
   readonly currentDetail: string;
+  readonly missingRow: string;
   readonly missingTitle: string;
   readonly readTitle: string;
   readonly readingBadge: string;
   readonly hasKitIcons: boolean;
   readonly detailIcon: string;
   readonly detail: string;
+  readonly progress: string;
 }
 
 export type CrowdedShow = "menu" | "own-row";
 
 export interface JumpListPhoneLook extends JumpListLook {
   readonly sort: ButtonVariant;
+  readonly sortTone: string;
+  readonly sheetList: string;
   readonly crowdedShow: CrowdedShow;
   readonly crowdedButton: ButtonVariant;
+  readonly crowdedTools: string;
+  readonly isCrowdedAtLargeText: boolean;
 }
 
 export const JUMP_LIST_LOOK: JumpListLook = {
   root: "flex flex-col gap-sm",
   find: "gap-sm rounded-shadcn-control border border-border bg-background px-md text-muted min-block-touch-target focus-within:border-accent expanded:min-block-pointer-button",
+  findIconSize: 16,
   tools: "flex items-stretch gap-sm",
   list: "flex flex-col overflow-hidden max-expanded:divide-y max-expanded:divide-border max-expanded:rounded-shadcn-control max-expanded:border max-expanded:border-border expanded:gap-2xs",
   row: "reader-jump-row",
   rowLayout: "",
+  progressRow: "",
   current: "border-accent bg-hover",
+  titleLine: "flex items-center gap-sm min-inline-none",
   title: "truncate text-body font-medium expanded:text-small",
+  bookmark: "",
   currentTitle: "",
   currentDetail: "",
+  missingRow: "text-muted",
   missingTitle: "line-through",
   readTitle: "text-muted",
   readingBadge: "",
@@ -51,25 +66,32 @@ export const JUMP_LIST_LOOK: JumpListLook = {
   detailIcon: "shrink-0",
   detail:
     "flex items-center gap-xs text-small text-muted expanded:text-caption",
+  progress: "",
 };
 
 const PHONE_LOOK: JumpListLook = {
   root: "flex flex-col gap-md",
   find: "mx-lg gap-sm rounded-full bg-input-group px-md text-muted min-block-native-target focus-within:focus-ring",
+  findIconSize: 16,
   tools: "flex items-center gap-sm px-lg",
   list: "row-rules flex flex-col overflow-hidden",
   row: "row",
   rowLayout: "flex-col items-stretch gap-2xs",
+  progressRow: "",
   current: "",
+  titleLine: "flex items-center gap-sm min-inline-none",
   title: "truncate",
+  bookmark: "",
   currentTitle: "",
   currentDetail: "",
+  missingRow: "text-muted",
   missingTitle: "",
   readTitle: "text-muted",
   readingBadge: "",
   hasKitIcons: false,
   detailIcon: "shrink-0",
   detail: "flex items-center gap-xs",
+  progress: "",
 };
 
 const PHONE_LOOKS: Partial<Record<Platform, JumpListPhoneLook>> = {
@@ -78,23 +100,42 @@ const PHONE_LOOKS: Partial<Record<Platform, JumpListPhoneLook>> = {
     list: cn(PHONE_LOOK.list, "mx-lg border", GROUP_PLATE),
     currentTitle: "text-native-on-jump-current",
     sort: "secondary",
+    sortTone: "",
+    sheetList: "flex-1 overflow-y-auto pbs-md pbe-sheet-bottom",
     crowdedShow: "menu",
     crowdedButton: "secondary",
+    crowdedTools: "flex-wrap",
+    isCrowdedAtLargeText: false,
   },
   android: {
     ...PHONE_LOOK,
+    root: "flex flex-1 flex-col gap-sm min-block-none",
+    list: "row-rules flex flex-1 flex-col overflow-y-auto mbs-xs pbe-sheet-bottom min-block-none",
+    progressRow:
+      "data-progress:py-md data-progress:min-block-list-row-progress",
+    titleLine: "flex flex-wrap items-center gap-x-sm gap-y-xs min-inline-none",
+    bookmark: "text-muted",
     current:
       "bg-native-jump-current [--native-color-progress-rest:var(--native-color-jump-current-progress-rest)]",
     currentTitle: "text-native-on-jump-current",
     currentDetail: "text-native-on-jump-current",
     readTitle: "",
+    find: "mx-lg gap-sm rounded-full bg-input-group px-lg text-foreground min-block-native-outlined-field focus-within:focus-ring",
+    findIconSize: 24,
+    missingRow: "",
+    missingTitle: "opacity-38",
     readingBadge:
-      "bg-native-button-primary px-sm text-native-on-button-primary block-filter-badge",
+      "bg-native-button-primary px-sm py-none text-native-tab leading-native-tab font-native-tab tracking-native-tab text-native-on-button-primary block-xl",
     hasKitIcons: true,
     detailIcon: "shrink-0 block-lg inline-lg",
+    progress: "mbs-icon-gap inline-reader-jump-progress",
     sort: "plain",
+    sortTone: "text-muted",
+    sheetList: "flex flex-1 flex-col pbs-sm min-block-none",
     crowdedShow: "own-row",
     crowdedButton: "outline",
+    crowdedTools: "grid grid-cols-2",
+    isCrowdedAtLargeText: true,
   },
 };
 

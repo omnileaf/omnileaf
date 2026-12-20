@@ -7,6 +7,6 @@
     "build": "pnpm --dir app build"
   },
   "engines": {
-    "node": ">=24"
+    "node": "^24.18.0 || >=26.4.0"
   }
 }

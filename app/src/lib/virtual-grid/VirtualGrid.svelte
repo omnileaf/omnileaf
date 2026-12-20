@@ -2,9 +2,18 @@
   import { onMount, type Snippet, tick } from "svelte";
   import type { ClassValue } from "svelte/elements";
 
+  import {
+    laidOutSize,
+    measurableScaleOf,
+    ShownScales,
+  } from "#lib/page/shown-scale.ts";
+  import { shownTextScaleIn } from "#lib/page/text-scale.svelte.ts";
+
   import { columnsOf, optionId, type Reveal } from "./grid-keys";
   import { rowWindow, type Seen } from "./row-window";
   import { scrollerOf } from "./scroller";
+  import { lookInTheSharedFrame } from "./shared-frame";
+  import { RowHeights, stackWindow } from "./stack-window";
 
   interface Listbox {
     readonly id: string;
@@ -25,9 +34,12 @@
     class: className,
     style,
     itemClass,
+    id,
     listbox,
     onRevealReady,
     itemRole,
+    isHeading,
+    trailingGap = "kept",
   }: {
     items: readonly Item[];
     key: (item: Item) => string;
@@ -41,43 +53,97 @@
     class?: ClassValue;
     style?: string;
     itemClass?: ClassValue;
+    id?: string | undefined;
     listbox?: Listbox | undefined;
     onRevealReady?: ((reveal: Reveal) => void) | undefined;
     itemRole?: ((item: Item) => "listitem" | "presentation") | undefined;
+    isHeading?: ((item: Item) => boolean) | undefined;
+    trailingGap?: "kept" | "dropped";
   } = $props();
 
   const ITEMS_BEFORE_MEASURING = 24;
   const EXTRA_ROWS = 2;
   const NEAR_END_ROWS = 2;
   const UNKNOWN_SIZE = -1;
+  const MOST_LOOKS_IN_A_FRAME = 4;
 
   interface Measure {
     readonly columns: number;
     readonly rowStride: number;
+    readonly headingStride: number;
+    readonly droppedRowGap: number;
   }
 
-  let frame: HTMLDivElement | undefined = $state();
-  let list: HTMLUListElement | undefined = $state();
+  interface Sizing {
+    readonly inlineSize: number;
+    readonly fontSize: string;
+    readonly textScale: number;
+  }
+
+  interface Shown {
+    readonly start: number;
+    readonly end: number;
+    readonly before: number;
+    readonly size: number;
+  }
+
+  let frame = $state<HTMLDivElement | null>(null);
+  let list = $state<HTMLUListElement | null>(null);
   let measure: Measure | undefined = $state();
   let seen: Seen = $state({ top: 0, bottom: 0 });
+  let rowSizes: ReadonlyMap<string, number> = $state(new Map());
+  let sizedFor: Sizing | undefined;
 
   const knownTotal = $derived(
     total !== undefined && total >= items.length ? total : undefined,
   );
-  const shown = $derived(
-    measure === undefined
-      ? {
-          firstRow: 0,
-          rows: 0,
-          start: 0,
-          end: Math.min(items.length, ITEMS_BEFORE_MEASURING),
-        }
-      : rowWindow(
-          { count: knownTotal ?? items.length, ...measure },
-          seen,
-          EXTRA_ROWS,
+  const count = $derived(knownTotal ?? items.length);
+  const headings = $derived(
+    isHeading === undefined ? [] : items.map(isHeading),
+  );
+  const indexByKey = $derived(
+    new Map(items.map((item, index) => [key(item), index])),
+  );
+  const sizesByIndex = $derived(
+    new Map(
+      [...rowSizes].flatMap(([itemKey, size]) => {
+        const index = indexByKey.get(itemKey);
+        return index === undefined ? [] : [[index, size] as const];
+      }),
+    ),
+  );
+  const heights: RowHeights | undefined = $derived(
+    measure === undefined || measure.columns !== 1
+      ? undefined
+      : new RowHeights(
+          {
+            count,
+            isHeading: headings,
+            strides: { row: measure.rowStride, heading: measure.headingStride },
+          },
+          sizesByIndex,
         ),
   );
+  const shown: Shown | undefined = $derived.by(() => {
+    if (measure === undefined) {
+      return undefined;
+    }
+    if (heights !== undefined) {
+      return stackWindow(heights, seen, EXTRA_ROWS);
+    }
+    const rows = rowWindow({ count, ...measure }, seen, EXTRA_ROWS);
+    const gapUnderLastRow = rows.rows > 0 ? measure.droppedRowGap : 0;
+    return {
+      start: rows.start,
+      end: rows.end,
+      before: rows.firstRow * measure.rowStride,
+      size: rows.rows * measure.rowStride - gapUnderLastRow,
+    };
+  });
+  const drawn = $derived(
+    shown ?? { start: 0, end: Math.min(items.length, ITEMS_BEFORE_MEASURING) },
+  );
+  const drawnItems = $derived(items.slice(drawn.start, drawn.end));
 
   const positions = $derived(listedPositions(items));
   const setSize = $derived(
@@ -100,74 +166,258 @@
     return { at, listed };
   }
 
-  function measured(grid: HTMLUListElement): Measure | undefined {
-    const first = grid.firstElementChild;
-    if (first === null) {
+  function measured(
+    grid: HTMLUListElement,
+    scale: number,
+  ): Measure | undefined {
+    const rows = measuredRows(grid, scale);
+    if (rows === undefined) {
       return undefined;
     }
-    const columns = columnsOf(grid);
-    const nextRow = grid.children.item(columns);
-    if (nextRow !== null) {
-      return {
-        columns,
-        rowStride:
-          nextRow.getBoundingClientRect().top -
-          first.getBoundingClientRect().top,
-      };
-    }
-    const isPartDrawn = grid.childElementCount < (knownTotal ?? items.length);
-    if (isPartDrawn && measure?.columns === columns) {
-      return measure;
-    }
-    const rowGap = Number.parseFloat(getComputedStyle(grid).rowGap);
     return {
-      columns,
-      rowStride:
-        first.getBoundingClientRect().height +
-        (Number.isNaN(rowGap) ? 0 : rowGap),
+      ...rows,
+      droppedRowGap: trailingGap === "dropped" ? rowGapOf(grid) : 0,
+      headingStride:
+        measuredHeadingStride(grid, scale) ??
+        measure?.headingStride ??
+        rows.rowStride,
     };
   }
 
-  function look(): void {
-    if (frame === undefined || list === undefined) {
+  function rowGapOf(grid: Element | null): number {
+    if (grid === null) {
+      return 0;
+    }
+    const rowGap = Number.parseFloat(getComputedStyle(grid).rowGap);
+    return Number.isNaN(rowGap) ? 0 : rowGap;
+  }
+
+  function strideFrom(
+    item: Element,
+    next: Element | null,
+    scale: number,
+  ): number {
+    const box = item.getBoundingClientRect();
+    return next === null
+      ? laidOutSize(box.height, scale) + rowGapOf(item.parentElement)
+      : laidOutSize(next.getBoundingClientRect().top - box.top, scale);
+  }
+
+  function measuredHeadingStride(
+    grid: HTMLUListElement,
+    scale: number,
+  ): number | undefined {
+    const heading = grid.querySelector(":scope > [data-heading]");
+    return heading === null
+      ? undefined
+      : strideFrom(heading, heading.nextElementSibling, scale);
+  }
+
+  function rowAfter(first: Element, columns: number): Element | null {
+    let next: Element | null = first;
+    for (let step = 0; step < columns && next !== null; step += 1) {
+      next = next.nextElementSibling;
+    }
+    return next?.hasAttribute("data-heading") === true ? null : next;
+  }
+
+  function measuredRows(
+    grid: HTMLUListElement,
+    scale: number,
+  ): Pick<Measure, "columns" | "rowStride"> | undefined {
+    const columns = columnsOf(grid);
+    const rows = [...grid.querySelectorAll(":scope > :not([data-heading])")];
+    const first = rows[0];
+    if (first === undefined) {
+      return undefined;
+    }
+    const measuredPair = rows
+      .map((row) => ({ row, next: rowAfter(row, columns) }))
+      .find(({ next }) => next !== null);
+    if (measuredPair !== undefined) {
+      return {
+        columns,
+        rowStride: strideFrom(measuredPair.row, measuredPair.next, scale),
+      };
+    }
+    const isPartDrawn = grid.childElementCount < count;
+    if (isPartDrawn && measure?.columns === columns) {
+      return measure;
+    }
+    return { columns, rowStride: strideFrom(first, null, scale) };
+  }
+
+  async function look(scales = new ShownScales()): Promise<void> {
+    const scale = list === null ? undefined : scales.measurableScaleOf(list);
+    if (scale === undefined) {
       return;
     }
-    const top = -frame.getBoundingClientRect().top;
-    seen = { top, bottom: top + window.innerHeight };
-    const latest = measured(list);
+    for (let pass = 0; pass < MOST_LOOKS_IN_A_FRAME; pass += 1) {
+      if (!(await lookOnce(scale))) {
+        return;
+      }
+    }
+  }
+
+  async function lookOnce(scale: number): Promise<boolean> {
+    if (frame === null || list === null) {
+      return false;
+    }
+    const shownFrame = frame;
+    const grid = list;
+    const top = -shownFrame.getBoundingClientRect().top / scale;
+    seen = { top, bottom: top + window.innerHeight / scale };
+    const latest = measured(grid, scale);
     if (latest !== undefined && !isSameMeasure(latest, measure)) {
       measure = latest;
       onColumns?.(latest.columns);
     }
+    await tick();
+    return (
+      shownFrame.isConnected && (await remeasureRows(shownFrame, grid, scale))
+    );
+  }
+
+  function drawnSizeOf(
+    row: Element,
+    index: number,
+    scale: number,
+  ): number | undefined {
+    const next = row.nextElementSibling;
+    if (next !== null) {
+      return strideFrom(row, next, scale);
+    }
+    return index === count - 1
+      ? laidOutSize(row.getBoundingClientRect().height, scale)
+      : undefined;
+  }
+
+  function drawnRowSizes(
+    grid: HTMLUListElement,
+    scale: number,
+  ): ReadonlyMap<string, number> {
+    return new Map(
+      [...grid.children].flatMap((row, offset) => {
+        const item = drawnItems[offset];
+        const size = drawnSizeOf(row, drawn.start + offset, scale);
+        return item === undefined || size === undefined
+          ? []
+          : [[key(item), size] as const];
+      }),
+    );
+  }
+
+  function sizingOf(grid: HTMLUListElement, scale: number): Sizing {
+    const style = getComputedStyle(grid);
+    return {
+      inlineSize: laidOutSize(grid.getBoundingClientRect().width, scale),
+      fontSize: style.fontSize,
+      textScale: shownTextScaleIn(style),
+    };
+  }
+
+  function isSameSizing(one: Sizing, other: Sizing | undefined): boolean {
+    return (
+      other !== undefined &&
+      one.inlineSize === other.inlineSize &&
+      one.fontSize === other.fontSize &&
+      one.textScale === other.textScale
+    );
+  }
+
+  async function remeasureRows(
+    shownFrame: HTMLDivElement,
+    grid: HTMLUListElement,
+    scale: number,
+  ): Promise<boolean> {
+    if (heights === undefined) {
+      return false;
+    }
+    const sizing = sizingOf(grid, scale);
+    const isResized = !isSameSizing(sizing, sizedFor);
+    const kept = isResized ? new Map<string, number>() : rowSizes;
+    const changes = [...drawnRowSizes(grid, scale)].filter(
+      ([itemKey, size]) => kept.get(itemKey) !== size,
+    );
+    if (!isResized && changes.length === 0) {
+      return false;
+    }
+    sizedFor = sizing;
+    const atTop = heights.rowAt(seen.top);
+    const before = heights.offsetOf(atTop);
+    rowSizes = new Map([
+      ...[...kept].filter(([itemKey]) => indexByKey.has(itemKey)),
+      ...changes,
+    ]);
+    const moved = heights.offsetOf(atTop) - before;
+    if (moved !== 0) {
+      await tick();
+      if (shownFrame.isConnected) {
+        scrollerOf(shownFrame).scrollBy({ top: moved });
+      }
+    }
+    return shownFrame.isConnected;
+  }
+
+  function isPlacedByRowSizes(at: Measure): boolean {
+    return at.columns === 1 && rowSizes.size > 0;
   }
 
   function isSameMeasure(one: Measure, other: Measure | undefined): boolean {
     return (
       other !== undefined &&
       one.columns === other.columns &&
-      one.rowStride === other.rowStride
+      one.headingStride === other.headingStride &&
+      one.droppedRowGap === other.droppedRowGap &&
+      (one.rowStride === other.rowStride || isPlacedByRowSizes(one))
     );
   }
 
+  function placeOf(index: number, at: Measure): { top: number; size: number } {
+    if (heights !== undefined) {
+      const top = heights.offsetOf(index);
+      return { top, size: heights.offsetOf(index + 1) - top };
+    }
+    return {
+      top: Math.floor(index / at.columns) * at.rowStride,
+      size: at.rowStride,
+    };
+  }
+
+  function scrollNear(
+    index: number,
+    at: Measure,
+    shownFrame: HTMLDivElement,
+  ): void {
+    const scroller = scrollerOf(shownFrame);
+    const scale = measurableScaleOf(shownFrame);
+    const scrollerScale = measurableScaleOf(scroller);
+    if (scale === undefined || scrollerScale === undefined) {
+      return;
+    }
+    const view = scroller.getBoundingClientRect();
+    const place = placeOf(index, at);
+    const rowTop = shownFrame.getBoundingClientRect().top + place.top * scale;
+    const below = rowTop + place.size * scale - view.bottom;
+    const shownDistance =
+      rowTop < view.top ? rowTop - view.top : Math.max(0, below);
+    scroller.scrollBy({ top: shownDistance / scrollerScale });
+  }
+
   async function revealItem(index: number): Promise<HTMLElement | undefined> {
-    if (frame === undefined || list === undefined) {
+    if (frame === null || list === null) {
       return undefined;
     }
-    const isDrawn = index >= shown.start && index < shown.end;
+    const grid = list;
+    const isDrawn = index >= drawn.start && index < drawn.end;
     if (measure !== undefined && !isDrawn) {
-      const scroller = scrollerOf(frame);
-      const view = scroller.getBoundingClientRect();
-      const rowTop =
-        frame.getBoundingClientRect().top +
-        Math.floor(index / measure.columns) * measure.rowStride;
-      const below = rowTop + measure.rowStride - view.bottom;
-      scroller.scrollBy({
-        top: rowTop < view.top ? rowTop - view.top : Math.max(0, below),
-      });
-      look();
-      await tick();
+      scrollNear(index, measure, frame);
+      await look();
     }
-    const item = list.children.item(index - shown.start);
+    if (!grid.isConnected) {
+      return undefined;
+    }
+    const item = grid.children.item(index - drawn.start);
     if (!(item instanceof HTMLElement)) {
       return undefined;
     }
@@ -175,25 +425,36 @@
     return item;
   }
 
-  let pendingLook: number | undefined;
+  let stopWaitingToLook: (() => void) | undefined;
+
+  function lookAlongsideTheOtherGrids(scales: ShownScales): void {
+    void look(scales);
+  }
 
   function lookNextFrame(): void {
-    pendingLook ??= requestAnimationFrame(() => {
-      pendingLook = undefined;
-      look();
-    });
+    stopWaitingToLook = lookInTheSharedFrame(lookAlongsideTheOtherGrids);
+  }
+
+  function lookBeforeDrawingWhileUnmeasured(): void {
+    if (measure === undefined) {
+      void look();
+      return;
+    }
+    lookNextFrame();
   }
 
   onMount(() => {
     onRevealReady?.(revealItem);
-    look();
-    const resized = new ResizeObserver(lookNextFrame);
-    const restyled = new MutationObserver(look);
-    if (list !== undefined) {
+    lookNextFrame();
+    const resized = new ResizeObserver(lookBeforeDrawingWhileUnmeasured);
+    const restyled = new MutationObserver(() => {
+      void look();
+    });
+    if (list !== null) {
       restyled.observe(list, { attributeFilter: ["class", "style"] });
     }
     for (const laidOut of [frame, list]) {
-      if (laidOut !== undefined) {
+      if (laidOut !== null) {
         resized.observe(laidOut);
       }
     }
@@ -203,9 +464,7 @@
     });
     window.addEventListener("resize", lookNextFrame, { passive: true });
     return () => {
-      if (pendingLook !== undefined) {
-        cancelAnimationFrame(pendingLook);
-      }
+      stopWaitingToLook?.();
       resized.disconnect();
       restyled.disconnect();
       document.removeEventListener("scroll", lookNextFrame, { capture: true });
@@ -217,7 +476,7 @@
     if (measure === undefined || isComplete) {
       return;
     }
-    if (shown.end + measure.columns * NEAR_END_ROWS >= items.length) {
+    if (drawn.end + measure.columns * NEAR_END_ROWS >= items.length) {
       onNearEnd?.();
     }
   });
@@ -226,21 +485,22 @@
 <div
   bind:this={frame}
   class="virtual-rows"
-  style:--first-row={measure === undefined ? undefined : shown.firstRow}
-  style:--row-count={measure === undefined ? undefined : shown.rows}
-  style:--row-stride={measure === undefined
+  style:--rows-before={shown === undefined
     ? undefined
-    : `${String(measure.rowStride)}px`}
+    : `${String(shown.before)}px`}
+  style:--rows-size={shown === undefined
+    ? undefined
+    : `${String(shown.size)}px`}
 >
   <ul
     bind:this={list}
-    id={listbox?.id}
+    id={listbox?.id ?? id}
     role={listbox === undefined ? undefined : "listbox"}
     aria-label={label}
     class={["grid", className]}
     {style}
   >
-    {#each items.slice(shown.start, shown.end) as item, offset (key(item))}
+    {#each drawnItems as item, offset (key(item))}
       <li
         id={listbox === undefined ? undefined : optionId(listbox.id, key(item))}
         role={listbox === undefined
@@ -266,7 +526,8 @@
           : (event) => {
               event.preventDefault();
             }}
-        aria-posinset={positions.at[shown.start + offset]}
+        aria-posinset={positions.at[drawn.start + offset]}
+        data-heading={isHeading?.(item) === true || undefined}
         aria-setsize={isPresentation(item) ? undefined : setSize}
         class={itemClass}
       >

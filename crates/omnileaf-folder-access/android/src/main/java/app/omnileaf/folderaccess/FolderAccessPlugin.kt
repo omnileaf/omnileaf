@@ -43,6 +43,7 @@ private val DELETING_BOUND = 20.seconds
 public class DocumentArgs {
     public lateinit var tree: String
     public var document: String? = null
+    public var place: Boolean = false
 }
 
 @InvokeArg
@@ -69,7 +70,8 @@ public class FolderAccessPlugin
     ) : Plugin(activity) {
         private val scope = CoroutineScope(SupervisorJob() + dispatcher)
         private val host = activity
-        private val trees = DocumentTrees(activity)
+        private val grants = TreeGrants(activity.contentResolver)
+        private val trees = DocumentTrees(activity, grants)
         private val handedDocuments = HandedDocuments(activity)
         private var isPicking = false
 
@@ -102,7 +104,9 @@ public class FolderAccessPlugin
                 return invoke.resolve()
             }
             answer(invoke) {
-                scope.withinBound(LISTING_BOUND, discard = { trees.release(tree) }) { signal -> trees.keep(tree, signal) }
+                val described = scope.withinBound(LISTING_BOUND) { signal -> trees.describe(tree, signal) }
+                grants.keep(tree)
+                described
             }
         }
 
@@ -110,7 +114,21 @@ public class FolderAccessPlugin
         public fun listDocuments(invoke: Invoke) {
             val args = invoke.parseArgs(DocumentArgs::class.java)
             answer(invoke) {
-                scope.withinBound(LISTING_BOUND) { signal -> trees.children(args.tree.toUri(), args.document, signal) }
+                val folder = args.document
+                val names =
+                    if (args.place && folder != null) {
+                        scope
+                            .withinBound(LISTING_BOUND) { signal -> trees.place(args.tree.toUri(), folder, signal) }
+                            .optJSONArray("names")
+                    } else {
+                        null
+                    }
+                val listing =
+                    scope.withinBound(LISTING_BOUND) { signal -> trees.children(args.tree.toUri(), folder, signal) }
+                if (names != null) {
+                    listing.put("names", names)
+                }
+                listing
             }
         }
 
@@ -119,11 +137,23 @@ public class FolderAccessPlugin
             val args = invoke.parseArgs(DocumentArgs::class.java)
             val document = requireNotNull(args.document) { "open a document without naming it" }
             answer(invoke) {
+                val names =
+                    if (args.place) {
+                        scope
+                            .withinBound(LISTING_BOUND) { signal -> trees.place(args.tree.toUri(), document, signal) }
+                            .optJSONArray("names")
+                    } else {
+                        null
+                    }
                 val descriptor =
                     scope.withinBound(OPENING_BOUND, discard = ParcelFileDescriptor::close) { signal ->
                         trees.open(args.tree.toUri(), document, signal)
                     }
-                handOver(descriptor)
+                val reply = handOver(descriptor)
+                if (names != null) {
+                    reply.put("names", names)
+                }
+                reply
             }
         }
 
@@ -152,22 +182,24 @@ public class FolderAccessPlugin
         @Command
         public fun showFolder(invoke: Invoke) {
             val args = invoke.parseArgs(DocumentArgs::class.java)
+            val tree = args.tree.toUri()
             answer(invoke) {
-                host.startActivity(folderViewIntent(args.tree.toUri(), args.document))
+                scope.withinBound(LISTING_BOUND) { signal -> checkTreeTop(host.contentResolver, tree, signal) }
+                host.startActivity(folderViewIntent(tree, args.document))
                 null
             }
         }
 
         @Command
         public fun persistedGrants(invoke: Invoke) {
-            answer(invoke) { trees.persistedGrants() }
+            answer(invoke) { grants.all() }
         }
 
         @Command
         public fun releaseGrant(invoke: Invoke) {
             val args = invoke.parseArgs(GrantArgs::class.java)
             answer(invoke) {
-                trees.release(args.uri.toUri())
+                grants.release(args.uri.toUri())
                 null
             }
         }
@@ -210,16 +242,17 @@ private fun rejectPicker(
 
 /** A picker grants a tree only the access its intent asks for, so it is asked for write access beside read. */
 private fun folderPickerIntent(near: Uri?): Intent {
-    val intent = Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).addFlags(READ_WRITE_GRANT)
-    val start = near?.let(::pickerStartOf) ?: return intent
-    return intent.putExtra(DocumentsContract.EXTRA_INITIAL_URI, start)
+    val start = pickerStart(near?.let(::treeAddressOf))
+    return Intent(Intent.ACTION_OPEN_DOCUMENT_TREE)
+        .addFlags(READ_WRITE_GRANT)
+        .putExtra(DocumentsContract.EXTRA_INITIAL_URI, DocumentsContract.buildDocumentUri(start.authority, start.documentId))
 }
 
 /** The picker opens inside the folder it is given, so a lost folder is offered by opening the folder that held it. */
-private fun pickerStartOf(lost: Uri): Uri? {
+private fun treeAddressOf(lost: Uri): DocumentAddress? {
     val authority = lost.authority ?: return null
     val id = runCatching { DocumentsContract.getTreeDocumentId(lost) }.getOrNull() ?: return null
-    return DocumentsContract.buildDocumentUri(authority, parentDocumentId(id))
+    return DocumentAddress(authority, id)
 }
 
 /** The Files app opens a folder when it is handed the folder's document address with the directory type. */

@@ -1,11 +1,168 @@
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::{
+    collections::{BTreeMap, HashMap, HashSet},
+    path::PathBuf,
+};
 
-use rusqlite::Transaction;
+use omnileaf_sync_proto::{BookId, SeriesId};
+use rusqlite::{Connection, OptionalExtension, Transaction, types::ValueRef};
 
 use crate::{
     Error,
-    catalog::root::{RootId, RootLocator, relocate_root, stored_location},
+    catalog::{
+        native_path,
+        root::{RootId, RootLocator, relocate_root, stored_location},
+        stored_id::stored_id,
+    },
 };
+
+pub enum RootChoice {
+    Same,
+    Substituted,
+    AlreadyLinked,
+}
+
+#[tracing::instrument(skip_all, fields(%id))]
+pub fn choose_root_again(
+    transaction: &Transaction<'_>,
+    id: RootId,
+    locator: RootLocator,
+) -> Result<RootChoice, Error> {
+    let location = stored_location(&locator).location;
+    let substituted: Option<bool> = transaction
+        .prepare("SELECT location IS NOT ?2 FROM library_root WHERE id = ?1")?
+        .query_row((id.0, location), |row| row.get(0))
+        .optional()?;
+    let stayed = !relocate_roots(transaction, &[(id, locator)])?.is_empty();
+    if stayed {
+        return Ok(RootChoice::AlreadyLinked);
+    }
+    if substituted == Some(true) {
+        snapshot_replacement_files(transaction, id)?;
+        transaction
+            .prepare("UPDATE book_file SET rename_eligible = 0 WHERE root_id = ?1 AND rename_eligible = 1")?
+            .execute([id.0])?;
+        transaction
+            .prepare("UPDATE library_root SET was_replaced = 1 WHERE id = ?1")?
+            .execute([id.0])?;
+        transaction
+            .prepare("UPDATE series_folder SET replacement_pending = 1 WHERE root_id = ?1")?
+            .execute([id.0])?;
+        transaction
+            .prepare("UPDATE root_replacement_series SET replacement_id = NULL WHERE root_id = ?1")?
+            .execute([id.0])?;
+        transaction
+            .prepare(
+                "INSERT OR IGNORE INTO root_replacement_series (root_id, former_id)
+                 SELECT ?1, series.id FROM series_folder
+                 JOIN series ON series.local_id = series_folder.series_local_id
+                 WHERE series_folder.root_id = ?1
+                 UNION
+                 SELECT ?1, series.id FROM series_emptied_place
+                 JOIN series ON series.local_id = series_emptied_place.series_local_id
+                 WHERE series_emptied_place.root_id = ?1",
+            )?
+            .execute([id.0])?;
+        return Ok(RootChoice::Substituted);
+    }
+    Ok(RootChoice::Same)
+}
+
+fn snapshot_replacement_files(transaction: &Transaction<'_>, root: RootId) -> Result<(), Error> {
+    transaction.prepare(
+        "DELETE FROM root_replacement_file AS old WHERE root_id = ?1
+         AND NOT EXISTS (
+             SELECT 1 FROM series_folder AS folder JOIN series ON series.local_id = folder.series_local_id
+             WHERE folder.root_id = ?1 AND folder.replacement_pending = 1 AND series.id = old.series_id
+         )",
+    )?.execute([root.0])?;
+    transaction
+        .prepare(
+            "INSERT OR IGNORE INTO root_replacement_file (root_id, series_id, location, book_id)
+         SELECT file.root_id, series.id, file.location, file.book_id
+         FROM book_file AS file JOIN book ON book.id = file.book_id
+         JOIN series ON series.local_id = book.series_local_id
+         WHERE file.root_id = ?1 AND file.rename_eligible = 1",
+        )?
+        .execute([root.0])?;
+    Ok(())
+}
+
+pub fn root_was_replaced(connection: &Connection, root: RootId) -> Result<bool, Error> {
+    Ok(connection
+        .prepare_cached(
+            "SELECT was_replaced OR EXISTS (SELECT 1 FROM root_replacement_series WHERE root_id = ?1)
+             FROM library_root WHERE id = ?1",
+        )?
+        .query_row([root.0], |row| row.get(0))?)
+}
+
+pub struct PriorReplacementFile {
+    pub location: PathBuf,
+    pub book: BookId,
+}
+
+pub fn prior_replacement_files(
+    connection: &Connection,
+    root: RootId,
+) -> Result<Vec<PriorReplacementFile>, Error> {
+    Ok(connection
+        .prepare_cached(
+            "SELECT DISTINCT location, book_id FROM root_replacement_file WHERE root_id = ?1",
+        )?
+        .query_map([root.0], |row| {
+            Ok(PriorReplacementFile {
+                location: native_path::stored_native_path(row, 0)?,
+                book: stored_id(row, "book_id")?,
+            })
+        })?
+        .collect::<Result<_, _>>()?)
+}
+
+pub fn has_protected_named_series(connection: &Connection, root: RootId) -> Result<bool, Error> {
+    Ok(connection.prepare_cached(
+        "SELECT EXISTS (
+            SELECT 1 FROM root_replacement_series AS guarded JOIN series ON series.id = guarded.former_id
+            WHERE guarded.root_id = ?1 AND instr(series.natural_key, char(10)) > 0
+        )",
+    )?.query_row([root.0], |row| row.get(0))?)
+}
+
+pub fn protected_series(
+    connection: &Connection,
+    root: RootId,
+) -> Result<BTreeMap<SeriesId, Option<SeriesId>>, Error> {
+    Ok(connection
+        .prepare_cached(
+            "SELECT former_id, replacement_id FROM root_replacement_series WHERE root_id = ?1",
+        )?
+        .query_map([root.0], |row| {
+            let former = stored_id(row, "former_id")?;
+            let replacement = match row.get_ref("replacement_id")? {
+                ValueRef::Null => None,
+                _ => Some(stored_id(row, "replacement_id")?),
+            };
+            Ok((former, replacement))
+        })?
+        .collect::<Result<_, _>>()?)
+}
+
+pub fn remember_replacement_series(
+    transaction: &Transaction<'_>,
+    root: RootId,
+    bindings: &[(SeriesId, SeriesId)],
+) -> Result<(), Error> {
+    if bindings.is_empty() {
+        return Ok(());
+    }
+    let mut statement = transaction.prepare_cached(
+        "UPDATE root_replacement_series SET replacement_id = ?3
+         WHERE root_id = ?1 AND former_id = ?2 AND replacement_id IS NULL",
+    )?;
+    for (former, replacement) in bindings {
+        statement.execute((root.0, former.as_bytes(), replacement.as_bytes()))?;
+    }
+    Ok(())
+}
 
 #[tracing::instrument(skip_all, fields(roots = moves.len()))]
 pub fn relocate_roots(

@@ -12,6 +12,7 @@ import {
 import { DEFAULT_LIBRARY_VIEW } from "../../src/lib/ipc/bindings.ts";
 import type { FakeBackend } from "./fake-backend.ts";
 import {
+  adding,
   boxOf,
   expect,
   onPlatform,
@@ -38,14 +39,14 @@ const WITH_A_LINKED_FOLDER: FakeBackend = {
     ],
     next: null,
   }),
-  addLibraryFolder: () => ({
+  addLibraryFolder: adding(() => ({
     name: "Sample Library",
     series: 1,
     books: 3,
     unreadableBooks: 0,
     unsupportedBooks: 0,
     unreadableFolders: 0,
-  }),
+  })),
 };
 
 const PRESSABLE_CONTROLS = CONTROLS.filter(
@@ -136,7 +137,7 @@ test.describe("with a pointer", () => {
   test("keeps an outlined control's card under its tint", async ({ page }) => {
     await page.goto("/settings/advanced");
     const control = page.getByRole("switch", {
-      name: "Check folders for new books while Omnileaf is open",
+      name: "Check folders for new books",
     });
     const card = await backgroundColorOf(control);
 

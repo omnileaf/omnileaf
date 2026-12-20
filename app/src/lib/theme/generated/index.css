@@ -11,10 +11,14 @@
   --transition-duration-slide: var(--native-duration-slide);
   --transition-duration-spin: var(--native-duration-spin);
   --transition-duration-spin-slow: var(--native-duration-spin-slow);
+  --transition-duration-indicator-cycle: var(--native-duration-indicator-cycle);
+  --transition-duration-indicator-cycle-slow: var(--native-duration-indicator-cycle-slow);
   --transition-duration-band: var(--native-duration-band);
+  --transition-duration-morph: var(--native-duration-morph);
   --ease-out: var(--native-ease-out);
   --ease-emphasized: var(--native-ease-emphasized);
   --ease-glass: var(--native-ease-glass);
+  --ease-indicator: var(--native-ease-indicator);
   --transition-duration-sheet-in: var(--native-duration-sheet-in);
   --transition-duration-sheet-out: var(--native-duration-sheet-out);
   --transition-duration-tooltip: var(--native-duration-tooltip);
@@ -25,6 +29,21 @@
   --ease-flyout: var(--native-ease-flyout);
   --transition-duration-pane: var(--native-duration-pane);
   --ease-pane: var(--native-ease-pane);
+  --transition-duration-fast-spatial: var(--native-duration-fast-spatial);
+  --transition-duration-spatial: var(--native-duration-spatial);
+  --transition-duration-slow-spatial: var(--native-duration-slow-spatial);
+  --transition-duration-effects: var(--native-duration-effects);
+  --transition-duration-fast-effects: var(--native-duration-fast-effects);
+  --transition-duration-snackbar-in: var(--native-duration-snackbar-in);
+  --transition-duration-snackbar-out: var(--native-duration-snackbar-out);
+  --transition-duration-menu-close: var(--native-duration-menu-close);
+  --transition-duration-surface-close: var(--native-duration-surface-close);
+  --transition-duration-fade-reduced: var(--native-duration-fade-reduced);
+  --ease-fast-spatial: var(--native-ease-fast-spatial);
+  --ease-spatial: var(--native-ease-spatial);
+  --ease-effects: var(--native-ease-effects);
+  --ease-emphasized-decelerate: var(--native-ease-emphasized-decelerate);
+  --ease-emphasized-accelerate: var(--native-ease-emphasized-accelerate);
   --color-native-glass: var(--native-color-glass);
   --blur-native-glass: var(--native-blur-glass);
   --shadow-native-shadow-glass: var(--native-shadow-shadow-glass);
@@ -41,6 +60,7 @@
   --color-native-icon-button-fill-pressed: var(--native-color-icon-button-fill-pressed);
   --color-native-icon-button-fill-disabled: var(--native-color-icon-button-fill-disabled);
   --color-native-on-button-secondary: var(--native-color-on-button-secondary);
+  --color-native-secondary: var(--native-color-secondary);
   --color-native-button-primary-hover: var(--native-color-button-primary-hover);
   --color-native-button-primary-pressed: var(--native-color-button-primary-pressed);
   --color-native-button-secondary-hover: var(--native-color-button-secondary-hover);
@@ -73,12 +93,17 @@
   --color-native-switch-off-border: var(--native-color-switch-off-border);
   --color-native-switch-thumb: var(--native-color-switch-thumb);
   --color-native-switch-thumb-off: var(--native-color-switch-thumb-off);
+  --color-native-switch-thumb-pressed-off: var(--native-color-switch-thumb-pressed-off);
+  --color-native-switch-thumb-pressed: var(--native-color-switch-thumb-pressed);
+  --color-native-switch-halo: var(--native-color-switch-halo);
+  --color-native-switch-halo-on: var(--native-color-switch-halo-on);
   --spacing-native-switch-length: var(--native-spacing-switch-length);
   --spacing-native-switch-thickness: var(--native-spacing-switch-thickness);
   --spacing-native-switch-knob: var(--native-spacing-switch-knob);
   --spacing-native-switch-knob-length: var(--native-spacing-switch-knob-length);
   --spacing-native-switch-knob-on: var(--native-spacing-switch-knob-on);
   --spacing-native-switch-knob-on-length: var(--native-spacing-switch-knob-on-length);
+  --spacing-native-switch-knob-pressed: var(--native-spacing-switch-knob-pressed);
   --spacing-native-switch-inset: var(--native-spacing-switch-inset);
   --spacing-native-switch-inset-on: var(--native-spacing-switch-inset-on);
   --color-native-segmented-track: var(--native-color-segmented-track);
@@ -86,10 +111,13 @@
   --color-native-on-segment: var(--native-color-on-segment);
   --color-native-segment-selected: var(--native-color-segment-selected);
   --color-native-on-segment-selected: var(--native-color-on-segment-selected);
+  --color-native-segment-pressed: var(--native-color-segment-pressed);
+  --color-native-segment-selected-pressed: var(--native-color-segment-selected-pressed);
   --spacing-native-segmented-inset: var(--native-spacing-segmented-inset);
   --spacing-native-segmented-gap: var(--native-spacing-segmented-gap);
   --spacing-native-segment: var(--native-spacing-segment);
   --spacing-native-segment-inline: var(--native-spacing-segment-inline);
+  --spacing-native-segment-hugging-inline: var(--native-spacing-segment-hugging-inline);
   --radius-native-segmented: var(--native-radius-segmented);
   --radius-native-segment: var(--native-radius-segment);
   --radius-native-segment-end: var(--native-radius-segment-end);
@@ -176,6 +204,11 @@
   --color-native-on-button-disabled: var(--native-color-on-button-disabled);
   --color-native-button-plain-hover: var(--native-color-button-plain-hover);
   --color-native-button-plain-pressed: var(--native-color-button-plain-pressed);
+  --color-native-on-icon-button-plain: var(--native-color-on-icon-button-plain);
+  --color-native-icon-button-plain-hover: var(--native-color-icon-button-plain-hover);
+  --color-native-icon-button-plain-pressed: var(--native-color-icon-button-plain-pressed);
+  --color-native-control-disabled: var(--native-color-control-disabled);
+  --color-native-on-control-disabled: var(--native-color-on-control-disabled);
   --color-native-button-destructive: var(--native-color-button-destructive);
   --color-native-on-button-destructive: var(--native-color-on-button-destructive);
   --color-native-button-destructive-hover: var(--native-color-button-destructive-hover);
@@ -194,6 +227,8 @@
   --spacing-native-slider-thumb-core: var(--native-spacing-slider-thumb-core);
   --spacing-native-slider-thumb-core-hover: var(--native-spacing-slider-thumb-core-hover);
   --spacing-native-button-large-inline: var(--native-spacing-button-large-inline);
+  --spacing-native-button-icon: var(--native-spacing-button-icon);
+  --spacing-native-button-large-icon: var(--native-spacing-button-large-icon);
   --text-native-button-large: var(--native-text-button-large);
   --leading-native-button-large: var(--native-leading-button-large);
   --tracking-native-button-large: var(--native-tracking-button-large);
@@ -231,13 +266,9 @@
   --spacing-native-series-cover-wide: var(--native-spacing-series-cover-wide);
   --spacing-native-series-gap: var(--native-spacing-series-gap);
   --spacing-native-series-lines-gap: var(--native-spacing-series-lines-gap);
-  --spacing-native-series-actions-gap: var(--native-spacing-series-actions-gap);
-  --spacing-native-series-select-gap: var(--native-spacing-series-select-gap);
   --spacing-native-series-icon: var(--native-spacing-series-icon);
   --spacing-native-phone-action-icon: var(--native-spacing-phone-action-icon);
-  --spacing-native-phone-action-chevron: var(--native-spacing-phone-action-chevron);
   --spacing-native-series-band: var(--native-spacing-series-band);
-  --spacing-native-series-chevron: var(--native-spacing-series-chevron);
   --spacing-native-top-bar: var(--native-spacing-top-bar);
   --spacing-native-top-bar-lift: var(--native-spacing-top-bar-lift);
   --spacing-native-large-title-above: var(--native-spacing-large-title-above);
@@ -248,9 +279,11 @@
   --spacing-native-reader-quick-pill-block: var(--native-spacing-reader-quick-pill-block);
   --spacing-native-reader-guide-card-end: var(--native-spacing-reader-guide-card-end);
   --color-native-reader-guide-menu-zone: var(--native-color-reader-guide-menu-zone);
+  --color-native-back-preview-scrim: var(--native-color-back-preview-scrim);
   --shadow-native-bar-button-lift: var(--native-shadow-bar-button-lift);
   --color-native-on-top-bar: var(--native-color-on-top-bar);
   --color-native-top-bar-scrolled: var(--native-color-top-bar-scrolled);
+  --color-native-reader-bar-fill: var(--native-color-reader-bar-fill);
   --color-native-top-bar-scrolled-edge: var(--native-color-top-bar-scrolled-edge);
   --color-native-bar-button: var(--native-color-bar-button);
   --color-native-on-bar-button: var(--native-color-on-bar-button);
@@ -301,7 +334,7 @@
   --font-weight-native-search-field: var(--native-weight-search-field);
   --tracking-native-search-field: var(--native-tracking-search-field);
   --radius-native-cover: var(--native-radius-cover);
-  --radius-native-picked-cover: var(--native-radius-picked-cover);
+  --radius-native-picked-tile: var(--native-radius-picked-tile);
   --spacing-native-read-mark: var(--native-spacing-read-mark);
   --color-native-cover-badge: var(--native-color-cover-badge);
   --color-native-on-cover-badge: var(--native-color-on-cover-badge);
@@ -316,8 +349,6 @@
   --radius-native-select: var(--native-radius-select);
   --spacing-native-select: var(--native-spacing-select);
   --spacing-native-select-edge: var(--native-spacing-select-edge);
-  --spacing-native-select-inset: var(--native-spacing-select-inset);
-  --shadow-native-select-ring-lift: var(--native-shadow-select-ring-lift);
   --color-native-sheet: var(--native-color-sheet);
   --color-native-grouped-sheet: var(--native-color-grouped-sheet);
   --color-native-sheet-group: var(--native-color-sheet-group);
@@ -349,6 +380,7 @@
   --color-native-sheet-handle: var(--native-color-sheet-handle);
   --radius-native-sheet: var(--native-radius-sheet);
   --spacing-native-sheet-medium: var(--native-spacing-sheet-medium);
+  --spacing-native-reader-sheet: var(--native-spacing-reader-sheet);
   --spacing-native-sheet-large: var(--native-spacing-sheet-large);
   --spacing-native-sheet-handle: var(--native-spacing-sheet-handle);
   --spacing-native-sheet-handle-thickness: var(--native-spacing-sheet-handle-thickness);
@@ -372,6 +404,7 @@
   --spacing-native-menu-inline: var(--native-spacing-menu-inline);
   --spacing-native-menu-item: var(--native-spacing-menu-item);
   --spacing-native-menu-item-inline: var(--native-spacing-menu-item-inline);
+  --spacing-native-menu-icon: var(--native-spacing-menu-icon);
   --spacing-native-menu-rule-inline: var(--native-spacing-menu-rule-inline);
   --spacing-native-menu-rule-block: var(--native-spacing-menu-rule-block);
   --shadow-native-menu-lift: var(--native-shadow-menu-lift);
@@ -419,10 +452,15 @@
   --leading-native-notice-label: var(--native-leading-notice-label);
   --font-weight-native-notice-label: var(--native-weight-notice-label);
   --tracking-native-notice-label: var(--native-tracking-notice-label);
+  --text-native-label-small: var(--native-text-label-small);
+  --leading-native-label-small: var(--native-leading-label-small);
+  --font-weight-native-label-small: var(--native-weight-label-small);
+  --tracking-native-label-small: var(--native-tracking-label-small);
   --spacing-native-search-token: var(--native-spacing-search-token);
   --spacing-native-search-token-inline: var(--native-spacing-search-token-inline);
   --spacing-native-search-field-gap: var(--native-spacing-search-field-gap);
   --shadow-native-notice-lift: var(--native-shadow-notice-lift);
+  --shadow-native-toolbar-lift: var(--native-shadow-toolbar-lift);
   --spacing-native-notice-inline: var(--native-spacing-notice-inline);
   --spacing-native-notice-top: var(--native-spacing-notice-top);
   --color-native-info-bar: var(--native-color-info-bar);
@@ -485,6 +523,7 @@
   --color-native-tab-indicator: var(--native-color-tab-indicator);
   --color-native-tab-rule: var(--native-color-tab-rule);
   --color-native-sheet-rule: var(--native-color-sheet-rule);
+  --color-native-settings-rule: var(--native-color-settings-rule);
   --color-native-row-current: var(--native-color-row-current);
   --color-native-on-row-current: var(--native-color-on-row-current);
   --radius-native-outlined-field: var(--native-radius-outlined-field);
@@ -509,6 +548,10 @@
   --spacing-native-fast-scroll-thumb-grabbed: var(--native-spacing-fast-scroll-thumb-grabbed);
   --spacing-native-fast-scroll-thumb-length: var(--native-spacing-fast-scroll-thumb-length);
   --spacing-native-fast-scroll-letter: var(--native-spacing-fast-scroll-letter);
+  --text-native-fast-scroll-letter-type: var(--native-text-fast-scroll-letter-type);
+  --leading-native-fast-scroll-letter-type: var(--native-leading-fast-scroll-letter-type);
+  --tracking-native-fast-scroll-letter-type: var(--native-tracking-fast-scroll-letter-type);
+  --font-weight-native-fast-scroll-letter-type: var(--native-weight-fast-scroll-letter-type);
   --spacing-native-fast-scroll-letter-lift: var(--native-spacing-fast-scroll-letter-lift);
   --radius-native-fast-scroll-letter: var(--native-radius-fast-scroll-letter);
   --color-native-fast-scroll-thumb: var(--native-color-fast-scroll-thumb);
@@ -518,6 +561,7 @@
   --color-native-tile-pressed: var(--native-color-tile-pressed);
   --color-native-tile-check-fill: var(--native-color-tile-check-fill);
   --color-native-tile-check-edge: var(--native-color-tile-check-edge);
+  --color-native-gap-edge: var(--native-color-gap-edge);
   --spacing-native-tile-edge: var(--native-spacing-tile-edge);
   --spacing-native-tile-lift: var(--native-spacing-tile-lift);
   --spacing-native-tile-badge: var(--native-spacing-tile-badge);
@@ -531,6 +575,7 @@
   --spacing-native-tile-check-bleed: var(--native-spacing-tile-check-bleed);
   --spacing-native-tile-hit-corner: var(--native-spacing-tile-hit-corner);
   --spacing-native-drag-lift: var(--native-spacing-drag-lift);
+  --shadow-native-dragged-row-lift: var(--native-shadow-dragged-row-lift);
   --color-native-tile-picked: var(--native-color-tile-picked);
   --spacing-native-tile-picked: var(--native-spacing-tile-picked);
   --radius-native-tile-picked-title: var(--native-radius-tile-picked-title);
@@ -610,8 +655,14 @@
   --font-weight-native-tile-meta: var(--native-weight-tile-meta);
   --tracking-native-tile-meta: var(--native-tracking-tile-meta);
   --text-native-count-badge: var(--native-text-count-badge);
+  --text-native-cover-count: var(--native-text-cover-count);
   --leading-native-count-badge: var(--native-leading-count-badge);
   --tracking-native-count-badge: var(--native-tracking-count-badge);
+  --tracking-native-cover-count: var(--native-tracking-cover-count);
+  --text-native-bar-subtitle: var(--native-text-bar-subtitle);
+  --leading-native-bar-subtitle: var(--native-leading-bar-subtitle);
+  --font-weight-native-bar-subtitle: var(--native-weight-bar-subtitle);
+  --tracking-native-bar-subtitle: var(--native-tracking-bar-subtitle);
   --text-native-collection-count: var(--native-text-collection-count);
   --leading-native-collection-count: var(--native-leading-collection-count);
   --font-weight-native-collection-count: var(--native-weight-collection-count);
@@ -625,21 +676,57 @@
   --font-weight-native-books-heading: var(--native-weight-books-heading);
   --tracking-native-books-heading: var(--native-tracking-books-heading);
   --spacing-native-series-hero-cover: var(--native-spacing-series-hero-cover);
-  --spacing-native-history-bar: var(--native-spacing-history-bar);
   --spacing-native-library-menu: var(--native-spacing-library-menu);
+  --spacing-native-tab-row-menu: var(--native-spacing-tab-row-menu);
 }
 
 @media (prefers-reduced-motion: reduce) {
-  :root,
-  :root[data-platform],
-  [data-theme],
-  :root[data-platform] [data-theme] {
+  :root:not([data-system-motion="kept"]),
+  :root:not([data-system-motion="kept"])[data-platform],
+  :root:not([data-system-motion="kept"]) [data-theme],
+  :root:not([data-system-motion="kept"])[data-platform] [data-theme] {
+    --native-duration-fade: 0ms;
     --native-duration-move: 0ms;
     --native-duration-slide: 0ms;
+    --native-duration-morph: 0ms;
     --native-duration-sheet-in: 0ms;
     --native-duration-sheet-out: 0ms;
     --native-duration-tooltip: 0ms;
     --native-duration-flyout: 0ms;
     --native-duration-pane: 0ms;
+    --native-duration-fast-spatial: 0ms;
+    --native-duration-spatial: 0ms;
+    --native-duration-slow-spatial: 0ms;
+    --native-duration-effects: 0ms;
+    --native-duration-fast-effects: 0ms;
+    --native-duration-snackbar-in: 0ms;
+    --native-duration-snackbar-out: 0ms;
+    --native-duration-menu-close: 0ms;
+    --native-duration-surface-close: 0ms;
   }
+}
+
+:root[data-system-motion="removed"],
+:root[data-system-motion="removed"][data-platform],
+:root[data-system-motion="removed"] [data-theme],
+:root[data-system-motion="removed"][data-platform] [data-theme] {
+  --native-duration-fade: 0ms;
+  --native-duration-move: 0ms;
+  --native-duration-slide: 0ms;
+  --native-duration-morph: 0ms;
+  --native-duration-sheet-in: 0ms;
+  --native-duration-sheet-out: 0ms;
+  --native-duration-tooltip: 0ms;
+  --native-duration-flyout: 0ms;
+  --native-duration-pane: 0ms;
+  --native-duration-fast-spatial: 0ms;
+  --native-duration-spatial: 0ms;
+  --native-duration-slow-spatial: 0ms;
+  --native-duration-effects: 0ms;
+  --native-duration-fast-effects: 0ms;
+  --native-duration-snackbar-in: 0ms;
+  --native-duration-snackbar-out: 0ms;
+  --native-duration-menu-close: 0ms;
+  --native-duration-surface-close: 0ms;
+  --native-duration-fade-reduced: 0ms;
 }

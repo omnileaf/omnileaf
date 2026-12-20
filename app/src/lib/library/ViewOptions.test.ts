@@ -9,7 +9,9 @@ import {
   type LibraryView,
   type Platform,
 } from "#lib/ipc/bindings.ts";
+import { followFontScale, SYSTEM_FONT_SCALE } from "#lib/page/display-modes.ts";
 import { followCorePlatform } from "#lib/page/platform.ts";
+import { LARGE_TEXT_SCALE } from "#lib/page/text-scale.svelte.ts";
 
 import ViewOptions from "./ViewOptions.svelte";
 
@@ -71,6 +73,8 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  document.documentElement.style.removeProperty("--text-scale");
+  document.documentElement.style.removeProperty(SYSTEM_FONT_SCALE);
   delete document.documentElement.dataset.platform;
   delete document.documentElement.dataset.theme;
   delete document.documentElement.dataset.contrast;
@@ -146,7 +150,7 @@ test("stacks a row's label over its control in the Layout group on an iPhone", a
   expect(control.top).toBeGreaterThanOrEqual(label.bottom);
 });
 
-test("draws the Android phone's sheet with no Done or Close button, left by its handle or scrim", async () => {
+test("draws the Android phone's sheet with no Done button and no Close but its handle, left by its handle or scrim", async () => {
   await openOn("android");
 
   await expect
@@ -154,7 +158,7 @@ test("draws the Android phone's sheet with no Done or Close button, left by its 
     .not.toBeInTheDocument();
   await expect
     .element(page.getByRole("button", { name: "Close" }))
-    .not.toBeInTheDocument();
+    .toHaveAttribute("data-sheet-handle");
   expect(
     page.getByRole("dialog").element().getAttribute("data-ground"),
   ).toBeNull();
@@ -406,30 +410,110 @@ test("fits the View options sheet to its content at the bottom on an Android pho
   expect(boxOf(sheet).top).toBeGreaterThanOrEqual(ANDROID_SHEET_TOP_GAP);
 });
 
-test("draws Display and Group by as one row of three options on an Android phone", async () => {
+test("draws Group by with its four options on their own line on an Android phone", async () => {
+  await openOn("android");
+
+  await expectRadios("Group by", ["None", "Category", "Folder", "Creator"]);
+  const groupLabel = boxOf(
+    page.getByText("Group by", { exact: true }).element(),
+  );
+  const groups = boxOf(
+    page.getByRole("radiogroup", { name: "Group by" }).element(),
+  );
+
+  expect(groups.top).toBeGreaterThanOrEqual(groupLabel.bottom);
+});
+
+test("draws Display as one row of three options on an Android phone", async () => {
   await openOn("android");
 
   await expectRadios("Display", ["Grid", "Compact", "List"]);
-  await expectRadios("Group by", ["None", "Category", "Folder"]);
-  for (const name of ["Display", "Group by"]) {
-    const label = boxOf(page.getByText(name, { exact: true }).element());
-    const control = boxOf(page.getByRole("radiogroup", { name }).element());
+  const displayLabel = boxOf(
+    page.getByText("Display", { exact: true }).element(),
+  );
+  const display = boxOf(
+    page.getByRole("radiogroup", { name: "Display" }).element(),
+  );
 
-    expect(control.left).toBeGreaterThanOrEqual(label.right);
-    expect(
-      Math.abs(
-        control.top + control.height / 2 - (label.top + label.height / 2),
+  expect(display.left).toBeGreaterThanOrEqual(displayLabel.right);
+  expect(
+    Math.abs(
+      display.top +
+        display.height / 2 -
+        (displayLabel.top + displayLabel.height / 2),
+    ),
+  ).toBeLessThan(1);
+  expect(display.height).toBeLessThanOrEqual(ANDROID_SETTING_ROW_HEIGHT);
+});
+
+test("moves Display and Covers per row under their names once the text grows large on an Android phone", async () => {
+  await openOn("android");
+  const display = page.getByRole("radiogroup", { name: "Display" }).element();
+  const coversPerRow = page
+    .getByRole("radiogroup", { name: "Covers per row" })
+    .element();
+  const displayLabel = page.getByText("Display", { exact: true }).element();
+  const coversLabel = page
+    .getByText("Covers per row", { exact: true })
+    .element();
+  const gapUnderName = (group: Element, label: Element): number =>
+    boxOf(group).top - boxOf(label).bottom;
+  await expect.poll(() => gapUnderName(display, displayLabel)).toBeLessThan(0);
+
+  document.documentElement.style.setProperty(
+    "--text-scale",
+    String(LARGE_TEXT_SCALE),
+  );
+
+  await expect
+    .poll(() =>
+      Math.min(
+        gapUnderName(display, displayLabel),
+        gapUnderName(coversPerRow, coversLabel),
       ),
-    ).toBeLessThan(1);
-    expect(control.height).toBeLessThanOrEqual(ANDROID_SETTING_ROW_HEIGHT);
-  }
+    )
+    .toBeGreaterThanOrEqual(0);
+  expect(boxOf(display).width).toBeCloseTo(boxOf(coversPerRow).width, 0);
+});
+
+test("moves Display and Covers per row under their names and back as Android's font size changes with View options open", async () => {
+  await openOn("android");
+  const display = page.getByRole("radiogroup", { name: "Display" }).element();
+  const coversPerRow = page
+    .getByRole("radiogroup", { name: "Covers per row" })
+    .element();
+  const displayLabel = page.getByText("Display", { exact: true }).element();
+  const coversLabel = page
+    .getByText("Covers per row", { exact: true })
+    .element();
+  const gapsUnderNames = (): number[] => [
+    boxOf(display).top - boxOf(displayLabel).bottom,
+    boxOf(coversPerRow).top - boxOf(coversLabel).bottom,
+  ];
+  await expect.poll(() => Math.max(...gapsUnderNames())).toBeLessThan(0);
+
+  followFontScale(LARGE_TEXT_SCALE);
+  await expect
+    .poll(() => Math.min(...gapsUnderNames()))
+    .toBeGreaterThanOrEqual(0);
+  followFontScale(1);
+
+  await expect.poll(() => Math.max(...gapsUnderNames())).toBeLessThan(0);
+  await expect.element(page.getByRole("dialog")).toBeVisible();
+});
+
+test("offers Stack series covers on an Android phone", async () => {
+  await openOn("android");
+
+  await expect
+    .element(page.getByText("Stack series covers", { exact: true }))
+    .toBeVisible();
 });
 
 test("leaves the desktop-only switches out of View options and shows the covers marks on an Android phone", async () => {
   await openOn("android");
 
   for (const name of [
-    "Stack series covers",
     "On the library page",
     "Item counts",
     "Continue reading row",
@@ -475,11 +559,11 @@ async function expectOneChecked(group: string, name: string): Promise<void> {
     .toBeInTheDocument();
 }
 
-test("checks Grid and None on an Android phone for a view saved with Covers and Creator", async () => {
+test("checks Grid and Creator on an Android phone for a view saved with Covers and Creator", async () => {
   await openOn("android", PHONE, SAVED_ON_A_WIDER_WINDOW);
 
   await expectOneChecked("Display", "Grid");
-  await expectOneChecked("Group by", "None");
+  await expectOneChecked("Group by", "Creator");
 });
 
 for (const [platform, size] of [
@@ -493,5 +577,35 @@ for (const [platform, size] of [
 
     await expectOneChecked("Display", "Covers");
     await expectOneChecked("Group by", "Creator");
+  });
+}
+
+test("offers the volume and chapter counts under Show on covers on android, off, right after the unread count", async () => {
+  await openOn("android");
+
+  const unread = page.getByText("Unread count", { exact: true }).element();
+  const language = page.getByText("Language", { exact: true }).element();
+  const counts = page
+    .getByRole("switch", { name: "Volumes and chapters" })
+    .element();
+  expect(counts.getAttribute("aria-checked")).toBe("false");
+  expect(
+    unread.compareDocumentPosition(counts) & Node.DOCUMENT_POSITION_FOLLOWING,
+  ).toBeTruthy();
+  expect(
+    counts.compareDocumentPosition(language) & Node.DOCUMENT_POSITION_FOLLOWING,
+  ).toBeTruthy();
+});
+
+for (const platform of ["ios", "macos", "windows", "linux"] as const) {
+  test(`leaves the volume and chapter counts out of Show on covers on ${platform}`, async () => {
+    await openOn(platform);
+
+    await expect
+      .element(page.getByText("Unread count", { exact: true }))
+      .toBeVisible();
+    await expect
+      .element(page.getByText("Volumes and chapters", { exact: true }))
+      .not.toBeInTheDocument();
   });
 }

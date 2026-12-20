@@ -9,11 +9,14 @@ import {
   expect,
   LARGEST_TEXT_SCALE,
   setTextScale,
+  settle,
   test,
   tokenColour,
 } from "./fixtures.ts";
 import { settleBarTitle } from "./series-bar.ts";
 import { FakeShelf, SERIES_ID, SERIES_TITLE } from "./series-shelf.ts";
+import { fitPhoneToShowRow } from "./show-row-fit.ts";
+import { tapWithVerticalExcursion } from "./touch-finger.ts";
 
 const TABLET = { width: 820, height: 1180 };
 const NARROWEST_WINDOW = { width: 200, height: 568 };
@@ -27,7 +30,11 @@ const LONG_BOOK_TITLE =
 type PhonePlatform = Extract<Platform, "ios" | "android">;
 
 const ANDROID_SHEET_ROW = 56;
+const ANDROID_SEARCH_BAR = 56;
+const PAGE_SIDE = 16;
+const WRAPPED_GAP = 4;
 const SHORT_SWIPE = 0.25;
+const PAST_ROW_SLOP_PX = 11;
 const COLOR_SCHEMES = ["light", "dark"] as const;
 
 let shelf = new FakeShelf([]);
@@ -81,6 +88,14 @@ function showChoices(page: Page): Locator {
   return page.getByRole("radiogroup", { name: "Show" });
 }
 
+function findBook(page: Page): Locator {
+  return page.getByRole("button", { name: "Find a book" });
+}
+
+function searchField(page: Page): Locator {
+  return page.getByRole("searchbox", { name: "Find a book" });
+}
+
 function swipeAction(page: Page, index: number): Locator {
   return bookRows(page)
     .nth(index)
@@ -102,13 +117,6 @@ async function swipeFrom(target: Locator, across: number): Promise<void> {
     await target.dispatchEvent("pointermove", at(moved));
   }
   await target.dispatchEvent("pointerup", at(across));
-}
-
-async function tapByTouch(target: Locator): Promise<void> {
-  const touch = { pointerType: "touch", pointerId: 7, isPrimary: true };
-  await target.dispatchEvent("pointerdown", touch);
-  await target.dispatchEvent("pointerup", touch);
-  await target.dispatchEvent("click");
 }
 
 async function swipeLeftMarksRead(page: Page): Promise<void> {
@@ -155,18 +163,23 @@ async function unevenRows(page: Page): Promise<string[]> {
     const boxes = rows.map((row) => ({
       at: Number(row.getAttribute("aria-posinset")),
       box: row.getBoundingClientRect(),
+      hasProgress: row.querySelector('[role="progressbar"]') !== null,
     }));
-    const [first] = boxes;
-    if (first === undefined) {
+    if (boxes.length === 0) {
       return ["no rows drawn"];
     }
-    const stride = first.box.height;
+    const heightOf = new Map<boolean, number>();
     return boxes
-      .filter(
-        ({ at, box }) =>
-          Math.abs(box.height - stride) > slack ||
-          Math.abs(box.top - first.box.top - (at - first.at) * stride) > slack,
-      )
+      .filter(({ at, box, hasProgress }, index) => {
+        const height = heightOf.get(hasProgress) ?? box.height;
+        heightOf.set(hasProgress, height);
+        const above = boxes[index - 1];
+        const isAfterAbove =
+          above === undefined ||
+          (above.at === at - 1 &&
+            Math.abs(box.top - above.box.bottom) <= slack);
+        return Math.abs(box.height - height) > slack || !isAfterAbove;
+      })
       .map(({ at, box }) => `${String(at)}: ${String(box.height)}`);
   }, ROW_SLACK_PX);
 }
@@ -189,6 +202,82 @@ async function isCut(text: Locator): Promise<boolean> {
 function isOnPhone(platform: Platform | undefined): platform is PhonePlatform {
   return platform === "ios" || platform === "android";
 }
+
+test.describe("Find a book on an Android tablet", { tag: "@native" }, () => {
+  test.skip(({ platform }) => platform !== "android", "Android Back");
+
+  test.beforeEach(async ({ page }) => {
+    await page.setViewportSize(TABLET);
+    await page.goto("/");
+    await openSeries(page);
+    await expect(page.getByRole("group", { name: "Show" })).toBeVisible();
+    await expect(searchField(page)).toBeHidden();
+    await findBook(page).click();
+    await expect(searchField(page)).toBeFocused();
+  });
+
+  for (const search of ["empty", "filtered"] as const) {
+    test(`closes ${search} search before leaving the series`, async ({
+      page,
+    }) => {
+      if (search === "filtered") {
+        await searchField(page).fill("zzz");
+        await expect(bookRows(page)).toHaveCount(0);
+      }
+
+      await page.goBack();
+
+      await expect(page).toHaveURL(new RegExp(`/series/${SERIES_ID}$`));
+      await expect(searchField(page)).toBeHidden();
+      await expect(findBook(page)).toBeFocused();
+      await expect(bookRows(page)).toHaveCount(4);
+
+      await page.goBack();
+
+      await expect(page).toHaveURL(/\/$/);
+    });
+  }
+
+  test("closes a book's sheet before closing search", async ({ page }) => {
+    const title = shelf.titleOf(1);
+    await searchField(page).fill(title);
+    await expect(bookRows(page)).toHaveCount(1);
+    await bookMore(page, 1).click();
+    const sheet = page.getByRole("dialog", { name: title });
+    await expect(sheet).toBeVisible();
+
+    await page.goBack();
+
+    await expect(sheet).toBeHidden();
+    await expect(searchField(page)).toHaveValue(title);
+    await expect(bookRows(page)).toHaveCount(1);
+
+    await page.goBack();
+
+    await expect(searchField(page)).toBeHidden();
+    await expect(findBook(page)).toBeFocused();
+    await expect(bookRows(page)).toHaveCount(4);
+  });
+
+  test("returns from the reader without an extra search entry", async ({
+    page,
+  }) => {
+    await searchField(page).fill(shelf.titleOf(2));
+    await expect(bookRows(page)).toHaveCount(1);
+
+    await bookRows(page).getByRole("link").click();
+    await expect(page).toHaveURL(new RegExp(`/read/${shelf.idOf(2)}$`));
+    await page.goBack();
+
+    await expect(page).toHaveURL(new RegExp(`/series/${SERIES_ID}$`));
+    await expect(searchField(page)).toBeHidden();
+    await expect(bookRows(page)).toHaveCount(4);
+
+    await page.goBack();
+
+    await expect(page).toHaveURL(/\/$/);
+  });
+});
 
 test.describe("the series' books on a phone", { tag: "@native" }, () => {
   test("sets the books in an inset plate on an iPhone and edge to edge on Android", async ({
@@ -230,7 +319,7 @@ test.describe("the series' books on a phone", { tag: "@native" }, () => {
     { name: "the default text", scale: undefined },
     { name: "the largest text in a long language", scale: LARGEST_TEXT_SCALE },
   ]) {
-    test(`keeps every row the same height as a long series scrolls, at ${look.name}`, async ({
+    test(`keeps rows of a kind one height and in step as a long series scrolls, at ${look.name}`, async ({
       page,
       platform,
     }) => {
@@ -256,7 +345,7 @@ test.describe("the series' books on a phone", { tag: "@native" }, () => {
         .click();
       await page
         .locator(
-          '[role="menuitem"]:has(.lucide-list-checks), [role="dialog"] button:has(.lucide-list-checks)',
+          '[role="menuitem"]:has(.lucide-list-checks, [data-icon="list-checks"]), [role="dialog"] button:has(.lucide-list-checks, [data-icon="list-checks"])',
         )
         .click();
       await expectEvenRowsWhileScrolling(page);
@@ -269,18 +358,21 @@ test.describe("the series' books on a phone", { tag: "@native" }, () => {
       scale: undefined,
       viewport: undefined,
       lines: 1,
+      fitsShowRow: true,
     },
     {
       name: "two lines at the largest text",
       scale: LARGEST_TEXT_SCALE,
       viewport: undefined,
       lines: 2,
+      fitsShowRow: false,
     },
     {
       name: "today's one line on a tablet at the largest text",
       scale: LARGEST_TEXT_SCALE,
       viewport: TABLET,
       lines: 1,
+      fitsShowRow: false,
     },
   ]) {
     test(`gives every book's title ${look.name}`, async ({
@@ -300,6 +392,9 @@ test.describe("the series' books on a phone", { tag: "@native" }, () => {
       }
 
       await openSeries(page);
+      if (look.fitsShowRow && platform === "android") {
+        await fitPhoneToShowRow(page);
+      }
       const long = bookRows(page).nth(1).getByText(LONG_BOOK_TITLE);
       const short = bookRows(page).nth(2).getByText(shelf.titleOf(2));
 
@@ -356,6 +451,80 @@ test.describe("the series' books on a phone", { tag: "@native" }, () => {
     expect(sort.width).toBeCloseTo(sort.height, 0);
   });
 
+  test("opens Find a book on Android as a lit button and a pill search bar in place of the Show choices", async ({
+    page,
+    platform,
+  }) => {
+    if (platform !== "android") {
+      test.skip();
+      return;
+    }
+    await openSeries(page);
+
+    await findBook(page).click();
+    const bar = searchField(page).locator("..");
+    const { height } = await boxOf(bar);
+
+    await expect(showChoices(page)).toHaveCount(0);
+    await expect(findBook(page)).toHaveAttribute("aria-expanded", "true");
+    await expect(searchField(page)).toBeFocused();
+    expect(height).toBe(ANDROID_SEARCH_BAR);
+    await expect(bar).toHaveCSS(
+      "background-color",
+      await tokenColour(page, "--native-color-search-view"),
+    );
+    expect(
+      Number.parseFloat(
+        await bar.evaluate((element) => getComputedStyle(element).borderRadius),
+      ),
+    ).toBeGreaterThanOrEqual(height / 2);
+  });
+
+  test("closes the Android search with Back, staying on the series with every book shown", async ({
+    page,
+    platform,
+  }) => {
+    if (platform !== "android") {
+      test.skip();
+      return;
+    }
+    await page.goto("/");
+    await openSeries(page);
+    await findBook(page).click();
+    await searchField(page).fill("zzz");
+    await expect(bookRows(page)).toHaveCount(0);
+
+    await page.goBack();
+
+    await expect(showChoices(page)).toBeVisible();
+    await expect(searchField(page)).toHaveCount(0);
+    await revealRows(page);
+    await expect(bookRows(page)).toHaveCount(4);
+    expect(new URL(page.url()).pathname).toBe(`/series/${SERIES_ID}`);
+  });
+
+  test("leaves no extra Back step behind a book opened from the Android search", async ({
+    page,
+    platform,
+  }) => {
+    if (platform !== "android") {
+      test.skip();
+      return;
+    }
+    await page.goto("/");
+    await openSeries(page);
+    await findBook(page).click();
+    await searchField(page).fill(shelf.titleOf(2));
+
+    await bookRows(page).getByRole("link").first().click();
+    await expect(page).toHaveURL(new RegExp(`/read/${shelf.idOf(2)}$`));
+    await page.goBack();
+    await expect(page).toHaveURL(new RegExp(`/series/${SERIES_ID}$`));
+    await page.goBack();
+
+    await expect(page).toHaveURL(/\/$/);
+  });
+
   test("folds the Show choices into a pop-up on an iPhone at the largest text", async ({
     page,
     platform,
@@ -378,7 +547,7 @@ test.describe("the series' books on a phone", { tag: "@native" }, () => {
     await expect(bookRows(page)).toHaveCount(3);
   });
 
-  test("wraps the Show choices onto rows on Android at the largest text", async ({
+  test("wraps the Show choices on Android at the largest text into two columns, the last across both", async ({
     page,
     platform,
   }) => {
@@ -389,14 +558,87 @@ test.describe("the series' books on a phone", { tag: "@native" }, () => {
     await setTextScale(page, LARGEST_TEXT_SCALE);
 
     await openSeries(page);
-    const all = await boxOf(
-      showChoices(page).getByRole("radio", { name: "All" }),
-    );
-    const unread = await boxOf(
-      showChoices(page).getByRole("radio", { name: "Unread" }),
-    );
+    const segment = (name: string) =>
+      boxOf(showChoices(page).getByRole("radio", { name }));
+    const [all, unread, bookmarked] = await Promise.all([
+      segment("All"),
+      segment("Unread"),
+      segment("Bookmarked"),
+    ]);
 
-    expect(unread.y).toBeGreaterThan(all.y);
+    expect(unread.y).toBe(all.y);
+    expect(bookmarked.y).toBeGreaterThan(all.y);
+    expect(bookmarked.x).toBe(all.x);
+    expect(bookmarked.x + bookmarked.width).toBeCloseTo(
+      unread.x + unread.width,
+      0,
+    );
+    expect(bookmarked.y - (all.y + all.height)).toBeCloseTo(WRAPPED_GAP, 0);
+    await settle(showChoices(page));
+    for (const name of ["All", "Unread", "Bookmarked"]) {
+      const corners = await showChoices(page)
+        .getByRole("radio", { name })
+        .evaluate((segment) => {
+          const style = getComputedStyle(segment);
+          return [
+            style.borderStartStartRadius,
+            style.borderStartEndRadius,
+            style.borderEndStartRadius,
+            style.borderEndEndRadius,
+          ].map((radius) => Number.parseFloat(radius));
+        });
+      expect(Math.min(...corners)).toBeGreaterThanOrEqual(all.height / 2);
+    }
+  });
+
+  test("heads Android's books with the count, Find a book and Sort on one row, the Show choices full width below", async ({
+    page,
+    platform,
+  }) => {
+    if (platform !== "android") {
+      test.skip();
+      return;
+    }
+    await openSeries(page);
+
+    const [heading, find, sort, shown, list] = await Promise.all([
+      boxOf(page.getByRole("heading", { level: 2, name: /books$/ })),
+      boxOf(findBook(page)),
+      boxOf(page.getByRole("button", { name: /^Sort: / })),
+      boxOf(showChoices(page)),
+      boxOf(bookList(page)),
+    ]);
+
+    const middleOf = (box: { y: number; height: number }) =>
+      box.y + box.height / 2;
+    expect(middleOf(find)).toBeCloseTo(middleOf(heading), 0);
+    expect(middleOf(sort)).toBeCloseTo(middleOf(heading), 0);
+    expect(find.x).toBeGreaterThan(heading.x + heading.width);
+    expect(shown.y).toBeGreaterThan(heading.y + heading.height);
+    expect(shown.x).toBe(PAGE_SIDE);
+    expect(shown.width).toBe(list.width - 2 * PAGE_SIDE);
+  });
+
+  test("gives Android's search bar the Show choices' full-width row", async ({
+    page,
+    platform,
+  }) => {
+    if (platform !== "android") {
+      test.skip();
+      return;
+    }
+    await openSeries(page);
+    const list = await boxOf(bookList(page));
+
+    await findBook(page).click();
+    const [bar, find] = await Promise.all([
+      boxOf(searchField(page).locator("..")),
+      boxOf(findBook(page)),
+    ]);
+
+    expect(bar.y).toBeGreaterThan(find.y + find.height);
+    expect(bar.x).toBe(PAGE_SIDE);
+    expect(bar.width).toBe(list.width - 2 * PAGE_SIDE);
   });
 
   test("opens a book's More on an iPhone as a menu headed by its page, then the book's own title", async ({
@@ -574,7 +816,42 @@ test.describe("the series' books on a phone", { tag: "@native" }, () => {
     await expect(page.getByRole("menu")).toHaveCount(0);
   });
 
-  test("closes an open row without its menu when its More is tapped on an iPhone", async ({
+  for (const input of [
+    { action: "tapped", activate: (more: Locator) => more.tap() },
+    {
+      action: "activated with Enter",
+      activate: (more: Locator) => more.press("Enter"),
+    },
+    {
+      action: "activated by an assistive click",
+      activate: (more: Locator) => more.dispatchEvent("click"),
+    },
+  ]) {
+    test(`closes an open row without its menu when its More is ${input.action} on an iPhone`, async ({
+      page,
+      platform,
+    }) => {
+      if (platform !== "ios") {
+        test.skip();
+        return;
+      }
+      await swipeLeftMarksRead(page);
+      await openSeries(page);
+      const link = bookRows(page).nth(2).getByRole("link");
+      const more = bookMore(page, 2);
+      await swipeFrom(link, -(await boxOf(link)).width * SHORT_SWIPE);
+      await expect(swipeAction(page, 2)).toBeVisible();
+
+      await input.activate(more);
+
+      await expect(swipeAction(page, 2)).toHaveCount(0);
+      await expect(page.getByRole("menu")).toHaveCount(0);
+      await input.activate(more);
+      await expect(page.getByRole("menu")).toBeVisible();
+    });
+  }
+
+  test("keeps an iPhone book row open when a drag from More returns to its starting point", async ({
     page,
     platform,
   }) => {
@@ -584,13 +861,14 @@ test.describe("the series' books on a phone", { tag: "@native" }, () => {
     }
     await swipeLeftMarksRead(page);
     await openSeries(page);
-    const link = bookRows(page).nth(2).getByRole("link");
-    await swipeFrom(link, -(await boxOf(link)).width * SHORT_SWIPE);
+    const row = await boxOf(bookRows(page).nth(2));
+    const more = bookMore(page, 2);
+    await swipeFrom(more, -row.width * SHORT_SWIPE);
     await expect(swipeAction(page, 2)).toBeVisible();
 
-    await tapByTouch(bookMore(page, 2));
+    await tapWithVerticalExcursion(more, PAST_ROW_SLOP_PX);
 
-    await expect(swipeAction(page, 2)).toHaveCount(0);
+    await expect(swipeAction(page, 2)).toBeVisible();
     await expect(page.getByRole("menu")).toHaveCount(0);
   });
 

@@ -5,40 +5,78 @@
     ItemTitle,
   } from "#lib/components/ui/item/index.ts";
   import type { SeriesBook } from "#lib/ipc/bindings.ts";
+  import NotConnectedTag from "#lib/library/NotConnectedTag.svelte";
 
-  import { bookSummary } from "./book-reading";
+  import { bookSummary, justReadWords, progressOf } from "./book-reading";
   import BookMarks from "./BookMarks.svelte";
   import BookProgress from "./BookProgress.svelte";
+  import JustReadBadge from "./JustReadBadge.svelte";
 
   let {
     book,
     progress,
     hasTwoLineTitle,
+    isNotConnected = false,
+    isJustRead = false,
   }: {
     book: SeriesBook;
-    progress: "beside" | "below";
+    progress: "beside" | "below" | "none";
     hasTwoLineTitle: boolean;
+    isNotConnected?: boolean;
+    isJustRead?: boolean;
   } = $props();
+
+  const summary = $derived(
+    isJustRead ? justReadWords(book.pageCount) : bookSummary(book),
+  );
+  const hasStrip = $derived(
+    progress === "below" && progressOf(book) !== undefined,
+  );
+  const summaryLook = $derived(
+    isJustRead ? "wrap-anywhere text-native-on-row-current" : "truncate",
+  );
 </script>
 
-<ItemContent class="gap-2xs min-inline-none">
-  <span class="flex items-center gap-icon-gap min-inline-none">
+<ItemContent class="gap-2xs min-inline-none android:gap-none android:py-xs">
+  <span
+    class={[
+      "flex items-center gap-icon-gap min-inline-none android:gap-sm",
+      isJustRead && "flex-wrap",
+    ]}
+  >
     <ItemTitle
       class={[
-        "min-inline-none",
+        "max-inline-full min-inline-none",
         hasTwoLineTitle
           ? "line-clamp-2 wrap-break-word min-block-two-lines"
           : "truncate",
-        book.reading.state === "read" && "text-muted",
+        !isJustRead &&
+          (book.reading.state === "read" || isNotConnected) &&
+          "text-muted",
       ]}
     >
       {book.title}
     </ItemTitle>
-    <BookMarks {book} />
+    <BookMarks {book} {isJustRead} />
+    {#if isJustRead}
+      <JustReadBadge />
+    {/if}
   </span>
-  <ItemDescription class="truncate">{bookSummary(book)}</ItemDescription>
-  {#if progress === "below"}
-    <span class="mbs-xs flex block-progress-thin">
+  {#if isNotConnected}
+    <ItemDescription
+      class={[
+        "flex flex-wrap items-center gap-sm",
+        isJustRead && "text-native-on-row-current",
+      ]}
+    >
+      <span class={summaryLook}>{summary}</span>
+      <NotConnectedTag class="ms-auto" />
+    </ItemDescription>
+  {:else}
+    <ItemDescription class={summaryLook}>{summary}</ItemDescription>
+  {/if}
+  {#if hasStrip}
+    <span class="mbs-sm flex block-progress-thin">
       <BookProgress
         {book}
         class="inline-native-book-progress max-inline-full"

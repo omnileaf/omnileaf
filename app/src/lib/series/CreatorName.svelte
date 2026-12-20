@@ -1,13 +1,16 @@
 <script lang="ts">
   import { resolve } from "$app/paths";
+  import { creatorRoute } from "#lib/library/creator-route.ts";
 
   let {
     name,
+    page,
     seriesCount,
     from,
     linkClass,
   }: {
     name: string;
+    page: string;
     seriesCount: number;
     from: string;
     linkClass: string;
@@ -16,7 +19,7 @@
   const href = $derived(
     resolve(
       `/(app)/creator/[name]?${new URLSearchParams({ from }).toString()}`,
-      { name: encodeURIComponent(name) },
+      creatorRoute(page),
     ),
   );
 </script>

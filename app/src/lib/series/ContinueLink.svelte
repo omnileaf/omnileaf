@@ -6,22 +6,40 @@
   import { variantClasses } from "#lib/components/ui/button/looks.ts";
   import { Icon } from "#lib/components/ui/icon/index.ts";
   import type { SeriesBook } from "#lib/ipc/bindings.ts";
+  import { marksBooksNotConnected } from "#lib/library/not-connected.ts";
   import { phoneAction } from "#lib/page/action-group.ts";
   import { WindowWidth } from "#lib/page/breakpoints.ts";
   import { currentPlatform, phoneOf } from "#lib/page/platform.ts";
   import { m } from "#lib/paraglide/messages.js";
+  import { bookWords } from "#lib/series-sections/book-number-words.ts";
+
+  import { standInBook } from "./series-stand-ins.ts";
 
   const ICON_SIZE = 16;
   const TODAYS_LOOK =
     "flex items-center justify-center gap-sm rounded-shadcn-button bg-accent px-lg text-center text-body font-medium text-on-accent transition-control max-inline-full min-block-touch-target hover:bg-accent-hover active:bg-accent-pressed expanded:text-small expanded:min-block-pointer-button ios:rounded-ios-button ios:min-block-ios-control";
 
-  let { book, class: className }: { book: SeriesBook; class?: string } =
-    $props();
+  let {
+    book,
+    class: className,
+    isStandIn = false,
+    onFind,
+  }: {
+    book: SeriesBook;
+    class?: string;
+    isStandIn?: boolean;
+    onFind: (book: SeriesBook) => void;
+  } = $props();
 
   const platform = currentPlatform();
   const width = new WindowWidth();
   const isAndroidPhone = $derived(
     phoneOf(platform, width.current) === "android",
+  );
+  const find = $derived(
+    marksBooksNotConnected(platform) && book.file.kind === "notConnected"
+      ? onFind
+      : undefined,
   );
   const look = $derived.by(() => {
     if (platform === "macos" || platform === "windows") {
@@ -49,22 +67,42 @@
       : m.series_continue_at({ title, page: reading.page });
   }
 
+  function phoneName(book: SeriesBook): string {
+    return isStandIn ? standInBook(book).title : bookWords(book);
+  }
+
   function shortLabel(book: SeriesBook): string {
     return book.reading.state === "started"
       ? m.series_continue_short()
-      : m.series_start({ title: book.title });
+      : m.series_start({
+          title: isAndroidPhone ? phoneName(book) : book.title,
+        });
   }
 </script>
 
-<a
-  href={resolve("/read/[book]", { book: book.id })}
-  aria-label={goOn(book)}
-  class={cn(look, className)}
->
-  {#if isAndroidPhone}
-    <Icon name="play" class="shrink-0" />
-  {:else}
-    <Play size={ICON_SIZE} aria-hidden="true" class="shrink-0" />
-  {/if}
-  <span class="truncate">{shortLabel(book)}</span>
-</a>
+{#if find !== undefined}
+  <button
+    type="button"
+    aria-label={m.missing_find_folder_for({ title: book.title })}
+    class={cn(look, className)}
+    onclick={() => {
+      find(book);
+    }}
+  >
+    <Icon name="folder-search" class="shrink-0" />
+    <span class="truncate">{m.missing_find_folder()}</span>
+  </button>
+{:else}
+  <a
+    href={resolve("/read/[book]", { book: book.id })}
+    aria-label={goOn(book)}
+    class={cn(look, className)}
+  >
+    {#if isAndroidPhone}
+      <Icon name="play" class="shrink-0" />
+    {:else}
+      <Play size={ICON_SIZE} aria-hidden="true" class="shrink-0" />
+    {/if}
+    <span class="truncate">{shortLabel(book)}</span>
+  </a>
+{/if}

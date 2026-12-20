@@ -6,10 +6,14 @@
   --native-duration-slide: 350ms;
   --native-duration-spin: 1s;
   --native-duration-spin-slow: 2s;
+  --native-duration-indicator-cycle: 5s;
+  --native-duration-indicator-cycle-slow: 10s;
   --native-duration-band: 1.4s;
+  --native-duration-morph: var(--native-duration-fast-spatial);
   --native-ease-out: ease-out;
   --native-ease-emphasized: cubic-bezier(0.2, 0, 0, 1);
   --native-ease-glass: cubic-bezier(0.32, 0.72, 0, 1);
+  --native-ease-indicator: cubic-bezier(0.5, 0.2, 0, 0.8);
   --native-duration-sheet-in: 350ms;
   --native-duration-sheet-out: 350ms;
   --native-duration-tooltip: 350ms;
@@ -20,6 +24,21 @@
   --native-ease-flyout: cubic-bezier(0.32, 0.72, 0, 1);
   --native-duration-pane: 350ms;
   --native-ease-pane: cubic-bezier(0.32, 0.72, 0, 1);
+  --native-duration-fast-spatial: 383ms;
+  --native-duration-spatial: 450ms;
+  --native-duration-slow-spatial: 600ms;
+  --native-duration-effects: 233ms;
+  --native-duration-fast-effects: 150ms;
+  --native-duration-snackbar-in: 500ms;
+  --native-duration-snackbar-out: 200ms;
+  --native-duration-menu-close: 150ms;
+  --native-duration-surface-close: 150ms;
+  --native-duration-fade-reduced: 150ms;
+  --native-ease-fast-spatial: linear(0, 0.02, 0.07, 0.15, 0.25 7.8%, 0.65 15.5%, 0.81, 0.93, 1.015, 1.07 29.9%, 1.09, 1.092 38.3%, 1.015 55.9%, 0.99 66.2%, 1);
+  --native-ease-spatial: linear(0, 0.018, 0.06, 0.13, 0.2 9%, 0.53 18%, 0.692, 0.82, 0.9, 0.96, 0.99 45%, 1.012 54%, 1);
+  --native-ease-effects: linear(0, 0.016 2%, 0.08 5%, 0.26, 0.45, 0.605, 0.726, 0.815 33%, 0.89, 0.935 47%, 0.972 58%, 0.996, 1);
+  --native-ease-emphasized-decelerate: cubic-bezier(0.05, 0.7, 0.1, 1);
+  --native-ease-emphasized-accelerate: cubic-bezier(0.3, 0, 0.8, 0.15);
   --native-blur-glass: 30px;
   --native-color-search-view: var(--background);
   --native-spacing-search-view-bar: 4.5rem;
@@ -30,6 +49,7 @@
   --native-color-icon-button-fill-hover: var(--color-hover);
   --native-color-icon-button-fill-pressed: var(--color-hover);
   --native-color-icon-button-fill-disabled: var(--color-hover);
+  --native-color-secondary: var(--color-muted);
   --native-color-button-primary-edge: transparent;
   --native-color-button-primary-edge-bottom: transparent;
   --native-color-button-primary-disabled: var(--primary);
@@ -44,6 +64,8 @@
   --native-spacing-button: 34px;
   --native-spacing-button-inline: 14px;
   --native-spacing-target: 44px;
+  --native-scale-text: 1;
+  --native-scale-drag-lift: 1;
   --native-text-button: calc(0.9375rem * var(--text-scale));
   --native-text-button-small: calc(0.9375rem * var(--text-scale));
   --native-leading-button: calc(1.25 / 0.9375);
@@ -52,18 +74,26 @@
   --native-weight-button-large: 400;
   --native-tracking-button: -0.23px;
   --native-spacing-icon: 1.375rem;
+  --native-color-switch-thumb-pressed-off: var(--native-color-switch-thumb-off);
+  --native-color-switch-thumb-pressed: var(--native-color-switch-thumb);
+  --native-color-switch-halo: transparent;
+  --native-color-switch-halo-on: transparent;
   --native-spacing-switch-length: 63px;
   --native-spacing-switch-thickness: 28px;
   --native-spacing-switch-knob: 24px;
   --native-spacing-switch-knob-length: 37px;
   --native-spacing-switch-knob-on: 24px;
   --native-spacing-switch-knob-on-length: 37px;
+  --native-spacing-switch-knob-pressed: 24px;
   --native-spacing-switch-inset: 2px;
   --native-spacing-switch-inset-on: 2px;
+  --native-color-segment-pressed: var(--color-pressed);
+  --native-color-segment-selected-pressed: var(--color-pressed);
   --native-spacing-segmented-inset: 2px;
   --native-spacing-segmented-gap: 4px;
   --native-spacing-segment: 28px;
   --native-spacing-segment-inline: 12px;
+  --native-spacing-segment-hugging-inline: 12px;
   --native-radius-segmented: 999px;
   --native-radius-segment: 999px;
   --native-radius-segment-end: 999px;
@@ -128,6 +158,11 @@
   --native-color-on-button-link-pressed: var(--native-color-on-button-plain);
   --native-color-on-button-plain-pressed: var(--native-color-on-button-plain);
   --native-color-on-button-disabled: var(--color-muted-foreground);
+  --native-color-on-icon-button-plain: var(--native-color-on-button-plain);
+  --native-color-icon-button-plain-hover: var(--native-color-button-plain-hover);
+  --native-color-icon-button-plain-pressed: var(--native-color-button-plain-pressed);
+  --native-color-control-disabled: var(--color-disabled-container);
+  --native-color-on-control-disabled: color-mix(in oklab, var(--foreground) 38%, transparent);
   --native-spacing-button-small: 28px;
   --native-spacing-button-large: 50px;
   --native-spacing-button-small-inline: 10px;
@@ -142,6 +177,8 @@
   --native-spacing-slider-thumb-core: 0px;
   --native-spacing-slider-thumb-core-hover: 0px;
   --native-spacing-button-large-inline: 20px;
+  --native-spacing-button-icon: 1.25rem;
+  --native-spacing-button-large-icon: 1.5rem;
   --native-text-button-large: calc(1.0625rem * var(--text-scale));
   --native-leading-button-large: calc(1.375 / 1.0625);
   --native-tracking-button-large: -0.43px;
@@ -179,13 +216,9 @@
   --native-spacing-series-cover-wide: var(--spacing-series-cover-wide);
   --native-spacing-series-gap: var(--spacing-lg);
   --native-spacing-series-lines-gap: var(--spacing-icon-gap);
-  --native-spacing-series-actions-gap: var(--spacing-sm);
-  --native-spacing-series-select-gap: var(--spacing-sm);
   --native-spacing-series-icon: 16px;
   --native-spacing-phone-action-icon: 17px;
-  --native-spacing-phone-action-chevron: 13px;
   --native-spacing-series-band: var(--spacing-series-band);
-  --native-spacing-series-chevron: 16px;
   --native-spacing-top-bar: 0px;
   --native-spacing-top-bar-lift: 0px;
   --native-spacing-large-title-above: 10px;
@@ -196,6 +229,7 @@
   --native-spacing-reader-quick-pill-block: 0px;
   --native-spacing-reader-guide-card-end: 0px;
   --native-shadow-bar-button-lift: var(--native-shadow-shadow-glass);
+  --native-color-reader-bar-fill: var(--native-color-top-bar-scrolled);
   --native-color-on-tab-hover: var(--muted-foreground);
   --native-color-on-tab-disabled: var(--muted-foreground);
   --native-spacing-tab-bar: 62px;
@@ -231,7 +265,7 @@
   --native-weight-search-field: 400;
   --native-tracking-search-field: -0.43px;
   --native-radius-cover: 6px;
-  --native-radius-picked-cover: 6px;
+  --native-radius-picked-tile: 6px;
   --native-spacing-read-mark: 1.375rem;
   --native-radius-cover-badge: 6px;
   --native-spacing-cover-badge: 20px;
@@ -241,8 +275,6 @@
   --native-radius-select: 999px;
   --native-spacing-select: 22px;
   --native-spacing-select-edge: 1.5px;
-  --native-spacing-select-inset: var(--spacing-xs);
-  --native-shadow-select-ring-lift: 0 1px 3px rgba(0, 0, 0, 0.3);
   --native-color-dialog-layer: transparent;
   --native-color-dialog-edge: var(--dialog-edge);
   --native-color-dialog-band-edge: var(--border);
@@ -268,6 +300,7 @@
   --native-spacing-action-group: min(100%, 330px);
   --native-radius-sheet: 38px;
   --native-spacing-sheet-medium: 50dvh;
+  --native-spacing-reader-sheet: var(--spacing-reader-sheet);
   --native-spacing-sheet-large: 92dvh;
   --native-spacing-sheet-handle: 36px;
   --native-spacing-sheet-handle-thickness: 5px;
@@ -285,6 +318,7 @@
   --native-spacing-menu-inline: 8px;
   --native-spacing-menu-item: 40px;
   --native-spacing-menu-item-inline: 16px;
+  --native-spacing-menu-icon: 1rem;
   --native-spacing-menu-rule-inline: 16px;
   --native-spacing-menu-rule-block: 10px;
   --native-blur-popover: 30px;
@@ -324,9 +358,14 @@
   --native-leading-notice-label: calc(20 / 15);
   --native-weight-notice-label: 590;
   --native-tracking-notice-label: -0.23px;
+  --native-text-label-small: var(--text-overline);
+  --native-leading-label-small: var(--text-overline--line-height);
+  --native-weight-label-small: var(--font-weight-medium);
+  --native-tracking-label-small: 0;
   --native-spacing-search-token: 26px;
   --native-spacing-search-token-inline: 9px;
   --native-spacing-search-field-gap: 6px;
+  --native-shadow-toolbar-lift: none;
   --native-spacing-notice-inline: 8px;
   --native-spacing-notice-top: 54px;
   --native-color-info-bar: transparent;
@@ -389,6 +428,7 @@
   --native-color-tab-indicator: var(--foreground);
   --native-color-tab-rule: var(--border);
   --native-color-sheet-rule: var(--border);
+  --native-color-settings-rule: var(--border);
   --native-color-row-current: transparent;
   --native-color-on-row-current: var(--foreground);
   --native-radius-outlined-field: 4px;
@@ -413,6 +453,10 @@
   --native-spacing-fast-scroll-thumb-grabbed: 0.375rem;
   --native-spacing-fast-scroll-thumb-length: 2.75rem;
   --native-spacing-fast-scroll-letter: 2.75rem;
+  --native-text-fast-scroll-letter-type: var(--text-title);
+  --native-leading-fast-scroll-letter-type: var(--text-title--line-height);
+  --native-tracking-fast-scroll-letter-type: 0;
+  --native-weight-fast-scroll-letter-type: var(--font-weight-bold);
   --native-spacing-fast-scroll-letter-lift: 0px;
   --native-radius-fast-scroll-letter: 999px;
   --native-color-fast-scroll-thumb: var(--muted);
@@ -422,6 +466,7 @@
   --native-color-tile-pressed: transparent;
   --native-color-tile-check-fill: transparent;
   --native-color-tile-check-edge: transparent;
+  --native-color-gap-edge: var(--secondary-text);
   --native-spacing-tile-edge: 0px;
   --native-spacing-tile-lift: 0px;
   --native-spacing-tile-badge: 0px;
@@ -435,6 +480,7 @@
   --native-spacing-tile-check-bleed: 0px;
   --native-spacing-tile-hit-corner: 0px;
   --native-spacing-drag-lift: 0px;
+  --native-shadow-dragged-row-lift: var(--dialog-shadow);
   --native-color-tile-picked: transparent;
   --native-spacing-tile-picked: 0px;
   --native-radius-tile-picked-title: 0px;
@@ -514,8 +560,14 @@
   --native-weight-tile-meta: var(--font-weight-normal);
   --native-tracking-tile-meta: 0;
   --native-text-count-badge: var(--text-caption);
+  --native-text-cover-count: var(--text-caption);
   --native-leading-count-badge: var(--text-caption--line-height);
   --native-tracking-count-badge: 0;
+  --native-tracking-cover-count: 0;
+  --native-text-bar-subtitle: var(--text-caption);
+  --native-leading-bar-subtitle: var(--text-caption--line-height);
+  --native-weight-bar-subtitle: var(--font-weight-medium);
+  --native-tracking-bar-subtitle: 0;
   --native-text-collection-count: var(--text-small);
   --native-leading-collection-count: var(--text-small--line-height);
   --native-weight-collection-count: var(--font-weight-normal);
@@ -529,8 +581,8 @@
   --native-weight-books-heading: var(--font-weight-semibold);
   --native-tracking-books-heading: 0;
   --native-spacing-series-hero-cover: var(--spacing-series-cover);
-  --native-spacing-history-bar: var(--spacing-history-bar);
   --native-spacing-library-menu: 0px;
+  --native-spacing-tab-row-menu: 0px;
 }
 
 :root[data-platform="ios"],
@@ -583,6 +635,7 @@
   --native-color-button-destructive-hover: rgba(0, 0, 0, 0.05);
   --native-color-button-destructive-pressed: rgba(0, 0, 0, 0.1);
   --native-color-reader-guide-menu-zone: transparent;
+  --native-color-back-preview-scrim: transparent;
   --native-color-on-top-bar: #000000;
   --native-color-top-bar-scrolled: var(--ios-material);
   --native-color-top-bar-scrolled-edge: rgba(60, 60, 67, 0.12);
@@ -678,6 +731,7 @@
   --native-color-button-destructive-hover: rgba(255, 255, 255, 0.08);
   --native-color-button-destructive-pressed: rgba(255, 255, 255, 0.15);
   --native-color-reader-guide-menu-zone: transparent;
+  --native-color-back-preview-scrim: transparent;
   --native-color-on-top-bar: #ffffff;
   --native-color-top-bar-scrolled: var(--ios-material);
   --native-color-top-bar-scrolled-edge: rgba(84, 84, 88, 0.5);

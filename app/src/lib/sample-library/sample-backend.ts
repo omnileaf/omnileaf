@@ -1,54 +1,137 @@
 import {
   type AdultContent,
-  DEFAULT_LIBRARY_VIEW,
+  type AppLock,
+  type BookFileState,
+  type ChapterVolume,
+  type CreditRole,
   type DetailEdits,
+  type DetailField,
   type FileOutcome,
   type FolderProblem,
   type Inclusion,
   type IpcErrorCode,
+  type LabelTagSources,
   type LibraryFilter,
   type LibraryListing,
   type LibrarySortBy,
   type LibraryView,
   type Platform,
+  type ReadTo,
   type RemovalFailure,
+  type SeriesBook,
+  type SeriesConnection,
   type SeriesFormat,
+  type SeriesMatch,
   type SignInOutcome,
   type SmartFilter,
   type SourcedLanguage,
+  type StandInKind,
   type WindowBackdrop,
 } from "#lib/ipc/bindings.ts";
 import { assertNever } from "#lib/assert-never.ts";
 import { CommandFailure, type FakeBackend } from "#lib/ipc/fake-backend.ts";
+import { FakeFolderScans } from "#lib/ipc/fake-folder-scans.ts";
+import { NEW_APP_LOCK } from "#lib/app-lock/app-lock.ts";
 import { NEW_ADULT_CONTENT } from "#lib/library/adult-content.ts";
 import { NEW_LIBRARY_LISTING } from "#lib/library/library-listing.ts";
+import { defaultLibraryView } from "#lib/library/library-view.ts";
+import { categoryNameProblem } from "#lib/library/category-name.ts";
+import { labelKey } from "#lib/library/label-key.ts";
 import { NEW_LIBRARY_TABS } from "#lib/library/library-tabs.ts";
 import { phrasesOf } from "./chapter-phrases.ts";
 import { closestTitle, isTooShortToSuggest } from "./closest-words.ts";
+import { matchedFields } from "./sample-search-match.ts";
 import { isShownBy } from "#lib/series/books-shown.ts";
+import { cleanDetailText } from "#lib/series/detail-text.ts";
 import {
+  bookNumberingOf,
+  chapterCountOf,
   isFiledInVolume,
   isListedIn,
   lastVolume,
   missingVolumes,
-  numberingOf,
+  numberingSummary,
   sectionsOf,
+  volumeCountOf,
+  volumesReadOf,
 } from "./sample-numbers.ts";
 
 import {
+  type SampleArt,
   type SampleBook,
   type SampleCreator,
   type SampleFile,
   type SampleReading,
   type SampleSeries,
   sampleBookId,
-  sampleLibrary,
   sampleSeriesId,
 } from "./sample-library.ts";
+import {
+  CONTENT_KINDS,
+  type ContentKind,
+  type HistoryPlace,
+  type LinkedFolder,
+  type SampleContent,
+  contentFor,
+} from "./sample-content.ts";
+import { HELD_PAGE_PREFIX } from "./sample-art.ts";
+import { SampleReadingProgress } from "./sample-reading.ts";
+import {
+  BACK_UP_NOW_OUTCOMES,
+  BACKUP_STATES,
+  type BackUpNowScenario,
+  type BackupState,
+  COPY_OUTCOMES,
+  type CopyScenario,
+  DEFAULT_AUTOMATIC_BACKUPS,
+  RESTORE_OUTCOMES,
+  type RestoreScenario,
+  sampleBackupCommands,
+  sampleBackupStatus,
+  UNDO_OUTCOMES,
+  type UndoScenario,
+} from "./sample-backups.ts";
+import { standInScreenshot } from "./sample-screenshot.ts";
+import { placeParts, SampleStandIns } from "./sample-stand-ins.ts";
+import {
+  type UpdateKind,
+  UPDATE_KINDS,
+  sampleUpdates,
+} from "./sample-updates.ts";
+import {
+  BUILD_KINDS,
+  type BuildKind,
+  CAPTURE_KINDS,
+  type CaptureKind,
+  CLOCK_KINDS,
+  type ClockKind,
+  DETAIL_KINDS,
+  type DetailKind,
+  FAILING_PAGE_PREFIX,
+  FOLDER_KINDS,
+  type FolderKind,
+  READER_KINDS,
+  type ReaderKind,
+  fileDetailsFor,
+  SAMPLE_WALLPAPER,
+  SEARCH_KINDS,
+  type SearchKind,
+  SYSTEM_CLOCKS,
+  SYSTEM_CONTRAST_KINDS,
+  SYSTEM_CONTRASTS,
+  type SystemContrastKind,
+  EMPTIED_FOLDER_SERIES,
+  WALLPAPER_KINDS,
+  type WallpaperKind,
+  FILE_SERIES_NUMBER,
+  withFileDetails,
+  withHarbourSearch,
+} from "./sample-states.ts";
 
 type LibraryState = (typeof LIBRARY_STATES)[number];
 type SeriesState = "ready" | "loading" | "failed" | "empty";
 type SkippedKind = (typeof SKIPPED_KINDS)[number];
+type HiddenKind = (typeof HIDDEN_KINDS)[number];
 type RemovalKind = (typeof REMOVAL_KINDS)[number];
 
 export interface SampleScenario {
@@ -61,10 +144,29 @@ export interface SampleScenario {
   readonly launch: LaunchKind;
   readonly home: HomeKind;
   readonly homePick: HomePick;
+  readonly homeRead: HomeRead;
   readonly space: SpaceKind;
   readonly skipped: SkippedKind;
+  readonly hidden: HiddenKind;
   readonly removal: RemovalKind;
   readonly backdrop: WindowBackdrop;
+  readonly wallpaper: WallpaperKind;
+  readonly clock: ClockKind;
+  readonly folders: FolderKind;
+  readonly search: SearchKind;
+  readonly details: DetailKind;
+  readonly content: ContentKind;
+  readonly updates: UpdateKind;
+  readonly shownMissing: ShownMissingKind;
+  readonly reader: ReaderKind;
+  readonly build: BuildKind;
+  readonly capture: CaptureKind;
+  readonly systemContrast: SystemContrastKind;
+  readonly backups: BackupState;
+  readonly restore: RestoreScenario;
+  readonly undo: UndoScenario;
+  readonly backUpNow: BackUpNowScenario;
+  readonly copy: CopyScenario;
 }
 
 export interface SampleEvents {
@@ -127,6 +229,7 @@ const FILE_FAILURES = [
   "other",
 ] as const satisfies readonly RemovalFailure[];
 const SKIPPED_KINDS = ["none", "types"] as const;
+const HIDDEN_KINDS = ["none", "types"] as const;
 const SKIPPED_TYPES = [
   {
     fileType: "cbr",
@@ -155,6 +258,27 @@ const MISSING_KINDS = [
 
 type MissingKind = (typeof MISSING_KINDS)[number];
 
+const COUNTING_FOLDERS: ReadonlySet<FolderKind> = new Set([
+  "counting",
+  "counting-further",
+  "importing",
+  "importing-one",
+  "importing-further",
+  "importing-beside-empty",
+]);
+const FOLDERS_FOUND_EMPTY: ReadonlySet<FolderKind> = new Set([
+  "trouble",
+  "importing-beside-empty",
+]);
+const LISTS_THE_EMPTY_FOLDER: ReadonlySet<FolderKind> = new Set([
+  ...FOLDERS_FOUND_EMPTY,
+  "unreadable",
+]);
+const FURTHER_COUNT = 120;
+const SHOWN_MISSING_KINDS = ["hidden", "anyway"] as const;
+
+type ShownMissingKind = (typeof SHOWN_MISSING_KINDS)[number];
+
 const SIGN_IN_OUTCOMES = [
   "signedIn",
   "cancelled",
@@ -167,15 +291,36 @@ const SAMPLE_SYSTEMS = {
   windows: "Windows 11",
   linux: "Fedora 43",
 } as const satisfies Record<Platform, string>;
-const SAMPLE_LOG = [
-  "INFO omnileaf_app: open the library",
-  "INFO omnileaf_engine::scan: found 24 books in Folder 731",
-  "WARN omnileaf_engine::scan: skip a book it couldn't read path=<path>",
-  "WARN omnileaf_engine::pages: keep a transcoded page for next time error=disk full",
-  "INFO omnileaf_engine::rescan: Series 68 gained a book",
-];
+const LOGGED_SERIES = 4;
+
+function numberedWord(word: string, number: number | undefined): string {
+  return number === undefined
+    ? word
+    : `${word} ${String(number).padStart(2, "0")}`;
+}
+
+/** The log lines a report carries, naming the folder and the series by the stand-ins the screens show, as the engine's do. */
+function sampleLog(
+  folderNumber: number | undefined,
+  seriesNumber: number | undefined,
+): string[] {
+  const folder = numberedWord("Folder", folderNumber);
+  const series = numberedWord("Series", seriesNumber);
+  return [
+    "INFO omnileaf_app: open the library",
+    `INFO omnileaf_engine::scan: found 24 books in ${folder}`,
+    "WARN omnileaf_engine::scan: skip a book it couldn't read path=<path>",
+    "WARN omnileaf_engine::pages: keep a transcoded page for next time error=disk full",
+    `INFO omnileaf_engine::rescan: ${series} gained a book`,
+  ];
+}
 
 const SAMPLE_REPORT_CODE = "R-8M4T";
+const SAVED_REPORT = "omnileaf-report-2026-10-16-142507";
+const REPORT_FRAME_ID =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/u;
+/** Android keeps the picture in use and the one being checked, and forgets older ones. */
+const KEPT_SCREENSHOTS = 2;
 const SAMPLE_STATUS_KEY = "c2FtcGxlLWtleQ";
 const SAMPLE_DOWNLOADS = {
   android: "Downloads",
@@ -190,6 +335,9 @@ type LaunchKind = (typeof LAUNCH_KINDS)[number];
 const HOME_KINDS = ["empty", "library"] as const;
 
 type HomeKind = (typeof HOME_KINDS)[number];
+const HOME_READS = ["done", "counting"] as const;
+
+type HomeRead = (typeof HOME_READS)[number];
 const HOME_PICKS = ["cancel", "empty", "current", "unreadable"] as const;
 
 type HomePick = (typeof HOME_PICKS)[number];
@@ -260,7 +408,6 @@ function oneOf<Choice extends string>(
   return choices.find((choice) => choice === asked) ?? fallback;
 }
 
-/** Reads the sample library's scenario from a page address, such as `?platform=ios&library=empty`. */
 export function scenarioFrom(search: URLSearchParams): SampleScenario {
   const platform = oneOf(PLATFORMS, search.get("platform"), "linux");
   return {
@@ -273,10 +420,37 @@ export function scenarioFrom(search: URLSearchParams): SampleScenario {
     launch: oneOf(LAUNCH_KINDS, search.get("launch"), "returning"),
     home: oneOf(HOME_KINDS, search.get("home"), "empty"),
     homePick: oneOf(HOME_PICKS, search.get("homepick"), "cancel"),
+    homeRead: oneOf(HOME_READS, search.get("homeread"), "done"),
     space: oneOf(SPACE_KINDS, search.get("space"), "plenty"),
     skipped: oneOf(SKIPPED_KINDS, search.get("skipped"), "none"),
+    hidden: oneOf(HIDDEN_KINDS, search.get("hidden"), "none"),
     removal: oneOf(REMOVAL_KINDS, search.get("removal"), "clean"),
     backdrop: oneOf(WINDOW_BACKDROPS, search.get("backdrop"), "none"),
+    wallpaper: oneOf(WALLPAPER_KINDS, search.get("wallpaper"), "none"),
+    clock: oneOf(CLOCK_KINDS, search.get("clock"), "language"),
+    folders: oneOf(FOLDER_KINDS, search.get("folders"), "healthy"),
+    search: oneOf(SEARCH_KINDS, search.get("search"), "none"),
+    details: oneOf(DETAIL_KINDS, search.get("details"), "folder"),
+    content: oneOf(CONTENT_KINDS, search.get("content"), "sample"),
+    updates: oneOf(UPDATE_KINDS, search.get("updates"), "none"),
+    reader: oneOf(READER_KINDS, search.get("reader"), "fine"),
+    build: oneOf(BUILD_KINDS, search.get("build"), "development"),
+    capture: oneOf(CAPTURE_KINDS, search.get("capture"), "unavailable"),
+    systemContrast: oneOf(
+      SYSTEM_CONTRAST_KINDS,
+      search.get("systemcontrast"),
+      "unreported",
+    ),
+    shownMissing: oneOf(
+      SHOWN_MISSING_KINDS,
+      search.get("shownmissing"),
+      "hidden",
+    ),
+    backups: oneOf(BACKUP_STATES, search.get("backups"), "none"),
+    restore: oneOf(RESTORE_OUTCOMES, search.get("restore"), "succeeds"),
+    undo: oneOf(UNDO_OUTCOMES, search.get("undo"), "succeeds"),
+    backUpNow: oneOf(BACK_UP_NOW_OUTCOMES, search.get("backupnow"), "written"),
+    copy: oneOf(COPY_OUTCOMES, search.get("copy"), "saved"),
   };
 }
 
@@ -302,8 +476,6 @@ const HOME_FOLDER_LOCATIONS = {
 } as const satisfies Record<Platform, string>;
 const ANDROID_PICKED_HOME = "Internal storage › Folder";
 const SAMPLE_FOLDERS_HOLDING_BOOKS = 1;
-const LIBRARY_FOLDER_NAME = "Sample Comics";
-const LIBRARY_FOLDER_LOCATION = "/media/Sample Comics";
 const LIBRARY_GROUP_ID = "5a4d1e00-0000-4000-8003-000000000000";
 const WRITER_GROUP_ID = "5a4d1e00-0000-4000-8003-000000000001";
 const WRITER_GROUP_FOLDER = "Author A";
@@ -317,15 +489,50 @@ const DAY_MS = 86_400_000;
 const HOUR_MS = 3_600_000;
 const MINUTE_MS = 60_000;
 const HOURS_AGO_READ = [2, 14, 26, 31, 75, 99];
+
+/** The moment a designed History entry names: that clock time, that many days before the day of `now`. */
+function placedAt(
+  now: number,
+  { daysAgo, hour, minute }: NonNullable<HistoryPlace["at"]>,
+): number {
+  const day = new Date(now);
+  day.setDate(day.getDate() - daysAgo);
+  day.setHours(hour, minute, 0, 0);
+  return day.getTime();
+}
 const MINUTE = 60;
 const SESSION_SECONDS = 25 * MINUTE;
 const NEVER = new Promise<never>(() => undefined);
 
-function libraryFor(scenario: SampleScenario): SampleSeries[] {
+function holdsPhrases(title: string, phrases: readonly string[]): boolean {
+  const folded = title.toLocaleLowerCase();
+  return (
+    phrases.length > 0 && phrases.every((phrase) => folded.includes(phrase))
+  );
+}
+
+function shelfFor(
+  scenario: SampleScenario,
+  content: SampleContent,
+): SampleSeries[] {
+  const shelf = content.shelf(scenario.sixthVolume);
+  const found =
+    scenario.search === "harbour"
+      ? withHarbourSearch(shelf, content.searchChapters ?? undefined)
+      : shelf;
+  return scenario.details === "file"
+    ? withFileDetails(found, content.file)
+    : found;
+}
+
+function libraryFor(
+  scenario: SampleScenario,
+  content: SampleContent,
+): SampleSeries[] {
   if (scenario.library === "empty") {
     return [];
   }
-  const shelf = sampleLibrary(scenario.sixthVolume);
+  const shelf = shelfFor(scenario, content);
   if (scenario.library !== "thousands") {
     return shelf;
   }
@@ -354,6 +561,13 @@ function failure(code: IpcErrorCode, message: string): CommandFailure {
   return new CommandFailure({ code, message });
 }
 
+function refuseUpdateCheck(): never {
+  throw failure(
+    "updateCheckUnavailable",
+    "this build doesn't check for updates",
+  );
+}
+
 function offsetFrom(cursor: string | null): number {
   return cursor === null ? 0 : Number(cursor);
 }
@@ -371,8 +585,8 @@ function pageOf<Item>(
   };
 }
 
-function writes({ role }: SampleCreator): boolean {
-  return role === "story" || role === "storyAndArt";
+function writes({ roles }: SampleCreator): boolean {
+  return roles.includes("writer");
 }
 
 function isRead(book: SampleBook): boolean {
@@ -415,7 +629,9 @@ function holdsFormats(
 }
 
 function languageOf(series: SampleSeries): string | null {
-  return SAMPLE_LANGUAGES[series.number % SAMPLE_LANGUAGES.length] ?? null;
+  return series.language !== undefined
+    ? series.language
+    : (SAMPLE_LANGUAGES[series.number % SAMPLE_LANGUAGES.length] ?? null);
 }
 
 function languageNamed(series: SampleSeries): SourcedLanguage | null {
@@ -424,7 +640,7 @@ function languageNamed(series: SampleSeries): SourcedLanguage | null {
 }
 
 function yearOf(series: SampleSeries): number {
-  return SAMPLE_FIRST_YEAR + series.number;
+  return series.year ?? SAMPLE_FIRST_YEAR + series.number;
 }
 
 interface SeriesFacts {
@@ -433,13 +649,15 @@ interface SeriesFacts {
   readonly isAdult: (series: SampleSeries) => boolean;
   readonly hidesAdult: () => boolean;
   readonly isOutOfReach: (series: SampleSeries) => boolean;
+  readonly hasDownloads: (series: SampleSeries) => boolean;
 }
 
 function passes(
   series: SampleSeries,
   filter: LibraryFilter,
-  { isBookmarked, tagsOf, isAdult, hidesAdult, isOutOfReach }: SeriesFacts,
+  facts: SeriesFacts,
 ): boolean {
+  const { isBookmarked, tagsOf, isAdult, hidesAdult, isOutOfReach } = facts;
   return (
     !isOutOfReach(series) &&
     !(hidesAdult() && isAdult(series)) &&
@@ -452,10 +670,12 @@ function passes(
     isOneOf(filter.formats, formatOf(series)) &&
     isOneOf(filter.languages, languageOf(series)) &&
     (filter.tags.length === 0 ||
-      tagsOf(series).some((tag) => filter.tags.includes(tag))) &&
-    admits(filter.adult, isAdult(series)) &&
+      tagsOf(series).some((tag) =>
+        filter.tags.some((chosen) => labelKey(chosen) === labelKey(tag)),
+      )) &&
+    (hidesAdult() || admits(filter.adult, isAdult(series))) &&
     admits(filter.bookmarked, isBookmarked(series)) &&
-    filter.smart.every((smart) => SMART_FILTERS[smart](series))
+    filter.smart.every((smart) => SMART_FILTERS[smart](series, facts))
   );
 }
 
@@ -467,7 +687,6 @@ interface SampleCategory {
 
 const SAMPLE_LANGUAGES = ["ja", "ja", "en", "fr", "ja", "en", "de"] as const;
 const SERIES_WITH_DOWNLOADS = new Set([1, 4, 6, 15]);
-const ADULT_SERIES = new Set([13, 17]);
 
 function pagesLeftIn(series: SampleSeries): number {
   return series.books.reduce((pages, book) => {
@@ -487,12 +706,15 @@ function isQuickRead(series: SampleSeries): boolean {
   );
 }
 
-const SMART_FILTERS: Record<SmartFilter, (series: SampleSeries) => boolean> = {
+const SMART_FILTERS: Record<
+  SmartFilter,
+  (series: SampleSeries, facts: SeriesFacts) => boolean
+> = {
   quickReads: isQuickRead,
   forgotten: (series) => [9, 12, 17].includes(series.number),
   duplicates: (series) => [5, 14].includes(series.number),
-  readyToCleanUp: (series) =>
-    SERIES_WITH_DOWNLOADS.has(series.number) && series.books.every(isRead),
+  readyToCleanUp: (series, { hasDownloads }) =>
+    hasDownloads(series) && series.books.every(isRead),
 };
 const FORMATS: readonly SeriesFormat[] = ["comic", "manga", "book"];
 const COMICS_EVERY = 3;
@@ -539,6 +761,46 @@ const SAMPLE_CATEGORIES: readonly SampleCategory[] = [
     holds: (series) => series.tags.includes("Sea"),
   },
 ];
+
+function chapterVolumesOf(
+  books: readonly Pick<SeriesBook, "kind" | "volume" | "reading">[],
+): ChapterVolume[] {
+  const counted = new Map<number, ChapterVolume>();
+  for (const { kind, volume, reading } of books) {
+    if (kind !== "chapter" || volume === null) {
+      continue;
+    }
+    const before = counted.get(volume) ?? {
+      volume,
+      bookCount: 0,
+      readCount: 0,
+      startedCount: 0,
+    };
+    counted.set(volume, {
+      volume,
+      bookCount: before.bookCount + 1,
+      readCount: before.readCount + Number(reading.state === "read"),
+      startedCount:
+        before.startedCount + Number(reading.state !== "notStarted"),
+    });
+  }
+  return [...counted.values()].toSorted(
+    (earlier, later) => earlier.volume - later.volume,
+  );
+}
+
+function pageCountOf(
+  books: readonly Pick<SeriesBook, "pageCount">[],
+): number | null {
+  let pages = 0;
+  for (const { pageCount } of books) {
+    if (pageCount === null) {
+      return null;
+    }
+    pages += pageCount;
+  }
+  return pages;
+}
 
 function wireReading(reading: SampleReading) {
   return reading.state === "started"
@@ -600,8 +862,16 @@ function coverOf(series: SampleSeries): string {
   return `covers/${String(series.number)}-${String(series.art)}`;
 }
 
-function bookCoverOf(series: SampleSeries, number: number): string {
-  return `covers/${String(series.number)}-${String(series.art)}-${String(number)}`;
+function seriesCoverOf(series: SampleSeries): string | null {
+  return series.books.length === 0 ? null : coverOf(series);
+}
+
+function bookCoverOf(
+  series: SampleSeries,
+  number: number,
+  art: SampleArt = series.art,
+): string {
+  return `covers/${String(series.number)}-${String(art)}-${String(number)}`;
 }
 
 function foundCoverOf(
@@ -611,43 +881,334 @@ function foundCoverOf(
 ): string | null {
   return book.file === "missing"
     ? null
-    : bookCoverOf(series, slotOf(series, index));
+    : bookCoverOf(series, slotOf(series, index), book.art);
 }
 
-/** Answers every command from the sample library, keeping what the reader marks or reads until the page reloads. */
+const NO_DETAIL_EDITS: DetailEdits = {
+  title: null,
+  people: null,
+  tags: null,
+  summary: null,
+  isMarkedAdult: false,
+};
+
+const DETAIL_KEYS = {
+  title: "title",
+  people: "people",
+  tags: "tags",
+  summary: "summary",
+  adultMark: "isMarkedAdult",
+} as const satisfies Record<DetailField, keyof DetailEdits>;
+
+function cleanDetailTags(tags: readonly string[]): string[] {
+  return [...new Set(tags.map(cleanDetailText).filter(Boolean))];
+}
+
+function cleanDetailPeople(people: NonNullable<DetailEdits["people"]>) {
+  const cleaned = new Map<string, Set<CreditRole>>();
+  for (const person of people) {
+    const name = cleanDetailText(person.name);
+    if (name === "") {
+      continue;
+    }
+    const roles = cleaned.get(name) ?? new Set();
+    for (const role of person.roles) {
+      roles.add(role);
+    }
+    cleaned.set(name, roles);
+  }
+  return Array.from(cleaned, ([name, roles]) => ({ name, roles: [...roles] }));
+}
+
+function compareTagSpellings(left: string, right: string): number {
+  const asciiLower = (tag: string) =>
+    tag.replace(/[A-Z]/gu, (letter) => letter.toLowerCase());
+  const one = asciiLower(left);
+  const other = asciiLower(right);
+  if (one !== other) {
+    return one < other ? -1 : 1;
+  }
+  return left < right ? -1 : Number(left !== right);
+}
+
+type DetailSubmission = Parameters<FakeBackend["editSeriesDetailsUndoable"]>[1];
+
+interface DetailEditor {
+  readonly series: string;
+  latest?: {
+    readonly revision: number;
+    readonly contents: string;
+    readonly receipt: number | null;
+  };
+}
+
+const DETAIL_EDITOR_LIMIT = 32;
+const MAX_DETAIL_EDIT_NUMBER = 2 ** 32 - 1;
+
+function detailSubmissionContents({ edits, fields }: DetailSubmission): string {
+  return JSON.stringify([
+    fields,
+    edits.title,
+    edits.people?.map(({ name, roles }) => [name, roles]) ?? null,
+    edits.tags,
+    edits.summary,
+    edits.isMarkedAdult,
+  ]);
+}
+
 export function sampleBackend(
   scenario: SampleScenario,
   events: SampleEvents,
 ): FakeBackend {
-  const library: SampleSeries[] = libraryFor(scenario);
+  const content = contentFor(scenario.content);
+  const library: SampleSeries[] = libraryFor(scenario, content);
+  const missingSeries = content.missingFolderSeries ?? MISSING_FOLDER_SERIES;
+  const linkedFolders: readonly LinkedFolder[] =
+    content.linkedFolders.length > 0
+      ? content.linkedFolders
+      : [
+          {
+            id: LIBRARY_FOLDER_ID,
+            name: content.libraryFolder.name,
+            location: content.libraryFolder.location,
+            series: new Set(),
+          },
+        ];
+  const updates = sampleUpdates(
+    scenario.platform === "android" ? scenario.updates : "none",
+  );
+  const hasOwnFolders = content.linkedFolders.length > 0;
+  const folderOf = (series: SampleSeries): LinkedFolder | undefined =>
+    hasOwnFolders
+      ? linkedFolders.find((folder) => folder.series.has(series.number))
+      : undefined;
   let listing: LibraryListing = {
     ...NEW_LIBRARY_LISTING,
     sort: { by: "dateAdded", direction: "descending" },
   };
-  let view: LibraryView = DEFAULT_LIBRARY_VIEW;
+  let view: LibraryView = defaultLibraryView(scenario.platform);
   let isFullScreen = false;
   let hasFinishedFirstLaunch = scenario.launch === "returning";
-  let homeLocation: string = HOME_FOLDER_LOCATIONS[scenario.platform];
+  const pickedHome = content.pickedHome ?? ANDROID_PICKED_HOME;
+  let homeLocation: string =
+    content.homeLocations[scenario.platform] ??
+    HOME_FOLDER_LOCATIONS[scenario.platform];
   const bookmarks = new Map<string, Set<number>>();
-  const readingBeforeMarked = new Map<string, SampleReading>();
-  const hiddenTypes = new Set<string>();
+  const progress = new SampleReadingProgress();
+  const markVersions = new Map<string, number>();
+  type UndoOutcome = Awaited<ReturnType<FakeBackend["undoLibraryChange"]>>;
+  const undo = new Map<number, () => UndoOutcome>();
+  let undoId = 0;
+
+  function keepUndo(restore: () => UndoOutcome): number {
+    undoId += 1;
+    undo.set(undoId, restore);
+    return undoId;
+  }
+  const hiddenTypes = new Set<string>(
+    scenario.hidden === "types" ? FILE_TYPES_NOT_READ_YET : [],
+  );
+  const scans = new FakeFolderScans((state) => {
+    events.emit("folder-scan-changed", state);
+  });
   const removedBooks = new Map<string, RemovedBook>();
+
+  function troubledFolder() {
+    const { id, name, location } = content.troubledFolders.empty;
+    return { id, kind: "linked" as const, name, location, isAvailable: false };
+  }
+
+  const isCountingFolder = (location: string): boolean =>
+    COUNTING_FOLDERS.has(scenario.folders) &&
+    location === content.troubledFolders.counting.location;
+
+  function countingScan(found: number): Promise<void> {
+    const { counting } = content.troubledFolders;
+    return new Promise<void>((counted) => {
+      void scans.add("untilForgotten", async (report) => {
+        await report({
+          stage: "adding",
+          name: counting.name,
+          location: counting.location,
+        });
+        await report({ stage: "finding", found });
+        counted();
+        return NEVER;
+      });
+    });
+  }
+
+  /** Android imports every folder it is given, one at a time, so a folder being counted is an import rather than a desktop's add. */
+  function importing(found: number): Promise<number> {
+    return scans.startImport(content.troubledFolders.counting, {
+      kind: "running",
+      count: { stage: "finding", found },
+    });
+  }
+
+  function foundEmpty(): ReturnType<FakeFolderScans["rescan"]> {
+    const { empty } = content.troubledFolders;
+    return scans.rescan(empty.id, "untilForgotten", () =>
+      Promise.resolve({
+        id: empty.id,
+        name: empty.name,
+        outcome: { kind: "foundEmpty" },
+      }),
+    );
+  }
+
+  const troubledScans = (() => {
+    if (library.length === 0) {
+      return undefined;
+    }
+    const { counting } = content.troubledFolders;
+    switch (scenario.folders) {
+      case "healthy":
+      case "unreadable":
+        return undefined;
+      case "counting":
+        return countingScan(counting.found);
+      case "counting-further":
+        return countingScan(FURTHER_COUNT);
+      case "importing":
+        return importing(counting.found).then(() =>
+          scans.startImport(content.troubledFolders.waiting, {
+            kind: "queued",
+          }),
+        );
+      case "importing-one":
+        return importing(counting.found);
+      case "importing-further":
+        return importing(FURTHER_COUNT);
+      case "trouble":
+        return foundEmpty().then(() => countingScan(counting.found));
+      case "importing-beside-empty":
+        return foundEmpty().then(() => importing(counting.found));
+    }
+  })();
 
   const categoriesCreated: { readonly id: string; readonly name: string }[] =
     [];
+  const categoriesRenamed = new Map<string, string>();
+  const categoryNameVersions = new Map<string, number>();
+  const categoriesDeleted = new Set<string>();
   const categoryChanges = new Map<
     string,
     { readonly added: Set<number>; readonly removed: Set<number> }
   >();
   const tagChanges = new Map<
     number,
-    { readonly added: Set<string>; readonly removed: Set<string> }
+    {
+      readonly added: Map<string, string>;
+      readonly removed: Set<string>;
+      readonly versions: Map<string, number>;
+    }
   >();
+  const tagNameVersions = new Map<string, number>();
+  const personalTagIds = new Map<string, number>();
+  let lastPersonalTagId = 0;
+  const detailEditors = new Map<number, DetailEditor>();
+  let lastDetailEditorId = 0;
   const detailEdits = new Map<number, DetailEdits>();
+  const detailVersions = new Map<number, Map<keyof DetailEdits, number>>();
+  const fileDetails = (() => {
+    const shown = library.find(({ number }) => number === FILE_SERIES_NUMBER);
+    return scenario.details === "file" && shown !== undefined
+      ? fileDetailsFor(shown, content.file)
+      : undefined;
+  })();
+  if (fileDetails !== undefined) {
+    detailEdits.set(fileDetails.series, fileDetails.edits);
+  }
+
+  function writeDetails(
+    series: number,
+    wanted: DetailEdits,
+    keys: Iterable<keyof DetailEdits>,
+  ) {
+    const kept = detailEdits.get(series) ?? NO_DETAIL_EDITS;
+    const wasAdult = isAdultNumbered(series);
+    const versions =
+      detailVersions.get(series) ?? new Map<keyof DetailEdits, number>();
+    let next = kept;
+    const changed = new Map<keyof DetailEdits, number>();
+    for (const key of new Set(keys)) {
+      if (JSON.stringify(wanted[key]) === JSON.stringify(kept[key])) {
+        continue;
+      }
+      next = { ...next, [key]: wanted[key] };
+      const version = (versions.get(key) ?? 0) + 1;
+      versions.set(key, version);
+      changed.set(key, version);
+    }
+    if (changed.size > 0) {
+      detailEdits.set(series, next);
+      detailVersions.set(series, versions);
+    }
+    if (wasAdult !== isAdultNumbered(series)) {
+      events.emit("folder-count-visibility-changed", null);
+    }
+    return changed;
+  }
+
+  function cleanedDetails(edits: DetailEdits): DetailEdits {
+    return {
+      ...edits,
+      title:
+        (edits.title === null ? null : cleanDetailText(edits.title)) || null,
+      people: edits.people === null ? null : cleanDetailPeople(edits.people),
+      tags: edits.tags === null ? null : cleanDetailTags(edits.tags),
+    };
+  }
+
   const titleOf = (series: SampleSeries): string =>
     detailEdits.get(series.number)?.title ?? series.title;
   const peopleOf = (series: SampleSeries): readonly SampleCreator[] =>
     detailEdits.get(series.number)?.people ?? series.creators;
+
+  const sampleStandIns = new SampleStandIns();
+
+  function folderNamesShown(): string[] {
+    const missing =
+      scenario.missing === "none" ? [] : [MISSING_FOLDERS[scenario.missing]];
+    const { empty, counting, waiting } = content.troubledFolders;
+    const named = [
+      { name: "Omnileaf", location: homeLocation },
+      content.libraryFolder,
+      ...linkedFolders,
+      ...missing,
+      empty,
+      counting,
+      waiting,
+    ];
+    return [
+      ...named.flatMap(({ name, location }) => [name, ...placeParts(location)]),
+      ...library.map((series) => series.title),
+    ];
+  }
+
+  /** Numbers every name the sample holds as the engine numbers a library's, forgetting those it no longer holds. */
+  function numberTheLibrary(): void {
+    const held = [
+      ["series", library.map((series) => sampleSeriesId(series.number))],
+      [
+        "person",
+        library.flatMap((series) => peopleOf(series).map(({ name }) => name)),
+      ],
+      ["tag", library.flatMap(tagsOf)],
+      ["category", everyCategory().map(({ id }) => id)],
+    ] as const satisfies readonly (readonly [StandInKind, string[]])[];
+    for (const [kind, names] of held) {
+      sampleStandIns.keepOnly(kind, names);
+      sampleStandIns.number(kind, names);
+    }
+    sampleStandIns.number("folder", folderNamesShown());
+  }
+
+  function numberOf(kind: StandInKind, name: string): number | undefined {
+    numberTheLibrary();
+    return sampleStandIns.numbersOf(kind, [name])[0]?.number;
+  }
 
   function categoryChangesOf(category: string) {
     const changes = categoryChanges.get(category) ?? {
@@ -660,40 +1221,208 @@ export function sampleBackend(
 
   function tagChangesOf(series: number) {
     const changes = tagChanges.get(series) ?? {
-      added: new Set<string>(),
+      added: new Map<string, string>(),
       removed: new Set<string>(),
+      versions: new Map<string, number>(),
     };
     tagChanges.set(series, changes);
     return changes;
   }
 
-  const tagsOf = (series: SampleSeries): readonly string[] => {
-    const changes = tagChanges.get(series.number);
-    const fromDetails = detailEdits.get(series.number)?.tags ?? series.tags;
+  function metadataTagsOf(series: SampleSeries): readonly string[] {
+    return detailEdits.get(series.number)?.tags ?? series.tags;
+  }
+
+  function metadataTagVersion(series: SampleSeries): string {
+    return JSON.stringify([
+      series.number,
+      detailVersions.get(series.number)?.get("tags") ?? 0,
+      metadataTagsOf(series),
+    ]);
+  }
+
+  function tagsChangedSince(
+    series: SampleSeries,
+    sources: LabelTagSources,
+    removed: ReadonlySet<string>,
+  ): boolean {
+    return (
+      sources.metadata !== metadataTagVersion(series) ||
+      [...removed].some((name) => {
+        const observation = personalTagObservation(series.number, name);
+        return (
+          observation !== undefined &&
+          sources.personal[observation[0]] !== observation[1]
+        );
+      })
+    );
+  }
+
+  function personalTagObservation(
+    series: number,
+    name: string,
+  ): [string, string] | undefined {
+    const changes = tagChanges.get(series);
+    const id = personalTagIds.get(name);
+    const tag = changes?.added.get(name);
+    if (id === undefined || tag === undefined) {
+      return undefined;
+    }
     return [
-      ...fromDetails.filter((tag) => changes?.removed.has(tag) !== true),
-      ...[...(changes?.added ?? [])].filter(
-        (tag) => !fromDetails.includes(tag),
-      ),
+      String(id),
+      JSON.stringify([series, id, tag, changes?.versions.get(name)]),
     ];
-  };
+  }
+
+  function visibleMetadataTagsOf(series: SampleSeries): readonly string[] {
+    const removed = tagChanges.get(series.number)?.removed;
+    return metadataTagsOf(series).filter(
+      (tag) => removed?.has(labelKey(tag)) !== true,
+    );
+  }
+
+  function tagsOf(series: SampleSeries): readonly string[] {
+    const changes = tagChanges.get(series.number);
+    const tags = new Map<string, string>();
+    for (const tag of visibleMetadataTagsOf(series)) {
+      const name = labelKey(tag);
+      if (!tags.has(name)) {
+        tags.set(name, tag);
+      }
+    }
+    for (const [name, tag] of changes?.added ?? []) {
+      tags.set(name, tag);
+    }
+    return [...tags.values()];
+  }
+
+  function setPersonalTag(
+    series: number,
+    tag: string,
+    isHeld: boolean,
+  ): number {
+    const name = labelKey(tag);
+    const { added, versions } = tagChangesOf(series);
+    const version = (versions.get(name) ?? 0) + 1;
+    versions.set(name, version);
+    if (isHeld) {
+      if (!personalTagIds.has(name)) {
+        lastPersonalTagId += 1;
+        personalTagIds.set(name, lastPersonalTagId);
+      }
+      added.set(name, tag);
+    } else {
+      added.delete(name);
+    }
+    return version;
+  }
+
+  function setManagedTag(series: number, tag: string, isHeld: boolean): number {
+    const { removed } = tagChangesOf(series);
+    const name = labelKey(tag);
+    if (isHeld) {
+      removed.delete(name);
+    } else {
+      removed.add(name);
+    }
+    return setPersonalTag(series, tag, isHeld);
+  }
+
+  function holdersOf(tag: string): SampleSeries[] {
+    return library.filter((series) => tagsOf(series).includes(tag));
+  }
+
+  function changeTagName(tag: string): number {
+    const version = (tagNameVersions.get(tag) ?? 0) + 1;
+    tagNameVersions.set(tag, version);
+    return version;
+  }
+
+  function moveTag(from: string, to: string): void {
+    changeTagName(from);
+    if (holdersOf(to).length === 0) {
+      changeTagName(to);
+    }
+    const source = labelKey(from);
+    const target = labelKey(to);
+    if (source !== target) {
+      const identity = personalTagIds.get(source);
+      personalTagIds.delete(source);
+      if (identity !== undefined && !personalTagIds.has(target)) {
+        personalTagIds.set(target, identity);
+      }
+    }
+    for (const series of holdersOf(from)) {
+      setManagedTag(series.number, from, false);
+      if (!tagsOf(series).includes(to)) {
+        setManagedTag(series.number, to, true);
+      }
+    }
+    events.emit("library-changed", null);
+  }
 
   function everyCategory(): { readonly id: string; readonly name: string }[] {
     return [
-      ...SAMPLE_CATEGORIES.map(({ id, name }) => ({ id, name })),
+      ...SAMPLE_CATEGORIES.filter(
+        ({ id }) => content.categories.size === 0 || content.categories.has(id),
+      ).map(({ id, name }) => ({ id, name })),
       ...categoriesCreated,
-    ];
+    ]
+      .filter(({ id }) => !categoriesDeleted.has(id))
+      .map(({ id, name }) => ({ id, name: categoriesRenamed.get(id) ?? name }));
+  }
+
+  function changeCategoryName(category: string): void {
+    categoryNameVersions.set(
+      category,
+      (categoryNameVersions.get(category) ?? 0) + 1,
+    );
+  }
+
+  function renameCategory(
+    category: string,
+    to: string,
+  ): Awaited<ReturnType<FakeBackend["renameLibraryCategory"]>> {
+    const kept = everyCategory();
+    const others = kept
+      .filter(({ id }) => id !== category)
+      .map(({ name }) => name);
+    const problem = categoryNameProblem(to, others);
+    if (problem === "empty") {
+      return { kind: "nameEmpty" };
+    }
+    if (!kept.some(({ id }) => id === category)) {
+      return { kind: "gone" };
+    }
+    switch (problem) {
+      case "taken":
+        return { kind: "nameTaken" };
+      case undefined:
+        categoriesRenamed.set(category, to.trim());
+        changeCategoryName(category);
+        events.emit("library-changed", null);
+        return { kind: "renamed" };
+    }
+  }
+
+  function inNoCategory(): (series: SampleSeries) => boolean {
+    const holders = everyCategory().map(({ id }) => categoryHolds(id));
+    return (series) => !holders.some((holds) => holds(series));
   }
 
   function categoryHolds(category: string): (series: SampleSeries) => boolean {
     const rule = SAMPLE_CATEGORIES.find(({ id }) => id === category)?.holds;
+    const members = content.categories.get(category);
     return (series) => {
       const changes = categoryChanges.get(category);
       if (changes?.removed.has(series.number) === true) {
         return false;
       }
       return (
-        changes?.added.has(series.number) === true || rule?.(series) === true
+        changes?.added.has(series.number) === true ||
+        (members === undefined
+          ? rule?.(series) === true
+          : members.has(series.number))
       );
     };
   }
@@ -702,43 +1431,105 @@ export function sampleBackend(
     series.books.some(
       (_, index) => (bookmarks.get(bookIdIn(series, index))?.size ?? 0) > 0,
     );
-  let adultContent: AdultContent = NEW_ADULT_CONTENT;
+  let adultContent: AdultContent = {
+    ...NEW_ADULT_CONTENT,
+    treatment: content.adultTreatment,
+  };
   let libraryTabs: Parameters<FakeBackend["setLibraryTabs"]>[0] = [
-    ...NEW_LIBRARY_TABS,
+    ...(content.libraryTabs ?? NEW_LIBRARY_TABS),
   ];
+  const isAdultNumbered = (series: number): boolean =>
+    (adultContent.countsAgeRatings && content.adultSeries.has(series)) ||
+    detailEdits.get(series)?.isMarkedAdult === true;
   const isAdult = (series: SampleSeries): boolean =>
-    (adultContent.countsAgeRatings && ADULT_SERIES.has(series.number)) ||
-    detailEdits.get(series.number)?.isMarkedAdult === true;
+    isAdultNumbered(series.number);
   let screenshotMode = false;
+  /** Only Android takes a report's screenshot, and the sample only when asked to hand over its stand-in. */
+  const capturesStandIn =
+    scenario.capture === "stand-in" && scenario.platform === "android";
+  const keptScreenshots: string[] = [];
+  let appLock: AppLock = NEW_APP_LOCK;
   const hidesAdult = (): boolean =>
     screenshotMode || adultContent.treatment === "hide";
-  const isHiddenByScreenshotMode = (series: SampleSeries): boolean =>
-    screenshotMode && isAdult(series);
+  const isHiddenAdult = (series: SampleSeries): boolean =>
+    hidesAdult() && isAdult(series);
   const shownLibrary = (): SampleSeries[] =>
-    library.filter((series) => !isHiddenByScreenshotMode(series));
+    library.filter((series) => !isHiddenAdult(series));
+  const countUnlessHidingAdult = (count: number): number | null =>
+    hidesAdult() ? null : count;
   const storage = {
     cachedPagesBytes: SAMPLE_STORAGE.cachedPagesBytes,
     coversBytes: SAMPLE_STORAGE.coversBytes,
   };
+  let automaticBackups = DEFAULT_AUTOMATIC_BACKUPS;
   const missingFolder = {
     isFound: scenario.missing === "none",
-    isShownAnyway: false,
+    isShownAnyway: scenario.shownMissing === "anyway",
   };
+  const emptiedFolder = { isShownAnyway: false };
+  const isEmptied = (series: SampleSeries): boolean =>
+    FOLDERS_FOUND_EMPTY.has(scenario.folders) &&
+    EMPTIED_FOLDER_SERIES.has(series.number);
   const isOutOfReach = (series: SampleSeries): boolean =>
-    !missingFolder.isFound &&
-    !missingFolder.isShownAnyway &&
-    MISSING_FOLDER_SERIES.has(series.number);
+    (!missingFolder.isFound &&
+      !missingFolder.isShownAnyway &&
+      missingSeries.has(series.number)) ||
+    (isEmptied(series) && !emptiedFolder.isShownAnyway);
   const isConnected = (series: SampleSeries): boolean =>
-    missingFolder.isFound || !MISSING_FOLDER_SERIES.has(series.number);
+    (missingFolder.isFound || !missingSeries.has(series.number)) &&
+    !isEmptied(series);
+  const isBookAway = (series: SampleSeries, book: SampleBook): boolean =>
+    book.inMissingFolder === true &&
+    !missingFolder.isFound &&
+    scenario.missing !== "none" &&
+    isConnected(series);
+  const booksAway = (series: SampleSeries): number =>
+    booksOf(series).filter((book) => isBookAway(series, book)).length;
+  const connectionOf = (series: SampleSeries): SeriesConnection => {
+    if (isConnected(series) || booksOf(series).length === 0) {
+      const away = booksAway(series);
+      return away === 0
+        ? { kind: "connected" }
+        : { kind: "partlyConnected", booksNotConnected: away };
+    }
+    return { kind: "notConnected" };
+  };
+  const wireFileState = (
+    series: SampleSeries,
+    book: SampleBook,
+  ): BookFileState => {
+    if (!isConnected(series) || isBookAway(series, book)) {
+      return { kind: "notConnected" };
+    }
+    return book.file === "missing" ? { kind: "missing" } : { kind: "present" };
+  };
   const hasBooksToFind = (series: SampleSeries): boolean =>
     !isOutOfReach(series) && booksOf(series).length > 0;
+  const downloaded = content.downloadedSeries ?? SERIES_WITH_DOWNLOADS;
+  const hasDownloads = (series: SampleSeries): boolean =>
+    downloaded.has(series.number);
   const facts: SeriesFacts = {
     isBookmarked,
     tagsOf,
     isAdult,
     hidesAdult,
     isOutOfReach,
+    hasDownloads,
   };
+  const fieldsMatching = (
+    series: SampleSeries,
+    text: string,
+  ): SeriesMatch[] | null =>
+    matchedFields(
+      {
+        title: titleOf(series),
+        tags: tagsOf(series),
+        people: peopleOf(series),
+      },
+      text,
+    );
+  const namesMatching = (series: SampleSeries, text: string): boolean =>
+    fieldsMatching(series, text) !== null;
   const passesTextSearch = (
     series: SampleSeries,
     filter: LibraryFilter,
@@ -757,8 +1548,44 @@ export function sampleBackend(
     };
   }
 
-  function hiddenSeries(): number {
-    return library.filter(isOutOfReach).length;
+  function missingFolderEntry(kind: Exclude<MissingKind, "none">) {
+    return {
+      folder: missingFolderOf(kind),
+      problem: MISSING_FOLDERS[kind].problem,
+      hiddenSeries: countUnlessHidingAdult(missingSeries.size),
+      isShownAnyway: missingFolder.isShownAnyway,
+    };
+  }
+
+  function emptiedFolderEntry() {
+    return {
+      folder: troubledFolder(),
+      problem: { kind: "looksEmpty" } as const,
+      hiddenSeries: countUnlessHidingAdult(EMPTIED_FOLDER_SERIES.size),
+      isShownAnyway: emptiedFolder.isShownAnyway,
+    };
+  }
+
+  function missingFolderHolding(
+    series: SampleSeries | undefined,
+    book?: SampleBook,
+  ) {
+    if (series !== undefined && isEmptied(series)) {
+      return emptiedFolderEntry();
+    }
+    if (scenario.missing === "none" || series === undefined) {
+      return null;
+    }
+    const { kind } = connectionOf(series);
+    const holds =
+      book === undefined
+        ? kind !== "connected"
+        : kind === "notConnected" || isBookAway(series, book);
+    return holds ? missingFolderEntry(scenario.missing) : null;
+  }
+
+  function hiddenSeries(): number | null {
+    return countUnlessHidingAdult(library.filter(isOutOfReach).length);
   }
 
   const addedAt = (series: SampleSeries): number =>
@@ -805,15 +1632,38 @@ export function sampleBackend(
       : bookIdIn(series, index);
   }
 
+  /** The book the series continues from, by the engine's rule, where it was left on a page. */
+  function readingPlaceOf(series: SampleSeries) {
+    const isOpenUnread = (book: SampleBook) => isStarted(book) && !isRead(book);
+    const isLeftOpen = series.books.some(isOpenUnread);
+    const index = series.books.findIndex((book) =>
+      isLeftOpen ? isOpenUnread(book) : !isRead(book),
+    );
+    const book = series.books[index];
+    if (book?.reading.state !== "started") {
+      return null;
+    }
+    return {
+      book: bookIdIn(series, index),
+      position: index + 1,
+      title: book.title,
+      ...kindAndNumbersOf(book),
+      page: book.reading.page,
+    };
+  }
+
   function wireSeries(series: SampleSeries) {
     return {
       id: sampleSeriesId(series.number),
+      localNumber: series.number,
       title: titleOf(series),
       bookCount: series.books.length,
+      volumeCount: volumeCountOf(series.books.map(bookNumberingOf)),
+      chapterCount: chapterCountOf(series.books.map(bookNumberingOf)),
       unreadCount: unreadCountOf(series),
-      cover: coverOf(series),
+      cover: seriesCoverOf(series),
       language: languageOf(series),
-      hasDownloads: SERIES_WITH_DOWNLOADS.has(series.number),
+      hasDownloads: hasDownloads(series),
       isConnected: isConnected(series),
       continuesFrom: continuesFrom(series),
       isAdult: isAdult(series),
@@ -842,7 +1692,18 @@ export function sampleBackend(
     );
   }
 
+  function holdsInFolder(folder: string, series: SampleSeries): boolean {
+    return hasOwnFolders
+      ? folderOf(series)?.id === folder
+      : folder === LIBRARY_FOLDER_ID;
+  }
+
   function seriesInGroup(group: string): SampleSeries[] {
+    if (hasOwnFolders) {
+      return shownLibrary().filter(
+        (series) => !isOutOfReach(series) && holdsInFolder(group, series),
+      );
+    }
     const isInWriterGroup = (series: SampleSeries): boolean =>
       WRITER_GROUP_SERIES.has(series.number);
     return shownLibrary().filter(
@@ -865,10 +1726,12 @@ export function sampleBackend(
     );
   }
 
+  function locateSeries(id: string): SampleSeries | undefined {
+    return library.find((series) => sampleSeriesId(series.number) === id);
+  }
+
   function seriesWith(id: string): SampleSeries {
-    const found = library.find(
-      (series) => sampleSeriesId(series.number) === id,
-    );
+    const found = locateSeries(id);
     if (found === undefined) {
       throw failure("seriesNotFound", "that series isn't in the library");
     }
@@ -906,6 +1769,7 @@ export function sampleBackend(
           id,
           title: book.title,
           series: sampleSeriesId(series.number),
+          seriesNumber: series.number,
           seriesTitle: titleOf(series),
           isInLibrary: true,
         };
@@ -934,12 +1798,64 @@ export function sampleBackend(
     }));
   }
 
+  function sampleBookOf(id: string): SampleBook {
+    const { series, index } = bookWith(id);
+    const book = series.books[index];
+    if (book === undefined) {
+      throw failure("bookNotFound", "that book isn't in the library");
+    }
+    return book;
+  }
+
+  function keepReading(id: string, reading: SampleReading | undefined): void {
+    if (reading === undefined) {
+      return;
+    }
+    if (reading.state === "read" || readingOf(id)?.state === "read") {
+      markVersion(id);
+    }
+    setReading(id, reading);
+    events.emit("reading-saved", {
+      book: id,
+      series: sampleSeriesId(bookWith(id).series.number),
+    });
+  }
+
   function setReading(id: string, reading: SampleReading): void {
     const { series, index } = bookWith(id);
     const books = series.books.map((book, at) =>
       at === index ? { ...book, reading } : book,
     );
     library[library.indexOf(series)] = { ...series, books };
+  }
+
+  function readingOf(id: string): SampleReading | undefined {
+    const { series, index } = bookWith(id);
+    return series.books[index]?.reading;
+  }
+
+  function markVersion(id: string): void {
+    const version = (markVersions.get(id) ?? 0) + 1;
+    markVersions.set(id, version);
+  }
+
+  function markBookRead(id: string): void {
+    const before = readingOf(id);
+    if (before !== undefined) {
+      markVersion(id);
+      setReading(id, progress.markedRead(id, before));
+    }
+  }
+
+  function markBookUnread(id: string): void {
+    if (readingOf(id) === undefined) {
+      return;
+    }
+    markVersion(id);
+    if (readingOf(id)?.state !== "read") {
+      return;
+    }
+    setReading(id, progress.markedUnread(id) ?? { state: "notStarted" });
   }
 
   function booksOfTarget(target: RemovalTarget): BookOfSeries[] {
@@ -1008,6 +1924,9 @@ export function sampleBackend(
       });
     }
     removedBooks.clear();
+    if (restored.length > 0) {
+      events.emit("folder-count-visibility-changed", null);
+    }
     return { series: restoredSeries, books: restored.length };
   }
 
@@ -1016,6 +1935,7 @@ export function sampleBackend(
     if (book === undefined) {
       throw failure("bookNotFound", "that book isn't in the library");
     }
+    const kept = bookmarks.get(bookIdIn(series, index));
     return {
       id: bookIdIn(series, index),
       position: index + 1,
@@ -1024,22 +1944,33 @@ export function sampleBackend(
       addedAtMs: addedAt(series) - (series.books.length - index) * DAY_MS,
       reading: wireReading(book.reading),
       pageCount: book.pageCount,
-      isBookmarked: book.isBookmarked,
+      isBookmarked: kept === undefined ? book.isBookmarked : kept.size > 0,
+      isFirstPageBookmarked: kept?.has(0) ?? book.isBookmarked,
       isNew: book.isNew,
-      isFileMissing: book.file === "missing",
-      ...numberingOf(book.title),
+      file: wireFileState(series, book),
+      ...bookNumberingOf(book),
     };
   }
 
   function chapterHit(series: SampleSeries, book: SampleBook, index: number) {
     return {
       series: sampleSeriesId(series.number),
+      seriesNumber: series.number,
       seriesTitle: titleOf(series),
       book: bookIdIn(series, index),
       position: index + 1,
       title: book.title,
       matchedIn: "fileName" as const,
+      volume: bookNumberingOf(book).volume,
+      file: wireFileState(series, book),
+      cover: coverOf(series),
+      isAdult: isAdult(series),
     };
+  }
+
+  function kindAndNumbersOf(book: SampleBook) {
+    const { kind, numbers } = bookNumberingOf(book);
+    return { kind, numbers };
   }
 
   function neighbour(series: SampleSeries, index: number) {
@@ -1051,6 +1982,7 @@ export function sampleBackend(
           title: book.title,
           cover: foundCoverOf(series, book, index),
           reading: wireReading(book.reading),
+          ...kindAndNumbersOf(book),
           pageCount: book.pageCount,
         };
   }
@@ -1064,33 +1996,46 @@ export function sampleBackend(
     return index === -1 ? null : wireBook(series, index);
   }
 
+  function historyEntryOf(
+    series: SampleSeries,
+    index: number,
+    seriesTitle: string,
+    readTo: ReadTo,
+  ) {
+    const book = series.books[index];
+    return book === undefined
+      ? []
+      : [
+          {
+            book: bookIdIn(series, index),
+            bookTitle: book.title,
+            series: sampleSeriesId(series.number),
+            seriesNumber: series.number,
+            seriesTitle,
+            position: index + 1,
+            cover: bookCoverOf(series, slotOf(series, index), book.art),
+            startedAtMs: addedAt(series),
+            utcOffsetMinutes: 0,
+            readSeconds: SESSION_SECONDS,
+            readTo,
+            reading: wireReading(book.reading),
+            day: {
+              day: Math.floor(addedAt(series) / DAY_MS),
+              readSeconds: SESSION_SECONDS,
+            },
+          },
+        ];
+  }
+
   function historyEntries() {
     return shownLibrary().flatMap((series) =>
       series.books.flatMap((book, index) =>
         book.reading.state === "started"
-          ? [
-              {
-                book: bookIdIn(series, index),
-                bookTitle: book.title,
-                series: sampleSeriesId(series.number),
-                seriesTitle: titleOf(series),
-                position: index + 1,
-                cover: bookCoverOf(series, slotOf(series, index)),
-                startedAtMs: addedAt(series),
-                utcOffsetMinutes: 0,
-                readSeconds: SESSION_SECONDS,
-                readTo: {
-                  state: "page" as const,
-                  page: book.reading.page,
-                  pageCount: book.pageCount,
-                },
-                reading: wireReading(book.reading),
-                day: {
-                  day: Math.floor(addedAt(series) / DAY_MS),
-                  readSeconds: SESSION_SECONDS,
-                },
-              },
-            ]
+          ? historyEntryOf(series, index, titleOf(series), {
+              state: "page",
+              page: book.reading.page,
+              pageCount: book.pageCount,
+            })
           : [],
       ),
     );
@@ -1108,43 +2053,50 @@ export function sampleBackend(
 
   function lastFinished(series: SampleSeries) {
     const index = series.books.findLastIndex((book) => isRead(book));
-    const book = series.books[index];
-    if (book === undefined) {
+    return historyEntryOf(series, index, series.title, { state: "end" });
+  }
+
+  function designedHistory({ series: number, book, isFinished }: HistoryPlace) {
+    const series = shownLibrary().find((one) => one.number === number);
+    const reading = series?.books[book]?.reading;
+    if (series === undefined) {
       return [];
     }
-    return [
-      {
-        book: bookIdIn(series, index),
-        bookTitle: book.title,
-        series: sampleSeriesId(series.number),
-        seriesTitle: series.title,
-        position: index + 1,
-        cover: bookCoverOf(series, slotOf(series, index)),
-        startedAtMs: addedAt(series),
-        utcOffsetMinutes: 0,
-        readSeconds: SESSION_SECONDS,
-        readTo: { state: "end" as const },
-        reading: wireReading(book.reading),
-        day: {
-          day: Math.floor(addedAt(series) / DAY_MS),
-          readSeconds: SESSION_SECONDS,
-        },
-      },
-    ];
+    return historyEntryOf(
+      series,
+      book,
+      titleOf(series),
+      isFinished || reading?.state !== "started"
+        ? { state: "end" }
+        : {
+            state: "page",
+            page: reading.page,
+            pageCount: series.books[book]?.pageCount ?? 0,
+          },
+    );
   }
 
   function booksRead(matching: string) {
     const now = Date.now();
     const typed = matching.trim().toLocaleLowerCase();
     const started = new Set(historyEntries().map(({ series }) => series));
-    return [
-      ...historyEntries(),
-      ...shownLibrary()
-        .filter((series) => !started.has(sampleSeriesId(series.number)))
-        .flatMap(lastFinished),
-    ]
-      .map((entry, rank) => {
-        const startedAtMs = now - hoursAgoRead(rank) * HOUR_MS;
+    const read =
+      content.history === null
+        ? [
+            ...historyEntries(),
+            ...shownLibrary()
+              .filter((series) => !started.has(sampleSeriesId(series.number)))
+              .flatMap(lastFinished),
+          ].map((entry) => ({ entry, at: undefined as HistoryPlace["at"] }))
+        : content.history.flatMap((place) =>
+            designedHistory(place).map((entry) => ({ entry, at: place.at })),
+          );
+    return read
+      .map(({ entry, at }, rank) => {
+        const startedAtMs =
+          at === undefined
+            ? now - hoursAgoRead(rank) * HOUR_MS
+            : Math.min(now, placedAt(now, at));
         const utcOffsetMinutes = -new Date(startedAtMs).getTimezoneOffset();
         return {
           ...entry,
@@ -1172,9 +2124,13 @@ export function sampleBackend(
     if (scenario.library === "loading") {
       await NEVER;
     }
-    if (scenario.library === "failed") {
-      throw failure("internal", "the library couldn't be read");
-    }
+    await libraryCounted();
+  }
+
+  function libraryCounted(): Promise<void> {
+    return scenario.library === "failed"
+      ? Promise.reject(failure("internal", "the library couldn't be read"))
+      : Promise.resolve();
   }
 
   function booksOf(series: SampleSeries): readonly SampleBook[] {
@@ -1190,22 +2146,25 @@ export function sampleBackend(
     }
   }
 
-  return {
+  const backend: FakeBackend = {
     appInfo: () => ({
-      version: "0.1.0",
+      version: updates.version,
       platform: scenario.platform,
       sourceCode: "repo.example.org/omnileaf",
-      isDevelopmentBuild: true,
+      isDevelopmentBuild: scenario.build === "development",
       windowBackdrop: scenario.backdrop,
+      checksForUpdates: updates.checks,
     }),
+    whatsNew: updates.whatsNew,
+    whatsNewNotice: updates.whatsNewNotice,
     libraryProblem: () => null,
     homeArrival: () => null,
-    addLibraryFolder: () => {
+    addLibraryFolder: (kept) => {
       const restored = restoreRemovedBooks();
       const skipped =
         scenario.skipped === "types"
           ? {
-              name: LIBRARY_FOLDER_NAME,
+              name: content.libraryFolder.name,
               series: 0,
               books: 0,
               unreadableBooks: 0,
@@ -1215,17 +2174,21 @@ export function sampleBackend(
             }
           : null;
       if (restored.books === 0) {
-        return skipped;
+        return skipped === null
+          ? null
+          : scans.add(kept, () => Promise.resolve(skipped));
       }
       events.emit("library-changed", null);
-      return {
-        name: LIBRARY_FOLDER_NAME,
-        unreadableBooks: 0,
-        unsupportedBooks: 0,
-        unreadableFolders: 0,
-        ...skipped,
-        ...restored,
-      };
+      return scans.add(kept, () =>
+        Promise.resolve({
+          name: content.libraryFolder.name,
+          unreadableBooks: 0,
+          unsupportedBooks: 0,
+          unreadableFolders: 0,
+          ...skipped,
+          ...restored,
+        }),
+      );
     },
     linkLibraryFolder: () => {
       throw failure(
@@ -1240,12 +2203,69 @@ export function sampleBackend(
       );
     },
     matchSystemBars: () => null,
+    matchAndroidAppearance: () => null,
+    rememberedTheme: () => null,
     followBackHistory: () => null,
     watchBackSwipes: () => null,
     allowBackSwipe: () => null,
-    watchSystemContrast: () => null,
+    watchSystemContrast: (onChange) => {
+      const reported = SYSTEM_CONTRASTS[scenario.systemContrast];
+      if (scenario.platform === "android" && reported !== undefined) {
+        void onChange.send(reported);
+      }
+      return null;
+    },
     systemAppLanguage: () => ({ offered: false, tag: null }),
-    wallpaperColours: () => null,
+    savedRoute: () => null,
+    openingPageShown: () => null,
+    watchSystemBoldText: () => null,
+    watchSystemReducedMotion: () => null,
+    watchSystemFontScale: () => null,
+    systemClock: () => SYSTEM_CLOCKS[scenario.clock],
+    appLock: () => {
+      if (scenario.platform !== "android") {
+        throw failure("appLockUnavailable", "the app lock isn't offered here");
+      }
+      return appLock;
+    },
+    turnAppLockOn: () => {
+      appLock = { ...appLock, isOn: true };
+      return "turnedOn";
+    },
+    rememberAppLockWords: () => null,
+    turnAppLockOff: () => {
+      appLock = { ...appLock, isOn: false };
+      return null;
+    },
+    chooseLockAfter: (lockAfter) => {
+      appLock = { ...appLock, lockAfter };
+      return null;
+    },
+    updateStatus: updates.checks ? updates.status : refuseUpdateCheck,
+    checkForUpdates: updates.checks ? updates.checked : refuseUpdateCheck,
+    checkForUpdatesIfDue: updates.checks
+      ? () => ({ outcome: null, status: updates.status() })
+      : refuseUpdateCheck,
+    setAutomaticUpdateCheck: updates.checks
+      ? updates.setAutomatic
+      : refuseUpdateCheck,
+    snoozeUpdate: updates.checks
+      ? () => updates.settle("snoozed")
+      : refuseUpdateCheck,
+    skipUpdate: updates.checks
+      ? () => updates.settle("skipped")
+      : refuseUpdateCheck,
+    openReleasePage: updates.checks ? () => null : refuseUpdateCheck,
+    updateNotices: updates.checks ? updates.notices : refuseUpdateCheck,
+    turnUpdateNoticesOn: updates.checks
+      ? updates.turnNoticesOn
+      : refuseUpdateCheck,
+    turnUpdateNoticesOff: updates.checks
+      ? updates.turnNoticesOff
+      : refuseUpdateCheck,
+    rememberUpdateNoticeWords: updates.checks ? () => null : refuseUpdateCheck,
+    wallpaperColours: () =>
+      scenario.wallpaper === "swatch" ? SAMPLE_WALLPAPER : null,
     accentColours: () => null,
     captureVolumeKeys: () => null,
     releaseVolumeKeys: () => null,
@@ -1261,19 +2281,38 @@ export function sampleBackend(
         ...(library.length === 0
           ? []
           : [
-              {
-                id: LIBRARY_FOLDER_ID,
-                kind: "linked" as const,
-                name: LIBRARY_FOLDER_NAME,
-                location: LIBRARY_FOLDER_LOCATION,
-                isAvailable: true,
-              },
+              ...linkedFolders
+                .filter(({ location }) => !isCountingFolder(location))
+                .map(({ id, name, location }) => ({
+                  id,
+                  kind: "linked" as const,
+                  name,
+                  location,
+                  isAvailable: true,
+                })),
               ...(scenario.missing === "none"
                 ? []
                 : [missingFolderOf(scenario.missing)]),
+              ...(LISTS_THE_EMPTY_FOLDER.has(scenario.folders)
+                ? [troubledFolder()]
+                : []),
             ]),
       ],
       next: null,
+    }),
+    automaticBackups: () =>
+      sampleBackupStatus(scenario.backups, automaticBackups, hidesAdult()),
+    changeAutomaticBackups: (settings) => {
+      automaticBackups = settings;
+      return sampleBackupStatus(scenario.backups, settings, hidesAdult());
+    },
+    ...sampleBackupCommands({
+      state: scenario.backups,
+      restore: scenario.restore,
+      undo: scenario.undo,
+      backUpNow: scenario.backUpNow,
+      copy: scenario.copy,
+      hidesAdult,
     }),
     checkStorage: () => {
       const freeBytes =
@@ -1302,24 +2341,35 @@ export function sampleBackend(
       storage.coversBytes = 0;
       return null;
     },
-    missingLibraryFolders: () =>
-      scenario.missing === "none" || missingFolder.isFound
+    missingLibraryFolders: () => [
+      ...(scenario.missing === "none" || missingFolder.isFound
         ? []
-        : [
-            {
-              folder: missingFolderOf(scenario.missing),
-              problem: MISSING_FOLDERS[scenario.missing].problem,
-              hiddenSeries: MISSING_FOLDER_SERIES.size,
-              isShownAnyway: missingFolder.isShownAnyway,
-            },
-          ],
+        : [missingFolderEntry(scenario.missing)]),
+      ...(FOLDERS_FOUND_EMPTY.has(scenario.folders) &&
+      troubledScans !== undefined
+        ? [emptiedFolderEntry()]
+        : []),
+    ],
+    seriesMissingFolder: (id) => missingFolderHolding(locateSeries(id)),
+    bookMissingFolder: (id) => {
+      const located = locateBook(id);
+      return missingFolderHolding(
+        located?.series,
+        located?.series.books[located.index],
+      );
+    },
     libraryHiddenSeriesCount: hiddenSeries,
-    showMissingLibraryFolder: (_id, isShown) => {
-      missingFolder.isShownAnyway = isShown;
+    showMissingLibraryFolder: (id, isShown) => {
+      if (id === content.troubledFolders.empty.id) {
+        emptiedFolder.isShownAnyway = isShown;
+      } else {
+        missingFolder.isShownAnyway = isShown;
+      }
       events.emit("library-changed", null);
       return null;
     },
     showSeriesInFolder: () => null,
+    showLibraryFolderInFileManager: () => null,
     showBookInFolder: () => null,
     signInToLibraryFolder: () => {
       if (scenario.signIn === "signedIn") {
@@ -1329,6 +2379,13 @@ export function sampleBackend(
       return scenario.signIn;
     },
     relocateLibraryFolder: (id) => {
+      if (id === content.troubledFolders.empty.id) {
+        return {
+          id,
+          name: content.troubledFolders.empty.name,
+          outcome: { kind: "foundEmpty" },
+        };
+      }
       const name =
         scenario.missing === "none"
           ? ""
@@ -1363,20 +2420,21 @@ export function sampleBackend(
       return { series: page.items.map(wireSeries), next: page.next };
     },
     librarySeriesCount: async (filter) => {
-      await libraryReady();
+      await libraryCounted();
       return library.filter((series) => passes(series, filter, facts)).length;
     },
     libraryCategories: async () => {
-      await libraryReady();
+      await libraryCounted();
       return library.length === 0 ? [] : everyCategory();
     },
     seriesLabels: async (series) => {
       await libraryReady();
-      const chosen = series.map(seriesWith);
+      const chosen = [...new Set(series)].map(seriesWith);
+      const single = chosen.length === 1 ? chosen[0] : undefined;
       const holding = (holds: (one: SampleSeries) => boolean) =>
         chosen.filter(holds).length;
       const libraryTags = [...new Set(shownLibrary().flatMap(tagsOf))];
-      const tags = libraryTags
+      const tags = (single === undefined ? libraryTags : tagsOf(single))
         .map((tag) => ({
           tag,
           holding: holding((one) => tagsOf(one).includes(tag)),
@@ -1389,6 +2447,23 @@ export function sampleBackend(
           holding: holding(categoryHolds(category.id)),
         })),
         tags,
+        tagSources:
+          single === undefined
+            ? null
+            : {
+                metadata: metadataTagVersion(single),
+                personal: Object.fromEntries(
+                  [
+                    ...(tagChanges.get(single.number)?.added.keys() ?? []),
+                  ].flatMap((name) => {
+                    const observation = personalTagObservation(
+                      single.number,
+                      name,
+                    );
+                    return observation === undefined ? [] : [observation];
+                  }),
+                ),
+              },
         suggestedTags: libraryTags
           .filter((tag) => !tags.some((held) => held.tag === tag))
           .slice(0, SUGGESTED_TAGS),
@@ -1402,10 +2477,12 @@ export function sampleBackend(
       await seriesReady();
       const series = seriesWith(id);
       const edits = detailEdits.get(series.number);
+      const fromFile =
+        fileDetails?.series === series.number ? fileDetails : undefined;
       return {
         title: {
-          fromFile: series.title,
-          source: "folderName",
+          fromFile: fromFile?.title ?? series.title,
+          source: fromFile === undefined ? "folderName" : "files",
           edited: edits?.title ?? null,
         },
         people: {
@@ -1414,24 +2491,147 @@ export function sampleBackend(
         },
         tags: { fromFile: [...series.tags], edited: edits?.tags ?? null },
         summary: {
-          fromFile: series.summary ?? null,
+          fromFile: fromFile?.summary ?? series.summary ?? null,
           edited: edits?.summary ?? null,
         },
         year: { fromFile: yearOf(series), source: "files" },
         language: languageNamed(series),
         isMarkedAdult: edits?.isMarkedAdult ?? false,
-        isRatedAdult: ADULT_SERIES.has(series.number),
+        isRatedAdult: content.adultSeries.has(series.number),
       };
     },
     editSeriesDetails: async (id, edits) => {
       await seriesReady();
-      detailEdits.set(seriesWith(id).number, edits);
+      writeDetails(
+        seriesWith(id).number,
+        cleanedDetails(edits),
+        Object.values(DETAIL_KEYS),
+      );
       events.emit("library-changed", null);
       return null;
     },
+    beginDetailEdit: (id) => {
+      if (lastDetailEditorId >= MAX_DETAIL_EDIT_NUMBER) {
+        throw failure(
+          "detailSubmissionUnavailable",
+          "that details submission is no longer available",
+        );
+      }
+      const oldest = detailEditors.keys().next().value;
+      if (detailEditors.size >= DETAIL_EDITOR_LIMIT && oldest !== undefined) {
+        detailEditors.delete(oldest);
+      }
+      lastDetailEditorId += 1;
+      detailEditors.set(lastDetailEditorId, { series: id });
+      return lastDetailEditorId;
+    },
+    editSeriesDetailsUndoable: async (id, submission: DetailSubmission) => {
+      await seriesReady();
+      const { editor, revision, edits, fields } = submission;
+      const session = detailEditors.get(editor);
+      const latest = session?.latest;
+      const contents = detailSubmissionContents(submission);
+      if (
+        session?.series !== id ||
+        !Number.isInteger(revision) ||
+        revision < 1 ||
+        revision > MAX_DETAIL_EDIT_NUMBER ||
+        (latest !== undefined &&
+          (revision < latest.revision ||
+            (revision === latest.revision && contents !== latest.contents)))
+      ) {
+        throw failure(
+          "detailSubmissionUnavailable",
+          "that details submission is no longer available",
+        );
+      }
+      if (latest !== undefined && revision === latest.revision) {
+        return latest.receipt;
+      }
+      const series = seriesWith(id);
+      if (booksOf(series).length === 0) {
+        throw failure("seriesNotFound", "that series isn't in the library");
+      }
+      const before = detailEdits.get(series.number) ?? NO_DETAIL_EDITS;
+      const changed = writeDetails(
+        series.number,
+        cleanedDetails(edits),
+        fields.map((field) => DETAIL_KEYS[field]),
+      );
+      if (changed.size === 0) {
+        session.latest = { revision, contents, receipt: null };
+        return null;
+      }
+      const receipt = keepUndo(() => {
+        const present = locateSeries(id);
+        const versions = detailVersions.get(series.number);
+        if (
+          present === undefined ||
+          booksOf(present).length === 0 ||
+          [...changed].some(([key, version]) => versions?.get(key) !== version)
+        ) {
+          return "unavailable";
+        }
+        writeDetails(series.number, before, changed.keys());
+        events.emit("library-changed", null);
+        return "restored";
+      });
+      session.latest = { revision, contents, receipt };
+      events.emit("library-changed", null);
+      return receipt;
+    },
     labelSeries: async (series, changes) => {
       await libraryReady();
-      const numbers = series.map((id) => seriesWith(id).number);
+      const selected = [...new Set(series)];
+      const sources = changes.tagSources;
+      if (sources != null && selected.length !== 1) {
+        throw failure("internal", "tag sources need one series");
+      }
+      const chosen = selected.map(seriesWith);
+      const numbers = chosen.map(({ number }) => number);
+      const [single] = chosen;
+      const removed = new Set(
+        changes.tagsRemoved.map(labelKey).filter(Boolean),
+      );
+      if (
+        single !== undefined &&
+        sources != null &&
+        removed.size > 0 &&
+        tagsChangedSince(single, sources, removed)
+      ) {
+        throw failure(
+          "tagsChanged",
+          "the series' tags changed since they were read",
+        );
+      }
+      if (single !== undefined && sources != null) {
+        const tags = metadataTagsOf(single);
+        const retained = tags.filter((tag) => !removed.has(labelKey(tag)));
+        if (retained.length !== tags.length) {
+          const cleaned = cleanDetailTags(retained);
+          if (cleaned.length < new Set(retained).size) {
+            throw failure(
+              "internal",
+              "the remaining file tags cannot be distinguished",
+            );
+          }
+          writeDetails(
+            single.number,
+            {
+              ...(detailEdits.get(single.number) ?? NO_DETAIL_EDITS),
+              tags: cleaned,
+            },
+            ["tags"],
+          );
+        }
+      }
+      for (const category of changes.categoriesRemoved) {
+        const { added, removed } = categoryChangesOf(category);
+        for (const number of numbers) {
+          removed.add(number);
+          added.delete(number);
+        }
+      }
       const created = changes.categoriesCreated.map((name) => {
         const category = {
           id: `created-${String(categoriesCreated.length)}`,
@@ -1447,24 +2647,65 @@ export function sampleBackend(
           removed.delete(number);
         }
       }
-      for (const category of changes.categoriesRemoved) {
-        const { added, removed } = categoryChangesOf(category);
-        for (const number of numbers) {
-          removed.add(number);
-          added.delete(number);
+      const addedTags = changes.tagsAdded
+        .map((tag) => tag.trim())
+        .filter(Boolean);
+      const personalNames = new Map<string, string>();
+      if (addedTags.length > 0) {
+        for (const { added } of tagChanges.values()) {
+          for (const [name, tag] of added) {
+            personalNames.set(name, tag);
+          }
         }
       }
       for (const number of numbers) {
-        const { added, removed } = tagChangesOf(number);
-        for (const tag of changes.tagsAdded) {
-          added.add(tag);
-          removed.delete(tag);
-        }
-        for (const tag of changes.tagsRemoved) {
-          removed.add(tag);
-          added.delete(tag);
+        for (const name of removed) {
+          if (personalTagObservation(number, name) !== undefined) {
+            setPersonalTag(number, name, false);
+          }
         }
       }
+      for (const tag of addedTags) {
+        const name = labelKey(tag);
+        const display = personalNames.get(name) ?? tag;
+        personalNames.set(name, display);
+        for (const number of numbers) {
+          setPersonalTag(number, display, true);
+        }
+      }
+      events.emit("library-changed", null);
+      return null;
+    },
+    renameLibraryCategory: async (category, to) => {
+      await libraryReady();
+      return renameCategory(category, to);
+    },
+    renameLibraryCategoryUndoable: async (category, to) => {
+      await libraryReady();
+      const before = everyCategory().find(({ id }) => id === category);
+      if (before === undefined) {
+        return { kind: "gone" };
+      }
+      const renamed = renameCategory(category, to);
+      const version = categoryNameVersions.get(category);
+      return renamed.kind === "renamed"
+        ? {
+            kind: "renamed",
+            undo: keepUndo(() => {
+              if (categoryNameVersions.get(category) !== version) {
+                return "unavailable";
+              }
+              const restored = renameCategory(category, before.name);
+              return restored.kind === "renamed" ? "restored" : "nameTaken";
+            }),
+          }
+        : renamed;
+    },
+    removeLibraryCategory: async (category) => {
+      await libraryReady();
+      changeCategoryName(category);
+      categoriesDeleted.add(category);
+      categoryChanges.delete(category);
       events.emit("library-changed", null);
       return null;
     },
@@ -1485,29 +2726,107 @@ export function sampleBackend(
     },
     renameLibraryTag: async (tag, to) => {
       await libraryReady();
-      for (const series of library.filter((one) => tagsOf(one).includes(tag))) {
-        const { added, removed } = tagChangesOf(series.number);
-        removed.add(tag);
-        added.delete(tag);
-        added.add(to);
-        removed.delete(to);
-      }
-      events.emit("library-changed", null);
+      moveTag(tag, to);
       return null;
+    },
+    renameLibraryTagUndoable: async (tag, to) => {
+      await libraryReady();
+      const carrying = holdersOf(tag);
+      if (carrying.length === 0 || tag === to) {
+        return null;
+      }
+      if (labelKey(tag) === labelKey(to) || holdersOf(to).length === 0) {
+        moveTag(tag, to);
+        const renamed = tagNameVersions.get(to);
+        return keepUndo(() => {
+          if (tagNameVersions.get(to) !== renamed) {
+            return "unavailable";
+          }
+          if (holdersOf(tag).length > 0) {
+            return "nameTaken";
+          }
+          moveTag(to, tag);
+          return "restored";
+        });
+      }
+
+      changeTagName(tag);
+      const targetVersion = tagNameVersions.get(to);
+      const sourceName = labelKey(tag);
+      const sourceIdentity = personalTagIds.get(sourceName);
+      const merged = carrying.map((series) => ({
+        number: series.number,
+        original: setManagedTag(series.number, tag, false),
+        added: tagsOf(series).includes(to)
+          ? undefined
+          : setManagedTag(series.number, to, true),
+      }));
+      personalTagIds.delete(sourceName);
+      events.emit("library-changed", null);
+      return keepUndo(() => {
+        if (
+          tagNameVersions.get(to) !== targetVersion ||
+          merged.some(({ number, original, added }) => {
+            const { versions } = tagChangesOf(number);
+            return (
+              versions.get(labelKey(tag)) !== original ||
+              (added !== undefined && versions.get(labelKey(to)) !== added)
+            );
+          })
+        ) {
+          return "unavailable";
+        }
+        if (holdersOf(tag).length > 0) {
+          return "nameTaken";
+        }
+        changeTagName(tag);
+        if (sourceIdentity !== undefined) {
+          personalTagIds.set(sourceName, sourceIdentity);
+        }
+        for (const { number, added } of merged) {
+          setManagedTag(number, tag, true);
+          if (added !== undefined) {
+            setManagedTag(number, to, false);
+          }
+        }
+        events.emit("library-changed", null);
+        return "restored";
+      });
     },
     removeLibraryTag: async (tag) => {
       await libraryReady();
-      const carrying = library.filter((one) => tagsOf(one).includes(tag));
+      const carrying = holdersOf(tag);
+      changeTagName(tag);
       for (const series of carrying) {
-        const { added, removed } = tagChangesOf(series.number);
-        removed.add(tag);
-        added.delete(tag);
+        setManagedTag(series.number, tag, false);
       }
+      personalTagIds.delete(labelKey(tag));
       events.emit("library-changed", null);
       return carrying.map((series) => sampleSeriesId(series.number));
     },
     libraryFilterChoices: async () => {
       await libraryReady();
+      const spellings = new Map<string, Set<string>>();
+      for (const series of shownLibrary()) {
+        const personal = tagChanges.get(series.number)?.added.values() ?? [];
+        for (const tag of [...visibleMetadataTagsOf(series), ...personal]) {
+          const name = labelKey(tag);
+          const group = spellings.get(name) ?? new Set<string>();
+          group.add(tag);
+          spellings.set(name, group);
+        }
+      }
+      const tags: string[] = [];
+      const aliases = new Map<string, string>();
+      for (const group of spellings.values()) {
+        const [preferred, ...others] = [...group].toSorted(compareTagSpellings);
+        if (preferred !== undefined) {
+          tags.push(preferred);
+          for (const alias of others) {
+            aliases.set(alias, preferred);
+          }
+        }
+      }
       return {
         formats: FORMATS.filter((format) =>
           shownLibrary().some((series) => formatOf(series) === format),
@@ -1519,12 +2838,13 @@ export function sampleBackend(
               .flatMap((series) => languageOf(series) ?? []),
           ),
         ],
-        tags: [...new Set(shownLibrary().flatMap(tagsOf))],
-        ratesAdult: !screenshotMode && library.length > 0,
+        tags,
+        ...(aliases.size > 0
+          ? { tagAliases: Object.fromEntries(aliases) }
+          : {}),
+        ratesAdult: !hidesAdult() && library.length > 0,
         keepsBookmarks: library.length > 0,
-        smart: library.some((series) =>
-          SERIES_WITH_DOWNLOADS.has(series.number),
-        )
+        smart: library.some(hasDownloads)
           ? ["quickReads", "forgotten", "duplicates", "readyToCleanUp"]
           : library.length > 0
             ? ["quickReads", "forgotten", "duplicates"]
@@ -1540,35 +2860,67 @@ export function sampleBackend(
       return { series: page.items.map(wireSeries), next: page.next };
     },
     categorySeriesCount: async (category, filter) => {
-      await libraryReady();
+      await libraryCounted();
       const holds = categoryHolds(category);
       return library.filter(
         (series) => passes(series, filter, facts) && holds(series),
       ).length;
     },
+    categorylessSeries: async (after, chosen) => {
+      await libraryReady();
+      const page = pageOf(sorted(chosen).filter(inNoCategory()), after);
+      return { series: page.items.map(wireSeries), next: page.next };
+    },
+    categorylessSeriesCount: async (filter) => {
+      await libraryCounted();
+      const isInNone = inNoCategory();
+      return library.filter(
+        (series) => passes(series, filter, facts) && isInNone(series),
+      ).length;
+    },
     folderSeries: async (folder, after, chosen) => {
       await libraryReady();
       const page = pageOf(
-        folder === LIBRARY_FOLDER_ID ? sorted(chosen) : [],
+        sorted(chosen).filter((series) => holdsInFolder(folder, series)),
         after,
       );
       return { series: page.items.map(wireSeries), next: page.next };
     },
     folderSeriesCount: async (folder, filter) => {
-      await libraryReady();
-      return folder === LIBRARY_FOLDER_ID
-        ? library.filter((series) => passes(series, filter, facts)).length
-        : 0;
+      await libraryCounted();
+      const declared = linkedFolders.find(
+        ({ id }) => id === folder,
+      )?.seriesCount;
+      return (
+        declared ??
+        library.filter(
+          (series) =>
+            holdsInFolder(folder, series) && passes(series, filter, facts),
+        ).length
+      );
     },
     folderGroups: async (after) => {
       await libraryReady();
-      const groups = FOLDER_GROUPS.map(({ id, path }) => ({
-        id,
-        folder: LIBRARY_FOLDER_ID,
-        folderName: LIBRARY_FOLDER_NAME,
-        path: [...path],
-        seriesCount: seriesInGroup(id).length,
-      })).filter(({ seriesCount }) => seriesCount > 0);
+      const groups = (
+        hasOwnFolders
+          ? linkedFolders.map(({ id, name }) => ({
+              id,
+              folder: id,
+              folderName: name,
+              path: [],
+            }))
+          : FOLDER_GROUPS.map(({ id, path }) => ({
+              id,
+              folder: LIBRARY_FOLDER_ID,
+              folderName: content.libraryFolder.name,
+              path: [...path],
+            }))
+      )
+        .map((group) => ({
+          ...group,
+          seriesCount: seriesInGroup(group.id).length,
+        }))
+        .filter(({ seriesCount }) => seriesCount > 0);
       const page = pageOf(groups, after);
       return { groups: page.items, next: page.next };
     },
@@ -1582,7 +2934,7 @@ export function sampleBackend(
       return { series: page.items.map(wireSeries), next: page.next };
     },
     folderGroupSeriesCount: async (group, filter) => {
-      await libraryReady();
+      await libraryCounted();
       return seriesInGroup(group).filter((series) =>
         passes(series, filter, facts),
       ).length;
@@ -1608,13 +2960,13 @@ export function sampleBackend(
       return { series: page.items.map(wireSeries), next: page.next };
     },
     writerSeriesCount: async (writer, filter) => {
-      await libraryReady();
+      await libraryCounted();
       return seriesWrittenBy(writer).filter((series) =>
         passes(series, filter, facts),
       ).length;
     },
     writerSeriesCounts: async (writers, filter) => {
-      await libraryReady();
+      await libraryCounted();
       return writers.map(
         (writer) =>
           seriesWrittenBy(writer).filter((series) =>
@@ -1623,11 +2975,13 @@ export function sampleBackend(
       );
     },
     folderSeriesCounts: async (folders, filter) => {
-      await libraryReady();
-      return folders.map((folder) =>
-        folder === LIBRARY_FOLDER_ID
-          ? library.filter((series) => passes(series, filter, facts)).length
-          : 0,
+      await libraryCounted();
+      return folders.map(
+        (folder) =>
+          library.filter(
+            (series) =>
+              holdsInFolder(folder, series) && passes(series, filter, facts),
+          ).length,
       );
     },
     writerlessSeries: async (after, chosen) => {
@@ -1640,12 +2994,12 @@ export function sampleBackend(
       return { series: page.items.map(wireSeries), next: page.next };
     },
     writerlessSeriesCount: async (filter) => {
-      await libraryReady();
+      await libraryCounted();
       return seriesNamingNoWriter().filter((series) =>
         passes(series, filter, facts),
       ).length;
     },
-    librarySearch: async (after, search) => {
+    librarySearch: async (after, search, detail) => {
       await libraryReady();
       const text = search.text.trim().toLocaleLowerCase();
       const found = sorted({
@@ -1654,36 +3008,71 @@ export function sampleBackend(
       }).filter(
         (series) =>
           holdsFormats(search.filter.formats, series) &&
-          titleOf(series).toLocaleLowerCase().includes(text),
+          namesMatching(series, text),
       );
       const page = pageOf(found, after);
-      return { series: page.items.map(wireSeries), next: page.next };
+      return {
+        series: page.items.map((series) => ({
+          series: wireSeries(series),
+          matched:
+            detail === "reasons" ? (fieldsMatching(series, text) ?? []) : [],
+          place: detail === "reasons" ? readingPlaceOf(series) : null,
+        })),
+        next: page.next,
+      };
     },
-    librarySpellingSuggestion: async (text) => {
+    librarySpellingSuggestion: async (search, listedTitles) => {
       await libraryReady();
-      const typed = text.trim().toLocaleLowerCase().split(/\s+/u).join(" ");
+      const typed = search.text
+        .trim()
+        .toLocaleLowerCase()
+        .split(/\s+/u)
+        .join(" ");
       if (isTooShortToSuggest(typed)) {
         return null;
       }
       const listed = shownLibrary().filter(hasBooksToFind);
-      const chaptersShown = listed.filter(
-        (series) => !(hidesAdult() && isAdult(series)),
+      const filtered = listed.filter((series) =>
+        passesTextSearch(series, search.filter),
       );
-      return (
-        closestTitle(
-          typed,
-          listed.map((series) => ({ title: titleOf(series), chapterOf: null })),
-        ) ??
-        closestTitle(
-          typed,
-          chaptersShown.flatMap((series) =>
-            booksOf(series).map((book) => ({
-              title: book.title,
-              chapterOf: screenshotMode ? null : titleOf(series),
-            })),
-          ),
+      const holdsChapter = (series: SampleSeries, words: string) =>
+        booksOf(series).some((book) =>
+          holdsPhrases(book.title, phrasesOf(words) ?? []),
+        );
+      if (
+        listed.some(
+          (series) =>
+            namesMatching(series, typed) || holdsChapter(series, typed),
         )
+      ) {
+        return null;
+      }
+      const seriesWords = closestTitle(
+        typed,
+        listed.map((series) => ({ title: titleOf(series), chapterOf: null })),
       );
+      if (
+        seriesWords !== null &&
+        filtered.some((series) => namesMatching(series, seriesWords.text))
+      ) {
+        return seriesWords;
+      }
+      if (listedTitles === "series") {
+        return null;
+      }
+      const chapterWords = closestTitle(
+        typed,
+        listed.flatMap((series) =>
+          booksOf(series).map((book) => ({
+            title: book.title,
+            chapterOf: screenshotMode ? null : titleOf(series),
+          })),
+        ),
+      );
+      return chapterWords !== null &&
+        filtered.some((series) => holdsChapter(series, chapterWords.text))
+        ? chapterWords
+        : null;
     },
     librarySearchChapters: async (search, after) => {
       await libraryReady();
@@ -1695,9 +3084,7 @@ export function sampleBackend(
         .filter((series) => passesTextSearch(series, search.filter))
         .flatMap((series) =>
           booksOf(series).flatMap((book, index) =>
-            phrases.every((phrase) =>
-              book.title.toLocaleLowerCase().includes(phrase),
-            )
+            holdsPhrases(book.title, phrases)
               ? [chapterHit(series, book, index)]
               : [],
           ),
@@ -1711,45 +3098,69 @@ export function sampleBackend(
       return library.filter(
         (series) =>
           passesTextSearch(series, search.filter) &&
-          titleOf(series).toLocaleLowerCase().includes(text),
+          namesMatching(series, text),
       ).length;
     },
     seriesOverview: async (id) => {
       await seriesReady();
       const series = seriesWith(id);
-      const numberings = booksOf(series).map((book) => numberingOf(book.title));
+      const edits = detailEdits.get(series.number);
+      const readNumberings = booksOf(series).map((book) => ({
+        numbering: bookNumberingOf(book),
+        isRead: isRead(book),
+      }));
+      const numberings = readNumberings.map(({ numbering }) => numbering);
+      const numbering = numberingSummary(numberings);
       return {
         id,
+        localNumber: series.number,
         title: titleOf(series),
         year: yearOf(series),
-        sections: sectionsOf(numberings),
+        detailSources: {
+          title: edits?.title == null ? "folderName" : "edited",
+          year: "files",
+          creators:
+            edits?.people == null
+              ? series.creators.length === 0
+                ? null
+                : "files"
+              : "edited",
+          volumes: numbering.volumes.ranges.length === 0 ? null : "fileName",
+          chapters:
+            numbering.looseChapters.ranges.length === 0 ? null : "fileName",
+          format: "files",
+        },
+        sections: sectionsOf(readNumberings),
+        volumesRead: volumesReadOf(readNumberings),
         missingVolumes: missingVolumes(numberings),
+        numbering,
         lastVolume: lastVolume(numberings),
         bookCount: booksOf(series).length,
         readCount: booksOf(series).filter(isRead).length,
         bookmarkCount: booksOf(series).filter((book) => book.isBookmarked)
           .length,
-        cover: coverOf(series),
-        folder: LIBRARY_FOLDER_NAME,
+        connection: connectionOf(series),
+        cover: seriesCoverOf(series),
+        folder: folderOf(series)?.name ?? content.libraryFolder.name,
+        folderPath: [series.title],
         upNext: booksOf(series).length === 0 ? null : upNextOf(series),
         format: series.format,
         creators: peopleOf(series).map((creator) => ({
           ...creator,
           seriesCount: seriesBy(creator.name).length,
         })),
-        summary:
-          detailEdits.get(series.number)?.summary ?? series.summary ?? null,
+        summary: edits?.summary ?? series.summary ?? null,
         tags: [...tagsOf(series)],
         secondsLeft: secondsLeftIn(series),
         related: series.related
           .filter(
-            ({ number }) =>
-              !isHiddenByScreenshotMode(seriesWith(sampleSeriesId(number))),
+            ({ number }) => !isHiddenAdult(seriesWith(sampleSeriesId(number))),
           )
           .map(({ number, reason }) => {
             const other = seriesWith(sampleSeriesId(number));
             return {
               id: sampleSeriesId(number),
+              localNumber: number,
               title: titleOf(other),
               cover: coverOf(other),
               bookCount: other.books.length,
@@ -1793,15 +3204,28 @@ export function sampleBackend(
         bookCount: chapters.length,
         readCount: chapters.filter((book) => book.reading.state === "read")
           .length,
+        pageCount: pageCountOf(chapters),
+        upNext:
+          chapters.find((book) => book.reading.state === "started") ??
+          chapters.find((book) => book.reading.state !== "read") ??
+          null,
       };
+    },
+    seriesChapterVolumes: async (id) => {
+      await seriesReady();
+      const series = seriesWith(id);
+      return chapterVolumesOf(
+        booksOf(series).map((_, index) => wireBook(series, index)),
+      );
     },
     creatorSeries: (creator) =>
       seriesBy(creator).map((series) => ({
         id: sampleSeriesId(series.number),
+        localNumber: series.number,
         title: titleOf(series),
         cover: coverOf(series),
-        role:
-          peopleOf(series).find(({ name }) => name === creator)?.role ?? null,
+        roles:
+          peopleOf(series).find(({ name }) => name === creator)?.roles ?? [],
       })),
     fileToOpen: () => null,
     queueDocumentToOpen: () => {
@@ -1839,15 +3263,61 @@ export function sampleBackend(
           : { kind: "copied", files: 1 },
     markBooks: (books, mark) => {
       for (const id of books) {
-        setReading(
-          id,
-          mark === "read"
-            ? { state: "read" }
-            : (readingBeforeMarked.get(id) ?? { state: "notStarted" }),
-        );
-        readingBeforeMarked.delete(id);
+        if (mark === "read") {
+          markBookRead(id);
+        } else {
+          markBookUnread(id);
+        }
       }
       events.emit("library-changed", null);
+      return null;
+    },
+    markBooksUndoable: async (books, mark) => {
+      const before = [...new Set(books)].flatMap((id) => {
+        const reading = readingOf(id);
+        return reading === undefined ||
+          (reading.state === "read") === (mark === "read")
+          ? []
+          : [{ id, reading }];
+      });
+      if (before.length === 0) {
+        return null;
+      }
+      await backend.markBooks(
+        before.map(({ id }) => id),
+        mark,
+      );
+      const changed = before.map(({ id, reading }) => ({
+        id,
+        reading,
+        version: markVersions.get(id),
+      }));
+      return keepUndo(() => {
+        if (
+          changed.some(({ id, version }) => markVersions.get(id) !== version)
+        ) {
+          return "unavailable";
+        }
+        for (const { id, reading } of changed) {
+          if (reading.state === "read") {
+            markBookRead(id);
+          } else {
+            markBookUnread(id);
+          }
+        }
+        events.emit("library-changed", null);
+        return "restored";
+      });
+    },
+    undoLibraryChange: (id) => {
+      const restored = undo.get(id)?.() ?? "unavailable";
+      if (restored === "restored") {
+        undo.set(id, () => "restored");
+      }
+      return restored;
+    },
+    dismissLibraryUndo: (id) => {
+      undo.delete(id);
       return null;
     },
     markSeriesRead: (series) => {
@@ -1858,8 +3328,7 @@ export function sampleBackend(
             return [];
           }
           const bookId = bookIdIn(chosen, index);
-          readingBeforeMarked.set(bookId, book.reading);
-          setReading(bookId, { state: "read" });
+          markBookRead(bookId);
           return [bookId];
         });
       });
@@ -1871,9 +3340,17 @@ export function sampleBackend(
       isFullScreen = change === "toggle" ? !isFullScreen : false;
       return isFullScreen;
     },
+    readyBook: () => null,
+    dropReadyBook: () => undefined,
     openBook: (id) => {
       const { series, index } = bookWith(id);
       const book = series.books[index];
+      if (
+        !isConnected(series) ||
+        (book !== undefined && isBookAway(series, book))
+      ) {
+        throw failure("bookNotConnected", "the book's folder isn't there");
+      }
       if (book === undefined || book.file === "missing") {
         throw failure("bookUnreadable", "the book's file is missing");
       }
@@ -1883,7 +3360,12 @@ export function sampleBackend(
           "the book's file is of a type this version can't read yet",
         );
       }
+      if (scenario.reader === "open-fails") {
+        throw failure("bookUnreadable", "the book's file couldn't be read");
+      }
       const slot = slotOf(series, index);
+      const startPage =
+        book.reading.state === "started" ? book.reading.page - 1 : 0;
       const isDamaged = book.file === "damaged";
       const readablePages = isDamaged
         ? book.pageCount - DAMAGED_PAGES_LOST
@@ -1892,19 +3374,29 @@ export function sampleBackend(
         id,
         title: book.title,
         series: sampleSeriesId(series.number),
+        seriesNumber: series.number,
         seriesTitle: titleOf(series),
         pages: Array.from({ length: readablePages }, (_, page) => {
-          const path = `${series.isStrip ? "strips" : "pages"}/${String(series.number)}-${String(series.art)}-${String(slot)}-${String(page + 1)}`;
+          const kind = series.isStrip ? "strips" : "pages";
+          const named = `${String(series.number)}-${String(series.art)}-${String(slot)}-${String(page + 1)}`;
+          const fault = page === startPage ? scenario.reader : "fine";
+          const path =
+            fault === "page-held"
+              ? `${kind}/${HELD_PAGE_PREFIX}${named}`
+              : fault === "page-fails"
+                ? `${kind}/${FAILING_PAGE_PREFIX}${named}`
+                : `${kind}/${named}`;
           return {
             path,
-            thumbnail: `thumbnails/${path}`,
+            thumbnail: `thumbnails/${kind}/${named}`,
             size: series.isStrip
               ? { width: STRIP_WIDTH, height: STRIP_HEIGHT }
               : { width: PAGE_WIDTH, height: PAGE_HEIGHT },
           };
         }),
-        startPage: book.reading.state === "started" ? book.reading.page - 1 : 0,
+        startPage,
         reading: wireReading(book.reading),
+        ...kindAndNumbersOf(book),
         position: index + 1,
         previous: neighbour(series, index - 1),
         next: neighbour(series, index + 1),
@@ -1954,31 +3446,32 @@ export function sampleBackend(
       bookmarks.set(id, kept);
       return null;
     },
-    clearBookmarks: (ids) => {
-      let cleared = 0;
-      for (const id of ids) {
-        cleared += bookmarks.get(id)?.size ?? 0;
+    clearBookmarks: (ids) =>
+      [...new Set(ids)].flatMap((id) => {
+        const pages = [...(bookmarks.get(id) ?? [])].toSorted(
+          (one, other) => one - other,
+        );
         bookmarks.delete(id);
-      }
-      return cleared;
-    },
+        return pages.length === 0 ? [] : [{ book: id, pages }];
+      }),
     croppedPagePaths: (paths) => paths,
-    readingRestored: () => null,
-    pageShown: (id, page) => {
-      const { series, index } = bookWith(id);
-      const book = series.books[index];
-      const isLastPage = book !== undefined && page >= book.pageCount;
-      setReading(
-        id,
-        isLastPage ? { state: "read" } : { state: "started", page },
-      );
-      events.emit("reading-saved", {
-        book: id,
-        series: sampleSeriesId(series.number),
-      });
+    readingRestored: (id, page, _utcOffset, arrival) => {
+      const book = sampleBookOf(id);
+      keepReading(id, progress.restored(id, page, arrival, book));
       return null;
     },
-    closeBook: () => null,
+    pageShown: (id, page) => {
+      keepReading(id, progress.shown(id, page, sampleBookOf(id).pageCount));
+      return null;
+    },
+    turnedPastEnd: (id) => {
+      keepReading(id, progress.turnedPastEnd(id, sampleBookOf(id).pageCount));
+      return null;
+    },
+    closeBook: (id) => {
+      progress.closed(id);
+      return null;
+    },
     readingHistory: async (after, of) => {
       await libraryReady();
       const page = pageOf(
@@ -2023,7 +3516,7 @@ export function sampleBackend(
       if (
         book === undefined ||
         book.reading.state === "notStarted" ||
-        isHiddenByScreenshotMode(series)
+        isHiddenAdult(series)
       ) {
         return null;
       }
@@ -2036,7 +3529,7 @@ export function sampleBackend(
       };
     },
     bookSessions: (id) =>
-      isHiddenByScreenshotMode(bookWith(id).series)
+      isHiddenAdult(bookWith(id).series)
         ? null
         : {
             sessions: 1,
@@ -2058,7 +3551,14 @@ export function sampleBackend(
     },
     libraryAdultContent: () => adultContent,
     setLibraryAdultContent: (chosen) => {
+      const changed =
+        chosen.treatment !== adultContent.treatment ||
+        chosen.countsAgeRatings !== adultContent.countsAgeRatings;
       adultContent = chosen;
+      events.emit("folder-count-visibility-changed", null);
+      if (changed) {
+        events.emit("library-changed", null);
+      }
       return null;
     },
     libraryView: () => view,
@@ -2067,6 +3567,7 @@ export function sampleBackend(
       return null;
     },
     removeLibraryFolder: () => null,
+    cancelLibraryFolderImport: (scan) => scans.cancelImport(scan),
     previewRemoval: (targets) => {
       const books = distinctBooksOf(targets).size;
       return {
@@ -2113,6 +3614,7 @@ export function sampleBackend(
       }
       if (doomed.size > 0) {
         events.emit("library-changed", null);
+        events.emit("folder-count-visibility-changed", null);
       }
       return {
         removedSeries: heldSeries.size,
@@ -2120,23 +3622,62 @@ export function sampleBackend(
         files,
       };
     },
-    libraryFolderBookCount: () => bookCount(library),
-    rescanLibraryFolder: () => ({
-      id: LIBRARY_FOLDER_ID,
-      name: LIBRARY_FOLDER_NAME,
-      outcome: {
-        kind: "rescanned",
-        added: 0,
-        updated: 0,
-        moved: 0,
-        removed: 0,
-        unreadableBooks: 0,
-        unsupportedBooks: scenario.skipped === "types" ? SKIPPED_FILES : 0,
-        unreadableFolders: 0,
-      },
-      ...(scenario.skipped === "types" ? { skippedTypes: skippedTypes() } : {}),
-    }),
+    libraryFolderBookCount: (id) =>
+      linkedFolders.find((folder) => folder.id === id)?.books ??
+      bookCount(library),
+    libraryFolderVisibleBookCount: (id) =>
+      linkedFolders.find((folder) => folder.id === id)?.books ??
+      bookCount(
+        library.filter((series) => {
+          const folder = isEmptied(series)
+            ? content.troubledFolders.empty.id
+            : scenario.missing !== "none" && missingSeries.has(series.number)
+              ? MISSING_FOLDER_ID
+              : (folderOf(series)?.id ?? LIBRARY_FOLDER_ID);
+          return folder === id && !isHiddenAdult(series);
+        }),
+      ),
+    rescanLibraryFolder: (id, kept) =>
+      scenario.homeRead === "counting" && id === HOME_FOLDER_ID
+        ? scans.rescan(id, kept, async (report) => {
+            await report({
+              stage: "finding",
+              found: content.troubledFolders.counting.found,
+            });
+            return NEVER;
+          })
+        : scans.rescan(id, kept, () =>
+            Promise.resolve({
+              id,
+              name:
+                id === MISSING_FOLDER_ID && scenario.missing !== "none"
+                  ? MISSING_FOLDERS[scenario.missing].name
+                  : content.libraryFolder.name,
+              outcome: {
+                kind: "rescanned",
+                added: 0,
+                updated: 0,
+                moved: 0,
+                removed: 0,
+                unreadableBooks: 0,
+                unsupportedBooks:
+                  scenario.skipped === "types" ? SKIPPED_FILES : 0,
+                unreadableFolders: 0,
+              },
+              ...(scenario.skipped === "types"
+                ? { skippedTypes: skippedTypes() }
+                : {}),
+            }),
+          ),
     rescanLibraryFolders: () => [],
+    libraryFolderScans:
+      troubledScans === undefined
+        ? scans.list
+        : async () => {
+            await troubledScans;
+            return scans.list();
+          },
+    forgetFolderScans: scans.forget,
     removeBooksOfEmptiedFolder: () => ({ kind: "kept" }),
     foundLibrary: () =>
       scenario.home === "library"
@@ -2161,7 +3702,7 @@ export function sampleBackend(
         case "current":
         case "empty":
           return {
-            location: ANDROID_PICKED_HOME,
+            location: pickedHome,
             choice: { kind: scenario.homePick },
           };
         default:
@@ -2173,7 +3714,7 @@ export function sampleBackend(
       if (scenario.platform !== "android") {
         return { kind: "restarting" };
       }
-      homeLocation = ANDROID_PICKED_HOME;
+      homeLocation = pickedHome;
       return { kind: "moved", folder: HOME_FOLDER_ID };
     },
     firstLaunchFinished: () => hasFinishedFirstLaunch,
@@ -2193,14 +3734,28 @@ export function sampleBackend(
       return undefined;
     },
     getScreenshotMode: () => screenshotMode,
+    standInNumbers: (asked) => {
+      numberTheLibrary();
+      return asked.map(({ kind, names }) => {
+        sampleStandIns.number(kind, names);
+        return { kind, numbers: sampleStandIns.numbersOf(kind, names) };
+      });
+    },
     copyVersionDetails: () => null,
     openProjectLink: () => null,
     problemReport: () => ({
       code: SAMPLE_REPORT_CODE,
       version: "0.1.0",
       system: SAMPLE_SYSTEMS[scenario.platform],
-      log: SAMPLE_LOG,
+      log: [
+        ...(content.reportLog ??
+          sampleLog(
+            numberOf("folder", content.libraryFolder.name),
+            numberOf("series", sampleSeriesId(LOGGED_SERIES)),
+          )),
+      ],
     }),
+    shownProblemReport: () => null,
     copyProblemReport: () => null,
     sendProblemReport: () => ({
       code: SAMPLE_REPORT_CODE,
@@ -2210,12 +3765,61 @@ export function sampleBackend(
       reports.map(({ code }) => ({ code, review: { kind: "received" } })),
     copyProblemReportCode: () => null,
     openProblemReportIssue: () => null,
+    captureProblemReportScreenshot: async (id) => {
+      if (!capturesStandIn) {
+        throw new CommandFailure({
+          code: "internal",
+          message: "report screenshots need the Android app",
+        });
+      }
+      if (!screenshotMode) {
+        throw new CommandFailure({
+          code: "internal",
+          message: "report screenshot is unavailable",
+        });
+      }
+      if (!REPORT_FRAME_ID.test(id)) {
+        throw new CommandFailure({
+          code: "internal",
+          message: "invalid report screenshot frame",
+        });
+      }
+      const png = await standInScreenshot();
+      keptScreenshots.push(id);
+      keptScreenshots.splice(0, keptScreenshots.length - KEPT_SCREENSHOTS);
+      return png;
+    },
+    discardProblemReportScreenshot: (id) => {
+      const kept = keptScreenshots.indexOf(id);
+      if (kept !== -1) {
+        keptScreenshots.splice(kept, 1);
+      }
+      return null;
+    },
+    saveProblemReportWithScreenshot: (_at, id) => {
+      if (!capturesStandIn) {
+        throw new CommandFailure({
+          code: "reportNotSaved",
+          message: "no saved screenshot is available",
+        });
+      }
+      if (!keptScreenshots.includes(id)) {
+        throw new CommandFailure({
+          code: "reportNotSaved",
+          message: "the report screenshot is no longer available",
+        });
+      }
+      return {
+        place: { kind: "folder", folder: SAMPLE_DOWNLOADS.android },
+        file: `${SAVED_REPORT}.zip`,
+      };
+    },
     saveProblemReport: () => ({
       place:
         scenario.platform === "ios"
           ? { kind: "appFiles" }
           : { kind: "folder", folder: SAMPLE_DOWNLOADS[scenario.platform] },
-      file: "omnileaf-report-2026-10-16.txt",
+      file: `${SAVED_REPORT}.txt`,
     }),
     showSavedProblemReport: () => null,
     offerSavedCrashReport: () => null,
@@ -2232,10 +3836,12 @@ export function sampleBackend(
     watchOpenWith: () => null,
     openSystemSettings: () => null,
     openColourSettings: () => null,
+    openAccessibilitySettings: () => null,
     screenReaderIsRunning: () => false,
     comicFilesDefaultViewer: () => "somethingElse",
     makeOmnileafTheComicViewer: () => null,
     panicInCore: () => null,
     crashAndQuit: () => null,
   };
+  return backend;
 }

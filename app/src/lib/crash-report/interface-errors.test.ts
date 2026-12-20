@@ -37,10 +37,22 @@ test("describes an error by its kind, message and stack", () => {
   });
 });
 
-test("describes anything else thrown by its text", () => {
+test("describes a core failure in words rather than as an object", () => {
+  const described = describeInterfaceError({
+    code: "internal",
+    message: "something went wrong inside the app",
+  });
+
+  expect(described).toEqual({
+    message: "internal: something went wrong inside the app",
+    stack: null,
+  });
+});
+
+test("describes anything else thrown by its kind", () => {
   const described = describeInterfaceError(42);
 
-  expect(described).toEqual({ message: "42", stack: null });
+  expect(described).toEqual({ message: "Thrown: a number", stack: null });
 });
 
 test("hears an error nothing caught", () => {
@@ -86,15 +98,20 @@ test("stops listening when asked", () => {
 });
 
 test.each([
-  "ResizeObserver loop completed with undelivered notifications.",
-  "ResizeObserver loop limit exceeded",
-])("does not count the browser's %s as an interface error", (message) => {
-  const heard = listen();
+  ["ResizeObserver loop completed with undelivered notifications.", undefined],
+  ["ResizeObserver loop completed with undelivered notifications.", null],
+  ["ResizeObserver loop limit exceeded", undefined],
+  ["ResizeObserver loop limit exceeded", null],
+])(
+  "does not count the browser's %s with a %s error as an interface error",
+  (message, error) => {
+    const heard = listen();
 
-  window.dispatchEvent(new ErrorEvent("error", { message }));
+    window.dispatchEvent(new ErrorEvent("error", { message, error }));
 
-  expect(heard).toEqual([]);
-});
+    expect(heard).toEqual([]);
+  },
+);
 
 test("still hears an uncaught error with another message", () => {
   const heard = listen();

@@ -2,7 +2,13 @@
   import { AppWindow, Keyboard, Smartphone } from "@lucide/svelte";
 
   import { Button } from "#lib/components/ui/button/index.ts";
+  import { Icon } from "#lib/components/ui/icon/index.ts";
+  import {
+    ROW_SUBTITLE_MUTED_TYPE,
+    ROW_TITLE_TYPE,
+  } from "#lib/components/ui/item/looks.ts";
   import { getTimeFormatSetting } from "#lib/general/time-format.svelte.ts";
+  import { androidListLook } from "#lib/settings/android-list-look.svelte.ts";
   import { AndroidPhone } from "#lib/library/android-phone.svelte.ts";
   import { GROUP_PLATE } from "#lib/page/plates.ts";
   import { isPointer } from "#lib/page/platform.ts";
@@ -14,6 +20,7 @@
   import ShortcutKeys from "#lib/screenshot-mode/ShortcutKeys.svelte";
   import { screenshotModeSummary } from "#lib/screenshot-mode/status.ts";
   import { radiosLook } from "#lib/settings/radios-look.ts";
+  import { FLUSH_LIST, FLUSH_NOTE } from "#lib/settings/android-flush-look.ts";
   import SectionHeading from "#lib/settings/SectionHeading.svelte";
   import SettingSelect from "#lib/settings/SettingSelect.svelte";
   import SettingSwitch from "#lib/settings/SettingSwitch.svelte";
@@ -29,6 +36,11 @@
   const AFTER_AN_HOUR = "hour";
   const NEVER = "never";
   const ROW_ICON_SIZE = 18;
+  const ANDROID_ROW_ICON_SIZE = 24;
+  const ANDROID_MAIN_SWITCH =
+    "my-sm rounded-android-xl bg-native-accent-soft ps-xl pe-lg py-md **:text-on-accent-soft";
+  const ANDROID_MAIN_SWITCH_TITLE =
+    "text-native-bar-title/native-bar-title font-native-bar-title tracking-native-bar-title";
   const CARD = [
     "flex flex-col overflow-hidden rounded-card border border-border bg-card",
     GROUP_PLATE,
@@ -47,7 +59,8 @@
       : m.screenshot_mode_tray(),
   );
   const quicklyId = $props.id();
-  const android = new AndroidPhone();
+  const android = androidListLook();
+  const phone = new AndroidPhone();
   const androidHeading = radiosLook(true).heading;
 
   let isChangingShortcut = $state(false);
@@ -74,12 +87,16 @@
   title={m.screenshot_mode_title()}
   parent={{ route: "/(app)/settings/privacy", title: m.privacy_title() }}
 />
-<div class="mbs-pane-gap flex flex-col gap-xl android:max-medium:mbs-none">
-  <div class="flex flex-col gap-sm">
-    <p class="text-detail text-muted">{m.screenshot_mode_intro()}</p>
+<div
+  class="mbs-pane-gap flex flex-col gap-xl android:mbs-none android:gap-none"
+>
+  <div data-settings-group class={["flex flex-col", !phone.isOn && "gap-sm"]}>
+    <p class={phone.isOn ? FLUSH_NOTE : "text-detail text-muted"}>
+      {m.screenshot_mode_intro()}
+    </p>
     <div class={android.isOn ? FLAT_CARD : [CARD, "divide-y divide-border"]}>
       <SettingSwitch
-        bleeds
+        bleeds={!phone.isOn}
         label={m.screenshot_mode_title()}
         description={screenshotModeSummary(
           screenshotMode.activity,
@@ -89,9 +106,12 @@
         onToggle={() => {
           screenshotMode.toggle();
         }}
-        class={android.isOn
-          ? "rounded-full bg-native-accent-soft **:text-foreground"
-          : ""}
+        class={phone.isOn
+          ? ANDROID_MAIN_SWITCH
+          : android.isOn
+            ? "rounded-full bg-native-accent-soft **:text-foreground"
+            : ""}
+        labelClass={phone.isOn ? ANDROID_MAIN_SWITCH_TITLE : undefined}
       />
       <SettingSelect
         label={m.screenshot_mode_turn_off_after()}
@@ -126,7 +146,11 @@
     </div>
   </div>
 
-  <section aria-labelledby={quicklyId} class={CARD}>
+  <section
+    data-settings-group
+    aria-labelledby={quicklyId}
+    class={phone.isOn ? FLUSH_LIST : android.isOn ? FLAT_CARD : CARD}
+  >
     <h2
       id={quicklyId}
       class={android.isOn
@@ -181,21 +205,33 @@
           </span>
         </span>
       </div>
+    {:else if phone.isOn}
+      <div class="flex items-start gap-lg py-md ps-lg pe-xl">
+        <Icon
+          name="smartphone"
+          size={ANDROID_ROW_ICON_SIZE}
+          class="shrink-0 text-muted"
+        />
+        <span class="flex flex-1 flex-col min-inline-none">
+          <span class={ROW_TITLE_TYPE}>{m.screenshot_mode_long_press()}</span>
+          <span class={ROW_SUBTITLE_MUTED_TYPE}>
+            {m.screenshot_mode_long_press_help()}
+          </span>
+        </span>
+      </div>
     {:else}
       <div class="flex items-center gap-md px-lg pbs-xs pbe-md">
         <span
           aria-hidden="true"
-          class="flex shrink-0 items-center justify-center rounded-tile border border-border bg-card block-entry-tile inline-entry-tile android:max-medium:border-0 android:max-medium:bg-transparent android:max-medium:text-muted"
+          class="flex shrink-0 items-center justify-center rounded-tile border border-border bg-card block-entry-tile inline-entry-tile android:border-0 android:bg-transparent android:text-muted"
         >
           <Smartphone size={ROW_ICON_SIZE} />
         </span>
         <span class="flex flex-1 flex-col gap-2xs min-inline-none">
-          <span class="font-semibold android:max-medium:font-regular"
-            >{m.screenshot_mode_long_press()}</span
-          >
-          <span
-            class="text-detail text-muted android:max-medium:text-native-row-subtitle/native-row-subtitle"
-          >
+          <span class="font-semibold android:font-regular">
+            {m.screenshot_mode_long_press()}
+          </span>
+          <span class="text-detail text-muted android:text-native-row-subtitle">
             {m.screenshot_mode_long_press_help()}
           </span>
         </span>

@@ -117,7 +117,7 @@ function showsSummaries(page: Page, platform: Platform): boolean {
   return viewportOf(page).width < besideFrom;
 }
 
-function advancedSummaryRow(page: Page): Locator {
+function advancedRow(page: Page): Locator {
   return page.getByRole("main").getByRole("link", { name: /^Advanced/ });
 }
 
@@ -175,16 +175,16 @@ for (const platform of ["android", "ios", "linux"] as const) {
       expect(names[advanced + 1]).toMatch(/^About/);
     });
 
-    test("summarises Advanced by what it holds", async ({ page }) => {
+    test("gives Advanced no summary", async ({ page }) => {
       test.skip(
         !showsSummaries(page, platform),
         "settings opens its first section beside the list",
       );
       await page.goto("/settings");
 
-      const advanced = advancedSummaryRow(page);
+      const advanced = advancedRow(page);
 
-      await expect(advanced).toContainText("Animations");
+      await expect(advanced).toHaveText("Advanced");
     });
 
     test("heads the page Advanced, under a note that it never ships", async ({
@@ -214,7 +214,7 @@ for (const platform of ["android", "ios", "linux"] as const) {
         const row = crashTest(page, title);
         const box = await boxOf(row);
         const tile = await boxOf(row.locator("span[aria-hidden]").first());
-        const icons = row.locator("svg");
+        const icons = row.locator("svg, [data-icon]");
 
         expect(box.width).toBeCloseTo(list.width - 2, 0);
         expect(box.height).toBeGreaterThanOrEqual(look.rowMin);
@@ -260,9 +260,9 @@ for (const platform of ["android", "ios", "linux"] as const) {
       expect(await styleOf(crashTile, "background-color")).toBe(
         await tokenColour(page, "--color-danger-soft"),
       );
-      expect(await styleOf(crash.locator("svg").last(), "color")).toBe(
-        await tokenColour(page, "--color-danger"),
-      );
+      expect(
+        await styleOf(crash.locator("svg, [data-icon]").last(), "color"),
+      ).toBe(await tokenColour(page, "--color-danger"));
       expect(await styleOf(panicTile, "background-color")).toBe(
         await tokenColour(page, "--color-chip"),
       );
@@ -427,16 +427,16 @@ for (const platform of ["android", "ios", "linux"] as const) {
       expect(names[advanced + 1]).toMatch(/^About/);
     });
 
-    test("summarises Advanced by what it holds", async ({ page }) => {
+    test("gives Advanced no summary", async ({ page }) => {
       test.skip(
         !showsSummaries(page, platform),
         "settings opens its first section beside the list",
       );
       await page.goto("/settings");
 
-      const advanced = advancedSummaryRow(page);
+      const advanced = advancedRow(page);
 
-      await expect(advanced).toContainText("Animations");
+      await expect(advanced).toHaveText("Advanced");
     });
 
     test("opens Advanced without the development build note or the crash tests", async ({
@@ -490,7 +490,8 @@ test.describe("Undo", () => {
     await page.getByRole("switch", { name: "Offer Undo" }).click();
     const select = page.getByRole("combobox", { name: "Keep Undo for" });
     if (await select.isVisible()) {
-      await select.selectOption({ label: "30 seconds" });
+      await select.click();
+      await page.getByRole("option", { name: "30 seconds" }).click();
     } else {
       await page.getByRole("button", { name: /^Keep Undo for/ }).click();
       await page
@@ -508,7 +509,7 @@ test.describe("Undo", () => {
     ).not.toBeChecked();
     const reloaded = page.getByRole("combobox", { name: "Keep Undo for" });
     if (await reloaded.isVisible()) {
-      await expect(reloaded).toHaveValue("30");
+      await expect(reloaded).toHaveText("30 seconds");
     } else {
       await expect(
         page.getByRole("button", { name: /^Keep Undo for/ }),

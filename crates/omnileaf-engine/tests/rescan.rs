@@ -9,6 +9,7 @@ mod details;
 mod rar_books;
 mod scanned;
 mod support;
+mod volume_recounts;
 
 use std::{
     fs,
@@ -20,12 +21,15 @@ use books::{write_book, write_book_with, write_page};
 use details::stored_details;
 use omnileaf_db::{
     Config, Database,
-    catalog::{BookListing, SeriesListing, SeriesOrder, SeriesSort, series_books, series_page},
+    catalog::{
+        BookListing, DETAILS_READER_VERSION, SeriesListing, SeriesOrder, SeriesSort, series_books,
+        series_page,
+    },
     rusqlite::{Connection, types::Value},
     store::{ReadingState, Store, reading_state},
 };
 use omnileaf_engine::{
-    FileChanges, FolderRescan, Library, LibraryFolder, RescanOutcome, ScanProgress,
+    FileChanges, FolderRescan, Library, LibraryFolder, RescanOutcome, ScanCount, ScanStep, ScanTask,
 };
 #[cfg(not(feature = "rar"))]
 use omnileaf_engine::{FileType, SkippedType};
@@ -64,15 +68,26 @@ impl Rescanned {
         self.comics.path().join(location)
     }
 
-    async fn rescan(&self) -> (FolderRescan, Vec<ScanProgress>) {
-        let mut progress = Vec::new();
+    async fn rescan(&self) -> (FolderRescan, Vec<ScanCount>) {
+        let mut told = self.scanned.library.folder_scans().subscribe();
         let rescan = self
             .scanned
             .library
-            .rescan_folder(self.scanned.id, |step| progress.push(step))
+            .rescan_folder(self.scanned.id)
             .await
             .unwrap();
-        (rescan, progress)
+        let counted = std::iter::from_fn(|| told.try_recv().ok())
+            .filter_map(|state| match state.task {
+                ScanTask::Rescanning {
+                    step: ScanStep::Running { count },
+                    ..
+                } => Some(count),
+                ScanTask::Rescanning { .. }
+                | ScanTask::Adding { .. }
+                | ScanTask::Importing { .. } => None,
+            })
+            .collect();
+        (rescan, counted)
     }
 
     async fn changes(&self) -> RescanOutcome {
@@ -178,12 +193,12 @@ async fn finds_nothing_changed_when_no_file_did() {
 
     assert_eq!(rescan.outcome, rescanned(FileChanges::default()));
     assert_eq!(rescan.name, folder.folder().await.name);
-    assert_eq!(progress.first(), Some(&ScanProgress::Finding { found: 0 }));
+    assert_eq!(progress.first(), Some(&ScanCount::Finding { found: 0 }));
     assert_eq!(
         progress[progress.len() - 2..],
         [
-            ScanProgress::Finding { found: 3 },
-            ScanProgress::Reading {
+            ScanCount::Finding { found: 3 },
+            ScanCount::Reading {
                 scanned: 0,
                 total: 0
             }
@@ -227,6 +242,127 @@ async fn reads_the_details_of_unchanged_books_kept_before_details_were() {
     );
 }
 
+impl Rescanned {
+    fn mark_details_read_by_an_older_reader(&self, series_titles: &str) {
+        self.writer()
+            .execute(
+                "UPDATE book_details SET reader_version = 0 WHERE book_id IN (
+                    SELECT book.id FROM book
+                    JOIN series ON series.local_id = book.series_local_id
+                    WHERE series.title GLOB ?1)",
+                [series_titles],
+            )
+            .unwrap();
+    }
+
+    fn reader_versions(&self) -> Vec<u32> {
+        self.scanned
+            .connection()
+            .prepare(
+                "SELECT reader_version FROM book_details JOIN book_file USING (book_id)
+                 ORDER BY location",
+            )
+            .unwrap()
+            .query_map([], |row| row.get(0))
+            .unwrap()
+            .collect::<Result<_, _>>()
+            .unwrap()
+    }
+
+    async fn books_read(&self) -> ScanCount {
+        self.rescan().await.1.last().copied().unwrap()
+    }
+}
+
+const fn reading(books: u32) -> ScanCount {
+    ScanCount::Reading {
+        scanned: books,
+        total: books,
+    }
+}
+
+#[tokio::test]
+async fn reads_each_book_an_older_reader_read_once_and_then_none_again() {
+    let folder = Rescanned::new("rescan-older-reader").await;
+    folder.mark_details_read_by_an_older_reader("*");
+
+    let (rescan, progress) = folder.rescan().await;
+
+    assert_eq!(rescan.outcome, rescanned(FileChanges::default()));
+    assert_eq!(progress.last().copied(), Some(reading(3)));
+    assert_eq!(folder.reader_versions(), [DETAILS_READER_VERSION; 3]);
+    assert_eq!(folder.books_read().await, reading(0));
+}
+
+#[tokio::test]
+async fn reads_only_the_books_an_older_reader_read_in_a_partly_read_library() {
+    let folder = Rescanned::new("rescan-older-reader-partly").await;
+    folder.mark_details_read_by_an_older_reader(SERIES_01);
+
+    let read = folder.books_read().await;
+
+    assert_eq!(read, reading(2));
+    assert_eq!(folder.reader_versions(), [DETAILS_READER_VERSION; 3]);
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn keeps_an_older_reader_s_details_of_a_book_it_cannot_open_and_reads_them_later() {
+    use std::os::unix::fs::PermissionsExt;
+    let folder = Rescanned::new("rescan-older-reader-locked").await;
+    folder.mark_details_read_by_an_older_reader("*");
+    let locked = folder.path("Sample Series 01/v02.cbz");
+    fs::set_permissions(&locked, fs::Permissions::from_mode(0o000)).unwrap();
+
+    let first = folder.changes().await;
+    let kept = folder.reader_versions();
+    fs::set_permissions(&locked, fs::Permissions::from_mode(0o644)).unwrap();
+    let later = folder.books_read().await;
+
+    assert_eq!(
+        first,
+        rescanned(FileChanges {
+            unreadable_books: 1,
+            ..FileChanges::default()
+        })
+    );
+    assert_eq!(kept, [DETAILS_READER_VERSION, 0, DETAILS_READER_VERSION]);
+    assert_eq!(later, reading(1));
+    assert_eq!(folder.reader_versions(), [DETAILS_READER_VERSION; 3]);
+}
+
+#[tokio::test]
+async fn numbers_again_the_unchanged_books_whose_details_were_dropped() {
+    let comics = ScratchFolder::new("rescan-numbers-again");
+    write_book_with(
+        &comics.path().join(SERIES_01).join("v02.cbz"),
+        1,
+        Some("<ComicInfo><Volume>2011</Volume></ComicInfo>"),
+    );
+    let (scanned, _, _) = Scanned::folder("rescan-numbers-again", comics.path()).await;
+    let folder = Rescanned { scanned, comics };
+    folder
+        .writer()
+        .execute_batch(
+            "UPDATE book SET first_number = 2011000, last_number = 2011000, number_source = 'files';
+            DELETE FROM book_details;",
+        )
+        .unwrap();
+
+    folder.changes().await;
+
+    let numbering: String = folder
+        .scanned
+        .connection()
+        .query_row(
+            "SELECT concat_ws(' ', kind, first_number, last_number, number_source) FROM book",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap();
+    assert_eq!(numbering, "volume 2000 2000 file_name");
+}
+
 #[tokio::test]
 async fn finds_nothing_changed_in_an_unchanged_folder_of_images() {
     let comics = ScratchFolder::new("rescan-images");
@@ -234,11 +370,7 @@ async fn finds_nothing_changed_in_an_unchanged_folder_of_images() {
     write_page(&comics.path().join(SERIES_01).join("Ch 01"), 1);
     let (scanned, _, _) = Scanned::folder("rescan-images", comics.path()).await;
 
-    let rescan = scanned
-        .library
-        .rescan_folder(scanned.id, |_| {})
-        .await
-        .unwrap();
+    let rescan = scanned.library.rescan_folder(scanned.id).await.unwrap();
 
     assert_eq!(rescan.outcome, rescanned(FileChanges::default()));
 }
@@ -263,7 +395,7 @@ async fn adds_a_book_whose_file_appeared() {
     );
     assert_eq!(
         progress.last(),
-        Some(&ScanProgress::Reading {
+        Some(&ScanCount::Reading {
             scanned: 1,
             total: 1
         })
@@ -682,9 +814,9 @@ async fn lists_a_file_it_skips_for_its_type_again_on_every_rescan() {
     comics.write(&format!("{SERIES_01}/v02.cbr"), UNKNOWN_RAR_SIGNATURE);
     let (scanned, _, _) = Scanned::folder("rescan-skipped-again", comics.path()).await;
     let library = &scanned.library;
-    library.rescan_folder(scanned.id, |_| {}).await.unwrap();
+    library.rescan_folder(scanned.id).await.unwrap();
 
-    let again = library.rescan_folder(scanned.id, |_| {}).await.unwrap();
+    let again = library.rescan_folder(scanned.id).await.unwrap();
 
     assert_eq!(again.skipped_types, [skipped_cbr_in_series_01("v02.cbr")]);
 }
@@ -737,10 +869,10 @@ async fn removes_the_last_book_gone_from_the_home_folder_since_the_library_lives
         .clone();
     let kept_at_home = folder.scanned.home.path().join("v01.cbz");
     write_book(&kept_at_home, 7);
-    library.rescan_folder(home.id, |_| {}).await.unwrap();
+    library.rescan_folder(home.id).await.unwrap();
     fs::remove_file(&kept_at_home).unwrap();
 
-    let rescan = library.rescan_folder(home.id, |_| {}).await.unwrap();
+    let rescan = library.rescan_folder(home.id).await.unwrap();
 
     assert_eq!(
         rescan.outcome,
@@ -799,7 +931,7 @@ async fn marks_a_folder_available_again_once_it_is_added_again() {
     folder
         .scanned
         .library
-        .add_folder(folder.comics.path().to_path_buf(), |_| {})
+        .add_folder(folder.comics.path().to_path_buf())
         .await
         .unwrap();
 
@@ -811,11 +943,7 @@ async fn finds_nothing_changed_in_a_folder_that_never_held_books() {
     let comics = ScratchFolder::new("rescan-never-held-books");
     let (scanned, _, _) = Scanned::folder("rescan-never-held-books", comics.path()).await;
 
-    let rescan = scanned
-        .library
-        .rescan_folder(scanned.id, |_| {})
-        .await
-        .unwrap();
+    let rescan = scanned.library.rescan_folder(scanned.id).await.unwrap();
 
     assert_eq!(rescan.outcome, rescanned(FileChanges::default()));
     assert!(
@@ -912,7 +1040,7 @@ async fn rescans_the_folders_after_one_removed_while_the_rescan_runs() {
     write_book(&later.path().join(SERIES_03).join("v01.cbz"), 4);
     write_book(&later.path().join(SERIES_03).join("v02.cbz"), 5);
     library
-        .add_folder(later.path().to_path_buf(), |_| {})
+        .add_folder(later.path().to_path_buf())
         .await
         .unwrap();
     let later_id = library
@@ -987,4 +1115,20 @@ fn tells_the_interface_what_a_rescan_found_by_kind() {
             serde_json::json!({ "kind": "foundEmpty" }),
         ]
     );
+}
+
+#[tokio::test]
+async fn counts_the_volumes_of_a_series_that_gained_many_books_once_the_rescan_has_finished() {
+    let folder = Rescanned::new("rescan-volume-recounts").await;
+    volume_recounts::watch(folder.scanned.home.path());
+    for number in 101_u32..=260 {
+        write_book(
+            &folder.path(SERIES_01).join(format!("v{number:03}.cbz")),
+            u64::from(number),
+        );
+    }
+
+    folder.rescan().await;
+
+    assert_eq!(volume_recounts::seen(folder.scanned.home.path()), [162]);
 }

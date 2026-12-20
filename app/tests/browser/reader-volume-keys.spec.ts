@@ -1,6 +1,11 @@
 import type { Locator, Page } from "@playwright/test";
 
-import type { PageTurn, Platform } from "../../src/lib/ipc/bindings.ts";
+import type {
+  KeyPress,
+  PageTurn,
+  Platform,
+  VolumeKeyTurn,
+} from "../../src/lib/ipc/bindings.ts";
 import type { FakeBackend, FakeChannel } from "./fake-backend.ts";
 import {
   accessibilityViolations,
@@ -30,6 +35,11 @@ type OpenedBook = ReturnType<typeof readerBook>;
 type VolumeKeyCall = "capture" | "release";
 
 const LOOK_KEY = "omnileaf.readerSettings.all";
+const SERIES_LOOK_KEY = `omnileaf.readerSettings.series.${BOOK_SERIES_ID}`;
+
+function storedAt(page: Page, key: string): Promise<string | null> {
+  return page.evaluate((found) => localStorage.getItem(found), key);
+}
 const STRIP_SEEN_KEYS = [
   "omnileaf.readerGuide.strip",
   `omnileaf.stripFound.${BOOK_SERIES_ID}`,
@@ -42,15 +52,16 @@ const STARTED_ON_14: WireOpening = {
 const STRIP_PAGE = { width: 800, height: 2400 };
 const SERIES_PAGE = new RegExp(`/series/${BOOK_SERIES_ID}$`);
 const NEXT_BOOK_PAGE = new RegExp(`/read/${NEXT_BOOK.id}$`);
-const VOLUME_KEYS_ROW = "Turn pages with the volume keys";
+const VOLUME_KEYS_ROW = "Volume keys turn pages";
 const VOLUME_KEYS_AND_SCREEN_ROWS =
-  /Turn pages with the volume keys|Keep the screen on/;
+  /Volume keys turn pages|Keep the screen on while reading/;
 const VOLUME_KEYS_HELP =
   "Only in the reader; everywhere else they change the volume.";
 const COLOR_SCHEMES = ["light", "dark"] as const;
+const HELD_REPEATS = 5;
 
 const calls: VolumeKeyCall[] = [];
-const channels: FakeChannel<PageTurn>[] = [];
+const channels: FakeChannel<VolumeKeyTurn>[] = [];
 
 function volumeKeysBackend(
   platform: Platform,
@@ -97,9 +108,19 @@ async function openBookWith(page: Page, look: object): Promise<void> {
   ).toBeAttached();
 }
 
-async function press(turn: PageTurn): Promise<void> {
+async function press(
+  turn: PageTurn,
+  kind: KeyPress = "pressed",
+): Promise<void> {
   await expect.poll(() => calls.at(-1)).toBe("capture");
-  await channels.at(-1)?.send(turn);
+  await channels.at(-1)?.send({ turn, press: kind });
+}
+
+async function hold(turn: PageTurn, repeats: number): Promise<void> {
+  await press(turn);
+  for (let repeat = 0; repeat < repeats; repeat += 1) {
+    await press(turn, "held");
+  }
 }
 
 async function expectOnPage(page: Page, number: number): Promise<void> {
@@ -169,6 +190,37 @@ test.describe("on Android", () => {
     await expectOnPage(page, 14);
   });
 
+  test("stops a held key on Up next rather than going on to the next book", async ({
+    page,
+  }) => {
+    await openBookWith(page, TURNS_PAGES);
+    await page.keyboard.press("End");
+    await expectOnPage(page, PAGE_COUNT);
+
+    await hold("next", HELD_REPEATS);
+
+    await expect(
+      page.getByRole("heading", { level: 2, name: `${BOOK_TITLE} finished` }),
+    ).toBeVisible();
+    await framesPassed(page);
+    await expect(page).toHaveURL(new RegExp(`/read/${BOOK_ID}$`));
+  });
+
+  test("stops a held key on the first page rather than going back to the book before", async ({
+    page,
+  }) => {
+    await openBookWith(page, TURNS_PAGES);
+    await page.keyboard.press("Home");
+    await press("next");
+    await expectOnPage(page, 2);
+
+    await hold("previous", HELD_REPEATS);
+
+    await expectOnPage(page, 1);
+    await framesPassed(page);
+    await expect(page).toHaveURL(new RegExp(`/read/${BOOK_ID}$`));
+  });
+
   test("leaves the keys to the volume with the setting off", async ({
     page,
   }) => {
@@ -186,13 +238,19 @@ test.describe("on Android", () => {
     await openBookWith(page, TURNS_PAGES);
     await expect.poll(() => calls).toEqual(["capture"]);
     await openSettings(page);
+    const isPhone = viewportOf(page).width < MEDIUM_MIN_WIDTH;
+    const [changedKey, keptKey] = isPhone
+      ? [SERIES_LOOK_KEY, LOOK_KEY]
+      : [LOOK_KEY, SERIES_LOOK_KEY];
+    const keptBefore = await storedAt(page, keptKey);
 
     await backgroundChoice(page)
       .getByRole("radio", { name: "White", exact: true })
       .click();
     await expect
-      .poll(() => page.evaluate((key) => localStorage.getItem(key), LOOK_KEY))
+      .poll(() => storedAt(page, changedKey))
       .toContain('"background":"white"');
+    expect(await storedAt(page, keptKey)).toBe(keptBefore);
     await framesPassed(page);
 
     expect(calls).toEqual(["capture"]);
@@ -342,7 +400,9 @@ test.describe("on a computer", () => {
     const readerSettings = await openReaderSettingsPage(page);
 
     await expect(
-      readerSettings.getByRole("switch", { name: "Keep the screen on" }),
+      readerSettings.getByRole("switch", {
+        name: "Keep the screen on while reading",
+      }),
     ).toBeVisible();
     await expect(volumeKeysRow(page)).toHaveCount(0);
   });
@@ -366,7 +426,9 @@ test.describe("on an iPhone", () => {
     const readerSettings = await openReaderSettingsPage(page);
 
     await expect(
-      readerSettings.getByRole("switch", { name: "Keep the screen on" }),
+      readerSettings.getByRole("switch", {
+        name: "Keep the screen on while reading",
+      }),
     ).toBeVisible();
     await expect(volumeKeysRow(page)).toHaveCount(0);
   });
@@ -384,8 +446,10 @@ test.describe("Settings > Reader on Android", () => {
     });
     await expect(rows).toHaveCount(2);
     await expect(rows.nth(0)).toHaveAccessibleName(VOLUME_KEYS_ROW);
-    await expect(rows.nth(0)).toHaveAccessibleDescription(VOLUME_KEYS_HELP);
-    await expect(rows.nth(1)).toHaveAccessibleName("Keep the screen on");
+    await expect(rows.nth(0)).toHaveAccessibleDescription("");
+    await expect(rows.nth(1)).toHaveAccessibleName(
+      "Keep the screen on while reading",
+    );
 
     await rows.nth(0).click();
 

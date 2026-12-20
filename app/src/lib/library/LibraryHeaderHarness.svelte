@@ -7,6 +7,7 @@
   } from "#lib/navigation/sidebar.svelte.ts";
   import CollectionHeading from "#lib/screenshot-mode/CollectionHeading.svelte";
 
+  import { OWN_NAME } from "#lib/screenshot-mode/stand-ins.ts";
   import FilterAndSort from "./FilterAndSort.svelte";
   import { NEW_LIBRARY_LISTING } from "./library-listing";
   import ViewOptions from "./ViewOptions.svelte";
@@ -31,6 +32,7 @@
       <FilterAndSort
         listing={NEW_LIBRARY_LISTING}
         choices={CHOICES}
+        tagName={OWN_NAME}
         matching={3}
         docks={true}
         panelId="filters"

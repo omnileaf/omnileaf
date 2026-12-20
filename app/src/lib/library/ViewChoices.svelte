@@ -59,6 +59,7 @@
     isMaterial ? ANDROID_FILTER_HEADING : look.heading,
   );
   const choicesClass = $derived(isMaterial ? "flex flex-col" : look.choices);
+  const rowChoiceClass = $derived(isMaterial ? undefined : look.choice);
 
   const layoutId = $props.id();
   const pageId = `${layoutId}-page`;
@@ -73,7 +74,7 @@
     {m.library_view_layout()}
   </h3>
   <div class={choicesClass}>
-    <div class={look.choice}>
+    <div class={rowChoiceClass}>
       <DisplayChoice
         labelClass={look.itemLabel}
         chosen={drawn.display}
@@ -83,7 +84,7 @@
       />
     </div>
     {#if drawn.display !== "list"}
-      <div class={look.choice}>
+      <div class={rowChoiceClass}>
         <CoversPerRowChoice
           {view}
           labelClass={look.itemLabel}
@@ -113,20 +114,17 @@
       <ViewSwitchRow
         {usesItemRow}
         label={isMac ? m.library_category_sidebar() : m.library_category_tabs()}
-        description={isMac
-          ? m.library_category_sidebar_hint()
-          : m.library_category_tabs_hint()}
+        description={isMac ? undefined : m.library_category_tabs_hint()}
         isOn={view.showsCategoryTabs}
         onToggle={(isShown: boolean) => {
           onChoose(withCategoryTabs(view, isShown));
         }}
       />
     {/if}
-    {#if canStackCovers && !isMaterial}
+    {#if canStackCovers}
       <ViewSwitchRow
         {usesItemRow}
         label={m.library_stack_covers()}
-        description={m.library_stack_covers_hint()}
         isOn={view.stacksSeriesCovers}
         onToggle={(stacks: boolean) => {
           onChoose(withStackedCovers(view, stacks));

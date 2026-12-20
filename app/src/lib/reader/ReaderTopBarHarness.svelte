@@ -19,7 +19,12 @@
   let {
     platform,
     onShowFile,
-  }: { platform: Platform; onShowFile?: (() => void) | undefined } = $props();
+    isBookmarked = false,
+  }: {
+    platform: Platform;
+    onShowFile?: (() => void) | undefined;
+    isBookmarked?: boolean;
+  } = $props();
 
   setReaderChrome(untrack(() => new ReaderChrome(platform)));
 
@@ -76,6 +81,10 @@
 <main>
   <ReaderTopBar
     seriesHref={resolve("/(app)")}
+    backHref={resolve("/(app)")}
+    backLabel="Back to Sample Series"
+    isBackToSeries={true}
+    onBack={nothing}
     isInLibrary={true}
     {platform}
     seriesTitle="Sample Series"
@@ -89,7 +98,7 @@
     onShortcuts={() => {
       areShortcutsOpen = !areShortcutsOpen;
     }}
-    bookmark={{ label: "Bookmark this page", isPressed: false }}
+    bookmark={{ label: "Bookmark this page", isPressed: isBookmarked }}
     onBookmark={nothing}
     isJumpOpen={false}
     onJump={nothing}

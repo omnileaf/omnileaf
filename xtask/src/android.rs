@@ -13,9 +13,15 @@ const NDK_SOURCE_PROPERTIES: &str = "source.properties";
 const PINNED_NDK_FILE: &str = ".android-ndk-version";
 const NDK_REVISION_FIELD: &str = "Pkg.Revision";
 const EMULATOR_SERIAL_PREFIX: &str = "emulator-";
+pub(crate) const QEMU_PROPERTIES: [&str; 2] = ["ro.boot.qemu", "ro.kernel.qemu"];
+const QEMU_MARKER: &str = "1";
 const MODEL_FIELD: &str = "model:";
 const TRANSPORT_FIELD: &str = "transport_id:";
 const BLUETOOTH_NAME_FIELD: &str = "name:";
+
+const MIN_SDK: u32 = 31;
+pub(crate) const LINT_CC: &str = "CC_aarch64_linux_android";
+pub(crate) const LINT_AR: &str = "AR_aarch64_linux_android";
 
 pub(crate) const LIST_ATTACHED: &[&str] = &["devices", "-l"];
 
@@ -29,9 +35,23 @@ pub(crate) struct Attached {
 }
 
 impl Attached {
-    pub(crate) fn is_emulator(&self) -> bool {
-        self.serial.starts_with(EMULATOR_SERIAL_PREFIX)
+    pub(crate) fn has_emulator_serial(&self) -> bool {
+        has_emulator_serial(&self.serial)
     }
+}
+
+fn has_emulator_serial(serial: &str) -> bool {
+    serial
+        .strip_prefix(EMULATOR_SERIAL_PREFIX)
+        .is_some_and(|port| !port.is_empty() && port.chars().all(|digit| digit.is_ascii_digit()))
+}
+
+/// Only an emulator's system reports `ro.boot.qemu` or `ro.kernel.qemu` as 1, and a serial alone can be forwarded to any device.
+pub(crate) fn is_emulator(serial: &str, qemu_properties: &[&str]) -> bool {
+    has_emulator_serial(serial)
+        && qemu_properties
+            .iter()
+            .any(|value| value.trim() == QEMU_MARKER)
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -81,6 +101,12 @@ pub(crate) enum NdkSearch {
     Found(Ndk),
     NdkHomeNotAFolder(PathBuf),
     NoneInstalled,
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) struct LintCompilers {
+    pub(crate) cc: PathBuf,
+    pub(crate) ar: PathBuf,
 }
 
 #[derive(Debug)]
@@ -200,6 +226,29 @@ fn search_ndk(ndk_home: Option<PathBuf>, sdk: &Path) -> NdkSearch {
 }
 
 impl Ndk {
+    /// The NDK ships its prebuilt toolchain only for `x86_64` Linux, Windows (with `.cmd` wrappers) and macOS (as universal binaries), each under a folder named `<os>-x86_64`.
+    pub(crate) fn lint_compilers(&self, os: &str, arch: &str) -> Option<LintCompilers> {
+        let (host, clang_suffix, exe_suffix) = match (os, arch) {
+            ("linux", "x86_64") => ("linux-x86_64", "", ""),
+            ("macos", _) => ("darwin-x86_64", "", ""),
+            ("windows", _) => ("windows-x86_64", ".cmd", ".exe"),
+            _ => return None,
+        };
+        let bin = self
+            .path
+            .join("toolchains")
+            .join("llvm")
+            .join("prebuilt")
+            .join(host)
+            .join("bin");
+        Some(LintCompilers {
+            cc: bin.join(format!(
+                "aarch64-linux-android{MIN_SDK}-clang{clang_suffix}"
+            )),
+            ar: bin.join(format!("llvm-ar{exe_suffix}")),
+        })
+    }
+
     fn at(path: PathBuf) -> Self {
         let revision = fs::read_to_string(path.join(NDK_SOURCE_PROPERTIES))
             .ok()
@@ -264,6 +313,94 @@ mod tests {
                 .find(|(name, _)| *name == key)
                 .map(|(_, value)| OsString::from(value))
         }
+    }
+
+    #[test]
+    fn lints_with_the_ndk_clang_for_the_oldest_android_the_app_supports() {
+        let ndk = Ndk {
+            path: PathBuf::from("/sdk/ndk/30.0.16248370"),
+            revision: None,
+        };
+
+        let compilers = ndk.lint_compilers("linux", "x86_64");
+
+        let bin = PathBuf::from("/sdk/ndk/30.0.16248370/toolchains/llvm/prebuilt/linux-x86_64/bin");
+        assert_eq!(
+            compilers,
+            Some(LintCompilers {
+                cc: bin.join("aarch64-linux-android31-clang"),
+                ar: bin.join("llvm-ar"),
+            })
+        );
+    }
+
+    #[test]
+    fn finds_the_ndk_clang_on_a_mac() {
+        let ndk = Ndk {
+            path: PathBuf::from("/sdk/ndk/30.0.16248370"),
+            revision: None,
+        };
+
+        let compilers = ndk.lint_compilers("macos", "aarch64");
+
+        assert!(compilers.is_some_and(|found| {
+            found
+                .cc
+                .starts_with("/sdk/ndk/30.0.16248370/toolchains/llvm/prebuilt/darwin-x86_64/bin")
+        }));
+    }
+
+    #[test]
+    fn lints_through_the_ndk_cmd_wrappers_on_windows() {
+        let ndk = Ndk {
+            path: PathBuf::from("/sdk/ndk/30.0.16248370"),
+            revision: None,
+        };
+
+        let compilers = ndk.lint_compilers("windows", "aarch64");
+
+        let bin =
+            PathBuf::from("/sdk/ndk/30.0.16248370/toolchains/llvm/prebuilt/windows-x86_64/bin");
+        assert_eq!(
+            compilers,
+            Some(LintCompilers {
+                cc: bin.join("aarch64-linux-android31-clang.cmd"),
+                ar: bin.join("llvm-ar.exe"),
+            })
+        );
+    }
+
+    #[test]
+    fn lints_for_the_oldest_android_the_app_declares() {
+        let config: serde_json::Value = serde_json::from_str(
+            &fs::read_to_string(crate::workspace::root().join(crate::fresh::TAURI_CONFIG)).unwrap(),
+        )
+        .unwrap();
+
+        assert_eq!(
+            config["bundle"]["android"]["minSdkVersion"].as_u64(),
+            Some(u64::from(MIN_SDK))
+        );
+    }
+
+    #[test]
+    fn has_no_ndk_clang_to_lint_with_on_other_hosts() {
+        let ndk = Ndk {
+            path: PathBuf::from("/sdk/ndk/30.0.16248370"),
+            revision: None,
+        };
+
+        assert_eq!(ndk.lint_compilers("freebsd", "x86_64"), None);
+    }
+
+    #[test]
+    fn has_no_ndk_clang_to_lint_with_on_an_arm64_linux_host() {
+        let ndk = Ndk {
+            path: PathBuf::from("/sdk/ndk/30.0.16248370"),
+            revision: None,
+        };
+
+        assert_eq!(ndk.lint_compilers("linux", "aarch64"), None);
     }
 
     #[test]
@@ -522,13 +659,30 @@ mod tests {
     }
 
     #[test]
-    fn tells_emulators_from_phones_by_serial() {
+    fn tells_an_emulator_serial_from_a_phone_serial() {
         let attached = attached_devices(
-            "List of devices attached\nemulator-5554 device\n46181FDAP00204 device\n",
+            "List of devices attached\nemulator-5554 device\nR5CX20TESTA device\nemulator-55x device\nemulator- device\n",
         );
 
-        let emulators: Vec<bool> = attached.iter().map(Attached::is_emulator).collect();
-        assert_eq!(emulators, [true, false]);
+        let emulators: Vec<bool> = attached.iter().map(Attached::has_emulator_serial).collect();
+
+        assert_eq!(emulators, [true, false, false, false]);
+    }
+
+    #[test]
+    fn calls_a_device_an_emulator_only_when_its_system_says_qemu() {
+        let verdicts = [
+            ("emulator-5554", vec!["1", ""]),
+            ("emulator-5554", vec!["", "1\n"]),
+            ("emulator-5554", vec!["", ""]),
+            ("emulator-5554", vec!["0", "0"]),
+            ("emulator-5554", vec![]),
+            ("R5CX20TESTA", vec!["1", "1"]),
+            ("emulator-5554x", vec!["1", "1"]),
+        ]
+        .map(|(serial, properties)| is_emulator(serial, &properties));
+
+        assert_eq!(verdicts, [true, true, false, false, false, false, false]);
     }
 
     #[test]

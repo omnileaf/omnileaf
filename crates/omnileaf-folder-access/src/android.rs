@@ -1,6 +1,6 @@
 use std::{fmt, fs::File, io, path::PathBuf};
 
-use omnileaf_engine::{RootLocator, TreeUri};
+use omnileaf_engine::{AndroidTree, RootLocator, TreeUri};
 use tauri::{
     Manager, Runtime,
     plugin::{Builder, PluginHandle, TauriPlugin, mobile::PluginInvokeError},
@@ -72,6 +72,13 @@ impl<R: Runtime> FolderAccess<R> {
         Ok(picked.map(RootLocator::from))
     }
 
+    pub fn pick_tree(&self) -> Result<Option<AndroidTree>, PluginInvokeError> {
+        let picked: Option<PickedTree> = self
+            .0
+            .run_mobile_plugin(PICK_FOLDER, PickRequest::near(None))?;
+        Ok(picked.map(|PickedTree(tree)| tree))
+    }
+
     /// Waits for the provider and for the copy of the document into `copies`, so it must not run on the main thread.
     pub fn open_handed_document(
         &self,
@@ -126,6 +133,30 @@ impl<R: Runtime> Documents for FolderAccess<R> {
         self.0
             .run_mobile_plugin(DELETE_DOCUMENT, DocumentRequest::document(tree, document))
             .map_err(io_error)
+    }
+
+    fn children_placed(
+        &self,
+        tree: &TreeUri,
+        folder: &DocumentId,
+    ) -> io::Result<(Vec<Document>, Option<Vec<String>>)> {
+        let listing: Listing = self
+            .0
+            .run_mobile_plugin(LIST_DOCUMENTS, DocumentRequest::placed(tree, folder))
+            .map_err(io_error)?;
+        Ok(listing.into_placed())
+    }
+
+    fn open_placed(
+        &self,
+        tree: &TreeUri,
+        document: &DocumentId,
+    ) -> io::Result<(File, Option<Vec<String>>)> {
+        let opened: OpenedDocument = self
+            .0
+            .run_mobile_plugin(OPEN_DOCUMENT, DocumentRequest::placed(tree, document))
+            .map_err(io_error)?;
+        opened.into_placed()
     }
 }
 

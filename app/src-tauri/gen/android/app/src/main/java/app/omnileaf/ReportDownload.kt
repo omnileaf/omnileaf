@@ -1,46 +1,68 @@
 package app.omnileaf
 
-import android.annotation.SuppressLint
+import android.app.DownloadManager
 import android.content.ContentResolver
 import android.content.ContentValues
 import android.os.Environment
 import android.provider.MediaStore
+import java.io.ByteArrayOutputStream
 import java.io.IOException
-
-internal const val MIN_DOWNLOADS_SDK = 29
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
 
 internal fun interface DownloadWriter {
     fun write(
         name: String,
         mime: String,
-        text: String,
+        bytes: ByteArray,
     ): String
 }
 
 internal fun saveToDownloads(
-    sdkInt: Int,
     writer: DownloadWriter,
     name: String,
     text: String,
+    screenshot: ByteArray? = null,
 ): String {
-    if (sdkInt < MIN_DOWNLOADS_SDK) {
-        throw UnsupportedOperationException("saving to Downloads needs Android 10 or newer")
+    val report = text.toByteArray()
+    if (screenshot == null) return writer.write(name, "text/plain", report)
+
+    val archive = ByteArrayOutputStream()
+    ZipOutputStream(archive).use { zip ->
+        zip.writeEntry(name, report)
+        zip.writeEntry("screenshot.png", screenshot)
     }
-    return writer.write(name, "text/plain", text)
+    val zipName = "${name.removeSuffix(".txt")}.zip"
+    return writer.write(zipName, "application/zip", archive.toByteArray())
 }
 
-/**
- * MediaStore renames a file that would collide, so the name it kept is what the person finds in Downloads.
- * The Downloads collection exists from Android 10, and `saveToDownloads` refuses older phones before it writes.
- */
-@SuppressLint("NewApi")
+private fun ZipOutputStream.writeEntry(
+    name: String,
+    bytes: ByteArray,
+) {
+    putNextEntry(ZipEntry(name))
+    write(bytes)
+    closeEntry()
+}
+
+internal fun interface ViewStarter {
+    /** Answers false when no app on the phone takes the view. */
+    fun start(action: String): Boolean
+}
+
+/** Android's Downloads view lists the collection the report was saved into, with no permission asked. */
+internal fun showDownloads(starter: ViewStarter) {
+    if (!starter.start(DownloadManager.ACTION_VIEW_DOWNLOADS)) throw IOException("no app on the phone shows Downloads")
+}
+
+/** MediaStore renames a file that would collide, so the name it kept is what the person finds in Downloads. */
 internal class MediaStoreDownloads(
     private val resolver: ContentResolver,
 ) : DownloadWriter {
     override fun write(
         name: String,
         mime: String,
-        text: String,
+        bytes: ByteArray,
     ): String {
         val details =
             ContentValues().apply {
@@ -52,15 +74,20 @@ internal class MediaStoreDownloads(
         val uri =
             resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, details)
                 ?: throw IOException("the Downloads collection refused the new file")
-        try {
-            val stream = resolver.openOutputStream(uri) ?: throw IOException("open the new file in Downloads")
-            stream.use { it.write(text.toByteArray()) }
-            resolver.update(uri, ContentValues().apply { put(MediaStore.Downloads.IS_PENDING, 0) }, null, null)
-            return keptName(uri) ?: name
-        } catch (failure: IOException) {
-            resolver.delete(uri, null, null)
-            throw failure
-        }
+        return finishDownload(
+            write = {
+                val stream = resolver.openOutputStream(uri) ?: throw IOException("open the new file in Downloads")
+                stream.use { it.write(bytes) }
+            },
+            nameInDownloads = { keptName(uri) },
+            publish = {
+                val published = resolver.update(uri, ContentValues().apply { put(MediaStore.Downloads.IS_PENDING, 0) }, null, null)
+                if (published != 1) throw IOException("publish the new file in Downloads")
+            },
+            rollback = {
+                if (resolver.delete(uri, null, null) != 1) throw IOException("remove the failed file from Downloads")
+            },
+        )
     }
 
     private fun keptName(uri: android.net.Uri): String? =
@@ -68,3 +95,19 @@ internal class MediaStoreDownloads(
             if (cursor.moveToFirst()) cursor.getString(0) else null
         }
 }
+
+internal fun finishDownload(
+    write: () -> Unit,
+    nameInDownloads: () -> String?,
+    publish: () -> Unit,
+    rollback: () -> Unit,
+): String =
+    runCatching {
+        write()
+        if (nameInDownloads() == null) throw IOException("read the pending file name in Downloads")
+        publish()
+        nameInDownloads() ?: throw IOException("read the published file name in Downloads")
+    }.getOrElse { failure ->
+        runCatching(rollback).exceptionOrNull()?.let(failure::addSuppressed)
+        throw failure
+    }

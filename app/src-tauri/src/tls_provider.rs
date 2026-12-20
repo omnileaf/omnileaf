@@ -1,4 +1,8 @@
 /// On mobile dev builds Tauri's dev-server proxy builds its own `reqwest` client, which panics when no rustls provider is installed.
+#[expect(
+    deprecated,
+    reason = "rustls deprecates its ring provider for lacking post-quantum key exchange; this build stays on ring until another provider is chosen"
+)]
 pub(crate) fn install_default() {
     rustls::crypto::ring::default_provider()
         .install_default()

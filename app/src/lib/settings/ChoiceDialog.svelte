@@ -20,6 +20,7 @@
   import { m } from "#lib/paraglide/messages.js";
 
   import { radiosLook } from "./radios-look";
+  import { marksActionRow } from "#lib/notices/toast-room.ts";
 
   let {
     isOpen,
@@ -40,6 +41,8 @@
   const DIALOG =
     "inset-none m-auto flex flex-col overflow-hidden rounded-native-dialog border-none bg-dialog p-xl text-foreground fade-motion shadow-dialog block-fit inline-dialog max-block-dialog-limit max-inline-dialog-limit";
   const look = radiosLook(true);
+  const ANDROID_PHONE_TEXT_BUTTON =
+    "android:max-medium:text-native-button/native-button android:max-medium:font-native-button android:max-medium:tracking-native-button android:max-medium:min-block-native-button android:max-medium:native-target";
   const id = $props.id();
 </script>
 
@@ -56,7 +59,7 @@
   <ModalContent
     wideClass={DIALOG}
     phoneLook="dialog"
-    phoneClass={DIALOG}
+    phoneClass={`${DIALOG} android:inline-choice-dialog`}
     phoneOverlayClass="bg-native-scrim"
     wideOverlayClass="bg-native-scrim"
     onDismiss={onClose}
@@ -81,7 +84,10 @@
         <RadioGroupItem
           value={choice.value}
           aria-labelledby="{id}-{choice.value}-label"
-          class={look.row}
+          aria-describedby={choice.hint === undefined
+            ? undefined
+            : `${id}-${choice.value}-hint`}
+          class={[look.row, "android:max-medium:ps-xl"]}
         >
           <span
             aria-hidden="true"
@@ -98,20 +104,27 @@
             <span
               id="{id}-{choice.value}-label"
               lang={choice.lang}
-              class={look.label}>{choice.label}</span
+              class={look.label}
             >
+              {choice.label}
+            </span>
             {#if choice.hint !== undefined}
-              <span class={look.hint}>{choice.hint}</span>
+              <span id="{id}-{choice.value}-hint" class={look.hint}>
+                {choice.hint}
+              </span>
             {/if}
           </span>
         </RadioGroupItem>
       {/each}
     </RadioGroup>
-    <div class="mbs-lg flex justify-end gap-sm">
+    <div {@attach marksActionRow} class="mbs-lg flex justify-end gap-sm">
       <Button
         type="button"
         look="confirm-cancel"
-        class="bg-transparent px-md text-native-on-button-plain shadow-none hover:bg-native-button-plain-hover active:bg-native-button-plain-pressed"
+        class={[
+          "bg-transparent px-md text-native-on-button-plain shadow-none hover:bg-native-button-plain-hover active:bg-native-button-plain-pressed",
+          ANDROID_PHONE_TEXT_BUTTON,
+        ]}
         onclick={onClose}
       >
         {m.library_cancel()}

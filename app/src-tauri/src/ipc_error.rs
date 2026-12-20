@@ -1,8 +1,8 @@
 use std::error::Error;
 
 use omnileaf_engine::{
-    CrashReportError, DropError, HomeFolderError, LibraryError, OpenBookError, OpenFileError,
-    describe_error,
+    CrashReportError, DropError, HomeFolderError, LibraryError, NameLimit, OpenBookError,
+    OpenFileError, describe_error,
 };
 use serde::Serialize;
 use specta::Type;
@@ -39,10 +39,16 @@ pub(crate) enum IpcErrorCode {
     )]
     DevelopmentBuildOnly,
     SeriesNotFound,
+    DetailSubmissionUnavailable,
+    TagsChanged,
     SearchTooLong,
     CursorForAnotherList,
+    NameTooLong,
+    NameEmpty,
+    TextTooLong,
     BookNotFound,
     BookUnreadable,
+    BookNotConnected,
     BookTypeUnsupported,
     FileTypeRead,
     #[expect(
@@ -66,6 +72,14 @@ pub(crate) enum IpcErrorCode {
     RelayBusy,
     ReplyAddressInvalid,
     ReportRefused,
+    #[cfg_attr(
+        target_os = "android",
+        expect(dead_code, reason = "Android has an app lock")
+    )]
+    AppLockUnavailable,
+    UpdateCheckUnavailable,
+    /// The Backups screens' commands are not offered on this platform yet, or Android's side of them could not be reached.
+    BackupsUnavailable,
     Internal,
 }
 
@@ -110,7 +124,7 @@ impl IpcError {
     }
 
     pub(crate) fn file_manager_unavailable(error: &dyn Error) -> Self {
-        tracing::warn!(error = %describe_error(error), "show a series' file in its folder");
+        tracing::warn!(error = %describe_error(error), "show a file or folder in the file manager");
         Self {
             code: IpcErrorCode::FileManagerUnavailable,
             message: "the file manager could not be opened",
@@ -163,6 +177,59 @@ impl IpcError {
         }
     }
 
+    #[cfg(not(target_os = "android"))]
+    pub(crate) fn app_lock_unavailable() -> Self {
+        Self {
+            code: IpcErrorCode::AppLockUnavailable,
+            message: "the app lock isn't offered here",
+        }
+    }
+
+    #[cfg(not(target_os = "android"))]
+    pub(crate) const fn backups_unavailable() -> Self {
+        Self {
+            code: IpcErrorCode::BackupsUnavailable,
+            message: "backups aren't offered here yet",
+        }
+    }
+
+    #[cfg(target_os = "android")]
+    pub(crate) fn backups_unavailable_after(error: &dyn Error) -> Self {
+        tracing::warn!(error = %describe_error(error), "reach Android's side of backups");
+        Self {
+            code: IpcErrorCode::BackupsUnavailable,
+            message: "Android's side of backups could not be reached",
+        }
+    }
+
+    pub(crate) fn update_check_unavailable() -> Self {
+        Self {
+            code: IpcErrorCode::UpdateCheckUnavailable,
+            message: "this build doesn't check for updates",
+        }
+    }
+
+    #[cfg(any(target_os = "android", test))]
+    pub(crate) fn update_status_unavailable(error: &dyn Error) -> Self {
+        tracing::warn!(error = %describe_error(error), "read the update status to open its release page");
+        Self {
+            code: IpcErrorCode::UpdateCheckUnavailable,
+            message: "the update status could not be read",
+        }
+    }
+
+    const fn name_limit(limit: NameLimit) -> Self {
+        let (code, message) = match limit {
+            NameLimit::NameTooLong => (IpcErrorCode::NameTooLong, "that name is too long"),
+            NameLimit::NameEmpty => (
+                IpcErrorCode::NameEmpty,
+                "that name holds nothing but spaces and control characters",
+            ),
+            NameLimit::TextTooLong => (IpcErrorCode::TextTooLong, "that text is too long"),
+        };
+        Self { code, message }
+    }
+
     pub(crate) fn internal(error: &dyn Error) -> Self {
         tracing::error!(error = %describe_error(error), "command failed");
         Self {
@@ -174,6 +241,10 @@ impl IpcError {
 
 impl From<LibraryError> for IpcError {
     fn from(error: LibraryError) -> Self {
+        if let Some(limit) = error.name_limit() {
+            tracing::warn!(error = %describe_error(&error), "library command refused");
+            return Self::name_limit(limit);
+        }
         let (code, message) = match error {
             LibraryError::FolderUnreadable { .. } => (
                 IpcErrorCode::FolderUnreadable,
@@ -183,7 +254,8 @@ impl From<LibraryError> for IpcError {
                 IpcErrorCode::FolderNotFound,
                 "that folder isn't in the library",
             ),
-            LibraryError::FolderAlreadyInLibrary { .. } => (
+            LibraryError::FolderAlreadyInLibrary { .. }
+            | LibraryError::AndroidImportAlreadyQueued => (
                 IpcErrorCode::FolderAlreadyInLibrary,
                 "the library already reads that folder",
             ),
@@ -194,6 +266,14 @@ impl From<LibraryError> for IpcError {
             LibraryError::SeriesNotFound { .. } => (
                 IpcErrorCode::SeriesNotFound,
                 "that series isn't in the library",
+            ),
+            LibraryError::DetailSubmissionUnavailable => (
+                IpcErrorCode::DetailSubmissionUnavailable,
+                "that details submission is no longer available",
+            ),
+            LibraryError::TagsChanged { .. } => (
+                IpcErrorCode::TagsChanged,
+                "the series' tags changed since they were read",
             ),
             LibraryError::BookNotFound { .. } => {
                 (IpcErrorCode::BookNotFound, "that book isn't in the library")
@@ -214,6 +294,7 @@ impl From<LibraryError> for IpcError {
             | LibraryError::Database(_)
             | LibraryError::StoredView(_)
             | LibraryError::Interrupted(_)
+            | LibraryError::AndroidImportCancelled
             | LibraryError::ReadingStopped => return Self::internal(&error),
         };
         tracing::warn!(error = %describe_error(&error), "library command refused");
@@ -290,6 +371,10 @@ impl From<OpenBookError> for IpcError {
             OpenBookError::BookNotFound { .. } => {
                 (IpcErrorCode::BookNotFound, "that book isn't in the library")
             }
+            OpenBookError::NotConnected { .. } => (
+                IpcErrorCode::BookNotConnected,
+                "the book's folder or drive isn't there",
+            ),
             OpenBookError::Unreadable { .. } | OpenBookError::FolderClosed { .. } => (
                 IpcErrorCode::BookUnreadable,
                 "the book's file could not be read",
@@ -377,6 +462,12 @@ mod tests {
                 max: 200,
             }),
             code_for(LibraryError::from(omnileaf_db::Error::CursorForAnotherList)),
+            code_for(LibraryError::from(omnileaf_db::Error::TagsChanged {
+                series: "0190a3e4-0000-8000-8000-000000000001".parse().unwrap(),
+            })),
+            code_for(LibraryError::from(omnileaf_db::Error::NameTooLong)),
+            code_for(LibraryError::from(omnileaf_db::Error::NameEmpty)),
+            code_for(LibraryError::from(omnileaf_db::Error::TextTooLong)),
             code_for(LibraryError::CreateFolder {
                 path: PathBuf::from("/data/Omnileaf"),
                 source: io::Error::from(io::ErrorKind::StorageFull),
@@ -392,6 +483,10 @@ mod tests {
                 IpcErrorCode::SeriesNotFound,
                 IpcErrorCode::SearchTooLong,
                 IpcErrorCode::CursorForAnotherList,
+                IpcErrorCode::TagsChanged,
+                IpcErrorCode::NameTooLong,
+                IpcErrorCode::NameEmpty,
+                IpcErrorCode::TextTooLong,
                 IpcErrorCode::Internal,
             ]
         );
@@ -480,6 +575,15 @@ mod tests {
                 IpcErrorCode::Internal,
             ]
         );
+    }
+
+    #[test]
+    fn tells_the_interface_a_book_whose_folder_is_away_isnt_connected() {
+        let id = BookId::try_from("0190a3e4-0000-8000-8000-000000000002".to_owned()).unwrap();
+
+        let error = IpcError::from(OpenBookError::NotConnected { id });
+
+        assert_eq!(error.code, IpcErrorCode::BookNotConnected);
     }
 
     #[test]

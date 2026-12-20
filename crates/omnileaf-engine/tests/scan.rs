@@ -9,6 +9,12 @@ mod details;
 mod rar_books;
 mod scanned;
 mod support;
+#[expect(
+    dead_code,
+    reason = "these tests read only the counts of the scans they start"
+)]
+mod told_scans;
+mod volume_recounts;
 
 use std::fs;
 #[cfg(not(feature = "rar"))]
@@ -17,7 +23,10 @@ use std::path::Path;
 use books::{write_book, write_book_with, write_page};
 use details::stored_details;
 use omnileaf_db::rusqlite::types::Value;
-use omnileaf_engine::{FileChanges, FolderScan, LibraryError, RescanOutcome, ScanProgress};
+use omnileaf_engine::{
+    FileChanges, FolderBeingAdded, FolderScan, FolderScanState, Library, LibraryError,
+    RescanOutcome, ScanCount, ScanTask,
+};
 #[cfg(not(feature = "rar"))]
 use omnileaf_engine::{FileType, SkippedType};
 use omnileaf_sync_proto::SourceId;
@@ -30,7 +39,8 @@ use omnileaf_testkit::{
 #[cfg(feature = "rar")]
 use rar_books::write_rar_book;
 use scanned::{Scanned, owned};
-use support::ScratchFolder;
+use support::{FixedClock, ScratchFolder};
+use told_scans::running_counts;
 
 const FULL_COMIC_INFO: &str = "<ComicInfo>
     <Series>Sample Series 01</Series>
@@ -211,17 +221,19 @@ async fn names_the_folder_it_adds_before_finding_its_books() {
     let comics = sample_library("scan-adding");
     let folder = comics.path().join(SAMPLE_LIBRARY_NAME);
 
-    let (_, _, progress) = Scanned::folder("scan-adding", &folder).await;
+    let (_, _, told) = Scanned::folder("scan-adding", &folder).await;
 
+    let named = told.iter().find_map(being_added).unwrap();
     assert_eq!(
-        progress[..2],
-        [
-            ScanProgress::Adding {
-                name: SAMPLE_LIBRARY_NAME.to_owned(),
-                location: folder.display().to_string(),
-            },
-            ScanProgress::Finding { found: 0 },
-        ]
+        named,
+        &FolderBeingAdded {
+            name: SAMPLE_LIBRARY_NAME.to_owned(),
+            location: folder.display().to_string(),
+        }
+    );
+    assert_eq!(
+        counts_once_named(&told).first(),
+        Some(&ScanCount::Finding { found: 0 })
     );
 }
 
@@ -229,29 +241,28 @@ async fn names_the_folder_it_adds_before_finding_its_books() {
 async fn reports_finding_the_books_then_reading_each_one_found() {
     let comics = sample_library("scan-progress");
 
-    let (_, _, progress) =
+    let (_, _, told) =
         Scanned::folder("scan-progress", &comics.path().join(SAMPLE_LIBRARY_NAME)).await;
 
-    let scanning = &progress[1..];
-    let reading = &scanning[finding_steps(&progress).len()..];
-    assert_eq!(scanning.first(), Some(&ScanProgress::Finding { found: 0 }));
+    let counts = counts_once_named(&told);
+    let reading = &counts[finding_steps(&counts).len()..];
     assert_eq!(
         reading.first(),
-        Some(&ScanProgress::Reading {
+        Some(&ScanCount::Reading {
             scanned: 0,
             total: 7
         })
     );
     assert_eq!(
         reading.last(),
-        Some(&ScanProgress::Reading {
+        Some(&ScanCount::Reading {
             scanned: 7,
             total: 7
         })
     );
     assert!(reading.is_sorted_by_key(|step| match step {
-        ScanProgress::Reading { scanned, .. } => Some(*scanned),
-        ScanProgress::Adding { .. } | ScanProgress::Finding { .. } => None,
+        ScanCount::Reading { scanned, .. } => Some(*scanned),
+        ScanCount::Finding { .. } => None,
     }));
 }
 
@@ -259,24 +270,38 @@ async fn reports_finding_the_books_then_reading_each_one_found() {
 async fn counts_the_books_found_so_far_until_all_are_found() {
     let comics = sample_library("scan-found-so-far");
 
-    let (_, _, progress) = Scanned::folder(
+    let (_, _, told) = Scanned::folder(
         "scan-found-so-far",
         &comics.path().join(SAMPLE_LIBRARY_NAME),
     )
     .await;
 
-    let found = finding_steps(&progress);
+    let found = finding_steps(&counts_once_named(&told));
     assert!(found.windows(2).all(|pair| pair[0] < pair[1]));
     assert_eq!(found.last(), Some(&7));
 }
 
-fn finding_steps(progress: &[ScanProgress]) -> Vec<u32> {
-    progress
+fn being_added(state: &FolderScanState) -> Option<&FolderBeingAdded> {
+    match &state.task {
+        ScanTask::Adding { being_added, .. } => being_added.as_ref(),
+        ScanTask::Rescanning { .. } | ScanTask::Importing { .. } => None,
+    }
+}
+
+fn counts_once_named(told: &[FolderScanState]) -> Vec<ScanCount> {
+    running_counts(
+        told.iter()
+            .skip_while(|state| being_added(state).is_none())
+            .skip(1),
+    )
+}
+
+fn finding_steps(counts: &[ScanCount]) -> Vec<u32> {
+    counts
         .iter()
-        .skip_while(|step| matches!(step, ScanProgress::Adding { .. }))
-        .map_while(|step| match step {
-            ScanProgress::Finding { found } => Some(*found),
-            ScanProgress::Adding { .. } | ScanProgress::Reading { .. } => None,
+        .map_while(|count| match count {
+            ScanCount::Finding { found } => Some(*found),
+            ScanCount::Reading { .. } => None,
         })
         .collect()
 }
@@ -364,7 +389,7 @@ async fn keeps_the_same_series_folder_in_two_linked_folders_apart() {
 
     scanned
         .library
-        .add_folder(second.path().to_path_buf(), |_| {})
+        .add_folder(second.path().to_path_buf())
         .await
         .unwrap();
 
@@ -927,7 +952,7 @@ async fn leaves_out_a_cover_image_beside_the_books_of_a_series() {
 }
 
 #[tokio::test]
-async fn counts_only_the_series_that_hold_the_books_found() {
+async fn counts_the_catalog_books_and_series_when_files_are_copies() {
     let comics = ScratchFolder::new("scan-duplicate-book");
     for series in ["Sample Series 01", "Sample Series 02"] {
         write_book(&comics.path().join(series).join("v01.cbz"), 1);
@@ -937,6 +962,36 @@ async fn counts_only_the_series_that_hold_the_books_found() {
 
     assert_eq!(scanned.series(), owned(&[("Sample Series 01", 1)]));
     assert_eq!(scan.series, 1);
+    assert_eq!(scan.books, 1);
+}
+
+#[tokio::test]
+async fn counts_the_same_pages_once_across_batches_and_keeps_every_file() {
+    let comics = ScratchFolder::new("scan-duplicate-pages");
+    let series = comics.path().join("Sample Series 01");
+    for index in 0..40 {
+        let seed = if index == 39 { 2 } else { 1 };
+        let metadata = format!("<ComicInfo><Title>Sample {index}</Title></ComicInfo>");
+        write_book_with(
+            &series.join(format!("book-{index:02}.cbz")),
+            seed,
+            Some(&metadata),
+        );
+    }
+
+    let (scanned, scan, _) = Scanned::folder("scan-duplicate-pages", comics.path()).await;
+
+    assert_eq!(scan.books, 2);
+    assert_eq!(
+        scanned.library.folder_book_count(scanned.id).await.unwrap(),
+        2
+    );
+    assert_eq!(scanned.series(), owned(&[("Sample Series 01", 2)]));
+    let files: u32 = scanned
+        .connection()
+        .query_row("SELECT count(*) FROM book_file", [], |row| row.get(0))
+        .unwrap();
+    assert_eq!(files, 40);
 }
 
 #[tokio::test]
@@ -945,11 +1000,7 @@ async fn keeps_one_book_per_file_when_a_folder_is_scanned_again() {
     let (scanned, _, _) =
         Scanned::folder("scan-twice", &comics.path().join(SAMPLE_LIBRARY_NAME)).await;
 
-    let again = scanned
-        .library
-        .rescan_folder(scanned.id, |_| {})
-        .await
-        .unwrap();
+    let again = scanned.library.rescan_folder(scanned.id).await.unwrap();
 
     assert_eq!(
         again.outcome,
@@ -972,7 +1023,7 @@ async fn refuses_to_scan_a_folder_missing_from_the_library() {
         Scanned::folder("scan-removed", &comics.path().join(SAMPLE_LIBRARY_NAME)).await;
     scanned.library.remove_folder(scanned.id).await.unwrap();
 
-    let outcome = scanned.library.rescan_folder(scanned.id, |_| {}).await;
+    let outcome = scanned.library.rescan_folder(scanned.id).await;
 
     assert!(matches!(outcome, Err(LibraryError::FolderNotFound { id }) if id == scanned.id));
 }
@@ -1006,28 +1057,28 @@ async fn counts_the_folders_it_cannot_read_and_carries_on() {
     assert_eq!((scan.books, scan.unreadable_folders), (1, 1));
 }
 
-#[test]
-fn tells_the_interface_each_stage_of_a_scan_by_name() {
-    let stages = [
-        ScanProgress::Adding {
-            name: "Comics".to_owned(),
-            location: "/media/usb/Comics".to_owned(),
-        },
-        ScanProgress::Finding { found: 4 },
-        ScanProgress::Reading {
-            scanned: 3,
-            total: 7,
-        },
-    ];
+#[tokio::test]
+async fn counts_the_volumes_of_a_series_read_in_many_batches_once_the_scan_has_finished() {
+    let comics = ScratchFolder::new("scan-volume-recounts");
+    for number in 1..=160 {
+        write_book(
+            &comics
+                .path()
+                .join("Sample Series 01")
+                .join(format!("v{number:03}.cbz")),
+            number,
+        );
+    }
+    let home = ScratchFolder::new("scan-volume-recounts-home");
+    let library = Library::open(home.path().to_path_buf(), FixedClock)
+        .await
+        .unwrap();
+    volume_recounts::watch(home.path());
 
-    let sent = stages.map(|stage| serde_json::to_value(stage).unwrap());
+    library
+        .add_folder(comics.path().to_path_buf())
+        .await
+        .unwrap();
 
-    assert_eq!(
-        sent,
-        [
-            serde_json::json!({ "stage": "adding", "name": "Comics", "location": "/media/usb/Comics" }),
-            serde_json::json!({ "stage": "finding", "found": 4 }),
-            serde_json::json!({ "stage": "reading", "scanned": 3, "total": 7 }),
-        ]
-    );
+    assert_eq!(volume_recounts::seen(home.path()), [160]);
 }

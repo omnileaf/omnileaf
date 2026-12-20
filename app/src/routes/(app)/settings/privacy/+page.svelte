@@ -1,7 +1,8 @@
 <script lang="ts">
-  import { ScanEye, ShieldCheck } from "@lucide/svelte";
+  import { Lock, ScanEye, ShieldCheck } from "@lucide/svelte";
   import type { Snippet } from "svelte";
 
+  import { appLockSummary } from "#lib/app-lock/app-lock.ts";
   import {
     CRASH_REPORT_CHOICES,
     type CrashReportChoice,
@@ -10,6 +11,7 @@
   import { Icon } from "#lib/components/ui/icon/index.ts";
   import { FLUSH_BLEED } from "#lib/settings/android-flush-look.ts";
   import { getTimeFormatSetting } from "#lib/general/time-format.svelte.ts";
+  import { androidListLook } from "#lib/settings/android-list-look.svelte.ts";
   import { AndroidPhone } from "#lib/library/android-phone.svelte.ts";
   import WidthWording from "#lib/page/WidthWording.svelte";
   import { atEveryWidth, type WordingByWidth } from "#lib/page/wording.ts";
@@ -22,6 +24,7 @@
   import SegmentedControl from "#lib/page/SegmentedControl.svelte";
   import { screenshotModeSummary } from "#lib/screenshot-mode/status.ts";
   import SettingsEntries from "#lib/settings/SettingsEntries.svelte";
+  import { offersUpdateCheck } from "#lib/updates/update-check.svelte.ts";
 
   import type { PageProps } from "./$types";
 
@@ -39,23 +42,26 @@
     m.privacy_nothing_leaves_computer,
   );
   const NOTE_ICON_SIZE = 14;
-  const ANDROID_NOTE = `${FLUSH_BLEED} gap-native-row-gap px-lg py-sm text-native-row-subtitle/native-row-subtitle`;
+  const ANDROID_NOTE = `${FLUSH_BLEED} gap-native-row-gap px-lg py-sm text-native-row-subtitle`;
 
   let { data }: PageProps = $props();
 
   const note: Snippet = nothingLeaves;
-  const android = new AndroidPhone();
+  const android = androidListLook();
+  const phone = new AndroidPhone();
   const crashReports = getCrashReportSetting();
   const screenshotMode = getScreenshotMode();
   const timeFormat = getTimeFormatSetting();
   const sendsReportsOnItsOwn = $derived(crashReports.choice === "always");
+  const asksEachTime = $derived(crashReports.choice === "ask");
+  const checksForUpdates = $derived(offersUpdateCheck(data.appInfo));
 
   const headingId = $props.id();
   const hintId = `${headingId}-hint`;
 </script>
 
 {#snippet nothingLeaves()}
-  {#if !sendsReportsOnItsOwn}
+  {#if !sendsReportsOnItsOwn || checksForUpdates}
     <p
       class={[
         "flex items-start text-muted",
@@ -72,20 +78,39 @@
         />
       {/if}
       <span class="min-inline-none">
-        <WidthWording
-          wording={isPointer(data.appInfo.platform)
-            ? NOTHING_LEAVES_ON_DESKTOP
-            : NOTHING_LEAVES_ON_TOUCH}
-        />
+        {#if !sendsReportsOnItsOwn}
+          <WidthWording
+            wording={isPointer(data.appInfo.platform)
+              ? NOTHING_LEAVES_ON_DESKTOP
+              : NOTHING_LEAVES_ON_TOUCH}
+          />
+        {/if}
+        {#if checksForUpdates}
+          {m.privacy_checks_for_updates()}
+        {/if}
       </span>
     </p>
   {/if}
 {/snippet}
 
 <SectionHeading title={m.privacy_title()} />
-<div class="mbs-pane-gap flex flex-col gap-lg android:max-medium:mbs-none">
+<div class="mbs-pane-gap flex flex-col gap-lg android:mbs-none">
   <SettingsEntries
     entries={[
+      ...(data.appLock.kind === "unavailable"
+        ? []
+        : [
+            {
+              route: "/(app)/settings/privacy/app-lock",
+              icon: Lock,
+              iconName: "lock",
+              label: m.app_lock_title(),
+              hasChevron: true,
+              ...(data.appLock.kind === "read"
+                ? { summary: appLockSummary(data.appLock.lock) }
+                : {}),
+            } as const,
+          ]),
       {
         route: "/(app)/settings/privacy/screenshot-mode",
         icon: ScanEye,
@@ -101,7 +126,7 @@
         icon: ShieldCheck,
         iconName: "shield-check",
         label: m.permissions_title(),
-        summary: permissionsSummary(data.linkedFolders),
+        summary: permissionsSummary(data.folderCount),
       },
     ]}
   />
@@ -124,7 +149,7 @@
       crashReports.choose(choice);
     }}
   />
-  <div class="mbs-md">{@render note()}</div>
+  <div class={[!phone.isOn && "mbs-md"]}>{@render note()}</div>
 {:else}
   <section
     aria-labelledby={headingId}
@@ -136,18 +161,20 @@
     >
       {m.privacy_crash_reports()}
     </h2>
-    <p
-      id={hintId}
-      class="text-footnote text-muted touch:medium:order-last desktop:order-last"
-    >
-      {m.privacy_crash_reports_hint()}
-    </p>
+    {#if asksEachTime}
+      <p
+        id={hintId}
+        class="text-footnote text-muted touch:medium:order-last desktop:order-last"
+      >
+        {m.privacy_crash_reports_hint()}
+      </p>
+    {/if}
     <SegmentedControl
       options={CRASH_REPORT_CHOICES}
       labels={CHOICE_LABELS}
       chosen={crashReports.choice}
       labelledBy={headingId}
-      describedBy={hintId}
+      describedBy={asksEachTime ? hintId : undefined}
       onChoose={(choice: CrashReportChoice) => {
         crashReports.choose(choice);
       }}

@@ -103,6 +103,21 @@ pub(crate) const MIGRATIONS: &[Migration] = &[
     migration!("0067_index_the_sessions_that_moved_forward"),
     migration!("0068_search_the_titles_of_each_book"),
     migration!("0069_key_reading_sessions_by_profile"),
+    migration!("0070_read_again_the_books_whose_comic_info_volume_is_a_year"),
+    migration!("0071_remember_where_each_emptied_series_was"),
+    migration!("0072_count_the_volumes_and_chapters_of_each_series"),
+    migration!("0073_show_the_volume_and_chapter_counts_on_covers_in_the_library_view"),
+    migration!("0074_count_the_categories_of_each_series"),
+    migration!("0075_count_the_volumes_of_each_series_by_number"),
+    migration!("0076_find_series_by_file_and_personal_tags"),
+    migration!("0077_read_the_translators_of_each_book"),
+    migration!("0078_remember_the_folders_that_look_empty"),
+    migration!("0079_scope_series_rename_evidence_to_its_root"),
+    migration!("0080_isolate_replaced_library_roots"),
+    migration!("0081_keep_pre_replacement_membership"),
+    migration!("0082_invalidate_ambiguous_legacy_files"),
+    migration!("0083_number_the_stand_ins_of_screenshot_mode"),
+    migration!("0084_tell_apart_books_whose_fingerprints_match"),
 ];
 
 pub(crate) fn pending(
@@ -253,25 +268,34 @@ fn latest_version(migrations: &[Migration]) -> u32 {
 #[cfg(test)]
 mod tests {
     use std::{
+        fmt::Write,
         fs,
         path::{Path, PathBuf},
     };
 
-    use omnileaf_sync_proto::{BookId, Fingerprint, ImageEntry, ProfileId, SourceId};
+    use omnileaf_sync_proto::{
+        BookId, Fingerprint, ImageEntry, ProfileId, SeriesId, SourceId, TagId,
+    };
 
     use rusqlite::types::Value;
 
     use super::*;
     use crate::{
         Database, Language,
-        catalog::{PageRequest, PageSize, native_path, writers},
+        catalog::{
+            PageRequest, PageSize, PersonRole, RootChoice, RootId, RootLocator, book_to_read,
+            choose_root_again, native_path, protected_series, writers,
+        },
         connection,
         first_launch::first_launch_finished,
         library_view::{
             LibraryDisplay, LibraryGrouping, OnCovers, StoredLibraryView, library_view,
         },
         scratch::ScratchLibrary,
-        store::{Clock, Continuity, SessionPlace, Store},
+        store::{
+            Clock, Continuity, EditedPerson, SeriesEdits, SessionPlace, Store, Writer,
+            projector::set_tag_kept,
+        },
         title_key::{TitleCollation, TitleStamp, stored_stamp},
     };
 
@@ -315,6 +339,511 @@ mod tests {
             );
             assert_eq!(backup.exists(), version > 0, "backup of version {version}");
         }
+    }
+
+    #[test]
+    fn migrates_existing_file_evidence_and_can_upgrade_again_from_the_v78_backup() {
+        const BEFORE_RENAME_EVIDENCE: u32 = 78;
+        let scratch = ScratchLibrary::new("rename-evidence-upgrade");
+        let v78 = &MIGRATIONS[..usize::try_from(BEFORE_RENAME_EVIDENCE).unwrap()];
+        drop(Database::open_with(&scratch.config, v78).unwrap());
+        let connection = Connection::open(&scratch.config.path).unwrap();
+        connection.execute_batch(
+            "INSERT INTO library_root (id, kind, locator_kind, location, added_at_ms, looks_empty)
+                VALUES (7, 'linked', 'path', x'2f6d65646961', 0, 1);
+             INSERT INTO library_root (id, kind, locator_kind, location, added_at_ms)
+                VALUES (8, 'linked', 'path', x'2f7368656c66', 0);
+             INSERT INTO series (id, source_id, natural_key, title, title_key, added_at_ms)
+                VALUES (zeroblob(16), zeroblob(16), 'sample series', 'Sample Series', x'', 0);
+             INSERT INTO book (id, series_local_id, title, reading_order_key, added_at_ms)
+                VALUES (zeroblob(16), 1, 'Volume 01', x'', 0);
+             INSERT INTO book_file (book_id, root_id, location, size_bytes, modified_at_ms)
+                VALUES (zeroblob(16), 7, x'763031', 128, 0),
+                    (zeroblob(16), 8, x'763032', 128, 0);
+             UPDATE library_root SET location = x'2f6f746865722d7368656c66' WHERE id = 8;",
+        ).unwrap();
+        drop(connection);
+
+        drop(Database::open(&scratch.config).unwrap());
+        let recovery = ScratchLibrary::new("rename-evidence-recovery");
+        std::fs::copy(
+            scratch.backup_path(BEFORE_RENAME_EVIDENCE),
+            &recovery.config.path,
+        )
+        .unwrap();
+        assert_eq!(
+            schema_of(&recovery.config.path).0,
+            i64::from(BEFORE_RENAME_EVIDENCE)
+        );
+        drop(Database::open(&recovery.config).unwrap());
+
+        for path in [&scratch.config.path, &recovery.config.path] {
+            let connection = Connection::open(path).unwrap();
+            let evidence = connection
+                .prepare(
+                    "SELECT book_file.location, rename_eligible, looks_empty FROM book_file
+                 JOIN library_root ON library_root.id = book_file.root_id
+                 ORDER BY library_root.id",
+                )
+                .unwrap()
+                .query_map([], |row| {
+                    Ok((
+                        row.get::<_, Vec<u8>>(0)?,
+                        row.get::<_, bool>(1)?,
+                        row.get::<_, bool>(2)?,
+                    ))
+                })
+                .unwrap()
+                .collect::<Result<Vec<_>, _>>()
+                .unwrap();
+            assert_eq!(
+                evidence,
+                [
+                    (b"v01".to_vec(), false, true),
+                    (b"v02".to_vec(), false, false),
+                ]
+            );
+        }
+    }
+
+    #[test]
+    fn upgrading_keeps_existing_books_readable_and_reopening_keeps_replacement_guards() {
+        const BEFORE_ROOT_ISOLATION: usize = 79;
+        let scratch = ScratchLibrary::new("root-isolation-upgrade");
+        drop(Database::open_with(&scratch.config, &MIGRATIONS[..BEFORE_ROOT_ISOLATION]).unwrap());
+        let connection = Connection::open(&scratch.config.path).unwrap();
+        let series = SeriesId::local("Sample Series").unwrap();
+        let root = native_path::to_bytes(Path::new("Original"));
+        let path = native_path::to_bytes(Path::new("Sample Series").join("v01.cbz").as_path());
+        let book = BookId::local(
+            &Fingerprint::pmf1([ImageEntry {
+                crc32: 42,
+                size: 128,
+            }])
+            .unwrap(),
+        );
+        connection
+            .execute(
+                "INSERT INTO library_root (id, kind, locator_kind, location, added_at_ms)
+             VALUES (7, 'linked', 'path', ?1, 0)",
+                [&root],
+            )
+            .unwrap();
+        connection.execute(
+            "INSERT INTO series (local_id, id, source_id, natural_key, title, title_key, added_at_ms)
+             VALUES (12, ?1, zeroblob(16), 'sample series', 'Sample Series', x'', 0)",
+            [series.as_bytes()],
+        ).unwrap();
+        connection.execute_batch(
+            "INSERT INTO series_folder (root_id, location, series_local_id, group_location, group_key)
+             VALUES (7, x'736572696573', 12, x'', x'');",
+        ).unwrap();
+        connection
+            .execute(
+                "INSERT INTO book (id, series_local_id, title, reading_order_key, added_at_ms)
+             VALUES (?1, 12, 'Volume 01', x'', 0)",
+                [book.as_bytes()],
+            )
+            .unwrap();
+        connection.execute(
+            "INSERT INTO book_file (book_id, root_id, location, size_bytes, modified_at_ms, rename_eligible)
+             VALUES (?1, 7, ?2, 128, 0, 0)",
+            (book.as_bytes(), path),
+        ).unwrap();
+        drop(connection);
+        drop(Database::open(&scratch.config).unwrap());
+
+        let state = |connection: &Connection| {
+            connection
+                .query_row(
+                    "SELECT was_replaced, replacement_pending, series_local_id
+                     FROM library_root JOIN series_folder ON series_folder.root_id = library_root.id
+                     WHERE library_root.id = 7",
+                    [],
+                    |row| {
+                        Ok((
+                            row.get::<_, bool>(0)?,
+                            row.get::<_, bool>(1)?,
+                            row.get::<_, i64>(2)?,
+                        ))
+                    },
+                )
+                .unwrap()
+        };
+        let mut connection = Connection::open(&scratch.config.path).unwrap();
+        assert_eq!(state(&connection), (false, true, 12));
+        assert_eq!(
+            book_to_read(&connection, book).unwrap().unwrap().series,
+            series
+        );
+        let picked = RootLocator::Path(PathBuf::from("Replacement"));
+        let transaction = connection.transaction().unwrap();
+        assert!(matches!(
+            choose_root_again(&transaction, RootId(7), picked.clone()).unwrap(),
+            RootChoice::Substituted
+        ));
+        transaction.commit().unwrap();
+        let after_replacement = state(&connection);
+        assert!(after_replacement.0);
+        assert!(after_replacement.1);
+        assert_eq!(after_replacement.2, 12);
+        drop(connection);
+        drop(Database::open(&scratch.config).unwrap());
+
+        let mut reopened = Connection::open(&scratch.config.path).unwrap();
+        let transaction = reopened.transaction().unwrap();
+        assert!(matches!(
+            choose_root_again(&transaction, RootId(7), picked).unwrap(),
+            RootChoice::Same
+        ));
+        transaction.commit().unwrap();
+        assert_eq!(state(&reopened), after_replacement);
+        assert!(book_to_read(&reopened, book).unwrap().is_none());
+        assert_eq!(
+            protected_series(&reopened, RootId(7)).unwrap().get(&series),
+            Some(&None)
+        );
+    }
+
+    #[test]
+    fn indexes_existing_personal_tags_and_refuses_to_reopen_with_the_earlier_schema() {
+        const BEFORE_PERSONAL_TAG_SEARCH: usize = 75;
+        let scratch = ScratchLibrary::new("personal-tags-upgrade");
+        let earlier = &MIGRATIONS[..BEFORE_PERSONAL_TAG_SEARCH];
+        drop(Database::open_with(&scratch.config, earlier).unwrap());
+        let kept = TagId::from_name("Storm lanterns").unwrap();
+        let synced = TagId::from_name("Straße from another device").unwrap();
+        let connection = Connection::open(&scratch.config.path).unwrap();
+        set_tag_kept(&connection, kept, Some("Storm lanterns")).unwrap();
+        drop(connection);
+
+        drop(Database::open(&scratch.config).unwrap());
+
+        let connection = Connection::open(&scratch.config.path).unwrap();
+        let indexed: (String, String) = connection
+            .query_row(
+                "SELECT search_name.name, ascii_tag_name FROM search_name_fts JOIN search_name
+                    ON search_name.id = search_name_fts.rowid
+                 WHERE search_name_fts MATCH 'lantern'",
+                [],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )
+            .unwrap();
+        assert_eq!(
+            indexed,
+            ("Storm lanterns".to_owned(), "storm lanterns".to_owned())
+        );
+        set_tag_kept(&connection, kept, Some("Straße")).unwrap();
+        let ascii_name: Option<String> = connection
+            .query_row(
+                "SELECT ascii_tag_name FROM search_name_fts JOIN search_name
+                    ON search_name.id = search_name_fts.rowid
+                 WHERE search_name_fts MATCH 'straße'",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(ascii_name, None);
+        set_tag_kept(&connection, synced, Some("Straße")).unwrap();
+        set_tag_kept(&connection, kept, None).unwrap();
+        let remaining: u32 = connection
+            .query_row(
+                "SELECT count(*) FROM search_name_fts WHERE search_name_fts MATCH 'straße'",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(remaining, 1);
+        assert!(scratch.backup_path(75).exists());
+        assert!(matches!(
+            Database::open_with(&scratch.config, earlier),
+            Err(Error::NewerSchema {
+                found,
+                supported: 75
+            }) if usize::try_from(found).unwrap() == MIGRATIONS.len()
+        ));
+    }
+
+    const BEFORE_TRANSLATORS: usize = 76;
+    const TABLES_NAMING_ROLES: [&str; 3] = ["book_person", "series_person", "series_edit_person"];
+    const PEOPLE_AND_EDITS: &str = "
+        INSERT INTO series (id, source_id, natural_key, title, title_key, added_at_ms)
+            VALUES ({series_1}, {source}, 'sample series 01', 'Sample Series 01', x'', 0),
+                ({series_2}, {source}, 'sample series 02', 'Sample Series 02', x'', 0);
+        INSERT INTO book (id, series_local_id, title, reading_order_key, added_at_ms)
+            VALUES ({book_1}, 1, 'Volume 01', x'01', 0), ({book_2}, 1, 'Volume 02', x'02', 0),
+                ({book_3}, 2, 'Volume 01', x'01', 0);
+        INSERT INTO book_details (book_id, title, summary, language, age_rating, year)
+            VALUES ({book_1}, 'The Harbour Gate', 'A sample summary.', 'ja', 'x_18', 2019);
+        INSERT INTO book_details (book_id) VALUES ({book_2}), ({book_3});
+        INSERT INTO book_tag (book_id, kind, name)
+            VALUES ({book_1}, 'genre', 'Mystery'), ({book_1}, 'tag', 'storms');
+        INSERT INTO book_person (book_id, role, name, name_key)
+            VALUES ({book_1}, 'writer', 'Sample Author', x'01'),
+                ({book_1}, 'letterer', 'Sample Letterer', x'02'),
+                ({book_2}, 'writer', 'Sample Author', x'01'),
+                ({book_2}, 'editor', 'Sample Editor', x'03'),
+                ({book_3}, 'penciller', 'Sample Artist', x'04');
+";
+    const EVERY_PERSON_ROW: &str = "
+        SELECT 'book', hex(book_id), role, name, hex(name_key) FROM book_person
+        UNION ALL SELECT 'series', series_local_id, role, name, hex(name_key) || book_count
+            FROM series_person
+        UNION ALL SELECT 'edit', hex(series_id) || position, role, name, hex(name_key)
+            FROM series_edit_person
+        UNION ALL SELECT 'search', id, kind, name, ascii_tag_name FROM search_name
+        ORDER BY 1, 2, 3, 4";
+    const SAMPLE_OR_EDITED: &str = "sample* OR edited*";
+    const SEARCH_HITS: &str = "SELECT search_name.name FROM search_name_fts JOIN search_name
+            ON search_name.id = search_name_fts.rowid
+        WHERE search_name_fts MATCH ?1 ORDER BY search_name.name";
+
+    fn without_quotes_or_spacing(sql: &str) -> String {
+        sql.replace('"', "")
+            .split_whitespace()
+            .collect::<Vec<_>>()
+            .join(" ")
+            .replace("( ", "(")
+            .replace(" )", ")")
+    }
+
+    fn with_translators_and_reader_version(
+        (kind, name, sql): &(String, String, Option<String>),
+    ) -> (String, String, Option<String>) {
+        let sql = sql.as_deref().map(without_quotes_or_spacing).map(|sql| {
+            if kind != "table" {
+                sql
+            } else if TABLES_NAMING_ROLES.contains(&name.as_str()) {
+                sql.replace("'editor'", "'editor', 'translator'")
+            } else if name == "book_details" {
+                sql.replace(
+                    ") STRICT,",
+                    ", reader_version INTEGER NOT NULL DEFAULT 0 CHECK (reader_version >= 0)) STRICT,",
+                )
+            } else {
+                sql
+            }
+        });
+        (kind.clone(), name.clone(), sql)
+    }
+
+    fn rows(
+        connection: &Connection,
+        sql: &str,
+        parameters: impl rusqlite::Params,
+    ) -> Vec<Vec<Value>> {
+        let mut statement = connection.prepare(sql).unwrap();
+        let columns = statement.column_count();
+        statement
+            .query_map(parameters, |row| {
+                (0..columns).map(|column| row.get(column)).collect()
+            })
+            .unwrap()
+            .collect::<Result<_, _>>()
+            .unwrap()
+    }
+
+    fn seed_people_details_and_edits(connection: &Connection) {
+        let blob = |bytes: &[u8]| {
+            let digits = bytes.iter().fold(String::new(), |mut digits, byte| {
+                write!(digits, "{byte:02x}").unwrap();
+                digits
+            });
+            format!("x'{digits}'")
+        };
+        let seed = PEOPLE_AND_EDITS
+            .replace("{source}", &blob(SourceId::local().as_bytes()))
+            .replace(
+                "{series_1}",
+                &blob(SeriesId::local("Sample Series 01").unwrap().as_bytes()),
+            )
+            .replace(
+                "{series_2}",
+                &blob(SeriesId::local("Sample Series 02").unwrap().as_bytes()),
+            )
+            .replace("{book_1}", &blob(book(1).as_bytes()))
+            .replace("{book_2}", &blob(book(2).as_bytes()))
+            .replace("{book_3}", &blob(book(3).as_bytes()));
+        connection.execute_batch(&seed).unwrap();
+        let mut writer = Writer::begin(connection, 0).unwrap();
+        writer
+            .edit_series(
+                SeriesId::local("Sample Series 02").unwrap(),
+                SeriesEdits {
+                    people: Some(vec![
+                        EditedPerson {
+                            name: "Edited Author".to_owned(),
+                            roles: vec![PersonRole::Writer],
+                        },
+                        EditedPerson {
+                            name: "Edited Helper".to_owned(),
+                            roles: Vec::new(),
+                        },
+                    ]),
+                    ..SeriesEdits::default()
+                },
+            )
+            .unwrap();
+        writer.finish().unwrap();
+    }
+
+    fn every_row(connection: &Connection, columns_of: &[(String, Vec<String>)]) -> Vec<String> {
+        let mut found = Vec::new();
+        for (table, columns) in columns_of {
+            let listed = columns
+                .iter()
+                .map(|column| format!("\"{column}\""))
+                .collect::<Vec<_>>()
+                .join(", ");
+            for row in rows(connection, &format!("SELECT {listed} FROM \"{table}\""), []) {
+                found.push(format!("{table} {row:?}"));
+            }
+        }
+        found.sort();
+        found
+    }
+
+    fn columns_of_every_table(connection: &Connection) -> Vec<(String, Vec<String>)> {
+        let tables: Vec<String> = connection
+            .prepare(
+                "SELECT name FROM sqlite_schema
+                 WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name",
+            )
+            .unwrap()
+            .query_map([], |row| row.get(0))
+            .unwrap()
+            .collect::<Result<_, _>>()
+            .unwrap();
+        tables
+            .into_iter()
+            .map(|table| {
+                let columns = connection
+                    .prepare("SELECT name FROM pragma_table_info(?1)")
+                    .unwrap()
+                    .query_map([&table], |row| row.get(0))
+                    .unwrap()
+                    .collect::<Result<_, _>>()
+                    .unwrap();
+                (table, columns)
+            })
+            .collect()
+    }
+
+    #[test]
+    fn changes_no_detail_a_series_shows_until_its_books_are_read_again() {
+        let scratch = ScratchLibrary::new("translators-details-kept");
+        drop(Database::open_with(&scratch.config, &MIGRATIONS[..BEFORE_TRANSLATORS]).unwrap());
+        let mut connection = Connection::open(&scratch.config.path).unwrap();
+        seed_people_details_and_edits(&connection);
+        let shown: (String, u32, u32, u32, u32) = connection
+            .query_row(
+                "SELECT language, adult_rated_books, year,
+                    (SELECT count(*) FROM book_title_search WHERE kind = 'comic_info'),
+                    (SELECT count(*) FROM series_tag WHERE series_local_id = 1)
+                 FROM series WHERE local_id = 1",
+                [],
+                |row| {
+                    Ok((
+                        row.get(0)?,
+                        row.get(1)?,
+                        row.get(2)?,
+                        row.get(3)?,
+                        row.get(4)?,
+                    ))
+                },
+            )
+            .unwrap();
+        let columns = columns_of_every_table(&connection);
+        let before = every_row(&connection, &columns);
+
+        apply(&mut connection, &scratch.config.path, MIGRATIONS).unwrap();
+
+        assert_eq!(shown, ("ja".to_owned(), 1, 2019, 1, 2));
+        assert_eq!(every_row(&connection, &columns), before);
+        let unread: u32 = connection
+            .query_row(
+                "SELECT count(*) FROM book_details WHERE reader_version = 0",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(unread, 3);
+    }
+
+    #[test]
+    fn lets_translators_be_named_and_books_be_read_again_and_changes_nothing_else_in_the_schema() {
+        let earlier = ScratchLibrary::new("translators-schema-earlier");
+        drop(Database::open_with(&earlier.config, &MIGRATIONS[..BEFORE_TRANSLATORS]).unwrap());
+        let latest = ScratchLibrary::new("translators-schema-latest");
+        drop(Database::open_with(&latest.config, &MIGRATIONS[..=BEFORE_TRANSLATORS]).unwrap());
+
+        let (_, _, before) = schema_of(&earlier.config.path);
+        let (_, _, after) = schema_of(&latest.config.path);
+
+        let expected: Vec<_> = before
+            .iter()
+            .map(with_translators_and_reader_version)
+            .collect();
+        let found: Vec<_> = after
+            .iter()
+            .map(|(kind, name, sql)| {
+                (
+                    kind.clone(),
+                    name.clone(),
+                    sql.as_deref().map(without_quotes_or_spacing),
+                )
+            })
+            .collect();
+        assert_eq!(found, expected);
+        assert_ne!(before, after);
+    }
+
+    #[test]
+    fn keeps_every_person_edit_and_search_name_through_the_translator_rebuild() {
+        let scratch = ScratchLibrary::new("translators-rows-upgrade");
+        drop(Database::open_with(&scratch.config, &MIGRATIONS[..BEFORE_TRANSLATORS]).unwrap());
+        let mut connection = Connection::open(&scratch.config.path).unwrap();
+        seed_people_details_and_edits(&connection);
+        let before = rows(&connection, EVERY_PERSON_ROW, []);
+        let hits_before = rows(&connection, SEARCH_HITS, [SAMPLE_OR_EDITED]);
+
+        apply(&mut connection, &scratch.config.path, MIGRATIONS).unwrap();
+
+        assert_eq!(rows(&connection, EVERY_PERSON_ROW, []), before);
+        assert_eq!(
+            rows(&connection, SEARCH_HITS, [SAMPLE_OR_EDITED]),
+            hits_before
+        );
+        assert_eq!(
+            hits_before,
+            [
+                "Edited Author",
+                "Edited Helper",
+                "Sample Author",
+                "Sample Editor",
+                "Sample Letterer"
+            ]
+            .map(|name| [Value::Text(name.to_owned())])
+        );
+        connection
+            .execute(
+                "INSERT INTO book_person (book_id, role, name, name_key)
+                 VALUES (?1, 'translator', 'Sample Translator', x'07')",
+                [book(1).as_bytes()],
+            )
+            .unwrap();
+        assert_eq!(
+            rows(&connection, SEARCH_HITS, ["translator"]),
+            [[Value::Text("Sample Translator".to_owned())]]
+        );
+        let counted: u32 = connection
+            .query_row(
+                "SELECT book_count FROM series_person WHERE role = 'translator'",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(counted, 1);
     }
 
     #[test]
@@ -1464,6 +1993,7 @@ mod tests {
                 shows_continue_row: true,
                 on_covers: OnCovers {
                     shows_unread_count: true,
+                    shows_volume_and_chapter_counts: false,
                     shows_downloaded: false,
                     shows_language: true,
                     shows_reading_progress: false,
@@ -1558,6 +2088,53 @@ mod tests {
                 shows_continue_row: false,
                 on_covers: OnCovers {
                     shows_unread_count: false,
+                    shows_volume_and_chapter_counts: false,
+                    shows_downloaded: true,
+                    shows_language: false,
+                    shows_reading_progress: true,
+                    shows_continue_button: false,
+                },
+            }
+        );
+    }
+
+    #[test]
+    fn keeps_the_view_stored_before_covers_could_show_volume_and_chapter_counts_and_hides_them() {
+        let scratch = ScratchLibrary::new("library-view-cover-counts-upgrade");
+        drop(Database::open_with(&scratch.config, &MIGRATIONS[..72]).unwrap());
+        let connection = Connection::open(&scratch.config.path).unwrap();
+        connection
+            .execute_batch(
+                "INSERT INTO library_view (
+                    id, display, phone_covers_per_row, tablet_covers_per_row,
+                    desktop_covers_per_row, shows_item_counts, shows_unread_count,
+                    shows_downloaded, shows_language, shows_reading_progress,
+                    shows_continue_button, shows_continue_row, fits_covers_to_width,
+                    shows_category_tabs, group_by, stacks_series_covers
+                 )
+                 VALUES (1, 'grid', 3, 5, 6, 1, 1, 1, 0, 1, 0, 0, 1, 1, 'none', 0);",
+            )
+            .unwrap();
+
+        drop(Database::open(&scratch.config).unwrap());
+
+        let view = library_view(&connection).unwrap().unwrap();
+        assert_eq!(
+            view,
+            StoredLibraryView {
+                display: LibraryDisplay::Grid,
+                group_by: LibraryGrouping::None,
+                shows_category_tabs: true,
+                phone_covers_per_row: 3,
+                tablet_covers_per_row: 5,
+                desktop_covers_per_row: 6,
+                fits_covers_to_width: true,
+                stacks_series_covers: false,
+                shows_item_counts: true,
+                shows_continue_row: false,
+                on_covers: OnCovers {
+                    shows_unread_count: true,
+                    shows_volume_and_chapter_counts: false,
                     shows_downloaded: true,
                     shows_language: false,
                     shows_reading_progress: true,
@@ -1981,6 +2558,69 @@ mod tests {
     }
 
     #[test]
+    fn reads_again_the_books_whose_comic_info_volume_is_a_year() {
+        let scratch = ScratchLibrary::new("volume-year-upgrade");
+        drop(Database::open_with(&scratch.config, &MIGRATIONS[..69]).unwrap());
+        let connection = Connection::open(&scratch.config.path).unwrap();
+        connection
+            .execute(
+                "INSERT INTO series (id, source_id, natural_key, title, title_key, added_at_ms)
+                 VALUES (zeroblob(16), ?1, 'sample series 01', 'Sample Series 01', x'', 0)",
+                [SourceId::local().as_bytes()],
+            )
+            .unwrap();
+        for (number, volume) in [(1, Some(2011)), (2, Some(3)), (3, None)] {
+            connection
+                .execute(
+                    "INSERT INTO book (id, series_local_id, title, reading_order_key, added_at_ms)
+                     VALUES (?1, 1, 'Volume', ?2, 0)",
+                    (book(number).as_bytes(), [u8::try_from(number).unwrap()]),
+                )
+                .unwrap();
+            connection
+                .execute(
+                    "INSERT INTO book_details (book_id, volume) VALUES (?1, ?2)",
+                    (book(number).as_bytes(), volume),
+                )
+                .unwrap();
+            for statement in [
+                "INSERT INTO book_person (book_id, role, name) VALUES (?1, 'writer', 'Aiko Tanaka')",
+                "INSERT INTO book_tag (book_id, kind, name) VALUES (?1, 'tag', 'storms')",
+            ] {
+                connection
+                    .execute(statement, [book(number).as_bytes()])
+                    .unwrap();
+            }
+        }
+
+        drop(Database::open(&scratch.config).unwrap());
+
+        let kept: Vec<Option<i64>> = connection
+            .prepare(
+                "SELECT book_details.volume FROM book_details
+                JOIN book ON book.id = book_details.book_id ORDER BY book.reading_order_key",
+            )
+            .unwrap()
+            .query_map([], |row| row.get(0))
+            .unwrap()
+            .collect::<Result<_, _>>()
+            .unwrap();
+        assert_eq!(kept, [Some(3), None]);
+        let count =
+            |query: &str| -> i64 { connection.query_row(query, [], |row| row.get(0)).unwrap() };
+        assert_eq!(count("SELECT count(*) FROM book_person"), 2);
+        assert_eq!(count("SELECT count(*) FROM book_tag"), 2);
+        assert_eq!(
+            count("SELECT book_count FROM series_tag WHERE name = 'storms'"),
+            2
+        );
+        assert_eq!(
+            count("SELECT book_count FROM series_person WHERE name = 'Aiko Tanaka'"),
+            2
+        );
+    }
+
+    #[test]
     fn counts_the_books_carrying_each_tag_in_each_series_kept_from_before_they_were_counted() {
         let scratch = ScratchLibrary::new("series-tags-upgrade");
         drop(Database::open_with(&scratch.config, &MIGRATIONS[..55]).unwrap());
@@ -2034,6 +2674,138 @@ mod tests {
             counted,
             [("harbour".to_owned(), 1), ("storms".to_owned(), 2)]
         );
+    }
+
+    #[test]
+    fn counts_the_volumes_and_chapters_of_each_series_kept_from_before_they_were_counted() {
+        let scratch = ScratchLibrary::new("series-kinds-upgrade");
+        drop(Database::open_with(&scratch.config, &MIGRATIONS[..71]).unwrap());
+        let connection = Connection::open(&scratch.config.path).unwrap();
+        connection
+            .execute(
+                "INSERT INTO series (id, source_id, natural_key, title, title_key, added_at_ms)
+                 VALUES (zeroblob(16), ?1, 'sample series 01', 'Sample Series 01', x'', 0)",
+                [SourceId::local().as_bytes()],
+            )
+            .unwrap();
+        for (number, kind) in [
+            (1, Some("volume")),
+            (2, Some("volume")),
+            (3, Some("chapter")),
+            (4, Some("special")),
+            (5, None),
+        ] {
+            connection
+                .execute(
+                    "INSERT INTO book (
+                        id, series_local_id, title, reading_order_key, added_at_ms,
+                        kind, first_number, last_number, number_source
+                    )
+                     VALUES (?1, 1, 'Book', ?2, 0, ?3, ?4, ?4, ?5)",
+                    (
+                        book(number).as_bytes(),
+                        [u8::try_from(number).unwrap()],
+                        kind,
+                        kind.map(|_| number),
+                        kind.map(|_| "file_name"),
+                    ),
+                )
+                .unwrap();
+        }
+
+        drop(Database::open_with(&scratch.config, &MIGRATIONS[..72]).unwrap());
+
+        let counted: (i64, i64) = connection
+            .query_row(
+                "SELECT volume_books, chapter_books FROM series",
+                [],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )
+            .unwrap();
+        assert_eq!(counted, (2, 1));
+    }
+
+    #[test]
+    fn counts_the_volumes_of_each_series_kept_from_before_they_were_counted_by_number() {
+        let scratch = ScratchLibrary::new("volume-count-upgrade");
+        drop(Database::open_with(&scratch.config, &MIGRATIONS[..74]).unwrap());
+        let connection = Connection::open(&scratch.config.path).unwrap();
+        for (local_id, name) in [(1, "sample series 01"), (2, "sample series 02")] {
+            connection
+                .execute(
+                    "INSERT INTO series (local_id, id, source_id, natural_key, title, title_key, added_at_ms)
+                     VALUES (?1, ?2, ?3, ?4, ?4, x'', 0)",
+                    (
+                        local_id,
+                        [u8::try_from(local_id).unwrap(); 16],
+                        SourceId::local().as_bytes(),
+                        name,
+                    ),
+                )
+                .unwrap();
+        }
+        for (number, series, kind, first, last, volume) in [
+            (1, 1, "volume", 1000, 3000, None),
+            (2, 1, "volume", 4000, 4000, None),
+            (3, 1, "volume", 6000, 6000, None),
+            (4, 1, "chapter", 9000, 9000, Some(6000)),
+            (5, 1, "chapter", 10_000, 10_000, None),
+            (6, 2, "chapter", 1000, 1000, None),
+        ] {
+            connection
+                .execute(
+                    "INSERT INTO book (
+                        id, series_local_id, title, reading_order_key, added_at_ms,
+                        kind, first_number, last_number, number_source, volume_number, volume_source
+                    )
+                     VALUES (?1, ?2, 'Book', ?3, 0, ?4, ?5, ?6, 'file_name', ?7, ?8)",
+                    (
+                        book(number).as_bytes(),
+                        series,
+                        [u8::try_from(number).unwrap()],
+                        kind,
+                        first,
+                        last,
+                        volume,
+                        volume.map(|_| "folder_name"),
+                    ),
+                )
+                .unwrap();
+        }
+
+        drop(Database::open(&scratch.config).unwrap());
+
+        let counted: Vec<(i64, i64)> = connection
+            .prepare("SELECT volume_count, chapter_books FROM series ORDER BY local_id")
+            .unwrap()
+            .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))
+            .unwrap()
+            .collect::<Result<_, _>>()
+            .unwrap();
+        let pending: i64 = connection
+            .query_row("SELECT count(*) FROM series_volumes_pending", [], |row| {
+                row.get(0)
+            })
+            .unwrap();
+        assert_eq!((counted, pending), (vec![(5, 1), (0, 1)], 0));
+    }
+
+    #[test]
+    fn refuses_a_negative_volume_count_under_the_renamed_column() {
+        let scratch = ScratchLibrary::new("volume-count-check");
+        drop(Database::open(&scratch.config).unwrap());
+        let connection = Connection::open(&scratch.config.path).unwrap();
+        connection
+            .execute(
+                "INSERT INTO series (id, source_id, natural_key, title, title_key, added_at_ms)
+                 VALUES (zeroblob(16), ?1, 'sample series 01', 'Sample Series 01', x'', 0)",
+                [SourceId::local().as_bytes()],
+            )
+            .unwrap();
+
+        let refused = connection.execute("UPDATE series SET volume_count = -1", []);
+
+        assert!(refused.is_err_and(|error| error.to_string().contains("CHECK constraint failed")));
     }
 
     #[test]
@@ -2121,6 +2893,74 @@ mod tests {
             plan,
             ["SEARCH book USING COVERING INDEX book_by_series_and_added (series_local_id=?)"]
         );
+    }
+
+    #[test]
+    fn keeps_every_book_and_file_kept_from_before_page_digests_with_none_recorded() {
+        const BEFORE_PAGE_DIGESTS: usize = 83;
+        type StoredDigests = (Option<Vec<u8>>, Option<Vec<u8>>, Option<i64>, bool);
+        let scratch = ScratchLibrary::new("page-digests-upgrade");
+        drop(Database::open_with(&scratch.config, &MIGRATIONS[..BEFORE_PAGE_DIGESTS]).unwrap());
+        let connection = Connection::open(&scratch.config.path).unwrap();
+        connection
+            .execute_batch(
+                "INSERT INTO library_root (id, kind, locator_kind, location, added_at_ms)
+                 VALUES (7, 'linked', 'path', x'2f6d65646961', 0);
+                 INSERT INTO series (local_id, id, source_id, natural_key, title, title_key, added_at_ms)
+                 VALUES (12, zeroblob(16), zeroblob(16), 'sample series 01', 'Sample Series 01', x'', 0);",
+            )
+            .unwrap();
+        connection
+            .execute(
+                "INSERT INTO book (id, series_local_id, title, reading_order_key, added_at_ms)
+                 VALUES (?1, 12, 'Volume 01', x'', 0)",
+                [book(1).as_bytes()],
+            )
+            .unwrap();
+        for location in ["a.cbz", "b.cbz"] {
+            connection
+                .execute(
+                    "INSERT INTO book_file (book_id, root_id, location, size_bytes, modified_at_ms)
+                     VALUES (?1, 7, ?2, 1, 0)",
+                    (book(1).as_bytes(), location.as_bytes()),
+                )
+                .unwrap();
+        }
+        let files_before = files_and_books(&connection);
+
+        drop(Database::open(&scratch.config).unwrap());
+
+        assert_eq!(files_and_books(&connection), files_before);
+        let digests: Vec<StoredDigests> = connection
+            .prepare(
+                "SELECT book.pages_digest, book_file.pages_digest, book_file.pages_digest_rev,
+                     book_file.pages_unsettled
+                 FROM book JOIN book_file ON book_file.book_id = book.id ORDER BY book_file.id",
+            )
+            .unwrap()
+            .query_map([], |row| {
+                Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?))
+            })
+            .unwrap()
+            .collect::<Result<_, _>>()
+            .unwrap();
+        assert_eq!(
+            digests,
+            [(None, None, None, false), (None, None, None, false)]
+        );
+    }
+
+    fn files_and_books(connection: &Connection) -> Vec<(Vec<u8>, Vec<u8>, i64)> {
+        connection
+            .prepare(
+                "SELECT book.id, book_file.location, book_file.rev
+                 FROM book JOIN book_file ON book_file.book_id = book.id ORDER BY book_file.id",
+            )
+            .unwrap()
+            .query_map([], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))
+            .unwrap()
+            .collect::<Result<_, _>>()
+            .unwrap()
     }
 
     fn schema_of(path: &Path) -> Schema {

@@ -62,7 +62,7 @@ test.describe(
       await expect(words).toHaveCSS("font-weight", "400");
     });
 
-    test("draws the chosen option with a 2px accent ring round an accent dot and the others in the control edge colour", async ({
+    test("draws the chosen option with a 2px accent ring round an accent dot and the others in the muted ink", async ({
       page,
     }) => {
       await page.goto("/settings/general");
@@ -82,11 +82,11 @@ test.describe(
       await expect(other).toHaveCSS("border-top-width", "2px");
       await expect(other).toHaveCSS(
         "border-top-color",
-        await tokenColour(page, "--control-edge"),
+        await tokenColour(page, "--color-muted"),
       );
     });
 
-    test("draws the crash reports choice as three flat radio rows under the accent heading, with the note below them", async ({
+    test("draws the crash reports choice as three flat radio rows under the accent heading, a line above it and the note below it", async ({
       page,
     }) => {
       await page.goto("/settings/privacy");
@@ -96,9 +96,9 @@ test.describe(
       await expect(group.getByRole("radio")).toHaveCount(3);
       await expect(ask).toBeChecked();
       await expect(ask).toHaveAccessibleDescription(
-        "You see a report before it's sent.",
+        "You see a report before it’s sent.",
       );
-      await expect(group).toHaveCSS("border-top-width", "0px");
+      await expect(group).toHaveCSS("border-top-width", "1px");
       expect((await boxOf(ask)).height).toBeGreaterThanOrEqual(ROW_MIN);
       await expect(
         group.getByRole("heading", { name: "Crash reports" }),
@@ -240,7 +240,7 @@ test.describe("General on an Android phone", { tag: "@native" }, () => {
     await page.goto("/settings/general");
 
     await expect(
-      page.getByText("The reader, where you left it", { exact: false }),
+      page.getByText("Where you left off", { exact: false }),
     ).toHaveCount(0);
   });
 });
@@ -280,17 +280,18 @@ test.describe(
       expect((await boxOf(label)).x - (await boxOf(row)).x).toBeCloseTo(16, 0);
     });
 
-    test("ends the page with a footnote saying when the choice applies", async ({
+    test("ends the page at the age ratings switch, with no footnote under it", async ({
       page,
     }) => {
       await page.goto("/settings/library/adult-content");
-      const note = page.getByText(
-        "First launch offers the same choice. It applies straight away.",
-      );
+      const group = page.locator("[data-settings-group]").last();
 
-      await expect(note).toBeVisible();
-      await expect(note).toHaveCSS("font-size", "14px");
-      await expect(note).toHaveCSS("line-height", "20px");
+      await expect(
+        group.getByRole("switch", {
+          name: "Use age ratings from book details",
+        }),
+      ).toBeVisible();
+      await expect(page.getByText(/^First launch offers/)).toHaveCount(0);
     });
   },
 );
@@ -310,14 +311,16 @@ test.describe(
       const row = page
         .getByRole("main")
         .getByRole("link", { name: /^General/ });
-      const icon = row.locator("[data-icon]");
+      const icon = row.locator("[data-icon]").first();
 
       await expect(icon).toHaveCSS("width", "24px");
       await expect(icon.locator("xpath=..")).toHaveCSS(
         "background-color",
         "rgba(0, 0, 0, 0)",
       );
-      await expect(row.locator("svg:visible")).toHaveCount(0);
+      await expect(
+        row.locator(':is(svg, [data-icon="chevron-right"]):visible'),
+      ).toHaveCount(0);
     });
 
     test("lays the rows flush, the icon at x=16 and the name at x=56, with no line between rows", async ({
@@ -327,7 +330,7 @@ test.describe(
       const row = page
         .getByRole("main")
         .getByRole("link", { name: /^General/ });
-      const icon = await boxOf(row.locator("[data-icon]"));
+      const icon = await boxOf(row.locator("[data-icon]").first());
       const name = await boxOf(row.getByText("General", { exact: true }));
 
       expect(icon.x).toBe(16);
@@ -365,6 +368,35 @@ test.describe(
   },
 );
 
+const ONE_LINE_ROWS = [
+  { route: "/settings/accessibility", name: "Larger tap targets" },
+  { route: "/settings/advanced", name: "Hold it while hovered or focused" },
+  { route: "/settings/reading", name: "Tap guide" },
+] as const;
+const ONE_LINE_ROW = 56;
+
+test.describe(
+  "one-line switch rows on an Android phone",
+  { tag: "@native" },
+  () => {
+    test.beforeEach(({ platform }) => {
+      test.skip(platform !== "android", "Android's list rows");
+    });
+
+    for (const { route, name } of ONE_LINE_ROWS) {
+      test(`gives ${name} on ${route} the one-line row's 56px floor`, async ({
+        page,
+      }) => {
+        await page.goto(route);
+
+        const row = page.getByRole("switch", { name, exact: true });
+
+        await expect(row).toHaveCSS("min-height", `${String(ONE_LINE_ROW)}px`);
+      });
+    }
+  },
+);
+
 test.describe("Permissions on an Android phone", { tag: "@native" }, () => {
   test.beforeEach(({ platform }) => {
     test.skip(platform !== "android", "Android's list rows");
@@ -387,7 +419,7 @@ test.describe("Permissions on an Android phone", { tag: "@native" }, () => {
     await expect(line).toHaveCSS("font-size", "14px");
     await expect(line).toHaveCSS("line-height", "20px");
     await expect(state).toHaveCSS("border-top-width", "0px");
-    await expect(state).toHaveCSS("font-size", "12px");
+    await expect(state).toHaveCSS("font-size", "11px");
     await expect(row.locator("[data-icon=bell]")).toBeVisible();
     await expect(name).toHaveCSS("letter-spacing", "0.5px");
     expect((await boxOf(row.locator("[data-icon=bell]"))).x).toBe(16);
@@ -398,9 +430,12 @@ test.describe("Permissions on an Android phone", { tag: "@native" }, () => {
     page,
   }) => {
     const intros = [
-      ["/settings/privacy/permissions", /^Omnileaf asks for each one/],
-      ["/settings/general/language", /^Each language is shown/],
-      ["/settings/about/licences", /^Made from the packages/],
+      [
+        "/settings/privacy/permissions",
+        /^Omnileaf asks only when a feature needs it/,
+      ],
+      ["/settings/general/language", /^Changes straight away/],
+      ["/settings/about/licences", /^The packages this build/],
     ] as const;
 
     for (const [route, text] of intros) {
@@ -453,7 +488,7 @@ test.describe("Storage on an Android phone", { tag: "@native" }, () => {
     expect((await boxOf(clear)).height).toBe(40);
   });
 
-  test("sets the meter and the cache rows flush at 16px with no line between them", async ({
+  test("sets the meter and the cache rows flush at 16px with no line between the rows", async ({
     page,
   }) => {
     await page.goto("/settings/storage");

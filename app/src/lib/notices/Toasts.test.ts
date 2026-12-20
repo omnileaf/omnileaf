@@ -16,9 +16,11 @@ import {
   type NoticeAction,
   NOTICE_WINDOW_MS,
   Notices,
+  UNDO_WINDOW_MS,
 } from "./notices";
 import SelfDismissingToastHarness from "./SelfDismissingToastHarness.svelte";
 import Toasts from "./Toasts.svelte";
+import { NEW_UNDO_RULES } from "./undo-setting.svelte";
 
 const MIN_TEXT_CONTRAST = 4.5;
 
@@ -55,6 +57,7 @@ const WIDE_FALLBACK_FONT = '"DejaVu Sans", "Verdana", serif';
 const IOS_SHEET_CORNER = 14;
 
 const PHONE = { width: 390, height: 844 };
+const NARROW_PHONE = { width: 360, height: 800 };
 const TABLET = { width: 820, height: 1180 };
 
 const START_OVER: NoticeAction = {
@@ -72,6 +75,7 @@ afterEach(async () => {
   delete document.documentElement.dataset.platform;
   delete document.documentElement.dataset.theme;
   document.documentElement.style.removeProperty("--platform-font");
+  document.documentElement.style.removeProperty("--text-scale");
   await clearToasts();
 });
 
@@ -141,8 +145,8 @@ function cardOf(toast: Locator): Element {
   return card;
 }
 
-function iconOf(toast: Locator): SVGSVGElement {
-  const icon = toast.element().querySelector("svg");
+function iconOf(toast: Locator): Element {
+  const icon = toast.element().querySelector("svg, [data-icon]");
   if (icon === null) {
     throw new Error("the toast has no icon");
   }
@@ -347,6 +351,148 @@ test("keeps a warning until it's dismissed", async () => {
   await expect
     .element(toastSaying(UNAVAILABLE.title))
     .toHaveAttribute("data-removed", "false");
+});
+
+const LAPSING: Notice = { ...UNAVAILABLE, mayLapse: true };
+
+function setPageHidden(isHidden: boolean): void {
+  Object.defineProperty(document, "visibilityState", {
+    configurable: true,
+    get: () => (isHidden ? "hidden" : "visible"),
+  });
+  document.dispatchEvent(new Event("visibilitychange"));
+}
+
+test("on Android lets a warning that may lapse go after the Undo time", async () => {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  const notices = await renderToastsOn("android");
+  notices.show(LAPSING);
+  await expect.element(toastSaying(LAPSING.title)).toBeVisible();
+
+  vi.advanceTimersByTime(UNDO_WINDOW_MS - 1);
+  await expect
+    .element(toastSaying(LAPSING.title))
+    .toHaveAttribute("data-removed", "false");
+  vi.advanceTimersByTime(1);
+
+  await expect
+    .element(toastSaying(LAPSING.title))
+    .toHaveAttribute("data-removed", "true");
+});
+
+test("on Android keeps a warning that says a change didn't happen until it's dismissed", async () => {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  const notices = await renderToastsOn("android");
+  notices.show(UNAVAILABLE);
+  await expect.element(toastSaying(UNAVAILABLE.title)).toBeVisible();
+
+  vi.advanceTimersByTime(UNDO_WINDOW_MS * 10);
+
+  await expect
+    .element(toastSaying(UNAVAILABLE.title))
+    .toHaveAttribute("data-removed", "false");
+});
+
+test("keeps a warning with an action until it's dismissed", async () => {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  const notices = await renderToastsOn("android");
+  notices.show({ ...LAPSING, action: START_OVER });
+  await expect.element(toastSaying(LAPSING.title)).toBeVisible();
+
+  vi.advanceTimersByTime(UNDO_WINDOW_MS * 10);
+
+  await expect
+    .element(toastSaying(LAPSING.title))
+    .toHaveAttribute("data-removed", "false");
+});
+
+test("keeps a warning that may lapse until it's dismissed off Android", async () => {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  const notices = await renderToasts();
+  notices.show(LAPSING);
+  await expect.element(toastSaying(LAPSING.title)).toBeVisible();
+
+  vi.advanceTimersByTime(UNDO_WINDOW_MS * 10);
+
+  await expect
+    .element(toastSaying(LAPSING.title))
+    .toHaveAttribute("data-removed", "false");
+});
+
+test("lets the next notice show once it lapsed", async () => {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  const notices = await renderToastsOn("android");
+  notices.show(LAPSING);
+  notices.show(READY);
+  await expect.element(toastSaying(LAPSING.title)).toBeVisible();
+  await expect.element(toastSaying(READY.title)).not.toBeInTheDocument();
+
+  vi.advanceTimersByTime(UNDO_WINDOW_MS);
+
+  await expect.element(toastSaying(READY.title)).toBeVisible();
+});
+
+test("holds a lapsing Android warning while focus is in it", async () => {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  const notices = await renderToastsOn("android");
+  notices.show(LAPSING);
+  const dismiss = page.getByRole("button", { name: "Dismiss" });
+  await expect.element(dismiss).toBeVisible();
+  dismiss.element().focus();
+  flushSync();
+
+  vi.advanceTimersByTime(UNDO_WINDOW_MS * 3);
+
+  await expect
+    .element(toastSaying(LAPSING.title))
+    .toHaveAttribute("data-removed", "false");
+});
+
+test("holds a lapsing Android warning while the app is hidden, then gives it its whole window", async () => {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  try {
+    const notices = await renderToastsOn("android");
+    notices.show(LAPSING);
+    await expect.element(toastSaying(LAPSING.title)).toBeVisible();
+    vi.advanceTimersByTime(UNDO_WINDOW_MS / 2);
+
+    setPageHidden(true);
+    vi.advanceTimersByTime(UNDO_WINDOW_MS * 6);
+    await expect
+      .element(toastSaying(LAPSING.title))
+      .toHaveAttribute("data-removed", "false");
+    setPageHidden(false);
+    vi.advanceTimersByTime(UNDO_WINDOW_MS - 1);
+    await expect
+      .element(toastSaying(LAPSING.title))
+      .toHaveAttribute("data-removed", "false");
+    vi.advanceTimersByTime(1);
+
+    await expect
+      .element(toastSaying(LAPSING.title))
+      .toHaveAttribute("data-removed", "true");
+  } finally {
+    Reflect.deleteProperty(document, "visibilityState");
+  }
+});
+
+test("waits for the app to come back before a warning shown while hidden starts to lapse", async () => {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  try {
+    const notices = await renderToastsOn("android");
+    setPageHidden(true);
+    notices.show(LAPSING);
+    vi.advanceTimersByTime(UNDO_WINDOW_MS * 6);
+    setPageHidden(false);
+
+    vi.advanceTimersByTime(UNDO_WINDOW_MS - 1);
+
+    await expect
+      .element(toastSaying(LAPSING.title))
+      .toHaveAttribute("data-removed", "false");
+  } finally {
+    Reflect.deleteProperty(document, "visibilityState");
+  }
 });
 
 test("spreads the stack while focus is in it", async () => {
@@ -658,6 +804,295 @@ test("draws a warning on an Android phone as the same snackbar with its action u
   expect(action.getBoundingClientRect().height).toBeCloseTo(40, 0);
   expect(getComputedStyle(action).backgroundColor).toBe("rgba(0, 0, 0, 0)");
   expect(getComputedStyle(action).color).toBe("rgb(188, 249, 211)");
+});
+
+const SNACKBAR = {
+  oneLine: 48,
+  wordsBlock: 14,
+  start: 16,
+  end: 8,
+  gap: 4,
+  button: 40,
+  icon: 24,
+  stackEdge: 4,
+} as const;
+
+function boxOf(element: Element): DOMRect {
+  return element.getBoundingClientRect();
+}
+
+function dismissOf(toast: Locator): Element {
+  return toast.getByRole("button", { name: "Dismiss" }).element();
+}
+
+test("sets Undo 4px before a 40px Dismiss that ends 8px inside an Android phone's one-line snackbar", async () => {
+  await page.viewport(PHONE.width, PHONE.height);
+  const notices = await renderToastsOn("android");
+  notices.offerUndo({ title: "Letters deleted", undo: () => undefined });
+  const toast = toastSaying("Letters deleted");
+  await expect.element(toast).toBeVisible();
+
+  const card = boxOf(cardOf(toast));
+  const undo = boxOf(toast.getByRole("button", { name: "Undo" }).element());
+  const dismiss = boxOf(dismissOf(toast));
+  const cross = boxOf(
+    dismissOf(toast).querySelector("svg, [data-icon]") ?? cardOf(toast),
+  );
+  const words = boxOf(toast.getByText("Letters deleted").element());
+
+  expect(card.height).toBeCloseTo(SNACKBAR.oneLine, 0);
+  expect(words.left - card.left).toBeCloseTo(SNACKBAR.start, 0);
+  expect(dismiss.width).toBeCloseTo(SNACKBAR.button, 0);
+  expect(dismiss.height).toBeCloseTo(SNACKBAR.button, 0);
+  expect(cross.width).toBeCloseTo(SNACKBAR.icon, 0);
+  expect(card.right - dismiss.right).toBeCloseTo(SNACKBAR.end, 0);
+  expect(dismiss.left - undo.right).toBeCloseTo(SNACKBAR.gap, 0);
+  expect(middleOf(cardOf(toast))).toBeCloseTo(middleOf(dismissOf(toast)), 0);
+  expect(getComputedStyle(dismissOf(toast)).opacity).toBe("1");
+});
+
+test("runs an Android phone Undo snackbar's title into its body as one paragraph, 14px above and below, when the offer asks", async () => {
+  await page.viewport(PHONE.width, PHONE.height);
+  const notices = await renderToastsOn("android");
+  notices.offerUndo({
+    title: READY.title,
+    body: READY.body ?? "",
+    runsIntoTitle: true,
+    undo: () => undefined,
+  });
+  const toast = toastSaying(READY.title);
+  await expect.element(toast).toBeVisible();
+
+  const paragraph = toast.getByText(
+    "Sample Library is ready. Every comic in it can be read now.",
+    { exact: true },
+  );
+  const card = boxOf(cardOf(toast));
+  const words = boxOf(paragraph.element());
+
+  await expect.element(paragraph).toBeVisible();
+  expect(words.top - card.top).toBeCloseTo(SNACKBAR.wordsBlock, 0);
+  expect(card.bottom - words.bottom).toBeCloseTo(SNACKBAR.wordsBlock, 0);
+});
+
+test("sets an Android phone snackbar's body on its own line under the title", async () => {
+  await page.viewport(PHONE.width, PHONE.height);
+  const notices = await renderToastsOn("android");
+  notices.show(READY);
+  const toast = toastSaying(READY.title);
+  await expect.element(toast).toBeVisible();
+
+  const title = boxOf(toast.getByText(READY.title, { exact: true }).element());
+  const body = boxOf(
+    toast.getByText(READY.body ?? "", { exact: true }).element(),
+  );
+
+  expect(
+    toast.getByText(`${READY.title}. ${READY.body ?? ""}`).elements(),
+  ).toEqual([]);
+  expect(body.top).toBeCloseTo(title.bottom, 0);
+  expect(body.left).toBeCloseTo(title.left, 0);
+});
+
+test("sets an Android phone Undo snackbar's body on its own line under the title, Undo beside them", async () => {
+  await page.viewport(PHONE.width, PHONE.height);
+  const notices = await renderToastsOn("android");
+  notices.offerUndo({
+    title: READY.title,
+    body: READY.body ?? "",
+    undo: () => undefined,
+  });
+  const toast = toastSaying(READY.title);
+  await expect.element(toast).toBeVisible();
+
+  const title = boxOf(toast.getByText(READY.title, { exact: true }).element());
+  const body = boxOf(
+    toast.getByText(READY.body ?? "", { exact: true }).element(),
+  );
+  const undo = boxOf(toast.getByRole("button", { name: "Undo" }).element());
+
+  expect(body.top).toBeCloseTo(title.bottom, 0);
+  expect(undo.left).toBeGreaterThanOrEqual(Math.max(title.right, body.right));
+  expect(undo.top).toBeLessThan(body.bottom);
+});
+
+test("sets an Undo-off Android phone snackbar's body on its own line", async () => {
+  await page.viewport(PHONE.width, PHONE.height);
+  document.documentElement.dataset.platform = "android";
+  const notices = new Notices(() => ({ ...NEW_UNDO_RULES, isOffered: false }));
+  await render(Toasts, { notices, platform: "android", theme: "light" });
+  notices.offerUndo({
+    title: READY.title,
+    body: READY.body ?? "",
+    undo: () => undefined,
+  });
+  const toast = toastSaying(READY.title);
+  await expect.element(toast).toBeVisible();
+
+  const title = boxOf(toast.getByText(READY.title, { exact: true }).element());
+  const body = boxOf(
+    toast.getByText(READY.body ?? "", { exact: true }).element(),
+  );
+
+  expect(body.top).toBeCloseTo(title.bottom, 0);
+});
+
+for (const textScale of ["1", "1.3", "2"]) {
+  test(`keeps a two-line Android phone Undo snackbar's words clear of Undo and inside a 360 wide screen at text scale ${textScale}`, async () => {
+    await page.viewport(NARROW_PHONE.width, NARROW_PHONE.height);
+    document.documentElement.style.setProperty("--text-scale", textScale);
+    const notices = await renderToastsOn("android");
+    notices.offerUndo({
+      title: READY.title,
+      body: READY.body ?? "",
+      undo: () => undefined,
+    });
+    const toast = toastSaying(READY.title);
+    await expect.element(toast).toBeVisible();
+
+    const card = boxOf(cardOf(toast));
+    const title = boxOf(
+      toast.getByText(READY.title, { exact: true }).element(),
+    );
+    const body = boxOf(
+      toast.getByText(READY.body ?? "", { exact: true }).element(),
+    );
+    const undo = boxOf(toast.getByRole("button", { name: "Undo" }).element());
+
+    expect(undo.left).toBeGreaterThanOrEqual(Math.max(title.right, body.right));
+    expect(undo.right).toBeLessThanOrEqual(card.right);
+    expect(body.bottom).toBeLessThanOrEqual(card.bottom);
+    expect(card.left).toBeGreaterThanOrEqual(0);
+    expect(card.right).toBeLessThanOrEqual(NARROW_PHONE.width);
+  });
+}
+
+test("keeps the title and body apart on an iPhone even when a notice runs them together on an Android phone", async () => {
+  await page.viewport(PHONE.width, PHONE.height);
+  const notices = await renderToastsOn("ios");
+  notices.show({ ...READY, runsIntoTitle: true });
+  const toast = toastSaying(READY.title);
+  await expect.element(toast).toBeVisible();
+
+  const title = boxOf(toast.getByText(READY.title, { exact: true }).element());
+  const body = boxOf(
+    toast.getByText(READY.body ?? "", { exact: true }).element(),
+  );
+
+  expect(body.top).toBeGreaterThanOrEqual(title.bottom - 1);
+  expect(body.left).toBeCloseTo(title.left, 0);
+});
+
+test("sets an Android phone snackbar's detail as its own paragraph under the body", async () => {
+  await page.viewport(PHONE.width, PHONE.height);
+  const notices = await renderToastsOn("android");
+  notices.show({
+    ...READY,
+    body: "Code R-8M4T",
+    detail: "Kept in Your reports",
+  });
+  const toast = toastSaying(READY.title);
+  await expect.element(toast).toBeVisible();
+
+  const title = toast.getByText(READY.title, { exact: true }).element();
+  const body = toast.getByText("Code R-8M4T", { exact: true }).element();
+  const detail = toast
+    .getByText("Kept in Your reports", { exact: true })
+    .element();
+
+  expect(detail.tagName).toBe("P");
+  expect(boxOf(body).top).toBeCloseTo(boxOf(title).bottom, 0);
+  expect(boxOf(detail).top).toBeCloseTo(boxOf(body).bottom, 0);
+  expect(boxOf(detail).left).toBeCloseTo(boxOf(body).left, 0);
+});
+
+test("still gives screen readers a run-in Android phone snackbar's title and body as two lines, each once", async () => {
+  await page.viewport(PHONE.width, PHONE.height);
+  const notices = await renderToastsOn("android");
+  notices.show({ ...READY, runsIntoTitle: true });
+  const toast = toastSaying(READY.title);
+  await expect.element(toast).toBeVisible();
+
+  const title = toast.getByText(READY.title);
+  const body = toast.getByText(READY.body ?? "");
+  const joiner = toast.getByText(". ", { exact: true });
+
+  expect(title.elements()).toHaveLength(1);
+  expect(body.elements()).toHaveLength(1);
+  expect(title.element().closest("[aria-hidden=true]")).toBeNull();
+  expect(body.element().closest("[aria-hidden=true]")).toBeNull();
+  expect(joiner.element().getAttribute("aria-hidden")).toBe("true");
+});
+
+test("keeps the title and body apart on an Android tablet", async () => {
+  await page.viewport(TABLET.width, TABLET.height);
+  const notices = await renderToastsOn("android");
+  notices.show({ ...READY, runsIntoTitle: true });
+  const toast = toastSaying(READY.title);
+  await expect.element(toast).toBeVisible();
+
+  await expect
+    .element(toast.getByText(READY.title, { exact: true }))
+    .toBeVisible();
+  await expect
+    .element(toast.getByText(READY.body ?? "", { exact: true }))
+    .toBeVisible();
+});
+
+test("stacks an Android phone warning's action under its words, 8px from the end and 4px from the bottom, with Dismiss at the top end", async () => {
+  await page.viewport(PHONE.width, PHONE.height);
+  const notices = await renderToastsOn("android");
+  notices.show({ ...UNAVAILABLE, action: START_OVER });
+  const toast = toastSaying(UNAVAILABLE.title);
+  await expect.element(toast).toBeVisible();
+
+  const card = boxOf(cardOf(toast));
+  const title = boxOf(
+    toast.getByText(UNAVAILABLE.title, { exact: true }).element(),
+  );
+  const body = boxOf(
+    toast.getByText(UNAVAILABLE.body ?? "", { exact: true }).element(),
+  );
+  const action = boxOf(
+    toast.getByRole("button", { name: START_OVER.label }).element(),
+  );
+  const dismiss = boxOf(dismissOf(toast));
+
+  expect(title.top - card.top).toBeCloseTo(SNACKBAR.wordsBlock, 0);
+  expect(body.top).toBeCloseTo(title.bottom, 0);
+  expect(action.top - body.bottom).toBeCloseTo(SNACKBAR.stackEdge, 0);
+  expect(card.bottom - action.bottom).toBeCloseTo(SNACKBAR.stackEdge, 0);
+  expect(card.right - action.right).toBeCloseTo(SNACKBAR.end, 0);
+  expect(dismiss.top - card.top).toBeCloseTo(SNACKBAR.stackEdge, 0);
+  expect(card.right - dismiss.right).toBeCloseTo(SNACKBAR.end, 0);
+  expect(dismiss.left - title.right).toBeGreaterThanOrEqual(SNACKBAR.gap);
+});
+
+test("keeps a stacked Android phone notice's title and body on two lines, as the stacked frame draws them, with the action under them", async () => {
+  await page.viewport(PHONE.width, PHONE.height);
+  const notices = await renderToastsOn("android");
+  notices.show({ ...READY, action: START_OVER });
+  const toast = toastSaying(READY.title);
+  await expect.element(toast).toBeVisible();
+
+  const card = boxOf(cardOf(toast));
+  const title = boxOf(toast.getByText(READY.title, { exact: true }).element());
+  const body = boxOf(
+    toast.getByText(READY.body ?? "", { exact: true }).element(),
+  );
+  const action = boxOf(
+    toast.getByRole("button", { name: START_OVER.label }).element(),
+  );
+
+  expect(
+    toast.getByText(`${READY.title}. ${READY.body ?? ""}`).elements(),
+  ).toEqual([]);
+  expect(title.width).toBeGreaterThan(1);
+  expect(body.width).toBeGreaterThan(1);
+  expect(body.top).toBeCloseTo(title.bottom, 0);
+  expect(action.top).toBeGreaterThanOrEqual(body.bottom);
+  expect(card.right - action.right).toBeCloseTo(SNACKBAR.end, 0);
+  expect(card.bottom - action.bottom).toBeCloseTo(SNACKBAR.stackEdge, 0);
 });
 
 test("keeps a toast's shared look on a Linux window as narrow as a phone", async () => {

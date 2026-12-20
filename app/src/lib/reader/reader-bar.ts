@@ -25,7 +25,19 @@ const FLOATS_READER_BARS = {
 export const READER_GLASS =
   "rounded-reader-glass border border-border bg-background/88 text-foreground shadow-reader-glass backdrop-blur-reader android:border-transparent android:bg-android-container android:backdrop-blur-none";
 
-export const EDGE_TO_EDGE_BARS = "bg-native-top-bar-scrolled text-foreground";
+export function edgeToEdgeBarFill(material: "solid" | "seeThrough"): string {
+  return material === "solid"
+    ? "bg-native-top-bar-scrolled"
+    : "bg-native-reader-bar-fill";
+}
+
+export function edgeToEdgeBars(areSolid: boolean): string {
+  return cn(
+    edgeToEdgeBarFill(areSolid ? "solid" : "seeThrough"),
+    "text-foreground",
+    !areSolid && "reader-bar-main-ink",
+  );
+}
 
 export const READER_BUTTON =
   "relative flex shrink-0 items-center justify-center rounded-shadcn-control text-foreground transition-control block-reader-dense inline-reader-dense hover:bg-hover active:bg-pressed desktop:expanded:block-pointer-button desktop:expanded:inline-pointer-button android:before:absolute android:before:block-touch-target android:before:inline-touch-target";
@@ -89,12 +101,15 @@ export function readerBackLook(platform: Platform, width: WidthClass): string {
     : READER_BUTTON;
 }
 
+const ANDROID_PHONE_FOREGROUND_BACK =
+  "relative my-md text-foreground block-native-button inline-native-button before:absolute before:block-touch-target before:inline-touch-target";
+
 export function foregroundBackLook(
   platform: Platform,
   width: WidthClass,
 ): string {
   const look = readerBackLook(platform, width);
   return phoneOf(platform, width) === "android"
-    ? cn(look, "text-foreground")
+    ? cn(look, ANDROID_PHONE_FOREGROUND_BACK)
     : look;
 }

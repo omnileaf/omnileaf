@@ -3,6 +3,7 @@
 
   import { FLUSH_BLEED } from "./android-flush-look.ts";
   import ChoiceDialog, { type Choice } from "./ChoiceDialog.svelte";
+  import { TINTED } from "./setting-row-look.ts";
 
   let {
     title,
@@ -39,22 +40,24 @@
   {...rest}
   type="button"
   aria-haspopup="dialog"
-  class="{bleed} flex items-center gap-lg py-sm ps-lg pe-xl text-start transition-control min-block-native-row-two hover:tint-hover active:tint-pressed"
+  class={[
+    bleed,
+    "flex items-center gap-lg py-sm ps-lg pe-xl text-start transition-control min-block-native-row-two",
+    TINTED,
+  ]}
   onclick={() => {
     isOpen = true;
   }}
 >
   <span class="flex flex-1 flex-col min-inline-none">
     <span class="text-body tracking-native-row-title">{title}</span>
-    <span
-      lang={valueLang}
-      class="text-native-row-subtitle/native-row-subtitle text-muted"
-      >{value}</span
-    >
+    <span lang={valueLang} class="text-native-row-subtitle text-muted">
+      {value}
+    </span>
     {#if help !== undefined}
-      <span class="text-native-row-subtitle/native-row-subtitle text-muted"
-        >{help}</span
-      >
+      <span class="text-native-row-subtitle text-muted">
+        {help}
+      </span>
     {/if}
   </span>
 </button>

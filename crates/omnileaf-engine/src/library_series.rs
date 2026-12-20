@@ -10,8 +10,12 @@ use crate::{AdultContent, BookId, CoverPath, ipc_brand::branded_string};
 #[serde(rename_all = "camelCase")]
 pub struct LibrarySeries {
     pub id: SeriesId,
+    /// Grows in the order series join the library and never changes.
+    pub local_number: u32,
     pub title: String,
     pub book_count: u32,
+    pub volume_count: u32,
+    pub chapter_count: u32,
     pub unread_count: u32,
     pub cover: Option<CoverPath>,
     pub language: Option<String>,
@@ -39,11 +43,14 @@ pub struct SeriesId(pub(crate) omnileaf_sync_proto::SeriesId);
 pub struct SeriesCursor(pub(crate) Cursor);
 
 impl LibrarySeries {
-    fn new(series: SeriesSummary, adult: AdultContent) -> Self {
+    pub(crate) fn new(series: SeriesSummary, adult: AdultContent) -> Self {
         Self {
             id: SeriesId(series.id),
+            local_number: series.local_number,
             title: series.title,
             book_count: series.book_count,
+            volume_count: series.volume_count,
+            chapter_count: series.chapter_count,
             unread_count: series.unread_count,
             cover: series.cover.map(CoverPath),
             language: series.language,
@@ -118,12 +125,14 @@ impl Type for SeriesCursor {
 mod tests {
     use super::*;
 
-    #[test]
-    fn carries_no_downloads_until_the_library_works_them_out() {
-        let summary = SeriesSummary {
+    fn summary() -> SeriesSummary {
+        SeriesSummary {
             id: omnileaf_sync_proto::SeriesId::local("Sample Series 04").unwrap(),
+            local_number: 4,
             title: "Sample Series 04".to_owned(),
             book_count: 8,
+            volume_count: 2,
+            chapter_count: 6,
             unread_count: 6,
             added_at_ms: 0,
             cover: None,
@@ -132,10 +141,20 @@ mod tests {
             is_rated_adult: true,
             is_marked_adult: false,
             is_connected: true,
-        };
+        }
+    }
 
-        let series = LibrarySeries::new(summary, AdultContent::default());
+    #[test]
+    fn carries_no_downloads_until_the_library_works_them_out() {
+        let series = LibrarySeries::new(summary(), AdultContent::default());
 
         assert!(!series.has_downloads);
+    }
+
+    #[test]
+    fn carries_the_volumes_and_chapters_the_library_counted() {
+        let series = LibrarySeries::new(summary(), AdultContent::default());
+
+        assert_eq!((series.volume_count, series.chapter_count), (2, 6));
     }
 }

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount, untrack } from "svelte";
+  import { onMount, tick, untrack } from "svelte";
   import { MediaQuery } from "svelte/reactivity";
 
   import { goto, preloadCode } from "$app/navigation";
@@ -13,23 +13,49 @@
     homeArrivalNotice,
     takeHomeArrival,
   } from "#lib/library/home-arrival.ts";
+  import AddingToasts from "#lib/library/AddingToasts.svelte";
+  import { CORE_FOLDER_SCANS } from "#lib/library/folder-scans.ts";
+  import {
+    LabelFailures,
+    setLabelFailures,
+  } from "#lib/library/label-failures.svelte.ts";
   import { listenForLibraryChanges } from "#lib/library/library-changes.ts";
   import { LibraryFolders } from "#lib/library/library-folders.svelte.ts";
+  import { getLibraryReturn } from "#lib/library/library-return.ts";
+  import {
+    setTapOpenTabSetting,
+    tapOpenTabSettingForDocument,
+  } from "#lib/navigation/tap-open-tab.svelte.ts";
+  import { getAnimationsSetting } from "#lib/appearance/animations.svelte.ts";
+  import { reportFailure } from "#lib/errors/report-failure.ts";
   import AppNavigation from "#lib/navigation/AppNavigation.svelte";
-  import { makeBackGoUp, setBackGoesUp } from "#lib/navigation/back-goes-up.ts";
+  import { openTabTap } from "#lib/navigation/open-tab-tap.ts";
+  import {
+    getHistoryEntries,
+    makeBackGoUp,
+    setBackGoesUp,
+  } from "#lib/navigation/back-goes-up.ts";
   import {
     isPaneToggledBy,
     PANE_SHORTCUT,
   } from "#lib/navigation/pane-shortcut.ts";
-  import { sectionOf, showsTopTabBar } from "#lib/navigation/sections.ts";
+  import {
+    isSectionRoot,
+    sectionOf,
+    showsTopTabBar,
+  } from "#lib/navigation/sections.ts";
   import {
     setSidebarSetting,
     sidebarSettingForDocument,
   } from "#lib/navigation/sidebar.svelte.ts";
   import SwipeableMain from "#lib/navigation/SwipeableMain.svelte";
+  import { focusedTabHref, focusTab } from "#lib/navigation/tab-focus.ts";
   import TopTabBar from "#lib/navigation/TopTabBar.svelte";
   import { getNotices } from "#lib/notices/notices.ts";
+  import { reportCaptureForDocument } from "#lib/problem-report/report-capture.svelte.ts";
   import Toasts from "#lib/notices/Toasts.svelte";
+  import FindFolderSheet from "#lib/library/FindFolderSheet.svelte";
+  import { noticingFolderFinder } from "#lib/library/noticing-folder-finder.ts";
   import { fixProblem } from "#lib/problems/fix-problem.ts";
   import {
     NeedsAttention,
@@ -39,7 +65,7 @@
   import NeedsAttentionSheet from "#lib/problems/NeedsAttentionSheet.svelte";
   import NeedsAttentionSidebarItem from "#lib/problems/NeedsAttentionSidebarItem.svelte";
   import { getScreenshotMode } from "#lib/screenshot-mode/screenshot-mode.svelte.ts";
-  import ScreenshotModeNotice from "#lib/screenshot-mode/ScreenshotModeNotice.svelte";
+  import { standInNumbers } from "#lib/screenshot-mode/stand-in-numbers.ts";
   import QuickOpen from "#lib/search/QuickOpen.svelte";
   import { SEARCH_ROUTE_ID } from "#lib/search/search-route.ts";
   import {
@@ -51,39 +77,84 @@
   import { paneFoldQuery, WindowWidth } from "#lib/page/breakpoints.ts";
   import {
     hasTopTabBar,
+    isPhone,
     isPointer,
     phoneOf,
     usesCommandKey,
   } from "#lib/page/platform.ts";
+  import { READER_ROUTE_ID } from "#lib/reader/reader-route.ts";
   import { deviceWordOf } from "#lib/storage/device.ts";
   import LowSpaceNotice from "#lib/storage/LowSpaceNotice.svelte";
   import { type Shortcut, shortcut } from "#lib/shortcut.ts";
+  import {
+    offersUpdateCheck,
+    startUpdateCheck,
+  } from "#lib/updates/update-check.svelte.ts";
+  import {
+    noticeWords,
+    startUpdateNotices,
+  } from "#lib/updates/update-notices.svelte.ts";
 
   import type { LayoutProps } from "./$types";
 
   const EDIT_DETAILS_ROUTE = "/(app)/series/[id]/edit";
-  const READER_ROUTE = "/read/[book]";
 
   let { children, data }: LayoutProps = $props();
 
   const language = getLanguageSetting();
+  const LIBRARY_ROUTE = "/(app)";
   const notices = getNotices();
+  setLabelFailures(new LabelFailures(notices));
   const theme = getThemeSetting();
   const screenshotMode = getScreenshotMode();
-  setBackGoesUp(makeBackGoUp());
+  const reportCapture = reportCaptureForDocument();
+  const backGoesUp = setBackGoesUp(
+    makeBackGoUp(undefined, getHistoryEntries()),
+  );
+  const libraryReturn = getLibraryReturn();
   const quickOpen = new QuickOpenState();
   const sidebar = setSidebarSetting(sidebarSettingForDocument());
-  const storage = setStorageCheck(new StorageCheck(commands, reportError));
+  const tapOpenTab = setTapOpenTabSetting(tapOpenTabSettingForDocument());
+  const animations = getAnimationsSetting();
+
+  function tapOpenSection(event: MouseEvent): void {
+    const main = document.querySelector("main");
+    const tap = openTabTap({
+      isTurnedOn: phone === "ios" || tapOpenTab.isOn,
+      isScrolled: (main?.scrollTop ?? 0) > 0,
+      isOnFirstPage: isSectionRoot(page.route.id),
+    });
+    if (tap === "firstPage") {
+      return;
+    }
+    event.preventDefault();
+    if (tap === "scrollToTop") {
+      main?.scrollTo({
+        top: 0,
+        behavior: animations.moves("navigation") ? "smooth" : "auto",
+      });
+    }
+  }
+  const storage = setStorageCheck(new StorageCheck(commands, reportFailure));
+  const updateCheck = startUpdateCheck(notices);
+  const updateNotices = startUpdateNotices(notices);
   const needsAttention = setNeedsAttention(
     new NeedsAttention(
       {
         missingFolders: () => commands.missingLibraryFolders(),
         storageUse: () => storage.use,
       },
-      reportError,
+      reportFailure,
     ),
   );
+  const folderFinder = noticingFolderFinder(
+    notices,
+    () => needsAttention.gather(),
+    () => screenshotMode.isOn,
+  );
   let isShowingShortcuts = $state(false);
+
+  reportCapture.useHistoryModel(backGoesUp);
 
   function goBack(): void {
     shownBackLink(document)?.click();
@@ -113,16 +184,32 @@
   );
 
   const width = new WindowWidth();
+  const phone = $derived(phoneOf(data.appInfo.platform, width.current));
   const isPaneCompact = new MediaQuery(
     paneFoldQuery(untrack(() => data.appInfo.platform)),
   );
   const isTabBarCollapsed = $derived(
-    page.route.id === SEARCH_ROUTE_ID &&
-      phoneOf(data.appInfo.platform, width.current) === "ios",
+    page.route.id === SEARCH_ROUTE_ID && phone === "ios",
   );
+  const isTabBarAfterPage = $derived(
+    isPhone(data.appInfo.platform, width.current),
+  );
+  let wasTabBarAfterPage = untrack(() => isTabBarAfterPage);
+
+  $effect.pre(() => {
+    if (isTabBarAfterPage === wasTabBarAfterPage) {
+      return;
+    }
+    wasTabBarAfterPage = isTabBarAfterPage;
+    const href = focusedTabHref();
+    if (href !== undefined) {
+      void tick().then(() => {
+        focusTab(href);
+      });
+    }
+  });
   const isSearchViewOpen = $derived(
-    page.route.id === SEARCH_ROUTE_ID &&
-      phoneOf(data.appInfo.platform, width.current) === "android",
+    page.route.id === SEARCH_ROUTE_ID && phone === "android",
   );
   const wordingContext = $derived({
     usesStandIns: screenshotMode.isOn,
@@ -130,39 +217,60 @@
   });
 
   function fix(problem: Problem): void {
-    void fixProblem(problem).then(() => needsAttention.gather());
+    void fixProblem(problem, folderFinder, notices, screenshotMode).then(() =>
+      needsAttention.gather(),
+    );
   }
 
   async function showHomeArrival(arrival: HomeArrival): Promise<void> {
     const folders = new LibraryFolders(
       commands.libraryFolders,
-      commands.removeLibraryFolder,
+      libraryReturn.forgettingOnFolderRemoval(commands.removeLibraryFolder),
       commands.libraryFolderBookCount,
     );
     await folders.load();
-    const notice = homeArrivalNotice(
-      arrival,
-      folders.list,
-      data.appInfo.platform,
+    const notice = await standInNumbers.composed(() =>
+      homeArrivalNotice(arrival, folders.list, {
+        platform: data.appInfo.platform,
+        usesStandIns: screenshotMode.isOn,
+      }),
     );
     if (notice !== undefined) {
       notices.show(notice);
     }
   }
 
+  function checkForUpdatesIfDue(): void {
+    if (offersUpdateCheck(data.appInfo)) {
+      void updateCheck.checkIfDue();
+    }
+  }
+
+  function checkForUpdatesOnReturn(): void {
+    if (document.visibilityState === "visible") {
+      checkForUpdatesIfDue();
+    }
+  }
+
   onMount(() => {
-    preloadCode(READER_ROUTE).catch(reportError);
+    preloadCode(READER_ROUTE_ID).catch(reportFailure);
     const arrival = takeHomeArrival(data.homeArrival);
     if (arrival !== null) {
       void showHomeArrival(arrival);
     }
     void storage.check();
     void needsAttention.gather();
+    checkForUpdatesIfDue();
+    if (offersUpdateCheck(data.appInfo)) {
+      void updateNotices.keepWords(noticeWords());
+    }
     return listenForLibraryChanges(() => {
       void needsAttention.gather();
-    }, reportError);
+    }, reportFailure);
   });
 </script>
+
+<svelte:document onvisibilitychange={checkForUpdatesOnReturn} />
 
 <svelte:window
   {@attach shortcut({
@@ -201,9 +309,7 @@
   />
 {/snippet}
 
-<div
-  class="flex flex-col-reverse overflow-x-clip block-dvh medium:flex-row desktop-shell:flex-row windows:desktop-shell:bg-shell-ground"
->
+{#snippet navigation()}
   {#if page.route.id !== EDIT_DETAILS_ROUTE}
     {#key language.resolved}
       {#if hasTopTabBar(data.appInfo.platform, width.current)}
@@ -215,6 +321,8 @@
           <AppNavigation
             current={sectionOf(page.url.pathname)}
             isCollapsed={isTabBarCollapsed}
+            onOpenTabTap={phone === undefined ? undefined : tapOpenSection}
+            historyMoves={backGoesUp}
             attention={isPointer(data.appInfo.platform) &&
             needsAttention.problems.length > 0
               ? attention
@@ -223,6 +331,14 @@
         {/if}
       {/if}
     {/key}
+  {/if}
+{/snippet}
+
+<div
+  class="flex flex-col-reverse overflow-x-clip block-dvh medium:flex-row desktop-shell:flex-row windows:desktop-shell:bg-shell-ground"
+>
+  {#if !isTabBarAfterPage}
+    {@render navigation()}
   {/if}
   <SwipeableMain
     isIos={data.appInfo.platform === "ios"}
@@ -233,12 +349,16 @@
       {@render children()}
     {/key}
   </SwipeableMain>
+  {#if isTabBarAfterPage}
+    {@render navigation()}
+  {/if}
   <div
     class="relative z-notice order-1 desktop-shell:max-medium:fixed desktop-shell:max-medium:inset-x-none desktop-shell:max-medium:inset-be-none"
   >
     {#key language.resolved}
       <Toasts
         {notices}
+        reservesSnackbarRoom={page.route.id === EDIT_DETAILS_ROUTE}
         platform={data.appInfo.platform}
         theme={theme.resolved}
       />
@@ -252,8 +372,20 @@
     onFix={fix}
   />
 {/key}
-<ScreenshotModeNotice platform={data.appInfo.platform} />
+<FindFolderSheet finder={folderFinder} platform={data.appInfo.platform} />
 <LowSpaceNotice {storage} device={wordingContext.device} />
+<AddingToasts
+  source={CORE_FOLDER_SCANS}
+  {notices}
+  usesStandIns={screenshotMode.isOn}
+  showBooks={() =>
+    page.route.id === LIBRARY_ROUTE
+      ? undefined
+      : () => {
+          void goto(resolve(LIBRARY_ROUTE));
+        }}
+/>
+
 <AppKeyboardShortcuts
   isOpen={isShowingShortcuts}
   platform={data.appInfo.platform}
@@ -266,5 +398,12 @@
     platform={data.appInfo.platform}
     {quickOpen}
     usesStandIns={screenshotMode.isOn}
+    finder={folderFinder}
+    missingFolders={needsAttention.problems.flatMap((problem) =>
+      problem.kind === "missingFolder" ? [problem.missing] : [],
+    )}
+    onListingChosen={() => {
+      libraryReturn.forgetForChosenListing();
+    }}
   />
 {/key}

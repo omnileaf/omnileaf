@@ -1,16 +1,34 @@
 <script lang="ts">
   import type { ClassValue } from "svelte/elements";
 
-  import { Button } from "#lib/components/ui/button/index.ts";
-  import { Switch } from "#lib/components/ui/switch/index.ts";
-  import { AndroidPhone } from "#lib/library/android-phone.svelte.ts";
+  import { Icon } from "#lib/components/ui/icon/index.ts";
+  import {
+    ROW_FOCUS_RING,
+    ROW_SUBTITLE_MUTED_TYPE,
+    ROW_TITLE_TYPE,
+  } from "#lib/components/ui/item/looks.ts";
+  import { androidListLook } from "#lib/settings/android-list-look.svelte.ts";
+  import { currentPlatform, isPointer } from "#lib/page/platform.ts";
   import { m } from "#lib/paraglide/messages.js";
   import {
     ANDROID_LIST_HEADING,
+    ANDROID_SHEET_BLEED,
+    FLUSH_BLEED,
     FLUSH_LIST_HEADING,
   } from "#lib/settings/android-flush-look.ts";
+  import {
+    DISABLED_ICON,
+    DISABLED_ROW,
+    TINTED,
+  } from "#lib/settings/setting-row-look.ts";
   import SettingSwitch from "#lib/settings/SettingSwitch.svelte";
 
+  import {
+    ANDROID_SHEET_SWITCH_ROW,
+    type SheetSwitchRowLook,
+    TODAYS_SWITCH_ROW,
+  } from "./sheet-switch-row-look.ts";
+  import SheetSwitchRow from "./SheetSwitchRow.svelte";
   import {
     getSmartFeatures,
     type SmartFeature,
@@ -26,12 +44,16 @@
   }: { heading: HeadingLevel; size?: Size; class?: ClassValue } = $props();
 
   type Look = Record<
-    "section" | "heading" | "rows" | "label" | "description" | "action",
+    "section" | "heading" | "rows" | "label" | "description",
     string
   >;
 
-  const POINTER_ACTION =
-    "self-start px-lg min-block-touch-target expanded:min-block-pointer-button";
+  const ROW =
+    "flex items-center py-setting-grid-pad text-start min-block-setting-grid-row focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent";
+
+  const FLUSH_ACTION_ROW = `${FLUSH_BLEED} flex items-center gap-lg ps-lg pe-xl py-sm text-start text-body min-block-native-row`;
+
+  const SHEET_ACTION_ROW = `${ANDROID_SHEET_BLEED} flex items-center gap-lg ps-lg pe-xl py-sm text-start min-block-native-row ${ROW_FOCUS_RING}`;
 
   const LOOKS = {
     small: {
@@ -40,7 +62,6 @@
       rows: "divide-y divide-border",
       label: "text-small font-medium",
       description: "text-caption text-muted",
-      action: POINTER_ACTION,
     },
     regular: {
       section: "gap-sm",
@@ -48,33 +69,66 @@
       rows: "divide-y divide-border",
       label: "font-medium expanded:font-semibold",
       description: "text-detail text-muted",
-      action: POINTER_ACTION,
     },
     flat: {
       section: "",
       heading: ANDROID_LIST_HEADING,
       rows: "",
-      label: "text-small font-medium",
-      description: "text-caption text-muted",
-      action: POINTER_ACTION,
+      label: ROW_TITLE_TYPE,
+      description: ROW_SUBTITLE_MUTED_TYPE,
     },
   } satisfies Record<Size, Look>;
+
+  const SWITCH_ROWS = {
+    small: TODAYS_SWITCH_ROW,
+    regular: {
+      ...TODAYS_SWITCH_ROW,
+      label: LOOKS.regular.label,
+      line: LOOKS.regular.description,
+    },
+    flat: ANDROID_SHEET_SWITCH_ROW,
+  } satisfies Record<Size, SheetSwitchRowLook>;
 
   const FLUSH_LOOK = {
     section: "",
     heading: FLUSH_LIST_HEADING,
     rows: "",
-    label: "",
+    label: "tracking-native-row-title",
     description: "",
-    action: "mx-lg my-sm self-start px-lg min-block-touch-target",
   } satisfies Look;
 
-  const android = new AndroidPhone();
+  const android = androidListLook();
   const isFlush = $derived(android.isOn && size === "regular");
   const look = $derived(isFlush ? FLUSH_LOOK : LOOKS[size]);
 
   const features = getSmartFeatures();
   const id = $props.id();
+  const platform = currentPlatform();
+  const isIos = platform === "ios";
+  const offersTurnAllOff = !isPointer(platform);
+  const allOff = $derived(features.areAllOff);
+  const fadesWhenOff = $derived(isFlush || size === "flat");
+  const iosColour = $derived(allOff ? "text-faint" : "text-accent");
+  const allOffColour = $derived(
+    isIos ? iosColour : allOff && !fadesWhenOff && "text-muted",
+  );
+  const allOffRow = $derived(
+    isFlush
+      ? [FLUSH_ACTION_ROW, !allOff && TINTED, ROW_FOCUS_RING]
+      : size === "flat"
+        ? [SHEET_ACTION_ROW, allOffColour]
+        : [ROW, "inline-full", "gap-md", allOffColour],
+  );
+  const fade = $derived(allOff && fadesWhenOff && DISABLED_ROW);
+  const iconFade = $derived(allOff && fadesWhenOff && DISABLED_ICON);
+  const allOffIcon = $derived([!isIos && "text-muted", iconFade]);
+  const allOffLabel = $derived(["flex-1 min-inline-none", look.label, fade]);
+
+  function turnAllOff(): void {
+    if (!allOff) {
+      features.turnAllOff();
+    }
+  }
 
   const rows = $derived([
     {
@@ -111,7 +165,7 @@
       feature: "autoScrollsAtMyPace",
       label: m.reader_auto_scroll_pace(),
       description: features.learnsReadingSpeed
-        ? m.reader_auto_scroll_pace_help()
+        ? undefined
         : m.reader_needs_learn_speed(),
       isOn: features.autoScrollsAtMyPace,
       isDisabled: !features.learnsReadingSpeed,
@@ -133,6 +187,7 @@
 </script>
 
 <section
+  data-settings-group
   aria-labelledby="{id}-title"
   class={["flex flex-col", look.section, className]}
 >
@@ -153,43 +208,37 @@
           bleeds
         />
       {:else}
-        <Switch
-          bind:checked={
-            () => isOn,
-            (turnedOn: boolean) => {
-              features.turn(feature, turnedOn);
-            }
-          }
+        <SheetSwitchRow
+          {label}
+          line={description}
+          {isOn}
           disabled={isDisabled}
-          aria-labelledby="{id}-{feature}"
-          aria-describedby={description === undefined
-            ? undefined
-            : `${id}-${feature}-description`}
-          class={[
-            "flex items-center gap-md py-setting-grid-pad text-start min-block-setting-grid-row focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent",
-            isDisabled && "text-muted",
-          ]}
-        >
-          <span class="flex flex-1 flex-col gap-2xs min-inline-none">
-            <span id="{id}-{feature}" class={look.label}>{label}</span>
-            {#if description !== undefined}
-              <span id="{id}-{feature}-description" class={look.description}
-                >{description}</span
-              >
-            {/if}
-          </span>
-        </Switch>
+          look={SWITCH_ROWS[size]}
+          onToggle={(turnedOn: boolean) => {
+            features.turn(feature, turnedOn);
+          }}
+        />
       {/if}
     {/each}
+    {#if offersTurnAllOff}
+      <button
+        type="button"
+        class={allOffRow}
+        aria-disabled={allOff || undefined}
+        onclick={turnAllOff}
+      >
+        <span
+          class={[
+            "flex shrink-0 justify-center",
+            isIos && "inline-native-row-lead",
+          ]}
+        >
+          <Icon name="power" class={allOffIcon} />
+        </span>
+        <span class={allOffLabel}>
+          {allOff ? m.reader_smart_features_all_off() : m.reader_turn_all_off()}
+        </span>
+      </button>
+    {/if}
   </div>
-  <Button
-    type="button"
-    look="chip"
-    class={look.action}
-    onclick={() => {
-      features.turnAllOff();
-    }}
-  >
-    {m.reader_turn_all_off()}
-  </Button>
 </section>

@@ -7,6 +7,8 @@
   import type { Snippet } from "svelte";
 
   import { cn } from "#lib/components/cn.ts";
+  import { closesOnBack } from "#lib/navigation/overlay-back.ts";
+  import { keepsOpenOnNotices } from "#lib/notices/notice-taps.ts";
 
   const OPENER_GAP_PX = 8;
   const SCREEN_EDGE_GAP_PX = 8;
@@ -15,6 +17,7 @@
     ref = $bindable(null),
     class: className,
     to = "body",
+    onInteractOutside,
     children,
     ...restProps
   }: WithoutChildrenOrChild<PopoverPrimitive.ContentProps> & {
@@ -27,11 +30,13 @@
   <PopoverPrimitive.Overlay class="fixed inset-none z-dialog" />
   <PopoverPrimitive.Content
     bind:ref
+    {@attach closesOnBack}
     role="dialog"
     sideOffset={OPENER_GAP_PX}
     collisionPadding={SCREEN_EDGE_GAP_PX}
+    onInteractOutside={keepsOpenOnNotices(onInteractOutside)}
     class={cn(
-      "z-dialog rounded-popover border border-menu-edge bg-popover-surface text-foreground fade-motion shadow-menu backdrop-blur-menu duration-flyout ease-flyout",
+      "z-menu rounded-popover border border-menu-edge bg-popover-surface text-foreground menu-grow fade-motion shadow-menu backdrop-blur-menu duration-flyout ease-flyout android:max-medium:fade-when-reduced",
       className,
     )}
     {...restProps}

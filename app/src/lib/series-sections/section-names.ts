@@ -18,11 +18,13 @@ const SECTION_COUNTS = {
   specials: (count: number) => m.series_special_count({ count }),
 } satisfies Record<BookSection, (count: number) => string>;
 
-export function sectionCount({ section, bookCount }: SeriesSection): string {
+type CountedSection = Pick<SeriesSection, "section" | "bookCount">;
+
+export function sectionCount({ section, bookCount }: CountedSection): string {
   return SECTION_COUNTS[section](bookCount);
 }
 
-export function tabWords({ section, bookCount }: SeriesSection): TabWords {
+export function tabWords({ section, bookCount }: CountedSection): TabWords {
   const name = SECTION_NAMES[section]();
   return {
     text: m.series_section_tab({ name, count: bookCount }),

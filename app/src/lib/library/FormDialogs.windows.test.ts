@@ -7,6 +7,7 @@ import "../../app.css";
 import { followCorePlatform } from "#lib/page/platform.ts";
 
 import NewCategoryDialog from "./NewCategoryDialog.svelte";
+import RenameCategoryDialog from "./RenameCategoryDialog.svelte";
 import RenameTagDialog from "./RenameTagDialog.svelte";
 
 afterEach(() => {
@@ -43,7 +44,20 @@ const DIALOGS = [
     show: () =>
       render(RenameTagDialog, {
         props: {
-          tag: "Harbour",
+          tag: { name: "Harbour", label: "Harbour" },
+          onRename: () => undefined,
+          onClose: () => undefined,
+        },
+      }),
+    action: "Rename",
+  },
+  {
+    name: "rename category",
+    show: () =>
+      render(RenameCategoryDialog, {
+        props: {
+          name: "Plan to read",
+          otherNames: [],
           onRename: () => undefined,
           onClose: () => undefined,
         },

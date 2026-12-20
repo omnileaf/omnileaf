@@ -1,6 +1,7 @@
 import type { Locator, Page } from "@playwright/test";
 
-import type { FakeBackend } from "./fake-backend.ts";
+import { expectTheNoticeToLapse } from "./failed-actions.ts";
+import { CommandFailure, type FakeBackend } from "./fake-backend.ts";
 import { DEFAULT_BACKEND, expect, test } from "./fixtures.ts";
 import { sampleSeries } from "./series-catalog.ts";
 
@@ -67,7 +68,7 @@ async function pickTwo(page: Page): Promise<void> {
     await page.waitForTimeout(600);
     const first = seriesList(page).getByRole("checkbox").nth(0);
     await first.dispatchEvent("pointerup", touch);
-    await first.dispatchEvent("click");
+    await first.dispatchEvent("click", { detail: 1 });
   } else {
     await links.nth(0).click({ modifiers: ["ControlOrMeta"] });
   }
@@ -120,6 +121,52 @@ test("removes the series from the library only when the files are left ticked of
   ).toBeHidden();
 });
 
+test.describe("when removing fails", () => {
+  test.use({
+    backend: {
+      ...DEFAULT_BACKEND,
+      librarySeries: () => ({ series: [...LIBRARY], next: null }),
+      librarySeriesCount: () => LIBRARY.length,
+      removeFromLibrary: () => {
+        throw new CommandFailure({
+          code: "internal",
+          message: "the catalog couldn't be written",
+        });
+      },
+    } satisfies FakeBackend,
+  });
+
+  test("says so and keeps the series selected", async ({ page }) => {
+    await pickTwo(page);
+    const dialog = await openDelete(page);
+
+    await dialog.getByRole("button", { name: "Remove" }).click();
+
+    await expect(page.getByText("Couldn’t remove the series")).toBeVisible();
+    await expect(
+      seriesList(page).getByRole("checkbox", { checked: true }),
+    ).toHaveCount(2);
+  });
+
+  test(
+    "lets the warning go by itself on an Android phone, as the series stay selected to try again",
+    { tag: "@native" },
+    async ({ page, platform }) => {
+      test.skip(platform !== "android", "Android shows one notice at a time");
+      await pickTwo(page);
+      await page.clock.install();
+      const dialog = await openDelete(page);
+
+      await dialog.getByRole("button", { name: "Remove" }).click();
+
+      await expectTheNoticeToLapse(
+        page,
+        "Couldn’t remove the series. Try again.",
+      );
+    },
+  );
+});
+
 test("says how many files in how many folders go before it deletes them", async ({
   page,
 }) => {
@@ -146,7 +193,7 @@ test("names the files it couldn't delete", async ({ page }) => {
 
   await dialog.getByRole("button", { name: "Delete files" }).click();
 
-  await expect(page.getByText("1 file couldn't be deleted")).toBeVisible();
+  await expect(page.getByText("1 file couldn’t be deleted")).toBeVisible();
   await expect(page.getByText("Volume 1.cbz")).toBeVisible();
 });
 

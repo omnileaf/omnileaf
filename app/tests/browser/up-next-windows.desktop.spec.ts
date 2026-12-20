@@ -5,8 +5,9 @@ import {
   boxOf,
   DEFAULT_BACKEND,
   expect,
-  testOnlyInItsWebview,
+  tabTo,
   test,
+  testOnlyInItsWebview,
 } from "./fixtures.ts";
 import {
   BOOK_ID,
@@ -22,7 +23,6 @@ import {
   colourOf,
   escapedForPattern,
   NO_SHADOW,
-  tabTo,
   THEMES,
 } from "./windows-look.ts";
 
@@ -129,7 +129,9 @@ test.describe("up next on Windows", () => {
       }
 
       test("keeps the page margin at 24 beside the card", async ({ page }) => {
-        const scroller = upNextCard(page).locator("xpath=ancestor::section/..");
+        const scroller = upNextCard(page).locator(
+          "xpath=ancestor::section/../..",
+        );
 
         await expect(scroller).toHaveCSS("padding-inline-start", PAGE_MARGIN);
         await expect(scroller).toHaveCSS("padding-inline-end", PAGE_MARGIN);

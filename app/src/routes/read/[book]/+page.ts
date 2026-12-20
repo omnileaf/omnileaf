@@ -12,11 +12,13 @@ import type { PageLoad } from "./$types";
 const MISSING: BookProblem = "missing";
 const UNREADABLE: BookProblem = "unreadable";
 const FAILED: BookProblem = "failed";
+const NOT_CONNECTED: BookProblem = "notConnected";
 const UNSUPPORTED = "unsupported";
 
 const SHOWN_ON_FAILURE = {
   bookNotFound: MISSING,
   bookUnreadable: UNREADABLE,
+  bookNotConnected: NOT_CONNECTED,
   bookTypeUnsupported: UNSUPPORTED,
   fileTypeRead: FAILED,
   folderPickerUnavailable: FAILED,
@@ -36,15 +38,23 @@ const SHOWN_ON_FAILURE = {
   seriesNotFound: FAILED,
   searchTooLong: FAILED,
   cursorForAnotherList: FAILED,
+  nameTooLong: FAILED,
+  nameEmpty: FAILED,
+  textTooLong: FAILED,
   bookmarksNotKept: FAILED,
   labelsNotKept: FAILED,
   detailsNotKept: FAILED,
+  detailSubmissionUnavailable: FAILED,
+  tagsChanged: FAILED,
   reportNotSaved: FAILED,
   relayUnreachable: FAILED,
   relayRateLimited: FAILED,
   relayBusy: FAILED,
   replyAddressInvalid: FAILED,
   reportRefused: FAILED,
+  appLockUnavailable: FAILED,
+  updateCheckUnavailable: FAILED,
+  backupsUnavailable: FAILED,
   internal: FAILED,
 } satisfies Record<IpcErrorCode, BookProblem | typeof UNSUPPORTED>;
 

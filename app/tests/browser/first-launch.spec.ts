@@ -18,13 +18,16 @@ import {
 import { sampleSeries, type WireSeries } from "./series-catalog.ts";
 import {
   accessibilityViolations,
+  adding,
   boxOf,
   DEFAULT_BACKEND,
   EXPANDED_MIN_WIDTH,
+  expect,
+  FAKE_APP_VERSION,
   IPAD_USER_AGENT,
   IPHONE_USER_AGENT,
-  expect,
   LARGEST_TEXT_SCALE,
+  linking,
   MEDIUM_MIN_WIDTH,
   onPlatform,
   setTextScale,
@@ -67,6 +70,7 @@ class Device {
   failsToFinish = false;
   folders: WireFolder[] = [];
   books = new Map<string, number>();
+  hiddenBooks = new Map<string, number>();
   series = new Map<string, number>();
   shelf: WireSeries[] = [];
   adultContent: AdultContent = { treatment: "show", countsAgeRatings: false };
@@ -79,6 +83,7 @@ class Device {
     this.failsToFinish = false;
     this.folders = [HOME_FOLDER];
     this.books = new Map();
+    this.hiddenBooks = new Map();
     this.series = new Map();
     this.shelf = [];
     this.adultContent = { treatment: "show", countsAgeRatings: false };
@@ -95,8 +100,7 @@ const DESKTOP_CHANGE_HEIGHT = 38;
 const TOAST_GONE_MS = 7_000;
 const DESKTOP_HOME_LEAD =
   "Omnileaf keeps its own data in one home folder. You can move it later.";
-const DESKTOP_HOME_NOTE =
-  "Change picks another folder; Documents is the usual place.";
+const DESKTOP_HOME_NOTE = "Documents is the usual place.";
 
 class HomeFolderChanges {
   chosen: (ChosenHomeFolder | null)[] = [];
@@ -133,6 +137,8 @@ const FIRST_LAUNCH_BACKEND: FakeBackend = {
   },
   libraryFolders: () => ({ folders: [...device.folders], next: null }),
   libraryFolderBookCount: (id) => device.books.get(id) ?? 0,
+  libraryFolderVisibleBookCount: (id) =>
+    (device.books.get(id) ?? 0) - (device.hiddenBooks.get(id) ?? 0),
   folderSeriesCount: (id) => device.series.get(id) ?? 0,
   librarySeries: () => ({ series: device.shelf, next: null }),
   libraryAdultContent: () => device.adultContent,
@@ -152,7 +158,7 @@ const FIRST_LAUNCH_BACKEND: FakeBackend = {
     device.comicViewer = "omnileaf";
     return null;
   },
-  addLibraryFolder: () => {
+  addLibraryFolder: adding(() => {
     device.folders.push(SAMPLE_COMICS);
     device.books.set(SAMPLE_COMICS.id, 7);
     return {
@@ -163,7 +169,7 @@ const FIRST_LAUNCH_BACKEND: FakeBackend = {
       unsupportedBooks: 0,
       unreadableFolders: 0,
     };
-  },
+  }),
 };
 
 const HOME_HEADING = "Where your library lives";
@@ -338,7 +344,14 @@ const DESKTOP_BUTTON = { height: 40, radius: 10, fontSize: 14 };
 const TOUCH_PRIMARY_HEIGHT = 52;
 const ANDROID_PRIMARY_HEIGHT = 56;
 const TOUCH_BUTTON_TEXT = 16;
-const STACKED_BUTTON_GAP = 6;
+const PHONE_STACKED_BUTTON_GAP = 8;
+const TABLET_STACKED_BUTTON_GAP = 6;
+
+function stackedButtonGap(page: Page): number {
+  return viewportOf(page).width < MEDIUM_MIN_WIDTH
+    ? PHONE_STACKED_BUTTON_GAP
+    : TABLET_STACKED_BUTTON_GAP;
+}
 const LARGE_TEXT_SCALE = 1.3;
 
 test.describe("buttons on a desktop", () => {
@@ -384,7 +397,9 @@ test.describe("buttons on android", () => {
     expect(shape.radius).toBeGreaterThanOrEqual(ANDROID_PRIMARY_HEIGHT / 2);
   });
 
-  test("stacks Continue 6px over Skip on a phone", async ({ page }) => {
+  test("stacks Continue 8px over Skip on a phone and 6px on a tablet", async ({
+    page,
+  }) => {
     test.skip(
       viewportOf(page).width >= EXPANDED_MIN_WIDTH,
       "the full-screen step's stack of buttons",
@@ -397,7 +412,7 @@ test.describe("buttons on android", () => {
       boxOf(page.getByRole("button", { name: /^Skip/ })),
     ]);
 
-    expect(skip.y - (next.y + next.height)).toBe(STACKED_BUTTON_GAP);
+    expect(skip.y - (next.y + next.height)).toBe(stackedButtonGap(page));
   });
 
   test("grows the step buttons' words with the text size", async ({ page }) => {
@@ -416,6 +431,38 @@ test.describe("buttons on android", () => {
       TOUCH_BUTTON_TEXT * LARGE_TEXT_SCALE,
       TOUCH_BUTTON_TEXT * LARGE_TEXT_SCALE,
     ]);
+  });
+});
+
+test.describe("back on android", () => {
+  const toldAndroid: boolean[] = [];
+
+  testOnlyInItsWebview("android");
+  test.use({
+    backend: {
+      ...FIRST_LAUNCH_BACKEND,
+      appInfo: onPlatform("android").backend.appInfo,
+      followBackHistory: (canGoBack) => {
+        toldAndroid.push(canGoBack);
+        return null;
+      },
+    },
+  });
+
+  test.beforeEach(() => {
+    toldAndroid.length = 0;
+  });
+
+  test("tells Android it has nowhere to go back to on the library it finished on", async ({
+    page,
+  }) => {
+    await goTo(page, EMPTY_READY_HEADING, "android");
+    await expect.poll(() => toldAndroid.at(-1)).toBe(true);
+
+    await page.getByRole("button", { name: "Open my library" }).click();
+
+    await expect(heading(page, "Library")).toBeVisible();
+    await expect.poll(() => toldAndroid.at(-1)).toBe(false);
   });
 });
 
@@ -453,6 +500,33 @@ test("goes through every step and opens the library once finished", async ({
   await expect(page).toHaveURL("/");
   await expect(heading(page, "Library")).toBeFocused();
   expect(device.finishes).toBe(1);
+});
+
+test.describe("on a build that bundles notes for its version", () => {
+  test.use({
+    backend: {
+      ...FIRST_LAUNCH_BACKEND,
+      whatsNewNotice: (lastSeen) =>
+        lastSeen.kind === "firstInstall"
+          ? { kind: "record" }
+          : { kind: "nothing" },
+    },
+  });
+
+  test("keeps the installed version's notes as seen once finished, so a new install shows no What’s new", async ({
+    page,
+  }) => {
+    await page.goto("/first-launch");
+
+    for (const step of STEPS) {
+      await page.getByRole("button", { name: step.leaveWith }).click();
+    }
+    await expect(page).toHaveURL("/");
+
+    expect(
+      await page.evaluate(() => localStorage.getItem("omnileaf.whatsNewSeen")),
+    ).toBe(FAKE_APP_VERSION);
+  });
 });
 
 test("opens on the first launch until the device has finished it", async ({
@@ -657,7 +731,7 @@ test.describe("changing the home folder on a desktop", () => {
     await changeIn(page).click();
 
     await expect(
-      page.getByText("Couldn't move your library there", { exact: true }),
+      page.getByText("Couldn’t move your library there", { exact: true }),
     ).toBeVisible();
     await expect(heading(page, HOME_HEADING)).toBeVisible();
     expect(homeChanges.moves).toBe(0);
@@ -700,7 +774,7 @@ test.describe("changing the home folder on a desktop", () => {
       page.getByText("Your library moved", { exact: true }),
     ).toBeVisible();
     await expect(
-      page.getByText(`It's in ${HOME_FOLDER.location} now.`),
+      page.getByText(`It’s in ${HOME_FOLDER.location} now.`),
     ).toBeVisible();
   });
 
@@ -725,7 +799,7 @@ test.describe("changing the home folder on a desktop", () => {
 
     await expect(heading(page, "Welcome to Omnileaf")).toBeVisible();
     await expect(
-      page.getByText("Couldn't move your library", { exact: true }),
+      page.getByText("Couldn’t move your library", { exact: true }),
     ).toBeVisible();
     await expect(
       page.getByText(
@@ -779,7 +853,7 @@ test.describe("changing the home folder on a desktop", () => {
       await goTo(page, HOME_HEADING);
       await changeIn(page).click();
       await expect(
-        page.getByText("Couldn't move your library there", { exact: true }),
+        page.getByText("Couldn’t move your library there", { exact: true }),
       ).toBeVisible();
 
       expect(await accessibilityViolations(page)).toEqual([]);
@@ -1142,6 +1216,8 @@ function lookOf(control: Locator): Promise<ControlLook> {
 
 const TRANSPARENT = "rgba(0, 0, 0, 0)";
 const LONG_ADD_FOLDER_HEIGHT = 52;
+const PHONE_ADD_FOLDER_HEIGHT = 56;
+const CHOICE_NAME_WEIGHT = { ios: "700", android: "500" } as const;
 const HAS_PHONE_CORNERS = {
   ios: (radius: number) => radius === 14,
   android: (radius: number) => radius >= LONG_ADD_FOLDER_HEIGHT / 2,
@@ -1156,9 +1232,13 @@ test.describe("Add a folder on android", () => {
     },
   });
 
-  test("draws Add a folder as one long outlined accent button with a plus", async ({
+  test("draws Add a folder as one long outlined accent button with a plus from a tablet up", async ({
     page,
   }) => {
+    test.skip(
+      viewportOf(page).width < MEDIUM_MIN_WIDTH,
+      "a phone draws its own outlined button",
+    );
     await goTo(page, "Already have comics or books?");
     const add = page
       .getByRole("region", { name: "Folders" })
@@ -1173,6 +1253,29 @@ test.describe("Add a folder on android", () => {
     expect(look.background).toBe(TRANSPARENT);
     await expect(add).toHaveCSS("color", await colorOf(page, "--color-accent"));
     await expect(add.locator("svg")).toHaveCount(1);
+  });
+
+  test("draws Add a folder on a phone as a 56px outlined button with muted words", async ({
+    page,
+  }) => {
+    test.skip(
+      viewportOf(page).width >= MEDIUM_MIN_WIDTH,
+      "a phone's outlined button",
+    );
+    await goTo(page, "Already have comics or books?");
+    const add = page
+      .getByRole("region", { name: "Folders" })
+      .getByRole("button", { name: "Add a folder" });
+
+    const look = await lookOf(add);
+
+    expect(look.height).toBe(PHONE_ADD_FOLDER_HEIGHT);
+    expect(look.border).toBe(
+      `1px solid ${await colorOf(page, "--native-color-button-outline-edge")}`,
+    );
+    expect(look.background).toBe(TRANSPARENT);
+    await expect(add).toHaveCSS("color", await colorOf(page, "--color-muted"));
+    await expect(add.locator('[data-icon="plus"]')).toHaveCount(1);
   });
 });
 
@@ -1210,7 +1313,7 @@ for (const platform of ["ios", "android"] as const) {
       expect(HAS_PHONE_CORNERS[platform](look.radius)).toBe(true);
     });
 
-    test("names each choice in bold, then its control, then its help, with no card", async ({
+    test("names each choice in its platform's weight, then its control, then its help, with no card", async ({
       page,
     }) => {
       await goTo(page, "A few choices", platform);
@@ -1230,7 +1333,10 @@ for (const platform of ["ios", "android"] as const) {
 
       expect(controlBox.y).toBeGreaterThan(nameBox.y + nameBox.height);
       expect(helpBox.y).toBeGreaterThan(controlBox.y + controlBox.height);
-      expect(nameStyle).toEqual({ size: "14px", weight: "700" });
+      expect(nameStyle).toEqual({
+        size: "14px",
+        weight: CHOICE_NAME_WEIGHT[platform],
+      });
       expect(card.background).toBe(TRANSPARENT);
       expect(card.border.startsWith("0px")).toBe(true);
     });
@@ -1420,6 +1526,38 @@ test("keeps the 18+ covers choice made on the step", async ({ page }) => {
   expect(device.adultContent.treatment).toBe("hide");
 });
 
+test.describe("when the 18+ covers choice can't be kept", () => {
+  test.use({
+    backend: {
+      ...FIRST_LAUNCH_BACKEND,
+      setLibraryAdultContent: () => {
+        throw new CommandFailure({
+          code: "internal",
+          message: "the library couldn't keep the choice",
+        });
+      },
+    },
+  });
+
+  test("says it wasn't kept and stays on the step, so Continue tries again", async ({
+    page,
+  }) => {
+    await goTo(page, "A few choices");
+
+    await page.getByRole("button", { name: "Continue" }).click();
+
+    await expect(
+      page
+        .getByRole("region", { name: /^Notifications/u })
+        .getByRole("listitem")
+        .filter({ hasText: "Couldn’t keep that choice. Try again." }),
+    ).toHaveCount(1);
+    await expect(heading(page, "A few choices")).toBeVisible();
+    await expect(heading(page, EMPTY_READY_HEADING)).toHaveCount(0);
+    await expect(page.getByText("Something went wrong")).toHaveCount(0);
+  });
+});
+
 test.describe("opening comic and book files with Omnileaf", () => {
   const OPEN_FILES = "Open comic and book files with Omnileaf";
 
@@ -1539,6 +1677,22 @@ test.describe("once folders are linked", () => {
     device.series.set(SAMPLE_COMICS.id, 3).set(MANGA.id, 32);
   });
 
+  test("counts only the books of the series it shows, as it counts the series", async ({
+    page,
+  }) => {
+    device.books.set(MANGA.id, 43);
+    device.hiddenBooks.set(MANGA.id, 5);
+
+    await goTo(page, FOUND_HEADING);
+
+    await expect(
+      page
+        .getByRole("region", { name: "Folders" })
+        .getByRole("listitem")
+        .nth(1),
+    ).toContainText("32 series · 38 books");
+  });
+
   test("sets the leaf beside the check badge without running past it", async ({
     page,
   }) => {
@@ -1557,9 +1711,7 @@ test.describe("once folders are linked", () => {
       .getByRole("listitem");
 
     await expect(
-      page.getByText(
-        "Your library is ready. Add or remove folders any time in Settings › Library.",
-      ),
+      page.getByText("Add or remove folders any time in Settings › Library."),
     ).toBeVisible();
     await expect(rows.nth(0)).toContainText("3 series · 7 books");
     await expect(rows.nth(1)).toContainText("32 series · 38 books");
@@ -1578,7 +1730,7 @@ test.describe("once folders are linked", () => {
       SAMPLE_COMICS,
       { ...MANGA, isAvailable: false },
     ];
-    await goTo(page, "Manga couldn't be read");
+    await goTo(page, "Manga couldn’t be read");
 
     await expect(
       page.getByText(
@@ -1648,16 +1800,17 @@ test.describe("while a folder is still being scanned", () => {
   test.use({
     backend: {
       ...FIRST_LAUNCH_BACKEND,
-      addLibraryFolder: async (onProgress) => {
-        await onProgress.send({
+      addLibraryFolder: adding(async (report) => {
+        const ended = new Promise<void>((resolve) => {
+          endScan = resolve;
+        });
+        await report({
           stage: "adding",
           name: MANGA.name,
           location: MANGA.location,
         });
-        await onProgress.send({ stage: "finding", found: 38 });
-        await new Promise<void>((resolve) => {
-          endScan = resolve;
-        });
+        await report({ stage: "finding", found: 38 });
+        await ended;
         device.folders.push(MANGA);
         device.books.set(MANGA.id, 38);
         device.series.set(MANGA.id, 32);
@@ -1669,7 +1822,7 @@ test.describe("while a folder is still being scanned", () => {
           unsupportedBooks: 0,
           unreadableFolders: 0,
         };
-      },
+      }),
     },
   });
 
@@ -1751,7 +1904,7 @@ test.describe("while a folder is still being scanned", () => {
   }) => {
     await goOnWhileScanning(page);
 
-    await expect(heading(page, "You're all set")).toBeVisible();
+    await expect(heading(page, "You’re all set")).toBeVisible();
     await expect(
       page.getByText(
         "Omnileaf is still finding books. You can open your library now; scanning carries on.",
@@ -1763,7 +1916,7 @@ test.describe("while a folder is still being scanned", () => {
 
   test("says what it found once the scan ends", async ({ page }) => {
     await goOnWhileScanning(page);
-    await expect(heading(page, "You're all set")).toBeVisible();
+    await expect(heading(page, "You’re all set")).toBeVisible();
 
     endScan();
 
@@ -1776,7 +1929,7 @@ test.describe("while a folder is still being scanned", () => {
     }) => {
       await page.emulateMedia({ colorScheme });
       await goOnWhileScanning(page);
-      await expect(heading(page, "You're all set")).toBeVisible();
+      await expect(heading(page, "You’re all set")).toBeVisible();
 
       expect(await accessibilityViolations(page)).toEqual([]);
     });
@@ -1793,7 +1946,7 @@ test.describe("dropping folders on a desktop", () => {
   test.use({
     backend: {
       ...FIRST_LAUNCH_BACKEND,
-      linkLibraryFolder: (folder) => {
+      linkLibraryFolder: linking((folder) => {
         linked.push(folder);
         device.folders.push({
           id: "7",
@@ -1810,7 +1963,7 @@ test.describe("dropping folders on a desktop", () => {
           unsupportedBooks: 0,
           unreadableFolders: 0,
         };
-      },
+      }),
     },
   });
 
@@ -1921,7 +2074,7 @@ test("stays on the last step and says so when finishing fails", async ({
   await page.getByRole("button", { name: "Open my library" }).click();
 
   await expect(page.getByRole("main").getByRole("alert")).toHaveText(
-    "Couldn't finish setting up. Try again.",
+    "Couldn’t finish setting up. Try again.",
   );
   await expect(page).toHaveURL("/first-launch");
 });
@@ -1950,4 +2103,29 @@ for (const colorScheme of ["light", "dark"] as const) {
       expect(violations).toEqual([]);
     });
   }
+}
+
+for (const platform of ["ios", "android", "linux"] as const) {
+  test.describe(`the choices on ${platform}`, () => {
+    test.use({
+      backend: {
+        ...FIRST_LAUNCH_BACKEND,
+        appInfo: onPlatform(platform).backend.appInfo,
+      },
+    });
+
+    test("offers Learn my reading speed only on an Android phone", async ({
+      page,
+    }) => {
+      await goTo(page, "A few choices", platform);
+      const isAndroidPhone =
+        platform === "android" && viewportOf(page).width < MEDIUM_MIN_WIDTH;
+
+      await expect(
+        page
+          .getByRole("main")
+          .getByRole("switch", { name: "Learn my reading speed" }),
+      ).toHaveCount(isAndroidPhone ? 1 : 0);
+    });
+  });
 }

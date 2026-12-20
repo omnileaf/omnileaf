@@ -1,6 +1,7 @@
 <script lang="ts">
-  import { Check } from "@lucide/svelte";
   import type { ClassValue } from "svelte/elements";
+
+  import { CheckMark } from "#lib/icons/control-marks.ts";
 
   import { CHECKBOX_GLYPH } from "./checkbox-glyph.ts";
 
@@ -10,7 +11,7 @@
   const STROKE = 3;
 </script>
 
-<Check
+<CheckMark
   size={SIZE}
   strokeWidth={STROKE}
   aria-hidden="true"

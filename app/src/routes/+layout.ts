@@ -1,22 +1,79 @@
 import { redirect } from "@sveltejs/kit";
 
 import { resolve } from "$app/paths";
+import type { ResolvedPathname } from "$app/types";
+import { boldTextChoice } from "#lib/accessibility/bold-text-choice.svelte.ts";
+import { textSizeChoice } from "#lib/accessibility/text-size-choice.svelte.ts";
+import { touchChoices } from "#lib/accessibility/touch-choices.svelte.ts";
+import { rememberLockWords } from "#lib/app-lock/app-lock.ts";
+import {
+  type ColoursChoice,
+  coloursSettingForDocument,
+} from "#lib/appearance/colours.svelte.ts";
+import {
+  followWallpaperColours,
+  type WallpaperResolution,
+} from "#lib/appearance/wallpaper-colours.ts";
+import { assertNever } from "#lib/assert-never.ts";
 import {
   FIRST_LAUNCH_ROUTE,
   needsFirstLaunch,
 } from "#lib/first-launch/gate.ts";
 import {
+  type Opening,
   openingPage,
   opensOnSettingForDocument,
 } from "#lib/general/opens-on.svelte.ts";
-import { commands } from "#lib/ipc/bindings.ts";
+import { androidArtwork } from "#lib/icons/android-artwork.ts";
+import { commands, type Platform } from "#lib/ipc/bindings.ts";
+import { savedRoute } from "#lib/navigation/restored-route.ts";
 import { followCorePlatform } from "#lib/page/platform.ts";
+import { followSystemBoldText } from "#lib/page/system-bold-text.ts";
 import { followSystemContrast } from "#lib/page/system-contrast.ts";
+import { followSystemFontScale } from "#lib/page/system-font-scale.ts";
+import { followSystemReducedMotion } from "#lib/page/system-reduced-motion.ts";
 import { followSystemTextSize } from "#lib/page/system-text-size.ts";
 
 import type { LayoutLoad } from "./$types";
 
 export const ssr = false;
+
+interface StartingColours {
+  readonly androidColours?: {
+    readonly choice: ColoursChoice;
+    readonly resolution: WallpaperResolution | undefined;
+  };
+}
+
+async function startingAndroidColours(
+  platform: Platform,
+): Promise<StartingColours> {
+  if (platform !== "android") {
+    return {};
+  }
+  const { choice } = coloursSettingForDocument();
+  return {
+    androidColours: {
+      choice,
+      resolution: await followWallpaperColours(platform, choice),
+    },
+  };
+}
+
+type OpeningInPlace = Exclude<Opening, { kind: "opensOn" }>;
+
+function pageToRestoreFor(
+  opening: OpeningInPlace,
+): ResolvedPathname | undefined {
+  switch (opening.kind) {
+    case "stays":
+      return undefined;
+    case "restores":
+      return opening.page;
+    default:
+      return assertNever(opening);
+  }
+}
 
 export const load: LayoutLoad = async ({ url, untrack }) => {
   const [appInfo, libraryProblem, homeArrival] = await Promise.all([
@@ -25,10 +82,26 @@ export const load: LayoutLoad = async ({ url, untrack }) => {
     commands.homeArrival(),
   ]);
   followCorePlatform(appInfo.platform);
+  const startingColours = startingAndroidColours(appInfo.platform);
+  androidArtwork.fetchFor(appInfo.platform);
   followSystemTextSize(appInfo.platform);
   followSystemContrast(appInfo.platform);
+  textSizeChoice.markDocument();
+  boldTextChoice.markDocument();
+  void followSystemBoldText(appInfo.platform);
+  void followSystemReducedMotion(appInfo.platform);
+  void followSystemFontScale(appInfo.platform);
+  touchChoices.markDocument();
+  void rememberLockWords();
   if (libraryProblem !== null) {
-    return { appInfo, libraryProblem, homeArrival, isFirstLaunch: false };
+    return {
+      appInfo,
+      ...(await startingColours),
+      libraryProblem,
+      homeArrival,
+      isFirstLaunch: false,
+      pageToRestore: undefined,
+    };
   }
   const isFirstLaunch = needsFirstLaunch(await commands.firstLaunchFinished());
   if (
@@ -37,11 +110,31 @@ export const load: LayoutLoad = async ({ url, untrack }) => {
   ) {
     redirect(307, resolve(FIRST_LAUNCH_ROUTE));
   }
-  if (!isFirstLaunch && untrack(() => url.pathname) === resolve("/(app)")) {
-    const opening = await openingPage(opensOnSettingForDocument().choice);
-    if (opening !== undefined) {
-      redirect(307, opening);
-    }
+  const opensTheApp =
+    !isFirstLaunch && untrack(() => url.pathname) === resolve("/(app)");
+  if (!opensTheApp) {
+    return {
+      appInfo,
+      ...(await startingColours),
+      libraryProblem,
+      homeArrival,
+      isFirstLaunch,
+      pageToRestore: undefined,
+    };
   }
-  return { appInfo, libraryProblem, homeArrival, isFirstLaunch };
+  const opening = await openingPage(
+    opensOnSettingForDocument().choice,
+    await savedRoute(appInfo.platform),
+  );
+  if (opening.kind === "opensOn") {
+    redirect(307, opening.page);
+  }
+  return {
+    appInfo,
+    ...(await startingColours),
+    libraryProblem,
+    homeArrival,
+    isFirstLaunch,
+    pageToRestore: pageToRestoreFor(opening),
+  };
 };

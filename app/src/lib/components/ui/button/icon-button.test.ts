@@ -136,9 +136,9 @@ test("doesn't run an icon-only button's action after a long press", async () => 
   button.dispatchEvent(
     new PointerEvent("pointerup", { pointerType: "touch", bubbles: true }),
   );
-  if (button instanceof HTMLElement) {
-    button.click();
-  }
+  button.dispatchEvent(
+    new MouseEvent("click", { bubbles: true, cancelable: true, detail: 1 }),
+  );
 
   expect(presses).toBe(0);
 });

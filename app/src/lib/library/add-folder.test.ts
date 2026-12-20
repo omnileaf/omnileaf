@@ -1,48 +1,46 @@
-import { Channel, type InvokeArgs } from "@tauri-apps/api/core";
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import { afterEach, expect, test } from "vitest";
 
-import type { FolderScan, ScanProgress } from "#lib/ipc/bindings.ts";
-
-import { addFolderWithProgress } from "./add-folder";
-
-const SAMPLE_SCAN: FolderScan = {
-  name: "Sample Library",
-  series: 3,
-  books: 7,
-  unreadableBooks: 0,
-  unsupportedBooks: 0,
-  unreadableFolders: 0,
-};
+import {
+  addFolderKeepingResult,
+  addFolderOnce,
+  linkFolder,
+} from "./add-folder";
 
 afterEach(() => {
   clearMocks();
 });
 
-function reportProgress(
-  args: InvokeArgs | undefined,
-  progress: ScanProgress,
-): void {
-  const channel: unknown =
-    args !== undefined && "onProgress" in args ? args.onProgress : undefined;
-  if (!(channel instanceof Channel)) {
-    throw new Error("the command was not handed a channel for its progress");
-  }
-  channel.onmessage(progress);
+function asked(): { command: string; args: unknown }[] {
+  const calls: { command: string; args: unknown }[] = [];
+  mockIPC((command, args) => {
+    calls.push({ command, args });
+    return { scan: 1, failure: null };
+  });
+  return calls;
 }
 
-test("hands the backend a channel that passes each step of the scan on", async () => {
-  const commands: string[] = [];
-  mockIPC((command, args) => {
-    commands.push(command);
-    reportProgress(args, { stage: "reading", scanned: 3, total: 7 });
-    return SAMPLE_SCAN;
-  });
-  const steps: ScanProgress[] = [];
+test("asks the core to keep how an add from a page ended", async () => {
+  const calls = asked();
 
-  const result = await addFolderWithProgress((step) => steps.push(step));
+  await addFolderKeepingResult();
 
-  expect(commands).toEqual(["add_library_folder"]);
-  expect(steps).toEqual([{ stage: "reading", scanned: 3, total: 7 }]);
-  expect(result).toEqual({ status: "ok", data: SAMPLE_SCAN });
+  expect(calls).toEqual([
+    { command: "add_library_folder", args: { kept: "untilForgotten" } },
+  ]);
+});
+
+test("asks the core to keep nothing of an add no page waits for", async () => {
+  const calls = asked();
+
+  await addFolderOnce();
+  await linkFolder("/media/Sample Comics")();
+
+  expect(calls).toEqual([
+    { command: "add_library_folder", args: { kept: "never" } },
+    {
+      command: "link_library_folder",
+      args: { folder: "/media/Sample Comics", kept: "never" },
+    },
+  ]);
 });

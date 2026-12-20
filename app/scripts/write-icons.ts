@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { mkdirSync } from "node:fs";
+import { mkdirSync, readFileSync } from "node:fs";
 import {
   copyFile,
   mkdir,
@@ -12,8 +12,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import map from "../src/lib/icons/icon-map.json" with { type: "json" };
+import { ANDROID_GLYPHS } from "../src/lib/icons/lucide-on-android.ts";
 import { PORTED_CODE } from "../src/lib/licences/shipped-packages.ts";
-import { iconArtwork, renderIconFiles } from "./icon-css.ts";
+import { type IconArtwork, iconArtwork, renderIconFiles } from "./icon-css.ts";
+import { renderLucideWrappers } from "./lucide-wrappers.ts";
 
 const ICONS = new URL("../src/lib/icons/", import.meta.url);
 
@@ -88,8 +90,16 @@ try {
       );
     }
   }
-  for (const [file, text] of renderIconFiles(map)) {
+  const readArtwork = ({ set, name }: IconArtwork): string =>
+    readFileSync(new URL(`${set}/${name}.svg`, ICONS), "utf8");
+  for (const [file, text] of renderIconFiles(map, readArtwork)) {
     await writeFile(new URL(file, ICONS), text);
+  }
+  const wrappers = new URL("on-android/", ICONS);
+  await rm(wrappers, { recursive: true, force: true });
+  await mkdir(wrappers, { recursive: true });
+  for (const [file, text] of renderLucideWrappers(ANDROID_GLYPHS)) {
+    await writeFile(new URL(file, wrappers), text);
   }
 } finally {
   await rm(scratch, { recursive: true, force: true });

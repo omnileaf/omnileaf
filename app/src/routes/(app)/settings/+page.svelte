@@ -6,8 +6,17 @@
 
   import { getOpensOnSetting } from "#lib/general/opens-on.svelte.ts";
   import { commands } from "#lib/ipc/bindings.ts";
+  import { reportFailure } from "#lib/errors/report-failure.ts";
+  import { folderRemovals as getFolderRemovals } from "#lib/library/folder-removals.ts";
+  import { listenForLibraryChanges } from "#lib/library/library-changes.ts";
+  import {
+    readFolderList,
+    type ReadFolders,
+  } from "#lib/library/library-folders.svelte.ts";
+  import { librarySummaryOf } from "#lib/settings/library-summary.ts";
   import { NEW_LIBRARY_LISTING } from "#lib/library/library-listing.ts";
   import { getScreenshotMode } from "#lib/screenshot-mode/screenshot-mode.svelte.ts";
+  import { androidListLook } from "#lib/settings/android-list-look.svelte.ts";
   import { AndroidPhone } from "#lib/library/android-phone.svelte.ts";
   import {
     READING_MODE_NAMES,
@@ -19,7 +28,10 @@
   import { getBackGoesUp } from "#lib/navigation/back-goes-up.ts";
   import { WindowWidth } from "#lib/page/breakpoints.ts";
   import PageNoticeSlot from "#lib/notices/PageNoticeSlot.svelte";
+  import { cn } from "#lib/components/cn.ts";
+  import { watchScrolled } from "#lib/page/scrolled.ts";
   import PageHeading from "#lib/page/PageHeading.svelte";
+  import { ANDROID_PINNED_BAR, NATIVE_TOP_BAR } from "#lib/page/top-bar.ts";
   import { m } from "#lib/paraglide/messages.js";
   import { getNeedsAttention } from "#lib/problems/needs-attention.svelte.ts";
   import NeedsAttentionCard from "#lib/problems/NeedsAttentionCard.svelte";
@@ -56,28 +68,58 @@
   const screenshotMode = getScreenshotMode();
   const needsAttention = getNeedsAttention();
   const storage = getStorageCheck();
-  const android = new AndroidPhone();
+  const android = androidListLook();
+  const phone = new AndroidPhone();
   const readerLook = readerDefaults();
   const newSeriesMode = newSeriesReadingMode();
-  let librarySummary = $state<string | undefined>();
+  const folderRemovals = getFolderRemovals();
+  let isScrolled = $state(false);
+
+  $effect(() => {
+    const main = document.querySelector("main");
+    if (!android.isOn || main === null) {
+      return;
+    }
+    return watchScrolled(main, (scrolled) => {
+      isScrolled = scrolled;
+    });
+  });
+
+  let libraryRead: { folders: ReadFolders; seriesCount: number } | undefined =
+    $state();
+  let latestLibraryRead = 0;
+  const librarySummary = $derived(
+    libraryRead === undefined
+      ? undefined
+      : librarySummaryOf(
+          folderRemovals.leftIn(libraryRead.folders),
+          libraryRead.seriesCount,
+        ),
+  );
+
+  async function readLibrary(): Promise<void> {
+    const read = ++latestLibraryRead;
+    const [folders, series] = await Promise.all([
+      readFolderList(commands.libraryFolders),
+      commands.librarySeriesCount(NEW_LIBRARY_LISTING.filter),
+    ]);
+    if (read === latestLibraryRead && series.status === "ok") {
+      libraryRead = { folders, seriesCount: series.data };
+    }
+  }
 
   onMount(() => {
-    void Promise.all([
-      commands.libraryFolders(null),
-      commands.librarySeriesCount(NEW_LIBRARY_LISTING.filter),
-    ]).then(([folders, series]) => {
-      if (
-        folders.status !== "ok" ||
-        series.status !== "ok" ||
-        folders.data.folders.length === 0
-      ) {
-        return;
-      }
-      librarySummary = m.settings_summary_pair({
-        first: m.settings_folder_count({ count: folders.data.folders.length }),
-        second: m.library_series_count({ count: series.data }),
-      });
+    void readLibrary();
+    const stopHearingRemovals = folderRemovals.onEnded(() => {
+      void readLibrary();
     });
+    const stopHearingChanges = listenForLibraryChanges(() => {
+      void readLibrary();
+    }, reportFailure);
+    return () => {
+      stopHearingRemovals();
+      stopHearingChanges();
+    };
   });
   const width = new WindowWidth();
 
@@ -120,7 +162,6 @@
         }),
       },
     }),
-    "/(app)/settings/advanced": { text: m.settings_summary_advanced() },
     "/(app)/settings/about": {
       text: m.app_version({ version: data.appInfo.version }),
     },
@@ -138,9 +179,23 @@
     aria-hidden="true"
     class="hidden block-native-target ios:max-medium:block"
   ></div>
-  <PageHeading title={m.settings_title()} />
+  {#if android.isOn}
+    <div
+      data-title-bar
+      class={cn(
+        ANDROID_PINNED_BAR,
+        "ps-page-start pe-page-end",
+        NATIVE_TOP_BAR.edge,
+        isScrolled ? NATIVE_TOP_BAR.scrolled : "border-transparent",
+      )}
+    >
+      <PageHeading title={m.settings_title()} />
+    </div>
+  {:else}
+    <PageHeading title={m.settings_title()} />
+  {/if}
   <PageNoticeSlot />
-  <div class="mbs-lg flex flex-col gap-xl">
+  <div class={["flex flex-col gap-xl android:gap-sm", !phone.isOn && "mbs-lg"]}>
     {#if needsAttention.problems.length > 0}
       <NeedsAttentionCard
         count={needsAttention.problems.length}

@@ -1,20 +1,38 @@
 <script lang="ts">
-  import type { SeriesOverview } from "#lib/ipc/bindings.ts";
+  import type { SeriesBook, SeriesOverview } from "#lib/ipc/bindings.ts";
+  import type { ShownCover } from "#lib/library/series-look.ts";
   import {
     SmartFeatures,
     setSmartFeatures,
   } from "#lib/reader/smart-features.svelte.ts";
 
+  import {
+    type ContinuePlace,
+    SERIES_CONTINUE_WORDS,
+  } from "./continue-card.ts";
   import ContinueCard from "./ContinueCard.svelte";
 
-  let { overview }: { overview: SeriesOverview } = $props();
+  let {
+    overview,
+    onFind = () => undefined,
+    place = "pageOfPages",
+    cover = { kind: "none" },
+  }: {
+    overview: SeriesOverview;
+    onFind?: (book: SeriesBook) => void;
+    place?: ContinuePlace;
+    cover?: ShownCover;
+  } = $props();
 
   setSmartFeatures(new SmartFeatures(undefined));
 </script>
 
 <ContinueCard
-  {overview}
-  cover={{ kind: "none" }}
+  progress={overview}
+  words={SERIES_CONTINUE_WORDS}
+  {cover}
   coverUrl={() => ""}
   isWide={false}
+  {onFind}
+  {place}
 />

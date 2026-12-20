@@ -1,8 +1,7 @@
 <script lang="ts">
   import { ArrowDownUp, Bookmark, Check, FileX, Search } from "@lucide/svelte";
-  import { tick } from "svelte";
+  import { tick, untrack } from "svelte";
 
-  import { goto } from "$app/navigation";
   import { resolve } from "$app/paths";
   import { cn } from "#lib/components/cn.ts";
   import { Badge } from "#lib/components/ui/badge/index.ts";
@@ -35,6 +34,7 @@
     SortDirection,
   } from "#lib/ipc/bindings.ts";
   import SegmentedControl from "#lib/page/SegmentedControl.svelte";
+  import { TextScale } from "#lib/page/text-scale.svelte.ts";
   import { m } from "#lib/paraglide/messages.js";
   import {
     isBooksShown,
@@ -45,11 +45,13 @@
   import { getLocale } from "#lib/paraglide/runtime.js";
   import { booksMatching } from "#lib/series/book-search.ts";
   import BookProgress from "#lib/series/BookProgress.svelte";
-  import { bookSummary } from "#lib/series/book-reading.ts";
+  import { bookSummary, progressOf } from "#lib/series/book-reading.ts";
+  import { leaveOverlaysThen } from "#lib/navigation/overlay-back.ts";
   import { isShownBy } from "#lib/series/books-shown.ts";
 
   import { JUMP_LIST_LOOK, jumpListPhoneLook } from "./jump-list-look.ts";
   import { getReaderChrome } from "./reader-chrome.svelte.ts";
+  import { moveWithinReader } from "./reader-origin.ts";
   import ReaderIcon from "./ReaderIcon.svelte";
 
   const SEARCHABLE_FROM = 20;
@@ -75,11 +77,16 @@
   const look = $derived(phoneLook ?? JUMP_LIST_LOOK);
 
   let shown = $state<BooksShown>("all");
-  let isCrowded = $state(false);
+  let isWrapped = $state(false);
   let direction = $state<SortDirection>("ascending");
   let search = $state("");
   let list: HTMLUListElement | undefined = $state();
 
+  const textScale = new TextScale();
+  const isCrowded = $derived(
+    isWrapped ||
+      (phoneLook?.isCrowdedAtLargeText === true && textScale.isLarge),
+  );
   const isSearchable = $derived((books?.length ?? 0) >= SEARCHABLE_FROM);
   const listed = $derived.by(() => {
     const kept = booksMatching(
@@ -102,8 +109,17 @@
       : book;
   }
 
+  let filterShown: string | undefined;
   $effect(() => {
-    if (list === undefined) {
+    const filter = [search, shown, direction].join("\n");
+    if (filterShown !== undefined && filterShown !== filter) {
+      untrack(() => list)?.scrollTo({ top: 0 });
+    }
+    filterShown = filter;
+  });
+
+  $effect(() => {
+    if (list === undefined || books === undefined) {
       return;
     }
     const shownList = list;
@@ -118,7 +134,7 @@
 <div class={look.root}>
   {#if isSearchable}
     <InputGroup class={look.find}>
-      <Search size={ICON_SIZE} aria-hidden="true" class="shrink-0" />
+      <Search size={look.findIconSize} aria-hidden="true" class="shrink-0" />
       <Input
         type="search"
         aria-label={m.series_find_book()}
@@ -127,7 +143,7 @@
         oninput={(event: Event & { currentTarget: HTMLInputElement }) => {
           search = event.currentTarget.value;
         }}
-        class="text-body text-foreground expanded:text-small"
+        class="text-body text-foreground expanded:text-small android:no-search-cancel"
         onkeydown={(event: KeyboardEvent) => {
           if (event.key !== "Escape") {
             return;
@@ -143,7 +159,7 @@
       />
     </InputGroup>
   {/if}
-  <div class={cn(look.tools, isCrowded && "flex-wrap")}>
+  <div class={cn(look.tools, isCrowded && phoneLook?.crowdedTools)}>
     {#if phoneLook !== undefined}
       {#if isCrowded && phoneLook.crowdedShow === "menu"}
         <DropdownMenu>
@@ -188,9 +204,12 @@
             shown = chosen;
           }}
           onFit={(isOneRow: boolean) => {
-            isCrowded ||= !isOneRow;
+            isWrapped ||= !isOneRow;
           }}
-          class={cn("flex-1 min-inline-none", isCrowded && "basis-full")}
+          class={cn(
+            "flex-1 min-inline-none",
+            isCrowded && "col-span-full basis-full",
+          )}
         />
       {/if}
       {#if isCrowded}
@@ -207,6 +226,7 @@
         <Button
           type="button"
           variant={phoneLook.sort}
+          class={phoneLook.sortTone}
           iconOnly
           label={sortLabel}
           onclick={toggleDirection}
@@ -264,14 +284,14 @@
       {@const book = asRead(listedBook)}
       {@const isCurrent = book.id === current}
       <li>
-        {#if book.isFileMissing}
+        {#if book.file.kind === "missing"}
           <Item
             look={look.row}
-            class={cn(look.rowLayout, "pointer-events-none text-muted")}
+            class={cn(look.rowLayout, "pointer-events-none", look.missingRow)}
           >
-            <ItemTitle class={cn(look.title, look.missingTitle)}
-              >{book.title}</ItemTitle
-            >
+            <ItemTitle class={cn(look.title, look.missingTitle)}>
+              {book.title}
+            </ItemTitle>
             <ItemDescription class={look.detail}>
               <ReaderIcon
                 name="file-x"
@@ -286,7 +306,12 @@
         {:else}
           <Item
             look={look.row}
-            class={cn(look.rowLayout, isCurrent && look.current)}
+            data-progress={progressOf(book) === undefined ? undefined : ""}
+            class={cn(
+              look.rowLayout,
+              look.progressRow,
+              isCurrent && look.current,
+            )}
           >
             {#snippet child({ props })}
               <a
@@ -295,40 +320,48 @@
                 aria-current={isCurrent ? "true" : undefined}
                 onclick={(event) => {
                   event.preventDefault();
-                  void goto(resolve("/read/[book]", { book: book.id }), {
-                    replaceState: true,
-                    state: { readerJumped: true },
-                  });
+                  leaveOverlaysThen(() =>
+                    moveWithinReader(
+                      resolve("/read/[book]", { book: book.id }),
+                      {
+                        readerJumped: true,
+                      },
+                    ),
+                  );
                 }}
               >
-                <span class="flex items-center gap-sm min-inline-none">
+                <span class={look.titleLine}>
                   <ItemTitle
                     class={cn(
                       look.title,
                       book.reading.state === "read" && look.readTitle,
                       isCurrent && look.currentTitle,
-                    )}>{book.title}</ItemTitle
+                    )}
                   >
+                    {book.title}
+                  </ItemTitle>
                   {#if book.isBookmarked}
                     <span
                       role="img"
                       aria-label={m.series_book_bookmarked()}
-                      class="flex shrink-0"
+                      class={cn("flex shrink-0", look.bookmark)}
                     >
-                      <ReaderIcon
-                        name="bookmark"
-                        fallback={Bookmark}
-                        isKit={look.hasKitIcons}
-                        size={DETAIL_ICON_SIZE}
-                        isFilled
-                        class={look.detailIcon}
-                      />
+                      {#if look.hasKitIcons}
+                        <Icon name="bookmark" filled class={look.detailIcon} />
+                      {:else}
+                        <Bookmark
+                          size={DETAIL_ICON_SIZE}
+                          aria-hidden="true"
+                          fill="currentColor"
+                          class={look.detailIcon}
+                        />
+                      {/if}
                     </span>
                   {/if}
                   {#if isCurrent}
-                    <Badge look="secondary" class={look.readingBadge}
-                      >{m.reader_jump_reading()}</Badge
-                    >
+                    <Badge look="secondary" class={look.readingBadge}>
+                      {m.reader_jump_reading()}
+                    </Badge>
                   {/if}
                 </span>
                 <ItemDescription
@@ -345,7 +378,7 @@
                   {/if}
                   {bookSummary(book)}
                 </ItemDescription>
-                <BookProgress {book} />
+                <BookProgress {book} isSaidNearby class={look.progress} />
               </a>
             {/snippet}
           </Item>

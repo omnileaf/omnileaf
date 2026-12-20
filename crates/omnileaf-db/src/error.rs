@@ -1,11 +1,47 @@
 use std::{io, path::PathBuf};
 
-use omnileaf_sync_proto::{ClockError, KeyError, SeriesId, Value};
+use omnileaf_sync_proto::{BookId, ClockError, KeyError, SeriesId, Value};
 
 use crate::{catalog::RootId, store::Key};
 
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
+    #[error("read a file that is not a library backup")]
+    NotABackup,
+    #[error("read a library backup that is damaged or cut short")]
+    BackupDamaged,
+    #[error("read library backup format {format}, which a newer build wrote")]
+    BackupFromNewerApp { format: u8 },
+    #[error("open a library backup sealed with a password without one")]
+    BackupNeedsPassword,
+    #[error("open a library backup with a password other than the one it was sealed with")]
+    BackupWrongPassword,
+    #[error("open a library backup whose key needs more memory than this device gives")]
+    BackupNeedsMoreMemory,
+    #[error("seal or open a library backup with a password of at least one character")]
+    BackupPasswordEmpty,
+    #[error("seal or open a library backup with a password within its length limit")]
+    BackupPasswordTooLong,
+    #[error("read the library backup file")]
+    BackupRead(#[source] io::Error),
+    #[error("write the library backup file")]
+    BackupWrite(#[source] io::Error),
+    #[error("write a library backup larger than a backup may be")]
+    PortableBackupTooLarge,
+    #[error("write a library backup of data the backup format cannot hold")]
+    PortableBackupUnwritable,
+    #[error("seal a library backup whose key needs more memory than this device gives")]
+    PortableBackupNeedsMoreMemory,
+    #[error("use the default library profile for portable backup")]
+    PortableBackupProfile,
+    #[error("close the reader before restoring the library backup")]
+    PortableBackupReaderOpen,
+    #[error("keep a name within its length limit")]
+    NameTooLong,
+    #[error("name a category or tag with more than control characters and white space")]
+    NameEmpty,
+    #[error("keep a summary, or a list of people or tags, within its length limit")]
+    TextTooLong,
     #[error("open database {}", path.display())]
     Open {
         path: PathBuf,
@@ -17,6 +53,8 @@ pub enum Error {
     NotALibrary { path: PathBuf },
     #[error("database schema version {found} is newer than version {supported} this build knows")]
     NewerSchema { found: u32, supported: u32 },
+    #[error("database {} at schema version {found} waits for the app to upgrade it", path.display())]
+    NotYetUpgraded { path: PathBuf, found: u32 },
     #[error("back up the database to {}", path.display())]
     Backup {
         path: PathBuf,
@@ -101,10 +139,20 @@ pub enum Error {
     StaleCursor,
     #[error("derive the id of a category or tag from its name")]
     LabelName(#[from] KeyError),
+    #[error("apply a tag snapshot to a selection that does not contain exactly one series")]
+    TagSourcesNeedOneSeries,
+    #[error(
+        "edit the tags of series {series}, whose retained tag names would become indistinguishable"
+    )]
+    IndistinguishableMetadataTags { series: SeriesId },
+    #[error("remove tags from series {series}, whose tags changed since the editor read them")]
+    TagsChanged { series: SeriesId },
     #[error("stamp a synced write with this device's clock")]
     Clock(#[from] ClockError),
     #[error("project register {key:?}, which holds {found:?} where its field holds another kind")]
     UnexpectedValue { key: Key, found: Value },
+    #[error("restore the inherited read mark for book {book}")]
+    ReadInheritanceNotKept { book: BookId },
     #[error("commit a synced write job that carried on after one of its writes failed")]
     FailedWriteIgnored,
     #[error("start a database thread")]

@@ -12,14 +12,21 @@
   import { Icon } from "#lib/components/ui/icon/index.ts";
   import { Kbd } from "#lib/components/ui/kbd/index.ts";
   import { Tooltip } from "#lib/components/ui/tooltip/index.ts";
+  import type { IconName } from "#lib/icons/names.ts";
   import type { HistoryEntry } from "#lib/ipc/bindings.ts";
+  import { AndroidPhone } from "#lib/library/android-phone.svelte.ts";
   import { currentPlatform } from "#lib/page/platform.ts";
   import { m } from "#lib/paraglide/messages.js";
 
   import type { HistoryEntryActions } from "./history-entry-actions.ts";
 
   const ICON_SIZE = 16;
+  const ANDROID_PHONE_ICON_SIZE = 20;
+  const ANDROID_PHONE_ITEM_GAP = "gap-md";
+  const ANDROID_PHONE_OPENER_GAP = 0;
   const platform = currentPlatform();
+  const android = new AndroidPhone();
+  const itemGap = $derived(android.isOn ? ANDROID_PHONE_ITEM_GAP : "");
 
   let {
     entry,
@@ -32,6 +39,14 @@
   } = $props();
 </script>
 
+{#snippet itemIcon(name: IconName, Glyph: typeof Play)}
+  {#if android.isOn}
+    <Icon {name} size={ANDROID_PHONE_ICON_SIZE} class="text-muted" />
+  {:else}
+    <Glyph size={ICON_SIZE} aria-hidden="true" />
+  {/if}
+{/snippet}
+
 <DropdownMenu>
   <Tooltip label={m.history_more_short()}>
     {#snippet child({ props: tip })}
@@ -40,7 +55,10 @@
           <Button
             {...props}
             look="row-action"
-            aria-label={m.history_more({ book: entry.bookTitle })}
+            aria-label={m.history_more({
+              series: entry.seriesTitle,
+              book: entry.bookTitle,
+            })}
             class={[
               "relative block-pointer-target inline-pointer-target before:block-pointer-target before:inline-pointer-target",
               buttonClass,
@@ -56,30 +74,40 @@
       </DropdownMenuTrigger>
     {/snippet}
   </Tooltip>
-  <DropdownMenuContent to="main" align="end" class="min-inline-book-menu">
+  <DropdownMenuContent
+    to="main"
+    align="end"
+    class="min-inline-book-menu"
+    {...android.isOn ? { sideOffset: ANDROID_PHONE_OPENER_GAP } : {}}
+  >
     <DropdownMenuItem
+      class={itemGap}
       onSelect={() => {
         actions.continueReading(entry);
       }}
     >
-      <Play size={ICON_SIZE} aria-hidden="true" />
+      {@render itemIcon("play", Play)}
       {m.history_continue_reading()}
     </DropdownMenuItem>
     <DropdownMenuItem
+      class={itemGap}
       onSelect={() => {
         actions.openSeries(entry);
       }}
     >
-      <LibraryBig size={ICON_SIZE} aria-hidden="true" />
+      {@render itemIcon("library", LibraryBig)}
       {m.history_open_the_series()}
     </DropdownMenuItem>
-    <DropdownMenuSeparator />
+    {#if !android.isOn}
+      <DropdownMenuSeparator />
+    {/if}
     <DropdownMenuItem
+      class={itemGap}
       onSelect={() => {
         actions.remove(entry);
       }}
     >
-      <X size={ICON_SIZE} aria-hidden="true" />
+      {@render itemIcon("x", X)}
       <span class="flex-1">{m.history_remove()}</span>
       {#if platform !== "android"}
         <Kbd aria-hidden="true">{m.history_remove_shortcut()}</Kbd>

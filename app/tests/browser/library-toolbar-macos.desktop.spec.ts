@@ -49,7 +49,7 @@ test("sets the search field at the trailing end, after the two buttons", async (
   const view = await boxOf(
     page.getByRole("button", { name: "View options", exact: true }),
   );
-  const search = await boxOf(page.getByPlaceholder("Search the library"));
+  const search = await boxOf(page.getByPlaceholder("Search your library"));
 
   expect(filter.x).toBeLessThan(view.x);
   expect(view.x).toBeLessThan(search.x);

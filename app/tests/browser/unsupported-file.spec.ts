@@ -35,6 +35,7 @@ const UNSUPPORTED: FakeBackend = {
     id: BOOK_ID,
     title: BOOK_TITLE,
     series: BOOK_SERIES_ID,
+    seriesNumber: 1,
     seriesTitle: BOOK_SERIES_TITLE,
     isInLibrary: true,
   }),
@@ -64,7 +65,7 @@ test.beforeEach(() => {
 function heading(page: Page) {
   return page.getByRole("heading", {
     level: 1,
-    name: "Omnileaf can't open this file",
+    name: "Omnileaf can’t open this file",
   });
 }
 
@@ -80,7 +81,7 @@ test("names the file and its type, and leaves the file where it is", async ({
 
   await expect(
     page.getByText(
-      `${FILE_NAME} is a CBR file, which this version can't open yet. The file stays where it is.`,
+      `${FILE_NAME} is a CBR file, which this version can’t open yet. The file stays where it is.`,
     ),
   ).toBeVisible();
   await expect(
@@ -125,7 +126,10 @@ test("hides files like this one, offering to undo it", async ({ page }) => {
   await expect(hide).toHaveAttribute("aria-disabled", "true");
   expect(typesHiddenLike).toEqual([BOOK_ID]);
   await expect(
-    page.getByText("Hiding keeps CBR files out of your library from now on."),
+    page.getByText(
+      "Hiding keeps CBR files out of your library from now on. You can bring them back in Settings › Library.",
+      { exact: true },
+    ),
   ).toBeVisible();
 });
 

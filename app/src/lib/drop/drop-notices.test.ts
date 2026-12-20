@@ -1,10 +1,11 @@
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 
 import type { FolderScan } from "#lib/ipc/bindings.ts";
-import type { Notice } from "#lib/notices/notices.ts";
+import type { Notice, Notices } from "#lib/notices/notices.ts";
 
 import {
   droppedNotices,
+  noticeDroppedFailure,
   reportFileFailure,
   unreadableFileNotice,
 } from "./drop-notices.ts";
@@ -77,7 +78,7 @@ test("explains a file that could not be read", () => {
 
   expect(notice).toMatchObject({
     tone: "warning",
-    title: "This book couldn't be opened",
+    title: "This book couldn’t be opened",
     body: "Its file may have moved, or be damaged.",
   });
 });
@@ -90,8 +91,8 @@ test("explains a file of a type this version cannot read", () => {
 
   expect(notice).toMatchObject({
     tone: "warning",
-    title: "Omnileaf can't open this file",
-    body: "This file type isn't supported. Omnileaf opens CBZ and CB7 files. The file stays where it is.",
+    title: "Omnileaf can’t open this file",
+    body: "Omnileaf opens CBZ and CB7 files. The file stays where it is.",
   });
 });
 
@@ -113,7 +114,7 @@ test("shows the explanation for an unreadable file and reports nothing", () => {
   );
 
   expect(shown.map((notice) => notice.title)).toEqual([
-    "This book couldn't be opened",
+    "This book couldn’t be opened",
   ]);
   expect(reported).toEqual([]);
 });
@@ -132,3 +133,51 @@ test("reports a failure it has no explanation for", () => {
   expect(shown).toEqual([]);
   expect(reported).toEqual([failure]);
 });
+
+test("says dropped files couldn't be used when the failure has no explanation of its own", () => {
+  const { notices, shown } = recorded();
+
+  noticeDroppedFailure(notices, { code: "internal", message: "broken" }, 3);
+
+  expect(shown.map((notice) => notice.title)).toEqual([
+    "Couldn’t use those files. Try again.",
+  ]);
+});
+
+test("says a single dropped file couldn't be used, in the singular", () => {
+  const { notices, shown } = recorded();
+
+  noticeDroppedFailure(notices, { code: "internal", message: "broken" }, 1);
+
+  expect(shown.map((notice) => notice.title)).toEqual([
+    "Couldn’t use that file. Try again.",
+  ]);
+});
+
+test("keeps the explanation of an unreadable dropped file", () => {
+  const { notices, shown } = recorded();
+
+  noticeDroppedFailure(notices, { code: "bookUnreadable", message: "x" }, 2);
+
+  expect(shown.map((notice) => notice.title)).toEqual([
+    "This book couldn’t be opened",
+  ]);
+});
+
+test("reports a dropped failure the core never sent, with no notice", () => {
+  const { notices, shown } = recorded();
+  const reported: unknown[] = [];
+  vi.stubGlobal("reportError", (error: unknown) => reported.push(error));
+  const failure = new TypeError("notice is not a function");
+
+  noticeDroppedFailure(notices, failure, 2);
+  vi.unstubAllGlobals();
+
+  expect(shown).toEqual([]);
+  expect(reported).toEqual([failure]);
+});
+
+function recorded(): { notices: Pick<Notices, "show">; shown: Notice[] } {
+  const shown: Notice[] = [];
+  return { notices: { show: (notice) => shown.push(notice) }, shown };
+}

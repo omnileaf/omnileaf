@@ -2,7 +2,6 @@ package app.omnileaf
 
 import android.app.Activity
 import android.graphics.Color
-import android.os.Build
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.enableEdgeToEdge
@@ -14,15 +13,10 @@ import app.tauri.plugin.Invoke
 import app.tauri.plugin.Plugin
 import app.tauri.plugin.PluginManager
 
-@ColorInt
-private const val LIGHT_SCRIM = 0xE6FFFFFF.toInt()
-
-@ColorInt
-private const val DARK_SCRIM = 0x801B1B1B.toInt()
-
 @InvokeArg
 class BarIcons(
     var areDark: Boolean = false,
+    var statusAreDark: Boolean? = null,
 )
 
 @InvokeArg
@@ -45,43 +39,53 @@ class WindowBackground {
 class SystemBarsPlugin(
     activity: Activity,
 ) : Plugin(activity) {
+    private val remembered = RememberedTheme(activity.applicationContext)
+
+    @Command
+    fun rememberedTheme(invoke: Invoke) {
+        invoke.resolve(rememberedThemeReply(remembered.stored()))
+    }
+
     @Command
     fun showIcons(invoke: Invoke) {
         val icons = invoke.parseArgs(BarIcons::class.java)
-        val shownActivity = PluginManager.activity ?: return invoke.reject("no activity is showing the app")
-        shownActivity.runOnUiThread { shownActivity.showBarIcons(icons) }
-        invoke.resolve()
+        val shownActivity = PluginManager.activity as? MainActivity ?: return invoke.reject("no activity is showing the app")
+        shownActivity.runOnUiThread {
+            val statusAreDark = shownActivity.statusBarAppearance.forPage(icons.statusAreDark ?: icons.areDark)
+            shownActivity.showBarIcons(icons, statusAreDark)
+            invoke.resolve()
+        }
     }
 
     @Command
     fun showBackground(invoke: Invoke) {
         val background = invoke.parseArgs(WindowBackground::class.java)
-        val color = background.shown.color()
         val shownActivity = PluginManager.activity as? MainActivity ?: return invoke.reject("no activity is showing the app")
-        RememberedTheme(shownActivity).keep(background.remembered)
-        shownActivity.keepSplashScreenTheme(background.remembered)
-        shownActivity.runOnUiThread { shownActivity.showPageBackground(color) }
-        invoke.resolve()
+        val appearance = invoke.getArgs().optJSONObject("shell")?.let(::decodeShellAppearance)
+        val colours = appearance?.colour?.preference() ?: remembered.colours()
+        val saved = remembered.keep(background.remembered, colours)
+        shownActivity.runOnUiThread {
+            shownActivity.keepStartingTheme(background.remembered)
+            val shown = background.shown.color()
+            val shownTheme =
+                if (shown == shownActivity.getColor(R.color.page_background_dark)) SurfaceTheme.DARK else SurfaceTheme.LIGHT
+            val shownSurface = PageSurface(shown, shownTheme.fixedRecents)
+            val surface = appearance?.surface(shownSurface) { shownActivity.shellSurface(it.theme, it.colours) }
+            shownActivity.showPageBackground(surface ?: shownSurface)
+            if (saved) invoke.resolve() else invoke.reject("could not keep the starting appearance")
+        }
     }
 }
 
-fun ComponentActivity.showBarIcons(icons: BarIcons) {
+fun ComponentActivity.showBarIcons(
+    icons: BarIcons,
+    statusAreDark: Boolean = icons.statusAreDark ?: icons.areDark,
+) {
     enableEdgeToEdge(
-        statusBarStyle = barStyle(icons, Color.TRANSPARENT, Color.TRANSPARENT),
-        navigationBarStyle = navigationBarStyle(icons),
+        statusBarStyle = barStyle(statusAreDark),
+        navigationBarStyle = barStyle(icons.areDark),
     )
 }
 
-/** From Android 10 the app shows behind the navigation buttons, while older versions keep a scrim that has to suit the icons. */
-private fun navigationBarStyle(icons: BarIcons): SystemBarStyle =
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-        barStyle(icons, Color.TRANSPARENT, Color.TRANSPARENT)
-    } else {
-        barStyle(icons, LIGHT_SCRIM, DARK_SCRIM)
-    }
-
-private fun barStyle(
-    icons: BarIcons,
-    lightScrim: Int,
-    darkScrim: Int,
-): SystemBarStyle = if (icons.areDark) SystemBarStyle.light(lightScrim, darkScrim) else SystemBarStyle.dark(darkScrim)
+private fun barStyle(areDark: Boolean): SystemBarStyle =
+    if (areDark) SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT) else SystemBarStyle.dark(Color.TRANSPARENT)

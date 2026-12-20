@@ -5,8 +5,11 @@ export const ANDROID_FILTER_SHEET = {
   title:
     "flex-1 text-native-bar-title/native-bar-title font-native-bar-title tracking-native-bar-title",
   body: "flex flex-1 flex-col overflow-y-auto pbe-sm min-block-none",
+  footlessBody:
+    "flex flex-1 flex-col overflow-y-auto pbe-native-sheet-foot-bottom min-block-none",
   foot: "flex flex-col px-lg pbs-md pbe-native-sheet-foot-bottom",
   rule: "border-bs border-native-sheet-rule",
+  headRule: "border-be border-native-sheet-rule",
 } as const;
 
 export const FILTER_SETTING_LABEL_TYPE =
@@ -17,14 +20,34 @@ export const ANDROID_SUBHEADING = `text-native-on-button-plain ${FILTER_SETTING_
 export const ANDROID_FILTER_HEADING = `pbs-md pbe-sm ps-lg ${ANDROID_SUBHEADING}`;
 
 export const ANDROID_FILTER_CHIP = {
-  chip: "flex shrink-0 items-center gap-sm rounded-native-segment border px-lg text-native-button/native-button font-native-button tracking-native-button whitespace-nowrap block-auto min-block-native-button-small touch:touch-target-around",
-  chosen: "border-transparent bg-native-accent-soft text-foreground",
-  other: "border-native-button-outline-edge text-muted",
+  chip: "flex shrink-0 items-center gap-sm rounded-native-segment border-0 px-lg text-native-button/native-button font-native-button tracking-native-button whitespace-nowrap block-auto min-block-native-button-small touch:touch-target-around",
+  chosen: "bg-native-accent-soft ps-sm text-native-on-button-secondary",
+  other: "text-muted inset-ring inset-ring-native-button-outline-edge",
+} as const;
+
+export const ANDROID_SUGGESTION_CHIP = {
+  chip: `${ANDROID_FILTER_CHIP.chip} bg-transparent ps-sm pe-lg text-foreground inset-ring inset-ring-native-button-outline-edge max-inline-full`,
+  plus: "shrink-0 text-native-on-button-plain",
+  plusSize: 18,
 } as const;
 
 export const ANDROID_VIEW_SETTING = {
-  row: "flex flex-wrap items-center justify-between gap-md ps-lg pe-xl min-block-touch-target",
-  words: "",
+  stacked: "flex flex-col ps-lg pe-xl pbs-sm pbe-md",
+} as const;
+
+export const ANDROID_VIEW_SETTING_LOOKS = {
+  atRowEnd: {
+    setting: "flex flex-wrap items-center gap-x-lg gap-y-sm ps-lg pe-xl py-sm",
+    words: "flex-1",
+    line: "basis-full",
+    isAtRowEnd: true,
+  },
+  underName: {
+    setting: "flex flex-col gap-sm ps-lg pe-xl py-sm",
+    words: "",
+    line: "",
+    isAtRowEnd: false,
+  },
 } as const;
 
 export const MAC_INSPECTOR = {

@@ -19,8 +19,8 @@ use std::time::Duration;
 
 use books::write_book;
 use omnileaf_engine::{
-    Library, LibraryListing, ProbedFormat, ResourceRouter, SeriesBookListing, SeriesId,
-    SmartFilter, UtcOffset,
+    Library, LibraryListing, ProbedFormat, ReadingArrival, ResourceRouter, SeriesBookListing,
+    SeriesId, SmartFilter, UtcOffset,
 };
 use stepped_clock::SteppedClock;
 use support::ScratchFolder;
@@ -54,7 +54,7 @@ impl Shelf {
             .await
             .unwrap();
         library
-            .add_folder(comics.path().join(FOLDER), |_| {})
+            .add_folder(comics.path().join(FOLDER))
             .await
             .unwrap();
         let cache = ScratchFolder::new(&format!("{name}-cache"));
@@ -96,7 +96,12 @@ impl Shelf {
             .await
             .unwrap();
         self.library
-            .reading_restored(opened.id, opened.start_page, UtcOffset::UTC)
+            .reading_restored(
+                opened.id,
+                opened.start_page,
+                UtcOffset::UTC,
+                ReadingArrival::Opened,
+            )
             .await
             .unwrap();
         self.library.close_book(opened.id).await.unwrap();
@@ -146,7 +151,7 @@ async fn lists_and_counts_a_series_whose_book_has_a_renamed_copy_in_another_fold
 
     shelf
         .library
-        .add_folder(backup.path().to_path_buf(), |_| {})
+        .add_folder(backup.path().to_path_buf())
         .await
         .unwrap();
 

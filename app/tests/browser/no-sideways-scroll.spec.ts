@@ -1,15 +1,22 @@
 import english from "../../messages/en.json" with { type: "json" };
 import pseudo from "../../messages/en-XA.json" with { type: "json" };
+import type { FakeAdded } from "../../src/lib/ipc/fake-folder-scans.ts";
 import { CommandFailure, type FakeBackend } from "./fake-backend.ts";
 import {
+  adding,
   APP_PAGES,
+  boxOf,
   expect,
+  LARGEST_TEXT_SCALE,
+  MEDIUM_MIN_WIDTH,
   onPlatform,
+  setTextScale,
   settle,
   sidewaysOverflow,
   test,
   testOnlyInItsWebview,
 } from "./fixtures.ts";
+import { ALL_SERIES } from "../../src/lib/library/library-tab.svelte.ts";
 import { goToStep } from "./first-launch-steps.ts";
 import { LONG_FOLDER_NAME, longFoldersOn } from "./long-folders.ts";
 import {
@@ -23,16 +30,22 @@ import {
 const LANGUAGES = { en: english, "en-XA": pseudo } as const;
 const PLATFORMS = ["ios", "android", "linux"] as const;
 const FIRST_LAUNCH_STEPS = ["welcome", "home", "link", "choices", "ready"];
+const TEXT_SCALES = {
+  "default text": 1,
+  "the largest text": LARGEST_TEXT_SCALE,
+};
+const DRAG_DISTANCE = 30;
+const ANDROID_LIFT_SCALE = 1.02;
 
 function withoutFolderChooser(): FakeBackend {
   return {
     ...longFoldersOn("linux"),
-    addLibraryFolder: () => {
+    addLibraryFolder: adding(() => {
       throw new CommandFailure({
         code: "folderChooserMissing",
         message: "no desktop portal or zenity can show a folder chooser",
       });
-    },
+    }),
   };
 }
 
@@ -49,6 +62,7 @@ function withFileItCantOpen(platform: (typeof PLATFORMS)[number]): FakeBackend {
       id: BOOK_ID,
       title: LONG_FOLDER_NAME,
       series: BOOK_SERIES_ID,
+      seriesNumber: 1,
       seriesTitle: BOOK_SERIES_TITLE,
       isInLibrary: true,
     }),
@@ -61,9 +75,9 @@ function withFileItCantOpen(platform: (typeof PLATFORMS)[number]): FakeBackend {
 
 function withAddFolder(
   platform: (typeof PLATFORMS)[number],
-  addLibraryFolder: FakeBackend["addLibraryFolder"],
+  added: () => FakeAdded,
 ): FakeBackend {
-  return { ...onPlatform(platform).backend, addLibraryFolder };
+  return { ...onPlatform(platform).backend, addLibraryFolder: adding(added) };
 }
 
 for (const platform of PLATFORMS) {
@@ -88,6 +102,46 @@ for (const platform of PLATFORMS) {
 
           expect(overflowing).toEqual([]);
         });
+      });
+
+      test.describe("with a Library tab lifted to reorder", () => {
+        test.use({ backend: onPlatform(platform).backend });
+
+        for (const [size, scale] of Object.entries(TEXT_SCALES)) {
+          test(`fits the lifted row to the screen with ${size}`, async ({
+            page,
+          }) => {
+            await setTextScale(page, scale);
+            await page.goto("/settings/library/tabs");
+            const handle = page.locator(`[data-tab-handle="${ALL_SERIES}"]`);
+            const row = page.locator("[data-tab-row]").filter({ has: handle });
+            const box = await boxOf(handle);
+            const resting = await boxOf(row);
+            const middle = {
+              x: box.x + box.width / 2,
+              y: box.y + box.height / 2,
+            };
+
+            await page.mouse.move(middle.x, middle.y);
+            await page.mouse.down();
+            await page.mouse.move(middle.x, middle.y + DRAG_DISTANCE);
+            await expect(row).not.toHaveCSS("box-shadow", "none");
+            const overflowing = await sidewaysOverflow(
+              page,
+              "main",
+              platform === "android"
+                ? {
+                    parent: "ul",
+                    child: `[data-tab-row="${ALL_SERIES}"]`,
+                    pixels: (resting.width * (ANDROID_LIFT_SCALE - 1)) / 2,
+                  }
+                : undefined,
+            );
+            await page.mouse.up();
+
+            expect(overflowing).toEqual([]);
+          });
+        }
       });
 
       test.describe("with a file it can't open", () => {
@@ -124,7 +178,7 @@ for (const platform of PLATFORMS) {
           });
         }
 
-        test("fits a folder found empty, with its offer to remove its books", async ({
+        test("fits a folder found empty, with its actions", async ({
           page,
         }) => {
           await page.goto("/settings/library");
@@ -137,7 +191,12 @@ for (const platform of PLATFORMS) {
             })
             .click();
           await expect(
-            page.getByRole("button", { name: messages.library_remove_books }),
+            page.getByRole("heading", {
+              name: messages.library_found_empty_title.replace(
+                "{name}",
+                LONG_FOLDER_NAME,
+              ),
+            }),
           ).toBeVisible();
 
           const overflowing = await sidewaysOverflow(page);
@@ -147,7 +206,12 @@ for (const platform of PLATFORMS) {
 
         test("fits the question to remove the books of a folder found empty", async ({
           page,
+          viewport,
         }) => {
+          test.skip(
+            platform === "android" && (viewport?.width ?? 0) < MEDIUM_MIN_WIDTH,
+            "an Android phone's card offers only Show the folder",
+          );
           await page.goto("/settings/library");
           await page
             .getByRole("button", {

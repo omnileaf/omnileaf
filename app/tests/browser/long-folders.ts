@@ -1,6 +1,6 @@
 import type { Platform } from "../../src/lib/ipc/bindings.ts";
 import type { FakeBackend } from "./fake-backend.ts";
-import { onPlatform } from "./fixtures.ts";
+import { onPlatform, rescanning } from "./fixtures.ts";
 
 type WireFolder = Awaited<
   ReturnType<FakeBackend["libraryFolders"]>
@@ -32,10 +32,10 @@ export function longFoldersOn(platform: Platform): FakeBackend {
   return {
     ...onPlatform(platform).backend,
     libraryFolders: () => ({ folders: [...LONG_FOLDERS], next: null }),
-    rescanLibraryFolder: (id) => ({
+    rescanLibraryFolder: rescanning((id) => ({
       id,
       name: LONG_FOLDER_NAME,
       outcome: { kind: "foundEmpty" },
-    }),
+    })),
   };
 }

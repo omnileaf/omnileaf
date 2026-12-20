@@ -1,9 +1,13 @@
-import { createRawSnippet } from "svelte";
+import { createRawSnippet, flushSync, mount, unmount } from "svelte";
 import { afterEach, expect, onTestFinished, test, vi } from "vitest";
 import { render } from "vitest-browser-svelte";
 
 import "../../app.css";
 
+import { followFontScale, SYSTEM_FONT_SCALE } from "#lib/page/display-modes.ts";
+
+import type { Reveal } from "./grid-keys";
+import { drawnAt, scaledDown } from "./scaled-down";
 import VirtualGrid from "./VirtualGrid.svelte";
 
 interface Sample {
@@ -42,22 +46,32 @@ async function renderGrid(
     total?: number;
     onNearEnd?: () => void;
     cell?: typeof cell;
+    baseElement?: HTMLElement;
+    trailingGap?: "kept" | "dropped";
   } = {},
 ) {
-  const screen = await render(VirtualGrid<Sample>, {
-    items: samples(count),
-    key: (sample: Sample) => sample.id,
-    label: LABEL,
-    isComplete: options.isComplete ?? true,
-    ...(options.total === undefined ? {} : { total: options.total }),
-    ...(options.onNearEnd === undefined
-      ? {}
-      : { onNearEnd: options.onNearEnd }),
-    cell: options.cell ?? cell,
-    class: "grid-cols-4 gap-lg",
-  });
+  const screen = await render(
+    VirtualGrid<Sample>,
+    {
+      items: samples(count),
+      key: (sample: Sample) => sample.id,
+      label: LABEL,
+      isComplete: options.isComplete ?? true,
+      ...(options.total === undefined ? {} : { total: options.total }),
+      ...(options.onNearEnd === undefined
+        ? {}
+        : { onNearEnd: options.onNearEnd }),
+      cell: options.cell ?? cell,
+      class: "grid-cols-4 gap-lg",
+      ...(options.trailingGap === undefined
+        ? {}
+        : { trailingGap: options.trailingGap }),
+    },
+    { baseElement: options.baseElement ?? document.body },
+  );
   const list = screen.getByRole("list", { name: LABEL });
   await expect.element(list.getByRole("listitem").first()).toBeVisible();
+  await nextFrame();
   return { screen, list };
 }
 
@@ -134,31 +148,72 @@ test("fills the screen again once its styles lay items as tall as they are wide 
     .toBeGreaterThanOrEqual(window.innerHeight);
   const first = list.getByRole("listitem").first().element();
   const rowGap = Number.parseFloat(getComputedStyle(list.element()).rowGap);
-  const stride = list
+  const room = list
     .element()
-    .parentElement?.style.getPropertyValue("--row-stride");
-  expect(stride).toBe(
-    `${String(first.getBoundingClientRect().height + rowGap)}px`,
+    .parentElement?.style.getPropertyValue("--rows-size");
+  expect(room).toBe(
+    `${String((TEN_THOUSAND / 8) * (first.getBoundingClientRect().height + rowGap))}px`,
   );
 });
 
-async function renderSeparatedRows(rows: number) {
-  const screen = await render(VirtualGrid<Sample>, {
-    items: samples(rows),
-    key: (sample: Sample) => sample.id,
-    label: LABEL,
-    isComplete: true,
-    cell,
-    class: "grid-cols-1",
-    itemClass: "border-be-8 border-solid last:border-be-0",
-  });
+interface Rows {
+  readonly items: readonly Sample[];
+  readonly cell: typeof cell;
+  readonly class?: string;
+  readonly itemClass?: string;
+  readonly isHeading?: (sample: Sample) => boolean;
+  readonly itemRole?: (sample: Sample) => "listitem" | "presentation";
+  readonly onRevealReady?: (reveal: Reveal) => void;
+  readonly onColumns?: (columns: number) => void;
+  readonly baseElement?: HTMLElement;
+}
+
+async function renderRows({ baseElement = document.body, ...props }: Rows) {
+  const screen = await render(
+    VirtualGrid<Sample>,
+    {
+      key: (sample: Sample) => sample.id,
+      label: LABEL,
+      isComplete: true,
+      class: "grid-cols-1",
+      ...props,
+    },
+    { baseElement },
+  );
   const list = screen.getByRole("list", { name: LABEL });
   await expect.element(list.getByRole("listitem").first()).toBeVisible();
   await settled();
   const frame = list.element().parentElement;
   if (frame === null) {
-    throw new Error("the grid has no frame");
+    throw new Error("the list has no frame");
   }
+  return { screen, list, frame };
+}
+
+const SEPARATED_ROWS = {
+  columns: 1,
+  class: "grid-cols-1",
+  itemClass: "border-be-8 border-solid last:border-be-0",
+} as const;
+
+const SEPARATED_PAIRS = {
+  columns: 2,
+  class: "grid-cols-2",
+  itemClass: "border-be-8 border-solid [&:nth-last-child(-n+2)]:border-be-0",
+} as const;
+
+async function renderSeparatedRows(
+  rows: number,
+  {
+    columns,
+    ...layout
+  }: typeof SEPARATED_ROWS | typeof SEPARATED_PAIRS = SEPARATED_ROWS,
+) {
+  const { list, frame } = await renderRows({
+    items: samples(rows * columns),
+    cell,
+    ...layout,
+  });
   const room = frame.getBoundingClientRect().height;
   return { list, frame, room, stride: room / rows };
 }
@@ -173,19 +228,21 @@ function addSpace(place: "before" | "after", height: number): HTMLDivElement {
   return space;
 }
 
-test("keeps the room of every row once only the last, which has no separator, is laid out", async () => {
+test("keeps the room of every row once only the last few, the last with no separator, are laid out", async () => {
   const rows = 10;
   const { list, frame, room, stride } = await renderSeparatedRows(rows);
   addSpace("after", room * 4);
 
   window.scrollTo(0, frame.offsetTop + (rows + 1.5) * stride);
-  await expect.poll(() => list.getByRole("listitem").elements().length).toBe(1);
+  await expect
+    .poll(() => list.getByText("Sample 1", { exact: true }).elements())
+    .toHaveLength(0);
   await settled();
 
   expect(frame.getBoundingClientRect().height).toBe(room);
 });
 
-test("keeps the room of every row once only the first is laid out below the screen", async () => {
+test("keeps the room of every row once only the first few are laid out below the screen", async () => {
   const { list, frame, room, stride } = await renderSeparatedRows(3);
 
   addSpace(
@@ -193,7 +250,45 @@ test("keeps the room of every row once only the first is laid out below the scre
     window.innerHeight + 1.5 * stride - frame.getBoundingClientRect().top,
   );
   window.dispatchEvent(new Event("resize"));
-  await expect.poll(() => list.getByRole("listitem").elements().length).toBe(1);
+  await expect
+    .poll(() => list.getByText("Sample 3", { exact: true }).elements())
+    .toHaveLength(0);
+  await settled();
+
+  expect(frame.getBoundingClientRect().height).toBe(room);
+});
+
+test("keeps the room of every row once only the last, which has no separator, is laid out in a grid", async () => {
+  const rows = 10;
+  const { list, frame, room, stride } = await renderSeparatedRows(
+    rows,
+    SEPARATED_PAIRS,
+  );
+  addSpace("after", room * 4);
+
+  window.scrollTo(0, frame.offsetTop + (rows + 1.5) * stride);
+  await expect
+    .poll(() => list.getByRole("listitem").elements().length)
+    .toBe(SEPARATED_PAIRS.columns);
+  await settled();
+
+  expect(frame.getBoundingClientRect().height).toBe(room);
+});
+
+test("keeps the room of every row once only the first is laid out below the screen in a grid", async () => {
+  const { list, frame, room, stride } = await renderSeparatedRows(
+    3,
+    SEPARATED_PAIRS,
+  );
+
+  addSpace(
+    "before",
+    window.innerHeight + 1.5 * stride - frame.getBoundingClientRect().top,
+  );
+  window.dispatchEvent(new Event("resize"));
+  await expect
+    .poll(() => list.getByRole("listitem").elements().length)
+    .toBe(SEPARATED_PAIRS.columns);
   await settled();
 
   expect(frame.getBoundingClientRect().height).toBe(room);
@@ -446,4 +541,551 @@ test("reveals the item at an index that comes after a presentation row", async (
   const shown = await reveal()?.(4);
 
   expect(shown?.textContent).toBe("Sample 5");
+});
+
+const ROW_HEIGHT = 72;
+const HEADING_HEIGHT = 44;
+const RUN_LENGTH = 12;
+const RUNS = 300;
+const SCROLLER_HEIGHT = 400;
+
+const isRunHeading = (sample: Sample) =>
+  Number(sample.id) % (RUN_LENGTH + 1) === 0;
+
+const runCell = createRawSnippet((sample: () => Sample) => ({
+  render: () =>
+    isRunHeading(sample())
+      ? `<h3 style="block-size: ${String(HEADING_HEIGHT)}px">${sample().name}</h3>`
+      : `<p style="block-size: ${String(ROW_HEIGHT)}px">${sample().name}</p>`,
+}));
+
+const RUN_ITEMS = samples(RUNS * (RUN_LENGTH + 1));
+
+function expectedTopOf(index: number): number {
+  const headings = Math.ceil(index / (RUN_LENGTH + 1));
+  return headings * HEADING_HEIGHT + (index - headings) * ROW_HEIGHT;
+}
+
+function renderRuns(
+  onRevealReady?: (reveal: Reveal) => void,
+  baseElement: HTMLElement = document.body,
+) {
+  return renderRows({
+    items: RUN_ITEMS,
+    cell: runCell,
+    isHeading: isRunHeading,
+    itemRole: (sample: Sample) =>
+      isRunHeading(sample) ? "presentation" : "listitem",
+    ...(onRevealReady === undefined ? {} : { onRevealReady }),
+    baseElement,
+  });
+}
+
+test("makes room for every row and every shorter heading row", async () => {
+  const { frame } = await renderRuns();
+
+  expect(frame.getBoundingClientRect().height).toBe(
+    expectedTopOf(RUN_ITEMS.length),
+  );
+});
+
+test("lays out a row far down at its own place below the shorter headings", async () => {
+  const { list, frame } = await renderRuns();
+  const far = 2000;
+
+  window.scrollTo(
+    0,
+    frame.getBoundingClientRect().top + window.scrollY + expectedTopOf(far),
+  );
+  await settled();
+
+  const row = list.getByText(`Sample ${String(far + 1)}`, { exact: true });
+  await expect.element(row).toBeInTheDocument();
+  expect(
+    row.element().getBoundingClientRect().top -
+      frame.getBoundingClientRect().top,
+  ).toBe(expectedTopOf(far));
+});
+
+test("keeps each heading row at its own height", async () => {
+  const { list } = await renderRuns();
+
+  const heading = list.getByText("Sample 14", { exact: true }).element();
+
+  expect(heading.closest("li")?.getBoundingClientRect().height).toBe(
+    HEADING_HEIGHT,
+  );
+});
+
+function appendScroller(): HTMLDivElement {
+  const scroller = document.createElement("div");
+  scroller.style.cssText = `block-size: ${String(SCROLLER_HEIGHT)}px; overflow-y: auto`;
+  document.body.append(scroller);
+  onTestFinished(() => {
+    scroller.remove();
+  });
+  return scroller;
+}
+
+test("brings a row far down into view when revealed", async () => {
+  const scroller = appendScroller();
+  let reveal: Reveal | undefined;
+  await renderRuns((ready) => {
+    reveal = ready;
+  }, scroller);
+  const far = 3000;
+
+  const revealed = await reveal?.(far);
+
+  expect(revealed?.textContent).toBe(`Sample ${String(far + 1)}`);
+  const view = scroller.getBoundingClientRect();
+  const box = revealed?.getBoundingClientRect();
+  expect(box?.top).toBeGreaterThanOrEqual(view.top);
+  expect(box?.bottom).toBeLessThanOrEqual(view.bottom);
+});
+
+const SHORT_ROW = 56;
+const TALL_ROW = 88;
+const GROWN_ROW = 120;
+const MIXED_PATTERN = 3;
+
+const isTallRow = (sample: Sample) =>
+  Number(sample.id) % MIXED_PATTERN === MIXED_PATTERN - 1;
+
+const mixedCell = createRawSnippet((sample: () => Sample) => ({
+  render: () =>
+    `<p style="block-size: ${String(isTallRow(sample()) ? TALL_ROW : SHORT_ROW)}px">${sample().name}</p>`,
+}));
+
+function mixedTopOf(index: number): number {
+  const talls = Math.floor(index / MIXED_PATTERN);
+  return talls * TALL_ROW + (index - talls) * SHORT_ROW;
+}
+
+const shortCell = createRawSnippet((sample: () => Sample) => ({
+  render: () =>
+    `<p data-sample="${sample().id}" style="block-size: ${String(SHORT_ROW)}px">${sample().name}</p>`,
+}));
+
+function growRow(index: number): void {
+  const grown = document.createElement("style");
+  grown.textContent = `[data-sample="${String(index)}"] { block-size: ${String(GROWN_ROW)}px !important; }`;
+  document.head.append(grown);
+  onTestFinished(() => {
+    grown.remove();
+  });
+}
+
+function renderStackedRows(count: number, rowCell = mixedCell) {
+  return renderRows({ items: samples(count), cell: rowCell });
+}
+
+async function scrollToEnd(): Promise<void> {
+  let height: number;
+  do {
+    height = document.documentElement.scrollHeight;
+    window.scrollTo(0, height);
+    await settled();
+  } while (document.documentElement.scrollHeight !== height);
+}
+
+test("makes room for single-column rows of different heights at the sum of their heights", async () => {
+  const rows = 9;
+
+  const { frame } = await renderStackedRows(rows);
+
+  expect(frame.getBoundingClientRect().height).toBe(mixedTopOf(rows));
+});
+
+test("leaves no blank space after the last of many rows of different heights", async () => {
+  const { list, frame } = await renderStackedRows(3000);
+
+  await scrollToEnd();
+
+  const last = list.getByText("Sample 3000", { exact: true });
+  await expect.element(last).toBeInTheDocument();
+  expect(last.element().closest("li")?.getBoundingClientRect().bottom).toBe(
+    frame.getBoundingClientRect().bottom,
+  );
+});
+
+test("keeps the row at the top of the screen in place when a row above it grows", async () => {
+  const { list, frame } = await renderStackedRows(3000, shortCell);
+  const atTop = 30;
+  window.scrollTo(
+    0,
+    frame.getBoundingClientRect().top + window.scrollY + atTop * SHORT_ROW,
+  );
+  await settled();
+  const row = list.getByText(`Sample ${String(atTop + 1)}`, { exact: true });
+  const before = row.element().getBoundingClientRect().top;
+
+  growRow(atTop - 2);
+  await settled();
+
+  expect(row.element().getBoundingClientRect().top).toBe(before);
+});
+
+function unhandledRejections(): unknown[] {
+  const reasons: unknown[] = [];
+  const record = (event: PromiseRejectionEvent) => {
+    reasons.push(event.reason);
+    event.preventDefault();
+  };
+  window.addEventListener("unhandledrejection", record);
+  onTestFinished(() => {
+    window.removeEventListener("unhandledrejection", record);
+  });
+  return reasons;
+}
+
+test("stops looking at its rows once taken down while a grown row moves them", async () => {
+  const rejections = unhandledRejections();
+  const { screen, frame } = await renderStackedRows(3000, shortCell);
+  const atTop = 30;
+  window.scrollTo(
+    0,
+    frame.getBoundingClientRect().top + window.scrollY + atTop * SHORT_ROW,
+  );
+  await settled();
+  const takeDown = new MutationObserver(() => {
+    takeDown.disconnect();
+    void screen.unmount();
+  });
+  takeDown.observe(frame, { attributeFilter: ["style"] });
+
+  growRow(atTop - 2);
+  await settled();
+
+  expect(rejections).toEqual([]);
+});
+
+test("reveals nothing once taken down", async () => {
+  let reveal: Reveal | undefined;
+  const { screen } = await renderRuns((ready) => {
+    reveal = ready;
+  });
+  await screen.unmount();
+  const far = 3000;
+
+  const revealed = await reveal?.(far);
+
+  expect(revealed).toBeUndefined();
+});
+
+test("reveals nothing once taken down while bringing the row into view", async () => {
+  const rejections = unhandledRejections();
+  const scroller = appendScroller();
+  let reveal: Reveal | undefined;
+  const { screen, frame } = await renderRuns((ready) => {
+    reveal = ready;
+  }, scroller);
+  const takeDown = new MutationObserver(() => {
+    takeDown.disconnect();
+    void screen.unmount();
+  });
+  takeDown.observe(frame, { attributeFilter: ["style"] });
+  const far = 3000;
+
+  const revealed = await reveal?.(far);
+
+  expect(revealed).toBeUndefined();
+  expect(rejections).toEqual([]);
+});
+
+const SCROLL_STEP = 20;
+const FRAMES_SCROLLED = 30;
+const FAR_DOWN = 2 / 3;
+
+function firstRowOnScreen(list: Element): Element {
+  const row = [...list.children].find(
+    (item) => item.getBoundingClientRect().top >= 0,
+  );
+  if (row === undefined) {
+    throw new Error("no row is on the screen");
+  }
+  return row;
+}
+
+test("keeps every drawn row in place on each frame while scrolling up through rows not measured yet", async () => {
+  const { list, frame } = await renderStackedRows(3000);
+  window.scrollTo(0, frame.getBoundingClientRect().height * FAR_DOWN);
+  await settled();
+  const row = firstRowOnScreen(list.element());
+  const tops = [row.getBoundingClientRect().top];
+
+  for (let step = 0; step < FRAMES_SCROLLED; step += 1) {
+    window.scrollBy(0, -SCROLL_STEP);
+    await nextFrame();
+    tops.push(row.getBoundingClientRect().top);
+  }
+
+  expect(tops.slice(1).map((top, index) => top - (tops[index] ?? 0))).toEqual(
+    Array.from({ length: FRAMES_SCROLLED }, () => SCROLL_STEP),
+  );
+});
+
+const SIZING_ROWS = 3000;
+const ROWS_BEFORE_RESIZING = 200;
+
+const sizedCell = createRawSnippet((sample: () => Sample) => ({
+  render: () =>
+    `<p style="block-size: calc(3.5em * var(--shown-text-scale)); box-sizing: content-box; padding-block-end: 5%">${sample().name}</p>`,
+}));
+
+test.each([
+  {
+    change: "the list grows narrower",
+    resize: (list: HTMLElement | SVGElement) => {
+      list.style.inlineSize = "50%";
+    },
+  },
+  {
+    change: "its text grows larger",
+    resize: (list: HTMLElement | SVGElement) => {
+      list.style.fontSize = "20px";
+    },
+  },
+  {
+    change: "the text scale grows",
+    resize: () => {
+      document.documentElement.style.setProperty("--text-scale", "1.5");
+      onTestFinished(() => {
+        document.documentElement.style.removeProperty("--text-scale");
+      });
+    },
+  },
+  {
+    change: "the system's font scale grows",
+    resize: () => {
+      followFontScale(1.5);
+      onTestFinished(() => {
+        document.documentElement.style.removeProperty(SYSTEM_FONT_SCALE);
+      });
+    },
+  },
+])("measures rows afresh once $change", async ({ resize }) => {
+  const { list, frame } = await renderStackedRows(SIZING_ROWS, sizedCell);
+  window.scrollTo(
+    0,
+    frame.getBoundingClientRect().top +
+      window.scrollY +
+      frame.getBoundingClientRect().height *
+        (ROWS_BEFORE_RESIZING / SIZING_ROWS),
+  );
+  await settled();
+
+  resize(list.element());
+  await settled();
+
+  const row = list.getByRole("listitem").first().element();
+  expect(frame.getBoundingClientRect().height).toBeCloseTo(
+    SIZING_ROWS * row.getBoundingClientRect().height,
+    0,
+  );
+});
+
+test("tells its one column once while scrolling through rows of different heights", async () => {
+  const told = vi.fn<(columns: number) => void>();
+  const { frame } = await renderRows({
+    items: samples(3000),
+    cell: mixedCell,
+    onColumns: told,
+  });
+
+  for (let step = 0; step < FRAMES_SCROLLED; step += 1) {
+    window.scrollBy(0, SCROLL_STEP);
+    await nextFrame();
+  }
+  await settled();
+
+  expect(frame.getBoundingClientRect().top).toBeLessThan(0);
+  expect(told.mock.calls).toEqual([[1]]);
+});
+
+test("makes room for every row at its laid out size while drawn scaled down", async () => {
+  const { list } = await renderGrid(TEN_THOUSAND, {
+    cell: shortCell,
+    baseElement: scaledDown(),
+  });
+  await settled();
+  const rowGap = Number.parseFloat(getComputedStyle(list.element()).rowGap);
+
+  const frame = list.element().parentElement;
+
+  expect(frame?.offsetHeight).toBe(
+    (TEN_THOUSAND / COLUMNS) * (SHORT_ROW + rowGap),
+  );
+});
+
+test("makes room for single-column rows at their laid out heights while drawn scaled down", async () => {
+  const rows = 9;
+
+  const { frame } = await renderRows({
+    items: samples(rows),
+    cell: mixedCell,
+    baseElement: scaledDown(),
+  });
+
+  expect(frame.offsetHeight).toBe(mixedTopOf(rows));
+});
+
+test("lays out every row on screen while drawn scaled down and scrolled partway", async () => {
+  const { list } = await renderGrid(TEN_THOUSAND, {
+    cell: shortCell,
+    baseElement: scaledDown(),
+  });
+  await settled();
+
+  const frame = list.element().parentElement;
+  window.scrollTo(0, (frame?.getBoundingClientRect().height ?? 0) / 2);
+  await settled();
+
+  const drawn = list.getByRole("listitem").elements();
+  expect(drawn.at(0)?.getBoundingClientRect().top).toBeLessThanOrEqual(0);
+  expect(drawn.at(-1)?.getBoundingClientRect().bottom).toBeGreaterThanOrEqual(
+    window.innerHeight,
+  );
+});
+
+test("keeps the measured heights of its rows and their place once drawn at full size again", async () => {
+  const holder = scaledDown();
+  const { frame } = await renderRows({
+    items: samples(3000),
+    cell: mixedCell,
+    baseElement: holder,
+  });
+  for (let step = 0; step < FRAMES_SCROLLED; step += 1) {
+    window.scrollBy(0, SCROLL_STEP);
+    await nextFrame();
+  }
+  await settled();
+  const scrolledTo = window.scrollY;
+  const room = frame.offsetHeight;
+
+  drawnAt(holder, "none");
+  window.dispatchEvent(new Event("resize"));
+  await settled();
+
+  expect(frame.offsetHeight).toBe(room);
+  expect(window.scrollY).toBe(scrolledTo);
+});
+
+test("brings a row far down into view when revealed while drawn scaled down in its scroller", async () => {
+  const scroller = appendScroller();
+  let reveal: Reveal | undefined;
+  await renderRuns((ready) => {
+    reveal = ready;
+  }, scaledDown(scroller));
+  const far = 3000;
+
+  const revealed = await reveal?.(far);
+
+  expect(revealed?.textContent).toBe(`Sample ${String(far + 1)}`);
+  const view = scroller.getBoundingClientRect();
+  const box = revealed?.getBoundingClientRect();
+  expect(box?.top).toBeGreaterThanOrEqual(view.top);
+  expect(box?.bottom).toBeLessThanOrEqual(view.bottom);
+});
+
+test("lays out its rows once drawn at a size again after being drawn at none", async () => {
+  const holder = scaledDown();
+  drawnAt(holder, "scale(0)");
+  await render(
+    VirtualGrid<Sample>,
+    {
+      items: samples(TEN_THOUSAND),
+      key: (sample: Sample) => sample.id,
+      label: LABEL,
+      isComplete: true,
+      cell: shortCell,
+      class: "grid-cols-4 gap-lg",
+    },
+    { baseElement: holder },
+  );
+  await settled();
+
+  drawnAt(holder, "none");
+  window.dispatchEvent(new Event("resize"));
+
+  const frame = holder.querySelector(".virtual-rows");
+  await expect
+    .poll(() => frame?.getBoundingClientRect().height)
+    .toBeGreaterThan(window.innerHeight);
+});
+
+async function spaceUnderLastRow(
+  trailingGap: "kept" | "dropped" | undefined,
+): Promise<{ readonly under: number; readonly gap: number }> {
+  const { list } = await renderGrid(8, {
+    ...(trailingGap === undefined ? {} : { trailingGap }),
+  });
+  await settled();
+  const shown = list.element();
+  const frame = shown.parentElement;
+  if (frame === null) {
+    throw new Error("the grid has no frame");
+  }
+  return {
+    under:
+      frame.getBoundingClientRect().bottom -
+      shown.getBoundingClientRect().bottom,
+    gap: Number.parseFloat(getComputedStyle(shown).rowGap),
+  };
+}
+
+test("keeps a row gap's room under the last row by default", async () => {
+  const { under, gap } = await spaceUnderLastRow(undefined);
+
+  expect(under).toBe(gap);
+});
+
+test("ends at the last row when asked to drop the gap under it", async () => {
+  const { under } = await spaceUnderLastRow("dropped");
+
+  expect(under).toBe(0);
+});
+
+function rowsSizeWhenFirstDrawn(frame: HTMLElement): Promise<string> {
+  return new Promise((resolve) => {
+    new ResizeObserver((_, observer) => {
+      observer.disconnect();
+      resolve(frame.style.getPropertyValue("--rows-size"));
+    }).observe(frame);
+  });
+}
+
+test("makes room for its rows before the frame it was put in part-way through is drawn", async () => {
+  const holder = document.createElement("div");
+  document.body.append(holder);
+  let grid: ReturnType<typeof mount> | undefined;
+  onTestFinished(() => {
+    if (grid !== undefined) {
+      void unmount(grid);
+    }
+    holder.remove();
+  });
+
+  const rowsSize = await new Promise<string>((resolve) => {
+    requestAnimationFrame(() => {
+      grid = mount(VirtualGrid<Sample>, {
+        target: holder,
+        props: {
+          items: samples(TEN_THOUSAND),
+          key: (sample: Sample) => sample.id,
+          label: LABEL,
+          isComplete: true,
+          cell,
+          class: "grid-cols-4 gap-lg",
+        },
+      });
+      flushSync();
+      const frame = holder.querySelector<HTMLElement>(".virtual-rows");
+      if (frame !== null) {
+        resolve(rowsSizeWhenFirstDrawn(frame));
+      }
+    });
+  });
+
+  expect(rowsSize).not.toBe("");
 });

@@ -10,14 +10,25 @@
   import type { Platform } from "#lib/ipc/bindings.ts";
   import type { CoverUrl } from "#lib/library/cover-url.ts";
   import { GROUPED_FOOTNOTE_TYPE } from "#lib/library/group-look.ts";
+  import InlineProblem from "#lib/library/InlineProblem.svelte";
   import { WindowWidth } from "#lib/page/breakpoints.ts";
   import HeaderBadge from "#lib/page/HeaderBadge.svelte";
   import { lastShown } from "#lib/page/last-shown.svelte.ts";
   import { phoneOf } from "#lib/page/platform.ts";
+  import {
+    MAY_LAPSE,
+    noticeFailure,
+    noticeFailureOf,
+  } from "#lib/notices/notice-failure.ts";
   import { getNotices, type UndoOffer } from "#lib/notices/notices.ts";
   import { m } from "#lib/paraglide/messages.js";
+  import { marksActionRow } from "#lib/notices/toast-room.ts";
 
-  import { changesBetween, type DetailDraft } from "./detail-edits.ts";
+  import {
+    changesBetween,
+    type DetailDraft,
+    titleOnSave,
+  } from "./detail-edits.ts";
   import {
     type DetailsBeingEdited,
     detailsToEdit,
@@ -34,18 +45,18 @@
 
   let {
     series,
+    usesStandIns,
     platform,
     coverUrl,
     onClose,
     onSaved,
-    onError,
   }: {
     series: EditedSeries | undefined;
+    usesStandIns: boolean;
     platform: Platform;
     coverUrl: CoverUrl;
     onClose: () => void;
     onSaved: () => void;
-    onError: (error: unknown) => void;
   } = $props();
 
   const wideLook = $derived(editDetailsLook(platform));
@@ -58,17 +69,28 @@
   let editing = $state<DetailsBeingEdited | undefined>();
   let isAsking = $state(false);
   let undoOffer = $state<UndoOffer | undefined>();
+  let problem = $state<{ readonly message: string; readonly at: string }>();
+  const draftState = $derived(
+    editing === undefined ? undefined : JSON.stringify(editing.draft),
+  );
+
+  $effect(() => {
+    if (problem !== undefined && problem.at !== draftState) {
+      problem = undefined;
+    }
+  });
 
   const changed = $derived(
     editing === undefined ? [] : changesBetween(editing.opened, editing.draft),
   );
 
   $effect(() => {
-    const id = series?.id;
+    const id = usesStandIns ? undefined : series?.id;
     untrack(() => {
       editing = undefined;
       isAsking = false;
       undoOffer = undefined;
+      problem = undefined;
       if (id !== undefined) {
         void load(id);
       }
@@ -77,11 +99,16 @@
 
   async function load(id: EditedSeries["id"]): Promise<void> {
     const read = await detailsToEdit(id);
-    if (series?.id !== id) {
+    if (usesStandIns || series?.id !== id) {
       return;
     }
     if (read.kind === "failed") {
-      onError(read.error);
+      noticeFailureOf(
+        notices,
+        read.error,
+        m.edit_details_open_failed(),
+        MAY_LAPSE,
+      );
       onClose();
       return;
     }
@@ -100,9 +127,63 @@
     if (series === undefined || editing === undefined) {
       return;
     }
-    if (await saveDetails(series.id, editing, notices)) {
+    const { id } = series;
+    const sent = editing;
+    problem = undefined;
+    const saved = await saveDetails(id, sent, notices);
+    if (saved.kind === "failed") {
+      sayFailure(saved.said, sent);
+    } else if (sent !== editing) {
+      await showSavedDetails(id);
+    } else if (saved.kind === "saved") {
       onSaved();
     }
+  }
+
+  function sayFailure(
+    said: string | undefined,
+    sent: DetailsBeingEdited,
+  ): void {
+    if (said === undefined) {
+      return;
+    }
+    if (sent === editing) {
+      problem = { message: said, at: JSON.stringify(sent.draft) };
+    } else {
+      noticeFailure(notices, said, MAY_LAPSE);
+    }
+  }
+
+  function isUntouched(shown: DetailsBeingEdited): boolean {
+    return changesBetween(shown.opened, shown.draft).length === 0;
+  }
+
+  function isEditing(id: EditedSeries["id"]): boolean {
+    return series?.id === id;
+  }
+
+  async function showSavedDetails(id: EditedSeries["id"]): Promise<void> {
+    const shown = editing;
+    if (shown === undefined || !isEditing(id) || !isUntouched(shown)) {
+      return;
+    }
+    const read = await detailsToEdit(id);
+    if (
+      read.kind === "read" &&
+      editing === shown &&
+      isEditing(id) &&
+      isUntouched(shown)
+    ) {
+      editing = read.editing;
+    }
+  }
+
+  function discard(): void {
+    if (editing !== undefined) {
+      editing.draft = editing.opened;
+    }
+    isAsking = false;
+    onClose();
   }
 </script>
 
@@ -139,7 +220,7 @@
 
 <Dialog.Root
   bind:open={
-    () => series !== undefined,
+    () => !usesStandIns && series !== undefined,
     (isOpen: boolean) => {
       if (!isOpen) {
         leave();
@@ -156,85 +237,95 @@
     onDismiss={leave}
   >
     {#snippet children(view)}
-      {#if isIosPhone}
-        <SheetBar
-          title={m.series_edit_details()}
-          closeLabel={m.edit_details_close()}
-          actionLabel={m.edit_details_save()}
-          isActionPrimary
-          isActionDisabled={editing === undefined}
-          onClose={leave}
-          onAction={() => {
-            void save();
-          }}
-        />
-        <div
-          class="flex-1 overflow-y-auto px-lg pbs-sm pbe-sheet-bottom min-block-none"
-        >
-          <div class="flex flex-col gap-xl">
-            <Dialog.Description class={["ps-lg", GROUPED_FOOTNOTE_TYPE]}>
-              <span class="sr-only">{shown.current?.title ?? ""}. </span>
-              {m.edit_details_intro()}
-            </Dialog.Description>
-            {@render detailFields(true, false)}
-          </div>
-        </div>
-        {@render undoNotice(true)}
-      {:else}
-        {@const look = view === "wide" ? wideLook : PHONE_EDIT_DETAILS_LOOK}
-        <div class={look.header}>
-          <div class="flex items-center gap-md">
-            {#if look.hasBadge}
-              <HeaderBadge icon={Pencil} look="header-accent" />
-            {/if}
-            <DialogTitle class={look.title}>
-              {m.series_edit_details()}
-            </DialogTitle>
-          </div>
-          <Dialog.Description class={look.subtitle}>
-            {m.edit_details_for({ series: shown.current?.title ?? "" })}
-          </Dialog.Description>
-        </div>
-        <div class={look.body}>
-          {@render detailFields(false, view === "wide")}
-          {@render undoNotice(false)}
-        </div>
-        <div class={look.actions}>
-          <Button type="button" {...look.cancel} onclick={leave}>
-            {m.library_cancel()}
-          </Button>
-          <Button
-            type="button"
-            {...look.save}
-            disabled={editing === undefined}
-            onclick={() => {
+      {#if !usesStandIns}
+        {#if isIosPhone}
+          <SheetBar
+            title={m.series_edit_details()}
+            closeLabel={m.edit_details_close()}
+            actionLabel={m.edit_details_save()}
+            isActionPrimary
+            isActionDisabled={editing === undefined}
+            isActionBusy={editing?.saving === true}
+            onClose={leave}
+            onAction={() => {
               void save();
             }}
-          >
-            {m.edit_details_save()}
-          </Button>
-        </div>
-        {#if isAsking && platform === "macos" && view === "wide"}
+          />
           <div
-            data-sheet-dim
-            aria-hidden="true"
-            class="absolute inset-none z-10 rounded-native-sheet bg-native-scrim"
-          ></div>
+            class="flex-1 overflow-y-auto px-lg pbs-sm pbe-sheet-bottom min-block-none"
+          >
+            <div class="flex flex-col gap-xl">
+              <Dialog.Description class={["ps-lg", GROUPED_FOOTNOTE_TYPE]}>
+                <span class="sr-only">{shown.current?.title ?? ""}. </span>
+                {m.edit_details_intro()}
+              </Dialog.Description>
+              {#if problem !== undefined}
+                <InlineProblem message={problem.message} class="ps-lg" />
+              {/if}
+              {@render detailFields(true, false)}
+            </div>
+          </div>
+          {@render undoNotice(true)}
+        {:else}
+          {@const look = view === "wide" ? wideLook : PHONE_EDIT_DETAILS_LOOK}
+          <div class={look.header}>
+            <div class="flex items-center gap-md">
+              {#if look.hasBadge}
+                <HeaderBadge icon={Pencil} look="header-accent" />
+              {/if}
+              <DialogTitle class={look.title}>
+                {m.series_edit_details()}
+              </DialogTitle>
+            </div>
+            <Dialog.Description class={look.subtitle}>
+              {m.edit_details_for({ series: shown.current?.title ?? "" })}
+            </Dialog.Description>
+          </div>
+          <div class={look.body}>
+            {#if problem !== undefined}
+              <InlineProblem message={problem.message} class="pbe-md" />
+            {/if}
+            {@render detailFields(false, view === "wide")}
+            {@render undoNotice(false)}
+          </div>
+          <div class={look.actions} {@attach marksActionRow}>
+            <Button type="button" {...look.cancel} onclick={leave}>
+              {m.library_cancel()}
+            </Button>
+            <Button
+              type="button"
+              {...look.save}
+              disabled={editing === undefined}
+              isBusy={editing?.saving === true}
+              onclick={() => {
+                void save();
+              }}
+            >
+              {m.edit_details_save()}
+            </Button>
+          </div>
+          {#if isAsking && platform === "macos" && view === "wide"}
+            <div
+              data-sheet-dim
+              aria-hidden="true"
+              class="absolute inset-none z-10 rounded-native-sheet bg-native-scrim"
+            ></div>
+          {/if}
         {/if}
       {/if}
     {/snippet}
   </ModalContent>
 </Dialog.Root>
-{#if shown.current !== undefined}
+{#if !usesStandIns && shown.current !== undefined}
   <DiscardDetailsDialog
     isOpen={isAsking}
     series={shown.current}
+    title={editing === undefined
+      ? shown.current.title
+      : titleOnSave(editing.details, editing.draft)}
     {changed}
     {coverUrl}
-    onDiscard={() => {
-      isAsking = false;
-      onClose();
-    }}
+    onDiscard={discard}
     onKeepEditing={() => {
       isAsking = false;
     }}

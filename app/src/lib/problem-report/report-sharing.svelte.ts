@@ -2,10 +2,25 @@ import type {
   commands,
   IpcError,
   IpcErrorCode,
+  ReportTime,
   SavedProblemReport,
   SentProblemReport,
 } from "#lib/ipc/bindings.ts";
-import type { LocalDay } from "#lib/history/local-date.ts";
+import { localDayOf } from "#lib/history/local-date.ts";
+
+const SECONDS_AN_HOUR = 3600;
+const SECONDS_A_MINUTE = 60;
+
+/** The moment a report is saved on the device's own clock, which names the file so each report of a day has a name of its own. */
+export function reportTimeOf(at: Date): ReportTime {
+  return {
+    day: localDayOf(at),
+    secondOfDay:
+      at.getHours() * SECONDS_AN_HOUR +
+      at.getMinutes() * SECONDS_A_MINUTE +
+      at.getSeconds(),
+  };
+}
 
 export type ShareBackend = Pick<
   typeof commands,
@@ -13,6 +28,7 @@ export type ShareBackend = Pick<
   | "copyProblemReport"
   | "openProblemReportIssue"
   | "saveProblemReport"
+  | "saveProblemReportWithScreenshot"
 >;
 
 export type ShareWay = "send" | "github" | "copy" | "save";
@@ -29,8 +45,9 @@ export interface ShareFailure {
 }
 
 interface ShareRequest {
-  readonly today: LocalDay;
+  readonly now: ReportTime;
   readonly replyTo: string | null;
+  readonly screenshotId: string | null;
 }
 
 type Outcome =
@@ -65,11 +82,13 @@ const WAYS = {
     })),
   copy: async (backend) =>
     sharedAs(await backend.copyProblemReport(), () => ({ way: "copy" })),
-  save: async (backend, { today }) =>
-    sharedAs(await backend.saveProblemReport(today), (saved) => ({
-      way: "save",
-      saved,
-    })),
+  save: async (backend, { now, screenshotId }) => {
+    const saved =
+      screenshotId === null
+        ? await backend.saveProblemReport(now)
+        : await backend.saveProblemReportWithScreenshot(now, screenshotId);
+    return sharedAs(saved, (report) => ({ way: "save", saved: report }));
+  },
 } satisfies Record<
   ShareWay,
   (backend: ShareBackend, request: ShareRequest) => Promise<Outcome>
@@ -81,15 +100,17 @@ export class ReportSharing {
 
   constructor(
     private readonly backend: ShareBackend,
-    private readonly today: () => LocalDay,
+    private readonly now: () => ReportTime,
     private readonly onShared: (shared: Shared) => void,
+    private readonly screenshotId: () => string | null = () => null,
   ) {}
 
   async share(way: ShareWay): Promise<void> {
     this.failure = undefined;
     const outcome = await WAYS[way](this.backend, {
-      today: this.today(),
+      now: this.now(),
       replyTo: replyAddress(this.replyTo),
+      screenshotId: this.screenshotId(),
     });
     if (outcome.status === "error") {
       this.failure = { way, code: outcome.error.code };

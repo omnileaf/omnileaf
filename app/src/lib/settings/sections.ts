@@ -2,6 +2,7 @@ import {
   BookOpen,
   HardDrive,
   Info,
+  PersonWheelchairMobility,
   Settings,
   ShieldCheck,
   SlidersHorizontal,
@@ -22,19 +23,24 @@ export type SettingsRoute =
   | "/(app)/settings/storage"
   | "/(app)/settings/general"
   | "/(app)/settings/advanced"
+  | "/(app)/settings/accessibility"
   | "/(app)/settings/about";
 
 export type SettingsSubPage =
   | "/(app)/settings/about/licences"
   | "/(app)/settings/about/report"
   | "/(app)/settings/about/reports"
+  | "/(app)/settings/about/whats-new"
   | "/(app)/settings/advanced/animations"
   | "/(app)/settings/general/language"
   | "/(app)/settings/general/opens-on"
   | "/(app)/settings/general/time-format"
   | "/(app)/settings/library/adult-content"
+  | "/(app)/settings/library/folders"
+  | "/(app)/settings/library/hidden-types"
   | "/(app)/settings/library/tags"
   | "/(app)/settings/library/tabs"
+  | "/(app)/settings/privacy/app-lock"
   | "/(app)/settings/privacy/permissions"
   | "/(app)/settings/privacy/screenshot-mode";
 
@@ -59,6 +65,7 @@ export interface SettingsSection {
   readonly iconName?: IconName;
   /** The colour of the section's tile in the iOS Settings list. */
   readonly chip: SectionChip;
+  readonly isAndroidOnly?: boolean;
 }
 
 export interface ComingSoonSection {
@@ -124,6 +131,15 @@ const READING: SettingsSection = {
   chip: "orange",
 };
 
+const ACCESSIBILITY: SettingsSection = {
+  route: "/(app)/settings/accessibility",
+  label: m.accessibility_title,
+  icon: PersonWheelchairMobility,
+  iconName: "accessibility",
+  chip: "blue",
+  isAndroidOnly: true,
+};
+
 const PRIVACY: SettingsSection = {
   route: "/(app)/settings/privacy",
   label: m.privacy_title,
@@ -162,7 +178,10 @@ const TRACKERS: ComingSoonSection = {
 };
 
 export const SETTINGS_GROUPS: readonly SettingsGroup[] = [
-  { heading: m.settings_group_app, sections: [GENERAL, APPEARANCE] },
+  {
+    heading: m.settings_group_app,
+    sections: [GENERAL, APPEARANCE, ACCESSIBILITY],
+  },
   {
     heading: m.settings_group_reading,
     sections: [LIBRARY, READING],
@@ -174,3 +193,12 @@ export const SETTINGS_GROUPS: readonly SettingsGroup[] = [
 
 export const SETTINGS_SECTIONS: readonly SettingsSection[] =
   SETTINGS_GROUPS.flatMap(({ sections }) => sections);
+
+export function sectionsShown(
+  sections: readonly SettingsSection[],
+  drawsAndroidLists: boolean,
+): readonly SettingsSection[] {
+  return drawsAndroidLists
+    ? sections
+    : sections.filter(({ isAndroidOnly }) => isAndroidOnly !== true);
+}

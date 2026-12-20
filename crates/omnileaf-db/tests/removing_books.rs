@@ -19,10 +19,11 @@ use omnileaf_db::{
     adult_content::AdultHiding,
     catalog::{
         AgeRating, AndroidTree, AppleBookmark, BookDetails, BookFile, BookFileToRemove,
-        FolderGroup, FolderGroupSummary, NewRoot, NewSeries, PageRequest, PageSize, RemovedBook,
-        RootId, RootKind, RootLocator, ScannedBook, SeriesFilter, SeriesFolder, SeriesNaming,
-        Sourced, TreeUri, ValueSource, add_root, book_bookmarks, books_of_series, files_of_books,
-        folder_groups, record_scanned_books, remove_marked_books, removed_among, series_count,
+        DisposalAccess, FolderGroup, FolderGroupSummary, NewRoot, NewSeries, PageRequest, PageSize,
+        RemovedBook, RootId, RootKind, RootLocator, ScannedBook, SeriesFilter, SeriesFolder,
+        SeriesNaming, Sourced, TreeUri, ValueSource, add_root, book_bookmarks, books_of_series,
+        files_of_books, folder_groups, record_scanned_books, remove_marked_books, removed_among,
+        series_count,
     },
     store::{ReadingState, RemovedFromLibrary, SeriesEdits, Store, reading_state, series_edits},
 };
@@ -395,6 +396,7 @@ fn file_to_remove(number: u32, series: &str, (root_id, root): (RootId, &str)) ->
         location: location_of(series, number),
         size_bytes: stored_size(number),
         modified_at_ms: stamp_of(number),
+        access: DisposalAccess::Scanned,
     }
 }
 

@@ -5,11 +5,12 @@ import type { Platform } from "#lib/ipc/bindings.ts";
 import {
   foldersDescription,
   foldersState,
+  notificationsRow,
   permissionsSummary,
   systemSettingsLabel,
 } from "./permissions";
 
-const LINKED = ["Comics", "Manga", "Old comics"];
+const LINKED = 3;
 
 describe("the summary in Privacy and security", () => {
   test("says folders are allowed once one is linked", () => {
@@ -19,7 +20,7 @@ describe("the summary in Privacy and security", () => {
   });
 
   test("says nothing was asked before a folder is linked", () => {
-    expect(permissionsSummary([])).toBe("Nothing asked yet");
+    expect(permissionsSummary(0)).toBe("Nothing asked yet");
   });
 
   test("says nothing while the folders can't be read", () => {
@@ -33,32 +34,24 @@ describe("the folders row", () => {
   });
 
   test("is not asked before a folder is linked", () => {
-    expect(foldersState([])).toBe("notAsked");
+    expect(foldersState(0)).toBe("notAsked");
   });
 
   test("shows no state while the folders can't be read", () => {
     expect(foldersState(undefined)).toBeUndefined();
   });
 
-  test("names the linked folders on Android", () => {
-    expect(foldersDescription("android", LINKED)).toBe(
-      "Comics, Manga, and Old comics, picked with Android’s folder picker.",
-    );
+  test("counts the linked folders", () => {
+    expect(foldersDescription(1)).toBe("1 folder");
+    expect(foldersDescription(LINKED)).toBe("3 folders");
   });
 
-  test.each<Platform>(["ios", "macos", "windows", "linux"])(
-    "says the system's picker chose them on %s",
-    (platform) => {
-      expect(foldersDescription(platform, LINKED)).toBe(
-        "Picked with the system’s folder picker.",
-      );
-    },
-  );
+  test("says no folders are linked before one is", () => {
+    expect(foldersDescription(0)).toBe("No folders linked");
+  });
 
-  test("says the system's picker chooses them on Android before any is linked", () => {
-    expect(foldersDescription("android", [])).toBe(
-      "Picked with the system’s folder picker.",
-    );
+  test("says nothing while the folders can't be read", () => {
+    expect(foldersDescription(undefined)).toBeUndefined();
   });
 });
 
@@ -74,5 +67,31 @@ describe("the way to the system's settings", () => {
 
   test("is left out on Linux, which has no one settings app", () => {
     expect(systemSettingsLabel("linux")).toBeUndefined();
+  });
+});
+
+describe("the notifications row", () => {
+  test("is for finished downloads and not asked in a build without the update check", () => {
+    expect(notificationsRow(false, "allowed")).toEqual({
+      description: "For finished downloads.",
+      state: "notAsked",
+    });
+  });
+
+  test("mentions updates and shows how Android stands in a build with the check", () => {
+    const states = (["allowed", "notAsked", "notAllowed"] as const).map(
+      (access) => notificationsRow(true, access),
+    );
+
+    expect(states).toEqual(
+      ["allowed", "notAsked", "notAllowed"].map((state) => ({
+        description: "For updates and finished downloads.",
+        state,
+      })),
+    );
+  });
+
+  test("shows no state while Android hasn't answered", () => {
+    expect(notificationsRow(true, undefined).state).toBeUndefined();
   });
 });

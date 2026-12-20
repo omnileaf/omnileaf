@@ -1,7 +1,12 @@
 import type { Page } from "@playwright/test";
 
-import type { BackSwipe, SwipeEdge } from "../../src/lib/ipc/bindings.ts";
-import type { FakeChannel } from "./fake-backend.ts";
+import type { SwipeEdge } from "../../src/lib/ipc/bindings.ts";
+import {
+  sampleBookId,
+  sampleSeriesId,
+} from "../../src/lib/sample-library/sample-library.ts";
+import { BackSwipes } from "./back-swipe.ts";
+import { sampleLibraryOn } from "./screens.ts";
 import {
   boxOf,
   DEFAULT_BACKEND,
@@ -23,18 +28,19 @@ const SHORT_VIEWPORT_HEIGHT = 200;
 const LANGUAGE_KEY = "omnileaf.language";
 const PSEUDO_LOCALE = "en-XA";
 const PSEUDO_LOCALE_MARK = "⟦";
+const PHONE = { width: 390, height: 844 };
+const CREDITED_SERIES = `/series/${sampleSeriesId(4)}`;
+const CREDITED_TITLE = "Sample Series 04";
+const CREDITED_BOOK = `/read/${sampleBookId(4, 3)}`;
 
-let swipes: FakeChannel<BackSwipe> | undefined;
+const backSwipes = new BackSwipes();
 const allowedEdges: (SwipeEdge | null)[] = [];
 
 test.use({
   backend: {
     ...DEFAULT_BACKEND,
     appInfo: () => fakeAppInfo("ios"),
-    watchBackSwipes: (channel) => {
-      swipes = channel;
-      return null;
-    },
+    watchBackSwipes: backSwipes.watch,
     allowBackSwipe: (edge) => {
       allowedEdges.push(edge);
       return null;
@@ -43,19 +49,12 @@ test.use({
 });
 
 test.beforeEach(() => {
-  swipes = undefined;
+  backSwipes.forget();
   allowedEdges.length = 0;
 });
 
 function lastAllowedEdge(): SwipeEdge | null | undefined {
   return allowedEdges.at(-1);
-}
-
-async function swipe(...steps: readonly BackSwipe[]): Promise<void> {
-  await expect.poll(() => swipes).toBeDefined();
-  for (const step of steps) {
-    await swipes?.send(step);
-  }
 }
 
 async function acrossScreen(page: Page, share: number): Promise<number> {
@@ -117,7 +116,7 @@ test("lets a swipe from the left edge go back from search to the library on an i
   await page.goto("/search");
   await expect.poll(lastAllowedEdge).toBe("left");
 
-  await swipe(
+  await backSwipes.send(
     { kind: "moved", progress: 0.7 },
     { kind: "released", progress: 0.7, velocity: 0 },
   );
@@ -151,7 +150,10 @@ test("moves the screen with the finger and brings the previous one in from behin
   await openNestedScreen(page);
   const start = await boxOf(page.getByRole("main"));
 
-  await swipe({ kind: "moved", progress: await acrossScreen(page, 0.5) });
+  await backSwipes.send({
+    kind: "moved",
+    progress: await acrossScreen(page, 0.5),
+  });
 
   await expect
     .poll(async () => (await boxOf(page.getByRole("main"))).x - start.x)
@@ -174,7 +176,10 @@ test("moves both screens the other way in right-to-left layouts", async ({
   await openNestedScreen(page, "rtl");
   const start = await boxOf(page.getByRole("main"));
 
-  await swipe({ kind: "moved", progress: await acrossScreen(page, 0.5) });
+  await backSwipes.send({
+    kind: "moved",
+    progress: await acrossScreen(page, 0.5),
+  });
 
   await expect
     .poll(async () => (await boxOf(page.getByRole("main"))).x - start.x)
@@ -191,7 +196,7 @@ test("keeps the screen under the finger where the navigation sits beside it", as
   await openNestedScreen(page);
   const start = await boxOf(page.getByRole("main"));
 
-  await swipe({ kind: "moved", progress: 0.25 });
+  await backSwipes.send({ kind: "moved", progress: 0.25 });
 
   await expect
     .poll(async () => (await boxOf(page.getByRole("main"))).x - start.x)
@@ -204,7 +209,7 @@ test("goes back once the screen is past halfway, however wide the navigation bes
   await openNestedScreen(page);
   const pastHalfway = await acrossScreen(page, 0.55);
 
-  await swipe(
+  await backSwipes.send(
     { kind: "moved", progress: pastHalfway },
     { kind: "released", progress: pastHalfway, velocity: 0 },
   );
@@ -215,7 +220,7 @@ test("goes back once the screen is past halfway, however wide the navigation bes
 test("goes back once let go past halfway", async ({ page }) => {
   await openNestedScreen(page);
 
-  await swipe(
+  await backSwipes.send(
     { kind: "moved", progress: 0.7 },
     { kind: "released", progress: 0.7, velocity: 0 },
   );
@@ -230,7 +235,7 @@ test("puts the focus on the heading of the screen it went back to", async ({
 }) => {
   await openNestedScreen(page);
 
-  await swipe(
+  await backSwipes.send(
     { kind: "moved", progress: 0.7 },
     { kind: "released", progress: 0.7, velocity: 0 },
   );
@@ -259,11 +264,11 @@ test("shows the screen it went back to scrolled as it was during the swipe", asy
     main.scrollTop = 0;
   });
 
-  await swipe({ kind: "moved", progress: 0.7 });
+  await backSwipes.send({ kind: "moved", progress: 0.7 });
   const shownWhileSwiping = await previousScreen(page)
     .locator(".contents > div")
     .evaluate((copy) => copy.scrollTop);
-  await swipe({ kind: "released", progress: 0.7, velocity: 0 });
+  await backSwipes.send({ kind: "released", progress: 0.7, velocity: 0 });
 
   await expect(heading(page, PARENT_TITLE)).toBeVisible();
   expect(shownWhileSwiping).toBeGreaterThan(0);
@@ -290,11 +295,11 @@ test("keeps the screen it went back to scrolled past the heading it focuses", as
     .dispatchEvent("click");
   await expect(heading(page, NESTED_TITLE)).toBeVisible();
 
-  await swipe({ kind: "moved", progress: 0.7 });
+  await backSwipes.send({ kind: "moved", progress: 0.7 });
   const shownWhileSwiping = await previousScreen(page)
     .locator(".contents > div")
     .evaluate((copy) => copy.scrollTop);
-  await swipe({ kind: "released", progress: 0.7, velocity: 0 });
+  await backSwipes.send({ kind: "released", progress: 0.7, velocity: 0 });
 
   await expect(heading(page, PARENT_TITLE)).toBeFocused();
   await expect(heading(page, PARENT_TITLE)).not.toBeInViewport();
@@ -328,7 +333,7 @@ test("shows no screen in a language the app has since left", async ({
 
   await page.getByRole("radio", { name: "English", exact: true }).click();
   await expect(heading(page, "Language")).toBeVisible();
-  await swipe({ kind: "moved", progress: 0.5 });
+  await backSwipes.send({ kind: "moved", progress: 0.5 });
 
   await expect(page.locator("[data-previous-screen]")).toBeAttached();
   await expect(previousScreen(page)).not.toContainText(PSEUDO_LOCALE_MARK);
@@ -340,7 +345,7 @@ test("shows no screen with a switch turned since it was left", async ({
   await openNestedScreen(page);
 
   await page.getByRole("main").getByRole("switch").first().click();
-  await swipe({ kind: "moved", progress: 0.5 });
+  await backSwipes.send({ kind: "moved", progress: 0.5 });
 
   await expect(page.locator("[data-previous-screen]")).toBeAttached();
   await expect(previousScreen(page)).not.toContainText(/Screenshot mode\s*Off/);
@@ -361,7 +366,7 @@ test("shows no screen with a choice made since it was left", async ({
   await expect(heading(page, "Appearance")).toBeVisible();
 
   await page.getByRole("radio", { name: "Dark" }).click();
-  await swipe({ kind: "moved", progress: 0.5 });
+  await backSwipes.send({ kind: "moved", progress: 0.5 });
 
   await expect(page.locator("[data-previous-screen]")).toBeAttached();
   await expect(previousScreen(page)).not.toContainText("Follows the system");
@@ -371,9 +376,9 @@ test("still finishes the swipe when the screen stops moving part way", async ({
   page,
 }) => {
   await openNestedScreen(page);
-  await swipe({ kind: "moved", progress: 0.3 });
+  await backSwipes.send({ kind: "moved", progress: 0.3 });
 
-  await swipe({ kind: "released", progress: 0.3, velocity: 0 });
+  await backSwipes.send({ kind: "released", progress: 0.3, velocity: 0 });
   await page.getByRole("main").evaluate(async (main) => {
     while (main.getAnimations().length === 0) {
       await new Promise(requestAnimationFrame);
@@ -389,7 +394,7 @@ test("still finishes the swipe when the screen stops moving part way", async ({
 test("goes back on a flick before halfway", async ({ page }) => {
   await openNestedScreen(page);
 
-  await swipe(
+  await backSwipes.send(
     { kind: "moved", progress: 0.2 },
     { kind: "released", progress: 0.2, velocity: 2 },
   );
@@ -401,7 +406,7 @@ test("springs back when let go before halfway", async ({ page }) => {
   await openNestedScreen(page);
   const start = await boxOf(page.getByRole("main"));
 
-  await swipe(
+  await backSwipes.send(
     { kind: "moved", progress: 0.3 },
     { kind: "released", progress: 0.3, velocity: 0 },
   );
@@ -414,9 +419,9 @@ test("springs back when let go before halfway", async ({ page }) => {
 
 test("finishes in 350 ms with the app's iOS easing", async ({ page }) => {
   await openNestedScreen(page);
-  await swipe({ kind: "moved", progress: 0.3 });
+  await backSwipes.send({ kind: "moved", progress: 0.3 });
 
-  await swipe({ kind: "released", progress: 0.3, velocity: 0 });
+  await backSwipes.send({ kind: "released", progress: 0.3, velocity: 0 });
 
   const main = page.getByRole("main");
   await expect(main).toHaveCSS("transition-duration", "0.35s");
@@ -435,7 +440,10 @@ test.describe("with reduced motion", () => {
     await openNestedScreen(page);
     const start = await boxOf(page.getByRole("main"));
 
-    await swipe({ kind: "moved", progress: await acrossScreen(page, 0.4) });
+    await backSwipes.send({
+      kind: "moved",
+      progress: await acrossScreen(page, 0.4),
+    });
 
     await expect
       .poll(async () => (await boxOf(page.getByRole("main"))).x - start.x)
@@ -445,12 +453,90 @@ test.describe("with reduced motion", () => {
 
   test("finishes in 200 ms without the spring", async ({ page }) => {
     await openNestedScreen(page);
-    await swipe({ kind: "moved", progress: 0.3 });
+    await backSwipes.send({ kind: "moved", progress: 0.3 });
 
-    await swipe({ kind: "released", progress: 0.3, velocity: 0 });
+    await backSwipes.send({ kind: "released", progress: 0.3, velocity: 0 });
 
     const main = page.getByRole("main");
     await expect(main).toHaveCSS("transition-duration", "0.2s");
     await expect(main).toHaveCSS("transition-timing-function", "ease-out");
+  });
+});
+
+test.describe("a screen whose way back is not above it", () => {
+  test.use({
+    backend: {
+      ...sampleLibraryOn("ios"),
+      watchBackSwipes: backSwipes.watch,
+      allowBackSwipe: (edge) => {
+        allowedEdges.push(edge);
+        return null;
+      },
+    },
+  });
+
+  async function followLink(page: Page, href: string): Promise<void> {
+    await page.evaluate((to) => {
+      const link = document.createElement("a");
+      link.href = to;
+      document.body.append(link);
+      link.click();
+      link.remove();
+    }, href);
+    await expect(page).toHaveURL(href);
+  }
+
+  async function openFromScreen(page: Page, href: string): Promise<void> {
+    await page.getByRole("main").locator(`a[href^="${href}"]`).first().click();
+    await expect(page).toHaveURL(new RegExp(href));
+  }
+
+  test("shows the Library behind a series opened from it", async ({ page }) => {
+    await page.setViewportSize(PHONE);
+    await page.goto("/");
+    await expect(heading(page, "Library")).toBeVisible();
+    await openFromScreen(page, "/series/");
+    await expect.poll(lastAllowedEdge).toBe("left");
+
+    await backSwipes.send({ kind: "moved", progress: 0.5 });
+
+    await expect(previousScreen(page).locator("h1").first()).toHaveText(
+      "Library",
+    );
+  });
+
+  test("shows the Library behind a series come back to from the reader", async ({
+    page,
+  }) => {
+    await page.setViewportSize(PHONE);
+    await page.goto("/");
+    await expect(heading(page, "Library")).toBeVisible();
+    await followLink(page, CREDITED_SERIES);
+    await followLink(page, CREDITED_BOOK);
+    await page
+      .getByRole("link", { name: `Back to ${CREDITED_TITLE}`, exact: true })
+      .click();
+    await expect(heading(page, CREDITED_TITLE)).toBeVisible();
+    await expect.poll(lastAllowedEdge).toBe("left");
+
+    await backSwipes.send({ kind: "moved", progress: 0.5 });
+
+    await expect(previousScreen(page).locator("h1").first()).toHaveText(
+      "Library",
+    );
+  });
+
+  test("shows the series behind a creator opened from it", async ({ page }) => {
+    await page.setViewportSize(PHONE);
+    await page.goto(CREDITED_SERIES);
+    await expect(heading(page, CREDITED_TITLE)).toBeVisible();
+    await openFromScreen(page, "/creator/");
+    await expect.poll(lastAllowedEdge).toBe("left");
+
+    await backSwipes.send({ kind: "moved", progress: 0.5 });
+
+    await expect(previousScreen(page).locator("h1").first()).toHaveText(
+      CREDITED_TITLE,
+    );
   });
 });

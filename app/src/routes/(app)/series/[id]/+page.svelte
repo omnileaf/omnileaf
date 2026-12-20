@@ -1,20 +1,19 @@
 <script lang="ts">
-  import { BookmarkX, CircleAlert, RefreshCw } from "@lucide/svelte";
-  import { onMount, tick, untrack } from "svelte";
+  import { CircleAlert, RefreshCw, Unplug } from "@lucide/svelte";
+  import { onMount, tick } from "svelte";
   import { MediaQuery } from "svelte/reactivity";
 
-  import { goto, invalidate } from "$app/navigation";
+  import { afterNavigate, goto, invalidate } from "$app/navigation";
   import { resolve } from "$app/paths";
+  import type { ResolvedPathname } from "$app/types";
   import {
     type AdultTreatment,
     commands,
     type Platform,
     type ReadMark,
-    type RemovalReport,
-    type RemovalTarget,
     type SeriesBook,
     type SeriesBookListing,
-    type SeriesDetails,
+    type SeriesDetailSources,
     type SeriesOverview,
   } from "#lib/ipc/bindings.ts";
   import {
@@ -28,21 +27,44 @@
     listenForLibraryChanges,
     listenForReadingSaved,
   } from "#lib/library/library-changes.ts";
-  import { realLook, standInLook } from "#lib/library/series-look.ts";
+  import {
+    realLook,
+    type ShownCover,
+    standInLook,
+  } from "#lib/library/series-look.ts";
   import { EXPANDED_QUERY, WindowWidth } from "#lib/page/breakpoints.ts";
   import EmptyState from "#lib/page/EmptyState.svelte";
   import PageToolbar from "#lib/page/PageToolbar.svelte";
   import { phoneOf } from "#lib/page/platform.ts";
   import { Button } from "#lib/components/ui/button/index.ts";
-  import { rescanEveryFolder } from "#lib/library/rescan-folder.ts";
+  import { Icon } from "#lib/components/ui/icon/index.ts";
+  import { reportFailure } from "#lib/errors/report-failure.ts";
+  import FindFolderSheet from "#lib/library/FindFolderSheet.svelte";
+  import { getEveryFolderRescan } from "#lib/library/coalesced-rescan.ts";
+  import { checkFolderAgain } from "#lib/library/folder-check.ts";
+  import { noticeNotConnected } from "#lib/library/missing-folder-notices.ts";
+  import { marksBooksNotConnected } from "#lib/library/not-connected.ts";
+  import { noticingFolderFinder } from "#lib/library/noticing-folder-finder.ts";
+  import { rescanFolderReportingFailure } from "#lib/library/rescan-folder.ts";
   import RelatedSeries from "#lib/series/RelatedSeries.svelte";
   import SeriesSkeleton from "#lib/series/SeriesSkeleton.svelte";
   import SeriesWithoutBooks from "#lib/series/SeriesWithoutBooks.svelte";
+  import { MAY_LAPSE, noticeFailureOf } from "#lib/notices/notice-failure.ts";
   import { getNotices } from "#lib/notices/notices.ts";
   import { m } from "#lib/paraglide/messages.js";
   import { getScreenshotMode } from "#lib/screenshot-mode/screenshot-mode.svelte.ts";
+  import {
+    type ContinuePlace,
+    countedByVolumes,
+    SERIES_CONTINUE_WORDS,
+  } from "#lib/series/continue-card.ts";
+  import {
+    finishedReading,
+    type FinishedReading,
+  } from "#lib/reader/finished-reading.ts";
+  import { seriesReadingDirection } from "#lib/reader/reading-direction.svelte.ts";
   import ContinueCard from "#lib/series/ContinueCard.svelte";
-  import { seriesBookList } from "#lib/series/series-books.svelte.ts";
+  import { listedSeriesBooks } from "#lib/series/listed-series-books.svelte.ts";
   import { focusPageHeading } from "#lib/navigation/page-heading.ts";
   import {
     SERIES_OVERVIEW,
@@ -51,13 +73,30 @@
   import { EVERY_BOOK_IN_ORDER } from "#lib/series/book-listing.ts";
   import type { BooksControls } from "#lib/series/books-controls.ts";
   import SeriesBooks from "#lib/series/SeriesBooks.svelte";
+  import {
+    type ChapterCounts,
+    chaptersOnlyHeading,
+    seriesBooksHeading,
+  } from "#lib/series/books-heading.ts";
+  import { markEveryBook } from "#lib/series/mark-every-book.ts";
+  import { seriesBookCommands } from "#lib/series/series-book-commands.ts";
   import SeriesAbout from "#lib/series/SeriesAbout.svelte";
+  import { legacyDetailSources } from "#lib/series/detail-source.ts";
+  import SeriesNotConnectedCard from "#lib/series/SeriesNotConnectedCard.svelte";
+  import { partlyConnectedWording } from "#lib/series/partly-connected.ts";
+  import type { LabelsFrom } from "#lib/library/series-selection.ts";
+  import IosLabelSeriesSheet from "#lib/library/IosLabelSeriesSheet.svelte";
   import LabelSeriesDialog from "#lib/library/LabelSeriesDialog.svelte";
-  import { showBookFile, showFolderLabel } from "#lib/page/show-file.ts";
+  import { showFolderLabel, showSeriesFolder } from "#lib/page/show-file.ts";
   import EditDetailsDialog from "#lib/series/EditDetailsDialog.svelte";
+  import {
+    detailEditing,
+    offersNameEditing,
+  } from "#lib/screenshot-mode/name-editing.ts";
   import type { EditedSeries } from "#lib/series/edited-series.ts";
   import SeriesBand from "#lib/series/SeriesBand.svelte";
   import SeriesBar from "#lib/series/SeriesBar.svelte";
+  import { watchHeadingUnderBar } from "#lib/page/title-under-bar.ts";
   import SeriesTitleBar from "#lib/series/SeriesTitleBar.svelte";
   import {
     standInBook,
@@ -65,15 +104,21 @@
   } from "#lib/series/series-stand-ins.ts";
   import {
     firstDirection,
+    isChaptersOnly,
     type ListingChange,
     sectionListing,
   } from "#lib/series-sections/section-listing.ts";
+  import { ListingChoices } from "#lib/series-sections/listing-choices.ts";
+  import { browserPreferenceStore } from "#lib/preferences/stored-preference.ts";
   import SeriesSections from "#lib/series-sections/SeriesSections.svelte";
 
   import type { PageProps } from "./$types";
 
   const DESKTOPS: readonly Platform[] = ["linux", "macos", "windows"];
+  const SHOWS_FOLDERS: readonly Platform[] = [...DESKTOPS, "android"];
   const TRY_AGAIN_ICON_SIZE = 16;
+  const TRY_AGAIN_ICON_SIZE_ANDROID = 20;
+  const ANDROID_FAILED_PLACE = "px-sm pbe-series-error-lift";
   const TRY_AGAIN = {
     look: "outline",
     class:
@@ -97,13 +142,31 @@
   const width = new WindowWidth();
   const phone = $derived(phoneOf(data.appInfo.platform, width.current));
   const isAndroidPhone = $derived(phone === "android");
+  const marksNotConnected = $derived(
+    marksBooksNotConnected(data.appInfo.platform),
+  );
   const editsInSheet = $derived(isWide.current || phone === "ios");
   const hasToolbar = $derived(
     DESKTOPS.includes(data.appInfo.platform) && isWide.current,
   );
   const notices = getNotices();
+  const everyFolderRescan = getEveryFolderRescan();
+  const isNotConnected = $derived(
+    marksNotConnected && found?.overview.connection.kind === "notConnected",
+  );
+  const folderFinder = noticingFolderFinder(
+    notices,
+    () => {
+      readAgain();
+      return Promise.resolve();
+    },
+    () => screenshotMode.isOn,
+  );
   let chosen: { id: string; change: ListingChange } | undefined = $state();
-  const chosenHere = $derived(chosen?.id === data.id ? chosen.change : {});
+  const listingChoices = new ListingChoices(browserPreferenceStore());
+  const chosenHere = $derived(
+    chosen?.id === data.id ? chosen.change : listingChoices.of(data.id),
+  );
   const sections = $derived(
     found?.overview.sections.map(({ section }) => section) ?? [],
   );
@@ -119,6 +182,30 @@
     }),
   );
   const foundId = $derived(found?.overview.id);
+  const continuePlace: ContinuePlace = $derived(
+    isAndroidPhone &&
+      seriesReadingDirection(data.id, null, null).mode === "longStrip"
+      ? "howFarIn"
+      : "pageOfPages",
+  );
+  const holdsBooks = $derived((found?.overview.bookCount ?? 0) > 0);
+
+  function chapterCounts(shown: SeriesOverview): ChapterCounts {
+    const [chapters] = shown.sections;
+    return {
+      bookCount: shown.bookCount,
+      chapterCount: chapters?.bookCount ?? 0,
+      readCount: shown.readCount,
+      bookmarkCount: shown.bookmarkCount,
+    };
+  }
+
+  function volumePage(volume: number): ResolvedPathname {
+    return resolve("/(app)/series/[id]/volume/[volume]", {
+      id: data.id,
+      volume: String(volume),
+    });
+  }
   const overview = $derived(
     found === undefined || !screenshotMode.isOn
       ? found?.overview
@@ -129,61 +216,73 @@
       ? undefined
       : (screenshotMode.isOn ? standInLook : realLook)(found.overview).cover,
   );
-  const books = $derived(
-    foundId === undefined ? undefined : seriesBookList(foundId, () => listed),
+  const listedBooks = listedSeriesBooks(
+    () => foundId,
+    () => listed,
   );
-  const listingKey = $derived(
-    [listed.shown, listed.direction, listed.section, listed.volume].join(":"),
+  const books = $derived(listedBooks.pages);
+  const loadedBooks = $derived(
+    books?.list.kind === "loaded"
+      ? screenshotMode.isOn
+        ? books.list.items.map(standInBook)
+        : books.list.items
+      : [],
   );
-  let startedFor: string | undefined;
+  const partlyAway = $derived.by(() => {
+    const connection = found?.overview.connection;
+    if (
+      !marksNotConnected ||
+      overview === undefined ||
+      connection?.kind !== "partlyConnected"
+    ) {
+      return undefined;
+    }
+    return partlyConnectedWording({
+      awayCount: connection.booksNotConnected,
+      bookCount: overview.bookCount,
+      loaded: loadedBooks,
+    });
+  });
 
   function choose(change: ListingChange): void {
     chosen = { id: data.id, change: { ...chosenHere, ...change } };
-    if (listingKey === startedFor) {
-      void books?.start();
-    }
+    listingChoices.keep(data.id, chosen.change);
+    listedBooks.startAgain();
   }
 
-  let sourcedDetails: SeriesDetails | undefined = $state();
+  let legacySources = $state.raw<{
+    overview: SeriesOverview;
+    sources: SeriesDetailSources;
+  }>();
+  const detailSources = $derived(
+    found?.overview.detailSources ??
+      (legacySources !== undefined && legacySources.overview === found?.overview
+        ? legacySources.sources
+        : undefined),
+  );
   let keepsDetailEdits = $state(false);
   let keepsLabels = $state(false);
   let isLabelling = $state(false);
-  const isDesktop = $derived(DESKTOPS.includes(data.appInfo.platform));
+  let labelsFrom = $state<LabelsFrom>("categories");
+  const LabelEditor = $derived(
+    phone === "ios" ? IosLabelSeriesSheet : LabelSeriesDialog,
+  );
+  const showsFolders = $derived(SHOWS_FOLDERS.includes(data.appInfo.platform));
   let editedSeries = $state<EditedSeries | undefined>();
+  $effect(() => {
+    if (!offersNameEditing(screenshotMode.isOn)) {
+      editedSeries = undefined;
+    }
+  });
   let adultTreatment: AdultTreatment | undefined = $state();
   let barHeight = $state(0);
   let pickedCount: number | undefined = $state();
   let isTitleUnderBar = $state(false);
-
-  function watchTitleUnderBar(barBottom: number): () => void {
-    const title = document.querySelector("main h1");
-    if (title === null) {
-      return () => undefined;
-    }
-    const watching = new IntersectionObserver(
-      ([seen]) => {
-        if (seen !== undefined) {
-          isTitleUnderBar =
-            !seen.isIntersecting &&
-            seen.boundingClientRect.bottom <= (seen.rootBounds?.top ?? 0);
-        }
-      },
-      { rootMargin: `${String(-barBottom)}px 0px 0px 0px` },
-    );
-    watching.observe(title);
-    return () => {
-      watching.disconnect();
-    };
-  }
+  let heading = $state<HTMLHeadingElement | null>(null);
 
   async function rescan(): Promise<void> {
-    await rescanEveryFolder();
+    await everyFolderRescan.request("shown");
     readAgain();
-  }
-
-  async function readSourcedDetails(id: SeriesOverview["id"]): Promise<void> {
-    const read = await commands.seriesDetails(id);
-    sourcedDetails = read.status === "ok" ? read.data : undefined;
   }
 
   function readAgain(): void {
@@ -191,124 +290,124 @@
     void books?.load();
   }
 
-  async function mark(picked: SeriesBook["id"][], read: ReadMark) {
-    const marked = await commands.markBooks(picked, read);
-    if (marked.status === "error") {
-      reportError(marked.error);
-      return false;
+  let finished = $state<FinishedReading>();
+  let justRead = $state<SeriesBook["id"]>();
+  afterNavigate(({ complete, shallow }) => {
+    if (!shallow) {
+      justRead = undefined;
+      finished = finishedReading.get(complete);
+      finishedReading.delete(complete);
     }
-    readAgain();
-    return true;
-  }
+  });
 
-  function showFileOf(book: SeriesBook["id"]): void {
-    showBookFile(book, notices);
-  }
-
-  async function removeBooks(
-    targets: RemovalTarget[],
-    deleteFiles: boolean,
-  ): Promise<RemovalReport | undefined> {
-    const removed = await commands.removeFromLibrary(targets, deleteFiles);
-    if (removed.status === "error") {
-      reportError(removed.error);
-      return undefined;
+  $effect(() => {
+    const reading = finished;
+    if (reading === undefined || !isAndroidPhone) {
+      return;
     }
-    readAgain();
-    return removed.data;
-  }
-
-  async function bookmarkSelected(
-    picked: SeriesBook["id"][],
-  ): Promise<{ newlyBookmarked: number; failed: boolean }> {
-    if (foundId === undefined) {
-      return { newlyBookmarked: 0, failed: true };
-    }
-    if (books?.list.kind !== "loaded") {
-      reportError(new Error(`read the books of series ${foundId} to bookmark`));
-      notices.show({
-        tone: "warning",
-        icon: BookmarkX,
-        title: m.series_bookmark_failed(),
-        body: m.series_bookmark_failed_body(),
-      });
-      return { newlyBookmarked: 0, failed: true };
-    }
-    const alreadyBookmarked = new Set(
-      books.list.items
-        .filter((book) => book.isBookmarked)
-        .map((book) => book.id),
-    );
-    const toBookmark = picked.filter((id) => !alreadyBookmarked.has(id));
-    const results = await Promise.all(
-      toBookmark.map((id) => commands.bookmarkPages(id, [0], true)),
-    );
-    const bookmarked = results.filter((result) => result.status === "ok");
-    const failed = bookmarked.length < toBookmark.length;
-    for (const result of results) {
-      if (result.status === "error") {
-        reportError(result.error);
+    let isHere = true;
+    void reading.reported.then((saved) => {
+      if (isHere && saved && finished === reading) {
+        justRead = reading.book;
+        readAgain();
       }
+    });
+    return () => {
+      isHere = false;
+    };
+  });
+
+  const bookCommands = seriesBookCommands({
+    listName: () => `series ${data.id}`,
+    listed: () => books?.list,
+    notices,
+    readAgain,
+    onMarked: (picked, mark, before) => {
+      const book = finished?.book;
+      if (book === undefined || !picked.includes(book)) {
+        return;
+      }
+      const prior =
+        before?.kind === "loaded"
+          ? before.items.find(({ id }) => id === book)
+          : undefined;
+      const wasRead =
+        prior === undefined
+          ? justRead === book
+          : prior.reading.state === "read";
+      if (wasRead !== (mark === "read")) {
+        finished = undefined;
+        justRead = undefined;
+      }
+    },
+  });
+
+  function findFolder(): void {
+    if (foundId !== undefined) {
+      void folderFinder.findFrom(commands.seriesMissingFolder(foundId));
     }
-    if (failed) {
+  }
+
+  function findBookFolder(book: SeriesBook): void {
+    void folderFinder.findFrom(commands.bookMissingFolder(book.id));
+  }
+
+  function sayBookNotConnected(book: SeriesBook): void {
+    noticeNotConnected(notices, book.title, () => {
+      findBookFolder(book);
+    });
+  }
+
+  async function checkAgain(): Promise<void> {
+    const id = foundId;
+    if (id === undefined) {
+      return;
+    }
+    const checked = await checkFolderAgain(
+      () => commands.seriesMissingFolder(id),
+      rescanFolderReportingFailure,
+    );
+    if (checked.status === "error") {
+      noticeFailureOf(
+        notices,
+        checked.error,
+        m.series_check_failed(),
+        MAY_LAPSE,
+      );
+    } else if (checked.data === "stillAway") {
       notices.show({
-        tone: "warning",
-        icon: BookmarkX,
-        title: m.series_bookmark_failed(),
-        body: m.series_bookmark_failed_body(),
+        tone: "plain",
+        icon: Unplug,
+        title: m.series_still_not_connected(),
       });
+    } else {
+      readAgain();
     }
-    readAgain();
-    return { newlyBookmarked: bookmarked.length, failed };
-  }
-
-  async function removeBookmarks(picked: SeriesBook["id"][]): Promise<boolean> {
-    const cleared = await commands.clearBookmarks(picked);
-    if (cleared.status === "error") {
-      reportError(cleared.error);
-      notices.show({
-        tone: "warning",
-        icon: BookmarkX,
-        title: m.series_bookmark_failed(),
-        body: m.series_bookmark_failed_body(),
-      });
-    }
-    readAgain();
-    return cleared.status === "ok";
-  }
-
-  function opposite(read: ReadMark): ReadMark {
-    return read === "read" ? "unread" : "read";
-  }
-
-  function markedTitle(read: ReadMark, count: number): string {
-    return read === "read"
-      ? m.series_marked_read({ count })
-      : m.series_marked_unread({ count });
   }
 
   async function markAll(read: ReadMark): Promise<void> {
     if (foundId === undefined) {
       return;
     }
-    const all = seriesBookList(foundId, () => EVERY_BOOK_IN_ORDER);
-    await all.start();
-    await all.loadAll();
-    if (all.list.kind !== "loaded") {
-      reportError(new Error(`read the books of series ${foundId} to mark`));
-      return;
+    await markEveryBook(
+      {
+        series: foundId,
+        listing: EVERY_BOOK_IN_ORDER,
+        mark: bookCommands.mark,
+        notices,
+      },
+      read,
+    );
+  }
+
+  function labelAction(from: LabelsFrom): (() => void) | undefined {
+    if (!keepsLabels || found === undefined) {
+      return undefined;
     }
-    const changing = all.list.items
-      .filter((book) => (book.reading.state === "read") !== (read === "read"))
-      .map((book) => book.id);
-    if (changing.length > 0 && (await mark(changing, read))) {
-      notices.offerUndo({
-        title: markedTitle(read, changing.length),
-        undo: () => {
-          void mark(changing, opposite(read));
-        },
-      });
-    }
+    return () => {
+      labelsFrom = from;
+      isLabelling = true;
+    };
   }
 
   $effect(() => {
@@ -335,27 +434,34 @@
   });
 
   $effect(() => {
-    const id = foundId;
-    if (id === undefined) {
+    const current = found?.overview;
+    if (current === undefined || current.detailSources !== undefined) {
       return;
     }
-    untrack(() => {
-      void readSourcedDetails(id);
-    });
+    let isHere = true;
+    void commands.seriesDetails(current.id).then(
+      (read) => {
+        if (isHere && read.status === "ok") {
+          legacySources = {
+            overview: current,
+            sources: legacyDetailSources(current, read.data),
+          };
+        }
+      },
+      (cause: unknown) => {
+        console.warn("Could not load series metadata sources.", cause);
+      },
+    );
+    return () => {
+      isHere = false;
+    };
   });
 
   $effect(() => {
-    const list = books;
-    const key = listingKey;
-    untrack(() => {
-      startedFor = key;
-      void list?.start();
-    });
-  });
-
-  $effect(() => {
-    if (overview !== undefined && barHeight > 0 && !hasToolbar) {
-      return watchTitleUnderBar(barHeight);
+    if (heading !== null && barHeight > 0 && !hasToolbar) {
+      return watchHeadingUnderBar(heading, barHeight, (isUnder) => {
+        isTitleUnderBar = isUnder;
+      });
     }
     return undefined;
   });
@@ -375,7 +481,7 @@
     void loadLabelSupport();
     return listenForLibraryChanges(() => {
       readAgain();
-    }, reportError);
+    }, reportFailure);
   });
 
   async function loadDetailEditSupport(): Promise<void> {
@@ -408,14 +514,9 @@
   }
 
   function showInFolder(): void {
-    if (foundId === undefined) {
-      return;
+    if (foundId !== undefined) {
+      showSeriesFolder(foundId, notices);
     }
-    void commands.showSeriesInFolder(foundId).then((shown) => {
-      if (shown.status === "error") {
-        reportError(shown.error);
-      }
-    });
   }
 
   $effect(() => {
@@ -427,10 +528,42 @@
       () => {
         readAgain();
       },
-      reportError,
+      reportFailure,
     );
   });
 </script>
+
+{#snippet continueReading(overview: SeriesOverview, cover: ShownCover)}
+  {#if isNotConnected}
+    <SeriesNotConnectedCard
+      title={m.series_not_connected_title({ title: overview.title })}
+      body={m.series_not_connected_body()}
+      onFind={findFolder}
+      onCheckAgain={() => {
+        void checkAgain();
+      }}
+    />
+  {:else if partlyAway !== undefined}
+    <SeriesNotConnectedCard
+      title={partlyAway.title}
+      body={partlyAway.body}
+      onFind={findFolder}
+    />
+  {/if}
+  {@const counted = isAndroidPhone
+    ? countedByVolumes(overview)
+    : { progress: overview, words: SERIES_CONTINUE_WORDS }}
+  <ContinueCard
+    progress={counted.progress}
+    words={counted.words}
+    {cover}
+    {coverUrl}
+    isWide={isWide.current}
+    onFind={findBookFolder}
+    place={continuePlace}
+    usesStandIns={screenshotMode.isOn}
+  />
+{/snippet}
 
 {#if hasToolbar && data.appInfo.platform === "macos"}
   <PageToolbar>
@@ -486,19 +619,21 @@
     <SeriesBar
       title={overview?.title}
       isTitleUnderBar={isTitleUnderBar || (hasFailed && isAndroidPhone)}
+      isLoading={shown === undefined}
       bind:height={barHeight}
       onMarkAll={found === undefined ? undefined : markAll}
-      onLabel={keepsLabels && found !== undefined
-        ? () => {
-            isLabelling = true;
-          }
-        : undefined}
-      onEditDetails={keepsDetailEdits && found !== undefined
+      isEveryBookRead={overview === undefined
+        ? undefined
+        : overview.bookCount > 0 && overview.readCount === overview.bookCount}
+      onLabel={labelAction("categories")}
+      onEditDetails={keepsDetailEdits &&
+      holdsBooks &&
+      offersNameEditing(screenshotMode.isOn)
         ? editDetailsFromMenu
         : undefined}
       showFolder={{
         label: showFolderLabel(data.appInfo.platform),
-        onShow: isDesktop ? showInFolder : undefined,
+        onShow: showsFolders ? showInFolder : undefined,
       }}
     />
   {/if}
@@ -506,34 +641,68 @@
     <div
       class="flex flex-col gap-xl max-expanded:mbs-sm @series-split:flex-row @series-split:items-start @series-split:gap-2xl"
     >
+      {#snippet continueUnderHead()}
+        {@render continueReading(overview, cover)}
+      {/snippet}
+      {#snippet withoutBooks()}
+        <SeriesWithoutBooks
+          platform={data.appInfo.platform}
+          onRescan={rescan}
+          onShowFolder={showInFolder}
+        />
+      {/snippet}
       <SeriesAbout
+        bind:heading
         {overview}
-        details={sourcedDetails}
+        sources={detailSources}
         {cover}
         {coverUrl}
         isWide={isWide.current}
         onMarkAll={markAll}
-        onEditDetails={keepsDetailEdits ? editDetails : undefined}
+        onLabel={labelAction("tags")}
+        creators={found.overview.creators}
+        usesStandIns={screenshotMode.isOn}
+        editing={detailEditing(
+          {
+            keepsEdits: keepsDetailEdits,
+            usesStandIns: screenshotMode.isOn,
+          },
+          editDetailsFromMenu,
+        )}
+        underHead={isAndroidPhone
+          ? overview.bookCount > 0
+            ? continueUnderHead
+            : withoutBooks
+          : undefined}
       />
       <div class="flex flex-1 flex-col gap-native-series-gap min-inline-none">
         {#if overview.bookCount === 0}
-          <SeriesWithoutBooks
-            platform={data.appInfo.platform}
-            onRescan={rescan}
-            onShowFolder={showInFolder}
-          />
+          {#if !isAndroidPhone}
+            {@render withoutBooks()}
+          {/if}
         {:else}
-          <ContinueCard {overview} {cover} {coverUrl} isWide={isWide.current} />
+          {#if !isAndroidPhone}
+            {@render continueReading(overview, cover)}
+          {/if}
           {#key foundId}
             <SeriesSections
               sections={found.overview.sections}
               missingVolumes={found.overview.missingVolumes}
               lastVolume={found.overview.lastVolume}
+              volumesRead={found.overview.volumesRead}
+              readCount={found.overview.readCount}
+              chapterVolumes={{
+                counts: found.chapterVolumes,
+                pageOf: volumePage,
+              }}
               listing={listed}
               onListing={choose}
               {books}
+              {justRead}
               usesStandIns={screenshotMode.isOn}
-              onMark={mark}
+              onMark={bookCommands.markWithUndo}
+              {bookCommands}
+              onNotConnected={sayBookNotConnected}
               onPickedCount={(count: number | undefined) => {
                 pickedCount = count;
               }}
@@ -543,27 +712,35 @@
                   <p class="text-body text-muted">{m.series_books_failed()}</p>
                 {:else if books?.list.kind === "loaded"}
                   <SeriesBooks
-                    books={screenshotMode.isOn
-                      ? books.list.items.map(standInBook)
-                      : books.list.items}
+                    books={loadedBooks}
+                    {justRead}
                     {sections}
                     seriesTitle={overview.title}
-                    bookCount={found.overview.bookCount}
-                    readCount={found.overview.readCount}
-                    bookmarkCount={found.overview.bookmarkCount}
-                    {listing}
+                    heading={isAndroidPhone && isChaptersOnly(sections)
+                      ? chaptersOnlyHeading(
+                          chapterCounts(found.overview),
+                          listing.direction,
+                        )
+                      : seriesBooksHeading(found.overview)}
+                    listing={listed}
                     onListing={choose}
                     isComplete={books.list.isComplete}
                     onNearEnd={() => {
                       void books.loadMore();
                     }}
                     onLoadAll={() => books.loadAll()}
-                    onMark={mark}
-                    onBookmark={bookmarkSelected}
-                    onRemoveBookmarks={removeBookmarks}
-                    onRemove={removeBooks}
-                    onShowInFolder={showFileOf}
+                    onMark={bookCommands.mark}
+                    onMarkWithUndo={bookCommands.markWithUndo}
+                    onBookmark={bookCommands.bookmark}
+                    onUndoBookmark={bookCommands.undoBookmark}
+                    onRemoveBookmarks={bookCommands.removeBookmarks}
+                    onRestoreBookmarks={bookCommands.restoreBookmarks}
+                    onRemove={bookCommands.remove}
+                    onShowInFolder={bookCommands.showFile}
+                    onNotConnected={sayBookNotConnected}
+                    onFindFolder={findBookFolder}
                     platform={data.appInfo.platform}
+                    usesStandIns={screenshotMode.isOn}
                     onPickedCount={(count: number | undefined) => {
                       pickedCount = count;
                     }}
@@ -600,15 +777,28 @@
         role="alert"
         title={m.series_failed()}
         body={m.library_unchanged()}
+        class={isAndroidPhone ? ANDROID_FAILED_PLACE : undefined}
       >
-        <Button
-          type="button"
-          {...data.appInfo.platform === "macos" ? MACOS_TRY_AGAIN : TRY_AGAIN}
-          onclick={readAgain}
-        >
-          <RefreshCw size={TRY_AGAIN_ICON_SIZE} aria-hidden="true" />
-          {m.library_try_again()}
-        </Button>
+        {#if isAndroidPhone}
+          <Button
+            type="button"
+            variant="outline"
+            class="mbs-sm text-muted"
+            onclick={readAgain}
+          >
+            <Icon name="refresh-cw" size={TRY_AGAIN_ICON_SIZE_ANDROID} />
+            {m.library_try_again()}
+          </Button>
+        {:else}
+          <Button
+            type="button"
+            {...data.appInfo.platform === "macos" ? MACOS_TRY_AGAIN : TRY_AGAIN}
+            onclick={readAgain}
+          >
+            <RefreshCw size={TRY_AGAIN_ICON_SIZE} aria-hidden="true" />
+            {m.library_try_again()}
+          </Button>
+        {/if}
       </EmptyState>
     </div>
   {/if}
@@ -616,6 +806,7 @@
 
 <EditDetailsDialog
   series={editedSeries}
+  usesStandIns={screenshotMode.isOn}
   platform={data.appInfo.platform}
   {coverUrl}
   onClose={() => {
@@ -625,14 +816,15 @@
     editedSeries = undefined;
     readAgain();
   }}
-  onError={reportError}
 />
 
+<FindFolderSheet finder={folderFinder} platform={data.appInfo.platform} />
+
 {#if foundId !== undefined}
-  <LabelSeriesDialog
+  <LabelEditor
     bind:isOpen={isLabelling}
     series={[foundId]}
-    startsAtTags={false}
-    onError={reportError}
+    from={labelsFrom}
+    onApplied={readAgain}
   />
 {/if}

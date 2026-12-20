@@ -35,7 +35,10 @@
   <p
     bind:this={text}
     id={summaryId}
-    class={["text-body expanded:text-small", !isOpen && "line-clamp-2"]}
+    class={[
+      "text-body expanded:text-small android:max-medium:tracking-native-row-title",
+      !isOpen && "line-clamp-2",
+    ]}
   >
     {summary}
   </p>
@@ -44,14 +47,17 @@
       look="bar-icon"
       aria-expanded={isOpen}
       aria-controls={summaryId}
-      class="-ms-md px-md font-medium min-block-touch-target expanded:-ms-sm expanded:px-sm expanded:text-small expanded:min-block-pointer-target android:max-medium:rounded-full android:max-medium:text-native-button/native-button android:max-medium:font-native-button android:max-medium:tracking-native-button android:max-medium:text-native-on-button-plain android:max-medium:block-native-button android:max-medium:min-block-native-button"
+      class="-ms-md px-md font-medium min-block-touch-target expanded:-ms-sm expanded:px-sm expanded:text-small expanded:min-block-pointer-target android:max-medium:gap-sm android:max-medium:rounded-full android:max-medium:text-native-button/native-button android:max-medium:font-native-button android:max-medium:tracking-native-button android:max-medium:text-native-on-button-plain android:max-medium:block-native-button android:max-medium:min-block-native-button"
       onclick={() => {
         isOpen = !isOpen;
       }}
     >
       {isOpen ? m.series_summary_less() : m.series_summary_more()}
       {#if androidPhone.isOn}
-        <Icon name={isOpen ? "chevron-up" : "chevron-down"} />
+        <Icon
+          name={isOpen ? "chevron-up" : "chevron-down"}
+          class="block-native-button-icon inline-native-button-icon"
+        />
       {:else if isOpen}
         <ChevronUp size={ICON_SIZE} aria-hidden="true" />
       {:else}

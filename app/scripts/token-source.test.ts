@@ -27,6 +27,13 @@ const FADE = {
   value: { default: "150ms", ios: "150ms", android: "150ms" },
 };
 
+const FADE_UNDER_REDUCED_MOTION = {
+  name: "fade-reduced",
+  kind: "duration",
+  value: { default: "150ms", ios: "150ms", android: "150ms" },
+  removedMotion: "0ms",
+};
+
 function parse(...entries: readonly object[]) {
   return parseTokenSource({ tokens: entries });
 }
@@ -265,6 +272,43 @@ test("names a token stilled under reduced motion that also changes under a setti
 
   expect(() => parse(both)).toThrow(
     'Token "move" sets reducedMotion and changes under transparency-reduced; reduced motion must win, so give one or the other.',
+  );
+});
+
+test("reads a value that holds under reduced motion and stops once the system removes animations", () => {
+  const source = parse(FADE_UNDER_REDUCED_MOTION, MOVE);
+
+  expect(
+    source.tokens.map(({ reducedMotion, removedMotion }) => ({
+      reducedMotion,
+      removedMotion,
+    })),
+  ).toEqual([
+    { reducedMotion: undefined, removedMotion: "0ms" },
+    { reducedMotion: "0ms", removedMotion: undefined },
+  ]);
+});
+
+test("names a token that sets both reducedMotion and removedMotion, since reducedMotion already covers removed animations", () => {
+  const both = { ...FADE_UNDER_REDUCED_MOTION, reducedMotion: "0ms" };
+
+  expect(() => parse(both)).toThrow(
+    'Token "fade-reduced" sets reducedMotion and removedMotion; reducedMotion already holds once the system removes animations, so give one.',
+  );
+});
+
+test("names a token stilled once the system removes animations that also changes under a setting, since the setting would outrank it", () => {
+  const both = {
+    ...FADE_UNDER_REDUCED_MOTION,
+    value: {
+      ...FADE_UNDER_REDUCED_MOTION.value,
+      "ios-light-transparency-reduced": "100ms",
+      "ios-dark-transparency-reduced": "100ms",
+    },
+  };
+
+  expect(() => parse(both)).toThrow(
+    'Token "fade-reduced" sets removedMotion and changes under transparency-reduced; removed animations must win, so give one or the other.',
   );
 });
 

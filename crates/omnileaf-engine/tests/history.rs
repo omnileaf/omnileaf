@@ -18,8 +18,8 @@ use std::sync::{
 use books::write_book;
 use omnileaf_engine::{
     BookId, BookReading, BookSessions, Clock, FolderKind, HistoryEntry, HistoryOf, HistorySeries,
-    Library, LibraryListing, LocalDay, OpenedBook, ProbedFormat, ReadMark, ReadTo, ReadingSummary,
-    ReadingWeek, ResourceRouter, SeriesBookListing, UtcOffset,
+    Library, LibraryListing, LocalDay, OpenedBook, ProbedFormat, ReadMark, ReadTo, ReadingArrival,
+    ReadingSummary, ReadingWeek, ResourceRouter, SeriesBookListing, UtcOffset,
 };
 use support::{FixedClock, NOW_UNIX_MS, ScratchFolder};
 
@@ -66,7 +66,7 @@ impl Shelf {
             .await
             .unwrap();
         library
-            .add_folder(comics.path().join(FOLDER), |_| {})
+            .add_folder(comics.path().join(FOLDER))
             .await
             .unwrap();
         let cache = ScratchFolder::new(&format!("{name}-cache"));
@@ -107,7 +107,7 @@ impl Shelf {
     async fn restore_in(&self, index: usize, offset: UtcOffset) -> OpenedBook {
         let opened = self.open(index).await;
         self.library
-            .reading_restored(opened.id, opened.start_page, offset)
+            .reading_restored(opened.id, opened.start_page, offset, ReadingArrival::Opened)
             .await
             .unwrap();
         opened

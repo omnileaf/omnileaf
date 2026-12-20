@@ -11,9 +11,12 @@ use omnileaf_db::{
     Database,
     catalog::{
         BookDetails, BookFile, BookListing, BookNumber, BookSection, BookSummary, BooksShown,
-        NewRoot, NewSeries, NumberRange, Numbering, PageRequest, PageSize, RootId, RootKind,
-        RootLocator, ScannedBook, SortDirection, Sourced, ValueSource, add_root,
-        record_moved_books, record_scanned_books, series_books, series_numberings, series_volume,
+        ChapterVolume, NewRoot, NewSeries, NumberRange, Numbering, PageRequest, PageSize, RootId,
+        RootKind, RootLocator, ScannedBook, SectionRead, SeriesFilter, SeriesListing, SeriesOrder,
+        SeriesSort, SortDirection, Sourced, ValueSource, VolumeOverview, VolumesRead, add_root,
+        record_moved_books, record_scanned_books, remove_root, series_books,
+        series_chapter_volumes, series_numberings, series_page, series_sections_read,
+        series_volume, series_volumes_read,
     },
     rusqlite::types::Value,
 };
@@ -24,6 +27,8 @@ const ADDED_AT_MS: i64 = 1_790_000_000_000;
 const SERIES: &str = "Sample Series 01";
 
 type StoredNumbers = (String, Vec<Value>);
+
+type SeriesCounts = (String, u32, u32, u32);
 
 struct Library {
     database: Database,
@@ -106,6 +111,89 @@ impl Library {
             };
             after = Some(next.to_string().parse().unwrap());
         }
+    }
+
+    async fn change(&self, statement: &'static str) {
+        self.database
+            .write(move |transaction| {
+                transaction.execute(statement, [])?;
+                Ok(())
+            })
+            .await
+            .unwrap();
+    }
+
+    async fn volume_overview(&self, thousandths: u32) -> Option<VolumeOverview> {
+        let series = NewSeries::local(SERIES, ADDED_AT_MS).unwrap().id();
+        self.database
+            .read(move |connection| {
+                series_volume(
+                    connection,
+                    series,
+                    BookNumber::from_thousandths(thousandths),
+                )
+            })
+            .await
+            .unwrap()
+    }
+
+    async fn up_next_in(&self, thousandths: u32) -> Option<(String, u32)> {
+        self.volume_overview(thousandths)
+            .await
+            .unwrap()
+            .up_next
+            .map(|book| (book.title, book.position))
+    }
+
+    async fn chapter_volumes(&self) -> Vec<ChapterVolume> {
+        let series = NewSeries::local(SERIES, ADDED_AT_MS).unwrap().id();
+        self.database
+            .read(move |connection| series_chapter_volumes(connection, series))
+            .await
+            .unwrap()
+    }
+
+    async fn sections_read(&self) -> Vec<SectionRead> {
+        let series = NewSeries::local(SERIES, ADDED_AT_MS).unwrap().id();
+        self.database
+            .read(move |connection| series_sections_read(connection, series))
+            .await
+            .unwrap()
+    }
+
+    async fn volumes_read(&self) -> VolumesRead {
+        let series = NewSeries::local(SERIES, ADDED_AT_MS).unwrap().id();
+        self.database
+            .read(move |connection| series_volumes_read(connection, series))
+            .await
+            .unwrap()
+    }
+
+    async fn series_counts(&self) -> Vec<SeriesCounts> {
+        let listing = SeriesListing {
+            sort: SeriesSort::ascending(SeriesOrder::Title),
+            filter: SeriesFilter::NONE,
+        };
+        let request = PageRequest {
+            after: None,
+            size: PageSize::try_from(10).unwrap(),
+        };
+        let page = self
+            .database
+            .read(move |connection| series_page(connection, &listing, &request))
+            .await
+            .unwrap();
+        page.items
+            .into_iter()
+            .map(|series| {
+                (
+                    series.title,
+                    series.book_count,
+                    series.volume_count,
+                    series.chapter_count,
+                )
+            })
+            .collect()
     }
 
     async fn numbers(&self) -> Vec<StoredNumbers> {
@@ -887,6 +975,163 @@ async fn sums_up_a_volume_by_its_chapters_read_cover_and_folder() {
 }
 
 #[tokio::test]
+async fn counts_the_pages_of_a_volume_across_its_chapters() {
+    let library = Library::open("volume-pages").await;
+    library.record(books_of_two_volumes(&library)).await;
+    library
+        .change(
+            "UPDATE book SET page_count = CASE title
+                WHEN 'v02 c005' THEN 20 WHEN 'v02 c006' THEN 22 WHEN 'v02 c007' THEN 24
+                ELSE page_count END",
+        )
+        .await;
+
+    let counted = [
+        library.volume_overview(2000).await,
+        library.volume_overview(3000).await,
+    ]
+    .map(|found| found.unwrap().page_count);
+
+    assert_eq!(counted, [Some(66), Some(1)]);
+}
+
+#[tokio::test]
+async fn counts_no_pages_for_a_volume_while_a_chapter_has_no_page_count() {
+    let library = Library::open("volume-pages-unknown").await;
+    library.record(books_of_two_volumes(&library)).await;
+    library
+        .change("UPDATE book SET page_count = NULL WHERE title = 'v02 c006'")
+        .await;
+
+    let counted = [
+        library.volume_overview(2000).await,
+        library.volume_overview(3000).await,
+    ]
+    .map(|found| found.unwrap().page_count);
+
+    assert_eq!(counted, [None, Some(1)]);
+}
+
+#[tokio::test]
+async fn goes_on_inside_a_volume_from_its_started_chapter_before_any_unread_one() {
+    let library = Library::open("volume-up-next-started").await;
+    library.record(books_of_two_volumes(&library)).await;
+    library
+        .change(
+            "INSERT INTO book_state (book_id, is_read, position_page)
+            SELECT id, title = 'v02 c005', iif(title = 'v02 c007', 3, NULL) FROM book
+            WHERE title IN ('v02 c005', 'v02 c007')",
+        )
+        .await;
+
+    let up_next = library.up_next_in(2000).await;
+
+    assert_eq!(up_next, Some(("v02 c007".to_owned(), 4)));
+}
+
+#[tokio::test]
+async fn goes_on_inside_a_volume_from_its_first_chapter_not_read_whatever_is_started_outside_it() {
+    let library = Library::open("volume-up-next-unread").await;
+    library.record(books_of_two_volumes(&library)).await;
+    library
+        .change(
+            "INSERT INTO book_state (book_id, is_read, position_page)
+            SELECT id, title = 'v02 c005', iif(title = 'v03 c009', 3, NULL) FROM book
+            WHERE title IN ('v02 c005', 'v03 c009')",
+        )
+        .await;
+
+    let up_next = [
+        library.up_next_in(2000).await,
+        library.up_next_in(3000).await,
+    ];
+
+    assert_eq!(
+        up_next,
+        [
+            Some(("v02 c006".to_owned(), 3)),
+            Some(("v03 c009".to_owned(), 6))
+        ]
+    );
+}
+
+#[tokio::test]
+async fn has_nothing_up_next_inside_a_volume_whose_chapters_are_all_read() {
+    let library = Library::open("volume-up-next-none").await;
+    library.record(books_of_two_volumes(&library)).await;
+    library
+        .change(
+            "INSERT INTO book_state (book_id, is_read)
+            SELECT id, 1 FROM book WHERE title LIKE 'v02 %'",
+        )
+        .await;
+
+    let up_next = [
+        library.up_next_in(2000).await,
+        library.up_next_in(3000).await,
+    ];
+
+    assert_eq!(up_next, [None, Some(("v03 c009".to_owned(), 6))]);
+}
+
+fn chapter_volume(volume: u32, counts: [u32; 3]) -> ChapterVolume {
+    let [book_count, read_count, started_count] = counts;
+    ChapterVolume {
+        volume: BookNumber::from_thousandths(volume),
+        book_count,
+        read_count,
+        started_count,
+    }
+}
+
+#[tokio::test]
+async fn counts_the_chapters_read_and_started_in_each_volume_made_of_chapters() {
+    let library = Library::open("chapter-volume-counts").await;
+    library.record(books_of_two_volumes(&library)).await;
+    library
+        .change(
+            "INSERT INTO book_state (book_id, is_read, position_page)
+            SELECT id, title IN ('v02 c005', 'v03 c009', 'Volume 2', 'c020'),
+                iif(title = 'v02 c006', 3, NULL)
+            FROM book WHERE title IN ('v02 c005', 'v02 c006', 'v03 c009', 'Volume 2', 'c020')",
+        )
+        .await;
+
+    let counted = library.chapter_volumes().await;
+
+    assert_eq!(
+        counted,
+        [
+            chapter_volume(2000, [3, 1, 2]),
+            chapter_volume(2500, [1, 0, 0]),
+            chapter_volume(3000, [1, 1, 1]),
+        ]
+    );
+}
+
+#[tokio::test]
+async fn counts_no_volume_of_chapters_in_a_series_whose_chapters_are_not_filed_in_volumes() {
+    let library = Library::open("chapter-volume-none").await;
+    let found = books_of_two_volumes(&library)
+        .into_iter()
+        .filter(|book| {
+            !matches!(
+                book.numbering,
+                Some(Numbering::Chapter {
+                    volume: Some(_),
+                    ..
+                })
+            )
+        })
+        .collect();
+    library.record(found).await;
+
+    let counted = library.chapter_volumes().await;
+
+    assert_eq!(counted, []);
+}
+
+#[tokio::test]
 async fn reads_the_numbering_of_every_placed_book_of_a_series_in_reading_order() {
     let library = Library::open("series-numberings").await;
     let found = every_section(&library);
@@ -901,4 +1146,955 @@ async fn reads_the_numbering_of_every_placed_book_of_a_series_in_reading_order()
         .unwrap();
 
     assert_eq!(numberings, expected);
+}
+
+#[tokio::test]
+async fn counts_each_volume_once_and_reads_it_once_every_book_filed_in_it_is_read() {
+    let library = Library::open("series-volumes-read").await;
+    library
+        .record(vec![
+            volume_numbered(&library, "Volume 1", 1000),
+            chapter_in_volume(&library, "v02 c003", 3000, 2000),
+            chapter_in_volume(&library, "v02 c004", 4000, 2000),
+            volume_numbered(&library, "Volume 3", 3000),
+            chapter_numbered(&library, "c010", Some(10_000)),
+            library.found("Sketches", Some(Numbering::Special { number: None })),
+        ])
+        .await;
+    library
+        .run(
+            "INSERT INTO book_state (book_id, is_read)
+                SELECT id, 1 FROM book WHERE title IN ('Volume 1', 'v02 c003', 'c010', 'Sketches');",
+        )
+        .await;
+
+    let counted = library.volumes_read().await;
+
+    assert_eq!(
+        counted,
+        VolumesRead {
+            volumes: 3,
+            read: 1
+        }
+    );
+}
+
+fn volumes_held(library: &Library, title: &str, first: u32, last: u32) -> ScannedBook {
+    library.found(
+        title,
+        Some(Numbering::Volume {
+            numbers: numbers(first, last, ValueSource::FileName),
+        }),
+    )
+}
+
+async fn mark_read(library: &Library, titles: &'static str) {
+    let statement = format!(
+        "INSERT INTO book_state (book_id, is_read) SELECT id, 1 FROM book WHERE title IN ({titles});"
+    );
+    library.run(Box::leak(statement.into_boxed_str())).await;
+}
+
+#[tokio::test]
+async fn counts_a_file_holding_three_volumes_as_three_volumes_read() {
+    let library = Library::open("series-volumes-read-range").await;
+    library
+        .record(vec![volumes_held(&library, "Vol 01-03", 1000, 3000)])
+        .await;
+    mark_read(&library, "'Vol 01-03'").await;
+
+    let counted = library.volumes_read().await;
+
+    assert_eq!(
+        counted,
+        VolumesRead {
+            volumes: 3,
+            read: 3
+        }
+    );
+}
+
+#[tokio::test]
+async fn counts_a_range_file_and_single_volumes_by_their_numbers() {
+    let library = Library::open("series-volumes-read-range-and-singles").await;
+    library
+        .record(vec![
+            volumes_held(&library, "Vol 01-03", 1000, 3000),
+            volume_numbered(&library, "Vol 04", 4000),
+            volume_numbered(&library, "Vol 06", 6000),
+        ])
+        .await;
+    mark_read(&library, "'Vol 01-03', 'Vol 06'").await;
+
+    let counted = library.volumes_read().await;
+
+    assert_eq!(
+        counted,
+        VolumesRead {
+            volumes: 5,
+            read: 4
+        }
+    );
+}
+
+#[tokio::test]
+async fn counts_a_volume_two_files_hold_once_and_reads_it_once_both_are_read() {
+    let library = Library::open("series-volumes-read-overlap").await;
+    library
+        .record(vec![
+            volumes_held(&library, "Vol 01-03", 1000, 3000),
+            volume_numbered(&library, "Vol 03", 3000),
+        ])
+        .await;
+    mark_read(&library, "'Vol 01-03'").await;
+
+    let counted = library.volumes_read().await;
+
+    assert_eq!(
+        counted,
+        VolumesRead {
+            volumes: 3,
+            read: 2
+        }
+    );
+}
+
+#[tokio::test]
+async fn counts_a_fractional_volume_by_its_own_number() {
+    let library = Library::open("series-volumes-read-fraction").await;
+    library
+        .record(vec![
+            volume_numbered(&library, "Vol 01", 1000),
+            volume_numbered(&library, "Vol 01.5", 1500),
+            volumes_held(&library, "Vol 01.5-02.5", 1500, 2500),
+        ])
+        .await;
+    mark_read(&library, "'Vol 01.5'").await;
+
+    let counted = library.volumes_read().await;
+
+    assert_eq!(
+        counted,
+        VolumesRead {
+            volumes: 3,
+            read: 1
+        }
+    );
+}
+
+#[tokio::test]
+async fn counts_a_range_wider_than_any_series_as_given_without_walking_it() {
+    let library = Library::open("series-volumes-read-wide-range").await;
+    library
+        .record(vec![
+            volumes_held(&library, "Vol 01-4000000", 1000, 4_000_000_000),
+            volume_numbered(&library, "Vol 02", 2000),
+        ])
+        .await;
+    mark_read(&library, "'Vol 01-4000000'").await;
+
+    let counted = library.volumes_read().await;
+
+    assert_eq!(
+        counted,
+        VolumesRead {
+            volumes: 4_000_000,
+            read: 3_999_999
+        }
+    );
+}
+
+#[tokio::test]
+async fn counts_a_range_inside_another_once() {
+    let library = Library::open("series-volumes-read-nested").await;
+    library
+        .record(vec![
+            volumes_held(&library, "Vol 01-10", 1000, 10_000),
+            volumes_held(&library, "Vol 03-05", 3000, 5000),
+        ])
+        .await;
+    mark_read(&library, "'Vol 03-05'").await;
+
+    let counted = library.volumes_read().await;
+
+    assert_eq!(
+        counted,
+        VolumesRead {
+            volumes: 10,
+            read: 0
+        }
+    );
+}
+
+#[tokio::test]
+async fn counts_overlapping_ranges_by_the_numbers_they_cover() {
+    let library = Library::open("series-volumes-read-overlapping-ranges").await;
+    library
+        .record(vec![
+            volumes_held(&library, "Vol 01-04", 1000, 4000),
+            volumes_held(&library, "Vol 03-06", 3000, 6000),
+        ])
+        .await;
+    mark_read(&library, "'Vol 01-04'").await;
+
+    let counted = library.volumes_read().await;
+
+    assert_eq!(
+        counted,
+        VolumesRead {
+            volumes: 6,
+            read: 2
+        }
+    );
+}
+
+#[tokio::test]
+async fn counts_each_section_s_books_and_those_read_over_the_same_books() {
+    let library = Library::open("series-sections-read").await;
+    library
+        .record(vec![
+            volume_numbered(&library, "Vol 01", 1000),
+            chapter_in_volume(&library, "v02 c003", 3000, 2000),
+            chapter_numbered(&library, "c010", Some(10_000)),
+            chapter_numbered(&library, "c011", Some(11_000)),
+            chapter_numbered(&library, "Oneshot", None),
+            special_numbered(&library, "Extra 1", 1000),
+            library.found("Loose", None),
+        ])
+        .await;
+    mark_read(
+        &library,
+        "'v02 c003', 'c010', 'Oneshot', 'Extra 1', 'Loose'",
+    )
+    .await;
+
+    let counted = library.sections_read().await;
+
+    assert_eq!(
+        counted,
+        vec![
+            SectionRead {
+                section: BookSection::Volumes,
+                books: 2,
+                read: 1
+            },
+            SectionRead {
+                section: BookSection::Chapters,
+                books: 3,
+                read: 2
+            },
+            SectionRead {
+                section: BookSection::Specials,
+                books: 1,
+                read: 1
+            },
+        ]
+    );
+}
+
+#[tokio::test]
+async fn reads_a_volume_of_chapters_once_its_last_chapter_is_read() {
+    let library = Library::open("series-volume-of-chapters-read").await;
+    library
+        .record(vec![
+            chapter_in_volume(&library, "v02 c003", 3000, 2000),
+            chapter_in_volume(&library, "v02 c004", 4000, 2000),
+        ])
+        .await;
+    library
+        .run(
+            "INSERT INTO book_state (book_id, is_read)
+                SELECT id, 1 FROM book WHERE title IN ('v02 c003', 'v02 c004');",
+        )
+        .await;
+
+    let counted = library.volumes_read().await;
+
+    assert_eq!(
+        counted,
+        VolumesRead {
+            volumes: 1,
+            read: 1
+        }
+    );
+}
+
+#[tokio::test]
+async fn counts_a_volume_file_and_the_chapters_filed_in_that_volume_as_one_read_once_all_its_books_are_read()
+ {
+    let library = Library::open("series-mixed-volume-read").await;
+    library
+        .record(vec![
+            volume_numbered(&library, "Volume 2", 2000),
+            chapter_in_volume(&library, "v02 c003", 3000, 2000),
+            chapter_in_volume(&library, "v02 c004", 4000, 2000),
+        ])
+        .await;
+    library
+        .run(
+            "INSERT INTO book_state (book_id, is_read)
+                SELECT id, 1 FROM book WHERE title IN ('Volume 2', 'v02 c003');",
+        )
+        .await;
+    let partly_read = library.volumes_read().await;
+    library
+        .run(
+            "INSERT INTO book_state (book_id, is_read)
+                SELECT id, 1 FROM book WHERE title = 'v02 c004';",
+        )
+        .await;
+
+    let all_read = library.volumes_read().await;
+
+    assert_eq!(
+        (partly_read, all_read),
+        (
+            VolumesRead {
+                volumes: 1,
+                read: 0
+            },
+            VolumesRead {
+                volumes: 1,
+                read: 1
+            }
+        )
+    );
+}
+
+#[tokio::test]
+async fn counts_no_volumes_in_a_series_of_loose_chapters() {
+    let library = Library::open("series-no-volumes-read").await;
+    library
+        .record(vec![chapter_numbered(&library, "c010", Some(10_000))])
+        .await;
+
+    let counted = library.volumes_read().await;
+
+    assert_eq!(
+        counted,
+        VolumesRead {
+            volumes: 0,
+            read: 0
+        }
+    );
+}
+
+#[tokio::test]
+async fn counts_the_volumes_and_chapters_of_a_series_leaving_out_its_specials() {
+    let library = Library::open("counts-every-kind").await;
+
+    library.record(every_kind_of_place(&library)).await;
+
+    assert_eq!(
+        library.series_counts().await,
+        [(SERIES.to_owned(), 6, 2, 3)]
+    );
+}
+
+#[tokio::test]
+async fn counts_a_book_again_when_a_scan_files_it_as_another_kind() {
+    let library = Library::open("counts-kind-changed").await;
+    library
+        .record(vec![chapter_numbered(&library, "Part 1", Some(1000))])
+        .await;
+
+    library
+        .record(vec![volume_numbered(&library, "Part 1", 1000)])
+        .await;
+
+    assert_eq!(
+        library.series_counts().await,
+        [(SERIES.to_owned(), 1, 1, 0)]
+    );
+}
+
+#[tokio::test]
+async fn counts_out_a_removed_book() {
+    let library = Library::open("counts-removed").await;
+    library.record(every_kind_of_place(&library)).await;
+
+    library
+        .change("DELETE FROM book WHERE title IN ('Volume 1', 'c001')")
+        .await;
+
+    assert_eq!(
+        library.series_counts().await,
+        [(SERIES.to_owned(), 4, 1, 2)]
+    );
+}
+
+#[tokio::test]
+async fn counts_a_book_moved_to_another_series_under_its_new_series() {
+    let library = Library::open("counts-moved").await;
+    library.record(every_kind_of_place(&library)).await;
+    let moved = ScannedBook {
+        series: NewSeries::local("Sample Series 02", ADDED_AT_MS).unwrap(),
+        ..volume_numbered(&library, "Volume 2", 2000)
+    };
+
+    library
+        .database
+        .write(move |transaction| record_moved_books(transaction, &[moved]))
+        .await
+        .unwrap();
+
+    assert_eq!(
+        library.series_counts().await,
+        [
+            (SERIES.to_owned(), 5, 1, 3),
+            ("Sample Series 02".to_owned(), 1, 1, 0),
+        ]
+    );
+}
+
+#[tokio::test]
+async fn leaves_a_series_of_unnumbered_books_with_no_volumes_or_chapters() {
+    let library = Library::open("counts-unnumbered").await;
+
+    library
+        .record(vec![
+            library.found("Sample Series 01", None),
+            library.found("Extra", None),
+        ])
+        .await;
+
+    assert_eq!(
+        library.series_counts().await,
+        [(SERIES.to_owned(), 2, 0, 0)]
+    );
+}
+
+struct VolumeCase {
+    name: &'static str,
+    books: fn(&Library) -> Vec<ScannedBook>,
+    volumes: u32,
+    chapters: u32,
+}
+
+const VOLUME_CASES: [VolumeCase; 13] = [
+    VolumeCase {
+        name: "single volumes",
+        books: |library| {
+            vec![
+                volume_numbered(library, "Vol 01", 1000),
+                volume_numbered(library, "Vol 02", 2000),
+                volume_numbered(library, "Vol 03", 3000),
+            ]
+        },
+        volumes: 3,
+        chapters: 0,
+    },
+    VolumeCase {
+        name: "a range file",
+        books: |library| vec![volumes_held(library, "Vol 01-03", 1000, 3000)],
+        volumes: 3,
+        chapters: 0,
+    },
+    VolumeCase {
+        name: "a range beside single volumes",
+        books: |library| {
+            vec![
+                volumes_held(library, "Vol 01-03", 1000, 3000),
+                volume_numbered(library, "Vol 04", 4000),
+                volume_numbered(library, "Vol 06", 6000),
+            ]
+        },
+        volumes: 5,
+        chapters: 0,
+    },
+    VolumeCase {
+        name: "overlapping ranges",
+        books: |library| {
+            vec![
+                volumes_held(library, "Vol 01-04", 1000, 4000),
+                volumes_held(library, "Vol 03-06", 3000, 6000),
+            ]
+        },
+        volumes: 6,
+        chapters: 0,
+    },
+    VolumeCase {
+        name: "a range inside another",
+        books: |library| {
+            vec![
+                volumes_held(library, "Vol 01-10", 1000, 10_000),
+                volumes_held(library, "Vol 03-05", 3000, 5000),
+            ]
+        },
+        volumes: 10,
+        chapters: 0,
+    },
+    VolumeCase {
+        name: "fractional numbers",
+        books: |library| {
+            vec![
+                volume_numbered(library, "Vol 01", 1000),
+                volume_numbered(library, "Vol 01.5", 1500),
+                volumes_held(library, "Vol 01.5-02.5", 1500, 2500),
+            ]
+        },
+        volumes: 3,
+        chapters: 0,
+    },
+    VolumeCase {
+        name: "books with no volume number",
+        books: |library| {
+            vec![
+                library.found("Extra", None),
+                chapter_numbered(library, "c010", Some(10_000)),
+                special_numbered(library, "S1", 1000),
+            ]
+        },
+        volumes: 0,
+        chapters: 1,
+    },
+    VolumeCase {
+        name: "chapters filed inside volumes",
+        books: |library| {
+            vec![
+                volume_numbered(library, "Volume 2", 2000),
+                chapter_in_volume(library, "v02 c003", 3000, 2000),
+                chapter_in_volume(library, "v03 c004", 4000, 3000),
+                chapter_numbered(library, "c010", Some(10_000)),
+            ]
+        },
+        volumes: 2,
+        chapters: 1,
+    },
+    VolumeCase {
+        name: "a range wider than any series",
+        books: |library| {
+            vec![
+                volumes_held(library, "Vol 01-4000000", 1000, 4_000_000_000),
+                volume_numbered(library, "Vol 02", 2000),
+            ]
+        },
+        volumes: 4_000_000,
+        chapters: 0,
+    },
+    VolumeCase {
+        name: "a book filed under a fractional volume only",
+        books: |library| vec![volume_numbered(library, "Vol 00.5", 500)],
+        volumes: 1,
+        chapters: 0,
+    },
+    VolumeCase {
+        name: "one chapter filed in a volume",
+        books: |library| vec![chapter_in_volume(library, "v02 c003", 3000, 2000)],
+        volumes: 1,
+        chapters: 0,
+    },
+    VolumeCase {
+        name: "ten chapters filed across two volumes",
+        books: |library| {
+            (1..=10_u32)
+                .map(|chapter| {
+                    chapter_in_volume(
+                        library,
+                        &format!("v0{} c{chapter:03}", chapter.div_ceil(5)),
+                        chapter * 1000,
+                        chapter.div_ceil(5) * 1000,
+                    )
+                })
+                .collect()
+        },
+        volumes: 2,
+        chapters: 0,
+    },
+    VolumeCase {
+        name: "a volume, a chapter filed in another and a loose chapter",
+        books: |library| {
+            vec![
+                volume_numbered(library, "Volume 1", 1000),
+                chapter_in_volume(library, "v02 c003", 3000, 2000),
+                chapter_numbered(library, "c010", Some(10_000)),
+            ]
+        },
+        volumes: 2,
+        chapters: 1,
+    },
+];
+
+#[tokio::test]
+async fn counts_the_library_s_volumes_and_chapters_as_the_series_page_does() {
+    for case in VOLUME_CASES {
+        let library = Library::open(&format!("volume-count-{}", case.name.replace(' ', "-"))).await;
+        library.record((case.books)(&library)).await;
+
+        let listed = library.series_counts().await;
+        let page = library.series_page_counts().await;
+
+        assert_eq!(
+            (
+                case.name,
+                listed.first().map(|series| (series.2, series.3)),
+                page
+            ),
+            (
+                case.name,
+                Some((case.volumes, case.chapters)),
+                (case.volumes, case.chapters)
+            )
+        );
+    }
+}
+
+#[tokio::test]
+async fn counts_a_range_file_s_numbers_again_once_a_rescan_changes_its_range() {
+    let library = Library::open("volume-count-rescanned-range").await;
+    library
+        .record(vec![
+            volumes_held(&library, "Vol 01-03", 1000, 3000),
+            volume_numbered(&library, "Vol 05", 5000),
+        ])
+        .await;
+
+    library
+        .record(vec![volumes_held(&library, "Vol 01-03", 1000, 4000)])
+        .await;
+
+    assert_eq!(library.volume_counts().await, [(SERIES.to_owned(), 5)]);
+}
+
+#[tokio::test]
+async fn counts_a_volume_again_once_its_book_is_renumbered() {
+    let library = Library::open("volume-count-renumbered").await;
+    library
+        .record(vec![
+            volume_numbered(&library, "Vol 01", 1000),
+            volume_numbered(&library, "Vol 02", 2000),
+        ])
+        .await;
+
+    library
+        .record(vec![volume_numbered(&library, "Vol 01", 2000)])
+        .await;
+
+    assert_eq!(library.volume_counts().await, [(SERIES.to_owned(), 1)]);
+}
+
+#[tokio::test]
+async fn counts_a_volume_again_once_its_book_is_renumbered_by_a_statement() {
+    let library = Library::open("volume-count-renumbered-statement").await;
+    library
+        .record(vec![volumes_held(&library, "Vol 01-03", 1000, 3000)])
+        .await;
+
+    library
+        .change("UPDATE book SET last_number = 6000 WHERE title = 'Vol 01-03'")
+        .await;
+
+    assert_eq!(library.volume_counts().await, [(SERIES.to_owned(), 6)]);
+}
+
+#[tokio::test]
+async fn counts_no_volume_of_a_book_once_it_is_filed_as_a_chapter_outside_any_volume() {
+    let library = Library::open("volume-count-refiled").await;
+    library
+        .record(vec![volume_numbered(&library, "Part 1", 1000)])
+        .await;
+
+    library
+        .record(vec![chapter_numbered(&library, "Part 1", Some(1000))])
+        .await;
+
+    assert_eq!(library.volume_counts().await, [(SERIES.to_owned(), 0)]);
+}
+
+#[tokio::test]
+async fn counts_out_the_volumes_of_a_removed_range_file() {
+    let library = Library::open("volume-count-removed").await;
+    library
+        .record(vec![
+            volumes_held(&library, "Vol 01-03", 1000, 3000),
+            volume_numbered(&library, "Vol 03", 3000),
+        ])
+        .await;
+
+    library
+        .change("DELETE FROM book WHERE title = 'Vol 01-03'")
+        .await;
+
+    assert_eq!(library.volume_counts().await, [(SERIES.to_owned(), 1)]);
+}
+
+#[tokio::test]
+async fn counts_the_volumes_of_a_moved_range_file_under_its_new_series() {
+    let library = Library::open("volume-count-moved").await;
+    library
+        .record(vec![
+            volumes_held(&library, "Vol 01-03", 1000, 3000),
+            volume_numbered(&library, "Vol 04", 4000),
+        ])
+        .await;
+    let moved = ScannedBook {
+        series: NewSeries::local("Sample Series 02", ADDED_AT_MS).unwrap(),
+        ..volumes_held(&library, "Vol 01-03", 1000, 3000)
+    };
+
+    library
+        .database
+        .write(move |transaction| record_moved_books(transaction, &[moved]))
+        .await
+        .unwrap();
+
+    assert_eq!(
+        library.volume_counts().await,
+        [(SERIES.to_owned(), 1), ("Sample Series 02".to_owned(), 3)]
+    );
+}
+
+#[tokio::test]
+async fn counts_the_volumes_of_a_series_whose_books_are_all_added_in_one_scan() {
+    let library = Library::open("volume-count-one-scan").await;
+
+    library
+        .record(
+            (1..=50)
+                .map(|number| {
+                    volumes_held(
+                        &library,
+                        &format!("Vol {number:02}"),
+                        number * 2000 - 1000,
+                        number * 2000,
+                    )
+                })
+                .collect(),
+        )
+        .await;
+
+    assert_eq!(library.volume_counts().await, [(SERIES.to_owned(), 100)]);
+}
+
+impl Library {
+    async fn series_page_counts(&self) -> (u32, u32) {
+        let series = NewSeries::local(SERIES, ADDED_AT_MS).unwrap().id();
+        let chapters = self
+            .database
+            .read(move |connection| series_numberings(connection, series))
+            .await
+            .unwrap()
+            .iter()
+            .filter(|numbering| numbering.section() == BookSection::Chapters)
+            .count();
+        (
+            self.volumes_read().await.volumes,
+            u32::try_from(chapters).unwrap(),
+        )
+    }
+
+    async fn volume_counts(&self) -> Vec<(String, u32)> {
+        self.series_counts()
+            .await
+            .into_iter()
+            .map(|(title, _, volumes, _)| (title, volumes))
+            .collect()
+    }
+}
+
+const BOOKS_PER_BATCH: usize = 32;
+const BOOKS_IN_A_LONG_SERIES: u32 = 2_000;
+
+impl Library {
+    async fn count_volume_recounts(&self) {
+        self.run(
+            "CREATE TABLE volume_recounts (volumes INTEGER NOT NULL);
+            CREATE TRIGGER volume_recounted AFTER UPDATE OF volume_count ON series
+            BEGIN INSERT INTO volume_recounts VALUES (new.volume_count); END;",
+        )
+        .await;
+    }
+
+    async fn volume_recounts(&self) -> Vec<u32> {
+        self.database
+            .read(|connection| {
+                Ok(connection
+                    .prepare("SELECT volumes FROM volume_recounts ORDER BY rowid")?
+                    .query_map([], |row| row.get(0))?
+                    .collect::<Result<_, _>>()?)
+            })
+            .await
+            .unwrap()
+    }
+
+    async fn record_in_batches_deferring_volume_counts(&self, scanned: Vec<ScannedBook>) {
+        for batch in scanned.chunks(BOOKS_PER_BATCH) {
+            let batch = batch.to_vec();
+            self.database
+                .write_deferring_volume_counts(move |transaction| {
+                    record_scanned_books(transaction, &batch)
+                })
+                .await
+                .unwrap();
+        }
+        self.database.settle_volume_counts().await.unwrap();
+    }
+}
+
+#[tokio::test]
+async fn counts_the_volumes_of_a_long_series_once_after_a_scan_that_reads_it_in_batches() {
+    let library = Library::open("volume-count-long-series").await;
+    library.count_volume_recounts().await;
+    let scanned = (1..=BOOKS_IN_A_LONG_SERIES)
+        .map(|number| volume_numbered(&library, &format!("Vol {number:04}"), number * 1000))
+        .collect();
+
+    library
+        .record_in_batches_deferring_volume_counts(scanned)
+        .await;
+
+    assert_eq!(
+        (
+            library.volume_recounts().await,
+            library.volume_counts().await
+        ),
+        (
+            vec![BOOKS_IN_A_LONG_SERIES],
+            vec![(SERIES.to_owned(), BOOKS_IN_A_LONG_SERIES)]
+        )
+    );
+}
+
+#[tokio::test]
+async fn leaves_the_volume_count_behind_while_a_scan_runs_and_right_once_it_settles() {
+    let library = Library::open("volume-count-mid-scan").await;
+    library
+        .record(vec![volume_numbered(&library, "Vol 01", 1000)])
+        .await;
+    let batch = vec![
+        volume_numbered(&library, "Vol 02", 2000),
+        volume_numbered(&library, "Vol 03", 3000),
+    ];
+
+    library
+        .database
+        .write_deferring_volume_counts(move |transaction| record_scanned_books(transaction, &batch))
+        .await
+        .unwrap();
+    let mid_scan = library.series_counts().await;
+    library.database.settle_volume_counts().await.unwrap();
+
+    assert_eq!(
+        (mid_scan, library.series_counts().await),
+        (
+            vec![(SERIES.to_owned(), 3, 1, 0)],
+            vec![(SERIES.to_owned(), 3, 3, 0)]
+        )
+    );
+}
+
+#[tokio::test]
+async fn settles_a_scan_left_unsettled_with_the_next_write() {
+    let library = Library::open("volume-count-unsettled-scan").await;
+    let batch = vec![volumes_held(&library, "Vol 01-03", 1000, 3000)];
+    library
+        .database
+        .write_deferring_volume_counts(move |transaction| record_scanned_books(transaction, &batch))
+        .await
+        .unwrap();
+
+    library.run("SELECT 1;").await;
+
+    assert_eq!(library.volume_counts().await, [(SERIES.to_owned(), 3)]);
+}
+
+impl Library {
+    async fn record_deferring_volume_counts(&self, scanned: Vec<ScannedBook>) {
+        self.database
+            .write_deferring_volume_counts(move |transaction| {
+                record_scanned_books(transaction, &scanned)
+            })
+            .await
+            .unwrap();
+    }
+
+    async fn pending_series(&self) -> u32 {
+        self.database
+            .read(|connection| {
+                Ok(connection.query_row(
+                    "SELECT count(*) FROM series_volumes_pending",
+                    [],
+                    |row| row.get(0),
+                )?)
+            })
+            .await
+            .unwrap()
+    }
+}
+
+#[tokio::test]
+async fn leaves_a_series_unpending_while_its_new_books_cannot_change_its_volumes() {
+    let library = Library::open("volume-count-unpending").await;
+
+    library
+        .record_deferring_volume_counts(vec![
+            chapter_numbered(&library, "c010", Some(10_000)),
+            special_numbered(&library, "S1", 1000),
+            library.found("Extra", None),
+        ])
+        .await;
+    let before_a_volume = library.pending_series().await;
+    library
+        .record_deferring_volume_counts(vec![chapter_in_volume(&library, "v02 c003", 3000, 2000)])
+        .await;
+
+    assert_eq!((before_a_volume, library.pending_series().await), (0, 1));
+}
+
+#[tokio::test]
+async fn counts_the_volumes_of_a_series_deleted_with_its_books_by_cascade() {
+    let library = Library::open("volume-count-series-cascade").await;
+    library
+        .record(vec![volumes_held(&library, "Vol 01-03", 1000, 3000)])
+        .await;
+
+    library
+        .database
+        .write_deferring_volume_counts(|transaction| {
+            transaction.execute("DELETE FROM series", [])?;
+            Ok(())
+        })
+        .await
+        .unwrap();
+    let pending_with_the_books = library.pending_series().await;
+    library.run("SELECT 1;").await;
+    library
+        .record(vec![volume_numbered(&library, "Vol 04", 4000)])
+        .await;
+
+    assert_eq!(
+        (
+            pending_with_the_books,
+            library.pending_series().await,
+            library.series_counts().await
+        ),
+        (1, 0, vec![(SERIES.to_owned(), 1, 1, 0)])
+    );
+}
+
+#[tokio::test]
+async fn leaves_no_series_pending_after_its_library_root_is_removed() {
+    let library = Library::open("volume-count-root-cascade").await;
+    library
+        .record(vec![
+            volumes_held(&library, "Vol 01-03", 1000, 3000),
+            volume_numbered(&library, "Vol 04", 4000),
+        ])
+        .await;
+    let root = library.root;
+
+    library
+        .database
+        .write(move |transaction| remove_root(transaction, root))
+        .await
+        .unwrap();
+    library.run("SELECT 1;").await;
+
+    assert_eq!(
+        (
+            library.pending_series().await,
+            library.series_counts().await
+        ),
+        (0, vec![])
+    );
 }

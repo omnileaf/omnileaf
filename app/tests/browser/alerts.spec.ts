@@ -3,11 +3,13 @@ import type { Locator, Page } from "@playwright/test";
 import { CommandFailure, type FakeBackend } from "./fake-backend.ts";
 import {
   accessibilityViolations,
+  adding,
   boxOf,
   DEFAULT_BACKEND,
   expect,
   MEDIUM_MIN_WIDTH,
   onPlatform,
+  rescanning,
   settle,
   test,
   testOnlyInItsWebview,
@@ -19,6 +21,8 @@ const BLOCK_PADDING = 12;
 const INLINE_PADDING = 16;
 const TOUCH_TARGET = 48;
 const DISMISS_SIZE = 40;
+const TEXT_BUTTON_HEIGHT = 40;
+const ANDROID_TABLET = { width: 820, height: 1180 };
 
 const SAMPLE_COMICS = {
   id: "2",
@@ -32,11 +36,11 @@ const FOLDER_FOUND_EMPTY: FakeBackend = {
   ...DEFAULT_BACKEND,
   libraryFolders: () => ({ folders: [SAMPLE_COMICS], next: null }),
   libraryFolderBookCount: () => 3,
-  rescanLibraryFolder: (id) => ({
+  rescanLibraryFolder: rescanning((id) => ({
     id,
     name: SAMPLE_COMICS.name,
     outcome: { kind: "foundEmpty" },
-  }),
+  })),
 };
 
 interface Place {
@@ -48,6 +52,8 @@ interface Place {
   readonly hasButtons: boolean;
   readonly hasDismiss: boolean;
   readonly show: (page: Page) => Promise<Locator>;
+  readonly androidPhoneButtonHeight?: number;
+  readonly showOnAndroidPhone?: (page: Page) => Promise<Locator>;
 }
 
 function alertIn(region: Locator, title: string): Locator {
@@ -59,19 +65,28 @@ async function rescanSampleComics(page: Page): Promise<void> {
   await page.getByRole("button", { name: "Rescan Sample Comics" }).click();
 }
 
+async function removeBooksThatFail(page: Page): Promise<Locator> {
+  await rescanSampleComics(page);
+  await page.getByRole("button", { name: "Remove its books" }).click();
+  const question = page.getByRole("alertdialog");
+  await settle(question);
+  await question.getByRole("button", { name: "Remove 3 books" }).click();
+  return alertIn(page.getByRole("main"), "Couldn’t remove the books");
+}
+
 const PLACES: readonly Place[] = [
   {
     name: "no books found",
     backend: {
       ...DEFAULT_BACKEND,
-      addLibraryFolder: () => ({
+      addLibraryFolder: adding(() => ({
         name: "Sample Library",
         series: 0,
         books: 0,
         unreadableBooks: 2,
         unsupportedBooks: 0,
         unreadableFolders: 0,
-      }),
+      })),
     },
     title: "Found no books in Sample Library.",
     hasDescription: true,
@@ -102,6 +117,7 @@ const PLACES: readonly Place[] = [
       await rescanSampleComics(page);
       return alertIn(page.getByRole("main"), "looks empty");
     },
+    androidPhoneButtonHeight: TEXT_BUTTON_HEIGHT,
   },
   {
     name: "books not removed",
@@ -114,18 +130,21 @@ const PLACES: readonly Place[] = [
         });
       },
     },
-    title: "Couldn't remove the books",
+    title: "Couldn’t remove the books",
     hasDescription: true,
     hasActions: true,
     hasButtons: true,
     hasDismiss: false,
-    show: async (page) => {
-      await rescanSampleComics(page);
-      await page.getByRole("button", { name: "Remove its books" }).click();
-      const question = page.getByRole("alertdialog");
-      await settle(question);
-      await question.getByRole("button", { name: "Remove 3 books" }).click();
-      return alertIn(page.getByRole("main"), "Couldn't remove the books");
+    show: removeBooksThatFail,
+    showOnAndroidPhone: async (page) => {
+      const phone = page.viewportSize() ?? undefined;
+      await page.setViewportSize(ANDROID_TABLET);
+      const alert = await removeBooksThatFail(page);
+      await expect(alert).toBeVisible();
+      if (phone !== undefined) {
+        await page.setViewportSize(phone);
+      }
+      return alert;
     },
   },
   {
@@ -139,7 +158,7 @@ const PLACES: readonly Place[] = [
         });
       },
     },
-    title: "Couldn't copy the version details. Try again.",
+    title: "Couldn’t copy the version details. Try again.",
     hasDescription: false,
     hasActions: false,
     hasButtons: false,
@@ -147,7 +166,7 @@ const PLACES: readonly Place[] = [
     show: async (page) => {
       await page.goto("/settings/about");
       await page.getByRole("button", { name: "Copy version details" }).click();
-      return alertIn(page.getByRole("main").getByRole("alert"), "Couldn't");
+      return alertIn(page.getByRole("main").getByRole("alert"), "Couldn’t");
     },
   },
   {
@@ -165,7 +184,7 @@ const PLACES: readonly Place[] = [
         });
       },
     },
-    title: "Couldn't open your browser. Try again.",
+    title: "Couldn’t open your browser. Try again.",
     hasDescription: false,
     hasActions: false,
     hasButtons: false,
@@ -176,13 +195,17 @@ const PLACES: readonly Place[] = [
       await prompt
         .getByRole("button", { name: /^(Send report|Report the problem)$/ })
         .click();
-      return alertIn(prompt.getByRole("alert"), "Couldn't");
+      return alertIn(prompt.getByRole("alert"), "Couldn’t");
     },
   },
 ];
 
-async function shownAlert(page: Page, place: Place) {
-  const alert = await place.show(page);
+async function shownAlert(
+  page: Page,
+  place: Place,
+  show: (page: Page) => Promise<Locator> = place.show,
+) {
+  const alert = await show(page);
   await expect(alert).toBeVisible();
   await settle(alert);
   return {
@@ -288,10 +311,31 @@ for (const place of PLACES) {
         "phones only",
       );
 
-      test("keeps its buttons 48px tall and its dismiss 40px", async ({
+      test("gives every button a 48px target", async ({ page }) => {
+        const shown = await shownAlert(page, place, place.showOnAndroidPhone);
+        const reach = (TOUCH_TARGET - 1) / 2;
+
+        for (const button of await shown.alert.getByRole("button").all()) {
+          if ((await button.getAttribute("data-alert-dismiss")) !== null) {
+            continue;
+          }
+          const box = await boxOf(button);
+          const middle = box.y + box.height / 2;
+          for (const y of [middle - reach, middle + reach]) {
+            const isReached = await button.evaluate(
+              (element, point) =>
+                element.contains(document.elementFromPoint(point.x, point.y)),
+              { x: box.x + box.width / 2, y },
+            );
+            expect(isReached).toBe(true);
+          }
+        }
+      });
+
+      test("keeps its buttons at their drawn height and its dismiss 40px", async ({
         page,
       }) => {
-        const shown = await shownAlert(page, place);
+        const shown = await shownAlert(page, place, place.showOnAndroidPhone);
 
         const buttons = await shown.alert.getByRole("button").all();
         const heights = await Promise.all(
@@ -307,7 +351,11 @@ for (const place of PLACES) {
           expect(heights.some(({ isDismiss }) => isDismiss)).toBe(true);
         }
         for (const { isDismiss, height } of heights) {
-          expect(height).toBe(isDismiss ? DISMISS_SIZE : TOUCH_TARGET);
+          expect(height).toBe(
+            isDismiss
+              ? DISMISS_SIZE
+              : (place.androidPhoneButtonHeight ?? TOUCH_TARGET),
+          );
         }
       });
     });

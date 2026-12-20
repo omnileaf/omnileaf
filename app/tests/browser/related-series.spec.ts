@@ -3,7 +3,9 @@ import type { Locator, Page } from "@playwright/test";
 import type { AdultTreatment } from "../../src/lib/ipc/bindings.ts";
 import { NEW_ADULT_CONTENT } from "../../src/lib/library/adult-content.ts";
 import type { FakeBackend } from "./fake-backend.ts";
-import { accessibilityViolations, expect, test } from "./fixtures.ts";
+import { accessibilityViolations, boxOf, expect, test } from "./fixtures.ts";
+import { sampleSeriesId } from "../../src/lib/sample-library/sample-library.ts";
+import { sampleLibraryOn } from "./screens.ts";
 import { settleBarTitle } from "./series-bar.ts";
 import { FakeShelf, SERIES_ID, SERIES_TITLE } from "./series-shelf.ts";
 
@@ -13,6 +15,7 @@ const NOT_STARTED = { state: "notStarted" } as const;
 const RELATED = [
   {
     id: "0190a3e4-0000-8000-8000-0000000000a7",
+    localNumber: 7,
     title: "Sample Series 07",
     cover: null,
     bookCount: 5,
@@ -22,6 +25,7 @@ const RELATED = [
   },
   {
     id: "0190a3e4-0000-8000-8000-0000000000a6",
+    localNumber: 6,
     title: "Sample Series 06",
     cover: null,
     bookCount: 8,
@@ -31,6 +35,7 @@ const RELATED = [
   },
   {
     id: "0190a3e4-0000-8000-8000-0000000000a1",
+    localNumber: 1,
     title: "Sample Series 01",
     cover: null,
     bookCount: 12,
@@ -41,6 +46,7 @@ const RELATED = [
 ] as const;
 
 const ADULT_TITLE = "Sample Series 07";
+const ROOM_TO_SCROLL = "2000px";
 
 function backendWith(
   related: readonly (typeof RELATED)[number][],
@@ -119,7 +125,7 @@ test.describe("a series with an 18+ series like it, while 18+ covers are blurred
 
   function showCover(page: Page): Locator {
     return section(page).getByRole("button", {
-      name: `Show the cover of ${ADULT_TITLE}`,
+      name: `Show the 18+ cover of ${ADULT_TITLE}`,
     });
   }
 
@@ -205,3 +211,146 @@ test.describe("a series with nothing like it in the library", () => {
     await expect(section(page)).toHaveCount(0);
   });
 });
+
+async function rowsLeftUnder(list: Locator): Promise<number> {
+  return list.evaluate((shown) => {
+    const frame = shown.parentElement;
+    if (frame === null) {
+      throw new Error("the list has no frame");
+    }
+    return (
+      frame.getBoundingClientRect().bottom -
+      shown.getBoundingClientRect().bottom
+    );
+  });
+}
+
+async function rowsTallerThanTheLast(list: Locator): Promise<number> {
+  return list.evaluate((shown) => {
+    const rows = new Map<number, number>();
+    for (const item of shown.children) {
+      const box = item.getBoundingClientRect();
+      rows.set(box.top, Math.max(rows.get(box.top) ?? 0, box.height));
+    }
+    const heights = [...rows.values()];
+    return Math.max(...heights) - (heights.at(-1) ?? 0);
+  });
+}
+
+test.describe(
+  "the gap above Also in your library on an Android phone",
+  { tag: "@native" },
+  () => {
+    test.use({ backend: sampleLibraryOn("android") });
+
+    test.beforeEach(({ platform }) => {
+      test.skip(platform !== "android", "the Android phone's series page");
+    });
+
+    test("leaves no row gap under the series' last row of covers", async ({
+      page,
+    }) => {
+      await page.goto(`/series/${sampleSeriesId(4)}`);
+      const volumes = page.getByRole("list", { name: "Volumes" });
+      await volumes.scrollIntoViewIfNeeded();
+      await expect(volumes.getByRole("listitem")).toHaveCount(8);
+
+      expect(await rowsLeftUnder(volumes)).toBe(
+        await rowsTallerThanTheLast(volumes),
+      );
+    });
+
+    test("puts Also in your library 24px under the series' last row of covers", async ({
+      page,
+    }) => {
+      await page.goto(`/series/${sampleSeriesId(4)}`);
+      const covers = page
+        .getByRole("list", { name: "Volumes" })
+        .getByRole("link");
+      const heading = page.getByRole("heading", {
+        name: "Also in your library",
+      });
+      await heading.scrollIntoViewIfNeeded();
+      await expect(covers).toHaveCount(8);
+
+      const above = await boxOf(covers.last());
+      const below = await boxOf(heading);
+
+      expect(below.y - (above.y + above.height)).toBe(24);
+    });
+
+    test("keeps the library's covers as they were", async ({ page }) => {
+      await page.goto("/");
+      const series = page.getByRole("list", { name: "Series" });
+      await expect(series.getByRole("listitem").first()).toBeVisible();
+      await series.evaluate((shown) => {
+        shown.parentElement?.scrollIntoView({ block: "end" });
+      });
+      await page.getByRole("main").evaluate((main) => {
+        main.scrollTo({ top: main.scrollHeight });
+      });
+
+      await expect.poll(() => rowsLeftUnder(series)).toBeGreaterThan(0);
+    });
+  },
+);
+
+test.describe(
+  "an 18+ series like it under an Android phone's top bar",
+  { tag: "@native" },
+  () => {
+    test.use({ backend: backendWith(RELATED, "blur") });
+
+    test("leaves the bar on top, so Back still goes back", async ({
+      page,
+      platform,
+    }) => {
+      test.skip(platform !== "android", "Android phones' series page");
+      await openSeries(page);
+      const veiled = section(page).getByRole("button", {
+        name: `Show the 18+ cover of ${ADULT_TITLE}`,
+      });
+      const back = page.getByRole("link", { name: "Back to the library" });
+      await page.getByRole("main").evaluate((main, room) => {
+        const below = document.createElement("div");
+        below.style.blockSize = room;
+        below.style.flexShrink = "0";
+        main.append(below);
+      }, ROOM_TO_SCROLL);
+      await veiled.scrollIntoViewIfNeeded();
+      const bar = await back.boundingBox();
+      const cover = await veiled.boundingBox();
+      if (bar === null || cover === null) {
+        throw new Error("the bar or the veiled cover has no box");
+      }
+      await page.getByRole("main").evaluate(
+        (main, by) => {
+          main.scrollBy(0, by);
+        },
+        cover.y + cover.height / 2 - (bar.y + bar.height / 2),
+      );
+      const centre = {
+        x: bar.x + bar.width / 2,
+        y: bar.y + bar.height / 2,
+      };
+      await expect
+        .poll(async () => {
+          const box = await veiled.boundingBox();
+          return (
+            box !== null && box.y < centre.y && box.y + box.height > centre.y
+          );
+        })
+        .toBe(true);
+
+      const onTop = await page.evaluate(
+        ({ x, y }) =>
+          document.elementFromPoint(x, y)?.closest("a")?.getAttribute("href"),
+        centre,
+      );
+      await page.touchscreen.tap(centre.x, centre.y);
+
+      expect(onTop).toBe("/");
+      await expect(page).toHaveURL(/\/$/);
+    });
+  },
+);

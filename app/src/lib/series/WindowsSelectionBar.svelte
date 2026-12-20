@@ -1,5 +1,6 @@
 <script lang="ts">
   import {
+    BookmarkMinus,
     BookmarkPlus,
     Ellipsis,
     Eye,
@@ -20,6 +21,8 @@
   import { commandBarLook } from "#lib/page/command-bar-look.ts";
   import { m } from "#lib/paraglide/messages.js";
 
+  import type { BookmarkAction } from "./bookmark-toggle";
+
   const ICON_SIZE = 20;
   const MENU_ICON_SIZE = 16;
   const bar = commandBarLook("windows");
@@ -27,14 +30,14 @@
   let {
     count,
     onMark,
-    onBookmark,
+    bookmark,
     onDelete,
     onClear,
     element = $bindable(),
   }: {
     count: number;
     onMark: (mark: ReadMark) => void;
-    onBookmark: () => void;
+    bookmark: BookmarkAction;
     onDelete: (() => void) | undefined;
     onClear: () => void;
     element?: HTMLElement | undefined;
@@ -70,9 +73,14 @@
     <EyeOff size={ICON_SIZE} aria-hidden="true" class={bar?.icon} />
     <span class={bar?.label}>{m.series_mark_unread()}</span>
   </Button>
-  <Button type="button" look="command" onclick={onBookmark}>
-    <BookmarkPlus size={ICON_SIZE} aria-hidden="true" class={bar?.icon} />
-    <span class={bar?.label}>{m.series_bookmark()}</span>
+  <Button type="button" look="command" onclick={bookmark.onBookmark}>
+    {#if bookmark.isBookmarking}
+      <BookmarkPlus size={ICON_SIZE} aria-hidden="true" class={bar?.icon} />
+      <span class={bar?.label}>{m.series_bookmark()}</span>
+    {:else}
+      <BookmarkMinus size={ICON_SIZE} aria-hidden="true" class={bar?.icon} />
+      <span class={bar?.label}>{m.series_remove_bookmark()}</span>
+    {/if}
   </Button>
   {#if onDelete !== undefined}
     <DropdownMenu>

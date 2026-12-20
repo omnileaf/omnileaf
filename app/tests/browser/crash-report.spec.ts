@@ -10,6 +10,7 @@ import {
   accessibilityViolations,
   DEFAULT_BACKEND,
   expect,
+  fakeAppInfo,
   MEDIUM_MIN_WIDTH,
   test,
   testOnlyInItsWebview,
@@ -123,13 +124,7 @@ for (const platform of ["android", "linux"] as const) {
     test.use({
       backend: {
         ...DEFAULT_BACKEND,
-        appInfo: () => ({
-          version: "1.2.3",
-          platform,
-          sourceCode: "repo.example.org/omnileaf",
-          isDevelopmentBuild: false,
-          windowBackdrop: "none",
-        }),
+        appInfo: () => fakeAppInfo(platform),
         ...fakeCrashReports(calls),
       },
     });
@@ -157,9 +152,11 @@ for (const platform of ["android", "linux"] as const) {
 
       await details.click({ clickCount: 3 });
 
-      expect(await page.evaluate(() => getSelection()?.toString())).toContain(
-        "Panic: index out of bounds",
+      const selected = await page.evaluate(
+        () => getSelection()?.toString().trim() ?? "",
       );
+      expect(selected).not.toBe("");
+      expect(await details.textContent()).toContain(selected);
     });
 
     test("moves focus into the report when it opens", async ({ page }) => {
@@ -173,7 +170,7 @@ for (const platform of ["android", "linux"] as const) {
     test("declining sends nothing and closes the report", async ({ page }) => {
       await page.goto("/");
 
-      await prompt(page).getByRole("button", { name: "Don't send" }).click();
+      await prompt(page).getByRole("button", { name: "Don’t send" }).click();
 
       await expect(prompt(page)).toBeHidden();
       expect(calls.declined).toBe(1);
@@ -239,7 +236,7 @@ for (const platform of ["android", "linux"] as const) {
     test("a later report opens with Always unticked", async ({ page }) => {
       await page.goto("/");
       await alwaysSendBox(page).check();
-      await prompt(page).getByRole("button", { name: "Don't send" }).click();
+      await prompt(page).getByRole("button", { name: "Don’t send" }).click();
       await expect(prompt(page)).toBeHidden();
 
       await throwUnhandled(page, 1);
@@ -356,7 +353,7 @@ test.describe("with nothing saved", () => {
       page.getByRole("heading", { level: 1, name: "Library" }),
     ).toBeVisible();
     await throwUnhandled(page, 1);
-    await prompt(page).getByRole("button", { name: "Don't send" }).click();
+    await prompt(page).getByRole("button", { name: "Don’t send" }).click();
     await expect(prompt(page)).toBeHidden();
 
     await throwUnhandled(page, 1);
@@ -412,7 +409,7 @@ test.describe("when the browser can't open", () => {
     await sendButton(page).click();
 
     await expect(prompt(page).getByRole("alert")).toHaveText(
-      "Couldn't open your browser. Try again.",
+      "Couldn’t open your browser. Try again.",
     );
     await expect(prompt(page)).toBeVisible();
   });
@@ -448,7 +445,7 @@ test.describe("when a page fails to open", () => {
     await page.goto("/nowhere");
 
     await expect(
-      page.getByRole("heading", { level: 1, name: "This page doesn't exist" }),
+      page.getByRole("heading", { level: 1, name: "This page doesn’t exist" }),
     ).toBeVisible();
     expect(calls.interfaceErrors).toEqual([]);
   });

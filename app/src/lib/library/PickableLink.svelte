@@ -7,9 +7,6 @@
   import { LongPress } from "#lib/components/long-press.ts";
   import type { Selection } from "#lib/page/selection.svelte.ts";
 
-  import { isReleaseOfHold, noteHeld } from "./held-pick";
-
-  const LONG_PRESS_MS = 500;
   const FOCUS_RING =
     "rounded-cover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent";
 
@@ -22,8 +19,12 @@
     class: className,
     focusRing = FOCUS_RING,
     picksOnClick = false,
+    crossesHoldSlop,
+    isInactive = false,
+    onActivate,
     children,
     onpointerdown,
+    onpointermove,
     onpointerup,
     onpointercancel,
     onpointerleave,
@@ -39,12 +40,31 @@
     class?: ClassValue;
     focusRing?: string | undefined;
     picksOnClick?: boolean;
+    crossesHoldSlop?: ((travel: number) => boolean) | undefined;
+    isInactive?: boolean;
+    onActivate?: (() => void) | undefined;
     children: Snippet;
   } = $props();
 
-  const longPress = new LongPress(LONG_PRESS_MS);
+  const longPress = new LongPress();
   let element: HTMLElement | undefined = $state();
   const choosesOnClick = $derived(picksOnClick && selection !== undefined);
+
+  $effect(() => {
+    if (isInactive) {
+      longPress.released();
+    }
+  });
+
+  function movePress(event: PointerEvent): void {
+    if (crossesHoldSlop !== undefined) {
+      longPress.moved(event, crossesHoldSlop);
+    }
+  }
+
+  function releasePress(event: PointerEvent): void {
+    longPress.released(event);
+  }
 
   function isPlainPointerClick(event: MouseEvent): boolean {
     return (
@@ -88,9 +108,6 @@
   }
 
   function pick(event: MouseEvent): void {
-    if (isReleaseOfHold(id, event)) {
-      return;
-    }
     if (event.shiftKey) {
       selection?.extendTo(id, order());
     } else if (choosesOnClick && isPlainPointerClick(event)) {
@@ -130,6 +147,7 @@
 
 {#if selection?.isSelecting === true}
   <button
+    {@attach longPress.watchTarget}
     bind:this={element}
     data-pickable-link
     type="button"
@@ -137,38 +155,88 @@
     aria-checked={selection.has(id)}
     aria-label={title}
     class={["text-start inline-full", focusRing, className]}
-    onclick={pick}
+    onpointerdown={(event) => {
+      longPress.pointerWentDown(event);
+      if (crossesHoldSlop !== undefined) {
+        longPress.pressed(event);
+      }
+    }}
+    onpointermove={movePress}
+    onpointerup={releasePress}
+    onpointercancel={releasePress}
+    onpointerleave={releasePress}
+    onclick={(event) => {
+      longPress.clicked(event);
+      if (!event.defaultPrevented) {
+        pick(event);
+      }
+    }}
     ondblclick={opensOnDoubleClick}
     onkeydown={opensOnReturn}
+  >
+    {@render children()}
+  </button>
+{:else if onActivate !== undefined}
+  <button
+    {@attach longPress.watchTarget}
+    bind:this={element}
+    data-pickable-link
+    type="button"
+    class={["text-start", focusRing, className]}
+    onpointerdown={(event) => {
+      longPress.pointerWentDown(event);
+      longPress.pressed(event, () => {
+        selection?.begin(id);
+      });
+    }}
+    onpointermove={movePress}
+    onpointerup={releasePress}
+    onpointercancel={releasePress}
+    onpointerleave={releasePress}
+    onclick={(event) => {
+      longPress.clicked(event);
+      if (event.defaultPrevented) {
+        return;
+      }
+      if (event.ctrlKey || event.metaKey || event.shiftKey) {
+        startPicking(event);
+        return;
+      }
+      onActivate();
+    }}
   >
     {@render children()}
   </button>
 {:else}
   <a
     {...rest}
+    {@attach longPress.watchTarget}
     bind:this={element}
     data-pickable-link
     {href}
     class={[focusRing, className]}
     onpointerdown={(event) => {
       onpointerdown?.(event);
-      longPress.pointerWentDown();
+      longPress.pointerWentDown(event);
       longPress.pressed(event, () => {
-        noteHeld(id);
         selection?.begin(id);
       });
     }}
+    onpointermove={(event) => {
+      onpointermove?.(event);
+      movePress(event);
+    }}
     onpointerup={(event) => {
       onpointerup?.(event);
-      longPress.released();
+      longPress.released(event);
     }}
     onpointercancel={(event) => {
       onpointercancel?.(event);
-      longPress.released();
+      longPress.released(event);
     }}
     onpointerleave={(event) => {
       onpointerleave?.(event);
-      longPress.released();
+      longPress.released(event);
     }}
     ondblclick={opensOnDoubleClick}
     onkeydown={(event) => {

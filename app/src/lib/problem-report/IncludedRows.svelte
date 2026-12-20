@@ -1,16 +1,27 @@
 <script lang="ts">
+  import type { Snippet } from "svelte";
+
   import { Info, ScrollText } from "@lucide/svelte";
 
   import { Button } from "#lib/components/ui/button/index.ts";
   import type { ProblemReportPreview } from "#lib/ipc/bindings.ts";
-  import { GROUP_PLATE } from "#lib/page/plates.ts";
+  import { AndroidPhone } from "#lib/library/android-phone.svelte.ts";
   import { m } from "#lib/paraglide/messages.js";
 
   import IncludedRow from "./IncludedRow.svelte";
+  import { CurrentReportRowsLook, REPORT_LISTS } from "./report-rows-look.ts";
 
-  let { report }: { report: ProblemReportPreview } = $props();
+  let {
+    report,
+    screenshot,
+  }: {
+    report: ProblemReportPreview;
+    screenshot?: Snippet;
+  } = $props();
 
   const logId = $props.id();
+  const rowsLook = new CurrentReportRowsLook();
+  const phone = new AndroidPhone();
   let isLogShown = $state(false);
 
   const version = $derived(
@@ -28,22 +39,34 @@
   );
 </script>
 
-<section
-  aria-label={m.report_included()}
-  class={[
-    "flex flex-col divide-y divide-border overflow-hidden rounded-card border border-border bg-card",
-    GROUP_PLATE,
-  ]}
->
-  <IncludedRow
-    icon={Info}
-    label={m.report_version_and_device()}
-    hint={version}
-  />
-  <div class="flex flex-col">
-    <IncludedRow icon={ScrollText} label={m.report_log()} hint={logHint}>
+<section data-settings-group aria-label={m.report_included()}>
+  <ul class={REPORT_LISTS[rowsLook.current]}>
+    <IncludedRow
+      icon={Info}
+      iconName="info"
+      label={m.report_version_and_device()}
+      hint={version}
+    />
+    <IncludedRow
+      icon={ScrollText}
+      iconName="scroll-text"
+      label={m.report_log()}
+      hint={logHint}
+    >
       {#snippet action()}
-        {#if report.log.length > 0}
+        {#if report.log.length > 0 && phone.isOn}
+          <Button
+            variant="plain"
+            aria-expanded={isLogShown}
+            aria-controls={logId}
+            class="shrink-0"
+            onclick={() => {
+              isLogShown = !isLogShown;
+            }}
+          >
+            {isLogShown ? m.report_log_hide() : m.report_log_show()}
+          </Button>
+        {:else if report.log.length > 0}
           <Button
             look="bar-icon"
             aria-expanded={isLogShown}
@@ -57,15 +80,16 @@
           </Button>
         {/if}
       {/snippet}
+      {#if isLogShown}
+        <pre
+          id={logId}
+          role="region"
+          aria-label={m.report_log()}
+          class="mx-lg mbe-md rounded-card bg-well px-list-row py-md font-mono text-code wrap-anywhere whitespace-pre-wrap select-text">{report.log.join(
+            "\n",
+          )}</pre>
+      {/if}
     </IncludedRow>
-    {#if isLogShown}
-      <pre
-        id={logId}
-        role="region"
-        aria-label={m.report_log()}
-        class="mx-lg mbe-md rounded-card bg-well px-list-row py-md font-mono text-code wrap-anywhere whitespace-pre-wrap select-text">{report.log.join(
-          "\n",
-        )}</pre>
-    {/if}
-  </div>
+    {@render screenshot?.()}
+  </ul>
 </section>

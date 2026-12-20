@@ -1,4 +1,5 @@
 import type { Page } from "@playwright/test";
+import type { ReportTime } from "../../src/lib/ipc/bindings.ts";
 
 import { CommandFailure } from "./fake-backend.ts";
 import {
@@ -13,7 +14,9 @@ import {
   FAKE_SYSTEM,
   IPAD_USER_AGENT,
   IPHONE_USER_AGENT,
+  MEDIUM_MIN_WIDTH,
   onPlatform,
+  settle,
   test,
   testOnlyInItsWebview,
   tokenColour,
@@ -32,7 +35,7 @@ const LOGGED = [
 ];
 
 function included(page: Page) {
-  return page.getByRole("region", { name: "What's included" });
+  return page.getByRole("region", { name: "What’s included" });
 }
 
 function waysOut(page: Page) {
@@ -318,7 +321,7 @@ test.describe("sending it to Omnileaf", () => {
 for (const { code, message } of [
   {
     code: "relayUnreachable",
-    message: "Couldn't reach Omnileaf. Check your connection and try again.",
+    message: "Couldn’t reach Omnileaf. Check your connection and try again.",
   },
   {
     code: "relayRateLimited",
@@ -326,7 +329,7 @@ for (const { code, message } of [
   },
   {
     code: "relayBusy",
-    message: "Omnileaf can't take more reports right now. Try again later.",
+    message: "Omnileaf can’t take more reports right now. Try again later.",
   },
 ] as const) {
   test.describe(`when sending fails with ${code}`, () => {
@@ -410,7 +413,7 @@ test.describe("when the code can't be copied", () => {
     await expect(
       page
         .getByRole("listitem")
-        .filter({ hasText: "Couldn't copy the code. Try again." }),
+        .filter({ hasText: "Couldn’t copy the code. Try again." }),
     ).toBeVisible();
   });
 });
@@ -450,11 +453,27 @@ test.describe("sending it another way", () => {
     expect(await keptCodes(page)).toEqual([FAKE_REPORT_CODE]);
   });
 
+  test("offers Open on GitHub as a link, since it leaves the app for a web page", async ({
+    page,
+  }) => {
+    await openReport(page);
+
+    await expect(
+      waysOut(page).getByRole("link", {
+        name: "Open on GitHub Opens in your browser",
+        exact: true,
+      }),
+    ).toBeVisible();
+    await expect(
+      waysOut(page).getByRole("button", { name: /Open on GitHub/ }),
+    ).toHaveCount(0);
+  });
+
   test("opens the report as a new issue on GitHub", async ({ page }) => {
     await openReport(page);
 
     await waysOut(page)
-      .getByRole("button", { name: /^Open on GitHub/ })
+      .getByRole("link", { name: /^Open on GitHub/ })
       .click();
 
     await expect.poll(() => shared).toEqual(["opened"]);
@@ -486,7 +505,7 @@ test.describe("sending it another way", () => {
 
     await waysOut(page).getByRole("button", { name: "Copy report" }).click();
     await waysOut(page)
-      .getByRole("button", { name: /^Open on GitHub/ })
+      .getByRole("link", { name: /^Open on GitHub/ })
       .click();
 
     await expect.poll(() => shared).toEqual(["copied", "opened"]);
@@ -495,17 +514,17 @@ test.describe("sending it another way", () => {
 });
 
 test.describe("saving it as a file", () => {
-  const saved: number[] = [];
+  const saved: ReportTime[] = [];
   const shown: string[] = [];
 
   test.use({
     backend: {
       ...DEFAULT_BACKEND,
-      saveProblemReport: (today) => {
-        saved.push(today);
+      saveProblemReport: (at) => {
+        saved.push(at);
         return {
           place: { kind: "folder", folder: "~/Downloads" },
-          file: "omnileaf-report-2026-10-16.txt",
+          file: "omnileaf-report-2026-10-16-142507.txt",
         };
       },
       showSavedProblemReport: () => {
@@ -520,15 +539,19 @@ test.describe("saving it as a file", () => {
     shown.length = 0;
   });
 
-  test("saves it for today, says where and shows it in its folder", async ({
+  test("saves it for the moment it is saved, says where and shows it in its folder", async ({
     page,
   }) => {
+    await page.clock.setFixedTime(new Date("2026-10-16T14:25:07Z"));
     await openReport(page);
-    const today = await page.evaluate(() => {
-      const now = new Date();
-      return (
-        Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()) / 86_400_000
-      );
+    const now = await page.evaluate(() => {
+      const at = new Date();
+      return {
+        day:
+          Date.UTC(at.getFullYear(), at.getMonth(), at.getDate()) / 86_400_000,
+        secondOfDay:
+          at.getHours() * 3600 + at.getMinutes() * 60 + at.getSeconds(),
+      };
     });
 
     await waysOut(page).getByRole("button", { name: "Save as a file" }).click();
@@ -537,9 +560,9 @@ test.describe("saving it as a file", () => {
       .getByRole("listitem")
       .filter({ hasText: "Report saved" });
     await expect(notice).toContainText(
-      "In ~/Downloads: omnileaf-report-2026-10-16.txt",
+      "In ~/Downloads: omnileaf-report-2026-10-16-142507.txt",
     );
-    expect(saved).toEqual([today]);
+    expect(saved).toEqual([now]);
     expect(await keptCodes(page)).toEqual([FAKE_REPORT_CODE]);
     await notice.getByRole("button", { name: "Show in folder" }).click();
     await expect.poll(() => shown).toEqual(["shown"]);
@@ -557,7 +580,7 @@ for (const [device, userAgent, place] of [
         ...onPlatform("ios").backend,
         saveProblemReport: () => ({
           place: { kind: "appFiles" },
-          file: "omnileaf-report-2026-10-16.txt",
+          file: "omnileaf-report-2026-10-16-142507.txt",
         }),
       },
     });
@@ -585,6 +608,8 @@ for (const [device, userAgent, place] of [
 }
 
 test.describe("on Android", () => {
+  const shown: string[] = [];
+
   testOnlyInItsWebview("android");
   test.use({
     ...onPlatform("android"),
@@ -592,12 +617,22 @@ test.describe("on Android", () => {
       ...onPlatform("android").backend,
       saveProblemReport: () => ({
         place: { kind: "folder", folder: "Downloads" },
-        file: "omnileaf-report-2026-10-16.txt",
+        file: "omnileaf-report-2026-10-16-142507.txt",
       }),
+      showSavedProblemReport: () => {
+        shown.push("shown");
+        return null;
+      },
     },
   });
 
-  test("saves it to Downloads and says where", async ({ page }) => {
+  test.beforeEach(() => {
+    shown.length = 0;
+  });
+
+  test("saves it to Downloads, says where and shows the folder", async ({
+    page,
+  }) => {
     await openReport(page);
 
     await waysOut(page).getByRole("button", { name: "Save as a file" }).click();
@@ -606,9 +641,102 @@ test.describe("on Android", () => {
       .getByRole("listitem")
       .filter({ hasText: "Report saved" });
     await expect(notice).toContainText(
-      "In Downloads: omnileaf-report-2026-10-16.txt",
+      "In Downloads: omnileaf-report-2026-10-16-142507.txt",
     );
-    await expect(notice.getByRole("button", { name: /^Show/ })).toHaveCount(0);
+    await notice.getByRole("button", { name: "Show the folder" }).click();
+    await expect.poll(() => shown).toEqual(["shown"]);
+  });
+
+  test("puts Show the folder under where it was saved on a phone", async ({
+    page,
+  }) => {
+    test.skip(
+      viewportOf(page).width >= MEDIUM_MIN_WIDTH,
+      "the phone's snackbar",
+    );
+    await openReport(page);
+
+    await waysOut(page).getByRole("button", { name: "Save as a file" }).click();
+
+    const notice = page
+      .getByRole("listitem")
+      .filter({ hasText: "Report saved" });
+    await expect(notice).toBeVisible();
+    await settle(notice);
+    const place = await boxOf(
+      notice.getByText("In Downloads: omnileaf-report-2026-10-16-142507.txt", {
+        exact: true,
+      }),
+    );
+    const action = await boxOf(
+      notice.getByRole("button", { name: "Show the folder" }),
+    );
+    expect(action.y).toBeGreaterThanOrEqual(place.y + place.height);
+  });
+
+  test("sets where it was saved on its own line under Report saved on a phone", async ({
+    page,
+  }) => {
+    test.skip(
+      viewportOf(page).width >= MEDIUM_MIN_WIDTH,
+      "the phone's snackbar",
+    );
+    await openReport(page);
+
+    await waysOut(page).getByRole("button", { name: "Save as a file" }).click();
+
+    const notice = page
+      .getByRole("listitem")
+      .filter({ hasText: "Report saved" });
+    await expect(notice).toBeVisible();
+    await settle(notice);
+    const title = await boxOf(
+      notice.getByText("Report saved", { exact: true }),
+    );
+    const place = await boxOf(
+      notice.getByText("In Downloads: omnileaf-report-2026-10-16-142507.txt", {
+        exact: true,
+      }),
+    );
+    expect(Math.abs(place.y - (title.y + title.height))).toBeLessThanOrEqual(1);
+    expect(Math.abs(place.x - title.x)).toBeLessThanOrEqual(1);
+  });
+});
+
+test.describe("when Android can't show the folder", () => {
+  testOnlyInItsWebview("android");
+  test.use({
+    ...onPlatform("android"),
+    backend: {
+      ...onPlatform("android").backend,
+      saveProblemReport: () => ({
+        place: { kind: "folder", folder: "Downloads" },
+        file: "omnileaf-report-2026-10-16-142507.txt",
+      }),
+      showSavedProblemReport: () => {
+        throw new CommandFailure({
+          code: "fileManagerUnavailable",
+          message: "the file manager could not be opened",
+        });
+      },
+    },
+  });
+
+  test("says the folder couldn't be opened", async ({ page }) => {
+    await openReport(page);
+    await waysOut(page).getByRole("button", { name: "Save as a file" }).click();
+
+    await page
+      .getByRole("listitem")
+      .filter({ hasText: "Report saved" })
+      .getByRole("button", { name: "Show the folder" })
+      .click();
+
+    await expect(
+      page
+        .getByRole("listitem")
+        .filter({ hasText: "Couldn’t open the folder. Try again." }),
+    ).toBeVisible();
   });
 });
 
@@ -649,7 +777,7 @@ test.describe("when the device turns the report down", () => {
     await sendButton(page).click();
 
     await expect(shownAlert(page)).toHaveText(
-      "Couldn't send the report. Try again.",
+      "Couldn’t send the report. Try again.",
     );
   });
 
@@ -659,7 +787,7 @@ test.describe("when the device turns the report down", () => {
     await waysOut(page).getByRole("button", { name: "Save as a file" }).click();
 
     await expect(shownAlert(page)).toHaveText(
-      "Couldn't save the report. Try again.",
+      "Couldn’t save the report. Try again.",
     );
   });
 
@@ -671,7 +799,7 @@ test.describe("when the device turns the report down", () => {
     await waysOut(page).getByRole("button", { name: "Copy report" }).click();
 
     await expect(shownAlert(page)).toHaveText(
-      "Couldn't copy the report. Try again.",
+      "Couldn’t copy the report. Try again.",
     );
     expect(await keptCodes(page)).toEqual([]);
   });
@@ -680,11 +808,11 @@ test.describe("when the device turns the report down", () => {
     await openReport(page);
 
     await waysOut(page)
-      .getByRole("button", { name: /^Open on GitHub/ })
+      .getByRole("link", { name: /^Open on GitHub/ })
       .click();
 
     await expect(shownAlert(page)).toHaveText(
-      "Couldn't open your browser. Try again.",
+      "Couldn’t open your browser. Try again.",
     );
   });
 });
@@ -734,7 +862,7 @@ test.describe("when the report can't be put together", () => {
     await openReport(page);
 
     await expect(page.getByRole("main").getByRole("alert")).toContainText(
-      "Couldn't put the report together.",
+      "Couldn’t put the report together.",
     );
     await expect(
       page.getByRole("main").getByRole("button", { name: "Try again" }),

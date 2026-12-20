@@ -1,12 +1,12 @@
 import type { Locator, Page } from "@playwright/test";
 
-import type { BackSwipe, SwipeEdge } from "../../src/lib/ipc/bindings.ts";
+import type { SwipeEdge } from "../../src/lib/ipc/bindings.ts";
+import { BackSwipes } from "./back-swipe.ts";
 
 import {
   CommandFailure,
   emitFakeEvent,
   type FakeBackend,
-  type FakeChannel,
   fakeProtocolRoute,
 } from "./fake-backend.ts";
 import {
@@ -25,6 +25,7 @@ import {
   viewportOf,
 } from "./fixtures.ts";
 import { NOT_STARTED as UNOPENED, readerBook } from "./reader-book.ts";
+import { fitPhoneToShowRow, showChoices } from "./show-row-fit.ts";
 import { settleBarTitle } from "./series-bar.ts";
 import {
   BOOKS_PER_PAGE,
@@ -33,10 +34,13 @@ import {
   SERIES_ID,
   SERIES_TITLE,
 } from "./series-shelf.ts";
+import { foundByTitle } from "./found-series.ts";
 
 const LIBRARY_CHANGED = "library-changed";
+const LATER_PAGE = 11;
 const READING_SAVED = "reading-saved";
 const JUST_UNDER = 6;
+const TITLE_FRACTION_TOLERANCE = 0.02;
 const SHORT_PHONE_HEIGHT = 600;
 const SWIPED_PAST_HALFWAY = 0.7;
 const SWIPED_PART_WAY = 0.3;
@@ -64,8 +68,11 @@ test.beforeEach(() => {
 
 const LISTED_SERIES = {
   id: SERIES_ID,
+  localNumber: 1,
   title: SERIES_TITLE,
   bookCount: 12,
+  volumeCount: 0,
+  chapterCount: 0,
   unreadCount: 9,
   cover: null,
   language: null,
@@ -75,17 +82,32 @@ const LISTED_SERIES = {
   continuesFrom: null,
 };
 
+const RELATED_SERIES = {
+  id: "0190a3e4-0000-8000-8000-0000000000a1",
+  localNumber: 1,
+  title: "Sample Series 01",
+  cover: null,
+  bookCount: 12,
+  readCount: 0,
+  reason: { kind: "sameWriter" },
+  isAdult: false,
+} as const;
+
 const SHELF_BACKEND: FakeBackend = {
   ...DEFAULT_BACKEND,
   librarySeries: () => ({ series: [LISTED_SERIES], next: null }),
-  librarySearch: () => ({ series: [LISTED_SERIES], next: null }),
+  librarySearch: () => ({ series: foundByTitle([LISTED_SERIES]), next: null }),
   librarySearchCount: () => 1,
   seriesOverview: (id) => shelf.backend().seriesOverview(id),
   seriesBooks: (id, listing, after) =>
     shelf.backend().seriesBooks(id, listing, after),
   markBooks: (books, mark) => shelf.backend().markBooks(books, mark),
+  markBooksUndoable: (books, mark) =>
+    shelf.backend().markBooksUndoable(books, mark),
+  undoLibraryChange: (id) => shelf.backend().undoLibraryChange(id),
   bookmarkPages: (book, pages, isBookmarked) =>
     shelf.backend().bookmarkPages(book, pages, isBookmarked),
+  clearBookmarks: (books) => shelf.backend().clearBookmarks(books),
 };
 
 test.use({ backend: SHELF_BACKEND });
@@ -173,12 +195,6 @@ function selectAllControl(page: Page): Locator {
     : page.getByRole("button", { name: "Select all" });
 }
 
-function showChoices(page: Page): Locator {
-  return page
-    .getByRole("group", { name: "Show" })
-    .or(page.getByRole("radiogroup", { name: "Show" }));
-}
-
 function shown(page: Page, name: string): Locator {
   return showChoices(page).getByRole("radio", { name, exact: true });
 }
@@ -211,48 +227,6 @@ async function edgesMissedWithin(
         .map(([edge]) => edge);
     },
     target / 2 - TOUCH_EDGE_SLACK_PX,
-  );
-}
-
-async function fitPhoneToShowRow(page: Page): Promise<void> {
-  const spare = await showChoices(page).evaluate((group) => {
-    const segments = [...group.querySelectorAll(":scope > [role=radio]")];
-    const track = getComputedStyle(group);
-    const room =
-      group.clientWidth -
-      Number.parseFloat(track.paddingInlineStart) -
-      Number.parseFloat(track.paddingInlineEnd) -
-      (segments.length - 1) * Number.parseFloat(track.columnGap);
-    return segments.reduce((left, segment) => {
-      const alone = segment.cloneNode(true);
-      if (!(alone instanceof HTMLElement)) {
-        throw new Error("a Show segment is not an element");
-      }
-      alone.style.position = "absolute";
-      group.append(alone);
-      const natural = alone.getBoundingClientRect().width;
-      alone.remove();
-      const { marginInlineStart, marginInlineEnd } = getComputedStyle(segment);
-      return (
-        left -
-        natural -
-        Number.parseFloat(marginInlineStart) -
-        Number.parseFloat(marginInlineEnd)
-      );
-    }, room);
-  });
-  const viewport = viewportOf(page);
-  await page.setViewportSize({
-    ...viewport,
-    width: viewport.width - Math.floor(spare),
-  });
-  await page.evaluate(
-    () =>
-      new Promise((refitted) =>
-        requestAnimationFrame(() =>
-          requestAnimationFrame(() => requestAnimationFrame(refitted)),
-        ),
-      ),
   );
 }
 
@@ -394,7 +368,7 @@ test("opens no book with the long press that starts picking", async ({
     isPrimary: true,
   });
 
-  await row.dispatchEvent("click");
+  await row.dispatchEvent("click", { detail: 1 });
 
   await expect(
     page.getByRole("heading", { level: 2, name: "1 selected" }),
@@ -484,7 +458,7 @@ test("says a series isn't in the library once it has gone", async ({
   await expect(
     page.getByRole("heading", {
       level: 1,
-      name: "This series isn't in your library",
+      name: "This series isn’t in your library",
     }),
   ).toBeVisible();
 });
@@ -600,10 +574,7 @@ test("marks the books picked read", async ({ page }) => {
   await selectedBooks(page).getByRole("button", { name: "Mark read" }).click();
 
   await expect(
-    page
-      .getByRole("main")
-      .getByRole("status")
-      .filter({ hasText: "Marked 2 books read" }),
+    page.getByText("Marked 2 books read", { exact: true }),
   ).toBeAttached();
   expect(shelf.marked).toEqual([
     { books: [shelf.books[4]?.id, shelf.books[5]?.id], mark: "read" },
@@ -718,7 +689,7 @@ test("marks every book picked when the library changes while picking", async ({
   await selectedBooks(page).getByRole("button", { name: "Mark read" }).click();
 
   await expect(
-    page.getByRole("status").filter({ hasText: "Marked 105 books read" }),
+    page.getByText("Marked 105 books read", { exact: true }),
   ).toBeAttached();
   expect(shelf.marked.at(-1)?.books).toHaveLength(BOOKS_PER_PAGE + 5);
 });
@@ -801,6 +772,154 @@ test("leaves an already bookmarked book untouched when bookmarking a selection",
   expect(shelf.bookmarked).toEqual([
     { book: shelf.idOf(5), pages: [0], isBookmarked: true },
   ]);
+});
+
+test("bookmarks a picked book hidden by the Show filter", async ({ page }) => {
+  await openSeries(page);
+  await pickBooks(page, 0);
+  await shown(page, "Unread").click();
+  await expectListed(page, 9);
+
+  await selectedBooks(page)
+    .getByRole("button", { name: "Bookmark", exact: true })
+    .click();
+
+  await expect.poll(() => shelf.bookmarkedPagesOf(0)).toEqual([0]);
+});
+
+test("bookmarks only the unbookmarked pick when the Show filter hides it", async ({
+  page,
+}) => {
+  shelf.bookmarkPagesOf(4, [LATER_PAGE]);
+  await openSeries(page);
+  await pickBooks(page, 0, 4);
+  await shown(page, "Unread").click();
+  await expectListed(page, 9);
+  await expectPicked(page, 2);
+
+  const bookmark = selectedBooks(page).getByRole("button", {
+    name: "Bookmark",
+    exact: true,
+  });
+  await expect(bookmark).toBeVisible();
+  await bookmark.click();
+
+  await expect
+    .poll(() => [shelf.bookmarkedPagesOf(0), shelf.bookmarkedPagesOf(4)])
+    .toEqual([[0], [LATER_PAGE]]);
+});
+
+test("removes every picked book's bookmarks when the Show filter hides one", async ({
+  page,
+}) => {
+  shelf.bookmarkPagesOf(0, [LATER_PAGE]);
+  shelf.bookmark(4);
+  await openSeries(page);
+  await pickBooks(page, 0, 4);
+  await shown(page, "Unread").click();
+  await expectListed(page, 9);
+
+  await selectedBooks(page)
+    .getByRole("button", { name: "Remove bookmark" })
+    .click();
+
+  await expect
+    .poll(() => [shelf.bookmarkedPagesOf(0), shelf.bookmarkedPagesOf(4)])
+    .toEqual([[], []]);
+  await expect(
+    page
+      .getByRole("status")
+      .filter({ hasText: "Bookmarks removed from 2 books" }),
+  ).toBeAttached();
+});
+
+test.describe("when part of a filtered selection cannot be bookmarked", () => {
+  let refusesBookmark = false;
+
+  test.use({
+    backend: {
+      ...SHELF_BACKEND,
+      bookmarkPages: (book, pages, isBookmarked) => {
+        if (refusesBookmark && book === shelf.idOf(4)) {
+          throw new CommandFailure({
+            code: "bookmarksNotKept",
+            message: "the bookmark could not be kept",
+          });
+        }
+        return shelf.backend().bookmarkPages(book, pages, isBookmarked);
+      },
+    },
+  });
+
+  test("retries only the failed books when a successful pick stays hidden", async ({
+    page,
+  }) => {
+    refusesBookmark = true;
+    await openSeries(page);
+    await pickBooks(page, 0, 4);
+    await shown(page, "Unread").click();
+    await expectListed(page, 9);
+    const bookmark = selectedBooks(page).getByRole("button", {
+      name: "Bookmark",
+      exact: true,
+    });
+
+    await bookmark.click();
+    const warning = page
+      .getByRole("region", { name: /^Notifications/ })
+      .getByRole("listitem")
+      .filter({ hasText: "Couldn’t keep the bookmark" });
+    await expect(warning).toBeVisible();
+    await expectPicked(page, 2);
+    expect([shelf.bookmarkedPagesOf(0), shelf.bookmarkedPagesOf(4)]).toEqual([
+      [0],
+      [],
+    ]);
+    await warning.getByRole("button", { name: "Dismiss" }).click();
+    await expect(warning).toBeHidden();
+
+    refusesBookmark = false;
+    await bookmark.click();
+
+    await expect
+      .poll(() => shelf.bookmarked)
+      .toEqual([
+        { book: shelf.idOf(0), pages: [0], isBookmarked: true },
+        { book: shelf.idOf(4), pages: [0], isBookmarked: true },
+      ]);
+  });
+});
+
+test("removes every bookmark of the books picked from the selection bar once each has one, with Undo", async ({
+  page,
+}) => {
+  shelf.bookmark(4);
+  shelf.bookmarkPagesOf(5, [LATER_PAGE]);
+  await openSeries(page);
+  await pickBooks(page, 4, 5);
+  const bar = selectedBooks(page);
+  await expect(
+    bar.getByRole("button", { name: "Bookmark", exact: true }),
+  ).toHaveCount(0);
+
+  await bar.getByRole("button", { name: "Remove bookmark" }).click();
+
+  expect(shelf.bookmarksCleared).toEqual([[shelf.idOf(4), shelf.idOf(5)]]);
+  await expect(
+    books(page).nth(5).getByRole("img", { name: "Bookmarked" }),
+  ).toHaveCount(0);
+  await expect(
+    page
+      .getByRole("status")
+      .filter({ hasText: "Bookmarks removed from 2 books" }),
+  ).toBeAttached();
+  await page
+    .getByRole("region", { name: /^Notifications/ })
+    .getByRole("button", { name: "Undo" })
+    .click();
+  await expect
+    .poll(() => [shelf.bookmarkedPagesOf(4), shelf.bookmarkedPagesOf(5)])
+    .toEqual([[0], [LATER_PAGE]]);
 });
 
 test("keeps the books picked when Escape closes quick open", async ({
@@ -1103,10 +1222,7 @@ test.describe("swiping a book in the list", () => {
     expect(shelf.marked).toEqual([{ books: [shelf.idOf(5)], mark: "read" }]);
     await expect(page).toHaveURL(new RegExp(`/series/${SERIES_ID}$`));
     await page.getByRole("button", { name: "Undo" }).click();
-    expect(shelf.marked.at(-1)).toEqual({
-      books: [shelf.idOf(5)],
-      mark: "unread",
-    });
+    await expect.poll(() => shelf.books[5]?.reading).toEqual(NOT_STARTED);
   });
 
   test("marks a read book unread with a full swipe right", async ({ page }) => {
@@ -1192,7 +1308,7 @@ test("starts picking books with a long press on a touch screen", async ({
     pointerType: "touch",
     isPrimary: true,
   });
-  await row.dispatchEvent("click");
+  await row.dispatchEvent("click", { detail: 1 });
 
   await expect(
     page.getByRole("checkbox", { name: `Select ${shelf.titleOf(6)}` }),
@@ -1240,10 +1356,10 @@ test("shows only the books not read, and the books the other way round", async (
   await expectListed(page, 9);
   await expect(books(page).first()).toContainText(shelf.titleOf(3));
 
-  await sortBy(page, "Last first");
+  await sortBy(page, "Newest first");
 
   await expect(books(page).first()).toContainText(shelf.titleOf(11));
-  await expect(sortButton(page)).toHaveAccessibleName("Sort: Last first");
+  await expect(sortButton(page)).toHaveAccessibleName("Sort: Newest first");
 
   await shown(page, "All").click();
 
@@ -1281,7 +1397,7 @@ test.describe("when marking books fails", () => {
         overviewsRead += 1;
         return shelf.backend().seriesOverview(id);
       },
-      markBooks: () => {
+      markBooksUndoable: () => {
         throw new CommandFailure({
           code: "internal",
           message: "something went wrong inside the app",
@@ -1299,7 +1415,9 @@ test.describe("when marking books fails", () => {
     overviewsRead = 0;
   });
 
-  test("reports the failure and reads nothing again", async ({ page }) => {
+  test("says so without offering a problem report, and reads nothing again", async ({
+    page,
+  }) => {
     await openSeries(page);
     const readBefore = overviewsRead;
     await pickBooks(page, 4);
@@ -1309,10 +1427,43 @@ test.describe("when marking books fails", () => {
       .click();
 
     await expect(
-      page.getByRole("main").getByText("Couldn't mark those books. Try again."),
+      page.getByRole("main").getByText("Couldn’t mark those books. Try again."),
     ).toBeVisible();
-    await expect.poll(() => reported).toHaveLength(1);
+    await framesPassed(page);
+    expect(reported).toEqual([]);
     expect(overviewsRead).toBe(readBefore);
+  });
+});
+
+test.describe("when the volumes of chapters can't be counted", () => {
+  let reported: string[] = [];
+
+  test.use({
+    backend: {
+      ...SHELF_BACKEND,
+      seriesChapterVolumes: () => {
+        throw new CommandFailure({
+          code: "internal",
+          message: "the volumes of chapters could not be counted",
+        });
+      },
+      offerInterfaceErrorReport: (error) => {
+        reported.push(error.message);
+        return DEFAULT_BACKEND.offerInterfaceErrorReport(error);
+      },
+    },
+  });
+
+  test.beforeEach(() => {
+    reported = [];
+  });
+
+  test("still shows the series and reports why the counts are missing", async ({
+    page,
+  }) => {
+    await openSeries(page);
+
+    await expect.poll(() => reported).toHaveLength(1);
   });
 });
 
@@ -1338,7 +1489,9 @@ test.describe("when showing a book's folder fails", () => {
       .click();
     await page.getByRole("menuitem", { name: "Show in folder" }).click();
 
-    await expect(page.getByText("Couldn't open the folder.")).toBeVisible();
+    await expect(
+      page.getByText("Couldn’t open the folder. Try again."),
+    ).toBeVisible();
   });
 });
 
@@ -1356,10 +1509,7 @@ test("marks every book picked, though another listing leaves some of them out", 
     .click();
 
   await expect(
-    page
-      .getByRole("main")
-      .getByRole("status")
-      .filter({ hasText: "Marked 2 books unread" }),
+    page.getByText("Marked 2 books unread", { exact: true }),
   ).toBeAttached();
   expect(shelf.marked).toEqual([
     { books: [shelf.books[0]?.id, shelf.books[4]?.id], mark: "unread" },
@@ -1382,8 +1532,8 @@ test("keeps the show choices and the order the same size whichever is chosen", a
   const before = await sizes();
 
   await shown(page, "Unread").click();
-  await sortBy(page, "Last first");
-  await expect(sortButton(page)).toHaveAccessibleName("Sort: Last first");
+  await sortBy(page, "Newest first");
+  await expect(sortButton(page)).toHaveAccessibleName("Sort: Newest first");
 
   expect(await sizes()).toEqual(before);
 });
@@ -1517,7 +1667,29 @@ for (const { platform, statusBar, target, tapped } of [
         document.documentElement.style.setProperty("--text-scale", "2");
       });
 
-      await expect(barTitle(page)).toHaveCSS("opacity", "0");
+      if (platform === "android") {
+        await expect
+          .poll(() =>
+            barTitle(page).evaluate((shown) => {
+              const pageTitle = shown.closest("main")?.querySelector("h1");
+              const header = shown.closest("header");
+              if (pageTitle === null || pageTitle === undefined || !header) {
+                return Number.NaN;
+              }
+              const { top, height } = pageTitle.getBoundingClientRect();
+              const goneUnder = Math.min(
+                Math.max((header.clientHeight - top) / height, 0),
+                1,
+              );
+              return Math.abs(
+                Number(getComputedStyle(shown).opacity) - goneUnder,
+              );
+            }),
+          )
+          .toBeLessThan(TITLE_FRACTION_TOLERANCE);
+      } else {
+        await expect(barTitle(page)).toHaveCSS("opacity", "0");
+      }
     });
 
     test("shows and hides the title at once when motion is reduced", async ({
@@ -1527,6 +1699,56 @@ for (const { platform, statusBar, target, tapped } of [
       await openSeriesAtTop(page);
 
       await expect(barTitle(page)).toHaveCSS("transition-duration", "0s");
+    });
+
+    test.describe("beside a related series", () => {
+      test.use({
+        backend: {
+          ...SHELF_BACKEND,
+          appInfo: onPlatform(platform).backend.appInfo,
+          seriesOverview: async (id) => {
+            const shown = await shelf.backend().seriesOverview(SERIES_ID);
+            return id === RELATED_SERIES.id
+              ? { ...shown, id: RELATED_SERIES.id, title: RELATED_SERIES.title }
+              : {
+                  ...shown,
+                  related: [
+                    {
+                      ...RELATED_SERIES,
+                      reason: { ...RELATED_SERIES.reason },
+                    },
+                  ],
+                };
+          },
+          seriesBooks: (_id, listing, after) =>
+            shelf.backend().seriesBooks(SERIES_ID, listing, after),
+        },
+      });
+
+      test("shows the related series' title in the bar once its page's title scrolls under it", async ({
+        page,
+      }) => {
+        await openSeriesAtTop(page);
+        await page
+          .getByRole("link", { name: new RegExp(RELATED_SERIES.title) })
+          .click();
+        await expect(
+          page.getByRole("heading", { level: 1, name: RELATED_SERIES.title }),
+        ).toBeVisible();
+        const relatedBarTitle = page
+          .getByRole("main")
+          .locator("header")
+          .getByText(RELATED_SERIES.title);
+        await expect(relatedBarTitle).toHaveCSS("opacity", "0");
+
+        const scrolledTo = await page.getByRole("main").evaluate((main) => {
+          main.scrollTo({ top: 600 });
+          return main.scrollTop;
+        });
+
+        expect(scrolledTo).toBe(600);
+        await expect(relatedBarTitle).toHaveCSS("opacity", "1");
+      });
     });
   });
 }
@@ -1646,7 +1868,7 @@ test.describe("on Android", () => {
 });
 
 test.describe("swiping back from the edge on an iPhone", () => {
-  let swipes: FakeChannel<BackSwipe> | undefined;
+  const backSwipes = new BackSwipes();
   const allowedEdges: (SwipeEdge | null)[] = [];
 
   test.use({
@@ -1659,10 +1881,7 @@ test.describe("swiping back from the edge on an iPhone", () => {
         series: SERIES_ID,
         seriesTitle: SERIES_TITLE,
       }),
-      watchBackSwipes: (channel) => {
-        swipes = channel;
-        return null;
-      },
+      watchBackSwipes: backSwipes.watch,
       allowBackSwipe: (edge) => {
         allowedEdges.push(edge);
         return null;
@@ -1671,7 +1890,7 @@ test.describe("swiping back from the edge on an iPhone", () => {
   });
 
   test.beforeEach(() => {
-    swipes = undefined;
+    backSwipes.forget();
     allowedEdges.length = 0;
   });
 
@@ -1685,13 +1904,10 @@ test.describe("swiping back from the edge on an iPhone", () => {
   }
 
   async function swipeBack(): Promise<void> {
-    await expect.poll(() => swipes).toBeDefined();
-    await swipes?.send({ kind: "moved", progress: SWIPED_PAST_HALFWAY });
-    await swipes?.send({
-      kind: "released",
-      progress: SWIPED_PAST_HALFWAY,
-      velocity: 0,
-    });
+    await backSwipes.send(
+      { kind: "moved", progress: SWIPED_PAST_HALFWAY },
+      { kind: "released", progress: SWIPED_PAST_HALFWAY, velocity: 0 },
+    );
   }
 
   test("goes back to the library with a swipe from the left edge", async ({
@@ -1710,13 +1926,12 @@ test.describe("swiping back from the edge on an iPhone", () => {
   }) => {
     test.skip(viewportOf(page).width >= MEDIUM_MIN_WIDTH, "phones only");
     await openFromTheLibrary(page);
-    const seriesSwipes = swipes;
     await books(page)
       .filter({ hasText: shelf.titleOf(5) })
       .getByRole("link")
       .click();
     await expect(page).toHaveURL(new RegExp(`/read/${shelf.idOf(5)}$`));
-    await expect.poll(() => swipes).not.toBe(seriesSwipes);
+    await expect.poll(() => backSwipes.watchers).toBe(1);
     await expect.poll(() => allowedEdges.at(-1)).toBe("left");
 
     await swipeBack();
@@ -1746,9 +1961,8 @@ test.describe("swiping back from the edge on an iPhone", () => {
     await openFromTheLibrary(page);
     const start = await boxOf(page.getByRole("main"));
     await pickBooks(page, 4);
-    await expect.poll(() => swipes).toBeDefined();
 
-    await swipes?.send({ kind: "moved", progress: SWIPED_PAST_HALFWAY });
+    await backSwipes.send({ kind: "moved", progress: SWIPED_PAST_HALFWAY });
     await page.evaluate(
       () =>
         new Promise((resolve) => {
@@ -1791,9 +2005,8 @@ test.describe("swiping back from the edge on an iPhone", () => {
     const start = await boxOf(page.getByRole("main"));
     await pickBooks(page, 4);
     const actions = await boxOf(selectedBooks(page));
-    await expect.poll(() => swipes).toBeDefined();
 
-    await swipes?.send({ kind: "moved", progress: SWIPED_PART_WAY });
+    await backSwipes.send({ kind: "moved", progress: SWIPED_PART_WAY });
 
     expect((await boxOf(page.getByRole("main"))).x).toBe(start.x);
     expect((await boxOf(selectedBooks(page))).y).toBeCloseTo(actions.y, 0);
@@ -1910,7 +2123,7 @@ test.describe("while Screenshot mode is on", () => {
         name: "Continue Book 4 at page 15",
       }),
     ).toBeVisible();
-    await expect(page.getByRole("main")).toContainText("Folder 571");
+    await expect(page.getByRole("main")).toContainText("Folder 02");
     const shown = (await page.getByRole("main").textContent()) ?? "";
     expect(shown).not.toContain(SERIES_TITLE);
     expect(shown).not.toContain(SERIES_FOLDER);

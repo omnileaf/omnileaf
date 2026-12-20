@@ -5,13 +5,24 @@ import type {
   DropMode,
   DropOutcome,
   DropSummary,
+  FolderScan,
 } from "../../src/lib/ipc/bindings.ts";
-import { emitFakeEvent, type FakeBackend } from "./fake-backend.ts";
+import {
+  ErrorReports,
+  expectOnlyTheFailureNotice,
+  refused,
+} from "./failed-actions.ts";
+import {
+  CommandFailure,
+  emitFakeEvent,
+  type FakeBackend,
+} from "./fake-backend.ts";
 import {
   accessibilityViolations,
   DEFAULT_BACKEND,
   expect,
   fakeAppInfo,
+  folderScans,
   test,
 } from "./fixtures.ts";
 import { BOOK_ID, NOT_STARTED, readerBook, servePages } from "./reader-book.ts";
@@ -214,11 +225,11 @@ test.describe("with files the library cannot use dragged over the window", () =>
 
     await expect(page.getByText("Nothing added")).toBeVisible();
     await expect(
-      page.getByText("notes.pdf isn't a comic or book Omnileaf reads."),
+      page.getByText("notes.pdf isn’t a comic or book Omnileaf reads."),
     ).toBeVisible();
     await expect(
       page.getByText(
-        "Volume 6.cbr is a comic type this version can't read yet.",
+        "Volume 6.cbr is a comic type this version can’t read yet.",
       ),
     ).toBeVisible();
     await expect(page.getByText("Read now")).toBeHidden();
@@ -251,10 +262,124 @@ test.describe("with some files the library cannot use dragged over the window", 
   }) => {
     await dragOver(page, PATHS, page.getByText("Read now"));
 
-    await expect(page.getByText("1 file can't be read here")).toBeVisible();
+    await expect(page.getByText("1 file can’t be read here")).toBeVisible();
     await expect(
-      page.getByText("notes.pdf isn't a comic or book Omnileaf reads."),
+      page.getByText("notes.pdf isn’t a comic or book Omnileaf reads."),
     ).toBeVisible();
     await expect(page.getByText("Add to your library")).toBeVisible();
+  });
+});
+
+test.describe("with files the core refuses to use", () => {
+  const reports = new ErrorReports();
+
+  test.use({
+    backend: {
+      ...backendFor(USABLE),
+      dropFiles: refused,
+      offerInterfaceErrorReport: reports.offer,
+    },
+  });
+
+  test.beforeEach(() => {
+    reports.clear();
+  });
+
+  test("says the files couldn't be used, in one notice and no error dialog", async ({
+    page,
+  }) => {
+    await dragOver(page, PATHS, page.getByText("Read now"));
+    const add = page.locator('[data-drop-target="add"]');
+    await expect(add).toBeVisible();
+
+    await dropOn(page, add);
+
+    await expectOnlyTheFailureNotice(
+      page,
+      "Couldn’t use those files. Try again.",
+      reports,
+    );
+  });
+});
+
+test.describe("with the library open while a dropped folder is added", () => {
+  const EMPTY_FOLDER = {
+    name: "Downloads",
+    series: 0,
+    books: 0,
+    unreadableBooks: 0,
+    unsupportedBooks: 0,
+    unreadableFolders: 0,
+  };
+
+  function droppingInto(scanned: FolderScan | "folderUnreadable"): FakeBackend {
+    return {
+      ...backendFor(USABLE),
+      dropFiles: async (paths, mode) => {
+        dropped.push({ paths, mode });
+        await folderScans.add("never", () => Promise.resolve(scanned), "app");
+        if (typeof scanned === "string") {
+          throw new CommandFailure({
+            code: scanned,
+            message: "the folder could not be read",
+          });
+        }
+        return { kind: "added", folders: [scanned] };
+      },
+    };
+  }
+
+  async function dropToAdd(page: Page): Promise<void> {
+    await dragOver(page, PATHS, page.getByText("Read now"));
+    const add = page.locator('[data-drop-target="add"]');
+    await expect(add).toBeVisible();
+    await dropOn(page, add);
+    await expect.poll(() => dropped.length).toBe(1);
+  }
+
+  test.describe("with books in it", () => {
+    test.use({
+      backend: droppingInto({ ...EMPTY_FOLDER, series: 1, books: 12 }),
+    });
+
+    test("says once that the folder was added", async ({ page }) => {
+      await dropToAdd(page);
+
+      await expect(
+        page.getByText("Added 12 books from Downloads"),
+      ).toBeVisible();
+      await expect(page.getByText("Added 12 books from Downloads")).toHaveCount(
+        1,
+      );
+    });
+  });
+
+  test.describe("with no books in it", () => {
+    test.use({ backend: droppingInto(EMPTY_FOLDER) });
+
+    test("says once that it found no books", async ({ page }) => {
+      await dropToAdd(page);
+
+      await expect(
+        page.getByText("Found no books in Downloads."),
+      ).toBeVisible();
+      await expect(page.getByText("Found no books in Downloads.")).toHaveCount(
+        1,
+      );
+    });
+  });
+
+  test.describe("that can't be read", () => {
+    test.use({ backend: droppingInto("folderUnreadable") });
+
+    test("offers no folder picker for it", async ({ page }) => {
+      await dropToAdd(page);
+      await expect.poll(() => folderScans.list()).toEqual([]);
+
+      await expect(page.getByText("Couldn’t read that folder")).toHaveCount(0);
+      await expect(
+        page.getByRole("button", { name: "Choose another folder" }),
+      ).toHaveCount(0);
+    });
   });
 });

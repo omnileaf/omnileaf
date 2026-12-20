@@ -24,9 +24,12 @@
     DropdownMenuTrigger,
   } from "#lib/components/ui/dropdown-menu/index.ts";
   import { Item, ItemTitle } from "#lib/components/ui/item/index.ts";
+  import { ROW_FOCUS_RING } from "#lib/components/ui/item/looks.ts";
   import type { IconName } from "#lib/icons/names.ts";
   import type { Platform } from "#lib/ipc/bindings.ts";
   import { takeBackWithinScreen } from "#lib/navigation/back-within-screen.ts";
+  import { paneArrowKeys } from "#lib/navigation/pane-arrow-keys.ts";
+  import { rovingTabStop } from "#lib/navigation/roving-tab-stop.ts";
   import { EXPANDED_QUERY } from "#lib/page/breakpoints.ts";
   import { showFileLabel } from "#lib/page/show-file.ts";
   import { m } from "#lib/paraglide/messages.js";
@@ -39,6 +42,7 @@
   } from "./reader-bar.ts";
   import { getReaderChrome } from "./reader-chrome.svelte.ts";
   import ReaderIcon from "./ReaderIcon.svelte";
+  import { marksActionRow } from "#lib/notices/toast-room.ts";
 
   interface MoreAction {
     readonly icon: IconName;
@@ -49,23 +53,31 @@
 
   const ITEM_ICON_SIZE = 16;
   const SHEET = {
+    header: "flex flex-col px-sheet-inline pbs-sheet-gap",
     heading: "text-title font-bold",
     list: "flex flex-col px-sm pbs-sm pbe-sheet-bottom",
+    iconSize: undefined,
+    icon: "",
     row: "reader-sheet-action",
     title: "font-medium",
     rule: "my-xs border-border",
     shape: "",
-    wayBack: "",
+    focus: "",
+    isMenu: false,
   } as const;
   const PHONE_SHEET = {
+    header: "flex flex-col px-lg",
     heading:
       "text-native-bar-title/native-bar-title font-native-bar-title tracking-native-bar-title",
-    list: "flex flex-col pbs-sm pbe-sheet-bottom",
+    list: "flex flex-col pbs-sm pbe-native-reader-bar-end",
+    iconSize: 20,
+    icon: "text-muted",
     row: "row",
     title: "",
     rule: "mx-lg my-sm border-native-menu-rule",
     shape: "rounded-native-menu-item",
-    wayBack: "bg-native-row-pressed",
+    focus: `focus-visible:bg-native-row-pressed ${ROW_FOCUS_RING}`,
+    isMenu: true,
   } as const;
 
   let {
@@ -98,6 +110,7 @@
   const sheet = $derived(isOnPhone ? PHONE_SHEET : SHEET);
   const heading = $derived(moreHeading(title, seriesTitle));
   const headingId = $props.id();
+  const itemRole = $derived(sheet.isMenu ? "menuitem" : undefined);
   let isSheetOpen = $state(false);
   let isMenuOpen = $state(false);
   const showFile = $derived(showFileLabel(platform));
@@ -166,7 +179,7 @@
           {...props}
           {@attach closesWhenGone}
           look="icon"
-          aria-label={m.reader_more()}
+          aria-label={m.series_book_more({ title })}
           class={button}
         >
           <ReaderIcon
@@ -231,7 +244,7 @@
     {@attach closesWhenGone}
     type="button"
     look="icon"
-    aria-label={m.reader_more()}
+    aria-label={m.series_book_more({ title })}
     aria-haspopup="dialog"
     aria-expanded={isSheetOpen}
     class={button}
@@ -256,8 +269,8 @@
     }}
   >
     <DrawerContent onDismiss={closeSheet} to="main">
-      <div class="flex flex-col px-sheet-inline pbs-sheet-gap">
-        <DialogTitle class={sheet.heading}>{title}</DialogTitle>
+      <div class={sheet.header}>
+        <DialogTitle id={headingId} class={sheet.heading}>{title}</DialogTitle>
         {#if isOnPhone}
           <p class="text-small text-muted">
             {m.reader_book_at_page({
@@ -268,9 +281,20 @@
           </p>
         {/if}
       </div>
-      <div class={sheet.list}>
+      <div
+        {@attach marksActionRow}
+        {@attach sheet.isMenu && paneArrowKeys}
+        {@attach sheet.isMenu && rovingTabStop}
+        role={sheet.isMenu ? "menu" : undefined}
+        aria-labelledby={sheet.isMenu ? headingId : undefined}
+        class={sheet.list}
+      >
         {#each moreActions as action (action.icon)}
-          <Item look={sheet.row} class={sheet.shape}>
+          <Item
+            look={sheet.row}
+            role={itemRole}
+            class={[sheet.shape, sheet.focus]}
+          >
             {#snippet child({ props })}
               <Button
                 {...props}
@@ -286,6 +310,8 @@
                   fallback={action.fallback}
                   isKit={isOnPhone}
                   size={READER_ICON_SIZE}
+                  kitSize={sheet.iconSize}
+                  class={sheet.icon}
                 />
                 <ItemTitle class={sheet.title}>{action.label}</ItemTitle>
               </Button>
@@ -293,7 +319,11 @@
           </Item>
         {/each}
         <hr class={sheet.rule} />
-        <Item look={sheet.row} class={[sheet.shape, sheet.wayBack]}>
+        <Item
+          look={sheet.row}
+          role={itemRole}
+          class={[sheet.shape, sheet.focus]}
+        >
           {#snippet child({ props })}
             <a {...props} href={resolve("/(app)")}>
               <ReaderIcon
@@ -301,6 +331,8 @@
                 fallback={Library}
                 isKit={isOnPhone}
                 size={READER_ICON_SIZE}
+                kitSize={sheet.iconSize}
+                class={sheet.icon}
               />
               <ItemTitle class={sheet.title}>{m.reader_back_label()}</ItemTitle>
             </a>

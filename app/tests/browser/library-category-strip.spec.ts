@@ -14,6 +14,7 @@ import {
 } from "./fixtures.ts";
 import { pagedSeries, sampleSeries } from "./series-catalog.ts";
 
+const MORE_CATEGORIES = "More categories";
 const LIBRARY = sampleSeries(12);
 const NAMES = [
   "Manga",
@@ -177,7 +178,9 @@ test("draws no tab cut off in any frame after choosing a tab from More", async (
   page,
 }) => {
   await openLibrary(page);
-  await page.getByRole("button", { name: "More" }).click();
+  await page
+    .getByRole("button", { name: MORE_CATEGORIES, exact: true })
+    .click();
   const watch = await watchFrames(page);
 
   await page

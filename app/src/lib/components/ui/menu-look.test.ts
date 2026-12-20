@@ -8,10 +8,12 @@ import type { Platform } from "#lib/ipc/bindings.ts";
 import LibraryMore from "#lib/library/LibraryMore.svelte";
 import { followCorePlatform } from "#lib/page/platform.ts";
 
+import KitMenuHarness from "./KitMenuHarness.svelte";
 import PlatformSurfacesHarness from "./PlatformSurfacesHarness.svelte";
 
 const PHONE = { width: 390, height: 844 };
 const TABLET = { width: 820, height: 1180 };
+const BUTTON_ROOM_PX = 200;
 
 async function openMenuOn(platform: Platform, theme: string): Promise<Element> {
   document.documentElement.dataset.theme = theme;
@@ -36,7 +38,7 @@ function rules(menu: Element): Element[] {
 }
 
 function checkOf(element: Element): Element {
-  const check = element.querySelector("svg");
+  const check = element.querySelector("svg, [data-icon]");
   if (check === null) {
     throw new Error("the radio item drew no check");
   }
@@ -50,6 +52,7 @@ function style(element: Element): CSSStyleDeclaration {
 afterEach(() => {
   delete document.documentElement.dataset.platform;
   delete document.documentElement.dataset.theme;
+  document.body.removeAttribute("style");
   document.body.replaceChildren();
 });
 
@@ -141,6 +144,194 @@ test("draws Android's menu as a 16 rounded card of 48 tall rows rounded 12 at ea
   expect(style(item("Delete")).borderTopLeftRadius).toBe("12px");
   expect(style(item("Delete")).color).toBe("rgb(168, 56, 54)");
   expect(style(item("Mark read")).color).toBe("rgb(44, 53, 46)");
+});
+
+function leadingIconOf(name: string): Element {
+  const icon = item(name).querySelector("svg, [data-icon]");
+  if (icon === null) {
+    throw new Error(`the ${name} item drew no icon`);
+  }
+  return icon;
+}
+
+test("draws an Android phone menu's icons at 20 in the muted ink, 12 before the label", async () => {
+  await page.viewport(PHONE.width, PHONE.height);
+  await openMenuOn("android", "light");
+
+  const icon = leadingIconOf("Mark read").getBoundingClientRect();
+
+  expect(icon.width).toBeCloseTo(20, 0);
+  expect(icon.height).toBeCloseTo(20, 0);
+  expect(style(leadingIconOf("Mark read")).color).toBe("rgb(88, 97, 90)");
+  expect(style(item("Mark read")).columnGap).toBe("12px");
+});
+
+function kitIconOf(name: string): Element {
+  const icon = item(name).querySelector("[data-icon]");
+  if (icon === null) {
+    throw new Error(`the ${name} item drew no kit icon`);
+  }
+  return icon;
+}
+
+test("draws a kit icon leading an Android phone menu item in the muted ink too", async () => {
+  await page.viewport(PHONE.width, PHONE.height);
+  await openMenuOn("android", "light");
+
+  expect(style(kitIconOf("Edit details")).color).toBe("rgb(88, 97, 90)");
+});
+
+test("keeps a kit icon leading an Android tablet's menu item in the label's ink", async () => {
+  await page.viewport(TABLET.width, TABLET.height);
+  await openMenuOn("android", "light");
+
+  expect(style(kitIconOf("Edit details")).color).toBe(
+    style(item("Edit details")).color,
+  );
+});
+
+test("leads a chosen Android phone radio item with its check, 12 from the label as Android's menus space them", async () => {
+  await page.viewport(PHONE.width, PHONE.height);
+  await openMenuOn("android", "light");
+
+  const grid = radio("Grid");
+
+  expect(style(grid).columnGap).toBe("12px");
+  expect(checkOf(grid).getBoundingClientRect().left).toBeLessThan(
+    page.getByText("Grid").element().getBoundingClientRect().left,
+  );
+});
+
+test.each<[Platform, typeof PHONE, number]>([
+  ["android", PHONE, 20],
+  ["ios", PHONE, 16],
+  ["android", TABLET, 16],
+])(
+  "draws a chosen radio item's check on %s at %o %ipx square",
+  async (platform, viewport, size) => {
+    await page.viewport(viewport.width, viewport.height);
+    await openMenuOn(platform, "light");
+
+    const check = checkOf(radio("Grid")).getBoundingClientRect();
+
+    expect([check.width, check.height]).toEqual([size, size]);
+  },
+);
+
+test.each<[Platform, typeof PHONE, number]>([
+  ["android", PHONE, 12],
+  ["ios", PHONE, 8],
+  ["android", TABLET, 8],
+])(
+  "keeps a menu opened at the screen's end on %s at %o %ipx from it",
+  async (platform, viewport, gap) => {
+    await page.viewport(viewport.width, viewport.height);
+    document.documentElement.dataset.theme = "light";
+    followCorePlatform(platform);
+    await render(PlatformSurfacesHarness);
+    const opener = page.getByRole("button", { name: "More" });
+    const openerElement = opener.element();
+    if (!(openerElement instanceof HTMLElement)) {
+      throw new Error("the menu has no opener");
+    }
+    Object.assign(openerElement.style, {
+      position: "fixed",
+      insetBlockStart: "0",
+      insetInlineEnd: "0",
+    });
+
+    await opener.click();
+    const menu = page.getByRole("menu");
+    await expect.element(menu).toBeVisible();
+
+    await expect
+      .poll(
+        () =>
+          document.documentElement.clientWidth -
+          menu.element().getBoundingClientRect().right,
+      )
+      .toBeCloseTo(gap, 0);
+  },
+);
+
+test("sizes a danger item's icon like the rest, in the danger ink, on an Android phone", async () => {
+  await page.viewport(PHONE.width, PHONE.height);
+  await openMenuOn("android", "light");
+
+  const icon = leadingIconOf("Delete").getBoundingClientRect();
+
+  expect([icon.width, icon.height]).toEqual([20, 20]);
+  expect(style(leadingIconOf("Delete")).color).toBe(
+    style(item("Delete")).color,
+  );
+});
+
+function labelStartOf(name: string): number {
+  const label = [...item(name).childNodes]
+    .flatMap((node) =>
+      node instanceof HTMLSpanElement ? [...node.childNodes] : [node],
+    )
+    .find(
+      (node) =>
+        node.nodeType === Node.TEXT_NODE &&
+        (node.textContent ?? "").trim() !== "",
+    );
+  if (label === undefined) {
+    throw new Error(`the ${name} item has no label`);
+  }
+  const words = document.createRange();
+  words.selectNodeContents(label);
+  return words.getBoundingClientRect().left;
+}
+
+test("starts every label of an Android phone menu at the same x, with or without an icon", async () => {
+  await page.viewport(PHONE.width, PHONE.height);
+  await openMenuOn("android", "light");
+
+  const starts = ["Mark read", "Delete", "Rename", "Move to"].map(labelStartOf);
+
+  for (const start of starts) {
+    expect(start).toBeCloseTo(starts[0] ?? 0, 0);
+  }
+});
+
+test("leaves a trailing icon in an Android phone menu item its own size and ink", async () => {
+  await page.viewport(PHONE.width, PHONE.height);
+  await openMenuOn("android", "light");
+
+  const trailing = item("Move to").querySelector("svg, [data-icon]");
+
+  expect(trailing?.getBoundingClientRect().width).toBe(16);
+  expect(trailing && style(trailing).color).toBe(style(item("Move to")).color);
+});
+
+test("draws a long-pressed context menu's icons as its dropdown menu does on an Android phone", async () => {
+  await page.viewport(PHONE.width, PHONE.height);
+  document.documentElement.dataset.theme = "light";
+  followCorePlatform("android");
+  await render(PlatformSurfacesHarness);
+
+  await userEvent.click(page.getByText("Cover"), { button: "right" });
+  await expect.element(page.getByRole("menu")).toBeVisible();
+
+  const icon = leadingIconOf("Open");
+
+  expect(icon.getBoundingClientRect().width).toBe(20);
+  expect(style(icon).color).toBe("rgb(88, 97, 90)");
+  expect(style(item("Open")).columnGap).toBe("12px");
+});
+
+test("keeps an Android tablet's menu icons at 16 in the label's ink", async () => {
+  await page.viewport(TABLET.width, TABLET.height);
+  await openMenuOn("android", "light");
+
+  expect(leadingIconOf("Mark read").getBoundingClientRect().width).toBeCloseTo(
+    16,
+    0,
+  );
+  expect(style(leadingIconOf("Mark read")).color).toBe(
+    style(item("Mark read")).color,
+  );
 });
 
 test("fills Android's chosen item with the tertiary pill and shows only its check", async () => {
@@ -419,3 +610,85 @@ test.each<{ platform: Platform; duration: string; ease: string }>([
     ]);
   },
 );
+
+async function openKitMenuOn(screen: typeof PHONE): Promise<void> {
+  await page.viewport(screen.width, screen.height);
+  document.documentElement.dataset.theme = "light";
+  followCorePlatform("android");
+  await render(KitMenuHarness);
+  await page.getByRole("button", { name: "Tag actions" }).click();
+  await expect.element(page.getByRole("menu")).toBeVisible();
+}
+
+test("sizes a kit icon leading an Android phone menu at the menu's 20 and lines the other labels up with its label", async () => {
+  await openKitMenuOn(PHONE);
+
+  const icon = kitIconOf("Edit tags").getBoundingClientRect();
+
+  expect([icon.width, icon.height]).toEqual([20, 20]);
+  expect(labelStartOf("Rename tags")).toBeCloseTo(labelStartOf("Edit tags"), 0);
+});
+
+test("leaves a kit icon leading an Android tablet menu its own size, the other labels unindented", async () => {
+  await openKitMenuOn(TABLET);
+
+  expect(kitIconOf("Edit tags").getBoundingClientRect().width).not.toBe(20);
+  expect(labelStartOf("Rename tags")).toBeLessThan(labelStartOf("Edit tags"));
+});
+
+function settled(menu: Element): Element {
+  for (const animation of menu.getAnimations()) {
+    animation.finish();
+  }
+  style(menu).getPropertyValue("clip-path");
+  return menu;
+}
+
+function foldedClipOf(menu: Element): string {
+  settled(menu).setAttribute("data-state", "closed");
+  const folding = menu
+    .getAnimations()
+    .find(
+      (animation) =>
+        animation instanceof CSSTransition &&
+        animation.transitionProperty === "clip-path",
+    );
+  const effect = folding?.effect;
+  if (!(effect instanceof KeyframeEffect)) {
+    throw new Error("the menu did not fold its clip away");
+  }
+  return String(effect.getKeyframes().at(-1)?.clipPath);
+}
+
+test("grows an Android phone menu down from its top edge when it opens below its button", async () => {
+  await page.viewport(PHONE.width, PHONE.height);
+
+  const menu = await openMenuOn("android", "light");
+
+  expect(menu.getAttribute("data-side")).toBe("bottom");
+  expect(style(settled(menu)).clipPath).toBe("inset(-16px)");
+  expect(foldedClipOf(menu)).toBe("inset(-16px -16px 100%)");
+});
+
+test("grows an Android phone menu up from its bottom edge when it opens above its button", async () => {
+  await page.viewport(PHONE.width, PHONE.height);
+  document.body.style.paddingBlockStart = `${String(PHONE.height - BUTTON_ROOM_PX)}px`;
+
+  const menu = await openMenuOn("android", "light");
+
+  expect(menu.getAttribute("data-side")).toBe("top");
+  expect(foldedClipOf(menu)).toBe("inset(100% -16px -16px)");
+});
+
+test("keeps an Android tablet menu's plain fade", async () => {
+  await page.viewport(TABLET.width, TABLET.height);
+
+  const menu = await openMenuOn("android", "light");
+
+  expect([
+    style(menu).transitionProperty,
+    style(menu).transitionDuration,
+    style(menu).transitionTimingFunction,
+    style(menu).clipPath,
+  ]).toEqual(["opacity", "0.5s", "cubic-bezier(0.2, 0, 0, 1)", "none"]);
+});

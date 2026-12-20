@@ -35,6 +35,7 @@ const OTHER: &str = "Zine Imprint/Sample Series 04";
 const SHARED_WRITER: &str = "Pat Writer";
 const ANOTHER_SHOWN_WRITER: &str = "Zed Writer";
 const SHARED_TAG: &str = "shared";
+const HIDDEN_TAG_SPELLING: &str = "Shared";
 const RATED_ONLY_TAG: &str = "forbidden";
 const RATED_ONLY_WRITER: &str = "Sam Hidden";
 const HIDING: AdultHiding = AdultHiding {
@@ -77,7 +78,7 @@ impl Library {
                 folder: RATED,
                 age_rating: Some(AgeRating::AdultsOnly18),
                 writers: &[SHARED_WRITER, RATED_ONLY_WRITER],
-                tags: &[SHARED_TAG, RATED_ONLY_TAG],
+                tags: &[HIDDEN_TAG_SPELLING, RATED_ONLY_TAG],
                 language: "fr",
                 is_manga: true,
             },
@@ -500,7 +501,7 @@ async fn offers_only_the_formats_languages_and_tags_of_shown_series_while_hiding
             (
                 vec![SeriesFormat::Comic, SeriesFormat::Manga],
                 names_of(&["en", "fr"]),
-                names_of(&[RATED_ONLY_TAG, SHARED_TAG]),
+                names_of(&[RATED_ONLY_TAG, HIDDEN_TAG_SPELLING]),
             ),
             (
                 vec![SeriesFormat::Comic],
@@ -509,6 +510,11 @@ async fn offers_only_the_formats_languages_and_tags_of_shown_series_while_hiding
             ),
         )
     );
+    assert_eq!(
+        offered.0.tag_aliases,
+        [(SHARED_TAG.to_owned(), HIDDEN_TAG_SPELLING.to_owned())].into()
+    );
+    assert!(offered.1.tag_aliases.is_empty());
 }
 
 fn names_of(names: &[&str]) -> Vec<String> {

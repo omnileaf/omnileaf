@@ -5,6 +5,7 @@
   import ConfirmDialog from "#lib/page/ConfirmDialog.svelte";
   import { lastShown } from "#lib/page/last-shown.svelte.ts";
   import { m } from "#lib/paraglide/messages.js";
+  import { libraryFolderShown } from "#lib/screenshot-mode/stand-ins.ts";
 
   import { folderTitle } from "./folder-title";
   import FolderWell from "./FolderWell.svelte";
@@ -13,17 +14,24 @@
 
   let {
     folder,
+    usesStandIns = false,
     books,
     onConfirm,
     onCancel,
   }: {
     folder: LibraryFolder | undefined;
+    usesStandIns?: boolean;
     books: number | undefined;
     onConfirm: (folder: LibraryFolder) => void;
     onCancel: () => void;
   } = $props();
 
-  const shown = lastShown(() => folder);
+  const kept = lastShown(() => folder);
+  const shown = $derived(
+    kept.current === undefined
+      ? undefined
+      : libraryFolderShown(kept.current, usesStandIns),
+  );
 </script>
 
 <ConfirmDialog
@@ -40,13 +48,13 @@
   }}
   {onCancel}
 >
-  {#if shown.current !== undefined}
+  {#if shown !== undefined}
     <FolderWell
-      title={folderTitle(shown.current)}
+      title={folderTitle(shown)}
       detail={books === undefined
-        ? shown.current.location
+        ? shown.location
         : m.library_remove_folder_detail({
-            location: shown.current.location,
+            location: shown.location,
             books,
           })}
     />

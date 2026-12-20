@@ -58,3 +58,23 @@ test("starts the work only once while it is busy", async () => {
 
   expect(starts.count).toBe(1);
 });
+
+test("shows it is busy and ignores presses while its owner says it works", async () => {
+  const presses = { count: 0 };
+  const screen = await render(Button, {
+    look: "dialog-primary",
+    type: "button",
+    children: label,
+    isBusy: true,
+    onclick: () => {
+      presses.count += 1;
+    },
+  });
+  const button = screen.getByRole("button", { name: "Cancel" });
+
+  button.element().dispatchEvent(new MouseEvent("click", { bubbles: true }));
+
+  await expect.element(button).toHaveAttribute("aria-busy", "true");
+  await expect.element(button).toHaveAttribute("aria-disabled", "true");
+  expect(presses.count).toBe(0);
+});

@@ -124,7 +124,7 @@ test.describe(
 
       await dialog.getByRole("button", { name: "Delete files" }).click();
 
-      await expect(page.getByText("1 file couldn't be deleted")).toBeVisible();
+      await expect(page.getByText("1 file couldn’t be deleted")).toBeVisible();
       await expect(page.getByText("Volume 1.cbz")).toBeVisible();
     });
 

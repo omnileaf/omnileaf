@@ -16,7 +16,7 @@
     type SortAndFilter,
     DIRECTIONS,
     EVERY_BOOK_IN_ORDER,
-    ORDER_LABELS,
+    orderLabels,
     SHOWN_LABELS,
     SHOWN_OPTIONS,
   } from "#lib/series/book-listing.ts";
@@ -59,15 +59,17 @@
         {m.library_reset()}
       </Button>
     </div>
-    <Dialog.Description class="{ROW_SUBTITLE_TYPE} ps-lg pe-lg text-muted">
+    <Dialog.Description
+      class="{ROW_SUBTITLE_TYPE} ps-lg pe-lg pbe-sm text-muted"
+    >
       {m.series_sort_and_filter_lead()}
     </Dialog.Description>
-    <div class={ANDROID_FILTER_SHEET.body}>
+    <div class={ANDROID_FILTER_SHEET.footlessBody}>
       <h3 class={ANDROID_FILTER_HEADING}>{m.library_sort()}</h3>
       <FilterSetting
         label={m.library_sort_order()}
         options={DIRECTIONS}
-        labels={ORDER_LABELS}
+        labels={orderLabels("android")}
         chosen={listing.direction}
         onChoose={(direction: SortDirection) => {
           onChoose({ shown: listing.shown, direction });
@@ -83,7 +85,7 @@
           onChoose({ direction: listing.direction, shown });
         }}
       />
-      <p class="{ROW_SUBTITLE_TYPE} ps-lg pe-xl pbs-sm text-muted">
+      <p class="{ROW_SUBTITLE_TYPE} py-sm ps-lg pe-xl text-muted">
         {m.series_gaps_with_all_only()}
       </p>
     </div>

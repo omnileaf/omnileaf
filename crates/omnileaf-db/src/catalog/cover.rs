@@ -7,14 +7,14 @@ use crate::{
     Error,
     catalog::{
         native_path,
-        root::{RootLocator, stored_locator},
+        root::{RootId, RootLocator, stored_locator},
         stored_id::stored_id,
     },
 };
 
 const FILE_OF_COVER: &str =
     "SELECT library_root.locator_kind, library_root.location, library_root.bookmark,
-        library_root.tree_name, library_root.tree_place, book_file.location
+        library_root.tree_name, library_root.tree_place, book_file.location, book_file.rename_eligible
     FROM book_file JOIN library_root ON library_root.id = book_file.root_id
     WHERE book_file.id = ?1 AND book_file.book_id = ?2 AND book_file.rev = ?3";
 const ROOT_LOCATOR_KIND_COLUMN: usize = 0;
@@ -32,6 +32,14 @@ pub(crate) use join_series_cover;
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct BookFileId(pub(crate) i64);
 
+pub fn book_file_root(connection: &Connection, file: BookFileId) -> Result<Option<RootId>, Error> {
+    let root = connection
+        .prepare_cached("SELECT root_id FROM book_file WHERE id = ?1")?
+        .query_row([file.0], |row| row.get(0))
+        .optional()?;
+    Ok(root.map(RootId))
+}
+
 impl BookFileId {
     /// Stands for a file the catalog doesn't keep, since its rows count from 1.
     pub const UNSTORED: Self = Self(0);
@@ -44,18 +52,34 @@ pub struct Cover {
     pub rev: u32,
 }
 
+pub struct CoverLocation {
+    pub root: RootLocator,
+    pub path: PathBuf,
+    pub verified: bool,
+}
+
 #[tracing::instrument(skip_all, fields(book = %cover.book, file = %cover.file, rev = cover.rev))]
 pub fn cover_file(
     connection: &Connection,
     cover: &Cover,
 ) -> Result<Option<(RootLocator, PathBuf)>, Error> {
+    Ok(cover_location(connection, cover)?
+        .filter(|location| location.verified)
+        .map(|location| (location.root, location.path)))
+}
+
+pub fn cover_location(
+    connection: &Connection,
+    cover: &Cover,
+) -> Result<Option<CoverLocation>, Error> {
     Ok(connection
         .prepare(FILE_OF_COVER)?
         .query_row((cover.file.0, cover.book.as_bytes(), cover.rev), |row| {
-            Ok((
-                stored_locator(row, ROOT_LOCATOR_KIND_COLUMN)?,
-                native_path::stored_native_path(row, FILE_LOCATION_COLUMN)?,
-            ))
+            Ok(CoverLocation {
+                root: stored_locator(row, ROOT_LOCATOR_KIND_COLUMN)?,
+                path: native_path::stored_native_path(row, FILE_LOCATION_COLUMN)?,
+                verified: row.get("rename_eligible")?,
+            })
         })
         .optional()?)
 }

@@ -24,3 +24,9 @@ test("draws a thumbnail as the page it stands for", () => {
 test("draws nothing for a path it doesn't know", () => {
   expect(sampleArt("elsewhere/4")).toBeUndefined();
 });
+
+test("draws the near-white, near-black and saturated red covers of the cover tones", () => {
+  expect(sampleArt("covers/4-6")).toContain("oklch(0.975 0.004 95)");
+  expect(sampleArt("covers/4-7")).toContain("oklch(0.2 0.01 260)");
+  expect(sampleArt("covers/4-8")).toContain("oklch(0.55 0.24 27)");
+});

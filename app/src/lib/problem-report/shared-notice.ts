@@ -3,7 +3,6 @@ import { CircleCheck } from "@lucide/svelte";
 import type { Platform, SavedPlace } from "#lib/ipc/bindings.ts";
 import type { AppleDevice } from "#lib/library/folder-location.ts";
 import type { Notice, NoticeAction } from "#lib/notices/notices.ts";
-import { isPointer } from "#lib/page/platform.ts";
 import { m } from "#lib/paraglide/messages.js";
 
 import type { Shared } from "./report-sharing.svelte";
@@ -13,10 +12,19 @@ const IN_APP_FILES = {
   ipad: m.report_saved_in_files_tablet,
 } satisfies Record<AppleDevice, () => string>;
 
+const SHOWS_THE_FOLDER = {
+  android: true,
+  ios: false,
+  linux: true,
+  macos: true,
+  windows: true,
+} satisfies Record<Platform, boolean>;
+
 export interface NoticeContext {
   readonly code: string;
   readonly platform: Platform;
   readonly appleDevice: AppleDevice;
+  readonly isAndroidPhone: boolean;
   readonly showFolder: NoticeAction;
   readonly copyCode: NoticeAction;
 }
@@ -44,7 +52,12 @@ export function sharedNotice(
         tone: "plain",
         icon: CircleCheck,
         title: m.report_sent(),
-        body: m.report_kept({ code: context.code }),
+        ...(context.isAndroidPhone
+          ? {
+              body: m.report_sent_code({ code: context.code }),
+              detail: m.report_sent_kept(),
+            }
+          : { body: m.report_kept({ code: context.code }) }),
         action: context.copyCode,
       };
     case "github":
@@ -62,7 +75,9 @@ export function sharedNotice(
         icon: CircleCheck,
         title: m.report_saved(),
         body: placeOf(shared.saved.place, shared.saved.file, context),
-        ...(isPointer(context.platform) ? { action: context.showFolder } : {}),
+        ...(SHOWS_THE_FOLDER[context.platform]
+          ? { action: context.showFolder }
+          : {}),
       };
   }
 }

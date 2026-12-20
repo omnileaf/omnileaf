@@ -145,7 +145,7 @@ impl Reader {
             .await
             .unwrap();
         library
-            .add_folder(comics.path().join(FOLDER), |_| {})
+            .add_folder(comics.path().join(FOLDER))
             .await
             .unwrap();
         let cache = ScratchFolder::new(&format!("{name}-cache"));
@@ -191,6 +191,14 @@ impl Reader {
             .await
             .unwrap();
         books.books.iter().map(|book| book.page_count).collect()
+    }
+
+    fn move_folder_away(&self) {
+        fs::rename(
+            self.comics.path().join(FOLDER),
+            self.comics.path().join(format!("{FOLDER}, moved")),
+        )
+        .unwrap();
     }
 
     fn cut_short(&self) {
@@ -293,7 +301,7 @@ fn write_cbz(series: &Path, title: &str, archive: &[u8]) {
 fn extension_of(bytes: &[u8]) -> &'static str {
     if bytes.starts_with(&[0xFF, 0xD8]) {
         ".jpg"
-    } else if bytes.starts_with(&[0xFF, 0x0A]) {
+    } else if bytes.starts_with(&[0xFF, 0x0A]) || bytes.starts_with(b"\x00\x00\x00\x0cJXL ") {
         ".jxl"
     } else {
         ".png"
@@ -438,7 +446,7 @@ async fn shows_the_next_book_by_its_own_cover_and_how_far_it_was_read() {
             .starts_with(&format!("thumb/v1/{}/", ids[1]))
     }));
     assert_eq!(next.reading, BookReading::Read);
-    assert_eq!(next.page_count, None);
+    assert_eq!(next.page_count, Some(books[1].1.len().try_into().unwrap()));
 }
 
 #[tokio::test]
@@ -481,6 +489,7 @@ async fn names_a_books_place_for_the_way_back_without_opening_it() {
             id: book,
             title: opened.title,
             series: opened.series,
+            series_number: opened.series_number,
             series_title: opened.series_title,
             is_in_library: true,
         })
@@ -679,6 +688,92 @@ async fn reads_the_sizes_of_the_pages_far_from_the_start_after_the_book_opens() 
 }
 
 #[tokio::test]
+async fn finishes_and_keeps_solid_cb7_sizes_when_the_book_is_reopened() {
+    const LONG_BOOK: u32 = 12;
+    const DEEP_HEADER: usize = 8;
+    const MISSING_HEADER: usize = 9;
+    const AFTER_MISSING: usize = 10;
+    const JPEG_PREFIX: usize = 2;
+    const APP_MARKER: [u8; 2] = [0xFF, 0xEF];
+    const METADATA_LENGTH: u16 = 48 * 1024;
+
+    let mut pages: Vec<_> = (0..LONG_BOOK)
+        .map(|index| page_jpeg(SEED, index, PageShape::Portrait).unwrap())
+        .collect();
+    let mut metadata = APP_MARKER.to_vec();
+    metadata.extend(METADATA_LENGTH.to_be_bytes());
+    metadata.resize(APP_MARKER.len() + usize::from(METADATA_LENGTH), 0);
+    let mut spread = page_jpeg(SEED, 8, PageShape::Spread).unwrap();
+    spread.splice(JPEG_PREFIX..JPEG_PREFIX, metadata);
+    assert!(omnileaf_imaging::page_size(&spread[..32 * 1024]).is_err());
+    pages[DEEP_HEADER] = spread;
+    pages[MISSING_HEADER].clear();
+    let reader = Reader::with_solid_cb7("solid-cb7-sizes", &pages).await;
+
+    let first = reader.open(NOTHING_UNDECODABLE).await;
+    let response = reader.page(&first, AFTER_MISSING).await;
+    let again = reader.open(NOTHING_UNDECODABLE).await;
+    let after_a_restart = reader
+        .fresh_router()
+        .open_book(&reader.library, first.id, NOTHING_UNDECODABLE)
+        .await
+        .unwrap();
+
+    assert_eq!(first.pages[DEEP_HEADER].size, None);
+    assert_eq!(response, served("image/jpeg", pages[AFTER_MISSING].clone()));
+    assert_eq!(again.pages[DEEP_HEADER].size, Some(SPREAD));
+    assert_eq!(again.pages[MISSING_HEADER].size, None);
+    assert_eq!(again.pages[AFTER_MISSING].size, Some(PORTRAIT));
+    assert_eq!(after_a_restart.pages, again.pages);
+}
+
+#[tokio::test]
+async fn finds_the_size_of_a_deferred_jxl_after_its_full_header_can_be_read() {
+    const FAR_PAGE: usize = 8;
+    const INITIAL_PROBE: usize = 32 * 1024;
+    const JXL_SIGNATURE: &[u8] = b"\x00\x00\x00\x0cJXL \r\n\x87\n";
+    const JXL_TYPE: &[u8] = b"\x00\x00\x00\x14ftypjxl \0\0\0\0jxl ";
+    const CODESTREAM_START: usize = 65_535;
+    const BOX_HEADER: usize = 8;
+    const JXL_SIZE: PageDimensions = PageDimensions {
+        width: 16,
+        height: 24,
+    };
+
+    let mut jxl = [JXL_SIGNATURE, JXL_TYPE].concat();
+    let free = CODESTREAM_START - BOX_HEADER - jxl.len();
+    jxl.extend(u32::try_from(free).unwrap().to_be_bytes());
+    jxl.extend(b"free");
+    jxl.resize(CODESTREAM_START - BOX_HEADER, 0);
+    jxl.extend(
+        u32::try_from(BOX_HEADER + INK_OVER_PAPER_JXL.len())
+            .unwrap()
+            .to_be_bytes(),
+    );
+    jxl.extend(b"jxlc");
+    jxl.extend(INK_OVER_PAPER_JXL);
+    assert!(matches!(
+        page_size(&jxl[..INITIAL_PROBE]),
+        Err(omnileaf_imaging::ImagingError::Truncated)
+    ));
+    assert!(matches!(
+        page_size(&jxl[..INITIAL_PROBE * 2]),
+        Err(omnileaf_imaging::ImagingError::UnreadableHeader)
+    ));
+    let mut pages: Vec<_> = (0..=FAR_PAGE)
+        .map(|index| page_jpeg(SEED, u32::try_from(index).unwrap(), PageShape::Portrait).unwrap())
+        .collect();
+    pages[FAR_PAGE] = jxl;
+    let reader = Reader::with_solid_cb7("solid-cb7-deferred-jxl", &pages).await;
+
+    let first = reader.open(NOTHING_UNDECODABLE).await;
+    let reopened = reader.open(NOTHING_UNDECODABLE).await;
+
+    assert_eq!(first.pages[FAR_PAGE].size, None);
+    assert_eq!(reopened.pages[FAR_PAGE].size, Some(JXL_SIZE));
+}
+
+#[tokio::test]
 async fn leaves_a_page_whose_header_cannot_be_read_without_a_size() {
     let mut pages = portrait_pages(SEED);
     pages[1] = b"\x89PNG\r\n\x1a\n not a header".to_vec();
@@ -708,6 +803,41 @@ async fn refuses_to_open_a_book_the_library_does_not_hold() {
 
     assert!(
         matches!(opened, Err(OpenBookError::BookNotFound { id }) if id == book),
+        "{opened:?}"
+    );
+}
+
+#[tokio::test]
+async fn refuses_to_open_a_book_whose_folder_is_missing_as_not_connected() {
+    let reader = Reader::with_book("missing-folder").await;
+    let book = reader.book().await;
+    reader.move_folder_away();
+    reader.library.rescan_folders().await.unwrap();
+
+    let opened = reader
+        .router
+        .open_book(&reader.library, book, NOTHING_UNDECODABLE)
+        .await;
+
+    assert!(
+        matches!(opened, Err(OpenBookError::NotConnected { id }) if id == book),
+        "{opened:?}"
+    );
+}
+
+#[tokio::test]
+async fn refuses_to_open_a_book_whose_folder_went_away_since_the_last_check_as_not_connected() {
+    let reader = Reader::with_book("folder-gone-since").await;
+    let book = reader.book().await;
+    reader.move_folder_away();
+
+    let opened = reader
+        .router
+        .open_book(&reader.library, book, NOTHING_UNDECODABLE)
+        .await;
+
+    assert!(
+        matches!(opened, Err(OpenBookError::NotConnected { id }) if id == book),
         "{opened:?}"
     );
 }

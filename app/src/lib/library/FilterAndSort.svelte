@@ -3,6 +3,7 @@
   import { Dialog } from "bits-ui";
   import { MediaQuery } from "svelte/reactivity";
 
+  import { Badge } from "#lib/components/ui/badge/index.ts";
   import { Button } from "#lib/components/ui/button/index.ts";
   import { DialogTitle } from "#lib/components/ui/dialog/index.ts";
   import { SheetBar } from "#lib/components/ui/drawer/index.ts";
@@ -18,12 +19,19 @@
   import { TABLET_QUERY, WindowWidth } from "#lib/page/breakpoints.ts";
   import { currentPlatform, phoneOf } from "#lib/page/platform.ts";
   import { m } from "#lib/paraglide/messages.js";
+  import { marksActionRow } from "#lib/notices/toast-room.ts";
+  import type { NameOf } from "#lib/screenshot-mode/stand-ins.ts";
   import { getLocale } from "#lib/paraglide/runtime.js";
 
   import { ANDROID_FILTER_SHEET } from "./filter-sheet-look";
   import FilterChoices from "./FilterChoices.svelte";
   import { GROUPED_GROUP_LOOK } from "./group-look";
-  import { filtersOn, NEW_LIBRARY_LISTING } from "./library-listing";
+  import {
+    ADULT_LISTED,
+    type AdultSeen,
+    filtersOn,
+    NEW_LIBRARY_LISTING,
+  } from "./library-listing";
   import OptionsPopover from "./OptionsPopover.svelte";
   import { type SheetScrollRules, scrollRulesOf } from "./sheet-scroll-rules";
   import { viewPanelLook } from "./view-panel";
@@ -34,6 +42,8 @@
   let {
     listing,
     choices,
+    adultSeen = ADULT_LISTED,
+    tagName,
     matching,
     docks,
     panelId,
@@ -46,6 +56,8 @@
   }: {
     listing: LibraryListing;
     choices: LibraryFilterChoices;
+    adultSeen?: AdultSeen;
+    tagName: NameOf;
     matching: number | undefined;
     docks: boolean;
     panelId: string;
@@ -76,7 +88,9 @@
   );
   let scrollRules = $state<SheetScrollRules>({ above: false, below: false });
   const bar = commandBarLook(platform);
-  const filtersCount = $derived(filtersOn(listing.filter));
+  const filtersCount = $derived(
+    filtersOn(listing.filter, choices.tagAliases, adultSeen),
+  );
   const numbers = $derived(new Intl.NumberFormat(getLocale()));
   const buttonLabel = $derived(
     filtersCount === 0
@@ -161,7 +175,18 @@
             : undefined}
       >
         {#if isAndroidPhone}
-          <Icon name="list-filter" />
+          <span class="relative flex">
+            <Icon name="list-filter" />
+            {#if filtersCount > 0}
+              <Badge
+                look="android-count"
+                aria-hidden="true"
+                class="absolute inset-s-1/2 -inset-bs-2xs"
+              >
+                {numbers.format(filtersCount)}
+              </Badge>
+            {/if}
+          </span>
         {:else}
           <ListFilter
             size={ICON_SIZE}
@@ -174,7 +199,7 @@
             {m.library_filter()}
           </span>
         {/if}
-        {#if filtersCount > 0 && !isMac}
+        {#if filtersCount > 0 && !isMac && !isAndroidPhone}
           <span
             aria-hidden="true"
             class={[
@@ -210,7 +235,13 @@
         {m.library_reset()}
       </Button>
     {/snippet}
-    <FilterChoices {listing} {choices} {onChoose} groups={panel.groups} />
+    <FilterChoices
+      {listing}
+      {choices}
+      {tagName}
+      {onChoose}
+      groups={panel.groups}
+    />
     <p role="status" class="sr-only">
       {#if matching !== undefined}
         {m.library_series_match({ count: matching })}
@@ -222,7 +253,11 @@
     <ModalContent
       wideLook="sheet"
       wideClass="inline-filter-panel"
-      phoneClass={isIos ? "" : "inset-bs-sheet-top block-auto"}
+      phoneClass={isIos
+        ? ""
+        : isAndroidPhone
+          ? "inset-bs-large-sheet-top block-auto"
+          : "inset-bs-sheet-top block-auto"}
       phoneHeight={isIos ? "large" : "fit"}
       phoneGround={isIos ? "grouped" : "plain"}
       onDismiss={close}
@@ -268,10 +303,11 @@
           <div
             class="flex flex-1 flex-col gap-filter-panel-gap overflow-y-auto px-filter-panel-inline pbs-xs pbe-md min-block-none"
           >
-            <FilterChoices {listing} {choices} {onChoose} />
+            <FilterChoices {listing} {choices} {tagName} {onChoose} />
           </div>
           <div
             class="flex items-center border-bs border-border px-filter-panel-inline pbs-md pbe-lg"
+            {@attach marksActionRow}
           >
             <p role="status" class="flex-1 text-detail text-muted">
               {#if matching !== undefined}
@@ -284,7 +320,7 @@
             <div
               class={[
                 ANDROID_FILTER_SHEET.header,
-                scrollRules.above && ANDROID_FILTER_SHEET.rule,
+                scrollRules.above && ANDROID_FILTER_SHEET.headRule,
               ]}
             >
               <DialogTitle id={titleId} class={ANDROID_FILTER_SHEET.title}>
@@ -331,6 +367,7 @@
             <FilterChoices
               {listing}
               {choices}
+              {tagName}
               {onChoose}
               groups={isIos ? GROUPED_GROUP_LOOK : undefined}
             />
@@ -344,6 +381,7 @@
               : isIos
                 ? "px-lg pbs-sm pbe-sheet-bottom"
                 : "border-bs border-border px-sheet-inline pbs-md pbe-sheet-bottom"}
+            {@attach marksActionRow}
           >
             <p role="status" class="sr-only">
               {#if matching !== undefined}

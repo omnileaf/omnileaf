@@ -10,14 +10,19 @@ use crate::{
     Error,
     store::{
         Changed,
-        key::{BookmarkKey, Key, LabelKey, LatestKey, MaximumKey, RemovalKey, SeriesEditKey},
+        key::{
+            BookmarkKey, Key, LabelKey, LatestKey, MaximumKey, READ_INHERITED, RemovalKey,
+            SeriesEditKey,
+        },
         local::current_profile,
+        read_inheritance, register,
         series_edit::{EditedPerson, SeriesEdits, decode_people, decode_tags},
     },
     title_key::TitleCollation,
 };
 
-const REGISTERS_SHOWN_IN_PROFILE: &str = "SELECT entity, id, field, value FROM sync_register
+const REGISTERS_SHOWN_IN_PROFILE: &str =
+    "SELECT entity, id, field, value, profile FROM sync_register
     WHERE profile IN (?1, ?2)";
 const PROJECT_BOOK_STATE: &str =
     "INSERT INTO book_state (book_id, position_page, furthest_page, is_read)
@@ -267,6 +272,33 @@ pub(crate) fn set_category_membership(
         (PROJECT_SERIES_CATEGORY, REMOVE_SERIES_CATEGORY),
         (series.as_bytes(), category.as_bytes()),
     )
+}
+
+#[cfg(test)]
+pub(crate) fn set_category_kept(
+    connection: &Connection,
+    category: CategoryId,
+    is_kept: bool,
+) -> Result<(), Error> {
+    if is_kept {
+        connection.execute(PROJECT_CATEGORY, (category.as_bytes(), "Shelf", 0))?;
+    } else {
+        connection.execute(REMOVE_CATEGORY, [category.as_bytes()])?;
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+pub(crate) fn set_tag_kept(
+    connection: &Connection,
+    tag: TagId,
+    name: Option<&str>,
+) -> Result<(), Error> {
+    match name {
+        Some(name) => connection.execute(PROJECT_TAG, (tag.as_bytes(), name, norm(name)))?,
+        None => connection.execute(REMOVE_TAG, [tag.as_bytes()])?,
+    };
+    Ok(())
 }
 
 fn named_row(
@@ -656,19 +688,35 @@ pub(crate) fn project(connection: &Connection, key: Key, value: &Value) -> Resul
 
 #[tracing::instrument(skip_all)]
 pub(crate) fn rebuild(connection: &Connection) -> Result<Changed, Error> {
+    let mut projected = BTreeSet::new();
+    rebuild_noting(connection, |key| {
+        projected.insert(key);
+    })?;
+    Ok(Changed::Registers {
+        keys: projected,
+        recounted: true,
+    })
+}
+
+/// Rebuilds every projection without keeping a key, for a restore that announces the whole library as replaced.
+pub(crate) fn rebuild_replacing(connection: &Connection) -> Result<(), Error> {
+    rebuild_noting(connection, |_| {})
+}
+
+fn rebuild_noting(connection: &Connection, mut noted: impl FnMut(Key)) -> Result<(), Error> {
     connection.execute("DELETE FROM book_state", [])?;
     connection.execute("DELETE FROM book_bookmark", [])?;
     connection.execute("DELETE FROM book_removed", [])?;
     for clear in CLEAR_LABELS.into_iter().chain(CLEAR_SERIES_EDITS) {
         connection.execute(clear, [])?;
     }
-    let mut projected = BTreeSet::new();
+    let mut registers = 0_usize;
     let mut rows: BTreeMap<BookId, BookStateRow> = BTreeMap::new();
     let mut bookmarks: BTreeMap<BookmarkId, BookmarkRow> = BTreeMap::new();
     let mut labels = LabelRows::default();
     let mut edited = BTreeSet::new();
     let mut removed = BTreeSet::new();
-    for (key, projection) in shown_projections(connection)? {
+    for_each_shown(connection, |key, projection| {
         match (projection.book(), key) {
             (Some(book), _) => projection.fill(rows.entry(book).or_default()),
             (None, Key::Bookmark(bookmark)) => {
@@ -693,8 +741,9 @@ pub(crate) fn rebuild(connection: &Connection) -> Result<Changed, Error> {
             }
             (None, _) => {}
         }
-        projected.insert(key);
-    }
+        registers += 1;
+        noted(key);
+    })?;
     for series in edited {
         project_series_edit(connection, series)?;
     }
@@ -718,36 +767,71 @@ pub(crate) fn rebuild(connection: &Connection) -> Result<Changed, Error> {
             row.is_read,
         ))?;
     }
-    tracing::info!(
-        registers = projected.len(),
-        "rebuilt the projections from the registers"
-    );
-    Ok(Changed::Registers {
-        keys: projected,
-        recounted: true,
-    })
+    tracing::info!(registers, "rebuilt the projections from the registers");
+    Ok(())
 }
 
 pub(crate) fn shown_keys(connection: &Connection) -> Result<BTreeSet<Key>, Error> {
-    Ok(shown_projections(connection)?
-        .into_iter()
-        .map(|(key, _)| key)
-        .collect())
+    let mut keys = BTreeSet::new();
+    for_each_shown(connection, |key, _| {
+        keys.insert(key);
+    })?;
+    Ok(keys)
 }
 
-fn shown_projections(connection: &Connection) -> Result<Vec<(Key, Projection)>, Error> {
+/// Visits every register the current profile shows with its projection, read marks last, without holding the registers at once.
+fn for_each_shown(
+    connection: &Connection,
+    mut visit: impl FnMut(Key, Projection),
+) -> Result<(), Error> {
     let profile = current_profile(connection)?;
     let mut statement = connection.prepare(REGISTERS_SHOWN_IN_PROFILE)?;
     let mut registers = statement.query([profile.as_bytes(), ProfileId::shared().as_bytes()])?;
-    let mut shown = Vec::new();
+    let mut shared_reads = Vec::new();
+    let mut personal_reads = Vec::new();
+    let mut inheritance = BTreeSet::new();
     while let Some(register) = registers.next()? {
         let entity: String = register.get(0)?;
         let id: Vec<u8> = register.get(1)?;
         let field: String = register.get(2)?;
         let value: Vec<u8> = register.get(3)?;
-        shown.extend(projectable(&entity, &id, &field, &value));
+        if entity == "book" && field == READ_INHERITED {
+            let held_in: ProfileId = stored_id(register, "profile")?;
+            if held_in == profile
+                && let Ok(book) = BookId::try_from(id.as_slice())
+            {
+                inheritance.insert(book);
+            }
+            continue;
+        }
+        let Some((key, projection)) = projectable(&entity, &id, &field, &value) else {
+            continue;
+        };
+        if let Key::Latest(LatestKey::BookRead(book)) = key {
+            let held_in: ProfileId = stored_id(register, "profile")?;
+            if held_in == ProfileId::shared() {
+                shared_reads.push((key, projection));
+            } else {
+                personal_reads.push((book, projection));
+            }
+        } else {
+            visit(key, projection);
+        }
     }
-    Ok(shown)
+    for (key, projection) in shared_reads {
+        visit(key, projection);
+    }
+    for (book, projection) in personal_reads {
+        let key = LatestKey::BookRead(book);
+        if inheritance.contains(&book) {
+            let read = register::read(connection, &key.address(profile))?;
+            if read_inheritance::matches(connection, profile, book, read.as_ref())? {
+                continue;
+            }
+        }
+        visit(key.into(), projection);
+    }
+    Ok(())
 }
 
 fn projectable(entity: &str, id: &[u8], field: &str, cbor: &[u8]) -> Option<(Key, Projection)> {

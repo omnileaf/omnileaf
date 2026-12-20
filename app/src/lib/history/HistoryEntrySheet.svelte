@@ -14,6 +14,7 @@
 
   import type { HistoryEntryActions } from "./history-entry-actions.ts";
   import { whereLeft } from "./history-line.ts";
+  import { marksActionRow } from "#lib/notices/toast-room.ts";
 
   const ICON_SIZE = 18;
   const ACTION =
@@ -42,7 +43,10 @@
   type="button"
   aria-haspopup="dialog"
   aria-expanded={isOpen}
-  aria-label={m.history_more({ book: entry.bookTitle })}
+  aria-label={m.history_more({
+    series: entry.seriesTitle,
+    book: entry.bookTitle,
+  })}
   onclick={() => {
     isOpen = true;
   }}
@@ -82,7 +86,10 @@
         </p>
       </div>
     </div>
-    <div class="flex flex-col px-sm pbs-sm pbe-sheet-bottom">
+    <div
+      {@attach marksActionRow}
+      class="flex flex-col px-sm pbs-sm pbe-sheet-bottom"
+    >
       <button
         type="button"
         class={ACTION}

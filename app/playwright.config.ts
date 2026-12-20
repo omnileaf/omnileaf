@@ -4,6 +4,7 @@ import type { Platform } from "./src/lib/ipc/bindings.ts";
 
 import { TEST_BROWSER_CONTEXT } from "./tests/browser-context.ts";
 import { previewPortFromEnvironment } from "./tests/preview-port.ts";
+import { screensFromEnvironment } from "./tests/screens.ts";
 import { shardFromEnvironment } from "./tests/shard.ts";
 import {
   SCREEN_SWEEP_TAG,
@@ -13,7 +14,7 @@ import {
 const PREVIEW_PORT = previewPortFromEnvironment(
   process.env.OMNILEAF_PREVIEW_PORT,
 );
-const PREVIEW_URL = `http://localhost:${String(PREVIEW_PORT)}`;
+export const PREVIEW_URL = `http://localhost:${String(PREVIEW_PORT)}`;
 const BUILD_AND_SERVE_MS = 180_000;
 const SERVE = `pnpm preview --port ${String(PREVIEW_PORT)} --strictPort`;
 const isAppBuilt = process.env.OMNILEAF_APP_BUILT === "on";
@@ -46,6 +47,7 @@ const SCREEN_SWEEPS = new RegExp(`${SCREEN_SWEEP_TAG}\\b`);
 
 const shard = shardFromEnvironment(process.env.PLAYWRIGHT_SHARD);
 const group = testGroupFromEnvironment(process.env.PLAYWRIGHT_GROUP);
+const pickedScreens = screensFromEnvironment(process.env.PLAYWRIGHT_SCREENS);
 
 /** Playwright gives each shard a contiguous run of tests in project order, and WebKit takes about twice as long as Chromium, so each shard pairs a Chromium project with a WebKit one. */
 const PROJECT_ORDER = [
@@ -60,7 +62,9 @@ const PROJECT_ORDER = [
   keyof typeof SCREENS,
 ])[];
 
-const screenProjects = PROJECT_ORDER.map(([browserName, screen]) => ({
+const screenProjects = PROJECT_ORDER.filter(
+  ([, screen]) => pickedScreens?.includes(screen) ?? true,
+).map(([browserName, screen]) => ({
   name: `${browserName}-${screen}`,
   testIgnore: screen === "desktop" ? [] : [DESKTOP_ONLY_SPECS],
   ...(group === "screens" ? { grep: SCREEN_SWEEPS } : {}),
@@ -68,20 +72,32 @@ const screenProjects = PROJECT_ORDER.map(([browserName, screen]) => ({
   use: { browserName, ...SCREENS[screen] },
 })) satisfies Project[];
 
-interface PlatformOption {
+export interface PlatformOption {
   readonly platform: Platform | undefined;
 }
 
-const nativeProjects = (
+export const NATIVE_PHONE_PROJECTS = (
   [
     ["ios", "webkit"],
     ["android", "chromium"],
   ] as const
 ).map(([platform, browserName]) => ({
   name: `${platform}-phone`,
-  grep: NATIVE_SPECS,
   use: { browserName, ...SCREENS.phone, platform },
 })) satisfies Project<PlatformOption>[];
+
+const nativeProjects = NATIVE_PHONE_PROJECTS.map((project) => ({
+  ...project,
+  grep: NATIVE_SPECS,
+})) satisfies Project<PlatformOption>[];
+
+export const PREVIEW_SERVER = {
+  command: isAppBuilt ? SERVE : `pnpm build && ${SERVE}`,
+  env: { VITE_SAMPLE_LIBRARY: "on", VITE_KIT_PAGE: "on" },
+  url: PREVIEW_URL,
+  reuseExistingServer: false,
+  timeout: BUILD_AND_SERVE_MS,
+};
 
 /** Times the interface on its own, one spec at a time once every other spec has finished, so no other load can push a timing over its budget. */
 const speedProject: Project = {
@@ -112,11 +128,5 @@ export default defineConfig<PlatformOption>({
   },
   projects,
   shard,
-  webServer: {
-    command: isAppBuilt ? SERVE : `pnpm build && ${SERVE}`,
-    env: { VITE_SAMPLE_LIBRARY: "on", VITE_KIT_PAGE: "on" },
-    url: PREVIEW_URL,
-    reuseExistingServer: false,
-    timeout: BUILD_AND_SERVE_MS,
-  },
+  webServer: PREVIEW_SERVER,
 });

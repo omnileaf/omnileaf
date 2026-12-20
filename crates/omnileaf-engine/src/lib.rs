@@ -1,15 +1,18 @@
 mod adult_content;
+mod android_imports;
 mod app_info;
 mod app_language;
 mod background_lane;
 mod book_details;
 mod book_numbering;
 mod book_numbers;
+mod book_reader;
 mod bookmark_access;
 mod books_removal;
-#[cfg(test)]
-mod captured_log;
+mod byte_budget;
+mod chapter_volumes;
 mod clock;
+mod content_digests;
 mod cover_path;
 mod cover_thumbnails;
 mod crash_report;
@@ -20,7 +23,9 @@ mod error_chain;
 mod external_storage;
 mod file_disposal;
 mod file_in_storage;
+mod file_stamp;
 mod file_type;
+mod folder_scans;
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 mod folder_watch;
 mod found_library;
@@ -30,6 +35,7 @@ mod home_move;
 mod ipc_brand;
 mod lane;
 mod library;
+mod library_backup;
 mod library_book;
 mod library_category;
 mod library_changes;
@@ -43,6 +49,7 @@ mod library_removal;
 mod library_search;
 mod library_series;
 mod library_tabs;
+mod library_undo;
 mod library_view;
 mod library_writer;
 mod linux_share;
@@ -55,6 +62,7 @@ mod network_share;
 mod open_books;
 mod opened_book;
 mod opened_file;
+mod overlapped_reads;
 mod page_lane;
 mod page_path;
 mod page_sizes;
@@ -66,27 +74,38 @@ mod project_link;
 mod reading_pace;
 mod reading_progress;
 mod reading_session;
+mod ready_book;
 mod recent_log;
+mod release_notes;
 mod report_code;
 mod rescan;
 mod rescan_conditions;
 mod rescan_plan;
+mod rescan_replacement;
 mod rescan_schedule;
+mod rescan_staging;
 mod resource;
 mod resource_router;
+mod saturating_u32;
 mod saved_report;
 mod scan;
+mod scan_target;
 mod series_details;
 mod series_naming;
+mod series_numbering;
 mod series_overview;
 mod series_volume;
+mod settling;
 mod side_borders;
 mod skipped_types;
+mod stand_ins;
 mod storage_use;
 mod unread_books;
+mod unreadable_book;
 mod utc_offset;
 mod value_source;
 mod version_details;
+mod weighted_semaphore;
 mod windows_share;
 
 pub use adult_content::{AdultContent, AdultTreatment};
@@ -95,6 +114,7 @@ pub use app_language::AppLanguage;
 pub use book_numbers::{BookKind, BookNumber, BookSection, NumberRange};
 pub use bookmark_access::ResolvedBookmark;
 pub use books_removal::BooksRemoval;
+pub use chapter_volumes::ChapterVolume;
 pub use clock::SystemClock;
 pub use cover_path::{CoverPath, MalformedCoverPath};
 pub use crash_report::{
@@ -109,6 +129,10 @@ pub use error_chain::describe_error;
 pub use external_storage::{storage_by_device, storage_in_mountinfo, storage_of_windows_path};
 pub use file_disposal::{Disposal, DisposalFailure, FileDisposal, FileFate, NoDisposal};
 pub use file_type::FileType;
+pub use folder_scans::{
+    FolderBeingAdded, FolderScanState, FolderScans, ImportStep, ResultKept, ScanCount, ScanEnded,
+    ScanFailure, ScanId, ScanStep, ScanTask, StartedBy,
+};
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 pub use folder_watch::{AppFiles, FolderWatch, FolderWatchSwitch};
 pub use found_library::{FoundLibrary, found_library_in};
@@ -120,22 +144,36 @@ pub use home_folder_setting::{
     HomeArrival, HomeAtLaunch, HomeChoice, HomeFolderError, HomeFolderSetting,
 };
 pub use lane::LaneStopped;
-pub use library::{Library, LibraryError, LibraryFolders, OpenTree, ShownInTree};
-pub use library_book::{
-    BookCursor, BookId, BookReading, BooksShown, ReadMark, SeriesBook, SeriesBookListing,
-    SeriesBookPage,
+pub use library::{
+    AndroidImport, Library, LibraryError, LibraryFolders, NameLimit, OpenTree, SeriesShown,
+    ShownInTree, ShownOnDisk,
 };
-pub use library_category::{CategoryId, LibraryCategory};
-pub use library_changes::{LIBRARY_CHANGES_GATHERED_FOR, LibraryChanged, LibraryChanges};
+pub use library_backup::{
+    BackupFolder, BackupFolderKind, BackupHeader, BackupHolds, BackupMaking, BackupPassword,
+    BackupRefusal, BackupSaveFailure, BackupSnapshot, BackupTurn, ExportedBackup, HistoryLeftOut,
+    LibraryBackup, LibraryBackupPreview, RestorePreview, RestoreRefused, Restored,
+    read_backup_snapshot, read_home_tree, restores_begun, take_backup_turn,
+    take_backup_turn_blocking, try_take_backup_turn,
+};
+pub use library_book::{
+    BookCursor, BookFileState, BookId, BookReading, BooksShown, ClearedBookmarks, ReadMark,
+    SeriesBook, SeriesBookListing, SeriesBookPage,
+};
+pub use library_category::{CategoryId, CategoryRename, LibraryCategory, UndoableCategoryRename};
+pub use library_changes::{
+    LIBRARY_CHANGES_GATHERED_FOR, LibraryChanged, LibraryChanges, changes_folder_count_visibility,
+};
 pub use library_chapter_search::{ChapterCursor, ChapterHit, ChapterHitPage, ChapterTitleSource};
 pub use library_folder::{
-    FolderCursor, FolderId, FolderKind, FolderPage, LibraryFolder, home_location,
+    FolderCursor, FolderId, FolderKind, FolderPage, FolderShown, LibraryFolder, home_location,
     home_tree_location,
 };
 pub use library_folder_group::{
     FolderGroupCursor, FolderGroupId, FolderGroupPage, LibraryFolderGroup,
 };
-pub use library_labels::{CategoryHeld, LabelChanges, LibraryTag, SeriesLabels, TagHeld};
+pub use library_labels::{
+    CategoryHeld, LabelChanges, LabelTagSources, LibraryTag, SeriesLabels, TagHeld,
+};
 pub use library_listing::{
     Inclusion, LibraryFilter, LibraryFilterChoices, LibraryListing, LibrarySort, LibrarySortBy,
     SeriesFormat, SmartFilter, SortDirection,
@@ -143,9 +181,13 @@ pub use library_listing::{
 pub use library_removal::{
     FileOutcome, FileRemoval, RemovalFailure, RemovalPreview, RemovalReport, RemovalTarget,
 };
-pub use library_search::{LibrarySearch, SpellingSuggestion};
+pub use library_search::{
+    FoundDetail, FoundSeries, FoundSeriesPage, LibrarySearch, ListedTitles, ReadingPlace,
+    SeriesMatch, SpellingSuggestion,
+};
 pub use library_series::{LibrarySeries, SeriesCursor, SeriesId, SeriesPage};
 pub use library_tabs::{LibraryTab, LibraryTabId};
+pub use library_undo::{LibraryUndoId, LibraryUndoOutcome};
 pub use library_view::{
     CoversPerRow, CoversPerRowCount, CoversPerRowOutOfRange, CoversPerRowRange, CoversPerRowRanges,
     DesktopCoversPerRow, LibraryDisplay, LibraryGrouping, LibraryView, OnCovers, PhoneCoversPerRow,
@@ -168,9 +210,14 @@ pub use page_thumbnail_path::{MalformedPageThumbnailPath, PageThumbnailPath};
 pub use pages::OpenBookError;
 pub use problem_report::{ProblemReport, ProblemReportPreview};
 pub use project_link::ProjectLink;
-pub use reading_progress::ReadingSaved;
+pub use reading_progress::{ReadingArrival, ReadingSaved};
 pub use reading_session::READING_SAVE_DELAY;
+pub use ready_book::ReadyBookRequest;
 pub use recent_log::RecentLog;
+pub use release_notes::{
+    ChangeEntry, ChangeKind, LastSeen, ReleaseNotes, ReleaseNotesError, VersionNotes, WhatsNew,
+    WhatsNewNotice,
+};
 pub use report_code::{NotAReportCode, ReportCode};
 pub use rescan::{FileChanges, FolderRescan, RescanOutcome};
 pub use rescan_conditions::{
@@ -178,18 +225,21 @@ pub use rescan_conditions::{
 };
 pub use resource::Resource;
 pub use resource_router::{ResourceRouter, ResourceRouterError};
-pub use saved_report::{SavedPlace, SavedProblemReport, folder_shown};
-pub use scan::{FolderScan, ScanProgress};
+pub use saved_report::{ReportTime, SavedPlace, SavedProblemReport, SecondOfDay, folder_shown};
+pub use scan::FolderScan;
+pub(crate) use scan::ScanProgress;
 pub use series_details::{
-    DetailEdits, EditedPeople, EditedSummary, EditedTags, EditedTitle, SeriesDetails, SeriesPerson,
-    SourcedLanguage, SourcedYear,
+    DetailEditId, DetailEdits, DetailField, DetailSubmission, EditedPeople, EditedSummary,
+    EditedTags, EditedTitle, SeriesDetails, SeriesPerson, SourcedLanguage, SourcedYear,
 };
+pub use series_numbering::{NumberRangeSummary, SeriesNumbering};
 pub use series_overview::{
-    CreatorRole, CreatorSeries, RelatedReason, RelatedSeries, SeriesCreator, SeriesOverview,
-    SeriesSection,
+    CreatorSeries, CreditRole, RelatedReason, RelatedSeries, SeriesConnection, SeriesCreator,
+    SeriesDetailSource, SeriesDetailSources, SeriesOverview, SeriesSection, VolumesRead,
 };
 pub use series_volume::SeriesVolume;
 pub use skipped_types::SkippedType;
+pub use stand_ins::{NumberedName, StandInKind, StandInsAsked, StandInsFound};
 pub use storage_use::{CacheSizes, LOW_SPACE_BYTES, StorageUse, VolumeSpace, database_bytes};
 pub use utc_offset::{UtcOffset, UtcOffsetOutOfRange};
 pub use value_source::ValueSource;
@@ -211,6 +261,7 @@ impl Core {
                 source_code: ProjectLink::SourceCode.address().to_owned(),
                 is_development_build: BuildProfile::CURRENT == BuildProfile::Debug,
                 window_backdrop: WindowBackdrop::None,
+                checks_for_updates: false,
             },
         }
     }
@@ -220,6 +271,16 @@ impl Core {
         Self {
             app_info: AppInfo {
                 window_backdrop,
+                ..self.app_info
+            },
+        }
+    }
+
+    #[must_use]
+    pub fn with_update_check(self) -> Self {
+        Self {
+            app_info: AppInfo {
+                checks_for_updates: true,
                 ..self.app_info
             },
         }

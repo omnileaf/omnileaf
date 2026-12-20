@@ -1,11 +1,15 @@
-use std::{ops::ControlFlow, path::Path, sync::Arc};
+use std::{
+    ops::ControlFlow,
+    path::{Path, PathBuf},
+    sync::Arc,
+};
 
-use omnileaf_sync_proto::Fingerprint;
+use omnileaf_sync_proto::{ContentDigest, Fingerprint};
 
 #[cfg(feature = "rar")]
 use crate::rar_book::RarBook;
 use crate::{
-    ComicInfo, FormatError, Limits, LocalStorage, PageKind, Storage, container::Container,
+    ComicInfo, Details, FormatError, Limits, LocalStorage, PageKind, Storage, container::Container,
     error::read_failed, folder::FolderBook, natural_cmp, parse_comic_info,
     salvaged_zip_book::SalvagedZipBook, sevenz_book::SevenZipBook, zip_book::ZipBook,
 };
@@ -16,6 +20,14 @@ const FIRST_PAGE: usize = 0;
 pub struct Page {
     pub name: String,
     pub size: u64,
+}
+
+#[derive(Debug)]
+pub struct RecognisedBook {
+    storage: Arc<dyn Storage>,
+    path: PathBuf,
+    details: Details,
+    container: Container,
 }
 
 #[derive(Debug)]
@@ -80,6 +92,46 @@ impl Book {
         }
     }
 
+    /// Returns a complete validated page only for formats supporting a bounded whole-entry read.
+    pub fn read_page_for_cache(
+        &mut self,
+        index: usize,
+        limit: u64,
+    ) -> Result<Option<Vec<u8>>, FormatError> {
+        match self {
+            Self::Archive(book) => book.read_page_for_cache(index, limit),
+            Self::SevenZip(_) | Self::Folder(_) | Self::Salvaged(_) => Ok(None),
+            #[cfg(feature = "rar")]
+            Self::Rar(_) => Ok(None),
+        }
+    }
+
+    /// Releases the decoder dictionary before a speculatively opened archive is kept idle.
+    pub fn release_cursor(&mut self) {
+        #[cfg(feature = "rar")]
+        if let Self::Rar(book) = self {
+            book.release_cursor();
+        }
+    }
+
+    #[must_use]
+    pub fn is_solid_seven_zip(&self) -> bool {
+        matches!(self, Self::SevenZip(book) if book.is_solid())
+    }
+
+    #[must_use]
+    pub fn can_scan_solid_in_background(&self) -> bool {
+        matches!(self, Self::SevenZip(book) if book.can_fork_for_scan())
+    }
+
+    #[must_use]
+    pub fn solid_page_scan(&self) -> Option<SevenZipBook> {
+        match self {
+            Self::SevenZip(book) if book.can_fork_for_scan() => Some(book.fork()),
+            _ => None,
+        }
+    }
+
     pub fn read_every_page(
         &mut self,
         mut read: impl FnMut(usize, Vec<u8>) -> ControlFlow<()>,
@@ -135,6 +187,17 @@ impl Book {
             Self::Rar(book) => book.fingerprint(),
         }
     }
+
+    pub fn pages_digest(&mut self) -> Result<ContentDigest, FormatError> {
+        match self {
+            Self::Archive(book) => book.pages_digest(),
+            Self::SevenZip(book) => book.pages_digest(),
+            Self::Folder(book) => book.pages_digest(),
+            Self::Salvaged(book) => book.pages_digest(),
+            #[cfg(feature = "rar")]
+            Self::Rar(book) => book.pages_digest(),
+        }
+    }
 }
 
 pub fn open_book(path: &Path) -> Result<Book, FormatError> {
@@ -145,20 +208,70 @@ pub fn open_book_with(path: &Path, limits: &Limits) -> Result<Book, FormatError>
     open_book_in(Arc::new(LocalStorage), path, limits)
 }
 
+pub fn recognise_book_in(
+    storage: &Arc<dyn Storage>,
+    path: &Path,
+) -> Result<RecognisedBook, FormatError> {
+    RecognisedBook::in_storage(Arc::clone(storage), path)
+}
+
+impl RecognisedBook {
+    fn in_storage(storage: Arc<dyn Storage>, path: &Path) -> Result<Self, FormatError> {
+        let details = storage.details(path).map_err(read_failed(path))?;
+        let container = Container::by_magic_bytes(&*storage, path, details)?;
+        Ok(Self {
+            storage,
+            path: path.to_path_buf(),
+            details,
+            container,
+        })
+    }
+
+    #[must_use]
+    pub fn details(&self) -> Details {
+        self.details
+    }
+
+    #[must_use]
+    pub fn path(&self) -> &Path {
+        &self.path
+    }
+
+    #[must_use]
+    pub fn is_archive(&self) -> bool {
+        match self.container {
+            Container::Folder => false,
+            Container::Zip(_) | Container::SevenZip(_) => true,
+            #[cfg(feature = "rar")]
+            Container::Rar(_) => true,
+        }
+    }
+
+    pub fn open(self, limits: &Limits) -> Result<Book, FormatError> {
+        let Self {
+            storage,
+            path,
+            container,
+            ..
+        } = self;
+        match container {
+            Container::Folder => FolderBook::open(storage, &path, limits).map(Book::Folder),
+            Container::Zip(file) => ZipBook::from_file(file, &path, limits).map(Book::Archive),
+            Container::SevenZip(file) => {
+                SevenZipBook::from_file(file, &path, limits).map(Book::SevenZip)
+            }
+            #[cfg(feature = "rar")]
+            Container::Rar(file) => RarBook::from_file(file, &path, limits).map(Book::Rar),
+        }
+    }
+}
+
 pub fn open_book_in(
     storage: Arc<dyn Storage>,
     path: &Path,
     limits: &Limits,
 ) -> Result<Book, FormatError> {
-    match Container::of(&*storage, path)? {
-        Container::Folder => FolderBook::open(storage, path, limits).map(Book::Folder),
-        Container::Zip(file) => ZipBook::from_file(file, path, limits).map(Book::Archive),
-        Container::SevenZip(file) => {
-            SevenZipBook::from_file(file, path, limits).map(Book::SevenZip)
-        }
-        #[cfg(feature = "rar")]
-        Container::Rar(file) => RarBook::from_file(file, path, limits).map(Book::Rar),
-    }
+    RecognisedBook::in_storage(storage, path)?.open(limits)
 }
 
 pub fn salvage_book_in(

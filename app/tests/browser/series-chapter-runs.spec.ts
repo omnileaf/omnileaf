@@ -1,12 +1,16 @@
 import type { Locator, Page } from "@playwright/test";
 
-import { boxOf, expect, test } from "./fixtures.ts";
+import { boxOf, expect, framesPassed, test } from "./fixtures.ts";
 import { chapters, SectionShelf, volumes } from "./series-sections-shelf.ts";
 import { SERIES_ID, SERIES_TITLE } from "./series-shelf.ts";
 
 const CHAPTER_COUNT = 30;
 const LONG_PRESS_MS = 500;
+const SLOW_LOAD_MS = 400;
 const SCROLL_STEP_PX = 300;
+const LIST_HEADER_HEIGHT = 44;
+const LIST_HEADER_TOP = 16;
+const LIST_HEADER_BOTTOM = 8;
 const EVERY_CHAPTER = chapters(
   ...Array.from({ length: CHAPTER_COUNT }, (_, index) => index + 1),
 );
@@ -22,13 +26,14 @@ const TURNS = [
   },
   {
     viewport: ANDROID_PHONE.viewport,
-    sort: "Sort: Last first",
+    sort: "Sort: Newest first",
     first: "chapter 30",
   },
 ] as const;
 const UNNUMBERED_CHAPTER = "Sample Series 04 Extra.cbz";
 const SECOND_SERIES = {
   id: "0190a3e4-0000-8000-8000-0000000000a1",
+  localNumber: 1,
   title: "Sample Series 01",
   cover: null,
   bookCount: CHAPTER_COUNT,
@@ -76,19 +81,30 @@ function runHeadings(page: Page): Locator {
 }
 
 async function scrollBy(page: Page, top: number): Promise<boolean> {
-  return page.getByRole("main").evaluate((main, by) => {
+  const hasMoved = await page.getByRole("main").evaluate((main, by) => {
     const before = main.scrollTop;
     main.scrollBy({ top: by });
     return main.scrollTop > before;
   }, top);
+  await framesPassed(page);
+  return hasMoved;
 }
 
-async function drawnRowHeights(page: Page): Promise<number[]> {
+async function settledHeights(
+  page: Page,
+): Promise<{ headings: number[]; rows: number[] }> {
+  await framesPassed(page);
   return bookList(page)
     .locator(":scope > li")
-    .evaluateAll((rows) =>
-      rows.map((row) => Math.round(row.getBoundingClientRect().height)),
-    );
+    .evaluateAll((items) => {
+      const heightOf = (item: Element) =>
+        Math.round(item.getBoundingClientRect().height);
+      const isHeading = (item: Element) => item.querySelector("h3") !== null;
+      return {
+        headings: items.filter(isHeading).map(heightOf),
+        rows: items.filter((item) => !isHeading(item)).map(heightOf),
+      };
+    });
 }
 
 async function hold(page: Page, target: Locator): Promise<void> {
@@ -110,8 +126,67 @@ test.describe(
     test("lists the newest chapter first", async ({ page }) => {
       await openSeries(page);
 
-      await expect(sort(page)).toHaveAccessibleName("Sort: Last first");
+      await expect(sort(page)).toHaveAccessibleName("Sort: Newest first");
       await expect(bookLinks(page).first()).toContainText("chapter 30");
+    });
+
+    test("keeps In order and the Show choice after leaving the series and opening it again", async ({
+      page,
+    }) => {
+      await openSeries(page);
+      await sort(page).click();
+      await page.getByRole("menuitemradio", { name: "In order" }).click();
+      await showChoices(page).getByRole("radio", { name: "Unread" }).click();
+      await expect(sort(page)).toHaveAccessibleName("Sort: In order");
+
+      await page
+        .getByRole("link", { name: "Back to the library" })
+        .first()
+        .click();
+      await expect(page).toHaveURL(/\/$/);
+      await page.evaluate((series) => {
+        const back = document.createElement("a");
+        back.href = `/series/${series}`;
+        document.body.append(back);
+        back.click();
+      }, SERIES_ID);
+
+      await expect(sort(page)).toHaveAccessibleName("Sort: In order");
+      await expect(
+        showChoices(page).getByRole("radio", { name: "Unread" }),
+      ).toBeChecked();
+      await expect(bookLinks(page).first()).toContainText("chapter 01");
+    });
+
+    test("keeps In order after the app opens the series afresh", async ({
+      page,
+    }) => {
+      await openSeries(page);
+      await sort(page).click();
+      await page.getByRole("menuitemradio", { name: "In order" }).click();
+      await expect(sort(page)).toHaveAccessibleName("Sort: In order");
+
+      await page.goto("/");
+      await openSeries(page);
+
+      await expect(sort(page)).toHaveAccessibleName("Sort: In order");
+      await expect(bookLinks(page).first()).toContainText("chapter 01");
+    });
+
+    test("lets the app open afresh straight after a menu item is chosen, however slowly it loads", async ({
+      page,
+    }) => {
+      await page.route("**/", async (route) => {
+        await new Promise((resolve) => setTimeout(resolve, SLOW_LOAD_MS));
+        await route.continue();
+      });
+      await openSeries(page);
+      await sort(page).click();
+
+      await page.getByRole("menuitemradio", { name: "In order" }).click();
+      await page.goto("/");
+
+      await expect(page).toHaveURL(/\/$/);
     });
 
     test("keeps In order once it is chosen, across a change of Show", async ({
@@ -141,6 +216,22 @@ test.describe(
       }
     });
 
+    test("pads each run heading as Material's list header, 16px above its words and 8px below", async ({
+      page,
+    }) => {
+      await openSeries(page);
+      const heading = runHeadings(page).first();
+
+      await expect(heading).toHaveCSS(
+        "padding-top",
+        `${String(LIST_HEADER_TOP)}px`,
+      );
+      await expect(heading).toHaveCSS(
+        "padding-bottom",
+        `${String(LIST_HEADER_BOTTOM)}px`,
+      );
+    });
+
     test("heads the newest run of twelve chapters above its rows", async ({
       page,
     }) => {
@@ -154,20 +245,25 @@ test.describe(
       expect(heading?.y).toBeLessThan(newest?.y ?? 0);
     });
 
-    test("scrolls through every run with the headings and rows kept even", async ({
+    test("scrolls through every run with each heading a list header and the chapter rows kept even", async ({
       page,
     }) => {
       await openSeries(page);
       const seen = new Set<string>();
-      const heights = new Set<number>();
+      const headingHeights = new Set<number>();
+      const rowHeights = new Set<number>();
 
       do {
         await expect(bookLinks(page).first()).toBeVisible();
         for (const text of await runHeadings(page).allTextContents()) {
           seen.add(text.trim());
         }
-        for (const height of await drawnRowHeights(page)) {
-          heights.add(height);
+        const drawn = await settledHeights(page);
+        for (const height of drawn.headings) {
+          headingHeights.add(height);
+        }
+        for (const height of drawn.rows) {
+          rowHeights.add(height);
         }
       } while (await scrollBy(page, SCROLL_STEP_PX));
 
@@ -177,7 +273,8 @@ test.describe(
         "Chapters 13–24",
         "Chapters 1–12",
       ]);
-      expect(heights.size).toBe(1);
+      expect([...headingHeights]).toEqual([LIST_HEADER_HEIGHT]);
+      expect(rowHeights.size).toBe(1);
     });
 
     test("keeps the run headings while picking chapters", async ({ page }) => {
@@ -192,7 +289,7 @@ test.describe(
       await expect(runHeadings(page).first()).toHaveText("Chapters 25–30");
     });
 
-    test("puts the search field, lit, in place of the Show group until Find a book is pressed again", async ({
+    test("puts the search field, lit, in place of the Show group below the heading until Find a book is pressed again", async ({
       page,
     }) => {
       await openSeries(page);
@@ -209,10 +306,7 @@ test.describe(
         "background-color",
         "rgba(0, 0, 0, 0)",
       );
-      expect(field.y + field.height / 2).toBeCloseTo(
-        find.y + find.height / 2,
-        0,
-      );
+      expect(field.y).toBeGreaterThan(find.y + find.height);
       await findBook(page).click();
       await expect(showChoices(page)).toBeVisible();
     });
@@ -302,7 +396,7 @@ test.describe(
       await expect(
         page.getByRole("heading", { level: 1, name: SECOND_SERIES.title }),
       ).toBeVisible();
-      await expect(sort(page)).toHaveAccessibleName("Sort: Last first");
+      await expect(sort(page)).toHaveAccessibleName("Sort: Newest first");
     });
   },
 );
@@ -319,7 +413,13 @@ test.describe(
     test("lists the volumes in order", async ({ page }) => {
       await openSeries(page);
 
-      await expect(sort(page)).toHaveAccessibleName("Sort: In order");
+      await page.getByRole("button", { name: "Sort and filter" }).click();
+
+      await expect(
+        page
+          .getByRole("dialog", { name: "Sort and filter" })
+          .getByRole("radio", { name: "In order", exact: true }),
+      ).toBeChecked();
     });
   },
 );

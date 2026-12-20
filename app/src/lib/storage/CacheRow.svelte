@@ -1,5 +1,6 @@
 <script lang="ts">
   import { Button } from "#lib/components/ui/button/index.ts";
+  import { androidListLook } from "#lib/settings/android-list-look.svelte.ts";
   import { AndroidPhone } from "#lib/library/android-phone.svelte.ts";
   import { m } from "#lib/paraglide/messages.js";
 
@@ -15,27 +16,39 @@
     onClear: () => void;
   } = $props();
 
-  const android = new AndroidPhone();
+  const android = androidListLook();
+  const phone = new AndroidPhone();
 </script>
 
-<div class="flex items-center gap-md px-lg py-md">
-  <div class="flex flex-1 flex-col gap-2xs min-inline-none">
+<div
+  class={[
+    "flex items-center",
+    phone.isOn
+      ? "gap-lg py-sm ps-lg pe-xl min-block-native-row-two"
+      : "gap-md px-lg py-md",
+  ]}
+>
+  <div
+    class={["flex flex-1 flex-col min-inline-none", !phone.isOn && "gap-2xs"]}
+  >
     <span
       class={[
         "text-body",
         android.isOn
           ? "font-regular tracking-native-row-title"
           : "font-medium expanded:font-semibold desktop:text-callout",
-      ]}>{title}</span
+      ]}
     >
+      {title}
+    </span>
     <span
       class={[
         "text-muted",
-        android.isOn
-          ? "text-native-row-subtitle/native-row-subtitle"
-          : "text-detail",
-      ]}>{detail}</span
+        android.isOn ? "text-native-row-subtitle" : "text-detail",
+      ]}
     >
+      {detail}
+    </span>
   </div>
   <Button
     type="button"
@@ -45,7 +58,7 @@
     class={[
       "shrink-0 rounded-full px-lg text-body font-medium disabled:opacity-60 desktop:rounded-shadcn-control desktop:px-md desktop:text-label desktop:min-block-pointer-button",
       android.isOn
-        ? "border-0 bg-native-accent-soft text-native-button/native-button font-native-button text-native-on-button-secondary block-native-button"
+        ? "border-0 bg-native-accent-soft text-native-button/native-button font-native-button tracking-native-button text-native-on-button-secondary block-native-button"
         : "min-block-touch-target",
     ]}
     onclick={onClear}

@@ -244,14 +244,14 @@
   --android-palette-surface-sheet: #0f1511;
   --android-palette-surface-dialog: #1a211c;
   --android-palette-surface-menu: #0f1511;
-  --android-palette-surface-field: #1f2721;
+  --android-palette-surface-field: #1f2822;
   --android-palette-surface-bar: #141b17;
   --android-palette-on-surface: #dee8df;
   --android-palette-on-surface-muted: #a4aea5;
   --android-palette-primary: #78d99f;
-  --android-palette-on-primary: #00391d;
-  --android-palette-primary-container: #304b3b;
-  --android-palette-on-primary-container: #b8d2bf;
+  --android-palette-on-primary: #1f4833;
+  --android-palette-primary-container: #2b4033;
+  --android-palette-on-primary-container: #adc5b4;
   --android-palette-separator: #414a43;
   --android-palette-outline: #6e7870;
   --android-palette-focus-ring: #b4ccbb;
@@ -304,8 +304,6 @@
 }
 
 :root {
-  --text-scale-large: 1.3;
-
   --icon-hole: var(--accent);
   --band: oklch(0 0 0 / 74%);
   --on-band: oklch(1 0 0);
@@ -313,6 +311,7 @@
 
   --reader-ground: var(--reader-black);
   --reader-page: oklch(0.269 0 0);
+  --reader-page-light: oklch(0.97 0 0);
   --reader-glass: oklch(0.205 0 0 / 82%);
   --reader-glass-wide: oklch(0.205 0 0 / 84%);
   --reader-glass-edge: oklch(1 0 0 / 10%);
@@ -425,6 +424,9 @@
   --dialog-edge: var(--border);
   --dialog-radius: var(--radius-lg);
   --dialog-shadow: var(--shadow-lg);
+  --card-rest-shadow: var(--shadow-sm);
+  --reader-glass-shadow: var(--shadow-lg);
+  --warning-icon: var(--warning-foreground);
   --button-outline-edge: var(--input);
   --input-group-fill: var(--input-fill);
   --input-group-edge: var(--input);
@@ -432,6 +434,7 @@
   --android-container-low: var(--android-palette-surface-sheet);
   --android-container: var(--android-palette-surface-menu);
   --android-container-high: var(--android-palette-surface-dialog);
+  --android-container-highest: var(--android-palette-surface-field);
   --android-tonal: var(--android-palette-primary-container);
   --android-outline: var(--android-palette-outline);
   --android-secondary-text: var(--android-palette-on-surface-muted);
@@ -442,34 +445,166 @@
 [data-platform="android"][data-contrast="medium"] [data-theme="light"],
 [data-platform="android"][data-contrast="medium"][data-theme="light"] {
   --android-palette-on-surface: #1d2620;
-  --android-palette-on-surface-muted: #49524b;
-  --android-palette-primary: #1e583c;
-  --android-palette-on-primary: #ffffff;
+  --android-palette-on-surface-muted: #3c453e;
+  --android-palette-primary: #114c32;
+  --android-palette-on-primary: #ace7c3;
+  --android-palette-separator: #737d75;
+  --android-palette-outline: #58615a;
+  --android-palette-focus-ring: #33473b;
+  --android-palette-error: #811b1d;
+  --android-palette-on-error: #ffceca;
 }
 
 [data-platform="android"][data-contrast="medium"] [data-theme="dark"],
 [data-platform="android"][data-contrast="medium"][data-theme="dark"] {
   --android-palette-on-surface: #ffffff;
-  --android-palette-on-surface-muted: #b8c3ba;
-  --android-palette-primary: #8ef0b3;
-  --android-palette-on-primary: #002d15;
+  --android-palette-on-surface-muted: #b1bbb3;
+  --android-palette-primary: #a4d1b4;
+  --android-palette-on-primary: #133e29;
+  --android-palette-separator: #6e7870;
+  --android-palette-outline: #8c968e;
+  --android-palette-focus-ring: #b4ccbb;
+  --android-palette-error: #ff9f99;
+  --android-palette-on-error: #60000a;
 }
 
 [data-platform="android"][data-contrast="high"],
 [data-platform="android"][data-contrast="high"] [data-theme="light"],
 [data-platform="android"][data-contrast="high"][data-theme="light"] {
   --android-palette-on-surface: #000000;
-  --android-palette-on-surface-muted: #242c26;
-  --android-palette-primary: #003e25;
-  --android-palette-on-primary: #ffffff;
+  --android-palette-on-surface-muted: #1d2620;
+  --android-palette-primary: #002a18;
+  --android-palette-on-primary: #ace7c3;
+  --android-palette-separator: #4b544e;
+  --android-palette-outline: #3c453e;
+  --android-palette-focus-ring: #14281d;
+  --android-palette-error: #510007;
+  --android-palette-on-error: #ffcfcb;
 }
 
 [data-platform="android"][data-contrast="high"] [data-theme="dark"],
 [data-platform="android"][data-contrast="high"][data-theme="dark"] {
   --android-palette-on-surface: #ffffff;
-  --android-palette-on-surface-muted: #dce7dc;
-  --android-palette-primary: #aeffce;
-  --android-palette-on-primary: #000000;
+  --android-palette-on-surface-muted: #dee8df;
+  --android-palette-primary: #c2f0d2;
+  --android-palette-on-primary: #063320;
+  --android-palette-separator: #9ca69e;
+  --android-palette-outline: #b1bbb3;
+  --android-palette-focus-ring: #d3ebda;
+  --android-palette-error: #ffdedb;
+  --android-palette-on-error: #60000a;
+}
+
+[data-platform="android"][data-colours="wallpaper"] {
+  --android-wallpaper-light-surface-container-high: color-mix(
+    in oklab,
+    var(--android-wallpaper-light-surface-container),
+    var(--android-wallpaper-light-surface-container-highest)
+  );
+  --android-wallpaper-dark-surface-container-high: color-mix(
+    in oklab,
+    var(--android-wallpaper-dark-surface-container),
+    var(--android-wallpaper-dark-surface-container-highest)
+  );
+}
+
+[data-platform="android"][data-colours="wallpaper"],
+[data-platform="android"][data-colours="wallpaper"] [data-theme="light"],
+[data-platform="android"][data-colours="wallpaper"][data-theme="light"] {
+  --android-palette-window: var(--android-wallpaper-light-surface);
+  --android-palette-surface: var(--android-wallpaper-light-surface);
+  --android-palette-surface-raised: var(
+    --android-wallpaper-light-surface-container-low
+  );
+  --android-palette-surface-sheet: var(
+    --android-wallpaper-light-surface-container-low
+  );
+  --android-palette-surface-dialog: var(
+    --android-wallpaper-light-surface-container-high
+  );
+  --android-palette-surface-menu: var(
+    --android-wallpaper-light-surface-container-low
+  );
+  --android-palette-surface-field: var(
+    --android-wallpaper-light-surface-container-highest
+  );
+  --android-palette-surface-bar: var(
+    --android-wallpaper-light-surface-container
+  );
+  --android-palette-on-surface: var(--android-wallpaper-light-on-surface);
+  --android-palette-on-surface-muted: var(
+    --android-wallpaper-light-on-surface-variant
+  );
+  --android-palette-primary: var(--android-wallpaper-light-primary);
+  --android-palette-on-primary: var(--android-wallpaper-light-on-primary);
+  --android-palette-primary-container: var(
+    --android-wallpaper-light-secondary-container
+  );
+  --android-palette-on-primary-container: var(
+    --android-wallpaper-light-on-secondary-container
+  );
+  --android-palette-separator: var(--android-wallpaper-light-outline-variant);
+  --android-palette-outline: var(--android-wallpaper-light-outline);
+  --android-palette-focus-ring: var(--android-wallpaper-light-secondary);
+  --android-palette-state-hover: color-mix(
+    in srgb,
+    var(--android-wallpaper-light-on-surface) 8%,
+    transparent
+  );
+  --android-palette-state-pressed: color-mix(
+    in srgb,
+    var(--android-wallpaper-light-on-surface) 10%,
+    transparent
+  );
+}
+
+[data-platform="android"][data-colours="wallpaper"] [data-theme="dark"],
+[data-platform="android"][data-colours="wallpaper"][data-theme="dark"] {
+  --android-palette-window: var(--android-wallpaper-dark-surface);
+  --android-palette-surface: var(--android-wallpaper-dark-surface);
+  --android-palette-surface-raised: var(
+    --android-wallpaper-dark-surface-container-low
+  );
+  --android-palette-surface-sheet: var(
+    --android-wallpaper-dark-surface-container-low
+  );
+  --android-palette-surface-dialog: var(
+    --android-wallpaper-dark-surface-container-high
+  );
+  --android-palette-surface-menu: var(
+    --android-wallpaper-dark-surface-container-low
+  );
+  --android-palette-surface-field: var(
+    --android-wallpaper-dark-surface-container-highest
+  );
+  --android-palette-surface-bar: var(
+    --android-wallpaper-dark-surface-container
+  );
+  --android-palette-on-surface: var(--android-wallpaper-dark-on-surface);
+  --android-palette-on-surface-muted: var(
+    --android-wallpaper-dark-on-surface-variant
+  );
+  --android-palette-primary: var(--android-wallpaper-dark-primary);
+  --android-palette-on-primary: var(--android-wallpaper-dark-on-primary);
+  --android-palette-primary-container: var(
+    --android-wallpaper-dark-secondary-container
+  );
+  --android-palette-on-primary-container: var(
+    --android-wallpaper-dark-on-secondary-container
+  );
+  --android-palette-separator: var(--android-wallpaper-dark-outline-variant);
+  --android-palette-outline: var(--android-wallpaper-dark-outline);
+  --android-palette-focus-ring: var(--android-wallpaper-dark-secondary);
+  --android-palette-state-hover: color-mix(
+    in srgb,
+    var(--android-wallpaper-dark-on-surface) 8%,
+    transparent
+  );
+  --android-palette-state-pressed: color-mix(
+    in srgb,
+    var(--android-wallpaper-dark-on-surface) 10%,
+    transparent
+  );
 }
 
 [data-platform="android"],
@@ -481,6 +616,18 @@
   --border: var(--android-palette-separator);
   --destructive: var(--android-palette-error);
   --destructive-foreground: var(--android-palette-on-error);
+  --destructive-fill: var(--android-palette-error);
+  --destructive-fill-foreground: var(--android-palette-on-error);
+  --destructive-fill-hover: color-mix(
+    in srgb,
+    var(--android-palette-on-error) var(--state-hover),
+    var(--android-palette-error)
+  );
+  --destructive-fill-pressed: color-mix(
+    in srgb,
+    var(--android-palette-on-error) var(--state-pressed),
+    var(--android-palette-error)
+  );
   --ring: var(--android-palette-focus-ring);
   --sidebar: var(--android-palette-window);
   --sidebar-foreground: var(--android-palette-on-surface);
@@ -540,6 +687,7 @@
   --android-container-low: var(--android-palette-surface-sheet);
   --android-container: var(--android-palette-surface-menu);
   --android-container-high: var(--android-palette-surface-dialog);
+  --android-container-highest: var(--android-palette-surface-field);
   --android-tonal: var(--android-palette-primary-container);
   --android-outline: var(--android-palette-outline);
   --android-secondary-text: var(--android-palette-on-surface-muted);

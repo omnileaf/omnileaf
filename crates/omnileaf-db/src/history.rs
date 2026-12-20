@@ -21,7 +21,8 @@ macro_rules! sessions_newest_first {
                 reading_session.started_at_ms, reading_session.ended_at_ms,
                 reading_session.utc_offset_minutes, reading_session.local_day,
                 reading_session.page, reading_session.page_count,
-                book.title AS book_title, series.id AS series_id, series.title AS series_title,
+                book.title AS book_title, series.id AS series_id, series.local_id AS series_number,
+                series.title AS series_title,
                 (SELECT count(*) FROM book AS earlier
                     WHERE earlier.series_local_id = book.series_local_id
                         AND (earlier.reading_order_key, earlier.id)
@@ -201,6 +202,7 @@ pub struct HistoryEntry {
     pub book: BookId,
     pub book_title: String,
     pub series: SeriesId,
+    pub series_number: u32,
     pub series_title: String,
     /// Counting from 1 in the series' order.
     pub position: u32,
@@ -573,6 +575,7 @@ fn stored_entry(row: &Row<'_>) -> rusqlite::Result<HistoryEntry> {
         book: stored_id(row, "book_id")?,
         book_title: row.get("book_title")?,
         series: stored_id(row, "series_id")?,
+        series_number: row.get("series_number")?,
         series_title: row.get("series_title")?,
         position: row.get("position")?,
         cover: stored_cover(row)?,
@@ -584,6 +587,24 @@ fn stored_entry(row: &Row<'_>) -> rusqlite::Result<HistoryEntry> {
         page_count: row.get("page_count")?,
         reading: stored_reading(row)?,
     })
+}
+const FORGET_HIDDEN: &str = "DELETE FROM history_hidden";
+
+pub(crate) fn replace_hidden_history(
+    connection: &Connection,
+    hidden: &[(BookId, i64)],
+    cleared_at_ms: Option<i64>,
+) -> Result<(), Error> {
+    connection.execute(FORGET_HIDDEN, [])?;
+    connection.execute(UNCLEAR, [])?;
+    let mut hide = connection.prepare(HIDE)?;
+    for (book, hidden_at_ms) in hidden {
+        hide.execute((book.as_bytes(), hidden_at_ms))?;
+    }
+    if let Some(cleared_at_ms) = cleared_at_ms {
+        connection.execute(CLEAR, [cleared_at_ms])?;
+    }
+    Ok(())
 }
 
 #[cfg(test)]

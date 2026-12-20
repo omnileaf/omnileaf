@@ -11,6 +11,12 @@ mod stepped_clock;
     reason = "these tests move a clock of their own rather than read the fixed one"
 )]
 mod support;
+#[expect(
+    dead_code,
+    reason = "these tests read only how the scans ended, never their counts"
+)]
+mod told_scans;
+mod tree_of_folder;
 
 use std::{
     fs,
@@ -19,7 +25,6 @@ use std::{
     sync::{
         Arc,
         atomic::{AtomicBool, AtomicU64, Ordering},
-        mpsc,
     },
     time::Duration,
 };
@@ -32,12 +37,12 @@ use omnileaf_engine::{
 };
 use stepped_clock::SteppedClock;
 use support::ScratchFolder;
-use tokio::{
-    sync::{mpsc::unbounded_channel, oneshot},
-    time::timeout,
-};
+use tokio::{sync::mpsc::unbounded_channel, time::timeout};
+use told_scans::{Ended, scans_ended};
+use tree_of_folder::TreeOfFolder;
 
 const SERIES: &str = "Sample Series 01";
+const TREE_FOLDER: &str = "Comics";
 const JUST_BEFORE: Duration = Duration::from_millis(1);
 const SEVERAL_CHECKS: Duration = Duration::from_mins(10);
 
@@ -81,6 +86,7 @@ struct Running {
     device: Device,
     clock: SteppedClock,
     comics: ScratchFolder,
+    tree: Arc<TreeOfFolder>,
     linked: FolderId,
     _home: ScratchFolder,
 }
@@ -95,11 +101,13 @@ impl Running {
         write_book(&comics.path().join(SERIES).join("v01.cbz"), 1);
         let home = ScratchFolder::new(&format!("{name}-home"));
         let clock = SteppedClock::new();
+        let tree = TreeOfFolder::over(ScratchFolder::new(&format!("{name}-tree")), TREE_FOLDER);
         let library = Library::open(home.path().to_path_buf(), clock.clone())
             .await
-            .unwrap();
+            .unwrap()
+            .reading_trees_with(tree.opener());
         library
-            .add_folder(comics.path().to_path_buf(), |_| {})
+            .add_folder(comics.path().to_path_buf())
             .await
             .unwrap();
         let linked = library
@@ -118,6 +126,7 @@ impl Running {
             device,
             clock,
             comics,
+            tree,
             linked,
             _home: home,
         }
@@ -131,10 +140,7 @@ impl Running {
     }
 
     async fn wait_for_the_check_under_way(&self) {
-        self.library
-            .rescan_folder(self.linked, |_| {})
-            .await
-            .unwrap();
+        self.library.rescan_folder(self.linked).await.unwrap();
     }
 
     fn outcome_of_linked(&self, rescans: &[FolderRescan]) -> Option<RescanOutcome> {
@@ -173,6 +179,22 @@ async fn rescans_every_folder_once_its_turn_comes_and_finds_the_books_added_mean
             ..FileChanges::default()
         }))
     );
+}
+
+#[tokio::test]
+async fn tells_of_each_folder_a_scheduled_rescan_reads_and_keeps_nothing() {
+    let running = Running::new("schedule-told").await;
+    running.clock.advance(RESCAN_EVERY);
+    let mut told = running.library.folder_scans().subscribe();
+
+    let rescans = running.rescan_due().await;
+
+    let ended: Vec<Ended> = rescans
+        .iter()
+        .map(|rescan| Ended::Rescanned(rescan.id))
+        .collect();
+    assert_eq!(scans_ended(&mut told), ended);
+    assert_eq!(running.library.folder_scans().current(), []);
 }
 
 #[tokio::test]
@@ -251,11 +273,7 @@ async fn keeps_to_the_schedule_when_a_folder_is_rescanned_by_hand() {
     running
         .clock
         .advance(RESCAN_EVERY.saturating_sub(JUST_BEFORE));
-    running
-        .library
-        .rescan_folder(running.linked, |_| {})
-        .await
-        .unwrap();
+    running.library.rescan_folder(running.linked).await.unwrap();
     running.clock.advance(JUST_BEFORE);
 
     let rescans = running.rescan_due().await;
@@ -355,33 +373,19 @@ async fn waits_twice_as_long_for_a_folder_it_cannot_read() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn leaves_the_folders_for_a_later_turn_while_another_scan_runs() {
     let running = Arc::new(Running::new("schedule-busy").await);
-    let added = ScratchFolder::new("schedule-busy-added");
-    write_book(&added.path().join(SERIES).join("v01.cbz"), 3);
+    let in_tree = running.tree.scratch.path().join(TREE_FOLDER);
+    write_book(&in_tree.join(SERIES).join("v01.cbz"), 3);
     running.clock.advance(RESCAN_EVERY);
-    let (started, has_started) = oneshot::channel();
-    let (release, released) = mpsc::channel::<()>();
-    let scanning = {
+    let mut held = running.tree.hold_the_next_open();
+    let mut scanning = {
         let running = Arc::clone(&running);
-        let folder = added.path().to_path_buf();
-        let mut started = Some(started);
-        tokio::spawn(async move {
-            running
-                .library
-                .add_folder(folder, move |_| {
-                    if let Some(started) = started.take() {
-                        started.send(()).unwrap();
-                        let _ = released.recv();
-                    }
-                })
-                .await
-                .unwrap();
-        })
+        tokio::spawn(async move { running.library.add_folder(running.tree.locator()).await })
     };
-    has_started.await.unwrap();
+    held.reached(&mut scanning).await;
 
     let while_scanning = running.rescan_due().await;
-    drop(release);
-    scanning.await.unwrap();
+    held.release();
+    scanning.await.unwrap().unwrap();
     let after = running.rescan_due().await;
 
     assert_eq!(while_scanning, []);

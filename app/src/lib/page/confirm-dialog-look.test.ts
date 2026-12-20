@@ -78,7 +78,11 @@ async function openAlertOn(
   await render(ConfirmDialogHarness, { phoneLook: "dialog" });
   const dialog = page.getByRole("alertdialog", { name: "Delete downloads?" });
   await expect.element(dialog).toBeVisible();
-  return dialog.element() as HTMLElement;
+  const element = dialog.element();
+  if (!(element instanceof HTMLElement)) {
+    throw new Error("the alert did not render an HTML element");
+  }
+  return element;
 }
 
 function overlay(): Element {
@@ -185,7 +189,11 @@ async function openWindowsDialog(
   await render(ConfirmDialogHarness, props);
   const dialog = page.getByRole("alertdialog", { name: "Delete downloads?" });
   await expect.element(dialog).toBeVisible();
-  return dialog.element() as HTMLElement;
+  const element = dialog.element();
+  if (!(element instanceof HTMLElement)) {
+    throw new Error("the alert did not render an HTML element");
+  }
+  return element;
 }
 
 function bandOf(dialog: HTMLElement): HTMLElement {
@@ -407,6 +415,98 @@ test("draws the Material alert on an Android phone, 28px round on the scrim", as
   );
 });
 
+test("draws Android's icon dialog with the icon centred above a centred title", async () => {
+  await page.viewport(PHONE.width, PHONE.height);
+  document.documentElement.dataset.platform = "android";
+  document.documentElement.dataset.theme = "light";
+  await render(ConfirmDialogHarness, { androidPhoneLook: "iconDialog" });
+  const alert = page
+    .getByRole("alertdialog", { name: "Delete downloads?" })
+    .element();
+  await expect.element(page.getByRole("alertdialog")).toBeVisible();
+
+  const icon = alert.querySelector("svg, [data-icon]");
+  const title = page.getByRole("heading", { name: "Delete downloads?" });
+  const box = alert.getBoundingClientRect();
+  const iconBox = icon?.getBoundingClientRect();
+  expect(getComputedStyle(alert).borderTopLeftRadius).toBe("28px");
+  expect(iconBox?.width).toBeCloseTo(24, 0);
+  expect((iconBox?.left ?? 0) + (iconBox?.width ?? 0) / 2).toBeCloseTo(
+    box.left + box.width / 2,
+    0,
+  );
+  expect(iconBox?.bottom ?? 0).toBeLessThan(
+    title.element().getBoundingClientRect().top,
+  );
+  expect(getComputedStyle(title.element()).textAlign).toBe("center");
+});
+
+test("keeps an Android phone dialog 24px in from the screen's edges and at least 280px wide", async () => {
+  const alert = await openAlertOn("android", PHONE);
+
+  const width = alert.offsetWidth;
+
+  expect(width).toBeGreaterThanOrEqual(280);
+  expect(width).toBeLessThanOrEqual(PHONE.width - 2 * 24);
+});
+
+for (const androidPhoneLook of [undefined, "iconDialog"] as const) {
+  test(`sets an Android phone ${androidPhoneLook ?? "plain"} dialog's actions as 40px text buttons at 14px/500 with 12px sides and a 48px touch area`, async () => {
+    await page.viewport(PHONE.width, PHONE.height);
+    document.documentElement.dataset.platform = "android";
+    document.documentElement.dataset.theme = "light";
+    await render(ConfirmDialogHarness, {
+      phoneLook: "dialog",
+      androidPhoneLook,
+    });
+    await expect.element(page.getByRole("alertdialog")).toBeVisible();
+
+    for (const name of ["Cancel", "Delete"]) {
+      const button = page.getByRole("button", { name }).element();
+      if (!(button instanceof HTMLButtonElement)) {
+        throw new Error("the dialog action is not a button");
+      }
+      const style = getComputedStyle(button);
+      const touch = getComputedStyle(button, "::before");
+
+      expect(button.offsetHeight).toBe(40);
+      expect([
+        style.fontSize,
+        style.lineHeight,
+        style.fontWeight,
+        style.paddingLeft,
+        style.paddingRight,
+      ]).toEqual(["14px", "20px", "500", "12px", "12px"]);
+      expect(touch.height).toBe("48px");
+    }
+  });
+}
+
+test("leaves 24px between an Android phone dialog's text and its actions", async () => {
+  await openAlertOn("android", PHONE);
+
+  const text = page
+    .getByText("This removes 1.2 GB. Your library and progress stay.")
+    .element();
+  const actions = page
+    .getByRole("button", { name: "Delete" })
+    .element().parentElement;
+  if (!(text instanceof HTMLElement) || actions === null) {
+    throw new Error("the dialog did not render its text and actions");
+  }
+
+  expect(actions.offsetTop - (text.offsetTop + text.offsetHeight)).toBe(24);
+});
+
+test("keeps the icon off an Android dialog that does not ask for it", async () => {
+  const alert = await openAlertOn("android", PHONE);
+
+  const badge = alert.querySelector("svg")?.parentElement;
+  expect(badge === null || badge === undefined || badge.offsetWidth === 0).toBe(
+    true,
+  );
+});
+
 test("drops an Android dialog in over 0.5s on the emphasized curve, moving and unfolding as well as fading", async () => {
   const dialog = await openAlertOn("android", DESKTOP_WINDOW);
 
@@ -422,6 +522,33 @@ test("drops an Android dialog in over 0.5s on the emphasized curve, moving and u
     "0.5s",
     "cubic-bezier(0.2, 0, 0, 1)",
     `${String(dialog.getBoundingClientRect().width / 2)}px 0px`,
+  ]);
+});
+
+test("drops an Android phone dialog and its scrim in on emphasized decelerate, and takes them out on emphasized accelerate over 150 ms", async () => {
+  const dialog = await openAlertOn("android", PHONE);
+  const scrim = overlay();
+  const opening = [dialog, scrim].map((part) => {
+    const style = getComputedStyle(part);
+    return [style.transitionDuration, style.transitionTimingFunction];
+  });
+
+  for (const part of [dialog, scrim]) {
+    part.setAttribute("data-state", "closed");
+  }
+
+  expect(opening).toEqual([
+    ["0.5s", "cubic-bezier(0.05, 0.7, 0.1, 1)"],
+    ["0.5s", "cubic-bezier(0.05, 0.7, 0.1, 1)"],
+  ]);
+  expect(
+    [dialog, scrim].map((part) => {
+      const style = getComputedStyle(part);
+      return [style.transitionDuration, style.transitionTimingFunction];
+    }),
+  ).toEqual([
+    ["0.15s", "cubic-bezier(0.3, 0, 0.8, 0.15)"],
+    ["0.15s", "cubic-bezier(0.3, 0, 0.8, 0.15)"],
   ]);
 });
 

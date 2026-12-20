@@ -14,6 +14,7 @@
   import { Icon } from "#lib/components/ui/icon/index.ts";
   import { Tooltip } from "#lib/components/ui/tooltip/index.ts";
   import PageNoticeSlot from "#lib/notices/PageNoticeSlot.svelte";
+  import AndroidTopAppBar from "#lib/page/AndroidTopAppBar.svelte";
   import { WindowWidth } from "#lib/page/breakpoints.ts";
   import {
     currentPlatform,
@@ -26,12 +27,16 @@
   import { barChip } from "#lib/series/series-chip.ts";
 
   import { showsSectionsBeside } from "./panes.ts";
+  import { settingsHref } from "./settings-href.ts";
   import type { ParentPage } from "./sections";
 
   let {
     title,
     parent = { route: "/(app)/settings", title: m.settings_title() },
-  }: { title: string; parent?: ParentPage } = $props();
+  }: {
+    title: string;
+    parent?: ParentPage;
+  } = $props();
 
   const ARROW_SIZE = 24;
   const PHONE_CHEVRON_SIZE = 22;
@@ -62,7 +67,9 @@
   const isIosPhone = $derived(
     platform === "ios" && isPhone(platform, width.current),
   );
-
+  const hasAndroidTopBar = $derived(
+    platform === "android" && !showsSectionsBeside(width.current),
+  );
   const backLabel = $derived(m.back_to({ page: parent.title }));
   const isNested = $derived(parent.route !== SETTINGS_ROUTE);
   const hasTitleBar = $derived(
@@ -76,7 +83,7 @@
       {#snippet child({ props })}
         <a
           {...props}
-          href={resolve(parent.route)}
+          href={settingsHref(parent.route)}
           data-crumb-back
           aria-label={backLabel}
           class={hasTitleBar
@@ -102,14 +109,16 @@
   {:else}
     <Breadcrumb aria-label={m.settings_breadcrumb()} class="text-small">
       <BreadcrumbItem>
-        <a href={resolve(SETTINGS_ROUTE)} class={CRUMB_LINK}
-          >{m.settings_title()}</a
-        >
+        <a href={resolve(SETTINGS_ROUTE)} class={CRUMB_LINK}>
+          {m.settings_title()}
+        </a>
       </BreadcrumbItem>
       <BreadcrumbSeparator class="text-muted" />
       {#if isNested}
         <BreadcrumbItem>
-          <a href={resolve(parent.route)} class={CRUMB_LINK}>{parent.title}</a>
+          <a href={settingsHref(parent.route)} class={CRUMB_LINK}>
+            {parent.title}
+          </a>
         </BreadcrumbItem>
         <BreadcrumbSeparator class="text-muted" />
       {/if}
@@ -123,7 +132,7 @@
 {#if isIosPhone}
   <header class="grid grid-cols-sheet-header items-center gap-sm">
     <a
-      href={resolve(parent.route)}
+      href={settingsHref(parent.route)}
       data-back-link
       aria-label={backLabel}
       class={cn(
@@ -149,7 +158,7 @@
       ]}
     >
       <a
-        href={resolve(parent.route)}
+        href={settingsHref(parent.route)}
         data-back-link
         aria-label={backLabel}
         class={cn(
@@ -164,15 +173,21 @@
       {title}
     </h1>
   </header>
+{:else if hasAndroidTopBar}
+  <AndroidTopAppBar
+    {title}
+    back={{ href: settingsHref(parent.route), label: backLabel }}
+    size="medium"
+  />
 {:else if !hasTitleBar}
   <header
-    class="flex flex-col items-start android:max-medium:-ms-md android:max-medium:-me-md touch:max-medium:-mbs-sm touch:medium:max-expanded:-mbs-lg desktop:max-medium:-mbs-md"
+    class="flex flex-col items-start touch:max-medium:-mbs-sm touch:medium:max-expanded:-mbs-lg desktop:max-medium:-mbs-md"
   >
     <Tooltip label={backLabel}>
       {#snippet child({ props })}
         <a
           {...props}
-          href={resolve(parent.route)}
+          href={settingsHref(parent.route)}
           data-back-link
           aria-label={backLabel}
           class={[
@@ -181,7 +196,7 @@
             "desktop:two-pane:hidden",
             "desktop:-ms-xs desktop:rounded-row desktop:ps-2xs desktop:pe-sm desktop:text-label desktop:font-semibold desktop:text-accent desktop:block-2xl",
             "ios:max-medium:-ms-xs ios:max-medium:rounded-row ios:max-medium:px-sm ios:max-medium:text-back-link ios:max-medium:font-medium ios:max-medium:text-accent ios:max-medium:min-block-touch-target",
-            "android:native-target android:justify-center android:rounded-full android:block-native-button android:inline-native-button android:max-medium:ms-xs android:max-medium:mbs-xs",
+            "android:native-target android:justify-center android:rounded-full android:block-native-button android:inline-native-button",
             "ios:medium:justify-center ios:medium:rounded-full ios:medium:block-touch-target ios:medium:inline-touch-target",
             "android:medium:ms-xs! touch:medium:-ms-md",
           ]}
@@ -213,7 +228,7 @@
     <h1
       tabindex="-1"
       class={[
-        "mbs-xs wrap-anywhere android:max-medium:mbs-lg android:max-medium:self-stretch android:max-medium:px-md android:max-medium:pbe-md two-pane:mbs-none",
+        "mbs-xs wrap-anywhere android:pbe-md android:font-regular android:tracking-normal two-pane:mbs-none",
         titleLook,
       ]}
     >

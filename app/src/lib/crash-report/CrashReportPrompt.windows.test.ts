@@ -93,7 +93,7 @@ test("leads the button band with sending, then copying, and ends it with not sen
   expect(buttonsOf(dialog)).toEqual([
     { name: "Send report", height: "32px" },
     { name: "Copy details", height: "32px" },
-    { name: "Don't send", height: "32px" },
+    { name: "Don’t send", height: "32px" },
   ]);
 });
 
@@ -114,7 +114,7 @@ test("keeps the prompt's own button order on macOS", async () => {
 
   expect(buttonsOf(dialog).map(({ name }) => name)).toEqual([
     "Copy details",
-    "Don't send",
+    "Don’t send",
     "Send report",
   ]);
 });

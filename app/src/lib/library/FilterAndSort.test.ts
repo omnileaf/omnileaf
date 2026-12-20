@@ -10,7 +10,9 @@ import type {
   Platform,
 } from "#lib/ipc/bindings.ts";
 import { followCorePlatform } from "#lib/page/platform.ts";
+import { OWN_NAME } from "#lib/screenshot-mode/stand-ins.ts";
 
+import { resolvedColour } from "../../../tests/components/resolved-colour";
 import FilterAndSort from "./FilterAndSort.svelte";
 import { NEW_LIBRARY_LISTING } from "./library-listing";
 
@@ -54,6 +56,7 @@ async function openSheetOn(
   await render(FilterAndSort, {
     listing,
     choices,
+    tagName: OWN_NAME,
     matching: 24,
     docks: false,
     panelId: "filters",
@@ -97,6 +100,7 @@ async function openFromMoreOn(
   await render(FilterAndSort, {
     listing: NEW_LIBRARY_LISTING,
     choices,
+    tagName: OWN_NAME,
     matching: 24,
     docks: false,
     panelId: "filters",
@@ -179,7 +183,7 @@ test("keeps the sort and filter sheet as it was on an Android phone", async () =
 
   await expect
     .element(page.getByRole("button", { name: "Close" }))
-    .not.toBeInTheDocument();
+    .toHaveAttribute("data-sheet-handle");
   await expect
     .element(page.getByRole("button", { name: "Reset" }))
     .toBeInTheDocument();
@@ -187,6 +191,48 @@ test("keeps the sort and filter sheet as it was on an Android phone", async () =
     Math.round(PHONE.height * LARGE_DETENT),
   );
   expect(show.height).not.toBe(50);
+});
+
+test("notes under the open Sort by menu's choices, 16px in, that time left uses the reading speed on an Android phone", async () => {
+  await openSheetOn("android");
+
+  await userEvent.click(page.getByRole("combobox", { name: "Sort by" }));
+  const menu = page.getByRole("listbox");
+  await expect.element(menu).toBeVisible();
+  const note = menu
+    .getByText("Time left uses your reading speed.", { exact: true })
+    .element();
+  const lastChoice = boxOf(
+    menu.getByRole("option", { name: "Time left to finish" }).element(),
+  );
+  const words = document.createRange();
+  words.selectNodeContents(note);
+  const style = getComputedStyle(note);
+
+  expect(words.getBoundingClientRect().left - boxOf(menu.element()).left).toBe(
+    16,
+  );
+  expect(boxOf(note).top).toBeGreaterThan(lastChoice.bottom);
+  expect([
+    style.fontSize,
+    style.lineHeight,
+    style.fontWeight,
+    style.letterSpacing,
+  ]).toEqual(["12px", "16px", "500", "0.5px"]);
+});
+
+test("keeps the time left note out of the sheet under the Sort by field on an Android phone, still describing it", async () => {
+  await openSheetOn("android", CHOICES, {
+    ...NEW_LIBRARY_LISTING,
+    sort: { by: "timeLeft", direction: "ascending" },
+  });
+
+  await expect
+    .element(page.getByText("Time left uses your reading speed."))
+    .not.toBeVisible();
+  await expect
+    .element(page.getByRole("combobox", { name: "Sort by" }))
+    .toHaveAccessibleDescription("Time left uses your reading speed.");
 });
 
 function groupAfter(heading: string): HTMLElement {
@@ -373,6 +419,45 @@ test("draws More tags as a native capsule beside the tag chips on an iPhone", as
   );
 });
 
+test("draws More tags on an Android phone as an outlined chip in ink with no fill, its plus in the accent", async () => {
+  await openSheetOn("android", {
+    ...GROUPED_CHOICES,
+    tags: ["sea", "seinen", "slice", "school"],
+  });
+
+  const more = page.getByRole("button", { name: "More tags" }).element();
+  const plus = more.querySelector("svg, [data-icon]");
+
+  expect(getComputedStyle(more).color).toBe(
+    resolvedColour("--color-foreground", "color"),
+  );
+  expect(getComputedStyle(more).backgroundColor).toBe("rgba(0, 0, 0, 0)");
+  expect(plus === null ? "" : getComputedStyle(plus).color).toBe(
+    resolvedColour("--color-native-on-button-plain", "color"),
+  );
+  expect(plus?.getBoundingClientRect().width).toBe(18);
+});
+
+test("starts More tags' plus 8px in on an Android phone, its words 34px in and 16px before its end", async () => {
+  await openSheetOn("android", {
+    ...GROUPED_CHOICES,
+    tags: ["sea", "seinen", "slice", "school"],
+  });
+
+  const more = page.getByRole("button", { name: "More tags" }).element();
+  const chip = more.getBoundingClientRect();
+  const plus = more.querySelector("svg, [data-icon]")?.getBoundingClientRect();
+  const words = document.createRange();
+  words.selectNodeContents(more);
+  const wordsBox = [...words.getClientRects()].at(-1);
+
+  expect(plus === undefined ? undefined : plus.x - chip.x).toBe(8);
+  expect(wordsBox === undefined ? undefined : wordsBox.x - chip.x).toBe(34);
+  expect(
+    wordsBox === undefined ? undefined : chip.right - wordsBox.right,
+  ).toBeCloseTo(16, 0);
+});
+
 test.each([
   ["portrait", TABLET],
   ["landscape", IPAD_LANDSCAPE],
@@ -514,5 +599,45 @@ test.each<Platform>(["macos", "windows", "android", "linux"])(
 
     expect(panel.width).toBeLessThan(WIDE.width / 2);
     expect(Math.round(panel.height)).toBe(WIDE.height);
+  },
+);
+
+test("opens the app's own menu from the Sort by row on an Android tablet and sorts by the pick", async () => {
+  const chosen: LibraryListing[] = [];
+  await openFromMoreOn("android", TABLET, (listing) => chosen.push(listing));
+  const sortBy = page.getByRole("combobox", { name: "Sort by" });
+
+  await sortBy.click();
+  const menu = page.getByRole("listbox", { name: "Sort by" });
+  await expect
+    .element(menu.getByRole("option", { selected: true }))
+    .toHaveTextContent("Title");
+  await menu.getByRole("option", { name: "Recently read" }).click();
+
+  expect(chosen.map((listing) => listing.sort.by)).toEqual(["lastRead"]);
+  await expect.element(menu).not.toBeInTheDocument();
+  expect(document.querySelector("select")).toBeNull();
+});
+
+test.each(["ios", "android"] as const)(
+  "removes a tag selected under its alternate spelling on %s",
+  async (platform) => {
+    const choices = {
+      ...GROUPED_CHOICES,
+      tags: ["Sea", "Seinen", "Slice of life", "STRASSE"],
+      tagAliases: { Straße: "STRASSE" },
+    };
+    const listing = {
+      ...NEW_LIBRARY_LISTING,
+      filter: { ...NEW_LIBRARY_LISTING.filter, tags: ["Straße"] },
+    };
+    const picked: LibraryListing[] = [];
+    await openSheetOn(platform, choices, listing, (next) => picked.push(next));
+
+    const chip = page.getByRole("button", { name: "STRASSE", exact: true });
+    await expect.element(chip).toHaveAttribute("aria-pressed", "true");
+    await chip.click();
+
+    expect(picked.map(({ filter }) => filter.tags)).toEqual([[]]);
   },
 );

@@ -1,8 +1,8 @@
 <script lang="ts">
-  import { Check } from "@lucide/svelte";
   import type { ClassValue } from "svelte/elements";
 
   import { cn } from "#lib/components/cn.ts";
+  import { CheckMark } from "#lib/icons/control-marks.ts";
 
   const CHECK_SIZE = 14;
 
@@ -33,6 +33,6 @@
   )}
 >
   {#if isOn}
-    <Check size={CHECK_SIZE} strokeWidth={3} class={tickClass} />
+    <CheckMark size={CHECK_SIZE} strokeWidth={3} class={tickClass} />
   {/if}
 </span>

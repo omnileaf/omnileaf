@@ -1,15 +1,26 @@
 <script lang="ts">
+  import { resolve } from "$app/paths";
+
+  import type { SeriesBook } from "#lib/ipc/bindings.ts";
+  import type { Selection } from "#lib/page/selection.svelte.ts";
+
   import SectionCovers from "./SectionCovers.svelte";
-  import type { SectionTile } from "./section-tiles";
+  import type { PickKey, SectionTile } from "./section-tiles";
 
   let {
     tiles,
     width,
     usesStandIns = false,
+    justRead,
+    selection,
+    onNotConnected,
   }: {
     tiles: readonly SectionTile[];
     width: number;
     usesStandIns?: boolean;
+    justRead?: SeriesBook["id"];
+    selection?: Selection<PickKey> | undefined;
+    onNotConnected?: ((book: SeriesBook) => void) | undefined;
   } = $props();
 </script>
 
@@ -20,6 +31,13 @@
     isComplete
     onNearEnd={() => undefined}
     {usesStandIns}
-    selection={undefined}
+    {justRead}
+    volumePage={(volume) =>
+      resolve("/(app)/series/[id]/volume/[volume]", {
+        id: "harness",
+        volume: String(volume),
+      })}
+    {selection}
+    {onNotConnected}
   />
 </div>

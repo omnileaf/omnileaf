@@ -4,8 +4,10 @@
   import { Icon } from "#lib/components/ui/icon/index.ts";
   import type { LibraryFolder } from "#lib/ipc/bindings.ts";
   import { m } from "#lib/paraglide/messages.js";
+  import { libraryFolderShown } from "#lib/screenshot-mode/stand-ins.ts";
 
-  import { AndroidPhone } from "./android-phone.svelte";
+  import { androidListLook } from "#lib/settings/android-list-look.svelte.ts";
+  import { FOLDER_ACTION } from "./folder-action-look";
   import { folderTitle } from "./folder-title";
   import { ACTION_ICON_SIZE } from "./icon-size";
   import type { Rescans } from "./rescans.svelte";
@@ -14,29 +16,23 @@
   let {
     folder,
     rescans,
-    onFinished,
-  }: {
-    folder: LibraryFolder;
-    rescans: Rescans;
-    onFinished: () => void;
-  } = $props();
+    usesStandIns,
+  }: { folder: LibraryFolder; rescans: Rescans; usesStandIns: boolean } =
+    $props();
 
-  const android = new AndroidPhone();
+  const android = androidListLook();
   const spins = $derived(rescans.isRescanning(folder));
-
-  async function rescan(): Promise<void> {
-    await rescans.rescan(folder);
-    onFinished();
-  }
 </script>
 
 <RowActionButton
-  label={m.library_rescan_folder_label({ name: folderTitle(folder) })}
+  label={m.library_rescan_folder_label({
+    name: folderTitle(libraryFolderShown(folder, usesStandIns)),
+  })}
   tooltip={m.library_rescan_folder()}
   disabled={rescans.isBusy}
-  class="ios:max-medium:text-accent"
+  class={["ios:max-medium:text-accent", FOLDER_ACTION]}
   onclick={() => {
-    void rescan();
+    void rescans.rescan(folder);
   }}
 >
   {#if android.isOn}

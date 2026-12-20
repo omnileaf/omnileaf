@@ -38,10 +38,12 @@
     children,
     onclick,
     onClickPromise,
+    isBusy: isOwnerBusy = false,
     ...restProps
   }: ButtonElementProps &
     Look & {
       onClickPromise?: (event: MouseEvent) => Promise<void>;
+      isBusy?: boolean;
     } = $props();
 
   const BUSY_ICON_SIZE = 18;
@@ -65,7 +67,8 @@
     platform === "ios" || disabled === true ? undefined : label,
   );
 
-  let isBusy = $state(false);
+  let isWaiting = $state(false);
+  const isBusy = $derived(isOwnerBusy || isWaiting);
 
   async function click(event: ClickEvent): Promise<void> {
     if (isBusy) {
@@ -76,18 +79,18 @@
     if (onClickPromise === undefined) {
       return;
     }
-    isBusy = true;
+    isWaiting = true;
     try {
       await onClickPromise(event);
     } finally {
-      isBusy = false;
+      isWaiting = false;
     }
   }
 </script>
 
 {#snippet content()}
   {#if isBusy}
-    <Spinner size={busyIconSize} class="shrink-0" />
+    <Spinner size={busyIconSize} inButton class="shrink-0" />
   {/if}
   {#if !(isBusy && iconOnly)}
     {@render children?.()}

@@ -1,5 +1,6 @@
 import type { Page } from "@playwright/test";
 
+import { notices } from "./failed-actions.ts";
 import {
   boxOf,
   DEFAULT_BACKEND,
@@ -35,7 +36,8 @@ test.use({
     seriesOverview: (id) => shelf.backend().seriesOverview(id),
     seriesBooks: (id, listing, after) =>
       shelf.backend().seriesBooks(id, listing, after),
-    markBooks: (books, mark) => shelf.backend().markBooks(books, mark),
+    markBooksUndoable: (books, mark) =>
+      shelf.backend().markBooksUndoable(books, mark),
   },
 });
 
@@ -154,8 +156,10 @@ test.describe("a series' title bar on macOS", () => {
       .click();
 
     await expect(
-      page.getByRole("status").filter({ hasText: "Marked" }),
-    ).toHaveText("Marked 1 book read");
+      notices(page)
+        .filter({ hasText: "Marked 1 book read" })
+        .getByRole("button", { name: "Undo" }),
+    ).toBeVisible();
     await expect(
       titleBar(page).getByRole("group", { name: "Selected books" }),
     ).toHaveCount(0);

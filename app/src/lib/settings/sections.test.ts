@@ -3,6 +3,7 @@ import { expect, test } from "vitest";
 import {
   isWithinSection,
   sectionCurrent,
+  sectionsShown,
   SETTINGS_GROUPS,
   SETTINGS_SECTIONS,
 } from "./sections";
@@ -62,6 +63,7 @@ test("lists every section in the order the Settings nav draws them", () => {
   expect(SETTINGS_SECTIONS.map(({ route }) => route)).toEqual([
     "/(app)/settings/general",
     "/(app)/settings/appearance",
+    "/(app)/settings/accessibility",
     "/(app)/settings/library",
     "/(app)/settings/reading",
     "/(app)/settings/privacy",
@@ -69,4 +71,16 @@ test("lists every section in the order the Settings nav draws them", () => {
     "/(app)/settings/advanced",
     "/(app)/settings/about",
   ]);
+});
+
+test("shows Accessibility only where settings draws Android lists", () => {
+  const onOtherScreens = sectionsShown(SETTINGS_SECTIONS, false);
+  const withAndroidLists = sectionsShown(SETTINGS_SECTIONS, true);
+
+  expect(onOtherScreens.map(({ route }) => route)).not.toContain(
+    "/(app)/settings/accessibility",
+  );
+  expect(withAndroidLists.map(({ route }) => route)).toContain(
+    "/(app)/settings/accessibility",
+  );
 });

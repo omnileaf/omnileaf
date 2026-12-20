@@ -2,6 +2,7 @@ import type { Locator, Page } from "@playwright/test";
 
 import {
   accessibilityViolations,
+  adding,
   boxOf,
   DEFAULT_BACKEND,
   expect,
@@ -17,16 +18,17 @@ import { pagedSeries, sampleSeries } from "./series-catalog.ts";
 const EMPTY_LIBRARY = "Your library is empty";
 const HALF = 0.5;
 const LIBRARY_CHANGED = "library-changed";
+const SAMPLE_LIBRARY = {
+  name: "Sample Library",
+  series: 3,
+  books: 7,
+  unreadableBooks: 0,
+  unsupportedBooks: 0,
+  unreadableFolders: 0,
+};
 const SAMPLE_LIBRARY_SCANNED = {
   ...DEFAULT_BACKEND,
-  addLibraryFolder: () => ({
-    name: "Sample Library",
-    series: 3,
-    books: 7,
-    unreadableBooks: 0,
-    unsupportedBooks: 0,
-    unreadableFolders: 0,
-  }),
+  addLibraryFolder: adding(() => SAMPLE_LIBRARY),
 };
 
 const PLACES = [
@@ -150,10 +152,10 @@ test.describe("once a folder brings the library its first books", () => {
   test.use({
     backend: {
       ...SAMPLE_LIBRARY_SCANNED,
-      addLibraryFolder: () => {
+      addLibraryFolder: adding(() => {
         added.hasBooks = true;
-        return SAMPLE_LIBRARY_SCANNED.addLibraryFolder();
-      },
+        return SAMPLE_LIBRARY;
+      }),
       librarySeries: pagedSeries(() => (added.hasBooks ? sampleSeries(3) : [])),
       librarySeriesCount: () => (added.hasBooks ? 3 : 0),
     },
@@ -198,16 +200,37 @@ test.describe("once a folder brings the library its first books", () => {
       page.getByRole("heading", { level: 1, name: "Library" }),
     ).toBeFocused();
   });
+
+  test.describe("on an Android phone", { tag: "@native" }, () => {
+    test.beforeEach(({ platform }) => {
+      test.skip(platform !== "android", "the Android phone's count line");
+    });
+
+    test("counts the series it brings under the library's title", async ({
+      page,
+    }) => {
+      await page.goto("/");
+      await addFolderIn(page, EMPTY_LIBRARY).click();
+      await expect(scanToast(page, "Added")).toBeVisible();
+
+      await emitFakeEvent(page, LIBRARY_CHANGED);
+
+      await expect(
+        page.getByRole("paragraph").filter({ hasText: /^3 series$/ }),
+      ).toBeVisible();
+      await expect(page.getByText("No series")).toHaveCount(0);
+    });
+  });
 });
 
 test.describe("while the folder is being scanned", () => {
   test.use({
     backend: {
       ...DEFAULT_BACKEND,
-      addLibraryFolder: async (onProgress) => {
-        await onProgress.send({ stage: "reading", scanned: 32, total: 100 });
+      addLibraryFolder: adding(async (report) => {
+        await report({ stage: "reading", scanned: 32, total: 100 });
         return new Promise(() => undefined);
-      },
+      }),
     },
   });
 
@@ -256,10 +279,10 @@ test.describe("while the scan is still finding books", () => {
   test.use({
     backend: {
       ...DEFAULT_BACKEND,
-      addLibraryFolder: async (onProgress) => {
-        await onProgress.send({ stage: "finding", found: 214 });
+      addLibraryFolder: adding(async (report) => {
+        await report({ stage: "finding", found: 214 });
         return new Promise(() => undefined);
-      },
+      }),
     },
   });
 
@@ -313,13 +336,14 @@ test.describe("from finding books to the result", () => {
   test.use({
     backend: {
       ...DEFAULT_BACKEND,
-      addLibraryFolder: async (onProgress) => {
-        await onProgress.send({ stage: "finding", found: 214 });
-        await new Promise<void>((resolve) => {
+      addLibraryFolder: adding(async (report) => {
+        const finished = new Promise<void>((resolve) => {
           scan.finish = resolve;
         });
-        return SAMPLE_LIBRARY_SCANNED.addLibraryFolder();
-      },
+        await report({ stage: "finding", found: 214 });
+        await finished;
+        return SAMPLE_LIBRARY;
+      }),
     },
   });
 
@@ -404,7 +428,6 @@ test("opens Settings > Library from Settings", async ({ page }) => {
 
 for (const { platform, buttonHeight } of [
   { platform: "linux", buttonHeight: 44 },
-  { platform: "android", buttonHeight: 44 },
 ] as const) {
   test.describe(`on ${platform}`, () => {
     testOnlyInItsWebview(platform);
@@ -413,10 +436,6 @@ for (const { platform, buttonHeight } of [
     test(`puts a ${String(buttonHeight)}px Add a folder across the foot of the Folders card`, async ({
       page,
     }) => {
-      test.skip(
-        platform === "android" && viewportOf(page).width < MEDIUM_MIN_WIDTH,
-        "an Android phone draws it as a list row",
-      );
       await page.goto("/settings/library");
       const folders = page.getByRole("region", { name: "Folders" });
 

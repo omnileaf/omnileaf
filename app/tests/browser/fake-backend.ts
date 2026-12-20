@@ -33,6 +33,7 @@ declare global {
 }
 
 const BRIDGE = "__omnileafFakeInvoke";
+const BEFORE_LISTEN = "__omnileafFakeBeforeListen";
 const FAKE_PROTOCOL_PREFIX = "__protocol__/";
 
 export function fakeProtocolRoute(protocol: string): string {
@@ -62,7 +63,10 @@ window.__omnileafFakeEvent = (event, payload) => {
   }
 };
 const EVENT_COMMANDS = {
-  "plugin:event|listen": ({ event, handler }) => {
+  "plugin:event|listen": async ({ event, handler }) => {
+    if (window.${BEFORE_LISTEN} !== undefined) {
+      await window.${BEFORE_LISTEN}(event);
+    }
     listeners.set(event, [...(listeners.get(event) ?? []), handler]);
     return handler;
   },
@@ -164,6 +168,23 @@ export async function emitFakeEvent(
   );
 }
 
+export function answeringAfter<Answers extends Partial<FakeBackend>>(
+  backend: Answers,
+  wait: (command: string) => Promise<unknown>,
+): Answers {
+  return Object.fromEntries(
+    Object.entries(backend).map(([name, answer]) => [
+      name,
+      typeof answer === "function"
+        ? async (...asked: unknown[]) => {
+            await wait(name);
+            return Reflect.apply(answer, undefined, asked) as unknown;
+          }
+        : answer,
+    ]),
+  ) as unknown as Answers;
+}
+
 export function commandsAsked(page: Page): Promise<CommandsAsked> {
   return page.evaluate(() => {
     const commands = window.__omnileafFakeCommands;
@@ -177,7 +198,11 @@ export function commandsAsked(page: Page): Promise<CommandsAsked> {
 export async function installFakeBackend(
   page: Page,
   backend: FakeBackend,
+  beforeListen?: (event: string) => Promise<void>,
 ): Promise<void> {
+  if (beforeListen !== undefined) {
+    await page.exposeFunction(BEFORE_LISTEN, beforeListen);
+  }
   await page.exposeFunction(BRIDGE, (command: string, args: CommandArguments) =>
     answer(page, backend, command, args),
   );

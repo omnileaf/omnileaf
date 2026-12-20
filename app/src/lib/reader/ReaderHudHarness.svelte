@@ -3,6 +3,7 @@
   import { SvelteMap } from "svelte/reactivity";
 
   import type { BookPage, Platform } from "#lib/ipc/bindings.ts";
+  import type { BookKindName } from "#lib/series-sections/book-number-words.ts";
 
   import DirectionMenu from "./DirectionMenu.svelte";
   import LayoutQuickSettings from "./LayoutQuickSettings.svelte";
@@ -14,7 +15,6 @@
 
   const PAGE_COUNT = 192;
   const SHOWN = 13;
-  const SECONDS_LEFT = 600;
 
   let {
     platform,
@@ -22,12 +22,18 @@
     isLit = false,
     canPlay = false,
     hidesSlider = false,
+    showsPreviews = false,
+    secondsLeft = 600,
+    timeLeftIn = "chapter",
   }: {
     platform: Platform;
     isTwoUp?: boolean;
     isLit?: boolean;
     canPlay?: boolean;
     hidesSlider?: boolean;
+    showsPreviews?: boolean;
+    secondsLeft?: number;
+    timeLeftIn?: BookKindName;
   } = $props();
 
   const pages = Array.from({ length: PAGE_COUNT }, (_, index): BookPage => ({
@@ -77,17 +83,20 @@
       {pages}
       shown={SHOWN}
       spread={[SHOWN]}
+      spreads={[[SHOWN]]}
       previous={null}
       next={null}
       direction="leftToRight"
       {quickSettings}
-      secondsLeft={SECONDS_LEFT}
+      {secondsLeft}
+      {timeLeftIn}
       isBlank={true}
-      showsPreviews={false}
+      {showsPreviews}
       isShown={true}
       onPlay={canPlay ? nothing : undefined}
       {hidesSlider}
       onSeek={nothing}
+      onSliderHeld={nothing}
     />
   </div>
 </main>

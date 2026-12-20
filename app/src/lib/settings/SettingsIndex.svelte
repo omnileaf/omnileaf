@@ -12,6 +12,7 @@
   } from "#lib/components/ui/item/index.ts";
   import { cn } from "#lib/components/cn.ts";
   import { ITEM_LOOKS, ROW_FOCUS_RING } from "#lib/components/ui/item/looks.ts";
+  import { androidListLook } from "#lib/settings/android-list-look.svelte.ts";
   import { AndroidPhone } from "#lib/library/android-phone.svelte.ts";
   import { currentPlatform } from "#lib/page/platform.ts";
   import { GROUP_PLATE } from "#lib/page/plates.ts";
@@ -25,6 +26,7 @@
     type SectionSummary,
     type SettingsRoute,
     SETTINGS_GROUPS,
+    sectionsShown,
   } from "./sections";
 
   let {
@@ -43,7 +45,8 @@
   } satisfies Record<SectionChip, string>;
   const platform = currentPlatform();
   const headingId = $props.id();
-  const android = new AndroidPhone();
+  const android = androidListLook();
+  const phone = new AndroidPhone();
   const TODAYS_HEADING =
     "px-lg text-small font-semibold text-muted ios:text-native-row-title/native-row-title ios:font-native-tile-title ios:tracking-native-row-title android:font-medium android:text-accent";
   const TODAYS_LIST =
@@ -59,7 +62,10 @@
 <div class={["flex flex-col", !android.isOn && "gap-xl"]}>
   {#each SETTINGS_GROUPS as group, index (index)}
     {@const heading = headingOf(group)}
-    <section class={["flex flex-col", !android.isOn && "gap-sm"]}>
+    <section
+      data-settings-group
+      class={["flex flex-col", !android.isOn && "gap-sm"]}
+    >
       {#if heading !== undefined}
         <h2
           id="{headingId}-{index}"
@@ -74,7 +80,7 @@
           : `${headingId}-${String(index)}`}
         class={android.isOn ? FLUSH_LIST : [TODAYS_LIST, GROUP_PLATE]}
       >
-        {#each group.sections as section (section.route)}
+        {#each sectionsShown(group.sections, android.isOn) as section (section.route)}
           {@const summary = summaries[section.route]}
           <li
             class="relative ios:not-last:after:absolute ios:not-last:after:inset-s-ios-separator ios:not-last:after:inset-e-none ios:not-last:after:inset-be-none ios:not-last:after:border-be ios:not-last:after:border-ios-separator"
@@ -84,7 +90,10 @@
                 <a href={resolve(section.route)} {...props}>
                   {#if android.isOn}
                     {#if section.iconName !== undefined}
-                      <Icon name={section.iconName} class="shrink-0" />
+                      <Icon
+                        name={section.iconName}
+                        class={["shrink-0", phone.isOn && "text-muted"]}
+                      />
                     {/if}
                   {:else}
                     <ItemMedia
@@ -104,21 +113,22 @@
                     class="ios:flex-row ios:flex-wrap ios:items-center ios:gap-x-sm"
                   >
                     <ItemTitle
-                      class="text-body ios:font-regular ios:min-inline-none android:max-medium:font-regular desktop:text-callout desktop:font-medium"
+                      class="text-body ios:font-regular ios:min-inline-none android:font-regular desktop:text-callout desktop:font-medium"
                     >
                       {section.label()}
                     </ItemTitle>
                     {#if summary !== undefined}
                       <ItemDescription
                         lang={summary.lang}
-                        class="text-footnote ios:flex-1 ios:truncate ios:text-end ios:text-body ios:min-inline-settings-value android:text-native-row-subtitle/native-row-subtitle"
-                        >{summary.text}</ItemDescription
+                        class="text-footnote ios:flex-1 ios:truncate ios:text-end ios:text-body ios:min-inline-settings-value android:text-native-row-subtitle"
                       >
+                        {summary.text}
+                      </ItemDescription>
                     {/if}
                   </ItemContent>
                   <ChevronRight
                     size={CHEVRON_SIZE}
-                    class="shrink-0 text-muted rtl:-scale-x-100 android:max-medium:hidden"
+                    class="shrink-0 text-muted rtl:-scale-x-100 android:hidden"
                   />
                 </a>
               {/snippet}

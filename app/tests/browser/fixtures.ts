@@ -20,15 +20,32 @@ import {
 import { NEW_ADULT_CONTENT } from "../../src/lib/library/adult-content.ts";
 import { NEW_LIBRARY_TABS } from "../../src/lib/library/library-tabs.ts";
 import { NEW_LIBRARY_LISTING } from "../../src/lib/library/library-listing.ts";
+import {
+  placeParts,
+  SampleStandIns,
+} from "../../src/lib/sample-library/sample-stand-ins.ts";
 import type { ScreenSize } from "../../src/lib/library/library-view.ts";
+import {
+  DEFAULT_AUTOMATIC_BACKUPS,
+  automaticBackupsWith,
+} from "../../src/lib/sample-library/sample-backups.ts";
+import type { KeptReport } from "../../src/lib/problem-report/your-reports.svelte.ts";
 import {
   CommandFailure,
   type FakeBackend,
   installFakeBackend,
 } from "./fake-backend.ts";
 import { CROP_SUFFIXES } from "./reader-book.ts";
+import { folderScans, rescanning, tellScansTo } from "./fake-folder-scans.ts";
+import { foundByTitle } from "./found-series.ts";
 
 export { sidewaysOverflow } from "./sideways-overflow.ts";
+export {
+  adding,
+  folderScans,
+  linking,
+  rescanning,
+} from "./fake-folder-scans.ts";
 
 export const FAKE_APP_VERSION = "1.2.3";
 export const FAKE_SOURCE_CODE = "repo.example.org/omnileaf";
@@ -41,8 +58,15 @@ export const IPAD_USER_AGENT =
   "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko)";
 
 export const MEDIUM_MIN_WIDTH = 600;
+const LONGEST_PRESS_MS = 800;
+const LONG_PRESS_TOUCH = {
+  pointerType: "touch",
+  pointerId: 3,
+  isPrimary: true,
+};
 export const EXPANDED_MIN_WIDTH = 840;
 export const LARGE_MIN_WIDTH = 1200;
+const MOST_TABS = 40;
 
 export function fakeAppInfo(platform: Platform): AppInfo {
   return {
@@ -51,6 +75,7 @@ export function fakeAppInfo(platform: Platform): AppInfo {
     sourceCode: FAKE_SOURCE_CODE,
     isDevelopmentBuild: false,
     windowBackdrop: "none",
+    checksForUpdates: false,
   };
 }
 
@@ -61,8 +86,34 @@ export const NOTHING_READ_THIS_WEEK = {
   daysInARow: 0,
 } as const;
 
+type WireMissingFolder = Awaited<
+  ReturnType<FakeBackend["missingLibraryFolders"]>
+>[number];
+
+export const MISSING_COMICS: WireMissingFolder = {
+  folder: {
+    id: "5a4d1e00-0000-4000-8002-000000000002",
+    kind: "linked",
+    name: "Comics",
+    location: "/media/Comics",
+    isAvailable: false,
+  },
+  problem: { kind: "missing" },
+  hiddenSeries: 41,
+  isShownAnyway: false,
+};
+
+function refuseUpdateCheck(): never {
+  throw new CommandFailure({
+    code: "updateCheckUnavailable",
+    message: "this build doesn't check for updates",
+  });
+}
+
 export const DEFAULT_BACKEND: FakeBackend = {
   appInfo: () => fakeAppInfo("linux"),
+  whatsNew: () => ({ installed: null, earlier: [] }),
+  whatsNewNotice: () => ({ kind: "nothing" }),
   libraryProblem: () => null,
   homeArrival: () => null,
   addLibraryFolder: () => null,
@@ -81,7 +132,7 @@ export const DEFAULT_BACKEND: FakeBackend = {
   libraryFolders: () => ({ folders: [], next: null }),
   librarySeries: () => ({ series: [], next: null }),
   librarySeriesCount: () => 0,
-  librarySearch: () => ({ series: [], next: null }),
+  librarySearch: () => ({ series: foundByTitle([]), next: null }),
   librarySearchChapters: () => ({ hits: [], next: null, count: 0 }),
   folderSeries: () => ({ series: [], next: null }),
   folderSeriesCount: () => 0,
@@ -104,15 +155,19 @@ export const DEFAULT_BACKEND: FakeBackend = {
   },
   seriesBooks: () => ({ books: [], next: null }),
   seriesVolume: () => null,
+  seriesChapterVolumes: () => [],
   fileToOpen: () => null,
   queueDocumentToOpen: () => null,
   inspectDrop: () => ({ first: null, more: 0, totalKilobytes: 0, refused: [] }),
   dropFiles: () => ({ kind: "copied", files: 0 }),
   creatorSeries: () => [],
   markBooks: () => null,
+  markBooksUndoable: () => 1,
+  undoLibraryChange: () => "restored",
+  dismissLibraryUndo: () => null,
   markSeriesRead: () => [],
   bookmarkPages: () => null,
-  clearBookmarks: () => 0,
+  clearBookmarks: () => [],
   bookPlace: () => null,
   hideFilesLike: () => "cbr",
   hideFileType: () => null,
@@ -145,6 +200,13 @@ export const DEFAULT_BACKEND: FakeBackend = {
       message: "the library keeps no edits to series details yet",
     });
   },
+  beginDetailEdit: () => 1,
+  editSeriesDetailsUndoable: () => {
+    throw new CommandFailure({
+      code: "detailsNotKept",
+      message: "the library keeps no edits to series details yet",
+    });
+  },
   libraryFilterChoices: () => ({
     formats: [],
     languages: [],
@@ -155,6 +217,8 @@ export const DEFAULT_BACKEND: FakeBackend = {
   }),
   categorySeries: () => ({ series: [], next: null }),
   categorySeriesCount: () => 0,
+  categorylessSeries: () => ({ series: [], next: null }),
+  categorylessSeriesCount: () => 0,
   orientScreen: () => null,
   changeFullScreen: () => false,
   openBook: () => {
@@ -163,10 +227,13 @@ export const DEFAULT_BACKEND: FakeBackend = {
       message: "that book isn't in the library",
     });
   },
+  readyBook: () => null,
+  dropReadyBook: () => undefined,
   croppedPagePaths: (paths, crop) =>
     paths.map((path) => `${path}${CROP_SUFFIXES[crop]}`),
   readingRestored: () => null,
   pageShown: () => null,
+  turnedPastEnd: () => null,
   closeBook: () => null,
   readingHistory: () => ({ entries: [], next: null }),
   removeFromHistory: () => null,
@@ -184,33 +251,40 @@ export const DEFAULT_BACKEND: FakeBackend = {
   libraryTabs: () => [...NEW_LIBRARY_TABS],
   librarySpellingSuggestion: () => null,
   missingLibraryFolders: () => [],
+  seriesMissingFolder: () => null,
+  bookMissingFolder: () => null,
   libraryHiddenSeriesCount: () => 0,
   showMissingLibraryFolder: () => null,
   relocateLibraryFolder: () => null,
   signInToLibraryFolder: () => "cancelled",
   showSeriesInFolder: () => null,
+  showLibraryFolderInFileManager: () => null,
   showBookInFolder: () => null,
   setLibraryTabs: () => null,
   libraryTags: () => [],
   renameLibraryTag: () => null,
+  renameLibraryTagUndoable: () => 1,
   removeLibraryTag: () => [],
+  renameLibraryCategory: () => ({ kind: "renamed" }),
+  renameLibraryCategoryUndoable: () => ({ kind: "renamed", undo: 1 }),
+  removeLibraryCategory: () => null,
   setScreenshotMode: () => undefined,
   getScreenshotMode: () => false,
+  standInNumbers: (asked) => asked.map(({ kind }) => ({ kind, numbers: [] })),
   libraryAdultContent: () => NEW_ADULT_CONTENT,
   setLibraryAdultContent: () => null,
   libraryView: () => DEFAULT_LIBRARY_VIEW,
   setLibraryView: () => null,
   removeLibraryFolder: () => null,
+  cancelLibraryFolderImport: () => null,
   previewRemoval: () => ({ books: 0, files: 0, folders: 0 }),
   removeFromLibrary: () => ({ removedSeries: 0, removedBooks: 0, files: [] }),
   libraryFolderBookCount: () => 0,
-  rescanLibraryFolder: () => {
-    throw new CommandFailure({
-      code: "folderNotFound",
-      message: "that folder isn't in the library",
-    });
-  },
+  libraryFolderVisibleBookCount: () => 0,
+  rescanLibraryFolder: rescanning(() => "folderNotFound"),
   rescanLibraryFolders: () => [],
+  libraryFolderScans: folderScans.list,
+  forgetFolderScans: folderScans.forget,
   removeBooksOfEmptiedFolder: () => ({ kind: "kept" }),
   foundLibrary: () => null,
   chooseHomeFolder: () => null,
@@ -223,11 +297,40 @@ export const DEFAULT_BACKEND: FakeBackend = {
   setBookOpen: () => undefined,
   setLearnsReadingSpeed: () => undefined,
   matchSystemBars: () => null,
+  matchAndroidAppearance: () => null,
+  rememberedTheme: () => null,
   followBackHistory: () => null,
   watchBackSwipes: () => null,
   allowBackSwipe: () => null,
   watchSystemContrast: () => null,
   systemAppLanguage: () => ({ offered: false, tag: null }),
+  savedRoute: () => null,
+  openingPageShown: () => null,
+  watchSystemBoldText: () => null,
+  watchSystemReducedMotion: () => null,
+  watchSystemFontScale: () => null,
+  systemClock: () => "followsLanguage",
+  appLock: () => {
+    throw new CommandFailure({
+      code: "appLockUnavailable",
+      message: "the app lock isn't offered here",
+    });
+  },
+  turnAppLockOn: () => "turnedOn",
+  rememberAppLockWords: () => null,
+  turnAppLockOff: () => null,
+  chooseLockAfter: () => null,
+  updateStatus: refuseUpdateCheck,
+  checkForUpdates: refuseUpdateCheck,
+  checkForUpdatesIfDue: refuseUpdateCheck,
+  setAutomaticUpdateCheck: refuseUpdateCheck,
+  snoozeUpdate: refuseUpdateCheck,
+  skipUpdate: refuseUpdateCheck,
+  openReleasePage: refuseUpdateCheck,
+  updateNotices: refuseUpdateCheck,
+  turnUpdateNoticesOn: refuseUpdateCheck,
+  turnUpdateNoticesOff: refuseUpdateCheck,
+  rememberUpdateNoticeWords: refuseUpdateCheck,
   wallpaperColours: () => null,
   accentColours: () => null,
   captureVolumeKeys: () => null,
@@ -240,6 +343,7 @@ export const DEFAULT_BACKEND: FakeBackend = {
     system: FAKE_SYSTEM,
     log: [],
   }),
+  shownProblemReport: () => null,
   copyProblemReport: () => null,
   sendProblemReport: () => ({
     code: FAKE_REPORT_CODE,
@@ -249,6 +353,19 @@ export const DEFAULT_BACKEND: FakeBackend = {
     reports.map(({ code }) => ({ code, review: { kind: "received" } })),
   copyProblemReportCode: () => null,
   openProblemReportIssue: () => null,
+  captureProblemReportScreenshot: () => {
+    throw new CommandFailure({
+      code: "internal",
+      message: "no screenshot fixture was installed",
+    });
+  },
+  discardProblemReportScreenshot: () => null,
+  saveProblemReportWithScreenshot: () => {
+    throw new CommandFailure({
+      code: "reportNotSaved",
+      message: "no saved screenshot is available",
+    });
+  },
   saveProblemReport: () => ({
     place: { kind: "folder", folder: "~/Downloads" },
     file: "omnileaf-report-2026-10-16.txt",
@@ -270,6 +387,19 @@ export const DEFAULT_BACKEND: FakeBackend = {
     totalBytes: 128_000_000_000,
     isLow: false,
   }),
+  automaticBackups: () => automaticBackupsWith(DEFAULT_AUTOMATIC_BACKUPS),
+  changeAutomaticBackups: (settings) => automaticBackupsWith(settings),
+  backUpNow: () => ({ kind: "written", place: "homeBackups" }),
+  saveBackupCopy: () => ({ kind: "cancelled" }),
+  chooseBackup: () => ({ kind: "cancelled" }),
+  chooseRecentBackup: () => ({ kind: "refused", refusal: "unreadable" }),
+  openSealedBackup: () => ({ kind: "expired" }),
+  discardChosenBackup: () => undefined,
+  restoreBackup: () => ({ kind: "expired" }),
+  undoRestore: () => "failed",
+  recentBackups: () => [],
+  foldersToLink: () => ({ folders: [], putOff: false }),
+  putOffLinkingFolders: () => null,
   clearCachedPages: () => null,
   clearCovers: () => null,
   showTrayMenu: () => null,
@@ -278,6 +408,7 @@ export const DEFAULT_BACKEND: FakeBackend = {
   watchOpenWith: () => null,
   openSystemSettings: () => null,
   openColourSettings: () => null,
+  openAccessibilitySettings: () => null,
   screenReaderIsRunning: () => false,
   comicFilesDefaultViewer: () => "somethingElse",
   makeOmnileafTheComicViewer: () => null,
@@ -300,6 +431,17 @@ export function viewportOf(page: Page): ViewportSize {
     throw new Error("the page has no viewport");
   }
   return viewport;
+}
+
+export function skipUnlessPhone(
+  page: Page,
+  hasTouch: boolean | undefined,
+): void {
+  test.skip(hasTouch !== true, "a finger swipes");
+  test.skip(
+    viewportOf(page).width >= MEDIUM_MIN_WIDTH,
+    "only phones page between categories",
+  );
 }
 
 export function screenSizeAt(width: number): ScreenSize {
@@ -326,6 +468,19 @@ export async function setTextScale(page: Page, scale: number): Promise<void> {
     },
     `:root { --text-scale: ${String(scale)} !important; }`,
   );
+}
+
+/** Android's web view draws the phone's font size as a text zoom, which a larger root font stands in for here. */
+export async function zoomTextLikeAndroid(
+  page: Page,
+  scale: number,
+): Promise<void> {
+  await page.evaluate((systemScale) => {
+    const root = document.documentElement.style;
+    root.setProperty("--system-font-scale", String(systemScale));
+    root.fontSize = `${String(systemScale * 100)}%`;
+  }, scale);
+  await framesPassed(page);
 }
 
 type BrowserName = PlaywrightWorkerOptions["browserName"];
@@ -368,12 +523,131 @@ async function probedColour(
   );
 }
 
+export async function pixelOf(page: Page, colour: string): Promise<number[]> {
+  return page.evaluate((value) => {
+    const canvas = document.createElement("canvas");
+    canvas.width = 1;
+    canvas.height = 1;
+    const context = canvas.getContext("2d", { willReadFrequently: true });
+    if (context === null) {
+      throw new Error("no 2d canvas");
+    }
+    context.fillStyle = value;
+    context.fillRect(0, 0, 1, 1);
+    return [...context.getImageData(0, 0, 1, 1).data];
+  }, colour);
+}
+
+const RGBA_CHANNELS = 4;
+
+export interface Pixels {
+  readonly width: number;
+  readonly height: number;
+  readonly rgba: readonly number[];
+}
+
+export async function screenshotPixels(
+  page: Page,
+  clip: Box,
+  animations: "allow" | "disabled" = "disabled",
+): Promise<Pixels> {
+  const png = await page.screenshot({
+    clip,
+    animations,
+    caret: "hide",
+  });
+  return page.evaluate(async (base64) => {
+    const image = new Image();
+    image.src = `data:image/png;base64,${base64}`;
+    await image.decode();
+    const canvas = document.createElement("canvas");
+    canvas.width = image.width;
+    canvas.height = image.height;
+    const context = canvas.getContext("2d", { willReadFrequently: true });
+    if (context === null) {
+      throw new Error("no 2d canvas");
+    }
+    context.drawImage(image, 0, 0);
+    const { data } = context.getImageData(0, 0, image.width, image.height);
+    return { width: image.width, height: image.height, rgba: [...data] };
+  }, png.toString("base64"));
+}
+
+export function pixelAt(pixels: Pixels, x: number, y: number): number[] {
+  const start = (y * pixels.width + x) * RGBA_CHANNELS;
+  return pixels.rgba.slice(start, start + RGBA_CHANNELS);
+}
+
+export async function keepReports(
+  page: Page,
+  reports: readonly KeptReport[],
+): Promise<void> {
+  await page.addInitScript((kept) => {
+    window.localStorage.setItem("omnileaf.yourReports", kept);
+  }, JSON.stringify(reports));
+}
+
+export async function leaveAndComeBack(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    for (const state of ["hidden", "visible"]) {
+      Object.defineProperty(document, "visibilityState", {
+        value: state,
+        configurable: true,
+      });
+      document.dispatchEvent(new Event("visibilitychange"));
+    }
+  });
+}
+
+export async function tabTo(page: Page, target: Locator): Promise<void> {
+  for (let tab = 0; tab < MOST_TABS; tab += 1) {
+    await page.keyboard.press("Tab");
+    if (
+      await target.evaluate((element) => element === document.activeElement)
+    ) {
+      return;
+    }
+  }
+  throw new Error("Tab never reached the control");
+}
+
 export async function boxOf(locator: Locator): Promise<Box> {
   const box = await locator.boundingBox();
   if (box === null) {
     throw new Error("the element has no layout box");
   }
   return box;
+}
+
+export async function selectByLongPress(
+  page: Page,
+  card: Locator,
+  releaseAfterMs = 0,
+): Promise<void> {
+  await page.clock.install();
+  await card
+    .getByRole("link")
+    .first()
+    .dispatchEvent("pointerdown", LONG_PRESS_TOUCH);
+  await page.clock.runFor(LONGEST_PRESS_MS + releaseAfterMs);
+  const picked = card.getByRole("checkbox");
+  await picked.dispatchEvent("pointerup", LONG_PRESS_TOUCH);
+  await picked.dispatchEvent("click", { detail: 1 });
+}
+
+export async function lengthOf(
+  page: Page,
+  token: `--${string}`,
+): Promise<number> {
+  return page.evaluate((name) => {
+    const probe = document.createElement("div");
+    probe.style.blockSize = `var(${name})`;
+    probe.style.position = "absolute";
+    document.body.append(probe);
+    const length = probe.getBoundingClientRect().height;
+    probe.remove();
+    return length;
+  }, token);
 }
 
 export function targetOf(
@@ -425,6 +699,42 @@ async function drewTwoFramesWithin(
   }
 }
 
+export async function isUncovered(target: Locator): Promise<boolean> {
+  return target.evaluate((element) => {
+    const EDGE_INSET_PX = 2;
+    const CORNER_INSET_PX = 1;
+    const { left, top, right, bottom } = element.getBoundingClientRect();
+    const middleX = (left + right) / 2;
+    const middleY = (top + bottom) / 2;
+    const points = [
+      [middleX, middleY],
+      [middleX, top + EDGE_INSET_PX],
+      [middleX, bottom - EDGE_INSET_PX],
+      [left + EDGE_INSET_PX, middleY],
+      [right - EDGE_INSET_PX, middleY],
+      [left + CORNER_INSET_PX, top + CORNER_INSET_PX],
+      [right - CORNER_INSET_PX, top + CORNER_INSET_PX],
+      [left + CORNER_INSET_PX, bottom - CORNER_INSET_PX],
+      [right - CORNER_INSET_PX, bottom - CORNER_INSET_PX],
+    ] as const;
+    return points.every(([x, y]) => {
+      const found = document.elementFromPoint(x, y);
+      return (
+        found !== null && (element.contains(found) || found.contains(element))
+      );
+    });
+  });
+}
+
+export function boxesOverlap(one: Box, other: Box): boolean {
+  return (
+    one.x < other.x + other.width &&
+    other.x < one.x + one.width &&
+    one.y < other.y + other.height &&
+    other.y < one.y + one.height
+  );
+}
+
 export async function framesPassed(page: Page): Promise<void> {
   if (!(await drewTwoFramesWithin(page, FRAME_LIMIT_MS))) {
     throw new Error(
@@ -455,19 +765,25 @@ function drawAfterEachResize(page: Page): void {
 async function animationsWithin(locator: Locator): Promise<string[]> {
   await framesOrAMomentPassed(locator.page());
   return locator.evaluate((element) => [
-    ...element.getAnimations({ subtree: true }).map((animation) => {
-      const target =
-        animation.effect instanceof KeyframeEffect
-          ? animation.effect.target
-          : null;
-      const name =
-        animation instanceof CSSTransition
-          ? animation.transitionProperty
-          : animation instanceof CSSAnimation
-            ? animation.animationName
-            : animation.id;
-      return `${name} on ${target?.tagName.toLowerCase() ?? "?"} ${target?.getAttribute("class") ?? ""}`;
-    }),
+    ...element
+      .getAnimations({ subtree: true })
+      .filter(
+        (animation) =>
+          animation.effect?.getComputedTiming().iterations !== Infinity,
+      )
+      .map((animation) => {
+        const target =
+          animation.effect instanceof KeyframeEffect
+            ? animation.effect.target
+            : null;
+        const name =
+          animation instanceof CSSTransition
+            ? animation.transitionProperty
+            : animation instanceof CSSAnimation
+              ? animation.animationName
+              : animation.id;
+        return `${name} on ${target?.tagName.toLowerCase() ?? "?"} ${target?.getAttribute("class") ?? ""}`;
+      }),
     ...(element.closest("[data-starting-style]") === null &&
     element.querySelector("[data-starting-style]") === null
       ? []
@@ -478,12 +794,32 @@ async function animationsWithin(locator: Locator): Promise<string[]> {
 async function finishAnimationsWithin(locator: Locator): Promise<void> {
   await locator.evaluate((element) => {
     for (const animation of element.getAnimations({ subtree: true })) {
-      animation.finish();
+      if (animation.effect?.getComputedTiming().iterations !== Infinity) {
+        animation.finish();
+      }
     }
   });
 }
 
-/** Finishes whatever moves after a grace period, including a transition a part held in its starting style begins later, since headless WebKit can stop advancing its animations, and even its frames, while nothing asks for one. */
+/** Waits until an Android page's glyph artwork is attached, or has failed and the old shapes show, so no picture or check catches its glyphs blank. */
+export async function androidArtworkInPlace(page: Page): Promise<void> {
+  await expect
+    .poll(
+      () =>
+        page.evaluate(() => {
+          const root = document.documentElement;
+          return (
+            root.dataset.platform !== "android" ||
+            root.dataset.androidArtwork === "attached" ||
+            root.dataset.androidArtwork === "missing"
+          );
+        }),
+      { message: "Android's glyph artwork is in place" },
+    )
+    .toBe(true);
+}
+
+/** Finishes whatever moves after a grace period, including a transition a part held in its starting style begins later, since headless WebKit can stop advancing its animations, and even its frames, while nothing asks for one; a spinner's endless turn has no end to wait for. */
 export async function settle(locator: Locator): Promise<void> {
   try {
     await expect
@@ -644,6 +980,67 @@ async function markReaderGuideSeen(page: Page): Promise<void> {
   });
 }
 
+async function answeredOr<Answer>(
+  ask: () => Answer | Promise<Answer>,
+  fallback: Answer,
+): Promise<Answer> {
+  try {
+    return await ask();
+  } catch {
+    return fallback;
+  }
+}
+
+/** Numbers the names a test's backend holds as the engine numbers a library's, so the screens show them as they would. */
+async function numberHeldNames(
+  backend: FakeBackend,
+  kept: SampleStandIns,
+): Promise<void> {
+  const tags = await answeredOr(() => backend.libraryTags(), []);
+  const choiceTags = await answeredOr(
+    async () => (await backend.libraryFilterChoices()).tags,
+    [],
+  );
+  const categories = await answeredOr(() => backend.libraryCategories(), []);
+  const folders = await answeredOr(
+    async () => (await backend.libraryFolders(null)).folders,
+    [],
+  );
+  const missing = await answeredOr(() => backend.missingLibraryFolders(), []);
+  const held = [
+    ["tag", [...tags.map(({ name }) => name), ...choiceTags]],
+    ["category", categories.map(({ id }) => id)],
+  ] as const;
+  for (const [kind, names] of held) {
+    kept.keepOnly(kind, names);
+    kept.number(kind, names);
+  }
+  kept.number(
+    "folder",
+    [...folders, ...missing.map(({ folder }) => folder)].flatMap(
+      ({ name, location }) => [name, ...placeParts(location)],
+    ),
+  );
+}
+
+/** Gives each page a stand-in table of its own unless the test brings one, so no number carries from one test to the next. */
+function withOwnStandIns(backend: FakeBackend): FakeBackend {
+  if (backend.standInNumbers !== DEFAULT_BACKEND.standInNumbers) {
+    return backend;
+  }
+  const kept = new SampleStandIns();
+  return {
+    ...backend,
+    standInNumbers: async (asked) => {
+      await numberHeldNames(backend, kept);
+      return asked.map(({ kind, names }) => {
+        kept.number(kind, names);
+        return { kind, numbers: kept.numbersOf(kind, names) };
+      });
+    },
+  };
+}
+
 export async function openFakeApp(
   context: BrowserContext,
   backend: FakeBackend,
@@ -651,7 +1048,8 @@ export async function openFakeApp(
   const page = await context.newPage();
   drawAfterEachResize(page);
   await markReaderGuideSeen(page);
-  await installFakeBackend(page, backend);
+  tellScansTo(page);
+  await installFakeBackend(page, withOwnStandIns(backend));
   return page;
 }
 
@@ -668,11 +1066,14 @@ export const test = base.extend<{
     if (hasSeenReaderGuide) {
       await markReaderGuideSeen(page);
     }
+    tellScansTo(page);
     await installFakeBackend(
       page,
-      platform === undefined
-        ? backend
-        : { ...backend, appInfo: () => fakeAppInfo(platform) },
+      withOwnStandIns(
+        platform === undefined
+          ? backend
+          : { ...backend, appInfo: () => fakeAppInfo(platform) },
+      ),
     );
     await use(page);
   },

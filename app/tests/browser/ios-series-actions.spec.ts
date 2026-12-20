@@ -9,7 +9,6 @@ import {
 import { FakeShelf, SERIES_ID } from "./series-shelf.ts";
 
 const ICON_SIZE = 17;
-const CHEVRON_SIZE = 13;
 
 const shelf = new FakeShelf(
   [{ state: "read" }, { state: "notStarted" }],
@@ -22,7 +21,7 @@ test.use({
 });
 
 test(
-  "draws the reading state, tags and mark icons 17px with a 13px chevron on an iPhone",
+  "draws the tags and mark icons 17px on an iPhone",
   { tag: "@native" },
   async ({ page, platform }) => {
     test.skip(platform !== "ios", "iOS's phone actions");
@@ -31,15 +30,8 @@ test(
       "the phone's actions",
     );
     await page.goto(`/series/${SERIES_ID}`);
-    const state = page.getByRole("button", { name: /^Reading state/ });
-    await expect(state).toBeVisible();
+    await expect(page.getByRole("button", { name: /^Tags for/ })).toBeVisible();
 
-    const icons = state.locator("[data-icon]");
-    const book = await boxOf(icons.first());
-    const chevron = await boxOf(icons.last());
-
-    expect(book.width).toBeCloseTo(ICON_SIZE, 0);
-    expect(chevron.width).toBeCloseTo(CHEVRON_SIZE, 0);
     for (const name of [/^Tags for/, /^Mark .* read$/]) {
       const icon = await boxOf(
         page.getByRole("button", { name }).locator("[data-icon]").first(),

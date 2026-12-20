@@ -16,6 +16,7 @@ const FAILURE: IpcError = {
 type Heard =
   | readonly ["restored", BookId, number]
   | readonly ["shown", BookId, number]
+  | readonly ["turnedPastEnd", BookId]
   | readonly ["closed", BookId];
 
 const BOOK = bookIdIn("0190a3e4-0000-8000-8000-0000000000b1");
@@ -63,6 +64,10 @@ function listeningCore({
           isFirstPageShown = false;
           return answerToFirstPageShown();
         }
+        return Promise.resolve(HEARD);
+      },
+      turnedPastEnd: (book) => {
+        heard.push(["turnedPastEnd", book]);
         return Promise.resolve(HEARD);
       },
       closed: (book) => {
@@ -163,4 +168,36 @@ test("reports a report the core rejects, and goes on reporting", async () => {
   await expect.poll(() => heard.at(-1)).toEqual(["closed", bookId()]);
   expect(heard).toHaveLength(4);
   expect(onFailure).toHaveBeenCalledWith(rejected);
+});
+
+test("tells the core the reader turned forward from the last page, after the page it stood on", async () => {
+  const { core, heard } = listeningCore();
+  const report = new ReadingReport(bookId(), core, ignoreFailure);
+  report.show(7);
+
+  report.turnedPastEnd();
+
+  await vi.waitFor(() => {
+    expect(heard).toEqual([
+      ["restored", bookId(), 7],
+      ["turnedPastEnd", bookId()],
+    ]);
+  });
+});
+
+test("tells the core nothing of turning past the end before restoring or after closing", async () => {
+  const { core, heard } = listeningCore();
+  const report = new ReadingReport(bookId(), core, ignoreFailure);
+
+  report.turnedPastEnd();
+  report.show(7);
+  report.close();
+  report.turnedPastEnd();
+
+  await vi.waitFor(() => {
+    expect(heard).toEqual([
+      ["restored", bookId(), 7],
+      ["closed", bookId()],
+    ]);
+  });
 });

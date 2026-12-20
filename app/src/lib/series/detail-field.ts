@@ -12,3 +12,8 @@ export const MACOS_DETAIL_NOTE =
 
 export const MACOS_LINK =
   "rounded-native-link text-native-on-button-link underline-offset-2 hover:underline active:underline focus-visible:outline-(length:--focus-ring-width) focus-visible:outline-offset-3 focus-visible:outline-(--focus-ring-color)";
+
+export const ANDROID_DETAIL_UNDO =
+  "native-target flex shrink-0 items-center justify-center rounded-full text-muted transition-control block-native-button inline-native-button hover:bg-hover focus-visible:outline-2 focus-visible:outline-accent active:bg-pressed";
+
+export const ANDROID_EDITED_CHIP = "py-xs text-muted tracking-native-row-title";

@@ -30,6 +30,7 @@
   import type { PromptLook } from "./look";
   import ReportDetails from "./ReportDetails.svelte";
   import ReportFailures from "./ReportFailures.svelte";
+  import { marksActionRow } from "#lib/notices/toast-room.ts";
 
   let { reporting, look }: { reporting: CrashReporting; look: PromptLook } =
     $props();
@@ -208,6 +209,7 @@
           <AlwaysSendChoice bind:checked={alwaysSend} {look} />
           {#if isWindows}
             <div
+              {@attach marksActionRow}
               class={cn(
                 "order-last -mbe-xl grid grid-cols-1 medium:grid-cols-3",
                 alert.actions,
@@ -227,7 +229,10 @@
               </Button>
             </div>
           {:else}
-            <div class="mbs-xs flex flex-wrap items-center justify-end gap-sm">
+            <div
+              {@attach marksActionRow}
+              class="mbs-xs flex flex-wrap items-center justify-end gap-sm"
+            >
               <CopyButton
                 copying={reporting.copying}
                 look="crash-dialog-copy"

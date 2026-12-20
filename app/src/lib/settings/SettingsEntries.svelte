@@ -10,50 +10,57 @@
     readonly iconName: IconName;
     readonly label: string;
     readonly summary?: string;
+    readonly hasChevron?: boolean;
   }
 </script>
 
 <script lang="ts">
   import { ChevronRight } from "@lucide/svelte";
 
-  import { resolve } from "$app/paths";
-
   import { Icon } from "#lib/components/ui/icon/index.ts";
   import {
     Item,
+    ItemChevron,
     ItemContent,
     ItemDescription,
     ItemTitle,
   } from "#lib/components/ui/item/index.ts";
+  import { androidListLook } from "#lib/settings/android-list-look.svelte.ts";
   import { AndroidPhone } from "#lib/library/android-phone.svelte.ts";
-  import { GROUP_PLATE } from "#lib/page/plates.ts";
+  import { PLATED_LIST } from "#lib/page/plates.ts";
 
   import { FLUSH_LIST } from "./android-flush-look.ts";
+  import { settingsHref } from "./settings-href.ts";
 
   let { entries }: { readonly entries: readonly SettingsEntry[] } = $props();
 
   const ICON_SIZE = 18;
   const CHEVRON_SIZE = 18;
-  const TODAYS_LIST =
-    "divide-y divide-border overflow-hidden rounded-list border border-border bg-card";
 
-  const android = new AndroidPhone();
+  const android = androidListLook();
+  const phone = new AndroidPhone();
 </script>
 
 {#if android.isOn}
-  <ul class={FLUSH_LIST}>
+  <ul data-settings-group class={FLUSH_LIST}>
     {#each entries as entry (entry.route)}
       <li>
         <Item look="row">
           {#snippet child({ props })}
-            <a href={resolve(entry.route)} {...props}>
-              <Icon name={entry.iconName} class="shrink-0" />
+            <a href={settingsHref(entry.route)} {...props}>
+              <Icon
+                name={entry.iconName}
+                class={["shrink-0", phone.isOn && "text-muted"]}
+              />
               <ItemContent>
                 <ItemTitle>{entry.label}</ItemTitle>
                 {#if entry.summary !== undefined}
                   <ItemDescription>{entry.summary}</ItemDescription>
                 {/if}
               </ItemContent>
+              {#if phone.isOn && entry.hasChevron === true}
+                <ItemChevron shownOn="everywhere" />
+              {/if}
             </a>
           {/snippet}
         </Item>
@@ -61,11 +68,11 @@
     {/each}
   </ul>
 {:else}
-  <ul class={[TODAYS_LIST, GROUP_PLATE]}>
+  <ul class={["rounded-list", PLATED_LIST]}>
     {#each entries as entry (entry.route)}
       <li>
         <a
-          href={resolve(entry.route)}
+          href={settingsHref(entry.route)}
           class={[
             "group flex items-center gap-md py-xs ps-lg pe-md transition-control min-block-phone-row hover:bg-hover active:bg-pressed",
             "touch:medium:py-none touch:medium:ps-list-row touch:medium:min-block-touch-target",
@@ -81,14 +88,15 @@
           <span
             class="flex flex-1 flex-col gap-2xs min-inline-none desktop:gap-xs"
           >
-            <span class="font-semibold desktop:text-label desktop:font-medium"
-              >{entry.label}</span
-            >
+            <span class="font-semibold desktop:text-label desktop:font-medium">
+              {entry.label}
+            </span>
             {#if entry.summary !== undefined}
               <span
                 class="text-detail text-muted group-hover:text-foreground desktop:text-label"
-                >{entry.summary}</span
               >
+                {entry.summary}
+              </span>
             {/if}
           </span>
           <ChevronRight

@@ -5,7 +5,7 @@ import { sectionTabsLook } from "./section-tabs-look";
 test("lets an Android phone's tabs span the page, neither wrapping nor held inside it", () => {
   const look = sectionTabsLook("android", "compact");
 
-  expect(look.row).toBe("flex flex-col gap-sm");
+  expect(look.row).toBe("flex flex-col gap-md");
   expect(look.list).toBe("");
 });
 

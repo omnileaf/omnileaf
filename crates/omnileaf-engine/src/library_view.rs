@@ -2,8 +2,11 @@ use omnileaf_db::library_view::{
     LibraryDisplay as StoredDisplay, LibraryGrouping as StoredGrouping, OnCovers as StoredOnCovers,
     StoredLibraryView,
 };
+use omnileaf_db::limits;
 use serde::{Deserialize, Serialize};
 use specta::{Type, Types, datatype::DataType};
+
+use crate::Platform;
 
 #[expect(
     clippy::struct_excessive_bools,
@@ -45,6 +48,7 @@ pub enum LibraryGrouping {
 #[serde(rename_all = "camelCase")]
 pub struct OnCovers {
     pub shows_unread_count: bool,
+    pub shows_volume_and_chapter_counts: bool,
     pub shows_downloaded: bool,
     pub shows_language: bool,
     pub shows_reading_progress: bool,
@@ -67,9 +71,18 @@ pub struct CoversPerRow {
     pub desktop: DesktopCoversPerRow,
 }
 
-pub type PhoneCoversPerRow = CoversPerRowCount<2, 5>;
-pub type TabletCoversPerRow = CoversPerRowCount<3, 8>;
-pub type DesktopCoversPerRow = CoversPerRowCount<4, 12>;
+pub type PhoneCoversPerRow = CoversPerRowCount<
+    { limits::FEWEST_PHONE_COVERS_PER_ROW },
+    { limits::MOST_PHONE_COVERS_PER_ROW },
+>;
+pub type TabletCoversPerRow = CoversPerRowCount<
+    { limits::FEWEST_TABLET_COVERS_PER_ROW },
+    { limits::MOST_TABLET_COVERS_PER_ROW },
+>;
+pub type DesktopCoversPerRow = CoversPerRowCount<
+    { limits::FEWEST_DESKTOP_COVERS_PER_ROW },
+    { limits::MOST_DESKTOP_COVERS_PER_ROW },
+>;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(into = "u8", try_from = "u8")]
@@ -144,6 +157,23 @@ impl<const FEWEST: u8, const MOST: u8> Type for CoversPerRowCount<FEWEST, MOST> 
     }
 }
 
+const fn stacks_series_covers_by_default(platform: Platform) -> bool {
+    match platform {
+        Platform::Android => false,
+        Platform::Ios | Platform::Macos | Platform::Windows | Platform::Linux => true,
+    }
+}
+
+impl LibraryView {
+    #[must_use]
+    pub fn default_on(platform: Platform) -> Self {
+        Self {
+            stacks_series_covers: stacks_series_covers_by_default(platform),
+            ..Self::default()
+        }
+    }
+}
+
 impl Default for LibraryView {
     fn default() -> Self {
         Self {
@@ -161,6 +191,7 @@ impl Default for LibraryView {
             shows_continue_row: false,
             on_covers: OnCovers {
                 shows_unread_count: true,
+                shows_volume_and_chapter_counts: false,
                 shows_downloaded: true,
                 shows_language: false,
                 shows_reading_progress: true,
@@ -174,6 +205,7 @@ impl From<OnCovers> for StoredOnCovers {
     fn from(on_covers: OnCovers) -> Self {
         Self {
             shows_unread_count: on_covers.shows_unread_count,
+            shows_volume_and_chapter_counts: on_covers.shows_volume_and_chapter_counts,
             shows_downloaded: on_covers.shows_downloaded,
             shows_language: on_covers.shows_language,
             shows_reading_progress: on_covers.shows_reading_progress,
@@ -186,6 +218,7 @@ impl From<StoredOnCovers> for OnCovers {
     fn from(stored: StoredOnCovers) -> Self {
         Self {
             shows_unread_count: stored.shows_unread_count,
+            shows_volume_and_chapter_counts: stored.shows_volume_and_chapter_counts,
             shows_downloaded: stored.shows_downloaded,
             shows_language: stored.shows_language,
             shows_reading_progress: stored.shows_reading_progress,
@@ -281,12 +314,35 @@ mod tests {
             view.on_covers,
             OnCovers {
                 shows_unread_count: true,
+                shows_volume_and_chapter_counts: false,
                 shows_downloaded: true,
                 shows_language: false,
                 shows_reading_progress: true,
                 shows_continue_button: false,
             }
         );
+    }
+
+    #[test]
+    fn leaves_the_volume_and_chapter_counts_off_covers_of_a_new_library() {
+        let view = LibraryView::default();
+
+        assert!(!view.on_covers.shows_volume_and_chapter_counts);
+    }
+
+    #[test]
+    fn stores_the_volume_and_chapter_counts_on_covers_and_reads_them_back() {
+        let view = LibraryView {
+            on_covers: OnCovers {
+                shows_volume_and_chapter_counts: true,
+                ..LibraryView::default().on_covers
+            },
+            ..LibraryView::default()
+        };
+
+        let read = LibraryView::try_from(StoredLibraryView::from(view));
+
+        assert_eq!(read, Ok(view));
     }
 
     #[test]
@@ -311,6 +367,22 @@ mod tests {
         let view = LibraryView::default();
 
         assert!(view.stacks_series_covers);
+    }
+
+    #[test]
+    fn keeps_a_new_library_s_covers_flat_on_android_and_stacks_them_elsewhere() {
+        let platforms = [
+            Platform::Android,
+            Platform::Ios,
+            Platform::Macos,
+            Platform::Windows,
+            Platform::Linux,
+        ];
+
+        let stacked =
+            platforms.map(|platform| LibraryView::default_on(platform).stacks_series_covers);
+
+        assert_eq!(stacked, [false, true, true, true, true]);
     }
 
     #[test]
@@ -351,6 +423,7 @@ mod tests {
                 "showsContinueRow": false,
                 "onCovers": {
                     "showsUnreadCount": true,
+                    "showsVolumeAndChapterCounts": false,
                     "showsDownloaded": true,
                     "showsLanguage": false,
                     "showsReadingProgress": true,
@@ -452,6 +525,7 @@ mod tests {
             shows_continue_row: true,
             on_covers: OnCovers {
                 shows_unread_count: false,
+                shows_volume_and_chapter_counts: true,
                 shows_downloaded: true,
                 shows_language: true,
                 shows_reading_progress: false,

@@ -19,8 +19,8 @@ use std::fs;
 use books::write_book_with;
 use omnileaf_engine::{
     AdultContent, AdultTreatment, ChapterCursor, ChapterHit, ChapterHitPage, ChapterTitleSource,
-    Inclusion, Library, LibraryError, LibraryFilter, LibraryListing, LibrarySearch, ReadMark,
-    SeriesFormat, SpellingSuggestion,
+    FoundDetail, Inclusion, Library, LibraryError, LibraryFilter, LibraryListing, LibrarySearch,
+    ListedTitles, ReadMark, SeriesFormat, SpellingSuggestion,
 };
 use support::{FixedClock, ScratchFolder};
 
@@ -28,6 +28,8 @@ const LANTERNS: &str = "Lantern Keepers";
 const HARBOUR: &str = "Harbour Gate";
 const FORBIDDEN: &str = "Forbidden Tale";
 const LONG_RUN: &str = "Long Run";
+const NUMBERED: &str = "Sample Series 01";
+const NUMBERED_CHAPTERS: u32 = 36;
 const MANGA: &str = "<ComicInfo><Manga>Yes</Manga></ComicInfo>";
 const RETITLED: &str = "<ComicInfo><Title>Brightwater Ferry</Title></ComicInfo>";
 const FERRY: &str = "<ComicInfo><Title>Crossing Tales</Title></ComicInfo>";
@@ -69,7 +71,7 @@ impl Shelf {
             .await
             .unwrap();
         library
-            .add_folder(comics.path().to_path_buf(), |_| {})
+            .add_folder(comics.path().to_path_buf())
             .await
             .unwrap();
         Self {
@@ -87,6 +89,21 @@ impl Shelf {
                     .path()
                     .join(LONG_RUN)
                     .join(format!("Stage {number:02}.cbz")),
+                u64::from(number),
+                None,
+            );
+        }
+        Self::open(name, comics).await
+    }
+
+    async fn numbered_chapters(name: &str) -> Self {
+        let comics = ScratchFolder::new(&format!("{name}-comics"));
+        for number in 1..=NUMBERED_CHAPTERS {
+            write_book_with(
+                &comics
+                    .path()
+                    .join(NUMBERED)
+                    .join(format!("{NUMBERED} c{number:03}.cbz")),
                 u64::from(number),
                 None,
             );
@@ -124,6 +141,27 @@ impl Shelf {
             .unwrap();
     }
 
+    async fn read_every_numbered_chapter(&self) {
+        let mut books = Vec::new();
+        let mut after = None;
+        loop {
+            let page = self
+                .library
+                .search_chapters(search(NUMBERED, every_series()), after)
+                .await
+                .unwrap();
+            books.extend(page.hits.into_iter().map(|hit| hit.book));
+            after = page.next;
+            if after.is_none() {
+                break;
+            }
+        }
+        self.library
+            .mark_books(books, ReadMark::Read)
+            .await
+            .unwrap();
+    }
+
     async fn lost_the_lantern_books(&self) {
         for title in [
             "Chapter 01 Dawn",
@@ -147,7 +185,7 @@ impl Shelf {
             .last()
             .unwrap()
             .id;
-        self.library.rescan_folder(folder, |_| {}).await.unwrap();
+        self.library.rescan_folder(folder).await.unwrap();
     }
 
     async fn chapters(&self, text: &str) -> ChapterHitPage {
@@ -334,10 +372,10 @@ async fn finds_series_by_text_only_in_the_format_chosen_and_none_for_the_book_fo
             };
             let page = shelf
                 .library
-                .search(search(text, formats), None)
+                .search(search(text, formats), None, FoundDetail::Reasons)
                 .await
                 .unwrap();
-            found.extend(page.series.into_iter().map(|series| series.title));
+            found.extend(page.series.into_iter().map(|found| found.series.title));
         }
         series_by_format.push(found);
     }
@@ -475,11 +513,147 @@ fn suggestion(text: &str, chapter_of: Option<&str>) -> SpellingSuggestion {
 }
 
 async fn suggested(shelf: &Shelf, text: &str) -> Option<SpellingSuggestion> {
+    suggested_where(shelf, text, ListedTitles::SeriesAndChapters).await
+}
+
+async fn suggested_where(
+    shelf: &Shelf,
+    text: &str,
+    listed: ListedTitles,
+) -> Option<SpellingSuggestion> {
     shelf
         .library
-        .spelling_suggestion(text.to_owned())
+        .spelling_suggestion(search(text, every_series()), listed)
         .await
         .unwrap()
+}
+
+async fn found_and_suggested(
+    shelf: &Shelf,
+    text: &str,
+    listed: ListedTitles,
+) -> (usize, usize, Option<SpellingSuggestion>) {
+    let series = shelf
+        .library
+        .search(search(text, every_series()), None, FoundDetail::Reasons)
+        .await
+        .unwrap()
+        .series
+        .len();
+    let chapters = shelf.chapters(text).await.hits.len();
+    (series, chapters, suggested_where(shelf, text, listed).await)
+}
+
+#[tokio::test]
+async fn suggests_nothing_for_a_chapter_title_typed_exactly() {
+    let shelf = Shelf::numbered_chapters("chapter-spelling-exact").await;
+    let mut seen = Vec::new();
+
+    for text in ["c001", "c010", "c01", "Series 01 c010", "Series"] {
+        for listed in [ListedTitles::SeriesAndChapters, ListedTitles::Series] {
+            seen.push((
+                text,
+                listed,
+                found_and_suggested(&shelf, text, listed).await,
+            ));
+        }
+    }
+
+    let expected = [
+        ("c001", (0, 1, None)),
+        ("c010", (0, 1, None)),
+        ("c01", (0, 10, None)),
+        ("Series 01 c010", (0, 1, None)),
+        ("Series", (1, 20, None)),
+    ]
+    .into_iter()
+    .flat_map(|(text, found)| {
+        [ListedTitles::SeriesAndChapters, ListedTitles::Series]
+            .map(|listed| (text, listed, found.clone()))
+    })
+    .collect::<Vec<_>>();
+    assert_eq!(seen, expected);
+}
+
+#[tokio::test]
+async fn suggests_nothing_for_words_no_title_is_near() {
+    let shelf = Shelf::numbered_chapters("chapter-spelling-far").await;
+    let mut seen = Vec::new();
+
+    for text in ["Chapter", "Chapter 13"] {
+        seen.push(found_and_suggested(&shelf, text, ListedTitles::SeriesAndChapters).await);
+    }
+
+    assert_eq!(seen, [(0, 0, None), (0, 0, None)]);
+}
+
+#[tokio::test]
+async fn still_suggests_the_nearest_chapter_title_for_a_slip() {
+    let shelf = Shelf::numbered_chapters("chapter-spelling-slip").await;
+
+    let found = found_and_suggested(&shelf, "c036x", ListedTitles::SeriesAndChapters).await;
+
+    assert_eq!(found, (0, 0, Some(suggestion("c036", Some(NUMBERED)))));
+}
+
+async fn suggested_through(shelf: &Shelf, text: &str, filter: LibraryFilter) -> Option<String> {
+    shelf
+        .library
+        .spelling_suggestion(search(text, filter), ListedTitles::SeriesAndChapters)
+        .await
+        .unwrap()
+        .map(|suggestion| suggestion.text)
+}
+
+#[tokio::test]
+async fn suggests_no_title_the_search_filter_leaves_out() {
+    let shelf = Shelf::numbered_chapters("chapter-spelling-filtered").await;
+    shelf.read_every_numbered_chapter().await;
+    let unread = LibraryFilter {
+        unread: Inclusion::Only,
+        ..every_series()
+    };
+    let mut seen = Vec::new();
+
+    for text in ["c036x", "sampel"] {
+        seen.push((
+            suggested_through(&shelf, text, every_series()).await,
+            suggested_through(&shelf, text, unread.clone()).await,
+        ));
+    }
+
+    assert_eq!(
+        seen,
+        [
+            (Some("c036".to_owned()), None),
+            (Some("sample".to_owned()), None)
+        ]
+    );
+}
+
+#[tokio::test]
+async fn suggests_no_chapter_title_where_the_search_lists_series_alone() {
+    let shelf = Shelf::numbered_chapters("chapter-spelling-series-alone").await;
+
+    let found = suggested_where(&shelf, "c036x", ListedTitles::Series).await;
+
+    assert_eq!(found, None);
+}
+
+#[tokio::test]
+async fn still_suggests_a_series_title_where_the_search_lists_series_alone() {
+    let shelf = Shelf::numbered_chapters("chapter-spelling-series-slip").await;
+
+    let with_chapters = suggested_where(&shelf, "sampel", ListedTitles::SeriesAndChapters).await;
+    let alone = suggested_where(&shelf, "sampel", ListedTitles::Series).await;
+
+    assert_eq!(
+        (with_chapters, alone),
+        (
+            Some(suggestion("sample", None)),
+            Some(suggestion("sample", None))
+        )
+    );
 }
 
 #[tokio::test]
@@ -601,7 +775,7 @@ async fn finds_nothing_in_a_series_whose_folder_went_missing_and_nothing_to_sugg
         .last()
         .unwrap()
         .id;
-    shelf.library.rescan_folder(folder, |_| {}).await.unwrap();
+    shelf.library.rescan_folder(folder).await.unwrap();
 
     let after = shelf.chapters("dawn").await;
     let suggestion_after = suggested(&shelf, "dawm").await;
@@ -619,7 +793,7 @@ async fn refuses_a_cursor_given_out_for_a_list_of_series() {
     let shelf = Shelf::many_series("chapter-series-cursor").await;
     let series = shelf
         .library
-        .search(search("shelf", every_series()), None)
+        .search(search("shelf", every_series()), None, FoundDetail::Reasons)
         .await
         .unwrap();
     let series_cursor = String::from(series.next.unwrap());

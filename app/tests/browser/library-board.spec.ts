@@ -32,8 +32,11 @@ function series(
 ): WireSeries {
   return {
     id: `0190a3e4-0000-8000-8000-${String(number).padStart(12, "0")}`,
+    localNumber: number,
     title,
     bookCount,
+    volumeCount: 0,
+    chapterCount: 0,
     unreadCount,
     cover: null,
     language: null,

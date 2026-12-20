@@ -1,0 +1,24 @@
+{
+  "contract": "norm v1 name matching",
+  "rule": "Each pair under same must normalise to one key and each pair under apart to two, both by the core's norm and by the interface's label key",
+  "same": [
+    [" \uff33\uff45\uff41 \t Shore ", "sea shore"],
+    ["Stra\u00dfe", "STRASSE"],
+    ["STRA\u1e9eE", "strasse"],
+    ["\u03bb\u03cc\u03b3\u03bf\u03c2", "\u039b\u038c\u0393\u039f\u03a3"],
+    ["\u1fb3", "\u03b1\u03b9"],
+    ["\u03d0", "\u03b2"],
+    ["\uab70", "\u13a0"],
+    ["\u0130stanbul", "i\u0307stanbul"],
+    ["Sea\u0085Shore", "Sea Shore"],
+    ["\u0085Sea\u0085", "Sea"],
+    ["k\u0345", "k\u03b9"],
+    ["\u0345", "\u03b9"]
+  ],
+  "apart": [
+    ["s\u0131n\u0131f", "sinif"],
+    ["Sea\ufeff", "Sea"],
+    ["\ufeffSea", "Sea"],
+    ["Sea\ufeffShore", "Sea Shore"]
+  ]
+}

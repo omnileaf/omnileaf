@@ -1,6 +1,8 @@
 use std::{
+    collections::BTreeSet,
     ffi::OsStr,
     io,
+    num::NonZeroU64,
     path::{Path, PathBuf},
 };
 
@@ -11,18 +13,36 @@ use crate::file_type::FileType;
 #[derive(Clone, Debug)]
 pub(crate) struct FoundBook {
     pub(crate) path: PathBuf,
+    pub(crate) form: BookForm,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum BookForm {
+    File { listed_bytes: NonZeroU64 },
+    FileOfUnlistedSize,
+    FolderOfImages,
+}
+
+impl BookForm {
+    pub(crate) fn of_file_listed_as(size: u64) -> Self {
+        NonZeroU64::new(size).map_or(Self::FileOfUnlistedSize, |listed_bytes| Self::File {
+            listed_bytes,
+        })
+    }
 }
 
 #[derive(Debug, Default)]
 pub(crate) struct Layout {
     pub(crate) books: Vec<FoundBook>,
+    pub(crate) folders: BTreeSet<PathBuf>,
+    pub(crate) loose_books: Vec<PathBuf>,
     pub(crate) unreadable_folders: Vec<PathBuf>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum EntryKind {
     Folder,
-    Comic,
+    Comic { size: u64 },
     Page,
     Unreadable,
     Other,
@@ -37,17 +57,30 @@ enum Place {
 pub(crate) fn find_books(
     storage: &dyn Storage,
     root: &Path,
-    mut on_found: impl FnMut(usize),
+    mut on_found: impl FnMut(usize) -> io::Result<()>,
 ) -> io::Result<Layout> {
     let mut layout = Layout::default();
     let mut pending = vec![(root.to_path_buf(), Place::Root)];
     while let Some((folder, place)) = pending.pop() {
+        on_found(layout.books.len())?;
+        if let Ok(location) = folder.strip_prefix(root) {
+            layout.folders.insert(location.to_path_buf());
+        }
         match storage.entries(&folder) {
             Ok(entries) => {
                 let found_before = layout.books.len();
                 layout.take_in(&folder, entries, &mut pending);
+                if place == Place::Root {
+                    layout.loose_books = layout
+                        .books
+                        .iter()
+                        .skip(found_before)
+                        .filter_map(|book| book.path.strip_prefix(root).ok())
+                        .map(Path::to_path_buf)
+                        .collect();
+                }
                 if layout.books.len() > found_before {
-                    on_found(layout.books.len());
+                    on_found(layout.books.len())?;
                 }
             }
             Err(error) if place == Place::Root => return Err(error),
@@ -74,10 +107,11 @@ impl Layout {
             }
             match EntryKind::of(&entry) {
                 EntryKind::Folder => pending.push((folder.join(&entry.name), Place::Inside)),
-                EntryKind::Comic => {
+                EntryKind::Comic { size } => {
                     holds_comics = true;
                     self.books.push(FoundBook {
                         path: folder.join(&entry.name),
+                        form: BookForm::of_file_listed_as(size),
                     });
                 }
                 EntryKind::Page => holds_pages = true,
@@ -89,6 +123,7 @@ impl Layout {
         if is_book_of_images {
             self.books.push(FoundBook {
                 path: folder.to_path_buf(),
+                form: BookForm::FolderOfImages,
             });
         }
     }
@@ -105,7 +140,7 @@ impl EntryKind {
         match entry.kind {
             formats::EntryKind::Unreadable(_) => Self::Unreadable,
             formats::EntryKind::Folder => Self::Folder,
-            formats::EntryKind::File { .. } if is_comic(&entry.name) => Self::Comic,
+            formats::EntryKind::File { size } if is_comic(&entry.name) => Self::Comic { size },
             formats::EntryKind::File { .. } if is_page_image(&entry.name.to_string_lossy()) => {
                 Self::Page
             }
@@ -115,10 +150,7 @@ impl EntryKind {
 }
 
 pub(crate) fn folder_name(folder: &Path) -> String {
-    folder.file_name().map_or_else(
-        || folder.display().to_string(),
-        |name| name.to_string_lossy().into_owned(),
-    )
+    omnileaf_db::catalog::folder_name(folder)
 }
 
 pub(crate) fn is_comic(name: &OsStr) -> bool {
@@ -139,5 +171,46 @@ mod tests {
         let kind = EntryKind::of(&failed);
 
         assert_eq!(kind, EntryKind::Unreadable);
+    }
+
+    fn file(name: &str, size: u64) -> Entry {
+        Entry {
+            name: name.into(),
+            kind: formats::EntryKind::File { size },
+        }
+    }
+
+    fn forms_found_in(entries: Vec<Entry>) -> Vec<BookForm> {
+        let mut layout = Layout::default();
+
+        layout.take_in(Path::new("Sample"), entries, &mut Vec::new());
+
+        layout.books.into_iter().map(|book| book.form).collect()
+    }
+
+    #[test]
+    fn finds_a_comic_listed_with_a_size_as_a_file_of_that_size() {
+        let forms = forms_found_in(vec![file("v01.cbz", 2048)]);
+
+        assert_eq!(
+            forms,
+            vec![BookForm::File {
+                listed_bytes: NonZeroU64::new(2048).unwrap()
+            }]
+        );
+    }
+
+    #[test]
+    fn finds_a_comic_listed_at_no_bytes_as_a_file_of_unlisted_size() {
+        let forms = forms_found_in(vec![file("v01.cbz", 0)]);
+
+        assert_eq!(forms, vec![BookForm::FileOfUnlistedSize]);
+    }
+
+    #[test]
+    fn finds_a_folder_of_pages_as_a_folder_of_images() {
+        let forms = forms_found_in(vec![file("001.png", 512), file("002.png", 512)]);
+
+        assert_eq!(forms, vec![BookForm::FolderOfImages]);
     }
 }

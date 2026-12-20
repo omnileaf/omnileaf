@@ -14,15 +14,17 @@
   import { phoneOf } from "#lib/page/platform.ts";
   import { CARD_PLATE } from "#lib/page/plates.ts";
   import { m } from "#lib/paraglide/messages.js";
+  import { libraryFolderShown } from "#lib/screenshot-mode/stand-ins.ts";
   import { FLUSH_BLEED } from "#lib/settings/android-flush-look.ts";
 
-  import { AndroidPhone } from "./android-phone.svelte";
+  import { androidListLook } from "#lib/settings/android-list-look.svelte.ts";
 
   import { folderLocation } from "./folder-location";
   import type { FolderList } from "./library-folders.svelte";
 
   let {
     folders,
+    usesStandIns = false,
     platform,
     change,
     rowAction,
@@ -30,6 +32,7 @@
     children,
   }: {
     folders: FolderList;
+    usesStandIns?: boolean;
     platform: Platform;
     change?: Snippet<[titleId: string, pathId: string]> | undefined;
     rowAction?: Snippet<[LibraryFolder]>;
@@ -44,17 +47,17 @@
   const pathId = `${headingId}-path`;
   const width = new WindowWidth();
   const isNative = $derived(phoneOf(platform, width.current) === "ios");
-  const android = new AndroidPhone();
+  const android = androidListLook();
 </script>
 
-<section aria-labelledby={headingId} class={className}>
+<section data-settings-group aria-labelledby={headingId} class={className}>
   {#if folders.kind === "loaded" && folders.home !== undefined}
     {@const home = folders.home}
     <div
       class={[
         "flex flex-wrap items-center",
         android.isOn
-          ? `${FLUSH_BLEED} py-native-row-block ps-native-row-start pe-native-row-end`
+          ? `${FLUSH_BLEED} py-native-row-block ps-native-row-start pe-native-row-end max-medium:py-md max-medium:min-block-native-row-two`
           : [
               "gap-md rounded-card border border-border bg-card px-lg py-md",
               CARD_PLATE,
@@ -73,7 +76,7 @@
         ]}
       >
         {#if android.isOn}
-          <Icon name="hard-drive" class="shrink-0" />
+          <Icon name="hard-drive" class="shrink-0 text-muted" />
         {:else}
           <span
             aria-hidden="true"
@@ -82,7 +85,12 @@
             <HardDrive size={ICON_SIZE} />
           </span>
         {/if}
-        <div class="flex flex-1 flex-col gap-2xs min-inline-none">
+        <div
+          class={[
+            "flex flex-1 flex-col gap-2xs min-inline-none",
+            android.isOn && "max-medium:gap-none",
+          ]}
+        >
           <h2
             id={headingId}
             class={isNative || android.isOn
@@ -99,7 +107,7 @@
                 ? NATIVE_PLACE
                 : "font-mono text-detail wrap-anywhere text-muted"}
           >
-            {folderLocation(home, platform)}
+            {folderLocation(libraryFolderShown(home, usesStandIns), platform)}
           </code>
         </div>
         {#if platform === "android"}

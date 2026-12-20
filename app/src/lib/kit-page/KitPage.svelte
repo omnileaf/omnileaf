@@ -36,6 +36,7 @@
   import PageHeading from "#lib/page/PageHeading.svelte";
   import { CARD_PLATE, GROUP_PLATE } from "#lib/page/plates.ts";
   import SegmentedControl from "#lib/page/SegmentedControl.svelte";
+  import { currentPlatform } from "#lib/page/platform.ts";
   import { Selection } from "#lib/page/selection.svelte.ts";
   import type { SeriesId } from "#lib/series/series-id.ts";
   import SeriesBar from "#lib/series/SeriesBar.svelte";
@@ -65,6 +66,7 @@
     onCovers: {
       ...DEFAULT_LIBRARY_VIEW.onCovers,
       showsUnreadCount: true,
+      showsVolumeAndChapterCounts: true,
       showsDownloaded: true,
       showsLanguage: true,
     },
@@ -139,6 +141,7 @@
         chosen={view}
         labelledBy="kit-view-{size}"
         {size}
+        hugsLabels={currentPlatform() === "android"}
         onChoose={(option: View) => {
           view = option;
         }}
@@ -217,8 +220,10 @@
         variant="secondary"
         onclick={() => {
           isSheetOpen = true;
-        }}>Open sheet</Button
+        }}
       >
+        Open sheet
+      </Button>
       <DrawerContent
         aria-label="Volume 3"
         onDismiss={() => {

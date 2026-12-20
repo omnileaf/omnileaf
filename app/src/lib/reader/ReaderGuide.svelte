@@ -14,9 +14,18 @@
   import { readerGuideLook } from "./reader-guide-look.ts";
   import { getReaderChrome } from "./reader-chrome.svelte.ts";
   import type { TapZones } from "./reader-settings.svelte.ts";
-  import type { ReadingDirection } from "./reading-direction.svelte.ts";
+  import {
+    inReadingOrder,
+    type PageTurn,
+    type ReadingDirection,
+  } from "./reading-direction.svelte.ts";
+  import { L_SHAPE_GRIDS, lShapeBottomFor, tapZonesFor } from "./tap-zones.ts";
 
   const ICON_SIZE = 20;
+  const TURN_LABELS = {
+    next: m.reader_next_page,
+    previous: m.reader_previous_page,
+  } satisfies Record<PageTurn, () => string>;
 
   let {
     direction,
@@ -36,6 +45,17 @@
   const chrome = getReaderChrome();
   const look = $derived(readerGuideLook(chrome.platform, chrome.width));
   const isReversed = $derived(direction === "rightToLeft");
+  const lShapeBottom = $derived(lShapeBottomFor(chrome.platform, chrome.width));
+  const lShapeZones = $derived(
+    tapZonesFor(
+      "lShape",
+      {
+        left: inReadingOrder("previous", direction),
+        right: inReadingOrder("next", direction),
+      },
+      lShapeBottom,
+    ),
+  );
   const edgesBody = $derived(
     isTouch
       ? isReversed
@@ -101,12 +121,11 @@
       look.overlay,
     ]}
   >
-    {#each stripZones as zone (zone.label)}
+    {#each stripZones as zone, index (zone.label)}
       <div
-        class={[
-          zone.isControls ? look.controlsZone : look.zone,
-          "items-center",
-        ]}
+        class={index === stripZones.length - 1
+          ? look.stripEndZone
+          : [zone.isControls ? look.controlsZone : look.zone, "items-center"]}
       >
         {zone.label}
       </div>
@@ -127,28 +146,32 @@
   <div
     aria-hidden="true"
     class={[
-      "pointer-events-none absolute inset-none grid grid-l-zones",
+      "pointer-events-none absolute inset-none",
+      L_SHAPE_GRIDS[lShapeBottom],
       look.overlay,
     ]}
   >
-    <div class={[look.zone, "col-span-3"]}>{m.reader_previous_page()}</div>
-    <div class={look.zone}>
-      {isReversed ? m.reader_next_page() : m.reader_previous_page()}
-    </div>
-    <div class={look.controlsZone}>
-      {m.reader_show_controls()}
-    </div>
-    <div class={look.zone}>
-      {isReversed ? m.reader_previous_page() : m.reader_next_page()}
-    </div>
-    <div class={[look.zone, "col-span-3"]}>{m.reader_next_page()}</div>
+    {#each lShapeZones as zone, index (index)}
+      {#if zone.kind === "turn"}
+        <div
+          class={[
+            index === lShapeZones.length - 1 ? look.bottomZone : look.zone,
+            zone.place,
+          ]}
+        >
+          {TURN_LABELS[zone.turn]()}
+        </div>
+      {:else}
+        <div class={look.controlsZone}>{m.reader_show_controls()}</div>
+      {/if}
+    {/each}
   </div>
 {:else}
   <div
     aria-hidden="true"
     class={["pointer-events-none absolute inset-none flex", look.overlay]}
   >
-    <div class={[look.zone, "flex-1 items-center"]}>
+    <div class={[look.offZone, "flex-1 items-center"]}>
       {m.reader_guide_off_zone()}
     </div>
   </div>
@@ -161,7 +184,7 @@
     look.card,
   ]}
 >
-  <CardHeader class="px-lg">
+  <CardHeader class={look.header}>
     <div class="flex items-center gap-sm">
       {#if look.hasBadge}
         <span

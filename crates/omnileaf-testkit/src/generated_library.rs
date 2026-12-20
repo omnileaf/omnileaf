@@ -1,4 +1,7 @@
-use std::path::{Path, PathBuf};
+use std::{
+    collections::HashSet,
+    path::{Path, PathBuf},
+};
 
 use crate::{ArchiveEntry, Compression, FixtureError, PageShape, cbz, library::write, page_png};
 
@@ -32,11 +35,12 @@ pub fn write_generated_library(
         })
         .collect::<Result<Vec<_>, FixtureError>>()?;
     let mut written = Vec::new();
+    let mut covers = HashSet::new();
     for series in 1..=library.series {
         let name = format!("Sample Series {series:03}");
         for book in 1..=library.books_per_series {
-            let number = u64::from(series) << 16 | u64::from(book);
-            let cover = entry(0, page_png(COVER_SEED ^ number, 0, PageShape::Portrait)?);
+            let number = u32::from(series) << 16 | u32::from(book);
+            let cover = distinct_cover(number, &mut covers)?;
             let pages: Vec<ArchiveEntry> = [cover]
                 .into_iter()
                 .chain(shared_pages.iter().cloned())
@@ -49,6 +53,22 @@ pub fn write_generated_library(
         }
     }
     Ok(written)
+}
+
+fn distinct_cover(
+    number: u32,
+    used: &mut HashSet<(u32, usize)>,
+) -> Result<ArchiveEntry, FixtureError> {
+    for variant in u8::MIN..=u8::MAX {
+        let seed = COVER_SEED ^ u64::from(number) ^ (u64::from(variant) << u32::BITS);
+        let bytes = page_png(seed, 0, PageShape::Portrait)?;
+        let mut crc = flate2::Crc::new();
+        crc.update(&bytes);
+        if used.insert((crc.sum(), bytes.len())) {
+            return Ok(entry(0, bytes));
+        }
+    }
+    Err(FixtureError::NoDistinctCover { number })
 }
 
 fn entry(page: u16, bytes: Vec<u8>) -> ArchiveEntry {

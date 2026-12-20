@@ -1,26 +1,50 @@
-use std::io::{self, Read, Seek, SeekFrom};
+use std::{
+    io::{self, Read, Seek, SeekFrom},
+    sync::{Arc, Mutex, PoisonError},
+};
 
 const BLOCK_LENGTH: u64 = 64 * 1024;
 
 #[derive(Debug)]
 pub(crate) struct BlockReader<R> {
-    inner: R,
+    inner: Arc<Mutex<R>>,
     length: u64,
     position: u64,
     block: Vec<u8>,
     block_start: u64,
+    #[cfg(test)]
+    bytes_read: u64,
 }
 
 impl<R: Read + Seek> BlockReader<R> {
     pub(crate) fn new(mut inner: R) -> io::Result<Self> {
         let length = inner.seek(SeekFrom::End(0))?;
         Ok(Self {
-            inner,
+            inner: Arc::new(Mutex::new(inner)),
             length,
             position: 0,
             block: Vec::new(),
             block_start: 0,
+            #[cfg(test)]
+            bytes_read: 0,
         })
+    }
+
+    pub(crate) fn fork(&self) -> Self {
+        Self {
+            inner: Arc::clone(&self.inner),
+            length: self.length,
+            position: 0,
+            block: Vec::new(),
+            block_start: 0,
+            #[cfg(test)]
+            bytes_read: 0,
+        }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn bytes_read(&self) -> u64 {
+        self.bytes_read
     }
 
     fn cached(&self) -> &[u8] {
@@ -32,9 +56,10 @@ impl<R: Read + Seek> BlockReader<R> {
     }
 
     fn fill_block(&mut self) -> io::Result<()> {
-        self.inner.seek(SeekFrom::Start(self.position))?;
+        let mut inner = self.inner.lock().unwrap_or_else(PoisonError::into_inner);
+        inner.seek(SeekFrom::Start(self.position))?;
         self.block.clear();
-        (&mut self.inner)
+        (&mut *inner)
             .take(BLOCK_LENGTH)
             .read_to_end(&mut self.block)?;
         self.block_start = self.position;
@@ -42,8 +67,9 @@ impl<R: Read + Seek> BlockReader<R> {
     }
 
     fn read_past_the_block(&mut self, buf: &mut [u8]) -> io::Result<usize> {
-        self.inner.seek(SeekFrom::Start(self.position))?;
-        self.inner.read(buf)
+        let mut inner = self.inner.lock().unwrap_or_else(PoisonError::into_inner);
+        inner.seek(SeekFrom::Start(self.position))?;
+        inner.read(buf)
     }
 }
 
@@ -57,6 +83,10 @@ impl<R: Read + Seek> Read for BlockReader<R> {
             self.fill_block()?;
             self.cached().read(buf)?
         };
+        #[cfg(test)]
+        {
+            self.bytes_read += count as u64;
+        }
         self.position = self.position.saturating_add(count as u64);
         Ok(count)
     }
@@ -116,18 +146,25 @@ mod tests {
 
     proptest! {
         #[test]
-        fn reads_and_seeks_exactly_like_the_file_beneath(
+        fn reads_and_seeks_from_two_independent_positions_in_the_same_file(
             length in 0..MAX_FILE_LENGTH,
             steps in proptest::collection::vec(step(), 1..40),
         ) {
             let content: Vec<u8> = (0..length).map(|index| u8::try_from(index % BYTE_MODULUS).unwrap()).collect();
             let mut plain = Cursor::new(content.clone());
+            let mut other_plain = plain.clone();
             let mut cached = BlockReader::new(Cursor::new(content)).unwrap();
+            let mut other_cached = cached.fork();
 
-            for step in steps {
+            for (index, step) in steps.into_iter().enumerate() {
+                let (plain, cached) = if index % 2 == 0 {
+                    (&mut plain, &mut cached)
+                } else {
+                    (&mut other_plain, &mut other_cached)
+                };
                 match step {
                     Step::Read(length) => {
-                        prop_assert_eq!(take(&mut cached, length), take(&mut plain, length));
+                        prop_assert_eq!(take(cached, length), take(plain, length));
                     }
                     Step::Seek(to) => {
                         prop_assert_eq!(cached.seek(to).ok(), plain.seek(to).ok());

@@ -7,6 +7,7 @@
   import { cn } from "#lib/components/cn.ts";
   import type { BookPage, SeriesNeighbour } from "#lib/ipc/bindings.ts";
   import { m } from "#lib/paraglide/messages.js";
+  import type { BookKindName } from "#lib/series-sections/book-number-words.ts";
 
   import BookStepLink from "#lib/reader/BookStepLink.svelte";
   import NearbyPages from "#lib/reader/NearbyPages.svelte";
@@ -14,66 +15,89 @@
   import type { ReadingDirection } from "#lib/reader/reading-direction.svelte.ts";
 
   import {
-    EDGE_TO_EDGE_BARS,
+    edgeToEdgeBars,
     READER_CAPSULE,
     READER_GLASS,
     readerButton,
     readerIconSize,
   } from "./reader-bar.ts";
   import { quickSettingLook } from "./quick-setting.ts";
+  import { readerPanelLook } from "./reader-panel-look.ts";
+  import { timeLeftWords } from "./time-left.ts";
   import { getReaderChrome } from "./reader-chrome.svelte.ts";
   import ReaderIcon from "./ReaderIcon.svelte";
-  import { type Spread, spreadPosition } from "./spreads.ts";
+  import {
+    type Spread,
+    spreadAt,
+    spreadPosition,
+    widestSpreadPosition,
+  } from "./spreads.ts";
   import {
     WINDOWS_BOTTOM_BAR,
     WINDOWS_MUTED_INK,
   } from "./windows-reader-bar.ts";
 
-  const TIME_ICON_SIZE = 14;
-  const SECONDS_IN_A_MINUTE = 60;
-
   let {
     pages,
     shown,
     spread,
+    spreads,
     previous,
     next,
     direction,
     quickSettings,
     secondsLeft,
+    timeLeftIn,
     isBlank,
     showsPreviews,
     isShown,
     hidesSlider,
     onPlay,
     onSeek,
+    onSliderHeld,
   }: {
     pages: readonly BookPage[];
     shown: number;
     spread: Spread;
+    spreads: readonly Spread[];
     previous: SeriesNeighbour | null;
     next: SeriesNeighbour | null;
     direction: ReadingDirection;
     quickSettings: Snippet | undefined;
     secondsLeft: number | undefined;
+    timeLeftIn: BookKindName;
     isBlank: boolean;
     showsPreviews: boolean;
     isShown: boolean;
     hidesSlider: boolean;
     onPlay: (() => void) | undefined;
     onSeek: (index: number) => void;
+    onSliderHeld: (isHeld: boolean) => void;
   } = $props();
 
   const count = $derived(pages.length);
+  const widestPosition = $derived(widestSpreadPosition(spreads, count));
   const chrome = getReaderChrome();
   const floats = $derived(chrome.floats);
   const quickLook = $derived(quickSettingLook(chrome.platform, chrome.width));
+  const panelLook = $derived(readerPanelLook(chrome.platform, chrome.width));
   let isDragged = $state(false);
+  let aimed = $state<number | undefined>();
+  const landing = $derived(aimed ?? shown);
+  const landingSpread = $derived(
+    aimed === undefined
+      ? spread
+      : (spreads[spreadAt(spreads, aimed)] ?? [aimed]),
+  );
   let isSliderFocused = $state(false);
   let isHovered = $state(false);
   let staysUp = $state(false);
   const isPreviewing = $derived(
     showsPreviews && (isDragged || isSliderFocused || isHovered || staysUp),
+  );
+  const showsTimeLeft = $derived(
+    secondsLeft !== undefined &&
+      (panelLook.keepsTimeLeftOverPreviews || !isPreviewing),
   );
 
   const tracksMouse: Attachment<HTMLElement> = (element) => {
@@ -107,9 +131,13 @@
     : chrome.isCommandBar
       ? WINDOWS_BOTTOM_BAR
       : cn(
-          "flex flex-col gap-sm",
+          "flex flex-col",
+          panelLook.rowGap,
           chrome.spans
-            ? [EDGE_TO_EDGE_BARS, "px-lg pbs-sm pbe-native-reader-bar-end"]
+            ? [
+                edgeToEdgeBars(chrome.hasSolidBars),
+                "px-lg pbs-sm pbe-native-reader-bar-end",
+              ]
             : [
                 READER_GLASS,
                 "p-sm expanded:justify-center expanded:min-block-reader-top-wide large:py-none",
@@ -126,18 +154,20 @@
     >
       <NearbyPages
         {pages}
-        {shown}
+        shown={landing}
         {isBlank}
         isReversed={direction === "rightToLeft"}
+        isSliderHeld={isDragged}
         onPick={onSeek}
       />
     </div>
   {:else if isPreviewing}
     <NearbyPages
       {pages}
-      {shown}
+      shown={landing}
       {isBlank}
       isReversed={direction === "rightToLeft"}
+      isSliderHeld={isDragged}
       onPick={onSeek}
     />
   {/if}
@@ -180,18 +210,27 @@
     {/if}
     {#if !hidesSlider}
       <span
-        class="shrink-0 text-center text-small font-medium whitespace-nowrap tabular-nums min-inline-reader-count expanded:min-inline-reader-count-wide"
+        class="grid shrink-0 text-center text-small font-medium whitespace-nowrap tabular-nums min-inline-reader-count expanded:min-inline-reader-count-wide android:max-medium:text-native-row-subtitle"
       >
-        {spreadPosition(spread, count)}
+        <span class="invisible col-start-1 row-start-1" aria-hidden="true">
+          {widestPosition}
+        </span>
+        <span class="col-start-1 row-start-1" data-reader-count>
+          {spreadPosition(landingSpread, count)}
+        </span>
       </span>
       <PageSlider
         {shown}
         {count}
         {direction}
         {onSeek}
+        onAim={(index: number | undefined) => {
+          aimed = index;
+        }}
         onDrag={(dragged: boolean) => {
           isDragged = dragged;
           staysUp ||= dragged;
+          onSliderHeld(dragged);
         }}
         onFocusChange={(isFocused: boolean) => {
           isSliderFocused = isFocused;
@@ -200,20 +239,17 @@
     {/if}
     <BookStepLink step="next" neighbour={next} />
   </div>
-  {#if secondsLeft !== undefined}
+  {#if showsTimeLeft && secondsLeft !== undefined}
     <p
       class={cn(
-        "flex items-center justify-center gap-xs text-caption",
-        chrome.isCommandBar ? WINDOWS_MUTED_INK : "text-reader-muted",
+        "flex items-center justify-center gap-xs",
+        panelLook.timeLeft,
+        chrome.isCommandBar ? WINDOWS_MUTED_INK : panelLook.timeInk,
         floats && [READER_CAPSULE, "px-md py-2xs"],
       )}
     >
-      <Clock size={TIME_ICON_SIZE} aria-hidden="true" />
-      {secondsLeft < SECONDS_IN_A_MINUTE
-        ? m.reader_time_left_short()
-        : m.reader_time_left({
-            minutes: Math.round(secondsLeft / SECONDS_IN_A_MINUTE),
-          })}
+      <Clock size={panelLook.timeIconSize} aria-hidden="true" />
+      {timeLeftWords(secondsLeft, timeLeftIn)}
     </p>
   {/if}
 </div>

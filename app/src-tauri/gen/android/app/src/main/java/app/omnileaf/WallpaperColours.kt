@@ -1,5 +1,7 @@
 package app.omnileaf
 
+import android.content.Context
+import android.content.res.Resources
 import android.os.Build
 import androidx.annotation.RequiresApi
 import android.R.color as system
@@ -9,6 +11,7 @@ internal enum class SchemeRole(
 ) {
     PRIMARY("primary"),
     ON_PRIMARY("onPrimary"),
+    SECONDARY("secondary"),
     SECONDARY_CONTAINER("secondaryContainer"),
     ON_SECONDARY_CONTAINER("onSecondaryContainer"),
     TERTIARY_CONTAINER("tertiaryContainer"),
@@ -36,18 +39,26 @@ internal data class WallpaperScheme(
 )
 
 internal fun interface ColourResources {
-    fun rgb(resource: Int): Int
+    fun rgb(resource: Int): Int?
 }
 
 private const val RGB = 0xFFFFFF
 
 internal typealias SchemeResources = Map<SchemeRole, ThemedColour>
 
+internal fun wallpaperResources(): SchemeResources =
+    when {
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.CINNAMON_BUN -> roleColours() + inverseRoleColours()
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE -> paletteTones() + roleColours()
+        else -> paletteTones()
+    }
+
 @RequiresApi(Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
 internal fun roleColours(): SchemeResources =
     mapOf(
         SchemeRole.PRIMARY to ThemedColour(system.system_primary_light, system.system_primary_dark),
         SchemeRole.ON_PRIMARY to ThemedColour(system.system_on_primary_light, system.system_on_primary_dark),
+        SchemeRole.SECONDARY to ThemedColour(system.system_secondary_light, system.system_secondary_dark),
         SchemeRole.SECONDARY_CONTAINER to
             ThemedColour(system.system_secondary_container_light, system.system_secondary_container_dark),
         SchemeRole.ON_SECONDARY_CONTAINER to
@@ -83,11 +94,11 @@ internal fun inverseRoleColours(): SchemeResources =
  * Android 12 and 13 publish only the tonal palettes, whose steps 0 to 1000 hold tones 100 down to 0,
  * so each role takes the tone Material's baseline scheme gives it.
  */
-@RequiresApi(Build.VERSION_CODES.S)
 internal fun paletteTones(): SchemeResources =
     mapOf(
         SchemeRole.PRIMARY to ThemedColour(system.system_accent1_600, system.system_accent1_200),
         SchemeRole.ON_PRIMARY to ThemedColour(system.system_accent1_0, system.system_accent1_800),
+        SchemeRole.SECONDARY to ThemedColour(system.system_accent2_600, system.system_accent2_200),
         SchemeRole.SECONDARY_CONTAINER to ThemedColour(system.system_accent2_100, system.system_accent2_700),
         SchemeRole.ON_SECONDARY_CONTAINER to ThemedColour(system.system_accent2_900, system.system_accent2_100),
         SchemeRole.TERTIARY_CONTAINER to ThemedColour(system.system_accent3_100, system.system_accent3_700),
@@ -108,9 +119,22 @@ internal fun paletteTones(): SchemeResources =
 internal fun wallpaperScheme(
     resources: SchemeResources,
     colours: ColourResources,
-): WallpaperScheme =
-    WallpaperScheme(
+): WallpaperScheme? {
+    val roles =
         resources.mapValues { (_, colour) ->
-            ThemedColour(colours.rgb(colour.light) and RGB, colours.rgb(colour.dark) and RGB)
-        },
-    )
+            val light = colours.rgb(colour.light) ?: return null
+            val dark = colours.rgb(colour.dark) ?: return null
+            ThemedColour(light and RGB, dark and RGB)
+        }
+    return WallpaperScheme(roles)
+}
+
+internal fun Context.readWallpaperScheme(): WallpaperScheme? =
+    wallpaperScheme(wallpaperResources()) { resource ->
+        try {
+            getColor(resource)
+        } catch (_: Resources.NotFoundException) {
+            APP_LOG.warn(LogEvent.WALLPAPER_COLOURS_UNAVAILABLE, LogReason.RESOURCE_NOT_FOUND)
+            null
+        }
+    }

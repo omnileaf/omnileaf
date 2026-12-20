@@ -15,7 +15,7 @@ import {
   type FailureCopy,
   FOLDER_CHOOSER_MISSING,
   FOLDER_UNREADABLE,
-} from "./folder-adding.svelte";
+} from "./add-failure";
 
 export interface HomeCommands {
   readonly choose: typeof commands.chooseHomeFolder;

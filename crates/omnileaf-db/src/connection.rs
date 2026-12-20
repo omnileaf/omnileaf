@@ -2,7 +2,7 @@ use std::time::Duration;
 
 use rusqlite::{Connection, OpenFlags};
 
-use crate::{Config, Error, letter_case::add_fold_case};
+use crate::{Config, Error, catalog::keep_search_matches, letter_case::add_fold_case};
 
 const BUSY_TIMEOUT: Duration = Duration::from_secs(5);
 const WRITE_AHEAD_LOG: &str = "wal";
@@ -20,10 +20,12 @@ pub(crate) fn open_writer(config: &Config) -> Result<Connection, Error> {
 }
 
 pub(crate) fn open_reader(config: &Config) -> Result<Connection, Error> {
-    open(
+    let connection = open(
         config,
         OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX,
-    )
+    )?;
+    keep_search_matches(&connection).map_err(|source| open_failed(config, source))?;
+    Ok(connection)
 }
 
 fn open(config: &Config, flags: OpenFlags) -> Result<Connection, Error> {

@@ -26,6 +26,22 @@ export function followContrast(contrast: Contrast | undefined): void {
   markRoot("data-contrast", contrast);
 }
 
+export function followBoldText(isBold: boolean): void {
+  markRoot("data-bold-text", isBold ? "" : undefined);
+}
+
+export type SystemMotion = "removed" | "kept";
+
+export function followSystemMotion(motion: SystemMotion): void {
+  markRoot("data-system-motion", motion);
+}
+
+export const SYSTEM_FONT_SCALE = "--system-font-scale";
+
+export function followFontScale(scale: number): void {
+  document.documentElement.style.setProperty(SYSTEM_FONT_SCALE, String(scale));
+}
+
 export interface ThemeMatch {
   readonly status: "ok" | "error";
 }

@@ -6,18 +6,20 @@
   import { DialogTitle } from "#lib/components/ui/dialog/index.ts";
   import { ROW_SUBTITLE_TYPE } from "#lib/components/ui/item/looks.ts";
   import { ModalContent } from "#lib/components/ui/modal/index.ts";
-  import type { NetworkShare, Platform } from "#lib/ipc/bindings.ts";
+  import type { Platform } from "#lib/ipc/bindings.ts";
   import HeaderBadge from "#lib/page/HeaderBadge.svelte";
   import { lastShown } from "#lib/page/last-shown.svelte.ts";
   import { m } from "#lib/paraglide/messages.js";
+  import { getScreenshotMode } from "#lib/screenshot-mode/screenshot-mode.svelte.ts";
+  import {
+    folderStandIn,
+    serverStandIn,
+  } from "#lib/screenshot-mode/stand-ins.ts";
 
   import { AndroidPhone } from "./android-phone.svelte";
   import { ANDROID_FILTER_SHEET } from "./filter-sheet-look";
-
-  interface ShareToChoose {
-    readonly name: string;
-    readonly share: NetworkShare;
-  }
+  import type { ShareToChoose } from "./folder-finder.svelte";
+  import { marksActionRow } from "#lib/notices/toast-room.ts";
 
   interface PickerWording {
     readonly lead: string;
@@ -32,18 +34,33 @@
     platform,
     onContinue,
     onClose,
+    onCloseAutoFocus,
   }: {
     choosing: ShareToChoose | undefined;
     platform: Platform;
     onContinue: () => void;
     onClose: () => void;
+    onCloseAutoFocus?: ((event: Event) => void) | undefined;
   } = $props();
 
+  const titleId = $props.id();
+  let instructionHeight = $state(0);
+  let instructionViewportHeight = $state(0);
+  const scrollsInstructions = $derived(
+    instructionHeight > instructionViewportHeight,
+  );
   const android = new AndroidPhone();
+  const screenshotMode = getScreenshotMode();
   const shown = lastShown(() => choosing);
-  const server = $derived(shown.current?.share.server ?? "");
+  const named = $derived(
+    screenshotMode.isOn
+      ? { folder: folderStandIn, server: serverStandIn }
+      : { folder: (name: string) => name, server: (name: string) => name },
+  );
+  const name = $derived(named.folder(shown.current?.name ?? ""));
+  const server = $derived(named.server(shown.current?.share.server ?? ""));
   const folder = $derived(
-    shown.current?.share.name.split(SHARE_SEPARATOR).at(-1) ?? "",
+    named.folder(shown.current?.share.name.split(SHARE_SEPARATOR).at(-1) ?? ""),
   );
   const picker = $derived<PickerWording>(
     platform === "ios"
@@ -81,36 +98,56 @@
       ? "max-block-dialog-limit"
       : "gap-lg px-sheet-inline pbs-md pbe-sheet-bottom max-block-dialog-limit"}
     onDismiss={onClose}
+    {...onCloseAutoFocus === undefined ? {} : { onCloseAutoFocus }}
   >
     {#if android.isOn}
-      <div class={ANDROID_FILTER_SHEET.header}>
-        <DialogTitle class={ANDROID_FILTER_SHEET.title}>
-          {m.missing_choose_again_title({ name: shown.current?.name ?? "" })}
-        </DialogTitle>
-      </div>
-      <Dialog.Description
-        class="{ROW_SUBTITLE_TYPE} ps-lg pe-lg pbe-sm text-muted"
-      >
-        {picker.lead}
-      </Dialog.Description>
-      <ol class="flex flex-col gap-md py-sm ps-lg pe-xl">
-        {#each steps as step, index (index)}
-          <li class="flex items-start gap-lg">
-            <span
-              aria-hidden="true"
-              class="flex shrink-0 items-center justify-center rounded-full bg-native-accent-soft text-detail font-medium text-foreground block-xl inline-xl"
-            >
-              {index + 1}
-            </span>
-            <span
-              class="text-native-row-title/native-row-title tracking-native-row-title"
-              >{step}</span
-            >
-          </li>
-        {/each}
-      </ol>
       <div
-        class="flex flex-col gap-sm px-lg pbs-md pbe-native-sheet-foot-bottom"
+        class={[
+          "flex-1 overflow-y-auto overscroll-contain wrap-anywhere min-block-none",
+          scrollsInstructions ? "touch-pan-y" : "touch-none",
+        ]}
+        bind:clientHeight={instructionViewportHeight}
+        role="region"
+        aria-labelledby={titleId}
+        onpointerdown={(event) => {
+          if (scrollsInstructions) {
+            event.stopPropagation();
+          }
+        }}
+      >
+        <div class="flex flex-col" bind:clientHeight={instructionHeight}>
+          <div class={ANDROID_FILTER_SHEET.header}>
+            <DialogTitle id={titleId} class={ANDROID_FILTER_SHEET.title}>
+              {m.missing_choose_again_title({ name })}
+            </DialogTitle>
+          </div>
+          <Dialog.Description
+            class="{ROW_SUBTITLE_TYPE} ps-lg pe-lg pbe-sm text-muted"
+          >
+            {picker.lead}
+          </Dialog.Description>
+          <ol class="flex flex-col gap-md py-sm ps-lg pe-xl">
+            {#each steps as step, index (index)}
+              <li class="flex items-start gap-lg">
+                <span
+                  aria-hidden="true"
+                  class="flex shrink-0 items-center justify-center rounded-full bg-native-accent-soft text-native-tab/native-tab font-native-tab tracking-native-tab text-native-on-button-secondary block-xl inline-xl"
+                >
+                  {index + 1}
+                </span>
+                <span
+                  class="text-native-row-title/native-row-title tracking-native-row-title"
+                >
+                  {step}
+                </span>
+              </li>
+            {/each}
+          </ol>
+        </div>
+      </div>
+      <div
+        {@attach marksActionRow}
+        class="flex shrink-0 flex-col gap-sm px-lg pbs-md pbe-native-sheet-foot-bottom"
       >
         <Button
           type="button"
@@ -136,7 +173,7 @@
         <HeaderBadge icon={Folder} look="header-accent" />
         <div class="flex flex-col gap-2xs min-inline-none">
           <DialogTitle class="text-body font-semibold">
-            {m.missing_choose_again_title({ name: shown.current?.name ?? "" })}
+            {m.missing_choose_again_title({ name })}
           </DialogTitle>
           <Dialog.Description class="text-label text-muted">
             {picker.lead}
@@ -156,7 +193,7 @@
           </li>
         {/each}
       </ol>
-      <div class="flex flex-col gap-sm">
+      <div {@attach marksActionRow} class="flex flex-col gap-sm">
         <Button
           type="button"
           look="primary"

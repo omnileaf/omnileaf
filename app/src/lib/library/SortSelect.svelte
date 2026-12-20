@@ -33,33 +33,23 @@
   const footnoteId = `${labelId}-footnote`;
   const isTimedSort = $derived(sort.by === "timeLeft");
 
-  function isSort(value: string): value is LibrarySortBy {
-    return SORTS.some((by) => by === value);
-  }
-
-  function chooseSort({
-    currentTarget: { value },
-  }: Event & { currentTarget: HTMLSelectElement }) {
-    if (isSort(value)) {
-      onSortBy(value);
-    }
-  }
+  const sortChoices = $derived(
+    SORTS.map((by) => ({ value: by, label: SORT_LABELS[by]() })),
+  );
 </script>
 
 {#if isAndroidPhone}
-  <div class="flex items-center gap-sm px-lg py-sm">
+  <div class="flex items-center gap-sm py-sm ps-lg pe-xl">
     <OutlinedSelect
       label={m.library_sort_by()}
       labelClass="bg-native-sheet"
       class="flex-1"
       aria-describedby={isTimedSort ? footnoteId : undefined}
+      choices={sortChoices}
       value={sort.by}
-      onchange={chooseSort}
-    >
-      {#each SORTS as by (by)}
-        <option value={by}>{SORT_LABELS[by]()}</option>
-      {/each}
-    </OutlinedSelect>
+      menuNote={m.library_sort_time_left_footnote()}
+      onChoose={onSortBy}
+    />
     <SortDirectionButton {sort} look="material" {onReverse} />
   </div>
 {:else}
@@ -86,12 +76,9 @@
         {...isInspector
           ? MAC_INSPECTOR.select
           : { fieldClass: "touch:text-body touch:block-touch-target" }}
-        onchange={chooseSort}
-      >
-        {#each SORTS as by (by)}
-          <option value={by}>{SORT_LABELS[by]()}</option>
-        {/each}
-      </NativeSelect>
+        choices={sortChoices}
+        onChoose={onSortBy}
+      />
       <SortDirectionButton
         {sort}
         look={isInspector ? "inspector" : "icon"}
@@ -101,7 +88,11 @@
   </div>
 {/if}
 {#if isTimedSort}
-  <p id={footnoteId} class="pbe-setting-grid-pad text-detail text-muted">
+  <p
+    id={footnoteId}
+    hidden={isAndroidPhone}
+    class="pbe-setting-grid-pad text-detail text-muted"
+  >
     {m.library_sort_time_left_footnote()}
   </p>
 {/if}

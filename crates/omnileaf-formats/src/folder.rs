@@ -4,7 +4,7 @@ use std::{
     sync::Arc,
 };
 
-use omnileaf_sync_proto::Fingerprint;
+use omnileaf_sync_proto::{ContentDigest, Fingerprint};
 
 use crate::{
     Entry, EntryKind, FormatError, Limits, Page, Storage,
@@ -13,6 +13,7 @@ use crate::{
     fingerprint::folder_fingerprint,
     is_ignored, is_page_image,
     limits::{COMIC_INFO_LIMIT, COMIC_INFO_NAME, read_start, read_within},
+    pages_digest::folder_pages_digest,
 };
 
 #[derive(Debug)]
@@ -86,10 +87,21 @@ impl FolderBook {
         folder_fingerprint(&*self.storage, &self.path, &self.entries)
     }
 
+    pub(crate) fn pages_digest(&self) -> Result<ContentDigest, FormatError> {
+        folder_pages_digest(&*self.storage, &self.path, &self.entries)
+    }
+
     pub(crate) fn read_comic_info(&self) -> Result<Option<Vec<u8>>, FormatError> {
         let Some(entry) = self.entries.iter().find(|entry| is_comic_info(entry)) else {
             return Ok(None);
         };
+        let too_large = || FormatError::ComicInfoTooLarge {
+            path: self.path.clone(),
+            limit: COMIC_INFO_LIMIT,
+        };
+        if is_listed_over(entry, COMIC_INFO_LIMIT) {
+            return Err(too_large());
+        }
         read_file_within(
             &*self.storage,
             &self.path.join(&entry.name),
@@ -97,10 +109,7 @@ impl FolderBook {
         )
         .map_err(read_failed(&self.path))?
         .map(Some)
-        .ok_or_else(|| FormatError::ComicInfoTooLarge {
-            path: self.path.clone(),
-            limit: COMIC_INFO_LIMIT,
-        })
+        .ok_or_else(too_large)
     }
 
     pub(crate) fn read_page(&self, index: usize) -> Result<Vec<u8>, FormatError> {
@@ -162,6 +171,10 @@ fn unreadable(entry: &Entry) -> Option<(&Path, io::ErrorKind)> {
         EntryKind::Unreadable(failure) => Some((Path::new(&entry.name), failure)),
         EntryKind::Folder | EntryKind::File { .. } | EntryKind::Other => None,
     }
+}
+
+fn is_listed_over(entry: &Entry, limit: u64) -> bool {
+    matches!(entry.kind, EntryKind::File { size } if size > limit)
 }
 
 fn is_comic_info(entry: &Entry) -> bool {

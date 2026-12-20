@@ -21,6 +21,7 @@ const THEMES: readonly Theme[] = ["light", "dark"];
 const ROLE_NAMES = {
   primary: "primary",
   onPrimary: "on-primary",
+  secondary: "secondary",
   secondaryContainer: "secondary-container",
   onSecondaryContainer: "on-secondary-container",
   tertiaryContainer: "tertiary-container",
@@ -42,7 +43,16 @@ const ROLES = Object.keys(ROLE_NAMES).filter(
   (role): role is keyof ColourRoles => role in ROLE_NAMES,
 );
 
-type SystemColours = ReadonlyMap<string, string>;
+type ColourProperties = ReadonlyMap<string, string>;
+export type WallpaperSurfaces = Readonly<Record<Theme, number>>;
+export interface WallpaperResolution {
+  readonly request: number;
+  readonly surfaces: WallpaperSurfaces | null;
+}
+interface SystemColours {
+  readonly properties: ColourProperties;
+  readonly wallpaperSurfaces?: WallpaperSurfaces;
+}
 
 type ReadSystemColours = (
   readers: ColourReaders,
@@ -90,7 +100,7 @@ function hexOf(rgb: number): string {
   return `#${rgb.toString(HEX).padStart(HEX_DIGITS, "0")}`;
 }
 
-function wallpaperProperties(colours: WallpaperColours): SystemColours {
+function wallpaperProperties(colours: WallpaperColours): ColourProperties {
   return new Map(
     THEMES.flatMap((theme) =>
       ROLES.map((role) => [
@@ -106,7 +116,7 @@ const TEXT_SHADE = {
   dark: "darkText",
 } satisfies Record<Theme, keyof AccentColours>;
 
-function accentProperties(accent: AccentColours): SystemColours {
+function accentProperties(accent: AccentColours): ColourProperties {
   return new Map(
     THEMES.flatMap((theme) => {
       const { fill, text, label } = accentPropertiesOf(theme);
@@ -125,15 +135,36 @@ export type WallpaperSwatch = Record<
   Record<"primary" | "secondaryContainer" | "surfaceContainerLow", string>
 >;
 
-/** Android below 12 has no wallpaper colours, so this is null there. */
+/** The Android command times out after two seconds, with extra time here for its reply to reach the WebView. */
+const WALLPAPER_REPLY_WINDOW_MS = 2_500;
+
+async function loadWallpaper(
+  readers: Pick<ColourReaders, "wallpaperColours">,
+): Promise<WallpaperColours | null> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const missing = new Promise<null>((resolve) => {
+    timer = setTimeout(() => {
+      resolve(null);
+    }, WALLPAPER_REPLY_WINDOW_MS);
+  });
+  try {
+    const result = await Promise.race([readers.wallpaperColours(), missing]);
+    return result?.status === "ok" ? result.data : null;
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 export async function readWallpaperSwatch(
   readers: Pick<ColourReaders, "wallpaperColours"> = commands,
 ): Promise<WallpaperSwatch | null> {
-  const result = await readers.wallpaperColours();
-  if (result.status === "error" || result.data === null) {
+  const wallpaper = await loadWallpaper(readers);
+  if (wallpaper === null) {
     return null;
   }
-  const { light, dark } = result.data;
+  const { light, dark } = wallpaper;
   const swatchOf = (roles: ColourRoles): WallpaperSwatch[Theme] => ({
     primary: hexOf(roles.primary),
     secondaryContainer: hexOf(roles.secondaryContainer),
@@ -145,17 +176,23 @@ export async function readWallpaperSwatch(
 async function readWallpaper(
   readers: ColourReaders,
 ): Promise<SystemColours | null> {
-  const result = await readers.wallpaperColours();
-  return result.status === "error" || result.data === null
+  const wallpaper = await loadWallpaper(readers);
+  return wallpaper === null
     ? null
-    : wallpaperProperties(result.data);
+    : {
+        properties: wallpaperProperties(wallpaper),
+        wallpaperSurfaces: {
+          light: wallpaper.light.surface,
+          dark: wallpaper.dark.surface,
+        },
+      };
 }
 
 async function readAccent(
   readers: ColourReaders,
 ): Promise<SystemColours | null> {
   const accent = await readers.accentColours().catch(() => null);
-  return accent === null ? null : accentProperties(accent);
+  return accent === null ? null : { properties: accentProperties(accent) };
 }
 
 const SYSTEM_COLOURS = {
@@ -173,7 +210,7 @@ function showOmnileafColours(root: HTMLElement): void {
   }
 }
 
-function showSystemColours(root: HTMLElement, colours: SystemColours): void {
+function showSystemColours(root: HTMLElement, colours: ColourProperties): void {
   for (const [property, value] of colours) {
     root.style.setProperty(property, value);
   }
@@ -184,14 +221,14 @@ export async function followWallpaperColours(
   platform: Platform,
   choice: ColoursChoice,
   readers: ColourReaders = commands,
-): Promise<void> {
+): Promise<WallpaperResolution | undefined> {
   const root = document.documentElement;
   latestRequest += 1;
   const request = latestRequest;
   const read = SYSTEM_COLOURS[platform];
   if (choice === "omnileaf" || read === null) {
     showOmnileafColours(root);
-    return;
+    return { request, surfaces: null };
   }
   const colours = await read(readers);
   if (request !== latestRequest) {
@@ -199,7 +236,8 @@ export async function followWallpaperColours(
   }
   if (colours === null) {
     showOmnileafColours(root);
-    return;
+    return { request, surfaces: null };
   }
-  showSystemColours(root, colours);
+  showSystemColours(root, colours.properties);
+  return { request, surfaces: colours.wallpaperSurfaces ?? null };
 }

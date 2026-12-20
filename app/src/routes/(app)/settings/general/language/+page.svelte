@@ -2,6 +2,7 @@
   import { Check } from "@lucide/svelte";
   import { tick } from "svelte";
 
+  import { ROW_SUBTITLE_TYPE } from "#lib/components/ui/item/looks.ts";
   import {
     RadioGroup,
     RadioGroupItem,
@@ -14,6 +15,7 @@
   } from "#lib/language/language.ts";
   import { getLanguageSetting } from "#lib/language/language.svelte.ts";
   import { WindowWidth } from "#lib/page/breakpoints.ts";
+  import { androidListLook } from "#lib/settings/android-list-look.svelte.ts";
   import { AndroidPhone } from "#lib/library/android-phone.svelte.ts";
   import { GROUP_PLATE } from "#lib/page/plates.ts";
   import { isPhone } from "#lib/page/platform.ts";
@@ -34,7 +36,9 @@
   const width = new WindowWidth();
   const onPhone = $derived(isPhone(data.appInfo.platform, width.current));
 
-  const android = new AndroidPhone();
+  const android = androidListLook();
+  const phone = new AndroidPhone();
+  const hasFootnote = $derived(onPhone && !phone.isOn);
   const look = $derived(radiosLook(android.isOn));
   const system = systemLanguage();
   const systemName = languageName(system);
@@ -61,7 +65,12 @@
   title={m.language_label()}
   parent={{ route: "/(app)/settings/general", title: m.general_title() }}
 />
-<div class="mbs-pane-gap flex flex-col gap-sm android:max-medium:mbs-none">
+<div
+  class={[
+    "mbs-pane-gap flex flex-col android:mbs-none",
+    phone.isOn ? "gap-none" : "gap-sm",
+  ]}
+>
   <p class={android.isOn ? FLUSH_NOTE : "text-detail text-muted"}>
     {m.language_intro()}
   </p>
@@ -72,7 +81,7 @@
       void choose(choice);
     }}
     aria-label={m.language_label()}
-    aria-describedby={onPhone ? footnoteId : undefined}
+    aria-describedby={hasFootnote ? footnoteId : undefined}
     class={android.isOn
       ? FLUSH_LIST
       : [
@@ -88,7 +97,10 @@
         aria-labelledby={choice === "system" ? systemTitleId : undefined}
         aria-describedby={choice === "system" ? systemNameId : undefined}
         class={android.isOn
-          ? look.row
+          ? [
+              look.row,
+              phone.isOn && choice !== "system" && "min-block-native-row",
+            ]
           : [
               "flex items-center gap-md py-xs ps-lg pe-list-row text-start transition-control inline-full min-block-phone-row first:rounded-ss-list first:rounded-se-list last:rounded-ee-list last:rounded-es-list hover:bg-hover focus-visible:-outline-offset-2 active:bg-pressed",
               "touch:medium:py-none touch:medium:ps-list-row touch:medium:min-block-touch-target",
@@ -115,8 +127,13 @@
             <span
               id={systemNameId}
               lang={system}
-              class="text-detail font-regular text-muted">{systemName}</span
+              class={[
+                "font-regular text-muted",
+                phone.isOn ? ROW_SUBTITLE_TYPE : "text-detail",
+              ]}
             >
+              {systemName}
+            </span>
           </span>
         {:else}
           <span lang={choice} class="flex-1">{languageName(choice)}</span>
@@ -134,7 +151,7 @@
   {#if language.systemOffersLanguage}
     <p class="px-xs text-footnote text-muted">{m.language_system_offers()}</p>
   {/if}
-  {#if onPhone}
+  {#if hasFootnote}
     <p id={footnoteId} class="px-xs text-footnote text-muted">
       {m.language_more_coming()}
     </p>

@@ -1,43 +1,54 @@
 <script lang="ts">
-  import {
-    BookmarkX,
-    BookOpen,
-    Eye,
-    Maximize,
-    Languages,
-  } from "@lucide/svelte";
+  import { BookmarkX, BookOpen, Maximize, Languages } from "@lucide/svelte";
   import { onMount, tick, untrack } from "svelte";
   import type { Attachment } from "svelte/attachments";
   import { on } from "svelte/events";
   import { SvelteSet } from "svelte/reactivity";
 
-  import { goto } from "$app/navigation";
+  import { goto, onNavigate } from "$app/navigation";
   import { resolve } from "$app/paths";
-  import { cn } from "#lib/components/cn.ts";
+  import { getAnimationsSetting } from "#lib/appearance/animations.svelte.ts";
+  import { getThemeSetting } from "#lib/appearance/theme.svelte.ts";
+  import { reportFailure } from "#lib/errors/report-failure.ts";
   import {
     commands,
+    type KeyPress,
     type OpenedBook,
     type Platform,
+    type ReadingArrival,
+    type SeriesNeighbour,
     type SwipeEdge,
   } from "#lib/ipc/bindings.ts";
+  import { watchBackGestureSteps } from "#lib/navigation/back-preview.ts";
+  import { followOverlayBack } from "#lib/navigation/overlay-back.ts";
   import { takeBackWithinScreen } from "#lib/navigation/back-within-screen.ts";
   import ReaderBackSwipe, {
     type ReaderBackSwipeState,
   } from "#lib/navigation/ReaderBackSwipe.svelte";
+  import { offerLibraryUndo } from "#lib/notices/offer-library-undo.ts";
+  import { MAY_LAPSE, noticeFailureOf } from "#lib/notices/notice-failure.ts";
   import { getNotices } from "#lib/notices/notices.ts";
-  import { isPointer, usesCommandKey } from "#lib/page/platform.ts";
+  import { isPointer, phoneOf, usesCommandKey } from "#lib/page/platform.ts";
   import { libraryBookFileShower } from "#lib/page/show-file.ts";
   import { m } from "#lib/paraglide/messages.js";
   import { getLocale } from "#lib/paraglide/runtime.js";
+  import { getBookPresence } from "#lib/reader/book-presence.svelte.ts";
+  import { finishedReading } from "#lib/reader/finished-reading.ts";
   import { saysWhereABookOpened } from "#lib/reader/opening-notice.ts";
   import { getSmartFeatures } from "#lib/reader/smart-features.svelte.ts";
   import { getScreenshotMode } from "#lib/screenshot-mode/screenshot-mode.svelte.ts";
+  import { bookKindName } from "#lib/series-sections/book-number-words.ts";
   import { standInOpenedBook } from "#lib/series/series-stand-ins.ts";
   import { shortcut } from "#lib/shortcut.ts";
 
   import DirectionMenu from "#lib/reader/DirectionMenu.svelte";
   import OpenedOutsideLibrary from "#lib/reader/OpenedOutsideLibrary.svelte";
+  import { READER_GROUNDS, SURFACE_THEMES } from "#lib/reader/page-surface.ts";
   import { PageTurner } from "#lib/reader/page-turner.svelte.ts";
+  import PageLoading from "#lib/reader/PageLoading.svelte";
+  import { nextBookGeneration } from "#lib/reader/next-book-generation.ts";
+  import { showWhenSlow } from "#lib/reader/show-when-slow.ts";
+  import type { EdgePage, EdgeView } from "#lib/reader/page-cells.ts";
   import PageStack from "#lib/reader/PageStack.svelte";
   import {
     type CroppedPages,
@@ -48,6 +59,7 @@
     suitsMode,
   } from "#lib/reader/cropped-pages.ts";
   import AutoScrollBar from "#lib/reader/AutoScrollBar.svelte";
+  import AutoScrollSpeedSheet from "#lib/reader/AutoScrollSpeedSheet.svelte";
   import {
     autoScrollSpeed,
     fasterSpeed,
@@ -77,14 +89,27 @@
   import JumpToBook from "#lib/reader/JumpToBook.svelte";
   import KeyboardShortcuts from "#lib/reader/KeyboardShortcuts.svelte";
   import { fitPinch } from "#lib/reader/pinch-zoom.ts";
+  import type {
+    DoubleTapWindow,
+    TapPoint,
+  } from "#lib/reader/double-tap-window.ts";
   import ReaderGuide from "#lib/reader/ReaderGuide.svelte";
   import { readerHints } from "#lib/reader/reader-hints.svelte.ts";
   import ReadingSettings from "#lib/reader/ReadingSettings.svelte";
   import { seenOnce } from "#lib/reader/seen-once.ts";
-  import { tapZonesFor } from "#lib/reader/tap-zones.ts";
+  import {
+    L_SHAPE_GRIDS,
+    lShapeBottomFor,
+    tapZonesFor,
+  } from "#lib/reader/tap-zones.ts";
   import ReaderPanel from "#lib/reader/ReaderPanel.svelte";
+  import SharedTooltips from "#lib/components/ui/tooltip/SharedTooltips.svelte";
   import ReaderTopBar from "#lib/reader/ReaderTopBar.svelte";
-  import { READER_CAPSULE } from "#lib/reader/reader-bar.ts";
+  import { edgeToEdgeBarFill } from "#lib/reader/reader-bar.ts";
+  import {
+    restingCountLook,
+    zoomPillLook,
+  } from "#lib/reader/resting-count-look.ts";
   import {
     ReaderChrome,
     setReaderChrome,
@@ -103,6 +128,11 @@
   import { Swipe } from "#lib/reader/swipe.ts";
   import { utcOffsetMinutes } from "#lib/reader/utc-offset.ts";
   import { followVolumeKeys, hasVolumeKeys } from "#lib/reader/volume-keys.ts";
+  import {
+    forgetPagedInto,
+    moveWithinReader,
+  } from "#lib/reader/reader-origin.ts";
+  import type { ReaderWayBack } from "#lib/reader/reader-way-back.ts";
   import { getSkipUpNextSetting } from "#lib/up-next/skip-up-next.svelte.ts";
   import UpNext from "#lib/up-next/UpNext.svelte";
 
@@ -120,33 +150,71 @@
     PageTurn,
     number
   >;
+  const PREVIOUS_BOOK_AT = -1;
+  const TURNS_BEFORE_UP_NEXT = 2;
+  const UP_NEXT_CONTROLS = [
+    "a[href]",
+    "button",
+    "input",
+    "label",
+    "select",
+    "summary",
+    "textarea",
+    "[contenteditable]",
+    "[role=button]",
+    "[role=checkbox]",
+    "[role=link]",
+    "[role=menuitem]",
+    "[role=option]",
+    "[role=radio]",
+    "[role=slider]",
+    "[role=switch]",
+    "[role=tab]",
+    '[tabindex]:not([tabindex="-1"])',
+    "[data-setting-row]",
+  ].join(", ");
   const TURN_LABELS = {
     next: m.reader_next_page,
     previous: m.reader_previous_page,
   } satisfies Record<PageTurn, () => string>;
-
-  const CORE: ReadingCore = {
-    restored: (id, page) =>
-      commands.readingRestored(id, page, utcOffsetMinutes(new Date())),
-    shown: (id, page) =>
-      commands.pageShown(id, page, utcOffsetMinutes(new Date())),
-    closed: (id) => commands.closeBook(id),
-  };
 
   let {
     book,
     platform,
     opensAtEnd,
     hasJumped,
+    isPagedInto,
+    wayBack,
+    tapWindow,
+    leaveReader,
   }: {
     book: OpenedBook;
     platform: Platform;
     opensAtEnd: boolean;
     hasJumped: boolean;
+    isPagedInto: boolean;
+    wayBack: ReaderWayBack;
+    tapWindow: DoubleTapWindow;
+    leaveReader: () => Promise<void>;
   } = $props();
+
+  const arrival: ReadingArrival = untrack(() =>
+    opensAtEnd ? "pagedBackInto" : "opened",
+  );
+  const CORE: ReadingCore = {
+    restored: (id, page) =>
+      commands.readingRestored(id, page, utcOffsetMinutes(new Date()), arrival),
+    shown: (id, page) =>
+      commands.pageShown(id, page, utcOffsetMinutes(new Date())),
+    turnedPastEnd: (id) => commands.turnedPastEnd(id),
+    closed: (id) => commands.closeBook(id),
+  };
 
   const screenshotMode = getScreenshotMode();
   const smartFeatures = getSmartFeatures();
+  const animations = getAnimationsSetting();
+  const theme = getThemeSetting();
+  const bookPresence = getBookPresence();
   const named = $derived(screenshotMode.isOn ? standInOpenedBook(book) : book);
 
   const turner = untrack(
@@ -164,7 +232,13 @@
   );
   const swipe = new Swipe(SWIPE_MIN_PX);
   let slide = $state(0);
+  let dragFrom = 0;
   let isSettling = $state(false);
+  let isSliderHeld = $state(false);
+  let leaving: "previous" | "next" | undefined = $state();
+  let hasLeft = false;
+  let hasShownUpNext = $state(false);
+  let isHoldFromAnotherBook = untrack(() => isPagedInto);
   const controls = new ReaderControls(CONTROLS_HIDE_AFTER_MS);
   let hasOpened = false;
   const skipUpNext = getSkipUpNextSetting();
@@ -256,20 +330,34 @@
         scrollByScreen: (step: number) => boolean;
         scrollByPixels: (pixels: number) => boolean;
         shownPageHeight: () => number;
+        shownScreenHeight: () => number;
         place: () => StripPlace | undefined;
         scrubTo: (along: number) => void;
+        pageAlong: (along: number) => number;
       }
     | undefined = $state();
-  let paged: { place: () => SpreadPlace | undefined } | undefined = $state();
+  let paged:
+    | {
+        place: () => SpreadPlace | undefined;
+        shiftInFlight: () => number;
+        holdPoint: (point: { x: number; y: number }) => void;
+      }
+    | undefined = $state();
   let autoScroll: "off" | "running" | "paused" = $state("off");
+  let autoScrollBar: { focusReadout: () => void } | undefined = $state();
+  let isSpeedOpen = $state(false);
+  let resumesAfterSpeed = false;
+  let isSpeedTapped = false;
   let isTouchPausing = false;
+  const pausesHintId = $props.id();
+  const zonesPause = $derived.by(() => autoScroll === "running");
   const canUseMyPace = $derived(
     smartFeatures.autoScrollsAtMyPace && book.secondsPerPage !== null,
   );
   const scrollSpeed = $derived(
     autoScrollSpeed({
       choice: canUseMyPace ? look.autoScrollSpeed : "set",
-      pagesPerMinute: look.pagesPerMinute,
+      screensPerMinute: look.screensPerMinute,
       secondsPerPage: book.secondsPerPage,
     }),
   );
@@ -290,17 +378,15 @@
   const ZOOM_MOST = 4;
   const ZOOM_DOUBLE = 2;
   const percent = new Intl.NumberFormat(getLocale(), { style: "percent" });
-  const BACKGROUNDS = {
-    black: "bg-reader-black",
-    grey: "bg-reader-grey",
-    white: "bg-reader-white",
-  } as const;
   /** How far Light dims a page at its lowest brightness and tints it at its warmest. */
   const DIMMEST = 0.8;
   const WARMEST = 0.35;
-  const leftTurn = $derived(inReadingOrder("previous", reading.direction));
-  const rightTurn = $derived(inReadingOrder("next", reading.direction));
-  const zoneLayout = $derived(tapZonesFor(look.tapZones, leftTurn, rightTurn));
+  const sides = $derived({
+    left: inReadingOrder("previous", reading.direction),
+    right: inReadingOrder("next", reading.direction),
+  });
+  const lShapeBottom = $derived(lShapeBottomFor(platform, chrome.width));
+  const zoneLayout = $derived(tapZonesFor(look.tapZones, sides, lShapeBottom));
   let heading: HTMLHeadingElement | undefined = $state();
   let viewportScale = $state(RESTING_SCALE);
   const isPagePanning = $derived(isZoomedIn(viewportScale) || zoom > 1);
@@ -317,12 +403,9 @@
     return reading.direction === "rightToLeft" ? "left" : "right";
   });
 
-  const spreads = $derived(
-    spreadsOf(
-      book.pages.map((page) => page.size),
-      !isStrip && look.layout === "two",
-    ),
-  );
+  const pageSizes = $derived(book.pages.map((page) => page.size));
+  const isTwoUp = $derived(!isStrip && look.layout === "two");
+  const spreads = $derived(spreadsOf(pageSizes, isTwoUp));
   const spreadIndex = $derived(spreadAt(spreads, turner.shown));
   const spread = $derived(spreads[spreadIndex] ?? [turner.shown]);
   const bookmarks = untrack(() =>
@@ -343,22 +426,215 @@
       ? resolve("/(app)/series/[id]", { id: book.series })
       : resolve("/(app)"),
   );
+
   const nextHref = $derived(
     book.next === null
       ? undefined
       : resolve("/read/[book]", { book: book.next.id }),
   );
+  const isUpNextNear = $derived(
+    turner.isPastEnd || spreadIndex >= spreads.length - TURNS_BEFORE_UP_NEXT,
+  );
+  const nextBookId = $derived(book.next?.id);
+  let hasApproachedUpNext = $state(false);
+
+  $effect(() => {
+    if (isUpNextNear) {
+      hasApproachedUpNext = true;
+    }
+  });
+
+  $effect(() => {
+    if (!hasApproachedUpNext || nextBookId === undefined) {
+      return;
+    }
+    const generation = nextBookGeneration();
+    void commands.readyBook(nextBookId, crop, generation);
+    return () => {
+      void commands.dropReadyBook(generation);
+    };
+  });
+  const previousHref = $derived(
+    book.previous === null
+      ? undefined
+      : resolve("/read/[book]", { book: book.previous.id }),
+  );
+  const skipsUpNext = $derived(
+    skipUpNext.isOn && nextHref !== undefined && !hasShownUpNext,
+  );
+  const upNextAt = $derived(spreads.length);
+  const nextBookAt = $derived(
+    skipsUpNext ? spreads.length : spreads.length + 1,
+  );
+  const stripAt = $derived.by(() => {
+    switch (leaving) {
+      case "previous":
+        return PREVIOUS_BOOK_AT;
+      case "next":
+        return nextBookAt;
+      case undefined:
+        return turner.isPastEnd ? upNextAt : spreadIndex;
+    }
+  });
+  const isOffPages = $derived(turner.isPastEnd || leaving !== undefined);
+  const isStripFoundDue = $derived(
+    reading.isStripDetected && !isStripFoundSeen && !isOffPages,
+  );
+  const hidesControlsUnderStripFound = $derived(
+    isStripFoundDue && phoneOf(platform, chrome.width) === "android",
+  );
+  const previousOpensOn = $derived(book.previous?.pageCount ?? undefined);
+  const nextOpensOn = $derived(
+    book.next === null ? undefined : pageOpenedOn(book.next),
+  );
+  const previousLoading = $derived(
+    loadingLabel(previousOpensOn, named.previous),
+  );
+  const nextLoading = $derived(loadingLabel(nextOpensOn, named.next));
+  const leavingLabel = $derived.by(() => {
+    switch (leaving) {
+      case "previous":
+        return previousLoading;
+      case "next":
+        return nextLoading;
+      case undefined:
+        return undefined;
+    }
+  });
+  let isNextBookOpening = $state(false);
+  const headingTitle = $derived.by(() => {
+    const opening = leaving ?? (isNextBookOpening ? "next" : undefined);
+    return opening === undefined
+      ? named.title
+      : (named[opening]?.title ?? named.title);
+  });
+  const isUpNextCurrent = $derived(
+    turner.isPastEnd && leaving === undefined && !isStripShown,
+  );
+  const showsUpNextScreen = $derived(
+    isStripShown ? turner.isPastEnd : isUpNextCurrent && !skipsUpNext,
+  );
+  const showsReaderGuide = $derived(
+    !isStripFoundDue && isGuideDue && !isOffPages,
+  );
+  const statusBarOverOverlay = $derived(
+    platform === "android" && (showsReaderGuide || areShortcutsOpen),
+  );
+  const headerSpansStatusBar = $derived(platform === "android" && chrome.spans);
+  const statusBarOverControls = $derived(
+    headerSpansStatusBar &&
+      controls.isShown &&
+      !isOffPages &&
+      !statusBarOverOverlay,
+  );
+  const statusBarOverPage = $derived(
+    platform === "android" &&
+      !statusBarOverOverlay &&
+      !statusBarOverControls &&
+      !showsUpNextScreen,
+  );
+  const statusBarTheme = $derived(
+    statusBarOverPage
+      ? SURFACE_THEMES[look.background]
+      : look.controls === "dark"
+        ? "dark"
+        : theme.resolved,
+  );
+
+  $effect(() => {
+    if (platform === "android") {
+      bookPresence.androidStatusBarTheme = statusBarTheme;
+    }
+  });
+
+  const countLook = $derived(
+    restingCountLook(platform, chrome.width, isStripShown ? "strip" : "pages"),
+  );
+  const restingCount = $derived.by(() => {
+    switch (leaving) {
+      case "previous":
+        return countOn(previousOpensOn, book.previous);
+      case "next":
+        return countOn(nextOpensOn, book.next);
+      case undefined:
+        return turner.isPastEnd ? undefined : spreadPosition(spread, pageCount);
+    }
+  });
+  const edges: EdgePage[] = $derived([
+    ...(previousHref === undefined
+      ? []
+      : [{ at: PREVIOUS_BOOK_AT, page: previousBookLoading }]),
+    ...(skipsUpNext ? [] : [{ at: upNextAt, page: upNextPage }]),
+    ...(nextHref === undefined
+      ? []
+      : [{ at: nextBookAt, page: nextBookLoading }]),
+  ]);
+
+  function pageOpenedOn(neighbour: SeriesNeighbour): number | undefined {
+    const { reading } = neighbour;
+    switch (reading.state) {
+      case "notStarted":
+        return 1;
+      case "started":
+        return reading.page ?? undefined;
+      case "read":
+        return undefined;
+    }
+  }
+
+  function loadingLabel(
+    page: number | undefined,
+    neighbour: SeriesNeighbour | null,
+  ): string {
+    return page === undefined
+      ? (neighbour?.title ?? "")
+      : m.reader_page_loading({ page });
+  }
+
+  function countOn(
+    page: number | undefined,
+    neighbour: SeriesNeighbour | null,
+  ): string | undefined {
+    const count = neighbour?.pageCount ?? null;
+    return page === undefined || count === null
+      ? undefined
+      : m.reader_position({ page, count });
+  }
   let announced = $state(
     untrack(() => (saysWhereABookOpened(platform) ? pageLine : "")),
   );
 
-  async function markRead(): Promise<void> {
-    const marked = await commands.markBooks([book.id], "read");
+  const manualReadMarks = new SvelteSet<
+    Parameters<typeof offerLibraryUndo>[2]
+  >();
+  let manualMarking = Promise.resolve(true);
+
+  function markRead(): void {
+    const placed = writeManualRead().then(
+      () => true,
+      (error: unknown) => {
+        reportFailure(error);
+        return false;
+      },
+    );
+    manualMarking = Promise.all([manualMarking, placed]).then(
+      ([earlier, latest]) => earlier && latest,
+    );
+  }
+
+  async function writeManualRead(): Promise<void> {
+    const marked = await commands.markBooksUndoable([book.id], "read");
     if (marked.status === "error") {
-      reportError(marked.error);
+      noticeFailureOf(notices, marked.error, m.reader_mark_failed(), MAY_LAPSE);
       return;
     }
-    notices.show({ tone: "plain", icon: Eye, title: m.reader_marked_read() });
+    if (marked.data !== null) {
+      const mark = marked.data;
+      manualReadMarks.add(mark);
+      offerLibraryUndo(notices, m.reader_marked_read(), mark, () => {
+        manualReadMarks.delete(mark);
+      });
+    }
   }
 
   function openJump(isOpen: boolean): void {
@@ -371,6 +647,21 @@
     isJumpOpen = isOpen;
     holdControls(isOpen);
   }
+
+  function canPreviewSettingsBack(): boolean {
+    return isSettingsOpen && phoneOf(platform, chrome.width) === "android";
+  }
+
+  let stopWatchingSettingsBack: (() => void) | undefined;
+  $effect(() => {
+    if (canPreviewSettingsBack()) {
+      stopWatchingSettingsBack ??= watchBackGestureSteps((step) => {
+        if (step.kind !== "started" || canPreviewSettingsBack()) {
+          followOverlayBack(step);
+        }
+      });
+    }
+  });
 
   function openSettings(isOpen: boolean): void {
     if (isOpen) {
@@ -399,7 +690,7 @@
   }
 
   $effect(() => {
-    const line = pageLine;
+    const line = leavingLabel ?? pageLine;
     const waiting = setTimeout(() => {
       if (!isSliderFocused()) {
         announced = line;
@@ -420,6 +711,47 @@
     autoScroll = autoScroll === "running" ? "paused" : "running";
   }
 
+  function pauseIfRunning(): boolean {
+    const wasRunning = autoScroll === "running";
+    if (wasRunning) {
+      autoScroll = "paused";
+    }
+    return wasRunning;
+  }
+
+  function openSpeed(event: MouseEvent): void {
+    resumesAfterSpeed = pauseIfRunning();
+    isSpeedTapped = isPointerClick(event);
+    isSpeedOpen = true;
+  }
+
+  function closeSpeed(): void {
+    isSpeedOpen = false;
+    if (resumesAfterSpeed && autoScroll === "paused") {
+      autoScroll = "running";
+    }
+    resumesAfterSpeed = false;
+  }
+
+  function returnFocusFromSpeed(): void {
+    if (isSpeedTapped) {
+      heading?.focus();
+      return;
+    }
+    autoScrollBar?.focusReadout();
+  }
+
+  function stopAutoScroll(): void {
+    autoScroll = "off";
+    heading?.focus();
+  }
+
+  $effect(() => {
+    if (!isStrip) {
+      autoScroll = "off";
+    }
+  });
+
   function reachStripEnd(): void {
     if (look.pausesAtEnd) {
       autoScroll = "paused";
@@ -430,15 +762,17 @@
   }
 
   function pauseOnTouch(): void {
-    if (autoScroll === "running") {
-      autoScroll = "paused";
-      isTouchPausing = true;
-    }
+    isTouchPausing = pauseIfRunning();
   }
 
   function onStripZone(event: MouseEvent, zone: ReaderAction): void {
-    if (isTouchPausing) {
-      isTouchPausing = false;
+    const isTouchThatPaused = isTouchPausing && isPointerClick(event);
+    isTouchPausing = false;
+    if (isTouchThatPaused) {
+      return;
+    }
+    if (autoScroll === "running") {
+      autoScroll = "paused";
       return;
     }
     onZone(event, zone);
@@ -452,11 +786,10 @@
     let frame = requestAnimationFrame(function step(now: number) {
       const elapsed = now - last;
       last = now;
-      const pixels = pixelsScrolled(
-        elapsed,
-        scrollSpeed.pagesPerMinute,
-        strip?.shownPageHeight() ?? 0,
-      );
+      const pixels = pixelsScrolled(elapsed, scrollSpeed, {
+        page: strip?.shownPageHeight() ?? 0,
+        screen: strip?.shownScreenHeight() ?? 0,
+      });
       if (strip?.scrollByPixels(pixels) === false) {
         reachStripEnd();
         return;
@@ -468,16 +801,19 @@
     };
   });
 
-  function act(action: ReaderAction): void {
+  function act(action: ReaderAction, press: KeyPress = "pressed"): void {
+    if (press === "pressed") {
+      isHoldFromAnotherBook = false;
+    }
     switch (action) {
       case "toggleAutoScroll":
         toggleAutoScroll();
         return;
       case "next":
-        turnBy(1);
+        turnUnlessHeldPast(1, press);
         return;
       case "previous":
-        turnBy(-1);
+        turnUnlessHeldPast(-1, press);
         return;
       case "first":
         turnTo(0);
@@ -501,7 +837,7 @@
         zoomTo(1);
         return;
       case "back":
-        void goto(seriesHref);
+        void leaveReader();
         return;
       case "jump":
         openJump(!isJumpOpen);
@@ -537,16 +873,52 @@
     return takeBackWithinScreen(closeOpenPanel);
   });
 
+  function turnUnlessHeldPast(step: number, press: KeyPress): void {
+    const isHeldPastTheBook =
+      isHoldFromAnotherBook ||
+      leaving !== undefined ||
+      (step > 0 && turner.isPastEnd) ||
+      (step < 0 && isOnFirstSpread());
+    if (press === "held" && isHeldPastTheBook) {
+      return;
+    }
+    turnBy(step);
+  }
+
+  function isOnFirstSpread(): boolean {
+    return !isStrip && !turner.isPastEnd && spreadIndex === 0;
+  }
+
   function turnBy(step: number): void {
+    dropWaitingTap();
     if (isStrip && !turner.isPastEnd) {
       scrollBy(step);
       return;
     }
+    if (leaving !== undefined) {
+      turnWhileLeaving(step);
+      return;
+    }
     if (step > 0 && turner.isPastEnd) {
-      startNextBook();
+      if (isStrip || nextHref === undefined) {
+        startNextBook();
+      } else {
+        leaveFor("next");
+      }
       return;
     }
     const target = spreads[spreadIndex + step];
+    if (target === undefined && !turner.isPastEnd && !isStrip) {
+      if (step < 0 && previousHref !== undefined) {
+        leaveFor("previous");
+        return;
+      }
+      if (step > 0 && skipsUpNext) {
+        leaveFor("next");
+        return;
+      }
+    }
+    const from = { shown: turner.shown, isPastEnd: turner.isPastEnd };
     if (turner.isPastEnd) {
       turner.turn(step);
     } else if (target !== undefined) {
@@ -556,8 +928,50 @@
       turner.turn(1);
     }
     zoom = 1;
+    if (turner.shown !== from.shown || turner.isPastEnd !== from.isPastEnd) {
+      isSettling = slidesPages();
+    }
     controls.hide();
-    if (turner.isPastEnd && skipUpNext.isOn) {
+    hasShownUpNext ||= turner.isPastEnd;
+  }
+
+  function leaveFor(way: "previous" | "next"): void {
+    leaving = way;
+    zoom = 1;
+    controls.hide();
+    isSettling = slidesPages();
+    if (!isSettling) {
+      openBookLeftFor();
+    }
+  }
+
+  function turnWhileLeaving(step: number): void {
+    const isTurnBack = leaving === "next" ? step < 0 : step > 0;
+    if (hasLeft || !isTurnBack) {
+      return;
+    }
+    leaving = undefined;
+    isSettling = slidesPages();
+  }
+
+  function openBookLeftFor(): void {
+    if (hasLeft || leaving === undefined) {
+      return;
+    }
+    hasLeft = true;
+    if (leaving === "previous") {
+      if (previousHref !== undefined) {
+        void moveWithinReader(previousHref, {
+          readerOpensAtEnd: true,
+          readerPagedInto: true,
+        });
+      }
+      return;
+    }
+    if (turner.isPastEnd) {
+      startNextBook();
+    } else {
+      report.turnedPastEnd();
       goStraightOn();
     }
   }
@@ -575,7 +989,10 @@
   }
 
   function startNextBook(): void {
-    void goto(nextHref ?? seriesHref, { replaceState: nextHref !== undefined });
+    isNextBookOpening = true;
+    void (nextHref === undefined
+      ? goto(seriesHref).catch(reportFailure)
+      : moveWithinReader(nextHref, { readerPagedInto: true }));
   }
 
   function goStraightOn(): void {
@@ -590,10 +1007,7 @@
     notices.offerUndo({
       title: m.reader_now_reading({ title: named.next.title }),
       undo: () => {
-        void goto(finished, {
-          replaceState: true,
-          state: { readerOpensAtEnd: true },
-        });
+        void moveWithinReader(finished, { readerOpensAtEnd: true });
       },
     });
   }
@@ -629,12 +1043,12 @@
     const saved = await commands.bookmarkPages(book.id, [...pages], isOn);
     if (saved.status === "error") {
       mark(!isOn);
-      reportError(saved.error);
       notices.show({
         tone: "warning",
         icon: BookmarkX,
         title: m.reader_bookmark_failed(),
         body: m.reader_bookmark_failed_body(),
+        mayLapse: true,
       });
       return false;
     }
@@ -647,7 +1061,8 @@
     }
     const isOn = !isBookmarked;
     const pages = spread.filter((page) => bookmarks.has(page) !== isOn);
-    if ((await keepBookmarks(bookmarks, pages, isOn)) && !chrome.isOnPhone) {
+    const isQuiet = isOn && chrome.isOnPhone;
+    if ((await keepBookmarks(bookmarks, pages, isOn)) && !isQuiet) {
       notices.offerUndo({
         title: pagesWord(pages, isOn),
         undo: () => {
@@ -658,6 +1073,7 @@
   }
 
   function zoomTo(scale: number): void {
+    dropWaitingTap();
     zoom = Math.min(ZOOM_MOST, Math.max(1, scale));
     controls.hide();
   }
@@ -677,9 +1093,19 @@
     );
 
   function turnTo(index: number): void {
-    turner.goTo(index);
+    jumpTo(index);
     zoom = 1;
     controls.hide();
+  }
+
+  function jumpTo(index: number): void {
+    if (hasLeft) {
+      return;
+    }
+    dropWaitingTap();
+    isSettling = false;
+    leaving = undefined;
+    turner.goTo(index);
   }
 
   /** Shows the controls for a focused control, holding them up only while it was focused from the keyboard, and never for the heading focused as the book opens. */
@@ -772,7 +1198,7 @@
     if (left.status === "ok" && left.data) {
       return;
     }
-    await goto(seriesHref);
+    await leaveReader();
   }
 
   function isAtRevealEdge(event: PointerEvent): boolean {
@@ -784,6 +1210,11 @@
   }
 
   let lastPointer = { x: Number.NaN, y: Number.NaN };
+  let waitingTap: ReturnType<typeof setTimeout> | undefined;
+  let tappedWith = "";
+  let isSecondTap = false;
+  let isUntouchedSincePagedInto = untrack(() => isPagedInto);
+  let isSecondTapOfTheTurnIn = false;
 
   /** WebKit sends a pointermove whenever the page scrolls under a pointer that hasn't moved, so only a change of position counts. */
   function hasPointerMoved(event: PointerEvent): boolean {
@@ -799,14 +1230,104 @@
       event.currentTarget.blur();
     }
     const action = zoneAction(zone, viewportScale);
-    if (!swipe.isClickASwipe() && action !== undefined) {
+    const wasSecondTapOfTheTurnIn = isSecondTapOfTheTurnIn;
+    isSecondTapOfTheTurnIn = false;
+    if (
+      !swipe.isClickASwipe() &&
+      !wasSecondTapOfTheTurnIn &&
+      action !== undefined
+    ) {
       act(action);
     }
+  }
+
+  function onMiddleTap(event: MouseEvent): void {
+    if (!isPointerClick(event) || tappedWith === "mouse") {
+      onZone(event, "toggleControls");
+      return;
+    }
+    if (event.currentTarget instanceof HTMLElement) {
+      event.currentTarget.blur();
+    }
+    dropWaitingTap();
+    const isZoomTap = isSecondTap;
+    isSecondTap = false;
+    if (swipe.isClickASwipe()) {
+      return;
+    }
+    if (isZoomTap) {
+      zoomOnDoubleTap(event);
+      return;
+    }
+    waitingTap = setTimeout(() => {
+      waitingTap = undefined;
+      act("toggleControls");
+    }, tapWindow.leftAfter(performance.now()));
+  }
+
+  function dropWaitingTap(): void {
+    clearTimeout(waitingTap);
+    waitingTap = undefined;
+  }
+
+  function zoomOnDoubleTap(event: MouseEvent): void {
+    if (isOffPages) {
+      return;
+    }
+    if (isZoomedIn(viewportScale)) {
+      fitPinch();
+      return;
+    }
+    if (zoom > 1) {
+      zoomTo(1);
+      return;
+    }
+    paged?.holdPoint({ x: event.clientX, y: event.clientY });
+    zoomTo(ZOOM_DOUBLE);
   }
 
   function isPointerClick(event: MouseEvent): boolean {
     return event.detail > 0;
   }
+
+  function isOnUpNextControl(event: Event): boolean {
+    return (
+      event.target instanceof Element &&
+      event.target.closest(UP_NEXT_CONTROLS) !== null
+    );
+  }
+
+  function zoneUnder(event: MouseEvent): HTMLButtonElement | undefined {
+    return document
+      .elementsFromPoint(event.clientX, event.clientY)
+      .find(
+        (element): element is HTMLButtonElement =>
+          element instanceof HTMLButtonElement &&
+          element.parentElement?.hasAttribute("data-tap-zones") === true,
+      );
+  }
+
+  const passesTapsToZones: Attachment<HTMLElement> = (element) => {
+    let isPressOnControl = false;
+    const stopWatchingPresses = on(element, "pointerdown", (event) => {
+      isPressOnControl = isOnUpNextControl(event);
+    });
+    const stopWatchingLifts = on(element, "pointerup", noteLift);
+    const stopPassingTaps = on(element, "click", (event: MouseEvent) => {
+      if (
+        isPointerClick(event) &&
+        !isPressOnControl &&
+        !isOnUpNextControl(event)
+      ) {
+        zoneUnder(event)?.dispatchEvent(new MouseEvent("click", event));
+      }
+    });
+    return () => {
+      stopWatchingPresses();
+      stopWatchingLifts();
+      stopPassingTaps();
+    };
+  };
 
   const controlEvents = {
     onpointerenter: () => {
@@ -821,43 +1342,150 @@
     },
   };
 
-  function onSwipeMove(event: PointerEvent): void {
-    if (look.pageTurn === "slide" && !isZoomedIn(viewportScale)) {
-      isSettling = false;
-      slide = swipe.moved(event) ?? 0;
+  const isAndroidPhone = $derived(
+    phoneOf(platform, chrome.width) === "android",
+  );
+
+  function slideMoves(): boolean {
+    return isAndroidPhone
+      ? !animations.isMotionReduced
+      : animations.moves("reader");
+  }
+
+  function slidesPages(): boolean {
+    return look.pageTurn === "slide" && slideMoves();
+  }
+
+  function onSwipeStart(event: PointerEvent): void {
+    swipe.started(event);
+    tappedWith = event.pointerType;
+    dragFrom = 0;
+    const press = notePress(event);
+    isSecondTap =
+      waitingTap !== undefined && !isOffPages && tapWindow.isSecondTap(press);
+    if (isSecondTap) {
+      dropWaitingTap();
     }
   }
 
-  function onSwipeEnd(
-    event: PointerEvent & { currentTarget: HTMLElement },
-  ): void {
+  function tapPointOf(event: PointerEvent): TapPoint {
+    return { at: performance.now(), x: event.clientX, y: event.clientY };
+  }
+
+  function notePress(event: PointerEvent): TapPoint {
+    const press = tapPointOf(event);
+    isSecondTapOfTheTurnIn =
+      isUntouchedSincePagedInto && tapWindow.isSecondTap(press);
+    isUntouchedSincePagedInto = false;
+    return press;
+  }
+
+  function noteLift(event: PointerEvent): void {
+    tapWindow.lifted(tapPointOf(event));
+  }
+
+  function onSwipeMove(event: PointerEvent): void {
+    const across = swipe.moved(event);
+    if (across === undefined || hasLeft) {
+      return;
+    }
+    dropWaitingTap();
+    if (look.pageTurn !== "slide" || isPagePanning) {
+      return;
+    }
+    if (isSettling) {
+      dragFrom = paged?.shiftInFlight() ?? 0;
+      isSettling = false;
+    }
+    slide = dragFrom + across;
+  }
+
+  function onSwipeEnd(event: PointerEvent): void {
+    noteLift(event);
     const turn = swipe.ended(event);
-    const before = turner.shown;
-    if (turn !== undefined && !isZoomedIn(viewportScale)) {
+    if (turn !== undefined && !isPagePanning) {
       turnBy(TURN_STEPS[inReadingOrder(turn, reading.direction)]);
     }
-    if (turner.shown === before || slide === 0) {
-      settleSlide();
-    } else {
-      slideIn(event.currentTarget.clientWidth);
+    settleSlide();
+  }
+
+  function swallowClickOfASwipe(event: MouseEvent): void {
+    if (swipe.isClickASwipe()) {
+      event.preventDefault();
+      event.stopPropagation();
     }
   }
 
+  const swipeEvents = {
+    onclickcapture: swallowClickOfASwipe,
+    onpointerdown: onSwipeStart,
+    onpointermove: onSwipeMove,
+    onpointerup: onSwipeEnd,
+    onpointercancel: () => {
+      swipe.cancelled();
+      settleSlide();
+    },
+  };
+
   function settleSlide(): void {
-    isSettling = slide !== 0;
+    isSettling ||= slide !== 0 && slideMoves();
     slide = 0;
   }
 
-  function slideIn(width: number): void {
-    isSettling = false;
-    slide = slide < 0 ? slide + width : slide - width;
-    requestAnimationFrame(() => {
-      requestAnimationFrame(settleSlide);
-    });
+  const pageReached = $derived(
+    spread.includes(pageCount - 1) ? pageCount - 1 : turner.shown,
+  );
+
+  const openingReading = untrack(() => book.reading);
+  let showedEarlierPage = false;
+
+  function justFinished(): boolean {
+    if (openingReading.state === "read" || pageReached !== pageCount - 1) {
+      return false;
+    }
+    const hadNoPosition =
+      openingReading.state === "notStarted" || openingReading.page === null;
+    return (
+      showedEarlierPage ||
+      (arrival === "opened" && (hadNoPosition || report.hasTurnedPastEnd))
+    );
   }
 
+  async function savedByReading(): Promise<boolean> {
+    const [reported, manualWritesResolved] = await Promise.all([
+      report.settled,
+      manualMarking,
+    ]);
+    return reported && manualWritesResolved && manualReadMarks.size === 0;
+  }
+
+  onNavigate(({ to, complete, shallow }) => {
+    if (
+      !shallow &&
+      platform === "android" &&
+      book.isInLibrary &&
+      justFinished() &&
+      to?.url.pathname === seriesHref
+    ) {
+      finishedReading.set(complete, {
+        book: book.id,
+        reported: complete.then(savedByReading, () => false),
+      });
+    }
+  });
+
   $effect(() => {
-    report.show(turner.shown);
+    const reached = pageReached;
+    showedEarlierPage ||= reached < pageCount - 1;
+    report.show(reached);
+  });
+
+  $effect(() => {
+    if (turner.isPastEnd) {
+      untrack(() => {
+        report.turnedPastEnd();
+      });
+    }
   });
 
   /** The webview lets a wake lock go whenever the reader is out of sight, so it asks again on coming back. */
@@ -900,11 +1528,36 @@
   );
 
   $effect(() =>
-    turnsPagesWithVolumeKeys ? followVolumeKeys(act, reportError) : undefined,
+    turnsPagesWithVolumeKeys
+      ? followVolumeKeys(({ turn, press }) => {
+          act(turn, press);
+        }, reportFailure)
+      : undefined,
   );
 
+  let wasUpNextCurrent = false;
+
+  $effect(() => {
+    const isCurrent = isUpNextCurrent;
+    untrack(() => {
+      if (wasUpNextCurrent && !isCurrent && isFocusLeftBehind()) {
+        heading?.focus({ preventScroll: true });
+      }
+      wasUpNextCurrent = isCurrent;
+    });
+  });
+
+  function isFocusLeftBehind(): boolean {
+    const focused = document.activeElement;
+    return (
+      focused === null ||
+      focused === document.body ||
+      focused.closest("[data-up-next]") !== null
+    );
+  }
+
   onMount(() => {
-    if (isGuideDue) {
+    if (isGuideDue || isPagedInto || hidesControlsUnderStripFound) {
       controls.hide();
     }
     sayWhereItOpened();
@@ -915,6 +1568,11 @@
     heading?.focus();
     return () => {
       controls.stop();
+      if (platform === "android") {
+        bookPresence.androidStatusBarTheme = null;
+      }
+      dropWaitingTap();
+      stopWatchingSettingsBack?.();
     };
   });
 
@@ -982,11 +1640,9 @@
     {pageNumber}
     {pageCount}
     {platform}
-    onMarkRead={() => {
-      void markRead();
-    }}
+    onMarkRead={markRead}
     onStartOver={() => {
-      turner.goTo(0);
+      jumpTo(0);
     }}
     onShowFile={libraryBookFileShower(book, notices)}
     onOpenChange={holdControls}
@@ -998,12 +1654,18 @@
     role="presentation"
     data-tap-zones
     class="absolute inset-none grid touch-pan-y touch-pinch-zoom grid-strip-zones"
-    onpointerdown={pauseOnTouch}
+    onpointerdown={(event) => {
+      notePress(event);
+      pauseOnTouch();
+    }}
+    onpointerup={noteLift}
   >
+    <span id={pausesHintId} hidden>{m.reader_auto_scroll_zone_pauses()}</span>
     {#if look.tapToScroll === "topAndBottom"}
       <button
         type="button"
         aria-label={m.reader_scroll_up()}
+        aria-describedby={zonesPause ? pausesHintId : undefined}
         class="focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-reader-accent"
         onclick={(event) => {
           onStripZone(event, "previous");
@@ -1017,6 +1679,7 @@
       aria-label={controls.isShown
         ? m.reader_hide_controls()
         : m.reader_show_controls()}
+      aria-describedby={zonesPause ? pausesHintId : undefined}
       class="focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-reader-accent"
       onclick={(event) => {
         onStripZone(event, "toggleControls");
@@ -1026,6 +1689,7 @@
       <button
         type="button"
         aria-label={m.reader_scroll_down()}
+        aria-describedby={zonesPause ? pausesHintId : undefined}
         class="focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-reader-accent"
         onclick={(event) => {
           onStripZone(event, "next");
@@ -1042,20 +1706,9 @@
     data-tap-zones
     class={[
       "absolute inset-none",
-      look.tapZones === "lShape" ? "grid grid-l-zones" : "flex",
-      isZoomedIn(viewportScale)
-        ? "touch-manipulation"
-        : "touch-pan-y touch-pinch-zoom",
+      look.tapZones === "lShape" ? L_SHAPE_GRIDS[lShapeBottom] : "flex",
+      isPagePanning ? "touch-manipulation" : "touch-pan-y touch-pinch-zoom",
     ]}
-    onpointerdown={(event) => {
-      swipe.started(event);
-    }}
-    onpointermove={onSwipeMove}
-    onpointerup={onSwipeEnd}
-    onpointercancel={() => {
-      swipe.cancelled();
-      settleSlide();
-    }}
   >
     {#each zoneLayout as zone, index (index)}
       {#if zone.kind === "turn"}
@@ -1064,7 +1717,8 @@
           aria-label={TURN_LABELS[zone.turn]()}
           class={[
             "focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-reader-accent",
-            zone.shape,
+            zone.place,
+            zone.cursor,
           ]}
           onclick={(event) => {
             onZone(event, zone.turn);
@@ -1077,14 +1731,10 @@
             ? m.reader_hide_controls()
             : m.reader_show_controls()}
           class="flex-1 focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-reader-accent"
-          onclick={(event) => {
-            onZone(event, "toggleControls");
-          }}
-          ondblclick={() => {
-            if (isZoomedIn(viewportScale)) {
-              fitPinch();
-            } else {
-              zoomTo(zoom > 1 ? 1 : ZOOM_DOUBLE);
+          onclick={onMiddleTap}
+          ondblclick={(event) => {
+            if (tappedWith === "mouse") {
+              zoomOnDoubleTap(event);
             }
           }}
         ></button>
@@ -1093,18 +1743,77 @@
   </div>
 {/snippet}
 
+{#snippet light()}
+  <div
+    aria-hidden="true"
+    class="pointer-events-none absolute inset-none bg-reader-black"
+    style:opacity={((100 - look.light.brightness) / 100) * DIMMEST}
+  ></div>
+  <div
+    aria-hidden="true"
+    class="pointer-events-none absolute inset-none bg-reader-warmth mix-blend-multiply"
+    style:opacity={(look.light.warmth / 100) * WARMEST}
+  ></div>
+{/snippet}
+
+{#snippet upNext(isShown: boolean)}
+  <div {@attach passesTapsToZones} class="contents">
+    <UpNext
+      book={book.id}
+      title={named.title}
+      seriesTitle={named.seriesTitle}
+      {seriesHref}
+      backHref={wayBack.href}
+      backLabel={wayBack.label}
+      onBack={() => {
+        void leaveReader();
+      }}
+      next={named.next}
+      {nextHref}
+      direction={reading.direction}
+      {isShown}
+    />
+  </div>
+{/snippet}
+
+{#snippet upNextPage({ isCurrent }: EdgeView)}
+  {@render upNext(isCurrent)}
+{/snippet}
+
+{#snippet bookLoading(view: EdgeView, label: string)}
+  <div
+    data-book-loading
+    aria-hidden="true"
+    class="flex flex-col items-center justify-center px-xl text-center block-full inline-full"
+  >
+    {#if view.isOnScreen}
+      <div {@attach showWhenSlow}>
+        <PageLoading {label} surface={look.background} />
+      </div>
+    {/if}
+  </div>
+{/snippet}
+
+{#snippet previousBookLoading(view: EdgeView)}
+  {@render bookLoading(view, previousLoading)}
+{/snippet}
+
+{#snippet nextBookLoading(view: EdgeView)}
+  {@render bookLoading(view, nextLoading)}
+{/snippet}
+
 <ReaderBackSwipe
   swipeState={backSwipe}
   takenEdge={nextPageDragEdge}
-  backPath={seriesHref}
-  onBack={() => goto(seriesHref)}
+  backPath={wayBack.path}
+  onBack={leaveReader}
 >
   <main
     {@attach zoomsOnWheel}
     data-theme={look.controls === "dark" ? "dark" : undefined}
     class={[
       "fixed inset-none overflow-hidden text-on-reader",
-      BACKGROUNDS[look.background],
+      READER_GROUNDS[look.background],
     ]}
     onpointermove={(event) => {
       if (hasPointerMoved(event) && isAtRevealEdge(event)) {
@@ -1118,6 +1827,7 @@
     <div
       inert={coversPage}
       class={["absolute inset-none", isPanelOpen && panelRoom]}
+      {...isStripShown ? {} : swipeEvents}
     >
       {#if cropped !== undefined}
         {#key cropped.crop}
@@ -1132,6 +1842,7 @@
               marks={bookmarks === null ? [] : [...bookmarks]}
               overlay={stripZones}
               startAt={startAt?.kind === "strip" ? startAt : undefined}
+              {isSliderHeld}
               bind:progress={stripProgress}
               onShown={(index: number) => {
                 turner.goTo(index);
@@ -1141,6 +1852,7 @@
                 if (!hasOpened) {
                   hasOpened = true;
                   controls.bookOpened();
+                  forgetPagedInto();
                 }
               }}
             />
@@ -1150,141 +1862,163 @@
               pages={cropped.pages}
               crop={cropped.crop}
               shown={turner.shown}
-              {spread}
+              {spreads}
+              {stripAt}
+              {edges}
+              showsLoadingAtOnce={isPagedInto && opensAtEnd}
+              {isSliderHeld}
               fit={look.fit}
               {zoom}
               isReversed={reading.direction === "rightToLeft"}
               overlay={turnZones}
+              background={look.background}
+              pageLight={look.light.isOn ? light : undefined}
               bookTitle={named.title}
               isBlank={screenshotMode.isOn &&
                 screenshotMode.options.blankReaderPages}
               {slide}
               {isSettling}
+              settle={isAndroidPhone ? "spring" : "curve"}
               startAt={startAt?.kind === "spread" ? startAt : undefined}
               onNextPage={() => {
                 act("next");
+              }}
+              onFocusLeft={() => {
+                heading?.focus({ preventScroll: true });
+              }}
+              onSettled={() => {
+                isSettling = false;
+                if (slide === 0) {
+                  openBookLeftFor();
+                }
               }}
               onShownReady={() => {
                 startAt = undefined;
                 if (!hasOpened) {
                   hasOpened = true;
                   controls.bookOpened();
+                  forgetPagedInto();
                 }
               }}
             />
           {/if}
         {/key}
       {/if}
-      {#if look.light.isOn}
-        <div
-          aria-hidden="true"
-          class="pointer-events-none absolute inset-none bg-reader-black"
-          style:opacity={((100 - look.light.brightness) / 100) * DIMMEST}
-        ></div>
-        <div
-          aria-hidden="true"
-          class="pointer-events-none absolute inset-none bg-reader-warmth mix-blend-multiply"
-          style:opacity={(look.light.warmth / 100) * WARMEST}
-        ></div>
+      {#if look.light.isOn && isStripShown}
+        {@render light()}
       {/if}
     </div>
-    <h1 bind:this={heading} tabindex="-1" class="sr-only">{named.title}</h1>
-    {#if turner.isPastEnd}
-      <UpNext
-        book={book.id}
-        title={named.title}
-        seriesTitle={named.seriesTitle}
-        {seriesHref}
-        next={named.next}
-        {nextHref}
-        direction={reading.direction}
-      />
-    {:else}
+    {#if statusBarOverPage || statusBarOverOverlay || statusBarOverControls}
+      <div
+        aria-hidden="true"
+        data-reader-status-protection={statusBarOverControls ? undefined : ""}
+        class={[
+          "pointer-events-none absolute inset-x-none inset-bs-none block-safe-top",
+          statusBarOverOverlay && "z-notice bg-background",
+          statusBarOverPage && ["opacity-75", READER_GROUNDS[look.background]],
+          statusBarOverControls &&
+            edgeToEdgeBarFill(chrome.hasSolidBars ? "solid" : "seeThrough"),
+        ]}
+      ></div>
+    {/if}
+    <h1 bind:this={heading} tabindex="-1" class="sr-only">{headingTitle}</h1>
+    {#if isStripShown && turner.isPastEnd}
+      {@render upNext(true)}
+    {:else if !isOffPages}
       <header
         class={[
-          "absolute transition-all motion-reader:duration-fade motion-reader:ease-out",
+          "absolute transition-all motion-reader:duration-fade motion-reader:ease-out android:max-medium:motion-reader:duration-fast-effects android:max-medium:motion-reader:ease-effects",
           chrome.isCommandBar
             ? "inset-x-none inset-bs-none"
             : [
-                "expanded:inset-x-lg expanded:inset-bs-md",
+                "expanded:inset-x-lg expanded:inset-bs-md android:expanded:inset-bs-reader-bar-top-wide",
                 chrome.spans
                   ? "inset-x-none inset-bs-none"
                   : "inset-x-reader-bar-inline inset-bs-reader-bar-top",
               ],
+          platform === "android" &&
+            (headerSpansStatusBar
+              ? "reader-header-status-clip"
+              : "reader-floating-header-status-clip"),
           !controls.isShown &&
-            "pointer-events-none opacity-0 android:-translate-y-md",
+            "pointer-events-none opacity-0 android:reader-header-raised",
         ]}
         {...controlEvents}
       >
-        <ReaderTopBar
-          {seriesHref}
-          isInLibrary={book.isInLibrary}
-          {platform}
-          seriesTitle={named.seriesTitle}
-          bookTitle={named.title}
-          {pageNumber}
-          {pageCount}
-          quickSettings={isStrip ? undefined : quickSettings}
-          {more}
-          {isSettingsOpen}
-          {areShortcutsOpen}
-          bookmark={bookmarks === null
-            ? null
-            : {
-                label:
-                  spread.length > 1
-                    ? m.reader_bookmark_pages()
-                    : m.reader_bookmark(),
-                isPressed: isBookmarked,
-              }}
-          {isJumpOpen}
-          onJump={book.isInLibrary
-            ? () => {
-                act("jump");
-              }
-            : undefined}
-          onBookmark={() => {
-            void toggleBookmark();
-          }}
-          onShortcuts={() => {
-            act("shortcuts");
-          }}
-          onSettings={() => {
-            openSettings(!isSettingsOpen);
-          }}
-          onFullScreen={() => {
-            act("fullScreen");
-          }}
-        />
-      </header>
-      {#if autoScroll !== "off" && !controls.isShown}
-        <div
-          class="absolute inset-x-reader-bar-inline inset-be-reader-bar-bottom expanded:inset-x-lg expanded:inset-be-lg expanded:mx-auto expanded:max-inline-reader-auto-bar"
-        >
-          <AutoScrollBar
-            speed={scrollSpeed}
-            isPaused={autoScroll === "paused"}
-            isTouch={!isPointer(platform)}
-            onToggle={toggleAutoScroll}
-            onSlower={() => {
-              settings.change(
-                "pagesPerMinute",
-                slowerSpeed(look.pagesPerMinute),
-              );
+        <SharedTooltips isShared={platform === "android" && chrome.isOnPhone}>
+          <ReaderTopBar
+            {seriesHref}
+            backHref={wayBack.href}
+            backLabel={wayBack.label}
+            isBackToSeries={wayBack.isSeries}
+            onBack={() => {
+              void leaveReader();
             }}
-            onFaster={() => {
-              settings.change(
-                "pagesPerMinute",
-                fasterSpeed(look.pagesPerMinute),
-              );
+            isInLibrary={book.isInLibrary}
+            {platform}
+            seriesTitle={named.seriesTitle}
+            bookTitle={named.title}
+            {pageNumber}
+            {pageCount}
+            quickSettings={isStrip ? undefined : quickSettings}
+            {more}
+            {isSettingsOpen}
+            {areShortcutsOpen}
+            bookmark={bookmarks === null
+              ? null
+              : {
+                  label:
+                    spread.length > 1
+                      ? m.reader_bookmark_pages()
+                      : m.reader_bookmark(),
+                  isPressed: isBookmarked,
+                }}
+            {isJumpOpen}
+            onJump={book.isInLibrary
+              ? () => {
+                  act("jump");
+                }
+              : undefined}
+            onBookmark={() => {
+              void toggleBookmark();
+            }}
+            onShortcuts={() => {
+              act("shortcuts");
+            }}
+            onSettings={() => {
+              openSettings(!isSettingsOpen);
+            }}
+            onFullScreen={() => {
+              act("fullScreen");
             }}
           />
-        </div>
+        </SharedTooltips>
+      </header>
+      {#if autoScroll !== "off" && !controls.isShown}
+        <AutoScrollBar
+          bind:this={autoScrollBar}
+          speed={scrollSpeed}
+          chapterProgress={stripProgress}
+          isPaused={autoScroll === "paused"}
+          isTouch={!isPointer(platform)}
+          onToggle={toggleAutoScroll}
+          onSlower={() => {
+            settings.changeSpeed(slowerSpeed(settings.speed));
+          }}
+          onFaster={() => {
+            settings.changeSpeed(fasterSpeed(settings.speed));
+          }}
+          onStop={stopAutoScroll}
+          onReturnFocus={() => {
+            heading?.focus();
+          }}
+          onSpeed={openSpeed}
+        />
       {/if}
       {#if isStripShown && chrome.spans}
         <div
           class={[
-            "transition-opacity motion-reader:duration-fade motion-reader:ease-out",
+            "transition-opacity motion-reader:duration-fade motion-reader:ease-out android:max-medium:motion-reader:duration-fast-effects android:max-medium:motion-reader:ease-effects",
             !controls.isShown && "pointer-events-none opacity-0",
           ]}
           {...controlEvents}
@@ -1300,12 +2034,17 @@
             onSeek={(index: number) => {
               turner.goTo(index);
             }}
+            pageAlong={(along: number) =>
+              strip?.pageAlong(along) ?? turner.shown}
+            onSliderHeld={(isHeld: boolean) => {
+              isSliderHeld = isHeld;
+            }}
           />
         </div>
       {/if}
       <div
         class={[
-          "absolute transition-all motion-reader:duration-fade motion-reader:ease-out",
+          "absolute transition-all motion-reader:duration-fade motion-reader:ease-out android:max-medium:motion-reader:duration-fast-effects android:max-medium:motion-reader:ease-effects",
           chrome.isCommandBar
             ? "inset-x-none inset-be-none"
             : [
@@ -1327,6 +2066,7 @@
           pages={book.pages}
           shown={turner.shown}
           {spread}
+          {spreads}
           previous={named.previous}
           next={named.next}
           direction={reading.direction}
@@ -1341,35 +2081,41 @@
           !smartFeatures.showsTimeLeft
             ? undefined
             : (pageCount - turner.shown) * book.secondsPerPage}
+          timeLeftIn={bookKindName(book)}
           onSeek={(index: number) => {
-            turner.goTo(index);
+            jumpTo(index);
+          }}
+          onSliderHeld={(isHeld: boolean) => {
+            isSliderHeld = isHeld;
           }}
         />
       </div>
-      {#if !controls.isShown && autoScroll === "off"}
-        <div
-          aria-hidden="true"
-          class="pointer-events-none absolute inset-x-none inset-be-reader-bar-bottom flex justify-center"
-        >
-          <span
-            class={cn(
-              "rounded-full px-sm py-2xs text-caption font-semibold tabular-nums",
-              chrome.floats
-                ? [READER_CAPSULE, "px-md"]
-                : "bg-reader-glass text-reader-muted",
-            )}>{spreadPosition(spread, pageCount)}</span
-          >
-        </div>
-      {/if}
+    {/if}
+    {#if restingCount !== undefined && !controls.isShown && autoScroll === "off"}
+      <div
+        aria-hidden="true"
+        class={[
+          "pointer-events-none absolute inset-x-none flex justify-center",
+          countLook.place,
+        ]}
+      >
+        <span data-reader-resting-count class={countLook.pill}>
+          {countLook.wording === "bookAndPage"
+            ? m.reader_book_at_page({
+                title: named.title,
+                page: pageNumber,
+                count: pageCount,
+              })
+            : restingCount}
+        </span>
+      </div>
     {/if}
     {#if isPagePanning}
       <div
         aria-hidden="true"
         class="pointer-events-none absolute inset-x-none inset-bs-reader-zoom-badge flex justify-center"
       >
-        <span
-          class="rounded-shadcn-control bg-chip px-md py-2xs text-caption font-medium text-foreground tabular-nums"
-        >
+        <span class={zoomPillLook(platform, chrome.width)}>
           {isPointer(platform)
             ? m.reader_zoom_key_to_fit({
                 percent: percent.format(zoom),
@@ -1397,12 +2143,13 @@
     <KeyboardShortcuts
       isOpen={areShortcutsOpen}
       isInLibrary={book.isInLibrary}
+      backLabel={wayBack.genericLabel}
       {platform}
       onClose={() => {
         openShortcuts(false);
       }}
     />
-    {#if reading.isStripDetected && !isStripFoundSeen && !turner.isPastEnd}
+    {#if isStripFoundDue}
       <StripFoundCard
         onChange={() => {
           seeStripFound();
@@ -1413,7 +2160,7 @@
         }}
         onDone={seeStripFound}
       />
-    {:else if isGuideDue && !turner.isPastEnd}
+    {:else if showsReaderGuide}
       <ReaderGuide
         {isStrip}
         direction={reading.direction}
@@ -1435,6 +2182,13 @@
       onClose={() => {
         openSettings(false);
       }}
+    />
+    <AutoScrollSpeedSheet
+      isOpen={isSpeedOpen}
+      {settings}
+      seriesTitle={named.seriesTitle}
+      onClose={closeSpeed}
+      onReturnFocus={returnFocusFromSpeed}
     />
     <p role="status" class="sr-only">{announced}</p>
   </main>

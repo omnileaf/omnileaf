@@ -15,6 +15,7 @@ const actionsSnippet = createRawSnippet(() => ({
 
 afterEach(() => {
   delete document.documentElement.dataset.platform;
+  delete document.documentElement.dataset.theme;
 });
 
 test("does not render folding title bar when largeTitle is false", async () => {
@@ -58,6 +59,7 @@ test("falls back to default platform behavior when largeTitle is undefined", asy
 });
 
 const PHONE = { width: 400, height: 800 };
+const TABLET = { width: 820, height: 1180 };
 
 async function drawnWithCount(stacksCount: boolean) {
   await page.viewport(PHONE.width, PHONE.height);
@@ -107,10 +109,10 @@ test("stacks the count flush under the title, 16px in, on an Android phone's lib
   expect(drawn.countBottomToHeaderEnd).toBe(16);
 });
 
-test("keeps the count where it was on an Android phone without the stacked look", async () => {
+test("starts the count where the title's text starts on an Android phone without the stacked look", async () => {
   const drawn = await drawnWithCount(false);
 
-  expect(drawn.countInset).toBeGreaterThan(0);
+  expect(drawn.countInset - drawn.titleInset).toBe(0);
 });
 
 for (const platform of ["ios", "macos", "windows", "linux"] as const) {
@@ -143,3 +145,59 @@ for (const platform of ["ios", "macos", "windows", "linux"] as const) {
     expect(type(count)).toEqual(["14px", "20px", "400", "normal"]);
   });
 }
+
+async function renderSmallBarOn(viewport: {
+  width: number;
+  height: number;
+}): Promise<HTMLElement> {
+  await page.viewport(viewport.width, viewport.height);
+  document.documentElement.dataset.theme = "light";
+  followCorePlatform("android");
+  await render(CollectionHeadingHarness, {
+    title: "History",
+    actions: actionsSnippet,
+    platform: "android",
+    largeTitle: false,
+  });
+  return page.getByRole("button", { name: "Action" }).element() as HTMLElement;
+}
+
+test("draws an Android phone's small bar actions in the muted ink", async () => {
+  const action = await renderSmallBarOn(PHONE);
+
+  expect(getComputedStyle(action).color).toBe("rgb(88, 97, 90)");
+});
+
+test("keeps an Android tablet's bar actions in the label ink", async () => {
+  const action = await renderSmallBarOn(TABLET);
+
+  expect(getComputedStyle(action).color).toBe("rgb(44, 53, 46)");
+});
+
+async function smallBarExtraHeight(
+  platform: "android" | "ios",
+  viewport: { width: number; height: number },
+): Promise<number> {
+  await page.viewport(viewport.width, viewport.height);
+  followCorePlatform(platform);
+  await render(CollectionHeadingHarness, {
+    title: "History",
+    actions: actionsSnippet,
+    platform,
+    largeTitle: false,
+  });
+  const title = page.getByRole("heading", { name: "History" }).element();
+  const header = document.querySelector("header");
+  return (
+    (header?.getBoundingClientRect().height ?? 0) -
+    title.getBoundingClientRect().height
+  );
+}
+
+test("ends an Android phone's small bar with its title, with nothing under it", async () => {
+  expect(await smallBarExtraHeight("android", PHONE)).toBe(0);
+});
+
+test("leaves an iPhone's small bar heading as it was", async () => {
+  expect(await smallBarExtraHeight("ios", PHONE)).toBe(2);
+});

@@ -11,7 +11,7 @@ import { FakeShelf, SERIES_ID, SERIES_TITLE } from "./series-shelf.ts";
 const LIBRARY = sampleSeries(4);
 const TAGGED = new Set([LIBRARY[0]?.id, LIBRARY[2]?.id]);
 const shelf = new FakeShelf([{ state: "notStarted" }], {
-  tags: ["Seinen", "Sea"],
+  tags: ["Seinen", "Sea", "harbour"],
 });
 
 let stored: LibraryListing = NEW_LIBRARY_LISTING;
@@ -33,6 +33,11 @@ const BACKEND: FakeBackend = {
     };
   },
   librarySeriesCount: () => LIBRARY.length,
+  libraryFilterChoices: async () => ({
+    ...(await DEFAULT_BACKEND.libraryFilterChoices()),
+    tags: ["Sea", "Seinen", "Harbour"],
+    tagAliases: { harbour: "Harbour" },
+  }),
   libraryListing: () => stored,
   setLibraryListing: (listing) => {
     stored = listing;
@@ -87,4 +92,27 @@ test("replaces the filters already chosen instead of adding to them", async ({
   await expect
     .poll(() => asked.at(-1))
     .toMatchObject({ tags: ["Seinen"], formats: [] });
+});
+
+test("removes a file tag filter using the picker's alternate spelling", async ({
+  page,
+}) => {
+  await page.goto(`/series/${SERIES_ID}`);
+  await page
+    .getByRole("list", { name: "Tags" })
+    .getByRole("link", { name: "harbour", exact: true })
+    .click();
+
+  const active = page.getByRole("list", { name: "Filters in use" });
+  await expect(active.getByRole("listitem")).toHaveCount(1);
+  await expect(active.getByText("harbour", { exact: true })).toBeVisible();
+  await page.reload();
+  await expect(active.getByRole("listitem")).toHaveCount(1);
+  await page.getByRole("button", { name: /^Sort and filter/ }).click();
+  const choice = page.getByRole("button", { name: "Harbour", exact: true });
+  await expect(choice).toHaveAttribute("aria-pressed", "true");
+  await choice.click();
+
+  await expect.poll(() => stored.filter.tags).toEqual([]);
+  await expect(active).toHaveCount(0);
 });

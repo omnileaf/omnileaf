@@ -1,3 +1,6 @@
+use std::collections::{BTreeMap, btree_map::Entry};
+
+use omnileaf_sync_proto::norm;
 use rusqlite::Connection;
 
 use crate::{
@@ -15,7 +18,14 @@ const HOLDS_MANGA: &str = "SELECT EXISTS (
 const HOLDS_COMICS: &str = "SELECT EXISTS (
     SELECT 1 FROM series WHERE manga_books = 0 AND reading_stage IS NOT NULL
 )";
-const TAGS: &str = "SELECT DISTINCT name FROM series_tag ORDER BY name COLLATE NOCASE, name";
+const TAGS: &str = "SELECT name FROM (
+    SELECT name FROM series_tag
+    UNION
+    SELECT label_tag.name FROM label_tag
+    JOIN series_label_tag USING (tag_id)
+    JOIN series ON series.id = series_label_tag.series_id
+    WHERE series.reading_stage IS NOT NULL
+) ORDER BY name COLLATE NOCASE, name";
 const LANGUAGES_OF_SHOWN_SERIES: &str = concat!(
     "SELECT DISTINCT language FROM series
     WHERE book_count > 0 AND language IS NOT NULL AND NOT ",
@@ -37,11 +47,19 @@ const HOLDS_SHOWN_COMICS: &str = concat!(
     ")"
 );
 const TAGS_OF_SHOWN_SERIES: &str = concat!(
-    "SELECT DISTINCT series_tag.name FROM series_tag
+    "SELECT name FROM (
+    SELECT series_tag.name FROM series_tag
     JOIN series ON series.local_id = series_tag.series_local_id
     WHERE NOT ",
     in_hidden_adult_series!("series"),
-    " ORDER BY series_tag.name COLLATE NOCASE, series_tag.name"
+    "
+    UNION
+    SELECT label_tag.name FROM label_tag
+    JOIN series_label_tag USING (tag_id)
+    JOIN series ON series.id = series_label_tag.series_id
+    WHERE series.reading_stage IS NOT NULL AND NOT ",
+    in_hidden_adult_series!("series"),
+    ") ORDER BY name COLLATE NOCASE, name"
 );
 const HOLDS_RATED_ADULT: &str = "SELECT EXISTS (
     SELECT 1 FROM series
@@ -57,6 +75,7 @@ pub struct FilterChoices {
     pub formats: Vec<SeriesFormat>,
     pub languages: Vec<String>,
     pub tags: Vec<String>,
+    pub tag_aliases: BTreeMap<String, String>,
     /// Holds a listed series whose files rate a book 18+.
     pub holds_rated_adult: bool,
     pub holds_marked_adult: bool,
@@ -89,10 +108,25 @@ pub fn filter_choices(
             offered.push(format);
         }
     }
+    let mut preferred = BTreeMap::<String, String>::new();
+    let mut tag_aliases = BTreeMap::new();
+    let mut distinct_tags = Vec::new();
+    for tag in names(connection, tags, hiding)? {
+        match preferred.entry(norm(&tag)) {
+            Entry::Occupied(display) => {
+                tag_aliases.insert(tag, display.get().clone());
+            }
+            Entry::Vacant(display) => {
+                display.insert(tag.clone());
+                distinct_tags.push(tag);
+            }
+        }
+    }
     Ok(FilterChoices {
         formats: offered,
         languages: names(connection, languages, hiding)?,
-        tags: names(connection, tags, hiding)?,
+        tags: distinct_tags,
+        tag_aliases,
         holds_rated_adult: connection.query_row(HOLDS_RATED_ADULT, [], |row| row.get(0))?,
         holds_marked_adult: connection.query_row(HOLDS_MARKED_ADULT, [], |row| row.get(0))?,
     })

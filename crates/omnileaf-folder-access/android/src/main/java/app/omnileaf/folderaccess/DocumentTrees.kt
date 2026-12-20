@@ -23,26 +23,10 @@ internal class ListingFailed(
 
 internal class DocumentTrees(
     context: Context,
+    private val grants: TreeGrants,
 ) {
     private val resolver = context.contentResolver
     private val storageNames = StorageNames(context)
-
-    fun keep(
-        tree: Uri,
-        signal: CancellationSignal,
-    ): JSObject {
-        takeTreeGrant { flags -> resolver.takePersistableUriPermission(tree, flags) }
-        var isDescribed = false
-        try {
-            val described = describe(tree, signal)
-            isDescribed = true
-            return described
-        } finally {
-            if (!isDescribed) {
-                release(tree)
-            }
-        }
-    }
 
     suspend fun children(
         tree: Uri,
@@ -75,25 +59,31 @@ internal class DocumentTrees(
         tree: Uri,
         document: String,
     ) {
-        val isWritable = resolver.persistedUriPermissions.any { it.uri == tree && it.isWritePermission }
+        val isWritable = grants.canWrite(tree)
         deleteIfGranted(tree.toString(), document, isWritable) {
             DocumentsContract.deleteDocument(resolver, DocumentsContract.buildDocumentUriUsingTree(tree, document))
         }
     }
 
-    fun persistedGrants(): JSObject {
-        val grants =
-            resolver.persistedUriPermissions
-                .filter { (it.isReadPermission || it.isWritePermission) && DocumentsContract.isTreeUri(it.uri) }
-                .map { JSObject().put("uri", it.uri.toString()).put("persistedAtMs", it.persistedTime) }
-        return JSObject().put("grants", JSArray(grants))
+    /** A provider that can't trace a document up its tree throws or answers nothing, which reads as a place it can't vouch for. */
+    fun place(
+        tree: Uri,
+        document: String,
+        signal: CancellationSignal,
+    ): JSObject {
+        val traced =
+            try {
+                DocumentsContract.findDocumentPath(resolver, DocumentsContract.buildDocumentUriUsingTree(tree, document))
+            } catch (_: UnsupportedOperationException) {
+                null
+            }
+        val below = idsBelowTop(traced?.path, DocumentsContract.getTreeDocumentId(tree)) ?: return JSObject()
+        val names = JSArray()
+        below.forEach { id -> names.put(nameOf(DocumentsContract.buildDocumentUriUsingTree(tree, id), signal)) }
+        return JSObject().put("names", names)
     }
 
-    fun release(tree: Uri) {
-        resolver.releasePersistableUriPermission(tree, READ_WRITE_GRANT)
-    }
-
-    private fun describe(
+    fun describe(
         tree: Uri,
         signal: CancellationSignal,
     ): JSObject {

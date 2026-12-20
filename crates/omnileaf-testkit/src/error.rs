@@ -2,6 +2,8 @@ use std::{io, path::PathBuf};
 
 #[derive(Debug, thiserror::Error)]
 pub enum FixtureError {
+    #[error("could not generate a distinct cover for book {number}")]
+    NoDistinctCover { number: u32 },
     #[error("write {}", path.display())]
     Write { path: PathBuf, source: io::Error },
     #[error("encode a page")]

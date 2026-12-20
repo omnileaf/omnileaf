@@ -149,3 +149,20 @@ for (const theme of ["light", "dark"] as const) {
     expect(await accessibilityViolations(page)).toEqual([]);
   });
 }
+
+test.describe("Storage on an Android phone", { tag: "@native" }, () => {
+  test.beforeEach(({ platform }) => {
+    test.skip(platform !== "android", "Android's storage heading");
+  });
+
+  test("sets the meter's heading as title small, 14px at 500 tracked 0.1px", async ({
+    page,
+  }) => {
+    await page.goto("/settings/storage");
+    const heading = page.getByRole("heading", { name: "On this phone" });
+
+    await expect(heading).toHaveCSS("font-size", "14px");
+    await expect(heading).toHaveCSS("font-weight", "500");
+    await expect(heading).toHaveCSS("letter-spacing", "0.1px");
+  });
+});

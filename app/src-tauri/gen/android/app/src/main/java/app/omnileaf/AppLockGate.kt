@@ -1,0 +1,120 @@
+package app.omnileaf
+
+import android.content.SharedPreferences
+import android.content.res.Configuration
+import android.view.ViewTreeObserver
+import android.widget.Toast
+import androidx.activity.OnBackPressedCallback
+import androidx.fragment.app.FragmentActivity
+import androidx.lifecycle.DefaultLifecycleObserver
+import androidx.lifecycle.LifecycleOwner
+
+internal class AppLockCoverCallbacks(
+    val onStatusBarChanged: (Boolean?) -> Unit,
+    val onCovered: (Boolean) -> Unit,
+)
+
+internal class AppLockGate(
+    private val activity: FragmentActivity,
+    private val coverCallbacks: AppLockCoverCallbacks,
+    private val state: LockState = AppLocks.state,
+) : DefaultLifecycleObserver {
+    private val choices = AppLockChoices(activity.applicationContext)
+    private val cover = LockCover(activity, onUnlock = ::ask, onStatusBarChanged = coverCallbacks.onStatusBarChanged)
+    private val prompt = LockPrompt()
+    private var keepsBackOut: OnBackPressedCallback? = null
+    private var recentsListener: SharedPreferences.OnSharedPreferenceChangeListener? = null
+    private var drawnFor = Configuration(activity.resources.configuration)
+
+    /** System UI cancels a screen lock prompt that opens before the app's task is back on top, which can come after onStart. */
+    private val asksOnceFocused =
+        ViewTreeObserver.OnWindowFocusChangeListener { hasFocus ->
+            if (hasFocus && prompt.focusArrived()) ask()
+        }
+
+    val isCovering: Boolean
+        get() = cover.isShown
+
+    fun watch() {
+        activity.protectRecents(choices.isOn)
+        recentsListener = choices.startFollowingIsOn(activity::protectRecents)
+        activity.window.decorView.viewTreeObserver
+            .addOnWindowFocusChangeListener(asksOnceFocused)
+        activity.lifecycle.addObserver(this)
+    }
+
+    fun followConfiguration(configuration: Configuration) {
+        val changes = drawnFor.diff(configuration)
+        drawnFor = Configuration(configuration)
+        if (changesWhatTheCoverDraws(changes)) cover.redraw(choices.wordsToShow())
+    }
+
+    fun openedOwnScreen() {
+        state.openedOwnScreen()
+    }
+
+    override fun onStart(owner: LifecycleOwner) {
+        if (state.returned(choices.isOn, choices.lockAfter)) {
+            showCover()
+            prompt.waitForFocus()
+        } else {
+            hideCover()
+        }
+    }
+
+    override fun onResume(owner: LifecycleOwner) {
+        state.resumed()
+    }
+
+    override fun onStop(owner: LifecycleOwner) {
+        state.left(prompt.isStillInTheApp(activity.isChangingConfigurations))
+    }
+
+    override fun onDestroy(owner: LifecycleOwner) {
+        recentsListener?.let(choices::stopFollowing)
+        recentsListener = null
+    }
+
+    private fun showCover() {
+        if (cover.isShown) return
+        cover.show(choices.wordsToShow())
+        keepsBackOut =
+            object : OnBackPressedCallback(true) {
+                override fun handleOnBackPressed() {
+                    activity.moveTaskToBack(true)
+                }
+            }.also { activity.onBackPressedDispatcher.addCallback(activity, it) }
+        coverCallbacks.onCovered(true)
+    }
+
+    private fun hideCover() {
+        if (!cover.isShown) return
+        cover.hide()
+        keepsBackOut?.remove()
+        keepsBackOut = null
+        coverCallbacks.onCovered(false)
+    }
+
+    private fun ask() {
+        if (!state.isCovered || !prompt.open()) return
+        val words = choices.wordsToShow()
+        activity.askForScreenLock(words.prompt) { answer ->
+            prompt.close()
+            when (state.answered(answer)) {
+                LockOutcome.STAY_COVERED -> {
+                    Unit
+                }
+
+                LockOutcome.UNCOVER -> {
+                    hideCover()
+                }
+
+                LockOutcome.TURN_OFF -> {
+                    choices.turn(isOn = false)
+                    hideCover()
+                    Toast.makeText(activity, words.turnedOff, Toast.LENGTH_LONG).show()
+                }
+            }
+        }
+    }
+}

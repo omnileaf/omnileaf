@@ -24,6 +24,8 @@ const LARGE_TEXT_SCALE = 1.3;
 const SHEET_TITLE_SIZE = "22px";
 const SHEET_TITLE_WEIGHT = "400";
 const SHEET_BODY_SIZE = "14px";
+const TITLE_BELOW_SHEET_TOP_PX = 48;
+const TITLE_TO_BODY_PX = 16;
 
 test.use({
   backend: {
@@ -72,6 +74,26 @@ test.describe(
 
       await expect(title).toHaveCSS("font-size", SHEET_TITLE_SIZE);
       await expect(title).toHaveCSS("font-weight", SHEET_TITLE_WEIGHT);
+    });
+
+    test("sets the title under the drag handle and 16 above what Android will ask", async ({
+      page,
+    }) => {
+      const sheet = await openThePickFolderSheet(page);
+
+      const top = (await boxOf(sheet)).y;
+      const title = await boxOf(
+        sheet.getByRole("heading", { name: "Pick a folder" }),
+      );
+      const body = await boxOf(
+        sheet.getByText(/^Android shows its folder picker next/),
+      );
+
+      expect(title.y - top).toBeCloseTo(TITLE_BELOW_SHEET_TOP_PX, 0);
+      expect(body.y - (title.y + title.height)).toBeCloseTo(
+        TITLE_TO_BODY_PX,
+        0,
+      );
     });
 
     test("sets what Android will ask at 14px in the muted colour", async ({

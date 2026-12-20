@@ -42,12 +42,14 @@
   import { WindowWidth } from "#lib/page/breakpoints.ts";
   import { currentPlatform, isPhone } from "#lib/page/platform.ts";
   import { showFolderLabel } from "#lib/page/show-file.ts";
+  import { TextScale } from "#lib/page/text-scale.svelte.ts";
   import VirtualGrid from "#lib/virtual-grid/VirtualGrid.svelte";
 
   import { AndroidPhone } from "./android-phone.svelte.ts";
+  import { coverTileName } from "./cover-tile-name.ts";
   import CoverBadges from "./CoverBadges.svelte";
   import ContinueDisc from "./ContinueDisc.svelte";
-  import AdultVeil from "./AdultVeil.svelte";
+  import AdultVeil, { VEIL_HOST } from "./AdultVeil.svelte";
   import CoverImage from "./CoverImage.svelte";
   import CoverSheets from "./CoverSheets.svelte";
   import DownloadedMark from "./DownloadedMark.svelte";
@@ -68,11 +70,14 @@
   import TileCheck from "./TileCheck.svelte";
   import { seriesSelection } from "./series-selection";
   import SeriesLink from "./SeriesLink.svelte";
+  import { crossesTabSwipeSlop } from "./tab-swipe.ts";
   import { coverLook } from "./cover-look";
-  import { coverStack, coverTileLook } from "./cover-tile";
+  import { CoverStackArtwork } from "./cover-stack-artwork.svelte.ts";
+  import { coverTileLook } from "./cover-tile";
+  import { seriesCountLine, showsCountUnderCover } from "./series-count-line";
   import { SCREEN_SIZES, viewDrawn } from "./library-view";
   import type { CoverUrl } from "./cover-url";
-  import { realLook, standInLook } from "./series-look";
+  import { realLook, standInLook, type ShownCover } from "./series-look";
   import UnreadCount from "./UnreadCount.svelte";
 
   let {
@@ -86,7 +91,8 @@
     view: saved,
     usesStandIns,
     menu,
-    adultTreatment = "show",
+    adultTreatment = "blur",
+    isInactive = false,
   }: {
     series: readonly LibrarySeries[];
     isComplete: boolean;
@@ -99,6 +105,7 @@
     usesStandIns: boolean;
     menu?: SeriesMenuActions;
     adultTreatment?: AdultTreatment;
+    isInactive?: boolean;
   } = $props();
 
   interface DisplayLayout {
@@ -116,12 +123,18 @@
   );
   const baseLook = coverLook(DEFAULT_LIBRARY_VIEW.coversPerRow);
   const platform = currentPlatform();
+  const textScale = new TextScale();
+  const showsRevealHint = $derived(!androidPhone.isOn || !textScale.isLarge);
   const tile = coverTileLook(platform);
   const width = new WindowWidth();
-  const stack = $derived(
-    view.stacksSeriesCovers ? coverStack(platform, width.current) : null,
-  );
+  const stack = $derived(view.stacksSeriesCovers ? tile.stack : null);
   const rowLook = $derived(listRowLook(platform, width.current));
+  const coverPress = $derived({
+    isInactive,
+    crossesHoldSlop: isPhone(platform, width.current)
+      ? crossesTabSwipeSlop
+      : undefined,
+  });
   const isIosPhone = $derived(
     platform === "ios" && isPhone(platform, width.current),
   );
@@ -133,9 +146,15 @@
   ).join("; ");
   const lookOf = $derived(usesStandIns ? standInLook : realLook);
   const canHover = new MediaQuery("(hover: hover)");
+  const forcedColours = new MediaQuery("(forced-colors: active)");
+  const blendsWithWindow = $derived(
+    androidPhone.isOn && !forcedColours.current,
+  );
   const selection = seriesSelection();
   const isSelecting = $derived(selection?.isSelecting === true);
-  const marksPicks = $derived(isSelecting && platform !== "macos");
+  const marksPicks = $derived(
+    isSelecting && platform !== "macos" && !androidPhone.isOn,
+  );
   const isMacTable = $derived(platform === "macos" && view.display === "list");
   const rowNumbers = $derived(
     new Map(series.map((one, index) => [one.id, index])),
@@ -177,7 +196,7 @@
   const revealed = new SvelteSet<SeriesId>();
 
   function isVeiled(one: LibrarySeries): boolean {
-    return adultTreatment === "blur" && one.isAdult && !revealed.has(one.id);
+    return adultTreatment !== "show" && one.isAdult && !revealed.has(one.id);
   }
 
   function revealing(one: LibrarySeries, title: string) {
@@ -347,6 +366,10 @@
     )[view.display],
   );
 
+  const namesTitleAfterProgress = $derived(
+    androidPhone.isOn && view.onCovers.showsReadingProgress,
+  );
+
   const PERCENT = 100;
   const NARROW_DISC =
     "@max-cover-disc:continue-disc-small @max-cover-continue:hidden";
@@ -374,6 +397,42 @@
     };
   }
 
+  function stackArtwork(
+    one: LibrarySeries,
+    shown: ShownCover,
+  ): CoverStackArtwork | undefined {
+    if (
+      blendsWithWindow &&
+      stack !== null &&
+      one.bookCount > 1 &&
+      shown.kind === "picture" &&
+      !isVeiled(one)
+    ) {
+      return new CoverStackArtwork();
+    }
+    return undefined;
+  }
+
+  function tileNameOf(
+    one: LibrarySeries,
+    title: string,
+    readShare: number | undefined,
+  ): string | undefined {
+    if (!androidPhone.isOn || isVeiled(one) || isAway(one)) {
+      return undefined;
+    }
+    return coverTileName({
+      title,
+      language:
+        view.onCovers.showsLanguage && one.language !== null
+          ? one.language
+          : undefined,
+      countLine: seriesCountLine(one, platform),
+      unreadCount: view.onCovers.showsUnreadCount ? one.unreadCount : 0,
+      readShare,
+    });
+  }
+
   function readShare(one: LibrarySeries): number | undefined {
     const read = one.bookCount - one.unreadCount;
     return view.onCovers.showsReadingProgress &&
@@ -392,10 +451,12 @@
 
 {#snippet gridCell(one: LibrarySeries)}
   {@const shown = lookOf(one)}
+  {@const artwork = stackArtwork(one, shown.cover)}
   {@const share = readShare(one)}
   {@const continues = continuedBook(one)}
   {@const veiled = isVeiled(one)}
   {@const away = isAway(one)}
+  {@const tileName = tileNameOf(one, shown.title, share)}
   <div
     class={["@container relative wrap-normal min-inline-none", tile.cell]}
     data-series-id={one.id}
@@ -407,6 +468,7 @@
     >
       {#snippet child({ props })}
         <SeriesLink
+          {...coverPress}
           {...props}
           {...revealing(one, shown.title)}
           id={one.id}
@@ -418,20 +480,37 @@
             "flex flex-col gap-cover-caption min-inline-none medium:gap-sm",
             stack?.room,
             tile.link,
+            tile.captionedLink,
           ]}
         >
-          <CoverSheets look={stack} bookCount={one.bookCount} />
+          <CoverSheets
+            look={stack}
+            bookCount={one.bookCount}
+            {artwork}
+            {blendsWithWindow}
+            isDimmed={away}
+          />
           <div
+            aria-hidden={tileName !== undefined || undefined}
             class={[
               "relative aspect-cover overflow-hidden rounded-cover border border-cover-edge bg-chip",
+              VEIL_HOST,
               tile.cover,
               pickedRing(one),
             ]}
           >
             <NotConnectedDim isOn={away}>
-              <CoverImage cover={shown.cover} {coverUrl} isBlurred={veiled} />
+              <CoverImage
+                cover={shown.cover}
+                {coverUrl}
+                isBlurred={veiled}
+                {artwork}
+              />
               {#if veiled}
-                <AdultVeil onPointer={canHover.current} />
+                <AdultVeil
+                  onPointer={canHover.current}
+                  showsHint={showsRevealHint}
+                />
               {:else}
                 <CoverBadges series={one} onCovers={view.onCovers} />
               {/if}
@@ -455,11 +534,20 @@
                 read: one.bookCount - one.unreadCount,
                 count: one.bookCount,
               })}
+              aria-hidden={tileName !== undefined || undefined}
               value={share}
               class={["block-xs", dimmed(one)]}
             />
+          {:else if view.onCovers.showsReadingProgress}
+            <span
+              aria-hidden="true"
+              class={["hidden block-xs", tile.progressRoom]}
+            ></span>
           {/if}
-          <div class="min-inline-none">
+          <div
+            aria-hidden={tileName !== undefined || undefined}
+            class="min-inline-none"
+          >
             <p
               {@attach notesCutOff(one.id)}
               class={[
@@ -471,17 +559,22 @@
             >
               {shown.title}
             </p>
-            <p
-              class={[
-                "truncate text-caption medium:mbs-2xs",
-                (away && tile.notConnected?.books) || "text-muted",
-                look.bookCount,
-                tile.meta,
-              ]}
-            >
-              {m.library_series_books({ count: one.bookCount })}
-            </p>
+            {#if showsCountUnderCover(platform, view.onCovers)}
+              <p
+                class={[
+                  "truncate text-caption medium:mbs-2xs",
+                  (away && tile.notConnected?.books) || "text-muted",
+                  look.bookCount,
+                  tile.meta,
+                ]}
+              >
+                {seriesCountLine(one, platform)}
+              </p>
+            {/if}
           </div>
+          {#if tileName !== undefined}
+            <span class="sr-only">{tileName}</span>
+          {/if}
         </SeriesLink>
       {/snippet}
     </Tooltip>
@@ -491,10 +584,11 @@
         book={continues}
         series={shown.title}
         class={[
-          "absolute inset-e-sm",
-          stack?.continueAt ?? "inset-bs-cover-end",
+          "absolute",
+          stack?.continueAt ?? tile.continueDisc.grid,
           NARROW_DISC,
         ]}
+        markClass={tile.continueDisc.mark}
       />
     {/if}
   </div>
@@ -502,32 +596,54 @@
 
 {#snippet compactCell(one: LibrarySeries)}
   {@const shown = lookOf(one)}
+  {@const artwork = stackArtwork(one, shown.cover)}
+  {@const share = readShare(one)}
   {@const continues = continuedBook(one)}
   {@const veiled = isVeiled(one)}
   {@const away = isAway(one)}
+  {@const tileName = tileNameOf(one, shown.title, share)}
   <div
     class={["@container relative wrap-normal min-inline-none", tile.cell]}
     data-series-id={one.id}
   >
     <SeriesLink
+      {...coverPress}
       {...revealing(one, shown.title)}
       id={one.id}
       isOpenable={!away}
       title={shown.title}
       order={seriesOrder}
       focusRing={tile.focusRing}
-      class={["block min-inline-none", stack?.room, tile.link]}
+      class={[
+        "block min-inline-none",
+        stack?.room,
+        tile.link,
+        !view.onCovers.showsReadingProgress && tile.coverOnlyLink,
+      ]}
     >
-      <CoverSheets look={stack} bookCount={one.bookCount} />
+      <CoverSheets
+        look={stack}
+        bookCount={one.bookCount}
+        {artwork}
+        {blendsWithWindow}
+        isDimmed={away}
+      />
       <div
+        aria-hidden={tileName !== undefined || undefined}
         class={[
           "@container relative aspect-cover overflow-hidden rounded-cover border border-cover-edge bg-chip",
+          VEIL_HOST,
           tile.cover,
           pickedRing(one),
         ]}
       >
         <NotConnectedDim isOn={away}>
-          <CoverImage cover={shown.cover} {coverUrl} isBlurred={veiled} />
+          <CoverImage
+            cover={shown.cover}
+            {coverUrl}
+            isBlurred={veiled}
+            {artwork}
+          />
           {#if veiled}
             <AdultVeil onPointer={canHover.current} showsHint={false} />
           {:else}
@@ -544,7 +660,10 @@
           />
         {/if}
         <div
-          class="absolute inset-x-none inset-be-none bg-linear-to-t from-band from-55% to-transparent px-band pbs-band-fade pbe-sm medium:px-band-wide medium:pbe-band-wide @max-cover-title:bg-none @max-cover-title-wide:px-band"
+          class={[
+            "absolute inset-x-none inset-be-none bg-linear-to-t from-band from-55% to-transparent px-band pbs-band-fade pbe-sm medium:px-band-wide medium:pbe-band-wide @max-cover-title:bg-none @max-cover-title-wide:px-band",
+            tile.compactBand,
+          ]}
         >
           {#if away}
             <NotConnectedMark
@@ -552,6 +671,7 @@
             />
           {/if}
           <p
+            aria-hidden={namesTitleAfterProgress || undefined}
             class={[
               "line-clamp-2 leading-band font-semibold wrap-anywhere text-on-band @max-cover-title:sr-only",
               tile.compactTitle,
@@ -561,16 +681,36 @@
           </p>
         </div>
       </div>
+      {#if view.onCovers.showsReadingProgress}
+        <div
+          aria-hidden={tileName !== undefined || undefined}
+          class={["mbs-sm hidden block-xs", tile.compactProgressRow]}
+        >
+          {#if share !== undefined}
+            <Progress
+              aria-label={m.library_books_read({
+                read: one.bookCount - one.unreadCount,
+                count: one.bookCount,
+              })}
+              value={share}
+              class={["block-xs", dimmed(one)]}
+            />
+          {/if}
+        </div>
+      {/if}
+      {#if tileName !== undefined}
+        <span class="sr-only">{tileName}</span>
+      {:else if namesTitleAfterProgress}
+        <p class="sr-only">{shown.title}</p>
+      {/if}
     </SeriesLink>
     <TileCheck id={one.id} title={shown.title} isVeiled={veiled || away} />
     {#if continues !== undefined && !isSelecting && !veiled && !away}
       <ContinueDisc
         book={continues}
         series={shown.title}
-        class={[
-          "absolute inset-e-sm inset-be-compact-continue-lift",
-          NARROW_DISC,
-        ]}
+        class={["absolute", tile.continueDisc.compact, NARROW_DISC]}
+        markClass={tile.continueDisc.mark}
       />
     {/if}
   </div>
@@ -586,6 +726,7 @@
     data-series-id={one.id}
   >
     <SeriesLink
+      {...coverPress}
       {...revealing(one, shown.title)}
       id={one.id}
       isOpenable={!away}
@@ -599,6 +740,7 @@
         title={shown.title}
         class={[
           "relative aspect-cover overflow-hidden rounded-cover border border-cover-edge bg-chip",
+          VEIL_HOST,
           tile.cover,
           pickedRing(one),
         ]}
@@ -606,7 +748,10 @@
         <NotConnectedDim isOn={away}>
           <CoverImage cover={shown.cover} {coverUrl} isBlurred={veiled} />
           {#if veiled}
-            <AdultVeil onPointer={canHover.current} />
+            <AdultVeil
+              onPointer={canHover.current}
+              showsHint={showsRevealHint}
+            />
           {:else}
             <CoverBadges series={one} onCovers={view.onCovers} />
           {/if}
@@ -632,6 +777,7 @@
         book={continues}
         series={shown.title}
         class={["absolute inset-e-sm inset-be-sm", NARROW_DISC]}
+        markClass={tile.continueDisc.mark}
       />
     {/if}
   </div>
@@ -651,6 +797,7 @@
       ]}
     >
       <SeriesLink
+        {...coverPress}
         {...revealing(one, shown.title)}
         id={one.id}
         title={shown.title}
@@ -706,6 +853,7 @@
     {@const away = isAway(one)}
     <div class={rowLook.row} data-series-id={one.id}>
       <SeriesLink
+        {...coverPress}
         {...revealing(one, shown.title)}
         id={one.id}
         isOpenable={!away}
@@ -713,7 +861,7 @@
         order={seriesOrder}
         class={rowLook.link}
       >
-        {#if isSelecting && !away}
+        {#if marksPicks && !away}
           <span
             class="relative shrink-0 block-series-check inline-series-check"
           >
@@ -727,7 +875,7 @@
             isBlurred={veiled}
             class={[rowLook.cover, dimmed(one)]}
           />
-          {#if !isIosPhone && view.onCovers.showsDownloaded && one.hasDownloads && !isSelecting && !veiled}
+          {#if !isIosPhone && !androidPhone.isOn && view.onCovers.showsDownloaded && one.hasDownloads && !isSelecting && !veiled}
             <DownloadedMark class="absolute inset-e-xs inset-bs-xs" />
           {/if}
         </span>
@@ -758,16 +906,19 @@
             </span>
           </span>
         {:else}
-          <span class="flex flex-col gap-xs min-inline-none">
+          <span class={rowLook.text}>
             <span data-slot="item-title" class={rowLook.title}>
               {shown.title}
             </span>
             <span class="flex flex-wrap items-center gap-sm">
               <span class={rowLook.meta}>
-                {m.library_series_books({ count: one.bookCount })}
+                {seriesCountLine(one, platform)}
               </span>
               {#if view.onCovers.showsLanguage && one.language !== null && !veiled}
-                <LanguageBadge language={one.language} class="bg-chip" />
+                <LanguageBadge
+                  language={one.language}
+                  class={rowLook.language}
+                />
               {/if}
               {#if view.onCovers.showsUnreadCount && !veiled}
                 <UnreadCount
@@ -787,7 +938,7 @@
                   count: one.bookCount,
                 })}
                 value={share}
-                class={["block-xs inline-list-progress", dimmed(one)]}
+                class={[rowLook.progress, dimmed(one)]}
               />
             {/if}
           </span>
@@ -797,7 +948,9 @@
         <ContinueDisc
           book={continues}
           series={shown.title}
-          class="shrink-0 bg-transparent text-foreground shadow-none hover:bg-hover"
+          look={rowLook.continueLook}
+          class={rowLook.continueButton}
+          markClass={rowLook.continueMark}
         />
       {/if}
     </div>
@@ -805,16 +958,18 @@
 {/snippet}
 
 {#if onMostThatFit !== undefined && view.display !== "list"}
-  <div
-    aria-hidden="true"
-    style={mostCoversPerRow}
-    class={[
-      "invisible grid grid-cols-covers-per-row overflow-hidden block-none",
-      view.display === "compact" && ["covers-fit-titles", baseLook.title],
-      baseLook.gap,
-    ]}
-    {@attach reportsMostThatFit(onMostThatFit)}
-  ></div>
+  {#key textScale.shown}
+    <div
+      aria-hidden="true"
+      style={mostCoversPerRow}
+      class={[
+        "invisible grid grid-cols-covers-per-row overflow-hidden block-none",
+        view.display === "compact" && ["covers-fit-titles", baseLook.title],
+        baseLook.gap,
+      ]}
+      {@attach reportsMostThatFit(onMostThatFit)}
+    ></div>
+  {/key}
 {/if}
 <ContextMenu.Root bind:open={isMenuOpen}>
   <ContextMenu.Trigger
@@ -861,7 +1016,11 @@
   </ContextMenu.Trigger>
   {#if menu !== undefined && menuSeries !== undefined && pickedMenu === undefined}
     {@const target = menuSeries}
-    <ContextMenuContent to="main" class="min-inline-book-menu">
+    <ContextMenuContent
+      to="main"
+      aria-label={m.series_book_more({ title: lookOf(target).title })}
+      class="min-inline-book-menu"
+    >
       {#if target.continuesFrom !== null}
         {@const book = target.continuesFrom}
         <ContextMenuItem

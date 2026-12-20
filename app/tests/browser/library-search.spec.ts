@@ -24,7 +24,9 @@ import {
   tokenColour,
   viewportOf,
 } from "./fixtures.ts";
+import { settleOnceAnswered } from "./screens.ts";
 import { sampleSeries, type WireSeries } from "./series-catalog.ts";
+import { foundByTitle } from "./found-series.ts";
 
 const NARROW_DESKTOP_WINDOW = { width: 360, height: 800 };
 
@@ -46,8 +48,11 @@ function fakeSeries(
   return {
     series: {
       id: `0190a3e4-0000-8000-8000-${String(number).padStart(12, "0")}`,
+      localNumber: number,
       title,
       bookCount: 2,
+      volumeCount: 0,
+      chapterCount: 0,
       unreadCount: unread,
       cover: null,
       language: null,
@@ -103,7 +108,10 @@ const SEARCHING_BACKEND: FakeBackend = {
     series: CATALOG.map(({ series }) => series),
     next: null,
   }),
-  librarySearch: (_after, search) => ({ series: found(search), next: null }),
+  librarySearch: (_after, search) => ({
+    series: foundByTitle(found(search)),
+    next: null,
+  }),
   librarySearchCount: (search) => found(search).length,
 };
 
@@ -114,13 +122,18 @@ function isDesktop(page: Page): boolean {
 }
 
 function searchField(page: Page): Locator {
-  return page
-    .getByRole("main")
-    .getByRole("combobox", { name: "Search your library" });
+  const main = page.getByRole("main");
+  const name = "Search your library";
+  return main
+    .getByRole("combobox", { name })
+    .or(main.getByRole("searchbox", { name }));
 }
 
 function results(page: Page): Locator {
-  return page.getByRole("listbox", { name: "Series found" });
+  const name = "Series found";
+  return page
+    .getByRole("listbox", { name })
+    .or(page.getByRole("list", { name }));
 }
 
 async function openSearch(page: Page): Promise<void> {
@@ -130,7 +143,7 @@ async function openSearch(page: Page): Promise<void> {
   );
   if (isDesktop(page)) {
     await page
-      .getByRole("searchbox", { name: "Search the library" })
+      .getByRole("searchbox", { name: "Search your library" })
       .pressSequentially("l");
   } else {
     await page.getByRole("link", { name: "Search", exact: true }).click();
@@ -324,7 +337,7 @@ test("carries on no more of the header's text than a search reads", async ({
   await page.goto("/");
 
   await page
-    .getByRole("searchbox", { name: "Search the library" })
+    .getByRole("searchbox", { name: "Search your library" })
     .fill("l".repeat(SEARCH_MAX_CHARS + 1));
 
   await expect(searchField(page)).toHaveValue("l".repeat(SEARCH_MAX_CHARS));
@@ -657,7 +670,7 @@ test.describe("as the library changes under a search", () => {
     backend: {
       ...SEARCHING_BACKEND,
       librarySearch: (_after, search) => ({
-        series: found(search, shelf),
+        series: foundByTitle(found(search, shelf)),
         next: null,
       }),
       librarySearchCount: (search) => found(search, shelf).length,
@@ -706,7 +719,7 @@ test.describe("while a search is still out", () => {
         if (search.text === HELD_TEXT) {
           await held;
         }
-        return { series: found(search), next: null };
+        return { series: foundByTitle(found(search)), next: null };
       },
     },
   });
@@ -801,7 +814,7 @@ test.describe("the search page's one status", () => {
             message: "the search failed",
           });
         }
-        return { series: found(search), next: null };
+        return { series: foundByTitle(found(search)), next: null };
       },
     },
   });
@@ -821,7 +834,7 @@ test.describe("the search page's one status", () => {
     await searchField(page).fill("zzz");
     await expect(status).toHaveText("Nothing matches “zzz”");
     await searchField(page).fill(FAILING_TEXT);
-    await expect(status).toHaveText("Couldn't search your library. Try again.");
+    await expect(status).toHaveText("Couldn’t search your library. Try again.");
 
     await expect(status).toHaveAttribute("data-first", "yes");
   });
@@ -833,7 +846,7 @@ test.describe("a long list of results", () => {
   test.use({
     backend: {
       ...SEARCHING_BACKEND,
-      librarySearch: () => ({ series: LONG_LIST, next: null }),
+      librarySearch: () => ({ series: foundByTitle(LONG_LIST), next: null }),
       librarySearchCount: () => LONG_LIST.length,
     },
   });
@@ -1248,11 +1261,48 @@ test.describe("on an iPhone", () => {
   }
 });
 
+test.describe("with a delayed spelling suggestion", () => {
+  const chapter = { text: "harbour gate", chapterOf: "Sample Series 04" };
+  const asked = Promise.withResolvers<undefined>();
+  const first = Promise.withResolvers<typeof chapter>();
+  let calls = 0;
+  test.use({
+    backend: {
+      ...SEARCHING_BACKEND,
+      librarySpellingSuggestion: () => {
+        calls += 1;
+        if (calls > 1) {
+          return chapter;
+        }
+        asked.resolve(undefined);
+        return first.promise;
+      },
+    },
+  });
+
+  test("hides a spelling suggestion that arrives in Screenshot mode", async ({
+    page,
+  }) => {
+    await page.goto("/search");
+    await searchField(page).fill("harbor gat");
+    await asked.promise;
+    const suggestion = page.getByText("Did you mean harbour gate?");
+
+    await page.keyboard.press("Control+Shift+H");
+    first.resolve(chapter);
+    await settleOnceAnswered(page);
+
+    await expect(suggestion).toHaveCount(0);
+    await page.keyboard.press("Control+Shift+H");
+    await expect(suggestion).toBeVisible();
+  });
+});
+
 test.describe("with a likely spelling for a search that finds nothing", () => {
   test.use({
     backend: {
       ...SEARCHING_BACKEND,
-      librarySpellingSuggestion: (text) =>
+      librarySpellingSuggestion: ({ text }) =>
         text === "harbor gat"
           ? { text: "harbour gate", chapterOf: "Sample Series 04" }
           : text === "harbuor"
@@ -1272,6 +1322,21 @@ test.describe("with a likely spelling for a search that finds nothing", () => {
     await expect(
       page.getByText("It’s a chapter title in Sample Series 04."),
     ).toBeVisible();
+  });
+
+  test("hides a cached spelling suggestion in Screenshot mode", async ({
+    page,
+  }) => {
+    await page.goto("/search");
+    await searchField(page).fill("harbor gat");
+    const suggestion = page.getByText("Did you mean harbour gate?");
+    await expect(suggestion).toBeVisible();
+
+    await page.keyboard.press("Control+Shift+H");
+
+    await expect(suggestion).toHaveCount(0);
+    await page.keyboard.press("Control+Shift+H");
+    await expect(suggestion).toBeVisible();
   });
 
   test("searches for the words likely meant on asking", async ({ page }) => {

@@ -1,8 +1,7 @@
 use serde::Serialize;
 use specta::Type;
 
-#[cfg(target_os = "android")]
-pub(crate) use android::{plugin, watch};
+use crate::android_setting::AndroidSetting;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Type)]
 #[serde(rename_all = "lowercase")]
@@ -19,80 +18,13 @@ pub(crate) enum SystemContrast {
     High,
 }
 
-#[cfg(not(target_os = "android"))]
-#[expect(
-    clippy::unused_async,
-    reason = "only Android waits for its contrast to be watched"
-)]
-pub(crate) async fn watch(
-    _app: &tauri::AppHandle,
-    _on_change: tauri::ipc::Channel<SystemContrast>,
-) -> Result<(), crate::ipc_error::IpcError> {
-    Ok(())
-}
+pub(crate) enum SystemContrastSetting {}
 
-#[cfg(target_os = "android")]
-mod android {
-    use serde::Serialize;
-    use tauri::{
-        AppHandle, Manager, Wry,
-        ipc::Channel,
-        plugin::{Builder, PluginHandle, TauriPlugin, mobile::PluginInvokeError},
-    };
-
-    use super::SystemContrast;
-    use crate::ipc_error::IpcError;
-
-    const PLUGIN_NAME: &str = "system-contrast";
-    const ANDROID_PACKAGE: &str = "app.omnileaf";
-    const ANDROID_PLUGIN_CLASS: &str = "SystemContrastPlugin";
-    const WATCH: &str = "watch";
-
-    struct SystemContrastPlugin(PluginHandle<Wry>);
-
-    #[derive(Debug, thiserror::Error)]
-    enum SystemContrastError {
-        #[error("the system contrast plugin is not registered")]
-        NotRegistered,
-        #[error("watch Android's colour contrast")]
-        Plugin(#[from] PluginInvokeError),
-    }
-
-    #[derive(Serialize)]
-    struct Watching {
-        channel: Channel<SystemContrast>,
-    }
-
-    pub(crate) fn plugin() -> TauriPlugin<Wry> {
-        Builder::new(PLUGIN_NAME)
-            .setup(|app, api| {
-                let handle = api.register_android_plugin(ANDROID_PACKAGE, ANDROID_PLUGIN_CLASS)?;
-                app.manage(SystemContrastPlugin(handle));
-                Ok(())
-            })
-            .build()
-    }
-
-    pub(crate) async fn watch(
-        app: &AppHandle,
-        on_change: Channel<SystemContrast>,
-    ) -> Result<(), IpcError> {
-        ask_to_watch(app, on_change)
-            .await
-            .map_err(|error| IpcError::internal(&error))
-    }
-
-    async fn ask_to_watch(
-        app: &AppHandle,
-        on_change: Channel<SystemContrast>,
-    ) -> Result<(), SystemContrastError> {
-        app.try_state::<SystemContrastPlugin>()
-            .ok_or(SystemContrastError::NotRegistered)?
-            .0
-            .run_mobile_plugin_async::<()>(WATCH, Watching { channel: on_change })
-            .await?;
-        Ok(())
-    }
+impl AndroidSetting for SystemContrastSetting {
+    type Value = SystemContrast;
+    const PLUGIN_NAME: &'static str = "system-contrast";
+    const ANDROID_PLUGIN_CLASS: &'static str = "SystemContrastPlugin";
+    const NAME: &'static str = "colour contrast";
 }
 
 #[cfg(test)]

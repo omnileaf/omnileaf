@@ -20,6 +20,7 @@
     BreadcrumbSeparator,
   } from "#lib/components/ui/breadcrumb/index.ts";
   import { Icon } from "#lib/components/ui/icon/index.ts";
+  import { reportFailure } from "#lib/errors/report-failure.ts";
   import type { Platform } from "#lib/ipc/bindings.ts";
   import CoverImage from "#lib/library/CoverImage.svelte";
   import { coverTileLook } from "#lib/library/cover-tile.ts";
@@ -30,11 +31,16 @@
     type ActionGroupLook,
     actionGroupLook,
   } from "#lib/page/action-group.ts";
+  import AndroidTopAppBar from "#lib/page/AndroidTopAppBar.svelte";
   import { EXPANDED_QUERY, WindowWidth } from "#lib/page/breakpoints.ts";
+  import {
+    ANDROID_PHONE_EMPTY,
+    EMPTY_ACTION_GAP,
+  } from "#lib/page/empty-action.ts";
   import EmptyState from "#lib/page/EmptyState.svelte";
   import PageHeading from "#lib/page/PageHeading.svelte";
   import PageToolbar from "#lib/page/PageToolbar.svelte";
-  import { isPhone } from "#lib/page/platform.ts";
+  import { isPhone, phoneOf } from "#lib/page/platform.ts";
   import { problemLook } from "#lib/page/problem-look.ts";
   import { backIcon } from "#lib/page/top-bar.ts";
   import { m } from "#lib/paraglide/messages.js";
@@ -42,8 +48,9 @@
   import ProblemHeading from "#lib/reader/ProblemHeading.svelte";
   import { PROBLEM_TEXT, problemLayout } from "#lib/reader/problem-heading.ts";
   import { getScreenshotMode } from "#lib/screenshot-mode/screenshot-mode.svelte.ts";
+  import { writerStandIn } from "#lib/screenshot-mode/stand-ins.ts";
   import { CREATOR_SERIES } from "#lib/series/creator-series.ts";
-  import { roleName } from "#lib/series/creator-role.ts";
+  import { rolesWording } from "#lib/series/creator-role.ts";
   import { SERIES_CHIP } from "#lib/series/series-chip.ts";
   import { SERIES_CONTROL } from "#lib/series/series-control.ts";
 
@@ -52,6 +59,7 @@
   const DESKTOPS: readonly Platform[] = ["linux", "macos", "windows"];
   const BACK_ICON_SIZE = 20;
   const ICON_SIZE = 16;
+  const ANDROID_BUTTON_ICON_SIZE = 20;
   const TODAYS_ACTIONS: ActionGroupLook = {
     group: "flex flex-wrap justify-center gap-sm",
     main: "",
@@ -64,6 +72,9 @@
   const isWide = new MediaQuery(EXPANDED_QUERY);
   const width = new WindowWidth();
   const platform = $derived(data.appInfo.platform);
+  const isAndroidPhone = $derived(
+    phoneOf(platform, width.current) === "android",
+  );
   const isOnPhone = $derived(isPhone(platform, width.current));
   const tile = $derived(coverTileLook(platform));
   const actions = $derived(
@@ -74,16 +85,18 @@
   );
   const hasToolbar = $derived(DESKTOPS.includes(platform) && isWide.current);
   const look = $derived(screenshotMode.isOn ? standInLook : realLook);
+  const shownName = $derived(
+    screenshotMode.isOn ? writerStandIn(data.name) : data.name,
+  );
   const layout = $derived(problemLayout(platform, width.current));
   let isReadingAgain = $state(false);
   let attempts = $state(0);
-  let nameHeading: HTMLElement | null = $state(null);
   let tryAgainButton: HTMLButtonElement | null = $state(null);
 
   onMount(() =>
     listenForLibraryChanges(() => {
-      invalidate(CREATOR_SERIES).catch(reportError);
-    }, reportError),
+      invalidate(CREATOR_SERIES).catch(reportFailure);
+    }, reportFailure),
   );
 
   async function readAgain(): Promise<void> {
@@ -102,7 +115,7 @@
     await tick();
     (data.series.kind === "failed"
       ? tryAgainButton
-      : nameHeading?.querySelector("h1")
+      : document.querySelector<HTMLElement>("main h1")
     )?.focus();
   }
 
@@ -113,12 +126,29 @@
           label: m.series_back_label(),
           short: m.series_back(),
         }
-      : {
-          href: resolve("/(app)/series/[id]", { id: data.from.id }),
-          label: m.creator_back_to({ title: data.from.title }),
-          short: data.from.title,
-        },
+      : backToSeries(data.from),
   );
+
+  function backToSeries(from: { id: string; title: string }) {
+    const href = resolve("/(app)/series/[id]", { id: from.id });
+    return screenshotMode.isOn
+      ? {
+          href,
+          label: m.reader_back_to_the_series(),
+          short: m.library_series_list(),
+        }
+      : {
+          href,
+          label: m.creator_back_to({ title: from.title }),
+          short: from.title,
+        };
+  }
+
+  function countLine(found: readonly unknown[]): string {
+    return found.length > 0
+      ? m.creator_series_count({ count: found.length })
+      : m.creator_no_series();
+  }
 </script>
 
 {#if hasToolbar}
@@ -150,10 +180,16 @@
       {/if}
       <BreadcrumbSeparator />
       <BreadcrumbItem>
-        <BreadcrumbPage class="text-foreground">{data.name}</BreadcrumbPage>
+        <BreadcrumbPage class="text-foreground">{shownName}</BreadcrumbPage>
       </BreadcrumbItem>
     </Breadcrumb>
   </PageToolbar>
+{:else if isAndroidPhone && data.series.kind === "read"}
+  <AndroidTopAppBar
+    title={shownName}
+    back={{ href: back.href, label: back.label }}
+    subtitle={countLine(data.series.series)}
+  />
 {:else}
   <header class="-ms-page-start -mbs-title-gap ps-series-bar-start pbe-xs">
     {#if isOnPhone}
@@ -192,38 +228,46 @@
   {@const found = data.series.series}
   <div
     class={[
-      "flex flex-1 flex-col gap-lg expanded:gap-xl",
+      "flex flex-1 flex-col",
+      !isAndroidPhone && "gap-lg expanded:gap-xl",
       hasToolbar && "pbs-xl",
     ]}
   >
-    <div bind:this={nameHeading} class="flex flex-col gap-2xs">
-      {#if isOnPhone}
-        <PageHeading title={data.name} size="large" />
-      {:else}
-        <h1
-          tabindex="-1"
-          class="text-page-title font-bold tracking-tight expanded:text-series-title"
-        >
-          {data.name}
-        </h1>
-      {/if}
-      {#if found.length > 0}
-        <p class="text-small text-muted">
-          {m.creator_series_count({ count: found.length })}
-        </p>
-      {/if}
-    </div>
+    {#if !isAndroidPhone}
+      <div class="flex flex-col gap-2xs">
+        {#if isOnPhone}
+          <PageHeading title={shownName} size="large" />
+        {:else}
+          <h1
+            tabindex="-1"
+            class="text-page-title font-bold tracking-tight expanded:text-series-title"
+          >
+            {shownName}
+          </h1>
+        {/if}
+        {#if found.length > 0}
+          <p class="text-small text-muted">{countLine(found)}</p>
+        {/if}
+      </div>
+    {/if}
     {#if found.length > 0}
       <ul
-        aria-label={m.creator_series_list({ name: data.name })}
-        class="grid grid-cols-3 gap-x-md gap-y-cover-row expanded:grid-cols-6 expanded:gap-x-xl expanded:gap-y-cover-row-wide"
+        aria-label={m.creator_series_list({ name: shownName })}
+        class={[
+          "grid grid-cols-3 gap-y-cover-row expanded:grid-cols-6 expanded:gap-x-xl expanded:gap-y-cover-row-wide",
+          isAndroidPhone ? "gap-x-sm pbs-sm" : "gap-x-md",
+        ]}
       >
         {#each found as series (series.id)}
           {@const shown = look(series)}
+          {@const role = rolesWording(series.roles)}
           <li class="min-inline-none">
             <a
               href={resolve("/(app)/series/[id]", { id: series.id })}
-              class="flex flex-col gap-icon-gap expanded:gap-sm"
+              class={cn(
+                "flex flex-col gap-icon-gap expanded:gap-sm",
+                isAndroidPhone && tile.captionedLink,
+              )}
             >
               <span
                 class={cn(
@@ -234,12 +278,22 @@
                 <CoverImage cover={shown.cover} {coverUrl} />
               </span>
               <span class="flex flex-col min-inline-none">
-                <span class="line-clamp-2 text-small font-medium">
+                <span
+                  class={cn(
+                    "line-clamp-2 text-small font-medium",
+                    isAndroidPhone && tile.title,
+                  )}
+                >
                   {shown.title}
                 </span>
-                {#if series.role !== null}
-                  <span class="text-caption text-muted">
-                    {roleName(series.role)}
+                {#if role !== null}
+                  <span
+                    class={cn(
+                      "text-caption text-muted",
+                      isAndroidPhone && tile.meta,
+                    )}
+                  >
+                    {role}
                   </span>
                 {/if}
               </span>
@@ -250,12 +304,18 @@
     {:else}
       <EmptyState
         icon={FolderSearch}
-        title={m.creator_empty({ name: data.name })}
+        iconName="folder-search"
+        title={m.creator_empty({ name: shownName })}
         body={m.creator_empty_body()}
+        class={isAndroidPhone ? ANDROID_PHONE_EMPTY : undefined}
       >
-        <div class={cn(actions.group, "mbs-lg")}>
+        <div class={cn(actions.group, EMPTY_ACTION_GAP)}>
           <a href={resolve("/(app)")} class={actions.other}>
-            <Library size={ICON_SIZE} aria-hidden="true" />
+            {#if isAndroidPhone}
+              <Icon name="library" size={ANDROID_BUTTON_ICON_SIZE} />
+            {:else}
+              <Library size={ICON_SIZE} aria-hidden="true" />
+            {/if}
             {m.series_back_label()}
           </a>
         </div>
@@ -279,7 +339,7 @@
           {platform}
           look={problemLook(platform)}
         >
-          {m.creator_failed({ name: data.name })}
+          {m.creator_failed({ name: shownName })}
         </ProblemHeading>
         <p class={["text-body expanded:text-small", PROBLEM_TEXT[layout]]}>
           {m.library_unchanged()}

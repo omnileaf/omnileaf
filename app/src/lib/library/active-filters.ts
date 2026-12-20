@@ -5,6 +5,7 @@ import type {
   SeriesFormat,
 } from "#lib/ipc/bindings.ts";
 import { m } from "#lib/paraglide/messages.js";
+import type { NameOf } from "#lib/screenshot-mode/stand-ins.ts";
 
 import type { FilterChip } from "./filter-chips";
 import {
@@ -14,8 +15,14 @@ import {
   SMART_LABELS,
 } from "./filter-labels";
 import {
+  ADULT_LISTED,
+  type AdultSeen,
+  appliedFilter,
   readStateOf,
+  selectedTags,
+  type TagAliases,
   toggledIn,
+  toggledTag,
   withInclusion,
   withReadState,
 } from "./library-listing";
@@ -35,7 +42,13 @@ const BOOKMARKED_LABELS = {
   hide: m.library_chip_not_bookmarked,
 } satisfies Record<Exclude<Inclusion, "any">, () => string>;
 
-export function chipsOf(filter: LibraryFilter): RemovableChip[] {
+export function chipsOf(
+  saved: LibraryFilter,
+  tagName: NameOf,
+  aliases?: TagAliases,
+  adult: AdultSeen = ADULT_LISTED,
+): RemovableChip[] {
+  const filter = appliedFilter(saved, adult);
   const readState = readStateOf(filter);
   return [
     ...(readState === "any"
@@ -57,10 +70,10 @@ export function chipsOf(filter: LibraryFilter): RemovableChip[] {
       label: languageName(language),
       remove: (from: LibraryListing) => toggledIn(from, "languages", language),
     })),
-    ...filter.tags.map((tag) => ({
-      id: `tag:${tag}`,
-      label: tag,
-      remove: (from: LibraryListing) => toggledIn(from, "tags", tag),
+    ...[...selectedTags(filter.tags, aliases)].map(([choice, tag]) => ({
+      id: `tag:${choice}`,
+      label: tagName(tag),
+      remove: (from: LibraryListing) => toggledTag(from, tag, aliases),
     })),
     ...filter.smart.map((smart) => ({
       id: `smart:${smart}`,

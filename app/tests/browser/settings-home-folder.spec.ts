@@ -13,9 +13,11 @@ import {
   expect,
   IPAD_USER_AGENT,
   IPHONE_USER_AGENT,
+  MEDIUM_MIN_WIDTH,
   onPlatform,
   test,
   testOnlyInItsWebview,
+  viewportOf,
 } from "./fixtures.ts";
 
 type WireFolder = Awaited<
@@ -146,6 +148,149 @@ for (const platform of ["android", "linux"] as const) {
     });
   });
 }
+
+const ANDROID_HOME: WireFolder = {
+  id: "1",
+  kind: "home",
+  name: "Omnileaf",
+  location: "/storage/emulated/0/Omnileaf",
+  isAvailable: true,
+};
+/** A home whose place wraps under its title on a phone, as the design's row does. */
+const WRAPPED_ANDROID_HOME: WireFolder = {
+  ...ANDROID_HOME,
+  location: "/storage/emulated/0/Documents/Omnileaf",
+};
+/** Material's two-line and three-line list rows, as the Android phone's design measures them. */
+const TWO_LINE_ROW = 72;
+const THREE_LINE_ROW = 88;
+const TABLET_ROW_PADDING = 8;
+const HINT_BOTTOM_PADDING = 8;
+const HINT_LINE_HEIGHT = 20;
+const TABLET_HINT_GAP = 16;
+
+/** A rescan of the home folder that found it empty, which its status leaves wordless. */
+function homeFoundEmpty(home: WireFolder) {
+  return {
+    scan: 21,
+    revision: 1,
+    task: {
+      kind: "rescanning",
+      folder: home.id,
+      step: {
+        kind: "finished",
+        result: {
+          id: home.id,
+          name: home.name,
+          outcome: { kind: "foundEmpty" },
+        },
+      },
+    },
+  } as const;
+}
+
+interface HomeRowSpacing {
+  readonly row: number;
+  readonly words: number;
+  readonly gap: number;
+  readonly hint: number;
+  readonly hintLines: number;
+  readonly statusWords: number;
+}
+
+/** The row's height, the gap from the row to the hint, and the hint's own box beside what its 20px lines and 8px bottom padding add up to. */
+async function homeRowSpacing(page: Page): Promise<HomeRowSpacing> {
+  await page.goto("/settings/library");
+  const home = page.getByRole("region", { name: "Home folder" });
+  await expect(
+    home.getByRole("heading", { name: "Home folder" }),
+  ).toBeVisible();
+  const drawn = await home.evaluate((section) => {
+    const row = section.firstElementChild?.getBoundingClientRect();
+    const words = section.querySelector("h2")?.parentElement;
+    const hint = section.querySelector(":scope > p")?.getBoundingClientRect();
+    return {
+      row: row?.height ?? 0,
+      words: words?.getBoundingClientRect().height ?? 0,
+      gap: (hint?.top ?? 0) - (row?.bottom ?? 0),
+      hint: hint?.height ?? 0,
+      statusWords: section.querySelectorAll("[role='status'] > p").length,
+    };
+  });
+  const lines = Math.round(
+    (drawn.hint - HINT_BOTTOM_PADDING) / HINT_LINE_HEIGHT,
+  );
+  return {
+    ...drawn,
+    hintLines: lines * HINT_LINE_HEIGHT + HINT_BOTTOM_PADDING,
+  };
+}
+
+for (const [place, home, rowHeight] of [
+  ["a place on one line", ANDROID_HOME, TWO_LINE_ROW],
+  ["a place that wraps", WRAPPED_ANDROID_HOME, THREE_LINE_ROW],
+] as const) {
+  test.describe(`the home folder row in Settings > Library on Android, with ${place}`, () => {
+    testOnlyInItsWebview("android");
+    test.use({
+      backend: {
+        ...onPlatform("android").backend,
+        libraryFolders: () => ({ folders: [home], next: null }),
+      },
+    });
+
+    test(`is ${String(rowHeight)}px tall with its hint right under it on a phone`, async ({
+      page,
+    }) => {
+      test.skip(viewportOf(page).width >= MEDIUM_MIN_WIDTH, "a phone's row");
+
+      const { row, gap, hint, hintLines } = await homeRowSpacing(page);
+
+      expect({ row, gap, hint }).toEqual({
+        row: rowHeight,
+        gap: 0,
+        hint: hintLines,
+      });
+    });
+
+    test("keeps its height to its words and its hint 16px below on a tablet, which has no design for it", async ({
+      page,
+    }) => {
+      test.skip(viewportOf(page).width < MEDIUM_MIN_WIDTH, "a tablet's row");
+
+      const { row, words, gap, hint, hintLines } = await homeRowSpacing(page);
+
+      expect({ row, gap, hint }).toEqual({
+        row: words + 2 * TABLET_ROW_PADDING,
+        gap: TABLET_HINT_GAP,
+        hint: hintLines,
+      });
+    });
+  });
+}
+
+test.describe("the home folder's hint in Settings > Library on Android, after a rescan that says nothing", () => {
+  testOnlyInItsWebview("android");
+  test.use({
+    backend: {
+      ...onPlatform("android").backend,
+      libraryFolders: () => ({ folders: [WRAPPED_ANDROID_HOME], next: null }),
+      libraryFolderScans: () => [homeFoundEmpty(WRAPPED_ANDROID_HOME)],
+    },
+  });
+
+  test("stays right under the row on a phone", async ({ page }) => {
+    test.skip(viewportOf(page).width >= MEDIUM_MIN_WIDTH, "a phone's row");
+
+    const { row, gap, statusWords } = await homeRowSpacing(page);
+
+    expect({ row, gap, statusWords }).toEqual({
+      row: THREE_LINE_ROW,
+      gap: 0,
+      statusWords: 0,
+    });
+  });
+});
 
 const DESKTOP_HOME: WireFolder = {
   id: "1",
@@ -332,7 +477,7 @@ for (const [platform, change] of [
       await changeIn(page).click();
 
       await expect(
-        page.getByText("Couldn't move your library there", { exact: true }),
+        page.getByText("Couldn’t move your library there", { exact: true }),
       ).toBeVisible();
       expect(homeChanges.moves).toBe(0);
     });
@@ -346,7 +491,7 @@ for (const [platform, change] of [
         page.getByText("Your library moved", { exact: true }),
       ).toBeVisible();
       await expect(
-        page.getByText(`It's in ${DESKTOP_HOME.location} now.`),
+        page.getByText(`It’s in ${DESKTOP_HOME.location} now.`),
       ).toBeVisible();
     });
 
@@ -358,7 +503,7 @@ for (const [platform, change] of [
       await page.goto("/");
 
       await expect(
-        page.getByText("Couldn't move your library", { exact: true }),
+        page.getByText("Couldn’t move your library", { exact: true }),
       ).toBeVisible();
     });
 

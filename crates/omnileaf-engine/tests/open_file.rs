@@ -9,6 +9,11 @@
 )]
 mod books;
 mod support;
+#[expect(
+    dead_code,
+    reason = "these tests read only how the scans ended, never their counts"
+)]
+mod told_scans;
 
 use std::{
     ffi::OsString,
@@ -24,6 +29,7 @@ use omnileaf_engine::{
 };
 use omnileaf_formats::{Details, Entry, Storage};
 use support::{FixedClock, ScratchFolder};
+use told_scans::{Ended, scans_ended};
 
 const SEED: u64 = 11;
 
@@ -162,11 +168,7 @@ async fn gives_a_file_the_library_already_holds_that_books_own_id() {
     let opening = Opening::new("open-inside").await;
     let folder = opening.outside.path().join("Held Comics");
     write_book(&folder.join("Held Tale.cbz"), SEED);
-    opening
-        .library
-        .add_folder(folder.clone(), |_| {})
-        .await
-        .unwrap();
+    opening.library.add_folder(folder.clone()).await.unwrap();
 
     let to_read = opening
         .library
@@ -197,7 +199,12 @@ async fn keeps_a_file_outside_the_library_read_once_its_last_page_was_shown() {
         .unwrap();
     opening
         .library
-        .reading_restored(to_read.book, 0, omnileaf_engine::UtcOffset::UTC)
+        .reading_restored(
+            to_read.book,
+            0,
+            omnileaf_engine::UtcOffset::UTC,
+            omnileaf_engine::ReadingArrival::Opened,
+        )
         .await
         .unwrap();
     opening
@@ -301,6 +308,22 @@ async fn names_the_place_of_a_file_outside_the_library_as_not_in_it() {
 }
 
 #[tokio::test]
+async fn tells_of_the_folder_of_an_opened_file_being_added() {
+    let opening = Opening::new("add-opened-folder-told").await;
+    let path = opening.file("Loose Comics", "Odd Tale.cbz", SEED);
+    let to_read = opening.library.open_file(path).await.unwrap();
+    let mut told = opening.library.folder_scans().subscribe();
+
+    opening
+        .library
+        .add_opened_book_folder(to_read.book)
+        .await
+        .unwrap();
+
+    assert_eq!(scans_ended(&mut told), [Ended::Added]);
+}
+
+#[tokio::test]
 async fn adds_the_folder_of_a_file_opened_from_outside_the_library() {
     let opening = Opening::new("add-opened-folder").await;
     let path = opening.file("Loose Comics", "Odd Tale.cbz", SEED);
@@ -308,7 +331,7 @@ async fn adds_the_folder_of_a_file_opened_from_outside_the_library() {
 
     let scan = opening
         .library
-        .add_opened_book_folder(to_read.book, |_| {})
+        .add_opened_book_folder(to_read.book)
         .await
         .unwrap();
     let reopened = opening
@@ -338,21 +361,14 @@ async fn refuses_to_add_the_folder_of_a_book_the_library_already_holds() {
     let opening = Opening::new("add-held-folder").await;
     let folder = opening.outside.path().join("Held Comics");
     write_book(&folder.join("Held Tale.cbz"), SEED);
-    opening
-        .library
-        .add_folder(folder.clone(), |_| {})
-        .await
-        .unwrap();
+    opening.library.add_folder(folder.clone()).await.unwrap();
     let held = opening
         .library
         .open_file(folder.join("Held Tale.cbz"))
         .await
         .unwrap();
 
-    let added = opening
-        .library
-        .add_opened_book_folder(held.book, |_| {})
-        .await;
+    let added = opening.library.add_opened_book_folder(held.book).await;
 
     assert!(matches!(
         added,
@@ -414,11 +430,7 @@ async fn gives_a_document_the_library_already_holds_that_books_own_id() {
     let opening = Opening::new("open-held-document").await;
     let folder = opening.outside.path().join("Held Comics");
     write_book(&folder.join("Held Tale.cbz"), SEED);
-    opening
-        .library
-        .add_folder(folder.clone(), |_| {})
-        .await
-        .unwrap();
+    opening.library.add_folder(folder.clone()).await.unwrap();
     let held = opening
         .library
         .open_file(folder.join("Held Tale.cbz"))
@@ -482,10 +494,7 @@ async fn refuses_to_add_a_folder_for_a_document_that_has_none() {
     let (storage, name) = OneDocument::handed("Handed Tale.cbz", stored_at);
     let to_read = opening.library.open_file_in(storage, name).await.unwrap();
 
-    let added = opening
-        .library
-        .add_opened_book_folder(to_read.book, |_| {})
-        .await;
+    let added = opening.library.add_opened_book_folder(to_read.book).await;
 
     assert!(matches!(
         added,

@@ -21,7 +21,7 @@ async fn library_with_the_sample_series(name: &str) -> (Library, ScratchFolder, 
         .await
         .unwrap();
     library
-        .add_folder(comics.path().join(SAMPLE_LIBRARY_NAME), |_| {})
+        .add_folder(comics.path().join(SAMPLE_LIBRARY_NAME))
         .await
         .unwrap();
     (library, comics, home)

@@ -8,8 +8,8 @@ use crate::{
         cursor::Position,
         gathering::{Gathering, Gatherings, gatherings},
         page::{Page, PageRequest},
-        series_listing::{SeriesListing, SeriesOrder, SortDirection},
-        staged_rows::{Listing, Read, TitlePlace, title_place, title_rows},
+        series_listing::{SeriesListing, SeriesOrder, SortDirection, TagParams},
+        staged_rows::{Listing, Read, TitlePlace, snapshot, title_place, title_rows},
         stored_id::stored_id,
         value_list::json_list,
     },
@@ -125,8 +125,11 @@ pub(crate) fn added_place(row: &Row<'_>) -> rusqlite::Result<Position> {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SeriesSummary {
     pub id: SeriesId,
+    pub local_number: u32,
     pub title: String,
     pub book_count: u32,
+    pub volume_count: u32,
+    pub chapter_count: u32,
     pub unread_count: u32,
     pub added_at_ms: i64,
     pub cover: Option<Cover>,
@@ -144,11 +147,14 @@ pub fn series_page(
     listing: &SeriesListing,
     request: &PageRequest,
 ) -> Result<Page<SeriesSummary>, Error> {
-    let gathering = Gathering::of(connection, &listing.filter)?;
+    let _snapshot = snapshot(connection)?;
+    let tags = TagParams::read(connection, &listing.filter)?;
+    let gathering = Gathering::of(connection, &listing.filter, &tags)?;
     let languages = json_list(&listing.filter.languages);
     let read = Read {
         connection,
         filter: &listing.filter,
+        tags,
         limit: request.size.rows_to_fetch(),
         bound: match gathering {
             Gathering::FewInLanguages => &[(":language_list", &languages)],
@@ -336,14 +342,20 @@ impl<P> Directions<P> {
 mod tests {
     use super::*;
     use crate::{
+        catalog::series_listing::SeriesFilter,
         catalog::staged_rows::plans::{
-            continuing_from_the_book_up_next, merging_each_stage, tag_list_steps, tag_probe_steps,
-            with_covers, with_tag_probe,
+            connection_to_an_empty_library, continuing_from_the_book_up_next, merging_each_stage,
+            tag_list_steps, tag_probe_steps, times_a_page_is_planned_again_on_reuse, with_covers,
+            with_tag_probe,
         },
         scratch::ScratchLibrary,
     };
 
-    const BOOK_UP_NEXT_SUBQUERIES_OF_THE_PAGE: (u8, u8) = (4, 5);
+    type PickGathering = fn(&Gatherings<Position>) -> &Directions<Position>;
+
+    const BOOK_UP_NEXT_SUBQUERIES_OF_THE_PAGE: (u8, u8) = (6, 7);
+    const QUICK_PAGES_LEFT: u32 = 60;
+    const LANGUAGE_LIST: &str = "[\"ja\"]";
 
     fn every_page_query_of<P>(directions: &Directions<P>) -> [&'static str; 4] {
         [
@@ -354,9 +366,7 @@ mod tests {
         ]
     }
 
-    fn few_gathered_in_every_order(
-        pick: fn(&Gatherings<Position>) -> &Directions<Position>,
-    ) -> Vec<&'static str> {
+    fn few_gathered_in_every_order(pick: PickGathering) -> Vec<&'static str> {
         [
             BY_DATE_ADDED,
             BY_LAST_READ,
@@ -751,7 +761,7 @@ mod tests {
             .into_iter()
             .chain(tag_probe_steps(3))
             .collect(),
-            (5, 6),
+            (7, 8),
         );
         assert_eq!(plans, vec![gathered; queries.len()]);
     }
@@ -771,7 +781,7 @@ mod tests {
             .map(|query| scratch.query_plan(query))
             .collect();
 
-        let candidates_by_tag = tag_list_steps(1)
+        let candidates_by_tag = tag_list_steps(2)
             .into_iter()
             .filter(|step| step != "CREATE BLOOM FILTER");
         let gathered = sorting_the_page_gathered_by(
@@ -779,7 +789,7 @@ mod tests {
                 .into_iter()
                 .chain(candidates_by_tag)
                 .collect(),
-            (3, 4),
+            (4, 5),
         );
         assert_eq!(plans, vec![gathered; queries.len()]);
     }
@@ -824,5 +834,80 @@ mod tests {
             "SEARCH series USING INDEX series_bookmarked_by_stage (reading_stage=?)",
         );
         assert_eq!(plans, vec![gathered; queries.len()]);
+    }
+
+    fn every_page_query_of_each_stage_in_order() -> Vec<&'static str> {
+        every_page_query_of(&BY_TITLE.each_stage_in_order)
+            .into_iter()
+            .chain(few_gathered_in_every_order(|gatherings| {
+                &gatherings.each_stage_in_order
+            }))
+            .collect()
+    }
+
+    fn planned_again_on_reuse(connection: &Connection, query: &str) -> i32 {
+        times_a_page_is_planned_again_on_reuse(
+            connection,
+            query,
+            &SeriesFilter::NONE.with_pages_left_at_most(Some(QUICK_PAGES_LEFT)),
+            &[(":language_list", &LANGUAGE_LIST)],
+        )
+    }
+
+    fn every_page_query_gathering_few() -> Vec<&'static str> {
+        let few_by_title = [
+            &BY_TITLE.few_forgotten,
+            &BY_TITLE.few_duplicated,
+            &BY_TITLE.few_quick,
+            &BY_TITLE.few_in_languages,
+            &BY_TITLE.few_rated_adult,
+            &BY_TITLE.few_tagged,
+            &BY_TITLE.few_manga,
+            &BY_TITLE.few_bookmarked,
+        ];
+        let few: [PickGathering; 8] = [
+            |gatherings| &gatherings.few_forgotten,
+            |gatherings| &gatherings.few_duplicated,
+            |gatherings| &gatherings.few_quick,
+            |gatherings| &gatherings.few_in_languages,
+            |gatherings| &gatherings.few_rated_adult,
+            |gatherings| &gatherings.few_tagged,
+            |gatherings| &gatherings.few_manga,
+            |gatherings| &gatherings.few_bookmarked,
+        ];
+        few_by_title
+            .into_iter()
+            .flat_map(every_page_query_of)
+            .chain(few.into_iter().flat_map(few_gathered_in_every_order))
+            .collect()
+    }
+
+    #[test]
+    fn reuses_each_page_query_gathering_few_series_from_the_statement_cache_without_planning_it_again()
+     {
+        let scratch = ScratchLibrary::new("few-gathered-page-reuse");
+        let connection = connection_to_an_empty_library(&scratch);
+        let queries = every_page_query_gathering_few();
+
+        let planned_again: Vec<i32> = queries
+            .iter()
+            .map(|query| planned_again_on_reuse(&connection, query))
+            .collect();
+
+        assert_eq!(planned_again, vec![0; queries.len()]);
+    }
+
+    #[test]
+    fn reuses_each_stage_s_page_query_from_the_statement_cache_without_planning_it_again() {
+        let scratch = ScratchLibrary::new("stage-page-reuse");
+        let connection = connection_to_an_empty_library(&scratch);
+        let queries = every_page_query_of_each_stage_in_order();
+
+        let planned_again: Vec<i32> = queries
+            .iter()
+            .map(|query| planned_again_on_reuse(&connection, query))
+            .collect();
+
+        assert_eq!(planned_again, vec![0; queries.len()]);
     }
 }

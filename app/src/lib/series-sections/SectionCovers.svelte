@@ -1,36 +1,58 @@
 <script lang="ts">
+  import type { ResolvedPathname } from "$app/types";
   import type { SeriesBook } from "#lib/ipc/bindings.ts";
   import type { ShownCover } from "#lib/library/series-look.ts";
   import { WindowWidth } from "#lib/page/breakpoints.ts";
   import type { Selection } from "#lib/page/selection.svelte.ts";
-  import { currentPlatform } from "#lib/page/platform.ts";
+  import { marksBooksNotConnected } from "#lib/library/not-connected.ts";
+  import { currentPlatform, phoneOf } from "#lib/page/platform.ts";
   import VirtualGrid from "#lib/virtual-grid/VirtualGrid.svelte";
 
   import SectionCover from "./SectionCover.svelte";
   import SectionGap from "./SectionGap.svelte";
-  import { coversTrack, sectionTileLook } from "./section-tile";
-  import { bookIdsOf, type SectionTile, tileKey } from "./section-tiles";
+  import SectionVolumeCover from "./SectionVolumeCover.svelte";
+  import { coversGrid, sectionTileLook } from "./section-tile";
+  import {
+    type PickKey,
+    pickKeysOf,
+    type SectionTile,
+    tileKey,
+  } from "./section-tiles";
 
   let {
     tiles,
+    justRead,
     label,
     isComplete,
     onNearEnd,
     usesStandIns,
+    volumePage,
     selection,
+    onNotConnected,
   }: {
     tiles: readonly SectionTile[];
+    justRead?: SeriesBook["id"] | undefined;
     label: string;
     isComplete: boolean;
     onNearEnd: () => void;
     usesStandIns: boolean;
-    selection: Selection<SeriesBook["id"]> | undefined;
+    volumePage: (volume: number) => ResolvedPathname;
+    selection: Selection<PickKey> | undefined;
+    onNotConnected?: ((book: SeriesBook) => void) | undefined;
   } = $props();
 
   const platform = currentPlatform();
   const look = sectionTileLook(platform);
   const width = new WindowWidth();
-  const bookOrder = () => bookIdsOf(tiles);
+  const grid = $derived(coversGrid(platform, width.current));
+  const isAndroidPhone = $derived(
+    phoneOf(platform, width.current) === "android",
+  );
+  const marksPicks = $derived(!isAndroidPhone);
+  const marksAway = $derived(
+    isAndroidPhone && marksBooksNotConnected(platform),
+  );
+  const pickOrder = () => pickKeysOf(tiles);
 
   function shownCover(book: SeriesBook): ShownCover {
     if (usesStandIns) {
@@ -46,10 +68,29 @@
   {#if tile.kind === "book"}
     <SectionCover
       book={tile.book}
+      showsNew={isAndroidPhone && tile.book.isNew}
+      isJustRead={isAndroidPhone &&
+        tile.book.id === justRead &&
+        tile.book.reading.state === "read"}
       cover={shownCover(tile.book)}
+      isStandIn={usesStandIns}
+      onNotConnected={marksAway && tile.book.file.kind === "notConnected"
+        ? onNotConnected
+        : undefined}
       {look}
       {selection}
-      order={bookOrder}
+      {marksPicks}
+      order={pickOrder}
+    />
+  {:else if tile.kind === "volume"}
+    <SectionVolumeCover
+      {tile}
+      href={volumePage(tile.volume)}
+      cover={shownCover(tile.chapters[0])}
+      {look}
+      {selection}
+      {marksPicks}
+      order={pickOrder}
     />
   {:else}
     <SectionGap missing={tile.missing} {look} />
@@ -63,7 +104,8 @@
   {isComplete}
   {onNearEnd}
   {cell}
-  style={coversTrack(platform, width.current)}
-  class="gap-x-lg gap-y-cover-row"
+  style={grid.track}
+  class={grid.gap}
   itemClass="min-inline-none"
+  trailingGap={isAndroidPhone ? "dropped" : "kept"}
 />

@@ -21,7 +21,8 @@ const TAILWIND_NAME = {
   tracking: "tracking-native",
   shadow: "shadow-native",
   blur: "blur-native",
-} satisfies Record<Kind, string>;
+  scale: undefined,
+} satisfies Record<Kind, string | undefined>;
 
 type Scope = "every" | "light" | "dark";
 
@@ -29,8 +30,20 @@ const SCOPES: readonly Scope[] = ["every", "light", "dark"];
 
 const DEFAULT_SELECTOR = ":root,\n[data-theme]";
 
-const REDUCED_MOTION_SELECTOR =
-  "  :root,\n  :root[data-platform],\n  [data-theme],\n  :root[data-platform] [data-theme]";
+const UNLESS_SYSTEM_KEEPS_MOTION = ':root:not([data-system-motion="kept"])';
+
+const SYSTEM_REMOVED_MOTION = ':root[data-system-motion="removed"]';
+
+function everyThemedPartUnder(root: string, indent: string): string {
+  return [
+    root,
+    `${root}[data-platform]`,
+    `${root} [data-theme]`,
+    `${root}[data-platform] [data-theme]`,
+  ]
+    .map((selector) => `${indent}${selector}`)
+    .join(",\n");
+}
 
 function nativeName(token: Token): string {
   return `--native-${token.kind}-${token.name}`;
@@ -77,6 +90,9 @@ const MODE_ATTRIBUTE = {
   "contrast-more": '[data-contrast="more"]',
   "transparency-reduced": '[data-transparency="reduced"]',
   "colours-wallpaper": '[data-colours="wallpaper"]',
+  "tap-targets-larger": '[data-tap-targets="larger"]',
+  "text-size-larger": '[data-text-size="larger"]',
+  "text-size-largest": '[data-text-size="largest"]',
 } satisfies Record<Mode, string>;
 
 function modeBlocks(tokens: readonly Token[], platform: Platform): string[] {
@@ -127,10 +143,12 @@ function indexFile(
     .join("\n");
   const theme = block(
     "@theme inline",
-    tokens.map(
-      (token) =>
-        `  --${TAILWIND_NAME[token.kind]}-${token.name}: var(${nativeName(token)});`,
-    ),
+    tokens.flatMap((token) => {
+      const tailwindName = TAILWIND_NAME[token.kind];
+      return tailwindName === undefined
+        ? []
+        : [`  --${tailwindName}-${token.name}: var(${nativeName(token)});`];
+    }),
   );
   const stilled = tokens.flatMap((token) =>
     token.reducedMotion === undefined
@@ -141,9 +159,17 @@ function indexFile(
     stilled.length === 0
       ? []
       : [
-          `@media (prefers-reduced-motion: reduce) {\n${REDUCED_MOTION_SELECTOR} {\n${stilled.join("\n")}\n  }\n}\n`,
+          `@media (prefers-reduced-motion: reduce) {\n${everyThemedPartUnder(UNLESS_SYSTEM_KEEPS_MOTION, "  ")} {\n${stilled.join("\n")}\n  }\n}\n`,
         ];
-  return [`${imports}\n`, theme, ...reducedMotion].join("\n");
+  const removed = tokens.flatMap((token) => {
+    const value = token.reducedMotion ?? token.removedMotion;
+    return value === undefined ? [] : [declaration(token, value)];
+  });
+  const removedMotion =
+    removed.length === 0
+      ? []
+      : [block(everyThemedPartUnder(SYSTEM_REMOVED_MOTION, ""), removed)];
+  return [`${imports}\n`, theme, ...reducedMotion, ...removedMotion].join("\n");
 }
 
 export function renderPlatformTokens(

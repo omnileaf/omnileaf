@@ -5,6 +5,7 @@ use omnileaf_sync_proto::{BookId, BookmarkId, CategoryId, IdError, ProfileId, Se
 const BOOK: &str = "book";
 const POSITION: &str = "pos";
 const READ: &str = "read";
+pub(crate) const READ_INHERITED: &str = "read.inherited";
 const FURTHEST: &str = "max";
 const BOOKMARK: &str = "bookmark";
 const BOOK_HIGH: &str = "book_hi";
@@ -304,6 +305,10 @@ impl Key {
             _ => None,
         })
     }
+}
+
+pub(crate) const fn read_inheritance_address(profile: ProfileId, book: BookId) -> Address {
+    book_field(profile, book, READ_INHERITED)
 }
 
 impl LatestKey {

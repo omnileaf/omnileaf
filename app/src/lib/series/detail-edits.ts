@@ -1,13 +1,16 @@
 import type {
   DetailEdits,
+  DetailField,
   SeriesDetails,
   SeriesPerson,
 } from "#lib/ipc/bindings.ts";
 
+import { sameRoles } from "./creator-role.ts";
+
 export type TextField = "title" | "summary";
 export type ListField = "people" | "tags";
 export type EditableField = TextField | ListField;
-export type ChangedField = EditableField | "adultMark";
+export type ChangedField = DetailField;
 
 export interface DetailDraft {
   readonly title: string;
@@ -53,7 +56,8 @@ function samePeople(
     one.length === other.length &&
     one.every(
       (person, index) =>
-        person.name === other[index]?.name && person.role === other[index].role,
+        person.name === other[index]?.name &&
+        sameRoles(person.roles, other[index].roles),
     )
   );
 }
@@ -119,6 +123,15 @@ export function changesBetween(
 function typedOver(typed: string, fromFile: string | null): string | null {
   const kept = typed.trim();
   return kept === "" || kept === fromFile ? null : kept;
+}
+
+export function titleOnSave(
+  details: SeriesDetails,
+  draft: DetailDraft,
+): string {
+  return (
+    typedOver(draft.title, details.title.fromFile) ?? details.title.fromFile
+  );
 }
 
 export function editsOf(

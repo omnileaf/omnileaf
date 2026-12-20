@@ -14,6 +14,7 @@ import {
   boxOf,
   expect,
   framesPassed,
+  MEDIUM_MIN_WIDTH,
   onPlatform,
   settle,
   sidewaysOverflow,
@@ -21,6 +22,7 @@ import {
   testOnlyInItsWebview,
 } from "./fixtures.ts";
 import { foldsIntoMore, openSortAndFilter } from "./library-controls.ts";
+import { listenForPageErrors } from "./page-errors.ts";
 import { pagedSeries, sampleSeries } from "./series-catalog.ts";
 
 const WIDTHS = [
@@ -104,8 +106,14 @@ function controlsOf(heading: Locator): Locator {
 
 function searchEntryIn(scope: Locator): Locator {
   return scope
-    .getByRole("searchbox", { name: english.search_library_field })
+    .getByRole("searchbox", { name: english.search_field })
     .or(scope.getByRole("link", { name: english.search_open }));
+}
+
+function isPhoneWide(page: Page): boolean {
+  return (
+    (page.viewportSize()?.width ?? Number.POSITIVE_INFINITY) < MEDIUM_MIN_WIDTH
+  );
 }
 
 function countOf(page: Page): Locator {
@@ -548,6 +556,10 @@ for (const platform of PLATFORMS) {
       await page.goto("/");
       const heading = buttonHolderOf(page);
       const folded = await foldsIntoMore(page);
+      const searchName =
+        platform === "android"
+          ? english.search_open_library
+          : english.search_open;
       const named = [
         ...(folded
           ? []
@@ -565,10 +577,7 @@ for (const platform of PLATFORMS) {
                 english.library_filter_and_sort,
               ],
             ] as const)),
-        [
-          heading.getByRole("link", { name: english.search_open }),
-          english.search_open,
-        ],
+        [heading.getByRole("link", { name: searchName }), searchName],
         [
           heading.getByRole("button", { name: english.library_more }),
           english.library_more,
@@ -660,10 +669,11 @@ for (const platform of PLATFORMS) {
         },
       });
 
-      test("says nothing changed and offers Try again in place of Add a folder", async ({
+      test("says nothing changed, offers Try again in place of Add a folder, and keeps only Search and More on an Android phone", async ({
         page,
       }) => {
         await page.goto("/");
+        const keepsSearchAndMore = platform === "android" && isPhoneWide(page);
 
         const problem = page.getByRole("alert");
 
@@ -680,12 +690,17 @@ for (const platform of PLATFORMS) {
           page.getByRole("button", { name: english.library_add_folder }),
         ).toHaveCount(0);
         const main = page.getByRole("main");
-        await expect(searchEntryIn(main)).toHaveCount(0);
+        await expect(searchEntryIn(main)).toHaveCount(
+          keepsSearchAndMore ? 1 : 0,
+        );
+        await expect(
+          main.getByRole("button", { name: english.library_more }),
+        ).toHaveCount(keepsSearchAndMore ? 1 : 0);
         await expect(
           main.getByRole("button", { name: english.library_filter_and_sort }),
         ).toHaveCount(0);
         await expect(
-          main.getByRole("button", { name: english.library_more }),
+          main.getByRole("button", { name: english.library_view_options }),
         ).toHaveCount(0);
       });
     });
@@ -698,7 +713,7 @@ for (const platform of PLATFORMS) {
         },
       });
 
-      test("keeps search, filter and view in the toolbar and hides the count", async ({
+      test("keeps search, filter and view in the toolbar, and the count only on an Android phone", async ({
         page,
       }) => {
         await page.goto("/");
@@ -721,7 +736,9 @@ for (const platform of PLATFORMS) {
             holder.getByRole("button", { name: english.library_view_options }),
           ).toBeVisible();
         }
-        await expect(countOf(page)).toHaveCount(0);
+        await expect(countOf(page)).toHaveCount(
+          platform === "android" && isPhoneWide(page) ? 1 : 0,
+        );
       });
     });
   });
@@ -742,7 +759,7 @@ test.describe("the heading's search on linux", () => {
 
     const field = await borderOf(
       heading
-        .getByRole("searchbox", { name: english.search_library_field })
+        .getByRole("searchbox", { name: english.search_field })
         .locator(".."),
     );
     const viewOptions = await borderOf(
@@ -780,7 +797,10 @@ test.describe("the heading's search on linux", () => {
 
 for (const platform of ["ios", "linux"] as const) {
   test.describe(`the heading resized across its folds on ${platform}`, () => {
-    test.use({ backend: backendFor(platform, "filled") });
+    test.use({
+      backend: backendFor(platform, "filled"),
+      deviceScaleFactor: 1,
+    });
 
     test("refits without a single page or interface error", async ({
       page,
@@ -790,27 +810,13 @@ for (const platform of ["ios", "linux"] as const) {
         "each engine resizes once, from the screen the platform runs on",
       );
       test.slow(true, "resizing the window 82 times takes WebKit a while");
-      const pageErrors: string[] = [];
-      page.on("pageerror", (error) => {
-        pageErrors.push(error.message);
-      });
+      const heard = await listenForPageErrors(page);
       await page.addInitScript(() => {
         localStorage.setItem("omnileaf.language", "en-XA");
         localStorage.setItem(
           "omnileaf.screenshotMode",
           JSON.stringify({ activity: { kind: "on" } }),
         );
-        const heard: string[] = [];
-        Object.assign(window, { heardErrors: heard });
-        window.addEventListener("error", (event) => {
-          heard.push(event.message);
-        });
-        window.addEventListener("unhandledrejection", (event) => {
-          heard.push(String(event.reason));
-        });
-        window.addEventListener("omnileaf:interface-error", (event) => {
-          heard.push(String((event as CustomEvent).detail));
-        });
       });
       await openAt(page, RESIZE_SWEEP[0] ?? 0, "on");
       await expect(countOf(page)).toBeVisible();
@@ -819,11 +825,8 @@ for (const platform of ["ios", "linux"] as const) {
         await page.setViewportSize({ width, height: HEIGHT });
       }
 
-      const heard = await page.evaluate(
-        () => (window as unknown as { heardErrors: string[] }).heardErrors,
-      );
-      expect([...pageErrors, ...heard]).toEqual([]);
-      expect(await sidewaysOverflow(page)).toEqual([]);
+      await expect.poll(() => sidewaysOverflow(page)).toEqual([]);
+      expect(await heard()).toEqual([]);
     });
   });
 }

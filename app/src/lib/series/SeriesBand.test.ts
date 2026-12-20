@@ -30,6 +30,7 @@ async function bandOn(platform: Platform) {
     height: band.getBoundingClientRect().height,
     picture: getComputedStyle(picture).opacity,
     fade: getComputedStyle(band).maskImage,
+    ground: getComputedStyle(band).backgroundColor,
   };
 }
 
@@ -52,6 +53,12 @@ test("lays Android's band as a pale 176px wash that fades out with the cover at 
   expect(band.height).toBe(176);
   expect(band.picture).toBe("0.3");
   expect(band.fade).toContain("linear-gradient");
+});
+
+test("lets the page's ground show through Android's band, not a filled box", async () => {
+  const band = await bandOn("android");
+
+  expect(band.ground).toBe("rgba(0, 0, 0, 0)");
 });
 
 test("keeps the 240px full-strength band on an iPhone", async () => {

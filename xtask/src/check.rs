@@ -18,10 +18,15 @@ impl Group {
     }
 }
 
+pub(crate) enum Program {
+    OnPath(&'static str),
+    InWorkspace(&'static str),
+}
+
 pub(crate) struct Step {
     pub(crate) name: &'static str,
     pub(crate) group: Group,
-    pub(crate) program: &'static str,
+    pub(crate) program: Program,
     pub(crate) args: &'static [&'static str],
 }
 
@@ -31,13 +36,13 @@ pub(crate) const STEPS: &[Step] = &[
     Step {
         name: "format",
         group: Group::Portable,
-        program: "cargo",
+        program: Program::OnPath("cargo"),
         args: &["fmt", "--all", "--check"],
     },
     Step {
         name: "lint",
         group: Group::Rust,
-        program: "cargo",
+        program: Program::OnPath("cargo"),
         args: &[
             "clippy",
             "--workspace",
@@ -52,13 +57,13 @@ pub(crate) const STEPS: &[Step] = &[
     Step {
         name: "fuzz format",
         group: Group::Portable,
-        program: "cargo",
+        program: Program::OnPath("cargo"),
         args: &["fmt", "--manifest-path", "fuzz/Cargo.toml", "--check"],
     },
     Step {
         name: "fuzz lint",
         group: Group::Portable,
-        program: "cargo",
+        program: Program::OnPath("cargo"),
         args: &[
             "clippy",
             "--manifest-path",
@@ -73,7 +78,7 @@ pub(crate) const STEPS: &[Step] = &[
     Step {
         name: "engine lint without rar",
         group: Group::Portable,
-        program: "cargo",
+        program: Program::OnPath("cargo"),
         args: &[
             "clippy",
             "--package",
@@ -88,7 +93,7 @@ pub(crate) const STEPS: &[Step] = &[
     Step {
         name: "engine tests without rar",
         group: Group::Portable,
-        program: "cargo",
+        program: Program::OnPath("cargo"),
         args: &[
             "test",
             "--package",
@@ -110,7 +115,7 @@ pub(crate) const STEPS: &[Step] = &[
     Step {
         name: TEST,
         group: Group::Rust,
-        program: "cargo",
+        program: Program::OnPath("cargo"),
         args: &[
             "nextest",
             "run",
@@ -122,7 +127,7 @@ pub(crate) const STEPS: &[Step] = &[
     Step {
         name: "listing speed",
         group: Group::Rust,
-        program: "cargo",
+        program: Program::OnPath("cargo"),
         args: &[
             "nextest",
             "run",
@@ -140,7 +145,7 @@ pub(crate) const STEPS: &[Step] = &[
     Step {
         name: "cb7 first page speed",
         group: Group::Rust,
-        program: "cargo",
+        program: Program::OnPath("cargo"),
         args: &[
             "nextest",
             "run",
@@ -158,7 +163,7 @@ pub(crate) const STEPS: &[Step] = &[
     Step {
         name: "rar first page speed",
         group: Group::Rust,
-        program: "cargo",
+        program: Program::OnPath("cargo"),
         args: &[
             "nextest",
             "run",
@@ -176,9 +181,27 @@ pub(crate) const STEPS: &[Step] = &[
         ],
     },
     Step {
+        name: "stand-ins speed",
+        group: Group::Rust,
+        program: Program::OnPath("cargo"),
+        args: &[
+            "nextest",
+            "run",
+            "--package",
+            "omnileaf-db",
+            "--test",
+            "stand_ins_speed",
+            "--release",
+            "--run-ignored",
+            "only",
+            "--no-capture",
+            "--locked",
+        ],
+    },
+    Step {
         name: "title page speed",
         group: Group::Rust,
-        program: "cargo",
+        program: Program::OnPath("cargo"),
         args: &[
             "nextest",
             "run",
@@ -196,7 +219,7 @@ pub(crate) const STEPS: &[Step] = &[
     Step {
         name: "series books speed",
         group: Group::Rust,
-        program: "cargo",
+        program: Program::OnPath("cargo"),
         args: &[
             "nextest",
             "run",
@@ -214,7 +237,7 @@ pub(crate) const STEPS: &[Step] = &[
     Step {
         name: "library filter speed",
         group: Group::Rust,
-        program: "cargo",
+        program: Program::OnPath("cargo"),
         args: &[
             "nextest",
             "run",
@@ -232,7 +255,7 @@ pub(crate) const STEPS: &[Step] = &[
     Step {
         name: "library search speed",
         group: Group::Rust,
-        program: "cargo",
+        program: Program::OnPath("cargo"),
         args: &[
             "nextest",
             "run",
@@ -250,7 +273,7 @@ pub(crate) const STEPS: &[Step] = &[
     Step {
         name: "title re-key speed",
         group: Group::Rust,
-        program: "cargo",
+        program: Program::OnPath("cargo"),
         args: &[
             "nextest",
             "run",
@@ -268,7 +291,7 @@ pub(crate) const STEPS: &[Step] = &[
     Step {
         name: "profile switch speed",
         group: Group::Rust,
-        program: "cargo",
+        program: Program::OnPath("cargo"),
         args: &[
             "nextest",
             "run",
@@ -286,7 +309,7 @@ pub(crate) const STEPS: &[Step] = &[
     Step {
         name: "scan speed",
         group: Group::Rust,
-        program: "cargo",
+        program: Program::OnPath("cargo"),
         args: &[
             "nextest",
             "run",
@@ -304,7 +327,7 @@ pub(crate) const STEPS: &[Step] = &[
     Step {
         name: "cover speed",
         group: Group::Rust,
-        program: "cargo",
+        program: Program::OnPath("cargo"),
         args: &[
             "nextest",
             "run",
@@ -322,7 +345,7 @@ pub(crate) const STEPS: &[Step] = &[
     Step {
         name: "page speed",
         group: Group::Rust,
-        program: "cargo",
+        program: Program::OnPath("cargo"),
         args: &[
             "nextest",
             "run",
@@ -340,7 +363,7 @@ pub(crate) const STEPS: &[Step] = &[
     Step {
         name: "cropped page speed",
         group: Group::Rust,
-        program: "cargo",
+        program: Program::OnPath("cargo"),
         args: &[
             "nextest",
             "run",
@@ -356,9 +379,29 @@ pub(crate) const STEPS: &[Step] = &[
         ],
     },
     Step {
+        name: "next book speed",
+        group: Group::Rust,
+        program: Program::OnPath("cargo"),
+        args: &[
+            "nextest",
+            "run",
+            "--package",
+            "omnileaf-engine",
+            "--test",
+            "next_book_speed",
+            "--release",
+            "--run-ignored",
+            "only",
+            "--test-threads",
+            "1",
+            "--no-capture",
+            "--locked",
+        ],
+    },
+    Step {
         name: "webassembly",
         group: Group::Portable,
-        program: "cargo",
+        program: Program::OnPath("cargo"),
         args: &[
             "build",
             "--package",
@@ -371,67 +414,73 @@ pub(crate) const STEPS: &[Step] = &[
     Step {
         name: "dependencies",
         group: Group::Portable,
-        program: "cargo",
-        args: &["deny", "--locked", "check"],
+        program: Program::OnPath("cargo"),
+        args: &["deny", "--locked", "check", "bans", "licenses", "sources"],
+    },
+    Step {
+        name: "advisories",
+        group: Group::Portable,
+        program: Program::OnPath("cargo"),
+        args: &["deny", "--locked", "check", "advisories"],
     },
     Step {
         name: "policy",
         group: Group::Portable,
-        program: "cargo",
+        program: Program::OnPath("cargo"),
         args: &["xtask", "policy"],
     },
     Step {
         name: "licences",
         group: Group::Portable,
-        program: "cargo",
+        program: Program::OnPath("cargo"),
         args: &["xtask", "licences", "--check"],
     },
     Step {
         name: "vendored sources",
         group: Group::Portable,
-        program: "cargo",
+        program: Program::OnPath("cargo"),
         args: &["xtask", "vendor-check"],
     },
     Step {
         name: "sync rules",
         group: Group::Portable,
-        program: "cargo",
+        program: Program::OnPath("cargo"),
         args: &["xtask", "lint-sync"],
     },
     Step {
         name: "comment rules",
         group: Group::Portable,
-        program: "cargo",
+        program: Program::OnPath("cargo"),
         args: &["xtask", "lint-comments"],
     },
     Step {
         name: "interface types",
         group: Group::Interface,
-        program: "pnpm",
+        program: Program::OnPath("pnpm"),
         args: &["--recursive", "run", "check"],
     },
     Step {
         name: "interface lint",
         group: Group::Interface,
-        program: "pnpm",
+        program: Program::OnPath("pnpm"),
         args: &["--recursive", "run", "lint"],
     },
     Step {
         name: "interface tests",
         group: Group::Interface,
-        program: "pnpm",
+        program: Program::OnPath("pnpm"),
         args: &["--recursive", "run", "test"],
     },
     Step {
         name: "interface build",
         group: Group::Interface,
-        program: "pnpm",
+        program: Program::OnPath("pnpm"),
         args: &["--recursive", "run", "build"],
     },
     Step {
         name: "browser tests",
         group: Group::Browser,
-        program: "pnpm",
+        program: Program::OnPath("pnpm"),
         args: &[
             "--recursive",
             "--workspace-concurrency=1",
@@ -440,15 +489,51 @@ pub(crate) const STEPS: &[Step] = &[
         ],
     },
     Step {
+        name: "kit page tests",
+        group: Group::Browser,
+        program: Program::OnPath("pnpm"),
+        args: &["--recursive", "run", "test:kit"],
+    },
+    Step {
         name: "app tests",
         group: Group::App,
-        program: "pnpm",
+        program: Program::OnPath("pnpm"),
         args: &["--recursive", "run", "test:app"],
+    },
+    Step {
+        name: "android rust lint",
+        group: Group::Android,
+        program: Program::OnPath("cargo"),
+        args: &[
+            "clippy",
+            "--locked",
+            "--package",
+            "omnileaf-app",
+            "--package",
+            "omnileaf-backup-job",
+            "--package",
+            "omnileaf-folder-access",
+            "--package",
+            "omnileaf-formats",
+            "--package",
+            "omnileaf-engine",
+            "--package",
+            "omnileaf-libarchive",
+            "--features",
+            "omnileaf-formats/rar",
+            "--all-targets",
+            "--no-deps",
+            "--target",
+            "aarch64-linux-android",
+            "--",
+            "--deny",
+            "warnings",
+        ],
     },
     Step {
         name: "android lint",
         group: Group::Android,
-        program: "app/src-tauri/gen/android/gradlew",
+        program: Program::InWorkspace("app/src-tauri/gen/android/gradlew"),
         args: &[
             "--project-dir",
             "app/src-tauri/gen/android",
@@ -459,15 +544,26 @@ pub(crate) const STEPS: &[Step] = &[
         ],
     },
     Step {
+        name: "kotlin unit tests",
+        group: Group::Android,
+        program: Program::InWorkspace("app/src-tauri/gen/android/gradlew"),
+        args: &[
+            "--project-dir",
+            "app/src-tauri/gen/android",
+            ":app:testUniversalDebugUnitTest",
+            ":omnileaf-folder-access:testDebugUnitTest",
+        ],
+    },
+    Step {
         name: "android tests",
         group: Group::Android,
-        program: "pnpm",
+        program: Program::OnPath("pnpm"),
         args: &["--recursive", "run", "test:android"],
     },
     Step {
         name: "ios lint",
         group: Group::Ios,
-        program: "cargo",
+        program: Program::OnPath("cargo"),
         args: &[
             "clippy",
             "--locked",
@@ -492,7 +588,7 @@ pub(crate) const STEPS: &[Step] = &[
     Step {
         name: "folder bookmark tests",
         group: Group::Ios,
-        program: "swift",
+        program: Program::OnPath("swift"),
         args: &[
             "test",
             "--package-path",
@@ -502,7 +598,7 @@ pub(crate) const STEPS: &[Step] = &[
     Step {
         name: "ios tests",
         group: Group::Ios,
-        program: "pnpm",
+        program: Program::OnPath("pnpm"),
         args: &["--recursive", "run", "test:ios"],
     },
 ];
@@ -609,7 +705,13 @@ pub(crate) fn run_all<'a>(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::cell::RefCell;
+    use crate::{lint_sync::SOURCE_ROOTS, workspace};
+    use std::{
+        cell::RefCell,
+        collections::{BTreeMap, BTreeSet},
+        ffi::OsStr,
+        path::Path,
+    };
 
     struct FakeRunner {
         failing: Option<&'static str>,
@@ -641,19 +743,19 @@ mod tests {
         Step {
             name: "first",
             group: Group::Rust,
-            program: "true",
+            program: Program::OnPath("true"),
             args: &[],
         },
         Step {
             name: "second",
             group: Group::Interface,
-            program: "true",
+            program: Program::OnPath("true"),
             args: &[],
         },
         Step {
             name: "third",
             group: Group::Rust,
-            program: "true",
+            program: Program::OnPath("true"),
             args: &[],
         },
     ];
@@ -709,25 +811,25 @@ mod tests {
         Step {
             name: "rust",
             group: Group::Rust,
-            program: "true",
+            program: Program::OnPath("true"),
             args: &[],
         },
         Step {
             name: "portable",
             group: Group::Portable,
-            program: "true",
+            program: Program::OnPath("true"),
             args: &[],
         },
         Step {
             name: "android",
             group: Group::Android,
-            program: "true",
+            program: Program::OnPath("true"),
             args: &[],
         },
         Step {
             name: "ios",
             group: Group::Ios,
-            program: "true",
+            program: Program::OnPath("true"),
             args: &[],
         },
     ];
@@ -765,6 +867,7 @@ mod tests {
                 "listing speed",
                 "cb7 first page speed",
                 "rar first page speed",
+                "stand-ins speed",
                 "title page speed",
                 "series books speed",
                 "library filter speed",
@@ -775,6 +878,7 @@ mod tests {
                 "cover speed",
                 "page speed",
                 "cropped page speed",
+                "next book speed",
             ]
         );
     }
@@ -791,6 +895,7 @@ mod tests {
                 "engine tests without rar",
                 "webassembly",
                 "dependencies",
+                "advisories",
                 "policy",
                 "licences",
                 "vendored sources",
@@ -801,8 +906,125 @@ mod tests {
     }
 
     #[test]
-    fn the_android_group_checks_the_kotlin_before_running_the_app() {
-        assert_eq!(names_in(Group::Android), ["android lint", "android tests"]);
+    fn the_android_group_checks_and_unit_tests_the_kotlin_before_running_the_app() {
+        assert_eq!(
+            names_in(Group::Android),
+            [
+                "android rust lint",
+                "android lint",
+                "kotlin unit tests",
+                "android tests"
+            ]
+        );
+    }
+
+    #[test]
+    fn the_browser_group_runs_the_kit_page_tests_after_the_browser_tests() {
+        assert_eq!(
+            names_in(Group::Browser),
+            ["browser tests", "kit page tests"]
+        );
+    }
+
+    const ANDROID_CFG: &str = r#"target_os = "android""#;
+
+    fn manifest_of<'a>(path: &str, manifests: &BTreeMap<&str, &'a [u8]>) -> Option<&'a [u8]> {
+        if !SOURCE_ROOTS.iter().any(|root| path.starts_with(root)) {
+            return None;
+        }
+        Path::new(path)
+            .ancestors()
+            .filter_map(Path::to_str)
+            .find_map(|folder| manifests.get(folder).copied())
+    }
+
+    fn is_rust_with_android_cfg(path: &str, bytes: &[u8]) -> bool {
+        let is_rust = Path::new(path).extension() == Some(OsStr::new("rs"));
+        is_rust && String::from_utf8_lossy(bytes).contains(ANDROID_CFG)
+    }
+
+    fn package_name(manifest: &[u8]) -> String {
+        String::from_utf8_lossy(manifest)
+            .lines()
+            .find_map(|line| line.strip_prefix("name = \"")?.strip_suffix('"'))
+            .unwrap()
+            .to_owned()
+    }
+
+    fn packages_with_android_cfg(files: &[(String, Vec<u8>)]) -> BTreeSet<String> {
+        let manifests: BTreeMap<&str, &[u8]> = files
+            .iter()
+            .filter_map(|(path, bytes)| Some((path.strip_suffix("/Cargo.toml")?, bytes.as_slice())))
+            .collect();
+        files
+            .iter()
+            .filter(|(path, bytes)| is_rust_with_android_cfg(path, bytes))
+            .filter_map(|(path, _)| manifest_of(path, &manifests))
+            .map(package_name)
+            .collect()
+    }
+
+    fn file(path: &str, contents: &str) -> (String, Vec<u8>) {
+        (path.to_owned(), contents.as_bytes().to_vec())
+    }
+
+    fn manifest(folder: &str, package: &str) -> (String, Vec<u8>) {
+        file(
+            &format!("{folder}/Cargo.toml"),
+            &format!("[package]\nname = \"{package}\"\n"),
+        )
+    }
+
+    const ANDROID_ONLY_FUNCTION: &str = "#[cfg(target_os = \"android\")]\nfn on_android() {}\n";
+
+    #[test]
+    fn finds_an_android_cfg_in_any_target_of_a_crate() {
+        let files = [
+            manifest("crates/in-tests", "in-tests"),
+            file("crates/in-tests/tests/watch.rs", ANDROID_ONLY_FUNCTION),
+            manifest("crates/in-build-script", "in-build-script"),
+            file("crates/in-build-script/build.rs", ANDROID_ONLY_FUNCTION),
+            manifest("crates/outer/inner", "inner"),
+            file("crates/outer/inner/src/lib.rs", ANDROID_ONLY_FUNCTION),
+            manifest("app/src-tauri", "app"),
+            file("app/src-tauri/benches/open.rs", ANDROID_ONLY_FUNCTION),
+        ];
+
+        let packages = packages_with_android_cfg(&files);
+
+        assert_eq!(
+            packages,
+            BTreeSet::from(["app", "in-build-script", "in-tests", "inner"].map(String::from))
+        );
+    }
+
+    #[test]
+    fn leaves_out_android_cfgs_outside_the_source_roots() {
+        let files = [
+            manifest("xtask", "xtask"),
+            file("xtask/src/check.rs", ANDROID_ONLY_FUNCTION),
+        ];
+
+        let packages = packages_with_android_cfg(&files);
+
+        assert_eq!(packages, BTreeSet::new());
+    }
+
+    #[test]
+    fn the_android_rust_lint_covers_every_crate_with_an_android_cfg() {
+        let files = workspace::repository_files(&workspace::root()).unwrap();
+        let android_crates = packages_with_android_cfg(&files);
+
+        let linted: BTreeSet<String> = step(Group::Android, "android rust lint")
+            .args
+            .windows(2)
+            .filter(|pair| pair[0] == "--package")
+            .map(|pair| pair[1].to_owned())
+            .collect();
+
+        assert!(android_crates.contains("omnileaf-app"));
+        let unlinted: Vec<&String> = android_crates.difference(&linted).collect();
+        assert_eq!(unlinted, Vec::<&String>::new());
     }
 
     #[test]
@@ -811,6 +1033,18 @@ mod tests {
             names_in(Group::Ios),
             ["ios lint", "folder bookmark tests", "ios tests"]
         );
+    }
+
+    #[test]
+    fn the_advisory_database_is_checked_apart_from_the_other_dependency_checks() {
+        let dependencies = step(Group::Portable, "dependencies").args;
+        let advisories = step(Group::Portable, "advisories").args;
+
+        assert_eq!(
+            dependencies.last_chunk(),
+            Some(&["bans", "licenses", "sources"])
+        );
+        assert_eq!(advisories.last_chunk(), Some(&["advisories"]));
     }
 
     fn portable_group_runs_on_the_fuzz_crate(subcommand: &str) -> bool {
@@ -887,31 +1121,31 @@ mod tests {
         );
     }
 
-    fn rust_step(name: &str) -> &'static Step {
+    fn step(group: Group, name: &str) -> &'static Step {
         STEPS
             .iter()
-            .find(|step| step.group == Group::Rust && step.name == name)
+            .find(|step| step.group == group && step.name == name)
             .unwrap()
     }
 
     #[test]
     fn runs_only_its_partition_of_the_tests() {
-        let args = args_with_partition(rust_step("test"), Some("hash:2/3"));
+        let args = args_with_partition(step(Group::Rust, "test"), Some("hash:2/3"));
 
         assert_eq!(args.last_chunk(), Some(&["--partition", "hash:2/3"]));
     }
 
     #[test]
     fn runs_every_test_without_a_partition() {
-        let args = args_with_partition(rust_step("test"), None);
+        let args = args_with_partition(step(Group::Rust, "test"), None);
 
-        assert_eq!(args, rust_step("test").args);
+        assert_eq!(args, step(Group::Rust, "test").args);
     }
 
     #[test]
     fn leaves_the_other_steps_whole_with_a_partition() {
-        let args = args_with_partition(rust_step("lint"), Some("hash:2/3"));
+        let args = args_with_partition(step(Group::Rust, "lint"), Some("hash:2/3"));
 
-        assert_eq!(args, rust_step("lint").args);
+        assert_eq!(args, step(Group::Rust, "lint").args);
     }
 }

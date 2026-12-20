@@ -3,12 +3,17 @@ import adapter from "@sveltejs/adapter-static";
 import { sveltekit } from "@sveltejs/kit/vite";
 import tailwindcss from "@tailwindcss/vite";
 import { playwright } from "@vitest/browser-playwright";
+import { execFileSync } from "node:child_process";
 import { configDefaults, defineConfig } from "vitest/config";
 
 import {
   javascriptLicences,
   type LicencesMode,
 } from "./scripts/javascript-licences.ts";
+import { buildDateOf } from "./scripts/build-date.ts";
+import { BUILD_TARGET } from "./scripts/browser-floor.ts";
+import { ecmascriptFloor } from "./scripts/ecmascript-floor.ts";
+import { LUCIDE_ALIAS } from "./scripts/lucide-alias.ts";
 import { sampleLibraryArt } from "./scripts/sample-library-art.ts";
 import { TEST_BROWSER_CONTEXT } from "./tests/browser-context.ts";
 
@@ -22,11 +27,32 @@ const IOS_ONLY_APP_SPECS = "tests/app/**/*.ios.e2e.ts";
 const SLOW_APP_SPECS = "tests/app/**/*.slow.e2e.ts";
 const SLOW_ANDROID_APP_SPECS = "tests/app/**/*.android.slow.e2e.ts";
 const HARNESS_TESTS = "tests/app/**/*.test.ts";
+const NODE_SCRIPT_TESTS = "scripts/**/*.node.test.ts";
 const BRANDING = "../branding";
+const NAME_MATCHES =
+  "../crates/omnileaf-sync-proto/tests/golden/norm_matches.json";
 /** The interface ships inside the app, so no newer version can appear while it runs. */
 const NO_VERSION_POLLING = 0;
 
 const phoneDevHost = process.env.TAURI_DEV_HOST;
+
+function lastCommitDate(): string | undefined {
+  try {
+    return execFileSync("git", ["log", "-1", "--format=%cI"], {
+      encoding: "utf8",
+    }).trim();
+  } catch {
+    return undefined;
+  }
+}
+
+const buildDate = buildDateOf({
+  sourceDateEpoch: process.env.SOURCE_DATE_EPOCH,
+  commitDate: lastCommitDate,
+});
+if (process.env.VITE_BUILD_DATE === undefined && buildDate !== undefined) {
+  process.env.VITE_BUILD_DATE = buildDate;
+}
 const licencesMode: LicencesMode =
   process.env.UPDATE_LICENCES === undefined ? "verify" : "write";
 const phoneAccess =
@@ -41,14 +67,18 @@ function keepIconArtworkOutOfTheCss(filePath: string): false | undefined {
 }
 
 export default defineConfig({
-  build: { assetsInlineLimit: keepIconArtworkOutOfTheCss },
+  build: {
+    target: BUILD_TARGET,
+    assetsInlineLimit: keepIconArtworkOutOfTheCss,
+  },
   clearScreen: false,
+  resolve: { alias: [LUCIDE_ALIAS] },
   server: {
     port: DEV_SERVER_PORT,
     strictPort: true,
     ...phoneAccess,
     watch: { ignored: ["**/src-tauri/**"] },
-    fs: { allow: [BRANDING] },
+    fs: { allow: [BRANDING, NAME_MATCHES] },
   },
   plugins: [
     tailwindcss(),
@@ -63,6 +93,7 @@ export default defineConfig({
       strategy: ["custom-chosen", "preferredLanguage", "baseLocale"],
     }),
     javascriptLicences(licencesMode),
+    ecmascriptFloor(),
     sampleLibraryArt(),
   ],
   test: {
@@ -72,6 +103,7 @@ export default defineConfig({
         test: {
           name: "components",
           include: ["src/**/*.test.ts", "scripts/**/*.test.ts"],
+          exclude: [...configDefaults.exclude, NODE_SCRIPT_TESTS],
           expect: { requireAssertions: true },
           browser: {
             enabled: true,
@@ -79,6 +111,14 @@ export default defineConfig({
             provider: playwright({ contextOptions: TEST_BROWSER_CONTEXT }),
             instances: [{ browser: "chromium" }],
           },
+        },
+      },
+      {
+        test: {
+          name: "scripts",
+          include: [NODE_SCRIPT_TESTS],
+          environment: "node",
+          expect: { requireAssertions: true },
         },
       },
       {

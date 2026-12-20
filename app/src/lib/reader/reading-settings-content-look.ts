@@ -1,9 +1,16 @@
+import { ROW_SUBTITLE_MUTED_TYPE } from "#lib/components/ui/item/looks.ts";
 import type { Platform } from "#lib/ipc/bindings.ts";
 import type { WidthClass } from "#lib/page/breakpoints.ts";
 import { phoneOf } from "#lib/page/platform.ts";
 import { ANDROID_LIST_HEADING } from "#lib/settings/android-flush-look.ts";
 
+import type { SliderLayout } from "./slider-layout.ts";
 import type { SettingChoiceControl } from "./setting-choice-control.ts";
+import {
+  ANDROID_SHEET_SWITCH_ROW,
+  type SheetSwitchRowLook,
+  TODAYS_SWITCH_ROW,
+} from "./sheet-switch-row-look.ts";
 
 export interface ReadingSettingsContentLook {
   readonly control: SettingChoiceControl;
@@ -13,8 +20,13 @@ export interface ReadingSettingsContentLook {
   readonly section: string;
   readonly firstSection: string;
   readonly heading: string;
+  readonly helper: string;
+  readonly pagedNote: string;
+  readonly firstRow: string;
   readonly smartFeatures: string;
   readonly smartFeaturesSize: "small" | "flat";
+  readonly switchRow: SheetSwitchRowLook;
+  readonly sliders: SliderLayout;
 }
 
 export type ModeField = "beside" | "outlined" | "row";
@@ -29,8 +41,13 @@ const TODAYS_LOOK: ReadingSettingsContentLook = {
   section: `${SECTION} pbs-xl`,
   firstSection: SECTION,
   heading: "text-small font-semibold",
+  helper: "text-caption text-muted",
+  pagedNote: "text-caption text-muted",
+  firstRow: "",
   smartFeatures: "pbs-xl",
   smartFeaturesSize: "small",
+  switchRow: TODAYS_SWITCH_ROW,
+  sliders: "beside",
 };
 
 const ANDROID_PHONE_LOOK: ReadingSettingsContentLook = {
@@ -41,15 +58,29 @@ const ANDROID_PHONE_LOOK: ReadingSettingsContentLook = {
   section: SECTION,
   firstSection: SECTION,
   heading: ANDROID_LIST_HEADING,
+  helper: ROW_SUBTITLE_MUTED_TYPE,
+  pagedNote:
+    "text-native-group-footer/native-group-footer tracking-native-group-footer text-muted",
+  firstRow: "pbs-none",
   smartFeatures: "",
   smartFeaturesSize: "flat",
+  switchRow: ANDROID_SHEET_SWITCH_ROW,
+  sliders: "above",
+};
+
+const ANDROID_WIDE_LOOK: ReadingSettingsContentLook = {
+  ...TODAYS_LOOK,
+  stripModeField: "row",
 };
 
 export function readingSettingsContentLook(
   platform: Platform,
   width: WidthClass,
 ): ReadingSettingsContentLook {
+  if (platform !== "android") {
+    return TODAYS_LOOK;
+  }
   return phoneOf(platform, width) === "android"
     ? ANDROID_PHONE_LOOK
-    : TODAYS_LOOK;
+    : ANDROID_WIDE_LOOK;
 }

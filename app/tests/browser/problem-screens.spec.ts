@@ -30,7 +30,7 @@ const SHAPES = {
 function problemTitle(page: Page): Locator {
   return page.getByRole("heading", {
     level: 1,
-    name: "This page doesn't exist",
+    name: "This page doesn’t exist",
   });
 }
 
@@ -39,7 +39,9 @@ function badgeOf(title: Locator): Locator {
 }
 
 function goToLibrary(page: Page): Locator {
-  return page.getByRole("main").getByRole("link", { name: "Go to Library" });
+  return page
+    .getByRole("main")
+    .getByRole("link", { name: "Go to the library" });
 }
 
 function pixels(locator: Locator, property: "fontSize" | "lineHeight") {
@@ -55,7 +57,7 @@ test("explains that an address leads nowhere and shows it", async ({
   await page.goto(MISSING_ADDRESS);
 
   await expect(
-    page.getByRole("heading", { level: 1, name: "This page doesn't exist" }),
+    page.getByRole("heading", { level: 1, name: "This page doesn’t exist" }),
   ).toBeVisible();
   await expect(page.getByText(MISSING_ADDRESS)).toBeVisible();
   await expect(
@@ -80,7 +82,7 @@ test("leads back to the library from a missing page", async ({ page }) => {
 
   await page
     .getByRole("main")
-    .getByRole("link", { name: "Go to Library" })
+    .getByRole("link", { name: "Go to the library" })
     .click();
 
   await expect(
@@ -92,7 +94,7 @@ test("moves focus to the problem as it opens", async ({ page }) => {
   await page.goto(MISSING_ADDRESS);
 
   await expect(
-    page.getByRole("heading", { level: 1, name: "This page doesn't exist" }),
+    page.getByRole("heading", { level: 1, name: "This page doesn’t exist" }),
   ).toBeFocused();
 });
 
@@ -194,7 +196,7 @@ for (const platform of ["linux", "android", "ios"] as const) {
       });
 
       const badgeBox = await boxOf(badge);
-      const icon = await boxOf(badge.locator("svg"));
+      const icon = await boxOf(badge.locator("svg, [data-icon]"));
       const button = await boxOf(goToLibrary(page));
       const buttonCorner = await goToLibrary(page).evaluate(
         (element) => getComputedStyle(element).borderStartStartRadius,

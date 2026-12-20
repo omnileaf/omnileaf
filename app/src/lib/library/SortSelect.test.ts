@@ -100,3 +100,15 @@ test("leaves the time left note out while another sort is chosen", async () => {
     .element(screen.getByText("Time left uses your reading speed."))
     .not.toBeInTheDocument();
 });
+
+test("shows the time left note under the sort where the field has no menu of its own", async () => {
+  const screen = await render(SortSelect, {
+    sort: { by: "timeLeft", direction: "ascending" },
+    onSortBy: vi.fn(),
+    onReverse: vi.fn(),
+  });
+
+  await expect
+    .element(screen.getByText("Time left uses your reading speed."))
+    .toBeVisible();
+});

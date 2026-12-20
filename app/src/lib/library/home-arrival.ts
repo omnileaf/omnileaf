@@ -4,6 +4,7 @@ import { assertNever } from "#lib/assert-never.ts";
 import type { HomeArrival, Platform } from "#lib/ipc/bindings.ts";
 import type { Notice } from "#lib/notices/notices.ts";
 import { m } from "#lib/paraglide/messages.js";
+import { libraryFolderShown } from "#lib/screenshot-mode/stand-ins.ts";
 
 import { folderLocation } from "./folder-location";
 import type { FolderList } from "./library-folders.svelte";
@@ -49,10 +50,13 @@ export function arrivalNotice(
 export function homeArrivalNotice(
   arrival: HomeArrival | null,
   folders: FolderList,
-  platform: Platform,
+  { platform, usesStandIns }: { platform: Platform; usesStandIns: boolean },
 ): Notice | undefined {
   const home = folders.kind === "loaded" ? folders.home : undefined;
   return home === undefined
     ? undefined
-    : arrivalNotice(arrival, folderLocation(home, platform));
+    : arrivalNotice(
+        arrival,
+        folderLocation(libraryFolderShown(home, usesStandIns), platform),
+      );
 }

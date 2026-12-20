@@ -1,8 +1,9 @@
 <script lang="ts">
   import { Plus, Tag, Tags, X } from "@lucide/svelte";
   import { Dialog } from "bits-ui";
-  import { untrack } from "svelte";
+  import { getAbortSignal, untrack } from "svelte";
 
+  import { cn } from "#lib/components/cn.ts";
   import { Button } from "#lib/components/ui/button/index.ts";
   import { Checkbox } from "#lib/components/ui/checkbox/index.ts";
   import { DialogTitle } from "#lib/components/ui/dialog/index.ts";
@@ -10,24 +11,38 @@
   import { Input } from "#lib/components/ui/input/index.ts";
   import { InputGroup } from "#lib/components/ui/input-group/index.ts";
   import { ModalContent } from "#lib/components/ui/modal/index.ts";
+  import {
+    OUTLINED_FIELD_CONTROL,
+    OutlinedField,
+  } from "#lib/components/ui/outlined-field/index.ts";
   import { commands, type SeriesLabels } from "#lib/ipc/bindings.ts";
   import {
-    ROW_SUBTITLE_TYPE,
+    ROW_SUBTITLE_MUTED_TYPE,
     ROW_TITLE_TYPE,
   } from "#lib/components/ui/item/looks.ts";
   import { ANDROID_FILTER_CHIP_LOOK } from "./filter-chip-look";
   import HeaderBadge from "#lib/page/HeaderBadge.svelte";
   import { currentPlatform } from "#lib/page/platform.ts";
+  import { failureTitleOf } from "#lib/notices/notice-failure.ts";
   import { m } from "#lib/paraglide/messages.js";
+  import { marksActionRow } from "#lib/notices/toast-room.ts";
   import type { SeriesId } from "#lib/series/series-id.ts";
 
+  import { getScreenshotMode } from "#lib/screenshot-mode/screenshot-mode.svelte.ts";
+
   import { AndroidPhone } from "./android-phone.svelte";
+  import { LabelDraft } from "./label-draft.svelte";
+  import InlineProblem from "./InlineProblem.svelte";
+  import { getLabelFailures, isTagsChanged } from "./label-failures.svelte.ts";
+  import { REAL_LABEL_NAMES, standInLabelNames } from "./label-names";
+  import { focusFieldWhenNothingToPick } from "./label-focus";
+  import type { LabelsFrom } from "./series-selection";
   import {
     ANDROID_FILTER_HEADING,
     ANDROID_FILTER_SHEET,
+    ANDROID_SUGGESTION_CHIP,
+    FILTER_SETTING_LABEL_TYPE,
   } from "./filter-sheet-look";
-
-  type Choice = "all" | "some" | "none";
 
   const ICON_SIZE = 16;
   const REMOVE_ICON_SIZE = 12;
@@ -35,36 +50,59 @@
   let {
     isOpen = $bindable(false),
     series,
-    startsAtTags,
-    onError,
+    from,
+    onApplied,
   }: {
     isOpen?: boolean;
     series: readonly SeriesId[];
-    startsAtTags: boolean;
-    onError: (error: unknown) => void;
+    from: LabelsFrom;
+    onApplied?: () => void;
   } = $props();
 
-  let labels = $state<SeriesLabels | undefined>();
-  let choices = $state<Record<string, Choice>>({});
-  let created = $state<string[]>([]);
-  let tagsAdded = $state<string[]>([]);
-  let tagsRemoved = $state<string[]>([]);
+  const count = $derived(series.length);
+  const draft = new LabelDraft(() => count);
+  const failures = getLabelFailures();
+  let isSaving = $state(false);
   let newCategory = $state("");
   let newTag = $state("");
   let tagField = $state<HTMLInputElement | null>(null);
+  let categoryField = $state<HTMLInputElement | null>(null);
+  let sheet = $state<HTMLElement | null>(null);
+  let editorSession: AbortSignal | undefined;
+  let problem = $state<{ readonly message: string; readonly at: string }>();
+  const editorState = $derived(
+    JSON.stringify([draft.changes(), newCategory, newTag]),
+  );
+
+  $effect(() => {
+    if (problem !== undefined && problem.at !== editorState) {
+      problem = undefined;
+    }
+  });
 
   const android = new AndroidPhone();
-  const actionOrder = alertLook(currentPlatform()).actionOrder;
-  const count = $derived(series.length);
+  const screenshotMode = getScreenshotMode();
+  const names = $derived(
+    screenshotMode.isOn ? standInLabelNames() : REAL_LABEL_NAMES,
+  );
+  const idBase = $props.id();
+  const suggestedLabelId = `${idBase}-suggested`;
+  const categoryFieldId = `${idBase}-category`;
+  const tagFieldId = `${idBase}-tag`;
+  const platform = currentPlatform();
+  const isOutlined = platform === "android";
+  const actionOrder = alertLook(platform).actionOrder;
   const ANDROID_ROW =
     "flex min-block-native-row flex-row-reverse items-center justify-between gap-lg py-native-row-block ps-lg pe-xl";
-  const ANDROID_FIELD =
-    "mx-lg mbe-sm mbs-sm rounded-native-outlined-field border border-native-button-outline-edge bg-transparent px-lg text-foreground block-native-outlined-field focus-within:border-accent";
   const SHARED_FIELD =
     "gap-sm rounded-control border border-border bg-background px-md text-muted block-pointer-button focus-within:border-accent touch:block-touch-target";
 
-  function fieldClass(isWide: boolean): string {
-    return android.isOn && !isWide ? ANDROID_FIELD : SHARED_FIELD;
+  function outlinedFieldClass(isWide: boolean): string {
+    return isWide ? "" : "ms-lg me-xl";
+  }
+
+  function outlinedLabelClass(isWide: boolean): string {
+    return isWide ? "bg-dialog" : "bg-native-sheet";
   }
 
   function rowClass(isWide: boolean): string {
@@ -76,106 +114,137 @@
   function titleClass(isWide: boolean): string {
     return android.isOn && !isWide ? ROW_TITLE_TYPE : "text-body";
   }
-  const tagsShown = $derived([
-    ...(labels?.tags ?? []).filter(({ tag }) => !tagsRemoved.includes(tag)),
-    ...tagsAdded.map((tag) => ({ tag, holding: count })),
-  ]);
-  const suggested = $derived(
-    (labels?.suggestedTags ?? []).filter(
-      (tag) => !tagsShown.some((shown) => shown.tag === tag),
-    ),
-  );
 
   $effect(() => {
-    if (isOpen) {
-      untrack(() => {
-        void load();
-      });
+    if (!isOpen) {
+      return;
+    }
+    const signal = getAbortSignal();
+    editorSession = signal;
+    const picked = [...series];
+    const openedFrom = from;
+    untrack(() => {
+      failures.open(signal);
+      problem = undefined;
+      draft.load(undefined);
+      isSaving = false;
+      clearFields();
+      void load(picked, openedFrom, signal);
+    });
+  });
+
+  $effect(() => {
+    if (screenshotMode.isOn) {
+      clearFields();
     }
   });
 
-  async function load(): Promise<void> {
-    const loaded = await commands.seriesLabels([...series]);
-    if (loaded.status !== "ok") {
-      onError(loaded.error);
-      return;
-    }
-    labels = loaded.data;
-    choices = Object.fromEntries(
-      loaded.data.categories.map(({ category, holding }) => [
-        category.id,
-        holding === 0 ? "none" : holding >= count ? "all" : "some",
-      ]),
-    );
-    created = [];
-    tagsAdded = [];
-    tagsRemoved = [];
-    if (startsAtTags) {
-      requestAnimationFrame(() => {
-        tagField?.focus();
-      });
-    }
-  }
-
-  function addCategory(): void {
-    const name = newCategory.trim();
-    if (name !== "" && !created.includes(name)) {
-      created = [...created, name];
-    }
+  function clearFields(): void {
     newCategory = "";
+    newTag = "";
   }
 
-  function addTag(tag: string): void {
-    const name = tag.trim();
-    if (name === "") {
+  async function read(
+    picked: SeriesId[],
+    signal: AbortSignal,
+  ): Promise<SeriesLabels | undefined> {
+    const loaded = await commands.seriesLabels(picked);
+    if (signal.aborted) {
+      return undefined;
+    }
+    if (loaded.status !== "ok") {
+      failures.report(loaded.error, signal);
+      isOpen = false;
+      return undefined;
+    }
+    return loaded.data;
+  }
+
+  async function load(
+    picked: SeriesId[],
+    openedFrom: LabelsFrom,
+    signal: AbortSignal,
+  ): Promise<void> {
+    const labels = await read(picked, signal);
+    if (labels === undefined) {
       return;
     }
-    if (tagsRemoved.includes(name)) {
-      tagsRemoved = tagsRemoved.filter((removed) => removed !== name);
-    } else if (!tagsShown.some((shown) => shown.tag === name)) {
-      tagsAdded = [...tagsAdded, name];
-    }
+    draft.load(labels);
+    focusFieldWhenNothingToPick(labels, openedFrom, () =>
+      signal.aborted || sheet !== document.activeElement
+        ? { categories: null, tags: null }
+        : {
+            categories: categoryField,
+            tags: tagField,
+          },
+    );
   }
 
-  function removeTag(tag: string): void {
-    if (tagsAdded.includes(tag)) {
-      tagsAdded = tagsAdded.filter((added) => added !== tag);
-    } else {
-      tagsRemoved = [...tagsRemoved, tag];
-    }
+  function focusSheet(event: Event): void {
+    event.preventDefault();
+    sheet?.focus();
+  }
+
+  function say(message: string): void {
+    problem = { message, at: editorState };
+  }
+
+  function isCurrentSession(session: AbortSignal): boolean {
+    return editorSession === session && !session.aborted;
   }
 
   async function apply(): Promise<void> {
-    const held = labels?.categories ?? [];
-    const applied = await commands.labelSeries([...series], {
-      categoriesAdded: held
-        .filter(
-          ({ category, holding }) =>
-            choices[category.id] === "all" && holding < count,
-        )
-        .map(({ category }) => category.id),
-      categoriesRemoved: held
-        .filter(
-          ({ category, holding }) =>
-            choices[category.id] === "none" && holding > 0,
-        )
-        .map(({ category }) => category.id),
-      categoriesCreated: created,
-      tagsAdded,
-      tagsRemoved,
-    });
-    if (applied.status !== "ok") {
-      onError(applied.error);
+    const session = editorSession;
+    if (
+      session === undefined ||
+      !isCurrentSession(session) ||
+      draft.labels === undefined ||
+      isSaving
+    ) {
       return;
     }
-    isOpen = false;
+    isSaving = true;
+    problem = undefined;
+    try {
+      const applied = await commands.labelSeries([...series], draft.changes());
+      if (applied.status !== "ok") {
+        if (isTagsChanged(applied.error) && isCurrentSession(session)) {
+          const labels = await read([...series], session);
+          if (labels !== undefined) {
+            draft.reload(labels);
+            say(m.library_tags_changed());
+          }
+        } else if (isCurrentSession(session)) {
+          const message = failureTitleOf(
+            applied.error,
+            m.library_labels_failed(),
+          );
+          if (message !== undefined) {
+            say(message);
+          }
+        } else {
+          failures.report(applied.error, session);
+        }
+      } else if (isOpen && isCurrentSession(session)) {
+        isOpen = false;
+        onApplied?.();
+      }
+    } finally {
+      if (isCurrentSession(session)) {
+        isSaving = false;
+      }
+    }
   }
 </script>
 
 <Dialog.Root bind:open={isOpen}>
   <ModalContent
+    bind:ref={sheet}
+    onOpenAutoFocus={focusSheet}
     wideClass="inset-none m-auto flex flex-col overflow-hidden rounded-panel border border-dialog-edge bg-dialog text-foreground fade-motion shadow-dialog block-fit inline-dialog max-block-dialog-limit max-inline-dialog-limit"
-    phoneClass="inset-bs-sheet-top block-auto"
+    phoneClass={android.isOn
+      ? "inset-bs-large-sheet-top block-auto"
+      : "inset-bs-sheet-top block-auto"}
     onDismiss={() => {
       isOpen = false;
     }}
@@ -185,7 +254,7 @@
         class={[
           "flex flex-1 flex-col overflow-y-auto min-block-none",
           view !== "wide" && android.isOn
-            ? "gap-sm"
+            ? undefined
             : ["gap-md", view === "wide" ? "p-lg" : "px-sheet-inline pbs-md"],
         ]}
       >
@@ -196,7 +265,7 @@
             </DialogTitle>
           </div>
           <Dialog.Description
-            class="{ROW_SUBTITLE_TYPE} ps-lg pe-lg pbe-sm text-muted"
+            class="{ROW_SUBTITLE_MUTED_TYPE} ps-lg pe-lg pbe-sm"
           >
             {m.library_labels_for({ count })}
           </Dialog.Description>
@@ -213,6 +282,12 @@
             </div>
           </div>
         {/if}
+        {#if problem !== undefined}
+          <InlineProblem
+            message={problem.message}
+            class={android.isOn && view !== "wide" ? "ps-lg pe-lg" : undefined}
+          />
+        {/if}
         <section class="flex flex-col">
           <h3
             class={android.isOn && view !== "wide"
@@ -227,29 +302,31 @@
               !(android.isOn && view !== "wide") && "divide-y divide-border",
             ]}
           >
-            {#each labels?.categories ?? [] as { category, holding } (category.id)}
-              {@const choice = choices[category.id] ?? "none"}
+            {#each draft.labels?.categories ?? [] as held (held.category.id)}
+              {@const { category, holding } = held}
+              {@const choice = draft.choiceOf(held)}
               <label class={rowClass(view === "wide")}>
                 <Checkbox
+                  disabled={isSaving}
                   bind:checked={
                     () => choice === "all",
                     (isChecked: boolean) => {
-                      choices[category.id] = isChecked ? "all" : "none";
+                      draft.choices[category.id] = isChecked ? "all" : "none";
                     }
                   }
                   indeterminate={choice === "some"}
                   aria-label={choice === "some"
-                    ? `${category.name} ${m.library_in_some({ holding, count })}`
-                    : category.name}
+                    ? `${names.category(category)} ${m.library_in_some({ holding, count })}`
+                    : names.category(category)}
                 />
                 <span class="flex flex-1 flex-col">
-                  <span class={titleClass(view === "wide")}
-                    >{category.name}</span
-                  >
+                  <span class={titleClass(view === "wide")}>
+                    {names.category(category)}
+                  </span>
                   {#if choice === "some"}
                     <span
                       class={android.isOn && view !== "wide"
-                        ? `${ROW_SUBTITLE_TYPE} text-muted`
+                        ? ROW_SUBTITLE_MUTED_TYPE
                         : "text-detail text-muted"}
                     >
                       {m.library_in_some({ holding, count })}
@@ -258,43 +335,48 @@
                 </span>
               </label>
             {/each}
-            {#each created as name (name)}
+            {#each draft.created as name (name)}
               <label class={rowClass(view === "wide")}>
                 <Checkbox
+                  disabled={isSaving}
                   bind:checked={
                     () => true,
                     () => {
-                      created = created.filter((each) => each !== name);
+                      draft.created = draft.created.filter(
+                        (each) => each !== name,
+                      );
                     }
                   }
-                  aria-label={name}
+                  aria-label={names.draftCategory(name)}
                 />
-                <span class={["flex-1", titleClass(view === "wide")]}
-                  >{name}</span
-                >
+                <span class={["flex-1", titleClass(view === "wide")]}>
+                  {names.draftCategory(name)}
+                </span>
               </label>
             {/each}
           </div>
-          <InputGroup class={["mbs-sm", fieldClass(view === "wide")]}>
-            {#if !(android.isOn && view !== "wide")}
+          {#if !screenshotMode.isOn && isOutlined}
+            <OutlinedField
+              label={m.library_new_category()}
+              labelFor={categoryFieldId}
+              labelClass={outlinedLabelClass(view === "wide")}
+              isEmpty={newCategory === ""}
+              class={[
+                view === "wide" && "mbs-sm",
+                outlinedFieldClass(view === "wide"),
+              ]}
+            >
+              {@render categoryInput(OUTLINED_FIELD_CONTROL)}
+            </OutlinedField>
+          {:else if !screenshotMode.isOn}
+            <InputGroup class={["mbs-sm", SHARED_FIELD]}>
               <Plus size={ICON_SIZE} aria-hidden="true" class="shrink-0" />
-            {/if}
-            <Input
-              value={newCategory}
-              oninput={(event: Event & { currentTarget: HTMLInputElement }) => {
-                newCategory = event.currentTarget.value;
-              }}
-              aria-label={m.library_new_category()}
-              placeholder={m.library_new_category()}
-              class="text-small text-foreground touch:text-body"
-              onkeydown={(event: KeyboardEvent) => {
-                if (event.key === "Enter") {
-                  event.preventDefault();
-                  addCategory();
-                }
-              }}
-            />
-          </InputGroup>
+              {@render categoryInput(
+                "text-small text-foreground touch:text-body",
+                m.library_new_category(),
+              )}
+            </InputGroup>
+          {/if}
         </section>
         <section class="flex flex-col gap-sm">
           <h3
@@ -304,62 +386,67 @@
           >
             {m.library_tags()}
           </h3>
-          <InputGroup class={fieldClass(view === "wide")}>
-            {#if !(android.isOn && view !== "wide")}
+          {#if !screenshotMode.isOn && isOutlined}
+            <OutlinedField
+              label={m.library_add_tag()}
+              labelFor={tagFieldId}
+              labelClass={outlinedLabelClass(view === "wide")}
+              isEmpty={newTag === ""}
+              class={outlinedFieldClass(view === "wide")}
+            >
+              {@render tagInput(OUTLINED_FIELD_CONTROL)}
+            </OutlinedField>
+          {:else if !screenshotMode.isOn}
+            <InputGroup class={SHARED_FIELD}>
               <Tag size={ICON_SIZE} aria-hidden="true" class="shrink-0" />
-            {/if}
-            <Input
-              bind:ref={tagField}
-              value={newTag}
-              oninput={(event: Event & { currentTarget: HTMLInputElement }) => {
-                newTag = event.currentTarget.value;
-              }}
-              aria-label={m.library_add_tag()}
-              placeholder={m.library_add_tag()}
-              class="text-small text-foreground touch:text-body"
-              onkeydown={(event: KeyboardEvent) => {
-                if (event.key === "Enter") {
-                  event.preventDefault();
-                  addTag(newTag);
-                  newTag = "";
-                }
-              }}
-            />
-          </InputGroup>
-          {#if tagsShown.length > 0}
+              {@render tagInput(
+                "text-small text-foreground touch:text-body",
+                m.library_add_tag(),
+              )}
+            </InputGroup>
+          {/if}
+          {#if draft.tagsShown.length > 0}
             <ul
               class={[
                 "flex flex-wrap gap-sm",
-                android.isOn && view !== "wide" && "px-lg",
+                android.isOn && view !== "wide" && "ps-lg pe-xl",
               ]}
             >
-              {#each tagsShown as { tag, holding } (tag)}
+              {#each draft.tagsShown as { tag, holding } (tag)}
                 <li
-                  class={android.isOn && view !== "wide"
-                    ? [
-                        ANDROID_FILTER_CHIP_LOOK.chip,
-                        "flex items-center",
-                        holding >= count
-                          ? "border-transparent bg-native-accent-soft text-foreground"
-                          : "",
-                      ]
-                    : [
-                        "flex items-center gap-2xs rounded-control border ps-sm pe-2xs text-small font-medium block-search-chip",
-                        holding >= count
-                          ? "border-transparent bg-chip"
-                          : "border-border bg-card",
-                      ]}
+                  class={[
+                    "max-inline-full min-inline-none",
+                    android.isOn && view !== "wide"
+                      ? cn(
+                          ANDROID_FILTER_CHIP_LOOK.chip,
+                          "flex items-center",
+                          holding >= count &&
+                            "bg-native-accent-soft text-foreground inset-ring-0",
+                        )
+                      : [
+                          "flex items-center gap-2xs rounded-control border ps-sm pe-2xs text-small font-medium block-search-chip",
+                          holding >= count
+                            ? "border-transparent bg-chip"
+                            : "border-border bg-card",
+                        ],
+                  ]}
                 >
-                  {holding >= count
-                    ? tag
-                    : m.library_tag_on_some({ tag, holding, count })}
+                  <span class="flex gap-xs min-inline-none">
+                    <span class="truncate">{names.tag(tag)}</span>
+                    {#if holding < count}
+                      <span class="shrink-0">
+                        {m.library_tag_holding({ holding, count })}
+                      </span>
+                    {/if}
+                  </span>
                   <Button
                     type="button"
+                    disabled={isSaving}
                     look="icon"
-                    aria-label={m.library_remove_tag({ tag })}
-                    class="block-chip-remove inline-chip-remove touch:touch-target-around"
+                    aria-label={m.library_remove_tag({ tag: names.tag(tag) })}
+                    class="shrink-0 block-chip-remove inline-chip-remove touch:touch-target-around"
                     onclick={() => {
-                      removeTag(tag);
+                      draft.removeTag(tag);
                     }}
                   >
                     <X
@@ -374,25 +461,54 @@
               {/each}
             </ul>
           {/if}
-          {#if suggested.length > 0}
-            <div class="flex flex-wrap items-center gap-sm">
-              <span class="text-detail text-muted">
+          {#if draft.suggested.length > 0}
+            {@const isAndroidSheet = android.isOn && view !== "wide"}
+            <div
+              class={isAndroidSheet
+                ? "flex flex-col gap-sm ps-lg pe-xl"
+                : "flex flex-wrap items-center gap-sm"}
+            >
+              <span
+                id={suggestedLabelId}
+                class={isAndroidSheet
+                  ? FILTER_SETTING_LABEL_TYPE
+                  : "text-detail text-muted"}
+              >
                 {m.library_suggested_tags()}
               </span>
-              {#each suggested as tag (tag)}
-                <Button
-                  type="button"
-                  look="outline"
-                  aria-label={m.library_add_named_tag({ tag })}
-                  class="flex items-center gap-xs rounded-control px-sm text-small font-medium block-search-chip touch:touch-target-around"
-                  onclick={() => {
-                    addTag(tag);
-                  }}
-                >
-                  <Plus size={REMOVE_ICON_SIZE} aria-hidden="true" />
-                  {tag}
-                </Button>
-              {/each}
+              <div
+                role="group"
+                aria-labelledby={suggestedLabelId}
+                class={isAndroidSheet ? "flex flex-wrap gap-sm" : "contents"}
+              >
+                {#each draft.suggested as tag (tag)}
+                  <Button
+                    type="button"
+                    disabled={isSaving}
+                    look="outline"
+                    aria-label={m.library_add_named_tag({
+                      tag: names.tag(tag),
+                    })}
+                    class={isAndroidSheet
+                      ? ANDROID_SUGGESTION_CHIP.chip
+                      : "flex items-center gap-xs rounded-control px-sm text-small font-medium block-search-chip max-inline-full touch:touch-target-around"}
+                    onclick={() => {
+                      draft.addTag(tag);
+                    }}
+                  >
+                    <Plus
+                      size={isAndroidSheet
+                        ? ANDROID_SUGGESTION_CHIP.plusSize
+                        : REMOVE_ICON_SIZE}
+                      aria-hidden="true"
+                      class={isAndroidSheet
+                        ? ANDROID_SUGGESTION_CHIP.plus
+                        : "shrink-0"}
+                    />
+                    <span class="truncate">{names.tag(tag)}</span>
+                  </Button>
+                {/each}
+              </div>
             </div>
           {/if}
         </section>
@@ -406,6 +522,7 @@
               ? ANDROID_FILTER_SHEET.foot
               : "border-bs border-border px-sheet-inline pbs-md pbe-sheet-bottom",
         ]}
+        {@attach marksActionRow}
       >
         {#each actionOrder as action (action)}
           {#if action === "cancel"}
@@ -428,9 +545,8 @@
                 ? { variant: "primary", size: "large" }
                 : { look: "dialog-primary" }}
               class={view !== "wide" && android.isOn ? "inline-full" : "flex-1"}
-              onclick={() => {
-                void apply();
-              }}
+              disabled={draft.labels === undefined || isSaving}
+              onClickPromise={apply}
             >
               {m.library_labels_done()}
             </Button>
@@ -440,3 +556,47 @@
     {/snippet}
   </ModalContent>
 </Dialog.Root>
+
+{#snippet categoryInput(className: string, name?: string)}
+  <Input
+    id={categoryFieldId}
+    disabled={draft.labels === undefined || isSaving}
+    bind:ref={categoryField}
+    value={newCategory}
+    oninput={(event: Event & { currentTarget: HTMLInputElement }) => {
+      newCategory = event.currentTarget.value;
+    }}
+    aria-label={name}
+    placeholder={m.library_new_category()}
+    class={className}
+    onkeydown={(event: KeyboardEvent) => {
+      if (event.key === "Enter") {
+        event.preventDefault();
+        draft.addCategory(newCategory);
+        newCategory = "";
+      }
+    }}
+  />
+{/snippet}
+
+{#snippet tagInput(className: string, name?: string)}
+  <Input
+    id={tagFieldId}
+    disabled={draft.labels === undefined || isSaving}
+    bind:ref={tagField}
+    value={newTag}
+    oninput={(event: Event & { currentTarget: HTMLInputElement }) => {
+      newTag = event.currentTarget.value;
+    }}
+    aria-label={name}
+    placeholder={m.library_add_tag()}
+    class={className}
+    onkeydown={(event: KeyboardEvent) => {
+      if (event.key === "Enter") {
+        event.preventDefault();
+        draft.addTag(newTag);
+        newTag = "";
+      }
+    }}
+  />
+{/snippet}

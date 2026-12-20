@@ -110,3 +110,45 @@ test("shows the path of the home folder everywhere but iOS", () => {
 
   expect(locations).toEqual(locations.map(() => CONTAINER));
 });
+
+function onAndroid(path: string): string {
+  return folderLocation({ kind: "home", location: path }, "android");
+}
+
+test("names an Android folder on the internal storage by the folders Files shows above it", () => {
+  expect(onAndroid("/storage/emulated/0/Documents/Omnileaf")).toBe(
+    "Internal storage › Documents › Omnileaf",
+  );
+});
+
+test("names an Android folder on a removable card as on the SD card", () => {
+  expect(onAndroid("/storage/1A2B-3C4D/Backups/Reading/Omnileaf")).toBe(
+    "SD card › Backups › Reading › Omnileaf",
+  );
+});
+
+test("names the top of the Android internal storage on its own", () => {
+  expect(onAndroid("/storage/emulated/0")).toBe("Internal storage");
+});
+
+test("names the Android home folder in the app's own storage as app storage", () => {
+  expect(onAndroid("/data/user/0/app.omnileaf")).toBe("App storage");
+});
+
+test("names the folders inside the app's own storage under app storage", () => {
+  expect(onAndroid("/data/data/app.omnileaf/files/Omnileaf")).toBe(
+    "App storage › files › Omnileaf",
+  );
+});
+
+test("names the app's own storage of a second Android user as app storage", () => {
+  expect(onAndroid("/data/user/10/app.omnileaf")).toBe("App storage");
+});
+
+test("keeps the path of a linked Android folder outside the shared storage", () => {
+  const path = "/data/user/0/app.omnileaf/files/Omnileaf";
+
+  expect(folderLocation({ kind: "linked", location: path }, "android")).toBe(
+    path,
+  );
+});

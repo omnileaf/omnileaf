@@ -11,12 +11,13 @@ use omnileaf_db::{
     Database,
     adult_content::AdultHiding,
     catalog::{
-        Cursor, Inclusion, PageRequest, PageSize, SearchText, SeriesFilter, SeriesSearch,
-        closest_title_words, search_count, search_page,
+        Cursor, Inclusion, MatchedField, PageRequest, PageSize, PersonRole, SearchText,
+        SeriesFilter, SeriesFindings, SeriesSearch, closest_title_words, in_one_read, search_count,
+        search_findings, search_page,
     },
-    store::{Clock, Store},
+    store::{Clock, SeriesEdits, Store},
 };
-use omnileaf_sync_proto::BookId;
+use omnileaf_sync_proto::{BookId, SeriesId};
 use support::{ScratchFolder, library_config};
 
 const VOLUME_ONE: &str = "Volume 01";
@@ -46,7 +47,7 @@ impl Clock for StoppedClock {
 
 struct Library {
     store: Store,
-    _folder: ScratchFolder,
+    folder: ScratchFolder,
 }
 
 impl Library {
@@ -57,10 +58,7 @@ impl Library {
             StoppedClock,
         );
         seed_library(store.database(), series).await;
-        Self {
-            store,
-            _folder: folder,
-        }
+        Self { store, folder }
     }
 
     async fn finding(&self, text: &str) -> Vec<String> {
@@ -92,6 +90,36 @@ impl Library {
         }
     }
 
+    async fn findings(&self, text: &str) -> Vec<(String, SeriesFindings)> {
+        let search = search(text, SeriesFilter::NONE);
+        let request = PageRequest {
+            after: None,
+            size: PageSize::try_from(WHOLE_LIBRARY).unwrap(),
+        };
+        self.store
+            .database()
+            .read(move |connection| {
+                let page = search_page(connection, &search, &request)?;
+                let findings = search_findings(connection, Some(&search.text), &page.items)?;
+                Ok(page
+                    .items
+                    .into_iter()
+                    .map(|series| series.title)
+                    .zip(findings)
+                    .collect())
+            })
+            .await
+            .unwrap()
+    }
+
+    async fn matched(&self, text: &str) -> Vec<(String, Vec<MatchedField>)> {
+        self.findings(text)
+            .await
+            .into_iter()
+            .map(|(title, findings)| (title, findings.matched))
+            .collect()
+    }
+
     async fn count(&self, search: SeriesSearch) -> u32 {
         self.store
             .database()
@@ -119,17 +147,38 @@ impl Library {
             vec![series.to_owned()],
         )
         .await;
-        let sql = if role == "tag" {
-            "INSERT INTO book_tag (book_id, kind, name)
-            SELECT book.id, 'tag', ?2 FROM book JOIN series ON series.local_id = book.series_local_id
-            WHERE series.title = ?1"
-        } else {
-            "INSERT INTO book_person (book_id, role, name)
-            SELECT book.id, 'writer', ?2 FROM book JOIN series ON series.local_id = book.series_local_id
-            WHERE series.title = ?1"
-        };
-        self.run(sql, vec![series.to_owned(), name.to_owned()])
+        if role == "tag" {
+            self.run(
+                "INSERT INTO book_tag (book_id, kind, name)
+                SELECT book.id, 'tag', ?2 FROM book JOIN series ON series.local_id = book.series_local_id
+                WHERE series.title = ?1",
+                vec![series.to_owned(), name.to_owned()],
+            )
             .await;
+        } else {
+            self.run(
+                "INSERT INTO book_person (book_id, role, name)
+                SELECT book.id, ?3, ?2 FROM book JOIN series ON series.local_id = book.series_local_id
+                WHERE series.title = ?1",
+                vec![series.to_owned(), name.to_owned(), role.to_owned()],
+            )
+            .await;
+        }
+    }
+
+    async fn set_file_tags(&self, series: SeriesId, tags: Option<Vec<String>>) {
+        self.store
+            .write(move |writer| {
+                writer.edit_series(
+                    series,
+                    SeriesEdits {
+                        tags,
+                        ..SeriesEdits::default()
+                    },
+                )
+            })
+            .await
+            .unwrap();
     }
 
     async fn mark_read(&self, series: &'static str) {
@@ -422,4 +471,502 @@ async fn suggests_no_series_without_books() {
     let library = Library::with("closest-title-bookless", &SHELF).await;
 
     assert_eq!(closest(&library, "lantren market anex").await, None);
+}
+
+#[tokio::test]
+async fn finds_a_series_when_a_removed_file_tag_returns_as_a_personal_tag() {
+    let library = Library::with("personal-tag-search", &SHELF).await;
+    library
+        .credit("Écho du Port", "tag", "starlit lanterns")
+        .await;
+    let series = SeriesId::local("Écho du Port").unwrap();
+    library.set_file_tags(series, Some(Vec::new())).await;
+    assert!(library.finding("starlit lant").await.is_empty());
+
+    library
+        .store
+        .write(move |writer| {
+            let tag = writer.create_tag("starlit lanterns")?;
+            writer.set_tag_members(tag, &[series], true)
+        })
+        .await
+        .unwrap();
+
+    let search = search(
+        "starlit lant",
+        SeriesFilter::NONE.with_tags(vec!["STARLIT LANTERNS".to_owned()]),
+    );
+    let pages = library.pages(&search, WHOLE_LIBRARY).await;
+    let count = library.count(search).await;
+
+    assert_eq!((pages, count), (vec![vec!["Écho du Port".to_owned()]], 1));
+}
+
+#[tokio::test]
+async fn keeps_searching_file_and_personal_tags_when_their_names_start_and_stop_matching() {
+    let library = Library::with("rename-shared-tag-search", &SHELF).await;
+    library
+        .credit("Écho du Port", "tag", "starlit lanterns")
+        .await;
+    let personal = SeriesId::local("Market Lanterns").unwrap();
+    let tag = library
+        .store
+        .write(move |writer| {
+            let tag = writer.create_tag("starlit window")?;
+            writer.set_tag_members(tag, &[personal], true)?;
+            Ok(tag)
+        })
+        .await
+        .unwrap();
+    let tag = library
+        .store
+        .write(move |writer| writer.rename_tag(tag, "starlit lanterns"))
+        .await
+        .unwrap();
+    assert_eq!(
+        library.finding("starlit lant").await,
+        ["Écho du Port", "Market Lanterns"]
+    );
+
+    let file_series = SeriesId::local("Écho du Port").unwrap();
+    library.set_file_tags(file_series, Some(Vec::new())).await;
+    assert_eq!(library.finding("starlit lant").await, ["Market Lanterns"]);
+    library.set_file_tags(file_series, None).await;
+
+    let renamed = library
+        .store
+        .write(move |writer| writer.rename_tag(tag, "starlit window"))
+        .await
+        .unwrap();
+    assert_eq!(library.finding("starlit lant").await, ["Écho du Port"]);
+    assert_eq!(library.finding("starlit wind").await, ["Market Lanterns"]);
+
+    library
+        .store
+        .write(move |writer| writer.delete_tag(renamed))
+        .await
+        .unwrap();
+
+    assert_eq!(library.finding("starlit lant").await, ["Écho du Port"]);
+    assert!(library.finding("starlit wind").await.is_empty());
+}
+
+fn tag(name: &str) -> MatchedField {
+    MatchedField::Tag {
+        name: name.to_owned(),
+    }
+}
+
+fn person(name: &str, role: Option<PersonRole>) -> MatchedField {
+    MatchedField::Person {
+        name: name.to_owned(),
+        role,
+    }
+}
+
+fn named(title: &str, matched: Vec<MatchedField>) -> (String, Vec<MatchedField>) {
+    (title.to_owned(), matched)
+}
+
+#[tokio::test]
+async fn says_each_series_was_found_by_its_title() {
+    let library = Library::with("matched-title", &SHELF).await;
+
+    assert_eq!(
+        library.matched("lantern").await,
+        [
+            named("Lantern Market", vec![MatchedField::Title]),
+            named("Market Lanterns", vec![MatchedField::Title]),
+        ]
+    );
+}
+
+#[tokio::test]
+async fn says_a_few_characters_matched_a_title() {
+    let library = Library::with("matched-characters", &SHELF).await;
+
+    assert_eq!(
+        library.matched("du").await,
+        [named("Écho du Port", vec![MatchedField::Title])]
+    );
+}
+
+#[tokio::test]
+async fn names_the_tag_that_matched() {
+    let library = Library::with("matched-tag", &SHELF).await;
+    library.credit("Market Lanterns", "tag", "slow burn").await;
+    library.credit("Market Lanterns", "tag", "Seaside").await;
+
+    assert_eq!(
+        library.matched("slow burn").await,
+        [named("Market Lanterns", vec![tag("slow burn")])]
+    );
+}
+
+#[tokio::test]
+async fn names_the_personal_tag_that_matched() {
+    let library = Library::with("matched-personal-tag", &SHELF).await;
+    let series = SeriesId::local("Écho du Port").unwrap();
+    library
+        .store
+        .write(move |writer| {
+            let tag = writer.create_tag("starlit lanterns")?;
+            writer.set_tag_members(tag, &[series], true)
+        })
+        .await
+        .unwrap();
+
+    assert_eq!(
+        library.matched("starlit").await,
+        [named("Écho du Port", vec![tag("starlit lanterns")])]
+    );
+}
+
+#[tokio::test]
+async fn names_the_person_that_matched_with_their_role() {
+    let library = Library::with("matched-person", &SHELF).await;
+    library
+        .credit("Harbour Gate", "penciller", "Aiko Tanaka")
+        .await;
+    library
+        .credit("Harbour Gate", "writer", "Aiko Tanaka")
+        .await;
+    library
+        .credit("Lantern Market", "translator", "Aiko Mori")
+        .await;
+
+    assert_eq!(
+        library.matched("aiko").await,
+        [
+            named(
+                "Harbour Gate",
+                vec![person("Aiko Tanaka", Some(PersonRole::Writer))]
+            ),
+            named(
+                "Lantern Market",
+                vec![person("Aiko Mori", Some(PersonRole::Translator))]
+            ),
+        ]
+    );
+}
+
+#[tokio::test]
+async fn names_the_first_two_fields_that_matched_title_then_tags_then_people() {
+    let library = Library::with("matched-two", &SHELF).await;
+    library
+        .credit("Harbour Gate", "writer", "Harbour Master")
+        .await;
+    library.credit("Harbour Gate", "tag", "harbour tales").await;
+    library
+        .credit("Lantern Market", "writer", "Harbour Master")
+        .await;
+    library
+        .credit("Lantern Market", "tag", "harbour towns")
+        .await;
+    library
+        .credit("Lantern Market", "tag", "harbour tales")
+        .await;
+
+    assert_eq!(
+        library.matched("harbour").await,
+        [
+            named(
+                "Harbour Gate",
+                vec![MatchedField::Title, tag("harbour tales")]
+            ),
+            named(
+                "Lantern Market",
+                vec![tag("harbour tales"), tag("harbour towns")]
+            ),
+        ]
+    );
+}
+
+#[tokio::test]
+async fn names_a_tag_before_a_person_when_both_matched() {
+    let library = Library::with("matched-tag-and-person", &SHELF).await;
+    library
+        .credit("Lantern Market", "writer", "Harbour Master")
+        .await;
+    library
+        .credit("Lantern Market", "tag", "harbour tales")
+        .await;
+
+    assert_eq!(
+        library.matched("harbour").await,
+        [
+            named("Harbour Gate", vec![MatchedField::Title]),
+            named(
+                "Lantern Market",
+                vec![
+                    tag("harbour tales"),
+                    person("Harbour Master", Some(PersonRole::Writer))
+                ]
+            ),
+        ]
+    );
+}
+
+/// A book's title, its place in the series and the page counted from 0.
+type Place = (String, u32, u32);
+
+const READ_SHELF: [SeriesSeed<'static>; 3] = [
+    SeriesSeed {
+        book_titles: &["Volume 01", "Volume 02", "Volume 03"],
+        ..SeriesSeed::named("Harbour Lights")
+    },
+    SeriesSeed {
+        book_titles: &["Volume 01", "Volume 02"],
+        ..SeriesSeed::named("Harbour Tides")
+    },
+    SeriesSeed::named("Harbour Ends"),
+];
+
+#[tokio::test]
+async fn says_where_reading_stands_in_a_series_being_read() {
+    let library = Library::with("reading-place", &READ_SHELF).await;
+    let started = BookId::local(&fingerprint("Harbour Lights", "Volume 03"));
+    let first = BookId::local(&fingerprint("Harbour Lights", "Volume 01"));
+    let ended = BookId::local(&fingerprint("Harbour Ends", VOLUME_ONE));
+    library
+        .store
+        .write(move |writer| {
+            writer.set_read(first, true)?;
+            writer.set_position(started, 13)?;
+            writer.set_position(ended, 4)?;
+            writer.set_read(ended, true)
+        })
+        .await
+        .unwrap();
+
+    let places: Vec<(String, Option<Place>)> = library
+        .findings("harbour")
+        .await
+        .into_iter()
+        .map(|(title, findings)| {
+            let place = findings
+                .place
+                .map(|place| (place.title, place.position, place.position_page));
+            (title, place)
+        })
+        .collect();
+
+    assert_eq!(
+        places,
+        [
+            ("Harbour Ends".to_owned(), None),
+            (
+                "Harbour Lights".to_owned(),
+                Some(("Volume 03".to_owned(), 3, 13))
+            ),
+            ("Harbour Tides".to_owned(), None),
+        ]
+    );
+}
+
+#[tokio::test]
+async fn says_where_reading_stood_when_the_page_was_read_though_it_moves_on_meanwhile() {
+    let library = Library::with("reading-place-one-read", &READ_SHELF).await;
+    let read = BookId::local(&fingerprint("Harbour Lights", "Volume 03"));
+    library
+        .store
+        .write(move |writer| writer.set_position(read, 13))
+        .await
+        .unwrap();
+    let path = library.folder.path().join("library.sqlite");
+    let search = search("harbour lights", SeriesFilter::NONE);
+    let request = PageRequest {
+        after: None,
+        size: PageSize::try_from(WHOLE_LIBRARY).unwrap(),
+    };
+
+    let pages = library
+        .store
+        .database()
+        .read(move |connection| {
+            in_one_read(connection, |connection| {
+                let page = search_page(connection, &search, &request)?;
+                rusqlite::Connection::open(&path)?.execute(
+                    "UPDATE book_state SET position_page = 40 WHERE book_id = ?1",
+                    [read.as_bytes().as_slice()],
+                )?;
+                search_findings(connection, Some(&search.text), &page.items)
+            })
+        })
+        .await
+        .unwrap();
+
+    let places: Vec<Option<u32>> = pages
+        .into_iter()
+        .map(|findings| findings.place.map(|place| place.position_page))
+        .collect();
+    assert_eq!(places, [Some(13)]);
+}
+
+#[tokio::test]
+async fn never_names_a_tag_or_person_holding_only_some_of_the_phrases() {
+    let library = Library::with("matched-some-phrases", &READ_SHELF).await;
+    library
+        .credit("Harbour Lights", "tag", "harbour towns")
+        .await;
+    library
+        .credit("Harbour Lights", "writer", "Lights Keeper")
+        .await;
+
+    assert_eq!(
+        library.matched("harbour lights").await,
+        [named("Harbour Lights", vec![MatchedField::Title])]
+    );
+}
+
+#[tokio::test]
+async fn names_a_tag_matched_across_letter_case_beyond_ascii() {
+    let library = Library::with("matched-folded-case", &SHELF).await;
+    library
+        .credit("Market Lanterns", "tag", "Rue des ÉCLAIRS")
+        .await;
+
+    assert_eq!(
+        library.matched("éclairs").await,
+        [named("Market Lanterns", vec![tag("Rue des ÉCLAIRS")])]
+    );
+}
+
+/// Enough matching titles for many pages, each series read at most once across them.
+const MANY_HARBOUR_TITLES: u32 = 1_100;
+
+#[tokio::test]
+async fn pages_through_a_thousand_matching_titles_in_title_order_and_counts_them() {
+    let titles: Vec<String> = (1..=MANY_HARBOUR_TITLES)
+        .map(|number| format!("Harbour {number:04}"))
+        .collect();
+    let mut shelf: Vec<SeriesSeed<'_>> = titles
+        .iter()
+        .map(|title| SeriesSeed::named(title))
+        .collect();
+    shelf.extend(SHELF);
+    let library = Library::with("many-matching-titles", &shelf).await;
+    library
+        .credit("Lantern Market", "tag", "harbour towns")
+        .await;
+    library.mark_read("Harbour 0002").await;
+    library.mark_read("Lantern Market").await;
+    let mut expected: Vec<String> = titles.clone();
+    expected.push("Harbour Gate".to_owned());
+    expected.sort();
+    expected.push("Lantern Market".to_owned());
+
+    let found = library
+        .pages(&search("harbour", SeriesFilter::NONE), 50)
+        .await;
+    let counted = library.count(search("harbour", SeriesFilter::NONE)).await;
+    let found_finished = library
+        .pages(&search("harbour", finished(Inclusion::Only)), 50)
+        .await
+        .concat();
+    let finished_count = library
+        .count(search("harbour", finished(Inclusion::Only)))
+        .await;
+
+    assert!(found.iter().all(|page| page.len() <= 50));
+    assert_eq!(found.concat(), expected);
+    assert_eq!(counted, u32::try_from(expected.len()).unwrap());
+    assert_eq!(found_finished, ["Harbour 0002", "Lantern Market"]);
+    assert_eq!(finished_count, 2);
+}
+
+#[tokio::test]
+async fn searches_twice_in_a_row_on_a_connection_opened_the_plain_way() {
+    let library = Library::with("plain-connection", &SHELF).await;
+    let connection =
+        rusqlite::Connection::open(library.folder.path().join("library.sqlite")).unwrap();
+    let search = search("market", SeriesFilter::NONE);
+    let request = || PageRequest {
+        after: None,
+        size: PageSize::try_from(WHOLE_LIBRARY).unwrap(),
+    };
+    let titles = |request| -> Vec<String> {
+        search_page(&connection, &search, &request)
+            .unwrap()
+            .items
+            .into_iter()
+            .map(|series| series.title)
+            .collect()
+    };
+
+    let found = [titles(request()), titles(request())];
+
+    assert_eq!(
+        found,
+        [
+            ["Lantern Market", "Market Lanterns"],
+            ["Lantern Market", "Market Lanterns"]
+        ]
+        .map(|titles| titles.map(str::to_owned).to_vec())
+    );
+}
+
+#[tokio::test]
+async fn counts_the_hidden_and_adult_series_matched_by_a_name_as_the_listing_shows_them() {
+    let library = Library::with("named-hidden-adult", &SHELF).await;
+    library.credit("Harbour Gate", "tag", "Lighthouse").await;
+    library
+        .credit("Écho du Port", "writer", "Ada Lighthouse")
+        .await;
+    library
+        .credit("100% Sample", "tag", "lighthouse keepers")
+        .await;
+    library
+        .credit("Sample_Series", "writer", "Lighthouse Press")
+        .await;
+    library
+        .run(
+            "UPDATE series SET adult_rated_books = 1, marked_adult = 1 WHERE title = ?1",
+            vec!["Harbour Gate".to_owned()],
+        )
+        .await;
+    library
+        .run(
+            "UPDATE series SET adult_rated_books = 1 WHERE title = ?1",
+            vec!["Écho du Port".to_owned()],
+        )
+        .await;
+    library
+        .run(
+            "UPDATE series SET is_out_of_reach = 1 WHERE title IN (?1, ?2)",
+            vec!["100% Sample".to_owned(), "Sample_Series".to_owned()],
+        )
+        .await;
+    let filters = [
+        SeriesFilter::NONE,
+        SeriesFilter::NONE.with_adult(Inclusion::Hide, true),
+        SeriesFilter::NONE.with_adult(Inclusion::Hide, false),
+        SeriesFilter::NONE.with_adult(Inclusion::Only, true),
+        SeriesFilter::NONE.with_adult(Inclusion::Only, false),
+    ];
+
+    let mut listed = Vec::new();
+    for filter in filters {
+        let titles = library
+            .pages(&search("lighthouse", filter.clone()), WHOLE_LIBRARY)
+            .await
+            .concat();
+        let counted = library.count(search("lighthouse", filter)).await;
+        listed.push((titles, counted));
+    }
+
+    let expected: [&[&str]; 5] = [
+        &["Écho du Port", "Harbour Gate"],
+        &[],
+        &["Écho du Port"],
+        &["Écho du Port", "Harbour Gate"],
+        &["Harbour Gate"],
+    ];
+    assert_eq!(
+        listed,
+        expected.map(|titles| (
+            titles.iter().map(|title| (*title).to_owned()).collect(),
+            u32::try_from(titles.len()).unwrap()
+        ))
+    );
 }
