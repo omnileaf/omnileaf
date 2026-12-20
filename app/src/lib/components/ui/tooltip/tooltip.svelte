@@ -7,6 +7,8 @@
   import { currentPlatform, phoneOf } from "#lib/page/platform.ts";
   import { gapInsideSafeArea, type ScreenEdges } from "#lib/page/safe-area.ts";
 
+  import { areTooltipsShared } from "./shared-tooltips.ts";
+
   const TOOLTIP_KEY = `bg-tooltip-key text-on-tooltip-key ${WINDOWS_PLAIN_KEY}`;
   const TRIGGER_GAP_PX = 4;
   const ANDROID_PHONE_LOOK =
@@ -51,14 +53,17 @@
       : undefined,
   );
 
+  const isShared = areTooltipsShared();
   const longPress = new LongPress();
   let open = $state(false);
   let isPointerDown = $state(false);
   let screenEdgeGap = $state<ScreenEdges | number>(SCREEN_EDGE_GAP_PX);
+  let isLabelMade = $state(!isShared);
 
   $effect.pre(() => {
     if (open) {
       screenEdgeGap = gapInsideSafeArea(SCREEN_EDGE_GAP_PX);
+      isLabelMade = true;
     }
   });
 
@@ -89,7 +94,7 @@
   $effect(() => release);
 </script>
 
-<TooltipPrimitive.Provider ignoreNonKeyboardFocus>
+{#snippet tooltip()}
   <TooltipPrimitive.Root bind:open disabled={label === undefined}>
     <TooltipPrimitive.Trigger
       bind:ref
@@ -114,26 +119,36 @@
       }}
       onclick={click}
     />
-    <TooltipPrimitive.Portal>
-      <TooltipPrimitive.Content
-        aria-hidden="true"
-        escapeKeydownBehavior="defer-otherwise-ignore"
-        data-theme={triggerTheme}
-        {side}
-        {sideOffset}
-        {align}
-        {alignOffset}
-        collisionPadding={screenEdgeGap}
-        class="z-tooltip flex items-center gap-sm rounded-tooltip border-tooltip-edge bg-tooltip px-tooltip-inline py-tooltip-block text-caption text-on-tooltip fade-motion shadow-tooltip duration-tooltip ease-tooltip android:max-medium:ease-effects macos:border windows:items-baseline windows:border windows:pbe-sm windows:backdrop-blur-menu {ANDROID_PHONE_LOOK}"
-      >
-        <span>{label}</span>
-        {#each keys ?? [] as key (key)}
-          <Kbd class={TOOLTIP_KEY}>{key}</Kbd>
-        {/each}
-        <TooltipPrimitive.Arrow
-          class="text-tooltip android:max-medium:hidden macos:hidden windows:hidden"
-        />
-      </TooltipPrimitive.Content>
-    </TooltipPrimitive.Portal>
+    {#if isLabelMade}
+      <TooltipPrimitive.Portal>
+        <TooltipPrimitive.Content
+          aria-hidden="true"
+          escapeKeydownBehavior="defer-otherwise-ignore"
+          data-theme={triggerTheme}
+          {side}
+          {sideOffset}
+          {align}
+          {alignOffset}
+          collisionPadding={screenEdgeGap}
+          class="z-tooltip flex items-center gap-sm rounded-tooltip border-tooltip-edge bg-tooltip px-tooltip-inline py-tooltip-block text-caption text-on-tooltip fade-motion shadow-tooltip duration-tooltip ease-tooltip android:max-medium:ease-effects macos:border windows:items-baseline windows:border windows:pbe-sm windows:backdrop-blur-menu {ANDROID_PHONE_LOOK}"
+        >
+          <span>{label}</span>
+          {#each keys ?? [] as key (key)}
+            <Kbd class={TOOLTIP_KEY}>{key}</Kbd>
+          {/each}
+          <TooltipPrimitive.Arrow
+            class="text-tooltip android:max-medium:hidden macos:hidden windows:hidden"
+          />
+        </TooltipPrimitive.Content>
+      </TooltipPrimitive.Portal>
+    {/if}
   </TooltipPrimitive.Root>
-</TooltipPrimitive.Provider>
+{/snippet}
+
+{#if isShared}
+  {@render tooltip()}
+{:else}
+  <TooltipPrimitive.Provider ignoreNonKeyboardFocus>
+    {@render tooltip()}
+  </TooltipPrimitive.Provider>
+{/if}

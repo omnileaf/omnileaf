@@ -103,6 +103,7 @@
     tapZonesFor,
   } from "#lib/reader/tap-zones.ts";
   import ReaderPanel from "#lib/reader/ReaderPanel.svelte";
+  import SharedTooltips from "#lib/components/ui/tooltip/SharedTooltips.svelte";
   import ReaderTopBar from "#lib/reader/ReaderTopBar.svelte";
   import { edgeToEdgeBarFill } from "#lib/reader/reader-bar.ts";
   import {
@@ -1944,52 +1945,54 @@
         ]}
         {...controlEvents}
       >
-        <ReaderTopBar
-          {seriesHref}
-          backHref={wayBack.href}
-          backLabel={wayBack.label}
-          isBackToSeries={wayBack.isSeries}
-          onBack={() => {
-            void leaveReader();
-          }}
-          isInLibrary={book.isInLibrary}
-          {platform}
-          seriesTitle={named.seriesTitle}
-          bookTitle={named.title}
-          {pageNumber}
-          {pageCount}
-          quickSettings={isStrip ? undefined : quickSettings}
-          {more}
-          {isSettingsOpen}
-          {areShortcutsOpen}
-          bookmark={bookmarks === null
-            ? null
-            : {
-                label:
-                  spread.length > 1
-                    ? m.reader_bookmark_pages()
-                    : m.reader_bookmark(),
-                isPressed: isBookmarked,
-              }}
-          {isJumpOpen}
-          onJump={book.isInLibrary
-            ? () => {
-                act("jump");
-              }
-            : undefined}
-          onBookmark={() => {
-            void toggleBookmark();
-          }}
-          onShortcuts={() => {
-            act("shortcuts");
-          }}
-          onSettings={() => {
-            openSettings(!isSettingsOpen);
-          }}
-          onFullScreen={() => {
-            act("fullScreen");
-          }}
-        />
+        <SharedTooltips isShared={platform === "android" && chrome.isOnPhone}>
+          <ReaderTopBar
+            {seriesHref}
+            backHref={wayBack.href}
+            backLabel={wayBack.label}
+            isBackToSeries={wayBack.isSeries}
+            onBack={() => {
+              void leaveReader();
+            }}
+            isInLibrary={book.isInLibrary}
+            {platform}
+            seriesTitle={named.seriesTitle}
+            bookTitle={named.title}
+            {pageNumber}
+            {pageCount}
+            quickSettings={isStrip ? undefined : quickSettings}
+            {more}
+            {isSettingsOpen}
+            {areShortcutsOpen}
+            bookmark={bookmarks === null
+              ? null
+              : {
+                  label:
+                    spread.length > 1
+                      ? m.reader_bookmark_pages()
+                      : m.reader_bookmark(),
+                  isPressed: isBookmarked,
+                }}
+            {isJumpOpen}
+            onJump={book.isInLibrary
+              ? () => {
+                  act("jump");
+                }
+              : undefined}
+            onBookmark={() => {
+              void toggleBookmark();
+            }}
+            onShortcuts={() => {
+              act("shortcuts");
+            }}
+            onSettings={() => {
+              openSettings(!isSettingsOpen);
+            }}
+            onFullScreen={() => {
+              act("fullScreen");
+            }}
+          />
+        </SharedTooltips>
       </header>
       {#if autoScroll !== "off" && !controls.isShown}
         <AutoScrollBar
