@@ -35,6 +35,15 @@ const READ_TO_SHOWN: u32 = 2;
 const BOOKMARKED: u32 = 1;
 const TRUE_COPIES: usize = 40;
 const LOCAL_HEADER: [u8; 4] = *b"PK\x03\x04";
+const LOCAL_HEADER_CRC: usize = 14;
+
+/// The cover a library holding only a book of this content shows, made by the same thumbnailer.
+async fn cover_alone(content: usize) -> Resource {
+    let shelf = Shelf::on_disk(&format!("colliding-cover-alone-{content}")).await;
+    shelf.write(FIRST, content);
+    shelf.add().await;
+    shelf.covers().await.remove(0)
+}
 
 #[derive(Debug, Default)]
 struct CountedOpens(AtomicUsize);
@@ -81,7 +90,7 @@ fn write_book(folder: &Path, series: &str, content: usize) -> PathBuf {
     path
 }
 
-/// Breaks the local header of the archive's second page, which a scan never reads but a digest of the pages does.
+/// Breaks the CRC-32 in the local header of the archive's second page, which reading the archive leaves to its directory but a digest of the pages checks.
 fn damage_a_page(path: &Path) {
     let mut bytes = fs::read(path).unwrap();
     let second = bytes
@@ -91,7 +100,7 @@ fn damage_a_page(path: &Path) {
         .nth(1)
         .unwrap()
         .0;
-    bytes[second + 3] ^= 0xFF;
+    bytes[second + LOCAL_HEADER_CRC] ^= 0xFF;
     fs::write(path, &bytes).unwrap();
 }
 
@@ -309,13 +318,14 @@ impl Shelf {
         assert_eq!(self.first_page(first).await, covers[contents[0]]);
         assert_eq!(self.first_page(second).await, covers[contents[1]]);
         let shown = self.covers().await;
-        assert!(
-            shown
-                .iter()
-                .all(|cover| matches!(cover, Resource::Immutable { .. })),
-            "{shown:?}"
+        assert!(matches!(shown[0], Resource::Immutable { .. }), "{shown:?}");
+        assert_eq!(
+            shown,
+            [
+                cover_alone(contents[0]).await,
+                cover_alone(contents[1]).await
+            ]
         );
-        assert_ne!(shown[0], shown[1]);
         assert!(self.duplicates().await.is_empty());
 
         self.read_to(first, READ_TO).await;
@@ -444,15 +454,34 @@ async fn settles_a_newcomer_into_its_own_book_once_its_holder_s_folder_comes_bac
 
 #[tokio::test]
 async fn keeps_a_damaged_newcomer_with_the_book_it_matches_and_reads_it_once() {
-    let shelf = Shelf::on_disk("colliding-damaged").await;
-    shelf.write(FIRST, 0);
-    damage_a_page(&shelf.write(SECOND, 1));
+    let damaged_file = Path::new(GENERATED_LIBRARY_NAME)
+        .join(SECOND)
+        .join("v01.cbz");
+    let tree = TreeOfFolder::written_by(
+        "colliding-damaged",
+        |folder| {
+            let holder = write_book(folder, FIRST, 0);
+            let damaged = write_book(folder, SECOND, 1);
+            damage_a_page(&damaged);
+            vec![holder, damaged]
+        },
+        Opening::Immediately,
+    );
+    let shelf = Shelf::open("colliding-damaged", Place::Tree(Arc::clone(&tree))).await;
 
     let scan = shelf.add().await;
+    let first_reads = tree
+        .take_opened()
+        .iter()
+        .filter(|opened| **opened == damaged_file)
+        .count();
+    shelf.rescan().await;
     shelf.rescan().await;
 
     let holder = shelf.book_in(FIRST).await;
-    assert_eq!(scan.books, 1);
+    assert_eq!((scan.books, scan.unreadable_books), (1, 0));
+    assert_eq!(first_reads, 2);
+    assert!(tree.take_opened().is_empty());
     assert_eq!(shelf.shelved().await, [(FIRST.to_owned(), vec![holder])]);
     assert_eq!(
         shelf.first_page(holder).await,
