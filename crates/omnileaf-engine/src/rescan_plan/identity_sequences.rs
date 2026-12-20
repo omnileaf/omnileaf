@@ -432,3 +432,20 @@ async fn sequence_a_damaged_copy_leaves_version_one_marked_with_the_holder_s_con
     assert_eq!(shelf.progress(v1()).await, Some(PROGRESS));
     assert_eq!(shelf.progress(split(3)).await, None);
 }
+
+#[tokio::test]
+async fn sequence_an_overwritten_holder_read_after_a_failure_still_takes_its_progress() {
+    let mut shelf = Shelf::holder_and_split().await;
+    shelf.put(A, Err(DigestFailure::Unreadable));
+
+    shelf.read(&[A], &[]).await;
+
+    assert_eq!(shelf.book_at(A).await, Some(v1()));
+    assert_eq!(shelf.progress(v1()).await, Some(PROGRESS));
+    shelf.put(A, Ok(pages(3)));
+
+    shelf.read(&[A], &[]).await;
+
+    assert_eq!(shelf.book_at(A).await, Some(split(3)));
+    assert_eq!(shelf.progress(split(3)).await, Some(PROGRESS));
+}

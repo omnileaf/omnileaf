@@ -65,7 +65,7 @@ const LEARN_FILE_DIGEST: &str = "UPDATE book_file
     SET pages_digest = ?3, pages_digest_rev = rev, pages_unsettled = 0
     WHERE root_id = ?1 AND location = ?2";
 const UNSETTLE_FILE: &str = "UPDATE book_file
-    SET pages_digest = NULL, pages_digest_rev = NULL, pages_unsettled = ?3
+    SET pages_digest_rev = NULL, pages_unsettled = ?3
     WHERE root_id = ?1 AND location = ?2";
 const UNSETTLE_OTHER_FILES: &str = "UPDATE book_file SET
         pages_unsettled = 1,
@@ -585,7 +585,6 @@ impl Evidence {
                 .is_ok_and(|split| group.members.contains(&split));
             let was_version_one_s_content = asked.own.is_some_and(|own| {
                 own.book == v1
-                    && !own.is_unsettled
                     && own.settled_digest.is_some()
                     && own.settled_digest == group.known_content()
             });
