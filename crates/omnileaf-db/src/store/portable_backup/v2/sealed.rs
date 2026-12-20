@@ -270,12 +270,18 @@ pub(super) fn seal_header(
     };
     random.fill(&mut header.salt)?;
     random.fill(&mut header.nonce_prefix)?;
-    let keys = Keys::derive(password, derivation, &header.salt).map_err(|error| match error {
-        Error::BackupDamaged => Error::PortableBackupUnwritable,
-        other => other,
-    })?;
+    let keys = Keys::derive(password, derivation, &header.salt).map_err(as_saving)?;
     header.key_check = keys.key_check(preamble, &header)?;
     Ok((header, keys))
+}
+
+/// Words a key derivation's failure as a save's, so a device short of memory is told apart from one that cannot open a file.
+fn as_saving(error: Error) -> Error {
+    match error {
+        Error::BackupDamaged => Error::PortableBackupUnwritable,
+        Error::BackupNeedsMoreMemory => Error::PortableBackupNeedsMoreMemory,
+        other => other,
+    }
 }
 
 fn chunk_nonce(prefix: [u8; NONCE_PREFIX_BYTES], counter: u32, is_last: bool) -> Nonce {
@@ -993,6 +999,22 @@ mod tests {
             Err(Error::BackupNeedsMoreMemory)
         ));
         assert_eq!(working_memory(16).unwrap().len(), 16);
+    }
+
+    #[test]
+    fn saving_tells_a_lack_of_memory_apart_from_opening() {
+        assert!(matches!(
+            as_saving(Error::BackupNeedsMoreMemory),
+            Error::PortableBackupNeedsMoreMemory
+        ));
+        assert!(matches!(
+            as_saving(Error::BackupDamaged),
+            Error::PortableBackupUnwritable
+        ));
+        assert!(matches!(
+            as_saving(Error::BackupPasswordTooLong),
+            Error::BackupPasswordTooLong
+        ));
     }
 
     #[test]

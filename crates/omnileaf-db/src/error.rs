@@ -30,6 +30,8 @@ pub enum Error {
     PortableBackupTooLarge,
     #[error("write a library backup of data the backup format cannot hold")]
     PortableBackupUnwritable,
+    #[error("seal a library backup whose key needs more memory than this device gives")]
+    PortableBackupNeedsMoreMemory,
     #[error("use the default library profile for portable backup")]
     PortableBackupProfile,
     #[error("close the reader before restoring the library backup")]
