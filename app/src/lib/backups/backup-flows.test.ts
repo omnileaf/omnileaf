@@ -1,0 +1,289 @@
+import { expect, test, vi } from "vitest";
+
+import type { AutomaticBackups, BackupStatus } from "#lib/ipc/bindings.ts";
+import type { Notice, UndoOffer } from "#lib/notices/notices.ts";
+import { sampleBackupCommands } from "#lib/sample-library/sample-backups.ts";
+
+import { BackupsPage } from "./backups-page.svelte.ts";
+import { RestoreFlow } from "./restore-flow.svelte.ts";
+import { SaveCopy } from "./save-copy.svelte.ts";
+
+type Choice = Parameters<typeof sampleBackupCommands>[0];
+
+const ok = <Data>(data: Data) => ({ status: "ok", data }) as const;
+
+function heard() {
+  const shown: Notice[] = [];
+  const offers: UndoOffer[] = [];
+  return {
+    shown,
+    offers,
+    notices: {
+      show: (notice: Notice) => {
+        shown.push(notice);
+      },
+      withdraw: () => undefined,
+      offerUndo: (offer: UndoOffer) => {
+        offers.push(offer);
+      },
+    },
+  };
+}
+
+function answered<Args extends unknown[], Data>(
+  command: (...args: Args) => Data,
+): (
+  ...args: Args
+) => Promise<{ readonly status: "ok"; readonly data: Awaited<Data> }> {
+  return async (...args) => ok(await command(...args));
+}
+
+const NEVER_BACKED_UP: BackupStatus = {
+  settings: { on: true, every: "day", keep: "seven" },
+  lastBackup: null,
+  failure: null,
+  late: false,
+  folderProblem: null,
+  historyLeftOut: null,
+};
+
+function sample(change: Partial<Choice> = {}) {
+  const { commands } = sampleBackupCommands({
+    state: "recent",
+    restore: "succeeds",
+    undo: "succeeds",
+    backUpNow: "written",
+    copy: "saved",
+    hidesAdult: () => false,
+    ...change,
+  });
+  return {
+    chooseBackup: answered(commands.chooseBackup),
+    chooseRecentBackup: answered(commands.chooseRecentBackup),
+    openSealedBackup: answered(commands.openSealedBackup),
+    discardChosenBackup: async (handle: string) => {
+      await commands.discardChosenBackup(handle);
+    },
+    restoreBackup: answered(commands.restoreBackup),
+    undoRestore: answered(commands.undoRestore),
+    backUpNow: answered(commands.backUpNow),
+    saveBackupCopy: answered(commands.saveBackupCopy),
+    recentBackups: answered(commands.recentBackups),
+    foldersToLink: answered(commands.foldersToLink),
+    putOffLinkingFolders: answered(commands.putOffLinkingFolders),
+    automaticBackups: answered(() => NEVER_BACKED_UP),
+    changeAutomaticBackups: answered((settings: AutomaticBackups) => ({
+      ...NEVER_BACKED_UP,
+      settings,
+    })),
+  };
+}
+
+function restoreFlow(change: Partial<Choice> = {}) {
+  const said = heard();
+  const changed = vi.fn(() => Promise.resolve());
+  const flow = new RestoreFlow(sample(change), () => said.notices, changed);
+  return { flow, said, changed };
+}
+
+test("restores through the preview, then offers Undo, which says the restore was undone", async () => {
+  const { flow, said, changed } = restoreFlow();
+
+  await flow.choose({ kind: "file" });
+  expect(flow.step).toMatchObject({ kind: "preview", isRestoring: false });
+  expect(flow.step.kind === "preview" && flow.step.preview.readSince).toBe(
+    true,
+  );
+  await flow.confirm();
+
+  expect(flow.step.kind).toBe("idle");
+  expect(changed).toHaveBeenCalledOnce();
+  expect(said.offers.map(({ title }) => title)).toEqual(["Library restored"]);
+  said.offers[0]?.undo();
+  await vi.waitFor(() => {
+    expect(said.shown.map(({ title }) => title)).toEqual(["Restore undone"]);
+  });
+});
+
+test("keeps a failed Undo on screen until it is closed", async () => {
+  const { flow, said } = restoreFlow({ undo: "fails" });
+  await flow.choose({ kind: "file" });
+  await flow.confirm();
+
+  said.offers[0]?.undo();
+
+  await vi.waitFor(() => {
+    expect(said.shown[0]).toMatchObject({
+      tone: "warning",
+      title:
+        "Couldn’t undo. Your earlier library is in Recent as Before restoring.",
+    });
+  });
+  expect(said.shown[0]?.mayLapse).toBeUndefined();
+});
+
+test("tells Undo leaves out history the safety copy could not hold", async () => {
+  const { flow, said } = restoreFlow({ restore: "trimmed" });
+  await flow.choose({ kind: "file" });
+  await flow.confirm();
+
+  expect(said.offers[0]?.body).toMatch(/^Undo won’t bring back reading/u);
+});
+
+test("asks for the password, keeps the wrong one for another try, then previews", async () => {
+  const { flow } = restoreFlow({ restore: "password" });
+  await flow.choose({ kind: "file" });
+  expect(flow.step).toMatchObject({ kind: "password", problem: undefined });
+
+  await flow.open("harbour-gate");
+  expect(flow.step).toMatchObject({ kind: "password", problem: "wrong" });
+  flow.forgetPasswordProblem();
+  expect(flow.step).toMatchObject({ problem: undefined });
+
+  await flow.open("sample password");
+  expect(flow.step.kind).toBe("preview");
+});
+
+test("refuses a file that isn't a backup, a damaged one and one from a newer app as notices", async () => {
+  for (const [restore, title] of [
+    ["notbackup", "That file isn’t an Omnileaf backup."],
+    ["damaged", "This backup is damaged and can’t be read."],
+    [
+      "newer",
+      "This backup is from a newer Omnileaf. Update the app, then try again.",
+    ],
+  ] as const) {
+    const { flow, said } = restoreFlow({ restore });
+    await flow.choose({ kind: "file" });
+    expect(flow.step.kind).toBe("idle");
+    expect(said.shown.map((notice) => notice.title)).toEqual([title]);
+  }
+});
+
+test("tells a restore that failed or found a book open, and offers to try again after a failure", async () => {
+  const failed = restoreFlow({ restore: "fails" });
+  await failed.flow.choose({ kind: "file" });
+  await failed.flow.confirm();
+  expect(failed.said.shown[0]).toMatchObject({
+    title: "Couldn’t restore. Nothing changed.",
+    action: { label: "Try again" },
+  });
+  failed.said.shown[0]?.action?.run();
+  await vi.waitFor(() => {
+    expect(failed.flow.step.kind).toBe("preview");
+  });
+
+  const open = restoreFlow({ restore: "bookopen" });
+  await open.flow.choose({ kind: "file" });
+  await open.flow.confirm();
+  expect(open.said.shown[0]?.title).toBe(
+    "Close the book you’re reading, then restore.",
+  );
+});
+
+test("lets go of the chosen backup on Cancel", async () => {
+  const commands = sample();
+  const discard = vi.spyOn(commands, "discardChosenBackup");
+  const flow = new RestoreFlow(
+    commands,
+    () => heard().notices,
+    () => Promise.resolve(),
+  );
+  await flow.choose({ kind: "file" });
+
+  flow.cancel();
+
+  expect(flow.step.kind).toBe("idle");
+  expect(discard).toHaveBeenCalledOnce();
+});
+
+test("says Backed up, and a full phone without Try again, after Back up now", async () => {
+  const written = heard();
+  await new BackupsPage(sample(), () => written.notices).backUpNow();
+  expect(written.shown.map(({ title }) => title)).toEqual(["Backed up"]);
+
+  const full = heard();
+  await new BackupsPage(
+    sample({ backUpNow: "full" }),
+    () => full.notices,
+  ).backUpNow();
+  expect(full.shown[0]).toMatchObject({
+    title: "Couldn’t back up. This phone is out of space.",
+  });
+  expect(full.shown[0]?.action).toBeUndefined();
+
+  const failed = heard();
+  await new BackupsPage(
+    sample({ backUpNow: "fails" }),
+    () => failed.notices,
+  ).backUpNow();
+  expect(failed.shown[0]).toMatchObject({
+    title: "Couldn’t back up. Nothing was saved.",
+    action: { label: "Try again" },
+  });
+});
+
+test("saves a copy only once both passwords agree, and says where it went", async () => {
+  const said = heard();
+  const save = vi.fn(sample().saveBackupCopy);
+  const copy = new SaveCopy(
+    save,
+    () => said.notices,
+    () => false,
+  );
+  copy.open();
+
+  copy.type("harbour-gate");
+  expect(copy.asksToConfirm).toBe(true);
+  copy.confirmation = "harbour";
+  expect(copy.isMismatched).toBe(false);
+  expect(copy.canSave).toBe(false);
+  copy.confirmation = "harbor-gate";
+  expect(copy.isMismatched).toBe(true);
+  await copy.saveCopy();
+  expect(save).not.toHaveBeenCalled();
+
+  copy.confirmation = "harbour-gate";
+  await copy.saveCopy();
+
+  expect(save).toHaveBeenCalledWith("harbour-gate");
+  expect(copy.isOpen).toBe(false);
+  expect(copy.password).toBe("");
+  expect(said.shown.map(({ title }) => title)).toEqual([
+    "Saved to Drive › Backups",
+  ]);
+});
+
+test("saves a copy without a password, keeps the sheet when the picker is cancelled", async () => {
+  const save = vi.fn(sample({ copy: "cancelled" }).saveBackupCopy);
+  const copy = new SaveCopy(
+    save,
+    () => heard().notices,
+    () => false,
+  );
+  copy.open();
+
+  await copy.saveCopy();
+
+  expect(save).toHaveBeenCalledWith(null);
+  expect(copy.isOpen).toBe(true);
+});
+
+test("says a copy failed and offers to try again", async () => {
+  const said = heard();
+  const copy = new SaveCopy(
+    sample({ copy: "fails" }).saveBackupCopy,
+    () => said.notices,
+    () => false,
+  );
+  copy.open();
+  await copy.saveCopy();
+
+  expect(copy.isOpen).toBe(false);
+  expect(said.shown[0]).toMatchObject({
+    title: "Couldn’t save the copy.",
+    action: { label: "Try again" },
+  });
+  said.shown[0]?.action?.run();
+  expect(copy.isOpen).toBe(true);
+});
