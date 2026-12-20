@@ -1934,7 +1934,7 @@
         ]}
         {...controlEvents}
       >
-        <SharedTooltips isShared={platform === "android"}>
+        <SharedTooltips isShared={platform === "android" && chrome.isOnPhone}>
           <ReaderTopBar
             {seriesHref}
             backHref={wayBack.href}
