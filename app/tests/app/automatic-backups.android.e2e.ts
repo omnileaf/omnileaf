@@ -46,6 +46,7 @@ const BOOKS_PER_SERIES = 10;
 const PAGE_SIDE = 64;
 const READ_SCANS = `return window.__TAURI_INTERNALS__.invoke("library_folder_scans").then((scans) => JSON.stringify(scans));`;
 const RECORD = "automatic-backup-record.json";
+const DUE_MARK = 1;
 const SETTINGS = "automatic-backups.json";
 const PRIVATE_BACKUPS = "backups";
 const BACKUP_START = Buffer.from("OMNILEAF-BACKUP\u0000\u0002", "latin1");
@@ -112,6 +113,14 @@ async function listed(folder: string): Promise<string[]> {
   return names === "" ? [] : names.split(/\r?\n/u).sort();
 }
 
+/** Marks the last check long past, so the next run is due without forgetting what it backed up. */
+async function makeDue(): Promise<void> {
+  const recorded = await asTheApp(`cat ${RECORD}`);
+  const due = { ...(JSON.parse(recorded) as object), checkedAtMs: DUE_MARK };
+  const encoded = Buffer.from(JSON.stringify(due)).toString("base64");
+  await asTheApp(`echo ${encoded} | base64 -d > ${RECORD}`);
+}
+
 /** Runs the job as Android would, then waits for the run to record what it did. */
 async function runTheJob(): Promise<BackupRecord> {
   await adbShell(
@@ -125,8 +134,9 @@ async function runTheJob(): Promise<BackupRecord> {
   return pollUntil(
     async () => {
       const recorded = await record();
+      const checked = recorded?.checkedAtMs ?? null;
       const ran =
-        (recorded?.checkedAtMs ?? null) !== null ||
+        (checked !== null && checked !== DUE_MARK) ||
         (recorded?.lastFailure ?? null) !== null;
       return ran ? recorded : undefined;
     },
@@ -199,6 +209,13 @@ async function chooseHome(
     MOVE_TIMEOUT_MS,
   );
   await openLibraryPage(session);
+}
+
+/** Turns the library's sort direction over, a change a backup holds. */
+async function changeTheLibrary(session: Session): Promise<void> {
+  await session.run(
+    `return window.__TAURI_INTERNALS__.invoke("library_listing").then((listing) => window.__TAURI_INTERNALS__.invoke("set_library_listing", { listing: { ...listing, sort: { ...listing.sort, direction: listing.sort.direction === "ascending" ? "descending" : "ascending" } } })).then(() => true);`,
+  );
 }
 
 async function choose(
@@ -314,33 +331,33 @@ describeOnEmulator("automatic backups", (appSession) => {
   );
 
   test(
-    "keeps only the number of backups chosen and leaves every other file alone",
+    "keeps only the number of its own backups chosen and never deletes a file it did not write",
     async () => {
       await choose(appSession(), { on: true, every: "day", keep: "three" });
-      await closeTheApp(appSession(), home);
+      await forgetBackups(home);
       const folder = `${home?.path ?? ""}/Backups`;
-      const older = [
+      const notWritten = [
         "omnileaf-2026-01-01-0900.omnileaf-backup",
-        "omnileaf-2026-01-02-0900.omnileaf-backup",
-        "omnileaf-2026-01-03-0900.omnileaf-backup",
-        "omnileaf-2026-01-04-0900.omnileaf-backup",
-      ];
-      const others = [
         "omnileaf-before-restore-2026-01-01-0900.omnileaf-backup",
         "notes.txt",
       ];
       await adbShell("mkdir", "-p", `'${folder}'`);
-      for (const name of [...older, ...others]) {
+      for (const name of notWritten) {
         await adbShell("echo", "older", ">", `'${folder}/${name}'`);
       }
 
-      const recorded = await runTheJob();
+      const written: string[] = [];
+      for (let run = 0; run < 5; run += 1) {
+        if (run > 0) {
+          await changeTheLibrary(appSession());
+          await makeDue();
+        }
+        const recorded = await runTheJob();
+        written.push(recorded.lastSuccess?.file ?? "");
+      }
       const kept = await listed(folder);
-      await reopenTheApp(appSession());
 
-      expect(kept).toEqual(
-        [older[2], older[3], recorded.lastSuccess?.file, ...others].sort(),
-      );
+      expect(kept).toEqual([...written.slice(2), ...notWritten].sort());
     },
     TEST_TIMEOUT_MS,
   );
@@ -384,18 +401,50 @@ describeOnEmulator("automatic backups", (appSession) => {
   );
 
   test(
-    "backs up inside the app and records it once the home folder is gone",
+    "backs up an unchanged library again once its backups are deleted",
     async () => {
-      await closeTheApp(appSession(), home);
-      await adbShell("rm", "-rf", `'${home?.path ?? ""}'`);
+      await forgetBackups(home);
+      const first = await runTheJob();
+      await adbShell(
+        "rm",
+        "-f",
+        `'${home?.path ?? ""}/Backups/${first.lastSuccess?.file ?? ""}'`,
+      );
+      await makeDue();
 
-      const recorded = await runTheJob();
-      const inside = await asTheApp(`ls ${PRIVATE_BACKUPS}`);
-      await reopenTheApp(appSession());
+      const again = await runTheJob();
+      const backups = await listed(`${home?.path ?? ""}/Backups`);
 
-      expect(recorded.lastSuccess?.place).toBe("insideApp");
-      expect(recorded.folderProblem?.kind).toBe("unreachable");
-      expect(inside.split(/\r?\n/u)).toEqual([recorded.lastSuccess?.file]);
+      expect(again.lastSuccess?.place).toBe("homeBackups");
+      expect(backups).toEqual([again.lastSuccess?.file]);
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  test(
+    "backs up inside the app while the home folder is moved away, and into it again once it is back",
+    async () => {
+      const path = home?.path ?? "";
+      await forgetBackups(home);
+      await adbShell("mv", `'${path}'`, `'${path} moved away'`);
+      let away: BackupRecord;
+      let inside: string;
+      try {
+        away = await runTheJob();
+        inside = await asTheApp(`ls ${PRIVATE_BACKUPS}`);
+      } finally {
+        await adbShell("mv", `'${path} moved away'`, `'${path}'`);
+      }
+      await makeDue();
+
+      const back = await runTheJob();
+
+      expect(away.lastSuccess?.place).toBe("insideApp");
+      expect(away.folderProblem?.kind).toBe("unreachable");
+      expect(inside.split(/\r?\n/u)).toEqual([away.lastSuccess?.file]);
+      expect(back.lastSuccess?.place).toBe("homeBackups");
+      expect(back.folderProblem).toBeNull();
+      expect(await listed(`${path}/Backups`)).toEqual([back.lastSuccess?.file]);
     },
     TEST_TIMEOUT_MS,
   );
