@@ -1,6 +1,11 @@
-use std::io::Read;
+use std::{
+    io::{Read, Write},
+    path::Path,
+};
 
-use omnileaf_db::store::portable_backup::{BackupSummary, PortableBackup, read_backup_header};
+use omnileaf_db::store::portable_backup::{
+    BackupSummary, PortableBackup, export_backup_from_file, read_backup_header,
+};
 use serde::Serialize;
 use specta::Type;
 
@@ -98,6 +103,19 @@ impl LibraryBackup {
     pub fn folders(&self) -> &[BackupFolder] {
         self.0.folders()
     }
+}
+
+/// Writes a backup from the library database in `database_folder` without opening the library, so a job can run beside the app or while it is closed.
+pub fn write_backup_from_folder<W: Write>(
+    database_folder: &Path,
+    making: &BackupMaking,
+    out: W,
+) -> Result<ExportedBackup<W>, LibraryError> {
+    Ok(export_backup_from_file(
+        &database_folder.join(crate::library::DATABASE_FILE),
+        making,
+        out,
+    )?)
 }
 
 impl LibraryError {
