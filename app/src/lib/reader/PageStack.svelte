@@ -285,6 +285,7 @@
   const saysProblemsOnGround = $derived(
     phoneOf(currentPlatform(), width.current) === "android",
   );
+  const canScroll = $derived(fit !== "screen" || zoom !== RESTING_ZOOM);
   const pageCell = $derived(pageCellOf(background, saysProblemsOnGround));
   const pagesSaidSlow = $derived(
     saysProblemsOnGround && isSlowSaid
@@ -584,7 +585,9 @@
 
   /** Starts each spread at its top, since a page fitted to the width scrolls down. */
   function startAtTop(page: number): void {
-    scroller?.scrollTo({ top: 0, left: 0 });
+    if (untrack(() => canScroll)) {
+      scroller?.scrollTo({ top: 0, left: 0 });
+    }
     scroller?.setAttribute("data-shown-page", String(page + 1));
   }
 
@@ -856,9 +859,7 @@
     bind:clientHeight={spaceHeight}
     class={[
       "absolute inset-none grid",
-      fit === "screen" && zoom === 1
-        ? "overflow-hidden"
-        : "overflow-auto overscroll-contain",
+      canScroll ? "overflow-auto overscroll-contain" : "overflow-hidden",
     ]}
   >
     {#each cells as cell (cell.spread[0])}

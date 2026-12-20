@@ -1,5 +1,5 @@
 import { type ComponentProps, createRawSnippet, flushSync } from "svelte";
-import { afterEach, expect, test } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-svelte";
 
@@ -16,7 +16,7 @@ import { resolvedColour } from "../../../tests/components/resolved-colour";
 
 import type { EdgePage } from "./page-cells.ts";
 import PageStack from "./PageStack.svelte";
-import type { ReaderBackground } from "./reader-settings.svelte.ts";
+import type { PageFit, ReaderBackground } from "./reader-settings.svelte.ts";
 
 const PHONE = { width: 390, height: 844 };
 const TABLET = { width: 900, height: 800 };
@@ -35,6 +35,7 @@ const UNREADABLE_PAGE: BookPage = {
 const CLOSE_TO_ITS_GROUND = 1.2;
 
 afterEach(() => {
+  vi.restoreAllMocks();
   Reflect.deleteProperty(window, "__TAURI_INTERNALS__");
   delete document.documentElement.dataset.platform;
 });
@@ -194,14 +195,27 @@ interface Turned {
   readonly easings: string[];
 }
 
+interface BookLook {
+  readonly platform: Platform;
+  readonly size: typeof PHONE;
+  readonly fit: PageFit;
+}
+
+const ANDROID_PHONE: BookLook = {
+  platform: "android",
+  size: PHONE,
+  fit: "screen",
+};
+
 async function showBook(
   at: number,
   pages: readonly BookPage[] = BOOK,
   edges: readonly EdgePage[] = [],
+  look: BookLook = ANDROID_PHONE,
 ) {
   Reflect.set(window, "__TAURI_INTERNALS__", { convertFileSrc: () => "" });
-  followCorePlatform("android");
-  await page.viewport(PHONE.width, PHONE.height);
+  followCorePlatform(look.platform);
+  await page.viewport(look.size.width, look.size.height);
   return render(PageStack, {
     pages,
     crop: "whole",
@@ -209,7 +223,7 @@ async function showBook(
     spreads: SPREADS,
     stripAt: at,
     edges,
-    fit: "screen",
+    fit: look.fit,
     zoom: 1,
     isReversed: false,
     overlay: NOTHING,
@@ -389,4 +403,29 @@ test("settles a tap back on the curve when the page past it was let go while rea
 
   expect(back.easings).toEqual([expect.stringMatching(CURVE)]);
   expect(onward.easings).toEqual([expect.stringMatching(SPRING)]);
+});
+
+test("turns onto a page that fits the screen without scrolling to its top", async () => {
+  const shown = await showBook(0);
+  await settledOrFailed(2);
+  const scrolls = vi.spyOn(Element.prototype, "scrollTo");
+
+  await shown.rerender({ shown: 1, stripAt: 1 });
+
+  expect(
+    document
+      .querySelector("[data-shown-page]")
+      ?.getAttribute("data-shown-page"),
+  ).toBe("2");
+  expect(scrolls).not.toHaveBeenCalled();
+});
+
+test("still starts a page fitted to the width at its top on a turn", async () => {
+  const shown = await showBook(0, BOOK, [], { ...ANDROID_PHONE, fit: "width" });
+  await settledOrFailed(2);
+  const scrolls = vi.spyOn(Element.prototype, "scrollTo");
+
+  await shown.rerender({ shown: 1, stripAt: 1 });
+
+  expect(scrolls).toHaveBeenCalledWith({ top: 0, left: 0 });
 });
