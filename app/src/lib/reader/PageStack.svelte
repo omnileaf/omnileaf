@@ -263,7 +263,7 @@
 
   /** A page drawn off screen joins two frames after it comes next to the shown one, since Chromium may hold a turn's frame until a page newly shown off screen is drawn. */
   $effect(() => {
-    const near = drawsAheadWithinThreePages
+    const near = drawsAheadWithinThreeCells
       ? cells.flatMap((cell) =>
           isNextToShown(cell) && cell.spread[0] !== undefined
             ? [cell.spread[0]]
@@ -320,8 +320,13 @@
   );
   const saysProblemsOnGround = $derived(isAndroidPhone);
   const canScroll = $derived(fit !== "screen" || zoom !== RESTING_ZOOM);
-  const drawsPagesAhead = $derived(isAndroidPhone && !canScroll);
-  const drawsAheadWithinThreePages = $derived(
+  const isOnePageAtATime = $derived(
+    spreads.every((pagesShown) => pagesShown.length === 1),
+  );
+  const drawsPagesAhead = $derived(
+    isAndroidPhone && !canScroll && isOnePageAtATime,
+  );
+  const drawsAheadWithinThreeCells = $derived(
     drawsPagesAhead &&
       held === undefined &&
       onScreen.low >= -NEIGHBOUR_TURNS &&
@@ -357,7 +362,7 @@
   /** Chromium decodes and rasters a hidden page only once it shows, so on a phone the next and the previous page are drawn off screen in their own layers, ready before a turn moves them in. */
   function isDrawnOffScreen(cell: PageCell): boolean {
     return (
-      drawsAheadWithinThreePages &&
+      drawsAheadWithinThreeCells &&
       isNextToShown(cell) &&
       cell.offset !== 0 &&
       spaceWidth > 0 &&

@@ -575,3 +575,13 @@ test("waits as before on a turn started before the next page drawn off screen ha
   expect(isDrawnInView(3)).toBe(true);
   expect(getComputedStyle(cellOf(3)).visibility).toBe("visible");
 });
+
+test("draws nothing ahead two pages at a time on an Android phone", async () => {
+  const shown = await showBook(0, [PAGE, PAGE, PAGE, PAGE, PAGE]);
+  await shown.rerender({ spreads: [[0], [1, 2], [3, 4]] });
+  await settledOrFailed(2);
+  await settledOrFailed(3);
+
+  expect(getComputedStyle(cellOf(2)).visibility).toBe("hidden");
+  expect(getComputedStyle(cellOf(2)).willChange).toBe("auto");
+});
