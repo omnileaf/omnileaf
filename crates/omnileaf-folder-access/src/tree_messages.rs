@@ -62,6 +62,8 @@ struct Grant {
 pub(crate) struct DocumentRequest<'a> {
     tree: &'a str,
     document: Option<&'a str>,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    place: bool,
 }
 
 #[derive(Debug, Serialize)]
@@ -134,11 +136,23 @@ impl<'a> DocumentRequest<'a> {
         Self {
             tree: tree.as_str(),
             document: folder.map(DocumentId::as_str),
+            place: false,
         }
     }
 
     pub(crate) fn document(tree: &'a TreeUri, document: &'a DocumentId) -> Self {
         Self::children_of(tree, Some(document))
+    }
+
+    #[cfg_attr(
+        not(target_os = "android"),
+        expect(dead_code, reason = "only Android asks where an opened document lives")
+    )]
+    pub(crate) fn placed(tree: &'a TreeUri, document: &'a DocumentId) -> Self {
+        Self {
+            place: true,
+            ..Self::document(tree, document)
+        }
     }
 }
 

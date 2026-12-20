@@ -43,6 +43,7 @@ private val DELETING_BOUND = 20.seconds
 public class DocumentArgs {
     public lateinit var tree: String
     public var document: String? = null
+    public var place: Boolean = false
 }
 
 @InvokeArg
@@ -122,11 +123,23 @@ public class FolderAccessPlugin
             val args = invoke.parseArgs(DocumentArgs::class.java)
             val document = requireNotNull(args.document) { "open a document without naming it" }
             answer(invoke) {
+                val names =
+                    if (args.place) {
+                        scope
+                            .withinBound(LISTING_BOUND) { signal -> trees.place(args.tree.toUri(), document, signal) }
+                            .optJSONArray("names")
+                    } else {
+                        null
+                    }
                 val descriptor =
                     scope.withinBound(OPENING_BOUND, discard = ParcelFileDescriptor::close) { signal ->
                         trees.open(args.tree.toUri(), document, signal)
                     }
-                handOver(descriptor)
+                val reply = handOver(descriptor)
+                if (names != null) {
+                    reply.put("names", names)
+                }
+                reply
             }
         }
 
