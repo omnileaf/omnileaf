@@ -17,22 +17,16 @@ import {
 import type { LibraryFolder, Platform } from "#lib/ipc/bindings.ts";
 import { followCorePlatform } from "#lib/page/platform.ts";
 
-import type { Rescans } from "./rescans.svelte";
+import { Rescans } from "./rescans.svelte";
 import RescanButton from "./RescanButton.svelte";
 
-const FOLDER = {
-  id: "comics",
-  kind: "local",
+const FOLDER: LibraryFolder = {
+  id: "2" as LibraryFolder["id"],
+  kind: "linked",
   name: "Comics",
   location: "/books/Comics",
   isAvailable: true,
-} as unknown as LibraryFolder;
-
-const RESCANNING = {
-  isBusy: true,
-  isRescanning: () => true,
-  rescan: () => Promise.resolve(),
-} as unknown as Rescans;
+};
 
 afterEach(async () => {
   await forgetMotionStates();
@@ -44,9 +38,17 @@ async function turnsWhileRescanning(
 ): Promise<number[]> {
   followCorePlatform(platform);
   await page.viewport(screen.width, screen.height);
+  const rescans = new Rescans(
+    () => new Promise(() => undefined),
+    () => {
+      throw new Error("the icon test does not remove books");
+    },
+    () => ({ kind: "loaded", home: undefined, linked: [FOLDER] }),
+  );
+  void rescans.rescan(FOLDER);
   const shown = await render(RescanButton, {
     folder: FOLDER,
-    rescans: RESCANNING,
+    rescans,
     usesStandIns: false,
   });
   const icon = shown.container.querySelector("[data-icon], svg");
