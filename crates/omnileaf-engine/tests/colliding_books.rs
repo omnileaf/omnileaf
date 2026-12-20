@@ -428,3 +428,41 @@ async fn keeps_a_damaged_newcomer_with_the_book_it_matches_and_reads_it_once() {
         colliding_covers().unwrap()[0]
     );
 }
+
+#[tokio::test]
+async fn opens_a_copy_of_a_split_book_from_outside_the_library_as_that_book() {
+    let shelf = Shelf::on_disk("colliding-opened-copy").await;
+    shelf.write(FIRST, 0);
+    shelf.write(SECOND, 1);
+    shelf.add().await;
+    let outside = ScratchFolder::new("colliding-opened-copy-outside");
+    let copy = write_book(outside.path(), "Loose Comics", 1);
+
+    let to_read = shelf.library.open_file(copy).await.unwrap();
+
+    assert_eq!(
+        (to_read.book, to_read.is_in_library),
+        (shelf.book_in(SECOND).await, true)
+    );
+}
+
+#[tokio::test]
+async fn opens_a_different_book_from_outside_apart_from_the_one_sharing_its_fingerprint() {
+    let shelf = Shelf::on_disk("colliding-opened-other").await;
+    shelf.write(FIRST, 0);
+    shelf.add().await;
+    let holder = shelf.book_in(FIRST).await;
+    let outside = ScratchFolder::new("colliding-opened-other-outside");
+    let other = write_book(outside.path(), "Loose Comics", 1);
+
+    let to_read = shelf.library.open_file(other).await.unwrap();
+    shelf.read_to(to_read.book, READ_TO).await;
+
+    assert_ne!(to_read.book, holder);
+    assert!(!to_read.is_in_library);
+    assert_eq!(
+        shelf.first_page(to_read.book).await,
+        colliding_covers().unwrap()[1]
+    );
+    assert_eq!(shelf.reading(holder).await, Some(BookReading::NotStarted));
+}

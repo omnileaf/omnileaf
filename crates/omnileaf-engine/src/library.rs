@@ -3016,7 +3016,7 @@ impl Library {
         Some(RootFiles { storage, folder })
     }
 
-    fn root_opener(&self) -> OpenRoot {
+    pub(crate) fn root_opener(&self) -> OpenRoot {
         let local = Arc::clone(&self.local_storage);
         let open_tree = self.open_tree.clone();
         Arc::new(move |locator| open_root(&local, open_tree.as_ref(), locator))
