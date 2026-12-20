@@ -28,10 +28,18 @@ pub fn pages_digest(path: &Path) -> Result<ContentDigest, FormatError> {
 }
 
 pub fn pages_digest_with(path: &Path, limits: &Limits) -> Result<ContentDigest, FormatError> {
-    match Container::of(&LocalStorage, path)? {
+    pages_digest_in(&LocalStorage, path, limits)
+}
+
+pub fn pages_digest_in(
+    storage: &dyn Storage,
+    path: &Path,
+    limits: &Limits,
+) -> Result<ContentDigest, FormatError> {
+    match Container::of(storage, path)? {
         Container::Folder => {
-            let entries = read_folder(&LocalStorage, path, limits)?;
-            folder_pages_digest(&LocalStorage, path, &entries)
+            let entries = read_folder(storage, path, limits)?;
+            folder_pages_digest(storage, path, &entries)
         }
         Container::Zip(file) => {
             let file = Arc::new(file);

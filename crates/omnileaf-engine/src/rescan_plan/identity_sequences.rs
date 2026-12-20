@@ -76,6 +76,25 @@ impl Shelf {
         shelf.read(&[A, B], &[]).await;
         shelf.set_progress(v1()).await;
         shelf
+            .expect(&[(A, v1()), (B, split(2))], &[(v1(), PROGRESS)])
+            .await;
+        shelf
+    }
+
+    async fn expect(&self, files: &[(&str, BookId)], progress: &[(BookId, u32)]) {
+        let mut placed = Vec::new();
+        for location in [A, B, C, D, E] {
+            if let Some(book) = self.book_at(location).await {
+                placed.push((location, book));
+            }
+        }
+        let mut started = Vec::new();
+        for book in [v1(), split(2), split(3)] {
+            if let Some(page) = self.progress(book).await {
+                started.push((book, page));
+            }
+        }
+        assert_eq!((placed.as_slice(), started.as_slice()), (files, progress));
     }
 
     fn put(&mut self, location: &str, content: Result<ContentDigest, DigestFailure>) {
@@ -198,6 +217,23 @@ impl Shelf {
             .map(|bytes| BookId::try_from(bytes.as_slice()).unwrap())
     }
 
+    async fn content_of(&self, book: BookId) -> Option<ContentDigest> {
+        self.store
+            .database()
+            .read(move |connection| {
+                let mut statement =
+                    connection.prepare("SELECT pages_digest FROM book WHERE id = ?1")?;
+                let mut rows = statement.query([book.as_bytes()])?;
+                Ok(match rows.next()? {
+                    Some(row) => row.get::<_, Option<Vec<u8>>>(0)?,
+                    None => None,
+                })
+            })
+            .await
+            .unwrap()
+            .map(|bytes| PagesDigest::from(<[u8; 32]>::try_from(bytes).unwrap()).into())
+    }
+
     async fn progress(&self, book: BookId) -> Option<u32> {
         self.store
             .database()
@@ -295,13 +331,13 @@ async fn invariant_a_file_in_a_group_with_no_known_content_takes_no_progress() {
     shelf.put(A, Ok(pages(1)));
     shelf.read(&[A], &[]).await;
     shelf.set_progress(v1()).await;
+    shelf.expect(&[(A, v1())], &[(v1(), PROGRESS)]).await;
     shelf.put(A, Ok(pages(3)));
 
     shelf.read(&[A], &[]).await;
 
-    assert_eq!(shelf.book_at(A).await, Some(v1()));
-    assert_eq!(shelf.progress(split(3)).await, None);
-    assert_eq!(shelf.progress(v1()).await, Some(PROGRESS));
+    shelf.expect(&[(A, v1())], &[(v1(), PROGRESS)]).await;
+    assert_eq!(shelf.content_of(v1()).await, None);
 }
 
 #[tokio::test]
@@ -311,23 +347,27 @@ async fn sequence_holder_overwritten_by_the_split_s_content_joins_the_split() {
 
     shelf.read(&[A], &[]).await;
 
-    assert_eq!(shelf.book_at(A).await, Some(split(2)));
-    assert_eq!(shelf.progress(split(2)).await, None);
-    assert_eq!(shelf.progress(v1()).await, Some(PROGRESS));
+    shelf
+        .expect(&[(A, split(2)), (B, split(2))], &[(v1(), PROGRESS)])
+        .await;
 }
 
 #[tokio::test]
 async fn sequence_holder_removed_overwritten_by_new_content_and_restored() {
     let mut shelf = Shelf::holder_and_split().await;
     shelf.remove_from_library(v1()).await;
+    shelf.expect(&[(B, split(2))], &[(v1(), PROGRESS)]).await;
     shelf.put(A, Ok(pages(3)));
 
     shelf.read(&[A], &[]).await;
+    shelf
+        .expect(&[(A, split(3)), (B, split(2))], &[(v1(), PROGRESS)])
+        .await;
     shelf.restore(v1()).await;
 
-    assert_eq!(shelf.book_at(A).await, Some(split(3)));
-    assert_eq!(shelf.progress(split(3)).await, None);
-    assert_eq!(shelf.progress(v1()).await, Some(PROGRESS));
+    shelf
+        .expect(&[(A, split(3)), (B, split(2))], &[(v1(), PROGRESS)])
+        .await;
 }
 
 #[tokio::test]
@@ -336,30 +376,48 @@ async fn sequence_split_content_moved_beside_an_unsettled_file_stays_its_book() 
     shelf.set_progress(split(2)).await;
     shelf.put(C, Err(DigestFailure::Unreachable));
     shelf.read(&[C], &[]).await;
+    shelf
+        .expect(
+            &[(A, v1()), (B, split(2)), (C, v1())],
+            &[(v1(), PROGRESS), (split(2), PROGRESS)],
+        )
+        .await;
     shelf.put(D, Ok(pages(2)));
 
     shelf.read(&[D], &[B]).await;
 
-    assert_eq!(shelf.book_at(D).await, Some(split(2)));
-    assert_eq!(shelf.book_at(C).await, Some(v1()));
-    assert_eq!(shelf.progress(split(2)).await, Some(PROGRESS));
+    shelf
+        .expect(
+            &[(A, v1()), (C, v1()), (D, split(2))],
+            &[(v1(), PROGRESS), (split(2), PROGRESS)],
+        )
+        .await;
 }
 
 #[tokio::test]
 async fn sequence_holder_returns_while_new_content_is_provisional_under_version_one() {
     let mut shelf = Shelf::holder_and_split().await;
     shelf.delete(A).await;
+    shelf.expect(&[(B, split(2))], &[(v1(), PROGRESS)]).await;
     shelf.put(C, Err(DigestFailure::Unreachable));
     shelf.read(&[C], &[]).await;
+    shelf
+        .expect(&[(B, split(2)), (C, v1())], &[(v1(), PROGRESS)])
+        .await;
 
     shelf.read(&[A], &[]).await;
+    shelf
+        .expect(&[(A, v1()), (B, split(2)), (C, v1())], &[(v1(), PROGRESS)])
+        .await;
     shelf.put(C, Ok(pages(3)));
     shelf.read(&[C], &[]).await;
 
-    assert_eq!(shelf.book_at(A).await, Some(v1()));
-    assert_eq!(shelf.book_at(C).await, Some(split(3)));
-    assert_eq!(shelf.progress(v1()).await, Some(PROGRESS));
-    assert_eq!(shelf.progress(split(3)).await, None);
+    shelf
+        .expect(
+            &[(A, v1()), (B, split(2)), (C, split(3))],
+            &[(v1(), PROGRESS)],
+        )
+        .await;
 }
 
 #[tokio::test]
@@ -368,15 +426,23 @@ async fn sequence_provisional_content_settles_before_the_holder_returns() {
     shelf.delete(A).await;
     shelf.put(C, Err(DigestFailure::Unreachable));
     shelf.read(&[C], &[]).await;
+    shelf
+        .expect(&[(B, split(2)), (C, v1())], &[(v1(), PROGRESS)])
+        .await;
     shelf.put(C, Ok(pages(3)));
     shelf.read(&[C], &[]).await;
+    shelf
+        .expect(&[(B, split(2)), (C, split(3))], &[(v1(), PROGRESS)])
+        .await;
 
     shelf.read(&[A], &[]).await;
 
-    assert_eq!(shelf.book_at(C).await, Some(split(3)));
-    assert_eq!(shelf.book_at(A).await, Some(v1()));
-    assert_eq!(shelf.progress(split(3)).await, None);
-    assert_eq!(shelf.progress(v1()).await, Some(PROGRESS));
+    shelf
+        .expect(
+            &[(A, v1()), (B, split(2)), (C, split(3))],
+            &[(v1(), PROGRESS)],
+        )
+        .await;
 }
 
 #[tokio::test]
@@ -384,12 +450,123 @@ async fn sequence_holder_overwritten_by_new_content_then_the_old_content_returni
     let mut shelf = Shelf::holder_and_split().await;
     shelf.put(A, Ok(pages(3)));
     shelf.read(&[A], &[]).await;
+    shelf
+        .expect(
+            &[(A, split(3)), (B, split(2))],
+            &[(v1(), PROGRESS), (split(3), PROGRESS)],
+        )
+        .await;
     shelf.put(E, Ok(pages(1)));
 
     shelf.read(&[E], &[]).await;
 
-    assert_eq!(shelf.book_at(A).await, Some(split(3)));
-    assert_eq!(shelf.book_at(E).await, Some(v1()));
-    assert_eq!(shelf.progress(split(3)).await, Some(PROGRESS));
-    assert_eq!(shelf.progress(v1()).await, Some(PROGRESS));
+    shelf
+        .expect(
+            &[(A, split(3)), (B, split(2)), (E, v1())],
+            &[(v1(), PROGRESS), (split(3), PROGRESS)],
+        )
+        .await;
+}
+
+#[tokio::test]
+async fn sequence_a_damaged_copy_leaves_version_one_marked_with_the_holder_s_content() {
+    let mut shelf = Shelf::new("identity-sequence-damaged-copy").await;
+    shelf.put(A, Ok(pages(1)));
+    shelf.read(&[A], &[]).await;
+    shelf.set_progress(v1()).await;
+    shelf.put(B, Err(DigestFailure::Damaged));
+
+    shelf.read(&[B], &[]).await;
+
+    shelf
+        .expect(&[(A, v1()), (B, v1())], &[(v1(), PROGRESS)])
+        .await;
+    assert_eq!(shelf.content_of(v1()).await, Some(pages(1)));
+    shelf.put(A, Ok(pages(3)));
+
+    shelf.read(&[A], &[]).await;
+
+    shelf
+        .expect(&[(A, split(3)), (B, v1())], &[(v1(), PROGRESS)])
+        .await;
+    assert_eq!(shelf.content_of(v1()).await, Some(pages(1)));
+}
+
+#[tokio::test]
+async fn sequence_an_overwritten_holder_read_after_a_failure_still_takes_its_progress() {
+    let mut shelf = Shelf::holder_and_split().await;
+    shelf.put(A, Err(DigestFailure::Unreadable));
+
+    shelf.read(&[A], &[]).await;
+
+    shelf
+        .expect(&[(A, v1()), (B, split(2))], &[(v1(), PROGRESS)])
+        .await;
+    shelf.put(A, Ok(pages(3)));
+
+    shelf.read(&[A], &[]).await;
+
+    shelf
+        .expect(
+            &[(A, split(3)), (B, split(2))],
+            &[(v1(), PROGRESS), (split(3), PROGRESS)],
+        )
+        .await;
+}
+
+#[tokio::test]
+async fn sequence_a_split_s_only_file_overwritten_takes_the_split_s_progress() {
+    let mut shelf = Shelf::holder_and_split().await;
+    shelf.set_progress(split(2)).await;
+    shelf.put(B, Ok(pages(3)));
+
+    shelf.read(&[B], &[]).await;
+
+    shelf
+        .expect(
+            &[(A, v1()), (B, split(3))],
+            &[(v1(), PROGRESS), (split(2), PROGRESS), (split(3), PROGRESS)],
+        )
+        .await;
+}
+
+#[tokio::test]
+async fn sequence_a_split_file_overwritten_beside_another_copy_leaves_the_split_its_progress() {
+    let mut shelf = Shelf::holder_and_split().await;
+    shelf.set_progress(split(2)).await;
+    shelf.put(C, Ok(pages(2)));
+    shelf.read(&[C], &[]).await;
+    shelf
+        .expect(
+            &[(A, v1()), (B, split(2)), (C, split(2))],
+            &[(v1(), PROGRESS), (split(2), PROGRESS)],
+        )
+        .await;
+    shelf.put(B, Ok(pages(3)));
+
+    shelf.read(&[B], &[]).await;
+
+    shelf
+        .expect(
+            &[(A, v1()), (B, split(3)), (C, split(2))],
+            &[(v1(), PROGRESS), (split(2), PROGRESS)],
+        )
+        .await;
+}
+
+#[tokio::test]
+async fn sequence_a_split_file_overwritten_as_its_content_arrives_leaves_the_split_its_progress() {
+    let mut shelf = Shelf::holder_and_split().await;
+    shelf.set_progress(split(2)).await;
+    shelf.put(B, Ok(pages(3)));
+    shelf.put(C, Ok(pages(2)));
+
+    shelf.read(&[B, C], &[]).await;
+
+    shelf
+        .expect(
+            &[(A, v1()), (B, split(3)), (C, split(2))],
+            &[(v1(), PROGRESS), (split(2), PROGRESS)],
+        )
+        .await;
 }

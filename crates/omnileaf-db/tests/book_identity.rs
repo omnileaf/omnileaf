@@ -265,7 +265,10 @@ async fn an_unreadable_newcomer_is_filed_provisionally_and_tried_again_on_its_ne
         library.file_digest(HOLDER).await,
         (Some(pages(HOLDER_PAGES).as_bytes().to_vec()), true)
     );
-    assert_eq!(library.book_digest(v1()).await, None);
+    assert_eq!(
+        library.book_digest(v1()).await,
+        Some(pages(HOLDER_PAGES).as_bytes().to_vec())
+    );
 }
 
 #[tokio::test]
@@ -293,7 +296,11 @@ async fn a_damaged_or_unsupported_newcomer_is_tried_again_only_once_its_file_cha
             (None, true),
             "{failure:?}"
         );
-        assert_eq!(library.book_digest(v1()).await, None, "{failure:?}");
+        assert_eq!(
+            library.book_digest(v1()).await,
+            Some(pages(HOLDER_PAGES).as_bytes().to_vec()),
+            "{failure:?}"
+        );
     }
 }
 

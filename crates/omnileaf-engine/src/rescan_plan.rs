@@ -55,6 +55,18 @@ pub(crate) struct Finished {
 }
 
 impl Plan {
+    pub(crate) fn settling() -> Self {
+        Self {
+            changes: FileChanges::default(),
+            unread: UnreadBooks::default(),
+            gone: Vec::new(),
+            gone_books: BTreeMap::new(),
+            replacing_root: false,
+            observe_unchanged: false,
+            unchanged: Vec::new(),
+        }
+    }
+
     pub(crate) fn new(
         target: &Target,
         layout: Layout,
@@ -250,6 +262,10 @@ impl Plan {
 }
 
 impl Known {
+    pub(crate) const fn settling(book: BookId, location: PathBuf) -> Self {
+        Self::Changed(KnownFile { book, location })
+    }
+
     fn of(
         stored: Option<StoredFile>,
         location: PathBuf,

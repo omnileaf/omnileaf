@@ -12,20 +12,21 @@ use std::{
 use omnileaf_db::{
     Database, Error,
     catalog::{
-        BookFileToRemove, BookIdentities, DigestFailure, DisposalAccess, FileToIdentify, RootId,
-        RootLocator, ScannedBook, books_of_series, files_of_books, identify_books,
+        BookFileToRemove, BookIdentities, DisposalAccess, FileToIdentify, RootId, RootLocator,
+        ScannedBook, books_of_series, files_of_books,
     },
     rusqlite::Connection,
     store::Store,
 };
 use omnileaf_formats::Storage;
-use omnileaf_sync_proto::{BookId as StoredBookId, ContentDigest};
+use omnileaf_sync_proto::BookId as StoredBookId;
 use serde::{Deserialize, Serialize};
 use specta::Type;
 use tokio::{task::spawn_blocking, time::timeout};
 
 use crate::{
     BookId, LibraryError, SeriesId,
+    content_digests::{self, DigestPlaces},
     file_disposal::{Disposal, DisposalFailure, FileDisposal},
     file_stamp::FileStamp,
     saturating_u32::saturating_u32,
@@ -422,6 +423,7 @@ impl From<DisposalFailure> for FileOutcome {
 
 pub(crate) async fn identify<'a>(
     database: &Database,
+    places: &DigestPlaces,
     books: impl IntoIterator<Item = &'a ScannedBook>,
 ) -> Result<BookIdentities, LibraryError> {
     let found: Vec<FileToIdentify> = books
@@ -431,17 +433,7 @@ pub(crate) async fn identify<'a>(
             file: book.file.clone(),
         })
         .collect();
-    if found.is_empty() {
-        return Ok(BookIdentities::default());
-    }
-    Ok(database
-        .read(move |connection| identify_books(connection, &found, no_digest_yet))
-        .await?)
-}
-
-/// Scans read no page digests yet, so every file sharing a book's fingerprint stays with that book as before and nothing is recorded about it.
-fn no_digest_yet(_: RootId, _: &Path) -> Result<ContentDigest, DigestFailure> {
-    Err(DigestFailure::NotAsked)
+    content_digests::identify(database, places, found).await
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -452,20 +444,22 @@ pub(crate) enum RemovedBooks {
 
 pub(crate) async fn bring_back_marked(
     store: &Store,
+    places: &DigestPlaces,
     books: &[ScannedBook],
 ) -> Result<BookIdentities, LibraryError> {
-    let identities = identify(store.database(), books).await?;
+    let identities = identify(store.database(), places, books).await?;
     restore(store, identities.removed().clone()).await?;
     Ok(identities)
 }
 
 pub(crate) async fn marked_to_leave_out<'a>(
     store: &Store,
+    places: &DigestPlaces,
     removed: &RemovedBooks,
     books: impl IntoIterator<Item = &'a ScannedBook>,
 ) -> Result<(BTreeSet<StoredBookId>, BookIdentities), LibraryError> {
     let batch: Vec<&ScannedBook> = books.into_iter().collect();
-    let identities = identify(store.database(), batch.iter().copied()).await?;
+    let identities = identify(store.database(), places, batch.iter().copied()).await?;
     let marked = identities.removed().clone();
     match removed {
         RemovedBooks::LeftOut => Ok((marked, identities)),
@@ -574,9 +568,14 @@ mod tests {
             Connection::open_with_flags(&file, OpenFlags::SQLITE_OPEN_READ_ONLY).unwrap();
         let before = data_version(&watching);
 
-        bring_back_marked(&store, &[unmarked_book(root, 1), unmarked_book(root, 2)])
-            .await
-            .unwrap();
+        let places = DigestPlaces::new(Arc::new(|_: &RootLocator| None));
+        bring_back_marked(
+            &store,
+            &places,
+            &[unmarked_book(root, 1), unmarked_book(root, 2)],
+        )
+        .await
+        .unwrap();
 
         assert_eq!(data_version(&watching), before);
     }

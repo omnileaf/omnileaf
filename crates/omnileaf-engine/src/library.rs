@@ -105,7 +105,7 @@ use crate::{
     rescan_schedule::{Check, RescanSchedule},
     saturating_u32::saturating_u32,
     scan::{find_books_in, scan, walk},
-    scan_target::Target,
+    scan_target::{OpenRoot, Target},
     series_details::shown_details,
     series_overview::SeriesDetailSources,
     stand_ins::found,
@@ -208,6 +208,18 @@ impl RootFiles {
             Ok(Details::Folder { .. })
         )
     }
+}
+
+fn open_root(
+    local: &Arc<dyn omnileaf_formats::Storage>,
+    open_tree: Option<&OpenTree>,
+    locator: &RootLocator,
+) -> Option<(Arc<dyn omnileaf_formats::Storage>, PathBuf)> {
+    let storage = match locator {
+        RootLocator::Path(_) | RootLocator::AppleBookmark { .. } => Arc::clone(local),
+        RootLocator::AndroidTree(tree) => open_tree?(tree),
+    };
+    Some((storage, root_folder(locator)))
 }
 
 #[derive(Clone, Copy, Default)]
@@ -3000,16 +3012,14 @@ impl Library {
     }
 
     fn files_of(&self, locator: &RootLocator) -> Option<RootFiles> {
-        let storage = match locator {
-            RootLocator::Path(_) | RootLocator::AppleBookmark { .. } => {
-                Arc::clone(&self.local_storage)
-            }
-            RootLocator::AndroidTree(tree) => self.open_tree.as_ref()?(tree),
-        };
-        Some(RootFiles {
-            storage,
-            folder: root_folder(locator),
-        })
+        let (storage, folder) = open_root(&self.local_storage, self.open_tree.as_ref(), locator)?;
+        Some(RootFiles { storage, folder })
+    }
+
+    pub(crate) fn root_opener(&self) -> OpenRoot {
+        let local = Arc::clone(&self.local_storage);
+        let open_tree = self.open_tree.clone();
+        Arc::new(move |locator| open_root(&local, open_tree.as_ref(), locator))
     }
 
     async fn target(
@@ -3025,6 +3035,7 @@ impl Library {
             folder: files.folder,
             hidden: self.hidden_file_types().await?,
             added_at_ms: self.now_ms(),
+            open_root: self.root_opener(),
         })
     }
 

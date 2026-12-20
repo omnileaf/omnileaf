@@ -33,6 +33,7 @@ use crate::{
     rescan_staging::{StagedBooks, StagingWriter},
     saturating_u32::saturating_u32,
     scan_target::Target,
+    settling::settle_unsettled,
 };
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Type)]
@@ -158,6 +159,7 @@ pub(crate) async fn rescan(
     .await?;
     let finished = plan.finish();
     let removed = forget(database, root, finished.gone).await?;
+    settle_unsettled(store, &target).await?;
     Ok(Rescan {
         outcome: RescanOutcome::Rescanned(FileChanges {
             removed,
@@ -314,6 +316,7 @@ async fn record_batches(
         observed: Arc::clone(&observed),
     });
     let mut identified = BookIdentities::default();
+    let places = target.digest_places().without(target.root, plan.gone());
     loop {
         let batch: Vec<ToRead> = to_read.by_ref().take(BOOKS_PER_BATCH).collect();
         if batch.is_empty() {
@@ -323,6 +326,7 @@ async fn record_batches(
         scanned = scanned.saturating_add(saturating_u32(read.len()));
         let (removed, identities) = Box::pin(marked_to_leave_out(
             store,
+            &places,
             removed_books,
             read.iter().filter_map(|read| read.book.as_ref().ok()),
         ))
@@ -628,7 +632,7 @@ async fn read_batch(
         .collect())
 }
 
-async fn forget(
+pub(crate) async fn forget(
     database: &Database,
     root: RootId,
     gone: Vec<PathBuf>,
