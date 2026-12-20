@@ -286,6 +286,14 @@ pub enum LibraryError {
 
 impl LibraryError {
     #[must_use]
+    pub const fn is_book_open(&self) -> bool {
+        matches!(
+            self,
+            Self::Database(omnileaf_db::Error::PortableBackupReaderOpen)
+        )
+    }
+
+    #[must_use]
     pub fn was_written_by_a_newer_version(&self) -> bool {
         matches!(self, Self::Database(omnileaf_db::Error::NewerSchema { .. }))
     }
@@ -297,6 +305,22 @@ pub(crate) struct BookToOpen {
 }
 
 impl Library {
+    pub async fn export_backup(&self) -> Result<Vec<u8>, LibraryError> {
+        self.reading.save_now().await?;
+        Ok(self.store.export_backup().await?)
+    }
+
+    pub async fn restore_backup(&self, backup: crate::LibraryBackup) -> Result<(), LibraryError> {
+        let _catalog = self.catalog_change_lock.lock().await;
+        if self.schedule_gate.borrow().is_book_open {
+            return Err(omnileaf_db::Error::PortableBackupReaderOpen.into());
+        }
+        self.reading.restore_backup(backup.0).await?;
+        self.end_undo_session();
+        self.note_catalog_written();
+        Ok(())
+    }
+
     #[tracing::instrument(skip_all)]
     pub async fn open(
         folders: impl Into<LibraryFolders>,

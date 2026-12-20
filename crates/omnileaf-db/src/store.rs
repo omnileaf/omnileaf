@@ -1,5 +1,6 @@
 mod key;
 mod local;
+pub mod portable_backup;
 pub(crate) mod projector;
 mod read_inheritance;
 mod reading_state;
