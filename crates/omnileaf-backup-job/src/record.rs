@@ -29,8 +29,17 @@ pub struct BackupRecord {
 #[serde(rename_all = "camelCase")]
 pub struct KeptBackup {
     pub place: BackupPlace,
+    /// The home folder's tree for a backup in its Backups folder, so a backup is pruned only from the folder it was written to; absent inside the app.
+    #[serde(default)]
+    pub folder: Option<String>,
     pub file: String,
     pub at_ms: i64,
+}
+
+impl KeptBackup {
+    fn is_in(&self, place: BackupPlace, folder: Option<&str>) -> bool {
+        self.place == place && self.folder.as_deref() == folder
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -99,6 +108,38 @@ pub struct HistoryLeftOut {
 }
 
 impl BackupRecord {
+    /// The backups this device wrote into one folder, never another folder's, so files left in an earlier home folder stay with the person.
+    pub(crate) fn written_in(
+        &self,
+        place: BackupPlace,
+        folder: Option<&str>,
+    ) -> impl Iterator<Item = &KeptBackup> {
+        self.written
+            .iter()
+            .filter(move |kept| kept.is_in(place, folder))
+    }
+
+    pub(crate) fn forget_written(
+        &mut self,
+        place: BackupPlace,
+        folder: Option<&str>,
+        keep: impl Fn(&KeptBackup) -> bool,
+    ) {
+        self.written
+            .retain(|kept| !kept.is_in(place, folder) || keep(kept));
+    }
+
+    pub(crate) fn forget_unfinished(
+        &mut self,
+        place: BackupPlace,
+        folder: Option<&str>,
+        keep: impl FnMut(&KeptBackup) -> bool,
+    ) {
+        let mut keep = keep;
+        self.unfinished
+            .retain(|kept| !kept.is_in(place, folder) || keep(kept));
+    }
+
     #[must_use]
     pub fn read(data_folder: &Path) -> Self {
         saved_file::read_or_default(&data_folder.join(RECORD_FILE))

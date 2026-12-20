@@ -217,6 +217,11 @@ impl TestLibrary {
     }
 
     async fn home_on_android(&self) {
+        self.home_at(HOME_TREE).await;
+    }
+
+    async fn home_at(&self, tree: &str) {
+        let tree = tree.to_owned();
         let database = Database::open(&Config {
             path: self.data.path().join("library.sqlite"),
             backup_dir: self.data.path().join("migrations"),
@@ -224,7 +229,7 @@ impl TestLibrary {
         })
         .unwrap();
         let tree = AndroidTree::new(
-            TreeUri::parse(HOME_TREE.to_owned()).unwrap(),
+            TreeUri::parse(tree).unwrap(),
             "Home".to_owned(),
             "Internal storage › Documents".to_owned(),
         )
@@ -789,6 +794,7 @@ async fn a_half_written_backup_left_by_a_stopped_run_is_deleted_by_the_next() {
     let left = "omnileaf-2026-12-20-1500.omnileaf-backup.partial";
     record.unfinished.push(crate::KeptBackup {
         place: BackupPlace::InsideApp,
+        folder: None,
         file: left.to_owned(),
         at_ms: FIRST_RUN_MS,
     });
@@ -870,4 +876,59 @@ async fn a_run_skips_while_another_writes_into_the_folders() {
 
     assert_eq!(skipped, BackupRun::Busy);
     assert!(library.private_names().is_empty());
+}
+
+const OTHER_HOME_TREE: &str =
+    "content://com.android.externalstorage.documents/tree/primary%3ADocuments%2FOther";
+
+/// One Backups folder on disk for each home folder's tree.
+struct HomesByTree {
+    first: PathBuf,
+    other: PathBuf,
+}
+
+impl HomeFolders for HomesByTree {
+    fn backups_in(&self, tree: &str) -> Box<dyn BackupFolder + '_> {
+        let folder = if tree == OTHER_HOME_TREE {
+            &self.other
+        } else {
+            &self.first
+        };
+        Box::new(PathFolder(folder.clone()))
+    }
+}
+
+#[tokio::test]
+async fn a_new_home_folder_prunes_only_what_was_written_there() {
+    let library = TestLibrary::with_a_folder("job-new-home").await;
+    library.home_on_android().await;
+    library.choose(AutomaticBackups {
+        keep: Keep::Three,
+        ..AutomaticBackups::default()
+    });
+    let scratch = ScratchFolder::new("job-new-home-folders");
+    let homes = HomesByTree {
+        first: scratch.path().join("First"),
+        other: scratch.path().join("Other"),
+    };
+    let in_first = backed_up_daily(&library, &homes, 3).await;
+    fs::create_dir_all(&homes.other).unwrap();
+    for file in &in_first {
+        fs::copy(homes.first.join(file), homes.other.join(file)).unwrap();
+    }
+    library.home_at(OTHER_HOME_TREE).await;
+    library.link_folder("In the new home").await;
+    let first_in_other = run_at(&library, &homes, FIRST_RUN_MS + 10 * DAY_MS);
+    library.link_folder("Again in the new home").await;
+    let second_in_other = run_at(&library, &homes, FIRST_RUN_MS + 11 * DAY_MS);
+
+    assert_eq!(first_in_other, BackupRun::Written(BackupPlace::HomeBackups));
+    assert_eq!(
+        second_in_other,
+        BackupRun::Written(BackupPlace::HomeBackups)
+    );
+    let mut first = in_first.clone();
+    first.sort_unstable();
+    assert_eq!(names_in(&homes.first), first);
+    assert_eq!(names_in(&homes.other).len(), 5);
 }

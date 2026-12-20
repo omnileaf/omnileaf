@@ -70,6 +70,8 @@ enum WriteFailure {
 /// The folder this run writes into, with what it listed when the run looked.
 struct Target<'a> {
     place: BackupPlace,
+    /// The home folder's tree when writing into its Backups folder.
+    tree: Option<String>,
     folder: &'a dyn BackupFolder,
     names: Vec<String>,
 }
@@ -150,19 +152,19 @@ pub fn back_up_if_due<Turn>(
                 Ok(names) => {
                     let inside = Target {
                         place: BackupPlace::InsideApp,
+                        tree: None,
                         folder: &private,
                         names,
                     };
-                    run.write_into(&inside, &bytes)
-                        .map(|file| (file, BackupPlace::InsideApp, &private as &dyn BackupFolder))
+                    run.write_into(&inside, &bytes).map(|file| (file, inside))
                 }
                 Err(_) => Err(WriteFailure::Failed(FailureKind::Unwritable)),
             }
         }
-        written => written.map(|file| (file, target.place, target.folder)),
+        written => written.map(|file| (file, target)),
     };
     match written {
-        Ok((file, place, folder)) => run.succeeded(folder, place, file, digest, history_left_out),
+        Ok((file, written_to)) => run.succeeded(&written_to, file, digest, history_left_out),
         Err(WriteFailure::Failed(kind)) => run.fail(kind),
         Err(WriteFailure::Refused(_)) => run.fail(FailureKind::Unwritable),
     }
@@ -190,6 +192,7 @@ impl Run<'_> {
                     self.clear_problem(FolderProblemKind::Unreachable);
                     return Some(Target {
                         place: BackupPlace::HomeBackups,
+                        tree: Some(tree.to_owned()),
                         folder: home,
                         names,
                     });
@@ -201,6 +204,7 @@ impl Run<'_> {
         }
         private.names().ok().map(|names| Target {
             place: BackupPlace::InsideApp,
+            tree: None,
             folder: private,
             names,
         })
@@ -279,13 +283,13 @@ impl Run<'_> {
 
     fn succeeded(
         &mut self,
-        folder: &dyn BackupFolder,
-        place: BackupPlace,
+        target: &Target<'_>,
         file: String,
         digest: String,
         history_left_out: Option<HistoryLeftOut>,
     ) -> BackupRun {
-        self.prune(folder, place, &file);
+        let place = target.place;
+        self.prune(target, &file);
         if place == BackupPlace::HomeBackups {
             self.record.folder_problem = None;
         }
@@ -316,6 +320,7 @@ impl Run<'_> {
         let partial = partial_name(&name);
         let unfinished = KeptBackup {
             place: target.place,
+            folder: target.tree.clone(),
             file: partial.clone(),
             at_ms: self.making.now_ms,
         };
@@ -333,6 +338,7 @@ impl Run<'_> {
         if written.is_ok() {
             self.record.written.push(KeptBackup {
                 place: target.place,
+                folder: target.tree.clone(),
                 file: name.clone(),
                 at_ms: self.making.now_ms,
             });
@@ -344,25 +350,24 @@ impl Run<'_> {
     /// Deletes the files earlier runs left half written in this folder, forgetting those already gone.
     fn clean_unfinished(&mut self, target: &Target<'_>) {
         let folder = target.folder;
-        self.record.unfinished.retain(|kept| {
-            kept.place != target.place
-                || (target.names.contains(&kept.file) && !is_gone(folder.delete(&kept.file)))
-        });
+        self.record
+            .forget_unfinished(target.place, target.tree.as_deref(), |kept| {
+                target.names.contains(&kept.file) && !is_gone(folder.delete(&kept.file))
+            });
     }
 
-    /// Deletes this device's automatic backups past the number kept, the oldest first, never the one just written and never a file this device did not record writing, so a saved copy or another device's backups in the same folder stay.
-    fn prune(&mut self, folder: &dyn BackupFolder, place: BackupPlace, written: &str) {
-        let Ok(names) = folder.names() else {
+    /// Deletes this device's automatic backups in this folder past the number kept, the oldest first, never the one just written, never a file this device did not record writing and never one written into another folder, so a saved copy, another device's backups and files left in an earlier home folder stay.
+    fn prune(&mut self, target: &Target<'_>, written: &str) {
+        let Ok(names) = target.folder.names() else {
             return;
         };
+        let (place, tree) = (target.place, target.tree.as_deref());
         self.record
-            .written
-            .retain(|kept| kept.place != place || names.contains(&kept.file));
+            .forget_written(place, tree, |kept| names.contains(&kept.file));
         let mut older: Vec<KeptBackup> = self
             .record
-            .written
-            .iter()
-            .filter(|kept| kept.place == place && kept.file != written)
+            .written_in(place, tree)
+            .filter(|kept| kept.file != written)
             .cloned()
             .collect();
         older.sort_unstable_by(|left, right| {
@@ -370,8 +375,9 @@ impl Run<'_> {
         });
         let kept_besides_written = self.settings.keep.count().saturating_sub(1);
         for past in older.into_iter().skip(kept_besides_written) {
-            if is_gone(folder.delete(&past.file)) {
-                self.record.written.retain(|kept| *kept != past);
+            if is_gone(target.folder.delete(&past.file)) {
+                self.record
+                    .forget_written(place, tree, |kept| *kept != past);
             }
         }
     }
