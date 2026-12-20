@@ -16,7 +16,11 @@ import type {
   UndoOutcome,
 } from "../../src/lib/ipc/bindings.ts";
 import { ANDROID_TEST_APP_ID, adbFile, adbShell } from "./android-settings.ts";
-import { describeOnEmulator } from "./app-session.ts";
+import {
+  clickWhenShown,
+  describeOnEmulator,
+  openSettingsPage,
+} from "./app-session.ts";
 import {
   createDocumentsFixture,
   type DocumentsFixture,
@@ -27,7 +31,7 @@ import {
   saveInPicker,
 } from "./documents-picker.ts";
 import { useSampleLibraryFromFiles } from "./files-sample-library.ts";
-import { pollUntil, type Session } from "./webdriver.ts";
+import { pollUntil, type Session, xpath } from "./webdriver.ts";
 
 const TEST_TIMEOUT_MS = 180_000;
 const ADB_TIMEOUT_MS = 30_000;
@@ -41,6 +45,19 @@ const SAVED_COPY =
   /^omnileaf-\d{4}-\d{2}-\d{2}-\d{4}(-\d+)?\.omnileaf-backup$/u;
 const APP_FILES_WRITTEN =
   "rm -f backups/omnileaf-* automatic-backup-record.json restored-folders.json";
+
+const BACK_UP_NOW = xpath("//main//button[normalize-space()='Back up now']");
+const BACKED_UP = xpath("//*[normalize-space()='Backed up']");
+const READ_THE_PAGE = `return (() => {
+  const status = document.querySelector("main [data-backup-status]");
+  const recent = [...document.querySelectorAll("main section")].find(
+    (section) => section.querySelector("h2")?.textContent?.trim() === "Recent",
+  );
+  return JSON.stringify({
+    status: status?.textContent?.replace(/\\s+/gu, " ").trim() ?? "",
+    recent: recent === undefined ? 0 : recent.querySelectorAll("li").length,
+  });
+})();`;
 
 const run = promisify(execFile);
 
@@ -306,6 +323,31 @@ describeOnEmulator("backups made and restored by hand", (appSession) => {
       expect(await answerOf<ChosenBackup>(appSession())).toEqual({
         kind: "cancelled",
       });
+    },
+  );
+
+  test(
+    "backs up by hand from Settings › Backups and shows that backup on the page",
+    { timeout: TEST_TIMEOUT_MS },
+    async () => {
+      const session = appSession();
+      await openSettingsPage(session, "Backups");
+
+      await clickWhenShown(session, BACK_UP_NOW);
+      await session.waitFor(BACKED_UP, ANSWER_TIMEOUT_MS);
+
+      const page = await pollUntil(
+        async () => {
+          const read = JSON.parse(String(await session.run(READ_THE_PAGE))) as {
+            status: string;
+            recent: number;
+          };
+          return read.recent > 0 ? read : undefined;
+        },
+        ANSWER_TIMEOUT_MS,
+        "the backup listed under Recent",
+      );
+      expect(page.status).toMatch(/^Last backup Today, /u);
     },
   );
 
