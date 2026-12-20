@@ -27,11 +27,14 @@ internal class BackupProviders(
         limit: Long,
         staged: File,
     ): BackupTransfer {
-        val size = sizeOf(document) ?: limit
-        return TimedSteps().run(
+        val steps = TimedSteps()
+        val size = steps.run(transferLimit(0), { sizeOf(document) }) ?: limit
+        return timedCopy(
+            steps,
             transferLimit(minOf(size, limit)),
             { transferBackup(limit, { resolver.openInputStream(document) }, { staged.outputStream() }) },
-        ) ?: BackupTransfer.Failed
+            { staged.delete() },
+        )
     }
 
     private fun sizeOf(document: Uri): Long? =

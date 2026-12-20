@@ -129,7 +129,8 @@ class BackupsPlugin(
                     val saved = requireNotNull(document)
                     val staged = File(args.path)
                     val transfer =
-                        TimedSteps().run(
+                        timedSave(
+                            TimedSteps(),
                             transferLimit(2 * staged.length()),
                             {
                                 saveVerified(
@@ -140,8 +141,8 @@ class BackupsPlugin(
                                     { providers.delete(saved) },
                                 )
                             },
-                            { late -> if (late == BackupTransfer.Copied) providers.delete(saved) },
-                        ) ?: BackupTransfer.Failed
+                            { providers.delete(saved) },
+                        )
                     if (transfer == BackupTransfer.Copied) {
                         val place = providers.placeOf(saved)
                         invoke.resolve(JSObject().put(STATUS, "saved").put("provider", place.provider).put("folder", place.folder))
