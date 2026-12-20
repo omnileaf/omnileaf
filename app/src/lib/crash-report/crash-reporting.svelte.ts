@@ -74,6 +74,7 @@ const SEND_OUTCOMES = {
   reportRefused: "notSent",
   appLockUnavailable: "notSent",
   updateCheckUnavailable: "notSent",
+  backupsUnavailable: "notSent",
   internal: "notSent",
 } as const satisfies Record<IpcErrorCode, SendFailure | undefined>;
 

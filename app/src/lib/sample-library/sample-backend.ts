@@ -77,8 +77,15 @@ import {
 import { HELD_PAGE_PREFIX } from "./sample-art.ts";
 import { SampleReadingProgress } from "./sample-reading.ts";
 import {
+  BACKUP_STATES,
+  type BackupState,
   DEFAULT_AUTOMATIC_BACKUPS,
-  automaticBackupsWith,
+  RESTORE_OUTCOMES,
+  type RestoreScenario,
+  sampleBackupCommands,
+  sampleBackupStatus,
+  UNDO_OUTCOMES,
+  type UndoScenario,
 } from "./sample-backups.ts";
 import { standInScreenshot } from "./sample-screenshot.ts";
 import { placeParts, SampleStandIns } from "./sample-stand-ins.ts";
@@ -151,6 +158,9 @@ export interface SampleScenario {
   readonly build: BuildKind;
   readonly capture: CaptureKind;
   readonly systemContrast: SystemContrastKind;
+  readonly backups: BackupState;
+  readonly restore: RestoreScenario;
+  readonly undo: UndoScenario;
 }
 
 export interface SampleEvents {
@@ -430,6 +440,9 @@ export function scenarioFrom(search: URLSearchParams): SampleScenario {
       search.get("shownmissing"),
       "hidden",
     ),
+    backups: oneOf(BACKUP_STATES, search.get("backups"), "none"),
+    restore: oneOf(RESTORE_OUTCOMES, search.get("restore"), "succeeds"),
+    undo: oneOf(UNDO_OUTCOMES, search.get("undo"), "succeeds"),
   };
 }
 
@@ -2279,11 +2292,18 @@ export function sampleBackend(
       ],
       next: null,
     }),
-    automaticBackups: () => automaticBackupsWith(automaticBackups),
+    automaticBackups: () =>
+      sampleBackupStatus(scenario.backups, automaticBackups, hidesAdult()),
     changeAutomaticBackups: (settings) => {
       automaticBackups = settings;
-      return automaticBackupsWith(settings);
+      return sampleBackupStatus(scenario.backups, settings, hidesAdult());
     },
+    ...sampleBackupCommands({
+      state: scenario.backups,
+      restore: scenario.restore,
+      undo: scenario.undo,
+      hidesAdult,
+    }),
     checkStorage: () => {
       const freeBytes =
         SAMPLE_STORAGE.freeBytes[scenario.space] +

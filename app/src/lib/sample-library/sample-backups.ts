@@ -1,10 +1,51 @@
-import type { AutomaticBackups, BackupStatus } from "../ipc/bindings.ts";
+import type {
+  AutomaticBackups,
+  BackupStatus,
+  ChosenBackup,
+  OpenedBackup,
+  RecentBackup,
+  RecentId,
+  RestorePreview,
+} from "../ipc/bindings.ts";
+import type { FakeBackend } from "../ipc/fake-backend.ts";
 
 export const DEFAULT_AUTOMATIC_BACKUPS: AutomaticBackups = {
   on: true,
   every: "day",
   keep: "seven",
 };
+
+export const BACKUP_STATES = [
+  "none",
+  "recent",
+  "off",
+  "late",
+  "unreachable",
+  "refused",
+  "inside",
+  "trimmed",
+] as const;
+export const RESTORE_OUTCOMES = [
+  "succeeds",
+  "fails",
+  "password",
+  "newer",
+  "damaged",
+] as const;
+export const UNDO_OUTCOMES = ["succeeds", "fails"] as const;
+
+export type BackupState = (typeof BACKUP_STATES)[number];
+export type RestoreScenario = (typeof RESTORE_OUTCOMES)[number];
+export type UndoScenario = (typeof UNDO_OUTCOMES)[number];
+
+/** The password that opens the sample's sealed backup. */
+export const SAMPLE_BACKUP_PASSWORD = "sample password";
+
+const HOUR_MS = 3_600_000;
+const DAY_MS = 24 * HOUR_MS;
+const LAST_BACKUP_MS = Date.UTC(2026, 11, 20, 14, 2);
+const SAMPLE_DEVICE = "Pixel 9 Pro";
+const LEFT_OUT_SESSIONS = 1_240;
 
 /** Automatic backups as a library that has never backed up reports them. */
 export function automaticBackupsWith(settings: AutomaticBackups): BackupStatus {
@@ -15,5 +56,219 @@ export function automaticBackupsWith(settings: AutomaticBackups): BackupStatus {
     late: false,
     folderProblem: null,
     historyLeftOut: null,
+  };
+}
+
+/** Automatic backups as each sample state reports them, with no count while 18+ series are hidden. */
+export function sampleBackupStatus(
+  state: BackupState,
+  settings: AutomaticBackups,
+  hidesAdult: boolean,
+): BackupStatus {
+  const status = automaticBackupsWith(settings);
+  const lastBackup = { atMs: LAST_BACKUP_MS, place: "homeBackups" } as const;
+  switch (state) {
+    case "none":
+      return status;
+    case "recent":
+      return { ...status, lastBackup };
+    case "off":
+      return { ...status, settings: { ...settings, on: false }, lastBackup };
+    case "late":
+      return {
+        ...status,
+        lastBackup: { ...lastBackup, atMs: LAST_BACKUP_MS - 4 * DAY_MS },
+        late: true,
+      };
+    case "unreachable":
+    case "refused":
+      return {
+        ...status,
+        lastBackup: { atMs: LAST_BACKUP_MS, place: "insideApp" },
+        folderProblem: {
+          kind: state === "refused" ? "cannotHoldBackups" : "unreachable",
+          sinceMs: LAST_BACKUP_MS - DAY_MS,
+        },
+      };
+    case "inside":
+      return {
+        ...status,
+        lastBackup: { atMs: LAST_BACKUP_MS, place: "insideApp" },
+      };
+    case "trimmed":
+      return {
+        ...status,
+        lastBackup,
+        historyLeftOut: {
+          sessions: hidesAdult ? null : LEFT_OUT_SESSIONS,
+          keptFromMs: LAST_BACKUP_MS - 400 * DAY_MS,
+        },
+      };
+  }
+}
+
+/** The sample's Recent: none before a first backup, else automatic backups in the place backups go and any copies made before a restore. */
+export function sampleRecent(
+  state: BackupState,
+  beforeRestoring: readonly RecentBackup[],
+): RecentBackup[] {
+  if (state === "none") {
+    return [...beforeRestoring];
+  }
+  const place =
+    state === "inside" || state === "unreachable" || state === "refused"
+      ? "insideApp"
+      : "homeBackups";
+  const automatic = [0, 1, 2].map((daysAgo): RecentBackup => ({
+    id: { place, file: sampleBackupName(LAST_BACKUP_MS - daysAgo * DAY_MS) },
+    kind: "automatic",
+    atMs: LAST_BACKUP_MS - daysAgo * DAY_MS,
+    device: SAMPLE_DEVICE,
+  }));
+  return [...beforeRestoring, ...automatic];
+}
+
+function sampleBackupName(atMs: number, kind = ""): string {
+  const at = new Date(atMs);
+  const two = (value: number): string => String(value).padStart(2, "0");
+  return `omnileaf-${kind}${String(at.getUTCFullYear())}-${two(at.getUTCMonth() + 1)}-${two(at.getUTCDate())}-${two(at.getUTCHours())}${two(at.getUTCMinutes())}.omnileaf-backup`;
+}
+
+interface SampleBackupsChoice {
+  readonly state: BackupState;
+  readonly restore: RestoreScenario;
+  readonly undo: UndoScenario;
+  readonly hidesAdult: () => boolean;
+}
+
+type BackupCommands = Pick<
+  FakeBackend,
+  | "backUpNow"
+  | "saveBackupCopy"
+  | "chooseBackup"
+  | "chooseRecentBackup"
+  | "openSealedBackup"
+  | "discardChosenBackup"
+  | "restoreBackup"
+  | "undoRestore"
+  | "recentBackups"
+  | "foldersToLink"
+  | "putOffLinkingFolders"
+>;
+
+/** Answers the Backups screens' commands as each sample scenario asks: the state of backups, how a restore goes and how Undo goes. */
+export function sampleBackupCommands(
+  choice: SampleBackupsChoice,
+): BackupCommands {
+  let handle = 0;
+  let chosen: { readonly handle: string; readonly sealed: boolean } | null =
+    null;
+  const beforeRestoring: RecentBackup[] = [];
+  let foldersToLink = {
+    folders: [] as { name: string; place: string }[],
+    putOff: false,
+  };
+  const preview = (): RestorePreview => ({
+    madeAtMs: LAST_BACKUP_MS,
+    utcOffsetMinutes: 0,
+    device: SAMPLE_DEVICE,
+    holds: choice.hidesAdult()
+      ? null
+      : { books: 1_204, bookmarks: 86, categories: 12, tags: 14 },
+    newestHistoryAtMs: LAST_BACKUP_MS - HOUR_MS,
+    readSince: true,
+  });
+  const choose = (): ChosenBackup => {
+    switch (choice.restore) {
+      case "newer":
+        return { kind: "refused", refusal: "fromNewerApp" };
+      case "damaged":
+        return { kind: "refused", refusal: "damaged" };
+      case "password":
+      case "succeeds":
+      case "fails": {
+        handle += 1;
+        const sealed = choice.restore === "password";
+        chosen = { handle: `sample-${String(handle)}`, sealed };
+        return sealed
+          ? { kind: "needsPassword", handle: chosen.handle }
+          : { kind: "preview", handle: chosen.handle, preview: preview() };
+      }
+    }
+  };
+  const isHeld = (asked: string): boolean => chosen?.handle === asked;
+  return {
+    backUpNow: () =>
+      choice.state === "unreachable" || choice.state === "refused"
+        ? { kind: "written", place: "insideApp" }
+        : { kind: "written", place: "homeBackups" },
+    saveBackupCopy: (password) => {
+      if (password === "") {
+        return { kind: "failed", failure: "passwordEmpty" };
+      }
+      return { kind: "saved", provider: "Drive", folder: "Backups" };
+    },
+    chooseBackup: choose,
+    chooseRecentBackup: choose,
+    openSealedBackup: (asked, password): OpenedBackup => {
+      if (!isHeld(asked) || chosen === null) {
+        return { kind: "expired" };
+      }
+      if (password === "") {
+        return { kind: "passwordEmpty" };
+      }
+      if (password !== SAMPLE_BACKUP_PASSWORD) {
+        return { kind: "wrongPassword" };
+      }
+      chosen = { handle: chosen.handle, sealed: false };
+      return { kind: "preview", handle: asked, preview: preview() };
+    },
+    discardChosenBackup: (asked) => {
+      if (isHeld(asked)) {
+        chosen = null;
+      }
+    },
+    restoreBackup: (asked) => {
+      if (!isHeld(asked) || chosen?.sealed !== false) {
+        return { kind: "expired" };
+      }
+      chosen = null;
+      if (choice.restore === "fails") {
+        return { kind: "failed" };
+      }
+      const madeAt = LAST_BACKUP_MS + HOUR_MS;
+      const safetyCopy: RecentId = {
+        place: "homeBackups",
+        file: sampleBackupName(madeAt, "before-restore-"),
+      };
+      beforeRestoring.unshift({
+        id: safetyCopy,
+        kind: "beforeRestoring",
+        atMs: madeAt,
+        device: SAMPLE_DEVICE,
+      });
+      foldersToLink = {
+        folders: [{ name: "Comics", place: "Internal storage" }],
+        putOff: false,
+      };
+      return {
+        kind: "restored",
+        safetyCopy,
+        foldersToLink: foldersToLink.folders,
+      };
+    },
+    undoRestore: () => {
+      if (choice.undo === "fails") {
+        return "failed";
+      }
+      foldersToLink = { folders: [], putOff: false };
+      return "undone";
+    },
+    recentBackups: () => sampleRecent(choice.state, beforeRestoring),
+    foldersToLink: () => foldersToLink,
+    putOffLinkingFolders: () => {
+      foldersToLink = { ...foldersToLink, putOff: true };
+      return null;
+    },
   };
 }

@@ -6,7 +6,7 @@ use std::{
 };
 
 #[cfg(target_os = "android")]
-pub(crate) use android::{back_up_if_due, opened, plugin};
+pub(crate) use android::{ask, back_up_if_due, opened, plugin};
 use omnileaf_backup_job::{AutomaticBackups, BackupStatus};
 use omnileaf_engine::Library;
 use tauri::{AppHandle, Runtime};
@@ -74,16 +74,21 @@ pub(crate) fn now_ms() -> i64 {
 #[cfg(target_os = "android")]
 mod android {
     use omnileaf_engine::describe_error;
+    use serde::{Serialize, de::DeserializeOwned};
     use tauri::{
-        AppHandle, Manager, Runtime,
+        AppHandle, Manager, RunEvent, Runtime, WindowEvent,
         plugin::{Builder, PluginHandle, TauriPlugin, mobile::PluginInvokeError},
+        webview::PageLoadEvent,
     };
+
+    use crate::ipc_error::IpcError;
 
     const PLUGIN_NAME: &str = "automatic-backups";
     const ANDROID_PACKAGE: &str = "app.omnileaf";
     const ANDROID_PLUGIN_CLASS: &str = "BackupsPlugin";
     const SYNC_JOB: &str = "syncJob";
     const BACK_UP_IF_DUE: &str = "backUpIfDue";
+    const MAIN_WINDOW: &str = "main";
 
     struct BackupsPlugin<R: Runtime>(PluginHandle<R>);
 
@@ -102,7 +107,34 @@ mod android {
                 app.manage(BackupsPlugin(handle));
                 Ok(())
             })
+            .on_page_load(|webview, payload| {
+                if webview.label() == MAIN_WINDOW && payload.event() == PageLoadEvent::Started {
+                    crate::library_backup::expire_choices(webview.app_handle());
+                }
+            })
+            .on_event(|app, event| {
+                if matches!(event, RunEvent::WindowEvent { label, event: WindowEvent::Destroyed, .. } if label == MAIN_WINDOW)
+                {
+                    crate::library_backup::expire_choices(app);
+                }
+            })
             .build()
+    }
+
+    /// Asks the Android side one thing and reads its answer, telling the interface backups are unavailable when it can't be asked.
+    pub(crate) async fn ask<R: Runtime, T: DeserializeOwned>(
+        app: &AppHandle<R>,
+        command: &str,
+        args: impl Serialize,
+    ) -> Result<T, IpcError> {
+        let plugin = app.try_state::<BackupsPlugin<R>>().ok_or_else(|| {
+            IpcError::backups_unavailable_after(&BackupsPluginError::NotRegistered)
+        })?;
+        plugin
+            .0
+            .run_mobile_plugin_async::<T>(command, args)
+            .await
+            .map_err(|error| IpcError::backups_unavailable_after(&BackupsPluginError::Call(error)))
     }
 
     /// Schedules the job again, since a force stop deletes it, and backs up when one is due, once the library is open and upgraded.

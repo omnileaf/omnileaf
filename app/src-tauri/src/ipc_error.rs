@@ -78,6 +78,8 @@ pub(crate) enum IpcErrorCode {
     )]
     AppLockUnavailable,
     UpdateCheckUnavailable,
+    /// The Backups screens' commands are not offered on this platform yet, or Android's side of them could not be reached.
+    BackupsUnavailable,
     Internal,
 }
 
@@ -180,6 +182,23 @@ impl IpcError {
         Self {
             code: IpcErrorCode::AppLockUnavailable,
             message: "the app lock isn't offered here",
+        }
+    }
+
+    #[cfg(not(target_os = "android"))]
+    pub(crate) const fn backups_unavailable() -> Self {
+        Self {
+            code: IpcErrorCode::BackupsUnavailable,
+            message: "backups aren't offered here yet",
+        }
+    }
+
+    #[cfg(target_os = "android")]
+    pub(crate) fn backups_unavailable_after(error: &dyn Error) -> Self {
+        tracing::warn!(error = %describe_error(error), "reach Android's side of backups");
+        Self {
+            code: IpcErrorCode::BackupsUnavailable,
+            message: "Android's side of backups could not be reached",
         }
     }
 

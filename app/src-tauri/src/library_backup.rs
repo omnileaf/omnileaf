@@ -1,0 +1,552 @@
+//! What the Backups screens call: backing up now, saving a copy, choosing a backup and restoring it with a safety copy to undo it, Recent, and the folders a restore names.
+
+#[cfg(target_os = "android")]
+mod android;
+#[cfg(any(target_os = "android", test))]
+mod chosen;
+
+#[cfg(target_os = "android")]
+pub(crate) use android::{chosen_backups, expire_choices};
+use omnileaf_backup_job::{
+    BackUpNow, FailureKind, FolderToLink, RecentBackup, RecentId, RestoredFolders,
+};
+use omnileaf_engine::{
+    BackupFolder, BackupFolderKind, BackupRefusal, BackupSaveFailure, Library, LibraryError,
+    RestorePreview,
+};
+use serde::Serialize;
+use specta::Type;
+use tauri::{AppHandle, State};
+
+use crate::{ipc_error::IpcError, storage::StoragePlaces};
+
+/// How saving a copy through the system's Save picker ended.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Type)]
+#[serde(
+    tag = "kind",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
+#[cfg_attr(
+    not(target_os = "android"),
+    expect(dead_code, reason = "only Android offers backups so far")
+)]
+pub(crate) enum SavedCopy {
+    Cancelled,
+    /// Saved, with the provider's and the folder's names when Android tells them.
+    Saved {
+        provider: Option<String>,
+        folder: Option<String>,
+    },
+    Failed {
+        failure: CopyFailure,
+    },
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub(crate) enum CopyFailure {
+    /// The copy could not be made or written, and any document begun for it was deleted.
+    Unwritable,
+    /// Sealing the copy needs more memory than this device gives.
+    NeedsMoreMemory,
+    PasswordEmpty,
+    PasswordTooLong,
+}
+
+/// How choosing a backup to restore ended; a handle names the backup the restore then uses.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Type)]
+#[serde(
+    tag = "kind",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
+#[cfg_attr(
+    not(target_os = "android"),
+    expect(dead_code, reason = "only Android offers backups so far")
+)]
+pub(crate) enum ChosenBackup {
+    Cancelled,
+    Refused {
+        refusal: Refusal,
+    },
+    NeedsPassword {
+        handle: String,
+    },
+    Preview {
+        handle: String,
+        preview: RestorePreview,
+    },
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub(crate) enum Refusal {
+    NotABackup,
+    Damaged,
+    FromNewerApp,
+    /// The file's key derivation asks for more memory than this device gives.
+    NeedsMoreMemory,
+    /// The file could not be read from where it is, or is no longer there.
+    Unreadable,
+}
+
+/// How opening a backup sealed with a password ended; every outcome but a preview, damage and an expired handle keeps the backup for another try.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Type)]
+#[serde(
+    tag = "kind",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
+#[cfg_attr(
+    not(target_os = "android"),
+    expect(dead_code, reason = "only Android offers backups so far")
+)]
+pub(crate) enum OpenedBackup {
+    Preview {
+        handle: String,
+        preview: RestorePreview,
+    },
+    WrongPassword,
+    PasswordEmpty,
+    PasswordTooLong,
+    NeedsMoreMemory,
+    Damaged,
+    Expired,
+}
+
+/// How a restore ended; every outcome but a restore and a failure keeps the chosen backup for another try.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Type)]
+#[serde(
+    tag = "kind",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
+#[cfg_attr(
+    not(target_os = "android"),
+    expect(dead_code, reason = "only Android offers backups so far")
+)]
+pub(crate) enum RestoreOutcome {
+    /// Restored, with the safety copy Undo restores and the folders the backup names that this library lacks.
+    Restored {
+        safety_copy: RecentId,
+        folders_to_link: Vec<FolderToLink>,
+    },
+    BookOpen,
+    /// The handle was let go of: another backup was chosen, the page reloaded or it went untouched too long.
+    Expired,
+    /// The safety copy could not be written, so nothing was restored.
+    SafetyCopyNotKept {
+        failure: FailureKind,
+    },
+    /// The restore rolled back and its safety copy was deleted; the backup must be chosen again.
+    Failed,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(
+    not(target_os = "android"),
+    expect(dead_code, reason = "only Android offers backups so far")
+)]
+pub(crate) enum UndoOutcome {
+    Undone,
+    BookOpen,
+    /// Nothing changed, and the safety copy stays in Recent.
+    Failed,
+}
+
+/// The folders the last restored backup named that this library still lacks, for the card that asks for them to be linked again.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct FoldersToLink {
+    pub(crate) folders: Vec<FolderToLink>,
+    pub(crate) put_off: bool,
+}
+
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn back_up_now(
+    app: AppHandle,
+    library: State<'_, Library>,
+) -> Result<BackUpNow, IpcError> {
+    #[cfg(target_os = "android")]
+    return android::back_up_now(&app, &library).await;
+    #[cfg(not(target_os = "android"))]
+    {
+        let _ = (app, library);
+        Err(IpcError::backups_unavailable())
+    }
+}
+
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn save_backup_copy(
+    app: AppHandle,
+    library: State<'_, Library>,
+    password: Option<String>,
+) -> Result<SavedCopy, IpcError> {
+    #[cfg(target_os = "android")]
+    return android::save_copy(&app, &library, password).await;
+    #[cfg(not(target_os = "android"))]
+    {
+        let _ = (app, library, password);
+        Err(IpcError::backups_unavailable())
+    }
+}
+
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn choose_backup(
+    app: AppHandle,
+    library: State<'_, Library>,
+    places: State<'_, StoragePlaces>,
+) -> Result<ChosenBackup, IpcError> {
+    #[cfg(target_os = "android")]
+    return android::choose(&app, &library, &places.database_folder).await;
+    #[cfg(not(target_os = "android"))]
+    {
+        let _ = (app, library, places);
+        Err(IpcError::backups_unavailable())
+    }
+}
+
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn choose_recent_backup(
+    app: AppHandle,
+    library: State<'_, Library>,
+    places: State<'_, StoragePlaces>,
+    id: RecentId,
+) -> Result<ChosenBackup, IpcError> {
+    #[cfg(target_os = "android")]
+    return android::choose_recent(&app, &library, &places.database_folder, &id).await;
+    #[cfg(not(target_os = "android"))]
+    {
+        let _ = (app, library, places, id);
+        Err(IpcError::backups_unavailable())
+    }
+}
+
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn open_sealed_backup(
+    app: AppHandle,
+    library: State<'_, Library>,
+    handle: String,
+    password: String,
+) -> Result<OpenedBackup, IpcError> {
+    #[cfg(target_os = "android")]
+    return android::open_sealed(&app, &library, handle, password).await;
+    #[cfg(not(target_os = "android"))]
+    {
+        let _ = (app, library, handle, password);
+        Err(IpcError::backups_unavailable())
+    }
+}
+
+#[tauri::command]
+#[specta::specta]
+#[cfg_attr(
+    target_os = "android",
+    expect(
+        clippy::needless_pass_by_value,
+        reason = "Tauri hands command arguments over by value"
+    )
+)]
+pub(crate) fn discard_chosen_backup(app: AppHandle, handle: String) {
+    #[cfg(target_os = "android")]
+    android::discard(&app, &handle);
+    #[cfg(not(target_os = "android"))]
+    let _ = (app, handle);
+}
+
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn restore_backup(
+    app: AppHandle,
+    library: State<'_, Library>,
+    places: State<'_, StoragePlaces>,
+    handle: String,
+) -> Result<RestoreOutcome, IpcError> {
+    #[cfg(target_os = "android")]
+    return android::restore(&app, &library, &places.database_folder, handle).await;
+    #[cfg(not(target_os = "android"))]
+    {
+        let _ = (app, library, places, handle);
+        Err(IpcError::backups_unavailable())
+    }
+}
+
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn undo_restore(
+    app: AppHandle,
+    library: State<'_, Library>,
+    places: State<'_, StoragePlaces>,
+    safety_copy: RecentId,
+) -> Result<UndoOutcome, IpcError> {
+    #[cfg(target_os = "android")]
+    return android::undo(&app, &library, &places.database_folder, &safety_copy).await;
+    #[cfg(not(target_os = "android"))]
+    {
+        let _ = (app, library, places, safety_copy);
+        Err(IpcError::backups_unavailable())
+    }
+}
+
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn recent_backups(app: AppHandle) -> Result<Vec<RecentBackup>, IpcError> {
+    #[cfg(target_os = "android")]
+    return android::recent(&app).await;
+    #[cfg(not(target_os = "android"))]
+    {
+        let _ = app;
+        Err(IpcError::backups_unavailable())
+    }
+}
+
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn folders_to_link(
+    library: State<'_, Library>,
+    places: State<'_, StoragePlaces>,
+) -> Result<FoldersToLink, IpcError> {
+    let folder = places.database_folder.clone();
+    let restored = tauri::async_runtime::spawn_blocking(move || RestoredFolders::read(&folder))
+        .await
+        .map_err(|error| IpcError::internal(&error))?;
+    let named: Vec<BackupFolder> = restored.folders.into_iter().map(linked).collect();
+    let missing = library.folders_to_link(&named).await?;
+    Ok(FoldersToLink {
+        folders: missing.into_iter().map(to_link).collect(),
+        put_off: restored.put_off,
+    })
+}
+
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn put_off_linking_folders(
+    places: State<'_, StoragePlaces>,
+) -> Result<(), IpcError> {
+    let folder = places.database_folder.clone();
+    tauri::async_runtime::spawn_blocking(move || RestoredFolders::put_off(&folder))
+        .await
+        .map_err(|error| IpcError::internal(&error))?
+        .map_err(|error| IpcError::internal(&error))
+}
+
+fn linked(folder: FolderToLink) -> BackupFolder {
+    BackupFolder {
+        kind: BackupFolderKind::Linked,
+        name: folder.name,
+        place: folder.place,
+    }
+}
+
+fn to_link(folder: BackupFolder) -> FolderToLink {
+    FolderToLink {
+        name: folder.name,
+        place: folder.place,
+    }
+}
+
+/// The linked folders a restored backup names, which alone the card asks for: the home folder is chosen on its own.
+#[cfg_attr(
+    not(any(target_os = "android", test)),
+    expect(dead_code, reason = "only Android restores a backup so far")
+)]
+fn linked_folders(folders: Vec<BackupFolder>) -> Vec<FolderToLink> {
+    folders
+        .into_iter()
+        .filter(|folder| folder.kind == BackupFolderKind::Linked)
+        .map(to_link)
+        .collect()
+}
+
+/// Why a file could not be read as a backup, a password aside, which the caller asks for on its own.
+#[cfg_attr(
+    not(any(target_os = "android", test)),
+    expect(dead_code, reason = "only Android restores a backup so far")
+)]
+fn refusal_of(error: &LibraryError) -> Refusal {
+    match error.backup_refusal() {
+        Some(BackupRefusal::NotABackup) => Refusal::NotABackup,
+        Some(BackupRefusal::FromNewerApp) => Refusal::FromNewerApp,
+        Some(BackupRefusal::NeedsMoreMemory) => Refusal::NeedsMoreMemory,
+        Some(
+            BackupRefusal::Damaged
+            | BackupRefusal::NeedsPassword
+            | BackupRefusal::WrongPassword
+            | BackupRefusal::PasswordEmpty
+            | BackupRefusal::PasswordTooLong,
+        ) => Refusal::Damaged,
+        None => Refusal::Unreadable,
+    }
+}
+
+/// What a password that did not open a sealed backup says, or `None` when the file itself failed and is let go of.
+#[cfg_attr(
+    not(any(target_os = "android", test)),
+    expect(dead_code, reason = "only Android restores a backup so far")
+)]
+fn kept_for_another_try(error: &LibraryError) -> Option<OpenedBackup> {
+    match error.backup_refusal() {
+        Some(BackupRefusal::WrongPassword) => Some(OpenedBackup::WrongPassword),
+        Some(BackupRefusal::PasswordEmpty) => Some(OpenedBackup::PasswordEmpty),
+        Some(BackupRefusal::PasswordTooLong) => Some(OpenedBackup::PasswordTooLong),
+        Some(BackupRefusal::NeedsMoreMemory) => Some(OpenedBackup::NeedsMoreMemory),
+        Some(
+            BackupRefusal::NotABackup
+            | BackupRefusal::Damaged
+            | BackupRefusal::FromNewerApp
+            | BackupRefusal::NeedsPassword,
+        )
+        | None => None,
+    }
+}
+
+/// Why sealing or writing a copy failed.
+#[cfg_attr(
+    not(any(target_os = "android", test)),
+    expect(dead_code, reason = "only Android saves a copy so far")
+)]
+fn copy_failure(error: &LibraryError) -> CopyFailure {
+    match error.backup_save_failure() {
+        Some(BackupSaveFailure::NeedsMoreMemory) => CopyFailure::NeedsMoreMemory,
+        Some(BackupSaveFailure::PasswordEmpty) => CopyFailure::PasswordEmpty,
+        Some(BackupSaveFailure::PasswordTooLong) => CopyFailure::PasswordTooLong,
+        None => CopyFailure::Unwritable,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn of(error: omnileaf_db::Error) -> LibraryError {
+        LibraryError::from(error)
+    }
+
+    #[test]
+    fn tells_each_refusal_of_a_chosen_file_apart() {
+        let refusals = [
+            omnileaf_db::Error::NotABackup,
+            omnileaf_db::Error::BackupDamaged,
+            omnileaf_db::Error::BackupFromNewerApp { format: 3 },
+            omnileaf_db::Error::BackupNeedsMoreMemory,
+            omnileaf_db::Error::CursorForAnotherList,
+        ]
+        .map(|error| refusal_of(&of(error)));
+
+        assert_eq!(
+            refusals,
+            [
+                Refusal::NotABackup,
+                Refusal::Damaged,
+                Refusal::FromNewerApp,
+                Refusal::NeedsMoreMemory,
+                Refusal::Unreadable,
+            ]
+        );
+    }
+
+    #[test]
+    fn keeps_a_sealed_backup_for_another_password_but_not_once_it_is_damaged() {
+        assert_eq!(
+            kept_for_another_try(&of(omnileaf_db::Error::BackupWrongPassword)),
+            Some(OpenedBackup::WrongPassword)
+        );
+        assert_eq!(
+            kept_for_another_try(&of(omnileaf_db::Error::BackupPasswordEmpty)),
+            Some(OpenedBackup::PasswordEmpty)
+        );
+        assert_eq!(
+            kept_for_another_try(&of(omnileaf_db::Error::BackupPasswordTooLong)),
+            Some(OpenedBackup::PasswordTooLong)
+        );
+        assert_eq!(
+            kept_for_another_try(&of(omnileaf_db::Error::BackupNeedsMoreMemory)),
+            Some(OpenedBackup::NeedsMoreMemory)
+        );
+        assert_eq!(
+            kept_for_another_try(&of(omnileaf_db::Error::BackupDamaged)),
+            None
+        );
+    }
+
+    #[test]
+    fn tells_why_a_copy_was_not_saved() {
+        let failures = [
+            omnileaf_db::Error::PortableBackupNeedsMoreMemory,
+            omnileaf_db::Error::BackupPasswordEmpty,
+            omnileaf_db::Error::BackupPasswordTooLong,
+            omnileaf_db::Error::PortableBackupUnwritable,
+        ]
+        .map(|error| copy_failure(&of(error)));
+
+        assert_eq!(
+            failures,
+            [
+                CopyFailure::NeedsMoreMemory,
+                CopyFailure::PasswordEmpty,
+                CopyFailure::PasswordTooLong,
+                CopyFailure::Unwritable,
+            ]
+        );
+    }
+
+    #[test]
+    fn asks_only_for_the_linked_folders_a_backup_names() {
+        let folder = |kind, name: &str| BackupFolder {
+            kind,
+            name: name.into(),
+            place: "Internal storage".into(),
+        };
+
+        let asked = linked_folders(vec![
+            folder(BackupFolderKind::Home, "Omnileaf"),
+            folder(BackupFolderKind::Linked, "Comics"),
+        ]);
+
+        assert_eq!(
+            asked,
+            [FolderToLink {
+                name: "Comics".into(),
+                place: "Internal storage".into(),
+            }]
+        );
+    }
+
+    #[test]
+    fn outcomes_reach_the_interface_tagged_by_kind() {
+        let restored = RestoreOutcome::Restored {
+            safety_copy: RecentId {
+                place: omnileaf_backup_job::BackupPlace::HomeBackups,
+                file: "omnileaf-before-restore-2026-12-20-1402.omnileaf-backup".into(),
+            },
+            folders_to_link: Vec::new(),
+        };
+
+        assert_eq!(
+            serde_json::to_value(&restored).unwrap(),
+            serde_json::json!({
+                "kind": "restored",
+                "safetyCopy": {
+                    "place": "homeBackups",
+                    "file": "omnileaf-before-restore-2026-12-20-1402.omnileaf-backup",
+                },
+                "foldersToLink": [],
+            })
+        );
+        assert_eq!(
+            serde_json::to_value(SavedCopy::Saved {
+                provider: Some("Drive".into()),
+                folder: None,
+            })
+            .unwrap(),
+            serde_json::json!({ "kind": "saved", "provider": "Drive", "folder": null })
+        );
+    }
+}

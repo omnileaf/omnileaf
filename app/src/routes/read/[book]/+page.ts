@@ -54,6 +54,7 @@ const SHOWN_ON_FAILURE = {
   reportRefused: FAILED,
   appLockUnavailable: FAILED,
   updateCheckUnavailable: FAILED,
+  backupsUnavailable: FAILED,
   internal: FAILED,
 } satisfies Record<IpcErrorCode, BookProblem | typeof UNSUPPORTED>;
 

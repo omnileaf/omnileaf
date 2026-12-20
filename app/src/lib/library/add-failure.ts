@@ -83,6 +83,7 @@ const FAILURES = {
   reportRefused: ADDING_FAILED,
   appLockUnavailable: ADDING_FAILED,
   updateCheckUnavailable: ADDING_FAILED,
+  backupsUnavailable: ADDING_FAILED,
   internal: ADDING_FAILED,
 } satisfies Record<IpcErrorCode, Failure>;
 

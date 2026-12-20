@@ -2,12 +2,14 @@ package app.omnileaf
 
 import android.content.Context
 import android.os.Build
+import org.json.JSONObject
 import java.io.File
 import java.time.ZonedDateTime
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 
 private const val SECONDS_PER_MINUTE = 60
+private const val CRASHED_REPLY = "{\"kind\":\"crashed\"}"
 
 /** Runs every automatic backup the app asks for on one thread of its own, never the main thread. */
 private val BACKUP_RUNS: ExecutorService = Executors.newSingleThreadExecutor { run -> Thread(run, "automatic-backup") }
@@ -34,6 +36,21 @@ internal class BackgroundBackups(
     private fun noteFailure(now: ZonedDateTime) {
         guarded(APP_LOG, {}) { BackupCrashNote(File(dataFolder)).failedAt(now.toInstant().toEpochMilli()) }
     }
+
+    /** Answers a request about the backup folders on the calling thread, or a crash when the engine could not run. */
+    fun answer(
+        request: String,
+        now: ZonedDateTime = ZonedDateTime.now(),
+    ): String =
+        guarded(APP_LOG, {}) {
+            val asked =
+                JSONObject()
+                    .put("madeAtMs", now.toInstant().toEpochMilli())
+                    .put("utcOffsetMinutes", now.offset.totalSeconds / SECONDS_PER_MINUTE)
+                    .put("device", Build.MODEL)
+                    .put("request", JSONObject(request))
+            NativeBackup.answer(dataFolder, TreeBackupHomes(context.contentResolver), asked.toString())
+        } ?: CRASHED_REPLY
 
     fun backUpSoon() {
         BACKUP_RUNS.execute { backUpIfDue() }

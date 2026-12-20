@@ -393,6 +393,11 @@ impl Library {
         Ok(crate::Restored { kept, folders })
     }
 
+    /// Saves the page reading reached without ending the reading, so a backup read from the library's file holds it.
+    pub async fn save_reading(&self) -> Result<(), LibraryError> {
+        self.reading.save_now().await
+    }
+
     /// The preview of a backup as this device may tell it, with no count while 18+ series are left out here or were hidden in the backup.
     pub async fn restore_preview(
         &self,

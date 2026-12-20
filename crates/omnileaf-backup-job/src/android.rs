@@ -66,6 +66,16 @@ pub extern "system" fn Java_app_omnileaf_NativeBackup_backUpIfDue<'local>(
     run.code()
 }
 
+/// Who asks and when, with what they ask, as the app's Android side sends it.
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Asked {
+    made_at_ms: i64,
+    utc_offset_minutes: i16,
+    device: String,
+    request: FolderRequest,
+}
+
 /// Answers one request the app makes of the backup folders, as JSON in and out, with a crash answered as such rather than ending the process.
 #[expect(
     unsafe_code,
@@ -77,28 +87,24 @@ pub extern "system" fn Java_app_omnileaf_NativeBackup_answer<'local>(
     _class: JClass<'local>,
     data_folder: JString<'local>,
     homes: JObject<'local>,
-    made_at_ms: jlong,
-    utc_offset_minutes: jint,
-    device: JString<'local>,
-    request: JString<'local>,
+    asked: JString<'local>,
 ) -> jstring {
     let env = RefCell::new(env);
     let reply = panic::catch_unwind(AssertUnwindSafe(|| {
-        let (Some(data_folder), Some(device), Some(request)) = (
+        let (Some(data_folder), Some(asked)) = (
             text(&env, &data_folder).map(PathBuf::from),
-            text(&env, &device),
-            text(&env, &request),
+            text(&env, &asked),
         ) else {
             return FolderReply::Crashed;
         };
-        let Ok(request) = serde_json::from_str::<FolderRequest>(&request) else {
+        let Ok(asked) = serde_json::from_str::<Asked>(&asked) else {
             return FolderReply::Crashed;
         };
         let making = Making {
             app_version: env!("CARGO_PKG_VERSION").to_owned(),
-            device,
-            now_ms: made_at_ms,
-            utc_offset_minutes: i16::try_from(utc_offset_minutes).unwrap_or_default(),
+            device: asked.device,
+            now_ms: asked.made_at_ms,
+            utc_offset_minutes: asked.utc_offset_minutes,
         };
         let homes = JniHomes {
             env: &env,
@@ -109,7 +115,7 @@ pub extern "system" fn Java_app_omnileaf_NativeBackup_answer<'local>(
             &homes,
             &making,
             (&FOLDER_STEPS, &EngineTurn),
-            request,
+            asked.request,
         )
     }))
     .unwrap_or(FolderReply::Crashed);

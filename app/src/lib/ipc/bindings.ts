@@ -273,6 +273,17 @@ export const commands = {
 	checkStorage: () => typedError<StorageUse, IpcError>(__TAURI_INVOKE("check_storage")),
 	automaticBackups: () => typedError<BackupStatus, IpcError>(__TAURI_INVOKE("automatic_backups")),
 	changeAutomaticBackups: (settings: AutomaticBackups) => typedError<BackupStatus, IpcError>(__TAURI_INVOKE("change_automatic_backups", { settings })),
+	backUpNow: () => typedError<BackUpNow, IpcError>(__TAURI_INVOKE("back_up_now")),
+	saveBackupCopy: (password: string | null) => typedError<SavedCopy, IpcError>(__TAURI_INVOKE("save_backup_copy", { password })),
+	chooseBackup: () => typedError<ChosenBackup, IpcError>(__TAURI_INVOKE("choose_backup")),
+	chooseRecentBackup: (id: RecentId) => typedError<ChosenBackup, IpcError>(__TAURI_INVOKE("choose_recent_backup", { id })),
+	openSealedBackup: (handle: string, password: string) => typedError<OpenedBackup, IpcError>(__TAURI_INVOKE("open_sealed_backup", { handle, password })),
+	discardChosenBackup: (handle: string) => __TAURI_INVOKE<void>("discard_chosen_backup", { handle }),
+	restoreBackup: (handle: string) => typedError<RestoreOutcome, IpcError>(__TAURI_INVOKE("restore_backup", { handle })),
+	undoRestore: (safetyCopy: RecentId) => typedError<UndoOutcome, IpcError>(__TAURI_INVOKE("undo_restore", { safetyCopy })),
+	recentBackups: () => typedError<RecentBackup[], IpcError>(__TAURI_INVOKE("recent_backups")),
+	foldersToLink: () => typedError<FoldersToLink, IpcError>(__TAURI_INVOKE("folders_to_link")),
+	putOffLinkingFolders: () => typedError<null, IpcError>(__TAURI_INVOKE("put_off_linking_folders")),
 	clearCachedPages: () => typedError<null, IpcError>(__TAURI_INVOKE("clear_cached_pages")),
 	clearCovers: () => typedError<null, IpcError>(__TAURI_INVOKE("clear_covers")),
 	showTrayMenu: (menu: TrayMenu) => typedError<null, IpcError>(__TAURI_INVOKE("show_tray_menu", { menu })),
@@ -365,6 +376,18 @@ export type AutomaticBackups = {
 };
 
 export type BackSwipe = { kind: "started"; progress: number | null; edge: SwipeEdge; touchY: number | null; corner: number | null } | { kind: "moved"; progress: number | null; edge?: SwipeEdge | null; touchY?: number | null; corner?: number | null } | { kind: "released"; progress: number | null; velocity: number | null } | { kind: "cancelled" };
+
+/**  How "Back up now" ended. */
+export type BackUpNow = { kind: "written"; place: BackupPlace } | 
+/**  The library holds nothing a restore would bring back beyond its home folder's name and its preferences. */
+{ kind: "nothingToBackUp" } | { kind: "failed"; failure: FailureKind };
+
+export type BackupHolds = {
+	books: number,
+	bookmarks: number,
+	categories: number,
+	tags: number,
+};
 
 export type BackupPlace = 
 /**  The Backups folder inside the person's home folder. */
@@ -487,6 +510,9 @@ export type CheckedForUpdates = {
 	status: UpdateStatus,
 };
 
+/**  How choosing a backup to restore ended; a handle names the backup the restore then uses. */
+export type ChosenBackup = { kind: "cancelled" } | { kind: "refused"; refusal: Refusal } | { kind: "needsPassword"; handle: string } | { kind: "preview"; handle: string; preview: RestorePreview };
+
 export type ChosenHomeFolder = {
 	location: string,
 	choice: HomeChoice,
@@ -517,6 +543,12 @@ export type ColourRoles = {
 	inverseOnSurface: number,
 	inversePrimary: number,
 };
+
+export type CopyFailure = 
+/**  The copy could not be made or written, and any document begun for it was deleted. */
+"unwritable" | 
+/**  Sealing the copy needs more memory than this device gives. */
+"needsMoreMemory" | "passwordEmpty" | "passwordTooLong";
 
 export type CoversPerRow = {
 	phone: number,
@@ -694,6 +726,18 @@ export type FolderScanState = {
 
 export type FolderScansReplaced = FolderScanState[];
 
+/**  A folder a restored backup names by its name and where it was, never by its path or grant. */
+export type FolderToLink = {
+	name: string,
+	place: string,
+};
+
+/**  The folders the last restored backup named that this library still lacks, for the card that asks for them to be linked again. */
+export type FoldersToLink = {
+	folders: FolderToLink[],
+	putOff: boolean,
+};
+
 /**  Whether a search says what matched each series and where its reading stands, which a list of titles alone has no use for. */
 export type FoundDetail = "reasons" | "titlesOnly";
 
@@ -801,7 +845,9 @@ export type IpcError = {
 	message: string,
 };
 
-export type IpcErrorCode = "folderPickerUnavailable" | "folderChooserMissing" | "folderUnreadable" | "folderNotFound" | "folderAlreadyInLibrary" | "homeFolderKept" | "clipboardUnavailable" | "browserUnavailable" | "fileManagerUnavailable" | "systemSettingsUnavailable" | "defaultViewerUnavailable" | "noCrashReport" | "crashReportUnavailable" | "developmentBuildOnly" | "seriesNotFound" | "detailSubmissionUnavailable" | "tagsChanged" | "searchTooLong" | "cursorForAnotherList" | "nameTooLong" | "nameEmpty" | "textTooLong" | "bookNotFound" | "bookUnreadable" | "bookNotConnected" | "bookTypeUnsupported" | "fileTypeRead" | "bookmarksNotKept" | "labelsNotKept" | "detailsNotKept" | "reportNotSaved" | "relayUnreachable" | "relayRateLimited" | "relayBusy" | "replyAddressInvalid" | "reportRefused" | "appLockUnavailable" | "updateCheckUnavailable" | "internal";
+export type IpcErrorCode = "folderPickerUnavailable" | "folderChooserMissing" | "folderUnreadable" | "folderNotFound" | "folderAlreadyInLibrary" | "homeFolderKept" | "clipboardUnavailable" | "browserUnavailable" | "fileManagerUnavailable" | "systemSettingsUnavailable" | "defaultViewerUnavailable" | "noCrashReport" | "crashReportUnavailable" | "developmentBuildOnly" | "seriesNotFound" | "detailSubmissionUnavailable" | "tagsChanged" | "searchTooLong" | "cursorForAnotherList" | "nameTooLong" | "nameEmpty" | "textTooLong" | "bookNotFound" | "bookUnreadable" | "bookNotConnected" | "bookTypeUnsupported" | "fileTypeRead" | "bookmarksNotKept" | "labelsNotKept" | "detailsNotKept" | "reportNotSaved" | "relayUnreachable" | "relayRateLimited" | "relayBusy" | "replyAddressInvalid" | "reportRefused" | "appLockUnavailable" | "updateCheckUnavailable" | 
+/**  The Backups screens' commands are not offered on this platform yet, or Android's side of them could not be reached. */
+"backupsUnavailable" | "internal";
 
 export type Keep = "three" | "seven" | "fourteen" | "thirty";
 
@@ -1033,6 +1079,9 @@ export type OnCovers = {
 	showsContinueButton: boolean,
 };
 
+/**  How opening a backup sealed with a password ended; every outcome but a preview, damage and an expired handle keeps the backup for another try. */
+export type OpenedBackup = { kind: "preview"; handle: string; preview: RestorePreview } | { kind: "wrongPassword" } | { kind: "passwordEmpty" } | { kind: "passwordTooLong" } | { kind: "needsMoreMemory" } | { kind: "damaged" } | { kind: "expired" };
+
 export type OpenedBook = {
 	id: string & { readonly __brand: "BookId" },
 	title: string,
@@ -1142,6 +1191,29 @@ export type ReadingWeek = {
 	daysInARow: number,
 };
 
+/**  A backup the Backups page lists under Recent, newest first. */
+export type RecentBackup = {
+	id: RecentId,
+	kind: RecentKind,
+	/**  Crosses as a plain number, which holds every such date exactly. */
+	atMs: number,
+	device: string,
+};
+
+/**  Names a backup this device recorded writing, which is all a restore from Recent may ask to read. */
+export type RecentId = {
+	place: BackupPlace,
+	file: string,
+};
+
+export type RecentKind = "automatic" | "beforeRestoring";
+
+export type Refusal = "notABackup" | "damaged" | "fromNewerApp" | 
+/**  The file's key derivation asks for more memory than this device gives. */
+"needsMoreMemory" | 
+/**  The file could not be read from where it is, or is no longer there. */
+"unreadable";
+
 export type RefusalReason = "notAComic" | "typeNotReadYet";
 
 export type RefusedDrop = {
@@ -1192,7 +1264,37 @@ export type RescanOutcome = {
 	kind: "rescanned",
 } & FileChanges | { kind: "unreachable" } | { kind: "foundEmpty" };
 
+/**  How a restore ended; every outcome but a restore and a failure keeps the chosen backup for another try. */
+export type RestoreOutcome = 
+/**  Restored, with the safety copy Undo restores and the folders the backup names that this library lacks. */
+{ kind: "restored"; safetyCopy: RecentId; foldersToLink: FolderToLink[] } | { kind: "bookOpen" } | 
+/**  The handle was let go of: another backup was chosen, the page reloaded or it went untouched too long. */
+{ kind: "expired" } | 
+/**  The safety copy could not be written, so nothing was restored. */
+{ kind: "safetyCopyNotKept"; failure: FailureKind } | 
+/**  The restore rolled back and its safety copy was deleted; the backup must be chosen again. */
+{ kind: "failed" };
+
+/**  What a restore preview tells of a backup on this device. */
+export type RestorePreview = {
+	/**  Crosses as a plain number, which holds every such date exactly. */
+	madeAtMs: number | null,
+	utcOffsetMinutes: number | null,
+	device: string | null,
+	/**  Left out while 18+ series are hidden here, in the backup or by Screenshot mode, since any count could tell that some are there. */
+	holds: BackupHolds | null,
+	/**  Crosses as a plain number, which holds every such date exactly. */
+	newestHistoryAtMs: number | null,
+	/**  This device has reading newer than the backup, which restoring it would lose. */
+	readSince: boolean,
+};
+
 export type ResultKept = "untilForgotten" | "never";
+
+/**  How saving a copy through the system's Save picker ended. */
+export type SavedCopy = { kind: "cancelled" } | 
+/**  Saved, with the provider's and the folder's names when Android tells them. */
+{ kind: "saved"; provider: string | null; folder: string | null } | { kind: "failed"; failure: CopyFailure };
 
 export type SavedPlace = { kind: "folder"; folder: string } | { kind: "appFiles" };
 
@@ -1500,6 +1602,10 @@ export type TrayShortcut = {
 	letter: string,
 	shift: boolean,
 };
+
+export type UndoOutcome = "undone" | "bookOpen" | 
+/**  Nothing changed, and the safety copy stays in Recent. */
+"failed";
 
 export type UndoableCategoryRename = { kind: "renamed"; undo: number & { readonly __brand: "LibraryUndoId" } } | { kind: "nameEmpty" } | { kind: "nameTaken" } | { kind: "gone" };
 
