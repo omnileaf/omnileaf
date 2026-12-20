@@ -804,7 +804,7 @@
     );
   }
 
-  /** Decodes the page again each time it comes into view, as a browser may drop the pixels of an image it has not painted lately, except a page drawn off screen, which its painting keeps decoded. */
+  /** Decodes the page again each time it comes into view, as a browser may drop the pixels of an image it has not painted lately, except a page drawn off screen, which counts as drawn two frames later, once Chromium has painted it. */
   function decodeOnEntry(
     index: number,
     isInView: boolean,
@@ -818,14 +818,18 @@
         return;
       }
       imagesInView.add(image);
+      let frame = 0;
       if (isDrawnAhead) {
-        untrack(() => {
-          decodedInView.add(index);
+        frame = requestAnimationFrame(() => {
+          frame = requestAnimationFrame(() => {
+            decodedInView.add(index);
+          });
         });
       } else if (isLoaded(image)) {
         void decode(image, index);
       }
       return () => {
+        cancelAnimationFrame(frame);
         imagesInView.delete(image);
       };
     };

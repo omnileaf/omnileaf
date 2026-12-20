@@ -414,6 +414,36 @@ function cellOf(number: number): HTMLElement {
   return cell;
 }
 
+function isDrawnInView(number: number): boolean {
+  return (
+    document
+      .querySelector(`img[alt="Page ${String(number)}"]`)
+      ?.hasAttribute("data-decoded") === true
+  );
+}
+
+/** Holds every animation frame the page asks for until the test runs it, so a turn can start a set number of frames after another. */
+function heldFrames(): () => void {
+  const waiting = new Map<number, FrameRequestCallback>();
+  let lastId = 0;
+  vi.spyOn(window, "requestAnimationFrame").mockImplementation((callback) => {
+    lastId += 1;
+    waiting.set(lastId, callback);
+    return lastId;
+  });
+  vi.spyOn(window, "cancelAnimationFrame").mockImplementation((id) => {
+    waiting.delete(id);
+  });
+  return () => {
+    const due = [...waiting.values()];
+    waiting.clear();
+    for (const callback of due) {
+      callback(performance.now());
+    }
+    flushSync();
+  };
+}
+
 function isDrawnOffScreen(number: number): boolean {
   const cell = cellOf(number);
   const box = cell.getBoundingClientRect();
@@ -444,18 +474,15 @@ test("draws the next and the previous page off screen before a turn on an Androi
     .poll(() => [isDrawnOffScreen(1), isDrawnOffScreen(3)])
     .toEqual([true, true]);
   expect([isDecoded(1), isDecoded(3)]).toEqual([true, true]);
-  expect(
-    [1, 3].map((number) =>
-      document
-        .querySelector(`img[alt="Page ${String(number)}"]`)
-        ?.hasAttribute("data-decoded"),
-    ),
-  ).toEqual([true, true]);
+  await expect
+    .poll(() => [isDrawnInView(1), isDrawnInView(3)])
+    .toEqual([true, true]);
 });
 
 test("shows the next page drawn off screen at once on a turn, without decoding it again", async () => {
   const shown = await showBook(1);
   await expect.poll(() => isDrawnOffScreen(3)).toBe(true);
+  await expect.poll(() => isDrawnInView(3)).toBe(true);
   const decodes = vi.spyOn(HTMLImageElement.prototype, "decode");
   const next = document.querySelector('img[alt="Page 3"]');
 
@@ -527,4 +554,24 @@ test("still starts a page fitted to the width at its top on a turn", async () =>
   await shown.rerender({ shown: 1, stripAt: 1 });
 
   expect(scrolls).toHaveBeenCalledWith({ top: 0, left: 0 });
+});
+
+test("waits as before on a turn started before the next page drawn off screen has been painted", async () => {
+  const runFrame = heldFrames();
+  const shown = await showBook(1);
+  await settledOrFailed(3);
+  runFrame();
+  runFrame();
+  expect(isDrawnOffScreen(3)).toBe(true);
+  expect(isDrawnInView(3)).toBe(false);
+
+  await shown.rerender({ shown: 2, stripAt: 2 });
+  flushSync();
+
+  expect(getComputedStyle(cellOf(3)).visibility).toBe("hidden");
+  expect(getComputedStyle(cellOf(2)).visibility).toBe("visible");
+  runFrame();
+  runFrame();
+  expect(isDrawnInView(3)).toBe(true);
+  expect(getComputedStyle(cellOf(3)).visibility).toBe("visible");
 });
