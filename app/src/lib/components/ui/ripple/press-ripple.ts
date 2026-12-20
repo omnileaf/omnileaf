@@ -1,3 +1,5 @@
+import { TOUCH_SLOP_PX } from "../touch-slop.ts";
+
 export const RIPPLE = "ripple";
 
 export const RIPPLE_ROW = `${RIPPLE} android:max-medium:active:transition-none`;
@@ -10,9 +12,6 @@ const PRESSING_KEYS = new Set(["Enter", " "]);
 const SPREAD = "ripple-spread";
 const FADE = "ripple-fade";
 const PLACE = ["--ripple-x", "--ripple-y", "--ripple-end"] as const;
-
-/** Android's touch slop, 8 dp: a finger that moves further is scrolling or swiping, not pressing. */
-const TOUCH_SLOP_PX = 8;
 
 type Phase = "spreading" | "held" | "fading";
 

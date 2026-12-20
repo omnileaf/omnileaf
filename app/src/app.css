@@ -2667,7 +2667,8 @@
         }
 
         &[data-state="closed"] {
-          transition-timing-function: var(--ease-flyout);
+          transition-duration: var(--transition-duration-surface-close);
+          transition-timing-function: var(--ease-emphasized-accelerate);
         }
       }
     }
