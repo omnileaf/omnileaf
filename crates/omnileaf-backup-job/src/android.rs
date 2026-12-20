@@ -8,12 +8,12 @@ use std::{
 use jni::{
     JNIEnv,
     objects::{JClass, JObject, JObjectArray, JString, JValue, JValueGen, JValueOwned},
-    sys::{jint, jlong},
+    sys::{jint, jlong, jstring},
 };
 
 use crate::{
-    AutomaticBackups, BackupFolder, BackupRun, EngineTurn, FOLDER_STEPS, FailureKind, HomeFolders,
-    Making, back_up_if_due, record_crash,
+    AutomaticBackups, BackupFolder, BackupRun, EngineTurn, FOLDER_STEPS, FailureKind, FolderReply,
+    FolderRequest, HomeFolders, Making, answer, back_up_if_due, record_crash,
 };
 
 const NAMES: &str = "(Ljava/lang/String;)[Ljava/lang/String;";
@@ -64,6 +64,65 @@ pub extern "system" fn Java_app_omnileaf_NativeBackup_backUpIfDue<'local>(
         BackupRun::Failed(FailureKind::Crashed)
     });
     run.code()
+}
+
+/// Who asks and when, with what they ask, as the app's Android side sends it.
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Asked {
+    made_at_ms: i64,
+    utc_offset_minutes: i16,
+    device: String,
+    request: FolderRequest,
+}
+
+/// Answers one request the app makes of the backup folders, as JSON in and out, with a crash answered as such rather than ending the process.
+#[expect(
+    unsafe_code,
+    reason = "the app calls into Rust through a JNI symbol, which only an unmangled function provides"
+)]
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_app_omnileaf_NativeBackup_answer<'local>(
+    env: JNIEnv<'local>,
+    _class: JClass<'local>,
+    data_folder: JString<'local>,
+    homes: JObject<'local>,
+    asked: JString<'local>,
+) -> jstring {
+    let env = RefCell::new(env);
+    let reply = panic::catch_unwind(AssertUnwindSafe(|| {
+        let (Some(data_folder), Some(asked)) = (
+            text(&env, &data_folder).map(PathBuf::from),
+            text(&env, &asked),
+        ) else {
+            return FolderReply::Crashed;
+        };
+        let Ok(asked) = serde_json::from_str::<Asked>(&asked) else {
+            return FolderReply::Crashed;
+        };
+        let making = Making {
+            app_version: env!("CARGO_PKG_VERSION").to_owned(),
+            device: asked.device,
+            now_ms: asked.made_at_ms,
+            utc_offset_minutes: asked.utc_offset_minutes,
+        };
+        let homes = JniHomes {
+            env: &env,
+            homes: &homes,
+        };
+        answer(
+            &data_folder,
+            &homes,
+            &making,
+            (&FOLDER_STEPS, &EngineTurn),
+            asked.request,
+        )
+    }))
+    .unwrap_or(FolderReply::Crashed);
+    let reply = serde_json::to_string(&reply).unwrap_or_default();
+    let mut env = env.borrow_mut();
+    let made = env.new_string(reply);
+    cleared(&mut env, made).map_or(std::ptr::null_mut(), JString::into_raw)
 }
 
 /// The job's period in milliseconds, or 0 while automatic backups are off.

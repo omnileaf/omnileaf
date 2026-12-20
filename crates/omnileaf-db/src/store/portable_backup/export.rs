@@ -173,7 +173,7 @@ fn read_history(
     ))
 }
 
-fn read_folders(connection: &Connection) -> Result<Vec<FolderHint>, Error> {
+pub(super) fn read_folders(connection: &Connection) -> Result<Vec<FolderHint>, Error> {
     rows(connection, FOLDERS, MOST_FOLDERS, |row| {
         let root = stored_root(row)?;
         Ok(FolderHint {

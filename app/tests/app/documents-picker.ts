@@ -1,0 +1,102 @@
+import { adbShell } from "./android-settings.ts";
+import { type Locator, pollUntil, type Session, xpath } from "./webdriver.ts";
+
+const PICKER_TIMEOUT_MS = 30_000;
+const PICKER_SETTLES_MS = 5_000;
+const PICKER = "com.android.documentsui";
+const BACK_KEY = 4;
+
+const SHOW_ROOTS = xpath("//*[@content-desc='Show roots']");
+const DOCUMENTS_CRUMB = xpath(
+  "//*[@resource-id='com.android.documentsui:id/breadcrumb_text'][@text='Documents']",
+);
+const SAVE = xpath(
+  "//*[@resource-id='android:id/button1'][@text='SAVE' or @text='Save']",
+);
+
+function pickerRoot(name: string): Locator {
+  return xpath(
+    `//*[@resource-id='com.android.documentsui:id/roots_list']//*[@resource-id='android:id/title'][@text='${name}']`,
+  );
+}
+
+export function listedInPicker(name: string): Locator {
+  return xpath(
+    `//*[@resource-id='com.android.documentsui:id/dir_list']//*[@resource-id='android:id/title'][@text='${name}']`,
+  );
+}
+
+/** The system picker opens at the storage root, at the folder it was told to start in or wherever it was last left, and lists media roots beside the storage root, which it names after the device's model. */
+async function openSharedDocuments(session: Session): Promise<void> {
+  const listed = await session.findWithin(
+    listedInPicker("Documents"),
+    PICKER_SETTLES_MS,
+  );
+  const crumb = listed ?? (await session.findWithin(DOCUMENTS_CRUMB, 0));
+  if (crumb !== undefined) {
+    await crumb.click();
+    return;
+  }
+  const storage = await adbShell("getprop", "ro.product.model");
+  await (await session.waitFor(SHOW_ROOTS, PICKER_TIMEOUT_MS)).click();
+  await (await session.waitFor(pickerRoot(storage))).click();
+  await (await session.waitFor(listedInPicker("Documents"))).click();
+}
+
+async function openFolderInPicker(
+  session: Session,
+  folder: string,
+): Promise<void> {
+  await openSharedDocuments(session);
+  await (await session.waitFor(listedInPicker(folder))).click();
+}
+
+/** Saves the document the Save picker names into a folder of the shared Documents folder. */
+export async function saveInPicker(
+  session: Session,
+  folder: string,
+): Promise<void> {
+  await session.inNativeContext(async () => {
+    await openFolderInPicker(session, folder);
+    await (await session.waitFor(SAVE)).click();
+  });
+}
+
+/** Opens a file in a folder of the shared Documents folder through the Open picker. */
+export async function openInPicker(
+  session: Session,
+  folder: string,
+  file: string,
+): Promise<void> {
+  await session.inNativeContext(async () => {
+    await openFolderInPicker(session, folder);
+    await (await session.waitFor(listedInPicker(file))).click();
+  });
+}
+
+async function pickerClosed(session: Session): Promise<true | undefined> {
+  if ((await session.runMobileCommand("getCurrentPackage", {})) !== PICKER) {
+    return true;
+  }
+  await session.runMobileCommand("pressKey", { keycode: BACK_KEY });
+  return undefined;
+}
+
+/** Leaves the picker with Back, pressed until it has gone, since the Save picker's first Back only hides the keyboard on its file name. */
+export async function backOutOfThePicker(session: Session): Promise<void> {
+  await session.inNativeContext(async () => {
+    await pollUntil(
+      async () =>
+        (await session.runMobileCommand("getCurrentPackage", {})) === PICKER
+          ? true
+          : undefined,
+      PICKER_TIMEOUT_MS,
+      "the picker to open",
+    );
+    await pollUntil(
+      () => pickerClosed(session),
+      PICKER_TIMEOUT_MS,
+      "the picker to close",
+    );
+  });
+}

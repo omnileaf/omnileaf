@@ -130,6 +130,32 @@ impl PortableBackup {
     pub fn folders(&self) -> &[FolderHint] {
         &self.data.folders
     }
+
+    /// Whether the library the backup was made from hid 18+ series, which decides what a preview tells before this library has a choice of its own.
+    #[must_use]
+    pub fn hides_adult(&self) -> bool {
+        self.data
+            .preferences
+            .adult_content
+            .is_some_and(|adult| adult.treatment == crate::adult_content::AdultTreatment::Hide)
+    }
+}
+
+/// The `content://` address of the home folder of the library file at `database`, when it is a folder picked on Android, read through a connection of its own.
+pub fn read_home_tree(database: &Path) -> Result<Option<String>, Error> {
+    let reader = connection::open_reader(&Config {
+        path: database.to_owned(),
+        backup_dir: PathBuf::new(),
+        mmap_size_bytes: 0,
+    })?;
+    home_tree_of(&reader)
+}
+
+fn home_tree_of(connection: &Connection) -> Result<Option<String>, Error> {
+    Ok(match home_root(connection)?.map(|root| root.locator) {
+        Some(RootLocator::AndroidTree(tree)) => Some(tree.uri().as_str().to_owned()),
+        Some(RootLocator::Path(_) | RootLocator::AppleBookmark { .. }) | None => None,
+    })
 }
 
 /// Reads only as far as a backup's header, unchecked, which a version 1 file does not have and a sealed one shows only once opened whole.
@@ -180,6 +206,23 @@ impl Store {
         .await
     }
 
+    /// Writes as `export_backup` does, keeping only the newest `most_sessions` sessions where that is fewer than the format allows, so leaving history out can be shown without a library of two million sessions.
+    pub async fn export_backup_keeping_sessions<W: Write + Send + 'static>(
+        &self,
+        making: BackupMaking,
+        out: W,
+        most_sessions: usize,
+    ) -> Result<ExportedBackup<W>, Error> {
+        let limits = ExportLimits {
+            most_sessions: most_sessions.min(FORMAT_LIMITS.most_sessions),
+            budget: FORMAT_LIMITS.budget,
+        };
+        self.export_with(making, out, limits, |data, header, out, budget| {
+            v2::write_within(data, header, out, budget).map(drop)
+        })
+        .await
+    }
+
     /// Writes as `export_backup` does, leaving out the oldest sessions past the format's session limit or its decompressed budget instead of refusing the library.
     async fn export_with<W: Write + Send + 'static>(
         &self,
@@ -195,11 +238,11 @@ impl Store {
             .await
     }
 
-    /// Writes a version 2 backup as `export_backup` does, sealed with a password that is wiped once the file is written.
+    /// Writes a version 2 backup as `export_backup` does, sealed with a password that is wiped once the last holder of it lets go.
     pub async fn export_sealed_backup<W: Write + Send + 'static>(
         &self,
         making: BackupMaking,
-        password: BackupPassword,
+        password: impl std::borrow::Borrow<BackupPassword> + Send + Sync + 'static,
         out: W,
     ) -> Result<ExportedBackup<W>, Error> {
         self.export_with(
@@ -207,10 +250,29 @@ impl Store {
             out,
             FORMAT_LIMITS,
             move |data, header, out, budget| {
-                v2::write_sealed(data, header, &password, out, budget).map(drop)
+                v2::write_sealed(data, header, password.borrow(), out, budget).map(drop)
             },
         )
         .await
+    }
+
+    /// Each library folder as a backup would name it, so a restored backup's folders can be told apart from those already linked.
+    pub async fn folder_hints(&self) -> Result<Vec<FolderHint>, Error> {
+        self.database().read(export::read_folders).await
+    }
+
+    /// When the newest reading session of the current profile ended, so a restore can say reading since a backup was made would be lost.
+    pub async fn newest_reading_at_ms(&self) -> Result<Option<i64>, Error> {
+        self.database()
+            .read(|connection| {
+                let profile = current_profile(connection)?;
+                Ok(connection.query_row(
+                    "SELECT max(ended_at_ms) FROM reading_session WHERE profile = ?1",
+                    [profile.as_bytes()],
+                    |row| row.get(0),
+                )?)
+            })
+            .await
     }
 
     pub async fn restore_backup(&self, backup: PortableBackup) -> Result<(), Error> {
@@ -218,10 +280,30 @@ impl Store {
             .await
     }
 
+    /// Restores as `restore_backup` does and calls `committed` the moment the transaction commits, before anything after it runs, so a caller can tell a replaced library from one left as it was whatever is reported afterwards.
+    pub async fn restore_backup_noting(
+        &self,
+        backup: PortableBackup,
+        committed: impl FnOnce() + Send + 'static,
+    ) -> Result<(), Error> {
+        self.restore_backup_noting_with(backup, SessionInsertion::Bulk, committed)
+            .await
+    }
+
     async fn restore_backup_with(
         &self,
         backup: PortableBackup,
         insertion: SessionInsertion,
+    ) -> Result<(), Error> {
+        self.restore_backup_noting_with(backup, insertion, || {})
+            .await
+    }
+
+    async fn restore_backup_noting_with(
+        &self,
+        backup: PortableBackup,
+        insertion: SessionInsertion,
+        committed: impl FnOnce() + Send + 'static,
     ) -> Result<(), Error> {
         let now = self.clock().now_unix_ms();
         let subscribers = self.subscribers.clone();
@@ -242,7 +324,10 @@ impl Store {
                     restore::write_preferences(transaction, &preferences)?;
                     Ok(Changed::Replaced)
                 },
-                move |changed| announce(&subscribers, changed),
+                move |changed| {
+                    committed();
+                    announce(&subscribers, changed);
+                },
             )
             .await?;
         Ok(())
@@ -288,10 +373,7 @@ impl BackupSnapshot {
         }
         let transaction = reader.unchecked_transaction()?;
         let contents = read_contents(&transaction, FORMAT_LIMITS)?;
-        let home_tree = match home_root(&transaction)?.map(|root| root.locator) {
-            Some(RootLocator::AndroidTree(tree)) => Some(tree.uri().as_str().to_owned()),
-            Some(RootLocator::Path(_) | RootLocator::AppleBookmark { .. }) | None => None,
-        };
+        let home_tree = home_tree_of(&transaction)?;
         drop(transaction);
         Ok(Self {
             contents,

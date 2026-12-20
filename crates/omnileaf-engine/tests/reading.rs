@@ -1438,3 +1438,426 @@ async fn a_sealed_backup_opens_only_with_its_password_and_names_each_refusal() {
     );
     shelf.library.restore_backup(opened).await.unwrap();
 }
+
+/// Every row of every table, sorted, but the stamps a restore writes anew and a full-text index's segments, whose layout follows the order rows were written, so two libraries holding the same data compare equal.
+fn library_tables(home: &Path) -> Vec<(String, Vec<Vec<rusqlite::types::Value>>)> {
+    const STAMPED: [&str; 2] = ["sync_local", "sync_register"];
+    const INDEX_SEGMENTS: [&str; 2] = ["_fts_data", "_fts_idx"];
+    let connection = rusqlite::Connection::open(home.join(DATABASE_FILE)).unwrap();
+    let names: Vec<String> = connection
+        .prepare("SELECT name FROM sqlite_schema WHERE type = 'table' ORDER BY name")
+        .unwrap()
+        .query_map([], |row| row.get(0))
+        .unwrap()
+        .collect::<Result<_, _>>()
+        .unwrap();
+    names
+        .into_iter()
+        .filter(|name| {
+            !STAMPED.contains(&name.as_str())
+                && !INDEX_SEGMENTS.iter().any(|segment| name.ends_with(segment))
+        })
+        .map(|name| {
+            let mut statement = connection
+                .prepare(&format!("SELECT * FROM \"{name}\""))
+                .unwrap();
+            let columns = statement.column_count();
+            let mut rows: Vec<Vec<rusqlite::types::Value>> = statement
+                .query_map([], |row| {
+                    (0..columns).map(|column| row.get(column)).collect()
+                })
+                .unwrap()
+                .collect::<Result<_, _>>()
+                .unwrap();
+            rows.sort_by_key(|row| format!("{row:?}"));
+            (name, rows)
+        })
+        .collect()
+}
+
+async fn read_and_label(shelf: &Shelf) {
+    let opened = shelf.restore(0).await;
+    shelf.show(&opened, 3).await;
+    shelf.close(&opened).await;
+    shelf
+        .library
+        .bookmark_pages(opened.id, vec![2], true)
+        .await
+        .unwrap();
+    shelf
+        .library
+        .label_series(
+            vec![shelf.series().await],
+            omnileaf_engine::LabelChanges {
+                categories_created: vec!["Later".into()],
+                tags_added: vec!["Kept".into()],
+                ..omnileaf_engine::LabelChanges::default()
+            },
+        )
+        .await
+        .unwrap();
+}
+
+#[tokio::test]
+async fn a_restore_keeps_a_safety_copy_that_undoes_it_table_by_table() {
+    use omnileaf_engine::LibraryBackup;
+
+    let shelf = Shelf::with_two_books("backup-safety-copy").await;
+    let earlier = shelf
+        .library
+        .export_backup(backup_making(), Vec::new())
+        .await
+        .unwrap()
+        .out;
+    read_and_label(&shelf).await;
+    shelf.library.put_away().await.unwrap();
+    let before_restore = library_tables(shelf.home.path());
+
+    let restored = shelf
+        .library
+        .restore_backup_keeping(
+            LibraryBackup::parse(&earlier).unwrap(),
+            backup_making(),
+            |copy| async move { Ok::<_, ()>(copy) },
+        )
+        .await
+        .unwrap();
+    assert!(shelf.library.categories().await.unwrap().is_empty());
+    assert_ne!(library_tables(shelf.home.path()), before_restore);
+
+    shelf
+        .library
+        .restore_backup(LibraryBackup::parse(&restored.kept).unwrap())
+        .await
+        .unwrap();
+    assert_eq!(library_tables(shelf.home.path()), before_restore);
+}
+
+#[tokio::test]
+async fn a_restore_that_fails_changes_nothing_and_hands_back_its_safety_copy() {
+    use omnileaf_engine::{LibraryBackup, RestoreRefused};
+
+    let shelf = Shelf::with_two_books("backup-safety-copy-failed").await;
+    let earlier = shelf
+        .library
+        .export_backup(backup_making(), Vec::new())
+        .await
+        .unwrap()
+        .out;
+    read_and_label(&shelf).await;
+    shelf.library.put_away().await.unwrap();
+    let before_restore = library_tables(shelf.home.path());
+    rusqlite::Connection::open(shelf.home.path().join(DATABASE_FILE))
+        .unwrap()
+        .execute_batch(
+            "CREATE TRIGGER refuse_restore BEFORE DELETE ON reading_session
+                BEGIN SELECT RAISE(ABORT, 'restore refused'); END",
+        )
+        .unwrap();
+
+    let refused = shelf
+        .library
+        .restore_backup_keeping(
+            LibraryBackup::parse(&earlier).unwrap(),
+            backup_making(),
+            |copy| async move { Ok::<_, ()>(copy) },
+        )
+        .await
+        .unwrap_err();
+
+    let RestoreRefused::Failed(_, kept) = refused else {
+        panic!("the restore should have failed after keeping its copy");
+    };
+    assert!(LibraryBackup::parse(&kept).is_ok());
+    assert_eq!(library_tables(shelf.home.path()), before_restore);
+}
+
+#[tokio::test]
+async fn a_safety_copy_that_is_not_kept_leaves_the_library_and_hands_back_the_backup() {
+    use omnileaf_engine::{LibraryBackup, RestoreRefused};
+
+    let shelf = Shelf::with_two_books("backup-safety-copy-not-kept").await;
+    let earlier = shelf
+        .library
+        .export_backup(backup_making(), Vec::new())
+        .await
+        .unwrap()
+        .out;
+    read_and_label(&shelf).await;
+    shelf.library.put_away().await.unwrap();
+    let before_restore = library_tables(shelf.home.path());
+
+    let refused = shelf
+        .library
+        .restore_backup_keeping(
+            LibraryBackup::parse(&earlier).unwrap(),
+            backup_making(),
+            |_copy| async { Err::<(), _>("the folder refused the copy") },
+        )
+        .await
+        .unwrap_err();
+
+    let RestoreRefused::NotKept(_, backup) = refused else {
+        panic!("the restore should have stopped at the safety copy");
+    };
+    assert_eq!(library_tables(shelf.home.path()), before_restore);
+    shelf.library.restore_backup(*backup).await.unwrap();
+    assert!(shelf.library.categories().await.unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn a_restore_keeping_a_safety_copy_is_refused_while_a_book_is_open() {
+    use omnileaf_engine::{LibraryBackup, RestoreRefused};
+
+    let shelf = Shelf::with_two_books("backup-safety-copy-book-open").await;
+    let earlier = shelf
+        .library
+        .export_backup(backup_making(), Vec::new())
+        .await
+        .unwrap()
+        .out;
+    let _reading = shelf.restore(0).await;
+    let mut asked_to_keep = false;
+
+    let refused = shelf
+        .library
+        .restore_backup_keeping(
+            LibraryBackup::parse(&earlier).unwrap(),
+            backup_making(),
+            |copy| {
+                asked_to_keep = true;
+                async move { Ok::<_, ()>(copy) }
+            },
+        )
+        .await
+        .unwrap_err();
+
+    assert!(matches!(refused, RestoreRefused::BookOpen(_)));
+    assert!(!asked_to_keep);
+}
+
+#[tokio::test]
+async fn a_restore_preview_tells_no_count_while_18_plus_series_are_left_out() {
+    use omnileaf_engine::{AdultTreatment, LibraryBackup};
+
+    let shelf = Shelf::with_two_books("backup-preview-counts").await;
+    read_and_label(&shelf).await;
+    let bytes = shelf
+        .library
+        .export_backup(backup_making(), Vec::new())
+        .await
+        .unwrap()
+        .out;
+    let backup = LibraryBackup::parse(&bytes).unwrap();
+    let told = shelf.library.restore_preview(&backup).await.unwrap();
+    assert_eq!(told.holds.map(|holds| holds.categories), Some(1));
+
+    shelf.library.set_screenshot_mode(true);
+    assert_eq!(
+        shelf.library.restore_preview(&backup).await.unwrap().holds,
+        None
+    );
+    shelf.library.set_screenshot_mode(false);
+    let mut adult = shelf.library.adult_content().await.unwrap();
+    adult.treatment = AdultTreatment::Hide;
+    shelf.library.set_adult_content(adult).await.unwrap();
+    assert_eq!(
+        shelf.library.restore_preview(&backup).await.unwrap().holds,
+        None
+    );
+
+    let hiding = shelf
+        .library
+        .export_backup(backup_making(), Vec::new())
+        .await
+        .unwrap()
+        .out;
+    adult.treatment = AdultTreatment::Show;
+    shelf.library.set_adult_content(adult).await.unwrap();
+    let preview = shelf
+        .library
+        .restore_preview(&LibraryBackup::parse(&hiding).unwrap())
+        .await
+        .unwrap();
+    assert_eq!(preview.holds, None);
+    assert_eq!(preview.device.as_deref(), Some("Sample Phone"));
+}
+
+#[tokio::test]
+async fn a_restore_preview_says_whether_this_device_read_since_the_backup_was_made() {
+    use omnileaf_engine::LibraryBackup;
+
+    let shelf = Shelf::with_two_books("backup-preview-read-since").await;
+    let made_long_ago = omnileaf_engine::BackupMaking {
+        made_at_ms: 1,
+        ..backup_making()
+    };
+    let made_later = omnileaf_engine::BackupMaking {
+        made_at_ms: 4_000_000_000_000,
+        ..backup_making()
+    };
+    let unread = shelf
+        .library
+        .export_backup(made_long_ago.clone(), Vec::new())
+        .await
+        .unwrap()
+        .out;
+    let backup = LibraryBackup::parse(&unread).unwrap();
+    assert!(
+        !shelf
+            .library
+            .restore_preview(&backup)
+            .await
+            .unwrap()
+            .read_since
+    );
+
+    read_and_label(&shelf).await;
+    shelf.library.put_away().await.unwrap();
+
+    assert!(
+        shelf
+            .library
+            .restore_preview(&backup)
+            .await
+            .unwrap()
+            .read_since
+    );
+    let after = shelf
+        .library
+        .export_backup(made_later, Vec::new())
+        .await
+        .unwrap()
+        .out;
+    let later = LibraryBackup::parse(&after).unwrap();
+    assert!(
+        !shelf
+            .library
+            .restore_preview(&later)
+            .await
+            .unwrap()
+            .read_since
+    );
+}
+
+#[tokio::test]
+async fn names_the_linked_folders_of_a_backup_this_library_does_not_have() {
+    use omnileaf_engine::{BackupFolder, BackupFolderKind};
+
+    let shelf = Shelf::with_two_books("backup-folders-to-link").await;
+    let folder = |kind, name: &str| BackupFolder {
+        kind,
+        name: name.into(),
+        place: String::new(),
+    };
+    let named = [
+        folder(BackupFolderKind::Linked, FOLDER),
+        folder(BackupFolderKind::Linked, "Sample Library 02"),
+        folder(BackupFolderKind::Home, "Omnileaf"),
+    ];
+
+    let to_link = shelf.library.folders_to_link(&named).await.unwrap();
+
+    assert_eq!(
+        to_link,
+        [folder(BackupFolderKind::Linked, "Sample Library 02")]
+    );
+}
+
+#[tokio::test]
+async fn a_copy_to_keep_reads_back_whole_with_its_password_or_without_one() {
+    use omnileaf_engine::{BackupPassword, LibraryBackup};
+
+    let shelf = Shelf::with_two_books("backup-checked-copy").await;
+    read_and_label(&shelf).await;
+    let password = || BackupPassword::new("sample password".to_owned()).unwrap();
+
+    let plain = shelf
+        .library
+        .export_checked_copy(backup_making(), None)
+        .await
+        .unwrap();
+    let sealed = shelf
+        .library
+        .export_checked_copy(backup_making(), Some(password()))
+        .await
+        .unwrap();
+
+    assert!(LibraryBackup::parse(&plain).is_ok());
+    assert!(LibraryBackup::parse(&sealed).is_err());
+    let opened = LibraryBackup::read_with_password(&sealed[..], &password()).unwrap();
+    assert_eq!(
+        opened.preview(),
+        LibraryBackup::parse(&plain).unwrap().preview()
+    );
+}
+
+#[tokio::test]
+async fn a_restore_says_whether_its_safety_copy_left_history_out() {
+    use omnileaf_engine::LibraryBackup;
+
+    let shelf = Shelf::with_two_books("backup-safety-copy-history").await;
+    let earlier = shelf
+        .library
+        .export_backup(backup_making(), Vec::new())
+        .await
+        .unwrap()
+        .out;
+    read_and_label(&shelf).await;
+
+    let restored = shelf
+        .library
+        .restore_backup_keeping(
+            LibraryBackup::parse(&earlier).unwrap(),
+            backup_making(),
+            |copy| async move { Ok::<_, ()>(copy) },
+        )
+        .await
+        .unwrap();
+
+    assert_eq!(restored.history_left_out, None);
+}
+
+#[tokio::test]
+#[ignore = "seeds two million sessions to cross the format's own limit, over a minute in debug; run with --ignored"]
+async fn a_restore_says_how_much_history_its_safety_copy_left_out() {
+    use omnileaf_engine::LibraryBackup;
+
+    const MOST_SESSIONS: u64 = 2_000_000;
+    const ADDED: u64 = 2_000_005;
+
+    let shelf = Shelf::with_two_books("backup-safety-copy-history-left-out").await;
+    let earlier = shelf
+        .library
+        .export_backup(backup_making(), Vec::new())
+        .await
+        .unwrap()
+        .out;
+    read_and_label(&shelf).await;
+    shelf.library.put_away().await.unwrap();
+    rusqlite::Connection::open(shelf.home.path().join(DATABASE_FILE))
+        .unwrap()
+        .execute(
+            "INSERT INTO reading_session
+                (book_id, started_at_ms, ended_at_ms, utc_offset_minutes, page, page_count, first_page, profile)
+            WITH RECURSIVE number(value) AS (SELECT 1 UNION ALL SELECT value + 1 FROM number WHERE value < ?1)
+            SELECT book_id, value, value, 0, page, page_count, first_page, profile
+            FROM reading_session, number WHERE id = 1",
+            [ADDED],
+        )
+        .unwrap();
+
+    let restored = shelf
+        .library
+        .restore_backup_keeping(
+            LibraryBackup::parse(&earlier).unwrap(),
+            backup_making(),
+            |copy| async move { Ok::<_, ()>(copy) },
+        )
+        .await
+        .unwrap();
+
+    let left_out = restored.history_left_out.unwrap();
+    assert_eq!(left_out.sessions, ADDED + 1 - MOST_SESSIONS);
+    assert!(left_out.kept_from_ms.is_some());
+}

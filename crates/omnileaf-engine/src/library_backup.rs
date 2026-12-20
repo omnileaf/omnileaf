@@ -18,6 +18,15 @@ pub use omnileaf_db::store::portable_backup::{
 
 pub struct LibraryBackup(pub(crate) PortableBackup);
 
+/// Shows nothing of what the backup holds, since it can name the person's series and people.
+impl std::fmt::Debug for LibraryBackup {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("LibraryBackup")
+            .finish_non_exhaustive()
+    }
+}
+
 /// What a restore preview shows of a backup; counts are always filled and the caller leaves them out where they must not show.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Type)]
 #[serde(rename_all = "camelCase")]
@@ -30,6 +39,53 @@ pub struct LibraryBackupPreview {
     pub categories: u32,
     pub tags: u32,
     pub newest_history_at_ms: Option<i64>,
+}
+
+/// What a restore preview tells of a backup on this device.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct RestorePreview {
+    /// Crosses as a plain number, which holds every such date exactly.
+    #[specta(type = Option<i32>)]
+    pub made_at_ms: Option<i64>,
+    pub utc_offset_minutes: Option<i16>,
+    pub device: Option<String>,
+    /// Left out while 18+ series are hidden here, in the backup or by Screenshot mode, since any count could tell that some are there.
+    pub holds: Option<BackupHolds>,
+    /// Crosses as a plain number, which holds every such date exactly.
+    #[specta(type = Option<i32>)]
+    pub newest_history_at_ms: Option<i64>,
+    /// This device has reading newer than the backup, which restoring it would lose.
+    pub read_since: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct BackupHolds {
+    pub books: u32,
+    pub bookmarks: u32,
+    pub categories: u32,
+    pub tags: u32,
+}
+
+/// A restore that wrote its safety copy first, the folders the restored backup names, and the oldest history the safety copy left out to stay within the format's limits, which Undo cannot bring back.
+#[derive(Debug)]
+pub struct Restored<K> {
+    pub kept: K,
+    pub folders: Vec<BackupFolder>,
+    pub history_left_out: Option<HistoryLeftOut>,
+}
+
+/// Why a restore that keeps a safety copy first changed nothing, giving back what it was handed so it can be tried again.
+#[derive(Debug)]
+pub enum RestoreRefused<K, E> {
+    BookOpen(Box<LibraryBackup>),
+    /// The library as it is could not be read into a backup.
+    NotExported(LibraryError, Box<LibraryBackup>),
+    /// The safety copy could not be kept, so nothing was restored.
+    NotKept(E, Box<LibraryBackup>),
+    /// The restore itself failed and rolled back, leaving the kept safety copy for the caller to take away again.
+    Failed(LibraryError, K),
 }
 
 /// Why a file was refused, told apart so each can be worded on its own.
@@ -51,6 +107,8 @@ pub enum BackupRefusal {
 pub enum BackupSaveFailure {
     /// The key derivation needs more memory than this device gives.
     NeedsMoreMemory,
+    /// The library holds more than a backup may.
+    TooLarge,
     PasswordEmpty,
     PasswordTooLong,
 }
@@ -103,6 +161,53 @@ impl LibraryBackup {
     pub fn folders(&self) -> &[BackupFolder] {
         self.0.folders()
     }
+
+    /// The preview with counts only when `tells_counts`, and whether reading this device finished at `newest_reading_at_ms` is newer than the backup.
+    #[must_use]
+    pub fn restore_preview(
+        &self,
+        tells_counts: bool,
+        newest_reading_at_ms: Option<i64>,
+    ) -> RestorePreview {
+        let preview = self.preview();
+        let made_or_newest = preview.made_at_ms.or(preview.newest_history_at_ms);
+        RestorePreview {
+            made_at_ms: preview.made_at_ms,
+            utc_offset_minutes: preview.utc_offset_minutes,
+            device: preview.device,
+            holds: (tells_counts && !self.0.hides_adult()).then_some(BackupHolds {
+                books: preview.books,
+                bookmarks: preview.bookmarks,
+                categories: preview.categories,
+                tags: preview.tags,
+            }),
+            newest_history_at_ms: preview.newest_history_at_ms,
+            read_since: newest_reading_at_ms
+                .is_some_and(|read| made_or_newest.is_none_or(|made| read > made)),
+        }
+    }
+}
+
+/// Reads a backup just written back whole, refusing it as unwritable when it would not restore, so no copy that fails its own reader is kept or handed on.
+pub(crate) fn checked_backup(
+    bytes: &[u8],
+    password: Option<&BackupPassword>,
+) -> Result<(), LibraryError> {
+    let read = match password {
+        Some(password) => PortableBackup::read_with_password(bytes, password),
+        None => PortableBackup::read(bytes),
+    };
+    read.map(drop).map_err(|error| unread(&error).into())
+}
+
+/// Why a backup just written did not read back: a key derivation the device has no memory for is told as such, anything else as unwritable.
+fn unread(error: &omnileaf_db::Error) -> omnileaf_db::Error {
+    match error {
+        omnileaf_db::Error::BackupNeedsMoreMemory => {
+            omnileaf_db::Error::PortableBackupNeedsMoreMemory
+        }
+        _ => omnileaf_db::Error::PortableBackupUnwritable,
+    }
 }
 
 static BACKUP_TURN: Mutex<()> = Mutex::const_new(());
@@ -130,9 +235,22 @@ pub fn try_take_backup_turn() -> Option<BackupTurn> {
     BACKUP_TURN.try_lock().ok().map(BackupTurn)
 }
 
+/// Waits on a thread outside any async runtime for any backup or restore holding the turn to finish, then takes it.
+#[must_use]
+pub fn take_backup_turn_blocking() -> BackupTurn {
+    BackupTurn(BACKUP_TURN.blocking_lock())
+}
+
 /// Waits for any backup or restore holding the turn to finish, then takes it.
 pub async fn take_backup_turn() -> BackupTurn {
     BackupTurn(BACKUP_TURN.lock().await)
+}
+
+/// The `content://` address of the home folder of the library in `database_folder` when it is a folder picked on Android, read without opening the library.
+pub fn read_home_tree(database_folder: &Path) -> Result<Option<String>, LibraryError> {
+    Ok(omnileaf_db::store::portable_backup::read_home_tree(
+        &database_folder.join(crate::library::DATABASE_FILE),
+    )?)
 }
 
 /// Reads what a backup of the library in `database_folder` holds without opening the library, so a job can run beside the app or while it is closed.
@@ -148,6 +266,9 @@ impl LibraryError {
         match self {
             Self::Database(omnileaf_db::Error::PortableBackupNeedsMoreMemory) => {
                 Some(BackupSaveFailure::NeedsMoreMemory)
+            }
+            Self::Database(omnileaf_db::Error::PortableBackupTooLarge) => {
+                Some(BackupSaveFailure::TooLarge)
             }
             Self::Database(omnileaf_db::Error::BackupPasswordEmpty) => {
                 Some(BackupSaveFailure::PasswordEmpty)
@@ -195,6 +316,94 @@ mod tests {
 
     fn of(error: Error) -> LibraryError {
         LibraryError::from(error)
+    }
+
+    #[test]
+    fn a_written_backup_that_does_not_read_back_whole_is_refused_as_unwritable() {
+        let unwritable = |bytes: &[u8]| {
+            matches!(
+                checked_backup(bytes, None),
+                Err(LibraryError::Database(Error::PortableBackupUnwritable))
+            )
+        };
+        let mut cut =
+            include_bytes!("../../omnileaf-db/tests/fixtures/library-backup-v2.omnileaf-backup")
+                .to_vec();
+        assert!(checked_backup(&cut, None).is_ok());
+        let corrupt = {
+            let mut corrupt = cut.clone();
+            if let Some(last) = corrupt.last_mut() {
+                *last ^= 1;
+            }
+            corrupt
+        };
+        cut.truncate(cut.len() / 2);
+
+        assert!(unwritable(&cut));
+        assert!(unwritable(&corrupt));
+        assert!(unwritable(b"not a backup"));
+    }
+
+    #[tokio::test]
+    async fn a_restore_tells_how_much_history_its_safety_copy_left_out() {
+        let folder = omnileaf_testkit::ScratchFolder::new("restore-history-left-out");
+        let library = crate::Library::open(folder.path().to_path_buf(), crate::SystemClock)
+            .await
+            .unwrap();
+        let making = BackupMaking {
+            app_version: "0.1.0".into(),
+            device: "Sample Phone".into(),
+            made_at_ms: 1,
+            utc_offset_minutes: 0,
+            tells_counts: true,
+        };
+        let earlier = library
+            .export_backup(making.clone(), Vec::new())
+            .await
+            .unwrap()
+            .out;
+        library
+            .restore_backup(
+                LibraryBackup::parse(include_bytes!(
+                    "../../omnileaf-db/tests/fixtures/library-backup-v2.omnileaf-backup"
+                ))
+                .unwrap(),
+            )
+            .await
+            .unwrap();
+
+        let restored = library
+            .restore_backup_keeping_sessions(
+                LibraryBackup::parse(&earlier).unwrap(),
+                making,
+                Some(2),
+                |copy| async move { Ok::<_, ()>(copy) },
+            )
+            .await
+            .unwrap();
+
+        assert_eq!(
+            restored.history_left_out,
+            Some(HistoryLeftOut {
+                sessions: 1,
+                kept_from_ms: Some(1_789_100_000_000),
+            })
+        );
+    }
+
+    #[test]
+    fn a_written_backup_short_of_memory_or_past_the_budget_says_so_when_saved() {
+        let saved = |error: Error| LibraryError::from(unread(&error)).backup_save_failure();
+
+        assert_eq!(
+            saved(Error::BackupNeedsMoreMemory),
+            Some(BackupSaveFailure::NeedsMoreMemory)
+        );
+        assert_eq!(saved(Error::BackupDamaged), None);
+        assert_eq!(
+            of(Error::PortableBackupTooLarge).backup_save_failure(),
+            Some(BackupSaveFailure::TooLarge)
+        );
     }
 
     #[test]

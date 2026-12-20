@@ -1,4 +1,5 @@
 const PREFIX: &str = "omnileaf-";
+const BEFORE_RESTORE: &str = "before-restore-";
 const EXTENSION: &str = ".omnileaf-backup";
 const PARTIAL: &str = ".partial";
 const MINUTE_MS: i64 = 60_000;
@@ -6,12 +7,22 @@ const MINUTES_PER_DAY: i64 = 24 * 60;
 const MOST_IN_ONE_MINUTE: u32 = 1_000;
 
 /// `omnileaf-2026-12-20-1402.omnileaf-backup`, in the device's local time when the backup was made.
-pub(crate) fn backup_name(made_at_ms: i64, utc_offset_minutes: i16) -> String {
+#[must_use]
+pub fn backup_name(made_at_ms: i64, utc_offset_minutes: i16) -> String {
+    named(made_at_ms, utc_offset_minutes, "")
+}
+
+/// `omnileaf-before-restore-2026-12-20-1402.omnileaf-backup`, the copy of a library written just before a restore replaced it.
+pub(crate) fn before_restore_name(made_at_ms: i64, utc_offset_minutes: i16) -> String {
+    named(made_at_ms, utc_offset_minutes, BEFORE_RESTORE)
+}
+
+fn named(made_at_ms: i64, utc_offset_minutes: i16, kind: &str) -> String {
     let minutes = made_at_ms.div_euclid(MINUTE_MS) + i64::from(utc_offset_minutes);
     let (year, month, day) = civil_from_days(minutes.div_euclid(MINUTES_PER_DAY));
     let of_day = minutes.rem_euclid(MINUTES_PER_DAY);
     format!(
-        "{PREFIX}{year:04}-{month:02}-{day:02}-{:02}{:02}{EXTENSION}",
+        "{PREFIX}{kind}{year:04}-{month:02}-{day:02}-{:02}{:02}{EXTENSION}",
         of_day / 60,
         of_day % 60
     )
@@ -75,6 +86,14 @@ mod tests {
         assert_eq!(
             backup_name(DECEMBER_20_2026_1402_UTC_MS, -900),
             "omnileaf-2026-12-19-2302.omnileaf-backup"
+        );
+    }
+
+    #[test]
+    fn names_a_copy_made_before_a_restore_apart_from_automatic_backups() {
+        assert_eq!(
+            before_restore_name(DECEMBER_20_2026_1402_UTC_MS, 0),
+            "omnileaf-before-restore-2026-12-20-1402.omnileaf-backup"
         );
     }
 

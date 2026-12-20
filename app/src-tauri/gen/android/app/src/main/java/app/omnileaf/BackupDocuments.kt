@@ -97,6 +97,12 @@ internal class BackupDocuments(
         }
     }
 
+    /** The Backups folder when the home folder holds one, else the home folder itself, for a picker to start in without making anything. */
+    fun backupsOrHome(tree: Uri): Uri {
+        val top = DocumentsContract.buildDocumentUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree))
+        return children(top)[BACKUPS_FOLDER]?.takeIf { it.isFolder }?.document ?: top
+    }
+
     /** A documents provider answers a listing of a folder it can't reach with no cursor at all. */
     fun children(folder: Uri): Map<String, Child> {
         val listing = DocumentsContract.buildChildDocumentsUriUsingTree(folder, DocumentsContract.getDocumentId(folder))

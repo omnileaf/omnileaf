@@ -266,6 +266,17 @@ macro_rules! app_commands {
             check_storage,
             automatic_backups,
             change_automatic_backups,
+            crate::library_backup::back_up_now,
+            crate::library_backup::save_backup_copy,
+            crate::library_backup::choose_backup,
+            crate::library_backup::choose_recent_backup,
+            crate::library_backup::open_sealed_backup,
+            crate::library_backup::discard_chosen_backup,
+            crate::library_backup::restore_backup,
+            crate::library_backup::undo_restore,
+            crate::library_backup::recent_backups,
+            crate::library_backup::folders_to_link,
+            crate::library_backup::put_off_linking_folders,
             clear_cached_pages,
             clear_covers,
             show_tray_menu,
@@ -2416,19 +2427,21 @@ async fn crash_and_quit() -> Result<(), IpcError> {
 #[tauri::command]
 #[specta::specta]
 async fn automatic_backups(
+    library: State<'_, Library>,
     places: State<'_, StoragePlaces>,
 ) -> Result<omnileaf_backup_job::BackupStatus, IpcError> {
-    crate::automatic_backups::status(places.database_folder.clone()).await
+    crate::automatic_backups::status(&library, places.database_folder.clone()).await
 }
 
 #[tauri::command]
 #[specta::specta]
 async fn change_automatic_backups(
     app: AppHandle,
+    library: State<'_, Library>,
     places: State<'_, StoragePlaces>,
     settings: omnileaf_backup_job::AutomaticBackups,
 ) -> Result<omnileaf_backup_job::BackupStatus, IpcError> {
-    crate::automatic_backups::change(&app, places.database_folder.clone(), settings).await
+    crate::automatic_backups::change(&app, &library, places.database_folder.clone(), settings).await
 }
 
 #[tauri::command]

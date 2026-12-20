@@ -145,14 +145,15 @@ pub use home_folder_setting::{
 };
 pub use lane::LaneStopped;
 pub use library::{
-    AndroidImport, Library, LibraryError, LibraryFolders, OpenTree, SeriesShown, ShownInTree,
-    ShownOnDisk,
+    AndroidImport, Library, LibraryError, LibraryFolders, NameLimit, OpenTree, SeriesShown,
+    ShownInTree, ShownOnDisk,
 };
 pub use library_backup::{
-    BackupFolder, BackupFolderKind, BackupHeader, BackupMaking, BackupPassword, BackupRefusal,
-    BackupSaveFailure, BackupSnapshot, BackupTurn, ExportedBackup, HistoryLeftOut, LibraryBackup,
-    LibraryBackupPreview, read_backup_snapshot, restores_begun, take_backup_turn,
-    try_take_backup_turn,
+    BackupFolder, BackupFolderKind, BackupHeader, BackupHolds, BackupMaking, BackupPassword,
+    BackupRefusal, BackupSaveFailure, BackupSnapshot, BackupTurn, ExportedBackup, HistoryLeftOut,
+    LibraryBackup, LibraryBackupPreview, RestorePreview, RestoreRefused, Restored,
+    read_backup_snapshot, read_home_tree, restores_begun, take_backup_turn,
+    take_backup_turn_blocking, try_take_backup_turn,
 };
 pub use library_book::{
     BookCursor, BookFileState, BookId, BookReading, BooksShown, ClearedBookmarks, ReadMark,

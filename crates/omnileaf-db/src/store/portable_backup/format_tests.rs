@@ -1486,3 +1486,70 @@ async fn restores_a_file_with_every_number_at_its_largest_and_keeps_working() {
 const MAGIC_LENGTH: usize = 16;
 
 type Records = Vec<(u8, Vec<u8>)>;
+
+#[tokio::test]
+async fn a_restore_notes_its_commit_before_anything_after_it_can_fail() {
+    use std::sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    };
+
+    let folder = ScratchLibrary::new("portable-v2-noted-commit");
+    let store = store_on(&folder);
+    seed_catalogue(&store, 20).await.unwrap();
+    let library = invented_library(20);
+    let committed = Arc::new(AtomicBool::new(false));
+    let noted = Arc::clone(&committed);
+
+    let restored = store
+        .restore_backup_noting(
+            PortableBackup::parse(&written(&library, true)).unwrap(),
+            move || {
+                noted.store(true, Ordering::SeqCst);
+                panic!("a subscriber panics once the restore has committed");
+            },
+        )
+        .await;
+
+    assert!(restored.is_err());
+    assert!(committed.load(Ordering::SeqCst));
+    let categories: i64 = Connection::open(&folder.config.path)
+        .unwrap()
+        .query_row("SELECT count(*) FROM category", [], |row| row.get(0))
+        .unwrap();
+    assert_eq!(
+        usize::try_from(categories).unwrap(),
+        library.categories.len()
+    );
+}
+
+#[tokio::test]
+async fn a_restore_that_rolls_back_notes_no_commit() {
+    use std::sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    };
+
+    let folder = ScratchLibrary::new("portable-v2-no-commit");
+    let store = store_on(&folder);
+    seed_catalogue(&store, 20).await.unwrap();
+    Connection::open(&folder.config.path)
+        .unwrap()
+        .execute_batch(
+            "CREATE TRIGGER refuse_restore BEFORE INSERT ON reading_session
+                BEGIN SELECT RAISE(ABORT, 'restore refused'); END",
+        )
+        .unwrap();
+    let committed = Arc::new(AtomicBool::new(false));
+    let noted = Arc::clone(&committed);
+
+    let restored = store
+        .restore_backup_noting(
+            PortableBackup::parse(&written(&invented_library(20), true)).unwrap(),
+            move || noted.store(true, Ordering::SeqCst),
+        )
+        .await;
+
+    assert!(restored.is_err());
+    assert!(!committed.load(Ordering::SeqCst));
+}

@@ -17,4 +17,12 @@ internal object NativeBackup {
 
     @JvmStatic
     external fun periodMs(dataFolder: String): Long
+
+    /** Answers one request about the backup folders, as JSON in and out, the request sent with who asks and when. */
+    @JvmStatic
+    external fun answer(
+        dataFolder: String,
+        homes: BackupHomes,
+        asked: String,
+    ): String?
 }
