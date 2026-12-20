@@ -405,6 +405,105 @@ test("settles a tap back on the curve when the page past it was let go while rea
   expect(onward.easings).toEqual([expect.stringMatching(SPRING)]);
 });
 
+function cellOf(number: number): HTMLElement {
+  const cell = document.querySelector(`img[alt="Page ${String(number)}"]`)
+    ?.parentElement?.parentElement;
+  if (cell === null || cell === undefined) {
+    throw new Error(`page ${String(number)} has no cell`);
+  }
+  return cell;
+}
+
+function isDrawnOffScreen(number: number): boolean {
+  const cell = cellOf(number);
+  const box = cell.getBoundingClientRect();
+  const style = getComputedStyle(cell);
+  return (
+    style.visibility === "visible" &&
+    style.willChange === "transform" &&
+    (box.left >= innerWidth || box.right <= 0)
+  );
+}
+
+function isDecoded(number: number): boolean {
+  const image = document.querySelector(`img[alt="Page ${String(number)}"]`);
+  return (
+    image instanceof HTMLImageElement &&
+    image.complete &&
+    image.naturalWidth > 0 &&
+    getComputedStyle(image).visibility === "visible"
+  );
+}
+
+test("draws the next and the previous page off screen before a turn on an Android phone", async () => {
+  await showBook(1);
+  await settledOrFailed(1);
+  await settledOrFailed(3);
+
+  await expect
+    .poll(() => [isDrawnOffScreen(1), isDrawnOffScreen(3)])
+    .toEqual([true, true]);
+  expect([isDecoded(1), isDecoded(3)]).toEqual([true, true]);
+  expect(
+    [1, 3].map((number) =>
+      document
+        .querySelector(`img[alt="Page ${String(number)}"]`)
+        ?.hasAttribute("data-decoded"),
+    ),
+  ).toEqual([true, true]);
+});
+
+test("shows the next page drawn off screen at once on a turn, without decoding it again", async () => {
+  const shown = await showBook(1);
+  await expect.poll(() => isDrawnOffScreen(3)).toBe(true);
+  const decodes = vi.spyOn(HTMLImageElement.prototype, "decode");
+  const next = document.querySelector('img[alt="Page 3"]');
+
+  await shown.rerender({ shown: 2, stripAt: 2 });
+  flushSync();
+
+  expect(getComputedStyle(cellOf(3)).visibility).toBe("visible");
+  expect(next?.hasAttribute("data-decoded")).toBe(true);
+  expect(decodes.mock.contexts).not.toContain(next);
+});
+
+test("keeps pages read ahead beyond the next one hidden on an Android phone", async () => {
+  const shown = await showBook(0, LONG_BOOK);
+  await shown.rerender({ spreads: LONG_BOOK.map((_, index) => [index]) });
+  await settledOrFailed(4);
+
+  expect(getComputedStyle(cellOf(3)).visibility).toBe("hidden");
+  expect(getComputedStyle(cellOf(4)).visibility).toBe("hidden");
+});
+
+test("keeps the next page hidden while its image has not decoded", async () => {
+  await showBook(0, [PAGE, UNREADABLE_PAGE, PAGE]);
+  await expect
+    .poll(() => {
+      const image = document.querySelector('img[alt="Page 2"]');
+      return (
+        image instanceof HTMLImageElement &&
+        image.complete &&
+        image.src.endsWith("retry=1")
+      );
+    })
+    .toBe(true);
+
+  expect(getComputedStyle(cellOf(2)).visibility).toBe("hidden");
+});
+
+for (const [name, platform, size] of [
+  ["an iPhone", "ios", PHONE],
+  ["an Android tablet", "android", TABLET],
+] as const) {
+  test(`keeps the next page hidden until it slides in on ${name}`, async () => {
+    await showBook(0, BOOK, [], { platform, size, fit: "screen" });
+    await settledOrFailed(2);
+
+    expect(getComputedStyle(cellOf(2)).visibility).toBe("hidden");
+  });
+}
+
 test("turns onto a page that fits the screen without scrolling to its top", async () => {
   const shown = await showBook(0);
   await settledOrFailed(2);
