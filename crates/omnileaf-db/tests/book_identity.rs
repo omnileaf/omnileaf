@@ -824,3 +824,31 @@ async fn invariant_no_existing_book_id_is_rewritten() {
         }
     }
 }
+
+#[tokio::test]
+async fn invariant_version_one_stays_with_its_content_after_a_provisional_newcomer() {
+    let library = Library::open("identity-invariant-provisional-newcomer").await;
+    let disk = holding_two_contents();
+    library
+        .scan(&[library.holder(), library.newcomer()], &disk)
+        .await;
+    library.seed_state(v1()).await;
+    library.remove_file(HOLDER).await;
+    let third_unreachable = Disk::holding(&[
+        (HOLDER, Ok(pages(HOLDER_PAGES))),
+        (THIRD, Err(DigestFailure::Unreachable)),
+    ]);
+    let provisional = library.scan(&[library.third()], &third_unreachable).await;
+
+    let returned = library.scan(&[library.holder()], &third_unreachable).await;
+    let settled = library.scan(&[library.third()], &disk).await;
+
+    assert_eq!(provisional, [v1()]);
+    assert_eq!(returned, [v1()]);
+    assert_eq!(settled, [split(THIRD_PAGES)]);
+    assert_eq!(
+        library.book_digest(v1()).await,
+        Some(pages(HOLDER_PAGES).as_bytes().to_vec())
+    );
+    assert_eq!(library.state_of(v1()).await[0].len(), 1);
+}

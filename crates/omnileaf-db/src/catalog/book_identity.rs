@@ -139,6 +139,7 @@ impl BookIdentities {
     }
 
     /// Whether the file left another book of its own fingerprint, so that book's reading state stays where it is.
+    /// Progress recorded under version 1 while a different content was provisionally merged there stays with version 1, and the split that content settles into starts empty.
     #[must_use]
     pub fn left_its_group_book(&self, file: &BookFile) -> bool {
         self.identity(file.root, &file.location)
@@ -219,10 +220,7 @@ struct Group {
 
 impl Group {
     fn is_verified(&self) -> bool {
-        self.verified.is_some()
-            || self.kept_digest.is_some()
-            || self.has_members
-            || !self.members.is_empty()
+        self.known_content().is_some() || self.has_members || !self.members.is_empty()
     }
 
     fn known_content(&self) -> Option<ContentDigest> {
@@ -275,8 +273,7 @@ enum Unknown {
     Now(DigestFailure),
 }
 
-/// Works out which book each newly read file belongs to, digesting files only when its version-1 book is held by another file or its group already holds a split book.
-/// It keeps four rules: one content never has two book IDs at once; version 1 of a fingerprint belongs to one content while any state recorded under it remains; no existing book's ID is rewritten; and a scan that meets no held ID hashes nothing and runs no extra statement.
+/// Works out which book each newly read file belongs to, hashing only files whose fingerprint another book already holds.
 ///
 /// # Errors
 ///
@@ -342,7 +339,6 @@ pub fn identify_books(
 }
 
 /// Lists the files filed provisionally under a book another file holds, to read and identify again; a file whose digest, or whose holder's digest, was remembered as damaged or unsupported is not listed and stays as it is until either file changes.
-/// Progress recorded under version 1 while a different content was merged there stays with version 1, and the split that content moves to starts empty.
 ///
 /// # Errors
 ///
@@ -578,7 +574,7 @@ impl Evidence {
             }
             return place(fingerprint, content, group, file, provisional, identities);
         };
-        if is_reading && group.verified.is_none() {
+        if is_reading && group.known_content().is_none() {
             let Ok(content) = tried_digest(file.root, &file.location, own_tried, digest) else {
                 return v1;
             };
@@ -590,7 +586,7 @@ impl Evidence {
                 .insert(v1, (file.root, file.location.clone(), content));
             return v1;
         }
-        if group.verified.is_none() && group.is_held {
+        if group.known_content().is_none() && group.is_held {
             if other.tried == Some(Tried::Refused) {
                 return provisional;
             }
