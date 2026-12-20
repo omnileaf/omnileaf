@@ -4,7 +4,10 @@ use std::{
 };
 
 use omnileaf_db::{
-    catalog::{BookFile, BookFileId, BookReading, BookToRead, FileToIdentify, RootId, RootLocator},
+    catalog::{
+        BookFile, BookFileId, BookReading, BookToRead, FileToIdentify, RootId, RootLocator,
+        files_of_books, root_folder,
+    },
     store::ReadingState,
 };
 use omnileaf_formats::{FormatError, Limits, Storage, open_book_in};
@@ -111,7 +114,7 @@ impl Library {
             .await?;
         if let Some(found) = self.stored_book_to_read(book).await?
             && let Some(copy) = self.book_file(&found)
-            && spawn_blocking(move || copy.holds(book))
+            && spawn_blocking(move || copy.has_fingerprint(fingerprint))
                 .await
                 .map_err(LibraryError::from)?
         {
@@ -146,24 +149,32 @@ impl Library {
         })
     }
 
-    /// Resolves the book a file from outside the library opens the way a scan would, so a different book sharing a library book's fingerprint keeps its own ID and reading.
+    /// Resolves the book a file from outside the library opens the way a scan would, digesting only the opened file and only once its fingerprint's books were told apart, so a different book keeps its own ID and reading.
     async fn opened_book(
         &self,
         storage: Arc<dyn Storage>,
         path: &Path,
         fingerprint: omnileaf_sync_proto::Fingerprint,
     ) -> Result<StoredBookId, LibraryError> {
+        let v1 = StoredBookId::local(&fingerprint);
+        let held = self
+            .store
+            .database()
+            .read(move |connection| files_of_books(connection, &[v1]))
+            .await?;
+        if held
+            .iter()
+            .any(|file| root_folder(&file.root).join(&file.location) == path)
+        {
+            return Ok(v1);
+        }
         let file = BookFile {
             root: RootId::OUTSIDE_THE_LIBRARY,
             location: path.to_path_buf(),
             size_bytes: 0,
             modified_at_ms: 0,
         };
-        let places = DigestPlaces::new(self.root_opener()).with(
-            RootId::OUTSIDE_THE_LIBRARY,
-            storage,
-            PathBuf::new(),
-        );
+        let places = DigestPlaces::only(RootId::OUTSIDE_THE_LIBRARY, storage, PathBuf::new());
         let identities = content_digests::identify(
             self.store.database(),
             &places,

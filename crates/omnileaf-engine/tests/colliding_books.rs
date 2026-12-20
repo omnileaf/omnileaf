@@ -8,9 +8,13 @@ mod support;
 mod tree_of_folder;
 
 use std::{
-    fs,
+    fs::{self, File},
+    io,
     path::{Path, PathBuf},
-    sync::Arc,
+    sync::{
+        Arc,
+        atomic::{AtomicUsize, Ordering},
+    },
 };
 
 use omnileaf_engine::{
@@ -18,7 +22,8 @@ use omnileaf_engine::{
     RemovalTarget, Resource, ResourceRouter, RootLocator, SeriesBookListing, SmartFilter,
     UtcOffset,
 };
-use omnileaf_testkit::{Compression, colliding_books, colliding_covers};
+use omnileaf_formats::{Details, Entry, LocalStorage, Storage};
+use omnileaf_testkit::{Compression, GENERATED_LIBRARY_NAME, colliding_books, colliding_covers};
 use support::{FixedClock, ScratchFolder};
 use tree_of_folder::{Opening, TreeOfFolder};
 
@@ -30,6 +35,30 @@ const READ_TO_SHOWN: u32 = 2;
 const BOOKMARKED: u32 = 1;
 const TRUE_COPIES: usize = 40;
 const LOCAL_HEADER: [u8; 4] = *b"PK\x03\x04";
+
+#[derive(Debug, Default)]
+struct CountedOpens(AtomicUsize);
+
+impl CountedOpens {
+    fn take(&self) -> usize {
+        self.0.swap(0, Ordering::SeqCst)
+    }
+}
+
+impl Storage for CountedOpens {
+    fn entries(&self, folder: &Path) -> io::Result<Vec<Entry>> {
+        LocalStorage.entries(folder)
+    }
+
+    fn details(&self, path: &Path) -> io::Result<Details> {
+        LocalStorage.details(path)
+    }
+
+    fn open(&self, file: &Path) -> io::Result<File> {
+        self.0.fetch_add(1, Ordering::SeqCst);
+        LocalStorage.open(file)
+    }
+}
 
 enum Place {
     Disk(ScratchFolder),
@@ -449,9 +478,10 @@ async fn opens_a_copy_of_a_split_book_from_outside_the_library_as_that_book() {
 }
 
 #[tokio::test]
-async fn opens_a_different_book_from_outside_apart_from_the_one_sharing_its_fingerprint() {
+async fn opens_a_different_book_from_outside_apart_from_a_checked_one_sharing_its_fingerprint() {
     let shelf = Shelf::on_disk("colliding-opened-other").await;
     shelf.write(FIRST, 0);
+    shelf.write(SECOND, 0);
     shelf.add().await;
     let holder = shelf.book_in(FIRST).await;
     let outside = ScratchFolder::new("colliding-opened-other-outside");
@@ -493,4 +523,74 @@ async fn keeps_showing_a_different_book_after_the_holder_is_removed_from_the_lib
         shelf.first_page(newcomer).await,
         colliding_covers().unwrap()[1]
     );
+}
+
+async fn opened_from_outside(
+    name: &str,
+    library: &[(&'static str, usize)],
+    opened_content: usize,
+) -> (Shelf, Arc<TreeOfFolder>, BookId, usize, usize) {
+    let shelf = Shelf::in_a_tree(name, library).await;
+    let Place::Tree(tree) = &shelf.place else {
+        unreachable!("the shelf is a tree")
+    };
+    let tree = Arc::clone(tree);
+    shelf.add().await;
+    tree.take_opened();
+    let outside = ScratchFolder::new(&format!("{name}-outside"));
+    let copy = write_book(outside.path(), "Loose Comics", opened_content);
+    let opens = Arc::new(CountedOpens::default());
+
+    let to_read = shelf
+        .library
+        .open_file_in(Arc::clone(&opens) as Arc<dyn Storage>, copy)
+        .await
+        .unwrap();
+
+    let library_opens = tree.take_opened().len();
+    (shelf, tree, to_read.book, opens.take(), library_opens)
+}
+
+#[tokio::test]
+async fn opens_a_copy_of_an_unchecked_book_without_digesting_either_file() {
+    let (shelf, _tree, book, opened_reads, library_reads) =
+        opened_from_outside("colliding-opened-unchecked", &[(FIRST, 0)], 0).await;
+
+    assert_eq!(book, shelf.book_in(FIRST).await);
+    assert_eq!((opened_reads, library_reads), (1, 1));
+}
+
+#[tokio::test]
+async fn opens_a_file_in_a_checked_group_digesting_only_that_file_once() {
+    let (shelf, _tree, book, opened_reads, library_reads) =
+        opened_from_outside("colliding-opened-checked", &[(FIRST, 0), (SECOND, 1)], 1).await;
+
+    assert_eq!(book, shelf.book_in(SECOND).await);
+    assert_eq!((opened_reads, library_reads), (2, 1));
+}
+
+#[tokio::test]
+async fn opens_the_holder_s_own_file_without_digesting_it() {
+    let shelf = Shelf::in_a_tree("colliding-opened-holder", &[(FIRST, 0), (SECOND, 1)]).await;
+    let Place::Tree(tree) = &shelf.place else {
+        unreachable!("the shelf is a tree")
+    };
+    let tree = Arc::clone(tree);
+    shelf.add().await;
+    tree.take_opened();
+    let holder_file = Path::new(GENERATED_LIBRARY_NAME)
+        .join(FIRST)
+        .join("v01.cbz");
+
+    let to_read = shelf
+        .library
+        .open_file_in(Arc::clone(&tree) as Arc<dyn Storage>, holder_file)
+        .await
+        .unwrap();
+
+    assert_eq!(
+        (to_read.book, to_read.is_in_library),
+        (shelf.book_in(FIRST).await, true)
+    );
+    assert_eq!(tree.take_opened().len(), 2);
 }

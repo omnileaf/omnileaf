@@ -1,7 +1,7 @@
 use std::{io, path::PathBuf, sync::Arc};
 
 use omnileaf_formats::{Book, FormatError, Limits, Storage, open_book_in};
-use omnileaf_sync_proto::BookId;
+use omnileaf_sync_proto::{BookId, Fingerprint};
 
 pub(crate) struct FileInStorage {
     pub(crate) storage: Arc<dyn Storage>,
@@ -16,6 +16,12 @@ pub(crate) enum CoverAccess {
 impl FileInStorage {
     pub(crate) fn holds(&self, book: BookId) -> bool {
         self.open(Some(book)).is_ok()
+    }
+
+    pub(crate) fn has_fingerprint(&self, fingerprint: Fingerprint) -> bool {
+        open_book_in(Arc::clone(&self.storage), &self.path, &Limits::default())
+            .and_then(|mut book| book.fingerprint())
+            .is_ok_and(|found| found == fingerprint)
     }
 
     pub(crate) fn open(&self, expected: Option<BookId>) -> Result<Book, FormatError> {

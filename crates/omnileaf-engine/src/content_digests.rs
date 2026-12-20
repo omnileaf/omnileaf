@@ -22,7 +22,7 @@ type Digests = BTreeMap<(RootId, PathBuf), Result<ContentDigest, DigestFailure>>
 #[derive(Clone)]
 pub(crate) struct DigestPlaces {
     open: BTreeMap<RootId, (Arc<dyn Storage>, PathBuf)>,
-    open_root: OpenRoot,
+    open_root: Option<OpenRoot>,
     gone: Arc<BTreeSet<(RootId, PathBuf)>>,
 }
 
@@ -30,9 +30,22 @@ impl DigestPlaces {
     pub(crate) fn new(open_root: OpenRoot) -> Self {
         Self {
             open: BTreeMap::new(),
-            open_root,
+            open_root: Some(open_root),
             gone: Arc::default(),
         }
+    }
+
+    /// Digests only the files of this one folder, answering for every other file that it was not asked for.
+    pub(crate) fn only(root: RootId, storage: Arc<dyn Storage>, folder: PathBuf) -> Self {
+        Self {
+            open: BTreeMap::from([(root, (storage, folder))]),
+            open_root: None,
+            gone: Arc::default(),
+        }
+    }
+
+    fn may_digest(&self, root: RootId) -> bool {
+        self.open_root.is_some() || self.open.contains_key(&root)
     }
 
     /// A file the scan found gone still holds its book until the scan ends, so a file moved there is filed as before without digesting either.
@@ -66,7 +79,11 @@ impl DigestPlaces {
             let stored = database
                 .read(move |connection| library_root(connection, root))
                 .await?;
-            match (self.open_root)(&stored.locator) {
+            match self
+                .open_root
+                .as_ref()
+                .and_then(|open_root| open_root(&stored.locator))
+            {
                 Some(place) => {
                     places.insert(root, place);
                 }
@@ -107,12 +124,13 @@ pub(crate) async fn identify(
     loop {
         let (asking, answers) = (Arc::clone(&files), Arc::clone(&known));
         let gone = Arc::clone(&places.gone);
+        let reachable = places.clone();
         let (identities, asked) = database
             .read(move |connection| {
                 let mut asked = BTreeSet::new();
                 let identities = identify_books(connection, &asking, |root, location: &Path| {
                     let key = (root, location.to_path_buf());
-                    if gone.contains(&key) {
+                    if gone.contains(&key) || !reachable.may_digest(root) {
                         return Err(DigestFailure::NotAsked);
                     }
                     answers.get(&key).copied().unwrap_or_else(|| {
