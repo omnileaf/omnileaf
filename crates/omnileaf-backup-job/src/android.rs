@@ -8,12 +8,12 @@ use std::{
 use jni::{
     JNIEnv,
     objects::{JClass, JObject, JObjectArray, JString, JValue, JValueGen, JValueOwned},
-    sys::{jint, jlong},
+    sys::{jint, jlong, jstring},
 };
 
 use crate::{
-    AutomaticBackups, BackupFolder, BackupRun, EngineTurn, FOLDER_STEPS, FailureKind, HomeFolders,
-    Making, back_up_if_due, record_crash,
+    AutomaticBackups, BackupFolder, BackupRun, EngineTurn, FOLDER_STEPS, FailureKind, FolderReply,
+    FolderRequest, HomeFolders, Making, answer, back_up_if_due, record_crash,
 };
 
 const NAMES: &str = "(Ljava/lang/String;)[Ljava/lang/String;";
@@ -64,6 +64,59 @@ pub extern "system" fn Java_app_omnileaf_NativeBackup_backUpIfDue<'local>(
         BackupRun::Failed(FailureKind::Crashed)
     });
     run.code()
+}
+
+/// Answers one request the app makes of the backup folders, as JSON in and out, with a crash answered as such rather than ending the process.
+#[expect(
+    unsafe_code,
+    reason = "the app calls into Rust through a JNI symbol, which only an unmangled function provides"
+)]
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_app_omnileaf_NativeBackup_answer<'local>(
+    env: JNIEnv<'local>,
+    _class: JClass<'local>,
+    data_folder: JString<'local>,
+    homes: JObject<'local>,
+    made_at_ms: jlong,
+    utc_offset_minutes: jint,
+    device: JString<'local>,
+    request: JString<'local>,
+) -> jstring {
+    let env = RefCell::new(env);
+    let reply = panic::catch_unwind(AssertUnwindSafe(|| {
+        let (Some(data_folder), Some(device), Some(request)) = (
+            text(&env, &data_folder).map(PathBuf::from),
+            text(&env, &device),
+            text(&env, &request),
+        ) else {
+            return FolderReply::Crashed;
+        };
+        let Ok(request) = serde_json::from_str::<FolderRequest>(&request) else {
+            return FolderReply::Crashed;
+        };
+        let making = Making {
+            app_version: env!("CARGO_PKG_VERSION").to_owned(),
+            device,
+            now_ms: made_at_ms,
+            utc_offset_minutes: i16::try_from(utc_offset_minutes).unwrap_or_default(),
+        };
+        let homes = JniHomes {
+            env: &env,
+            homes: &homes,
+        };
+        answer(
+            &data_folder,
+            &homes,
+            &making,
+            (&FOLDER_STEPS, &EngineTurn),
+            request,
+        )
+    }))
+    .unwrap_or(FolderReply::Crashed);
+    let reply = serde_json::to_string(&reply).unwrap_or_default();
+    let mut env = env.borrow_mut();
+    let made = env.new_string(reply);
+    cleared(&mut env, made).map_or(std::ptr::null_mut(), JString::into_raw)
 }
 
 /// The job's period in milliseconds, or 0 while automatic backups are off.

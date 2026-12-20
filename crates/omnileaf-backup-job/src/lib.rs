@@ -3,19 +3,27 @@
 pub mod android;
 mod folder;
 mod names;
+mod recent;
 mod record;
+mod request;
+mod restored_folders;
 mod run;
 mod saved_file;
 mod settings;
 mod status;
 
 pub use folder::{BackupFolder, FOLDER_STEPS, HomeFolders, PRIVATE_FOLDER, PathFolder};
+pub use names::backup_name;
+pub use recent::{RecentBackup, RecentId, RecentKind, recent, recorded};
 pub use record::{
     BackupPlace, BackupRecord, FailureKind, FolderProblem, FolderProblemKind, HistoryLeftOut,
     KeptBackup, LastFailure, LastSuccess,
 };
+pub use request::{BackUpNow, FolderReply, FolderRequest, answer};
+pub use restored_folders::{FolderToLink, RestoredFolders};
 pub use run::{
-    BackupRun, EngineTurn, Making, SharedTurn, back_up_if_due, home_folder_chosen, record_crash,
+    BackupRun, EngineTurn, Making, SharedTurn, back_up_if_due, back_up_now, drop_before_restore,
+    home_folder_chosen, keep_before_restore, record_crash,
 };
 pub use settings::{AutomaticBackups, Every, Keep};
 pub use status::{BackupStatus, HomeFolderProblem, LastBackup};

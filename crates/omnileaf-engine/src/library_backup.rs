@@ -210,6 +210,12 @@ pub fn try_take_backup_turn() -> Option<BackupTurn> {
     BACKUP_TURN.try_lock().ok().map(BackupTurn)
 }
 
+/// Waits on a thread outside any async runtime for any backup or restore holding the turn to finish, then takes it.
+#[must_use]
+pub fn take_backup_turn_blocking() -> BackupTurn {
+    BackupTurn(BACKUP_TURN.blocking_lock())
+}
+
 /// Waits for any backup or restore holding the turn to finish, then takes it.
 pub async fn take_backup_turn() -> BackupTurn {
     BackupTurn(BACKUP_TURN.lock().await)

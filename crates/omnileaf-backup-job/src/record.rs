@@ -24,6 +24,8 @@ pub struct BackupRecord {
     pub written: Vec<KeptBackup>,
     /// Files this device began writing and neither named nor deleted, which a later run deletes.
     pub unfinished: Vec<KeptBackup>,
+    /// The copies of the library written just before a restore replaced it, which pruning never deletes.
+    pub before_restore: Vec<KeptBackup>,
 }
 
 /// A file automatic backups wrote, by the folder it is in and its name.
@@ -36,6 +38,9 @@ pub struct KeptBackup {
     pub folder: Option<String>,
     pub file: String,
     pub at_ms: i64,
+    /// The device's model when it wrote the file, absent for files recorded before it was kept.
+    #[serde(default)]
+    pub device: Option<String>,
 }
 
 impl KeptBackup {

@@ -11,7 +11,7 @@ use crate::{
     AutomaticBackups, BackupPlace, BackupRecord, FailureKind, FolderProblem, FolderProblemKind,
     HistoryLeftOut, KeptBackup, LastFailure, LastSuccess,
     folder::{BackupFolder, FOLDER_STEPS, HomeFolders, PRIVATE_FOLDER, PathFolder},
-    names::{backup_name, free_name, partial_name},
+    names::{backup_name, before_restore_name, free_name, partial_name},
     record::CrashNote,
 };
 
@@ -30,6 +30,9 @@ pub trait SharedTurn {
 
     fn try_take(&self) -> Option<Self::Held>;
 
+    /// Waits for whoever holds the turn to give it back, then takes it.
+    fn take(&self) -> Self::Held;
+
     fn restores_begun(&self) -> u64;
 }
 
@@ -41,6 +44,10 @@ impl SharedTurn for EngineTurn {
 
     fn try_take(&self) -> Option<Self::Held> {
         omnileaf_engine::try_take_backup_turn()
+    }
+
+    fn take(&self) -> Self::Held {
+        omnileaf_engine::take_backup_turn_blocking()
     }
 
     fn restores_begun(&self) -> u64 {
@@ -123,6 +130,20 @@ struct Run<'a> {
     record: BackupRecord,
 }
 
+/// Whether a run waits for its turn and writes whatever the library holds, or skips unless a backup is due and the library changed.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Ask {
+    IfDue,
+    Now,
+}
+
+/// Which list a written file joins in the record: automatic backups are pruned past the number kept, copies made before a restore never are.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Ledger {
+    Automatic,
+    BeforeRestore,
+}
+
 /// Backs up the library in `data_folder` when automatic backups are on, one is due and the library changed since the last, skipping when another run holds `folder_steps` or a backup or restore holds the shared turn, which is given back once the library is read into memory; a restore that begins after that leaves the run's backup unrecorded and nothing pruned.
 pub fn back_up_if_due(
     data_folder: &Path,
@@ -143,6 +164,46 @@ pub fn back_up_if_due(
     let Some(held) = turn.try_take() else {
         return BackupRun::Busy;
     };
+    back_up(
+        data_folder,
+        homes,
+        making,
+        settings,
+        (held, turn),
+        Ask::IfDue,
+    )
+}
+
+/// Backs up the library in `data_folder` at once, on or off, due or not and changed or not, the way an automatic backup is written, named, recorded and pruned, waiting for any run or restore under way; it never holds `folder_steps` while it waits for the turn, since a restore waits for `folder_steps` while it holds the turn.
+pub fn back_up_now(
+    data_folder: &Path,
+    homes: &dyn HomeFolders,
+    making: &Making,
+    folder_steps: &Mutex<()>,
+    turn: &impl SharedTurn,
+) -> BackupRun {
+    let (_folder_steps, held) = loop {
+        let steps = folder_steps
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if let Some(held) = turn.try_take() {
+            break (steps, held);
+        }
+        drop(steps);
+        drop(turn.take());
+    };
+    let settings = AutomaticBackups::read(data_folder);
+    back_up(data_folder, homes, making, settings, (held, turn), Ask::Now)
+}
+
+fn back_up<T: SharedTurn>(
+    data_folder: &Path,
+    homes: &dyn HomeFolders,
+    making: &Making,
+    settings: AutomaticBackups,
+    (held, turn): (T::Held, &T),
+    ask: Ask,
+) -> BackupRun {
     let restores = turn.restores_begun();
     let overtaken = || turn.restores_begun() != restores;
     let mut run = Run {
@@ -151,7 +212,7 @@ pub fn back_up_if_due(
         settings,
         record: BackupRecord::read(data_folder),
     };
-    if !is_due(run.record.checked_at_ms, settings, making.now_ms) {
+    if ask == Ask::IfDue && !is_due(run.record.checked_at_ms, settings, making.now_ms) {
         return BackupRun::NotDue;
     }
     let snapshot = omnileaf_engine::read_backup_snapshot(data_folder);
@@ -179,7 +240,7 @@ pub fn back_up_if_due(
         return run.fail(FailureKind::Unwritable);
     };
     let digest = hex(&snapshot.digest());
-    if run.still_holds(&target, &digest) {
+    if ask == Ask::IfDue && run.still_holds(&target, &digest) {
         if overtaken() {
             return BackupRun::Overtaken;
         }
@@ -193,32 +254,90 @@ pub fn back_up_if_due(
         Ok(written) => written,
         Err(kind) => return run.fail(kind),
     };
-    let written = match run.write_into(&target, &bytes) {
-        Err(failure) if target.place == BackupPlace::HomeBackups => {
-            if let Some(tree) = tree.as_deref() {
-                run.note_problem(failure.problem(), tree);
-            }
-            match private.names() {
-                Ok(names) => {
-                    let inside = Target {
-                        place: BackupPlace::InsideApp,
-                        tree: None,
-                        folder: &private,
-                        names,
-                    };
-                    run.write_into(&inside, &bytes).map(|file| (file, inside))
-                }
-                Err(_) => Err(WriteFailure::Failed(FailureKind::Unwritable)),
-            }
-        }
-        written => written.map(|file| (file, target)),
-    };
+    let name = backup_name(making.now_ms, making.utc_offset_minutes);
+    let written = run.write_with_fallback(
+        target,
+        tree.as_deref(),
+        &private,
+        &bytes,
+        (&name, Ledger::Automatic),
+    );
     match written {
         Ok(_) if overtaken() => BackupRun::Overtaken,
         Ok((file, written_to)) => run.succeeded(&written_to, file, digest, history_left_out),
         Err(WriteFailure::Failed(kind)) => run.fail(kind),
         Err(WriteFailure::Refused(_)) => run.fail(FailureKind::Unwritable),
     }
+}
+
+/// Writes a copy of the library as it is, `bytes`, just before a restore replaces it, into the home folder's Backups folder as automatic backups go there or else inside the app, named for the minute it was made and never pruned; the caller holds the shared turn, so this waits only for `folder_steps`.
+pub fn keep_before_restore(
+    data_folder: &Path,
+    homes: &dyn HomeFolders,
+    making: &Making,
+    folder_steps: &Mutex<()>,
+    bytes: &[u8],
+) -> Result<KeptBackup, FailureKind> {
+    let _folder_steps = folder_steps
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let mut run = Run {
+        data_folder,
+        making,
+        settings: AutomaticBackups::read(data_folder),
+        record: BackupRecord::read(data_folder),
+    };
+    let private = PathFolder(data_folder.join(PRIVATE_FOLDER));
+    let tree = omnileaf_engine::read_home_tree(data_folder).ok().flatten();
+    let home = tree
+        .as_deref()
+        .filter(|tree| !run.refused_by(tree))
+        .map(|tree| homes.backups_in(tree));
+    let target = run
+        .target(tree.as_deref(), home.as_deref(), &private)
+        .ok_or(FailureKind::Unwritable)?;
+    let name = before_restore_name(making.now_ms, making.utc_offset_minutes);
+    match run.write_with_fallback(
+        target,
+        tree.as_deref(),
+        &private,
+        bytes,
+        (&name, Ledger::BeforeRestore),
+    ) {
+        Ok((file, written_to)) => Ok(KeptBackup {
+            place: written_to.place,
+            folder: written_to.tree,
+            file,
+            at_ms: making.now_ms,
+            device: Some(making.device.clone()),
+        }),
+        Err(WriteFailure::Failed(kind)) => Err(kind),
+        Err(WriteFailure::Refused(_)) => Err(FailureKind::Unwritable),
+    }
+}
+
+/// Deletes a copy written before a restore that then failed, so no copy claims a restore that never happened; one the folder will not delete now is forgotten here and left to the next automatic run to delete.
+pub fn drop_before_restore(
+    data_folder: &Path,
+    homes: &dyn HomeFolders,
+    folder_steps: &Mutex<()>,
+    copy: &KeptBackup,
+) {
+    let _folder_steps = folder_steps
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let private = PathFolder(data_folder.join(PRIVATE_FOLDER));
+    let home = copy.folder.as_deref().map(|tree| homes.backups_in(tree));
+    let folder: &dyn BackupFolder = match (copy.place, home.as_deref()) {
+        (BackupPlace::HomeBackups, Some(home)) => home,
+        _ => &private,
+    };
+    let mut record = BackupRecord::read(data_folder);
+    record.before_restore.retain(|kept| kept != copy);
+    if !is_gone(folder.delete(&copy.file)) {
+        record.unfinished.push(copy.clone());
+    }
+    drop(record.save(data_folder));
 }
 
 /// Forgets why backups could not go to the home folder, so a home folder chosen again, even the same one, is tried on the next run.
@@ -379,19 +498,55 @@ impl Run<'_> {
         drop(self.record.save(self.data_folder));
     }
 
+    /// Writes into `target`, and into the app's own folder instead when writing into the home folder's Backups folder fails, noting that folder's problem.
+    fn write_with_fallback<'folder>(
+        &mut self,
+        target: Target<'folder>,
+        tree: Option<&str>,
+        private: &'folder PathFolder,
+        bytes: &[u8],
+        (name, ledger): (&str, Ledger),
+    ) -> Result<(String, Target<'folder>), WriteFailure> {
+        match self.write_into(&target, bytes, name, ledger) {
+            Err(failure) if target.place == BackupPlace::HomeBackups => {
+                if let Some(tree) = tree {
+                    self.note_problem(failure.problem(), tree);
+                }
+                match private.names() {
+                    Ok(names) => {
+                        let inside = Target {
+                            place: BackupPlace::InsideApp,
+                            tree: None,
+                            folder: private,
+                            names,
+                        };
+                        self.write_into(&inside, bytes, name, ledger)
+                            .map(|file| (file, inside))
+                    }
+                    Err(_) => Err(WriteFailure::Failed(FailureKind::Unwritable)),
+                }
+            }
+            written => written.map(|file| (file, target)),
+        }
+    }
+
     /// Writes the backup as a partial file recorded as unfinished, reads it back and compares it byte for byte, and only then gives it its name, so a cut or empty file never passes as a backup.
-    fn write_into(&mut self, target: &Target<'_>, bytes: &[u8]) -> Result<String, WriteFailure> {
+    fn write_into(
+        &mut self,
+        target: &Target<'_>,
+        bytes: &[u8],
+        name: &str,
+        ledger: Ledger,
+    ) -> Result<String, WriteFailure> {
         self.clean_unfinished(target);
-        let name = free_name(
-            &backup_name(self.making.now_ms, self.making.utc_offset_minutes),
-            &target.names,
-        );
+        let name = free_name(name, &target.names);
         let partial = partial_name(&name);
         let unfinished = KeptBackup {
             place: target.place,
             folder: target.tree.clone(),
             file: partial.clone(),
             at_ms: self.making.now_ms,
+            device: Some(self.making.device.clone()),
         };
         self.record.unfinished.push(unfinished.clone());
         self.keep();
@@ -405,12 +560,17 @@ impl Run<'_> {
             self.record.unfinished.retain(|kept| *kept != unfinished);
         }
         if written.is_ok() {
-            self.record.written.push(KeptBackup {
+            let kept = KeptBackup {
                 place: target.place,
                 folder: target.tree.clone(),
                 file: name.clone(),
                 at_ms: self.making.now_ms,
-            });
+                device: Some(self.making.device.clone()),
+            };
+            match ledger {
+                Ledger::Automatic => self.record.written.push(kept),
+                Ledger::BeforeRestore => self.record.before_restore.push(kept),
+            }
         }
         self.keep();
         written.map(|()| name)
