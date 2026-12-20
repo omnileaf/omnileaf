@@ -168,12 +168,25 @@ fn write_frame<W: Write>(
         .ok_or_else(|| Error::BackupWrite(io::ErrorKind::BrokenPipe.into()))
 }
 
+/// A hash of every record a file of this data holds after its header, the same for two files of the same library made at different times.
+pub(super) fn contents_digest(data: &LibraryData) -> [u8; 32] {
+    let mut counting = RecordWriter::<io::Sink>::new(None, u64::MAX);
+    match emit_contents(data, &mut counting) {
+        Ok(()) => *counting.hash.finalize().as_bytes(),
+        Err(_) => [0; 32],
+    }
+}
+
 fn emit<W: Write>(
     data: &LibraryData,
     header: &BackupHeader,
     records: &mut RecordWriter<W>,
 ) -> Result<(), Error> {
     records.write(Kind::Header, |out| records::put_header(out, header))?;
+    emit_contents(data, records)
+}
+
+fn emit_contents<W: Write>(data: &LibraryData, records: &mut RecordWriter<W>) -> Result<(), Error> {
     for reading in &data.reading {
         records.write(Kind::Reading, |out| records::put_reading(out, reading))?;
     }

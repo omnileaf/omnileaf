@@ -1,5 +1,5 @@
 use super::{
-    PortableBackup, export_backup_from_file,
+    BackupSnapshot, PortableBackup, export_backup_from_file,
     format_tests::{making, restored, store_on},
     sample::{invented_library, seed_catalogue},
 };
@@ -79,4 +79,34 @@ fn no_library_file_is_refused_without_making_one() {
 
     assert!(matches!(refused, Err(Error::Open { .. })));
     assert!(!folder.config.path.exists());
+}
+
+#[tokio::test]
+async fn a_new_library_holds_nothing_to_back_up_and_one_with_reading_state_does() {
+    let new = ScratchLibrary::new("snapshot-new");
+    drop(store_on(&new));
+    let filled = library_holding_backup_data("snapshot-filled").await;
+
+    let new_snapshot = BackupSnapshot::read(&new.config.path).unwrap();
+    let filled_snapshot = BackupSnapshot::read(&filled.config.path).unwrap();
+
+    assert!(!new_snapshot.holds_anything());
+    assert!(filled_snapshot.holds_anything());
+    assert_eq!(new_snapshot.home_tree(), None);
+}
+
+#[tokio::test]
+async fn the_digest_follows_what_a_restore_would_write_and_nothing_else() {
+    let folder = library_holding_backup_data("snapshot-digest").await;
+    let first = BackupSnapshot::read(&folder.config.path).unwrap().digest();
+
+    let again = BackupSnapshot::read(&folder.config.path).unwrap().digest();
+    {
+        let store = store_on(&folder);
+        restored(&store, &invented_library(2)).await;
+    }
+    let changed = BackupSnapshot::read(&folder.config.path).unwrap().digest();
+
+    assert_eq!(again, first);
+    assert_ne!(changed, first);
 }

@@ -137,6 +137,25 @@ impl LibraryData {
         }
     }
 
+    pub(super) fn holds_anything(&self) -> bool {
+        let history = self.history.as_ref().is_some_and(|history| {
+            !history.sessions.is_empty()
+                || !history.hidden.is_empty()
+                || history.cleared_at_ms.is_some()
+        });
+        !(self.reading.is_empty()
+            && self.bookmarks.is_empty()
+            && self.categories.is_empty()
+            && self.tags.is_empty()
+            && self.series_edits.is_empty()
+            && self.removed.as_ref().is_none_or(Vec::is_empty)
+            && self
+                .folders
+                .iter()
+                .all(|folder| folder.kind == FolderKind::Home))
+            || history
+    }
+
     /// Turns what an older build or a changed rule left in the library into what format 2 holds, so writing a backup never fails on it.
     pub(super) fn make_writable(&mut self) {
         give_unique_names(
