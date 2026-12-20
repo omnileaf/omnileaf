@@ -38,10 +38,12 @@ icu_locale_core = { version = "=2.4.0", features = ["alloc"] }
 icu_provider = { version = "=2.4.0", default-features = false }
 image-webp = "0.2.4"
 imagesize = { version = "0.15.0", default-features = false, features = ["bmp", "gif", "heif", "jpeg", "jxl", "png", "webp"] }
+jni = { version = "0.21.1", default-features = false }
 jpeg-decoder = { version = "0.3.2", default-features = false, features = ["rayon"] }
 jpeg-encoder = { version = "0.7.1", default-features = false, features = ["std"] }
 jxl-oxide = { version = "0.12.6", default-features = false }
 omnileaf-admin = { path = "crates/omnileaf-admin" }
+omnileaf-backup-job = { path = "crates/omnileaf-backup-job" }
 omnileaf-cache = { path = "crates/omnileaf-cache" }
 omnileaf-db = { path = "crates/omnileaf-db" }
 omnileaf-edge-swipe = { path = "crates/omnileaf-edge-swipe" }

@@ -1,0 +1,21 @@
+/// The entry points the Android job calls through JNI.
+#[cfg(target_os = "android")]
+pub mod android;
+mod folder;
+mod names;
+mod record;
+mod run;
+mod saved_file;
+mod settings;
+mod status;
+
+pub use folder::{BackupFolder, HomeFolders, PRIVATE_FOLDER, PathFolder};
+pub use record::{
+    BackupPlace, BackupRecord, FailureKind, HistoryLeftOut, LastFailure, LastSuccess,
+};
+pub use run::{BackupRun, Making, back_up_if_due};
+pub use settings::{AutomaticBackups, Every, Keep};
+pub use status::{BackupStatus, LastBackup};
+
+#[cfg(test)]
+mod tests;

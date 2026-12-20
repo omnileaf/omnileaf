@@ -77,6 +77,8 @@ mod wallpaper_colours;
 mod whats_new;
 mod window_backdrop;
 
+#[cfg(target_os = "android")]
+use omnileaf_backup_job as _;
 use std::{
     error::Error,
     path::{Path, PathBuf},
