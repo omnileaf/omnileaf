@@ -41,6 +41,33 @@ pub struct BackupCounts {
     pub tags: u32,
 }
 
+/// A backup written into `out`, and whether older reading history was left out to keep it within the format's limits.
+#[derive(Debug)]
+pub struct ExportedBackup<W> {
+    pub out: W,
+    pub history_left_out: Option<HistoryLeftOut>,
+}
+
+/// Reading sessions a backup left out, the oldest first, so a later screen can say so once.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct HistoryLeftOut {
+    pub sessions: u64,
+    /// When the oldest session the backup kept started, absent when it kept none.
+    pub kept_from_ms: Option<i64>,
+}
+
+/// The format's limits an export trims history to, which only tests make smaller.
+#[derive(Clone, Copy, Debug)]
+struct ExportLimits {
+    most_sessions: usize,
+    budget: u64,
+}
+
+const FORMAT_LIMITS: ExportLimits = ExportLimits {
+    most_sessions: v2::limits::MOST_SESSIONS,
+    budget: v2::limits::MOST_DECOMPRESSED_BYTES,
+};
+
 /// What the caller says about the backup it asks for, which the file's header carries.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct BackupMaking {
@@ -140,29 +167,56 @@ impl Store {
         &self,
         making: BackupMaking,
         out: W,
-    ) -> Result<W, Error> {
-        self.export_with(making, out, v2::write).await
+    ) -> Result<ExportedBackup<W>, Error> {
+        self.export_with(making, out, FORMAT_LIMITS, |data, header, out, budget| {
+            v2::write_within(data, header, out, budget).map(drop)
+        })
+        .await
     }
 
+    /// Writes as `export_backup` does, leaving out the oldest sessions past the format's session limit or its decompressed budget instead of refusing the library.
     async fn export_with<W: Write + Send + 'static>(
         &self,
         making: BackupMaking,
-        out: W,
-        write: impl FnOnce(&model::LibraryData, &BackupHeader, W) -> Result<W, Error> + Send + 'static,
-    ) -> Result<W, Error> {
+        mut out: W,
+        limits: ExportLimits,
+        write: impl Fn(&model::LibraryData, &BackupHeader, &mut W, u64) -> Result<(), Error>
+        + Send
+        + 'static,
+    ) -> Result<ExportedBackup<W>, Error> {
         self.database()
             .read(move |connection| {
                 let transaction = connection.unchecked_transaction()?;
                 let profile = require_default_profile(&transaction)?;
-                let mut data = export::read(&transaction, profile)?;
+                let (mut data, mut left_out) =
+                    export::read(&transaction, profile, limits.most_sessions)?;
                 drop(transaction);
                 data.make_writable();
                 data.validate().map_err(|error| match error {
                     Error::BackupDamaged => Error::PortableBackupUnwritable,
                     other => other,
                 })?;
-                let header = header(&making, profile, &data);
-                write(&data, &header, out)
+                loop {
+                    let header = header(&making, profile, &data);
+                    match write(&data, &header, &mut out, limits.budget) {
+                        Err(Error::PortableBackupTooLarge) => {
+                            left_out +=
+                                leave_out_sessions_past_budget(&mut data, &header, limits.budget)?;
+                        }
+                        written => {
+                            written?;
+                            break;
+                        }
+                    }
+                }
+                let history_left_out = (left_out > 0).then(|| HistoryLeftOut {
+                    sessions: left_out,
+                    kept_from_ms: data.history.as_ref().and_then(model::History::oldest_start),
+                });
+                Ok(ExportedBackup {
+                    out,
+                    history_left_out,
+                })
             })
             .await
     }
@@ -173,10 +227,15 @@ impl Store {
         making: BackupMaking,
         password: BackupPassword,
         out: W,
-    ) -> Result<W, Error> {
-        self.export_with(making, out, move |data, header, out| {
-            v2::write_sealed(data, header, &password, out)
-        })
+    ) -> Result<ExportedBackup<W>, Error> {
+        self.export_with(
+            making,
+            out,
+            FORMAT_LIMITS,
+            move |data, header, out, budget| {
+                v2::write_sealed(data, header, &password, out, budget).map(drop)
+            },
+        )
         .await
     }
 
@@ -214,6 +273,23 @@ impl Store {
             .await?;
         Ok(())
     }
+}
+
+/// Leaves out the oldest sessions holding the bytes past the budget, refusing a library that is too large without any session.
+fn leave_out_sessions_past_budget(
+    data: &mut model::LibraryData,
+    header: &BackupHeader,
+    budget: u64,
+) -> Result<u64, Error> {
+    let past = v2::decompressed_bytes(data, header)?.saturating_sub(budget);
+    let history = data
+        .history
+        .as_mut()
+        .filter(|history| !history.sessions.is_empty())
+        .ok_or(Error::PortableBackupTooLarge)?;
+    let count = v2::oldest_sessions_holding(&history.sessions, past).max(1);
+    history.leave_out_oldest(count);
+    Ok(u64::try_from(count).unwrap_or(u64::MAX))
 }
 
 fn header(making: &BackupMaking, profile: ProfileId, data: &model::LibraryData) -> BackupHeader {
@@ -258,6 +334,9 @@ mod format_tests;
 
 #[cfg(test)]
 mod sealed_tests;
+
+#[cfg(test)]
+mod history_trim_tests;
 
 #[cfg(test)]
 mod sample;

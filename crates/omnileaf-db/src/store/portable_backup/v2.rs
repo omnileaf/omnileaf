@@ -25,7 +25,7 @@ use wire::{Body, ReadFailure, put_varint, read_exactly};
 
 use super::{
     framing::MAGIC,
-    model::{History, LibraryData, Preferences},
+    model::{History, LibraryData, Preferences, Session},
 };
 
 pub(super) const FORMAT: u8 = 2;
@@ -41,6 +41,7 @@ fn preamble(flags: u8) -> Vec<u8> {
     [MAGIC, &[FORMAT, flags, ZSTD]].concat()
 }
 
+#[cfg(test)]
 pub(super) fn write<W: Write>(
     data: &LibraryData,
     header: &BackupHeader,
@@ -62,12 +63,13 @@ pub(super) fn write_within<W: Write>(
     write_frame(data, header, &preamble, out, budget)
 }
 
-/// Writes a file sealed with a password, its salt and nonce prefix from the system's random source.
+/// Writes a file sealed with a password within a decompressed budget, its salt and nonce prefix from the system's random source.
 pub(super) fn write_sealed<W: Write>(
     data: &LibraryData,
     header: &BackupHeader,
     password: &BackupPassword,
     out: W,
+    budget: u64,
 ) -> Result<W, Error> {
     write_sealed_with(
         data,
@@ -77,7 +79,7 @@ pub(super) fn write_sealed<W: Write>(
         &Sealing {
             derivation: KeyDerivation::WRITTEN,
             random: &SystemRandomness::new(),
-            budget: MOST_DECOMPRESSED_BYTES,
+            budget,
         },
     )
 }
@@ -109,10 +111,35 @@ fn write_sealed_with<W: Write, R: Randomness>(
         .map_err(Error::BackupWrite)
 }
 
-fn count(data: &LibraryData, header: &BackupHeader, budget: u64) -> Result<(), Error> {
+fn count(data: &LibraryData, header: &BackupHeader, budget: u64) -> Result<u64, Error> {
     let mut counting = RecordWriter::<io::Sink>::new(None, budget);
     emit(data, header, &mut counting)?;
-    counting.end().map(drop)
+    let written = counting.ended_at()?;
+    counting.end().map(|_| written)
+}
+
+/// Every decompressed byte a file of this data and header holds, the end record included.
+pub(super) fn decompressed_bytes(data: &LibraryData, header: &BackupHeader) -> Result<u64, Error> {
+    count(data, header, u64::MAX)
+}
+
+/// How many of the oldest sessions hold at least `bytes` of records, counted as the writer writes them.
+pub(super) fn oldest_sessions_holding(sessions: &[Session], bytes: u64) -> usize {
+    let mut previous_start = 0;
+    let mut freed = 0_u64;
+    let mut body = Vec::new();
+    for (index, session) in sessions.iter().enumerate() {
+        if freed >= bytes {
+            return index;
+        }
+        body.clear();
+        records::put_session(&mut body, session, previous_start);
+        let mut head = vec![Kind::Session.byte()];
+        put_varint(&mut head, body.len() as u64);
+        freed = freed.saturating_add(u64::try_from(head.len() + body.len()).unwrap_or(u64::MAX));
+        previous_start = session.started_at_ms;
+    }
+    sessions.len()
 }
 
 fn write_frame<W: Write>(
@@ -254,12 +281,25 @@ impl<W: Write> RecordWriter<W> {
         out.write_all(body).map_err(Error::BackupWrite)
     }
 
-    fn end(mut self) -> Result<Option<W>, Error> {
+    /// The bytes written once the end record is, without writing it.
+    fn ended_at(&self) -> Result<u64, Error> {
+        let (head, body) = self.end_record();
+        Ok(self.written.saturating_add(
+            u64::try_from(head.len() + body.len()).map_err(|_| Error::PortableBackupTooLarge)?,
+        ))
+    }
+
+    fn end_record(&self) -> (Vec<u8>, Vec<u8>) {
         let mut body = Vec::new();
         put_varint(&mut body, self.records);
         body.extend_from_slice(self.hash.finalize().as_bytes());
         let mut head = vec![Kind::End.byte()];
         put_varint(&mut head, body.len() as u64);
+        (head, body)
+    }
+
+    fn end(mut self) -> Result<Option<W>, Error> {
+        let (head, body) = self.end_record();
         self.put(&head, &body)?;
         let Some(out) = self.out else {
             return Ok(None);

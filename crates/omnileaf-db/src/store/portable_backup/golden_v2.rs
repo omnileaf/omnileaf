@@ -189,7 +189,7 @@ async fn restores_the_golden_version_two_file_into_an_empty_library() {
         tells_counts: true,
     };
     let mut restored =
-        PortableBackup::parse(&store.export_backup(making, Vec::new()).await.unwrap())
+        PortableBackup::parse(&store.export_backup(making, Vec::new()).await.unwrap().out)
             .unwrap()
             .data;
     restored.folders = data().folders;

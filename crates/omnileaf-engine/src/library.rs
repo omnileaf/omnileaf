@@ -298,7 +298,7 @@ impl Library {
         &self,
         making: crate::BackupMaking,
         out: W,
-    ) -> Result<W, LibraryError> {
+    ) -> Result<crate::ExportedBackup<W>, LibraryError> {
         self.reading.save_now().await?;
         Ok(self.store.export_backup(making, out).await?)
     }
@@ -309,7 +309,7 @@ impl Library {
         making: crate::BackupMaking,
         password: crate::BackupPassword,
         out: W,
-    ) -> Result<W, LibraryError> {
+    ) -> Result<crate::ExportedBackup<W>, LibraryError> {
         self.reading.save_now().await?;
         Ok(self
             .store

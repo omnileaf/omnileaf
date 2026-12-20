@@ -65,7 +65,8 @@ async fn a_sealed_export_restores_the_library_a_plain_export_does() {
     let file = source_store
         .export_sealed_backup(making(true), password("sample password"), Vec::new())
         .await
-        .unwrap();
+        .unwrap()
+        .out;
     destination_store
         .restore_backup(read(&file, "sample password").unwrap())
         .await
@@ -79,7 +80,11 @@ async fn a_sealed_export_restores_the_library_a_plain_export_does() {
 }
 
 async fn store_export(store: &crate::store::Store) -> Vec<u8> {
-    store.export_backup(making(true), Vec::new()).await.unwrap()
+    store
+        .export_backup(making(true), Vec::new())
+        .await
+        .unwrap()
+        .out
 }
 
 #[test]
@@ -221,8 +226,8 @@ async fn two_saves_of_one_library_differ_in_salt_prefix_and_every_chunk() {
     restored(&store, &invented_library(1_000)).await;
     let save = || store.export_sealed_backup(making(true), password("sample password"), Vec::new());
 
-    let first = save().await.unwrap();
-    let second = save().await.unwrap();
+    let first = save().await.unwrap().out;
+    let second = save().await.unwrap().out;
 
     let (first_header, second_header) = (clear_header(&first), clear_header(&second));
     assert_ne!(first_header.salt, second_header.salt);
@@ -378,7 +383,14 @@ fn measure_sealing(series: u32) {
     reset();
     let before = peak_memory();
     let started = Instant::now();
-    let file = v2::write_sealed(&data, &header, &password, Vec::new()).unwrap();
+    let file = v2::write_sealed(
+        &data,
+        &header,
+        &password,
+        Vec::new(),
+        v2::limits::MOST_DECOMPRESSED_BYTES,
+    )
+    .unwrap();
     let sealing = started.elapsed();
     let sealing_peak = peak_memory();
     reset();

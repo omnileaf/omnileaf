@@ -59,6 +59,7 @@ async fn exported(store: &Store, tells_counts: bool) -> Vec<u8> {
         .export_backup(making(tells_counts), Vec::new())
         .await
         .unwrap()
+        .out
 }
 
 pub(super) async fn restored(store: &Store, data: &LibraryData) {
