@@ -59,7 +59,7 @@ internal class TreeBackupHomes(
         name: String,
         bytes: ByteArray,
     ): Int =
-        when (steps.run(writeLimit(bytes.size), { reached { documents.put(tree.toUri(), name, bytes) } }, ::undo)) {
+        when (steps.run(transferLimit(bytes.size.toLong()), { reached { documents.put(tree.toUri(), name, bytes) } }, ::undo)) {
             is Put.Written -> PUT
             Put.Refused -> CANNOT_HOLD_BACKUPS
             Put.Failed, null -> NOT_PUT
@@ -97,7 +97,8 @@ internal class TreeBackupHomes(
     }
 }
 
-private fun writeLimit(bytes: Int): Duration = STEP_LIMIT.plusSeconds(bytes / SLOWEST_WRITE_BYTES_PER_SECOND)
+/** A minute for the step and a second for every 256 KiB moved, so a slow provider still finishes and a stalled one ends. */
+internal fun transferLimit(bytes: Long): Duration = STEP_LIMIT.plusSeconds(bytes / SLOWEST_WRITE_BYTES_PER_SECOND)
 
 /** A revoked grant, a moved folder and a vanished provider each throw differently; the engine needs only the failure. */
 @Suppress("TooGenericExceptionCaught")

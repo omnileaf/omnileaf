@@ -127,13 +127,21 @@ class BackupsPlugin(
             PickedBackup.Ready -> {
                 TRANSFERS.execute {
                     val saved = requireNotNull(document)
+                    val staged = File(args.path)
                     val transfer =
-                        exportBackup(
-                            Long.MAX_VALUE,
-                            { File(args.path).inputStream() },
-                            { resolver.openOutputStream(saved, "wt") },
-                            { providers.delete(saved) },
-                        )
+                        TimedSteps().run(
+                            transferLimit(2 * staged.length()),
+                            {
+                                saveVerified(
+                                    Long.MAX_VALUE,
+                                    { staged.inputStream() },
+                                    { resolver.openOutputStream(saved, "wt") },
+                                    { resolver.openInputStream(saved) },
+                                    { providers.delete(saved) },
+                                )
+                            },
+                            { late -> if (late == BackupTransfer.Copied) providers.delete(saved) },
+                        ) ?: BackupTransfer.Failed
                     if (transfer == BackupTransfer.Copied) {
                         val place = providers.placeOf(saved)
                         invoke.resolve(JSObject().put(STATUS, "saved").put("provider", place.provider).put("folder", place.folder))
@@ -181,8 +189,7 @@ class BackupsPlugin(
             PickedBackup.Ready -> {
                 TRANSFERS.execute {
                     val chosen = requireNotNull(document)
-                    val transfer = transferBackup(args.limit, { resolver.openInputStream(chosen) }, { File(args.path).outputStream() })
-                    resolve(invoke, transfer.status)
+                    resolve(invoke, providers.copy(chosen, args.limit, File(args.path)).status)
                 }
             }
         }
@@ -192,12 +199,8 @@ class BackupsPlugin(
     fun readBackup(invoke: Invoke) {
         val args = invoke.parseArgs(ReadBackupArgs::class.java)
         TRANSFERS.execute {
-            val transfer =
-                transferBackup(
-                    args.limit,
-                    { reached { documents.file(args.tree.toUri(), args.file) }?.let(resolver::openInputStream) },
-                    { File(args.path).outputStream() },
-                )
+            val document = TimedSteps().run(transferLimit(0), { reached { documents.file(args.tree.toUri(), args.file) } })
+            val transfer = document?.let { providers.copy(it, args.limit, File(args.path)) } ?: BackupTransfer.Failed
             resolve(invoke, transfer.status)
         }
     }

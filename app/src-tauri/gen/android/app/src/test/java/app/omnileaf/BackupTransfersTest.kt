@@ -75,32 +75,68 @@ class BackupTransfersTest {
     }
 
     @Test
-    fun `a saved copy that does not finish deletes the chosen document`() {
+    fun `a saved copy is kept only once it reads back exactly`() {
         var discarded = 0
-        val discard: () -> Unit = { discarded++ }
+        val source = byteArrayOf(1, 2, 3)
+        val written = ByteArrayOutputStream()
+
+        val transfer =
+            saveVerified(3, { source.inputStream() }, { written }, { written.toByteArray().inputStream() }, { discarded++ })
+
+        assertEquals(BackupTransfer.Copied, transfer)
+        assertArrayEquals(source, written.toByteArray())
+        assertEquals(0, discarded)
+    }
+
+    @Test
+    fun `a provider that cuts, pads or changes the copy fails it and the document is deleted`() {
+        val source = byteArrayOf(1, 2, 3)
+        val readBacks = listOf(byteArrayOf(1, 2), byteArrayOf(1, 2, 3, 4), byteArrayOf(1, 9, 3), byteArrayOf())
+        for (readBack in readBacks) {
+            var discarded = 0
+
+            val transfer =
+                saveVerified(3, { source.inputStream() }, { ByteArrayOutputStream() }, { readBack.inputStream() }, { discarded++ })
+
+            assertEquals(BackupTransfer.Failed, transfer)
+            assertEquals(1, discarded)
+        }
+    }
+
+    @Test
+    fun `a copy that never reads back is deleted`() {
+        var discarded = 0
         val source = byteArrayOf(1, 2, 3)
 
-        assertEquals(BackupTransfer.Copied, exportBackup(3, { source.inputStream() }, { ByteArrayOutputStream() }, discard))
-        assertEquals(0, discarded)
-        assertEquals(BackupTransfer.TooLarge, exportBackup(2, { source.inputStream() }, { ByteArrayOutputStream() }, discard))
-        assertEquals(1, discarded)
-        val brokenWrite =
-            object : OutputStream() {
-                override fun write(value: Int) = throw IOException("provider details")
-            }
-        assertEquals(BackupTransfer.Failed, exportBackup(3, { source.inputStream() }, { brokenWrite }, discard))
+        assertEquals(
+            BackupTransfer.Failed,
+            saveVerified(3, { source.inputStream() }, { ByteArrayOutputStream() }, { null }, { discarded++ }),
+        )
+        assertEquals(
+            BackupTransfer.Failed,
+            saveVerified(3, { source.inputStream() }, { ByteArrayOutputStream() }, { throw SecurityException("gone") }, { discarded++ }),
+        )
         assertEquals(2, discarded)
     }
 
     @Test
-    fun `a saved copy keeps the chosen document when it never opened for writing`() {
+    fun `the document the picker made is deleted even when it never opened for writing`() {
         var discarded = 0
-        val discard: () -> Unit = { discarded++ }
         val source = byteArrayOf(1, 2, 3)
+        val nothing: () -> java.io.InputStream? = { null }
 
-        assertEquals(BackupTransfer.Failed, exportBackup(3, { source.inputStream() }, { throw SecurityException("refused") }, discard))
-        assertEquals(BackupTransfer.Failed, exportBackup(3, { null }, { ByteArrayOutputStream() }, discard))
-        assertEquals(0, discarded)
+        assertEquals(
+            BackupTransfer.Failed,
+            saveVerified(3, {
+                source.inputStream()
+            }, { throw SecurityException("refused") }, nothing, { discarded++ }),
+        )
+        assertEquals(BackupTransfer.Failed, saveVerified(3, { null }, { ByteArrayOutputStream() }, nothing, { discarded++ }))
+        assertEquals(
+            BackupTransfer.TooLarge,
+            saveVerified(2, { source.inputStream() }, { ByteArrayOutputStream() }, nothing, { discarded++ }),
+        )
+        assertEquals(3, discarded)
     }
 
     @Test
@@ -111,7 +147,7 @@ class BackupTransfersTest {
                 override fun write(value: Int) = throw OutOfMemoryError("provider")
             }
 
-        val transfer = exportBackup(3, { byteArrayOf(1).inputStream() }, { outOfMemory }, { discarded++ })
+        val transfer = saveVerified(3, { byteArrayOf(1).inputStream() }, { outOfMemory }, { null }, { discarded++ })
 
         assertEquals(BackupTransfer.Failed, transfer)
         assertEquals(1, discarded)

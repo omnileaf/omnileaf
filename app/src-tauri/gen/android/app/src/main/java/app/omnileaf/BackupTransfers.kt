@@ -72,17 +72,63 @@ private fun copyBackup(
     return if (Thread.currentThread().isInterrupted) BackupTransfer.Failed else BackupTransfer.TooLarge
 }
 
-/** Copies a saved copy into the document the Save picker made, deleting that document whenever it opened but did not end up whole. */
-internal fun exportBackup(
+/** Copies a saved copy into the Save picker's document and reads it back, keeping the document only when it holds exactly the copy. */
+internal fun saveVerified(
     limit: Long,
     source: () -> InputStream?,
     destination: () -> OutputStream?,
+    readBack: () -> InputStream?,
     discard: () -> Unit,
 ): BackupTransfer {
-    var opened = false
-    val transfer = transferBackup(limit, source) { destination()?.also { opened = true } }
-    if (opened && transfer != BackupTransfer.Copied) discard()
-    return transfer
+    val transfer = transferBackup(limit, source, destination)
+    val verified = transfer == BackupTransfer.Copied && sameBytes(source, readBack)
+    if (!verified) discard()
+    return when {
+        verified -> BackupTransfer.Copied
+        transfer == BackupTransfer.Copied -> BackupTransfer.Failed
+        else -> transfer
+    }
+}
+
+/** A provider that cuts, pads or changes a file fails here like any other read, never as a copy that matched. */
+@Suppress("TooGenericExceptionCaught")
+internal fun sameBytes(
+    expected: () -> InputStream?,
+    found: () -> InputStream?,
+): Boolean =
+    try {
+        expected()?.use { left -> found()?.use { right -> sameStreams(left, right) } } ?: false
+    } catch (_: Throwable) {
+        false
+    }
+
+private fun sameStreams(
+    left: InputStream,
+    right: InputStream,
+): Boolean {
+    val leftBuffer = ByteArray(DEFAULT_BUFFER_SIZE)
+    val rightBuffer = ByteArray(DEFAULT_BUFFER_SIZE)
+    while (true) {
+        val read = filled(left, leftBuffer, leftBuffer.size)
+        val alsoRead = filled(right, rightBuffer, read.coerceAtLeast(1))
+        if (read == 0) return alsoRead == 0
+        if (alsoRead != read || !leftBuffer.copyOf(read).contentEquals(rightBuffer.copyOf(read))) return false
+    }
+}
+
+/** Reads until [length] bytes are in [buffer] or the stream ends, since one read may return fewer. */
+private fun filled(
+    stream: InputStream,
+    buffer: ByteArray,
+    length: Int,
+): Int {
+    var total = 0
+    while (total < length) {
+        val read = stream.read(buffer, total, length - total)
+        if (read < 0) break
+        total += read
+    }
+    return total
 }
 
 /** Where Android says a saved copy went. */
