@@ -1810,3 +1810,15 @@ fn a_status_without_counts_keeps_when_history_was_left_out_but_not_how_much() {
         Some(FIRST_RUN_MS)
     );
 }
+
+#[tokio::test]
+async fn a_copy_before_restoring_that_cannot_be_recorded_is_deleted_and_refused() {
+    let library = TestLibrary::with_a_folder("job-before-restore-unrecorded").await;
+    let bytes = backup_of(&library).await;
+    fs::create_dir_all(library.path().join("automatic-backup-record.json.partial")).unwrap();
+
+    let kept = keep_copy_at(&library, &NoHomeFolders, FIRST_RUN_MS, &bytes);
+
+    assert_eq!(kept, Err(FailureKind::Unwritable));
+    assert!(library.private_names().is_empty());
+}

@@ -270,7 +270,7 @@ fn back_up<T: SharedTurn>(
     }
 }
 
-/// Writes a copy of the library as it is, `bytes`, just before a restore replaces it, into the home folder's Backups folder as automatic backups go there or else inside the app, named for the minute it was made and never pruned; the caller holds the shared turn, so this waits only for `folder_steps`.
+/// Writes a copy of the library as it is, `bytes`, just before a restore replaces it, into the home folder's Backups folder as automatic backups go there or else inside the app, named for the minute it was made and never pruned, refusing and deleting it when the record that lists it cannot be saved; the caller holds the shared turn, so this waits only for `folder_steps`.
 pub fn keep_before_restore(
     data_folder: &Path,
     homes: &dyn HomeFolders,
@@ -304,13 +304,19 @@ pub fn keep_before_restore(
         bytes,
         (&name, Ledger::BeforeRestore),
     ) {
-        Ok((file, written_to)) => Ok(KeptBackup {
-            place: written_to.place,
-            folder: written_to.tree,
-            file,
-            at_ms: making.now_ms,
-            device: Some(making.device.clone()),
-        }),
+        Ok((file, written_to)) => {
+            if run.record.save(data_folder).is_err() {
+                drop(written_to.folder.delete(&file));
+                return Err(FailureKind::Unwritable);
+            }
+            Ok(KeptBackup {
+                place: written_to.place,
+                folder: written_to.tree,
+                file,
+                at_ms: making.now_ms,
+                device: Some(making.device.clone()),
+            })
+        }
         Err(WriteFailure::Failed(kind)) => Err(kind),
         Err(WriteFailure::Refused(_)) => Err(FailureKind::Unwritable),
     }
