@@ -13,6 +13,7 @@ export class FolderRemovals {
   readonly #pendingImports = new SvelteSet<ScanId>();
   readonly #removedImports = new SvelteSet<ScanId>();
   readonly #onEnded = new Set<() => void>();
+  readonly #rereads = new Set<() => Promise<void>>();
 
   hasImport(scan: ScanId): boolean {
     return this.#pendingImports.has(scan) || this.#removedImports.has(scan);
@@ -44,6 +45,19 @@ export class FolderRemovals {
         listener();
       }
     }
+  }
+
+  async removed(id: FolderId): Promise<void> {
+    await Promise.allSettled([...this.#rereads].map((reread) => reread()));
+    this.end(id);
+  }
+
+  /** Re-reads a shown folder list once a removal lands and before the folder stops being hidden, so a list read while the removal waited never shows it again. */
+  rereadWhenRemoved(reread: () => Promise<void>): () => void {
+    this.#rereads.add(reread);
+    return () => {
+      this.#rereads.delete(reread);
+    };
   }
 
   onEnded(listener: () => void): () => void {

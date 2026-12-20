@@ -1,3 +1,4 @@
+import { RIPPLE_OVER } from "#lib/components/ui/ripple/press-ripple.ts";
 import type { Platform } from "#lib/ipc/bindings.ts";
 
 import { ACCENT_COVER_RING, ACCENT_TITLE } from "./accent-selection-look.ts";
@@ -94,8 +95,7 @@ const ANDROID_GRID = "max-medium:covers-gap-sm! max-medium:covers-row-gap-lg!";
 
 const ANDROID_TILE_META = `max-medium:mbs-xs max-medium:text-native-tile-meta/native-tile-meta max-medium:font-native-tile-meta max-medium:tracking-native-tile-meta ${ANDROID_PICKED_CAPTION}`;
 
-const ANDROID_PRESS_LAYER =
-  "max-medium:after:pointer-events-none max-medium:after:absolute max-medium:after:-inset-xs max-medium:after:rounded-native-cover max-medium:after:transition-control max-medium:active:after:bg-native-row-pressed max-medium:aria-checked:after:-inset-x-2xs max-medium:aria-checked:after:inset-bs-[calc(var(--picked-room,0px)-var(--spacing-2xs))] max-medium:aria-checked:after:inset-be-[calc(-1*var(--picked-below,var(--spacing-xs)))] max-medium:aria-checked:after:rounded-native-picked-tile";
+const ANDROID_PRESS_LAYER = `${RIPPLE_OVER} max-medium:active:after:transition-none max-medium:after:pointer-events-none max-medium:after:absolute max-medium:after:-inset-xs max-medium:after:rounded-native-cover max-medium:after:transition-control max-medium:active:after:bg-native-row-pressed max-medium:aria-checked:after:-inset-x-2xs max-medium:aria-checked:after:inset-bs-[calc(var(--picked-room,0px)-var(--spacing-2xs))] max-medium:aria-checked:after:inset-be-[calc(-1*var(--picked-below,var(--spacing-xs)))] max-medium:aria-checked:after:rounded-native-picked-tile`;
 
 const ANDROID_FRAME_ON_COVER = "max-medium:[--picked-below:0px]";
 

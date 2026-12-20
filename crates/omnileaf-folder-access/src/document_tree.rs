@@ -12,15 +12,27 @@ use std::{
 use omnileaf_engine::{AndroidTree, TreeUri};
 use omnileaf_formats::{Details, Entry, EntryKind, FileVersion, Storage};
 
-use crate::streamed_copy::StreamedCopies;
+use crate::{listings::Listings, streamed_copy::StreamedCopies};
 
-const FOLDER_LISTINGS_KEPT: usize = 1024;
+const LISTED_DOCUMENTS_KEPT: usize = 20_000;
 
 /// A documents provider's view of the folders and files under the trees it granted.
 pub trait Documents: fmt::Debug + Send + Sync {
     fn children(&self, tree: &TreeUri, folder: Option<&DocumentId>) -> io::Result<Vec<Document>>;
     fn open(&self, tree: &TreeUri, document: &DocumentId) -> io::Result<File>;
     fn delete(&self, tree: &TreeUri, document: &DocumentId) -> io::Result<()>;
+    /// Also names the folders from below the tree's top down to the folder, then the folder, or nothing when the provider can't tell.
+    fn children_placed(
+        &self,
+        tree: &TreeUri,
+        folder: &DocumentId,
+    ) -> io::Result<(Vec<Document>, Option<Vec<String>>)>;
+    /// Also names the folders from below the tree's top down to the document, then the document, or nothing when the provider can't tell.
+    fn open_placed(
+        &self,
+        tree: &TreeUri,
+        document: &DocumentId,
+    ) -> io::Result<(File, Option<Vec<String>>)>;
 }
 
 /// The provider's own name for a document, meaningful only to the provider.
@@ -42,7 +54,8 @@ pub struct DocumentTree<D> {
     tree: TreeUri,
     root: PathBuf,
     copies: StreamedCopies,
-    listings: Mutex<BTreeMap<PathBuf, Vec<Document>>>,
+    listings: Mutex<Listings>,
+    checks_places: bool,
 }
 
 impl DocumentId {
@@ -77,7 +90,24 @@ impl<D: Documents> DocumentTree<D> {
             tree: tree.uri().clone(),
             root: PathBuf::from(tree.name()),
             copies: StreamedCopies::new(copies),
-            listings: Mutex::default(),
+            listings: Mutex::new(Listings::with_room(LISTED_DOCUMENTS_KEPT)),
+            checks_places: false,
+        }
+    }
+
+    #[cfg(test)]
+    fn with_listing_room(self, room: usize) -> Self {
+        Self {
+            listings: Mutex::new(Listings::with_room(room)),
+            ..self
+        }
+    }
+
+    /// Keeps listings across many opens, so a provider whose ids outlive a rename could hand over another file than the one a name now means.
+    pub fn kept(documents: D, tree: &AndroidTree, copies: PathBuf) -> Self {
+        Self {
+            checks_places: true,
+            ..Self::new(documents, tree, copies)
         }
     }
 
@@ -139,19 +169,15 @@ impl<D: Documents> DocumentTree<D> {
     }
 
     fn listing(&self, folder: &Path) -> io::Result<Vec<Document>> {
-        let cached = self.listings().get(folder).cloned();
+        let cached = self.listings().get(folder).map(<[Document]>::to_vec);
         cached.map_or_else(|| self.list(folder), Ok)
     }
 
     fn remember(&self, folder: &Path, documents: Vec<Document>) {
-        let mut listings = self.listings();
-        if listings.len() >= FOLDER_LISTINGS_KEPT && !listings.contains_key(folder) {
-            listings.clear();
-        }
-        listings.insert(folder.to_path_buf(), documents);
+        self.listings().insert(folder.to_path_buf(), documents);
     }
 
-    fn listings(&self) -> MutexGuard<'_, BTreeMap<PathBuf, Vec<Document>>> {
+    fn listings(&self) -> MutexGuard<'_, Listings> {
         self.listings.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
@@ -188,48 +214,79 @@ impl<D: Documents> DocumentTree<D> {
         }
     }
 
-    fn current_file(&self, path: &Path) -> io::Result<Document> {
-        let mut current: Option<Document> = None;
-        for component in self.inside(path)?.components() {
-            let parent = match current.as_ref() {
-                Some(folder) if folder.is_folder => Some(&folder.id),
-                Some(_) => return Err(io::ErrorKind::NotADirectory.into()),
-                None => None,
-            };
-            let documents = self.documents.children(&self.tree, parent)?;
-            current = Some(named(&documents, component.as_os_str())?);
+    /// Answers from the folders listed before and lists them again once when that answer fails, since the provider's folders may have changed since.
+    fn through_listings<T>(&self, path: &Path, reach: impl Fn() -> io::Result<T>) -> io::Result<T> {
+        let listed = self.listed_folders_on(path);
+        match reach() {
+            Err(_) if !listed.is_empty() => {
+                self.forget(&listed);
+                reach()
+            }
+            reached => reached,
         }
-        current
-            .filter(|document| !document.is_folder)
-            .ok_or_else(|| io::ErrorKind::IsADirectory.into())
     }
 
-    fn open_document(&self, document: &Document) -> io::Result<File> {
-        let file = self.documents.open(&self.tree, &document.id)?;
-        self.copies.seekable(file)
+    fn listed_folders_on(&self, path: &Path) -> Vec<PathBuf> {
+        let Ok(inside) = self.inside(path) else {
+            return Vec::new();
+        };
+        let listings = self.listings();
+        inside
+            .ancestors()
+            .filter(|folder| listings.contains(folder))
+            .map(Path::to_path_buf)
+            .collect()
     }
-}
 
-impl<D: Documents> Storage for DocumentTree<D> {
-    fn entries(&self, folder: &Path) -> io::Result<Vec<Entry>> {
-        let documents = self.list(self.inside(folder)?)?;
-        let mut times_named: BTreeMap<&str, usize> = BTreeMap::new();
-        for document in &documents {
-            *times_named.entry(&document.name).or_default() += 1;
+    fn list_placed(&self, folder: &Path) -> io::Result<Vec<Document>> {
+        let inside = self.inside(folder)?;
+        let Some((parent, name)) = split(inside) else {
+            return self.list(inside);
+        };
+        if !self.checks_places || self.listed_folders_on(folder).is_empty() {
+            return self.list(inside);
         }
-        Ok(documents
-            .iter()
-            .map(|document| Entry {
-                name: document.name.clone().into(),
-                kind: self.kind_of(
-                    document,
-                    times_named.get(document.name.as_str()) == Some(&1),
-                ),
-            })
-            .collect())
+        let document = self.find(parent, name)?;
+        if !document.is_folder {
+            return Err(io::ErrorKind::NotADirectory.into());
+        }
+        match self.documents.children_placed(&self.tree, &document.id) {
+            Ok((documents, Some(place))) if place == names_of(inside) => {
+                self.remember(inside, documents.clone());
+                Ok(documents)
+            }
+            _ => {
+                self.forget(&self.listed_folders_on(folder));
+                self.list(inside)
+            }
+        }
     }
 
-    fn details(&self, path: &Path) -> io::Result<Details> {
+    /// A document the provider can reach by two paths traces to only one of them, so opening it by the other lists its folders again every time.
+    fn open_placed(&self, path: &Path) -> io::Result<File> {
+        let was_listed = !self.listed_folders_on(path).is_empty();
+        let document = self.file(path)?;
+        if !self.checks_places || !was_listed {
+            return self.documents.open(&self.tree, &document.id);
+        }
+        let names = names_of(self.inside(path)?);
+        match self.documents.open_placed(&self.tree, &document.id) {
+            Ok((file, Some(place))) if place == names => Ok(file),
+            _ => {
+                self.forget(&self.listed_folders_on(path));
+                self.documents.open(&self.tree, &self.file(path)?.id)
+            }
+        }
+    }
+
+    fn forget(&self, folders: &[PathBuf]) {
+        let mut listings = self.listings();
+        for folder in folders {
+            listings.remove(folder);
+        }
+    }
+
+    fn listed_details(&self, path: &Path) -> io::Result<Details> {
         let inside = self.inside(path)?;
         let Some((folder, name)) = split(inside) else {
             return self.folder_details(inside, None);
@@ -251,22 +308,62 @@ impl<D: Documents> Storage for DocumentTree<D> {
         })
     }
 
-    fn file_version(&self, path: &Path) -> io::Result<Option<FileVersion>> {
-        let document = self.current_file(path)?;
+    fn open_document(&self, document: &Document) -> io::Result<File> {
         let file = self.documents.open(&self.tree, &document.id)?;
-        FileVersion::from_open_file(&file)
+        self.copies.seekable(file)
+    }
+}
+
+impl<D: Documents> Storage for DocumentTree<D> {
+    fn entries(&self, folder: &Path) -> io::Result<Vec<Entry>> {
+        let documents = self.through_listings(folder, || self.list_placed(folder))?;
+        let mut times_named: BTreeMap<&str, usize> = BTreeMap::new();
+        for document in &documents {
+            *times_named.entry(&document.name).or_default() += 1;
+        }
+        Ok(documents
+            .iter()
+            .map(|document| Entry {
+                name: document.name.clone().into(),
+                kind: self.kind_of(
+                    document,
+                    times_named.get(document.name.as_str()) == Some(&1),
+                ),
+            })
+            .collect())
+    }
+
+    fn details(&self, path: &Path) -> io::Result<Details> {
+        self.through_listings(path, || self.listed_details(path))
+    }
+
+    fn file_version(&self, path: &Path) -> io::Result<Option<FileVersion>> {
+        self.through_listings(path, || {
+            let file = self.open_placed(path)?;
+            FileVersion::from_open_file(&file)
+        })
     }
 
     fn open(&self, file: &Path) -> io::Result<File> {
-        self.open_document(&self.file(file)?)
+        self.through_listings(file, || self.copies.seekable(self.open_placed(file)?))
     }
 
     fn remove(&self, file: &Path) -> io::Result<()> {
+        if self.checks_places {
+            self.forget(&self.listed_folders_on(file));
+        }
         let document = self.file(file)?;
         let deleted = self.documents.delete(&self.tree, &document.id);
         self.listings().clear();
         deleted
     }
+}
+
+fn names_of(inside: &Path) -> Vec<String> {
+    inside
+        .components()
+        .map(|part| part.as_os_str().to_string_lossy().into_owned())
+        .collect()
 }
 
 fn split(path: &Path) -> Option<(&Path, &OsStr)> {
@@ -307,7 +404,11 @@ mod tests {
     #[cfg(unix)]
     use std::io::{Seek, SeekFrom};
 
-    use omnileaf_testkit::ScratchFolder;
+    use omnileaf_engine::{
+        BookId, Library, LibraryListing, ResourceRouter, RootLocator, SeriesBookListing,
+        SystemClock,
+    };
+    use omnileaf_testkit::{ScratchFolder, write_sample_library};
 
     use super::*;
 
@@ -316,7 +417,8 @@ mod tests {
 
     struct FakeDocuments {
         folder: ScratchFolder,
-        paths: Mutex<Vec<PathBuf>>,
+        paths: Mutex<Vec<(PathBuf, usize)>>,
+        replacements: Mutex<BTreeMap<PathBuf, usize>>,
         served_names: Mutex<BTreeMap<String, String>>,
         failure: Mutex<Option<io::ErrorKind>>,
         listings: AtomicUsize,
@@ -325,6 +427,9 @@ mod tests {
         hides_stamps: AtomicBool,
         delete_failure: Mutex<Option<io::ErrorKind>>,
         deletes: AtomicUsize,
+        places: AtomicUsize,
+        cannot_place: AtomicBool,
+        opened: Mutex<Vec<PathBuf>>,
     }
 
     impl FakeDocuments {
@@ -332,6 +437,7 @@ mod tests {
             Arc::new(Self {
                 folder: ScratchFolder::new(TREE_NAME),
                 paths: Mutex::default(),
+                replacements: Mutex::default(),
                 served_names: Mutex::default(),
                 failure: Mutex::default(),
                 listings: AtomicUsize::new(0),
@@ -340,6 +446,9 @@ mod tests {
                 hides_stamps: AtomicBool::new(false),
                 delete_failure: Mutex::default(),
                 deletes: AtomicUsize::new(0),
+                places: AtomicUsize::new(0),
+                cannot_place: AtomicBool::new(false),
+                opened: Mutex::default(),
             })
         }
 
@@ -358,15 +467,67 @@ mod tests {
             *self.failure.lock().unwrap() = Some(kind);
         }
 
-        fn id_of(&self, path: PathBuf) -> DocumentId {
-            let mut paths = self.paths.lock().unwrap();
-            paths.push(path);
-            DocumentId::new(format!("doc-{}", paths.len() - 1))
+        fn replace(&self, name: &str, bytes: &[u8]) {
+            let path = self.folder.write(name, bytes);
+            *self.replacements.lock().unwrap().entry(path).or_default() += 1;
         }
 
-        fn path_of(&self, id: &DocumentId) -> PathBuf {
+        fn replacements_of(&self, path: &Path) -> usize {
+            self.replacements
+                .lock()
+                .unwrap()
+                .get(path)
+                .copied()
+                .unwrap_or_default()
+        }
+
+        /// Moves a document the way a provider whose ids survive a rename does, so every id under `from` follows it.
+        fn rename(&self, from: &str, to: &str) {
+            let (from, to) = (self.folder.path().join(from), self.folder.path().join(to));
+            fs::rename(&from, &to).unwrap();
+            for (path, _) in self.paths.lock().unwrap().iter_mut() {
+                if let Ok(inside) = path.strip_prefix(&from) {
+                    *path = if inside.as_os_str().is_empty() {
+                        to.clone()
+                    } else {
+                        to.join(inside)
+                    };
+                }
+            }
+        }
+
+        fn id_of(&self, path: PathBuf) -> DocumentId {
+            let replaced = self.replacements_of(&path);
+            let mut paths = self.paths.lock().unwrap();
+            let index = paths
+                .iter()
+                .position(|known| *known == (path.clone(), replaced))
+                .unwrap_or_else(|| {
+                    paths.push((path, replaced));
+                    paths.len() - 1
+                });
+            DocumentId::new(format!("doc-{index}"))
+        }
+
+        fn path_of(&self, id: &DocumentId) -> io::Result<PathBuf> {
             let index: usize = id.as_str().trim_start_matches("doc-").parse().unwrap();
-            self.paths.lock().unwrap()[index].clone()
+            let (path, replaced) = self.paths.lock().unwrap()[index].clone();
+            if replaced == self.replacements_of(&path) {
+                Ok(path)
+            } else {
+                Err(io::ErrorKind::NotFound.into())
+            }
+        }
+
+        fn place_of(&self, document: &DocumentId) -> io::Result<Option<Vec<String>>> {
+            let path = self.path_of(document)?;
+            let inside = path.strip_prefix(self.folder.path()).unwrap();
+            Ok((!self.cannot_place.load(Ordering::SeqCst)).then(|| {
+                inside
+                    .components()
+                    .map(|part| part.as_os_str().to_string_lossy().into_owned())
+                    .collect()
+            }))
         }
 
         fn failed(&self) -> io::Result<()> {
@@ -407,8 +568,10 @@ mod tests {
         ) -> io::Result<Vec<Document>> {
             self.failed()?;
             self.listings.fetch_add(1, Ordering::SeqCst);
-            let path =
-                folder.map_or_else(|| self.folder.path().to_path_buf(), |id| self.path_of(id));
+            let path = match folder {
+                Some(id) => self.path_of(id)?,
+                None => self.folder.path().to_path_buf(),
+            };
             let mut found: Vec<PathBuf> = fs::read_dir(path)?
                 .map(|entry| entry.map(|entry| entry.path()))
                 .collect::<io::Result<_>>()?;
@@ -419,7 +582,9 @@ mod tests {
         fn open(&self, _tree: &TreeUri, document: &DocumentId) -> io::Result<File> {
             self.failed()?;
             self.opens.fetch_add(1, Ordering::SeqCst);
-            let file = File::open(self.path_of(document))?;
+            let path = self.path_of(document)?;
+            let file = File::open(&path)?;
+            self.opened.lock().unwrap().push(path);
             if self.is_streaming.load(Ordering::SeqCst) {
                 Ok(streamed(file))
             } else {
@@ -432,7 +597,29 @@ mod tests {
             if let Some(kind) = *self.delete_failure.lock().unwrap() {
                 return Err(kind.into());
             }
-            fs::remove_file(self.path_of(document))
+            fs::remove_file(self.path_of(document)?)
+        }
+
+        fn children_placed(
+            &self,
+            tree: &TreeUri,
+            folder: &DocumentId,
+        ) -> io::Result<(Vec<Document>, Option<Vec<String>>)> {
+            self.failed()?;
+            self.places.fetch_add(1, Ordering::SeqCst);
+            let place = self.place_of(folder)?;
+            Ok((self.children(tree, Some(folder))?, place))
+        }
+
+        fn open_placed(
+            &self,
+            tree: &TreeUri,
+            document: &DocumentId,
+        ) -> io::Result<(File, Option<Vec<String>>)> {
+            self.failed()?;
+            self.places.fetch_add(1, Ordering::SeqCst);
+            let place = self.place_of(document)?;
+            Ok((self.open(tree, document)?, place))
         }
     }
 
@@ -480,11 +667,25 @@ mod tests {
 
     impl Fixture {
         fn new() -> Self {
+            Self::made_by(DocumentTree::new)
+        }
+
+        fn kept() -> Self {
+            Self::made_by(DocumentTree::kept)
+        }
+
+        fn made_by(
+            make: impl FnOnce(
+                Arc<FakeDocuments>,
+                &AndroidTree,
+                PathBuf,
+            ) -> DocumentTree<Arc<FakeDocuments>>,
+        ) -> Self {
             let documents = FakeDocuments::new();
             let copies = ScratchFolder::new("copies");
             let uri = TreeUri::parse("content://documents.test/tree/primary%3AComics".to_owned());
             let tree = AndroidTree::new(uri.unwrap(), TREE_NAME.to_owned(), String::new());
-            let tree = DocumentTree::new(
+            let tree = make(
                 Arc::clone(&documents),
                 &tree.unwrap(),
                 copies.path().to_path_buf(),
@@ -510,6 +711,18 @@ mod tests {
 
         fn deletes(&self) -> usize {
             self.documents.deletes.load(Ordering::SeqCst)
+        }
+
+        fn places(&self) -> usize {
+            self.documents.places.load(Ordering::SeqCst)
+        }
+
+        fn open_as_the_reader_does(&self, inside: &str) -> io::Result<Vec<u8>> {
+            let book = in_tree(inside);
+            self.tree.details(&book)?;
+            let bytes = read_all(self.tree.open(&book)?);
+            self.tree.file_version(&book)?;
+            Ok(bytes)
         }
     }
 
@@ -580,6 +793,357 @@ mod tests {
 
         assert_eq!((first, second), (BOOK.to_vec(), BOOK.to_vec()));
         assert_eq!(fixture.listings(), 3);
+    }
+
+    #[test]
+    fn opens_a_book_again_and_the_next_in_its_series_without_listing_a_folder() {
+        let fixture = Fixture::kept();
+        fixture.write("Series/v1.cbz", BOOK);
+        fixture.write("Series/v2.cbz", b"next");
+        fixture.open_as_the_reader_does("Series/v1.cbz").unwrap();
+        let listed = fixture.listings();
+
+        let again = fixture.open_as_the_reader_does("Series/v1.cbz").unwrap();
+        let next = fixture.open_as_the_reader_does("Series/v2.cbz").unwrap();
+
+        assert_eq!((again, next), (BOOK.to_vec(), b"next".to_vec()));
+        assert_eq!((listed, fixture.listings()), (2, 2));
+    }
+
+    #[test]
+    fn opens_the_new_document_of_a_book_replaced_since_its_folder_was_listed() {
+        let fixture = Fixture::kept();
+        fixture.write("Series/v1.cbz", BOOK);
+        fixture.open_as_the_reader_does("Series/v1.cbz").unwrap();
+
+        fixture.documents.replace("Series/v1.cbz", b"replaced");
+
+        let opened = fixture.open_as_the_reader_does("Series/v1.cbz").unwrap();
+        assert_eq!(opened, b"replaced");
+    }
+
+    #[test]
+    fn a_book_deleted_since_its_folder_was_listed_is_not_found() {
+        let fixture = Fixture::kept();
+        let file = fixture.write("Series/v1.cbz", BOOK);
+        fixture.open_as_the_reader_does("Series/v1.cbz").unwrap();
+
+        fs::remove_file(file).unwrap();
+
+        let opened = fixture.open_as_the_reader_does("Series/v1.cbz");
+        assert_eq!(opened.unwrap_err().kind(), io::ErrorKind::NotFound);
+    }
+
+    #[test]
+    fn finds_a_book_whose_folder_was_renamed_under_the_new_name_only() {
+        let fixture = Fixture::kept();
+        fixture.write("Series/v1.cbz", BOOK);
+        fixture.open_as_the_reader_does("Series/v1.cbz").unwrap();
+        let folder = fixture.documents.folder.path();
+
+        fs::rename(folder.join("Series"), folder.join("Renamed")).unwrap();
+
+        let old = fixture.open_as_the_reader_does("Series/v1.cbz");
+        let new = fixture.open_as_the_reader_does("Renamed/v1.cbz").unwrap();
+        assert_eq!(old.unwrap_err().kind(), io::ErrorKind::NotFound);
+        assert_eq!(new, BOOK);
+    }
+
+    #[test]
+    fn a_grant_revoked_since_the_folders_were_listed_fails_the_open_and_the_tree() {
+        let fixture = Fixture::kept();
+        fixture.write("Series/v1.cbz", BOOK);
+        fixture.open_as_the_reader_does("Series/v1.cbz").unwrap();
+
+        fixture.documents.fail_with(io::ErrorKind::PermissionDenied);
+
+        let opened = fixture.open_as_the_reader_does("Series/v1.cbz");
+        let tree = fixture.tree.details(Path::new(TREE_NAME));
+        assert_eq!(opened.unwrap_err().kind(), io::ErrorKind::PermissionDenied);
+        assert_eq!(tree.unwrap_err().kind(), io::ErrorKind::PermissionDenied);
+    }
+
+    #[test]
+    fn opens_a_book_a_rescan_found_since_its_folder_was_listed_by_listing_again() {
+        let fixture = Fixture::kept();
+        fixture.write("Series/v1.cbz", BOOK);
+        fixture.open_as_the_reader_does("Series/v1.cbz").unwrap();
+        let listed = fixture.listings();
+
+        fixture.write("Series/v2.cbz", b"next");
+
+        let found = fixture.open_as_the_reader_does("Series/v2.cbz").unwrap();
+        assert_eq!(found, b"next");
+        assert_eq!(fixture.listings(), listed + 2);
+    }
+
+    #[test]
+    fn opens_the_file_a_name_now_means_once_two_files_swapped_names_under_kept_ids() {
+        let fixture = Fixture::kept();
+        fixture.write("Series/v1.cbz", b"one");
+        fixture.write("Series/v2.cbz", b"two");
+        fixture.open_as_the_reader_does("Series/v1.cbz").unwrap();
+
+        fixture.documents.rename("Series/v1.cbz", "Series/swap.cbz");
+        fixture.documents.rename("Series/v2.cbz", "Series/v1.cbz");
+        fixture.documents.rename("Series/swap.cbz", "Series/v2.cbz");
+
+        let opened = fixture.open_as_the_reader_does("Series/v1.cbz").unwrap();
+        let version = fixture.tree.file_version(&in_tree("Series/v1.cbz"));
+        let on_disk = fixture.documents.folder.path().join("Series/v1.cbz");
+        assert_eq!(opened, b"two");
+        assert_eq!(
+            version.unwrap(),
+            omnileaf_formats::LocalStorage
+                .file_version(&on_disk)
+                .unwrap()
+        );
+    }
+
+    #[test]
+    fn opens_the_new_file_once_the_old_one_was_renamed_aside_under_its_kept_id() {
+        let fixture = Fixture::kept();
+        fixture.write("Series/v1.cbz", b"old");
+        fixture.open_as_the_reader_does("Series/v1.cbz").unwrap();
+
+        fixture
+            .documents
+            .rename("Series/v1.cbz", "Series/v1-old.cbz");
+        fixture.write("Series/v1.cbz", b"new");
+
+        let opened = fixture.open_as_the_reader_does("Series/v1.cbz").unwrap();
+        assert_eq!(opened, b"new");
+    }
+
+    #[test]
+    fn opens_the_file_in_a_new_folder_given_the_old_folders_name_under_kept_ids() {
+        let fixture = Fixture::kept();
+        fixture.write("Series/v1.cbz", b"old");
+        fixture.open_as_the_reader_does("Series/v1.cbz").unwrap();
+
+        fixture.documents.rename("Series", "Series-old");
+        fixture.write("Series/v1.cbz", b"new");
+
+        let opened = fixture.open_as_the_reader_does("Series/v1.cbz").unwrap();
+        assert_eq!(opened, b"new");
+    }
+
+    #[test]
+    fn opens_the_file_left_under_a_name_whose_old_file_moved_to_another_folder() {
+        let fixture = Fixture::kept();
+        fixture.write("Series/v1.cbz", b"old");
+        fs::create_dir(fixture.documents.folder.path().join("Other")).unwrap();
+        fixture.open_as_the_reader_does("Series/v1.cbz").unwrap();
+
+        fixture.documents.rename("Series/v1.cbz", "Other/v1.cbz");
+        fixture.write("Series/v1.cbz", b"new");
+
+        let opened = fixture.open_as_the_reader_does("Series/v1.cbz").unwrap();
+        assert_eq!(opened, b"new");
+    }
+
+    #[test]
+    fn checks_where_a_book_opened_again_lives_without_listing_a_folder() {
+        let fixture = Fixture::kept();
+        fixture.write("Series/v1.cbz", BOOK);
+        fixture.open_as_the_reader_does("Series/v1.cbz").unwrap();
+        let (listed, placed) = (fixture.listings(), fixture.places());
+
+        fixture.open_as_the_reader_does("Series/v1.cbz").unwrap();
+
+        assert_eq!(fixture.listings(), listed);
+        assert_eq!(fixture.places() - placed, 2);
+    }
+
+    #[test]
+    fn lists_the_folders_again_on_each_open_when_the_provider_cant_place_a_document() {
+        let fixture = Fixture::kept();
+        fixture.write("Series/v1.cbz", b"old");
+        fixture.documents.cannot_place.store(true, Ordering::SeqCst);
+        fixture.open_as_the_reader_does("Series/v1.cbz").unwrap();
+        fixture
+            .documents
+            .rename("Series/v1.cbz", "Series/v1-old.cbz");
+        fixture.write("Series/v1.cbz", b"new");
+
+        let opened = fixture.open_as_the_reader_does("Series/v1.cbz").unwrap();
+
+        assert_eq!(opened, b"new");
+    }
+
+    #[test]
+    fn trusts_a_scans_own_listings_without_asking_where_a_document_lives() {
+        let fixture = Fixture::new();
+        fixture.write("Series/v1.cbz", BOOK);
+        fixture.tree.entries(&in_tree("Series")).unwrap();
+
+        fixture.open_as_the_reader_does("Series/v1.cbz").unwrap();
+
+        assert_eq!(fixture.places(), 0);
+    }
+
+    async fn first_two_books(library: &Library) -> [BookId; 2] {
+        let series = library
+            .series(LibraryListing::default(), None)
+            .await
+            .unwrap();
+        let books = library
+            .series_books(
+                series.series.first().unwrap().id,
+                SeriesBookListing::default(),
+                None,
+            )
+            .await
+            .unwrap();
+        let mut ids = books.books.iter().map(|book| book.id);
+        [ids.next().unwrap(), ids.next().unwrap()]
+    }
+
+    #[tokio::test]
+    async fn opens_each_book_from_its_own_file_after_a_rescan_of_two_that_swapped_names() {
+        let documents = FakeDocuments::new();
+        write_sample_library(documents.folder.path()).unwrap();
+        let (home, cache, copies) = (
+            ScratchFolder::new("swap-home"),
+            ScratchFolder::new("swap-cache"),
+            ScratchFolder::new("swap-copies"),
+        );
+        let (scanned, kept, scan_copies) = (
+            Arc::clone(&documents),
+            Arc::clone(&documents),
+            copies.path().to_path_buf(),
+        );
+        let kept_copies = scan_copies.clone();
+        let library = Library::open(home.path().to_path_buf(), SystemClock)
+            .await
+            .unwrap()
+            .reading_trees_with(Arc::new(move |tree: &AndroidTree| {
+                Arc::new(DocumentTree::new(
+                    Arc::clone(&scanned),
+                    tree,
+                    scan_copies.clone(),
+                ))
+            }))
+            .keeping_trees_with(Arc::new(move |tree: &AndroidTree| {
+                Arc::new(DocumentTree::kept(
+                    Arc::clone(&kept),
+                    tree,
+                    kept_copies.clone(),
+                ))
+            }));
+        let uri = TreeUri::parse("content://documents.test/tree/primary%3AComics".to_owned());
+        let tree = AndroidTree::new(uri.unwrap(), TREE_NAME.to_owned(), String::new()).unwrap();
+        library
+            .add_folder(RootLocator::AndroidTree(tree))
+            .await
+            .unwrap();
+        let router = ResourceRouter::open(cache.path()).unwrap();
+        let [first, next] = first_two_books(&library).await;
+        let [one, two] = {
+            let mut paths = Vec::new();
+            for book in [next, first] {
+                documents.opened.lock().unwrap().clear();
+                router.open_book(&library, book, Vec::new()).await.unwrap();
+                let opened = documents.opened.lock().unwrap()[0].clone();
+                let inside = opened.strip_prefix(documents.folder.path()).unwrap();
+                paths.push(inside.to_string_lossy().into_owned());
+            }
+            [paths[1].clone(), paths[0].clone()]
+        };
+
+        documents.rename(&one, "swapping");
+        documents.rename(&two, &one);
+        documents.rename("swapping", &two);
+        let folder = library.folders(None).await.unwrap().folders.remove(0);
+        library.rescan_folder(folder.id).await.unwrap();
+        documents.opened.lock().unwrap().clear();
+        let reopened = ScratchFolder::new("swap-cache-after");
+        ResourceRouter::open(reopened.path())
+            .unwrap()
+            .open_book(&library, first, Vec::new())
+            .await
+            .unwrap();
+
+        let now_named = library.book_file_name(first).await.unwrap().unwrap().name;
+        let opened = documents.opened.lock().unwrap().clone();
+        let read = opened.last().and_then(|path| path.file_name());
+        assert_eq!(
+            read.map(|name| name.to_string_lossy().into_owned()),
+            Some(now_named),
+            "{opened:?}"
+        );
+    }
+
+    fn names_in(entries: &[Entry]) -> Vec<String> {
+        entries
+            .iter()
+            .map(|entry| entry.name.to_string_lossy().into_owned())
+            .collect()
+    }
+
+    #[test]
+    fn lists_the_folder_book_a_name_now_means_once_its_folder_was_renamed_and_replaced() {
+        let fixture = Fixture::kept();
+        fixture.write("Series/Book/001.jpg", BOOK);
+        fixture.write("Series/Book/002.jpg", BOOK);
+        fixture.tree.details(&in_tree("Series/Book")).unwrap();
+        fixture.tree.entries(&in_tree("Series/Book")).unwrap();
+
+        fixture.documents.rename("Series/Book", "Series/Book-old");
+        fixture.write("Series/Book/new.jpg", b"new");
+
+        let listed = fixture.tree.entries(&in_tree("Series/Book")).unwrap();
+        let page = read_all(fixture.tree.open(&in_tree("Series/Book/new.jpg")).unwrap());
+        let again = fixture.tree.entries(&in_tree("Series/Book")).unwrap();
+        assert_eq!(names_in(&listed), ["new.jpg"]);
+        assert_eq!(page, b"new");
+        assert_eq!(names_in(&again), ["new.jpg"]);
+    }
+
+    #[test]
+    fn lists_a_folder_book_opened_again_once_and_checks_where_it_lives() {
+        let fixture = Fixture::kept();
+        fixture.write("Series/Book/001.jpg", BOOK);
+        fixture.tree.details(&in_tree("Series/Book")).unwrap();
+        fixture.tree.entries(&in_tree("Series/Book")).unwrap();
+        let (listed, placed) = (fixture.listings(), fixture.places());
+
+        fixture.tree.details(&in_tree("Series/Book")).unwrap();
+        fixture.tree.entries(&in_tree("Series/Book")).unwrap();
+
+        assert_eq!(fixture.listings() - listed, 1);
+        assert_eq!(fixture.places() - placed, 1);
+    }
+
+    #[test]
+    fn lists_a_folder_book_again_whole_when_the_provider_cant_place_its_folder() {
+        let fixture = Fixture::kept();
+        fixture.write("Series/Book/001.jpg", BOOK);
+        fixture.documents.cannot_place.store(true, Ordering::SeqCst);
+        fixture.tree.entries(&in_tree("Series/Book")).unwrap();
+        fixture.documents.rename("Series/Book", "Series/Book-old");
+        fixture.write("Series/Book/new.jpg", b"new");
+
+        let listed = fixture.tree.entries(&in_tree("Series/Book")).unwrap();
+
+        assert_eq!(names_in(&listed), ["new.jpg"]);
+    }
+
+    #[test]
+    fn removes_the_file_a_name_now_means_through_a_kept_tree() {
+        let fixture = Fixture::kept();
+        fixture.write("Series/v1.cbz", b"old");
+        fixture.open_as_the_reader_does("Series/v1.cbz").unwrap();
+        fixture
+            .documents
+            .rename("Series/v1.cbz", "Series/v1-old.cbz");
+        let new = fixture.write("Series/v1.cbz", b"new");
+
+        fixture.tree.remove(&in_tree("Series/v1.cbz")).unwrap();
+
+        let old = fixture.documents.folder.path().join("Series/v1-old.cbz");
+        assert!(!new.exists());
+        assert!(old.is_file());
     }
 
     #[test]
@@ -735,22 +1299,22 @@ mod tests {
     }
 
     #[test]
-    fn lists_folders_again_once_it_holds_more_than_it_keeps() {
-        let fixture = Fixture::new();
-        let folders: Vec<String> = (0..FOLDER_LISTINGS_KEPT)
-            .map(|n| format!("{n:04}"))
-            .collect();
-        for folder in &folders {
-            fs::create_dir(fixture.documents.folder.path().join(folder)).unwrap();
+    fn lists_again_only_the_listings_it_let_go_once_they_outgrew_their_room() {
+        let mut fixture = Fixture::new();
+        fixture.tree = fixture.tree.with_listing_room(4);
+        for folder in ["f0", "f1", "f2"] {
+            fixture.write(&format!("{folder}/1.cbz"), BOOK);
         }
-        fixture.tree.entries(Path::new(TREE_NAME)).unwrap();
-        for folder in &folders {
-            fixture.tree.entries(&in_tree(folder)).unwrap();
+        for folder in [TREE_NAME, "Comics/f0", "Comics/f1"] {
+            fixture.tree.entries(Path::new(folder)).unwrap();
         }
         let listed = fixture.listings();
 
-        fixture.tree.details(&in_tree(&folders[0])).unwrap();
+        fixture.tree.details(&in_tree("f1/1.cbz")).unwrap();
+        let after_kept = fixture.listings();
+        fixture.tree.details(&in_tree("f0/1.cbz")).unwrap();
 
+        assert_eq!(after_kept, listed);
         assert_eq!(fixture.listings(), listed + 1);
     }
 

@@ -32,6 +32,7 @@
   --native-duration-snackbar-in: 500ms;
   --native-duration-snackbar-out: 200ms;
   --native-duration-menu-close: 150ms;
+  --native-duration-surface-close: 150ms;
   --native-duration-fade-reduced: 150ms;
   --native-ease-fast-spatial: linear(0, 0.02, 0.07, 0.15, 0.25 7.8%, 0.65 15.5%, 0.81, 0.93, 1.015, 1.07 29.9%, 1.09, 1.092 38.3%, 1.015 55.9%, 0.99 66.2%, 1);
   --native-ease-spatial: linear(0, 0.018, 0.06, 0.13, 0.2 9%, 0.53 18%, 0.692, 0.82, 0.9, 0.96, 0.99 45%, 1.012 54%, 1);

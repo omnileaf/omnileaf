@@ -9,7 +9,7 @@ use rusqlite::{OptionalExtension, Transaction};
 use crate::{
     Error,
     catalog::{
-        NewSeries, RootId, ScannedPlacement,
+        BookIdentities, NewSeries, RootId, ScannedPlacement,
         folder_joins::FolderJoins,
         native_path, record_verified_placements,
         series::{SeriesAdder, SeriesKey},
@@ -184,6 +184,7 @@ impl FolderRenameProof {
         &self,
         placements: Vec<ScannedPlacement>,
         other_copies: &BTreeSet<BookId>,
+        identities: &BookIdentities,
     ) -> (Vec<RenamedFolder>, Vec<ScannedPlacement>) {
         let mut destinations: BTreeMap<PathBuf, Vec<ScannedPlacement>> = BTreeMap::new();
         let mut ordinary = Vec::new();
@@ -211,7 +212,8 @@ impl FolderRenameProof {
             let Some(sample) = books.first() else {
                 continue;
             };
-            if let Some((id, previous)) = self.matching_source(&location, &books, other_copies)
+            if let Some((id, previous)) =
+                self.matching_source(&location, &books, other_copies, identities)
                 && !colliding.contains(&sample.series.natural_key)
             {
                 moved.push(RenamedFolder {
@@ -234,11 +236,12 @@ impl FolderRenameProof {
         location: &Path,
         books: &[ScannedPlacement],
         other_copies: &BTreeSet<BookId>,
+        identities: &BookIdentities,
     ) -> Option<(SeriesId, &PriorFolder)> {
         let sample = books.first()?;
         let series = *self
             .series_of_book
-            .get(&BookId::local(&sample.fingerprint))?;
+            .get(&identities.of(&sample.fingerprint, &sample.file))?;
         let previous = self.sources.get(&series)?;
         if !self.scan.folders.contains(location)
             || !self.scan.can_read(location)
@@ -249,7 +252,7 @@ impl FolderRenameProof {
         }
         let ids: BTreeSet<_> = books
             .iter()
-            .map(|book| BookId::local(&book.fingerprint))
+            .map(|book| identities.of(&book.fingerprint, &book.file))
             .collect();
         (ids == previous.books
             && ids.is_disjoint(other_copies)
@@ -263,6 +266,7 @@ pub fn record_renamed_folder(
     transaction: &Transaction<'_>,
     moved: &RenamedFolder,
     observed: &BTreeSet<PathBuf>,
+    identities: &BookIdentities,
 ) -> Result<(), Error> {
     let root = moved.root;
     let collation = TitleCollation::stored(transaction)?;
@@ -278,7 +282,7 @@ pub fn record_renamed_folder(
         let year = moved.naming.year().map(|sourced| sourced.value);
         folders.add_at(root, &moved.destination, moved.series, year, &collation)?;
     }
-    record_verified_placements(transaction, &moved.books, observed)
+    record_verified_placements(transaction, &moved.books, observed, identities)
 }
 
 #[cfg(test)]

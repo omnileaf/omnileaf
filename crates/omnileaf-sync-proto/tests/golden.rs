@@ -118,6 +118,7 @@ enum FingerprintInput {
     Dir1 { files: Vec<(String, u64)> },
     Raw1 { size: u64 },
     Pgs1 { pages: Vec<(u64, String)> },
+    Page1 { size: u64 },
     File1 { size: u64 },
 }
 
@@ -150,7 +151,9 @@ fn fingerprint_of(input: &FingerprintInput) -> Option<Fingerprint> {
             let content = support::sample_file(*size);
             Fingerprint::raw1(*size, &support::raw1_samples(&content)).unwrap()
         }
-        FingerprintInput::Pgs1 { .. } | FingerprintInput::File1 { .. } => return None,
+        FingerprintInput::Pgs1 { .. }
+        | FingerprintInput::Page1 { .. }
+        | FingerprintInput::File1 { .. } => return None,
     };
     Some(fingerprint)
 }
@@ -180,6 +183,14 @@ fn evidence_of(input: &FingerprintInput) -> Option<[u8; 32]> {
                 sample_digest: unhex(sample_digest).try_into().unwrap(),
             });
             Some(*PagesDigest::pgs1(samples).unwrap().as_bytes())
+        }
+        FingerprintInput::Page1 { size } => {
+            let page = support::sample_file(*size);
+            let [head, tail] = PageSample::page1_ranges(*size).map(|range| {
+                page.get(usize::try_from(range.start).unwrap()..usize::try_from(range.end).unwrap())
+                    .unwrap()
+            });
+            Some(PageSample::page1(*size, head, tail).unwrap().sample_digest)
         }
         FingerprintInput::File1 { size } => {
             let mut digester = FileDigest::file1(*size);

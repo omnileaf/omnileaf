@@ -12,6 +12,7 @@ mod books_removal;
 mod byte_budget;
 mod chapter_volumes;
 mod clock;
+mod content_digests;
 mod cover_path;
 mod cover_thumbnails;
 mod crash_report;
@@ -34,6 +35,7 @@ mod home_move;
 mod ipc_brand;
 mod lane;
 mod library;
+mod library_backup;
 mod library_book;
 mod library_category;
 mod library_changes;
@@ -93,6 +95,7 @@ mod series_naming;
 mod series_numbering;
 mod series_overview;
 mod series_volume;
+mod settling;
 mod side_borders;
 mod skipped_types;
 mod stand_ins;
@@ -142,8 +145,15 @@ pub use home_folder_setting::{
 };
 pub use lane::LaneStopped;
 pub use library::{
-    AndroidImport, Library, LibraryError, LibraryFolders, OpenTree, SeriesShown, ShownInTree,
-    ShownOnDisk,
+    AndroidImport, Library, LibraryError, LibraryFolders, NameLimit, OpenTree, SeriesShown,
+    ShownInTree, ShownOnDisk,
+};
+pub use library_backup::{
+    BackupFolder, BackupFolderKind, BackupHeader, BackupHolds, BackupMaking, BackupPassword,
+    BackupRefusal, BackupSaveFailure, BackupSnapshot, BackupTurn, ExportedBackup, HistoryLeftOut,
+    LibraryBackup, LibraryBackupPreview, RestorePreview, RestoreRefused, Restored,
+    read_backup_snapshot, read_home_tree, restores_begun, take_backup_turn,
+    take_backup_turn_blocking, try_take_backup_turn,
 };
 pub use library_book::{
     BookCursor, BookFileState, BookId, BookReading, BooksShown, ClearedBookmarks, ReadMark,

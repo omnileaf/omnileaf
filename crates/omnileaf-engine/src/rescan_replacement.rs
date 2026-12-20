@@ -4,7 +4,8 @@ use std::{
 };
 
 use omnileaf_db::catalog::{
-    BookFile, NamedSeries, PriorReplacementFile, ReplacementFolderAliases, ScannedBook,
+    BookFile, BookIdentities, NamedSeries, PriorReplacementFile, ReplacementFolderAliases,
+    ScannedBook,
 };
 use omnileaf_sync_proto::{BookId, Fingerprint, KeyError, SeriesId};
 
@@ -143,6 +144,7 @@ impl ReplacementScan {
         &mut self,
         read: Vec<ReadBook>,
         removed: &BTreeSet<BookId>,
+        identities: &BookIdentities,
     ) -> Vec<ReadBook> {
         let mut ordinary = Vec::new();
         for entry in read {
@@ -150,7 +152,7 @@ impl ReplacementScan {
                 ordinary.push(entry);
                 continue;
             };
-            let id = BookId::local(&book.fingerprint);
+            let id = identities.of(&book.fingerprint, &book.file);
             let path = series_location(&book.file.location);
             if removed.contains(&id) {
                 if let Some(folder) = self.folders.get_mut(path) {

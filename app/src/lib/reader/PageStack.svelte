@@ -33,6 +33,7 @@
     spreadToHold,
   } from "#lib/reader/page-cells.ts";
   import {
+    type SlideSettle,
     type SlideStart,
     slideTiming,
     turnsOnScreen,
@@ -83,6 +84,7 @@
     isBlank,
     slide,
     isSettling,
+    settle,
     startAt,
     showsLoadingAtOnce,
     isSliderHeld,
@@ -107,6 +109,7 @@
     isBlank: boolean;
     slide: number;
     isSettling: boolean;
+    settle: SlideSettle;
     startAt: SpreadPlace | undefined;
     showsLoadingAtOnce: boolean;
     isSliderHeld: boolean;
@@ -121,6 +124,8 @@
     readonly kind: "slide" | "cut";
     readonly start: SlideStart;
     readonly isFlying: boolean;
+    readonly settle: SlideSettle;
+    readonly overshoot: number;
   }
 
   interface HeldPoint {
@@ -166,7 +171,13 @@
     turnsOnScreen(
       flight === undefined
         ? { from: slide, to: slide }
-        : { from: flight.from, to: flight.kind === "cut" ? flight.from : 0 },
+        : {
+            from: flight.from,
+            to:
+              flight.kind === "cut"
+                ? flight.from
+                : -flight.from * flight.overshoot,
+          },
       spaceWidth,
       nextSide,
     ),
@@ -397,6 +408,24 @@
     return offset * nextSide * spaceWidth;
   }
 
+  /** A spring bounces past the page it lands on, uncovering the page beyond, so only a slide of one page or less settles on it, the pages drawn stay three, and something drawn must lie past it. */
+  function settleFor(from: number): SlideSettle {
+    if (settle !== "spring" || from === 0 || Math.abs(from) > spaceWidth) {
+      return "curve";
+    }
+    return isDrawnAt(position + Math.sign(from) * nextSide)
+      ? "spring"
+      : "curve";
+  }
+
+  function isDrawnAt(at: number): boolean {
+    const beyond = spreads[at];
+    if (beyond === undefined) {
+      return edges.some((edge) => edge.at === at);
+    }
+    return beyond.every((index) => isBlank || decoded.has(index));
+  }
+
   function followTurn(at: number, across: number, settles: boolean): void {
     const turned = at - lastPosition;
     followHeading(turned);
@@ -407,12 +436,18 @@
       stopFlying();
       drawn = undefined;
       const from = shift + restOf(turned);
+      const flightSettle = settleFor(from);
       flight = {
         from,
         kind:
           Math.abs(from) < LONGEST_SLIDE_SPREADS * spaceWidth ? "slide" : "cut",
         start,
         isFlying: false,
+        settle: flightSettle,
+        overshoot:
+          scroller === undefined
+            ? 0
+            : slideTiming(scroller, start, flightSettle).overshoot,
       };
     } else if (!settles && flight !== undefined) {
       stopFlying();
@@ -442,7 +477,7 @@
     if (leaving === undefined || scroller === undefined) {
       return;
     }
-    const timing = slideTiming(scroller, leaving.start);
+    const timing = slideTiming(scroller, leaving.start, leaving.settle);
     const painted = [...scroller.querySelectorAll<HTMLElement>("[data-turns]")];
     if (timing.duration <= 0 || painted.length === 0) {
       land();
@@ -588,7 +623,7 @@
     startingPlace = undefined;
   }
 
-  /** Forgets how the page's last image fared, so an image mounted afresh shows only once it decodes and a failure clears once it loads. */
+  /** Forgets how the page's last image fared, so an image mounted afresh shows only once it decodes and a failure clears once it loads, and a page counts as decoded only while its image is on the page. */
   function freshImage(index: number): Attachment<HTMLImageElement> {
     return () => {
       untrack(() => {
@@ -598,6 +633,11 @@
         retries.delete(index);
         groundedPages.delete(index);
       });
+      return () => {
+        untrack(() => {
+          decoded.delete(index);
+        });
+      };
     };
   }
 

@@ -1,0 +1,110 @@
+package app.omnileaf
+
+import android.content.ContentResolver
+import android.net.Uri
+import android.provider.DocumentsContract
+import androidx.core.net.toUri
+import java.time.Duration
+
+private const val PUT = 0
+private const val NOT_PUT = -1
+private const val CANNOT_HOLD_BACKUPS = -2
+private const val RENAMED = 0
+private const val NOT_RENAMED = 1
+private const val RENAME_REFUSED = 2
+
+/** Listing, renaming or deleting takes well under a second on a local folder, so a minute bounds a slow provider. */
+private val STEP_LIMIT: Duration = Duration.ofMinutes(1)
+
+/** A provider slower than this still gets the whole backup written before its write counts as failed. */
+private const val SLOWEST_WRITE_BYTES_PER_SECOND = 256L * 1024
+
+/** The Backups folder inside a home folder picked on Android, which the backup engine calls by these names through JNI. */
+internal interface BackupHomes {
+    /** The names in the Backups folder, made when missing, or null when Android no longer lets the app reach the home folder. */
+    fun names(tree: String): Array<String>?
+
+    /** 0 once [bytes] are written, flushed and read back unchanged, -2 when the provider can't hold backups, else -1. */
+    fun put(
+        tree: String,
+        name: String,
+        bytes: ByteArray,
+    ): Int
+
+    /** 0 once renamed, 2 when the folder's provider refuses renaming, or 1 when the rename failed otherwise. */
+    fun rename(
+        tree: String,
+        from: String,
+        to: String,
+    ): Int
+
+    fun delete(
+        tree: String,
+        name: String,
+    ): Boolean
+}
+
+/** Each step has its own time limit, the write's sized for the backup, so a hung provider costs one step, never a later run. */
+internal class TreeBackupHomes(
+    private val resolver: ContentResolver,
+    private val steps: TimedSteps = TimedSteps(),
+) : BackupHomes {
+    private val documents = BackupDocuments(resolver)
+
+    override fun names(tree: String): Array<String>? =
+        steps.run(STEP_LIMIT, { reached { documents.children(documents.backups(tree.toUri())).keys.toTypedArray() } })
+
+    override fun put(
+        tree: String,
+        name: String,
+        bytes: ByteArray,
+    ): Int =
+        when (steps.run(transferLimit(bytes.size.toLong()), { reached { documents.put(tree.toUri(), name, bytes) } }, ::undo)) {
+            is Put.Written -> PUT
+            Put.Refused -> CANNOT_HOLD_BACKUPS
+            Put.Failed, null -> NOT_PUT
+        }
+
+    override fun rename(
+        tree: String,
+        from: String,
+        to: String,
+    ): Int = steps.run(STEP_LIMIT, { reached { renamed(tree.toUri(), from, to) } }) ?: NOT_RENAMED
+
+    override fun delete(
+        tree: String,
+        name: String,
+    ): Boolean =
+        steps.run(STEP_LIMIT, { reached { documents.file(tree.toUri(), name)?.let { DocumentsContract.deleteDocument(resolver, it) } } }) ==
+            true
+
+    private fun renamed(
+        tree: Uri,
+        from: String,
+        to: String,
+    ): Int {
+        val document = documents.file(tree, from) ?: return NOT_RENAMED
+        return try {
+            if (DocumentsContract.renameDocument(resolver, document, to) != null) RENAMED else NOT_RENAMED
+        } catch (_: UnsupportedOperationException) {
+            RENAME_REFUSED
+        }
+    }
+
+    /** A write that finished after its run gave up is deleted, so the engine never names a file it stopped waiting for. */
+    private fun undo(put: Put) {
+        if (put is Put.Written) reached { DocumentsContract.deleteDocument(resolver, put.document) }
+    }
+}
+
+/** A minute for the step and a second for every 256 KiB moved, so a slow provider still finishes and a stalled one ends. */
+internal fun transferLimit(bytes: Long): Duration = STEP_LIMIT.plusSeconds(bytes / SLOWEST_WRITE_BYTES_PER_SECOND)
+
+/** A revoked grant, a moved folder and a vanished provider each throw differently; the engine needs only the failure. */
+@Suppress("TooGenericExceptionCaught")
+internal inline fun <T> reached(step: () -> T?): T? =
+    try {
+        step()
+    } catch (_: Exception) {
+        null
+    }

@@ -1,6 +1,8 @@
 import { expect, test } from "vitest";
 
+import { coverTileLook } from "#lib/library/cover-tile.ts";
 import { listRowLook } from "#lib/library/list-row-look.ts";
+import { tabBarLook } from "#lib/navigation/tab-bar.ts";
 import { TINTED } from "#lib/settings/setting-row-look.ts";
 
 import {
@@ -10,7 +12,12 @@ import {
 } from "../button/looks.ts";
 import { ITEM_LOOKS } from "../item/looks.ts";
 import { menuLook } from "../menu-look.ts";
-import { RIPPLE, RIPPLE_IN_SHAPE } from "./press-ripple.ts";
+import {
+  RIPPLE,
+  RIPPLE_IN_PART,
+  RIPPLE_IN_SHAPE,
+  RIPPLE_OVER,
+} from "./press-ripple.ts";
 
 const PRESSED_AT_ONCE = "android:max-medium:active:transition-none";
 
@@ -70,3 +77,25 @@ test.each([
     "android:max-medium:active:before:transition-none",
   );
 });
+
+test("ripples an Android library cover on its pressed layer, shown at once", () => {
+  const tile = classesOf(coverTileLook("android").link);
+
+  expect(tile).toContain(RIPPLE_OVER);
+  expect(tile).toContain("max-medium:active:after:transition-none");
+  expect(tile).toContain("max-medium:active:after:bg-native-row-pressed");
+});
+
+test("ripples an Android tab inside its pill", () => {
+  expect(classesOf(tabBarLook("android").tab)).toContain(RIPPLE_IN_PART);
+});
+
+test.each(["ios", "linux", "macos", "windows"] as const)(
+  "leaves %s's covers and tabs without a ripple",
+  (platform) => {
+    expect([
+      ...classesOf(coverTileLook(platform).link),
+      ...classesOf(tabBarLook(platform).tab),
+    ]).not.toEqual(expect.arrayContaining([expect.stringMatching(/^ripple/)]));
+  },
+);

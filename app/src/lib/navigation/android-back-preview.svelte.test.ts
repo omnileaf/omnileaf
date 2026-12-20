@@ -163,6 +163,16 @@ test("rests once the page has finished leaving", () => {
   expect(preview.commit).toBeUndefined();
 });
 
+test("leaves a back that started but never moved, as Android's Back key sends, to the screens' own transition", () => {
+  const preview = new AndroidBackPreview(LOOK);
+  preview.follow({ kind: "started", at: at(0) }, screen());
+
+  preview.navigationGoesAhead(COPY);
+
+  expect(preview.phase).toBe("resting");
+  expect(preview.commit).toBeUndefined();
+});
+
 test("has no page to let leave when no gesture was moving", () => {
   const preview = new AndroidBackPreview(LOOK);
 

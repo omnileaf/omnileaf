@@ -29,7 +29,10 @@
     "rounded-full bg-native-switch-thumb-off block-native-switch-knob inline-native-switch-knob-length group-aria-checked/switch:bg-native-switch-thumb group-aria-checked/switch:block-native-switch-knob-on group-aria-checked/switch:inline-native-switch-knob-on-length ios:shadow-switch-knob android:group-data-disabled/switch:bg-foreground/38 android:group-data-disabled/switch:group-aria-checked/switch:bg-background macos:shadow-switch-knob";
 
   const ANDROID_PRESSED_THUMB =
-    "android:relative android:motion-navigation:transition-[inline-size,block-size,margin] android:duration-morph android:ease-emphasized android:group-enabled/switch:group-active/switch:block-native-switch-knob-pressed android:group-enabled/switch:group-active/switch:inline-native-switch-knob-pressed android:group-enabled/switch:group-active/switch:mx-[calc((var(--spacing-native-switch-knob)-var(--spacing-native-switch-knob-pressed))/2)] android:group-enabled/switch:group-active/switch:group-aria-checked/switch:mx-[calc((var(--spacing-native-switch-knob-on)-var(--spacing-native-switch-knob-pressed))/2)] android:group-enabled/switch:group-active/switch:bg-native-switch-thumb-pressed-off android:group-enabled/switch:group-active/switch:group-aria-checked/switch:bg-native-switch-thumb-pressed android:group-focus-visible/switch:group-aria-checked/switch:bg-native-switch-thumb-pressed";
+    "android:relative android:medium:motion-navigation:transition-[inline-size,block-size,margin] android:medium:duration-morph android:medium:ease-emphasized android:group-enabled/switch:group-active/switch:block-native-switch-knob-pressed android:group-enabled/switch:group-active/switch:inline-native-switch-knob-pressed android:group-enabled/switch:group-active/switch:mx-[calc((var(--spacing-native-switch-knob)-var(--spacing-native-switch-knob-pressed))/2)] android:group-enabled/switch:group-active/switch:group-aria-checked/switch:mx-[calc((var(--spacing-native-switch-knob-on)-var(--spacing-native-switch-knob-pressed))/2)] android:group-enabled/switch:group-active/switch:bg-native-switch-thumb-pressed-off android:group-enabled/switch:group-active/switch:group-aria-checked/switch:bg-native-switch-thumb-pressed android:group-focus-visible/switch:group-aria-checked/switch:bg-native-switch-thumb-pressed";
+
+  const ANDROID_PHONE_SLIDING_THUMB =
+    "android:max-medium:absolute android:max-medium:inset-y-none android:max-medium:my-auto android:max-medium:inset-s-native-switch-inset android:max-medium:group-aria-checked/switch:inset-s-[calc(100%-var(--spacing-native-switch-inset-on)-var(--spacing-native-switch-knob-on-length))] android:max-medium:motion-sheets:transition-[inline-size,block-size,margin,inset-inline-start] android:max-medium:motion-sheets:duration-fast-spatial android:max-medium:motion-sheets:ease-fast-spatial";
 
   const ANDROID_TRACK = "android:relative android:isolate";
 
@@ -58,7 +61,9 @@
       children === undefined && ANDROID_FOCUSED_TRACK,
     ]}
   >
-    <SwitchPrimitive.Thumb class={[THUMB, ANDROID_PRESSED_THUMB]} />
+    <SwitchPrimitive.Thumb
+      class={[THUMB, ANDROID_PRESSED_THUMB, ANDROID_PHONE_SLIDING_THUMB]}
+    />
     {#if isAndroid}
       <span data-switch-halo class={ANDROID_HALO}></span>
     {/if}

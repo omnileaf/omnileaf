@@ -35,6 +35,11 @@ const BOOKS_FOUND_ONLY_IN_ROOT: &str = "DELETE FROM book
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct RootId(pub(crate) i64);
 
+impl RootId {
+    /// Stands for the folder of a file opened from outside the library, since the catalog's rows count from 1.
+    pub const OUTSIDE_THE_LIBRARY: Self = Self(0);
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum RootKind {
     Home,

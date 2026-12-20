@@ -25,7 +25,16 @@ pub(crate) fn read_trees(app: &App, library: Library, data_dir: Option<&Path>) -
         cache.join(HANDED_COPIES_FOLDER),
     ));
     let copies = cache.join(STREAMED_COPIES_FOLDER);
-    library.reading_trees_with(Arc::new(move |tree: &AndroidTree| {
-        Arc::new(DocumentTree::new(access.clone(), tree, copies.clone()))
-    }))
+    let (kept_access, kept_copies) = (access.clone(), copies.clone());
+    library
+        .reading_trees_with(Arc::new(move |tree: &AndroidTree| {
+            Arc::new(DocumentTree::new(access.clone(), tree, copies.clone()))
+        }))
+        .keeping_trees_with(Arc::new(move |tree: &AndroidTree| {
+            Arc::new(DocumentTree::kept(
+                kept_access.clone(),
+                tree,
+                kept_copies.clone(),
+            ))
+        }))
 }

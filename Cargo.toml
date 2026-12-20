@@ -13,6 +13,7 @@ publish = false
 
 [workspace.dependencies]
 anyhow = "1.0.104"
+argon2 = { version = "0.5.3", default-features = false, features = ["zeroize"] }
 axum = { version = "0.8.9", default-features = false, features = ["http1", "json", "tokio"] }
 base64 = { version = "0.23.1", default-features = false, features = ["alloc"] }
 blake3 = { version = "1.8.7", default-features = false, features = ["pure"] }
@@ -37,10 +38,12 @@ icu_locale_core = { version = "=2.4.0", features = ["alloc"] }
 icu_provider = { version = "=2.4.0", default-features = false }
 image-webp = "0.2.4"
 imagesize = { version = "0.15.0", default-features = false, features = ["bmp", "gif", "heif", "jpeg", "jxl", "png", "webp"] }
+jni = { version = "0.21.1", default-features = false }
 jpeg-decoder = { version = "0.3.2", default-features = false, features = ["rayon"] }
 jpeg-encoder = { version = "0.7.1", default-features = false, features = ["std"] }
 jxl-oxide = { version = "0.12.6", default-features = false }
 omnileaf-admin = { path = "crates/omnileaf-admin" }
+omnileaf-backup-job = { path = "crates/omnileaf-backup-job" }
 omnileaf-cache = { path = "crates/omnileaf-cache" }
 omnileaf-db = { path = "crates/omnileaf-db" }
 omnileaf-edge-swipe = { path = "crates/omnileaf-edge-swipe" }
@@ -61,6 +64,7 @@ png = "0.18.1"
 proptest = "1.11.0"
 quick-xml = "0.42.0"
 reqwest = { version = "0.13.5", default-features = false, features = ["rustls-no-provider", "json", "http2"] }
+ring = { version = "0.17.14", default-features = false }
 rusqlite = { version = "0.43.0", default-features = false, features = ["bundled", "cache", "fallible_uint", "functions", "hooks"] }
 rustix = { version = "1.1.5", features = ["fs"] }
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
@@ -93,7 +97,9 @@ webpki-roots = "1.0.11"
 webkit2gtk = { version = "2.0.2", features = ["v2_34"] }
 windows-sys = { version = "0.101.0", features = ["Win32_Foundation", "Win32_Graphics_Dwm", "Win32_NetworkManagement_WNet", "Win32_Security", "Win32_Storage_FileSystem", "Win32_System_IO", "Win32_System_Ioctl", "Win32_System_Power", "Win32_System_Registry", "Win32_UI_WindowsAndMessaging"] }
 zbus = { version = "5.19.0", default-features = false, features = ["tokio"] }
+zeroize = { version = "1.9.1", default-features = false, features = ["alloc"] }
 zip = { version = "9.0.4", default-features = false, features = ["deflate-flate2"] }
+zstd = { version = "0.13.6", default-features = false }
 
 [workspace.lints.rust]
 unsafe_code = "forbid"
@@ -117,6 +123,8 @@ unimplemented = "warn"
 unwrap_used = "warn"
 
 [profile.dev.package]
+argon2.opt-level = 3
+blake2.opt-level = 3
 crc32fast.opt-level = 3
 fast_image_resize.opt-level = 3
 fdeflate.opt-level = 3

@@ -143,6 +143,26 @@ test.describe("swiping back from the reader", { tag: "@native" }, () => {
     await expect(dimming(page)).toHaveCSS("opacity", "0.125");
   });
 
+  test("brings the series in behind a swipe that starts as soon as the book is asked for", async ({
+    page,
+    platform,
+  }) => {
+    test.skip(platform !== "ios", "the edge swipe is the iPhone's");
+    await servePages(page);
+    await page.goto(`/series/${SERIES_ID}`);
+    const firstBook = page
+      .getByRole("main")
+      .getByRole("link", { name: new RegExp(`${SERIES_TITLE} v01`) })
+      .first();
+    await expect(firstBook).toBeVisible();
+    await firstBook.click();
+    await expect(page).toHaveURL(READER_URL);
+
+    await swipe({ kind: "moved", progress: HALFWAY });
+
+    await expect(previousScreen(page)).toContainText(SERIES_TITLE);
+  });
+
   test("brings in the search page the book was opened from, whatever it searched for", async ({
     page,
     platform,

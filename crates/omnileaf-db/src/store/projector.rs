@@ -688,19 +688,35 @@ pub(crate) fn project(connection: &Connection, key: Key, value: &Value) -> Resul
 
 #[tracing::instrument(skip_all)]
 pub(crate) fn rebuild(connection: &Connection) -> Result<Changed, Error> {
+    let mut projected = BTreeSet::new();
+    rebuild_noting(connection, |key| {
+        projected.insert(key);
+    })?;
+    Ok(Changed::Registers {
+        keys: projected,
+        recounted: true,
+    })
+}
+
+/// Rebuilds every projection without keeping a key, for a restore that announces the whole library as replaced.
+pub(crate) fn rebuild_replacing(connection: &Connection) -> Result<(), Error> {
+    rebuild_noting(connection, |_| {})
+}
+
+fn rebuild_noting(connection: &Connection, mut noted: impl FnMut(Key)) -> Result<(), Error> {
     connection.execute("DELETE FROM book_state", [])?;
     connection.execute("DELETE FROM book_bookmark", [])?;
     connection.execute("DELETE FROM book_removed", [])?;
     for clear in CLEAR_LABELS.into_iter().chain(CLEAR_SERIES_EDITS) {
         connection.execute(clear, [])?;
     }
-    let mut projected = BTreeSet::new();
+    let mut registers = 0_usize;
     let mut rows: BTreeMap<BookId, BookStateRow> = BTreeMap::new();
     let mut bookmarks: BTreeMap<BookmarkId, BookmarkRow> = BTreeMap::new();
     let mut labels = LabelRows::default();
     let mut edited = BTreeSet::new();
     let mut removed = BTreeSet::new();
-    for (key, projection) in shown_projections(connection)? {
+    for_each_shown(connection, |key, projection| {
         match (projection.book(), key) {
             (Some(book), _) => projection.fill(rows.entry(book).or_default()),
             (None, Key::Bookmark(bookmark)) => {
@@ -725,8 +741,9 @@ pub(crate) fn rebuild(connection: &Connection) -> Result<Changed, Error> {
             }
             (None, _) => {}
         }
-        projected.insert(key);
-    }
+        registers += 1;
+        noted(key);
+    })?;
     for series in edited {
         project_series_edit(connection, series)?;
     }
@@ -750,28 +767,26 @@ pub(crate) fn rebuild(connection: &Connection) -> Result<Changed, Error> {
             row.is_read,
         ))?;
     }
-    tracing::info!(
-        registers = projected.len(),
-        "rebuilt the projections from the registers"
-    );
-    Ok(Changed::Registers {
-        keys: projected,
-        recounted: true,
-    })
+    tracing::info!(registers, "rebuilt the projections from the registers");
+    Ok(())
 }
 
 pub(crate) fn shown_keys(connection: &Connection) -> Result<BTreeSet<Key>, Error> {
-    Ok(shown_projections(connection)?
-        .into_iter()
-        .map(|(key, _)| key)
-        .collect())
+    let mut keys = BTreeSet::new();
+    for_each_shown(connection, |key, _| {
+        keys.insert(key);
+    })?;
+    Ok(keys)
 }
 
-fn shown_projections(connection: &Connection) -> Result<Vec<(Key, Projection)>, Error> {
+/// Visits every register the current profile shows with its projection, read marks last, without holding the registers at once.
+fn for_each_shown(
+    connection: &Connection,
+    mut visit: impl FnMut(Key, Projection),
+) -> Result<(), Error> {
     let profile = current_profile(connection)?;
     let mut statement = connection.prepare(REGISTERS_SHOWN_IN_PROFILE)?;
     let mut registers = statement.query([profile.as_bytes(), ProfileId::shared().as_bytes()])?;
-    let mut shown = Vec::new();
     let mut shared_reads = Vec::new();
     let mut personal_reads = Vec::new();
     let mut inheritance = BTreeSet::new();
@@ -800,10 +815,12 @@ fn shown_projections(connection: &Connection) -> Result<Vec<(Key, Projection)>, 
                 personal_reads.push((book, projection));
             }
         } else {
-            shown.push((key, projection));
+            visit(key, projection);
         }
     }
-    shown.extend(shared_reads);
+    for (key, projection) in shared_reads {
+        visit(key, projection);
+    }
     for (book, projection) in personal_reads {
         let key = LatestKey::BookRead(book);
         if inheritance.contains(&book) {
@@ -812,9 +829,9 @@ fn shown_projections(connection: &Connection) -> Result<Vec<(Key, Projection)>, 
                 continue;
             }
         }
-        shown.push((key.into(), projection));
+        visit(key.into(), projection);
     }
-    Ok(shown)
+    Ok(())
 }
 
 fn projectable(entity: &str, id: &[u8], field: &str, cbor: &[u8]) -> Option<(Key, Projection)> {

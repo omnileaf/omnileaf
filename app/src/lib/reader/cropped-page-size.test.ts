@@ -78,6 +78,7 @@ test("sizes a page turned one at a time by its own image once another page takes
     isBlank: false,
     slide: 0,
     isSettling: false,
+    settle: "curve",
     startAt: undefined,
     showsLoadingAtOnce: false,
     isSliderHeld: false,
