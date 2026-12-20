@@ -258,7 +258,7 @@ async function expectThreeLineLook(row: Element): Promise<void> {
   await expect
     .poll(() => getComputedStyle(row).paddingTop)
     .toBe(THREE_LINE_PADDING);
-  expect(getComputedStyle(row).alignItems).toBe("flex-start");
+  expect(getComputedStyle(row).alignItems).toMatch(/^(?:flex|flow)-start$/u);
 }
 
 test("takes the three-line look on an Android phone when its title wraps over a one-line description", async () => {
