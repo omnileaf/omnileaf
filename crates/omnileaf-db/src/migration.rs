@@ -1040,7 +1040,7 @@ mod tests {
             matches!(
                 self.place(number, values),
                 Err(rusqlite::Error::SqliteFailure(failure, _))
-                    if failure.extended_code == rusqlite::ffi::SQLITE_CONSTRAINT_CHECK
+                    if failure.extended_code.get() == rusqlite::ffi::SQLITE_CONSTRAINT_CHECK
             )
         }
     }
