@@ -5,12 +5,14 @@ import { render } from "vitest-browser-svelte";
 
 import "../../app.css";
 
+import type { Platform } from "#lib/ipc/bindings.ts";
 import { followCorePlatform } from "#lib/page/platform.ts";
 import { ACT_PAST_OPEN_PX } from "#lib/series/row-swipe.svelte.ts";
 import {
   easingToken,
   forgetMotionStates,
   holdStill,
+  OTHER_THAN_ANDROID_PHONES,
   PHONE,
   reduceMotionInTheMediaQuery,
   removeAnimationsOnThePhone,
@@ -149,9 +151,12 @@ interface Settling {
   readonly actions: readonly { readonly ms: number; readonly easing: string }[];
 }
 
-async function openedOn(platform: "android" | "ios"): Promise<Settling> {
+async function openedOn(
+  platform: Platform,
+  screen: { width: number; height: number } = PHONE,
+): Promise<Settling> {
   followCorePlatform(platform);
-  await page.viewport(PHONE.width, PHONE.height);
+  await page.viewport(screen.width, screen.height);
   const shown = await renderRow();
   const strip = shown.row.nextElementSibling;
   if (strip === null) {
@@ -195,9 +200,35 @@ for (const [state, enter] of [
   });
 }
 
-test("keeps an iPhone row settling over the slide on the plain ease", async () => {
-  expect(await openedOn("ios")).toEqual({
-    row: [{ ms: 350, easing: "ease" }],
-    actions: [{ ms: 350, easing: "ease" }],
+for (const { where, platform, screen } of OTHER_THAN_ANDROID_PHONES) {
+  for (const [state, enter] of [
+    ["", () => undefined],
+    [
+      " with Sheets and menus off",
+      () => {
+        holdStill("sheets");
+      },
+    ],
+    [
+      " with Navigation off",
+      () => {
+        holdStill("navigation");
+      },
+    ],
+  ] as const) {
+    test(`keeps ${where}'s row settling over the slide on the plain ease${state}`, async () => {
+      enter();
+
+      expect(await openedOn(platform, screen)).toEqual({
+        row: [{ ms: 350, easing: "ease" }],
+        actions: [{ ms: 350, easing: "ease" }],
+      });
+    });
+  }
+
+  test(`puts ${where}'s row in place at once under reduced motion`, async () => {
+    await reduceMotionInTheMediaQuery();
+
+    expect(await openedOn(platform, screen)).toEqual({ row: [], actions: [] });
   });
-});
+}
