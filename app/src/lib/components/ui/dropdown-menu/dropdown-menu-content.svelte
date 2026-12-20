@@ -10,6 +10,7 @@
   import { currentPlatform, phoneOf } from "#lib/page/platform.ts";
 
   import { menuLook } from "../menu-look.ts";
+  import { takesTapsUnderReveal } from "../menu-reveal-taps.ts";
   import MenuShield from "../MenuShield.svelte";
   import { openerOf, watchForOpener } from "./menu-opener.ts";
 
@@ -85,6 +86,7 @@
   <DropdownMenuPrimitive.Content
     bind:ref
     {@attach closesOnBack}
+    {@attach takesTapsUnderReveal}
     sideOffset={OPENER_GAP_PX}
     collisionPadding={screenEdgeGap}
     onInteractOutside={interactOutside}

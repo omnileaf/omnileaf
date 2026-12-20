@@ -9,6 +9,7 @@
   import { closesOnBack } from "#lib/navigation/overlay-back.ts";
   import { currentPlatform } from "#lib/page/platform.ts";
 
+  import { takesTapsUnderReveal } from "../menu-reveal-taps.ts";
   import MenuShield from "../MenuShield.svelte";
   import {
     MENU_ANCHOR_GAP_PX,
@@ -120,6 +121,7 @@
     {@attach closesOnBack}
     {@attach holdsHighlightUntilUsed}
     {@attach reportsNaturalHeight}
+    {@attach takesTapsUnderReveal}
     {...name}
     aria-describedby={note === undefined ? undefined : noteId}
     sideOffset={MENU_ANCHOR_GAP_PX}

@@ -1226,6 +1226,34 @@ test.describe("the controls still to come", () => {
     });
   }
 
+  test("keeps the top bar's buttons as they are while the first page draws", async ({
+    page,
+  }) => {
+    await page.addInitScript(() => {
+      const seen = { first: null as Element | null };
+      Object.assign(window, { firstBookmark: seen });
+      new MutationObserver((_changes, observer) => {
+        seen.first = document.querySelector(
+          "main > header [aria-label='Bookmark this page']",
+        );
+        if (seen.first !== null) {
+          observer.disconnect();
+        }
+      }).observe(document, { childList: true, subtree: true });
+    });
+    await openBook(page);
+
+    await expect(shownPage(page, 1)).toBeVisible();
+    await framesPassed(page);
+
+    const isFirstKept = await page.evaluate(
+      () =>
+        (window as { firstBookmark?: { first: Element | null } }).firstBookmark
+          ?.first?.isConnected,
+    );
+    expect(isFirstKept).toBe(true);
+  });
+
   test("puts keyboard shortcuts and the bookmark in the top bar, before full screen", async ({
     page,
   }) => {

@@ -18,7 +18,7 @@ use std::{
 
 use omnileaf_formats::{
     Book, Details, Entry, EntryKind, FormatError, Limits, LocalStorage, Storage, open_book_in,
-    recognise_book_in,
+    pages_digest, pages_digest_in, recognise_book_in,
 };
 use omnileaf_testkit::{Compression, PageShape, cbz, page_png};
 use support::{ScratchFolder, entry};
@@ -158,6 +158,28 @@ fn opens_an_archive_through_a_storage_with_one_open() {
 
     assert_eq!(names_of(&book), ["1.png", "2.png"]);
     assert_eq!(storage.calls().opens, 1);
+}
+
+#[test]
+fn digests_the_pages_of_an_archive_and_a_folder_through_a_storage_as_on_disk() {
+    let scratch = ScratchFolder::new("storage-pages-digest");
+    let entries = [entry("1.png", page(0)), entry("2.png", page(1))];
+    let archive = scratch.write("book.cbz", &cbz(&entries, Compression::Deflated).unwrap());
+    let folder = scratch.write("Chapter/1.png", &page(0));
+    scratch.write("Chapter/2.png", &page(1));
+    let storage = CountingStorage::serving(scratch.path());
+
+    let digests = ["book.cbz", "Chapter"]
+        .map(|path| pages_digest_in(&*storage, Path::new(path), &Limits::default()).unwrap());
+
+    assert_eq!(
+        digests,
+        [
+            pages_digest(&archive).unwrap(),
+            pages_digest(folder.parent().unwrap()).unwrap()
+        ]
+    );
+    assert_eq!(storage.calls().opens, 3);
 }
 
 #[test]

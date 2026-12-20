@@ -80,7 +80,7 @@
   const FILL_FADE =
     "transition-paint motion-navigation:duration-fade motion-navigation:ease-out";
   const GLYPH_FADE =
-    "mix-blend-plus-lighter transition-opacity motion-navigation:duration-fade motion-navigation:ease-out icon-moves:motion-navigation:duration-grow icon-moves:motion-navigation:ease-emphasized";
+    "mix-blend-plus-lighter transition-opacity motion-navigation:duration-fade motion-navigation:ease-out icon-moves:motion-navigation:duration-grow icon-moves:motion-navigation:ease-emphasized android:max-medium:motion-navigation:duration-effects! android:max-medium:motion-navigation:ease-effects!";
   const MOVES_ABOUT_CENTRE = "origin-center";
   const MOVES: Record<Section, string> = {
     library: "icon-moves:motion-navigation:animate-book-open",

@@ -300,19 +300,21 @@
                   look.iconHolder,
                   !isSelected &&
                     "max-expanded:group-hover:tint-hover max-expanded:group-active:tint-pressed",
-                  "android:max-expanded:motion-navigation:data-held-press:tint-pressed",
+                  "android:max-medium:isolate android:max-expanded:motion-navigation:data-held-press:tint-pressed",
                 ]}
                 data-held-press={press.held === destination.section ||
                   undefined}
+                data-ripple-part={platform === "android" || undefined}
               >
                 <span
                   data-slot="navigation-pill"
                   class={[
                     "absolute inset-none rounded-full bg-accent-soft transition-opacity expanded:hidden desktop-shell:hidden motion-navigation:duration-fade motion-navigation:ease-out",
-                    "android:motion-navigation:duration-grow android:motion-navigation:ease-emphasized",
+                    "android:motion-navigation:duration-grow android:motion-navigation:ease-emphasized android:max-medium:motion-navigation:duration-effects android:max-medium:motion-navigation:ease-effects",
                     look.tone,
                     !isShown && "opacity-0",
-                    isArriving && "android:motion-navigation:animate-pill-grow",
+                    isArriving &&
+                      "android:motion-navigation:animate-pill-grow android:max-medium:motion-navigation:animate-pill-spring",
                   ]}
                 ></span>
                 <NavigationIcon
@@ -321,7 +323,7 @@
                   {isArriving}
                   size={ICON_SIZE}
                   class={[
-                    "relative macos:inactive:text-muted desktop-shell:block-sidebar-icon desktop-shell:inline-sidebar-icon",
+                    "relative android:max-medium:z-over-ripple macos:inactive:text-muted desktop-shell:block-sidebar-icon desktop-shell:inline-sidebar-icon",
                     look.icon,
                     isShown && look.currentIcon,
                     isArriving &&

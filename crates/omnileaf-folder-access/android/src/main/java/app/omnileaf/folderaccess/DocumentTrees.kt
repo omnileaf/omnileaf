@@ -65,6 +65,24 @@ internal class DocumentTrees(
         }
     }
 
+    /** A provider that can't trace a document up its tree throws or answers nothing, which reads as a place it can't vouch for. */
+    fun place(
+        tree: Uri,
+        document: String,
+        signal: CancellationSignal,
+    ): JSObject {
+        val traced =
+            try {
+                DocumentsContract.findDocumentPath(resolver, DocumentsContract.buildDocumentUriUsingTree(tree, document))
+            } catch (_: UnsupportedOperationException) {
+                null
+            }
+        val below = idsBelowTop(traced?.path, DocumentsContract.getTreeDocumentId(tree)) ?: return JSObject()
+        val names = JSArray()
+        below.forEach { id -> names.put(nameOf(DocumentsContract.buildDocumentUriUsingTree(tree, id), signal)) }
+        return JSObject().put("names", names)
+    }
+
     fun describe(
         tree: Uri,
         signal: CancellationSignal,

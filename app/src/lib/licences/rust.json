@@ -21,7 +21,7 @@
       "version": "1.1.5",
       "licence": "Unlicense OR MIT",
       "texts": [
-        132
+        136
       ]
     },
     {
@@ -29,7 +29,7 @@
       "version": "2.0.4",
       "licence": "BSD-3-Clause",
       "texts": [
-        45
+        48
       ]
     },
     {
@@ -37,7 +37,7 @@
       "version": "3.0.0",
       "licence": "BSD-3-Clause",
       "texts": [
-        45
+        48
       ]
     },
     {
@@ -45,7 +45,7 @@
       "version": "0.2.4",
       "licence": "BSD-3-Clause",
       "texts": [
-        47
+        50
       ]
     },
     {
@@ -53,7 +53,7 @@
       "version": "0.3.0",
       "licence": "BSD-3-Clause",
       "texts": [
-        47
+        50
       ]
     },
     {
@@ -78,6 +78,14 @@
       "licence": "MIT OR Apache-2.0",
       "texts": [
         43
+      ]
+    },
+    {
+      "name": "argon2",
+      "version": "0.5.3",
+      "licence": "MIT OR Apache-2.0",
+      "texts": [
+        32
       ]
     },
     {
@@ -173,7 +181,7 @@
       "version": "0.18.2",
       "licence": "MIT",
       "texts": [
-        127
+        131
       ]
     },
     {
@@ -181,7 +189,7 @@
       "version": "0.18.2",
       "licence": "MIT",
       "texts": [
-        127
+        131
       ]
     },
     {
@@ -206,6 +214,14 @@
       "licence": "MIT OR Apache-2.0",
       "texts": [
         29
+      ]
+    },
+    {
+      "name": "base64ct",
+      "version": "1.8.3",
+      "licence": "Apache-2.0 OR MIT",
+      "texts": [
+        32
       ]
     },
     {
@@ -241,6 +257,14 @@
       ]
     },
     {
+      "name": "blake2",
+      "version": "0.10.6",
+      "licence": "MIT OR Apache-2.0",
+      "texts": [
+        32
+      ]
+    },
+    {
       "name": "blake3",
       "version": "1.8.7",
       "licence": "CC0-1.0 OR Apache-2.0 OR Apache-2.0 WITH LLVM-exception",
@@ -269,7 +293,7 @@
       "version": "0.6.2",
       "licence": "MIT",
       "texts": [
-        122
+        126
       ]
     },
     {
@@ -285,8 +309,8 @@
       "version": "9.0.0",
       "licence": "BSD-3-Clause AND MIT",
       "texts": [
-        45,
-        76
+        48,
+        80
       ]
     },
     {
@@ -294,7 +318,7 @@
       "version": "5.0.3",
       "licence": "BSD-3-Clause OR MIT",
       "texts": [
-        45
+        48
       ]
     },
     {
@@ -302,7 +326,7 @@
       "version": "6.0.1",
       "licence": "BSD-3-Clause OR MIT",
       "texts": [
-        45
+        48
       ]
     },
     {
@@ -318,7 +342,7 @@
       "version": "1.5.0",
       "licence": "Unlicense OR MIT",
       "texts": [
-        132
+        136
       ]
     },
     {
@@ -326,7 +350,7 @@
       "version": "0.1.0",
       "licence": "Unlicense OR MIT",
       "texts": [
-        132
+        136
       ]
     },
     {
@@ -334,7 +358,7 @@
       "version": "1.12.1",
       "licence": "MIT",
       "texts": [
-        91
+        95
       ]
     },
     {
@@ -342,7 +366,7 @@
       "version": "0.18.5",
       "licence": "MIT",
       "texts": [
-        127
+        131
       ]
     },
     {
@@ -350,7 +374,7 @@
       "version": "0.18.2",
       "licence": "MIT",
       "texts": [
-        127
+        131
       ]
     },
     {
@@ -374,7 +398,7 @@
       "version": "0.23.1",
       "licence": "MIT",
       "texts": [
-        125
+        129
       ]
     },
     {
@@ -390,7 +414,7 @@
       "version": "0.14.0",
       "licence": "MIT",
       "texts": [
-        110
+        114
       ]
     },
     {
@@ -406,7 +430,7 @@
       "version": "5.4.3",
       "licence": "BSL-1.0",
       "texts": [
-        49
+        53
       ]
     },
     {
@@ -414,7 +438,7 @@
       "version": "4.6.8",
       "licence": "MIT",
       "texts": [
-        135
+        139
       ]
     },
     {
@@ -566,7 +590,7 @@
       "version": "0.38.0",
       "licence": "MPL-2.0",
       "texts": [
-        146
+        150
       ]
     },
     {
@@ -574,7 +598,7 @@
       "version": "0.7.1",
       "licence": "MPL-2.0",
       "texts": [
-        146
+        150
       ]
     },
     {
@@ -590,7 +614,7 @@
       "version": "0.23.0",
       "licence": "MIT",
       "texts": [
-        111
+        115
       ]
     },
     {
@@ -598,7 +622,7 @@
       "version": "0.24.1",
       "licence": "MIT",
       "texts": [
-        111
+        115
       ]
     },
     {
@@ -606,7 +630,7 @@
       "version": "0.23.0",
       "licence": "MIT",
       "texts": [
-        111
+        115
       ]
     },
     {
@@ -614,7 +638,7 @@
       "version": "0.24.1",
       "licence": "MIT",
       "texts": [
-        111
+        115
       ]
     },
     {
@@ -622,7 +646,7 @@
       "version": "0.23.0",
       "licence": "MIT",
       "texts": [
-        111
+        115
       ]
     },
     {
@@ -630,7 +654,7 @@
       "version": "0.24.1",
       "licence": "MIT",
       "texts": [
-        111
+        115
       ]
     },
     {
@@ -654,7 +678,7 @@
       "version": "2.1.1",
       "licence": "MIT",
       "texts": [
-        136
+        140
       ]
     },
     {
@@ -662,7 +686,7 @@
       "version": "2.1.1",
       "licence": "MIT",
       "texts": [
-        136
+        140
       ]
     },
     {
@@ -718,7 +742,7 @@
       "version": "0.5.3",
       "licence": "MIT",
       "texts": [
-        84
+        88
       ]
     },
     {
@@ -726,7 +750,7 @@
       "version": "0.8.2",
       "licence": "MIT",
       "texts": [
-        122
+        126
       ]
     },
     {
@@ -734,7 +758,7 @@
       "version": "0.4.3",
       "licence": "MIT",
       "texts": [
-        122
+        126
       ]
     },
     {
@@ -750,7 +774,7 @@
       "version": "0.29.0",
       "licence": "MIT",
       "texts": [
-        120
+        124
       ]
     },
     {
@@ -767,7 +791,7 @@
       "licence": "Apache-2.0 AND MIT",
       "texts": [
         40,
-        122
+        126
       ]
     },
     {
@@ -783,7 +807,7 @@
       "version": "0.3.5",
       "licence": "MPL-2.0",
       "texts": [
-        145
+        149
       ]
     },
     {
@@ -823,7 +847,7 @@
       "version": "1.1.1",
       "licence": "MIT",
       "texts": [
-        125
+        129
       ]
     },
     {
@@ -871,7 +895,7 @@
       "version": "3.4.0",
       "licence": "BSL-1.0",
       "texts": [
-        48
+        52
       ]
     },
     {
@@ -927,7 +951,7 @@
       "version": "0.2.7",
       "licence": "MIT",
       "texts": [
-        106
+        110
       ]
     },
     {
@@ -975,7 +999,7 @@
       "version": "0.1.5",
       "licence": "Zlib",
       "texts": [
-        150
+        154
       ]
     },
     {
@@ -983,7 +1007,7 @@
       "version": "0.2.0",
       "licence": "Zlib",
       "texts": [
-        150
+        154
       ]
     },
     {
@@ -1095,7 +1119,7 @@
       "version": "0.18.2",
       "licence": "MIT",
       "texts": [
-        127
+        131
       ]
     },
     {
@@ -1103,7 +1127,7 @@
       "version": "0.18.5",
       "licence": "MIT",
       "texts": [
-        127
+        131
       ]
     },
     {
@@ -1111,7 +1135,7 @@
       "version": "0.18.0",
       "licence": "MIT",
       "texts": [
-        127
+        131
       ]
     },
     {
@@ -1119,7 +1143,7 @@
       "version": "0.18.2",
       "licence": "MIT",
       "texts": [
-        127
+        131
       ]
     },
     {
@@ -1127,7 +1151,7 @@
       "version": "0.18.2",
       "licence": "MIT",
       "texts": [
-        127
+        131
       ]
     },
     {
@@ -1135,7 +1159,7 @@
       "version": "0.18.2",
       "licence": "MIT",
       "texts": [
-        127
+        131
       ]
     },
     {
@@ -1143,7 +1167,7 @@
       "version": "0.18.2",
       "licence": "MIT",
       "texts": [
-        127
+        131
       ]
     },
     {
@@ -1151,7 +1175,7 @@
       "version": "0.14.7",
       "licence": "MIT",
       "texts": [
-        143
+        147
       ]
     },
     {
@@ -1191,7 +1215,7 @@
       "version": "0.18.4",
       "licence": "MIT",
       "texts": [
-        127
+        131
       ]
     },
     {
@@ -1199,7 +1223,7 @@
       "version": "0.18.1",
       "licence": "MIT",
       "texts": [
-        127
+        131
       ]
     },
     {
@@ -1207,7 +1231,7 @@
       "version": "0.18.5",
       "licence": "MIT",
       "texts": [
-        127
+        131
       ]
     },
     {
@@ -1215,7 +1239,7 @@
       "version": "0.18.5",
       "licence": "MIT",
       "texts": [
-        127
+        131
       ]
     },
     {
@@ -1223,7 +1247,7 @@
       "version": "0.18.1",
       "licence": "MIT",
       "texts": [
-        127
+        131
       ]
     },
     {
@@ -1239,7 +1263,7 @@
       "version": "0.18.0",
       "licence": "MIT",
       "texts": [
-        127
+        131
       ]
     },
     {
@@ -1247,7 +1271,7 @@
       "version": "0.18.2",
       "licence": "MIT",
       "texts": [
-        127
+        131
       ]
     },
     {
@@ -1255,7 +1279,7 @@
       "version": "0.18.2",
       "licence": "MIT",
       "texts": [
-        127
+        131
       ]
     },
     {
@@ -1263,7 +1287,7 @@
       "version": "0.18.2",
       "licence": "MIT",
       "texts": [
-        127
+        131
       ]
     },
     {
@@ -1271,7 +1295,7 @@
       "version": "0.4.20",
       "licence": "MIT",
       "texts": [
-        90
+        94
       ]
     },
     {
@@ -1351,7 +1375,7 @@
       "version": "1.1.0",
       "licence": "MIT",
       "texts": [
-        99
+        103
       ]
     },
     {
@@ -1359,7 +1383,7 @@
       "version": "0.1.5",
       "licence": "MIT",
       "texts": [
-        99
+        103
       ]
     },
     {
@@ -1383,7 +1407,7 @@
       "version": "1.11.1",
       "licence": "MIT",
       "texts": [
-        80
+        84
       ]
     },
     {
@@ -1399,7 +1423,7 @@
       "version": "0.1.21",
       "licence": "MIT",
       "texts": [
-        100
+        104
       ]
     },
     {
@@ -1407,7 +1431,7 @@
       "version": "0.6.0",
       "licence": "MIT",
       "texts": [
-        112
+        116
       ]
     },
     {
@@ -1415,7 +1439,7 @@
       "version": "2.4.0",
       "licence": "Unicode-3.0",
       "texts": [
-        149
+        153
       ]
     },
     {
@@ -1423,7 +1447,7 @@
       "version": "2.4.0",
       "licence": "Unicode-3.0",
       "texts": [
-        149
+        153
       ]
     },
     {
@@ -1431,7 +1455,7 @@
       "version": "2.4.1",
       "licence": "Unicode-3.0",
       "texts": [
-        149
+        153
       ]
     },
     {
@@ -1439,7 +1463,7 @@
       "version": "2.4.0",
       "licence": "Unicode-3.0",
       "texts": [
-        149
+        153
       ]
     },
     {
@@ -1447,7 +1471,7 @@
       "version": "2.4.0",
       "licence": "Unicode-3.0",
       "texts": [
-        149
+        153
       ]
     },
     {
@@ -1455,7 +1479,7 @@
       "version": "2.4.0",
       "licence": "Unicode-3.0",
       "texts": [
-        149
+        153
       ]
     },
     {
@@ -1463,7 +1487,7 @@
       "version": "2.4.0",
       "licence": "Unicode-3.0",
       "texts": [
-        149
+        153
       ]
     },
     {
@@ -1471,7 +1495,7 @@
       "version": "2.4.0",
       "licence": "Unicode-3.0",
       "texts": [
-        149
+        153
       ]
     },
     {
@@ -1479,7 +1503,7 @@
       "version": "2.4.0",
       "licence": "Unicode-3.0",
       "texts": [
-        149
+        153
       ]
     },
     {
@@ -1487,7 +1511,7 @@
       "version": "2.4.0",
       "licence": "Unicode-3.0",
       "texts": [
-        149
+        153
       ]
     },
     {
@@ -1495,7 +1519,7 @@
       "version": "2.4.0",
       "licence": "Unicode-3.0",
       "texts": [
-        149
+        153
       ]
     },
     {
@@ -1503,7 +1527,7 @@
       "version": "2.4.0",
       "licence": "Unicode-3.0",
       "texts": [
-        149
+        153
       ]
     },
     {
@@ -1511,7 +1535,7 @@
       "version": "2.4.0",
       "licence": "Unicode-3.0",
       "texts": [
-        149
+        153
       ]
     },
     {
@@ -1559,7 +1583,7 @@
       "version": "0.15.0",
       "licence": "MIT",
       "texts": [
-        109
+        113
       ]
     },
     {
@@ -1575,7 +1599,7 @@
       "version": "0.22.0",
       "licence": "MIT",
       "texts": [
-        114
+        118
       ]
     },
     {
@@ -1583,7 +1607,7 @@
       "version": "0.11.5",
       "licence": "ISC",
       "texts": [
-        70
+        74
       ]
     },
     {
@@ -1591,7 +1615,7 @@
       "version": "0.1.8",
       "licence": "ISC",
       "texts": [
-        69
+        73
       ]
     },
     {
@@ -1607,7 +1631,7 @@
       "version": "0.2.0",
       "licence": "MIT",
       "texts": [
-        121
+        125
       ]
     },
     {
@@ -1615,7 +1639,7 @@
       "version": "0.4.0",
       "licence": "MIT",
       "texts": [
-        121
+        125
       ]
     },
     {
@@ -1631,7 +1655,7 @@
       "version": "1.1.2",
       "licence": "MIT",
       "texts": [
-        129
+        133
       ]
     },
     {
@@ -1639,7 +1663,7 @@
       "version": "1.1.1",
       "licence": "MIT",
       "texts": [
-        128
+        132
       ]
     },
     {
@@ -1647,7 +1671,7 @@
       "version": "1.0.1",
       "licence": "Unlicense OR MIT",
       "texts": [
-        132
+        136
       ]
     },
     {
@@ -1655,7 +1679,7 @@
       "version": "1.0.1",
       "licence": "Unlicense OR MIT",
       "texts": [
-        132
+        136
       ]
     },
     {
@@ -1720,7 +1744,7 @@
       "licence": "(MIT OR Apache-2.0) AND IJG",
       "texts": [
         35,
-        52
+        56
       ]
     },
     {
@@ -1856,7 +1880,7 @@
       "version": "1.2.1",
       "licence": "MIT",
       "texts": [
-        88
+        92
       ]
     },
     {
@@ -1864,7 +1888,7 @@
       "version": "1.1.2",
       "licence": "MIT",
       "texts": [
-        88
+        92
       ]
     },
     {
@@ -1896,8 +1920,8 @@
       "version": "3.8.10",
       "licence": "BSD-2-Clause AND BSD-3-Clause AND ISC AND PostgreSQL AND CC0-1.0 AND Unicode-3.0",
       "texts": [
-        151,
-        152
+        155,
+        156
       ]
     },
     {
@@ -1921,7 +1945,7 @@
       "version": "0.7.4",
       "licence": "ISC",
       "texts": [
-        72
+        76
       ]
     },
     {
@@ -1929,7 +1953,7 @@
       "version": "0.40.0",
       "licence": "MIT",
       "texts": [
-        78
+        82
       ]
     },
     {
@@ -1946,7 +1970,7 @@
       "version": "0.8.3",
       "licence": "Unicode-3.0",
       "texts": [
-        149
+        153
       ]
     },
     {
@@ -1994,7 +2018,7 @@
       "version": "2.8.3",
       "licence": "Unlicense OR MIT",
       "texts": [
-        132
+        136
       ]
     },
     {
@@ -2002,7 +2026,7 @@
       "version": "0.9.1",
       "licence": "MIT",
       "texts": [
-        89
+        93
       ]
     },
     {
@@ -2034,7 +2058,7 @@
       "version": "1.2.3",
       "licence": "MIT",
       "texts": [
-        77
+        81
       ]
     },
     {
@@ -2082,7 +2106,7 @@
       "version": "1.0.6",
       "licence": "MIT",
       "texts": [
-        83
+        87
       ]
     },
     {
@@ -2090,7 +2114,7 @@
       "version": "0.31.3",
       "licence": "MIT",
       "texts": [
-        133
+        137
       ]
     },
     {
@@ -2098,7 +2122,7 @@
       "version": "8.0.0",
       "licence": "MIT",
       "texts": [
-        79
+        83
       ]
     },
     {
@@ -2106,7 +2130,7 @@
       "version": "9.0.0",
       "licence": "CC0-1.0",
       "texts": [
-        50
+        54
       ]
     },
     {
@@ -2122,7 +2146,7 @@
       "version": "0.50.3",
       "licence": "MIT",
       "texts": [
-        142
+        146
       ]
     },
     {
@@ -2162,7 +2186,7 @@
       "version": "0.6.4",
       "licence": "MIT",
       "texts": [
-        122
+        126
       ]
     },
     {
@@ -2242,7 +2266,7 @@
       "version": "4.1.0",
       "licence": "MIT",
       "texts": [
-        122
+        126
       ]
     },
     {
@@ -2258,7 +2282,7 @@
       "version": "0.3.2",
       "licence": "MIT",
       "texts": [
-        122
+        126
       ]
     },
     {
@@ -2306,7 +2330,7 @@
       "version": "5.4.4",
       "licence": "MIT",
       "texts": [
-        141
+        145
       ]
     },
     {
@@ -2322,7 +2346,7 @@
       "version": "0.2.0",
       "licence": "MPL-2.0",
       "texts": [
-        147
+        151
       ]
     },
     {
@@ -2338,7 +2362,7 @@
       "version": "3.15.0",
       "licence": "MIT",
       "texts": [
-        139
+        143
       ]
     },
     {
@@ -2346,7 +2370,7 @@
       "version": "1.2.3",
       "licence": "MIT",
       "texts": [
-        140
+        144
       ]
     },
     {
@@ -2354,7 +2378,7 @@
       "version": "0.18.3",
       "licence": "MIT",
       "texts": [
-        127
+        131
       ]
     },
     {
@@ -2362,7 +2386,7 @@
       "version": "0.18.0",
       "licence": "MIT",
       "texts": [
-        127
+        131
       ]
     },
     {
@@ -2418,7 +2442,7 @@
       "version": "0.13.1",
       "licence": "MIT",
       "texts": [
-        131
+        135
       ]
     },
     {
@@ -2426,7 +2450,7 @@
       "version": "0.14.0",
       "licence": "MIT",
       "texts": [
-        131
+        135
       ]
     },
     {
@@ -2434,7 +2458,7 @@
       "version": "0.13.1",
       "licence": "MIT",
       "texts": [
-        131
+        135
       ]
     },
     {
@@ -2442,7 +2466,7 @@
       "version": "0.14.0",
       "licence": "MIT",
       "texts": [
-        131
+        135
       ]
     },
     {
@@ -2450,7 +2474,7 @@
       "version": "0.13.1",
       "licence": "MIT",
       "texts": [
-        131
+        135
       ]
     },
     {
@@ -2458,7 +2482,7 @@
       "version": "0.14.0",
       "licence": "MIT",
       "texts": [
-        131
+        135
       ]
     },
     {
@@ -2466,7 +2490,7 @@
       "version": "0.13.1",
       "licence": "MIT",
       "texts": [
-        131
+        135
       ]
     },
     {
@@ -2474,7 +2498,7 @@
       "version": "0.14.0",
       "licence": "MIT",
       "texts": [
-        131
+        135
       ]
     },
     {
@@ -2498,7 +2522,7 @@
       "version": "1.10.1",
       "licence": "MIT",
       "texts": [
-        81
+        85
       ]
     },
     {
@@ -2530,7 +2554,7 @@
       "version": "0.1.6",
       "licence": "Unicode-3.0",
       "texts": [
-        149
+        153
       ]
     },
     {
@@ -2546,7 +2570,7 @@
       "version": "0.1.1",
       "licence": "MIT",
       "texts": [
-        108
+        112
       ]
     },
     {
@@ -2618,7 +2642,7 @@
       "version": "0.41.0",
       "licence": "MIT",
       "texts": [
-        137
+        141
       ]
     },
     {
@@ -2626,7 +2650,7 @@
       "version": "0.42.0",
       "licence": "MIT",
       "texts": [
-        137
+        141
       ]
     },
     {
@@ -2698,8 +2722,8 @@
       "version": "0.17.2",
       "licence": "MIT",
       "texts": [
-        117,
-        119
+        121,
+        123
       ]
     },
     {
@@ -2709,12 +2733,8 @@
       "texts": [
         5,
         29,
-        53,
-        54,
-        56,
         57,
         58,
-        59,
         60,
         61,
         62,
@@ -2724,7 +2744,11 @@
         66,
         67,
         68,
-        71
+        69,
+        70,
+        71,
+        72,
+        75
       ]
     },
     {
@@ -2732,7 +2756,7 @@
       "version": "0.43.0",
       "licence": "MIT",
       "texts": [
-        78
+        82
       ]
     },
     {
@@ -2797,7 +2821,7 @@
       "version": "0.103.16",
       "licence": "ISC",
       "texts": [
-        73
+        77
       ]
     },
     {
@@ -2813,7 +2837,7 @@
       "version": "1.0.6",
       "licence": "Unlicense OR MIT",
       "texts": [
-        138
+        142
       ]
     },
     {
@@ -2821,7 +2845,7 @@
       "version": "0.1.30",
       "licence": "MIT",
       "texts": [
-        85
+        89
       ]
     },
     {
@@ -2829,7 +2853,7 @@
       "version": "0.8.22",
       "licence": "MIT",
       "texts": [
-        115
+        119
       ]
     },
     {
@@ -2837,8 +2861,8 @@
       "version": "0.8.22",
       "licence": "MIT",
       "texts": [
-        75,
-        115
+        79,
+        119
       ]
     },
     {
@@ -2878,7 +2902,7 @@
       "version": "0.41.0",
       "licence": "MPL-2.0",
       "texts": [
-        147
+        151
       ]
     },
     {
@@ -3022,7 +3046,7 @@
       "version": "0.1.7",
       "licence": "MIT",
       "texts": [
-        95
+        99
       ]
     },
     {
@@ -3038,7 +3062,7 @@
       "version": "0.3.10",
       "licence": "MIT",
       "texts": [
-        124
+        128
       ]
     },
     {
@@ -3070,7 +3094,7 @@
       "version": "0.4.12",
       "licence": "MIT",
       "texts": [
-        94
+        98
       ]
     },
     {
@@ -3102,7 +3126,7 @@
       "version": "0.5.0",
       "licence": "MIT",
       "texts": [
-        128
+        132
       ]
     },
     {
@@ -3110,7 +3134,7 @@
       "version": "0.5.0",
       "licence": "MIT",
       "texts": [
-        128
+        132
       ]
     },
     {
@@ -3118,7 +3142,7 @@
       "version": "2.0.0-rc.25",
       "licence": "MIT",
       "texts": [
-        122
+        126
       ]
     },
     {
@@ -3126,7 +3150,7 @@
       "version": "2.0.0-rc.25",
       "licence": "MIT",
       "texts": [
-        122
+        126
       ]
     },
     {
@@ -3134,7 +3158,7 @@
       "version": "0.0.12",
       "licence": "MIT",
       "texts": [
-        122
+        126
       ]
     },
     {
@@ -3142,7 +3166,7 @@
       "version": "0.0.12",
       "licence": "MIT",
       "texts": [
-        122
+        126
       ]
     },
     {
@@ -3150,7 +3174,7 @@
       "version": "0.0.12",
       "licence": "MIT",
       "texts": [
-        122
+        126
       ]
     },
     {
@@ -3174,7 +3198,7 @@
       "version": "0.11.1",
       "licence": "MIT",
       "texts": [
-        134
+        138
       ]
     },
     {
@@ -3182,7 +3206,7 @@
       "version": "2.6.1",
       "licence": "BSD-3-Clause",
       "texts": [
-        46
+        49
       ]
     },
     {
@@ -3230,7 +3254,7 @@
       "version": "0.14.0",
       "licence": "MIT",
       "texts": [
-        103
+        107
       ]
     },
     {
@@ -3334,7 +3358,7 @@
       "version": "2.0.0-rc.25",
       "licence": "MIT",
       "texts": [
-        122
+        126
       ]
     },
     {
@@ -3342,7 +3366,7 @@
       "version": "2.0.0-rc.25",
       "licence": "MIT",
       "texts": [
-        122
+        126
       ]
     },
     {
@@ -3414,7 +3438,7 @@
       "version": "0.11.3",
       "licence": "MIT",
       "texts": [
-        113
+        117
       ]
     },
     {
@@ -3446,7 +3470,7 @@
       "version": "0.8.5",
       "licence": "Unicode-3.0",
       "texts": [
-        149
+        153
       ]
     },
     {
@@ -3462,7 +3486,7 @@
       "version": "1.54.1",
       "licence": "MIT",
       "texts": [
-        123
+        127
       ]
     },
     {
@@ -3470,7 +3494,7 @@
       "version": "2.7.2",
       "licence": "MIT",
       "texts": [
-        116
+        120
       ]
     },
     {
@@ -3486,7 +3510,7 @@
       "version": "0.7.19",
       "licence": "MIT",
       "texts": [
-        123
+        127
       ]
     },
     {
@@ -3558,7 +3582,7 @@
       "version": "0.5.3",
       "licence": "MIT",
       "texts": [
-        97
+        101
       ]
     },
     {
@@ -3566,7 +3590,7 @@
       "version": "0.6.11",
       "licence": "MIT",
       "texts": [
-        98
+        102
       ]
     },
     {
@@ -3574,7 +3598,7 @@
       "version": "0.3.3",
       "licence": "MIT",
       "texts": [
-        97
+        101
       ]
     },
     {
@@ -3582,7 +3606,7 @@
       "version": "0.3.3",
       "licence": "MIT",
       "texts": [
-        97
+        101
       ]
     },
     {
@@ -3590,7 +3614,7 @@
       "version": "0.1.44",
       "licence": "MIT",
       "texts": [
-        96
+        100
       ]
     },
     {
@@ -3598,7 +3622,7 @@
       "version": "0.1.31",
       "licence": "MIT",
       "texts": [
-        96
+        100
       ]
     },
     {
@@ -3606,8 +3630,8 @@
       "version": "0.1.36",
       "licence": "MIT",
       "texts": [
-        96,
-        130
+        100,
+        134
       ]
     },
     {
@@ -3615,7 +3639,7 @@
       "version": "0.2.0",
       "licence": "MIT",
       "texts": [
-        96
+        100
       ]
     },
     {
@@ -3623,7 +3647,7 @@
       "version": "0.3.23",
       "licence": "MIT",
       "texts": [
-        96
+        100
       ]
     },
     {
@@ -3631,7 +3655,7 @@
       "version": "5.4.0",
       "licence": "MIT",
       "texts": [
-        104
+        108
       ]
     },
     {
@@ -3647,7 +3671,7 @@
       "version": "3.2.2",
       "licence": "MIT",
       "texts": [
-        107
+        111
       ]
     },
     {
@@ -3655,7 +3679,7 @@
       "version": "0.2.5",
       "licence": "MIT",
       "texts": [
-        93
+        97
       ]
     },
     {
@@ -3687,7 +3711,7 @@
       "version": "1.2.1",
       "licence": "MIT",
       "texts": [
-        74
+        78
       ]
     },
     {
@@ -3696,7 +3720,7 @@
       "licence": "(MIT OR Apache-2.0) AND Unicode-3.0",
       "texts": [
         43,
-        148
+        152
       ]
     },
     {
@@ -3705,7 +3729,7 @@
       "licence": "(MIT OR Apache-2.0) AND Unicode-3.0",
       "texts": [
         29,
-        148
+        152
       ]
     },
     {
@@ -3721,7 +3745,7 @@
       "version": "0.9.0",
       "licence": "ISC",
       "texts": [
-        55
+        59
       ]
     },
     {
@@ -3737,7 +3761,7 @@
       "version": "2.1.3",
       "licence": "MIT",
       "texts": [
-        144
+        148
       ]
     },
     {
@@ -3745,7 +3769,7 @@
       "version": "0.6.0",
       "licence": "MIT",
       "texts": [
-        118
+        122
       ]
     },
     {
@@ -3777,7 +3801,7 @@
       "version": "2.5.0",
       "licence": "Unlicense OR MIT",
       "texts": [
-        132
+        136
       ]
     },
     {
@@ -3785,7 +3809,7 @@
       "version": "0.3.1",
       "licence": "MIT",
       "texts": [
-        92
+        96
       ]
     },
     {
@@ -3793,7 +3817,7 @@
       "version": "0.3.17",
       "licence": "MIT",
       "texts": [
-        82
+        86
       ]
     },
     {
@@ -3801,7 +3825,7 @@
       "version": "0.31.15",
       "licence": "MIT",
       "texts": [
-        82
+        86
       ]
     },
     {
@@ -3809,8 +3833,8 @@
       "version": "0.32.13",
       "licence": "MIT",
       "texts": [
-        82,
-        105
+        86,
+        109
       ]
     },
     {
@@ -3818,7 +3842,7 @@
       "version": "0.3.12",
       "licence": "MIT",
       "texts": [
-        82
+        86
       ]
     },
     {
@@ -3826,7 +3850,7 @@
       "version": "0.31.11",
       "licence": "MIT",
       "texts": [
-        82
+        86
       ]
     },
     {
@@ -3834,7 +3858,7 @@
       "version": "0.31.11",
       "licence": "MIT",
       "texts": [
-        82
+        86
       ]
     },
     {
@@ -3858,7 +3882,7 @@
       "version": "2.0.2",
       "licence": "MIT",
       "texts": [
-        87
+        91
       ]
     },
     {
@@ -3866,7 +3890,7 @@
       "version": "2.0.2",
       "licence": "MIT",
       "texts": [
-        86
+        90
       ]
     },
     {
@@ -3874,7 +3898,7 @@
       "version": "1.0.12",
       "licence": "CDLA-Permissive-2.0",
       "texts": [
-        51
+        55
       ]
     },
     {
@@ -3882,7 +3906,7 @@
       "version": "0.39.1",
       "licence": "MIT",
       "texts": [
-        122
+        126
       ]
     },
     {
@@ -3890,7 +3914,7 @@
       "version": "0.8.1",
       "licence": "MIT",
       "texts": [
-        122
+        126
       ]
     },
     {
@@ -3898,7 +3922,7 @@
       "version": "0.39.1",
       "licence": "MIT",
       "texts": [
-        122
+        126
       ]
     },
     {
@@ -3922,7 +3946,7 @@
       "version": "0.1.11",
       "licence": "Unlicense OR MIT",
       "texts": [
-        138
+        142
       ]
     },
     {
@@ -4122,7 +4146,7 @@
       "version": "0.5.40",
       "licence": "MIT",
       "texts": [
-        126
+        130
       ]
     },
     {
@@ -4130,7 +4154,7 @@
       "version": "1.0.4",
       "licence": "MIT",
       "texts": [
-        126
+        130
       ]
     },
     {
@@ -4154,7 +4178,7 @@
       "version": "0.6.4",
       "licence": "Unicode-3.0",
       "texts": [
-        149
+        153
       ]
     },
     {
@@ -4170,7 +4194,7 @@
       "version": "2.21.0",
       "licence": "MIT",
       "texts": [
-        125
+        129
       ]
     },
     {
@@ -4178,7 +4202,7 @@
       "version": "2.21.0",
       "licence": "MIT",
       "texts": [
-        125
+        129
       ]
     },
     {
@@ -4202,7 +4226,7 @@
       "version": "0.8.21",
       "licence": "BSL-1.0",
       "texts": [
-        48
+        52
       ]
     },
     {
@@ -4210,7 +4234,7 @@
       "version": "0.8.4",
       "licence": "Unicode-3.0",
       "texts": [
-        149
+        153
       ]
     },
     {
@@ -4218,7 +4242,7 @@
       "version": "0.8.4",
       "licence": "Unicode-3.0",
       "texts": [
-        149
+        153
       ]
     },
     {
@@ -4226,7 +4250,7 @@
       "version": "5.19.0",
       "licence": "MIT",
       "texts": [
-        101
+        105
       ]
     },
     {
@@ -4234,7 +4258,7 @@
       "version": "5.19.0",
       "licence": "MIT",
       "texts": [
-        101
+        105
       ]
     },
     {
@@ -4242,7 +4266,7 @@
       "version": "4.3.4",
       "licence": "MIT",
       "texts": [
-        101
+        105
       ]
     },
     {
@@ -4250,7 +4274,7 @@
       "version": "1.1.0",
       "licence": "MIT",
       "texts": [
-        102
+        106
       ]
     },
     {
@@ -4274,7 +4298,7 @@
       "version": "0.1.8",
       "licence": "Unicode-3.0",
       "texts": [
-        149
+        153
       ]
     },
     {
@@ -4282,7 +4306,7 @@
       "version": "0.1.8",
       "licence": "Unicode-3.0",
       "texts": [
-        149
+        153
       ]
     },
     {
@@ -4306,7 +4330,7 @@
       "version": "0.2.5",
       "licence": "Unicode-3.0",
       "texts": [
-        149
+        153
       ]
     },
     {
@@ -4314,7 +4338,7 @@
       "version": "0.11.9",
       "licence": "Unicode-3.0",
       "texts": [
-        149
+        153
       ]
     },
     {
@@ -4322,7 +4346,7 @@
       "version": "0.11.7",
       "licence": "Unicode-3.0",
       "texts": [
-        149
+        153
       ]
     },
     {
@@ -4330,7 +4354,7 @@
       "version": "9.9.0",
       "licence": "MIT",
       "texts": [
-        130
+        134
       ]
     },
     {
@@ -4338,7 +4362,34 @@
       "version": "1.0.23",
       "licence": "MIT",
       "texts": [
-        125
+        129
+      ]
+    },
+    {
+      "name": "zstd",
+      "version": "0.13.6",
+      "licence": "BSD-3-Clause",
+      "texts": [
+        46
+      ]
+    },
+    {
+      "name": "zstd-safe",
+      "version": "7.4.2",
+      "licence": "BSD-3-Clause",
+      "texts": [
+        46
+      ]
+    },
+    {
+      "name": "zstd-sys",
+      "version": "2.2.0+zstd.1.6.0",
+      "licence": "BSD-3-Clause AND BSD-2-Clause",
+      "texts": [
+        45,
+        46,
+        47,
+        51
       ]
     },
     {
@@ -4362,7 +4413,7 @@
       "version": "5.15.0",
       "licence": "MIT",
       "texts": [
-        101
+        105
       ]
     },
     {
@@ -4370,7 +4421,7 @@
       "version": "5.15.0",
       "licence": "MIT",
       "texts": [
-        101
+        105
       ]
     },
     {
@@ -4378,7 +4429,7 @@
       "version": "4.2.0",
       "licence": "MIT",
       "texts": [
-        125
+        129
       ]
     }
   ],
@@ -4564,6 +4615,18 @@
       "text": "Copyright (c) <year> <owner> \n\nRedistribution and use in source and binary forms, with or without modification, are permitted provided that the following conditions are met:\n\n1. Redistributions of source code must retain the above copyright notice, this list of conditions and the following disclaimer.\n\n2. Redistributions in binary form must reproduce the above copyright notice, this list of conditions and the following disclaimer in the documentation and/or other materials provided with the distribution.\n\nTHIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS \"AS IS\" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.\n"
     },
     {
+      "licence": "BSD-2-Clause",
+      "text": "The decoders for legacy formats, in zstd/lib/legacy/, include code under the\n2-clause BSD license:\n\nBSD 2-Clause License\n\nCopyright (C) 2013-2016, Yann Collet.\n\nRedistribution and use in source and binary forms, with or without\nmodification, are permitted provided that the following conditions are\nmet:\n\n    * Redistributions of source code must retain the above copyright\nnotice, this list of conditions and the following disclaimer.\n    * Redistributions in binary form must reproduce the above\ncopyright notice, this list of conditions and the following disclaimer\nin the documentation and/or other materials provided with the\ndistribution.\n\nTHIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS\n\"AS IS\" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT\nLIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR\nA PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT\nOWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,\nSPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT\nLIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,\nDATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY\nTHEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT\n(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE\nOF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.\n"
+    },
+    {
+      "licence": "BSD-3-Clause",
+      "text": "BSD 3-Clause License\n\nCopyright (c) 2026, Alexandre Bury\n\nRedistribution and use in source and binary forms, with or without\nmodification, are permitted provided that the following conditions are met:\n\n1. Redistributions of source code must retain the above copyright notice, this\n   list of conditions and the following disclaimer.\n\n2. Redistributions in binary form must reproduce the above copyright notice,\n   this list of conditions and the following disclaimer in the documentation\n   and/or other materials provided with the distribution.\n\n3. Neither the name of the copyright holder nor the names of its\n   contributors may be used to endorse or promote products derived from\n   this software without specific prior written permission.\n\nTHIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS \"AS IS\"\nAND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE\nIMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE\nDISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE\nFOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL\nDAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR\nSERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER\nCAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,\nOR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE\nOF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.\n"
+    },
+    {
+      "licence": "BSD-3-Clause",
+      "text": "BSD License\n\nFor Zstandard software\n\nCopyright (c) Meta Platforms, Inc. and affiliates. All rights reserved.\n\nRedistribution and use in source and binary forms, with or without modification,\nare permitted provided that the following conditions are met:\n\n * Redistributions of source code must retain the above copyright notice, this\n   list of conditions and the following disclaimer.\n\n * Redistributions in binary form must reproduce the above copyright notice,\n   this list of conditions and the following disclaimer in the documentation\n   and/or other materials provided with the distribution.\n\n * Neither the name Facebook, nor Meta, nor the names of its contributors may\n   be used to endorse or promote products derived from this software without\n   specific prior written permission.\n\nTHIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS \"AS IS\" AND\nANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED\nWARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE\nDISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE FOR\nANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES\n(INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES;\nLOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON\nANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT\n(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS\nSOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.\n"
+    },
+    {
       "licence": "BSD-3-Clause",
       "text": "Copyright (c) 2016 Dropbox, Inc.\nAll rights reserved.\n\nRedistribution and use in source and binary forms, with or without modification, are permitted provided that the following conditions are met:\n\n1. Redistributions of source code must retain the above copyright notice, this list of conditions and the following disclaimer.\n\n2. Redistributions in binary form must reproduce the above copyright notice, this list of conditions and the following disclaimer in the documentation and/or other materials provided with the distribution.\n\n3. Neither the name of the copyright holder nor the names of its contributors may be used to endorse or promote products derived from this software without specific prior written permission.\n\nTHIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS \"AS IS\" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.\n"
     },
@@ -4574,6 +4637,10 @@
     {
       "licence": "BSD-3-Clause",
       "text": "Copyright (c) <year> <owner>. \n\nRedistribution and use in source and binary forms, with or without modification, are permitted provided that the following conditions are met:\n\n1. Redistributions of source code must retain the above copyright notice, this list of conditions and the following disclaimer.\n\n2. Redistributions in binary form must reproduce the above copyright notice, this list of conditions and the following disclaimer in the documentation and/or other materials provided with the distribution.\n\n3. Neither the name of the copyright holder nor the names of its contributors may be used to endorse or promote products derived from this software without specific prior written permission.\n\nTHIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS \"AS IS\" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.\n"
+    },
+    {
+      "licence": "BSD-3-Clause",
+      "text": "The auto-generated bindings are under the 3-clause BSD license:\n\nBSD License\n\nFor Zstandard software\n\nCopyright (c) Meta Platforms, Inc. and affiliates. All rights reserved.\n\nRedistribution and use in source and binary forms, with or without modification,\nare permitted provided that the following conditions are met:\n\n * Redistributions of source code must retain the above copyright notice, this\n   list of conditions and the following disclaimer.\n\n * Redistributions in binary form must reproduce the above copyright notice,\n   this list of conditions and the following disclaimer in the documentation\n   and/or other materials provided with the distribution.\n\n * Neither the name Facebook, nor Meta, nor the names of its contributors may\n   be used to endorse or promote products derived from this software without\n   specific prior written permission.\n\nTHIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS \"AS IS\" AND\nANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED\nWARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE\nDISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE FOR\nANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES\n(INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES;\nLOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON\nANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT\n(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS\nSOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.\n"
     },
     {
       "licence": "BSL-1.0",

@@ -510,6 +510,8 @@ pub(crate) const STEPS: &[Step] = &[
             "--package",
             "omnileaf-app",
             "--package",
+            "omnileaf-backup-job",
+            "--package",
             "omnileaf-folder-access",
             "--package",
             "omnileaf-formats",

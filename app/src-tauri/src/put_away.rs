@@ -61,6 +61,8 @@ pub(crate) fn save_when_put_away(app: &AppHandle, event: &RunEvent) {
         if let Some(library) = app.try_state::<Library>() {
             warn_unless_saved(save_in_time(library.put_away()).await);
         }
+        #[cfg(target_os = "android")]
+        crate::automatic_backups::back_up_if_due(&app).await;
     });
 }
 

@@ -1,4 +1,4 @@
-import { expect, test } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
 
 import { areaStyle, PreviousScreens, showCopy } from "./previous-screens";
 
@@ -7,6 +7,51 @@ function screenSaying(text: string): HTMLElement {
   screen.textContent = text;
   return screen;
 }
+
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+test("copies a leaving screen only once the task that left it has ended", () => {
+  vi.useFakeTimers();
+  const screens = new PreviousScreens(() => false);
+  const screen = screenSaying("Series");
+  const copied = vi.spyOn(screen.firstChild as Text, "cloneNode");
+
+  screens.keepAfterThisTask("/series/1", screen);
+
+  expect(copied).not.toHaveBeenCalled();
+  vi.runAllTimers();
+  expect(copied).toHaveBeenCalledOnce();
+  expect(screens.of("/series/1")?.content.textContent).toBe("Series");
+});
+
+test("copies a leaving screen at once when its copy is asked for first", () => {
+  vi.useFakeTimers();
+  const screens = new PreviousScreens(() => false);
+  const screen = screenSaying("Series");
+  const copied = vi.spyOn(screen.firstChild as Text, "cloneNode");
+  screens.keepAfterThisTask("/series/1", screen);
+
+  const copy = screens.leftFrom("/series/1");
+  vi.runAllTimers();
+
+  expect(copy?.content.textContent).toBe("Series");
+  expect(copied).toHaveBeenCalledOnce();
+});
+
+test("copies a leaving screen as it was before the next screen replaces it", () => {
+  vi.useFakeTimers();
+  const screens = new PreviousScreens(() => false);
+  const screen = screenSaying("Series");
+  screens.keepAfterThisTask("/series/1", screen);
+
+  screens.takeWaiting();
+  screen.textContent = "Reader";
+  vi.runAllTimers();
+
+  expect(screens.of("/series/1")?.content.textContent).toBe("Series");
+});
 
 test("keeps the screens a way back can lead to", () => {
   const screens = new PreviousScreens(() => false);

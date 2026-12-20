@@ -61,7 +61,7 @@
     data-slot="spinner"
     class={cn(
       !inButton && "text-native-progress-fill",
-      "motion-safe:animate-spin",
+      "motion-safe:animate-spin android:max-medium:motion-gentle:animate-spin",
       className,
     )}
   >
