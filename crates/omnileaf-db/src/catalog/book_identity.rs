@@ -617,6 +617,7 @@ impl Evidence {
                 }
             };
             identities.learn(other.root, &other.location, Tried::Digest(holder_digest));
+            mark_version_one(group, identities, v1, holder_digest);
             let newcomer_digest = match tried_digest(file.root, &file.location, own_tried, digest) {
                 Ok(content) => content,
                 Err(unknown) => {
@@ -625,7 +626,6 @@ impl Evidence {
                 }
             };
             identities.learn(file.root, &file.location, Tried::Digest(newcomer_digest));
-            mark_version_one(group, identities, v1, holder_digest);
             return place(
                 fingerprint,
                 newcomer_digest,
@@ -638,7 +638,11 @@ impl Evidence {
         let Some(content) = learn_digest(file, own_tried, digest, identities) else {
             return provisional;
         };
-        place(fingerprint, content, group, file, provisional, identities)
+        let book = place(fingerprint, content, group, file, provisional, identities);
+        if is_reading && book == v1 && own_tried.is_none() {
+            identities.list_others_again(v1, file, content);
+        }
+        book
     }
 }
 

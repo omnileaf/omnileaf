@@ -198,6 +198,23 @@ impl Shelf {
             .map(|bytes| BookId::try_from(bytes.as_slice()).unwrap())
     }
 
+    async fn content_of(&self, book: BookId) -> Option<ContentDigest> {
+        self.store
+            .database()
+            .read(move |connection| {
+                let mut statement =
+                    connection.prepare("SELECT pages_digest FROM book WHERE id = ?1")?;
+                let mut rows = statement.query([book.as_bytes()])?;
+                Ok(match rows.next()? {
+                    Some(row) => row.get::<_, Option<Vec<u8>>>(0)?,
+                    None => None,
+                })
+            })
+            .await
+            .unwrap()
+            .map(|bytes| PagesDigest::from(<[u8; 32]>::try_from(bytes).unwrap()).into())
+    }
+
     async fn progress(&self, book: BookId) -> Option<u32> {
         self.store
             .database()
@@ -392,4 +409,26 @@ async fn sequence_holder_overwritten_by_new_content_then_the_old_content_returni
     assert_eq!(shelf.book_at(E).await, Some(v1()));
     assert_eq!(shelf.progress(split(3)).await, Some(PROGRESS));
     assert_eq!(shelf.progress(v1()).await, Some(PROGRESS));
+}
+
+#[tokio::test]
+async fn sequence_a_damaged_copy_leaves_version_one_marked_with_the_holder_s_content() {
+    let mut shelf = Shelf::new("identity-sequence-damaged-copy").await;
+    shelf.put(A, Ok(pages(1)));
+    shelf.read(&[A], &[]).await;
+    shelf.set_progress(v1()).await;
+    shelf.put(B, Err(DigestFailure::Damaged));
+
+    shelf.read(&[B], &[]).await;
+
+    assert_eq!(shelf.book_at(B).await, Some(v1()));
+    assert_eq!(shelf.content_of(v1()).await, Some(pages(1)));
+    shelf.put(A, Ok(pages(3)));
+
+    shelf.read(&[A], &[]).await;
+
+    assert_eq!(shelf.book_at(A).await, Some(split(3)));
+    assert_eq!(shelf.content_of(v1()).await, Some(pages(1)));
+    assert_eq!(shelf.progress(v1()).await, Some(PROGRESS));
+    assert_eq!(shelf.progress(split(3)).await, None);
 }
