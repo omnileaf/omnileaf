@@ -1341,8 +1341,18 @@
     },
   };
 
+  const isAndroidPhone = $derived(
+    phoneOf(platform, chrome.width) === "android",
+  );
+
+  function slideMoves(): boolean {
+    return isAndroidPhone
+      ? !animations.isMotionReduced
+      : animations.moves("reader");
+  }
+
   function slidesPages(): boolean {
-    return look.pageTurn === "slide" && animations.moves("reader");
+    return look.pageTurn === "slide" && slideMoves();
   }
 
   function onSwipeStart(event: PointerEvent): void {
@@ -1417,7 +1427,7 @@
   };
 
   function settleSlide(): void {
-    isSettling ||= slide !== 0 && animations.moves("reader");
+    isSettling ||= slide !== 0 && slideMoves();
     slide = 0;
   }
 
@@ -1867,6 +1877,7 @@
                 screenshotMode.options.blankReaderPages}
               {slide}
               {isSettling}
+              settle={isAndroidPhone ? "spring" : "curve"}
               startAt={startAt?.kind === "spread" ? startAt : undefined}
               onNextPage={() => {
                 act("next");
@@ -1915,7 +1926,7 @@
     {:else if !isOffPages}
       <header
         class={[
-          "absolute transition-all motion-reader:duration-fade motion-reader:ease-out",
+          "absolute transition-all motion-reader:duration-fade motion-reader:ease-out android:max-medium:motion-reader:duration-fast-effects android:max-medium:motion-reader:ease-effects",
           chrome.isCommandBar
             ? "inset-x-none inset-bs-none"
             : [
@@ -2004,7 +2015,7 @@
       {#if isStripShown && chrome.spans}
         <div
           class={[
-            "transition-opacity motion-reader:duration-fade motion-reader:ease-out",
+            "transition-opacity motion-reader:duration-fade motion-reader:ease-out android:max-medium:motion-reader:duration-fast-effects android:max-medium:motion-reader:ease-effects",
             !controls.isShown && "pointer-events-none opacity-0",
           ]}
           {...controlEvents}
@@ -2030,7 +2041,7 @@
       {/if}
       <div
         class={[
-          "absolute transition-all motion-reader:duration-fade motion-reader:ease-out",
+          "absolute transition-all motion-reader:duration-fade motion-reader:ease-out android:max-medium:motion-reader:duration-fast-effects android:max-medium:motion-reader:ease-effects",
           chrome.isCommandBar
             ? "inset-x-none inset-be-none"
             : [

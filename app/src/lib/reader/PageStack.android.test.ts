@@ -14,6 +14,7 @@ import {
 } from "../../../tests/components/contrast-ratio";
 import { resolvedColour } from "../../../tests/components/resolved-colour";
 
+import type { EdgePage } from "./page-cells.ts";
 import PageStack from "./PageStack.svelte";
 import type { ReaderBackground } from "./reader-settings.svelte.ts";
 
@@ -64,6 +65,7 @@ async function showPageOn(
     isBlank: false,
     slide: 0,
     isSettling: false,
+    settle: "curve",
     startAt: undefined,
     showsLoadingAtOnce: false,
     isSliderHeld: false,
@@ -179,4 +181,212 @@ test("keeps focus on Try again after a retry that fails again, and never on the 
   expect(document.activeElement).toBe(button);
   expect(blurs).toEqual([]);
   expect(stopWatching()).toBe(0);
+});
+
+const BOOK = [PAGE, PAGE, PAGE];
+const SPREADS = BOOK.map((_, index) => [index]);
+const NEXT_BOOK = createRawSnippet(() => ({
+  render: () => "<span>Up next</span>",
+}));
+
+interface Turned {
+  readonly moving: number;
+  readonly easings: string[];
+}
+
+async function showBook(
+  at: number,
+  pages: readonly BookPage[] = BOOK,
+  edges: readonly EdgePage[] = [],
+) {
+  Reflect.set(window, "__TAURI_INTERNALS__", { convertFileSrc: () => "" });
+  followCorePlatform("android");
+  await page.viewport(PHONE.width, PHONE.height);
+  return render(PageStack, {
+    pages,
+    crop: "whole",
+    shown: at,
+    spreads: SPREADS,
+    stripAt: at,
+    edges,
+    fit: "screen",
+    zoom: 1,
+    isReversed: false,
+    overlay: NOTHING,
+    background: "black",
+    pageLight: undefined,
+    bookTitle: "Sample Series 01",
+    isBlank: false,
+    slide: 0,
+    isSettling: false,
+    settle: "spring",
+    startAt: undefined,
+    showsLoadingAtOnce: false,
+    isSliderHeld: false,
+    onNextPage: () => {},
+    onFocusLeft: () => {},
+    onShownReady: () => {},
+    onSettled: () => {},
+  });
+}
+
+async function settledOrFailed(number: number): Promise<void> {
+  await expect
+    .poll(() => {
+      const image = document.querySelector(`img[alt="Page ${String(number)}"]`);
+      return image !== null && !image.classList.contains("invisible");
+    })
+    .toBe(true);
+}
+
+function slidingPages(): Animation[] {
+  return document
+    .getAnimations()
+    .filter(
+      (animation) =>
+        !(animation instanceof CSSTransition) &&
+        !(animation instanceof CSSAnimation) &&
+        animation.effect instanceof KeyframeEffect &&
+        animation.effect.getKeyframes().some((frame) => "translate" in frame),
+    );
+}
+
+async function turnTo(
+  shown: Awaited<ReturnType<typeof showBook>>,
+  at: number,
+): Promise<Turned> {
+  await shown.rerender({ shown: at, stripAt: at, isSettling: true });
+  await expect.poll(() => slidingPages().length).toBeGreaterThan(0);
+  const moving = slidingPages();
+  return {
+    moving: moving.length,
+    easings: [
+      ...new Set(
+        moving.map((animation) => String(animation.effect?.getTiming().easing)),
+      ),
+    ],
+  };
+}
+
+const SPRING = /^linear\(/;
+const EARLY_IN_THE_SETTLE = 0.1;
+const CURVE = /^(cubic-bezier\(|ease)/;
+
+test("settles a turn on the spring when a drawn page lies past the one it lands on", async () => {
+  const shown = await showBook(0);
+  await settledOrFailed(3);
+
+  const turned = await turnTo(shown, 1);
+
+  expect(turned.easings).toEqual([expect.stringMatching(SPRING)]);
+});
+
+test("settles a turn back onto the first page on the curve, as nothing lies before it", async () => {
+  const shown = await showBook(1);
+  await settledOrFailed(1);
+
+  const turned = await turnTo(shown, 0);
+
+  expect(turned.easings).toEqual([expect.stringMatching(CURVE)]);
+});
+
+test("settles a turn onto the last page on the curve when nothing follows it", async () => {
+  const shown = await showBook(1);
+  await settledOrFailed(3);
+
+  const turned = await turnTo(shown, 2);
+
+  expect(turned.easings).toEqual([expect.stringMatching(CURVE)]);
+});
+
+test("settles a turn onto the last page on the spring when Up next follows it", async () => {
+  const shown = await showBook(1, BOOK, [{ at: 3, page: NEXT_BOOK }]);
+  await settledOrFailed(3);
+
+  const turned = await turnTo(shown, 2);
+
+  expect(turned.easings).toEqual([expect.stringMatching(SPRING)]);
+});
+
+test("settles a turn on the curve while the page past it has not loaded", async () => {
+  const shown = await showBook(0, [PAGE, PAGE, UNREADABLE_PAGE]);
+  await settledOrFailed(2);
+
+  const turned = await turnTo(shown, 1);
+
+  expect(turned.easings).toEqual([expect.stringMatching(CURVE)]);
+});
+
+test("settles a turn made while the last one still slides on the curve over the slide time", async () => {
+  const shown = await showBook(0, [PAGE, PAGE, PAGE, PAGE]);
+  await shown.rerender({ spreads: [[0], [1], [2], [3]] });
+  await settledOrFailed(3);
+  await turnTo(shown, 1);
+  for (const animation of slidingPages()) {
+    animation.pause();
+    animation.currentTime =
+      Number(animation.effect?.getTiming().duration) * EARLY_IN_THE_SETTLE;
+  }
+
+  await shown.rerender({ shown: 2, stripAt: 2, isSettling: true });
+
+  await expect
+    .poll(() =>
+      slidingPages().some((animation) => animation.playState === "running"),
+    )
+    .toBe(true);
+  expect(
+    slidingPages().map((animation) =>
+      CURVE.test(String(animation.effect?.getTiming().easing)),
+    ),
+  ).not.toContain(false);
+  expect(
+    new Set(
+      slidingPages().map((animation) =>
+        Number(animation.effect?.getTiming().duration),
+      ),
+    ),
+  ).toEqual(new Set([slideMs()]));
+});
+
+function slideMs(): number {
+  return Number.parseFloat(
+    getComputedStyle(document.documentElement).getPropertyValue(
+      "--transition-duration-slide",
+    ),
+  );
+}
+
+const LONG_BOOK = Array.from({ length: 8 }, () => PAGE);
+
+async function landOn(
+  shown: Awaited<ReturnType<typeof showBook>>,
+  at: number,
+): Promise<Turned> {
+  const turned = await turnTo(shown, at);
+  for (const animation of slidingPages()) {
+    animation.finish();
+  }
+  await expect.poll(() => slidingPages().length).toBe(0);
+  await settledOrFailed(at + 1);
+  return turned;
+}
+
+test("settles a tap back on the curve when the page past it was let go while reading on, then on the spring once pages are drawn past", async () => {
+  const shown = await showBook(0, LONG_BOOK);
+  await shown.rerender({ spreads: LONG_BOOK.map((_, index) => [index]) });
+  for (const at of [1, 2, 3, 4, 5]) {
+    await landOn(shown, at);
+  }
+  await expect
+    .poll(() => document.querySelector('img[alt="Page 4"]'))
+    .toBeNull();
+
+  const back = await landOn(shown, 4);
+  await settledOrFailed(4);
+  await settledOrFailed(7);
+  const onward = await turnTo(shown, 5);
+
+  expect(back.easings).toEqual([expect.stringMatching(CURVE)]);
+  expect(onward.easings).toEqual([expect.stringMatching(SPRING)]);
 });

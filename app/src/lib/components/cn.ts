@@ -1148,6 +1148,7 @@ export const TOKEN_THEME = {
     "needle-sway",
     "needle-swing",
     "pill-grow",
+    "pill-spring",
     "pulse",
     "ready-draw",
     "ready-grow",

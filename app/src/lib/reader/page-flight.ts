@@ -11,7 +11,6 @@ export interface TurnsOnScreen {
 }
 
 const ONLY_THE_PAGE: TurnsOnScreen = { low: 0, high: 0 };
-const SLIDE_DURATION = "--transition-duration-slide";
 const SLIDE_EASINGS = {
   fromRest: "--ease-emphasized",
   inMotion: "--ease-out",
@@ -19,9 +18,28 @@ const SLIDE_EASINGS = {
 
 export type SlideStart = keyof typeof SLIDE_EASINGS;
 
+export type SlideSettle = "curve" | "spring";
+
+interface SettleTokens {
+  readonly duration: string;
+  readonly easings: Record<SlideStart, string>;
+}
+
+const SETTLES = {
+  curve: { duration: "--transition-duration-slide", easings: SLIDE_EASINGS },
+  spring: {
+    duration: "--transition-duration-fast-spatial",
+    easings: {
+      fromRest: "--ease-fast-spatial",
+      inMotion: "--ease-fast-spatial",
+    },
+  },
+} as const satisfies Record<SlideSettle, SettleTokens>;
+
 export interface SlideTiming {
   readonly duration: number;
   readonly easing: string;
+  readonly overshoot: number;
 }
 
 export function turnsOnScreen(
@@ -40,10 +58,27 @@ export function turnsOnScreen(
   return { low: Math.min(...ends), high: Math.max(...ends) };
 }
 
-export function slideTiming(element: Element, start: SlideStart): SlideTiming {
+export function slideTiming(
+  element: Element,
+  start: SlideStart,
+  settle: SlideSettle,
+): SlideTiming {
   const style = getComputedStyle(element);
+  const tokens = SETTLES[settle];
+  const easing = style.getPropertyValue(tokens.easings[start]).trim();
   return {
-    duration: durationMs(style.getPropertyValue(SLIDE_DURATION)),
-    easing: style.getPropertyValue(SLIDE_EASINGS[start]).trim(),
+    duration: durationMs(style.getPropertyValue(tokens.duration)),
+    easing,
+    overshoot: overshootOf(easing),
   };
+}
+
+/** How far past its end a `linear()` easing carries, as a share of the whole move, so a spring's bounce never uncovers the screen. */
+export function overshootOf(easing: string): number {
+  const stops = /^linear\((?<stops>.*)\)$/.exec(easing)?.groups?.stops;
+  if (stops === undefined) {
+    return 0;
+  }
+  const outputs = stops.split(",").map((stop) => Number.parseFloat(stop));
+  return Math.max(0, ...outputs.filter(Number.isFinite).map((out) => out - 1));
 }
