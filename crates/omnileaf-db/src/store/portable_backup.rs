@@ -5,13 +5,17 @@ mod restore;
 mod v1;
 mod v2;
 
-use std::io::{self, Read, Write};
+use std::{
+    io::{self, Read, Write},
+    path::{Path, PathBuf},
+};
 
 use omnileaf_sync_proto::ProfileId;
 use rusqlite::Connection;
 
 use crate::{
-    Error,
+    Config, Error, connection,
+    migration::{self, MIGRATIONS, Pending},
     store::{
         Changed, Store, announce, local::current_profile, projector, session::SessionInsertion,
     },
@@ -178,46 +182,14 @@ impl Store {
     async fn export_with<W: Write + Send + 'static>(
         &self,
         making: BackupMaking,
-        mut out: W,
+        out: W,
         limits: ExportLimits,
         write: impl Fn(&model::LibraryData, &BackupHeader, &mut W, u64) -> Result<(), Error>
         + Send
         + 'static,
     ) -> Result<ExportedBackup<W>, Error> {
         self.database()
-            .read(move |connection| {
-                let transaction = connection.unchecked_transaction()?;
-                let profile = require_default_profile(&transaction)?;
-                let (mut data, mut left_out) =
-                    export::read(&transaction, profile, limits.most_sessions)?;
-                drop(transaction);
-                data.make_writable();
-                data.validate().map_err(|error| match error {
-                    Error::BackupDamaged => Error::PortableBackupUnwritable,
-                    other => other,
-                })?;
-                loop {
-                    let header = header(&making, profile, &data);
-                    match write(&data, &header, &mut out, limits.budget) {
-                        Err(Error::PortableBackupTooLarge) => {
-                            left_out +=
-                                leave_out_sessions_past_budget(&mut data, &header, limits.budget)?;
-                        }
-                        written => {
-                            written?;
-                            break;
-                        }
-                    }
-                }
-                let history_left_out = (left_out > 0).then(|| HistoryLeftOut {
-                    sessions: left_out,
-                    kept_from_ms: data.history.as_ref().and_then(model::History::oldest_start),
-                });
-                Ok(ExportedBackup {
-                    out,
-                    history_left_out,
-                })
-            })
+            .read(move |connection| export_on(connection, &making, out, limits, write))
             .await
     }
 
@@ -273,6 +245,73 @@ impl Store {
             .await?;
         Ok(())
     }
+}
+
+/// Writes a version 2 backup straight from a library file through a read-only connection of its own, refusing a file this build would first have to upgrade, so a job never migrates a library behind the app's back.
+pub fn export_backup_from_file<W: Write>(
+    database: &Path,
+    making: &BackupMaking,
+    out: W,
+) -> Result<ExportedBackup<W>, Error> {
+    let reader = connection::open_reader(&Config {
+        path: database.to_owned(),
+        backup_dir: PathBuf::new(),
+        mmap_size_bytes: 0,
+    })?;
+    match migration::pending(&reader, database, MIGRATIONS)? {
+        Pending::Current => export_on(
+            &reader,
+            making,
+            out,
+            FORMAT_LIMITS,
+            |data, header, out, budget| v2::write_within(data, header, out, budget).map(drop),
+        ),
+        Pending::NewDatabase => Err(Error::NotALibrary {
+            path: database.to_owned(),
+        }),
+        Pending::Upgrade { from } => Err(Error::NotYetUpgraded {
+            path: database.to_owned(),
+            found: from,
+        }),
+    }
+}
+
+fn export_on<W: Write>(
+    connection: &Connection,
+    making: &BackupMaking,
+    mut out: W,
+    limits: ExportLimits,
+    write: impl Fn(&model::LibraryData, &BackupHeader, &mut W, u64) -> Result<(), Error>,
+) -> Result<ExportedBackup<W>, Error> {
+    let transaction = connection.unchecked_transaction()?;
+    let profile = require_default_profile(&transaction)?;
+    let (mut data, mut left_out) = export::read(&transaction, profile, limits.most_sessions)?;
+    drop(transaction);
+    data.make_writable();
+    data.validate().map_err(|error| match error {
+        Error::BackupDamaged => Error::PortableBackupUnwritable,
+        other => other,
+    })?;
+    loop {
+        let header = header(making, profile, &data);
+        match write(&data, &header, &mut out, limits.budget) {
+            Err(Error::PortableBackupTooLarge) => {
+                left_out += leave_out_sessions_past_budget(&mut data, &header, limits.budget)?;
+            }
+            written => {
+                written?;
+                break;
+            }
+        }
+    }
+    let history_left_out = (left_out > 0).then(|| HistoryLeftOut {
+        sessions: left_out,
+        kept_from_ms: data.history.as_ref().and_then(model::History::oldest_start),
+    });
+    Ok(ExportedBackup {
+        out,
+        history_left_out,
+    })
 }
 
 /// Leaves out the oldest sessions holding the bytes past the budget, refusing a library that is too large without any session.
@@ -337,6 +376,9 @@ mod sealed_tests;
 
 #[cfg(test)]
 mod history_trim_tests;
+
+#[cfg(test)]
+mod from_file_tests;
 
 #[cfg(test)]
 mod sample;

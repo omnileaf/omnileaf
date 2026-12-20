@@ -53,6 +53,8 @@ pub enum Error {
     NotALibrary { path: PathBuf },
     #[error("database schema version {found} is newer than version {supported} this build knows")]
     NewerSchema { found: u32, supported: u32 },
+    #[error("database {} at schema version {found} waits for the app to upgrade it", path.display())]
+    NotYetUpgraded { path: PathBuf, found: u32 },
     #[error("back up the database to {}", path.display())]
     Backup {
         path: PathBuf,
