@@ -1202,3 +1202,41 @@ async fn the_ledger_holds_only_backups_runs_wrote() {
         .collect();
     assert_eq!(ledger, written);
 }
+
+#[tokio::test]
+async fn a_failure_older_than_the_last_check_no_longer_shows() {
+    let library = TestLibrary::with_a_folder("job-old-failure").await;
+    run_at(&library, &NoHomeFolders, FIRST_RUN_MS);
+    fs::write(
+        library.path().join("automatic-backup-crash.json"),
+        format!(r#"{{"atMs":{0},"firstAtMs":{0}}}"#, FIRST_RUN_MS + HOUR_MS),
+    )
+    .unwrap();
+    let before_check = BackupStatus::read(library.path(), FIRST_RUN_MS + 2 * HOUR_MS);
+
+    let unchanged = run_at(&library, &NoHomeFolders, FIRST_RUN_MS + DAY_MS);
+    let after_check = BackupStatus::read(library.path(), FIRST_RUN_MS + DAY_MS + HOUR_MS);
+
+    assert_eq!(unchanged, BackupRun::Unchanged);
+    assert_eq!(
+        before_check.failure.map(|failure| failure.kind),
+        Some(FailureKind::Crashed)
+    );
+    assert_eq!(after_check.failure, None);
+}
+
+#[tokio::test]
+async fn a_successful_check_starts_the_app_s_crash_note_over() {
+    let library = TestLibrary::with_a_folder("job-note-reset").await;
+    let note = library.path().join("automatic-backup-crash.json");
+    fs::write(
+        &note,
+        format!(r#"{{"atMs":{0},"firstAtMs":{0}}}"#, FIRST_RUN_MS - DAY_MS),
+    )
+    .unwrap();
+
+    let written = run_at(&library, &NoHomeFolders, FIRST_RUN_MS);
+
+    assert_eq!(written, BackupRun::Written(BackupPlace::InsideApp));
+    assert!(!note.exists());
+}

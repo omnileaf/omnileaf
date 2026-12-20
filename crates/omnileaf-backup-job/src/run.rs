@@ -12,6 +12,7 @@ use crate::{
     HistoryLeftOut, KeptBackup, LastFailure, LastSuccess,
     folder::{BackupFolder, FOLDER_STEPS, HomeFolders, PRIVATE_FOLDER, PathFolder},
     names::{backup_name, free_name, partial_name},
+    record::CrashNote,
 };
 
 /// Who is asking and when, which the backup's header and name carry.
@@ -338,6 +339,7 @@ impl Run<'_> {
         self.record.checked_at_ms = Some(self.making.now_ms);
         self.record.attempting_since_ms = None;
         self.keep();
+        CrashNote::forget(self.data_folder);
     }
 
     fn fail(&mut self, kind: FailureKind) -> BackupRun {
@@ -368,6 +370,7 @@ impl Run<'_> {
         self.record.attempting_since_ms = None;
         self.record.history_left_out = history_left_out;
         self.keep();
+        CrashNote::forget(self.data_folder);
         BackupRun::Written(place)
     }
 

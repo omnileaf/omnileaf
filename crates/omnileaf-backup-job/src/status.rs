@@ -80,9 +80,12 @@ impl BackupStatus {
             at_ms: success.at_ms,
             place: success.place,
         });
-        let failure = record
-            .last_failure
-            .filter(|failure| last_backup.is_none_or(|backup| failure.at_ms > backup.at_ms));
+        let failure = record.last_failure.filter(|failure| {
+            last_backup.is_none_or(|backup| failure.at_ms > backup.at_ms)
+                && record
+                    .checked_at_ms
+                    .is_none_or(|checked| failure.at_ms > checked)
+        });
         let since = match (record.checked_at_ms, record.attempting_since_ms) {
             (Some(checked), Some(attempting)) => Some(checked.max(attempting)),
             (checked, attempting) => checked.or(attempting),

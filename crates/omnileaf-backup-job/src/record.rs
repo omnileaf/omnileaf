@@ -168,4 +168,9 @@ impl CrashNote {
     pub(crate) fn read(data_folder: &Path) -> Self {
         saved_file::read_or_default(&data_folder.join(CRASH_NOTE_FILE))
     }
+
+    /// Forgets the noted failures once a run checks the library, so failures after it count from their own first time.
+    pub(crate) fn forget(data_folder: &Path) {
+        drop(std::fs::remove_file(data_folder.join(CRASH_NOTE_FILE)));
+    }
 }
