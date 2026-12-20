@@ -4,12 +4,14 @@ import { render } from "vitest-browser-svelte";
 
 import "../../../../app.css";
 
+import type { Platform } from "#lib/ipc/bindings.ts";
 import { followCorePlatform } from "#lib/page/platform.ts";
 
 import {
   easingToken,
   forgetMotionStates,
   holdStill,
+  OTHER_THAN_ANDROID_PHONES,
   PHONE,
   reduceMotionInTheMediaQuery,
   removeAnimationsOnThePhone,
@@ -145,10 +147,11 @@ test("keeps an Android tablet switch's knob jumping across while it grows on the
 const FAST_EFFECTS_MS = 150;
 
 async function flippedTrack(
-  platform: "android" | "ios" = "android",
+  platform: Platform = "android",
+  screen: { width: number; height: number } = PHONE,
 ): Promise<HTMLElement> {
   followCorePlatform(platform);
-  await page.viewport(PHONE.width, PHONE.height);
+  await page.viewport(screen.width, screen.height);
   const shown = await render(Switch, {
     checked: false,
     "aria-label": "Sheets and menus",
@@ -191,11 +194,42 @@ for (const [state, enter] of [
   });
 }
 
-test("keeps an iPhone switch's track filling over the fade on the plain ease", async () => {
-  const played = transitionsOn(await flippedTrack("ios"));
+function timingsOf(track: HTMLElement): { ms: number; easing: string }[] {
+  const seen = new Map<string, { ms: number; easing: string }>();
+  for (const { ms, easing } of transitionsOn(track)) {
+    seen.set(`${String(ms)} ${easing}`, { ms, easing });
+  }
+  return [...seen.values()];
+}
 
-  expect(played.map(({ ms, easing }) => ({ ms, easing }))).toContainEqual({
-    ms: FAST_EFFECTS_MS,
-    easing: "ease",
+for (const { where, platform, screen } of OTHER_THAN_ANDROID_PHONES) {
+  for (const [state, enter] of [
+    ["", () => undefined],
+    [
+      " with Sheets and menus off",
+      () => {
+        holdStill("sheets");
+      },
+    ],
+    [
+      " with Navigation off",
+      () => {
+        holdStill("navigation");
+      },
+    ],
+  ] as const) {
+    test(`keeps ${where}'s switch track filling over the fade on the plain ease${state}`, async () => {
+      enter();
+
+      expect(timingsOf(await flippedTrack(platform, screen))).toEqual([
+        { ms: FAST_EFFECTS_MS, easing: "ease" },
+      ]);
+    });
+  }
+
+  test(`fills ${where}'s switch track at once under reduced motion`, async () => {
+    await reduceMotionInTheMediaQuery();
+
+    expect(transitionsOn(await flippedTrack(platform, screen))).toEqual([]);
   });
-});
+}
