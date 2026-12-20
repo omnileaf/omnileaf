@@ -8,6 +8,7 @@ use std::{
 #[cfg(target_os = "android")]
 pub(crate) use android::{back_up_if_due, opened, plugin};
 use omnileaf_backup_job::{AutomaticBackups, BackupStatus};
+use omnileaf_engine::Library;
 use tauri::{AppHandle, Runtime};
 
 use crate::ipc_error::IpcError;
@@ -15,15 +16,27 @@ use crate::ipc_error::IpcError;
 #[cfg(not(target_os = "android"))]
 pub(crate) const fn opened<R: Runtime>(_app: &AppHandle<R>) {}
 
-pub(crate) async fn status(database_folder: PathBuf) -> Result<BackupStatus, IpcError> {
-    tauri::async_runtime::spawn_blocking(move || BackupStatus::read(&database_folder, now_ms()))
-        .await
-        .map_err(|error| IpcError::internal(&error))
+/// The status as the page may show it, with no count while one could tell that hidden 18+ series are there.
+pub(crate) async fn status(
+    library: &Library,
+    database_folder: PathBuf,
+) -> Result<BackupStatus, IpcError> {
+    let status = tauri::async_runtime::spawn_blocking(move || {
+        BackupStatus::read(&database_folder, now_ms())
+    })
+    .await
+    .map_err(|error| IpcError::internal(&error))?;
+    Ok(if library.tells_counts().await? {
+        status
+    } else {
+        status.without_counts()
+    })
 }
 
 /// Saves the choices and, on Android, schedules or cancels the job to match them.
 pub(crate) async fn change<R: Runtime>(
     app: &AppHandle<R>,
+    library: &Library,
     database_folder: PathBuf,
     settings: AutomaticBackups,
 ) -> Result<BackupStatus, IpcError> {
@@ -36,7 +49,7 @@ pub(crate) async fn change<R: Runtime>(
     android::sync_job(app).await;
     #[cfg(not(target_os = "android"))]
     let _ = app;
-    status(database_folder).await
+    status(library, database_folder).await
 }
 
 /// Forgets why backups could not go to the home folder once one is chosen, even the same one again, so the next backup tries it.
@@ -50,7 +63,7 @@ pub(crate) async fn home_folder_chosen(database_folder: PathBuf) {
     }
 }
 
-fn now_ms() -> i64 {
+pub(crate) fn now_ms() -> i64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .ok()

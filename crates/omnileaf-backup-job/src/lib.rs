@@ -26,7 +26,7 @@ pub use run::{
     home_folder_chosen, keep_before_restore, record_crash,
 };
 pub use settings::{AutomaticBackups, Every, Keep};
-pub use status::{BackupStatus, HomeFolderProblem, LastBackup};
+pub use status::{BackupStatus, HistoryLeftOutShown, HomeFolderProblem, LastBackup};
 
 #[cfg(test)]
 mod tests;

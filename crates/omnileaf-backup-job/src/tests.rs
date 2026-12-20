@@ -1788,3 +1788,25 @@ fn a_folder_request_and_its_reply_cross_as_tagged_json() {
         }
     );
 }
+
+#[test]
+fn a_status_without_counts_keeps_when_history_was_left_out_but_not_how_much() {
+    let record = BackupRecord {
+        history_left_out: Some(crate::HistoryLeftOut {
+            sessions: 12,
+            kept_from_ms: Some(FIRST_RUN_MS),
+        }),
+        ..BackupRecord::default()
+    };
+    let status = BackupStatus::of(AutomaticBackups::default(), &record, FIRST_RUN_MS);
+
+    let told = status.history_left_out;
+    let withheld = status.without_counts().history_left_out;
+
+    assert_eq!(told.and_then(|left_out| left_out.sessions), Some(12));
+    assert_eq!(withheld.and_then(|left_out| left_out.sessions), None);
+    assert_eq!(
+        withheld.and_then(|left_out| left_out.kept_from_ms),
+        Some(FIRST_RUN_MS)
+    );
+}

@@ -4,8 +4,8 @@ use serde::Serialize;
 use specta::Type;
 
 use crate::{
-    AutomaticBackups, BackupPlace, BackupRecord, FailureKind, FolderProblemKind, HistoryLeftOut,
-    LastFailure, record::CrashNote,
+    AutomaticBackups, BackupPlace, BackupRecord, FailureKind, FolderProblemKind, LastFailure,
+    record::CrashNote,
 };
 
 const DAY_MS: i64 = 86_400_000;
@@ -22,7 +22,19 @@ pub struct BackupStatus {
     pub late: bool,
     /// Why backups go inside the app instead of the home folder's Backups folder, and since when.
     pub folder_problem: Option<HomeFolderProblem>,
-    pub history_left_out: Option<HistoryLeftOut>,
+    pub history_left_out: Option<HistoryLeftOutShown>,
+}
+
+/// Reading sessions the last backup left out, as the page may tell them.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct HistoryLeftOutShown {
+    /// Left out while 18+ series are hidden or Screenshot mode is on, and crosses as a plain number, which holds every count a backup can leave out exactly.
+    #[specta(type = Option<u32>)]
+    pub sessions: Option<u64>,
+    /// When the oldest session the backup kept started, crossing as a plain number.
+    #[specta(type = Option<i32>)]
+    pub kept_from_ms: Option<i64>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Type)]
@@ -106,7 +118,19 @@ impl BackupStatus {
                     kind: problem.kind,
                     since_ms: problem.since_ms,
                 }),
-            history_left_out: record.history_left_out,
+            history_left_out: record.history_left_out.map(|left_out| HistoryLeftOutShown {
+                sessions: Some(left_out.sessions),
+                kept_from_ms: left_out.kept_from_ms,
+            }),
         }
+    }
+
+    /// The status with no count in it, for while a count could tell that hidden 18+ series are there.
+    #[must_use]
+    pub fn without_counts(mut self) -> Self {
+        if let Some(left_out) = &mut self.history_left_out {
+            left_out.sessions = None;
+        }
+        self
     }
 }

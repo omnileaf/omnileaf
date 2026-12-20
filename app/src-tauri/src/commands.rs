@@ -2416,19 +2416,21 @@ async fn crash_and_quit() -> Result<(), IpcError> {
 #[tauri::command]
 #[specta::specta]
 async fn automatic_backups(
+    library: State<'_, Library>,
     places: State<'_, StoragePlaces>,
 ) -> Result<omnileaf_backup_job::BackupStatus, IpcError> {
-    crate::automatic_backups::status(places.database_folder.clone()).await
+    crate::automatic_backups::status(&library, places.database_folder.clone()).await
 }
 
 #[tauri::command]
 #[specta::specta]
 async fn change_automatic_backups(
     app: AppHandle,
+    library: State<'_, Library>,
     places: State<'_, StoragePlaces>,
     settings: omnileaf_backup_job::AutomaticBackups,
 ) -> Result<omnileaf_backup_job::BackupStatus, IpcError> {
-    crate::automatic_backups::change(&app, places.database_folder.clone(), settings).await
+    crate::automatic_backups::change(&app, &library, places.database_folder.clone(), settings).await
 }
 
 #[tauri::command]

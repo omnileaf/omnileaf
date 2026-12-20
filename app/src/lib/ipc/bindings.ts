@@ -382,7 +382,7 @@ export type BackupStatus = {
 	late: boolean,
 	/**  Why backups go inside the app instead of the home folder's Backups folder, and since when. */
 	folderProblem: HomeFolderProblem | null,
-	historyLeftOut: HistoryLeftOut | null,
+	historyLeftOut: HistoryLeftOutShown | null,
 };
 
 /**  What's wrong with a book that opens with fewer pages than its file promises, the pages past the last one in `pages` being the ones lost. */
@@ -737,10 +737,10 @@ export type HistoryEntry = {
 	day: ReadingDay,
 };
 
-/**  Reading sessions the last backup left out to stay within the format's limits, the oldest first. */
-export type HistoryLeftOut = {
-	/**  Crosses as a plain number, which holds every count a backup can leave out exactly. */
-	sessions: number,
+/**  Reading sessions the last backup left out, as the page may tell them. */
+export type HistoryLeftOutShown = {
+	/**  Left out while 18+ series are hidden or Screenshot mode is on, and crosses as a plain number, which holds every count a backup can leave out exactly. */
+	sessions: number | null,
 	/**  When the oldest session the backup kept started, crossing as a plain number. */
 	keptFromMs: number | null,
 };
