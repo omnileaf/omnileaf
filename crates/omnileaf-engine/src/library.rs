@@ -281,10 +281,29 @@ impl LibraryError {
         )
     }
 
+    /// Which length or emptiness limit a name or text broke, so each can be told apart from a database failure.
+    #[must_use]
+    pub const fn name_limit(&self) -> Option<NameLimit> {
+        match self {
+            Self::Database(omnileaf_db::Error::NameTooLong) => Some(NameLimit::NameTooLong),
+            Self::Database(omnileaf_db::Error::NameEmpty) => Some(NameLimit::NameEmpty),
+            Self::Database(omnileaf_db::Error::TextTooLong) => Some(NameLimit::TextTooLong),
+            _ => None,
+        }
+    }
+
     #[must_use]
     pub fn was_written_by_a_newer_version(&self) -> bool {
         matches!(self, Self::Database(omnileaf_db::Error::NewerSchema { .. }))
     }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum NameLimit {
+    NameTooLong,
+    NameEmpty,
+    /// A summary, or a list of people or tags, past its length limit.
+    TextTooLong,
 }
 
 pub(crate) struct BookToOpen {
