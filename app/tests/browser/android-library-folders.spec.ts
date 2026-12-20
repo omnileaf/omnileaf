@@ -872,7 +872,14 @@ test.describe(
         });
 
         await expect(line).toBeVisible();
-        const spinner = await boxOf(row.locator('[data-slot="spinner"]'));
+        const turning = row.locator('[data-slot="spinner"]');
+        await turning.evaluate((element) => {
+          for (const animation of element.getAnimations()) {
+            animation.pause();
+            animation.currentTime = 0;
+          }
+        });
+        const spinner = await boxOf(turning);
         const words = await line.evaluate((element) => {
           const walker = document.createTreeWalker(
             element,
@@ -897,7 +904,7 @@ test.describe(
         expect(words - (spinner.x + spinner.width)).toBe(SPINNER_TO_WORDS);
       });
 
-      test("draws the counting indicator as an accent arc that stands still while the system removes animations", async ({
+      test("draws the counting indicator as an accent arc that turns at half speed under reduced motion", async ({
         page,
       }) => {
         await page.goto("/settings/library");
@@ -909,7 +916,10 @@ test.describe(
             element
               .getAnimations()
               .filter((animation) => animation instanceof CSSAnimation)
-              .map((animation) => animation.animationName),
+              .map(
+                (animation) =>
+                  `${animation.animationName} ${String(animation.effect?.getComputedTiming().duration)}`,
+              ),
           );
 
         await expect(spinner.locator("[data-part=arc]")).toHaveCSS(
@@ -919,9 +929,9 @@ test.describe(
         await expect(spinner.locator("[data-part=track]")).toHaveCount(0);
         const moving = await turns();
         await page.emulateMedia({ reducedMotion: "reduce" });
-        await expect.poll(turns).toEqual([]);
+        await expect.poll(turns).toEqual(["spin 2000"]);
 
-        expect(moving).toEqual(["spin"]);
+        expect(moving).toEqual(["spin 1000"]);
       });
 
       test("keeps the spinner beside the first line when the count and path wrap", async ({

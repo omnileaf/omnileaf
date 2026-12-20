@@ -90,7 +90,6 @@ export class LibraryFolders {
     if (result.status === "error" && result.error.code !== "folderNotFound") {
       return "failed";
     }
-    await this.load();
     return "removed";
   }
 

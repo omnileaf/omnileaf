@@ -38,6 +38,9 @@ const SHOWN_ON_FAILURE = {
   seriesNotFound: FAILED,
   searchTooLong: FAILED,
   cursorForAnotherList: FAILED,
+  nameTooLong: FAILED,
+  nameEmpty: FAILED,
+  textTooLong: FAILED,
   bookmarksNotKept: FAILED,
   labelsNotKept: FAILED,
   detailsNotKept: FAILED,
@@ -51,6 +54,7 @@ const SHOWN_ON_FAILURE = {
   reportRefused: FAILED,
   appLockUnavailable: FAILED,
   updateCheckUnavailable: FAILED,
+  backupsUnavailable: FAILED,
   internal: FAILED,
 } satisfies Record<IpcErrorCode, BookProblem | typeof UNSUPPORTED>;
 

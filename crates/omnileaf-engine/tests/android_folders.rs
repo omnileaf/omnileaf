@@ -260,6 +260,85 @@ async fn rescans_an_unchanged_android_folder_without_opening_a_file() {
     assert_eq!(tree.take_opened(), Vec::<PathBuf>::new());
 }
 
+async fn remove_while_the_next_open_is_held(
+    library: &Arc<Library>,
+    tree: &TreeOfFolder,
+    scan: impl Future<Output = Result<(), LibraryError>> + Send + 'static,
+) {
+    let mut held = tree.hold_the_next_open();
+    let mut scanning = tokio::spawn(scan);
+    timeout(GENEROUS_WAIT, held.reached(&mut scanning))
+        .await
+        .unwrap();
+    let folder = linked_folder(library).await;
+    let removing_library = Arc::clone(library);
+    let mut removing = tokio::spawn(async move { removing_library.remove_folder(folder.id).await });
+
+    let removed_mid_scan = timeout(TIMED_OUT_AFTER, &mut removing).await.is_ok();
+    held.release();
+
+    timeout(GENEROUS_WAIT, scanning)
+        .await
+        .unwrap()
+        .unwrap()
+        .unwrap();
+    timeout(GENEROUS_WAIT, removing)
+        .await
+        .unwrap()
+        .unwrap()
+        .unwrap();
+    assert!(!removed_mid_scan, "the folder was removed mid-scan");
+}
+
+async fn assert_only_the_home_folder_is_left(library: &Library) {
+    let folders = library.folders(None).await.unwrap().folders;
+    let series = library
+        .series(LibraryListing::default(), None)
+        .await
+        .unwrap()
+        .series;
+    assert_eq!(
+        (
+            folders.iter().map(|folder| folder.kind).collect::<Vec<_>>(),
+            series.len()
+        ),
+        (vec![FolderKind::Home], 0)
+    );
+}
+
+#[tokio::test]
+async fn removes_a_folder_asked_to_go_during_its_first_scan_once_the_scan_has_ended() {
+    let home = ScratchFolder::new("tree-removed-mid-add-home");
+    let tree = TreeOfFolder::new("tree-removed-mid-add-comics");
+    let library = Arc::new(open_reading(home.path(), &tree).await);
+    let adding = Arc::clone(&library);
+
+    remove_while_the_next_open_is_held(&library, &tree, async move {
+        adding.add_folder(sample_tree()).await.map(drop)
+    })
+    .await;
+
+    assert_only_the_home_folder_is_left(&library).await;
+}
+
+#[tokio::test]
+async fn removes_a_folder_asked_to_go_during_a_rescan_once_the_rescan_has_ended() {
+    let home = ScratchFolder::new("tree-removed-mid-rescan-home");
+    let tree = TreeOfFolder::new("tree-removed-mid-rescan-comics");
+    let library = Arc::new(open_reading(home.path(), &tree).await);
+    library.add_folder(sample_tree()).await.unwrap();
+    tree.change_every_archive(SystemTime::UNIX_EPOCH + ARCHIVES_CHANGED_AT);
+    let rescanning = Arc::clone(&library);
+
+    remove_while_the_next_open_is_held(&library, &tree, async move {
+        rescan_linked(&rescanning).await;
+        Ok(())
+    })
+    .await;
+
+    assert_only_the_home_folder_is_left(&library).await;
+}
+
 #[tokio::test]
 async fn keeps_the_books_of_an_android_folder_it_lost_access_to() {
     let home = ScratchFolder::new("tree-lost-home");

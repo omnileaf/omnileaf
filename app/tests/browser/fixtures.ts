@@ -25,6 +25,10 @@ import {
   SampleStandIns,
 } from "../../src/lib/sample-library/sample-stand-ins.ts";
 import type { ScreenSize } from "../../src/lib/library/library-view.ts";
+import {
+  DEFAULT_AUTOMATIC_BACKUPS,
+  automaticBackupsWith,
+} from "../../src/lib/sample-library/sample-backups.ts";
 import type { KeptReport } from "../../src/lib/problem-report/your-reports.svelte.ts";
 import {
   CommandFailure,
@@ -383,6 +387,19 @@ export const DEFAULT_BACKEND: FakeBackend = {
     totalBytes: 128_000_000_000,
     isLow: false,
   }),
+  automaticBackups: () => automaticBackupsWith(DEFAULT_AUTOMATIC_BACKUPS),
+  changeAutomaticBackups: (settings) => automaticBackupsWith(settings),
+  backUpNow: () => ({ kind: "written", place: "homeBackups" }),
+  saveBackupCopy: () => ({ kind: "cancelled" }),
+  chooseBackup: () => ({ kind: "cancelled" }),
+  chooseRecentBackup: () => ({ kind: "refused", refusal: "unreadable" }),
+  openSealedBackup: () => ({ kind: "expired" }),
+  discardChosenBackup: () => undefined,
+  restoreBackup: () => ({ kind: "expired" }),
+  undoRestore: () => "failed",
+  recentBackups: () => [],
+  foldersToLink: () => ({ folders: [], putOff: false }),
+  putOffLinkingFolders: () => null,
   clearCachedPages: () => null,
   clearCovers: () => null,
   showTrayMenu: () => null,
@@ -748,19 +765,25 @@ function drawAfterEachResize(page: Page): void {
 async function animationsWithin(locator: Locator): Promise<string[]> {
   await framesOrAMomentPassed(locator.page());
   return locator.evaluate((element) => [
-    ...element.getAnimations({ subtree: true }).map((animation) => {
-      const target =
-        animation.effect instanceof KeyframeEffect
-          ? animation.effect.target
-          : null;
-      const name =
-        animation instanceof CSSTransition
-          ? animation.transitionProperty
-          : animation instanceof CSSAnimation
-            ? animation.animationName
-            : animation.id;
-      return `${name} on ${target?.tagName.toLowerCase() ?? "?"} ${target?.getAttribute("class") ?? ""}`;
-    }),
+    ...element
+      .getAnimations({ subtree: true })
+      .filter(
+        (animation) =>
+          animation.effect?.getComputedTiming().iterations !== Infinity,
+      )
+      .map((animation) => {
+        const target =
+          animation.effect instanceof KeyframeEffect
+            ? animation.effect.target
+            : null;
+        const name =
+          animation instanceof CSSTransition
+            ? animation.transitionProperty
+            : animation instanceof CSSAnimation
+              ? animation.animationName
+              : animation.id;
+        return `${name} on ${target?.tagName.toLowerCase() ?? "?"} ${target?.getAttribute("class") ?? ""}`;
+      }),
     ...(element.closest("[data-starting-style]") === null &&
     element.querySelector("[data-starting-style]") === null
       ? []
@@ -771,7 +794,9 @@ async function animationsWithin(locator: Locator): Promise<string[]> {
 async function finishAnimationsWithin(locator: Locator): Promise<void> {
   await locator.evaluate((element) => {
     for (const animation of element.getAnimations({ subtree: true })) {
-      animation.finish();
+      if (animation.effect?.getComputedTiming().iterations !== Infinity) {
+        animation.finish();
+      }
     }
   });
 }
@@ -794,7 +819,7 @@ export async function androidArtworkInPlace(page: Page): Promise<void> {
     .toBe(true);
 }
 
-/** Finishes whatever moves after a grace period, including a transition a part held in its starting style begins later, since headless WebKit can stop advancing its animations, and even its frames, while nothing asks for one. */
+/** Finishes whatever moves after a grace period, including a transition a part held in its starting style begins later, since headless WebKit can stop advancing its animations, and even its frames, while nothing asks for one; a spinner's endless turn has no end to wait for. */
 export async function settle(locator: Locator): Promise<void> {
   try {
     await expect

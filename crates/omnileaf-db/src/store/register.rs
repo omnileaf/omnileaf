@@ -18,6 +18,9 @@ const UPSERT: &str =
             excluded.value)
         > (class = 'max', coalesce(rank, 0), hlc, node, value)";
 
+const REMOVE: &str =
+    "DELETE FROM sync_register WHERE profile = ?1 AND entity = ?2 AND id = ?3 AND field = ?4";
+
 const KEPT: &str = "SELECT rank, hlc, node, value FROM sync_register
     WHERE profile = ?1 AND entity = ?2 AND id = ?3 AND field = ?4";
 
@@ -84,7 +87,7 @@ pub(crate) fn upsert(
         MergeClass::LastWriterWins => (LAST_WRITER_WINS, None),
         MergeClass::Maximum { rank } => (MAXIMUM, Some(rank)),
     };
-    let changed = connection.prepare(UPSERT)?.execute((
+    let changed = connection.prepare_cached(UPSERT)?.execute((
         address.profile.as_bytes(),
         address.entity,
         address.id,
@@ -97,6 +100,16 @@ pub(crate) fn upsert(
         &register.value,
     ))?;
     Ok(changed > 0)
+}
+
+pub(crate) fn remove(connection: &Connection, address: &Address) -> Result<(), Error> {
+    connection.prepare_cached(REMOVE)?.execute((
+        address.profile.as_bytes(),
+        address.entity,
+        address.id,
+        &*address.field,
+    ))?;
+    Ok(())
 }
 
 #[cfg(test)]

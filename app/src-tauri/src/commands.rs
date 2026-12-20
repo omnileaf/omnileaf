@@ -264,6 +264,19 @@ macro_rules! app_commands {
             copy_crash_report,
             decline_crash_report,
             check_storage,
+            automatic_backups,
+            change_automatic_backups,
+            crate::library_backup::back_up_now,
+            crate::library_backup::save_backup_copy,
+            crate::library_backup::choose_backup,
+            crate::library_backup::choose_recent_backup,
+            crate::library_backup::open_sealed_backup,
+            crate::library_backup::discard_chosen_backup,
+            crate::library_backup::restore_backup,
+            crate::library_backup::undo_restore,
+            crate::library_backup::recent_backups,
+            crate::library_backup::folders_to_link,
+            crate::library_backup::put_off_linking_folders,
             clear_cached_pages,
             clear_covers,
             show_tray_menu,
@@ -1812,16 +1825,20 @@ async fn use_found_library(app: AppHandle) -> Result<(), IpcError> {
 async fn move_home_folder(
     app: AppHandle,
     library: State<'_, Library>,
+    places: State<'_, StoragePlaces>,
 ) -> Result<HomeMoved, IpcError> {
     #[cfg(target_os = "android")]
     let imports = app.state::<crate::android_folder_import::AndroidFolderImports>();
     #[cfg(target_os = "android")]
     let _picking = imports.pick().await?;
     if app.state::<ChosenHome>().tree().is_some() {
-        return home_folder::move_to_chosen_tree(&library, &app.state::<ChosenHome>()).await;
+        let moved = home_folder::move_to_chosen_tree(&library, &app.state::<ChosenHome>()).await?;
+        crate::automatic_backups::home_folder_chosen(places.database_folder.clone()).await;
+        return Ok(moved);
     }
     let (setting, chosen) = home_folder::chosen(&app)?;
     setting.move_to(&chosen).await?;
+    crate::automatic_backups::home_folder_chosen(places.database_folder.clone()).await;
     app.request_restart();
     Ok(HomeMoved::Restarting)
 }
@@ -2405,6 +2422,26 @@ async fn crash_and_quit() -> Result<(), IpcError> {
         developer_crashes::crash_and_quit(BuildProfile::CURRENT).map(|quit| match quit {})
     })
     .await
+}
+
+#[tauri::command]
+#[specta::specta]
+async fn automatic_backups(
+    library: State<'_, Library>,
+    places: State<'_, StoragePlaces>,
+) -> Result<omnileaf_backup_job::BackupStatus, IpcError> {
+    crate::automatic_backups::status(&library, places.database_folder.clone()).await
+}
+
+#[tauri::command]
+#[specta::specta]
+async fn change_automatic_backups(
+    app: AppHandle,
+    library: State<'_, Library>,
+    places: State<'_, StoragePlaces>,
+    settings: omnileaf_backup_job::AutomaticBackups,
+) -> Result<omnileaf_backup_job::BackupStatus, IpcError> {
+    crate::automatic_backups::change(&app, &library, places.database_folder.clone(), settings).await
 }
 
 #[tauri::command]

@@ -152,9 +152,10 @@ test("adds a folder from Settings › Library and lists it there", async () => {
   expect(await listed.text()).toBe(SAMPLE_LIBRARY.name);
 });
 
-test("removes a folder from Settings › Library once its Undo is dismissed", async () => {
+test("removes a scanned folder from Settings › Library once its Undo is dismissed", async () => {
   await openLibrarySettings();
   await (await appSession().waitFor(ADD_FOLDER_BUTTON)).click();
+  await appSession().waitFor(FINISHED_SCAN_REPORT);
   await (await appSession().waitFor(REMOVE_SAMPLE_LIBRARY)).click();
 
   await (await appSession().waitFor(DISMISS_REMOVAL_UNDO)).click();

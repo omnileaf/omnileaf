@@ -142,12 +142,12 @@ test("leaves a switch drawn as a whole row to ring the row, not the track", asyn
   );
 });
 
-test("grows a pressed Android switch's thumb on the kit's spring while navigation moves, and at once when it is held still", async () => {
+test("grows a pressed Android phone switch's thumb on the kit's spring while sheets move, and at once when they are held still", async () => {
   await renderSwitch("android", "light", false);
   const moving = getComputedStyle(knobOf("Keep the screen on"));
   const movingProperty = moving.transitionProperty;
 
-  document.documentElement.dataset.still = "navigation";
+  document.documentElement.dataset.still = "sheets";
   const stillProperty = getComputedStyle(
     knobOf("Keep the screen on"),
   ).transitionProperty;

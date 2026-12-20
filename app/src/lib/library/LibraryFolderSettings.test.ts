@@ -1,4 +1,5 @@
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
+import { flushSync } from "svelte";
 import { afterEach, beforeEach, expect, test } from "vitest";
 import { type Locator, page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-svelte";
@@ -28,8 +29,9 @@ import {
 import { resolvedColour } from "../../../tests/components/resolved-colour";
 
 import type { AddFolder } from "./add-folder";
+import { FolderRemovals } from "./folder-removals.ts";
 import type { HomeCommands } from "./home-folder-change.svelte";
-import LibraryFolderSettings from "./LibraryFolderSettings.svelte";
+import LibraryFolderSettingsHarness from "./LibraryFolderSettingsHarness.svelte";
 import type { RescanFolder } from "./rescan-folder";
 import type { RemoveFolderBooks } from "./rescans.svelte";
 import type { ScanReport } from "#lib/ipc/fake-folder-scans.ts";
@@ -241,6 +243,7 @@ async function renderSettings({
   removeFolderBooks = BOOKS_REMOVED,
   homeCommands = new HomeCommandsAsked().commands,
   platform = "linux",
+  removals = new FolderRemovals(),
 }: {
   addFolder?: AddFolder;
   removeFolder?: RemoveFolder;
@@ -249,9 +252,11 @@ async function renderSettings({
   removeFolderBooks?: RemoveFolderBooks;
   homeCommands?: HomeCommands;
   platform?: Platform;
+  removals?: FolderRemovals;
 } = {}) {
   const notices = new Notices();
-  const screen = await render(LibraryFolderSettings, {
+  const screen = await render(LibraryFolderSettingsHarness, {
+    removals,
     listFolders: commands.libraryFolders,
     removeFolder,
     countFolderBooks,
@@ -489,7 +494,8 @@ test("lists a folder that was saved before its scan failed", async () => {
 });
 
 test("says when the folders couldn't be loaded", async () => {
-  const screen = await render(LibraryFolderSettings, {
+  const screen = await render(LibraryFolderSettingsHarness, {
+    removals: new FolderRemovals(),
     listFolders: () =>
       Promise.resolve({
         status: "error",
@@ -738,6 +744,40 @@ test("removes the folder for good once its Undo is gone", async () => {
   await expect
     .element(folders.getByRole("listitem"))
     .toHaveTextContent("Sample Manga /media/Sample Manga");
+});
+
+test("keeps a folder removed on an earlier visit gone once its removal lands", async () => {
+  const library = [HOME, COMICS];
+  serveFolders(library);
+  const landing = Promise.withResolvers<undefined>();
+  const removeFolder: RemoveFolder = async (id) => {
+    await landing.promise;
+    library.splice(
+      library.findIndex((folder) => folder.id === id),
+      1,
+    );
+    return { status: "ok", data: null };
+  };
+  const removals = new FolderRemovals();
+  const earlier = await renderSettings({ removeFolder, removals });
+  await earlier.folders
+    .getByRole("button", { name: "Remove Sample Comics" })
+    .click();
+  earlier.notices.offerUndo({ title: "A later change", undo: () => undefined });
+  await earlier.screen.unmount();
+  const { folders } = await renderSettings({ removeFolder, removals });
+  const nothingLinked = folders.getByText(
+    "No folders linked. Add one to fill your library.",
+  );
+  await expect.element(nothingLinked).toBeVisible();
+
+  landing.resolve(undefined);
+
+  await expect.poll(() => library).toEqual([HOME]);
+  await expect.poll(() => removals.has(COMICS.id as FolderId)).toBe(false);
+  flushSync();
+  expect(folders.getByText(COMICS.name, { exact: true }).query()).toBeNull();
+  await expect.element(nothingLinked).toBeVisible();
 });
 
 test("brings the folder back and says so when it couldn't be removed", async () => {
