@@ -346,7 +346,9 @@ impl Library {
             return Err(omnileaf_db::Error::PortableBackupReaderOpen.into());
         }
         crate::library_backup::note_restore_begun();
-        self.reading.restore_backup(backup.0).await?;
+        self.reading
+            .restore_backup(backup.0, Arc::default())
+            .await?;
         self.end_undo_session();
         self.note_catalog_written();
         Ok(())
@@ -389,8 +391,16 @@ impl Library {
         };
         let folders = backup.folders().to_vec();
         crate::library_backup::note_restore_begun();
-        if let Err(error) = self.reading.restore_backup(backup.0).await {
-            return Err(Refused::Failed(error, kept));
+        let committed = Arc::new(AtomicBool::new(false));
+        let restored = self
+            .reading
+            .restore_backup(backup.0, Arc::clone(&committed))
+            .await;
+        if let Err(error) = restored {
+            if !committed.load(Ordering::SeqCst) {
+                return Err(Refused::Failed(error, kept));
+            }
+            tracing::warn!(error = %crate::describe_error(&error), "report a restore that committed");
         }
         self.end_undo_session();
         self.note_catalog_written();

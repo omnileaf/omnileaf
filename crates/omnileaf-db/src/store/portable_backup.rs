@@ -263,10 +263,30 @@ impl Store {
             .await
     }
 
+    /// Restores as `restore_backup` does and calls `committed` the moment the transaction commits, before anything after it runs, so a caller can tell a replaced library from one left as it was whatever is reported afterwards.
+    pub async fn restore_backup_noting(
+        &self,
+        backup: PortableBackup,
+        committed: impl FnOnce() + Send + 'static,
+    ) -> Result<(), Error> {
+        self.restore_backup_noting_with(backup, SessionInsertion::Bulk, committed)
+            .await
+    }
+
     async fn restore_backup_with(
         &self,
         backup: PortableBackup,
         insertion: SessionInsertion,
+    ) -> Result<(), Error> {
+        self.restore_backup_noting_with(backup, insertion, || {})
+            .await
+    }
+
+    async fn restore_backup_noting_with(
+        &self,
+        backup: PortableBackup,
+        insertion: SessionInsertion,
+        committed: impl FnOnce() + Send + 'static,
     ) -> Result<(), Error> {
         let now = self.clock().now_unix_ms();
         let subscribers = self.subscribers.clone();
@@ -287,7 +307,10 @@ impl Store {
                     restore::write_preferences(transaction, &preferences)?;
                     Ok(Changed::Replaced)
                 },
-                move |changed| announce(&subscribers, changed),
+                move |changed| {
+                    committed();
+                    announce(&subscribers, changed);
+                },
             )
             .await?;
         Ok(())
