@@ -54,6 +54,7 @@ const DAY_MS = 24 * HOUR_MS;
 const LAST_BACKUP_MS = Date.UTC(2026, 11, 20, 14, 2);
 const SAMPLE_DEVICE = "Pixel 9 Pro";
 const LEFT_OUT_SESSIONS = 1_240;
+const LATE_DAYS = 4;
 
 /** Automatic backups as a library that has never backed up reports them. */
 export function automaticBackupsWith(settings: AutomaticBackups): BackupStatus {
@@ -85,7 +86,10 @@ export function sampleBackupStatus(
     case "late":
       return {
         ...status,
-        lastBackup: { ...lastBackup, atMs: LAST_BACKUP_MS - 4 * DAY_MS },
+        lastBackup: {
+          ...lastBackup,
+          atMs: LAST_BACKUP_MS - LATE_DAYS * DAY_MS,
+        },
         late: true,
       };
     case "unreachable":
@@ -127,12 +131,16 @@ export function sampleRecent(
     state === "inside" || state === "unreachable" || state === "refused"
       ? "insideApp"
       : "homeBackups";
-  const automatic = [0, 1, 2].map((daysAgo): RecentBackup => ({
-    id: { place, file: sampleBackupName(LAST_BACKUP_MS - daysAgo * DAY_MS) },
-    kind: "automatic",
-    atMs: LAST_BACKUP_MS - daysAgo * DAY_MS,
-    device: SAMPLE_DEVICE,
-  }));
+  const newest = state === "late" ? LATE_DAYS : 0;
+  const automatic = [0, 1, 2].map((older): RecentBackup => {
+    const atMs = LAST_BACKUP_MS - (newest + older) * DAY_MS;
+    return {
+      id: { place, file: sampleBackupName(atMs) },
+      kind: "automatic",
+      atMs,
+      device: SAMPLE_DEVICE,
+    };
+  });
   return [...beforeRestoring, ...automatic];
 }
 
@@ -166,10 +174,22 @@ type BackupCommands = Pick<
   | "putOffLinkingFolders"
 >;
 
+/** The sample's backup commands, and a way for adding a folder to link the next folder a restore named, as picking it would. */
+export interface SampleBackups {
+  readonly commands: BackupCommands;
+  readonly linkNextFolder: () => void;
+}
+
+/** The folders the sample's restored backup names. */
+export const SAMPLE_FOLDERS_TO_LINK = [
+  { name: "Comics", place: "Internal storage" },
+  { name: "Manga", place: "SD card" },
+] as const;
+
 /** Answers the Backups screens' commands as each sample scenario asks: the state of backups, how a restore goes and how Undo goes. */
 export function sampleBackupCommands(
   choice: SampleBackupsChoice,
-): BackupCommands {
+): SampleBackups {
   let handle = 0;
   let chosen: { readonly handle: string; readonly sealed: boolean } | null =
     null;
@@ -212,7 +232,7 @@ export function sampleBackupCommands(
     }
   };
   const isHeld = (asked: string): boolean => chosen?.handle === asked;
-  return {
+  const commands: BackupCommands = {
     backUpNow: () => {
       switch (choice.backUpNow) {
         case "fails":
@@ -284,7 +304,7 @@ export function sampleBackupCommands(
         device: SAMPLE_DEVICE,
       });
       foldersToLink = {
-        folders: [{ name: "Comics", place: "Internal storage" }],
+        folders: SAMPLE_FOLDERS_TO_LINK.map((folder) => ({ ...folder })),
         putOff: false,
       };
       return {
@@ -315,6 +335,15 @@ export function sampleBackupCommands(
     putOffLinkingFolders: () => {
       foldersToLink = { ...foldersToLink, putOff: true };
       return null;
+    },
+  };
+  return {
+    commands,
+    linkNextFolder: () => {
+      foldersToLink = {
+        ...foldersToLink,
+        folders: foldersToLink.folders.slice(1),
+      };
     },
   };
 }

@@ -1472,6 +1472,14 @@ export function sampleBackend(
     coversBytes: SAMPLE_STORAGE.coversBytes,
   };
   let automaticBackups = DEFAULT_AUTOMATIC_BACKUPS;
+  const sampleBackups = sampleBackupCommands({
+    state: scenario.backups,
+    restore: scenario.restore,
+    undo: scenario.undo,
+    backUpNow: scenario.backUpNow,
+    copy: scenario.copy,
+    hidesAdult,
+  });
   const missingFolder = {
     isFound: scenario.missing === "none",
     isShownAnyway: scenario.shownMissing === "anyway",
@@ -2170,6 +2178,7 @@ export function sampleBackend(
     libraryProblem: () => null,
     homeArrival: () => null,
     addLibraryFolder: (kept) => {
+      sampleBackups.linkNextFolder();
       const restored = restoreRemovedBooks();
       const skipped =
         scenario.skipped === "types"
@@ -2316,14 +2325,7 @@ export function sampleBackend(
       automaticBackups = settings;
       return sampleBackupStatus(scenario.backups, settings, hidesAdult());
     },
-    ...sampleBackupCommands({
-      state: scenario.backups,
-      restore: scenario.restore,
-      undo: scenario.undo,
-      backUpNow: scenario.backUpNow,
-      copy: scenario.copy,
-      hidesAdult,
-    }),
+    ...sampleBackups.commands,
     checkStorage: () => {
       const freeBytes =
         SAMPLE_STORAGE.freeBytes[scenario.space] +

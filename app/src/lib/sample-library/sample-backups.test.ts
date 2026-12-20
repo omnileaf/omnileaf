@@ -72,7 +72,10 @@ test("restores the chosen backup once, keeping a safety copy Recent lists and Un
     recent[0]?.id,
   );
   expect(folders).toEqual({
-    folders: [{ name: "Comics", place: "Internal storage" }],
+    folders: [
+      { name: "Comics", place: "Internal storage" },
+      { name: "Manga", place: "SD card" },
+    ],
     putOff: false,
   });
   expect(putOff.putOff).toBe(true);
@@ -228,4 +231,18 @@ test("ignores an unknown backups, restore or undo scenario", () => {
     scenario.backUpNow,
     scenario.copy,
   ]).toEqual(["none", "succeeds", "succeeds", "written", "saved"]);
+});
+
+test("drops each folder a restore named once a folder is added, as linking it does", async () => {
+  const backend = backendFor();
+  const chosen = await backend.chooseBackup();
+  if (chosen.kind === "preview") {
+    await backend.restoreBackup(chosen.handle);
+  }
+
+  await backend.addLibraryFolder("untilForgotten");
+
+  expect((await backend.foldersToLink()).folders).toEqual([
+    { name: "Manga", place: "SD card" },
+  ]);
 });
