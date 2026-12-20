@@ -1814,16 +1814,20 @@ async fn use_found_library(app: AppHandle) -> Result<(), IpcError> {
 async fn move_home_folder(
     app: AppHandle,
     library: State<'_, Library>,
+    places: State<'_, StoragePlaces>,
 ) -> Result<HomeMoved, IpcError> {
     #[cfg(target_os = "android")]
     let imports = app.state::<crate::android_folder_import::AndroidFolderImports>();
     #[cfg(target_os = "android")]
     let _picking = imports.pick().await?;
     if app.state::<ChosenHome>().tree().is_some() {
-        return home_folder::move_to_chosen_tree(&library, &app.state::<ChosenHome>()).await;
+        let moved = home_folder::move_to_chosen_tree(&library, &app.state::<ChosenHome>()).await?;
+        crate::automatic_backups::home_folder_chosen(places.database_folder.clone()).await;
+        return Ok(moved);
     }
     let (setting, chosen) = home_folder::chosen(&app)?;
     setting.move_to(&chosen).await?;
+    crate::automatic_backups::home_folder_chosen(places.database_folder.clone()).await;
     app.request_restart();
     Ok(HomeMoved::Restarting)
 }

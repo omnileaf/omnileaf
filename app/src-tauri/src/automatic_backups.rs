@@ -39,6 +39,17 @@ pub(crate) async fn change<R: Runtime>(
     status(database_folder).await
 }
 
+/// Forgets why backups could not go to the home folder once one is chosen, even the same one again, so the next backup tries it.
+pub(crate) async fn home_folder_chosen(database_folder: PathBuf) {
+    let forgotten = tauri::async_runtime::spawn_blocking(move || {
+        omnileaf_backup_job::home_folder_chosen(&database_folder)
+    })
+    .await;
+    if let Ok(Err(error)) = forgotten {
+        tracing::warn!(error = %error, "forget the backup folder's problem after choosing a home folder");
+    }
+}
+
 fn now_ms() -> i64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)

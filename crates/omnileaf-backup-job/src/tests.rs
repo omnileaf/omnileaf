@@ -726,7 +726,7 @@ async fn keeps_the_backup_just_written_even_when_the_clock_went_back() {
 }
 
 #[tokio::test]
-async fn a_backup_that_does_not_read_back_is_never_named_and_prunes_nothing() {
+async fn a_backup_that_does_not_read_back_is_never_named_prunes_nothing_and_goes_inside_the_app() {
     let library = TestLibrary::with_a_folder("job-unreadable").await;
     library.home_on_android().await;
     library.choose(AutomaticBackups {
@@ -741,15 +741,16 @@ async fn a_backup_that_does_not_read_back_is_never_named_and_prunes_nothing() {
 
     let run = run_at(&library, &Fixed(&unreadable), FIRST_RUN_MS + 3 * DAY_MS);
 
-    assert_eq!(run, BackupRun::Failed(FailureKind::Unwritable));
+    assert_eq!(run, BackupRun::Written(BackupPlace::InsideApp));
     let mut expected = older;
     expected.sort_unstable();
     assert_eq!(home.names(), expected);
     let record = library.record();
-    assert_eq!(record.checked_at_ms, Some(FIRST_RUN_MS + 2 * DAY_MS));
     assert_eq!(
-        record.last_failure.map(|failure| failure.at_ms),
-        Some(FIRST_RUN_MS + 3 * DAY_MS)
+        record
+            .folder_problem
+            .map(|problem| (problem.kind, problem.since_ms)),
+        Some((FolderProblemKind::Unreachable, FIRST_RUN_MS + 3 * DAY_MS))
     );
     assert!(record.unfinished.is_empty());
 }
@@ -931,4 +932,83 @@ async fn a_new_home_folder_prunes_only_what_was_written_there() {
     first.sort_unstable();
     assert_eq!(names_in(&homes.first), first);
     assert_eq!(names_in(&homes.other).len(), 5);
+}
+
+/// A folder whose writes fail for a while, as an offline cloud provider's do, and work again afterwards.
+struct FlakyFolder {
+    inner: PathFolder,
+    failing: Cell<bool>,
+}
+
+impl BackupFolder for FlakyFolder {
+    fn names(&self) -> io::Result<Vec<String>> {
+        self.inner.names()
+    }
+
+    fn create(&self, name: &str) -> io::Result<File> {
+        if self.failing.get() {
+            return Err(io::Error::other("the provider is offline"));
+        }
+        self.inner.create(name)
+    }
+
+    fn rename(&self, from: &str, to: &str) -> io::Result<()> {
+        self.inner.rename(from, to)
+    }
+
+    fn delete(&self, name: &str) -> io::Result<()> {
+        self.inner.delete(name)
+    }
+}
+
+#[tokio::test]
+async fn a_transient_failure_is_tried_again_on_the_next_run_and_keeps_its_first_time() {
+    let library = TestLibrary::with_a_folder("job-flaky").await;
+    library.home_on_android().await;
+    let scratch = ScratchFolder::new("job-flaky-home");
+    let flaky = FlakyFolder {
+        inner: PathFolder(scratch.path().join("Backups")),
+        failing: Cell::new(true),
+    };
+
+    let offline = run_at(&library, &Fixed(&flaky), FIRST_RUN_MS);
+    library.link_folder("Another shelf").await;
+    let still_offline = run_at(&library, &Fixed(&flaky), FIRST_RUN_MS + DAY_MS);
+    let problem = library.record().folder_problem;
+    flaky.failing.set(false);
+    library.link_folder("Third shelf").await;
+    let online = run_at(&library, &Fixed(&flaky), FIRST_RUN_MS + 2 * DAY_MS);
+
+    assert_eq!(offline, BackupRun::Written(BackupPlace::InsideApp));
+    assert_eq!(still_offline, BackupRun::Written(BackupPlace::InsideApp));
+    assert_eq!(
+        problem.map(|problem| (problem.kind, problem.since_ms)),
+        Some((FolderProblemKind::Unreachable, FIRST_RUN_MS))
+    );
+    assert_eq!(online, BackupRun::Written(BackupPlace::HomeBackups));
+    assert_eq!(library.record().folder_problem, None);
+}
+
+#[tokio::test]
+async fn a_folder_that_cannot_hold_backups_is_tried_again_once_a_home_folder_is_chosen() {
+    let library = TestLibrary::with_a_folder("job-chosen-again").await;
+    library.home_on_android().await;
+    let scratch = ScratchFolder::new("job-chosen-again-home");
+    let refusing = RefusingFolder {
+        inner: PathFolder(scratch.path().join("Backups")),
+        refuses: RefusedStep::OpeningForWriting,
+    };
+    let working = PathFolder(scratch.path().join("Backups"));
+
+    let refused = run_at(&library, &Fixed(&refusing), FIRST_RUN_MS);
+    library.link_folder("Another shelf").await;
+    let skipped_folder = run_at(&library, &Fixed(&working), FIRST_RUN_MS + DAY_MS);
+    crate::home_folder_chosen(library.path()).unwrap();
+    library.link_folder("Third shelf").await;
+    let chosen_again = run_at(&library, &Fixed(&working), FIRST_RUN_MS + 2 * DAY_MS);
+
+    assert_eq!(refused, BackupRun::Written(BackupPlace::InsideApp));
+    assert_eq!(skipped_folder, BackupRun::Written(BackupPlace::InsideApp));
+    assert_eq!(chosen_again, BackupRun::Written(BackupPlace::HomeBackups));
+    assert_eq!(library.record().folder_problem, None);
 }

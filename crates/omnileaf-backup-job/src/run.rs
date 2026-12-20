@@ -10,7 +10,7 @@ use omnileaf_engine::{BackupMaking, BackupSnapshot, LibraryBackup, LibraryError}
 use crate::{
     AutomaticBackups, BackupPlace, BackupRecord, FailureKind, FolderProblem, FolderProblemKind,
     HistoryLeftOut, KeptBackup, LastFailure, LastSuccess,
-    folder::{BackupFolder, HomeFolders, PRIVATE_FOLDER, PathFolder},
+    folder::{BackupFolder, FOLDER_STEPS, HomeFolders, PRIVATE_FOLDER, PathFolder},
     names::{backup_name, free_name, partial_name},
 };
 
@@ -65,6 +65,16 @@ impl BackupRun {
 enum WriteFailure {
     Refused(FolderProblemKind),
     Failed(FailureKind),
+}
+
+impl WriteFailure {
+    /// What a failure in the home folder's Backups folder says about that folder: only a step refused for good means it can't hold backups.
+    const fn problem(&self) -> FolderProblemKind {
+        match self {
+            Self::Refused(kind) => *kind,
+            Self::Failed(_) => FolderProblemKind::Unreachable,
+        }
+    }
 }
 
 /// The folder this run writes into, with what it listed when the run looked.
@@ -136,6 +146,9 @@ pub fn back_up_if_due<Turn>(
     };
     let digest = hex(&snapshot.digest());
     if run.still_holds(&target, &digest) {
+        if target.place == BackupPlace::HomeBackups {
+            run.record.folder_problem = None;
+        }
         run.checked();
         return BackupRun::Unchanged;
     }
@@ -144,9 +157,9 @@ pub fn back_up_if_due<Turn>(
         Err(kind) => return run.fail(kind),
     };
     let written = match run.write_into(&target, &bytes) {
-        Err(WriteFailure::Refused(kind)) if target.place == BackupPlace::HomeBackups => {
+        Err(failure) if target.place == BackupPlace::HomeBackups => {
             if let Some(tree) = tree.as_deref() {
-                run.note_problem(kind, tree);
+                run.note_problem(failure.problem(), tree);
             }
             match private.names() {
                 Ok(names) => {
@@ -170,6 +183,18 @@ pub fn back_up_if_due<Turn>(
     }
 }
 
+/// Forgets why backups could not go to the home folder, so a home folder chosen again, even the same one, is tried on the next run.
+pub fn home_folder_chosen(data_folder: &Path) -> io::Result<()> {
+    let _folder_steps = FOLDER_STEPS
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let mut record = BackupRecord::read(data_folder);
+    if record.folder_problem.take().is_some() {
+        record.save(data_folder)?;
+    }
+    Ok(())
+}
+
 /// A run is due once the period, less the early share Android may run a periodic job at, has passed since the last check, or when the clock went back past it.
 fn is_due(checked_at_ms: Option<i64>, settings: AutomaticBackups, now_ms: i64) -> bool {
     checked_at_ms.is_none_or(|checked| {
@@ -189,7 +214,6 @@ impl Run<'_> {
         match (tree, home) {
             (Some(tree), Some(home)) => {
                 if let Ok(names) = home.names() {
-                    self.clear_problem(FolderProblemKind::Unreachable);
                     return Some(Target {
                         place: BackupPlace::HomeBackups,
                         tree: Some(tree.to_owned()),
@@ -253,18 +277,6 @@ impl Run<'_> {
             tree: tree.to_owned(),
         });
         self.keep();
-    }
-
-    fn clear_problem(&mut self, kind: FolderProblemKind) {
-        if self
-            .record
-            .folder_problem
-            .as_ref()
-            .is_some_and(|problem| problem.kind == kind)
-        {
-            self.record.folder_problem = None;
-            self.keep();
-        }
     }
 
     fn checked(&mut self) {
