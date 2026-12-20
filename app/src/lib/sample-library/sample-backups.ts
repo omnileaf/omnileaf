@@ -255,6 +255,7 @@ export function sampleBackupCommands(
         kind: "restored",
         safetyCopy,
         foldersToLink: foldersToLink.folders,
+        historyLeftOut: null,
       };
     },
     undoRestore: () => {

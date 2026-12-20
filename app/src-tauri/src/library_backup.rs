@@ -8,11 +8,12 @@ mod chosen;
 #[cfg(target_os = "android")]
 pub(crate) use android::{chosen_backups, expire_choices};
 use omnileaf_backup_job::{
-    BackUpNow, FailureKind, FolderToLink, RecentBackup, RecentId, RestoredFolders,
+    BackUpNow, FailureKind, FolderToLink, HistoryLeftOutShown, KeptBackup, RecentBackup, RecentId,
+    RestoredFolders,
 };
 use omnileaf_engine::{
     BackupFolder, BackupFolderKind, BackupRefusal, BackupSaveFailure, Library, LibraryError,
-    RestorePreview,
+    RestorePreview, Restored, describe_error,
 };
 use serde::Serialize;
 use specta::Type;
@@ -131,6 +132,8 @@ pub(crate) enum RestoreOutcome {
     Restored {
         safety_copy: RecentId,
         folders_to_link: Vec<FolderToLink>,
+        /// The oldest history the safety copy left out to stay within the format's limits, which Undo cannot bring back.
+        history_left_out: Option<HistoryLeftOutShown>,
     },
     BookOpen,
     /// The handle was let go of: another backup was chosen, the page reloaded or it went untouched too long.
@@ -365,6 +368,49 @@ fn linked_folders(folders: Vec<BackupFolder>) -> Vec<FolderToLink> {
         .collect()
 }
 
+/// What the page is told once a restore committed: nothing after the commit may turn it into a failure, so the folders fall back to every one the backup names, the count of history left out to none, and remembering the folders to nothing.
+#[cfg_attr(
+    not(any(target_os = "android", test)),
+    expect(dead_code, reason = "only Android restores a backup so far")
+)]
+async fn restored_outcome<Remembered, Filtered>(
+    restored: Restored<KeptBackup>,
+    remember: impl FnOnce(Vec<FolderToLink>) -> Remembered,
+    filter: impl FnOnce(Vec<BackupFolder>) -> Filtered,
+    tells_counts: impl Future<Output = Result<bool, LibraryError>>,
+) -> RestoreOutcome
+where
+    Remembered: Future<Output = std::io::Result<()>>,
+    Filtered: Future<Output = Result<Vec<BackupFolder>, LibraryError>>,
+{
+    let folders = linked_folders(restored.folders);
+    if let Err(error) = remember(folders.clone()).await {
+        tracing::warn!(error = %describe_error(&error), "remember the folders a restore named");
+    }
+    let named = folders.iter().cloned().map(linked).collect();
+    let folders_to_link = match filter(named).await {
+        Ok(missing) => missing.into_iter().map(to_link).collect(),
+        Err(error) => {
+            tracing::warn!(error = %describe_error(&error), "match a restore's folders with the library's");
+            folders
+        }
+    };
+    let tells_counts = tells_counts.await.unwrap_or(false);
+    RestoreOutcome::Restored {
+        safety_copy: RecentId {
+            place: restored.kept.place,
+            file: restored.kept.file,
+        },
+        folders_to_link,
+        history_left_out: restored
+            .history_left_out
+            .map(|left_out| HistoryLeftOutShown {
+                sessions: tells_counts.then_some(left_out.sessions),
+                kept_from_ms: left_out.kept_from_ms,
+            }),
+    }
+}
+
 /// Why a file could not be read as a backup, a password aside, which the caller asks for on its own.
 #[cfg_attr(
     not(any(target_os = "android", test)),
@@ -519,6 +565,118 @@ mod tests {
         );
     }
 
+    fn restored(history_left_out: Option<omnileaf_engine::HistoryLeftOut>) -> Restored<KeptBackup> {
+        let folder = |kind, name: &str| BackupFolder {
+            kind,
+            name: name.into(),
+            place: "Internal storage".into(),
+        };
+        Restored {
+            kept: KeptBackup {
+                place: omnileaf_backup_job::BackupPlace::InsideApp,
+                folder: None,
+                file: "omnileaf-before-restore-2026-12-20-1402.omnileaf-backup".into(),
+                at_ms: 1,
+                device: None,
+            },
+            folders: vec![
+                folder(BackupFolderKind::Home, "Omnileaf"),
+                folder(BackupFolderKind::Linked, "Comics"),
+                folder(BackupFolderKind::Linked, "Manga"),
+            ],
+            history_left_out,
+        }
+    }
+
+    fn named(names: &[&str]) -> Vec<FolderToLink> {
+        names
+            .iter()
+            .map(|name| FolderToLink {
+                name: (*name).into(),
+                place: "Internal storage".into(),
+            })
+            .collect()
+    }
+
+    fn failure() -> LibraryError {
+        of(omnileaf_db::Error::CursorForAnotherList)
+    }
+
+    async fn outcome_with(remembered: bool, filtered: bool, tells: Option<bool>) -> RestoreOutcome {
+        let left_out = omnileaf_engine::HistoryLeftOut {
+            sessions: 12,
+            kept_from_ms: Some(5),
+        };
+        restored_outcome(
+            restored(Some(left_out)),
+            |_| async move {
+                if remembered {
+                    Ok(())
+                } else {
+                    Err(std::io::Error::other("the folders were not remembered"))
+                }
+            },
+            |named| async move {
+                if filtered {
+                    Ok(named
+                        .into_iter()
+                        .filter(|folder| folder.name == "Manga")
+                        .collect())
+                } else {
+                    Err(failure())
+                }
+            },
+            async move { tells.ok_or_else(failure) },
+        )
+        .await
+    }
+
+    fn parts(outcome: RestoreOutcome) -> (RecentId, Vec<FolderToLink>, Option<u64>) {
+        match outcome {
+            RestoreOutcome::Restored {
+                safety_copy,
+                folders_to_link,
+                history_left_out,
+            } => (
+                safety_copy,
+                folders_to_link,
+                history_left_out.and_then(|left_out| left_out.sessions),
+            ),
+            other => panic!("a committed restore must stay restored, not {other:?}"),
+        }
+    }
+
+    #[tokio::test]
+    async fn a_committed_restore_tells_its_safety_copy_folders_and_history_left_out() {
+        let (copy, folders, sessions) = parts(outcome_with(true, true, Some(true)).await);
+
+        assert_eq!(
+            copy.file,
+            "omnileaf-before-restore-2026-12-20-1402.omnileaf-backup"
+        );
+        assert_eq!(folders, named(&["Manga"]));
+        assert_eq!(sessions, Some(12));
+    }
+
+    #[tokio::test]
+    async fn no_step_after_the_commit_turns_a_restore_into_a_failure() {
+        let unremembered = parts(outcome_with(false, true, Some(true)).await);
+        let unfiltered = parts(outcome_with(true, false, Some(true)).await);
+        let uncounted = parts(outcome_with(true, true, None).await);
+        let withheld = parts(outcome_with(true, true, Some(false)).await);
+
+        assert_eq!(unremembered.1, named(&["Manga"]));
+        assert_eq!(unfiltered.1, named(&["Comics", "Manga"]));
+        assert_eq!(uncounted.2, None);
+        assert_eq!(withheld.2, None);
+        for (copy, _, _) in [unremembered, unfiltered, uncounted, withheld] {
+            assert_eq!(
+                copy.file,
+                "omnileaf-before-restore-2026-12-20-1402.omnileaf-backup"
+            );
+        }
+    }
+
     #[test]
     fn outcomes_reach_the_interface_tagged_by_kind() {
         let restored = RestoreOutcome::Restored {
@@ -527,6 +685,7 @@ mod tests {
                 file: "omnileaf-before-restore-2026-12-20-1402.omnileaf-backup".into(),
             },
             folders_to_link: Vec::new(),
+            history_left_out: None,
         };
 
         assert_eq!(
@@ -538,6 +697,7 @@ mod tests {
                     "file": "omnileaf-before-restore-2026-12-20-1402.omnileaf-backup",
                 },
                 "foldersToLink": [],
+                "historyLeftOut": null,
             })
         );
         assert_eq!(

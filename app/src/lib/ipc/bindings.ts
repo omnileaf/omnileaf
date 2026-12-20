@@ -1267,7 +1267,9 @@ export type RescanOutcome = {
 /**  How a restore ended; every outcome but a restore and a failure keeps the chosen backup for another try. */
 export type RestoreOutcome = 
 /**  Restored, with the safety copy Undo restores and the folders the backup names that this library lacks. */
-{ kind: "restored"; safetyCopy: RecentId; foldersToLink: FolderToLink[] } | { kind: "bookOpen" } | 
+{ kind: "restored"; safetyCopy: RecentId; foldersToLink: FolderToLink[]; 
+/**  The oldest history the safety copy left out to stay within the format's limits, which Undo cannot bring back. */
+historyLeftOut: HistoryLeftOutShown | null } | { kind: "bookOpen" } | 
 /**  The handle was let go of: another backup was chosen, the page reloaded or it went untouched too long. */
 { kind: "expired" } | 
 /**  The safety copy could not be written, so nothing was restored. */

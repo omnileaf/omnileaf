@@ -20,7 +20,7 @@ use tauri::{AppHandle, Manager, Runtime};
 use super::{
     ChosenBackup, CopyFailure, OpenedBackup, Refusal, RestoreOutcome, SavedCopy, UndoOutcome,
     chosen::{Choice, Chosen, KEPT_FOR},
-    copy_failure, kept_for_another_try, linked_folders, refusal_of, to_link,
+    copy_failure, kept_for_another_try, refusal_of,
 };
 use crate::{automatic_backups::ask, ipc_error::IpcError};
 
@@ -203,17 +203,16 @@ pub(super) async fn save_copy<R: Runtime>(
         Err(error) => return failed(copy_failure(&LibraryError::from(error))),
     };
     let making = making(app).await?;
-    let staged = Staged::new(app)?;
-    let file = File::create(&staged.0).map_err(|error| IpcError::internal(&error))?;
-    let header = making.backup(app);
-    let written = match password {
-        Some(password) => library.export_sealed_backup(header, password, file).await,
-        None => library.export_backup(header, file).await,
-    };
-    match written.map(|exported| exported.out.sync_all()) {
-        Ok(Ok(())) => {}
-        Ok(Err(_)) => return failed(CopyFailure::Unwritable),
+    let bytes = match library
+        .export_checked_copy(making.backup(app), password)
+        .await
+    {
+        Ok(bytes) => bytes,
         Err(error) => return failed(copy_failure(&error)),
+    };
+    let staged = Staged::new(app)?;
+    if fs::write(&staged.0, bytes).is_err() {
+        return failed(CopyFailure::Unwritable);
     }
     let name = backup_name(making.made_at_ms, making.utc_offset_minutes);
     let reply = ask(
@@ -392,6 +391,7 @@ pub(super) async fn restore<R: Runtime>(
     database_folder: &Path,
     handle: String,
 ) -> Result<RestoreOutcome, IpcError> {
+    let making = making(app).await?;
     let backup = match take(app, &handle) {
         Some(Choice::Opened(backup)) => backup,
         Some(sealed @ Choice::Sealed(_)) => {
@@ -400,7 +400,6 @@ pub(super) async fn restore<R: Runtime>(
         }
         None => return Ok(RestoreOutcome::Expired),
     };
-    let making = making(app).await?;
     let restored = library
         .restore_backup_keeping(backup, making.backup(app), |copy| {
             keep_safety_copy(app, copy)
@@ -410,29 +409,20 @@ pub(super) async fn restore<R: Runtime>(
         |backup: Box<LibraryBackup>| put_back(app, handle.clone(), Choice::Opened(*backup));
     match restored {
         Ok(restored) => {
-            let folders = linked_folders(restored.folders);
             let folder = database_folder.to_owned();
-            let named = folders.clone();
-            drop(
-                tauri::async_runtime::spawn_blocking(move || {
-                    RestoredFolders::restored(&folder, named)
-                })
-                .await,
-            );
-            let named: Vec<_> = folders.into_iter().map(super::linked).collect();
-            let folders_to_link = library
-                .folders_to_link(&named)
-                .await?
-                .into_iter()
-                .map(to_link)
-                .collect();
-            Ok(RestoreOutcome::Restored {
-                safety_copy: RecentId {
-                    place: restored.kept.place,
-                    file: restored.kept.file,
+            Ok(super::restored_outcome(
+                restored,
+                move |named| async move {
+                    tauri::async_runtime::spawn_blocking(move || {
+                        RestoredFolders::restored(&folder, named)
+                    })
+                    .await
+                    .map_err(io::Error::other)?
                 },
-                folders_to_link,
-            })
+                |named| async move { library.folders_to_link(&named).await },
+                library.tells_counts(),
+            )
+            .await)
         }
         Err(RestoreRefused::BookOpen(backup)) => {
             kept_back(backup);
@@ -538,15 +528,21 @@ fn take<R: Runtime>(app: &AppHandle<R>, handle: &str) -> Option<Choice<LibraryBa
     with_chosen(app, |chosen| chosen.take(handle, Instant::now())).flatten()
 }
 
+/// Holds a backup taken for a step that changed nothing again, and lets go of it once it goes untouched for as long as one is kept.
 fn put_back<R: Runtime>(app: &AppHandle<R>, handle: String, choice: Choice<LibraryBackup, Staged>) {
     with_chosen(app, |chosen| {
         chosen.put_back(handle, choice, Instant::now());
     });
+    expire_later(app);
 }
 
 /// Holds a chosen backup and lets go of it once it has gone untouched for as long as one is kept, so its memory and copied file never outlive the preview.
 fn hold<R: Runtime>(app: &AppHandle<R>, handle: String, choice: Choice<LibraryBackup, Staged>) {
     with_chosen(app, |chosen| chosen.hold(handle, choice, Instant::now()));
+    expire_later(app);
+}
+
+fn expire_later<R: Runtime>(app: &AppHandle<R>) {
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
         tokio::time::sleep(KEPT_FOR).await;
