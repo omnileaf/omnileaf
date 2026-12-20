@@ -68,6 +68,12 @@ async fn open_reading(home: &Path, tree: &Arc<TreeOfFolder>) -> Library {
     open(home).await.reading_trees_with(tree.opener())
 }
 
+async fn open_keeping(home: &Path, tree: &Arc<TreeOfFolder>) -> Library {
+    open_reading(home, tree)
+        .await
+        .keeping_trees_with(tree.keeper())
+}
+
 async fn linked_folder(library: &Library) -> LibraryFolder {
     let page = library.folders(None).await.unwrap();
     page.folders
@@ -389,7 +395,7 @@ async fn opens_the_books_of_an_android_folder_through_one_tree_it_keeps() {
     let home = ScratchFolder::new("tree-kept-home");
     let cache = ScratchFolder::new("tree-kept-cache");
     let tree = TreeOfFolder::new("tree-kept-comics");
-    let library = open_reading(home.path(), &tree).await;
+    let library = open_keeping(home.path(), &tree).await;
     library.add_folder(sample_tree()).await.unwrap();
     let router = ResourceRouter::open(cache.path()).unwrap();
     let [first, next] = first_two_books(&library).await;
@@ -399,15 +405,16 @@ async fn opens_the_books_of_an_android_folder_through_one_tree_it_keeps() {
         router.open_book(&library, book, Vec::new()).await.unwrap();
     }
 
-    assert_eq!(tree.take_trees_made(), 1);
+    assert_eq!(tree.kept_trees(), (1, 1));
+    assert_eq!(tree.take_trees_made(), 0);
 }
 
 #[tokio::test]
-async fn rescans_an_android_folder_through_a_tree_of_its_own_after_reading_from_it() {
+async fn reads_an_android_folder_through_a_new_kept_tree_once_a_rescan_of_it_ends() {
     let home = ScratchFolder::new("tree-kept-rescan-home");
     let cache = ScratchFolder::new("tree-kept-rescan-cache");
     let tree = TreeOfFolder::new("tree-kept-rescan-comics");
-    let library = open_reading(home.path(), &tree).await;
+    let library = open_keeping(home.path(), &tree).await;
     library.add_folder(sample_tree()).await.unwrap();
     let router = ResourceRouter::open(cache.path()).unwrap();
     let [first, _] = first_two_books(&library).await;
@@ -419,7 +426,26 @@ async fn rescans_an_android_folder_through_a_tree_of_its_own_after_reading_from_
     router.open_book(&library, first, Vec::new()).await.unwrap();
 
     assert!(made_by_the_rescan > 0);
-    assert_eq!(tree.take_trees_made(), 0);
+    assert_eq!(tree.kept_trees(), (2, 1));
+}
+
+#[tokio::test]
+async fn lets_the_kept_tree_of_an_android_folder_go_once_the_folder_is_removed() {
+    let home = ScratchFolder::new("tree-kept-removed-home");
+    let cache = ScratchFolder::new("tree-kept-removed-cache");
+    let tree = TreeOfFolder::new("tree-kept-removed-comics");
+    let library = open_keeping(home.path(), &tree).await;
+    library.add_folder(sample_tree()).await.unwrap();
+    let router = ResourceRouter::open(cache.path()).unwrap();
+    let [first, _] = first_two_books(&library).await;
+    router.open_book(&library, first, Vec::new()).await.unwrap();
+
+    library
+        .remove_folder(linked_folder(&library).await.id)
+        .await
+        .unwrap();
+
+    assert_eq!(tree.kept_trees(), (1, 0));
 }
 
 #[tokio::test]
