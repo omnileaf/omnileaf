@@ -326,6 +326,7 @@ impl Library {
         if self.schedule_gate.borrow().is_book_open {
             return Err(omnileaf_db::Error::PortableBackupReaderOpen.into());
         }
+        crate::library_backup::note_restore_begun();
         self.reading.restore_backup(backup.0).await?;
         self.end_undo_session();
         self.note_catalog_written();

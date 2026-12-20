@@ -23,6 +23,30 @@ pub struct Making {
     pub utc_offset_minutes: i16,
 }
 
+/// The turn backups and restores share in the process, and a count of the restores begun, which tells a run whether the library changed under it.
+pub trait SharedTurn {
+    type Held;
+
+    fn try_take(&self) -> Option<Self::Held>;
+
+    fn restores_begun(&self) -> u64;
+}
+
+/// The engine's own turn and restore count.
+pub struct EngineTurn;
+
+impl SharedTurn for EngineTurn {
+    type Held = omnileaf_engine::BackupTurn;
+
+    fn try_take(&self) -> Option<Self::Held> {
+        omnileaf_engine::try_take_backup_turn()
+    }
+
+    fn restores_begun(&self) -> u64 {
+        omnileaf_engine::restores_begun()
+    }
+}
+
 /// How one automatic backup run ended.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum BackupRun {
@@ -36,6 +60,8 @@ pub enum BackupRun {
     FromNewerApp,
     NothingToBackUp,
     Unchanged,
+    /// A restore began after the run read the library, so the run records nothing and prunes nothing.
+    Overtaken,
     Written(BackupPlace),
     Failed(FailureKind),
 }
@@ -58,6 +84,7 @@ impl BackupRun {
             Self::Failed(FailureKind::OutOfSpace) => 10,
             Self::Failed(FailureKind::Unwritable) => 11,
             Self::Failed(FailureKind::Crashed) => 12,
+            Self::Overtaken => 13,
         }
     }
 }
@@ -95,13 +122,13 @@ struct Run<'a> {
     record: BackupRecord,
 }
 
-/// Backs up the library in `data_folder` when automatic backups are on, one is due and the library changed since the last, skipping when another run holds `folder_steps` or a backup or restore holds the turn `take_turn` takes, which is given back once the library is read into memory.
-pub fn back_up_if_due<Turn>(
+/// Backs up the library in `data_folder` when automatic backups are on, one is due and the library changed since the last, skipping when another run holds `folder_steps` or a backup or restore holds the shared turn, which is given back once the library is read into memory; a restore that begins after that leaves the run's backup unrecorded and nothing pruned.
+pub fn back_up_if_due(
     data_folder: &Path,
     homes: &dyn HomeFolders,
     making: &Making,
     folder_steps: &Mutex<()>,
-    take_turn: impl FnOnce() -> Option<Turn>,
+    turn: &impl SharedTurn,
 ) -> BackupRun {
     let settings = AutomaticBackups::read(data_folder);
     if !settings.on {
@@ -112,9 +139,11 @@ pub fn back_up_if_due<Turn>(
         Err(TryLockError::Poisoned(poisoned)) => poisoned.into_inner(),
         Err(TryLockError::WouldBlock) => return BackupRun::Busy,
     };
-    let Some(turn) = take_turn() else {
+    let Some(held) = turn.try_take() else {
         return BackupRun::Busy;
     };
+    let restores = turn.restores_begun();
+    let overtaken = || turn.restores_begun() != restores;
     let mut run = Run {
         data_folder,
         making,
@@ -125,12 +154,15 @@ pub fn back_up_if_due<Turn>(
         return BackupRun::NotDue;
     }
     let snapshot = omnileaf_engine::read_backup_snapshot(data_folder);
-    drop(turn);
+    drop(held);
     let snapshot = match snapshot {
         Ok(snapshot) => snapshot,
         Err(error) => return run.skipped_or_failed(&error),
     };
     if !snapshot.holds_anything() {
+        if overtaken() {
+            return BackupRun::Overtaken;
+        }
         if run.record.last_success.is_some() {
             run.checked();
         }
@@ -147,6 +179,9 @@ pub fn back_up_if_due<Turn>(
     };
     let digest = hex(&snapshot.digest());
     if run.still_holds(&target, &digest) {
+        if overtaken() {
+            return BackupRun::Overtaken;
+        }
         if target.place == BackupPlace::HomeBackups {
             run.record.folder_problem = None;
         }
@@ -178,6 +213,7 @@ pub fn back_up_if_due<Turn>(
         written => written.map(|file| (file, target)),
     };
     match written {
+        Ok(_) if overtaken() => BackupRun::Overtaken,
         Ok((file, written_to)) => run.succeeded(&written_to, file, digest, history_left_out),
         Err(WriteFailure::Failed(kind)) => run.fail(kind),
         Err(WriteFailure::Refused(_)) => run.fail(FailureKind::Unwritable),

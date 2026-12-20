@@ -1,4 +1,8 @@
-use std::{io::Read, path::Path};
+use std::{
+    io::Read,
+    path::Path,
+    sync::atomic::{AtomicU64, Ordering},
+};
 
 use omnileaf_db::store::portable_backup::{BackupSummary, PortableBackup, read_backup_header};
 use serde::Serialize;
@@ -102,6 +106,18 @@ impl LibraryBackup {
 }
 
 static BACKUP_TURN: Mutex<()> = Mutex::const_new(());
+
+static RESTORES_BEGUN: AtomicU64 = AtomicU64::new(0);
+
+/// How many restores have begun in this process, so a backup that read the library before one began can tell its record would be stale.
+#[must_use]
+pub fn restores_begun() -> u64 {
+    RESTORES_BEGUN.load(Ordering::SeqCst)
+}
+
+pub(crate) fn note_restore_begun() {
+    RESTORES_BEGUN.fetch_add(1, Ordering::SeqCst);
+}
 
 /// Held for as long as a backup is written or a restore replaces the library, one at a time in the whole process.
 pub struct BackupTurn(

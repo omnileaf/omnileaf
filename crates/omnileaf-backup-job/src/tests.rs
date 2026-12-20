@@ -16,7 +16,7 @@ use omnileaf_testkit::{ScratchFolder, write_sample_library};
 use crate::{
     AutomaticBackups, BackupFolder, BackupPlace, BackupRecord, BackupRun, BackupStatus, Every,
     FailureKind, FolderProblemKind, HomeFolders, Keep, Making, PRIVATE_FOLDER, PathFolder,
-    back_up_if_due,
+    SharedTurn, back_up_if_due,
 };
 
 const HOUR_MS: i64 = 3_600_000;
@@ -175,6 +175,83 @@ impl BackupFolder for Borrowed<'_> {
     }
 }
 
+/// A turn always free, with no restore ever begun.
+struct FreeTurn;
+
+impl SharedTurn for FreeTurn {
+    type Held = ();
+
+    fn try_take(&self) -> Option<()> {
+        Some(())
+    }
+
+    fn restores_begun(&self) -> u64 {
+        0
+    }
+}
+
+/// A turn a restore or another backup always holds.
+struct HeldTurn;
+
+impl SharedTurn for HeldTurn {
+    type Held = ();
+
+    fn try_take(&self) -> Option<()> {
+        None
+    }
+
+    fn restores_begun(&self) -> u64 {
+        0
+    }
+}
+
+/// Runs another whole backup run before granting the turn, as a run that waited for it would find.
+struct RunsFirst<F: Fn()>(F);
+
+impl<F: Fn()> SharedTurn for RunsFirst<F> {
+    type Held = ();
+
+    fn try_take(&self) -> Option<()> {
+        (self.0)();
+        Some(())
+    }
+
+    fn restores_begun(&self) -> u64 {
+        0
+    }
+}
+
+struct MutexTurn<'a>(&'a Mutex<()>);
+
+impl<'a> SharedTurn for MutexTurn<'a> {
+    type Held = std::sync::MutexGuard<'a, ()>;
+
+    fn try_take(&self) -> Option<Self::Held> {
+        self.0.try_lock().ok()
+    }
+
+    fn restores_begun(&self) -> u64 {
+        0
+    }
+}
+
+/// A turn free when the run takes it, with a restore beginning while the run works on the folders.
+struct RestoredDuringTheRun(Cell<u64>);
+
+impl SharedTurn for RestoredDuringTheRun {
+    type Held = ();
+
+    fn try_take(&self) -> Option<()> {
+        Some(())
+    }
+
+    fn restores_begun(&self) -> u64 {
+        let begun = self.0.get();
+        self.0.set(begun + 1);
+        begun
+    }
+}
+
 struct TestLibrary {
     data: ScratchFolder,
     books: ScratchFolder,
@@ -293,7 +370,7 @@ fn run_at(library: &TestLibrary, homes: &dyn HomeFolders, now_ms: i64) -> Backup
         homes,
         &making_at(now_ms),
         &Mutex::new(()),
-        || Some(()),
+        &FreeTurn,
     )
 }
 
@@ -387,7 +464,7 @@ async fn turned_off_or_busy_writes_nothing() {
         &NoHomeFolders,
         &making_at(FIRST_RUN_MS),
         &Mutex::new(()),
-        || None::<()>,
+        &HeldTurn,
     );
 
     assert_eq!(off, BackupRun::Off);
@@ -406,7 +483,7 @@ async fn a_restore_holding_the_turn_makes_the_job_skip() {
         &NoHomeFolders,
         &making_at(FIRST_RUN_MS),
         &Mutex::new(()),
-        omnileaf_engine::try_take_backup_turn,
+        &crate::EngineTurn,
     );
     drop(restoring);
 
@@ -515,11 +592,10 @@ async fn a_run_that_waited_for_the_turn_reads_what_the_run_before_it_recorded() 
         &NoHomeFolders,
         &making_at(FIRST_RUN_MS),
         &Mutex::new(()),
-        || {
+        &RunsFirst(|| {
             let first = run_at(&library, &NoHomeFolders, FIRST_RUN_MS);
             assert_eq!(first, BackupRun::Written(BackupPlace::InsideApp));
-            Some(())
-        },
+        }),
     );
 
     assert_eq!(waited, BackupRun::NotDue);
@@ -853,7 +929,7 @@ async fn the_shared_turn_is_free_before_any_folder_step_so_a_slow_folder_never_h
         &Fixed(&watching),
         &making_at(FIRST_RUN_MS),
         &Mutex::new(()),
-        || turn.try_lock().ok(),
+        &MutexTurn(&turn),
     );
 
     assert_eq!(run, BackupRun::Written(BackupPlace::HomeBackups));
@@ -871,7 +947,7 @@ async fn a_run_skips_while_another_writes_into_the_folders() {
         &NoHomeFolders,
         &making_at(FIRST_RUN_MS),
         &folder_steps,
-        || Some(()),
+        &FreeTurn,
     );
     drop(writing);
 
@@ -1074,4 +1150,55 @@ async fn a_failure_the_engine_never_saw_is_read_from_the_note_the_app_left() {
     );
     assert!(!in_time.late);
     assert!(late.late);
+}
+
+#[tokio::test]
+async fn a_run_a_restore_overtook_records_nothing_and_prunes_nothing() {
+    let library = TestLibrary::with_a_folder("job-overtaken").await;
+    library.choose(AutomaticBackups {
+        keep: Keep::Three,
+        ..AutomaticBackups::default()
+    });
+    let mut written = backed_up_daily(&library, &NoHomeFolders, 3).await;
+    let before = library.record();
+    library.link_folder("Restored meanwhile").await;
+
+    let overtaken = back_up_if_due(
+        library.path(),
+        &NoHomeFolders,
+        &making_at(FIRST_RUN_MS + 3 * DAY_MS),
+        &Mutex::new(()),
+        &RestoredDuringTheRun(Cell::new(0)),
+    );
+
+    assert_eq!(overtaken, BackupRun::Overtaken);
+    let after = library.record();
+    assert_eq!(after.checked_at_ms, before.checked_at_ms);
+    assert_eq!(after.last_success, before.last_success);
+    let names = library.private_names();
+    assert_eq!(names.len(), 4);
+    written.sort_unstable();
+    assert!(written.iter().all(|file| names.contains(file)));
+}
+
+#[tokio::test]
+async fn the_ledger_holds_only_backups_runs_wrote() {
+    let library = TestLibrary::with_a_folder("job-ledger-only").await;
+    let private = library.path().join(PRIVATE_FOLDER);
+    fs::create_dir_all(&private).unwrap();
+    let restored_from = "omnileaf-2026-12-01-0900.omnileaf-backup";
+    let before_restoring = "omnileaf-before-restore-2026-12-01-0900.omnileaf-backup";
+    for name in [restored_from, before_restoring] {
+        fs::write(private.join(name), b"not written by a run").unwrap();
+    }
+
+    let written = backed_up_daily(&library, &NoHomeFolders, 2).await;
+
+    let ledger: Vec<String> = library
+        .record()
+        .written
+        .into_iter()
+        .map(|kept| kept.file)
+        .collect();
+    assert_eq!(ledger, written);
 }

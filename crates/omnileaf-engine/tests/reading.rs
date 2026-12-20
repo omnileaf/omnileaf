@@ -1344,6 +1344,28 @@ async fn a_restore_waits_for_a_backup_being_written_and_then_succeeds() {
 }
 
 #[tokio::test]
+async fn a_restore_is_counted_before_it_writes_so_a_backup_can_tell_it_was_overtaken() {
+    use omnileaf_engine::{LibraryBackup, restores_begun};
+
+    let shelf = Shelf::with_two_books("backup-restores-counted").await;
+    let bytes = shelf
+        .library
+        .export_backup(backup_making(), Vec::new())
+        .await
+        .unwrap()
+        .out;
+    let before = restores_begun();
+
+    shelf
+        .library
+        .restore_backup(LibraryBackup::parse(&bytes).unwrap())
+        .await
+        .unwrap();
+
+    assert!(restores_begun() > before);
+}
+
+#[tokio::test]
 async fn a_book_left_while_it_was_still_opening_does_not_block_a_restore() {
     use omnileaf_engine::LibraryBackup;
 

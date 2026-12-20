@@ -12,8 +12,8 @@ use jni::{
 };
 
 use crate::{
-    AutomaticBackups, BackupFolder, BackupRun, FOLDER_STEPS, FailureKind, HomeFolders, Making,
-    back_up_if_due, record_crash,
+    AutomaticBackups, BackupFolder, BackupRun, EngineTurn, FOLDER_STEPS, FailureKind, HomeFolders,
+    Making, back_up_if_due, record_crash,
 };
 
 const NAMES: &str = "(Ljava/lang/String;)[Ljava/lang/String;";
@@ -55,13 +55,7 @@ pub extern "system" fn Java_app_omnileaf_NativeBackup_backUpIfDue<'local>(
             env: &env,
             homes: &homes,
         };
-        back_up_if_due(
-            data_folder,
-            &homes,
-            &making,
-            &FOLDER_STEPS,
-            omnileaf_engine::try_take_backup_turn,
-        )
+        back_up_if_due(data_folder, &homes, &making, &FOLDER_STEPS, &EngineTurn)
     }));
     let run = run.unwrap_or_else(|_| {
         if let Some(folder) = folder.as_deref() {
