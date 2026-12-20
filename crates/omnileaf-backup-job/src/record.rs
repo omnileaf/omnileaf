@@ -42,6 +42,8 @@ pub enum BackupPlace {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Type)]
 #[serde(rename_all = "camelCase")]
 pub struct LastFailure {
+    /// Crosses as a plain number, which holds every such date exactly.
+    #[specta(type = i32)]
     pub at_ms: i64,
     pub kind: FailureKind,
 }
@@ -57,7 +59,11 @@ pub enum FailureKind {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Type)]
 #[serde(rename_all = "camelCase")]
 pub struct HistoryLeftOut {
+    /// Crosses as a plain number, which holds every count a backup can leave out exactly.
+    #[specta(type = u32)]
     pub sessions: u64,
+    /// When the oldest session the backup kept started, crossing as a plain number.
+    #[specta(type = Option<i32>)]
     pub kept_from_ms: Option<i64>,
 }
 

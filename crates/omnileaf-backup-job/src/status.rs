@@ -17,6 +17,8 @@ pub struct BackupStatus {
     pub failure: Option<LastFailure>,
     /// Automatic backups are on but none ran for longer than twice the interval and a day, as when Android stops the app's jobs.
     pub late: bool,
+    /// Crosses as a plain number, which holds every such date exactly.
+    #[specta(type = Option<i32>)]
     pub folder_unavailable_since_ms: Option<i64>,
     pub history_left_out: Option<HistoryLeftOut>,
 }
@@ -24,6 +26,8 @@ pub struct BackupStatus {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Type)]
 #[serde(rename_all = "camelCase")]
 pub struct LastBackup {
+    /// Crosses as a plain number, which holds every such date exactly.
+    #[specta(type = i32)]
     pub at_ms: i64,
     pub place: BackupPlace,
 }

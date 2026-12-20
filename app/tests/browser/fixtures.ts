@@ -25,6 +25,10 @@ import {
   SampleStandIns,
 } from "../../src/lib/sample-library/sample-stand-ins.ts";
 import type { ScreenSize } from "../../src/lib/library/library-view.ts";
+import {
+  DEFAULT_AUTOMATIC_BACKUPS,
+  automaticBackupsWith,
+} from "../../src/lib/sample-library/sample-backups.ts";
 import type { KeptReport } from "../../src/lib/problem-report/your-reports.svelte.ts";
 import {
   CommandFailure,
@@ -383,6 +387,8 @@ export const DEFAULT_BACKEND: FakeBackend = {
     totalBytes: 128_000_000_000,
     isLow: false,
   }),
+  automaticBackups: () => automaticBackupsWith(DEFAULT_AUTOMATIC_BACKUPS),
+  changeAutomaticBackups: (settings) => automaticBackupsWith(settings),
   clearCachedPages: () => null,
   clearCovers: () => null,
   showTrayMenu: () => null,

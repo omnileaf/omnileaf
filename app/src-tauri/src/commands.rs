@@ -264,6 +264,8 @@ macro_rules! app_commands {
             copy_crash_report,
             decline_crash_report,
             check_storage,
+            automatic_backups,
+            change_automatic_backups,
             clear_cached_pages,
             clear_covers,
             show_tray_menu,
@@ -2405,6 +2407,24 @@ async fn crash_and_quit() -> Result<(), IpcError> {
         developer_crashes::crash_and_quit(BuildProfile::CURRENT).map(|quit| match quit {})
     })
     .await
+}
+
+#[tauri::command]
+#[specta::specta]
+async fn automatic_backups(
+    places: State<'_, StoragePlaces>,
+) -> Result<omnileaf_backup_job::BackupStatus, IpcError> {
+    crate::automatic_backups::status(places.database_folder.clone()).await
+}
+
+#[tauri::command]
+#[specta::specta]
+async fn change_automatic_backups(
+    app: AppHandle,
+    places: State<'_, StoragePlaces>,
+    settings: omnileaf_backup_job::AutomaticBackups,
+) -> Result<omnileaf_backup_job::BackupStatus, IpcError> {
+    crate::automatic_backups::change(&app, places.database_folder.clone(), settings).await
 }
 
 #[tauri::command]

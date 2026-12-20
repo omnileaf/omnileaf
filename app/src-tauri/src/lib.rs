@@ -3,6 +3,7 @@ mod android_folder_import;
 mod android_setting;
 mod app_lock;
 mod app_updates;
+mod automatic_backups;
 mod back_navigation;
 mod back_swipe;
 mod commands;
@@ -77,8 +78,6 @@ mod wallpaper_colours;
 mod whats_new;
 mod window_backdrop;
 
-#[cfg(target_os = "android")]
-use omnileaf_backup_job as _;
 use std::{
     error::Error,
     path::{Path, PathBuf},
@@ -223,7 +222,8 @@ fn with_android_plugins(app: tauri::Builder<tauri::Wry>) -> tauri::Builder<tauri
         .plugin(icon_actions::plugin())
         .plugin(volume_keys::plugin())
         .plugin(open_with::plugin())
-        .plugin(restored_route::plugin());
+        .plugin(restored_route::plugin())
+        .plugin(automatic_backups::plugin());
     if cfg!(feature = "update-check") {
         app.plugin(app_updates::plugin())
             .plugin(update_notices::plugin())
@@ -260,6 +260,7 @@ fn open_library(app: &App, config: &RuntimeConfig) -> Result<Option<HomeArrival>
         &library,
     ));
     app.manage(library);
+    automatic_backups::opened(app.handle());
     #[cfg(target_os = "android")]
     app.manage(android_folder_import::AndroidFolderImports::default());
     #[cfg(target_os = "android")]
