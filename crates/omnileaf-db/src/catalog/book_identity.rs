@@ -182,6 +182,11 @@ impl BookIdentities {
         self.entry(root, location).learned = Some(tried);
     }
 
+    fn list_others_again(&mut self, v1: BookId, file: &BookFile, content: ContentDigest) {
+        self.unsettled_others
+            .insert(v1, (file.root, file.location.clone(), content));
+    }
+
     fn unsettle(&mut self, file: &BookFile) {
         self.entry(file.root, &file.location).unsettled = Some(true);
     }
@@ -573,8 +578,7 @@ impl Evidence {
                 return provisional;
             };
             if is_v1_file && group.known_content().is_none() {
-                group.verified = Some(content);
-                identities.verified.insert(v1, content);
+                mark_version_one(group, identities, v1, content);
                 return v1;
             }
             let joins_a_member = BookId::split(fingerprint, &content)
@@ -596,11 +600,8 @@ impl Evidence {
                 return v1;
             };
             identities.learn(file.root, &file.location, Tried::Digest(content));
-            group.verified = Some(content);
-            identities.verified.insert(v1, content);
-            identities
-                .unsettled_others
-                .insert(v1, (file.root, file.location.clone(), content));
+            mark_version_one(group, identities, v1, content);
+            identities.list_others_again(v1, file, content);
             return v1;
         }
         if group.known_content().is_none() && group.is_held {
@@ -624,8 +625,7 @@ impl Evidence {
                 }
             };
             identities.learn(file.root, &file.location, Tried::Digest(newcomer_digest));
-            identities.verified.insert(v1, holder_digest);
-            group.verified = Some(holder_digest);
+            mark_version_one(group, identities, v1, holder_digest);
             return place(
                 fingerprint,
                 newcomer_digest,
@@ -654,8 +654,7 @@ fn place(
     if group.known_content() == Some(content) {
         if group.verified.is_none() {
             group.claim(file, Some(Tried::Digest(content)));
-            group.verified = Some(content);
-            identities.verified.insert(v1, content);
+            mark_version_one(group, identities, v1, content);
         }
         return v1;
     }
@@ -672,8 +671,7 @@ fn place(
     }
     if group.known_content().is_none() && (group.is_held || !group.is_removed) {
         group.claim(file, Some(Tried::Digest(content)));
-        group.verified = Some(content);
-        identities.verified.insert(v1, content);
+        mark_version_one(group, identities, v1, content);
         return v1;
     }
     if group.known_content().is_none() {
@@ -682,6 +680,16 @@ fn place(
     group.members.insert(split);
     identities.verified.insert(split, content);
     split
+}
+
+fn mark_version_one(
+    group: &mut Group,
+    identities: &mut BookIdentities,
+    v1: BookId,
+    content: ContentDigest,
+) {
+    group.verified = Some(content);
+    identities.verified.insert(v1, content);
 }
 
 fn learn_digest(
