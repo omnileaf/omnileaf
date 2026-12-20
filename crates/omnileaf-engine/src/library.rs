@@ -352,6 +352,80 @@ impl Library {
         Ok(())
     }
 
+    /// Writes a backup of the library as it is, hands it to `keep` and only once that kept it restores `backup` over it, all in one turn, so the safety copy is exactly the library the restore replaced.
+    pub async fn restore_backup_keeping<K, E, Kept>(
+        &self,
+        backup: crate::LibraryBackup,
+        making: crate::BackupMaking,
+        keep: impl FnOnce(Vec<u8>) -> Kept,
+    ) -> Result<crate::Restored<K>, crate::RestoreRefused<K, E>>
+    where
+        Kept: Future<Output = Result<K, E>>,
+    {
+        use crate::RestoreRefused as Refused;
+        if let Err(error) = self.reading.save_now().await {
+            return Err(Refused::NotExported(error, Box::new(backup)));
+        }
+        let _turn = crate::library_backup::take_backup_turn().await;
+        let _catalog = self.catalog_change_lock.lock().await;
+        let is_reading = match self.reading.is_reading().await {
+            Ok(is_reading) => is_reading,
+            Err(error) => return Err(Refused::NotExported(error, Box::new(backup))),
+        };
+        if is_reading || self.schedule_gate.borrow().is_book_open {
+            return Err(Refused::BookOpen(Box::new(backup)));
+        }
+        let safety_copy = match self.store.export_backup(making, Vec::new()).await {
+            Ok(exported) => exported.out,
+            Err(error) => return Err(Refused::NotExported(error.into(), Box::new(backup))),
+        };
+        let kept = match keep(safety_copy).await {
+            Ok(kept) => kept,
+            Err(error) => return Err(Refused::NotKept(error, Box::new(backup))),
+        };
+        let folders = backup.folders().to_vec();
+        crate::library_backup::note_restore_begun();
+        if let Err(error) = self.reading.restore_backup(backup.0).await {
+            return Err(Refused::Failed(error, kept));
+        }
+        self.end_undo_session();
+        self.note_catalog_written();
+        Ok(crate::Restored { kept, folders })
+    }
+
+    /// The preview of a backup as this device may tell it, with no count while 18+ series are left out here or were hidden in the backup.
+    pub async fn restore_preview(
+        &self,
+        backup: &crate::LibraryBackup,
+    ) -> Result<crate::RestorePreview, LibraryError> {
+        let tells_counts = self.tells_counts().await?;
+        let newest = self.store.newest_reading_at_ms().await?;
+        Ok(backup.restore_preview(tells_counts, newest))
+    }
+
+    /// Whether a count may be told, which it may not while Hide or Screenshot mode leaves 18+ series out, since any count could tell that some are there.
+    pub async fn tells_counts(&self) -> Result<bool, LibraryError> {
+        Ok(!self.adult_view().await?.leaves_out_adult_series())
+    }
+
+    /// The linked folders among `folders` that no folder of this library matches by name and place, so a card can ask for them to be linked again.
+    pub async fn folders_to_link(
+        &self,
+        folders: &[crate::BackupFolder],
+    ) -> Result<Vec<crate::BackupFolder>, LibraryError> {
+        let linked = self.store.folder_hints().await?;
+        Ok(folders
+            .iter()
+            .filter(|folder| {
+                folder.kind == crate::BackupFolderKind::Linked
+                    && !linked
+                        .iter()
+                        .any(|here| here.name == folder.name && here.place == folder.place)
+            })
+            .cloned()
+            .collect())
+    }
+
     #[tracing::instrument(skip_all)]
     pub async fn open(
         folders: impl Into<LibraryFolders>,

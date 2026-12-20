@@ -71,6 +71,9 @@ enum Report {
         backup: Box<PortableBackup>,
         saved: Saved,
     },
+    IsReading {
+        saved: Saved<bool>,
+    },
     Undo {
         write: UndoWrite,
         saved: Saved<RestoredChange>,
@@ -167,6 +170,11 @@ impl ReadingProgress {
             saved,
         })
         .await
+    }
+
+    /// Whether a book is being read, which refuses a restore.
+    pub(crate) async fn is_reading(&self) -> Result<bool, LibraryError> {
+        self.ask(|saved| Report::IsReading { saved }).await
     }
 
     pub(crate) async fn restore_undo(
@@ -290,6 +298,7 @@ impl Keeper {
             }
             Report::Closed { book, saved } => answer(Some(saved), self.closed(book).await),
             Report::SaveNow { saved } => answer(Some(saved), self.save().await),
+            Report::IsReading { saved } => answer(Some(saved), Ok(self.session.is_some())),
             Report::RestoreBackup { backup, saved } => {
                 answer(Some(saved), self.restore_backup(*backup).await);
             }

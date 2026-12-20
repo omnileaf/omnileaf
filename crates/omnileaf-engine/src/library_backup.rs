@@ -18,6 +18,15 @@ pub use omnileaf_db::store::portable_backup::{
 
 pub struct LibraryBackup(pub(crate) PortableBackup);
 
+/// Shows nothing of what the backup holds, since it can name the person's series and people.
+impl std::fmt::Debug for LibraryBackup {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("LibraryBackup")
+            .finish_non_exhaustive()
+    }
+}
+
 /// What a restore preview shows of a backup; counts are always filled and the caller leaves them out where they must not show.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Type)]
 #[serde(rename_all = "camelCase")]
@@ -30,6 +39,52 @@ pub struct LibraryBackupPreview {
     pub categories: u32,
     pub tags: u32,
     pub newest_history_at_ms: Option<i64>,
+}
+
+/// What a restore preview tells of a backup on this device.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct RestorePreview {
+    /// Crosses as a plain number, which holds every such date exactly.
+    #[specta(type = Option<i32>)]
+    pub made_at_ms: Option<i64>,
+    pub utc_offset_minutes: Option<i16>,
+    pub device: Option<String>,
+    /// Left out while 18+ series are hidden here, in the backup or by Screenshot mode, since any count could tell that some are there.
+    pub holds: Option<BackupHolds>,
+    /// Crosses as a plain number, which holds every such date exactly.
+    #[specta(type = Option<i32>)]
+    pub newest_history_at_ms: Option<i64>,
+    /// This device has reading newer than the backup, which restoring it would lose.
+    pub read_since: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct BackupHolds {
+    pub books: u32,
+    pub bookmarks: u32,
+    pub categories: u32,
+    pub tags: u32,
+}
+
+/// A restore that wrote its safety copy first, and the folders the restored backup names.
+#[derive(Debug)]
+pub struct Restored<K> {
+    pub kept: K,
+    pub folders: Vec<BackupFolder>,
+}
+
+/// Why a restore that keeps a safety copy first changed nothing, giving back what it was handed so it can be tried again.
+#[derive(Debug)]
+pub enum RestoreRefused<K, E> {
+    BookOpen(Box<LibraryBackup>),
+    /// The library as it is could not be read into a backup.
+    NotExported(LibraryError, Box<LibraryBackup>),
+    /// The safety copy could not be kept, so nothing was restored.
+    NotKept(E, Box<LibraryBackup>),
+    /// The restore itself failed and rolled back, leaving the kept safety copy for the caller to take away again.
+    Failed(LibraryError, K),
 }
 
 /// Why a file was refused, told apart so each can be worded on its own.
@@ -103,6 +158,31 @@ impl LibraryBackup {
     pub fn folders(&self) -> &[BackupFolder] {
         self.0.folders()
     }
+
+    /// The preview with counts only when `tells_counts`, and whether reading this device finished at `newest_reading_at_ms` is newer than the backup.
+    #[must_use]
+    pub fn restore_preview(
+        &self,
+        tells_counts: bool,
+        newest_reading_at_ms: Option<i64>,
+    ) -> RestorePreview {
+        let preview = self.preview();
+        let made_or_newest = preview.made_at_ms.or(preview.newest_history_at_ms);
+        RestorePreview {
+            made_at_ms: preview.made_at_ms,
+            utc_offset_minutes: preview.utc_offset_minutes,
+            device: preview.device,
+            holds: (tells_counts && !self.0.hides_adult()).then_some(BackupHolds {
+                books: preview.books,
+                bookmarks: preview.bookmarks,
+                categories: preview.categories,
+                tags: preview.tags,
+            }),
+            newest_history_at_ms: preview.newest_history_at_ms,
+            read_since: newest_reading_at_ms
+                .is_some_and(|read| made_or_newest.is_none_or(|made| read > made)),
+        }
+    }
 }
 
 static BACKUP_TURN: Mutex<()> = Mutex::const_new(());
@@ -133,6 +213,13 @@ pub fn try_take_backup_turn() -> Option<BackupTurn> {
 /// Waits for any backup or restore holding the turn to finish, then takes it.
 pub async fn take_backup_turn() -> BackupTurn {
     BackupTurn(BACKUP_TURN.lock().await)
+}
+
+/// The `content://` address of the home folder of the library in `database_folder` when it is a folder picked on Android, read without opening the library.
+pub fn read_home_tree(database_folder: &Path) -> Result<Option<String>, LibraryError> {
+    Ok(omnileaf_db::store::portable_backup::read_home_tree(
+        &database_folder.join(crate::library::DATABASE_FILE),
+    )?)
 }
 
 /// Reads what a backup of the library in `database_folder` holds without opening the library, so a job can run beside the app or while it is closed.
