@@ -43,6 +43,9 @@
   import GroupedGround from "#lib/settings/GroupedGround.svelte";
   import SettingsIndex from "#lib/settings/SettingsIndex.svelte";
   import { formatBytes } from "#lib/storage/bytes.ts";
+  import { backupsSummary } from "#lib/backups/backup-words.ts";
+  import type { BackupStatus } from "#lib/ipc/bindings.ts";
+  import { getTimeFormatSetting } from "#lib/general/time-format.svelte.ts";
   import { getStorageCheck } from "#lib/storage/storage-check.svelte.ts";
   import { showsSectionsBeside } from "#lib/settings/panes.ts";
 
@@ -73,7 +76,24 @@
   const readerLook = readerDefaults();
   const newSeriesMode = newSeriesReadingMode();
   const folderRemovals = getFolderRemovals();
+  const timeFormat = getTimeFormatSetting();
   let isScrolled = $state(false);
+  let backups: BackupStatus | undefined = $state();
+  const backupsShown = $derived(
+    backups === undefined
+      ? undefined
+      : backupsSummary(backups, {
+          now: Date.now(),
+          hourCycle: timeFormat.hourCycle,
+        }),
+  );
+
+  async function readBackups(): Promise<void> {
+    const read = await commands.automaticBackups();
+    if (read.status === "ok") {
+      backups = read.data;
+    }
+  }
 
   $effect(() => {
     const main = document.querySelector("main");
@@ -110,6 +130,9 @@
 
   onMount(() => {
     void readLibrary();
+    if (android.isOn) {
+      void readBackups();
+    }
     const stopHearingRemovals = folderRemovals.onEnded(() => {
       void readLibrary();
     });
@@ -146,6 +169,12 @@
     },
     ...(librarySummary !== undefined && {
       "/(app)/settings/library": { text: librarySummary },
+    }),
+    ...(backupsShown !== undefined && {
+      "/(app)/settings/backups": {
+        text: backupsShown.text,
+        isWarning: backupsShown.isStopped,
+      },
     }),
     ...(storage.use !== undefined && {
       "/(app)/settings/storage": {
