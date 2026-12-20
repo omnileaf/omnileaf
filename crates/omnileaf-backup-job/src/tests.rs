@@ -3,6 +3,7 @@ use std::{
     fs::{self, File, OpenOptions},
     io,
     path::{Path, PathBuf},
+    sync::Mutex,
 };
 
 use omnileaf_db::{
@@ -282,7 +283,13 @@ fn making_at(now_ms: i64) -> Making {
 }
 
 fn run_at(library: &TestLibrary, homes: &dyn HomeFolders, now_ms: i64) -> BackupRun {
-    back_up_if_due(library.path(), homes, &making_at(now_ms), || Some(()))
+    back_up_if_due(
+        library.path(),
+        homes,
+        &making_at(now_ms),
+        &Mutex::new(()),
+        || Some(()),
+    )
 }
 
 fn reads_back(file: &Path) -> bool {
@@ -374,6 +381,7 @@ async fn turned_off_or_busy_writes_nothing() {
         library.path(),
         &NoHomeFolders,
         &making_at(FIRST_RUN_MS),
+        &Mutex::new(()),
         || None::<()>,
     );
 
@@ -392,6 +400,7 @@ async fn a_restore_holding_the_turn_makes_the_job_skip() {
         library.path(),
         &NoHomeFolders,
         &making_at(FIRST_RUN_MS),
+        &Mutex::new(()),
         omnileaf_engine::try_take_backup_turn,
     );
     drop(restoring);
@@ -500,6 +509,7 @@ async fn a_run_that_waited_for_the_turn_reads_what_the_run_before_it_recorded() 
         library.path(),
         &NoHomeFolders,
         &making_at(FIRST_RUN_MS),
+        &Mutex::new(()),
         || {
             let first = run_at(&library, &NoHomeFolders, FIRST_RUN_MS);
             assert_eq!(first, BackupRun::Written(BackupPlace::InsideApp));
@@ -790,4 +800,74 @@ async fn a_half_written_backup_left_by_a_stopped_run_is_deleted_by_the_next() {
 
     assert!(!library.private_names().contains(&left.to_owned()));
     assert!(library.record().unfinished.is_empty());
+}
+
+/// Notes whether the shared turn was free each time the run listed the folder.
+struct TurnWatchingFolder<'a> {
+    inner: PathFolder,
+    turn: &'a Mutex<()>,
+    turn_was_free: Cell<bool>,
+}
+
+impl BackupFolder for TurnWatchingFolder<'_> {
+    fn names(&self) -> io::Result<Vec<String>> {
+        self.turn_was_free.set(self.turn.try_lock().is_ok());
+        self.inner.names()
+    }
+
+    fn create(&self, name: &str) -> io::Result<File> {
+        self.inner.create(name)
+    }
+
+    fn rename(&self, from: &str, to: &str) -> io::Result<()> {
+        self.inner.rename(from, to)
+    }
+
+    fn delete(&self, name: &str) -> io::Result<()> {
+        self.inner.delete(name)
+    }
+}
+
+#[tokio::test]
+async fn the_shared_turn_is_free_before_any_folder_step_so_a_slow_folder_never_holds_up_a_restore()
+{
+    let library = TestLibrary::with_a_folder("job-turn-free").await;
+    library.home_on_android().await;
+    let scratch = ScratchFolder::new("job-turn-free-home");
+    let turn = Mutex::new(());
+    let watching = TurnWatchingFolder {
+        inner: PathFolder(scratch.path().join("Backups")),
+        turn: &turn,
+        turn_was_free: Cell::new(false),
+    };
+
+    let run = back_up_if_due(
+        library.path(),
+        &Fixed(&watching),
+        &making_at(FIRST_RUN_MS),
+        &Mutex::new(()),
+        || turn.try_lock().ok(),
+    );
+
+    assert_eq!(run, BackupRun::Written(BackupPlace::HomeBackups));
+    assert!(watching.turn_was_free.get());
+}
+
+#[tokio::test]
+async fn a_run_skips_while_another_writes_into_the_folders() {
+    let library = TestLibrary::with_a_folder("job-folder-steps").await;
+    let folder_steps = Mutex::new(());
+    let writing = folder_steps.lock().unwrap();
+
+    let skipped = back_up_if_due(
+        library.path(),
+        &NoHomeFolders,
+        &making_at(FIRST_RUN_MS),
+        &folder_steps,
+        || Some(()),
+    );
+    drop(writing);
+
+    assert_eq!(skipped, BackupRun::Busy);
+    assert!(library.private_names().is_empty());
 }

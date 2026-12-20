@@ -2,6 +2,7 @@ use std::{
     fmt::Write as _,
     io::{self, Read, Seek, SeekFrom, Write},
     path::Path,
+    sync::{Mutex, TryLockError},
 };
 
 use omnileaf_engine::{BackupMaking, BackupSnapshot, LibraryBackup, LibraryError};
@@ -81,18 +82,24 @@ struct Run<'a> {
     record: BackupRecord,
 }
 
-/// Backs up the library in `data_folder` when automatic backups are on, one is due and the library changed since the last, taking the turn with `take_turn` before reading the record and skipping when another holds it.
+/// Backs up the library in `data_folder` when automatic backups are on, one is due and the library changed since the last, skipping when another run holds `folder_steps` or a backup or restore holds the turn `take_turn` takes, which is given back once the library is read into memory.
 pub fn back_up_if_due<Turn>(
     data_folder: &Path,
     homes: &dyn HomeFolders,
     making: &Making,
+    folder_steps: &Mutex<()>,
     take_turn: impl FnOnce() -> Option<Turn>,
 ) -> BackupRun {
     let settings = AutomaticBackups::read(data_folder);
     if !settings.on {
         return BackupRun::Off;
     }
-    let Some(_turn) = take_turn() else {
+    let _folder_steps = match folder_steps.try_lock() {
+        Ok(held) => held,
+        Err(TryLockError::Poisoned(poisoned)) => poisoned.into_inner(),
+        Err(TryLockError::WouldBlock) => return BackupRun::Busy,
+    };
+    let Some(turn) = take_turn() else {
         return BackupRun::Busy;
     };
     let mut run = Run {
@@ -104,7 +111,9 @@ pub fn back_up_if_due<Turn>(
     if !is_due(run.record.checked_at_ms, settings, making.now_ms) {
         return BackupRun::NotDue;
     }
-    let snapshot = match omnileaf_engine::read_backup_snapshot(data_folder) {
+    let snapshot = omnileaf_engine::read_backup_snapshot(data_folder);
+    drop(turn);
+    let snapshot = match snapshot {
         Ok(snapshot) => snapshot,
         Err(error) => return run.skipped_or_failed(&error),
     };
@@ -120,36 +129,8 @@ pub fn back_up_if_due<Turn>(
         .as_deref()
         .filter(|tree| !run.refused_by(tree))
         .map(|tree| homes.backups_in(tree));
-    let target = match (tree.as_deref(), &home) {
-        (Some(tree), Some(home)) => {
-            if let Ok(names) = home.names() {
-                run.clear_problem(FolderProblemKind::Unreachable);
-                Some(Target {
-                    place: BackupPlace::HomeBackups,
-                    folder: home.as_ref(),
-                    names,
-                })
-            } else {
-                run.note_problem(FolderProblemKind::Unreachable, tree);
-                None
-            }
-        }
-        (None, _) => {
-            run.record.folder_problem = None;
-            None
-        }
-        (Some(_), None) => None,
-    };
-    let target = match target {
-        Some(target) => target,
-        None => match private.names() {
-            Ok(names) => Target {
-                place: BackupPlace::InsideApp,
-                folder: &private,
-                names,
-            },
-            Err(_) => return run.fail(FailureKind::Unwritable),
-        },
+    let Some(target) = run.target(tree.as_deref(), home.as_deref(), &private) else {
+        return run.fail(FailureKind::Unwritable);
     };
     let digest = hex(&snapshot.digest());
     if run.still_holds(&target, &digest) {
@@ -196,6 +177,35 @@ fn is_due(checked_at_ms: Option<i64>, settings: AutomaticBackups, now_ms: i64) -
 }
 
 impl Run<'_> {
+    /// The home folder's Backups folder while it can be listed, noting a problem when it can't, or else the app's own folder.
+    fn target<'folder>(
+        &mut self,
+        tree: Option<&str>,
+        home: Option<&'folder dyn BackupFolder>,
+        private: &'folder PathFolder,
+    ) -> Option<Target<'folder>> {
+        match (tree, home) {
+            (Some(tree), Some(home)) => {
+                if let Ok(names) = home.names() {
+                    self.clear_problem(FolderProblemKind::Unreachable);
+                    return Some(Target {
+                        place: BackupPlace::HomeBackups,
+                        folder: home,
+                        names,
+                    });
+                }
+                self.note_problem(FolderProblemKind::Unreachable, tree);
+            }
+            (None, _) => self.record.folder_problem = None,
+            (Some(_), None) => {}
+        }
+        private.names().ok().map(|names| Target {
+            place: BackupPlace::InsideApp,
+            folder: private,
+            names,
+        })
+    }
+
     fn skipped_or_failed(&mut self, error: &LibraryError) -> BackupRun {
         match error {
             LibraryError::Database(database) => match database {

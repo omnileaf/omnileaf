@@ -4,6 +4,9 @@ use std::{
     path::PathBuf,
 };
 
+/// Held by the one run that may write into the backup folders, so two writers never interleave there.
+pub static FOLDER_STEPS: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
 /// The app's own folder that backups go to when the home folder is inside the app or its Backups folder cannot be reached.
 pub const PRIVATE_FOLDER: &str = "backups";
 

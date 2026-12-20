@@ -9,7 +9,7 @@ mod saved_file;
 mod settings;
 mod status;
 
-pub use folder::{BackupFolder, HomeFolders, PRIVATE_FOLDER, PathFolder};
+pub use folder::{BackupFolder, FOLDER_STEPS, HomeFolders, PRIVATE_FOLDER, PathFolder};
 pub use record::{
     BackupPlace, BackupRecord, FailureKind, FolderProblem, FolderProblemKind, HistoryLeftOut,
     KeptBackup, LastFailure, LastSuccess,
