@@ -3717,6 +3717,7 @@
   "backups_copy_password": "Password (optional)",
   "backups_copy_confirm": "Confirm password",
   "backups_copy_note": "You’ll need it to restore. It can’t be recovered.",
+  "backups_copy_only_spaces": "A password can’t be only spaces.",
   "backups_copy_mismatch": "Passwords don’t match.",
   "backups_copy_save": "Save…",
   "backups_copy_saving": "Saving…",

@@ -262,7 +262,7 @@ export function sampleBackupCommands(
       }
     },
     saveBackupCopy: (password) => {
-      if (password === "") {
+      if (password !== null && /^\p{White_Space}*$/u.test(password)) {
         return { kind: "failed", failure: "passwordEmpty" };
       }
       switch (choice.copy) {

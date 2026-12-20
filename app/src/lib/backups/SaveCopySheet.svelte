@@ -170,7 +170,9 @@
             id={noteId}
             class="px-lg text-native-group-footer/native-group-footer tracking-native-group-footer text-muted"
           >
-            {m.backups_copy_note()}
+            {copy.isOnlySpaces
+              ? m.backups_copy_only_spaces()
+              : m.backups_copy_note()}
           </p>
         </div>
       {/if}

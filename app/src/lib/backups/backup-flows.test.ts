@@ -306,6 +306,26 @@ test("saves a copy only once both passwords agree, and says where it went", asyn
   ]);
 });
 
+test("holds back a password of only spaces, as the command counts it empty", async () => {
+  const save = vi.fn(sample().saveBackupCopy);
+  const copy = new SaveCopy(
+    save,
+    () => heard().notices,
+    () => false,
+  );
+  copy.open();
+
+  copy.type("   ");
+  copy.confirmation = "   ";
+  await copy.saveCopy();
+
+  expect(copy.isOnlySpaces).toBe(true);
+  expect(copy.canSave).toBe(false);
+  expect(save).not.toHaveBeenCalled();
+  copy.type(" a ");
+  expect(copy.isOnlySpaces).toBe(false);
+});
+
 test("saves a copy without a password, keeps the sheet when the picker is cancelled", async () => {
   const save = vi.fn(sample({ copy: "cancelled" }).saveBackupCopy);
   const copy = new SaveCopy(

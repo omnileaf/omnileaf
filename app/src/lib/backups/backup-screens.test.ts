@@ -233,3 +233,28 @@ test("asks to confirm a password only once one is typed, and shows it only while
     .element(page.getByLabelText("Confirm password"))
     .toHaveAttribute("type", "password");
 });
+
+test("says a password can't be only spaces, in place of the muted line, and keeps Save… disabled", async () => {
+  await onAndroidPhone();
+  const copy = new SaveCopy(
+    () => Promise.resolve({ status: "ok", data: { kind: "cancelled" } }),
+    () => ({ show: () => undefined }),
+    () => false,
+  );
+  copy.open();
+  await render(SaveCopySheet, { copy });
+
+  await userEvent.type(page.getByLabelText("Password (optional)"), "   ");
+
+  await expect
+    .element(page.getByText("A password can’t be only spaces."))
+    .toBeVisible();
+  expect(
+    page
+      .getByText("You’ll need it to restore. It can’t be recovered.")
+      .elements(),
+  ).toEqual([]);
+  await expect
+    .element(page.getByRole("button", { name: "Save…" }))
+    .toHaveAttribute("aria-disabled", "true");
+});

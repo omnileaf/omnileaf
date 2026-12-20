@@ -8,6 +8,8 @@ import { m } from "#lib/paraglide/messages.js";
 
 import { copyFailureWords, savedPlace, savedWords } from "./backup-words.ts";
 
+const ONLY_WHITE_SPACE = /^\p{White_Space}+$/u;
+
 export type SaveCopyCommand = (typeof commands)["saveBackupCopy"];
 
 /** The Save a copy sheet: an optional password typed twice, then Android's Save picker. */
@@ -35,10 +37,16 @@ export class SaveCopy {
     );
   }
 
+  /** A password of only white space, which the command counts as empty. */
+  get isOnlySpaces(): boolean {
+    return this.password !== "" && ONLY_WHITE_SPACE.test(this.password);
+  }
+
   get canSave(): boolean {
     return (
       !this.isSaving &&
       !this.isTooLong &&
+      !this.isOnlySpaces &&
       (this.password === "" || this.password === this.confirmation)
     );
   }
