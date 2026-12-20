@@ -418,7 +418,8 @@ mod tests {
             scratch.query_plan(CONTAINING_ANY),
         ];
 
-        let by_stage = "SEARCH series USING INDEX series_by_stage_and_time_left (reading_stage=?)";
+        let by_stage =
+            "SEARCH series USING COVERING INDEX series_by_stage_and_time_left (reading_stage=?)";
         assert_eq!(
             plans,
             [

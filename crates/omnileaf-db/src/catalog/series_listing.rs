@@ -510,7 +510,7 @@ mod tests {
             .iter()
             .filter(|step| {
                 step.as_str()
-                    == "SEARCH search_name USING INDEX search_tag_by_ascii_name (ascii_tag_name=?)"
+                    == "SEARCH search_name USING COVERING INDEX search_tag_by_ascii_name (ascii_tag_name=?)"
             })
             .count();
         assert_eq!(indexed_branches, 2, "{plan:?}");

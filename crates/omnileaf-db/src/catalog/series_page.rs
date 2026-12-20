@@ -709,7 +709,7 @@ mod tests {
             .collect();
 
         let gathered = sorting_only_the_page(
-            "SEARCH series USING INDEX series_by_stage_and_time_left (reading_stage=? AND time_left_key>? AND time_left_key<?)",
+            "SEARCH series USING COVERING INDEX series_by_stage_and_time_left (reading_stage=? AND time_left_key>? AND time_left_key<?)",
         );
         assert_eq!(plans, vec![gathered; queries.len()]);
     }
