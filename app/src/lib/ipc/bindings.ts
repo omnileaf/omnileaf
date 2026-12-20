@@ -548,7 +548,9 @@ export type CopyFailure =
 /**  The copy could not be made or written, and any document begun for it was deleted. */
 "unwritable" | 
 /**  Sealing the copy needs more memory than this device gives. */
-"needsMoreMemory" | "passwordEmpty" | "passwordTooLong";
+"needsMoreMemory" | 
+/**  The library holds more than a backup may. */
+"tooLarge" | "passwordEmpty" | "passwordTooLong";
 
 export type CoversPerRow = {
 	phone: number,

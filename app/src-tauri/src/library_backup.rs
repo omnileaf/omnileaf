@@ -51,6 +51,8 @@ pub(crate) enum CopyFailure {
     Unwritable,
     /// Sealing the copy needs more memory than this device gives.
     NeedsMoreMemory,
+    /// The library holds more than a backup may.
+    TooLarge,
     PasswordEmpty,
     PasswordTooLong,
 }
@@ -461,6 +463,7 @@ fn kept_for_another_try(error: &LibraryError) -> Option<OpenedBackup> {
 fn copy_failure(error: &LibraryError) -> CopyFailure {
     match error.backup_save_failure() {
         Some(BackupSaveFailure::NeedsMoreMemory) => CopyFailure::NeedsMoreMemory,
+        Some(BackupSaveFailure::TooLarge) => CopyFailure::TooLarge,
         Some(BackupSaveFailure::PasswordEmpty) => CopyFailure::PasswordEmpty,
         Some(BackupSaveFailure::PasswordTooLong) => CopyFailure::PasswordTooLong,
         None => CopyFailure::Unwritable,
@@ -528,6 +531,7 @@ mod tests {
             omnileaf_db::Error::PortableBackupNeedsMoreMemory,
             omnileaf_db::Error::BackupPasswordEmpty,
             omnileaf_db::Error::BackupPasswordTooLong,
+            omnileaf_db::Error::PortableBackupTooLarge,
             omnileaf_db::Error::PortableBackupUnwritable,
         ]
         .map(|error| copy_failure(&of(error)));
@@ -538,6 +542,7 @@ mod tests {
                 CopyFailure::NeedsMoreMemory,
                 CopyFailure::PasswordEmpty,
                 CopyFailure::PasswordTooLong,
+                CopyFailure::TooLarge,
                 CopyFailure::Unwritable,
             ]
         );

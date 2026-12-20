@@ -107,6 +107,8 @@ pub enum BackupRefusal {
 pub enum BackupSaveFailure {
     /// The key derivation needs more memory than this device gives.
     NeedsMoreMemory,
+    /// The library holds more than a backup may.
+    TooLarge,
     PasswordEmpty,
     PasswordTooLong,
 }
@@ -195,8 +197,17 @@ pub(crate) fn checked_backup(
         Some(password) => PortableBackup::read_with_password(bytes, password),
         None => PortableBackup::read(bytes),
     };
-    read.map(drop)
-        .map_err(|_| omnileaf_db::Error::PortableBackupUnwritable.into())
+    read.map(drop).map_err(|error| unread(&error).into())
+}
+
+/// Why a backup just written did not read back: a key derivation the device has no memory for is told as such, anything else as unwritable.
+fn unread(error: &omnileaf_db::Error) -> omnileaf_db::Error {
+    match error {
+        omnileaf_db::Error::BackupNeedsMoreMemory => {
+            omnileaf_db::Error::PortableBackupNeedsMoreMemory
+        }
+        _ => omnileaf_db::Error::PortableBackupUnwritable,
+    }
 }
 
 static BACKUP_TURN: Mutex<()> = Mutex::const_new(());
@@ -255,6 +266,9 @@ impl LibraryError {
         match self {
             Self::Database(omnileaf_db::Error::PortableBackupNeedsMoreMemory) => {
                 Some(BackupSaveFailure::NeedsMoreMemory)
+            }
+            Self::Database(omnileaf_db::Error::PortableBackupTooLarge) => {
+                Some(BackupSaveFailure::TooLarge)
             }
             Self::Database(omnileaf_db::Error::BackupPasswordEmpty) => {
                 Some(BackupSaveFailure::PasswordEmpty)
@@ -328,6 +342,21 @@ mod tests {
         assert!(unwritable(&cut));
         assert!(unwritable(&corrupt));
         assert!(unwritable(b"not a backup"));
+    }
+
+    #[test]
+    fn a_written_backup_short_of_memory_or_past_the_budget_says_so_when_saved() {
+        let saved = |error: Error| LibraryError::from(unread(&error)).backup_save_failure();
+
+        assert_eq!(
+            saved(Error::BackupNeedsMoreMemory),
+            Some(BackupSaveFailure::NeedsMoreMemory)
+        );
+        assert_eq!(saved(Error::BackupDamaged), None);
+        assert_eq!(
+            of(Error::PortableBackupTooLarge).backup_save_failure(),
+            Some(BackupSaveFailure::TooLarge)
+        );
     }
 
     #[test]
