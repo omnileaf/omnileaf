@@ -2,11 +2,17 @@ import { afterEach, expect, test } from "vitest";
 import { page } from "vitest/browser";
 import { render } from "vitest-browser-svelte";
 
+import { followCorePlatform } from "#lib/page/platform.ts";
+
 import KitMenuHarness from "../KitMenuHarness.svelte";
 import MenuNamingHarness from "./MenuNamingHarness.svelte";
 
+const PHONE = { width: 390, height: 844 };
+const TABLET = { width: 900, height: 800 };
+
 afterEach(() => {
   document.body.replaceChildren();
+  delete document.documentElement.dataset.platform;
 });
 
 test("names an open menu by the words of the button that opened it", async () => {
@@ -64,3 +70,22 @@ test("names an open menu once its button points at it a moment after it opens", 
     )
     .toBeVisible();
 });
+
+for (const [name, platform, size, isLocked] of [
+  ["an Android phone", "android", PHONE, false],
+  ["an Android tablet", "android", TABLET, true],
+  ["an iPhone", "ios", PHONE, true],
+  ["a Mac", "macos", TABLET, true],
+] as const) {
+  test(`${isLocked ? "locks the page's scrolling" : "leaves the page's scrolling to the menu's shield"} while a menu is open on ${name}`, async () => {
+    followCorePlatform(platform);
+    await page.viewport(size.width, size.height);
+    await render(MenuNamingHarness, { opener: "More" });
+
+    await page.getByRole("button", { name: "More" }).click();
+
+    await expect.element(page.getByRole("menu")).toBeVisible();
+    expect(document.body.style.overflow).toBe(isLocked ? "hidden" : "");
+    expect(document.querySelector("[data-menu-shield]")).not.toBeNull();
+  });
+}
