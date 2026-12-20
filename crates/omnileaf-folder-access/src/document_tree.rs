@@ -12,9 +12,9 @@ use std::{
 use omnileaf_engine::{AndroidTree, TreeUri};
 use omnileaf_formats::{Details, Entry, EntryKind, FileVersion, Storage};
 
-use crate::streamed_copy::StreamedCopies;
+use crate::{listings::Listings, streamed_copy::StreamedCopies};
 
-const FOLDER_LISTINGS_KEPT: usize = 1024;
+const LISTED_DOCUMENTS_KEPT: usize = 20_000;
 
 /// A documents provider's view of the folders and files under the trees it granted.
 pub trait Documents: fmt::Debug + Send + Sync {
@@ -48,7 +48,7 @@ pub struct DocumentTree<D> {
     tree: TreeUri,
     root: PathBuf,
     copies: StreamedCopies,
-    listings: Mutex<BTreeMap<PathBuf, Vec<Document>>>,
+    listings: Mutex<Listings>,
     checks_places: bool,
 }
 
@@ -84,8 +84,16 @@ impl<D: Documents> DocumentTree<D> {
             tree: tree.uri().clone(),
             root: PathBuf::from(tree.name()),
             copies: StreamedCopies::new(copies),
-            listings: Mutex::default(),
+            listings: Mutex::new(Listings::with_room(LISTED_DOCUMENTS_KEPT)),
             checks_places: false,
+        }
+    }
+
+    #[cfg(test)]
+    fn with_listing_room(self, room: usize) -> Self {
+        Self {
+            listings: Mutex::new(Listings::with_room(room)),
+            ..self
         }
     }
 
@@ -155,19 +163,15 @@ impl<D: Documents> DocumentTree<D> {
     }
 
     fn listing(&self, folder: &Path) -> io::Result<Vec<Document>> {
-        let cached = self.listings().get(folder).cloned();
+        let cached = self.listings().get(folder).map(<[Document]>::to_vec);
         cached.map_or_else(|| self.list(folder), Ok)
     }
 
     fn remember(&self, folder: &Path, documents: Vec<Document>) {
-        let mut listings = self.listings();
-        if listings.len() >= FOLDER_LISTINGS_KEPT && !listings.contains_key(folder) {
-            listings.clear();
-        }
-        listings.insert(folder.to_path_buf(), documents);
+        self.listings().insert(folder.to_path_buf(), documents);
     }
 
-    fn listings(&self) -> MutexGuard<'_, BTreeMap<PathBuf, Vec<Document>>> {
+    fn listings(&self) -> MutexGuard<'_, Listings> {
         self.listings.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
@@ -223,7 +227,7 @@ impl<D: Documents> DocumentTree<D> {
         let listings = self.listings();
         inside
             .ancestors()
-            .filter(|folder| listings.contains_key(*folder))
+            .filter(|folder| listings.contains(folder))
             .map(Path::to_path_buf)
             .collect()
     }
@@ -1075,22 +1079,22 @@ mod tests {
     }
 
     #[test]
-    fn lists_folders_again_once_it_holds_more_than_it_keeps() {
-        let fixture = Fixture::new();
-        let folders: Vec<String> = (0..FOLDER_LISTINGS_KEPT)
-            .map(|n| format!("{n:04}"))
-            .collect();
-        for folder in &folders {
-            fs::create_dir(fixture.documents.folder.path().join(folder)).unwrap();
+    fn lists_again_only_the_listings_it_let_go_once_they_outgrew_their_room() {
+        let mut fixture = Fixture::new();
+        fixture.tree = fixture.tree.with_listing_room(4);
+        for folder in ["f0", "f1", "f2"] {
+            fixture.write(&format!("{folder}/1.cbz"), BOOK);
         }
-        fixture.tree.entries(Path::new(TREE_NAME)).unwrap();
-        for folder in &folders {
-            fixture.tree.entries(&in_tree(folder)).unwrap();
+        for folder in [TREE_NAME, "Comics/f0", "Comics/f1"] {
+            fixture.tree.entries(Path::new(folder)).unwrap();
         }
         let listed = fixture.listings();
 
-        fixture.tree.details(&in_tree(&folders[0])).unwrap();
+        fixture.tree.details(&in_tree("f1/1.cbz")).unwrap();
+        let after_kept = fixture.listings();
+        fixture.tree.details(&in_tree("f0/1.cbz")).unwrap();
 
+        assert_eq!(after_kept, listed);
         assert_eq!(fixture.listings(), listed + 1);
     }
 
