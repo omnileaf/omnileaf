@@ -63,16 +63,19 @@ impl Staged {
     }
 }
 
-/// Lets go of the chosen backup and every copied file, as the page that chose it is reloaded or closed.
+/// Lets go of the chosen backup and every copied file, as the page that chose it is reloaded or closed; the folder is found off the UI thread, since finding it asks the Android side, which answers only on that thread.
 pub(crate) fn expire_choices<R: Runtime>(app: &AppHandle<R>) {
     if let Some(chosen) = app.try_state::<ChosenBackups>()
         && let Ok(mut chosen) = chosen.lock()
     {
         chosen.forget_all();
     }
-    if let Ok(cache) = app.path().app_cache_dir() {
-        drop(fs::remove_dir_all(cache.join(TRANSFERS)));
-    }
+    let app = app.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        if let Ok(cache) = app.path().app_cache_dir() {
+            drop(fs::remove_dir_all(cache.join(TRANSFERS)));
+        }
+    });
 }
 
 pub(crate) fn discard<R: Runtime>(app: &AppHandle<R>, handle: &str) {
