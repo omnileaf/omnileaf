@@ -28,6 +28,8 @@ const DOWNLOADS = "/sdcard/Download";
 const FILL = "files/report-screenshot-fill";
 const LEFT_FREE_KB = 8;
 const FILL_ATTEMPTS = 12;
+const BLOCK_BYTES = 4096;
+const ALL_THE_CACHES = "999G";
 const FAILED_SENTENCE = "Couldn’t take a screenshot. Try again.";
 const CAPTURE_FAILED = xpath(`//*[normalize-space()='${FAILED_SENTENCE}']`);
 const SAVE_FAILED = xpath(
@@ -129,7 +131,7 @@ async function asTheApp(command: string): Promise<string> {
 }
 
 /** Android holds some space back, so the disk is filled in parts, each half of what is left, until under 8 KB is free. */
-async function fillTheDisk(): Promise<void> {
+async function fillWhatIsFree(round: string): Promise<void> {
   for (let part = 0; part < FILL_ATTEMPTS; part += 1) {
     const free = await freeKilobytes();
     if (free <= LEFT_FREE_KB) {
@@ -137,10 +139,31 @@ async function fillTheDisk(): Promise<void> {
     }
     const size = part === 0 ? free - LEFT_FREE_KB : Math.ceil(free / 2);
     await asTheApp(
-      `fallocate -l ${String(size)}K ${FILL}-${String(part)}`,
+      `fallocate -l ${String(size)}K ${FILL}-${round}-${String(part)}`,
     ).catch(() => undefined);
   }
   expect(await freeKilobytes()).toBeLessThanOrEqual(LEFT_FREE_KB);
+}
+
+/** Every file takes at least one block, so a block the app cannot write means no report fits either. */
+async function aBlockFits(name: string): Promise<boolean> {
+  const written = await asTheApp(
+    `head -c ${String(BLOCK_BYTES)} /dev/zero > ${FILL}-${name} 2>/dev/null && echo fits || echo full`,
+  );
+  return written === "fits";
+}
+
+/** Android frees every app's cache when storage runs low, so the caches are trimmed between fills and the disk is full for good. */
+async function fillTheDisk(): Promise<void> {
+  await fillWhatIsFree("before-trim");
+  await adbShell("pm", "trim-caches", ALL_THE_CACHES);
+  await fillWhatIsFree("after-trim");
+  for (let block = 0; block < FILL_ATTEMPTS; block += 1) {
+    if (!(await aBlockFits(`block-${String(block)}`))) {
+      return;
+    }
+  }
+  expect(await aBlockFits("last-block")).toBe(false);
 }
 
 async function takeAndUse(session: Session): Promise<void> {
@@ -268,6 +291,7 @@ describeOnEmulator("a report screenshot", (appSession) => {
       await fillTheDisk();
       await clickWhenShown(session, SAVE_AS_A_FILE);
       await session.waitFor(SAVE_FAILED);
+      expect(await aBlockFits("after-save")).toBe(false);
     } finally {
       await asTheApp(`rm -f ${FILL}-*`);
     }
