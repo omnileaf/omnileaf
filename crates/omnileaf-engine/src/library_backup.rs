@@ -7,7 +7,8 @@ use specta::Type;
 use crate::LibraryError;
 
 pub use omnileaf_db::store::portable_backup::{
-    BackupHeader, BackupMaking, FolderHint as BackupFolder, FolderKind as BackupFolderKind,
+    BackupHeader, BackupMaking, BackupPassword, FolderHint as BackupFolder,
+    FolderKind as BackupFolderKind,
 };
 
 pub struct LibraryBackup(pub(crate) PortableBackup);
@@ -32,6 +33,8 @@ pub enum BackupRefusal {
     NotABackup,
     Damaged,
     FromNewerApp,
+    NeedsPassword,
+    WrongPassword,
 }
 
 impl LibraryBackup {
@@ -42,6 +45,14 @@ impl LibraryBackup {
 
     pub fn parse(bytes: &[u8]) -> Result<Self, LibraryError> {
         Self::read(bytes)
+    }
+
+    /// Reads and checks a whole backup sealed with a password, or one without, which ignores the password.
+    pub fn read_with_password(
+        source: impl Read,
+        password: &BackupPassword,
+    ) -> Result<Self, LibraryError> {
+        Ok(Self(PortableBackup::read_with_password(source, password)?))
     }
 
     /// Reads only a backup's header, unchecked, which is enough to list a backup by when and where it was made.
@@ -84,6 +95,12 @@ impl LibraryError {
             Self::Database(omnileaf_db::Error::BackupDamaged) => Some(BackupRefusal::Damaged),
             Self::Database(omnileaf_db::Error::BackupFromNewerApp { .. }) => {
                 Some(BackupRefusal::FromNewerApp)
+            }
+            Self::Database(omnileaf_db::Error::BackupNeedsPassword) => {
+                Some(BackupRefusal::NeedsPassword)
+            }
+            Self::Database(omnileaf_db::Error::BackupWrongPassword) => {
+                Some(BackupRefusal::WrongPassword)
             }
             _ => None,
         }

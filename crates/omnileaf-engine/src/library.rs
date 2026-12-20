@@ -303,6 +303,20 @@ impl Library {
         Ok(self.store.export_backup(making, out).await?)
     }
 
+    /// Writes a backup sealed with a password, as `export_backup` does, for a copy that leaves the device.
+    pub async fn export_sealed_backup<W: std::io::Write + Send + 'static>(
+        &self,
+        making: crate::BackupMaking,
+        password: crate::BackupPassword,
+        out: W,
+    ) -> Result<W, LibraryError> {
+        self.reading.save_now().await?;
+        Ok(self
+            .store
+            .export_sealed_backup(making, password, out)
+            .await?)
+    }
+
     pub async fn restore_backup(&self, backup: crate::LibraryBackup) -> Result<(), LibraryError> {
         let _catalog = self.catalog_change_lock.lock().await;
         if self.schedule_gate.borrow().is_book_open {
