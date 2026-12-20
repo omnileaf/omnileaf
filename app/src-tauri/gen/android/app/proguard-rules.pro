@@ -19,3 +19,9 @@
 # If you keep the line number information, uncomment this to
 # hide the original source file name.
 #-renamesourcefileattribute SourceFile
+# The backup job's native entries are found by their JNI names, and the engine calls the Backups folder's methods by name.
+-keepclasseswithmembernames,includedescriptorclasses class app.omnileaf.NativeBackup {
+    native <methods>;
+}
+-keep interface app.omnileaf.BackupHomes { *; }
+-keep class * implements app.omnileaf.BackupHomes { public *; }

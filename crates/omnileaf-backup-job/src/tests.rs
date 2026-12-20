@@ -1,0 +1,1824 @@
+use std::{
+    cell::Cell,
+    fs::{self, File},
+    io,
+    path::{Path, PathBuf},
+    sync::Mutex,
+};
+
+use omnileaf_db::{
+    Config, Database,
+    catalog::{AndroidTree, RootLocator, TreeUri, set_home_root},
+};
+use omnileaf_engine::{FolderKind, Library, LibraryBackup, SystemClock};
+use omnileaf_testkit::{ScratchFolder, write_sample_library};
+
+use crate::{
+    AutomaticBackups, BackupFolder, BackupPlace, BackupRecord, BackupRun, BackupStatus, Every,
+    FailureKind, FolderProblemKind, HomeFolders, Keep, Making, PRIVATE_FOLDER, PathFolder,
+    SharedTurn, back_up_if_due,
+};
+
+const HOUR_MS: i64 = 3_600_000;
+const DAY_MS: i64 = 24 * HOUR_MS;
+const FIRST_RUN_MS: i64 = 1_797_775_320_000;
+const HOME_TREE: &str =
+    "content://com.android.externalstorage.documents/tree/primary%3ADocuments%2FHome";
+
+/// A home folder Android no longer lets the app reach: every step fails, as the Kotlin side answers then.
+struct GoneFolder;
+
+impl BackupFolder for GoneFolder {
+    fn names(&self) -> io::Result<Vec<String>> {
+        Err(io::ErrorKind::PermissionDenied.into())
+    }
+
+    fn put(&self, _name: &str, _bytes: &[u8]) -> io::Result<()> {
+        Err(io::ErrorKind::PermissionDenied.into())
+    }
+
+    fn rename(&self, _from: &str, _to: &str) -> io::Result<()> {
+        Err(io::ErrorKind::PermissionDenied.into())
+    }
+
+    fn delete(&self, _name: &str) -> io::Result<()> {
+        Err(io::ErrorKind::PermissionDenied.into())
+    }
+}
+
+struct NoHomeFolders;
+
+impl HomeFolders for NoHomeFolders {
+    fn backups_in(&self, _tree: &str) -> Box<dyn BackupFolder + '_> {
+        Box::new(GoneFolder)
+    }
+}
+
+/// The home folder's Backups folder as a folder on disk, gone while `reachable` is off.
+struct HomeBackups {
+    folder: PathBuf,
+    reachable: Cell<bool>,
+    asked_for: Cell<Option<String>>,
+}
+
+impl HomeBackups {
+    fn in_scratch(scratch: &ScratchFolder) -> Self {
+        Self {
+            folder: scratch.path().join("Backups"),
+            reachable: Cell::new(true),
+            asked_for: Cell::new(None),
+        }
+    }
+
+    fn names(&self) -> Vec<String> {
+        names_in(&self.folder)
+    }
+}
+
+impl HomeFolders for HomeBackups {
+    fn backups_in(&self, tree: &str) -> Box<dyn BackupFolder + '_> {
+        self.asked_for.set(Some(tree.to_owned()));
+        if self.reachable.get() {
+            Box::new(PathFolder(self.folder.clone()))
+        } else {
+            Box::new(GoneFolder)
+        }
+    }
+}
+
+/// Keeps only half of each file, so reading a backup back fails as it does on a provider that cuts files.
+struct UnreadableFolder(PathFolder);
+
+impl BackupFolder for UnreadableFolder {
+    fn names(&self) -> io::Result<Vec<String>> {
+        self.0.names()
+    }
+
+    fn put(&self, name: &str, bytes: &[u8]) -> io::Result<()> {
+        fs::create_dir_all(&self.0.0)?;
+        fs::write(self.0.0.join(name), &bytes[..bytes.len() / 2])?;
+        Err(io::Error::other(
+            "the file read back differs from what was written",
+        ))
+    }
+
+    fn rename(&self, from: &str, to: &str) -> io::Result<()> {
+        self.0.rename(from, to)
+    }
+
+    fn delete(&self, name: &str) -> io::Result<()> {
+        self.0.delete(name)
+    }
+}
+
+#[derive(Clone, Copy)]
+enum RefusedStep {
+    OpeningForWriting,
+    Renaming,
+}
+
+/// A documents provider that lists and deletes but refuses one step for good, as the Kotlin side reports such a provider.
+struct RefusingFolder {
+    inner: PathFolder,
+    refuses: RefusedStep,
+}
+
+impl BackupFolder for RefusingFolder {
+    fn names(&self) -> io::Result<Vec<String>> {
+        self.inner.names()
+    }
+
+    fn put(&self, name: &str, bytes: &[u8]) -> io::Result<()> {
+        match self.refuses {
+            RefusedStep::OpeningForWriting => Err(io::ErrorKind::Unsupported.into()),
+            RefusedStep::Renaming => self.inner.put(name, bytes),
+        }
+    }
+
+    fn rename(&self, from: &str, to: &str) -> io::Result<()> {
+        match self.refuses {
+            RefusedStep::OpeningForWriting => self.inner.rename(from, to),
+            RefusedStep::Renaming => Err(io::ErrorKind::Unsupported.into()),
+        }
+    }
+
+    fn delete(&self, name: &str) -> io::Result<()> {
+        self.inner.delete(name)
+    }
+}
+
+struct Fixed<'a>(&'a dyn BackupFolder);
+
+impl HomeFolders for Fixed<'_> {
+    fn backups_in(&self, _tree: &str) -> Box<dyn BackupFolder + '_> {
+        Box::new(Borrowed(self.0))
+    }
+}
+
+struct Borrowed<'a>(&'a dyn BackupFolder);
+
+impl BackupFolder for Borrowed<'_> {
+    fn names(&self) -> io::Result<Vec<String>> {
+        self.0.names()
+    }
+
+    fn put(&self, name: &str, bytes: &[u8]) -> io::Result<()> {
+        self.0.put(name, bytes)
+    }
+
+    fn rename(&self, from: &str, to: &str) -> io::Result<()> {
+        self.0.rename(from, to)
+    }
+
+    fn delete(&self, name: &str) -> io::Result<()> {
+        self.0.delete(name)
+    }
+}
+
+/// A turn always free, with no restore ever begun.
+struct FreeTurn;
+
+impl SharedTurn for FreeTurn {
+    type Held = ();
+
+    fn try_take(&self) -> Option<()> {
+        Some(())
+    }
+
+    fn take(&self) {}
+
+    fn restores_begun(&self) -> u64 {
+        0
+    }
+}
+
+/// A turn a restore or another backup always holds.
+struct HeldTurn;
+
+impl SharedTurn for HeldTurn {
+    type Held = ();
+
+    fn try_take(&self) -> Option<()> {
+        None
+    }
+
+    fn take(&self) {
+        panic!("a turn always held is never given");
+    }
+
+    fn restores_begun(&self) -> u64 {
+        0
+    }
+}
+
+/// Runs another whole backup run before granting the turn, as a run that waited for it would find.
+struct RunsFirst<F: Fn()>(F);
+
+impl<F: Fn()> SharedTurn for RunsFirst<F> {
+    type Held = ();
+
+    fn try_take(&self) -> Option<()> {
+        (self.0)();
+        Some(())
+    }
+
+    fn take(&self) {
+        (self.0)();
+    }
+
+    fn restores_begun(&self) -> u64 {
+        0
+    }
+}
+
+struct MutexTurn<'a>(&'a Mutex<()>);
+
+impl<'a> SharedTurn for MutexTurn<'a> {
+    type Held = std::sync::MutexGuard<'a, ()>;
+
+    fn try_take(&self) -> Option<Self::Held> {
+        self.0.try_lock().ok()
+    }
+
+    fn take(&self) -> Self::Held {
+        self.0.lock().unwrap()
+    }
+
+    fn restores_begun(&self) -> u64 {
+        0
+    }
+}
+
+/// A turn free when the run takes it, with a restore beginning while the run works on the folders.
+struct RestoredDuringTheRun(Cell<u64>);
+
+impl SharedTurn for RestoredDuringTheRun {
+    type Held = ();
+
+    fn try_take(&self) -> Option<()> {
+        Some(())
+    }
+
+    fn take(&self) {}
+
+    fn restores_begun(&self) -> u64 {
+        let begun = self.0.get();
+        self.0.set(begun + 1);
+        begun
+    }
+}
+
+/// A restore that begins and ends while the run waits for the turn, so the run reads the restored library and its backup stands.
+struct RestoredBeforeTheTurn(Cell<u64>);
+
+impl SharedTurn for RestoredBeforeTheTurn {
+    type Held = ();
+
+    fn try_take(&self) -> Option<()> {
+        self.0.set(self.0.get() + 1);
+        Some(())
+    }
+
+    fn take(&self) {
+        self.0.set(self.0.get() + 1);
+    }
+
+    fn restores_begun(&self) -> u64 {
+        self.0.get()
+    }
+}
+
+struct TestLibrary {
+    data: ScratchFolder,
+    books: ScratchFolder,
+}
+
+impl TestLibrary {
+    async fn empty(name: &str) -> Self {
+        let data = ScratchFolder::new(&format!("{name}-data"));
+        drop(open(data.path()).await);
+        Self {
+            data,
+            books: ScratchFolder::new(&format!("{name}-books")),
+        }
+    }
+
+    /// A library with one linked folder, which a backup holds by name.
+    async fn with_a_folder(name: &str) -> Self {
+        let library = Self::empty(name).await;
+        library.link_folder("Shelf").await;
+        library
+    }
+
+    async fn link_folder(&self, name: &str) {
+        let folder = self.books.path().join(name);
+        write_sample_library(&folder).unwrap();
+        open(self.data.path())
+            .await
+            .add_folder(folder)
+            .await
+            .unwrap();
+    }
+
+    async fn unlink_folders(&self) {
+        let opened = open(self.path()).await;
+        for folder in opened.folders(None).await.unwrap().folders {
+            if folder.kind == FolderKind::Linked {
+                opened.remove_folder(folder.id).await.unwrap();
+            }
+        }
+    }
+
+    async fn home_on_android(&self) {
+        self.home_at(HOME_TREE).await;
+    }
+
+    async fn home_at(&self, tree: &str) {
+        let tree = tree.to_owned();
+        let database = Database::open(&Config {
+            path: self.data.path().join("library.sqlite"),
+            backup_dir: self.data.path().join("migrations"),
+            mmap_size_bytes: 0,
+        })
+        .unwrap();
+        let tree = AndroidTree::new(
+            TreeUri::parse(tree).unwrap(),
+            "Home".to_owned(),
+            "Internal storage › Documents".to_owned(),
+        )
+        .unwrap();
+        database
+            .write(move |transaction| {
+                set_home_root(transaction, &RootLocator::AndroidTree(tree), 0)?;
+                Ok(())
+            })
+            .await
+            .unwrap();
+    }
+
+    fn path(&self) -> &Path {
+        self.data.path()
+    }
+
+    fn private_names(&self) -> Vec<String> {
+        names_in(&self.path().join(PRIVATE_FOLDER))
+    }
+
+    fn record(&self) -> BackupRecord {
+        BackupRecord::read(self.path())
+    }
+
+    fn choose(&self, settings: AutomaticBackups) {
+        settings.save(self.path()).unwrap();
+    }
+}
+
+async fn open(data: &Path) -> Library {
+    Library::open(data.to_path_buf(), SystemClock)
+        .await
+        .unwrap()
+}
+
+fn names_in(folder: &Path) -> Vec<String> {
+    let mut names: Vec<String> = fs::read_dir(folder)
+        .map(|entries| {
+            entries
+                .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
+                .collect()
+        })
+        .unwrap_or_default();
+    names.sort();
+    names
+}
+
+fn making_at(now_ms: i64) -> Making {
+    Making {
+        app_version: "0.1.0".to_owned(),
+        device: "Sample Phone".to_owned(),
+        now_ms,
+        utc_offset_minutes: 0,
+    }
+}
+
+fn run_at(library: &TestLibrary, homes: &dyn HomeFolders, now_ms: i64) -> BackupRun {
+    back_up_if_due(
+        library.path(),
+        homes,
+        &making_at(now_ms),
+        &Mutex::new(()),
+        &FreeTurn,
+    )
+}
+
+fn reads_back(file: &Path) -> bool {
+    LibraryBackup::read(File::open(file).unwrap()).is_ok()
+}
+
+#[tokio::test]
+async fn a_new_library_holds_nothing_to_back_up_until_something_is_added() {
+    let library = TestLibrary::empty("job-empty").await;
+
+    let first = run_at(&library, &NoHomeFolders, FIRST_RUN_MS);
+    library.link_folder("Shelf").await;
+    let once_filled = run_at(&library, &NoHomeFolders, FIRST_RUN_MS + 60_000);
+
+    assert_eq!(first, BackupRun::NothingToBackUp);
+    assert_eq!(once_filled, BackupRun::Written(BackupPlace::InsideApp));
+    assert_eq!(
+        library.private_names(),
+        ["omnileaf-2026-12-20-1403.omnileaf-backup"]
+    );
+}
+
+#[tokio::test]
+async fn backs_up_only_when_due_and_changed() {
+    let library = TestLibrary::with_a_folder("job-due").await;
+    let a_day_later = FIRST_RUN_MS + DAY_MS;
+
+    let first = run_at(&library, &NoHomeFolders, FIRST_RUN_MS);
+    let too_soon = run_at(&library, &NoHomeFolders, FIRST_RUN_MS + 20 * HOUR_MS);
+    let unchanged = run_at(&library, &NoHomeFolders, a_day_later);
+    let checked_after_unchanged = library.record().checked_at_ms;
+    library.link_folder("Another shelf").await;
+    let not_due_again = run_at(&library, &NoHomeFolders, a_day_later + HOUR_MS);
+    let changed = run_at(&library, &NoHomeFolders, a_day_later + DAY_MS);
+
+    assert_eq!(first, BackupRun::Written(BackupPlace::InsideApp));
+    assert_eq!(too_soon, BackupRun::NotDue);
+    assert_eq!(unchanged, BackupRun::Unchanged);
+    assert_eq!(checked_after_unchanged, Some(a_day_later));
+    assert_eq!(not_due_again, BackupRun::NotDue);
+    assert_eq!(changed, BackupRun::Written(BackupPlace::InsideApp));
+    let names = library.private_names();
+    assert_eq!(
+        names,
+        [
+            "omnileaf-2026-12-20-1402.omnileaf-backup",
+            "omnileaf-2026-12-22-1402.omnileaf-backup",
+        ]
+    );
+    assert!(
+        names
+            .iter()
+            .all(|name| reads_back(&library.path().join(PRIVATE_FOLDER).join(name)))
+    );
+}
+
+#[tokio::test]
+async fn a_run_android_makes_early_in_its_period_counts_as_due() {
+    let library = TestLibrary::with_a_folder("job-early").await;
+    library.choose(AutomaticBackups {
+        every: Every::SixHours,
+        ..AutomaticBackups::default()
+    });
+
+    let first = run_at(&library, &NoHomeFolders, FIRST_RUN_MS);
+    library.link_folder("Another shelf").await;
+    let before_the_early_share = run_at(&library, &NoHomeFolders, FIRST_RUN_MS + 5 * HOUR_MS);
+    let in_the_early_share = run_at(&library, &NoHomeFolders, FIRST_RUN_MS + 21 * HOUR_MS / 4);
+
+    assert_eq!(first, BackupRun::Written(BackupPlace::InsideApp));
+    assert_eq!(before_the_early_share, BackupRun::NotDue);
+    assert_eq!(
+        in_the_early_share,
+        BackupRun::Written(BackupPlace::InsideApp)
+    );
+}
+
+#[tokio::test]
+async fn turned_off_or_busy_writes_nothing() {
+    let library = TestLibrary::with_a_folder("job-off").await;
+    library.choose(AutomaticBackups {
+        on: false,
+        ..AutomaticBackups::default()
+    });
+
+    let off = run_at(&library, &NoHomeFolders, FIRST_RUN_MS);
+    library.choose(AutomaticBackups::default());
+    let busy = back_up_if_due(
+        library.path(),
+        &NoHomeFolders,
+        &making_at(FIRST_RUN_MS),
+        &Mutex::new(()),
+        &HeldTurn,
+    );
+
+    assert_eq!(off, BackupRun::Off);
+    assert_eq!(busy, BackupRun::Busy);
+    assert!(library.private_names().is_empty());
+    assert_eq!(library.record(), BackupRecord::default());
+}
+
+#[tokio::test]
+async fn a_restore_holding_the_turn_makes_the_job_skip() {
+    let library = TestLibrary::with_a_folder("job-restore").await;
+    let restoring = omnileaf_engine::take_backup_turn().await;
+
+    let skipped = back_up_if_due(
+        library.path(),
+        &NoHomeFolders,
+        &making_at(FIRST_RUN_MS),
+        &Mutex::new(()),
+        &crate::EngineTurn,
+    );
+    drop(restoring);
+
+    assert_eq!(skipped, BackupRun::Busy);
+    assert!(library.private_names().is_empty());
+}
+
+#[tokio::test]
+async fn the_status_tells_the_last_backup_a_later_failure_and_lateness() {
+    let library = TestLibrary::with_a_folder("job-status").await;
+    run_at(&library, &NoHomeFolders, FIRST_RUN_MS);
+
+    let fresh = BackupStatus::read(library.path(), FIRST_RUN_MS + HOUR_MS);
+    let mut record = library.record();
+    record.last_failure = Some(crate::LastFailure {
+        at_ms: FIRST_RUN_MS + DAY_MS,
+        kind: FailureKind::OutOfSpace,
+    });
+    let failed = BackupStatus::of(AutomaticBackups::default(), &record, FIRST_RUN_MS + DAY_MS);
+    let just_in_time = BackupStatus::of(
+        AutomaticBackups::default(),
+        &record,
+        FIRST_RUN_MS + 3 * DAY_MS,
+    );
+    let late = BackupStatus::of(
+        AutomaticBackups::default(),
+        &record,
+        FIRST_RUN_MS + 3 * DAY_MS + 1,
+    );
+    let off = BackupStatus::of(
+        AutomaticBackups {
+            on: false,
+            ..AutomaticBackups::default()
+        },
+        &record,
+        FIRST_RUN_MS + 30 * DAY_MS,
+    );
+
+    assert_eq!(
+        fresh.last_backup.map(|backup| (backup.at_ms, backup.place)),
+        Some((FIRST_RUN_MS, BackupPlace::InsideApp))
+    );
+    assert_eq!(fresh.failure, None);
+    assert!(!fresh.late);
+    assert_eq!(
+        failed.failure.map(|failure| failure.kind),
+        Some(FailureKind::OutOfSpace)
+    );
+    assert!(!just_in_time.late);
+    assert!(late.late);
+    assert!(!off.late);
+}
+
+#[test]
+fn settings_default_to_daily_keeping_seven_and_save_what_is_chosen() {
+    let data = ScratchFolder::new("job-settings");
+    let chosen = AutomaticBackups {
+        on: true,
+        every: Every::Week,
+        keep: Keep::Thirty,
+    };
+
+    let before = AutomaticBackups::read(data.path());
+    chosen.save(data.path()).unwrap();
+    fs::write(
+        data.path().join("automatic-backup-record.json"),
+        b"{not json",
+    )
+    .unwrap();
+
+    assert_eq!(
+        before,
+        AutomaticBackups {
+            on: true,
+            every: Every::Day,
+            keep: Keep::Seven,
+        }
+    );
+    assert_eq!(AutomaticBackups::read(data.path()), chosen);
+    assert_eq!(BackupRecord::read(data.path()), BackupRecord::default());
+}
+
+#[tokio::test]
+async fn a_library_that_became_empty_is_still_checked_so_it_is_never_late() {
+    let library = TestLibrary::with_a_folder("job-emptied").await;
+    run_at(&library, &NoHomeFolders, FIRST_RUN_MS);
+    library.unlink_folders().await;
+
+    let nothing = run_at(&library, &NoHomeFolders, FIRST_RUN_MS + 30 * DAY_MS);
+    let status = BackupStatus::read(library.path(), FIRST_RUN_MS + 31 * DAY_MS);
+
+    assert_eq!(nothing, BackupRun::NothingToBackUp);
+    assert_eq!(
+        library.record().checked_at_ms,
+        Some(FIRST_RUN_MS + 30 * DAY_MS)
+    );
+    assert!(!status.late);
+}
+
+#[tokio::test]
+async fn a_run_that_waited_for_the_turn_reads_what_the_run_before_it_recorded() {
+    let library = TestLibrary::with_a_folder("job-race").await;
+
+    let waited = back_up_if_due(
+        library.path(),
+        &NoHomeFolders,
+        &making_at(FIRST_RUN_MS),
+        &Mutex::new(()),
+        &RunsFirst(|| {
+            let first = run_at(&library, &NoHomeFolders, FIRST_RUN_MS);
+            assert_eq!(first, BackupRun::Written(BackupPlace::InsideApp));
+        }),
+    );
+
+    assert_eq!(waited, BackupRun::NotDue);
+    assert_eq!(library.private_names().len(), 1);
+}
+
+/// Runs a day apart, each after linking one more folder so the library changed, returning the files written.
+async fn backed_up_daily(library: &TestLibrary, homes: &dyn HomeFolders, days: i64) -> Vec<String> {
+    let mut written = Vec::new();
+    for day in 0..days {
+        if day > 0 {
+            library.link_folder(&format!("Shelf {day}")).await;
+        }
+        let run = run_at(library, homes, FIRST_RUN_MS + day * DAY_MS);
+        assert!(matches!(run, BackupRun::Written(_)), "day {day}: {run:?}");
+        written.push(library.record().last_success.unwrap().file);
+    }
+    written
+}
+
+#[tokio::test]
+async fn writes_into_the_home_folder_s_backups_and_falls_back_inside_the_app_when_it_is_gone() {
+    let library = TestLibrary::with_a_folder("job-home").await;
+    library.home_on_android().await;
+    let scratch = ScratchFolder::new("job-home-backups");
+    let home = HomeBackups::in_scratch(&scratch);
+
+    let in_home = run_at(&library, &home, FIRST_RUN_MS);
+    home.reachable.set(false);
+    library.link_folder("Another shelf").await;
+    let gone = run_at(&library, &home, FIRST_RUN_MS + DAY_MS);
+    library.link_folder("Third shelf").await;
+    let still_gone = run_at(&library, &home, FIRST_RUN_MS + 2 * DAY_MS);
+    let problem = library.record().folder_problem;
+    home.reachable.set(true);
+    library.link_folder("Fourth shelf").await;
+    let back = run_at(&library, &home, FIRST_RUN_MS + 3 * DAY_MS);
+
+    assert_eq!(home.asked_for.take().as_deref(), Some(HOME_TREE));
+    assert_eq!(in_home, BackupRun::Written(BackupPlace::HomeBackups));
+    assert_eq!(gone, BackupRun::Written(BackupPlace::InsideApp));
+    assert_eq!(still_gone, BackupRun::Written(BackupPlace::InsideApp));
+    assert_eq!(
+        problem.map(|problem| (problem.kind, problem.since_ms)),
+        Some((FolderProblemKind::Unreachable, FIRST_RUN_MS + DAY_MS))
+    );
+    assert_eq!(back, BackupRun::Written(BackupPlace::HomeBackups));
+    assert_eq!(library.record().folder_problem, None);
+    assert_eq!(home.names().len(), 2);
+    assert_eq!(library.private_names().len(), 2);
+}
+
+#[tokio::test]
+async fn a_home_backups_folder_that_cannot_be_made_sends_the_backup_inside_the_app() {
+    let library = TestLibrary::with_a_folder("job-in-the-way").await;
+    library.home_on_android().await;
+    let not_a_folder = ScratchFolder::new("job-in-the-way-home");
+    let file_in_the_way = not_a_folder.write("Backups", b"not a folder");
+    let blocked = PathFolder(file_in_the_way);
+
+    let run = run_at(&library, &Fixed(&blocked), FIRST_RUN_MS);
+
+    assert_eq!(run, BackupRun::Written(BackupPlace::InsideApp));
+    assert_eq!(
+        library.record().folder_problem.map(|problem| problem.kind),
+        Some(FolderProblemKind::Unreachable)
+    );
+}
+
+#[tokio::test]
+async fn an_unchanged_library_is_backed_up_again_once_its_last_backup_is_gone() {
+    let library = TestLibrary::with_a_folder("job-deleted").await;
+    library.home_on_android().await;
+    let scratch = ScratchFolder::new("job-deleted-home");
+    let home = HomeBackups::in_scratch(&scratch);
+    run_at(&library, &home, FIRST_RUN_MS);
+    let unchanged = run_at(&library, &home, FIRST_RUN_MS + DAY_MS);
+    fs::remove_dir_all(&home.folder).unwrap();
+
+    let after_deleting = run_at(&library, &home, FIRST_RUN_MS + 2 * DAY_MS);
+
+    assert_eq!(unchanged, BackupRun::Unchanged);
+    assert_eq!(after_deleting, BackupRun::Written(BackupPlace::HomeBackups));
+    assert_eq!(home.names().len(), 1);
+}
+
+#[tokio::test]
+async fn an_unchanged_library_moves_back_to_the_home_folder_once_it_can_be_reached() {
+    let library = TestLibrary::with_a_folder("job-returned").await;
+    library.home_on_android().await;
+    let scratch = ScratchFolder::new("job-returned-home");
+    let home = HomeBackups::in_scratch(&scratch);
+    home.reachable.set(false);
+    let inside = run_at(&library, &home, FIRST_RUN_MS);
+    let unchanged_while_gone = run_at(&library, &home, FIRST_RUN_MS + DAY_MS);
+    home.reachable.set(true);
+
+    let returned = run_at(&library, &home, FIRST_RUN_MS + 2 * DAY_MS);
+
+    assert_eq!(inside, BackupRun::Written(BackupPlace::InsideApp));
+    assert_eq!(unchanged_while_gone, BackupRun::Unchanged);
+    assert_eq!(returned, BackupRun::Written(BackupPlace::HomeBackups));
+    assert_eq!(library.record().folder_problem, None);
+    assert_eq!(home.names().len(), 1);
+}
+
+#[tokio::test]
+async fn reaching_the_home_folder_again_clears_its_problem_even_when_nothing_changed() {
+    let library = TestLibrary::with_a_folder("job-clears").await;
+    library.home_on_android().await;
+    let scratch = ScratchFolder::new("job-clears-home");
+    let home = HomeBackups::in_scratch(&scratch);
+    run_at(&library, &home, FIRST_RUN_MS);
+    home.reachable.set(false);
+    library.link_folder("Another shelf").await;
+    run_at(&library, &home, FIRST_RUN_MS + DAY_MS);
+    home.reachable.set(true);
+    fs::create_dir_all(&home.folder).unwrap();
+    let mut record = library.record();
+    let inside = record.last_success.clone().unwrap();
+    record.last_success = Some(crate::LastSuccess {
+        place: BackupPlace::HomeBackups,
+        ..inside.clone()
+    });
+    record.save(library.path()).unwrap();
+    fs::write(home.folder.join(&inside.file), b"the same backup").unwrap();
+
+    let unchanged = run_at(&library, &home, FIRST_RUN_MS + 2 * DAY_MS);
+
+    assert_eq!(unchanged, BackupRun::Unchanged);
+    assert_eq!(library.record().folder_problem, None);
+}
+
+#[tokio::test]
+async fn prunes_only_backups_this_device_wrote_and_keeps_the_number_chosen() {
+    let library = TestLibrary::with_a_folder("job-prune").await;
+    library.home_on_android().await;
+    library.choose(AutomaticBackups {
+        keep: Keep::Three,
+        ..AutomaticBackups::default()
+    });
+    let scratch = ScratchFolder::new("job-prune-home");
+    let home = HomeBackups::in_scratch(&scratch);
+    fs::create_dir_all(&home.folder).unwrap();
+    let not_ours = [
+        "omnileaf-2026-12-01-0900.omnileaf-backup",
+        "omnileaf-2026-12-02-0900.omnileaf-backup",
+        "omnileaf-before-restore-2026-12-03-0900.omnileaf-backup",
+        "omnileaf-2026-12-04-0900.omnileaf-backup.partial",
+        "notes.txt",
+    ];
+    for name in not_ours {
+        fs::write(home.folder.join(name), b"not written by this device").unwrap();
+    }
+
+    let written = backed_up_daily(&library, &home, 5).await;
+
+    let mut expected: Vec<String> = written[2..].to_vec();
+    expected.extend(not_ours.map(str::to_owned));
+    expected.sort_unstable();
+    assert_eq!(home.names(), expected);
+    assert_eq!(library.record().written.len(), 3);
+}
+
+#[tokio::test]
+async fn a_lost_record_prunes_nothing_older() {
+    let library = TestLibrary::with_a_folder("job-lost").await;
+    library.choose(AutomaticBackups {
+        keep: Keep::Three,
+        ..AutomaticBackups::default()
+    });
+    let mut written = backed_up_daily(&library, &NoHomeFolders, 3).await;
+    fs::remove_file(library.path().join("automatic-backup-record.json")).unwrap();
+    library.link_folder("After the record was lost").await;
+
+    let after = run_at(&library, &NoHomeFolders, FIRST_RUN_MS + 10 * DAY_MS);
+
+    assert_eq!(after, BackupRun::Written(BackupPlace::InsideApp));
+    written.push(library.record().last_success.unwrap().file);
+    written.sort_unstable();
+    assert_eq!(library.private_names(), written);
+}
+
+#[tokio::test]
+async fn keeps_the_backup_just_written_even_when_the_clock_went_back() {
+    let library = TestLibrary::with_a_folder("job-clock").await;
+    library.choose(AutomaticBackups {
+        keep: Keep::Three,
+        ..AutomaticBackups::default()
+    });
+    let later = backed_up_daily(&library, &NoHomeFolders, 3).await;
+    library.link_folder("Clock went back").await;
+
+    let run = run_at(&library, &NoHomeFolders, FIRST_RUN_MS - 10 * DAY_MS);
+
+    assert_eq!(run, BackupRun::Written(BackupPlace::InsideApp));
+    let mut expected = vec![
+        library.record().last_success.unwrap().file,
+        later[1].clone(),
+        later[2].clone(),
+    ];
+    expected.sort_unstable();
+    assert_eq!(library.private_names(), expected);
+}
+
+#[tokio::test]
+async fn a_backup_that_does_not_read_back_is_never_named_prunes_nothing_and_goes_inside_the_app() {
+    let library = TestLibrary::with_a_folder("job-unreadable").await;
+    library.home_on_android().await;
+    library.choose(AutomaticBackups {
+        keep: Keep::Three,
+        ..AutomaticBackups::default()
+    });
+    let scratch = ScratchFolder::new("job-unreadable-home");
+    let home = HomeBackups::in_scratch(&scratch);
+    let older = backed_up_daily(&library, &home, 3).await;
+    let unreadable = UnreadableFolder(PathFolder(home.folder.clone()));
+    library.link_folder("Unreadable").await;
+
+    let run = run_at(&library, &Fixed(&unreadable), FIRST_RUN_MS + 3 * DAY_MS);
+
+    assert_eq!(run, BackupRun::Written(BackupPlace::InsideApp));
+    let mut expected = older;
+    expected.sort_unstable();
+    assert_eq!(home.names(), expected);
+    let record = library.record();
+    assert_eq!(
+        record
+            .folder_problem
+            .map(|problem| (problem.kind, problem.since_ms)),
+        Some((FolderProblemKind::Unreachable, FIRST_RUN_MS + 3 * DAY_MS))
+    );
+    assert!(record.unfinished.is_empty());
+}
+
+#[tokio::test]
+async fn a_folder_that_refuses_writing_or_renaming_sends_backups_inside_the_app_and_says_so() {
+    for refuses in [RefusedStep::OpeningForWriting, RefusedStep::Renaming] {
+        let library = TestLibrary::with_a_folder("job-refusing").await;
+        library.home_on_android().await;
+        let scratch = ScratchFolder::new("job-refusing-home");
+        let refusing = RefusingFolder {
+            inner: PathFolder(scratch.path().join("Backups")),
+            refuses,
+        };
+
+        let first = run_at(&library, &Fixed(&refusing), FIRST_RUN_MS);
+        library.link_folder("Another shelf").await;
+        let second = run_at(&library, &Fixed(&refusing), FIRST_RUN_MS + DAY_MS);
+
+        assert_eq!(first, BackupRun::Written(BackupPlace::InsideApp));
+        assert_eq!(second, BackupRun::Written(BackupPlace::InsideApp));
+        assert_eq!(
+            library
+                .record()
+                .folder_problem
+                .map(|problem| (problem.kind, problem.since_ms)),
+            Some((FolderProblemKind::CannotHoldBackups, FIRST_RUN_MS))
+        );
+        assert_eq!(
+            names_in(&scratch.path().join("Backups")),
+            Vec::<String>::new()
+        );
+        assert_eq!(library.private_names().len(), 2);
+    }
+}
+
+#[tokio::test]
+async fn a_half_written_backup_left_by_a_stopped_run_is_deleted_by_the_next() {
+    let library = TestLibrary::with_a_folder("job-unfinished").await;
+    run_at(&library, &NoHomeFolders, FIRST_RUN_MS);
+    let mut record = library.record();
+    let left = "omnileaf-2026-12-20-1500.omnileaf-backup.partial";
+    record.unfinished.push(crate::KeptBackup {
+        place: BackupPlace::InsideApp,
+        folder: None,
+        file: left.to_owned(),
+        at_ms: FIRST_RUN_MS,
+        device: None,
+    });
+    record.save(library.path()).unwrap();
+    fs::write(library.path().join(PRIVATE_FOLDER).join(left), b"cut").unwrap();
+    library.link_folder("Another shelf").await;
+
+    run_at(&library, &NoHomeFolders, FIRST_RUN_MS + DAY_MS);
+
+    assert!(!library.private_names().contains(&left.to_owned()));
+    assert!(library.record().unfinished.is_empty());
+}
+
+/// Notes whether the shared turn was free each time the run listed the folder.
+struct TurnWatchingFolder<'a> {
+    inner: PathFolder,
+    turn: &'a Mutex<()>,
+    turn_was_free: Cell<bool>,
+}
+
+impl BackupFolder for TurnWatchingFolder<'_> {
+    fn names(&self) -> io::Result<Vec<String>> {
+        self.turn_was_free.set(self.turn.try_lock().is_ok());
+        self.inner.names()
+    }
+
+    fn put(&self, name: &str, bytes: &[u8]) -> io::Result<()> {
+        self.inner.put(name, bytes)
+    }
+
+    fn rename(&self, from: &str, to: &str) -> io::Result<()> {
+        self.inner.rename(from, to)
+    }
+
+    fn delete(&self, name: &str) -> io::Result<()> {
+        self.inner.delete(name)
+    }
+}
+
+#[tokio::test]
+async fn the_shared_turn_is_free_before_any_folder_step_so_a_slow_folder_never_holds_up_a_restore()
+{
+    let library = TestLibrary::with_a_folder("job-turn-free").await;
+    library.home_on_android().await;
+    let scratch = ScratchFolder::new("job-turn-free-home");
+    let turn = Mutex::new(());
+    let watching = TurnWatchingFolder {
+        inner: PathFolder(scratch.path().join("Backups")),
+        turn: &turn,
+        turn_was_free: Cell::new(false),
+    };
+
+    let run = back_up_if_due(
+        library.path(),
+        &Fixed(&watching),
+        &making_at(FIRST_RUN_MS),
+        &Mutex::new(()),
+        &MutexTurn(&turn),
+    );
+
+    assert_eq!(run, BackupRun::Written(BackupPlace::HomeBackups));
+    assert!(watching.turn_was_free.get());
+}
+
+#[tokio::test]
+async fn a_run_skips_while_another_writes_into_the_folders() {
+    let library = TestLibrary::with_a_folder("job-folder-steps").await;
+    let folder_steps = Mutex::new(());
+    let writing = folder_steps.lock().unwrap();
+
+    let skipped = back_up_if_due(
+        library.path(),
+        &NoHomeFolders,
+        &making_at(FIRST_RUN_MS),
+        &folder_steps,
+        &FreeTurn,
+    );
+    drop(writing);
+
+    assert_eq!(skipped, BackupRun::Busy);
+    assert!(library.private_names().is_empty());
+}
+
+const OTHER_HOME_TREE: &str =
+    "content://com.android.externalstorage.documents/tree/primary%3ADocuments%2FOther";
+
+/// One Backups folder on disk for each home folder's tree.
+struct HomesByTree {
+    first: PathBuf,
+    other: PathBuf,
+}
+
+impl HomeFolders for HomesByTree {
+    fn backups_in(&self, tree: &str) -> Box<dyn BackupFolder + '_> {
+        let folder = if tree == OTHER_HOME_TREE {
+            &self.other
+        } else {
+            &self.first
+        };
+        Box::new(PathFolder(folder.clone()))
+    }
+}
+
+#[tokio::test]
+async fn a_new_home_folder_prunes_only_what_was_written_there() {
+    let library = TestLibrary::with_a_folder("job-new-home").await;
+    library.home_on_android().await;
+    library.choose(AutomaticBackups {
+        keep: Keep::Three,
+        ..AutomaticBackups::default()
+    });
+    let scratch = ScratchFolder::new("job-new-home-folders");
+    let homes = HomesByTree {
+        first: scratch.path().join("First"),
+        other: scratch.path().join("Other"),
+    };
+    let in_first = backed_up_daily(&library, &homes, 3).await;
+    fs::create_dir_all(&homes.other).unwrap();
+    for file in &in_first {
+        fs::copy(homes.first.join(file), homes.other.join(file)).unwrap();
+    }
+    library.home_at(OTHER_HOME_TREE).await;
+    library.link_folder("In the new home").await;
+    let first_in_other = run_at(&library, &homes, FIRST_RUN_MS + 10 * DAY_MS);
+    library.link_folder("Again in the new home").await;
+    let second_in_other = run_at(&library, &homes, FIRST_RUN_MS + 11 * DAY_MS);
+
+    assert_eq!(first_in_other, BackupRun::Written(BackupPlace::HomeBackups));
+    assert_eq!(
+        second_in_other,
+        BackupRun::Written(BackupPlace::HomeBackups)
+    );
+    let mut first = in_first.clone();
+    first.sort_unstable();
+    assert_eq!(names_in(&homes.first), first);
+    assert_eq!(names_in(&homes.other).len(), 5);
+}
+
+/// A folder whose writes fail for a while, as an offline cloud provider's do, and work again afterwards.
+struct FlakyFolder {
+    inner: PathFolder,
+    failing: Cell<bool>,
+}
+
+impl BackupFolder for FlakyFolder {
+    fn names(&self) -> io::Result<Vec<String>> {
+        self.inner.names()
+    }
+
+    fn put(&self, name: &str, bytes: &[u8]) -> io::Result<()> {
+        if self.failing.get() {
+            return Err(io::Error::other("the provider is offline"));
+        }
+        self.inner.put(name, bytes)
+    }
+
+    fn rename(&self, from: &str, to: &str) -> io::Result<()> {
+        self.inner.rename(from, to)
+    }
+
+    fn delete(&self, name: &str) -> io::Result<()> {
+        self.inner.delete(name)
+    }
+}
+
+#[tokio::test]
+async fn a_transient_failure_is_tried_again_on_the_next_run_and_keeps_its_first_time() {
+    let library = TestLibrary::with_a_folder("job-flaky").await;
+    library.home_on_android().await;
+    let scratch = ScratchFolder::new("job-flaky-home");
+    let flaky = FlakyFolder {
+        inner: PathFolder(scratch.path().join("Backups")),
+        failing: Cell::new(true),
+    };
+
+    let offline = run_at(&library, &Fixed(&flaky), FIRST_RUN_MS);
+    library.link_folder("Another shelf").await;
+    let still_offline = run_at(&library, &Fixed(&flaky), FIRST_RUN_MS + DAY_MS);
+    let problem = library.record().folder_problem;
+    flaky.failing.set(false);
+    library.link_folder("Third shelf").await;
+    let online = run_at(&library, &Fixed(&flaky), FIRST_RUN_MS + 2 * DAY_MS);
+
+    assert_eq!(offline, BackupRun::Written(BackupPlace::InsideApp));
+    assert_eq!(still_offline, BackupRun::Written(BackupPlace::InsideApp));
+    assert_eq!(
+        problem.map(|problem| (problem.kind, problem.since_ms)),
+        Some((FolderProblemKind::Unreachable, FIRST_RUN_MS))
+    );
+    assert_eq!(online, BackupRun::Written(BackupPlace::HomeBackups));
+    assert_eq!(library.record().folder_problem, None);
+}
+
+#[tokio::test]
+async fn a_folder_that_cannot_hold_backups_is_tried_again_once_a_home_folder_is_chosen() {
+    let library = TestLibrary::with_a_folder("job-chosen-again").await;
+    library.home_on_android().await;
+    let scratch = ScratchFolder::new("job-chosen-again-home");
+    let refusing = RefusingFolder {
+        inner: PathFolder(scratch.path().join("Backups")),
+        refuses: RefusedStep::OpeningForWriting,
+    };
+    let working = PathFolder(scratch.path().join("Backups"));
+
+    let refused = run_at(&library, &Fixed(&refusing), FIRST_RUN_MS);
+    library.link_folder("Another shelf").await;
+    let skipped_folder = run_at(&library, &Fixed(&working), FIRST_RUN_MS + DAY_MS);
+    crate::home_folder_chosen(library.path()).unwrap();
+    library.link_folder("Third shelf").await;
+    let chosen_again = run_at(&library, &Fixed(&working), FIRST_RUN_MS + 2 * DAY_MS);
+
+    assert_eq!(refused, BackupRun::Written(BackupPlace::InsideApp));
+    assert_eq!(skipped_folder, BackupRun::Written(BackupPlace::InsideApp));
+    assert_eq!(chosen_again, BackupRun::Written(BackupPlace::HomeBackups));
+    assert_eq!(library.record().folder_problem, None);
+}
+
+#[tokio::test]
+async fn failed_attempts_keep_the_first_one_and_turn_late_when_none_succeeds() {
+    let library = TestLibrary::with_a_folder("job-failing").await;
+    fs::write(library.path().join(PRIVATE_FOLDER), b"a file in the way").unwrap();
+
+    let first = run_at(&library, &NoHomeFolders, FIRST_RUN_MS);
+    let second = run_at(&library, &NoHomeFolders, FIRST_RUN_MS + DAY_MS);
+    let record = library.record();
+    let in_time = BackupStatus::read(library.path(), FIRST_RUN_MS + 3 * DAY_MS);
+    let late = BackupStatus::read(library.path(), FIRST_RUN_MS + 3 * DAY_MS + 1);
+    fs::remove_file(library.path().join(PRIVATE_FOLDER)).unwrap();
+    let succeeded = run_at(&library, &NoHomeFolders, FIRST_RUN_MS + 4 * DAY_MS);
+
+    assert_eq!(first, BackupRun::Failed(FailureKind::Unwritable));
+    assert_eq!(second, BackupRun::Failed(FailureKind::Unwritable));
+    assert_eq!(record.attempting_since_ms, Some(FIRST_RUN_MS));
+    assert_eq!(
+        record.last_failure.map(|failure| failure.at_ms),
+        Some(FIRST_RUN_MS + DAY_MS)
+    );
+    assert!(!in_time.late);
+    assert!(late.late);
+    assert_eq!(succeeded, BackupRun::Written(BackupPlace::InsideApp));
+    assert_eq!(library.record().attempting_since_ms, None);
+}
+
+#[tokio::test]
+async fn a_crash_is_recorded_as_a_failed_attempt() {
+    let library = TestLibrary::with_a_folder("job-crash").await;
+
+    crate::record_crash(library.path(), FIRST_RUN_MS).unwrap();
+    let status = BackupStatus::read(library.path(), FIRST_RUN_MS + 3 * DAY_MS + 1);
+
+    assert_eq!(
+        status.failure.map(|failure| (failure.kind, failure.at_ms)),
+        Some((FailureKind::Crashed, FIRST_RUN_MS))
+    );
+    assert!(status.late);
+}
+
+#[tokio::test]
+async fn a_failure_the_engine_never_saw_is_read_from_the_note_the_app_left() {
+    let library = TestLibrary::with_a_folder("job-crash-note").await;
+    fs::write(
+        library.path().join("automatic-backup-crash.json"),
+        format!(
+            r#"{{"atMs":{},"firstAtMs":{FIRST_RUN_MS}}}"#,
+            FIRST_RUN_MS + DAY_MS
+        ),
+    )
+    .unwrap();
+
+    let in_time = BackupStatus::read(library.path(), FIRST_RUN_MS + 3 * DAY_MS);
+    let late = BackupStatus::read(library.path(), FIRST_RUN_MS + 3 * DAY_MS + 1);
+
+    assert_eq!(
+        late.failure.map(|failure| (failure.kind, failure.at_ms)),
+        Some((FailureKind::Crashed, FIRST_RUN_MS + DAY_MS))
+    );
+    assert!(!in_time.late);
+    assert!(late.late);
+}
+
+#[tokio::test]
+async fn a_run_a_restore_overtook_records_nothing_and_prunes_nothing() {
+    let library = TestLibrary::with_a_folder("job-overtaken").await;
+    library.choose(AutomaticBackups {
+        keep: Keep::Three,
+        ..AutomaticBackups::default()
+    });
+    let mut written = backed_up_daily(&library, &NoHomeFolders, 3).await;
+    let before = library.record();
+    library.link_folder("Restored meanwhile").await;
+
+    let overtaken = back_up_if_due(
+        library.path(),
+        &NoHomeFolders,
+        &making_at(FIRST_RUN_MS + 3 * DAY_MS),
+        &Mutex::new(()),
+        &RestoredDuringTheRun(Cell::new(0)),
+    );
+
+    assert_eq!(overtaken, BackupRun::Overtaken);
+    let after = library.record();
+    assert_eq!(after.checked_at_ms, before.checked_at_ms);
+    assert_eq!(after.last_success, before.last_success);
+    let names = library.private_names();
+    assert_eq!(names.len(), 4);
+    written.sort_unstable();
+    assert!(written.iter().all(|file| names.contains(file)));
+}
+
+#[tokio::test]
+async fn the_ledger_holds_only_backups_runs_wrote() {
+    let library = TestLibrary::with_a_folder("job-ledger-only").await;
+    let private = library.path().join(PRIVATE_FOLDER);
+    fs::create_dir_all(&private).unwrap();
+    let restored_from = "omnileaf-2026-12-01-0900.omnileaf-backup";
+    let before_restoring = "omnileaf-before-restore-2026-12-01-0900.omnileaf-backup";
+    for name in [restored_from, before_restoring] {
+        fs::write(private.join(name), b"not written by a run").unwrap();
+    }
+
+    let written = backed_up_daily(&library, &NoHomeFolders, 2).await;
+
+    let ledger: Vec<String> = library
+        .record()
+        .written
+        .into_iter()
+        .map(|kept| kept.file)
+        .collect();
+    assert_eq!(ledger, written);
+}
+
+#[tokio::test]
+async fn a_failure_older_than_the_last_check_no_longer_shows() {
+    let library = TestLibrary::with_a_folder("job-old-failure").await;
+    run_at(&library, &NoHomeFolders, FIRST_RUN_MS);
+    fs::write(
+        library.path().join("automatic-backup-crash.json"),
+        format!(r#"{{"atMs":{0},"firstAtMs":{0}}}"#, FIRST_RUN_MS + HOUR_MS),
+    )
+    .unwrap();
+    let before_check = BackupStatus::read(library.path(), FIRST_RUN_MS + 2 * HOUR_MS);
+
+    let unchanged = run_at(&library, &NoHomeFolders, FIRST_RUN_MS + DAY_MS);
+    let after_check = BackupStatus::read(library.path(), FIRST_RUN_MS + DAY_MS + HOUR_MS);
+
+    assert_eq!(unchanged, BackupRun::Unchanged);
+    assert_eq!(
+        before_check.failure.map(|failure| failure.kind),
+        Some(FailureKind::Crashed)
+    );
+    assert_eq!(after_check.failure, None);
+}
+
+#[tokio::test]
+async fn a_successful_check_starts_the_app_s_crash_note_over() {
+    let library = TestLibrary::with_a_folder("job-note-reset").await;
+    let note = library.path().join("automatic-backup-crash.json");
+    fs::write(
+        &note,
+        format!(r#"{{"atMs":{0},"firstAtMs":{0}}}"#, FIRST_RUN_MS - DAY_MS),
+    )
+    .unwrap();
+
+    let written = run_at(&library, &NoHomeFolders, FIRST_RUN_MS);
+
+    assert_eq!(written, BackupRun::Written(BackupPlace::InsideApp));
+    assert!(!note.exists());
+}
+
+#[tokio::test]
+async fn the_restore_count_is_read_once_the_turn_is_held() {
+    let library = TestLibrary::with_a_folder("job-count-after-turn").await;
+
+    let run = back_up_if_due(
+        library.path(),
+        &NoHomeFolders,
+        &making_at(FIRST_RUN_MS),
+        &Mutex::new(()),
+        &RestoredBeforeTheTurn(Cell::new(0)),
+    );
+
+    assert_eq!(run, BackupRun::Written(BackupPlace::InsideApp));
+    assert_eq!(library.record().checked_at_ms, Some(FIRST_RUN_MS));
+}
+
+/// A turn another run holds at first and gives back once waited for.
+struct HeldUntilWaitedFor {
+    given: Cell<bool>,
+    waited: Cell<bool>,
+}
+
+impl SharedTurn for HeldUntilWaitedFor {
+    type Held = ();
+
+    fn try_take(&self) -> Option<()> {
+        self.given.get().then_some(())
+    }
+
+    fn take(&self) {
+        self.waited.set(true);
+        self.given.set(true);
+    }
+
+    fn restores_begun(&self) -> u64 {
+        0
+    }
+}
+
+fn now_at(library: &TestLibrary, homes: &dyn HomeFolders, now_ms: i64) -> BackupRun {
+    crate::back_up_now(
+        library.path(),
+        homes,
+        &making_at(now_ms),
+        &Mutex::new(()),
+        &FreeTurn,
+    )
+}
+
+fn keep_copy_at(
+    library: &TestLibrary,
+    homes: &dyn HomeFolders,
+    now_ms: i64,
+    bytes: &[u8],
+) -> Result<crate::KeptBackup, FailureKind> {
+    crate::keep_before_restore(
+        library.path(),
+        homes,
+        &making_at(now_ms),
+        &Mutex::new(()),
+        bytes,
+    )
+}
+
+async fn backup_of(library: &TestLibrary) -> Vec<u8> {
+    open(library.path())
+        .await
+        .export_backup(
+            omnileaf_engine::BackupMaking {
+                app_version: "0.1.0".to_owned(),
+                device: "Sample Phone".to_owned(),
+                made_at_ms: 1,
+                utc_offset_minutes: 0,
+                tells_counts: true,
+            },
+            Vec::new(),
+        )
+        .await
+        .unwrap()
+        .out
+}
+
+async fn categorise(library: &TestLibrary, name: &str) {
+    let opened = open(library.path()).await;
+    let listed = opened
+        .series(omnileaf_engine::LibraryListing::default(), None)
+        .await
+        .unwrap();
+    opened
+        .label_series(
+            vec![listed.series.first().unwrap().id],
+            omnileaf_engine::LabelChanges {
+                categories_created: vec![name.to_owned()],
+                ..omnileaf_engine::LabelChanges::default()
+            },
+        )
+        .await
+        .unwrap();
+}
+
+async fn category_names(library: &TestLibrary) -> Vec<String> {
+    open(library.path())
+        .await
+        .categories()
+        .await
+        .unwrap()
+        .into_iter()
+        .map(|category| category.name)
+        .collect()
+}
+
+#[tokio::test]
+async fn backing_up_now_writes_even_when_off_not_due_and_unchanged() {
+    let library = TestLibrary::with_a_folder("job-now").await;
+    library.choose(AutomaticBackups {
+        on: false,
+        ..AutomaticBackups::default()
+    });
+
+    let first = now_at(&library, &NoHomeFolders, FIRST_RUN_MS);
+    let again = now_at(&library, &NoHomeFolders, FIRST_RUN_MS + 60_000);
+
+    assert_eq!(first, BackupRun::Written(BackupPlace::InsideApp));
+    assert_eq!(again, BackupRun::Written(BackupPlace::InsideApp));
+    assert_eq!(
+        library.private_names(),
+        [
+            "omnileaf-2026-12-20-1402.omnileaf-backup",
+            "omnileaf-2026-12-20-1403.omnileaf-backup"
+        ]
+    );
+    let record = library.record();
+    assert_eq!(record.written.len(), 2);
+    assert_eq!(
+        record.last_success.map(|success| success.at_ms),
+        Some(FIRST_RUN_MS + 60_000)
+    );
+}
+
+#[tokio::test]
+async fn backing_up_now_prunes_past_the_number_kept_as_automatic_backups_do() {
+    let library = TestLibrary::with_a_folder("job-now-prunes").await;
+    library.choose(AutomaticBackups {
+        keep: Keep::Three,
+        ..AutomaticBackups::default()
+    });
+
+    for minute in 0..5 {
+        now_at(&library, &NoHomeFolders, FIRST_RUN_MS + minute * 60_000);
+    }
+
+    assert_eq!(library.private_names().len(), 3);
+    assert_eq!(
+        library.private_names().last().map(String::as_str),
+        Some("omnileaf-2026-12-20-1406.omnileaf-backup")
+    );
+}
+
+#[tokio::test]
+async fn backing_up_now_waits_for_a_turn_another_run_holds() {
+    let library = TestLibrary::with_a_folder("job-now-waits").await;
+    let turn = HeldUntilWaitedFor {
+        given: Cell::new(false),
+        waited: Cell::new(false),
+    };
+
+    let run = crate::back_up_now(
+        library.path(),
+        &NoHomeFolders,
+        &making_at(FIRST_RUN_MS),
+        &Mutex::new(()),
+        &turn,
+    );
+
+    assert!(turn.waited.get());
+    assert_eq!(run, BackupRun::Written(BackupPlace::InsideApp));
+}
+
+#[tokio::test]
+async fn backing_up_now_an_empty_library_writes_nothing() {
+    let library = TestLibrary::empty("job-now-empty").await;
+
+    let run = now_at(&library, &NoHomeFolders, FIRST_RUN_MS);
+
+    assert_eq!(run, BackupRun::NothingToBackUp);
+    assert_eq!(
+        crate::BackUpNow::from(run),
+        crate::BackUpNow::NothingToBackUp
+    );
+    assert!(library.private_names().is_empty());
+}
+
+#[tokio::test]
+async fn a_copy_before_restoring_goes_where_backups_go_and_is_never_pruned() {
+    let scratch = ScratchFolder::new("job-before-restore-home");
+    let homes = HomeBackups::in_scratch(&scratch);
+    let library = TestLibrary::with_a_folder("job-before-restore").await;
+    library.home_on_android().await;
+    library.choose(AutomaticBackups {
+        keep: Keep::Three,
+        ..AutomaticBackups::default()
+    });
+    let bytes = backup_of(&library).await;
+
+    let copy = keep_copy_at(&library, &homes, FIRST_RUN_MS, &bytes).unwrap();
+    for minute in 1..6 {
+        now_at(&library, &homes, FIRST_RUN_MS + minute * 60_000);
+    }
+
+    assert_eq!(copy.place, BackupPlace::HomeBackups);
+    assert_eq!(copy.folder.as_deref(), Some(HOME_TREE));
+    assert_eq!(
+        copy.file,
+        "omnileaf-before-restore-2026-12-20-1402.omnileaf-backup"
+    );
+    assert!(homes.names().contains(&copy.file));
+    assert!(reads_back(&homes.folder.join(&copy.file)));
+    assert_eq!(homes.names().len(), 4);
+    assert_eq!(library.record().before_restore, [copy]);
+}
+
+#[tokio::test]
+async fn a_copy_before_restoring_goes_inside_the_app_when_the_home_folder_is_gone() {
+    let library = TestLibrary::with_a_folder("job-before-restore-gone").await;
+    library.home_on_android().await;
+    let bytes = backup_of(&library).await;
+
+    let copy = keep_copy_at(&library, &NoHomeFolders, FIRST_RUN_MS, &bytes).unwrap();
+
+    assert_eq!(copy.place, BackupPlace::InsideApp);
+    assert_eq!(copy.folder, None);
+    assert_eq!(library.private_names(), std::slice::from_ref(&copy.file));
+    assert_eq!(
+        library.record().folder_problem.map(|problem| problem.kind),
+        Some(FolderProblemKind::Unreachable)
+    );
+}
+
+#[tokio::test]
+async fn a_copy_before_a_restore_that_failed_is_deleted_or_left_for_the_next_run() {
+    let scratch = ScratchFolder::new("job-drop-copy-home");
+    let homes = HomeBackups::in_scratch(&scratch);
+    let library = TestLibrary::with_a_folder("job-drop-copy").await;
+    library.home_on_android().await;
+    let bytes = backup_of(&library).await;
+    let deleted = keep_copy_at(&library, &homes, FIRST_RUN_MS, &bytes).unwrap();
+    let left = keep_copy_at(&library, &homes, FIRST_RUN_MS + 60_000, &bytes).unwrap();
+
+    crate::drop_before_restore(library.path(), &homes, &Mutex::new(()), &deleted);
+    homes.reachable.set(false);
+    crate::drop_before_restore(library.path(), &homes, &Mutex::new(()), &left);
+
+    assert!(!homes.names().contains(&deleted.file));
+    assert!(homes.names().contains(&left.file));
+    let record = library.record();
+    assert!(record.before_restore.is_empty());
+    assert_eq!(record.unfinished, std::slice::from_ref(&left));
+    homes.reachable.set(true);
+    library.link_folder("Another shelf").await;
+    now_at(&library, &homes, FIRST_RUN_MS + DAY_MS);
+    assert!(!homes.names().contains(&left.file));
+}
+
+#[tokio::test]
+async fn recent_lists_this_device_s_backups_where_they_go_now_newest_first() {
+    let scratch = ScratchFolder::new("job-recent-home");
+    let homes = HomeBackups::in_scratch(&scratch);
+    let library = TestLibrary::with_a_folder("job-recent").await;
+    library.home_on_android().await;
+    library.choose(AutomaticBackups {
+        keep: Keep::Three,
+        ..AutomaticBackups::default()
+    });
+    let bytes = backup_of(&library).await;
+    now_at(&library, &homes, FIRST_RUN_MS);
+    let copy = keep_copy_at(&library, &homes, FIRST_RUN_MS + 60_000, &bytes).unwrap();
+    now_at(&library, &homes, FIRST_RUN_MS + 120_000);
+    now_at(&library, &homes, FIRST_RUN_MS + 180_000);
+    fs::write(
+        homes
+            .folder
+            .join("omnileaf-2026-12-20-1500.omnileaf-backup"),
+        &bytes,
+    )
+    .unwrap();
+    library.choose(AutomaticBackups {
+        keep: Keep::Three,
+        ..AutomaticBackups::default()
+    });
+    let mut record = library.record();
+    record.written.first_mut().unwrap().device = None;
+    record.save(library.path()).unwrap();
+    fs::remove_file(
+        homes
+            .folder
+            .join("omnileaf-2026-12-20-1405.omnileaf-backup"),
+    )
+    .unwrap();
+
+    let listed = crate::recent(library.path(), &homes, "This Phone");
+
+    let shown: Vec<(&str, crate::RecentKind, &str)> = listed
+        .iter()
+        .map(|recent| (recent.id.file.as_str(), recent.kind, recent.device.as_str()))
+        .collect();
+    assert_eq!(
+        shown,
+        [
+            (
+                "omnileaf-2026-12-20-1404.omnileaf-backup",
+                crate::RecentKind::Automatic,
+                "Sample Phone"
+            ),
+            (
+                copy.file.as_str(),
+                crate::RecentKind::BeforeRestoring,
+                "Sample Phone"
+            ),
+            (
+                "omnileaf-2026-12-20-1402.omnileaf-backup",
+                crate::RecentKind::Automatic,
+                "This Phone"
+            ),
+        ]
+    );
+    assert!(
+        listed
+            .iter()
+            .all(|recent| recent.id.place == BackupPlace::HomeBackups)
+    );
+}
+
+#[tokio::test]
+async fn recent_lists_backups_inside_the_app_when_the_home_folder_is_gone() {
+    let scratch = ScratchFolder::new("job-recent-gone-home");
+    let homes = HomeBackups::in_scratch(&scratch);
+    let library = TestLibrary::with_a_folder("job-recent-gone").await;
+    library.home_on_android().await;
+    let bytes = backup_of(&library).await;
+    now_at(&library, &homes, FIRST_RUN_MS);
+    homes.reachable.set(false);
+    now_at(&library, &homes, FIRST_RUN_MS + 60_000);
+    let copy = keep_copy_at(&library, &homes, FIRST_RUN_MS + 120_000, &bytes).unwrap();
+
+    let listed = crate::recent(library.path(), &homes, "Sample Phone");
+
+    let files: Vec<&str> = listed
+        .iter()
+        .map(|recent| recent.id.file.as_str())
+        .collect();
+    assert_eq!(
+        files,
+        [
+            copy.file.as_str(),
+            "omnileaf-2026-12-20-1403.omnileaf-backup"
+        ]
+    );
+    assert!(
+        listed
+            .iter()
+            .all(|recent| recent.id.place == BackupPlace::InsideApp)
+    );
+}
+
+#[tokio::test]
+async fn only_a_backup_this_device_recorded_can_be_found_from_recent() {
+    let library = TestLibrary::with_a_folder("job-recorded").await;
+    now_at(&library, &NoHomeFolders, FIRST_RUN_MS);
+    fs::write(
+        library
+            .path()
+            .join(PRIVATE_FOLDER)
+            .join("saved.omnileaf-backup"),
+        b"saved",
+    )
+    .unwrap();
+    let named = |file: &str| crate::RecentId {
+        place: BackupPlace::InsideApp,
+        file: file.to_owned(),
+    };
+
+    let found = crate::recorded(
+        library.path(),
+        &named("omnileaf-2026-12-20-1402.omnileaf-backup"),
+    );
+
+    assert_eq!(found.map(|kept| kept.at_ms), Some(FIRST_RUN_MS));
+    assert_eq!(
+        crate::recorded(library.path(), &named("saved.omnileaf-backup")),
+        None
+    );
+    assert_eq!(
+        crate::recorded(library.path(), &named("../library.sqlite")),
+        None
+    );
+}
+
+#[tokio::test]
+async fn the_copy_kept_before_a_restore_undoes_it_from_recent_after_the_notice() {
+    let library = TestLibrary::with_a_folder("job-undo-from-recent").await;
+    let earlier = backup_of(&library).await;
+    categorise(&library, "Later").await;
+    let staged = library.path().join("staged.omnileaf-backup");
+    let opened = open(library.path()).await;
+
+    let restored = opened
+        .restore_backup_keeping(
+            LibraryBackup::parse(&earlier).unwrap(),
+            omnileaf_engine::BackupMaking {
+                app_version: "0.1.0".to_owned(),
+                device: "Sample Phone".to_owned(),
+                made_at_ms: 2,
+                utc_offset_minutes: 0,
+                tells_counts: true,
+            },
+            |copy| {
+                fs::write(&staged, copy).unwrap();
+                let reply = crate::answer(
+                    library.path(),
+                    &NoHomeFolders,
+                    &making_at(FIRST_RUN_MS),
+                    (&Mutex::new(()), &FreeTurn),
+                    crate::FolderRequest::KeepBeforeRestore {
+                        staged: staged.clone(),
+                    },
+                );
+                async move {
+                    match reply {
+                        crate::FolderReply::Kept { copy } => Ok(copy),
+                        other => Err(other),
+                    }
+                }
+            },
+        )
+        .await
+        .unwrap();
+    drop(opened);
+    assert!(category_names(&library).await.is_empty());
+
+    let listed = crate::recent(library.path(), &NoHomeFolders, "Sample Phone");
+    let row = listed
+        .iter()
+        .find(|recent| recent.kind == crate::RecentKind::BeforeRestoring)
+        .unwrap();
+    let copy = crate::recorded(library.path(), &row.id).unwrap();
+    assert_eq!(copy, restored.kept);
+    let file = library.path().join(PRIVATE_FOLDER).join(&copy.file);
+    open(library.path())
+        .await
+        .restore_backup(LibraryBackup::read(File::open(file).unwrap()).unwrap())
+        .await
+        .unwrap();
+
+    assert_eq!(category_names(&library).await, ["Later"]);
+}
+
+#[test]
+fn the_folders_a_restore_named_are_asked_for_until_put_off_and_again_after_the_next() {
+    let data = ScratchFolder::new("job-restored-folders");
+    let folder = |name: &str| crate::FolderToLink {
+        name: name.to_owned(),
+        place: "Internal storage".to_owned(),
+    };
+
+    crate::RestoredFolders::restored(data.path(), vec![folder("Comics")]).unwrap();
+    let asked = crate::RestoredFolders::read(data.path());
+    crate::RestoredFolders::put_off(data.path()).unwrap();
+    let put_off = crate::RestoredFolders::read(data.path());
+    crate::RestoredFolders::restored(data.path(), vec![folder("Manga")]).unwrap();
+    let again = crate::RestoredFolders::read(data.path());
+
+    assert_eq!(
+        (asked.folders, asked.put_off),
+        (vec![folder("Comics")], false)
+    );
+    assert_eq!(
+        (put_off.folders, put_off.put_off),
+        (vec![folder("Comics")], true)
+    );
+    assert_eq!(
+        (again.folders, again.put_off),
+        (vec![folder("Manga")], false)
+    );
+}
+
+#[test]
+fn a_folder_request_and_its_reply_cross_as_tagged_json() {
+    let request = serde_json::to_value(crate::FolderRequest::KeepBeforeRestore {
+        staged: PathBuf::from("/cache/staged"),
+    })
+    .unwrap();
+    let reply: crate::FolderReply = serde_json::from_value(serde_json::json!({
+        "kind": "backedUp",
+        "outcome": { "kind": "written", "place": "homeBackups" },
+    }))
+    .unwrap();
+
+    assert_eq!(
+        request,
+        serde_json::json!({ "kind": "keepBeforeRestore", "staged": "/cache/staged" })
+    );
+    assert_eq!(
+        reply,
+        crate::FolderReply::BackedUp {
+            outcome: crate::BackUpNow::Written {
+                place: BackupPlace::HomeBackups
+            }
+        }
+    );
+}
+
+#[test]
+fn a_status_without_counts_keeps_when_history_was_left_out_but_not_how_much() {
+    let record = BackupRecord {
+        history_left_out: Some(crate::HistoryLeftOut {
+            sessions: 12,
+            kept_from_ms: Some(FIRST_RUN_MS),
+        }),
+        ..BackupRecord::default()
+    };
+    let status = BackupStatus::of(AutomaticBackups::default(), &record, FIRST_RUN_MS);
+
+    let told = status.history_left_out;
+    let withheld = status.without_counts().history_left_out;
+
+    assert_eq!(told.and_then(|left_out| left_out.sessions), Some(12));
+    assert_eq!(withheld.and_then(|left_out| left_out.sessions), None);
+    assert_eq!(
+        withheld.and_then(|left_out| left_out.kept_from_ms),
+        Some(FIRST_RUN_MS)
+    );
+}
+
+#[tokio::test]
+async fn a_copy_before_restoring_that_cannot_be_recorded_is_deleted_and_refused() {
+    let library = TestLibrary::with_a_folder("job-before-restore-unrecorded").await;
+    let bytes = backup_of(&library).await;
+    fs::create_dir_all(library.path().join("automatic-backup-record.json.partial")).unwrap();
+
+    let kept = keep_copy_at(&library, &NoHomeFolders, FIRST_RUN_MS, &bytes);
+
+    assert_eq!(kept, Err(FailureKind::Unwritable));
+    assert!(library.private_names().is_empty());
+}

@@ -170,14 +170,19 @@ impl<'t> BookFiler<'t> {
         })
     }
 
-    pub(crate) fn file(&mut self, book: &NewBook, file: &BookFile) -> Result<(), Error> {
+    pub(crate) fn file(
+        &mut self,
+        id: BookId,
+        book: &NewBook,
+        file: &BookFile,
+    ) -> Result<(), Error> {
         let file = match self.filing {
             Filing::FollowingItsOnlyFile | Filing::IgnoringUnverifiedFilesInRoot => Some(file),
             Filing::WhereFoundNow => None,
         };
-        let is_added = run(&mut self.add, book_columns(book), file)? > 0;
+        let is_added = run(&mut self.add, book_columns(id, book), file)? > 0;
         let book_key = [
-            Value::from(book.id().as_bytes().to_vec()),
+            Value::from(id.as_bytes().to_vec()),
             Value::from(book.series.as_bytes().to_vec()),
         ];
         let is_moved = run(&mut self.move_to_series, book_key, file)? > 0;
@@ -191,7 +196,7 @@ impl<'t> BookFiler<'t> {
         }
         if let Some(name_language) = &book.name_language {
             self.fill_name_language
-                .execute((book.id().as_bytes(), name_language))?;
+                .execute((id.as_bytes(), name_language))?;
         }
         Ok(())
     }
@@ -246,7 +251,7 @@ pub(crate) fn series_of_book(
 }
 
 fn insert(statement: &mut Statement<'_>, book: &NewBook) -> Result<usize, Error> {
-    Ok(statement.execute(params_from_iter(book_columns(book)))?)
+    Ok(statement.execute(params_from_iter(book_columns(book.id(), book)))?)
 }
 
 fn run(
@@ -264,12 +269,12 @@ fn run(
     Ok(statement.raw_execute()?)
 }
 
-fn book_columns(book: &NewBook) -> [Value; 15] {
+fn book_columns(id: BookId, book: &NewBook) -> [Value; 15] {
     let numbering = book.numbering.as_ref();
     let number = numbering.and_then(Numbering::number);
     let volume = numbering.and_then(Numbering::volume);
     [
-        Value::from(book.id().as_bytes().to_vec()),
+        Value::from(id.as_bytes().to_vec()),
         Value::from(book.series.as_bytes().to_vec()),
         Value::from(book.title.clone()),
         Value::from(reading_order_key(numbering, &book.title)),
@@ -330,7 +335,7 @@ mod tests {
         };
 
         let outcome = BookFiler::new(&transaction, Filing::FollowingItsOnlyFile)
-            .and_then(|mut filer| filer.file(&book, &file));
+            .and_then(|mut filer| filer.file(book.id(), &book, &file));
 
         assert!(matches!(outcome, Err(Error::UnknownSeries { id }) if id == book.series));
     }

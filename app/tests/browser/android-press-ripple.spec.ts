@@ -1,8 +1,10 @@
 import type { CDPSession, Locator, Page } from "@playwright/test";
 
-import type { StorageUse } from "../../src/lib/ipc/bindings.ts";
+import type { Platform, StorageUse } from "../../src/lib/ipc/bindings.ts";
+import { defaultLibraryView } from "../../src/lib/library/library-view.ts";
 import type { FakeBackend, FakeChannel } from "./fake-backend.ts";
 import { boxOf, DEFAULT_BACKEND, expect, test } from "./fixtures.ts";
+import { sampleLibraryOn } from "./screens.ts";
 import { FakeShelf, SERIES_ID } from "./series-shelf.ts";
 
 const NOT_STARTED = { state: "notStarted" } as const;
@@ -340,3 +342,302 @@ test.describe("pressing on an Android phone", { tag: "@native" }, () => {
     });
   });
 });
+
+const DESKTOP = { width: 1280, height: 800 };
+const SCROLL_PX = 40;
+
+function gridOn(platform: Platform): FakeBackend {
+  const sample = sampleLibraryOn(platform);
+  return {
+    ...sample,
+    libraryView: () => ({ ...defaultLibraryView(platform), display: "grid" }),
+  };
+}
+
+function firstCover(page: Page): Locator {
+  return page
+    .getByRole("list", { name: "Series" })
+    .getByRole("listitem")
+    .first()
+    .getByRole("link")
+    .first();
+}
+
+async function openTheGrid(page: Page): Promise<Locator> {
+  await page.goto("/");
+  const cover = firstCover(page);
+  await expect(cover).toBeVisible();
+  return cover;
+}
+
+function pressedLayerOf(cover: Locator): Promise<{ x: number; y: number }> {
+  return cover.evaluate((element) => {
+    const layer = getComputedStyle(element, "::after");
+    return {
+      x: Number.parseFloat(layer.left),
+      y: Number.parseFloat(layer.top),
+    };
+  });
+}
+
+function historyTab(page: Page): Locator {
+  return page
+    .getByRole("navigation", { name: "Main" })
+    .getByRole("link", { name: "History" });
+}
+
+async function pixelsOf(page: Page, element: Locator): Promise<number[]> {
+  const png = await page.screenshot({ clip: await boxOf(element) });
+  return page.evaluate(async (base64) => {
+    const image = new Image();
+    image.src = `data:image/png;base64,${base64}`;
+    await image.decode();
+    const canvas = document.createElement("canvas");
+    canvas.width = image.width;
+    canvas.height = image.height;
+    const context = canvas.getContext("2d", { willReadFrequently: true });
+    if (context === null) {
+      throw new Error("no 2d canvas");
+    }
+    context.drawImage(image, 0, 0);
+    return [...context.getImageData(0, 0, image.width, image.height).data];
+  }, png.toString("base64"));
+}
+
+/** The places of the pixels drawn exactly in the icon's colour, so a layer over the icon shows as a change. */
+function inkIn(pixels: readonly number[], colour: readonly number[]): number[] {
+  const ink: number[] = [];
+  for (let at = 0; at < pixels.length; at += 4) {
+    if (colour.every((channel, offset) => pixels[at + offset] === channel)) {
+      ink.push(at);
+    }
+  }
+  return ink;
+}
+
+async function settleTheBar(page: Page): Promise<void> {
+  await page.getByRole("navigation", { name: "Main" }).evaluate((bar) => {
+    for (const animation of bar.getAnimations({ subtree: true })) {
+      if (animation.effect?.getComputedTiming().iterations !== Infinity) {
+        animation.finish();
+      }
+    }
+  });
+}
+
+async function pillOffset(tab: Locator): Promise<{ x: number; y: number }> {
+  const pill = await boxOf(tab.locator("[data-ripple-part]"));
+  const box = await boxOf(tab);
+  return { x: pill.x - box.x, y: pill.y - box.y };
+}
+
+test.describe(
+  "pressing a cover or a tab on an Android phone",
+  { tag: "@native" },
+  () => {
+    test.use({ backend: gridOn("android") });
+
+    test.beforeEach(({ platform }) => {
+      test.skip(platform !== "android", "Android's ripple");
+    });
+
+    test("spreads a grid cover's ripple from the finger on the layer over its picture", async ({
+      page,
+    }) => {
+      const cover = await openTheGrid(page);
+      const layer = await pressedLayerOf(cover);
+      const session = await page.context().newCDPSession(page);
+
+      await touch(page, session, "touchStart", cover);
+
+      expect(await ripplesOn(cover)).toEqual([
+        `ripple-spread ${String(SPREAD_MS)}ms on ::after`,
+      ]);
+      await expect(cover).toHaveCSS(
+        "--ripple-x",
+        `${String(FINGER.x - layer.x)}px`,
+      );
+      await expect(cover).toHaveCSS(
+        "--ripple-y",
+        `${String(FINGER.y - layer.y)}px`,
+      );
+      await cancelTouch(session);
+    });
+
+    test("lets a grid cover's ripple go once the press becomes a scroll", async ({
+      page,
+    }) => {
+      const cover = await openTheGrid(page);
+      const session = await page.context().newCDPSession(page);
+      await touch(page, session, "touchStart", cover);
+
+      await touch(page, session, "touchMove", cover, {
+        x: FINGER.x,
+        y: FINGER.y - SCROLL_PX,
+      });
+
+      expect(await ripplesOn(cover)).toEqual([
+        `ripple-fade ${String(FADE_MS)}ms on ::after`,
+      ]);
+      await touch(page, session, "touchEnd", cover);
+    });
+
+    test("spreads a tab's ripple from the finger inside its pill", async ({
+      page,
+    }) => {
+      await page.goto("/");
+      const tab = historyTab(page);
+      await expect(tab).toBeVisible();
+      const pill = await pillOffset(tab);
+      const session = await page.context().newCDPSession(page);
+
+      await touch(page, session, "touchStart", tab, {
+        x: pill.x + 10,
+        y: pill.y + 6,
+      });
+
+      expect(await ripplesOn(tab)).toEqual([
+        `ripple-spread ${String(SPREAD_MS)}ms`,
+      ]);
+      const part = tab.locator("[data-ripple-part]");
+      await expect(part).toHaveCSS("--ripple-x", "10px");
+      await expect(part).toHaveCSS("--ripple-y", "6px");
+      await expect
+        .poll(() =>
+          part.evaluate(
+            (element) => getComputedStyle(element, "::after").backgroundImage,
+          ),
+        )
+        .toContain("radial-gradient");
+      await cancelTouch(session);
+    });
+
+    test("draws the current tab's ripple over its pill, where the finger is", async ({
+      page,
+    }) => {
+      await page.goto("/");
+      const tab = page
+        .getByRole("navigation", { name: "Main" })
+        .getByRole("link", { name: "Library" });
+      await expect(tab).toHaveAttribute("aria-current", "page");
+      await settleTheBar(page);
+      const pill = await pillOffset(tab);
+      const box = await boxOf(tab);
+      const finger = { x: pill.x + 10, y: pill.y + 6 };
+      const spot = {
+        x: box.x + finger.x - 2,
+        y: box.y + finger.y - 2,
+        width: 4,
+        height: 4,
+      };
+      const atRest = await page.screenshot({ clip: spot });
+      const session = await page.context().newCDPSession(page);
+
+      await touch(page, session, "touchStart", tab, finger);
+      await finishRipples(tab);
+      await expect(tab).toHaveAttribute("data-ripple", "held");
+
+      expect(await page.screenshot({ clip: spot })).not.toEqual(atRest);
+      await cancelTouch(session);
+    });
+
+    test("keeps the current tab's icon in its own colour over the ripple", async ({
+      page,
+    }) => {
+      await page.goto("/");
+      const tab = page
+        .getByRole("navigation", { name: "Main" })
+        .getByRole("link", { name: "Library" });
+      await expect(tab).toHaveAttribute("aria-current", "page");
+      await settleTheBar(page);
+      const icon = tab.locator('[data-slot="navigation-icon"]');
+      const colour = await icon.evaluate((element) =>
+        (getComputedStyle(element).color.match(/\d+/g) ?? [])
+          .slice(0, 3)
+          .map(Number),
+      );
+      const pill = await pillOffset(tab);
+      const atRest = await pixelsOf(page, icon);
+      const inkAtRest = inkIn(atRest, colour);
+      const session = await page.context().newCDPSession(page);
+
+      await touch(page, session, "touchStart", tab, {
+        x: pill.x + 4,
+        y: pill.y + 4,
+      });
+      await finishRipples(tab);
+      await expect(tab).toHaveAttribute("data-ripple", "held");
+      const pressed = await pixelsOf(page, icon);
+
+      expect(inkAtRest.length).toBeGreaterThan(0);
+      expect(inkIn(pressed, colour)).toEqual(inkAtRest);
+      expect(pressed).not.toEqual(atRest);
+      await cancelTouch(session);
+    });
+
+    test("lets a tab's ripple go once the press becomes a swipe", async ({
+      page,
+    }) => {
+      await page.goto("/");
+      const tab = historyTab(page);
+      await expect(tab).toBeVisible();
+      const pill = await pillOffset(tab);
+      const session = await page.context().newCDPSession(page);
+      await touch(page, session, "touchStart", tab, {
+        x: pill.x + 10,
+        y: pill.y + 6,
+      });
+
+      await touch(page, session, "touchMove", tab, {
+        x: pill.x + 10 + SWIPE_PX,
+        y: pill.y + 6,
+      });
+
+      expect(await ripplesOn(tab)).toEqual([
+        `ripple-fade ${String(FADE_MS)}ms`,
+      ]);
+      await touch(page, session, "touchEnd", tab);
+    });
+  },
+);
+
+for (const { where, platform, screen } of [
+  { where: "an Android tablet", platform: "android", screen: TABLET },
+  { where: "an iPhone", platform: "ios", screen: undefined },
+  { where: "a desktop", platform: "linux", screen: DESKTOP },
+] as const) {
+  test.describe(
+    `pressing a cover or a tab on ${where}`,
+    { tag: "@native" },
+    () => {
+      test.use({ backend: gridOn(platform), platform });
+
+      test.beforeEach(({ browserName }) => {
+        test.skip(browserName !== "chromium", "touches through DevTools");
+      });
+
+      test("shows no ripple", async ({ page }) => {
+        if (screen !== undefined) {
+          await page.setViewportSize(screen);
+        }
+        const cover = await openTheGrid(page);
+        const session = await page.context().newCDPSession(page);
+
+        await touch(page, session, "touchStart", cover);
+
+        expect(await ripplesOn(cover)).toEqual([]);
+        await expect(cover).not.toHaveAttribute("data-ripple");
+        await cancelTouch(session);
+        const tab = page
+          .getByRole("navigation", { name: "Main" })
+          .getByRole("link")
+          .last();
+        await touch(page, session, "touchStart", tab);
+
+        expect(await ripplesOn(tab)).toEqual([]);
+        await expect(tab).not.toHaveAttribute("data-ripple");
+        await cancelTouch(session);
+      });
+    },
+  );
+}

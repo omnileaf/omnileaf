@@ -231,6 +231,13 @@
     @slot;
   }
 }
+@custom-variant motion-gentle {
+  @media (prefers-reduced-motion: reduce) {
+    &:where(:root:not([data-system-motion]) *) {
+      @slot;
+    }
+  }
+}
 @custom-variant select-focused (&:has(select:focus-visible));
 @custom-variant with-card-action (&:has(> [data-slot="card-action"]));
 @custom-variant while-picking (&:where(main[data-holds-picking] *));
@@ -971,6 +978,7 @@
   --z-index-tab-bar: 1;
   --z-index-top-tab-bar: 2;
   --z-index-touch-target: 1;
+  --z-index-over-ripple: 1;
   --z-index-veil: 1;
   --z-index-drag-box: 5;
   --z-index-dialog: 20;
@@ -1009,6 +1017,8 @@
 
   --animate-pill-grow: pill-grow var(--transition-duration-grow)
     var(--ease-emphasized);
+  --animate-pill-spring: pill-grow var(--transition-duration-fast-spatial)
+    var(--ease-fast-spatial);
   --animate-nav-pop: nav-pop var(--transition-duration-move) var(--ease-glass);
   --animate-book-open: book-open var(--transition-duration-move) var(--ease-out);
   --animate-needle-swing: needle-swing var(--transition-duration-move)
@@ -1907,6 +1917,88 @@
   }
 }
 
+@utility ripple-after {
+  @variant android {
+    @variant max-medium {
+      @variant motion-safe {
+        &[data-ripple]::after {
+          --ripple-layer: radial-gradient(
+            circle var(--ripple-radius) at var(--ripple-x) var(--ripple-y),
+            color-mix(
+                in srgb,
+                currentColor
+                  calc(var(--pressed-strength) * var(--ripple-strength)),
+                transparent
+              )
+              100%,
+            transparent 100%
+          );
+          background-image:
+            var(--ripple-layer), var(--tint-layer, none) !important;
+        }
+        &[data-ripple="spreading"]::after {
+          animation: ripple-spread var(--transition-duration-spatial)
+            var(--ease-effects) both;
+        }
+        &[data-ripple="held"]::after {
+          --ripple-radius: var(--ripple-end);
+        }
+        &[data-ripple="fading"]::after {
+          --ripple-radius: var(--ripple-end);
+          animation: ripple-fade var(--transition-duration-fast-effects)
+            var(--ease-effects) both;
+        }
+      }
+    }
+  }
+}
+
+@utility ripple-part {
+  @variant android {
+    @variant max-medium {
+      @variant motion-safe {
+        &[data-ripple] [data-ripple-part] {
+          --ripple-radius: inherit;
+          --ripple-strength: inherit;
+        }
+        &[data-ripple] [data-ripple-part]::after {
+          content: "";
+          position: absolute;
+          inset: 0;
+          border-radius: inherit;
+          pointer-events: none;
+          --ripple-radius: inherit;
+          --ripple-strength: inherit;
+          --ripple-layer: radial-gradient(
+            circle var(--ripple-radius) at var(--ripple-x) var(--ripple-y),
+            color-mix(
+                in srgb,
+                currentColor
+                  calc(var(--pressed-strength) * var(--ripple-strength)),
+                transparent
+              )
+              100%,
+            transparent 100%
+          );
+          background-image: var(--ripple-layer);
+        }
+        &[data-ripple="spreading"] {
+          animation: ripple-spread var(--transition-duration-spatial)
+            var(--ease-effects) both;
+        }
+        &[data-ripple="held"] {
+          --ripple-radius: var(--ripple-end);
+        }
+        &[data-ripple="fading"] {
+          --ripple-radius: var(--ripple-end);
+          animation: ripple-fade var(--transition-duration-fast-effects)
+            var(--ease-effects) both;
+        }
+      }
+    }
+  }
+}
+
 @utility inline-tab {
   inline-size: calc(100% / var(--tab-count));
 }
@@ -2667,7 +2759,8 @@
         }
 
         &[data-state="closed"] {
-          transition-timing-function: var(--ease-flyout);
+          transition-duration: var(--transition-duration-surface-close);
+          transition-timing-function: var(--ease-emphasized-accelerate);
         }
       }
     }
@@ -2925,6 +3018,15 @@
     --transition-duration-indicator-cycle: var(
       --transition-duration-indicator-cycle-slow
     );
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    :root:not([data-system-motion]) {
+      --transition-duration-spin: var(--transition-duration-spin-slow);
+      --transition-duration-indicator-cycle: var(
+        --transition-duration-indicator-cycle-slow
+      );
+    }
   }
 
   a,

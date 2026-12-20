@@ -72,7 +72,7 @@
   {:else if isNative}
     {#if unfilledShare < 100}
       <div
-        class="shrink-0 rounded-full bg-native-progress-fill motion-loading:transition-all motion-loading:duration-slide motion-loading:ease-emphasized"
+        class="shrink-0 rounded-full bg-native-progress-fill motion-loading:transition-all motion-loading:duration-slide motion-loading:ease-emphasized android:max-medium:motion-loading:duration-fast-effects android:max-medium:motion-loading:ease-effects"
         style:flex-basis="{100 - unfilledShare}%"
       ></div>
     {/if}

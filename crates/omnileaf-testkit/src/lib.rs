@@ -2,6 +2,7 @@ mod archive;
 #[cfg(feature = "log-capture")]
 mod captured_log;
 mod cb7;
+mod colliding;
 mod encoded_page;
 mod error;
 mod generated_library;
@@ -21,6 +22,7 @@ pub use archive::{ArchiveEntry, Compression, cbz, cut_inside_entry};
 #[cfg(feature = "log-capture")]
 pub use captured_log::{CapturedLog, Capturing};
 pub use cb7::{Packing, cb7};
+pub use colliding::{colliding_books, colliding_covers};
 pub use encoded_page::{
     ENCODED_PAGE_HEIGHT, ENCODED_PAGE_INK, ENCODED_PAGE_PAPER, ENCODED_PAGE_WIDTH,
     INK_OVER_CLEAR_JXL, INK_OVER_PAPER_AVIF, INK_OVER_PAPER_JXL,

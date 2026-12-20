@@ -12,6 +12,8 @@ internal enum class LogLevel {
 internal enum class LogEvent(
     val id: String,
 ) {
+    BACKUP_FAILED("backup_failed"),
+    BACKUP_JOB_NOT_SCHEDULED("backup_job_not_scheduled"),
     SCREEN_LOCK_PROMPT_FAILED("screen_lock_prompt_failed"),
     UPDATE_CHECK_FAILED("update_check_failed"),
     UPDATE_CHECK_NOT_SCHEDULED("update_check_not_scheduled"),

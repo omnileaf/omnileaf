@@ -1,5 +1,6 @@
 mod key;
 mod local;
+pub mod portable_backup;
 pub(crate) mod projector;
 mod read_inheritance;
 mod reading_state;
@@ -46,13 +47,15 @@ pub enum Changed {
         recounted: bool,
     },
     TitleOrder,
+    /// Every projection was rebuilt from registers a restore replaced, so a listener treats everything as changed.
+    Replaced,
 }
 
 impl Changed {
     fn is_empty(&self) -> bool {
         match self {
             Self::Registers { keys, .. } => keys.is_empty(),
-            Self::TitleOrder => false,
+            Self::TitleOrder | Self::Replaced => false,
         }
     }
 }
