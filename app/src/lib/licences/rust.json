@@ -2031,7 +2031,7 @@
     },
     {
       "name": "mio",
-      "version": "1.2.3",
+      "version": "1.2.6",
       "licence": "MIT",
       "texts": [
         77
@@ -2754,7 +2754,7 @@
     },
     {
       "name": "rustls",
-      "version": "0.23.48",
+      "version": "0.23.49",
       "licence": "Apache-2.0 OR ISC OR MIT",
       "texts": [
         29
@@ -3459,7 +3459,7 @@
     },
     {
       "name": "tokio",
-      "version": "1.54.1",
+      "version": "1.55.0",
       "licence": "MIT",
       "texts": [
         123
@@ -3587,7 +3587,7 @@
     },
     {
       "name": "tracing",
-      "version": "0.1.44",
+      "version": "0.1.45",
       "licence": "MIT",
       "texts": [
         96
@@ -3595,7 +3595,7 @@
     },
     {
       "name": "tracing-attributes",
-      "version": "0.1.31",
+      "version": "0.1.32",
       "licence": "MIT",
       "texts": [
         96
@@ -3620,7 +3620,7 @@
     },
     {
       "name": "tracing-subscriber",
-      "version": "0.3.23",
+      "version": "0.3.24",
       "licence": "MIT",
       "texts": [
         96
@@ -3628,7 +3628,7 @@
     },
     {
       "name": "trash",
-      "version": "5.4.0",
+      "version": "5.4.2",
       "licence": "MIT",
       "texts": [
         104
