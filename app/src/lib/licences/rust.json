@@ -1950,7 +1950,7 @@
     },
     {
       "name": "libsqlite3-sys",
-      "version": "0.40.0",
+      "version": "0.41.0",
       "licence": "MIT",
       "texts": [
         82
@@ -2055,7 +2055,7 @@
     },
     {
       "name": "mio",
-      "version": "1.2.3",
+      "version": "1.2.6",
       "licence": "MIT",
       "texts": [
         81
@@ -2753,7 +2753,7 @@
     },
     {
       "name": "rusqlite",
-      "version": "0.43.0",
+      "version": "0.44.0",
       "licence": "MIT",
       "texts": [
         82
@@ -2778,7 +2778,7 @@
     },
     {
       "name": "rustls",
-      "version": "0.23.48",
+      "version": "0.23.49",
       "licence": "Apache-2.0 OR ISC OR MIT",
       "texts": [
         29
@@ -3019,7 +3019,7 @@
     },
     {
       "name": "sevenz-rust2",
-      "version": "0.27.0",
+      "version": "0.28.0",
       "licence": "Apache-2.0",
       "texts": [
         11
@@ -3483,7 +3483,7 @@
     },
     {
       "name": "tokio",
-      "version": "1.54.1",
+      "version": "1.55.0",
       "licence": "MIT",
       "texts": [
         127
@@ -3611,7 +3611,7 @@
     },
     {
       "name": "tracing",
-      "version": "0.1.44",
+      "version": "0.1.45",
       "licence": "MIT",
       "texts": [
         100
@@ -3619,7 +3619,7 @@
     },
     {
       "name": "tracing-attributes",
-      "version": "0.1.31",
+      "version": "0.1.32",
       "licence": "MIT",
       "texts": [
         100
@@ -3644,7 +3644,7 @@
     },
     {
       "name": "tracing-subscriber",
-      "version": "0.3.23",
+      "version": "0.3.24",
       "licence": "MIT",
       "texts": [
         100
@@ -3652,7 +3652,7 @@
     },
     {
       "name": "trash",
-      "version": "5.4.0",
+      "version": "5.4.2",
       "licence": "MIT",
       "texts": [
         108
@@ -4056,14 +4056,6 @@
     {
       "name": "windows-sys",
       "version": "0.45.0",
-      "licence": "MIT OR Apache-2.0",
-      "texts": [
-        7
-      ]
-    },
-    {
-      "name": "windows-sys",
-      "version": "0.52.0",
       "licence": "MIT OR Apache-2.0",
       "texts": [
         7

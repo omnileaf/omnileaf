@@ -956,7 +956,7 @@ mod tests {
         assert_eq!(
             plan,
             counting_up_to_a_few(
-                "SEARCH series USING INDEX series_manga_by_stage (reading_stage=?)"
+                "SEARCH series USING COVERING INDEX series_manga_by_stage (reading_stage=?)"
             )
         );
     }
@@ -970,7 +970,7 @@ mod tests {
         assert_eq!(
             plan,
             counting_up_to_a_few(
-                "SEARCH series USING INDEX series_bookmarked_by_stage (reading_stage=?)"
+                "SEARCH series USING COVERING INDEX series_bookmarked_by_stage (reading_stage=?)"
             )
         );
     }
@@ -984,7 +984,7 @@ mod tests {
         assert_eq!(
             plan,
             counting_up_to_a_few(
-                "SEARCH series USING INDEX series_rated_adult_by_stage (reading_stage=?)"
+                "SEARCH series USING COVERING INDEX series_rated_adult_by_stage (reading_stage=?)"
             )
         );
     }
@@ -1000,7 +1000,7 @@ mod tests {
             [
                 "SCAN CONSTANT ROW",
                 "SCALAR SUBQUERY 1",
-                "SEARCH series USING INDEX series_by_stage_and_last_read (reading_stage=? AND last_read_at_ms>? AND last_read_at_ms<?)",
+                "SEARCH series USING COVERING INDEX series_by_stage_and_last_read (reading_stage=? AND last_read_at_ms>? AND last_read_at_ms<?)",
             ]
         );
     }
@@ -1016,7 +1016,7 @@ mod tests {
             [
                 "SCAN CONSTANT ROW",
                 "SCALAR SUBQUERY 1",
-                "SEARCH series USING INDEX series_with_duplicates_by_stage (reading_stage=?)",
+                "SEARCH series USING COVERING INDEX series_with_duplicates_by_stage (reading_stage=?)",
             ]
         );
     }
@@ -1032,7 +1032,7 @@ mod tests {
             [
                 "SCAN CONSTANT ROW",
                 "SCALAR SUBQUERY 1",
-                "SEARCH series USING INDEX series_by_stage_and_time_left (reading_stage=? AND time_left_key>? AND time_left_key<?)",
+                "SEARCH series USING COVERING INDEX series_by_stage_and_time_left (reading_stage=? AND time_left_key>? AND time_left_key<?)",
             ]
         );
     }
@@ -1046,7 +1046,7 @@ mod tests {
         assert_eq!(
             plan,
             counting_up_to_a_few(
-                "SEARCH series USING INDEX series_by_stage_and_time_left (reading_stage=? AND time_left_key>? AND time_left_key<?)"
+                "SEARCH series USING COVERING INDEX series_by_stage_and_time_left (reading_stage=? AND time_left_key>? AND time_left_key<?)"
             )
         );
     }
@@ -1060,7 +1060,7 @@ mod tests {
         assert_eq!(
             plan,
             counting_up_to_a_few(
-                "SEARCH series USING INDEX series_by_stage_and_last_read (reading_stage=? AND last_read_at_ms>? AND last_read_at_ms<?)"
+                "SEARCH series USING COVERING INDEX series_by_stage_and_last_read (reading_stage=? AND last_read_at_ms>? AND last_read_at_ms<?)"
             )
         );
     }
@@ -1074,7 +1074,7 @@ mod tests {
         assert_eq!(
             plan,
             counting_up_to_a_few(
-                "SEARCH series USING INDEX series_with_duplicates_by_stage (reading_stage=?)"
+                "SEARCH series USING COVERING INDEX series_with_duplicates_by_stage (reading_stage=?)"
             )
         );
     }

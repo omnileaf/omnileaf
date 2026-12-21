@@ -696,22 +696,25 @@ mod tests {
     #[test]
     fn gathers_the_few_quick_reads_through_the_pages_left_index_then_sorts_only_their_keys() {
         let scratch = ScratchLibrary::new("few-quick-reads-plan");
-        let queries: Vec<&str> = every_page_query_of(&BY_TITLE.few_quick)
-            .into_iter()
-            .chain(few_gathered_in_every_order(|gatherings| {
-                &gatherings.few_quick
-            }))
-            .collect();
-
-        let plans: Vec<Vec<String>> = queries
-            .iter()
-            .map(|query| scratch.query_plan(query))
-            .collect();
-
-        let gathered = sorting_only_the_page(
+        let indexed = sorting_only_the_page(
             "SEARCH series USING INDEX series_by_stage_and_time_left (reading_stage=? AND time_left_key>? AND time_left_key<?)",
         );
-        assert_eq!(plans, vec![gathered; queries.len()]);
+        let covering = sorting_only_the_page(
+            "SEARCH series USING COVERING INDEX series_by_stage_and_time_left (reading_stage=? AND time_left_key>? AND time_left_key<?)",
+        );
+
+        for (queries, expected) in [
+            (every_page_query_of(&BY_TITLE.few_quick), &indexed),
+            (every_page_query_of(&BY_DATE_ADDED.few_quick), &indexed),
+            (every_page_query_of(&BY_LAST_READ.few_quick), &covering),
+            (every_page_query_of(&BY_LAST_UPDATED.few_quick), &indexed),
+            (every_page_query_of(&BY_UNREAD_COUNT.few_quick), &indexed),
+            (every_page_query_of(&BY_TIME_LEFT.few_quick), &covering),
+        ] {
+            for query in queries {
+                assert_eq!(&scratch.query_plan(query), expected, "{query}");
+            }
+        }
     }
 
     #[test]
