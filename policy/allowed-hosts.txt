@@ -6,6 +6,7 @@ editorconfig.org
 fsf.org
 github.com
 omnileaf.app
+registry.npmjs.org
 rustup.rs
 schemas.android.com
 services.gradle.org
