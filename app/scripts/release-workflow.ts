@@ -1,10 +1,12 @@
 export interface WorkflowStep {
   readonly text: string;
-  readonly isGated: boolean;
+  readonly id: string | undefined;
+  readonly condition: string | undefined;
   readonly readsSecrets: boolean;
 }
 
-const GATE = /^\s*if:\s.*configured == 'true'/mu;
+const STEP_ID = /^(?: {8})?id: (\S+)$/mu;
+const STEP_CONDITION = /^(?: {8})?if: ([^\r\n]+)$/mu;
 
 export function jobSteps(workflow: string, job: string): WorkflowStep[] {
   const jobStart = workflow.search(new RegExp(`^  ${job}:$`, "mu"));
@@ -17,7 +19,8 @@ export function jobSteps(workflow: string, job: string): WorkflowStep[] {
   const steps = body.split(/\n {6}- /u).slice(1);
   return steps.map((text) => ({
     text,
-    isGated: GATE.test(text),
+    id: STEP_ID.exec(text)?.[1],
+    condition: STEP_CONDITION.exec(text)?.[1],
     readsSecrets: /\$\{\{\s*secrets\./u.test(text),
   }));
 }
@@ -25,13 +28,18 @@ export function jobSteps(workflow: string, job: string): WorkflowStep[] {
 export function ungatedSigningSteps(
   workflow: string,
   job: string,
-  checkStep: string,
+  checkStepId: string,
 ): string[] {
-  const [, ...afterCheck] = jobSteps(workflow, job).filter(
-    (step, index, all) =>
-      index >= all.findIndex((one) => one.text.includes(checkStep)),
-  );
-  return afterCheck
-    .filter((step) => !step.isGated)
+  const steps = jobSteps(workflow, job);
+  const checkIndex = steps.findIndex((step) => step.id === checkStepId);
+  if (checkIndex === -1) {
+    throw new Error(
+      `the ${job} job has no signing step with id ${checkStepId}`,
+    );
+  }
+  const gate = `steps.${checkStepId}.outputs.configured == 'true'`;
+  return steps
+    .slice(checkIndex + 1)
+    .filter((step) => step.condition !== gate)
     .map((step) => step.text.split("\n")[0] ?? "");
 }

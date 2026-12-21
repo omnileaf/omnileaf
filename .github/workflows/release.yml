@@ -322,12 +322,15 @@ jobs:
         id: signing
         env:
           CERTIFICATE: ${{ secrets.IOS_DISTRIBUTION_CERTIFICATE }}
+          CERTIFICATE_PASSWORD: ${{ secrets.IOS_DISTRIBUTION_CERTIFICATE_PASSWORD }}
           PROFILE: ${{ secrets.IOS_PROVISIONING_PROFILE }}
+          API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+          API_KEY: ${{ secrets.APPLE_API_KEY }}
           API_KEY_P8: ${{ secrets.APPLE_API_KEY_P8 }}
           TEAM: ${{ vars.APPLE_TEAM_ID }}
         run: |
-          if [[ -z "$CERTIFICATE" || -z "$PROFILE" || -z "$API_KEY_P8" || -z "$TEAM" ]]; then
-            echo "::warning::The iOS signing secrets aren't set, so the release has no iOS build"
+          if [[ -z "$CERTIFICATE" || -z "$CERTIFICATE_PASSWORD" || -z "$PROFILE" || -z "$API_ISSUER" || -z "$API_KEY" || -z "$API_KEY_P8" || -z "$TEAM" ]]; then
+            echo "::warning::The iOS signing or upload configuration is incomplete, so the release has no iOS build"
             echo "configured=false" >> "$GITHUB_OUTPUT"
           else
             echo "configured=true" >> "$GITHUB_OUTPUT"
@@ -339,25 +342,9 @@ jobs:
           VERSION: ${{ needs.version.outputs.version }}
         run: perl -pi -e 's/^version = "[^"]*"/version = "$ENV{VERSION}"/' Cargo.toml
 
-      - name: Install the distribution certificate and the provisioning profile
+      - name: Select Xcode 26
         if: steps.signing.outputs.configured == 'true'
-        env:
-          CERTIFICATE: ${{ secrets.IOS_DISTRIBUTION_CERTIFICATE }}
-          CERTIFICATE_PASSWORD: ${{ secrets.IOS_DISTRIBUTION_CERTIFICATE_PASSWORD }}
-          PROFILE: ${{ secrets.IOS_PROVISIONING_PROFILE }}
-        run: |
-          keychain="$RUNNER_TEMP/release.keychain-db"
-          password="$(uuidgen)"
-          security create-keychain -p "$password" "$keychain"
-          security set-keychain-settings -lut 3600 "$keychain"
-          security unlock-keychain -p "$password" "$keychain"
-          printf '%s' "$CERTIFICATE" | base64 --decode > "$RUNNER_TEMP/distribution.p12"
-          security import "$RUNNER_TEMP/distribution.p12" -k "$keychain" -P "$CERTIFICATE_PASSWORD" -T /usr/bin/codesign
-          security set-key-partition-list -S apple-tool:,apple: -s -k "$password" "$keychain"
-          security list-keychains -d user -s "$keychain" login.keychain-db
-          profiles="$HOME/Library/MobileDevice/Provisioning Profiles"
-          mkdir -p "$profiles"
-          printf '%s' "$PROFILE" | base64 --decode > "$profiles/omnileaf.mobileprovision"
+        run: sudo xcode-select -s /Applications/Xcode_26.3.app/Contents/Developer
 
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         if: steps.signing.outputs.configured == 'true'
@@ -380,6 +367,9 @@ jobs:
         if: steps.signing.outputs.configured == 'true'
         env:
           APPLE_DEVELOPMENT_TEAM: ${{ vars.APPLE_TEAM_ID }}
+          IOS_CERTIFICATE: ${{ secrets.IOS_DISTRIBUTION_CERTIFICATE }}
+          IOS_CERTIFICATE_PASSWORD: ${{ secrets.IOS_DISTRIBUTION_CERTIFICATE_PASSWORD }}
+          IOS_MOBILE_PROVISION: ${{ secrets.IOS_PROVISIONING_PROFILE }}
         run: pnpm --dir app tauri ios build --export-method app-store-connect
 
       - name: Upload the build to TestFlight
@@ -391,8 +381,11 @@ jobs:
         run: |
           ipa="$(find app/src-tauri/gen/apple/build -name '*.ipa' | head -n 1)"
           test -f "$ipa"
+          umask 077
           mkdir -p "$HOME/.appstoreconnect/private_keys"
-          printf '%s' "$API_KEY_P8" > "$HOME/.appstoreconnect/private_keys/AuthKey_$API_KEY.p8"
+          api_key_path="$HOME/.appstoreconnect/private_keys/AuthKey_$API_KEY.p8"
+          trap 'rm -f -- "$api_key_path"' EXIT
+          printf '%s' "$API_KEY_P8" > "$api_key_path"
           xcrun altool --upload-app --type ios --file "$ipa" --apiKey "$API_KEY" --apiIssuer "$API_ISSUER"
 
   publish:

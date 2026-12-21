@@ -14,7 +14,7 @@ Every platform signs only when its secrets are set. Without them the job warns a
 | Android | `.apk` and a Play `.aab` | upload keystore |
 | iOS | build uploaded to TestFlight | distribution certificate and provisioning profile |
 
-An unsigned Android build cannot be installed and iOS has no unsigned distribution, so those two jobs do nothing without their secrets.
+Android skips its release builds when the upload keystore is missing. iOS skips its build and TestFlight upload when any of the seven signing and upload settings are missing.
 
 ## Secrets and variables
 
