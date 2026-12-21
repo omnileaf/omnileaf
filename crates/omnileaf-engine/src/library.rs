@@ -105,6 +105,7 @@ use crate::{
     rescan_schedule::{Check, RescanSchedule},
     saturating_u32::saturating_u32,
     scan::{find_books_in, scan, walk},
+    scan_counts::Uncounted,
     scan_target::{OpenRoot, Target},
     series_details::shown_details,
     series_overview::SeriesDetailSources,
@@ -360,9 +361,8 @@ impl Library {
             return Err(omnileaf_db::Error::PortableBackupReaderOpen.into());
         }
         crate::library_backup::note_restore_begun();
-        self.reading
-            .restore_backup(backup.0, Arc::default())
-            .await?;
+        let committed = self.backup_committed(&backup, || {});
+        self.reading.restore_backup(backup.0, committed).await?;
         self.end_undo_session();
         self.note_catalog_written();
         Ok(())
@@ -421,10 +421,9 @@ impl Library {
         let folders = backup.folders().to_vec();
         crate::library_backup::note_restore_begun();
         let committed = Arc::new(AtomicBool::new(false));
-        let restored = self
-            .reading
-            .restore_backup(backup.0, Arc::clone(&committed))
-            .await;
+        let noted = Arc::clone(&committed);
+        let note = self.backup_committed(&backup, move || noted.store(true, Ordering::SeqCst));
+        let restored = self.reading.restore_backup(backup.0, note).await;
         if let Err(error) = restored {
             if !committed.load(Ordering::SeqCst) {
                 return Err(Refused::Failed(error, kept));
@@ -438,6 +437,19 @@ impl Library {
             folders,
             history_left_out,
         })
+    }
+
+    fn backup_committed(
+        &self,
+        backup: &crate::LibraryBackup,
+        note: impl FnOnce() + Send + 'static,
+    ) -> impl FnOnce() + Send + 'static {
+        let hides_adult = backup.0.hides_adult();
+        let scans = self.folder_scans.clone();
+        move || {
+            scans.adult_hiding_set(hides_adult);
+            note();
+        }
     }
 
     async fn export_safety_copy(
@@ -557,6 +569,8 @@ impl Library {
         };
         library.set_home(home).await?;
         library.store.database().write(prune_stand_ins_soon).await?;
+        let adult = library.adult_content().await?;
+        library.folder_scans.adult_hiding_set(adult.hides_adult());
         Ok(library)
     }
 
@@ -631,7 +645,7 @@ impl Library {
         folder: impl Into<RootLocator>,
     ) -> Result<FolderScan, LibraryError> {
         let (_, added) = self.add_folder_kept(folder.into(), ScanStarter::App).await;
-        added
+        Ok(self.counts_told(added?))
     }
 
     pub async fn add_folder_followed(
@@ -720,8 +734,8 @@ impl Library {
             };
             return Ok(FolderScan {
                 name: folder_name(&folder),
-                series,
-                books,
+                series: Some(series),
+                books: Some(books),
                 unreadable_books: changes.unreadable_books,
                 unsupported_books: changes.unsupported_books,
                 unreadable_folders: changes.unreadable_folders,
@@ -2040,6 +2054,7 @@ impl Library {
         if was_on != is_on {
             self.note_catalog_written();
         }
+        self.folder_scans.screenshot_mode_turned(is_on);
     }
 
     #[must_use]
@@ -2067,19 +2082,27 @@ impl Library {
     #[tracing::instrument(skip_all)]
     pub async fn set_adult_content(&self, content: AdultContent) -> Result<(), LibraryError> {
         let stored = content.into();
+        let scans = self.folder_scans.clone();
         let changed = self
             .store
             .database()
-            .write(move |transaction| {
-                let was = AdultSeen::stored_setting(transaction)?;
-                set_adult_content(transaction, &stored)?;
-                Ok(was != content)
-            })
+            .write_then(
+                move |transaction| {
+                    let was = AdultSeen::stored_setting(transaction)?;
+                    set_adult_content(transaction, &stored)?;
+                    Ok(was != content)
+                },
+                move |_| scans.adult_hiding_set(content.hides_adult()),
+            )
             .await?;
         if changed {
             self.note_catalog_written();
         }
         Ok(())
+    }
+
+    pub(crate) fn counts_told<T: Uncounted>(&self, told: T) -> T {
+        told.told(self.folder_scans.leaves_counts_out())
     }
 
     pub(crate) async fn cover_access(&self, cover: Cover) -> Result<CoverAccess, LibraryError> {
@@ -2612,7 +2635,8 @@ impl Library {
             RootChoice::AlreadyLinked => return Err(LibraryError::FolderAlreadyInLibrary { id }),
         };
         self.note_catalog_written();
-        self.rescan_while_scanning(id, scanning, rescan).await.1
+        let rescanned = self.rescan_while_scanning(id, scanning, rescan).await.1;
+        Ok(self.counts_told(rescanned?))
     }
 
     #[tracing::instrument(skip_all, fields(folder = %id))]
@@ -2675,6 +2699,10 @@ impl Library {
 
     #[tracing::instrument(skip_all, fields(folder = %id))]
     pub async fn rescan_folder(&self, id: FolderId) -> Result<FolderRescan, LibraryError> {
+        Ok(self.counts_told(self.rescan_folder_counted(id).await?))
+    }
+
+    async fn rescan_folder_counted(&self, id: FolderId) -> Result<FolderRescan, LibraryError> {
         let scanning = self.catalog_change_lock.lock().await;
         self.rescan_while_scanning(id, scanning, RescanRequest::UNASKED)
             .await
@@ -2877,7 +2905,7 @@ impl Library {
                 )
                 .await?;
                 if let RescanOutcome::Rescanned(changes) = &rescanned.outcome
-                    && changes.removed > 0
+                    && changes.removed.is_some_and(|removed| removed > 0)
                 {
                     self.note_catalog_written();
                 }
@@ -3001,9 +3029,9 @@ impl Library {
             if self.android_imports.is_filing_or_filed_since(id, filings) {
                 continue;
             }
-            rescans.extend(unless_removed(self.rescan_folder(id).await)?);
+            rescans.extend(unless_removed(self.rescan_folder_counted(id).await)?);
         }
-        Ok(rescans)
+        Ok(self.counts_told(rescans))
     }
 
     async fn folder_ids(&self) -> Result<Vec<FolderId>, LibraryError> {
@@ -3085,6 +3113,11 @@ impl Library {
             catalog: self.catalog_writes.subscribe(),
             synced: self.store.subscribe(),
         }
+    }
+
+    #[must_use]
+    pub fn home_choice_told(&self, choice: HomeChoice) -> HomeChoice {
+        self.counts_told(choice)
     }
 
     pub fn found_library(&self) -> Option<FoundLibrary> {

@@ -89,6 +89,7 @@ mod resource_router;
 mod saturating_u32;
 mod saved_report;
 mod scan;
+mod scan_counts;
 mod scan_target;
 mod series_details;
 mod series_naming;

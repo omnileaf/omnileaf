@@ -16,7 +16,7 @@
 
   import type { FolderAdding } from "./folder-adding.svelte";
   import type { FolderOutcome } from "./followed-add.svelte";
-  import { folderNameShown, problemsIn } from "./scan-wording";
+  import { addsBooks, folderNameShown, problemsIn } from "./scan-wording";
 
   interface Props {
     readonly adding?: FolderAdding;
@@ -51,7 +51,7 @@
   function emptyFolderNotice(
     outcome: FolderOutcome,
   ): EmptyFolderNotice | undefined {
-    if (outcome.kind !== "scanned" || outcome.scan.books > 0) {
+    if (outcome.kind !== "scanned" || addsBooks(outcome.scan)) {
       return undefined;
     }
     const { scan } = outcome;

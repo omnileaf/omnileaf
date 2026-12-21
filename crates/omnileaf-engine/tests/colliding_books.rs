@@ -360,7 +360,11 @@ async fn shows_two_different_books_sharing_a_fingerprint_apart_when_scanned_toge
 
         let scan = shelf.add().await;
 
-        assert_eq!((scan.series, scan.books), (2, 2), "{contents:?}");
+        assert_eq!(
+            (scan.series, scan.books),
+            (Some(2), Some(2)),
+            "{contents:?}"
+        );
         shelf.holds_two_books_apart(contents).await;
     }
 }
@@ -375,7 +379,7 @@ async fn shows_two_different_books_sharing_a_fingerprint_apart_when_the_second_a
 
         shelf.rescan().await;
 
-        assert_eq!(first_scan.books, 1, "{contents:?}");
+        assert_eq!(first_scan.books, Some(1), "{contents:?}");
         shelf.holds_two_books_apart(contents).await;
     }
 }
@@ -386,7 +390,7 @@ async fn shows_two_different_books_sharing_a_fingerprint_apart_in_an_android_fol
 
     let scan = shelf.add().await;
 
-    assert_eq!((scan.series, scan.books), (2, 2));
+    assert_eq!((scan.series, scan.books), (Some(2), Some(2)));
     shelf.holds_two_books_apart([0, 1]).await;
 }
 
@@ -405,7 +409,7 @@ async fn keeps_forty_true_copies_one_book_with_forty_files() {
     let scan = shelf.add().await;
 
     let folder = shelf.linked().await;
-    assert_eq!((scan.series, scan.books), (1, 1));
+    assert_eq!((scan.series, scan.books), (Some(1), Some(1)));
     assert_eq!(shelf.library.folder_book_count(folder).await.unwrap(), 1);
     assert_eq!(shelf.duplicates().await, [FIRST]);
 }
@@ -430,7 +434,7 @@ async fn settles_a_newcomer_into_its_own_book_once_its_holder_s_folder_comes_bac
         .await
         .unwrap();
 
-    assert_eq!(scan.books, 1);
+    assert_eq!(scan.books, Some(1));
     assert_eq!(shelf.shelved().await, [(FIRST.to_owned(), vec![holder])]);
     fs::rename(&unplugged, shelf.folder()).unwrap();
 
@@ -485,7 +489,7 @@ async fn keeps_a_damaged_newcomer_with_the_book_it_matches_and_reads_it_once() {
     shelf.rescan().await;
 
     let holder = shelf.book_in(FIRST).await;
-    assert_eq!((scan.books, scan.unreadable_books), (1, 0));
+    assert_eq!((scan.books, scan.unreadable_books), (Some(1), Some(0)));
     assert_eq!(first_reads, 2);
     assert!(tree.take_opened().is_empty());
     assert_eq!(shelf.shelved().await, [(FIRST.to_owned(), vec![holder])]);

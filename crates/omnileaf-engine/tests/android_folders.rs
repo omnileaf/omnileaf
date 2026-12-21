@@ -163,7 +163,7 @@ async fn adds_an_android_folder_and_files_its_books_under_the_folder_s_name() {
 
     assert_eq!(
         (scan.name.as_str(), scan.series, scan.books),
-        (SAMPLE_LIBRARY_NAME, 3, SAMPLE_BOOKS)
+        (SAMPLE_LIBRARY_NAME, Some(3), Some(SAMPLE_BOOKS))
     );
     let folder = linked_folder(&library).await;
     assert_eq!(
@@ -204,7 +204,7 @@ async fn opens_several_books_at_once_when_scanning_an_android_folder() {
 
     let scan = library.add_folder(sample_tree()).await.unwrap();
 
-    assert_eq!(scan.books, SAMPLE_BOOKS);
+    assert_eq!(scan.books, Some(SAMPLE_BOOKS));
     assert!(tree.take_most_open_at_once() > 1);
 }
 
@@ -225,7 +225,7 @@ async fn opens_several_changed_books_at_once_when_rescanning_an_android_folder()
     assert_eq!(
         outcome,
         RescanOutcome::Rescanned(FileChanges {
-            updated: u32::try_from(ARCHIVE_BOOKS).unwrap(),
+            updated: Some(u32::try_from(ARCHIVE_BOOKS).unwrap()),
             ..FileChanges::default()
         })
     );
@@ -243,7 +243,10 @@ async fn reads_every_book_of_an_android_folder_whose_provider_times_out_opens_in
 
     let scan = library.add_folder(sample_tree()).await.unwrap();
 
-    assert_eq!((scan.books, scan.unreadable_books), (SAMPLE_BOOKS, 0));
+    assert_eq!(
+        (scan.books, scan.unreadable_books),
+        (Some(SAMPLE_BOOKS), Some(0))
+    );
 }
 
 #[tokio::test]
@@ -263,7 +266,7 @@ async fn rescans_every_changed_book_of_an_android_folder_whose_provider_times_ou
     assert_eq!(
         outcome,
         RescanOutcome::Rescanned(FileChanges {
-            updated: u32::try_from(ARCHIVE_BOOKS).unwrap(),
+            updated: Some(u32::try_from(ARCHIVE_BOOKS).unwrap()),
             ..FileChanges::default()
         })
     );

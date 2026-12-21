@@ -131,6 +131,7 @@ import {
 type LibraryState = (typeof LIBRARY_STATES)[number];
 type SeriesState = "ready" | "loading" | "failed" | "empty";
 type SkippedKind = (typeof SKIPPED_KINDS)[number];
+type RescanKind = (typeof RESCAN_KINDS)[number];
 type HiddenKind = (typeof HIDDEN_KINDS)[number];
 type RemovalKind = (typeof REMOVAL_KINDS)[number];
 
@@ -147,6 +148,7 @@ export interface SampleScenario {
   readonly homeRead: HomeRead;
   readonly space: SpaceKind;
   readonly skipped: SkippedKind;
+  readonly rescan: RescanKind;
   readonly hidden: HiddenKind;
   readonly removal: RemovalKind;
   readonly backdrop: WindowBackdrop;
@@ -229,6 +231,8 @@ const FILE_FAILURES = [
   "other",
 ] as const satisfies readonly RemovalFailure[];
 const SKIPPED_KINDS = ["none", "types"] as const;
+const RESCAN_KINDS = ["unchanged", "changes"] as const;
+const RESCAN_CHANGES = { added: 2, updated: 1, moved: 0, removed: 1 } as const;
 const HIDDEN_KINDS = ["none", "types"] as const;
 const SKIPPED_TYPES = [
   {
@@ -423,6 +427,7 @@ export function scenarioFrom(search: URLSearchParams): SampleScenario {
     homeRead: oneOf(HOME_READS, search.get("homeread"), "done"),
     space: oneOf(SPACE_KINDS, search.get("space"), "plenty"),
     skipped: oneOf(SKIPPED_KINDS, search.get("skipped"), "none"),
+    rescan: oneOf(RESCAN_KINDS, search.get("rescan"), "unchanged"),
     hidden: oneOf(HIDDEN_KINDS, search.get("hidden"), "none"),
     removal: oneOf(REMOVAL_KINDS, search.get("removal"), "clean"),
     backdrop: oneOf(WINDOW_BACKDROPS, search.get("backdrop"), "none"),
@@ -1457,6 +1462,7 @@ export function sampleBackend(
     library.filter((series) => !isHiddenAdult(series));
   const countUnlessHidingAdult = (count: number): number | null =>
     hidesAdult() ? null : count;
+  scans.leaveCountsOutWhile(hidesAdult);
   const storage = {
     cachedPagesBytes: SAMPLE_STORAGE.cachedPagesBytes,
     coversBytes: SAMPLE_STORAGE.coversBytes,
@@ -3260,7 +3266,7 @@ export function sampleBackend(
         ? { kind: "reading", book: sampleBookId(1, 1), isInLibrary: false }
         : mode === "add"
           ? { kind: "added", folders: [] }
-          : { kind: "copied", files: 1 },
+          : { kind: "copied", files: countUnlessHidingAdult(1) },
     markBooks: (books, mark) => {
       for (const id of books) {
         if (mark === "read") {
@@ -3554,10 +3560,16 @@ export function sampleBackend(
       const changed =
         chosen.treatment !== adultContent.treatment ||
         chosen.countsAgeRatings !== adultContent.countsAgeRatings;
+      const hidBefore = hidesAdult();
       adultContent = chosen;
       events.emit("folder-count-visibility-changed", null);
       if (changed) {
         events.emit("library-changed", null);
+      }
+      if (hidesAdult() !== hidBefore) {
+        void scans.retell().then(() => {
+          events.emit("folder-scans-replaced", scans.list());
+        });
       }
       return null;
     },
@@ -3655,10 +3667,9 @@ export function sampleBackend(
                   : content.libraryFolder.name,
               outcome: {
                 kind: "rescanned",
-                added: 0,
-                updated: 0,
-                moved: 0,
-                removed: 0,
+                ...(scenario.rescan === "changes"
+                  ? RESCAN_CHANGES
+                  : { added: 0, updated: 0, moved: 0, removed: 0 }),
                 unreadableBooks: 0,
                 unsupportedBooks:
                   scenario.skipped === "types" ? SKIPPED_FILES : 0,
@@ -3682,8 +3693,8 @@ export function sampleBackend(
     foundLibrary: () =>
       scenario.home === "library"
         ? {
-            series: library.length,
-            books: bookCount(library),
+            series: countUnlessHidingAdult(library.length),
+            books: countUnlessHidingAdult(bookCount(library)),
             lastBackupAtMs: LAST_BACKUP_MS,
           }
         : null,
@@ -3728,8 +3739,14 @@ export function sampleBackend(
     setLearnsReadingSpeed: () => undefined,
     setScreenshotMode: (on) => {
       if (screenshotMode !== on) {
+        const hidBefore = hidesAdult();
         screenshotMode = on;
         events.emit("library-changed", null);
+        if (hidesAdult() !== hidBefore) {
+          void scans.retell().then(() => {
+            events.emit("folder-scans-replaced", scans.list());
+          });
+        }
       }
       return undefined;
     },

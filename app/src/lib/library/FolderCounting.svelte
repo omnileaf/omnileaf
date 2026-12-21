@@ -6,7 +6,7 @@
   import type { CountingLook } from "./counting-look";
   import type { FolderOutcome } from "./followed-add.svelte";
   import type { RescanStatus } from "./rescans.svelte";
-  import { scanFill } from "./scan-count.svelte";
+  import { readSoFar, scanFill } from "./scan-count.svelte";
   import type { ScanStep } from "./scan-step";
 
   const SMALL_SPINNER_SIZE = 12;
@@ -35,13 +35,11 @@
     if (outcome.kind === "queued") {
       return m.library_folder_waiting_to_count();
     }
-    if (step.kind === "reading") {
-      return m.library_scan_progress({
-        scanned: step.scanned,
-        total: step.total,
-      });
+    const read = readSoFar(step);
+    if (read !== undefined) {
+      return m.library_scan_progress(read);
     }
-    return step.found > 0
+    return step.kind === "finding" && step.found !== null && step.found > 0
       ? m.library_folder_counting_so_far({ found: step.found })
       : m.library_folder_counting();
   });

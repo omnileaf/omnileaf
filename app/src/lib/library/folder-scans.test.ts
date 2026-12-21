@@ -1,4 +1,4 @@
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 
 import type {
   FolderScanState,
@@ -7,10 +7,12 @@ import type {
 } from "#lib/ipc/bindings.ts";
 
 import {
+  allHeard,
   type FolderScanFollower,
   type FolderScanSource,
   followFolderScans,
   type Heard,
+  oneHeard,
   type ScanId,
 } from "./folder-scans";
 import type { FolderList } from "./library-folders.svelte";
@@ -97,6 +99,10 @@ class HeldSource implements FolderScanSource {
   answerRead(states: readonly FolderScanState[]): void {
     this.#reading.resolve(states);
   }
+
+  failRead(error: Error): void {
+    this.#reading.reject(error);
+  }
 }
 
 class HeardStates implements FolderScanFollower {
@@ -143,6 +149,78 @@ test("listens before it reads, so no state falls between the two", async () => {
 
   expect(beforeListening).toEqual(["listen"]);
   expect(source.asked).toEqual(["listen", "read"]);
+});
+
+test("keeps a live completion when the initial read answers with an earlier empty snapshot", async () => {
+  const source = new HeldSource();
+  const rescans = rescansOf(COMICS);
+  followFolderScans(source, [rescans]);
+  source.listened();
+  await settled();
+
+  source.told({ kind: "one", state: rescanOf(COMICS, 1, 2, UP_TO_DATE) });
+  expect(rescans.status.kind).toBe("finished");
+  source.answerRead([]);
+  await settled();
+
+  expect(rescans.status.kind).toBe("finished");
+});
+
+test("keeps a live empty replacement when the initial read answers with an earlier completion", async () => {
+  const source = new HeldSource();
+  const rescans = rescansOf(COMICS);
+  followFolderScans(source, [rescans]);
+  source.listened();
+  await settled();
+
+  source.told({ kind: "all", states: [] });
+  source.answerRead([rescanOf(COMICS, 1, 2, UP_TO_DATE)]);
+  await settled();
+
+  expect(rescans.status.kind).toBe("idle");
+});
+
+test("reads other retained scans without retelling an already heard completion", async () => {
+  const source = new HeldSource();
+  const completed = rescanOf(COMICS, 2, 3, UP_TO_DATE);
+  const retained = rescanOf(MANGA, 1, 1, UP_TO_DATE);
+  const ended: FolderScanState[] = [];
+  followFolderScans(source, [], {
+    onEnded: (states) => {
+      ended.push(...states);
+    },
+  });
+  source.listened();
+  await settled();
+
+  source.told({ kind: "one", state: completed });
+  source.answerRead([retained, rescanOf(COMICS, 2, 2, UP_TO_DATE)]);
+  await settled();
+
+  expect(ended).toEqual([completed, retained]);
+});
+
+test("keeps following live scans after the initial read fails", async () => {
+  const source = new HeldSource();
+  const rescans = rescansOf(COMICS);
+  const reported = vi
+    .spyOn(globalThis, "reportError")
+    .mockImplementation(() => {});
+  const error = new Error("could not read the scans");
+  try {
+    followFolderScans(source, [rescans]);
+    source.listened();
+    await settled();
+
+    source.failRead(error);
+    await settled();
+    source.told({ kind: "one", state: rescanOf(COMICS, 1, 2, UP_TO_DATE) });
+
+    expect(reported).toHaveBeenCalledWith(error);
+    expect(rescans.status.kind).toBe("finished");
+  } finally {
+    reported.mockRestore();
+  }
 });
 
 test("stops listening once it is stopped before the listener was set up", async () => {
@@ -304,3 +382,26 @@ test("keeps a rescan it shows running while a full list still has it", () => {
 
   expect(rescans.status.kind).toBe("reading");
 });
+
+const HEARD_STATE: FolderScanState = {
+  scan: 1 as ScanId,
+  revision: 1,
+  task: { kind: "rescanning", folder: COMICS.id, step: READING },
+};
+
+test("hears a scan's state and a list of them as the core sends them", () => {
+  expect([oneHeard(HEARD_STATE), allHeard([HEARD_STATE])]).toEqual([
+    { kind: "one", state: HEARD_STATE },
+    { kind: "all", states: [HEARD_STATE] },
+  ]);
+});
+
+test.each([null, undefined, 3, "folders", [null], [{ scan: 1 }]])(
+  "ignores an event whose payload is not what the core sends: %j",
+  (payload) => {
+    expect([oneHeard(payload), allHeard(payload)]).toEqual([
+      undefined,
+      undefined,
+    ]);
+  },
+);

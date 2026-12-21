@@ -193,14 +193,17 @@ async fn finds_nothing_changed_when_no_file_did() {
 
     assert_eq!(rescan.outcome, rescanned(FileChanges::default()));
     assert_eq!(rescan.name, folder.folder().await.name);
-    assert_eq!(progress.first(), Some(&ScanCount::Finding { found: 0 }));
+    assert_eq!(
+        progress.first(),
+        Some(&ScanCount::Finding { found: Some(0) })
+    );
     assert_eq!(
         progress[progress.len() - 2..],
         [
-            ScanCount::Finding { found: 3 },
+            ScanCount::Finding { found: Some(3) },
             ScanCount::Reading {
-                scanned: 0,
-                total: 0
+                scanned: Some(0),
+                total: Some(0)
             }
         ]
     );
@@ -276,8 +279,8 @@ impl Rescanned {
 
 const fn reading(books: u32) -> ScanCount {
     ScanCount::Reading {
-        scanned: books,
-        total: books,
+        scanned: Some(books),
+        total: Some(books),
     }
 }
 
@@ -322,7 +325,7 @@ async fn keeps_an_older_reader_s_details_of_a_book_it_cannot_open_and_reads_them
     assert_eq!(
         first,
         rescanned(FileChanges {
-            unreadable_books: 1,
+            unreadable_books: Some(1),
             ..FileChanges::default()
         })
     );
@@ -385,7 +388,7 @@ async fn adds_a_book_whose_file_appeared() {
     assert_eq!(
         rescan.outcome,
         rescanned(FileChanges {
-            added: 1,
+            added: Some(1),
             ..FileChanges::default()
         })
     );
@@ -396,8 +399,8 @@ async fn adds_a_book_whose_file_appeared() {
     assert_eq!(
         progress.last(),
         Some(&ScanCount::Reading {
-            scanned: 1,
-            total: 1
+            scanned: Some(1),
+            total: Some(1)
         })
     );
 }
@@ -419,7 +422,7 @@ async fn updates_a_book_whose_file_changed_but_still_holds_the_same_pages() {
     assert_eq!(
         outcome,
         rescanned(FileChanges {
-            updated: 1,
+            updated: Some(1),
             ..FileChanges::default()
         })
     );
@@ -443,7 +446,7 @@ async fn follows_a_renamed_file_and_keeps_its_book() {
     assert_eq!(
         outcome,
         rescanned(FileChanges {
-            moved: 1,
+            moved: Some(1),
             ..FileChanges::default()
         })
     );
@@ -467,7 +470,7 @@ async fn files_a_book_moved_to_another_series_folder_in_that_series() {
     assert_eq!(
         outcome,
         rescanned(FileChanges {
-            moved: 1,
+            moved: Some(1),
             ..FileChanges::default()
         })
     );
@@ -492,7 +495,7 @@ async fn files_the_books_of_a_renamed_series_folder_in_the_renamed_series() {
     assert_eq!(
         outcome,
         rescanned(FileChanges {
-            moved: 1,
+            moved: Some(1),
             ..FileChanges::default()
         })
     );
@@ -553,7 +556,7 @@ async fn counts_a_copy_as_added_while_the_original_stays() {
     assert_eq!(
         outcome,
         rescanned(FileChanges {
-            added: 1,
+            added: Some(1),
             ..FileChanges::default()
         })
     );
@@ -588,7 +591,7 @@ async fn swaps_the_book_of_a_file_replaced_by_other_content() {
     assert_eq!(
         outcome,
         rescanned(FileChanges {
-            updated: 1,
+            updated: Some(1),
             ..FileChanges::default()
         })
     );
@@ -640,7 +643,7 @@ async fn removes_a_book_whose_file_is_gone_and_a_series_left_without_books() {
     assert_eq!(
         outcome,
         rescanned(FileChanges {
-            removed: 1,
+            removed: Some(1),
             ..FileChanges::default()
         })
     );
@@ -663,7 +666,7 @@ async fn brings_a_book_back_under_its_old_id_when_its_file_returns() {
     assert_eq!(
         outcome,
         rescanned(FileChanges {
-            added: 1,
+            added: Some(1),
             ..FileChanges::default()
         })
     );
@@ -683,7 +686,7 @@ async fn keeps_a_book_whose_file_can_no_longer_be_read() {
     assert_eq!(
         outcome,
         rescanned(FileChanges {
-            unreadable_books: 1,
+            unreadable_books: Some(1),
             ..FileChanges::default()
         })
     );
@@ -710,7 +713,7 @@ async fn counts_a_new_cbr_and_rar_as_books() {
     assert_eq!(
         outcome,
         rescanned(FileChanges {
-            added: 2,
+            added: Some(2),
             ..FileChanges::default()
         })
     );
@@ -735,7 +738,7 @@ async fn counts_a_new_cbr_of_a_rar_version_it_cannot_open_as_unreadable() {
     assert_eq!(
         outcome,
         rescanned(FileChanges {
-            unreadable_books: 1,
+            unreadable_books: Some(1),
             ..FileChanges::default()
         })
     );
@@ -756,7 +759,7 @@ async fn counts_a_new_book_it_cannot_open_yet_apart_from_damaged_ones() {
     assert_eq!(
         outcome,
         rescanned(FileChanges {
-            unsupported_books: 1,
+            unsupported_books: Some(1),
             ..FileChanges::default()
         })
     );
@@ -776,7 +779,7 @@ async fn counts_a_new_file_of_a_type_it_reads_holding_an_archive_it_cannot_as_un
     assert_eq!(
         outcome,
         rescanned(FileChanges {
-            unreadable_books: 1,
+            unreadable_books: Some(1),
             ..FileChanges::default()
         })
     );
@@ -786,7 +789,7 @@ async fn counts_a_new_file_of_a_type_it_reads_holding_an_archive_it_cannot_as_un
 fn skipped_cbr_in_series_01(name: &str) -> SkippedType {
     SkippedType {
         file_type: FileType::try_from("cbr".to_owned()).unwrap(),
-        files: 1,
+        files: Some(1),
         first_locations: vec![Path::new(SERIES_01).join(name).display().to_string()],
     }
 }
@@ -877,7 +880,7 @@ async fn removes_the_last_book_gone_from_the_home_folder_since_the_library_lives
     assert_eq!(
         rescan.outcome,
         rescanned(FileChanges {
-            removed: 1,
+            removed: Some(1),
             ..FileChanges::default()
         })
     );
@@ -968,7 +971,7 @@ async fn keeps_the_books_under_a_subfolder_it_cannot_read() {
     assert_eq!(
         outcome,
         rescanned(FileChanges {
-            unreadable_folders: 1,
+            unreadable_folders: Some(1),
             ..FileChanges::default()
         })
     );
@@ -993,8 +996,8 @@ async fn rescans_rather_than_finds_empty_a_folder_left_with_only_a_subfolder_it_
     assert_eq!(
         outcome,
         rescanned(FileChanges {
-            removed: 2,
-            unreadable_folders: 1,
+            removed: Some(2),
+            unreadable_folders: Some(1),
             ..FileChanges::default()
         })
     );
@@ -1025,7 +1028,7 @@ async fn rescans_the_home_folder_and_every_linked_folder_in_the_order_they_were_
     assert_eq!(
         rescans.last().map(|rescan| rescan.outcome.clone()),
         Some(rescanned(FileChanges {
-            removed: 1,
+            removed: Some(1),
             ..FileChanges::default()
         }))
     );
@@ -1074,7 +1077,7 @@ async fn rescans_the_folders_after_one_removed_while_the_rescan_runs() {
     assert_eq!(
         later_rescan,
         Some(rescanned(FileChanges {
-            removed: 1,
+            removed: Some(1),
             ..FileChanges::default()
         }))
     );
@@ -1084,13 +1087,13 @@ async fn rescans_the_folders_after_one_removed_while_the_rescan_runs() {
 fn tells_the_interface_what_a_rescan_found_by_kind() {
     let outcomes = [
         rescanned(FileChanges {
-            added: 1,
-            updated: 2,
-            moved: 3,
-            removed: 4,
-            unreadable_books: 5,
-            unsupported_books: 7,
-            unreadable_folders: 6,
+            added: Some(1),
+            updated: Some(2),
+            moved: Some(3),
+            removed: Some(4),
+            unreadable_books: Some(5),
+            unsupported_books: Some(7),
+            unreadable_folders: Some(6),
         }),
         RescanOutcome::Unreachable,
         RescanOutcome::FoundEmpty,

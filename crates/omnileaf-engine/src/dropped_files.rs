@@ -64,7 +64,8 @@ pub enum DropOutcome {
         folders: Vec<FolderScan>,
     },
     Copied {
-        files: u32,
+        /// Left out while 18+ series are, since the files copied could be some of theirs.
+        files: Option<u32>,
     },
 }
 
@@ -144,11 +145,12 @@ impl Library {
         if usable.is_empty() {
             return Err(DropError::NothingToUse);
         }
-        match mode {
+        let outcome = match mode {
             DropMode::ReadNow => self.read_dropped(usable).await,
             DropMode::Add => self.add_dropped(usable).await,
             DropMode::Copy => self.copy_dropped(usable).await,
-        }
+        }?;
+        Ok(self.counts_told(outcome))
     }
 
     async fn read_dropped(&self, usable: Vec<Dropped>) -> Result<DropOutcome, DropError> {
@@ -233,7 +235,8 @@ impl Library {
         {
             tracing::warn!(error = %crate::describe_error(&error), "list the files copied into the home folder");
         }
-        copy.files.map(|files| DropOutcome::Copied { files })
+        copy.files
+            .map(|files| DropOutcome::Copied { files: Some(files) })
     }
 
     async fn home_folder_path(&self) -> Result<(PathBuf, FolderId), LibraryError> {

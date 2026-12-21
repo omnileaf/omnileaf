@@ -81,7 +81,7 @@ impl Plan {
         let mut to_read = Vec::new();
         let mut plan = Self {
             changes: FileChanges {
-                unreadable_folders: saturating_u32(layout.unreadable_folders.len()),
+                unreadable_folders: Some(saturating_u32(layout.unreadable_folders.len())),
                 ..FileChanges::default()
             },
             unread: UnreadBooks::default(),
@@ -141,14 +141,14 @@ impl Plan {
             match known {
                 Known::Unverified(previous) => {
                     if previous.book != id {
-                        self.changes.updated = self.changes.updated.saturating_add(1);
+                        one_more(&mut self.changes.updated);
                         recording.displaced.push(previous.book);
                     }
                     recording.scanned.push(book);
                 }
                 Known::DetailsUnread(kept) if kept.book == id => recording.scanned.push(book),
                 Known::Changed(previous) | Known::DetailsUnread(previous) => {
-                    self.changes.updated = self.changes.updated.saturating_add(1);
+                    one_more(&mut self.changes.updated);
                     if previous.book != id && identities.left_its_group_book(&book.file) {
                         recording.displaced.push(previous.book);
                     } else if previous.book != id {
@@ -157,11 +157,11 @@ impl Plan {
                     recording.scanned.push(book);
                 }
                 Known::NotYet if self.take_gone(id) => {
-                    self.changes.moved = self.changes.moved.saturating_add(1);
+                    one_more(&mut self.changes.moved);
                     recording.moved.push(book);
                 }
                 Known::NotYet => {
-                    self.changes.added = self.changes.added.saturating_add(1);
+                    one_more(&mut self.changes.added);
                     recording.scanned.push(book);
                 }
             }
@@ -173,8 +173,8 @@ impl Plan {
     pub(crate) fn finish(self) -> Finished {
         Finished {
             changes: FileChanges {
-                unreadable_books: self.unread.unreadable,
-                unsupported_books: self.unread.unsupported,
+                unreadable_books: Some(self.unread.unreadable),
+                unsupported_books: Some(self.unread.unsupported),
                 ..self.changes
             },
             skipped_types: self.unread.skipped.into(),
@@ -306,6 +306,10 @@ fn relative_to(folder: &Path, paths: &[PathBuf]) -> Vec<PathBuf> {
         .collect()
 }
 
+fn one_more(count: &mut Option<u32>) {
+    *count = Some(count.unwrap_or(0).saturating_add(1));
+}
+
 #[cfg(test)]
 mod identity_sequences;
 
@@ -334,12 +338,12 @@ mod tests {
 
     #[tokio::test]
     async fn counts_a_split_book_found_in_another_place_as_moved() {
-        assert_eq!(moved_split_book(false).await, (1, 0, 1));
+        assert_eq!(moved_split_book(false).await, (1, 0, Some(1)));
     }
 
     #[tokio::test]
     async fn counts_a_split_book_found_in_another_place_as_moved_once_its_holder_is_gone() {
-        assert_eq!(moved_split_book(true).await, (1, 0, 1));
+        assert_eq!(moved_split_book(true).await, (1, 0, Some(1)));
     }
 
     #[tokio::test]
@@ -525,7 +529,7 @@ mod tests {
             .unwrap()
     }
 
-    async fn moved_split_book(holder_gone: bool) -> (usize, usize, u32) {
+    async fn moved_split_book(holder_gone: bool) -> (usize, usize, Option<u32>) {
         let folder = ScratchFolder::new("split-book-moved");
         let database = Database::open(&Config {
             path: folder.path().join("library.sqlite"),

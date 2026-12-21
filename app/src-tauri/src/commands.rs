@@ -1797,7 +1797,7 @@ async fn choose_home_folder(
     .await?;
     match (picked, setting) {
         (Some(RootLocator::Path(folder)), Some(setting)) => {
-            let choice = setting.choose(&folder).await?;
+            let choice = library.home_choice_told(setting.choose(&folder).await?);
             let chosen = ChosenHomeFolder::new(&folder, choice);
             app.state::<ChosenHome>().remember(folder);
             Ok(Some(chosen))

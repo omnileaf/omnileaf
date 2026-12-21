@@ -244,7 +244,7 @@ async fn adds_the_folder_of_each_file_dropped_once() {
     };
     assert_eq!(
         (folders.len(), folders[0].books),
-        (1, 2),
+        (1, Some(2)),
         "{:?}",
         dropping.series_titles().await
     );
@@ -393,7 +393,7 @@ async fn copies_what_is_dropped_into_the_home_folder_and_lists_it() {
         .await
         .unwrap();
 
-    assert!(matches!(outcome, DropOutcome::Copied { files: 1 }));
+    assert!(matches!(outcome, DropOutcome::Copied { files: Some(1) }));
     assert_eq!(
         (
             fs::read(dropping.home.path().join("One.cbz")).unwrap(),
@@ -449,7 +449,7 @@ async fn copies_the_files_of_a_folder_but_follows_none_of_its_links() {
         .await
         .unwrap();
 
-    assert!(matches!(outcome, DropOutcome::Copied { files: 1 }));
+    assert!(matches!(outcome, DropOutcome::Copied { files: Some(1) }));
     assert!(dropping.home.path().join("Shelf").join("One.cbz").is_file());
     assert!(!dropping.home.path().join("Shelf").join("loop").exists());
 }

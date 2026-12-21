@@ -1,4 +1,6 @@
 import type {
+  FileChanges,
+  FolderScan,
   ResultKept,
   ScanCount,
   ScanFailure,
@@ -59,12 +61,30 @@ export class FakeFolderScans {
   #lastScan = 0;
   #lastRevision = 0;
 
+  #leavesCountsOut: () => boolean = () => false;
+
   constructor(
     private readonly tell: (state: FakeScanState) => void | Promise<void>,
   ) {}
 
+  leaveCountsOutWhile(leavesCountsOut: () => boolean): void {
+    this.#leavesCountsOut = leavesCountsOut;
+  }
+
+  #told(state: FakeScanState): FakeScanState {
+    return this.#leavesCountsOut() ? uncountedScanState(state) : state;
+  }
+
   readonly list = (): FakeScanState[] =>
-    this.#entries.map((entry) => entry.state);
+    this.#entries.map((entry) => this.#told(entry.state));
+
+  async retell(): Promise<void> {
+    for (const entry of this.#entries) {
+      this.#lastRevision += 1;
+      entry.state = { ...entry.state, revision: this.#lastRevision };
+      await this.tell(this.#told(entry.state));
+    }
+  }
 
   readonly forget = (scans: readonly number[]): undefined => {
     this.#entries = this.#entries.filter(
@@ -197,7 +217,7 @@ export class FakeFolderScans {
     if (!isUnderway(told.task) && entry.kept === "never") {
       this.#entries = this.#entries.filter((kept) => kept !== entry);
     }
-    await this.tell(told);
+    await this.tell(this.#told(told));
   }
 }
 
@@ -228,4 +248,105 @@ function endedAs(scan: number, ended: Ended<Task["step"]>): FakeScanEnded {
     scan,
     failure: ended.kind === "failed" ? ended.failure : null,
   };
+}
+
+function uncounted(count: number | null): number | null {
+  return count === 0 ? 0 : null;
+}
+
+function uncountedCount(count: ScanCount): ScanCount {
+  if (count.stage === "finding") {
+    return { ...count, found: uncounted(count.found) };
+  }
+  return count.total === 0 ? count : { ...count, scanned: null, total: null };
+}
+
+type SkippedTypes = NonNullable<FolderScan["skippedTypes"]>;
+
+function uncountedTypes(skipped: SkippedTypes): SkippedTypes {
+  return skipped.map((type) => ({
+    ...type,
+    files: uncounted(type.files),
+    firstLocations: [],
+  }));
+}
+
+function uncountedScan(scan: FolderScan): FolderScan {
+  return {
+    ...scan,
+    series: uncounted(scan.series),
+    books: uncounted(scan.books),
+    unreadableBooks: uncounted(scan.unreadableBooks),
+    unsupportedBooks: uncounted(scan.unsupportedBooks),
+    unreadableFolders: uncounted(scan.unreadableFolders),
+    ...(scan.skippedTypes === undefined
+      ? {}
+      : { skippedTypes: uncountedTypes(scan.skippedTypes) }),
+  };
+}
+
+function uncountedChanges(changes: FileChanges): FileChanges {
+  return {
+    ...changes,
+    added: uncounted(changes.added),
+    updated: uncounted(changes.updated),
+    moved: uncounted(changes.moved),
+    removed: uncounted(changes.removed),
+    unreadableBooks: uncounted(changes.unreadableBooks),
+    unsupportedBooks: uncounted(changes.unsupportedBooks),
+    unreadableFolders: uncounted(changes.unreadableFolders),
+  };
+}
+
+function uncountedTask(task: Task): Task {
+  switch (task.kind) {
+    case "adding": {
+      const { step } = task;
+      return step.kind === "running"
+        ? { ...task, step: { ...step, count: uncountedCount(step.count) } }
+        : step.kind === "finished"
+          ? { ...task, step: { ...step, result: uncountedScan(step.result) } }
+          : task;
+    }
+    case "importing": {
+      const { step } = task;
+      return step.kind === "running"
+        ? { ...task, step: { ...step, count: uncountedCount(step.count) } }
+        : step.kind === "finished"
+          ? { ...task, step: { ...step, result: uncountedScan(step.result) } }
+          : task;
+    }
+    case "rescanning": {
+      const { step } = task;
+      if (step.kind === "running") {
+        return {
+          ...task,
+          step: { ...step, count: uncountedCount(step.count) },
+        };
+      }
+      return step.kind === "finished" &&
+        step.result.outcome.kind === "rescanned"
+        ? {
+            ...task,
+            step: {
+              ...step,
+              result: {
+                ...step.result,
+                ...(step.result.skippedTypes === undefined
+                  ? {}
+                  : { skippedTypes: uncountedTypes(step.result.skippedTypes) }),
+                outcome: {
+                  kind: "rescanned",
+                  ...uncountedChanges(step.result.outcome),
+                },
+              },
+            },
+          }
+        : task;
+    }
+  }
+}
+
+function uncountedScanState(state: FakeScanState): FakeScanState {
+  return { ...state, task: uncountedTask(state.task) };
 }

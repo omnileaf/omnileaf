@@ -61,6 +61,36 @@ test("says how many files were copied into the home folder", () => {
   ]);
 });
 
+test("says books were added, without a count, while 18+ series are left out", () => {
+  const notices = droppedNotices(
+    { kind: "added", folders: [{ ...SCAN, series: null, books: null }] },
+    plainName,
+  );
+
+  expect(notices.map((notice) => notice.title)).toEqual([
+    "Added books from Downloads",
+  ]);
+});
+
+test("still says a folder held no books while 18+ series are left out", () => {
+  const notices = droppedNotices(
+    { kind: "added", folders: [{ ...SCAN, series: 0, books: 0 }] },
+    plainName,
+  );
+
+  expect(notices.map((notice) => notice.title)).toEqual([
+    "Found no books in Downloads.",
+  ]);
+});
+
+test("says files were copied, without a count, while 18+ series are left out", () => {
+  const notices = droppedNotices({ kind: "copied", files: null }, plainName);
+
+  expect(notices.map((notice) => notice.title)).toEqual([
+    "Copied files into your home folder",
+  ]);
+});
+
 test("says nothing about files opened for reading", () => {
   const notices = droppedNotices(
     { kind: "reading", book: "book" as never, isInLibrary: false },

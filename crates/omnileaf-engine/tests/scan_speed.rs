@@ -87,7 +87,7 @@ async fn scans_a_first_library_of_1_000_books_within_3_s() {
                     .add_folder(comics.path().join(GENERATED_LIBRARY_NAME))
                     .await
                     .unwrap();
-                assert_eq!(scan.books, BOOKS);
+                assert_eq!(scan.books, Some(BOOKS));
             },
         )
         .await;
@@ -236,7 +236,7 @@ async fn scans_1_000_books_with_5_ms_opens_within_2_5_s() {
             },
             async |(library, _home)| {
                 let scan = library.add_folder(generated_tree()).await.unwrap();
-                assert_eq!(scan.books, BOOKS);
+                assert_eq!(scan.books, Some(BOOKS));
             },
         )
         .await;
@@ -285,7 +285,7 @@ async fn scans_1_000_files_holding_148_different_books_within_6_s() {
                     .add_folder(comics.path().join(GENERATED_LIBRARY_NAME))
                     .await
                     .unwrap();
-                assert_eq!(scan.books, DISTINCT_CONTENTS.books());
+                assert_eq!(scan.books, Some(DISTINCT_CONTENTS.books()));
             },
         )
         .await;

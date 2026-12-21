@@ -147,7 +147,7 @@ async fn removes_a_book_whose_file_of_a_hidden_type_no_longer_opens_once_it_resc
     assert_eq!(
         outcome,
         RescanOutcome::Rescanned(FileChanges {
-            removed: 1,
+            removed: Some(1),
             ..FileChanges::default()
         })
     );
@@ -169,7 +169,7 @@ async fn rescans_a_folder_left_with_only_hidden_files_rather_than_finding_it_emp
     assert_eq!(
         outcome,
         RescanOutcome::Rescanned(FileChanges {
-            removed: 2,
+            removed: Some(2),
             ..FileChanges::default()
         })
     );
@@ -190,7 +190,7 @@ async fn leaves_files_of_a_hidden_type_out_of_a_folder_added_later() {
 
     let scan = hiding.add_later(&later).await;
 
-    assert_eq!((scan.books, scan.unsupported_books), (1, 0));
+    assert_eq!((scan.books, scan.unsupported_books), (Some(1), Some(0)));
 }
 
 #[cfg(not(feature = "rar"))]
@@ -208,7 +208,7 @@ async fn finds_readable_files_of_a_hidden_type_in_a_folder_added_later() {
 
     let scan = hiding.add_later(&later).await;
 
-    assert_eq!((scan.books, scan.unsupported_books), (1, 0));
+    assert_eq!((scan.books, scan.unsupported_books), (Some(1), Some(0)));
 }
 
 #[cfg(not(feature = "rar"))]
@@ -222,7 +222,7 @@ async fn counts_a_damaged_file_of_a_hidden_type_as_unreadable() {
 
     let scan = hiding.add_later(&later).await;
 
-    assert_eq!((scan.books, scan.unreadable_books), (1, 1));
+    assert_eq!((scan.books, scan.unreadable_books), (Some(1), Some(1)));
 }
 
 #[cfg(not(feature = "rar"))]
@@ -251,7 +251,7 @@ async fn counts_unreadable_files_of_a_type_shown_again() {
     assert_eq!(
         outcome,
         RescanOutcome::Rescanned(FileChanges {
-            unsupported_books: 1,
+            unsupported_books: Some(1),
             ..FileChanges::default()
         })
     );

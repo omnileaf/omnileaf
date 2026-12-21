@@ -8,24 +8,25 @@ import { assertNever } from "#lib/assert-never.ts";
 import { m } from "#lib/paraglide/messages.js";
 
 import { folderTitle } from "./folder-title";
-import { unsupportedLines } from "./unsupported-lines";
+import {
+  countLines,
+  unreadableBookLines,
+  unreadableFolderLines,
+  unsupportedLines,
+} from "./unsupported-lines";
 
-type Counted = (inputs: { count: number }) => string;
+type Change = "added" | "updated" | "moved" | "removed";
 
 const CHANGE_LINES = [
-  ["added", m.library_rescan_added],
-  ["updated", m.library_rescan_updated],
-  ["moved", m.library_rescan_moved],
-  ["removed", m.library_rescan_removed],
-] as const satisfies readonly (readonly [keyof FileChanges, Counted])[];
-
-const UNREADABLE_BOOK_LINES = [
-  ["unreadableBooks", m.library_folder_unreadable_books],
-] as const satisfies readonly (readonly [keyof FileChanges, Counted])[];
-
-const UNREADABLE_FOLDER_LINES = [
-  ["unreadableFolders", m.library_folder_unreadable_subfolders],
-] as const satisfies readonly (readonly [keyof FileChanges, Counted])[];
+  ["added", m.library_rescan_added, m.library_rescan_added_uncounted],
+  ["updated", m.library_rescan_updated, m.library_rescan_updated_uncounted],
+  ["moved", m.library_rescan_moved, m.library_rescan_moved_uncounted],
+  ["removed", m.library_rescan_removed, m.library_rescan_removed_uncounted],
+] as const satisfies readonly (readonly [
+  Change,
+  (inputs: { count: number }) => string,
+  () => string,
+])[];
 
 export function rescanReport(
   folder: LibraryFolder,
@@ -50,7 +51,7 @@ function rescannedReport(
   outcome: FileChanges,
   skippedTypes: readonly SkippedType[],
 ): string[] {
-  const changed = countedLines(outcome, CHANGE_LINES);
+  const changed = changeLines(outcome);
   const headline =
     changed.length === 0
       ? m.library_rescan_up_to_date({ name })
@@ -58,17 +59,14 @@ function rescannedReport(
   return [
     headline,
     ...changed,
-    ...countedLines(outcome, UNREADABLE_BOOK_LINES),
+    ...unreadableBookLines(outcome.unreadableBooks),
     ...unsupportedLines(outcome.unsupportedBooks, skippedTypes),
-    ...countedLines(outcome, UNREADABLE_FOLDER_LINES),
+    ...unreadableFolderLines(outcome.unreadableFolders),
   ];
 }
 
-function countedLines(
-  changes: FileChanges,
-  lines: readonly (readonly [keyof FileChanges, Counted])[],
-): string[] {
-  return lines
-    .filter(([change]) => changes[change] > 0)
-    .map(([change, line]) => line({ count: changes[change] }));
+function changeLines(changes: FileChanges): string[] {
+  return CHANGE_LINES.flatMap(([change, counted, uncounted]) =>
+    countLines(changes[change], counted, uncounted),
+  );
 }

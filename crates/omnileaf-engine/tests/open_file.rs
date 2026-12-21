@@ -352,7 +352,7 @@ async fn adds_the_folder_of_a_file_opened_from_outside_the_library() {
             reopened.is_in_library,
             opening.listed_series().await
         ),
-        (1, true, 1)
+        (Some(1), true, 1)
     );
 }
 

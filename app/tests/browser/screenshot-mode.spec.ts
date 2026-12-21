@@ -5,6 +5,7 @@ import {
   adding,
   DEFAULT_BACKEND,
   expect,
+  folderScans,
   onPlatform,
   test,
   testOnlyInItsWebview,
@@ -37,16 +38,31 @@ async function addFolder(page: Page, region: string): Promise<void> {
     .getByRole("region", { name: region })
     .getByRole("button", { name: "Add a folder" })
     .click();
-  await expect(page.getByText(/^Added 4 books from /)).toBeVisible();
+  await expect(page.getByText(/^Added (?:4 )?books from /u)).toBeVisible();
 }
 
 function screenshotModeLabel(page: Page) {
   return page.getByRole("main").getByText("Screenshot mode", { exact: true });
 }
 
+let isScreenshotModeOn = false;
+
+test.beforeEach(() => {
+  isScreenshotModeOn = false;
+  folderScans.leaveCountsOutWhile(() => isScreenshotModeOn);
+});
+
+test.afterEach(() => {
+  folderScans.leaveCountsOutWhile(() => false);
+});
+
 test.use({
   backend: {
     ...DEFAULT_BACKEND,
+    setScreenshotMode: (on) => {
+      isScreenshotModeOn = on;
+      return undefined;
+    },
     addLibraryFolder: adding(() => ({
       name: REAL_FOLDER_NAME,
       series: 1,
@@ -166,8 +182,9 @@ for (const { path, region } of FOLDER_PLACES) {
     await addFolder(page, region);
 
     await expect(
-      page.getByText("Added 4 books from Folder 01", { exact: true }),
+      page.getByText("Added books from Folder 01", { exact: true }),
     ).toBeVisible();
+    await expect(page.locator("body")).not.toContainText("4 books");
     await expect(page.locator("body")).not.toContainText(REAL_FOLDER_NAME);
   });
 }
@@ -180,7 +197,7 @@ test("a notice already on screen is dismissed when it's turned on", async ({
 
   await turnOnScreenshotMode(page);
 
-  await expect(page.getByText(/^Added 4 books from /)).toHaveCount(0);
+  await expect(page.getByText(/^Added (?:4 )?books from /u)).toHaveCount(0);
   await expect(page.locator("body")).not.toContainText(REAL_FOLDER_NAME);
 });
 

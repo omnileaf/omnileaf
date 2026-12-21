@@ -21,8 +21,36 @@ export type FolderOutcome =
   | { readonly kind: "scanned"; readonly scan: FolderScan };
 
 type Adding = Extract<ScanTask, { kind: "adding" }>;
+type Importing = Extract<ScanTask, { kind: "importing" }>;
 
 const IDLE: FolderOutcome = { kind: "idle" };
+
+export function addingOutcome({ beingAdded, step }: Adding): FolderOutcome {
+  switch (step.kind) {
+    case "running":
+      return beingAdded === null && isNothingFound(step.count)
+        ? { kind: "adding" }
+        : stepOf(step.count);
+    case "finished":
+      return { kind: "scanned", scan: step.result };
+    case "failed":
+      return IDLE;
+  }
+}
+
+export function importingOutcome({ step }: Importing): FolderOutcome {
+  switch (step.kind) {
+    case "queued":
+      return { kind: "adding" };
+    case "running":
+      return stepOf(step.count);
+    case "finished":
+      return { kind: "scanned", scan: step.result };
+    case "failed":
+    case "cancelled":
+      return IDLE;
+  }
+}
 
 export class FollowedAdd implements FolderScanFollower {
   outcome: FolderOutcome = $state(IDLE);
@@ -51,7 +79,10 @@ export class FollowedAdd implements FolderScanFollower {
   }
 
   heardAll(states: readonly FolderScanState[]): void {
-    if (this.#shown.isRunningMissingFrom(states)) {
+    const isResultLost =
+      this.outcome.kind === "scanned" &&
+      !states.some((state) => state.scan === this.latest);
+    if (this.#shown.isRunningMissingFrom(states) || isResultLost) {
       this.beingAdded = undefined;
       this.outcome = IDLE;
     }
@@ -61,24 +92,13 @@ export class FollowedAdd implements FolderScanFollower {
     this.outcome = IDLE;
   }
 
-  #show({ beingAdded, step }: Adding): void {
-    switch (step.kind) {
-      case "running":
-        this.wasSeenRunning = true;
-        this.beingAdded = beingAdded ?? undefined;
-        this.outcome =
-          beingAdded === null && isNothingFound(step.count)
-            ? { kind: "adding" }
-            : stepOf(step.count);
-        return;
-      case "finished":
-        this.beingAdded = undefined;
-        this.outcome = { kind: "scanned", scan: step.result };
-        return;
-      case "failed":
-        this.beingAdded = undefined;
-        this.outcome = IDLE;
-        return;
+  #show(task: Adding): void {
+    if (task.step.kind === "running") {
+      this.wasSeenRunning = true;
+      this.beingAdded = task.beingAdded ?? undefined;
+    } else {
+      this.beingAdded = undefined;
     }
+    this.outcome = addingOutcome(task);
   }
 }

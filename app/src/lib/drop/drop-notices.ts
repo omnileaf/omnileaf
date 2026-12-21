@@ -3,6 +3,7 @@ import { CircleAlert, CircleCheck, TriangleAlert } from "@lucide/svelte";
 import type { DropOutcome, FolderScan } from "#lib/ipc/bindings.ts";
 import { noticeFailureOf } from "#lib/notices/notice-failure.ts";
 import type { Notice, Notices } from "#lib/notices/notices.ts";
+import { addedTitle, addsBooks } from "#lib/library/scan-wording.ts";
 import { m } from "#lib/paraglide/messages.js";
 
 function addedNotice(
@@ -10,7 +11,7 @@ function addedNotice(
   folderName: (scan: FolderScan) => string,
 ): Notice {
   const name = folderName(scan);
-  return scan.books === 0
+  return !addsBooks(scan)
     ? {
         tone: "plain",
         icon: CircleAlert,
@@ -19,7 +20,7 @@ function addedNotice(
     : {
         tone: "plain",
         icon: CircleCheck,
-        title: m.library_scan_added({ books: scan.books, name }),
+        title: addedTitle(scan, name),
       };
 }
 
@@ -35,7 +36,10 @@ export function droppedNotices(
         {
           tone: "plain",
           icon: CircleCheck,
-          title: m.drop_copied({ count: outcome.files }),
+          title:
+            outcome.files === null
+              ? m.drop_copied_uncounted()
+              : m.drop_copied({ count: outcome.files }),
         },
       ];
     case "reading":

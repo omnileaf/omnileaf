@@ -7,6 +7,7 @@ use tokio::sync::broadcast;
 use crate::{
     FolderId, FolderRescan, FolderScan, LibraryError, ScanProgress, describe_error,
     ipc_brand::branded_number,
+    scan_counts::{AdultLeftOut, Uncounted},
 };
 
 const SCAN_STATE_BACKLOG: usize = 64;
@@ -110,11 +111,16 @@ pub enum ImportStep {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Type)]
 #[serde(tag = "stage", rename_all = "camelCase")]
 pub enum ScanCount {
-    Finding { found: u32 },
-    Reading { scanned: u32, total: u32 },
+    /// Left out, unless none were found yet, while 18+ series are, since any other number could count theirs.
+    Finding { found: Option<u32> },
+    /// Both left out, unless there is nothing to read, while 18+ series are, since any other number could count theirs.
+    Reading {
+        scanned: Option<u32>,
+        total: Option<u32>,
+    },
 }
 
-const NOTHING_FOUND_YET: ScanCount = ScanCount::Finding { found: 0 };
+const NOTHING_FOUND_YET: ScanCount = ScanCount::Finding { found: Some(0) };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Type)]
 #[serde(rename_all = "camelCase")]
@@ -214,8 +220,11 @@ impl ScanTask {
 
 fn count_of(progress: &ScanProgress) -> ScanCount {
     match *progress {
-        ScanProgress::Reading { scanned, total } => ScanCount::Reading { scanned, total },
-        ScanProgress::Finding { found } => ScanCount::Finding { found },
+        ScanProgress::Reading { scanned, total } => ScanCount::Reading {
+            scanned: Some(scanned),
+            total: Some(total),
+        },
+        ScanProgress::Finding { found } => ScanCount::Finding { found: Some(found) },
         ScanProgress::Adding { .. } => NOTHING_FOUND_YET,
     }
 }
@@ -230,6 +239,7 @@ struct ScanLog {
     last_scan: u32,
     last_revision: u32,
     entries: Vec<Entry>,
+    adult: AdultLeftOut,
 }
 
 impl ScanLog {
@@ -283,8 +293,25 @@ impl ScanLog {
     fn current(&self) -> Vec<FolderScanState> {
         self.entries
             .iter()
-            .map(|entry| entry.state.clone())
+            .map(|entry| self.told(entry.state.clone()))
             .collect()
+    }
+
+    fn told(&self, state: FolderScanState) -> FolderScanState {
+        state.told(self.adult.leaves_counts_out())
+    }
+
+    fn leave_adult_out(&mut self, adult: AdultLeftOut) -> Option<Vec<FolderScanState>> {
+        let left_out_before = self.adult.leaves_counts_out();
+        self.adult = adult;
+        if left_out_before == adult.leaves_counts_out() {
+            return None;
+        }
+        for entry in &mut self.entries {
+            self.last_revision += 1;
+            entry.state.revision = self.last_revision;
+        }
+        Some(self.current())
     }
 }
 
@@ -292,6 +319,7 @@ impl ScanLog {
 pub struct FolderScans {
     log: Arc<Mutex<ScanLog>>,
     told: broadcast::Sender<FolderScanState>,
+    replaced: broadcast::Sender<()>,
 }
 
 impl Default for FolderScans {
@@ -299,11 +327,17 @@ impl Default for FolderScans {
         Self {
             log: Arc::default(),
             told: broadcast::Sender::new(SCAN_STATE_BACKLOG),
+            replaced: broadcast::Sender::new(SCAN_STATE_BACKLOG),
         }
     }
 }
 
 impl FolderScans {
+    #[must_use]
+    pub fn state_told(&self, state: FolderScanState) -> FolderScanState {
+        self.log().told(state)
+    }
+
     #[must_use]
     pub fn current(&self) -> Vec<FolderScanState> {
         self.log().current()
@@ -314,15 +348,52 @@ impl FolderScans {
         self.told.subscribe()
     }
 
+    #[must_use]
+    pub fn subscribe_replaced(&self) -> broadcast::Receiver<()> {
+        self.replaced.subscribe()
+    }
+
     pub fn forget(&self, scans: &[ScanId]) {
         self.log().forget(scans);
+    }
+
+    pub(crate) fn leaves_counts_out(&self) -> bool {
+        self.log().adult.leaves_counts_out()
+    }
+
+    pub(crate) fn screenshot_mode_turned(&self, is_on: bool) {
+        self.leave_adult_out(|adult| AdultLeftOut {
+            screenshot_mode: is_on,
+            ..adult
+        });
+    }
+
+    pub(crate) fn adult_hiding_set(&self, hides_adult: bool) {
+        self.leave_adult_out(|adult| AdultLeftOut {
+            hides_adult,
+            ..adult
+        });
+    }
+
+    fn leave_adult_out(&self, change: impl FnOnce(AdultLeftOut) -> AdultLeftOut) {
+        let mut log = self.log();
+        let adult = change(log.adult);
+        let Some(retold) = log.leave_adult_out(adult) else {
+            return;
+        };
+        for state in retold {
+            self.tell(state);
+        }
+        if self.replaced.send(()).is_err() {
+            tracing::trace!("no one follows the folder scans");
+        }
     }
 
     pub(crate) fn start(&self, task: ScanTask, kept: ResultKept) -> ScanHandle {
         let mut log = self.log();
         let started = log.start(task, kept);
         let scan = started.scan;
-        self.tell(started);
+        self.tell(log.told(started));
         ScanHandle {
             scans: self.clone(),
             scan,
@@ -333,7 +404,7 @@ impl FolderScans {
     fn change(&self, scan: ScanId, change: impl FnOnce(&mut ScanTask)) {
         let mut log = self.log();
         if let Some(changed) = log.change(scan, ScanTask::is_running, change) {
-            self.tell(changed);
+            self.tell(log.told(changed));
         }
     }
 
@@ -348,7 +419,7 @@ impl FolderScans {
                 }
             },
         ) {
-            self.tell(changed);
+            self.tell(log.told(changed));
         }
     }
 
@@ -528,8 +599,8 @@ mod tests {
                     folder: folder("2"),
                     step: ScanStep::Running {
                         count: ScanCount::Reading {
-                            scanned: 6,
-                            total: 20
+                            scanned: Some(6),
+                            total: Some(20)
                         },
                     },
                 },

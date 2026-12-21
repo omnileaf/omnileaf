@@ -13,8 +13,9 @@
   } from "./folder-scans";
   import { folderRemovals } from "./folder-removals.ts";
   import { type FolderOutcome, FollowedAdd } from "./followed-add.svelte";
+  import { type ScanCard, ScanCards } from "./scan-cards.svelte";
   import ScanToast from "./ScanToast.svelte";
-  import { folderNameShown, problemsIn } from "./scan-wording";
+  import { addsBooks, folderNameShown, problemsIn } from "./scan-wording";
 
   let {
     source,
@@ -33,6 +34,7 @@
 
   const removals = folderRemovals();
   const importRevisions = new SvelteMap<ScanId, number>();
+  const cards = new ScanCards();
 
   function followImport({ scan, revision, task }: FolderScanState): void {
     if (task.kind !== "importing") {
@@ -46,16 +48,20 @@
     if (
       before !== undefined &&
       task.step.kind === "finished" &&
-      task.step.result.books > 0 &&
+      addsBooks(task.step.result) &&
+      !cards.has(scan) &&
       !removals.hasImport(scan)
     ) {
-      followInToast({ outcome: { kind: "scanned", scan: task.step.result } });
+      followInToast(
+        cards.card(scan, { kind: "scanned", scan: task.step.result }, revision),
+      );
     }
   }
 
   onMount(() =>
     followFolderScans(source, [
       followed,
+      cards,
       {
         follow: followImport,
         heardAll: () => undefined,
@@ -69,12 +75,12 @@
       (!android.isOn &&
         (outcome.kind === "finding" || outcome.kind === "reading")) ||
       (outcome.kind === "scanned" &&
-        outcome.scan.books > 0 &&
+        addsBooks(outcome.scan) &&
         followed.wasSeenRunning)
     );
   }
 
-  function followInToast(adding: { readonly outcome: FolderOutcome }): void {
+  function followInToast(adding: ScanCard): void {
     notices.present(
       ScanToast,
       (toast) => ({
@@ -88,15 +94,16 @@
     );
   }
 
-  let wasFollowed = false;
-
   $effect(() => {
-    const isFollowed = isFollowedInToast(followed.outcome);
-    if (isFollowed && !wasFollowed) {
+    const scan = followed.latest;
+    if (
+      scan !== undefined &&
+      !cards.has(scan) &&
+      isFollowedInToast(followed.outcome)
+    ) {
       untrack(() => {
-        followInToast(followed);
+        followInToast(cards.card(scan, followed.outcome));
       });
     }
-    wasFollowed = isFollowed;
   });
 </script>

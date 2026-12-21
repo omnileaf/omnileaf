@@ -5,6 +5,7 @@ import {
   emitFakeEvent,
   type FakeBackend,
 } from "./fake-backend.ts";
+import { tellScansTo } from "./fake-folder-scans.ts";
 import {
   accessibilityViolations,
   adding,
@@ -145,6 +146,7 @@ test.describe(
       context,
     }) => {
       const page = await context.newPage();
+      tellScansTo(page);
       const opening = Promise.withResolvers<undefined>();
       const subscribed = Promise.withResolvers<undefined>();
       const received: number[] = [];

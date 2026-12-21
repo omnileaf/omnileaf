@@ -46,6 +46,32 @@ test("shows the chosen folder with what its library holds", async () => {
     .toBeVisible();
 });
 
+test("gives the found library's last backup without counts while 18+ series are left out", async () => {
+  const { dialog } = await offer({
+    ...FOUND,
+    library: { ...FOUND.library, series: null, books: null },
+  });
+
+  await expect
+    .element(dialog.getByText("Last backup October 12, 2026", { exact: true }))
+    .toBeVisible();
+  await expect
+    .element(dialog.getByText(/series|book ·/u))
+    .not.toBeInTheDocument();
+});
+
+test("gives no detail for a found library never backed up while 18+ series are left out", async () => {
+  const { dialog } = await offer({
+    ...FOUND,
+    library: { series: null, books: null, lastBackupAtMs: null },
+  });
+
+  await expect
+    .element(dialog.getByText("/media/Sample Library", { exact: true }))
+    .toBeVisible();
+  await expect.element(dialog.getByText(/\d/u)).not.toBeInTheDocument();
+});
+
 test("says Omnileaf restarts with it and the current library stays", async () => {
   const { dialog } = await offer(FOUND);
 

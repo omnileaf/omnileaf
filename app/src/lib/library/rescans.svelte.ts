@@ -116,12 +116,16 @@ export class Rescans implements FolderScanFollower {
   }
 
   heardAll(states: readonly FolderScanState[]): void {
-    if (!this.#shown.isRunningMissingFrom(states)) {
+    if (!this.#shown.isMissingFrom(states)) {
       return;
     }
     this.#pending = undefined;
     const { status } = this;
-    if (status.kind === "finding" || status.kind === "reading") {
+    if (
+      status.kind === "finished" ||
+      ((status.kind === "finding" || status.kind === "reading") &&
+        this.#shown.isRunningMissingFrom(states))
+    ) {
       this.status = { kind: "idle" };
     }
   }
