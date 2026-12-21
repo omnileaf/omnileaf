@@ -514,6 +514,7 @@ test.describe(
         await page.getByRole("menuitem", { name: "Edit details" }).click();
         await page.getByRole("button", { name: "Add a person" }).click();
         const role = page.getByRole("combobox", { name: "Role" });
+        await settle(page.getByRole("dialog").filter({ has: role }).last());
         await tapWithFinger(page, role);
         const last = page.getByRole("option").last();
         const lastRole = (await last.textContent())?.trim() ?? "";
