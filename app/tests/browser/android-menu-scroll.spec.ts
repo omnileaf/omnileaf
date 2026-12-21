@@ -39,8 +39,10 @@ interface Point {
 interface OpenMenu {
   readonly page: Page;
   readonly menu: Locator;
-  readonly firstChoice: Locator;
-  readonly outside: Locator;
+  readonly dragChoice: Locator;
+  readonly outside: () => Point | Promise<Point>;
+  readonly backdrop?: Locator;
+  readonly dragUp?: boolean;
 }
 
 interface MenuKind {
@@ -103,6 +105,54 @@ function twoFrames(page: Page): Promise<void> {
   );
 }
 
+async function settleMenu(menu: Locator): Promise<void> {
+  await expect(menu).toBeVisible();
+  await menu.evaluate(async (element) => {
+    await Promise.all(
+      [
+        ...element.getAnimations(),
+        ...(element.closest("[role=dialog]")?.getAnimations() ?? []),
+      ].map((animation) => animation.finished),
+    );
+  });
+}
+
+async function checkHit(target: Locator, point: Point): Promise<void> {
+  expect(
+    await target.evaluate(
+      (element, { x, y }) => element.contains(document.elementFromPoint(x, y)),
+      point,
+    ),
+  ).toBe(true);
+}
+
+async function expectScrollAfterClosing(
+  shown: OpenMenu,
+  point: Point,
+  gesture: () => Promise<void>,
+): Promise<void> {
+  await closeTheMenu(shown);
+  await twoFrames(shown.page);
+  const scroller = await shown.page.evaluateHandle(({ x, y }) => {
+    let element = document.elementFromPoint(x, y);
+    while (element) {
+      if (
+        element.scrollHeight > element.clientHeight &&
+        ["auto", "scroll"].includes(getComputedStyle(element).overflowY)
+      ) {
+        return element;
+      }
+      element = element.parentElement;
+    }
+    throw new Error("No scrollable surface under the gesture");
+  }, point);
+  const offset = () => scroller.evaluate((element) => element.scrollTop);
+  const before = await offset();
+  await gesture();
+  await expect.poll(offset).toBeGreaterThan(before);
+  await scroller.dispose();
+}
+
 async function middleOf(locator: Locator): Promise<Point> {
   const box = await boxOf(locator);
   return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
@@ -138,8 +188,9 @@ async function turnAWheel(page: Page, over: Point): Promise<void> {
 }
 
 /** A height beyond the open menu with room to land on, above it or below it. */
-async function pastTheMenu({ page, menu }: OpenMenu): Promise<number> {
+async function pastTheMenu({ page, menu, dragUp }: OpenMenu): Promise<number> {
   const { y, height } = await boxOf(menu);
+  if (dragUp) return y / 2;
   const below = (page.viewportSize()?.height ?? 0) - (y + height);
   return below > y ? y + height + below / 2 : y / 2;
 }
@@ -183,9 +234,10 @@ const KINDS: readonly MenuKind[] = [
       const menu = library.getByRole("menu");
       return {
         page: library,
+        dragUp: true,
         menu,
-        firstChoice: menu.getByRole("menuitem").first(),
-        outside: covers.getByRole("link").nth(2),
+        dragChoice: menu.getByRole("menuitem").last(),
+        outside: () => middleOf(covers.getByRole("link").nth(2)),
       };
     },
   },
@@ -199,8 +251,12 @@ const KINDS: readonly MenuKind[] = [
       return {
         page,
         menu,
-        firstChoice: menu.getByRole("menuitem").first(),
-        outside: page.locator("[data-shown-page]"),
+        dragChoice: menu.getByRole("menuitem").first(),
+        backdrop: page.locator("[data-dialog-overlay]"),
+        outside: () => ({
+          x: SHORT_WINDOW.width / 2,
+          y: SHORT_WINDOW.height * 0.2,
+        }),
       };
     },
   },
@@ -218,8 +274,9 @@ const KINDS: readonly MenuKind[] = [
       return {
         page,
         menu,
-        firstChoice: menu.getByRole("option").first(),
-        outside: sheet.getByRole("radio", { name: "Two pages" }),
+        dragChoice: menu.getByRole("option").first(),
+        outside: () =>
+          middleOf(sheet.getByRole("radio", { name: "Two pages" })),
       };
     },
   },
@@ -238,57 +295,73 @@ test.describe(
         page,
       }) => {
         const shown = await kind.open(page);
-        await expect(shown.menu).toBeVisible();
+        await settleMenu(shown.menu);
         const before = await watchScrollersBehindTheMenu(shown.page);
-        const outside = await middleOf(shown.outside);
+        const outside = await shown.outside();
+        await checkHit(
+          shown.backdrop ?? shown.page.locator("[data-menu-shield]").last(),
+          outside,
+        );
 
-        await dragAFinger(shown.page, outside, { x: 0, y: -DRAG_PX });
+        await dragAFinger(shown.page, outside, {
+          x: 0,
+          y: -Math.min(DRAG_PX, outside.y / 2),
+        });
 
         await twoFrames(shown.page);
         expect(await scrollersBehindTheMenu(shown.page)).toEqual(before);
-        await closeTheMenu(shown);
-        await dragAFinger(shown.page, outside, { x: 0, y: -DRAG_PX });
-        await expect
-          .poll(() => scrollersBehindTheMenu(shown.page))
-          .not.toEqual(before);
+        await expectScrollAfterClosing(shown, outside, () =>
+          dragAFinger(shown.page, outside, {
+            x: 0,
+            y: -Math.min(DRAG_PX, outside.y / 2),
+          }),
+        );
       });
 
       test(`stays put under ${kind.name} for a drag that starts on it and leaves it`, async ({
         page,
       }) => {
         const shown = await kind.open(page);
-        await expect(shown.menu).toBeVisible();
+        await settleMenu(shown.menu);
         const before = await watchScrollersBehindTheMenu(shown.page);
-        const start = await middleOf(shown.firstChoice);
+        const start = await middleOf(shown.dragChoice);
 
-        await dragAFinger(shown.page, start, {
-          x: 0,
-          y: (await pastTheMenu(shown)) - start.y,
-        });
+        const drag = { x: 0, y: (await pastTheMenu(shown)) - start.y };
+        await checkHit(shown.menu, start);
+        await dragAFinger(shown.page, start, drag);
 
         await twoFrames(shown.page);
         expect(await scrollersBehindTheMenu(shown.page)).toEqual(before);
+        if (shown.dragUp) {
+          await expectScrollAfterClosing(shown, start, () =>
+            dragAFinger(shown.page, start, drag),
+          );
+        }
       });
 
       test(`stays put under ${kind.name} for a wheel over the page or the menu, and scrolls for it once it closes`, async ({
         page,
       }) => {
         const shown = await kind.open(page);
-        await expect(shown.menu).toBeVisible();
+        await settleMenu(shown.menu);
         const before = await watchScrollersBehindTheMenu(shown.page);
-        const outside = await middleOf(shown.outside);
+        const outside = await shown.outside();
+        await checkHit(
+          shown.backdrop ?? shown.page.locator("[data-menu-shield]").last(),
+          outside,
+        );
 
         await turnAWheel(shown.page, outside);
-        await turnAWheel(shown.page, await middleOf(shown.menu));
+        const inside = await middleOf(shown.menu);
+        await checkHit(shown.menu, inside);
+        await turnAWheel(shown.page, inside);
 
         await expect(shown.menu).toBeVisible();
         await twoFrames(shown.page);
         expect(await scrollersBehindTheMenu(shown.page)).toEqual(before);
-        await closeTheMenu(shown);
-        await turnAWheel(shown.page, outside);
-        await expect
-          .poll(() => scrollersBehindTheMenu(shown.page))
-          .not.toEqual(before);
+        await expectScrollAfterClosing(shown, outside, () =>
+          turnAWheel(shown.page, outside),
+        );
       });
     }
   },
