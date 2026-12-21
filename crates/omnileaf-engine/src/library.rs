@@ -2082,19 +2082,22 @@ impl Library {
     #[tracing::instrument(skip_all)]
     pub async fn set_adult_content(&self, content: AdultContent) -> Result<(), LibraryError> {
         let stored = content.into();
+        let scans = self.folder_scans.clone();
         let changed = self
             .store
             .database()
-            .write(move |transaction| {
-                let was = AdultSeen::stored_setting(transaction)?;
-                set_adult_content(transaction, &stored)?;
-                Ok(was != content)
-            })
+            .write_then(
+                move |transaction| {
+                    let was = AdultSeen::stored_setting(transaction)?;
+                    set_adult_content(transaction, &stored)?;
+                    Ok(was != content)
+                },
+                move |_| scans.adult_hiding_set(content.hides_adult()),
+            )
             .await?;
         if changed {
             self.note_catalog_written();
         }
-        self.folder_scans.adult_hiding_set(content.hides_adult());
         Ok(())
     }
 

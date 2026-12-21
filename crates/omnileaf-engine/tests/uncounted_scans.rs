@@ -13,7 +13,13 @@ mod support;
 mod told_scans;
 mod tree_of_folder;
 
-use std::{fs, path::Path, sync::Arc};
+use std::{
+    fs,
+    future::{Future, poll_fn},
+    path::Path,
+    sync::Arc,
+    task::Poll,
+};
 
 use books::{write_book, write_book_with};
 use omnileaf_engine::{
@@ -338,13 +344,7 @@ async fn uses_the_restored_adult_setting_for_kept_scan_counts_after_restore_and_
     library
         .add_folder_followed(comics.path().to_path_buf(), ResultKept::UntilForgotten)
         .await;
-    let making = BackupMaking {
-        app_version: "0.1.0".into(),
-        device: "Sample Phone".into(),
-        made_at_ms: 1_790_000_000_000,
-        utc_offset_minutes: 0,
-        tells_counts: false,
-    };
+    let making = backup_making();
     View::Hide.turn_on(&library).await;
     let hidden = library
         .export_backup(making.clone(), Vec::new())
@@ -374,6 +374,62 @@ async fn uses_the_restored_adult_setting_for_kept_scan_counts_after_restore_and_
     assert_eq!(restored_counts, [(before + 1, None)]);
     assert_eq!(kept_books(&library), [(before + 2, Some(3))]);
     assert_eq!(std::iter::from_fn(|| replaced.try_recv().ok()).count(), 2);
+}
+
+fn backup_making() -> BackupMaking {
+    BackupMaking {
+        app_version: "0.1.0".into(),
+        device: "Sample Phone".into(),
+        made_at_ms: 1_790_000_000_000,
+        utc_offset_minutes: 0,
+        tells_counts: false,
+    }
+}
+
+#[tokio::test]
+async fn keeps_scan_counts_hidden_when_an_earlier_show_write_resumes_after_hide_is_restored() {
+    let (library, home) = library_in("uncounted-restore-order").await;
+    let comics = ScratchFolder::new("uncounted-restore-order-comics");
+    write_comics(comics.path());
+    library
+        .add_folder_followed(comics.path().to_path_buf(), ResultKept::UntilForgotten)
+        .await;
+    View::Hide.turn_on(&library).await;
+    let hidden = library
+        .export_backup(backup_making(), Vec::new())
+        .await
+        .unwrap()
+        .out;
+    let mut connection = rusqlite::Connection::open(home.path().join("library.sqlite")).unwrap();
+    let held = connection
+        .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+        .unwrap();
+    let show = library.set_adult_content(AdultContent::default());
+    tokio::pin!(show);
+
+    poll_fn(|cx| {
+        assert!(show.as_mut().poll(cx).is_pending());
+        Poll::Ready(())
+    })
+    .await;
+    held.rollback().unwrap();
+    library
+        .restore_backup(LibraryBackup::parse(&hidden).unwrap())
+        .await
+        .unwrap();
+    show.await.unwrap();
+
+    assert_eq!(
+        library.adult_content().await.unwrap().treatment,
+        AdultTreatment::Hide
+    );
+    assert_eq!(
+        kept_books(&library)
+            .into_iter()
+            .map(|(_, books)| books)
+            .collect::<Vec<_>>(),
+        [None]
+    );
 }
 
 #[tokio::test]

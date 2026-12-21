@@ -125,7 +125,8 @@ impl Database {
         self.write(|_| Ok(()))
     }
 
-    pub(crate) fn write_then<T, F, C>(
+    /// Runs `committed` on the writer thread after a successful commit and before the next write.
+    pub fn write_then<T, F, C>(
         &self,
         job: F,
         committed: C,
