@@ -37,9 +37,16 @@ fn uncounted_types(skipped: Vec<SkippedType>) -> Vec<SkippedType> {
         .into_iter()
         .map(|skipped| SkippedType {
             files: uncounted(skipped.files),
+            first_locations: Vec::new(),
             ..skipped
         })
         .collect()
+}
+
+impl<T: Uncounted> Uncounted for Vec<T> {
+    fn uncounted(self) -> Self {
+        self.into_iter().map(Uncounted::uncounted).collect()
+    }
 }
 
 impl Uncounted for FolderScan {
@@ -226,7 +233,10 @@ mod tests {
         SkippedType {
             file_type: FileType::try_from("cbr".to_owned()).expect("a file type"),
             files,
-            first_locations: vec!["Sample Series 01/v02.cbr".to_owned()],
+            first_locations: files
+                .map(|_| "Sample Series 01/v02.cbr".to_owned())
+                .into_iter()
+                .collect(),
         }
     }
 

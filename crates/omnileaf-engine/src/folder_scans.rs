@@ -334,6 +334,11 @@ impl Default for FolderScans {
 
 impl FolderScans {
     #[must_use]
+    pub fn state_told(&self, state: FolderScanState) -> FolderScanState {
+        self.log().told(state)
+    }
+
+    #[must_use]
     pub fn current(&self) -> Vec<FolderScanState> {
         self.log().current()
     }

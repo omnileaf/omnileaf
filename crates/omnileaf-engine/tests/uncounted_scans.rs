@@ -17,9 +17,9 @@ use std::{fs, path::Path, sync::Arc};
 
 use books::{write_book, write_book_with};
 use omnileaf_engine::{
-    AdultContent, AdultTreatment, DropMode, DropOutcome, FileChanges, FolderId, FolderScan,
-    FolderScanState, FoundLibrary, HomeChoice, ImportStep, Library, RescanOutcome, ResultKept,
-    RootLocator, ScanCount, ScanStep, ScanTask, found_library_in,
+    AdultContent, AdultTreatment, BackupMaking, DropMode, DropOutcome, FileChanges, FolderId,
+    FolderScan, FolderScanState, FoundLibrary, HomeChoice, ImportStep, Library, LibraryBackup,
+    RescanOutcome, ResultKept, RootLocator, ScanCount, ScanStep, ScanTask, found_library_in,
 };
 use omnileaf_formats::Storage;
 use support::{FixedClock, ScratchFolder};
@@ -328,6 +328,90 @@ async fn takes_the_count_from_a_kept_scan_once_18_plus_series_are_left_out_and_g
         )
     );
     assert_eq!(told, [before + 1, before + 2]);
+}
+
+#[tokio::test]
+async fn uses_the_restored_adult_setting_for_kept_scan_counts_after_restore_and_undo() {
+    let (library, _home) = library_in("uncounted-restored").await;
+    let comics = ScratchFolder::new("uncounted-restored-comics");
+    write_comics(comics.path());
+    library
+        .add_folder_followed(comics.path().to_path_buf(), ResultKept::UntilForgotten)
+        .await;
+    let making = BackupMaking {
+        app_version: "0.1.0".into(),
+        device: "Sample Phone".into(),
+        made_at_ms: 1_790_000_000_000,
+        utc_offset_minutes: 0,
+        tells_counts: false,
+    };
+    View::Hide.turn_on(&library).await;
+    let hidden = library
+        .export_backup(making.clone(), Vec::new())
+        .await
+        .unwrap()
+        .out;
+    View::Show.turn_on(&library).await;
+    let [(before, Some(3))] = kept_books(&library)[..] else {
+        panic!("expected one kept scan that added three books");
+    };
+    let mut replaced = library.folder_scans().subscribe_replaced();
+
+    let restored = library
+        .restore_backup_keeping(
+            LibraryBackup::parse(&hidden).unwrap(),
+            making,
+            |copy| async move { Ok::<_, ()>(copy) },
+        )
+        .await
+        .unwrap();
+    let restored_counts = kept_books(&library);
+    library
+        .restore_backup(LibraryBackup::parse(&restored.kept).unwrap())
+        .await
+        .unwrap();
+
+    assert_eq!(restored_counts, [(before + 1, None)]);
+    assert_eq!(kept_books(&library), [(before + 2, Some(3))]);
+    assert_eq!(std::iter::from_fn(|| replaced.try_recv().ok()).count(), 2);
+}
+
+#[tokio::test]
+async fn leaves_out_earlier_bulk_rescan_counts_when_a_later_folder_is_scanned_under_hide() {
+    let (library, _home) = library_in("uncounted-bulk").await;
+    let comics = ScratchFolder::new("uncounted-bulk-first");
+    write_comics(comics.path());
+    let second = ScratchFolder::new("uncounted-bulk-second");
+    let second_book = second.path().join(IMPORTED).join(PLAIN).join("v01.cbz");
+    write_book(&second_book, 4);
+    let tree = TreeOfFolder::over(second, IMPORTED);
+    let place = tree.locator();
+    let open_tree = tree.clone();
+    let library = Arc::new(library.reading_trees_with(Arc::new(move |_| {
+        Arc::clone(&open_tree) as Arc<dyn Storage>
+    })));
+    library
+        .add_folder(comics.path().to_path_buf())
+        .await
+        .unwrap();
+    let first = linked_folder(&library).await;
+    library.add_folder(place).await.unwrap();
+    write_book(&comics.path().join(PLAIN).join("v04.cbz"), 5);
+    write_book(&second_book.with_file_name("v02.cbz"), 6);
+    let mut held = tree.hold_the_next_open();
+
+    let scanning = library.clone();
+    let mut rescans = tokio::spawn(async move { scanning.rescan_folders().await });
+    held.reached(&mut rescans).await;
+    View::Hide.turn_on(&library).await;
+    held.release();
+    let rescans = rescans.await.unwrap().unwrap();
+
+    let first = rescans.iter().find(|scan| scan.id == first).unwrap();
+    let RescanOutcome::Rescanned(changes) = &first.outcome else {
+        panic!("expected a rescan of the first folder");
+    };
+    assert_eq!(changes.added, None);
 }
 
 #[tokio::test]

@@ -164,7 +164,7 @@ fn scans_told(
     scans: &FolderScans,
 ) -> Option<ScansTold> {
     match received {
-        Ok(state) => Some(ScansTold::One(state)),
+        Ok(state) => Some(ScansTold::One(scans.state_told(state))),
         Err(RecvError::Lagged(missed)) => {
             tracing::debug!(missed, "fell behind the folder scans");
             Some(ScansTold::All(scans.current()))
@@ -175,10 +175,47 @@ fn scans_told(
 
 #[cfg(test)]
 mod tests {
-    use omnileaf_engine::FolderScans;
+    use omnileaf_engine::{FolderScans, Library, ScanStep, ScanTask};
+    use omnileaf_testkit::{ScratchFolder, write_sample_library};
     use tokio::sync::broadcast::error::RecvError;
 
     use super::{ScansTold, scans_replaced, scans_told};
+
+    #[tokio::test]
+    async fn drops_the_count_from_an_event_queued_before_screenshot_mode() {
+        let home = ScratchFolder::new("queued-scan-home");
+        let books = ScratchFolder::new("queued-scan-books");
+        write_sample_library(books.path()).unwrap();
+        let library = Library::open(home.path().to_path_buf(), omnileaf_engine::SystemClock)
+            .await
+            .unwrap();
+        let scans = library.folder_scans();
+        let mut updates = scans.subscribe();
+        library
+            .add_folder(books.path().to_path_buf())
+            .await
+            .unwrap();
+        library.set_screenshot_mode(true);
+        let event = std::iter::from_fn(|| updates.try_recv().ok())
+            .find(|event| {
+                matches!(
+                    event.task,
+                    ScanTask::Adding {
+                        step: ScanStep::Finished { .. },
+                        ..
+                    }
+                )
+            })
+            .unwrap();
+
+        let told = scans_told(Ok(event), scans);
+
+        assert!(matches!(
+            told,
+            Some(ScansTold::One(state))
+                if matches!(&state.task, ScanTask::Adding { step: ScanStep::Finished { result }, .. } if result.books.is_none())
+        ));
+    }
 
     #[test]
     fn tells_every_current_scan_at_once_after_falling_behind() {
