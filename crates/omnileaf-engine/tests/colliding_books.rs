@@ -79,7 +79,7 @@ struct Shelf {
     router: ResourceRouter,
     place: Place,
     _home: ScratchFolder,
-    _cache: ScratchFolder,
+    cache: ScratchFolder,
 }
 
 fn write_book(folder: &Path, series: &str, content: usize) -> PathBuf {
@@ -143,8 +143,13 @@ impl Shelf {
             router: ResourceRouter::open(cache.path()).unwrap(),
             place,
             _home: home,
-            _cache: cache,
+            cache,
         }
+    }
+
+    /// Windows prevents moving the containing folder while an archive is open.
+    fn release_cached_archives(&mut self) {
+        self.router = ResourceRouter::open(self.cache.path()).unwrap();
     }
 
     fn folder(&self) -> &Path {
@@ -411,7 +416,7 @@ async fn keeps_forty_true_copies_one_book_with_forty_files() {
 
 #[tokio::test]
 async fn settles_a_newcomer_into_its_own_book_once_its_holder_s_folder_comes_back() {
-    let shelf = Shelf::on_disk("colliding-unplugged").await;
+    let mut shelf = Shelf::on_disk("colliding-unplugged").await;
     shelf.write(FIRST, 0);
     shelf.add().await;
     let holder_folder = shelf.linked().await;
@@ -419,6 +424,7 @@ async fn settles_a_newcomer_into_its_own_book_once_its_holder_s_folder_comes_bac
     shelf.read_to(holder, READ_TO).await;
     let other = ScratchFolder::new("colliding-unplugged-other");
     write_book(other.path(), SECOND, 1);
+    shelf.release_cached_archives();
     let unplugged = shelf.folder().with_extension("unplugged");
     fs::rename(shelf.folder(), &unplugged).unwrap();
 
