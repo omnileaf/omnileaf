@@ -4150,7 +4150,7 @@ test("tells a rescan and an add without counts while 18+ series are hidden", asy
 });
 
 test("tells a kept scan's counts again once Screenshot mode is turned off", async () => {
-  const { backend } = backendFor("rescan=changes");
+  const { backend } = backendFor("rescan=changes&skipped=types");
   await backend.rescanLibraryFolder(LIBRARY_FOLDER, "untilForgotten");
 
   await backend.setScreenshotMode(true);
@@ -4159,7 +4159,20 @@ test("tells a kept scan's counts again once Screenshot mode is turned off", asyn
   const afterwards = finishedRescanOf(await backend.libraryFolderScans());
 
   expect(inScreenshotMode.outcome).toMatchObject({ added: null });
+  expect(inScreenshotMode.skippedTypes).toEqual([
+    { fileType: "cbr", files: null, firstLocations: [] },
+    { fileType: "rar", files: null, firstLocations: [] },
+  ]);
   expect(afterwards.outcome).toMatchObject({ added: 2 });
+  expect(
+    afterwards.skippedTypes?.map(({ files, firstLocations }) => [
+      files,
+      firstLocations.length,
+    ]),
+  ).toEqual([
+    [3, 3],
+    [1, 1],
+  ]);
 });
 
 test("counts a found library and copied files only while 18+ series are shown", async () => {

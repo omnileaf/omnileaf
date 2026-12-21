@@ -264,7 +264,11 @@ function uncountedCount(count: ScanCount): ScanCount {
 type SkippedTypes = NonNullable<FolderScan["skippedTypes"]>;
 
 function uncountedTypes(skipped: SkippedTypes): SkippedTypes {
-  return skipped.map((type) => ({ ...type, files: uncounted(type.files) }));
+  return skipped.map((type) => ({
+    ...type,
+    files: uncounted(type.files),
+    firstLocations: [],
+  }));
 }
 
 function uncountedScan(scan: FolderScan): FolderScan {
