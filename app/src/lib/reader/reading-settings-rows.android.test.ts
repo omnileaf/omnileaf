@@ -111,16 +111,16 @@ test("sets a switch row with one line under its title 72px tall, the switch cent
 test("pads a switch row of three lines 12px and lines its switch up with the title", async () => {
   await openSheet();
 
-  const learn = row("Learn my reading speed");
+  const summary = row("Book summary");
   const offsetOf = (rect: DOMRect): number =>
-    rect.top - learn.getBoundingClientRect().top;
+    rect.top - summary.getBoundingClientRect().top;
 
-  expect(learn.getBoundingClientRect().height).toBeGreaterThan(TWO_LINE_ROW);
+  expect(summary.getBoundingClientRect().height).toBeGreaterThan(TWO_LINE_ROW);
   expect(
-    offsetOf(words(learn, "Learn my reading speed").getBoundingClientRect()),
+    offsetOf(words(summary, "Book summary").getBoundingClientRect()),
   ).toBeCloseTo(THREE_LINE_PADDING, 0);
   await expect
-    .poll(() => offsetOf(trackOf(learn)))
+    .poll(() => offsetOf(trackOf(summary)))
     .toBeCloseTo(THREE_LINE_PADDING, 0);
 });
 
