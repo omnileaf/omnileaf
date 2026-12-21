@@ -1428,8 +1428,10 @@
     };
   }
 
-  beforeNavigate(() => {
-    libraryReturn.keep(screenNow());
+  beforeNavigate(({ from, to }) => {
+    if (from?.route.id === "/(app)" && to?.route.id !== "/(app)") {
+      libraryReturn.keep(screenNow());
+    }
   });
 
   $effect(() => skeleton.wait());
