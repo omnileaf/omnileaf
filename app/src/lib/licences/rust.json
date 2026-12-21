@@ -1950,7 +1950,7 @@
     },
     {
       "name": "libsqlite3-sys",
-      "version": "0.40.0",
+      "version": "0.41.0",
       "licence": "MIT",
       "texts": [
         82
@@ -2753,7 +2753,7 @@
     },
     {
       "name": "rusqlite",
-      "version": "0.43.0",
+      "version": "0.44.0",
       "licence": "MIT",
       "texts": [
         82

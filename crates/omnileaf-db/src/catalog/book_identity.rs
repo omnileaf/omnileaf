@@ -940,12 +940,12 @@ mod tests {
                 "SEARCH kept USING PRIMARY KEY (book_id=?) LEFT-JOIN",
                 "SEARCH own USING INDEX sqlite_autoindex_book_file_1 (root_id=? AND location=?) LEFT-JOIN",
                 "CORRELATED SCALAR SUBQUERY 2",
-                "SEARCH member USING INDEX book_by_digested_content (content_fp=?)",
+                "SEARCH member USING COVERING INDEX book_by_digested_content (content_fp=?)",
                 "CORRELATED SCALAR SUBQUERY 3",
                 "SEARCH gone USING COVERING INDEX kept_book_pages_by_content (content_fp=?)",
                 "SEARCH own_book USING PRIMARY KEY (id=?) LEFT-JOIN",
                 "CORRELATED SCALAR SUBQUERY 2",
-                "SEARCH member USING INDEX book_by_digested_content (content_fp=?)",
+                "SEARCH member USING COVERING INDEX book_by_digested_content (content_fp=?)",
                 "CORRELATED SCALAR SUBQUERY 3",
                 "SEARCH gone USING COVERING INDEX kept_book_pages_by_content (content_fp=?)",
                 "CORRELATED SCALAR SUBQUERY 4",
@@ -977,7 +977,7 @@ mod tests {
             [
                 "MERGE (UNION)",
                 "LEFT",
-                "SEARCH book USING INDEX book_by_digested_content (content_fp=?)",
+                "SEARCH book USING COVERING INDEX book_by_digested_content (content_fp=?)",
                 "RIGHT",
                 "SEARCH kept_book_pages USING COVERING INDEX kept_book_pages_by_content (content_fp=?)",
             ]
