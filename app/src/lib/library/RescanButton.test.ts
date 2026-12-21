@@ -1,3 +1,4 @@
+import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import { afterEach, expect, test } from "vitest";
 import { page } from "vitest/browser";
 import { render } from "vitest-browser-svelte";
@@ -14,14 +15,15 @@ import {
   removeAnimationsOnThePhone,
 } from "../../../tests/components/motion-states";
 
-import type { LibraryFolder, Platform } from "#lib/ipc/bindings.ts";
+import { commands, type Platform } from "#lib/ipc/bindings.ts";
 import { followCorePlatform } from "#lib/page/platform.ts";
 
+import { readFolderList } from "./library-folders.svelte";
 import { Rescans } from "./rescans.svelte";
 import RescanButton from "./RescanButton.svelte";
 
-const FOLDER: LibraryFolder = {
-  id: "2" as LibraryFolder["id"],
+const FOLDER = {
+  id: "2",
   kind: "linked",
   name: "Comics",
   location: "/books/Comics",
@@ -29,6 +31,7 @@ const FOLDER: LibraryFolder = {
 };
 
 afterEach(async () => {
+  clearMocks();
   await forgetMotionStates();
 });
 
@@ -38,16 +41,22 @@ async function turnsWhileRescanning(
 ): Promise<number[]> {
   followCorePlatform(platform);
   await page.viewport(screen.width, screen.height);
+  mockIPC(() => ({ folders: [FOLDER], next: null }));
+  const folders = await readFolderList(commands.libraryFolders);
+  if (folders.kind !== "loaded" || folders.linked[0] === undefined) {
+    throw new Error("the linked folder is missing");
+  }
+  const [folder] = folders.linked;
   const rescans = new Rescans(
     () => new Promise(() => undefined),
     () => {
       throw new Error("the icon test does not remove books");
     },
-    () => ({ kind: "loaded", home: undefined, linked: [FOLDER] }),
+    () => folders,
   );
-  void rescans.rescan(FOLDER);
+  void rescans.rescan(folder);
   const shown = await render(RescanButton, {
-    folder: FOLDER,
+    folder,
     rescans,
     usesStandIns: false,
   });
