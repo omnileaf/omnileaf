@@ -238,11 +238,22 @@ test.describe("Android reader status bar", { tag: "@native" }, () => {
         .getByRole("radio", { name: "Match the app", exact: true })
         .click();
 
+      await expect(
+        controls.getByRole("radio", { name: "Match the app", exact: true }),
+      ).toHaveAttribute("aria-checked", "true");
+      await expect.poll(lastReportedStatusTheme).toBe("dark");
+      await page.keyboard.press("Escape");
+      await page.getByRole("button", { name: "Show the controls" }).tap();
       await expect.poll(lastReportedStatusTheme).toBe("light");
       expect(lastReportedTheme()).toBe("dark");
 
+      await page
+        .getByRole("button", { name: "Reading settings", exact: true })
+        .click();
+      await expect.poll(lastReportedStatusTheme).toBe("dark");
       await controls.getByRole("radio", { name: "Dark", exact: true }).click();
-
+      await page.keyboard.press("Escape");
+      await page.getByRole("button", { name: "Show the controls" }).tap();
       await expect.poll(lastReportedStatusTheme).toBe("dark");
     });
   }

@@ -21,10 +21,14 @@
     type SheetBackdrop,
     type SheetGround,
     type SheetHeight,
-    type SheetStops,
     sheetLook,
   } from "./sheet.ts";
   import { A_THIRD } from "./drag.ts";
+  import {
+    ReaderSheetDrag,
+    readerSheetSizes,
+    reportsReaderHeight,
+  } from "./reader-sheet-drag.svelte.ts";
   import { SheetDrag } from "./sheet-drag.svelte.ts";
 
   interface SheetMotion {
@@ -53,7 +57,7 @@
     reduced: "",
   };
 
-  const ANDROID_PHONE_MOTION: SheetMotion = {
+  const NATIVE_PHONE_MOTION: SheetMotion = {
     offScreen:
       "motion-surface:data-starting-style:translate-y-full motion-surface:starting:translate-y-full motion-surface:closed:translate-y-full",
     settles:
@@ -76,7 +80,8 @@
     height = "fit",
     backdrop = "dimmed",
     ground = "plain",
-    stops,
+    readerStops,
+    onReaderHeight,
     movesWith = "sheets",
     onOpenAutoFocus,
     onCloseAutoFocus,
@@ -89,71 +94,120 @@
     height?: SheetHeight;
     backdrop?: SheetBackdrop;
     ground?: SheetGround;
-    stops?: SheetStops | undefined;
+    readerStops?: boolean | undefined;
+    onReaderHeight?: ((height: number) => void) | undefined;
     movesWith?: "sheets" | "reader";
     children: Snippet;
   } = $props();
 
   const DRAG_ZONES = `[data-sheet-handle], [${SHEET_DRAG_ZONE}]`;
+  const READER_DRAG_HANDLE = "[data-sheet-handle]";
   const HANDLE =
     "mbs-sheet-handle-gap shrink-0 self-center rounded-full bg-sheet-handle block-sheet-handle-block inline-sheet-handle";
 
   const platform = currentPlatform();
   const look = sheetLook(platform);
   const width = new WindowWidth();
-  const isAndroidPhone = $derived(
-    phoneOf(platform, width.current) === "android",
+  const phone = $derived(phoneOf(platform, width.current));
+  const isAndroidPhone = $derived(phone === "android");
+  const readerSheet = $derived(
+    readerStops === true && (phone === "android" || phone === "ios"),
   );
   const motion = $derived(
-    isAndroidPhone ? ANDROID_PHONE_MOTION : TODAYS_MOTION,
+    isAndroidPhone || readerSheet ? NATIVE_PHONE_MOTION : TODAYS_MOTION,
   );
   const movingGroup = $derived(
-    isAndroidPhone && movesWith === "reader" ? movesWith : undefined,
+    (isAndroidPhone || readerSheet) && movesWith === "reader"
+      ? movesWith
+      : undefined,
   );
   let handle = $state<HTMLElement | null>(null);
   let firstControlFrame: number | undefined;
-  let isExpanded = $state(false);
-  let stopGap = $state<DOMRectReadOnly>();
-  const stopSizes = $derived.by(() => {
-    if (!isAndroidPhone || stops === undefined) {
-      return undefined;
-    }
-    const full = `min(100dvh, ${stops.full})`;
-    const peek = `min(${full}, ${stops.peek})`;
-    return { full, peek };
-  });
-  const canExpand = $derived(
-    stopSizes !== undefined && !isExpanded && (stopGap?.height ?? 0) > 0,
+  let readerViewport = $state<DOMRectReadOnly>();
+  let readerBodyMinimum = $state<DOMRectReadOnly>();
+  let readerHeader = $state(0);
+  const readerDrag = new ReaderSheetDrag();
+  const readerSizes = $derived(
+    readerViewport === undefined || readerBodyMinimum === undefined
+      ? undefined
+      : readerSheetSizes(
+          readerViewport.height,
+          readerHeader,
+          readerBodyMinimum.height,
+        ),
   );
 
-  function expand(): void {
-    if (canExpand) {
-      drag.settled();
-      isExpanded = true;
+  function observeReaderHeader(sheet: HTMLElement): () => void {
+    const header = sheet.querySelector<HTMLElement>(`[${SHEET_DRAG_ZONE}]`);
+    if (header === null) {
+      return () => undefined;
     }
+    const observer = new ResizeObserver(() => {
+      readerHeader = header.offsetTop + header.offsetHeight;
+    });
+    observer.observe(header);
+    return () => {
+      observer.disconnect();
+    };
   }
+
+  function reportReaderHeight(sheet: HTMLElement): () => void {
+    return reportsReaderHeight(sheet, (height) => onReaderHeight?.(height));
+  }
+
+  const singleReaderStop = $derived(
+    readerSizes !== undefined &&
+      readerSizes.stops[0] === readerSizes.stops.at(-1),
+  );
   const handleControl = $derived(
-    isAndroidPhone
+    readerSheet
       ? {
           type: "button",
-          "aria-label": canExpand ? m.sheet_expand() : m.sheet_close(),
-          onclick: canExpand ? expand : onDismiss,
+          "aria-label": singleReaderStop
+            ? m.sheet_close()
+            : readerSizes !== undefined && readerDrag.isAtTop(readerSizes)
+              ? m.sheet_collapse()
+              : m.sheet_expand(),
+          onclick: () => {
+            if (singleReaderStop) {
+              onDismiss();
+            } else if (readerSizes !== undefined) {
+              readerDrag.cycle(readerSizes);
+            }
+          },
+          onkeydown: (event: KeyboardEvent) => {
+            if (readerSizes !== undefined) {
+              readerDrag.keyPressed(event, readerSizes);
+            }
+          },
           class: cn(
             HANDLE,
             look.handle,
-            "native-target focus-visible:focus-ring",
-            stopSizes !== undefined && "touch-none",
+            "native-target touch-none select-none focus-visible:focus-ring max-medium:mbs-sm android:max-medium:z-touch-target",
           ),
         }
-      : { "aria-hidden": true, class: cn(HANDLE, look.handle) },
+      : isAndroidPhone
+        ? {
+            type: "button",
+            "aria-label": m.sheet_close(),
+            onclick: onDismiss,
+            class: cn(
+              HANDLE,
+              look.handle,
+              "native-target focus-visible:focus-ring",
+            ),
+          }
+        : { "aria-hidden": true, class: cn(HANDLE, look.handle) },
   );
 
   const drag = new SheetDrag(
     () => {
       onDismiss();
     },
-    expand,
     () => (isAndroidPhone ? A_THIRD : undefined),
+  );
+  const isDragging = $derived(
+    readerSheet ? readerDrag.isDragging : drag.isDragging,
   );
   const timing = $derived(
     drag.ended === "returning" ? motion.returns : motion.settles,
@@ -163,22 +217,33 @@
   );
   const back = new SheetBackPreview(() => ref);
 
-  const growsWithDrag = $derived(canExpand && drag.offset < 0);
   const blockSize = $derived.by(() => {
-    if (stopSizes === undefined) {
-      return undefined;
+    if (readerSheet) {
+      if (readerSizes === undefined) {
+        return "54dvh";
+      }
+      const height =
+        readerDrag.closingHeight ??
+        (readerDrag.height === undefined
+          ? readerDrag.heightAtStop(readerSizes)
+          : Math.max(readerSizes.floor, readerDrag.height));
+      return `${String(height)}px`;
     }
-    if (growsWithDrag) {
-      return `min(${stopSizes.full}, calc(${stopSizes.peek} + ${String(-drag.offset)}px))`;
-    }
-    return isExpanded ? stopSizes.full : stopSizes.peek;
+    return undefined;
   });
+  const readerPull = $derived(
+    readerDrag.height === undefined
+      ? 0
+      : Math.max(0, (readerSizes?.floor ?? 0) - readerDrag.height),
+  );
   const style = $derived(
     [
       blockSize === undefined ? undefined : `block-size: ${blockSize}`,
-      drag.isDragging && !growsWithDrag
-        ? `translate: 0 ${String(drag.offset)}px`
-        : undefined,
+      readerSheet && readerPull > 0
+        ? `translate: 0 ${String(readerPull)}px`
+        : drag.isDragging
+          ? `translate: 0 ${String(drag.offset)}px`
+          : undefined,
       back.style,
     ]
       .filter((part) => part !== undefined)
@@ -186,10 +251,10 @@
   );
 
   function focusFirstControl(event: Event): void {
-    isExpanded = false;
+    readerDrag.reset();
     drag.cancelled();
     onOpenAutoFocus?.(event);
-    if (!isAndroidPhone || event.defaultPrevented) {
+    if ((!isAndroidPhone && !readerSheet) || event.defaultPrevented) {
       return;
     }
     event.preventDefault();
@@ -224,24 +289,29 @@
     if (sheet === undefined || back.phase !== undefined) {
       return;
     }
-    if (stopSizes === undefined) {
-      drag.pressed(event, sheet, "dismiss");
-      return;
-    }
-    if (
-      event.target instanceof Element &&
-      event.target.closest(DRAG_ZONES) !== null
-    ) {
-      drag.pressed(
+    if (readerSheet) {
+      readerDrag.pressed(
         event,
         sheet,
-        canExpand ? "captured-expand" : "captured-dismiss",
+        event.target instanceof Element && hasReaderHeaderAction(event.target)
+          ? READER_DRAG_HANDLE
+          : DRAG_ZONES,
       );
+      return;
     }
+    drag.pressed(event, sheet);
+  }
+
+  function hasReaderHeaderAction(target: Element): boolean {
+    const button = target.closest("button");
+    return button !== null && !button.matches(READER_DRAG_HANDLE);
   }
 
   function consumeTouchMove(event: TouchEvent): void {
-    if (event.cancelable) {
+    if (
+      event.cancelable &&
+      !(event.target instanceof Element && hasReaderHeaderAction(event.target))
+    ) {
       event.preventDefault();
     }
   }
@@ -260,6 +330,12 @@
   }
 
   function move(event: PointerEvent): void {
+    if (readerSheet) {
+      if (readerSizes !== undefined) {
+        readerDrag.moved(event, readerSizes);
+      }
+      return;
+    }
     const sheet = sheetOf(event);
     if (sheet !== undefined) {
       drag.moved(event, sheet);
@@ -274,12 +350,12 @@
       "fixed inset-none z-dialog bg-scrim",
       look.scrim,
       look.backdrops[backdrop],
-      !drag.isDragging && [
+      !isDragging && [
         motion.scrim,
         motion.scrimFollowsSheet && timing,
         fadesWhenReduced,
       ],
-      stopSizes !== undefined && "touch-none",
+      readerSheet && "touch-none",
     )}
     style={drag.isDragging
       ? `opacity: ${String(drag.backdropOpacity)}`
@@ -290,19 +366,22 @@
     data-ground={ground === "grouped" ? "grouped" : undefined}
     {@attach resolveFirstStyle}
     {@attach closesOnBackFollowedBy(back)}
-    {@attach stopSizes === undefined ? undefined : consumesDragZoneMoves}
+    {@attach readerSheet ? consumesDragZoneMoves : undefined}
+    {@attach readerSheet ? observeReaderHeader : undefined}
+    {@attach readerSheet ? reportReaderHeight : undefined}
     data-back={back.phase}
     data-moves-with={movingGroup}
     class={cn(
       "fixed inset-none z-dialog mbs-auto flex flex-col overflow-hidden rounded-ss-bottom-sheet rounded-se-bottom-sheet bg-bottom-sheet text-foreground block-fit inline-full max-block-full desktop:border-bs desktop:border-border",
       motion.offScreen,
-      stopSizes !== undefined ? "touch-auto" : "touch-none",
+      readerSheet ? "touch-auto" : "touch-none",
       look.surface,
+      readerSheet && "android:max-medium:pbs-md",
       look.grounds[ground],
       look.heights[height],
-      !drag.isDragging && [
+      !isDragging && [
         timing,
-        stopSizes !== undefined ? motion.stops : motion.noStops,
+        readerSheet ? motion.stops : motion.noStops,
         fadesWhenReduced,
       ],
       className,
@@ -311,8 +390,19 @@
     onpointerdown={press}
     onpointermove={move}
     onpointerup={(event) => {
-      drag.released(event);
+      if (!readerSheet) {
+        drag.released(event);
+      } else if (readerSizes === undefined) {
+        readerDrag.cancelled(event);
+      } else if (readerDrag.released(event, readerSizes)) {
+        onDismiss();
+      }
     }}
+    onclickcapture={readerSheet
+      ? (event) => {
+          readerDrag.clicked(event);
+        }
+      : undefined}
     ontransitionend={(event) => {
       if (event.target === event.currentTarget) {
         drag.settled();
@@ -320,8 +410,10 @@
     }}
     onpointercancel={(event) => {
       drag.cancelled(event);
+      readerDrag.cancelled(event);
     }}
     onlostpointercapture={(event) => {
+      readerDrag.cancelled(event);
       if (event.target === event.currentTarget) {
         drag.cancelled(event);
       }
@@ -331,16 +423,20 @@
     onInteractOutside={keepsOpenOnNotices(onInteractOutside)}
     {...restProps}
   >
-    {#if stopSizes !== undefined}
+    {#if readerSheet}
       <span
         aria-hidden="true"
-        class="pointer-events-none invisible absolute inset-bs-none"
-        style:block-size={`calc(${stopSizes.full} - ${stopSizes.peek})`}
-        bind:contentRect={stopGap}
+        class="pointer-events-none invisible absolute inset-bs-none block-dvh"
+        bind:contentRect={readerViewport}
+      ></span>
+      <span
+        aria-hidden="true"
+        class="pointer-events-none invisible absolute inset-bs-none block-touch-target"
+        bind:contentRect={readerBodyMinimum}
       ></span>
     {/if}
     <svelte:element
-      this={isAndroidPhone ? "button" : "span"}
+      this={isAndroidPhone || readerSheet ? "button" : "span"}
       bind:this={handle}
       data-sheet-handle
       {...handleControl}

@@ -39,16 +39,23 @@
     null,
   );
 
-  function nothing(): void {}
+  let isOpen = $state(true);
+  let readerPage = $state<HTMLButtonElement>();
 </script>
 
 <main>
+  <button bind:this={readerPage} type="button">Page 1</button>
   <ReadingSettings
-    isOpen={true}
+    {isOpen}
     {settings}
     {reading}
     seriesTitle="Sample Series"
     {canUseMyPace}
-    onClose={nothing}
+    onClose={() => {
+      isOpen = false;
+    }}
+    onReturnToPage={() => {
+      readerPage?.focus();
+    }}
   />
 </main>

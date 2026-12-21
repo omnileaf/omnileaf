@@ -139,6 +139,7 @@ test.describe(
         page.getByRole("dialog", { name: "Reading settings" }),
       ).toBeHidden();
 
+      await page.getByRole("button", { name: "Show the controls" }).tap();
       const speed = await openSpeed(page);
 
       await expect(

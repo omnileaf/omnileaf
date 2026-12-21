@@ -827,8 +827,7 @@ test.describe(
         await page.clock.install();
         const sheet = await openReadingSettings(page);
         await settle(sheet);
-        const { height } = await boxOf(sheet);
-        await dragSheet(page, sheet, height * UNDER_A_THIRD);
+        await dragSheet(page, sheet, 24);
         await settle(sheet);
         await forgetStarted(page);
 

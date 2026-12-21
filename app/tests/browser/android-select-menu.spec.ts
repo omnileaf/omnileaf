@@ -5,6 +5,7 @@ import {
   boxOf,
   DEFAULT_BACKEND,
   expect,
+  settle,
   test,
   tokenColour,
 } from "./fixtures.ts";
@@ -42,7 +43,10 @@ test.describe(
     test("opens the app's own menu under the field, the chosen mode ticked on a tinted pill", async ({
       page,
     }) => {
-      const field = readingMode(await openReadingSettings(page));
+      const sheet = await openReadingSettings(page);
+      await sheet.getByRole("button", { name: "Expand", exact: true }).tap();
+      await settle(sheet);
+      const field = readingMode(sheet);
 
       await field.click();
 
@@ -65,6 +69,27 @@ test.describe(
       const menuBox = await boxOf(menu);
       expect(menuBox.y).toBeGreaterThanOrEqual(fieldBox.y + fieldBox.height);
       expect((await boxOf(chosen)).height).toBeCloseTo(MENU_ITEM_PX, 0);
+    });
+
+    test("opens Reading mode above the field on a shorter phone at medium height", async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width: 390, height: 700 });
+      const sheet = await openReadingSettings(page);
+      await settle(sheet);
+      const field = readingMode(sheet);
+
+      await field.tap();
+
+      const menu = page.getByRole("listbox", { name: "Reading mode" });
+      await expect(menu).toBeVisible();
+      await settle(menu);
+      const menuBox = await boxOf(menu);
+      expect(menuBox.y + menuBox.height).toBeLessThanOrEqual(
+        (await boxOf(field)).y,
+      );
+      await menu.getByRole("option", { name: "Right to left" }).tap();
+      await expect(field).toHaveText("Right to left");
     });
 
     test("lights the chosen mode when a mouse opens the menu, as before", async ({

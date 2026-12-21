@@ -3,6 +3,7 @@ import { afterEach, beforeAll, beforeEach, expect, test } from "vitest";
 import { describeOnEmulator } from "./app-session.ts";
 import { useSampleLibraryFromFiles } from "./files-sample-library.ts";
 import { finger } from "./finger.ts";
+import { isRecord } from "./json.ts";
 import { type PointerAction, xpath } from "./webdriver.ts";
 
 const SHEET_TIMEOUT_MS = 5_000;
@@ -23,7 +24,9 @@ const WEB_VIEW = xpath("//android.webkit.WebView");
 
 const SHEET = "[role=dialog][data-dialog-content]";
 const HANDLE = `${SHEET} [data-sheet-handle]`;
-const SETTINGS = "button[aria-label='Reading settings']";
+const REVEAL_CONTROLS =
+  "[data-tap-zones] button[aria-label='Show the controls']";
+const CONTROLS_SHOWN = `return document.querySelector("[data-tap-zones] button[aria-label='Hide the controls']") !== null && getComputedStyle(document.querySelector('main > header')).opacity === "1";`;
 const NEXT_PAGE = "[data-tap-zones] button[aria-label='Next page']";
 const IN_THE_READER = "return location.pathname.startsWith('/read/');";
 const OUT_OF_THE_READER = "return !location.pathname.startsWith('/read/');";
@@ -45,9 +48,28 @@ interface PageLayout {
   readonly pageTop: number;
   readonly viewportHeight: number;
   readonly handle: PagePoint;
-  readonly settings: PagePoint;
   readonly nextPage: PagePoint;
   readonly scale: number;
+}
+
+function isPoint(value: unknown): value is PagePoint {
+  return (
+    isRecord(value) &&
+    typeof value.x === "number" &&
+    typeof value.y === "number"
+  );
+}
+
+function isLayout(value: unknown): value is PageLayout {
+  return (
+    isRecord(value) &&
+    typeof value.sheetTop === "number" &&
+    typeof value.pageTop === "number" &&
+    typeof value.viewportHeight === "number" &&
+    typeof value.scale === "number" &&
+    isPoint(value.handle) &&
+    isPoint(value.nextPage)
+  );
 }
 
 const READ_LAYOUT = `const centre = (selector) => {
@@ -58,16 +80,16 @@ const READ_LAYOUT = `const centre = (selector) => {
 };
 const sheet = centre("${SHEET}");
 const handle = centre("${HANDLE}");
-const settings = centre("${SETTINGS}");
 const zone = centre("${NEXT_PAGE}");
 const page = document.querySelector("main img");
-if (!sheet || !handle || !settings || !zone || !page) { return null; }
+const preview = document.querySelector("[data-reader-preview]")?.getBoundingClientRect();
+if (!sheet || !handle || !zone || !page || !preview) { return null; }
+if (Math.abs(preview.bottom - sheet.top) > 2 || preview.height <= 0) { return null; }
 return {
   sheetTop: sheet.top,
   pageTop: page.getBoundingClientRect().top,
   viewportHeight: innerHeight,
   handle,
-  settings,
   nextPage: { x: zone.x, y: sheet.top / 2 },
   scale: devicePixelRatio,
 };`;
@@ -75,14 +97,18 @@ return {
 describeOnEmulator("Reading settings on a phone", (appSession) => {
   let webViewOrigin: PagePoint = { x: 0, y: 0 };
 
-  async function layout(): Promise<PageLayout> {
+  async function layout(share = 0.54): Promise<PageLayout> {
     return appSession().pollOnPage(
       async () => {
         const found = await appSession().run(READ_LAYOUT);
-        return found === null ? undefined : (found as PageLayout);
+        if (!isLayout(found)) {
+          return undefined;
+        }
+        const expected = found.viewportHeight * (1 - share);
+        return Math.abs(found.sheetTop - expected) <= 2 ? found : undefined;
       },
       SHEET_TIMEOUT_MS,
-      "Reading settings laid out over the page",
+      `Reading settings at ${String(share * 100)}% with the preview above it`,
     );
   }
 
@@ -149,14 +175,27 @@ describeOnEmulator("Reading settings on a phone", (appSession) => {
     }
   });
 
-  test("opens partway with the page still in view above it", async () => {
-    const opened = await openSettings();
-
-    expect(opened.sheetTop).toBeGreaterThan(opened.viewportHeight / 5);
-    expect(opened.pageTop).toBeLessThan(opened.sheetTop);
+  test("keeps the live page above the sheet at all three heights", async () => {
+    let current = await openSettings();
+    expect(current.pageTop).toBeLessThan(current.sheetTop);
+    for (const share of [0.74, 0.3]) {
+      const from = onScreen(current.handle, current.scale);
+      const to = onScreen(
+        { x: current.handle.x, y: current.viewportHeight * (1 - share) },
+        current.scale,
+      );
+      await touch([
+        { type: "pointerMove", duration: 0, ...from },
+        { type: "pointerDown", button: 0 },
+        { type: "pointerMove", duration: 350, ...to },
+        { type: "pointerUp", button: 0 },
+      ]);
+      current = await layout(share);
+      expect(current.pageTop).toBeLessThan(current.sheetTop);
+    }
   });
 
-  test("opens again on a tap straight after a flick closes it", async () => {
+  test("accepts a tap to show controls straight after a flick closes settings", async () => {
     const opened = await openSettings();
     const from = onScreen(opened.handle, opened.scale);
     const to = onScreen(
@@ -177,7 +216,20 @@ describeOnEmulator("Reading settings on a phone", (appSession) => {
       { type: "pointerUp", button: 0 },
     ]);
     await appSession().waitUntil(SHEET_GONE, "Reading settings closed");
-    await touch(tapAt(onScreen(opened.settings, opened.scale)));
+    await appSession().waitUntil(
+      `return document.querySelector("${REVEAL_CONTROLS}") !== null;`,
+      "reader controls hidden",
+    );
+    await touch(
+      tapAt(
+        onScreen(
+          { x: opened.handle.x, y: opened.viewportHeight / 2 },
+          opened.scale,
+        ),
+      ),
+    );
+    await appSession().waitUntil(CONTROLS_SHOWN, "reader controls visible");
+    await (await appSession().waitFor(SETTINGS_BUTTON)).click();
 
     await appSession().waitUntil(
       SHEET_OPEN,
