@@ -160,6 +160,7 @@ export function followFolderScans(
   let wasStopped = false;
   const isStopped = (): boolean => wasStopped;
   let stopListening: (() => void) | undefined;
+  let liveBeforeRead: Map<ScanId, FolderScanState> | undefined = new Map();
 
   function follow(state: FolderScanState): void {
     for (const follower of followers) {
@@ -167,10 +168,13 @@ export function followFolderScans(
     }
   }
 
-  function followAll(states: readonly FolderScanState[]): void {
+  function followAll(
+    states: readonly FolderScanState[],
+    current: readonly FolderScanState[] = states,
+  ): void {
     states.forEach(follow);
     for (const follower of followers) {
-      follower.heardAll(states);
+      follower.heardAll(current);
     }
   }
 
@@ -186,6 +190,7 @@ export function followFolderScans(
       return;
     }
     if (heard.kind === "all") {
+      liveBeforeRead = undefined;
       followAll(heard.states);
       if (onReplaced === undefined) {
         completedFrom(heard.states);
@@ -193,6 +198,10 @@ export function followFolderScans(
         onReplaced();
       }
       return;
+    }
+    const previous = liveBeforeRead?.get(heard.state.scan);
+    if (previous === undefined || previous.revision < heard.state.revision) {
+      liveBeforeRead?.set(heard.state.scan, heard.state);
     }
     follow(heard.state);
     if (hasEnded(heard.state.task)) {
@@ -224,18 +233,30 @@ export function followFolderScans(
       return;
     }
     const states = await source.read();
-    if (!isStopped()) {
-      followAll(states);
-      completedFrom(states);
+    const current = liveBeforeRead;
+    liveBeforeRead = undefined;
+    if (isStopped() || current === undefined) {
+      return;
     }
+    const newlyRead = states.filter((state) => {
+      const live = current.get(state.scan);
+      return live === undefined || live.revision < state.revision;
+    });
+    for (const state of newlyRead) {
+      current.set(state.scan, state);
+    }
+    followAll(newlyRead, [...current.values()]);
+    completedFrom(newlyRead);
   }
 
   start().catch((error: unknown) => {
+    liveBeforeRead = undefined;
     reportError(error);
   });
 
   return () => {
     wasStopped = true;
+    liveBeforeRead = undefined;
     stopListening?.();
     const shown = followers.flatMap((follower) => follower.finishedShown);
     if (shown.length > 0) {
