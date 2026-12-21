@@ -73,6 +73,49 @@ test("waits for release notes before TestFlight and for all builds before drafti
   );
 });
 
+test("sets the Android package version from the full tag and numbers Play bundles by release run", () => {
+  const steps = jobSteps(WORKFLOW, "android");
+  const apk = steps.find((step) =>
+    step.text.startsWith("name: Build the signed APK"),
+  );
+  const bundle = steps.find((step) =>
+    step.text.startsWith("name: Build the signed Play bundle"),
+  );
+
+  const versionFromTag = "VERSION: ${{ needs.version.outputs.version }}";
+  expect(apk?.text).toContain(versionFromTag);
+  expect(apk?.text).toContain(
+    "--arg version \"$VERSION\" '{version: $version}'",
+  );
+  expect(apk?.text).toContain('--features update-check --config "$config"');
+  expect(bundle?.text).toContain(versionFromTag);
+  expect(bundle?.text).toContain(
+    '--arg version "$VERSION" --argjson code "$GITHUB_RUN_NUMBER"',
+  );
+  expect(bundle?.text).toContain("bundle: {android: {versionCode: $code}}");
+  expect(bundle?.text).toContain(
+    '--aab --target aarch64 armv7 --config "$config"',
+  );
+});
+
+test("sets the iOS version from the tag and distinguishes TestFlight upload attempts", () => {
+  const steps = jobSteps(WORKFLOW, "ios");
+  const build = steps.find((step) =>
+    step.text.startsWith("name: Build the signed app"),
+  );
+
+  expect(build?.text).toContain(
+    "VERSION: ${{ needs.version.outputs.version }}",
+  );
+  expect(build?.text).toContain(
+    '--arg version "${VERSION%%-*}" --arg build "$GITHUB_RUN_NUMBER.$GITHUB_RUN_ATTEMPT"',
+  );
+  expect(build?.text).toContain("bundle: {iOS: {bundleVersion: $build}}");
+  expect(build?.text).toContain(
+    '--export-method app-store-connect --config "$config"',
+  );
+});
+
 test("fails when the signing check is absent", () => {
   const workflow = DEMO_WORKFLOW.replace("id: signing", "id: keystore");
 

@@ -16,6 +16,10 @@ Every platform signs only when its secrets are set. Without them the job warns a
 
 Android skips its release builds when the upload keystore is missing. iOS skips its build and TestFlight upload when any of the seven signing and upload settings are missing.
 
+Android reports the full tag version, including any pre-release suffix. The Play bundle uses the release workflow run number as its version code. Re-running that release produces the same Play version code.
+
+iOS reports the numeric part of the tag version. TestFlight uses the release workflow run number and attempt as its build version, so a retry of the same release gets a new build version.
+
 ## Secrets and variables
 
 Set secrets with `gh secret set NAME` and variables with `gh variable set NAME` on the repository.

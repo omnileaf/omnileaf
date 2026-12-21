@@ -281,11 +281,18 @@ jobs:
         if: steps.keystore.outputs.configured == 'true'
         env:
           OMNILEAF_UPDATE_CHECK: "on"
-        run: pnpm --dir app tauri android build --apk --target aarch64 armv7 --features update-check
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          config="$(jq -cn --arg version "$VERSION" '{version: $version}')"
+          pnpm --dir app tauri android build --apk --target aarch64 armv7 --features update-check --config "$config"
 
       - name: Build the signed Play bundle
         if: steps.keystore.outputs.configured == 'true'
-        run: pnpm --dir app tauri android build --aab --target aarch64 armv7
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          config="$(jq -cn --arg version "$VERSION" --argjson code "$GITHUB_RUN_NUMBER" '{version: $version, bundle: {android: {versionCode: $code}}}')"
+          pnpm --dir app tauri android build --aab --target aarch64 armv7 --config "$config"
 
       - name: Name the APK and the Play bundle
         if: steps.keystore.outputs.configured == 'true'
@@ -363,14 +370,26 @@ jobs:
         if: steps.signing.outputs.configured == 'true'
         run: rustup toolchain install && rustup target add aarch64-apple-ios
 
+      - name: Enable Xcode archive versioning
+        if: steps.signing.outputs.configured == 'true'
+        run: |
+          project=app/src-tauri/gen/apple
+          settings="$project/omnileaf-app.xcodeproj/project.pbxproj"
+          perl -pi -e 's/^(\h*)INFOPLIST_FILE =/$1CURRENT_PROJECT_VERSION = 1;\n$1VERSIONING_SYSTEM = apple-generic;\n$1INFOPLIST_FILE =/' "$settings"
+          grep -q 'CURRENT_PROJECT_VERSION' "$settings"
+          plutil -insert manageAppVersionAndBuildNumber -bool false "$project/ExportOptions.plist"
+
       - name: Build the signed app
         if: steps.signing.outputs.configured == 'true'
         env:
+          VERSION: ${{ needs.version.outputs.version }}
           APPLE_DEVELOPMENT_TEAM: ${{ vars.APPLE_TEAM_ID }}
           IOS_CERTIFICATE: ${{ secrets.IOS_DISTRIBUTION_CERTIFICATE }}
           IOS_CERTIFICATE_PASSWORD: ${{ secrets.IOS_DISTRIBUTION_CERTIFICATE_PASSWORD }}
           IOS_MOBILE_PROVISION: ${{ secrets.IOS_PROVISIONING_PROFILE }}
-        run: pnpm --dir app tauri ios build --export-method app-store-connect
+        run: |
+          config="$(jq -cn --arg version "${VERSION%%-*}" --arg build "$GITHUB_RUN_NUMBER.$GITHUB_RUN_ATTEMPT" '{version: $version, bundle: {iOS: {bundleVersion: $build}}}')"
+          pnpm --dir app tauri ios build --export-method app-store-connect --config "$config"
 
       - name: Upload the build to TestFlight
         if: steps.signing.outputs.configured == 'true'
