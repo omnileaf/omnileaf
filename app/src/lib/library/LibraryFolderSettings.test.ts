@@ -1314,6 +1314,25 @@ test("rescans a folder found empty from its warning", async () => {
     .not.toBeInTheDocument();
 });
 
+test("takes a completed rescan count off the screen when its replacement is empty", async () => {
+  serveFolders([HOME, COMICS]);
+  const { folders } = await renderSettings();
+  await expect.element(comicsRow(folders)).toBeVisible();
+  await scanSource.scans.rescan(COMICS.id, "never", () =>
+    Promise.resolve({
+      id: COMICS.id,
+      name: COMICS.name,
+      outcome: { kind: "rescanned", ...NO_CHANGES, added: 2 },
+    }),
+  );
+  const count = folders.getByText("2 books added.");
+  await expect.element(count).toBeVisible();
+
+  scanSource.tellAll();
+
+  await expect.element(count).not.toBeInTheDocument();
+});
+
 test("asks before removing the books of a folder found empty", async () => {
   serveFolders([HOME, COMICS]);
   const removedFrom: FolderId[] = [];

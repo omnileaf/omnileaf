@@ -130,12 +130,19 @@ export class ShownScan {
     }
   }
 
+  isMissingFrom(states: readonly FolderScanState[]): boolean {
+    const latest = this.latest;
+    return (
+      latest !== undefined && !states.some((state) => state.scan === latest)
+    );
+  }
+
   isRunningMissingFrom(states: readonly FolderScanState[]): boolean {
     const latest = this.#latest;
     return (
       latest !== undefined &&
       !hasEnded(latest.task) &&
-      !states.some((state) => state.scan === latest.scan)
+      this.isMissingFrom(states)
     );
   }
 }
