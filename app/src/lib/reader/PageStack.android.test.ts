@@ -334,7 +334,7 @@ test("settles a turn on the curve while the page past it has not loaded", async 
 test("settles a turn made while the last one still slides on the curve over the slide time", async () => {
   const shown = await showBook(0, [PAGE, PAGE, PAGE, PAGE]);
   await shown.rerender({ spreads: [[0], [1], [2], [3]] });
-  await settledOrFailed(3);
+  await settledOrFailed(4);
   await turnTo(shown, 1);
   for (const animation of slidingPages()) {
     animation.pause();
@@ -342,6 +342,7 @@ test("settles a turn made while the last one still slides on the curve over the 
       Number(animation.effect?.getTiming().duration) * EARLY_IN_THE_SETTLE;
   }
 
+  const runFrame = heldFrames();
   await shown.rerender({ shown: 2, stripAt: 2, isSettling: true });
 
   await expect
@@ -361,6 +362,17 @@ test("settles a turn made while the last one still slides on the curve over the 
       ),
     ),
   ).toEqual(new Set([slideMs()]));
+  for (const animation of slidingPages()) {
+    animation.pause();
+  }
+  runFrame();
+  runFrame();
+
+  const visibleCells = [1, 2, 3, 4].filter(
+    (number) => getComputedStyle(cellOf(number)).visibility === "visible",
+  );
+  expect(visibleCells).toEqual([1, 2, 3]);
+  expect(getComputedStyle(cellOf(4)).visibility).toBe("hidden");
 });
 
 function slideMs(): number {
@@ -556,24 +568,56 @@ test("still starts a page fitted to the width at its top on a turn", async () =>
   expect(scrolls).toHaveBeenCalledWith({ top: 0, left: 0 });
 });
 
-test("waits as before on a turn started before the next page drawn off screen has been painted", async () => {
+test("starts the next fitted page at its top when turning from a zoomed and panned page", async () => {
+  const shown = await showBook(0);
+  await settledOrFailed(1);
+  await shown.rerender({ zoom: 3 });
+  const scroller = document.querySelector("[data-shown-page]");
+  if (scroller === null) {
+    throw new Error("the page has no scroller");
+  }
+  scroller.scrollTo({ top: 120, left: 120 });
+  expect(scroller.scrollTop).toBe(120);
+  expect(scroller.scrollLeft).toBe(120);
+  const scrolls = vi.spyOn(scroller, "scrollTo");
+
+  await shown.rerender({ shown: 1, stripAt: 1, zoom: 1 });
+
+  expect(scrolls).toHaveBeenCalledWith({ top: 0, left: 0 });
+  expect(scroller.scrollTop).toBe(0);
+  expect(scroller.scrollLeft).toBe(0);
+});
+
+test("holds the old page until entry decode if the next page has not finished painting off screen", async () => {
   const runFrame = heldFrames();
   const shown = await showBook(1);
+  await settledOrFailed(2);
   await settledOrFailed(3);
+  runFrame();
   runFrame();
   runFrame();
   expect(isDrawnOffScreen(3)).toBe(true);
   expect(isDrawnInView(3)).toBe(false);
+  const next = document.querySelector('img[alt="Page 3"]');
+  if (!(next instanceof HTMLImageElement)) {
+    throw new Error("the next page has no image");
+  }
+  const entryDecode = Promise.withResolvers<undefined>();
+  const decodes = vi.spyOn(next, "decode").mockReturnValue(entryDecode.promise);
 
   await shown.rerender({ shown: 2, stripAt: 2 });
-  flushSync();
+  runFrame();
+  runFrame();
 
   expect(getComputedStyle(cellOf(3)).visibility).toBe("hidden");
   expect(getComputedStyle(cellOf(2)).visibility).toBe("visible");
-  runFrame();
-  runFrame();
-  expect(isDrawnInView(3)).toBe(true);
+  expect(isDrawnInView(3)).toBe(false);
+  expect(decodes).toHaveBeenCalled();
+
+  entryDecode.resolve(undefined);
+  await expect.poll(() => isDrawnInView(3)).toBe(true);
   expect(getComputedStyle(cellOf(3)).visibility).toBe("visible");
+  expect(getComputedStyle(cellOf(2)).visibility).toBe("hidden");
 });
 
 test("draws nothing ahead two pages at a time on an Android phone", async () => {

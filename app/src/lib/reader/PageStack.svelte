@@ -645,16 +645,22 @@
     return Number.isNaN(shift) ? 0 : shift - restOf(Number(cell.dataset.turns));
   }
 
-  /** Starts each spread at its top, since a page fitted to the width scrolls down. */
-  function startAtTop(page: number): void {
-    if (untrack(() => canScroll)) {
-      scroller?.scrollTo({ top: 0, left: 0 });
-    }
-    scroller?.setAttribute("data-shown-page", String(page + 1));
-  }
+  let lastShown: number | undefined;
+  let couldScroll = false;
 
   $effect(() => {
-    startAtTop(shown);
+    const page = shown;
+    const scrolls = canScroll;
+    const wasScrollable = couldScroll;
+    couldScroll = scrolls;
+    if (scroller === undefined || page === lastShown) {
+      return;
+    }
+    lastShown = page;
+    if (scrolls || wasScrollable) {
+      scroller.scrollTo({ top: 0, left: 0 });
+    }
+    scroller.setAttribute("data-shown-page", String(page + 1));
   });
 
   function rangeDown(element: HTMLElement): number {
@@ -701,6 +707,7 @@
       return () => {
         untrack(() => {
           decoded.delete(index);
+          decodedInView.delete(index);
         });
       };
     };
@@ -803,35 +810,30 @@
     }
   }
 
-  function isPageDrawnOffScreen(index: number): boolean {
-    return cells.some(
-      (cell) => cell.spread.includes(index) && isDrawnOffScreen(cell),
-    );
-  }
-
   /** Decodes the page again each time it comes into view, as a browser may drop the pixels of an image it has not painted lately, except a page drawn off screen, which counts as drawn two frames later, once Chromium has painted it. */
   function decodeOnEntry(
     index: number,
-    isInView: boolean,
+    view: "hidden" | "ahead" | "entry",
   ): Attachment<HTMLImageElement> {
     return (image) => {
-      const isDrawnAhead = untrack(() => isPageDrawnOffScreen(index));
-      untrack(() => {
-        decodedInView.delete(index);
-      });
-      if (!isInView) {
+      if (view === "hidden") {
+        untrack(() => {
+          decodedInView.delete(index);
+        });
         return;
       }
       imagesInView.add(image);
       let frame = 0;
-      if (isDrawnAhead) {
-        frame = requestAnimationFrame(() => {
+      if (!untrack(() => decodedInView.has(index))) {
+        if (view === "ahead") {
           frame = requestAnimationFrame(() => {
-            decodedInView.add(index);
+            frame = requestAnimationFrame(() => {
+              decodedInView.add(index);
+            });
           });
-        });
-      } else if (isLoaded(image)) {
-        void decode(image, index);
+        } else if (isLoaded(image)) {
+          void decode(image, index);
+        }
       }
       return () => {
         cancelAnimationFrame(frame);
@@ -945,7 +947,12 @@
       {@const isOnScreen = isPainted(cell.offset)}
       {@const isHeldUp = isHeld(cell)}
       {@const isDrawnAhead = isDrawnOffScreen(cell)}
-      {@const isInView = isOnScreen || !isNeighbour || isHeldUp || isDrawnAhead}
+      {@const imageView =
+        isOnScreen || !isNeighbour || isHeldUp
+          ? "entry"
+          : isDrawnAhead
+            ? "ahead"
+            : "hidden"}
       <div
         aria-hidden={isNeighbour ? "true" : undefined}
         data-turns={isOnScreen ? cell.offset : undefined}
@@ -1002,7 +1009,7 @@
                   </span>
                 </div>
               {:else}
-                {#if isInView && !isReady(index)}
+                {#if imageView !== "hidden" && !isReady(index)}
                   <div
                     data-page-loading
                     aria-hidden="true"
@@ -1029,7 +1036,7 @@
                 <img
                   {@attach freshImage(index)}
                   {@attach asked.freshImage(index)}
-                  {@attach decodeOnEntry(index, isInView)}
+                  {@attach decodeOnEntry(index, imageView)}
                   {@attach asked.loadWhenAsked(
                     index,
                     sourceOf(page, index),
