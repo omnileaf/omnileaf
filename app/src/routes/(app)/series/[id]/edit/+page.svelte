@@ -23,7 +23,7 @@
   import { WindowWidth } from "#lib/page/breakpoints.ts";
   import { currentPlatform, phoneOf } from "#lib/page/platform.ts";
   import { watchScrolled } from "#lib/page/scrolled.ts";
-  import { ANDROID_BAR_TITLE_INSET } from "#lib/page/top-bar.ts";
+  import { ANDROID_BAR_TITLE_INSET, TOP_BAR_FADE } from "#lib/page/top-bar.ts";
   import {
     MAY_LAPSE,
     noticeFailure,
@@ -51,8 +51,7 @@
   import type { PageProps } from "./$types";
 
   const CLOSE_ICON_SIZE = 24;
-  const ANDROID_BAR =
-    "box-content min-block-android-full-screen-bar motion-safe:transition-colors motion-safe:duration-fade";
+  const ANDROID_BAR = `box-content min-block-android-full-screen-bar ${TOP_BAR_FADE.colors}`;
 
   let { data }: PageProps = $props();
 

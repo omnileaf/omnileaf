@@ -4,12 +4,14 @@ import { render } from "vitest-browser-svelte";
 
 import "../../../../app.css";
 
+import type { Platform } from "#lib/ipc/bindings.ts";
 import { followCorePlatform } from "#lib/page/platform.ts";
 
 import {
   easingToken,
   forgetMotionStates,
   holdStill,
+  OTHER_THAN_ANDROID_PHONES,
   PHONE,
   reduceMotionInTheMediaQuery,
   removeAnimationsOnThePhone,
@@ -141,3 +143,93 @@ test("keeps an Android tablet switch's knob jumping across while it grows on the
     easing: easingToken("emphasized"),
   });
 });
+
+const FAST_EFFECTS_MS = 150;
+
+async function flippedTrack(
+  platform: Platform = "android",
+  screen: { width: number; height: number } = PHONE,
+): Promise<HTMLElement> {
+  followCorePlatform(platform);
+  await page.viewport(screen.width, screen.height);
+  const shown = await render(Switch, {
+    checked: false,
+    "aria-label": "Sheets and menus",
+  });
+  const track = knobOf().parentElement;
+  if (track === null) {
+    throw new Error("the switch has no track");
+  }
+  track.getBoundingClientRect();
+  await shown.rerender({ checked: true });
+  return track;
+}
+
+test("fills an Android phone switch's track over fast effects on its spring", async () => {
+  const played = transitionsOn(await flippedTrack());
+
+  expect(played.map(({ name }) => name)).toContain("background-color");
+  for (const { ms, easing } of played) {
+    expect({ ms, easing }).toEqual({
+      ms: FAST_EFFECTS_MS,
+      easing: easingToken("effects"),
+    });
+  }
+});
+
+for (const [state, enter] of [
+  ["under reduced motion", reduceMotionInTheMediaQuery],
+  ["once the phone removes animations", removeAnimationsOnThePhone],
+  [
+    "with Sheets and menus off",
+    () => {
+      holdStill("sheets");
+    },
+  ],
+] as const) {
+  test(`fills an Android phone switch's track at once ${state}`, async () => {
+    await enter();
+
+    expect(transitionsOn(await flippedTrack())).toEqual([]);
+  });
+}
+
+function timingsOf(track: HTMLElement): { ms: number; easing: string }[] {
+  const seen = new Map<string, { ms: number; easing: string }>();
+  for (const { ms, easing } of transitionsOn(track)) {
+    seen.set(`${String(ms)} ${easing}`, { ms, easing });
+  }
+  return [...seen.values()];
+}
+
+for (const { where, platform, screen } of OTHER_THAN_ANDROID_PHONES) {
+  for (const [state, enter] of [
+    ["", () => undefined],
+    [
+      " with Sheets and menus off",
+      () => {
+        holdStill("sheets");
+      },
+    ],
+    [
+      " with Navigation off",
+      () => {
+        holdStill("navigation");
+      },
+    ],
+  ] as const) {
+    test(`keeps ${where}'s switch track filling over the fade on the plain ease${state}`, async () => {
+      enter();
+
+      expect(timingsOf(await flippedTrack(platform, screen))).toEqual([
+        { ms: FAST_EFFECTS_MS, easing: "ease" },
+      ]);
+    });
+  }
+
+  test(`fills ${where}'s switch track at once under reduced motion`, async () => {
+    await reduceMotionInTheMediaQuery();
+
+    expect(transitionsOn(await flippedTrack(platform, screen))).toEqual([]);
+  });
+}

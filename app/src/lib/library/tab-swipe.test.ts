@@ -1,6 +1,14 @@
 import { expect, test } from "vitest";
 
-import { isAcross, pagesAlong, settlesAt, tabSwipedTo } from "./tab-swipe";
+import "../../app.css";
+
+import {
+  isAcross,
+  pagesAlong,
+  settlesAt,
+  swipesBetweenTabs,
+  tabSwipedTo,
+} from "./tab-swipe";
 
 const WIDTH = 400;
 const STRIDE = "100% + 1rem";
@@ -56,4 +64,67 @@ test("lays pages a whole number of strides along, either way", () => {
     `calc(2 * (${STRIDE}))`,
     `calc(-1 * (${STRIDE}))`,
   ]);
+});
+
+interface Settled {
+  readonly duration: unknown;
+  readonly easing: unknown;
+}
+
+function swipeAcross(
+  settlesSmoothly: boolean,
+  tokens: Readonly<Record<string, string>> = {},
+): readonly Settled[] {
+  const area = document.createElement("div");
+  area.style.inlineSize = "400px";
+  area.style.blockSize = "200px";
+  const track = document.createElement("div");
+  for (const [name, value] of Object.entries(tokens)) {
+    track.style.setProperty(name, value);
+  }
+  area.append(track);
+  document.body.append(area);
+  const stop = swipesBetweenTabs({
+    onSwipe: () => undefined,
+    canStep: () => true,
+    settlesSmoothly: () => settlesSmoothly,
+    track: () => track,
+    stride: STRIDE,
+  })(area);
+  const touch = (type: string, clientX: number) =>
+    new PointerEvent(type, {
+      pointerType: "touch",
+      pointerId: 1,
+      clientX,
+      clientY: 100,
+      bubbles: true,
+    });
+  area.dispatchEvent(touch("pointerdown", 300));
+  area.dispatchEvent(touch("pointermove", 250));
+  area.dispatchEvent(touch("pointermove", 200));
+  area.dispatchEvent(touch("pointerup", 200));
+  const settled = track.getAnimations().map((animation) => {
+    const timing = animation.effect?.getTiming();
+    return { duration: timing?.duration, easing: timing?.easing };
+  });
+  stop();
+  area.remove();
+  return settled;
+}
+
+test("settles a let-go swipe on the grow duration and the out curve", () => {
+  expect(swipeAcross(true)).toEqual([{ duration: 200, easing: "ease-out" }]);
+});
+
+test("settles a let-go swipe on whatever the motion tokens hold", () => {
+  expect(
+    swipeAcross(true, {
+      "--native-duration-grow": "1234ms",
+      "--native-ease-out": "cubic-bezier(0.1, 0.2, 0.3, 0.4)",
+    }),
+  ).toEqual([{ duration: 1234, easing: "cubic-bezier(0.1, 0.2, 0.3, 0.4)" }]);
+});
+
+test("puts a let-go swipe in place at once when it should not settle smoothly", () => {
+  expect(swipeAcross(false)).toEqual([]);
 });

@@ -14,6 +14,7 @@ const TAILWIND_NAME = {
   radius: "radius-native",
   spacing: "spacing-native",
   duration: "transition-duration",
+  delay: "delay",
   ease: "ease",
   text: "text-native",
   leading: "leading-native",

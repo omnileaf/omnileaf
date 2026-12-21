@@ -4,6 +4,14 @@ import type { AnimationGroup } from "#lib/appearance/animations.svelte.ts";
 
 export const PHONE = { width: 390, height: 844 } as const;
 export const TABLET = { width: 820, height: 1180 } as const;
+export const DESKTOP = { width: 1280, height: 800 } as const;
+
+/** Every place but an Android phone, where the Android phone's motion rounds must leave motion as it was. */
+export const OTHER_THAN_ANDROID_PHONES = [
+  { where: "an Android tablet", platform: "android", screen: TABLET },
+  { where: "an iPhone", platform: "ios", screen: PHONE },
+  { where: "a Linux desktop", platform: "linux", screen: DESKTOP },
+] as const;
 
 export interface Played {
   readonly name: string;
@@ -48,7 +56,7 @@ function rounded(easing: string): string {
 /** Reads a motion token the way the browser writes it back, so a spring's `linear()` compares as computed. */
 export function easingToken(name: string): string {
   const probe = document.createElement("div");
-  probe.style.transitionTimingFunction = `var(--ease-${name})`;
+  probe.style.transitionTimingFunction = `var(--native-ease-${name})`;
   document.body.append(probe);
   const easing = getComputedStyle(probe).transitionTimingFunction;
   probe.remove();

@@ -339,3 +339,51 @@ test("reaches the new tokens through Tailwind's duration and ease classes", () =
     fadeEase: tokenDrawn("ease", "effects"),
   });
 });
+
+const TOKENED_ANIMATIONS: Readonly<Record<string, readonly string[]>> = {
+  "animate-clock-rewind": ["0.3s", "ease-in-out", "0s"],
+  "animate-needle-sway": ["0.3s", "ease-in-out", "0s"],
+  "animate-pulse": ["2s", "cubic-bezier(0.4, 0, 0.6, 1)", "0s"],
+  "animate-spin": ["1s", "linear", "0s"],
+  "animate-indicator-turn": ["5s", "linear", "0s"],
+  "animate-ready-draw": ["0.3s", "cubic-bezier(0.2, 0, 0, 1)", "0.3s"],
+  "animate-ready-leaf": ["0.3s", "cubic-bezier(0.2, 0, 0, 1)", "0.6s"],
+  "animate-ready-settle": ["0.3s", "cubic-bezier(0.2, 0, 0, 1)", "0.3s"],
+};
+
+function animationDrawn(className: string): readonly string[] {
+  const element = document.createElement("div");
+  element.className = className;
+  document.body.append(element);
+  const style = getComputedStyle(element);
+  return [
+    style.animationDuration,
+    style.animationTimingFunction,
+    style.animationDelay,
+  ];
+}
+
+for (const platform of PLATFORMS) {
+  test(`keeps the icon moves, the pulse, the spinners and the Ready delays at today's timing through tokens on ${platform}`, () => {
+    followCorePlatform(platform);
+
+    expect(
+      Object.fromEntries(
+        Object.keys(TOKENED_ANIMATIONS).map((name) => [
+          name,
+          animationDrawn(name),
+        ]),
+      ),
+    ).toEqual(TOKENED_ANIMATIONS);
+  });
+}
+
+test("staggers each Ready shelf by its own delay token", () => {
+  followCorePlatform("android");
+  const element = document.createElement("div");
+  element.className = "animate-ready-settle";
+  element.style.setProperty("--shelf-order", "2");
+  document.body.append(element);
+
+  expect(getComputedStyle(element).animationDelay).toBe("0.42s");
+});

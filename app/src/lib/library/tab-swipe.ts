@@ -1,5 +1,7 @@
 import type { TextDirection } from "#lib/navigation/back-swipe.ts";
 
+import { durationMs } from "./settle-row";
+
 const COMMITTING_SHARE = 0.25;
 const FLICK_PX_PER_MS = 0.5;
 const TAB_SWIPE_SLOP_PX = 8;
@@ -63,7 +65,8 @@ export function settlesAt({
 }
 
 const EDGE_PX = 24;
-const SETTLE_MS = 200;
+const SETTLE_DURATION = "--native-duration-grow";
+const SETTLE_EASING = "--native-ease-out";
 const LATE_FRAME_FACTOR = 2;
 
 interface SwipeStart {
@@ -146,15 +149,17 @@ export function swipesBetweenTabs({
       isSettling = true;
       start = undefined;
       const toOffset = `${to} 0`;
+      const style = getComputedStyle(moving);
+      const duration = durationMs(style.getPropertyValue(SETTLE_DURATION));
       settling = moving.animate(
         [{ translate: `${String(from)}px 0` }, { translate: toOffset }],
-        { duration: SETTLE_MS, easing: "ease-out" },
+        { duration, easing: style.getPropertyValue(SETTLE_EASING).trim() },
       );
       moving.style.translate = toOffset;
       return new Promise((resolve) => {
         const timer = setTimeout(() => {
           resolve(true);
-        }, SETTLE_MS * LATE_FRAME_FACTOR);
+        }, duration * LATE_FRAME_FACTOR);
         void settling?.finished.then(
           () => {
             clearTimeout(timer);

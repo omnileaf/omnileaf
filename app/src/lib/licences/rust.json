@@ -4063,7 +4063,7 @@
     },
     {
       "name": "windows-sys",
-      "version": "0.59.0",
+      "version": "0.52.0",
       "licence": "MIT OR Apache-2.0",
       "texts": [
         7

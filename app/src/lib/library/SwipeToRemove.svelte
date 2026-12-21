@@ -1,6 +1,8 @@
 <script lang="ts">
   import type { Snippet } from "svelte";
 
+  import { ROW_SWIPE_MOTION } from "#lib/series/swipe-action-look.ts";
+
   import { m } from "#lib/paraglide/messages.js";
   import type { OpenAction, RowSwipe } from "#lib/series/row-swipe.svelte.ts";
 
@@ -43,8 +45,7 @@
     class={[
       "relative touch-pan-y bg-native-group select-none",
       isOpen && "rounded-full",
-      !swipe.isDragging &&
-        "motion-safe:transition-transform motion-safe:duration-slide",
+      !swipe.isDragging && ROW_SWIPE_MOTION.settle,
     ]}
     style:translate="{swipe.offsetOf(key)}px 0"
     onpointerdown={(event) => {
@@ -68,7 +69,8 @@
   <div
     bind:this={actions}
     class={[
-      "absolute inset-e-none inset-bs-none inset-be-none z-behind flex ps-native-swipe-action-gap pe-native-row-end motion-safe:transition-opacity motion-safe:duration-slide",
+      "absolute inset-e-none inset-bs-none inset-be-none z-behind flex ps-native-swipe-action-gap pe-native-row-end",
+      ROW_SWIPE_MOTION.actionsFade,
       !isOpen && "opacity-0",
     ]}
   >

@@ -26,6 +26,7 @@
     backIcon,
     NATIVE_TOP_BAR,
     partlyFilledBar,
+    TOP_BAR_FADE,
     UNDER_ANDROID_TOP_APP_BAR,
   } from "#lib/page/top-bar.ts";
   import { m } from "#lib/paraglide/messages.js";
@@ -151,8 +152,7 @@
   {@attach followTitle}
   class={[
     "sticky -inset-bs-page-top z-series-bar -ms-page-start -me-page-end flex items-center gap-sm ps-series-bar-start pe-series-bar-end while-picking:invisible",
-    !isAndroidPhone &&
-      "motion-safe:transition-colors motion-safe:duration-fade",
+    !isAndroidPhone && TOP_BAR_FADE.colors,
     barBlock,
     isNative ? NATIVE_TOP_BAR.edge : "border-be",
     (isAndroidPhone ? titleShown >= 1 : isTitleUnderBar)
@@ -181,10 +181,7 @@
       isNative ? NATIVE_TOP_BAR.barTitle : TODAYS_TITLE,
       isAndroidPhone
         ? undefined
-        : [
-            "motion-safe:transition-opacity motion-safe:duration-fade",
-            isTitleUnderBar ? "opacity-100" : "opacity-0",
-          ],
+        : [TOP_BAR_FADE.opacity, isTitleUnderBar ? "opacity-100" : "opacity-0"],
     ]}
     style:opacity={isAndroidPhone ? titleShown : undefined}
   >
