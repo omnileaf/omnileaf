@@ -133,6 +133,7 @@ test("names a step ungated when it lacks an if condition", () => {
 test.each([
   "steps.keystore.outputs.configured == 'true'",
   "steps.signing.outputs.configured == 'true' || true",
+  "steps.signing.outputs.configured == 'true'\n          || true",
 ])("names a step ungated for the condition %s", (condition) => {
   const workflow = DEMO_WORKFLOW.replace(
     "name: Sign",

@@ -6,7 +6,7 @@ export interface WorkflowStep {
 }
 
 const STEP_ID = /^(?: {8})?id: (\S+)$/mu;
-const STEP_CONDITION = /^(?: {8})?if: ([^\r\n]+)$/mu;
+const STEP_CONDITION = /^(?: {8})?if: ([^\r\n]+)$(?!\n(?:[ \t]*\n)* {9,}\S)/mu;
 
 export function jobSteps(workflow: string, job: string): WorkflowStep[] {
   const jobStart = workflow.search(new RegExp(`^  ${job}:$`, "mu"));
