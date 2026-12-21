@@ -74,10 +74,13 @@
   const platform = currentPlatform();
   const look = menuLook(platform);
   const width = new WindowWidth();
+  const isAndroidPhone = $derived(
+    phoneOf(platform, width.current) === "android",
+  );
+  /** On an Android phone the menu's shield already keeps the page still, while Bits UI's body lock forces a layout and restyles the whole page on every open. */
+  const locksPageScroll = $derived(!isAndroidPhone);
   const screenEdgeGap = $derived(
-    phoneOf(platform, width.current) === "android"
-      ? ANDROID_PHONE_SCREEN_EDGE_GAP_PX
-      : SCREEN_EDGE_GAP_PX,
+    isAndroidPhone ? ANDROID_PHONE_SCREEN_EDGE_GAP_PX : SCREEN_EDGE_GAP_PX,
   );
 </script>
 
@@ -89,6 +92,7 @@
     {@attach takesTapsUnderReveal}
     sideOffset={OPENER_GAP_PX}
     collisionPadding={screenEdgeGap}
+    preventScroll={locksPageScroll}
     onInteractOutside={interactOutside}
     onCloseAutoFocus={closeAutoFocus}
     aria-label={ownLabel}
