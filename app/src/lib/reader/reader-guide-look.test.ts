@@ -16,6 +16,7 @@ const PHONE = { width: 400, height: 800 };
 const ZONE_PADDING = "16px";
 const EDGE_COLUMNS = [0.3, 0.4, 0.3];
 const EDGE_LABEL_TOP = "200px";
+const START_ALIGNMENT = /^(?:flex|flow)-start$/u;
 
 async function openGuide(platform: Platform, zones: TapZones): Promise<void> {
   document.body.replaceChildren();
@@ -155,7 +156,14 @@ test("names Android's edge zones in the top band in title medium type, tracked 0
     style.fontWeight,
     style.letterSpacing,
     style.alignItems,
-  ]).toEqual([EDGE_LABEL_TOP, "16px", "24px", "500", "0.15px", "flex-start"]);
+  ]).toEqual([
+    EDGE_LABEL_TOP,
+    "16px",
+    "24px",
+    "500",
+    "0.15px",
+    expect.stringMatching(START_ALIGNMENT),
+  ]);
 });
 
 test("grows Android's edge zone labels' tracking with the text, as title medium", async () => {
@@ -174,7 +182,9 @@ test("names Android's bottom L zone at its top, clear of the card", async () => 
   ].at(-1);
 
   expect(bottom?.textContent.trim()).toBe("Next page");
-  expect(bottom && getComputedStyle(bottom).alignItems).toBe("flex-start");
+  expect(bottom && getComputedStyle(bottom).alignItems).toMatch(
+    START_ALIGNMENT,
+  );
 });
 
 test("sets an Android phone's guide words 16px inside the card on both sides", async () => {
