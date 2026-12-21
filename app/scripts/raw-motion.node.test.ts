@@ -178,3 +178,12 @@ node.animate([{ opacity: 0 }, { opacity: 1 }], 0);`;
     "line 3: a numeric duration passed to animate, 150; use a motion token",
   ]);
 });
+
+test("keeps quoted motion classes inside a multiline Svelte expression", () => {
+  const source = `<div class="flex
+    {open ? "duration-300" : "duration-fade"}"></div>`;
+
+  expect(rawMotionProblems(source, "src/lib/Fade.svelte")).toEqual([
+    "line 2: a Tailwind duration or easing outside the tokens, duration-300; use a motion token",
+  ]);
+});

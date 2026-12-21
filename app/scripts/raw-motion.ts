@@ -35,7 +35,7 @@ const VARIABLE = /var\([^()]*\)/g;
 const STRING_OR_COMMENT =
   /"(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*'|`(?:[^`\\]|\\.)*`|\/\/[^\n]*|\/\*[\s\S]*?\*\//g;
 const SVELTE_STRING_OR_COMMENT = new RegExp(
-  String.raw`(?<=\sclass\s*=\s*)(?:"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*')|${STRING_OR_COMMENT.source}`,
+  String.raw`(?<=\sclass\s*=\s*)(?:"(?:[^"{\\]|\{[^{}]*\}|\\.)*"|'(?:[^'{\\]|\{[^{}]*\}|\\.)*')|${STRING_OR_COMMENT.source}`,
   "g",
 );
 const TIME_IN_STRING = /\dm?s(?![\w-])|\}m?s(?![\w-])/;
