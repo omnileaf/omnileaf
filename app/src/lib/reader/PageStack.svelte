@@ -146,6 +146,7 @@
   const groundTimers = new SvelteMap<number, ReturnType<typeof setTimeout>>();
   const retries = new SvelteMap<number, number>();
   const croppedSizes = new SvelteMap<string, Size>();
+  const revealedAhead = new SvelteSet<number>();
   const asked = new AskedImages(pageLoads);
   const thumb = new ThumbRest();
   let spaceWidth = $state(0);
@@ -260,6 +261,38 @@
     asked.askFor(wanted);
   });
 
+  /** A page drawn off screen joins two frames after it comes next to the shown one, since Chromium may hold a turn's frame until a page newly shown off screen is drawn. */
+  $effect(() => {
+    const near = drawsAheadWithinThreeCells
+      ? cells.flatMap((cell) =>
+          isNextToShown(cell) && cell.spread[0] !== undefined
+            ? [cell.spread[0]]
+            : [],
+        )
+      : [];
+    const entering = untrack(() => {
+      for (const key of revealedAhead) {
+        if (!near.includes(key)) {
+          revealedAhead.delete(key);
+        }
+      }
+      return near.filter((key) => !revealedAhead.has(key));
+    });
+    if (entering.length === 0) {
+      return;
+    }
+    let frame = requestAnimationFrame(() => {
+      frame = requestAnimationFrame(() => {
+        for (const key of entering) {
+          revealedAhead.add(key);
+        }
+      });
+    });
+    return () => {
+      cancelAnimationFrame(frame);
+    };
+  });
+
   onDestroy(stopFlying);
   onDestroy(() => {
     thumb.letGo();
@@ -282,8 +315,22 @@
     isSlow && isAtRest && isOnAPage && held === undefined,
   );
   const width = new WindowWidth();
-  const saysProblemsOnGround = $derived(
+  const isAndroidPhone = $derived(
     phoneOf(currentPlatform(), width.current) === "android",
+  );
+  const saysProblemsOnGround = $derived(isAndroidPhone);
+  const canScroll = $derived(fit !== "screen" || zoom !== RESTING_ZOOM);
+  const isOnePageAtATime = $derived(
+    spreads.every((pagesShown) => pagesShown.length === 1),
+  );
+  const drawsPagesAhead = $derived(
+    isAndroidPhone && !canScroll && isOnePageAtATime,
+  );
+  const drawsAheadWithinThreeCells = $derived(
+    drawsPagesAhead &&
+      held === undefined &&
+      onScreen.low >= -NEIGHBOUR_TURNS &&
+      onScreen.high <= NEIGHBOUR_TURNS,
   );
   const pageCell = $derived(pageCellOf(background, saysProblemsOnGround));
   const pagesSaidSlow = $derived(
@@ -306,6 +353,22 @@
 
   function isHiddenUnderHeld(cell: PageCell): boolean {
     return held !== undefined && cell.offset === 0;
+  }
+
+  function isNextToShown(cell: PageCell): boolean {
+    return drawsPagesAhead && Math.abs(cell.offset) <= NEIGHBOUR_TURNS;
+  }
+
+  /** Chromium decodes and rasters a hidden page only once it shows, so on a phone the next and the previous page are drawn off screen in their own layers, ready before a turn moves them in. */
+  function isDrawnOffScreen(cell: PageCell): boolean {
+    return (
+      drawsAheadWithinThreeCells &&
+      isNextToShown(cell) &&
+      cell.offset !== 0 &&
+      spaceWidth > 0 &&
+      revealedAhead.has(cell.spread[0] ?? -1) &&
+      cell.spread.every((index) => isBlank || decoded.has(index))
+    );
   }
 
   function pagesWanted(): readonly number[] {
@@ -582,14 +645,22 @@
     return Number.isNaN(shift) ? 0 : shift - restOf(Number(cell.dataset.turns));
   }
 
-  /** Starts each spread at its top, since a page fitted to the width scrolls down. */
-  function startAtTop(page: number): void {
-    scroller?.scrollTo({ top: 0, left: 0 });
-    scroller?.setAttribute("data-shown-page", String(page + 1));
-  }
+  let lastShown: number | undefined;
+  let couldScroll = false;
 
   $effect(() => {
-    startAtTop(shown);
+    const page = shown;
+    const scrolls = canScroll;
+    const wasScrollable = couldScroll;
+    couldScroll = scrolls;
+    if (scroller === undefined || page === lastShown) {
+      return;
+    }
+    lastShown = page;
+    if (scrolls || wasScrollable) {
+      scroller.scrollTo({ top: 0, left: 0 });
+    }
+    scroller.setAttribute("data-shown-page", String(page + 1));
   });
 
   function rangeDown(element: HTMLElement): number {
@@ -636,6 +707,7 @@
       return () => {
         untrack(() => {
           decoded.delete(index);
+          decodedInView.delete(index);
         });
       };
     };
@@ -738,23 +810,33 @@
     }
   }
 
-  /** Decodes the page again each time it comes into view, as a browser may drop the pixels of an image it has not painted lately. */
+  /** Decodes the page again each time it comes into view, as a browser may drop the pixels of an image it has not painted lately, except a page drawn off screen, which counts as drawn two frames later, once Chromium has painted it. */
   function decodeOnEntry(
     index: number,
-    isInView: boolean,
+    view: "hidden" | "ahead" | "entry",
   ): Attachment<HTMLImageElement> {
     return (image) => {
-      untrack(() => {
-        decodedInView.delete(index);
-      });
-      if (!isInView) {
+      if (view === "hidden") {
+        untrack(() => {
+          decodedInView.delete(index);
+        });
         return;
       }
       imagesInView.add(image);
-      if (isLoaded(image)) {
-        void decode(image, index);
+      let frame = 0;
+      if (!untrack(() => decodedInView.has(index))) {
+        if (view === "ahead") {
+          frame = requestAnimationFrame(() => {
+            frame = requestAnimationFrame(() => {
+              decodedInView.add(index);
+            });
+          });
+        } else if (isLoaded(image)) {
+          void decode(image, index);
+        }
       }
       return () => {
+        cancelAnimationFrame(frame);
         imagesInView.delete(image);
       };
     };
@@ -856,33 +938,40 @@
     bind:clientHeight={spaceHeight}
     class={[
       "absolute inset-none grid",
-      fit === "screen" && zoom === 1
-        ? "overflow-hidden"
-        : "overflow-auto overscroll-contain",
+      canScroll ? "overflow-auto overscroll-contain" : "overflow-hidden",
     ]}
   >
     {#each cells as cell (cell.spread[0])}
       {@const isNeighbour = cell.offset !== 0}
+      {@const isBoxedAlone = isNeighbour || drawsPagesAhead}
       {@const isOnScreen = isPainted(cell.offset)}
       {@const isHeldUp = isHeld(cell)}
-      {@const isInView = isOnScreen || !isNeighbour || isHeldUp}
+      {@const isDrawnAhead = isDrawnOffScreen(cell)}
+      {@const imageView =
+        isOnScreen || !isNeighbour || isHeldUp
+          ? "entry"
+          : isDrawnAhead
+            ? "ahead"
+            : "hidden"}
       <div
         aria-hidden={isNeighbour ? "true" : undefined}
         data-turns={isOnScreen ? cell.offset : undefined}
         class={[
           "flex",
-          isNeighbour
+          isBoxedAlone
             ? "fixed inset-s-none inset-bs-none overflow-hidden"
             : "col-start-1 row-start-1",
-          ((!isOnScreen && !isHeldUp) || isHiddenUnderHeld(cell)) &&
+          ((!isOnScreen && !isHeldUp && !isDrawnAhead) ||
+            isHiddenUnderHeld(cell)) &&
             "invisible",
+          isNextToShown(cell) && "will-change-transform",
           isReversed && "flex-row-reverse",
         ]}
         style:translate={placeOf(isHeldUp ? 0 : cell.offset)}
         style:min-width="{spaceWidth}px"
         style:min-height="{spaceHeight}px"
-        style:width={isNeighbour ? `${String(spaceWidth)}px` : "max-content"}
-        style:height={isNeighbour ? `${String(spaceHeight)}px` : undefined}
+        style:width={isBoxedAlone ? `${String(spaceWidth)}px` : "max-content"}
+        style:height={isBoxedAlone ? `${String(spaceHeight)}px` : undefined}
       >
         {#each cell.spread as index (index)}
           {@const page = pages[index]}
@@ -920,7 +1009,7 @@
                   </span>
                 </div>
               {:else}
-                {#if isInView && !isReady(index)}
+                {#if imageView !== "hidden" && !isReady(index)}
                   <div
                     data-page-loading
                     aria-hidden="true"
@@ -947,7 +1036,7 @@
                 <img
                   {@attach freshImage(index)}
                   {@attach asked.freshImage(index)}
-                  {@attach decodeOnEntry(index, isInView)}
+                  {@attach decodeOnEntry(index, imageView)}
                   {@attach asked.loadWhenAsked(
                     index,
                     sourceOf(page, index),
