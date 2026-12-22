@@ -16,8 +16,9 @@ use omnileaf_imaging::{
 use tokio::sync::oneshot;
 
 use crate::{
-    BookDamage, BookId, BookPage, Library, LibraryError, OpenedBook, PageCrop, PagePath,
-    PageThumbnailPath, ProbedFormat, ReadingDirection, SeriesId,
+    BookDamage, BookId, BookPage, Library, LibraryError, OpenedBook, PageCrop, PagePanels,
+    PagePanelsError, PagePanelsRequest, PagePath, PageThumbnailPath, ProbedFormat,
+    ReadingDirection, SeriesId,
     decode_permits::DecodePermits,
     describe_error,
     device_class::{IS_MOBILE, MEBIBYTE},
@@ -43,7 +44,7 @@ const MEMORY_BUDGET_BYTES: u64 = (if IS_MOBILE { 48 } else { 256 }) * MEBIBYTE a
 const TRANSCODE_BUDGET_BYTES: u64 = (if IS_MOBILE { 128 } else { 512 }) * MEBIBYTE as u64;
 const PAGES_READ_AHEAD: usize = 4;
 /// Android's webview decodes no image past a 25th of the device's memory, about 40 megapixels at four bytes each on a 4 GB phone, so a page past it is shrunk or refused rather than left to end the renderer.
-const PAGE_PIXEL_BUDGET: u64 = 40_000_000;
+pub(crate) const PAGE_PIXEL_BUDGET: u64 = 40_000_000;
 pub(crate) const WORKERS: NonZeroUsize = if IS_MOBILE {
     NonZeroUsize::MIN
 } else {
@@ -349,7 +350,7 @@ impl Pages {
             rev: found.rev,
         };
         self.lane.supersede_other_books(file);
-        self.shared.last_opened.record(file);
+        self.shared.last_opened.record(file, found.file);
         let prepared = self
             .try_prepared(found, library, prepared.filter(|_| !verify))
             .await?
@@ -603,6 +604,58 @@ impl Pages {
         Ok(Some(served))
     }
 
+    pub(crate) async fn page_panels(
+        &self,
+        library: &Library,
+        PagePanelsRequest { path, direction }: PagePanelsRequest,
+    ) -> Result<Option<PagePanels>, PagePanelsError> {
+        let file = BookFileAt {
+            book: path.book,
+            rev: path.rev,
+        };
+        if path.crop != PageCrop::Whole {
+            return Ok(None);
+        }
+        let Some(copy) = self.shared.last_opened.copy_of(file) else {
+            return Ok(None);
+        };
+        let Some(opened) = self.shared.books.get(file) else {
+            return Ok(None);
+        };
+        let Some(PageAt { index, .. }) = opened.page(path.index) else {
+            return Ok(None);
+        };
+        if !library.can_read_page_copy(file, copy).await? {
+            return Ok(None);
+        }
+
+        let shared = Arc::clone(&self.shared);
+        let result = self
+            .lane
+            .read_page(path, move || -> Result<_, PagePanelsError> {
+                if !shared.can_analyze_page(&opened, copy) {
+                    return Ok(None);
+                }
+                let bytes = opened.lock().read_page(index)?;
+                let panels = PagePanels::analyze(&bytes, direction, &shared.decodes)?;
+                Ok(shared.can_analyze_page(&opened, copy).then_some(panels))
+            })
+            .await;
+        let panels = match result {
+            Ok(panels) => panels?,
+            Err(AskedPageError::Superseded) => return Ok(None),
+            Err(AskedPageError::Stopped(error)) => return Err(error.into()),
+        };
+        if panels.is_some()
+            && library.can_read_page_copy(file, copy).await?
+            && self.shared.last_opened.copy_of(file) == Some(copy)
+        {
+            Ok(panels)
+        } else {
+            Ok(None)
+        }
+    }
+
     fn read_ahead(&self, opened: &OpenBook, first: usize, crop: PageCrop) {
         let memory = self.shared.memory();
         let jobs = (first..opened.page_count)
@@ -639,6 +692,12 @@ impl Shared {
     }
 
     /// Reads the page into memory unless another job read it meanwhile, a job asking for a page another is reading waiting for that one's result.
+    fn can_analyze_page(&self, opened: &OpenBook, copy: BookFileId) -> bool {
+        self.last_opened.copy_of(opened.file) == Some(copy)
+            && !opened.is_displaced()
+            && !opened.is_replacement()
+    }
+
     fn serve(&self, opened: &OpenBook, page: PageAt) -> Result<Arc<ServedPage>, PageError> {
         let PageAt { path, index } = page;
         let _claim = self.in_flight.claim(path);

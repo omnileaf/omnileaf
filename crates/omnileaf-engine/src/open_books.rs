@@ -8,6 +8,7 @@ use std::{
     time::{Duration, Instant},
 };
 
+use omnileaf_db::catalog::BookFileId;
 use omnileaf_formats::{Book, Damage, FileVersion, FormatError, Limits, salvage_book_in};
 use omnileaf_imaging::BookSideBorders;
 use omnileaf_sync_proto::BookId;
@@ -51,18 +52,26 @@ pub(crate) struct PageAt {
 }
 
 #[derive(Default)]
-pub(crate) struct LastOpened(RwLock<Option<BookFileAt>>);
+pub(crate) struct LastOpened(RwLock<Option<(BookFileAt, BookFileId)>>);
 
 impl LastOpened {
-    pub(crate) fn record(&self, file: BookFileAt) {
-        *self.0.write().unwrap_or_else(PoisonError::into_inner) = Some(file);
+    pub(crate) fn record(&self, file: BookFileAt, copy: BookFileId) {
+        *self.0.write().unwrap_or_else(PoisonError::into_inner) = Some((file, copy));
+    }
+
+    pub(crate) fn copy_of(&self, file: BookFileAt) -> Option<BookFileId> {
+        self.0
+            .read()
+            .unwrap_or_else(PoisonError::into_inner)
+            .filter(|(last, _)| *last == file)
+            .map(|(_, copy)| copy)
     }
 
     pub(crate) fn is_other_than(&self, file: BookFileAt) -> bool {
         self.0
             .read()
             .unwrap_or_else(PoisonError::into_inner)
-            .is_some_and(|last| last != file)
+            .is_some_and(|(last, _)| last != file)
     }
 }
 

@@ -16,8 +16,9 @@ use std::{
 
 use omnileaf_engine::{
     BookDamage, BookId, BookPlace, BookReading, DamageCause, Library, LibraryListing,
-    OpenBookError, OpenedBook, PageCrop, PageDimensions, PagePath, ProbedFormat, ReadMark,
-    ReadingDirection, Resource, ResourceRouter, SeriesBookListing, SeriesId,
+    OpenBookError, OpenedBook, PageCrop, PageDimensions, PagePanelRect, PagePanels,
+    PagePanelsRequest, PagePath, ProbedFormat, ReadMark, ReadingDirection, Resource,
+    ResourceRouter, SeriesBookListing, SeriesId,
 };
 use omnileaf_imaging::{Size, page_size};
 use omnileaf_testkit::{
@@ -1487,4 +1488,182 @@ async fn shrinks_a_jpeg_strip_with_more_pixels_than_a_webview_can_draw_to_half_i
             height: 25_050
         }
     );
+}
+
+#[tokio::test]
+async fn returns_original_panel_rectangles_in_the_requested_order() {
+    let left = PagePanelRect {
+        x: 40,
+        y: 40,
+        width: 144,
+        height: 520,
+    };
+    let right = PagePanelRect { x: 216, ..left };
+    let page = SCAN
+        .to_jpeg(|x, y| {
+            if [left, right].iter().any(|panel| {
+                (panel.x..panel.x + panel.width).contains(&x)
+                    && (panel.y..panel.y + panel.height).contains(&y)
+            }) {
+                INK
+            } else {
+                PAPER
+            }
+        })
+        .unwrap();
+    let reader = Reader::with_pages("panel-order", &[page]).await;
+    let opened = reader.open(NOTHING_UNDECODABLE).await;
+    let path = opened.pages.first().unwrap().path;
+
+    for (direction, ordered) in [
+        (ReadingDirection::LeftToRight, vec![left, right]),
+        (ReadingDirection::RightToLeft, vec![right, left]),
+    ] {
+        let result = reader
+            .router
+            .page_panels(&reader.library, PagePanelsRequest { path, direction })
+            .await
+            .unwrap();
+        assert_eq!(
+            result,
+            Some(PagePanels::Panels {
+                size: PORTRAIT,
+                panels: ordered
+            })
+        );
+    }
+    assert_eq!(reader.library.book_read_time(opened.id).await.unwrap(), 0);
+}
+
+#[tokio::test]
+async fn returns_whole_page_dimensions_for_uncertain_and_oversized_pages() {
+    let flat = SCAN.to_jpeg(|_, _| INK).unwrap();
+    let oversized = webp_header_only(16_384, 16_384);
+    let reader = Reader::with_pages("whole-panel-page", &[flat, oversized]).await;
+    let opened = reader.open(NOTHING_UNDECODABLE).await;
+    let sizes = [
+        PORTRAIT,
+        PageDimensions {
+            width: 16_384,
+            height: 16_384,
+        },
+    ];
+
+    assert_eq!(opened.pages.len(), sizes.len());
+    for (page, size) in opened.pages.iter().zip(sizes) {
+        let request = PagePanelsRequest {
+            path: page.path,
+            direction: ReadingDirection::LeftToRight,
+        };
+        assert_eq!(
+            reader
+                .router
+                .page_panels(&reader.library, request)
+                .await
+                .unwrap(),
+            Some(PagePanels::WholePage { size })
+        );
+    }
+}
+
+#[tokio::test]
+async fn rejects_panel_paths_outside_the_open_book_revision_and_page_range() {
+    let reader = Reader::with_book("unavailable-panel-page").await;
+    let opened = reader.open(NOTHING_UNDECODABLE).await;
+    let whole = opened.pages.first().unwrap().path;
+    let route = whole.to_string();
+    let (book_revision, _) = route.rsplit_once('/').unwrap();
+    let out_of_range = format!("{book_revision}/{PAGES}").parse().unwrap();
+    let wrong_revision = format!("page/v1/{}/4294967295/0", opened.id)
+        .parse()
+        .unwrap();
+    let request = |path| PagePanelsRequest {
+        path,
+        direction: ReadingDirection::LeftToRight,
+    };
+    assert_eq!(
+        reader
+            .fresh_router()
+            .page_panels(&reader.library, request(whole))
+            .await
+            .unwrap(),
+        None
+    );
+
+    for path in [
+        out_of_range,
+        wrong_revision,
+        whole.cropped(PageCrop::Borders),
+        whole.cropped(PageCrop::SideBorders),
+    ] {
+        assert_eq!(
+            reader
+                .router
+                .page_panels(&reader.library, request(path))
+                .await
+                .unwrap(),
+            None
+        );
+    }
+
+    omnileaf_db::rusqlite::Connection::open(reader.home.path().join("library.sqlite"))
+        .unwrap()
+        .execute("UPDATE book_file SET rev = rev + 1", [])
+        .unwrap();
+    assert_eq!(
+        reader
+            .router
+            .page_panels(&reader.library, request(whole))
+            .await
+            .unwrap(),
+        None
+    );
+}
+
+#[tokio::test]
+async fn stops_analyzing_the_previous_book_after_switching_books() {
+    let reader = Reader::with_books(
+        "panel-book-switch",
+        &[
+            (BOOK, portrait_pages(SEED)),
+            (NEXT_BOOK, portrait_pages(SEED + 1)),
+        ],
+    )
+    .await;
+    let opened = reader.open(NOTHING_UNDECODABLE).await;
+    let next = opened.next.unwrap();
+    let request = PagePanelsRequest {
+        path: opened.pages.first().unwrap().path,
+        direction: ReadingDirection::LeftToRight,
+    };
+    assert!(
+        reader
+            .router
+            .page_panels(&reader.library, request)
+            .await
+            .unwrap()
+            .is_some()
+    );
+    reader
+        .router
+        .open_book(&reader.library, next.id, NOTHING_UNDECODABLE)
+        .await
+        .unwrap();
+    assert_eq!(
+        reader
+            .router
+            .page_panels(&reader.library, request)
+            .await
+            .unwrap(),
+        None
+    );
+}
+
+#[test]
+fn panel_request_does_not_deserialize_filesystem_paths() {
+    let invalid = serde_json::json!({
+        "path": "/private/book.cbz",
+        "direction": "leftToRight",
+    });
+    assert!(serde_json::from_value::<PagePanelsRequest>(invalid).is_err());
 }

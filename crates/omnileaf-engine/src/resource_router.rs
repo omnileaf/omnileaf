@@ -1,8 +1,8 @@
 use std::{io, path::Path, sync::Arc};
 
 use crate::{
-    BookId, CacheSizes, CoverPath, Library, OpenedBook, PagePath, PageThumbnailPath, ProbedFormat,
-    ReadyBookRequest, Resource,
+    BookId, CacheSizes, CoverPath, Library, OpenedBook, PagePanels, PagePanelsError,
+    PagePanelsRequest, PagePath, PageThumbnailPath, ProbedFormat, ReadyBookRequest, Resource,
     cover_path::THUMBNAIL_VERSION,
     cover_thumbnails::{CoverThumbnails, ThumbnailError},
     decode_permits::{DECODES_AT_ONCE, DecodePermits},
@@ -84,6 +84,15 @@ impl ResourceRouter {
         undecodable: Vec<ProbedFormat>,
     ) -> Result<OpenedBook, OpenBookError> {
         self.pages.open_book(library, book, undecodable).await
+    }
+
+    /// Analyze an open book's whole page on demand, or return no result if its path is no longer readable.
+    pub async fn page_panels(
+        &self,
+        library: &Library,
+        request: PagePanelsRequest,
+    ) -> Result<Option<PagePanels>, PagePanelsError> {
+        self.pages.page_panels(library, request).await
     }
 
     #[tracing::instrument(skip_all, fields(book = %request.book, crop = ?request.crop))]

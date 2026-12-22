@@ -64,6 +64,7 @@ mod opened_book;
 mod opened_file;
 mod overlapped_reads;
 mod page_lane;
+mod page_panels;
 mod page_path;
 mod page_sizes;
 mod page_thumbnail_path;
@@ -206,6 +207,7 @@ pub use opened_book::{
     ProbedFormat, ReadingDirection, SeriesNeighbour,
 };
 pub use opened_file::{FileToRead, OpenFileError};
+pub use page_panels::{PagePanelRect, PagePanels, PagePanelsError, PagePanelsRequest};
 pub use page_path::{MalformedPagePath, PageCrop, PagePath};
 pub use page_thumbnail_path::{MalformedPageThumbnailPath, PageThumbnailPath};
 pub use pages::OpenBookError;

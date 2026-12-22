@@ -97,6 +97,7 @@ use crate::{
     missing_folder::MissingRoot,
     moved_home::{move_home, settle_home},
     network_share::unreachable_share_of,
+    open_books::BookFileAt,
     opened_file::OpenedFiles,
     reading_pace::ReadingPaceSeen,
     reading_progress::{ReadingArrival, ReadingProgress, ReadingSaved},
@@ -2162,6 +2163,40 @@ impl Library {
             return Ok(Some(found));
         }
         Ok(self.opened_file_to_read(book.0).await)
+    }
+
+    pub(crate) async fn can_read_page_copy(
+        &self,
+        file: BookFileAt,
+        copy: BookFileId,
+    ) -> Result<bool, LibraryError> {
+        if copy == BookFileId::UNSTORED {
+            return Ok(file.rev == 0 && self.opened_file_in_storage(file.book).is_some());
+        }
+        let found = self
+            .store
+            .database()
+            .read(move |connection| {
+                let mut after = None;
+                while let Some(book) = book_copy_after(connection, file.book, after)? {
+                    if book.file == copy {
+                        return Ok((book.rev == file.rev).then_some(book));
+                    }
+                    after = Some(book.copy_cursor());
+                }
+                Ok(None)
+            })
+            .await?;
+        let Some(book) = found else {
+            return Ok(false);
+        };
+        let Some(stored) = self.book_file(&book) else {
+            return Ok(false);
+        };
+        if book.needs_verification {
+            return Ok(spawn_blocking(move || stored.holds(file.book)).await?);
+        }
+        Ok(true)
     }
 
     pub(crate) async fn stored_book_to_read(
