@@ -208,6 +208,46 @@ test.describe("the phone Reading settings sheet", { tag: "@native" }, () => {
       await expect.poll(() => boxOf(art)).toEqual(zoomed);
     });
 
+    test("recovers from rotating mid-drag and follows the grip and title on the next drag", async ({
+      page,
+    }) => {
+      const sheet = await openSettings(page);
+      const handle = sheet.locator("[data-sheet-handle]");
+      const preview = page.locator("[data-reader-preview]");
+      const viewport = viewportOf(page);
+      async function drag(target: Locator, distance: number): Promise<void> {
+        const box = await boxOf(target);
+        const x = box.x + box.width / 2;
+        const y = box.y + box.height / 2;
+        await page.mouse.move(x, y);
+        await page.mouse.down();
+        await page.mouse.move(x, y + distance, { steps: 5 });
+      }
+      await drag(handle, -60);
+      await expectHeight(sheet, MEDIUM + 60 / viewport.height);
+      await page.setViewportSize({ width: 700, height: 390 });
+      await expect(preview).toHaveCSS("transform", "none");
+      await page.mouse.up();
+      await page.setViewportSize(viewport);
+      await expectHeight(sheet, MEDIUM);
+
+      await drag(handle, -100);
+      await expectHeight(sheet, MEDIUM + 100 / viewport.height);
+      await expectPreviewAbove(page, sheet);
+      await page.mouse.up();
+      await expectHeight(sheet, HIGH);
+      const title = sheet.locator("[data-sheet-drag]");
+      await drag(title, 180);
+      await expectHeight(sheet, HIGH - 180 / viewport.height);
+      await expectPreviewAbove(page, sheet);
+      await page.mouse.up();
+      await expectHeight(sheet, MEDIUM);
+      await drag(title, viewport.height * 0.4);
+      await page.mouse.up();
+      await expect(sheet).toBeHidden();
+      await expect(preview).toHaveCSS("transform", "none");
+    });
+
     test.describe("Android touch and Back", () => {
       test.beforeEach(({ platform }) => {
         test.skip(platform !== "android", "Android touch and Back");
@@ -500,7 +540,13 @@ test.describe("the phone Reading settings sheet", { tag: "@native" }, () => {
       await openLongStrip(page);
       const sheet = await openSettings(page);
       await page.setViewportSize({ width: 568, height: 320 });
-      await expectHeight(sheet, MEDIUM);
+      const header = sheet.locator("[data-sheet-drag]");
+      await expect
+        .poll(async () => {
+          const box = await boxOf(header);
+          return viewportOf(page).height - box.y - box.height - 24;
+        })
+        .toBeCloseTo(48, 0);
       const expand = sheet.getByRole("button", {
         name: "Expand",
         exact: true,

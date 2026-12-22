@@ -48,7 +48,9 @@ function scrim(): HTMLElement {
 
 afterEach(() => {
   delete document.documentElement.dataset.platform;
+  delete document.documentElement.dataset.tapTargets;
   delete document.documentElement.dataset.theme;
+  document.documentElement.style.removeProperty("--system-inset-bottom");
   document.body.replaceChildren();
 });
 
@@ -113,6 +115,8 @@ const MIDDLE_HEIGHT_SHARE = 0.54;
 const EXPANDED_HEIGHT_SHARE = 0.74;
 const LOW_HEIGHT_SHARE = 0.3;
 const SHORT_WINDOW = 200;
+const WITH_SYSTEM_BAR = { width: 390, height: 320, inset: 48 };
+const MINIMUM_BODY = 48;
 
 function dialog(): HTMLElement {
   const element = page
@@ -131,6 +135,96 @@ function list(): HTMLElement {
   }
   return element;
 }
+
+function hitsRectangle(element: Element, area: DOMRect): boolean {
+  return [area.left + 1, area.right - 1].every((x) =>
+    [area.top + 1, area.bottom - 1].every((y) =>
+      element.contains(document.elementFromPoint(x, y)),
+    ),
+  );
+}
+
+test.each([
+  ["android", "Close reading settings", 48, false],
+  ["ios", "Done", 44, false],
+  ["android", "Close reading settings", 56, true],
+] as const)(
+  "leaves %s's %s control and %ipx grip fully tappable",
+  async (platform, dismiss, target, larger) => {
+    if (larger) {
+      document.documentElement.dataset.tapTargets = "larger";
+    }
+    await openSheet(platform);
+    const grip = page.getByRole("button", { name: "Expand", exact: true });
+    const close = page.getByRole("button", { name: dismiss, exact: true });
+
+    await expect
+      .poll(() => dialog().getBoundingClientRect().height)
+      .toBeCloseTo(PHONE.height * MIDDLE_HEIGHT_SHARE, 0);
+    await expect
+      .poll(() => dialog().getBoundingClientRect().bottom)
+      .toBeCloseTo(PHONE.height, 0);
+    await expect
+      .poll(() => {
+        const { left, width, top } = dialog().getBoundingClientRect();
+        const area = new DOMRect(
+          left + (width - target) / 2,
+          top,
+          target,
+          target,
+        );
+        return hitsRectangle(grip.element(), area);
+      })
+      .toBe(true);
+    const dismissButton = close.element();
+    const { left, right, top, bottom, width, height } =
+      dismissButton.getBoundingClientRect();
+    expect(width).toBeGreaterThanOrEqual(target);
+    expect(height).toBeGreaterThanOrEqual(target);
+    const centerX = left + width / 2;
+    const centerY = top + height / 2;
+    for (const [x, y] of [
+      [centerX, top + 1],
+      [centerX, bottom - 1],
+      [left + 1, centerY],
+      [right - 1, centerY],
+    ] as const) {
+      expect(dismissButton.contains(document.elementFromPoint(x, y))).toBe(
+        true,
+      );
+    }
+  },
+);
+
+test.each(["android", "ios"] as const)(
+  "leaves a touch target of scrollable content above %s's system bar at the low stop",
+  async (platform) => {
+    const { width, height, inset } = WITH_SYSTEM_BAR;
+    document.documentElement.style.setProperty(
+      "--system-inset-bottom",
+      `${String(inset)}px`,
+    );
+    await openSheet(platform);
+    await page.viewport(width, height);
+
+    await page.getByRole("button", { name: "Expand", exact: true }).click();
+    await expect
+      .poll(() => dialog().getBoundingClientRect().height)
+      .toBeCloseTo(height * EXPANDED_HEIGHT_SHARE, 0);
+    const headerHeight =
+      list().getBoundingClientRect().top - dialog().getBoundingClientRect().top;
+    await page.getByRole("button", { name: "Collapse", exact: true }).click();
+
+    await expect
+      .poll(() => dialog().getBoundingClientRect().height)
+      .toBeCloseTo(headerHeight + MINIMUM_BODY + inset, 0);
+    expect(height - inset - list().getBoundingClientRect().top).toBeCloseTo(
+      MINIMUM_BODY,
+      0,
+    );
+    expect(list().scrollHeight).toBeGreaterThan(list().clientHeight);
+  },
+);
 
 test.each(["android", "ios"] as const)(
   "opens %s's phone sheet at the middle stop and cycles through the other stops",

@@ -143,8 +143,33 @@ test("pointer gestures in the content keep the stop and a wide window resets the
   await expect.poll(height).toBe(0);
 });
 
+test("leaves the grip ready for a new drag after resizing out of phone mode mid-drag", async () => {
+  const onReaderHeight = vi.fn<(height: number) => void>();
+  await render(DrawerHarness, { readerStops: true, onReaderHeight });
+  const height = () => onReaderHeight.mock.lastCall?.[0];
+  const grip = () =>
+    page.getByRole("button", { name: "Expand", exact: true }).element();
+  await expect.poll(height).toBeCloseTo(medium, 0);
+  vi.spyOn(grip(), "setPointerCapture").mockImplementation(() => undefined);
+  pointer(grip(), "pointerdown", 500);
+  pointer(grip(), "pointermove", 440);
+  await expect.poll(height).toBeCloseTo(medium + 60, 0);
+
+  await page.viewport(700, 390);
+  await expect.poll(height).toBe(0);
+  pointer(page.getByText("Mark read").element(), "pointerup", 440);
+  await page.viewport(390, PHONE_HEIGHT);
+
+  await expect.poll(height).toBeCloseTo(medium, 0);
+  vi.spyOn(grip(), "setPointerCapture").mockImplementation(() => undefined);
+  pointer(grip(), "pointerdown", 500);
+  pointer(grip(), "pointermove", 390);
+  pointer(grip(), "pointerup", 390);
+  await expect.poll(height).toBeCloseTo(high, 0);
+});
+
 test("the low stop leaves room for the header and content in a short window", async () => {
-  const viewport = 180;
+  const viewport = 220;
   await page.viewport(390, viewport);
   const onReaderHeight = vi.fn<(height: number) => void>();
   await render(DrawerHarness, { readerStops: true, onReaderHeight });

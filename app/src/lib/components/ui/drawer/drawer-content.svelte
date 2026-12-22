@@ -104,6 +104,8 @@
   const READER_DRAG_HANDLE = "[data-sheet-handle]";
   const HANDLE =
     "mbs-sheet-handle-gap shrink-0 self-center rounded-full bg-sheet-handle block-sheet-handle-block inline-sheet-handle";
+  const READER_HANDLE =
+    "flex shrink-0 touch-none items-start justify-center self-center pbs-sm select-none block-native-target inline-native-target focus-visible:focus-ring focus-visible:-outline-offset-2";
 
   const platform = currentPlatform();
   const look = sheetLook(platform);
@@ -124,7 +126,7 @@
   let handle = $state<HTMLElement | null>(null);
   let firstControlFrame: number | undefined;
   let readerViewport = $state<DOMRectReadOnly>();
-  let readerBodyMinimum = $state<DOMRectReadOnly>();
+  let readerBodyMinimum = $state<number>();
   let readerHeader = $state(0);
   const readerDrag = new ReaderSheetDrag();
   const readerSizes = $derived(
@@ -133,7 +135,7 @@
       : readerSheetSizes(
           readerViewport.height,
           readerHeader,
-          readerBodyMinimum.height,
+          readerBodyMinimum,
         ),
   );
 
@@ -146,13 +148,23 @@
       readerHeader = header.offsetTop + header.offsetHeight;
     });
     observer.observe(header);
+    const grip = sheet.querySelector(READER_DRAG_HANDLE);
+    if (grip !== null) {
+      observer.observe(grip);
+    }
     return () => {
       observer.disconnect();
     };
   }
 
   function reportReaderHeight(sheet: HTMLElement): () => void {
-    return reportsReaderHeight(sheet, (height) => onReaderHeight?.(height));
+    const stopReporting = reportsReaderHeight(sheet, (height) =>
+      onReaderHeight?.(height),
+    );
+    return () => {
+      readerDrag.reset();
+      stopReporting();
+    };
   }
 
   const singleReaderStop = $derived(
@@ -180,11 +192,7 @@
               readerDrag.keyPressed(event, readerSizes);
             }
           },
-          class: cn(
-            HANDLE,
-            look.handle,
-            "native-target touch-none select-none focus-visible:focus-ring max-medium:mbs-sm android:max-medium:z-touch-target",
-          ),
+          class: READER_HANDLE,
         }
       : isAndroidPhone
         ? {
@@ -376,7 +384,7 @@
       motion.offScreen,
       readerSheet ? "touch-auto" : "touch-none",
       look.surface,
-      readerSheet && "android:max-medium:pbs-md",
+      readerSheet && "android:max-medium:pbs-none",
       look.grounds[ground],
       look.heights[height],
       !isDragging && [
@@ -431,8 +439,8 @@
       ></span>
       <span
         aria-hidden="true"
-        class="pointer-events-none invisible absolute inset-bs-none block-touch-target"
-        bind:contentRect={readerBodyMinimum}
+        class="pointer-events-none invisible absolute inset-bs-none box-content pbe-safe-bottom block-touch-target"
+        bind:offsetHeight={readerBodyMinimum}
       ></span>
     {/if}
     <svelte:element
@@ -440,7 +448,14 @@
       bind:this={handle}
       data-sheet-handle
       {...handleControl}
-    ></svelte:element>
+    >
+      {#if readerSheet}
+        <span
+          aria-hidden="true"
+          class="pointer-events-none rounded-full bg-native-sheet-handle block-native-sheet-handle-thickness inline-native-sheet-handle"
+        ></span>
+      {/if}
+    </svelte:element>
     {@render children()}
   </DialogPrimitive.Content>
 </DialogPrimitive.Portal>
