@@ -109,11 +109,13 @@
         {m.reader_tap_zones_swap()}
       </p>
       {#each TAP_ZONE_POSITIONS as position (position)}
-        <div class={row}>
+        <div
+          class="grid grid-cols-2 items-center gap-x-md py-setting-grid-pad min-block-setting-grid-row"
+        >
           <label
             id="{id}-{position}-label"
             for="{id}-{position}"
-            class="text-small font-medium"
+            class="text-small font-medium wrap-anywhere"
           >
             {positionNames[position]()}
           </label>
@@ -121,7 +123,7 @@
             id="{id}-{position}"
             aria-labelledby="{id}-{position}-label"
             aria-describedby="{id}-swap"
-            class="inline-setting-control max-inline-full"
+            class="justify-self-end inline-full max-inline-setting-control"
             fieldClass={field}
             optionClass={option}
             usesAppMenu

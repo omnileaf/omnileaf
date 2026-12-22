@@ -1,5 +1,7 @@
 import type { Locator, Page } from "@playwright/test";
 
+import pseudo from "../../messages/en-XA.json" with { type: "json" };
+
 import {
   accessibilityViolations,
   boxOf,
@@ -177,6 +179,8 @@ test("uses the global arrangement after reload and keeps a series swap local", a
 }) => {
   await page.goto("/settings/reading");
   await choose(page, "Tap zones", "Custom");
+  const pageCount = page.getByRole("switch", { name: "Show page count" });
+  await pageCount.click();
 
   const left = page.getByRole("combobox", { name: "Left", exact: true });
   await left.press("Enter");
@@ -204,6 +208,7 @@ test("uses the global arrangement after reload and keeps a series swap local", a
   await page.goto(`/read/${BOOK_ID}`);
   const zones = page.locator("[data-tap-zones] > button");
   await expect(zones.nth(1)).toHaveAccessibleName("Previous page");
+  await expect(page.locator("[data-reader-count]")).toHaveCount(0);
   await page
     .getByRole("button", { name: "Reading settings", exact: true })
     .click();
@@ -213,8 +218,10 @@ test("uses the global arrangement after reload and keeps a series swap local", a
   await page.reload();
   await expect(zones.nth(1)).toHaveAccessibleName("Next page");
   await expect(zones.nth(2)).toHaveAccessibleName("Previous page");
+  await expect(page.locator("[data-reader-count]")).toHaveCount(0);
 
   await page.goto("/settings/reading");
+  await expect(pageCount).not.toBeChecked();
   await expect(
     page.getByRole("combobox", { name: "Right", exact: true }),
   ).toHaveText("Next page");
@@ -290,3 +297,160 @@ test.describe("read right to left", () => {
     await expect(menu).not.toHaveAttribute("aria-label", label ?? "");
   });
 });
+
+test.describe(
+  "custom tap zones at 320 CSS pixels on iOS",
+  { tag: "@native" },
+  () => {
+    test.use({ platform: "ios", viewport: { width: 320, height: 740 } });
+
+    test("fits the localized position labels and pickers at 200% text on both settings surfaces", async ({
+      page,
+    }, testInfo) => {
+      await page.addInitScript(
+        ({ key, guides }) => {
+          localStorage.setItem("omnileaf.language", "en-XA");
+          localStorage.setItem(key, JSON.stringify({ tapZones: "custom" }));
+          for (const guide of guides) {
+            localStorage.setItem(guide, "seen");
+          }
+        },
+        { key: LOOK_KEY, guides: GUIDES_SEEN },
+      );
+      await servePages(page);
+
+      for (const path of ["/settings/reading", `/read/${BOOK_ID}`]) {
+        await page.goto(path);
+        if (path.startsWith("/read/")) {
+          await page
+            .getByRole("button", { name: pseudo.reader_settings, exact: true })
+            .click();
+        }
+        await page.addStyleTag({
+          content: ":root { --text-scale: 2 !important; }",
+        });
+
+        for (const name of [
+          pseudo.reader_tap_zone_left,
+          pseudo.reader_tap_zone_middle,
+          pseudo.reader_tap_zone_right,
+        ]) {
+          const control = page.getByRole("combobox", { name, exact: true });
+          const label = page
+            .getByText(name, { exact: true })
+            .and(page.locator("label"));
+          await control.scrollIntoViewIfNeeded();
+          const picker = await boxOf(control);
+          const labelBox = await boxOf(label);
+          const text = await label.evaluate((element) => {
+            const range = document.createRange();
+            range.selectNodeContents(element);
+            const { x, y, width, height } = range.getBoundingClientRect();
+            return {
+              x,
+              y,
+              width,
+              height,
+              fontSize: getComputedStyle(element).fontSize,
+            };
+          });
+          await testInfo.attach(`${path} ${name}`, {
+            body: JSON.stringify({ label: labelBox, text, picker }),
+            contentType: "application/json",
+          });
+
+          expect.soft(text.fontSize).toBe("28px");
+          expect
+            .soft(labelBox.width, `${path}: ${name} label width`)
+            .toBeGreaterThan(0);
+          expect
+            .soft(
+              text.x + text.width <= picker.x ||
+                text.y + text.height <= picker.y,
+              `${path}: ${name} text overlaps its picker`,
+            )
+            .toBe(true);
+          expect
+            .soft(
+              text.x + text.width,
+              `${path}: ${name} text spills out of its label`,
+            )
+            .toBeLessThanOrEqual(labelBox.x + labelBox.width + 1);
+          expect.soft(text.x + text.width).toBeLessThanOrEqual(320);
+          expect.soft(picker.x + picker.width).toBeLessThanOrEqual(320);
+        }
+      }
+    });
+  },
+);
+
+const handedPresets = [
+  {
+    name: "Left hand",
+    direction: "leftToRight",
+    left: "Next page",
+    right: "Previous page",
+    nextAt: 0.1,
+  },
+  {
+    name: "Right hand",
+    direction: "rightToLeft",
+    left: "Previous page",
+    right: "Next page",
+    nextAt: 0.9,
+  },
+] as const;
+
+for (const preset of handedPresets) {
+  test.describe(preset.name, () => {
+    test.use({
+      backend: {
+        ...readerBackend(DEFAULT_BACKEND),
+        openBook: () => ({
+          ...readerBook({
+            reading: { state: "started", page: 14 },
+            startPage: 13,
+          }),
+          readingDirection: preset.direction,
+        }),
+      },
+    });
+
+    test(`uses the physical Next zone when reading ${preset.direction}`, async ({
+      page,
+    }) => {
+      await page.goto("/settings/reading");
+      await choose(page, "Tap zones", preset.name);
+      await expect(
+        page
+          .getByRole("list", { name: "Tap zone preview" })
+          .getByRole("listitem"),
+      ).toHaveText([
+        `Left ${preset.left}`,
+        "Middle Menu",
+        `Right ${preset.right}`,
+      ]);
+
+      await servePages(page);
+      await page.goto(`/read/${BOOK_ID}`);
+      const guide = page.getByRole("note");
+      await expect(guide).toContainText(
+        `Left: ${preset.left}. Middle: Menu. Right: ${preset.right}.`,
+      );
+      const overlay = page.locator('[aria-hidden="true"][dir="ltr"]');
+      const left = await boxOf(overlay.getByText(preset.left, { exact: true }));
+      const middle = await boxOf(overlay.getByText("Menu", { exact: true }));
+      const right = await boxOf(
+        overlay.getByText(preset.right, { exact: true }),
+      );
+      expect(left.x + left.width).toBeLessThan(middle.x);
+      expect(middle.x + middle.width).toBeLessThan(right.x);
+      await guide.getByRole("button", { name: "Got it" }).click();
+      await expectOnPage(page, 14);
+
+      await tapAt(page, preset.nextAt, 0.5);
+
+      await expectOnPage(page, 15);
+    });
+  });
+}
