@@ -2818,6 +2818,13 @@
       }
     }
   ],
+  "reader_full_page": "⟦Ƒûļļ þáĝé····⟧",
+  "reader_guided_panels": "⟦Ĝûíðéð þáñéļš······⟧",
+  "reader_previous_panel": "⟦Þŕéṽíöûš þáñéļ······⟧",
+  "reader_next_panel": "⟦Ñéẋţ þáñéļ····⟧",
+  "reader_panel_of": "⟦Þáñéļ {panel} öƒ {count}··········⟧",
+  "reader_panels_unavailable": "⟦Ñö ĝûíðéð þáñéļš öñ ţĥíš þáĝé············⟧",
+  "reader_panels_loading": "⟦Ƒíñðíñĝ þáñéļš…······⟧",
   "reader_previous_page": "⟦Þŕéṽíöûš þáĝé······⟧",
   "reader_next_page": "⟦Ñéẋţ þáĝé····⟧",
   "reader_show_controls": "⟦Šĥöŵ ţĥé çöñţŕöļš·······⟧",

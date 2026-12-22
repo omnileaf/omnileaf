@@ -11,6 +11,7 @@
 
   import { sizeOfPage, type SpreadPlace } from "#lib/reader/cropped-pages.ts";
 
+  import { framePanel, type GuidedPanel } from "#lib/reader/guided-panels.ts";
   import { fittedTo, type Size } from "#lib/reader/page-fit.ts";
   import {
     BLANK_PAGE_LOOK,
@@ -81,6 +82,7 @@
     overlay,
     background,
     pageLight,
+    guidedPanel,
     bookTitle,
     isBlank,
     slide,
@@ -107,6 +109,7 @@
     overlay: Snippet;
     background: ReaderBackground;
     pageLight: Snippet | undefined;
+    guidedPanel?: GuidedPanel | undefined;
     bookTitle: string;
     isBlank: boolean;
     slide: number;
@@ -148,6 +151,7 @@
   const groundedPages = new SvelteSet<number>();
   const groundTimers = new SvelteMap<number, ReturnType<typeof setTimeout>>();
   const retries = new SvelteMap<number, number>();
+  const naturalSizes = new SvelteMap<number, Size>();
   const croppedSizes = new SvelteMap<string, Size>();
   const revealedAhead = new SvelteSet<number>();
   const asked = new AskedImages(pageLoads);
@@ -702,6 +706,7 @@
     return () => {
       untrack(() => {
         decoded.delete(index);
+        naturalSizes.delete(index);
         failed.delete(index);
         retrying.delete(index);
         retries.delete(index);
@@ -711,6 +716,7 @@
         untrack(() => {
           decoded.delete(index);
           decodedInView.delete(index);
+          naturalSizes.delete(index);
         });
       };
     };
@@ -752,6 +758,19 @@
     } else {
       markFailed(index);
     }
+  }
+
+  export function showsImageOfSize(
+    path: BookPage["path"],
+    size: Size,
+  ): boolean {
+    const natural = naturalSizes.get(shown);
+    return (
+      pages[shown]?.path === path &&
+      decoded.has(shown) &&
+      natural?.width === size.width &&
+      natural.height === size.height
+    );
   }
 
   function learnImageSize(image: HTMLImageElement, page: BookPage): void {
@@ -979,15 +998,24 @@
         {#each cell.spread as index (index)}
           {@const page = pages[index]}
           {#if page !== undefined}
-            {@const size = sizeOf(
-              index,
-              cell.spread,
-              isNeighbour ? RESTING_ZOOM : zoom,
-            )}
+            {@const frame =
+              guidedPanel !== undefined &&
+              !isNeighbour &&
+              index === shown &&
+              !isBlank
+                ? framePanel(guidedPanel, {
+                    width: spaceWidth,
+                    height: spaceHeight,
+                  })
+                : undefined}
+            {@const size =
+              frame?.viewport ??
+              sizeOf(index, cell.spread, isNeighbour ? RESTING_ZOOM : zoom)}
             {@const isShown = spread.includes(index)}
             <div
               class={[
                 "relative my-auto shrink-0 reader-page-size",
+                frame !== undefined && "overflow-hidden",
                 isReversed
                   ? "first:me-auto last:ms-auto"
                   : "first:ms-auto last:me-auto",
@@ -1048,14 +1076,35 @@
                   data-decoded={decodedInView.has(index) ? "" : undefined}
                   alt={m.reader_page({ page: index + 1 })}
                   aria-hidden={isShown ? undefined : "true"}
+                  data-guided-panel={frame === undefined ? undefined : ""}
+                  style:max-width={frame === undefined ? undefined : "none"}
+                  style:width={frame === undefined
+                    ? undefined
+                    : `${String(frame.image.width)}px`}
+                  style:height={frame === undefined
+                    ? undefined
+                    : `${String(frame.image.height)}px`}
+                  style:left={frame === undefined
+                    ? undefined
+                    : `${String(frame.left)}px`}
+                  style:top={frame === undefined
+                    ? undefined
+                    : `${String(frame.top)}px`}
                   decoding="async"
                   draggable="false"
                   class={[
-                    "relative object-contain select-none block-full inline-full",
+                    "select-none",
+                    frame === undefined
+                      ? "relative object-contain block-full inline-full"
+                      : "absolute",
                     !decoded.has(index) && "invisible",
                   ]}
                   onload={(event) => {
                     if (event.currentTarget instanceof HTMLImageElement) {
+                      naturalSizes.set(index, {
+                        width: event.currentTarget.naturalWidth,
+                        height: event.currentTarget.naturalHeight,
+                      });
                       learnImageSize(event.currentTarget, page);
                       void decode(event.currentTarget, index);
                     }

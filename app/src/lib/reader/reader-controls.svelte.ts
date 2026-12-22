@@ -5,12 +5,16 @@ export class ReaderControls {
   #hiding: ReturnType<typeof setTimeout> | undefined;
   #isPointerOver = false;
   #isFocused = false;
-  #isHeld = false;
+  #isHeld = $state(false);
 
   constructor(private readonly hideAfterMs: number) {}
 
   get isShown(): boolean {
     return this.#isShown;
+  }
+
+  get isHeld(): boolean {
+    return this.#isHeld;
   }
 
   bookOpened(): void {

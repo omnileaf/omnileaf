@@ -2819,6 +2819,13 @@
       }
     }
   ],
+  "reader_full_page": "Full page",
+  "reader_guided_panels": "Guided panels",
+  "reader_previous_panel": "Previous panel",
+  "reader_next_panel": "Next panel",
+  "reader_panel_of": "Panel {panel} of {count}",
+  "reader_panels_unavailable": "No guided panels on this page",
+  "reader_panels_loading": "Finding panels…",
   "reader_previous_page": "Previous page",
   "reader_next_page": "Next page",
   "reader_show_controls": "Show the controls",

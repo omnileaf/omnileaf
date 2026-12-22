@@ -14,6 +14,7 @@
     commands,
     type KeyPress,
     type OpenedBook,
+    type PagePanelsRequest,
     type Platform,
     type ReadingArrival,
     type SeriesNeighbour,
@@ -21,7 +22,10 @@
   } from "#lib/ipc/bindings.ts";
   import { watchBackGestureSteps } from "#lib/navigation/back-preview.ts";
   import { followOverlayBack } from "#lib/navigation/overlay-back.ts";
-  import { takeBackWithinScreen } from "#lib/navigation/back-within-screen.ts";
+  import {
+    isBackTakenByScreen,
+    takeBackWithinScreen,
+  } from "#lib/navigation/back-within-screen.ts";
   import ReaderBackSwipe, {
     type ReaderBackSwipeState,
   } from "#lib/navigation/ReaderBackSwipe.svelte";
@@ -49,6 +53,9 @@
   import { nextBookGeneration } from "#lib/reader/next-book-generation.ts";
   import { showWhenSlow } from "#lib/reader/show-when-slow.ts";
   import type { EdgePage, EdgeView } from "#lib/reader/page-cells.ts";
+  import GuidedPanelBar from "#lib/reader/GuidedPanelBar.svelte";
+  import { detectedPanels } from "#lib/reader/guided-panels.ts";
+  import type { Size } from "#lib/reader/page-fit.ts";
   import PageStack from "#lib/reader/PageStack.svelte";
   import {
     type CroppedPages,
@@ -345,6 +352,10 @@
         place: () => SpreadPlace | undefined;
         shiftInFlight: () => number;
         holdPoint: (point: { x: number; y: number }) => void;
+        showsImageOfSize: (
+          path: PagePanelsRequest["path"],
+          size: Size,
+        ) => boolean;
       }
     | undefined = $state();
   let autoScroll: "off" | "running" | "paused" = $state("off");
@@ -492,6 +503,123 @@
     }
   });
   const isOffPages = $derived(turner.isPastEnd || leaving !== undefined);
+  let guided = $state(false);
+  let guidedIndex = $state(0);
+  let guidedJump = $state(0);
+  let guidedEntry: PagePanelsRequest["path"] | undefined;
+  let guideExit: HTMLButtonElement | null = $state(null);
+  let guideHeight = $state(0);
+  let footerHeight = $state(0);
+  let panelReply:
+    | {
+        request: PagePanelsRequest;
+        panels: ReturnType<typeof detectedPanels>;
+      }
+    | undefined = $state.raw();
+  const canChooseGuided = $derived(!isStrip && !screenshotMode.isOn);
+  const showsGuidance = $derived(guided && canChooseGuided && !isOffPages);
+  const showsGuidedBar = $derived(showsGuidance && !controls.isHeld);
+  const guidanceOffset = $derived(controls.isShown ? footerHeight : 0);
+  const guidedPath = $derived(
+    showsGuidance &&
+      !isTwoUp &&
+      !isPagePanning &&
+      !isSliderHeld &&
+      look.fit === "screen" &&
+      crop === "whole" &&
+      cropped?.crop === "whole"
+      ? book.pages[turner.shown]?.path
+      : undefined,
+  );
+  const guidedLayout = $derived(
+    panelReply !== undefined &&
+      panelReply.request.path === guidedPath &&
+      panelReply.request.direction === reading.direction
+      ? panelReply.panels
+      : undefined,
+  );
+  const guidedPanel = $derived.by(() => {
+    const rect = guidedLayout?.panels[guidedIndex];
+    return guidedPath !== undefined &&
+      guidedLayout !== undefined &&
+      rect !== undefined &&
+      paged?.showsImageOfSize(guidedPath, guidedLayout.size) === true
+      ? { size: guidedLayout.size, rect }
+      : undefined;
+  });
+  const guidedPosition = $derived(
+    guidedPanel !== undefined && guidedLayout !== undefined
+      ? { index: guidedIndex + 1, count: guidedLayout.panels.length }
+      : undefined,
+  );
+  const guidanceStatus = $derived(
+    guidedPosition !== undefined
+      ? m.reader_panel_of({
+          panel: guidedPosition.index,
+          count: guidedPosition.count,
+        })
+      : guidedPath !== undefined && panelReply === undefined
+        ? m.reader_panels_loading()
+        : m.reader_panels_unavailable(),
+  );
+
+  $effect(() => {
+    const path = guidedPath;
+    const direction = reading.direction;
+    const jump = guidedJump;
+    const entersFromEnd = path !== undefined && path === guidedEntry;
+    guidedEntry = undefined;
+    panelReply = undefined;
+    guidedIndex = 0;
+    if (path === undefined) {
+      return;
+    }
+    const request = { path, direction };
+    let isCurrent = true;
+    const stillWanted = () =>
+      isCurrent &&
+      path === guidedPath &&
+      direction === reading.direction &&
+      jump === guidedJump;
+    void commands.pagePanels(request).then(
+      (result) => {
+        if (!stillWanted()) {
+          return;
+        }
+        const panels = detectedPanels(
+          result.status === "ok" ? result.data : null,
+        );
+        guidedIndex =
+          entersFromEnd && panels !== undefined ? panels.panels.length - 1 : 0;
+        panelReply = { request, panels };
+      },
+      () => {
+        if (stillWanted()) {
+          panelReply = { request, panels: undefined };
+        }
+      },
+    );
+    return () => {
+      isCurrent = false;
+    };
+  });
+
+  $effect(() =>
+    showsGuidance ? takeBackWithinScreen(leaveGuided) : undefined,
+  );
+
+  async function startGuided(): Promise<void> {
+    guided = true;
+    controls.hide();
+    await tick();
+    guideExit?.focus({ preventScroll: true });
+  }
+
+  function leaveGuided(): void {
+    guided = false;
+    heading?.focus({ preventScroll: true });
+  }
+
   const isStripFoundDue = $derived(
     reading.isStripDetected && !isStripFoundSeen && !isOffPages,
   );
@@ -563,6 +691,9 @@
     restingCountLook(platform, chrome.width, isStripShown ? "strip" : "pages"),
   );
   const restingCount = $derived.by(() => {
+    if (showsGuidance) {
+      return undefined;
+    }
     switch (leaving) {
       case "previous":
         return countOn(previousOpensOn, book.previous);
@@ -862,7 +993,7 @@
         openShortcuts(!areShortcutsOpen);
         return;
       case "leave":
-        if (!closeOpenPanel()) {
+        if (!closeOpenPanel() && !(showsGuidance && isBackTakenByScreen())) {
           void leaveFullScreenOrBook();
         }
         return;
@@ -896,7 +1027,7 @@
       isHoldFromAnotherBook ||
       leaving !== undefined ||
       (step > 0 && turner.isPastEnd) ||
-      (step < 0 && isOnFirstSpread());
+      (step < 0 && isOnFirstSpread() && guidedIndex === 0);
     if (press === "held" && isHeldPastTheBook) {
       return;
     }
@@ -908,7 +1039,19 @@
   }
 
   function turnBy(step: number): void {
+    if (showsGuidance && controls.isHeld) {
+      return;
+    }
     dropWaitingTap();
+    const panel = guidedIndex + step;
+    if (
+      guidedPosition !== undefined &&
+      panel >= 0 &&
+      panel < guidedPosition.count
+    ) {
+      guidedIndex = panel;
+      return;
+    }
     if (isStrip && !turner.isPastEnd) {
       scrollBy(step);
       return;
@@ -926,6 +1069,10 @@
       return;
     }
     const target = spreads[spreadIndex + step];
+    guidedEntry =
+      guided && step < 0 && target?.[0] !== undefined
+        ? book.pages[target[0]]?.path
+        : undefined;
     if (target === undefined && !turner.isPastEnd && !isStrip) {
       if (step < 0 && previousHref !== undefined) {
         leaveFor("previous");
@@ -947,7 +1094,7 @@
     }
     zoom = 1;
     if (turner.shown !== from.shown || turner.isPastEnd !== from.isPastEnd) {
-      isSettling = slidesPages();
+      isSettling = !showsGuidance && slidesPages();
     }
     controls.hide();
     hasShownUpNext ||= turner.isPastEnd;
@@ -1119,6 +1266,12 @@
   function jumpTo(index: number): void {
     if (hasLeft) {
       return;
+    }
+    if (guided) {
+      guidedEntry = undefined;
+      guidedIndex = 0;
+      panelReply = undefined;
+      guidedJump++;
     }
     dropWaitingTap();
     isSettling = false;
@@ -1438,7 +1591,7 @@
 
   function onSwipeMove(event: PointerEvent): void {
     const across = swipe.moved(event);
-    if (across === undefined || hasLeft) {
+    if (across === undefined || hasLeft || showsGuidance) {
       return;
     }
     dropWaitingTap();
@@ -1698,6 +1851,11 @@
     seriesTitle={named.seriesTitle}
     {pageNumber}
     {pageCount}
+    onGuidedPanels={canChooseGuided && !guided
+      ? () => {
+          void startGuided();
+        }
+      : undefined}
     {platform}
     onPageJump={openPageJump}
     onMarkRead={markRead}
@@ -1912,6 +2070,9 @@
       style:transform={previewTransform(readerHeight, sheetHeight, safeTop)}
       inert={coversPage}
       class={["absolute inset-none", isPanelOpen && panelRoom]}
+      style:bottom={guidedPanel === undefined || !showsGuidedBar
+        ? undefined
+        : `calc(var(--spacing-reader-bar-bottom) + ${String(guideHeight + guidanceOffset)}px)`}
       {...isStripShown ? {} : swipeEvents}
     >
       {#if cropped !== undefined}
@@ -1953,6 +2114,7 @@
               showsLoadingAtOnce={isPagedInto && opensAtEnd}
               {isSliderHeld}
               fit={look.fit}
+              {guidedPanel}
               {zoom}
               isReversed={reading.direction === "rightToLeft"}
               overlay={turnZones}
@@ -2130,6 +2292,7 @@
         </div>
       {/if}
       <div
+        bind:clientHeight={footerHeight}
         class={[
           "absolute transition-all motion-reader:duration-fade motion-reader:ease-out android:max-medium:motion-reader:duration-fast-effects android:max-medium:motion-reader:ease-effects",
           chrome.isCommandBar
@@ -2300,6 +2463,27 @@
       onClose={closeSpeed}
       onReturnFocus={returnFocusFromSpeed}
     />
+    {#if showsGuidedBar}
+      <div
+        class="pointer-events-none absolute inset-x-none inset-be-reader-bar-bottom flex justify-center px-sm"
+        style:margin-bottom="{guidanceOffset}px"
+        inert={coversPage}
+      >
+        <div
+          bind:clientHeight={guideHeight}
+          class="pointer-events-auto min-inline-none"
+        >
+          <GuidedPanelBar
+            bind:exit={guideExit}
+            reversed={reading.direction === "rightToLeft"}
+            hasPanel={guidedPosition !== undefined}
+            status={guidanceStatus}
+            onExit={leaveGuided}
+            onTurn={turnBy}
+          />
+        </div>
+      </div>
+    {/if}
     <p role="status" class="sr-only">{announced}</p>
   </main>
 </ReaderBackSwipe>
