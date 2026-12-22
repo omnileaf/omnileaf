@@ -1,6 +1,7 @@
 ---
 type: feat
 area: library
+credit: [kaiserbh]
 ---
 
-When a cover changes, keep the current artwork visible until the new cover is ready. If the new image fails to load, keep the previous cover while it is still allowed.
+When a series' or book's cover changes, the old cover stays until the new one is ready, then fades into it. If the new cover can't be loaded, the old one stays.
