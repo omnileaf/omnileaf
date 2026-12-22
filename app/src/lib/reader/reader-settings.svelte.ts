@@ -7,6 +7,7 @@ import {
 
 export type PageLayout = "automatic" | "one" | "two";
 export type PageFit = "screen" | "width" | "height";
+export type PageFilter = (typeof PAGE_FILTERS)[number];
 export type ReaderBackground = "black" | "grey" | "white";
 export type ReaderControlsLook = "dark" | "matchApp";
 export type SettingsScope = "series" | "all";
@@ -24,6 +25,7 @@ export interface ReaderLight {
 export interface ReaderLook {
   readonly layout: PageLayout;
   readonly fit: PageFit;
+  readonly pageFilter: PageFilter;
   readonly background: ReaderBackground;
   readonly controls: ReaderControlsLook;
   readonly light: ReaderLight;
@@ -42,6 +44,13 @@ export interface ReaderLook {
 type ScopedLookKey = Exclude<keyof ReaderLook, "screensPerMinute">;
 
 export const PAGE_LAYOUTS: readonly PageLayout[] = ["automatic", "one", "two"];
+export const PAGE_FILTERS = [
+  "original",
+  "paper",
+  "sepia",
+  "greyscale",
+  "highContrast",
+] as const;
 export const PAGE_FITS: readonly PageFit[] = ["screen", "width", "height"];
 export const READER_BACKGROUNDS: readonly ReaderBackground[] = [
   "black",
@@ -64,6 +73,7 @@ export const CONTROLS_LOOKS: readonly ReaderControlsLook[] = [
 export const DEFAULT_LOOK: ReaderLook = {
   layout: "automatic",
   fit: "screen",
+  pageFilter: "original",
   background: "black",
   controls: "dark",
   light: { isOn: false, brightness: 80, warmth: 20 },
@@ -141,6 +151,7 @@ function lookIn(text: string | null): Partial<ReaderLook> {
   const read: Partial<Record<keyof ReaderLook, unknown>> = {
     layout: oneOf(PAGE_LAYOUTS, stored.layout),
     fit: oneOf(PAGE_FITS, stored.fit),
+    pageFilter: oneOf(PAGE_FILTERS, stored.pageFilter),
     background: oneOf(READER_BACKGROUNDS, stored.background),
     controls: oneOf(CONTROLS_LOOKS, stored.controls),
     light: lightIn(stored.light),
@@ -231,6 +242,7 @@ export class ReaderSettings {
 
   #shared: ReaderLook = $state(DEFAULT_LOOK);
   #own: Partial<ReaderLook> = $state({});
+  #pageFilterPreview: PageFilter | undefined = $state();
   readonly #sharedStored: StoredPreference;
   readonly #ownStored: StoredPreference;
   readonly #scopeStored: StoredPreference;
@@ -278,6 +290,31 @@ export class ReaderSettings {
     return { ...look, screensPerMinute: this.speed };
   }
 
+  get visiblePageFilter(): PageFilter {
+    return this.#pageFilterPreview ?? this.look.pageFilter;
+  }
+
+  get hasPageFilterPreview(): boolean {
+    return this.#pageFilterPreview !== undefined;
+  }
+
+  previewPageFilter(filter: PageFilter): void {
+    this.#pageFilterPreview =
+      filter === this.look.pageFilter ? undefined : filter;
+  }
+
+  applyPageFilter(): void {
+    const filter = this.#pageFilterPreview;
+    if (filter !== undefined) {
+      this.cancelPageFilter();
+      this.change("pageFilter", filter);
+    }
+  }
+
+  cancelPageFilter(): void {
+    this.#pageFilterPreview = undefined;
+  }
+
   change<Key extends ScopedLookKey>(key: Key, value: ReaderLook[Key]): void {
     if (!this.#isScopeChosen) {
       this.applyTo(this.scope);
@@ -290,6 +327,9 @@ export class ReaderSettings {
   }
 
   applyTo(scope: SettingsScope): void {
+    if (this.scope !== scope) {
+      this.cancelPageFilter();
+    }
     this.rememberDefaultPageTurn();
     this.scope = scope;
     this.#isScopeChosen = true;

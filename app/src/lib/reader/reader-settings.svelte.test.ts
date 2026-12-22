@@ -64,6 +64,79 @@ test("keeps a series' own changes to it once they apply to this series only", ()
   ]);
 });
 
+test("defaults existing settings to Original when no valid page filter was saved", () => {
+  const store = memoryStore();
+  store.setItem(
+    "omnileaf.readerSettings.all",
+    JSON.stringify({ fit: "width" }),
+  );
+  store.setItem(
+    `omnileaf.readerSettings.series.${SERIES}`,
+    JSON.stringify({ pageFilter: "invert(1)" }),
+  );
+
+  const settings = new ReaderSettings(store, SERIES, "series");
+
+  expect(settings.look).toMatchObject({
+    pageFilter: "original",
+    pageTurn: "instant",
+  });
+});
+
+test("previews and rolls back a filter without writing any settings", () => {
+  const store = memoryStore();
+  const settings = new ReaderSettings(store, SERIES, "series");
+
+  settings.previewPageFilter("paper");
+
+  expect(settings.visiblePageFilter).toBe("paper");
+  expect(settings.look.pageFilter).toBe("original");
+  expect(store.values.size).toBe(0);
+
+  settings.cancelPageFilter();
+
+  expect(settings.visiblePageFilter).toBe("original");
+  expect(store.values.size).toBe(0);
+});
+
+test("applies a filter to the selected scope and inherits it in other series", () => {
+  const store = memoryStore();
+  const settings = new ReaderSettings(store, SERIES);
+  settings.previewPageFilter("paper");
+  settings.applyPageFilter();
+
+  settings.applyTo("series");
+  settings.previewPageFilter("sepia");
+  settings.applyPageFilter();
+
+  expect(new ReaderSettings(store, SERIES).look.pageFilter).toBe("sepia");
+  expect(
+    new ReaderSettings(store, OTHER_SERIES, "series").look.pageFilter,
+  ).toBe("paper");
+
+  settings.previewPageFilter("greyscale");
+  settings.applyTo("all");
+
+  expect(settings.visiblePageFilter).toBe("paper");
+  expect(new ReaderSettings(store, SERIES, "series").look.pageFilter).toBe(
+    "paper",
+  );
+});
+
+test("cancels back to a saved filter without rewriting it", () => {
+  const store = memoryStore();
+  const settings = new ReaderSettings(store, SERIES);
+  settings.previewPageFilter("highContrast");
+  settings.applyPageFilter();
+  const saved = [...store.values];
+
+  settings.previewPageFilter("original");
+  settings.cancelPageFilter();
+
+  expect(settings.visiblePageFilter).toBe("highContrast");
+  expect([...store.values]).toEqual(saved);
+});
+
 test("follows the shared settings again once they apply to all series", () => {
   const store = memoryStore();
   const settings = new ReaderSettings(store, SERIES);
