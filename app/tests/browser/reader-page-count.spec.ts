@@ -28,6 +28,35 @@ async function closeSettings(page: Page): Promise<void> {
   await expect(pageCountSwitch(page)).toBeHidden();
 }
 
+async function expectHorizontalScrub(page: Page): Promise<void> {
+  const slider = page.getByRole("slider", { name: "Page" });
+  const preview = page.locator("[data-reader-scrub-count]");
+  const nearby = page.getByRole("list", { name: "Nearby pages" });
+  await expect(page.locator("[data-reader-count]")).toHaveCount(0);
+  await expect(preview).toHaveCount(0);
+  const bounds = await boxOf(slider);
+  const y = bounds.y + bounds.height / 2;
+
+  await page.mouse.move(bounds.x + bounds.width / 5, y);
+  await page.mouse.down();
+  try {
+    await page.mouse.move(bounds.x + (bounds.width * 2) / 3, y);
+    await expect(slider).toHaveAttribute("aria-valuetext", "Page 20 of 30");
+    await expect(nearby).toHaveCount(0);
+    await expect(preview).toBeVisible();
+    await expect(preview).toHaveText("20 / 30");
+    expect(await boxOf(slider)).toEqual(bounds);
+  } finally {
+    await page.mouse.up();
+  }
+
+  await expect(slider).toHaveAttribute("aria-valuetext", "Page 20 of 30");
+  await expect(
+    page.getByRole("img", { name: "Page 20", exact: true }),
+  ).toBeInViewport();
+  await expect(preview).toHaveCount(0);
+}
+
 test.describe("the reader page count", { tag: "@native" }, () => {
   test.use({
     backend: { ...DEFAULT_BACKEND, openBook: () => readerBook(NOT_STARTED) },
@@ -108,6 +137,25 @@ test.describe("the reader page count", { tag: "@native" }, () => {
     await expect(dockCount).toHaveText("1 / 30");
   });
 
+  test("shows the aimed page during a scrub with previews and idle counts off", async ({
+    page,
+  }) => {
+    await page.addInitScript(() => {
+      localStorage.setItem(
+        "omnileaf.readerSettings.all",
+        JSON.stringify({ showsPageCount: false, layout: "one" }),
+      );
+      localStorage.setItem(
+        "omnileaf.smartFeatures",
+        JSON.stringify({ showsPagePreviews: false }),
+      );
+    });
+    await servePages(page);
+    await page.goto(`/read/${BOOK_ID}`);
+
+    await expectHorizontalScrub(page);
+  });
+
   test("inherits the Reader default and can override it for this series", async ({
     page,
   }) => {
@@ -144,7 +192,9 @@ test.describe("the long strip page count", { tag: "@native" }, () => {
     page,
     platform,
   }) => {
-    await openLongStrip(page);
+    await openLongStrip(page, {
+      "omnileaf.smartFeatures": JSON.stringify({ showsPagePreviews: false }),
+    });
     const slider = page.getByRole("slider", { name: "Page" });
     const count = page.locator(
       platform === "android" ? "[data-scrubber-count]" : "[data-reader-count]",
@@ -175,6 +225,8 @@ test.describe("the long strip page count", { tag: "@native" }, () => {
         await page.mouse.up();
       }
       await expect(count).toHaveCount(0);
+    } else {
+      await expectHorizontalScrub(page);
     }
   });
 });

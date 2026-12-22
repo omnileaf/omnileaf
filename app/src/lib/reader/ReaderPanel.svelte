@@ -26,6 +26,7 @@
   import { timeLeftWords } from "./time-left.ts";
   import { getReaderChrome } from "./reader-chrome.svelte.ts";
   import ReaderIcon from "./ReaderIcon.svelte";
+  import { restingCountLook } from "./resting-count-look.ts";
   import {
     type Spread,
     spreadAt,
@@ -188,13 +189,16 @@
     role={floats ? "group" : undefined}
     aria-label={floats ? m.reader_pages_title() : undefined}
     dir="ltr"
-    class={floats
-      ? cn(READER_CAPSULE, "gap-2xs self-stretch px-2xs")
-      : cn(
-          "flex items-center gap-xs expanded:gap-sm",
-          chrome.isOnPhone && "gap-sm",
-          hidesSlider && "justify-center",
-        )}
+    class={cn(
+      !showsPageCount && "relative",
+      floats
+        ? cn(READER_CAPSULE, "gap-2xs self-stretch px-2xs")
+        : cn(
+            "flex items-center gap-xs expanded:gap-sm",
+            chrome.isOnPhone && "gap-sm",
+            hidesSlider && "justify-center",
+          ),
+    )}
   >
     <BookStepLink step="previous" neighbour={previous} />
     {#if onPlay !== undefined}
@@ -224,6 +228,19 @@
             {spreadPosition(landingSpread, count)}
           </span>
         </span>
+      {:else if aimed !== undefined}
+        <div
+          aria-hidden="true"
+          class="pointer-events-none absolute inset-x-none inset-be-full z-1 mbe-xs flex justify-center"
+        >
+          <span
+            data-reader-scrub-count
+            class={restingCountLook(chrome.platform, chrome.width, "pages")
+              .pill}
+          >
+            {spreadPosition(landingSpread, count)}
+          </span>
+        </div>
       {/if}
       <PageSlider
         {shown}
