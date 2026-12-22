@@ -37,6 +37,8 @@ pub(crate) enum ScanProgress {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Type)]
 #[serde(rename_all = "camelCase")]
 pub struct FolderScan {
+    #[specta(optional)]
+    pub folder: Option<crate::FolderId>,
     pub name: String,
     /// Left out, unless none were found, while 18+ series are, since any other number could count theirs.
     pub series: Option<u32>,
@@ -142,6 +144,7 @@ pub(crate) async fn scan_until(
     recorded?;
     settled?;
     Ok(FolderScan {
+        folder: None,
         name: folder_name(&target.folder),
         series: Some(saturating_u32(tally.series.len())),
         books: Some(saturating_u32(tally.books.len())),

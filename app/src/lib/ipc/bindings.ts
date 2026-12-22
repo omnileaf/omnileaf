@@ -733,6 +733,7 @@ export type FolderRescan = {
 };
 
 export type FolderScan = {
+	folder?: string & { readonly __brand: "FolderId" } | null,
 	name: string,
 	/**  Left out, unless none were found, while 18+ series are, since any other number could count theirs. */
 	series: number | null,
@@ -1120,6 +1121,7 @@ export type OpenedBook = {
 	generation?: number | null,
 	title: string,
 	series: string & { readonly __brand: "SeriesId" },
+	newSeriesFolder?: string & { readonly __brand: "FolderId" } | null,
 	/**  Zero for a file opened from outside the library. */
 	seriesNumber: number,
 	seriesTitle: string,

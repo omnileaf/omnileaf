@@ -242,6 +242,7 @@ mod tests {
 
     fn scan_of(count: Option<u32>, skipped: Option<u32>) -> FolderScan {
         FolderScan {
+            folder: None,
             name: "Sample Comics".to_owned(),
             series: count,
             books: count,

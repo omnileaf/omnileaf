@@ -174,21 +174,23 @@ impl Library {
             return Err(LibraryError::AndroidImportCancelled);
         }
 
-        let (root, _) = self.link(locator).await?;
+        let (root, _, kind) = self.link(locator).await?;
         let folder = FolderId(root);
         *linked = Some(folder);
         let _ = import.folder.set(folder);
         scan.linked(folder);
         let target = self.target(root, RootKind::Linked, files).await?;
         let reading = Arc::clone(import);
-        scan_until(
+        let mut result = scan_until(
             &self.store,
             target,
             layout,
             move || reading.is_stopping(),
             self.noting_writes(|progress| scan.step(&progress)),
         )
-        .await
+        .await?;
+        result.folder = (kind == RootKind::Linked).then_some(folder);
+        Ok(result)
     }
 
     async fn discard_android_import(

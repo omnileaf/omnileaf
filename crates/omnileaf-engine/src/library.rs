@@ -721,7 +721,8 @@ impl Library {
             &mut on_progress,
         )
         .await?;
-        let (root, replaced) = self.link(locator).await?;
+        let (root, replaced, kind) = self.link(locator).await?;
+        let linked = (kind == RootKind::Linked).then_some(FolderId(root));
         let target = self.target(root, RootKind::Linked, files).await?;
         if replaced {
             let result = rescan(
@@ -752,6 +753,7 @@ impl Library {
                 (crate::FileChanges::default(), 0, 0)
             };
             return Ok(FolderScan {
+                folder: linked,
                 name: folder_name(&folder),
                 series: Some(series),
                 books: Some(books),
@@ -761,7 +763,9 @@ impl Library {
                 skipped_types: result.skipped_types,
             });
         }
-        scan(&self.store, target, layout, self.noting_writes(on_progress)).await
+        let mut result = scan(&self.store, target, layout, self.noting_writes(on_progress)).await?;
+        result.folder = linked;
+        Ok(result)
     }
 
     pub async fn folders(&self, after: Option<FolderCursor>) -> Result<FolderPage, LibraryError> {
@@ -3239,7 +3243,7 @@ impl Library {
         Ok(home.locator)
     }
 
-    async fn link(&self, locator: RootLocator) -> Result<(RootId, bool), LibraryError> {
+    async fn link(&self, locator: RootLocator) -> Result<(RootId, bool, RootKind), LibraryError> {
         let root = NewRoot {
             kind: RootKind::Linked,
             locator,
@@ -3251,7 +3255,11 @@ impl Library {
             .write(move |transaction| {
                 let id = add_root(transaction, &root)?;
                 mark_root_available(transaction, id)?;
-                Ok((id, root_was_replaced(transaction, id)?))
+                Ok((
+                    id,
+                    root_was_replaced(transaction, id)?,
+                    library_root(transaction, id)?.kind,
+                ))
             })
             .await?)
     }

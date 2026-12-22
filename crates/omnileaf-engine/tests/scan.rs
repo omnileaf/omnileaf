@@ -161,6 +161,7 @@ async fn scans_each_series_folder_into_a_series_of_its_books() {
     assert_eq!(
         scan,
         FolderScan {
+            folder: Some(scanned.id),
             name: SAMPLE_LIBRARY_NAME.to_owned(),
             series: Some(3),
             books: Some(7),

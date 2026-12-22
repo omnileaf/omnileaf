@@ -271,7 +271,7 @@ function uncountedTypes(skipped: SkippedTypes): SkippedTypes {
   }));
 }
 
-function uncountedScan(scan: FolderScan): FolderScan {
+function uncountedScan(scan: FakeAdded): FakeAdded {
   return {
     ...scan,
     series: uncounted(scan.series),

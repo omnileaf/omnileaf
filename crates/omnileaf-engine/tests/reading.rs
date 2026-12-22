@@ -460,6 +460,24 @@ async fn saves_nothing_the_reader_shows_before_it_restores_the_book() {
     assert_eq!(shelf.reading(0).await, BookReading::NotStarted);
 }
 
+#[tokio::test]
+async fn opens_a_new_series_with_the_same_folder_identity_after_linking_again() {
+    let shelf = Shelf::with_two_books("reading-order-folder").await;
+    let first = shelf.open(0).await;
+    shelf.close(&first).await;
+
+    let linked_again = shelf
+        .library
+        .add_folder(shelf.comics.path().join(FOLDER))
+        .await
+        .unwrap();
+    let second = shelf.open(1).await;
+
+    assert!(linked_again.folder.is_some());
+    assert_eq!(first.new_series_folder, linked_again.folder);
+    assert_eq!(second.new_series_folder, linked_again.folder);
+}
+
 #[tokio::test(start_paused = true)]
 async fn saves_the_page_shown_once_the_save_delay_has_passed_with_the_book_still_open() {
     let shelf = Shelf::with_two_books("delayed").await;
