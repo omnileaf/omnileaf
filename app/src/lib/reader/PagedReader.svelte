@@ -613,16 +613,20 @@
       path === guidedPath &&
       direction === reading.direction &&
       jump === guidedJump;
-    function ask(canRetry: boolean): void {
+    function ask(image: "pending" | "settled"): void {
       void commands.pagePanels(request).then(
         (result) => {
           if (!stillWanted()) {
             return;
           }
-          if (canRetry && result.status === "ok" && result.data === null) {
+          if (
+            image === "pending" &&
+            result.status === "ok" &&
+            result.data === null
+          ) {
             retryPanels = () => {
               if (stillWanted()) {
-                ask(false);
+                ask("settled");
               }
             };
             return;
@@ -643,7 +647,7 @@
         },
       );
     }
-    ask(untrack(() => guidedImage === undefined));
+    ask(untrack(() => (guidedImage === undefined ? "pending" : "settled")));
     return () => {
       isCurrent = false;
     };
