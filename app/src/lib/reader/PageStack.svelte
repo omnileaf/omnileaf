@@ -144,6 +144,7 @@
   let scroller: HTMLDivElement | undefined = $state();
 
   const decoded = new SvelteSet<number>();
+  const naturalSizes = new SvelteMap<number, Size>();
   const decodedInView = new SvelteSet<number>();
   const imagesInView = new WeakSet<HTMLImageElement>();
   const failed = new SvelteSet<number>();
@@ -151,7 +152,6 @@
   const groundedPages = new SvelteSet<number>();
   const groundTimers = new SvelteMap<number, ReturnType<typeof setTimeout>>();
   const retries = new SvelteMap<number, number>();
-  const naturalSizes = new SvelteMap<number, Size>();
   const croppedSizes = new SvelteMap<string, Size>();
   const revealedAhead = new SvelteSet<number>();
   const asked = new AskedImages(pageLoads);
