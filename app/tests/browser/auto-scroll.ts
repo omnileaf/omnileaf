@@ -1,6 +1,6 @@
 import { expect, type Locator, type Page } from "@playwright/test";
 
-const PAUSE_AHEAD_MS = 500;
+import { stopTheClock } from "./stopped-clock.ts";
 
 export const TOOLBAR_TUCKS_MS = 3500;
 
@@ -8,8 +8,12 @@ export function bar(page: Page): Locator {
   return page.getByRole("region", { name: "Auto scroll" });
 }
 
+/** Holds the clock from before it starts, so its toolbar's time and its scrolling count from the start. */
 export async function startAutoScroll(page: Page): Promise<void> {
-  await page.getByRole("button", { name: "Show the controls" }).click();
+  const show = page.getByRole("button", { name: "Show the controls" });
+  await show.waitFor();
+  await stopTheClock(page);
+  await show.click();
   await page.getByRole("button", { name: "Start auto scroll" }).click();
   await expect(bar(page)).toBeVisible();
 }
@@ -24,11 +28,6 @@ export async function isFocusInsideTheBar(page: Page): Promise<boolean> {
         section.contains(focused),
     );
   });
-}
-
-export async function holdClockStill(page: Page): Promise<void> {
-  const now = await page.evaluate(() => Date.now());
-  await page.clock.pauseAt(now + PAUSE_AHEAD_MS);
 }
 
 export async function scrollTopOf(page: Page): Promise<number> {
