@@ -7,7 +7,7 @@ use std::{
 
 #[cfg(target_os = "android")]
 pub(crate) use android::{ask, back_up_if_due, opened, plugin};
-use omnileaf_backup_job::{AutomaticBackups, BackupStatus};
+use omnileaf_backup_job::{AutomaticBackups, BackupStatus, FOLDER_STEPS};
 use omnileaf_engine::Library;
 use tauri::{AppHandle, Runtime};
 
@@ -33,6 +33,8 @@ pub(crate) async fn status(
     })
 }
 
+static CHANGE_SETTINGS: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
 /// Saves the choices and, on Android, schedules or cancels the job to match them.
 pub(crate) async fn change<R: Runtime>(
     app: &AppHandle<R>,
@@ -40,11 +42,17 @@ pub(crate) async fn change<R: Runtime>(
     database_folder: PathBuf,
     settings: AutomaticBackups,
 ) -> Result<BackupStatus, IpcError> {
+    let _change = CHANGE_SETTINGS.lock().await;
     let folder = database_folder.clone();
-    tauri::async_runtime::spawn_blocking(move || settings.save(&folder))
-        .await
-        .map_err(|error| IpcError::internal(&error))?
-        .map_err(|error| IpcError::internal(&error))?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let _folder_steps = FOLDER_STEPS
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        settings.save(&folder)
+    })
+    .await
+    .map_err(|error| IpcError::internal(&error))?
+    .map_err(|error| IpcError::internal(&error))?;
     #[cfg(target_os = "android")]
     android::sync_job(app).await;
     #[cfg(not(target_os = "android"))]

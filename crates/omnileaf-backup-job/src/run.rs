@@ -152,15 +152,15 @@ pub fn back_up_if_due(
     folder_steps: &Mutex<()>,
     turn: &impl SharedTurn,
 ) -> BackupRun {
-    let settings = AutomaticBackups::read(data_folder);
-    if !settings.on {
-        return BackupRun::Off;
-    }
     let _folder_steps = match folder_steps.try_lock() {
         Ok(held) => held,
         Err(TryLockError::Poisoned(poisoned)) => poisoned.into_inner(),
         Err(TryLockError::WouldBlock) => return BackupRun::Busy,
     };
+    let settings = AutomaticBackups::read(data_folder);
+    if !settings.on {
+        return BackupRun::Off;
+    }
     let Some(held) = turn.try_take() else {
         return BackupRun::Busy;
     };
