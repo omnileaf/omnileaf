@@ -28,6 +28,7 @@
   import FolderReadingOrderDialog from "./FolderReadingOrderDialog.svelte";
   import { FOLDER_ACTION } from "./folder-action-look";
   import { folderLocation } from "./folder-location";
+  import { folderOrderOffers } from "#lib/library/folder-order-offers.ts";
   import { FolderAdding } from "./folder-adding.svelte";
   import { type FolderScanSource, followFolderScans } from "./folder-scans";
   import { folderTitle } from "./folder-title";
@@ -119,6 +120,7 @@
   const adding = new FolderAdding(
     () => addFolder(),
     () => notices,
+    { orders: folderOrderOffers() },
   );
   const rescans = new Rescans(
     (id) => rescanFolder(id),

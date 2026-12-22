@@ -5,10 +5,8 @@
   import { m } from "#lib/paraglide/messages.js";
   import { folderStandIn } from "#lib/screenshot-mode/stand-ins.ts";
 
-  import type {
-    FolderAdding,
-    FolderOrderOffer,
-  } from "./folder-adding.svelte.ts";
+  import type { FolderAdding } from "./folder-adding.svelte.ts";
+  import type { FolderOrderOffer } from "./folder-order-offers.ts";
   import { folderRemovals } from "./folder-removals.ts";
   import FolderReadingOrderDialog from "./FolderReadingOrderDialog.svelte";
 

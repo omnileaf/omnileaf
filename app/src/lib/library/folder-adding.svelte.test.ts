@@ -69,11 +69,9 @@ const ADDED: AddingStep = { kind: "finished", result: SCAN };
 test("opens no picker and stays idle when asked first and told not to", async () => {
   const { addFolder, picks } = countingPicks();
   const notices = new Notices();
-  const adding = new FolderAdding(
-    addFolder,
-    () => notices,
-    () => Promise.resolve(false),
-  );
+  const adding = new FolderAdding(addFolder, () => notices, {
+    mayPick: () => Promise.resolve(false),
+  });
 
   await adding.add();
 
@@ -84,14 +82,12 @@ test("stays enabled while it asks before picking", async () => {
   const { addFolder } = countingPicks();
   const notices = new Notices();
   let answer: (goesOn: boolean) => void = () => {};
-  const adding = new FolderAdding(
-    addFolder,
-    () => notices,
-    () =>
+  const adding = new FolderAdding(addFolder, () => notices, {
+    mayPick: () =>
       new Promise((resolve) => {
         answer = resolve;
       }),
-  );
+  });
 
   const added = adding.add();
   const whileAsking = adding.isAdding;

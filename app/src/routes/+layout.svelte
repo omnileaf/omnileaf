@@ -40,6 +40,14 @@
     commands,
   } from "#lib/ipc/bindings.ts";
   import {
+    FolderOrderOffers,
+    shareFolderOrderOffers,
+  } from "#lib/library/folder-order-offers.ts";
+  import {
+    CORE_FOLDER_SCANS,
+    followFolderScans,
+  } from "#lib/library/folder-scans.ts";
+  import {
     FolderRemovals,
     shareFolderRemovals,
   } from "#lib/library/folder-removals.ts";
@@ -216,6 +224,7 @@
   setSwipeActionsSetting(swipeActionsSettingForDocument());
   const undo = setUndoSetting(undoSettingForDocument());
   shareFolderRemovals(new FolderRemovals());
+  const folderOrders = shareFolderOrderOffers(new FolderOrderOffers());
   const notices = setNotices(
     new Notices(
       () => undo.rules,
@@ -486,11 +495,15 @@
       void everyFolderRescan.request("quiet");
     }
     const stopFollowingWindow = followWindowActivity(window);
+    const stopFollowingFolderOrders = followFolderScans(CORE_FOLDER_SCANS, [
+      folderOrders,
+    ]);
     const stopDelivering = appInterfaceErrors.deliverTo((error) => {
       void crashReporting.offerInterfaceError(error);
     });
     return () => {
       stopFollowingWindow();
+      stopFollowingFolderOrders();
       stopDelivering();
     };
   });
