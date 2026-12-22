@@ -76,6 +76,13 @@ test("reads RTL panels on the same image and exits to the full page", async ({
 
   await guide(page);
   await expect(page.getByText("Panel 1 of 2")).toBeVisible();
+  const zones = page.locator("[data-tap-zones]");
+  await expect(zones.getByRole("button", { name: "Next panel" })).toHaveCount(
+    1,
+  );
+  await expect(
+    zones.getByRole("button", { name: "Previous page" }),
+  ).toHaveCount(1);
   await expect(image).toHaveAttribute("data-guided-panel", "");
   await expect(image).toHaveCSS("position", "absolute");
   await expect(image).toBeVisible();
@@ -88,6 +95,10 @@ test("reads RTL panels on the same image and exits to the full page", async ({
 
   await page.keyboard.press("ArrowLeft");
   await expect(page.getByText("Panel 2 of 2")).toBeVisible();
+  await expect(
+    zones.getByRole("button", { name: "Previous panel" }),
+  ).toHaveCount(1);
+  await expect(zones.getByRole("button", { name: "Next page" })).toHaveCount(1);
   await expect(image).toHaveCSS("left", "0px");
   await page
     .getByRole("group", { name: "Guided panels" })
@@ -255,6 +266,7 @@ test(
     });
     await read(page);
     await guide(page);
+    await expect(page.getByText("Panel 1 of 2")).toBeVisible();
     await page.keyboard.press("ArrowRight");
     await expect(page.getByText("Panel 2 of 2")).toBeVisible();
 
@@ -270,7 +282,18 @@ test(
       .getByRole("button", { name: "Reading settings", exact: true })
       .click();
     await expect(page.getByText("Full page", { exact: true })).toBeHidden();
+    await page.keyboard.press("?");
+    const shortcuts = page.getByRole("dialog", { name: "Keyboard shortcuts" });
+    await expect(shortcuts).toBeVisible();
+    await shortcuts
+      .getByRole("button", { name: "Close keyboard shortcuts" })
+      .click();
+    await expect(shortcuts).toBeHidden();
+    await expect(
+      page.getByRole("heading", { name: "Reading settings", exact: true }),
+    ).toBeVisible();
     await page.keyboard.press("ArrowRight");
+    await page.keyboard.press("ArrowLeft");
     await page.keyboard.press("Home");
     await page.keyboard.press("End");
 
@@ -305,15 +328,38 @@ test("a fresh jump starts at the first panel, even on the current page", async (
     openBook: () => readerBook(NOT_STARTED),
     pagePanels: panelsFor,
   });
+  async function jump(target: string): Promise<void> {
+    const reveal = page.getByRole("button", {
+      name: "Show the controls",
+      exact: true,
+    });
+    if (await reveal.isVisible()) await reveal.click();
+    await page.getByRole("button", { name: READER_MORE }).click();
+    await page
+      .getByRole("menuitem", { name: "Jump to page" })
+      .or(page.getByRole("button", { name: "Jump to page" }))
+      .click();
+    const dialog = page.getByRole("dialog", { name: "Jump to page" });
+    await dialog.getByRole("textbox", { name: "Page number" }).fill(target);
+    await dialog.getByRole("button", { name: "Jump", exact: true }).click();
+    await expect(dialog).toHaveCount(0);
+  }
   await read(page);
+  await jump("2");
   await guide(page);
+  await expect(page.getByText("Panel 1 of 2")).toBeVisible();
   await page.keyboard.press("ArrowRight");
   await expect(page.getByText("Panel 2 of 2")).toBeVisible();
-
-  await page.keyboard.press("Home");
+  await jump("2");
   await expect(page.getByText("Panel 1 of 2")).toBeVisible();
   await expect(
-    page.getByRole("img", { name: "Page 1", exact: true }),
+    page.getByRole("img", { name: "Page 2", exact: true }),
+  ).toBeVisible();
+  await page
+    .getByRole("button", { name: "Show the controls", exact: true })
+    .click();
+  await expect(
+    page.getByRole("button", { name: "Return to page 1" }),
   ).toBeVisible();
 });
 
@@ -406,6 +452,52 @@ test("swipes within a page and returns from Up next to the last panel", async ({
   await page.keyboard.press("ArrowLeft");
   await expect(page.getByText("Panel 2 of 2")).toBeVisible();
 });
+
+for (const waitsForServedPixels of [false, true]) {
+  test(
+    waitsForServedPixels
+      ? "retries panel analysis once the source image arrives"
+      : "keeps finding panels visible until an image arrives after its metadata",
+    async ({ context }) => {
+      const image = Promise.withResolvers<undefined>();
+      const metadata = Promise.withResolvers<undefined>();
+      let requests = 0;
+      const page = await openFakeApp(context, {
+        ...DEFAULT_BACKEND,
+        openBook: () => readerBook(NOT_STARTED),
+        pagePanels: (request) => {
+          if (request.path.endsWith("/1")) {
+            requests++;
+            metadata.resolve(undefined);
+            if (waitsForServedPixels && requests === 1) return null;
+          }
+          return panelsFor(request);
+        },
+      });
+      await servePages(page, async (_, index) => {
+        if (index === 1) await image.promise;
+      });
+      await page.goto(`/read/${BOOK_ID}`);
+      await guide(page);
+      await expect(page.getByText("Panel 1 of 2")).toBeVisible();
+      const next = page
+        .getByRole("group", { name: "Guided panels" })
+        .getByRole("button", { name: "Next panel" });
+      await next.click();
+      await page
+        .getByRole("group", { name: "Guided panels" })
+        .getByRole("button", { name: "Next page" })
+        .click();
+      await metadata.promise;
+      await expect(
+        page.getByRole("status").filter({ hasText: "Finding panels…" }),
+      ).toBeVisible();
+      image.resolve(undefined);
+      await expect(page.getByText("Panel 1 of 2")).toBeVisible();
+      expect(requests).toBe(waitsForServedPixels ? 2 : 1);
+    },
+  );
+}
 
 test("closing the damage screen revokes its opening and continuing keeps it", async ({
   context,

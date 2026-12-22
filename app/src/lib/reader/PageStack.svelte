@@ -760,17 +760,16 @@
     }
   }
 
-  export function showsImageOfSize(
+  export function imageState(
     path: BookPage["path"],
-    size: Size,
-  ): boolean {
-    const natural = naturalSizes.get(shown);
-    return (
-      pages[shown]?.path === path &&
-      decoded.has(shown) &&
-      natural?.width === size.width &&
-      natural.height === size.height
-    );
+  ): Size | "failed" | undefined {
+    if (pages[shown]?.path !== path) {
+      return undefined;
+    }
+    if (failed.has(shown)) {
+      return "failed";
+    }
+    return decoded.has(shown) ? naturalSizes.get(shown) : undefined;
   }
 
   function learnImageSize(image: HTMLImageElement, page: BookPage): void {

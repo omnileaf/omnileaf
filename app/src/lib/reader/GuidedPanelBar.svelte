@@ -24,6 +24,12 @@
 
   const Previous = $derived(reversed ? ChevronRight : ChevronLeft);
   const Next = $derived(reversed ? ChevronLeft : ChevronRight);
+  function exitOnEscape(event: KeyboardEvent): void {
+    if (event.key === "Escape") {
+      event.preventDefault();
+      onExit();
+    }
+  }
 </script>
 
 <div
@@ -34,6 +40,7 @@
   <Button
     bind:ref={exit}
     type="button"
+    onkeydown={exitOnEscape}
     class="min-block-touch-target"
     onclick={onExit}
   >
@@ -41,6 +48,7 @@
   </Button>
   <Button
     type="button"
+    onkeydown={exitOnEscape}
     class="min-block-touch-target min-inline-touch-target"
     iconOnly
     label={previousLabel}
@@ -55,6 +63,7 @@
   </span>
   <Button
     type="button"
+    onkeydown={exitOnEscape}
     class="min-block-touch-target min-inline-touch-target"
     iconOnly
     label={nextLabel}

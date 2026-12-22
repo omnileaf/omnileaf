@@ -353,10 +353,9 @@
         place: () => SpreadPlace | undefined;
         shiftInFlight: () => number;
         holdPoint: (point: { x: number; y: number }) => void;
-        showsImageOfSize: (
+        imageState: (
           path: PagePanelsRequest["path"],
-          size: Size,
-        ) => boolean;
+        ) => Size | "failed" | undefined;
       }
     | undefined = $state();
   let autoScroll: "off" | "running" | "paused" = $state("off");
@@ -539,12 +538,26 @@
       ? panelReply.panels
       : undefined,
   );
+  const guidedImage = $derived(
+    guidedPath === undefined ? undefined : paged?.imageState(guidedPath),
+  );
+  let retryPanels: (() => void) | undefined = $state.raw();
+  $effect(() => {
+    if (guidedImage !== undefined && retryPanels !== undefined) {
+      const retry = retryPanels;
+      retryPanels = undefined;
+      retry();
+    }
+  });
   const guidedPanel = $derived.by(() => {
     const rect = guidedLayout?.panels[guidedIndex];
     return guidedPath !== undefined &&
       guidedLayout !== undefined &&
       rect !== undefined &&
-      paged?.showsImageOfSize(guidedPath, guidedLayout.size) === true
+      guidedImage !== undefined &&
+      guidedImage !== "failed" &&
+      guidedImage.width === guidedLayout.size.width &&
+      guidedImage.height === guidedLayout.size.height
       ? { size: guidedLayout.size, rect }
       : undefined;
   });
@@ -573,7 +586,10 @@
           panel: guidedPosition.index,
           count: guidedPosition.count,
         })
-      : guidedPath !== undefined && panelReply === undefined
+      : guidedPath !== undefined &&
+          guidedImage !== "failed" &&
+          (panelReply === undefined ||
+            (guidedLayout !== undefined && guidedImage === undefined))
         ? m.reader_panels_loading()
         : m.reader_panels_unavailable(),
   );
@@ -585,6 +601,7 @@
     const entersFromEnd = path !== undefined && path === guidedEntry;
     guidedEntry = undefined;
     panelReply = undefined;
+    retryPanels = undefined;
     guidedIndex = 0;
     if (path === undefined) {
       return;
@@ -596,24 +613,37 @@
       path === guidedPath &&
       direction === reading.direction &&
       jump === guidedJump;
-    void commands.pagePanels(request).then(
-      (result) => {
-        if (!stillWanted()) {
-          return;
-        }
-        const panels = detectedPanels(
-          result.status === "ok" ? result.data : null,
-        );
-        guidedIndex =
-          entersFromEnd && panels !== undefined ? panels.panels.length - 1 : 0;
-        panelReply = { request, panels };
-      },
-      () => {
-        if (stillWanted()) {
-          panelReply = { request, panels: undefined };
-        }
-      },
-    );
+    function ask(canRetry: boolean): void {
+      void commands.pagePanels(request).then(
+        (result) => {
+          if (!stillWanted()) {
+            return;
+          }
+          if (canRetry && result.status === "ok" && result.data === null) {
+            retryPanels = () => {
+              if (stillWanted()) {
+                ask(false);
+              }
+            };
+            return;
+          }
+          const panels = detectedPanels(
+            result.status === "ok" ? result.data : null,
+          );
+          guidedIndex =
+            entersFromEnd && panels !== undefined
+              ? panels.panels.length - 1
+              : 0;
+          panelReply = { request, panels };
+        },
+        () => {
+          if (stillWanted()) {
+            panelReply = { request, panels: undefined };
+          }
+        },
+      );
+    }
+    ask(untrack(() => guidedImage === undefined));
     return () => {
       isCurrent = false;
     };
@@ -839,7 +869,7 @@
   }
 
   function holdControls(isOpen: boolean): void {
-    if (isOpen) {
+    if (isOpen || isPanelOpen || areShortcutsOpen || isPageJumpOpen) {
       controls.hold();
     } else {
       controls.release();
@@ -1020,10 +1050,10 @@
       closePageJump();
     } else if (isJumpOpen) {
       openJump(false);
-    } else if (isSettingsOpen) {
-      openSettings(false);
     } else if (areShortcutsOpen) {
       openShortcuts(false);
+    } else if (isSettingsOpen) {
+      openSettings(false);
     } else {
       return false;
     }
@@ -1319,6 +1349,8 @@
   function jumpByNumber(index: number): void {
     if (index !== turner.shown) {
       returnPage ??= turner.shown;
+    }
+    if (index !== turner.shown || guided) {
       seekPage(index);
     }
     closePageJump();
@@ -2425,15 +2457,6 @@
         }
       }}
     />
-    <KeyboardShortcuts
-      isOpen={areShortcutsOpen}
-      isInLibrary={book.isInLibrary}
-      backLabel={wayBack.genericLabel}
-      {platform}
-      onClose={() => {
-        openShortcuts(false);
-      }}
-    />
     {#if isStripFoundDue}
       <StripFoundCard
         onChange={() => {
@@ -2473,6 +2496,15 @@
       {canUseMyPace}
       onClose={() => {
         openSettings(false);
+      }}
+    />
+    <KeyboardShortcuts
+      isOpen={areShortcutsOpen}
+      isInLibrary={book.isInLibrary}
+      backLabel={wayBack.genericLabel}
+      {platform}
+      onClose={() => {
+        openShortcuts(false);
       }}
     />
     <AutoScrollSpeedSheet
