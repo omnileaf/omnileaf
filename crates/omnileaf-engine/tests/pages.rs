@@ -1659,6 +1659,56 @@ async fn stops_analyzing_the_previous_book_after_switching_books() {
     );
 }
 
+#[tokio::test]
+async fn a_failed_open_never_authorizes_the_attempted_book() {
+    let reader = Reader::with_books(
+        "failed-panel-open",
+        &[
+            (BOOK, portrait_pages(SEED)),
+            (NEXT_BOOK, portrait_pages(SEED + 1)),
+        ],
+    )
+    .await;
+    let opened = reader.open(NOTHING_UNDECODABLE).await;
+    let next = opened.next.unwrap();
+    let request = |path| PagePanelsRequest {
+        path,
+        direction: ReadingDirection::LeftToRight,
+    };
+    let current = opened.pages.first().unwrap().path;
+    let attempted = format!("page/v1/{}/1/0", next.id).parse().unwrap();
+    fs::remove_file(
+        reader
+            .book_path()
+            .with_file_name(format!("{NEXT_BOOK}.cbz")),
+    )
+    .unwrap();
+
+    assert!(
+        reader
+            .router
+            .open_book(&reader.library, next.id, NOTHING_UNDECODABLE)
+            .await
+            .is_err()
+    );
+    assert_eq!(
+        reader
+            .router
+            .page_panels(&reader.library, request(attempted))
+            .await
+            .unwrap(),
+        None
+    );
+    assert!(
+        reader
+            .router
+            .page_panels(&reader.library, request(current))
+            .await
+            .unwrap()
+            .is_some()
+    );
+}
+
 #[test]
 fn panel_request_does_not_deserialize_filesystem_paths() {
     let invalid = serde_json::json!({
@@ -1666,4 +1716,64 @@ fn panel_request_does_not_deserialize_filesystem_paths() {
         "direction": "leftToRight",
     });
     assert!(serde_json::from_value::<PagePanelsRequest>(invalid).is_err());
+}
+
+#[tokio::test]
+async fn a_matching_close_revokes_panels_until_the_book_is_opened_again() {
+    let reader = Reader::with_books(
+        "panels-close",
+        &[
+            (BOOK, portrait_pages(SEED)),
+            (NEXT_BOOK, portrait_pages(SEED + 1)),
+        ],
+    )
+    .await;
+    let book = reader.open(NOTHING_UNDECODABLE).await;
+    let request = PagePanelsRequest {
+        path: book.pages.first().unwrap().path,
+        direction: ReadingDirection::LeftToRight,
+    };
+    assert!(
+        reader
+            .router
+            .page_panels(&reader.library, request)
+            .await
+            .unwrap()
+            .is_some()
+    );
+    reader
+        .router
+        .close_book(&reader.library, book.next.unwrap().id)
+        .await
+        .unwrap();
+    assert!(
+        reader
+            .router
+            .page_panels(&reader.library, request)
+            .await
+            .unwrap()
+            .is_some()
+    );
+    reader
+        .router
+        .close_book(&reader.library, book.id)
+        .await
+        .unwrap();
+    assert_eq!(
+        reader
+            .router
+            .page_panels(&reader.library, request)
+            .await
+            .unwrap(),
+        None
+    );
+    reader.open(NOTHING_UNDECODABLE).await;
+    assert!(
+        reader
+            .router
+            .page_panels(&reader.library, request)
+            .await
+            .unwrap()
+            .is_some()
+    );
 }

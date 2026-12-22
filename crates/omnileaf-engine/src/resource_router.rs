@@ -86,6 +86,15 @@ impl ResourceRouter {
         self.pages.open_book(library, book, undecodable).await
     }
 
+    pub async fn close_book(
+        &self,
+        library: &Library,
+        book: BookId,
+    ) -> Result<(), crate::LibraryError> {
+        self.pages.close_panels(book);
+        library.close_book(book).await
+    }
+
     /// Analyze an open book's whole page on demand, or return no result if its path is no longer readable.
     pub async fn page_panels(
         &self,

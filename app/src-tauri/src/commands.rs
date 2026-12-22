@@ -1516,8 +1516,12 @@ async fn page_shown(
 
 #[tauri::command]
 #[specta::specta]
-async fn close_book(library: State<'_, Library>, id: BookId) -> Result<(), IpcError> {
-    Ok(library.close_book(id).await?)
+async fn close_book(
+    library: State<'_, Library>,
+    router: State<'_, ResourceRouter>,
+    id: BookId,
+) -> Result<(), IpcError> {
+    Ok(router.close_book(&library, id).await?)
 }
 
 #[tauri::command]

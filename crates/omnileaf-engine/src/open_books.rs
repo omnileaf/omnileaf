@@ -8,7 +8,6 @@ use std::{
     time::{Duration, Instant},
 };
 
-use omnileaf_db::catalog::BookFileId;
 use omnileaf_formats::{Book, Damage, FileVersion, FormatError, Limits, salvage_book_in};
 use omnileaf_imaging::BookSideBorders;
 use omnileaf_sync_proto::BookId;
@@ -35,6 +34,7 @@ pub(crate) struct OpenBook {
 }
 
 struct OpenArchive {
+    source: FileInStorage,
     book: Mutex<Book>,
     side_borders: Mutex<Option<BookSideBorders>>,
     size_scan: Option<SizeScanMode>,
@@ -52,26 +52,18 @@ pub(crate) struct PageAt {
 }
 
 #[derive(Default)]
-pub(crate) struct LastOpened(RwLock<Option<(BookFileAt, BookFileId)>>);
+pub(crate) struct LastOpened(RwLock<Option<BookFileAt>>);
 
 impl LastOpened {
-    pub(crate) fn record(&self, file: BookFileAt, copy: BookFileId) {
-        *self.0.write().unwrap_or_else(PoisonError::into_inner) = Some((file, copy));
-    }
-
-    pub(crate) fn copy_of(&self, file: BookFileAt) -> Option<BookFileId> {
-        self.0
-            .read()
-            .unwrap_or_else(PoisonError::into_inner)
-            .filter(|(last, _)| *last == file)
-            .map(|(_, copy)| copy)
+    pub(crate) fn record(&self, file: BookFileAt) {
+        *self.0.write().unwrap_or_else(PoisonError::into_inner) = Some(file);
     }
 
     pub(crate) fn is_other_than(&self, file: BookFileAt) -> bool {
         self.0
             .read()
             .unwrap_or_else(PoisonError::into_inner)
-            .is_some_and(|(last, _)| last != file)
+            .is_some_and(|last| last != file)
     }
 }
 
@@ -106,10 +98,15 @@ impl LiveArchive {
 impl OpenBook {
     pub(crate) fn open(file: BookFileAt, stored: &FileInStorage) -> Result<Self, FormatError> {
         let book = salvage_book_in(&stored.storage, &stored.path, &Limits::default())?;
-        Ok(Self::from_book(file, book, false))
+        Ok(Self::from_book(file, stored.clone(), book, false))
     }
 
-    fn from_book(file: BookFileAt, book: Book, content_verified: bool) -> Self {
+    fn from_book(
+        file: BookFileAt,
+        source: FileInStorage,
+        book: Book,
+        content_verified: bool,
+    ) -> Self {
         let version = match &book {
             Book::SevenZip(archive) => archive.file_version().cloned(),
             _ => None,
@@ -119,6 +116,7 @@ impl OpenBook {
             page_count: book.pages().len(),
             damage: book.damage(),
             archive: Arc::new(OpenArchive {
+                source,
                 size_scan: SizeScanMode::for_book(&book),
                 book: Mutex::new(book),
                 side_borders: Mutex::default(),
@@ -129,6 +127,10 @@ impl OpenBook {
                 content_verified,
             }),
         }
+    }
+
+    pub(crate) fn is_from(&self, source: &FileInStorage) -> bool {
+        self.archive.source.same_source(source)
     }
 
     pub(crate) fn size_scan(&self) -> Option<&SizeScanMode> {
@@ -377,7 +379,9 @@ impl OpenBooks {
         stored: &FileInStorage,
     ) -> Result<OpenBook, FormatError> {
         let current = self.get(file).or_else(|| self.state().current_solid(file));
-        if let Some(book) = current.filter(|book| !book.archive.content_verified) {
+        if let Some(book) =
+            current.filter(|book| !book.archive.content_verified && book.is_from(stored))
+        {
             let same = book.version().is_none_or(|known| {
                 stored
                     .storage
@@ -400,6 +404,7 @@ impl OpenBooks {
         if use_checked_open {
             return Ok(OpenBook::from_book(
                 file,
+                stored.clone(),
                 stored.open(Some(file.book))?,
                 true,
             ));
@@ -413,7 +418,7 @@ impl OpenBooks {
         stored: &FileInStorage,
         version: &FileVersion,
     ) -> Result<OpenBook, FormatError> {
-        let live = self.state().verified(file, version);
+        let live = self.state().verified(file, stored, version);
         if let Some(book) = live {
             return Ok(book);
         }
@@ -433,7 +438,9 @@ impl OpenBooks {
         let mut replaced = state.recent.iter().any(|old| {
             old.file == opened.file
                 && !Arc::ptr_eq(&old.archive, &opened.archive)
-                && (old.size_scan().is_some() || opened.size_scan().is_some())
+                && (!old.is_from(&opened.archive.source)
+                    || old.size_scan().is_some()
+                    || opened.size_scan().is_some())
         });
         for old in state.live.iter().filter(|old| old.file == opened.file) {
             if let Some(old) = old.archive.upgrade()
@@ -474,12 +481,17 @@ impl OpenBookCache {
             .find(|book| book.archive.active.load(Ordering::Acquire))
     }
 
-    fn verified(&self, file: BookFileAt, version: &FileVersion) -> Option<OpenBook> {
+    fn verified(
+        &self,
+        file: BookFileAt,
+        source: &FileInStorage,
+        version: &FileVersion,
+    ) -> Option<OpenBook> {
         self.live
             .iter()
             .filter(|live| live.file == file)
             .filter_map(LiveArchive::upgrading)
-            .find(|book| book.version() == Some(version))
+            .find(|book| book.is_from(source) && book.version() == Some(version))
     }
 
     fn share(&mut self, opened: OpenBook) -> OpenBook {
@@ -488,10 +500,10 @@ impl OpenBookCache {
         }
         self.live.retain(|live| live.archive.strong_count() > 0);
         let live = match opened.version() {
-            Some(version) => self.verified(opened.file, version),
+            Some(version) => self.verified(opened.file, &opened.archive.source, version),
             None => self
                 .current_solid(opened.file)
-                .filter(|book| book.version().is_none()),
+                .filter(|book| book.is_from(&opened.archive.source) && book.version().is_none()),
         };
         if let Some(book) = live {
             return book;

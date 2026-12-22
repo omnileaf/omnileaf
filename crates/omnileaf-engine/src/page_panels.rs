@@ -1,3 +1,6 @@
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+
+use omnileaf_db::catalog::BookFileId;
 use omnileaf_formats::FormatError;
 use omnileaf_imaging::{
     ImagingError, PanelDirection, PanelLayout, PanelRect, Size, detect_panels, page_size,
@@ -6,8 +9,9 @@ use serde::{Deserialize, Serialize};
 use specta::Type;
 
 use crate::{
-    LibraryError, PageDimensions, PagePath, ReadingDirection, decode_permits::DecodePermits,
-    lane::LaneStopped, pages::PAGE_PIXEL_BUDGET,
+    BookId, LibraryError, PageDimensions, PagePath, ReadingDirection,
+    decode_permits::DecodePermits, lane::LaneStopped, open_books::OpenBook,
+    pages::PAGE_PIXEL_BUDGET,
 };
 
 #[derive(Clone, Copy, Debug, Deserialize, Type)]
@@ -101,5 +105,74 @@ impl From<PanelRect> for PagePanelRect {
             width,
             height,
         }
+    }
+}
+
+#[derive(Default)]
+pub(crate) struct PanelSessions(Mutex<PanelSessionState>);
+
+#[derive(Default)]
+struct PanelSessionState {
+    pending: Option<Arc<PanelOpen>>,
+    active: Option<Arc<PanelSession>>,
+}
+
+pub(crate) struct PanelOpen(BookId);
+
+pub(crate) struct PanelSession {
+    pub(crate) opened: OpenBook,
+    pub(crate) copy: BookFileId,
+}
+
+impl PanelSessions {
+    pub(crate) fn begin(&self, book: BookId) -> Arc<PanelOpen> {
+        let attempt = Arc::new(PanelOpen(book));
+        self.state().pending = Some(Arc::clone(&attempt));
+        attempt
+    }
+
+    pub(crate) fn opened(&self, attempt: &Arc<PanelOpen>, opened: OpenBook, copy: BookFileId) {
+        let mut state = self.state();
+        if state
+            .pending
+            .as_ref()
+            .is_some_and(|pending| Arc::ptr_eq(pending, attempt))
+        {
+            state.pending = None;
+            state.active = Some(Arc::new(PanelSession { opened, copy }));
+        }
+    }
+
+    pub(crate) fn close(&self, book: BookId) {
+        let mut state = self.state();
+        if state
+            .pending
+            .as_ref()
+            .is_some_and(|attempt| attempt.0 == book)
+        {
+            state.pending = None;
+        }
+        if state
+            .active
+            .as_ref()
+            .is_some_and(|session| session.opened.file.book == book.0)
+        {
+            state.active = None;
+        }
+    }
+
+    pub(crate) fn current(&self) -> Option<Arc<PanelSession>> {
+        self.state().active.clone()
+    }
+
+    pub(crate) fn contains(&self, session: &Arc<PanelSession>) -> bool {
+        self.state()
+            .active
+            .as_ref()
+            .is_some_and(|current| Arc::ptr_eq(current, session))
+    }
+
+    fn state(&self) -> MutexGuard<'_, PanelSessionState> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
     }
 }
