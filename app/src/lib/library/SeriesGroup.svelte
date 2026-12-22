@@ -163,7 +163,7 @@
   <section
     bind:this={section}
     {@attach whileNear(followNearness)}
-    data-library-cover-group={groupKey}
+    data-library-cover-group={covers.usesStandIns ? undefined : groupKey}
     aria-labelledby={headingId}
     class={["flex flex-col", android.isOn ? "group/series-section" : "gap-md"]}
   >

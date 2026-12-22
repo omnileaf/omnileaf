@@ -5,6 +5,7 @@ export type NavigationOptions = NonNullable<Parameters<typeof goto>[1]>;
 
 export interface StartedNavigation {
   readonly href: string;
+  readonly activatedFrom?: HTMLElement;
   readonly options: NavigationOptions | undefined;
   readonly isAcrossOverlays: boolean;
   readonly isMadeByApp: boolean;
@@ -15,11 +16,13 @@ const underway = new Map<string, StartedNavigation>();
 function start(
   target: NavigationTarget,
   options: NavigationOptions | undefined,
-  isAcrossOverlays: boolean,
-  isMadeByApp = false,
+  activation: Pick<
+    StartedNavigation,
+    "isAcrossOverlays" | "isMadeByApp" | "activatedFrom"
+  >,
 ): Promise<void> {
   const href = new URL(target, location.href).href;
-  const navigation = { href, options, isAcrossOverlays, isMadeByApp };
+  const navigation = { href, options, ...activation };
   underway.set(href, navigation);
   const forget = (): void => {
     if (underway.get(href) === navigation) {
@@ -37,14 +40,17 @@ export function navigateTo(
   target: NavigationTarget,
   options?: NavigationOptions,
 ): Promise<void> {
-  return start(target, options, false);
+  return start(target, options, {
+    isAcrossOverlays: false,
+    isMadeByApp: false,
+  });
 }
 
 export function navigateAcrossOverlays(
   target: NavigationTarget,
   options?: NavigationOptions,
 ): Promise<void> {
-  return start(target, options, true);
+  return start(target, options, { isAcrossOverlays: true, isMadeByApp: false });
 }
 
 /** Opens a page the app chose itself rather than one the person stepped to, so the screens change without a transition. */
@@ -52,7 +58,18 @@ export function navigateByItself(
   target: NavigationTarget,
   options?: NavigationOptions,
 ): Promise<void> {
-  return start(target, options, false, true);
+  return start(target, options, { isAcrossOverlays: false, isMadeByApp: true });
+}
+
+export function navigateFrom(
+  target: NavigationTarget,
+  activatedFrom: HTMLElement,
+): Promise<void> {
+  return start(target, undefined, {
+    isAcrossOverlays: false,
+    isMadeByApp: false,
+    activatedFrom,
+  });
 }
 
 export function isMadeByApp(to: URL): boolean {

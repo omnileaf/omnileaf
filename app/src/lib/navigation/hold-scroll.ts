@@ -1,6 +1,6 @@
 import { on } from "svelte/events";
 
-import { tileScope } from "./library-tile";
+import { returnedTile, tileHref, tileScope } from "./library-tile";
 
 import { shownScaleOf } from "#lib/page/shown-scale.ts";
 
@@ -67,7 +67,7 @@ export function holdScrollTop(
 
 const INERT = "[inert]";
 
-function isShown(link: HTMLAnchorElement): boolean {
+function isShown(link: HTMLElement): boolean {
   return (
     link.getBoundingClientRect().height > 0 && link.closest(INERT) === null
   );
@@ -109,7 +109,7 @@ function anchorIn(
   );
 }
 
-function shownOffsetOf(link: HTMLAnchorElement, screen: HTMLElement): number {
+function shownOffsetOf(link: HTMLElement, screen: HTMLElement): number {
   return (
     (link.getBoundingClientRect().top - screen.getBoundingClientRect().top) /
     shownScaleOf(screen)
@@ -119,7 +119,7 @@ function shownOffsetOf(link: HTMLAnchorElement, screen: HTMLElement): number {
 export function placeOf(
   screen: HTMLElement,
   leavingFor: URL | undefined,
-  selectedTile?: HTMLAnchorElement,
+  selectedTile?: HTMLElement,
 ): ScrollPlace {
   const selected =
     selectedTile !== undefined &&
@@ -134,7 +134,7 @@ export function placeOf(
       anchor === null
         ? undefined
         : {
-            href: anchor.getAttribute("href") ?? "",
+            href: tileHref(anchor) ?? "",
             offset: shownOffsetOf(anchor, screen),
             ...(selected === undefined
               ? {}
@@ -143,7 +143,7 @@ export function placeOf(
   };
 }
 
-function contentTopOf(link: HTMLAnchorElement, screen: HTMLElement): number {
+function contentTopOf(link: HTMLElement, screen: HTMLElement): number {
   return shownOffsetOf(link, screen) + screen.scrollTop;
 }
 
@@ -151,16 +151,19 @@ function anchorOf(
   screen: HTMLElement,
   anchor: ScrollAnchor,
   savedAt: number,
-): HTMLAnchorElement | null {
+): HTMLElement | null {
+  if (anchor.tileScope !== undefined) {
+    const tile = returnedTile(screen, {
+      href: anchor.href,
+      scope: anchor.tileScope,
+    });
+    return tile !== undefined && isShown(tile) ? tile : null;
+  }
   const shown = [
     ...screen.querySelectorAll<HTMLAnchorElement>(
       `${ANCHOR}[href="${CSS.escape(anchor.href)}"]`,
     ),
-  ].filter(
-    (link) =>
-      isShown(link) &&
-      (anchor.tileScope === undefined || anchor.tileScope === tileScope(link)),
-  );
+  ].filter(isShown);
   const distanceFromSaved = (link: HTMLAnchorElement): number =>
     Math.abs(contentTopOf(link, screen) - savedAt);
   return shown.reduce<HTMLAnchorElement | null>(

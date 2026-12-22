@@ -8,6 +8,7 @@ import {
   coverStep,
   type LibraryTile,
   returnedTile,
+  tileHref,
   tileOpenedBy,
   tileScope,
 } from "./library-tile";
@@ -15,6 +16,8 @@ import {
 const TILE_ART = 'img[data-cover-endpoint="tile"]';
 const HEADING_ART = 'img[data-cover-endpoint="heading"]';
 const SPATIAL = "--native-duration-spatial";
+const FOCUS_WAIT_MS = 1000;
+const FOCUS_INPUTS = ["pointerdown", "keydown", "wheel", "focusin"] as const;
 const SPATIAL_EASE = "--native-ease-spatial";
 
 interface CoverPose {
@@ -34,7 +37,7 @@ interface Origin {
 
 interface Opening {
   readonly complete: Promise<void>;
-  readonly link: HTMLAnchorElement;
+  readonly link: HTMLElement;
   readonly art: string | undefined;
 }
 
@@ -64,7 +67,7 @@ function isInView(element: HTMLElement, main: HTMLElement): boolean {
     box.left + box.width / 2,
     box.top + box.height / 2,
   );
-  return (element.closest("a") ?? element).contains(hit);
+  return (element.closest("[data-pickable-link]") ?? element).contains(hit);
 }
 
 function pose(image: HTMLImageElement): CoverPose {
@@ -123,11 +126,13 @@ export class CoverFlight {
   #opening: Opening | undefined;
   #crossing: Crossing | undefined;
   #stop: (() => void) | undefined;
+  #stopFocus: (() => void) | undefined;
 
   stop(): void {
     this.#opening = undefined;
     this.#crossing = undefined;
     this.#stop?.();
+    this.#stopFocus?.();
   }
 
   forget(): void {
@@ -147,7 +152,7 @@ export class CoverFlight {
     main: HTMLElement,
     navigation: BeforeNavigate,
     canMove: boolean,
-  ): HTMLAnchorElement | undefined {
+  ): HTMLElement | undefined {
     this.stop();
     const link = tileOpenedBy(navigation);
     if (link === undefined || !main.contains(link)) {
@@ -168,14 +173,14 @@ export class CoverFlight {
     return link;
   }
 
-  leave(main: HTMLElement, navigation: OnNavigate, canMove: boolean): void {
+  leave(main: HTMLElement, navigation: OnNavigate, canMove: boolean): boolean {
     const opening = this.#opening;
     this.stop();
     const { from, to } = navigation;
     const step = coverStep(navigation);
     if (from === null || to === null || step === undefined) {
       this.forget();
-      return;
+      return false;
     }
     if (step === "open") {
       if (
@@ -183,7 +188,7 @@ export class CoverFlight {
         !main.contains(opening.link)
       ) {
         this.forget();
-        return;
+        return false;
       }
       const { link, art } = opening;
       const image = link.querySelector<HTMLImageElement>(TILE_ART);
@@ -191,7 +196,7 @@ export class CoverFlight {
         canMove && art !== undefined ? departureOf(image, main) : undefined;
       this.#origin = {
         tile: {
-          href: link.getAttribute("href") ?? link.href,
+          href: tileHref(link) ?? to.url.pathname,
           scope: tileScope(link),
         },
         library: from.url.href,
@@ -206,13 +211,17 @@ export class CoverFlight {
     } else {
       this.forget();
     }
+    return (
+      this.#crossing?.departure !== undefined &&
+      this.#crossing.departure.art === this.#origin?.art
+    );
   }
 
   arrive(
     main: HTMLElement,
     navigation: Pick<OnNavigate, "to">,
     canMove: boolean,
-  ): void {
+  ): boolean {
     const crossing = this.#crossing;
     const origin = this.#origin;
     this.#crossing = undefined;
@@ -221,7 +230,7 @@ export class CoverFlight {
       origin === undefined ||
       crossing.to !== navigation.to?.url.href
     ) {
-      return;
+      return false;
     }
     const tile =
       crossing.step === "back" ? returnedTile(main, origin.tile) : undefined;
@@ -229,26 +238,56 @@ export class CoverFlight {
       this.#origin = undefined;
       if (tile !== undefined && isInView(tile, main)) {
         tile.focus({ preventScroll: true });
+      } else {
+        this.#restoreFocus(main, origin.tile);
       }
     }
     const { departure } = crossing;
     if (!canMove || departure === undefined || departure.art !== origin.art) {
-      return;
+      return false;
     }
     const image =
       crossing.step === "back"
         ? (tile?.querySelector<HTMLImageElement>(TILE_ART) ?? null)
         : main.querySelector<HTMLImageElement>(HEADING_ART);
     if (image === null || !isInView(image, main)) {
-      return;
+      return false;
     }
     const landing = pose(image);
     if (
       landing.art === departure.art &&
       (!image.complete || image.naturalWidth > 0)
     ) {
-      this.#play(main, image, { departure, landing });
+      return this.#play(main, image, { departure, landing });
     }
+    return false;
+  }
+
+  #restoreFocus(main: HTMLElement, origin: LibraryTile): void {
+    let nextFrame: number;
+    const stop = (): void => {
+      this.#stopFocus = undefined;
+      cancelAnimationFrame(nextFrame);
+      clearTimeout(deadline);
+      for (const input of FOCUS_INPUTS) {
+        document.removeEventListener(input, stop, true);
+      }
+    };
+    const find = (): void => {
+      const tile = returnedTile(main, origin);
+      if (tile !== undefined && isInView(tile, main)) {
+        stop();
+        tile.focus({ preventScroll: true });
+      } else {
+        nextFrame = requestAnimationFrame(find);
+      }
+    };
+    const deadline = window.setTimeout(stop, FOCUS_WAIT_MS);
+    for (const input of FOCUS_INPUTS) {
+      document.addEventListener(input, stop, true);
+    }
+    this.#stopFocus = stop;
+    nextFrame = requestAnimationFrame(find);
   }
 
   #play(
@@ -258,7 +297,7 @@ export class CoverFlight {
       readonly departure: CoverPose;
       readonly landing: CoverPose;
     },
-  ): void {
+  ): boolean {
     const { departure, landing } = poses;
     const style = getComputedStyle(main);
     const duration = durationMs(style.getPropertyValue(SPATIAL));
@@ -270,7 +309,7 @@ export class CoverFlight {
       !CSS.supports("animation-timing-function", easing) ||
       sameBox(departure.box, landing.box)
     ) {
-      return;
+      return false;
     }
     const area = main.getBoundingClientRect();
     const clip = document.createElement("div");
@@ -296,9 +335,13 @@ export class CoverFlight {
     let nextFrame: number;
     let destination = landing.box;
     const stop = (): void => {
+      if (this.#stop !== stop) {
+        return;
+      }
       this.#stop = undefined;
       cancelAnimationFrame(nextFrame);
       animation.onfinish = null;
+      animation.oncancel = null;
       animation.cancel();
       clip.remove();
       target.style.visibility = visibility;
@@ -334,6 +377,8 @@ export class CoverFlight {
     };
     this.#stop = stop;
     animation.onfinish = stop;
+    animation.oncancel = stop;
     nextFrame = requestAnimationFrame(stayWithTarget);
+    return true;
   }
 }

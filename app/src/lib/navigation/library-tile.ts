@@ -1,8 +1,10 @@
 import type { BeforeNavigate, OnNavigate } from "$app/navigation";
 
+import { navigationStartedTo } from "./navigate-to";
+
 const LIBRARY = "/(app)";
 const SERIES = "/(app)/series/[id]";
-const TILE_LINK = "[data-series-id] a[data-pickable-link]";
+const TILE_LINK = "[data-series-id] [data-pickable-link]";
 
 export function coverStep({
   from,
@@ -18,29 +20,38 @@ export function coverStep({
 }
 
 export function tileOpenedBy(
-  navigation: BeforeNavigate | OnNavigate,
-): HTMLAnchorElement | undefined {
+  navigation: BeforeNavigate,
+): HTMLElement | undefined {
   if (coverStep(navigation) !== "open") {
+    return undefined;
+  }
+  const to = navigation.to?.url;
+  if (to === undefined) {
     return undefined;
   }
   const target =
     navigation.type === "link"
       ? navigation.event.target
       : navigation.type === "goto"
-        ? document.activeElement
+        ? navigationStartedTo(to)?.activatedFrom
         : undefined;
   const link = target instanceof Element ? target.closest(TILE_LINK) : null;
-  return link instanceof HTMLAnchorElement &&
-    link.href === navigation.to?.url.href &&
+  const href = link instanceof HTMLElement ? tileHref(link) : null;
+  return link instanceof HTMLElement &&
+    href !== null &&
+    new URL(href, to).href === to.href &&
     link.closest("[inert]") === null
     ? link
     : undefined;
 }
 
-export function tileScope(link: HTMLAnchorElement): string {
+export function tileHref(link: HTMLElement): string | null {
+  return link.getAttribute("href") ?? link.getAttribute("data-pickable-href");
+}
+
+export function tileScope(link: HTMLElement): string {
   return JSON.stringify([
-    link.closest("[data-tab-page]")?.getAttribute("data-tab-page") ??
-      link.closest("[data-cover-tab]")?.getAttribute("data-cover-tab"),
+    link.closest("[data-tab-page]")?.getAttribute("data-tab-page"),
     link
       .closest("[data-library-cover-group]")
       ?.getAttribute("data-library-cover-group"),
@@ -55,10 +66,10 @@ export interface LibraryTile {
 export function returnedTile(
   main: HTMLElement,
   tile: LibraryTile,
-): HTMLAnchorElement | undefined {
+): HTMLElement | undefined {
   const matches = [
-    ...main.querySelectorAll<HTMLAnchorElement>(
-      `${TILE_LINK}[href="${CSS.escape(tile.href)}"]`,
+    ...main.querySelectorAll<HTMLElement>(
+      `${TILE_LINK}:is([href="${CSS.escape(tile.href)}"], [data-pickable-href="${CSS.escape(tile.href)}"])`,
     ),
   ].filter(
     (link) =>

@@ -4,6 +4,8 @@ import { ANIMATIONS_PREFERENCE_KEY } from "../../src/lib/appearance/animations-p
 import { DEFAULT_LIBRARY_VIEW } from "../../src/lib/ipc/bindings.ts";
 import { sampleSeriesId } from "../../src/lib/sample-library/sample-library.ts";
 import { expect, test } from "./fixtures.ts";
+import { holdScriptedAnimations } from "./held-animations.ts";
+import { sampleSeries } from "./series-catalog.ts";
 import { sampleLibraryOn, serveSampleArt } from "./screens.ts";
 
 const TITLE = "Sample Series 07";
@@ -83,9 +85,34 @@ test.beforeEach(async ({ page }) => {
   await serveSampleArt(page);
 });
 
+async function expectEndpoints(
+  flight: Locator,
+  from: Awaited<ReturnType<Locator["boundingBox"]>>,
+  target: Locator,
+): Promise<void> {
+  await expect(target).toHaveCSS("visibility", "hidden");
+  expect(await flight.boundingBox()).toEqual(from);
+  await flight.evaluate((image) => {
+    for (const animation of image.getAnimations()) {
+      animation.currentTime = Number(
+        animation.effect?.getComputedTiming().duration,
+      );
+    }
+  });
+  expect(await flight.boundingBox()).toEqual(await target.boundingBox());
+  await flight.evaluate((image) => {
+    for (const animation of image.getAnimations()) {
+      animation.finish();
+    }
+  });
+  await expect(flight).toHaveCount(0);
+  await expect(target).toHaveCSS("visibility", "visible");
+}
+
 test("carries the selected cover both ways and restores the scrolled tile", async ({
   page,
 }) => {
+  await holdScriptedAnimations(page);
   await page.setViewportSize({ width: 1100, height: 620 });
   const source = await showTile(page);
   const scroller = page.getByRole("main");
@@ -93,6 +120,10 @@ test("carries the selected cover both ways and restores the scrolled tile", asyn
   const sidebar = page.getByRole("navigation", { name: "Main" });
   const shell = await sidebar.boundingBox();
   expect(before).toBeGreaterThan(0);
+  const flight = page.locator(FLIGHT);
+  const cover = tile(page).locator('img[data-cover-endpoint="tile"]');
+  const header = page.locator('img[data-cover-endpoint="heading"]');
+  const originalBox = await cover.boundingBox();
 
   await tile(page).press("Enter");
 
@@ -102,7 +133,8 @@ test("carries the selected cover both ways and restores the scrolled tile", asyn
     page.getByRole("heading", { name: TITLE, exact: true }),
   ).toBeFocused();
   expect(await sidebar.boundingBox()).toEqual(shell);
-  await expect(page.locator(FLIGHT)).toHaveCount(0);
+  await expectEndpoints(flight, originalBox, header);
+  const headerBox = await header.boundingBox();
 
   await page.locator(BACK).first().click();
 
@@ -111,7 +143,7 @@ test("carries the selected cover both ways and restores the scrolled tile", asyn
   await expect
     .poll(() => scroller.evaluate((main) => main.scrollTop))
     .toBeCloseTo(before, 0);
-  await expect(page.locator(FLIGHT)).toHaveCount(0);
+  await expectEndpoints(flight, headerBox, cover);
 });
 
 for (const reason of ["reduced motion", "Navigation off"] as const) {
@@ -166,21 +198,34 @@ for (const header of ["missing artwork", "different artwork"] as const) {
         false,
       );
     });
+
+    test.describe("on Android", () => {
+      test.use({ platform: "android" });
+
+      test("falls back to the screen transition after checking the header", async ({
+        page,
+      }) => {
+        await page.setViewportSize({ width: 412, height: 915 });
+        await holdScriptedAnimations(page);
+        await showTile(page);
+
+        await tile(page).click();
+
+        await expect(page.locator("[data-outgoing-screen]")).toBeVisible();
+        await expect(page.locator(FLIGHT)).toHaveCount(0);
+      });
+    });
   });
 }
 
 test("removes the travelling cover when Screenshot mode turns on", async ({
   page,
 }) => {
+  await holdScriptedAnimations(page);
   await showTile(page);
   await tile(page).press("Enter");
   const flight = page.locator(FLIGHT);
   await expect(flight).toBeVisible();
-  await flight.evaluate((image) => {
-    for (const animation of image.getAnimations()) {
-      animation.pause();
-    }
-  });
 
   await startCoverFrames(page);
   await page.keyboard.press("Control+Shift+H");
@@ -200,15 +245,11 @@ test("removes the travelling cover when Screenshot mode turns on", async ({
 test("replaces an in-flight cover on immediate Back and clears it on another navigation", async ({
   page,
 }) => {
+  await holdScriptedAnimations(page);
   const source = await showTile(page);
   await tile(page).press("Enter");
   const flight = page.locator(FLIGHT);
   await expect(flight).toHaveAttribute("src", source);
-  await flight.evaluate((image) => {
-    for (const animation of image.getAnimations()) {
-      animation.pause();
-    }
-  });
 
   await page.locator(BACK).first().click();
 
@@ -273,6 +314,26 @@ test.describe("when two Library groups show the same series", () => {
     },
   });
 
+  test("keeps real writer names out of the masked markup", async ({ page }) => {
+    await page.goto("/");
+    const main = page.getByRole("main");
+    await expect(main.getByRole("region", { name: AUTHORS[1] })).toBeVisible();
+
+    await page.keyboard.press("Control+Shift+H");
+
+    await expect(
+      page.getByText("Screenshot mode is on").first(),
+    ).toBeAttached();
+    await expect(main.getByRole("region", { name: AUTHORS[1] })).toHaveCount(0);
+    const markup = await main.evaluate((screen) => screen.outerHTML);
+    for (const author of AUTHORS) {
+      expect(markup).not.toContain(author);
+    }
+    await expect(
+      main.locator("[data-library-cover-group], [data-cover-tab]"),
+    ).toHaveCount(0);
+  });
+
   test("returns to the activated copy, even if another group has the same cover", async ({
     page,
   }) => {
@@ -301,5 +362,102 @@ test.describe("when two Library groups show the same series", () => {
 
     await expect(chosen).toBeFocused();
     await expect(page.locator(FLIGHT)).toBeVisible();
+  });
+});
+
+test("cancelling the cover animation restores the live image", async ({
+  page,
+}) => {
+  await holdScriptedAnimations(page);
+  await showTile(page);
+  await tile(page).press("Enter");
+  const flight = page.locator(FLIGHT);
+  const heading = page.locator('img[data-cover-endpoint="heading"]');
+  await expect(heading).toHaveCSS("visibility", "hidden");
+
+  await flight.evaluate((image) => {
+    for (const animation of image.getAnimations()) {
+      animation.cancel();
+    }
+  });
+
+  await expect(flight).toHaveCount(0);
+  await expect(heading).toHaveCSS("visibility", "visible");
+});
+
+test.describe("on macOS", () => {
+  test.use({ backend: sampleLibraryOn("macos") });
+
+  for (const action of ["Return", "double-click"] as const) {
+    test(`carries the selected tile when ${action} opens it`, async ({
+      page,
+    }) => {
+      await holdScriptedAnimations(page);
+      const source = await showTile(page);
+      await tile(page).click();
+      const picked = page.locator(
+        `[data-series-id="${sampleSeriesId(7)}"] button[role="checkbox"]`,
+      );
+
+      if (action === "Return") {
+        await picked.press("Enter");
+      } else {
+        await picked.dblclick();
+      }
+
+      await expect(page.locator(FLIGHT)).toHaveAttribute("src", source);
+    });
+  }
+});
+
+test.describe("returning into a virtual grid", () => {
+  test.use({
+    backend: {
+      ...SAMPLE,
+      librarySeries: async () => {
+        const listed = await SAMPLE.librarySeries(
+          null,
+          await SAMPLE.libraryListing(),
+        );
+        return {
+          series: [
+            ...sampleSeries(200, 100),
+            ...listed.series.filter(({ id }) => id === sampleSeriesId(7)),
+          ],
+          next: null,
+        };
+      },
+      librarySeriesCount: () => 201,
+    },
+  });
+
+  test("focuses the tile after the virtual window restores its scroll position", async ({
+    page,
+  }) => {
+    await holdScriptedAnimations(page);
+    await page.goto("/");
+    const main = page.getByRole("main");
+    await expect(
+      main.getByRole("link", { name: /Sample Series/ }).first(),
+    ).toBeAttached();
+    await expect(tile(page)).toHaveCount(0);
+    await main.evaluate((screen) => {
+      screen.scrollTop = screen.scrollHeight;
+    });
+    await expect(tile(page)).toBeInViewport();
+    const top = await main.evaluate((screen) => screen.scrollTop);
+
+    await tile(page).press("Enter");
+    await expect(
+      page.getByRole("heading", { name: TITLE, exact: true }),
+    ).toBeFocused();
+    await page.locator(BACK).first().click();
+
+    await expect(tile(page)).toBeFocused();
+    expect(await main.evaluate((screen) => screen.scrollTop)).toBeCloseTo(
+      top,
+      0,
+    );
+    await expect(page.locator(FLIGHT)).toHaveCount(0);
   });
 });

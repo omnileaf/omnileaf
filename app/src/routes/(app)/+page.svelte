@@ -2032,7 +2032,6 @@
                   PAGE_INSET,
                   "flex flex-col gap-xl android:max-medium:gap-sm",
                 ]}
-                data-cover-tab={chosenTabKey}
               >
                 {#each groups as group (group.key)}
                   <SeriesGroup

@@ -28,7 +28,6 @@
   import { depth } from "./android-back";
   import { AndroidBackPreview } from "./android-back-preview.svelte";
   import { CoverFlight } from "./cover-flight";
-  import { coverStep } from "./library-tile";
   import { getBackGoesUp } from "./back-goes-up";
   import { previewBackGestures } from "./back-preview";
   import { wayBackFrom } from "./back-link";
@@ -82,6 +81,7 @@
   const coverFlight = new CoverFlight();
   const screenshotMode = getScreenshotMode();
   let shownDepth = depth.level;
+  let fallbackTransition: (() => void) | undefined;
   const backGoesUp = getBackGoesUp();
   const width = new WindowWidth();
   const previousScreens = getPreviousScreens();
@@ -135,6 +135,7 @@
 
   beforeNavigate((navigation) => {
     const { from, to, complete } = navigation;
+    fallbackTransition = undefined;
     screenTransition.stop();
     androidBack.navigationStarted();
     complete.catch(() => {
@@ -158,7 +159,10 @@
     return reported === "removed" || reported === "kept" ? reported : undefined;
   }
 
-  function transitionScreens({ from, to }: OnNavigate): void {
+  function screenTransitionFor({
+    from,
+    to,
+  }: OnNavigate): (() => void) | undefined {
     const main = swiped.element;
     if (
       !isAndroid ||
@@ -181,17 +185,22 @@
     if (step === undefined) {
       return;
     }
-    const motion = screenMotion({
-      isNavigationOn: animations.isOn("navigation"),
-      prefersReducedMotion: matchMedia(REDUCED_MOTION).matches,
-      systemMotion: systemMotion(),
-    });
-    screenTransition.play(
-      main,
-      step,
-      motion,
-      previousScreens.leftFrom(from.url.pathname),
-    );
+    const copy = previousScreens.leftFrom(from.url.pathname);
+    return () => {
+      const motion = screenMotion({
+        isNavigationOn: animations.isOn("navigation"),
+        prefersReducedMotion: matchMedia(REDUCED_MOTION).matches,
+        systemMotion: systemMotion(),
+      });
+      screenTransition.play(
+        main,
+        step,
+        motion,
+        copy !== undefined && previousScreens.isCurrent(copy)
+          ? copy
+          : undefined,
+      );
+    };
   }
 
   onNavigate((navigation) => {
@@ -203,22 +212,27 @@
         : undefined,
     );
     const main = swiped.element;
-    if (main !== undefined) {
-      if (screenshotMode.isOn || backGoesUp.isPassingThrough) {
-        coverFlight.forget();
-      } else {
-        coverFlight.leave(
-          main,
-          navigation,
-          canMoveCover() &&
-            androidBack.phase === "resting" &&
-            swiped.transform === undefined,
-        );
-      }
+    const fallback = screenTransitionFor(navigation);
+    fallbackTransition = undefined;
+    if (
+      main === undefined ||
+      screenshotMode.isOn ||
+      backGoesUp.isPassingThrough
+    ) {
+      coverFlight.forget();
+    } else if (
+      coverFlight.leave(
+        main,
+        navigation,
+        canMoveCover() &&
+          androidBack.phase === "resting" &&
+          swiped.transform === undefined,
+      )
+    ) {
+      fallbackTransition = fallback;
+      return;
     }
-    if (coverStep(navigation) === undefined) {
-      transitionScreens(navigation);
-    }
+    fallback?.();
   });
 
   function canMoveCover(): boolean {
@@ -281,8 +295,13 @@
     shownDepth = depth.level;
     swiped.arrived();
     androidBack.navigationArrived();
-    if (swiped.element !== undefined) {
-      coverFlight.arrive(swiped.element, navigation, canMoveCover());
+    const fallback = fallbackTransition;
+    fallbackTransition = undefined;
+    if (
+      swiped.element !== undefined &&
+      !coverFlight.arrive(swiped.element, navigation, canMoveCover())
+    ) {
+      fallback?.();
     }
     if (hasArrivedInShell) {
       previousScreens.forgetAllBut(waysBackFromShownScreen());
@@ -318,6 +337,7 @@
 
   onMount(() => {
     const stopWatchingMask = screenshotMode.onMaskChanged(() => {
+      fallbackTransition = undefined;
       coverFlight.forget();
     });
     const stopPreviewing = isAndroid
