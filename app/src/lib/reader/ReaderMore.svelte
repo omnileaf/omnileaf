@@ -1,10 +1,12 @@
 <script lang="ts">
   import {
+    Columns2,
     Ellipsis,
     Eye,
     FolderOpen,
     Library,
     List,
+    Maximize,
     type LucideProps,
     RotateCcw,
     Scan,
@@ -94,6 +96,8 @@
     onStartOver,
     onShowFile,
     onGuidedPanels,
+    onSplitSpread,
+    onFullPage,
     onOpenChange,
   }: {
     title: string;
@@ -107,6 +111,8 @@
     onStartOver: () => void;
     onShowFile: (() => void) | undefined;
     onGuidedPanels?: (() => void) | undefined;
+    onSplitSpread?: (() => void) | undefined;
+    onFullPage?: (() => void) | undefined;
     onOpenChange: (isOpen: boolean) => void;
   } = $props();
 
@@ -151,6 +157,16 @@
       label: m.reader_start_over(),
       act: onStartOver,
     },
+    ...(onFullPage === undefined
+      ? []
+      : [
+          {
+            icon: "maximize",
+            fallback: Maximize,
+            label: m.reader_full_page(),
+            act: onFullPage,
+          } satisfies MoreAction,
+        ]),
     ...(onGuidedPanels === undefined
       ? []
       : [
@@ -159,6 +175,16 @@
             fallback: Scan,
             label: m.reader_guided_panels(),
             act: onGuidedPanels,
+          } satisfies MoreAction,
+        ]),
+    ...(onSplitSpread === undefined
+      ? []
+      : [
+          {
+            icon: "columns-2",
+            fallback: Columns2,
+            label: m.reader_split_spread(),
+            act: onSplitSpread,
           } satisfies MoreAction,
         ]),
     ...(onShowFile === undefined
