@@ -266,6 +266,7 @@
   );
   let lockedProgress = $state.raw<{
     readonly shown: number;
+    readonly isOnSecondHalf: boolean;
     readonly stripPlace: StripPlace | undefined;
   }>();
   const swipe = new Swipe(SWIPE_MIN_PX);
@@ -1446,6 +1447,7 @@
       if (lockedProgress === undefined) {
         lockedProgress = {
           shown: turner.shown,
+          isOnSecondHalf: pageMode === "split" && partIndex === 1,
           stripPlace: strip?.progressPlace(),
         };
         report.lockAt(pageReached);
@@ -1469,6 +1471,9 @@
       strip?.seekToPage(anchor.shown);
     }
     jumpTo(anchor.shown);
+    if (pageMode === "split" && anchor.isOnSecondHalf) {
+      modeEntry = book.pages[anchor.shown]?.path;
+    }
     report.unlockAt(pageReached);
     lockedProgress = undefined;
   }

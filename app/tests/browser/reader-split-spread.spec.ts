@@ -117,6 +117,15 @@ async function chooseFit(page: Page, choice: "Home" | "End"): Promise<void> {
   await expect(fit).toHaveCount(0);
 }
 
+async function lockProgress(page: Page): Promise<void> {
+  await openSettings(page);
+  const lock = page.getByRole("switch", { name: "Lock progress" });
+  await lock.press("Space");
+  await expect(lock).toBeChecked();
+  await page.keyboard.press("Escape");
+  await expect(lock).toHaveCount(0);
+}
+
 async function expectZoomAt(
   page: Page,
   image: Locator,
@@ -346,6 +355,57 @@ test("shows the whole scan at its original size, then the same half again at Scr
   await expect(
     page.getByRole("img", { name: "Page 2", exact: true }),
   ).toBeVisible();
+});
+
+test("keeps progress still past locked halves and returns to the half it was locked on", async ({
+  context,
+}) => {
+  const reports: string[] = [];
+  const page = await openFakeApp(context, {
+    ...DEFAULT_BACKEND,
+    openBook: () => readWideBook(2),
+    readingRestored: (_, index) => {
+      reports.push(`restored ${String(index + 1)}`);
+      return null;
+    },
+    pageShown: (_, index) => {
+      reports.push(`shown ${String(index + 1)}`);
+      return null;
+    },
+    turnedPastEnd: () => {
+      reports.push("past end");
+      return null;
+    },
+  });
+  await page.route(fakeProtocolRoute("omni"), (route) =>
+    serveImage(route, WIDE),
+  );
+  await page.goto(`/read/${BOOK_ID}`);
+  const first = page.getByRole("img", { name: "Page 1", exact: true });
+  const second = page.getByRole("img", { name: "Page 2", exact: true });
+  await expect(first).toBeVisible();
+  await openSplit(page);
+  const status = page
+    .getByRole("group", { name: "Split spread" })
+    .getByRole("status");
+  await page.keyboard.press("ArrowRight");
+  await expect(status).toHaveText("Half 2 of 2");
+  await lockProgress(page);
+
+  await page.keyboard.press("ArrowRight");
+  await expect(second).toBeVisible();
+  await expect(status).toHaveText("Half 1 of 2");
+  await page.keyboard.press("ArrowRight");
+  await expect(status).toHaveText("Half 2 of 2");
+  await page.keyboard.press("ArrowRight");
+  await page.getByRole("button", { name: "Unlock and return" }).click();
+
+  await expect(first).toBeVisible();
+  await expect(status).toHaveText("Half 2 of 2");
+  expect(reports).toEqual(["restored 1"]);
+  await page.keyboard.press("ArrowRight");
+  await expect(second).toBeVisible();
+  await expect.poll(() => reports).toEqual(["restored 1", "shown 2"]);
 });
 
 test("keeps paired pages whole and can turn past unreadable artwork", async ({
