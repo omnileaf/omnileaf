@@ -84,11 +84,17 @@ export class ReadingReport {
     this.#isLocked = false;
   }
 
-  turnedPastEnd(): void {
+  turnedPastEnd(lastPage: number): void {
     if (this.#lastPage !== undefined && !this.#isClosed && !this.#isLocked) {
+      this.#returnedTo = undefined;
+      this.show(lastPage);
       this.#hasTurnedPastEnd = true;
       this.#send(() => this.core.turnedPastEnd(this.book));
     }
+  }
+
+  get lastPage(): number | undefined {
+    return this.#lastPage;
   }
 
   get hasTurnedPastEnd(): boolean {

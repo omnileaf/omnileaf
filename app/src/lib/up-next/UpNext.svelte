@@ -490,22 +490,24 @@
               </UpNextLink>
             </CardFooter>
           {:else}
-            <CardHeader
-              class={cn(cardLook.inset, isOnAndroidPhone && "gap-lg")}
-            >
-              <CardTitle
-                class={isOnPhone
-                  ? "text-native-end-card-title/native-end-card-title font-native-end-card-title tracking-native-end-card-title wrap-anywhere"
-                  : "text-body expanded:text-title"}
+            {#if !isProgressLocked}
+              <CardHeader
+                class={cn(cardLook.inset, isOnAndroidPhone && "gap-lg")}
               >
-                {m.reader_series_finished()}
-              </CardTitle>
-              <CardDescription
-                class={isOnPhone ? ROW_SUBTITLE_TYPE : "text-small"}
-              >
-                {m.reader_series_finished_body()}
-              </CardDescription>
-            </CardHeader>
+                <CardTitle
+                  class={isOnPhone
+                    ? "text-native-end-card-title/native-end-card-title font-native-end-card-title tracking-native-end-card-title wrap-anywhere"
+                    : "text-body expanded:text-title"}
+                >
+                  {m.reader_series_finished()}
+                </CardTitle>
+                <CardDescription
+                  class={isOnPhone ? ROW_SUBTITLE_TYPE : "text-small"}
+                >
+                  {m.reader_series_finished_body()}
+                </CardDescription>
+              </CardHeader>
+            {/if}
             <CardFooter class={cn(actions.group, cardLook.inset)}>
               <a href={seriesHref} class={actions.main}>
                 {@render buttonIcon("arrow-left", ArrowLeft)}

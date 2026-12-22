@@ -3,6 +3,8 @@ import type { Locator, Page } from "@playwright/test";
 import { DEFAULT_BACKEND, expect, test } from "./fixtures.ts";
 import {
   BOOK_ID,
+  BOOK_SERIES_ID,
+  BOOK_SERIES_TITLE,
   BOOK_TITLE,
   NEXT_BOOK,
   NOT_STARTED,
@@ -12,6 +14,7 @@ import {
   servePages,
   tallStripBook,
 } from "./reader-book.ts";
+import { FakeShelf, SERIES_ID } from "./series-shelf.ts";
 
 const LAST_PAGE = 8;
 const START_PAGE = 2;
@@ -21,20 +24,46 @@ let reports: string[] = [];
 let savedPage: number | undefined;
 let isStrip = false;
 let bookmarks: number[] = [];
+let pageCount = LAST_PAGE;
+let hasNext = true;
+let finished = false;
+let shelf = new FakeShelf([NOT_STARTED.reading]);
 
 test.use({
   reducedMotion: "reduce",
   backend: {
     ...DEFAULT_BACKEND,
+    seriesOverview: async () => ({
+      ...(await shelf.backend().seriesOverview(SERIES_ID)),
+      id: BOOK_SERIES_ID,
+      title: BOOK_SERIES_TITLE,
+    }),
+    seriesBooks: async (_id, listing, after) => {
+      const listed = await shelf
+        .backend()
+        .seriesBooks(SERIES_ID, listing, after);
+      return {
+        ...listed,
+        books: listed.books.map((book) => ({
+          ...book,
+          id: BOOK_ID,
+          title: BOOK_TITLE,
+        })),
+      };
+    },
     openBook: (id) => {
       const book = isStrip
-        ? tallStripBook(null, LAST_PAGE)
-        : readerBook(NOT_STARTED, LAST_PAGE);
+        ? tallStripBook(null, pageCount)
+        : readerBook(NOT_STARTED, pageCount);
       if (id !== BOOK_ID) {
         return { ...book, id, title: NEXT_BOOK.title, bookmarkedPages: [] };
       }
       if (savedPage === undefined) {
-        return { ...book, bookmarkedPages: bookmarks };
+        return {
+          ...book,
+          next: hasNext ? book.next : null,
+          bookmarkedPages: bookmarks,
+        };
       }
       return {
         ...book,
@@ -53,6 +82,7 @@ test.use({
       if (id === BOOK_ID) {
         reports.push(`shown ${String(page + 1)}`);
         savedPage = page;
+        shelf.readTo(0, page + 1);
       }
       return null;
     },
@@ -62,6 +92,10 @@ test.use({
     },
     turnedPastEnd: () => {
       reports.push("past end");
+      finished = savedPage === pageCount - 1;
+      if (finished) {
+        shelf.finishReading(shelf.idOf(0));
+      }
       return null;
     },
     closeBook: (id) => {
@@ -78,6 +112,10 @@ test.beforeEach(async ({ page }) => {
   savedPage = undefined;
   isStrip = false;
   bookmarks = [];
+  pageCount = LAST_PAGE;
+  hasNext = true;
+  finished = false;
+  shelf = new FakeShelf([NOT_STARTED.reading]);
   await markStripSeen(page, {
     "omnileaf.readerSettings.all": JSON.stringify({ layout: "one" }),
   });
@@ -235,5 +273,80 @@ test(
       .poll(() => strip.evaluate((element) => element.scrollTop))
       .toBe(anchor);
     expect(reports).toEqual(["restored 1", "shown 2"]);
+  },
+);
+
+test(
+  "reports the final page on an explicit turn after unlocking a spread",
+  { tag: "@native" },
+  async ({ page, platform }) => {
+    pageCount = 3;
+    shelf = new FakeShelf([NOT_STARTED.reading], {}, pageCount);
+    await page.goto(READER);
+    await expect(image(page, 1)).toBeVisible();
+    await page.keyboard.press("ArrowRight");
+    await expect(image(page, START_PAGE)).toBeVisible();
+    await lockProgress(page);
+    await showControls(page);
+    await page
+      .getByRole("group", { name: "Quick settings" })
+      .getByRole("button", { name: "Two pages" })
+      .click();
+    await expect(image(page, pageCount)).toBeVisible();
+    const lock = await openSettings(page);
+    await lock.press("Space");
+    await closeSettings(page);
+    await expect(image(page, pageCount)).toBeVisible();
+    expect(reports).toEqual(["restored 1", "shown 2"]);
+
+    await page.keyboard.press("ArrowRight");
+
+    await expect(
+      page.getByRole("heading", { name: `${BOOK_TITLE} finished` }),
+    ).toBeVisible();
+    await expect
+      .poll(() => reports)
+      .toEqual(["restored 1", "shown 2", "shown 3", "past end"]);
+    expect(finished).toBe(true);
+
+    if (platform === "android") {
+      await page
+        .getByRole("link", { name: "Back to the series", exact: true })
+        .click();
+      await expect(
+        page.getByText("Read just now · 3 pages", { exact: true }),
+      ).toBeVisible();
+    }
+  },
+);
+
+test(
+  "offers navigation at the end of a locked one-book series without claiming it was read",
+  { tag: "@native" },
+  async ({ page }) => {
+    hasNext = false;
+    pageCount = 3;
+    await page.goto(READER);
+    await expect(image(page, 1)).toBeVisible();
+    await lockProgress(page);
+    await page.keyboard.press("End");
+    await expect(image(page, pageCount)).toBeVisible();
+    await page.keyboard.press("ArrowRight");
+
+    await expect(
+      page.getByRole("heading", { name: `End of ${BOOK_TITLE}` }),
+    ).toBeVisible();
+    await expect(
+      page.getByText("You’ve read every book in this series"),
+    ).toHaveCount(0);
+    await expect(
+      page.getByRole("link", { name: "Back to the series", exact: true }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("link", { name: "Back to the library", exact: true }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: "Unlock and return" }),
+    ).toBeVisible();
   },
 );

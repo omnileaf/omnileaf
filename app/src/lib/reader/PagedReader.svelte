@@ -260,7 +260,6 @@
   );
   let lockedProgress = $state.raw<{
     readonly shown: number;
-    readonly reached: number;
     readonly stripPlace: StripPlace | undefined;
   }>();
   const swipe = new Swipe(SWIPE_MIN_PX);
@@ -1196,8 +1195,7 @@
     } else if (target !== undefined) {
       turner.goTo(target[0] ?? turner.shown);
     } else if (step > 0) {
-      turner.goTo(pageCount - 1);
-      turner.turn(1);
+      turnPastEnd();
     }
     zoom = 1;
     if (turner.shown !== from.shown || turner.isPastEnd !== from.isPastEnd) {
@@ -1243,7 +1241,7 @@
     if (turner.isPastEnd) {
       startNextBook();
     } else {
-      report.turnedPastEnd();
+      report.turnedPastEnd(pageCount - 1);
       goStraightOn();
     }
   }
@@ -1253,11 +1251,17 @@
     if (strip?.scrollByScreen(step) !== false || step < 0) {
       return;
     }
-    turner.goTo(pageCount - 1);
-    turner.turn(1);
+    turnPastEnd();
     if (skipUpNext.isOn) {
       goStraightOn();
     }
+  }
+
+  function turnPastEnd(): void {
+    const lastPage = pageCount - 1;
+    turner.goTo(lastPage);
+    turner.turn(1);
+    report.turnedPastEnd(lastPage);
   }
 
   function startNextBook(): void {
@@ -1374,7 +1378,6 @@
       if (lockedProgress === undefined) {
         lockedProgress = {
           shown: turner.shown,
-          reached: pageReached,
           stripPlace: strip?.progressPlace(),
         };
         report.lockAt(pageReached);
@@ -1766,7 +1769,7 @@
   let showedEarlierPage = false;
 
   function justFinished(): boolean {
-    const reached = lockedProgress?.reached ?? pageReached;
+    const reached = report.lastPage;
     if (openingReading.state === "read" || reached !== pageCount - 1) {
       return false;
     }
@@ -1811,16 +1814,9 @@
     const reached = pageReached;
     if (lockedProgress === undefined) {
       untrack(() => {
-        showedEarlierPage ||= reached < pageCount - 1;
         report.show(reached);
-      });
-    }
-  });
-
-  $effect(() => {
-    if (turner.isPastEnd) {
-      untrack(() => {
-        report.turnedPastEnd();
+        showedEarlierPage ||=
+          report.lastPage === reached && reached < pageCount - 1;
       });
     }
   });
@@ -2128,7 +2124,7 @@
   {#if lockedProgress !== undefined}
     <Button
       type="button"
-      class="self-center min-block-touch-target"
+      class="self-center text-center wrap-anywhere whitespace-normal block-auto min-block-touch-target"
       onclick={() => {
         unlockProgress();
         heading?.focus({ preventScroll: true });
