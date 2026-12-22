@@ -8,10 +8,12 @@ import {
   emitFakeEvent,
 } from "./fake-backend.ts";
 import {
+  boxOf,
   DEFAULT_BACKEND,
   EXPANDED_MIN_WIDTH,
   expect,
   MEDIUM_MIN_WIDTH,
+  settle,
   test,
   viewportOf,
 } from "./fixtures.ts";
@@ -585,6 +587,75 @@ test.describe("private bookmark notes", { tag: "@native" }, () => {
     ).toBeFocused();
     await expect(page).toHaveURL(new RegExp(BOOK_ID, "u"));
   });
+
+  for (const { window, width } of [
+    { window: "wide", width: 1280 },
+    { window: "narrow", width: 700 },
+  ]) {
+    test(`Escape over a button's tooltip closes the notes in a ${window} window and keeps the draft`, async ({
+      page,
+      isMobile,
+      platform,
+    }) => {
+      test.skip(isMobile, "pointer screens only");
+      saved.set(2, PRIVATE_NOTE);
+      await page.setViewportSize({ width, height: 800 });
+      await openBook(page);
+      await openNotes(page);
+      const { panel } = readingSettings(page, platform);
+      await noteAt(page, 1).fill(UNSAVED);
+      await page
+        .getByRole("button", { name: "Remove bookmark on page 3" })
+        .hover();
+      await expect(page.locator("[data-tooltip-content]")).toBeVisible();
+
+      await page.keyboard.press("Escape");
+
+      await expect(panel).toBeHidden();
+      await expect(page).toHaveURL(new RegExp(`/read/${BOOK_ID}$`, "u"));
+      expect(saved.get(2)).toBe(PRIVATE_NOTE);
+      await openNotes(page);
+      await expect(noteAt(page, 1)).toHaveValue(UNSAVED);
+    });
+  }
+
+  for (const shownOn of ["linux", "windows"] as const) {
+    test.describe(`in a narrow ${shownOn} window`, () => {
+      test.use({ platform: shownOn });
+
+      test("a moving mouse never brings the reader's controls over the notes", async ({
+        page,
+        isMobile,
+      }) => {
+        test.skip(isMobile, "pointer screens only");
+        await page.setViewportSize({ width: 520, height: 800 });
+        await openBook(page);
+        await openNotes(page);
+        const { panel } = readingSettings(page, shownOn);
+        await expect(noteAt(page, 1)).toBeVisible();
+        await settle(panel);
+        const { x, y, width, height } = await boxOf(panel);
+
+        for (const share of [0.05, 0.35, 0.65, 0.95]) {
+          await page.mouse.move(x + width / 2, y + height * share);
+          const covered = await panel.evaluate(
+            (pane, box) =>
+              [0.1, 0.5, 0.9].flatMap((across) =>
+                [0.03, 0.25, 0.5, 0.75, 0.97].filter((down) => {
+                  const hit = document.elementFromPoint(
+                    box.x + box.width * across,
+                    box.y + box.height * down,
+                  );
+                  return hit === null || !pane.contains(hit);
+                }),
+              ),
+            { x, y, width, height },
+          );
+          expect(covered).toEqual([]);
+        }
+      });
+    });
+  }
 
   test("disables editing while a removal is awaiting confirmation", async ({
     page,
