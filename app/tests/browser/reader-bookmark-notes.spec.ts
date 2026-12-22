@@ -1,11 +1,20 @@
 import type { Page } from "@playwright/test";
 
+import type { Platform } from "../../src/lib/ipc/bindings.ts";
+
 import {
   commandsAsked,
   CommandFailure,
   emitFakeEvent,
 } from "./fake-backend.ts";
-import { DEFAULT_BACKEND, expect, test } from "./fixtures.ts";
+import {
+  DEFAULT_BACKEND,
+  EXPANDED_MIN_WIDTH,
+  expect,
+  MEDIUM_MIN_WIDTH,
+  test,
+  viewportOf,
+} from "./fixtures.ts";
 import {
   BOOK_ID,
   BOOK_TITLE,
@@ -43,6 +52,19 @@ async function openNotes(page: Page): Promise<void> {
   await page
     .getByRole("button", { name: "Bookmark notes", exact: true })
     .click();
+}
+
+function readingSettings(page: Page, platform: Platform | undefined) {
+  const { width, height } = viewportOf(page);
+  const isSheet = width < EXPANDED_MIN_WIDTH && platform !== "windows";
+  return {
+    panel: page.getByRole(isSheet ? "dialog" : "complementary", {
+      name: "Reading settings",
+      exact: true,
+    }),
+    isSheet,
+    closesOnRemoval: Math.min(width, height) < MEDIUM_MIN_WIDTH,
+  };
 }
 
 function noteAt(page: Page, number: number) {
@@ -356,18 +378,32 @@ test.describe("private bookmark notes", { tag: "@native" }, () => {
     saved.set(0, PRIVATE_NOTE);
     await openBook(page);
     await openNotes(page);
+    const { panel, isSheet, closesOnRemoval } = readingSettings(page, platform);
+    await expect(panel).toBeVisible();
+    await expect(noteAt(page, 1)).toHaveValue(PRIVATE_NOTE);
 
     await page
       .getByRole("button", { name: "Remove bookmark on page 1" })
       .click();
     await expect.poll(() => saved.has(0)).toBe(false);
+    if (closesOnRemoval) {
+      await expect(panel).toBeHidden();
+    } else {
+      await expect(panel).toBeVisible();
+      await expect(savedPage(page, 1)).toHaveCount(0);
+      if (isSheet) {
+        await page.keyboard.press("Escape");
+        await expect(panel).toBeHidden();
+      }
+    }
     await notice(page, "Bookmark on page 1 removed")
       .getByRole("button", { name: "Undo" })
       .click();
-    if (platform !== undefined) {
+    if (closesOnRemoval || isSheet) {
       await openNotes(page);
     }
 
+    await expect(noteAt(page, 1)).toHaveValue(PRIVATE_NOTE);
     await expect(savedPage(page, 1)).toContainText(PRIVATE_NOTE);
     expect(saved.get(0)).toBe(PRIVATE_NOTE);
   });
@@ -554,18 +590,36 @@ test.describe("private bookmark notes", { tag: "@native" }, () => {
     page,
     platform,
   }) => {
-    test.skip(platform !== undefined);
     saved.set(0, PRIVATE_NOTE);
-    heldRemoval = Promise.withResolvers<undefined>();
+    const removal = Promise.withResolvers<undefined>();
+    heldRemoval = removal;
     await openBook(page);
     await openNotes(page);
-    await expect(noteAt(page, 1)).toHaveValue(PRIVATE_NOTE);
-    await page
-      .getByRole("button", { name: "Remove bookmark on page 1" })
-      .click();
-    await expect(noteAt(page, 1)).toBeDisabled();
-    heldRemoval.resolve(undefined);
-    await expect(noteAt(page, 1)).toBeEditable();
+    const { panel, closesOnRemoval } = readingSettings(page, platform);
+    const note = noteAt(page, 1);
+    await expect(panel).toBeVisible();
+    await expect(note).toHaveValue(PRIVATE_NOTE);
+
+    try {
+      await page
+        .getByRole("button", { name: "Remove bookmark on page 1" })
+        .click();
+      if (closesOnRemoval) {
+        await expect(panel).toBeHidden();
+        await openNotes(page);
+      }
+      await expect(panel).toBeVisible();
+      await expect(note).toBeDisabled();
+      await expect(note).toHaveValue(PRIVATE_NOTE);
+      expect(saved.get(0)).toBe(PRIVATE_NOTE);
+    } finally {
+      removal.resolve(undefined);
+    }
+
+    await expect(note).toBeEditable();
+    await expect(note).toHaveValue("");
+    await expect(savedPage(page, 1)).toHaveCount(0);
+    expect(saved.has(0)).toBe(false);
   });
 
   test("waits for native unmasking before reading a note", async ({
