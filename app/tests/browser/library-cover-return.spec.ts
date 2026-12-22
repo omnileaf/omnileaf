@@ -3,7 +3,7 @@ import type { Locator, Page } from "@playwright/test";
 import { ANIMATIONS_PREFERENCE_KEY } from "../../src/lib/appearance/animations-preference.ts";
 import { DEFAULT_LIBRARY_VIEW } from "../../src/lib/ipc/bindings.ts";
 import { sampleSeriesId } from "../../src/lib/sample-library/sample-library.ts";
-import { expect, test } from "./fixtures.ts";
+import { EXPANDED_MIN_WIDTH, expect, test, viewportOf } from "./fixtures.ts";
 import { holdScriptedAnimations } from "./held-animations.ts";
 import { sampleSeries } from "./series-catalog.ts";
 import { sampleLibraryOn, serveSampleArt } from "./screens.ts";
@@ -306,7 +306,11 @@ test("replaces an in-flight cover on immediate Back and clears it on another nav
     .getByRole("navigation", { name: "Main" })
     .getByRole("link", { name: "Settings" })
     .click();
-  await expect(page).toHaveURL("/settings");
+  await expect(page).toHaveURL(
+    viewportOf(page).width >= EXPANDED_MIN_WIDTH
+      ? "/settings/general"
+      : "/settings",
+  );
   await expect(flight).toHaveCount(0);
 });
 
