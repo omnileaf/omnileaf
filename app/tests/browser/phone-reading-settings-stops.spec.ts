@@ -26,6 +26,7 @@ import { devToolsFinger } from "./touch-finger.ts";
 const LOW = 0.3;
 const MEDIUM = 0.54;
 const HIGH = 0.74;
+const GENERIC = 0.6;
 const BACK_PROGRESS = 0.7;
 const backSwipes = new BackSwipes();
 const backend = { ...DEFAULT_BACKEND, watchBackSwipes: backSwipes.watch };
@@ -226,7 +227,13 @@ test.describe("the phone Reading settings sheet", { tag: "@native" }, () => {
       await drag(handle, -60);
       await expectHeight(sheet, MEDIUM + 60 / viewport.height);
       await page.setViewportSize({ width: 700, height: 390 });
-      await expect(preview).toHaveCSS("transform", "none");
+      await expectHeight(sheet, GENERIC);
+      await expect
+        .poll(async () => {
+          const frame = await boxOf(preview);
+          return frame.y + frame.height - (await boxOf(sheet)).y;
+        })
+        .toBeCloseTo(0, 0);
       await page.mouse.up();
       await page.setViewportSize(viewport);
       await expectHeight(sheet, MEDIUM);

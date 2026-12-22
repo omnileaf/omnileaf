@@ -192,6 +192,7 @@
       backdrop={sheet.backdrop}
       onDismiss={onClose}
       readerStops={sheet.phone === undefined ? undefined : true}
+      reportsGenericHeight
       {onReaderHeight}
       onCloseAutoFocus={returnFocus}
       class={[sheet.height, sheet.surface]}

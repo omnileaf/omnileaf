@@ -24,7 +24,7 @@ const TODAYS_LOOK: ReadingSettingsSheetLook = {
   title: "flex-1 text-body font-semibold",
   body: "px-sheet-inline",
   list: "pbs-md",
-  height: "max-block-reader-sheet",
+  height: "max-block-reader-settings-drawer",
   surface: "",
 };
 

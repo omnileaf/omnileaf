@@ -394,10 +394,10 @@
     isSettingsOpen && chrome.hasCompactCommandBar,
   );
   const sheetHeight = $derived(
-    chrome.isOnPhone || previewsOverPane ? settingsHeight : 0,
+    chrome.usesSettingsDrawer || previewsOverPane ? settingsHeight : 0,
   );
   const previewingSettings = $derived(
-    chrome.isOnPhone && (isSettingsOpen || sheetHeight > 0),
+    chrome.usesSettingsDrawer && (isSettingsOpen || sheetHeight > 0),
   );
   const showsBars = $derived(controls.isShown && !previewingSettings);
   let areShortcutsOpen = $state(false);

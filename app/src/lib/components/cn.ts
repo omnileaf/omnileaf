@@ -764,6 +764,7 @@ export const TOKEN_THEME = {
     "reader-scrim-fade",
     "reader-compact-settings",
     "reader-settings",
+    "reader-settings-drawer",
     "reader-settings-room",
     "reader-settings-top",
     "reader-sheet",

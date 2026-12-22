@@ -743,6 +743,7 @@
   --spacing-reader-edge: 0.75rem;
   --spacing-reader-compact-settings: 50%;
   --spacing-reader-settings: 23rem;
+  --spacing-reader-settings-drawer: 60dvh;
   --spacing-reader-settings-top: 4.75rem;
   --spacing-reader-settings-room: 24.5rem;
   --spacing-reader-sheet: 85dvh;
