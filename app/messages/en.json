@@ -2912,6 +2912,7 @@
   "reader_page_turn_normal": "Normal · {duration} ms",
   "reader_page_turn_slow": "Slow · {duration} ms",
   "reader_page_turn_slide": "Slide",
+  "reader_page_turn_replay": "Replay page turn",
   "reader_page_turn_help": "Animated turns follow your finger. With reduced motion a drag still follows it, then settles at once.",
   "reader_page_turn_help_short": "Animated turns follow your finger.",
   "reader_screen_title": "Screen",

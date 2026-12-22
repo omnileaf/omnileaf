@@ -1,3 +1,5 @@
+import type { AnimationsSetting } from "#lib/appearance/animations.svelte.ts";
+import type { PhonePlatform } from "#lib/page/platform.ts";
 import { durationMs } from "#lib/library/settle-row.ts";
 
 import type { PageTurnStyle } from "./reader-settings.svelte.ts";
@@ -8,6 +10,18 @@ export const PAGE_TURN_DURATION = {
   normal: 350,
   slow: 500,
 } as const satisfies Record<Exclude<PageTurnStyle, "slide">, number>;
+
+export function canSlidePageTurn(
+  speed: PageTurnStyle,
+  animations: AnimationsSetting,
+  phone: PhonePlatform | undefined,
+): boolean {
+  return (
+    speed !== "instant" &&
+    !animations.isMotionReduced &&
+    (speed !== "slide" || phone === "android" || animations.isOn("reader"))
+  );
+}
 
 export interface SlidePath {
   readonly from: number;

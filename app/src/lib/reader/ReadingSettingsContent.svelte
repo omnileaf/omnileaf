@@ -278,7 +278,12 @@
       </h3>
       <div class={content.group}>
         <TapZoneSettings {settings} />
-        <PageTurnSpeedSelect {settings} {control} helper={content.helper} />
+        <PageTurnSpeedSelect
+          {settings}
+          {control}
+          helper={content.helper}
+          direction={reading.direction}
+        />
       </div>
     </section>
     <fieldset data-slot="setting-row" class={content.section}>
