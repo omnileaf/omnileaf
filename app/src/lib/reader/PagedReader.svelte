@@ -26,9 +26,8 @@
     isBackTakenByScreen,
     takeBackWithinScreen,
   } from "#lib/navigation/back-within-screen.ts";
-  import ReaderBackSwipe, {
-    type ReaderBackSwipeState,
-  } from "#lib/navigation/ReaderBackSwipe.svelte";
+  import ReaderBackSwipe from "#lib/navigation/ReaderBackSwipe.svelte";
+  import type { SwipedScreen } from "#lib/navigation/swiped-screen.svelte.ts";
   import { offerLibraryUndo } from "#lib/notices/offer-library-undo.ts";
   import { MAY_LAPSE, noticeFailureOf } from "#lib/notices/notice-failure.ts";
   import { getNotices } from "#lib/notices/notices.ts";
@@ -203,6 +202,7 @@
     wayBack,
     tapWindow,
     leaveReader,
+    swiped,
     isHandingOff,
     orientation,
   }: {
@@ -214,6 +214,7 @@
     wayBack: ReaderWayBack;
     tapWindow: DoubleTapWindow;
     leaveReader: () => Promise<void>;
+    swiped: SwipedScreen;
     isHandingOff: boolean;
     orientation?: ReaderOrientation | undefined;
   } = $props();
@@ -441,12 +442,6 @@
   let heading: HTMLHeadingElement | undefined = $state();
   let viewportScale = $state(RESTING_SCALE);
   const isPagePanning = $derived(isZoomedIn(viewportScale) || zoom > 1);
-  const backSwipe: ReaderBackSwipeState = $derived.by(() => {
-    if (platform !== "ios" || !chrome.isPhoneSized) {
-      return "off";
-    }
-    return isPagePanning ? "heldForPanning" : "ready";
-  });
   const nextPageDragEdge: SwipeEdge | null = $derived.by(() => {
     if (isStrip) {
       return null;
@@ -2127,12 +2122,7 @@
   {@render bookLoading(view, nextLoading)}
 {/snippet}
 
-<ReaderBackSwipe
-  swipeState={backSwipe}
-  takenEdge={nextPageDragEdge}
-  backPath={wayBack.path}
-  onBack={leaveReader}
->
+<ReaderBackSwipe {swiped} {isPagePanning} takenEdge={nextPageDragEdge}>
   <main
     {@attach zoomsOnWheel}
     bind:clientHeight={readerHeight}

@@ -1,7 +1,3 @@
-<script lang="ts" module>
-  export type ReaderBackSwipeState = "off" | "heldForPanning" | "ready";
-</script>
-
 <script lang="ts">
   import type { Snippet } from "svelte";
 
@@ -10,39 +6,27 @@
 
   import { backSwipeEdge, directionOf } from "./back-swipe";
   import ScreenBehindSwipe from "./ScreenBehindSwipe.svelte";
-  import { SwipedScreen } from "./swiped-screen.svelte";
+  import type { SwipedScreen } from "./swiped-screen.svelte";
 
   let {
-    swipeState,
-    takenEdge,
-    backPath,
-    onBack,
+    swiped,
+    isPagePanning = false,
+    takenEdge = null,
     children,
   }: {
-    swipeState: ReaderBackSwipeState;
-    takenEdge: SwipeEdge | null;
-    backPath: string;
-    onBack: () => Promise<void>;
+    swiped: SwipedScreen;
+    isPagePanning?: boolean;
+    takenEdge?: SwipeEdge | null;
     children: Snippet;
   } = $props();
 
   const language = getLanguageSetting();
-  const swiped = new SwipedScreen({
-    isOn: () => swipeState !== "off",
-    backPathFrom: () => backPath,
-    goBack: () => {
-      void onBack().finally(() => {
-        swiped.putBack();
-      });
-      return true;
-    },
-  });
   const shown = $derived(
-    `${swipeState} ${String(takenEdge)} ${language.resolved}`,
+    `${String(isPagePanning)} ${String(takenEdge)} ${language.resolved}`,
   );
 
   function edgeIn(screen: HTMLElement): SwipeEdge | null {
-    const edge = backSwipeEdge(swipeState === "ready", directionOf(screen));
+    const edge = backSwipeEdge(!isPagePanning, directionOf(screen));
     return edge === takenEdge ? null : edge;
   }
 
