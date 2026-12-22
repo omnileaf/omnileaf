@@ -1,5 +1,6 @@
 <script lang="ts">
   import { Plus } from "@lucide/svelte";
+  import { tick } from "svelte";
 
   import { Icon } from "#lib/components/ui/icon/index.ts";
   import { Button, type ButtonLook } from "#lib/components/ui/button/index.ts";
@@ -84,6 +85,43 @@
   const isKitButton = $derived(
     platform === "android" && "variant" in shown.button,
   );
+
+  async function pick(): Promise<void> {
+    const trigger = element;
+    if (
+      placement !== "drop-area" ||
+      trigger === null ||
+      trigger !== document.activeElement
+    ) {
+      await adding.add();
+      return;
+    }
+
+    const focusMoved = new AbortController();
+    document.addEventListener(
+      "focusin",
+      (event) => {
+        if (event.target !== trigger && event.target !== document.body) {
+          focusMoved.abort();
+        }
+      },
+      { capture: true, signal: focusMoved.signal },
+    );
+    try {
+      await adding.add(async () => {
+        await tick();
+        if (
+          !focusMoved.signal.aborted &&
+          trigger.isConnected &&
+          document.activeElement === document.body
+        ) {
+          trigger.focus({ preventScroll: true });
+        }
+      });
+    } finally {
+      focusMoved.abort();
+    }
+  }
 </script>
 
 <Tooltip
@@ -92,7 +130,7 @@
   type="button"
   disabled={adding.isPickDisabled}
   onclick={() => {
-    void adding.add();
+    void pick();
   }}
 >
   {#snippet child({ props })}

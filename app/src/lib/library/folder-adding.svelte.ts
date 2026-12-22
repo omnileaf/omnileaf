@@ -140,7 +140,7 @@ export class FolderAdding implements FolderScanFollower {
     this.#followed.heardAll(states);
   }
 
-  async add(): Promise<void> {
+  async add(onCancelled?: () => Promise<void>): Promise<void> {
     if (this.#isAsking || this.isPickDisabled) {
       return;
     }
@@ -152,10 +152,13 @@ export class FolderAdding implements FolderScanFollower {
     } finally {
       this.#isAsking = false;
     }
-    await this.addWith(this.addFolder);
+    await this.addWith(this.addFolder, onCancelled);
   }
 
-  async addWith(addFolder: AddFolder): Promise<void> {
+  async addWith(
+    addFolder: AddFolder,
+    onCancelled?: () => Promise<void>,
+  ): Promise<void> {
     this.#isPicking = true;
     const result = await addFolder();
     this.#isPicking = false;
@@ -163,7 +166,11 @@ export class FolderAdding implements FolderScanFollower {
       this.#fail(result.error.code);
       return;
     }
-    if (result.data !== null && "failure" in result.data) {
+    if (result.data === null) {
+      await onCancelled?.();
+      return;
+    }
+    if ("failure" in result.data) {
       const { scan, failure } = result.data;
       if (failure !== null) {
         this.#fail(failure);
