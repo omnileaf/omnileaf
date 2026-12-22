@@ -9,6 +9,7 @@
   import { WindowWidth } from "#lib/page/breakpoints.ts";
   import { currentPlatform, phoneOf } from "#lib/page/platform.ts";
 
+  import { leavesFocusOnceClosed } from "../menu-closing-focus.ts";
   import { menuLook } from "../menu-look.ts";
   import { takesTapsUnderReveal } from "../menu-reveal-taps.ts";
   import MenuShield from "../MenuShield.svelte";
@@ -90,6 +91,7 @@
     bind:ref
     {@attach closesOnBack}
     {@attach takesTapsUnderReveal}
+    {@attach leavesFocusOnceClosed}
     sideOffset={OPENER_GAP_PX}
     collisionPadding={screenEdgeGap}
     preventScroll={locksPageScroll}
