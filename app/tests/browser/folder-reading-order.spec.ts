@@ -401,3 +401,47 @@ test(
     await expect(skip).toHaveCount(0);
   },
 );
+
+for (const platform of ["linux", "android"] as const) {
+  test(`keeps a ${platform} folder offer when its add replies after the scan and navigation`, async ({
+    context,
+  }) => {
+    const scan = 29;
+    const command = Promise.withResolvers<undefined>();
+    const reply = Promise.withResolvers<undefined>();
+    const page = await openFakeApp(context, {
+      ...backend(false),
+      appInfo: () => fakeAppInfo(platform),
+      async addLibraryFolder() {
+        command.resolve(undefined);
+        await reply.promise;
+        return platform === "android" ? { scan } : { scan, failure: null };
+      },
+    });
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto("/settings/library");
+    await page.getByRole("button", { name: "Add a folder" }).click();
+    await command.promise;
+    await page.getByRole("link", { name: "Back to Settings" }).click();
+    await page
+      .getByRole("link", { name: /^Library/ })
+      .first()
+      .click();
+    const step = { kind: "finished", result: SCAN } as const;
+    await emitFakeEvent(page, "folder-scan-changed", {
+      scan,
+      revision: 1,
+      task:
+        platform === "android"
+          ? { kind: "importing", beingAdded: FOLDER, folder: FOLDER.id, step }
+          : { kind: "adding", startedBy: "page", beingAdded: FOLDER, step },
+    });
+
+    const offer = page.getByRole("button", {
+      name: `Choose reading order for ${FOLDER.name}`,
+    });
+    await expect(offer).toHaveCount(0);
+    reply.resolve(undefined);
+    await expect(offer).toHaveCount(1);
+  });
+}

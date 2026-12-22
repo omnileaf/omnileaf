@@ -23,12 +23,16 @@
   const removals = folderRemovals();
   const offers = $derived(
     adding.orderOffers.filter(
-      ({ scan, folder }) => !removals.hasImport(scan) && !removals.has(folder),
+      ({ scan, folder }) =>
+        (scan === undefined || !removals.hasImport(scan)) &&
+        !removals.has(folder),
     ),
   );
   let opened: FolderOrderOffer | undefined = $state();
   let opener: HTMLButtonElement | undefined;
-  const shown = $derived(offers.find(({ scan }) => scan === opened?.scan));
+  const shown = $derived(
+    offers.find(({ folder }) => folder === opened?.folder),
+  );
 
   function shownName(offer: FolderOrderOffer): string {
     return usesStandIns ? folderStandIn(offer.name) : offer.name;
@@ -42,7 +46,7 @@
   }
 </script>
 
-{#each offers as offer (offer.scan)}
+{#each offers as offer (offer.folder)}
   <div
     class="flex flex-col items-start gap-sm rounded-card border border-border bg-card p-md"
   >

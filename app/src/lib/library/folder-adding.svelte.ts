@@ -183,23 +183,12 @@ export class FolderAdding implements FolderScanFollower {
 
   async addWith(addFolder: AddFolder): Promise<void> {
     this.#isPicking = true;
-    const result = await addFolder();
-    this.#isPicking = false;
+    const result = await this.#orders.add(addFolder).finally(() => {
+      this.#isPicking = false;
+    });
     if (result.status === "error") {
       this.#fail(result.error.code);
       return;
-    }
-    if (
-      result.data !== null &&
-      (!("failure" in result.data) || result.data.failure === null)
-    ) {
-      const { scan } = result.data;
-      const legacy = this.#followed.outcome;
-      const finished =
-        this.#followed.latest === scan && legacy.kind === "scanned"
-          ? legacy.scan
-          : this.importResults.find((item) => item.scan === scan)?.result;
-      this.#orders.track(scan, finished);
     }
     if (result.data !== null && "failure" in result.data) {
       const { scan, failure } = result.data;
