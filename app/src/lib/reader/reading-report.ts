@@ -59,9 +59,11 @@ export class ReadingReport {
     if (this.#isClosed || this.#isLocked) {
       return;
     }
-    const isReturning = page === this.#returnedTo;
+    if (page === this.#returnedTo) {
+      return;
+    }
     this.#returnedTo = undefined;
-    if (isReturning || page === this.#lastPage) {
+    if (page === this.#lastPage) {
       return;
     }
     const wasRestored = this.#lastPage !== undefined;
@@ -74,7 +76,6 @@ export class ReadingReport {
   }
 
   lockAt(page: number): void {
-    this.#returnedTo = undefined;
     this.show(page);
     this.#isLocked = true;
   }

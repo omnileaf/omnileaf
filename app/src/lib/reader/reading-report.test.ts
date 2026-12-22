@@ -340,3 +340,30 @@ test("reports an unlocked final spread before telling the core the reader turned
     ["turnedPastEnd", bookId()],
   ]);
 });
+
+test("keeps a returned spread unreported through repeated lock toggles", async () => {
+  const { core, heard } = listeningCore();
+  const report = new ReadingReport(bookId(), core, ignoreFailure);
+  report.show(0);
+  report.lockAt(1);
+  report.unlockAt(2);
+  report.show(2);
+
+  report.lockAt(2);
+  report.unlockAt(2);
+  report.show(2);
+
+  expect(await report.settled).toBe(true);
+  expect(heard).toEqual([
+    ["restored", bookId(), 0],
+    ["shown", bookId(), 1],
+  ]);
+
+  report.show(0);
+  report.show(2);
+  expect(await report.settled).toBe(true);
+  expect(heard.slice(2)).toEqual([
+    ["shown", bookId(), 0],
+    ["shown", bookId(), 2],
+  ]);
+});
