@@ -431,6 +431,24 @@ async fn a_new_library_holds_nothing_to_back_up_until_something_is_added() {
 }
 
 #[tokio::test]
+async fn reports_the_current_destination_before_it_has_written_a_backup() {
+    let library = TestLibrary::empty("job-destination").await;
+    let private = BackupStatus::read(library.path(), FIRST_RUN_MS);
+
+    library.home_on_android().await;
+    let picked = BackupStatus::read(library.path(), FIRST_RUN_MS);
+    library.link_folder("Shelf").await;
+    run_at(&library, &NoHomeFolders, FIRST_RUN_MS);
+    let fallback = BackupStatus::read(library.path(), FIRST_RUN_MS);
+
+    assert_eq!(private.last_backup, None);
+    assert_eq!(private.destination, BackupPlace::InsideApp);
+    assert_eq!(picked.last_backup, None);
+    assert_eq!(picked.destination, BackupPlace::HomeBackups);
+    assert_eq!(fallback.destination, BackupPlace::InsideApp);
+}
+
+#[tokio::test]
 async fn backs_up_only_when_due_and_changed() {
     let library = TestLibrary::with_a_folder("job-due").await;
     let a_day_later = FIRST_RUN_MS + DAY_MS;

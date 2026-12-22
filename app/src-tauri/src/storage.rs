@@ -103,6 +103,29 @@ mod tests {
 
     use super::*;
 
+    #[tokio::test]
+    async fn remembers_restored_folders_even_if_the_sidecar_cannot_be_replaced() {
+        let data = omnileaf_testkit::ScratchFolder::new("restored-folders-sidecar-unwritable");
+        let folder = |name: &str| omnileaf_backup_job::FolderToLink {
+            name: name.to_owned(),
+            place: "Internal storage".to_owned(),
+        };
+        RestoredFolders::restored(data.path(), vec![folder("Earlier")]).unwrap();
+        std::fs::create_dir(data.path().join("restored-folders.json.partial")).unwrap();
+        let places = StoragePlaces::new(data.path().to_path_buf());
+
+        let result = places
+            .change_restored_folders(move |stored| stored.folders = vec![folder("Current")])
+            .await;
+
+        assert!(result.is_err());
+        assert_eq!(places.restored_folders().folders, [folder("Current")]);
+        assert_eq!(
+            RestoredFolders::read(data.path()).folders,
+            [folder("Earlier")]
+        );
+    }
+
     #[test]
     fn reads_the_space_of_the_volume_holding_a_folder() {
         let space = volume_space(&env::temp_dir()).unwrap();
