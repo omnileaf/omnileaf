@@ -9,6 +9,7 @@
   import { WindowWidth } from "#lib/page/breakpoints.ts";
   import { currentPlatform, phoneOf } from "#lib/page/platform.ts";
   import { m } from "#lib/paraglide/messages.js";
+  import { getTextDirection } from "#lib/paraglide/runtime.js";
 
   import { sizeOfPage, type SpreadPlace } from "#lib/reader/cropped-pages.ts";
 
@@ -350,6 +351,20 @@
           spread.some(
             (index) => sizeOf(index, spread, zoom).height > spaceHeight,
           ))),
+  );
+
+  const panRegion = $derived(
+    canPanWithKeys
+      ? {
+          role: "region" as const,
+          tabindex: 0,
+          "aria-label": m.reader_page_pan(),
+          "aria-describedby": panHintId,
+        }
+      : {},
+  );
+  const uiDirection = $derived(
+    fit === "original" ? getTextDirection() : undefined,
   );
 
   const pansWhenFocused: Attachment<HTMLDivElement> = (element) =>
@@ -700,6 +715,8 @@
 
   export function canPanAcross(): boolean {
     return (
+      isOnAPage &&
+      !isBlank &&
       spaceWidth > 0 &&
       spread.reduce(
         (width, index) => width + sizeOf(index, spread, zoom).width,
@@ -1017,14 +1034,14 @@
 </script>
 
 <div class={["absolute inset-none contain-paint", READER_GROUNDS[background]]}>
-  <!-- svelte-ignore a11y_no_noninteractive_tabindex (The scroll region needs focus for keyboard panning.) -->
   <div
     {@attach pansWhenFocused}
-    role={canPanWithKeys ? "region" : undefined}
-    tabindex={canPanWithKeys ? 0 : undefined}
-    aria-label={canPanWithKeys ? m.reader_page_pan() : undefined}
-    aria-describedby={canPanWithKeys ? panHintId : undefined}
-    dir={fit === "original" ? (isReversed ? "rtl" : "ltr") : undefined}
+    {...panRegion}
+    style:direction={fit === "original"
+      ? isReversed
+        ? "rtl"
+        : "ltr"
+      : undefined}
     bind:this={scroller}
     bind:clientWidth={spaceWidth}
     bind:clientHeight={spaceHeight}
@@ -1052,7 +1069,7 @@
             : "hidden"}
       <div
         aria-hidden={isNeighbour ? "true" : undefined}
-        dir={fit === "original" ? "ltr" : undefined}
+        style:direction={fit === "original" ? "ltr" : undefined}
         data-turns={isOnScreen ? cell.offset : undefined}
         class={[
           "flex",
@@ -1204,18 +1221,20 @@
       style:height="{spaceHeight}px"
     >
       {@render overlay()}
-      <PageProblem
-        failedPage={failedInSpread}
-        retryingPage={retryingInSpread}
-        slowPage={isSlowSaid ? loadingInSpread : undefined}
-        surface={problemPage !== undefined && isLeftOnGround(problemPage)
-          ? background
-          : pageCell.surface}
-        {bookTitle}
-        onTryAgain={tryAgain}
-        {onNextPage}
-        {onFocusLeft}
-      />
+      <div dir={uiDirection} class="contents">
+        <PageProblem
+          failedPage={failedInSpread}
+          retryingPage={retryingInSpread}
+          slowPage={isSlowSaid ? loadingInSpread : undefined}
+          surface={problemPage !== undefined && isLeftOnGround(problemPage)
+            ? background
+            : pageCell.surface}
+          {bookTitle}
+          onTryAgain={tryAgain}
+          {onNextPage}
+          {onFocusLeft}
+        />
+      </div>
     </div>
     {#if pageLight !== undefined}
       <div class="pointer-events-none fixed inset-none mix-blend-multiply">
@@ -1237,7 +1256,9 @@
         style:width="{spaceWidth}px"
         style:height="{spaceHeight}px"
       >
-        {@render edge.page({ isCurrent: !isNeighbour, isOnScreen })}
+        <div dir={uiDirection} class="contents">
+          {@render edge.page({ isCurrent: !isNeighbour, isOnScreen })}
+        </div>
       </div>
     {/each}
   </div>

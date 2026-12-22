@@ -13,6 +13,8 @@ import {
 import {
   BOOK_ID,
   BOOK_SERIES_ID,
+  BOOK_TITLE,
+  NEXT_BOOK,
   NOT_STARTED,
   pageIndexOf,
   readerBook,
@@ -43,7 +45,13 @@ test.use({
 async function openBook(
   page: Page,
   look: object,
-  preferences: Record<string, string> = {},
+  {
+    preferences = {},
+    failedPage,
+  }: {
+    preferences?: Record<string, string>;
+    failedPage?: number;
+  } = {},
 ): Promise<void> {
   await page.addInitScript(
     (stored) => {
@@ -57,6 +65,10 @@ async function openBook(
     const index = pageIndexOf(route.request().url());
     if (index === undefined) {
       await route.fallback();
+      return;
+    }
+    if (index + 1 === failedPage) {
+      await route.fulfill({ status: 500 });
       return;
     }
     const { width, height } = MIXED_SPREAD[index] ?? LARGE;
@@ -100,7 +112,9 @@ for (const [direction, next, sign] of [
       page,
       { fit: "original" },
       {
-        [`omnileaf.readingDirection.${BOOK_SERIES_ID}`]: direction,
+        preferences: {
+          [`omnileaf.readingDirection.${BOOK_SERIES_ID}`]: direction,
+        },
       },
     );
     await expect(image(page, 1)).toBeVisible();
@@ -141,7 +155,9 @@ for (const [direction, next, sign] of [
       page,
       { fit: "original", layout: "two" },
       {
-        [`omnileaf.readingDirection.${BOOK_SERIES_ID}`]: direction,
+        preferences: {
+          [`omnileaf.readingDirection.${BOOK_SERIES_ID}`]: direction,
+        },
       },
     );
     await expect(image(page, 1)).toBeVisible();
@@ -189,6 +205,75 @@ for (const [direction, next, sign] of [
     ).toEqual([0, 0]);
   });
 }
+
+test("swipes back and forward from Up next after a wide original-size page", async ({
+  page,
+}) => {
+  await openBook(page, { fit: "original", pageTurn: "instant" });
+  await expect(image(page, 1)).toBeVisible();
+  const lastPage = MIXED_SPREAD.length;
+  const upNext = page.getByRole("heading", { name: `${BOOK_TITLE} finished` });
+  const zones = page
+    .getByRole("button", { name: "Next page", exact: true })
+    .locator("..");
+
+  await page.keyboard.press("End");
+  await expect(image(page, lastPage)).toBeVisible();
+  await page.keyboard.press("ArrowRight");
+  await expect(upNext).toBeVisible();
+
+  const box = await boxOf(zones);
+  const pointer = {
+    pointerType: "touch",
+    isPrimary: true,
+    clientY: box.y + box.height / 2,
+  };
+  const center = box.x + box.width / 2;
+  await zones.dispatchEvent("pointerdown", { ...pointer, clientX: center });
+  await zones.dispatchEvent("pointerup", { ...pointer, clientX: center + 120 });
+  await expect(image(page, lastPage)).toBeVisible();
+
+  await page.keyboard.press("ArrowRight");
+  await expect(upNext).toBeVisible();
+  await zones.dispatchEvent("pointerdown", { ...pointer, clientX: center });
+  await zones.dispatchEvent("pointerup", { ...pointer, clientX: center - 120 });
+  await expect(page).toHaveURL(new RegExp(`/read/${NEXT_BOOK.id}$`));
+});
+
+test("keeps English failed-page actions and Up next left to right in an RTL Original book", async ({
+  page,
+}) => {
+  await openBook(
+    page,
+    { fit: "original" },
+    {
+      preferences: {
+        [`omnileaf.readingDirection.${BOOK_SERIES_ID}`]: "rightToLeft",
+      },
+      failedPage: 1,
+    },
+  );
+  const problem = page.getByRole("region", {
+    name: "This page couldn’t be shown.",
+  });
+  const retry = problem.getByRole("button", { name: "Try again" });
+  const next = problem.getByRole("button", { name: "Next page" });
+  await expect(problem).toBeVisible();
+
+  await expect(problem).toHaveCSS("direction", "ltr");
+  expect((await boxOf(retry)).x).toBeLessThan((await boxOf(next)).x);
+  await expect(next.locator("svg")).toHaveCSS("scale", "none");
+
+  await page.keyboard.press("End");
+  await expect(image(page, MIXED_SPREAD.length)).toBeVisible();
+  await page.keyboard.press("ArrowLeft");
+  const upNext = page.getByRole("heading", { name: `${BOOK_TITLE} finished` });
+
+  await expect(upNext).toHaveCSS("direction", "ltr");
+  expect(
+    await upNext.evaluate((element) => element.closest('[dir="rtl"]')),
+  ).toBeNull();
+});
 
 test("zooms relative to the original size and returns to it", async ({
   page,
@@ -256,7 +341,7 @@ test(
   { tag: "@native" },
   async ({ page }) => {
     await page.setViewportSize({ width: 320, height: 844 });
-    await openBook(page, {}, { "omnileaf.language": "en-XA" });
+    await openBook(page, {}, { preferences: { "omnileaf.language": "en-XA" } });
     await expect(surface(page)).toHaveAttribute("data-shown-page", "1");
     await page
       .getByRole("button", { name: pseudo.reader_settings, exact: true })
