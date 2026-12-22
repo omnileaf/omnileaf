@@ -1,7 +1,7 @@
 <script lang="ts">
   import { Clock, SlidersHorizontal, X } from "@lucide/svelte";
   import { Dialog } from "bits-ui";
-  import { onMount, tick } from "svelte";
+  import { onMount, tick, type Snippet } from "svelte";
   import { on } from "svelte/events";
   import { MediaQuery } from "svelte/reactivity";
 
@@ -47,9 +47,11 @@
     onClose,
     onReaderHeight,
     onReturnToPage,
+    bookmarks,
   }: {
     orientation?: ReaderOrientation | undefined;
     isOpen: boolean;
+    bookmarks?: Snippet | undefined;
     settings: ReaderSettings;
     reading: SeriesReadingDirection;
     seriesTitle: string;
@@ -61,6 +63,13 @@
     onReaderHeight?: ((height: number) => void) | undefined;
     onReturnToPage?: (() => void) | undefined;
   } = $props();
+
+  let showsBookmarks = $state(false);
+  $effect(() => {
+    if (!isOpen || bookmarks === undefined) {
+      showsBookmarks = false;
+    }
+  });
 
   const isWide = new MediaQuery(EXPANDED_QUERY);
   const titleId = $props.id();
@@ -200,6 +209,36 @@
   }}
 />
 
+{#snippet content()}
+  {#if bookmarks !== undefined}
+    <Button
+      type="button"
+      look="quiet"
+      class="mbe-lg min-block-native-target"
+      aria-pressed={showsBookmarks}
+      onclick={() => {
+        showsBookmarks = !showsBookmarks;
+      }}
+    >
+      {m.reader_bookmark_notes()}
+    </Button>
+    {#if showsBookmarks}
+      {@render bookmarks()}
+    {/if}
+  {/if}
+  {#if !showsBookmarks || bookmarks === undefined}
+    <ReadingSettingsContent
+      {orientation}
+      {settings}
+      {reading}
+      {seriesTitle}
+      {canUseMyPace}
+      {timer}
+      {progressLock}
+    />
+  {/if}
+{/snippet}
+
 {#if isAside}
   {#if isOpen}
     <aside
@@ -236,15 +275,7 @@
         </Button>
       </div>
       <div data-reader-settings={titleId} class="flex-1 overflow-y-auto p-lg">
-        <ReadingSettingsContent
-          {orientation}
-          {settings}
-          {reading}
-          {seriesTitle}
-          {canUseMyPace}
-          {timer}
-          {progressLock}
-        />
+        {@render content()}
       </div>
     </aside>
   {/if}
@@ -307,15 +338,7 @@
         data-reader-settings={titleId}
         class={["overflow-y-auto pbe-sheet-bottom", sheet.list, sheet.body]}
       >
-        <ReadingSettingsContent
-          {orientation}
-          {settings}
-          {reading}
-          {seriesTitle}
-          {canUseMyPace}
-          {timer}
-          {progressLock}
-        />
+        {@render content()}
       </div>
     </DrawerContent>
   </Dialog.Root>

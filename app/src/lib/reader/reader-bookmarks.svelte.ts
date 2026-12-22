@@ -16,6 +16,12 @@ import { m } from "#lib/paraglide/messages.js";
 import { getLocale } from "#lib/paraglide/runtime.js";
 import { bookStandIn } from "#lib/series/series-stand-ins.ts";
 
+import {
+  BookmarkNoteDrafts,
+  bookmarkNoteText,
+  type NoteDraft,
+} from "./bookmark-note-drafts.svelte.ts";
+
 type UndoId = Parameters<typeof commands.undoLibraryChange>[0];
 type BookmarkWrite = Awaited<
   ReturnType<typeof commands.removeBookmarksUndoable>
@@ -51,9 +57,19 @@ interface Retry {
   readonly release: () => void;
 }
 
+export interface BookmarkNotes {
+  readonly revision: () => number;
+  readonly draft: (page: number) => NoteDraft | undefined;
+  readonly edit: (page: number, text: string) => void;
+  readonly discard: (page: number) => void;
+  readonly read: (page: number) => ReturnType<typeof commands.bookmarkNote>;
+  readonly save: (page: number, text: string) => void;
+}
+
 interface OpenBookmarks {
   readonly pages: ReadonlySet<number>;
   readonly isPending: () => boolean;
+  readonly notes: BookmarkNotes;
   change: (change: Change, feedback: "quiet" | "undo") => void;
   close: () => void;
 }
@@ -108,6 +124,7 @@ class BookBookmarks {
   readonly #saved = new SvelteMap<number, Change>();
   readonly #retries = new SvelteSet<Retry>();
   #owners = 0;
+  revision = $state(0);
 
   constructor(
     pages: readonly number[],
@@ -136,11 +153,13 @@ class BookBookmarks {
 
   open(
     captureSettlement: NonNullable<Reader["captureSettlement"]>,
+    notes: BookmarkNotes,
   ): OpenBookmarks {
     const reader: Reader = { isOpen: true, captureSettlement };
     const release = this.#retain();
     return {
       pages: this.#pages,
+      notes,
       isPending: this.source.isPending,
       change: (change, feedback) => {
         if (reader.isOpen && !this.source.isPending()) {
@@ -240,6 +259,10 @@ class BookBookmarks {
     });
   }
 
+  hasPage(page: number): boolean {
+    return this.#pages.has(page);
+  }
+
   externalChange(change: Change): void {
     const release = this.#retain();
     try {
@@ -254,6 +277,7 @@ class BookBookmarks {
   }
 
   #record(change: Change): void {
+    this.revision += 1;
     for (const page of change.pages) {
       if (change.isOn) {
         this.#pages.add(page);
@@ -329,11 +353,15 @@ type BookmarkCommands = Pick<
   | "bookmarkPages"
   | "clearBookmarksUndoable"
   | "removeBookmarksUndoable"
+  | "bookmarkNote"
+  | "setBookmarkNote"
   | "undoLibraryChange"
 >;
 
 export class ReaderBookmarks {
   readonly #books = new SvelteMap<BookId, BookBookmarks>();
+  readonly #drafts = new BookmarkNoteDrafts();
+  #noteMaskEpoch = 0;
   readonly #pending = new SvelteMap<BookId, Promise<void>>();
 
   constructor(
@@ -355,6 +383,11 @@ export class ReaderBookmarks {
       return saved;
     });
 
+  clearNoteDrafts(): void {
+    this.#noteMaskEpoch += 1;
+    this.#drafts.clear();
+  }
+
   readonly clearBookmarksUndoable: BookmarkCommands["clearBookmarksUndoable"] =
     (books) =>
       this.#schedule(books, async () => {
@@ -362,6 +395,9 @@ export class ReaderBookmarks {
         if (result.status === "ok") {
           for (const { book, pages } of result.data.cleared) {
             this.#books.get(book)?.externalChange({ pages, isOn: false });
+            for (const page of pages) {
+              this.#drafts.delete(book, page);
+            }
           }
         }
         return result;
@@ -396,6 +432,60 @@ export class ReaderBookmarks {
           return restored;
         }),
     });
+  }
+
+  #notesFor(book: BookId, entry: BookBookmarks): BookmarkNotes {
+    return {
+      revision: () => entry.revision,
+      draft: (page) => this.#drafts.get(book, page),
+      edit: (page, text) => {
+        if (!this.isMasked()) {
+          this.#drafts.set(book, page, { text, status: "editing" });
+        }
+      },
+      discard: (page) => {
+        this.#drafts.delete(book, page);
+      },
+      read: async (page) => {
+        const epoch = this.#noteMaskEpoch;
+        if (this.isMasked()) {
+          return { status: "ok", data: null };
+        }
+        const result = await this.core.bookmarkNote(book, page);
+        return epoch === this.#noteMaskEpoch && !this.isMasked()
+          ? result
+          : { status: "ok", data: null };
+      },
+      save: (page, text) => {
+        if (this.isMasked() || this.#pending.has(book)) {
+          return;
+        }
+        const saving: NoteDraft = { text, status: "saving" };
+        this.#drafts.set(book, page, saving);
+        void this.#schedule([book], async () => {
+          const trimmed = bookmarkNoteText(text);
+          const saved = await this.core
+            .setBookmarkNote(book, page, trimmed)
+            .catch(() => undefined);
+          if (saved?.status === "ok") {
+            if (this.#drafts.get(book, page) === saving) {
+              this.#drafts.delete(book, page);
+            }
+            const current = this.#books.get(book);
+            if (
+              current !== undefined &&
+              (current.hasPage(page) || trimmed !== "")
+            ) {
+              current.externalChange({ pages: [page], isOn: true });
+            }
+            return;
+          }
+          if (this.#drafts.get(book, page) === saving) {
+            this.#drafts.set(book, page, { text, status: "failed" });
+          }
+        });
+      },
+    };
   }
 
   async #schedule<Result>(
@@ -445,6 +535,9 @@ export class ReaderBookmarks {
               ? this.core.removeBookmarksUndoable(id, [...pages])
               : this.core.bookmarkPages(id, [...pages], isOn),
           offerRemovalUndo: (change, undo) => {
+            for (const page of change.pages) {
+              this.#drafts.delete(id, page);
+            }
             this.offerBookmarkUndo(savedTitle(change), {
               cleared: [{ book: id, pages: [...change.pages] }],
               undo,
@@ -459,7 +552,7 @@ export class ReaderBookmarks {
       entry.onIdle = () => this.#books.delete(id);
       this.#books.set(id, entry);
     }
-    return entry.open(captureSettlement);
+    return entry.open(captureSettlement, this.#notesFor(id, entry));
   }
 }
 

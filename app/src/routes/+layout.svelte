@@ -233,9 +233,14 @@
       () => commands.screenReaderIsRunning(),
     ),
   );
-  setReaderBookmarks(
+  const readerBookmarks = setReaderBookmarks(
     new ReaderBookmarks(notices, commands, () => screenshotMode.isOn),
   );
+  screenshotMode.onMaskChanged(() => {
+    if (screenshotMode.isOn) {
+      readerBookmarks.clearNoteDrafts();
+    }
+  });
   const everyFolderRescan = setEveryFolderRescan(
     new CoalescedRescan(rescanEveryFolder, notices),
   );

@@ -1,0 +1,413 @@
+import type { Page } from "@playwright/test";
+
+import {
+  commandsAsked,
+  CommandFailure,
+  emitFakeEvent,
+} from "./fake-backend.ts";
+import { DEFAULT_BACKEND, expect, test } from "./fixtures.ts";
+import {
+  BOOK_ID,
+  BOOK_TITLE,
+  NEXT_BOOK,
+  NOT_STARTED,
+  readerBackend,
+  readerBook,
+  servePages,
+} from "./reader-book.ts";
+
+const PRIVATE_NOTE = "Remember this panel 🌱";
+const UNSAVED = "A private draft";
+
+async function openBook(page: Page): Promise<void> {
+  await servePages(page);
+  await page.goto(`/read/${BOOK_ID}`);
+  await expect(page.getByRole("heading", { name: BOOK_TITLE })).toBeAttached();
+}
+
+async function revealControls(page: Page): Promise<void> {
+  const show = page.getByRole("button", {
+    name: "Show the controls",
+    exact: true,
+  });
+  if (await show.isVisible()) {
+    await show.click();
+  }
+}
+
+async function openNotes(page: Page): Promise<void> {
+  await revealControls(page);
+  await page
+    .getByRole("button", { name: "Reading settings", exact: true })
+    .click();
+  await page
+    .getByRole("button", { name: "Bookmark notes", exact: true })
+    .click();
+}
+
+function noteAt(page: Page, number: number) {
+  return page.getByRole("textbox", { name: `Note for page ${String(number)}` });
+}
+
+function savedPage(page: Page, number: number) {
+  return page.getByRole("button", {
+    name: new RegExp(`^Page ${String(number)}(?: |$)`, "u"),
+  });
+}
+
+function notice(page: Page, title: string) {
+  return page
+    .getByRole("region", { name: /^Notifications/u })
+    .getByRole("listitem")
+    .filter({ hasText: title });
+}
+
+test.describe("private bookmark notes", { tag: "@native" }, () => {
+  const saved = new Map<number, string>();
+  const writes: { book: string; page: number; text: string }[] = [];
+  let delayedSave: PromiseWithResolvers<undefined> | undefined;
+  let delayedRead: PromiseWithResolvers<string> | undefined;
+  let removed: { page: number; text: string } | undefined;
+  let didCapture = false;
+  let capturePage: Page;
+  let captured: PromiseWithResolvers<undefined>;
+
+  test.use({
+    backend: {
+      ...readerBackend(DEFAULT_BACKEND),
+      openBook: (id) => ({
+        ...readerBook(NOT_STARTED),
+        ...(id === NEXT_BOOK.id
+          ? {
+              id,
+              title: NEXT_BOOK.title,
+              previous: { ...NEXT_BOOK, id: BOOK_ID, title: BOOK_TITLE },
+              next: null,
+            }
+          : {}),
+        bookmarkedPages: id === BOOK_ID ? [...saved.keys()] : [],
+      }),
+      bookmarkPages: (book, pages, on) => {
+        expect(book).toBe(BOOK_ID);
+        for (const page of pages) {
+          if (on) {
+            saved.set(page, saved.get(page) ?? "");
+          } else {
+            saved.delete(page);
+          }
+        }
+        return null;
+      },
+      bookmarkNote: (_book, page) =>
+        delayedRead?.promise ?? (saved.get(page) || null),
+      setBookmarkNote: async (book, page, text) => {
+        writes.push({ book, page, text });
+        await delayedSave?.promise;
+        saved.set(page, text);
+        return null;
+      },
+      removeBookmarksUndoable: (_book, pages) => {
+        const [page] = pages;
+        const text = page === undefined ? undefined : saved.get(page);
+        if (page === undefined || text === undefined) {
+          return null;
+        }
+        removed = { page, text };
+        saved.delete(page);
+        return 23;
+      },
+      undoLibraryChange: (id) => {
+        if (id !== 23 || removed === undefined || saved.has(removed.page)) {
+          return "unavailable";
+        }
+        saved.set(removed.page, removed.text);
+        removed = undefined;
+        return "restored";
+      },
+      setScreenshotMode: async () => {
+        await emitFakeEvent(capturePage, "library-changed");
+      },
+      captureProblemReportScreenshot: async () => {
+        didCapture = true;
+        await captured.promise;
+        return "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAACklEQVR4nGMAAQAABQABDQottAAAAABJRU5ErkJggg==";
+      },
+    },
+  });
+
+  test.beforeEach(({ page }) => {
+    capturePage = page;
+    captured = Promise.withResolvers<undefined>();
+    saved.clear();
+    writes.length = 0;
+    delayedSave = undefined;
+    delayedRead = undefined;
+    removed = undefined;
+    didCapture = false;
+  });
+
+  test("adds, edits, clears and jumps to a saved page", async ({ page }) => {
+    saved.set(2, PRIVATE_NOTE);
+    await openBook(page);
+    await openNotes(page);
+
+    const note = noteAt(page, 1);
+    await note.fill(PRIVATE_NOTE);
+    await page
+      .getByRole("button", { name: "Add bookmark", exact: true })
+      .click();
+    await expect(savedPage(page, 1)).toContainText(PRIVATE_NOTE);
+
+    await note.fill(UNSAVED);
+    await page
+      .getByRole("button", { name: "Cancel edit", exact: true })
+      .click();
+    await expect(note).toHaveValue(PRIVATE_NOTE);
+    await note.fill("");
+    await page
+      .getByRole("button", { name: "Update bookmark", exact: true })
+      .click();
+    await expect(savedPage(page, 1)).not.toContainText(PRIVATE_NOTE);
+    expect(saved.get(0)).toBe("");
+
+    await savedPage(page, 3).click();
+    await expect(note).toHaveCount(0);
+    await expect(
+      page.getByRole("img", { name: "Page 3", exact: true }),
+    ).toBeVisible();
+  });
+
+  test("uses Unicode scalars and survives keyboard use, large text, RTL and resize", async ({
+    page,
+    platform,
+  }) => {
+    await openBook(page);
+    await page.locator("html").evaluate((html) => {
+      html.setAttribute("dir", "rtl");
+      html.style.fontSize = "200%";
+    });
+    await openNotes(page);
+    const note = noteAt(page, 1);
+    const add = page.getByRole("button", { name: "Add bookmark", exact: true });
+    await note.fill("🌱".repeat(501));
+    await expect(add).toBeDisabled();
+    await expect(note).toHaveAttribute("aria-invalid", "true");
+
+    await note.fill("🌱".repeat(500));
+    await page.setViewportSize(
+      platform === undefined
+        ? { width: 1000, height: 800 }
+        : { width: 420, height: 840 },
+    );
+    await expect(note).toHaveValue("🌱".repeat(500));
+    await add.focus();
+    await page.keyboard.press("Enter");
+    await expect.poll(() => saved.get(0)).toBe("🌱".repeat(500));
+  });
+
+  test("retries the failed save for its original page after turning away", async ({
+    page,
+  }) => {
+    delayedSave = Promise.withResolvers<undefined>();
+    saved.set(1, "Another bookmark");
+    await openBook(page);
+    await openNotes(page);
+    const note = noteAt(page, 1);
+    await note.fill(PRIVATE_NOTE);
+    await page
+      .getByRole("button", { name: "Add bookmark", exact: true })
+      .click();
+    await expect.poll(() => writes.length).toBe(1);
+    await expect(note).toBeDisabled();
+
+    await savedPage(page, 2).click();
+    await openNotes(page);
+    await expect(noteAt(page, 2)).toHaveValue("Another bookmark");
+    delayedSave.reject(
+      new CommandFailure({ code: "internal", message: "could not save" }),
+    );
+    delayedSave = undefined;
+    await expect
+      .poll(async () => (await commandsAsked(page)).unanswered)
+      .toBe(0);
+    await page.keyboard.press("Escape");
+    await page.keyboard.press("ArrowLeft");
+    await openNotes(page);
+    await expect(note).toHaveValue(PRIVATE_NOTE);
+    await expect(
+      page.getByRole("alert").filter({ hasText: "Couldn’t save the note" }),
+    ).toBeVisible();
+
+    await page
+      .getByRole("button", { name: "Add bookmark", exact: true })
+      .click();
+    await expect(savedPage(page, 1)).toContainText(PRIVATE_NOTE);
+    expect(writes).toEqual([
+      { book: BOOK_ID, page: 0, text: PRIVATE_NOTE },
+      { book: BOOK_ID, page: 0, text: PRIVATE_NOTE },
+    ]);
+  });
+
+  test("finishes a pending save for its original book after switching books", async ({
+    page,
+  }) => {
+    delayedSave = Promise.withResolvers<undefined>();
+    await openBook(page);
+    await openNotes(page);
+    await noteAt(page, 1).fill(PRIVATE_NOTE);
+    await page
+      .getByRole("button", { name: "Add bookmark", exact: true })
+      .click();
+    await expect.poll(() => writes.length).toBe(1);
+
+    await page.keyboard.press("Escape");
+    await revealControls(page);
+    await page.getByRole("link", { name: /Next chapter/u }).click();
+    await expect(
+      page.getByRole("heading", { name: NEXT_BOOK.title }),
+    ).toBeAttached();
+    await openNotes(page);
+    await expect(noteAt(page, 1)).toHaveValue("");
+    delayedSave.resolve(undefined);
+    await expect.poll(() => saved.get(0)).toBe(PRIVATE_NOTE);
+    await expect(noteAt(page, 1)).toHaveValue("");
+    await expect(savedPage(page, 1)).toHaveCount(0);
+
+    await page.keyboard.press("Escape");
+    await revealControls(page);
+    await page.getByRole("link", { name: /Previous chapter/u }).click();
+    await expect(
+      page.getByRole("heading", { name: BOOK_TITLE }),
+    ).toBeAttached();
+    await openNotes(page);
+    await expect(noteAt(page, 1)).toHaveValue(PRIVATE_NOTE);
+    expect(writes).toEqual([{ book: BOOK_ID, page: 0, text: PRIVATE_NOTE }]);
+  });
+
+  test("restores the note from the native removal receipt", async ({
+    page,
+    platform,
+  }) => {
+    saved.set(0, PRIVATE_NOTE);
+    await openBook(page);
+    await openNotes(page);
+
+    await page
+      .getByRole("button", { name: "Remove bookmark on page 1" })
+      .click();
+    await expect.poll(() => saved.has(0)).toBe(false);
+    await notice(page, "Bookmark on page 1 removed")
+      .getByRole("button", { name: "Undo" })
+      .click();
+    if (platform !== undefined) {
+      await openNotes(page);
+    }
+
+    await expect(savedPage(page, 1)).toContainText(PRIVATE_NOTE);
+    expect(saved.get(0)).toBe(PRIVATE_NOTE);
+  });
+
+  test("drops drafts on masking and ignores a read that answers after masking", async ({
+    page,
+    platform,
+  }) => {
+    delayedRead = Promise.withResolvers<string>();
+    saved.set(2, PRIVATE_NOTE);
+    await openBook(page);
+    await openNotes(page);
+    const note = noteAt(page, 1);
+    await note.fill(UNSAVED);
+    await page.keyboard.press(
+      platform === "ios" ? "Meta+Shift+H" : "Control+Shift+H",
+    );
+
+    await expect(note).toHaveCount(0);
+    await expect(
+      page.getByRole("button", { name: "Bookmark notes" }),
+    ).toHaveCount(0);
+    delayedRead.resolve(PRIVATE_NOTE);
+    delayedRead = undefined;
+    await expect
+      .poll(async () => (await commandsAsked(page)).unanswered)
+      .toBe(0);
+    await expect(page.locator("body")).not.toContainText(PRIVATE_NOTE);
+
+    await page.keyboard.press(
+      platform === "ios" ? "Meta+Shift+H" : "Control+Shift+H",
+    );
+    await page
+      .getByRole("button", { name: "Bookmark notes", exact: true })
+      .click();
+    await expect(note).toHaveValue("");
+    await expect(savedPage(page, 3)).toContainText(PRIVATE_NOTE);
+  });
+
+  test("preserves an edited note when an older addition Undo runs after a book switch", async ({
+    page,
+    platform,
+  }) => {
+    test.skip(platform !== undefined, "desktop bookmark additions offer Undo");
+    await openBook(page);
+    await page.getByRole("button", { name: "Bookmark this page" }).click();
+    const undo = notice(page, "Page 1 bookmarked").getByRole("button", {
+      name: "Undo",
+    });
+    await expect(undo).toBeVisible();
+
+    await openNotes(page);
+    await noteAt(page, 1).fill(PRIVATE_NOTE);
+    await page
+      .getByRole("button", { name: "Update bookmark", exact: true })
+      .click();
+    await expect(savedPage(page, 1)).toContainText(PRIVATE_NOTE);
+    await page.keyboard.press("Escape");
+    await page.getByRole("link", { name: /Next chapter/u }).click();
+    await expect(
+      page.getByRole("heading", { name: NEXT_BOOK.title }),
+    ).toBeAttached();
+
+    await undo.click();
+    await expect(
+      notice(page, "This change can no longer be undone."),
+    ).toBeVisible();
+    expect(saved.get(0)).toBe(PRIVATE_NOTE);
+  });
+
+  test("keeps note text out of the DOM sent to report capture", async ({
+    page,
+    platform,
+  }) => {
+    test.skip(platform !== "android", "Android offers report screenshots");
+    saved.set(0, PRIVATE_NOTE);
+    await servePages(page);
+    await page.goto("/settings/about/report");
+    await page.getByRole("button", { name: "Add a screenshot" }).click();
+    await page.evaluate((href) => {
+      const link = document.createElement("a");
+      link.href = href;
+      document.body.append(link);
+      link.click();
+      link.remove();
+    }, `/read/${BOOK_ID}`);
+    await expect(
+      page.getByRole("heading", { name: BOOK_TITLE }),
+    ).toBeAttached();
+    await openNotes(page);
+    await expect(savedPage(page, 1)).toContainText(PRIVATE_NOTE);
+    await noteAt(page, 1).fill(UNSAVED);
+    await page.keyboard.press("Escape");
+    await expect(page.locator('main [role="dialog"]')).toBeHidden();
+
+    await page
+      .locator("section[aria-label='Screenshot for the report'] button", {
+        hasText: "Capture",
+      })
+      .dispatchEvent("click");
+    await expect.poll(() => didCapture).toBe(true);
+    await expect(page.locator("body")).not.toContainText(PRIVATE_NOTE);
+    await expect(
+      page.getByRole("textbox", { name: "Note for page 1" }),
+    ).toHaveCount(0);
+    captured.resolve(undefined);
+  });
+});
