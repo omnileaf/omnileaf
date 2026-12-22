@@ -126,7 +126,10 @@
           title: bookTitle,
           page: pageStage === "short" ? shortPage : fullPage,
         })
-      : m.reader_jump_from_book({ title: bookTitle }),
+      : m.reader_jump_from_series_title({
+          series: seriesTitle,
+          title: bookTitle,
+        }),
   );
 </script>
 

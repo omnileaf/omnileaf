@@ -2231,6 +2231,7 @@
         {book}
         seriesTitle={named.seriesTitle}
         currentPage={turner.shown + 1}
+        showsPageCount={look.showsPageCount}
         onClose={() => {
           openJump(false);
         }}

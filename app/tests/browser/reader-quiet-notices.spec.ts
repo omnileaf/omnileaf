@@ -107,6 +107,37 @@ test.describe("the reader on a phone", { tag: "@native" }, () => {
       await expectNotice(notice(page, "Back on page 14"), platform);
     });
 
+    test("resumes on the saved page and offers Start over with page counts off", async ({
+      page,
+      platform,
+    }) => {
+      await page.setViewportSize(TABLET);
+      await page.addInitScript(() => {
+        localStorage.setItem(
+          "omnileaf.readerSettings.all",
+          JSON.stringify({ showsPageCount: false, layout: "one" }),
+        );
+      });
+      await openBook(page);
+
+      const slider = page.getByRole("slider", { name: "Page" });
+      await expect(
+        page.getByRole("img", { name: "Page 14", exact: true }),
+      ).toBeVisible();
+      await expect(slider).toHaveAttribute("aria-valuetext", "Page 14 of 30");
+      await expect(notice(page, "Back on page 14")).toHaveCount(0);
+      const resumed = notice(page, `Resuming ${BOOK_TITLE}`);
+      if (platform === "android") {
+        await expect(resumed).toHaveCount(0);
+      } else {
+        await expect(resumed).toBeVisible();
+        await resumed.getByRole("button", { name: "Start over" }).click();
+        await expect(
+          page.getByRole("img", { name: "Page 1", exact: true }),
+        ).toBeVisible();
+      }
+    });
+
     test("still says where it opened on a tablet, except on Android", async ({
       page,
       platform,

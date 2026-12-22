@@ -3021,6 +3021,7 @@
   "reader_jump_to_book": "⟦Ĵûɱþ ţö á ƀööķ······⟧",
   "reader_jump_from_book": "⟦{title}, Ĵûɱþ ţö á ƀööķ··········⟧",
   "reader_jump_from_series_book": "⟦{series} {title} {page}, Ĵûɱþ ţö á ƀööķ················⟧",
+  "reader_jump_from_series_title": "⟦{series} {title}, Ĵûɱþ ţö á ƀööķ·············⟧",
   "reader_page_after_book": "⟦· {page}····⟧",
   "reader_jump_close": "⟦Çļöšé Ĵûɱþ ţö á ƀööķ········⟧",
   "reader_jump_loading": "⟦Ļöáðíñĝ ţĥé šéŕíéš’ ƀööķš··········⟧",

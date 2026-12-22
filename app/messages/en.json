@@ -3022,6 +3022,7 @@
   "reader_jump_to_book": "Jump to a book",
   "reader_jump_from_book": "{title}, Jump to a book",
   "reader_jump_from_series_book": "{series} {title} {page}, Jump to a book",
+  "reader_jump_from_series_title": "{series} {title}, Jump to a book",
   "reader_page_after_book": "· {page}",
   "reader_jump_close": "Close Jump to a book",
   "reader_jump_loading": "Loading the series’ books",
