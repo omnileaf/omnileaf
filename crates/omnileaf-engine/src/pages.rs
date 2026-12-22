@@ -16,7 +16,7 @@ use omnileaf_imaging::{
 use tokio::sync::oneshot;
 
 use crate::{
-    BookDamage, BookId, BookPage, FolderId, Library, LibraryError, OpenedBook, PageCrop, PagePanels,
+    BookDamage, BookId, BookPage, Library, LibraryError, OpenedBook, PageCrop, PagePanels,
     PagePanelsError, PagePanelsRequest, PagePath, PageThumbnailPath, ProbedFormat,
     ReadingDirection, SeriesId,
     decode_permits::DecodePermits,
@@ -1369,7 +1369,7 @@ fn opened_book(
         generation: None,
         title: found.title,
         series: SeriesId(found.series),
-        new_series_folder: found.new_series_folder.map(FolderId),
+        new_series_folder: found.new_series_folder.map(crate::FolderId),
         series_number: found.series_number,
         series_title: found.series_title,
         pages,
