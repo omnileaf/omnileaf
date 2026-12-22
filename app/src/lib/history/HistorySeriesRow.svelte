@@ -56,7 +56,7 @@
   }
 
   let panel: HTMLDivElement | undefined = $state();
-  let disclosure: HTMLButtonElement | undefined = $state();
+  let disclosure = $state<HTMLButtonElement | null>(null);
 
   async function focusSurvivingBook(): Promise<void> {
     await tick();
@@ -70,13 +70,13 @@
     const active = document.activeElement;
     if (
       grouped &&
-      disclosure === undefined &&
+      disclosure === null &&
       (panel?.contains(active) ||
         panel?.querySelector("button[aria-expanded='true']"))
     ) {
       expanded = true;
       hasOpened = true;
-    } else if (!grouped && disclosure !== undefined && active === disclosure) {
+    } else if (!grouped && disclosure !== null && active === disclosure) {
       void focusSurvivingBook();
     }
   });

@@ -41,6 +41,7 @@
       sheet?.contains(document.activeElement)
     ) {
       trigger?.focus({ preventScroll: true });
+      trigger?.scrollIntoView({ block: "nearest", inline: "nearest" });
     }
   }
 

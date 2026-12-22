@@ -675,7 +675,13 @@ test.describe("with a series split across pages", () => {
     seriesNumber: 1,
     seriesTitle: seriesTitle(1),
   };
-  const paged = booksBackend([...firstPage, nextBook]);
+  const finalSeries = {
+    ...readToday(52, 121),
+    series: seriesId(50),
+    seriesNumber: 50,
+    seriesTitle: seriesTitle(50),
+  };
+  const paged = booksBackend([...firstPage, nextBook, finalSeries]);
   let paging:
     | {
         requested: PromiseWithResolvers<undefined>;
@@ -700,42 +706,54 @@ test.describe("with a series split across pages", () => {
     paging = undefined;
   });
 
-  test("keeps an entry's open actions and returns focus after paging groups it", async ({
-    page,
-  }) => {
-    paging = {
-      requested: Promise.withResolvers<undefined>(),
-      ready: Promise.withResolvers<undefined>(),
-    };
-    const { requested, ready } = paging;
-    await openHistory(page);
-    await expect(rows(page)).toHaveCount(ENTRIES_PER_PAGE);
-    await rows(page).last().scrollIntoViewIfNeeded();
-    await requested.promise;
-    const more = page.getByRole("button", {
-      name: "More for Sample Series 01, Volume 1",
+  for (const book of [1, 50]) {
+    test(`keeps open actions and visible focus after paging groups book ${String(book)}`, async ({
+      page,
+    }) => {
+      paging = {
+        requested: Promise.withResolvers<undefined>(),
+        ready: Promise.withResolvers<undefined>(),
+      };
+      const { requested, ready } = paging;
+      await openHistory(page);
+      await expect(rows(page)).toHaveCount(ENTRIES_PER_PAGE);
+      if (book === 1) {
+        await search(page, seriesTitle(book));
+        await expect(page.locator("[data-history-series]")).toHaveAttribute(
+          "aria-expanded",
+          "false",
+        );
+        await search(page, "");
+        await expect(rows(page)).toHaveCount(ENTRIES_PER_PAGE);
+      }
+      await rows(page).last().scrollIntoViewIfNeeded();
+      await requested.promise;
+      const more = page.getByRole("button", {
+        name: `More for ${seriesTitle(book)}, ${bookTitle(book)}`,
+      });
+      await more.click();
+      const actions = isDesktop(page)
+        ? page.getByRole("menu")
+        : page.getByRole("dialog");
+      await expect(actions).toBeVisible();
+
+      ready.resolve(undefined);
+
+      await expect(
+        page
+          .locator("[data-history-series]")
+          .filter({ hasText: seriesTitle(book) }),
+      ).toBeAttached();
+      await expect(actions).toBeVisible();
+      await expect(
+        menuAction(actions, page, "Remove from History"),
+      ).toBeVisible();
+      await page.keyboard.press("Escape");
+      await expect(actions).toBeHidden();
+      await expect(more).toBeFocused();
+      await expect(more).toBeInViewport();
     });
-    await more.click();
-    const actions = isDesktop(page)
-      ? page.getByRole("menu")
-      : page.getByRole("dialog");
-    await expect(actions).toBeVisible();
-
-    ready.resolve(undefined);
-
-    await expect(
-      page.locator("[data-history-series]").filter({ hasText: seriesTitle(1) }),
-    ).toBeAttached();
-    await expect(actions).toBeVisible();
-    await expect(
-      menuAction(actions, page, "Remove from History"),
-    ).toBeVisible();
-    await page.keyboard.press("Escape");
-    await expect(actions).toBeHidden();
-    await expect(more).toBeFocused();
-    await expect(more).toBeInViewport();
-  });
-
+  }
   test("merges a later page into the same series and keeps the focused book", async ({
     page,
   }) => {
@@ -849,14 +867,45 @@ for (const count of [2, 3]) {
     const interleaved = Array.from({ length: 23 }, (_, index) =>
       readToday(index + 2, index + 1),
     );
+    const backend = booksBackend([
+      readToday(1, 0),
+      ...interleaved,
+      LATE_BOOK,
+      ...(count === 3 ? [LAST_BOOK] : []),
+    ]);
+    let hold: Promise<void> | undefined;
     test.use({
-      backend: booksBackend([
-        readToday(1, 0),
-        ...interleaved,
-        LATE_BOOK,
-        ...(count === 3 ? [LAST_BOOK] : []),
-      ]),
+      backend: {
+        ...backend,
+        removeFromHistory: async (book) => {
+          await hold;
+          return backend.removeFromHistory(book);
+        },
+      },
     });
+    if (count === 3) {
+      test("preserves a deliberate move to another book while removal reorders History", async ({
+        page,
+      }) => {
+        const pending = Promise.withResolvers<undefined>();
+        hold = pending.promise;
+        await openHistory(page);
+        await page
+          .getByRole("button", { name: /^Sample Series 01 3 books/ })
+          .click();
+        const first = page.getByRole("link", {
+          name: /Sample Series 01, Volume 1 ·/,
+        });
+        await first.focus();
+        await page.keyboard.press("Delete");
+        const chosen = page.getByRole("link", { name: /Volume 31 ·/ });
+        await chosen.focus();
+        pending.resolve(undefined);
+        await expect(first).toHaveCount(0);
+        await expect(chosen).toBeFocused();
+        await expect(chosen).toBeInViewport();
+      });
+    }
 
     test("keeps visible focus on the surviving book after Delete reorders the group", async ({
       page,

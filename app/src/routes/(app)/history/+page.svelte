@@ -203,6 +203,18 @@
 
   const HISTORY_FOCUS_TARGETS = "[data-history-series], [data-history-book]";
 
+  // Moving a keyed group can blur its focused book during the DOM update.
+  let focusBeforeRefresh: HTMLElement | undefined;
+  $effect.pre(() => {
+    const active = document.activeElement;
+    focusBeforeRefresh =
+      listed !== undefined &&
+      active instanceof HTMLElement &&
+      active.matches(HISTORY_FOCUS_TARGETS)
+        ? active
+        : undefined;
+  });
+
   function visibleBooks(): HTMLAnchorElement[] {
     return [
       ...document.querySelectorAll<HTMLAnchorElement>("[data-history-book]"),
@@ -230,10 +242,13 @@
     readonly origin: Element | null;
   }): Promise<void> {
     await tick();
-    const book = previous.dataset.historyBook;
+    const chosen = focusBeforeRefresh;
+    const preferred =
+      chosen?.isConnected && !chosen.closest("[inert]") ? chosen : previous;
+    const book = preferred.dataset.historyBook;
     const target =
       book === undefined
-        ? document.getElementById(previous.id)
+        ? document.getElementById(preferred.id)
         : visibleBooks().find((link) => link.dataset.historyBook === book);
     const active = document.activeElement;
     if (
