@@ -291,6 +291,30 @@ test.describe("page filters", { tag: "@native" }, () => {
     });
   }
 
+  test("Escape discards a preview and closes settings while a button's tooltip shows", async ({
+    page,
+    isMobile,
+  }) => {
+    test.skip(isMobile, "pointer screens only");
+    await page.addInitScript(() => {
+      localStorage.setItem("omnileaf.readerGuide.leftToRight", "seen");
+    });
+    await servePages(page);
+    await page.goto(`/read/${BOOK_ID}`);
+    const artwork = page.locator('img[alt="Page 1"][data-decoded]');
+    await expect(artwork).toBeVisible();
+    await openSettings(page);
+    await choose(page, "Paper");
+    await page.getByRole("button", { name: "Bookmark this page" }).hover();
+    await expect(page.locator("[data-tooltip-content]")).toBeVisible();
+
+    await page.keyboard.press("Escape");
+
+    await expect(setting(page)).toBeHidden();
+    await expect(artwork).toHaveCSS("filter", "none");
+    await expect(page).toHaveURL(new RegExp(`/read/${BOOK_ID}$`));
+  });
+
   test("leaves private stand-in pages unfiltered", async ({ page }) => {
     await page.addInitScript((key) => {
       localStorage.setItem(key, JSON.stringify({ pageFilter: "highContrast" }));

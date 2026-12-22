@@ -86,6 +86,23 @@ test("keeps the action's own name and describes it with the label", async () => 
   await expect.element(action).toHaveAccessibleDescription("Rescan");
 });
 
+test("Escape puts the label away and still reaches the page's own shortcuts", async () => {
+  const wasTaken = vi.fn<(isTaken: boolean) => void>();
+  const listen = (event: KeyboardEvent) => {
+    wasTaken(event.defaultPrevented);
+  };
+  const { action } = await showAction();
+  await userEvent.hover(action);
+  await expect.element(shownLabel()).toBeVisible();
+  window.addEventListener("keydown", listen);
+
+  await userEvent.keyboard("{Escape}");
+  window.removeEventListener("keydown", listen);
+
+  expect(wasTaken.mock.calls).toEqual([[false]]);
+  await expect.element(shownLabel()).not.toBeInTheDocument();
+});
+
 test("leaves focus on the action while the label shows", async () => {
   const { action } = await showAction();
 

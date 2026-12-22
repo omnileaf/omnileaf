@@ -1,4 +1,4 @@
-/** Whether the reader's controls are up: once the book's first page is drawn they go a while after they are, unless the pointer rests on them or a control has keyboard focus. */
+/** Whether the reader's controls are up: once the book's first page is drawn they go a while after they are, unless the pointer is moving or rests on them, or a control has keyboard focus. */
 export class ReaderControls {
   #isShown = $state(true);
   #drawing: number | undefined;
@@ -54,6 +54,13 @@ export class ReaderControls {
   pointerLeft(): void {
     this.#isPointerOver = false;
     this.#hideLater();
+  }
+
+  /** Starts a delay under way again, so the controls never go from under a pointer on its way to them. */
+  pointerMoved(): void {
+    if (this.#drawing !== undefined || this.#hiding !== undefined) {
+      this.#hideLater();
+    }
   }
 
   focused(): void {

@@ -12,6 +12,7 @@ const PHONE_HEIGHT = 844;
 const medium = PHONE_HEIGHT * 0.54;
 const high = PHONE_HEIGHT * 0.74;
 const low = PHONE_HEIGHT * 0.3;
+const ANDROID_TOUCH_TARGET = 48;
 
 beforeEach(async () => {
   await page.viewport(390, PHONE_HEIGHT);
@@ -168,24 +169,23 @@ test("leaves the grip ready for a new drag after resizing out of phone mode mid-
   await expect.poll(height).toBeCloseTo(high, 0);
 });
 
-test("the low stop leaves room for the header and content in a short window", async () => {
+test("the lower two stops leave room for the header and content in a short window", async () => {
   const viewport = 220;
   await page.viewport(390, viewport);
   const onReaderHeight = vi.fn<(height: number) => void>();
   await render(DrawerHarness, { readerStops: true, onReaderHeight });
-  const height = () => onReaderHeight.mock.lastCall?.[0] ?? 0;
-  await expect.poll(height).toBeCloseTo(viewport * 0.54, 0);
+  const height = () => onReaderHeight.mock.lastCall?.[0];
+  const header = page.getByText("Mark read").element();
+  const sheet = page.getByRole("dialog").element();
+  const headerHeight = () =>
+    header.getBoundingClientRect().bottom - sheet.getBoundingClientRect().top;
+  const floor = headerHeight() + ANDROID_TOUCH_TARGET;
+  expect(floor).toBeGreaterThan(viewport * 0.54);
+
+  await expect.poll(height).toBeCloseTo(floor, 0);
   await page.getByRole("button", { name: "Expand", exact: true }).click();
   await expect.poll(height).toBeCloseTo(viewport * 0.74, 0);
   await page.getByRole("button", { name: "Collapse", exact: true }).click();
-  const header = page.getByText("Mark read").element();
-  const sheet = page.getByRole("dialog").element();
-  await expect
-    .poll(
-      () =>
-        sheet.getBoundingClientRect().bottom -
-        header.getBoundingClientRect().bottom,
-    )
-    .toBeCloseTo(48, 0);
-  expect(height()).toBeGreaterThan(viewport * 0.3);
+  await expect.poll(height).toBeCloseTo(floor, 0);
+  expect(headerHeight()).toBeCloseTo(floor - ANDROID_TOUCH_TARGET, 0);
 });

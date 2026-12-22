@@ -617,6 +617,35 @@ test("keeps the controls up while the pointer rests on them", async ({
   await expectControlsHidden(page);
 });
 
+test("keeps the controls up for a pointer on its way to one of them", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(isMobile, "pointer screens only");
+  await page.setViewportSize({
+    width: MEDIUM_MIN_WIDTH,
+    height: viewportOf(page).height,
+  });
+  await openBookBeforeControlsHide(page);
+  const twoPages = page.getByRole("button", { name: "Two pages", exact: true });
+  const button = await boxOf(twoPages);
+  const target = {
+    x: button.x + button.width / 2,
+    y: button.y + button.height / 2,
+  };
+  await page.mouse.move(target.x, target.y / 2);
+  await page.clock.runFor(CONTROLS_HIDE_AFTER_MS - 1000);
+
+  await page.mouse.move(target.x, target.y * 0.75);
+  await page.clock.runFor(1000);
+  await page.mouse.move(target.x, target.y);
+  await page.mouse.down();
+  await page.mouse.up();
+
+  await expect(twoPages).toHaveAttribute("aria-pressed", "true");
+  await expectControlsShown(page);
+});
+
 test("shows hidden controls when the pointer reaches the top or bottom edge", async ({
   page,
   isMobile,

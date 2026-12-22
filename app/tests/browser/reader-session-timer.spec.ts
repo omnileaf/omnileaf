@@ -6,12 +6,7 @@ import {
   expect,
   test,
 } from "./fixtures.ts";
-import {
-  BOOK_ID,
-  pauseTheClock,
-  readerBackend,
-  servePages,
-} from "./reader-book.ts";
+import { BOOK_ID, readerBackend, servePages } from "./reader-book.ts";
 
 const SECOND = 1000;
 const FIVE_MINUTES = 300 * SECOND;
@@ -25,11 +20,17 @@ test.beforeEach(async ({ page }) => {
     localStorage.setItem("omnileaf.readerGuide.leftToRight", "seen");
   });
   await servePages(page);
+  await page.clock.install();
   await page.goto(`/read/${BOOK_ID}`);
   await expect(
     page.getByRole("img", { name: "Page 1", exact: true }),
   ).toBeVisible();
 });
+
+/** Holds a clock installed before the book opened, as a timer set on the real clock would still run out and hide the controls. */
+async function holdTheClock(page: Page): Promise<void> {
+  await page.clock.pauseAt((await page.evaluate(() => Date.now())) + SECOND);
+}
 
 async function openSession(page: Page): Promise<Locator> {
   const show = page.getByRole("button", { name: "Show the controls" });
@@ -62,11 +63,11 @@ test(
   "keeps an exact timer across settings close, resize, pause and resume",
   { tag: "@native" },
   async ({ page }) => {
+    await holdTheClock(page);
     let session = await openSession(page);
     const duration = session.getByRole("combobox", { name: "Duration" });
     await expect(duration).toHaveText("15 minutes");
     await expect(remaining(session)).toHaveAttribute("aria-valuenow", "900");
-    await pauseTheClock(page);
     await startFiveMinutes(page, session);
 
     await expect(duration).toBeDisabled();
@@ -80,7 +81,7 @@ test(
     const original = page.viewportSize();
     await page.clock.resume();
     await page.setViewportSize(original?.width === WIDE.width ? COMPACT : WIDE);
-    await page.clock.pauseAt((await page.evaluate(() => Date.now())) + SECOND);
+    await holdTheClock(page);
     await page.clock.fastForward(50 * SECOND);
     await expect(remaining(session)).toHaveAttribute("aria-valuenow", "288");
     await session.getByRole("button", { name: "Resume", exact: true }).click();
@@ -98,8 +99,8 @@ test(
   "reminds once after returning to the book without taking focus or moving the page",
   { tag: "@native" },
   async ({ page }) => {
+    await holdTheClock(page);
     const session = await openSession(page);
-    await pauseTheClock(page);
     await startFiveMinutes(page, session);
     await closeSettings(page);
     await page.clock.runFor(SECOND);
@@ -144,8 +145,8 @@ test(
 test("clears a running timer when leaving and reopening a book", async ({
   page,
 }) => {
+  await holdTheClock(page);
   const session = await openSession(page);
-  await pauseTheClock(page);
   await startFiveMinutes(page, session);
   await closeSettings(page);
 
@@ -168,8 +169,8 @@ test("clears a running timer when leaving and reopening a book", async ({
 test("ignores forward and backward wall-clock corrections while reading", async ({
   page,
 }) => {
+  await holdTheClock(page);
   const session = await openSession(page);
-  await pauseTheClock(page);
   await startFiveMinutes(page, session);
   const start = await page.evaluate(() => Date.now());
 
@@ -186,7 +187,9 @@ test(
   "reading settings supports the timer by keyboard and passes axe",
   { tag: "@native" },
   async ({ page }) => {
+    await holdTheClock(page);
     const session = await openSession(page);
+    await page.clock.resume();
     const duration = session.getByRole("combobox", { name: "Duration" });
     await duration.focus();
     await page.keyboard.press("Enter");
@@ -238,8 +241,8 @@ test.describe("with a persistent low-space warning", { tag: "@native" }, () => {
     }, `/read/${BOOK_ID}`);
     const image = page.getByRole("img", { name: "Page 1", exact: true });
     await expect(image).toBeVisible();
+    await holdTheClock(page);
     const session = await openSession(page);
-    await pauseTheClock(page);
     await startFiveMinutes(page, session);
     await closeSettings(page);
     await page.clock.runFor(SECOND);
