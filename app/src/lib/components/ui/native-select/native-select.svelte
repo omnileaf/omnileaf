@@ -35,6 +35,7 @@
     choices,
     value,
     placeholder,
+    usesAppMenu = false,
     onChoose,
     ...fieldAttributes
   }: FieldAttributes & {
@@ -45,12 +46,13 @@
     choices: readonly SelectChoice<Value>[];
     value: Value;
     placeholder?: string | undefined;
+    usesAppMenu?: boolean;
     onChoose: (value: Value) => void;
   } = $props();
 
   const platform = currentPlatform();
   const width = new WindowWidth();
-  const drawsItsOwnMenu = platform === "android";
+  const drawsItsOwnMenu = $derived(usesAppMenu || platform === "android");
   const drawsMaterialArrow = $derived(
     icon === undefined && phoneOf(platform, width.current) === "android",
   );
