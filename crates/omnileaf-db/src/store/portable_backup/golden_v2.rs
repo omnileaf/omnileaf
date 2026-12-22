@@ -132,6 +132,7 @@ fn data() -> LibraryData {
                 page: 3,
             },
         ],
+        notes: Vec::new(),
         categories,
         tags: vec![Tag {
             id: tag,

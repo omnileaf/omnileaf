@@ -11,13 +11,13 @@ use crate::{
     library_listing::library_listing,
     library_tabs::library_tabs,
     library_view::library_view,
-    store::series_edit::series_edits,
+    store::{BookmarkNote, series_edit::series_edits},
 };
 
 use super::{
     model::{
         Bookmark, Category, CategoryMember, FolderHint, FolderKind, HiddenBook, History,
-        LibraryData, Preferences, Reading, SeriesEdit, Session, Tag, TagMember,
+        LibraryData, NotedBookmark, Preferences, Reading, SeriesEdit, Session, Tag, TagMember,
     },
     v2::{
         limits::{
@@ -32,6 +32,8 @@ const READING: &str = "SELECT book_id, position_page, furthest_page, is_read
     FROM book_state WHERE coalesce(position_page, furthest_page, is_read) IS NOT NULL
     ORDER BY book_id";
 const BOOKMARKS: &str = "SELECT book_id, page FROM book_bookmark ORDER BY book_id, page";
+const NOTES: &str = "SELECT book_id, page, note FROM book_bookmark_note
+    WHERE profile = (SELECT profile FROM sync_local) ORDER BY book_id, page";
 const CATEGORIES: &str = "SELECT category_id, name, position FROM category ORDER BY category_id";
 const TAGS: &str = "SELECT tag_id, name FROM label_tag ORDER BY tag_id";
 const CATEGORY_MEMBERS: &str = "SELECT series_id, membership.category_id
@@ -77,6 +79,15 @@ pub(super) fn read(
             Ok(Bookmark {
                 book: id(row, 0)?,
                 page: row.get(1)?,
+            })
+        })?,
+        notes: rows(connection, NOTES, MOST_BOOKMARKS, |row| {
+            Ok(NotedBookmark {
+                place: Bookmark {
+                    book: id(row, 0)?,
+                    page: row.get(1)?,
+                },
+                note: BookmarkNote::from_stored(row.get(2)?),
             })
         })?,
         categories: rows(connection, CATEGORIES, MOST_CATEGORIES, |row| {

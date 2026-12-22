@@ -565,7 +565,7 @@ fn tells_a_file_that_is_not_a_backup_from_a_damaged_one_and_one_from_a_newer_app
         assert_refused(&file, is_damaged, case);
     }
     for (case, file) in [
-        ("format three", with(format_at, 3)),
+        ("format four", with(format_at, 4)),
         ("the last format a byte holds", with(format_at, u8::MAX)),
         ("a flag no format 2 file has", with(format_at + 1, 2)),
         ("another codec", with(format_at + 2, 2)),

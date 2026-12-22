@@ -22,6 +22,10 @@ impl BookmarkNote {
         Ok((!text.is_empty()).then(|| Self(text.to_owned())))
     }
 
+    pub(super) const fn from_stored(text: String) -> Self {
+        Self(text)
+    }
+
     #[must_use]
     pub fn as_str(&self) -> &str {
         &self.0

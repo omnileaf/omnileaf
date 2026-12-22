@@ -8,6 +8,7 @@ pub(super) enum Kind {
     Header,
     Reading,
     Bookmark,
+    BookmarkNote,
     Session,
     HistoryHidden,
     HistoryCleared,
@@ -43,6 +44,7 @@ impl Kind {
             Self::Header => 0x01,
             Self::Reading => 0x10,
             Self::Bookmark => 0x11,
+            Self::BookmarkNote => 0x12,
             Self::Session => 0x20,
             Self::HistoryHidden => 0x21,
             Self::HistoryCleared => 0x22,
@@ -63,6 +65,7 @@ impl Kind {
             0x01 => Self::Header,
             0x10 => Self::Reading,
             0x11 => Self::Bookmark,
+            0x12 => Self::BookmarkNote,
             0x20 => Self::Session,
             0x21 => Self::HistoryHidden,
             0x22 => Self::HistoryCleared,
@@ -84,7 +87,7 @@ impl Kind {
         match self {
             Self::Header | Self::HistoryCleared | Self::Preferences | Self::End => 1,
             Self::Reading => MOST_READING,
-            Self::Bookmark => MOST_BOOKMARKS,
+            Self::Bookmark | Self::BookmarkNote => MOST_BOOKMARKS,
             Self::Session => MOST_SESSIONS,
             Self::HistoryHidden => MOST_HIDDEN_FROM_HISTORY,
             Self::Category => MOST_CATEGORIES,
@@ -107,6 +110,7 @@ mod tests {
             Kind::Header,
             Kind::Reading,
             Kind::Bookmark,
+            Kind::BookmarkNote,
             Kind::Session,
             Kind::HistoryHidden,
             Kind::HistoryCleared,
@@ -127,6 +131,6 @@ mod tests {
             assert_eq!(Kind::of(kind.byte()), Some(kind));
         }
         assert_eq!(Kind::of(0x00), None);
-        assert_eq!(Kind::of(0x12), None);
+        assert_eq!(Kind::of(0x13), None);
     }
 }

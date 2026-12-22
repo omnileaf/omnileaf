@@ -29,6 +29,7 @@ use super::{
 };
 
 pub(super) const FORMAT: u8 = 2;
+pub(super) const FORMAT_WITH_NOTES: u8 = 3;
 pub(super) const LEVEL: u8 = 3;
 const NO_FLAGS: u8 = 0;
 const ZSTD: u8 = 1;
@@ -37,8 +38,16 @@ const ZSTD_FRAME_MAGIC: [u8; 4] = [0x28, 0xB5, 0x2F, 0xFD];
 const FRAME_START_BYTES: usize = 6;
 
 /// The 19 bytes before the compressed records or a sealed file's clear header, which the end record's hash covers too.
-fn preamble(flags: u8) -> Vec<u8> {
-    [MAGIC, &[FORMAT, flags, ZSTD]].concat()
+fn preamble(format: u8, flags: u8) -> Vec<u8> {
+    [MAGIC, &[format, flags, ZSTD]].concat()
+}
+
+fn format_for(data: &LibraryData) -> u8 {
+    if data.notes.is_empty() {
+        FORMAT
+    } else {
+        FORMAT_WITH_NOTES
+    }
 }
 
 #[cfg(test)]
@@ -58,7 +67,7 @@ pub(super) fn write_within<W: Write>(
     budget: u64,
 ) -> Result<W, Error> {
     count(data, header, budget)?;
-    let preamble = preamble(NO_FLAGS);
+    let preamble = preamble(format_for(data), NO_FLAGS);
     out.write_all(&preamble).map_err(Error::BackupWrite)?;
     write_frame(data, header, &preamble, out, budget)
 }
@@ -99,7 +108,7 @@ fn write_sealed_with<W: Write, R: Randomness>(
     sealing: &Sealing<'_, R>,
 ) -> Result<W, Error> {
     count(data, header, sealing.budget)?;
-    let preamble = preamble(PASSWORD);
+    let preamble = preamble(format_for(data), PASSWORD);
     let (clear_header, keys) =
         sealed::seal_header(&preamble, password, sealing.derivation, sealing.random)?;
     out.write_all(&preamble).map_err(Error::BackupWrite)?;
@@ -192,6 +201,9 @@ fn emit_contents<W: Write>(data: &LibraryData, records: &mut RecordWriter<W>) ->
     }
     for bookmark in &data.bookmarks {
         records.write(Kind::Bookmark, |out| records::put_bookmark(out, bookmark))?;
+    }
+    for note in &data.notes {
+        records.write(Kind::BookmarkNote, |out| records::put_note(out, note))?;
     }
     if let Some(history) = &data.history {
         write_history(records, history)?;
@@ -327,23 +339,39 @@ impl<W: Write> RecordWriter<W> {
 pub(super) fn read(
     source: impl Read,
     password: Option<&BackupPassword>,
+    format: u8,
 ) -> Result<(BackupHeader, LibraryData), Error> {
-    read_within(source, password, MOST_DECOMPRESSED_BYTES)
+    read_records(
+        source,
+        password,
+        format,
+        ReadUntil::End,
+        MOST_DECOMPRESSED_BYTES,
+    )
+    .map(|(header, data)| (header, data.unwrap_or_default()))
 }
 
 /// Reads as `read` does with another decompressed budget, so a test can reach the budget's edge with a small file.
+#[cfg(test)]
 pub(super) fn read_within(
     source: impl Read,
     password: Option<&BackupPassword>,
     budget: u64,
 ) -> Result<(BackupHeader, LibraryData), Error> {
-    read_records(source, password, ReadUntil::End, budget)
+    read_records(source, password, FORMAT, ReadUntil::End, budget)
         .map(|(header, data)| (header, data.unwrap_or_default()))
 }
 
 /// Reads only the header record, which a sealed file holds only past its password.
-pub(super) fn read_header(source: impl Read) -> Result<BackupHeader, Error> {
-    read_records(source, None, ReadUntil::Header, MOST_DECOMPRESSED_BYTES).map(|(header, _)| header)
+pub(super) fn read_header(source: impl Read, format: u8) -> Result<BackupHeader, Error> {
+    read_records(
+        source,
+        None,
+        format,
+        ReadUntil::Header,
+        MOST_DECOMPRESSED_BYTES,
+    )
+    .map(|(header, _)| header)
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -355,6 +383,7 @@ enum ReadUntil {
 fn read_records(
     mut source: impl Read,
     password: Option<&BackupPassword>,
+    format: u8,
     until: ReadUntil,
     budget: u64,
 ) -> Result<(BackupHeader, Option<LibraryData>), Error> {
@@ -362,9 +391,9 @@ fn read_records(
     read_exactly(&mut source, &mut settings)?;
     let [flags, codec] = settings;
     if codec != ZSTD || flags & !PASSWORD != 0 {
-        return Err(Error::BackupFromNewerApp { format: FORMAT });
+        return Err(Error::BackupFromNewerApp { format });
     }
-    let preamble = preamble(flags);
+    let preamble = preamble(format, flags);
     let mut tracked = Tracked {
         source,
         failure: None,
@@ -505,6 +534,7 @@ struct RecordReader<R> {
     records: u64,
     body: Vec<u8>,
     last: Option<Kind>,
+    accepts_notes: bool,
     seen: usize,
 }
 
@@ -518,6 +548,7 @@ impl<R: Read> RecordReader<R> {
             records: 0,
             body: Vec::new(),
             last: None,
+            accepts_notes: preamble.get(MAGIC.len()) == Some(&FORMAT_WITH_NOTES),
             seen: 0,
         }
     }
@@ -583,6 +614,7 @@ impl<R: Read> RecordReader<R> {
         match kind {
             Kind::Reading => data.reading.push(records::reading(&mut body)?),
             Kind::Bookmark => data.bookmarks.push(records::bookmark(&mut body)?),
+            Kind::BookmarkNote => data.notes.push(records::note(&mut body)?),
             Kind::Session => {
                 let session = records::session(&mut body, state.previous_start)?;
                 state.previous_start = session.started_at_ms;
@@ -614,6 +646,9 @@ impl<R: Read> RecordReader<R> {
         let mut head = [0; 1];
         read_exactly(&mut self.source, &mut head)?;
         let kind = Kind::of(head[0]).ok_or(ReadFailure::Damaged)?;
+        if kind == Kind::BookmarkNote && !self.accepts_notes {
+            return Err(ReadFailure::Damaged);
+        }
         match self.last {
             Some(last) if last == kind => self.seen += 1,
             Some(last) if last > kind => return Err(ReadFailure::Damaged),
@@ -757,7 +792,7 @@ pub(super) mod test_sealing {
         let sealed = tracked.outcome(read)?;
         read_opened(
             tracked,
-            &preamble(settings[0]),
+            &preamble(super::FORMAT, settings[0]),
             &sealed,
             keys,
             ReadUntil::End,
@@ -820,7 +855,7 @@ pub(super) mod test_stream {
         let mut encoder = zstd::stream::write::Encoder::new(file, i32::from(LEVEL)).unwrap();
         encoder.include_contentsize(false).unwrap();
         let mut hash = blake3::Hasher::new();
-        hash.update(&super::preamble(NO_FLAGS));
+        hash.update(&super::preamble(FORMAT, NO_FLAGS));
         let mut count = 0_u64;
         for (kind, body) in bodies {
             let mut head = vec![kind];
@@ -907,7 +942,7 @@ pub(super) mod test_stream {
             records.extend_from_slice(body);
         }
         let mut hash = blake3::Hasher::new();
-        hash.update(&super::preamble(NO_FLAGS));
+        hash.update(&super::preamble(FORMAT, NO_FLAGS));
         hash.update(&records);
         let mut end = Vec::new();
         put_varint(&mut end, bodies.len() as u64);

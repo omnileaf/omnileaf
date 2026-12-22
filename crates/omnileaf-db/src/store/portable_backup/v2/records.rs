@@ -5,7 +5,10 @@ use crate::{
     catalog::{SeriesFilter, SeriesListing, SeriesSort},
     library_tabs::{StoredTab, TabPlace},
     library_view::{OnCovers, StoredLibraryView},
-    store::series_edit::{EditedPerson, SeriesEdits},
+    store::{
+        BookmarkNote,
+        series_edit::{EditedPerson, SeriesEdits},
+    },
 };
 
 use super::{
@@ -22,8 +25,8 @@ use super::{
 };
 
 use super::super::model::{
-    Bookmark, Category, CategoryMember, FolderHint, HiddenBook, Preferences, Reading, SeriesEdit,
-    Session, Tag, TagMember,
+    Bookmark, Category, CategoryMember, FolderHint, HiddenBook, NotedBookmark, Preferences,
+    Reading, SeriesEdit, Session, Tag, TagMember,
 };
 
 const HAS_TITLE: u8 = 1;
@@ -131,6 +134,20 @@ pub(super) fn bookmark(body: &mut Body<'_>) -> Result<Bookmark, ReadFailure> {
     Ok(Bookmark {
         book: body.book()?,
         page: body.u32()?,
+    })
+}
+
+pub(super) fn put_note(out: &mut Vec<u8>, note: &NotedBookmark) {
+    put_bookmark(out, &note.place);
+    put_text(out, note.note.as_str());
+}
+
+pub(super) fn note(body: &mut Body<'_>) -> Result<NotedBookmark, ReadFailure> {
+    let place = bookmark(body)?;
+    let text = body.text(500 * 4)?;
+    Ok(NotedBookmark {
+        place,
+        note: BookmarkNote::from_stored(text),
     })
 }
 

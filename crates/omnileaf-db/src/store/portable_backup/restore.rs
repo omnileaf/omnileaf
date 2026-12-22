@@ -22,7 +22,30 @@ use crate::{
     },
 };
 
-use super::model::{History, LibraryData, Preferences};
+use super::model::{History, LibraryData, NotedBookmark, Preferences};
+
+pub(super) fn replace_notes(
+    connection: &Connection,
+    profile: ProfileId,
+    notes: &[NotedBookmark],
+) -> Result<(), Error> {
+    connection.execute(
+        "DELETE FROM book_bookmark_note WHERE profile = ?1",
+        [profile.as_bytes()],
+    )?;
+    let mut insert = connection.prepare(
+        "INSERT INTO book_bookmark_note (profile, book_id, page, note) VALUES (?1, ?2, ?3, ?4)",
+    )?;
+    for note in notes {
+        insert.execute((
+            profile.as_bytes(),
+            note.place.book.as_bytes(),
+            note.place.page,
+            note.note.as_str(),
+        ))?;
+    }
+    Ok(())
+}
 
 const CLEAR_PREFERENCES: &str = "DELETE FROM library_view;
     DELETE FROM library_listing;

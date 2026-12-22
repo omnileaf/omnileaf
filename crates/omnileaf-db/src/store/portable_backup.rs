@@ -97,10 +97,11 @@ impl PortableBackup {
     }
 
     fn open(mut source: impl Read, password: Option<&BackupPassword>) -> Result<Self, Error> {
-        let (header, data) = match read_format(&mut source)? {
+        let format = read_format(&mut source)?;
+        let (header, data) = match format {
             v1::VERSION => (None, v1::read(source)?),
-            v2::FORMAT => {
-                let (header, data) = v2::read(source, password)?;
+            v2::FORMAT | v2::FORMAT_WITH_NOTES => {
+                let (header, data) = v2::read(source, password, format)?;
                 (Some(header), data)
             }
             0 => return Err(Error::BackupDamaged),
@@ -162,7 +163,7 @@ fn home_tree_of(connection: &Connection) -> Result<Option<String>, Error> {
 pub fn read_backup_header(mut source: impl Read) -> Result<Option<BackupHeader>, Error> {
     match read_format(&mut source)? {
         v1::VERSION => Ok(None),
-        v2::FORMAT => v2::read_header(source).map(Some),
+        format @ (v2::FORMAT | v2::FORMAT_WITH_NOTES) => v2::read_header(source, format).map(Some),
         0 => Err(Error::BackupDamaged),
         format => Err(Error::BackupFromNewerApp { format }),
     }
@@ -194,7 +195,7 @@ fn read_format(source: &mut impl Read) -> Result<u8, Error> {
 }
 
 impl Store {
-    /// Writes a version 2 backup of the default profile into `out`, which holds a complete backup only once this returns.
+    /// Writes a portable backup of the default profile into `out`, which holds a complete backup only once this returns.
     pub async fn export_backup<W: Write + Send + 'static>(
         &self,
         making: BackupMaking,
@@ -238,7 +239,7 @@ impl Store {
             .await
     }
 
-    /// Writes a version 2 backup as `export_backup` does, sealed with a password that is wiped once the last holder of it lets go.
+    /// Writes a portable backup as `export_backup` does, sealed with a password that is wiped once the last holder of it lets go.
     pub async fn export_sealed_backup<W: Write + Send + 'static>(
         &self,
         making: BackupMaking,
@@ -310,11 +311,12 @@ impl Store {
         self.database()
             .write_then(
                 move |transaction| {
-                    require_default_profile(transaction)?;
+                    let profile = require_default_profile(transaction)?;
                     let preferences = {
                         let data = backup.data;
                         restore::clear_registers(transaction, data.removed.is_some())?;
                         restore::write_registers(transaction, &data, now)?;
+                        restore::replace_notes(transaction, profile, &data.notes)?;
                         if let Some(history) = &data.history {
                             restore::replace_history(transaction, history, insertion)?;
                         }
@@ -334,7 +336,7 @@ impl Store {
     }
 }
 
-/// Writes a version 2 backup straight from a library file through a read-only connection of its own, refusing a file this build would first have to upgrade, so a job never migrates a library behind the app's back.
+/// Writes a portable backup straight from a library file through a read-only connection of its own, refusing a file this build would first have to upgrade, so a job never migrates a library behind the app's back.
 pub fn export_backup_from_file<W: Write>(
     database: &Path,
     making: &BackupMaking,
