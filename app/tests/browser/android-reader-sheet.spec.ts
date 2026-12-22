@@ -39,7 +39,10 @@ test.describe(
 
       await expect(row).toHaveAttribute("aria-haspopup", "dialog");
       await expect(row).toContainText("Automatic (long strip)");
-      await expect(sheet.getByRole("combobox")).toHaveCount(0);
+      await expect(sheet.getByRole("combobox")).toHaveCount(1);
+      await expect(sheet.getByRole("combobox")).toHaveAccessibleName(
+        "Duration",
+      );
       await settle(sheet);
       expect((await boxOf(row)).height).toBeGreaterThanOrEqual(TWO_LINE_ROW_PX);
       expect((await boxOf(row)).x).toBe((await boxOf(sheet)).x);
