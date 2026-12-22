@@ -13,7 +13,9 @@ use specta::Type;
 
 use crate::{
     BookId, LibraryError, PageDimensions, PagePath, ReadingDirection,
-    decode_permits::DecodePermits, lane::LaneStopped, open_books::OpenBook,
+    decode_permits::DecodePermits,
+    lane::LaneStopped,
+    open_books::{LiveArchive, OpenBook},
     pages::PAGE_PIXEL_BUDGET,
 };
 
@@ -128,7 +130,7 @@ pub(crate) struct PanelOpen {
 }
 
 pub(crate) struct PanelSession {
-    pub(crate) opened: OpenBook,
+    opened: LiveArchive,
     pub(crate) owner: Arc<()>,
     generation: u32,
     closed: AtomicBool,
@@ -157,7 +159,7 @@ impl PanelSessions {
     pub(crate) fn opened(
         &self,
         attempt: &Arc<PanelOpen>,
-        opened: OpenBook,
+        opened: &OpenBook,
         copy: BookFileId,
     ) -> bool {
         let mut state = self.state();
@@ -168,7 +170,7 @@ impl PanelSessions {
         {
             state.pending = None;
             if let Some(previous) = state.active.replace(Arc::new(PanelSession {
-                opened,
+                opened: opened.downgrade(),
                 copy,
                 owner: Arc::clone(&attempt.owner),
                 generation: attempt.generation,
@@ -206,8 +208,10 @@ impl PanelSessions {
             .is_none_or(|session| session.opened.file.book != book.0)
     }
 
-    pub(crate) fn current(&self) -> Option<Arc<PanelSession>> {
-        self.state().active.clone()
+    pub(crate) fn current(&self) -> Option<(Arc<PanelSession>, OpenBook)> {
+        let session = self.state().active.clone()?;
+        let opened = session.opened.upgrading()?;
+        Some((session, opened))
     }
 
     pub(crate) fn contains(&self, session: &Arc<PanelSession>) -> bool {

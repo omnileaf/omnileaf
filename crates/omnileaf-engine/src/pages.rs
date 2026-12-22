@@ -304,7 +304,7 @@ impl Pages {
             let _lifecycle = library.reader_lifecycle.lock().await;
             if library
                 .panel_sessions
-                .opened(&panel_session, opened, found.file)
+                .opened(&panel_session, &opened, found.file)
                 && let Err(error) = library.start_reading(id, page_count).await
             {
                 tracing::debug!(error = %describe_error(&error), "save the page reached in the book read before this one");
@@ -642,43 +642,43 @@ impl Pages {
         if path.crop != PageCrop::Whole {
             return Ok(None);
         }
-        let Some(session) = library.panel_sessions.current() else {
+        let Some((session, opened)) = library.panel_sessions.current() else {
             return Ok(None);
         };
         if !Arc::ptr_eq(&session.owner, &self.shared.panel_owner)
-            || session.opened.file != file
-            || session.opened.is_displaced()
+            || opened.file != file
+            || opened.is_displaced()
         {
             return Ok(None);
         }
-        let Some(PageAt { index, .. }) = session.opened.page(path.index) else {
+        let Some(PageAt { index, .. }) = opened.page(path.index) else {
             return Ok(None);
         };
         let copy = library.panel_page_copy(file, session.copy).await;
         if !library.panel_sessions.contains(&session) {
             return Ok(None);
         }
-        let Some((source, needs_verification)) =
-            copy?.filter(|(source, _)| session.opened.is_from(source))
+        let Some((source, needs_verification)) = copy?.filter(|(source, _)| opened.is_from(source))
         else {
             return Ok(None);
         };
-        let must_verify = needs_verification || session.opened.is_replacement();
+        let must_verify = needs_verification || opened.is_replacement();
         let shared = Arc::clone(&self.shared);
         let reading = Arc::clone(&session);
+        let archive = opened.clone();
         let result = self
             .lane
             .read_page(path, move || -> Result<_, PagePanelsError> {
-                if reading.is_closed() || reading.opened.is_displaced() {
+                if reading.is_closed() || archive.is_displaced() {
                     return Ok(None);
                 }
                 if must_verify && !source.holds(file.book) {
                     return Ok(None);
                 }
-                if reading.is_closed() || reading.opened.is_displaced() {
+                if reading.is_closed() || archive.is_displaced() {
                     return Ok(None);
                 }
-                let opened = &reading.opened;
+                let opened = &archive;
                 let served = if opened.is_folder() {
                     opened.served_folder_page(index)
                 } else {
@@ -714,13 +714,13 @@ impl Pages {
             return Ok(None);
         }
         let permitted = copy?.is_some_and(|(source, needs_verification)| {
-            session.opened.is_from(&source)
-                && !session.opened.is_displaced()
+            opened.is_from(&source)
+                && !opened.is_displaced()
                 && (!needs_verification || must_verify)
         });
-        let same_folder_page = !session.opened.is_folder()
+        let same_folder_page = !opened.is_folder()
             || served
-                .zip(session.opened.served_folder_page(index))
+                .zip(opened.served_folder_page(index))
                 .is_some_and(|(before, now)| Arc::ptr_eq(&before, &now));
         Ok((permitted && same_folder_page).then_some(panels))
     }
@@ -2390,6 +2390,24 @@ mod tests {
                 stamp: None,
             },
         )
+    }
+
+    #[test]
+    fn a_panel_session_releases_the_archive_with_the_page_cache() {
+        let folder = ScratchFolder::new("panel-archive-lifetime");
+        let (stored, ready) = ready_fixture(&folder);
+        let books = OpenBooks::default();
+        let opened = books.open(ready.file, &stored).unwrap();
+        let sessions = crate::page_panels::PanelSessions::default();
+        let owner = Arc::new(());
+        let attempt = sessions.begin(BookId(ready.file.book), Arc::clone(&owner));
+        assert!(sessions.opened(&attempt, &opened, ready.stored_as));
+        drop(opened);
+        assert!(sessions.current().is_some());
+
+        drop(books);
+
+        assert!(sessions.current().is_none());
     }
 
     #[tokio::test]

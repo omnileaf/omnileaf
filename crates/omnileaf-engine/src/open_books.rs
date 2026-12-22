@@ -90,15 +90,15 @@ struct OpenBookCache {
     live: Vec<LiveArchive>,
 }
 
-struct LiveArchive {
-    file: BookFileAt,
+pub(crate) struct LiveArchive {
+    pub(crate) file: BookFileAt,
     page_count: usize,
     damage: Option<Damage>,
     archive: Weak<OpenArchive>,
 }
 
 impl LiveArchive {
-    fn upgrading(&self) -> Option<OpenBook> {
+    pub(crate) fn upgrading(&self) -> Option<OpenBook> {
         Some(OpenBook {
             file: self.file,
             page_count: self.page_count,
@@ -109,6 +109,15 @@ impl LiveArchive {
 }
 
 impl OpenBook {
+    pub(crate) fn downgrade(&self) -> LiveArchive {
+        LiveArchive {
+            file: self.file,
+            page_count: self.page_count,
+            damage: self.damage,
+            archive: Arc::downgrade(&self.archive),
+        }
+    }
+
     pub(crate) fn open(file: BookFileAt, stored: &FileInStorage) -> Result<Self, FormatError> {
         Self::open_with(file, stored, ContentVerification::Catalog)
     }
@@ -555,12 +564,7 @@ impl OpenBookCache {
         if let Some(book) = live {
             return book;
         }
-        self.live.push(LiveArchive {
-            file: opened.file,
-            page_count: opened.page_count,
-            damage: opened.damage,
-            archive: Arc::downgrade(&opened.archive),
-        });
+        self.live.push(opened.downgrade());
         opened
     }
 }
