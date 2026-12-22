@@ -171,6 +171,10 @@ impl<'items, T: Copy> Grid<'items, T> {
         self.items.chunks_exact(self.width)
     }
 
+    pub(crate) fn pixel(&self, x: usize, y: usize) -> Option<T> {
+        self.rows().nth(y)?.get(x).copied()
+    }
+
     fn column(&self, at: usize) -> impl Iterator<Item = T> {
         self.rows().filter_map(move |row| row.get(at).copied())
     }
