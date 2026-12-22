@@ -231,7 +231,12 @@ for (const change of ["speed", "direction", "reduced motion"] as const) {
     const preview = settings.locator(PREVIEW);
     await settings.getByRole("combobox", { name: "Page turn" }).click();
     await page.getByRole("option", { name: "Slow · 500 ms" }).click();
-    expect(await startPreview(replay)).toHaveLength(1);
+    const first = await startPreview(replay);
+    expect(first).toHaveLength(1);
+    expect(
+      await startPreview(replay),
+      "one animation after rapid replay",
+    ).toEqual(first);
 
     if (change === "reduced motion") {
       await page.emulateMedia({ reducedMotion: "reduce" });
