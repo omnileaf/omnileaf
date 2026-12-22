@@ -356,7 +356,12 @@ test.describe(
         await turnOn(page, { activity: { kind: "on" } });
         await page.goto(`/read/${BOOK_ID}`);
 
-        await expect(page.getByRole("heading", { level: 1 })).toBeFocused();
+        await expect(
+          page.getByRole("heading", {
+            level: 1,
+            name: /^Part of .* is damaged$/u,
+          }),
+        ).toBeFocused();
         await expectNoRealName(page);
       });
     });
@@ -368,7 +373,12 @@ test.describe(
         await turnOn(page, { activity: { kind: "on" } });
         await page.goto(`/read/${BOOK_ID}`);
 
-        await expect(page.getByRole("heading", { level: 1 })).toBeFocused();
+        await expect(
+          page.getByRole("heading", {
+            level: 1,
+            name: "Omnileaf can’t open this file",
+          }),
+        ).toBeFocused();
         await expect(page.getByText(/^File 01 is a CBR file/u)).toBeVisible();
         await expectNoRealName(page);
       });
@@ -381,7 +391,12 @@ test.describe(
         await turnOn(page, { activity: { kind: "on" } });
         await page.goto(`/read/${BOOK_ID}`);
 
-        await expect(page.getByRole("heading", { level: 1 })).toBeFocused();
+        await expect(
+          page.getByRole("heading", {
+            level: 1,
+            name: "This book couldn’t be opened",
+          }),
+        ).toBeFocused();
         await expectNoRealName(page);
       });
     });
@@ -393,7 +408,12 @@ test.describe(
         await turnOn(page, { activity: { kind: "on" } });
         await page.goto(`/read/${BOOK_ID}`);
 
-        await expect(page.getByRole("heading", { level: 1 })).toBeFocused();
+        await expect(
+          page.getByRole("heading", {
+            level: 1,
+            name: "This book isn’t in your library",
+          }),
+        ).toBeFocused();
         await expectNoRealName(page);
       });
     });

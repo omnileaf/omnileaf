@@ -10,7 +10,13 @@ import {
   test,
 } from "./fixtures.ts";
 import { CommandFailure, commandsAsked } from "./fake-backend.ts";
-import { BOOK_ID, NOT_STARTED, readerBook, servePages } from "./reader-book.ts";
+import {
+  BOOK_ID,
+  NOT_STARTED,
+  readerBook,
+  servePages,
+  waitForTheBook,
+} from "./reader-book.ts";
 
 const reports: {
   readonly theme: Theme;
@@ -105,6 +111,7 @@ test("asks for light bar icons over the dark reader while a book is open, whatev
   await expect.poll(lastReportedTheme).toBe("light");
 
   await page.goto(`/read/${BOOK_ID}`);
+  await waitForTheBook(page);
   await expect.poll(lastReportedTheme).toBe("dark");
   await page.keyboard.press("Escape");
 
@@ -118,7 +125,12 @@ test("draws the bars dark over a book that couldn't be opened, as the reader's o
   await page.emulateMedia({ colorScheme: "light" });
 
   await page.goto("/read/not-a-book");
-  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+  await expect(
+    page.getByRole("heading", {
+      level: 1,
+      name: "This book isn’t in your library",
+    }),
+  ).toBeVisible();
 
   await expect.poll(lastReportedTheme).toBe("dark");
 });
@@ -531,6 +543,7 @@ test.describe("Android reader status bar", { tag: "@native" }, () => {
     }) => {
       await page.emulateMedia({ colorScheme: "light" });
       await page.goto(`/read/${BOOK_ID}`);
+      await waitForTheBook(page);
       await expect.poll(lastReportedStatusTheme).toBe("dark");
       const handoff = androidStatusHandoff(page);
       await expect(handoff).toHaveCount(0);
