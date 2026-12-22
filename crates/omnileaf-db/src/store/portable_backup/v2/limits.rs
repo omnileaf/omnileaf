@@ -15,7 +15,7 @@ pub(in crate::store::portable_backup) const MOST_TIME_MS: i64 = 253_402_300_799_
 /// The longest session, a year and a day, so the sum of every session's length stays within 64 bits.
 pub(in crate::store::portable_backup) const MOST_SESSION_MS: i64 = 31_622_400_000;
 /// The pages a book may have: page numbers stay below it and page counts at most it, 100 times the entries an archive may hold.
-pub(in crate::store::portable_backup) const MOST_PAGES: u32 = 1_000_000;
+pub(in crate::store) const MOST_PAGES: u32 = 1_000_000;
 /// The largest category order, so the next one a new category takes stays exact in 64 bits and in the interface's numbers.
 pub(in crate::store::portable_backup) const MOST_CATEGORY_ORDER: u64 = 1_000_000_000_000_000;
 pub(in crate::store::portable_backup) const PHONE_COVERS_PER_ROW: RangeInclusive<u8> = 2..=5;

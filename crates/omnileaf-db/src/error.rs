@@ -40,6 +40,8 @@ pub enum Error {
     BookmarkNoteTooLong,
     #[error("keep a bookmark note without NUL characters")]
     BookmarkNoteContainsNul,
+    #[error("keep a bookmark note on a page within the backup format limit")]
+    BookmarkNotePageOutOfRange,
     #[error("keep a name within its length limit")]
     NameTooLong,
     #[error("name a category or tag with more than control characters and white space")]

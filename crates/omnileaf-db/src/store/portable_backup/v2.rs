@@ -42,6 +42,16 @@ fn preamble(format: u8, flags: u8) -> Vec<u8> {
     [MAGIC, &[format, flags, ZSTD]].concat()
 }
 
+pub(super) fn note_wire_bytes(page: u32, text_bytes: usize) -> u64 {
+    fn varint_bytes(value: u64) -> u64 {
+        u64::from((u64::BITS - value.leading_zeros()).max(1).div_ceil(7))
+    }
+
+    let text = text_bytes as u64;
+    let body = wire::ID_BYTES as u64 + varint_bytes(u64::from(page)) + varint_bytes(text) + text;
+    1 + varint_bytes(body) + body
+}
+
 fn format_for(data: &LibraryData) -> u8 {
     if data.notes.is_empty() {
         FORMAT

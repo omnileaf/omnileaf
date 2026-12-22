@@ -62,6 +62,7 @@ pub(super) fn read(
     connection: &Connection,
     profile: ProfileId,
     most_sessions: usize,
+    budget: u64,
 ) -> Result<(LibraryData, u64), Error> {
     let (history, left_out) = read_history(connection, profile, most_sessions)?;
     let data = LibraryData {
@@ -81,15 +82,7 @@ pub(super) fn read(
                 page: row.get(1)?,
             })
         })?,
-        notes: rows(connection, NOTES, MOST_BOOKMARKS, |row| {
-            Ok(NotedBookmark {
-                place: Bookmark {
-                    book: id(row, 0)?,
-                    page: row.get(1)?,
-                },
-                note: BookmarkNote::from_stored(row.get(2)?),
-            })
-        })?,
+        notes: read_notes(connection, budget)?,
         categories: rows(connection, CATEGORIES, MOST_CATEGORIES, |row| {
             Ok(Category {
                 id: id(row, 0)?,
@@ -235,6 +228,33 @@ where
             format!("{error:?}").into(),
         )
     })
+}
+
+fn read_notes(connection: &Connection, mut budget: u64) -> Result<Vec<NotedBookmark>, Error> {
+    let mut statement = connection.prepare(NOTES)?;
+    let mut rows = statement.query([])?;
+    let mut notes = Vec::new();
+    while let Some(row) = rows.next()? {
+        if notes.len() == MOST_BOOKMARKS {
+            return Err(Error::PortableBackupTooLarge);
+        }
+        let page = row.get(1)?;
+        let text = row
+            .get_ref(2)?
+            .as_str()
+            .map_err(|_| Error::PortableBackupUnwritable)?;
+        budget = budget
+            .checked_sub(super::v2::note_wire_bytes(page, text.len()))
+            .ok_or(Error::PortableBackupTooLarge)?;
+        notes.push(NotedBookmark {
+            place: Bookmark {
+                book: id(row, 0)?,
+                page,
+            },
+            note: BookmarkNote::from_stored(text.to_owned()),
+        });
+    }
+    Ok(notes)
 }
 
 fn rows<T>(

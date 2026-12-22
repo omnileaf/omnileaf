@@ -135,7 +135,7 @@ The app writes version 3 when the default profile has a bookmark note. Version 3
 
 The note records follow all bookmark records. Each refers to exactly one bookmark in the file by book id and zero-based page. Each bookmark can carry one note. The header counts bookmarks as before. The existing bookmark record limit also bounds the number of note records. Notes count toward the existing decompressed byte budget.
 
-Note text is UTF-8 of up to 500 Unicode scalar values and 2,000 bytes. It must be nonempty, already trimmed of leading and trailing Unicode whitespace, and contain no NUL. Internal spacing and line breaks are preserved. A note is included even when its bookmark’s book is detached from the library. If a note or its bookmark falls outside the format’s limits, export fails instead of leaving out the note. Unsealed backups contain the note text. Password-sealed copies keep the format byte visible and include the note text inside the sealed stream.
+Note text is UTF-8 of up to 500 Unicode scalar values and 2,000 bytes. It must be nonempty, already trimmed of leading and trailing Unicode whitespace, and contain no NUL. Internal spacing and line breaks are preserved. A nonempty note can be saved on zero-based pages 0 through 999,999. A note is included even when its bookmark’s book is detached from the library. If a note or its bookmark falls outside the format’s limits, export fails instead of leaving out the note. Unsealed backups contain the note text. Password-sealed copies keep the format byte visible and include the note text inside the sealed stream.
 
 ### Version 1
 

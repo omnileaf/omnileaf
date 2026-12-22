@@ -386,3 +386,28 @@ async fn restores_a_removed_note_only_in_its_own_profile() {
     assert_eq!(restored, omnileaf_db::store::RestoredChange::Restored);
     assert_eq!(notes(&store, book(1)).await, [(3, "Example".to_owned())]);
 }
+
+#[tokio::test]
+async fn refuses_to_add_a_note_past_the_backup_page_limit() {
+    let folder = ScratchFolder::new("portable-note-page-limit");
+    let store = open_store(&folder, FakeClock::at(NOW_UNIX_MS));
+
+    let out_of_range = store
+        .write(|writer| writer.set_bookmark_note(book(1), 1_000_000, "Example"))
+        .await;
+
+    assert!(matches!(
+        out_of_range,
+        Err(omnileaf_db::Error::BookmarkNotePageOutOfRange)
+    ));
+    assert!(bookmarks(&store).await.is_empty());
+    store
+        .write(|writer| writer.set_bookmark_note(book(1), 999_999, "Last"))
+        .await
+        .unwrap();
+    store
+        .write(|writer| writer.set_bookmark_note(book(1), 1_000_000, " "))
+        .await
+        .unwrap();
+    assert_eq!(bookmarks(&store).await, [(book(1), 999_999)]);
+}

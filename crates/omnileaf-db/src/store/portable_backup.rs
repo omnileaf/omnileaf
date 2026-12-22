@@ -23,6 +23,8 @@ use crate::{
     },
 };
 
+pub(super) use v2::limits::MOST_PAGES as BOOKMARK_NOTE_PAGE_LIMIT;
+
 pub use model::{FolderHint, FolderKind};
 pub use v2::{BackupHeader, BackupPassword, RecordCounts};
 
@@ -426,7 +428,8 @@ struct Contents {
 /// Reads within the caller's transaction, so every record comes from one snapshot of the library.
 fn read_contents(transaction: &Connection, limits: ExportLimits) -> Result<Contents, Error> {
     let profile = require_default_profile(transaction)?;
-    let (mut data, left_out) = export::read(transaction, profile, limits.most_sessions)?;
+    let (mut data, left_out) =
+        export::read(transaction, profile, limits.most_sessions, limits.budget)?;
     data.make_writable();
     data.validate().map_err(|error| match error {
         Error::BackupDamaged => Error::PortableBackupUnwritable,

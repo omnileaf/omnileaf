@@ -104,6 +104,9 @@ impl<'t> Writer<'t> {
             let Some(note) = BookmarkNote::from_edit(text)? else {
                 return clear_note(writer.connection, writer.local.profile(), book, page);
             };
+            if page >= crate::store::portable_backup::BOOKMARK_NOTE_PAGE_LIMIT {
+                return Err(Error::BookmarkNotePageOutOfRange);
+            }
             if !is_bookmarked(writer.connection, book, page)? {
                 writer.set_bookmark(book, page, true)?;
             }

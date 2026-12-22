@@ -43,7 +43,15 @@ pub(super) async fn version_one(store: &Store) -> Vec<u8> {
         .database()
         .read(|connection| {
             let profile = require_default_profile(connection)?;
-            v1::encode(&export::read(connection, profile, v2::limits::MOST_SESSIONS)?.0)
+            v1::encode(
+                &export::read(
+                    connection,
+                    profile,
+                    v2::limits::MOST_SESSIONS,
+                    FORMAT_LIMITS.budget,
+                )?
+                .0,
+            )
         })
         .await
         .unwrap()
@@ -1025,16 +1033,18 @@ async fn includes_note_edits_in_automatic_backup_digests_and_refuses_to_drop_not
     let copy = edited.write(&making(), Vec::new()).unwrap().out;
     assert_eq!(copy[MAGIC.len()], 3);
 
+    let page = v2::limits::MOST_PAGES;
     store
-        .write(move |writer| {
-            writer.set_bookmark_note(
-                detached,
-                v2::limits::MOST_PAGES,
-                "Outside the backup page range",
-            )
-        })
+        .write(move |writer| writer.set_bookmark(detached, page, true))
         .await
         .unwrap();
+    store.database().write(move |connection| {
+        connection.execute(
+            "INSERT INTO book_bookmark_note (profile, book_id, page, note) VALUES (?1, ?2, ?3, 'Out of range')",
+            (ProfileId::default_profile().as_bytes(), detached.as_bytes(), page),
+        )?;
+        Ok(())
+    }).await.unwrap();
 
     assert!(matches!(
         store.export_backup(making(), Vec::new()).await,
@@ -1043,5 +1053,31 @@ async fn includes_note_edits_in_automatic_backup_digests_and_refuses_to_drop_not
     assert!(matches!(
         BackupSnapshot::read(&folder.config.path),
         Err(Error::PortableBackupUnwritable)
+    ));
+}
+
+#[tokio::test]
+async fn bounds_the_cumulative_note_record_bytes_while_reading_a_snapshot() {
+    let folder = ScratchLibrary::new("portable-note-read-limit");
+    let store = store_on(&folder);
+    store
+        .write(|writer| {
+            writer.set_bookmark_note(book(1), 7, "A")?;
+            writer.set_bookmark_note(book(1), 8, "B")
+        })
+        .await
+        .unwrap();
+
+    let checked = |budget| {
+        store.database().read(move |connection| {
+            let profile = ProfileId::default_profile();
+            export::read(connection, profile, 0, budget).map(|(data, _)| data.notes.len())
+        })
+    };
+
+    assert_eq!(checked(42).await.unwrap(), 2);
+    assert!(matches!(
+        checked(41).await,
+        Err(Error::PortableBackupTooLarge)
     ));
 }
