@@ -109,3 +109,66 @@ for (const mode of ["on", "navigation-off", "off", "reduced"] as const) {
     },
   );
 }
+
+test("does not replay the step entrance when reduced motion is turned back off", async ({
+  page,
+}) => {
+  await goToStep(page, 0);
+  await page.addStyleTag({
+    content: "main * { animation-play-state: paused !important; }",
+  });
+  await page.getByRole("button", { name: "Get started" }).press("Enter");
+  const main = page.getByRole("main");
+  expect(await stepAnimationCount(main)).toBeGreaterThan(0);
+
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await expect.poll(() => stepAnimationCount(main)).toBe(0);
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  expect(await stepAnimationCount(main)).toBe(0);
+});
+
+test.describe("home details loaded after arrival", () => {
+  let reply: PromiseWithResolvers<
+    Awaited<ReturnType<typeof DEFAULT_BACKEND.libraryFolders>>
+  >;
+
+  test.use({
+    backend: {
+      ...DEFAULT_BACKEND,
+      firstLaunchFinished: () => false,
+      libraryFolders: () => reply.promise,
+    },
+  });
+
+  test("does not animate a home card that mounts after the step is focused", async ({
+    page,
+  }) => {
+    reply = Promise.withResolvers();
+    await goToStep(page, 0);
+    await page.addStyleTag({
+      content: "main * { animation-play-state: paused !important; }",
+    });
+    await page.getByRole("button", { name: "Get started" }).press("Enter");
+    await expect(
+      page.getByRole("heading", { name: HOME_HEADING }),
+    ).toBeFocused();
+    const home = page.getByRole("region", { name: "Home folder" });
+    await expect(home).toHaveCount(0);
+
+    reply.resolve({
+      folders: [
+        {
+          kind: "home",
+          id: "1",
+          name: "Omnileaf",
+          location: HOME_PATH,
+          isAvailable: true,
+        },
+      ],
+      next: null,
+    });
+
+    await expect(home).toBeAttached();
+    expect(await stepAnimationCount(home)).toBe(0);
+  });
+});

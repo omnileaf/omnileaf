@@ -1759,20 +1759,17 @@
   }
 }
 
-[data-step-enter] {
-  & [data-step-intro] > p,
-  & [data-step-body] > :not([data-step-intro], [data-step-body]) {
-    @variant motion-navigation {
-      animation: first-launch-step-in var(--transition-duration-fade)
-        var(--ease-out);
-    }
+[data-step-entering] {
+  @variant motion-navigation {
+    animation: first-launch-step-in var(--transition-duration-fade)
+      var(--ease-out);
+  }
 
-    @variant android {
-      @variant max-medium {
-        @variant motion-navigation {
-          animation-duration: var(--transition-duration-fast-effects);
-          animation-timing-function: var(--ease-effects);
-        }
+  @variant android {
+    @variant max-medium {
+      @variant motion-navigation {
+        animation-duration: var(--transition-duration-fast-effects);
+        animation-timing-function: var(--ease-effects);
       }
     }
   }

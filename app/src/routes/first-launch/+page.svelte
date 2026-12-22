@@ -5,6 +5,7 @@
 
   import { resolve } from "$app/paths";
   import { page } from "$app/state";
+  import { getAnimationsSetting } from "#lib/appearance/animations.svelte.ts";
   import { getThemeSetting } from "#lib/appearance/theme.svelte.ts";
   import ChoicesStep from "#lib/first-launch/ChoicesStep.svelte";
   import { deviceKindOf } from "#lib/first-launch/device.ts";
@@ -64,6 +65,11 @@
 
   let { data }: PageProps = $props();
 
+  const STEP_CONTENT =
+    "[data-step-intro] > p, [data-step-body] > :not([data-step-intro], [data-step-body])";
+  const STEP_ENTERING = "data-step-entering";
+
+  const animations = getAnimationsSetting();
   const notices = getNotices();
   const screenshotMode = getScreenshotMode();
   const theme = getThemeSetting();
@@ -114,7 +120,6 @@
 
   let adultTreatment: AdultTreatment = $state("blur");
   let card: HTMLElement | undefined = $state();
-  let hasChangedView = $state(false);
   let shownView: typeof view | undefined;
 
   onMount(() => {
@@ -198,11 +203,27 @@
   }
 
   $effect(() => {
-    if (shownView !== undefined && shownView !== view) {
-      hasChangedView = true;
-      card?.querySelector<HTMLHeadingElement>("h1")?.focus();
-    }
+    const moves = animations.moves("navigation");
+    const changedView = shownView !== undefined && shownView !== view;
     shownView = view;
+    if (!changedView || card === undefined) {
+      return;
+    }
+
+    card.querySelector<HTMLHeadingElement>("h1")?.focus();
+    if (!moves) {
+      return;
+    }
+
+    const entering = card.querySelectorAll(STEP_CONTENT);
+    for (const content of entering) {
+      content.setAttribute(STEP_ENTERING, "");
+    }
+    return () => {
+      for (const content of entering) {
+        content.removeAttribute(STEP_ENTERING);
+      }
+    };
   });
 
   async function showFolderGuide(): Promise<void> {
@@ -314,7 +335,6 @@
     ]}
   >
     <main
-      data-step-enter={hasChangedView ? "" : undefined}
       class={[
         "flex flex-1 flex-col min-inline-none",
         isSetupPage ? "min-block-none" : "pbs-safe-top expanded:pbs-none",
