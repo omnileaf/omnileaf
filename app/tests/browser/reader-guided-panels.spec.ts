@@ -14,11 +14,13 @@ import {
   fakeAppInfo,
   framesPassed,
   openFakeApp,
+  settle,
   test,
 } from "./fixtures.ts";
 import {
   BOOK_ID,
   BOOK_SERIES_ID,
+  BOOK_TITLE,
   NOT_STARTED,
   PAGE_HEIGHT,
   PAGE_WIDTH,
@@ -56,8 +58,19 @@ async function revealControls(page: Page): Promise<void> {
   }
 }
 
-async function guide(page: Page): Promise<void> {
+/** Opens More and waits for its sheet to stop rising, since a row that moves between the press and the release loses the click. */
+async function openMore(page: Page): Promise<void> {
   await page.getByRole("button", { name: READER_MORE }).click();
+  await settle(
+    page
+      .getByRole("dialog", { name: BOOK_TITLE })
+      .or(page.getByRole("menu"))
+      .first(),
+  );
+}
+
+async function guide(page: Page): Promise<void> {
+  await openMore(page);
   await page.getByText("Guided panels", { exact: true }).click();
 }
 
@@ -404,12 +417,13 @@ test("a fresh jump starts at the first panel, even on the current page", async (
   });
   async function jump(target: string): Promise<void> {
     await revealControls(page);
-    await page.getByRole("button", { name: READER_MORE }).click();
+    await openMore(page);
     await page
       .getByRole("menuitem", { name: "Jump to page" })
       .or(page.getByRole("button", { name: "Jump to page" }))
       .click();
     const dialog = page.getByRole("dialog", { name: "Jump to page" });
+    await settle(dialog);
     await dialog.getByRole("textbox", { name: "Page number" }).fill(target);
     await dialog.getByRole("button", { name: "Jump", exact: true }).click();
     await expect(dialog).toHaveCount(0);
