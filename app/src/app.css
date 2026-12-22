@@ -2702,7 +2702,7 @@
     transition-duration: var(--transition-duration-slide);
     transition-timing-function: var(--ease-glass);
 
-    &:where([data-platform="macos"] *) {
+    @variant desktop {
       transition-duration: var(--transition-duration-fade);
     }
 

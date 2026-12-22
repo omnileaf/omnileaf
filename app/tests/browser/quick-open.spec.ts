@@ -19,6 +19,7 @@ import {
   expect,
   LARGE_MIN_WIDTH,
   onPlatform,
+  settle,
   test,
   transitionsOf,
   viewportOf,
@@ -56,6 +57,7 @@ const CATALOG: readonly WireSeries[] = [
 const SERIES_SHOWN = 6;
 const PLACES_HOLDING_SE = 8;
 const SEARCH_ACTION = 1;
+const DESKTOP_FADE = "0.15s";
 
 let storedListing: LibraryListing | undefined;
 
@@ -477,7 +479,7 @@ test("tells whoever is in the field when nothing is called what was typed", asyn
   await expect(options(page)).toHaveText([/Search the library for “zzz”/]);
 });
 
-test("fades in, which reduced motion turns into appearing at once", async ({
+test("fades in and out at the desktop pace and appears at once with reduced motion", async ({
   page,
 }) => {
   await openLibrary(page);
@@ -485,12 +487,25 @@ test("fades in, which reduced motion turns into appearing at once", async ({
 
   await pressQuickOpen(page);
 
+  const dialog = quickOpen(page);
   await expect.poll(transitions).toContain("dialog opacity");
+  await expect(dialog).toHaveCSS("transition-duration", DESKTOP_FADE);
+  await settle(dialog);
+
   await page.keyboard.press("Escape");
-  await expect(quickOpen(page)).toBeHidden();
+
+  await expect
+    .poll(async () =>
+      (await transitions()).filter((note) => note === "dialog opacity"),
+    )
+    .toHaveLength(2);
+  await expect(dialog).toHaveCount(0);
+
   await page.emulateMedia({ reducedMotion: "reduce" });
   await pressQuickOpen(page);
-  expect(await transitionsOf(quickOpen(page))).toEqual([]);
+
+  await expect(dialog).toHaveCSS("transition-duration", "0s");
+  expect(await transitionsOf(dialog)).toEqual([]);
 });
 
 test("closes with Escape and gives focus back to where it was", async ({
