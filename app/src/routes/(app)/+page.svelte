@@ -696,7 +696,7 @@
 
   function closeFilterPanel(): void {
     isFilterOpen = false;
-    filterButton?.focus();
+    filterButton?.focus({ preventScroll: true });
   }
 
   const chosenListing = $derived(
