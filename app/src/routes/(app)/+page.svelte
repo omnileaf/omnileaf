@@ -2032,9 +2032,11 @@
                   PAGE_INSET,
                   "flex flex-col gap-xl android:max-medium:gap-sm",
                 ]}
+                data-cover-tab={chosenTabKey}
               >
                 {#each groups as group (group.key)}
                   <SeriesGroup
+                    groupKey={group.key}
                     name={group.name}
                     followsContinueRow={tabsWithContinue.includes(chosenTabKey)}
                     creator={group.creator}

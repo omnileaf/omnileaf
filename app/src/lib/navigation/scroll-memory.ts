@@ -22,6 +22,10 @@ export class ScrollMemory {
     if (type !== "popstate") {
       return undefined;
     }
+    return this.take(url);
+  }
+
+  take(url: URL): ScrollPlace | undefined {
     const place = this.#places.get(url.href);
     this.#places.delete(url.href);
     return place;

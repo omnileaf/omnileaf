@@ -1,4 +1,5 @@
 import { createContext } from "svelte";
+import { SvelteSet } from "svelte/reactivity";
 
 import {
   browserStorage,
@@ -40,6 +41,7 @@ export class ScreenshotMode {
   #settings: ScreenshotModeSettings = $state.raw(DEFAULT_SCREENSHOT_MODE);
   #reportHolds = $state(0);
   #cancelTurningOff: (() => void) | undefined;
+  readonly #maskListeners = new SvelteSet<() => void>();
   #engineIsMasked = false;
   #engineReady: Promise<void> = Promise.resolve();
 
@@ -111,6 +113,13 @@ export class ScreenshotMode {
     };
   }
 
+  onMaskChanged(listener: () => void): () => void {
+    this.#maskListeners.add(listener);
+    return () => {
+      this.#maskListeners.delete(listener);
+    };
+  }
+
   async reportMaskIsReady(): Promise<boolean> {
     await this.#engineReady;
     return this.#reportHolds > 0 && this.#engineIsMasked;
@@ -136,6 +145,9 @@ export class ScreenshotMode {
   #syncEngine(wasOn: boolean): void {
     const isOn = this.isOn;
     if (isOn !== wasOn) {
+      for (const listener of this.#maskListeners) {
+        listener();
+      }
       this.#engineReady = this.#engineReady.then(() => this.#tellEngine(isOn));
     }
   }

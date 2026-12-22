@@ -1,5 +1,7 @@
 import { on } from "svelte/events";
 
+import { tileScope } from "./library-tile";
+
 import { shownScaleOf } from "#lib/page/shown-scale.ts";
 
 const USER_INPUTS = ["pointerdown", "wheel", "keydown"] as const;
@@ -9,6 +11,7 @@ const ANCHOR = "a[href]";
 export interface ScrollAnchor {
   readonly href: string;
   readonly offset: number;
+  readonly tileScope?: string;
 }
 
 export interface ScrollPlace {
@@ -116,8 +119,15 @@ function shownOffsetOf(link: HTMLAnchorElement, screen: HTMLElement): number {
 export function placeOf(
   screen: HTMLElement,
   leavingFor: URL | undefined,
+  selectedTile?: HTMLAnchorElement,
 ): ScrollPlace {
-  const anchor = anchorIn(screen, leavingFor);
+  const selected =
+    selectedTile !== undefined &&
+    screen.contains(selectedTile) &&
+    isShown(selectedTile)
+      ? selectedTile
+      : undefined;
+  const anchor = selected ?? anchorIn(screen, leavingFor);
   return {
     top: screen.scrollTop,
     anchor:
@@ -126,6 +136,9 @@ export function placeOf(
         : {
             href: anchor.getAttribute("href") ?? "",
             offset: shownOffsetOf(anchor, screen),
+            ...(selected === undefined
+              ? {}
+              : { tileScope: tileScope(selected) }),
           },
   };
 }
@@ -143,7 +156,11 @@ function anchorOf(
     ...screen.querySelectorAll<HTMLAnchorElement>(
       `${ANCHOR}[href="${CSS.escape(anchor.href)}"]`,
     ),
-  ].filter(isShown);
+  ].filter(
+    (link) =>
+      isShown(link) &&
+      (anchor.tileScope === undefined || anchor.tileScope === tileScope(link)),
+  );
   const distanceFromSaved = (link: HTMLAnchorElement): number =>
     Math.abs(contentTopOf(link, screen) - savedAt);
   return shown.reduce<HTMLAnchorElement | null>(

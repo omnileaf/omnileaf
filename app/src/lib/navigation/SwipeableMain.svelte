@@ -16,6 +16,7 @@
   import type { SwipeEdge } from "#lib/ipc/bindings.ts";
   import { reportFailure } from "#lib/errors/report-failure.ts";
   import { getLanguageSetting } from "#lib/language/language.svelte.ts";
+  import { getScreenshotMode } from "#lib/screenshot-mode/screenshot-mode.svelte.ts";
   import { listenForLibraryChanges } from "#lib/library/library-changes.ts";
   import PageNoticeSlot from "#lib/notices/PageNoticeSlot.svelte";
   import { WindowWidth } from "#lib/page/breakpoints.ts";
@@ -26,6 +27,8 @@
   import AndroidBackLayers from "./AndroidBackLayers.svelte";
   import { depth } from "./android-back";
   import { AndroidBackPreview } from "./android-back-preview.svelte";
+  import { CoverFlight } from "./cover-flight";
+  import { coverStep } from "./library-tile";
   import { getBackGoesUp } from "./back-goes-up";
   import { previewBackGestures } from "./back-preview";
   import { wayBackFrom } from "./back-link";
@@ -76,6 +79,8 @@
   const language = getLanguageSetting();
   const animations = getAnimationsSetting();
   const screenTransition = new ScreenTransition();
+  const coverFlight = new CoverFlight();
+  const screenshotMode = getScreenshotMode();
   let shownDepth = depth.level;
   const backGoesUp = getBackGoesUp();
   const width = new WindowWidth();
@@ -128,20 +133,23 @@
     };
   }
 
-  beforeNavigate(({ from, to, complete }) => {
+  beforeNavigate((navigation) => {
+    const { from, to, complete } = navigation;
     screenTransition.stop();
     androidBack.navigationStarted();
     complete.catch(() => {
       androidBack.navigationStopped();
     });
-    if (swiped.element === undefined) {
+    const main = swiped.element;
+    if (main === undefined) {
       return;
     }
+    const tile = coverFlight.prepare(main, navigation, canMoveCover());
     if (from !== null) {
-      scrollMemory.leave(from.url, placeOf(swiped.element, to?.url));
+      scrollMemory.leave(from.url, placeOf(main, to?.url, tile));
     }
     if (isIos || isAndroid) {
-      previousScreens.keepAfterThisTask(page.url.pathname, swiped.element);
+      previousScreens.keepAfterThisTask(page.url.pathname, main);
     }
   });
 
@@ -194,8 +202,28 @@
         ? previousScreens.of(from.url.pathname)
         : undefined,
     );
-    transitionScreens(navigation);
+    const main = swiped.element;
+    if (main !== undefined) {
+      if (screenshotMode.isOn || backGoesUp.isPassingThrough) {
+        coverFlight.forget();
+      } else {
+        coverFlight.leave(
+          main,
+          navigation,
+          canMoveCover() &&
+            androidBack.phase === "resting" &&
+            swiped.transform === undefined,
+        );
+      }
+    }
+    if (coverStep(navigation) === undefined) {
+      transitionScreens(navigation);
+    }
   });
+
+  function canMoveCover(): boolean {
+    return !screenshotMode.isOn && animations.moves("navigation");
+  }
 
   function isArrival(type: NavigationType): boolean {
     const isProblem = page.error !== null;
@@ -239,7 +267,11 @@
     const { type, to } = navigation;
     const landedOn = previousScreens.landedOn(page.url.pathname)?.scrollTop;
     const restored =
-      to === null ? undefined : scrollMemory.placeToRestore(type, to.url);
+      to === null
+        ? undefined
+        : coverFlight.returnsToOrigin(navigation)
+          ? scrollMemory.take(to.url)
+          : scrollMemory.placeToRestore(type, to.url);
     if (isArrival(type)) {
       focusArrival({
         preventScroll: landedOn !== undefined || restored !== undefined,
@@ -249,6 +281,9 @@
     shownDepth = depth.level;
     swiped.arrived();
     androidBack.navigationArrived();
+    if (swiped.element !== undefined) {
+      coverFlight.arrive(swiped.element, navigation, canMoveCover());
+    }
     if (hasArrivedInShell) {
       previousScreens.forgetAllBut(waysBackFromShownScreen());
     } else {
@@ -275,12 +310,22 @@
     });
   });
 
+  $effect.pre(() => {
+    if (!animations.moves("navigation")) {
+      coverFlight.stop();
+    }
+  });
+
   onMount(() => {
+    const stopWatchingMask = screenshotMode.onMaskChanged(() => {
+      coverFlight.forget();
+    });
     const stopPreviewing = isAndroid
       ? previewBackGestures(
           (step) => {
             if (swiped.element !== undefined) {
               if (step.kind === "started") {
+                coverFlight.stop();
                 screenTransition.stop();
               }
               androidBack.follow(step, swiped.element);
@@ -296,9 +341,12 @@
         )
       : undefined;
     const stopListening = listenForLibraryChanges(() => {
+      coverFlight.forget();
       previousScreens.forgetAll();
     }, reportFailure);
     return () => {
+      coverFlight.forget();
+      stopWatchingMask();
       screenTransition.stop();
       stopPreviewing?.();
       stopHoldingScroll?.();

@@ -195,6 +195,12 @@
 
   const revealed = new SvelteSet<SeriesId>();
 
+  function travelsFrom(one: LibrarySeries): "tile" | undefined {
+    return isAway(one) || (one.isAdult && adultTreatment !== "show")
+      ? undefined
+      : "tile";
+  }
+
   function isVeiled(one: LibrarySeries): boolean {
     return adultTreatment !== "show" && one.isAdult && !revealed.has(one.id);
   }
@@ -504,6 +510,7 @@
                 cover={shown.cover}
                 {coverUrl}
                 isBlurred={veiled}
+                travelCover={travelsFrom(one)}
                 {artwork}
               />
               {#if veiled}
@@ -642,6 +649,7 @@
             cover={shown.cover}
             {coverUrl}
             isBlurred={veiled}
+            travelCover={travelsFrom(one)}
             {artwork}
           />
           {#if veiled}
@@ -746,7 +754,12 @@
         ]}
       >
         <NotConnectedDim isOn={away}>
-          <CoverImage cover={shown.cover} {coverUrl} isBlurred={veiled} />
+          <CoverImage
+            cover={shown.cover}
+            {coverUrl}
+            isBlurred={veiled}
+            travelCover={travelsFrom(one)}
+          />
           {#if veiled}
             <AdultVeil
               onPointer={canHover.current}
@@ -808,6 +821,7 @@
           cover={shown.cover}
           {coverUrl}
           isBlurred={isVeiled(one)}
+          travelCover={travelsFrom(one)}
           class="rounded-list-cover inline-list-cover"
         />
         <span data-slot="item-title" class="truncate">{shown.title}</span>
@@ -873,6 +887,7 @@
             cover={shown.cover}
             {coverUrl}
             isBlurred={veiled}
+            travelCover={travelsFrom(one)}
             class={[rowLook.cover, dimmed(one)]}
           />
           {#if !isIosPhone && !androidPhone.isOn && view.onCovers.showsDownloaded && one.hasDownloads && !isSelecting && !veiled}

@@ -77,6 +77,7 @@ function readSeries(reads: Reads) {
 
 function groupReading(reads: Reads) {
   return {
+    groupKey: "manga",
     name: "Manga",
     listSeries: readSeries(reads),
     countSeries: () => Promise.resolve({ status: "ok" as const, data: 1 }),
@@ -172,6 +173,7 @@ test("keeps the count of the newest listing when an older count answers last", a
   const answers = [waitingAnswer(), waitingAnswer(), waitingAnswer()];
   let asked = 0;
   const props = {
+    groupKey: "manga",
     name: "Manga",
     listSeries: () =>
       Promise.resolve({
