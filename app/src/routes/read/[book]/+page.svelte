@@ -41,8 +41,14 @@
   type Open = typeof data.open;
   let opened: { readonly open: Open; readonly book: BookShown } | undefined =
     $state.raw();
+  const hasArrived = $derived(opened?.open === data.open);
+  const keepsLoadingPage = $derived(
+    !hasArrived &&
+      page.state.readerPagedInto === true &&
+      opened?.book.kind === "found",
+  );
   const shown = $derived(
-    opened !== undefined && opened.open === data.open ? opened.book : OPENING,
+    hasArrived || keepsLoadingPage ? (opened?.book ?? OPENING) : OPENING,
   );
   const reports = readingReportsFor(document);
 
@@ -57,7 +63,7 @@
     }
   }
 
-  /** Waits for the outgoing reader to unmount and queue its close before opening another book. */
+  /** Lets the outgoing reader queue its close as the route changes before opening another book. */
   async function openWhenReady(open: Open, signal: AbortSignal): Promise<void> {
     await tick();
     await reports.send(async () => {
@@ -197,6 +203,7 @@
         {wayBack}
         {tapWindow}
         {leaveReader}
+        isHandingOff={keepsLoadingPage}
       />
     {/key}
   {/if}

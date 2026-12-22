@@ -3,7 +3,12 @@ import type { BrowserContext, Locator, Page } from "@playwright/test";
 import { CommandFailure } from "./fake-backend.ts";
 import { entry, type WireEntry } from "./history-entries.ts";
 import { expect, openFakeApp, test } from "./fixtures.ts";
-import { NOT_STARTED, readerBook, servePages } from "./reader-book.ts";
+import {
+  NEXT_BOOK,
+  NOT_STARTED,
+  readerBook,
+  servePages,
+} from "./reader-book.ts";
 import { FakeShelf, SERIES_ID, SERIES_TITLE } from "./series-shelf.ts";
 
 const FIRST = 0;
@@ -75,6 +80,16 @@ async function readingTwoBooks(
         title: shelf.titleOf(id === shelf.idOf(FIRST) ? FIRST : SECOND),
         series: SERIES_ID,
         seriesTitle: SERIES_TITLE,
+        next:
+          id === shelf.idOf(FIRST)
+            ? {
+                ...NEXT_BOOK,
+                id: shelf.idOf(SECOND),
+                title: shelf.titleOf(SECOND),
+                reading: { state: "started", page: 2 },
+                pageCount: PAGE_COUNT,
+              }
+            : null,
       };
     },
     readingRestored: async (id, page) => {
@@ -196,6 +211,48 @@ test("saves each book's page when switching before the first book's reply arrive
   }
 });
 
+async function turnIntoNextBook(page: Page): Promise<void> {
+  await page.keyboard.press("End");
+  await onPage(page, PAGE_COUNT);
+  await page.keyboard.press("ArrowRight");
+  await page.keyboard.press("ArrowRight");
+}
+
+test("keeps the named loading page while a page turn waits for outgoing progress", async ({
+  context,
+}) => {
+  const { page, shelf, reply, openedBooks, closedGenerations, lifecycle } =
+    await readingTwoBooks(context);
+  const nextHeading = page.getByRole("heading", {
+    level: 1,
+    name: shelf.titleOf(SECOND),
+  });
+
+  try {
+    await turnIntoNextBook(page);
+    await expect(page).toHaveURL(new RegExp(`/read/${shelf.idOf(SECOND)}$`));
+    await expect(nextHeading).toBeAttached();
+    await expect(page.locator("[data-book-loading]")).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: "Reading settings" }),
+    ).toHaveCount(0);
+    expect(openedBooks).toEqual([shelf.idOf(FIRST)]);
+
+    reply.resolve(undefined);
+
+    await onPage(page, 2);
+    await expect(nextHeading).toBeFocused();
+    expect(closedGenerations).toEqual([1]);
+    expect(lifecycle).toEqual([
+      `open ${shelf.idOf(FIRST)}`,
+      `close ${shelf.idOf(FIRST)}`,
+      `open ${shelf.idOf(SECOND)}`,
+    ]);
+  } finally {
+    reply.resolve(undefined);
+  }
+});
+
 test("reopens a book at the saved page when its previous close is queued", async ({
   context,
 }) => {
@@ -289,9 +346,9 @@ test("cleans up an abandoned native opening before reopening that book", async (
   const second = shelf.idOf(SECOND);
 
   try {
-    await page.keyboard.press("Escape");
-    await bookLink(SECOND).click();
+    await turnIntoNextBook(page);
     await expect.poll(() => openedBooks).toEqual([first, second]);
+    await expect(page.locator("[data-book-loading]")).toBeVisible();
     await page.keyboard.press("Escape");
     await bookLink(SECOND).click();
     await expect(page).toHaveURL(new RegExp(`/read/${second}$`));

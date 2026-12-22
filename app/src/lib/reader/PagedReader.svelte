@@ -198,6 +198,7 @@
     wayBack,
     tapWindow,
     leaveReader,
+    isHandingOff,
   }: {
     book: OpenedBook;
     platform: Platform;
@@ -207,6 +208,7 @@
     wayBack: ReaderWayBack;
     tapWindow: DoubleTapWindow;
     leaveReader: () => Promise<void>;
+    isHandingOff: boolean;
   } = $props();
 
   const arrival: ReadingArrival = untrack(() =>
@@ -1005,6 +1007,9 @@
   });
 
   function act(action: ReaderAction, press: KeyPress = "pressed"): void {
+    if (isHandingOff && action !== "back" && action !== "leave") {
+      return;
+    }
     if (press === "pressed") {
       isHoldFromAnotherBook = false;
     }
@@ -1742,6 +1747,12 @@
   });
 
   $effect(() => {
+    if (isHandingOff) {
+      report.close();
+    }
+  });
+
+  $effect(() => {
     const reached = pageReached;
     showedEarlierPage ||= reached < pageCount - 1;
     report.show(reached);
@@ -2157,7 +2168,7 @@
               }}
               onShownReady={() => {
                 startAt = undefined;
-                if (!hasOpened) {
+                if (!hasOpened && !isHandingOff) {
                   hasOpened = true;
                   controls.bookOpened();
                   forgetPagedInto();
@@ -2173,7 +2184,7 @@
               {spreads}
               {stripAt}
               {edges}
-              showsLoadingAtOnce={isPagedInto && opensAtEnd}
+              showsLoadingAtOnce={!isHandingOff && isPagedInto && opensAtEnd}
               {isSliderHeld}
               fit={look.fit}
               {guidedPanel}
@@ -2204,7 +2215,7 @@
               }}
               onShownReady={() => {
                 startAt = undefined;
-                if (!hasOpened) {
+                if (!hasOpened && !isHandingOff) {
                   hasOpened = true;
                   controls.bookOpened();
                   forgetPagedInto();
