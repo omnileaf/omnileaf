@@ -130,6 +130,7 @@
   import IosLabelSeriesSheet from "#lib/library/IosLabelSeriesSheet.svelte";
   import IosSelectionActions from "#lib/library/IosSelectionActions.svelte";
   import LibrarySelectionActions from "#lib/library/LibrarySelectionActions.svelte";
+  import { selectionReveal } from "#lib/library/selection-reveal.ts";
   import LibrarySelectionHeader from "#lib/library/LibrarySelectionHeader.svelte";
   import { isNotConnected } from "#lib/library/not-connected.ts";
   import { selectionActions } from "#lib/library/selection-actions.ts";
@@ -590,6 +591,9 @@
     await loadMissingFolders();
   }
   const selection = new Selection<SeriesId>();
+  const revealSelectionActions = $derived(
+    selection.isSelecting ? selectionReveal() : undefined,
+  );
   endsOnBack(
     () => selection.isSelecting,
     () => {
@@ -1583,10 +1587,12 @@
 {/snippet}
 
 {#snippet pickedCount()}
-  {m.library_selected_of({
-    count: selection.count,
-    total: seriesCount.count ?? selection.count,
-  })}
+  <p aria-live="polite" class="truncate">
+    {m.library_selected_of({
+      count: selection.count,
+      total: seriesCount.count ?? selection.count,
+    })}
+  </p>
 {/snippet}
 
 {#snippet activeFilters()}
@@ -1709,9 +1715,10 @@
         : undefined}
   >
     {#snippet actions()}
-      {#if isMac && selection.isSelecting && selection.count > 0}
+      {#if isMac && selection.isSelecting}
         <MacSelectionActions
           actions={actionsOnPicked}
+          hasSelection={selection.count > 0}
           onDelete={() => {
             removing = seriesTargets(selection.picked);
           }}
@@ -2063,6 +2070,7 @@
           {#if isIos}
             <IosSelectionActions
               {keepsLabels}
+              reveal={revealSelectionActions}
               isSpread={isIosPhone}
               onLabels={labelPicked}
               onMarkRead={markPickedRead}
@@ -2073,6 +2081,7 @@
           {:else}
             <LibrarySelectionActions
               count={selection.count}
+              reveal={revealSelectionActions}
               isPill={docksFilter}
               {keepsLabels}
               onLabels={labelPicked}

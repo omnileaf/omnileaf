@@ -1147,6 +1147,8 @@ export const TOKEN_THEME = {
     "hands-sweep",
     "indicator-shape",
     "indicator-turn",
+    "library-selection-reveal",
+    "library-selection-reveal-android",
     "nav-pop",
     "needle-sway",
     "needle-swing",

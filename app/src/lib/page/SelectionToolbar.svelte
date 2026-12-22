@@ -1,28 +1,46 @@
 <script lang="ts">
   import type { Snippet } from "svelte";
+  import type { HTMLAttributes } from "svelte/elements";
 
   import { Card } from "#lib/components/ui/card/index.ts";
 
   let {
     label,
     count,
+    countRoom,
     children,
-  }: {
+    class: className,
+    ...rest
+  }: HTMLAttributes<HTMLDivElement> & {
     label: string;
     count: string;
+    countRoom?: string | undefined;
     children: Snippet;
   } = $props();
 </script>
 
 <Card
+  {...rest}
   role="group"
   aria-label={label}
-  class="sticky inset-be-lg flex items-center gap-2xs self-center p-xs shadow-popover ios:rounded-full ios:border-transparent ios:bg-native-glass ios:shadow-native-shadow-glass ios:backdrop-blur-native-glass macos:rounded-full macos:border-transparent macos:bg-native-glass macos:shadow-native-shadow-glass macos:backdrop-blur-native-glass"
+  class={[
+    "sticky inset-be-lg flex items-center gap-2xs self-center p-xs shadow-popover ios:rounded-full ios:border-transparent ios:bg-native-glass ios:shadow-native-shadow-glass ios:backdrop-blur-native-glass macos:rounded-full macos:border-transparent macos:bg-native-glass macos:shadow-native-shadow-glass macos:backdrop-blur-native-glass",
+    className,
+  ]}
 >
   <span
-    class="me-xs rounded-control bg-accent-soft px-sm text-detail font-bold whitespace-nowrap"
+    class="relative me-xs rounded-control bg-accent-soft px-sm text-detail font-bold whitespace-nowrap tabular-nums"
   >
-    {count}
+    {#if countRoom === undefined}
+      {count}
+    {:else}
+      <span
+        aria-hidden="true"
+        data-label={countRoom}
+        class="invisible measured-label"
+      ></span>
+      <span class="absolute inset-none truncate px-sm">{count}</span>
+    {/if}
   </span>
   {@render children()}
 </Card>
