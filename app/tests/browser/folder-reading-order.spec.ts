@@ -1,4 +1,4 @@
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 
 import pseudo from "../../messages/en-XA.json" with { type: "json" };
 
@@ -66,6 +66,38 @@ function settingsButton(page: Page, name: string) {
     name: `Reading order for ${name}`,
     exact: true,
   });
+}
+
+function glyphLook(button: Locator) {
+  return button.locator("svg, [data-icon]").evaluate((glyph) => {
+    const { width, height } = glyph.getBoundingClientRect();
+    return { width, height, colour: getComputedStyle(glyph).color };
+  });
+}
+
+async function backToSettings(page: Page): Promise<void> {
+  await page.getByRole("link", { name: "Back to Settings" }).click();
+  await expect(
+    page.getByRole("heading", { level: 1, name: "Settings" }),
+  ).toBeFocused();
+}
+
+async function openLibrarySettings(page: Page): Promise<void> {
+  await page
+    .getByRole("main")
+    .getByRole("link", { name: /^Library/ })
+    .click();
+  await expect(
+    page.getByRole("heading", { level: 1, name: "Library" }),
+  ).toBeFocused();
+}
+
+async function openLibrary(page: Page): Promise<void> {
+  await page
+    .getByRole("navigation", { name: "Main" })
+    .getByRole("link", { name: "Library" })
+    .click();
+  await expect(page).toHaveURL("/");
 }
 
 test.describe("folder presets in Library settings", { tag: "@native" }, () => {
@@ -370,9 +402,7 @@ test(
     await page.goto("/settings/library");
     await page.getByRole("button", { name: "Add a folder" }).click();
     await expect(page.getByText(/Counting/).first()).toBeVisible();
-    const back = page.getByRole("link", { name: "Back to Settings" });
-    await back.click();
-    await expect(page).toHaveURL(/\/settings$/);
+    await backToSettings(page);
 
     state = {
       scan,
@@ -380,10 +410,7 @@ test(
       task: { ...importing, step: { kind: "finished", result: SCAN } },
     };
     await emitFakeEvent(page, "folder-scan-changed", state);
-    await page
-      .getByRole("link", { name: /^Library/ })
-      .first()
-      .click();
+    await openLibrarySettings(page);
     const skip = page.getByRole("button", {
       name: `Skip reading order for ${FOLDER.name}`,
     });
@@ -392,17 +419,36 @@ test(
     await expect(
       page.getByRole("button", { name: "Add a folder" }),
     ).toBeFocused();
-    await back.click();
-    await page
-      .getByRole("link", { name: /^Library/ })
-      .first()
-      .click();
+    await backToSettings(page);
+    await openLibrarySettings(page);
 
     await expect(skip).toHaveCount(0);
   },
 );
 
-for (const platform of ["linux", "android"] as const) {
+for (const platform of ["ios", "android"] as const) {
+  test(`draws a folder's reading order glyph like its rescan glyph on ${platform}`, async ({
+    context,
+  }) => {
+    const page = await openFakeApp(context, {
+      ...backend(false),
+      appInfo: () => fakeAppInfo(platform),
+    });
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto("/settings/library");
+    const rescan = page.getByRole("button", { name: `Rescan ${FOLDER.name}` });
+    await expect(rescan).toBeVisible();
+
+    expect(await glyphLook(settingsButton(page, FOLDER.name))).toEqual(
+      await glyphLook(rescan),
+    );
+  });
+}
+
+for (const { platform, returnToLibrary } of [
+  { platform: "linux", returnToLibrary: openLibrary },
+  { platform: "android", returnToLibrary: openLibrarySettings },
+] as const) {
   test(`keeps a ${platform} folder offer when its add replies after the scan and navigation`, async ({
     context,
   }) => {
@@ -422,11 +468,8 @@ for (const platform of ["linux", "android"] as const) {
     await page.goto("/settings/library");
     await page.getByRole("button", { name: "Add a folder" }).click();
     await command.promise;
-    await page.getByRole("link", { name: "Back to Settings" }).click();
-    await page
-      .getByRole("link", { name: /^Library/ })
-      .first()
-      .click();
+    await backToSettings(page);
+    await returnToLibrary(page);
     const step = { kind: "finished", result: SCAN } as const;
     await emitFakeEvent(page, "folder-scan-changed", {
       scan,
