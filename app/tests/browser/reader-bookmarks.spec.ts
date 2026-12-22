@@ -577,30 +577,50 @@ test.describe("bookmark recovery across book changes", () => {
     ).getByRole("button", { name: "Try again" });
   }
 
-  test("offers Undo for a late removal without changing the next book", async ({
-    page,
-  }) => {
-    kept.set(BOOK_ID, new Set([0]));
-    await openBook(page);
-    await bookmark(page).click();
-    await expect(bookmark(page)).toHaveAttribute("aria-disabled", "true");
-    await nextBook(page);
+  for (const isOn of [false, true]) {
+    test(`offers Undo for a late ${isOn ? "addition after closing the reader" : "removal without changing the next book"}`, async ({
+      page,
+    }) => {
+      if (!isOn) {
+        kept.set(BOOK_ID, new Set([0]));
+      }
+      await openBook(page);
+      await bookmark(page).click();
+      await expect(bookmark(page)).toHaveAttribute("aria-disabled", "true");
+      if (isOn) {
+        await page
+          .getByRole("link", {
+            name: `Back to ${BOOK_SERIES_TITLE}`,
+            exact: true,
+          })
+          .click();
+        await expect(page).toHaveURL(/\/series\//u);
+      } else {
+        await nextBook(page);
+      }
 
-    delayed.resolve(null);
-    const undo = toast(page, "Bookmark on page 1 removed").getByRole("button", {
-      name: "Undo",
+      delayed.resolve(null);
+      const undo = toast(
+        page,
+        isOn ? "Page 1 bookmarked" : "Bookmark on page 1 removed",
+      ).getByRole("button", {
+        name: "Undo",
+      });
+      await expect(undo).toBeVisible();
+      await undo.click();
+
+      await expect
+        .poll(() => written)
+        .toEqual([
+          { book: BOOK_ID, pages: [0], on: isOn },
+          { book: BOOK_ID, pages: [0], on: !isOn },
+        ]);
+      if (!isOn) {
+        await expect(bookmark(page)).toHaveAttribute("aria-pressed", "false");
+      }
+      await expect.poll(() => kept.get(BOOK_ID)?.has(0)).toBe(!isOn);
     });
-    await expect(undo).toBeVisible();
-    await undo.click();
-
-    await expect
-      .poll(() => written)
-      .toEqual([
-        { book: BOOK_ID, pages: [0], on: false },
-        { book: BOOK_ID, pages: [0], on: true },
-      ]);
-    await expect(bookmark(page)).toHaveAttribute("aria-pressed", "false");
-  });
+  }
 
   for (const edit of ["retry", "save again"] as const) {
     test(`reopening a book can ${edit} after a failed Undo on the next book`, async ({

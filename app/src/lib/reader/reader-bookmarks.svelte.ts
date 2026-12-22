@@ -279,11 +279,7 @@ class BookBookmarks {
       if (intent.reader.isOpen) {
         settle?.();
       }
-      if (
-        intent.kind === "change" &&
-        intent.offersUndo &&
-        (intent.reader.isOpen || !change.isOn)
-      ) {
+      if (intent.kind === "change" && intent.offersUndo) {
         this.#offerUndo(attempt, intent.reader);
       }
     } finally {
