@@ -274,3 +274,90 @@ test("keeps the removal of a tag that is still there, and forgets one already go
     tagSources: { metadata: "2", personal: {} },
   });
 });
+
+test("includes unfinished names in a save without changing the draft", () => {
+  const draft = loaded(labelsOf({ tags: [], suggestedTags: [] }));
+
+  const changes = draft.changes({ category: "  Later ", tag: " Aurora " });
+
+  expect(changes).toMatchObject({
+    categoriesCreated: ["Later"],
+    tagsAdded: ["Aurora"],
+  });
+  expect(draft.changes()).toMatchObject({
+    categoriesCreated: [],
+    tagsAdded: [],
+  });
+});
+
+test("omits unfinished names that match staged labels", () => {
+  const draft = loaded();
+  draft.addCategory("Plan to read");
+  draft.addTag("Letters");
+
+  const changes = draft.changes({
+    category: "  PLAN to  read ",
+    tag: " letters ",
+  });
+
+  expect(changes).toMatchObject({
+    categoriesCreated: ["Plan to read"],
+    tagsAdded: ["Letters"],
+  });
+});
+
+test("assigns a matching existing category to all selected series", () => {
+  const draft = loaded();
+
+  const changes = draft.changes({ category: " manga ", tag: "" });
+
+  expect(changes).toMatchObject({
+    categoriesAdded: ["c2"],
+    categoriesCreated: [],
+  });
+});
+
+test("keeps explicit removals when unfinished names match removed labels", () => {
+  const draft = loaded();
+  draft.choices.c1 = "none";
+  draft.removeTag("Sea");
+
+  const changes = draft.changes({ category: " reading ", tag: " SEA " });
+
+  expect(changes).toMatchObject({
+    categoriesRemoved: ["c1"],
+    categoriesCreated: [],
+    tagsRemoved: ["Sea"],
+    tagsAdded: [],
+  });
+});
+
+test("omits unfinished names that are blank after normalisation", () => {
+  const draft = loaded();
+
+  expect(draft.changes({ category: "  ", tag: "\u0085" })).toEqual(
+    draft.changes(),
+  );
+});
+
+test("applies a pending tag held by only some of the selected series", () => {
+  const draft = loaded();
+  expect(draft.changes({ category: "", tag: " seinen " }).tagsAdded).toEqual([
+    "Seinen",
+  ]);
+  draft.removeTag("Seinen");
+  expect(draft.changes({ category: "", tag: "seinen" }).tagsAdded).toEqual([]);
+});
+
+test("compares pending names exactly as they will be submitted", () => {
+  const draft = loaded();
+  draft.choices.c1 = "none";
+  draft.removeTag("Sea");
+  draft.addCategory("Later");
+  expect(
+    draft.changes({ category: "\uFEFFReading", tag: "Sea\uFEFF" }),
+  ).toEqual(draft.changes());
+  expect(draft.changes({ category: "Later\uFEFF", tag: "" })).toEqual(
+    draft.changes(),
+  );
+});
