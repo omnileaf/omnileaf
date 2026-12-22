@@ -52,6 +52,7 @@
     showsPreviews,
     isShown,
     hidesSlider,
+    returnToPage,
     onPlay,
     onSeek,
     onSliderHeld,
@@ -70,6 +71,7 @@
     showsPreviews: boolean;
     isShown: boolean;
     hidesSlider: boolean;
+    returnToPage?: Snippet;
     onPlay: (() => void) | undefined;
     onSeek: (index: number) => void;
     onSliderHeld: (isHeld: boolean) => void;
@@ -252,4 +254,5 @@
       {timeLeftWords(secondsLeft, timeLeftIn)}
     </p>
   {/if}
+  {@render returnToPage?.()}
 </div>

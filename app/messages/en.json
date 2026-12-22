@@ -3006,6 +3006,19 @@
   "reader_guide_click_body_rtl": "Click the left third for the next page and the right third to go back. Click the middle to show the controls. ← and Space work too.",
   "reader_guide_done": "Got it",
   "reader_shortcuts_close": "Close keyboard shortcuts",
+  "reader_jump_to_page": "Jump to page",
+  "reader_jump_page_number": "Page number",
+  "reader_jump_page_range": "Enter a whole page number from 1 to {count}.",
+  "reader_jump_page_invalid": "Use digits to enter a page from 1 to {count}.",
+  "reader_jump_page_submit": "Jump",
+  "reader_return_to_page": [
+    {
+      "declarations": ["input page", "local formattedPage = page: number"],
+      "match": {
+        "*": "Return to page {formattedPage}"
+      }
+    }
+  ],
   "reader_jump_to_book": "Jump to a book",
   "reader_jump_from_book": "{title}, Jump to a book",
   "reader_jump_from_series_book": "{series} {title} {page}, Jump to a book",
