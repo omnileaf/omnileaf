@@ -11,6 +11,7 @@ import {
 import { type FakeBackend, fakeProtocolRoute } from "./fake-backend.ts";
 import {
   APP_PAGES,
+  appPageShown,
   expect,
   onPlatform,
   LARGEST_TEXT_SCALE,
@@ -220,7 +221,7 @@ for (const platform of PLATFORMS) {
             window.localStorage.setItem("omnileaf.language", chosen);
           }, language);
           await page.goto(path);
-          await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+          await appPageShown(page);
 
           await expectNothingSpills(page);
         });
@@ -231,7 +232,7 @@ for (const platform of PLATFORMS) {
       }) => {
         await page.setViewportSize(IPAD_LANDSCAPE);
         await page.goto(path);
-        await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+        await appPageShown(page);
 
         await expectNothingSpills(page);
       });

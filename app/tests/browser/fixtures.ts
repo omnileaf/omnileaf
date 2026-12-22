@@ -912,6 +912,12 @@ export const APP_PAGES = [
   "/read/0190a3e4-0000-8000-8000-00000000000f",
 ] as const;
 
+/** Waits for the page itself, as a book's address first shows a heading of its own while the book opens. */
+export async function appPageShown(page: Page): Promise<void> {
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+  await expect(page.locator("main[aria-busy=true]")).toHaveCount(0);
+}
+
 type Violations = Awaited<ReturnType<AxeBuilder["analyze"]>>["violations"];
 
 function runningAnimations(page: Page): Promise<string[]> {
