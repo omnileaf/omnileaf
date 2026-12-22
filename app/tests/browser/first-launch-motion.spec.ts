@@ -123,6 +123,7 @@ test("does not replay the step entrance when reduced motion is turned back off",
 
   await page.emulateMedia({ reducedMotion: "reduce" });
   await expect.poll(() => stepAnimationCount(main)).toBe(0);
+  await expect(main.locator("[data-step-entering]")).toHaveCount(0);
   await page.emulateMedia({ reducedMotion: "no-preference" });
   expect(await stepAnimationCount(main)).toBe(0);
 });
