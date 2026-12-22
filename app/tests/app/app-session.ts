@@ -13,6 +13,7 @@ import {
   type FinishedTest,
   hasFailed,
   saveFailedScreen,
+  savingFailedScreen,
 } from "./failed-screen.ts";
 import { finishFirstLaunchIfShown } from "./first-launch.ts";
 import { followSimulatorWindow } from "./simulator-window.ts";
@@ -76,7 +77,9 @@ const LIBRARY_LINK = mainNavigationLink("Library");
 const BACK_LINK = xpath("//a[@data-back-link]");
 const SETTINGS_LINK = mainNavigationLink("Settings");
 const LIBRARY_SETTINGS_LINK = xpath("//main//a[@href='/settings/library']");
-const ADD_FOLDER_BUTTON = xpath("//button[normalize-space()='Add a folder']");
+export const ADD_FOLDER_BUTTON = xpath(
+  "//button[normalize-space()='Add a folder']",
+);
 export const FINISHED_SCAN_REPORT = xpath(
   "//*[@data-sonner-toast or @data-info-bar]//p[starts-with(normalize-space(), 'Added ')]",
 );
@@ -113,10 +116,14 @@ async function sessionCapabilities(app: AppUnderTest): Promise<Capabilities> {
   return followSimulatorWindow(app.capabilities, app.simulatorWindowApp);
 }
 
-export async function addSampleLibrary(session: Session): Promise<void> {
+export async function openLibrarySettings(session: Session): Promise<void> {
   await openLibraryPage(session);
-  await (await session.waitFor(SETTINGS_LINK)).click();
-  await (await session.waitFor(LIBRARY_SETTINGS_LINK)).click();
+  await clickWhenShown(session, SETTINGS_LINK);
+  await clickWhenShown(session, LIBRARY_SETTINGS_LINK);
+}
+
+export async function addSampleLibrary(session: Session): Promise<void> {
+  await openLibrarySettings(session);
   await (await session.waitFor(ADD_FOLDER_BUTTON)).click();
   await session.waitFor(FINISHED_SCAN_REPORT);
   await openLibraryPage(session);
@@ -134,11 +141,19 @@ export function useAppSession(
 
   beforeAll(async () => {
     const app = inject("appUnderTest");
-    session = await Session.start(
+    const started = await Session.start(
       new URL(app.server),
       await sessionCapabilities(app),
     );
-    await finishFirstLaunchIfShown(session);
+    session = started;
+    const finishFirstLaunch = () => finishFirstLaunchIfShown(started);
+    await (hasNativeScreen(app)
+      ? savingFailedScreen(
+          started,
+          { name: "setup", file: { name: expect.getState().testPath ?? "" } },
+          finishFirstLaunch,
+        )
+      : finishFirstLaunch());
   });
 
   beforeEach(async () => {

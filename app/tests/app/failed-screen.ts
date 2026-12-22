@@ -48,4 +48,22 @@ export async function saveFailedScreen(
   const file = join(folder, fileNameFor(test));
   await save(`${file}.png`, () => session.screenshot());
   await save(`${file}.xml`, () => session.nativeSource());
+  await save(`${file}.txt`, async () => {
+    const { url, title, text } = await session.page();
+    return `${url}\n${title}\n\n${text}\n`;
+  });
+}
+
+export async function savingFailedScreen(
+  session: Session,
+  setup: FinishedTest,
+  steps: () => Promise<void>,
+  folder?: string,
+): Promise<void> {
+  try {
+    await steps();
+  } catch (error) {
+    await saveFailedScreen(session, setup, folder);
+    throw error;
+  }
 }

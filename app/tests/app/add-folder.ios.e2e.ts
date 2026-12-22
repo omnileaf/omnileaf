@@ -6,9 +6,9 @@ import { promisify } from "node:util";
 import { beforeAll, beforeEach, expect, test } from "vitest";
 
 import {
+  ADD_FOLDER_BUTTON,
   FINISHED_SCAN_REPORT,
-  mainNavigationLink,
-  openLibraryPage,
+  openLibrarySettings,
   useAppSession,
 } from "./app-session.ts";
 import { capability } from "./app-under-test.ts";
@@ -19,7 +19,9 @@ import {
   LEFT_OPEN_TIMEOUT_MS,
   PICKER_APPEARS_TIMEOUT_MS,
   pickFolderInOnMyDevice,
+  READY_ADD_FOLDER_BUTTON,
   RECENT_TAB,
+  warmUpFilesPicker,
 } from "./files-picker.ts";
 import { relaunchOnSimulator } from "./ios-app-data.ts";
 import { SAMPLE_LIBRARY, writeSampleLibrary } from "./sample-library.ts";
@@ -32,12 +34,6 @@ const SIMCTL_TIMEOUT_MS = 30_000;
 const SCAN_TIMEOUT_MS = 60_000;
 const PICKER_TEST_TIMEOUT_MS = 220_000;
 
-const ADD_FOLDER_BUTTON = xpath("//button[normalize-space()='Add a folder']");
-const READY_ADD_FOLDER_BUTTON = xpath(
-  "//button[normalize-space()='Add a folder'][not(@disabled)]",
-);
-const SETTINGS_LINK = mainNavigationLink("Settings");
-const LIBRARY_SETTINGS_LINK = xpath("//main//a[@href='/settings/library']");
 const RESCAN_SAMPLE_LIBRARY = xpath(
   `//button[@aria-label='Rescan ${SAMPLE_LIBRARY.name}']`,
 );
@@ -74,14 +70,8 @@ async function onMyDeviceFolder(): Promise<string> {
   return join(group.trim(), ON_MY_DEVICE_FOLDER);
 }
 
-async function openLibrarySettings(): Promise<void> {
-  await openLibraryPage(appSession());
-  await (await appSession().waitFor(SETTINGS_LINK)).click();
-  await (await appSession().waitFor(LIBRARY_SETTINGS_LINK)).click();
-}
-
 async function addSampleLibrary(): Promise<string> {
-  await openLibrarySettings();
+  await openLibrarySettings(appSession());
   await (await appSession().waitFor(ADD_FOLDER_BUTTON)).click();
   await pickFolderInOnMyDevice(appSession(), SAMPLE_LIBRARY.name);
   return (
@@ -101,6 +91,7 @@ beforeAll(async () => {
 
 beforeEach(async () => {
   await closeAnyPicker(appSession(), LEFT_OPEN_TIMEOUT_MS);
+  await warmUpFilesPicker(appSession());
 });
 
 test(
@@ -121,7 +112,7 @@ test(
 
     await appSession().relaunchApp(relaunchOnSimulator);
 
-    await openLibrarySettings();
+    await openLibrarySettings(appSession());
     await (await appSession().waitFor(RESCAN_SAMPLE_LIBRARY)).click();
     const report = await appSession().waitFor(
       UP_TO_DATE_REPORT,
@@ -135,7 +126,7 @@ test(
   "adds nothing when the Files picker is cancelled",
   { timeout: PICKER_TEST_TIMEOUT_MS },
   async () => {
-    await openLibrarySettings();
+    await openLibrarySettings(appSession());
     await (await appSession().waitFor(ADD_FOLDER_BUTTON)).click();
 
     await appSession().inNativeContext(async () => {

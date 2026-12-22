@@ -3,15 +3,29 @@ import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 
-import { afterAll, beforeAll, describe, expect, test } from "vitest";
+import {
+  afterAll,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  test,
+} from "vitest";
 
-import { mainNavigationLink, useAppSession } from "./app-session.ts";
+import {
+  ADD_FOLDER_BUTTON,
+  clickWhenShown,
+  mainNavigationLink,
+  openLibrarySettings,
+  useAppSession,
+} from "./app-session.ts";
 import { capability } from "./app-under-test.ts";
 import {
   cancelPicker,
   closePickerLeftBy,
   PICKER_APPEARS_TIMEOUT_MS,
   RECENT_TAB,
+  warmUpFilesPicker,
 } from "./files-picker.ts";
 import { segmentedOption } from "./segmented-control.ts";
 import { isMiddleOfScreenDark, readStatusBar } from "./status-bar.ts";
@@ -34,8 +48,6 @@ const SETTINGS_LINK = mainNavigationLink("Settings");
 const APPEARANCE_LINK = xpath(
   "//main//a[starts-with(normalize-space(), 'Appearance')]",
 );
-const LIBRARY_SETTINGS_LINK = xpath("//main//a[@href='/settings/library']");
-const ADD_FOLDER_BUTTON = xpath("//button[normalize-space()='Add a folder']");
 
 const run = promisify(execFile);
 
@@ -77,9 +89,8 @@ async function settledScreenshot(
 }
 
 async function openFolderPicker(): Promise<void> {
-  await (await appSession().waitFor(SETTINGS_LINK)).click();
-  await (await appSession().waitFor(LIBRARY_SETTINGS_LINK)).click();
-  await (await appSession().waitFor(ADD_FOLDER_BUTTON)).click();
+  await openLibrarySettings(appSession());
+  await clickWhenShown(appSession(), ADD_FOLDER_BUTTON);
   await appSession().inNativeContext(async () => {
     await appSession().waitFor(RECENT_TAB, PICKER_APPEARS_TIMEOUT_MS);
   });
@@ -128,17 +139,23 @@ describe.each(SYSTEM_APPEARANCES)("on a %s system", (system) => {
   );
 });
 
-test(
-  "shows the folder picker in the dark theme on a light system",
-  { timeout: PICKER_TEST_TIMEOUT_MS },
-  async () => {
-    await appSession().runMobileCommand("setAppearance", { style: "light" });
-    await chooseTheme("Dark");
+describe("with the Files picker already warm", () => {
+  beforeEach(async () => {
+    await warmUpFilesPicker(appSession());
+  });
 
-    await openFolderPicker();
-    const picker = await settledScreenshot(isMiddleOfScreenDark);
-    await cancelPicker(appSession());
+  test(
+    "shows the folder picker in the dark theme on a light system",
+    { timeout: PICKER_TEST_TIMEOUT_MS },
+    async () => {
+      await appSession().runMobileCommand("setAppearance", { style: "light" });
+      await chooseTheme("Dark");
 
-    expect(isMiddleOfScreenDark(picker)).toBe(true);
-  },
-);
+      await openFolderPicker();
+      const picker = await settledScreenshot(isMiddleOfScreenDark);
+      await cancelPicker(appSession());
+
+      expect(isMiddleOfScreenDark(picker)).toBe(true);
+    },
+  );
+});
