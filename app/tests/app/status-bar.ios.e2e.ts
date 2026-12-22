@@ -3,7 +3,7 @@ import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 
-import { afterAll, afterEach, beforeAll, describe, expect, test } from "vitest";
+import { afterAll, beforeAll, describe, expect, test } from "vitest";
 
 import { mainNavigationLink, useAppSession } from "./app-session.ts";
 import { capability } from "./app-under-test.ts";
@@ -39,7 +39,7 @@ const ADD_FOLDER_BUTTON = xpath("//button[normalize-space()='Add a folder']");
 
 const run = promisify(execFile);
 
-const appSession = useAppSession();
+const appSession = useAppSession(closePickerLeftBy);
 
 let systemAppearanceBefore: unknown;
 
@@ -90,10 +90,6 @@ beforeAll(async () => {
     "getAppearance",
     {},
   );
-});
-
-afterEach(async ({ task }) => {
-  await closePickerLeftBy(appSession(), task);
 });
 
 afterAll(async () => {

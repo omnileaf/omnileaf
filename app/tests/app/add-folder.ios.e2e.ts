@@ -3,7 +3,7 @@ import { mkdir, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { promisify } from "node:util";
 
-import { afterEach, beforeAll, beforeEach, expect, test } from "vitest";
+import { beforeAll, beforeEach, expect, test } from "vitest";
 
 import {
   FINISHED_SCAN_REPORT,
@@ -49,7 +49,7 @@ const SCAN_REPORT = `Added ${String(SAMPLE_LIBRARY.books)} books from ${SAMPLE_L
 
 const run = promisify(execFile);
 
-const appSession = useAppSession();
+const appSession = useAppSession(closePickerLeftBy);
 
 /** Finds where the Simulator keeps On My iPhone, which the Files app only lists as a group container. */
 async function onMyDeviceFolder(): Promise<string> {
@@ -101,10 +101,6 @@ beforeAll(async () => {
 
 beforeEach(async () => {
   await closeAnyPicker(appSession(), LEFT_OPEN_TIMEOUT_MS);
-});
-
-afterEach(async ({ task }) => {
-  await closePickerLeftBy(appSession(), task);
 });
 
 test(

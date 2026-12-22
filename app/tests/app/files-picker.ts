@@ -1,3 +1,9 @@
+import { writeFile } from "node:fs/promises";
+import { join } from "node:path";
+
+import { capability } from "./app-under-test.ts";
+import { type FinishedTest, hasFailed, TEST_RESULTS } from "./failed-screen.ts";
+import { saveSimulatorLog } from "./simulator-log.ts";
 import {
   type Locator,
   type Session,
@@ -10,6 +16,9 @@ export const PICKER_APPEARS_TIMEOUT_MS = 60_000;
 export const PICKER_TIMEOUT_MS = 20_000;
 export const LEFT_OPEN_TIMEOUT_MS = 1_000;
 const LISTING_SETTLES_MS = 3_000;
+const PICKER_LOG_WINDOW = "4m";
+const PICKER_LOG_PROCESSES =
+  'process == "Omnileaf" OR process == "runningboardd" OR process CONTAINS "DocumentManager" OR process BEGINSWITH[c] "fileprovider"';
 
 export const RECENT_TAB = xpath(
   "//XCUIElementTypeButton[@name='Recent' or @name='Recents']",
@@ -62,10 +71,6 @@ export async function cancelPicker(session: Session): Promise<void> {
   });
 }
 
-interface FinishedTest {
-  readonly result?: { readonly state?: string } | undefined;
-}
-
 export async function closeAnyPicker(
   session: Session,
   timeoutMs: number,
@@ -80,14 +85,30 @@ export async function closeAnyPicker(
   });
 }
 
+/** Saved once a late picker has had its time to open, so the log covers how long its process took to start. */
+async function savePickerLog(): Promise<void> {
+  const file = join(TEST_RESULTS, "ios-files-picker.log");
+  await saveSimulatorLog(
+    {
+      udid: capability("appium:udid"),
+      last: PICKER_LOG_WINDOW,
+      predicate: PICKER_LOG_PROCESSES,
+    },
+    file,
+  ).catch((error: unknown) => writeFile(file, String(error)));
+}
+
 export async function closePickerLeftBy(
   session: Session,
   test: FinishedTest,
 ): Promise<void> {
-  await closeAnyPicker(
-    session,
-    test.result?.state === "fail"
-      ? PICKER_APPEARS_TIMEOUT_MS
-      : LEFT_OPEN_TIMEOUT_MS,
-  );
+  if (!hasFailed(test)) {
+    await closeAnyPicker(session, LEFT_OPEN_TIMEOUT_MS);
+    return;
+  }
+  try {
+    await closeAnyPicker(session, PICKER_APPEARS_TIMEOUT_MS);
+  } finally {
+    await savePickerLog();
+  }
 }
