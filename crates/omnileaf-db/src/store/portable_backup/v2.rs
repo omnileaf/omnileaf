@@ -827,7 +827,7 @@ pub(super) mod test_sealing {
 pub(super) mod test_stream {
     use std::io::{Read, Write};
 
-    use super::{FORMAT, LEVEL, NO_FLAGS, ZSTD, kind::Kind, wire::put_varint};
+    use super::{LEVEL, NO_FLAGS, ZSTD, kind::Kind, wire::put_varint};
     use crate::store::portable_backup::framing::MAGIC;
 
     pub(in super::super) fn records_of(file: &[u8]) -> Vec<u8> {
@@ -840,16 +840,16 @@ pub(super) mod test_stream {
     }
 
     /// Compresses records the way the writer does, so only what a test changes can make a reader refuse them.
-    pub(in super::super) fn file_of(records: &[u8]) -> Vec<u8> {
-        compressed(records, false)
+    pub(in super::super) fn file_of(format: u8, records: &[u8]) -> Vec<u8> {
+        compressed(format, records, false)
     }
 
-    pub(in super::super) fn file_of_checked(records: &[u8]) -> Vec<u8> {
-        compressed(records, true)
+    pub(in super::super) fn file_of_checked(format: u8, records: &[u8]) -> Vec<u8> {
+        compressed(format, records, true)
     }
 
-    fn compressed(records: &[u8], is_checked: bool) -> Vec<u8> {
-        let file = [MAGIC, &[FORMAT, NO_FLAGS, ZSTD]].concat();
+    fn compressed(format: u8, records: &[u8], is_checked: bool) -> Vec<u8> {
+        let file = [MAGIC, &[format, NO_FLAGS, ZSTD]].concat();
         let mut encoder = zstd::stream::write::Encoder::new(file, i32::from(LEVEL)).unwrap();
         encoder.include_checksum(is_checked).unwrap();
         encoder.include_contentsize(false).unwrap();
@@ -859,13 +859,14 @@ pub(super) mod test_stream {
 
     /// Streams records and their end record into a file without holding the decompressed stream.
     pub(in super::super) fn file_of_records(
+        format: u8,
         bodies: impl Iterator<Item = (u8, Vec<u8>)>,
     ) -> Vec<u8> {
-        let file = [MAGIC, &[FORMAT, NO_FLAGS, ZSTD]].concat();
+        let file = [MAGIC, &[format, NO_FLAGS, ZSTD]].concat();
         let mut encoder = zstd::stream::write::Encoder::new(file, i32::from(LEVEL)).unwrap();
         encoder.include_contentsize(false).unwrap();
         let mut hash = blake3::Hasher::new();
-        hash.update(&super::preamble(FORMAT, NO_FLAGS));
+        hash.update(&super::preamble(format, NO_FLAGS));
         let mut count = 0_u64;
         for (kind, body) in bodies {
             let mut head = vec![kind];
@@ -944,7 +945,7 @@ pub(super) mod test_stream {
     }
 
     /// Writes records back with a fresh end record, so a test can change them and still pass the hash.
-    pub(in super::super) fn sealed(bodies: &[(u8, Vec<u8>)]) -> Vec<u8> {
+    pub(in super::super) fn sealed(format: u8, bodies: &[(u8, Vec<u8>)]) -> Vec<u8> {
         let mut records = Vec::new();
         for (kind, body) in bodies {
             records.push(*kind);
@@ -952,7 +953,7 @@ pub(super) mod test_stream {
             records.extend_from_slice(body);
         }
         let mut hash = blake3::Hasher::new();
-        hash.update(&super::preamble(FORMAT, NO_FLAGS));
+        hash.update(&super::preamble(format, NO_FLAGS));
         hash.update(&records);
         let mut end = Vec::new();
         put_varint(&mut end, bodies.len() as u64);

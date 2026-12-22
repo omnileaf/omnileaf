@@ -480,7 +480,7 @@ fn tells_a_file_that_is_not_a_backup_from_a_damaged_one_and_one_from_a_newer_app
     let rewritten = |edit: &dyn Fn(&mut Records)| {
         let mut changed = bodies.clone();
         edit(&mut changed);
-        test_stream::file_of(&test_stream::sealed(&changed))
+        test_stream::file_of(v2::FORMAT, &test_stream::sealed(v2::FORMAT, &changed))
     };
     let with = |at: usize, value: u8| {
         let mut changed = bytes.clone();
@@ -520,7 +520,7 @@ fn tells_a_file_that_is_not_a_backup_from_a_damaged_one_and_one_from_a_newer_app
         ),
         (
             "a record changed under its hash",
-            test_stream::file_of(&{
+            test_stream::file_of(v2::FORMAT, &{
                 let mut changed = records.clone();
                 let at = records.len() / 2;
                 changed[at] ^= 1;
@@ -596,7 +596,7 @@ async fn a_file_cut_at_any_point_is_damaged_and_changes_nothing() {
     boundaries.push(records.len() - 1);
 
     for cut in boundaries.iter().chain(&middles) {
-        let file = test_stream::file_of(&records[..*cut]);
+        let file = test_stream::file_of(v2::FORMAT, &records[..*cut]);
         assert_refused(&file, is_damaged, &format!("records cut at {cut}"));
     }
     for cut in 1..bytes.len() {
@@ -619,6 +619,7 @@ fn file_of_long_summaries(edits: usize) -> Vec<u8> {
         .filter(|(kind, _)| *kind > SERIES_EDIT)
         .cloned();
     test_stream::file_of_records(
+        v2::FORMAT,
         before
             .chain((0..edits).map(|number| {
                 let mut body = series(100_000 + u32::try_from(number).unwrap())
@@ -630,6 +631,31 @@ fn file_of_long_summaries(edits: usize) -> Vec<u8> {
             }))
             .chain(after),
     )
+}
+
+#[test]
+fn refuses_a_bookmark_note_in_a_version_two_file_as_damaged() {
+    const BOOKMARK: u8 = 0x11;
+    const BOOKMARK_NOTE: u8 = 0x12;
+    let bookmark = [&book(1, 1).as_bytes()[..], &[3]].concat();
+    let mut note = bookmark.clone();
+    test_stream::put_text(&mut note, "Example");
+    let file_in = |format: u8| {
+        let mut bodies = test_stream::bodies(&test_stream::records_of(&written(
+            &LibraryData::default(),
+            false,
+        )));
+        bodies.splice(
+            1..1,
+            [(BOOKMARK, bookmark.clone()), (BOOKMARK_NOTE, note.clone())],
+        );
+        test_stream::file_of(format, &test_stream::sealed(format, &bodies))
+    };
+
+    let backup = PortableBackup::parse(&file_in(v2::FORMAT_WITH_NOTES)).unwrap();
+
+    assert_eq!(backup.data.notes.len(), 1);
+    assert_refused(&file_in(v2::FORMAT), is_damaged, "a note in version 2");
 }
 
 #[test]
@@ -655,7 +681,7 @@ fn refuses_a_small_file_that_expands_past_the_decompressed_budget() {
 fn refuses_a_frame_with_a_larger_window_a_checksum_a_size_or_a_dictionary() {
     let bytes = written(&invented_library(2), true);
     let records = test_stream::records_of(&bytes);
-    assert!(PortableBackup::parse(&test_stream::file_of(&records)).is_ok());
+    assert!(PortableBackup::parse(&test_stream::file_of(v2::FORMAT, &records)).is_ok());
     let descriptor_at = MAGIC_LENGTH + 3 + 4;
     let with = |at: usize, value: u8| {
         let mut changed = bytes.clone();
@@ -668,7 +694,10 @@ fn refuses_a_frame_with_a_larger_window_a_checksum_a_size_or_a_dictionary() {
             "a window just over 8 MiB",
             with(descriptor_at + 1, ((23 - 10) << 3) | 1),
         ),
-        ("a checksum", test_stream::file_of_checked(&records)),
+        (
+            "a checksum",
+            test_stream::file_of_checked(v2::FORMAT, &records),
+        ),
         ("its size", zstd_with_size(&records)),
         ("a dictionary id", with(descriptor_at, 0b01)),
         ("a skippable frame first", {
@@ -684,7 +713,7 @@ fn refuses_a_frame_with_a_larger_window_a_checksum_a_size_or_a_dictionary() {
 }
 
 fn zstd_with_size(records: &[u8]) -> Vec<u8> {
-    let mut file = test_stream::file_of(&[]);
+    let mut file = test_stream::file_of(v2::FORMAT, &[]);
     file.truncate(MAGIC_LENGTH + 3);
     file.extend(zstd::bulk::compress(records, 3).unwrap());
     file
@@ -695,7 +724,9 @@ fn refuses_header_text_a_writer_would_have_cleaned_and_values_out_of_range() {
     let bytes = written(&invented_library(2), true);
     let mut bodies = test_stream::bodies(&test_stream::records_of(&bytes));
     let header = PortableBackup::parse(&bytes).unwrap().header.unwrap();
-    let file_with = |bodies: &[(u8, Vec<u8>)]| test_stream::file_of(&test_stream::sealed(bodies));
+    let file_with = |bodies: &[(u8, Vec<u8>)]| {
+        test_stream::file_of(v2::FORMAT, &test_stream::sealed(v2::FORMAT, bodies))
+    };
 
     for (case, changed) in [
         (
@@ -912,13 +943,13 @@ fn records_ending_exactly_at_the_budget_still_refuse_anything_after_the_end() {
     let budget = u64::try_from(records.len()).unwrap();
     let read = |file: &[u8], budget: u64| v2::read_within(&file[MAGIC_LENGTH + 1..], None, budget);
 
-    assert!(read(&test_stream::file_of(&records), budget).is_ok());
+    assert!(read(&test_stream::file_of(v2::FORMAT, &records), budget).is_ok());
     assert!(matches!(
-        read(&test_stream::file_of(&records), budget - 1),
+        read(&test_stream::file_of(v2::FORMAT, &records), budget - 1),
         Err(Error::BackupDamaged)
     ));
     for trailing in [vec![0], vec![0xFF; 200_000]] {
-        let file = test_stream::file_of(&[records.as_slice(), &trailing].concat());
+        let file = test_stream::file_of(v2::FORMAT, &[records.as_slice(), &trailing].concat());
         assert!(matches!(read(&file, budget), Err(Error::BackupDamaged)));
     }
 }
@@ -1050,6 +1081,7 @@ fn file_of_listed_tags(edits: usize) -> Vec<u8> {
         test_stream::put_text(&mut tags, &format!("{number:x}"));
     }
     test_stream::file_of_records(
+        v2::FORMAT,
         before
             .chain((0..edits).map(|number| {
                 let mut body = series(200_000 + u32::try_from(number).unwrap())
@@ -1125,7 +1157,7 @@ fn refuses_an_empty_or_unclean_name_wherever_it_is_read() {
             .collect();
         let at = changed.iter().position(|(kind, _)| *kind > 0x34).unwrap();
         changed.insert(at, (0x34, body));
-        test_stream::file_of(&test_stream::sealed(&changed))
+        test_stream::file_of(v2::FORMAT, &test_stream::sealed(v2::FORMAT, &changed))
     };
     assert!(PortableBackup::parse(&with_edit(edit(1 << 3, "Sample"))).is_ok());
     for (case, flag) in [("a title", 1), ("a person", 1 << 2), ("a tag", 1 << 3)] {
@@ -1256,7 +1288,11 @@ fn costliest_file() -> (Vec<u8>, RecordCounts, u64) {
         .chain((0..removed_books).map(|number| (0x40, removed(number))))
         .chain((0..folders).map(|number| (0x41, folder(number))))
         .chain(std::iter::once((0x50, preferences)));
-    (test_stream::file_of_records(records), counts, decompressed)
+    (
+        test_stream::file_of_records(v2::FORMAT, records),
+        counts,
+        decompressed,
+    )
 }
 
 /// Peak resident memory since it was last reset, in bytes, which Linux keeps per process.
