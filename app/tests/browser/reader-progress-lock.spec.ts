@@ -1,0 +1,238 @@
+import type { Locator, Page } from "@playwright/test";
+
+import { DEFAULT_BACKEND, expect, test } from "./fixtures.ts";
+import {
+  BOOK_ID,
+  BOOK_TITLE,
+  NEXT_BOOK,
+  NOT_STARTED,
+  READER_MORE,
+  markStripSeen,
+  readerBook,
+  servePages,
+  tallStripBook,
+} from "./reader-book.ts";
+
+const LAST_PAGE = 8;
+const START_PAGE = 2;
+const STRIP_SHARE = 0.35;
+const READER = `/read/${BOOK_ID}`;
+let reports: string[] = [];
+let savedPage: number | undefined;
+let isStrip = false;
+let bookmarks: number[] = [];
+
+test.use({
+  reducedMotion: "reduce",
+  backend: {
+    ...DEFAULT_BACKEND,
+    openBook: (id) => {
+      const book = isStrip
+        ? tallStripBook(null, LAST_PAGE)
+        : readerBook(NOT_STARTED, LAST_PAGE);
+      if (id !== BOOK_ID) {
+        return { ...book, id, title: NEXT_BOOK.title, bookmarkedPages: [] };
+      }
+      if (savedPage === undefined) {
+        return { ...book, bookmarkedPages: bookmarks };
+      }
+      return {
+        ...book,
+        bookmarkedPages: bookmarks,
+        startPage: savedPage,
+        reading: { state: "started", page: savedPage + 1 },
+      };
+    },
+    readingRestored: (id, page) => {
+      if (id === BOOK_ID) {
+        reports.push(`restored ${String(page + 1)}`);
+      }
+      return null;
+    },
+    pageShown: (id, page) => {
+      if (id === BOOK_ID) {
+        reports.push(`shown ${String(page + 1)}`);
+        savedPage = page;
+      }
+      return null;
+    },
+    bookmarkPages: (_id, pages) => {
+      bookmarks = [...pages];
+      return null;
+    },
+    turnedPastEnd: () => {
+      reports.push("past end");
+      return null;
+    },
+    closeBook: (id) => {
+      if (id === BOOK_ID) {
+        reports.push("closed");
+      }
+      return null;
+    },
+  },
+});
+
+test.beforeEach(async ({ page }) => {
+  reports = [];
+  savedPage = undefined;
+  isStrip = false;
+  bookmarks = [];
+  await markStripSeen(page, {
+    "omnileaf.readerSettings.all": JSON.stringify({ layout: "one" }),
+  });
+  await servePages(page);
+});
+
+function image(page: Page, number: number): Locator {
+  return page.getByRole("img", { name: `Page ${String(number)}`, exact: true });
+}
+
+async function showControls(page: Page): Promise<void> {
+  const controls = page.getByRole("button", { name: "Show the controls" });
+  if (await controls.isVisible()) {
+    await controls.click();
+  }
+}
+
+async function openSettings(page: Page): Promise<Locator> {
+  await showControls(page);
+  await page
+    .getByRole("button", { name: "Reading settings", exact: true })
+    .click();
+  return page.getByRole("switch", { name: "Lock progress" });
+}
+
+async function closeSettings(page: Page): Promise<void> {
+  await page
+    .getByRole("button", { name: /^(Close reading settings|Done)$/ })
+    .click();
+}
+
+async function lockProgress(page: Page): Promise<void> {
+  const lock = await openSettings(page);
+  await expect(lock).not.toBeChecked();
+  await lock.press("Space");
+  await expect(lock).toBeChecked();
+  await closeSettings(page);
+}
+
+test(
+  "jumps to the end while locked and unlocks from Up next",
+  { tag: "@native" },
+  async ({ page }) => {
+    await page.goto(READER);
+    await expect(image(page, 1)).toBeVisible();
+    await page.keyboard.press("ArrowRight");
+    await expect(image(page, START_PAGE)).toBeVisible();
+    await lockProgress(page);
+    await showControls(page);
+    await page.getByRole("button", { name: READER_MORE }).click();
+    await page
+      .getByRole("menuitem", { name: "Jump to page" })
+      .or(page.getByRole("button", { name: "Jump to page" }))
+      .click();
+    const jump = page.getByRole("dialog", { name: "Jump to page" });
+    await jump
+      .getByRole("textbox", { name: "Page number" })
+      .fill(String(LAST_PAGE));
+    await jump.getByRole("button", { name: "Jump", exact: true }).click();
+    await expect(image(page, LAST_PAGE)).toBeVisible();
+    await showControls(page);
+    await page.getByRole("button", { name: "Bookmark this page" }).click();
+    await expect.poll(() => bookmarks).toEqual([LAST_PAGE - 1]);
+    await page.getByRole("heading", { level: 1 }).focus();
+    await page.keyboard.press("ArrowRight");
+    await expect(
+      page.getByRole("heading", { name: `End of ${BOOK_TITLE}`, exact: true }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("heading", { name: `${BOOK_TITLE} finished` }),
+    ).toHaveCount(0);
+
+    await page.getByRole("button", { name: "Unlock and return" }).click();
+    await expect(image(page, START_PAGE)).toBeVisible();
+    await page.keyboard.press("ArrowRight");
+    await expect
+      .poll(() => reports)
+      .toEqual(["restored 1", "shown 2", "shown 3"]);
+  },
+);
+
+test(
+  "leaves the locked page saved when switching books and reopening",
+  { tag: "@native" },
+  async ({ page }) => {
+    await page.goto(READER);
+    await expect(image(page, 1)).toBeVisible();
+    await page.keyboard.press("ArrowRight");
+    await expect(image(page, START_PAGE)).toBeVisible();
+    await lockProgress(page);
+    await showControls(page);
+    await page.getByRole("slider", { name: "Page", exact: true }).press("End");
+    await expect(image(page, LAST_PAGE)).toBeVisible();
+    await page.getByRole("heading", { level: 1 }).focus();
+    await page.keyboard.press("ArrowRight");
+    await page.keyboard.press("ArrowRight");
+    await expect(page).toHaveURL(new RegExp(`/read/${NEXT_BOOK.id}$`));
+    await expect(
+      page.getByRole("heading", { level: 1, name: NEXT_BOOK.title }),
+    ).toBeVisible();
+    await expect(image(page, 1)).toBeVisible();
+    await expect(await openSettings(page)).not.toBeChecked();
+    await expect
+      .poll(() => reports)
+      .toEqual(["restored 1", "shown 2", "closed"]);
+
+    await page.goto(READER);
+    await expect(image(page, START_PAGE)).toBeVisible();
+    await expect(await openSettings(page)).not.toBeChecked();
+    await expect.poll(() => reports.at(-1)).toBe("restored 2");
+  },
+);
+
+test(
+  "restores the strip offset after browsing and a visibility interruption",
+  { tag: "@native" },
+  async ({ page }) => {
+    isStrip = true;
+    await page.goto(READER);
+    const strip = page.locator("[data-strip]");
+    await expect(strip).toBeVisible();
+    const second = await image(page, START_PAGE).boundingBox();
+    if (second === null) {
+      throw new Error("strip page has no height");
+    }
+    const anchor = await strip.evaluate(
+      (element, top) => {
+        element.scrollTop = top;
+        return element.scrollTop;
+      },
+      second.height * (1 + STRIP_SHARE),
+    );
+    await expect.poll(() => reports).toEqual(["restored 1", "shown 2"]);
+    await lockProgress(page);
+    await strip.evaluate((element) => {
+      element.scrollTop = element.scrollHeight;
+    });
+    await expect(image(page, LAST_PAGE)).toBeInViewport();
+    await page.evaluate(() => {
+      for (const value of ["hidden", "visible"]) {
+        Object.defineProperty(document, "visibilityState", {
+          configurable: true,
+          value,
+        });
+        document.dispatchEvent(new Event("visibilitychange"));
+      }
+    });
+
+    const lock = await openSettings(page);
+    await expect(lock).toBeChecked();
+    await lock.press("Space");
+    await closeSettings(page);
+    await expect
+      .poll(() => strip.evaluate((element) => element.scrollTop))
+      .toBe(anchor);
+    expect(reports).toEqual(["restored 1", "shown 2"]);
+  },
+);

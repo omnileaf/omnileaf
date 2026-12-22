@@ -134,6 +134,7 @@
     nextHref,
     direction,
     isShown,
+    isProgressLocked = false,
     returnToPage,
   }: {
     book: BookId;
@@ -147,6 +148,7 @@
     nextHref: ResolvedPathname | undefined;
     direction: ReadingDirection;
     isShown: boolean;
+    isProgressLocked?: boolean;
     returnToPage?: Snippet;
   } = $props();
 
@@ -315,7 +317,9 @@
               ]
             : "flex items-start gap-md"}
         >
-          {#if centresHead}
+          {#if isProgressLocked}
+            <Icon name="lock" />
+          {:else if centresHead}
             <Icon
               name="circle-check"
               class="text-native-on-button-plain block-up-next-check inline-up-next-check"
@@ -343,26 +347,35 @@
                 ? "text-native-end-title/native-end-title font-native-end-title tracking-native-end-title text-balance"
                 : "text-title font-semibold text-pretty"}
             >
-              {m.reader_finished({ title })}
+              {isProgressLocked
+                ? m.reader_locked_end({ title })
+                : m.reader_finished({ title })}
             </h2>
-            <p
-              class={[
-                isOnPhone ? ROW_SUBTITLE_TYPE : "text-small",
-                "text-muted expanded:hidden",
-              ]}
-            >
-              {time === undefined
-                ? m.reader_marked_read_in({ series: seriesTitle })
-                : m.reader_marked_read_in_after({ series: seriesTitle, time })}
-            </p>
-            <p class="hidden text-small text-muted expanded:block">
-              {time === undefined
-                ? m.reader_marked_read()
-                : m.reader_marked_read_after({ time })}
-            </p>
+            {#if isProgressLocked}
+              <p class="text-small text-muted">{m.reader_progress_locked()}</p>
+            {:else}
+              <p
+                class={[
+                  isOnPhone ? ROW_SUBTITLE_TYPE : "text-small",
+                  "text-muted expanded:hidden",
+                ]}
+              >
+                {time === undefined
+                  ? m.reader_marked_read_in({ series: seriesTitle })
+                  : m.reader_marked_read_in_after({
+                      series: seriesTitle,
+                      time,
+                    })}
+              </p>
+              <p class="hidden text-small text-muted expanded:block">
+                {time === undefined
+                  ? m.reader_marked_read()
+                  : m.reader_marked_read_after({ time })}
+              </p>
+            {/if}
           </div>
         </div>
-        {#if stats !== undefined}
+        {#if !isProgressLocked && stats !== undefined}
           <ReadingStats {title} {...stats} {isOnPhone} />
         {/if}
         <Card class={cn(cardLook.card, WINDOWS_CARD_PLATE)}>

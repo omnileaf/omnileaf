@@ -220,6 +220,17 @@
     const page = isAtSoughtPage(scroller)
       ? reported
       : pageAt(scroller.scrollTop);
+    return placeAt(page, scroller.scrollTop);
+  }
+
+  export function progressPlace(): StripPlace | undefined {
+    if (scroller === null) {
+      return undefined;
+    }
+    return placeAt(pageAt(scroller.scrollTop), scroller.scrollTop);
+  }
+
+  function placeAt(page: number, top: number): StripPlace | undefined {
     const element = pageElements[page];
     if (element === undefined || element.offsetHeight === 0) {
       return undefined;
@@ -227,9 +238,7 @@
     return {
       kind: "strip",
       page,
-      shareOfPage:
-        Math.max(0, scroller.scrollTop - element.offsetTop) /
-        element.offsetHeight,
+      shareOfPage: Math.max(0, top - element.offsetTop) / element.offsetHeight,
     };
   }
 
@@ -262,6 +271,17 @@
     soughtScrollTop = scroller.scrollTop;
     reported = index;
     isHoldingLastPage = index === pageElements.length - 1;
+  }
+
+  export function restoreProgress(target: StripPlace, shownPage: number): void {
+    if (scroller === null) {
+      return;
+    }
+    scrollToPlace(target);
+    soughtScrollTop = scroller.scrollTop;
+    reported = shownPage;
+    isHoldingLastPage = shownPage === pageElements.length - 1;
+    measure();
   }
 
   function isAtSoughtPage(element: HTMLDivElement): boolean {

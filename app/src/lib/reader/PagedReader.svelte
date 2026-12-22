@@ -9,6 +9,7 @@
   import { resolve } from "$app/paths";
   import { getAnimationsSetting } from "#lib/appearance/animations.svelte.ts";
   import { getThemeSetting } from "#lib/appearance/theme.svelte.ts";
+  import { Icon } from "#lib/components/ui/icon/index.ts";
   import { reportFailure } from "#lib/errors/report-failure.ts";
   import {
     commands,
@@ -257,6 +258,11 @@
         },
       ),
   );
+  let lockedProgress = $state.raw<{
+    readonly shown: number;
+    readonly reached: number;
+    readonly stripPlace: StripPlace | undefined;
+  }>();
   const swipe = new Swipe(SWIPE_MIN_PX);
   let slide = $state(0);
   let dragFrom = 0;
@@ -362,6 +368,8 @@
         shownScreenHeight: () => number;
         seekToPage: (index: number) => void;
         place: () => StripPlace | undefined;
+        progressPlace: () => StripPlace | undefined;
+        restoreProgress: (target: StripPlace, shownPage: number) => void;
         scrubTo: (along: number) => void;
         pageAlong: (along: number) => number;
       }
@@ -1263,7 +1271,8 @@
     if (named.next === null) {
       return;
     }
-    const finished = resolve("/read/[book]", { book: book.id });
+    const previous = resolve("/read/[book]", { book: book.id });
+    const readerOpensAtEnd = lockedProgress === undefined;
     startNextBook();
     if (chrome.isOnPhone) {
       return;
@@ -1271,7 +1280,7 @@
     notices.offerUndo({
       title: m.reader_now_reading({ title: named.next.title }),
       undo: () => {
-        void moveWithinReader(finished, { readerOpensAtEnd: true });
+        void moveWithinReader(previous, { readerOpensAtEnd });
       },
     });
   }
@@ -1358,6 +1367,39 @@
     isSettling = false;
     leaving = undefined;
     turner.goTo(index);
+  }
+
+  function toggleProgressLock(isLocked: boolean): void {
+    if (isLocked) {
+      if (lockedProgress === undefined) {
+        lockedProgress = {
+          shown: turner.shown,
+          reached: pageReached,
+          stripPlace: strip?.progressPlace(),
+        };
+        report.lockAt(pageReached);
+      }
+      return;
+    }
+    unlockProgress();
+  }
+
+  function unlockProgress(): void {
+    const anchor = lockedProgress;
+    if (anchor === undefined) {
+      return;
+    }
+    pauseIfRunning();
+    zoom = 1;
+    returnPage = undefined;
+    if (anchor.stripPlace !== undefined && strip !== undefined) {
+      strip.restoreProgress(anchor.stripPlace, anchor.shown);
+    } else {
+      strip?.seekToPage(anchor.shown);
+    }
+    jumpTo(anchor.shown);
+    report.unlockAt(pageReached);
+    lockedProgress = undefined;
   }
 
   function openPageJump(): void {
@@ -1724,7 +1766,8 @@
   let showedEarlierPage = false;
 
   function justFinished(): boolean {
-    if (openingReading.state === "read" || pageReached !== pageCount - 1) {
+    const reached = lockedProgress?.reached ?? pageReached;
+    if (openingReading.state === "read" || reached !== pageCount - 1) {
       return false;
     }
     const hadNoPosition =
@@ -1766,8 +1809,12 @@
 
   $effect(() => {
     const reached = pageReached;
-    showedEarlierPage ||= reached < pageCount - 1;
-    report.show(reached);
+    if (lockedProgress === undefined) {
+      untrack(() => {
+        showedEarlierPage ||= reached < pageCount - 1;
+        report.show(reached);
+      });
+    }
   });
 
   $effect(() => {
@@ -2077,6 +2124,23 @@
   {/if}
 {/snippet}
 
+{#snippet returnFromUpNext()}
+  {#if lockedProgress !== undefined}
+    <Button
+      type="button"
+      class="self-center min-block-touch-target"
+      onclick={() => {
+        unlockProgress();
+        heading?.focus({ preventScroll: true });
+      }}
+    >
+      {m.reader_unlock_progress()}
+    </Button>
+  {:else}
+    {@render returnToPage()}
+  {/if}
+{/snippet}
+
 {#snippet upNext(isShown: boolean)}
   <div {@attach passesTapsToZones} class="contents">
     <UpNext
@@ -2093,7 +2157,8 @@
       {nextHref}
       direction={reading.direction}
       {isShown}
-      {returnToPage}
+      isProgressLocked={lockedProgress !== undefined}
+      returnToPage={returnFromUpNext}
     />
   </div>
 {/snippet}
@@ -2441,6 +2506,22 @@
         />
       </div>
     {/if}
+    {#if lockedProgress !== undefined && !isOffPages && !showsBars && !isPagePanning}
+      <div
+        class="pointer-events-none absolute inset-x-none inset-bs-reader-zoom-badge flex justify-center"
+      >
+        <span
+          role="img"
+          aria-label={m.reader_progress_locked()}
+          class={[
+            zoomPillLook(platform, chrome.width),
+            "motion-reader:transition-opacity motion-reader:duration-fade motion-reader:data-starting-style:opacity-0 motion-reader:starting:opacity-0",
+          ]}
+        >
+          <Icon name="lock" />
+        </span>
+      </div>
+    {/if}
     {#if look.showsPageCount && restingCount !== undefined && !showsBars && autoScroll === "off"}
       <div
         aria-hidden="true"
@@ -2545,6 +2626,10 @@
       {reading}
       seriesTitle={named.seriesTitle}
       {canUseMyPace}
+      progressLock={{
+        isOn: lockedProgress !== undefined,
+        onToggle: toggleProgressLock,
+      }}
       onClose={() => {
         openSettings(false);
       }}
