@@ -201,7 +201,7 @@ test("asks to confirm a password only once one is typed, and shows it only while
   await onAndroidPhone();
   const copy = new SaveCopy(
     () => Promise.resolve({ status: "ok", data: { kind: "cancelled" } }),
-    () => ({ show: () => undefined }),
+    () => ({ show: () => undefined, withdraw: () => undefined }),
     () => false,
   );
   copy.open();
@@ -241,7 +241,7 @@ test("says a password can't be only spaces, in place of the muted line, and keep
   await onAndroidPhone();
   const copy = new SaveCopy(
     () => Promise.resolve({ status: "ok", data: { kind: "cancelled" } }),
-    () => ({ show: () => undefined }),
+    () => ({ show: () => undefined, withdraw: () => undefined }),
     () => false,
   );
   copy.open();
@@ -266,7 +266,7 @@ test("keeps Save… filled, with its spinner, while the copy is saved", async ()
   await onAndroidPhone();
   const copy = new SaveCopy(
     () => new Promise(() => undefined),
-    () => ({ show: () => undefined }),
+    () => ({ show: () => undefined, withdraw: () => undefined }),
     () => false,
   );
   copy.open();

@@ -3,7 +3,7 @@ import { CircleCheck } from "@lucide/svelte";
 import { assertNever } from "#lib/assert-never.ts";
 import type { commands } from "#lib/ipc/bindings.ts";
 import { failureNotice, MAY_LAPSE } from "#lib/notices/notice-failure.ts";
-import type { Notices } from "#lib/notices/notices.ts";
+import type { Notice, Notices } from "#lib/notices/notices.ts";
 import { m } from "#lib/paraglide/messages.js";
 
 import { copyFailureWords, savedPlace, savedWords } from "./backup-words.ts";
@@ -19,10 +19,12 @@ export class SaveCopy {
   confirmation = $state("");
   isSaving = $state(false);
   isTooLong = $state(false);
+  #active = true;
+  #retry: Notice | undefined;
 
   constructor(
     private readonly save: SaveCopyCommand,
-    private readonly notices: () => Pick<Notices, "show">,
+    private readonly notices: () => Pick<Notices, "show" | "withdraw">,
     private readonly usesStandIns: () => boolean,
   ) {}
 
@@ -52,6 +54,10 @@ export class SaveCopy {
   }
 
   open(): void {
+    if (!this.#isActive()) {
+      return;
+    }
+    this.#withdrawRetry();
     this.#clear();
     this.isOpen = true;
   }
@@ -72,8 +78,19 @@ export class SaveCopy {
     }
   }
 
+  #isActive(): boolean {
+    return this.#active;
+  }
+
+  dispose(): void {
+    this.#active = false;
+    this.isOpen = false;
+    this.#clear();
+    this.#withdrawRetry();
+  }
+
   async saveCopy(): Promise<void> {
-    if (!this.canSave) {
+    if (!this.#isActive() || !this.canSave) {
       return;
     }
     this.isSaving = true;
@@ -82,6 +99,9 @@ export class SaveCopy {
       saved = await this.save(this.password === "" ? null : this.password);
     } finally {
       this.isSaving = false;
+    }
+    if (!this.#isActive()) {
+      return;
     }
     if (saved.status === "error") {
       this.#fail(m.backups_copy_failed());
@@ -115,7 +135,7 @@ export class SaveCopy {
 
   #fail(title: string): void {
     this.close();
-    this.notices().show({
+    this.#retry = {
       ...failureNotice(title, MAY_LAPSE),
       action: {
         label: m.backups_try_again(),
@@ -123,7 +143,15 @@ export class SaveCopy {
           this.open();
         },
       },
-    });
+    };
+    this.notices().show(this.#retry);
+  }
+
+  #withdrawRetry(): void {
+    if (this.#retry !== undefined) {
+      this.notices().withdraw(this.#retry);
+      this.#retry = undefined;
+    }
   }
 
   #clear(): void {
