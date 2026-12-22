@@ -50,6 +50,7 @@
     <div class="flex flex-wrap gap-xs">
       <Button
         look="dialog-primary"
+        aria-label={m.folder_order_offer_action({ name: shownName(offer) })}
         onclick={(event: MouseEvent & { currentTarget: HTMLButtonElement }) => {
           opener = event.currentTarget;
           opened = offer;
@@ -59,11 +60,12 @@
       </Button>
       <Button
         look="dialog-secondary"
+        aria-label={m.folder_order_skip_action({ name: shownName(offer) })}
         onclick={() => {
           void dismiss(offer);
         }}
       >
-        {m.first_launch_skip_desktop()}
+        {m.folder_order_skip()}
       </Button>
     </div>
   </div>

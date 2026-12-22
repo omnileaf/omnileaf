@@ -76,8 +76,8 @@
   } satisfies WordingByWidth;
 </script>
 
-{#snippet dropArea()}
-  <FolderDropArea {adding} dragged={drops.dragged}>
+{#snippet dropArea(onAddButton: (element: HTMLElement | null) => void)}
+  <FolderDropArea {adding} dragged={drops.dragged} {onAddButton}>
     {#snippet hint()}
       <WidthWording wording={HINT[platform]} />
     {/snippet}

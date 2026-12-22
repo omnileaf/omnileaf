@@ -82,7 +82,7 @@
     status?: Snippet;
     usesStandIns: boolean;
     hint?: Snippet | undefined;
-    addArea?: Snippet | undefined;
+    addArea?: Snippet<[(element: HTMLElement | null) => void]> | undefined;
     addPlacement?: "card" | "below-list" | "none";
     countingLook?: CountingLook;
   } = $props();
@@ -539,7 +539,9 @@
     </p>
   {/if}
   {#if addArea !== undefined}
-    {@render addArea()}
+    {@render addArea((element) => {
+      addButton = element;
+    })}
   {:else if addPlacement === "below-list"}
     <AddFolderButton bind:element={addButton} {adding} placement="below-list" />
     {#if hint !== undefined}

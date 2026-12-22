@@ -2,7 +2,7 @@ import type { Page } from "@playwright/test";
 
 import pseudo from "../../messages/en-XA.json" with { type: "json" };
 
-import type { FakeBackend } from "./fake-backend.ts";
+import { emitFakeEvent, type FakeBackend } from "./fake-backend.ts";
 import {
   BOOK_ID,
   BOOK_SERIES_ID,
@@ -12,6 +12,7 @@ import {
 } from "./reader-book.ts";
 import { goToStep } from "./first-launch-steps.ts";
 import {
+  accessibilityViolations,
   adding,
   DEFAULT_BACKEND,
   expect,
@@ -131,7 +132,7 @@ test.describe("folder presets in Library settings", { tag: "@native" }, () => {
     await page.goto("/settings/library");
     await page.getByRole("button", { name: "Add a folder" }).click();
     await page
-      .getByRole("button", { name: "Reading order", exact: true })
+      .getByRole("button", { name: /^Choose reading order for / })
       .click();
 
     const dialog = page.getByRole("dialog", { name: "Reading order" });
@@ -162,14 +163,14 @@ test.describe("folder presets in setup", { tag: "@native" }, () => {
     );
     await expect(offer).toBeVisible();
     await page
-      .getByRole("button", { name: "Reading order", exact: true })
+      .getByRole("button", { name: /^Choose reading order for / })
       .click();
     const dialog = page.getByRole("dialog", { name: "Reading order" });
     await dialog.getByRole("radio", { name: /^Automatic/ }).click();
     await dialog.getByRole("button", { name: "Cancel" }).click();
     await offer
       .locator("..")
-      .getByRole("button", { name: "Skip for now" })
+      .getByRole("button", { name: `Skip reading order for ${FOLDER.name}` })
       .click();
 
     await expect(offer).toHaveCount(0);
@@ -259,5 +260,144 @@ test(
     expect(await dialog.evaluate((element) => element.scrollWidth)).toBe(
       await dialog.evaluate((element) => element.clientWidth),
     );
+  },
+);
+
+test(
+  "links the first folder during setup and inherits Manga with Normal page turns",
+  { tag: "@native" },
+  async ({ context, platform }) => {
+    let linked = false;
+    let finished = false;
+    const page = await openFakeApp(
+      context,
+      {
+        ...backend(true),
+        appInfo: () => fakeAppInfo(platform ?? "linux"),
+        firstLaunchFinished: () => finished,
+        finishFirstLaunch: () => {
+          finished = true;
+          return null;
+        },
+        libraryFolders: () => ({ folders: linked ? [FOLDER] : [], next: null }),
+        addLibraryFolder: adding(() => {
+          linked = true;
+          return SCAN;
+        }),
+        openBook: () => ({
+          ...readerBook(NOT_STARTED),
+          newSeriesFolder: FOLDER.id,
+        }),
+      },
+      { hasSeenReaderGuide: false },
+    );
+    await goToStep(page, LINK_STEP);
+    await expect(page.getByText(FOLDER.name, { exact: true })).toHaveCount(0);
+    const addFolder = page.getByRole("button", { name: "Add a folder" });
+    await addFolder.click();
+    if (platform === "android") {
+      await page
+        .getByRole("alertdialog", { name: "Pick a folder" })
+        .getByRole("button", { name: "Continue" })
+        .click();
+    }
+    await page
+      .getByRole("button", { name: `Choose reading order for ${FOLDER.name}` })
+      .click();
+    const dialog = page.getByRole("dialog", { name: "Reading order" });
+    await expect(dialog).toBeVisible();
+    expect(await accessibilityViolations(page)).toEqual([]);
+    await dialog.getByRole("radio", { name: /^Manga/ }).click();
+    await dialog.getByRole("button", { name: "Save" }).click();
+    await expect(addFolder).toBeFocused();
+
+    await page.getByRole("button", { name: "Continue", exact: true }).click();
+    await page.getByRole("button", { name: "Continue", exact: true }).click();
+    await page.getByRole("button", { name: "Open my library" }).click();
+    await expect(page).toHaveURL(/\/$/);
+    await servePages(page);
+    await page.goto(`/read/${BOOK_ID}`);
+    await expect(
+      page.getByRole("img", { name: "Page 1", exact: true }),
+    ).toBeVisible();
+    await page.getByRole("button", { name: "Got it", exact: true }).click();
+    await page.keyboard.press("ArrowLeft");
+    await expect(
+      page.getByRole("img", { name: "Page 2", exact: true }),
+    ).toBeVisible();
+    await page.getByRole("button", { name: "Show the controls" }).click();
+    await page
+      .getByRole("button", { name: "Reading settings", exact: true })
+      .click();
+    await expect(
+      page.getByRole("combobox", { name: "Page turn" }),
+    ).toContainText(/^Normal · \d+ ms$/);
+  },
+);
+
+test(
+  "keeps a slow Android import's offer across navigation and remembers Skip",
+  { tag: "@native" },
+  async ({ context }) => {
+    const scan = 18;
+    type WireScan = Awaited<
+      ReturnType<FakeBackend["libraryFolderScans"]>
+    >[number];
+    const importing = {
+      kind: "importing",
+      beingAdded: FOLDER,
+      folder: FOLDER.id,
+    } as const;
+    let state: WireScan | undefined;
+    const page = await openFakeApp(context, {
+      ...backend(false),
+      appInfo: () => fakeAppInfo("android"),
+      libraryFolderScans: () => (state === undefined ? [] : [state]),
+      async addLibraryFolder() {
+        state = {
+          scan,
+          revision: 1,
+          task: {
+            ...importing,
+            step: { kind: "running", count: { stage: "finding", found: 3 } },
+          },
+        };
+        await emitFakeEvent(page, "folder-scan-changed", state);
+        return { scan };
+      },
+    });
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto("/settings/library");
+    await page.getByRole("button", { name: "Add a folder" }).click();
+    await expect(page.getByText(/Counting/).first()).toBeVisible();
+    const back = page.getByRole("link", { name: "Back to Settings" });
+    await back.click();
+    await expect(page).toHaveURL(/\/settings$/);
+
+    state = {
+      scan,
+      revision: 2,
+      task: { ...importing, step: { kind: "finished", result: SCAN } },
+    };
+    await emitFakeEvent(page, "folder-scan-changed", state);
+    await page
+      .getByRole("link", { name: /^Library/ })
+      .first()
+      .click();
+    const skip = page.getByRole("button", {
+      name: `Skip reading order for ${FOLDER.name}`,
+    });
+    await expect(skip).toBeVisible();
+    await skip.click();
+    await expect(
+      page.getByRole("button", { name: "Add a folder" }),
+    ).toBeFocused();
+    await back.click();
+    await page
+      .getByRole("link", { name: /^Library/ })
+      .first()
+      .click();
+
+    await expect(skip).toHaveCount(0);
   },
 );
