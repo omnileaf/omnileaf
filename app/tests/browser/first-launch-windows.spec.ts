@@ -71,7 +71,10 @@ test.describe("the first launch on Windows", () => {
     await page.goto("/first-launch");
     await page.getByRole("button", { name: "Get started" }).click();
     await expect(
-      page.getByRole("heading", { level: 1, name: "Where your library lives" }),
+      page.getByRole("heading", {
+        level: 1,
+        name: "Where Omnileaf saves your data",
+      }),
     ).toBeVisible();
 
     const back = await boxOf(page.getByRole("button", { name: "Back" }));

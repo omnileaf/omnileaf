@@ -33,7 +33,7 @@ test.describe(
       await page.goto("/");
       await page.getByRole("button", { name: "Get started" }).click();
       const term = page.getByText("Keeps", { exact: true });
-      const detail = page.getByText("Progress, categories and backups");
+      const detail = page.getByText("Books, plus backups when supported");
 
       await expect(term).toHaveCSS("font-size", "16px");
       await expect(detail).toHaveCSS("font-size", "14px");
@@ -62,7 +62,7 @@ test.describe(
     }) => {
       await page.goto("/");
       await page.getByRole("button", { name: "Get started" }).click();
-      const note = page.getByText(/^Tap the folder to choose another/);
+      const note = page.getByText(/^Tap the folder to choose where/);
       const wordsStart = await note.evaluate((element) => {
         const range = document.createRange();
         range.selectNodeContents(element);

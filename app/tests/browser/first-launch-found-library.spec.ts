@@ -21,7 +21,7 @@ import {
 
 const HOME_LOCATION = "/data/Omnileaf";
 const CHOSEN_LOCATION = "/media/Sample Library";
-const HOME_HEADING = "Where your library lives";
+const HOME_HEADING = "Where Omnileaf saves your data";
 const FOUND_HEADING = "A library is already here";
 const USE_LIBRARY = "Use this library";
 const START_NEW_LIBRARY = "Start a new library instead";
@@ -161,7 +161,7 @@ for (const platform of ["android", "linux"] as const) {
 
       await expect(
         page.getByText(
-          "Use it to bring back your progress, categories and settings, as they were.",
+          "Use this home folder to bring back your progress, categories and settings, or choose a different home folder.",
         ),
       ).toBeVisible();
       await expect(homeCard(page).locator("code")).toHaveText(HOME_LOCATION);
