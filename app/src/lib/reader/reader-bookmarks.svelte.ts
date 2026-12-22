@@ -56,6 +56,8 @@ type BookmarkBook = Pick<
 interface BookmarkSource {
   readonly write: (change: Change) => Promise<Outcome>;
   readonly displayTitle: () => string;
+  readonly isPending: () => boolean;
+  readonly schedule: (run: () => Promise<void>) => Promise<void>;
 }
 
 function pageRange(pages: readonly number[]): { first: string; last: string } {
@@ -91,7 +93,6 @@ class BookBookmarks {
   readonly #latest = new SvelteMap<number, Change>();
   readonly #saved = new SvelteMap<number, Change>();
   readonly #retries = new SvelteSet<Retry>();
-  #pending = $state<Promise<Outcome>>();
   #owners = 0;
 
   constructor(
@@ -126,9 +127,9 @@ class BookBookmarks {
     const release = this.#retain();
     return {
       pages: this.#pages,
-      isPending: () => this.#pending !== undefined,
+      isPending: this.source.isPending,
       change: (change, feedback) => {
-        if (reader.isOpen && this.#pending === undefined) {
+        if (reader.isOpen && !this.source.isPending()) {
           void this.#apply(change, {
             kind: "change",
             reader,
@@ -224,78 +225,154 @@ class BookBookmarks {
     });
   }
 
-  async #apply(change: Change, intent: Intent, retry?: Change): Promise<void> {
+  externalChange(change: Change): void {
     const release = this.#retain();
     try {
-      while (this.#pending !== undefined) {
-        await this.#pending;
+      for (const page of change.pages) {
+        this.#latest.set(page, change);
       }
-      if (intent.kind === "change" && !intent.reader.isOpen) {
-        return;
-      }
-      const pages = (
-        retry === undefined ? change.pages : this.#remaining(retry)
-      ).filter(
-        (page) =>
-          intent.kind === "change" || this.#saved.get(page) === intent.original,
-      );
-      if (pages.length === 0) {
-        if (intent.kind === "undo" && retry === undefined) {
-          this.notices.show(failureNotice(m.undo_no_longer_available()));
-        }
-        return;
-      }
-      const attempt = { pages, isOn: change.isOn };
-      const settle = intent.reader.captureSettlement?.();
-      for (const page of pages) {
-        this.#latest.set(page, attempt);
-      }
-      this.#refreshRetries(pages);
-      this.#pending = this.source
-        .write(attempt)
-        .catch((error: unknown): Outcome => ({
-          status: "error",
-          error,
-        }));
-      const saved = await this.#pending;
-      this.#pending = undefined;
-      if (saved.status === "error") {
-        if (!isCoreFailure(saved.error)) {
-          reportFailure(saved.error);
-        }
-        if (intent.kind === "undo" || intent.reader.isOpen) {
-          this.#showRetry(attempt, intent);
-        }
-        return;
-      }
-      for (const page of pages) {
-        if (change.isOn) {
-          this.#pages.add(page);
-        } else {
-          this.#pages.delete(page);
-        }
-        this.#saved.set(page, attempt);
-      }
-      if (intent.reader.isOpen) {
-        settle?.();
-      }
-      if (intent.kind === "change" && intent.offersUndo) {
-        this.#offerUndo(attempt, intent.reader);
-      }
+      this.#record(change);
+      this.#refreshRetries(change.pages);
     } finally {
       release();
     }
   }
+
+  #record(change: Change): void {
+    for (const page of change.pages) {
+      if (change.isOn) {
+        this.#pages.add(page);
+      } else {
+        this.#pages.delete(page);
+      }
+      this.#saved.set(page, change);
+    }
+  }
+
+  async #apply(change: Change, intent: Intent, retry?: Change): Promise<void> {
+    const release = this.#retain();
+    try {
+      await this.source.schedule(() => this.#write(change, intent, retry));
+    } finally {
+      release();
+    }
+  }
+
+  async #write(change: Change, intent: Intent, retry?: Change): Promise<void> {
+    if (intent.kind === "change" && !intent.reader.isOpen) {
+      return;
+    }
+    const pages = (
+      retry === undefined ? change.pages : this.#remaining(retry)
+    ).filter(
+      (page) =>
+        intent.kind === "change" || this.#saved.get(page) === intent.original,
+    );
+    if (pages.length === 0) {
+      if (intent.kind === "undo" && retry === undefined) {
+        this.notices.show(failureNotice(m.undo_no_longer_available()));
+      }
+      return;
+    }
+    const attempt = { pages, isOn: change.isOn };
+    const settle = intent.reader.captureSettlement?.();
+    for (const page of pages) {
+      this.#latest.set(page, attempt);
+    }
+    this.#refreshRetries(pages);
+    const saved = await this.source
+      .write(attempt)
+      .catch((error: unknown): Outcome => ({
+        status: "error",
+        error,
+      }));
+    if (saved.status === "error") {
+      if (!isCoreFailure(saved.error)) {
+        reportFailure(saved.error);
+      }
+      if (intent.kind === "undo" || intent.reader.isOpen) {
+        this.#showRetry(attempt, intent);
+      }
+      return;
+    }
+    this.#record(attempt);
+    if (intent.reader.isOpen) {
+      settle?.();
+    }
+    if (intent.kind === "change" && intent.offersUndo) {
+      this.#offerUndo(attempt, intent.reader);
+    }
+  }
 }
 
+type BookId = OpenedBook["id"];
+type BookmarkCommands = Pick<
+  typeof commands,
+  "bookmarkPages" | "clearBookmarks"
+>;
+
 export class ReaderBookmarks {
-  readonly #books = new SvelteMap<OpenedBook["id"], BookBookmarks>();
+  readonly #books = new SvelteMap<BookId, BookBookmarks>();
+  readonly #pending = new SvelteMap<BookId, Promise<void>>();
 
   constructor(
     private readonly notices: Notices,
-    private readonly write: typeof commands.bookmarkPages,
+    private readonly core: BookmarkCommands,
     private readonly isMasked: () => boolean,
   ) {}
+
+  readonly bookmarkPages: BookmarkCommands["bookmarkPages"] = (
+    book,
+    pages,
+    isOn,
+  ) =>
+    this.#schedule([book], async () => {
+      const saved = await this.core.bookmarkPages(book, pages, isOn);
+      if (saved.status === "ok") {
+        this.#books.get(book)?.externalChange({ pages, isOn });
+      }
+      return saved;
+    });
+
+  readonly clearBookmarks: BookmarkCommands["clearBookmarks"] = (books) =>
+    this.#schedule(books, async () => {
+      const cleared = await this.core.clearBookmarks(books);
+      if (cleared.status === "ok") {
+        for (const { book, pages } of cleared.data) {
+          this.#books.get(book)?.externalChange({ pages, isOn: false });
+        }
+      }
+      return cleared;
+    });
+
+  async #schedule<Result>(
+    books: readonly BookId[],
+    run: () => Promise<Result>,
+  ): Promise<Result> {
+    const before = books
+      .map((book) => this.#pending.get(book))
+      .filter((pending) => pending !== undefined);
+    let finish: (() => void) | undefined;
+    const turn = new Promise<void>((resolve) => {
+      finish = resolve;
+    });
+    for (const book of books) {
+      this.#pending.set(book, turn);
+    }
+    try {
+      if (before.length > 0) {
+        await Promise.all(before);
+      }
+      return await run();
+    } finally {
+      for (const book of books) {
+        if (this.#pending.get(book) === turn) {
+          this.#pending.delete(book);
+        }
+      }
+      finish?.();
+    }
+  }
 
   open(
     book: BookmarkBook,
@@ -310,7 +387,10 @@ export class ReaderBookmarks {
       entry = new BookBookmarks(
         bookmarkedPages,
         {
-          write: ({ pages, isOn }) => this.write(id, [...pages], isOn),
+          write: ({ pages, isOn }) =>
+            this.core.bookmarkPages(id, [...pages], isOn),
+          isPending: () => this.#pending.has(id),
+          schedule: (run) => this.#schedule([id], run),
           displayTitle: () => (this.isMasked() ? bookStandIn(position) : title),
         },
         this.notices,

@@ -225,11 +225,7 @@
     ),
   );
   setReaderBookmarks(
-    new ReaderBookmarks(
-      notices,
-      commands.bookmarkPages,
-      () => screenshotMode.isOn,
-    ),
+    new ReaderBookmarks(notices, commands, () => screenshotMode.isOn),
   );
   const everyFolderRescan = setEveryFolderRescan(
     new CoalescedRescan(rescanEveryFolder, notices),

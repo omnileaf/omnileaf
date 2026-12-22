@@ -52,10 +52,12 @@ export interface SeriesBookCommands {
 export function seriesBookCommands({
   listName,
   listed,
+  bookmarks,
   notices,
   readAgain,
   onMarked,
 }: {
+  bookmarks: Pick<typeof commands, "bookmarkPages" | "clearBookmarks">;
   listName: () => string;
   listed: () => ListState<SeriesBook> | undefined;
   notices: Pick<Notices, "show" | "offerUndo" | "showUndoRetry">;
@@ -135,7 +137,7 @@ export function seriesBookCommands({
     const toBookmark = picked.filter((id) => !alreadyBookmarked.has(id));
     const results = await Promise.all(
       toBookmark.map(async (id) => {
-        const result = await commands.bookmarkPages(id, [FIRST_PAGE], true);
+        const result = await bookmarks.bookmarkPages(id, [FIRST_PAGE], true);
         return result.status === "ok" ? id : undefined;
       }),
     );
@@ -149,7 +151,7 @@ export function seriesBookCommands({
   }
 
   async function undoBookmark(book: BookId): Promise<void> {
-    const result = await commands.bookmarkPages(book, [FIRST_PAGE], false);
+    const result = await bookmarks.bookmarkPages(book, [FIRST_PAGE], false);
     readAgain();
     if (result.status === "error") {
       sayBookmarkFailed();
@@ -159,7 +161,7 @@ export function seriesBookCommands({
   async function removeBookmarks(
     picked: BookId[],
   ): Promise<ClearedBookmarks[] | undefined> {
-    const cleared = await commands.clearBookmarks(picked);
+    const cleared = await bookmarks.clearBookmarks(picked);
     readAgain();
     if (cleared.status === "error") {
       sayBookmarkFailed();
@@ -173,7 +175,7 @@ export function seriesBookCommands({
   ): Promise<boolean> {
     const results = await Promise.all(
       cleared.map(({ book, pages }) =>
-        commands.bookmarkPages(book, pages, true),
+        bookmarks.bookmarkPages(book, pages, true),
       ),
     );
     readAgain();
