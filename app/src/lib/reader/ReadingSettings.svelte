@@ -62,6 +62,55 @@
   const titleId = $props.id();
   const chrome = getReaderChrome();
   const isAside = $derived(isWide.current || chrome.isCommandBar);
+  $effect(() => {
+    if (isOpen) {
+      orientation?.refresh();
+    }
+  });
+
+  let wasAside = false;
+  let isTransferringOrientationFocus = false;
+
+  $effect.pre(() => {
+    const movesToAside = isAside && !wasAside;
+    wasAside = isAside;
+    const panel = isAside ? "aside" : '[role="dialog"]';
+    const focused = document.activeElement?.closest(
+      "[data-reader-orientation]",
+    );
+    isTransferringOrientationFocus = false;
+    if (!isOpen) {
+      return;
+    }
+    if (focused === null || focused === undefined) {
+      if (movesToAside) {
+        requestAnimationFrame(returnFocusAfterResize);
+      }
+      return;
+    }
+    isTransferringOrientationFocus = true;
+
+    void tick().then(() => {
+      if (focused.isConnected) {
+        return;
+      }
+      const current = document.querySelector(
+        `${panel} [data-reader-settings="${titleId}"] [data-reader-orientation]`,
+      );
+      current
+        ?.querySelector<HTMLElement>(
+          '[role="radio"][aria-checked="true"], [role="status"][tabindex="-1"]',
+        )
+        ?.focus({ preventScroll: true });
+    });
+  });
+
+  function returnFocusAfterResize(): void {
+    if (isOpen && isAside) {
+      onReturnToPage?.();
+    }
+  }
+
   const sheet = $derived(
     readingSettingsSheetLook(chrome.platform, chrome.width),
   );
@@ -119,55 +168,6 @@
       withdrawReminder();
     };
   });
-
-  $effect(() => {
-    if (isOpen) {
-      orientation?.refresh();
-    }
-  });
-
-  let wasAside = false;
-  let isTransferringOrientationFocus = false;
-
-  $effect.pre(() => {
-    const movesToAside = isAside && !wasAside;
-    wasAside = isAside;
-    const panel = isAside ? "aside" : '[role="dialog"]';
-    const focused = document.activeElement?.closest(
-      "[data-reader-orientation]",
-    );
-    isTransferringOrientationFocus = false;
-    if (!isOpen) {
-      return;
-    }
-    if (focused === null || focused === undefined) {
-      if (movesToAside) {
-        requestAnimationFrame(returnFocusAfterResize);
-      }
-      return;
-    }
-    isTransferringOrientationFocus = true;
-
-    void tick().then(() => {
-      if (focused.isConnected) {
-        return;
-      }
-      const current = document.querySelector(
-        `${panel} [data-reader-settings="${titleId}"] [data-reader-orientation]`,
-      );
-      current
-        ?.querySelector<HTMLElement>(
-          '[role="radio"][aria-checked="true"], [role="status"][tabindex="-1"]',
-        )
-        ?.focus({ preventScroll: true });
-    });
-  });
-
-  function returnFocusAfterResize(): void {
-    if (isOpen && isAside) {
-      onReturnToPage?.();
-    }
-  }
 
   function returnFocus(event: Event): void {
     const isMovingToAside = isOpen && isAside;

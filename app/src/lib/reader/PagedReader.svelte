@@ -33,7 +33,6 @@
   import { MAY_LAPSE, noticeFailureOf } from "#lib/notices/notice-failure.ts";
   import { getNotices } from "#lib/notices/notices.ts";
   import { getReaderBookmarks } from "#lib/reader/reader-bookmarks.svelte.ts";
-  import type { ReaderOrientation } from "#lib/reader/reader-orientation.svelte.ts";
   import { isPointer, phoneOf, usesCommandKey } from "#lib/page/platform.ts";
   import { libraryBookFileShower } from "#lib/page/show-file.ts";
   import { m } from "#lib/paraglide/messages.js";
@@ -41,6 +40,7 @@
   import { getBookPresence } from "#lib/reader/book-presence.svelte.ts";
   import { finishedReading } from "#lib/reader/finished-reading.ts";
   import { saysWhereABookOpened } from "#lib/reader/opening-notice.ts";
+  import type { ReaderOrientation } from "#lib/reader/reader-orientation.svelte.ts";
   import { getSmartFeatures } from "#lib/reader/smart-features.svelte.ts";
   import { getScreenshotMode } from "#lib/screenshot-mode/screenshot-mode.svelte.ts";
   import { bookKindName } from "#lib/series-sections/book-number-words.ts";
