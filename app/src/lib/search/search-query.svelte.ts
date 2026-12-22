@@ -53,6 +53,11 @@ export class SearchQuery {
     return { text: taken.text, caret: caret - removedBeforeCaret };
   }
 
+  /** Searches for a word an input method has not finished, leaving any filter word in it until it has. */
+  compose(typed: string): void {
+    this.text = typed;
+  }
+
   startOver(typed: string): void {
     this.conditions = [];
     this.type(typed);

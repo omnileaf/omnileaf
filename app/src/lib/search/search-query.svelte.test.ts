@@ -98,3 +98,28 @@ test("narrows the search to one format, and back to everything", () => {
 
   expect([narrowed, query.search.filter.formats]).toEqual([["manga"], []]);
 });
+
+test("searches for a word still being composed, leaving its filter words in the text", () => {
+  const query = englishQuery();
+  query.type("started lantern");
+
+  query.compose("unread lantern");
+
+  expect([query.search.text, query.conditions]).toEqual([
+    "unread lantern",
+    ["started"],
+  ]);
+});
+
+test.each([
+  ["before a filter word", 3, 3],
+  ["inside a filter word", 10, 8],
+  ["after a filter word", 15, 8],
+  ["in the text after a filter word", 18, 11],
+])("keeps a caret %s beside the letter it was beside", (_, caret, expected) => {
+  const query = englishQuery();
+
+  const kept = query.type("lantern unread gate", caret);
+
+  expect(kept).toEqual({ text: "lantern gate", caret: expected });
+});
