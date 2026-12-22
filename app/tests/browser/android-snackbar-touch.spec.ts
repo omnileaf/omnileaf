@@ -1,6 +1,7 @@
 import type { Locator, Page } from "@playwright/test";
 
 import { boxOf, DEFAULT_BACKEND, expect, settle, test } from "./fixtures.ts";
+import { stopTheClock } from "./stopped-clock.ts";
 import { devToolsFinger, type Finger } from "./touch-finger.ts";
 
 const UNDO_WINDOW_MS = 10_000;
@@ -54,11 +55,6 @@ async function fingerOnWords(
   return devToolsFinger(page, { x: x + height, y: y + height / 2 }, { steps });
 }
 
-async function stopTheClock(page: Page): Promise<void> {
-  const now = await page.evaluate(() => Date.now());
-  await page.clock.pauseAt(now + PAUSED_AHEAD_MS);
-}
-
 function sidewaysOf(shown: Locator): Promise<number> {
   return shown.evaluate(
     (element) => new DOMMatrix(getComputedStyle(element).transform).m41,
@@ -97,7 +93,7 @@ test.describe(
     }) => {
       await page.clock.install();
       const shown = await showSnackbar(page);
-      await page.clock.runFor(TOUCHED_AFTER_MS);
+      await stopTheClock(page, TOUCHED_AFTER_MS);
       const finger = await fingerOnWords(page, shown);
 
       await page.clock.runFor(HELD_LONG_MS);
@@ -119,7 +115,7 @@ test.describe(
       }) => {
         await page.clock.install();
         const shown = await showSnackbar(page);
-        await stopTheClock(page);
+        await stopTheClock(page, PAUSED_AHEAD_MS);
         const finger = await fingerOnWords(page, shown, 1);
 
         await finger.to(x, y);
@@ -134,7 +130,7 @@ test.describe(
     test("sends a snackbar away when a finger flicks it", async ({ page }) => {
       await page.clock.install();
       const shown = await showSnackbar(page);
-      await stopTheClock(page);
+      await stopTheClock(page, PAUSED_AHEAD_MS);
       const finger = await fingerOnWords(page, shown);
 
       await finger.to(-FLICK_PX);
@@ -148,7 +144,7 @@ test.describe(
     }) => {
       await page.clock.install();
       const shown = await showSnackbar(page);
-      await stopTheClock(page);
+      await stopTheClock(page, PAUSED_AHEAD_MS);
       const finger = await fingerOnWords(page, shown, 1);
 
       for (let step = 1; step <= SLOW_STEPS; step += 1) {
