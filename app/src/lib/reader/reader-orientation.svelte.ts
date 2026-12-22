@@ -1,4 +1,7 @@
+import { reportFailure } from "#lib/errors/report-failure.ts";
 import { commands, type ScreenOrientation } from "#lib/ipc/bindings.ts";
+
+import type { BookShown } from "./opened-book.ts";
 
 export type ReaderOrientationChoice = Exclude<
   ScreenOrientation,
@@ -12,55 +15,65 @@ function queueTurn(turn: () => Promise<void>): void {
 }
 
 export class ReaderOrientation {
-  #book: string | undefined;
+  #isReading = false;
   #session = 0;
   #request = 0;
-  #hasManualRequest = false;
+  #probe = 0;
 
   isSupported = $state(false);
-  applied: ReaderOrientationChoice = $state("followDevice");
+  becameUnavailable = $state(false);
+  accepted: ReaderOrientationChoice = $state("followDevice");
   pending: ReaderOrientationChoice | undefined = $state();
   failed = $state(false);
 
-  show(book: string | undefined): void {
-    if (book === this.#book) {
+  show(shown: BookShown | { readonly kind: "opening" }): void {
+    if (shown.kind === "opening") {
+      return;
+    }
+    if (shown.kind !== "found") {
+      this.close();
+      return;
+    }
+    if (this.#isReading) {
       return;
     }
 
-    const needsPolicy =
-      book === undefined || this.#book === undefined || this.#hasManualRequest;
-    this.#book = book;
-    if (!needsPolicy) {
+    this.#isReading = true;
+    this.#session++;
+    this.#setPolicy("followDevice");
+  }
+
+  close(): void {
+    if (!this.#isReading) {
       return;
     }
 
-    const session = ++this.#session;
-    this.#hasManualRequest = false;
+    this.#isReading = false;
+    this.#session++;
     this.isSupported = false;
-    this.applied = "followDevice";
+    this.becameUnavailable = false;
+    this.accepted = "followDevice";
     this.pending = undefined;
     this.failed = false;
-    queueTurn(async () => {
-      if (session !== this.#session) {
-        return;
-      }
-      const supported = await this.#turn(
-        book === undefined ? "portraitOnPhones" : "followDevice",
-      );
-      if (session === this.#session && book !== undefined) {
-        this.isSupported = supported === true;
-      }
-    });
+    this.#setPolicy("portraitOnPhones");
+  }
+
+  refresh(): void {
+    if (!this.#isReading) {
+      return;
+    }
+    const session = this.#session;
+    const probe = ++this.#probe;
+    void this.#checkSupport(session, probe);
   }
 
   choose(choice: ReaderOrientationChoice): void {
-    if (!this.isSupported || choice === (this.pending ?? this.applied)) {
+    if (!this.isSupported || choice === (this.pending ?? this.accepted)) {
       return;
     }
 
     const session = this.#session;
     const request = ++this.#request;
-    this.#hasManualRequest = true;
     this.pending = choice;
     this.failed = false;
     queueTurn(async () => {
@@ -68,27 +81,83 @@ export class ReaderOrientation {
         return;
       }
 
-      const supported = await this.#turn(choice);
+      const accepted = await this.#turn(choice);
       if (session !== this.#session) {
         return;
       }
-      if (supported === true) {
-        this.applied = choice;
+      if (accepted && (this.isSupported || choice === "followDevice")) {
+        this.accepted = choice;
       }
       if (request === this.#request) {
         this.pending = undefined;
-        this.failed = supported !== true;
-        this.isSupported = supported !== false;
+        this.failed = !accepted;
+        this.refresh();
       }
     });
   }
 
-  async #turn(orientation: ScreenOrientation): Promise<boolean | undefined> {
+  async #checkSupport(session: number, probe: number): Promise<void> {
+    try {
+      const result = await commands.screenOrientationSupported();
+      if (session === this.#session && probe === this.#probe) {
+        if (result.status === "error") {
+          reportFailure(result.error);
+        }
+        this.#updateSupport(result.status === "ok" && result.data);
+      }
+    } catch (error) {
+      if (session === this.#session && probe === this.#probe) {
+        reportFailure(error);
+        this.#updateSupport(false);
+      }
+    }
+  }
+
+  #updateSupport(supported: boolean): void {
+    if (supported === this.isSupported) {
+      return;
+    }
+
+    this.isSupported = supported;
+    this.becameUnavailable = !supported;
+    if (supported) {
+      return;
+    }
+
+    if (this.pending === "followDevice") {
+      return;
+    }
+
+    const hadManualPreference =
+      this.accepted !== "followDevice" || this.pending !== undefined;
+    this.#request++;
+    this.accepted = "followDevice";
+    this.pending = undefined;
+    this.failed = false;
+    if (hadManualPreference) {
+      this.#setPolicy("followDevice");
+    }
+  }
+
+  #setPolicy(policy: ScreenOrientation): void {
+    const session = this.#session;
+    queueTurn(async () => {
+      if (session === this.#session) {
+        await this.#turn(policy);
+      }
+    });
+  }
+
+  async #turn(orientation: ScreenOrientation): Promise<boolean> {
     try {
       const result = await commands.orientScreen(orientation);
-      return result.status === "ok" ? result.data : undefined;
-    } catch {
-      return undefined;
+      if (result.status === "ok") {
+        return true;
+      }
+      reportFailure(result.error);
+    } catch (error) {
+      reportFailure(error);
     }
+    return false;
   }
 }

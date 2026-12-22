@@ -11,6 +11,7 @@
   import { noticingFolderFinder } from "#lib/library/noticing-folder-finder.ts";
   import { getHiddenFileTypes } from "#lib/library/hidden-file-types.svelte.ts";
   import { getNotices } from "#lib/notices/notices.ts";
+  import { ReaderOrientation } from "#lib/reader/reader-orientation.svelte.ts";
   import Toasts from "#lib/notices/Toasts.svelte";
   import { getBookPresence } from "#lib/reader/book-presence.svelte.ts";
   import BookBackNav from "#lib/reader/BookBackNav.svelte";
@@ -27,7 +28,6 @@
   import { m } from "#lib/paraglide/messages.js";
   import { reportFailure } from "#lib/errors/report-failure.ts";
   import { shortcut } from "#lib/shortcut.ts";
-  import { ReaderOrientation } from "#lib/reader/reader-orientation.svelte.ts";
   import { readerLeaving } from "#lib/reader/reader-leaving.ts";
   import {
     readerSeriesOf,
@@ -149,7 +149,7 @@
   });
 
   $effect(() => {
-    orientation.show(shown.kind === "found" ? shown.book.id : undefined);
+    orientation.show(shown);
   });
 
   $effect(() => {
@@ -170,7 +170,7 @@
 
   onMount(() => {
     return () => {
-      orientation.show(undefined);
+      orientation.close();
       bookPresence.isOpen = false;
       bookPresence.isBeingRead = false;
       void commands.changeFullScreen("leave");

@@ -2,7 +2,7 @@ use serde::{Deserialize, Serialize};
 use specta::Type;
 
 #[cfg(target_os = "android")]
-pub(crate) use android::{orient, plugin};
+pub(crate) use android::{orient, plugin, supported};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize, Type)]
 #[serde(rename_all = "camelCase")]
@@ -21,8 +21,25 @@ pub(crate) enum ScreenOrientation {
 )]
 pub(crate) async fn orient(
     _app: &tauri::AppHandle,
-    _orientation: ScreenOrientation,
-) -> Result<bool, crate::ipc_error::IpcError> {
+    orientation: ScreenOrientation,
+) -> Result<(), crate::ipc_error::IpcError> {
+    match orientation {
+        ScreenOrientation::FollowDevice | ScreenOrientation::PortraitOnPhones => Ok(()),
+        ScreenOrientation::Portrait | ScreenOrientation::Landscape => {
+            Err(crate::ipc_error::IpcError::internal(&std::io::Error::new(
+                std::io::ErrorKind::Unsupported,
+                "screen orientation preferences are unavailable on this platform",
+            )))
+        }
+    }
+}
+
+#[cfg(not(target_os = "android"))]
+#[expect(
+    clippy::unused_async,
+    reason = "only Android queries its activity for orientation support"
+)]
+pub(crate) async fn supported(_app: &tauri::AppHandle) -> Result<bool, crate::ipc_error::IpcError> {
     Ok(false)
 }
 
@@ -51,7 +68,7 @@ mod android {
 
     #[derive(Deserialize)]
     #[serde(rename_all = "camelCase")]
-    struct Turned {
+    struct Support {
         supports_manual_orientation: bool,
     }
 
@@ -60,7 +77,9 @@ mod android {
         #[error("the screen orientation plugin is not registered")]
         NotRegistered,
         #[error("turn the screen")]
-        Turn(#[from] PluginInvokeError),
+        Turn(PluginInvokeError),
+        #[error("read screen orientation support")]
+        Support(PluginInvokeError),
     }
 
     pub(crate) fn plugin() -> TauriPlugin<Wry> {
@@ -76,18 +95,27 @@ mod android {
     pub(crate) async fn orient(
         app: &AppHandle,
         orientation: ScreenOrientation,
-    ) -> Result<bool, IpcError> {
-        turn(app, Turning { orientation })
+    ) -> Result<(), IpcError> {
+        let screen = screen(app)?;
+        screen
+            .0
+            .run_mobile_plugin_async(TURN, Turning { orientation })
             .await
-            .map_err(|error| IpcError::internal(&error))
+            .map_err(|error| IpcError::internal(&ScreenOrientationError::Turn(error)))
     }
 
-    async fn turn(app: &AppHandle, turning: Turning) -> Result<bool, ScreenOrientationError> {
-        let screen = app
-            .try_state::<Screen>()
-            .ok_or(ScreenOrientationError::NotRegistered)?;
-        let turned: Turned = screen.0.run_mobile_plugin_async(TURN, turning).await?;
-        Ok(turned.supports_manual_orientation)
+    pub(crate) async fn supported(app: &AppHandle) -> Result<bool, IpcError> {
+        let support: Support = screen(app)?
+            .0
+            .run_mobile_plugin_async("supported", ())
+            .await
+            .map_err(|error| IpcError::internal(&ScreenOrientationError::Support(error)))?;
+        Ok(support.supports_manual_orientation)
+    }
+
+    fn screen(app: &AppHandle) -> Result<tauri::State<'_, Screen>, IpcError> {
+        app.try_state::<Screen>()
+            .ok_or_else(|| IpcError::internal(&ScreenOrientationError::NotRegistered))
     }
 }
 

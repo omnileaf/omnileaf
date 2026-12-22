@@ -1,6 +1,8 @@
 package app.omnileaf
 
 import android.app.Activity
+import android.content.pm.PackageManager
+import android.content.res.Configuration
 import android.os.Build
 import app.tauri.annotation.Command
 import app.tauri.annotation.InvokeArg
@@ -27,20 +29,38 @@ class ScreenOrientationPlugin(
             PluginManager.activity as? MainActivity
                 ?: return invoke.reject("no activity is showing the app")
         shownActivity.runOnUiThread {
-            val supportsManual = shownActivity.supportsReaderOrientation()
+            if (orientation.isManual && !shownActivity.supportsReaderOrientation()) {
+                invoke.reject("orientation preferences are unavailable in this window")
+                return@runOnUiThread
+            }
             try {
-                if (supportsManual || orientation == ScreenOrientation.FollowDevice || orientation == ScreenOrientation.PortraitOnPhones) {
-                    shownActivity.orient(orientation)
-                }
-                invoke.resolve(JSObject().put("supportsManualOrientation", supportsManual))
+                shownActivity.orient(orientation)
+                invoke.resolve()
             } catch (error: IllegalStateException) {
                 invoke.reject("could not turn the screen", error)
             }
         }
     }
+
+    @Command
+    fun supported(invoke: Invoke) {
+        val shownActivity =
+            PluginManager.activity as? MainActivity
+                ?: return invoke.reject("no activity is showing the app")
+        shownActivity.runOnUiThread {
+            invoke.resolve(JSObject().put("supportsManualOrientation", shownActivity.supportsReaderOrientation()))
+        }
+    }
 }
 
-private fun Activity.supportsReaderOrientation(): Boolean {
+internal fun Activity.supportsReaderOrientation(): Boolean {
+    val isTelevision = resources.configuration.uiMode and Configuration.UI_MODE_TYPE_MASK == Configuration.UI_MODE_TYPE_TELEVISION
+    if (isTelevision ||
+        !packageManager.hasSystemFeature(PackageManager.FEATURE_SCREEN_PORTRAIT) ||
+        !packageManager.hasSystemFeature(PackageManager.FEATURE_SCREEN_LANDSCAPE)
+    ) {
+        return false
+    }
     val bounds = windowManager.maximumWindowMetrics.bounds
     val shortestSideDp = minOf(bounds.width(), bounds.height()) / resources.displayMetrics.density
     return supportsManualOrientation(Build.VERSION.SDK_INT, shortestSideDp.toInt(), isInMultiWindowMode)

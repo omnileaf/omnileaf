@@ -1,7 +1,7 @@
 <script lang="ts">
   import { Clock, SlidersHorizontal, X } from "@lucide/svelte";
   import { Dialog } from "bits-ui";
-  import { onMount } from "svelte";
+  import { onMount, tick } from "svelte";
   import { on } from "svelte/events";
   import { MediaQuery } from "svelte/reactivity";
 
@@ -61,6 +61,7 @@
   const isWide = new MediaQuery(EXPANDED_QUERY);
   const titleId = $props.id();
   const chrome = getReaderChrome();
+  const isAside = $derived(isWide.current || chrome.isCommandBar);
   const sheet = $derived(
     readingSettingsSheetLook(chrome.platform, chrome.width),
   );
@@ -119,7 +120,41 @@
     };
   });
 
+  $effect(() => {
+    if (isOpen) {
+      orientation?.refresh();
+    }
+  });
+
+  $effect.pre(() => {
+    const panel = isAside ? "aside" : '[role="dialog"]';
+    const focused = document.activeElement?.closest(
+      "[data-reader-orientation]",
+    );
+    if (!isOpen || focused === null || focused === undefined) {
+      return;
+    }
+
+    void tick().then(() => {
+      if (focused.isConnected) {
+        return;
+      }
+      const current = document.querySelector(
+        `${panel} [data-reader-settings="${titleId}"] [data-reader-orientation]`,
+      );
+      current
+        ?.querySelector<HTMLElement>(
+          '[role="radio"][aria-checked="true"], [role="status"][tabindex="-1"]',
+        )
+        ?.focus({ preventScroll: true });
+    });
+  });
+
   function returnFocus(event: Event): void {
+    if (isOpen && isAside) {
+      event.preventDefault();
+      return;
+    }
     if (sheet.phone !== undefined && onReturnToPage !== undefined) {
       event.preventDefault();
       onReturnToPage();
@@ -135,7 +170,13 @@
   });
 </script>
 
-{#if isWide.current || chrome.isCommandBar}
+<svelte:window
+  onresize={() => {
+    orientation?.refresh();
+  }}
+/>
+
+{#if isAside}
   {#if isOpen}
     <aside
       bind:offsetHeight={paneHeight}
@@ -170,7 +211,7 @@
           <X size={readerIconSize(chrome.platform)} aria-hidden="true" />
         </Button>
       </div>
-      <div class="flex-1 overflow-y-auto p-lg">
+      <div data-reader-settings={titleId} class="flex-1 overflow-y-auto p-lg">
         <ReadingSettingsContent
           {orientation}
           {settings}
@@ -237,7 +278,10 @@
           </Button>
         {/if}
       </div>
-      <div class={["overflow-y-auto pbe-sheet-bottom", sheet.list, sheet.body]}>
+      <div
+        data-reader-settings={titleId}
+        class={["overflow-y-auto pbe-sheet-bottom", sheet.list, sheet.body]}
+      >
         <ReadingSettingsContent
           {orientation}
           {settings}

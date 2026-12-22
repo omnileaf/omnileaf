@@ -171,7 +171,8 @@ export const commands = {
 	/**  The time spent spread over the pages read to, absent while no time is. */
 	secondsPerPage: number | null,
 } | null, IpcError>(__TAURI_INVOKE("reading_summary", { id })),
-	orientScreen: (orientation: ScreenOrientation) => typedError<boolean, IpcError>(__TAURI_INVOKE("orient_screen", { orientation })),
+	orientScreen: (orientation: ScreenOrientation) => typedError<null, IpcError>(__TAURI_INVOKE("orient_screen", { orientation })),
+	screenOrientationSupported: () => typedError<boolean, IpcError>(__TAURI_INVOKE("screen_orientation_supported")),
 	changeFullScreen: (change: FullScreenChange) => typedError<boolean, IpcError>(__TAURI_INVOKE("change_full_screen", { change })),
 	libraryListing: () => typedError<LibraryListing, IpcError>(__TAURI_INVOKE("library_listing")),
 	setLibraryListing: (listing: LibraryListing) => typedError<null, IpcError>(__TAURI_INVOKE("set_library_listing", { listing })),

@@ -7,6 +7,14 @@ import org.junit.Test
 
 class ScreenOrientationTest {
     @Test
+    fun `only explicit preferences require a display that accepts rotation locks`() {
+        assertEquals(false, ScreenOrientation.FollowDevice.isManual)
+        assertEquals(false, ScreenOrientation.PortraitOnPhones.isManual)
+        assertEquals(true, ScreenOrientation.Portrait.isManual)
+        assertEquals(true, ScreenOrientation.Landscape.isManual)
+    }
+
+    @Test
     fun `reader commands select separate system portrait and landscape policies`() {
         assertEquals(ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED, screenOrientationFromCommand("followDevice")?.requestedOn(400))
         assertEquals(ActivityInfo.SCREEN_ORIENTATION_USER_PORTRAIT, screenOrientationFromCommand("portrait")?.requestedOn(800))

@@ -6,6 +6,13 @@ import android.os.Build
 private const val TABLET_SMALLEST_WIDTH_DP = 600
 
 sealed interface ScreenOrientation {
+    val isManual: Boolean
+        get() =
+            when (this) {
+                FollowDevice, PortraitOnPhones -> false
+                Portrait, Landscape -> true
+            }
+
     fun requestedOn(smallestWidthDp: Int): Int
 
     data object FollowDevice : ScreenOrientation {
