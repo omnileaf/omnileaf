@@ -270,14 +270,13 @@ pub(crate) fn discard_chosen_backup(app: AppHandle, handle: String) {
 pub(crate) async fn restore_backup(
     app: AppHandle,
     library: State<'_, Library>,
-    places: State<'_, StoragePlaces>,
     handle: String,
 ) -> Result<RestoreOutcome, IpcError> {
     #[cfg(target_os = "android")]
-    return android::restore(&app, &library, &places.database_folder, handle).await;
+    return android::restore(&app, &library, handle).await;
     #[cfg(not(target_os = "android"))]
     {
-        let _ = (app, library, places, handle);
+        let _ = (app, library, handle);
         Err(IpcError::backups_unavailable())
     }
 }

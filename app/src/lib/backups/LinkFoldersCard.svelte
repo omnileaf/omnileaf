@@ -24,12 +24,12 @@
 
   const titleId = $props.id();
   const rows = $derived.by(() => {
-    const occurrences = new Map<string, number>();
+    const occurrences: Record<string, number> = {};
     return folders.map((folder) => {
       const hint = JSON.stringify([folder.place, folder.name]);
-      const occurrence = (occurrences.get(hint) ?? 0) + 1;
-      occurrences.set(hint, occurrence);
-      return { folder, key: `${hint}:${occurrence}` };
+      const occurrence = (occurrences[hint] ?? 0) + 1;
+      occurrences[hint] = occurrence;
+      return { folder, key: `${hint}:${String(occurrence)}` };
     });
   });
 

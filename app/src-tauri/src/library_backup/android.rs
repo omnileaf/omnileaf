@@ -391,7 +391,6 @@ pub(super) async fn open_sealed<R: Runtime>(
 pub(super) async fn restore<R: Runtime>(
     app: &AppHandle<R>,
     library: &Library,
-    database_folder: &Path,
     handle: String,
 ) -> Result<RestoreOutcome, IpcError> {
     let making = making(app).await?;
