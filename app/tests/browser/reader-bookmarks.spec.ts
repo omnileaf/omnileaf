@@ -15,6 +15,7 @@ import {
   BOOK_ID,
   BOOK_SERIES_TITLE,
   BOOK_TITLE,
+  NEXT_BOOK,
   NOT_STARTED,
   readerBackend,
   readerBook,
@@ -361,7 +362,25 @@ test.describe("confirmation of a bookmark save", { tag: "@native" }, () => {
         { pages: [0], isBookmarked: true },
         { pages: [0], isBookmarked: true },
       ]);
+    await expect
+      .poll(async () => (await commandsAsked(page)).unanswered)
+      .toBe(0);
+    await ribbon.evaluate(
+      () =>
+        new Promise<void>((done) => {
+          requestAnimationFrame(() => {
+            requestAnimationFrame(() => {
+              done();
+            });
+          });
+        }),
+    );
     await expect(ribbon).toHaveAttribute("data-settles", "0");
+    await page.keyboard.press("ArrowLeft");
+    await expect(
+      page.getByRole("img", { name: "Page 1", exact: true }),
+    ).toBeVisible();
+    await expect(ribbon).toHaveAttribute("aria-pressed", "true");
   });
 
   test("does not show a failure or retry after leaving the reader", async ({
@@ -392,6 +411,10 @@ async function turnForward(page: Page, number: number): Promise<void> {
   await expect(
     page.getByRole("img", { name: `Page ${String(number)}`, exact: true }),
   ).toBeVisible();
+  await revealControls(page);
+}
+
+async function revealControls(page: Page): Promise<void> {
   const show = page.getByRole("button", {
     name: "Show the controls",
     exact: true,
@@ -480,6 +503,195 @@ test.describe("recovering a failed bookmark write alongside Undo", () => {
         { pages: [0], isBookmarked: true },
         { pages: [0], isBookmarked: false },
         { pages: [0], isBookmarked: false },
+      ]);
+  });
+});
+
+test.describe("bookmark recovery across book changes", () => {
+  const kept = new Map<string, Set<number>>();
+  const written: { book: string; pages: readonly number[]; on: boolean }[] = [];
+  let delayed: PromiseWithResolvers<null>;
+  let delayWrite: number;
+
+  test.use({
+    backend: {
+      ...readerBackend(DEFAULT_BACKEND),
+      openBook: (id) => {
+        const book = readerBook(NOT_STARTED);
+        return {
+          ...book,
+          ...(id === NEXT_BOOK.id
+            ? {
+                id,
+                title: NEXT_BOOK.title,
+                previous: { ...NEXT_BOOK, id: BOOK_ID, title: BOOK_TITLE },
+                next: null,
+              }
+            : {}),
+          bookmarkedPages: [...(kept.get(id) ?? [])],
+        };
+      },
+      bookmarkPages: async (book, pages, on) => {
+        written.push({ book, pages, on });
+        if (written.length === delayWrite) {
+          await delayed.promise;
+        }
+        const marked = kept.get(book) ?? new Set<number>();
+        for (const page of pages) {
+          if (on) marked.add(page);
+          else marked.delete(page);
+        }
+        kept.set(book, marked);
+        return null;
+      },
+    },
+  });
+
+  test.beforeEach(() => {
+    kept.clear();
+    written.length = 0;
+    delayed = Promise.withResolvers<null>();
+    delayWrite = 1;
+  });
+
+  async function nextBook(page: Page): Promise<void> {
+    await page.getByRole("link", { name: /Next chapter/u }).click();
+    await expect(
+      page.getByRole("heading", { level: 1, name: NEXT_BOOK.title }),
+    ).toBeAttached();
+  }
+
+  async function previousBook(page: Page): Promise<void> {
+    await revealControls(page);
+    await page.getByRole("link", { name: /Previous chapter/u }).click();
+    await expect(
+      page.getByRole("heading", { level: 1, name: BOOK_TITLE }),
+    ).toBeAttached();
+    await revealControls(page);
+  }
+
+  function tryPage(page: Page, number: number): Locator {
+    return toast(
+      page,
+      `Couldn’t change the bookmark on page ${String(number)}`,
+    ).getByRole("button", { name: "Try again" });
+  }
+
+  test("offers Undo for a late removal without changing the next book", async ({
+    page,
+  }) => {
+    kept.set(BOOK_ID, new Set([0]));
+    await openBook(page);
+    await bookmark(page).click();
+    await expect(bookmark(page)).toHaveAttribute("aria-disabled", "true");
+    await nextBook(page);
+
+    delayed.resolve(null);
+    const undo = toast(page, "Bookmark on page 1 removed").getByRole("button", {
+      name: "Undo",
+    });
+    await expect(undo).toBeVisible();
+    await undo.click();
+
+    await expect
+      .poll(() => written)
+      .toEqual([
+        { book: BOOK_ID, pages: [0], on: false },
+        { book: BOOK_ID, pages: [0], on: true },
+      ]);
+    await expect(bookmark(page)).toHaveAttribute("aria-pressed", "false");
+  });
+
+  for (const edit of ["retry", "save again"] as const) {
+    test(`reopening a book can ${edit} after a failed Undo on the next book`, async ({
+      page,
+    }) => {
+      delayWrite = 2;
+      kept.set(BOOK_ID, new Set([0]));
+      await openBook(page);
+      await bookmark(page).click();
+      const undo = toast(page, "Bookmark on page 1 removed").getByRole(
+        "button",
+        { name: "Undo" },
+      );
+      await expect(undo).toBeVisible();
+      await nextBook(page);
+      await undo.click();
+      await expect.poll(() => written).toHaveLength(2);
+      delayed.reject(failedBookmark());
+      const failedUndo = toast(page, "Couldn’t change the bookmark on page 1");
+      await expect(tryPage(page, 1)).toBeVisible();
+      await expect(failedUndo).toContainText(BOOK_TITLE);
+      if (edit === "retry") {
+        await page.keyboard.press("Control+Shift+H");
+        await expect(failedUndo).not.toContainText(BOOK_TITLE);
+        await expect(failedUndo).not.toContainText(NEXT_BOOK.title);
+        await expect(tryPage(page, 1)).toBeVisible();
+        await page.keyboard.press("Control+Shift+H");
+        await expect(failedUndo).toContainText(BOOK_TITLE);
+      }
+      await previousBook(page);
+
+      if (edit === "retry") {
+        await page.getByRole("button", { name: "Reading settings" }).click();
+        await page
+          .getByRole("combobox", { name: "Reading mode" })
+          .selectOption({ label: "Long strip" });
+        const marks = page.locator("[data-strip-rail] [data-rail-tick]");
+        await expect(page.locator("[data-strip-rail]")).toBeVisible();
+        await expect(marks).toHaveCount(0);
+        await page.keyboard.press("Escape");
+        await revealControls(page);
+        await tryPage(page, 1).click();
+        await expect(bookmark(page)).toHaveAttribute("aria-pressed", "true");
+        await expect(marks).toHaveCount(1);
+        await expect.poll(() => kept.get(BOOK_ID)?.has(0)).toBe(true);
+        expect(written.every((write) => write.book === BOOK_ID)).toBe(true);
+      } else {
+        await bookmark(page).click();
+        await expect(bookmark(page)).toHaveAttribute("aria-pressed", "true");
+        await bookmark(page).click();
+        await expect(bookmark(page)).toHaveAttribute("aria-pressed", "false");
+        await bookmark(page).click();
+        await expect(bookmark(page)).toHaveAttribute("aria-pressed", "true");
+        await expect(tryPage(page, 1)).toHaveCount(0);
+        expect(written).toHaveLength(5);
+      }
+    });
+  }
+
+  test("keeps retry for only the unsaved page after a spread save fails", async ({
+    page,
+  }) => {
+    await openBook(page);
+    const quick = page.getByRole("group", { name: "Quick settings" });
+    await quick.getByRole("button", { name: "Two pages" }).click();
+    await turnForward(page, 2);
+    await bookmark(page, "Bookmark these pages").click();
+    await expect(bookmark(page, "Bookmark these pages")).toHaveAttribute(
+      "aria-disabled",
+      "true",
+    );
+    delayed.reject(failedBookmark());
+    await expect(
+      toast(page, "Couldn’t change the bookmarks on pages 2–3"),
+    ).toBeVisible();
+    await quick
+      .getByRole("button", { name: "Two pages", pressed: true })
+      .click();
+    await bookmark(page).click();
+    await expect(bookmark(page)).toHaveAttribute("aria-pressed", "true");
+
+    const remaining = tryPage(page, 3);
+    await expect(remaining).toBeVisible();
+    await remaining.click();
+
+    await expect
+      .poll(() => written)
+      .toEqual([
+        { book: BOOK_ID, pages: [1, 2], on: true },
+        { book: BOOK_ID, pages: [1], on: true },
+        { book: BOOK_ID, pages: [2], on: true },
       ]);
   });
 });

@@ -73,6 +73,10 @@
     setLanguageSetting,
   } from "#lib/language/language.svelte.ts";
   import { followSystemAppLanguage } from "#lib/language/system-app-language.ts";
+  import {
+    ReaderBookmarks,
+    setReaderBookmarks,
+  } from "#lib/reader/reader-bookmarks.svelte.ts";
   import { Notices, setNotices } from "#lib/notices/notices.ts";
   import {
     setUndoSetting,
@@ -218,6 +222,13 @@
       undefined,
       undefined,
       () => commands.screenReaderIsRunning(),
+    ),
+  );
+  setReaderBookmarks(
+    new ReaderBookmarks(
+      notices,
+      commands.bookmarkPages,
+      () => screenshotMode.isOn,
     ),
   );
   const everyFolderRescan = setEveryFolderRescan(
