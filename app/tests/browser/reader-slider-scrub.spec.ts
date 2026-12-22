@@ -269,6 +269,7 @@ test.describe("scrubbing a long book's page slider", { tag: "@native" }, () => {
   }) => {
     const traffic = await openLongBook(page);
     const track = await alongTrack(slider(page));
+    await pauseTheClock(page);
     await page.mouse.move(track.grip.x, track.grip.y);
     await page.mouse.down();
     const before = traffic.thumbnails.asked.length;
@@ -276,6 +277,7 @@ test.describe("scrubbing a long book's page slider", { tag: "@native" }, () => {
     await page.mouse.move(track.grip.x + NUDGE_PX, track.grip.y, {
       steps: NUDGE_STEPS,
     });
+    await letThePageClockRun(page);
 
     const shown = (
       await page
@@ -284,6 +286,7 @@ test.describe("scrubbing a long book's page slider", { tag: "@native" }, () => {
         .filter({ visible: true })
         .allTextContents()
     ).map((number) => Number(number.trim()) - 1);
+    expect(shown).toContain(Number(await slider(page).inputValue()) - 1);
     await expect
       .poll(() =>
         shown.every((index) =>
