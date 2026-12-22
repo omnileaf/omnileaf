@@ -1,5 +1,6 @@
 import type { Locator, Page } from "@playwright/test";
 
+import english from "../../messages/en.json" with { type: "json" };
 import pseudo from "../../messages/en-XA.json" with { type: "json" };
 
 import {
@@ -335,41 +336,55 @@ test.describe("Library selection in the Linux action pill", () => {
   });
 });
 
-test(
-  "keeps expanded iPhone labels and the selection count in the top bar at large text size",
-  { tag: "@native" },
-  async ({ page, platform }) => {
-    test.skip(platform !== "ios", "iPhone selection toolbar");
-    await setTextScale(page, LARGEST_TEXT_SCALE);
-    await page.addInitScript(() => {
-      window.localStorage.setItem("omnileaf.language", "en-XA");
-    });
-    await page.goto("/");
-    const covers = page.getByRole("list", { name: pseudo.library_series_list });
-    await selectByLongPress(page, covers.getByRole("listitem").first());
-    const all = page.getByRole("button", { name: pseudo.library_select_all });
-    const done = page.getByRole("button", {
-      name: pseudo.library_selection_done,
-    });
-    const buttons = [await boxOf(all), await boxOf(done)];
-    const toolbar = await boxOf(page.locator("[data-page-toolbar]").first());
+for (const [locale, messages] of [
+  ["en", english],
+  ["en-XA", pseudo],
+] as const) {
+  test(
+    `keeps iPhone actions steady and the count legible at large text size in ${locale}`,
+    { tag: "@native" },
+    async ({ page, platform }) => {
+      test.skip(platform !== "ios", "iPhone selection toolbar");
+      await page.setViewportSize({ width: 390, height: 844 });
+      await setTextScale(page, LARGEST_TEXT_SCALE);
+      await page.addInitScript((language) => {
+        window.localStorage.setItem("omnileaf.language", language);
+      }, locale);
+      await page.goto("/");
+      const covers = page.getByRole("list", {
+        name: messages.library_series_list,
+      });
+      await selectByLongPress(page, covers.getByRole("listitem").first());
+      const all = page.getByRole("button", {
+        name: messages.library_select_all,
+      });
+      const done = page.getByRole("button", {
+        name: messages.library_selection_done,
+      });
+      const countText = (count: number): string =>
+        messages.library_selected_series.replace("{count}", String(count));
+      const firstCount = await boxOf(page.getByText(countText(1)));
+      const buttons = [await boxOf(all), await boxOf(done)];
+      const toolbar = await boxOf(page.locator("[data-page-toolbar]").first());
 
-    for (const button of buttons) {
-      expect(button.x).toBeGreaterThanOrEqual(toolbar.x);
-      expect(button.x + button.width).toBeLessThanOrEqual(
-        toolbar.x + toolbar.width,
-      );
-    }
-    await all.tap();
-    const count = page.getByText(
-      pseudo.library_selected_series.replace("{count}", String(LIBRARY.length)),
-    );
-    await expect(count).toBeVisible();
-    expect(
-      await count.evaluate((label) => label.scrollWidth <= label.clientWidth),
-    ).toBe(true);
-    expect([await boxOf(all), await boxOf(done)]).toEqual(buttons);
-    await done.tap();
-    await expect(done).toHaveCount(0);
-  },
-);
+      for (const button of buttons) {
+        expect(button.x).toBeGreaterThanOrEqual(toolbar.x);
+        expect(button.x + button.width).toBeLessThanOrEqual(
+          toolbar.x + toolbar.width,
+        );
+      }
+      await all.tap();
+      const count = page.getByText(countText(LIBRARY.length));
+      await expect(count).toBeVisible();
+      expect(
+        await count.evaluate((label) => label.scrollWidth <= label.clientWidth),
+      ).toBe(true);
+      if (locale === "en") {
+        expect((await boxOf(count)).height).toBeGreaterThan(firstCount.height);
+      }
+      expect([await boxOf(all), await boxOf(done)]).toEqual(buttons);
+      await done.tap();
+      await expect(done).toHaveCount(0);
+    },
+  );
+}

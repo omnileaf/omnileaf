@@ -121,7 +121,8 @@
     onAndroidPhone
       ? ANDROID_BAR
       : [
-          "sticky -inset-bs-page-top z-series-bar -ms-page-start -me-page-end -mbs-page-top flex items-center ps-page-start pe-page-end pbs-page-top pbe-xs in-toolbar:-inset-bs-title-gap in-toolbar:-ms-gutter in-toolbar:-mbs-title-gap in-toolbar:border-be in-toolbar:border-border in-toolbar:px-lg in-toolbar:pbs-none in-toolbar:pbe-none in-toolbar:min-block-toolbar",
+          "sticky -inset-bs-page-top z-series-bar -ms-page-start -me-page-end -mbs-page-top flex ps-page-start pe-page-end pbs-page-top pbe-xs in-toolbar:-inset-bs-title-gap in-toolbar:-ms-gutter in-toolbar:-mbs-title-gap in-toolbar:border-be in-toolbar:border-border in-toolbar:px-lg in-toolbar:pbs-none in-toolbar:pbe-none in-toolbar:min-block-toolbar",
+          onIosPhone ? "items-start" : "items-center",
           onIosTablet ? "flex-wrap justify-between" : "gap-sm",
           "bg-background",
         ],
@@ -163,8 +164,9 @@
   {:else if onIosPhone}
     {@render selectAll()}
     <p
-      class="flex-1 wrap-anywhere min-inline-none {foldingBarLook(platform)
-        .title} {NATIVE_TOP_BAR.barTitle}"
+      class="flex-1 self-center wrap-anywhere min-inline-none {foldingBarLook(
+        platform,
+      ).title} {NATIVE_TOP_BAR.barTitle}"
       aria-live="polite"
     >
       {m.library_selected_series({ count })}
