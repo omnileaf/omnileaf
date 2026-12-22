@@ -350,10 +350,10 @@ mod tests {
             Database::open_with(&scratch.config, &MIGRATIONS[..BEFORE_BOOKMARK_NOTES]).unwrap();
         earlier
             .write(|transaction| {
-                transaction.execute(
-                    "INSERT INTO book_bookmark (book_id, page) VALUES (?1, 9), (?1, 1)",
-                    [book(1).as_bytes()],
-                )?;
+                let mut writer = Writer::begin(transaction, 0)?;
+                writer.set_bookmark(book(1), 9, true)?;
+                writer.set_bookmark(book(1), 1, true)?;
+                writer.finish()?;
                 Ok(())
             })
             .await
