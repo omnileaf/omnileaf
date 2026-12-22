@@ -1,6 +1,7 @@
 ---
 type: feat
 area: search
+credit: [kaiserbh]
 ---
 
-Search conditions reflow smoothly as you add or remove filters. Search keeps your place in the text and waits for your input method to finish composing before turning words into filters.
+Filters in Search slide together when you remove one, and the words you are typing keep their place, their selection and the keyboard. A filter word typed with predictive text or a Japanese, Korean or Chinese keyboard becomes a filter only once you finish the word.
