@@ -25,7 +25,7 @@
     progress: number;
     shown: number;
     count: number;
-    position: string;
+    position: string | undefined;
     onScrub: (along: number) => void;
     onSeek: (index: number) => void;
     pageAlong: (along: number) => number;
@@ -169,13 +169,15 @@
             ></span>
           {/snippet}
         </Slider.Thumb>
-        <span
-          aria-hidden="true"
-          data-scrubber-count
-          class={STRIP_SCRUBBER.count}
-        >
-          {aimed === undefined ? position : spreadPosition([page], count)}
-        </span>
+        {#if position !== undefined || aimed !== undefined}
+          <span
+            aria-hidden="true"
+            data-scrubber-count
+            class={STRIP_SCRUBBER.count}
+          >
+            {aimed === undefined ? position : spreadPosition([page], count)}
+          </span>
+        {/if}
       </span>
     {/snippet}
   </Slider.Root>

@@ -303,11 +303,12 @@ test.describe("on Android", () => {
       .getByRole("region", { name: "Screen" })
       .getByRole("switch");
 
-    await expect(rows).toHaveCount(3);
+    await expect(rows).toHaveCount(4);
     await expect(rows.nth(1)).toHaveAccessibleName(/^Crop white borders/);
-    await expect(rows.nth(2)).toHaveAccessibleName(VOLUME_KEYS_ROW);
-    await expect(rows.nth(2)).toHaveAccessibleDescription(VOLUME_KEYS_HELP);
-    await expect(rows.nth(2)).not.toBeChecked();
+    await expect(rows.nth(2)).toHaveAccessibleName("Show page count");
+    await expect(rows.last()).toHaveAccessibleName(VOLUME_KEYS_ROW);
+    await expect(rows.last()).toHaveAccessibleDescription(VOLUME_KEYS_HELP);
+    await expect(rows.last()).not.toBeChecked();
   });
 
   for (const colorScheme of COLOR_SCHEMES) {

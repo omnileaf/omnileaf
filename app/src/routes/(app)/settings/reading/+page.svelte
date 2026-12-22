@@ -136,6 +136,15 @@
 {/snippet}
 
 {#snippet deviceSwitches()}
+  <SettingSwitch
+    label={m.reader_show_page_count()}
+    isOn={defaults.look.showsPageCount}
+    onToggle={() => {
+      defaults.change("showsPageCount", !defaults.look.showsPageCount);
+    }}
+    bleeds={android.isOn}
+    class={android.isOn ? "" : CARD_SWITCH}
+  />
   {#if hasVolumeKeys(currentPlatform())}
     <SettingSwitch
       label={m.reader_volume_keys()}

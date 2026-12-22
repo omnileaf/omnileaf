@@ -63,11 +63,13 @@
     books,
     current,
     currentPage,
+    showsPageCount = true,
     onClose,
   }: {
     books: readonly SeriesBook[] | undefined;
     current: OpenedBook["id"];
     currentPage: number;
+    showsPageCount?: boolean;
     onClose: () => void;
   } = $props();
 
@@ -376,7 +378,9 @@
                       class={look.detailIcon}
                     />
                   {/if}
-                  {bookSummary(book)}
+                  {isCurrent && !showsPageCount
+                    ? m.series_book_started()
+                    : bookSummary(book)}
                 </ItemDescription>
                 <BookProgress {book} isSaidNearby class={look.progress} />
               </a>

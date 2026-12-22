@@ -36,12 +36,14 @@
     book,
     seriesTitle,
     currentPage,
+    showsPageCount,
     onClose,
   }: {
     isOpen: boolean;
     book: OpenedBook;
     seriesTitle: string;
     currentPage: number;
+    showsPageCount: boolean;
     onClose: () => void;
   } = $props();
 
@@ -128,6 +130,7 @@
           books={shownBooks}
           current={book.id}
           {currentPage}
+          {showsPageCount}
           {onClose}
         />
       </div>
@@ -191,6 +194,7 @@
           books={shownBooks}
           current={book.id}
           {currentPage}
+          {showsPageCount}
           {onClose}
         />
       </div>

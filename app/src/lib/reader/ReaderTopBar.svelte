@@ -61,6 +61,7 @@
     bookTitle,
     pageNumber,
     pageCount,
+    showsPageCount = true,
     quickSettings,
     more,
     isSettingsOpen,
@@ -84,6 +85,7 @@
     bookTitle: string;
     pageNumber: number;
     pageCount: number;
+    showsPageCount?: boolean;
     quickSettings: Snippet | undefined;
     more: Snippet;
     isSettingsOpen: boolean;
@@ -118,11 +120,16 @@
     }),
   );
   const jumpLabel = $derived(
-    m.reader_jump_from_series_book({
-      series: seriesTitle,
-      title: bookTitle,
-      page: pageStage === "short" ? shortPage : fullPage,
-    }),
+    showsPageCount
+      ? m.reader_jump_from_series_book({
+          series: seriesTitle,
+          title: bookTitle,
+          page: pageStage === "short" ? shortPage : fullPage,
+        })
+      : m.reader_jump_from_series_title({
+          series: seriesTitle,
+          title: bookTitle,
+        }),
   );
 </script>
 
@@ -199,11 +206,13 @@
       <span class="truncate text-small font-semibold max-inline-full">
         {bookTitle}
       </span>
-      <span
-        class="truncate text-caption font-medium text-muted max-inline-full"
-      >
-        {m.reader_page_of({ page: pageNumber, count: pageCount })}
-      </span>
+      {#if showsPageCount}
+        <span
+          class="truncate text-caption font-medium text-muted max-inline-full"
+        >
+          {m.reader_page_of({ page: pageNumber, count: pageCount })}
+        </span>
+      {/if}
     </div>
   {:else if floats || chrome.spans}
     <button
@@ -222,6 +231,7 @@
         {bookTitle}
         {fullPage}
         {shortPage}
+        {showsPageCount}
         look={jumpLook}
         bind:stage={pageStage}
       />
@@ -236,11 +246,13 @@
         {seriesTitle}
       </span>
       <span class="pointer-events-none truncate text-caption text-muted">
-        {m.reader_book_at_page({
-          title: bookTitle,
-          page: pageNumber,
-          count: pageCount,
-        })}
+        {showsPageCount
+          ? m.reader_book_at_page({
+              title: bookTitle,
+              page: pageNumber,
+              count: pageCount,
+            })
+          : bookTitle}
         <ChevronDown
           size={JUMP_ICON_SIZE}
           aria-hidden="true"
