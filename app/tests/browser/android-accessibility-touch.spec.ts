@@ -10,6 +10,7 @@ const LARGER_TARGET_PX = 56;
 const PHONE_ROW_END_PX = 24;
 const SHORT_HOLD_MS = 350;
 const SHORTER_THAN_LONG_MS = 650;
+const PAUSED_AHEAD_MS = 10_000;
 
 test.use({
   backend: {
@@ -37,6 +38,11 @@ function seriesList(page: Page): Locator {
   return page.getByRole("list", { name: "Series" });
 }
 
+async function stopTheClock(page: Page): Promise<void> {
+  const now = await page.evaluate(() => Date.now());
+  await page.clock.pauseAt(now + PAUSED_AHEAD_MS);
+}
+
 async function holdSecondSeries(page: Page, heldMs: number): Promise<void> {
   await page.goto("/");
   await expect(seriesList(page).getByRole("listitem")).toHaveCount(
@@ -48,6 +54,7 @@ async function holdSecondSeries(page: Page, heldMs: number): Promise<void> {
     .locator("a, [role='checkbox']")
     .first();
   const touch = { pointerType: "touch", pointerId: 3, isPrimary: true };
+  await stopTheClock(page);
   await pressed.dispatchEvent("pointerdown", touch);
   await page.clock.runFor(heldMs);
   await pressed.dispatchEvent("pointerup", touch);
