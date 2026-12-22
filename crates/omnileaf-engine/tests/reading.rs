@@ -1575,6 +1575,12 @@ async fn a_restore_keeps_a_safety_copy_that_undoes_it_table_by_table() {
         .unwrap()
         .out;
     read_and_label(&shelf).await;
+    let book = shelf.book(0).await;
+    shelf
+        .library
+        .set_bookmark_note(book, 2, "Example".to_owned())
+        .await
+        .unwrap();
     shelf.library.put_away().await.unwrap();
     let before_restore = library_tables(shelf.home.path());
 
@@ -1589,6 +1595,7 @@ async fn a_restore_keeps_a_safety_copy_that_undoes_it_table_by_table() {
         .unwrap();
     assert!(shelf.library.categories().await.unwrap().is_empty());
     assert_ne!(library_tables(shelf.home.path()), before_restore);
+    assert!(shelf.library.bookmark_notes(book).await.unwrap().is_empty());
 
     shelf
         .library
