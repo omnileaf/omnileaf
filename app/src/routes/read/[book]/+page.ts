@@ -1,5 +1,6 @@
 import { commands, type IpcErrorCode } from "#lib/ipc/bindings.ts";
 import { webviewUndecodableFormats } from "#lib/reader/format-probe.ts";
+import { readingReportsFor } from "#lib/reader/reading-report.ts";
 import {
   type BookId,
   bookIdIn,
@@ -86,7 +87,9 @@ export const load: PageLoad = async ({ params }) => {
   if (id === undefined) {
     return { shown: { kind: MISSING, place: null } satisfies BookShown };
   }
-  const opened = await commands.openBook(id, await webviewUndecodableFormats());
+  const undecodable = await webviewUndecodableFormats();
+  await readingReportsFor(document).closing(id);
+  const opened = await commands.openBook(id, undecodable);
   const shown: BookShown =
     opened.status === "ok"
       ? { kind: "found", book: opened.data }

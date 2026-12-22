@@ -128,6 +128,7 @@
   import {
     type ReadingCore,
     ReadingReport,
+    readingReportsFor,
   } from "#lib/reader/reading-report.ts";
   import {
     inReadingOrder,
@@ -237,9 +238,13 @@
   );
   const report = untrack(
     () =>
-      new ReadingReport(book.id, CORE, (error) => {
-        reportError(error);
-      }),
+      new ReadingReport(
+        book.id,
+        { ...CORE, queue: readingReportsFor(document) },
+        (error) => {
+          reportError(error);
+        },
+      ),
   );
   const swipe = new Swipe(SWIPE_MIN_PX);
   let slide = $state(0);
