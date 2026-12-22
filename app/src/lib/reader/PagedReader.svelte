@@ -2324,6 +2324,22 @@
         ]}
       ></div>
     {/if}
+    {#if lockedProgress !== undefined && !isOffPages && !showsBars && !isPagePanning}
+      <div
+        class="pointer-events-none absolute inset-x-none inset-bs-reader-zoom-badge flex justify-center"
+      >
+        <span
+          role="img"
+          aria-label={m.reader_progress_locked()}
+          class={[
+            zoomPillLook(platform, chrome.width),
+            "motion-reader:transition-opacity motion-reader:duration-fade motion-reader:data-starting-style:opacity-0 motion-reader:starting:opacity-0",
+          ]}
+        >
+          <Icon name="lock" />
+        </span>
+      </div>
+    {/if}
     <h1 bind:this={heading} tabindex="-1" class="sr-only">{headingTitle}</h1>
     {#if isStripShown && turner.isPastEnd}
       {@render upNext(true)}
@@ -2656,22 +2672,6 @@
             onTurn={turnBy}
           />
         </div>
-      </div>
-    {/if}
-    {#if lockedProgress !== undefined && !isOffPages && !showsBars && !isPagePanning}
-      <div
-        class="pointer-events-none absolute inset-x-none inset-bs-reader-zoom-badge flex justify-center"
-      >
-        <span
-          role="img"
-          aria-label={m.reader_progress_locked()}
-          class={[
-            zoomPillLook(platform, chrome.width),
-            "motion-reader:transition-opacity motion-reader:duration-fade motion-reader:data-starting-style:opacity-0 motion-reader:starting:opacity-0",
-          ]}
-        >
-          <Icon name="lock" />
-        </span>
       </div>
     {/if}
     <p role="status" class="sr-only">{announced}</p>
