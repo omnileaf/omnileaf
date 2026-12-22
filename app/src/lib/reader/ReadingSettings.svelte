@@ -72,6 +72,18 @@
     }
   });
 
+  const bookmarksPane = $derived(
+    bookmarks === undefined
+      ? undefined
+      : {
+          content: bookmarks,
+          isShown: showsBookmarks,
+          toggle: () => {
+            showsBookmarks = !showsBookmarks;
+          },
+        },
+  );
+
   const isWide = new MediaQuery(EXPANDED_QUERY);
   const titleId = $props.id();
   const chrome = getReaderChrome();
@@ -127,18 +139,6 @@
 
   const sheet = $derived(
     readingSettingsSheetLook(chrome.platform, chrome.width),
-  );
-
-  const bookmarksPane = $derived(
-    bookmarks === undefined
-      ? undefined
-      : {
-          content: bookmarks,
-          isShown: showsBookmarks,
-          toggle: () => {
-            showsBookmarks = !showsBookmarks;
-          },
-        },
   );
 
   const notices = getNotices();
