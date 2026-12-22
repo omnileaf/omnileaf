@@ -1393,7 +1393,7 @@
   "first_launch_welcome_body_desktop": "Your library stays on this computer. No account needed.",
   "first_launch_get_started": "Get started",
   "first_launch_promise_folders": "Reads what you already have",
-  "first_launch_promise_folders_detail_phone": "Link your folders. Nothing is copied or moved.",
+  "first_launch_promise_folders_detail_phone": "Link folders. Your books stay where they are.",
   "first_launch_promise_folders_detail_desktop": "Link folders, drives and network shares. Nothing is copied or moved.",
   "first_launch_promise_reading": "Reads each series the right way",
   "first_launch_promise_reading_detail_phone": "Pages, right to left or a long strip, chosen for you.",

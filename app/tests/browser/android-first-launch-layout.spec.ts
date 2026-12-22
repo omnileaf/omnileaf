@@ -202,6 +202,15 @@ test.describe(
       expect(ledeBox.x + ledeBox.width / 2).toBe(SCREEN_CENTRE);
     });
 
+    test("explains on Welcome that linking leaves books in place", async ({
+      page,
+    }) => {
+      await openFirstLaunch(page);
+      await expect(
+        page.getByText("Link folders. Your books stay where they are."),
+      ).toBeVisible();
+    });
+
     test("draws the welcome's promises as list items with muted icons, centred beside two lines and at the top beside more", async ({
       page,
     }) => {
