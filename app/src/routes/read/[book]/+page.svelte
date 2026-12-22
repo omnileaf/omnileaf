@@ -4,7 +4,7 @@
   import { refreshAll } from "$app/navigation";
   import { page } from "$app/state";
   import { getThemeSetting } from "#lib/appearance/theme.svelte.ts";
-  import { commands, type OpenedBook } from "#lib/ipc/bindings.ts";
+  import { commands } from "#lib/ipc/bindings.ts";
   import { libraryBookFileShower } from "#lib/page/show-file.ts";
   import { focusPageHeading } from "#lib/navigation/page-heading.ts";
   import FindFolderSheet from "#lib/library/FindFolderSheet.svelte";
@@ -16,7 +16,7 @@
   import BookBackNav from "#lib/reader/BookBackNav.svelte";
   import BookProblem from "#lib/reader/BookProblem.svelte";
   import DamagedBook from "#lib/reader/DamagedBook.svelte";
-  import type { BookId } from "#lib/reader/opened-book.ts";
+  import type { BookId, BookShown } from "#lib/reader/opened-book.ts";
   import PagedReader from "#lib/reader/PagedReader.svelte";
   import UnsupportedBook from "#lib/reader/UnsupportedBook.svelte";
   import { getScreenshotMode } from "#lib/screenshot-mode/screenshot-mode.svelte.ts";
@@ -24,7 +24,6 @@
   import { readerTapWindow } from "#lib/reader/double-tap-window.ts";
   import { allowPinchZoom } from "#lib/reader/pinch-zoom.ts";
   import { readingReportsFor } from "#lib/reader/reading-report.ts";
-  import type { BookShown } from "#lib/reader/opened-book.ts";
   import { m } from "#lib/paraglide/messages.js";
   import { reportFailure } from "#lib/errors/report-failure.ts";
   import { shortcut } from "#lib/shortcut.ts";
@@ -47,9 +46,9 @@
   );
   const reports = readingReportsFor(document);
 
-  async function closeAbandonedOpening(book: OpenedBook): Promise<void> {
+  async function closeOpening(id: BookId, generation: number): Promise<void> {
     try {
-      const closed = await commands.closeBook(book.id);
+      const closed = await commands.closeBook(id, generation);
       if (closed.status === "error") {
         reportFailure(closed.error);
       }
@@ -67,7 +66,7 @@
         const book = await open(signal);
         if (signal.aborted) {
           if (book.kind === "found") {
-            await closeAbandonedOpening(book.book);
+            await closeOpening(book.book.id, book.book.generation ?? 0);
           }
           return;
         }
@@ -130,7 +129,7 @@
   let damagedBookRead: typeof shown | undefined = $state.raw();
 
   function closeDamagedOpening(id: BookId, generation: number): void {
-    void commands.closeBook(id, generation);
+    void reports.send(() => closeOpening(id, generation));
   }
 
   $effect(() => {

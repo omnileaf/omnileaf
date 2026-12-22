@@ -29,6 +29,7 @@ async function readingTwoBooks(
   const opened = new Set<string>();
   const openedBooks: string[] = [];
   const closed: string[] = [];
+  const closedGenerations: number[] = [];
   const lifecycle: string[] = [];
   const backend = shelf.backend();
   const history: WireEntry[] = [];
@@ -54,6 +55,7 @@ async function readingTwoBooks(
     openBook: async (routeId) => {
       const id = routeId.toLowerCase();
       openedBooks.push(id);
+      const generation = openedBooks.length;
       lifecycle.push(`open ${id}`);
       const reading =
         shelf.books.find((book) => book.id === id)?.reading ??
@@ -68,6 +70,7 @@ async function readingTwoBooks(
       }
       return {
         ...readerBook({ startPage, reading }, PAGE_COUNT),
+        generation,
         id,
         title: shelf.titleOf(id === shelf.idOf(FIRST) ? FIRST : SECOND),
         series: SERIES_ID,
@@ -102,7 +105,8 @@ async function readingTwoBooks(
       }
       return null;
     },
-    closeBook: async (id) => {
+    closeBook: async (id, generation) => {
+      closedGenerations.push(generation);
       opened.delete(id);
       if (active?.id === id) {
         saveActive();
@@ -141,6 +145,7 @@ async function readingTwoBooks(
     shelf,
     openedBooks,
     closed,
+    closedGenerations,
     history,
     shownPages,
     lifecycle,
@@ -271,8 +276,15 @@ test("leaving the pending reader keeps its history cleared and its manual read m
 test("cleans up an abandoned native opening before reopening that book", async ({
   context,
 }) => {
-  const { page, shelf, bookLink, reply, openedBooks, lifecycle } =
-    await readingTwoBooks(context, "open");
+  const {
+    page,
+    shelf,
+    bookLink,
+    reply,
+    openedBooks,
+    lifecycle,
+    closedGenerations,
+  } = await readingTwoBooks(context, "open");
   const first = shelf.idOf(FIRST);
   const second = shelf.idOf(SECOND);
 
@@ -286,6 +298,7 @@ test("cleans up an abandoned native opening before reopening that book", async (
     reply.resolve(undefined);
 
     await onPage(page, 2);
+    expect(closedGenerations).toEqual([1, 2]);
     expect(lifecycle).toEqual([
       `open ${first}`,
       `close ${first}`,
