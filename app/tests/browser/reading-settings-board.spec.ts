@@ -307,6 +307,7 @@ test("keeps the backgrounds' boxes still as the choice changes", async ({
     .getByRole("radio");
   const boxesOf = async () => Promise.all((await backgrounds.all()).map(boxOf));
 
+  await backgrounds.first().scrollIntoViewIfNeeded();
   const backgroundsBefore = await boxesOf();
   for (const background of await backgrounds.all()) {
     await background.click();
@@ -325,6 +326,7 @@ test("keeps the page layouts' boxes still as the choice changes", async ({
     .getByRole("radio");
   const boxesOf = async () => Promise.all((await layouts.all()).map(boxOf));
 
+  await layouts.first().scrollIntoViewIfNeeded();
   const layoutsBefore = await boxesOf();
   for (const layout of [layouts.nth(2), layouts.nth(1)]) {
     await layout.click();
