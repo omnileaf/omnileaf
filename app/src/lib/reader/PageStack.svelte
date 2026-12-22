@@ -266,9 +266,17 @@
 
   $effect(() => {
     const scale = zoom;
-    untrack(() => {
-      keepHeldPoint(scale);
+    const width = spaceWidth;
+    const height = spaceHeight;
+    if (untrack(() => heldPoint) === undefined) return;
+    const frame = requestAnimationFrame(() => {
+      if (scroller?.clientWidth === width && scroller.clientHeight === height) {
+        keepHeldPoint(scale);
+      }
     });
+    return () => {
+      cancelAnimationFrame(frame);
+    };
   });
 
   $effect(() => {
@@ -688,14 +696,21 @@
   }
 
   export function holdPoint(point: { x: number; y: number }): void {
-    const box = shownPagesBox();
+    const framedImage = scroller?.querySelector(
+      '[data-turns="0"] img[data-guided-panel]',
+    );
+    const box = framedImage?.getBoundingClientRect() ?? shownPagesBox();
+    function sourceShare(value: number, start: number, size: number): number {
+      const share = (value - start) / size;
+      return framedImage ? Math.max(0, Math.min(1, share)) : share;
+    }
     heldPoint =
       box === undefined || box.width <= 0 || box.height <= 0
         ? undefined
         : {
             ...point,
-            shareAcross: (point.x - box.left) / box.width,
-            shareDown: (point.y - box.top) / box.height,
+            shareAcross: sourceShare(point.x, box.left, box.width),
+            shareDown: sourceShare(point.y, box.top, box.height),
           };
   }
 

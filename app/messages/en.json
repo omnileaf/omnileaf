@@ -2841,7 +2841,7 @@
   "reader_split_spread": "Split spread",
   "reader_previous_half": "Previous half",
   "reader_next_half": "Next half",
-  "reader_half_of": "Half {half} of 2",
+  "reader_half_of": "Half {half} of {count}",
   "reader_split_unavailable": "No split spread on this page",
   "reader_guided_panels": "Guided panels",
   "reader_previous_panel": "Previous panel",

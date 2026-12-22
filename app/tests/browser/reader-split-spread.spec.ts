@@ -1,9 +1,16 @@
-import type { Page } from "@playwright/test";
+import type { Page, Route } from "@playwright/test";
 
 import { fakeProtocolRoute } from "./fake-backend.ts";
-import { DEFAULT_BACKEND, expect, openFakeApp, test } from "./fixtures.ts";
+import {
+  boxOf,
+  DEFAULT_BACKEND,
+  expect,
+  openFakeApp,
+  test,
+} from "./fixtures.ts";
 import {
   BOOK_ID,
+  BOOK_TITLE,
   NEXT_BOOK,
   NOT_STARTED,
   pageIndexOf,
@@ -14,9 +21,67 @@ import {
 const WIDE = { width: 1001, height: 700 };
 const PORTRAIT = { width: 500, height: 700 };
 
+function serveImage(route: Route, size: typeof WIDE): Promise<void> {
+  return route.fulfill({
+    contentType: "image/svg+xml",
+    body: `<svg xmlns="http://www.w3.org/2000/svg" width="${String(size.width)}" height="${String(size.height)}"><rect width="100%" height="100%" fill="blue"/></svg>`,
+  });
+}
+
+async function beginSwipe(
+  page: Page,
+  direction: -1 | 1,
+  touch: boolean,
+): Promise<{ finish: () => Promise<void> }> {
+  const box = await boxOf(page.locator("[data-tap-zones]"));
+  const x = box.x + box.width / 2;
+  const y = box.y + box.height / 2;
+  if (touch && page.context().browser()?.browserType().name() === "chromium") {
+    const session = await page.context().newCDPSession(page);
+    await session.send("Input.dispatchTouchEvent", {
+      type: "touchStart",
+      touchPoints: [{ x, y }],
+    });
+    for (const fraction of [0.05, 0.1, 0.15, 0.2, 0.25]) {
+      await session.send("Input.dispatchTouchEvent", {
+        type: "touchMove",
+        touchPoints: [{ x: x + direction * box.width * fraction, y }],
+      });
+    }
+    return {
+      finish: async () => {
+        await session.send("Input.dispatchTouchEvent", {
+          type: "touchEnd",
+          touchPoints: [],
+        });
+        await session.detach();
+      },
+    };
+  }
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x + (direction * box.width) / 4, y, { steps: 5 });
+  return { finish: () => page.mouse.up() };
+}
+
+async function openSplitWithKeys(page: Page): Promise<void> {
+  await page.getByRole("button", { name: READER_MORE }).press("Enter");
+  const choice = page.getByRole("menuitem", { name: "Split spread" });
+  await expect(choice).toBeVisible();
+  await page.keyboard.press("End");
+  await page.keyboard.press("ArrowUp");
+  await page.keyboard.press("ArrowUp");
+  await expect(choice).toBeFocused();
+  await page.keyboard.press("Enter");
+}
+
 async function openSplit(page: Page): Promise<void> {
   await page.getByRole("button", { name: READER_MORE }).click();
   await page.getByText("Split spread", { exact: true }).click();
+  await expect(page.getByRole("menu", { includeHidden: true })).toHaveCount(0);
+  await expect(page.getByRole("dialog", { includeHidden: true })).toHaveCount(
+    0,
+  );
 }
 
 for (const reversed of [false, true]) {
@@ -25,18 +90,24 @@ for (const reversed of [false, true]) {
   }, info) => {
     const shown: number[] = [];
     const analysed: string[] = [];
+    const bookmarks: unknown[] = [];
     const page = await openFakeApp(context, {
       ...DEFAULT_BACKEND,
       openBook: () => {
         const book = readerBook(NOT_STARTED, 3);
         return {
           ...book,
+          bookmarkedPages: [0],
           readingDirection: reversed ? "rightToLeft" : "leftToRight",
           pages: book.pages.map((entry, index) => ({
             ...entry,
-            size: index === 1 ? PORTRAIT : WIDE,
+            size: index === 2 ? PORTRAIT : WIDE,
           })),
         };
+      },
+      bookmarkPages: (book, pages, marked) => {
+        bookmarks.push([book, pages, marked]);
+        return null;
       },
       pagePanels: ({ path }) => {
         analysed.push(path);
@@ -60,7 +131,8 @@ for (const reversed of [false, true]) {
     await expect(first).toBeVisible();
     const source = await first.getAttribute("src");
     const before = [...shown];
-    await openSplit(page);
+    if (info.project.use.hasTouch) await openSplit(page);
+    else await openSplitWithKeys(page);
 
     const bar = page.getByRole("group", { name: "Split spread" });
     const status = bar.getByRole("status");
@@ -84,16 +156,62 @@ for (const reversed of [false, true]) {
       );
     }
     await expectHalf(1, reversed);
-    const nextHalf = bar.getByRole("button", { name: "Next half" });
-    if (info.project.use.hasTouch === true) await nextHalf.tap();
-    else await page.keyboard.press(forward);
+    await expect(bar.getByRole("button", { name: "Full page" })).toBeFocused();
+    const resting = await boxOf(first);
+    const swipe = await beginSwipe(
+      page,
+      reversed ? 1 : -1,
+      info.project.use.hasTouch === true,
+    );
+    expect((await boxOf(first)).x).toBeCloseTo(resting.x);
+    await swipe.finish();
     await expectHalf(2, !reversed);
     await expect(
       bar.getByRole("button", { name: "Previous half" }),
     ).toBeVisible();
     expect(shown).toEqual(before);
-    await page.keyboard.press("Control+=");
+    const reveal = page.getByRole("button", {
+      name: "Show the controls",
+      exact: true,
+    });
+    if (await reveal.isVisible()) await page.keyboard.press("m");
+    const bookmark = page.getByRole("button", { name: "Bookmark this page" });
+    await expect(bookmark).toHaveAttribute("aria-pressed", "true");
+    await bookmark.press("Enter");
+    await expect.poll(() => bookmarks).toEqual([[BOOK_ID, [0], false]]);
+    const hide = page.getByRole("button", {
+      name: "Hide the controls",
+      exact: true,
+    });
+    if (await hide.isVisible()) await page.keyboard.press("m");
+
+    const artwork = await boxOf(first);
+    const frame = await first.evaluate((image) => {
+      const box = image.parentElement?.getBoundingClientRect();
+      if (box === undefined) throw new Error("artwork frame missing");
+      return { x: box.x, y: box.y, width: box.width, height: box.height };
+    });
+    const point = {
+      x: frame.x + frame.width / 2,
+      y: frame.y + frame.height / 2,
+    };
+    const share = (point.x - artwork.x) / artwork.width;
+    await page.mouse.dblclick(point.x, point.y);
     await expect(first).toHaveCSS("position", "relative");
+    const room = await boxOf(page.locator("[data-shown-page]"));
+    await expect
+      .poll(async () => {
+        const zoomed = await boxOf(first);
+        const wanted = Math.min(
+          room.x,
+          Math.max(
+            room.x + room.width - zoomed.width,
+            point.x - share * zoomed.width,
+          ),
+        );
+        return Math.abs(zoomed.x - wanted);
+      })
+      .toBeLessThan(2);
     await page.keyboard.press("Control+0");
     await expectHalf(2, !reversed);
 
@@ -115,8 +233,11 @@ for (const reversed of [false, true]) {
     ).toBeVisible();
     await page.keyboard.press(back);
     await expect(status).toHaveText("Half 2 of 2");
-    await bar.getByRole("button", { name: "Full page" }).click();
+    await bar.getByRole("button", { name: "Full page" }).press("Escape");
     await expect(bar).toHaveCount(0);
+    await expect(
+      page.getByRole("heading", { name: BOOK_TITLE, exact: true }),
+    ).toBeFocused();
     await expect(
       page.getByRole("img", { name: "Page 3", exact: true }),
     ).toHaveCSS("position", "relative");
@@ -233,4 +354,125 @@ test("follows split spreads into the next book and back", async ({
   await page.keyboard.press("ArrowLeft");
   await expect(page).toHaveURL(new RegExp(BOOK_ID));
   await expect(status).toHaveText("Half 2 of 2");
+  await page.keyboard.press("ArrowRight");
+  await expect(page.getByRole("heading", { name: /finished/u })).toBeVisible();
+  await page.keyboard.press("ArrowRight");
+  await expect(page).toHaveURL(new RegExp(NEXT_BOOK.id));
+  await expect(status).toHaveText("Half 1 of 2");
+});
+
+test("waits for a known wide final scan before turning or completing", async ({
+  context,
+}) => {
+  const requested = Promise.withResolvers<undefined>();
+  const release = Promise.withResolvers<undefined>();
+  const shown: number[] = [];
+  const completed: string[] = [];
+  const page = await openFakeApp(context, {
+    ...DEFAULT_BACKEND,
+    openBook: () => {
+      const book = readerBook(NOT_STARTED, 2);
+      return {
+        ...book,
+        readingDirection: "leftToRight",
+        pages: book.pages.map((entry, index) => ({
+          ...entry,
+          size: index === 0 ? PORTRAIT : WIDE,
+        })),
+      };
+    },
+    pageShown: (_, index) => {
+      shown.push(index);
+      return null;
+    },
+    turnedPastEnd: (book) => {
+      completed.push(book);
+      return null;
+    },
+  });
+  await page.route(fakeProtocolRoute("omni"), async (route) => {
+    const final = pageIndexOf(route.request().url()) === 1;
+    if (final) {
+      requested.resolve(undefined);
+      await release.promise;
+    }
+    await serveImage(route, final ? WIDE : PORTRAIT);
+  });
+  try {
+    await page.goto(`/read/${BOOK_ID}`);
+    await expect(
+      page.getByRole("img", { name: "Page 1", exact: true }),
+    ).toBeVisible();
+    await openSplit(page);
+    await page.keyboard.press("ArrowRight");
+    await requested.promise;
+    const status = page
+      .getByRole("group", { name: "Split spread" })
+      .getByRole("status");
+    await expect(status).toHaveText("Loading page 2");
+    await expect.poll(() => shown.at(-1)).toBe(1);
+    const before = [...shown];
+    await page.keyboard.press("ArrowRight");
+    await page.keyboard.press("ArrowRight");
+    await expect(status).toHaveText("Loading page 2");
+    expect(completed).toEqual([]);
+    release.resolve(undefined);
+    await expect(status).toHaveText("Half 1 of 2");
+    await page.keyboard.press("ArrowRight");
+    await expect(status).toHaveText("Half 2 of 2");
+    expect(shown).toEqual(before);
+    expect(completed).toEqual([]);
+    await page.keyboard.press("ArrowRight");
+    await expect(
+      page.getByRole("heading", { name: /finished/u }),
+    ).toBeVisible();
+    await expect.poll(() => completed).toEqual([BOOK_ID]);
+  } finally {
+    release.resolve(undefined);
+  }
+});
+
+test("keeps normal drag and slide between portrait fallback pages", async ({
+  context,
+}, info) => {
+  const page = await openFakeApp(context, {
+    ...DEFAULT_BACKEND,
+    openBook: () => ({
+      ...readerBook(NOT_STARTED, 2),
+      readingDirection: "leftToRight",
+    }),
+  });
+  await page.addInitScript(() => {
+    localStorage.setItem(
+      "omnileaf.readerSettings.all",
+      JSON.stringify({ pageTurn: "slide" }),
+    );
+  });
+  await page.route(fakeProtocolRoute("omni"), (route) =>
+    serveImage(route, PORTRAIT),
+  );
+  await page.goto(`/read/${BOOK_ID}`);
+  const first = page.getByRole("img", { name: "Page 1", exact: true });
+  const second = page.getByRole("img", { name: "Page 2", exact: true });
+  await expect(first).toBeVisible();
+  await openSplit(page);
+  await expect(page.getByText("No split spread on this page")).toBeVisible();
+  const before = await boxOf(first);
+  const drag = await beginSwipe(page, -1, info.project.use.hasTouch === true);
+  try {
+    await expect
+      .poll(async () => before.x - (await boxOf(first)).x)
+      .toBeGreaterThan(35);
+  } finally {
+    await drag.finish();
+  }
+  await expect(second).toBeVisible();
+  await expect
+    .poll(() =>
+      second.evaluate((image) => {
+        const cell = image.closest("[data-turns]");
+        return cell === null ? "" : getComputedStyle(cell).translate;
+      }),
+    )
+    .toBe("none");
 });

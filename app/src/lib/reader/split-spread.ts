@@ -1,15 +1,21 @@
+import type { ReadingDirection } from "#lib/ipc/bindings.ts";
+
 import type { GuidedPanel } from "./guided-panels.ts";
 import type { Size } from "./page-fit.ts";
+
+export function isWideScan(size: Size | null | undefined): boolean {
+  return size !== undefined && size !== null && size.width > size.height;
+}
 
 export function splitHalf(
   size: Size,
   index: number,
-  reversed: boolean,
+  direction: ReadingDirection,
 ): GuidedPanel | undefined {
-  if (size.width <= size.height || size.width < 2) return undefined;
+  if (!isWideScan(size)) return undefined;
 
   const seam = Math.floor(size.width / 2);
-  const right = (index === 1) !== reversed;
+  const right = (index === 1) !== (direction === "rightToLeft");
   return {
     size,
     rect: {

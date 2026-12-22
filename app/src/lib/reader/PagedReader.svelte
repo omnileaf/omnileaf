@@ -59,7 +59,7 @@
   import { showWhenSlow } from "#lib/reader/show-when-slow.ts";
   import type { EdgePage, EdgeView } from "#lib/reader/page-cells.ts";
   import GuidedPanelBar from "#lib/reader/GuidedPanelBar.svelte";
-  import { splitHalf } from "#lib/reader/split-spread.ts";
+  import { isWideScan, splitHalf } from "#lib/reader/split-spread.ts";
   import { detectedPanels } from "#lib/reader/guided-panels.ts";
   import type { Size } from "#lib/reader/page-fit.ts";
   import PageStack from "#lib/reader/PageStack.svelte";
@@ -440,6 +440,7 @@
   const ZOOM_STEP = 1.25;
   const ZOOM_MOST = 4;
   const ZOOM_DOUBLE = 2;
+  const partNumber = new Intl.NumberFormat(getLocale());
   const percent = new Intl.NumberFormat(getLocale(), { style: "percent" });
   /** How far Light dims a page at its lowest brightness and tints it at its warmest. */
   const DIMMEST = 0.8;
@@ -643,10 +644,21 @@
   const splitPanel = $derived(
     splitImage === undefined || splitImage === "failed"
       ? undefined
-      : splitHalf(splitImage, partIndex, reading.direction === "rightToLeft"),
+      : splitHalf(splitImage, partIndex, reading.direction),
+  );
+  const isWaitingForWideScan = $derived(
+    splitPath !== undefined &&
+      splitImage === undefined &&
+      isWideScan(book.pages[turner.shown]?.size),
+  );
+  const keepsArtworkStill = $derived(
+    showsGuidance &&
+      (pageMode === "guided" ||
+        splitPanel !== undefined ||
+        isWaitingForWideScan),
   );
   const partCount = $derived(
-    splitPanel !== undefined
+    splitPanel !== undefined || isWaitingForWideScan
       ? 2
       : guidedPanel === undefined
         ? 0
@@ -671,7 +683,10 @@
   const modeStatus = $derived(
     pageMode === "split"
       ? splitPanel !== undefined
-        ? m.reader_half_of({ half: partIndex + 1 })
+        ? m.reader_half_of({
+            half: partNumber.format(partIndex + 1),
+            count: partNumber.format(partCount),
+          })
         : splitPath !== undefined && splitImage === undefined
           ? m.reader_page_loading({ page: pageNumber })
           : m.reader_split_unavailable()
@@ -1194,8 +1209,13 @@
       return;
     }
     dropWaitingTap();
+    if (isWaitingForWideScan && (step > 0 || partIndex > 0)) {
+      slide = 0;
+      return;
+    }
     const part = partIndex + step;
     if (part >= 0 && part < partCount) {
+      slide = 0;
       partIndex = part;
       return;
     }
@@ -1231,6 +1251,7 @@
         return;
       }
     }
+    const canSlide = !keepsArtworkStill;
     const from = { shown: turner.shown, isPastEnd: turner.isPastEnd };
     if (turner.isPastEnd) {
       turner.turn(step);
@@ -1241,7 +1262,7 @@
     }
     zoom = 1;
     if (turner.shown !== from.shown || turner.isPastEnd !== from.isPastEnd) {
-      isSettling = !showsGuidance && slidesPages();
+      isSettling = canSlide && slidesPages();
     }
     controls.hide();
     hasShownUpNext ||= turner.isPastEnd;
@@ -1759,7 +1780,7 @@
 
   function onSwipeMove(event: PointerEvent): void {
     const across = swipe.moved(event);
-    if (across === undefined || hasLeft || showsGuidance) {
+    if (across === undefined || hasLeft || keepsArtworkStill) {
       return;
     }
     dropWaitingTap();
