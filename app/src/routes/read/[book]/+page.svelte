@@ -101,7 +101,7 @@
       ? standInShown(shown)
       : shown,
   );
-  const isFound = $derived(shown.kind === "found");
+  const hasOpenReader = $derived(opened?.book.kind === "found");
   const folderFinder = noticingFolderFinder(
     notices,
     refreshAll,
@@ -137,11 +137,11 @@
   });
 
   $effect(() => {
-    bookPresence.isBeingRead = isFound;
+    bookPresence.isBeingRead = hasOpenReader;
   });
 
   $effect(() => {
-    if (!isFound) {
+    if (!hasOpenReader) {
       return;
     }
     void commands.orientScreen("followDevice");
