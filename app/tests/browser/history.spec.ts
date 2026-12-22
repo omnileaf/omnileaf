@@ -659,6 +659,35 @@ test.describe("with several books from a series", { tag: "@native" }, () => {
   });
 });
 
+async function movePointerAcrossClosingMenu(trigger: Locator): Promise<void> {
+  await trigger.evaluate((button) => {
+    const menuId = button.getAttribute("aria-controls");
+    const item =
+      menuId === null
+        ? null
+        : document.getElementById(menuId)?.querySelector('[role="menuitem"]');
+    if (!item) {
+      throw new Error(
+        "The open History menu has no action to receive the pointer",
+      );
+    }
+    button.addEventListener(
+      "focus",
+      () => {
+        queueMicrotask(() => {
+          item.dispatchEvent(
+            new PointerEvent("pointermove", {
+              bubbles: true,
+              pointerType: "mouse",
+            }),
+          );
+        });
+      },
+      { once: true },
+    );
+  });
+}
+
 test.describe("with a series split across pages", () => {
   const firstPage = Array.from({ length: ENTRIES_PER_PAGE }, (_, index) =>
     entry(
@@ -706,15 +735,19 @@ test.describe("with a series split across pages", () => {
     paging = undefined;
   });
 
+  function holdPaging() {
+    paging = {
+      requested: Promise.withResolvers<undefined>(),
+      ready: Promise.withResolvers<undefined>(),
+    };
+    return paging;
+  }
+
   for (const book of [1, 50]) {
     test(`keeps open actions and visible focus after paging groups book ${String(book)}`, async ({
       page,
     }) => {
-      paging = {
-        requested: Promise.withResolvers<undefined>(),
-        ready: Promise.withResolvers<undefined>(),
-      };
-      const { requested, ready } = paging;
+      const { requested, ready } = holdPaging();
       await openHistory(page);
       await expect(rows(page)).toHaveCount(ENTRIES_PER_PAGE);
       if (book === 1) {
@@ -748,12 +781,59 @@ test.describe("with a series split across pages", () => {
       await expect(
         menuAction(actions, page, "Remove from History"),
       ).toBeVisible();
+      if (book === 50 && isDesktop(page)) {
+        await movePointerAcrossClosingMenu(more);
+      }
       await page.keyboard.press("Escape");
       await expect(actions).toBeHidden();
       await expect(more).toBeFocused();
       await expect(more).toBeInViewport();
+
+      if (book === 1 && isDesktop(page)) {
+        await more.press("Enter");
+        await expect(actions).toBeVisible();
+        await page.keyboard.press("Shift+Tab");
+        await expect(actions).toBeHidden();
+        await expect(
+          page.getByRole("link", { name: /Volume 1 ·/ }),
+        ).toBeFocused();
+      }
     });
   }
+
+  test("continues reading from actions opened by keyboard before paging groups the book", async ({
+    page,
+  }) => {
+    const { requested, ready } = holdPaging();
+    await openHistory(page);
+    await expect(rows(page)).toHaveCount(ENTRIES_PER_PAGE);
+    await rows(page).last().scrollIntoViewIfNeeded();
+    await requested.promise;
+    const more = page.getByRole("button", {
+      name: `More for ${seriesTitle(50)}, ${bookTitle(50)}`,
+    });
+    await more.press("Enter");
+    const actions = isDesktop(page)
+      ? page.getByRole("menu")
+      : page.getByRole("dialog");
+    const continueReading = menuAction(actions, page, "Continue reading");
+    await expect(continueReading).toBeVisible();
+
+    ready.resolve(undefined);
+    await expect(
+      page.getByRole("button", { name: /^Sample Series 50 2 books/ }),
+    ).toHaveAttribute("aria-expanded", "true");
+    if (isDesktop(page)) {
+      await page.keyboard.press("Home");
+      await expect(continueReading).toBeFocused();
+      await page.keyboard.press("Enter");
+    } else {
+      await continueReading.click();
+    }
+
+    await expect(page).toHaveURL(new RegExp(`/read/${bookId(50)}$`));
+  });
+
   test("merges a later page into the same series and keeps the focused book", async ({
     page,
   }) => {
