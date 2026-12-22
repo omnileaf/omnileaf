@@ -107,6 +107,7 @@ async function openBookFromItsSeries(
   }, direction);
   await firstBook.click();
   await expect(page).toHaveURL(READER_URL);
+  await expect(page.getByRole("button", { name: READER_MORE })).toBeAttached();
   await expect(readerScreen(page)).toBeVisible();
 }
 
