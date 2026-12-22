@@ -5,6 +5,7 @@ import { followCorePlatform } from "#lib/page/platform.ts";
 
 import {
   newSeriesReadingMode,
+  SeriesReadingDirection,
   seriesReadingDirection,
 } from "./reading-direction.svelte";
 import { readerHints } from "./reader-hints.svelte";
@@ -629,4 +630,90 @@ test("reads a saved custom arrangement and ignores a series arrangement with dup
     tapZones: "custom",
     customTapZones,
   });
+});
+
+test("uses the folder preset before the global default and keeps explicit Automatic", () => {
+  const store = memoryStore();
+  store.setItem("omnileaf.readingMode.newSeries", "rightToLeft");
+
+  const inherited = new SeriesReadingDirection(
+    store,
+    SERIES,
+    null,
+    null,
+    "longStrip",
+  );
+
+  expect(inherited.mode).toBe("longStrip");
+  inherited.choose("automatic");
+  const reopened = new SeriesReadingDirection(
+    store,
+    SERIES,
+    "leftToRight",
+    true,
+    "rightToLeft",
+  );
+  expect(reopened.choice).toBe("automatic");
+  expect(reopened.direction).toBe("leftToRight");
+  expect(reopened.mode).toBe("longStrip");
+  expect(
+    new SeriesReadingDirection(store, OTHER_SERIES, null, null).direction,
+  ).toBe("rightToLeft");
+});
+
+test("keeps an inherited preset after opening another copy and detects order for folder Automatic", () => {
+  const store = memoryStore();
+  store.setItem("omnileaf.readingMode.newSeries", "longStrip");
+
+  const initial = new SeriesReadingDirection(
+    store,
+    SERIES,
+    "rightToLeft",
+    false,
+    "automatic",
+  );
+  const alternate = new SeriesReadingDirection(
+    store,
+    SERIES,
+    null,
+    false,
+    "leftToRight",
+  );
+
+  expect(initial.direction).toBe("rightToLeft");
+  expect(initial.mode).toBe("paged");
+  expect(alternate.choice).toBe("automatic");
+  expect(alternate.direction).toBe("rightToLeft");
+});
+
+test("uses the normal Automatic fallback with no direction or strip metadata", () => {
+  const store = memoryStore();
+  store.setItem("omnileaf.readingMode.newSeries", "rightToLeft");
+
+  const reading = new SeriesReadingDirection(
+    store,
+    SERIES,
+    null,
+    null,
+    "automatic",
+  );
+
+  expect(reading.direction).toBe("leftToRight");
+  expect(reading.mode).toBe("paged");
+});
+
+test("keeps the global fallback on a series opened before its folder had a preset", () => {
+  const store = memoryStore();
+  store.setItem("omnileaf.readingMode.newSeries", "rightToLeft");
+  new SeriesReadingDirection(store, SERIES, null, false);
+
+  const reading = new SeriesReadingDirection(
+    store,
+    SERIES,
+    null,
+    false,
+    "leftToRight",
+  );
+
+  expect(reading.direction).toBe("rightToLeft");
 });
