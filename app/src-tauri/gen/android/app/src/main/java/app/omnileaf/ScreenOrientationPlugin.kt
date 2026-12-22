@@ -56,15 +56,17 @@ class ScreenOrientationPlugin(
 
 internal fun Activity.supportsReaderOrientation(): Boolean {
     val isTelevision = resources.configuration.uiMode and Configuration.UI_MODE_TYPE_MASK == Configuration.UI_MODE_TYPE_TELEVISION
-    if (isInMultiWindowMode || isTelevision ||
-        !packageManager.hasSystemFeature(PackageManager.FEATURE_SCREEN_PORTRAIT) ||
-        !packageManager.hasSystemFeature(PackageManager.FEATURE_SCREEN_LANDSCAPE)
-    ) {
+    if (isInMultiWindowMode || isTelevision || !packageManager.supportsBothScreenOrientations()) {
         return false
     }
-    val attachedDisplay = window.decorView.display ?: return false
-    val smallest = Point()
-    attachedDisplay.getCurrentSizeRange(smallest, Point())
-    val smallestWidthDp = smallest.x / resources.displayMetrics.density
-    return supportsManualOrientation(Build.VERSION.SDK_INT, smallestWidthDp)
+    return window.decorView.display?.let { attachedDisplay ->
+        val smallest = Point()
+        attachedDisplay.getCurrentSizeRange(smallest, Point())
+        val smallestWidthDp = smallest.x / resources.displayMetrics.density
+        supportsManualOrientation(Build.VERSION.SDK_INT, smallestWidthDp)
+    } ?: false
 }
+
+private fun PackageManager.supportsBothScreenOrientations(): Boolean =
+    hasSystemFeature(PackageManager.FEATURE_SCREEN_PORTRAIT) &&
+        hasSystemFeature(PackageManager.FEATURE_SCREEN_LANDSCAPE)
