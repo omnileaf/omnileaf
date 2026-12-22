@@ -140,7 +140,7 @@ ESLint's `no-warning-comments` and `no-inline-comments` rules catch the warning 
 
 ### Interface
 
-The `interface` group needs Node and pnpm (`pnpm install` first). It runs type checking, ESLint and Prettier, the component tests in Chromium, the unit tests for the app tests' helpers, and a production build.
+The `interface` group needs Node and pnpm (`pnpm install` first). It runs type checking, ESLint and Prettier, the component tests in Chromium, the unit tests for the app tests' helpers, and a production build. CI runs the lint in a job of its own beside the rest, after the type check that generates the files it reads, and passes `interface gate` only when both jobs pass.
 
 ### Browser tests
 

@@ -427,8 +427,8 @@ jobs:
           fi
           exit "$status"
 
-  interface:
-    name: interface gate
+  interface-checks:
+    name: interface types, tests and build
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -459,8 +459,50 @@ jobs:
           shared-key: xtask
           save-if: ${{ github.ref == 'refs/heads/main' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]') }}
 
-      - name: Run the gate
-        run: cargo xtask check --only interface
+      - name: Run the gate, leaving the lint to the job beside it
+        run: cargo xtask check --only interface --skip "interface lint"
+
+  interface-lint:
+    name: interface lint
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+
+      - name: Install interface dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Install the pinned toolchain
+        run: rustup toolchain install
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          shared-key: xtask
+          save-if: ${{ github.ref == 'refs/heads/main' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]') }}
+
+      - name: Generate what the lint reads its types from, then run the lint
+        run: cargo xtask check --only interface --step "interface types" --step "interface lint"
+
+  interface:
+    name: interface gate
+    needs: [interface-checks, interface-lint]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Pass only when the checks and the lint passed
+        env:
+          RESULTS: ${{ needs.interface-checks.result }}/${{ needs.interface-lint.result }}
+        run: test "$RESULTS" = success/success
 
   admin-accessibility:
     name: admin accessibility
@@ -1085,7 +1127,7 @@ jobs:
 
   prune-caches:
     name: prune caches
-    needs: [rust, rust-windows, rust-macos, portable, coverage, fixtures, fixtures-macos, interface, browser, android, ios, app, app-macos]
+    needs: [rust, rust-windows, rust-macos, portable, coverage, fixtures, fixtures-macos, interface-checks, interface-lint, browser, android, ios, app, app-macos]
     if: ${{ !cancelled() && (github.event_name == 'push' || github.event_name == 'schedule' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]')) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
