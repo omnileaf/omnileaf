@@ -29,6 +29,15 @@ function serveImage(route: Route, size: typeof WIDE): Promise<void> {
   });
 }
 
+function readWideBook(pageCount: number): ReturnType<typeof readerBook> {
+  const book = readerBook(NOT_STARTED, pageCount);
+  return {
+    ...book,
+    readingDirection: "leftToRight",
+    pages: book.pages.map((entry) => ({ ...entry, size: WIDE })),
+  };
+}
+
 async function beginSwipe(
   page: Page,
   direction: -1 | 1,
@@ -85,13 +94,37 @@ async function openSplit(page: Page): Promise<void> {
   );
 }
 
+async function openSettings(page: Page): Promise<void> {
+  const reveal = page.getByRole("button", {
+    name: "Show the controls",
+    exact: true,
+  });
+  if (await reveal.isVisible()) await page.keyboard.press("m");
+  await page
+    .getByRole("button", { name: "Reading settings", exact: true })
+    .click();
+}
+
+async function chooseFit(page: Page, choice: "Home" | "End"): Promise<void> {
+  await openSettings(page);
+  const fit = page.getByRole("combobox", { name: "Fit", exact: true });
+  await fit.press("Enter");
+  await expect(page.getByRole("listbox", { name: "Fit" })).toBeVisible();
+  await page.keyboard.press(choice);
+  await page.keyboard.press("Enter");
+  await expect(fit).toHaveText(choice === "End" ? "Original size" : "Screen");
+  await page.keyboard.press("Escape");
+  await expect(fit).toHaveCount(0);
+}
+
 async function expectZoomAt(
   page: Page,
   image: Locator,
   heightShare: number,
+  visible: Locator = image.locator(".."),
 ): Promise<void> {
   const artwork = await boxOf(image);
-  const frame = await boxOf(image.locator(".."));
+  const frame = await boxOf(visible);
   const point = {
     x: frame.x + frame.width / 2,
     y: frame.y + frame.height * heightShare,
@@ -100,6 +133,7 @@ async function expectZoomAt(
   const sourceY = (point.y - artwork.y) / artwork.height;
   await page.mouse.dblclick(point.x, point.y);
   await expect(image).toHaveCSS("position", "relative");
+  await expect(page.getByText(/^200%/u)).toBeVisible();
   await expect
     .poll(async () => {
       const room = await boxOf(page.locator("[data-shown-page]"));
@@ -270,6 +304,49 @@ for (const reversed of [false, true]) {
     expect(analysed).toEqual([]);
   });
 }
+
+test("shows the whole scan at its original size, then the same half again at Screen", async ({
+  context,
+}) => {
+  const page = await openFakeApp(context, {
+    ...DEFAULT_BACKEND,
+    openBook: () => readWideBook(2),
+  });
+  await page.route(fakeProtocolRoute("omni"), (route) =>
+    serveImage(route, WIDE),
+  );
+  await page.goto(`/read/${BOOK_ID}`);
+  const first = page.getByRole("img", { name: "Page 1", exact: true });
+  await expect(first).toBeVisible();
+  await openSplit(page);
+  const status = page
+    .getByRole("group", { name: "Split spread" })
+    .getByRole("status");
+  await page.keyboard.press("ArrowRight");
+  await expect(status).toHaveText("Half 2 of 2");
+
+  await chooseFit(page, "End");
+  await expect(status).toHaveText("No split spread on this page");
+  await expect(first).not.toHaveAttribute("data-guided-panel");
+  await expect
+    .poll(async () => {
+      const { width, height } = await boxOf(first);
+      return { width, height };
+    })
+    .toEqual(WIDE);
+  await expectZoomAt(page, first, 0.5, page.locator("[data-shown-page]"));
+  await expect.poll(async () => (await boxOf(first)).width).toBe(WIDE.width);
+
+  await chooseFit(page, "Home");
+  await expect(status).toHaveText("Half 2 of 2");
+  await expect(first).toHaveAttribute("data-guided-panel", "");
+
+  await chooseFit(page, "End");
+  await page.keyboard.press("ArrowRight");
+  await expect(
+    page.getByRole("img", { name: "Page 2", exact: true }),
+  ).toBeVisible();
+});
 
 test("keeps paired pages whole and can turn past unreadable artwork", async ({
   context,
