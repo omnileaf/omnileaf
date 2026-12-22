@@ -13,6 +13,7 @@ import {
   testOnlyInItsWebview,
 } from "./fixtures.ts";
 import { CommandFailure, type FakeBackend } from "./fake-backend.ts";
+import { READER_MORE } from "./reader-book.ts";
 import {
   freshSampleLibraryOn,
   sampleLibraryOn,
@@ -64,7 +65,7 @@ async function countHistoryBacks(
   });
 }
 
-async function openFrom(
+async function askForBookFrom(
   page: Page,
   platform: Platform | undefined,
   origin: string,
@@ -76,6 +77,15 @@ async function openFrom(
     platform,
   );
   await expect(page).toHaveURL(READER);
+}
+
+async function openFrom(
+  page: Page,
+  platform: Platform | undefined,
+  origin: string,
+): Promise<void> {
+  await askForBookFrom(page, platform, origin);
+  await expect(page.getByRole("button", { name: READER_MORE })).toBeAttached();
 }
 
 function openFromHistory(
@@ -713,7 +723,7 @@ test.describe(
 
       test("goes back to History", async ({ page, platform }) => {
         await serveSampleArt(page);
-        await openFromHistory(page, platform);
+        await askForBookFrom(page, platform, HISTORY);
 
         await pressLink(
           page.getByRole("link", { name: "Back to History" }),
@@ -736,7 +746,7 @@ test.describe(
 
       test("goes back to History from the bar", async ({ page, platform }) => {
         await serveSampleArt(page);
-        await openFromHistory(page, platform);
+        await askForBookFrom(page, platform, HISTORY);
 
         await pressLink(
           page.getByRole("link", { name: "Back to History" }).first(),
@@ -751,7 +761,7 @@ test.describe(
         platform,
       }) => {
         await serveSampleArt(page);
-        await openFromHistory(page, platform);
+        await askForBookFrom(page, platform, HISTORY);
 
         await pressLink(
           page.getByRole("link", { name: "Back to History" }).last(),

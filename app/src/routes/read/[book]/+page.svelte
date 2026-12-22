@@ -1,11 +1,15 @@
 <script lang="ts">
   import { getAbortSignal, onMount, tick } from "svelte";
+  import { MediaQuery } from "svelte/reactivity";
 
   import { refreshAll } from "$app/navigation";
   import { page } from "$app/state";
   import { getThemeSetting } from "#lib/appearance/theme.svelte.ts";
   import { commands } from "#lib/ipc/bindings.ts";
+  import { COMPACT_SIDE_QUERY } from "#lib/page/breakpoints.ts";
   import { libraryBookFileShower } from "#lib/page/show-file.ts";
+  import ReaderBackSwipe from "#lib/navigation/ReaderBackSwipe.svelte";
+  import { SwipedScreen } from "#lib/navigation/swiped-screen.svelte.ts";
   import { focusPageHeading } from "#lib/navigation/page-heading.ts";
   import FindFolderSheet from "#lib/library/FindFolderSheet.svelte";
   import { noticingFolderFinder } from "#lib/library/noticing-folder-finder.ts";
@@ -135,6 +139,27 @@
   const bookPresence = getBookPresence();
   const theme = getThemeSetting();
   let damagedBookRead: typeof shown | undefined = $state.raw();
+  const hasCompactSide = new MediaQuery(COMPACT_SIDE_QUERY);
+  const isOpeningOrReading = $derived(
+    shown.kind === "opening" ||
+      (shown.kind === "found" &&
+        (shown.book.damage === null || damagedBookRead === shown)),
+  );
+  const canSwipeBack = $derived(
+    data.appInfo.platform === "ios" &&
+      hasCompactSide.current &&
+      isOpeningOrReading,
+  );
+  const swiped = new SwipedScreen({
+    isOn: () => canSwipeBack,
+    backPathFrom: () => wayBack.path,
+    goBack: () => {
+      void leaveReader().finally(() => {
+        swiped.putBack();
+      });
+      return true;
+    },
+  });
 
   function closeDamagedOpening(id: BookId, generation: number): void {
     void reports.send(() => closeOpening(id, generation));
@@ -208,20 +233,23 @@
           ? orientation
           : undefined}
         {leaveReader}
+        {swiped}
         isHandingOff={keepsLoadingPage}
       />
     {/key}
   {/if}
 {:else if named.kind === "opening"}
-  <main aria-busy="true" class="flex flex-col gap-lg">
-    <BookBackNav
-      place={null}
-      platform={data.appInfo.platform}
-      {wayBack}
-      onBack={leaveReader}
-    />
-    <h1 tabindex="-1" class="px-lg text-body">{m.reader_opening_handed()}</h1>
-  </main>
+  <ReaderBackSwipe {swiped}>
+    <main aria-busy="true" class="flex flex-col gap-lg">
+      <BookBackNav
+        place={null}
+        platform={data.appInfo.platform}
+        {wayBack}
+        onBack={leaveReader}
+      />
+      <h1 tabindex="-1" class="px-lg text-body">{m.reader_opening_handed()}</h1>
+    </main>
+  </ReaderBackSwipe>
 {:else if named.kind === "unsupported"}
   <UnsupportedBook
     place={named.place}
