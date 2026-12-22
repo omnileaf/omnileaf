@@ -6,7 +6,11 @@
   import { omniUrl } from "#lib/omni/omni-url.ts";
   import { m } from "#lib/paraglide/messages.js";
 
-  import { sizeOfPage, type StripPlace } from "#lib/reader/cropped-pages.ts";
+  import {
+    sizeOfPage,
+    type StripPlace,
+    type StripStart,
+  } from "#lib/reader/cropped-pages.ts";
   import type { Size } from "#lib/reader/page-fit.ts";
   import { AskedImages } from "#lib/reader/asked-images.svelte.ts";
   import { pageLoads } from "#lib/reader/image-loads.svelte.ts";
@@ -47,7 +51,7 @@
     artworkFilter?: string | undefined;
     marks: readonly number[];
     overlay: Snippet;
-    startAt: StripPlace | undefined;
+    startAt: StripStart | undefined;
     isSliderHeld: boolean;
     progress?: number;
     onShown: (index: number) => void;
@@ -60,6 +64,7 @@
   let spaceHeight = $state(0);
   let spaceWidth = $state(0);
   let placedWidth = 0;
+  let placedHeight = 0;
   let lastPlace: StripPlace | undefined;
   let startingPlace = untrack(() => startAt);
   const pageElements: HTMLElement[] = [];
@@ -68,7 +73,14 @@
   let reported = -1;
   let isHoldingLastPage = false;
   let isScrollPending = false;
-  let soughtScrollTop: number | undefined;
+  let heldPosition:
+    | { readonly kind: "seek"; readonly top: number }
+    | {
+        readonly kind: "progress";
+        readonly top: number;
+        readonly anchor: StripPlace;
+      }
+    | undefined;
   let unscrolled = 0;
   let scrollRange = $state(0);
   let track = $state<HTMLDivElement | null>(null);
@@ -133,7 +145,7 @@
 
   export function scrubTo(along: number): void {
     if (scroller !== null) {
-      soughtScrollTop = undefined;
+      heldPosition = undefined;
       scroller.scrollTop =
         along * (scroller.scrollHeight - scroller.clientHeight);
     }
@@ -177,7 +189,7 @@
       width: image.naturalWidth,
       height: image.naturalHeight,
     });
-    const keepsSoughtPage = isAtSoughtPage(scroller);
+    const held = positionAt(scroller);
     const before = element.offsetHeight;
     const shareAbove =
       before > 0
@@ -187,7 +199,9 @@
           )
         : 0;
     element.style.aspectRatio = ratioOf(page);
-    if (keepsSoughtPage) {
+    if (held?.kind === "progress") {
+      holdProgressAt(held.anchor);
+    } else if (held?.kind === "seek") {
       seekToPage(reported);
     } else if (shareAbove > 0) {
       keepPlaceAt(
@@ -213,13 +227,31 @@
     return low;
   }
 
-  export function place(): StripPlace | undefined {
+  export function place(): StripStart | undefined {
     if (scroller === null) {
       return undefined;
     }
-    const page = isAtSoughtPage(scroller)
-      ? reported
-      : pageAt(scroller.scrollTop);
+    const held = positionAt(scroller);
+    if (held?.kind === "progress") {
+      return { kind: "heldStrip", anchor: held.anchor, shown: reported };
+    }
+    return placeAt(
+      held?.kind === "seek" ? reported : pageAt(scroller.scrollTop),
+      scroller.scrollTop,
+    );
+  }
+
+  export function progressPlace(): StripPlace | undefined {
+    if (scroller === null) {
+      return undefined;
+    }
+    const held = positionAt(scroller);
+    return held?.kind === "progress"
+      ? held.anchor
+      : placeAt(pageAt(scroller.scrollTop), scroller.scrollTop);
+  }
+
+  function placeAt(page: number, top: number): StripPlace | undefined {
     const element = pageElements[page];
     if (element === undefined || element.offsetHeight === 0) {
       return undefined;
@@ -227,9 +259,7 @@
     return {
       kind: "strip",
       page,
-      shareOfPage:
-        Math.max(0, scroller.scrollTop - element.offsetTop) /
-        element.offsetHeight,
+      shareOfPage: Math.max(0, top - element.offsetTop) / element.offsetHeight,
     };
   }
 
@@ -259,13 +289,38 @@
       top: Math.min(page.offsetTop, centred),
       behavior: "instant",
     });
-    soughtScrollTop = scroller.scrollTop;
+    heldPosition = { kind: "seek", top: scroller.scrollTop };
     reported = index;
     isHoldingLastPage = index === pageElements.length - 1;
   }
 
-  function isAtSoughtPage(element: HTMLDivElement): boolean {
-    return element.scrollTop === soughtScrollTop;
+  export function restoreProgress(target: StripPlace, shownPage: number): void {
+    if (scroller === null) {
+      return;
+    }
+    holdProgressAt(target);
+    reported = shownPage;
+    isHoldingLastPage = shownPage === pageElements.length - 1;
+    measure();
+  }
+
+  function holdProgressAt(anchor: StripPlace): void {
+    if (scroller === null) {
+      return;
+    }
+    scrollToPlace(anchor);
+    heldPosition = { kind: "progress", top: scroller.scrollTop, anchor };
+  }
+
+  function positionAt(element: HTMLDivElement): typeof heldPosition {
+    if (
+      heldPosition?.kind === "progress" &&
+      (element.clientWidth !== placedWidth ||
+        element.clientHeight !== placedHeight)
+    ) {
+      return heldPosition;
+    }
+    return element.scrollTop === heldPosition?.top ? heldPosition : undefined;
   }
 
   function reportShown(): void {
@@ -273,10 +328,10 @@
     if (scroller === null) {
       return;
     }
-    if (isAtSoughtPage(scroller)) {
+    if (positionAt(scroller) !== undefined) {
       return;
     }
-    soughtScrollTop = undefined;
+    heldPosition = undefined;
     const index = pageInView(scroller);
     if (index !== reported) {
       reported = index;
@@ -286,7 +341,10 @@
 
   function onScroll(): void {
     if (isCropped && scroller?.clientWidth === placedWidth) {
-      lastPlace = place();
+      const position = place();
+      if (position?.kind === "strip") {
+        lastPlace = position;
+      }
     }
     measure();
     if (!isScrollPending) {
@@ -320,7 +378,7 @@
     if (scroller === null || isAtEnd(step, scroller)) {
       return false;
     }
-    soughtScrollTop = undefined;
+    heldPosition = undefined;
     const isSmooth = animations.moves("reader");
     scroller.scrollBy({
       top: step * scroller.clientHeight * SCREEN_SHARE,
@@ -337,7 +395,7 @@
     unscrolled += pixels;
     const whole = Math.trunc(unscrolled);
     if (whole > 0) {
-      soughtScrollTop = undefined;
+      heldPosition = undefined;
       scroller.scrollTop += whole;
       unscrolled -= whole;
     }
@@ -359,11 +417,15 @@
         return;
       }
       reported = target;
-      soughtScrollTop = undefined;
+      heldPosition = undefined;
       if (startingPlace === undefined) {
         scroller.scrollTop = pageElements[target]?.offsetTop ?? 0;
       } else {
-        scrollToPlace(startingPlace);
+        if (startingPlace.kind === "heldStrip") {
+          restoreProgress(startingPlace.anchor, startingPlace.shown);
+        } else {
+          scrollToPlace(startingPlace);
+        }
         startingPlace = undefined;
       }
     });
@@ -371,15 +433,27 @@
 
   $effect(() => {
     const width = spaceWidth;
+    const height = spaceHeight;
     untrack(() => {
-      if (isCropped && lastPlace !== undefined && width !== placedWidth) {
-        if (scroller !== null && isAtSoughtPage(scroller)) {
+      if (
+        heldPosition?.kind === "progress" &&
+        (width !== placedWidth || height !== placedHeight)
+      ) {
+        holdProgressAt(heldPosition.anchor);
+        measure();
+      } else if (
+        width !== placedWidth &&
+        isCropped &&
+        lastPlace !== undefined
+      ) {
+        if (scroller !== null && positionAt(scroller)?.kind === "seek") {
           seekToPage(reported);
         } else {
           scrollToPlace(lastPlace);
         }
       }
       placedWidth = width;
+      placedHeight = height;
     });
   });
 

@@ -43,6 +43,7 @@
     seriesTitle,
     canUseMyPace,
     timer,
+    progressLock,
   }: {
     orientation?: ReaderOrientation | undefined;
     settings: ReaderSettings;
@@ -50,6 +51,9 @@
     seriesTitle: string;
     canUseMyPace: boolean;
     timer: SessionTimer;
+    progressLock?:
+      | { readonly isOn: boolean; readonly onToggle: (isOn: boolean) => void }
+      | undefined;
   } = $props();
 
   const autoScrollChoice = $derived(
@@ -340,6 +344,16 @@
       class={content.smartFeatures}
     />
   </div>
+{/if}
+
+{#if progressLock !== undefined}
+  <SheetSwitchRow
+    label={m.reader_lock_progress()}
+    line={m.reader_lock_progress_help()}
+    isOn={progressLock.isOn}
+    onToggle={progressLock.onToggle}
+    look={switchRow}
+  />
 {/if}
 
 <ReadingSession {timer} heading={content.heading} />

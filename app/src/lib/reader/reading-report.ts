@@ -38,7 +38,9 @@ export function readingReportsFor(document: Document): ReadingReportQueue {
 }
 
 export class ReadingReport {
-  #isRestored = false;
+  #lastPage: number | undefined;
+  #returnedTo: number | undefined;
+  #isLocked = false;
   #isClosed = false;
   #hasTurnedPastEnd = false;
   #heard = Promise.resolve(true);
@@ -54,22 +56,46 @@ export class ReadingReport {
   }
 
   show(page: number): void {
-    if (this.#isClosed) {
+    if (this.#isClosed || this.#isLocked) {
       return;
     }
-    if (this.#isRestored) {
+    if (page === this.#returnedTo) {
+      return;
+    }
+    this.#returnedTo = undefined;
+    if (page === this.#lastPage) {
+      return;
+    }
+    const wasRestored = this.#lastPage !== undefined;
+    this.#lastPage = page;
+    if (wasRestored) {
       this.#send(() => this.core.shown(this.book, page));
       return;
     }
-    this.#isRestored = true;
     this.#send(() => this.core.restored(this.book, page));
   }
 
-  turnedPastEnd(): void {
-    if (this.#isRestored && !this.#isClosed) {
+  lockAt(page: number): void {
+    this.show(page);
+    this.#isLocked = true;
+  }
+
+  unlockAt(page: number): void {
+    this.#returnedTo = page;
+    this.#isLocked = false;
+  }
+
+  turnedPastEnd(lastPage: number): void {
+    if (this.#lastPage !== undefined && !this.#isClosed && !this.#isLocked) {
+      this.#returnedTo = undefined;
+      this.show(lastPage);
       this.#hasTurnedPastEnd = true;
       this.#send(() => this.core.turnedPastEnd(this.book));
     }
+  }
+
+  get lastPage(): number | undefined {
+    return this.#lastPage;
   }
 
   get hasTurnedPastEnd(): boolean {

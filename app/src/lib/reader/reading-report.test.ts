@@ -235,7 +235,7 @@ test("tells the core the reader turned forward from the last page, after the pag
   const report = new ReadingReport(bookId(), core, ignoreFailure);
   report.show(7);
 
-  report.turnedPastEnd();
+  report.turnedPastEnd(7);
 
   await vi.waitFor(() => {
     expect(heard).toEqual([
@@ -249,10 +249,10 @@ test("tells the core nothing of turning past the end before restoring or after c
   const { core, heard } = listeningCore();
   const report = new ReadingReport(bookId(), core, ignoreFailure);
 
-  report.turnedPastEnd();
+  report.turnedPastEnd(7);
   report.show(7);
   report.close();
-  report.turnedPastEnd();
+  report.turnedPastEnd(7);
 
   await vi.waitFor(() => {
     expect(heard).toEqual([
@@ -260,4 +260,110 @@ test("tells the core nothing of turning past the end before restoring or after c
       ["closed", bookId()],
     ]);
   });
+});
+
+test("keeps queued progress and closes the session while browsing with progress locked", async () => {
+  const { core, heard, letThrough } = listeningCore({ holdsPagesShown: true });
+  const report = new ReadingReport(bookId(), core, ignoreFailure);
+  report.show(0);
+  report.show(1);
+  await expect.poll(() => heard).toHaveLength(2);
+
+  report.lockAt(1);
+  report.show(7);
+  report.turnedPastEnd(7);
+  report.close();
+  letThrough();
+
+  expect(await report.settled).toBe(true);
+  expect(report.hasTurnedPastEnd).toBe(false);
+  expect(heard).toEqual([
+    ["restored", bookId(), 0],
+    ["shown", bookId(), 1],
+    ["closed", bookId()],
+  ]);
+});
+
+test("records the lock page and resumes reporting after returning to it", async () => {
+  const { core, heard } = listeningCore();
+  const report = new ReadingReport(bookId(), core, ignoreFailure);
+  report.show(0);
+
+  report.lockAt(1);
+  report.show(7);
+  report.unlockAt(1);
+  report.show(1);
+  report.show(2);
+
+  expect(await report.settled).toBe(true);
+  expect(heard).toEqual([
+    ["restored", bookId(), 0],
+    ["shown", bookId(), 1],
+    ["shown", bookId(), 2],
+  ]);
+});
+
+test("can return to the anchor in a layout that reports a different visible page", async () => {
+  const { core, heard } = listeningCore();
+  const report = new ReadingReport(bookId(), core, ignoreFailure);
+  report.show(0);
+
+  report.lockAt(5);
+  report.show(2);
+  report.unlockAt(6);
+  report.show(6);
+  report.show(4);
+
+  expect(await report.settled).toBe(true);
+  expect(heard).toEqual([
+    ["restored", bookId(), 0],
+    ["shown", bookId(), 5],
+    ["shown", bookId(), 4],
+  ]);
+});
+
+test("reports an unlocked final spread before telling the core the reader turned past it", async () => {
+  const { core, heard } = listeningCore();
+  const report = new ReadingReport(bookId(), core, ignoreFailure);
+  report.show(0);
+  report.lockAt(1);
+  report.unlockAt(2);
+  report.show(2);
+
+  report.turnedPastEnd(2);
+
+  expect(await report.settled).toBe(true);
+  expect(heard).toEqual([
+    ["restored", bookId(), 0],
+    ["shown", bookId(), 1],
+    ["shown", bookId(), 2],
+    ["turnedPastEnd", bookId()],
+  ]);
+});
+
+test("keeps a returned spread unreported through repeated lock toggles", async () => {
+  const { core, heard } = listeningCore();
+  const report = new ReadingReport(bookId(), core, ignoreFailure);
+  report.show(0);
+  report.lockAt(1);
+  report.unlockAt(2);
+  report.show(2);
+
+  report.lockAt(2);
+  report.unlockAt(2);
+  report.show(2);
+
+  expect(await report.settled).toBe(true);
+  expect(heard).toEqual([
+    ["restored", bookId(), 0],
+    ["shown", bookId(), 1],
+  ]);
+
+  report.show(0);
+  report.show(2);
+  expect(await report.settled).toBe(true);
+  expect(heard.slice(2)).toEqual([
+    ["shown", bookId(), 0],
+    ["shown", bookId(), 2],
+  ]);
 });

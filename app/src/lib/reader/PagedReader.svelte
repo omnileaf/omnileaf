@@ -9,6 +9,7 @@
   import { resolve } from "$app/paths";
   import { getAnimationsSetting } from "#lib/appearance/animations.svelte.ts";
   import { getThemeSetting } from "#lib/appearance/theme.svelte.ts";
+  import { Icon } from "#lib/components/ui/icon/index.ts";
   import { reportFailure } from "#lib/errors/report-failure.ts";
   import {
     commands,
@@ -66,6 +67,7 @@
     pageCrop,
     type SpreadPlace,
     type StripPlace,
+    type StripStart,
     suitsMode,
   } from "#lib/reader/cropped-pages.ts";
   import AutoScrollBar from "#lib/reader/AutoScrollBar.svelte";
@@ -257,6 +259,10 @@
         },
       ),
   );
+  let lockedProgress = $state.raw<{
+    readonly shown: number;
+    readonly stripPlace: StripPlace | undefined;
+  }>();
   const swipe = new Swipe(SWIPE_MIN_PX);
   let slide = $state(0);
   let dragFrom = 0;
@@ -311,7 +317,7 @@
       : !isStrip,
   );
 
-  let startAt: StripPlace | SpreadPlace | undefined = $state.raw();
+  let startAt: StripStart | SpreadPlace | undefined = $state.raw();
 
   function show(next: CroppedPages): void {
     if (next.crop !== cropped?.crop) {
@@ -361,7 +367,9 @@
         shownPageHeight: () => number;
         shownScreenHeight: () => number;
         seekToPage: (index: number) => void;
-        place: () => StripPlace | undefined;
+        place: () => StripStart | undefined;
+        progressPlace: () => StripPlace | undefined;
+        restoreProgress: (target: StripPlace, shownPage: number) => void;
         scrubTo: (along: number) => void;
         pageAlong: (along: number) => number;
       }
@@ -1188,8 +1196,7 @@
     } else if (target !== undefined) {
       turner.goTo(target[0] ?? turner.shown);
     } else if (step > 0) {
-      turner.goTo(pageCount - 1);
-      turner.turn(1);
+      turnPastEnd();
     }
     zoom = 1;
     if (turner.shown !== from.shown || turner.isPastEnd !== from.isPastEnd) {
@@ -1235,7 +1242,7 @@
     if (turner.isPastEnd) {
       startNextBook();
     } else {
-      report.turnedPastEnd();
+      report.turnedPastEnd(pageCount - 1);
       goStraightOn();
     }
   }
@@ -1245,11 +1252,17 @@
     if (strip?.scrollByScreen(step) !== false || step < 0) {
       return;
     }
-    turner.goTo(pageCount - 1);
-    turner.turn(1);
+    turnPastEnd();
     if (skipUpNext.isOn) {
       goStraightOn();
     }
+  }
+
+  function turnPastEnd(): void {
+    const lastPage = pageCount - 1;
+    turner.goTo(lastPage);
+    turner.turn(1);
+    report.turnedPastEnd(lastPage);
   }
 
   function startNextBook(): void {
@@ -1263,7 +1276,8 @@
     if (named.next === null) {
       return;
     }
-    const finished = resolve("/read/[book]", { book: book.id });
+    const previous = resolve("/read/[book]", { book: book.id });
+    const readerOpensAtEnd = lockedProgress === undefined;
     startNextBook();
     if (chrome.isOnPhone) {
       return;
@@ -1271,7 +1285,7 @@
     notices.offerUndo({
       title: m.reader_now_reading({ title: named.next.title }),
       undo: () => {
-        void moveWithinReader(finished, { readerOpensAtEnd: true });
+        void moveWithinReader(previous, { readerOpensAtEnd });
       },
     });
   }
@@ -1358,6 +1372,38 @@
     isSettling = false;
     leaving = undefined;
     turner.goTo(index);
+  }
+
+  function toggleProgressLock(isLocked: boolean): void {
+    if (isLocked) {
+      if (lockedProgress === undefined) {
+        lockedProgress = {
+          shown: turner.shown,
+          stripPlace: strip?.progressPlace(),
+        };
+        report.lockAt(pageReached);
+      }
+      return;
+    }
+    unlockProgress();
+  }
+
+  function unlockProgress(): void {
+    const anchor = lockedProgress;
+    if (anchor === undefined) {
+      return;
+    }
+    pauseIfRunning();
+    zoom = 1;
+    returnPage = undefined;
+    if (anchor.stripPlace !== undefined && strip !== undefined) {
+      strip.restoreProgress(anchor.stripPlace, anchor.shown);
+    } else {
+      strip?.seekToPage(anchor.shown);
+    }
+    jumpTo(anchor.shown);
+    report.unlockAt(pageReached);
+    lockedProgress = undefined;
   }
 
   function openPageJump(): void {
@@ -1724,7 +1770,8 @@
   let showedEarlierPage = false;
 
   function justFinished(): boolean {
-    if (openingReading.state === "read" || pageReached !== pageCount - 1) {
+    const reached = report.lastPage;
+    if (openingReading.state === "read" || reached !== pageCount - 1) {
       return false;
     }
     const hadNoPosition =
@@ -1766,14 +1813,11 @@
 
   $effect(() => {
     const reached = pageReached;
-    showedEarlierPage ||= reached < pageCount - 1;
-    report.show(reached);
-  });
-
-  $effect(() => {
-    if (turner.isPastEnd) {
+    if (lockedProgress === undefined) {
       untrack(() => {
-        report.turnedPastEnd();
+        report.show(reached);
+        showedEarlierPage ||=
+          report.lastPage === reached && reached < pageCount - 1;
       });
     }
   });
@@ -2077,6 +2121,23 @@
   {/if}
 {/snippet}
 
+{#snippet returnFromUpNext()}
+  {#if lockedProgress !== undefined}
+    <Button
+      type="button"
+      class="self-center text-center wrap-anywhere whitespace-normal block-auto min-block-touch-target"
+      onclick={() => {
+        unlockProgress();
+        heading?.focus({ preventScroll: true });
+      }}
+    >
+      {m.reader_unlock_progress()}
+    </Button>
+  {:else}
+    {@render returnToPage()}
+  {/if}
+{/snippet}
+
 {#snippet upNext(isShown: boolean)}
   <div {@attach passesTapsToZones} class="contents">
     <UpNext
@@ -2093,7 +2154,8 @@
       {nextHref}
       direction={reading.direction}
       {isShown}
-      {returnToPage}
+      isProgressLocked={lockedProgress !== undefined}
+      returnToPage={returnFromUpNext}
     />
   </div>
 {/snippet}
@@ -2176,7 +2238,7 @@
                 screenshotMode.options.blankReaderPages}
               marks={bookmarks === null ? [] : [...bookmarks]}
               overlay={stripZones}
-              startAt={startAt?.kind === "strip" ? startAt : undefined}
+              startAt={startAt?.kind === "spread" ? undefined : startAt}
               {isSliderHeld}
               bind:progress={stripProgress}
               onShown={(index: number) => {
@@ -2258,6 +2320,22 @@
             edgeToEdgeBarFill(chrome.hasSolidBars ? "solid" : "seeThrough"),
         ]}
       ></div>
+    {/if}
+    {#if lockedProgress !== undefined && !isOffPages && !showsBars && !isPagePanning}
+      <div
+        class="pointer-events-none absolute inset-x-none inset-bs-reader-zoom-badge flex justify-center"
+      >
+        <span
+          role="img"
+          aria-label={m.reader_progress_locked()}
+          class={[
+            zoomPillLook(platform, chrome.width),
+            "motion-reader:transition-opacity motion-reader:duration-fade motion-reader:data-starting-style:opacity-0 motion-reader:starting:opacity-0",
+          ]}
+        >
+          <Icon name="lock" />
+        </span>
+      </div>
     {/if}
     <h1 bind:this={heading} tabindex="-1" class="sr-only">{headingTitle}</h1>
     {#if isStripShown && turner.isPastEnd}
@@ -2545,6 +2623,10 @@
       {reading}
       seriesTitle={named.seriesTitle}
       {canUseMyPace}
+      progressLock={{
+        isOn: lockedProgress !== undefined,
+        onToggle: toggleProgressLock,
+      }}
       onClose={() => {
         openSettings(false);
       }}

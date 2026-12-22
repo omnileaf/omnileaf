@@ -43,6 +43,7 @@
     reading,
     seriesTitle,
     canUseMyPace,
+    progressLock,
     onClose,
     onReaderHeight,
     onReturnToPage,
@@ -53,6 +54,9 @@
     reading: SeriesReadingDirection;
     seriesTitle: string;
     canUseMyPace: boolean;
+    progressLock?:
+      | { readonly isOn: boolean; readonly onToggle: (isOn: boolean) => void }
+      | undefined;
     onClose: () => void;
     onReaderHeight?: ((height: number) => void) | undefined;
     onReturnToPage?: (() => void) | undefined;
@@ -239,6 +243,7 @@
           {seriesTitle}
           {canUseMyPace}
           {timer}
+          {progressLock}
         />
       </div>
     </aside>
@@ -309,6 +314,7 @@
           {seriesTitle}
           {canUseMyPace}
           {timer}
+          {progressLock}
         />
       </div>
     </DrawerContent>
