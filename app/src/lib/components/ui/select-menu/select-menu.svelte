@@ -23,12 +23,14 @@
   let {
     choices,
     note,
+    optionClass,
     class: className,
     onNaturalHeight,
     ...name
   }: SelectName & {
     choices: readonly SelectChoice<Value>[];
     note?: string | undefined;
+    optionClass?: ClassValue | undefined;
     class?: ClassValue;
     onNaturalHeight?: ((px: number | undefined) => void) | undefined;
   } = $props();
@@ -146,6 +148,7 @@
                 "flex cursor-default items-center gap-sm rounded-menu-item px-menu-item-inline text-label outline-none select-none min-block-menu-item data-highlighted:bg-menu-highlight data-highlighted:text-on-menu-highlight",
                 look.item,
                 look.chosenItem,
+                optionClass,
               )}
             >
               <span class="flex-1 truncate">{choice.label}</span>

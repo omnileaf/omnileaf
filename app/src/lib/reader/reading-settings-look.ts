@@ -1,11 +1,10 @@
 import {
   SHEET_DRAG_ZONE_CLASS,
   type SheetBackdrop,
-  type SheetStops,
 } from "#lib/components/ui/drawer/sheet.ts";
 import type { Platform } from "#lib/ipc/bindings.ts";
 import type { WidthClass } from "#lib/page/breakpoints.ts";
-import { phoneOf } from "#lib/page/platform.ts";
+import { phoneOf, type PhonePlatform } from "#lib/page/platform.ts";
 import { ANDROID_SHEET_INLINE } from "#lib/settings/android-flush-look.ts";
 
 export interface ReadingSettingsSheetLook {
@@ -16,9 +15,7 @@ export interface ReadingSettingsSheetLook {
   readonly list: string;
   readonly height?: string;
   readonly surface: string;
-  readonly hasBadge: boolean;
-  readonly hasDone: boolean;
-  readonly stops?: Readonly<Record<"paged" | "longStrip", SheetStops>>;
+  readonly phone?: PhonePlatform;
 }
 
 const TODAYS_LOOK: ReadingSettingsSheetLook = {
@@ -29,43 +26,34 @@ const TODAYS_LOOK: ReadingSettingsSheetLook = {
   list: "pbs-md",
   height: "max-block-reader-sheet",
   surface: "",
-  hasBadge: true,
-  hasDone: true,
 };
 
-const MIN_ANDROID_PEEK =
-  "calc(var(--native-spacing-sheet-handle-area) + var(--spacing-lg) + 2 * var(--native-spacing-target) + var(--spacing-sheet-bottom))";
-const FULL_ANDROID_SHEET = "var(--native-spacing-reader-sheet)";
-const PAGED_PEEK_SHARE = "628 / 844";
-const STRIP_PEEK_SHARE = "452 / 844";
-
-const ANDROID_PHONE_LOOK: ReadingSettingsSheetLook = {
-  backdrop: "clear",
-  header: `flex ${SHEET_DRAG_ZONE_CLASS} items-center px-lg pbe-sm`,
-  title:
-    "flex-1 text-native-bar-title leading-native-bar-title font-native-bar-title tracking-native-bar-title",
-  body: ANDROID_SHEET_INLINE,
-  list: "",
-  surface: "shadow-android-level-1",
-  stops: {
-    paged: {
-      peek: `max(${MIN_ANDROID_PEEK}, calc(100dvh * ${PAGED_PEEK_SHARE}))`,
-      full: FULL_ANDROID_SHEET,
-    },
-    longStrip: {
-      peek: `max(${MIN_ANDROID_PEEK}, calc(100dvh * ${STRIP_PEEK_SHARE}))`,
-      full: FULL_ANDROID_SHEET,
-    },
+const PHONE_LOOKS: Readonly<Record<PhonePlatform, ReadingSettingsSheetLook>> = {
+  android: {
+    phone: "android",
+    backdrop: "clear",
+    header: `flex shrink-0 ${SHEET_DRAG_ZONE_CLASS} items-center ps-lg pe-sm`,
+    title: "flex-1 text-title font-semibold",
+    body: ANDROID_SHEET_INLINE,
+    list: "",
+    surface: "shadow-android-level-1",
   },
-  hasBadge: false,
-  hasDone: false,
+  ios: {
+    phone: "ios",
+    backdrop: "clear",
+    header: `grid shrink-0 ${SHEET_DRAG_ZONE_CLASS} grid-cols-4 items-center px-lg`,
+    title:
+      "col-span-2 col-start-2 text-center text-native-bar-title/native-bar-title font-native-bar-title tracking-native-bar-title",
+    body: TODAYS_LOOK.body,
+    list: TODAYS_LOOK.list,
+    surface: "",
+  },
 };
 
 export function readingSettingsSheetLook(
   platform: Platform,
   width: WidthClass,
 ): ReadingSettingsSheetLook {
-  return phoneOf(platform, width) === "android"
-    ? ANDROID_PHONE_LOOK
-    : TODAYS_LOOK;
+  const phone = phoneOf(platform, width);
+  return phone === undefined ? TODAYS_LOOK : PHONE_LOOKS[phone];
 }

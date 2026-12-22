@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from "vitest";
-import { page } from "vitest/browser";
+import { page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-svelte";
 
 import "../../app.css";
@@ -168,9 +168,8 @@ test("keeps the other platforms' switch rows in the small type", async () => {
 const HELPER_TYPE = ["14px", "20px", "0.25px"];
 const FOOTNOTE_TYPE = ["12px", "16px", "0.4px"];
 const LABEL_TRACKING = "0.1px";
-const TITLE_TO_FIRST_LABEL = 8;
 const PAGE_TURN_HELP =
-  "Slide follows your finger. With reduced motion a drag still follows it, then settles at once.";
+  "Animated turns follow your finger. With reduced motion a drag still follows it, then settles at once.";
 
 function helperType(text: string | RegExp): string[] {
   const style = getComputedStyle(
@@ -182,7 +181,6 @@ function helperType(text: string | RegExp): string[] {
 test("sets a paged book's Apply to note and zoom hint at 12px on a 16px line, and Page turn's help as a row's supporting text", async () => {
   await openSheet();
   await page.getByRole("radio", { name: "This series" }).click();
-  await page.getByRole("radio", { name: "Slide" }).click();
 
   expect(helperType("For Sample Series only.")).toEqual(FOOTNOTE_TYPE);
   expect(helperType("Pinch or double-tap a page to zoom.")).toEqual(
@@ -191,16 +189,17 @@ test("sets a paged book's Apply to note and zoom hint at 12px on a 16px line, an
   expect(helperType(PAGE_TURN_HELP)).toEqual(HELPER_TYPE);
 });
 
-test("starts Apply to 8px below the sheet's title", async () => {
+test("starts Apply to immediately below the sheet's draggable header", async () => {
   await openSheet();
   const title = asElement(
     page.getByRole("heading", { name: "Reading settings" }).element(),
-  ).getBoundingClientRect();
+  );
+  const header = asElement(title.closest("[data-sheet-drag]"));
   const applyTo = asElement(
     page.getByText("Apply to", { exact: true }).element(),
   ).getBoundingClientRect();
 
-  expect(applyTo.top - title.bottom).toBe(TITLE_TO_FIRST_LABEL);
+  expect(applyTo.top).toBe(header.getBoundingClientRect().bottom);
 });
 
 test("tracks the sheet's setting labels 0.1px, as a headline", async () => {
@@ -215,16 +214,21 @@ test("tracks the sheet's setting labels 0.1px, as a headline", async () => {
   }
 });
 
-test("says what Slide does under Page turn while Instant is chosen too", async () => {
+test("shows the speed and its help on Android and lets the keyboard choose Instant", async () => {
   await openSheet();
-  const pageTurn = page.getByRole("radiogroup", { name: "Page turn" });
+  const pageTurn = page.getByRole("combobox", { name: "Page turn" });
 
+  await expect.element(pageTurn).toHaveTextContent("Normal · 350 ms");
+  await expect.element(pageTurn).toHaveAccessibleDescription(PAGE_TURN_HELP);
+  await pageTurn.click();
   await expect
-    .element(pageTurn.getByRole("radio", { name: "Instant" }))
-    .toBeChecked();
-  await expect
-    .element(page.getByText(PAGE_TURN_HELP, { exact: true }))
+    .element(
+      page.getByRole("option", { name: "Normal · 350 ms", selected: true }),
+    )
     .toBeVisible();
+  await userEvent.keyboard("{Home}{Enter}");
+
+  await expect.element(pageTurn).toHaveTextContent("Instant");
   await expect.element(pageTurn).toHaveAccessibleDescription(PAGE_TURN_HELP);
 });
 
@@ -335,11 +339,13 @@ describe.each(TEXT_SCALES)("at %sx text", (scale) => {
   );
 });
 
-test("says only that Slide follows your finger on Linux, as its board does", async () => {
+test("says only that animated turns follow your finger on Linux, as its board does", async () => {
   await openSheet("linux");
 
   await expect
-    .element(page.getByText("Slide follows your finger.", { exact: true }))
+    .element(
+      page.getByText("Animated turns follow your finger.", { exact: true }),
+    )
     .toBeVisible();
   expect(page.getByText(PAGE_TURN_HELP, { exact: true }).elements()).toEqual(
     [],

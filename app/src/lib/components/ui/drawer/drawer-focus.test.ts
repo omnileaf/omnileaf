@@ -38,9 +38,10 @@ test("opens an Android phone's sheet with no control on the sheet itself", async
 });
 
 test("the handle closes an opted-in sheet when it already opens at its tallest height", async () => {
+  await page.viewport(PHONE.width, 100);
   const onDismiss = vi.fn();
   await render(DrawerHarness, {
-    stops: { peek: "200px", full: "170px" },
+    readerStops: true,
     onDismiss,
   });
 

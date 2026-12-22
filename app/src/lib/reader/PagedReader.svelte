@@ -96,6 +96,7 @@
   } from "#lib/reader/double-tap-window.ts";
   import ReaderGuide from "#lib/reader/ReaderGuide.svelte";
   import { readerHints } from "#lib/reader/reader-hints.svelte.ts";
+  import { previewTransform } from "./reader-preview.ts";
   import ReadingSettings from "#lib/reader/ReadingSettings.svelte";
   import { seenOnce } from "#lib/reader/seen-once.ts";
   import {
@@ -365,6 +366,14 @@
     }),
   );
   let isSettingsOpen = $state(false);
+  let readerHeight = $state(0);
+  let safeTop = $state(0);
+  let settingsHeight = $state(0);
+  const sheetHeight = $derived(chrome.isOnPhone ? settingsHeight : 0);
+  const previewingSettings = $derived(
+    chrome.isOnPhone && (isSettingsOpen || sheetHeight > 0),
+  );
+  const showsBars = $derived(controls.isShown && !previewingSettings);
   let areShortcutsOpen = $state(false);
   let isJumpOpen = $state(false);
   let isPageJumpOpen = $state(false);
@@ -528,10 +537,7 @@
   );
   const headerSpansStatusBar = $derived(platform === "android" && chrome.spans);
   const statusBarOverControls = $derived(
-    headerSpansStatusBar &&
-      controls.isShown &&
-      !isOffPages &&
-      !statusBarOverOverlay,
+    headerSpansStatusBar && showsBars && !isOffPages && !statusBarOverOverlay,
   );
   const statusBarOverPage = $derived(
     platform === "android" &&
@@ -673,8 +679,12 @@
     if (isOpen) {
       isJumpOpen = false;
     }
+    const closingSheet = !isOpen && isSettingsOpen && chrome.isOnPhone;
     isSettingsOpen = isOpen;
     holdControls(isOpen);
+    if (closingSheet) {
+      controls.hide();
+    }
   }
 
   function openShortcuts(isOpen: boolean): void {
@@ -1390,14 +1400,12 @@
     phoneOf(platform, chrome.width) === "android",
   );
 
-  function slideMoves(): boolean {
-    return isAndroidPhone
-      ? !animations.isMotionReduced
-      : animations.moves("reader");
-  }
-
   function slidesPages(): boolean {
-    return look.pageTurn === "slide" && slideMoves();
+    return (
+      look.pageTurn !== "instant" &&
+      !animations.isMotionReduced &&
+      (look.pageTurn !== "slide" || isAndroidPhone || animations.isOn("reader"))
+    );
   }
 
   function onSwipeStart(event: PointerEvent): void {
@@ -1434,7 +1442,7 @@
       return;
     }
     dropWaitingTap();
-    if (look.pageTurn !== "slide" || isPagePanning) {
+    if (look.pageTurn === "instant" || isPagePanning) {
       return;
     }
     if (isSettling) {
@@ -1472,7 +1480,7 @@
   };
 
   function settleSlide(): void {
-    isSettling ||= slide !== 0 && slideMoves();
+    isSettling ||= slide !== 0 && slidesPages();
     slide = 0;
   }
 
@@ -1877,6 +1885,7 @@
 >
   <main
     {@attach zoomsOnWheel}
+    bind:clientHeight={readerHeight}
     data-theme={look.controls === "dark" ? "dark" : undefined}
     class={[
       "fixed inset-none overflow-hidden text-on-reader",
@@ -1891,7 +1900,16 @@
     {#if !book.isInLibrary}
       <OpenedOutsideLibrary {platform} />
     {/if}
+    {#if previewingSettings}
+      <div
+        aria-hidden="true"
+        class="invisible absolute block-safe-top"
+        bind:clientHeight={safeTop}
+      ></div>
+    {/if}
     <div
+      data-reader-preview
+      style:transform={previewTransform(readerHeight, sheetHeight, safeTop)}
       inert={coversPage}
       class={["absolute inset-none", isPanelOpen && panelRoom]}
       {...isStripShown ? {} : swipeEvents}
@@ -1946,6 +1964,7 @@
               {slide}
               {isSettling}
               settle={isAndroidPhone ? "spring" : "curve"}
+              pageTurn={look.pageTurn}
               startAt={startAt?.kind === "spread" ? startAt : undefined}
               onNextPage={() => {
                 act("next");
@@ -2008,7 +2027,7 @@
             (headerSpansStatusBar
               ? "reader-header-status-clip"
               : "reader-floating-header-status-clip"),
-          !controls.isShown &&
+          !showsBars &&
             "pointer-events-none opacity-0 android:reader-header-raised",
         ]}
         {...controlEvents}
@@ -2062,7 +2081,7 @@
           />
         </SharedTooltips>
       </header>
-      {#if autoScroll !== "off" && !controls.isShown}
+      {#if autoScroll !== "off" && !controls.isShown && !previewingSettings}
         <AutoScrollBar
           bind:this={autoScrollBar}
           speed={scrollSpeed}
@@ -2087,7 +2106,7 @@
         <div
           class={[
             "transition-opacity motion-reader:duration-fade motion-reader:ease-out android:max-medium:motion-reader:duration-fast-effects android:max-medium:motion-reader:ease-effects",
-            !controls.isShown && "pointer-events-none opacity-0",
+            !showsBars && "pointer-events-none opacity-0",
           ]}
           {...controlEvents}
         >
@@ -2123,8 +2142,7 @@
               ],
           isPanelOpen && panelRoom,
           chrome.floats && "pointer-events-none",
-          !controls.isShown &&
-            "pointer-events-none opacity-0 android:translate-y-md",
+          !showsBars && "pointer-events-none opacity-0 android:translate-y-md",
         ]}
         inert={coversPage}
         {...controlEvents}
@@ -2142,7 +2160,7 @@
           isBlank={screenshotMode.isOn &&
             screenshotMode.options.blankReaderPages}
           showsPreviews={smartFeatures.showsPagePreviews}
-          isShown={controls.isShown}
+          isShown={showsBars}
           hidesSlider={isStripShown && chrome.spans}
           {returnToPage}
           onPlay={isStrip ? startAutoScroll : undefined}
@@ -2160,13 +2178,16 @@
         />
       </div>
     {/if}
-    {#if restingCount !== undefined && !controls.isShown && autoScroll === "off"}
+    {#if restingCount !== undefined && !showsBars && autoScroll === "off"}
       <div
         aria-hidden="true"
         class={[
           "pointer-events-none absolute inset-x-none flex justify-center",
           countLook.place,
         ]}
+        style:translate={sheetHeight > 0
+          ? `0 -${String(sheetHeight)}px`
+          : undefined}
       >
         <span data-reader-resting-count class={countLook.pill}>
           {countLook.wording === "bookAndPage"
@@ -2249,6 +2270,7 @@
         zones={look.tapZones}
         isTouch={!isPointer(platform)}
         onDone={() => {
+          settings.rememberDefaultPageTurn();
           seenOnce(guideKey).see();
           guidesSeenNow.add(guideKey);
           hints.disarmReplay();
@@ -2257,6 +2279,12 @@
     {/if}
     <ReadingSettings
       isOpen={isSettingsOpen}
+      onReaderHeight={(height: number) => {
+        settingsHeight = height;
+      }}
+      onReturnToPage={() => {
+        heading?.focus({ preventScroll: true });
+      }}
       {settings}
       {reading}
       seriesTitle={named.seriesTitle}

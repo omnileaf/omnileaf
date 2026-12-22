@@ -514,6 +514,7 @@ test.describe(
         await page.getByRole("menuitem", { name: "Edit details" }).click();
         await page.getByRole("button", { name: "Add a person" }).click();
         const role = page.getByRole("combobox", { name: "Role" });
+        await settle(page.getByRole("dialog").filter({ has: role }).last());
         await tapWithFinger(page, role);
         const last = page.getByRole("option").last();
         const lastRole = (await last.textContent())?.trim() ?? "";
@@ -826,8 +827,7 @@ test.describe(
         await page.clock.install();
         const sheet = await openReadingSettings(page);
         await settle(sheet);
-        const { height } = await boxOf(sheet);
-        await dragSheet(page, sheet, height * UNDER_A_THIRD);
+        await dragSheet(page, sheet, 24);
         await settle(sheet);
         await forgetStarted(page);
 
