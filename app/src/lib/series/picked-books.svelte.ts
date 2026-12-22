@@ -47,8 +47,11 @@ export class PickedBooks {
     this.#options = options;
   }
 
-  async bookmark(picked: BookId[]): Promise<BookmarkOutcome> {
-    const result = await this.#options.commands().bookmark(picked);
+  async bookmark(
+    picked: BookId[],
+    undoTitle?: () => string,
+  ): Promise<BookmarkOutcome> {
+    const result = await this.#options.commands().bookmark(picked, undoTitle);
     this.#options.onBookmarked?.(result.newlyBookmarked);
     if (result.failed) {
       this.#options.onShown({ kind: "failed", action: "bookmark" });

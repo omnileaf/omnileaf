@@ -41,7 +41,6 @@
     onMark={() => Promise.resolve(true)}
     onMarkWithUndo={() => Promise.resolve(true)}
     onBookmark={() => Promise.resolve({ newlyBookmarked: [], failed: false })}
-    onUndoBookmark={() => Promise.resolve()}
     onRemoveBookmarks={() => Promise.resolve([])}
     onRemove={() => Promise.resolve(undefined)}
     onShowInFolder={() => undefined}

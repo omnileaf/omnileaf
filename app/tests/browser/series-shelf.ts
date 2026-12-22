@@ -42,6 +42,10 @@ export class FakeShelf {
   readonly #books: WireBook[];
   readonly #bookmarkedPages = new Map<string, Set<number>>();
   readonly #details: SeriesDetails;
+  readonly #bookmarkAdditions = new Map<
+    number,
+    { book: string; pages: number[] }[]
+  >();
   readonly #bookmarkUndo = new Map<
     number,
     { book: string; pages: number[]; notes: [number, string][] }[]
@@ -259,12 +263,42 @@ export class FakeShelf {
       dismissLibraryUndo: (id) => {
         this.#undo.delete(id);
         this.#bookmarkUndo.delete(id);
+        this.#bookmarkAdditions.delete(id);
         return null;
       },
       bookmarkPages: (book, pages, isBookmarked) => {
         this.bookmarked.push({ book, pages: [...pages], isBookmarked });
         this.#setBookmarks(book, pages, isBookmarked);
         return null;
+      },
+      addBookmarksUndoable: (bookmarks) => {
+        const added = bookmarks.flatMap(({ book, pages }) => {
+          const has = new Set(this.#pagesOf(book));
+          const fresh = pages.filter((page) => !has.has(page));
+          if (fresh.length === 0) return [];
+          this.#setBookmarks(book, fresh, true);
+          this.bookmarked.push({ book, pages: fresh, isBookmarked: true });
+          return [{ book, pages: fresh }];
+        });
+        if (added.length === 0) return { added, undo: null };
+        const undo = ++this.#lastUndo;
+        this.#bookmarkAdditions.set(undo, added);
+        return { added, undo };
+      },
+      undoBookmarkAddition: (id) => {
+        const added = this.#bookmarkAdditions.get(id) ?? [];
+        this.#bookmarkAdditions.delete(id);
+        const removed = added.flatMap(({ book, pages }) => {
+          const kept = new Set(this.#pagesOf(book));
+          const eligible = pages.filter(
+            (page) => kept.has(page) && !this.#notes.get(book)?.has(page),
+          );
+          if (eligible.length === 0) return [];
+          this.#setBookmarks(book, eligible, false);
+          this.bookmarked.push({ book, pages: eligible, isBookmarked: false });
+          return [{ book, pages: eligible }];
+        });
+        return { removed };
       },
       clearBookmarksUndoable: (books) => {
         this.bookmarksCleared.push([...books]);

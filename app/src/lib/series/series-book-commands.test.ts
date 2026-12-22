@@ -118,6 +118,33 @@ function bookIntegration(initial: readonly number[]) {
       data: { cleared: [{ book: id, pages }], undo: idFor(pages) },
     });
   });
+  const additions = new Map<number, number[]>();
+  vi.spyOn(commands, "addBookmarksUndoable").mockImplementation(async () => {
+    const pages = kept.has(0) ? [] : [0];
+    if (pages.length === 0)
+      return { status: "ok", data: { added: [], undo: null } };
+    const receipt = Object.assign(++lastId, {
+      __brand: "LibraryUndoId" as const,
+    });
+    await commands.bookmarkPages(id, pages, true);
+    additions.set(receipt, pages);
+    for (const page of pages) versions.set(page, receipt);
+    return {
+      status: "ok",
+      data: { added: [{ book: id, pages }], undo: receipt },
+    };
+  });
+  vi.spyOn(commands, "undoBookmarkAddition").mockImplementation(
+    async (receipt) => {
+      const pages = (additions.get(receipt) ?? []).filter(
+        (page) => kept.has(page) && versions.get(page) === receipt,
+      );
+      if (pages.length === 0) return { status: "ok", data: { removed: [] } };
+      await commands.bookmarkPages(id, pages, false);
+      additions.delete(receipt);
+      return { status: "ok", data: { removed: [{ book: id, pages }] } };
+    },
+  );
   const restore = vi
     .spyOn(commands, "undoLibraryChange")
     .mockImplementation((receipt) => {
@@ -305,4 +332,17 @@ test("a late success refreshes once and cannot replace a newer removal", async (
   } finally {
     vi.useRealTimers();
   }
+});
+
+test("a swipe addition without changed pages refreshes the list without offering Undo", async () => {
+  const { id, notices, readAgain, series } = bookIntegration([0]);
+
+  const result = await series.bookmark([id], () => "Book bookmarked");
+
+  expect(result).toEqual({ newlyBookmarked: [], failed: false });
+  expect(commands.addBookmarksUndoable).toHaveBeenCalledWith([
+    { book: id, pages: [0] },
+  ]);
+  expect(notices.undoOffer).toBeUndefined();
+  expect(readAgain).toHaveBeenCalledTimes(1);
 });

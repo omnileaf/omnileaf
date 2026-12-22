@@ -77,6 +77,9 @@ test.describe("private bookmark notes", { tag: "@native" }, () => {
   let originalOpens = 0;
   const reads: number[] = [];
   let capturePage: Page;
+  const additionPages = new Set<number>();
+  let additionUndos = 0;
+  let additionUndoFails = false;
   let captured: PromiseWithResolvers<undefined>;
 
   test.use({
@@ -110,16 +113,44 @@ test.describe("private bookmark notes", { tag: "@native" }, () => {
         }
         return null;
       },
+      addBookmarksUndoable: (bookmarks) => {
+        const added = bookmarks.flatMap(({ book, pages }) => {
+          expect(book).toBe(BOOK_ID);
+          const fresh = pages.filter((page) => !saved.has(page));
+          for (const page of fresh) {
+            saved.set(page, "");
+            additionPages.add(page);
+          }
+          return fresh.length === 0 ? [] : [{ book, pages: fresh }];
+        });
+        return { added, undo: added.length === 0 ? null : 24 };
+      },
+      undoBookmarkAddition: (id) => {
+        expect(id).toBe(24);
+        additionUndos += 1;
+        if (additionUndoFails) {
+          throw new CommandFailure({
+            code: "internal",
+            message: "undo interrupted",
+          });
+        }
+        const pages = [...additionPages].filter(
+          (page) => saved.get(page) === "",
+        );
+        additionPages.clear();
+        for (const page of pages) saved.delete(page);
+        return {
+          removed: pages.length === 0 ? [] : [{ book: BOOK_ID, pages }],
+        };
+      },
       bookmarkNote: (_book, page) => {
         reads.push(page);
-        if (readsFail)
+        if (readsFail || masked)
           throw new CommandFailure({
             code: "bookmarkNotesUnavailable",
             message: "Note unavailable",
           });
-        return masked
-          ? null
-          : (delayedRead?.promise ?? (saved.get(page) || null));
+        return delayedRead?.promise ?? (saved.get(page) || null);
       },
       setBookmarkNote: async (book, page, text) => {
         writes.push({ book, page, text });
@@ -163,6 +194,9 @@ test.describe("private bookmark notes", { tag: "@native" }, () => {
     capturePage = page;
     captured = Promise.withResolvers<undefined>();
     saved.clear();
+    additionPages.clear();
+    additionUndos = 0;
+    additionUndoFails = false;
     writes.length = 0;
     delayedSave = undefined;
     delayedRead = undefined;
@@ -402,6 +436,102 @@ test.describe("private bookmark notes", { tag: "@native" }, () => {
       notice(page, "This change can no longer be undone."),
     ).toBeVisible();
     expect(saved.get(0)).toBe(PRIVATE_NOTE);
+  });
+
+  test("native addition Undo keeps an external note and removes only the untouched spread page", async ({
+    page,
+    platform,
+  }) => {
+    test.skip(platform !== undefined, "desktop bookmark additions offer Undo");
+    await openBook(page);
+    await page
+      .getByRole("group", { name: "Quick settings" })
+      .getByRole("button", { name: "Two pages" })
+      .click();
+    await page.keyboard.press("ArrowRight");
+    await expect(
+      page.getByRole("img", { name: "Page 2", exact: true }),
+    ).toBeVisible();
+    await revealControls(page);
+    await page.getByRole("button", { name: "Bookmark these pages" }).click();
+    const undo = notice(page, "Pages 2–3 bookmarked").getByRole("button", {
+      name: "Undo",
+    });
+    await expect(undo).toBeVisible();
+
+    saved.set(1, PRIVATE_NOTE);
+    await undo.click();
+
+    await expect.poll(() => additionUndos).toBe(1);
+    expect([...saved]).toEqual([[1, PRIVATE_NOTE]]);
+    await openNotes(page);
+    await expect(savedPage(page, 2)).toContainText(PRIVATE_NOTE);
+    await expect(savedPage(page, 3)).toHaveCount(0);
+  });
+
+  test("offers Undo only for the page added to a partly bookmarked spread", async ({
+    page,
+    platform,
+  }) => {
+    test.skip(platform !== undefined, "desktop bookmark additions offer Undo");
+    await openBook(page);
+    await page
+      .getByRole("group", { name: "Quick settings" })
+      .getByRole("button", { name: "Two pages" })
+      .click();
+    await page.keyboard.press("ArrowRight");
+    await expect(
+      page.getByRole("img", { name: "Page 2", exact: true }),
+    ).toBeVisible();
+    await revealControls(page);
+
+    saved.set(1, PRIVATE_NOTE);
+    await page.getByRole("button", { name: "Bookmark these pages" }).click();
+    await notice(page, "Page 3 bookmarked")
+      .getByRole("button", { name: "Undo" })
+      .click();
+    await expect.poll(() => additionUndos).toBe(1);
+    expect([...saved]).toEqual([[1, PRIVATE_NOTE]]);
+    await openNotes(page);
+    await expect(savedPage(page, 2)).toContainText(PRIVATE_NOTE);
+    await expect(savedPage(page, 3)).toHaveCount(0);
+  });
+
+  test("retries a failed native addition Undo after reopening the book", async ({
+    page,
+    platform,
+  }) => {
+    test.skip(platform !== undefined, "desktop bookmark additions offer Undo");
+    await openBook(page);
+    const ribbon = page.getByRole("button", { name: "Bookmark this page" });
+    await ribbon.click();
+    await expect(ribbon).toHaveAttribute("aria-pressed", "true");
+    await page.getByRole("link", { name: /Next chapter/u }).click();
+    await expect(
+      page.getByRole("heading", { name: NEXT_BOOK.title }),
+    ).toBeAttached();
+    additionUndoFails = true;
+    await notice(page, "Page 1 bookmarked")
+      .getByRole("button", { name: "Undo" })
+      .click();
+    const retry = notice(page, "Couldn’t undo. Try again.").getByRole(
+      "button",
+      { name: "Undo" },
+    );
+    await expect(retry).toBeVisible();
+
+    await revealControls(page);
+    await page.getByRole("link", { name: /Previous chapter/u }).click();
+    await expect(
+      page.getByRole("heading", { name: BOOK_TITLE }),
+    ).toBeAttached();
+    await revealControls(page);
+    await expect(ribbon).toHaveAttribute("aria-pressed", "true");
+    additionUndoFails = false;
+    await retry.click();
+
+    await expect(ribbon).toHaveAttribute("aria-pressed", "false");
+    expect(additionUndos).toBe(2);
   });
 
   test("Escape closes the wide settings from the note and restores focus", async ({

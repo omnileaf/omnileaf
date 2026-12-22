@@ -9,7 +9,7 @@ import {
   readerBackend,
   readerBook,
   servePages,
-  withBookmarkRemovalReceipts,
+  withBookmarkReceipts,
 } from "./reader-book.ts";
 
 const kept = new Set<number>();
@@ -68,7 +68,7 @@ test.describe(
   { tag: "@native" },
   () => {
     test.use({
-      backend: withBookmarkRemovalReceipts(keepingBookmarks([0, 1])),
+      backend: withBookmarkReceipts(keepingBookmarks([0, 1])),
     });
 
     test.beforeEach(({ platform }) => {

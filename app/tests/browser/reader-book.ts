@@ -258,18 +258,19 @@ export function pageDrawnAtRest(page: Page): Promise<number> {
   });
 }
 
-export function withBookmarkRemovalReceipts(backend: FakeBackend): FakeBackend {
+export function withBookmarkReceipts(backend: FakeBackend): FakeBackend {
   let nextReceipt = 0;
   const key = (book: string, page: number): string => `${book}/${String(page)}`;
   const versions = new Map<string, number>();
+  const additions = new Map<number, { book: string; pages: number[] }[]>();
   const removals = new Map<number, { book: string; pages: number[] }>();
   async function write(
     book: string,
     pages: number[],
     on: boolean,
+    version = ++nextReceipt,
   ): Promise<number> {
     await backend.bookmarkPages(book, pages, on);
-    const version = ++nextReceipt;
     for (const page of pages) {
       versions.set(key(book, page), version);
     }
@@ -280,6 +281,29 @@ export function withBookmarkRemovalReceipts(backend: FakeBackend): FakeBackend {
     bookmarkPages: async (book, pages, on) => {
       await write(book, pages, on);
       return null;
+    },
+    addBookmarksUndoable: async (bookmarks) => {
+      const id = ++nextReceipt;
+      for (const { book, pages } of bookmarks) {
+        await write(book, pages, true, id);
+      }
+      additions.set(id, bookmarks);
+      return { added: bookmarks, undo: id };
+    },
+    undoBookmarkAddition: async (id) => {
+      const added = additions.get(id) ?? [];
+      const removed = [];
+      for (const { book, pages } of added) {
+        const held = pages.filter(
+          (page) => versions.get(key(book, page)) === id,
+        );
+        if (held.length > 0) {
+          await write(book, held, false);
+          removed.push({ book, pages: held });
+        }
+      }
+      additions.delete(id);
+      return { removed };
     },
     removeBookmarksUndoable: async (book, pages) => {
       const id = await write(book, pages, false);
@@ -301,6 +325,7 @@ export function withBookmarkRemovalReceipts(backend: FakeBackend): FakeBackend {
       return "restored";
     },
     dismissLibraryUndo: (id) => {
+      additions.delete(id);
       removals.delete(id);
       return null;
     },

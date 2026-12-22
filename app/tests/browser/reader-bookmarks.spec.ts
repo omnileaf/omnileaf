@@ -20,7 +20,7 @@ import {
   readerBackend,
   readerBook,
   servePages,
-  withBookmarkRemovalReceipts,
+  withBookmarkReceipts,
 } from "./reader-book.ts";
 
 interface BookmarkChange {
@@ -84,7 +84,7 @@ function toast(page: Page, opening: string): Locator {
 }
 
 test.describe("a book in a library that keeps bookmarks", () => {
-  test.use({ backend: withBookmarkRemovalReceipts(keepingBookmarks([])) });
+  test.use({ backend: withBookmarkReceipts(keepingBookmarks([])) });
 
   test("bookmarks the page shown, keeps the bookmark pressed and offers Undo", async ({
     page,
@@ -138,7 +138,7 @@ test.describe("a book in a library that keeps bookmarks", () => {
 });
 
 test.describe("a page already bookmarked", () => {
-  test.use({ backend: withBookmarkRemovalReceipts(keepingBookmarks([0])) });
+  test.use({ backend: withBookmarkReceipts(keepingBookmarks([0])) });
 
   test("removes the bookmark on a second press, and offers Undo", async ({
     page,
@@ -157,7 +157,7 @@ test.describe("a page already bookmarked", () => {
 for (const isBookmarked of [false, true]) {
   test.describe(`a failed ${isBookmarked ? "removal" : "save"}`, () => {
     test.use({
-      backend: withBookmarkRemovalReceipts({
+      backend: withBookmarkReceipts({
         ...keepingBookmarks(isBookmarked ? [0] : []),
         bookmarkPages: (book, pages, isOn) => {
           expect(book).toBe(BOOK_ID);
@@ -215,7 +215,7 @@ test.describe("confirmation of a bookmark save", { tag: "@native" }, () => {
   let saved: PromiseWithResolvers<null>;
 
   test.use({
-    backend: withBookmarkRemovalReceipts({
+    backend: withBookmarkReceipts({
       ...keepingBookmarks([1]),
       bookmarkPages: (book, pages, isBookmarked) => {
         expect(book).toBe(BOOK_ID);
@@ -429,7 +429,7 @@ test.describe("recovering a failed bookmark write alongside Undo", () => {
   let secondWrite: PromiseWithResolvers<null>;
 
   test.use({
-    backend: withBookmarkRemovalReceipts({
+    backend: withBookmarkReceipts({
       ...keepingBookmarks([]),
       bookmarkPages: (book, pages, isBookmarked) => {
         expect(book).toBe(BOOK_ID);
@@ -492,10 +492,9 @@ test.describe("recovering a failed bookmark write alongside Undo", () => {
     await undo.click();
     await expect.poll(() => changes).toHaveLength(2);
     secondWrite.reject(failedBookmark());
-    const retry = toast(
-      page,
-      "Couldn’t change the bookmark on page 1",
-    ).getByRole("button", { name: "Try again" });
+    const retry = toast(page, "Couldn’t undo. Try again.").getByRole("button", {
+      name: "Undo",
+    });
     await retry.click();
 
     await expect
@@ -515,7 +514,7 @@ test.describe("bookmark recovery across book changes", () => {
   let delayWrite: number;
 
   test.use({
-    backend: withBookmarkRemovalReceipts({
+    backend: withBookmarkReceipts({
       ...readerBackend(DEFAULT_BACKEND),
       openBook: (id) => {
         const book = readerBook(NOT_STARTED);

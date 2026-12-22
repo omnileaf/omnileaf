@@ -86,6 +86,10 @@ test.use({
       }
       return null;
     },
+    addBookmarksUndoable: (added) => {
+      bookmarks = added.flatMap(({ pages }) => pages);
+      return { added, undo: 1 };
+    },
     bookmarkPages: (_id, pages) => {
       bookmarks = [...pages];
       return null;

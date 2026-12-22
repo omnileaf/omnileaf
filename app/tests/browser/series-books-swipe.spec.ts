@@ -64,6 +64,24 @@ test.use({
       }
       return shelf.backend().bookmarkPages(book, pages, isBookmarked);
     },
+    addBookmarksUndoable: (bookmarks) => {
+      if (failsBookmarks) {
+        throw new CommandFailure({
+          code: "bookmarksNotKept",
+          message: "the bookmark could not be kept",
+        });
+      }
+      return shelf.backend().addBookmarksUndoable(bookmarks);
+    },
+    undoBookmarkAddition: (id) => {
+      if (failsBookmarks) {
+        throw new CommandFailure({
+          code: "bookmarksNotKept",
+          message: "the bookmark could not be removed",
+        });
+      }
+      return shelf.backend().undoBookmarkAddition(id);
+    },
     clearBookmarksUndoable: (books) =>
       shelf.backend().clearBookmarksUndoable(books),
   },
@@ -304,6 +322,25 @@ test.describe(
       await expect(bookmarkedMark(page, PLAIN_BOOK)).toBeVisible();
     });
 
+    test("keeps an external note when undoing a swipe addition", async ({
+      page,
+    }) => {
+      await openSeries(page);
+      await swipeLeft(page, PLAIN_BOOK);
+      await expect(bookmarkedMark(page, PLAIN_BOOK)).toBeVisible();
+      shelf.noteOn(
+        shelf.idOf(PLAIN_BOOK),
+        0,
+        "Private note from another window",
+      );
+
+      await undo(page).click();
+      await expect(
+        notice(page, "This change can no longer be undone."),
+      ).toBeVisible();
+      expect(shelf.bookmarkedPagesOf(PLAIN_BOOK)).toEqual([0]);
+    });
+
     test("warns when undoing the first-page bookmark fails", async ({
       page,
     }) => {
@@ -314,7 +351,7 @@ test.describe(
 
       await undo(page).click();
 
-      await expect(notice(page, "Couldn’t keep the bookmark")).toBeVisible();
+      await expect(notice(page, "Couldn’t undo. Try again.")).toBeVisible();
       expect(shelf.bookmarkedPagesOf(PLAIN_BOOK)).toEqual([0]);
     });
 

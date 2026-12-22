@@ -90,7 +90,6 @@
     onMark,
     onMarkWithUndo,
     onBookmark,
-    onUndoBookmark,
     onRemoveBookmarks,
     onRemove,
     onShowInFolder,
@@ -115,7 +114,6 @@
     onMark: SeriesBookCommands["mark"];
     onMarkWithUndo: SeriesBookCommands["markWithUndo"];
     onBookmark: SeriesBookCommands["bookmark"];
-    onUndoBookmark: SeriesBookCommands["undoBookmark"];
     onRemoveBookmarks: SeriesBookCommands["removeBookmarks"];
     onRemove: SeriesBookCommands["remove"];
     onShowInFolder: SeriesBookCommands["showFile"];
@@ -336,16 +334,11 @@
       await picks.removeBookmarks([book]);
       return;
     }
-    const { newlyBookmarked } = await picks.bookmark([...toggle.books]);
-    if (newlyBookmarked.length === 0) {
-      return;
-    }
-    notices.offerUndo({
-      title: m.series_bookmarked_book({ title: book.title }),
-      undo: () => {
-        void onUndoBookmark(book.id);
-      },
-    });
+    await picks.bookmark([...toggle.books], () =>
+      m.series_bookmarked_book({
+        title: usesStandIns ? standInBook(book).title : book.title,
+      }),
+    );
   }
 
   async function mark(read: ReadMark): Promise<void> {

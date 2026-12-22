@@ -734,7 +734,6 @@
                     onMark={bookCommands.mark}
                     onMarkWithUndo={bookCommands.markWithUndo}
                     onBookmark={bookCommands.bookmark}
-                    onUndoBookmark={bookCommands.undoBookmark}
                     onRemoveBookmarks={bookCommands.removeBookmarks}
                     onRemove={bookCommands.remove}
                     onShowInFolder={bookCommands.showFile}

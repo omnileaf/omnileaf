@@ -35,8 +35,10 @@ export interface SeriesBookCommands {
     read: ReadMark,
     title?: () => string,
   ) => Promise<boolean>;
-  readonly bookmark: (picked: BookId[]) => Promise<BookmarkOutcome>;
-  readonly undoBookmark: (book: BookId) => Promise<void>;
+  readonly bookmark: (
+    picked: BookId[],
+    undoTitle?: () => string,
+  ) => Promise<BookmarkOutcome>;
   readonly removeBookmarks: (
     picked: BookId[],
     title: (count: number) => string,
@@ -58,7 +60,10 @@ export function seriesBookCommands({
 }: {
   bookmarks: Pick<
     ReaderBookmarks,
-    "bookmarkPages" | "clearBookmarksUndoable" | "offerBookmarkUndo"
+    | "bookmarkPages"
+    | "addBookmarksUndoable"
+    | "clearBookmarksUndoable"
+    | "offerBookmarkUndo"
   >;
   listName: () => string;
   listed: () => ListState<SeriesBook> | undefined;
@@ -124,7 +129,10 @@ export function seriesBookCommands({
     }
   }
 
-  async function bookmark(picked: BookId[]): Promise<BookmarkOutcome> {
+  async function bookmark(
+    picked: BookId[],
+    undoTitle?: () => string,
+  ): Promise<BookmarkOutcome> {
     const list = listed();
     if (list?.kind !== "loaded") {
       reportError(
@@ -137,6 +145,25 @@ export function seriesBookCommands({
       list.items.filter((book) => book.isBookmarked).map((book) => book.id),
     );
     const toBookmark = picked.filter((id) => !alreadyBookmarked.has(id));
+    if (undoTitle !== undefined && toBookmark.length > 0) {
+      const result = await bookmarks.addBookmarksUndoable(
+        toBookmark.map((book) => ({ book, pages: [FIRST_PAGE] })),
+      );
+      readAgain();
+      if (result.status === "error") {
+        sayBookmarkFailed();
+        return { newlyBookmarked: [], failed: true };
+      }
+      const { added, undo } = result.data;
+      if (undo !== null) {
+        bookmarks.offerBookmarkUndo(
+          undoTitle(),
+          { kind: "addition", changes: added, undo },
+          readAgain,
+        );
+      }
+      return { newlyBookmarked: added.map(({ book }) => book), failed: false };
+    }
     const results = await Promise.all(
       toBookmark.map(async (id) => {
         const result = await bookmarks.bookmarkPages(id, [FIRST_PAGE], true);
@@ -150,14 +177,6 @@ export function seriesBookCommands({
     }
     readAgain();
     return { newlyBookmarked, failed };
-  }
-
-  async function undoBookmark(book: BookId): Promise<void> {
-    const result = await bookmarks.bookmarkPages(book, [FIRST_PAGE], false);
-    readAgain();
-    if (result.status === "error") {
-      sayBookmarkFailed();
-    }
   }
 
   async function removeBookmarks(
@@ -174,7 +193,7 @@ export function seriesBookCommands({
     if (undo !== null) {
       bookmarks.offerBookmarkUndo(
         title(cleared.length),
-        { cleared, undo },
+        { kind: "removal", changes: cleared, undo },
         readAgain,
       );
     }
@@ -203,7 +222,6 @@ export function seriesBookCommands({
     mark,
     markWithUndo,
     bookmark,
-    undoBookmark,
     removeBookmarks,
     remove,
     showFile: (book) => {
