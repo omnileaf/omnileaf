@@ -168,7 +168,6 @@ test("keeps the other platforms' switch rows in the small type", async () => {
 const HELPER_TYPE = ["14px", "20px", "0.25px"];
 const FOOTNOTE_TYPE = ["12px", "16px", "0.4px"];
 const LABEL_TRACKING = "0.1px";
-const TITLE_TO_FIRST_LABEL = 8;
 const PAGE_TURN_HELP =
   "Animated turns follow your finger. With reduced motion a drag still follows it, then settles at once.";
 
@@ -190,16 +189,17 @@ test("sets a paged book's Apply to note and zoom hint at 12px on a 16px line, an
   expect(helperType(PAGE_TURN_HELP)).toEqual(HELPER_TYPE);
 });
 
-test("starts Apply to 8px below the sheet's title", async () => {
+test("starts Apply to immediately below the sheet's draggable header", async () => {
   await openSheet();
   const title = asElement(
     page.getByRole("heading", { name: "Reading settings" }).element(),
-  ).getBoundingClientRect();
+  );
+  const header = asElement(title.closest("[data-sheet-drag]"));
   const applyTo = asElement(
     page.getByText("Apply to", { exact: true }).element(),
   ).getBoundingClientRect();
 
-  expect(applyTo.top - title.bottom).toBe(TITLE_TO_FIRST_LABEL);
+  expect(applyTo.top).toBe(header.getBoundingClientRect().bottom);
 });
 
 test("tracks the sheet's setting labels 0.1px, as a headline", async () => {

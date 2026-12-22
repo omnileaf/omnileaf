@@ -5,6 +5,7 @@ import {
   DEFAULT_BACKEND,
   expect,
   openFakeApp,
+  settle,
   test,
 } from "./fixtures.ts";
 import { OPEN_MENU } from "./open-menu.ts";
@@ -269,6 +270,8 @@ const KINDS: readonly MenuKind[] = [
         .getByRole("button", { name: "Reading settings", exact: true })
         .click();
       const sheet = page.getByRole("dialog", { name: "Reading settings" });
+      await sheet.getByRole("button", { name: "Expand", exact: true }).tap();
+      await settle(sheet);
       await sheet.getByRole("combobox", { name: "Reading mode" }).click();
       const menu = page.getByRole("listbox", { name: "Reading mode" });
       return {

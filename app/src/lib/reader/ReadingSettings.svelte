@@ -32,6 +32,8 @@
     seriesTitle,
     canUseMyPace,
     onClose,
+    onReaderHeight,
+    onReturnToPage,
   }: {
     isOpen: boolean;
     settings: ReaderSettings;
@@ -39,6 +41,8 @@
     seriesTitle: string;
     canUseMyPace: boolean;
     onClose: () => void;
+    onReaderHeight?: ((height: number) => void) | undefined;
+    onReturnToPage?: (() => void) | undefined;
   } = $props();
 
   const isWide = new MediaQuery(EXPANDED_QUERY);
@@ -47,6 +51,13 @@
   const sheet = $derived(
     readingSettingsSheetLook(chrome.platform, chrome.width),
   );
+
+  function returnFocus(event: Event): void {
+    if (sheet.phone !== undefined && onReturnToPage !== undefined) {
+      event.preventDefault();
+      onReturnToPage();
+    }
+  }
 </script>
 
 {#if isWide.current || chrome.isCommandBar}
@@ -104,13 +115,13 @@
       movesWith="reader"
       backdrop={sheet.backdrop}
       onDismiss={onClose}
-      stops={sheet.stops?.[
-        reading.mode === "longStrip" ? "longStrip" : "paged"
-      ]}
+      readerStops={sheet.phone === undefined ? undefined : true}
+      {onReaderHeight}
+      onCloseAutoFocus={returnFocus}
       class={[sheet.height, sheet.surface]}
     >
       <div {...sheetDragZone} class={sheet.header}>
-        {#if sheet.hasBadge}
+        {#if sheet.phone === undefined}
           <span
             class="flex items-center justify-center rounded-shadcn-control bg-chip block-reader-dense inline-reader-dense"
           >
@@ -120,11 +131,24 @@
         <DialogTitle class={sheet.title}>
           {m.reader_settings()}
         </DialogTitle>
-        {#if sheet.hasDone}
+        {#if sheet.phone === "android"}
           <Button
             type="button"
-            look="bar-icon"
-            class="px-md font-medium min-block-touch-target"
+            look="icon"
+            iconOnly
+            label={m.reader_settings_close()}
+            class="shrink-0 touch-auto min-block-native-target min-inline-native-target"
+            onclick={onClose}
+          >
+            <X size={20} aria-hidden="true" />
+          </Button>
+        {:else}
+          <Button
+            type="button"
+            look={sheet.phone === "ios" ? "quiet" : "bar-icon"}
+            class={sheet.phone === "ios"
+              ? "touch-auto justify-self-end rounded-full px-sm text-body min-block-native-target min-inline-native-target"
+              : "px-md font-medium min-block-touch-target"}
             onclick={onClose}
           >
             {m.reader_settings_done()}

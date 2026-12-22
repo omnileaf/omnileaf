@@ -1,0 +1,226 @@
+import { dragStartFrom } from "./drag.ts";
+
+const STOP_SHARES = [0.3, 0.54, 0.74] as const;
+const MEDIUM_STOP = 1;
+const DISMISS_BELOW_LOW_SHARE = 0.08;
+
+export interface ReaderSheetSizes {
+  readonly stops: readonly number[];
+  readonly floor: number;
+  readonly dismissBelow: number;
+}
+
+export function readerSheetSizes(
+  viewport: number,
+  header: number,
+  minimumBody: number,
+): ReaderSheetSizes {
+  const floor = Math.min(viewport, header + minimumBody);
+  const stops = STOP_SHARES.map((share) => Math.max(floor, viewport * share));
+  return {
+    stops,
+    floor,
+    dismissBelow:
+      Math.max(floor, viewport * STOP_SHARES[0]) -
+      viewport * DISMISS_BELOW_LOW_SHARE,
+  };
+}
+
+interface Press {
+  readonly id: number;
+  readonly x: number;
+  readonly y: number;
+  readonly origin: number;
+}
+
+export class ReaderSheetDrag {
+  stop = $state(MEDIUM_STOP);
+  height = $state<number>();
+  closingHeight = $state<number>();
+  #press: Press | undefined;
+  #swallowClick = false;
+
+  get isDragging(): boolean {
+    return this.height !== undefined;
+  }
+
+  isAtTop(sizes: ReaderSheetSizes): boolean {
+    return this.heightAtStop(sizes) === sizes.stops.at(-1);
+  }
+
+  heightAtStop(sizes: ReaderSheetSizes): number {
+    return sizes.stops[this.stop] ?? sizes.floor;
+  }
+
+  cycle(sizes: ReaderSheetSizes): void {
+    this.stop = this.#nextHigher(sizes) ?? 0;
+  }
+
+  keyPressed(event: KeyboardEvent, sizes: ReaderSheetSizes): void {
+    if (event.key === "ArrowUp" || event.key === "ArrowDown") {
+      event.preventDefault();
+      const next =
+        event.key === "ArrowUp"
+          ? this.#nextHigher(sizes)
+          : sizes.stops.findLastIndex(
+              (height) => height < this.heightAtStop(sizes),
+            );
+      if (next !== undefined && next >= 0) {
+        this.stop = next;
+      }
+    }
+  }
+
+  #nextHigher(sizes: ReaderSheetSizes): number | undefined {
+    const next = sizes.stops.findIndex(
+      (height) => height > this.heightAtStop(sizes),
+    );
+    return next >= 0 ? next : undefined;
+  }
+
+  pressed(event: PointerEvent, sheet: HTMLElement, zones: string): void {
+    if (
+      !event.isPrimary ||
+      event.button !== 0 ||
+      this.#press !== undefined ||
+      this.closingHeight !== undefined
+    ) {
+      return;
+    }
+    this.#swallowClick = false;
+    const target = event.target;
+    if (!(target instanceof Element) || target.closest(zones) === null) {
+      return;
+    }
+    this.#press = {
+      id: event.pointerId,
+      x: event.clientX,
+      y: event.clientY,
+      origin: visibleReaderHeight(sheet),
+    };
+    target.setPointerCapture(event.pointerId);
+  }
+
+  moved(event: PointerEvent, sizes: ReaderSheetSizes): void {
+    const press = this.#press;
+    if (press?.id !== event.pointerId) {
+      return;
+    }
+    const travel = { x: event.clientX - press.x, y: event.clientY - press.y };
+    if (!this.isDragging) {
+      switch (dragStartFrom(travel, event.pointerType)) {
+        case "abandoned":
+          this.#press = undefined;
+          return;
+        case "undecided":
+          return;
+        case "dragging":
+          this.#swallowClick = true;
+          break;
+      }
+    }
+    this.height = Math.max(
+      0,
+      Math.min(sizes.stops.at(-1) ?? sizes.floor, press.origin - travel.y),
+    );
+  }
+
+  released(event: PointerEvent, sizes: ReaderSheetSizes): boolean {
+    if (this.#press?.id !== event.pointerId) {
+      return false;
+    }
+    this.moved(event, sizes);
+    const height = this.height;
+    this.cancelled();
+    if (height === undefined) {
+      return false;
+    }
+    if (height < sizes.dismissBelow) {
+      this.closingHeight = Math.max(sizes.floor, height);
+      return true;
+    }
+    this.stop = sizes.stops.reduce(
+      (best, stop, index) =>
+        Math.abs(stop - height) < Math.abs((sizes.stops[best] ?? stop) - height)
+          ? index
+          : best,
+      0,
+    );
+    return false;
+  }
+
+  cancelled(event?: PointerEvent): void {
+    if (event === undefined || this.#press?.id === event.pointerId) {
+      this.#press = undefined;
+      this.height = undefined;
+    }
+  }
+
+  reset(): void {
+    this.cancelled();
+    this.#swallowClick = false;
+    this.stop = MEDIUM_STOP;
+    this.closingHeight = undefined;
+  }
+
+  clicked(event: MouseEvent): void {
+    if (event.detail !== 0 && this.#swallowClick) {
+      this.#swallowClick = false;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+    }
+  }
+}
+
+function visibleReaderHeight(sheet: HTMLElement): number {
+  const bounds = sheet.getBoundingClientRect();
+  return Math.max(
+    0,
+    Math.min(window.innerHeight, bounds.bottom) - Math.max(0, bounds.top),
+  );
+}
+
+export function reportsReaderHeight(
+  sheet: HTMLElement,
+  report: (height: number) => void,
+): () => void {
+  let frame: number | undefined;
+  let previous: number | undefined;
+  const sample = () => {
+    frame = undefined;
+    const height = visibleReaderHeight(sheet);
+    if (height !== previous) {
+      previous = height;
+      report(height);
+    }
+    if (
+      sheet
+        .getAnimations()
+        .some((animation) => animation.playState === "running")
+    ) {
+      schedule();
+    }
+  };
+  const schedule = () => {
+    frame ??= requestAnimationFrame(sample);
+  };
+
+  const resizes = new ResizeObserver(schedule);
+  const changes = new MutationObserver(schedule);
+  resizes.observe(sheet);
+  changes.observe(sheet, {
+    attributes: true,
+    attributeFilter: ["class", "style", "data-state", "data-starting-style"],
+  });
+  schedule();
+  return () => {
+    resizes.disconnect();
+    changes.disconnect();
+    if (frame !== undefined) {
+      cancelAnimationFrame(frame);
+    }
+    if (previous !== 0) {
+      report(0);
+    }
+  };
+}

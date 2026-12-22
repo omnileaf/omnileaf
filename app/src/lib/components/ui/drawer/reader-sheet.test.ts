@@ -1,0 +1,191 @@
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { page, userEvent } from "vitest/browser";
+import { render } from "vitest-browser-svelte";
+
+import "../../../../app.css";
+
+import { followCorePlatform } from "#lib/page/platform.ts";
+
+import DrawerHarness from "./DrawerHarness.svelte";
+
+const PHONE_HEIGHT = 844;
+const medium = PHONE_HEIGHT * 0.54;
+const high = PHONE_HEIGHT * 0.74;
+const low = PHONE_HEIGHT * 0.3;
+
+beforeEach(async () => {
+  await page.viewport(390, PHONE_HEIGHT);
+  followCorePlatform("android");
+});
+
+afterEach(() => {
+  delete document.documentElement.dataset.platform;
+  document.body.replaceChildren();
+});
+
+function pointer(target: Element, type: string, y: number): void {
+  target.dispatchEvent(
+    new PointerEvent(type, {
+      bubbles: true,
+      cancelable: true,
+      button: 0,
+      isPrimary: true,
+      pointerId: 1,
+      pointerType: "touch",
+      clientY: y,
+    }),
+  );
+}
+
+test.each(["android", "ios"] as const)(
+  "%s phone grip cycles from medium, with keyboard steps between stops",
+  async (platform) => {
+    followCorePlatform(platform);
+    const onReaderHeight = vi.fn<(height: number) => void>();
+    await render(DrawerHarness, { readerStops: true, onReaderHeight });
+    const height = () => onReaderHeight.mock.lastCall?.[0];
+
+    await expect.poll(height).toBeCloseTo(medium, 0);
+    await page.getByRole("button", { name: "Expand", exact: true }).click();
+    await expect.poll(height).toBeCloseTo(high, 0);
+    await page.getByRole("button", { name: "Collapse", exact: true }).click();
+    await expect.poll(height).toBeCloseTo(low, 0);
+    await userEvent.keyboard("{ArrowUp}");
+    await expect.poll(height).toBeCloseTo(medium, 0);
+    await userEvent.keyboard("{ArrowDown}");
+    await expect.poll(height).toBeCloseTo(low, 0);
+    await userEvent.keyboard("{Enter}");
+    await expect.poll(height).toBeCloseTo(medium, 0);
+    await userEvent.keyboard(" ");
+    await expect.poll(height).toBeCloseTo(high, 0);
+  },
+);
+
+test("header drag follows reversals, restores on cancel and settles or dismisses on release", async () => {
+  const onReaderHeight = vi.fn<(height: number) => void>();
+  const onDismiss = vi.fn();
+  const { rerender } = await render(DrawerHarness, {
+    readerStops: true,
+    onReaderHeight,
+    onDismiss,
+  });
+  const height = () => onReaderHeight.mock.lastCall?.[0];
+  const header = page.getByText("Mark read").element();
+  vi.spyOn(header, "setPointerCapture").mockImplementation(() => undefined);
+  await expect.poll(height).toBeCloseTo(medium, 0);
+
+  pointer(header, "pointerdown", 500);
+  pointer(header, "pointermove", 410);
+  await expect.poll(height).toBeCloseTo(medium + 90, 0);
+  pointer(header, "pointermove", 600);
+  await expect.poll(height).toBeCloseTo(medium - 100, 0);
+  pointer(header, "pointercancel", 600);
+  await expect.poll(height).toBeCloseTo(medium, 0);
+  expect(onDismiss).not.toHaveBeenCalled();
+
+  pointer(header, "pointerdown", 500);
+  pointer(header, "pointermove", 670);
+  pointer(header, "pointerup", 670);
+  await expect.poll(height).toBeCloseTo(low, 0);
+
+  pointer(header, "pointerdown", 600);
+  pointer(header, "pointermove", 700);
+  pointer(header, "pointerup", 700);
+  expect(onDismiss).toHaveBeenCalledOnce();
+  await rerender({ open: false });
+  await expect.poll(height).toBe(0);
+});
+
+test("dragging the grip consumes the generated click and keeps the next tap", async () => {
+  const onReaderHeight = vi.fn<(height: number) => void>();
+  await render(DrawerHarness, { readerStops: true, onReaderHeight });
+  await expect
+    .poll(() => onReaderHeight.mock.lastCall?.[0])
+    .toBeCloseTo(medium, 0);
+  const grip = page
+    .getByRole("button", { name: "Expand", exact: true })
+    .element();
+  vi.spyOn(grip, "setPointerCapture").mockImplementation(() => undefined);
+  pointer(grip, "pointerdown", 500);
+  pointer(grip, "pointermove", 390);
+  pointer(grip, "pointerup", 390);
+  grip.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
+  await expect
+    .element(page.getByRole("button", { name: "Collapse", exact: true }))
+    .toBeVisible();
+  await page.getByRole("button", { name: "Collapse", exact: true }).click();
+  await expect
+    .element(page.getByRole("button", { name: "Expand", exact: true }))
+    .toBeVisible();
+});
+
+test("pointer gestures in the content keep the stop and a wide window resets the reported height", async () => {
+  const onReaderHeight = vi.fn<(height: number) => void>();
+  const onDismiss = vi.fn();
+  await render(DrawerHarness, {
+    readerStops: true,
+    onReaderHeight,
+    onDismiss,
+    action: "Select",
+  });
+  const height = () => onReaderHeight.mock.lastCall?.[0];
+  await expect.poll(height).toBeCloseTo(medium, 0);
+  const content = page.getByRole("button", { name: "Select" }).element();
+  const capture = vi.spyOn(content, "setPointerCapture");
+  pointer(content, "pointerdown", 480);
+  pointer(content, "pointermove", 720);
+  pointer(content, "pointerup", 720);
+  expect(capture).not.toHaveBeenCalled();
+  expect(onDismiss).not.toHaveBeenCalled();
+  expect(height()).toBeCloseTo(medium, 0);
+
+  await page.viewport(1024, PHONE_HEIGHT);
+  await expect.poll(height).toBe(0);
+});
+
+test("leaves the grip ready for a new drag after resizing out of phone mode mid-drag", async () => {
+  const onReaderHeight = vi.fn<(height: number) => void>();
+  await render(DrawerHarness, { readerStops: true, onReaderHeight });
+  const height = () => onReaderHeight.mock.lastCall?.[0];
+  const grip = () =>
+    page.getByRole("button", { name: "Expand", exact: true }).element();
+  await expect.poll(height).toBeCloseTo(medium, 0);
+  vi.spyOn(grip(), "setPointerCapture").mockImplementation(() => undefined);
+  pointer(grip(), "pointerdown", 500);
+  pointer(grip(), "pointermove", 440);
+  await expect.poll(height).toBeCloseTo(medium + 60, 0);
+
+  await page.viewport(700, 390);
+  await expect.poll(height).toBe(0);
+  pointer(page.getByText("Mark read").element(), "pointerup", 440);
+  await page.viewport(390, PHONE_HEIGHT);
+
+  await expect.poll(height).toBeCloseTo(medium, 0);
+  vi.spyOn(grip(), "setPointerCapture").mockImplementation(() => undefined);
+  pointer(grip(), "pointerdown", 500);
+  pointer(grip(), "pointermove", 390);
+  pointer(grip(), "pointerup", 390);
+  await expect.poll(height).toBeCloseTo(high, 0);
+});
+
+test("the low stop leaves room for the header and content in a short window", async () => {
+  const viewport = 220;
+  await page.viewport(390, viewport);
+  const onReaderHeight = vi.fn<(height: number) => void>();
+  await render(DrawerHarness, { readerStops: true, onReaderHeight });
+  const height = () => onReaderHeight.mock.lastCall?.[0] ?? 0;
+  await expect.poll(height).toBeCloseTo(viewport * 0.54, 0);
+  await page.getByRole("button", { name: "Expand", exact: true }).click();
+  await expect.poll(height).toBeCloseTo(viewport * 0.74, 0);
+  await page.getByRole("button", { name: "Collapse", exact: true }).click();
+  const header = page.getByText("Mark read").element();
+  const sheet = page.getByRole("dialog").element();
+  await expect
+    .poll(
+      () =>
+        sheet.getBoundingClientRect().bottom -
+        header.getBoundingClientRect().bottom,
+    )
+    .toBeCloseTo(48, 0);
+  expect(height()).toBeGreaterThan(viewport * 0.3);
+});

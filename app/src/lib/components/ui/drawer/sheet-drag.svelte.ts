@@ -5,18 +5,14 @@ import {
   sheetOffset,
 } from "./drag";
 
-type SheetGesture = "dismiss" | "captured-dismiss" | "captured-expand";
-
 interface Press {
   readonly pointerId: number;
-  readonly gesture: SheetGesture;
   readonly x: number;
   readonly y: number;
   readonly atMs: number;
 }
 
 const PRIMARY_BUTTON = 0;
-const EXPAND_TRAVEL_PX = 32;
 
 export type DragEnd = "returning" | "closing";
 
@@ -29,7 +25,6 @@ export class SheetDrag {
 
   constructor(
     private readonly onDismiss: () => void,
-    private readonly onExpand: () => void,
     private readonly closingShare: () => number | undefined = () => undefined,
   ) {}
 
@@ -37,25 +32,17 @@ export class SheetDrag {
     return backdropOpacity(this.offset, this.#sheetHeight);
   }
 
-  pressed(
-    event: PointerEvent,
-    sheet: HTMLElement,
-    gesture: SheetGesture,
-  ): void {
+  pressed(event: PointerEvent, sheet: HTMLElement): void {
     if (!event.isPrimary || event.button !== PRIMARY_BUTTON) {
       return;
     }
     this.#press = {
       pointerId: event.pointerId,
-      gesture,
       x: event.clientX,
       y: event.clientY,
       atMs: performance.now(),
     };
     this.#sheetHeight = sheet.getBoundingClientRect().height;
-    if (gesture !== "dismiss" && event.target instanceof Element) {
-      event.target.setPointerCapture(event.pointerId);
-    }
   }
 
   moved(event: PointerEvent, sheet: HTMLElement): void {
@@ -68,9 +55,6 @@ export class SheetDrag {
       const start = dragStartFrom(travel, event.pointerType);
       if (start === "abandoned") {
         this.#press = undefined;
-        if (press.gesture !== "dismiss" && event.target instanceof Element) {
-          event.target.releasePointerCapture(event.pointerId);
-        }
       }
       if (start !== "dragging") {
         return;
@@ -78,8 +62,7 @@ export class SheetDrag {
       this.isDragging = true;
       sheet.setPointerCapture(event.pointerId);
     }
-    this.offset =
-      press.gesture === "captured-expand" ? travel.y : sheetOffset(travel.y);
+    this.offset = sheetOffset(travel.y);
   }
 
   released(event: PointerEvent): void {
@@ -87,8 +70,6 @@ export class SheetDrag {
     if (press?.pointerId !== event.pointerId) {
       return;
     }
-    const isExpanding =
-      press.gesture === "captured-expand" && this.offset <= -EXPAND_TRAVEL_PX;
     const isClosing = isDismissed(
       {
         offset: this.offset,
@@ -102,8 +83,6 @@ export class SheetDrag {
     if (isClosing) {
       this.ended = "closing";
       this.onDismiss();
-    } else if (isExpanding) {
-      this.onExpand();
     } else if (wasMoved) {
       this.ended = "returning";
     }

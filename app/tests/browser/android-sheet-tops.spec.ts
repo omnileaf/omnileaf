@@ -19,10 +19,8 @@ import {
   BOOK_ID,
   BOOK_SERIES_TITLE,
   BOOK_TITLE,
-  openLongStrip,
   readerBackend,
   servePages,
-  tallStripBackend,
 } from "./reader-book.ts";
 import { sampleSeries } from "./series-catalog.ts";
 import {
@@ -183,33 +181,6 @@ test.describe(
 
       await expect(page.getByRole("dialog")).toHaveCount(0);
       expect((await boxOf(title)).y).toBeLessThan(SHARED_TOP);
-    });
-  },
-);
-
-test.describe(
-  "the reader's Reading settings sheet on an Android phone",
-  { tag: "@native" },
-  () => {
-    test.use({ backend: tallStripBackend(DEFAULT_BACKEND) });
-
-    test.beforeEach(({ platform }) => {
-      test.skip(platform !== "android", "Android's large sheets");
-    });
-
-    test("leaves Reading settings fitted to its rows from the bottom, below the large sheets' top", async ({
-      page,
-    }) => {
-      await openLongStrip(page);
-      await page
-        .getByRole("button", { name: "Reading settings", exact: true })
-        .click();
-
-      const sheet = await shown(page, "Reading settings");
-
-      const box = await boxOf(sheet);
-      expect(box.y).toBeGreaterThan(DRAWN_TOP);
-      expect(box.y + box.height).toBeCloseTo(viewportOf(page).height, 0);
     });
   },
 );

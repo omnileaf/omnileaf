@@ -48,26 +48,56 @@ function scrim(): HTMLElement {
 
 afterEach(() => {
   delete document.documentElement.dataset.platform;
+  delete document.documentElement.dataset.tapTargets;
   delete document.documentElement.dataset.theme;
+  document.documentElement.style.removeProperty("--system-inset-bottom");
   document.body.replaceChildren();
 });
 
-test("heads Android's Reading settings sheet with a 22 title alone and no scrim", async () => {
-  await openSheet("android");
-  const style = getComputedStyle(title());
+test.each([
+  ["android", "Close reading settings", "20px", "start"],
+  ["ios", "Done", "17px", "center"],
+] as const)(
+  "heads %s's phone sheet with a draggable title, a dismiss button and a clear backdrop",
+  async (platform, dismiss, fontSize, alignment) => {
+    await openSheet(platform);
+    const button = page.getByRole("button", { name: dismiss, exact: true });
+    const header = title().parentElement;
 
-  expect(style.fontSize).toBe("22px");
-  expect(style.lineHeight).toBe("28px");
-  expect(style.fontWeight).toBe("400");
-  expect(
-    page.getByRole("button", { name: "Done", exact: true }).elements(),
-  ).toHaveLength(0);
-  expect(title().parentElement?.querySelector("svg, [data-icon]")).toBeNull();
-  expect(getComputedStyle(scrim()).backgroundColor).toBe("rgba(0, 0, 0, 0)");
-  expect(getComputedStyle(title().parentElement as Element).paddingLeft).toBe(
-    SIDE_PADDING,
-  );
-});
+    await expect.element(button).toBeVisible();
+    expect(getComputedStyle(title()).fontSize).toBe(fontSize);
+    expect(getComputedStyle(title()).fontWeight).toBe("600");
+    expect(getComputedStyle(title()).textAlign).toBe(alignment);
+    expect(header?.hasAttribute("data-sheet-drag")).toBe(true);
+    expect(header && getComputedStyle(header).touchAction).toBe("none");
+    expect(header && getComputedStyle(header).paddingInlineStart).toBe(
+      SIDE_PADDING,
+    );
+    expect(header?.querySelectorAll("svg, [data-icon]")).toHaveLength(
+      platform === "android" ? 1 : 0,
+    );
+    expect(getComputedStyle(scrim()).backgroundColor).toBe("rgba(0, 0, 0, 0)");
+  },
+);
+
+test.each([
+  ["android", "Close reading settings"],
+  ["ios", "Done"],
+] as const)(
+  "returns focus to the page when dismissing %s's phone sheet",
+  async (platform, dismiss) => {
+    await openSheet(platform);
+
+    await page.getByRole("button", { name: dismiss, exact: true }).click();
+
+    await expect
+      .element(page.getByRole("dialog", { name: "Reading settings" }))
+      .not.toBeInTheDocument();
+    await expect
+      .element(page.getByRole("button", { name: "Page 1", exact: true }))
+      .toHaveFocus();
+  },
+);
 
 test("keeps the badge, the Done button and the scrim on the other platforms", async () => {
   await openSheet("linux");
@@ -81,11 +111,12 @@ test("keeps the badge, the Done button and the scrim on the other platforms", as
   );
 });
 
-const TITLE_BELOW_SHEET_TOP = 48;
-const LIST_BELOW_TITLE = 8;
-const PREVIEW_HEIGHT_SHARE = 628 / 844;
-const FULLY_OPEN_TOP = 88;
+const MIDDLE_HEIGHT_SHARE = 0.54;
+const EXPANDED_HEIGHT_SHARE = 0.74;
+const LOW_HEIGHT_SHARE = 0.3;
 const SHORT_WINDOW = 200;
+const WITH_SYSTEM_BAR = { width: 390, height: 320, inset: 48 };
+const MINIMUM_BODY = 48;
 
 function dialog(): HTMLElement {
   const element = page
@@ -105,30 +136,124 @@ function list(): HTMLElement {
   return element;
 }
 
-test("heads Android's sheet 48px below its top and starts the list 8px under the title", async () => {
-  await openSheet("android");
-
-  const sheetTop = dialog().getBoundingClientRect().top;
-  const heading = title().getBoundingClientRect();
-
-  expect(heading.top - sheetTop).toBeCloseTo(TITLE_BELOW_SHEET_TOP, 0);
-  expect(list().getBoundingClientRect().top - heading.bottom).toBeCloseTo(
-    LIST_BELOW_TITLE,
-    0,
+function hitsRectangle(element: Element, area: DOMRect): boolean {
+  return [area.left + 1, area.right - 1].every((x) =>
+    [area.top + 1, area.bottom - 1].every((y) =>
+      element.contains(document.elementFromPoint(x, y)),
+    ),
   );
-});
+}
 
-test("opens Android's sheet partly over the page and expands to 24px below the reader's top bar", async () => {
-  await openSheet("android");
+test.each([
+  ["android", "Close reading settings", 48, false],
+  ["ios", "Done", 44, false],
+  ["android", "Close reading settings", 56, true],
+] as const)(
+  "leaves %s's %s control and %ipx grip fully tappable",
+  async (platform, dismiss, target, larger) => {
+    if (larger) {
+      document.documentElement.dataset.tapTargets = "larger";
+    }
+    await openSheet(platform);
+    const grip = page.getByRole("button", { name: "Expand", exact: true });
+    const close = page.getByRole("button", { name: dismiss, exact: true });
 
-  await expect
-    .poll(() => dialog().getBoundingClientRect().height)
-    .toBeCloseTo(PHONE.height * PREVIEW_HEIGHT_SHARE, 0);
-  await page.getByRole("button", { name: "Expand", exact: true }).click();
-  await expect
-    .poll(() => dialog().getBoundingClientRect().top)
-    .toBeCloseTo(FULLY_OPEN_TOP, 0);
-});
+    await expect
+      .poll(() => dialog().getBoundingClientRect().height)
+      .toBeCloseTo(PHONE.height * MIDDLE_HEIGHT_SHARE, 0);
+    await expect
+      .poll(() => dialog().getBoundingClientRect().bottom)
+      .toBeCloseTo(PHONE.height, 0);
+    await expect
+      .poll(() => {
+        const { left, width, top } = dialog().getBoundingClientRect();
+        const area = new DOMRect(
+          left + (width - target) / 2,
+          top,
+          target,
+          target,
+        );
+        return hitsRectangle(grip.element(), area);
+      })
+      .toBe(true);
+    const dismissButton = close.element();
+    const { left, right, top, bottom, width, height } =
+      dismissButton.getBoundingClientRect();
+    expect(width).toBeGreaterThanOrEqual(target);
+    expect(height).toBeGreaterThanOrEqual(target);
+    const centerX = left + width / 2;
+    const centerY = top + height / 2;
+    for (const [x, y] of [
+      [centerX, top + 1],
+      [centerX, bottom - 1],
+      [left + 1, centerY],
+      [right - 1, centerY],
+    ] as const) {
+      expect(dismissButton.contains(document.elementFromPoint(x, y))).toBe(
+        true,
+      );
+    }
+  },
+);
+
+test.each(["android", "ios"] as const)(
+  "leaves a touch target of scrollable content above %s's system bar at the low stop",
+  async (platform) => {
+    const { width, height, inset } = WITH_SYSTEM_BAR;
+    document.documentElement.style.setProperty(
+      "--system-inset-bottom",
+      `${String(inset)}px`,
+    );
+    await openSheet(platform);
+    await page.viewport(width, height);
+
+    await page.getByRole("button", { name: "Expand", exact: true }).click();
+    await expect
+      .poll(() => dialog().getBoundingClientRect().height)
+      .toBeCloseTo(height * EXPANDED_HEIGHT_SHARE, 0);
+    const headerHeight =
+      list().getBoundingClientRect().top - dialog().getBoundingClientRect().top;
+    await page.getByRole("button", { name: "Collapse", exact: true }).click();
+
+    await expect
+      .poll(() => dialog().getBoundingClientRect().height)
+      .toBeCloseTo(headerHeight + MINIMUM_BODY + inset, 0);
+    expect(height - inset - list().getBoundingClientRect().top).toBeCloseTo(
+      MINIMUM_BODY,
+      0,
+    );
+    expect(list().scrollHeight).toBeGreaterThan(list().clientHeight);
+  },
+);
+
+test.each(["android", "ios"] as const)(
+  "opens %s's phone sheet at the middle stop and cycles through the other stops",
+  async (platform) => {
+    await openSheet(platform);
+    const expand = page.getByRole("button", { name: "Expand", exact: true });
+    const collapse = page.getByRole("button", {
+      name: "Collapse",
+      exact: true,
+    });
+    const height = () => dialog().getBoundingClientRect().height;
+
+    await expect
+      .poll(height)
+      .toBeCloseTo(PHONE.height * MIDDLE_HEIGHT_SHARE, 0);
+    await expand.click();
+    await expect
+      .poll(height)
+      .toBeCloseTo(PHONE.height * EXPANDED_HEIGHT_SHARE, 0);
+    await collapse.click();
+    await expect.poll(height).toBeCloseTo(PHONE.height * LOW_HEIGHT_SHARE, 0);
+    expect(getComputedStyle(list()).overflowY).toBe("auto");
+    expect(list().scrollHeight).toBeGreaterThan(list().clientHeight);
+    await expand.click();
+    await expect
+      .poll(height)
+      .toBeCloseTo(PHONE.height * MIDDLE_HEIGHT_SHARE, 0);
+  },
+);
 
 test("keeps the other platforms' sheet at 85% of the screen", async () => {
   await openSheet("linux");
@@ -139,15 +264,18 @@ test("keeps the other platforms' sheet at 85% of the screen", async () => {
   );
 });
 
-test("offers Close when Android's sheet already fills 85% of a short window", async () => {
+test("keeps the header and a scrollable list visible at the low stop in a short window", async () => {
   await openSheet("android");
   await page.viewport(PHONE.width, SHORT_WINDOW);
+  await page.getByRole("button", { name: "Expand", exact: true }).click();
+  await page.getByRole("button", { name: "Collapse", exact: true }).click();
 
+  const height = () => dialog().getBoundingClientRect().height;
+  await expect.poll(height).toBeLessThan(SHORT_WINDOW * EXPANDED_HEIGHT_SHARE);
+  expect(height()).toBeGreaterThan(SHORT_WINDOW * LOW_HEIGHT_SHARE);
+  expect(list().clientHeight).toBeGreaterThan(0);
   await expect
-    .poll(() => dialog().getBoundingClientRect().height)
-    .toBeCloseTo(SHORT_WINDOW * 0.85, 0);
-  await expect
-    .element(page.getByRole("button", { name: "Close", exact: true }))
+    .element(page.getByRole("button", { name: "Close reading settings" }))
     .toBeVisible();
 });
 
