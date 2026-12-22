@@ -42,6 +42,7 @@
   import { folderTitle, type ShownFolder } from "./folder-title";
   import FolderNotice from "./FolderNotice.svelte";
   import { folderRemovals } from "./folder-removals.ts";
+  import FolderReadingOrderOffers from "./FolderReadingOrderOffers.svelte";
   import FolderRow from "./FolderRow.svelte";
   import { ACTION_ICON_SIZE } from "./icon-size";
   import type { LibraryFolders } from "./library-folders.svelte";
@@ -81,7 +82,7 @@
     status?: Snippet;
     usesStandIns: boolean;
     hint?: Snippet | undefined;
-    addArea?: Snippet | undefined;
+    addArea?: Snippet<[(element: HTMLElement | null) => void]> | undefined;
     addPlacement?: "card" | "below-list" | "none";
     countingLook?: CountingLook;
   } = $props();
@@ -293,6 +294,7 @@
     }
     const outcome = await folders.remove(folder);
     if (outcome === "removed") {
+      adding.dismissOrderOffer(folder.id);
       await removals.removed(folder.id);
     } else {
       endRemoval(folder);
@@ -537,7 +539,9 @@
     </p>
   {/if}
   {#if addArea !== undefined}
-    {@render addArea()}
+    {@render addArea((element) => {
+      addButton = element;
+    })}
   {:else if addPlacement === "below-list"}
     <AddFolderButton bind:element={addButton} {adding} placement="below-list" />
     {#if hint !== undefined}
@@ -548,6 +552,11 @@
       </p>
     {/if}
   {/if}
+  <FolderReadingOrderOffers
+    {adding}
+    {usesStandIns}
+    focusAfter={() => (addButton ?? foldersHeading)?.focus()}
+  />
   <div
     class={isInCard
       ? "mbs-sm android:max-medium:status-empty:mbs-none"

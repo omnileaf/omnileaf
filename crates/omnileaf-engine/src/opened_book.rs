@@ -7,8 +7,8 @@ use serde::{Deserialize, Serialize};
 use specta::Type;
 
 use crate::{
-    BookId, BookKind, BookReading, CoverPath, FileType, NumberRange, PagePath, PageThumbnailPath,
-    SeriesId, library_book::kind_and_numbers,
+    BookId, BookKind, BookReading, CoverPath, FileType, FolderId, NumberRange, PagePath,
+    PageThumbnailPath, SeriesId, library_book::kind_and_numbers,
 };
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Type)]
@@ -19,6 +19,8 @@ pub struct OpenedBook {
     pub generation: Option<u32>,
     pub title: String,
     pub series: SeriesId,
+    #[specta(optional)]
+    pub new_series_folder: Option<FolderId>,
     /// Zero for a file opened from outside the library.
     pub series_number: u32,
     pub series_title: String,

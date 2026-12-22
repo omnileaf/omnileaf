@@ -460,6 +460,71 @@ async fn saves_nothing_the_reader_shows_before_it_restores_the_book() {
     assert_eq!(shelf.reading(0).await, BookReading::NotStarted);
 }
 
+#[tokio::test]
+async fn opens_a_new_series_with_the_same_folder_identity_after_linking_again() {
+    let shelf = Shelf::with_two_books("reading-order-folder").await;
+    let first = shelf.open(0).await;
+    shelf.close(&first).await;
+
+    let linked_again = shelf
+        .library
+        .add_folder(shelf.comics.path().join(FOLDER))
+        .await
+        .unwrap();
+    let second = shelf.open(1).await;
+
+    assert!(linked_again.folder.is_some());
+    assert_eq!(first.new_series_folder, linked_again.folder);
+    assert_eq!(second.new_series_folder, linked_again.folder);
+}
+
+#[tokio::test(start_paused = true)]
+async fn omits_the_folder_default_for_a_series_with_restored_progress() {
+    assert_no_folder_default_after_restore("reading-order-progress", Some(2)).await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn omits_the_folder_default_for_a_series_with_only_a_restored_session() {
+    assert_no_folder_default_after_restore("reading-order-session", None).await;
+}
+
+async fn assert_no_folder_default_after_restore(name: &str, page: Option<u32>) {
+    use omnileaf_engine::LibraryBackup;
+
+    let source = Shelf::with_two_books(name).await;
+    let first = source.restore(0).await;
+    source.show(&first, page.unwrap_or_default()).await;
+    tokio::time::advance(Duration::from_secs(30)).await;
+    source.close(&first).await;
+    assert_eq!(source.sessions_recorded().len(), 1);
+    assert_eq!(
+        source.reading(0).await,
+        page.map_or(BookReading::NotStarted, |index| started_on(index + 1))
+    );
+    let second = source.book(1).await;
+    let bytes = source
+        .library
+        .export_backup(backup_making(), Vec::new())
+        .await
+        .unwrap()
+        .out;
+    let (_source_home, comics, cache) = source.closed();
+    let destination = ScratchFolder::new(&format!("{name}-restored"));
+    let fresh = Library::open(destination.path().to_path_buf(), FixedClock)
+        .await
+        .unwrap();
+    fresh
+        .restore_backup(LibraryBackup::parse(&bytes).unwrap())
+        .await
+        .unwrap();
+    fresh.add_folder(comics.path().join(FOLDER)).await.unwrap();
+    let router = ResourceRouter::open(cache.path()).unwrap();
+
+    let opened = router.open_book(&fresh, second, Vec::new()).await.unwrap();
+
+    assert_eq!(opened.new_series_folder, None);
+}
+
 #[tokio::test(start_paused = true)]
 async fn saves_the_page_shown_once_the_save_delay_has_passed_with_the_book_still_open() {
     let shelf = Shelf::with_two_books("delayed").await;

@@ -47,6 +47,8 @@
   import LibraryMore from "#lib/library/LibraryMore.svelte";
   import { ADULT_CONTENT_UNREAD } from "#lib/library/adult-content.ts";
   import FilterPanel from "#lib/library/FilterPanel.svelte";
+  import FolderReadingOrderOffers from "#lib/library/FolderReadingOrderOffers.svelte";
+  import { folderOrderOffers } from "#lib/library/folder-order-offers.ts";
   import { FolderAdding } from "#lib/library/folder-adding.svelte.ts";
   import {
     CORE_FOLDER_SCANS,
@@ -626,7 +628,9 @@
     labelsFrom = from;
     isLabelling = true;
   }
-  const adding = new FolderAdding(addFolderKeepingResult, () => notices);
+  const adding = new FolderAdding(addFolderKeepingResult, () => notices, {
+    orders: folderOrderOffers(),
+  });
   onMount(() => followFolderScans(CORE_FOLDER_SCANS, [adding]));
 
   let isCountWanted = $state(false);
@@ -1863,6 +1867,11 @@
       isGridBesidePanel && "pe-page-end pbe-page-bottom min-inline-none",
     ]}
   >
+    <FolderReadingOrderOffers
+      {adding}
+      usesStandIns={screenshotMode.isOn}
+      focusAfter={returnFocusFromNotice}
+    />
     {#if isEmpty}
       <EmptyState
         icon={FolderOpen}

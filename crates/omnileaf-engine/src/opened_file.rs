@@ -218,6 +218,7 @@ impl Library {
             file_stamp: None,
             needs_verification: false,
             root: RootLocator::Path(opened.folder.unwrap_or_default()),
+            new_series_folder: None,
             location: opened.file_name,
             reading,
             page_count: Some(opened.page_count),

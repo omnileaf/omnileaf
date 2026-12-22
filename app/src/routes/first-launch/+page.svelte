@@ -36,6 +36,7 @@
   import { NEW_ADULT_CONTENT } from "#lib/library/adult-content.ts";
   import { NEW_LIBRARY_LISTING } from "#lib/library/library-listing.ts";
   import { addFolderOnce } from "#lib/library/add-folder.ts";
+  import { folderOrderOffers } from "#lib/library/folder-order-offers.ts";
   import { FolderAdding } from "#lib/library/folder-adding.svelte.ts";
   import { folderTitle } from "#lib/library/folder-title.ts";
   import {
@@ -96,11 +97,10 @@
   const pickerQuestion = new PickerQuestion(
     () => data.appInfo.platform === "android",
   );
-  const adding = new FolderAdding(
-    addFolderOnce,
-    () => notices,
-    () => pickerQuestion.ask(),
-  );
+  const adding = new FolderAdding(addFolderOnce, () => notices, {
+    mayPick: () => pickerQuestion.ask(),
+    orders: folderOrderOffers(),
+  });
 
   const rescans = new Rescans(
     rescanFolderOnce,

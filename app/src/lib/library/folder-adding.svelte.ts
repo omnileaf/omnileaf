@@ -8,6 +8,10 @@ import type { Notice, Notices } from "#lib/notices/notices.ts";
 
 import type { AddFolder } from "./add-folder";
 import { addFailureNotice } from "./add-failure";
+import {
+  FolderOrderOffers,
+  type FolderOrderOffer,
+} from "./folder-order-offers.ts";
 import type { FolderScanFollower, ScanId } from "./folder-scans";
 import { type FolderOutcome, FollowedAdd } from "./followed-add.svelte";
 import {
@@ -20,9 +24,16 @@ export type MayPick = () => Promise<boolean>;
 
 const ALWAYS_PICK: MayPick = () => Promise.resolve(true);
 
+interface AddingOptions {
+  readonly mayPick?: MayPick;
+  readonly orders?: FolderOrderOffers;
+}
+
 export class FolderAdding implements FolderScanFollower {
   readonly #followed = new FollowedAdd();
   readonly #imports = new FollowedImports();
+  readonly #orders: FolderOrderOffers;
+  readonly #mayPick: MayPick;
   #isAsking = false;
   #isPicking = $state(false);
   #awaited: ScanId | undefined = $state();
@@ -31,8 +42,14 @@ export class FolderAdding implements FolderScanFollower {
   constructor(
     private readonly addFolder: AddFolder,
     private readonly notices: () => Notices,
-    private readonly mayPick: MayPick = ALWAYS_PICK,
-  ) {}
+    {
+      mayPick = ALWAYS_PICK,
+      orders = new FolderOrderOffers(),
+    }: AddingOptions = {},
+  ) {
+    this.#mayPick = mayPick;
+    this.#orders = orders;
+  }
 
   get outcome(): FolderOutcome {
     const legacy = this.legacyOutcome;
@@ -67,6 +84,14 @@ export class FolderAdding implements FolderScanFollower {
 
   get importResults(): readonly ImportResult[] {
     return this.#imports.results;
+  }
+
+  get orderOffers(): readonly FolderOrderOffer[] {
+    return this.#orders.offers;
+  }
+
+  dismissOrderOffer(folder: LibraryFolder["id"]): void {
+    this.#orders.dismiss(folder);
   }
 
   get isAdding(): boolean {
@@ -118,6 +143,7 @@ export class FolderAdding implements FolderScanFollower {
   }
 
   follow(state: FolderScanState): void {
+    this.#orders.follow(state);
     if (state.task.kind === "importing") {
       const failure = this.#imports.follow(state);
       if (failure !== undefined) {
@@ -146,7 +172,7 @@ export class FolderAdding implements FolderScanFollower {
     }
     this.#isAsking = true;
     try {
-      if (!(await this.mayPick())) {
+      if (!(await this.#mayPick())) {
         return;
       }
     } finally {
@@ -157,8 +183,9 @@ export class FolderAdding implements FolderScanFollower {
 
   async addWith(addFolder: AddFolder): Promise<void> {
     this.#isPicking = true;
-    const result = await addFolder();
-    this.#isPicking = false;
+    const result = await this.#orders.add(addFolder).finally(() => {
+      this.#isPicking = false;
+    });
     if (result.status === "error") {
       this.#fail(result.error.code);
       return;

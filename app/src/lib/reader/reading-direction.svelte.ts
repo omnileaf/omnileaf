@@ -18,6 +18,7 @@ export type PageTurn = "next" | "previous";
 const KEY_PREFIX = "omnileaf.readingDirection.";
 const DETECTED_KEY_PREFIX = "omnileaf.detectedReadingDirection.";
 const STRIP_KEY_PREFIX = "omnileaf.detectedStrip.";
+const SERIES_FOLDER_MODE_KEY_PREFIX = "omnileaf.readingMode.fromFolder.";
 const NEW_SERIES_KEY = "omnileaf.readingMode.newSeries";
 const STORED_STRIP = "strip";
 const STORED_PAGED = "paged";
@@ -45,8 +46,10 @@ export function inReadingOrder(
   return direction === "leftToRight" ? turn : BACKWARD[turn];
 }
 
-function parseChoice(value: string | null): ReadingModeChoice {
-  return READING_MODE_CHOICES.find((choice) => choice === value) ?? "automatic";
+export function parseReadingModeChoice(
+  value: string | null,
+): ReadingModeChoice | undefined {
+  return READING_MODE_CHOICES.find((choice) => choice === value);
 }
 
 function parseDirection(value: string | null): ReadingDirection | undefined {
@@ -88,20 +91,47 @@ export class SeriesReadingDirection {
     series: string,
     written: ReadingDirection | null,
     seenAsStrip: boolean | null,
+    folderChoice?: ReadingModeChoice,
   ) {
     this.#store = store;
     this.#stored = new StoredPreference(store, `${KEY_PREFIX}${series}`);
-    this.choice = parseChoice(
-      this.#stored.read() ?? new StoredPreference(store, NEW_SERIES_KEY).read(),
+    const detectedStrip = new StoredPreference(
+      store,
+      `${STRIP_KEY_PREFIX}${series}`,
     );
+    const inherited = new StoredPreference(
+      store,
+      `${SERIES_FOLDER_MODE_KEY_PREFIX}${series}`,
+    );
+    const explicit = this.#stored.read();
+    const explicitChoice =
+      explicit === null
+        ? undefined
+        : (parseReadingModeChoice(explicit) ?? "automatic");
+    const inheritedChoice = parseReadingModeChoice(inherited.read());
+    const folderDefault =
+      inheritedChoice ??
+      (detectedStrip.read() === null ? folderChoice : undefined);
+    if (
+      explicitChoice === undefined &&
+      inheritedChoice === undefined &&
+      folderDefault !== undefined &&
+      seenAsStrip !== null
+    ) {
+      inherited.writeIfPossible(folderDefault);
+    }
+    this.choice =
+      explicitChoice ??
+      folderDefault ??
+      parseReadingModeChoice(
+        new StoredPreference(store, NEW_SERIES_KEY).read(),
+      ) ??
+      "automatic";
     this.#detected = detectDirection(
       new StoredPreference(store, `${DETECTED_KEY_PREFIX}${series}`),
       written,
     );
-    this.#looksLikeStrip = detectStrip(
-      new StoredPreference(store, `${STRIP_KEY_PREFIX}${series}`),
-      seenAsStrip,
-    );
+    this.#looksLikeStrip = detectStrip(detectedStrip, seenAsStrip);
   }
 
   get direction(): ReadingDirection {
@@ -143,7 +173,7 @@ export class NewSeriesReadingMode {
   constructor(store: PreferenceStore | undefined) {
     this.#store = store;
     this.#stored = new StoredPreference(store, NEW_SERIES_KEY);
-    this.choice = parseChoice(this.#stored.read());
+    this.choice = parseReadingModeChoice(this.#stored.read()) ?? "automatic";
   }
 
   choose(choice: ReadingModeChoice): void {
@@ -161,11 +191,13 @@ export function seriesReadingDirection(
   series: string,
   written: ReadingDirection | null,
   seenAsStrip: boolean | null,
+  folderChoice?: ReadingModeChoice,
 ): SeriesReadingDirection {
   return new SeriesReadingDirection(
     browserPreferenceStore(),
     series,
     written,
     seenAsStrip,
+    folderChoice,
   );
 }

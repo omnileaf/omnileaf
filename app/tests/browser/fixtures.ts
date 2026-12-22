@@ -1051,10 +1051,13 @@ function withOwnStandIns(backend: FakeBackend): FakeBackend {
 export async function openFakeApp(
   context: BrowserContext,
   backend: FakeBackend,
+  { hasSeenReaderGuide = true }: { hasSeenReaderGuide?: boolean } = {},
 ): Promise<Page> {
   const page = await context.newPage();
   drawAfterEachResize(page);
-  await markReaderGuideSeen(page);
+  if (hasSeenReaderGuide) {
+    await markReaderGuideSeen(page);
+  }
   tellScansTo(page);
   await installFakeBackend(page, withOwnStandIns(backend));
   return page;

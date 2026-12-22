@@ -20,6 +20,7 @@
     type SeriesNeighbour,
     type SwipeEdge,
   } from "#lib/ipc/bindings.ts";
+  import { folderReadingOrder } from "#lib/library/folder-reading-order.ts";
   import { watchBackGestureSteps } from "#lib/navigation/back-preview.ts";
   import { followOverlayBack } from "#lib/navigation/overlay-back.ts";
   import {
@@ -277,6 +278,7 @@
       seriesKey,
       book.readingDirection,
       smartFeatures.choosesReadingMode ? pagesLookLikeStrip(book.pages) : false,
+      folderReadingOrder(book.newSeriesFolder),
     ),
   );
   const settings = untrack(() => readerSettings(seriesKey));

@@ -195,7 +195,6 @@ const READER_HISTORY_PREFIXES = [
   "omnileaf.readerGuide.",
   "omnileaf.readerHints.",
   "omnileaf.readingDirection.",
-  "omnileaf.readingMode.",
 ];
 
 function hasReaderHistory(
@@ -208,7 +207,10 @@ function hasReaderHistory(
   try {
     for (let index = 0; index < (store?.length ?? 0); index += 1) {
       const key = store?.key?.(index);
-      if (READER_HISTORY_PREFIXES.some((prefix) => key?.startsWith(prefix))) {
+      if (
+        key === "omnileaf.readingMode.newSeries" ||
+        READER_HISTORY_PREFIXES.some((prefix) => key?.startsWith(prefix))
+      ) {
         return true;
       }
     }

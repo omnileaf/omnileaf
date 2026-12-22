@@ -6,7 +6,7 @@ use omnileaf_db::catalog::{
 };
 use tokio::sync::MutexGuard;
 
-use super::{Library, LibraryError};
+use super::{Library, LibraryError, LinkedRoot};
 use crate::{
     FolderId, FolderScan, ImportStep, ResultKept, ScanId, ScanProgress, ScanTask,
     android_imports::{AndroidImports, Import, ImportStatus},
@@ -174,21 +174,23 @@ impl Library {
             return Err(LibraryError::AndroidImportCancelled);
         }
 
-        let (root, _) = self.link(locator).await?;
+        let LinkedRoot { id: root, kind, .. } = self.link(locator).await?;
         let folder = FolderId(root);
         *linked = Some(folder);
         let _ = import.folder.set(folder);
         scan.linked(folder);
         let target = self.target(root, RootKind::Linked, files).await?;
         let reading = Arc::clone(import);
-        scan_until(
+        let mut result = scan_until(
             &self.store,
             target,
             layout,
             move || reading.is_stopping(),
             self.noting_writes(|progress| scan.step(&progress)),
         )
-        .await
+        .await?;
+        result.folder = (kind == RootKind::Linked).then_some(folder);
+        Ok(result)
     }
 
     async fn discard_android_import(

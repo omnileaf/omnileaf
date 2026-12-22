@@ -6,7 +6,7 @@ use rusqlite::{Connection, OptionalExtension, Row};
 use crate::{
     Error,
     catalog::{
-        BookFileId, BookReading, Numbering, native_path,
+        BookFileId, BookReading, Numbering, RootId, native_path,
         numbering::stored_numbering,
         root::{RootLocator, stored_locator},
         series_books::stored_reading,
@@ -21,7 +21,10 @@ const BOOK_TO_READ: &str =
         NOT book_file.rename_eligible AS needs_verification,
         book_state.is_read, book_state.is_started, book_state.position_page, book.page_count,
         book.kind, book.first_number, book.last_number, book.number_source,
-        book.volume_number, book.volume_source
+        book.volume_number, book.volume_source,
+        CASE WHEN library_root.kind = 'linked'
+            AND series.started_count = 0 AND series.last_read_at_ms = 0
+            THEN library_root.id END AS new_series_folder
     FROM book
     JOIN series ON series.local_id = book.series_local_id
     JOIN book_file ON book_file.id = (
@@ -60,6 +63,7 @@ pub struct BookToRead {
     pub file_stamp: Option<(u64, i64)>,
     pub needs_verification: bool,
     pub root: RootLocator,
+    pub new_series_folder: Option<RootId>,
     pub location: PathBuf,
     pub reading: BookReading,
     pub page_count: Option<u32>,
@@ -112,6 +116,7 @@ fn stored_book(book: BookId, row: &Row<'_>) -> rusqlite::Result<BookToRead> {
         file_stamp: Some((row.get("size_bytes")?, row.get("modified_at_ms")?)),
         needs_verification: row.get("needs_verification")?,
         root: stored_locator(row, ROOT_LOCATOR_KIND_COLUMN)?,
+        new_series_folder: row.get::<_, Option<i64>>("new_series_folder")?.map(RootId),
         location: native_path::stored_native_path(row, FILE_LOCATION_COLUMN)?,
         reading: stored_reading(row)?,
         page_count: row.get("page_count")?,

@@ -1369,6 +1369,7 @@ fn opened_book(
         generation: None,
         title: found.title,
         series: SeriesId(found.series),
+        new_series_folder: found.new_series_folder.map(crate::FolderId),
         series_number: found.series_number,
         series_title: found.series_title,
         pages,
