@@ -3,6 +3,8 @@ import { page } from "vitest/browser";
 
 import { followCorePlatform } from "#lib/page/platform.ts";
 
+import { seriesReadingDirection } from "./reading-direction.svelte";
+import { readerHints } from "./reader-hints.svelte";
 import {
   DEFAULT_LOOK,
   ReaderDefaults,
@@ -164,6 +166,31 @@ test("keeps the previous default when a guide was seen before upgrading", () => 
   localStorage.setItem("omnileaf.readerGuide.leftToRight", "seen");
 
   expect(readerSettings(SERIES).look.pageTurn).toBe("instant");
+});
+
+test("keeps Normal when a fresh reader turns off the tap guide before opening a book", () => {
+  readerHints().turnTapGuide(false);
+
+  expect(readerSettings(SERIES).look.pageTurn).toBe("normal");
+});
+
+test("keeps Instant when a reader with legacy hints changes the tap guide", () => {
+  localStorage.setItem("omnileaf.readerHints.tapGuide", "on");
+
+  readerHints().turnTapGuide(false);
+
+  expect(readerSettings(SERIES).look.pageTurn).toBe("instant");
+});
+
+test("keeps Normal after a fresh reader chooses a series reading direction", () => {
+  seriesReadingDirection(SERIES, null, null).choose("rightToLeft");
+
+  expect(readerSettings(SERIES).look.pageTurn).toBe("normal");
+});
+
+test("leaves a fresh profile unwritten when reader settings are only read", () => {
+  expect(readerSettings(SERIES).look.pageTurn).toBe("normal");
+  expect(localStorage.getItem("omnileaf.readerSettings.all")).toBeNull();
 });
 
 test("leaves the volume keys to the volume until turned on", () => {

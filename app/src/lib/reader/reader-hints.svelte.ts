@@ -4,6 +4,8 @@ import {
   StoredPreference,
 } from "#lib/preferences/stored-preference.ts";
 
+import { rememberPageTurnBeforeReaderHistory } from "./reader-settings.svelte.ts";
+
 const TAP_GUIDE_KEY = "omnileaf.readerHints.tapGuide";
 const RESUME_NOTICE_KEY = "omnileaf.readerHints.resumeNotice";
 const REPLAY_KEY = "omnileaf.readerHints.replayGuide";
@@ -24,11 +26,13 @@ export class ReaderHints {
   #tapGuide: boolean | undefined = $state();
   #resumeNotice: boolean | undefined = $state();
 
+  readonly #store: PreferenceStore | undefined;
   readonly #tapGuideStored: StoredPreference;
   readonly #resumeNoticeStored: StoredPreference;
   readonly #replayStored: StoredPreference;
 
   constructor(store: PreferenceStore | undefined) {
+    this.#store = store;
     this.#tapGuideStored = new StoredPreference(store, TAP_GUIDE_KEY);
     this.#resumeNoticeStored = new StoredPreference(store, RESUME_NOTICE_KEY);
     this.#replayStored = new StoredPreference(store, REPLAY_KEY);
@@ -55,22 +59,31 @@ export class ReaderHints {
 
   turnTapGuide(isOn: boolean): void {
     this.#tapGuide = isOn;
-    this.#tapGuideStored.writeIfPossible(isOn ? STORED_ON : STORED_OFF);
+    this.#write(this.#tapGuideStored, isOn ? STORED_ON : STORED_OFF);
   }
 
   turnResumeNotice(isOn: boolean): void {
     this.#resumeNotice = isOn;
-    this.#resumeNoticeStored.writeIfPossible(isOn ? STORED_ON : STORED_OFF);
+    this.#write(this.#resumeNoticeStored, isOn ? STORED_ON : STORED_OFF);
   }
 
   armReplay(): void {
     this.#isReplayArmed = true;
-    this.#replayStored.writeIfPossible(STORED_ARMED);
+    this.#write(this.#replayStored, STORED_ARMED);
   }
 
   disarmReplay(): void {
     this.#isReplayArmed = false;
-    this.#replayStored.writeIfPossible(STORED_IDLE);
+    this.#write(this.#replayStored, STORED_IDLE);
+  }
+
+  #write(preference: StoredPreference, value: string): void {
+    rememberPageTurnBeforeReaderHistory(this.#store, [
+      this.#tapGuideStored.read(),
+      this.#resumeNoticeStored.read(),
+      this.#replayStored.read(),
+    ]);
+    preference.writeIfPossible(value);
   }
 }
 

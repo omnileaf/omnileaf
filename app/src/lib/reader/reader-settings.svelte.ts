@@ -167,7 +167,13 @@ const READER_HISTORY_PREFIXES = [
   "omnileaf.readingDirection.",
 ];
 
-function hasReaderHistory(store: ReaderPreferenceStore | undefined): boolean {
+function hasReaderHistory(
+  store: ReaderPreferenceStore | undefined,
+  knownEntries: readonly (string | null)[],
+): boolean {
+  if (knownEntries.some((entry) => entry !== null)) {
+    return true;
+  }
   try {
     for (let index = 0; index < (store?.length ?? 0); index += 1) {
       const key = store?.key?.(index);
@@ -184,16 +190,30 @@ function hasReaderHistory(store: ReaderPreferenceStore | undefined): boolean {
 function sharedLookIn(
   stored: StoredPreference,
   store: ReaderPreferenceStore | undefined,
-  hasSeriesHistory = false,
+  knownEntries: readonly (string | null)[] = [],
 ): ReaderLook {
   const text = stored.read();
   const look = lookIn(text);
   const pageTurn =
     look.pageTurn ??
-    (text !== null || hasSeriesHistory || hasReaderHistory(store)
+    (text !== null || hasReaderHistory(store, knownEntries)
       ? "instant"
       : DEFAULT_LOOK.pageTurn);
   return { ...DEFAULT_LOOK, ...look, pageTurn };
+}
+
+function keepNewReaderPageTurn(stored: StoredPreference): void {
+  stored.writeIfPossible(JSON.stringify({ pageTurn: DEFAULT_LOOK.pageTurn }));
+}
+
+export function rememberPageTurnBeforeReaderHistory(
+  store: ReaderPreferenceStore | undefined,
+  knownEntries: readonly (string | null)[],
+): void {
+  const stored = new StoredPreference(store, ALL_KEY);
+  if (stored.read() === null && !hasReaderHistory(store, knownEntries)) {
+    keepNewReaderPageTurn(stored);
+  }
 }
 
 function scopeIn(stored: string | null): SettingsScope | undefined {
@@ -234,11 +254,11 @@ export class ReaderSettings {
     const own = this.#ownStored.read();
     const scope = this.#scopeStored.read();
     const speedSavedFor = this.#speedSavedForStored.read();
-    this.#shared = sharedLookIn(
-      this.#sharedStored,
-      store,
-      own !== null || scope !== null || speedSavedFor !== null,
-    );
+    this.#shared = sharedLookIn(this.#sharedStored, store, [
+      own,
+      scope,
+      speedSavedFor,
+    ]);
     this.#own = lookIn(own);
     const chosenScope = scopeIn(scope);
     this.#isScopeChosen = chosenScope !== undefined;
@@ -310,9 +330,7 @@ export class ReaderSettings {
       this.#shared.pageTurn === "normal" &&
       this.#sharedStored.read() === null
     ) {
-      this.#sharedStored.writeIfPossible(
-        JSON.stringify({ pageTurn: this.#shared.pageTurn }),
-      );
+      keepNewReaderPageTurn(this.#sharedStored);
     }
   }
 
@@ -355,11 +373,5 @@ export function readerDefaults(): ReaderDefaults {
 export function readerSettings(series: string): ReaderSettings {
   const startingScope =
     series !== "" && new AndroidPhone().isOn ? "series" : "all";
-  const settings = new ReaderSettings(
-    browserPreferenceStore(),
-    series,
-    startingScope,
-  );
-  settings.rememberDefaultPageTurn();
-  return settings;
+  return new ReaderSettings(browserPreferenceStore(), series, startingScope);
 }

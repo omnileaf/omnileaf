@@ -2166,6 +2166,7 @@
         zones={look.tapZones}
         isTouch={!isPointer(platform)}
         onDone={() => {
+          settings.rememberDefaultPageTurn();
           seenOnce(guideKey).see();
           guidesSeenNow.add(guideKey);
           hints.disarmReplay();
