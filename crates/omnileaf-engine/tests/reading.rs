@@ -478,6 +478,38 @@ async fn opens_a_new_series_with_the_same_folder_identity_after_linking_again() 
     assert_eq!(second.new_series_folder, linked_again.folder);
 }
 
+#[tokio::test]
+async fn omits_the_folder_default_for_a_series_with_restored_progress() {
+    use omnileaf_engine::LibraryBackup;
+
+    let source = Shelf::with_two_books("reading-order-keeps-progress").await;
+    let first = source.restore(0).await;
+    source.show(&first, 2).await;
+    source.close(&first).await;
+    let second = source.book(1).await;
+    let bytes = source
+        .library
+        .export_backup(backup_making(), Vec::new())
+        .await
+        .unwrap()
+        .out;
+    let (_source_home, comics, cache) = source.closed();
+    let destination = ScratchFolder::new("reading-order-restored");
+    let fresh = Library::open(destination.path().to_path_buf(), FixedClock)
+        .await
+        .unwrap();
+    fresh
+        .restore_backup(LibraryBackup::parse(&bytes).unwrap())
+        .await
+        .unwrap();
+    fresh.add_folder(comics.path().join(FOLDER)).await.unwrap();
+    let router = ResourceRouter::open(cache.path()).unwrap();
+
+    let opened = router.open_book(&fresh, second, Vec::new()).await.unwrap();
+
+    assert_eq!(opened.new_series_folder, None);
+}
+
 #[tokio::test(start_paused = true)]
 async fn saves_the_page_shown_once_the_save_delay_has_passed_with_the_book_still_open() {
     let shelf = Shelf::with_two_books("delayed").await;
