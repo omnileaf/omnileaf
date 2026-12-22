@@ -1,6 +1,6 @@
 import type { Locator, Page } from "@playwright/test";
 
-import { DEFAULT_BACKEND, expect, settle, test } from "./fixtures.ts";
+import { boxOf, DEFAULT_BACKEND, expect, settle, test } from "./fixtures.ts";
 import {
   BOOK_ID,
   BOOK_SERIES_ID,
@@ -30,12 +30,41 @@ async function openSettings(page: Page): Promise<void> {
   );
 }
 
+async function openShortDrawer(page: Page): Promise<void> {
+  await page.setViewportSize({ width: 390, height: 520 });
+  await page.addInitScript(() => {
+    localStorage.setItem("omnileaf.readerGuide.leftToRight", "seen");
+  });
+  await servePages(page);
+  await page.goto(`/read/${BOOK_ID}`);
+  await openSettings(page);
+}
+
 async function choose(page: Page, name: string): Promise<void> {
   await setting(page).click();
   await page.getByRole("option", { name, exact: true }).click();
-  await expect(
-    page.getByRole("listbox", { name: READER_FILTER, includeHidden: true }),
-  ).toHaveCount(0);
+  await expect(filterMenu(page)).toHaveCount(0);
+}
+
+function filterMenu(page: Page): Locator {
+  return page.getByRole("listbox", {
+    name: READER_FILTER,
+    includeHidden: true,
+  });
+}
+
+async function putTriggerAtDrawerEdge(trigger: Locator): Promise<void> {
+  await trigger.evaluate((element) => {
+    const scroller = element.closest(".overflow-y-auto");
+    if (scroller === null) {
+      throw new Error("No settings scroller");
+    }
+    scroller.scrollTop +=
+      element.getBoundingClientRect().bottom -
+      scroller.getBoundingClientRect().bottom +
+      2;
+  });
+  await expect(trigger).toBeInViewport({ ratio: 1 });
 }
 
 async function expectActionExposed(button: Locator): Promise<void> {
@@ -130,13 +159,7 @@ test.describe("page filters", { tag: "@native" }, () => {
   test("reveals both preview actions when opening the menu at the drawer edge", async ({
     page,
   }) => {
-    await page.setViewportSize({ width: 390, height: 520 });
-    await page.addInitScript(() => {
-      localStorage.setItem("omnileaf.readerGuide.leftToRight", "seen");
-    });
-    await servePages(page);
-    await page.goto(`/read/${BOOK_ID}`);
-    await openSettings(page);
+    await openShortDrawer(page);
     const trigger = setting(page);
     await trigger.scrollIntoViewIfNeeded();
 
@@ -146,17 +169,7 @@ test.describe("page filters", { tag: "@native" }, () => {
       ["Paper", cancel],
       ["Greyscale", apply],
     ] as const) {
-      await trigger.evaluate((element) => {
-        const scroller = element.closest(".overflow-y-auto");
-        if (scroller === null) {
-          throw new Error("No settings scroller");
-        }
-        scroller.scrollTop +=
-          element.getBoundingClientRect().bottom -
-          scroller.getBoundingClientRect().bottom +
-          2;
-      });
-      await expect(trigger).toBeInViewport({ ratio: 1 });
+      await putTriggerAtDrawerEdge(trigger);
       await choose(page, filter);
       await expectActionExposed(cancel);
       await expectActionExposed(apply);
@@ -168,6 +181,70 @@ test.describe("page filters", { tag: "@native" }, () => {
     }
     await expect(trigger).toHaveText("Greyscale");
   });
+
+  test("reveals the new preview after closed-trigger typeahead", async ({
+    page,
+  }) => {
+    await openShortDrawer(page);
+    const trigger = setting(page);
+    await trigger.focus();
+    await putTriggerAtDrawerEdge(trigger);
+
+    await page.keyboard.press("p");
+
+    await expect(filterMenu(page)).toHaveCount(0);
+    await expect(trigger).toHaveText("Paper");
+    await expect(trigger).toBeFocused();
+    await expectActionExposed(
+      page.getByRole("button", { name: "Cancel filter preview" }),
+    );
+    await clickPreviewAction(page, "Apply filter");
+    await expect(trigger).toHaveText("Paper");
+    const saved = await savedLook(page);
+    expect([saved[SHARED], saved[SERIES]].join(" ")).toContain(
+      '"pageFilter":"paper"',
+    );
+  });
+
+  for (const dismissal of ["Escape", "Shift+Tab", "outside click"] as const) {
+    test(`keeps a clipped preview in place when dismissing its menu with ${dismissal}`, async ({
+      page,
+    }) => {
+      await openShortDrawer(page);
+      await choose(page, "Paper");
+      const trigger = setting(page);
+      await trigger.focus();
+      await putTriggerAtDrawerEdge(trigger);
+      const cancel = page.getByRole("button", {
+        name: "Cancel filter preview",
+      });
+      await expect(cancel).not.toBeInViewport();
+      await page.keyboard.press("Enter");
+      await expect(filterMenu(page)).toBeVisible();
+
+      if (dismissal === "outside click") {
+        const heading = await boxOf(
+          page.getByRole("heading", { name: "Reading settings" }),
+        );
+        await page.mouse.click(
+          heading.x + heading.width / 2,
+          heading.y + heading.height / 2,
+        );
+      } else {
+        await page.keyboard.press(dismissal);
+      }
+
+      await expect(filterMenu(page)).toHaveCount(0);
+      await expect(trigger).toHaveText("Paper");
+      await expect(cancel).not.toBeInViewport();
+      if (dismissal === "Shift+Tab") {
+        await expect(trigger).not.toBeFocused();
+        await expect(page.locator(":focus")).toBeInViewport();
+      }
+      await cancel.click();
+      await expect(trigger).toHaveText("Original");
+    });
+  }
 
   for (const pageTurn of ["slide", "instant"] as const) {
     test(`filters both pages of a spread and keeps its position with ${pageTurn}`, async ({

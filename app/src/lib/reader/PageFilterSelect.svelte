@@ -64,8 +64,22 @@
           : below;
   }
 
-  function revealActions(): void {
-    revealInSettings(actions, "center");
+  let focusAtChoice: Element | null = null;
+
+  function preview(filter: PageFilter): void {
+    focusAtChoice = document.activeElement;
+    settings.previewPageFilter(filter);
+  }
+
+  function onChoiceSettled(): void {
+    void revealActions(focusAtChoice);
+  }
+
+  async function revealActions(focused: Element | null): Promise<void> {
+    await tick();
+    if (document.activeElement === focused) {
+      revealInSettings(actions, "center");
+    }
   }
 
   async function focusTrigger(): Promise<void> {
@@ -108,10 +122,8 @@
     usesAppMenu
     value={settings.visiblePageFilter}
     {choices}
-    onMenuClose={revealActions}
-    onChoose={(filter: PageFilter) => {
-      settings.previewPageFilter(filter);
-    }}
+    {onChoiceSettled}
+    onChoose={preview}
   />
   {#if settings.hasPageFilterPreview}
     <div
