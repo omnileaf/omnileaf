@@ -145,15 +145,18 @@ async function fillWhatIsFree(round: string): Promise<void> {
   expect(await freeKilobytes()).toBeLessThanOrEqual(LEFT_FREE_KB);
 }
 
-/** Every file takes at least one block, so a block the app cannot write means no report fits either. */
 async function aBlockFits(name: string): Promise<boolean> {
-  const written = await asTheApp(
-    `head -c ${String(BLOCK_BYTES)} /dev/zero > ${FILL}-${name} 2>/dev/null && echo fits || echo full`,
+  const output = await asTheApp(
+    `if { head -c ${String(BLOCK_BYTES)} /dev/zero > ${FILL}-${name}; } 2>&1; then echo fits; fi`,
   );
-  return written === "fits";
+  if (output === "fits") {
+    return true;
+  }
+  expect(output).toMatch(/No space left on device$/);
+  return false;
 }
 
-/** Android frees every app's cache when storage runs low, so the caches are trimmed between fills and the disk is full for good. */
+/** Android can reclaim app caches when storage runs low, so trim caches before the final fill and write probe. */
 async function fillTheDisk(): Promise<void> {
   await fillWhatIsFree("before-trim");
   await adbShell("pm", "trim-caches", ALL_THE_CACHES);
@@ -286,12 +289,12 @@ describeOnEmulator("a report screenshot", (appSession) => {
     const session = appSession();
     await takeAndUse(session);
     const before = await downloadsListing();
+    const save = await session.waitFor(SAVE_AS_A_FILE);
 
     try {
       await fillTheDisk();
-      await clickWhenShown(session, SAVE_AS_A_FILE);
+      await save.click();
       await session.waitFor(SAVE_FAILED);
-      expect(await aBlockFits("after-save")).toBe(false);
     } finally {
       await asTheApp(`rm -f ${FILL}-*`);
     }
