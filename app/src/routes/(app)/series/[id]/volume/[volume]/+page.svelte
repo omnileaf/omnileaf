@@ -92,10 +92,13 @@
     phoneOf(data.appInfo.platform, width.current) === "android",
   );
   const cover = $derived(
-    (screenshotMode.isOn ? standInLook : realLook)({
-      ...data.overview,
-      cover: data.volume.cover,
-    }).cover,
+    (screenshotMode.isOn ? standInLook : realLook)(
+      {
+        ...data.overview,
+        cover: data.volume.cover,
+      },
+      `volume:${seriesId}:${String(data.volume.volume)}`,
+    ).cover,
   );
   let barHeight = $state(0);
   let isTitleUnderBar = $state(false);

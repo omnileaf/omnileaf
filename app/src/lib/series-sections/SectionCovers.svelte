@@ -60,7 +60,7 @@
     }
     return book.cover === null
       ? { kind: "none" }
-      : { kind: "picture", path: book.cover };
+      : { kind: "picture", path: book.cover, owner: `book:${book.id}` };
   }
 </script>
 

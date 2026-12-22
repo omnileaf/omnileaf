@@ -20,12 +20,15 @@ export function historySeriesLook(
   entry: HistoryEntry,
   lookOf: LookOf,
 ): SeriesLook {
-  return lookOf({
-    id: entry.series,
-    localNumber: entry.seriesNumber,
-    title: entry.seriesTitle,
-    cover: entry.cover,
-  });
+  return lookOf(
+    {
+      id: entry.series,
+      localNumber: entry.seriesNumber,
+      title: entry.seriesTitle,
+      cover: entry.cover,
+    },
+    `book:${entry.book}`,
+  );
 }
 
 export interface HistoryEntryLook {
