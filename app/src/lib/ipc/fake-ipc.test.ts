@@ -128,6 +128,10 @@ test("carries bookmark notes only through their dedicated commands", async () =>
           message: "a bookmark note cannot contain NUL characters",
         });
       },
+      addBookmarksUndoable: (bookmarks) => ({ added: bookmarks, undo: 14 }),
+      undoBookmarkAddition: (id) => ({
+        removed: id === 14 ? [{ book, pages: [3] }] : [],
+      }),
       removeBookmarksUndoable: (id, pages) => {
         received.push([id, pages]);
         return 12;
@@ -158,6 +162,18 @@ test("carries bookmark notes only through their dedicated commands", async () =>
   expect(await commands.clearBookmarksUndoable([book])).toEqual({
     status: "ok",
     data: { cleared: [{ book, pages: [3] }], undo: 13 },
+  });
+  const addition = await commands.addBookmarksUndoable([{ book, pages: [3] }]);
+  expect(addition).toEqual({
+    status: "ok",
+    data: { added: [{ book, pages: [3] }], undo: 14 },
+  });
+  if (addition.status !== "ok" || addition.data.undo === null) {
+    throw new Error("no receipt for the added bookmark");
+  }
+  expect(await commands.undoBookmarkAddition(addition.data.undo)).toEqual({
+    status: "ok",
+    data: { removed: [{ book, pages: [3] }] },
   });
   expect(received).toEqual([
     [book, 3],

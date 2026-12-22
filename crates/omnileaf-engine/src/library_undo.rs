@@ -10,7 +10,7 @@ use omnileaf_db::{
     Error,
     store::{LibraryUndo, RestoredChange, Store, Writer},
 };
-use omnileaf_sync_proto::ProfileId;
+use omnileaf_sync_proto::{BookId, ProfileId};
 use serde::{Deserialize, Serialize};
 use specta::{Type, Types, datatype::DataType};
 use tokio::sync::{Mutex, OwnedMutexGuard};
@@ -134,7 +134,7 @@ impl RecentUndo {
         }
     }
 
-    pub(crate) async fn save_bookmark_removal<T: Send + 'static>(
+    pub(crate) async fn save_bookmark_change<T: Send + 'static>(
         &self,
         store: &Store,
         bookmarks: OwnedMutexGuard<()>,
@@ -252,6 +252,39 @@ impl RecentUndo {
             DetailSave::Replay(receipt) => receipt,
             DetailSave::Written(undo) => undo.map(|_| receipt),
         })
+    }
+
+    pub(crate) async fn undo_bookmark_addition(
+        &self,
+        store: &Store,
+        id: LibraryUndoId,
+        bookmarks: OwnedMutexGuard<()>,
+    ) -> Result<Vec<(BookId, u32)>, LibraryError> {
+        let mut recent = Arc::clone(&self.recent).lock_owned().await;
+        let session = self.session();
+        recent.retain_session(session);
+        let Some(Some(undo)) = recent.changes.get(&id) else {
+            return Ok(Vec::new());
+        };
+        if !undo.is_bookmark_addition() {
+            return Ok(Vec::new());
+        }
+        let undo = undo.clone();
+        let active = Arc::clone(&self.session);
+        Ok(store
+            .write_then(
+                move |writer| {
+                    if active.load(Ordering::Acquire) != session {
+                        return Ok(Vec::new());
+                    }
+                    writer.undo_bookmark_addition(&undo)
+                },
+                move |_| {
+                    let _bookmarks = bookmarks;
+                    recent.changes.remove(&id);
+                },
+            )
+            .await?)
     }
 
     pub(crate) async fn restore(

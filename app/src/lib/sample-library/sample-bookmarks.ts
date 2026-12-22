@@ -62,11 +62,60 @@ export class SampleBookmarks {
         message: "that page is outside the range for bookmark notes",
       });
     }
-    const kept = this.#books.get(book)?.get(page)?.kept ?? false;
-    if (kept || trimmed !== "") {
-      this.#write(book, page, { kept: true, note: trimmed || null });
+    const held = this.#books.get(book)?.get(page);
+    if (held?.kept === true) {
+      held.note = trimmed || null;
+      return false;
     }
-    return !kept && trimmed !== "";
+    if (trimmed === "") {
+      return false;
+    }
+    this.#write(book, page, { kept: true, note: trimmed });
+    return true;
+  }
+
+  add(targets: readonly ClearedPages[]): {
+    added: { book: string; pages: number[] }[];
+    restore: (() => { book: string; pages: number[] }[]) | null;
+  } {
+    for (const { pages } of targets) {
+      pages.forEach(validateBookmarkPage);
+    }
+    const written: { book: string; page: number; state: PageState }[] = [];
+    const added = new Map<string, number[]>();
+    for (const { book, pages } of targets) {
+      for (const page of pages) {
+        if (this.#books.get(book)?.get(page)?.kept !== true) {
+          const state = { kept: true, note: null };
+          this.#write(book, page, state);
+          written.push({ book, page, state });
+          const kept = added.get(book) ?? [];
+          kept.push(page);
+          added.set(book, kept);
+        }
+      }
+    }
+    return {
+      added: [...added].map(([book, pages]) => ({ book, pages })),
+      restore:
+        written.length === 0
+          ? null
+          : () => {
+              const removed = new Map<string, number[]>();
+              for (const { book, page, state } of written) {
+                if (
+                  this.#books.get(book)?.get(page) === state &&
+                  state.note === null
+                ) {
+                  this.#write(book, page, { kept: false, note: null });
+                  const pages = removed.get(book) ?? [];
+                  pages.push(page);
+                  removed.set(book, pages);
+                }
+              }
+              return [...removed].map(([book, pages]) => ({ book, pages }));
+            },
+    };
   }
 
   setPages(book: string, pages: readonly number[], kept: boolean): void {
@@ -112,7 +161,7 @@ export class SampleBookmarks {
         return "unavailable";
       }
       for (const { book, page, before } of saved) {
-        this.#write(book, page, before);
+        this.#write(book, page, { ...before });
       }
       return "restored";
     };

@@ -168,6 +168,8 @@ macro_rules! app_commands {
             clear_bookmarks,
             bookmark_note,
             set_bookmark_note,
+            add_bookmarks_undoable,
+            undo_bookmark_addition,
             remove_bookmarks_undoable,
             clear_bookmarks_undoable,
             book_place,
@@ -1304,6 +1306,38 @@ async fn set_bookmark_note(
     text: String,
 ) -> Result<(), IpcError> {
     Ok(library.set_bookmark_note(book, page, text).await?)
+}
+
+#[derive(serde::Serialize, specta::Type)]
+struct AddedBookmarksUndo {
+    added: Vec<ClearedBookmarks>,
+    undo: Option<LibraryUndoId>,
+}
+
+#[tauri::command]
+#[specta::specta]
+async fn add_bookmarks_undoable(
+    library: State<'_, Library>,
+    bookmarks: Vec<ClearedBookmarks>,
+) -> Result<AddedBookmarksUndo, IpcError> {
+    let (added, undo) = library.add_bookmarks_undoable(bookmarks).await?;
+    Ok(AddedBookmarksUndo { added, undo })
+}
+
+#[derive(serde::Serialize, specta::Type)]
+struct UndoneBookmarkAddition {
+    removed: Vec<ClearedBookmarks>,
+}
+
+#[tauri::command]
+#[specta::specta]
+async fn undo_bookmark_addition(
+    library: State<'_, Library>,
+    id: LibraryUndoId,
+) -> Result<UndoneBookmarkAddition, IpcError> {
+    Ok(UndoneBookmarkAddition {
+        removed: library.undo_bookmark_addition(id).await?,
+    })
 }
 
 #[tauri::command]
@@ -2591,8 +2625,9 @@ mod tests {
         };
 
         use super::{
-            Library, bookmark_note, clear_bookmarks_undoable, remove_bookmarks_undoable,
-            set_bookmark_note, undo_library_change,
+            Library, add_bookmarks_undoable, bookmark_note, clear_bookmarks_undoable,
+            remove_bookmarks_undoable, set_bookmark_note, undo_bookmark_addition,
+            undo_library_change,
         };
         let folder = ScratchFolder::new("bookmark-note-ipc");
         let library = Library::open(folder.path().to_path_buf(), omnileaf_engine::SystemClock)
@@ -2603,6 +2638,8 @@ mod tests {
             .invoke_handler(tauri::generate_handler![
                 bookmark_note,
                 set_bookmark_note,
+                add_bookmarks_undoable,
+                undo_bookmark_addition,
                 remove_bookmarks_undoable,
                 clear_bookmarks_undoable,
                 undo_library_change
@@ -2671,13 +2708,8 @@ mod tests {
 
         app.state::<Library>().set_screenshot_mode(true);
 
-        assert_eq!(
-            invoke("bookmark_note", position)
-                .unwrap()
-                .deserialize::<Value>()
-                .unwrap(),
-            Value::Null
-        );
+        let refused = invoke("bookmark_note", position).unwrap_err();
+        assert_eq!(refused["code"], "bookmarkNotesUnavailable");
     }
 
     fn check_bookmark_receipts(
@@ -2708,6 +2740,37 @@ mod tests {
             "restored"
         );
         assert_eq!(invoke("bookmark_note", position), "Example");
+        check_addition_receipt(book, invoke);
+    }
+
+    fn check_addition_receipt(
+        book: &str,
+        invoke: impl Fn(&str, serde_json::Value) -> serde_json::Value,
+    ) {
+        use serde_json::json;
+
+        let added = invoke(
+            "add_bookmarks_undoable",
+            json!({ "bookmarks": [{ "book": book, "pages": [2, 3, 4] }] }),
+        );
+        assert_eq!(added["added"], json!([{ "book": book, "pages": [3, 4] }]));
+        assert!(added["undo"].is_u64());
+        invoke(
+            "set_bookmark_note",
+            json!({ "book": book, "page": 3, "text": "New note" }),
+        );
+        assert_eq!(
+            invoke("undo_bookmark_addition", json!({ "id": added["undo"] })),
+            json!({ "removed": [{ "book": book, "pages": [4] }] }),
+        );
+        assert_eq!(
+            invoke("bookmark_note", json!({ "book": book, "page": 3 })),
+            "New note"
+        );
+        assert_eq!(
+            invoke("undo_bookmark_addition", json!({ "id": added["undo"] })),
+            json!({ "removed": [] })
+        );
     }
 
     #[test]

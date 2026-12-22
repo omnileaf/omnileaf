@@ -270,7 +270,7 @@ pub enum LibraryError {
     BookmarkNotePageOutOfRange,
     #[error("change bookmarks for a library that has been replaced")]
     BookmarkChangeUnavailable,
-    #[error("edit a bookmark note while Screenshot mode is on")]
+    #[error("access a bookmark note while Screenshot mode is on")]
     BookmarkNotesUnavailable,
     #[error("book {id} isn't in the library")]
     BookNotFound { id: BookId },
@@ -1928,14 +1928,17 @@ impl Library {
         page: u32,
     ) -> Result<Option<crate::BookmarkNote>, LibraryError> {
         if self.screenshot_mode() {
-            return Ok(None);
+            return Err(LibraryError::BookmarkNotesUnavailable);
         }
         let note = self
             .store
             .database()
             .read(move |connection| bookmark_note(connection, book.0, page))
             .await?;
-        Ok(if self.screenshot_mode() { None } else { note })
+        if self.screenshot_mode() {
+            return Err(LibraryError::BookmarkNotesUnavailable);
+        }
+        Ok(note)
     }
 
     #[tracing::instrument(skip_all, fields(%book))]
@@ -1958,6 +1961,37 @@ impl Library {
         })
     }
 
+    #[tracing::instrument(skip_all, fields(books = targets.len()))]
+    pub async fn add_bookmarks_undoable(
+        &self,
+        targets: Vec<ClearedBookmarks>,
+    ) -> Result<(Vec<ClearedBookmarks>, Option<crate::LibraryUndoId>), LibraryError> {
+        let bookmarks = self.bookmark_change().await?;
+        self.recent_undo
+            .save_bookmark_change(&self.store, bookmarks, move |writer| {
+                let (added, undo) = writer.add_bookmarks_undoable(
+                    targets
+                        .iter()
+                        .flat_map(|entry| entry.pages.iter().map(|&page| (entry.book.0, page))),
+                )?;
+                Ok((group_bookmark_pages(added), undo))
+            })
+            .await
+    }
+
+    #[tracing::instrument(skip_all)]
+    pub async fn undo_bookmark_addition(
+        &self,
+        id: crate::LibraryUndoId,
+    ) -> Result<Vec<ClearedBookmarks>, LibraryError> {
+        let bookmarks = Arc::clone(&self.bookmark_change_lock).lock_owned().await;
+        let removed = self
+            .recent_undo
+            .undo_bookmark_addition(&self.store, id, bookmarks)
+            .await?;
+        Ok(group_bookmark_pages(removed))
+    }
+
     #[tracing::instrument(skip_all, fields(%book, pages = pages.len()))]
     pub async fn remove_bookmarks_undoable(
         &self,
@@ -1967,7 +2001,7 @@ impl Library {
         let bookmarks = self.bookmark_change().await?;
         let ((), undo) = self
             .recent_undo
-            .save_bookmark_removal(&self.store, bookmarks, move |writer| {
+            .save_bookmark_change(&self.store, bookmarks, move |writer| {
                 let removed = writer
                     .remove_bookmarks_undoable(pages.into_iter().map(|page| (book.0, page)))?;
                 Ok(((), removed))
@@ -1983,7 +2017,7 @@ impl Library {
     ) -> Result<(Vec<ClearedBookmarks>, Option<crate::LibraryUndoId>), LibraryError> {
         let bookmarks = self.bookmark_change().await?;
         self.recent_undo
-            .save_bookmark_removal(&self.store, bookmarks, move |writer| {
+            .save_bookmark_change(&self.store, bookmarks, move |writer| {
                 let held = bookmarks_to_clear(writer, books)?;
                 let change =
                     writer
@@ -3556,6 +3590,27 @@ impl Library {
     fn now_ms(&self) -> i64 {
         i64::try_from(self.store.clock().now_unix_ms()).unwrap_or(i64::MAX)
     }
+}
+
+fn group_bookmark_pages(places: Vec<(omnileaf_sync_proto::BookId, u32)>) -> Vec<ClearedBookmarks> {
+    let mut by_book = BTreeMap::<_, Vec<_>>::new();
+    let mut book_order = Vec::new();
+    for (book, page) in places {
+        let pages = by_book.entry(book).or_insert_with(|| {
+            book_order.push(book);
+            Vec::new()
+        });
+        pages.push(page);
+    }
+    book_order
+        .into_iter()
+        .filter_map(|book| {
+            by_book.remove(&book).map(|pages| ClearedBookmarks {
+                book: BookId(book),
+                pages,
+            })
+        })
+        .collect()
 }
 
 fn bookmarks_to_clear(

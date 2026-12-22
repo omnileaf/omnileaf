@@ -683,7 +683,10 @@ async fn reads_only_the_requested_note_and_keeps_notes_private_in_screenshot_mod
     assert!(library.bookmark_note(other, 0).await.unwrap().is_none());
 
     library.set_screenshot_mode(true);
-    assert!(library.bookmark_note(book, 0).await.unwrap().is_none());
+    assert!(matches!(
+        library.bookmark_note(book, 0).await,
+        Err(LibraryError::BookmarkNotesUnavailable)
+    ));
     assert!(library.bookmark_notes(book).await.unwrap().is_empty());
     assert!(matches!(
         library
@@ -701,5 +704,85 @@ async fn reads_only_the_requested_note_and_keeps_notes_private_in_screenshot_mod
             .as_ref()
             .map(omnileaf_engine::BookmarkNote::as_str),
         Some("Example")
+    );
+}
+
+#[tokio::test]
+async fn one_addition_receipt_undoes_only_the_pages_it_still_owns() {
+    let sample = SampleLibrary::open("bookmark-addition-undo").await;
+    let series = sample.series_named(FIRST_SERIES).await;
+    let books = sample.books(series).await;
+    let book = books[0].id;
+    let other = books[1].id;
+    let library = &sample.library;
+    library.bookmark_pages(book, vec![3], true).await.unwrap();
+
+    let (added, undo) = library
+        .add_bookmarks_undoable(vec![
+            ClearedBookmarks {
+                book,
+                pages: vec![1, 2, 3],
+            },
+            ClearedBookmarks {
+                book: other,
+                pages: vec![0],
+            },
+        ])
+        .await
+        .unwrap();
+
+    assert_eq!(
+        added,
+        [
+            ClearedBookmarks {
+                book,
+                pages: vec![1, 2]
+            },
+            ClearedBookmarks {
+                book: other,
+                pages: vec![0]
+            },
+        ]
+    );
+    let (nothing, no_undo) = library
+        .add_bookmarks_undoable(vec![ClearedBookmarks {
+            book,
+            pages: vec![1, 2, 3],
+        }])
+        .await
+        .unwrap();
+    assert!(nothing.is_empty());
+    assert!(no_undo.is_none());
+    library
+        .set_bookmark_note(book, 2, "New note".to_owned())
+        .await
+        .unwrap();
+    let undo = undo.unwrap();
+    assert_eq!(
+        library.undo_bookmark_addition(undo).await.unwrap(),
+        [
+            ClearedBookmarks {
+                book,
+                pages: vec![1]
+            },
+            ClearedBookmarks {
+                book: other,
+                pages: vec![0]
+            },
+        ]
+    );
+    assert!(
+        library
+            .undo_bookmark_addition(undo)
+            .await
+            .unwrap()
+            .is_empty()
+    );
+    assert_eq!(
+        library.clear_bookmarks(vec![book, other]).await.unwrap(),
+        [ClearedBookmarks {
+            book,
+            pages: vec![2, 3]
+        },]
     );
 }

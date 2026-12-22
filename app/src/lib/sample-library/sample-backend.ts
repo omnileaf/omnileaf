@@ -194,6 +194,8 @@ interface RemovedBook {
 
 type RemovalTarget = Parameters<FakeBackend["removeFromLibrary"]>[0][number];
 
+const RECENT_UNDO_LIMIT = 32;
+
 const PLATFORMS = ["android", "ios", "macos", "windows", "linux"] as const;
 const LIBRARY_STATES = [
   "ready",
@@ -1014,13 +1016,35 @@ export function sampleBackend(
   const progress = new SampleReadingProgress();
   const markVersions = new Map<string, number>();
   type UndoOutcome = Awaited<ReturnType<FakeBackend["undoLibraryChange"]>>;
-  const undo = new Map<number, () => UndoOutcome>();
+  type RestoreAddition = NonNullable<
+    ReturnType<SampleBookmarks["add"]>["restore"]
+  >;
+  type UndoEntry =
+    | { kind: "change"; restore: () => UndoOutcome }
+    | { kind: "bookmarkAddition"; restore: RestoreAddition };
+  const undo = new Map<number, UndoEntry>();
   let undoId = 0;
 
-  function keepUndo(restore: () => UndoOutcome): number {
+  function keepReceipt(entry: UndoEntry): number {
+    if (undo.size >= RECENT_UNDO_LIMIT) {
+      const oldest = undo.keys().next().value;
+      if (oldest !== undefined) {
+        undo.delete(oldest);
+      }
+    }
     undoId += 1;
-    undo.set(undoId, restore);
+    undo.set(undoId, entry);
     return undoId;
+  }
+  function keepUndo(restore: () => UndoOutcome): number {
+    return keepReceipt({ kind: "change", restore });
+  }
+  function undoAddition(restore: RestoreAddition) {
+    const removed = restore();
+    if (removed.length > 0) {
+      events.emit("library-changed", null);
+    }
+    return removed;
   }
   function keepBookmarkUndo(
     restore: (() => UndoOutcome) | null,
@@ -3346,9 +3370,20 @@ export function sampleBackend(
       });
     },
     undoLibraryChange: (id) => {
-      const restored = undo.get(id)?.() ?? "unavailable";
+      const entry = undo.get(id);
+      if (entry === undefined) {
+        return "unavailable";
+      }
+      const restored =
+        entry.kind === "change"
+          ? entry.restore()
+          : undoAddition(entry.restore).length > 0
+            ? "restored"
+            : "unavailable";
       if (restored === "restored") {
-        undo.set(id, () => "restored");
+        undo.set(id, { kind: "change", restore: () => "restored" });
+      } else if (restored === "unavailable") {
+        undo.delete(id);
       }
       return restored;
     },
@@ -3497,7 +3532,13 @@ export function sampleBackend(
     },
     bookmarkNote: (book, page) => {
       validateBookmarkPage(page);
-      return screenshotMode ? null : bookmarks.note(book, page);
+      if (screenshotMode) {
+        throw failure(
+          "bookmarkNotesUnavailable",
+          "bookmark notes are hidden in Screenshot mode",
+        );
+      }
+      return bookmarks.note(book, page);
     },
     setBookmarkNote: (book, page, text) => {
       validateBookmarkPage(page);
@@ -3511,6 +3552,25 @@ export function sampleBackend(
         events.emit("library-changed", null);
       }
       return null;
+    },
+    addBookmarksUndoable: (targets) => {
+      const { added, restore } = bookmarks.add(targets);
+      if (restore === null) {
+        return { added, undo: null };
+      }
+      events.emit("library-changed", null);
+      return {
+        added,
+        undo: keepReceipt({ kind: "bookmarkAddition", restore }),
+      };
+    },
+    undoBookmarkAddition: (id) => {
+      const entry = undo.get(id);
+      if (entry?.kind !== "bookmarkAddition") {
+        return { removed: [] };
+      }
+      undo.delete(id);
+      return { removed: undoAddition(entry.restore) };
     },
     removeBookmarksUndoable: (book, pages) => {
       const restore = bookmarks.remove([{ book, pages }]);
