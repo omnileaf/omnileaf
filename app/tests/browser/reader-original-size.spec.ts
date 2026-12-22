@@ -309,10 +309,11 @@ test("uses the delivered size when changing Fit after the page loads", async ({
     .getByRole("group", { name: "Quick settings" })
     .getByRole("button", { name: "Fit", exact: true });
 
+  const screen = page.getByRole("menuitemradio", { name: "Screen" });
+
   await fit.press("Enter");
-  await expect(
-    page.getByRole("menuitemradio", { name: "Screen" }),
-  ).toHaveAttribute("aria-checked", "true");
+  await expect(screen).toHaveAttribute("aria-checked", "true");
+  await expect(screen).toBeFocused();
   await page.keyboard.press("End");
   await page.keyboard.press("Enter");
 
@@ -329,6 +330,7 @@ test("uses the delivered size when changing Fit after the page loads", async ({
   expect(await boxOf(image(page, 1))).toMatchObject(SMALL);
 
   await fit.press("Enter");
+  await expect(screen).toBeFocused();
   await page.keyboard.press("Home");
   await page.keyboard.press("Enter");
   await expect
