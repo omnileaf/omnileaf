@@ -7,7 +7,7 @@ import {
   openLongStrip,
   readerBackend,
   servePages,
-  tallStripBackend,
+  tallStripBook,
 } from "./reader-book.ts";
 
 const SHARED = "omnileaf.readerSettings.all";
@@ -204,26 +204,38 @@ test.describe("phone drawer filter focus", { tag: "@native" }, () => {
 });
 
 test.describe("long-strip page filters", { tag: "@native" }, () => {
-  test.use({ backend: tallStripBackend(DEFAULT_BACKEND) });
+  test.use({
+    backend: {
+      ...DEFAULT_BACKEND,
+      openBook: () => ({
+        ...tallStripBook(),
+        reading: { state: "started", page: 14 },
+        startPage: 13,
+      }),
+    },
+  });
 
-  test("applies the same treatment to strip artwork while leaving its surface alone", async ({
+  test("filters mid-strip artwork through inheritance and preserves the offset", async ({
     page,
   }) => {
     await openLongStrip(page);
+    const strip = page.locator("[data-strip]");
+    const artwork = strip.locator('img[alt="Page 14"]');
+    await expect(artwork).toBeInViewport();
     await openSettings(page);
+
+    const before = await strip.evaluate((element) => element.scrollTop);
+    expect(before).toBeGreaterThan(0);
 
     await choose(page, "Sepia");
 
-    const strip = page.locator("[data-strip]");
-    await expect(strip.locator('img[alt="Page 1"]')).toHaveCSS(
-      "filter",
-      "sepia(0.94)",
-    );
+    await expect(artwork).toHaveCSS("filter", "sepia(0.94)");
     await expect(strip).toHaveCSS("filter", "none");
+    await expect(strip.locator('img[style*="filter"]')).toHaveCount(0);
+    expect(await strip.evaluate((element) => element.scrollTop)).toBe(before);
+
     await page.getByRole("button", { name: "Cancel filter preview" }).click();
-    await expect(strip.locator('img[alt="Page 1"]')).toHaveCSS(
-      "filter",
-      "none",
-    );
+    await expect(artwork).toHaveCSS("filter", "none");
+    expect(await strip.evaluate((element) => element.scrollTop)).toBe(before);
   });
 });

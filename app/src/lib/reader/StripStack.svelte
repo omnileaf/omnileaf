@@ -414,6 +414,7 @@
   bind:clientHeight={spaceHeight}
   bind:clientWidth={spaceWidth}
   data-strip
+  style:--strip-artwork-filter={artworkFilter}
   class={[
     "absolute inset-none grid overflow-y-auto overscroll-contain desktop:scrollbar-none",
     isCropped && "scroll-anchor-none",
@@ -455,7 +456,6 @@
             alt={m.reader_page({ page: index + 1 })}
             decoding="async"
             draggable="false"
-            style:filter={artworkFilter}
             class="block select-none block-full inline-full"
             onload={(event) => {
               if (event.currentTarget instanceof HTMLImageElement) {
@@ -509,3 +509,9 @@
     style:top="calc({progress} * (100% - var(--spacing-strip-rail-thumb)))"
   ></span>
 </div>
+
+<style>
+  img {
+    filter: var(--strip-artwork-filter, none);
+  }
+</style>
