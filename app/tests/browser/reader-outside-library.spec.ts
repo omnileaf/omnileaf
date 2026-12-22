@@ -7,8 +7,8 @@ import {
   servePages,
   READER_MORE,
 } from "./reader-book.ts";
+import { stopTheClock } from "./stopped-clock.ts";
 
-const CONTROLS_PAUSE_AHEAD_MS = 500;
 const FAKE_SERIES_ID = "0190a3e4-0000-8000-8000-00000000dead";
 const SERIES_URL = new RegExp(`/series/${FAKE_SERIES_ID}$`);
 
@@ -60,8 +60,7 @@ test.describe(
       await servePages(page);
       await page.goto(`/read/${BOOK.id}`);
       await expect(page.getByRole("heading", { level: 1 })).toBeAttached();
-      const now = await page.evaluate(() => Date.now());
-      await page.clock.pauseAt(now + CONTROLS_PAUSE_AHEAD_MS);
+      await stopTheClock(page);
       await page.getByRole("button", { name: READER_MORE }).focus();
       await page.keyboard.press("Enter");
 

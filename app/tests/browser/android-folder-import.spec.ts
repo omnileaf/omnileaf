@@ -18,6 +18,7 @@ const FIRST = { name: "Comics", location: "Internal storage › Comics" };
 const SECOND = { name: "Manga", location: "SD card › Manga" };
 const SCAN_CHANGED = "folder-scan-changed";
 const UNDO_WINDOW_MS = 10_000;
+const PAUSED_AHEAD_MS = 10_000;
 
 type WireScan = Awaited<ReturnType<FakeBackend["libraryFolderScans"]>>[number];
 
@@ -35,6 +36,11 @@ function importState(scan: number, folder: typeof FIRST): WireScan {
           : { kind: "queued" },
     },
   };
+}
+
+async function stopTheClock(page: Page): Promise<void> {
+  const now = await page.evaluate(() => Date.now());
+  await page.clock.pauseAt(now + PAUSED_AHEAD_MS);
 }
 
 for (const entry of ["first launch", "Settings Library"] as const) {
@@ -189,6 +195,7 @@ test.describe("the sample's folders being imported", { tag: "@native" }, () => {
     const counting = folderRow(page, "Sample Weekly");
     const waiting = folderRow(page, "Sample Monthly");
     await expect(waiting.getByText(/Waiting to count/)).toBeVisible();
+    await stopTheClock(page);
 
     await counting
       .getByRole("button", { name: "Remove Sample Weekly" })

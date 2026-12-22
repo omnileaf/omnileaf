@@ -12,6 +12,7 @@ import {
 } from "./fixtures.ts";
 import { TROUBLED_FOLDERS } from "../../src/lib/sample-library/sample-states.ts";
 import { sampleLibraryOn } from "./screens.ts";
+import { stopTheClock } from "./stopped-clock.ts";
 
 const SWITCH_NAME = "Check folders for new books";
 
@@ -156,7 +157,10 @@ function showingFolders(platform: Platform): FakeBackend {
 }
 
 async function showTheFolder(page: Page): Promise<void> {
-  await page.getByRole("button", { name: /^Show the folder, / }).click();
+  const show = page.getByRole("button", { name: /^Show the folder, / });
+  await show.waitFor();
+  await stopTheClock(page);
+  await show.click();
 }
 
 async function leave(page: Page, state: "hidden" | "visible"): Promise<void> {

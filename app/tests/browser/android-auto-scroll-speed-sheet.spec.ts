@@ -2,7 +2,6 @@ import type { Locator, Page } from "@playwright/test";
 
 import {
   bar,
-  holdClockStill,
   scrollTopOf,
   startAutoScroll,
   TOOLBAR_TUCKS_MS,
@@ -101,7 +100,6 @@ test.describe(
       page,
     }) => {
       await startAutoScrollAtASetSpeed(page);
-      await holdClockStill(page);
       await readout(page, 3).click();
       await expect(speedSheet(page)).toBeVisible();
       const opened = await scrollTopOf(page);
@@ -124,6 +122,7 @@ test.describe(
       await readout(page, 3).focus();
       await page.keyboard.press("Enter");
       await expect(speedSheet(page)).toBeVisible();
+      await page.clock.resume();
 
       await page.goBack();
 
@@ -135,7 +134,6 @@ test.describe(
       page,
     }) => {
       await startAutoScrollAtASetSpeed(page);
-      await holdClockStill(page);
       await readout(page, 3).focus();
       await page.keyboard.press("Enter");
       await expect(speedSheet(page)).toBeVisible();
@@ -152,7 +150,6 @@ test.describe(
     }) => {
       await startAutoScrollAtASetSpeed(page);
       await bar(page).getByRole("button", { name: "Pause" }).click();
-      await holdClockStill(page);
       const paused = await scrollTopOf(page);
       await readout(page, 3).click();
       await expect(speedSheet(page)).toBeVisible();
@@ -176,6 +173,7 @@ test.describe(
 
         await readout(page, 3).click();
         await expect(speedSheet(page)).toBeVisible();
+        await page.clock.resume();
 
         expect(await accessibilityViolations(page)).toEqual([]);
       });
