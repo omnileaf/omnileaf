@@ -234,7 +234,12 @@
     ),
   );
   const readerBookmarks = setReaderBookmarks(
-    new ReaderBookmarks(notices, commands, () => screenshotMode.isOn),
+    new ReaderBookmarks(
+      notices,
+      commands,
+      () => screenshotMode.isOn,
+      () => screenshotMode.engineReady,
+    ),
   );
   screenshotMode.onMaskChanged(() => {
     if (screenshotMode.isOn) {

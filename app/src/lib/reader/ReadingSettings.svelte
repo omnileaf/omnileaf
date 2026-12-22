@@ -1,7 +1,7 @@
 <script lang="ts">
   import { Clock, SlidersHorizontal, X } from "@lucide/svelte";
   import { Dialog } from "bits-ui";
-  import { onMount, tick, type Snippet } from "svelte";
+  import { onMount, tick } from "svelte";
   import { on } from "svelte/events";
   import { MediaQuery } from "svelte/reactivity";
 
@@ -18,6 +18,7 @@
   import ToastCard, { TOAST_ICON_SIZE } from "#lib/notices/ToastCard.svelte";
   import { EXPANDED_QUERY } from "#lib/page/breakpoints.ts";
   import { m } from "#lib/paraglide/messages.js";
+  import type { Snippet } from "svelte";
 
   import type { ReaderOrientation } from "./reader-orientation.svelte.ts";
 
@@ -31,7 +32,7 @@
   import type { ReaderSettings } from "./reader-settings.svelte.ts";
   import ReadingSettingsContent from "./ReadingSettingsContent.svelte";
   import type { SeriesReadingDirection } from "./reading-direction.svelte.ts";
-  import { holdsFocusFor } from "./pane-focus.ts";
+  import { closesPaneOnEscape, holdsFocusFor } from "./pane-focus.ts";
   import { readingSettingsSheetLook } from "./reading-settings-look.ts";
   import { SessionTimer } from "./session-timer.svelte.ts";
   import { WINDOWS_FLYOUT } from "./windows-reader-bar.ts";
@@ -51,7 +52,6 @@
   }: {
     orientation?: ReaderOrientation | undefined;
     isOpen: boolean;
-    bookmarks?: Snippet | undefined;
     settings: ReaderSettings;
     reading: SeriesReadingDirection;
     seriesTitle: string;
@@ -62,6 +62,7 @@
     onClose: () => void;
     onReaderHeight?: ((height: number) => void) | undefined;
     onReturnToPage?: (() => void) | undefined;
+    bookmarks?: Snippet | undefined;
   } = $props();
 
   let showsBookmarks = $state(false);
@@ -126,6 +127,18 @@
 
   const sheet = $derived(
     readingSettingsSheetLook(chrome.platform, chrome.width),
+  );
+
+  const bookmarksPane = $derived(
+    bookmarks === undefined
+      ? undefined
+      : {
+          content: bookmarks,
+          isShown: showsBookmarks,
+          toggle: () => {
+            showsBookmarks = !showsBookmarks;
+          },
+        },
   );
 
   const notices = getNotices();
@@ -209,42 +222,13 @@
   }}
 />
 
-{#snippet content()}
-  {#if bookmarks !== undefined}
-    <Button
-      type="button"
-      look="quiet"
-      class="mbe-lg min-block-native-target"
-      aria-pressed={showsBookmarks}
-      onclick={() => {
-        showsBookmarks = !showsBookmarks;
-      }}
-    >
-      {m.reader_bookmark_notes()}
-    </Button>
-    {#if showsBookmarks}
-      {@render bookmarks()}
-    {/if}
-  {/if}
-  {#if !showsBookmarks || bookmarks === undefined}
-    <ReadingSettingsContent
-      {orientation}
-      {settings}
-      {reading}
-      {seriesTitle}
-      {canUseMyPace}
-      {timer}
-      {progressLock}
-    />
-  {/if}
-{/snippet}
-
 {#if isAside}
   {#if isOpen}
     <aside
       bind:offsetHeight={paneHeight}
       {@attach chrome.isCommandBar ? holdsFocusFor("settings") : undefined}
       aria-labelledby={titleId}
+      {@attach closesPaneOnEscape("settings", onClose)}
       class={cn(
         chrome.isCommandBar ? WINDOWS_FLYOUT : READER_GLASS,
         "absolute inset-e-reader-edge flex flex-col",
@@ -275,7 +259,16 @@
         </Button>
       </div>
       <div data-reader-settings={titleId} class="flex-1 overflow-y-auto p-lg">
-        {@render content()}
+        <ReadingSettingsContent
+          {orientation}
+          {settings}
+          {bookmarksPane}
+          {reading}
+          {seriesTitle}
+          {canUseMyPace}
+          {timer}
+          {progressLock}
+        />
       </div>
     </aside>
   {/if}
@@ -338,7 +331,16 @@
         data-reader-settings={titleId}
         class={["overflow-y-auto pbe-sheet-bottom", sheet.list, sheet.body]}
       >
-        {@render content()}
+        <ReadingSettingsContent
+          {orientation}
+          {settings}
+          {bookmarksPane}
+          {reading}
+          {seriesTitle}
+          {canUseMyPace}
+          {timer}
+          {progressLock}
+        />
       </div>
     </DrawerContent>
   </Dialog.Root>

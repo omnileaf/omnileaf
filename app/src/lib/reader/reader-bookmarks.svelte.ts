@@ -22,6 +22,8 @@ import {
   type NoteDraft,
 } from "./bookmark-note-drafts.svelte.ts";
 
+import { keepBookmarkNoteWrite } from "./bookmark-note-writes.ts";
+
 type UndoId = Parameters<typeof commands.undoLibraryChange>[0];
 type BookmarkWrite = Awaited<
   ReturnType<typeof commands.removeBookmarksUndoable>
@@ -58,7 +60,7 @@ interface Retry {
 }
 
 export interface BookmarkNotes {
-  readonly revision: () => number;
+  readonly version: (page: number) => object | undefined;
   readonly draft: (page: number) => NoteDraft | undefined;
   readonly edit: (page: number, text: string) => void;
   readonly discard: (page: number) => void;
@@ -127,7 +129,6 @@ class BookBookmarks {
   version(page: number): object | undefined {
     return this.#saved.get(page);
   }
-  revision = $state(0);
 
   constructor(
     pages: readonly number[],
@@ -280,7 +281,6 @@ class BookBookmarks {
   }
 
   #record(change: Change): void {
-    this.revision += 1;
     for (const page of change.pages) {
       if (change.isOn) {
         this.#pages.add(page);
@@ -378,6 +378,7 @@ export class ReaderBookmarks {
     private readonly notices: Notices,
     private readonly core: BookmarkCommands,
     private readonly isMasked: () => boolean,
+    private readonly notesReady: () => Promise<void> = () => Promise.resolve(),
   ) {}
 
   readonly bookmarkPages: BookmarkCommands["bookmarkPages"] = (
@@ -484,10 +485,10 @@ export class ReaderBookmarks {
 
   #notesFor(book: BookId, entry: BookBookmarks): BookmarkNotes {
     return {
-      revision: () => entry.revision,
+      version: (page) => entry.version(page),
       draft: (page) => this.#drafts.get(book, page),
       edit: (page, text) => {
-        if (!this.isMasked()) {
+        if (!this.isMasked() && !this.#pending.has(book)) {
           this.#drafts.set(book, page, { text, status: "editing" });
         }
       },
@@ -496,13 +497,20 @@ export class ReaderBookmarks {
       },
       read: async (page) => {
         const epoch = this.#noteMaskEpoch;
-        if (this.isMasked()) {
-          return { status: "ok", data: null };
+        const mayRead = (): boolean =>
+          epoch === this.#noteMaskEpoch && !this.isMasked();
+        const unavailable = {
+          status: "error",
+          error: { code: "bookmarkNotesUnavailable", message: "" },
+        } as const;
+        try {
+          await this.notesReady();
+          if (!mayRead()) return unavailable;
+          const result = await this.core.bookmarkNote(book, page);
+          return mayRead() ? result : unavailable;
+        } catch {
+          return unavailable;
         }
-        const result = await this.core.bookmarkNote(book, page);
-        return epoch === this.#noteMaskEpoch && !this.isMasked()
-          ? result
-          : { status: "ok", data: null };
       },
       save: (page, text) => {
         if (this.isMasked() || this.#pending.has(book)) {
@@ -510,12 +518,9 @@ export class ReaderBookmarks {
         }
         const saving: NoteDraft = { text, status: "saving" };
         this.#drafts.set(book, page, saving);
-        void this.#schedule([book], async () => {
+        const write = this.#schedule([book], async () => {
           const trimmed = bookmarkNoteText(text);
-          const saved = await this.core
-            .setBookmarkNote(book, page, trimmed)
-            .catch(() => undefined);
-          if (saved?.status === "ok") {
+          if (await this.#saveNote(book, page, trimmed)) {
             if (this.#drafts.get(book, page) === saving) {
               this.#drafts.delete(book, page);
             }
@@ -532,8 +537,19 @@ export class ReaderBookmarks {
             this.#drafts.set(book, page, { text, status: "failed" });
           }
         });
+        void keepBookmarkNoteWrite(book, write);
       },
     };
+  }
+
+  async #saveNote(book: BookId, page: number, text: string): Promise<boolean> {
+    try {
+      return (
+        (await this.core.setBookmarkNote(book, page, text)).status === "ok"
+      );
+    } catch {
+      return false;
+    }
   }
 
   async #schedule<Result>(

@@ -1,6 +1,8 @@
 <script lang="ts">
   import { X } from "@lucide/svelte";
-  import { SvelteMap } from "svelte/reactivity";
+  import { onDestroy, untrack } from "svelte";
+  import type { Attachment } from "svelte/attachments";
+  import { SvelteMap, SvelteSet } from "svelte/reactivity";
 
   import { Button } from "#lib/components/ui/button/index.ts";
   import { Textarea } from "#lib/components/ui/textarea/index.ts";
@@ -17,6 +19,7 @@
     notes,
     pages,
     page,
+    pageCount,
     pending,
     onJump,
     onRemove,
@@ -24,6 +27,7 @@
     notes: BookmarkNotes;
     pages: ReadonlySet<number>;
     page: number;
+    pageCount: number;
     pending: boolean;
     onJump: (page: number) => void;
     onRemove: (page: number) => void;
@@ -34,48 +38,83 @@
   const formats = $derived(new Intl.NumberFormat(getLocale()));
   const pageLabel = (index: number): string => formats.format(index + 1);
   type NoteRead =
+    | { readonly kind: "loading" }
     | { readonly kind: "read"; readonly text: string | null }
     | { readonly kind: "failed" };
-  const stored = new SvelteMap<number, NoteRead>();
-  let readAttempt = $state(0);
+  interface CachedNote {
+    readonly version: object | undefined;
+    readonly read: NoteRead;
+  }
+  const stored = new SvelteMap<number, CachedNote>();
+  const visible = new SvelteSet<number>();
+  const rows = new SvelteMap<Element, number>();
+  let observer: IntersectionObserver | undefined;
+  onDestroy(() => {
+    observer?.disconnect();
+    rows.clear();
+    stored.clear();
+  });
+
+  function observeNote(index: number): Attachment<HTMLElement> {
+    return (element) => {
+      observer ??= new IntersectionObserver((entries) => {
+        for (const entry of entries) {
+          const index = rows.get(entry.target);
+          if (index === undefined) continue;
+          if (entry.isIntersecting) visible.add(index);
+          else visible.delete(index);
+        }
+      });
+      rows.set(element, index);
+      observer.observe(element);
+      return () => {
+        observer?.unobserve(element);
+        rows.delete(element);
+        visible.delete(index);
+        stored.delete(index);
+      };
+    };
+  }
+
+  function noteAt(index: number): NoteRead | undefined {
+    const cached = stored.get(index);
+    return cached?.version === notes.version(index) ? cached?.read : undefined;
+  }
+
+  function read(index: number, version: object | undefined): void {
+    const loading: CachedNote = { version, read: { kind: "loading" } };
+    stored.set(index, loading);
+    void notes.read(index).then((result) => {
+      if (stored.get(index) !== loading || notes.version(index) !== version)
+        return;
+      stored.set(index, {
+        version,
+        read:
+          result.status === "ok"
+            ? { kind: "read", text: result.data }
+            : { kind: "failed" },
+      });
+    });
+  }
 
   $effect(() => {
-    notes.revision();
-    const attempt = readAttempt;
-    const targets = saved;
-    const current = page;
-    let active = true;
-    const isCurrent = (): boolean => active && attempt === readAttempt;
-    stored.clear();
-    async function read(): Promise<void> {
-      const prior = targets.includes(current) ? [current] : [];
-      for (const index of [
-        ...prior,
-        ...targets.filter((index) => index !== current),
-      ]) {
-        if (!isCurrent()) {
-          return;
-        }
-        const result = await notes.read(index).catch(() => undefined);
-        if (isCurrent()) {
-          stored.set(
-            index,
-            result?.status === "ok"
-              ? { kind: "read", text: result.data }
-              : { kind: "failed" },
-          );
-        }
+    const wanted = new Set([page, ...visible]);
+    for (const index of wanted) {
+      if (!pages.has(index)) continue;
+      const version = notes.version(index);
+      if (
+        untrack(() => stored.get(index))?.version !== version ||
+        !untrack(() => stored.has(index))
+      ) {
+        untrack(() => {
+          read(index, version);
+        });
       }
     }
-    void read();
-    return () => {
-      active = false;
-      stored.clear();
-    };
   });
 
   const draft = $derived(notes.draft(page));
-  const savedNote = $derived(stored.get(page));
+  const savedNote = $derived(noteAt(page));
   const isKept = $derived(pages.has(page));
   const text = $derived(
     draft?.text ?? (savedNote?.kind === "read" ? (savedNote.text ?? "") : ""),
@@ -113,7 +152,7 @@
       dir="auto"
       rows={3}
       value={text}
-      disabled={!canEdit || saving}
+      disabled={!canEdit || pending || saving}
       aria-describedby="{id}-length"
       aria-invalid={tooLong}
       oninput={(event: Event) => {
@@ -142,8 +181,9 @@
       <Button
         type="button"
         look="quiet"
+        class="min-block-native-target min-inline-native-target"
         onclick={() => {
-          readAttempt += 1;
+          read(page, notes.version(page));
         }}
       >
         {m.reader_try_again()}
@@ -164,7 +204,7 @@
           type="button"
           look="quiet"
           class="min-block-native-target"
-          disabled={saving}
+          disabled={pending || saving}
           onclick={() => {
             notes.discard(page);
           }}
@@ -183,11 +223,13 @@
   {:else}
     <ul class="divide-y divide-border">
       {#each saved as index (index)}
-        {@const note = stored.get(index)}
-        <li class="flex items-start gap-sm">
+        {@const note = noteAt(index)}
+        {@const isUnavailable = index >= pageCount}
+        <li {@attach observeNote(index)} class="flex items-start gap-sm">
           <button
             type="button"
             class="flex flex-1 flex-col justify-center rounded-control py-sm text-start min-block-native-target min-inline-none focus-visible:outline-2 focus-visible:outline-accent"
+            disabled={isUnavailable}
             onclick={() => {
               onJump(index);
             }}
@@ -195,6 +237,11 @@
             <span class="font-medium">
               {m.reader_bookmark_note_page({ page: pageLabel(index) })}
             </span>
+            {#if isUnavailable}
+              <span class="text-caption text-muted">
+                {m.reader_bookmark_note_page_unavailable()}
+              </span>
+            {/if}
             {#if note?.kind === "read" && note.text !== null}
               <span
                 dir="auto"

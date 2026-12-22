@@ -2872,6 +2872,7 @@
   "reader_bookmark_note_cancel": "Cancel edit",
   "reader_bookmark_note_saved": "Bookmarks in this volume",
   "reader_bookmark_note_empty": "Your saved pages will appear here.",
+  "reader_bookmark_note_page_unavailable": "Page unavailable",
   "reader_bookmark_note_page": "Page {page}",
   "reader_bookmark_note_remove": "Remove bookmark on page {page}",
   "reader_settings": "Reading settings",

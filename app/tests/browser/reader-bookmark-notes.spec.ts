@@ -69,24 +69,36 @@ test.describe("private bookmark notes", { tag: "@native" }, () => {
   let delayedRead: PromiseWithResolvers<string> | undefined;
   let removed: { page: number; text: string } | undefined;
   let didCapture = false;
+  let heldRemoval: PromiseWithResolvers<undefined> | undefined;
+  let heldUnmask: PromiseWithResolvers<undefined> | undefined;
+  let masked = false;
+  let pagesInBook: number | undefined;
+  let readsFail = false;
+  let originalOpens = 0;
+  const reads: number[] = [];
   let capturePage: Page;
   let captured: PromiseWithResolvers<undefined>;
 
   test.use({
     backend: {
       ...readerBackend(DEFAULT_BACKEND),
-      openBook: (id) => ({
-        ...readerBook(NOT_STARTED),
-        ...(id === NEXT_BOOK.id
-          ? {
-              id,
-              title: NEXT_BOOK.title,
-              previous: { ...NEXT_BOOK, id: BOOK_ID, title: BOOK_TITLE },
-              next: null,
-            }
-          : {}),
-        bookmarkedPages: id === BOOK_ID ? [...saved.keys()] : [],
-      }),
+      openBook: (id) => {
+        const book = readerBook(NOT_STARTED);
+        if (id === BOOK_ID) originalOpens += 1;
+        return {
+          ...book,
+          pages: book.pages.slice(0, pagesInBook),
+          ...(id === NEXT_BOOK.id
+            ? {
+                id,
+                title: NEXT_BOOK.title,
+                previous: { ...NEXT_BOOK, id: BOOK_ID, title: BOOK_TITLE },
+                next: null,
+              }
+            : {}),
+          bookmarkedPages: id === BOOK_ID ? [...saved.keys()] : [],
+        };
+      },
       bookmarkPages: (book, pages, on) => {
         expect(book).toBe(BOOK_ID);
         for (const page of pages) {
@@ -98,15 +110,25 @@ test.describe("private bookmark notes", { tag: "@native" }, () => {
         }
         return null;
       },
-      bookmarkNote: (_book, page) =>
-        delayedRead?.promise ?? (saved.get(page) || null),
+      bookmarkNote: (_book, page) => {
+        reads.push(page);
+        if (readsFail)
+          throw new CommandFailure({
+            code: "bookmarkNotesUnavailable",
+            message: "Note unavailable",
+          });
+        return masked
+          ? null
+          : (delayedRead?.promise ?? (saved.get(page) || null));
+      },
       setBookmarkNote: async (book, page, text) => {
         writes.push({ book, page, text });
         await delayedSave?.promise;
         saved.set(page, text);
         return null;
       },
-      removeBookmarksUndoable: (_book, pages) => {
+      removeBookmarksUndoable: async (_book, pages) => {
+        await heldRemoval?.promise;
         const [page] = pages;
         const text = page === undefined ? undefined : saved.get(page);
         if (page === undefined || text === undefined) {
@@ -124,7 +146,9 @@ test.describe("private bookmark notes", { tag: "@native" }, () => {
         removed = undefined;
         return "restored";
       },
-      setScreenshotMode: async () => {
+      setScreenshotMode: async (on) => {
+        if (!on) await heldUnmask?.promise;
+        masked = on;
         await emitFakeEvent(capturePage, "library-changed");
       },
       captureProblemReportScreenshot: async () => {
@@ -144,6 +168,13 @@ test.describe("private bookmark notes", { tag: "@native" }, () => {
     delayedRead = undefined;
     removed = undefined;
     didCapture = false;
+    heldRemoval = undefined;
+    heldUnmask = undefined;
+    masked = false;
+    reads.length = 0;
+    pagesInBook = undefined;
+    readsFail = false;
+    originalOpens = 0;
   });
 
   test("adds, edits, clears and jumps to a saved page", async ({ page }) => {
@@ -371,6 +402,161 @@ test.describe("private bookmark notes", { tag: "@native" }, () => {
       notice(page, "This change can no longer be undone."),
     ).toBeVisible();
     expect(saved.get(0)).toBe(PRIVATE_NOTE);
+  });
+
+  test("Escape closes the wide settings from the note and restores focus", async ({
+    page,
+    platform,
+  }) => {
+    test.skip(platform !== undefined);
+    await openBook(page);
+    await openNotes(page);
+    await noteAt(page, 1).fill(UNSAVED);
+    await page.keyboard.press("Escape");
+    await expect(noteAt(page, 1)).toHaveCount(0);
+    await expect(
+      page.getByRole("button", { name: "Reading settings", exact: true }),
+    ).toBeFocused();
+    await expect(page).toHaveURL(new RegExp(BOOK_ID, "u"));
+  });
+
+  test("disables editing while a removal is awaiting confirmation", async ({
+    page,
+    platform,
+  }) => {
+    test.skip(platform !== undefined);
+    saved.set(0, PRIVATE_NOTE);
+    heldRemoval = Promise.withResolvers<undefined>();
+    await openBook(page);
+    await openNotes(page);
+    await expect(noteAt(page, 1)).toHaveValue(PRIVATE_NOTE);
+    await page
+      .getByRole("button", { name: "Remove bookmark on page 1" })
+      .click();
+    await expect(noteAt(page, 1)).toBeDisabled();
+    heldRemoval.resolve(undefined);
+    await expect(noteAt(page, 1)).toBeEditable();
+  });
+
+  test("waits for native unmasking before reading a note", async ({
+    page,
+    platform,
+  }) => {
+    const toggle = platform === "ios" ? "Meta+Shift+H" : "Control+Shift+H";
+    saved.set(0, PRIVATE_NOTE);
+    await openBook(page);
+    await openNotes(page);
+    await expect(noteAt(page, 1)).toHaveValue(PRIVATE_NOTE);
+    await page.keyboard.press(toggle);
+    await expect.poll(() => masked).toBe(true);
+    heldUnmask = Promise.withResolvers<undefined>();
+    reads.length = 0;
+
+    await page.keyboard.press(toggle);
+    await page
+      .getByRole("button", { name: "Bookmark notes", exact: true })
+      .click();
+    await expect(noteAt(page, 1)).toBeDisabled();
+    expect(reads).toEqual([]);
+    heldUnmask.resolve(undefined);
+    await expect(noteAt(page, 1)).toHaveValue(PRIVATE_NOTE);
+  });
+
+  test("only loads notes for the current page and nearby bookmarks", async ({
+    page,
+  }) => {
+    for (let index = 0; index < 350; index += 1) saved.set(index, PRIVATE_NOTE);
+    await openBook(page);
+    await openNotes(page);
+    await expect(noteAt(page, 1)).toHaveValue(PRIVATE_NOTE);
+    await expect.poll(() => reads.length).toBeGreaterThan(0);
+    await expect
+      .poll(async () => (await commandsAsked(page)).unanswered)
+      .toBe(0);
+    expect(reads.length).toBeLessThan(40);
+    await savedPage(page, 200).scrollIntoViewIfNeeded();
+    await expect(savedPage(page, 200)).toContainText(PRIVATE_NOTE);
+  });
+
+  test("waits for a pending note before fetching bookmarks for a reopened book", async ({
+    page,
+  }) => {
+    delayedSave = Promise.withResolvers<undefined>();
+    await openBook(page);
+    await openNotes(page);
+    await noteAt(page, 1).fill(PRIVATE_NOTE);
+    await page
+      .getByRole("button", { name: "Add bookmark", exact: true })
+      .click();
+    await expect.poll(() => writes.length).toBe(1);
+    await page.keyboard.press("Escape");
+    await revealControls(page);
+    await page.getByRole("link", { name: /Next chapter/u }).click();
+    await expect(
+      page.getByRole("heading", { name: NEXT_BOOK.title }),
+    ).toBeAttached();
+    await revealControls(page);
+    await page
+      .getByRole("link", { name: /Previous chapter/u })
+      .dispatchEvent("click");
+
+    await page.evaluate(
+      () =>
+        new Promise<void>((resolve) => {
+          requestAnimationFrame(() => {
+            requestAnimationFrame(() => {
+              resolve();
+            });
+          });
+        }),
+    );
+    expect(originalOpens).toBe(1);
+    delayedSave.resolve(undefined);
+    await expect(
+      page.getByRole("heading", { name: BOOK_TITLE }),
+    ).toBeAttached();
+    await openNotes(page);
+    await expect(savedPage(page, 1)).toContainText(PRIVATE_NOTE);
+  });
+
+  test("keeps the note and removal for a saved page outside the book", async ({
+    page,
+  }) => {
+    pagesInBook = 2;
+    saved.set(2, PRIVATE_NOTE);
+    await openBook(page);
+    await openNotes(page);
+    const unavailable = savedPage(page, 3);
+
+    await expect(unavailable).toContainText("Page unavailable");
+    await expect(unavailable).toContainText(PRIVATE_NOTE);
+    await expect(unavailable).toBeDisabled();
+    await expect(noteAt(page, 1)).toBeVisible();
+    await page
+      .getByRole("button", { name: "Remove bookmark on page 3" })
+      .click();
+    await expect.poll(() => saved.has(2)).toBe(false);
+  });
+
+  test("gives a failed note read a native-sized retry", async ({
+    page,
+    platform,
+  }) => {
+    test.skip(platform === undefined);
+    readsFail = true;
+    saved.set(0, PRIVATE_NOTE);
+    await openBook(page);
+    await openNotes(page);
+    await expect(noteAt(page, 1)).toBeDisabled();
+    const retry = page.getByRole("button", { name: "Try again", exact: true });
+    await expect(retry).toBeVisible();
+    const bounds = await retry.boundingBox();
+    expect(bounds?.height).toBeGreaterThanOrEqual(
+      platform === "android" ? 48 : 44,
+    );
+    readsFail = false;
+    await retry.click();
+    await expect(noteAt(page, 1)).toHaveValue(PRIVATE_NOTE);
   });
 
   test("keeps note text out of the DOM sent to report capture", async ({

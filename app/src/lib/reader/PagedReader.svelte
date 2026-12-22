@@ -1961,8 +1961,10 @@
       notes={bookmarkSession.notes}
       pages={bookmarkSession.pages}
       page={turner.shown}
+      {pageCount}
       pending={bookmarkSession.isPending()}
       onJump={(index: number) => {
+        if (index >= pageCount) return;
         openSettings(false);
         jumpByNumber(index);
         heading?.focus({ preventScroll: true });
