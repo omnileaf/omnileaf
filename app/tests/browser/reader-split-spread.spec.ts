@@ -7,6 +7,7 @@ import {
   expect,
   framesPassed,
   openFakeApp,
+  settle,
   test,
 } from "./fixtures.ts";
 import {
@@ -88,8 +89,19 @@ async function openSplitWithKeys(page: Page): Promise<void> {
   await page.keyboard.press("Enter");
 }
 
-async function openSplit(page: Page): Promise<void> {
+/** Opens More and waits for its sheet to stop rising, since a row that moves between the press and the release loses the click. */
+async function openMore(page: Page): Promise<void> {
   await page.getByRole("button", { name: READER_MORE }).click();
+  await settle(
+    page
+      .getByRole("dialog", { name: BOOK_TITLE })
+      .or(page.getByRole("menu"))
+      .first(),
+  );
+}
+
+async function openSplit(page: Page): Promise<void> {
+  await openMore(page);
   await page.getByText("Split spread", { exact: true }).click();
   await expect(page.getByRole("menu", { includeHidden: true })).toHaveCount(0);
   await expect(page.getByRole("dialog", { includeHidden: true })).toHaveCount(
@@ -527,7 +539,7 @@ test("keeps the controls and the page still while the mouse moves on after choos
   await page.goto(`/read/${BOOK_ID}`);
   const first = page.getByRole("img", { name: "Page 1", exact: true });
   await expect(first).toBeVisible();
-  await page.getByRole("button", { name: READER_MORE }).click();
+  await openMore(page);
   const choice = page.getByText("Split spread", { exact: true });
   await choice.hover();
   const { x, y } = await boxOf(choice);
