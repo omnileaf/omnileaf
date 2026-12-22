@@ -119,9 +119,12 @@ for (const entry of ["first launch", "Settings Library"] as const) {
         await page.goBack();
       } else {
         await page.getByRole("link", { name: "Back to Settings" }).click();
+        await expect(
+          page.getByRole("heading", { level: 1, name: "Settings" }),
+        ).toBeFocused();
         await page
+          .getByRole("main")
           .getByRole("link", { name: /^Library/ })
-          .first()
           .click();
       }
       await expect(first.getByText(/Counting/)).toBeVisible();
