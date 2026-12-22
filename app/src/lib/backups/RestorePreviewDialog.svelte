@@ -13,12 +13,16 @@
     preview,
     isRestoring,
     hourCycle,
+    usesStandIns = false,
+    usesSafetyCopy = false,
     onRestore,
     onCancel,
   }: {
     preview: RestorePreview | undefined;
     isRestoring: boolean;
     hourCycle: Intl.LocaleHourCycleKey | undefined;
+    usesStandIns?: boolean;
+    usesSafetyCopy?: boolean;
     onRestore: () => void;
     onCancel: () => void;
   } = $props();
@@ -30,6 +34,9 @@
 
   function madeWords({ madeAtMs, device }: RestorePreview): string | undefined {
     const date = madeAtMs === null ? undefined : madeOn(madeAtMs, hourCycle);
+    if (usesStandIns) {
+      return date;
+    }
     if (date === undefined) {
       return device ?? undefined;
     }
@@ -45,8 +52,10 @@
   androidPhoneLook="iconDialog"
   isBusy={isRestoring}
   busyLabel={m.backups_restoring()}
-  title={m.backups_preview_title()}
-  confirmLabel={m.backups_restore_confirm()}
+  title={usesSafetyCopy
+    ? m.backups_undo_preview_title()
+    : m.backups_preview_title()}
+  confirmLabel={usesSafetyCopy ? m.undo_action() : m.backups_restore_confirm()}
   cancelLabel={m.library_cancel()}
   onConfirm={onRestore}
   {onCancel}
@@ -62,10 +71,16 @@
       {/if}
       <div class={ROW}>
         <dt class="font-medium text-foreground">{m.backups_holds()}</dt>
-        <dd class="text-muted">{holdsWords(shown.current.holds)}</dd>
+        <dd class="text-muted">
+          {holdsWords(usesStandIns ? null : shown.current.holds)}
+        </dd>
       </div>
     </dl>
-    <p>{m.backups_preview_body()}</p>
+    <p>
+      {usesSafetyCopy
+        ? m.backups_undo_preview_body()
+        : m.backups_preview_body()}
+    </p>
     {#if shown.current.readSince}
       <p class="flex items-start gap-sm text-warning-text">
         <TriangleAlert

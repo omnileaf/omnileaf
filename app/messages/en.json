@@ -3799,6 +3799,8 @@
   ],
   "backups_holds_counts": "{books} · {bookmarks} · {categories} · {tags}",
   "backups_holds_uncounted": "Progress, bookmarks, history, categories and tags",
+  "backups_undo_preview_title": "Undo the restore?",
+  "backups_undo_preview_body": "This brings back your earlier library. Changes made since this copy was saved will be replaced, and no new safety copy will be made.",
   "backups_preview_body": "This replaces your progress, bookmarks, history, categories, tags, series edits and Library settings on this phone.",
   "backups_read_since": "You’ve read since then. That reading will be lost.",
   "backups_restore_confirm": "Restore",
