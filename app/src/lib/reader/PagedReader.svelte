@@ -1906,13 +1906,13 @@
     seriesTitle={named.seriesTitle}
     {pageNumber}
     {pageCount}
+    {platform}
+    onPageJump={openPageJump}
     onGuidedPanels={canChooseGuided && !guided
       ? () => {
           void startGuided();
         }
       : undefined}
-    {platform}
-    onPageJump={openPageJump}
     onMarkRead={markRead}
     onStartOver={() => {
       jumpTo(0);
