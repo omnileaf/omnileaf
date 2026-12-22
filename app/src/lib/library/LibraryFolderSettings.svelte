@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { Trash } from "@lucide/svelte";
+  import { ArrowDownUp, Trash } from "@lucide/svelte";
   import { onMount, type Snippet, tick, untrack } from "svelte";
   import { SvelteSet } from "svelte/reactivity";
 
@@ -25,6 +25,8 @@
   import type { AddFolder } from "./add-folder";
   import { androidListLook } from "#lib/settings/android-list-look.svelte.ts";
   import EmptiedFolderCard from "./EmptiedFolderCard.svelte";
+  import FolderReadingOrderDialog from "./FolderReadingOrderDialog.svelte";
+  import { FOLDER_ACTION } from "./folder-action-look";
   import { folderLocation } from "./folder-location";
   import { FolderAdding } from "./folder-adding.svelte";
   import { type FolderScanSource, followFolderScans } from "./folder-scans";
@@ -40,6 +42,8 @@
     type ListFolders,
     type RemoveFolder,
   } from "./library-folders.svelte";
+  import { ACTION_ICON_SIZE } from "./icon-size";
+  import RowActionButton from "./RowActionButton.svelte";
   import LinkedFolders from "./LinkedFolders.svelte";
   import NativeEmptiedFolderCard from "./NativeEmptiedFolderCard.svelte";
   import RemoveBooksDialog from "./RemoveBooksDialog.svelte";
@@ -218,6 +222,13 @@
 
   let linkedFolders: { focusRow: (folder: LibraryFolder) => void } | undefined =
     $state();
+  let editingReadingOrder: LibraryFolder | undefined = $state();
+  let readingOrderAsker: HTMLButtonElement | undefined;
+
+  function closeReadingOrder(): void {
+    editingReadingOrder = undefined;
+  }
+
   let askingToRemoveBooks: LibraryFolder | undefined = $state();
   let booksToRemove: number | undefined = $state();
   let booksRemovalAsker: HTMLButtonElement | undefined;
@@ -381,6 +392,35 @@
   <RescanButton {folder} {rescans} {usesStandIns} />
 {/snippet}
 
+{#snippet linkedActions(folder: LibraryFolder)}
+  {@const shown = libraryFolderShown(folder, usesStandIns)}
+  <RowActionButton
+    label={m.folder_order_action({ name: folderTitle(shown) })}
+    tooltip={m.folder_order_title()}
+    class={FOLDER_ACTION}
+    onclick={(event: MouseEvent & { currentTarget: HTMLButtonElement }) => {
+      readingOrderAsker = event.currentTarget;
+      editingReadingOrder = folder;
+    }}
+  >
+    <ArrowDownUp size={ACTION_ICON_SIZE} aria-hidden="true" />
+  </RowActionButton>
+  {@render rescanButton(folder)}
+{/snippet}
+
+{#if editingReadingOrder !== undefined}
+  <FolderReadingOrderDialog
+    folder={editingReadingOrder.id}
+    name={folderTitle(libraryFolderShown(editingReadingOrder, usesStandIns))}
+    onClose={closeReadingOrder}
+    onSave={closeReadingOrder}
+    onCloseAutoFocus={(event: Event) => {
+      event.preventDefault();
+      readingOrderAsker?.focus();
+    }}
+  />
+{/if}
+
 <div
   class="mbs-pane-gap flex flex-col gap-pane-gap android:mbs-none android:gap-none two-pane:max-inline-section"
 >
@@ -413,7 +453,7 @@
     {adding}
     {notices}
     {usesStandIns}
-    rowAction={rescanButton}
+    rowAction={linkedActions}
     bookCount={(folder: LibraryFolder) => counts.of(folder, countSource)}
     rowNotice={warnsAboveFolders ? undefined : emptiedNotice}
     listNotice={warnsAboveFolders ? emptiedNotices : undefined}

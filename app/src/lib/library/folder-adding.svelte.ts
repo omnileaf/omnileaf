@@ -1,5 +1,8 @@
+import { SvelteMap } from "svelte/reactivity";
+
 import type {
   FolderBeingAdded,
+  FolderScan,
   FolderScanState,
   IpcErrorCode,
   LibraryFolder,
@@ -20,9 +23,20 @@ export type MayPick = () => Promise<boolean>;
 
 const ALWAYS_PICK: MayPick = () => Promise.resolve(true);
 
+export interface FolderOrderOffer {
+  readonly scan: ScanId;
+  readonly folder: LibraryFolder["id"];
+  readonly name: string;
+}
+
 export class FolderAdding implements FolderScanFollower {
   readonly #followed = new FollowedAdd();
   readonly #imports = new FollowedImports();
+  readonly #pendingOrders = new Set<ScanId>();
+  readonly #orderOffers = new SvelteMap<
+    LibraryFolder["id"],
+    FolderOrderOffer
+  >();
   #isAsking = false;
   #isPicking = $state(false);
   #awaited: ScanId | undefined = $state();
@@ -67,6 +81,24 @@ export class FolderAdding implements FolderScanFollower {
 
   get importResults(): readonly ImportResult[] {
     return this.#imports.results;
+  }
+
+  get orderOffers(): readonly FolderOrderOffer[] {
+    return [...this.#orderOffers.values()];
+  }
+
+  #finishOrderOffer(scan: ScanId, result: FolderScan): void {
+    if (this.#pendingOrders.delete(scan) && result.folder != null) {
+      this.#orderOffers.set(result.folder, {
+        scan,
+        folder: result.folder,
+        name: result.name,
+      });
+    }
+  }
+
+  dismissOrderOffer(folder: LibraryFolder["id"]): void {
+    this.#orderOffers.delete(folder);
   }
 
   get isAdding(): boolean {
@@ -118,6 +150,17 @@ export class FolderAdding implements FolderScanFollower {
   }
 
   follow(state: FolderScanState): void {
+    const { scan, task } = state;
+    if (task.kind !== "rescanning") {
+      if (task.step.kind === "finished") {
+        this.#finishOrderOffer(scan, task.step.result);
+      } else if (
+        task.step.kind === "failed" ||
+        task.step.kind === "cancelled"
+      ) {
+        this.#pendingOrders.delete(scan);
+      }
+    }
     if (state.task.kind === "importing") {
       const failure = this.#imports.follow(state);
       if (failure !== undefined) {
@@ -162,6 +205,21 @@ export class FolderAdding implements FolderScanFollower {
     if (result.status === "error") {
       this.#fail(result.error.code);
       return;
+    }
+    if (
+      result.data !== null &&
+      (!("failure" in result.data) || result.data.failure === null)
+    ) {
+      const { scan } = result.data;
+      this.#pendingOrders.add(scan);
+      const legacy = this.#followed.outcome;
+      if (this.#followed.latest === scan && legacy.kind === "scanned") {
+        this.#finishOrderOffer(scan, legacy.scan);
+      }
+      const imported = this.importResults.find((item) => item.scan === scan);
+      if (imported !== undefined) {
+        this.#finishOrderOffer(scan, imported.result);
+      }
     }
     if (result.data !== null && "failure" in result.data) {
       const { scan, failure } = result.data;

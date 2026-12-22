@@ -1,0 +1,89 @@
+<script lang="ts">
+  import { tick } from "svelte";
+
+  import { Button } from "#lib/components/ui/button/index.ts";
+  import { m } from "#lib/paraglide/messages.js";
+  import { folderStandIn } from "#lib/screenshot-mode/stand-ins.ts";
+
+  import type {
+    FolderAdding,
+    FolderOrderOffer,
+  } from "./folder-adding.svelte.ts";
+  import { folderRemovals } from "./folder-removals.ts";
+  import FolderReadingOrderDialog from "./FolderReadingOrderDialog.svelte";
+
+  let {
+    adding,
+    usesStandIns,
+    focusAfter,
+  }: {
+    adding: FolderAdding;
+    usesStandIns: boolean;
+    focusAfter: () => void;
+  } = $props();
+
+  const removals = folderRemovals();
+  const offers = $derived(
+    adding.orderOffers.filter(
+      ({ scan, folder }) => !removals.hasImport(scan) && !removals.has(folder),
+    ),
+  );
+  let opened: FolderOrderOffer | undefined = $state();
+  let opener: HTMLButtonElement | undefined;
+  const shown = $derived(offers.find(({ scan }) => scan === opened?.scan));
+
+  function shownName(offer: FolderOrderOffer): string {
+    return usesStandIns ? folderStandIn(offer.name) : offer.name;
+  }
+
+  async function dismiss(offer: FolderOrderOffer): Promise<void> {
+    adding.dismissOrderOffer(offer.folder);
+    opened = undefined;
+    await tick();
+    focusAfter();
+  }
+</script>
+
+{#each offers as offer (offer.scan)}
+  <div
+    class="flex flex-col items-start gap-sm rounded-card border border-border bg-card p-md"
+  >
+    <p class="text-body">{m.folder_order_offer({ name: shownName(offer) })}</p>
+    <div class="flex flex-wrap gap-xs">
+      <Button
+        look="dialog-primary"
+        onclick={(event: MouseEvent & { currentTarget: HTMLButtonElement }) => {
+          opener = event.currentTarget;
+          opened = offer;
+        }}
+      >
+        {m.folder_order_title()}
+      </Button>
+      <Button
+        look="dialog-secondary"
+        onclick={() => {
+          void dismiss(offer);
+        }}
+      >
+        {m.first_launch_skip_desktop()}
+      </Button>
+    </div>
+  </div>
+{/each}
+
+{#if shown !== undefined}
+  <FolderReadingOrderDialog
+    folder={shown.folder}
+    name={shownName(shown)}
+    onClose={() => {
+      opened = undefined;
+    }}
+    onSave={() => {
+      void dismiss(shown);
+    }}
+    onCloseAutoFocus={(event: Event) => {
+      event.preventDefault();
+      if (opener?.isConnected === true) opener.focus();
+    }}
+  />
+{/if}

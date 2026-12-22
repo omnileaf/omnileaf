@@ -191,3 +191,50 @@ test("ends an add it showed running once a full list no longer has it", () => {
 
   expect([adding.outcome.kind, adding.isAdding]).toEqual(["idle", false]);
 });
+
+test("offers a preset only for the import that finishes successfully", async () => {
+  const notices = new Notices();
+  const folder = "24" as NonNullable<FolderScan["folder"]>;
+  const beingAdded = { name: SCAN.name, location: "/sample/Comics" };
+  const adding = new FolderAdding(
+    () => Promise.resolve({ status: "ok", data: { scan: scanId(1) } }),
+    () => notices,
+  );
+  const importing = { kind: "importing", beingAdded, folder } as const;
+  const finished = { kind: "finished", result: { ...SCAN, folder } } as const;
+
+  await adding.add();
+  adding.follow({
+    scan: scanId(2),
+    revision: 1,
+    task: { ...importing, step: finished },
+  });
+  expect(adding.orderOffers).toEqual([]);
+  adding.follow({
+    scan: scanId(1),
+    revision: 2,
+    task: { ...importing, step: { kind: "cancelled" } },
+  });
+  adding.follow({
+    scan: scanId(1),
+    revision: 1,
+    task: { ...importing, step: finished },
+  });
+
+  expect(adding.orderOffers).toEqual([]);
+});
+
+test("keeps the preset offer after its count notice is dismissed", async () => {
+  const notices = new Notices();
+  const folder = "24" as NonNullable<FolderScan["folder"]>;
+  const adding = new FolderAdding(startedScan(1), () => notices);
+  const result = { ...SCAN, folder };
+
+  adding.follow(stateOf(1, 1, { kind: "finished", result }));
+  await adding.add();
+  adding.dismissLegacy();
+
+  expect(adding.orderOffers).toEqual([{ scan: 1, folder, name: SCAN.name }]);
+  adding.dismissOrderOffer(folder);
+  expect(adding.orderOffers).toEqual([]);
+});
