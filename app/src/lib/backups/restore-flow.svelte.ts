@@ -4,12 +4,13 @@ import { assertNever } from "#lib/assert-never.ts";
 import type {
   ChosenBackup,
   commands,
+  FolderToLink,
   RecentId,
   RestoreOutcome,
   RestorePreview,
 } from "#lib/ipc/bindings.ts";
 import { failureNotice, MAY_LAPSE } from "#lib/notices/notice-failure.ts";
-import type { Notices } from "#lib/notices/notices.ts";
+import type { Notice, Notices } from "#lib/notices/notices.ts";
 import { m } from "#lib/paraglide/messages.js";
 
 import { refusalWords, undoLosesWords } from "./backup-words.ts";
@@ -26,7 +27,7 @@ export type RestoreCommands = Pick<
 
 export type RestoreSource =
   | { readonly kind: "file" }
-  | { readonly kind: "recent"; readonly id: RecentId };
+  | { readonly kind: "recent" | "safetyCopy"; readonly id: RecentId };
 
 export type PasswordProblem = "wrong" | "tooLong";
 
@@ -51,12 +52,19 @@ const IDLE: RestoreStep = { kind: "idle" };
 /** Choosing a backup, its password, the one confirmation, the restore and its Undo. */
 export class RestoreFlow {
   step: RestoreStep = $state.raw(IDLE);
-  #source: RestoreSource = { kind: "file" };
+  #active = true;
+  #retry: Notice | undefined;
+  #source = $state.raw<RestoreSource>({ kind: "file" });
 
   constructor(
     private readonly restore: RestoreCommands,
-    private readonly notices: () => Pick<Notices, "show" | "offerUndo">,
-    private readonly onLibraryChanged: () => Promise<void>,
+    private readonly notices: () => Pick<
+      Notices,
+      "show" | "offerUndo" | "withdraw"
+    >,
+    private readonly onLibraryChanged: (
+      folders?: FolderToLink[],
+    ) => Promise<void>,
     private readonly offersUndo: () => boolean,
   ) {}
 
@@ -64,16 +72,46 @@ export class RestoreFlow {
     return this.step.kind !== "idle";
   }
 
+  get usesSafetyCopy(): boolean {
+    return this.#source.kind === "safetyCopy";
+  }
+
+  #isActive(): boolean {
+    return this.#active;
+  }
+
+  dispose(): void {
+    this.#active = false;
+    this.#withdrawRetry();
+    const step = this.step;
+    if (
+      (step.kind === "password" && !step.isOpening) ||
+      (step.kind === "preview" && !step.isRestoring)
+    ) {
+      this.#letGo(step.handle);
+    }
+  }
+
   async choose(source: RestoreSource): Promise<void> {
-    if (this.step.kind !== "idle") {
+    if (!this.#isActive() || this.step.kind !== "idle") {
       return;
     }
+    this.#withdrawRetry();
     this.#source = source;
     this.step = { kind: "choosing" };
     const chosen =
       source.kind === "file"
         ? await this.restore.chooseBackup()
         : await this.restore.chooseRecentBackup(source.id);
+    if (!this.#isActive()) {
+      if (
+        chosen.status === "ok" &&
+        (chosen.data.kind === "preview" || chosen.data.kind === "needsPassword")
+      ) {
+        this.#letGo(chosen.data.handle);
+      }
+      return;
+    }
     if (chosen.status === "error") {
       this.step = IDLE;
       this.#failed();
@@ -114,11 +152,19 @@ export class RestoreFlow {
 
   async open(password: string): Promise<void> {
     const step = this.step;
-    if (step.kind !== "password" || step.isOpening) {
+    if (!this.#isActive() || step.kind !== "password" || step.isOpening) {
       return;
     }
     this.step = { ...step, isOpening: true };
     const opened = await this.restore.openSealedBackup(step.handle, password);
+    if (!this.#isActive()) {
+      this.#letGo(
+        opened.status === "ok" && opened.data.kind === "preview"
+          ? opened.data.handle
+          : step.handle,
+      );
+      return;
+    }
     if (opened.status === "error") {
       this.#letGo(step.handle);
       this.#failed();
@@ -175,11 +221,21 @@ export class RestoreFlow {
 
   async confirm(): Promise<void> {
     const step = this.step;
-    if (step.kind !== "preview" || step.isRestoring) {
+    if (!this.#isActive() || step.kind !== "preview" || step.isRestoring) {
       return;
     }
     this.step = { ...step, isRestoring: true };
+    if (this.#source.kind === "safetyCopy") {
+      void this.restore.discardChosenBackup(step.handle);
+      await this.undo(this.#source.id);
+      this.step = IDLE;
+      return;
+    }
     const restored = await this.restore.restoreBackup(step.handle);
+    if (!this.#isActive()) {
+      this.#letGo(step.handle);
+      return;
+    }
     if (restored.status === "error") {
       this.#letGo(step.handle);
       this.#failed();
@@ -202,7 +258,7 @@ export class RestoreFlow {
             void this.undo(safetyCopy);
           },
         });
-        await this.onLibraryChanged();
+        await this.onLibraryChanged(outcome.foldersToLink);
         return;
       }
       case "bookOpen":
@@ -246,7 +302,9 @@ export class RestoreFlow {
       default:
         assertNever(answer);
     }
-    await this.onLibraryChanged();
+    if (this.#isActive()) {
+      await this.onLibraryChanged();
+    }
   }
 
   #letGo(handle: string): void {
@@ -260,7 +318,7 @@ export class RestoreFlow {
 
   #failed(title: string = m.backups_restore_failed()): void {
     const source = this.#source;
-    this.notices().show({
+    this.#retry = {
       ...failureNotice(title),
       action: {
         label: m.backups_try_again(),
@@ -268,6 +326,14 @@ export class RestoreFlow {
           void this.choose(source);
         },
       },
-    });
+    };
+    this.notices().show(this.#retry);
+  }
+
+  #withdrawRetry(): void {
+    if (this.#retry !== undefined) {
+      this.notices().withdraw(this.#retry);
+      this.#retry = undefined;
+    }
   }
 }

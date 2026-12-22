@@ -22,7 +22,7 @@ function heard() {
       show: (notice: Notice) => {
         shown.push(notice);
       },
-      withdraw: () => undefined,
+      withdraw: vi.fn(),
       offerUndo: (offer: UndoOffer) => {
         offers.push(offer);
       },
@@ -104,7 +104,10 @@ test("restores through the preview, then offers Undo, which says the restore was
   await flow.confirm();
 
   expect(flow.step.kind).toBe("idle");
-  expect(changed).toHaveBeenCalledOnce();
+  expect(changed).toHaveBeenCalledExactlyOnceWith([
+    { name: "Comics", place: "Internal storage" },
+    { name: "Manga", place: "SD card" },
+  ]);
   expect(said.offers.map(({ title }) => title)).toEqual(["Library restored"]);
   said.offers[0]?.undo();
   await vi.waitFor(() => {
@@ -421,4 +424,86 @@ test("serializes changes and backup, leaving older status reads behind", async (
   expect(change).toHaveBeenCalledOnce();
   expect(backUp).not.toHaveBeenCalled();
   expect(page.status?.settings.keep).toBe("thirty");
+});
+
+test("discards a picker result that comes back after leaving Backups", async () => {
+  const base = sample();
+  const picker =
+    Promise.withResolvers<Awaited<ReturnType<typeof base.chooseBackup>>>();
+  const discard = vi.fn(base.discardChosenBackup);
+  const flow = new RestoreFlow(
+    {
+      ...base,
+      chooseBackup: () => picker.promise,
+      discardChosenBackup: discard,
+    },
+    () => heard().notices,
+    () => Promise.resolve(),
+    () => true,
+  );
+
+  const choosing = flow.choose({ kind: "file" });
+  flow.dispose();
+  const chosen = await base.chooseBackup();
+  picker.resolve(chosen);
+  await choosing;
+
+  expect(discard).toHaveBeenCalledWith("sample-1");
+  expect(flow.step.kind).toBe("idle");
+});
+
+test("withdraws both retry notices and prevents their actions after leaving Backups", async () => {
+  const said = heard();
+  const broken = sample({ restore: "fails", copy: "fails" });
+  const choose = vi.fn(broken.chooseBackup);
+  const flow = new RestoreFlow(
+    { ...broken, chooseBackup: choose },
+    () => said.notices,
+    () => Promise.resolve(),
+    () => true,
+  );
+  const copy = new SaveCopy(
+    broken.saveBackupCopy,
+    () => said.notices,
+    () => false,
+  );
+  await flow.choose({ kind: "file" });
+  await flow.confirm();
+  copy.open();
+  await copy.saveCopy();
+
+  flow.dispose();
+  copy.dispose();
+  for (const notice of said.shown) {
+    notice.action?.run();
+    expect(said.notices.withdraw).toHaveBeenCalledWith(notice);
+  }
+
+  expect(choose).toHaveBeenCalledOnce();
+  expect(copy.isOpen).toBe(false);
+});
+
+test("confirms a safety copy using Undo without writing a second one", async () => {
+  const base = sample();
+  const said = heard();
+  const restore = vi.fn(base.restoreBackup);
+  const undo = vi.fn(base.undoRestore);
+  const flow = new RestoreFlow(
+    { ...base, restoreBackup: restore, undoRestore: undo },
+    () => said.notices,
+    () => Promise.resolve(),
+    () => true,
+  );
+  const id = {
+    place: "insideApp",
+    file: "before-restoring.omnileaf-backup",
+  } as const;
+
+  await flow.choose({ kind: "safetyCopy", id });
+  expect(flow.step.kind).toBe("preview");
+  expect(undo).not.toHaveBeenCalled();
+  await flow.confirm();
+
+  expect(undo).toHaveBeenCalledExactlyOnceWith(id);
+  expect(restore).not.toHaveBeenCalled();
 });
