@@ -680,19 +680,33 @@ test.describe("the long strip opened partway", () => {
         .toBeCloseTo(share, 2);
 
       release();
-      await hasLoaded(stripPage(page, STRADDLING_PAGE));
+      const restoredPage = stripPage(page, STRADDLING_PAGE);
+      await hasLoaded(restoredPage);
+      const croppedRatio = SIDES_CROPPED.width / SIDES_CROPPED.height;
+      await expect
+        .poll(async () =>
+          Math.abs((await ratioOf(restoredPage)) - croppedRatio),
+        )
+        .toBeLessThan(RATIO_CLOSE);
       await expect
         .poll(() => shareAboveStripTop(page, STRADDLING_PAGE))
         .toBeCloseTo(share, 2);
       const viewport = page.viewportSize();
+      const previousWidth = await restoredPage.evaluate(
+        (image) => image.getBoundingClientRect().width,
+      );
       await page.setViewportSize({
-        width: Math.round((viewport?.width ?? 0) * NARROWER),
+        width: 560,
         height: viewport?.height ?? 0,
       });
       await expect
+        .poll(() =>
+          restoredPage.evaluate((image) => image.getBoundingClientRect().width),
+        )
+        .toBeLessThan(previousWidth);
+      await expect
         .poll(() => shareAboveStripTop(page, STRADDLING_PAGE))
         .toBeCloseTo(share, 2);
-
       await cropSwitch(page).click();
       await expect(stripPage(page, STRADDLING_PAGE)).toHaveAttribute(
         "src",

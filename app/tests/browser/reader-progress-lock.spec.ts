@@ -1,6 +1,6 @@
 import type { Locator, Page } from "@playwright/test";
 
-import { DEFAULT_BACKEND, expect, test } from "./fixtures.ts";
+import { DEFAULT_BACKEND, expect, framesPassed, test } from "./fixtures.ts";
 import {
   BOOK_ID,
   BOOK_SERIES_ID,
@@ -299,6 +299,14 @@ test(
     await expect(image(page, pageCount)).toBeVisible();
     expect(reports).toEqual(["restored 1", "shown 2"]);
 
+    const relock = await openSettings(page);
+    await relock.press("Space");
+    await expect(relock).toBeChecked();
+    await relock.press("Space");
+    await closeSettings(page);
+    await framesPassed(page);
+    expect(reports).toEqual(["restored 1", "shown 2"]);
+
     await page.keyboard.press("ArrowRight");
 
     await expect(
@@ -350,3 +358,89 @@ test(
     ).toBeVisible();
   },
 );
+
+async function unlockStripFromPageTwo(
+  page: Page,
+): Promise<{ readonly strip: Locator; readonly anchor: number }> {
+  isStrip = true;
+  pageCount = 3;
+  await page.setViewportSize({ width: 580, height: 480 });
+  await page.goto(READER);
+  const strip = page.locator("[data-strip]");
+  await expect(strip).toBeVisible();
+  const anchor = await image(page, START_PAGE).evaluate((image) => {
+    const strip = image.closest("[data-strip]");
+    const box = image.parentElement;
+    if (strip === null || box === null) {
+      throw new Error("strip page has no scroll surface");
+    }
+    const distanceFromNextPage = strip.clientHeight * 0.6;
+    strip.scrollTop = box.offsetTop + box.offsetHeight - distanceFromNextPage;
+    return strip.scrollTop;
+  });
+  await expect.poll(() => reports).toEqual(["restored 1", "shown 2"]);
+  await lockProgress(page);
+  const lock = await openSettings(page);
+  await lock.press("Space");
+  await closeSettings(page);
+  return { strip, anchor };
+}
+
+test("retains the restored position and progress when strip height clamps the scroll", async ({
+  page,
+}) => {
+  const { strip, anchor } = await unlockStripFromPageTwo(page);
+  const grown = await strip.evaluate(
+    (element) => element.scrollHeight - element.scrollTop + 300,
+  );
+
+  await page.setViewportSize({ width: 580, height: grown });
+  await expect
+    .poll(() => strip.evaluate((element) => element.scrollTop))
+    .toBeLessThan(anchor);
+  await framesPassed(page);
+  expect(reports).toEqual(["restored 1", "shown 2"]);
+  await page.setViewportSize({ width: 580, height: 480 });
+  await expect
+    .poll(() => strip.evaluate((element) => element.scrollTop))
+    .toBe(anchor);
+  await framesPassed(page);
+  expect(reports).toEqual(["restored 1", "shown 2"]);
+
+  await page.keyboard.press("ArrowDown");
+  await expect
+    .poll(() => reports)
+    .toEqual(["restored 1", "shown 2", "shown 3"]);
+});
+
+test("keeps the reported page through a cropped strip remount until deliberate scrolling", async ({
+  page,
+}) => {
+  await unlockStripFromPageTwo(page);
+  await openSettings(page);
+  await page.getByRole("switch", { name: "Crop white borders" }).click();
+  await expect(image(page, START_PAGE)).toHaveAttribute(
+    "src",
+    /\/1\/sides-cropped$/,
+  );
+  await expect
+    .poll(() =>
+      image(page, START_PAGE).evaluate((image) => {
+        const box = image.getBoundingClientRect();
+        const strip = image.closest("[data-strip]");
+        return strip === null
+          ? 0
+          : strip.clientHeight / 2 -
+              (box.bottom - strip.getBoundingClientRect().top);
+      }),
+    )
+    .toBeGreaterThan(0);
+  await closeSettings(page);
+  await framesPassed(page);
+  expect(reports).toEqual(["restored 1", "shown 2"]);
+
+  await page.keyboard.press("ArrowDown");
+  await expect
+    .poll(() => reports)
+    .toEqual(["restored 1", "shown 2", "shown 3"]);
+});

@@ -13,6 +13,14 @@ export interface StripPlace {
   readonly shareOfPage: number;
 }
 
+export type StripStart =
+  | StripPlace
+  | {
+      readonly kind: "heldStrip";
+      readonly anchor: StripPlace;
+      readonly shown: number;
+    };
+
 export interface SpreadPlace {
   readonly kind: "spread";
   readonly page: number;

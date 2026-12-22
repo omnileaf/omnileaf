@@ -67,6 +67,7 @@
     pageCrop,
     type SpreadPlace,
     type StripPlace,
+    type StripStart,
     suitsMode,
   } from "#lib/reader/cropped-pages.ts";
   import AutoScrollBar from "#lib/reader/AutoScrollBar.svelte";
@@ -316,7 +317,7 @@
       : !isStrip,
   );
 
-  let startAt: StripPlace | SpreadPlace | undefined = $state.raw();
+  let startAt: StripStart | SpreadPlace | undefined = $state.raw();
 
   function show(next: CroppedPages): void {
     if (next.crop !== cropped?.crop) {
@@ -366,7 +367,7 @@
         shownPageHeight: () => number;
         shownScreenHeight: () => number;
         seekToPage: (index: number) => void;
-        place: () => StripPlace | undefined;
+        place: () => StripStart | undefined;
         progressPlace: () => StripPlace | undefined;
         restoreProgress: (target: StripPlace, shownPage: number) => void;
         scrubTo: (along: number) => void;
@@ -2237,7 +2238,7 @@
                 screenshotMode.options.blankReaderPages}
               marks={bookmarks === null ? [] : [...bookmarks]}
               overlay={stripZones}
-              startAt={startAt?.kind === "strip" ? startAt : undefined}
+              startAt={startAt?.kind === "spread" ? undefined : startAt}
               {isSliderHeld}
               bind:progress={stripProgress}
               onShown={(index: number) => {

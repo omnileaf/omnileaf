@@ -6,7 +6,11 @@
   import { omniUrl } from "#lib/omni/omni-url.ts";
   import { m } from "#lib/paraglide/messages.js";
 
-  import { sizeOfPage, type StripPlace } from "#lib/reader/cropped-pages.ts";
+  import {
+    sizeOfPage,
+    type StripPlace,
+    type StripStart,
+  } from "#lib/reader/cropped-pages.ts";
   import type { Size } from "#lib/reader/page-fit.ts";
   import { AskedImages } from "#lib/reader/asked-images.svelte.ts";
   import { pageLoads } from "#lib/reader/image-loads.svelte.ts";
@@ -47,7 +51,7 @@
     artworkFilter?: string | undefined;
     marks: readonly number[];
     overlay: Snippet;
-    startAt: StripPlace | undefined;
+    startAt: StripStart | undefined;
     isSliderHeld: boolean;
     progress?: number;
     onShown: (index: number) => void;
@@ -60,6 +64,7 @@
   let spaceHeight = $state(0);
   let spaceWidth = $state(0);
   let placedWidth = 0;
+  let placedHeight = 0;
   let lastPlace: StripPlace | undefined;
   let startingPlace = untrack(() => startAt);
   const pageElements: HTMLElement[] = [];
@@ -222,13 +227,13 @@
     return low;
   }
 
-  export function place(): StripPlace | undefined {
+  export function place(): StripStart | undefined {
     if (scroller === null) {
       return undefined;
     }
     const held = positionAt(scroller);
     if (held?.kind === "progress") {
-      return held.anchor;
+      return { kind: "heldStrip", anchor: held.anchor, shown: reported };
     }
     return placeAt(
       held?.kind === "seek" ? reported : pageAt(scroller.scrollTop),
@@ -308,6 +313,13 @@
   }
 
   function positionAt(element: HTMLDivElement): typeof heldPosition {
+    if (
+      heldPosition?.kind === "progress" &&
+      (element.clientWidth !== placedWidth ||
+        element.clientHeight !== placedHeight)
+    ) {
+      return heldPosition;
+    }
     return element.scrollTop === heldPosition?.top ? heldPosition : undefined;
   }
 
@@ -329,7 +341,10 @@
 
   function onScroll(): void {
     if (isCropped && scroller?.clientWidth === placedWidth) {
-      lastPlace = place();
+      const position = place();
+      if (position?.kind === "strip") {
+        lastPlace = position;
+      }
     }
     measure();
     if (!isScrollPending) {
@@ -406,7 +421,11 @@
       if (startingPlace === undefined) {
         scroller.scrollTop = pageElements[target]?.offsetTop ?? 0;
       } else {
-        scrollToPlace(startingPlace);
+        if (startingPlace.kind === "heldStrip") {
+          restoreProgress(startingPlace.anchor, startingPlace.shown);
+        } else {
+          scrollToPlace(startingPlace);
+        }
         startingPlace = undefined;
       }
     });
@@ -414,20 +433,27 @@
 
   $effect(() => {
     const width = spaceWidth;
+    const height = spaceHeight;
     untrack(() => {
-      if (width !== placedWidth) {
-        if (heldPosition?.kind === "progress") {
-          holdProgressAt(heldPosition.anchor);
-          measure();
-        } else if (isCropped && lastPlace !== undefined) {
-          if (scroller !== null && positionAt(scroller)?.kind === "seek") {
-            seekToPage(reported);
-          } else {
-            scrollToPlace(lastPlace);
-          }
+      if (
+        heldPosition?.kind === "progress" &&
+        (width !== placedWidth || height !== placedHeight)
+      ) {
+        holdProgressAt(heldPosition.anchor);
+        measure();
+      } else if (
+        width !== placedWidth &&
+        isCropped &&
+        lastPlace !== undefined
+      ) {
+        if (scroller !== null && positionAt(scroller)?.kind === "seek") {
+          seekToPage(reported);
+        } else {
+          scrollToPlace(lastPlace);
         }
       }
       placedWidth = width;
+      placedHeight = height;
     });
   });
 
