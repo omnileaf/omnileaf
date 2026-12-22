@@ -21,6 +21,7 @@ import {
   readerBook,
   servePages,
   SIDES_CROPPED,
+  waitForTheBook,
   type WireOpening,
 } from "./reader-book.ts";
 
@@ -105,7 +106,7 @@ async function openBook(
   );
   await servePages(page, beforeServing);
   await page.goto(`/read/${BOOK_ID}`);
-  await expect(page.getByRole("heading", { level: 1 })).toBeAttached();
+  await waitForTheBook(page);
 }
 
 async function openSettings(page: Page): Promise<void> {

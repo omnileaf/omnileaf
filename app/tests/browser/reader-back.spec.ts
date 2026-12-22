@@ -13,7 +13,7 @@ import {
   testOnlyInItsWebview,
 } from "./fixtures.ts";
 import { CommandFailure, type FakeBackend } from "./fake-backend.ts";
-import { READER_MORE } from "./reader-book.ts";
+import { waitForTheBook } from "./reader-book.ts";
 import {
   freshSampleLibraryOn,
   sampleLibraryOn,
@@ -85,7 +85,7 @@ async function openFrom(
   origin: string,
 ): Promise<void> {
   await askForBookFrom(page, platform, origin);
-  await expect(page.getByRole("button", { name: READER_MORE })).toBeAttached();
+  await waitForTheBook(page);
 }
 
 function openFromHistory(
@@ -108,6 +108,11 @@ async function clickLinkTo(page: Page, path: string): Promise<void> {
 async function followInApp(page: Page, path: string): Promise<void> {
   await clickLinkTo(page, path);
   await expect(page).toHaveURL(path);
+}
+
+async function followToBook(page: Page, path: string): Promise<void> {
+  await followInApp(page, path);
+  await waitForTheBook(page);
 }
 
 async function holdHistoryBacks(page: Page): Promise<JSHandle<() => void>> {
@@ -149,6 +154,7 @@ async function openFromQuickOpen(page: Page): Promise<void> {
     .first()
     .click();
   await expect(page).toHaveURL(ANY_READER);
+  await waitForTheBook(page);
 }
 
 async function openFromSeriesPage(page: Page): Promise<void> {
@@ -160,6 +166,7 @@ async function openFromSeriesPage(page: Page): Promise<void> {
     .first()
     .click();
   await expect(page).toHaveURL(READER);
+  await waitForTheBook(page);
 }
 
 async function expectBackAndGestureAgree(
@@ -174,6 +181,7 @@ async function expectBackAndGestureAgree(
   await expect(page).toHaveURL(origin);
   await page.goForward();
   await expect(page).toHaveURL(shown);
+  await waitForTheBook(page);
   await page.goBack();
   await expect(page).toHaveURL(origin);
 }
@@ -258,7 +266,7 @@ test.describe(
       page,
     }) => {
       await openLibrary(page);
-      await followInApp(page, READER);
+      await followToBook(page, READER);
 
       await expectBackAndGestureAgree(page, LIBRARY, "Back to the library");
     });
@@ -272,6 +280,7 @@ test.describe(
         .first()
         .click();
       await expect(page).toHaveURL(READER);
+      await waitForTheBook(page);
 
       await expectBackAndGestureAgree(page, HISTORY, "Back to History");
     });
@@ -287,9 +296,11 @@ test.describe(
         .first()
         .click();
       await expect(page).toHaveURL(READER);
+      await waitForTheBook(page);
       await followInApp(page, SERIES_PAGE);
       await page.goBack();
       await expect(page).toHaveURL(READER);
+      await waitForTheBook(page);
 
       await expectBackAndGestureAgree(page, HISTORY, "Back to History");
     });
@@ -304,6 +315,7 @@ test.describe(
         .locator(`a[href="${NEXT_READER}"]`)
         .click();
       await expect(page).toHaveURL(NEXT_READER);
+      await waitForTheBook(page);
 
       await expectBackAndGestureAgree(page, HISTORY, "Back to History");
     });
@@ -337,6 +349,7 @@ test.describe(
       await openFromSeriesPage(page);
       await page.getByRole("link", { name: /^Next chapter/ }).click();
       await expect(page).toHaveURL(NEXT_READER);
+      await waitForTheBook(page);
 
       await expectBackAndGestureAgree(
         page,
@@ -349,6 +362,7 @@ test.describe(
       page,
     }) => {
       await page.goto(READER);
+      await waitForTheBook(page);
       await page
         .getByRole("link", { name: `Back to ${SERIES_TITLE}`, exact: true })
         .click();
@@ -364,7 +378,7 @@ test.describe(
     }) => {
       await selectASeries(page);
 
-      await followInApp(page, READER);
+      await followToBook(page, READER);
       await page.goBack();
       await expect(page).toHaveURL(LIBRARY);
       await page.goBack();
@@ -390,6 +404,7 @@ test.describe(
         release();
       });
       await expect(page).toHaveURL(READER);
+      await waitForTheBook(page);
       await page.goBack();
       await expect(page).toHaveURL(LIBRARY);
       await page.goBack();
@@ -479,6 +494,7 @@ test.describe(
         platform,
       );
       await expect(page).toHaveURL(READER);
+      await waitForTheBook(page);
       await expect(
         page.getByRole("link", { name: `Back to ${SERIES_TITLE}` }),
       ).toBeVisible();
@@ -486,6 +502,7 @@ test.describe(
       await expect(page).toHaveURL(SERIES_PAGE);
       await page.goBack();
       await expect(page).toHaveURL(READER);
+      await waitForTheBook(page);
 
       const back = page.getByRole("link", { name: "Back to History" });
       await expect(back).toHaveAttribute("href", HISTORY);
@@ -560,7 +577,7 @@ test.describe(
       await expect(
         page.getByRole("heading", { level: 1, name: "Search" }),
       ).toBeAttached();
-      await followInApp(page, READER);
+      await followToBook(page, READER);
 
       const backs = await countHistoryBacks(page);
       await pressLink(
@@ -577,7 +594,7 @@ test.describe(
       platform,
     }) => {
       await openFromHistory(page, platform);
-      await followInApp(page, NEXT_READER);
+      await followToBook(page, NEXT_READER);
 
       const back = page.getByRole("link", { name: "Back", exact: true });
       await expect(back).toHaveAttribute("href", READER);
@@ -707,6 +724,10 @@ function refusing(failure: CommandFailure): FakeBackend {
   };
 }
 
+function problemHeading(page: Page, name: string): Locator {
+  return page.getByRole("heading", { level: 1, name });
+}
+
 test.describe(
   "going back from a book that cannot be opened",
   { tag: "@native" },
@@ -724,6 +745,9 @@ test.describe(
       test("goes back to History", async ({ page, platform }) => {
         await serveSampleArt(page);
         await askForBookFrom(page, platform, HISTORY);
+        await expect(
+          problemHeading(page, "Omnileaf can’t open this file"),
+        ).toBeVisible();
 
         await pressLink(
           page.getByRole("link", { name: "Back to History" }),
@@ -747,6 +771,9 @@ test.describe(
       test("goes back to History from the bar", async ({ page, platform }) => {
         await serveSampleArt(page);
         await askForBookFrom(page, platform, HISTORY);
+        await expect(
+          problemHeading(page, "This book isn’t in your library"),
+        ).toBeVisible();
 
         await pressLink(
           page.getByRole("link", { name: "Back to History" }).first(),
@@ -762,6 +789,9 @@ test.describe(
       }) => {
         await serveSampleArt(page);
         await askForBookFrom(page, platform, HISTORY);
+        await expect(
+          problemHeading(page, "This book isn’t in your library"),
+        ).toBeVisible();
 
         await pressLink(
           page.getByRole("link", { name: "Back to History" }).last(),

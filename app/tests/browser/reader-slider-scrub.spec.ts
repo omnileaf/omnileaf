@@ -199,6 +199,7 @@ test.describe("scrubbing a long book's page slider", { tag: "@native" }, () => {
 
   async function openLongBook(page: Page): Promise<ReaderTraffic> {
     const traffic = await servePagesSlowly(page);
+    await page.clock.install();
     await page.goto(`/read/${BOOK_ID}`);
     await expectPageShown(page, 1);
     return traffic;
@@ -336,6 +337,7 @@ test.describe(
     }) => {
       await markStripSeen(page);
       const traffic = await servePagesSlowly(page);
+      await page.clock.install();
       await page.goto(`/read/${BOOK_ID}`);
       await expectPageArrived(page, 1);
       const before = askedSoFar(traffic);

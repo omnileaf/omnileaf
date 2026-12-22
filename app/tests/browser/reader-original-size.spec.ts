@@ -78,6 +78,7 @@ async function openBook(
     });
   });
   await page.goto(`/read/${BOOK_ID}`);
+  await expect(surface(page)).toBeAttached();
 }
 
 function image(page: Page, number: number) {

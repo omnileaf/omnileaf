@@ -5,6 +5,7 @@ import { CommandFailure, type FakeBackend } from "./fake-backend.ts";
 import {
   adding,
   APP_PAGES,
+  appPageShown,
   boxOf,
   expect,
   LARGEST_TEXT_SCALE,
@@ -170,7 +171,7 @@ for (const platform of PLATFORMS) {
         for (const path of APP_PAGES) {
           test(`fits ${path} to the screen`, async ({ page }) => {
             await page.goto(path);
-            await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+            await appPageShown(page);
 
             const overflowing = await sidewaysOverflow(page);
 

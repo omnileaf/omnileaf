@@ -3,7 +3,12 @@ import type { Locator, Page } from "@playwright/test";
 import { BackSwipes, moved, started } from "./back-swipe.ts";
 import type { FakeChannel } from "./fake-backend.ts";
 import { boxOf, DEFAULT_BACKEND, expect, settle, test } from "./fixtures.ts";
-import { BOOK_ID, readerBackend, servePages } from "./reader-book.ts";
+import {
+  BOOK_ID,
+  readerBackend,
+  servePages,
+  waitForTheBook,
+} from "./reader-book.ts";
 import { FakeShelf, SERIES_ID, SERIES_TITLE } from "./series-shelf.ts";
 import { devToolsFinger } from "./touch-finger.ts";
 
@@ -739,6 +744,7 @@ test.describe(
       async function openBook(page: Page): Promise<void> {
         await servePages(page);
         await page.goto(`/read/${BOOK_ID}`);
+        await waitForTheBook(page);
       }
 
       async function openReadingSettings(page: Page): Promise<Locator> {

@@ -9,8 +9,9 @@ import {
   PAGE_COUNT,
   pinchTo,
   readerBook,
-  servePages,
   READER_MORE,
+  servePages,
+  waitForTheBook,
 } from "./reader-book.ts";
 import { FakeShelf, SERIES_ID, SERIES_TITLE } from "./series-shelf.ts";
 
@@ -118,7 +119,7 @@ async function askForBookFromItsSeries(
 }
 
 async function expectBookOpen(page: Page): Promise<void> {
-  await expect(page.getByRole("button", { name: READER_MORE })).toBeAttached();
+  await waitForTheBook(page);
   await expect(readerScreen(page)).toBeVisible();
 }
 

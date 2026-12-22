@@ -1,7 +1,7 @@
 import type { Locator, Page } from "@playwright/test";
 
 import type { FakeBackend } from "./fake-backend.ts";
-import { DEFAULT_BACKEND, expect, test } from "./fixtures.ts";
+import { DEFAULT_BACKEND, expect, framesPassed, test } from "./fixtures.ts";
 import {
   BOOK_SERIES_ID,
   BOOK_ID,
@@ -12,6 +12,7 @@ import {
   readerBackend,
   readerBook,
   servePages,
+  waitForTheBook,
   type WireOpening,
 } from "./reader-book.ts";
 
@@ -55,6 +56,7 @@ function stripPage(page: Page, number: number): Locator {
   });
 }
 
+/** Waits for frames as well as the book, as a WebKit just started can stall for seconds after its first one, holding any scroll until the next. */
 async function openStrip(page: Page, stored: Record<string, string> = {}) {
   await page.addInitScript((entries) => {
     localStorage.setItem("omnileaf.readerGuide.leftToRight", "seen");
@@ -69,7 +71,8 @@ async function openStrip(page: Page, stored: Record<string, string> = {}) {
   }, stored);
   await servePages(page);
   await page.goto(`/read/${BOOK_ID}`);
-  await expect(page.getByRole("heading", { level: 1 })).toBeAttached();
+  await waitForTheBook(page);
+  await framesPassed(page);
 }
 
 async function scrollTopOf(page: Page): Promise<number> {
