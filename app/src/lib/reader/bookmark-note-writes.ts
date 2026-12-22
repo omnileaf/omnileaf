@@ -1,4 +1,4 @@
-import type { OpenedBook } from "#lib/ipc/bindings.ts";
+import { commands, type OpenedBook } from "#lib/ipc/bindings.ts";
 
 type BookId = OpenedBook["id"];
 
@@ -16,7 +16,7 @@ export async function keepBookmarkNoteWrite(
   }
 }
 
-export async function waitForBookmarkNoteWrite(book: BookId): Promise<void> {
+async function waitForBookmarkNoteWrite(book: BookId): Promise<void> {
   let write = writing.get(book);
   while (write !== undefined) {
     await write;
@@ -24,4 +24,14 @@ export async function waitForBookmarkNoteWrite(book: BookId): Promise<void> {
     if (next === write) return;
     write = next;
   }
+}
+
+export async function openBookAfterNoteWrites(
+  book: BookId,
+  formats: Parameters<typeof commands.openBook>[1],
+  signal: AbortSignal,
+): ReturnType<typeof commands.openBook> {
+  await waitForBookmarkNoteWrite(book);
+  signal.throwIfAborted();
+  return commands.openBook(book, formats);
 }
