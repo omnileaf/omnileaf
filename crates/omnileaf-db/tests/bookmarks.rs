@@ -411,3 +411,78 @@ async fn refuses_to_add_a_note_past_the_backup_page_limit() {
         .unwrap();
     assert_eq!(bookmarks(&store).await, [(book(1), 999_999)]);
 }
+
+#[tokio::test]
+async fn undoes_only_new_bookmarks_whose_revision_and_absence_of_a_note_still_match() {
+    let folder = ScratchFolder::new("bookmark-addition-undo");
+    let store = open_store(&folder, FakeClock::at(NOW_UNIX_MS));
+    set_bookmark(&store, book(1), 7, true).await;
+
+    let (added, undo) = store
+        .write(|writer| {
+            writer.add_bookmarks_undoable([
+                (book(1), 7),
+                (book(1), 8),
+                (book(1), 9),
+                (book(1), 10),
+                (book(1), 10),
+            ])
+        })
+        .await
+        .unwrap();
+    assert_eq!(added, [(book(1), 8), (book(1), 9), (book(1), 10)]);
+    store
+        .write(|writer| writer.set_bookmark_note(book(1), 8, "New note"))
+        .await
+        .unwrap();
+    set_bookmark(&store, book(1), 9, false).await;
+    set_bookmark(&store, book(1), 9, true).await;
+    store.switch_profile(another_profile()).await.unwrap();
+    set_bookmark(&store, book(1), 10, true).await;
+    let different_profile = undo.clone();
+
+    assert_eq!(
+        store
+            .write(move |writer| writer.restore(&different_profile))
+            .await
+            .unwrap(),
+        omnileaf_db::store::RestoredChange::Unavailable
+    );
+    store
+        .switch_profile(ProfileId::default_profile())
+        .await
+        .unwrap();
+    assert_eq!(
+        store
+            .write(move |writer| writer.restore(&undo))
+            .await
+            .unwrap(),
+        omnileaf_db::store::RestoredChange::Restored
+    );
+
+    assert_eq!(
+        bookmarks(&store).await,
+        [(book(1), 7), (book(1), 8), (book(1), 9)]
+    );
+    assert_eq!(notes(&store, book(1)).await, [(8, "New note".to_owned())]);
+    let (added, undo) = store
+        .write(|writer| writer.add_bookmarks_undoable([(book(1), 7)]))
+        .await
+        .unwrap();
+    assert!(added.is_empty());
+    assert!(undo.is_empty());
+
+    let (_, undo) = store
+        .write(|writer| writer.add_bookmarks_undoable([(book(1), 11)]))
+        .await
+        .unwrap();
+    set_bookmark(&store, book(1), 11, true).await;
+    assert_eq!(
+        store
+            .write(move |writer| writer.restore(&undo))
+            .await
+            .unwrap(),
+        omnileaf_db::store::RestoredChange::Unavailable
+    );
+    assert!(bookmarks(&store).await.contains(&(book(1), 11)));
+}
