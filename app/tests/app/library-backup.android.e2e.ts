@@ -8,6 +8,11 @@ import { afterAll, expect, test } from "vitest";
 
 import type {
   BackUpNow,
+  BackupStatus,
+  FolderPage,
+  LibraryListing,
+  SeriesLabels,
+  SeriesPage,
   ChosenBackup,
   OpenedBackup,
   RecentBackup,
@@ -15,14 +20,18 @@ import type {
   SavedCopy,
   UndoOutcome,
 } from "../../src/lib/ipc/bindings.ts";
+import { chooseHome } from "./android-home-fixture.ts";
 import { ANDROID_TEST_APP_ID, adbFile, adbShell } from "./android-settings.ts";
 import {
   clickWhenShown,
   describeOnEmulator,
+  onPhysicalDevice,
+  openLibraryPage,
   openSettingsPage,
 } from "./app-session.ts";
 import {
   createDocumentsFixture,
+  withDocumentsFixture,
   type DocumentsFixture,
 } from "./documents-fixture.ts";
 import {
@@ -30,7 +39,13 @@ import {
   openInPicker,
   saveInPicker,
 } from "./documents-picker.ts";
-import { useSampleLibraryFromFiles } from "./files-sample-library.ts";
+import {
+  addSampleLibraryFromFiles,
+  useSampleLibraryFromFiles,
+  withSampleLibraryOnDevice,
+} from "./files-sample-library.ts";
+import { finishFirstLaunchIfShown } from "./first-launch.ts";
+import { followRestartedApp } from "./restarted-app.ts";
 import { pollUntil, type Session, xpath } from "./webdriver.ts";
 
 const TEST_TIMEOUT_MS = 180_000;
@@ -93,7 +108,7 @@ const SHELF_A_SERIES = (name: string) => `return (async () => {
       tagsRemoved: [],
     },
   });
-  return true;
+  return series.id;
 })();`;
 
 const CATEGORY_NAMES = `return window.__TAURI_INTERNALS__.invoke("library_categories")
@@ -394,6 +409,252 @@ describeOnEmulator("backups made and restored by hand", (appSession) => {
           handle: chosen.handle,
         });
       }
+    },
+  );
+});
+
+const SAFETY_COPY =
+  /^omnileaf-before-restore-\d{4}-\d{2}-\d{2}-\d{4}(-\d+)?\.omnileaf-backup$/u;
+
+async function exportedFile(
+  session: Session,
+  folder: DocumentsFixture,
+): Promise<string> {
+  expect((await saveCopyInto(session, folder, null)).kind).toBe("saved");
+  const files = await listed(folder);
+  const [file] = files;
+  expect(files).toHaveLength(1);
+  if (file === undefined || !SAVED_COPY.test(file)) {
+    throw new Error("the picker did not save the expected test backup");
+  }
+  return file;
+}
+
+async function confirmRestore(
+  session: Session,
+  handle: string,
+): Promise<Extract<RestoreOutcome, { kind: "restored" }>> {
+  const restored = await call<RestoreOutcome>(session, "restore_backup", {
+    handle,
+  });
+  if (restored.kind !== "restored") {
+    throw new Error(
+      `expected the test backup to restore, got ${restored.kind}`,
+    );
+  }
+  return restored;
+}
+
+async function restartTestApp(session: Session): Promise<void> {
+  await session.runMobileCommand("activateApp", { appId: ANDROID_TEST_APP_ID });
+  await followRestartedApp(session);
+  await finishFirstLaunchIfShown(session);
+  await openLibraryPage(session);
+}
+
+describeOnEmulator(
+  "restoring into fresh private Android storage",
+  (appSession) => {
+    test(
+      "restores an exported library into fresh app storage and relinks its books",
+      { timeout: TEST_TIMEOUT_MS },
+      async () => {
+        await withSampleLibraryOnDevice(async (sample) => {
+          await withDocumentsFixture("Omnileaf E2E", async (folder) => {
+            const session = appSession();
+            await addSampleLibraryFromFiles(session, sample);
+            const shelf = `Exported shelf ${folder.id}`;
+            const series = await session.run(SHELF_A_SERIES(shelf));
+            if (typeof series !== "string") {
+              throw new Error("the test series did not return an ID");
+            }
+            const file = await exportedFile(session, folder);
+            const original = await adbFile(`${folder.path}/${file}`);
+
+            if (onPhysicalDevice()) {
+              throw new Error(
+                "only the disposable emulator test package may be reset",
+              );
+            }
+            expect(await adbShell("pm", "clear", ANDROID_TEST_APP_ID)).toBe(
+              "Success",
+            );
+            await restartTestApp(session);
+
+            const status = await call<BackupStatus>(
+              session,
+              "automatic_backups",
+            );
+            const folders = await call<FolderPage>(session, "library_folders", {
+              after: null,
+            });
+            const listing = await call<LibraryListing>(
+              session,
+              "library_listing",
+            );
+            const before = await call<SeriesPage>(session, "library_series", {
+              after: null,
+              listing,
+            });
+            expect(status.destination).toBe("insideApp");
+            expect(
+              folders.folders.filter(({ kind }) => kind === "linked"),
+            ).toEqual([]);
+            expect(before.series).toEqual([]);
+            expect(await categories(session)).toEqual([]);
+
+            const chosen = await chooseIn(session, folder, file);
+            if (chosen.kind !== "preview") {
+              throw new Error(
+                `expected a preview of the saved backup, got ${chosen.kind}`,
+              );
+            }
+            const restored = await confirmRestore(session, chosen.handle);
+            expect(restored.foldersToLink.map(({ name }) => name)).toContain(
+              sample.name,
+            );
+            expect(await categories(session)).toContain(shelf);
+
+            await addSampleLibraryFromFiles(session, sample);
+            const labels = await call<SeriesLabels>(session, "series_labels", {
+              series: [series],
+            });
+            expect(
+              labels.categories.find(({ category }) => category.name === shelf)
+                ?.holding,
+            ).toBe(1);
+            expect(await adbFile(`${folder.path}/${file}`)).toEqual(original);
+          });
+        });
+      },
+    );
+  },
+);
+
+describeOnEmulator("interrupted Android restore preview", (appSession) => {
+  test(
+    "keeps the current library after its restore preview is interrupted by a process stop",
+    { timeout: TEST_TIMEOUT_MS },
+    async () => {
+      await withSampleLibraryOnDevice(async (sample) => {
+        await withDocumentsFixture("Omnileaf E2E", async (folder) => {
+          const session = appSession();
+          await addSampleLibraryFromFiles(session, sample);
+          const first = `Exported shelf ${folder.id}`;
+          const second = `Current shelf ${folder.id}`;
+          await session.run(SHELF_A_SERIES(first));
+          const file = await exportedFile(session, folder);
+          await session.run(SHELF_A_SERIES(second));
+          const before = await categories(session);
+          const chosen = await chooseIn(session, folder, file);
+          if (chosen.kind !== "preview") {
+            throw new Error(
+              `expected a preview before stopping the test app, got ${chosen.kind}`,
+            );
+          }
+
+          await adbShell("am", "force-stop", ANDROID_TEST_APP_ID);
+          await restartTestApp(session);
+
+          expect(
+            await call<RestoreOutcome>(session, "restore_backup", {
+              handle: chosen.handle,
+            }),
+          ).toEqual({ kind: "expired" });
+          expect(await categories(session)).toEqual(before);
+          expect(before).toContain(second);
+          const retry = await chooseIn(session, folder, file);
+          if (retry.kind !== "preview") {
+            throw new Error(
+              `expected another preview after restarting, got ${retry.kind}`,
+            );
+          }
+          await confirmRestore(session, retry.handle);
+          expect(await categories(session)).not.toContain(second);
+        });
+      });
+    },
+  );
+});
+
+describeOnEmulator("replaced Android safety copy", (appSession) => {
+  test(
+    "confirms the previewed safety copy after its external document is replaced",
+    { timeout: TEST_TIMEOUT_MS },
+    async () => {
+      await withSampleLibraryOnDevice(async (sample) => {
+        await withDocumentsFixture("Omnileaf Home Test", async (home) => {
+          await withDocumentsFixture("Omnileaf E2E", async (folder) => {
+            const session = appSession();
+            await addSampleLibraryFromFiles(session, sample);
+            await chooseHome(session, home);
+            const first = `Before export ${home.id}`;
+            const second = `Before restore ${home.id}`;
+            await session.run(SHELF_A_SERIES(first));
+            const file = await exportedFile(session, folder);
+            await session.run(SHELF_A_SERIES(second));
+            const beforeRestore = await categories(session);
+            const chosen = await chooseIn(session, folder, file);
+            if (chosen.kind !== "preview") {
+              throw new Error(
+                `expected a preview of the exported backup, got ${chosen.kind}`,
+              );
+            }
+            const { safetyCopy } = await confirmRestore(session, chosen.handle);
+            if (
+              safetyCopy === null ||
+              safetyCopy.id.place !== "homeBackups" ||
+              !SAFETY_COPY.test(safetyCopy.id.file)
+            ) {
+              throw new Error(
+                "expected a safety copy inside the disposable home folder",
+              );
+            }
+            const recentBefore = await call<RecentBackup[]>(
+              session,
+              "recent_backups",
+            );
+            const preview = await call<ChosenBackup>(
+              session,
+              "choose_recent_backup",
+              { id: safetyCopy.id },
+            );
+            if (preview.kind !== "safetyCopy") {
+              throw new Error(
+                `expected a preview of the safety copy, got ${preview.kind}`,
+              );
+            }
+            const safetyPath = `${home.path}/Backups/${safetyCopy.id.file}`;
+            const replacementPath = `${folder.path}/${file}`;
+            const replacement = await adbFile(replacementPath);
+            expect(await adbFile(safetyPath)).not.toEqual(replacement);
+            await adbShell("cp", `'${replacementPath}'`, `'${safetyPath}'`);
+            expect(await adbFile(safetyPath)).toEqual(replacement);
+
+            expect(
+              await call<UndoOutcome>(session, "undo_restore", {
+                safetyCopy,
+              }),
+            ).toBe("failed");
+            expect(await categories(session)).not.toContain(second);
+            expect(
+              await call<RestoreOutcome>(session, "restore_backup", {
+                handle: preview.handle,
+              }),
+            ).toEqual({ kind: "undone" });
+            expect(await categories(session)).toEqual(beforeRestore);
+            const recentAfter = await call<RecentBackup[]>(
+              session,
+              "recent_backups",
+            );
+            expect(
+              recentAfter.filter(({ kind }) => kind === "beforeRestoring"),
+            ).toEqual(
+              recentBefore.filter(({ kind }) => kind === "beforeRestoring"),
+            );
+          });
+        });
+      });
     },
   );
 });
