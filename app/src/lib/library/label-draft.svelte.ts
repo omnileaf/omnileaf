@@ -9,6 +9,11 @@ import { labelKey } from "./label-key.ts";
 
 export type CategoryChoice = "all" | "some" | "none";
 
+interface PendingLabels {
+  readonly category: string;
+  readonly tag: string;
+}
+
 export class LabelDraft {
   labels = $state<SeriesLabels | undefined>();
   choices = $state<Record<string, CategoryChoice>>({});
@@ -79,10 +84,7 @@ export class LabelDraft {
   }
 
   addCategory(name: string): void {
-    const trimmed = name.trim();
-    if (trimmed !== "" && !this.created.includes(trimmed)) {
-      this.created = [...this.created, trimmed];
-    }
+    this.created = appendNewLabel(this.created, name);
   }
 
   addTag(tag: string): void {
@@ -110,15 +112,29 @@ export class LabelDraft {
     }
   }
 
-  changes(): LabelChanges {
+  changes(pending?: PendingLabels): LabelChanges {
     const held = this.labels?.categories ?? [];
     const tagSources = this.labels?.tagSources;
     const count = this.#count();
+    const pendingCategory = pending?.category ?? "";
+    const pendingTag = pending?.tag ?? "";
+    const categoryKey = labelKey(pendingCategory);
+    const matchingCategory =
+      categoryKey === "" || hasLabel(this.created, pendingCategory)
+        ? undefined
+        : held.find(({ category }) => labelKey(category.name) === categoryKey);
+    const tagKey = labelKey(pendingTag);
+    const matchesHeldTag =
+      tagKey !== "" &&
+      this.labels?.tags.some(({ tag }) => labelKey(tag) === tagKey);
     return {
       categoriesAdded: held
         .filter(
-          ({ category, holding }) =>
-            this.choices[category.id] === "all" && holding < count,
+          (entry) =>
+            entry.holding < count &&
+            (this.choiceOf(entry) === "all" ||
+              (entry === matchingCategory &&
+                (entry.holding === 0 || this.choiceOf(entry) === "some"))),
         )
         .map(({ category }) => category.id),
       categoriesRemoved: held
@@ -127,8 +143,13 @@ export class LabelDraft {
             this.choices[category.id] === "none" && holding > 0,
         )
         .map(({ category }) => category.id),
-      categoriesCreated: this.created,
-      tagsAdded: this.#tagsAdded,
+      categoriesCreated:
+        matchingCategory === undefined
+          ? appendNewLabel(this.created, pendingCategory)
+          : this.created,
+      tagsAdded: matchesHeldTag
+        ? this.#tagsAdded
+        : appendNewLabel(this.#tagsAdded, pendingTag),
       tagsRemoved: this.#tagsRemoved,
       ...(tagSources == null ? {} : { tagSources }),
     };
@@ -148,6 +169,12 @@ export class LabelDraft {
     }
     return holding >= this.#count() ? "all" : "some";
   }
+}
+
+function appendNewLabel(names: string[], name: string): string[] {
+  return labelKey(name) === "" || hasLabel(names, name)
+    ? names
+    : [...names, name.trim()];
 }
 
 function hasLabel(names: readonly string[], name: string): boolean {

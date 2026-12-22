@@ -206,7 +206,12 @@
     isSaving = true;
     problem = undefined;
     try {
-      const applied = await commands.labelSeries([...series], draft.changes());
+      const changes = draft.changes(
+        screenshotMode.isOn
+          ? undefined
+          : { category: newCategory, tag: newTag },
+      );
+      const applied = await commands.labelSeries([...series], changes);
       if (applied.status !== "ok") {
         if (isTagsChanged(applied.error) && isCurrentSession(session)) {
           const labels = await read([...series], session);
