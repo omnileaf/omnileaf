@@ -513,7 +513,7 @@
         overshoot:
           scroller === undefined
             ? 0
-            : slideTiming(scroller, start, flightSettle).overshoot,
+            : slideTiming(scroller, { start, settle: flightSettle }).overshoot,
       };
     } else if (!settles && flight !== undefined) {
       stopFlying();
@@ -543,12 +543,7 @@
     if (leaving === undefined || scroller === undefined) {
       return;
     }
-    const timing = slideTiming(
-      scroller,
-      leaving.start,
-      leaving.settle,
-      pageTurn,
-    );
+    const timing = slideTiming(scroller, leaving, pageTurn);
     const painted = [...scroller.querySelectorAll<HTMLElement>("[data-turns]")];
     if (timing.duration <= 0 || painted.length === 0) {
       land();

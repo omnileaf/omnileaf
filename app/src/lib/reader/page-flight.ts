@@ -67,10 +67,14 @@ export function turnsOnScreen(
   return { low: Math.min(...ends), high: Math.max(...ends) };
 }
 
+interface SlideMotion {
+  readonly start: SlideStart;
+  readonly settle: SlideSettle;
+}
+
 export function slideTiming(
   element: Element,
-  start: SlideStart,
-  settle: SlideSettle,
+  { start, settle }: SlideMotion,
   pageTurn: PageTurnStyle = "slide",
 ): SlideTiming {
   const style = getComputedStyle(element);
