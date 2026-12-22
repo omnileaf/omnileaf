@@ -134,7 +134,7 @@ test("carries bookmark notes only through their dedicated commands", async () =>
       }),
       removeBookmarksUndoable: (id, pages) => {
         received.push([id, pages]);
-        return 12;
+        return { cleared: [{ book: id, pages: [3] }], undo: 12 };
       },
       clearBookmarksUndoable: (ids) => {
         received.push(ids);
@@ -155,9 +155,9 @@ test("carries bookmark notes only through their dedicated commands", async () =>
       message: "a bookmark note cannot contain NUL characters",
     },
   });
-  expect(await commands.removeBookmarksUndoable(book, [3])).toEqual({
+  expect(await commands.removeBookmarksUndoable(book, [3, 4])).toEqual({
     status: "ok",
-    data: 12,
+    data: { cleared: [{ book, pages: [3] }], undo: 12 },
   });
   expect(await commands.clearBookmarksUndoable([book])).toEqual({
     status: "ok",
@@ -178,7 +178,7 @@ test("carries bookmark notes only through their dedicated commands", async () =>
   expect(received).toEqual([
     [book, 3],
     [book, 3, "Invalid\0"],
-    [book, [3]],
+    [book, [3, 4]],
     [book],
   ]);
 });

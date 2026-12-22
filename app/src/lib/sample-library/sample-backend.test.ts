@@ -916,10 +916,16 @@ test("uses opaque receipts that restore a note once and respect newer bookmarks"
   expect(await backend.bookmarkNote(book, 3)).toBe("Example");
   expect(await backend.bookmarkNote(other, 3)).toBe("Other title");
 
-  const stale = await backend.removeBookmarksUndoable(book, [3]);
+  const { cleared: removed, undo: stale } =
+    await backend.removeBookmarksUndoable(book, [4, 3, 3]);
+  expect(removed).toEqual([{ book, pages: [3] }]);
   if (stale === null) {
     throw new Error("no receipt for the removed bookmark");
   }
+  expect(await backend.removeBookmarksUndoable(book, [4, 3])).toEqual({
+    cleared: [],
+    undo: null,
+  });
   await backend.setBookmarkNote(book, 3, "Newer");
   expect(await backend.undoLibraryChange(stale)).toBe("unavailable");
   expect(await backend.undoLibraryChange(undo)).toBe("restored");
@@ -998,7 +1004,7 @@ test("reports only pages that an addition receipt still owns", async () => {
     undo: null,
   });
   await backend.setBookmarkNote(book, 1, "New note");
-  const later = await backend.removeBookmarksUndoable(book, [2]);
+  const { undo: later } = await backend.removeBookmarksUndoable(book, [2]);
   if (later === null) {
     throw new Error("no receipt for the removed bookmark");
   }

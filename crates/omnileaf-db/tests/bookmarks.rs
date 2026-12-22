@@ -360,10 +360,13 @@ async fn restores_a_removed_note_only_in_its_own_profile() {
         .write(|writer| writer.set_bookmark_note(book(1), 3, "Example"))
         .await
         .unwrap();
-    let undo = store
-        .write(|writer| writer.remove_bookmarks_undoable([(book(1), 3)]))
+    let (removed, undo) = store
+        .write(|writer| {
+            writer.remove_bookmarks_undoable([(book(1), 8), (book(1), 3), (book(1), 3)])
+        })
         .await
         .unwrap();
+    assert_eq!(removed, [(book(1), 3)]);
     assert!(notes(&store, book(1)).await.is_empty());
     assert!(bookmarks(&store).await.is_empty());
 

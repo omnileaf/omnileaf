@@ -1346,8 +1346,9 @@ async fn remove_bookmarks_undoable(
     library: State<'_, Library>,
     book: BookId,
     pages: Vec<u32>,
-) -> Result<Option<LibraryUndoId>, IpcError> {
-    Ok(library.remove_bookmarks_undoable(book, pages).await?)
+) -> Result<ClearedBookmarksUndo, IpcError> {
+    let (cleared, undo) = library.remove_bookmarks_undoable(book, pages).await?;
+    Ok(ClearedBookmarksUndo { cleared, undo })
 }
 
 #[derive(serde::Serialize, specta::Type)]
@@ -2721,12 +2722,20 @@ mod tests {
         let position = json!({ "book": book, "page": 2 });
         let removed = invoke(
             "remove_bookmarks_undoable",
-            json!({ "book": book, "pages": [2] }),
+            json!({ "book": book, "pages": [4, 2, 2] }),
         );
-        assert!(removed.is_u64());
+        assert_eq!(removed["cleared"], json!([{ "book": book, "pages": [2] }]));
+        assert!(removed["undo"].is_u64());
         assert_eq!(invoke("bookmark_note", position.clone()), Value::Null);
         assert_eq!(
-            invoke("undo_library_change", json!({ "id": removed })),
+            invoke(
+                "remove_bookmarks_undoable",
+                json!({ "book": book, "pages": [4, 2] })
+            ),
+            json!({ "cleared": [], "undo": null })
+        );
+        assert_eq!(
+            invoke("undo_library_change", json!({ "id": removed["undo"] })),
             "restored"
         );
         assert_eq!(invoke("bookmark_note", position.clone()), "Example");

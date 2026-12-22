@@ -133,10 +133,11 @@ export class SampleBookmarks {
     });
   }
 
-  remove(
-    cleared: readonly ClearedPages[],
-  ): (() => "restored" | "unavailable") | null {
-    const saved = cleared.flatMap(({ book, pages }) => {
+  remove(targets: readonly ClearedPages[]): {
+    cleared: { book: string; pages: number[] }[];
+    restore: (() => "restored" | "unavailable") | null;
+  } {
+    const saved = targets.flatMap(({ book, pages }) => {
       const held = this.#books.get(book);
       return [...new Set(pages)].flatMap((page) => {
         validateBookmarkPage(page);
@@ -147,12 +148,16 @@ export class SampleBookmarks {
       });
     });
     if (saved.length === 0) {
-      return null;
+      return { cleared: [], restore: null };
     }
+    const removed = new Map<string, number[]>();
     for (const { book, page, after } of saved) {
       this.#write(book, page, after);
+      const pages = removed.get(book) ?? [];
+      pages.push(page);
+      removed.set(book, pages);
     }
-    return () => {
+    const restore = (): "restored" | "unavailable" => {
       if (
         saved.some(
           ({ book, page, after }) => this.#books.get(book)?.get(page) !== after,
@@ -164,6 +169,10 @@ export class SampleBookmarks {
         this.#write(book, page, { ...before });
       }
       return "restored";
+    };
+    return {
+      cleared: [...removed].map(([book, pages]) => ({ book, pages })),
+      restore,
     };
   }
 

@@ -3576,12 +3576,11 @@ export function sampleBackend(
       return { removed: undoAddition(entry.restore) };
     },
     removeBookmarksUndoable: (book, pages) => {
-      const restore = bookmarks.remove([{ book, pages }]);
-      return keepBookmarkUndo(restore);
+      const { cleared, restore } = bookmarks.remove([{ book, pages }]);
+      return { cleared, undo: keepBookmarkUndo(restore) };
     },
     clearBookmarksUndoable: (ids) => {
-      const cleared = bookmarks.gather(ids);
-      const restore = bookmarks.remove(cleared);
+      const { cleared, restore } = bookmarks.remove(bookmarks.gather(ids));
       return { cleared, undo: keepBookmarkUndo(restore) };
     },
     croppedPagePaths: (paths) => paths,

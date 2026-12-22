@@ -111,7 +111,7 @@ impl Writer<'_> {
     pub fn remove_bookmarks_undoable(
         &mut self,
         places: impl IntoIterator<Item = (BookId, u32)>,
-    ) -> Result<LibraryUndo, Error> {
+    ) -> Result<(Vec<(BookId, u32)>, LibraryUndo), Error> {
         self.guarded(|writer| {
             let (removed, fields) = writer.capture(|writer| {
                 let mut removed = Vec::new();
@@ -124,7 +124,9 @@ impl Writer<'_> {
                 }
                 Ok(removed)
             })?;
-            Ok(writer.undo_with(fields, UndoKind::BookmarkRemovals(removed)))
+            let pages = removed.iter().map(|item| (item.book, item.page)).collect();
+            let undo = writer.undo_with(fields, UndoKind::BookmarkRemovals(removed));
+            Ok((pages, undo))
         })
     }
 

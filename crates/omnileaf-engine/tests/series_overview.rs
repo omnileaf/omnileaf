@@ -602,14 +602,26 @@ async fn undo_restores_notes_removed_with_bookmarks_but_respects_a_newer_bookmar
         .unwrap();
     library.bookmark_pages(book, vec![1], true).await.unwrap();
 
-    let undo = library
-        .remove_bookmarks_undoable(book, vec![0, 0])
+    let (removed, undo) = library
+        .remove_bookmarks_undoable(book, vec![2, 0, 0])
         .await
-        .unwrap()
         .unwrap();
+    assert_eq!(
+        removed,
+        [ClearedBookmarks {
+            book,
+            pages: vec![0]
+        }]
+    );
+    let (nothing, no_undo) = library
+        .remove_bookmarks_undoable(book, vec![2, 0])
+        .await
+        .unwrap();
+    assert!(nothing.is_empty());
+    assert!(no_undo.is_none());
     assert!(library.bookmark_notes(book).await.unwrap().is_empty());
     assert_eq!(
-        library.undo_library_change(undo).await.unwrap(),
+        library.undo_library_change(undo.unwrap()).await.unwrap(),
         omnileaf_engine::LibraryUndoOutcome::Restored
     );
     assert_eq!(
@@ -638,11 +650,11 @@ async fn undo_restores_notes_removed_with_bookmarks_but_respects_a_newer_bookmar
         "One"
     );
 
-    let undo = library
+    let (_, undo) = library
         .remove_bookmarks_undoable(book, vec![0])
         .await
-        .unwrap()
         .unwrap();
+    let undo = undo.unwrap();
     library
         .set_bookmark_note(book, 0, "Newer".to_owned())
         .await

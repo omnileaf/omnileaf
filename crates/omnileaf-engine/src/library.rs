@@ -2007,17 +2007,15 @@ impl Library {
         &self,
         book: BookId,
         pages: Vec<u32>,
-    ) -> Result<Option<crate::LibraryUndoId>, LibraryError> {
+    ) -> Result<(Vec<ClearedBookmarks>, Option<crate::LibraryUndoId>), LibraryError> {
         let bookmarks = self.bookmark_change().await?;
-        let ((), undo) = self
-            .recent_undo
+        self.recent_undo
             .save_bookmark_change(&self.store, bookmarks, move |writer| {
-                let removed = writer
+                let (removed, undo) = writer
                     .remove_bookmarks_undoable(pages.into_iter().map(|page| (book.0, page)))?;
-                Ok(((), removed))
+                Ok((group_bookmark_pages(removed), undo))
             })
-            .await?;
-        Ok(undo)
+            .await
     }
 
     #[tracing::instrument(skip_all, fields(books = books.len()))]
@@ -2029,12 +2027,12 @@ impl Library {
         self.recent_undo
             .save_bookmark_change(&self.store, bookmarks, move |writer| {
                 let held = bookmarks_to_clear(writer, books)?;
-                let change =
+                let (removed, undo) =
                     writer
                         .remove_bookmarks_undoable(held.iter().flat_map(|entry| {
                             entry.pages.iter().map(|&page| (entry.book.0, page))
                         }))?;
-                Ok((held, change))
+                Ok((group_bookmark_pages(removed), undo))
             })
             .await
     }

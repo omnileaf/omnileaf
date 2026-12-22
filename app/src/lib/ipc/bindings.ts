@@ -114,7 +114,7 @@ export const commands = {
 	setBookmarkNote: (book: string & { readonly __brand: "BookId" }, page: number, text: string) => typedError<null, IpcError>(__TAURI_INVOKE("set_bookmark_note", { book, page, text })),
 	addBookmarksUndoable: (bookmarks: ClearedBookmarks[]) => typedError<AddedBookmarksUndo, IpcError>(__TAURI_INVOKE("add_bookmarks_undoable", { bookmarks })),
 	undoBookmarkAddition: (id: number & { readonly __brand: "LibraryUndoId" }) => typedError<UndoneBookmarkAddition, IpcError>(__TAURI_INVOKE("undo_bookmark_addition", { id })),
-	removeBookmarksUndoable: (book: string & { readonly __brand: "BookId" }, pages: number[]) => typedError<number & { readonly __brand: "LibraryUndoId" } | null, IpcError>(__TAURI_INVOKE("remove_bookmarks_undoable", { book, pages })),
+	removeBookmarksUndoable: (book: string & { readonly __brand: "BookId" }, pages: number[]) => typedError<ClearedBookmarksUndo, IpcError>(__TAURI_INVOKE("remove_bookmarks_undoable", { book, pages })),
 	clearBookmarksUndoable: (books: (string & { readonly __brand: "BookId" })[]) => typedError<ClearedBookmarksUndo, IpcError>(__TAURI_INVOKE("clear_bookmarks_undoable", { books })),
 	bookPlace: (book: string & { readonly __brand: "BookId" }) => typedError<{
 	id: string & { readonly __brand: "BookId" },
