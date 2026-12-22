@@ -99,8 +99,9 @@ const CHOSEN_HOME = "/media/Sample Library";
 const DESKTOP_CHANGE_HEIGHT = 38;
 const TOAST_GONE_MS = 7_000;
 const DESKTOP_HOME_LEAD =
-  "Omnileaf keeps its own data in one home folder. You can move it later.";
-const DESKTOP_HOME_NOTE = "Documents is the usual place.";
+  "Keep this home folder for your library data or choose a different one. You can move it later.";
+const DESKTOP_HOME_NOTE =
+  "Choose Change to pick a home folder. You can link existing book folders in the next step.";
 
 class HomeFolderChanges {
   chosen: (ChosenHomeFolder | null)[] = [];
@@ -172,7 +173,7 @@ const FIRST_LAUNCH_BACKEND: FakeBackend = {
   }),
 };
 
-const HOME_HEADING = "Where your library lives";
+const HOME_HEADING = "Where Omnileaf saves your data";
 const EMPTY_READY_HEADING = "Your library is empty for now";
 const IOS_HOME_HEADING = "Your backups and books are in Files";
 
@@ -568,7 +569,7 @@ test("focuses each step's heading as it moves on", async ({ page }) => {
 
   await page.getByRole("button", { name: "Get started" }).click();
 
-  await expect(heading(page, "Where your library lives")).toBeFocused();
+  await expect(heading(page, "Where Omnileaf saves your data")).toBeFocused();
 });
 
 const MOBILE_WORDING = {
@@ -662,7 +663,9 @@ for (const platform of ["android", "linux"] as const) {
       const card = page.getByRole("region", { name: "Home folder" });
 
       await expect(card.locator("code")).toHaveText(HOME_FOLDER.location);
-      expect(await factsOf(card)).toEqual(HOME_FACTS);
+      expect(await factsOf(card)).toEqual(
+        platform === "android" ? ANDROID_HOME_FACTS : HOME_FACTS,
+      );
     });
   });
 }
@@ -880,14 +883,19 @@ test.describe("the home folder on android, which moves through the picker", () =
 });
 
 const HOME_FACTS = [
-  ["Keeps", "Progress, categories and backups"],
-  ["Also holds", "Books you download or import"],
-  ["Your comics", "Stay where they are"],
+  ["Keeps", "Reading progress, categories, library settings and backups"],
+  ["Also holds", "Books placed in this folder"],
+  ["Linked books", "Stay in their own folders"],
+];
+const ANDROID_HOME_FACTS = [
+  ["Keeps", "Books, plus backups when supported"],
+  ["In the app", "Progress, categories and library settings"],
+  ["Linked books", "Stay in their own folders"],
 ];
 const IOS_HOME_FACTS = [
-  ["Keeps", "Backups, and books you add"],
-  ["In the app", "Progress and categories, kept safe"],
-  ["Your comics", "Stay where they are"],
+  ["Keeps", "Backups and books placed here"],
+  ["In the app", "Progress, categories and library settings"],
+  ["Linked books", "Stay in their own folders"],
 ];
 const LONG_HOME_LOCATION =
   "/mnt/nas/shared/reading/comics-and-books/Omnileaf library";
@@ -966,7 +974,7 @@ test.describe("the home folder on ios", () => {
     await expect(page.getByText(HOME_FOLDER.location)).toHaveCount(0);
     await expect(
       page.getByText(
-        "Omnileaf keeps its own folder in the Files app, so your backups and books are easy to copy or move.",
+        "Your library data stays inside Omnileaf. Its folder in Files holds books you put there and backups.",
       ),
     ).toBeVisible();
     expect(await factsOf(card)).toEqual(IOS_HOME_FACTS);
@@ -1014,7 +1022,7 @@ test.describe("the home folder on an iPad", () => {
     await expect(page.getByText(HOME_FOLDER.location)).toHaveCount(0);
     await expect(
       page.getByText(
-        "Omnileaf keeps its own folder in the Files app, so your backups and books are easy to copy or move.",
+        "Your library data stays inside Omnileaf. Its folder in Files holds books you put there and backups.",
       ),
     ).toBeVisible();
     expect(await factsOf(card)).toEqual(IOS_HOME_FACTS);
@@ -1361,7 +1369,7 @@ test.describe("picking a folder on android", () => {
     const sheet = page.getByRole("alertdialog", { name: "Pick a folder" });
 
     await expect(sheet).toHaveAccessibleDescription(
-      "Android shows its folder picker next. Choose a folder of comics or books, tap Use this folder, then Allow. Omnileaf reads it there and changes nothing.",
+      "Android shows its folder picker next. Choose a folder that already has books, tap Use this folder, then Allow. Linking reads your books where they are, without copying or moving them.",
     );
     expect(device.folders).toEqual([HOME_FOLDER]);
   });
@@ -1412,6 +1420,12 @@ test.describe("picking a folder on android", () => {
 
 test("opens the picker at once on a desktop", async ({ page }) => {
   await goTo(page, "Already have comics or books?");
+
+  await expect(
+    page.getByText(
+      "Choose an existing folder of comics or books. Linking leaves your files where they are, without copying or changing them. You can add folders later in Settings › Library.",
+    ),
+  ).toBeVisible();
 
   await page.getByRole("button", { name: "Add a folder" }).click();
 
@@ -2058,7 +2072,7 @@ for (const platform of ["android", "ios"] as const) {
 }
 
 test("goes back a step with the browser's back", async ({ page }) => {
-  await goTo(page, "Where your library lives");
+  await goTo(page, "Where Omnileaf saves your data");
 
   await page.goBack();
 

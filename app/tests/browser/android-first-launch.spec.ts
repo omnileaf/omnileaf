@@ -24,7 +24,7 @@ test.describe("first launch on an Android phone", { tag: "@native" }, () => {
     await page.getByRole("button", { name: "Get started" }).click();
     const headline = page.getByRole("heading", {
       level: 1,
-      name: "Where your library lives",
+      name: "Where Omnileaf saves your data",
     });
 
     await expect(headline).toHaveCSS("font-weight", "400");

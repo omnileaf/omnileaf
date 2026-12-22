@@ -38,34 +38,13 @@
     onChange: () => void;
   } = $props();
 
-  const IN_A_FOLDER: readonly HomeFact[] = [
-    {
-      term: m.first_launch_home_keeps(),
-      detail: m.first_launch_home_keeps_detail(),
-    },
-    {
-      term: m.first_launch_home_also_holds(),
-      detail: m.first_launch_home_also_holds_detail(),
-    },
-    {
-      term: m.first_launch_home_your_comics(),
-      detail: m.first_launch_home_your_comics_detail(),
-    },
-  ];
-  const IN_FILES: readonly HomeFact[] = [
-    {
-      term: m.first_launch_home_keeps(),
-      detail: m.first_launch_home_keeps_detail_ios(),
-    },
-    {
-      term: m.first_launch_home_in_the_app(),
-      detail: m.first_launch_home_in_the_app_detail(),
-    },
-    {
-      term: m.first_launch_home_your_comics(),
-      detail: m.first_launch_home_your_comics_detail(),
-    },
-  ];
+  const KEEPS = {
+    android: m.first_launch_home_keeps_detail_android,
+    ios: m.first_launch_home_keeps_detail_ios,
+    linux: m.first_launch_home_keeps_detail,
+    macos: m.first_launch_home_keeps_detail,
+    windows: m.first_launch_home_keeps_detail,
+  } satisfies Record<Platform, () => string>;
 
   const LEADS = {
     android: m.first_launch_home_body_android,
@@ -83,6 +62,23 @@
   } satisfies Record<Platform, (() => string) | undefined>;
 
   const isInFiles = $derived(platform === "ios");
+  const storesDataInApp = $derived(platform === "android" || isInFiles);
+  const facts: readonly HomeFact[] = $derived([
+    { term: m.first_launch_home_keeps(), detail: KEEPS[platform]() },
+    storesDataInApp
+      ? {
+          term: m.first_launch_home_in_the_app(),
+          detail: m.first_launch_home_in_the_app_detail(),
+        }
+      : {
+          term: m.first_launch_home_also_holds(),
+          detail: m.first_launch_home_also_holds_detail(),
+        },
+    {
+      term: m.first_launch_home_linked_books(),
+      detail: m.first_launch_home_linked_books_detail(),
+    },
+  ]);
   const note = $derived(NOTES[platform]);
   const isCounting = $derived(
     platform === "android" &&
@@ -109,7 +105,7 @@
         libraryFolderShown(folders.home, usesStandIns),
         platform,
       )}
-      facts={isInFiles ? IN_FILES : IN_A_FOLDER}
+      {facts}
     >
       {#snippet counting()}
         {#if isCounting}
