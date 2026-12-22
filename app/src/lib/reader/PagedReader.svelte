@@ -1545,9 +1545,8 @@
 
   function isAtRevealEdge(event: PointerEvent): boolean {
     return (
-      event.pointerType === "mouse" &&
-      (event.clientY < REVEAL_EDGE_PX ||
-        event.clientY > window.innerHeight - REVEAL_EDGE_PX)
+      event.clientY < REVEAL_EDGE_PX ||
+      event.clientY > window.innerHeight - REVEAL_EDGE_PX
     );
   }
 
@@ -2208,8 +2207,13 @@
       READER_GROUNDS[look.background],
     ]}
     onpointermove={(event) => {
-      if (hasPointerMoved(event) && isAtRevealEdge(event)) {
+      if (!hasPointerMoved(event) || event.pointerType !== "mouse") {
+        return;
+      }
+      if (isAtRevealEdge(event)) {
         controls.show();
+      } else {
+        controls.pointerMoved();
       }
     }}
   >
