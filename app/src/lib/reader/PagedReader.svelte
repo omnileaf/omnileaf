@@ -109,6 +109,7 @@
   import ReadingSettings from "#lib/reader/ReadingSettings.svelte";
   import { seenOnce } from "#lib/reader/seen-once.ts";
   import {
+    fixedTapZones,
     L_SHAPE_GRIDS,
     lShapeBottomFor,
     tapZonesFor,
@@ -426,7 +427,13 @@
     right: inReadingOrder("next", reading.direction),
   });
   const lShapeBottom = $derived(lShapeBottomFor(platform, chrome.width));
-  const zoneLayout = $derived(tapZonesFor(look.tapZones, sides, lShapeBottom));
+  const zoneLayout = $derived(
+    tapZonesFor(
+      fixedTapZones(look.tapZones, look.customTapZones) ?? look.tapZones,
+      sides,
+      lShapeBottom,
+    ),
+  );
   let heading: HTMLHeadingElement | undefined = $state();
   let viewportScale = $state(RESTING_SCALE);
   const isPagePanning = $derived(isZoomedIn(viewportScale) || zoom > 1);
@@ -2016,7 +2023,10 @@
           aria-label={controls.isShown
             ? m.reader_hide_controls()
             : m.reader_show_controls()}
-          class="flex-1 focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-reader-accent"
+          class={[
+            zone.place ?? "flex-1",
+            "focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-reader-accent",
+          ]}
           onclick={onMiddleTap}
           ondblclick={(event) => {
             if (tappedWith === "mouse") {
@@ -2505,6 +2515,7 @@
         {isStrip}
         direction={reading.direction}
         zones={look.tapZones}
+        customZones={look.customTapZones}
         isTouch={!isPointer(platform)}
         onDone={() => {
           settings.rememberDefaultPageTurn();

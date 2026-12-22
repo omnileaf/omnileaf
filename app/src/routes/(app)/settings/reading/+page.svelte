@@ -11,15 +11,10 @@
     READING_MODE_CHOICES,
     type ReadingModeChoice,
   } from "#lib/reader/reading-direction.svelte.ts";
-  import {
-    READING_MODE_NAMES,
-    TAP_ZONE_NAMES,
-  } from "#lib/reader/reader-names.ts";
+  import { READING_MODE_NAMES } from "#lib/reader/reader-names.ts";
   import {
     readerDefaults,
     SCREENS_PER_MINUTE,
-    TAP_ZONES,
-    type TapZones,
   } from "#lib/reader/reader-settings.svelte.ts";
   import { getNotices } from "#lib/notices/notices.ts";
   import { m } from "#lib/paraglide/messages.js";
@@ -35,6 +30,7 @@
     swipeChoicesOn,
   } from "#lib/series/swipe-actions.svelte.ts";
   import SmartFeaturesSection from "#lib/reader/SmartFeaturesSection.svelte";
+  import TapZoneSettings from "#lib/reader/TapZoneSettings.svelte";
   import {
     ANDROID_CHOICE_CARD,
     FLUSH_FOOTER,
@@ -272,34 +268,14 @@
   </div>
   {#if android.isOn}
     <div class="flex flex-col">
-      <SettingChoiceRow
-        title={m.reader_tap_zones()}
-        value={TAP_ZONE_NAMES[defaults.look.tapZones]()}
-        choices={TAP_ZONES.map((zones) => ({
-          value: zones,
-          label: TAP_ZONE_NAMES[zones](),
-        }))}
-        chosen={defaults.look.tapZones}
-        onChoose={(zones: TapZones) => {
-          defaults.change("tapZones", zones);
-        }}
-      />
+      <TapZoneSettings settings={defaults} usesAndroidRow />
       {@render guideRows()}
       {@render switches()}
     </div>
   {:else}
     <section aria-labelledby={tapZonesId} class={SWITCH_CARD}>
       <h2 id={tapZonesId} class="font-semibold">{m.reader_tap_zones()}</h2>
-      <SegmentedControl
-        options={TAP_ZONES}
-        labels={TAP_ZONE_NAMES}
-        chosen={defaults.look.tapZones}
-        labelledBy={tapZonesId}
-        isFullWidth
-        onChoose={(zones: TapZones) => {
-          defaults.change("tapZones", zones);
-        }}
-      />
+      <TapZoneSettings settings={defaults} labelledBy={tapZonesId} />
       {@render guideRows()}
       {@render switches()}
     </section>

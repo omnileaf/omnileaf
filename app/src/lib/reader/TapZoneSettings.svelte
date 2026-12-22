@@ -1,0 +1,163 @@
+<script lang="ts">
+  import { NativeSelect } from "#lib/components/ui/native-select/index.ts";
+  import { m } from "#lib/paraglide/messages.js";
+  import SettingChoiceRow from "#lib/settings/SettingChoiceRow.svelte";
+
+  import { TAP_ZONE_ACTION_NAMES, TAP_ZONE_NAMES } from "./reader-names.ts";
+  import {
+    type ReaderLook,
+    TAP_ZONES,
+    type TapZones,
+  } from "./reader-settings.svelte.ts";
+  import {
+    swapTapZone,
+    TAP_ZONE_ACTIONS,
+    TAP_ZONE_POSITIONS,
+    type TapZoneAction,
+  } from "./tap-zone-mapping.ts";
+  import { fixedTapZones } from "./tap-zones.ts";
+
+  type TapZoneSetting = "tapZones" | "customTapZones";
+
+  let {
+    settings,
+    labelledBy,
+    usesAndroidRow = false,
+  }: {
+    settings: {
+      readonly look: Pick<ReaderLook, TapZoneSetting>;
+      change<Key extends TapZoneSetting>(
+        key: Key,
+        value: ReaderLook[Key],
+      ): void;
+    };
+    labelledBy?: string;
+    usesAndroidRow?: boolean;
+  } = $props();
+
+  const id = $props.id();
+  const row =
+    "grid grid-cols-2 items-center gap-x-md py-setting-grid-pad min-block-setting-grid-row";
+  const field =
+    "block-auto min-block-panel-field py-xs touch:min-block-native-target [&>span]:wrap-anywhere [&>span]:whitespace-normal";
+  const option =
+    "touch:min-block-native-target [&>span]:wrap-anywhere [&>span]:whitespace-normal";
+  const positionNames = {
+    left: m.reader_tap_zone_left,
+    middle: m.reader_tap_zone_middle,
+    right: m.reader_tap_zone_right,
+  };
+  const look = $derived(settings.look);
+  const mapping = $derived(fixedTapZones(look.tapZones, look.customTapZones));
+  const choices = $derived(
+    TAP_ZONES.map((value) => ({ value, label: TAP_ZONE_NAMES[value]() })),
+  );
+  const actions = $derived(
+    TAP_ZONE_ACTIONS.map((value) => ({
+      value,
+      label: TAP_ZONE_ACTION_NAMES[value](),
+    })),
+  );
+
+  function choose(zones: TapZones): void {
+    settings.change("tapZones", zones);
+  }
+</script>
+
+{#if usesAndroidRow}
+  <SettingChoiceRow
+    title={m.reader_tap_zones()}
+    value={TAP_ZONE_NAMES[look.tapZones]()}
+    {choices}
+    chosen={look.tapZones}
+    onChoose={choose}
+  />
+{:else if labelledBy !== undefined}
+  <NativeSelect
+    aria-labelledby={labelledBy}
+    class="inline-full"
+    fieldClass={field}
+    optionClass={option}
+    usesAppMenu
+    value={look.tapZones}
+    {choices}
+    onChoose={choose}
+  />
+{:else}
+  <div data-slot="setting-row" class={row}>
+    <label
+      id="{id}-label"
+      for={id}
+      class="text-small font-medium wrap-anywhere"
+    >
+      {m.reader_tap_zones()}
+    </label>
+    <NativeSelect
+      {id}
+      aria-labelledby="{id}-label"
+      class="justify-self-end inline-full max-inline-setting-control"
+      fieldClass={field}
+      optionClass={option}
+      usesAppMenu
+      value={look.tapZones}
+      {choices}
+      onChoose={choose}
+    />
+  </div>
+{/if}
+
+{#if mapping !== undefined}
+  <div class={["flex flex-col gap-sm pbe-sm", usesAndroidRow && "px-lg"]}>
+    {#if look.tapZones === "custom"}
+      <p id="{id}-swap" class="text-caption text-muted">
+        {m.reader_tap_zones_swap()}
+      </p>
+      {#each TAP_ZONE_POSITIONS as position (position)}
+        <div class={row}>
+          <label
+            id="{id}-{position}-label"
+            for="{id}-{position}"
+            class="text-small font-medium wrap-anywhere"
+          >
+            {positionNames[position]()}
+          </label>
+          <NativeSelect
+            id="{id}-{position}"
+            aria-labelledby="{id}-{position}-label"
+            aria-describedby="{id}-swap"
+            class="justify-self-end inline-full max-inline-setting-control"
+            fieldClass={field}
+            optionClass={option}
+            usesAppMenu
+            value={look.customTapZones[position]}
+            choices={actions}
+            onChoose={(action: TapZoneAction) => {
+              settings.change(
+                "customTapZones",
+                swapTapZone(look.customTapZones, position, action),
+              );
+            }}
+          />
+        </div>
+      {/each}
+    {/if}
+    <ul
+      dir="ltr"
+      aria-label={m.reader_tap_zones_preview()}
+      class="flex divide-x divide-border rounded-control border border-border bg-chip"
+    >
+      {#each TAP_ZONE_POSITIONS as position (position)}
+        <li
+          class="flex flex-1 flex-col items-center gap-2xs px-xs py-sm text-center wrap-anywhere min-inline-none"
+        >
+          <span dir="auto" class="text-caption text-muted">
+            {positionNames[position]()}
+          </span>
+          <span dir="auto" class="text-small">
+            {TAP_ZONE_ACTION_NAMES[mapping[position]]()}
+          </span>
+        </li>
+      {/each}
+    </ul>
+  </div>
+{/if}

@@ -1765,7 +1765,9 @@ test("chooses Fast in the Page turn menu and saves the selection", async ({
   await settle(settings);
 
   const pages = page.getByRole("region", { name: "Pages" });
-  await expect(pages.getByRole("group", { name: "Tap zones" })).toBeVisible();
+  await expect(
+    pages.getByRole("combobox", { name: "Tap zones" }),
+  ).toBeVisible();
   const pageTurn = pages.getByRole("combobox", { name: "Page turn" });
   const help =
     (await page.locator("html").getAttribute("data-platform")) === "linux"

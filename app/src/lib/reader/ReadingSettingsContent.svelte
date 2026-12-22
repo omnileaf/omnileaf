@@ -23,7 +23,6 @@
     type ReaderLight,
     type ReaderSettings,
     type TapToScroll,
-    type TapZones,
   } from "./reader-settings.svelte.ts";
   import SettingChoice from "./SettingChoice.svelte";
   import SheetSwitchRow from "./SheetSwitchRow.svelte";
@@ -31,6 +30,7 @@
   import SkipUpNextSwitch from "./SkipUpNextSwitch.svelte";
   import { getSmartFeatures } from "./smart-features.svelte.ts";
   import SmartFeaturesSection from "./SmartFeaturesSection.svelte";
+  import TapZoneSettings from "./TapZoneSettings.svelte";
   import VolumeKeysSwitch from "./VolumeKeysSwitch.svelte";
 
   let {
@@ -277,20 +277,7 @@
         {m.reader_pages_title()}
       </h3>
       <div class={content.group}>
-        <SettingChoice
-          {control}
-          isInline
-          label={m.reader_tap_zones()}
-          choices={[
-            { value: "edges", label: m.reader_tap_zones_edges() },
-            { value: "lShape", label: m.reader_tap_zones_l() },
-            { value: "off", label: m.reader_tap_zones_off() },
-          ]}
-          chosen={look.tapZones}
-          onChoose={(zones: TapZones) => {
-            settings.change("tapZones", zones);
-          }}
-        />
+        <TapZoneSettings {settings} />
         <PageTurnSpeedSelect {settings} {control} helper={content.helper} />
       </div>
     </section>
