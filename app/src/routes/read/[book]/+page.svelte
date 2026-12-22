@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount } from "svelte";
+  import { getAbortSignal, onMount, tick } from "svelte";
 
   import { refreshAll } from "$app/navigation";
   import { page } from "$app/state";
@@ -13,6 +13,7 @@
   import { getNotices } from "#lib/notices/notices.ts";
   import Toasts from "#lib/notices/Toasts.svelte";
   import { getBookPresence } from "#lib/reader/book-presence.svelte.ts";
+  import BookBackNav from "#lib/reader/BookBackNav.svelte";
   import BookProblem from "#lib/reader/BookProblem.svelte";
   import DamagedBook from "#lib/reader/DamagedBook.svelte";
   import type { BookId } from "#lib/reader/opened-book.ts";
@@ -22,6 +23,11 @@
   import { standInShown } from "#lib/reader/stand-in-shown.ts";
   import { readerTapWindow } from "#lib/reader/double-tap-window.ts";
   import { allowPinchZoom } from "#lib/reader/pinch-zoom.ts";
+  import { readingReportsFor } from "#lib/reader/reading-report.ts";
+  import type { BookShown } from "#lib/reader/opened-book.ts";
+  import { m } from "#lib/paraglide/messages.js";
+  import { reportFailure } from "#lib/errors/report-failure.ts";
+  import { shortcut } from "#lib/shortcut.ts";
   import { readerLeaving } from "#lib/reader/reader-leaving.ts";
   import {
     readerSeriesOf,
@@ -32,7 +38,35 @@
 
   let { data }: PageProps = $props();
 
-  const shown = $derived(data.shown);
+  const OPENING = { kind: "opening", place: null } as const;
+  type Open = typeof data.open;
+  let opened: { readonly open: Open; readonly book: BookShown } | undefined =
+    $state.raw();
+  const shown = $derived(
+    opened !== undefined && opened.open === data.open ? opened.book : OPENING,
+  );
+  const reports = readingReportsFor(document);
+
+  /** Waits for the outgoing reader to unmount and queue its close before opening another book. */
+  async function openWhenReady(open: Open, signal: AbortSignal): Promise<void> {
+    await tick();
+    await reports.settled;
+    try {
+      signal.throwIfAborted();
+      const book = await open(signal);
+      signal.throwIfAborted();
+      opened = { open, book };
+    } catch (error) {
+      if (!signal.aborted) {
+        reportFailure(error);
+        opened = { open, book: { kind: "failed", place: null } };
+      }
+    }
+  }
+
+  $effect(() => {
+    void openWhenReady(data.open, getAbortSignal());
+  });
   const screenshotMode = getScreenshotMode();
   const notices = getNotices();
   const hiddenFileTypes = getHiddenFileTypes();
@@ -46,7 +80,11 @@
       notices,
     ),
   );
-  const named = $derived(screenshotMode.isOn ? standInShown(shown) : shown);
+  const named = $derived(
+    screenshotMode.isOn && shown.kind !== "opening"
+      ? standInShown(shown)
+      : shown,
+  );
   const isFound = $derived(shown.kind === "found");
   const folderFinder = noticingFolderFinder(
     notices,
@@ -146,6 +184,16 @@
       />
     {/key}
   {/if}
+{:else if named.kind === "opening"}
+  <main aria-busy="true" class="flex flex-col gap-lg">
+    <BookBackNav
+      place={null}
+      platform={data.appInfo.platform}
+      {wayBack}
+      onBack={leaveReader}
+    />
+    <h1 tabindex="-1" class="px-lg text-body">{m.reader_opening_handed()}</h1>
+  </main>
 {:else if named.kind === "unsupported"}
   <UnsupportedBook
     place={named.place}
@@ -178,3 +226,9 @@
     bottom="calc(var(--reader-toast-room, var(--spacing-safe-bottom)) + var(--spacing-lg))"
   />
 </div>
+
+<svelte:window
+  {@attach shown.kind === "opening"
+    ? shortcut({ key: "Escape", run: () => void leaveReader() })
+    : undefined}
+/>

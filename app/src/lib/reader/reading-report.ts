@@ -13,30 +13,19 @@ export interface ReadingCore {
 
 export class ReadingReportQueue {
   #pending = Promise.resolve();
-  readonly #closing = new Map<BookId, Promise<void>>();
 
   /** Sends progress commands in reader order, since commands sent at once may reach the core in any order. */
-  send(report: () => Promise<boolean>, closingBook?: BookId): Promise<boolean> {
+  send(report: () => Promise<boolean>): Promise<boolean> {
     const sent = this.#pending.then(report);
-    const settled = sent.then(
+    this.#pending = sent.then(
       () => undefined,
       () => undefined,
     );
-    this.#pending = settled;
-    if (closingBook !== undefined) {
-      this.#closing.set(closingBook, settled);
-      void settled.then(() => {
-        if (this.#closing.get(closingBook) === settled) {
-          this.#closing.delete(closingBook);
-        }
-      });
-    }
     return sent;
   }
 
-  /** Reopening the same book reads its saved page and registers a new opening, so its previous close must finish first. */
-  closing(book: BookId): Promise<void> | undefined {
-    return this.#closing.get(book);
+  get settled(): Promise<void> {
+    return this.#pending;
   }
 }
 
@@ -96,10 +85,10 @@ export class ReadingReport {
       return;
     }
     this.#isClosed = true;
-    this.#send(() => this.core.closed(this.book), this.book);
+    this.#send(() => this.core.closed(this.book));
   }
 
-  #send(report: () => Heard, closingBook?: BookId): void {
+  #send(report: () => Heard): void {
     this.#heard = this.#queue.send(async () => {
       let answer: Awaited<Heard>;
       try {
@@ -115,6 +104,6 @@ export class ReadingReport {
         return false;
       }
       return this.#wasHeard;
-    }, closingBook);
+    });
   }
 }

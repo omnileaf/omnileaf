@@ -1,6 +1,8 @@
 import type { BrowserContext, Locator, Page } from "@playwright/test";
 
-import { expect, framesPassed, openFakeApp, test } from "./fixtures.ts";
+import { CommandFailure } from "./fake-backend.ts";
+import { entry, type WireEntry } from "./history-entries.ts";
+import { expect, openFakeApp, test } from "./fixtures.ts";
 import { NOT_STARTED, readerBook, servePages } from "./reader-book.ts";
 import { FakeShelf, SERIES_ID, SERIES_TITLE } from "./series-shelf.ts";
 
@@ -12,10 +14,12 @@ async function onPage(page: Page, number: number): Promise<void> {
   await expect(
     page.getByRole("img", { name: `Page ${String(number)}`, exact: true }),
   ).toBeVisible();
-  await framesPassed(page);
 }
 
-async function readingTwoBooks(context: BrowserContext) {
+async function readingTwoBooks(
+  context: BrowserContext,
+  hold: "restore" | "close" = "restore",
+) {
   const shelf = new FakeShelf(
     [NOT_STARTED.reading, { state: "started", page: 2 }],
     {},
@@ -23,6 +27,10 @@ async function readingTwoBooks(context: BrowserContext) {
   );
   const reply = Promise.withResolvers<undefined>();
   const opened = new Set<string>();
+  const openedBooks: string[] = [];
+  const closed: string[] = [];
+  const history: WireEntry[] = [];
+  const shownPages = new Map<string, number>();
   const restored: string[] = [];
   let active: { id: string; page: number } | undefined;
 
@@ -37,7 +45,9 @@ async function readingTwoBooks(context: BrowserContext) {
 
   const page = await openFakeApp(context, {
     ...shelf.backend(),
-    openBook: (id) => {
+    openBook: (routeId) => {
+      const id = routeId.toLowerCase();
+      openedBooks.push(id);
       const reading =
         shelf.books.find((book) => book.id === id)?.reading ??
         NOT_STARTED.reading;
@@ -60,7 +70,17 @@ async function readingTwoBooks(context: BrowserContext) {
         active = { id, page };
       }
       restored.push(id);
-      if (restored.length === 1) {
+      const index = id === shelf.idOf(FIRST) ? FIRST : SECOND;
+      history.unshift({
+        ...entry(index, "2026-10-08T21:40:00.000Z", {
+          state: "page",
+          page: page + 1,
+          pageCount: PAGE_COUNT,
+        }),
+        book: id,
+        bookTitle: shelf.titleOf(index),
+      });
+      if (hold === "restore" && restored.length === 1) {
         await reply.promise;
       }
       return null;
@@ -68,15 +88,25 @@ async function readingTwoBooks(context: BrowserContext) {
     pageShown: (id, page) => {
       if (active?.id === id) {
         active.page = page;
+        shownPages.set(id, page + 1);
       }
       return null;
     },
-    closeBook: (id) => {
+    closeBook: async (id) => {
       opened.delete(id);
       if (active?.id === id) {
         saveActive();
         active = undefined;
       }
+      closed.push(id);
+      if (hold === "close" && closed.length === 1) {
+        await reply.promise;
+      }
+      return null;
+    },
+    readingHistory: () => ({ entries: [...history], next: null }),
+    clearHistory: () => {
+      history.length = 0;
       return null;
     },
   });
@@ -93,24 +123,51 @@ async function readingTwoBooks(context: BrowserContext) {
   await onPage(page, 1);
   await expect.poll(() => restored).toEqual([shelf.idOf(FIRST)]);
 
-  return { page, bookLink, reply };
+  return {
+    page,
+    bookLink,
+    reply,
+    shelf,
+    openedBooks,
+    closed,
+    history,
+    shownPages,
+  };
+}
+
+async function followReaderLink(page: Page, id: string): Promise<void> {
+  await page.evaluate((book) => {
+    const link = document.createElement("a");
+    link.href = `/read/${book}`;
+    document.body.append(link);
+    link.click();
+    link.remove();
+  }, id);
+  await expect(page).toHaveURL(new RegExp(`/read/${id}$`));
 }
 
 test("saves each book's page when switching before the first book's reply arrives", async ({
   context,
 }) => {
-  const { page, bookLink, reply } = await readingTwoBooks(context);
+  const { page, bookLink, reply, shelf, shownPages } =
+    await readingTwoBooks(context);
 
   try {
     await page.keyboard.press("ArrowRight");
     await onPage(page, 2);
     await page.keyboard.press("Escape");
     await bookLink(SECOND).click();
+    await expect(page).toHaveURL(new RegExp(`/read/${shelf.idOf(SECOND)}$`));
+    await page.keyboard.press("ArrowRight");
+    expect(await page.getByRole("img", { name: /^Page \d+$/u }).count()).toBe(
+      0,
+    );
+
+    reply.resolve(undefined);
     await onPage(page, 2);
     await page.keyboard.press("ArrowRight");
     await onPage(page, 3);
-
-    reply.resolve(undefined);
+    await expect.poll(() => shownPages.get(shelf.idOf(SECOND))).toBe(3);
     await page.keyboard.press("Escape");
     await bookLink(FIRST).click();
     await onPage(page, 2);
@@ -132,11 +189,64 @@ test("reopens a book at the saved page when its previous close is queued", async
     await onPage(page, 2);
     await page.keyboard.press("Escape");
     await bookLink(FIRST).click();
-    await framesPassed(page);
 
     reply.resolve(undefined);
 
     await onPage(page, 2);
+  } finally {
+    reply.resolve(undefined);
+  }
+});
+
+test("leaving the pending reader keeps its history cleared and its manual read mark", async ({
+  context,
+}) => {
+  const { page, shelf, bookLink, reply, closed, history, openedBooks } =
+    await readingTwoBooks(context, "close");
+
+  try {
+    await page.keyboard.press("ArrowRight");
+    await onPage(page, 2);
+    await page.keyboard.press("Escape");
+    await expect.poll(() => closed).toEqual([shelf.idOf(FIRST)]);
+    await bookLink(SECOND).click();
+    await expect(
+      page.getByRole("heading", { name: "Opening this book" }),
+    ).toBeVisible();
+    await page.keyboard.press("ArrowRight");
+    await page.keyboard.press("Escape");
+    await page
+      .getByRole("button", { name: `More for ${shelf.titleOf(SECOND)}` })
+      .click();
+    await page
+      .getByRole("menuitem", { name: "Mark read", exact: true })
+      .or(
+        page
+          .getByRole("dialog")
+          .getByRole("button", { name: "Mark read", exact: true }),
+      )
+      .click();
+    await expect.poll(() => shelf.books[SECOND]?.reading.state).toBe("read");
+
+    await page.getByRole("link", { name: "History", exact: true }).click();
+    await page.getByRole("button", { name: "Clear History" }).click();
+    await expect(
+      page.getByRole("heading", { name: "History is empty" }),
+    ).toBeVisible();
+    reply.reject(
+      new CommandFailure({
+        code: "internal",
+        message: "close response failed",
+      }),
+    );
+
+    await followReaderLink(page, shelf.idOf(FIRST));
+    await onPage(page, 2);
+    expect(openedBooks).toEqual([shelf.idOf(FIRST), shelf.idOf(FIRST)]);
+    await expect
+      .poll(() => history.map(({ book }) => book))
+      .toEqual([shelf.idOf(FIRST)]);
+    expect(shelf.books[SECOND]?.reading.state).toBe("read");
   } finally {
     reply.resolve(undefined);
   }

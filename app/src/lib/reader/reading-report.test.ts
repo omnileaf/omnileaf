@@ -96,10 +96,9 @@ test("a failed close releases later reports without changing their result", asyn
   const reopened = new ReadingReport(bookId(), { ...core, queue }, onFailure);
   first.show(0);
   first.close();
-  const closing = queue.closing(bookId());
+  const closing = queue.settled;
   reopened.show(1);
 
-  expect(closing).toBeDefined();
   await expect.poll(() => heard).toEqual([["restored", bookId(), 0]]);
   reply.reject(new Error("close failed"));
   await closing;
@@ -107,7 +106,6 @@ test("a failed close releases later reports without changing their result", asyn
   expect(await first.settled).toBe(false);
   expect(await reopened.settled).toBe(true);
   expect(onFailure).toHaveBeenCalledOnce();
-  expect(queue.closing(bookId())).toBeUndefined();
   expect(heard.at(-1)).toEqual(["restored", bookId(), 1]);
 });
 
@@ -134,7 +132,6 @@ test("a held acknowledgement in one document leaves other documents free to repo
 
     expect(await other.settled).toBe(true);
     expect(heard).toEqual([["restored", bookId(), 1]]);
-    expect(readingReportsFor(app).closing(bookId())).toBeDefined();
   } finally {
     reply.resolve(HEARD);
     await first.settled;
