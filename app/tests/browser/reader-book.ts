@@ -173,6 +173,11 @@ export const readerBackend = (
   openBook: () => readerBook(opening),
 });
 
+/** Waits for the book itself, as the "Opening this book" screen already has the reader's address and a heading, and takes no reading keys. */
+export async function waitForTheBook(page: Page): Promise<void> {
+  await expect(page.getByRole("button", { name: READER_MORE })).toBeAttached();
+}
+
 const TALL_PAGE = { width: 800, height: 2400 } as const;
 
 export const tallStripBook = (
