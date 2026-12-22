@@ -1021,7 +1021,10 @@ export const SCREENS: readonly Screen[] = [
   capturingScreen(
     "the reader while capturing a report's picture",
     ['main a[href^="/series/"]', 'main a[href^="/read/"]'],
-    (page) => page.locator("[data-shown-page]"),
+    (page, platform) =>
+      platform === "android"
+        ? page.locator("[data-shown-page]")
+        : heading(english.library_title)(page, platform),
   ),
   sampleScreen("your reports", "/settings/about/reports", [
     heading(english.your_reports_title),
