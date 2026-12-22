@@ -110,6 +110,10 @@ export const commands = {
 	creatorSeries: (creator: string) => typedError<CreatorSeries[], IpcError>(__TAURI_INVOKE("creator_series", { creator })),
 	bookmarkPages: (book: string & { readonly __brand: "BookId" }, pages: number[], isBookmarked: boolean) => typedError<null, IpcError>(__TAURI_INVOKE("bookmark_pages", { book, pages, isBookmarked })),
 	clearBookmarks: (books: (string & { readonly __brand: "BookId" })[]) => typedError<ClearedBookmarks[], IpcError>(__TAURI_INVOKE("clear_bookmarks", { books })),
+	bookmarkNote: (book: string & { readonly __brand: "BookId" }, page: number) => typedError<string | null, IpcError>(__TAURI_INVOKE("bookmark_note", { book, page })),
+	setBookmarkNote: (book: string & { readonly __brand: "BookId" }, page: number, text: string) => typedError<null, IpcError>(__TAURI_INVOKE("set_bookmark_note", { book, page, text })),
+	removeBookmarksUndoable: (book: string & { readonly __brand: "BookId" }, pages: number[]) => typedError<number & { readonly __brand: "LibraryUndoId" } | null, IpcError>(__TAURI_INVOKE("remove_bookmarks_undoable", { book, pages })),
+	clearBookmarksUndoable: (books: (string & { readonly __brand: "BookId" })[]) => typedError<ClearedBookmarksUndo, IpcError>(__TAURI_INVOKE("clear_bookmarks_undoable", { books })),
 	bookPlace: (book: string & { readonly __brand: "BookId" }) => typedError<{
 	id: string & { readonly __brand: "BookId" },
 	title: string,
@@ -544,6 +548,11 @@ export type ClearedBookmarks = {
 	pages: number[],
 };
 
+export type ClearedBookmarksUndo = {
+	cleared: ClearedBookmarks[],
+	undo: number & { readonly __brand: "LibraryUndoId" } | null,
+};
+
 export type ColourRoles = {
 	primary: number,
 	onPrimary: number,
@@ -881,7 +890,7 @@ export type IpcError = {
 
 export type IpcErrorCode = "folderPickerUnavailable" | "folderChooserMissing" | "folderUnreadable" | "folderNotFound" | "folderAlreadyInLibrary" | "homeFolderKept" | "clipboardUnavailable" | "browserUnavailable" | "fileManagerUnavailable" | "systemSettingsUnavailable" | "defaultViewerUnavailable" | "noCrashReport" | "crashReportUnavailable" | "developmentBuildOnly" | "seriesNotFound" | "detailSubmissionUnavailable" | "tagsChanged" | "searchTooLong" | "cursorForAnotherList" | "nameTooLong" | "nameEmpty" | "textTooLong" | "bookNotFound" | "bookUnreadable" | "bookNotConnected" | "bookTypeUnsupported" | "fileTypeRead" | "bookmarksNotKept" | "labelsNotKept" | "detailsNotKept" | "reportNotSaved" | "relayUnreachable" | "relayRateLimited" | "relayBusy" | "replyAddressInvalid" | "reportRefused" | "appLockUnavailable" | "updateCheckUnavailable" | 
 /**  The Backups screens' commands are not offered on this platform yet, or Android's side of them could not be reached. */
-"backupsUnavailable" | "internal";
+"backupsUnavailable" | "internal" | "bookmarkNoteContainsNul" | "bookmarkNotesUnavailable";
 
 export type Keep = "three" | "seven" | "fourteen" | "thirty";
 

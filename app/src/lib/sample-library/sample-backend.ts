@@ -92,6 +92,7 @@ import {
   UNDO_OUTCOMES,
   type UndoScenario,
 } from "./sample-backups.ts";
+import { SampleBookmarks, validateBookmarkPage } from "./sample-bookmarks.ts";
 import { standInScreenshot } from "./sample-screenshot.ts";
 import { placeParts, SampleStandIns } from "./sample-stand-ins.ts";
 import {
@@ -1002,7 +1003,7 @@ export function sampleBackend(
   let homeLocation: string =
     content.homeLocations[scenario.platform] ??
     HOME_FOLDER_LOCATIONS[scenario.platform];
-  const bookmarks = new Map<string, Set<number>>();
+  const bookmarks = new SampleBookmarks();
   const progress = new SampleReadingProgress();
   const markVersions = new Map<string, number>();
   type UndoOutcome = Awaited<ReturnType<FakeBackend["undoLibraryChange"]>>;
@@ -1438,7 +1439,7 @@ export function sampleBackend(
 
   const isBookmarked = (series: SampleSeries): boolean =>
     series.books.some(
-      (_, index) => (bookmarks.get(bookIdIn(series, index))?.size ?? 0) > 0,
+      (_, index) => bookmarks.pages(bookIdIn(series, index)).length > 0,
     );
   let adultContent: AdultContent = {
     ...NEW_ADULT_CONTENT,
@@ -1954,17 +1955,19 @@ export function sampleBackend(
     if (book === undefined) {
       throw failure("bookNotFound", "that book isn't in the library");
     }
-    const kept = bookmarks.get(bookIdIn(series, index));
+    const id = bookIdIn(series, index);
+    const kept = bookmarks.pages(id);
+    const changed = bookmarks.hasChanged(id);
     return {
-      id: bookIdIn(series, index),
+      id,
       position: index + 1,
       title: book.title,
       cover: foundCoverOf(series, book, index),
       addedAtMs: addedAt(series) - (series.books.length - index) * DAY_MS,
       reading: wireReading(book.reading),
       pageCount: book.pageCount,
-      isBookmarked: kept === undefined ? book.isBookmarked : kept.size > 0,
-      isFirstPageBookmarked: kept?.has(0) ?? book.isBookmarked,
+      isBookmarked: changed ? kept.length > 0 : book.isBookmarked,
+      isFirstPageBookmarked: changed ? kept.includes(0) : book.isBookmarked,
       isNew: book.isNew,
       file: wireFileState(series, book),
       ...bookNumberingOf(book),
@@ -3422,9 +3425,7 @@ export function sampleBackend(
         damage: isDamaged
           ? { promisedPages: book.pageCount, cause: "archiveEndsEarly" }
           : null,
-        bookmarkedPages: [...(bookmarks.get(id) ?? [])].toSorted(
-          (one, other) => one - other,
-        ),
+        bookmarkedPages: bookmarks.pages(id),
         secondsPerPage: SAMPLE_LEARNED_SECONDS_PER_PAGE,
         isInLibrary: true,
       };
@@ -3457,25 +3458,40 @@ export function sampleBackend(
     },
     hiddenFileTypes: () => [...hiddenTypes].toSorted(),
     bookmarkPages: (id, pages, isBookmarked) => {
-      const kept = bookmarks.get(id) ?? new Set<number>();
-      for (const page of pages) {
-        if (isBookmarked) {
-          kept.add(page);
-        } else {
-          kept.delete(page);
-        }
-      }
-      bookmarks.set(id, kept);
+      bookmarks.setPages(id, pages, isBookmarked);
       return null;
     },
-    clearBookmarks: (ids) =>
-      [...new Set(ids)].flatMap((id) => {
-        const pages = [...(bookmarks.get(id) ?? [])].toSorted(
-          (one, other) => one - other,
+    clearBookmarks: (ids) => {
+      const cleared = bookmarks.gather(ids);
+      for (const { book, pages } of cleared) {
+        bookmarks.setPages(book, pages, false);
+      }
+      return cleared;
+    },
+    bookmarkNote: (book, page) => {
+      validateBookmarkPage(page);
+      return screenshotMode ? null : bookmarks.note(book, page);
+    },
+    setBookmarkNote: (book, page, text) => {
+      validateBookmarkPage(page);
+      if (screenshotMode) {
+        throw failure(
+          "bookmarkNotesUnavailable",
+          "bookmark notes are hidden in Screenshot mode",
         );
-        bookmarks.delete(id);
-        return pages.length === 0 ? [] : [{ book: id, pages }];
-      }),
+      }
+      bookmarks.setNote(book, page, text);
+      return null;
+    },
+    removeBookmarksUndoable: (book, pages) => {
+      const restore = bookmarks.remove([{ book, pages }]);
+      return restore === null ? null : keepUndo(restore);
+    },
+    clearBookmarksUndoable: (ids) => {
+      const cleared = bookmarks.gather(ids);
+      const restore = bookmarks.remove(cleared);
+      return { cleared, undo: restore === null ? null : keepUndo(restore) };
+    },
     croppedPagePaths: (paths) => paths,
     readingRestored: (id, page, _utcOffset, arrival) => {
       const book = sampleBookOf(id);

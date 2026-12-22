@@ -5,6 +5,7 @@ import { afterEach, expect, test } from "vitest";
 import { commands, events, type IpcError } from "./bindings.ts";
 import { CommandFailure, type FakeBackend } from "./fake-backend.ts";
 import { installFakeIpc, removeFakeIpc } from "./fake-ipc.ts";
+import { bookIdIn } from "#lib/reader/opened-book.ts";
 import { seriesIdIn } from "#lib/series/series-id.ts";
 import { listenForWindowDrag, type WindowDrag } from "#lib/drop/window-drag.ts";
 
@@ -105,4 +106,63 @@ test("carries a drag over the window to whoever listens for it", async () => {
 
   await expect.poll(() => heard).toEqual([{ kind: "leave" }]);
   stop();
+});
+
+test("carries bookmark notes only through their dedicated commands", async () => {
+  const book = bookIdIn("0190a3e4-0000-8000-8000-000000000001");
+  if (book === undefined) {
+    throw new Error("the sample id has no id's shape");
+  }
+  const received: unknown[] = [];
+  installFakeIpc(
+    window,
+    {
+      bookmarkNote: (id, page) => {
+        received.push([id, page]);
+        return "Example";
+      },
+      setBookmarkNote: (id, page, text) => {
+        received.push([id, page, text]);
+        throw new CommandFailure({
+          code: "bookmarkNoteContainsNul",
+          message: "a bookmark note cannot contain NUL characters",
+        });
+      },
+      removeBookmarksUndoable: (id, pages) => {
+        received.push([id, pages]);
+        return 12;
+      },
+      clearBookmarksUndoable: (ids) => {
+        received.push(ids);
+        return { cleared: [{ book, pages: [3] }], undo: 13 };
+      },
+    },
+    "/sample/",
+  );
+
+  expect(await commands.bookmarkNote(book, 3)).toEqual({
+    status: "ok",
+    data: "Example",
+  });
+  expect(await commands.setBookmarkNote(book, 3, "Invalid\0")).toEqual({
+    status: "error",
+    error: {
+      code: "bookmarkNoteContainsNul",
+      message: "a bookmark note cannot contain NUL characters",
+    },
+  });
+  expect(await commands.removeBookmarksUndoable(book, [3])).toEqual({
+    status: "ok",
+    data: 12,
+  });
+  expect(await commands.clearBookmarksUndoable([book])).toEqual({
+    status: "ok",
+    data: { cleared: [{ book, pages: [3] }], undo: 13 },
+  });
+  expect(received).toEqual([
+    [book, 3],
+    [book, 3, "Invalid\0"],
+    [book, [3]],
+    [book],
+  ]);
 });

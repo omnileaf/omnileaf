@@ -42,6 +42,8 @@ const SHOWN_ON_FAILURE = {
   nameEmpty: FAILED,
   textTooLong: FAILED,
   bookmarksNotKept: FAILED,
+  bookmarkNoteContainsNul: FAILED,
+  bookmarkNotesUnavailable: FAILED,
   labelsNotKept: FAILED,
   detailsNotKept: FAILED,
   detailSubmissionUnavailable: FAILED,

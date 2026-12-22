@@ -656,3 +656,50 @@ async fn undo_restores_notes_removed_with_bookmarks_but_respects_a_newer_bookmar
         "Newer"
     );
 }
+
+#[tokio::test]
+async fn reads_only_the_requested_note_and_keeps_notes_private_in_screenshot_mode() {
+    let sample = SampleLibrary::open("private-bookmark-note").await;
+    let series = sample.series_named(FIRST_SERIES).await;
+    let books = sample.books(series).await;
+    let book = books[0].id;
+    let other = books[1].id;
+    let library = &sample.library;
+    library
+        .set_bookmark_note(book, 0, "Example".to_owned())
+        .await
+        .unwrap();
+
+    assert_eq!(
+        library
+            .bookmark_note(book, 0)
+            .await
+            .unwrap()
+            .as_ref()
+            .map(omnileaf_engine::BookmarkNote::as_str),
+        Some("Example")
+    );
+    assert!(library.bookmark_note(book, 1).await.unwrap().is_none());
+    assert!(library.bookmark_note(other, 0).await.unwrap().is_none());
+
+    library.set_screenshot_mode(true);
+    assert!(library.bookmark_note(book, 0).await.unwrap().is_none());
+    assert!(library.bookmark_notes(book).await.unwrap().is_empty());
+    assert!(matches!(
+        library
+            .set_bookmark_note(book, 0, "Hidden".to_owned())
+            .await,
+        Err(LibraryError::BookmarkNotesUnavailable)
+    ));
+
+    library.set_screenshot_mode(false);
+    assert_eq!(
+        library
+            .bookmark_note(book, 0)
+            .await
+            .unwrap()
+            .as_ref()
+            .map(omnileaf_engine::BookmarkNote::as_str),
+        Some("Example")
+    );
+}

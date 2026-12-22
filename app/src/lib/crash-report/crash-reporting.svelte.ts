@@ -62,6 +62,8 @@ const SEND_OUTCOMES = {
   bookTypeUnsupported: "notSent",
   fileTypeRead: "notSent",
   bookmarksNotKept: "notSent",
+  bookmarkNoteContainsNul: "notSent",
+  bookmarkNotesUnavailable: "notSent",
   labelsNotKept: "notSent",
   detailsNotKept: "notSent",
   detailSubmissionUnavailable: "notSent",

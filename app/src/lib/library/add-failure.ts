@@ -71,6 +71,8 @@ const FAILURES = {
   bookTypeUnsupported: ADDING_FAILED,
   fileTypeRead: ADDING_FAILED,
   bookmarksNotKept: ADDING_FAILED,
+  bookmarkNoteContainsNul: ADDING_FAILED,
+  bookmarkNotesUnavailable: ADDING_FAILED,
   labelsNotKept: ADDING_FAILED,
   detailsNotKept: ADDING_FAILED,
   detailSubmissionUnavailable: ADDING_FAILED,

@@ -50,7 +50,7 @@ use omnileaf_db::{
     library_tabs::{TabPlace, library_tabs, set_library_tabs},
     library_view::{library_view, set_library_view},
     rusqlite::Connection,
-    store::{Changed, Clock, Store, Writer, bookmark_notes, series_edits},
+    store::{Changed, Clock, Store, Writer, bookmark_note, bookmark_notes, series_edits},
 };
 use omnileaf_formats::{Details, LocalStorage};
 use tokio::{
@@ -263,6 +263,10 @@ pub enum LibraryError {
     DetailSubmissionUnavailable,
     #[error("remove tags from series {id}, whose tags changed since the editor read them")]
     TagsChanged { id: SeriesId },
+    #[error("keep a bookmark note without NUL characters")]
+    BookmarkNoteContainsNul,
+    #[error("edit a bookmark note while Screenshot mode is on")]
+    BookmarkNotesUnavailable,
     #[error("book {id} isn't in the library")]
     BookNotFound { id: BookId },
     #[error("hide the files like book {id}, whose type the library reads")]
@@ -306,7 +310,9 @@ impl LibraryError {
         match self {
             Self::Database(omnileaf_db::Error::NameTooLong) => Some(NameLimit::NameTooLong),
             Self::Database(omnileaf_db::Error::NameEmpty) => Some(NameLimit::NameEmpty),
-            Self::Database(omnileaf_db::Error::TextTooLong) => Some(NameLimit::TextTooLong),
+            Self::Database(
+                omnileaf_db::Error::TextTooLong | omnileaf_db::Error::BookmarkNoteTooLong,
+            ) => Some(NameLimit::TextTooLong),
             _ => None,
         }
     }
@@ -1893,10 +1899,30 @@ impl Library {
         page: u32,
         text: String,
     ) -> Result<(), LibraryError> {
+        if self.screenshot_mode() {
+            return Err(LibraryError::BookmarkNotesUnavailable);
+        }
         Ok(self
             .store
             .write(move |writer| writer.set_bookmark_note(book.0, page, &text))
             .await?)
+    }
+
+    #[tracing::instrument(skip_all, fields(%book, page))]
+    pub async fn bookmark_note(
+        &self,
+        book: BookId,
+        page: u32,
+    ) -> Result<Option<crate::BookmarkNote>, LibraryError> {
+        if self.screenshot_mode() {
+            return Ok(None);
+        }
+        let note = self
+            .store
+            .database()
+            .read(move |connection| bookmark_note(connection, book.0, page))
+            .await?;
+        Ok(if self.screenshot_mode() { None } else { note })
     }
 
     #[tracing::instrument(skip_all, fields(%book))]
@@ -1904,11 +1930,19 @@ impl Library {
         &self,
         book: BookId,
     ) -> Result<Vec<(u32, crate::BookmarkNote)>, LibraryError> {
-        Ok(self
+        if self.screenshot_mode() {
+            return Ok(Vec::new());
+        }
+        let notes = self
             .store
             .database()
             .read(move |connection| bookmark_notes(connection, book.0))
-            .await?)
+            .await?;
+        Ok(if self.screenshot_mode() {
+            Vec::new()
+        } else {
+            notes
+        })
     }
 
     #[tracing::instrument(skip_all, fields(%book, pages = pages.len()))]
@@ -3582,6 +3616,7 @@ impl From<omnileaf_db::Error> for LibraryError {
             omnileaf_db::Error::HomeRoot { id } => Self::HomeFolderKept { id: FolderId(id) },
             omnileaf_db::Error::SearchTooLong { chars, max } => Self::SearchTooLong { chars, max },
             omnileaf_db::Error::CursorForAnotherList => Self::CursorForAnotherList,
+            omnileaf_db::Error::BookmarkNoteContainsNul => Self::BookmarkNoteContainsNul,
             omnileaf_db::Error::TagsChanged { series } => Self::TagsChanged {
                 id: SeriesId(series),
             },

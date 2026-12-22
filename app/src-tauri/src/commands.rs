@@ -166,6 +166,10 @@ macro_rules! app_commands {
             creator_series,
             bookmark_pages,
             clear_bookmarks,
+            bookmark_note,
+            set_bookmark_note,
+            remove_bookmarks_undoable,
+            clear_bookmarks_undoable,
             book_place,
             hide_files_like,
             hide_file_type,
@@ -1276,6 +1280,56 @@ async fn clear_bookmarks(
     books: Vec<BookId>,
 ) -> Result<Vec<ClearedBookmarks>, IpcError> {
     Ok(library.clear_bookmarks(books).await?)
+}
+
+#[tauri::command]
+#[specta::specta]
+async fn bookmark_note(
+    library: State<'_, Library>,
+    book: BookId,
+    page: u32,
+) -> Result<Option<String>, IpcError> {
+    Ok(library
+        .bookmark_note(book, page)
+        .await?
+        .map(|note| note.as_str().to_owned()))
+}
+
+#[tauri::command]
+#[specta::specta]
+async fn set_bookmark_note(
+    library: State<'_, Library>,
+    book: BookId,
+    page: u32,
+    text: String,
+) -> Result<(), IpcError> {
+    Ok(library.set_bookmark_note(book, page, text).await?)
+}
+
+#[tauri::command]
+#[specta::specta]
+async fn remove_bookmarks_undoable(
+    library: State<'_, Library>,
+    book: BookId,
+    pages: Vec<u32>,
+) -> Result<Option<LibraryUndoId>, IpcError> {
+    Ok(library.remove_bookmarks_undoable(book, pages).await?)
+}
+
+#[derive(serde::Serialize, specta::Type)]
+struct ClearedBookmarksUndo {
+    cleared: Vec<ClearedBookmarks>,
+    undo: Option<LibraryUndoId>,
+}
+
+#[tauri::command]
+#[specta::specta]
+async fn clear_bookmarks_undoable(
+    library: State<'_, Library>,
+    books: Vec<BookId>,
+) -> Result<ClearedBookmarksUndo, IpcError> {
+    let (cleared, undo) = library.clear_bookmarks_undoable(books).await?;
+    Ok(ClearedBookmarksUndo { cleared, undo })
 }
 
 #[tauri::command]
@@ -2522,6 +2576,92 @@ mod tests {
         let bindings = fs::read_to_string(&path).unwrap();
         fs::remove_file(&path).unwrap();
         bindings
+    }
+
+    #[tokio::test]
+    async fn bookmark_note_ipc_validates_the_page_and_masks_reads() {
+        use omnileaf_testkit::ScratchFolder;
+        use serde_json::{Value, json};
+        use tauri::{
+            Manager, WebviewUrl, WebviewWindowBuilder,
+            http::HeaderMap,
+            ipc::{CallbackFn, InvokeBody},
+            test::{INVOKE_KEY, get_ipc_response, mock_builder, mock_context, noop_assets},
+            webview::InvokeRequest,
+        };
+
+        use super::{Library, bookmark_note, set_bookmark_note};
+        let folder = ScratchFolder::new("bookmark-note-ipc");
+        let library = Library::open(folder.path().to_path_buf(), omnileaf_engine::SystemClock)
+            .await
+            .unwrap();
+        let app = mock_builder()
+            .manage(library)
+            .invoke_handler(tauri::generate_handler![bookmark_note, set_bookmark_note])
+            .build(mock_context(noop_assets()))
+            .unwrap();
+        let webview = WebviewWindowBuilder::new(&app, "main", WebviewUrl::default())
+            .build()
+            .unwrap();
+        let invoke = |command: &str, args: Value| {
+            get_ipc_response(
+                &webview,
+                InvokeRequest {
+                    cmd: command.to_owned(),
+                    callback: CallbackFn(0),
+                    error: CallbackFn(1),
+                    url: if cfg!(any(windows, target_os = "android")) {
+                        "http://tauri.localhost"
+                    } else {
+                        "tauri://localhost"
+                    }
+                    .parse()
+                    .unwrap(),
+                    body: InvokeBody::Json(args),
+                    headers: HeaderMap::new(),
+                    invoke_key: INVOKE_KEY.to_owned(),
+                },
+            )
+        };
+        let book = "0190a3e4-0000-8000-8000-000000000001";
+        let position = json!({ "book": book, "page": 2 });
+        for page in [json!(-1), json!(2.5), json!(4_294_967_296_u64)] {
+            assert!(
+                invoke(
+                    "set_bookmark_note",
+                    json!({ "book": book, "page": page, "text": "Example" })
+                )
+                .is_err()
+            );
+        }
+        let invalid = invoke(
+            "set_bookmark_note",
+            json!({ "book": book, "page": 2, "text": "Invalid\0" }),
+        )
+        .unwrap_err();
+        assert_eq!(invalid["code"], "bookmarkNoteContainsNul");
+        invoke(
+            "set_bookmark_note",
+            json!({ "book": book, "page": 2, "text": " Example " }),
+        )
+        .unwrap();
+        assert_eq!(
+            invoke("bookmark_note", position.clone())
+                .unwrap()
+                .deserialize::<Value>()
+                .unwrap(),
+            "Example"
+        );
+
+        app.state::<Library>().set_screenshot_mode(true);
+
+        assert_eq!(
+            invoke("bookmark_note", position)
+                .unwrap()
+                .deserialize::<Value>()
+                .unwrap(),
+            Value::Null
+        );
     }
 
     #[test]

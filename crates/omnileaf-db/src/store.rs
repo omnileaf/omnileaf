@@ -13,7 +13,7 @@ mod writer;
 
 use std::{collections::BTreeSet, path::PathBuf, sync::Arc};
 
-pub use bookmark_notes::{BookmarkNote, bookmark_notes};
+pub use bookmark_notes::{BookmarkNote, bookmark_note, bookmark_notes};
 pub use key::{BookmarkKey, Key, LabelKey, LatestKey, MaximumKey, RemovalKey, SeriesEditKey};
 pub(crate) use local::current_profile;
 use omnileaf_sync_proto::ProfileId;

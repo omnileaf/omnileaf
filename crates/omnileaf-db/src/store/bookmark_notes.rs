@@ -57,6 +57,24 @@ pub fn bookmark_notes(
     Ok(notes)
 }
 
+#[tracing::instrument(skip_all, fields(%book, page))]
+pub fn bookmark_note(
+    connection: &Connection,
+    book: BookId,
+    page: u32,
+) -> Result<Option<BookmarkNote>, Error> {
+    Ok(connection
+        .query_row(
+            "SELECT note.note FROM book_bookmark_note AS note
+             JOIN book_bookmark AS bookmark USING (book_id, page)
+             WHERE note.profile = (SELECT profile FROM sync_local)
+               AND note.book_id = ?1 AND note.page = ?2",
+            (book.as_bytes(), page),
+            |row| Ok(BookmarkNote(row.get(0)?)),
+        )
+        .optional()?)
+}
+
 pub(super) fn is_bookmarked(
     connection: &Connection,
     book: BookId,
