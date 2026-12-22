@@ -55,7 +55,9 @@ const READ_THE_PAGE = `return (() => {
   );
   return JSON.stringify({
     status: status?.textContent?.replace(/\\s+/gu, " ").trim() ?? "",
-    recent: recent === undefined ? 0 : recent.querySelectorAll("li").length,
+    recent: [...(recent?.querySelectorAll("[data-backup-at]") ?? [])].map(
+      (row) => Number(row.getAttribute("data-backup-at")),
+    ),
   });
 })();`;
 
@@ -333,16 +335,29 @@ describeOnEmulator("backups made and restored by hand", (appSession) => {
       const session = appSession();
       await openSettingsPage(session, "Backups");
 
+      const before = await call<RecentBackup[]>(session, "recent_backups");
       await clickWhenShown(session, BACK_UP_NOW);
       await session.waitFor(BACKED_UP, ANSWER_TIMEOUT_MS);
+      const after = await call<RecentBackup[]>(session, "recent_backups");
+      const made = after.find(
+        (backup) =>
+          backup.kind === "automatic" &&
+          !before.some(
+            ({ id }) =>
+              id.file === backup.id.file && id.place === backup.id.place,
+          ),
+      );
+      expect(made).toBeDefined();
 
       const page = await pollUntil(
         async () => {
           const read = JSON.parse(String(await session.run(READ_THE_PAGE))) as {
             status: string;
-            recent: number;
+            recent: number[];
           };
-          return read.recent > 0 ? read : undefined;
+          return made !== undefined && read.recent.includes(made.atMs)
+            ? read
+            : undefined;
         },
         ANSWER_TIMEOUT_MS,
         "the backup listed under Recent",

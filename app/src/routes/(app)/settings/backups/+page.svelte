@@ -33,6 +33,11 @@
   import { getTimeFormatSetting } from "#lib/general/time-format.svelte.ts";
   import { commands, type Every, type Keep } from "#lib/ipc/bindings.ts";
   import { addFolderKeepingResult } from "#lib/library/add-folder.ts";
+  import { FolderAdding } from "#lib/library/folder-adding.svelte.ts";
+  import {
+    CORE_FOLDER_SCANS,
+    followFolderScans,
+  } from "#lib/library/folder-scans.ts";
   import { AndroidPhone } from "#lib/library/android-phone.svelte.ts";
   import { listenForLibraryChanges } from "#lib/library/library-changes.ts";
   import { readFolderList } from "#lib/library/library-folders.svelte.ts";
@@ -80,7 +85,14 @@
       chooseBackup: leavingTheApp(commands.chooseBackup),
     },
     () => notices,
-    () => page.load(),
+    (folders) => {
+      if (folders === undefined) {
+        void page.load();
+      } else {
+        page.restored(folders);
+      }
+      return Promise.resolve();
+    },
     () => undoSetting.rules.isOffered,
   );
   const copy = new SaveCopy(
@@ -93,12 +105,52 @@
 
   let homeName: string = $state(m.app_name());
   let isLinking = $state(false);
+  let active = true;
+  const canLink = (): boolean => active && phone.isOn;
+  const adding = new FolderAdding(
+    async () => {
+      if (!canLink()) {
+        return { status: "ok", data: null };
+      }
+      const result = await addFolderKeepingResult();
+      if (!canLink()) {
+        return { status: "ok", data: null };
+      }
+      await page.readFoldersToLink();
+      return result;
+    },
+    () => notices,
+  );
+
+  $effect(() => {
+    if (phone.isOn) {
+      return () => {
+        active = false;
+        adding.withdrawFailure();
+        page.dispose();
+        restore.dispose();
+        copy.dispose();
+      };
+    }
+    return undefined;
+  });
 
   const clock = $derived({ now: Date.now(), hourCycle: timeFormat.hourCycle });
   const homePlace = $derived(homeBackupsPlace(homeName, screenshotMode.isOn));
   const status = $derived(page.status);
   const words = $derived(
-    status === undefined ? undefined : statusWords(status, homePlace, clock),
+    status === undefined
+      ? undefined
+      : statusWords(
+          screenshotMode.isOn && status.historyLeftOut !== null
+            ? {
+                ...status,
+                historyLeftOut: { ...status.historyLeftOut, sessions: null },
+              }
+            : status,
+          homePlace,
+          clock,
+        ),
   );
   const insideApp = $derived(status !== undefined && goesInsideApp(status));
 
@@ -115,9 +167,14 @@
     }
     void page.load();
     void readHome();
-    return listenForLibraryChanges(() => {
+    const stopLibrary = listenForLibraryChanges(() => {
       void page.readFoldersToLink();
     }, reportFailure);
+    const stopScans = followFolderScans(CORE_FOLDER_SCANS, [adding]);
+    return () => {
+      stopLibrary();
+      stopScans();
+    };
   });
 
   function chooseFolder(): void {
@@ -127,8 +184,7 @@
   async function link(): Promise<void> {
     isLinking = true;
     try {
-      await addFolderKeepingResult();
-      await page.readFoldersToLink();
+      await adding.add();
     } finally {
       isLinking = false;
     }
@@ -140,7 +196,7 @@
     keep?: Keep;
   }): void {
     if (status !== undefined) {
-      void page.change({ ...status.settings, ...settings });
+      void page.change(settings);
     }
   }
 </script>
@@ -152,7 +208,7 @@
       <LinkFoldersCard
         folders={page.foldersToLink.folders}
         usesStandIns={screenshotMode.isOn}
-        {isLinking}
+        isLinking={isLinking || adding.isPickDisabled}
         onLink={() => {
           void link();
         }}
@@ -162,8 +218,8 @@
       />
     </div>
   {/if}
-  {#if status !== undefined && words !== undefined}
-    <div class={FLUSH_BLEED}>
+  <div class={FLUSH_BLEED}>
+    {#if words !== undefined}
       <BackupStatusBlock
         {words}
         onLineAction={chooseFolder}
@@ -175,32 +231,35 @@
           );
         }}
       />
-      <div class="grid grid-cols-2 gap-sm px-lg pbe-sm">
-        <Button
-          type="button"
-          variant="primary"
-          isBusy={page.isBackingUp}
-          class="wrap-anywhere whitespace-normal min-inline-none"
-          onclick={() => {
-            void page.backUpNow();
-          }}
-        >
-          {page.isBackingUp ? m.backups_backing_up() : m.backups_back_up_now()}
-        </Button>
-        <Button
-          type="button"
-          variant="outline"
-          aria-haspopup="dialog"
-          isBusy={restore.step.kind === "choosing"}
-          class="wrap-anywhere whitespace-normal min-inline-none"
-          onclick={() => {
-            void restore.choose({ kind: "file" });
-          }}
-        >
-          {m.backups_restore()}
-        </Button>
-      </div>
+    {/if}
+    <div class="grid grid-cols-2 gap-sm px-lg pbe-sm">
+      <Button
+        type="button"
+        variant="primary"
+        disabled={status === undefined || page.isChanging}
+        isBusy={page.isBackingUp}
+        class="wrap-anywhere whitespace-normal min-inline-none"
+        onclick={() => {
+          void page.backUpNow();
+        }}
+      >
+        {page.isBackingUp ? m.backups_backing_up() : m.backups_back_up_now()}
+      </Button>
+      <Button
+        type="button"
+        variant="outline"
+        aria-haspopup="dialog"
+        isBusy={restore.step.kind === "choosing"}
+        class="wrap-anywhere whitespace-normal min-inline-none"
+        onclick={() => {
+          void restore.choose({ kind: "file" });
+        }}
+      >
+        {m.backups_restore()}
+      </Button>
     </div>
+  </div>
+  {#if status !== undefined}
     <section aria-labelledby={automaticId}>
       <h2 id={automaticId} class={FLUSH_LIST_HEADING}>
         {m.backups_automatic()}
@@ -209,6 +268,7 @@
         <SettingSwitch
           label={m.backups_automatic_switch()}
           isOn={status.settings.on}
+          disabled={page.isChanging || page.isBackingUp}
           bleeds
           onToggle={() => {
             change({ on: !status.settings.on });
@@ -222,7 +282,7 @@
             label: everyName(value),
           }))}
           chosen={status.settings.every}
-          disabled={!status.settings.on}
+          disabled={!status.settings.on || page.isChanging || page.isBackingUp}
           onChoose={(every: Every) => {
             change({ every });
           }}
@@ -235,7 +295,7 @@
             label: keepName(value),
           }))}
           chosen={status.settings.keep}
-          disabled={!status.settings.on}
+          disabled={!status.settings.on || page.isChanging || page.isBackingUp}
           onChoose={(keep: Keep) => {
             change({ keep });
           }}
@@ -276,14 +336,22 @@
         <h2 id={recentId} class={FLUSH_LIST_HEADING}>{m.backups_recent()}</h2>
         <ul class="flex flex-col">
           {#each page.recent as backup (`${backup.id.place}/${backup.id.file}`)}
-            <li>
+            <li data-backup-at={backup.atMs}>
               <SettingActionRow
                 label={recentTitle(backup, clock)}
-                description={recentDetail(backup)}
+                description={screenshotMode.isOn && backup.kind === "automatic"
+                  ? undefined
+                  : recentDetail(backup)}
                 opensDialog
                 bleeds
                 onPress={() => {
-                  void restore.choose({ kind: "recent", id: backup.id });
+                  void restore.choose({
+                    kind:
+                      backup.kind === "beforeRestoring"
+                        ? "safetyCopy"
+                        : "recent",
+                    id: backup.id,
+                  });
                 }}
               />
             </li>
@@ -334,6 +402,8 @@
     preview={restore.step.kind === "preview" ? restore.step.preview : undefined}
     isRestoring={restore.step.kind === "preview" && restore.step.isRestoring}
     hourCycle={timeFormat.hourCycle}
+    usesStandIns={screenshotMode.isOn}
+    usesSafetyCopy={restore.usesSafetyCopy}
     onRestore={() => {
       void restore.confirm();
     }}

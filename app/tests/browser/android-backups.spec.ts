@@ -1,8 +1,12 @@
 import type { Locator, Page } from "@playwright/test";
 
+import { CommandFailure, type FakeBackend } from "./fake-backend.ts";
 import { expect, test } from "./fixtures.ts";
 import { freshSampleLibraryOn, serveSampleArt } from "./screens.ts";
-import { turnOnScreenshotMode } from "./screenshot-mode-names.ts";
+import {
+  SCREENSHOT_MODE_SHORTCUT,
+  turnOnScreenshotMode,
+} from "./screenshot-mode-names.ts";
 
 const SAMPLE_NOW = new Date("2026-12-20T16:45:00Z");
 const THREE_DAYS_LATER = new Date("2026-12-22T16:45:00Z");
@@ -19,9 +23,16 @@ function notice(page: Page, title: string): Locator {
   return page.getByRole("listitem").filter({ hasText: title });
 }
 
-function sampleWith(asked: Readonly<Record<string, string>> = {}) {
+function sampleWith(
+  asked: Readonly<Record<string, string>> = {},
+  adapt: (backend: FakeBackend) => FakeBackend = (backend) => backend,
+) {
   const sample = freshSampleLibraryOn("android", asked);
-  test.use({ backend: sample.backend, timezoneId: "UTC", locale: "en-GB" });
+  test.use({
+    backend: adapt(sample.backend),
+    timezoneId: "UTC",
+    locale: "en-GB",
+  });
   test.beforeEach(async ({ page, platform }) => {
     test.skip(platform !== "android", "Backups are on Android phones only");
     sample.startAfresh();
@@ -61,9 +72,20 @@ test.describe(
       test("backs up by hand and says so", async ({ page }) => {
         await backups(page);
 
+        const recent = page.getByRole("region", { name: "Recent" });
+        await expect(
+          recent.getByRole("button", { name: /^Today, 16:02/ }),
+        ).toHaveCount(0);
+
         await page.getByRole("button", { name: "Back up now" }).tap();
 
         await expect(notice(page, "Backed up")).toBeVisible();
+        await expect(page.locator("[data-backup-status]")).toContainText(
+          "Today, 16:02",
+        );
+        await expect(
+          recent.getByRole("button", { name: /^Today, 16:02/ }),
+        ).toBeVisible();
         await expect(
           page.getByRole("button", { name: "Back up now" }),
         ).toBeEnabled();
@@ -171,6 +193,31 @@ test.describe(
         await expect(notice(page, "Restore undone")).toBeVisible();
       });
 
+      test("confirms Undo from a Before restoring entry in Recent", async ({
+        page,
+      }) => {
+        await backups(page);
+        await page.getByRole("button", { name: "Restore…" }).tap();
+        await page
+          .getByRole("alertdialog")
+          .getByRole("button", { name: "Restore" })
+          .tap();
+        const recent = page.getByRole("region", { name: "Recent" });
+        const safety = recent.getByRole("button", {
+          name: /Before restoring/u,
+        });
+        await safety.tap();
+
+        const undo = page.getByRole("alertdialog", {
+          name: "Undo the restore?",
+        });
+        await expect(undo).toContainText("no new safety copy will be made");
+        await undo.getByRole("button", { name: "Undo" }).tap();
+
+        await expect(undo).toBeHidden();
+        await expect(safety).toHaveCount(1);
+      });
+
       test("asks Link your folders after a restore and drops each folder once linked", async ({
         page,
       }) => {
@@ -228,6 +275,206 @@ test.describe(
         await expect(
           page.getByRole("heading", { level: 1, name: "Settings" }),
         ).toBeVisible();
+      });
+    });
+
+    test.describe("two folders with the same backup hint", () => {
+      sampleWith({}, (backend) => ({
+        ...backend,
+        foldersToLink: async () => {
+          const result = await backend.foldersToLink();
+          return {
+            ...result,
+            folders: result.folders.map(() => ({
+              name: "Comics",
+              place: "Internal storage",
+            })),
+          };
+        },
+        restoreBackup: async (handle) => {
+          const result = await backend.restoreBackup(handle);
+          return result.kind === "restored"
+            ? {
+                ...result,
+                foldersToLink: result.foldersToLink.map(() => ({
+                  name: "Comics",
+                  place: "Internal storage",
+                })),
+              }
+            : result;
+        },
+      }));
+
+      test("renders both folders and removes only one per link", async ({
+        page,
+      }) => {
+        await backups(page);
+        await page.getByRole("button", { name: "Restore…" }).tap();
+        await page
+          .getByRole("alertdialog")
+          .getByRole("button", { name: "Restore" })
+          .tap();
+
+        const links = page.getByRole("button", { name: "Link Comics" });
+        await expect(links).toHaveCount(2);
+        await links.first().tap();
+        await expect(links).toHaveCount(1);
+        await links.first().tap();
+        await expect(links).toHaveCount(0);
+      });
+    });
+
+    test.describe("a legacy backup with a whitespace password", () => {
+      sampleWith({ restore: "password" }, (backend) => ({
+        ...backend,
+        openSealedBackup: (handle, typed) =>
+          backend.openSealedBackup(
+            handle,
+            typed === "   " ? "sample password" : typed,
+          ),
+      }));
+
+      test("submits the original password from the Open dialog", async ({
+        page,
+      }) => {
+        await backups(page);
+        await page.getByRole("button", { name: "Restore…" }).tap();
+        const asked = page.getByRole("dialog", {
+          name: "This backup has a password",
+        });
+
+        await asked.getByLabel("Password").fill("   ");
+        await asked.getByRole("button", { name: "Open" }).tap();
+
+        await expect(
+          page.getByRole("alertdialog", { name: "Restore this backup?" }),
+        ).toBeVisible();
+      });
+    });
+
+    test.describe("linking a restored folder", () => {
+      let attempted = false;
+      sampleWith({}, (backend) => ({
+        ...backend,
+        addLibraryFolder: () => {
+          if (!attempted) {
+            attempted = true;
+            return null;
+          }
+          throw new CommandFailure({
+            code: "folderUnreadable",
+            message: "test folder refusal",
+          });
+        },
+      }));
+      test.beforeEach(() => {
+        attempted = false;
+      });
+
+      test("keeps a cancelled picker silent and reports a typed link failure", async ({
+        page,
+      }) => {
+        await backups(page);
+        await page.getByRole("button", { name: "Restore…" }).tap();
+        await page
+          .getByRole("alertdialog")
+          .getByRole("button", { name: "Restore" })
+          .tap();
+        const restored = notice(page, "Library restored");
+        await restored.getByRole("button", { name: "Dismiss" }).tap();
+        const link = page.getByRole("button", { name: "Link Comics" });
+        const failure = page.getByText("Couldn’t read that folder");
+
+        await link.tap();
+        await expect(link).toBeEnabled();
+        await expect(failure).toHaveCount(0);
+        await link.tap();
+
+        await expect(failure).toBeVisible();
+        await expect(link).toBeVisible();
+      });
+    });
+
+    test.describe("a blocked Recent listing", () => {
+      sampleWith({}, (backend) => ({
+        ...backend,
+        recentBackups: () => new Promise(() => undefined),
+      }));
+
+      test("can choose a restore file before Recent responds", async ({
+        page,
+      }) => {
+        await backups(page);
+
+        await page.getByRole("button", { name: "Restore…" }).tap();
+
+        await expect(
+          page.getByRole("alertdialog", { name: "Restore this backup?" }),
+        ).toBeVisible();
+      });
+    });
+
+    test.describe("after leaving Backups with a retry offered", () => {
+      sampleWith({ copy: "fails" });
+
+      test("withdraws the retry when the viewport leaves phone width", async ({
+        page,
+      }) => {
+        await backups(page);
+        await page.getByRole("button", { name: "Save a copy…" }).tap();
+        await page.getByRole("button", { name: "Save…" }).tap();
+        const retry = page.getByRole("button", { name: "Try again" });
+        await expect(retry).toBeVisible();
+
+        await page.setViewportSize({ width: 820, height: 1180 });
+
+        await expect(page).toHaveURL(/\/settings$/u);
+        await expect(retry).toHaveCount(0);
+      });
+    });
+
+    test.describe("Screenshot mode changed while Backups is open", () => {
+      const device = "Private donor device";
+      sampleWith({ backups: "trimmed" }, (backend) => ({
+        ...backend,
+        recentBackups: async () =>
+          (await backend.recentBackups()).map((backup) => ({
+            ...backup,
+            device,
+          })),
+        chooseBackup: async () => {
+          const answer = await backend.chooseBackup();
+          return answer.kind === "preview"
+            ? { ...answer, preview: { ...answer.preview, device } }
+            : answer;
+        },
+      }));
+
+      test("removes device names and counts from the mounted page and preview", async ({
+        page,
+      }) => {
+        await backups(page);
+        await expect(
+          page.getByText(device, { exact: true }).first(),
+        ).toBeVisible();
+        await expect(
+          page.getByText(
+            /The last backup left out .+ reading sessions from before/u,
+          ),
+        ).toBeVisible();
+        await page.getByRole("button", { name: "Restore…" }).tap();
+        const preview = page.getByRole("alertdialog");
+        await expect(preview).toContainText(device);
+        await expect(preview).toContainText(/Progress for 1,204 books/u);
+
+        await page.keyboard.press(SCREENSHOT_MODE_SHORTCUT);
+
+        await expect(page.getByText(device, { exact: true })).toHaveCount(0);
+        await expect(
+          page.getByText(/The last backup left out reading from before/u),
+        ).toHaveCount(1);
+        await expect(preview).not.toContainText(device);
+        await expect(preview).not.toContainText("1,204");
       });
     });
 
