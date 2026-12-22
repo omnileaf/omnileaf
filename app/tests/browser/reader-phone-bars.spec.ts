@@ -39,7 +39,7 @@ const ANDROID_ROW_PX = 56;
 const ANDROID_SHEET_TITLE = { size: "22px", leading: "28px", weight: "400" };
 const READER_THEME = "dark";
 const BACK_TO_LIBRARY = "Back to the library";
-const MORE_ROWS = ["Mark read", "Start over", "Show the file", BACK_TO_LIBRARY];
+const MORE_ACTIONS = ["Jump to page", "Mark read", "Start over"];
 const NO_BLUR = "none";
 const CLEAR = "rgba(0, 0, 0, 0)";
 const LONG_BOOK_PAGES = 120;
@@ -623,7 +623,11 @@ test.describe("the reader's bars on a phone", { tag: "@native" }, () => {
     const actions = menu.getByRole("group", {
       name: new RegExp(`^${FIRST_PAGE}\\s*${BOOK_TITLE}$`),
     });
-    await expect(actions.getByRole("menuitem")).toHaveCount(4);
+    for (const name of [...MORE_ACTIONS, "Show in Files", BACK_TO_LIBRARY]) {
+      await expect(
+        actions.getByRole("menuitem", { name, exact: true }),
+      ).toBeVisible();
+    }
     const first = actions.getByRole("menuitem").first();
     const rounding = await first.evaluate(
       (item) => getComputedStyle(item).borderTopLeftRadius,
@@ -1062,8 +1066,8 @@ test.describe("the reader's bars on a phone", { tag: "@native" }, () => {
     await expect(heading).toHaveCSS("font-size", ANDROID_SHEET_TITLE.size);
     await expect(heading).toHaveCSS("line-height", ANDROID_SHEET_TITLE.leading);
     await expect(heading).toHaveCSS("font-weight", ANDROID_SHEET_TITLE.weight);
-    for (const name of MORE_ROWS) {
-      const row = sheet.getByRole("menuitem", { name });
+    for (const name of [...MORE_ACTIONS, "Show the file", BACK_TO_LIBRARY]) {
+      const row = sheet.getByRole("menuitem", { name, exact: true });
       expect((await boxOf(row)).height).toBe(ANDROID_ROW_PX);
     }
     const rule = sheet.getByRole("separator");
