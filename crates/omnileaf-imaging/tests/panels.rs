@@ -225,3 +225,137 @@ fn maps_scaled_jpeg_decodes_back_to_original_pixels() {
         .unwrap();
     assert_order(&page, &[a, b], &[b, a]);
 }
+
+#[test]
+fn a_rotated_exif_page_stays_whole_even_when_its_dimensions_match() {
+    let panels = [rect(16, 16, 200, 64), rect(32, 96, 176, 88)];
+    let jpeg = omnileaf_testkit::DrawnScan {
+        width: 240,
+        height: 200,
+        seed: 19,
+        grain: 0,
+    }
+    .to_jpeg(|x, y| {
+        [if panels.iter().any(|panel| contains(*panel, x, y)) {
+            40
+        } else {
+            255
+        }; 3]
+    })
+    .unwrap();
+    let (soi, rest) = jpeg.split_at(2);
+    for orientation in [1, 3, 6] {
+        let mut tagged = soi.to_vec();
+        tagged.extend_from_slice(&[
+            0xff,
+            0xe1,
+            0,
+            34,
+            b'E',
+            b'x',
+            b'i',
+            b'f',
+            0,
+            0,
+            b'I',
+            b'I',
+            42,
+            0,
+            8,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0x12,
+            0x01,
+            3,
+            0,
+            1,
+            0,
+            0,
+            0,
+            orientation,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+        ]);
+        tagged.extend_from_slice(rest);
+        if orientation == 1 {
+            assert_order(&tagged, &panels, &panels);
+        } else {
+            assert_eq!(
+                detect_panels(&tagged).unwrap(),
+                PanelLayout::WholePage(PAGE)
+            );
+        }
+    }
+}
+
+fn animated_pixels() -> Vec<u8> {
+    let panels = [rect(12, 10, 100, 170), rect(130, 10, 98, 170)];
+    (0..PAGE.height)
+        .flat_map(|y| {
+            (0..PAGE.width).map(move |x| {
+                if panels.iter().any(|panel| contains(*panel, x, y)) {
+                    40
+                } else {
+                    255
+                }
+            })
+        })
+        .collect()
+}
+
+#[test]
+fn an_animated_png_stays_whole() {
+    let mut bytes = Vec::new();
+    let mut encoder = Encoder::new(&mut bytes, PAGE.width, PAGE.height);
+    encoder.set_animated(2, 0).unwrap();
+    let mut writer = encoder.write_header().unwrap();
+    writer.write_image_data(&animated_pixels()).unwrap();
+    writer
+        .write_image_data(&vec![255; usize::try_from(PAGE.pixels()).unwrap()])
+        .unwrap();
+    writer.finish().unwrap();
+    assert_eq!(detect_panels(&bytes).unwrap(), PanelLayout::WholePage(PAGE));
+}
+
+fn webp_chunk(kind: [u8; 4], data: &[u8]) -> Vec<u8> {
+    let mut result = kind.to_vec();
+    result.extend(u32::try_from(data.len()).unwrap().to_le_bytes());
+    result.extend(data);
+    if !data.len().is_multiple_of(2) {
+        result.push(0);
+    }
+    result
+}
+
+#[test]
+fn an_animated_webp_stays_whole() {
+    let rgb: Vec<_> = animated_pixels()
+        .into_iter()
+        .flat_map(|level| [level; 3])
+        .collect();
+    let mut still = Vec::new();
+    image_webp::WebPEncoder::new(&mut still)
+        .encode(&rgb, PAGE.width, PAGE.height, image_webp::ColorType::Rgb8)
+        .unwrap();
+    let mut riff = b"WEBP".to_vec();
+    riff.extend(webp_chunk(*b"VP8X", &[2, 0, 0, 0, 239, 0, 0, 199, 0, 0]));
+    riff.extend(webp_chunk(*b"ANIM", &[0; 6]));
+    let mut frame = vec![0, 0, 0, 0, 0, 0, 239, 0, 0, 199, 0, 0, 100, 0, 0, 0];
+    frame.extend(still.get(12..).unwrap());
+    riff.extend(webp_chunk(*b"ANMF", &frame));
+    riff.extend(webp_chunk(*b"ANMF", &frame));
+    let webp = webp_chunk(*b"RIFF", &riff);
+    assert!(matches!(
+        detect_panels(&still).unwrap(),
+        PanelLayout::Panels(_)
+    ));
+    assert_eq!(detect_panels(&webp).unwrap(), PanelLayout::WholePage(PAGE));
+}

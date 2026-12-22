@@ -20,6 +20,7 @@ const MAX_JPEG_MCU_EDGE: u64 = 32;
 /// The WebP decoder's working buffers per pixel, at most a 32-bit ARGB plane for a lossless image.
 pub(crate) const WEBP_WORKING_BYTES_PER_PIXEL: u64 = 4;
 const OPAQUE: u8 = u8::MAX;
+const MAX_PANEL_EXIF_BYTES: usize = 64 * 1024;
 
 pub(crate) struct Source<'bytes> {
     bytes: &'bytes [u8],
@@ -30,6 +31,7 @@ pub(crate) struct Source<'bytes> {
 pub(crate) struct Decoded {
     pub(crate) size: Size,
     pub(crate) rgb: Vec<u8>,
+    pub(crate) is_upright: bool,
 }
 
 impl<'bytes> Source<'bytes> {
@@ -47,6 +49,35 @@ impl<'bytes> Source<'bytes> {
             bytes,
             format,
             size,
+        })
+    }
+
+    pub(crate) fn has_still_panel_coordinates(&self) -> Result<bool, ImagingError> {
+        guarded(self.format, || match self.format {
+            ImageFormat::Jpeg => Ok(true),
+            ImageFormat::Png => {
+                let failed =
+                    |error: png::DecodingError| undecodable(ImageFormat::Png)(error.into());
+                let mut reader = png_decoder(self.bytes).read_info().map_err(failed)?;
+                if reader.info().animation_control().is_some() {
+                    return Ok(false);
+                }
+                png_buffer_length(&reader, self.size)?;
+                reader.finish().map_err(failed)?;
+                Ok(reader
+                    .info()
+                    .exif_metadata
+                    .as_deref()
+                    .is_none_or(exif_is_upright))
+            }
+            ImageFormat::Webp => {
+                let mut decoder = webp_decoder(self.bytes)?;
+                decoder.set_memory_limit(MAX_PANEL_EXIF_BYTES);
+                Ok(!decoder.is_animated()
+                    && decoder
+                        .exif_metadata()
+                        .is_ok_and(|exif| exif.as_deref().is_none_or(exif_is_upright)))
+            }
         })
     }
 
@@ -141,6 +172,7 @@ fn decode_jpeg(bytes: &[u8], source: Size, at_least: Size) -> Result<Decoded, Im
             height: u32::from(info.height),
         },
         rgb,
+        is_upright: decoder.exif_data().is_none_or(exif_is_upright),
     })
 }
 
@@ -186,16 +218,7 @@ fn png_size(bytes: &[u8]) -> Result<Size, ImagingError> {
 fn decode_png(bytes: &[u8], size: Size) -> Result<Decoded, ImagingError> {
     let failed = |error: png::DecodingError| undecodable(ImageFormat::Png)(error.into());
     let mut reader = png_decoder(bytes).read_info().map_err(failed)?;
-    let length = reader.output_buffer_size().ok_or(ImagingError::Damaged {
-        format: ImageFormat::Png,
-    })?;
-    let conversion_bytes = match reader.output_color_type().0 {
-        ColorType::Rgb => 0,
-        ColorType::Rgba | ColorType::Grayscale | ColorType::GrayscaleAlpha | ColorType::Indexed => {
-            rgb_bytes(size)
-        }
-    };
-    ensure_within_budget(size, as_u64(length).saturating_add(conversion_bytes))?;
+    let length = png_buffer_length(&reader, size)?;
     let mut pixels = vec![0; length];
     let frame = reader.next_frame(&mut pixels).map_err(failed)?;
     pixels.truncate(frame.buffer_size());
@@ -212,7 +235,25 @@ fn decode_png(bytes: &[u8], size: Size) -> Result<Decoded, ImagingError> {
             height: frame.height,
         },
         rgb,
+        is_upright: true,
     })
+}
+
+fn png_buffer_length(
+    reader: &png::Reader<Cursor<&[u8]>>,
+    size: Size,
+) -> Result<usize, ImagingError> {
+    let length = reader.output_buffer_size().ok_or(ImagingError::Damaged {
+        format: ImageFormat::Png,
+    })?;
+    let conversion_bytes = match reader.output_color_type().0 {
+        ColorType::Rgb => 0,
+        ColorType::Rgba | ColorType::Grayscale | ColorType::GrayscaleAlpha | ColorType::Indexed => {
+            rgb_bytes(size)
+        }
+    };
+    ensure_within_budget(size, as_u64(length).saturating_add(conversion_bytes))?;
+    Ok(length)
 }
 
 fn webp_decoder(bytes: &[u8]) -> Result<WebPDecoder<Cursor<&[u8]>>, ImagingError> {
@@ -257,7 +298,56 @@ fn decode_webp(bytes: &[u8], size: Size) -> Result<Decoded, ImagingError> {
     Ok(Decoded {
         size: Size { width, height },
         rgb,
+        is_upright: true,
     })
+}
+
+fn exif_is_upright(exif: &[u8]) -> bool {
+    exif_orientation_is_upright(exif.strip_prefix(b"Exif\0\0").unwrap_or(exif)).unwrap_or(false)
+}
+
+fn exif_orientation_is_upright(tiff: &[u8]) -> Option<bool> {
+    let little_endian = match tiff.get(..4)? {
+        b"II*\0" => true,
+        b"MM\0*" => false,
+        _ => return None,
+    };
+    let short = if little_endian {
+        u16::from_le_bytes
+    } else {
+        u16::from_be_bytes
+    };
+    let long = if little_endian {
+        u32::from_le_bytes
+    } else {
+        u32::from_be_bytes
+    };
+    let directory = usize::try_from(long(tiff.get(4..8)?.try_into().ok()?)).ok()?;
+    let (count, entries) = tiff.get(directory..)?.split_first_chunk::<2>()?;
+    let count = usize::from(short(*count));
+    let entries = entries.get(..count * 12)?;
+    let (entries, _) = entries.as_chunks::<12>();
+    Some(entries.iter().all(
+        |&[
+            tag0,
+            tag1,
+            type0,
+            type1,
+            count0,
+            count1,
+            count2,
+            count3,
+            value0,
+            value1,
+            _,
+            _,
+        ]| {
+            short([tag0, tag1]) != 0x0112
+                || (short([type0, type1]) == 3
+                    && long([count0, count1, count2, count3]) == 1
+                    && short([value0, value1]) == 1)
+        },
+    ))
 }
 
 fn clamped(length: u32) -> u16 {

@@ -61,12 +61,18 @@ impl PanelRows {
 /// Detect panels in an encoded JPEG, PNG or WebP page, returning the full page when separation is unclear.
 pub fn detect_panels(page: &[u8]) -> Result<PanelLayout, ImagingError> {
     let source = Source::probe(page)?;
+    if !source.has_still_panel_coordinates()? {
+        return Ok(PanelLayout::WholePage(source.size));
+    }
     let longest = source.size.width.max(source.size.height);
     let reduction = longest.div_ceil(u32::from(SAMPLE_EDGE));
     let decoded = source.decode(Size {
         width: source.size.width.div_ceil(reduction),
         height: source.size.height.div_ceil(reduction),
     })?;
+    if !decoded.is_upright {
+        return Ok(PanelLayout::WholePage(source.size));
+    }
     let pixels = Grid::of(&decoded).ok_or(ImagingError::Damaged {
         format: source.format,
     })?;
