@@ -118,7 +118,16 @@ function bookIntegration(
     return receipt;
   };
   vi.spyOn(commands, "removeBookmarksUndoable").mockImplementation(
-    (_book, pages) => Promise.resolve({ status: "ok", data: idFor(pages) }),
+    (_book, pages) => {
+      const cleared = pages.filter((page) => kept.has(page));
+      return Promise.resolve({
+        status: "ok",
+        data: {
+          cleared: cleared.length === 0 ? [] : [{ book: id, pages: cleared }],
+          undo: cleared.length === 0 ? null : idFor(cleared),
+        },
+      });
+    },
   );
   vi.spyOn(commands, "clearBookmarksUndoable").mockImplementation(() => {
     const pages = [...kept];
@@ -474,4 +483,36 @@ test("waits before saving a note and skips a write if the mask returns", async (
   expect(write).not.toHaveBeenCalled();
   expect(session.notes.draft(0)).toBeUndefined();
   session.close();
+});
+
+test("undo restores only the pages native removed from a stale spread", async () => {
+  const { kept, notices, open } = bookIntegration([0, 1]);
+  const reader = open();
+  kept.delete(1);
+
+  reader.change({ pages: [0, 1], isOn: false }, "undo");
+  await vi.waitFor(() => {
+    expect([...reader.pages]).toEqual([]);
+    expect(notices.undoOffer?.title).toBe("Bookmark on page 1 removed");
+  });
+  notices.undo();
+  await vi.waitFor(() => {
+    expect([...reader.pages]).toEqual([0]);
+  });
+  expect([...kept]).toEqual([0]);
+  reader.close();
+});
+
+test("a removal with no native changes clears the stale Reader marker", async () => {
+  const { kept, notices, open } = bookIntegration([0]);
+  const reader = open();
+  kept.clear();
+
+  reader.change({ pages: [0], isOn: false }, "undo");
+
+  await vi.waitFor(() => {
+    expect([...reader.pages]).toEqual([]);
+  });
+  expect(notices.undoOffer).toBeUndefined();
+  reader.close();
 });

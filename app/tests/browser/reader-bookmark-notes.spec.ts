@@ -163,11 +163,11 @@ test.describe("private bookmark notes", { tag: "@native" }, () => {
         const [page] = pages;
         const text = page === undefined ? undefined : saved.get(page);
         if (page === undefined || text === undefined) {
-          return null;
+          return { cleared: [], undo: null };
         }
         removed = { page, text };
         saved.delete(page);
-        return 23;
+        return { cleared: [{ book: BOOK_ID, pages: [page] }], undo: 23 };
       },
       undoLibraryChange: (id) => {
         if (id !== 23 || removed === undefined || saved.has(removed.page)) {
@@ -592,6 +592,32 @@ test.describe("private bookmark notes", { tag: "@native" }, () => {
     await expect(noteAt(page, 1)).toHaveValue(PRIVATE_NOTE);
   });
 
+  test("holds a new note save until the native mask is off", async ({
+    page,
+    platform,
+  }) => {
+    const toggle = platform === "ios" ? "Meta+Shift+H" : "Control+Shift+H";
+    await openBook(page);
+    await openNotes(page);
+    await page.keyboard.press(toggle);
+    await expect.poll(() => masked).toBe(true);
+    heldUnmask = Promise.withResolvers<undefined>();
+    await page.keyboard.press(toggle);
+    await page
+      .getByRole("button", { name: "Bookmark notes", exact: true })
+      .click();
+    await noteAt(page, 1).fill(PRIVATE_NOTE);
+    await page
+      .getByRole("button", { name: "Add bookmark", exact: true })
+      .click();
+    await expect(noteAt(page, 1)).toBeDisabled();
+    expect(writes).toEqual([]);
+
+    heldUnmask.resolve(undefined);
+    await expect(savedPage(page, 1)).toContainText(PRIVATE_NOTE);
+    expect(writes).toEqual([{ book: BOOK_ID, page: 0, text: PRIVATE_NOTE }]);
+  });
+
   test("does not send a queued note read after closing Notes before unmasking", async ({
     page,
     platform,
@@ -621,6 +647,47 @@ test.describe("private bookmark notes", { tag: "@native" }, () => {
       .poll(async () => (await commandsAsked(page)).unanswered)
       .toBe(0);
     expect(reads).toEqual([]);
+  });
+
+  test("drops queued reads for bookmark rows scrolled offscreen before unmasking", async ({
+    page,
+    platform,
+  }) => {
+    test.skip(
+      platform !== undefined,
+      "the wide settings list has a stable scroll viewport",
+    );
+    for (let index = 0; index < 350; index += 1) saved.set(index, PRIVATE_NOTE);
+    await openBook(page);
+    await openNotes(page);
+    await page.keyboard.press("Control+Shift+H");
+    await expect.poll(() => masked).toBe(true);
+    heldUnmask = Promise.withResolvers<undefined>();
+    reads.length = 0;
+    await page.keyboard.press("Control+Shift+H");
+    await page
+      .getByRole("button", { name: "Bookmark notes", exact: true })
+      .click();
+    const first = savedPage(page, 2);
+    const later = savedPage(page, 200);
+    await expect(first).toBeInViewport();
+    await later.scrollIntoViewIfNeeded();
+    await expect(first).not.toBeInViewport();
+    await page.evaluate(
+      () =>
+        new Promise<void>((resolve) => {
+          requestAnimationFrame(() => {
+            requestAnimationFrame(() => {
+              resolve();
+            });
+          });
+        }),
+    );
+
+    heldUnmask.resolve(undefined);
+    await expect(later).toContainText(PRIVATE_NOTE);
+    expect(reads).not.toContain(1);
+    expect(reads).toContain(0);
   });
 
   test("only loads notes for the current page and nearby bookmarks", async ({

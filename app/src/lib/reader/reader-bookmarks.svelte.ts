@@ -569,7 +569,11 @@ export class ReaderBookmarks {
     const result = await this.core.removeBookmarksUndoable(book, pages);
     return result.status === "error"
       ? result
-      : { status: "ok", changed: pages, undo: result.data };
+      : {
+          status: "ok",
+          changed: result.data.cleared.flatMap(({ pages }) => pages),
+          undo: result.data.undo,
+        };
   }
 
   #notesFor(book: BookId, entry: BookBookmarks): BookmarkNotes {

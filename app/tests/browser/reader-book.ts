@@ -308,7 +308,7 @@ export function withBookmarkReceipts(backend: FakeBackend): FakeBackend {
     removeBookmarksUndoable: async (book, pages) => {
       const id = await write(book, pages, false);
       removals.set(id, { book, pages });
-      return id;
+      return { cleared: [{ book, pages }], undo: id };
     },
     undoLibraryChange: async (id) => {
       const removal = removals.get(id);
