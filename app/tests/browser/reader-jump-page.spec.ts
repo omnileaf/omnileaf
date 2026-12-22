@@ -18,6 +18,7 @@ import {
   servePages,
   tallStripBook,
 } from "./reader-book.ts";
+import { turnToUpNext } from "./reader-up-next-turn.ts";
 
 function slider(page: Page): Locator {
   return page.getByRole("slider", { name: "Page" });
@@ -153,9 +154,8 @@ test.describe("jumping to a page", { tag: "@native" }, () => {
     await openReader(page, { layout: "one", pageTurn: "slide" });
     await jump(page, "30");
     await expect(slider(page)).toHaveValue("30");
-    await page.keyboard.press("ArrowRight");
-    const back = page.getByRole("button", { name: "Return to page 1" });
-    await back.click();
+    await turnToUpNext(page);
+    await page.getByRole("button", { name: "Return to page 1" }).click();
     await expect(slider(page)).toHaveValue("1");
   });
 

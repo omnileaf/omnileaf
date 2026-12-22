@@ -29,6 +29,7 @@ import {
   readerBook,
   servePages,
 } from "./reader-book.ts";
+import { FINISHED, turnToUpNext, upNext } from "./reader-up-next-turn.ts";
 import { overTheZone } from "./reader-zone-point.ts";
 
 const READ_SECONDS = 72 * 60;
@@ -41,7 +42,6 @@ const SUMMARY = {
 const SWIPE_PX = 120;
 const SERIES_PAGE = new RegExp(`/series/${BOOK_SERIES_ID}$`);
 const NEXT_BOOK_PAGE = new RegExp(`/read/${NEXT_BOOK.id}$`);
-const FINISHED = `${BOOK_TITLE} finished`;
 const TABLET = { width: 820, height: 1180 };
 const PAST_A_DOUBLE_TAP_MS = 600;
 const BESIDE_THE_SWITCH_PX = 4;
@@ -115,17 +115,12 @@ async function openBook(page: Page): Promise<void> {
   ).toBeAttached();
 }
 
-function upNext(page: Page): Locator {
-  return page.getByRole("heading", { level: 2, name: FINISHED });
-}
-
 async function turnPastTheEnd(page: Page): Promise<void> {
   await page.keyboard.press("End");
   await expect(
     page.getByRole("img", { name: `Page ${String(PAGE_COUNT)}`, exact: true }),
   ).toBeVisible();
-  await page.keyboard.press("ArrowRight");
-  await expect(upNext(page)).toBeVisible();
+  await turnToUpNext(page);
 }
 
 function stats(page: Page): Locator {
