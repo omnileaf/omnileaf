@@ -12,7 +12,11 @@ use omnileaf_formats::{Book, Damage, FileVersion, FormatError, Limits, salvage_b
 use omnileaf_imaging::BookSideBorders;
 use omnileaf_sync_proto::BookId;
 
-use crate::{PageCrop, PagePath, file_in_storage::FileInStorage, pages::ServedPage};
+use crate::{
+    PageCrop, PagePath,
+    file_in_storage::{FileInStorage, FileSource},
+    pages::ServedPage,
+};
 
 /// How many books stay open at once, enough to go back and forth between a few without reading their archives' directories again.
 const KEPT_OPEN: usize = 4;
@@ -36,7 +40,7 @@ pub(crate) struct OpenBook {
 type FolderPages = Mutex<HashMap<usize, Option<Weak<ServedPage>>>>;
 
 struct OpenArchive {
-    source: FileInStorage,
+    source: FileSource,
     book: Mutex<Book>,
     side_borders: Mutex<Option<BookSideBorders>>,
     size_scan: Option<SizeScanMode>,
@@ -130,7 +134,7 @@ impl OpenBook {
             page_count: book.pages().len(),
             damage: book.damage(),
             archive: Arc::new(OpenArchive {
-                source: stored.clone(),
+                source: stored.source(),
                 size_scan: SizeScanMode::for_book(&book),
                 book: Mutex::new(book),
                 side_borders: Mutex::default(),
@@ -145,7 +149,7 @@ impl OpenBook {
     }
 
     pub(crate) fn is_from(&self, source: &FileInStorage) -> bool {
-        self.archive.source.same_source(source)
+        self.archive.source.matches(source)
     }
 
     pub(crate) fn is_folder(&self) -> bool {
@@ -458,7 +462,7 @@ impl OpenBooks {
         stored: &FileInStorage,
         version: &FileVersion,
     ) -> Result<OpenBook, FormatError> {
-        let live = self.state().verified(file, stored, version);
+        let live = self.state().verified(file, &stored.source(), version);
         if let Some(book) = live {
             return Ok(book);
         }
@@ -525,14 +529,14 @@ impl OpenBookCache {
     fn verified(
         &self,
         file: BookFileAt,
-        source: &FileInStorage,
+        source: &FileSource,
         version: &FileVersion,
     ) -> Option<OpenBook> {
         self.live
             .iter()
             .filter(|live| live.file == file)
             .filter_map(LiveArchive::upgrading)
-            .find(|book| book.is_from(source) && book.version() == Some(version))
+            .find(|book| &book.archive.source == source && book.version() == Some(version))
     }
 
     fn share(&mut self, opened: OpenBook) -> OpenBook {
@@ -544,9 +548,9 @@ impl OpenBookCache {
         self.live.retain(|live| live.archive.strong_count() > 0);
         let live = match opened.version() {
             Some(version) => self.verified(opened.file, &opened.archive.source, version),
-            None => self
-                .current_solid(opened.file)
-                .filter(|book| book.is_from(&opened.archive.source) && book.version().is_none()),
+            None => self.current_solid(opened.file).filter(|book| {
+                book.archive.source == opened.archive.source && book.version().is_none()
+            }),
         };
         if let Some(book) = live {
             return book;
