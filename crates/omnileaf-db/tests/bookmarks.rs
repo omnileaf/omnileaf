@@ -190,3 +190,199 @@ async fn records_a_bookmark_by_the_id_of_its_book_and_page_in_registers_of_its_o
             .map(|field| ("bookmark".to_owned(), field.to_owned()))
     );
 }
+
+#[tokio::test]
+async fn saves_a_note_on_its_book_and_page_without_changing_an_ordinary_add() {
+    let folder = ScratchFolder::new("bookmark-note-reopen");
+    let store = open_store(&folder, FakeClock::at(NOW_UNIX_MS));
+    set_bookmark(&store, book(2), 3, true).await;
+    store
+        .write(|writer| writer.set_bookmark_note(book(1), 3, "  Example 🌱  "))
+        .await
+        .unwrap();
+    set_bookmark(&store, book(1), 3, true).await;
+    store.rebuild_projections().await.unwrap();
+    drop(store);
+
+    let reopened = open_store(&folder, FakeClock::at(NOW_UNIX_MS));
+    assert_eq!(
+        bookmarks(&reopened).await,
+        sorted(vec![(book(1), 3), (book(2), 3)])
+    );
+    assert_eq!(
+        notes(&reopened, book(1)).await,
+        [(3, "Example 🌱".to_owned())]
+    );
+    assert!(notes(&reopened, book(2)).await.is_empty());
+}
+
+async fn notes(store: &Store, book: BookId) -> Vec<(u32, String)> {
+    store
+        .database()
+        .read(move |connection| {
+            omnileaf_db::store::bookmark_notes(connection, book).map(|notes| {
+                notes
+                    .into_iter()
+                    .map(|(page, note)| (page, note.as_str().to_owned()))
+                    .collect()
+            })
+        })
+        .await
+        .unwrap()
+}
+
+#[tokio::test]
+async fn edits_and_clears_a_note_without_writing_bookmark_registers() {
+    let folder = ScratchFolder::new("bookmark-note-edited");
+    let store = open_store(&folder, FakeClock::at(NOW_UNIX_MS));
+    set_bookmark(&store, book(1), 3, true).await;
+    let mut changes = store.subscribe();
+    let boundary = "🌱".repeat(500);
+    let entered = format!(" {boundary} ");
+
+    store
+        .write(move |writer| writer.set_bookmark_note(book(1), 3, &entered))
+        .await
+        .unwrap();
+    assert_eq!(notes(&store, book(1)).await, [(3, boundary)]);
+    store
+        .write(|writer| writer.set_bookmark_note(book(1), 3, "Edited"))
+        .await
+        .unwrap();
+    assert_eq!(notes(&store, book(1)).await, [(3, "Edited".to_owned())]);
+    store
+        .write(|writer| {
+            writer.set_bookmark_note(book(1), 3, " \n\t ")?;
+            writer.set_bookmark_note(book(1), 4, "")
+        })
+        .await
+        .unwrap();
+
+    assert_eq!(bookmarks(&store).await, [(book(1), 3)]);
+    assert!(notes(&store, book(1)).await.is_empty());
+    assert!(matches!(
+        changes.try_recv(),
+        Err(tokio::sync::broadcast::error::TryRecvError::Empty)
+    ));
+}
+
+#[tokio::test]
+async fn rejects_nul_and_oversize_notes_without_altering_existing_bookmarks_or_adding_one() {
+    let folder = ScratchFolder::new("bookmark-note-invalid");
+    let store = open_store(&folder, FakeClock::at(NOW_UNIX_MS));
+    store
+        .write(|writer| writer.set_bookmark_note(book(1), 3, "Kept"))
+        .await
+        .unwrap();
+
+    let oversize = store
+        .write(|writer| writer.set_bookmark_note(book(1), 3, &"🌱".repeat(501)))
+        .await;
+    let nul = store
+        .write(|writer| writer.set_bookmark_note(book(1), 4, "a\0b"))
+        .await;
+
+    assert!(matches!(
+        oversize,
+        Err(omnileaf_db::Error::BookmarkNoteTooLong)
+    ));
+    assert!(matches!(
+        nul,
+        Err(omnileaf_db::Error::BookmarkNoteContainsNul)
+    ));
+    assert_eq!(bookmarks(&store).await, [(book(1), 3)]);
+    assert_eq!(notes(&store, book(1)).await, [(3, "Kept".to_owned())]);
+}
+
+#[tokio::test]
+async fn rolls_back_the_bookmark_if_storing_its_note_fails_even_if_the_caller_ignores_it() {
+    let folder = ScratchFolder::new("bookmark-note-rollback");
+    let store = open_store(&folder, FakeClock::at(NOW_UNIX_MS));
+    store
+        .database()
+        .write(|transaction| {
+            transaction.execute_batch(
+                "CREATE TRIGGER refuse_note BEFORE INSERT ON book_bookmark_note
+                 BEGIN SELECT RAISE(ABORT, 'refused'); END;",
+            )?;
+            Ok(())
+        })
+        .await
+        .unwrap();
+
+    let failed = store
+        .write(|writer| {
+            assert!(writer.set_bookmark_note(book(1), 3, "Example").is_err());
+            Ok(())
+        })
+        .await;
+
+    assert!(matches!(
+        failed,
+        Err(omnileaf_db::Error::FailedWriteIgnored)
+    ));
+    assert!(bookmarks(&store).await.is_empty());
+    store.rebuild_projections().await.unwrap();
+    assert!(bookmarks(&store).await.is_empty());
+}
+
+#[tokio::test]
+async fn ordinary_removal_discards_the_note_and_other_profiles_keep_their_own() {
+    let folder = ScratchFolder::new("bookmark-note-profiles");
+    let store = open_store(&folder, FakeClock::at(NOW_UNIX_MS));
+    store
+        .write(|writer| writer.set_bookmark_note(book(1), 3, "Default"))
+        .await
+        .unwrap();
+    store.switch_profile(another_profile()).await.unwrap();
+    assert!(notes(&store, book(1)).await.is_empty());
+    store
+        .write(|writer| writer.set_bookmark_note(book(1), 3, "Other"))
+        .await
+        .unwrap();
+
+    set_bookmark(&store, book(1), 3, false).await;
+    set_bookmark(&store, book(1), 3, true).await;
+    assert!(notes(&store, book(1)).await.is_empty());
+    store
+        .switch_profile(ProfileId::default_profile())
+        .await
+        .unwrap();
+
+    assert_eq!(notes(&store, book(1)).await, [(3, "Default".to_owned())]);
+}
+
+#[tokio::test]
+async fn restores_a_removed_note_only_in_its_own_profile() {
+    let folder = ScratchFolder::new("bookmark-note-undo-profile");
+    let store = open_store(&folder, FakeClock::at(NOW_UNIX_MS));
+    store
+        .write(|writer| writer.set_bookmark_note(book(1), 3, "Example"))
+        .await
+        .unwrap();
+    let undo = store
+        .write(|writer| writer.remove_bookmarks_undoable([(book(1), 3)]))
+        .await
+        .unwrap();
+    assert!(notes(&store, book(1)).await.is_empty());
+    assert!(bookmarks(&store).await.is_empty());
+
+    store.switch_profile(another_profile()).await.unwrap();
+    let elsewhere = undo.clone();
+    let refused = store
+        .write(move |writer| writer.restore(&elsewhere))
+        .await
+        .unwrap();
+    store
+        .switch_profile(ProfileId::default_profile())
+        .await
+        .unwrap();
+    let restored = store
+        .write(move |writer| writer.restore(&undo))
+        .await
+        .unwrap();
+
+    assert_eq!(refused, omnileaf_db::store::RestoredChange::Unavailable);
+    assert_eq!(restored, omnileaf_db::store::RestoredChange::Restored);
+    assert_eq!(notes(&store, book(1)).await, [(3, "Example".to_owned())]);
+}

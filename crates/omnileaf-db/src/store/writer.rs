@@ -10,9 +10,10 @@ use rusqlite::{Connection, OptionalExtension};
 
 use crate::{
     Error,
-    catalog::series_of_book,
+    catalog::{book_bookmarks, series_of_book},
     store::{
         Changed,
+        bookmark_notes::{BookmarkNote, clear_note, is_bookmarked, put_note},
         key::{BookmarkKey, Key, LatestKey, MaximumKey},
         local::LocalReplica,
         projector,
@@ -88,7 +89,35 @@ impl<'t> Writer<'t> {
         self.write_bookmark(BookmarkKey::BookHigh(bookmark), &Value::Unsigned(high))?;
         self.write_bookmark(BookmarkKey::BookLow(bookmark), &Value::Unsigned(low))?;
         self.write_bookmark(BookmarkKey::Page(bookmark), &Value::Unsigned(page.into()))?;
-        self.write_bookmark(BookmarkKey::Deleted(bookmark), &Value::Bool(!is_bookmarked))
+        self.write_bookmark(BookmarkKey::Deleted(bookmark), &Value::Bool(!is_bookmarked))?;
+        if !is_bookmarked {
+            self.guarded(|writer| {
+                clear_note(writer.connection, writer.local.profile(), book, page)
+            })?;
+        }
+        Ok(())
+    }
+
+    #[tracing::instrument(skip_all, fields(%book, page))]
+    pub fn set_bookmark_note(&mut self, book: BookId, page: u32, text: &str) -> Result<(), Error> {
+        self.guarded(|writer| {
+            let Some(note) = BookmarkNote::from_edit(text)? else {
+                return clear_note(writer.connection, writer.local.profile(), book, page);
+            };
+            if !is_bookmarked(writer.connection, book, page)? {
+                writer.set_bookmark(book, page, true)?;
+            }
+            put_note(
+                writer.connection,
+                writer.local.profile(),
+                (book, page),
+                &note,
+            )
+        })
+    }
+
+    pub fn bookmarked_pages(&self, book: BookId) -> Result<Vec<u32>, Error> {
+        book_bookmarks(self.connection, book)
     }
 
     #[tracing::instrument(skip_all, fields(?key))]

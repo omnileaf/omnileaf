@@ -118,6 +118,7 @@ pub(crate) const MIGRATIONS: &[Migration] = &[
     migration!("0082_invalidate_ambiguous_legacy_files"),
     migration!("0083_number_the_stand_ins_of_screenshot_mode"),
     migration!("0084_tell_apart_books_whose_fingerprints_match"),
+    migration!("0085_keep_local_bookmark_notes"),
 ];
 
 pub(crate) fn pending(
@@ -339,6 +340,39 @@ mod tests {
             );
             assert_eq!(backup.exists(), version > 0, "backup of version {version}");
         }
+    }
+
+    #[tokio::test]
+    async fn adding_bookmark_notes_keeps_existing_unnamed_bookmarks() {
+        const BEFORE_BOOKMARK_NOTES: usize = 84;
+        let scratch = ScratchLibrary::new("before-bookmark-notes");
+        let earlier =
+            Database::open_with(&scratch.config, &MIGRATIONS[..BEFORE_BOOKMARK_NOTES]).unwrap();
+        earlier
+            .write(|transaction| {
+                transaction.execute(
+                    "INSERT INTO book_bookmark (book_id, page) VALUES (?1, 9), (?1, 1)",
+                    [book(1).as_bytes()],
+                )?;
+                Ok(())
+            })
+            .await
+            .unwrap();
+        drop(earlier);
+
+        let upgraded = Database::open(&scratch.config).unwrap();
+        let (pages, notes) = upgraded
+            .read(|connection| {
+                Ok((
+                    crate::catalog::book_bookmarks(connection, book(1))?,
+                    crate::store::bookmark_notes(connection, book(1))?,
+                ))
+            })
+            .await
+            .unwrap();
+
+        assert_eq!(pages, [1, 9]);
+        assert!(notes.is_empty());
     }
 
     #[test]

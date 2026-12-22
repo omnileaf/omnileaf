@@ -36,6 +36,10 @@ pub enum Error {
     PortableBackupProfile,
     #[error("close the reader before restoring the library backup")]
     PortableBackupReaderOpen,
+    #[error("keep a bookmark note within 500 characters")]
+    BookmarkNoteTooLong,
+    #[error("keep a bookmark note without NUL characters")]
+    BookmarkNoteContainsNul,
     #[error("keep a name within its length limit")]
     NameTooLong,
     #[error("name a category or tag with more than control characters and white space")]
