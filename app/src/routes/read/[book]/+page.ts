@@ -6,6 +6,7 @@ import {
   type BookProblem,
   type BookShown,
 } from "#lib/reader/opened-book.ts";
+import { openBookAfterNoteWrites } from "#lib/reader/bookmark-note-writes.ts";
 
 import type { PageLoad } from "./$types";
 
@@ -93,7 +94,7 @@ export const load: PageLoad = ({ params }) => {
       }
       const undecodable = await webviewUndecodableFormats();
       signal.throwIfAborted();
-      const opened = await commands.openBook(id, undecodable);
+      const opened = await openBookAfterNoteWrites(id, undecodable, signal);
       if (opened.status === "ok") {
         return { kind: "found", book: opened.data };
       }

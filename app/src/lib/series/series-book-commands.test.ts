@@ -14,10 +14,15 @@ afterEach(() => {
 test("names the list it couldn't bookmark from before its books are read", async () => {
   const reported = vi.spyOn(window, "reportError").mockReturnValue(undefined);
   const series = seriesBookCommands({
-    bookmarks: commands,
+    bookmarks: { ...commands, offerBookmarkUndo: vi.fn() },
     listName: () => "volume 2 of series 21",
     listed: () => ({ kind: "loading" }),
-    notices: { show: vi.fn(), offerUndo: vi.fn(), showUndoRetry: vi.fn() },
+    notices: {
+      show: vi.fn(),
+      offerUndo: vi.fn(),
+      showUndoRetry: vi.fn(),
+      withdraw: vi.fn(),
+    },
     readAgain: () => undefined,
   });
 
@@ -32,13 +37,14 @@ function commandsShowing(
   shown: Notice[],
 ): ReturnType<typeof seriesBookCommands> {
   return seriesBookCommands({
-    bookmarks: commands,
+    bookmarks: { ...commands, offerBookmarkUndo: vi.fn() },
     listName: () => "series 21",
     listed: () => ({ kind: "loading" }),
     notices: {
       show: (notice) => shown.push(notice),
       offerUndo: vi.fn(),
       showUndoRetry: vi.fn(),
+      withdraw: vi.fn(),
     },
     readAgain: () => undefined,
   });
@@ -75,7 +81,10 @@ test("lets the warning that books couldn't be removed lapse, as they can be remo
   ]);
 });
 
-function bookIntegration(initial: readonly number[]) {
+function bookIntegration(
+  initial: readonly number[],
+  mask?: { readonly isOn: () => boolean; readonly ready: () => Promise<void> },
+) {
   const found = bookIdIn("0190a3e4-0000-8000-8000-0000000000b1");
   if (found === undefined) {
     throw new Error("invalid fixture book id");
@@ -94,21 +103,100 @@ function bookIntegration(initial: readonly number[]) {
       }
       return Promise.resolve({ status: "ok", data: null });
     });
-  vi.spyOn(commands, "clearBookmarks").mockImplementation(() => {
+  const undo = new Map<number, number[]>();
+  const versions = new Map<number, number>();
+  let lastId = 0;
+  const idFor = (pages: number[]) => {
+    const receipt = Object.assign(++lastId, {
+      __brand: "LibraryUndoId" as const,
+    });
+    undo.set(receipt, pages);
+    for (const page of pages) {
+      kept.delete(page);
+      versions.set(page, receipt);
+    }
+    return receipt;
+  };
+  vi.spyOn(commands, "removeBookmarksUndoable").mockImplementation(
+    (_book, pages) => {
+      const cleared = pages.filter((page) => kept.has(page));
+      return Promise.resolve({
+        status: "ok",
+        data: {
+          cleared: cleared.length === 0 ? [] : [{ book: id, pages: cleared }],
+          undo: cleared.length === 0 ? null : idFor(cleared),
+        },
+      });
+    },
+  );
+  vi.spyOn(commands, "clearBookmarksUndoable").mockImplementation(() => {
     const pages = [...kept];
-    kept.clear();
-    return Promise.resolve({ status: "ok", data: [{ book: id, pages }] });
+    return Promise.resolve({
+      status: "ok",
+      data: { cleared: [{ book: id, pages }], undo: idFor(pages) },
+    });
+  });
+  const additions = new Map<number, number[]>();
+  vi.spyOn(commands, "addBookmarksUndoable").mockImplementation(async () => {
+    const pages = kept.has(0) ? [] : [0];
+    if (pages.length === 0)
+      return { status: "ok", data: { added: [], undo: null } };
+    const receipt = Object.assign(++lastId, {
+      __brand: "LibraryUndoId" as const,
+    });
+    await commands.bookmarkPages(id, pages, true);
+    additions.set(receipt, pages);
+    for (const page of pages) versions.set(page, receipt);
+    return {
+      status: "ok",
+      data: { added: [{ book: id, pages }], undo: receipt },
+    };
+  });
+  vi.spyOn(commands, "undoBookmarkAddition").mockImplementation(
+    async (receipt) => {
+      const pages = (additions.get(receipt) ?? []).filter(
+        (page) => kept.has(page) && versions.get(page) === receipt,
+      );
+      if (pages.length === 0) return { status: "ok", data: { removed: [] } };
+      await commands.bookmarkPages(id, pages, false);
+      additions.delete(receipt);
+      return { status: "ok", data: { removed: [{ book: id, pages }] } };
+    },
+  );
+  const restore = vi
+    .spyOn(commands, "undoLibraryChange")
+    .mockImplementation((receipt) => {
+      const pages = undo.get(receipt);
+      if (
+        pages === undefined ||
+        pages.some((page) => kept.has(page) || versions.get(page) !== receipt)
+      ) {
+        return Promise.resolve({ status: "ok", data: "unavailable" });
+      }
+      for (const page of pages) {
+        kept.add(page);
+      }
+      return Promise.resolve({ status: "ok", data: "restored" });
+    });
+  vi.spyOn(commands, "dismissLibraryUndo").mockResolvedValue({
+    status: "ok",
+    data: null,
   });
   const notices = new Notices(undefined, "infoBars", false);
   const shown = vi.spyOn(notices, "show");
-  const withdrawn = vi.spyOn(notices, "withdraw");
-  const reader = new ReaderBookmarks(notices, commands, () => false);
+  const reader = new ReaderBookmarks(
+    notices,
+    commands,
+    mask?.isOn ?? (() => false),
+    mask?.ready,
+  );
+  const readAgain = vi.fn();
   const series = seriesBookCommands({
     bookmarks: reader,
     listName: () => "series",
     listed: () => ({ kind: "loaded", items: [], isComplete: true }),
     notices,
-    readAgain: () => undefined,
+    readAgain,
   });
   function open() {
     const session = reader.open(
@@ -120,11 +208,22 @@ function bookIntegration(initial: readonly number[]) {
     }
     return session;
   }
-  return { id, kept, write, notices, open, series, shown, withdrawn };
+  return {
+    id,
+    kept,
+    write,
+    notices,
+    open,
+    series,
+    shown,
+    restore,
+    readAgain,
+    reader,
+  };
 }
 
-test("a Series bookmark replaces only its page of a failed Reader Undo", async () => {
-  const { id, kept, write, notices, open, series, shown, withdrawn } =
+test("a newer Series bookmark supersedes a Reader removal receipt for the entire spread", async () => {
+  const { id, kept, write, notices, open, series, shown, restore } =
     bookIntegration([0, 1]);
   const reader = open();
   reader.change({ pages: [0, 1], isOn: false }, "undo");
@@ -132,33 +231,18 @@ test("a Series bookmark replaces only its page of a failed Reader Undo", async (
     expect(notices.undoOffer).toBeDefined();
   });
   reader.close();
-  write.mockResolvedValueOnce({
-    status: "error",
-    error: { code: "internal", message: "write failed" },
-  });
-  notices.undo();
-  await vi.waitFor(() => {
-    expect(shown).toHaveBeenCalled();
-  });
-  const retry = shown.mock.lastCall?.[0];
 
   await series.bookmark([id]);
-  const reopened = open();
-  expect([...reopened.pages]).toEqual([0]);
-  expect(withdrawn).toHaveBeenCalledWith(retry);
-  expect(shown.mock.lastCall?.[0].title).toBe(
-    "Couldn’t change the bookmark on page 2",
-  );
-  retry?.action?.run();
-  shown.mock.lastCall?.[0].action?.run();
+  notices.undo();
 
   await vi.waitFor(() => {
-    expect([...reopened.pages]).toEqual([0, 1]);
+    expect(shown.mock.lastCall?.[0].title).toBe(
+      "This change can no longer be undone.",
+    );
   });
-  expect([...kept]).toEqual([0, 1]);
-  expect(write.mock.lastCall).toEqual([id, [1], true]);
-  expect(write).toHaveBeenCalledTimes(4);
-  reopened.close();
+  expect(restore).toHaveBeenCalledTimes(1);
+  expect(write).toHaveBeenCalledTimes(1);
+  expect([...kept]).toEqual([0]);
 });
 
 test("Series removal and restore replace an old Reader Undo's ownership", async () => {
@@ -171,16 +255,15 @@ test("Series removal and restore replace an old Reader Undo's ownership", async 
   reader.close();
   const oldUndo = notices.undoOffer?.undo;
 
-  const cleared = await series.removeBookmarks([id]);
+  await series.removeBookmarks([id], () => "Bookmarks removed");
   const reopened = open();
   expect([...reopened.pages]).toEqual([]);
-  expect(await series.restoreBookmarks(cleared ?? [])).toBe(true);
-  expect([...reopened.pages]).toEqual([0]);
+  notices.undo();
+  await vi.waitFor(() => {
+    expect([...reopened.pages]).toEqual([0]);
+  });
   oldUndo?.();
-  expect(write).toHaveBeenCalledTimes(2);
-  await series.undoBookmark(id);
-  expect([...reopened.pages]).toEqual([]);
-  expect(write).toHaveBeenCalledTimes(3);
+  expect(write).toHaveBeenCalledTimes(1);
   reopened.close();
 });
 
@@ -193,13 +276,18 @@ test("a Reader Undo waits for an overlapping Series clear before checking owners
   });
   reader.close();
   const clearing = Promise.withResolvers<undefined>();
-  vi.mocked(commands.clearBookmarks).mockImplementationOnce(async () => {
-    await clearing.promise;
-    kept.clear();
-    return { status: "ok", data: [{ book: id, pages: [0] }] };
-  });
+  vi.mocked(commands.clearBookmarksUndoable).mockImplementationOnce(
+    async () => {
+      await clearing.promise;
+      kept.clear();
+      return {
+        status: "ok",
+        data: { cleared: [{ book: id, pages: [0] }], undo: null },
+      };
+    },
+  );
 
-  const removed = series.removeBookmarks([id]);
+  const removed = series.removeBookmarks([id], () => "Bookmarks removed");
   notices.undo();
   expect(write).toHaveBeenCalledTimes(1);
   clearing.resolve(undefined);
@@ -209,4 +297,222 @@ test("a Reader Undo waits for an overlapping Series clear before checking owners
   const reopened = open();
   expect([...reopened.pages]).toEqual([]);
   reopened.close();
+});
+
+test("a hung receipt releases the book and retry reaches the core", async () => {
+  vi.useFakeTimers();
+  try {
+    const { id, notices, open, series, shown, restore, readAgain } =
+      bookIntegration([0]);
+    const reader = open();
+    const hung =
+      Promise.withResolvers<
+        Awaited<ReturnType<typeof commands.undoLibraryChange>>
+      >();
+    restore.mockReturnValueOnce(hung.promise);
+    await series.removeBookmarks([id], () => "Bookmarks removed");
+    readAgain.mockClear();
+    notices.undo();
+
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(reader.isPending()).toBe(false);
+    shown.mock.lastCall?.[0].action?.run();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(restore).toHaveBeenCalledTimes(2);
+    expect([...reader.pages]).toEqual([0]);
+    expect(readAgain).toHaveBeenCalledTimes(1);
+    hung.resolve({ status: "ok", data: "restored" });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(readAgain).toHaveBeenCalledTimes(1);
+    reader.close();
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+test("a late success refreshes once and cannot replace a newer removal", async () => {
+  vi.useFakeTimers();
+  try {
+    const { id, kept, notices, open, series, shown, restore, readAgain } =
+      bookIntegration([0]);
+    const reader = open();
+    const hung =
+      Promise.withResolvers<
+        Awaited<ReturnType<typeof commands.undoLibraryChange>>
+      >();
+    restore.mockImplementationOnce(() => {
+      kept.add(0);
+      return hung.promise;
+    });
+    await series.removeBookmarks([id], () => "Bookmarks removed");
+    notices.undo();
+
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(reader.isPending()).toBe(false);
+    const retry = shown.mock.lastCall?.[0];
+    const withdraw = vi.spyOn(notices, "withdraw");
+    await series.removeBookmarks([id], () => "Bookmarks removed again");
+    readAgain.mockClear();
+    hung.resolve({ status: "ok", data: "restored" });
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect([...reader.pages]).toEqual([]);
+    expect(readAgain).toHaveBeenCalledTimes(1);
+    expect(withdraw).toHaveBeenCalledWith(retry);
+    retry?.action?.run();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(restore).toHaveBeenCalledTimes(1);
+    reader.close();
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+test("a swipe addition without changed pages refreshes the list without offering Undo", async () => {
+  const { id, notices, readAgain, series } = bookIntegration([0]);
+
+  const result = await series.bookmark([id], () => "Book bookmarked");
+
+  expect(result).toEqual({ newlyBookmarked: [], failed: false });
+  expect(commands.addBookmarksUndoable).toHaveBeenCalledWith([
+    { book: id, pages: [0] },
+  ]);
+  expect(notices.undoOffer).toBeUndefined();
+  expect(readAgain).toHaveBeenCalledTimes(1);
+});
+
+test("reflects a late restore across mounts after a different page changes", async () => {
+  vi.useFakeTimers();
+  try {
+    const { id, notices, open, series, restore, kept, reader } =
+      bookIntegration([0]);
+    const first = open();
+    const held =
+      Promise.withResolvers<
+        Awaited<ReturnType<typeof commands.undoLibraryChange>>
+      >();
+    restore.mockReturnValueOnce(held.promise);
+    await series.removeBookmarks([id], () => "Removed");
+    notices.undo();
+    first.close();
+    await vi.advanceTimersByTimeAsync(5_000);
+
+    const reopened = open();
+    expect(reopened.notes.isRestoring(0)).toBe(true);
+    reopened.notes.edit(0, "Would overwrite the restored note");
+    expect(reopened.notes.draft(0)).toBeUndefined();
+    await reader.bookmarkPages(id, [1], true);
+    kept.add(0);
+    held.resolve({ status: "ok", data: "restored" });
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect([...reopened.pages].sort()).toEqual([0, 1]);
+    expect(reopened.notes.isRestoring(0)).toBe(false);
+    reopened.close();
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+test("a spent addition retry withdraws its warning on late success and a blank clear cannot re-add the page", async () => {
+  vi.useFakeTimers();
+  try {
+    const { id, notices, open, series, shown, kept } = bookIntegration([]);
+    const reader = open();
+    const held =
+      Promise.withResolvers<
+        Awaited<ReturnType<typeof commands.undoBookmarkAddition>>
+      >();
+    const undo = vi.mocked(commands.undoBookmarkAddition);
+    undo.mockImplementationOnce(() => {
+      kept.delete(0);
+      return held.promise;
+    });
+    const withdraw = vi.spyOn(notices, "withdraw");
+    vi.spyOn(commands, "setBookmarkNote").mockResolvedValue({
+      status: "ok",
+      data: null,
+    });
+    await series.bookmark([id], () => "Added");
+    notices.undo();
+    await vi.advanceTimersByTimeAsync(5_000);
+    const retry = shown.mock.lastCall?.[0];
+    reader.notes.edit(0, "");
+    reader.notes.save(0, "");
+    await vi.advanceTimersByTimeAsync(0);
+    retry?.action?.run();
+    await vi.advanceTimersByTimeAsync(0);
+    const unavailable = shown.mock.lastCall?.[0];
+    expect(unavailable?.title).toBe("This change can no longer be undone.");
+
+    held.resolve({
+      status: "ok",
+      data: { removed: [{ book: id, pages: [0] }] },
+    });
+    await vi.advanceTimersByTimeAsync(0);
+    expect([...reader.pages]).toEqual([]);
+    expect(withdraw).toHaveBeenCalledWith(unavailable);
+    reader.close();
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+test("waits before saving a note and skips a write if the mask returns", async () => {
+  const ready = Promise.withResolvers<undefined>();
+  let masked = false;
+  const { reader, open } = bookIntegration([], {
+    isOn: () => masked,
+    ready: () => ready.promise,
+  });
+  const session = open();
+  const write = vi
+    .spyOn(commands, "setBookmarkNote")
+    .mockResolvedValue({ status: "ok", data: null });
+
+  session.notes.edit(0, "Draft");
+  session.notes.save(0, "Draft");
+  expect(write).not.toHaveBeenCalled();
+  masked = true;
+  reader.clearNoteDrafts();
+  ready.resolve(undefined);
+  await vi.waitFor(() => {
+    expect(session.isPending()).toBe(false);
+  });
+
+  expect(write).not.toHaveBeenCalled();
+  expect(session.notes.draft(0)).toBeUndefined();
+  session.close();
+});
+
+test("undo restores only the pages native removed from a stale spread", async () => {
+  const { kept, notices, open } = bookIntegration([0, 1]);
+  const reader = open();
+  kept.delete(1);
+
+  reader.change({ pages: [0, 1], isOn: false }, "undo");
+  await vi.waitFor(() => {
+    expect([...reader.pages]).toEqual([]);
+    expect(notices.undoOffer?.title).toBe("Bookmark on page 1 removed");
+  });
+  notices.undo();
+  await vi.waitFor(() => {
+    expect([...reader.pages]).toEqual([0]);
+  });
+  expect([...kept]).toEqual([0]);
+  reader.close();
+});
+
+test("a removal with no native changes clears the stale Reader marker", async () => {
+  const { kept, notices, open } = bookIntegration([0]);
+  const reader = open();
+  kept.clear();
+
+  reader.change({ pages: [0], isOn: false }, "undo");
+
+  await vi.waitFor(() => {
+    expect([...reader.pages]).toEqual([]);
+  });
+  expect(notices.undoOffer).toBeUndefined();
+  reader.close();
 });

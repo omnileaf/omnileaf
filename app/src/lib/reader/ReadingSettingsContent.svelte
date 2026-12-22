@@ -1,4 +1,7 @@
 <script lang="ts">
+  import type { Snippet } from "svelte";
+  import { Button } from "#lib/components/ui/button/index.ts";
+
   import { m } from "#lib/paraglide/messages.js";
 
   import type { ReaderOrientation } from "./reader-orientation.svelte.ts";
@@ -40,6 +43,7 @@
   let {
     orientation,
     settings,
+    bookmarksPane,
     reading,
     seriesTitle,
     canUseMyPace,
@@ -48,6 +52,13 @@
   }: {
     orientation?: ReaderOrientation | undefined;
     settings: ReaderSettings;
+    bookmarksPane?:
+      | {
+          readonly content: Snippet;
+          readonly isShown: boolean;
+          readonly toggle: () => void;
+        }
+      | undefined;
     reading: SeriesReadingDirection;
     seriesTitle: string;
     canUseMyPace: boolean;
@@ -73,7 +84,20 @@
   const switchRow = $derived(content.switchRow);
 </script>
 
-{#if isStrip}
+{#if bookmarksPane !== undefined}
+  <Button
+    type="button"
+    look="quiet"
+    class="mbe-lg min-block-native-target"
+    aria-pressed={bookmarksPane.isShown}
+    onclick={bookmarksPane.toggle}
+  >
+    {m.reader_bookmark_notes()}
+  </Button>
+{/if}
+{#if bookmarksPane?.isShown === true}
+  {@render bookmarksPane.content()}
+{:else if isStrip}
   <div class={content.group}>
     <section
       data-slot="setting-row"
@@ -338,14 +362,15 @@
   </div>
 {/if}
 
-{#if progressLock !== undefined}
-  <SheetSwitchRow
-    label={m.reader_lock_progress()}
-    line={m.reader_lock_progress_help()}
-    isOn={progressLock.isOn}
-    onToggle={progressLock.onToggle}
-    look={switchRow}
-  />
+{#if bookmarksPane?.isShown !== true}
+  {#if progressLock !== undefined}
+    <SheetSwitchRow
+      label={m.reader_lock_progress()}
+      line={m.reader_lock_progress_help()}
+      isOn={progressLock.isOn}
+      onToggle={progressLock.onToggle}
+      look={switchRow}
+    />
+  {/if}
+  <ReadingSession {timer} heading={content.heading} />
 {/if}
-
-<ReadingSession {timer} heading={content.heading} />

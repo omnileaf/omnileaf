@@ -20,6 +20,7 @@ import {
   readerBackend,
   readerBook,
   servePages,
+  withBookmarkReceipts,
 } from "./reader-book.ts";
 
 interface BookmarkChange {
@@ -83,7 +84,7 @@ function toast(page: Page, opening: string): Locator {
 }
 
 test.describe("a book in a library that keeps bookmarks", () => {
-  test.use({ backend: keepingBookmarks([]) });
+  test.use({ backend: withBookmarkReceipts(keepingBookmarks([])) });
 
   test("bookmarks the page shown, keeps the bookmark pressed and offers Undo", async ({
     page,
@@ -137,7 +138,7 @@ test.describe("a book in a library that keeps bookmarks", () => {
 });
 
 test.describe("a page already bookmarked", () => {
-  test.use({ backend: keepingBookmarks([0]) });
+  test.use({ backend: withBookmarkReceipts(keepingBookmarks([0])) });
 
   test("removes the bookmark on a second press, and offers Undo", async ({
     page,
@@ -156,7 +157,7 @@ test.describe("a page already bookmarked", () => {
 for (const isBookmarked of [false, true]) {
   test.describe(`a failed ${isBookmarked ? "removal" : "save"}`, () => {
     test.use({
-      backend: {
+      backend: withBookmarkReceipts({
         ...keepingBookmarks(isBookmarked ? [0] : []),
         bookmarkPages: (book, pages, isOn) => {
           expect(book).toBe(BOOK_ID);
@@ -166,7 +167,7 @@ for (const isBookmarked of [false, true]) {
           }
           return null;
         },
-      },
+      }),
     });
 
     test("preserves the ribbon and retries the original write", async ({
@@ -214,14 +215,14 @@ test.describe("confirmation of a bookmark save", { tag: "@native" }, () => {
   let saved: PromiseWithResolvers<null>;
 
   test.use({
-    backend: {
+    backend: withBookmarkReceipts({
       ...keepingBookmarks([1]),
       bookmarkPages: (book, pages, isBookmarked) => {
         expect(book).toBe(BOOK_ID);
         changes.push({ pages, isBookmarked });
         return changes.length === 1 ? saved.promise : null;
       },
-    },
+    }),
   });
 
   test.beforeEach(() => {
@@ -428,14 +429,14 @@ test.describe("recovering a failed bookmark write alongside Undo", () => {
   let secondWrite: PromiseWithResolvers<null>;
 
   test.use({
-    backend: {
+    backend: withBookmarkReceipts({
       ...keepingBookmarks([]),
       bookmarkPages: (book, pages, isBookmarked) => {
         expect(book).toBe(BOOK_ID);
         changes.push({ pages, isBookmarked });
         return changes.length === 2 ? secondWrite.promise : null;
       },
-    },
+    }),
   });
 
   test.beforeEach(() => {
@@ -491,10 +492,9 @@ test.describe("recovering a failed bookmark write alongside Undo", () => {
     await undo.click();
     await expect.poll(() => changes).toHaveLength(2);
     secondWrite.reject(failedBookmark());
-    const retry = toast(
-      page,
-      "Couldn’t change the bookmark on page 1",
-    ).getByRole("button", { name: "Try again" });
+    const retry = toast(page, "Couldn’t undo. Try again.").getByRole("button", {
+      name: "Undo",
+    });
     await retry.click();
 
     await expect
@@ -514,7 +514,7 @@ test.describe("bookmark recovery across book changes", () => {
   let delayWrite: number;
 
   test.use({
-    backend: {
+    backend: withBookmarkReceipts({
       ...readerBackend(DEFAULT_BACKEND),
       openBook: (id) => {
         const book = readerBook(NOT_STARTED);
@@ -544,7 +544,7 @@ test.describe("bookmark recovery across book changes", () => {
         kept.set(book, marked);
         return null;
       },
-    },
+    }),
   });
 
   test.beforeEach(() => {
@@ -639,17 +639,9 @@ test.describe("bookmark recovery across book changes", () => {
       await undo.click();
       await expect.poll(() => written).toHaveLength(2);
       delayed.reject(failedBookmark());
-      const failedUndo = toast(page, "Couldn’t change the bookmark on page 1");
-      await expect(tryPage(page, 1)).toBeVisible();
-      await expect(failedUndo).toContainText(BOOK_TITLE);
-      if (edit === "retry") {
-        await page.keyboard.press("Control+Shift+H");
-        await expect(failedUndo).not.toContainText(BOOK_TITLE);
-        await expect(failedUndo).not.toContainText(NEXT_BOOK.title);
-        await expect(tryPage(page, 1)).toBeVisible();
-        await page.keyboard.press("Control+Shift+H");
-        await expect(failedUndo).toContainText(BOOK_TITLE);
-      }
+      const failedUndo = toast(page, "Couldn’t undo. Try again.");
+      const retry = failedUndo.getByRole("button", { name: "Undo" });
+      await expect(retry).toBeVisible();
       await previousBook(page);
 
       if (edit === "retry") {
@@ -662,7 +654,7 @@ test.describe("bookmark recovery across book changes", () => {
         await expect(marks).toHaveCount(0);
         await page.keyboard.press("Escape");
         await revealControls(page);
-        await tryPage(page, 1).click();
+        await retry.click();
         await expect(bookmark(page)).toHaveAttribute("aria-pressed", "true");
         await expect(marks).toHaveCount(1);
         await expect.poll(() => kept.get(BOOK_ID)?.has(0)).toBe(true);
@@ -674,7 +666,11 @@ test.describe("bookmark recovery across book changes", () => {
         await expect(bookmark(page)).toHaveAttribute("aria-pressed", "false");
         await bookmark(page).click();
         await expect(bookmark(page)).toHaveAttribute("aria-pressed", "true");
-        await expect(tryPage(page, 1)).toHaveCount(0);
+        await retry.click();
+        await expect(
+          toast(page, "This change can no longer be undone."),
+        ).toBeVisible();
+        await expect(bookmark(page)).toHaveAttribute("aria-pressed", "true");
         expect(written).toHaveLength(5);
       }
     });

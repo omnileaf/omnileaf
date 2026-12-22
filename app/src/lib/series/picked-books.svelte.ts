@@ -13,7 +13,7 @@ type BookId = SeriesBook["id"];
 
 export type PickedBookCommands = Pick<
   SeriesBookCommands,
-  "bookmark" | "removeBookmarks" | "restoreBookmarks" | "remove"
+  "bookmark" | "removeBookmarks" | "remove"
 >;
 
 export type BookmarksShown =
@@ -47,8 +47,11 @@ export class PickedBooks {
     this.#options = options;
   }
 
-  async bookmark(picked: BookId[]): Promise<BookmarkOutcome> {
-    const result = await this.#options.commands().bookmark(picked);
+  async bookmark(
+    picked: BookId[],
+    undoTitle?: () => string,
+  ): Promise<BookmarkOutcome> {
+    const result = await this.#options.commands().bookmark(picked, undoTitle);
     this.#options.onBookmarked?.(result.newlyBookmarked);
     if (result.failed) {
       this.#options.onShown({ kind: "failed", action: "bookmark" });
@@ -63,8 +66,15 @@ export class PickedBooks {
 
   async removeBookmarks(removed: readonly SeriesBook[]): Promise<boolean> {
     const commands = this.#options.commands();
+    const [only] = removed;
     const cleared = await commands.removeBookmarks(
       removed.map((book) => book.id),
+      (count) =>
+        removed.length === 1 &&
+        only !== undefined &&
+        !this.#options.usesStandIns()
+          ? m.series_removed_book_bookmark({ title: only.title })
+          : m.series_removed_books_bookmarks({ count }),
     );
     if (cleared === undefined) {
       this.#options.onShown({ kind: "failed", action: "bookmark" });
@@ -74,16 +84,6 @@ export class PickedBooks {
       return true;
     }
     this.#options.onShown({ kind: "unbookmarked", count: cleared.length });
-    const [only] = removed;
-    this.#options.notices.offerUndo({
-      title:
-        removed.length === 1 && only !== undefined
-          ? m.series_removed_book_bookmark({ title: only.title })
-          : m.series_removed_books_bookmarks({ count: cleared.length }),
-      undo: () => {
-        void commands.restoreBookmarks(cleared);
-      },
-    });
     return true;
   }
 

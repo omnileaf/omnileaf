@@ -18,6 +18,7 @@
   import ToastCard, { TOAST_ICON_SIZE } from "#lib/notices/ToastCard.svelte";
   import { EXPANDED_QUERY } from "#lib/page/breakpoints.ts";
   import { m } from "#lib/paraglide/messages.js";
+  import type { Snippet } from "svelte";
 
   import type { ReaderOrientation } from "./reader-orientation.svelte.ts";
 
@@ -31,7 +32,7 @@
   import type { ReaderSettings } from "./reader-settings.svelte.ts";
   import ReadingSettingsContent from "./ReadingSettingsContent.svelte";
   import type { SeriesReadingDirection } from "./reading-direction.svelte.ts";
-  import { holdsFocusFor } from "./pane-focus.ts";
+  import { closesPaneOnEscape, holdsFocusFor } from "./pane-focus.ts";
   import { readingSettingsSheetLook } from "./reading-settings-look.ts";
   import { SessionTimer } from "./session-timer.svelte.ts";
   import { WINDOWS_FLYOUT } from "./windows-reader-bar.ts";
@@ -47,6 +48,7 @@
     onClose,
     onReaderHeight,
     onReturnToPage,
+    bookmarks,
   }: {
     orientation?: ReaderOrientation | undefined;
     isOpen: boolean;
@@ -60,7 +62,27 @@
     onClose: () => void;
     onReaderHeight?: ((height: number) => void) | undefined;
     onReturnToPage?: (() => void) | undefined;
+    bookmarks?: Snippet | undefined;
   } = $props();
+
+  let showsBookmarks = $state(false);
+  $effect(() => {
+    if (!isOpen || bookmarks === undefined) {
+      showsBookmarks = false;
+    }
+  });
+
+  const bookmarksPane = $derived(
+    bookmarks === undefined
+      ? undefined
+      : {
+          content: bookmarks,
+          isShown: showsBookmarks,
+          toggle: () => {
+            showsBookmarks = !showsBookmarks;
+          },
+        },
+  );
 
   const isWide = new MediaQuery(EXPANDED_QUERY);
   const titleId = $props.id();
@@ -206,6 +228,7 @@
       bind:offsetHeight={paneHeight}
       {@attach chrome.isCommandBar ? holdsFocusFor("settings") : undefined}
       aria-labelledby={titleId}
+      {@attach closesPaneOnEscape("settings", onClose)}
       class={cn(
         chrome.isCommandBar ? WINDOWS_FLYOUT : READER_GLASS,
         "absolute inset-e-reader-edge flex flex-col",
@@ -239,6 +262,7 @@
         <ReadingSettingsContent
           {orientation}
           {settings}
+          {bookmarksPane}
           {reading}
           {seriesTitle}
           {canUseMyPace}
@@ -310,6 +334,7 @@
         <ReadingSettingsContent
           {orientation}
           {settings}
+          {bookmarksPane}
           {reading}
           {seriesTitle}
           {canUseMyPace}

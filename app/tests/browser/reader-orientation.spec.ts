@@ -52,7 +52,7 @@ test.describe("reader orientation on Android", () => {
       ...readerBackend(onPlatform("android").backend),
       openBook: async (id) => {
         if (id !== NEXT_BOOK.id) {
-          return readerBook(NOT_STARTED);
+          return { ...readerBook(NOT_STARTED), bookmarkedPages: [] };
         }
         nextBookOpenings++;
         await nextBookReady;
@@ -146,6 +146,40 @@ test.describe("reader orientation on Android", () => {
       page.getByRole("complementary", { name: "Reading settings" }),
     ).toBeVisible();
     await expect(page.getByRole("heading", { level: 1 })).toBeFocused();
+  });
+
+  test("keeps the choice and its availability current while Bookmark notes is open", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await openReader(page);
+    await openSettings(page);
+    const group = page.getByRole("radiogroup", {
+      name: "Orientation preference",
+    });
+    const landscape = group.getByRole("radio", { name: "Landscape" });
+    const notes = page.getByRole("button", {
+      name: "Bookmark notes",
+      exact: true,
+    });
+    await landscape.click();
+    await expect.poll(() => requests).toEqual(["followDevice", "landscape"]);
+
+    await notes.click();
+    await expect(group).toHaveCount(0);
+    await notes.click();
+    await expect(landscape).toBeChecked();
+
+    await notes.click();
+    supported = false;
+    await page.setViewportSize({ width: 392, height: 844 });
+    await expect
+      .poll(() => requests)
+      .toEqual(["followDevice", "landscape", "followDevice"]);
+    await notes.click();
+    await expect(
+      page.getByText("Orientation preferences are unavailable in this window."),
+    ).toBeVisible();
   });
 
   test("checks availability when settings reopen without a resize", async ({

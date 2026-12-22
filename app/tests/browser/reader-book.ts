@@ -257,3 +257,77 @@ export function pageDrawnAtRest(page: Page): Promise<number> {
     return Number(/Page (\d+)/.exec(drawn?.alt ?? "")?.[1]);
   });
 }
+
+export function withBookmarkReceipts(backend: FakeBackend): FakeBackend {
+  let nextReceipt = 0;
+  const key = (book: string, page: number): string => `${book}/${String(page)}`;
+  const versions = new Map<string, number>();
+  const additions = new Map<number, { book: string; pages: number[] }[]>();
+  const removals = new Map<number, { book: string; pages: number[] }>();
+  async function write(
+    book: string,
+    pages: number[],
+    on: boolean,
+    version = ++nextReceipt,
+  ): Promise<number> {
+    await backend.bookmarkPages(book, pages, on);
+    for (const page of pages) {
+      versions.set(key(book, page), version);
+    }
+    return version;
+  }
+  return {
+    ...backend,
+    bookmarkPages: async (book, pages, on) => {
+      await write(book, pages, on);
+      return null;
+    },
+    addBookmarksUndoable: async (bookmarks) => {
+      const id = ++nextReceipt;
+      for (const { book, pages } of bookmarks) {
+        await write(book, pages, true, id);
+      }
+      additions.set(id, bookmarks);
+      return { added: bookmarks, undo: id };
+    },
+    undoBookmarkAddition: async (id) => {
+      const added = additions.get(id) ?? [];
+      const removed = [];
+      for (const { book, pages } of added) {
+        const held = pages.filter(
+          (page) => versions.get(key(book, page)) === id,
+        );
+        if (held.length > 0) {
+          await write(book, held, false);
+          removed.push({ book, pages: held });
+        }
+      }
+      additions.delete(id);
+      return { removed };
+    },
+    removeBookmarksUndoable: async (book, pages) => {
+      const id = await write(book, pages, false);
+      removals.set(id, { book, pages });
+      return { cleared: [{ book, pages }], undo: id };
+    },
+    undoLibraryChange: async (id) => {
+      const removal = removals.get(id);
+      if (
+        removal === undefined ||
+        removal.pages.some(
+          (page) => versions.get(key(removal.book, page)) !== id,
+        )
+      ) {
+        return "unavailable";
+      }
+      await write(removal.book, removal.pages, true);
+      removals.delete(id);
+      return "restored";
+    },
+    dismissLibraryUndo: (id) => {
+      additions.delete(id);
+      removals.delete(id);
+      return null;
+    },
+  };
+}

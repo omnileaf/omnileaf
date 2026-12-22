@@ -24,6 +24,7 @@ let reports: string[] = [];
 let savedPage: number | undefined;
 let isStrip = false;
 let bookmarks: number[] = [];
+const notes = new Map<number, string>();
 let pageCount = LAST_PAGE;
 let hasNext = true;
 let finished = false;
@@ -86,9 +87,26 @@ test.use({
       }
       return null;
     },
+    addBookmarksUndoable: (added) => {
+      bookmarks = added.flatMap(({ pages }) => pages);
+      return { added, undo: 1 };
+    },
     bookmarkPages: (_id, pages) => {
       bookmarks = [...pages];
       return null;
+    },
+    bookmarkNote: (_id, page) => notes.get(page) ?? null,
+    setBookmarkNote: (_id, page, text) => {
+      bookmarks = [...new Set([...bookmarks, page])];
+      notes.set(page, text);
+      return null;
+    },
+    removeBookmarksUndoable: (book, pages) => {
+      bookmarks = bookmarks.filter((page) => !pages.includes(page));
+      for (const page of pages) {
+        notes.delete(page);
+      }
+      return { cleared: [{ book, pages }], undo: 1 };
     },
     turnedPastEnd: () => {
       reports.push("past end");
@@ -112,6 +130,7 @@ test.beforeEach(async ({ page }) => {
   savedPage = undefined;
   isStrip = false;
   bookmarks = [];
+  notes.clear();
   pageCount = LAST_PAGE;
   hasNext = true;
   finished = false;
@@ -195,6 +214,77 @@ test(
     await expect
       .poll(() => reports)
       .toEqual(["restored 1", "shown 2", "shown 3"]);
+  },
+);
+
+test(
+  "shows Bookmark notes without the lock and keeps progress locked meanwhile",
+  { tag: "@native" },
+  async ({ page }) => {
+    await page.goto(READER);
+    await expect(image(page, 1)).toBeVisible();
+    const lock = await openSettings(page);
+    await lock.press("Space");
+    await expect(lock).toBeChecked();
+    const showNotes = page.getByRole("button", {
+      name: "Bookmark notes",
+      exact: true,
+    });
+
+    await showNotes.click();
+    await expect(
+      page.getByRole("textbox", { name: "Note for page 1" }),
+    ).toBeVisible();
+    await expect(lock).toHaveCount(0);
+    await showNotes.click();
+
+    await expect(lock).toBeChecked();
+  },
+);
+
+test(
+  "saves and removes a note while locked without moving saved progress",
+  { tag: "@native" },
+  async ({ page }) => {
+    await page.goto(READER);
+    await expect(image(page, 1)).toBeVisible();
+    await page.keyboard.press("ArrowRight");
+    await expect(image(page, START_PAGE)).toBeVisible();
+    await lockProgress(page);
+    await page.getByRole("heading", { level: 1 }).focus();
+    await page.keyboard.press("ArrowRight");
+    await expect(image(page, START_PAGE + 1)).toBeVisible();
+    const openNotes = async (): Promise<Locator> => {
+      await openSettings(page);
+      await page
+        .getByRole("button", { name: "Bookmark notes", exact: true })
+        .click();
+      return page.getByRole("textbox", { name: "Note for page 3" });
+    };
+
+    const note = await openNotes();
+    await note.fill("Browsing note");
+    await page
+      .getByRole("button", { name: "Add bookmark", exact: true })
+      .click();
+    await expect.poll(() => notes.get(START_PAGE)).toBe("Browsing note");
+    const remove = page.getByRole("button", {
+      name: "Remove bookmark on page 3",
+    });
+    await expect(remove).toBeEnabled();
+    await remove.click();
+    await expect.poll(() => bookmarks).toEqual([]);
+    expect(notes.size).toBe(0);
+    if (await remove.or(note).first().isVisible()) {
+      await closeSettings(page);
+    }
+
+    expect(reports).toEqual(["restored 1", "shown 2"]);
+    await expect(await openSettings(page)).toBeChecked();
+    await page.getByRole("switch", { name: "Lock progress" }).press("Space");
+    await closeSettings(page);
+    await expect(image(page, START_PAGE)).toBeVisible();
+    expect(reports).toEqual(["restored 1", "shown 2"]);
   },
 );
 

@@ -447,7 +447,7 @@
       type="button"
       aria-label={m.reader_settings()}
       aria-expanded={isSettingsOpen}
-      data-pane={isWindows ? "settings" : undefined}
+      data-pane="settings"
       onclick={onSettings}
     >
       {#snippet child({ props })}

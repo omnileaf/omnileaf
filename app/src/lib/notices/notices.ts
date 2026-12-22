@@ -200,23 +200,31 @@ export class Notices {
     }
   }
 
-  showUndoRetry(run: () => void, expired: () => void): void {
-    let wasRun = false;
-    this.show({
+  showUndoRetry(run: () => void, expired: () => void): () => void {
+    let resolved = false;
+    const notice: Notice = {
       ...failureNotice(m.undo_failed()),
       action: {
         label: m.undo_action(),
         run: () => {
-          wasRun = true;
-          run();
+          if (!resolved) {
+            resolved = true;
+            run();
+          }
         },
       },
       undoRetryExpired: () => {
-        if (!wasRun) {
+        if (!resolved) {
+          resolved = true;
           expired();
         }
       },
-    });
+    };
+    this.show(notice);
+    return () => {
+      resolved = true;
+      this.withdraw(notice);
+    };
   }
 
   offerUndo(offer: UndoOffer): void {

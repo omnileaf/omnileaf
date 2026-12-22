@@ -3,7 +3,7 @@
   import { onDestroy, onMount, tick, untrack } from "svelte";
   import type { Attachment } from "svelte/attachments";
   import { on } from "svelte/events";
-  import { SvelteSet } from "svelte/reactivity";
+  import { MediaQuery, SvelteSet } from "svelte/reactivity";
 
   import { goto, onNavigate } from "$app/navigation";
   import { resolve } from "$app/paths";
@@ -37,6 +37,7 @@
   import { isPointer, phoneOf, usesCommandKey } from "#lib/page/platform.ts";
   import { libraryBookFileShower } from "#lib/page/show-file.ts";
   import { m } from "#lib/paraglide/messages.js";
+  import { COMPACT_SIDE_QUERY } from "#lib/page/breakpoints.ts";
   import { getLocale } from "#lib/paraglide/runtime.js";
   import { getBookPresence } from "#lib/reader/book-presence.svelte.ts";
   import { finishedReading } from "#lib/reader/finished-reading.ts";
@@ -110,6 +111,7 @@
   import ReaderGuide from "#lib/reader/ReaderGuide.svelte";
   import { readerHints } from "#lib/reader/reader-hints.svelte.ts";
   import { previewTransform } from "./reader-preview.ts";
+  import ReaderBookmarkNotes from "./ReaderBookmarkNotes.svelte";
   import ReadingSettings from "#lib/reader/ReadingSettings.svelte";
   import { seenOnce } from "#lib/reader/seen-once.ts";
   import {
@@ -277,6 +279,7 @@
   const skipUpNext = getSkipUpNextSetting();
   const notices = getNotices();
   const chrome = untrack(() => new ReaderChrome(platform));
+  const hasCompactSide = new MediaQuery(COMPACT_SIDE_QUERY);
   setReaderChrome(chrome);
   const seriesKey = untrack(() => librarySeriesKey(book));
   const reading = untrack(() =>
@@ -1952,6 +1955,30 @@
   }}
 />
 
+{#snippet bookmarkNotes()}
+  {#if bookmarkSession !== null && !screenshotMode.isOn}
+    <ReaderBookmarkNotes
+      notes={bookmarkSession.notes}
+      pages={bookmarkSession.pages}
+      page={turner.shown}
+      {pageCount}
+      pending={bookmarkSession.isPending()}
+      onJump={(index: number) => {
+        if (index >= pageCount) return;
+        openSettings(false);
+        jumpByNumber(index);
+        heading?.focus({ preventScroll: true });
+      }}
+      onRemove={(index: number) => {
+        bookmarkSession.change({ pages: [index], isOn: false }, "undo");
+        if (hasCompactSide.current) {
+          openSettings(false);
+        }
+      }}
+    />
+  {/if}
+{/snippet}
+
 {#snippet quickSettings()}
   <DirectionMenu
     {reading}
@@ -2633,6 +2660,9 @@
     {/if}
     <ReadingSettings
       isOpen={isSettingsOpen}
+      bookmarks={bookmarkSession !== null && !screenshotMode.isOn && !isOffPages
+        ? bookmarkNotes
+        : undefined}
       onReaderHeight={(height: number) => {
         settingsHeight = height;
       }}

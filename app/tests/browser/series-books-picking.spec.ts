@@ -91,11 +91,11 @@ test.use({
       }
       return shelf.backend().bookmarkPages(book, pages, isBookmarked);
     },
-    clearBookmarks: (books) => {
+    clearBookmarksUndoable: (books) => {
       if (refusesBookmarks) {
         throw BOOKMARKS_REFUSED;
       }
-      return shelf.backend().clearBookmarks(books);
+      return shelf.backend().clearBookmarksUndoable(books);
     },
     watchBackSwipes: backSwipes.watch,
     allowBackSwipe: () => null,
