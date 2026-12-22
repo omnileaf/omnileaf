@@ -182,37 +182,39 @@ test.describe("before the first book opens", () => {
   }
 });
 
-test(
-  "gives the Page turn trigger and every option a native touch target",
-  { tag: "@native" },
-  async ({ page, platform }) => {
-    test.skip(
-      platform !== "ios" && platform !== "android",
-      "native mobile touch targets",
-    );
-    const android = platform === "android";
-    if (android) {
-      await page.setViewportSize({ width: 820, height: 1180 });
-    }
-    await openBook(page);
-    await page
-      .getByRole("button", { name: "Reading settings", exact: true })
-      .click();
-    const trigger = page.getByRole("combobox", { name: "Page turn" });
-    const target = android ? 48 : 44;
+for (const layout of ["phone", "tablet"]) {
+  test(
+    `gives the Page turn trigger and every option a native touch target on a ${layout}`,
+    { tag: "@native" },
+    async ({ page, platform }) => {
+      test.skip(
+        platform !== "ios" && platform !== "android",
+        "native mobile touch targets",
+      );
+      const android = platform === "android";
+      if (layout === "tablet") {
+        await page.setViewportSize({ width: 820, height: 1180 });
+      }
+      await openBook(page);
+      await page
+        .getByRole("button", { name: "Reading settings", exact: true })
+        .click();
+      const trigger = page.getByRole("combobox", { name: "Page turn" });
+      const target = android ? 48 : 44;
 
-    await expect(trigger).toBeVisible();
-    expect((await boxOf(trigger)).height).toBeGreaterThanOrEqual(target);
-    await trigger.click();
+      await expect(trigger).toBeVisible();
+      expect((await boxOf(trigger)).height).toBeGreaterThanOrEqual(target);
+      await trigger.click();
 
-    const menu = page.getByRole("listbox", { name: "Page turn" });
-    const items = menu.getByRole("option");
-    await expect(items).toHaveCount(4);
-    for (const option of await items.all()) {
-      expect((await boxOf(option)).height).toBeGreaterThanOrEqual(target);
-    }
-  },
-);
+      const menu = page.getByRole("listbox", { name: "Page turn" });
+      const items = menu.getByRole("option");
+      await expect(items).toHaveCount(4);
+      for (const option of await items.all()) {
+        expect((await boxOf(option)).height).toBeGreaterThanOrEqual(target);
+      }
+    },
+  );
+}
 
 test("names the layouts in full and says how to zoom, on phones", async ({
   page,

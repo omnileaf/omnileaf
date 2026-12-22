@@ -137,14 +137,17 @@ export class SeriesReadingDirection {
 export class NewSeriesReadingMode {
   choice: ReadingModeChoice = $state("automatic");
 
+  readonly #store: PreferenceStore | undefined;
   readonly #stored: StoredPreference;
 
   constructor(store: PreferenceStore | undefined) {
+    this.#store = store;
     this.#stored = new StoredPreference(store, NEW_SERIES_KEY);
     this.choice = parseChoice(this.#stored.read());
   }
 
   choose(choice: ReadingModeChoice): void {
+    rememberPageTurnBeforeReaderHistory(this.#store, [this.#stored.read()]);
     this.choice = choice;
     this.#stored.writeIfPossible(choice);
   }

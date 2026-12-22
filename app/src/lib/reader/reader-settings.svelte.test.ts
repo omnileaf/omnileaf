@@ -3,7 +3,10 @@ import { page } from "vitest/browser";
 
 import { followCorePlatform } from "#lib/page/platform.ts";
 
-import { seriesReadingDirection } from "./reading-direction.svelte";
+import {
+  newSeriesReadingMode,
+  seriesReadingDirection,
+} from "./reading-direction.svelte";
 import { readerHints } from "./reader-hints.svelte";
 import {
   DEFAULT_LOOK,
@@ -166,6 +169,20 @@ test("keeps the previous default when a guide was seen before upgrading", () => 
   localStorage.setItem("omnileaf.readerGuide.leftToRight", "seen");
 
   expect(readerSettings(SERIES).look.pageTurn).toBe("instant");
+});
+
+test("keeps Instant on upgrade with only a saved reading mode for new series", () => {
+  localStorage.setItem("omnileaf.readingMode.newSeries", "rightToLeft");
+
+  expect(readerSettings(SERIES).look.pageTurn).toBe("instant");
+  newSeriesReadingMode().choose("longStrip");
+  expect(readerSettings(OTHER_SERIES).look.pageTurn).toBe("instant");
+});
+
+test("keeps Normal when a fresh reader chooses a default reading mode first", () => {
+  newSeriesReadingMode().choose("rightToLeft");
+
+  expect(readerSettings(SERIES).look.pageTurn).toBe("normal");
 });
 
 test("keeps Normal when a fresh reader turns off the tap guide before opening a book", () => {

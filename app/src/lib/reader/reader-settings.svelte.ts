@@ -165,6 +165,7 @@ const READER_HISTORY_PREFIXES = [
   "omnileaf.readerGuide.",
   "omnileaf.readerHints.",
   "omnileaf.readingDirection.",
+  "omnileaf.readingMode.",
 ];
 
 function hasReaderHistory(
