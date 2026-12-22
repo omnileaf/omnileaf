@@ -19,6 +19,7 @@ export class ReaderOrientation {
   #session = 0;
   #request = 0;
   #probe = 0;
+  #withdrawnSystemRequest: number | undefined;
 
   isSupported = $state(false);
   becameUnavailable = $state(false);
@@ -50,6 +51,7 @@ export class ReaderOrientation {
 
     this.#isReading = false;
     this.#session++;
+    this.#withdrawnSystemRequest = undefined;
     this.isSupported = false;
     this.becameUnavailable = false;
     this.accepted = "followDevice";
@@ -88,9 +90,16 @@ export class ReaderOrientation {
       if (accepted && (this.isSupported || choice === "followDevice")) {
         this.accepted = choice;
       }
+      const needsFallback = request === this.#withdrawnSystemRequest;
+      if (needsFallback) {
+        this.#withdrawnSystemRequest = undefined;
+      }
       if (request === this.#request) {
         this.pending = undefined;
-        this.failed = !accepted;
+        this.failed = !accepted && !needsFallback;
+        if (!accepted && needsFallback) {
+          this.#setPolicy("followDevice");
+        }
         this.refresh();
       }
     });
@@ -100,9 +109,6 @@ export class ReaderOrientation {
     try {
       const result = await commands.screenOrientationSupported();
       if (session === this.#session && probe === this.#probe) {
-        if (result.status === "error") {
-          reportFailure(result.error);
-        }
         this.#updateSupport(result.status === "ok" && result.data);
       }
     } catch (error) {
@@ -125,6 +131,8 @@ export class ReaderOrientation {
     }
 
     if (this.pending === "followDevice") {
+      this.#withdrawnSystemRequest = this.#request;
+      this.accepted = "followDevice";
       return;
     }
 
@@ -150,11 +158,7 @@ export class ReaderOrientation {
 
   async #turn(orientation: ScreenOrientation): Promise<boolean> {
     try {
-      const result = await commands.orientScreen(orientation);
-      if (result.status === "ok") {
-        return true;
-      }
-      reportFailure(result.error);
+      return (await commands.orientScreen(orientation)).status === "ok";
     } catch (error) {
       reportFailure(error);
     }

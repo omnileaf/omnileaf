@@ -149,14 +149,14 @@
   });
 
   $effect(() => {
-    orientation.show(shown);
-  });
-
-  $effect(() => {
     if (!hasOpenReader) {
       return;
     }
     return allowPinchZoom();
+  });
+
+  $effect(() => {
+    orientation.show(shown);
   });
 
   $effect(() => {

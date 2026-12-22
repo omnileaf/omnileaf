@@ -126,14 +126,27 @@
     }
   });
 
+  let wasAside = false;
+  let isTransferringOrientationFocus = false;
+
   $effect.pre(() => {
+    const movesToAside = isAside && !wasAside;
+    wasAside = isAside;
     const panel = isAside ? "aside" : '[role="dialog"]';
     const focused = document.activeElement?.closest(
       "[data-reader-orientation]",
     );
-    if (!isOpen || focused === null || focused === undefined) {
+    isTransferringOrientationFocus = false;
+    if (!isOpen) {
       return;
     }
+    if (focused === null || focused === undefined) {
+      if (movesToAside) {
+        requestAnimationFrame(returnFocusAfterResize);
+      }
+      return;
+    }
+    isTransferringOrientationFocus = true;
 
     void tick().then(() => {
       if (focused.isConnected) {
@@ -150,8 +163,15 @@
     });
   });
 
-  function returnFocus(event: Event): void {
+  function returnFocusAfterResize(): void {
     if (isOpen && isAside) {
+      onReturnToPage?.();
+    }
+  }
+
+  function returnFocus(event: Event): void {
+    const isMovingToAside = isOpen && isAside;
+    if (isMovingToAside && isTransferringOrientationFocus) {
       event.preventDefault();
       return;
     }

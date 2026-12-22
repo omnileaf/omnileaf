@@ -41,6 +41,7 @@ test.describe("reader orientation on Android", () => {
   const requests: string[] = [];
   let supported = true;
   let probes = 0;
+  let nextSystemTurn: Promise<null> | undefined;
   let portrait = Promise.withResolvers<null>();
 
   test.use({
@@ -56,6 +57,11 @@ test.describe("reader orientation on Android", () => {
       },
       orientScreen: (orientation) => {
         requests.push(orientation);
+        if (orientation === "followDevice" && nextSystemTurn !== undefined) {
+          const answer = nextSystemTurn;
+          nextSystemTurn = undefined;
+          return answer;
+        }
         return orientation === "portrait" ? portrait.promise : null;
       },
     },
@@ -65,6 +71,7 @@ test.describe("reader orientation on Android", () => {
     requests.length = 0;
     supported = true;
     probes = 0;
+    nextSystemTurn = undefined;
     portrait = Promise.withResolvers<null>();
   });
 
@@ -107,6 +114,24 @@ test.describe("reader orientation on Android", () => {
     const system = group.getByRole("radio", { name: "System" });
     await expect(system).toBeChecked();
     await expect(system).toBeFocused();
+  });
+
+  test("returns focus to the reader when another setting was focused during resize", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await openReader(page);
+    await openSettings(page);
+    const keepAwake = page.getByRole("switch", { name: "Keep the screen on" });
+    await keepAwake.focus();
+    await expect(keepAwake).toBeFocused();
+
+    await page.setViewportSize({ width: 844, height: 390 });
+
+    await expect(
+      page.getByRole("complementary", { name: "Reading settings" }),
+    ).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1 })).toBeFocused();
   });
 
   test("checks availability when settings reopen without a resize", async ({
@@ -302,6 +327,92 @@ test.describe("reader orientation on Android", () => {
     await expect(
       page.getByText("Couldn’t set the orientation preference."),
     ).toHaveCount(0);
+  });
+
+  test("releases Landscape when a pending System request fails during support loss", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await openReader(page);
+    await openSettings(page);
+    const group = page.getByRole("radiogroup", {
+      name: "Orientation preference",
+    });
+    const system = group.getByRole("radio", { name: "System" });
+    await expect(system).toBeChecked();
+    const probesBeforeLandscape = probes;
+    await group.getByRole("radio", { name: "Landscape" }).click();
+    await expect.poll(() => probes).toBeGreaterThan(probesBeforeLandscape);
+
+    const systemTurn = Promise.withResolvers<null>();
+    nextSystemTurn = systemTurn.promise;
+    await system.click();
+    await expect
+      .poll(() => requests)
+      .toEqual(["followDevice", "landscape", "followDevice"]);
+    supported = false;
+    await page.setViewportSize({ width: 392, height: 844 });
+    const unavailable = page.getByText(
+      "Orientation preferences are unavailable in this window.",
+    );
+    await expect(unavailable).toBeFocused();
+
+    systemTurn.reject(
+      new CommandFailure({ code: "internal", message: "turn failed" }),
+    );
+
+    await expect
+      .poll(() => requests)
+      .toEqual(["followDevice", "landscape", "followDevice", "followDevice"]);
+    supported = true;
+    await page.setViewportSize({ width: 394, height: 844 });
+    await expect(system).toBeChecked();
+    await expect(system).toBeFocused();
+    await expect(
+      page.getByText("Couldn’t set the orientation preference."),
+    ).toHaveCount(0);
+    expect(requests).toEqual([
+      "followDevice",
+      "landscape",
+      "followDevice",
+      "followDevice",
+    ]);
+  });
+
+  test("does not retry a failed automatic release on every unsupported resize", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await openReader(page);
+    await openSettings(page);
+    const group = page.getByRole("radiogroup", {
+      name: "Orientation preference",
+    });
+    await expect(group.getByRole("radio", { name: "System" })).toBeChecked();
+    const probesBeforeLandscape = probes;
+    await group.getByRole("radio", { name: "Landscape" }).click();
+    await expect.poll(() => probes).toBeGreaterThan(probesBeforeLandscape);
+
+    const release = Promise.withResolvers<null>();
+    nextSystemTurn = release.promise;
+    supported = false;
+    await page.setViewportSize({ width: 392, height: 844 });
+    await expect(group).toHaveCount(0);
+    await expect
+      .poll(() => requests)
+      .toEqual(["followDevice", "landscape", "followDevice"]);
+    release.reject(
+      new CommandFailure({ code: "internal", message: "release failed" }),
+    );
+
+    const probesBeforeResize = probes;
+    await page.setViewportSize({ width: 394, height: 844 });
+    await expect.poll(() => probes).toBeGreaterThan(probesBeforeResize);
+    expect(requests).toEqual(["followDevice", "landscape", "followDevice"]);
+
+    supported = true;
+    await page.setViewportSize({ width: 396, height: 844 });
+    await expect(group.getByRole("radio", { name: "System" })).toBeChecked();
   });
 
   test("restores the app policy after a pending turn and skips the abandoned choice", async ({

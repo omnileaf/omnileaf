@@ -7,6 +7,7 @@ import { isRecord } from "./json.ts";
 import { type PointerAction, xpath } from "./webdriver.ts";
 
 const SHEET_TIMEOUT_MS = 5_000;
+const ORIENTATION_TIMEOUT_MS = 10_000;
 const BACK_KEY = 4;
 const FLICK_MS = 100;
 const FLICK_CSS_PX = 400;
@@ -20,6 +21,12 @@ const FIRST_BOOK = xpath("(//main//a[starts-with(@href, '/read/')])[1]");
 const SETTINGS_BUTTON = xpath(
   "//button[@aria-label='Reading settings'][not(@disabled)]",
 );
+const LANDSCAPE_PREFERENCE = xpath(
+  "//div[@data-reader-orientation]//button[@role='radio' and @data-value='landscape']",
+);
+const CLOSE_WIDE_SETTINGS = xpath(
+  "//aside[.//*[@data-reader-settings]]//button[@aria-label='Close reading settings']",
+);
 const WEB_VIEW = xpath("//android.webkit.WebView");
 
 const SHEET = "[role=dialog][data-dialog-content]";
@@ -32,6 +39,13 @@ const IN_THE_READER = "return location.pathname.startsWith('/read/');";
 const OUT_OF_THE_READER = "return !location.pathname.startsWith('/read/');";
 const SHEET_OPEN = `return document.querySelector("${SHEET}[data-state=open]") !== null;`;
 const SHEET_GONE = `return document.querySelector("${SHEET}") === null && document.querySelector("[data-dialog-overlay]") === null;`;
+const WIDE_SETTINGS = "aside [data-reader-settings]";
+const WIDE_SETTINGS_OPEN = `return document.querySelector("${WIDE_SETTINGS}") !== null;`;
+const WIDE_SETTINGS_GONE = `return document.querySelector("${WIDE_SETTINGS}") === null;`;
+const LANDSCAPE_SETTINGS = `return innerWidth > innerHeight && document.querySelector(${JSON.stringify(
+  `${WIDE_SETTINGS} [data-reader-orientation] [role=radio][data-value=landscape][aria-checked=true]`,
+)}) !== null;`;
+const PHONE_PORTRAIT = "return innerHeight > innerWidth;";
 const PAGE_NUMBER = `return document.querySelector("[role=slider][aria-label=Page]")?.getAttribute("aria-valuenow") ?? null;`;
 const SKIP_READER_GUIDES = `for (const key of ["leftToRight", "rightToLeft", "strip", "zones.edges", "zones.lShape", "zones.kindle", "zones.sides"]) {
   localStorage.setItem("omnileaf.readerGuide." + key, "seen");
@@ -165,6 +179,13 @@ describeOnEmulator("Reading settings on a phone", (appSession) => {
   });
 
   afterEach(async () => {
+    if ((await appSession().run(WIDE_SETTINGS_OPEN)) === true) {
+      await (await appSession().waitFor(CLOSE_WIDE_SETTINGS)).click();
+      await appSession().waitUntil(
+        WIDE_SETTINGS_GONE,
+        "wide Reading settings closed",
+      );
+    }
     if ((await appSession().run(SHEET_OPEN)) === true) {
       await pressBack();
       await appSession().waitUntil(SHEET_GONE, "Reading settings closed");
@@ -172,7 +193,39 @@ describeOnEmulator("Reading settings on a phone", (appSession) => {
     if ((await appSession().run(IN_THE_READER)) === true) {
       await pressBack();
       await appSession().waitUntil(OUT_OF_THE_READER, "out of the reader");
+      await appSession().waitUntil(
+        PHONE_PORTRAIT,
+        "phone portrait after leaving the reader",
+        ORIENTATION_TIMEOUT_MS,
+      );
     }
+  });
+
+  test("requests landscape without losing the page and restores portrait on exit", async () => {
+    await openSettings();
+    const before = await pageNumber();
+    expect(typeof before).toBe("string");
+    await (await appSession().waitFor(LANDSCAPE_PREFERENCE)).click();
+    await appSession().waitUntil(
+      LANDSCAPE_SETTINGS,
+      "landscape viewport with the preference selected in wide Reading settings",
+      ORIENTATION_TIMEOUT_MS,
+    );
+
+    await (await appSession().waitFor(CLOSE_WIDE_SETTINGS)).click();
+    await appSession().waitUntil(
+      WIDE_SETTINGS_GONE,
+      "wide Reading settings closed",
+    );
+    expect(await pageNumber()).toBe(before);
+
+    await pressBack();
+    await appSession().waitUntil(OUT_OF_THE_READER, "out of the reader");
+    await appSession().waitUntil(
+      PHONE_PORTRAIT,
+      "phone portrait after leaving the reader",
+      ORIENTATION_TIMEOUT_MS,
+    );
   });
 
   test("keeps the live page above the sheet at all three heights", async () => {
