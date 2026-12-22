@@ -116,8 +116,10 @@
       if (!canLink()) {
         return { status: "ok", data: null };
       }
-      await page.readFoldersToLink();
-      return result;
+      if (result.status === "ok") {
+        await page.readFoldersToLink();
+      }
+      return canLink() ? result : { status: "ok", data: null };
     },
     () => notices,
   );

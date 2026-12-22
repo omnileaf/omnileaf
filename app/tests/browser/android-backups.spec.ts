@@ -1,6 +1,11 @@
 import type { Locator, Page } from "@playwright/test";
 
-import { CommandFailure, type FakeBackend } from "./fake-backend.ts";
+import { FakeFolderScans } from "../../src/lib/ipc/fake-folder-scans.ts";
+import {
+  CommandFailure,
+  commandsAsked,
+  type FakeBackend,
+} from "./fake-backend.ts";
 import { expect, test } from "./fixtures.ts";
 import { freshSampleLibraryOn, serveSampleArt } from "./screens.ts";
 import {
@@ -392,6 +397,62 @@ test.describe(
 
         await expect(failure).toBeVisible();
         await expect(link).toBeVisible();
+      });
+    });
+
+    test.describe("leaving during a relink refresh", () => {
+      let added = false;
+      let refresh = Promise.withResolvers<undefined>();
+      let refreshing = Promise.withResolvers<undefined>();
+      const scans = new FakeFolderScans(() => Promise.resolve());
+      sampleWith({}, (backend) => ({
+        ...backend,
+        addLibraryFolder: (kept) => {
+          added = true;
+          return scans.add(kept, () => Promise.resolve("folderUnreadable"));
+        },
+        foldersToLink: async () => {
+          if (added) {
+            refreshing.resolve(undefined);
+            await refresh.promise;
+          }
+          return backend.foldersToLink();
+        },
+      }));
+      test.beforeEach(() => {
+        added = false;
+        refresh = Promise.withResolvers<undefined>();
+        refreshing = Promise.withResolvers<undefined>();
+      });
+      test.afterEach(() => {
+        refresh.resolve(undefined);
+      });
+
+      test("never offers the failed picker retry on the next page", async ({
+        page,
+      }) => {
+        await backups(page);
+        await page.getByRole("button", { name: "Restore…" }).tap();
+        await page
+          .getByRole("alertdialog")
+          .getByRole("button", { name: "Restore" })
+          .tap();
+        await notice(page, "Library restored")
+          .getByRole("button", { name: "Dismiss" })
+          .tap();
+        await page.getByRole("button", { name: "Link Comics" }).tap();
+        await refreshing.promise;
+
+        await page.getByRole("link", { name: "Back to Settings" }).tap();
+        await expect(page).toHaveURL(/\/settings$/u);
+        refresh.resolve(undefined);
+
+        await expect
+          .poll(async () => (await commandsAsked(page)).unanswered)
+          .toBe(0);
+        await expect(page.getByText("Couldn’t read that folder")).toHaveCount(
+          0,
+        );
       });
     });
 
