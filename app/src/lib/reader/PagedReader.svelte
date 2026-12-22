@@ -96,6 +96,7 @@
   import LayoutQuickSettings from "#lib/reader/LayoutQuickSettings.svelte";
   import JumpToBook from "#lib/reader/JumpToBook.svelte";
   import KeyboardShortcuts from "#lib/reader/KeyboardShortcuts.svelte";
+  import { PAGE_FILTER_CSS } from "#lib/reader/page-filter.ts";
   import { fitPinch } from "#lib/reader/pinch-zoom.ts";
   import type {
     DoubleTapWindow,
@@ -285,6 +286,7 @@
     hints.isGuideDue(guidesSeenNow.has(guideKey) || seenOnce(guideKey).isSeen),
   );
   const look = $derived(settings.look);
+  const artworkFilter = $derived(PAGE_FILTER_CSS[settings.visiblePageFilter]);
   const isStrip = $derived(reading.mode === "longStrip");
   let stripProgress = $state(0);
   const crop = $derived(pageCrop(look.cropsBorders, isStrip));
@@ -867,6 +869,8 @@
   function openSettings(isOpen: boolean): void {
     if (isOpen) {
       isJumpOpen = false;
+    } else {
+      settings.cancelPageFilter();
     }
     const closingSheet = !isOpen && isSettingsOpen && chrome.isOnPhone;
     isSettingsOpen = isOpen;
@@ -2155,6 +2159,7 @@
           {#if isStripShown}
             <StripStack
               bind:this={strip}
+              {artworkFilter}
               pages={cropped.pages}
               crop={cropped.crop}
               shown={turner.shown}
@@ -2180,6 +2185,7 @@
           {:else}
             <PageStack
               bind:this={paged}
+              {artworkFilter}
               pages={cropped.pages}
               crop={cropped.crop}
               shown={turner.shown}

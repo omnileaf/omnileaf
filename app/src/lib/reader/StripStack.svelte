@@ -31,6 +31,7 @@
     crop,
     shown,
     isBlank,
+    artworkFilter,
     marks,
     overlay,
     startAt,
@@ -43,6 +44,7 @@
     crop: PageCrop;
     shown: number;
     isBlank: boolean;
+    artworkFilter?: string | undefined;
     marks: readonly number[];
     overlay: Snippet;
     startAt: StripPlace | undefined;
@@ -453,6 +455,7 @@
             alt={m.reader_page({ page: index + 1 })}
             decoding="async"
             draggable="false"
+            style:filter={artworkFilter}
             class="block select-none block-full inline-full"
             onload={(event) => {
               if (event.currentTarget instanceof HTMLImageElement) {

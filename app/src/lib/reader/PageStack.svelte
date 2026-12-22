@@ -85,6 +85,7 @@
     guidedPanel,
     bookTitle,
     isBlank,
+    artworkFilter,
     slide,
     isSettling,
     settle,
@@ -112,6 +113,7 @@
     guidedPanel?: GuidedPanel | undefined;
     bookTitle: string;
     isBlank: boolean;
+    artworkFilter?: string | undefined;
     slide: number;
     isSettling: boolean;
     settle: SlideSettle;
@@ -1091,6 +1093,7 @@
                     : `${String(frame.top)}px`}
                   decoding="async"
                   draggable="false"
+                  style:filter={artworkFilter}
                   class={[
                     "select-none",
                     frame === undefined
