@@ -1,8 +1,11 @@
 import { expect, test, vi } from "vitest";
 
-import type { AutomaticBackups, BackupStatus } from "#lib/ipc/bindings.ts";
+import type { BackupSettingsChange, BackupStatus } from "#lib/ipc/bindings.ts";
 import type { Notice, UndoOffer } from "#lib/notices/notices.ts";
-import { sampleBackupCommands } from "#lib/sample-library/sample-backups.ts";
+import {
+  applyBackupSettings,
+  sampleBackupCommands,
+} from "#lib/sample-library/sample-backups.ts";
 
 import { BackupsPage } from "./backups-page.svelte.ts";
 import { RestoreFlow } from "./restore-flow.svelte.ts";
@@ -74,9 +77,9 @@ function sample(change: Partial<Choice> = {}) {
     foldersToLink: answered(commands.foldersToLink),
     putOffLinkingFolders: answered(commands.putOffLinkingFolders),
     automaticBackups: answered(() => NEVER_BACKED_UP),
-    changeAutomaticBackups: answered((settings: AutomaticBackups) => ({
+    changeAutomaticBackups: answered((settings: BackupSettingsChange) => ({
       ...NEVER_BACKED_UP,
-      settings,
+      settings: applyBackupSettings(NEVER_BACKED_UP.settings, settings),
     })),
   };
 }
@@ -506,4 +509,71 @@ test("confirms a safety copy using Undo without writing a second one", async () 
 
   expect(undo).toHaveBeenCalledExactlyOnceWith(id);
   expect(restore).not.toHaveBeenCalled();
+});
+
+test("a delayed settings write cannot be overwritten by stale values across mounts", async () => {
+  const base = sample();
+  let current = NEVER_BACKED_UP.settings;
+  const queued = Promise.withResolvers<undefined>();
+  const started = Promise.withResolvers<undefined>();
+  const change = answered(async (settings: BackupSettingsChange) => {
+    if (settings.on === false) {
+      started.resolve(undefined);
+    }
+    await queued.promise;
+    current = applyBackupSettings(current, settings);
+    return { ...NEVER_BACKED_UP, settings: current };
+  });
+  const commands = {
+    ...base,
+    changeAutomaticBackups: change,
+    automaticBackups: answered(() => ({
+      ...NEVER_BACKED_UP,
+      settings: current,
+    })),
+  };
+  const first = new BackupsPage(commands, () => heard().notices);
+  await first.load();
+  const turningOff = first.change({ on: false });
+  await started.promise;
+  first.dispose();
+  const reopened = new BackupsPage(commands, () => heard().notices);
+  await reopened.load();
+  expect(reopened.status?.settings.on).toBe(true);
+
+  const frequency = reopened.change({ every: "week" });
+  queued.resolve(undefined);
+  await Promise.all([turningOff, frequency]);
+
+  expect(reopened.status?.settings).toEqual({
+    on: false,
+    every: "week",
+    keep: "seven",
+  });
+});
+
+test("changing Keep refreshes Recent and refuses an older response", async () => {
+  const base = sample();
+  const old = await base.recentBackups();
+  const five = [...old.data, ...old.data.slice(0, 2)];
+  const stale = Promise.withResolvers<typeof old>();
+  const recent = vi
+    .fn(base.recentBackups)
+    .mockResolvedValueOnce(ok(five))
+    .mockReturnValueOnce(stale.promise)
+    .mockResolvedValueOnce(old);
+  const page = new BackupsPage(
+    { ...base, recentBackups: recent },
+    () => heard().notices,
+  );
+  await page.load();
+  expect(page.recent).toHaveLength(5);
+
+  const loading = page.load();
+  await page.change({ keep: "three" });
+  stale.resolve(ok(five));
+  await loading;
+
+  expect(recent).toHaveBeenCalledTimes(3);
+  expect(page.recent).toHaveLength(3);
 });

@@ -113,13 +113,20 @@ export class BackupsPage {
     this.isChanging = true;
     ++this.#statusRead;
     const next = { ...before.settings, ...settings };
+    const reloadsRecent = next.keep !== before.settings.keep;
+    if (reloadsRecent) {
+      ++this.#recentRead;
+    }
     this.status = { ...before, settings: next };
     try {
-      const changed = await this.backups.changeAutomaticBackups(next);
+      const changed = await this.backups.changeAutomaticBackups(settings);
       ++this.#statusRead;
       this.status = changed.status === "ok" ? changed.data : before;
       if (this.#isActive() && changed.status === "ok") {
         this.onRead();
+      }
+      if (reloadsRecent && this.#isActive()) {
+        void this.#readRecent();
       }
     } finally {
       this.isChanging = false;

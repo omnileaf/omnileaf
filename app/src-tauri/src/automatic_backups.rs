@@ -7,7 +7,7 @@ use std::{
 
 #[cfg(target_os = "android")]
 pub(crate) use android::{ask, back_up_if_due, opened, plugin};
-use omnileaf_backup_job::{AutomaticBackups, BackupStatus, FOLDER_STEPS};
+use omnileaf_backup_job::{AutomaticBackups, BackupSettingsChange, BackupStatus, FOLDER_STEPS};
 use omnileaf_engine::Library;
 use tauri::{AppHandle, Runtime};
 
@@ -40,7 +40,7 @@ pub(crate) async fn change<R: Runtime>(
     app: &AppHandle<R>,
     library: &Library,
     database_folder: PathBuf,
-    settings: AutomaticBackups,
+    settings: BackupSettingsChange,
 ) -> Result<BackupStatus, IpcError> {
     let _change = CHANGE_SETTINGS.lock().await;
     let folder = database_folder.clone();
@@ -48,7 +48,9 @@ pub(crate) async fn change<R: Runtime>(
         let _folder_steps = FOLDER_STEPS
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
-        settings.save(&folder)
+        settings
+            .apply_to(AutomaticBackups::read(&folder))
+            .save(&folder)
     })
     .await
     .map_err(|error| IpcError::internal(&error))?

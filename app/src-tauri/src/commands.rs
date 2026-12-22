@@ -2458,7 +2458,7 @@ async fn change_automatic_backups(
     app: AppHandle,
     library: State<'_, Library>,
     places: State<'_, StoragePlaces>,
-    settings: omnileaf_backup_job::AutomaticBackups,
+    settings: omnileaf_backup_job::BackupSettingsChange,
 ) -> Result<omnileaf_backup_job::BackupStatus, IpcError> {
     crate::automatic_backups::change(&app, &library, places.database_folder.clone(), settings).await
 }

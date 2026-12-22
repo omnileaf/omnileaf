@@ -2,6 +2,7 @@ import type {
   AutomaticBackups,
   BackUpNow,
   BackupStatus,
+  BackupSettingsChange,
   ChosenBackup,
   OpenedBackup,
   RecentBackup,
@@ -69,6 +70,17 @@ const SAMPLE_DEVICE = "Pixel 9 Pro";
 const LEFT_OUT_SESSIONS = 1_240;
 const LATE_DAYS = 4;
 const LATE_AFTER_DAYS = 3;
+
+export function applyBackupSettings(
+  current: AutomaticBackups,
+  change: BackupSettingsChange,
+): AutomaticBackups {
+  return {
+    on: change.on ?? current.on,
+    every: change.every ?? current.every,
+    keep: change.keep ?? current.keep,
+  };
+}
 
 /** Automatic backups as a library that has never backed up reports them. */
 export function automaticBackupsWith(settings: AutomaticBackups): BackupStatus {
@@ -188,6 +200,7 @@ interface SampleBackupsChoice {
   readonly backUpNow: BackUpNowScenario;
   readonly copy: CopyScenario;
   readonly hidesAdult: () => boolean;
+  readonly settings?: () => AutomaticBackups;
 }
 
 type BackupCommands = Pick<

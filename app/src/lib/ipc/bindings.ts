@@ -275,7 +275,7 @@ export const commands = {
 	declineCrashReport: () => typedError<null, IpcError>(__TAURI_INVOKE("decline_crash_report")),
 	checkStorage: () => typedError<StorageUse, IpcError>(__TAURI_INVOKE("check_storage")),
 	automaticBackups: () => typedError<BackupStatus, IpcError>(__TAURI_INVOKE("automatic_backups")),
-	changeAutomaticBackups: (settings: AutomaticBackups) => typedError<BackupStatus, IpcError>(__TAURI_INVOKE("change_automatic_backups", { settings })),
+	changeAutomaticBackups: (settings: BackupSettingsChange_Deserialize) => typedError<BackupStatus, IpcError>(__TAURI_INVOKE("change_automatic_backups", { settings })),
 	backUpNow: () => typedError<BackUpNow, IpcError>(__TAURI_INVOKE("back_up_now")),
 	saveBackupCopy: (password: string | null) => typedError<SavedCopy, IpcError>(__TAURI_INVOKE("save_backup_copy", { password })),
 	chooseBackup: () => typedError<ChosenBackup, IpcError>(__TAURI_INVOKE("choose_backup")),
@@ -397,6 +397,20 @@ export type BackupPlace =
 "homeBackups" | 
 /**  The app's own `backups` folder, erased with the app. */
 "insideApp";
+
+export type BackupSettingsChange = BackupSettingsChange_Serialize | BackupSettingsChange_Deserialize;
+
+export type BackupSettingsChange_Deserialize = {
+	on?: boolean | null,
+	every?: Every | null,
+	keep?: Keep | null,
+};
+
+export type BackupSettingsChange_Serialize = {
+	on?: boolean | null,
+	every?: Every | null,
+	keep?: Keep | null,
+};
 
 /**  What the Backups page shows about automatic backups. */
 export type BackupStatus = {

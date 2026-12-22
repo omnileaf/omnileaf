@@ -25,7 +25,7 @@ pub use run::{
     BackupRun, EngineTurn, Making, SharedTurn, back_up_if_due, back_up_now, drop_before_restore,
     home_folder_chosen, keep_before_restore, record_crash,
 };
-pub use settings::{AutomaticBackups, Every, Keep};
+pub use settings::{AutomaticBackups, BackupSettingsChange, Every, Keep};
 pub use status::{BackupStatus, HistoryLeftOutShown, HomeFolderProblem, LastBackup};
 
 #[cfg(test)]

@@ -87,6 +87,7 @@ import {
   DEFAULT_AUTOMATIC_BACKUPS,
   RESTORE_OUTCOMES,
   type RestoreScenario,
+  applyBackupSettings,
   sampleBackupCommands,
   UNDO_OUTCOMES,
   type UndoScenario,
@@ -1478,6 +1479,7 @@ export function sampleBackend(
     backUpNow: scenario.backUpNow,
     copy: scenario.copy,
     hidesAdult,
+    settings: () => automaticBackups,
   });
   const missingFolder = {
     isFound: scenario.missing === "none",
@@ -2320,8 +2322,8 @@ export function sampleBackend(
     }),
     automaticBackups: () => sampleBackups.status(automaticBackups),
     changeAutomaticBackups: (settings) => {
-      automaticBackups = settings;
-      return sampleBackups.status(settings);
+      automaticBackups = applyBackupSettings(automaticBackups, settings);
+      return sampleBackups.status(automaticBackups);
     },
     ...sampleBackups.commands,
     checkStorage: () => {
