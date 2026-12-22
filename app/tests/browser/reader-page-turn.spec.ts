@@ -139,6 +139,15 @@ async function openBookWith(
   await expect(shownPage(page, 14)).toBeVisible();
 }
 
+async function openBookOnAPausedClock(
+  ...opening: Parameters<typeof openBookWith>
+): Promise<void> {
+  const [page] = opening;
+  await page.clock.install();
+  await openBookWith(...opening);
+  await pauseTheClock(page);
+}
+
 function shownPage(page: Page, number: number): Locator {
   return page
     .getByRole("main")
@@ -1342,7 +1351,7 @@ for (const { direction, next } of DIRECTIONS) {
         page,
       }) => {
         const neverArriving = new Set<number>(missing);
-        await openBookWith(
+        await openBookOnAPausedClock(
           page,
           { layout },
           {
@@ -1352,7 +1361,6 @@ for (const { direction, next } of DIRECTIONS) {
                 : Promise.resolve(),
           },
         );
-        await pauseTheClock(page);
         const labels = loadingSaid(page);
 
         await page.keyboard.press(next);
@@ -1392,8 +1400,7 @@ function loadingSaid(page: Page): Locator {
 test("lets go of the page kept up a moment after the first turn onto a page on its way, however steadily the turns go on", async ({
   page,
 }) => {
-  await openBookWith(page, {}, { pageArrives: neverFrom(15) });
-  await pauseTheClock(page);
+  await openBookOnAPausedClock(page, {}, { pageArrives: neverFrom(15) });
 
   await page.keyboard.press("ArrowRight");
   await expectOnPage(page, 15);
@@ -1410,8 +1417,7 @@ test("lets go of the page kept up a moment after the first turn onto a page on i
 test("says a page is on its way as soon as the page kept up is let go, though the turns come quicker than the spinner's delay", async ({
   page,
 }) => {
-  await openBookWith(page, {}, { pageArrives: neverFrom(15) });
-  await pauseTheClock(page);
+  await openBookOnAPausedClock(page, {}, { pageArrives: neverFrom(15) });
 
   for (let turn = 0; turn < QUICK_TURNS; turn += 1) {
     await page.keyboard.press("ArrowRight");
@@ -1447,8 +1453,7 @@ async function dragSliderOnePageAtATime(
 test("keeps the open page through a drag of the slider, then says the page let go on is on its way, not the page before", async ({
   page,
 }) => {
-  await openBookWith(page, {}, { pageArrives: neverFrom(15) });
-  await pauseTheClock(page);
+  await openBookOnAPausedClock(page, {}, { pageArrives: neverFrom(15) });
 
   await dragSliderOnePageAtATime(page, SLIDER_STEP_MS);
   await page.clock.runFor(LONGEST_DECODE_WAIT_MS);
@@ -1467,8 +1472,7 @@ test("keeps the open page through a drag of the slider, then says the page let g
 test("lets go of the page kept up as soon as the layout changes", async ({
   page,
 }) => {
-  await openBookWith(page, {}, { pageArrives: neverFrom(15) });
-  await pauseTheClock(page);
+  await openBookOnAPausedClock(page, {}, { pageArrives: neverFrom(15) });
   for (let turn = 0; turn < TURNS_BEFORE_THE_LAYOUT_CHANGES; turn += 1) {
     await page.keyboard.press("ArrowRight");
   }
@@ -1485,12 +1489,11 @@ test("lets go of the page kept up a moment after it was kept, though a drag move
   page,
 }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
-  await openBookWith(
+  await openBookOnAPausedClock(
     page,
     { pageTurn: "slide" },
     { pageArrives: neverFrom(15) },
   );
-  await pauseTheClock(page);
   await page.keyboard.press("ArrowRight");
   await page.keyboard.press("ArrowRight");
   await expectOnPage(page, 16);
@@ -1506,6 +1509,7 @@ test("lets go of the page kept up a moment after it was kept, though a drag move
 test("says at once that the page after a failed one is on its way, keeping no failed page up", async ({
   page,
 }) => {
+  await page.clock.install();
   await openBookWith(
     page,
     {},
@@ -2620,8 +2624,7 @@ test.describe(
     test("keeps a slow page's cell until it has said it is loading for 250 ms, then leaves it on the ground", async ({
       page,
     }) => {
-      await openBookWith(page, {}, { pageArrives: neverFrom(15) });
-      await pauseTheClock(page);
+      await openBookOnAPausedClock(page, {}, { pageArrives: neverFrom(15) });
       await turnOntoSaidSlowPage(page, "ArrowRight");
 
       await page.clock.runFor(SLOW_PAGE_ON_GROUND_MS - 1);
@@ -2635,12 +2638,11 @@ test.describe(
       test(`keeps a slow page's words and loading indicator readable on the ${background} background before and after it leaves the cell`, async ({
         page,
       }) => {
-        await openBookWith(
+        await openBookOnAPausedClock(
           page,
           { background },
           { pageArrives: neverFrom(15) },
         );
-        await pauseTheClock(page);
         await turnOntoSaidSlowPage(page, "ArrowRight");
         const words = loadingSaid(page);
         const indicator = loadingIndicator(page);
@@ -2666,12 +2668,11 @@ test.describe(
     test("draws a held page's cell light on the white background, in the light surface's ink", async ({
       page,
     }) => {
-      await openBookWith(
+      await openBookOnAPausedClock(
         page,
         { background: "white" },
         { pageArrives: neverFrom(15) },
       );
-      await pauseTheClock(page);
       await turnOntoSaidSlowPage(page, "ArrowRight");
       expect(await hasPageCell(page, 15)).toBe(true);
       const words = loadingSaid(page);
@@ -2699,8 +2700,7 @@ test.describe(
     test("draws a slow page's loading indicator 48px square with its words 16px under it", async ({
       page,
     }) => {
-      await openBookWith(page, {}, { pageArrives: neverFrom(15) });
-      await pauseTheClock(page);
+      await openBookOnAPausedClock(page, {}, { pageArrives: neverFrom(15) });
       await turnOntoSaidSlowPage(page, "ArrowRight");
 
       const drawn = await loadingIndicator(page).evaluate(
@@ -2724,7 +2724,7 @@ test.describe(
       page,
     }) => {
       const fifteen = held();
-      await openBookWith(
+      await openBookOnAPausedClock(
         page,
         {},
         {
@@ -2732,7 +2732,6 @@ test.describe(
             index + 1 === 15 ? fifteen.arrives : Promise.resolve(),
         },
       );
-      await pauseTheClock(page);
       await turnOntoSaidSlowPage(page, "ArrowRight");
       await expect(loadingIndicator(page)).toHaveCount(1);
       const whileSlow = await indicatorAnimations(page);
@@ -2748,7 +2747,7 @@ test.describe(
       page,
     }) => {
       const fifteen = held();
-      await openBookWith(
+      await openBookOnAPausedClock(
         page,
         {},
         {
@@ -2756,7 +2755,6 @@ test.describe(
             index + 1 === 15 ? fifteen.arrives : Promise.resolve(),
         },
       );
-      await pauseTheClock(page);
       await turnOntoSaidSlowPage(page, "ArrowRight");
       await page.clock.runFor(SLOW_PAGE_ON_GROUND_MS - 50);
 
@@ -2770,8 +2768,7 @@ test.describe(
     test("forgets a slow page's moment once the reader turns on from it", async ({
       page,
     }) => {
-      await openBookWith(page, {}, { pageArrives: neverFrom(15) });
-      await pauseTheClock(page);
+      await openBookOnAPausedClock(page, {}, { pageArrives: neverFrom(15) });
       await turnOntoSaidSlowPage(page, "ArrowRight");
       await page.clock.runFor(SLOW_PAGE_ON_GROUND_MS - 50);
 
@@ -2785,7 +2782,7 @@ test.describe(
     test("leaves no page without its cell through four quick turns back", async ({
       page,
     }) => {
-      await openBookWith(
+      await openBookOnAPausedClock(
         page,
         {},
         {
@@ -2795,7 +2792,6 @@ test.describe(
               : Promise.resolve(),
         },
       );
-      await pauseTheClock(page);
       const cellless: string[] = [];
 
       for (let turn = 1; turn <= 4; turn += 1) {
@@ -2818,7 +2814,7 @@ test.describe(
       page,
     }) => {
       const sixteen = held();
-      await openBookWith(
+      await openBookOnAPausedClock(
         page,
         { layout: "two" },
         {
@@ -2830,7 +2826,6 @@ test.describe(
                 : Promise.resolve(),
         },
       );
-      await pauseTheClock(page);
       await turnOntoSaidSlowPage(page, "ArrowRight");
       await page.clock.runFor(SLOW_PAGE_ON_GROUND_MS);
       expect(await isOnGround(page, 17)).toBe(true);
@@ -2847,7 +2842,7 @@ test.describe(
       page,
     }) => {
       let asks = 0;
-      await openBookWith(
+      await openBookOnAPausedClock(
         page,
         {},
         {
@@ -2861,7 +2856,6 @@ test.describe(
           },
         },
       );
-      await pauseTheClock(page);
       await page.keyboard.press("ArrowRight");
       await expect(
         page.getByText("This page couldn’t be shown."),
@@ -2882,8 +2876,7 @@ test.describe(
     test("lets a page on the ground slide away as it stood", async ({
       page,
     }) => {
-      await openBookWith(page, {}, { pageArrives: neverFrom(15) });
-      await pauseTheClock(page);
+      await openBookOnAPausedClock(page, {}, { pageArrives: neverFrom(15) });
       await turnOntoSaidSlowPage(page, "ArrowRight");
       await page.clock.runFor(SLOW_PAGE_ON_GROUND_MS);
       expect(await isOnGround(page, 15)).toBe(true);
@@ -2898,12 +2891,11 @@ test.describe(
       test(`keeps the words on a page left on the ${background} background readable while a finger holds it mid-drag`, async ({
         page,
       }) => {
-        await openBookWith(
+        await openBookOnAPausedClock(
           page,
           { background, pageTurn: "slide" },
           { pageArrives: neverFrom(15) },
         );
-        await pauseTheClock(page);
         await slideOntoPageOnGround(page);
         expect(await isOnGround(page, 15)).toBe(true);
 
@@ -2921,12 +2913,11 @@ test.describe(
       test(`keeps the words on a page left on the ${background} background readable as it slides back in`, async ({
         page,
       }) => {
-        await openBookWith(
+        await openBookOnAPausedClock(
           page,
           { background, pageTurn: "slide" },
           { pageArrives: neverFrom(15) },
         );
-        await pauseTheClock(page);
         await slideOntoPageOnGround(page);
         await page.keyboard.press("ArrowLeft");
         await expectOnPage(page, 14);
@@ -2948,12 +2939,11 @@ test.describe(
     test("moves both pages of a pair off their cells in the same frame", async ({
       page,
     }) => {
-      await openBookWith(
+      await openBookOnAPausedClock(
         page,
         { layout: "two" },
         { pageArrives: neverFrom(16) },
       );
-      await pauseTheClock(page);
       await turnOntoSaidSlowPage(page, "ArrowRight");
       await page.clock.runFor(SLOW_PAGE_ON_GROUND_MS - 1);
       await page.evaluate(() => {

@@ -256,6 +256,7 @@ test.describe("readying the next book", { tag: "@native" }, () => {
     platform,
   }) => {
     const image = Promise.withResolvers<undefined>();
+    await page.clock.install();
     await openTheBook(page, () => image.promise);
     await turnToUpNext(page);
     await pauseTheClock(page);

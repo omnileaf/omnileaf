@@ -2,6 +2,7 @@ import { expect, type Page, type Route } from "@playwright/test";
 
 import type { PageCrop } from "../../src/lib/ipc/bindings.ts";
 import { type FakeBackend, fakeProtocolRoute } from "./fake-backend.ts";
+import { stopTheClock } from "./stopped-clock.ts";
 
 export const READER_MORE = /^More for /u;
 
@@ -122,11 +123,9 @@ export function pageIndexOf(url: string): number | undefined {
 const PAUSE_AHEAD_MS = 1000;
 export const LOADING_A_PAGE = /^Loading page \d+$/;
 
+/** Holds a clock installed before the book opened, as a timer set on the real clock would run on through the pause. */
 export async function pauseTheClock(page: Page): Promise<void> {
-  await page.clock.install();
-  await page.clock.pauseAt(
-    (await page.evaluate(() => Date.now())) + PAUSE_AHEAD_MS,
-  );
+  await stopTheClock(page, PAUSE_AHEAD_MS);
 }
 
 const IMMUTABLE = { "cache-control": "public, max-age=31536000, immutable" };
