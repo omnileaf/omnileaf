@@ -44,6 +44,8 @@ const SHOWN_ON_FAILURE = {
   bookmarksNotKept: FAILED,
   bookmarkNoteContainsNul: FAILED,
   bookmarkNotesUnavailable: FAILED,
+  bookmarkNotePageOutOfRange: FAILED,
+  bookmarkChangeUnavailable: FAILED,
   labelsNotKept: FAILED,
   detailsNotKept: FAILED,
   detailSubmissionUnavailable: FAILED,

@@ -64,6 +64,8 @@ const SEND_OUTCOMES = {
   bookmarksNotKept: "notSent",
   bookmarkNoteContainsNul: "notSent",
   bookmarkNotesUnavailable: "notSent",
+  bookmarkNotePageOutOfRange: "notSent",
+  bookmarkChangeUnavailable: "notSent",
   labelsNotKept: "notSent",
   detailsNotKept: "notSent",
   detailSubmissionUnavailable: "notSent",

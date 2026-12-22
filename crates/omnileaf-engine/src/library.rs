@@ -54,7 +54,7 @@ use omnileaf_db::{
 };
 use omnileaf_formats::{Details, LocalStorage};
 use tokio::{
-    sync::{Mutex, MutexGuard, broadcast, watch},
+    sync::{Mutex, MutexGuard, OwnedMutexGuard, broadcast, watch},
     task::spawn_blocking,
     time::{MissedTickBehavior, interval, timeout},
 };
@@ -160,7 +160,8 @@ pub struct Library {
     pub(crate) panel_sessions: PanelSessions,
     pub(crate) reader_lifecycle: tokio::sync::Mutex<()>,
     pub(crate) recent_undo: crate::library_undo::RecentUndo,
-    catalog_change_lock: Mutex<()>,
+    catalog_change_lock: Arc<Mutex<()>>,
+    bookmark_change_lock: Arc<Mutex<()>>,
     schedule: sync::Mutex<RescanSchedule>,
     schedule_gate: watch::Sender<ScheduleGate>,
     learns_reading_speed: AtomicBool,
@@ -265,6 +266,10 @@ pub enum LibraryError {
     TagsChanged { id: SeriesId },
     #[error("keep a bookmark note without NUL characters")]
     BookmarkNoteContainsNul,
+    #[error("keep a bookmark note on a page within the backup format limit")]
+    BookmarkNotePageOutOfRange,
+    #[error("change bookmarks for a library that has been replaced")]
+    BookmarkChangeUnavailable,
     #[error("edit a bookmark note while Screenshot mode is on")]
     BookmarkNotesUnavailable,
     #[error("book {id} isn't in the library")]
@@ -373,14 +378,14 @@ impl Library {
     /// Waits for a backup being written to finish, so a restore never fails because a job was backing up.
     pub async fn restore_backup(&self, backup: crate::LibraryBackup) -> Result<(), LibraryError> {
         let _turn = crate::library_backup::take_backup_turn().await;
-        let _catalog = self.catalog_change_lock.lock().await;
+        let catalog = Arc::clone(&self.catalog_change_lock).lock_owned().await;
+        let bookmarks = Arc::clone(&self.bookmark_change_lock).lock_owned().await;
         if self.schedule_gate.borrow().is_book_open {
             return Err(omnileaf_db::Error::PortableBackupReaderOpen.into());
         }
         crate::library_backup::note_restore_begun();
-        let committed = self.backup_committed(&backup, || {});
+        let committed = self.backup_committed(&backup, (catalog, bookmarks), || {});
         self.reading.restore_backup(backup.0, committed).await?;
-        self.end_undo_session();
         self.note_catalog_written();
         Ok(())
     }
@@ -415,7 +420,8 @@ impl Library {
             return Err(Refused::NotExported(error, Box::new(backup)));
         }
         let _turn = crate::library_backup::take_backup_turn().await;
-        let _catalog = self.catalog_change_lock.lock().await;
+        let catalog = Arc::clone(&self.catalog_change_lock).lock_owned().await;
+        let bookmarks = Arc::clone(&self.bookmark_change_lock).lock_owned().await;
         let is_reading = match self.reading.is_reading().await {
             Ok(is_reading) => is_reading,
             Err(error) => return Err(Refused::NotExported(error, Box::new(backup))),
@@ -439,7 +445,9 @@ impl Library {
         crate::library_backup::note_restore_begun();
         let committed = Arc::new(AtomicBool::new(false));
         let noted = Arc::clone(&committed);
-        let note = self.backup_committed(&backup, move || noted.store(true, Ordering::SeqCst));
+        let note = self.backup_committed(&backup, (catalog, bookmarks), move || {
+            noted.store(true, Ordering::SeqCst);
+        });
         let restored = self.reading.restore_backup(backup.0, note).await;
         if let Err(error) = restored {
             if !committed.load(Ordering::SeqCst) {
@@ -447,7 +455,6 @@ impl Library {
             }
             tracing::warn!(error = %crate::describe_error(&error), "report a restore that committed");
         }
-        self.end_undo_session();
         self.note_catalog_written();
         Ok(crate::Restored {
             kept,
@@ -459,11 +466,15 @@ impl Library {
     fn backup_committed(
         &self,
         backup: &crate::LibraryBackup,
+        locks: (OwnedMutexGuard<()>, OwnedMutexGuard<()>),
         note: impl FnOnce() + Send + 'static,
     ) -> impl FnOnce() + Send + 'static {
         let hides_adult = backup.0.hides_adult();
         let scans = self.folder_scans.clone();
+        let end_undo = self.recent_undo.end_session_on_commit();
         move || {
+            let _locks = locks;
+            end_undo();
             scans.adult_hiding_set(hides_adult);
             note();
         }
@@ -583,7 +594,8 @@ impl Library {
             reader_lifecycle: tokio::sync::Mutex::default(),
             recent_undo: crate::library_undo::RecentUndo::default(),
             store,
-            catalog_change_lock: Mutex::new(()),
+            catalog_change_lock: Arc::new(Mutex::new(())),
+            bookmark_change_lock: Arc::new(Mutex::new(())),
             schedule: sync::Mutex::default(),
             schedule_gate: watch::Sender::new(ScheduleGate::default()),
             learns_reading_speed: AtomicBool::new(true),
@@ -1841,8 +1853,9 @@ impl Library {
         &self,
         id: crate::LibraryUndoId,
     ) -> Result<crate::LibraryUndoOutcome, LibraryError> {
+        let bookmarks = Arc::clone(&self.bookmark_change_lock).lock_owned().await;
         self.recent_undo
-            .restore(&self.store, &self.reading, id)
+            .restore(&self.store, &self.reading, (id, bookmarks))
             .await
     }
 
@@ -1862,14 +1875,12 @@ impl Library {
         pages: Vec<u32>,
         is_bookmarked: bool,
     ) -> Result<(), LibraryError> {
-        Ok(self
-            .store
-            .write(move |writer| {
-                pages
-                    .iter()
-                    .try_for_each(|&page| writer.set_bookmark(book.0, page, is_bookmarked))
-            })
-            .await?)
+        self.write_bookmarks(move |writer| {
+            pages
+                .iter()
+                .try_for_each(|&page| writer.set_bookmark(book.0, page, is_bookmarked))
+        })
+        .await
     }
 
     /// Takes every bookmark off the books in one write, giving the pages it cleared in each book that had any, in the order asked.
@@ -1878,18 +1889,16 @@ impl Library {
         &self,
         books: Vec<BookId>,
     ) -> Result<Vec<ClearedBookmarks>, LibraryError> {
-        Ok(self
-            .store
-            .write(move |writer| {
-                let held = bookmarks_to_clear(writer, books)?;
-                for entry in &held {
-                    for &page in &entry.pages {
-                        writer.set_bookmark(entry.book.0, page, false)?;
-                    }
+        self.write_bookmarks(move |writer| {
+            let held = bookmarks_to_clear(writer, books)?;
+            for entry in &held {
+                for &page in &entry.pages {
+                    writer.set_bookmark(entry.book.0, page, false)?;
                 }
-                Ok(held)
-            })
-            .await?)
+            }
+            Ok(held)
+        })
+        .await
     }
 
     #[tracing::instrument(skip_all, fields(%book, page))]
@@ -1899,12 +1908,16 @@ impl Library {
         page: u32,
         text: String,
     ) -> Result<(), LibraryError> {
+        let bookmarks = self.bookmark_change().await?;
         if self.screenshot_mode() {
             return Err(LibraryError::BookmarkNotesUnavailable);
         }
         Ok(self
             .store
-            .write(move |writer| writer.set_bookmark_note(book.0, page, &text))
+            .write_then(
+                move |writer| writer.set_bookmark_note(book.0, page, &text),
+                move |()| drop(bookmarks),
+            )
             .await?)
     }
 
@@ -1951,17 +1964,16 @@ impl Library {
         book: BookId,
         pages: Vec<u32>,
     ) -> Result<Option<crate::LibraryUndoId>, LibraryError> {
-        let session = self.recent_undo.session();
-        let change = self
-            .store
-            .write(move |writer| {
-                writer.remove_bookmarks_undoable(pages.into_iter().map(|page| (book.0, page)))
+        let bookmarks = self.bookmark_change().await?;
+        let ((), undo) = self
+            .recent_undo
+            .save_bookmark_removal(&self.store, bookmarks, move |writer| {
+                let removed = writer
+                    .remove_bookmarks_undoable(pages.into_iter().map(|page| (book.0, page)))?;
+                Ok(((), removed))
             })
             .await?;
-        if change.is_empty() {
-            return Ok(None);
-        }
-        Ok(Some(self.recent_undo.keep(change, session).await))
+        Ok(undo)
     }
 
     #[tracing::instrument(skip_all, fields(books = books.len()))]
@@ -1969,22 +1981,38 @@ impl Library {
         &self,
         books: Vec<BookId>,
     ) -> Result<(Vec<ClearedBookmarks>, Option<crate::LibraryUndoId>), LibraryError> {
-        let session = self.recent_undo.session();
-        let (held, change) =
-            self.store
-                .write(move |writer| {
-                    let held = bookmarks_to_clear(writer, books)?;
-                    let change = writer
+        let bookmarks = self.bookmark_change().await?;
+        self.recent_undo
+            .save_bookmark_removal(&self.store, bookmarks, move |writer| {
+                let held = bookmarks_to_clear(writer, books)?;
+                let change =
+                    writer
                         .remove_bookmarks_undoable(held.iter().flat_map(|entry| {
                             entry.pages.iter().map(|&page| (entry.book.0, page))
                         }))?;
-                    Ok((held, change))
-                })
-                .await?;
-        if change.is_empty() {
-            return Ok((held, None));
+                Ok((held, change))
+            })
+            .await
+    }
+
+    async fn bookmark_change(&self) -> Result<OwnedMutexGuard<()>, LibraryError> {
+        let session = self.recent_undo.session();
+        let bookmarks = Arc::clone(&self.bookmark_change_lock).lock_owned().await;
+        if session != self.recent_undo.session() {
+            return Err(LibraryError::BookmarkChangeUnavailable);
         }
-        Ok((held, Some(self.recent_undo.keep(change, session).await)))
+        Ok(bookmarks)
+    }
+
+    async fn write_bookmarks<T: Send + 'static>(
+        &self,
+        write: impl FnOnce(&mut Writer<'_>) -> Result<T, omnileaf_db::Error> + Send + 'static,
+    ) -> Result<T, LibraryError> {
+        let bookmarks = self.bookmark_change().await?;
+        Ok(self
+            .store
+            .write_then(write, move |_| drop(bookmarks))
+            .await?)
     }
 
     pub(crate) async fn bookmarked_pages(&self, book: BookId) -> Result<Vec<u32>, LibraryError> {
@@ -3617,6 +3645,7 @@ impl From<omnileaf_db::Error> for LibraryError {
             omnileaf_db::Error::SearchTooLong { chars, max } => Self::SearchTooLong { chars, max },
             omnileaf_db::Error::CursorForAnotherList => Self::CursorForAnotherList,
             omnileaf_db::Error::BookmarkNoteContainsNul => Self::BookmarkNoteContainsNul,
+            omnileaf_db::Error::BookmarkNotePageOutOfRange => Self::BookmarkNotePageOutOfRange,
             omnileaf_db::Error::TagsChanged { series } => Self::TagsChanged {
                 id: SeriesId(series),
             },

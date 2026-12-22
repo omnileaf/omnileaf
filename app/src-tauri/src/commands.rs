@@ -2590,14 +2590,23 @@ mod tests {
             webview::InvokeRequest,
         };
 
-        use super::{Library, bookmark_note, set_bookmark_note};
+        use super::{
+            Library, bookmark_note, clear_bookmarks_undoable, remove_bookmarks_undoable,
+            set_bookmark_note, undo_library_change,
+        };
         let folder = ScratchFolder::new("bookmark-note-ipc");
         let library = Library::open(folder.path().to_path_buf(), omnileaf_engine::SystemClock)
             .await
             .unwrap();
         let app = mock_builder()
             .manage(library)
-            .invoke_handler(tauri::generate_handler![bookmark_note, set_bookmark_note])
+            .invoke_handler(tauri::generate_handler![
+                bookmark_note,
+                set_bookmark_note,
+                remove_bookmarks_undoable,
+                clear_bookmarks_undoable,
+                undo_library_change
+            ])
             .build(mock_context(noop_assets()))
             .unwrap();
         let webview = WebviewWindowBuilder::new(&app, "main", WebviewUrl::default())
@@ -2653,6 +2662,13 @@ mod tests {
             "Example"
         );
 
+        check_bookmark_receipts(book, |command, args| {
+            invoke(command, args)
+                .unwrap()
+                .deserialize::<Value>()
+                .unwrap()
+        });
+
         app.state::<Library>().set_screenshot_mode(true);
 
         assert_eq!(
@@ -2662,6 +2678,36 @@ mod tests {
                 .unwrap(),
             Value::Null
         );
+    }
+
+    fn check_bookmark_receipts(
+        book: &str,
+        invoke: impl Fn(&str, serde_json::Value) -> serde_json::Value,
+    ) {
+        use serde_json::{Value, json};
+
+        let position = json!({ "book": book, "page": 2 });
+        let removed = invoke(
+            "remove_bookmarks_undoable",
+            json!({ "book": book, "pages": [2] }),
+        );
+        assert!(removed.is_u64());
+        assert_eq!(invoke("bookmark_note", position.clone()), Value::Null);
+        assert_eq!(
+            invoke("undo_library_change", json!({ "id": removed })),
+            "restored"
+        );
+        assert_eq!(invoke("bookmark_note", position.clone()), "Example");
+
+        let cleared = invoke("clear_bookmarks_undoable", json!({ "books": [book] }));
+        assert_eq!(cleared["cleared"], json!([{ "book": book, "pages": [2] }]));
+        assert!(cleared["undo"].is_u64());
+        assert_eq!(invoke("bookmark_note", position.clone()), Value::Null);
+        assert_eq!(
+            invoke("undo_library_change", json!({ "id": cleared["undo"] })),
+            "restored"
+        );
+        assert_eq!(invoke("bookmark_note", position), "Example");
     }
 
     #[test]

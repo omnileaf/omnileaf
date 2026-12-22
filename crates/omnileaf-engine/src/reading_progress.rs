@@ -822,7 +822,8 @@ mod tests {
         });
 
         {
-            let mut attempt = pin!(undo.restore(store, &progress, id));
+            let mut attempt =
+                pin!(undo.restore(store, &progress, (id, undo_bookmarks_lock().await)));
             poll_fn(|cx| {
                 assert!(attempt.as_mut().poll(cx).is_pending());
                 Poll::Ready(())
@@ -834,9 +835,15 @@ mod tests {
         store.database().write(|_| Ok(())).await.unwrap();
 
         assert_eq!(
-            undo.restore(store, &progress, id).await.unwrap(),
+            undo.restore(store, &progress, (id, undo_bookmarks_lock().await))
+                .await
+                .unwrap(),
             LibraryUndoOutcome::Restored
         );
+    }
+
+    async fn undo_bookmarks_lock() -> tokio::sync::OwnedMutexGuard<()> {
+        Arc::new(tokio::sync::Mutex::new(())).lock_owned().await
     }
 
     #[tokio::test]
@@ -878,7 +885,8 @@ mod tests {
             });
 
             {
-                let mut call = pin!(undo.restore(&store, &progress, id));
+                let mut call =
+                    pin!(undo.restore(&store, &progress, (id, undo_bookmarks_lock().await)));
                 poll_fn(|cx| {
                     assert!(call.as_mut().poll(cx).is_pending());
                     Poll::Ready(())
@@ -906,7 +914,12 @@ mod tests {
             } else {
                 LibraryUndoOutcome::Restored
             };
-            assert_eq!(undo.restore(&store, &progress, id).await.unwrap(), expected);
+            assert_eq!(
+                undo.restore(&store, &progress, (id, undo_bookmarks_lock().await))
+                    .await
+                    .unwrap(),
+                expected
+            );
             assert_eq!(position(&keeper, book).await, saved_before);
             let is_read = store
                 .write(move |writer| writer.is_read(book.0))

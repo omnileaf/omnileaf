@@ -73,6 +73,8 @@ const FAILURES = {
   bookmarksNotKept: ADDING_FAILED,
   bookmarkNoteContainsNul: ADDING_FAILED,
   bookmarkNotesUnavailable: ADDING_FAILED,
+  bookmarkNotePageOutOfRange: ADDING_FAILED,
+  bookmarkChangeUnavailable: ADDING_FAILED,
   labelsNotKept: ADDING_FAILED,
   detailsNotKept: ADDING_FAILED,
   detailSubmissionUnavailable: ADDING_FAILED,

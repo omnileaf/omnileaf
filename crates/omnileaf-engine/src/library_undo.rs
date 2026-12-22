@@ -127,6 +127,35 @@ impl RecentUndo {
         self.session.fetch_add(1, Ordering::AcqRel);
     }
 
+    pub(crate) fn end_session_on_commit(&self) -> impl FnOnce() + Send + 'static {
+        let session = Arc::clone(&self.session);
+        move || {
+            session.fetch_add(1, Ordering::AcqRel);
+        }
+    }
+
+    pub(crate) async fn save_bookmark_removal<T: Send + 'static>(
+        &self,
+        store: &Store,
+        bookmarks: OwnedMutexGuard<()>,
+        write: impl FnOnce(&mut Writer<'_>) -> Result<(T, LibraryUndo), Error> + Send + 'static,
+    ) -> Result<(T, Option<LibraryUndoId>), LibraryError> {
+        let session = self.session();
+        let mut recent = Arc::clone(&self.recent).lock_owned().await;
+        recent.retain_session(session);
+        let receipt = recent.next_undo_id();
+        let active = Arc::clone(&self.session);
+        let (value, undo) = store
+            .write_then(write, move |(_, undo)| {
+                let _catalog = bookmarks;
+                if active.load(Ordering::Acquire) == session && !undo.is_empty() {
+                    recent.keep_undo(receipt, undo.clone());
+                }
+            })
+            .await?;
+        Ok((value, (!undo.is_empty()).then_some(receipt)))
+    }
+
     pub(crate) async fn keep(&self, change: LibraryUndo, session: u64) -> LibraryUndoId {
         let mut recent = self.recent.lock().await;
         let active = self.session();
@@ -229,7 +258,7 @@ impl RecentUndo {
         &self,
         store: &Store,
         reading: &ReadingProgress,
-        id: LibraryUndoId,
+        (id, bookmarks): (LibraryUndoId, OwnedMutexGuard<()>),
     ) -> Result<LibraryUndoOutcome, LibraryError> {
         let mut recent = Arc::clone(&self.recent).lock_owned().await;
         let session = self.session();
@@ -247,6 +276,7 @@ impl RecentUndo {
             recent,
             active: Arc::clone(&self.session),
             session,
+            bookmarks,
         };
         let restored = if affects_reading {
             reading.restore_undo(write).await?
@@ -272,6 +302,7 @@ pub(crate) struct UndoWrite {
     recent: OwnedMutexGuard<RecentChanges>,
     active: Arc<AtomicU64>,
     session: u64,
+    bookmarks: OwnedMutexGuard<()>,
 }
 
 impl UndoWrite {
@@ -286,6 +317,7 @@ impl UndoWrite {
             mut recent,
             active,
             session,
+            bookmarks,
         } = self;
         store
             .write_then(
@@ -298,16 +330,98 @@ impl UndoWrite {
                     let saved = before(writer)?;
                     Ok((Some(saved), writer.restore(&undo)?))
                 },
-                move |(_, restored)| match restored {
-                    RestoredChange::Restored => {
-                        recent.changes.insert(id, None);
-                    }
-                    RestoredChange::NameTaken => {}
-                    RestoredChange::Unavailable => {
-                        recent.changes.remove(&id);
+                move |(_, restored)| {
+                    let _catalog = bookmarks;
+                    match restored {
+                        RestoredChange::Restored => {
+                            recent.changes.insert(id, None);
+                        }
+                        RestoredChange::NameTaken => {}
+                        RestoredChange::Unavailable => {
+                            recent.changes.remove(&id);
+                        }
                     }
                 },
             )
             .await
+    }
+}
+
+#[cfg(test)]
+mod bookmark_tests {
+    use std::{
+        future::{Future, poll_fn},
+        sync::mpsc,
+        task::Poll,
+    };
+
+    use omnileaf_testkit::ScratchFolder;
+    use tokio::sync::oneshot;
+
+    use crate::{BookId, Library, LibraryUndoOutcome, SystemClock};
+
+    #[tokio::test]
+    async fn retains_removal_receipts_if_the_caller_drops_the_queued_reply() {
+        let folder = ScratchFolder::new("cancelled-bookmark-removal");
+        let library = Library::open(folder.path().to_path_buf(), SystemClock)
+            .await
+            .unwrap();
+        let book = BookId::try_from("0190a3e4-0000-8000-8000-000000000001".to_owned()).unwrap();
+
+        for bulk in [false, true] {
+            library
+                .set_bookmark_note(book, 3, "Kept".to_owned())
+                .await
+                .unwrap();
+            let (entered, waiting) = oneshot::channel();
+            let (release, blocked) = mpsc::channel();
+            let blocker = tokio::spawn(library.store.database().write(move |_| {
+                entered.send(()).unwrap();
+                blocked.recv().unwrap();
+                Ok(())
+            }));
+            waiting.await.unwrap();
+
+            let mut removal = Box::pin(async {
+                if bulk {
+                    library.clear_bookmarks_undoable(vec![book]).await.map(drop)
+                } else {
+                    library
+                        .remove_bookmarks_undoable(book, vec![3])
+                        .await
+                        .map(drop)
+                }
+            });
+            assert!(
+                poll_fn(|cx| Poll::Ready(removal.as_mut().poll(cx)))
+                    .await
+                    .is_pending()
+            );
+            drop(removal);
+            release.send(()).unwrap();
+            blocker.await.unwrap().unwrap();
+            library.store.database().write(|_| Ok(())).await.unwrap();
+
+            let receipt = {
+                let recent = library.recent_undo.recent.lock().await;
+                let (id, change) = recent.changes.last_key_value().unwrap();
+                assert!(change.is_some());
+                *id
+            };
+            assert!(library.bookmark_note(book, 3).await.unwrap().is_none());
+            assert_eq!(
+                library.undo_library_change(receipt).await.unwrap(),
+                LibraryUndoOutcome::Restored
+            );
+            assert_eq!(
+                library
+                    .bookmark_note(book, 3)
+                    .await
+                    .unwrap()
+                    .unwrap()
+                    .as_str(),
+                "Kept"
+            );
+        }
     }
 }

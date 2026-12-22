@@ -83,6 +83,8 @@ pub(crate) enum IpcErrorCode {
     Internal,
     BookmarkNoteContainsNul,
     BookmarkNotesUnavailable,
+    BookmarkNotePageOutOfRange,
+    BookmarkChangeUnavailable,
 }
 
 #[derive(Debug, PartialEq, Eq, Serialize, Type)]
@@ -280,6 +282,14 @@ impl From<LibraryError> for IpcError {
             LibraryError::BookmarkNoteContainsNul => (
                 IpcErrorCode::BookmarkNoteContainsNul,
                 "a bookmark note cannot contain NUL characters",
+            ),
+            LibraryError::BookmarkNotePageOutOfRange => (
+                IpcErrorCode::BookmarkNotePageOutOfRange,
+                "that page is outside the range for bookmark notes",
+            ),
+            LibraryError::BookmarkChangeUnavailable => (
+                IpcErrorCode::BookmarkChangeUnavailable,
+                "that bookmark change is no longer available",
             ),
             LibraryError::BookmarkNotesUnavailable => (
                 IpcErrorCode::BookmarkNotesUnavailable,
@@ -508,6 +518,8 @@ mod tests {
             code_for(omnileaf_db::Error::BookmarkNoteTooLong.into()),
             code_for(omnileaf_db::Error::BookmarkNoteContainsNul.into()),
             code_for(LibraryError::BookmarkNotesUnavailable),
+            code_for(omnileaf_db::Error::BookmarkNotePageOutOfRange.into()),
+            code_for(LibraryError::BookmarkChangeUnavailable),
         ];
         assert_eq!(
             outcomes,
@@ -515,6 +527,8 @@ mod tests {
                 IpcErrorCode::TextTooLong,
                 IpcErrorCode::BookmarkNoteContainsNul,
                 IpcErrorCode::BookmarkNotesUnavailable,
+                IpcErrorCode::BookmarkNotePageOutOfRange,
+                IpcErrorCode::BookmarkChangeUnavailable,
             ]
         );
     }
