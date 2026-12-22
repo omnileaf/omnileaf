@@ -1,4 +1,4 @@
-import type { Page, Route } from "@playwright/test";
+import type { Locator, Page, Route } from "@playwright/test";
 
 import { fakeProtocolRoute } from "./fake-backend.ts";
 import {
@@ -82,6 +82,53 @@ async function openSplit(page: Page): Promise<void> {
   await expect(page.getByRole("dialog", { includeHidden: true })).toHaveCount(
     0,
   );
+}
+
+async function expectZoomAt(
+  page: Page,
+  image: Locator,
+  heightShare: number,
+): Promise<void> {
+  const artwork = await boxOf(image);
+  const frame = await boxOf(image.locator(".."));
+  const point = {
+    x: frame.x + frame.width / 2,
+    y: frame.y + frame.height * heightShare,
+  };
+  const sourceX = (point.x - artwork.x) / artwork.width;
+  const sourceY = (point.y - artwork.y) / artwork.height;
+  await page.mouse.dblclick(point.x, point.y);
+  await expect(image).toHaveCSS("position", "relative");
+  await expect
+    .poll(async () => {
+      const room = await boxOf(page.locator("[data-shown-page]"));
+      const zoomed = await boxOf(image);
+      const scale = Math.min(
+        zoomed.width / WIDE.width,
+        zoomed.height / WIDE.height,
+      );
+      const width = WIDE.width * scale;
+      const height = WIDE.height * scale;
+      const wantedX = point.x - sourceX * width - (zoomed.width - width) / 2;
+      const wantedY = point.y - sourceY * height - (zoomed.height - height) / 2;
+      const x =
+        zoomed.width <= room.width
+          ? room.x + (room.width - zoomed.width) / 2
+          : Math.min(
+              room.x,
+              Math.max(room.x + room.width - zoomed.width, wantedX),
+            );
+      const y =
+        zoomed.height <= room.height
+          ? room.y + (room.height - zoomed.height) / 2
+          : Math.min(
+              room.y,
+              Math.max(room.y + room.height - zoomed.height, wantedY),
+            );
+      return Math.max(Math.abs(zoomed.x - x), Math.abs(zoomed.y - y));
+    })
+    .toBeLessThan(2);
+  await page.keyboard.press("Control+0");
 }
 
 for (const reversed of [false, true]) {
@@ -185,34 +232,7 @@ for (const reversed of [false, true]) {
     });
     if (await hide.isVisible()) await page.keyboard.press("m");
 
-    const artwork = await boxOf(first);
-    const frame = await first.evaluate((image) => {
-      const box = image.parentElement?.getBoundingClientRect();
-      if (box === undefined) throw new Error("artwork frame missing");
-      return { x: box.x, y: box.y, width: box.width, height: box.height };
-    });
-    const point = {
-      x: frame.x + frame.width / 2,
-      y: frame.y + frame.height / 2,
-    };
-    const share = (point.x - artwork.x) / artwork.width;
-    await page.mouse.dblclick(point.x, point.y);
-    await expect(first).toHaveCSS("position", "relative");
-    const room = await boxOf(page.locator("[data-shown-page]"));
-    await expect
-      .poll(async () => {
-        const zoomed = await boxOf(first);
-        const wanted = Math.min(
-          room.x,
-          Math.max(
-            room.x + room.width - zoomed.width,
-            point.x - share * zoomed.width,
-          ),
-        );
-        return Math.abs(zoomed.x - wanted);
-      })
-      .toBeLessThan(2);
-    await page.keyboard.press("Control+0");
+    await expectZoomAt(page, first, 0.5);
     await expectHalf(2, !reversed);
 
     await page.keyboard.press(forward);
@@ -224,6 +244,9 @@ for (const reversed of [false, true]) {
     await expectHalf(2, !reversed);
     await page.keyboard.press(forward);
     await page.keyboard.press(forward);
+    await expect(status).toHaveText("Half 1 of 2");
+    const last = page.getByRole("img", { name: "Page 3", exact: true });
+    await expectZoomAt(page, last, 0.25);
     await expect(status).toHaveText("Half 1 of 2");
     await page.keyboard.press(forward);
     await expect(status).toHaveText("Half 2 of 2");

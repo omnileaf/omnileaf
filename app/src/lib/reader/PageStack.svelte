@@ -14,7 +14,7 @@
   import { sizeOfPage, type SpreadPlace } from "#lib/reader/cropped-pages.ts";
 
   import { framePanel, type GuidedPanel } from "#lib/reader/guided-panels.ts";
-  import { fittedTo, type Size } from "#lib/reader/page-fit.ts";
+  import { fittedSize, fittedTo, type Size } from "#lib/reader/page-fit.ts";
   import {
     BLANK_PAGE_LOOK,
     pageCellOf,
@@ -152,6 +152,7 @@
     readonly y: number;
     readonly shareAcross: number;
     readonly shareDown: number;
+    readonly framedImage: HTMLImageElement | null | undefined;
   }
 
   const panHintId = $props.id();
@@ -696,7 +697,7 @@
   }
 
   export function holdPoint(point: { x: number; y: number }): void {
-    const framedImage = scroller?.querySelector(
+    const framedImage = scroller?.querySelector<HTMLImageElement>(
       '[data-turns="0"] img[data-guided-panel]',
     );
     const box = framedImage?.getBoundingClientRect() ?? shownPagesBox();
@@ -709,18 +710,36 @@
         ? undefined
         : {
             ...point,
+            framedImage,
             shareAcross: sourceShare(point.x, box.left, box.width),
             shareDown: sourceShare(point.y, box.top, box.height),
           };
   }
 
+  function containedArtworkBox(image: HTMLImageElement): DOMRect {
+    const element = image.getBoundingClientRect();
+    const { width, height } = fittedSize(
+      { width: image.naturalWidth, height: image.naturalHeight },
+      element,
+    );
+    return new DOMRect(
+      element.left + (element.width - width) / 2,
+      element.top + (element.height - height) / 2,
+      width,
+      height,
+    );
+  }
+
   function keepHeldPoint(scale: number): void {
     const held = heldPoint;
     heldPoint = undefined;
-    const box = shownPagesBox();
-    if (held === undefined || box === undefined || scale <= RESTING_ZOOM) {
+    if (held === undefined || scale <= RESTING_ZOOM) {
       return;
     }
+    const box = held.framedImage?.isConnected
+      ? containedArtworkBox(held.framedImage)
+      : shownPagesBox();
+    if (box === undefined) return;
     scroller?.scrollBy({
       left: box.left + held.shareAcross * box.width - held.x,
       top: box.top + held.shareDown * box.height - held.y,
