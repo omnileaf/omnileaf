@@ -27,7 +27,7 @@
   import AndroidBackLayers from "./AndroidBackLayers.svelte";
   import { depth } from "./android-back";
   import { AndroidBackPreview } from "./android-back-preview.svelte";
-  import { CoverFlight } from "./cover-flight";
+  import { CoverFlight, type CoverMotion } from "./cover-flight";
   import { getBackGoesUp } from "./back-goes-up";
   import { previewBackGestures } from "./back-preview";
   import { wayBackFrom } from "./back-link";
@@ -145,7 +145,7 @@
     if (main === undefined) {
       return;
     }
-    const tile = coverFlight.prepare(main, navigation, canMoveCover());
+    const tile = coverFlight.prepare(main, navigation, coverMotion());
     if (from !== null) {
       scrollMemory.leave(from.url, placeOf(main, to?.url, tile));
     }
@@ -220,23 +220,20 @@
       backGoesUp.isPassingThrough
     ) {
       coverFlight.forget();
-    } else if (
-      coverFlight.leave(
-        main,
-        navigation,
-        canMoveCover() &&
-          androidBack.phase === "resting" &&
-          swiped.transform === undefined,
-      )
-    ) {
+    } else if (coverFlight.leave(main, navigation, coverMotion())) {
       fallbackTransition = fallback;
       return;
     }
     fallback?.();
   });
 
-  function canMoveCover(): boolean {
-    return !screenshotMode.isOn && animations.moves("navigation");
+  function coverMotion(): CoverMotion {
+    return !screenshotMode.isOn &&
+      animations.moves("navigation") &&
+      androidBack.phase === "resting" &&
+      swiped.transform === undefined
+      ? "allowed"
+      : "still";
   }
 
   function isArrival(type: NavigationType): boolean {
@@ -299,7 +296,7 @@
     fallbackTransition = undefined;
     if (
       swiped.element !== undefined &&
-      !coverFlight.arrive(swiped.element, navigation, canMoveCover())
+      !coverFlight.arrive(swiped.element, navigation, coverMotion())
     ) {
       fallback?.();
     }
@@ -337,6 +334,7 @@
 
   onMount(() => {
     const stopWatchingMask = screenshotMode.onMaskChanged(() => {
+      screenTransition.stop();
       fallbackTransition = undefined;
       coverFlight.forget();
     });

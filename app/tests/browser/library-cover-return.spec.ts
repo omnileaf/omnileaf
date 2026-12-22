@@ -18,6 +18,7 @@ interface CoverFrame {
   readonly moving: boolean;
   readonly masked: boolean;
   readonly realArt: boolean;
+  readonly realGroup: boolean;
 }
 
 declare global {
@@ -38,7 +39,9 @@ async function startCoverFrames(page: Page): Promise<void> {
       frames.push({
         masked: mode !== null && !mode.includes('"kind":"off"'),
         moving: document.querySelector(flight) !== null,
-        realArt: document.querySelector('main img[src*="/covers/"]') !== null,
+        realArt: document.querySelector('img[src*="/covers/"]') !== null,
+        realGroup:
+          document.querySelector("[data-library-cover-group]") !== null,
       });
       requestAnimationFrame(frame);
     }
@@ -144,6 +147,50 @@ test("carries the selected cover both ways and restores the scrolled tile", asyn
     .poll(() => scroller.evaluate((main) => main.scrollTop))
     .toBeCloseTo(before, 0);
   await expectEndpoints(flight, headerBox, cover);
+});
+
+test("restores focus when the cover fits but its caption is clipped", async ({
+  page,
+}) => {
+  await holdScriptedAnimations(page);
+  await page.setViewportSize({ width: 1100, height: 620 });
+  await showTile(page);
+  const main = page.getByRole("main");
+  const cover = tile(page).locator('img[data-cover-endpoint="tile"]');
+  await cover.evaluate((image) => {
+    const scroller = image.closest("main");
+    if (scroller !== null) {
+      scroller.scrollTop +=
+        image.getBoundingClientRect().bottom -
+        scroller.getBoundingClientRect().bottom +
+        1;
+    }
+  });
+  await tile(page).evaluate((link) => {
+    link.focus({ preventScroll: true });
+  });
+  const top = await main.evaluate((screen) => screen.scrollTop);
+  const clippedCaption = () =>
+    tile(page).evaluate((link) => {
+      const bottom = link.closest("main")?.getBoundingClientRect().bottom ?? 0;
+      const art = link.querySelector("img")?.getBoundingClientRect();
+      return (
+        art !== undefined &&
+        art.bottom <= bottom &&
+        link.getBoundingClientRect().bottom > bottom
+      );
+    });
+  expect(await clippedCaption()).toBe(true);
+
+  await page.keyboard.press("Enter");
+  await expect(
+    page.getByRole("heading", { name: TITLE, exact: true }),
+  ).toBeFocused();
+  await page.locator(BACK).first().click();
+
+  await expect.poll(clippedCaption).toBe(true);
+  await expect(tile(page)).toBeFocused();
+  expect(await main.evaluate((screen) => screen.scrollTop)).toBeCloseTo(top, 0);
 });
 
 for (const reason of ["reduced motion", "Navigation off"] as const) {
@@ -312,6 +359,54 @@ test.describe("when two Library groups show the same series", () => {
       },
       writerSeriesCount: () => 1,
     },
+  });
+
+  test.describe("during an Android screen transition", () => {
+    test.use({ platform: "android" });
+
+    test("removes held outgoing artwork and writer names when masking starts", async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width: 412, height: 915 });
+      await holdScriptedAnimations(page);
+      await showTile(page);
+      await page.evaluate((href) => {
+        const link = document.createElement("a");
+        link.href = href;
+        document.body.append(link);
+        link.click();
+        link.remove();
+      }, SERIES);
+      const outgoing = page.locator("[data-outgoing-screen]");
+      const realCovers = "img[src*='/covers/']";
+      await expect(outgoing.locator(realCovers).first()).toBeAttached();
+      await expect(
+        outgoing.locator("[data-library-cover-group]").first(),
+      ).toBeAttached();
+
+      await startCoverFrames(page);
+      await page.keyboard.press("Control+Shift+H");
+
+      await expect(
+        page.getByText("Screenshot mode is on").first(),
+      ).toBeAttached();
+      await expect(page.locator(realCovers)).toHaveCount(0);
+      await expect(page.locator("[data-library-cover-group]")).toHaveCount(0);
+      await expect(outgoing).toHaveCount(0);
+      const masked = (await stopCoverFrames(page)).filter(
+        (frame) => frame.masked,
+      );
+      expect(masked.length).toBeGreaterThan(0);
+      expect(
+        masked.filter((frame) => frame.realArt || frame.realGroup),
+      ).toEqual([]);
+      const markup = await page
+        .locator("html")
+        .evaluate((root) => root.outerHTML);
+      for (const author of AUTHORS) {
+        expect(markup).not.toContain(author);
+      }
+    });
   });
 
   test("keeps real writer names out of the masked markup", async ({ page }) => {

@@ -20,6 +20,8 @@ const FOCUS_WAIT_MS = 1000;
 const FOCUS_INPUTS = ["pointerdown", "keydown", "wheel", "focusin"] as const;
 const SPATIAL_EASE = "--native-ease-spatial";
 
+export type CoverMotion = "allowed" | "still";
+
 interface CoverPose {
   readonly art: string;
   readonly box: DOMRect;
@@ -68,6 +70,23 @@ function isInView(element: HTMLElement, main: HTMLElement): boolean {
     box.top + box.height / 2,
   );
   return (element.closest("[data-pickable-link]") ?? element).contains(hit);
+}
+
+function canRestoreFocus(tile: HTMLElement, main: HTMLElement): boolean {
+  const box = tile.getBoundingClientRect();
+  const viewport = main.getBoundingClientRect();
+  const left = Math.max(box.left, viewport.left);
+  const top = Math.max(box.top, viewport.top);
+  const right = Math.min(box.right, viewport.right);
+  const bottom = Math.min(box.bottom, viewport.bottom);
+
+  return (
+    left < right &&
+    top < bottom &&
+    tile.contains(
+      document.elementFromPoint((left + right) / 2, (top + bottom) / 2),
+    )
+  );
 }
 
 function pose(image: HTMLImageElement): CoverPose {
@@ -151,7 +170,7 @@ export class CoverFlight {
   prepare(
     main: HTMLElement,
     navigation: BeforeNavigate,
-    canMove: boolean,
+    motion: CoverMotion,
   ): HTMLElement | undefined {
     this.stop();
     const link = tileOpenedBy(navigation);
@@ -162,7 +181,7 @@ export class CoverFlight {
     const opening = {
       complete: navigation.complete,
       link,
-      art: canMove ? departureOf(image, main)?.art : undefined,
+      art: motion === "allowed" ? departureOf(image, main)?.art : undefined,
     };
     this.#opening = opening;
     void navigation.complete.catch(() => {
@@ -173,7 +192,11 @@ export class CoverFlight {
     return link;
   }
 
-  leave(main: HTMLElement, navigation: OnNavigate, canMove: boolean): boolean {
+  leave(
+    main: HTMLElement,
+    navigation: OnNavigate,
+    motion: CoverMotion,
+  ): boolean {
     const opening = this.#opening;
     this.stop();
     const { from, to } = navigation;
@@ -193,7 +216,9 @@ export class CoverFlight {
       const { link, art } = opening;
       const image = link.querySelector<HTMLImageElement>(TILE_ART);
       const departure =
-        canMove && art !== undefined ? departureOf(image, main) : undefined;
+        motion === "allowed" && art !== undefined
+          ? departureOf(image, main)
+          : undefined;
       this.#origin = {
         tile: {
           href: tileHref(link) ?? to.url.pathname,
@@ -206,7 +231,8 @@ export class CoverFlight {
       this.#crossing = { to: to.url.href, step, departure };
     } else if (this.returnsToOrigin(navigation)) {
       const heading = main.querySelector<HTMLImageElement>(HEADING_ART);
-      const departure = canMove ? departureOf(heading, main) : undefined;
+      const departure =
+        motion === "allowed" ? departureOf(heading, main) : undefined;
       this.#crossing = { to: to.url.href, step, departure };
     } else {
       this.forget();
@@ -220,7 +246,7 @@ export class CoverFlight {
   arrive(
     main: HTMLElement,
     navigation: Pick<OnNavigate, "to">,
-    canMove: boolean,
+    motion: CoverMotion,
   ): boolean {
     const crossing = this.#crossing;
     const origin = this.#origin;
@@ -236,14 +262,18 @@ export class CoverFlight {
       crossing.step === "back" ? returnedTile(main, origin.tile) : undefined;
     if (crossing.step === "back") {
       this.#origin = undefined;
-      if (tile !== undefined && isInView(tile, main)) {
+      if (tile !== undefined && canRestoreFocus(tile, main)) {
         tile.focus({ preventScroll: true });
       } else {
         this.#restoreFocus(main, origin.tile);
       }
     }
     const { departure } = crossing;
-    if (!canMove || departure === undefined || departure.art !== origin.art) {
+    if (
+      motion === "still" ||
+      departure === undefined ||
+      departure.art !== origin.art
+    ) {
       return false;
     }
     const image =
@@ -275,7 +305,7 @@ export class CoverFlight {
     };
     const find = (): void => {
       const tile = returnedTile(main, origin);
-      if (tile !== undefined && isInView(tile, main)) {
+      if (tile !== undefined && canRestoreFocus(tile, main)) {
         stop();
         tile.focus({ preventScroll: true });
       } else {
