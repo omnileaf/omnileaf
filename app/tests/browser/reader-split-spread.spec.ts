@@ -17,6 +17,7 @@ import {
   pageIndexOf,
   readerBook,
   READER_MORE,
+  withBookmarkReceipts,
 } from "./reader-book.ts";
 
 const WIDE = { width: 1001, height: 700 };
@@ -95,12 +96,16 @@ async function openSplit(page: Page): Promise<void> {
   );
 }
 
-async function openSettings(page: Page): Promise<void> {
+async function showControls(page: Page): Promise<void> {
   const reveal = page.getByRole("button", {
     name: "Show the controls",
     exact: true,
   });
   if (await reveal.isVisible()) await page.keyboard.press("m");
+}
+
+async function openSettings(page: Page): Promise<void> {
+  await showControls(page);
   await page
     .getByRole("button", { name: "Reading settings", exact: true })
     .click();
@@ -186,8 +191,15 @@ for (const reversed of [false, true]) {
     const shown: number[] = [];
     const analysed: string[] = [];
     const bookmarks: unknown[] = [];
-    const page = await openFakeApp(context, {
+    const backend = withBookmarkReceipts({
       ...DEFAULT_BACKEND,
+      bookmarkPages: (book, pages, marked) => {
+        bookmarks.push([book, pages, marked]);
+        return null;
+      },
+    });
+    const page = await openFakeApp(context, {
+      ...backend,
       openBook: () => {
         const book = readerBook(NOT_STARTED, 3);
         return {
@@ -199,10 +211,6 @@ for (const reversed of [false, true]) {
             size: index === 2 ? PORTRAIT : WIDE,
           })),
         };
-      },
-      bookmarkPages: (book, pages, marked) => {
-        bookmarks.push([book, pages, marked]);
-        return null;
       },
       pagePanels: ({ path }) => {
         analysed.push(path);
