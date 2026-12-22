@@ -3347,7 +3347,7 @@ export function sampleBackend(
       events.emit("library-changed", null);
       return marked;
     },
-    orientScreen: () => null,
+    orientScreen: () => false,
     changeFullScreen: (change) => {
       isFullScreen = change === "toggle" ? !isFullScreen : false;
       return isFullScreen;

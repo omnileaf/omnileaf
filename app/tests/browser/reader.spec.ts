@@ -1289,7 +1289,7 @@ test.describe("the screen's orientation", () => {
       ...readerBackend(DEFAULT_BACKEND),
       orientScreen: (orientation) => {
         asked.push(orientation);
-        return null;
+        return false;
       },
     },
   });
@@ -1653,7 +1653,7 @@ test.describe("a book that couldn't be opened for a reason of the app's own", ()
       },
       orientScreen: (orientation) => {
         turns.push(orientation);
-        return null;
+        return false;
       },
     },
   });
@@ -1851,7 +1851,7 @@ test.describe("the books either side", () => {
       },
       orientScreen: (orientation) => {
         turns.push(orientation);
-        return null;
+        return false;
       },
     },
   });

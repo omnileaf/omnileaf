@@ -128,12 +128,12 @@ class MainActivity : TauriActivity() {
     }
 
     fun orient(orientation: ScreenOrientation) {
+        requestedOrientation = orientation.requestedOn(resources.configuration.smallestScreenWidthDp)
         this.orientation = orientation
-        turnScreen(resources.configuration)
     }
 
     private fun turnScreen(configuration: Configuration) {
-        requestedOrientation = orientation.requestedOn(configuration)
+        requestedOrientation = orientation.requestedOn(configuration.smallestScreenWidthDp)
     }
 }
 

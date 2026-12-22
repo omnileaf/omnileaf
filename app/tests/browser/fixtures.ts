@@ -220,7 +220,7 @@ export const DEFAULT_BACKEND: FakeBackend = {
   categorySeriesCount: () => 0,
   categorylessSeries: () => ({ series: [], next: null }),
   categorylessSeriesCount: () => 0,
-  orientScreen: () => null,
+  orientScreen: () => false,
   changeFullScreen: () => false,
   openBook: () => {
     throw new CommandFailure({

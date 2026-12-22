@@ -1620,7 +1620,7 @@ async fn reading_summary(
 
 #[tauri::command]
 #[specta::specta]
-async fn orient_screen(app: AppHandle, orientation: ScreenOrientation) -> Result<(), IpcError> {
+async fn orient_screen(app: AppHandle, orientation: ScreenOrientation) -> Result<bool, IpcError> {
     screen_orientation::orient(&app, orientation).await
 }
 
