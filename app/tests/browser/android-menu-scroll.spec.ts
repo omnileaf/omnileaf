@@ -299,7 +299,7 @@ test.describe(
         const before = await watchScrollersBehindTheMenu(shown.page);
         const outside = await shown.outside();
         await checkHit(
-          shown.backdrop ?? shown.page.locator("[data-menu-shield]").last(),
+          shown.backdrop ?? shown.page.locator("[data-menu-shield]:visible"),
           outside,
         );
 
@@ -347,7 +347,7 @@ test.describe(
         const before = await watchScrollersBehindTheMenu(shown.page);
         const outside = await shown.outside();
         await checkHit(
-          shown.backdrop ?? shown.page.locator("[data-menu-shield]").last(),
+          shown.backdrop ?? shown.page.locator("[data-menu-shield]:visible"),
           outside,
         );
 
