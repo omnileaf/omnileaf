@@ -22,6 +22,7 @@ import {
 
 import { SCREENSHOT_MODE_SHORTCUT } from "./screenshot-mode-names.ts";
 import { sampleLibraryOn } from "./screens.ts";
+import { stopTheClock } from "./stopped-clock.ts";
 
 type WireFolder = Awaited<
   ReturnType<FakeBackend["libraryFolders"]>
@@ -57,6 +58,7 @@ const FOLDERS_BACKEND: FakeBackend = {
 const SCAN_CHANGED = "folder-scan-changed";
 const UNDO_KEPT_MS = 10_000;
 const LAST_MOMENT_MS = 100;
+const SLIDES_OUT_MS = 300;
 const COUNT_VISIBILITY_CHANGED = "folder-count-visibility-changed";
 const NO_CHANGES = {
   added: 0,
@@ -243,15 +245,17 @@ test.describe(
       await page.clock.install();
       await page.goto("/settings/library");
       const undo = page.getByRole("button", { name: "Undo", exact: true });
-      await page
+      const remove = page
         .getByRole("region", { name: "Folders" })
-        .getByRole("button", { name: "Remove Comics" })
-        .click();
+        .getByRole("button", { name: "Remove Comics" });
+      await remove.waitFor();
+      await stopTheClock(page);
+      await remove.click();
       await expect(undo).toBeVisible();
 
       await page.clock.runFor(UNDO_KEPT_MS - LAST_MOMENT_MS);
       await expect(undo).toBeVisible();
-      await page.clock.runFor(LAST_MOMENT_MS + LAST_MOMENT_MS);
+      await page.clock.runFor(LAST_MOMENT_MS + SLIDES_OUT_MS);
 
       await expect(undo).toHaveCount(0);
     });
