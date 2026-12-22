@@ -116,17 +116,20 @@ export class LabelDraft {
     const held = this.labels?.categories ?? [];
     const tagSources = this.labels?.tagSources;
     const count = this.#count();
-    const pendingCategory = pending?.category ?? "";
-    const pendingTag = pending?.tag ?? "";
+    const pendingCategory = pending?.category.trim() ?? "";
+    const pendingTag = pending?.tag.trim() ?? "";
     const categoryKey = labelKey(pendingCategory);
     const matchingCategory =
       categoryKey === "" || hasLabel(this.created, pendingCategory)
         ? undefined
         : held.find(({ category }) => labelKey(category.name) === categoryKey);
     const tagKey = labelKey(pendingTag);
-    const matchesHeldTag =
-      tagKey !== "" &&
-      this.labels?.tags.some(({ tag }) => labelKey(tag) === tagKey);
+    const heldTag = this.labels?.tags.find(
+      ({ tag }) => labelKey(tag) === tagKey,
+    );
+    const skipTag =
+      (heldTag?.holding ?? 0) >= count ||
+      hasLabel(this.#tagsRemoved, pendingTag);
     return {
       categoriesAdded: held
         .filter(
@@ -147,9 +150,9 @@ export class LabelDraft {
         matchingCategory === undefined
           ? appendNewLabel(this.created, pendingCategory)
           : this.created,
-      tagsAdded: matchesHeldTag
+      tagsAdded: skipTag
         ? this.#tagsAdded
-        : appendNewLabel(this.#tagsAdded, pendingTag),
+        : appendNewLabel(this.#tagsAdded, heldTag?.tag ?? pendingTag),
       tagsRemoved: this.#tagsRemoved,
       ...(tagSources == null ? {} : { tagSources }),
     };
@@ -171,10 +174,15 @@ export class LabelDraft {
   }
 }
 
-function appendNewLabel(names: string[], name: string): string[] {
+export function afterRemoval(input: string, removed: string): string {
+  return labelKey(input.trim()) === labelKey(removed) ? "" : input;
+}
+
+function appendNewLabel(names: string[], input: string): string[] {
+  const name = input.trim();
   return labelKey(name) === "" || hasLabel(names, name)
     ? names
-    : [...names, name.trim()];
+    : [...names, name];
 }
 
 function hasLabel(names: readonly string[], name: string): boolean {

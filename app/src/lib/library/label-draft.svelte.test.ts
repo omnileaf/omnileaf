@@ -339,3 +339,25 @@ test("omits unfinished names that are blank after normalisation", () => {
     draft.changes(),
   );
 });
+
+test("applies a pending tag held by only some of the selected series", () => {
+  const draft = loaded();
+  expect(draft.changes({ category: "", tag: " seinen " }).tagsAdded).toEqual([
+    "Seinen",
+  ]);
+  draft.removeTag("Seinen");
+  expect(draft.changes({ category: "", tag: "seinen" }).tagsAdded).toEqual([]);
+});
+
+test("compares pending names exactly as they will be submitted", () => {
+  const draft = loaded();
+  draft.choices.c1 = "none";
+  draft.removeTag("Sea");
+  draft.addCategory("Later");
+  expect(
+    draft.changes({ category: "\uFEFFReading", tag: "Sea\uFEFF" }),
+  ).toEqual(draft.changes());
+  expect(draft.changes({ category: "Later\uFEFF", tag: "" })).toEqual(
+    draft.changes(),
+  );
+});

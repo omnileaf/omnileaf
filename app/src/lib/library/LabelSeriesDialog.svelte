@@ -31,7 +31,7 @@
   import { getScreenshotMode } from "#lib/screenshot-mode/screenshot-mode.svelte.ts";
 
   import { AndroidPhone } from "./android-phone.svelte";
-  import { LabelDraft } from "./label-draft.svelte";
+  import { afterRemoval, LabelDraft } from "./label-draft.svelte";
   import InlineProblem from "./InlineProblem.svelte";
   import { getLabelFailures, isTagsChanged } from "./label-failures.svelte.ts";
   import { REAL_LABEL_NAMES, standInLabelNames } from "./label-names";
@@ -316,6 +316,9 @@
                   bind:checked={
                     () => choice === "all",
                     (isChecked: boolean) => {
+                      if (!isChecked) {
+                        newCategory = afterRemoval(newCategory, category.name);
+                      }
                       draft.choices[category.id] = isChecked ? "all" : "none";
                     }
                   }
@@ -347,6 +350,7 @@
                   bind:checked={
                     () => true,
                     () => {
+                      newCategory = afterRemoval(newCategory, name);
                       draft.created = draft.created.filter(
                         (each) => each !== name,
                       );
@@ -451,6 +455,7 @@
                     aria-label={m.library_remove_tag({ tag: names.tag(tag) })}
                     class="shrink-0 block-chip-remove inline-chip-remove touch:touch-target-around"
                     onclick={() => {
+                      newTag = afterRemoval(newTag, tag);
                       draft.removeTag(tag);
                     }}
                   >

@@ -748,3 +748,29 @@ test.describe(
     });
   },
 );
+
+test(
+  "does not let matching input undo a removal on Done",
+  { tag: "@native" },
+  async ({ page }) => {
+    loadLabels = () => ({ ...LABELS, suggestedTags: ["Letters"] });
+    await page.goto(`/series/${SERIES_ID}`);
+    const dialog = await openLabels(page);
+    const category = dialog.getByRole("textbox", { name: "New category" });
+    await category.fill("Later");
+    await category.press("Enter");
+    await category.fill(" later ");
+    await dialog.getByRole("checkbox", { name: "Later", exact: true }).click();
+    await dialog.getByRole("textbox", { name: "Add a tag" }).fill("letters");
+    await dialog
+      .getByRole("button", { name: "Add Letters", exact: true })
+      .click();
+    await dialog
+      .getByRole("button", { name: "Remove Letters", exact: true })
+      .click();
+    await dialog.getByRole("button", { name: "Done", exact: true }).click();
+    await expect(dialog).toBeHidden();
+    expect(applied).toHaveLength(1);
+    expect(applied[0]).toMatchObject({ tagsAdded: [], categoriesCreated: [] });
+  },
+);
