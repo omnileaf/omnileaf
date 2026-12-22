@@ -30,27 +30,31 @@
   let {
     class: className,
     fieldClass,
+    optionClass,
     icon,
     iconSize = ICON_SIZE,
     choices,
     value,
     placeholder,
+    usesAppMenu = false,
     onChoose,
     ...fieldAttributes
   }: FieldAttributes & {
     class?: ClassValue;
     fieldClass?: string;
+    optionClass?: ClassValue;
     icon?: typeof ChevronDown;
     iconSize?: number;
     choices: readonly SelectChoice<Value>[];
     value: Value;
     placeholder?: string | undefined;
+    usesAppMenu?: boolean;
     onChoose: (value: Value) => void;
   } = $props();
 
   const platform = currentPlatform();
   const width = new WindowWidth();
-  const drawsItsOwnMenu = platform === "android";
+  const drawsItsOwnMenu = $derived(usesAppMenu || platform === "android");
   const drawsMaterialArrow = $derived(
     icon === undefined && phoneOf(platform, width.current) === "android",
   );
@@ -90,6 +94,7 @@
       </SelectPrimitive.Trigger>
       <SelectMenu
         {choices}
+        {optionClass}
         {...name}
         class="min-inline-(--bits-select-anchor-width)"
       />

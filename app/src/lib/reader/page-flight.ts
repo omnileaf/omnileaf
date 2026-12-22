@@ -1,5 +1,14 @@
 import { durationMs } from "#lib/library/settle-row.ts";
 
+import type { PageTurnStyle } from "./reader-settings.svelte.ts";
+
+export const PAGE_TURN_DURATION = {
+  instant: 0,
+  fast: 220,
+  normal: 350,
+  slow: 500,
+} as const satisfies Record<Exclude<PageTurnStyle, "slide">, number>;
+
 export interface SlidePath {
   readonly from: number;
   readonly to: number;
@@ -58,16 +67,25 @@ export function turnsOnScreen(
   return { low: Math.min(...ends), high: Math.max(...ends) };
 }
 
+interface SlideMotion {
+  readonly start: SlideStart;
+  readonly settle: SlideSettle;
+}
+
 export function slideTiming(
   element: Element,
-  start: SlideStart,
-  settle: SlideSettle,
+  { start, settle }: SlideMotion,
+  pageTurn: PageTurnStyle = "slide",
 ): SlideTiming {
   const style = getComputedStyle(element);
   const tokens = SETTLES[settle];
   const easing = style.getPropertyValue(tokens.easings[start]).trim();
+  const tokenDuration = durationMs(style.getPropertyValue(tokens.duration));
   return {
-    duration: durationMs(style.getPropertyValue(tokens.duration)),
+    duration:
+      tokenDuration <= 0 || pageTurn === "slide"
+        ? tokenDuration
+        : PAGE_TURN_DURATION[pageTurn],
     easing,
     overshoot: overshootOf(easing),
   };

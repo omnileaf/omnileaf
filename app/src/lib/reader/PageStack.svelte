@@ -19,6 +19,7 @@
   } from "#lib/reader/page-surface.ts";
   import type {
     PageFit,
+    PageTurnStyle,
     ReaderBackground,
   } from "#lib/reader/reader-settings.svelte.ts";
   import { spreadAt, type Spread } from "#lib/reader/spreads.ts";
@@ -85,6 +86,7 @@
     slide,
     isSettling,
     settle,
+    pageTurn = "slide",
     startAt,
     showsLoadingAtOnce,
     isSliderHeld,
@@ -110,6 +112,7 @@
     slide: number;
     isSettling: boolean;
     settle: SlideSettle;
+    pageTurn?: PageTurnStyle;
     startAt: SpreadPlace | undefined;
     showsLoadingAtOnce: boolean;
     isSliderHeld: boolean;
@@ -510,7 +513,7 @@
         overshoot:
           scroller === undefined
             ? 0
-            : slideTiming(scroller, start, flightSettle).overshoot,
+            : slideTiming(scroller, { start, settle: flightSettle }).overshoot,
       };
     } else if (!settles && flight !== undefined) {
       stopFlying();
@@ -540,7 +543,7 @@
     if (leaving === undefined || scroller === undefined) {
       return;
     }
-    const timing = slideTiming(scroller, leaving.start, leaving.settle);
+    const timing = slideTiming(scroller, leaving, pageTurn);
     const painted = [...scroller.querySelectorAll<HTMLElement>("[data-turns]")];
     if (timing.duration <= 0 || painted.length === 0) {
       land();
