@@ -246,7 +246,7 @@
     {notices}
     platform={data.appInfo.platform}
     theme={theme.resolved}
-    bottom="calc(var(--reader-toast-room, var(--spacing-safe-bottom)) + var(--spacing-lg))"
+    bottom="calc(max(var(--reader-toast-room, var(--spacing-safe-bottom)), var(--page-card-toast-room, 0px)) + var(--spacing-lg))"
   />
 </div>
 
