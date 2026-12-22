@@ -717,3 +717,18 @@ test("keeps the global fallback on a series opened before its folder had a prese
 
   expect(reading.direction).toBe("rightToLeft");
 });
+
+test("uses Normal when the first book inherits a preset saved during setup", () => {
+  const store = memoryStore();
+  store.setItem("omnileaf.readingMode.folder.24", "rightToLeft");
+  const reading = new SeriesReadingDirection(
+    store,
+    SERIES,
+    null,
+    false,
+    "rightToLeft",
+  );
+
+  expect(reading.direction).toBe("rightToLeft");
+  expect(new ReaderSettings(store, SERIES).look.pageTurn).toBe("normal");
+});
