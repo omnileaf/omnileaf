@@ -2,6 +2,7 @@
   import { NativeSelect } from "#lib/components/ui/native-select/index.ts";
   import { FILTER_SETTING_LABEL_TYPE } from "#lib/library/filter-sheet-look.ts";
   import { m } from "#lib/paraglide/messages.js";
+  import { getLocale } from "#lib/paraglide/runtime.js";
 
   import { PAGE_TURN_DURATION } from "./page-flight.ts";
   import { getReaderChrome } from "./reader-chrome.svelte.ts";
@@ -24,12 +25,29 @@
 
   const id = $props.id();
   const chrome = getReaderChrome();
+  const usesNativeTargets = $derived(
+    chrome.platform === "ios" || chrome.platform === "android",
+  );
+  const targetClass = $derived(
+    usesNativeTargets
+      ? "min-block-native-target max-medium:min-block-native-target"
+      : "",
+  );
+  const durationFormat = new Intl.NumberFormat(getLocale());
   const labels = {
     instant: m.reader_page_turn_instant,
-    fast: () => m.reader_page_turn_fast({ duration: PAGE_TURN_DURATION.fast }),
+    fast: () =>
+      m.reader_page_turn_fast({
+        duration: durationFormat.format(PAGE_TURN_DURATION.fast),
+      }),
     normal: () =>
-      m.reader_page_turn_normal({ duration: PAGE_TURN_DURATION.normal }),
-    slow: () => m.reader_page_turn_slow({ duration: PAGE_TURN_DURATION.slow }),
+      m.reader_page_turn_normal({
+        duration: durationFormat.format(PAGE_TURN_DURATION.normal),
+      }),
+    slow: () =>
+      m.reader_page_turn_slow({
+        duration: durationFormat.format(PAGE_TURN_DURATION.slow),
+      }),
     slide: m.reader_page_turn_slide,
   } satisfies Record<PageTurnStyle, () => string>;
 
@@ -60,11 +78,12 @@
     aria-labelledby="{id}-label"
     aria-describedby="{id}-note"
     class="inline-setting-control max-inline-full"
-    fieldClass="max-medium:min-block-native-menu-item"
+    fieldClass={targetClass}
+    optionClass={targetClass}
     usesAppMenu
     value={chosen}
     {choices}
-    onChoose={(speed) => {
+    onChoose={(speed: PageTurnStyle) => {
       settings.change("pageTurn", speed);
     }}
   />

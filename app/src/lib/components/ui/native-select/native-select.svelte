@@ -30,6 +30,7 @@
   let {
     class: className,
     fieldClass,
+    optionClass,
     icon,
     iconSize = ICON_SIZE,
     choices,
@@ -41,6 +42,7 @@
   }: FieldAttributes & {
     class?: ClassValue;
     fieldClass?: string;
+    optionClass?: ClassValue;
     icon?: typeof ChevronDown;
     iconSize?: number;
     choices: readonly SelectChoice<Value>[];
@@ -92,6 +94,7 @@
       </SelectPrimitive.Trigger>
       <SelectMenu
         {choices}
+        {optionClass}
         {...name}
         class="min-inline-(--bits-select-anchor-width)"
       />

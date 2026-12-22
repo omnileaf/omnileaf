@@ -129,10 +129,13 @@ test("puts each label of Pages and Light beside its control, on phones as on des
   );
   const rightEdge = Math.round(mode.x + mode.width);
 
-  for (const name of ["Tap zones", "Page turn"]) {
-    const group = panel.getByRole("group", { name });
-    await group.scrollIntoViewIfNeeded();
-    const control = await boxOf(group);
+  for (const [role, name] of [
+    ["group", "Tap zones"],
+    ["combobox", "Page turn"],
+  ] as const) {
+    const field = panel.getByRole(role, { name });
+    await field.scrollIntoViewIfNeeded();
+    const control = await boxOf(field);
     const label = await boxOf(panel.getByText(name, { exact: true }));
     expect(centreOf(label), name).toBeCloseTo(centreOf(control), 0);
     expect(Math.round(control.x + control.width), name).toBe(rightEdge);
@@ -146,6 +149,70 @@ test("puts each label of Pages and Light beside its control, on phones as on des
     expect(Math.round(control.x + control.width), name).toBe(rightEdge);
   }
 });
+
+test.describe("before the first book opens", () => {
+  test.use({ hasSeenReaderGuide: false });
+
+  for (const [profile, expectedSpeed] of [
+    ["fresh", "Normal · 350 ms"],
+    ["upgrading", "Instant"],
+  ] as const) {
+    test(`keeps the ${profile} reader's page turn when disabling the tap guide before opening a book`, async ({
+      page,
+    }) => {
+      if (profile === "upgrading") {
+        await page.addInitScript(() => {
+          const key = "omnileaf.readerHints.tapGuide";
+          if (localStorage.getItem(key) === null) {
+            localStorage.setItem(key, "on");
+          }
+        });
+      }
+      await page.goto("/settings/reading");
+      const guide = page.getByRole("switch", { name: "Tap guide" });
+      await guide.click();
+      await expect(guide).toHaveAttribute("aria-checked", "false");
+      await openBook(page);
+
+      const settings = await openSettings(page);
+      await expect(
+        settings.getByRole("combobox", { name: "Page turn" }),
+      ).toHaveText(expectedSpeed);
+    });
+  }
+});
+
+test(
+  "gives the Page turn trigger and every option a native touch target",
+  { tag: "@native" },
+  async ({ page, platform }) => {
+    test.skip(
+      platform !== "ios" && platform !== "android",
+      "native mobile touch targets",
+    );
+    const android = platform === "android";
+    if (android) {
+      await page.setViewportSize({ width: 820, height: 1180 });
+    }
+    await openBook(page);
+    await page
+      .getByRole("button", { name: "Reading settings", exact: true })
+      .click();
+    const trigger = page.getByRole("combobox", { name: "Page turn" });
+    const target = android ? 48 : 44;
+
+    await expect(trigger).toBeVisible();
+    expect((await boxOf(trigger)).height).toBeGreaterThanOrEqual(target);
+    await trigger.click();
+
+    const menu = page.getByRole("listbox", { name: "Page turn" });
+    const items = menu.getByRole("option");
+    await expect(items).toHaveCount(4);
+    for (const option of await items.all()) {
+      expect((await boxOf(option)).height).toBeGreaterThanOrEqual(target);
+    }
+  },
+);
 
 test("names the layouts in full and says how to zoom, on phones", async ({
   page,
