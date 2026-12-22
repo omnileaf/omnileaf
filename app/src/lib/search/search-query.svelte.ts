@@ -36,8 +36,16 @@ export class SearchQuery {
     return { text: this.text.trim(), filter: this.#filter() };
   }
 
-  type(typed: string): void {
-    const taken = takeFilterWords(typed, this.words, this.locale);
+  type(typed: string, caret = typed.length): { text: string; caret: number } {
+    let removedBeforeCaret = 0;
+    const taken = takeFilterWords(
+      typed,
+      this.words,
+      this.locale,
+      (offset, length) => {
+        removedBeforeCaret += Math.min(length, Math.max(0, caret - offset));
+      },
+    );
     this.text = taken.text;
     this.conditions = [
       ...this.conditions,
@@ -45,6 +53,7 @@ export class SearchQuery {
         (condition) => !this.conditions.includes(condition),
       ),
     ];
+    return { text: taken.text, caret: caret - removedBeforeCaret };
   }
 
   startOver(typed: string): void {

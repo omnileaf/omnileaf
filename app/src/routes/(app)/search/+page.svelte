@@ -460,7 +460,10 @@
     query.type(typed);
   }
 
-  function toggle(condition: FilterCondition): void {
+  function toggle(condition: FilterCondition, hadFocus = false): void {
+    if (hadFocus) {
+      searchInput?.focus({ preventScroll: true });
+    }
     query.toggle(condition);
   }
 
@@ -829,7 +832,7 @@
     text={query.text}
     conditions={query.conditions}
     {filterPlace}
-    onType={type}
+    onType={(typed: string, caret: number) => query.type(typed, caret)}
     onRemove={toggle}
     onClear={() => {
       if (filterPlace === "token") {

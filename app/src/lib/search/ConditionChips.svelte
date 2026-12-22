@@ -9,6 +9,7 @@
   import type { FilterCondition } from "#lib/library/library-listing.ts";
   import { m } from "#lib/paraglide/messages.js";
 
+  import { followConditionReflow } from "./condition-reflow.svelte";
   import { CONDITION_LABELS } from "./condition-labels";
 
   type Look = "row" | "field" | "material";
@@ -44,13 +45,20 @@
     class: className,
   }: {
     conditions: readonly FilterCondition[];
-    onRemove: (condition: FilterCondition) => void;
+    onRemove: (condition: FilterCondition, hadFocus?: boolean) => void;
     look: Look;
     class?: ClassValue;
   } = $props();
+  let row = $state<HTMLUListElement | null>(null);
+
+  followConditionReflow(
+    () => (look === "row" ? row : null),
+    () => (look === "row" ? conditions.join(" ") : ""),
+  );
 </script>
 
 <ul
+  bind:this={row}
   aria-label={m.search_conditions()}
   class={["flex gap-xs", LOOKS[look].list, className]}
 >
@@ -60,14 +68,17 @@
     })}
     <Badge look="condition" class={LOOKS[look].chip}>
       {#snippet child({ props })}
-        <li {...props}>
+        <li {...props} data-condition-reflow>
           {CONDITION_LABELS[condition]()}
           <Tooltip
             label={removeLabel}
             type="button"
             aria-label={removeLabel}
-            onclick={() => {
-              onRemove(condition);
+            onclick={(event: MouseEvent) => {
+              onRemove(
+                condition,
+                event.currentTarget === document.activeElement,
+              );
             }}
           >
             {#snippet child({ props: removeProps })}

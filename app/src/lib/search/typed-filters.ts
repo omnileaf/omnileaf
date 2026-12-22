@@ -17,6 +17,7 @@ export function takeFilterWords(
   typed: string,
   words: FilterWords,
   locale: string,
+  onTake?: (offset: number, length: number) => void,
 ): TypedFilters {
   const conditionOf = new Map(
     FILTER_CONDITIONS.map((condition) => [
@@ -25,15 +26,19 @@ export function takeFilterWords(
     ]),
   );
   const conditions: FilterCondition[] = [];
-  const text = typed.replace(FINISHED_WORD, (finished, word: string) => {
-    const condition = conditionOf.get(word.toLocaleLowerCase(locale));
-    if (condition === undefined) {
-      return finished;
-    }
-    if (!conditions.includes(condition)) {
-      conditions.push(condition);
-    }
-    return "";
-  });
+  const text = typed.replace(
+    FINISHED_WORD,
+    (finished, word: string, offset: number) => {
+      const condition = conditionOf.get(word.toLocaleLowerCase(locale));
+      if (condition === undefined) {
+        return finished;
+      }
+      if (!conditions.includes(condition)) {
+        conditions.push(condition);
+      }
+      onTake?.(offset, finished.length);
+      return "";
+    },
+  );
   return { text, conditions };
 }

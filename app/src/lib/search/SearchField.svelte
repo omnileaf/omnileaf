@@ -17,6 +17,7 @@
   import { ROW_FOCUS_RING } from "#lib/components/ui/item/looks.ts";
 
   import { CONDITION_LABELS } from "./condition-labels";
+  import { followConditionReflow } from "./condition-reflow.svelte";
   import ConditionChips from "./ConditionChips.svelte";
   import { isComposing } from "./composition";
   import { ANDROID_SEARCH_VIEW, type FilterPlace } from "./search-look";
@@ -42,7 +43,10 @@
     text: string;
     conditions: readonly FilterCondition[];
     filterPlace: FilterPlace;
-    onType: (typed: string) => void;
+    onType: (
+      typed: string,
+      caret: number,
+    ) => { text: string; caret: number } | undefined;
     onRemove: (condition: FilterCondition) => void;
     onClear: () => void;
     onEscape: () => void;
@@ -64,6 +68,16 @@
   const hasTokens = $derived(filterPlace === "token" && conditions.length > 0);
   const canClear = $derived(text !== "" || hasTokens);
 
+  let group = $state<HTMLDivElement | null>(null);
+  let composing = $state(false);
+  let pendingComposition: HTMLInputElement | undefined;
+
+  followConditionReflow(
+    () => group,
+    () => (filterPlace === "row" ? "" : conditions.join(" ")),
+    () => composing,
+  );
+
   onMount(() => {
     input?.setSelectionRange(text.length, text.length);
   });
@@ -77,20 +91,65 @@
     }
   }
 
+  function commitInput(field: HTMLInputElement): void {
+    const typed = field.value;
+    const kept = onType(typed, field.selectionStart ?? typed.length);
+    if (kept !== undefined && kept.text !== typed) {
+      field.value = kept.text;
+      field.setSelectionRange(kept.caret, kept.caret);
+    }
+  }
+
   function typeIn(event: Event & { currentTarget: HTMLInputElement }): void {
-    const typed = event.currentTarget.value;
-    void keepText(() => {
-      onType(typed);
+    if (composing || (event instanceof InputEvent && event.isComposing)) {
+      return;
+    }
+    pendingComposition = undefined;
+    commitInput(event.currentTarget);
+  }
+
+  function startComposition(): void {
+    pendingComposition = undefined;
+    composing = true;
+  }
+
+  function endComposition(
+    event: CompositionEvent & { currentTarget: HTMLInputElement },
+  ): void {
+    const field = event.currentTarget;
+    composing = false;
+    pendingComposition = field;
+    queueMicrotask(() => {
+      if (
+        pendingComposition === field &&
+        input === field &&
+        field.isConnected
+      ) {
+        pendingComposition = undefined;
+        commitInput(field);
+      }
     });
   }
 
+  function remove(condition: FilterCondition, hadFocus?: boolean): void {
+    if (!composing) {
+      if (hadFocus) {
+        input?.focus({ preventScroll: true });
+      }
+      onRemove(condition);
+    }
+  }
+
   function clear(): void {
+    if (composing) {
+      return;
+    }
     void keepText(onClear);
     input?.focus();
   }
 
   function keyDown(event: KeyboardEvent): void {
-    if (isComposing(event)) {
+    if (composing || isComposing(event)) {
       return;
     }
     if (onKey(event)) {
@@ -110,7 +169,7 @@
   }
 </script>
 
-<InputGroup class={fieldClass}>
+<InputGroup bind:ref={group} class={fieldClass}>
   {#if platform === "android" && !android.isOn}
     <Icon name="search" size={SEARCH_ICON_SIZE} class="shrink-0 text-muted" />
   {:else if platform !== "android"}
@@ -133,8 +192,9 @@
             condition: CONDITION_LABELS[condition](),
           })}
           class="flex shrink-0 snap-start items-center rounded-full bg-native-button-primary px-native-search-token-inline text-native-notice-label/native-notice-label font-native-notice-label tracking-native-notice-label text-native-on-button-primary min-block-native-search-token {ROW_FOCUS_RING} focus-visible:outline-native-on-button-primary"
-          onclick={() => {
-            onRemove(condition);
+          data-condition-reflow
+          onclick={(event) => {
+            remove(condition, event.currentTarget === document.activeElement);
           }}
         >
           {CONDITION_LABELS[condition]()}
@@ -144,7 +204,7 @@
   {:else if conditions.length > 0 && filterPlace === "field"}
     <ConditionChips
       {conditions}
-      {onRemove}
+      onRemove={remove}
       look={android.isOn ? "material" : "field"}
       class={android.isOn
         ? "max-inline-2/3 min-inline-none"
@@ -162,6 +222,7 @@
     aria-autocomplete={listId === undefined ? undefined : "list"}
     aria-activedescendant={listId === undefined ? undefined : activeId}
     data-arrival-focus
+    data-condition-reflow
     aria-label={m.search_field()}
     placeholder={m.search_field()}
     maxlength={SEARCH_MAX_CHARS}
@@ -173,6 +234,8 @@
       "no-search-cancel text-body large:text-search-wide ios:max-medium:self-stretch ios:max-medium:text-native-search-field/native-search-field ios:max-medium:font-native-search-field ios:max-medium:tracking-native-search-field",
       hasTokens && "shrink-0 basis-1/2",
     ]}
+    oncompositionstart={startComposition}
+    oncompositionend={endComposition}
     oninput={typeIn}
     onkeydown={keyDown}
   />
