@@ -228,6 +228,7 @@ export const DEFAULT_BACKEND: FakeBackend = {
     });
   },
   readyBook: () => null,
+  pagePanels: () => null,
   dropReadyBook: () => undefined,
   croppedPagePaths: (paths, crop) =>
     paths.map((path) => `${path}${CROP_SUFFIXES[crop]}`),

@@ -4197,3 +4197,24 @@ test("counts a found library and copied files only while 18+ series are shown", 
     files: null,
   });
 });
+
+test("returns whole-page panel metadata only for paths in the open sample book", async () => {
+  const { backend } = backendFor();
+  const book = await backend.openBook(sampleBookId(4, 1), []);
+  const [page] = book.pages;
+  if (page === undefined) {
+    throw new Error("the sample book has no pages");
+  }
+
+  const request = { path: page.path, direction: "rightToLeft" } as const;
+  expect(await backend.pagePanels(request)).toEqual({
+    kind: "wholePage",
+    size: page.size,
+  });
+  expect(
+    await backend.pagePanels({ ...request, path: `${page.path}/cropped` }),
+  ).toBeNull();
+
+  await backend.openBook(sampleBookId(4, 2), []);
+  expect(await backend.pagePanels(request)).toBeNull();
+});

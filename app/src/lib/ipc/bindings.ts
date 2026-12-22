@@ -134,6 +134,7 @@ export const commands = {
 	markSeriesRead: (series: (string & { readonly __brand: "SeriesId" })[]) => typedError<(string & { readonly __brand: "BookId" })[], IpcError>(__TAURI_INVOKE("mark_series_read", { series })),
 	openBook: (id: string & { readonly __brand: "BookId" }, undecodable: ProbedFormat[]) => typedError<OpenedBook, IpcError>(__TAURI_INVOKE("open_book", { id, undecodable })),
 	readyBook: (id: string & { readonly __brand: "BookId" }, crop: PageCrop, generation: string) => typedError<null, IpcError>(__TAURI_INVOKE("ready_book", { id, crop, generation })),
+	pagePanels: (request: PagePanelsRequest) => typedError<{ kind: "wholePage"; size: PageDimensions } | { kind: "panels"; size: PageDimensions; panels: PagePanelRect[] } | null, IpcError>(__TAURI_INVOKE("page_panels", { request })),
 	dropReadyBook: (generation: string) => __TAURI_INVOKE<void>("drop_ready_book", { generation }),
 	fileToOpen: () => typedError<{
 	book: string & { readonly __brand: "BookId" },
@@ -1132,6 +1133,22 @@ export type PageCrop = "whole" | "borders" | "sideBorders";
 export type PageDimensions = {
 	width: number,
 	height: number,
+};
+
+/**  A rectangle in original page pixels measured from the upper-left corner. */
+export type PagePanelRect = {
+	x: number,
+	y: number,
+	width: number,
+	height: number,
+};
+
+/**  Original page dimensions and, when confidently detected, rectangles in reading order. */
+export type PagePanels = { kind: "wholePage"; size: PageDimensions } | { kind: "panels"; size: PageDimensions; panels: PagePanelRect[] };
+
+export type PagePanelsRequest = {
+	path: string & { readonly __brand: "PagePath" },
+	direction: ReadingDirection,
 };
 
 export type PageTurn = "previous" | "next";

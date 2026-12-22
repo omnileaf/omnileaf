@@ -15,6 +15,7 @@ import {
   type LibraryListing,
   type LibrarySortBy,
   type LibraryView,
+  type PageDimensions,
   type Platform,
   type ReadTo,
   type RemovalFailure,
@@ -987,6 +988,7 @@ export function sampleBackend(
     hasOwnFolders
       ? linkedFolders.find((folder) => folder.series.has(series.number))
       : undefined;
+  let openPageSizes = new Map<string, PageDimensions>();
   let listing: LibraryListing = {
     ...NEW_LIBRARY_LISTING,
     sort: { by: "dateAdded", direction: "descending" },
@@ -3376,30 +3378,32 @@ export function sampleBackend(
       const readablePages = isDamaged
         ? book.pageCount - DAMAGED_PAGES_LOST
         : book.pageCount;
+      const pages = Array.from({ length: readablePages }, (_, page) => {
+        const kind = series.isStrip ? "strips" : "pages";
+        const named = `${String(series.number)}-${String(series.art)}-${String(slot)}-${String(page + 1)}`;
+        const fault = page === startPage ? scenario.reader : "fine";
+        const path =
+          fault === "page-held"
+            ? `${kind}/${HELD_PAGE_PREFIX}${named}`
+            : fault === "page-fails"
+              ? `${kind}/${FAILING_PAGE_PREFIX}${named}`
+              : `${kind}/${named}`;
+        return {
+          path,
+          thumbnail: `thumbnails/${kind}/${named}`,
+          size: series.isStrip
+            ? { width: STRIP_WIDTH, height: STRIP_HEIGHT }
+            : { width: PAGE_WIDTH, height: PAGE_HEIGHT },
+        };
+      });
+      openPageSizes = new Map(pages.map(({ path, size }) => [path, size]));
       return {
         id,
         title: book.title,
         series: sampleSeriesId(series.number),
         seriesNumber: series.number,
         seriesTitle: titleOf(series),
-        pages: Array.from({ length: readablePages }, (_, page) => {
-          const kind = series.isStrip ? "strips" : "pages";
-          const named = `${String(series.number)}-${String(series.art)}-${String(slot)}-${String(page + 1)}`;
-          const fault = page === startPage ? scenario.reader : "fine";
-          const path =
-            fault === "page-held"
-              ? `${kind}/${HELD_PAGE_PREFIX}${named}`
-              : fault === "page-fails"
-                ? `${kind}/${FAILING_PAGE_PREFIX}${named}`
-                : `${kind}/${named}`;
-          return {
-            path,
-            thumbnail: `thumbnails/${kind}/${named}`,
-            size: series.isStrip
-              ? { width: STRIP_WIDTH, height: STRIP_HEIGHT }
-              : { width: PAGE_WIDTH, height: PAGE_HEIGHT },
-          };
-        }),
+        pages,
         startPage,
         reading: wireReading(book.reading),
         ...kindAndNumbersOf(book),
@@ -3416,6 +3420,10 @@ export function sampleBackend(
         secondsPerPage: SAMPLE_LEARNED_SECONDS_PER_PAGE,
         isInLibrary: true,
       };
+    },
+    pagePanels: ({ path }) => {
+      const size = openPageSizes.get(path);
+      return size === undefined ? null : { kind: "wholePage", size };
     },
     bookPlace: placeOf,
     bookFile: (id) => {
