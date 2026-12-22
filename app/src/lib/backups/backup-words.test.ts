@@ -25,6 +25,7 @@ function status(change: Partial<BackupStatus> = {}): BackupStatus {
   return {
     settings: { on: true, every: "day", keep: "seven" },
     lastBackup: { atMs: TODAY_AT_14, place: "homeBackups" },
+    destination: "homeBackups",
     failure: null,
     late: false,
     folderProblem: null,
@@ -108,6 +109,17 @@ test("says Backups stopped and asks for attention under one rule: three days sin
     text: "Backups stopped",
     isStopped: true,
   });
+});
+
+test("asks for a first backup when attempts have failed for three days", () => {
+  const failed = status({
+    lastBackup: null,
+    failure: { atMs: NOW, kind: "unwritable" },
+    stoppedSinceMs: NOW - 3 * DAY_MS,
+  });
+
+  expect(backupsAttention(failed, NOW)).toEqual({ kind: "missed", days: null });
+  expect(backupsSummary(failed, CLOCK).text).toBe("Backups stopped");
 });
 
 test("asks for attention only after three days of a folder problem or missed backups", () => {
@@ -210,7 +222,7 @@ test("words the status block for a late backup, a folder problem and a full phon
   ).toBe("Couldn’t back up. This phone is out of space.");
   expect(
     statusWords(
-      status({ lastBackup: { atMs: TODAY_AT_14, place: "insideApp" } }),
+      status({ lastBackup: null, destination: "insideApp" }),
       HOME,
       CLOCK,
     ).line,

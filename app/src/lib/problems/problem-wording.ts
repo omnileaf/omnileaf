@@ -121,7 +121,10 @@ function backupsStoppedWording(
       }
     : {
         ...words,
-        detail: m.backups_attention_days({ count: attention.days }),
+        detail:
+          attention.days === null
+            ? m.backups_summary_none()
+            : m.backups_attention_days({ count: attention.days }),
         fix: m.backups_back_up_now(),
       };
 }

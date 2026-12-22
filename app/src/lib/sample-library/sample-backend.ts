@@ -88,7 +88,6 @@ import {
   RESTORE_OUTCOMES,
   type RestoreScenario,
   sampleBackupCommands,
-  sampleBackupStatus,
   UNDO_OUTCOMES,
   type UndoScenario,
 } from "./sample-backups.ts";
@@ -2319,11 +2318,10 @@ export function sampleBackend(
       ],
       next: null,
     }),
-    automaticBackups: () =>
-      sampleBackupStatus(scenario.backups, automaticBackups, hidesAdult()),
+    automaticBackups: () => sampleBackups.status(automaticBackups),
     changeAutomaticBackups: (settings) => {
       automaticBackups = settings;
-      return sampleBackupStatus(scenario.backups, settings, hidesAdult());
+      return sampleBackups.status(settings);
     },
     ...sampleBackups.commands,
     checkStorage: () => {

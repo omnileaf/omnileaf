@@ -41,6 +41,7 @@ function answered<Args extends unknown[], Data>(
 const NEVER_BACKED_UP: BackupStatus = {
   settings: { on: true, every: "day", keep: "seven" },
   lastBackup: null,
+  destination: "homeBackups",
   failure: null,
   late: false,
   folderProblem: null,

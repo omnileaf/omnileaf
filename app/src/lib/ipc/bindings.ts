@@ -402,6 +402,7 @@ export type BackupPlace =
 export type BackupStatus = {
 	settings: AutomaticBackups,
 	lastBackup: LastBackup | null,
+	destination: BackupPlace,
 	/**  The last failure, only when no backup succeeded after it. */
 	failure: LastFailure | null,
 	/**  Automatic backups are on but none ran for longer than twice the interval and a day, as when Android stops the app's jobs. */

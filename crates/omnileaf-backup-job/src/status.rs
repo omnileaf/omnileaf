@@ -16,6 +16,7 @@ const DAY_MS: i64 = 86_400_000;
 pub struct BackupStatus {
     pub settings: AutomaticBackups,
     pub last_backup: Option<LastBackup>,
+    pub destination: BackupPlace,
     /// The last failure, only when no backup succeeded after it.
     pub failure: Option<LastFailure>,
     /// Automatic backups are on but none ran for longer than twice the interval and a day, as when Android stops the app's jobs.
@@ -86,7 +87,16 @@ impl BackupStatus {
                 );
             }
         }
-        Self::of(AutomaticBackups::read(data_folder), &record, now_ms)
+        let mut status = Self::of(AutomaticBackups::read(data_folder), &record, now_ms);
+        if status.folder_problem.is_none()
+            && omnileaf_engine::read_home_tree(data_folder)
+                .ok()
+                .flatten()
+                .is_some()
+        {
+            status.destination = BackupPlace::HomeBackups;
+        }
+        status
     }
 
     /// Late counts from the last check, or from the first failed attempt when none was checked since, so backups that keep failing turn late too.
@@ -127,6 +137,7 @@ impl BackupStatus {
         Self {
             settings,
             last_backup,
+            destination: BackupPlace::InsideApp,
             failure,
             late,
             folder_problem: record

@@ -75,6 +75,7 @@ export function automaticBackupsWith(settings: AutomaticBackups): BackupStatus {
   return {
     settings,
     lastBackup: null,
+    destination: "homeBackups",
     failure: null,
     late: false,
     folderProblem: null,
@@ -124,6 +125,7 @@ export function sampleBackupStatus(
       return {
         ...status,
         lastBackup: { atMs: LAST_BACKUP_MS, place: "insideApp" },
+        destination: "insideApp",
         folderProblem: {
           kind: state === "refused" ? "cannotHoldBackups" : "unreachable",
           sinceMs: LAST_BACKUP_MS - DAY_MS,
@@ -134,6 +136,7 @@ export function sampleBackupStatus(
       return {
         ...status,
         lastBackup: { atMs: LAST_BACKUP_MS, place: "insideApp" },
+        destination: "insideApp",
       };
     case "trimmed":
       return {
@@ -219,6 +222,7 @@ function afterAWhile<Answer>(answer: Answer): Promise<Answer> {
 /** The sample's backup commands, and a way for adding a folder to link the next folder a restore named, as picking it would. */
 export interface SampleBackups {
   readonly commands: BackupCommands;
+  readonly status: (settings: AutomaticBackups) => BackupStatus;
   readonly linkNextFolder: () => void;
 }
 
@@ -236,6 +240,7 @@ export function sampleBackupCommands(
   let chosen: { readonly handle: string; readonly sealed: boolean } | null =
     null;
   const beforeRestoring: RecentBackup[] = [];
+  const manual: RecentBackup[] = [];
   let foldersToLink = {
     folders: [] as { name: string; place: string }[],
     putOff: false,
@@ -275,10 +280,21 @@ export function sampleBackupCommands(
     }
   };
   const isHeld = (asked: string): boolean => chosen?.handle === asked;
-  const written = (): BackUpNow =>
-    choice.state === "unreachable" || choice.state === "refused"
-      ? { kind: "written", place: "insideApp" }
-      : { kind: "written", place: "homeBackups" };
+  const written = (): BackUpNow => {
+    const place = sampleBackupStatus(
+      choice.state,
+      DEFAULT_AUTOMATIC_BACKUPS,
+      false,
+    ).destination;
+    const atMs = LAST_BACKUP_MS + 2 * HOUR_MS + manual.length * 60_000;
+    manual.unshift({
+      id: { place, file: sampleBackupName(atMs) },
+      kind: "automatic",
+      atMs,
+      device: SAMPLE_DEVICE,
+    });
+    return { kind: "written", place };
+  };
   const restore = (asked: string): RestoreOutcome => {
     if (!isHeld(asked) || chosen?.sealed !== false) {
       return { kind: "expired" };
@@ -381,7 +397,10 @@ export function sampleBackupCommands(
       foldersToLink = { folders: [], putOff: false };
       return "undone";
     },
-    recentBackups: () => sampleRecent(choice.state, beforeRestoring),
+    recentBackups: () => [
+      ...manual,
+      ...sampleRecent(choice.state, beforeRestoring),
+    ],
     foldersToLink: () => foldersToLink,
     putOffLinkingFolders: () => {
       foldersToLink = { ...foldersToLink, putOff: true };
@@ -390,6 +409,23 @@ export function sampleBackupCommands(
   };
   return {
     commands,
+    status: (settings) => {
+      const status = sampleBackupStatus(
+        choice.state,
+        settings,
+        choice.hidesAdult(),
+      );
+      const latest = manual[0];
+      return latest === undefined
+        ? status
+        : {
+            ...status,
+            lastBackup: { atMs: latest.atMs, place: latest.id.place },
+            failure: null,
+            late: false,
+            stoppedSinceMs: status.folderProblem?.sinceMs ?? null,
+          };
+    },
     linkNextFolder: () => {
       foldersToLink = {
         ...foldersToLink,

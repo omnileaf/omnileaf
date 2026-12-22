@@ -71,7 +71,7 @@ export interface BackupsSummary {
 
 export type BackupsAttention =
   | { readonly kind: "folder"; readonly problem: FolderProblemKind }
-  | { readonly kind: "missed"; readonly days: number };
+  | { readonly kind: "missed"; readonly days: number | null };
 
 /** Backups that are on and have failed, found no folder or run late for three days in a row ask for attention, and only then say they stopped. */
 export function backupsAttention(
@@ -89,9 +89,10 @@ export function backupsAttention(
   if (folderProblem !== null) {
     return { kind: "folder", problem: folderProblem.kind };
   }
-  return lastBackup === null
-    ? undefined
-    : { kind: "missed", days: daysBefore(lastBackup.atMs, now) };
+  return {
+    kind: "missed",
+    days: lastBackup === null ? null : daysBefore(lastBackup.atMs, now),
+  };
 }
 
 export function backupsSummary(
@@ -142,11 +143,8 @@ export function undoLosesWords(left: HistoryLeftOutShown): string {
     : m.backups_undo_loses_before({ date: longDate(left.keptFromMs) });
 }
 
-/** Backups go inside the app while the record says the last one went there and no folder problem explains why. */
 export function goesInsideApp(status: BackupStatus): boolean {
-  return (
-    status.folderProblem === null && status.lastBackup?.place === "insideApp"
-  );
+  return status.destination === "insideApp";
 }
 
 export function statusWords(
