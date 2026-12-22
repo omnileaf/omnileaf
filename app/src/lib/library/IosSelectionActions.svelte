@@ -1,20 +1,24 @@
 <script lang="ts">
   import { Trash } from "@lucide/svelte";
   import { Portal } from "bits-ui";
+  import type { Attachment } from "svelte/attachments";
 
   import { Button } from "#lib/components/ui/button/index.ts";
   import { m } from "#lib/paraglide/messages.js";
 
+  import { SELECTION_REVEAL_LOOK } from "./selection-reveal.ts";
   import type { LabelsFrom } from "./series-selection";
 
   let {
     keepsLabels,
+    reveal,
     isSpread,
     onLabels,
     onMarkRead,
     onDelete,
   }: {
     keepsLabels: boolean;
+    reveal?: Attachment | undefined;
     isSpread: boolean;
     onLabels: (from: LabelsFrom) => void;
     onMarkRead: () => void;
@@ -49,9 +53,11 @@
 <Portal>
   <div
     role="group"
+    {@attach reveal}
     aria-label={m.library_selection_toolbar()}
     class={[
       "fixed inset-x-lg inset-be-floating-gap z-tab-bar flex items-center",
+      SELECTION_REVEAL_LOOK,
       isSpread ? "justify-between" : "justify-center gap-md",
     ]}
   >

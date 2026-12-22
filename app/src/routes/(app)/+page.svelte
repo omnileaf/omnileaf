@@ -130,6 +130,7 @@
   import IosLabelSeriesSheet from "#lib/library/IosLabelSeriesSheet.svelte";
   import IosSelectionActions from "#lib/library/IosSelectionActions.svelte";
   import LibrarySelectionActions from "#lib/library/LibrarySelectionActions.svelte";
+  import { selectionReveal } from "#lib/library/selection-reveal.ts";
   import LibrarySelectionHeader from "#lib/library/LibrarySelectionHeader.svelte";
   import { isNotConnected } from "#lib/library/not-connected.ts";
   import { selectionActions } from "#lib/library/selection-actions.ts";
@@ -590,6 +591,9 @@
     await loadMissingFolders();
   }
   const selection = new Selection<SeriesId>();
+  const revealSelectionActions = $derived(
+    selection.isSelecting ? selectionReveal() : undefined,
+  );
   endsOnBack(
     () => selection.isSelecting,
     () => {
@@ -2066,6 +2070,7 @@
           {#if isIos}
             <IosSelectionActions
               {keepsLabels}
+              reveal={revealSelectionActions}
               isSpread={isIosPhone}
               onLabels={labelPicked}
               onMarkRead={markPickedRead}
@@ -2076,7 +2081,7 @@
           {:else}
             <LibrarySelectionActions
               count={selection.count}
-              total={seriesCount.count ?? loaded?.series.items.length ?? 0}
+              reveal={revealSelectionActions}
               isPill={docksFilter}
               {keepsLabels}
               onLabels={labelPicked}

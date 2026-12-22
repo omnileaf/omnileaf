@@ -21,6 +21,10 @@
   import { m } from "#lib/paraglide/messages.js";
 
   import type { SelectionAction } from "./selection-actions.ts";
+  import {
+    SELECTION_REVEAL_LOOK,
+    selectionReveal,
+  } from "./selection-reveal.ts";
 
   interface BarButton {
     readonly look: string;
@@ -53,6 +57,7 @@
     actions?: readonly SelectionAction[];
   } = $props();
 
+  const reveal = selectionReveal();
   const width = new WindowWidth();
   const onPhone = $derived(isPhone(platform, width.current));
   const onIosPhone = $derived(platform === "ios" && onPhone);
@@ -110,8 +115,9 @@
 <div
   data-page-toolbar
   {@attach onIosPhone && marksPickingBar}
+  {@attach reveal}
   class={[
-    "motion-navigation:animate-library-selection-reveal android:max-medium:motion-navigation:animate-library-selection-reveal-android",
+    SELECTION_REVEAL_LOOK,
     onAndroidPhone
       ? ANDROID_BAR
       : [
@@ -157,7 +163,7 @@
   {:else if onIosPhone}
     {@render selectAll()}
     <p
-      class="flex-1 truncate min-inline-none {foldingBarLook(platform)
+      class="flex-1 wrap-anywhere min-inline-none {foldingBarLook(platform)
         .title} {NATIVE_TOP_BAR.barTitle}"
       aria-live="polite"
     >

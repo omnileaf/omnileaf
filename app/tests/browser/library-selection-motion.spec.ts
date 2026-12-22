@@ -6,6 +6,7 @@ import {
   boxOf,
   DEFAULT_BACKEND,
   expect,
+  framesOrAMomentPassed,
   selectByLongPress,
   setTextScale,
   settle,
@@ -13,7 +14,8 @@ import {
   testOnlyInItsWebview,
   test,
 } from "./fixtures.ts";
-import { sampleSeries } from "./series-catalog.ts";
+import { commandsAsked } from "./fake-backend.ts";
+import { pagedSeries, sampleSeries } from "./series-catalog.ts";
 
 const LIBRARY = sampleSeries(12);
 const REVEAL = "library-selection-reveal";
@@ -108,7 +110,7 @@ test(
     const cancel = page.getByRole("button", {
       name: platform === "ios" ? "Done" : "Cancel selecting",
     });
-    await expect(root).toHaveAttribute("data-selection-reveals", "1");
+    await expect(root).toHaveAttribute("data-selection-reveals", "2");
     await expect(root).toHaveAttribute("data-checked-on-reveal", "1");
     await expect(
       series(page).getByRole("checkbox", { checked: true }),
@@ -120,7 +122,7 @@ test(
       series(page).getByRole("checkbox", { checked: true }),
     ).toHaveCount(LIBRARY.length);
     expect([await boxOf(cancel), await boxOf(all)]).toEqual(boxes);
-    await expect(root).toHaveAttribute("data-selection-reveals", "1");
+    await expect(root).toHaveAttribute("data-selection-reveals", "2");
     await cancel.tap();
     await expect(cancel).toHaveCount(0);
     await expect(page.getByRole("navigation", { name: "Main" })).toBeVisible();
@@ -165,6 +167,65 @@ test.describe("Library selection in the macOS toolbar", () => {
   testOnlyInItsWebview("macos");
   test.use({ platform: "macos", viewport: { width: 1280, height: 800 } });
 
+  test("waits for a drag from empty space to touch the first cover", async ({
+    page,
+  }) => {
+    await page.goto("/");
+    await watchReveals(page);
+    const cards = series(page).getByRole("listitem");
+    const first = await boxOf(cards.nth(0));
+    const second = await boxOf(cards.nth(1));
+    const gap = (first.x + first.width + second.x) / 2;
+    const dragInset = 10;
+    await page.mouse.move(gap, first.y + dragInset);
+    await page.mouse.down();
+    await page.mouse.move(gap, first.y + dragInset * 2);
+    const root = page.locator("html");
+    await expect(page.locator("[data-drag-box]")).toBeVisible();
+    await expect(
+      series(page).getByRole("checkbox", { checked: true }),
+    ).toHaveCount(0);
+    await framesOrAMomentPassed(page);
+    await expect(root).not.toHaveAttribute("data-selection-reveals", /.+/);
+
+    const dragY = first.y + dragInset * 2;
+    const coverX = second.x + second.width / 2;
+    const checked = series(page).getByRole("checkbox", { checked: true });
+    const group = page.getByRole("group", { name: "Selected series" });
+    await page.mouse.move(coverX, dragY);
+    await expect(root).toHaveAttribute("data-selection-reveals", "1");
+    await expect(root).toHaveAttribute("data-checked-on-reveal", "1");
+    await page.mouse.move(gap, dragY);
+    await expect(checked).toHaveCount(0);
+    await expect(group).toHaveCount(0);
+    await page.mouse.move(coverX, dragY);
+    await expect(checked).toHaveCount(1);
+    await settle(group);
+    await expect(root).toHaveAttribute("data-selection-reveals", "1");
+    await page.mouse.up();
+  });
+
+  test("does not play an old reveal after motion is re-enabled", async ({
+    page,
+  }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.goto("/");
+    await watchReveals(page);
+    await series(page)
+      .getByRole("link")
+      .first()
+      .click({ modifiers: ["Meta"] });
+    const group = page.getByRole("group", { name: "Selected series" });
+    await expect(group).toBeVisible();
+
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await settle(group);
+    await expect(page.locator("html")).not.toHaveAttribute(
+      "data-selection-reveals",
+      /.+/,
+    );
+  });
+
   test("keeps Finder-style checks and reveals the actions only once per session", async ({
     page,
   }) => {
@@ -199,6 +260,60 @@ test.describe("Library selection in the macOS toolbar", () => {
 test.describe("Library selection in the Linux action pill", () => {
   testOnlyInItsWebview("linux");
   test.use({ platform: "linux", viewport: { width: 1440, height: 900 } });
+
+  let deferredTotal = Promise.withResolvers<number>();
+  const PAGED_LIBRARY = sampleSeries(150);
+  const readPage = pagedSeries(() => PAGED_LIBRARY);
+  let readLaterPage = false;
+
+  test.describe("with a count that arrives after the first page", () => {
+    test.use({
+      backend: {
+        ...DEFAULT_BACKEND,
+        librarySeries: (after, listing) => {
+          readLaterPage ||= after !== null;
+          return readPage(after, listing);
+        },
+        librarySeriesCount: () => deferredTotal.promise,
+      },
+    });
+
+    test("keeps the action pill steady through paging and a delayed total", async ({
+      page,
+    }) => {
+      deferredTotal = Promise.withResolvers<number>();
+      readLaterPage = false;
+      await page.goto("/");
+      await watchReveals(page);
+      await series(page)
+        .getByRole("link")
+        .first()
+        .click({ modifiers: ["Control"] });
+      const group = page.getByRole("group", { name: "Selected series" });
+      const button = group.getByRole("button", { name: "Mark as read" });
+      const position = await boxOf(button);
+
+      await expect(async () => {
+        await page.getByRole("main").evaluate((main) => {
+          main.scrollTo({ top: main.scrollHeight });
+        });
+        expect(readLaterPage).toBe(true);
+      }).toPass();
+      expect((await boxOf(button)).x).toBe(position.x);
+
+      deferredTotal.resolve(PAGED_LIBRARY.length);
+      await expect
+        .poll(async () => (await commandsAsked(page)).unanswered)
+        .toBe(0);
+      await framesOrAMomentPassed(page);
+      await settle(group);
+      expect((await boxOf(button)).x).toBe(position.x);
+      await expect(page.locator("html")).toHaveAttribute(
+        "data-selection-reveals",
+        "2",
+      );
+    });
+  });
 
   test("holds the pill buttons steady when the count gains a digit", async ({
     page,
@@ -246,14 +361,13 @@ test(
       );
     }
     await all.tap();
-    await expect(
-      page.getByText(
-        pseudo.library_selected_series.replace(
-          "{count}",
-          String(LIBRARY.length),
-        ),
-      ),
-    ).toBeVisible();
+    const count = page.getByText(
+      pseudo.library_selected_series.replace("{count}", String(LIBRARY.length)),
+    );
+    await expect(count).toBeVisible();
+    expect(
+      await count.evaluate((label) => label.scrollWidth <= label.clientWidth),
+    ).toBe(true);
     expect([await boxOf(all), await boxOf(done)]).toEqual(buttons);
     await done.tap();
     await expect(done).toHaveCount(0);

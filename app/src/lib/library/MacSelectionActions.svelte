@@ -6,6 +6,10 @@
   import { m } from "#lib/paraglide/messages.js";
 
   import type { SelectionAction } from "./selection-actions.ts";
+  import {
+    SELECTION_REVEAL_LOOK,
+    selectionReveal,
+  } from "./selection-reveal.ts";
 
   const ICON_SIZE = 16;
 
@@ -19,6 +23,7 @@
     onDelete: () => void;
   } = $props();
 
+  const reveal = selectionReveal();
   const everyAction = $derived([
     ...actions,
     {
@@ -30,12 +35,13 @@
   ]);
 </script>
 
-<div
-  role={hasSelection ? "group" : undefined}
-  aria-label={hasSelection ? m.library_selection_toolbar() : undefined}
-  class="flex items-center gap-2xs motion-navigation:animate-library-selection-reveal"
->
-  {#if hasSelection}
+{#if hasSelection}
+  <div
+    role="group"
+    aria-label={m.library_selection_toolbar()}
+    class="flex items-center gap-2xs {SELECTION_REVEAL_LOOK}"
+    {@attach reveal}
+  >
     {#each everyAction as { name, icon: Icon, label, act } (name)}
       <Tooltip {label} type="button" aria-label={label} onclick={act}>
         {#snippet child({ props })}
@@ -49,5 +55,5 @@
         {/snippet}
       </Tooltip>
     {/each}
-  {/if}
-</div>
+  </div>
+{/if}
