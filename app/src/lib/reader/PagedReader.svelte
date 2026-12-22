@@ -382,13 +382,13 @@
     | undefined = $state();
   let paged:
     | {
-        place: () => SpreadPlace | undefined;
-        shiftInFlight: () => number;
-        canPanAcross: () => boolean;
         captureFramedZoomPoint: (point: {
           x: number;
           y: number;
         }) => (() => void) | undefined;
+        place: () => SpreadPlace | undefined;
+        shiftInFlight: () => number;
+        canPanAcross: () => boolean;
         holdPoint: (point: { x: number; y: number }) => void;
         imageState: (
           path: PagePanelsRequest["path"],

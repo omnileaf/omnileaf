@@ -755,6 +755,20 @@
     );
   }
 
+  const releasesZoomAnchor: Attachment<HTMLDivElement> = (element) => {
+    const release = () => {
+      heldPoint = undefined;
+    };
+    const stopPointer = on(element, "pointerdown", release);
+    const stopWheel = on(element, "wheel", release);
+    const stopKey = on(element, "keydown", release);
+    return () => {
+      stopPointer();
+      stopWheel();
+      stopKey();
+    };
+  };
+
   function keepHeldPoint(scale: number, page: number): void {
     const held = heldPoint;
     heldPoint = undefined;
@@ -791,20 +805,6 @@
       ) > spaceWidth
     );
   }
-
-  const releasesZoomAnchor: Attachment<HTMLDivElement> = (element) => {
-    const release = () => {
-      heldPoint = undefined;
-    };
-    const stopPointer = on(element, "pointerdown", release);
-    const stopWheel = on(element, "wheel", release);
-    const stopKey = on(element, "keydown", release);
-    return () => {
-      stopPointer();
-      stopWheel();
-      stopKey();
-    };
-  };
 
   export function shiftInFlight(): number {
     const cell = scroller?.querySelector<HTMLElement>("[data-turns]");
