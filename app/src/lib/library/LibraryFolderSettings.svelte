@@ -4,6 +4,7 @@
   import { SvelteSet } from "svelte/reactivity";
 
   import { assertNever } from "#lib/assert-never.ts";
+  import { Icon } from "#lib/components/ui/icon/index.ts";
   import ChangeHomeButton from "#lib/first-launch/ChangeHomeButton.svelte";
   import ChangeHomeRow from "#lib/first-launch/ChangeHomeRow.svelte";
   import type {
@@ -399,13 +400,17 @@
   <RowActionButton
     label={m.folder_order_action({ name: folderTitle(shown) })}
     tooltip={m.folder_order_title()}
-    class={FOLDER_ACTION}
+    class={["ios:max-medium:text-accent", FOLDER_ACTION]}
     onclick={(event: MouseEvent & { currentTarget: HTMLButtonElement }) => {
       readingOrderAsker = event.currentTarget;
       editingReadingOrder = folder;
     }}
   >
-    <ArrowDownUp size={ACTION_ICON_SIZE} aria-hidden="true" />
+    {#if android.isOn}
+      <Icon name="arrow-down-up" />
+    {:else}
+      <ArrowDownUp size={ACTION_ICON_SIZE} aria-hidden="true" />
+    {/if}
   </RowActionButton>
   {@render rescanButton(folder)}
 {/snippet}

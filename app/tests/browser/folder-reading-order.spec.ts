@@ -1,4 +1,4 @@
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 
 import pseudo from "../../messages/en-XA.json" with { type: "json" };
 
@@ -65,6 +65,13 @@ function settingsButton(page: Page, name: string) {
   return page.getByRole("button", {
     name: `Reading order for ${name}`,
     exact: true,
+  });
+}
+
+function glyphLook(button: Locator) {
+  return button.locator("svg, [data-icon]").evaluate((glyph) => {
+    const { width, height } = glyph.getBoundingClientRect();
+    return { width, height, colour: getComputedStyle(glyph).color };
   });
 }
 
@@ -418,6 +425,25 @@ test(
     await expect(skip).toHaveCount(0);
   },
 );
+
+for (const platform of ["ios", "android"] as const) {
+  test(`draws a folder's reading order glyph like its rescan glyph on ${platform}`, async ({
+    context,
+  }) => {
+    const page = await openFakeApp(context, {
+      ...backend(false),
+      appInfo: () => fakeAppInfo(platform),
+    });
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto("/settings/library");
+    const rescan = page.getByRole("button", { name: `Rescan ${FOLDER.name}` });
+    await expect(rescan).toBeVisible();
+
+    expect(await glyphLook(settingsButton(page, FOLDER.name))).toEqual(
+      await glyphLook(rescan),
+    );
+  });
+}
 
 for (const { platform, returnToLibrary } of [
   { platform: "linux", returnToLibrary: openLibrary },
