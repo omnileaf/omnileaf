@@ -90,9 +90,11 @@ test.each([
   async (platform, size) => {
     await openSheet(platform, size);
 
-    expect(
-      document.querySelectorAll('[data-slot="toggle-group"]').length,
-    ).toBeGreaterThan(4);
+    for (const name of ["Apply to", "Page layout", "Background", "Controls"]) {
+      await expect
+        .element(page.getByRole("group", { name, exact: true }))
+        .toHaveAttribute("data-slot", "toggle-group");
+    }
     expect(page.getByRole("radiogroup").elements()).toHaveLength(0);
   },
 );
