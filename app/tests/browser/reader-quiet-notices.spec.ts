@@ -182,6 +182,7 @@ test.describe("the reader on a phone", { tag: "@native" }, () => {
         ...readerBackend(DEFAULT_BACKEND),
         openBook: () => ({ ...readerBook(NOT_STARTED), bookmarkedPages: [] }),
         bookmarkPages: () => null,
+        addBookmarksUndoable: (added) => ({ added, undo: 1 }),
       },
     });
 

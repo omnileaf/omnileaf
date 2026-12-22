@@ -54,6 +54,7 @@ const REFUSING_WRITES: FakeBackend = {
   openBook: () => ({ ...readerBook(NOT_STARTED), bookmarkedPages: [] }),
   markBooksUndoable: refused,
   bookmarkPages: refused,
+  addBookmarksUndoable: refused,
   offerInterfaceErrorReport: reports.offer,
 };
 
