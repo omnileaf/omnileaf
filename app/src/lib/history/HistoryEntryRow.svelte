@@ -27,7 +27,6 @@
     usesStandIns,
     actions,
     look,
-    id,
     withinSeries = false,
   }: {
     entry: HistoryEntry;
@@ -36,7 +35,6 @@
     usesStandIns: boolean;
     actions: HistoryEntryActions;
     look: HistoryEntryLook;
-    id?: string;
     withinSeries?: boolean;
   } = $props();
 
@@ -59,7 +57,7 @@
   );
 </script>
 
-<li {id} class={["flex items-center py-xs android:-me-sm", look.row]}>
+<li class={["flex items-center py-xs android:-me-sm", look.row]}>
   <a
     href={resolve("/read/[book]", { book: entry.book })}
     data-history-book={listed.book}

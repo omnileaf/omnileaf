@@ -55,50 +55,38 @@
     hasOpened ||= expanded;
   }
 
-  async function restoreRowFocus(book: string | undefined): Promise<void> {
+  let panel: HTMLDivElement | undefined = $state();
+  let disclosure: HTMLButtonElement | undefined = $state();
+
+  async function focusSurvivingBook(): Promise<void> {
     await tick();
-    if (document.activeElement !== document.body) {
-      return;
+    if (document.activeElement === document.body) {
+      panel?.querySelector<HTMLElement>("[data-history-book]")?.focus();
     }
-    const row = document.getElementById(id);
-    const links = row?.querySelectorAll<HTMLAnchorElement>(
-      "[data-history-book]",
-    );
-    const sameBook = Array.from(links ?? []).find(
-      (link) => link.dataset.historyBook === book,
-    );
-    (
-      sameBook ??
-      row?.querySelector<HTMLElement>("[data-history-series]") ??
-      links?.[0]
-    )?.focus({ preventScroll: true });
   }
 
   $effect.pre(() => {
-    const willHaveSeveral = hasSeveral;
+    const grouped = hasSeveral;
     const active = document.activeElement;
     if (
-      !(active instanceof HTMLElement) ||
-      !document.getElementById(id)?.contains(active)
+      grouped &&
+      disclosure === undefined &&
+      (panel?.contains(active) ||
+        panel?.querySelector("button[aria-expanded='true']"))
     ) {
-      return;
-    }
-    const hadSeveral = document.getElementById(panelId) !== null;
-    if (hadSeveral === willHaveSeveral) {
-      return;
-    }
-    if (willHaveSeveral) {
       expanded = true;
       hasOpened = true;
+    } else if (!grouped && disclosure !== undefined && active === disclosure) {
+      void focusSurvivingBook();
     }
-    void restoreRowFocus(active.dataset.historyBook);
   });
 </script>
 
-{#if hasSeveral}
-  <li {id}>
+<li>
+  {#if hasSeveral}
     <div class="flex py-xs android:-me-sm">
       <button
+        bind:this={disclosure}
         type="button"
         id={`${id}-toggle`}
         data-history-series
@@ -125,40 +113,39 @@
         />
       </button>
     </div>
-    <div
-      id={panelId}
-      inert={!expanded}
-      aria-hidden={!expanded}
-      class="grid motion-surface:transition-all motion-surface:duration-fast-spatial motion-surface:ease-fast-spatial"
-      style:grid-template-rows={expanded ? "1fr" : "0fr"}
-    >
-      <div class="overflow-clip min-block-none">
-        {#if hasOpened}
-          <ul class="ms-lg flex flex-col border-s border-border px-sm">
-            {#each series.entries as entry (entry.book)}
-              <HistoryEntryRow
-                {entry}
-                {group}
-                {formats}
-                {usesStandIns}
-                {actions}
-                {look}
-                withinSeries
-              />
-            {/each}
-          </ul>
-        {/if}
-      </div>
+  {/if}
+  <div
+    bind:this={panel}
+    id={panelId}
+    inert={hasSeveral && !expanded}
+    aria-hidden={hasSeveral && !expanded}
+    class={[
+      hasSeveral &&
+        "grid motion-surface:transition-all motion-surface:duration-fast-spatial motion-surface:ease-fast-spatial",
+    ]}
+    style:grid-template-rows={expanded ? "1fr" : "0fr"}
+  >
+    <div class={[hasSeveral && "overflow-clip min-block-none"]}>
+      {#if !hasSeveral || hasOpened}
+        <ul
+          role={hasSeveral ? undefined : "presentation"}
+          class={[
+            hasSeveral && "ms-lg flex flex-col border-s border-border px-sm",
+          ]}
+        >
+          {#each series.entries as entry (entry.book)}
+            <HistoryEntryRow
+              {entry}
+              {group}
+              {formats}
+              {usesStandIns}
+              {actions}
+              {look}
+              withinSeries={hasSeveral}
+            />
+          {/each}
+        </ul>
+      {/if}
     </div>
-  </li>
-{:else}
-  <HistoryEntryRow
-    {id}
-    entry={series.latest}
-    {group}
-    {formats}
-    {usesStandIns}
-    {actions}
-    {look}
-  />
-{/if}
+  </div>
+</li>

@@ -675,7 +675,66 @@ test.describe("with a series split across pages", () => {
     seriesNumber: 1,
     seriesTitle: seriesTitle(1),
   };
-  test.use({ backend: booksBackend([...firstPage, nextBook]) });
+  const paged = booksBackend([...firstPage, nextBook]);
+  let paging:
+    | {
+        requested: PromiseWithResolvers<undefined>;
+        ready: PromiseWithResolvers<undefined>;
+      }
+    | undefined;
+  test.use({
+    backend: {
+      ...paged,
+      readingHistory: async (after, of) => {
+        if (after !== null) {
+          paging?.requested.resolve(undefined);
+          await paging?.ready.promise;
+        }
+        return paged.readingHistory(after, of);
+      },
+    },
+  });
+
+  test.afterEach(() => {
+    paging?.ready.resolve(undefined);
+    paging = undefined;
+  });
+
+  test("keeps an entry's open actions and returns focus after paging groups it", async ({
+    page,
+  }) => {
+    paging = {
+      requested: Promise.withResolvers<undefined>(),
+      ready: Promise.withResolvers<undefined>(),
+    };
+    const { requested, ready } = paging;
+    await openHistory(page);
+    await expect(rows(page)).toHaveCount(ENTRIES_PER_PAGE);
+    await rows(page).last().scrollIntoViewIfNeeded();
+    await requested.promise;
+    const more = page.getByRole("button", {
+      name: "More for Sample Series 01, Volume 1",
+    });
+    await more.click();
+    const actions = isDesktop(page)
+      ? page.getByRole("menu")
+      : page.getByRole("dialog");
+    await expect(actions).toBeVisible();
+
+    ready.resolve(undefined);
+
+    await expect(
+      page.locator("[data-history-series]").filter({ hasText: seriesTitle(1) }),
+    ).toBeAttached();
+    await expect(actions).toBeVisible();
+    await expect(
+      menuAction(actions, page, "Remove from History"),
+    ).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(actions).toBeHidden();
+    await expect(more).toBeFocused();
+    await expect(more).toBeInViewport();
+  });
 
   test("merges a later page into the same series and keeps the focused book", async ({
     page,
@@ -698,3 +757,129 @@ test.describe("with a series split across pages", () => {
     ).toBeAttached();
   });
 });
+
+function readToday(number: number, minutesAgo: number): WireEntry {
+  return entry(
+    number,
+    new Date(
+      THURSDAY_EVENING.getTime() - minutesAgo * MINUTE * 1000,
+    ).toISOString(),
+    { state: "end" },
+  );
+}
+
+const FIRST_SERIES = {
+  series: seriesId(1),
+  seriesNumber: 1,
+  seriesTitle: seriesTitle(1),
+};
+const LATE_BOOK = { ...readToday(30, 30), ...FIRST_SERIES };
+const LAST_BOOK = { ...readToday(31, 31), ...FIRST_SERIES };
+
+test.describe("with three books in one expanded group", () => {
+  const grouped = booksBackend([readToday(1, 0), LATE_BOOK, LAST_BOOK]);
+  let removalReady: Promise<void> | undefined;
+  test.use({
+    backend: {
+      ...grouped,
+      removeFromHistory: async (book) => {
+        await removalReady;
+        return grouped.removeFromHistory(book);
+      },
+    },
+  });
+  test.afterEach(() => {
+    removalReady = undefined;
+  });
+
+  test("keeps visible focus within the expanded group after removing a middle book from its actions", async ({
+    page,
+  }) => {
+    await openHistory(page);
+    const disclosure = page.getByRole("button", {
+      name: /^Sample Series 01 3 books/,
+    });
+    await disclosure.click();
+    const more = page.getByRole("button", {
+      name: "More for Sample Series 01, Volume 30",
+    });
+    await more.click();
+    const actions = isDesktop(page)
+      ? page.getByRole("menu")
+      : page.getByRole("dialog");
+
+    await menuAction(actions, page, "Remove from History").click();
+
+    await expect(more).toHaveCount(0);
+    await expect(
+      page.getByRole("button", { name: /^Sample Series 01 2 books/ }),
+    ).toHaveAttribute("aria-expanded", "true");
+    const next = page.getByRole("link", { name: /Volume 31 ·/ });
+    await expect(next).toBeFocused();
+    await expect(next).toBeInViewport();
+  });
+
+  test("leaves deliberate search focus in place when removal finishes", async ({
+    page,
+  }) => {
+    test.skip(!isDesktop(page), "the search field stays visible on desktop");
+    const pending = Promise.withResolvers<undefined>();
+    removalReady = pending.promise;
+    await openHistory(page);
+    await page
+      .getByRole("button", { name: /^Sample Series 01 3 books/ })
+      .click();
+    const newest = page.getByRole("link", {
+      name: /Sample Series 01, Volume 1 ·/,
+    });
+    await newest.focus();
+    await page.keyboard.press("Delete");
+    const field = page.getByRole("searchbox", { name: "Search History" });
+    await field.focus();
+
+    pending.resolve(undefined);
+
+    await expect(newest).toHaveCount(0);
+    await expect(field).toBeFocused();
+  });
+});
+
+for (const count of [2, 3]) {
+  test.describe(`with ${String(count)} books spread down History`, () => {
+    const interleaved = Array.from({ length: 23 }, (_, index) =>
+      readToday(index + 2, index + 1),
+    );
+    test.use({
+      backend: booksBackend([
+        readToday(1, 0),
+        ...interleaved,
+        LATE_BOOK,
+        ...(count === 3 ? [LAST_BOOK] : []),
+      ]),
+    });
+
+    test("keeps visible focus on the surviving book after Delete reorders the group", async ({
+      page,
+    }) => {
+      await openHistory(page);
+      await page
+        .getByRole("button", {
+          name: new RegExp(`^Sample Series 01 ${String(count)} books`),
+        })
+        .click();
+      const newest = page.getByRole("link", {
+        name: /Sample Series 01, Volume 1 ·/,
+      });
+      await newest.focus();
+
+      await page.keyboard.press("Delete");
+
+      await expect(newest).toHaveCount(0);
+      const surviving = page.getByRole("link", {
+        name: /Sample Series 01, Volume 30 ·/,
+      });
+      await expect(surviving).toBeFocused();
+      await expect(surviving).toBeInViewport();
+    });
+  });
+}

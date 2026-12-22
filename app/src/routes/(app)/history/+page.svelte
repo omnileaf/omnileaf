@@ -126,7 +126,7 @@
       void goto(resolve("/(app)/series/[id]", { id: entry.series }));
     },
     remove: (entry) => {
-      void remove(entry);
+      void remove(entry, nextBookInSeries(entry.book));
     },
   };
 
@@ -134,6 +134,7 @@
     entry: HistoryEntry,
     nextFocus?: HTMLElement,
   ): Promise<void> {
+    const origin = document.activeElement;
     const removed = await commands.removeFromHistory(entry.book);
     if (removed.status === "error") {
       noticeFailureOf(
@@ -146,7 +147,7 @@
     }
     await history.load();
     if (nextFocus !== undefined) {
-      await restoreRemovalFocus(nextFocus);
+      await restoreRemovalFocus({ previous: nextFocus, origin });
     }
     notices.offerUndo({
       title: m.history_removed(),
@@ -202,25 +203,46 @@
 
   const HISTORY_FOCUS_TARGETS = "[data-history-series], [data-history-book]";
 
-  async function restoreRemovalFocus(previous: HTMLElement): Promise<void> {
+  function visibleBooks(): HTMLAnchorElement[] {
+    return [
+      ...document.querySelectorAll<HTMLAnchorElement>("[data-history-book]"),
+    ].filter((link) => link.closest("[inert]") === null);
+  }
+
+  function nextBookInSeries(
+    book: HistoryEntry["book"],
+  ): HTMLElement | undefined {
+    const row = visibleBooks()
+      .find((link) => link.dataset.historyBook === book)
+      ?.closest("li");
+    return (
+      (
+        row?.nextElementSibling ?? row?.previousElementSibling
+      )?.querySelector<HTMLElement>("[data-history-book]") ?? undefined
+    );
+  }
+
+  async function restoreRemovalFocus({
+    previous,
+    origin,
+  }: {
+    readonly previous: HTMLElement;
+    readonly origin: Element | null;
+  }): Promise<void> {
     await tick();
-    if (document.activeElement !== document.body) {
-      return;
-    }
     const book = previous.dataset.historyBook;
     const target =
       book === undefined
         ? document.getElementById(previous.id)
-        : [
-            ...document.querySelectorAll<HTMLAnchorElement>(
-              "[data-history-book]",
-            ),
-          ].find(
-            (link) =>
-              link.dataset.historyBook === book &&
-              link.closest("[inert]") === null,
-          );
-    target?.focus({ preventScroll: true });
+        : visibleBooks().find((link) => link.dataset.historyBook === book);
+    const active = document.activeElement;
+    if (
+      target &&
+      (active === document.body || active === origin || active === target)
+    ) {
+      target.focus({ preventScroll: true });
+      target.scrollIntoView({ block: "nearest", inline: "nearest" });
+    }
   }
 
   function moveThroughEntries(event: KeyboardEvent): void {
