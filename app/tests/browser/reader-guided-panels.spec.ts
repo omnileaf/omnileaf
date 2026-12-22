@@ -43,6 +43,16 @@ async function read(page: Page): Promise<void> {
   ).toBeVisible();
 }
 
+async function revealControls(page: Page): Promise<void> {
+  const reveal = page.getByRole("button", {
+    name: "Show the controls",
+    exact: true,
+  });
+  if (await reveal.isVisible()) {
+    await reveal.click();
+  }
+}
+
 async function guide(page: Page): Promise<void> {
   await page.getByRole("button", { name: READER_MORE }).click();
   await page.getByText("Guided panels", { exact: true }).click();
@@ -271,13 +281,7 @@ test(
     await expect(page.getByText("Panel 2 of 2")).toBeVisible();
 
     const before = [...shown];
-    const reveal = page.getByRole("button", {
-      name: "Show the controls",
-      exact: true,
-    });
-    if (await reveal.isVisible()) {
-      await reveal.click();
-    }
+    await revealControls(page);
     await page
       .getByRole("button", { name: "Reading settings", exact: true })
       .click();
@@ -329,11 +333,7 @@ test("a fresh jump starts at the first panel, even on the current page", async (
     pagePanels: panelsFor,
   });
   async function jump(target: string): Promise<void> {
-    const reveal = page.getByRole("button", {
-      name: "Show the controls",
-      exact: true,
-    });
-    if (await reveal.isVisible()) await reveal.click();
+    await revealControls(page);
     await page.getByRole("button", { name: READER_MORE }).click();
     await page
       .getByRole("menuitem", { name: "Jump to page" })
@@ -355,9 +355,7 @@ test("a fresh jump starts at the first panel, even on the current page", async (
   await expect(
     page.getByRole("img", { name: "Page 2", exact: true }),
   ).toBeVisible();
-  await page
-    .getByRole("button", { name: "Show the controls", exact: true })
-    .click();
+  await revealControls(page);
   await expect(
     page.getByRole("button", { name: "Return to page 1" }),
   ).toBeVisible();
