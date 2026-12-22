@@ -22,12 +22,9 @@ const BOOK_TO_READ: &str =
         book_state.is_read, book_state.is_started, book_state.position_page, book.page_count,
         book.kind, book.first_number, book.last_number, book.number_source,
         book.volume_number, book.volume_source,
-        CASE WHEN library_root.kind = 'linked' AND NOT EXISTS (
-            SELECT 1 FROM book AS sibling
-            JOIN book_state AS progress ON progress.book_id = sibling.id
-            WHERE sibling.series_local_id = series.local_id
-                AND (progress.is_started = 1 OR progress.is_read = 1)
-        ) THEN library_root.id END AS new_series_folder
+        CASE WHEN library_root.kind = 'linked'
+            AND series.started_count = 0 AND series.last_read_at_ms = 0
+            THEN library_root.id END AS new_series_folder
     FROM book
     JOIN series ON series.local_id = book.series_local_id
     JOIN book_file ON book_file.id = (
@@ -144,14 +141,11 @@ mod tests {
                 "SEARCH book USING PRIMARY KEY (id=?)",
                 "SEARCH series USING INTEGER PRIMARY KEY (rowid=?)",
                 "SEARCH book_file USING INTEGER PRIMARY KEY (rowid=?)",
-                "SCALAR SUBQUERY 2",
+                "SCALAR SUBQUERY 1",
                 "SEARCH candidate USING INDEX book_file_by_book (book_id=?)",
                 "SEARCH root USING INTEGER PRIMARY KEY (rowid=?)",
                 "SEARCH library_root USING INTEGER PRIMARY KEY (rowid=?)",
                 "SEARCH book_state USING PRIMARY KEY (book_id=?) LEFT-JOIN",
-                "CORRELATED SCALAR SUBQUERY 1",
-                "SEARCH sibling USING COVERING INDEX book_by_series_and_added (series_local_id=?)",
-                "SEARCH progress USING PRIMARY KEY (book_id=?)",
             ]
         );
     }

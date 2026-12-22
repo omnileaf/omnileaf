@@ -478,14 +478,29 @@ async fn opens_a_new_series_with_the_same_folder_identity_after_linking_again() 
     assert_eq!(second.new_series_folder, linked_again.folder);
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn omits_the_folder_default_for_a_series_with_restored_progress() {
+    assert_no_folder_default_after_restore("reading-order-progress", Some(2)).await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn omits_the_folder_default_for_a_series_with_only_a_restored_session() {
+    assert_no_folder_default_after_restore("reading-order-session", None).await;
+}
+
+async fn assert_no_folder_default_after_restore(name: &str, page: Option<u32>) {
     use omnileaf_engine::LibraryBackup;
 
-    let source = Shelf::with_two_books("reading-order-keeps-progress").await;
+    let source = Shelf::with_two_books(name).await;
     let first = source.restore(0).await;
-    source.show(&first, 2).await;
+    source.show(&first, page.unwrap_or_default()).await;
+    tokio::time::advance(Duration::from_secs(30)).await;
     source.close(&first).await;
+    assert_eq!(source.sessions_recorded().len(), 1);
+    assert_eq!(
+        source.reading(0).await,
+        page.map_or(BookReading::NotStarted, |index| started_on(index + 1))
+    );
     let second = source.book(1).await;
     let bytes = source
         .library
@@ -494,7 +509,7 @@ async fn omits_the_folder_default_for_a_series_with_restored_progress() {
         .unwrap()
         .out;
     let (_source_home, comics, cache) = source.closed();
-    let destination = ScratchFolder::new("reading-order-restored");
+    let destination = ScratchFolder::new(&format!("{name}-restored"));
     let fresh = Library::open(destination.path().to_path_buf(), FixedClock)
         .await
         .unwrap();
