@@ -85,7 +85,7 @@
 {/snippet}
 
 <StepFrame step="link" {onBack}>
-  <div class="flex flex-col gap-lg">
+  <div data-step-body class="flex flex-col gap-lg">
     <StepHeader>
       {#snippet badge()}
         <StepBadge icon={LinkHorizontal} />

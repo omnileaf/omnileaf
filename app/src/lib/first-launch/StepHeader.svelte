@@ -26,6 +26,7 @@
 </script>
 
 <div
+  data-step-intro
   class={[
     "flex flex-col",
     isSetupPage

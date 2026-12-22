@@ -114,6 +114,7 @@
 
   let adultTreatment: AdultTreatment = $state("blur");
   let card: HTMLElement | undefined = $state();
+  let hasChangedView = $state(false);
   let shownView: typeof view | undefined;
 
   onMount(() => {
@@ -198,6 +199,7 @@
 
   $effect(() => {
     if (shownView !== undefined && shownView !== view) {
+      hasChangedView = true;
       card?.querySelector<HTMLHeadingElement>("h1")?.focus();
     }
     shownView = view;
@@ -312,6 +314,7 @@
     ]}
   >
     <main
+      data-step-enter={hasChangedView ? "" : undefined}
       class={[
         "flex flex-1 flex-col min-inline-none",
         isSetupPage ? "min-block-none" : "pbs-safe-top expanded:pbs-none",

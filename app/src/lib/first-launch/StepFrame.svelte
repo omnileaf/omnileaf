@@ -84,7 +84,10 @@
       hasTopBar ? "pbs-sm" : "pbs-setup-first-top",
     ]}
   >
-    <div class="flex flex-col gap-xl inline-full max-inline-setup-column">
+    <div
+      data-step-body={step === "ready" ? undefined : ""}
+      class="flex flex-col gap-xl inline-full max-inline-setup-column"
+    >
       {@render children()}
     </div>
   </div>
@@ -136,6 +139,7 @@
     </header>
   {/if}
   <div
+    data-step-body={step === "ready" ? undefined : ""}
     class={[
       "flex flex-1 flex-col gap-lg px-xl pbs-sm expanded:flex-none expanded:px-step-dialog-inline expanded:pbs-xl expanded:pbe-xl",
       hasFooter ? "pbe-lg" : "pbe-sheet-bottom",
