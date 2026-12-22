@@ -666,11 +666,16 @@ async function movePointerAcrossClosingMenu(trigger: Locator): Promise<void> {
       menuId === null
         ? null
         : document.getElementById(menuId)?.querySelector('[role="menuitem"]');
+    if (!item) {
+      throw new Error(
+        "The open History menu has no action to receive the pointer",
+      );
+    }
     button.addEventListener(
       "focus",
       () => {
         queueMicrotask(() => {
-          item?.dispatchEvent(
+          item.dispatchEvent(
             new PointerEvent("pointermove", {
               bubbles: true,
               pointerType: "mouse",
