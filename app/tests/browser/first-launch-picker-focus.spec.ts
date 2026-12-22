@@ -41,12 +41,13 @@ test.describe("the picker on a narrow desktop window", () => {
         if (movesFocus) {
           await guide.focus();
         } else {
-          await add.press("Enter");
-          expect(picks).toBe(1);
+          await expect(add).toBeFocused();
+          await page.keyboard.press("Enter");
         }
         reply.resolve(null);
         await expect(add).toBeEnabled();
         await expect(movesFocus ? guide : add).toBeFocused();
+        expect(picks).toBe(1);
       },
     );
   }
@@ -72,3 +73,65 @@ test.describe("the prompt before Android's picker", () => {
     },
   );
 });
+
+for (const { platform, picker } of [
+  { platform: "android", picker: "first" },
+  { platform: "android", picker: "repeat" },
+  { platform: "ios", picker: "first" },
+] as const) {
+  test.describe(`the ${picker} native picker on ${platform}`, () => {
+    test.use({ platform });
+
+    for (const movesFocus of [false, true]) {
+      test(
+        movesFocus
+          ? "keeps later focus on cancellation"
+          : "returns keyboard focus to Add a folder after native cancellation",
+        { tag: "@native" },
+        async ({ page }) => {
+          await goToStep(page, 2);
+          const add = page.getByRole("button", { name: "Add a folder" });
+          await add.press("Enter");
+
+          const prompt = page.getByRole("alertdialog", {
+            name: "Pick a folder",
+          });
+          if (platform === "android") {
+            await prompt
+              .getByRole("button", { name: "Continue" })
+              .press("Enter");
+          }
+          await expect(prompt).toHaveCount(0);
+
+          if (picker === "repeat") {
+            await expect(add).toBeDisabled();
+            await expect.poll(() => picks).toBe(1);
+            reply.resolve(null);
+            await expect(add).toBeEnabled();
+            reply = Promise.withResolvers();
+            await add.press("Enter");
+            await expect(prompt).toHaveCount(0);
+          }
+
+          await expect(add).toBeDisabled();
+          const called = picker === "repeat" ? 2 : 1;
+          await expect.poll(() => picks).toBe(called);
+
+          const guide = page.getByRole("button", {
+            name: "How should my folders look?",
+          });
+          if (movesFocus) {
+            await guide.focus();
+          } else {
+            await expect(add).toBeFocused();
+            await page.keyboard.press("Enter");
+          }
+          reply.resolve(null);
+          await expect(add).toBeEnabled();
+          await expect(movesFocus ? guide : add).toBeFocused();
+          expect(picks).toBe(called);
+        },
+      );
+    }
+  });
+}

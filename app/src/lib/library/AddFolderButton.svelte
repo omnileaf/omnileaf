@@ -1,6 +1,5 @@
 <script lang="ts">
   import { Plus } from "@lucide/svelte";
-  import { tick } from "svelte";
 
   import { Icon } from "#lib/components/ui/icon/index.ts";
   import { Button, type ButtonLook } from "#lib/components/ui/button/index.ts";
@@ -41,7 +40,7 @@
     "below-list":
       "gap-sm rounded-full border border-accent px-lg text-accent inline-full min-block-touch-button touch:font-bold android:text-native-button-large android:touch:font-medium android:max-medium:tracking-native-button-large android:max-medium:border-native-button-outline-edge android:max-medium:text-muted android:max-medium:min-block-first-launch-button ios:rounded-ios-button desktop:rounded-control desktop:text-label desktop:min-block-pointer-button",
     "drop-area":
-      "gap-sm rounded-control border-accent px-lg text-label transition-control min-block-pointer-target enabled:hover:tint-hover enabled:active:tint-pressed windows:rounded-shadcn-button windows:border-button-outline-edge windows:bg-button-outline windows:font-medium windows:border-be-windows-stroke-strong windows:min-block-shadcn-button",
+      "gap-sm rounded-control border-accent px-lg text-label transition-control min-block-pointer-target not-aria-disabled:hover:tint-hover not-aria-disabled:active:tint-pressed windows:rounded-shadcn-button windows:border-button-outline-edge windows:bg-button-outline windows:font-medium windows:border-be-windows-stroke-strong windows:min-block-shadcn-button",
     "list-row": `${ROW_FOCUS_RING} justify-start gap-native-row-gap ps-native-row-start pe-native-row-end text-accent text-native-row-title/native-row-title font-native-row-title tracking-native-row-title min-block-native-row inline-full`,
   } satisfies Record<Placement, string>;
 
@@ -63,6 +62,9 @@
 
   const android = androidListLook();
   const isInHeading = $derived(placement === "page-heading");
+  const isSetupPicker = $derived(
+    placement === "drop-area" || placement === "below-list",
+  );
   const platform = currentPlatform();
   const width = new WindowWidth();
   const placedFit = $derived.by(() => {
@@ -86,40 +88,9 @@
     platform === "android" && "variant" in shown.button,
   );
 
-  async function pick(): Promise<void> {
-    const trigger = element;
-    if (
-      placement !== "drop-area" ||
-      trigger === null ||
-      trigger !== document.activeElement
-    ) {
-      await adding.add();
-      return;
-    }
-
-    const focusMoved = new AbortController();
-    document.addEventListener(
-      "focusin",
-      (event) => {
-        if (event.target !== trigger && event.target !== document.body) {
-          focusMoved.abort();
-        }
-      },
-      { capture: true, signal: focusMoved.signal },
-    );
-    try {
-      await adding.add(async () => {
-        await tick();
-        if (
-          !focusMoved.signal.aborted &&
-          trigger.isConnected &&
-          document.activeElement === document.body
-        ) {
-          trigger.focus({ preventScroll: true });
-        }
-      });
-    } finally {
-      focusMoved.abort();
+  function pick(): void {
+    if (!adding.isPickDisabled) {
+      void adding.add();
     }
   }
 </script>
@@ -128,10 +99,9 @@
   bind:ref={element}
   label={isInHeading ? m.library_add_folder() : undefined}
   type="button"
-  disabled={adding.isPickDisabled}
-  onclick={() => {
-    void pick();
-  }}
+  disabled={!isSetupPicker && adding.isPickDisabled}
+  aria-disabled={isSetupPicker && adding.isPickDisabled ? true : undefined}
+  onclick={pick}
 >
   {#snippet child({ props })}
     <Button
@@ -140,6 +110,7 @@
       class={[
         "inline-flex shrink-0 items-center justify-center",
         !isKitButton && "disabled:opacity-60",
+        isSetupPicker && "aria-disabled:opacity-60",
         shown.fit,
       ]}
     >
