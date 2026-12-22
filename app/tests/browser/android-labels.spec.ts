@@ -602,6 +602,7 @@ async function addUnbrokenTag(sheet: Locator): Promise<void> {
   await sheet.getByRole("button", { name: `Add ${UNBROKEN_TAG}` }).click();
 }
 
+/** WebKit can report the scale a chip's confirmation started from after drawing it at full size, so the chip is measured once it is still. */
 async function expectUnbrokenTagInside(
   page: Page,
   sheet: Locator,
@@ -612,6 +613,7 @@ async function expectUnbrokenTagInside(
     .getByRole("listitem")
     .filter({ has: page.getByRole("button", removeName) });
   await expect(remove).toBeVisible();
+  await settle(chip);
   const sheetBox = await boxOf(sheet);
   const removeBox = await boxOf(remove);
 
