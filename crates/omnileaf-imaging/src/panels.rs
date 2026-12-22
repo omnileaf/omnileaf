@@ -89,6 +89,17 @@ struct InkMap {
     step: usize,
 }
 
+struct PanelGeometry<'a> {
+    rows: &'a Range<usize>,
+    columns: Range<usize>,
+}
+
+struct PageGeometry {
+    original: Size,
+    decoded_width: usize,
+    decoded_height: usize,
+}
+
 impl InkMap {
     fn sample(pixels: &Grid<'_, [u8; 3]>) -> Self {
         let step = pixels
@@ -109,6 +120,11 @@ impl InkMap {
     }
 
     fn panel_rows(&self, original: Size, decoded: &Grid<'_, [u8; 3]>) -> Option<PanelRows> {
+        let page = PageGeometry {
+            original,
+            decoded_width: decoded.width,
+            decoded_height: decoded.height,
+        };
         let mut remaining = MAX_PANELS;
         let mut layout = Vec::new();
         for rows in self.horizontal_bands(0..self.height, 0..self.width)? {
@@ -119,7 +135,15 @@ impl InkMap {
             remaining = remaining.checked_sub(columns.len())?;
             let panels = columns
                 .into_iter()
-                .map(|columns| self.panel(&rows, columns, original, decoded))
+                .map(|columns| {
+                    self.panel(
+                        PanelGeometry {
+                            rows: &rows,
+                            columns,
+                        },
+                        &page,
+                    )
+                })
                 .collect::<Option<Vec<_>>>()?;
             if panels.is_empty() {
                 return None;
@@ -131,10 +155,8 @@ impl InkMap {
 
     fn panel(
         &self,
-        rows: &Range<usize>,
-        columns: Range<usize>,
-        original: Size,
-        decoded: &Grid<'_, [u8; 3]>,
+        PanelGeometry { rows, columns }: PanelGeometry<'_>,
+        page: &PageGeometry,
     ) -> Option<PanelRect> {
         let bands = self.horizontal_bands(rows.clone(), columns.clone())?;
         let [ink_rows] = bands.as_slice() else {
@@ -154,13 +176,13 @@ impl InkMap {
         if ink * PANEL_INK_DIVISOR < rows.len() * columns.len() {
             return None;
         }
-        let x = self.original_edge(columns.start, decoded.width, original.width);
-        let y = self.original_edge(rows.start, decoded.height, original.height);
+        let x = self.original_edge(columns.start, page.decoded_width, page.original.width);
+        let y = self.original_edge(rows.start, page.decoded_height, page.original.height);
         Some(PanelRect {
             x,
             y,
-            width: self.original_edge(columns.end, decoded.width, original.width) - x,
-            height: self.original_edge(rows.end, decoded.height, original.height) - y,
+            width: self.original_edge(columns.end, page.decoded_width, page.original.width) - x,
+            height: self.original_edge(rows.end, page.decoded_height, page.original.height) - y,
         })
     }
 
