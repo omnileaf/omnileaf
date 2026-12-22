@@ -174,14 +174,17 @@ test.describe("the bottom bar", { tag: "@native" }, () => {
     await expect(navigation(page)).toBeVisible();
   }
 
+  /** Reads the moves only once the new pill is fully shown, since Android starts them two frames after the tab becomes current and the browser may report the pill's grow another frame after its fade. */
   async function openHistoryFromTheLibrary(page: Page): Promise<Played[]> {
+    const history = navigation(page).getByRole("link", { name: "History" });
+    const pill = history.locator('[data-slot="navigation-pill"]');
     await settle(navigation(page));
+    await expect(pill).toHaveCSS("opacity", "0");
     await forgetPlayed(page);
 
-    await navigation(page).getByRole("link", { name: "History" }).click();
-    await expect(
-      navigation(page).getByRole("link", { name: "History" }),
-    ).toHaveAttribute("aria-current", "page");
+    await history.click();
+    await expect(history).toHaveAttribute("aria-current", "page");
+    await expect(pill).toHaveCSS("opacity", "1");
     await nextFrames(page);
     return (await played(page)).filter(
       ({ slot }) => slot === "navigation-pill" || slot === "navigation-icon",
