@@ -148,7 +148,7 @@ export const commands = {
 	readingRestored: (id: string & { readonly __brand: "BookId" }, page: number, utcOffset: number, arrival: ReadingArrival) => typedError<null, IpcError>(__TAURI_INVOKE("reading_restored", { id, page, utcOffset, arrival })),
 	turnedPastEnd: (id: string & { readonly __brand: "BookId" }) => typedError<null, IpcError>(__TAURI_INVOKE("turned_past_end", { id })),
 	pageShown: (id: string & { readonly __brand: "BookId" }, page: number, utcOffset: number) => typedError<null, IpcError>(__TAURI_INVOKE("page_shown", { id, page, utcOffset })),
-	closeBook: (id: string & { readonly __brand: "BookId" }) => typedError<null, IpcError>(__TAURI_INVOKE("close_book", { id })),
+	closeBook: (id: string & { readonly __brand: "BookId" }, generation: number) => typedError<null, IpcError>(__TAURI_INVOKE("close_book", { id, generation })),
 	readingHistory: (after: string & { readonly __brand: "HistoryCursor" } | null, of: HistoryOf) => typedError<HistoryPage, IpcError>(__TAURI_INVOKE("reading_history", { after, of })),
 	removeFromHistory: (book: string & { readonly __brand: "BookId" }) => typedError<number | null, IpcError>(__TAURI_INVOKE("remove_from_history", { book })),
 	restoreToHistory: (book: string & { readonly __brand: "BookId" }, mark: number | null) => typedError<null, IpcError>(__TAURI_INVOKE("restore_to_history", { book, mark })),
@@ -1099,6 +1099,7 @@ export type OpenedBackup = { kind: "preview"; handle: string; preview: RestorePr
 
 export type OpenedBook = {
 	id: string & { readonly __brand: "BookId" },
+	generation?: number | null,
 	title: string,
 	series: string & { readonly __brand: "SeriesId" },
 	/**  Zero for a file opened from outside the library. */

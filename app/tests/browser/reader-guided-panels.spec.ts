@@ -406,3 +406,42 @@ test("swipes within a page and returns from Up next to the last panel", async ({
   await page.keyboard.press("ArrowLeft");
   await expect(page.getByText("Panel 2 of 2")).toBeVisible();
 });
+
+test("closing the damage screen revokes its opening and continuing keeps it", async ({
+  context,
+}) => {
+  const closed: [string, number][] = [];
+  let generation = 0;
+  const page = await openFakeApp(context, {
+    ...DEFAULT_BACKEND,
+    openBook: () => ({
+      ...readerBook(NOT_STARTED),
+      generation: ++generation,
+      damage: { cause: "archiveEndsEarly", promisedPages: 50 },
+    }),
+    closeBook: (id, opening) => {
+      closed.push([id, opening]);
+      return null;
+    },
+    pagePanels: panelsFor,
+  });
+  await servePages(page);
+  await page.goto(`/read/${BOOK_ID}`);
+  const proceed = page.getByRole("button", {
+    name: /Read the .* pages that work/u,
+  });
+  await expect(proceed).toBeVisible();
+  await page
+    .getByRole("link", { name: /Back to/u })
+    .first()
+    .click();
+  await expect.poll(() => closed).toEqual([[BOOK_ID, 1]]);
+  await page.goto(`/read/${BOOK_ID}`);
+  await proceed.click();
+  await expect(
+    page.getByRole("img", { name: "Page 1", exact: true }),
+  ).toBeVisible();
+  await guide(page);
+  await expect(page.getByText("Panel 1 of 2")).toBeVisible();
+  expect(closed).toEqual([[BOOK_ID, 1]]);
+});

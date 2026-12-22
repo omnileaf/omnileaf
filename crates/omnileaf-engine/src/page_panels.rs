@@ -1,4 +1,7 @@
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::{
+    Arc, Mutex, MutexGuard, PoisonError, Weak,
+    atomic::{AtomicBool, Ordering},
+};
 
 use omnileaf_db::catalog::BookFileId;
 use omnileaf_formats::FormatError;
@@ -113,52 +116,93 @@ pub(crate) struct PanelSessions(Mutex<PanelSessionState>);
 
 #[derive(Default)]
 struct PanelSessionState {
-    pending: Option<Arc<PanelOpen>>,
+    generation: u32,
+    pending: Option<Weak<PanelOpen>>,
     active: Option<Arc<PanelSession>>,
 }
 
-pub(crate) struct PanelOpen(BookId);
+pub(crate) struct PanelOpen {
+    book: BookId,
+    pub(crate) generation: u32,
+}
 
 pub(crate) struct PanelSession {
     pub(crate) opened: OpenBook,
+    pub(crate) owner: Arc<()>,
+    generation: u32,
+    closed: AtomicBool,
     pub(crate) copy: BookFileId,
+}
+
+impl PanelSession {
+    pub(crate) fn is_closed(&self) -> bool {
+        self.closed.load(Ordering::Acquire)
+    }
 }
 
 impl PanelSessions {
     pub(crate) fn begin(&self, book: BookId) -> Arc<PanelOpen> {
-        let attempt = Arc::new(PanelOpen(book));
-        self.state().pending = Some(Arc::clone(&attempt));
+        let mut state = self.state();
+        state.generation = state.generation.wrapping_add(1);
+        let attempt = Arc::new(PanelOpen {
+            book,
+            generation: state.generation,
+        });
+        state.pending = Some(Arc::downgrade(&attempt));
         attempt
     }
 
-    pub(crate) fn opened(&self, attempt: &Arc<PanelOpen>, opened: OpenBook, copy: BookFileId) {
+    pub(crate) fn opened(
+        &self,
+        attempt: &Arc<PanelOpen>,
+        opened: OpenBook,
+        copy: BookFileId,
+        owner: Arc<()>,
+    ) -> bool {
         let mut state = self.state();
         if state
             .pending
             .as_ref()
-            .is_some_and(|pending| Arc::ptr_eq(pending, attempt))
+            .is_some_and(|pending| pending.ptr_eq(&Arc::downgrade(attempt)))
         {
             state.pending = None;
-            state.active = Some(Arc::new(PanelSession { opened, copy }));
+            if let Some(previous) = state.active.replace(Arc::new(PanelSession {
+                opened,
+                copy,
+                owner,
+                generation: attempt.generation,
+                closed: AtomicBool::new(false),
+            })) {
+                previous.closed.store(true, Ordering::Release);
+            }
+            return true;
         }
+        false
     }
 
-    pub(crate) fn close(&self, book: BookId) {
+    pub(crate) fn close(&self, book: BookId, generation: Option<u32>) -> bool {
         let mut state = self.state();
+        let matches = |current| generation.is_none_or(|generation| generation == current);
         if state
             .pending
             .as_ref()
-            .is_some_and(|attempt| attempt.0 == book)
+            .and_then(Weak::upgrade)
+            .is_some_and(|attempt| attempt.book == book && matches(attempt.generation))
         {
             state.pending = None;
         }
-        if state
+        if state.active.as_ref().is_some_and(|session| {
+            session.opened.file.book == book.0 && matches(session.generation)
+        }) {
+            if let Some(closed) = state.active.take() {
+                closed.closed.store(true, Ordering::Release);
+            }
+            return true;
+        }
+        state
             .active
             .as_ref()
-            .is_some_and(|session| session.opened.file.book == book.0)
-        {
-            state.active = None;
-        }
+            .is_none_or(|session| session.opened.file.book != book.0)
     }
 
     pub(crate) fn current(&self) -> Option<Arc<PanelSession>> {

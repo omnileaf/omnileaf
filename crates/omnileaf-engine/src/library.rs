@@ -99,6 +99,7 @@ use crate::{
     network_share::unreachable_share_of,
     open_books::BookFileAt,
     opened_file::OpenedFiles,
+    page_panels::PanelSessions,
     reading_pace::ReadingPaceSeen,
     reading_progress::{ReadingArrival, ReadingProgress, ReadingSaved},
     rescan::{Rescan, SeriesRenames, rescan},
@@ -156,6 +157,8 @@ pub type OpenTree = Arc<dyn Fn(&AndroidTree) -> Arc<dyn omnileaf_formats::Storag
 pub struct Library {
     pub(crate) store: Arc<Store>,
     reading: ReadingProgress,
+    pub(crate) panel_sessions: PanelSessions,
+    pub(crate) reader_lifecycle: tokio::sync::Mutex<()>,
     pub(crate) recent_undo: crate::library_undo::RecentUndo,
     catalog_change_lock: Mutex<()>,
     schedule: sync::Mutex<RescanSchedule>,
@@ -550,6 +553,8 @@ impl Library {
         let store = Arc::new(Store::new(database, clock));
         let library = Self {
             reading: ReadingProgress::start(Arc::clone(&store)),
+            panel_sessions: PanelSessions::default(),
+            reader_lifecycle: tokio::sync::Mutex::default(),
             recent_undo: crate::library_undo::RecentUndo::default(),
             store,
             catalog_change_lock: Mutex::new(()),
@@ -1910,7 +1915,28 @@ impl Library {
     /// Saves the page the reader showed last in the book, and nothing it shows in it from then on.
     #[tracing::instrument(skip_all, fields(%book))]
     pub async fn close_book(&self, book: BookId) -> Result<(), LibraryError> {
-        self.reading.closed(book).await
+        self.finish_opening(book, None).await
+    }
+
+    /// Closes the matching reader opening and saves its last shown page.
+    pub async fn close_book_opening(
+        &self,
+        book: BookId,
+        generation: u32,
+    ) -> Result<(), LibraryError> {
+        self.finish_opening(book, Some(generation)).await
+    }
+
+    async fn finish_opening(
+        &self,
+        book: BookId,
+        generation: Option<u32>,
+    ) -> Result<(), LibraryError> {
+        let _lifecycle = self.reader_lifecycle.lock().await;
+        if self.panel_sessions.close(book, generation) {
+            self.reading.closed(book).await?;
+        }
+        Ok(())
     }
 
     /// Saves at once the page the reader showed last and ends its reading session, as the app is put away.

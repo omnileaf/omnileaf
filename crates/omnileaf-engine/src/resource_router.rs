@@ -91,7 +91,6 @@ impl ResourceRouter {
         library: &Library,
         book: BookId,
     ) -> Result<(), crate::LibraryError> {
-        self.pages.close_panels(book);
         library.close_book(book).await
     }
 

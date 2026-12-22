@@ -3053,7 +3053,7 @@ test("keeps the new page and refuses Undo once reading supersedes a mark", async
     throw new Error("expected an Undo receipt");
   }
   await backend.pageShown(book, 13, 0);
-  await backend.closeBook(book);
+  await backend.closeBook(book, 0);
 
   const reopened = await backend.openBook(book, []);
   expect(reopened.startPage).toBe(13);
@@ -4215,12 +4215,18 @@ test("returns whole-page panel metadata only for paths in the open sample book",
     await backend.pagePanels({ ...request, path: `${page.path}/cropped` }),
   ).toBeNull();
 
-  await backend.closeBook(sampleBookId(4, 2));
+  await backend.closeBook(sampleBookId(4, 2), 0);
   expect(await backend.pagePanels(request)).toEqual({
     kind: "wholePage",
     size: page.size,
   });
-  await backend.closeBook(sampleBookId(4, 1));
+  const reopened = await backend.openBook(book.id, []);
+  await backend.closeBook(book.id, book.generation ?? 0);
+  expect(await backend.pagePanels(request)).toEqual({
+    kind: "wholePage",
+    size: page.size,
+  });
+  await backend.closeBook(reopened.id, reopened.generation ?? 0);
   expect(await backend.pagePanels(request)).toBeNull();
   await backend.openBook(sampleBookId(4, 1), []);
   await backend.openBook(sampleBookId(4, 2), []);

@@ -989,6 +989,7 @@ export function sampleBackend(
       ? linkedFolders.find((folder) => folder.series.has(series.number))
       : undefined;
   let openPanelBook: string | undefined;
+  let openingGeneration = 0;
   let openPageSizes = new Map<string, PageDimensions>();
   let listing: LibraryListing = {
     ...NEW_LIBRARY_LISTING,
@@ -3398,9 +3399,11 @@ export function sampleBackend(
         };
       });
       openPanelBook = id;
+      openingGeneration++;
       openPageSizes = new Map(pages.map(({ path, size }) => [path, size]));
       return {
         id,
+        generation: openingGeneration,
         title: book.title,
         series: sampleSeriesId(series.number),
         seriesNumber: series.number,
@@ -3484,7 +3487,13 @@ export function sampleBackend(
       keepReading(id, progress.turnedPastEnd(id, sampleBookOf(id).pageCount));
       return null;
     },
-    closeBook: (id) => {
+    closeBook: (id, generation) => {
+      if (
+        generation !== 0 &&
+        (openPanelBook !== id || openingGeneration !== generation)
+      ) {
+        return null;
+      }
       if (openPanelBook === id) {
         openPanelBook = undefined;
         openPageSizes.clear();

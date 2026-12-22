@@ -15,6 +15,7 @@
   import { getBookPresence } from "#lib/reader/book-presence.svelte.ts";
   import BookProblem from "#lib/reader/BookProblem.svelte";
   import DamagedBook from "#lib/reader/DamagedBook.svelte";
+  import type { BookId } from "#lib/reader/opened-book.ts";
   import PagedReader from "#lib/reader/PagedReader.svelte";
   import UnsupportedBook from "#lib/reader/UnsupportedBook.svelte";
   import { getScreenshotMode } from "#lib/screenshot-mode/screenshot-mode.svelte.ts";
@@ -71,7 +72,11 @@
   const tapWindow = readerTapWindow();
   const bookPresence = getBookPresence();
   const theme = getThemeSetting();
-  let damagedBookRead: string | undefined = $state();
+  let damagedBookRead: typeof shown | undefined = $state.raw();
+
+  function closeDamagedOpening(id: BookId, generation: number): void {
+    void commands.closeBook(id, generation);
+  }
 
   $effect(() => {
     bookPresence.isOpen = true;
@@ -96,7 +101,7 @@
   $effect(() => {
     if (
       shown.kind !== "found" ||
-      (shown.book.damage !== null && damagedBookRead !== shown.book.id)
+      (shown.book.damage !== null && damagedBookRead !== shown)
     ) {
       focusPageHeading();
     }
@@ -111,21 +116,24 @@
   });
 </script>
 
-{#if named.kind === "found" && named.book.damage !== null && damagedBookRead !== named.book.id}
-  <DamagedBook
-    book={named.book}
-    damage={named.book.damage}
-    platform={data.appInfo.platform}
-    onRead={() => {
-      damagedBookRead = named.book.id;
-    }}
-    onShowFile={showFile}
-    {wayBack}
-    onBack={leaveReader}
-  />
+{#if named.kind === "found" && named.book.damage !== null && damagedBookRead !== shown}
+  {#key shown.kind === "found" ? (shown.book.generation ?? shown.book.id) : undefined}
+    <DamagedBook
+      book={named.book}
+      damage={named.book.damage}
+      platform={data.appInfo.platform}
+      onRead={() => {
+        damagedBookRead = shown;
+      }}
+      onLeave={closeDamagedOpening}
+      onShowFile={showFile}
+      {wayBack}
+      onBack={leaveReader}
+    />
+  {/key}
 {:else if named.kind === "found"}
   {#if shown.kind === "found"}
-    {#key shown.book.id}
+    {#key shown.book.generation ?? shown.book.id}
       <PagedReader
         book={shown.book}
         platform={data.appInfo.platform}

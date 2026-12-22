@@ -1754,11 +1754,7 @@ async fn a_matching_close_revokes_panels_until_the_book_is_opened_again() {
             .unwrap()
             .is_some()
     );
-    reader
-        .router
-        .close_book(&reader.library, book.id)
-        .await
-        .unwrap();
+    reader.library.close_book(book.id).await.unwrap();
     assert_eq!(
         reader
             .router
@@ -1775,5 +1771,43 @@ async fn a_matching_close_revokes_panels_until_the_book_is_opened_again() {
             .await
             .unwrap()
             .is_some()
+    );
+}
+
+#[tokio::test]
+async fn a_late_close_cannot_revoke_a_new_opening_of_the_same_book() {
+    let reader = Reader::with_book("panel-late-close").await;
+    let first = reader.open(NOTHING_UNDECODABLE).await;
+    let current = reader.open(NOTHING_UNDECODABLE).await;
+    assert_ne!(first.generation, current.generation);
+    let request = PagePanelsRequest {
+        path: current.pages[0].path,
+        direction: ReadingDirection::LeftToRight,
+    };
+    reader
+        .library
+        .close_book_opening(first.id, first.generation.unwrap())
+        .await
+        .unwrap();
+    assert!(
+        reader
+            .router
+            .page_panels(&reader.library, request)
+            .await
+            .unwrap()
+            .is_some()
+    );
+    reader
+        .library
+        .close_book_opening(current.id, current.generation.unwrap())
+        .await
+        .unwrap();
+    assert_eq!(
+        reader
+            .router
+            .page_panels(&reader.library, request)
+            .await
+            .unwrap(),
+        None
     );
 }

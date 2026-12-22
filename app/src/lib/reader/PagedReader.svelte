@@ -211,13 +211,14 @@
   const arrival: ReadingArrival = untrack(() =>
     opensAtEnd ? "pagedBackInto" : "opened",
   );
+  const openingGeneration = untrack(() => book.generation ?? 0);
   const CORE: ReadingCore = {
     restored: (id, page) =>
       commands.readingRestored(id, page, utcOffsetMinutes(new Date()), arrival),
     shown: (id, page) =>
       commands.pageShown(id, page, utcOffsetMinutes(new Date())),
     turnedPastEnd: (id) => commands.turnedPastEnd(id),
-    closed: (id) => commands.closeBook(id),
+    closed: (id) => commands.closeBook(id, openingGeneration),
   };
 
   const screenshotMode = getScreenshotMode();

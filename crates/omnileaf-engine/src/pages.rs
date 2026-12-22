@@ -30,7 +30,6 @@ use crate::{
     library_folder::root_folder,
     open_books::{BookFileAt, LastOpened, OpenBook, OpenBooks, PageAt},
     page_lane::{AskedPageError, PageLane},
-    page_panels::PanelSessions,
     page_sizes::{
         PageSizes, SizeFills, SizeScan, SizeWindow, SolidSizeScan, one_size_read_per_page,
         opening_window, probe_window,
@@ -75,7 +74,7 @@ struct Shared {
     books: OpenBooks,
     ready: ReadyBook,
     last_opened: LastOpened,
-    panel_sessions: PanelSessions,
+    panel_owner: Arc<()>,
     size_fills: SizeFills,
     undecodable: RwLock<HashSet<ProbedFormat>>,
     transcode_folder: PathBuf,
@@ -202,7 +201,7 @@ impl Pages {
                 books: OpenBooks::default(),
                 ready: ReadyBook::default(),
                 last_opened: LastOpened::default(),
-                panel_sessions: PanelSessions::default(),
+                panel_owner: Arc::new(()),
                 size_fills: SizeFills::default(),
                 undecodable: RwLock::default(),
                 transcode_folder,
@@ -242,7 +241,7 @@ impl Pages {
         id: BookId,
         undecodable: Vec<ProbedFormat>,
     ) -> Result<OpenedBook, OpenBookError> {
-        let panel_session = self.shared.panel_sessions.begin(id);
+        let panel_session = library.panel_sessions.begin(id);
         *self
             .shared
             .undecodable
@@ -267,9 +266,7 @@ impl Pages {
         {
             store_sizes(library, found.file, found.rev, sizes.clone()).await;
         }
-        if let Err(error) = library.start_reading(id, opened.page_count).await {
-            tracing::debug!(error = %describe_error(&error), "save the page reached in the book read before this one");
-        }
+
         let damage = BookDamage::of(opened.damage, found.page_count, opened.page_count);
         if damage.is_none()
             && !opened.is_replacement()
@@ -298,12 +295,23 @@ impl Pages {
         if let Some(window) = fill_window {
             self.fill_sizes_later(&opened, found.file, sizes.clone(), window.clone());
         }
-        self.shared
-            .panel_sessions
-            .opened(&panel_session, opened, found.file);
+        {
+            let page_count = opened.page_count;
+            let _lifecycle = library.reader_lifecycle.lock().await;
+            if library.panel_sessions.opened(
+                &panel_session,
+                opened,
+                found.file,
+                Arc::clone(&self.shared.panel_owner),
+            ) && let Err(error) = library.start_reading(id, page_count).await
+            {
+                tracing::debug!(error = %describe_error(&error), "save the page reached in the book read before this one");
+            }
+        }
         Ok(OpenedBook {
             bookmarked_pages,
             damage,
+            generation: Some(panel_session.generation),
             ..opened_book(to_open, &sizes, start, direction, seconds_per_page)
         })
     }
@@ -611,10 +619,6 @@ impl Pages {
         Ok(Some(served))
     }
 
-    pub(crate) fn close_panels(&self, book: BookId) {
-        self.shared.panel_sessions.close(book);
-    }
-
     pub(crate) async fn page_panels(
         &self,
         library: &Library,
@@ -627,17 +631,20 @@ impl Pages {
         if path.crop != PageCrop::Whole {
             return Ok(None);
         }
-        let Some(session) = self.shared.panel_sessions.current() else {
+        let Some(session) = library.panel_sessions.current() else {
             return Ok(None);
         };
-        if session.opened.file != file || session.opened.is_displaced() {
+        if !Arc::ptr_eq(&session.owner, &self.shared.panel_owner)
+            || session.opened.file != file
+            || session.opened.is_displaced()
+        {
             return Ok(None);
         }
         let Some(PageAt { index, .. }) = session.opened.page(path.index) else {
             return Ok(None);
         };
         let copy = library.panel_page_copy(file, session.copy).await;
-        if !self.shared.panel_sessions.contains(&session) {
+        if !library.panel_sessions.contains(&session) {
             return Ok(None);
         }
         let Some((source, needs_verification)) =
@@ -651,13 +658,13 @@ impl Pages {
         let result = self
             .lane
             .read_page(path, move || -> Result<_, PagePanelsError> {
-                if !shared.panel_sessions.contains(&reading) || reading.opened.is_displaced() {
+                if reading.is_closed() || reading.opened.is_displaced() {
                     return Ok(None);
                 }
                 if must_verify && !source.holds(file.book) {
                     return Ok(None);
                 }
-                if !shared.panel_sessions.contains(&reading) || reading.opened.is_displaced() {
+                if reading.is_closed() || reading.opened.is_displaced() {
                     return Ok(None);
                 }
                 let bytes = reading.opened.lock().read_page(index)?;
@@ -668,7 +675,7 @@ impl Pages {
                 )?))
             })
             .await;
-        if !self.shared.panel_sessions.contains(&session) {
+        if !library.panel_sessions.contains(&session) {
             return Ok(None);
         }
         let panels = match result {
@@ -680,7 +687,7 @@ impl Pages {
             return Ok(None);
         };
         let copy = library.panel_page_copy(file, session.copy).await;
-        if !self.shared.panel_sessions.contains(&session) {
+        if !library.panel_sessions.contains(&session) {
             return Ok(None);
         }
         let permitted = copy?.is_some_and(|(source, needs_verification)| {
@@ -1314,6 +1321,7 @@ fn opened_book(
     let (kind, numbers) = kind_and_numbers(found.numbering);
     OpenedBook {
         id: BookId(found.id),
+        generation: None,
         title: found.title,
         series: SeriesId(found.series),
         series_number: found.series_number,
@@ -1548,7 +1556,7 @@ mod tests {
         let lane_stayed_busy = tokio::time::timeout(Duration::from_millis(50), &mut queued)
             .await
             .is_err();
-        pages.close_panels(book);
+        library.close_book(book).await.unwrap();
         release.send(()).unwrap();
         queued.await.unwrap();
         assert!(lane_stayed_busy);
