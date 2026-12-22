@@ -196,10 +196,8 @@ for (const layout of ["phone", "tablet"]) {
         await page.setViewportSize({ width: 820, height: 1180 });
       }
       await openBook(page);
-      await page
-        .getByRole("button", { name: "Reading settings", exact: true })
-        .click();
-      const trigger = page.getByRole("combobox", { name: "Page turn" });
+      const settings = await openSettings(page);
+      const trigger = settings.getByRole("combobox", { name: "Page turn" });
       const target = android ? 48 : 44;
 
       await expect(trigger).toBeVisible();
@@ -209,6 +207,7 @@ for (const layout of ["phone", "tablet"]) {
       const menu = page.getByRole("listbox", { name: "Page turn" });
       const items = menu.getByRole("option");
       await expect(items).toHaveCount(4);
+      await settle(menu);
       for (const option of await items.all()) {
         expect((await boxOf(option)).height).toBeGreaterThanOrEqual(target);
       }
