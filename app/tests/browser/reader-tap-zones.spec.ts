@@ -331,6 +331,7 @@ test.describe(
         });
 
         for (const name of [
+          ...(path.startsWith("/read/") ? [pseudo.reader_tap_zones] : []),
           pseudo.reader_tap_zone_left,
           pseudo.reader_tap_zone_middle,
           pseudo.reader_tap_zone_right,
@@ -352,6 +353,9 @@ test.describe(
               width,
               height,
               fontSize: getComputedStyle(element).fontSize,
+              lineHeight: Number.parseFloat(
+                getComputedStyle(element).lineHeight,
+              ),
             };
           });
           await testInfo.attach(`${path} ${name}`, {
@@ -360,6 +364,9 @@ test.describe(
           });
 
           expect.soft(text.fontSize).toBe("28px");
+          expect
+            .soft(labelBox.height, name)
+            .toBeLessThanOrEqual(text.lineHeight * 3);
           expect
             .soft(labelBox.width, `${path}: ${name} label width`)
             .toBeGreaterThan(0);
@@ -448,7 +455,15 @@ for (const preset of handedPresets) {
       await guide.getByRole("button", { name: "Got it" }).click();
       await expectOnPage(page, 14);
 
-      await tapAt(page, preset.nextAt, 0.5);
+      if (test.info().project.use.hasTouch) {
+        const box = await boxOf(page.locator("[data-tap-zones]"));
+        await page.touchscreen.tap(
+          box.x + box.width * preset.nextAt,
+          box.y + box.height / 2,
+        );
+      } else {
+        await tapAt(page, preset.nextAt, 0.5);
+      }
 
       await expectOnPage(page, 15);
     });

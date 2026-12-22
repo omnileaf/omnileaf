@@ -37,7 +37,7 @@
 
   const id = $props.id();
   const row =
-    "grid grid-cols-setting-grid items-center gap-x-md py-setting-grid-pad min-block-setting-grid-row";
+    "grid grid-cols-2 items-center gap-x-md py-setting-grid-pad min-block-setting-grid-row";
   const field =
     "block-auto min-block-panel-field py-xs touch:min-block-native-target [&>span]:wrap-anywhere [&>span]:whitespace-normal";
   const option =
@@ -85,13 +85,17 @@
   />
 {:else}
   <div data-slot="setting-row" class={row}>
-    <label id="{id}-label" for={id} class="text-small font-medium">
+    <label
+      id="{id}-label"
+      for={id}
+      class="text-small font-medium wrap-anywhere"
+    >
       {m.reader_tap_zones()}
     </label>
     <NativeSelect
       {id}
       aria-labelledby="{id}-label"
-      class="inline-setting-control max-inline-full"
+      class="justify-self-end inline-full max-inline-setting-control"
       fieldClass={field}
       optionClass={option}
       usesAppMenu
@@ -109,9 +113,7 @@
         {m.reader_tap_zones_swap()}
       </p>
       {#each TAP_ZONE_POSITIONS as position (position)}
-        <div
-          class="grid grid-cols-2 items-center gap-x-md py-setting-grid-pad min-block-setting-grid-row"
-        >
+        <div class={row}>
           <label
             id="{id}-{position}-label"
             for="{id}-{position}"
