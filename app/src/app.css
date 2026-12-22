@@ -1015,6 +1015,11 @@
   --shadow-android-level-3:
     0 1px 3px 0 rgb(0 0 0 / 0.3), 0 4px 8px 3px rgb(0 0 0 / 0.15);
 
+  --animate-library-selection-reveal: library-selection-reveal
+    var(--transition-duration-fade) var(--ease-out);
+  --animate-library-selection-reveal-android: library-selection-reveal
+    var(--transition-duration-fast-effects) var(--ease-effects);
+
   --animate-pill-grow: pill-grow var(--transition-duration-grow)
     var(--ease-emphasized);
   --animate-pill-spring: pill-grow var(--transition-duration-fast-spatial)
@@ -1043,6 +1048,12 @@
     var(--ease-emphasized) var(--delay-ready-check) backwards;
   --animate-ready-leaf: ready-leaf var(--transition-duration-move)
     var(--ease-emphasized) var(--delay-ready-leaf) backwards;
+
+  @keyframes library-selection-reveal {
+    from {
+      opacity: 0.65;
+    }
+  }
 
   @keyframes pill-grow {
     from {

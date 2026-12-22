@@ -1583,10 +1583,12 @@
 {/snippet}
 
 {#snippet pickedCount()}
-  {m.library_selected_of({
-    count: selection.count,
-    total: seriesCount.count ?? selection.count,
-  })}
+  <p aria-live="polite" class="truncate">
+    {m.library_selected_of({
+      count: selection.count,
+      total: seriesCount.count ?? selection.count,
+    })}
+  </p>
 {/snippet}
 
 {#snippet activeFilters()}
@@ -1709,9 +1711,10 @@
         : undefined}
   >
     {#snippet actions()}
-      {#if isMac && selection.isSelecting && selection.count > 0}
+      {#if isMac && selection.isSelecting}
         <MacSelectionActions
           actions={actionsOnPicked}
+          hasSelection={selection.count > 0}
           onDelete={() => {
             removing = seriesTargets(selection.picked);
           }}
@@ -2073,6 +2076,7 @@
           {:else}
             <LibrarySelectionActions
               count={selection.count}
+              total={seriesCount.count ?? loaded?.series.items.length ?? 0}
               isPill={docksFilter}
               {keepsLabels}
               onLabels={labelPicked}

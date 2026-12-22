@@ -36,6 +36,8 @@ beforeEach(async () => {
 afterEach(() => {
   delete document.documentElement.dataset.platform;
   delete document.documentElement.dataset.theme;
+  delete document.documentElement.dataset.still;
+  delete document.documentElement.dataset.systemMotion;
   document.body.replaceChildren();
 });
 
@@ -310,3 +312,24 @@ for (const { platform, screen, where } of [
       .not.toBeInTheDocument();
   });
 }
+
+test("reveals the selection header only when Navigation and system motion allow it", () => {
+  renderHeader("ios");
+  const toolbar = page
+    .getByRole("button", { name: "Done" })
+    .element()
+    .closest("[data-page-toolbar]");
+  if (toolbar === null) {
+    throw new Error("Missing selection toolbar");
+  }
+  const root = document.documentElement;
+
+  expect(getComputedStyle(toolbar).animationName).toBe(
+    "library-selection-reveal",
+  );
+  root.dataset.still = "navigation";
+  expect(getComputedStyle(toolbar).animationName).toBe("none");
+  delete root.dataset.still;
+  root.dataset.systemMotion = "removed";
+  expect(getComputedStyle(toolbar).animationName).toBe("none");
+});

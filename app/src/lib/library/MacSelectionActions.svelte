@@ -11,8 +11,13 @@
 
   let {
     actions,
+    hasSelection,
     onDelete,
-  }: { actions: readonly SelectionAction[]; onDelete: () => void } = $props();
+  }: {
+    actions: readonly SelectionAction[];
+    hasSelection: boolean;
+    onDelete: () => void;
+  } = $props();
 
   const everyAction = $derived([
     ...actions,
@@ -26,21 +31,23 @@
 </script>
 
 <div
-  role="group"
-  aria-label={m.library_selection_toolbar()}
-  class="flex items-center gap-2xs"
+  role={hasSelection ? "group" : undefined}
+  aria-label={hasSelection ? m.library_selection_toolbar() : undefined}
+  class="flex items-center gap-2xs motion-navigation:animate-library-selection-reveal"
 >
-  {#each everyAction as { name, icon: Icon, label, act } (name)}
-    <Tooltip {label} type="button" aria-label={label} onclick={act}>
-      {#snippet child({ props })}
-        <Button
-          {...props}
-          look="icon"
-          class="block-pointer-button inline-pointer-button"
-        >
-          <Icon size={ICON_SIZE} aria-hidden="true" />
-        </Button>
-      {/snippet}
-    </Tooltip>
-  {/each}
+  {#if hasSelection}
+    {#each everyAction as { name, icon: Icon, label, act } (name)}
+      <Tooltip {label} type="button" aria-label={label} onclick={act}>
+        {#snippet child({ props })}
+          <Button
+            {...props}
+            look="icon"
+            class="block-pointer-button inline-pointer-button"
+          >
+            <Icon size={ICON_SIZE} aria-hidden="true" />
+          </Button>
+        {/snippet}
+      </Tooltip>
+    {/each}
+  {/if}
 </div>

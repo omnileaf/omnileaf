@@ -110,13 +110,16 @@
 <div
   data-page-toolbar
   {@attach onIosPhone && marksPickingBar}
-  class={onAndroidPhone
-    ? ANDROID_BAR
-    : [
-        "sticky -inset-bs-page-top z-series-bar -ms-page-start -me-page-end -mbs-page-top flex items-center ps-page-start pe-page-end pbs-page-top pbe-xs in-toolbar:-inset-bs-title-gap in-toolbar:-ms-gutter in-toolbar:-mbs-title-gap in-toolbar:border-be in-toolbar:border-border in-toolbar:px-lg in-toolbar:pbs-none in-toolbar:pbe-none in-toolbar:min-block-toolbar",
-        onIosTablet ? "flex-wrap justify-between" : "gap-sm",
-        "bg-background",
-      ]}
+  class={[
+    "motion-navigation:animate-library-selection-reveal android:max-medium:motion-navigation:animate-library-selection-reveal-android",
+    onAndroidPhone
+      ? ANDROID_BAR
+      : [
+          "sticky -inset-bs-page-top z-series-bar -ms-page-start -me-page-end -mbs-page-top flex items-center ps-page-start pe-page-end pbs-page-top pbe-xs in-toolbar:-inset-bs-title-gap in-toolbar:-ms-gutter in-toolbar:-mbs-title-gap in-toolbar:border-be in-toolbar:border-border in-toolbar:px-lg in-toolbar:pbs-none in-toolbar:pbe-none in-toolbar:min-block-toolbar",
+          onIosTablet ? "flex-wrap justify-between" : "gap-sm",
+          "bg-background",
+        ],
+  ]}
 >
   {#if onAndroidPhone}
     {@render androidBarButton({
@@ -194,7 +197,7 @@
     </Tooltip>
     <p
       class={[
-        "flex-1",
+        "flex-1 truncate min-inline-none",
         bar?.title ?? "text-title font-semibold in-toolbar:text-body",
       ]}
       aria-live="polite"

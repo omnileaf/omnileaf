@@ -32,6 +32,7 @@
 
   let {
     count,
+    total,
     isPill,
     keepsLabels,
     onLabels,
@@ -40,6 +41,7 @@
     onCancel,
   }: {
     count: number;
+    total?: number;
     isPill: boolean;
     keepsLabels: boolean;
     onLabels: (from: LabelsFrom) => void;
@@ -121,6 +123,9 @@
   <SelectionToolbar
     label={m.library_selection_toolbar()}
     count={m.library_selected_series({ count })}
+    countRoom={total === undefined
+      ? undefined
+      : m.library_selected_series({ count: total })}
   >
     {#each actions as { name, icon: Icon, label, act } (name)}
       <Button
