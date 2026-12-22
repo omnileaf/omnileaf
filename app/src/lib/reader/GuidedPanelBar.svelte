@@ -6,14 +6,16 @@
 
   let {
     reversed,
-    hasPanel,
+    previousLabel,
+    nextLabel,
     status,
     onExit,
     onTurn,
     exit = $bindable(null),
   }: {
     reversed: boolean;
-    hasPanel: boolean;
+    previousLabel: string;
+    nextLabel: string;
     status: string;
     onExit: () => void;
     onTurn: (step: -1 | 1) => void;
@@ -37,33 +39,29 @@
   >
     {m.reader_full_page()}
   </Button>
-  {#if hasPanel}
-    <Button
-      type="button"
-      class="min-block-touch-target min-inline-touch-target"
-      iconOnly
-      label={m.reader_previous_panel()}
-      onclick={() => {
-        onTurn(-1);
-      }}
-    >
-      <Previous aria-hidden="true" />
-    </Button>
-  {/if}
+  <Button
+    type="button"
+    class="min-block-touch-target min-inline-touch-target"
+    iconOnly
+    label={previousLabel}
+    onclick={() => {
+      onTurn(-1);
+    }}
+  >
+    <Previous aria-hidden="true" />
+  </Button>
   <span class="text-small" role="status">
     {status}
   </span>
-  {#if hasPanel}
-    <Button
-      type="button"
-      class="min-block-touch-target min-inline-touch-target"
-      iconOnly
-      label={m.reader_next_panel()}
-      onclick={() => {
-        onTurn(1);
-      }}
-    >
-      <Next aria-hidden="true" />
-    </Button>
-  {/if}
+  <Button
+    type="button"
+    class="min-block-touch-target min-inline-touch-target"
+    iconOnly
+    label={nextLabel}
+    onclick={() => {
+      onTurn(1);
+    }}
+  >
+    <Next aria-hidden="true" />
+  </Button>
 </div>

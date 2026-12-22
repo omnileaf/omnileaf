@@ -988,6 +988,7 @@ export function sampleBackend(
     hasOwnFolders
       ? linkedFolders.find((folder) => folder.series.has(series.number))
       : undefined;
+  let openPanelBook: string | undefined;
   let openPageSizes = new Map<string, PageDimensions>();
   let listing: LibraryListing = {
     ...NEW_LIBRARY_LISTING,
@@ -3396,6 +3397,7 @@ export function sampleBackend(
             : { width: PAGE_WIDTH, height: PAGE_HEIGHT },
         };
       });
+      openPanelBook = id;
       openPageSizes = new Map(pages.map(({ path, size }) => [path, size]));
       return {
         id,
@@ -3483,6 +3485,10 @@ export function sampleBackend(
       return null;
     },
     closeBook: (id) => {
+      if (openPanelBook === id) {
+        openPanelBook = undefined;
+        openPageSizes.clear();
+      }
       progress.closed(id);
       return null;
     },

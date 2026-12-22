@@ -38,7 +38,14 @@ export function detectedPanels(
     : undefined;
 }
 
-export function framePanel(panel: GuidedPanel, space: Size) {
+interface PanelFrame {
+  readonly viewport: Size;
+  readonly image: Size;
+  readonly left: number;
+  readonly top: number;
+}
+
+export function framePanel(panel: GuidedPanel, space: Size): PanelFrame {
   const viewport = fittedSize(panel.rect, space);
   const scale = viewport.width / panel.rect.width;
   return {

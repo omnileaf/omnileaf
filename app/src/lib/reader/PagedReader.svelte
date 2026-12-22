@@ -552,6 +552,20 @@
       ? { index: guidedIndex + 1, count: guidedLayout.panels.length }
       : undefined,
   );
+  function turnLabel(turn: PageTurn): string {
+    const target = guidedIndex + TURN_STEPS[turn];
+    if (
+      guidedPosition !== undefined &&
+      target >= 0 &&
+      target < guidedPosition.count
+    ) {
+      return turn === "previous"
+        ? m.reader_previous_panel()
+        : m.reader_next_panel();
+    }
+    return TURN_LABELS[turn]();
+  }
+
   const guidanceStatus = $derived(
     guidedPosition !== undefined
       ? m.reader_panel_of({
@@ -1069,9 +1083,10 @@
       return;
     }
     const target = spreads[spreadIndex + step];
+    const entered = turner.isPastEnd ? turner.shown : target?.[0];
     guidedEntry =
-      guided && step < 0 && target?.[0] !== undefined
-        ? book.pages[target[0]]?.path
+      guided && step < 0 && entered !== undefined
+        ? book.pages[entered]?.path
         : undefined;
     if (target === undefined && !turner.isPastEnd && !isStrip) {
       if (step < 0 && previousHref !== undefined) {
@@ -1258,6 +1273,9 @@
     );
 
   function turnTo(index: number): void {
+    if (showsGuidance && controls.isHeld) {
+      return;
+    }
     jumpTo(index);
     zoom = 1;
     controls.hide();
@@ -1934,7 +1952,7 @@
       {#if zone.kind === "turn"}
         <button
           type="button"
-          aria-label={TURN_LABELS[zone.turn]()}
+          aria-label={turnLabel(zone.turn)}
           class={[
             "focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-reader-accent",
             zone.place,
@@ -2070,7 +2088,7 @@
       style:transform={previewTransform(readerHeight, sheetHeight, safeTop)}
       inert={coversPage}
       class={["absolute inset-none", isPanelOpen && panelRoom]}
-      style:bottom={guidedPanel === undefined || !showsGuidedBar
+      style:bottom={!showsGuidedBar
         ? undefined
         : `calc(var(--spacing-reader-bar-bottom) + ${String(guideHeight + guidanceOffset)}px)`}
       {...isStripShown ? {} : swipeEvents}
@@ -2476,7 +2494,8 @@
           <GuidedPanelBar
             bind:exit={guideExit}
             reversed={reading.direction === "rightToLeft"}
-            hasPanel={guidedPosition !== undefined}
+            previousLabel={turnLabel("previous")}
+            nextLabel={turnLabel("next")}
             status={guidanceStatus}
             onExit={leaveGuided}
             onTurn={turnBy}

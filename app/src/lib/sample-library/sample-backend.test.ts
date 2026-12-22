@@ -4215,6 +4215,14 @@ test("returns whole-page panel metadata only for paths in the open sample book",
     await backend.pagePanels({ ...request, path: `${page.path}/cropped` }),
   ).toBeNull();
 
+  await backend.closeBook(sampleBookId(4, 2));
+  expect(await backend.pagePanels(request)).toEqual({
+    kind: "wholePage",
+    size: page.size,
+  });
+  await backend.closeBook(sampleBookId(4, 1));
+  expect(await backend.pagePanels(request)).toBeNull();
+  await backend.openBook(sampleBookId(4, 1), []);
   await backend.openBook(sampleBookId(4, 2), []);
   expect(await backend.pagePanels(request)).toBeNull();
 });

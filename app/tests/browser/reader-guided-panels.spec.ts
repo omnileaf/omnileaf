@@ -90,6 +90,7 @@ test("reads RTL panels on the same image and exits to the full page", async ({
   await expect(page.getByText("Panel 2 of 2")).toBeVisible();
   await expect(image).toHaveCSS("left", "0px");
   await page
+    .getByRole("group", { name: "Guided panels" })
     .getByRole("button", { name: "Previous panel", exact: true })
     .click();
   await expect(page.getByText("Panel 1 of 2")).toBeVisible();
@@ -153,17 +154,20 @@ test("uses normal page boundaries from the panel controls", async ({
   });
   await read(page);
   await guide(page);
-  const next = page.getByRole("button", { name: "Next panel", exact: true });
-  const previous = page.getByRole("button", {
-    name: "Previous panel",
-    exact: true,
+  await expect(page.getByText("Panel 1 of 2")).toBeVisible();
+  const bar = page.getByRole("group", { name: "Guided panels" });
+  const next = bar.getByRole("button", { name: /^Next (panel|page)$/u });
+  const previous = bar.getByRole("button", {
+    name: /^Previous (panel|page)$/u,
   });
   const pressPanel = (button: typeof next) =>
     info.project.use.hasTouch === true ? button.tap() : button.click();
 
   await pressPanel(next);
   await expect(page.getByText("Panel 2 of 2")).toBeVisible();
-  await pressPanel(next);
+  await expect(next).toHaveAccessibleName("Next page");
+  await next.press("Enter");
+  await expect(next).toBeFocused();
   await expect(
     page.getByRole("img", { name: "Page 2", exact: true }),
   ).toBeVisible();
@@ -238,17 +242,23 @@ test(
   "lets Reading settings take priority and keeps the current panel when it closes",
   { tag: "@native" },
   async ({ context, platform }) => {
+    const shown: number[] = [];
     const page = await openFakeApp(context, {
       ...DEFAULT_BACKEND,
       appInfo: () => fakeAppInfo(platform ?? "linux"),
       openBook: () => readerBook(NOT_STARTED),
       pagePanels: panelsFor,
+      pageShown: (_, index) => {
+        shown.push(index);
+        return null;
+      },
     });
     await read(page);
     await guide(page);
     await page.keyboard.press("ArrowRight");
     await expect(page.getByText("Panel 2 of 2")).toBeVisible();
 
+    const before = [...shown];
     const reveal = page.getByRole("button", {
       name: "Show the controls",
       exact: true,
@@ -261,6 +271,8 @@ test(
       .click();
     await expect(page.getByText("Full page", { exact: true })).toBeHidden();
     await page.keyboard.press("ArrowRight");
+    await page.keyboard.press("Home");
+    await page.keyboard.press("End");
 
     await page.keyboard.press("Escape");
     await expect(
@@ -281,6 +293,7 @@ test(
     await expect(
       page.getByRole("img", { name: "Page 1", exact: true }),
     ).toBeVisible();
+    expect(shown).toEqual(before);
   },
 );
 
@@ -302,4 +315,94 @@ test("a fresh jump starts at the first panel, even on the current page", async (
   await expect(
     page.getByRole("img", { name: "Page 1", exact: true }),
   ).toBeVisible();
+});
+
+test("keeps the fallback image above the controls and keeps keyboard focus", async ({
+  context,
+}) => {
+  const second = Promise.withResolvers<PagePanels>();
+  const page = await openFakeApp(context, {
+    ...DEFAULT_BACKEND,
+    openBook: () => readerBook(NOT_STARTED),
+    pagePanels: (request) =>
+      request.path.endsWith("/1") ? second.promise : panelsFor(request),
+  });
+  await read(page);
+  await guide(page);
+  await expect(page.getByText("Panel 1 of 2")).toBeVisible();
+  const bar = page.getByRole("group", { name: "Guided panels" });
+  const next = bar.getByRole("button", { name: /^Next (panel|page)$/u });
+  await next.press("Enter");
+  await expect(next).toHaveAccessibleName("Next page");
+  await next.press("Enter");
+  await expect(page.getByText("Finding panels…")).toBeVisible();
+  await expect(next).toBeFocused();
+  second.resolve(WHOLE);
+  await expect(page.getByText("No guided panels on this page")).toBeVisible();
+  await expect(next).toBeFocused();
+  const image = await page
+    .getByRole("img", { name: "Page 2", exact: true })
+    .boundingBox();
+  const controls = await bar.boundingBox();
+  if (image === null || controls === null)
+    throw new Error("reader bounds were unavailable");
+  expect(image.y + image.height).toBeLessThanOrEqual(controls.y);
+});
+
+test("swipes within a page and returns from Up next to the last panel", async ({
+  context,
+}) => {
+  const shown: number[] = [];
+  const page = await openFakeApp(context, {
+    ...DEFAULT_BACKEND,
+    openBook: () => readerBook(NOT_STARTED, 1),
+    pagePanels: panelsFor,
+    pageShown: (_, index) => {
+      shown.push(index);
+      return null;
+    },
+  });
+  await read(page);
+  await guide(page);
+  await expect(page.getByText("Panel 1 of 2")).toBeVisible();
+  await expect(page.getByRole("menu", { includeHidden: true })).toHaveCount(0);
+  await expect(page.getByRole("dialog", { includeHidden: true })).toHaveCount(
+    0,
+  );
+  const before = [...shown];
+  const box = await page.locator("[data-tap-zones]").boundingBox();
+  if (box === null) throw new Error("page has no tap zones");
+  if (context.browser()?.browserType().name() === "chromium") {
+    const session = await context.newCDPSession(page);
+    const y = box.y + box.height / 2;
+    await session.send("Input.dispatchTouchEvent", {
+      type: "touchStart",
+      touchPoints: [{ x: box.x + box.width / 2, y }],
+    });
+    for (const share of [0.45, 0.4, 0.35, 0.3, 0.25]) {
+      await session.send("Input.dispatchTouchEvent", {
+        type: "touchMove",
+        touchPoints: [{ x: box.x + box.width * share, y }],
+      });
+    }
+    await session.send("Input.dispatchTouchEvent", {
+      type: "touchEnd",
+      touchPoints: [],
+    });
+    await session.detach();
+  } else {
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width / 4, box.y + box.height / 2, {
+      steps: 5,
+    });
+    await page.mouse.up();
+  }
+  await expect(page.getByText("Panel 2 of 2")).toBeVisible();
+  expect(shown).toEqual(before);
+  const bar = page.getByRole("group", { name: "Guided panels" });
+  await bar.getByRole("button", { name: "Next page", exact: true }).click();
+  await expect(page.getByRole("heading", { name: /finished/u })).toBeVisible();
+  await page.keyboard.press("ArrowLeft");
+  await expect(page.getByText("Panel 2 of 2")).toBeVisible();
 });
