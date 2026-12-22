@@ -8,10 +8,12 @@ import {
   DEFAULT_BACKEND,
   expect,
   framesOrAMomentPassed,
+  viewportOf,
   selectByLongPress,
   setTextScale,
   settle,
   LARGEST_TEXT_SCALE,
+  MEDIUM_MIN_WIDTH,
   testOnlyInItsWebview,
   test,
 } from "./fixtures.ts";
@@ -336,6 +338,52 @@ test.describe("Library selection in the Linux action pill", () => {
   });
 });
 
+async function fitBeforeWrapping(
+  count: Locator,
+  expandedText: string,
+): Promise<void> {
+  const page = count.page();
+  const viewport = viewportOf(page);
+  const width = await count.evaluate(
+    async (label, { nextText, viewportWidth, tabletWidth }) => {
+      await document.fonts.ready;
+      const measure = document.createElement("span");
+      measure.className = label.getAttribute("class") ?? "";
+      measure.style.position = "absolute";
+      measure.style.visibility = "hidden";
+      measure.style.whiteSpace = "nowrap";
+      measure.style.inlineSize = "max-content";
+      label.after(measure);
+
+      measure.textContent = label.textContent;
+      const shortWidth = measure.getBoundingClientRect().width;
+      measure.textContent = nextText;
+      const longWidth = measure.getBoundingClientRect().width;
+      measure.remove();
+
+      const between = (shortWidth + longWidth) / 2;
+      const widthForCount = (): number =>
+        Math.floor(
+          viewportWidth + between - label.getBoundingClientRect().width,
+        );
+      const toolbar = label.parentElement;
+      if (widthForCount() >= tabletWidth && toolbar !== null) {
+        toolbar.style.paddingInline = "0";
+        toolbar.style.columnGap = "0";
+      }
+      return widthForCount();
+    },
+    {
+      nextText: expandedText,
+      viewportWidth: viewport.width,
+      tabletWidth: MEDIUM_MIN_WIDTH,
+    },
+  );
+  expect(width).toBeLessThan(MEDIUM_MIN_WIDTH);
+  await page.setViewportSize({ ...viewport, width });
+  await framesOrAMomentPassed(page);
+}
+
 for (const [locale, messages] of [
   ["en", english],
   ["en-XA", pseudo],
@@ -345,7 +393,7 @@ for (const [locale, messages] of [
     { tag: "@native" },
     async ({ page, platform }) => {
       test.skip(platform !== "ios", "iPhone selection toolbar");
-      await page.setViewportSize({ width: 390, height: 844 });
+      await page.setViewportSize({ width: 360, height: 844 });
       await setTextScale(page, LARGEST_TEXT_SCALE);
       await page.addInitScript((language) => {
         window.localStorage.setItem("omnileaf.language", language);
@@ -363,7 +411,10 @@ for (const [locale, messages] of [
       });
       const countText = (count: number): string =>
         messages.library_selected_series.replace("{count}", String(count));
-      const firstCount = await boxOf(page.getByText(countText(1)));
+      const initialCount = page.getByText(countText(1));
+      const expandedText = countText(LIBRARY.length);
+      await fitBeforeWrapping(initialCount, expandedText);
+      const firstCount = await boxOf(initialCount);
       const buttons = [await boxOf(all), await boxOf(done)];
       const toolbar = await boxOf(page.locator("[data-page-toolbar]").first());
 
@@ -374,15 +425,15 @@ for (const [locale, messages] of [
         );
       }
       await all.tap();
-      const count = page.getByText(countText(LIBRARY.length));
+      const count = page.getByText(expandedText);
       await expect(count).toBeVisible();
       expect(
         await count.evaluate((label) => label.scrollWidth <= label.clientWidth),
       ).toBe(true);
-      if (locale === "en") {
-        expect((await boxOf(count)).height).toBeGreaterThan(firstCount.height);
-      }
+      expect((await boxOf(count)).height).toBeGreaterThan(firstCount.height);
       expect([await boxOf(all), await boxOf(done)]).toEqual(buttons);
+      await expect(all).toBeInViewport({ ratio: 1 });
+      await expect(done).toBeInViewport({ ratio: 1 });
       await done.tap();
       await expect(done).toHaveCount(0);
     },
