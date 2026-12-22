@@ -138,6 +138,7 @@ for (const entry of ["first launch", "Settings Library"] as const) {
       expect(cancelled).toEqual([]);
 
       await removeFirst.click();
+      await expect(page.getByText(`${FIRST.name} removed`)).toBeVisible();
       await page.clock.runFor(UNDO_WINDOW_MS);
       await expect.poll(() => cancelled).toEqual([1]);
       await emitFakeEvent(page, SCAN_CHANGED, importState(1, FIRST));
@@ -161,6 +162,7 @@ for (const entry of ["first launch", "Settings Library"] as const) {
       await expect(removeSecond).toBeEnabled();
 
       await removeSecond.click();
+      await expect(page.getByText(`${SECOND.name} removed`)).toBeVisible();
       await page.clock.runFor(UNDO_WINDOW_MS);
       await expect.poll(() => cancelled).toEqual([1, 2]);
       await expect(second).toHaveCount(0);
