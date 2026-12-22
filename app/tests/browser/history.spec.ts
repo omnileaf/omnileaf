@@ -551,3 +551,150 @@ test.describe("History on an iPhone", { tag: "@native" }, () => {
     await expect(rowOf(page, 7).locator("[role='progressbar']")).toHaveCount(1);
   });
 });
+
+test.describe("with several books from a series", { tag: "@native" }, () => {
+  const second = {
+    ...entry(5, "2026-10-08T07:00:00Z", { state: "end" }),
+    series: seriesId(4),
+    seriesNumber: 4,
+    seriesTitle: seriesTitle(4),
+  };
+  const yesterday = {
+    ...entry(8, "2026-10-07T07:00:00Z", { state: "end" }),
+    series: seriesId(4),
+    seriesNumber: 4,
+    seriesTitle: seriesTitle(4),
+  };
+  test.use({
+    backend: booksBackend(
+      [
+        ...BOOKS.slice(0, 2),
+        second,
+        ...BOOKS.slice(2, 3),
+        yesterday,
+        ...BOOKS.slice(3),
+      ].map((one) => ({ ...one, cover: `thumb/v1/${one.book}/1/1` })),
+    ),
+  });
+
+  test("discloses that day's books in reading order and resumes the chosen volume", async ({
+    page,
+  }) => {
+    await openHistory(page);
+    const today = page.getByRole("region", { name: "Today" });
+    const disclosure = today.getByRole("button", {
+      name: /^Sample Series 04 2 books · 9:40\sPM$/,
+    });
+
+    await expect(disclosure).toHaveAttribute("aria-expanded", "false");
+    await expect(today.getByRole("link")).toHaveCount(1);
+    await expect(
+      page
+        .getByRole("region", { name: "Yesterday" })
+        .getByRole("link", { name: /Volume 8/ }),
+    ).toBeVisible();
+    await disclosure.focus();
+    await disclosure.press("Enter");
+    await expect(disclosure).toBeFocused();
+    await expect(disclosure).toHaveAttribute("aria-expanded", "true");
+    await expect(today.getByRole("link")).toHaveText([
+      /Volume 4 · page 14 of 192/,
+      /Volume 5 · finished/,
+      /Volume 7 · finished/,
+    ]);
+    await disclosure.press("Space");
+    await expect(today.getByRole("link")).toHaveCount(1);
+    await disclosure.press("Enter");
+    expect(await accessibilityViolations(page)).toEqual([]);
+    await today.getByRole("link", { name: /Volume 5/ }).click();
+    await expect(page).toHaveURL(new RegExp(`/read/${bookId(5)}$`));
+  });
+
+  test("keeps focus on the remaining book after Delete and restores the group with Undo", async ({
+    page,
+  }) => {
+    await openHistory(page);
+    const today = page.getByRole("region", { name: "Today" });
+    await today
+      .getByRole("button", { name: /^Sample Series 04 2 books/ })
+      .click();
+    const first = today.getByRole("link", { name: /Volume 4/ });
+    const second = today.getByRole("link", { name: /Volume 5/ });
+    await first.focus();
+
+    await page.keyboard.press("Delete");
+
+    await expect(first).toHaveCount(0);
+    await expect(second).toBeFocused();
+    await page.getByRole("button", { name: "Undo" }).click();
+    await expect(
+      today.getByRole("button", { name: /^Sample Series 04 2 books/ }),
+    ).toHaveAttribute("aria-expanded", "true");
+    await expect(first).toBeVisible();
+  });
+
+  test("uses stand-ins for the disclosure and its expanded books", async ({
+    page,
+  }) => {
+    await page.addInitScript(() => {
+      localStorage.setItem(
+        "omnileaf.screenshotMode",
+        JSON.stringify({ activity: { kind: "on" } }),
+      );
+    });
+    const coverRequests: string[] = [];
+    await page.route(fakeProtocolRoute("omni"), (route) => {
+      coverRequests.push(route.request().url());
+      return route.abort();
+    });
+    await openHistory(page);
+    const disclosure = page.getByRole("button", { name: /2 books/ });
+
+    await disclosure.click();
+    await expect(disclosure).toHaveAttribute("aria-expanded", "true");
+
+    expect(await page.content()).not.toContain("Sample Series");
+    expect(await page.content()).not.toContain("Volume 5");
+    expect(coverRequests).toEqual([]);
+  });
+});
+
+test.describe("with a series split across pages", () => {
+  const firstPage = Array.from({ length: ENTRIES_PER_PAGE }, (_, index) =>
+    entry(
+      index + 1,
+      new Date(
+        THURSDAY_EVENING.getTime() - index * MINUTE * 1000,
+      ).toISOString(),
+      { state: "end" },
+    ),
+  );
+  const nextBook = {
+    ...entry(51, "2026-10-08T20:30:00Z", { state: "end" }),
+    series: seriesId(1),
+    seriesNumber: 1,
+    seriesTitle: seriesTitle(1),
+  };
+  test.use({ backend: booksBackend([...firstPage, nextBook]) });
+
+  test("merges a later page into the same series and keeps the focused book", async ({
+    page,
+  }) => {
+    await openHistory(page);
+    await expect(rows(page)).toHaveCount(ENTRIES_PER_PAGE);
+    const first = page.getByRole("link", {
+      name: /Sample Series 01, Volume 1 ·/,
+    });
+    await first.focus();
+    await rows(page).last().scrollIntoViewIfNeeded();
+
+    const disclosure = page.getByRole("button", {
+      name: /^Sample Series 01 2 books/,
+    });
+    await expect(disclosure).toHaveAttribute("aria-expanded", "true");
+    await expect(first).toBeFocused();
+    await expect(
+      page.getByRole("link", { name: /Sample Series 01, Volume 51 ·/ }),
+    ).toBeAttached();
+  });
+});

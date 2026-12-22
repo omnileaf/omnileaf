@@ -864,6 +864,7 @@
   "history_cleared_body": "⟦Ɓööķš ýöû öþéñ ƒŕöɱ ñöŵ öñ šĥöŵ ûþ ĥéŕé.················⟧",
   "history_go_to_library": "⟦Ĝö ţö ţĥé ļíƀŕáŕý·······⟧",
   "history_earlier": "⟦Éáŕļíéŕ···⟧",
+  "history_series_line": "⟦{books} · {when}·······⟧",
   "history_entry_line": "⟦{book} · {where} · {when}··········⟧",
   "history_entry_name": "⟦Çöñţíñûé {series}, {line}··········⟧",
   "history_entry_place": "⟦{book} · {where}·······⟧",

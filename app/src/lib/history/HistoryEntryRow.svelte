@@ -9,7 +9,12 @@
   import { standInHistoryEntry } from "#lib/series/series-stand-ins.ts";
 
   import type { HistoryEntryActions } from "./history-entry-actions.ts";
-  import { ENTRY_WORDS, type HistoryEntryLook } from "./history-entry-look.ts";
+  import {
+    ENTRY_LINK,
+    ENTRY_WORDS,
+    type HistoryEntryLook,
+    historySeriesLook,
+  } from "./history-entry-look.ts";
   import type { HistoryGroupName } from "./history-groups.ts";
   import { historyLine, type WhenFormats } from "./history-line.ts";
   import HistoryEntryMenu from "./HistoryEntryMenu.svelte";
@@ -22,6 +27,8 @@
     usesStandIns,
     actions,
     look,
+    id,
+    withinSeries = false,
   }: {
     entry: HistoryEntry;
     group: HistoryGroupName;
@@ -29,16 +36,13 @@
     usesStandIns: boolean;
     actions: HistoryEntryActions;
     look: HistoryEntryLook;
+    id?: string;
+    withinSeries?: boolean;
   } = $props();
 
   const entry = $derived(usesStandIns ? standInHistoryEntry(listed) : listed);
   const cover = $derived(
-    (usesStandIns ? standInLook : realLook)({
-      id: listed.series,
-      localNumber: listed.seriesNumber,
-      title: listed.seriesTitle,
-      cover: listed.cover,
-    }).cover,
+    historySeriesLook(listed, usesStandIns ? standInLook : realLook).cover,
   );
   const line = $derived(historyLine(entry, group, formats));
   const reached = $derived(
@@ -55,22 +59,26 @@
   );
 </script>
 
-<li class={["flex items-center py-xs android:-me-sm", look.row]}>
+<li {id} class={["flex items-center py-xs android:-me-sm", look.row]}>
   <a
     href={resolve("/read/[book]", { book: entry.book })}
     data-history-book={listed.book}
     aria-label={m.history_entry_name({ series: entry.seriesTitle, line })}
     class={[
-      "flex flex-1 items-center rounded-control py-xs ps-xs min-inline-none hover:bg-hover focus-visible:outline-2 focus-visible:outline-accent android:ps-none",
+      ENTRY_LINK,
+      withinSeries &&
+        "min-block-touch-target focus-visible:-outline-offset-2 desktop:min-block-pointer-target",
       look.coverGap,
       look.link,
     ]}
   >
-    <ListCover {cover} {coverUrl} class={["shrink-0", look.cover]} />
+    {#if !withinSeries}
+      <ListCover {cover} {coverUrl} class={["shrink-0", look.cover]} />
+    {/if}
     <span class={[ENTRY_WORDS, look.words]}>
-      <span class={look.title}>
-        {entry.seriesTitle}
-      </span>
+      {#if !withinSeries}
+        <span class={look.title}>{entry.seriesTitle}</span>
+      {/if}
       <span class={look.line}>
         {line}
       </span>
