@@ -8,7 +8,7 @@ use crate::{
     catalog::SeriesListing,
     library_tabs::{StoredTab, TabPlace},
     library_view::StoredLibraryView,
-    store::{EditedPerson, SeriesEdits},
+    store::{BookmarkNote, EditedPerson, SeriesEdits},
 };
 
 pub(super) use crate::store::session::PastSession as Session;
@@ -20,8 +20,8 @@ use super::{
         limits::{
             DESKTOP_COVERS_PER_ROW, MOST_BOOKMARKS, MOST_CATEGORIES, MOST_CATEGORY_ORDER,
             MOST_FOLDERS, MOST_HIDDEN_FILE_TYPES, MOST_HIDDEN_FROM_HISTORY, MOST_LISTED_NAMES,
-            MOST_MEMBERS, MOST_NAME_BYTES, MOST_NAMES_IN_EDITS, MOST_PAGES, MOST_READING,
-            MOST_REMOVED_BOOKS, MOST_SERIES_EDITS, MOST_SESSION_MS, MOST_SESSIONS,
+            MOST_MEMBERS, MOST_NAME_BYTES, MOST_NAMES_IN_EDITS, MOST_NOTE_CHARACTERS, MOST_PAGES,
+            MOST_READING, MOST_REMOVED_BOOKS, MOST_SERIES_EDITS, MOST_SESSION_MS, MOST_SESSIONS,
             MOST_SUMMARY_BYTES, MOST_TAGS, MOST_TIME_MS, MOST_UTC_OFFSET_MINUTES,
             PHONE_COVERS_PER_ROW, TABLET_COVERS_PER_ROW,
         },
@@ -33,6 +33,7 @@ use super::{
 pub(super) struct LibraryData {
     pub(super) reading: Vec<Reading>,
     pub(super) bookmarks: Vec<Bookmark>,
+    pub(super) notes: Vec<NotedBookmark>,
     pub(super) categories: Vec<Category>,
     pub(super) tags: Vec<Tag>,
     pub(super) category_members: Vec<CategoryMember>,
@@ -88,6 +89,12 @@ pub(super) struct Bookmark {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
+pub(super) struct NotedBookmark {
+    pub(super) place: Bookmark,
+    pub(super) note: BookmarkNote,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) struct Category {
     pub(super) id: CategoryId,
     pub(super) name: String,
@@ -125,6 +132,13 @@ pub(super) struct Preferences {
     pub(super) adult_content: Option<StoredAdultContent>,
     pub(super) tabs: Vec<TabPlace>,
     pub(super) hidden_file_types: Vec<String>,
+}
+
+fn valid_note_text(text: &str) -> bool {
+    !text.is_empty()
+        && text.trim() == text
+        && !text.contains('\0')
+        && text.chars().nth(MOST_NOTE_CHARACTERS).is_none()
 }
 
 impl LibraryData {
@@ -319,11 +333,11 @@ impl LibraryData {
         let categories = unique(self.categories.iter().map(|category| category.id))?;
         let tags = unique(self.tags.iter().map(|tag| tag.id))?;
         unique(self.reading.iter().map(|reading| reading.book))?;
-        unique(
+        self.validate_notes(&unique(
             self.bookmarks
                 .iter()
                 .map(|bookmark| (bookmark.book, bookmark.page)),
-        )?;
+        )?)?;
         unique(
             self.category_members
                 .iter()
@@ -373,6 +387,21 @@ impl LibraryData {
             return Err(Error::BackupDamaged);
         }
         self.preferences.validate(&categories)
+    }
+
+    fn validate_notes(&self, bookmarks: &BTreeSet<(BookId, u32)>) -> Result<(), Error> {
+        unique(
+            self.notes
+                .iter()
+                .map(|note| (note.place.book, note.place.page)),
+        )?;
+        if self.notes.iter().any(|note| {
+            !bookmarks.contains(&(note.place.book, note.place.page))
+                || !valid_note_text(note.note.as_str())
+        }) {
+            return Err(Error::BackupDamaged);
+        }
+        Ok(())
     }
 }
 

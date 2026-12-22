@@ -43,7 +43,15 @@ pub(super) async fn version_one(store: &Store) -> Vec<u8> {
         .database()
         .read(|connection| {
             let profile = require_default_profile(connection)?;
-            v1::encode(&export::read(connection, profile, v2::limits::MOST_SESSIONS)?.0)
+            v1::encode(
+                &export::read(
+                    connection,
+                    profile,
+                    v2::limits::MOST_SESSIONS,
+                    FORMAT_LIMITS.budget,
+                )?
+                .0,
+            )
         })
         .await
         .unwrap()
@@ -73,10 +81,10 @@ async fn rejects_future_truncated_corrupt_and_oversized_backups() {
         PortableBackup::parse(&bytes[..bytes.len() - 1]),
         Err(Error::BackupDamaged)
     ));
-    bytes[MAGIC.len()] = 3;
+    bytes[MAGIC.len()] = 4;
     assert!(matches!(
         PortableBackup::parse(&bytes),
-        Err(Error::BackupFromNewerApp { format: 3 })
+        Err(Error::BackupFromNewerApp { format: 4 })
     ));
     bytes[MAGIC.len()] = VERSION;
     let last_byte = bytes.last_mut().unwrap();
@@ -277,7 +285,10 @@ async fn confines_personal_restore_to_the_default_profile() {
     let another: ProfileId = "0b5e1a3c-7d2f-8a4b-9c6d-1e2f3a4b5c6d".parse().unwrap();
     store.switch_profile(another).await.unwrap();
     store
-        .write(|writer| writer.set_position(book(12), 4))
+        .write(|writer| {
+            writer.set_position(book(12), 4)?;
+            writer.set_bookmark_note(book(12), 4, "Other profile")
+        })
         .await
         .unwrap();
 
@@ -296,6 +307,8 @@ async fn confines_personal_restore_to_the_default_profile() {
         .switch_profile(ProfileId::default_profile())
         .await
         .unwrap();
+    let exported = store.export_backup(making(), Vec::new()).await.unwrap().out;
+    assert_eq!(exported[MAGIC.len()], 2);
     store
         .restore_backup(PortableBackup::parse(&bytes).unwrap())
         .await
@@ -308,6 +321,10 @@ async fn confines_personal_restore_to_the_default_profile() {
         .unwrap()
         .unwrap();
     assert_eq!(reading.position_page, Some(4));
+    assert_eq!(
+        restored_notes(&store, book(12)).await,
+        [(4, "Other profile".to_owned())]
+    );
 }
 
 fn forge(json: &serde_json::Value) -> Vec<u8> {
@@ -539,6 +556,7 @@ fn limit_sized(from_book: u32, page: u32) -> model::LibraryData {
             .iter()
             .map(|&book| model::Bookmark { book, page })
             .collect(),
+        notes: Vec::new(),
         categories: Vec::new(),
         tags: Vec::new(),
         category_members: Vec::new(),
@@ -761,4 +779,305 @@ async fn a_library_an_older_build_stored_with_control_characters_exports_and_res
             .name,
         "OBrien"
     );
+}
+
+#[tokio::test]
+async fn round_trips_detached_bookmark_notes_and_recovers_them_from_a_safety_copy() {
+    let source = ScratchLibrary::new("portable-detached-note");
+    let target = ScratchLibrary::new("portable-note-safety-copy");
+    let original = store_on(&source);
+    let restored = store_on(&target);
+    let detached = book(42);
+    original
+        .write(move |writer| writer.set_bookmark_note(detached, 7, "Example 🌱\nSecond line"))
+        .await
+        .unwrap();
+
+    let bytes = original
+        .export_backup(making(), Vec::new())
+        .await
+        .unwrap()
+        .out;
+    assert_eq!(bytes[MAGIC.len()], 3);
+    assert_eq!(
+        read_backup_header(bytes.as_slice())
+            .unwrap()
+            .unwrap()
+            .counts
+            .unwrap()
+            .bookmarks,
+        1
+    );
+    restored
+        .restore_backup(PortableBackup::parse(&bytes).unwrap())
+        .await
+        .unwrap();
+    assert_eq!(
+        restored_notes(&restored, detached).await,
+        [(7, "Example 🌱\nSecond line".to_owned())]
+    );
+
+    let safety = restored
+        .export_backup(making(), Vec::new())
+        .await
+        .unwrap()
+        .out;
+    original
+        .write(move |writer| writer.set_bookmark_note(detached, 7, ""))
+        .await
+        .unwrap();
+    let old = original
+        .export_backup(making(), Vec::new())
+        .await
+        .unwrap()
+        .out;
+    assert_eq!(old[MAGIC.len()], 2);
+    restored
+        .restore_backup(PortableBackup::parse(&old).unwrap())
+        .await
+        .unwrap();
+    assert!(restored_notes(&restored, detached).await.is_empty());
+
+    restored
+        .restore_backup(PortableBackup::parse(&safety).unwrap())
+        .await
+        .unwrap();
+    assert_eq!(
+        restored_notes(&restored, detached).await,
+        [(7, "Example 🌱\nSecond line".to_owned())]
+    );
+    restored
+        .restore_backup(PortableBackup::parse(&version_one(&original).await).unwrap())
+        .await
+        .unwrap();
+    assert!(restored_notes(&restored, detached).await.is_empty());
+}
+
+async fn restored_notes(store: &Store, book: BookId) -> Vec<(u32, String)> {
+    store
+        .database()
+        .read(move |connection| {
+            Ok(crate::store::bookmark_notes(connection, book)?
+                .into_iter()
+                .map(|(page, note)| (page, note.as_str().to_owned()))
+                .collect())
+        })
+        .await
+        .unwrap()
+}
+
+#[tokio::test]
+async fn seals_notes_on_the_existing_password_path() {
+    let source = ScratchLibrary::new("portable-sealed-note");
+    let target = ScratchLibrary::new("portable-opened-note");
+    let original = store_on(&source);
+    let restored = store_on(&target);
+    let detached = book(42);
+    let note = "🌱".repeat(500);
+    let saved = note.clone();
+    original
+        .write(move |writer| writer.set_bookmark_note(detached, 7, &saved))
+        .await
+        .unwrap();
+    let password = std::sync::Arc::new(BackupPassword::new("sample password".to_owned()).unwrap());
+
+    let bytes = original
+        .export_sealed_backup(making(), password.clone(), Vec::new())
+        .await
+        .unwrap()
+        .out;
+
+    assert_eq!(bytes[MAGIC.len()], 3);
+    assert!(matches!(
+        PortableBackup::parse(&bytes),
+        Err(Error::BackupNeedsPassword)
+    ));
+    assert!(matches!(
+        read_backup_header(bytes.as_slice()),
+        Err(Error::BackupNeedsPassword)
+    ));
+    restored
+        .restore_backup(PortableBackup::read_with_password(bytes.as_slice(), &password).unwrap())
+        .await
+        .unwrap();
+    assert_eq!(restored_notes(&restored, detached).await, [(7, note)]);
+}
+
+#[tokio::test]
+async fn rolls_back_replaced_bookmarks_and_notes_after_a_late_failure() {
+    let source = ScratchLibrary::new("portable-incoming-note");
+    let target = ScratchLibrary::new("portable-rollback-note");
+    let original = store_on(&source);
+    let restored = store_on(&target);
+    original
+        .write(|writer| writer.set_bookmark_note(book(42), 7, "Incoming"))
+        .await
+        .unwrap();
+    restored
+        .write(|writer| writer.set_bookmark_note(book(43), 8, "Kept"))
+        .await
+        .unwrap();
+    original
+        .database()
+        .write(|tx| crate::hidden_file_types::hide_file_type(tx, "rar"))
+        .await
+        .unwrap();
+    let bytes = original
+        .export_backup(making(), Vec::new())
+        .await
+        .unwrap()
+        .out;
+    let before = restored
+        .export_backup(making(), Vec::new())
+        .await
+        .unwrap()
+        .out;
+    let connection = Connection::open(&target.config.path).unwrap();
+    connection
+        .execute_batch(
+            "CREATE TRIGGER refuse_import BEFORE INSERT ON hidden_file_type
+        BEGIN SELECT RAISE(ABORT, 'test write failure'); END",
+        )
+        .unwrap();
+
+    assert!(
+        restored
+            .restore_backup(PortableBackup::parse(&bytes).unwrap())
+            .await
+            .is_err()
+    );
+
+    assert_eq!(
+        restored
+            .export_backup(making(), Vec::new())
+            .await
+            .unwrap()
+            .out,
+        before
+    );
+    assert_eq!(
+        restored_notes(&restored, book(43)).await,
+        [(8, "Kept".to_owned())]
+    );
+    assert!(restored_notes(&restored, book(42)).await.is_empty());
+}
+
+#[test]
+fn rejects_malformed_duplicate_and_unmatched_backup_notes() {
+    use crate::store::BookmarkNote;
+
+    let place = model::Bookmark {
+        book: book(42),
+        page: 7,
+    };
+    let file = |places, notes| {
+        let data = model::LibraryData {
+            bookmarks: places,
+            notes,
+            ..model::LibraryData::default()
+        };
+        v2::write(
+            &data,
+            &header(&making(), ProfileId::default_profile(), &data),
+            Vec::new(),
+        )
+        .unwrap()
+    };
+    let note = |text| model::NotedBookmark {
+        place: place.clone(),
+        note: BookmarkNote::from_stored(text),
+    };
+
+    for text in [
+        String::new(),
+        " padded".to_owned(),
+        "a\0b".to_owned(),
+        "é".repeat(501),
+        "🌱".repeat(501),
+    ] {
+        assert!(matches!(
+            PortableBackup::parse(&file(vec![place.clone()], vec![note(text)])),
+            Err(Error::BackupDamaged)
+        ));
+    }
+    for (places, notes) in [
+        (Vec::new(), vec![note("Example".to_owned())]),
+        (
+            vec![place.clone()],
+            vec![note("One".to_owned()), note("Two".to_owned())],
+        ),
+    ] {
+        assert!(matches!(
+            PortableBackup::parse(&file(places, notes)),
+            Err(Error::BackupDamaged)
+        ));
+    }
+}
+
+#[tokio::test]
+async fn includes_note_edits_in_automatic_backup_digests_and_refuses_to_drop_notes() {
+    let folder = ScratchLibrary::new("portable-note-digest");
+    let store = store_on(&folder);
+    let detached = book(42);
+    store
+        .write(move |writer| writer.set_bookmark_note(detached, 7, "First"))
+        .await
+        .unwrap();
+    let first = BackupSnapshot::read(&folder.config.path).unwrap().digest();
+    store
+        .write(move |writer| writer.set_bookmark_note(detached, 7, "Edited"))
+        .await
+        .unwrap();
+    let edited = BackupSnapshot::read(&folder.config.path).unwrap();
+    assert_ne!(first, edited.digest());
+    let copy = edited.write(&making(), Vec::new()).unwrap().out;
+    assert_eq!(copy[MAGIC.len()], 3);
+
+    let page = v2::limits::MOST_PAGES;
+    store
+        .write(move |writer| writer.set_bookmark(detached, page, true))
+        .await
+        .unwrap();
+    store.database().write(move |connection| {
+        connection.execute(
+            "INSERT INTO book_bookmark_note (profile, book_id, page, note) VALUES (?1, ?2, ?3, 'Out of range')",
+            (ProfileId::default_profile().as_bytes(), detached.as_bytes(), page),
+        )?;
+        Ok(())
+    }).await.unwrap();
+
+    assert!(matches!(
+        store.export_backup(making(), Vec::new()).await,
+        Err(Error::PortableBackupUnwritable)
+    ));
+    assert!(matches!(
+        BackupSnapshot::read(&folder.config.path),
+        Err(Error::PortableBackupUnwritable)
+    ));
+}
+
+#[tokio::test]
+async fn bounds_the_cumulative_note_record_bytes_while_reading_a_snapshot() {
+    let folder = ScratchLibrary::new("portable-note-read-limit");
+    let store = store_on(&folder);
+    store
+        .write(|writer| {
+            writer.set_bookmark_note(book(1), 7, "A")?;
+            writer.set_bookmark_note(book(1), 8, "B")
+        })
+        .await
+        .unwrap();
+
+    let checked = |budget| {
+        store.database().read(move |connection| {
+            let profile = ProfileId::default_profile();
+            export::read(connection, profile, 0, budget).map(|(data, _)| data.notes.len())
+        })
+    };
+
+    assert_eq!(checked(42).await.unwrap(), 2);
+    assert!(matches!(
+        checked(41).await,
+        Err(Error::PortableBackupTooLarge)
+    ));
 }

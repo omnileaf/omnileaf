@@ -81,6 +81,10 @@ pub(crate) enum IpcErrorCode {
     /// The Backups screens' commands are not offered on this platform yet, or Android's side of them could not be reached.
     BackupsUnavailable,
     Internal,
+    BookmarkNoteContainsNul,
+    BookmarkNotesUnavailable,
+    BookmarkNotePageOutOfRange,
+    BookmarkChangeUnavailable,
 }
 
 #[derive(Debug, PartialEq, Eq, Serialize, Type)]
@@ -274,6 +278,22 @@ impl From<LibraryError> for IpcError {
             LibraryError::TagsChanged { .. } => (
                 IpcErrorCode::TagsChanged,
                 "the series' tags changed since they were read",
+            ),
+            LibraryError::BookmarkNoteContainsNul => (
+                IpcErrorCode::BookmarkNoteContainsNul,
+                "a bookmark note cannot contain NUL characters",
+            ),
+            LibraryError::BookmarkNotePageOutOfRange => (
+                IpcErrorCode::BookmarkNotePageOutOfRange,
+                "that page is outside the range for bookmark notes",
+            ),
+            LibraryError::BookmarkChangeUnavailable => (
+                IpcErrorCode::BookmarkChangeUnavailable,
+                "that bookmark change is no longer available",
+            ),
+            LibraryError::BookmarkNotesUnavailable => (
+                IpcErrorCode::BookmarkNotesUnavailable,
+                "bookmark notes are hidden in Screenshot mode",
             ),
             LibraryError::BookNotFound { .. } => {
                 (IpcErrorCode::BookNotFound, "that book isn't in the library")
@@ -488,6 +508,27 @@ mod tests {
                 IpcErrorCode::NameEmpty,
                 IpcErrorCode::TextTooLong,
                 IpcErrorCode::Internal,
+            ]
+        );
+    }
+
+    #[test]
+    fn exposes_safe_bookmark_note_errors() {
+        let outcomes = [
+            code_for(omnileaf_db::Error::BookmarkNoteTooLong.into()),
+            code_for(omnileaf_db::Error::BookmarkNoteContainsNul.into()),
+            code_for(LibraryError::BookmarkNotesUnavailable),
+            code_for(omnileaf_db::Error::BookmarkNotePageOutOfRange.into()),
+            code_for(LibraryError::BookmarkChangeUnavailable),
+        ];
+        assert_eq!(
+            outcomes,
+            [
+                IpcErrorCode::TextTooLong,
+                IpcErrorCode::BookmarkNoteContainsNul,
+                IpcErrorCode::BookmarkNotesUnavailable,
+                IpcErrorCode::BookmarkNotePageOutOfRange,
+                IpcErrorCode::BookmarkChangeUnavailable,
             ]
         );
     }

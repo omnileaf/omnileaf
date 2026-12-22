@@ -868,8 +868,173 @@ test("lists only the series with a bookmarked page once Bookmarked is the only o
   );
 
   expect(page.series.map((series) => series.title)).toEqual([
+    "Sample Series 04",
     "Sample Series 06",
+    "Sample Series 11",
   ]);
+});
+
+test("keeps note text local to its bookmark and hides it in Screenshot mode", async () => {
+  const { backend, emitted } = backendFor();
+  const book = sampleBookId(1, 1);
+  const other = sampleBookId(1, 2);
+
+  await backend.setBookmarkNote(book, 3, " Example 🌱 ");
+  expect(await backend.bookmarkNote(book, 3)).toBe("Example 🌱");
+  expect(await backend.bookmarkNote(other, 3)).toBeNull();
+  expect(await backend.bookmarkNote(book, 4)).toBeNull();
+  await backend.setBookmarkNote(book, 3, "Edited");
+  await backend.setBookmarkNote(book, 3, "");
+  expect(emitted).toEqual(["library-changed"]);
+  await backend.setBookmarkNote(book, 3, "Example 🌱");
+  await backend.setScreenshotMode(true);
+  expect(() => backend.bookmarkNote(book, 3)).toThrow(CommandFailure);
+  expect(() => backend.setBookmarkNote(book, 3, "Hidden")).toThrow(
+    CommandFailure,
+  );
+  await backend.setScreenshotMode(false);
+  expect(await backend.bookmarkNote(book, 3)).toBe("Example 🌱");
+});
+
+test("uses opaque receipts that restore a note once and respect newer bookmarks", async () => {
+  const { backend } = backendFor();
+  const book = sampleBookId(1, 1);
+  const other = sampleBookId(1, 2);
+
+  await backend.setBookmarkNote(book, 3, "Example");
+  await backend.bookmarkPages(book, [1], true);
+  await backend.setBookmarkNote(other, 3, "Other title");
+
+  const { cleared, undo } = await backend.clearBookmarksUndoable([book, book]);
+  expect(cleared).toEqual([{ book, pages: [1, 3] }]);
+  expect(undo).not.toBeNull();
+  if (undo === null) {
+    throw new Error("no receipt for the cleared bookmarks");
+  }
+  expect(await backend.bookmarkNote(book, 3)).toBeNull();
+  expect(await backend.undoLibraryChange(undo)).toBe("restored");
+  expect(await backend.bookmarkNote(book, 3)).toBe("Example");
+  expect(await backend.bookmarkNote(other, 3)).toBe("Other title");
+
+  const { cleared: removed, undo: stale } =
+    await backend.removeBookmarksUndoable(book, [4, 3, 3]);
+  expect(removed).toEqual([{ book, pages: [3] }]);
+  if (stale === null) {
+    throw new Error("no receipt for the removed bookmark");
+  }
+  expect(await backend.removeBookmarksUndoable(book, [4, 3])).toEqual({
+    cleared: [],
+    undo: null,
+  });
+  await backend.setBookmarkNote(book, 3, "Newer");
+  expect(await backend.undoLibraryChange(stale)).toBe("unavailable");
+  expect(await backend.undoLibraryChange(undo)).toBe("restored");
+  expect(await backend.bookmarkNote(book, 3)).toBe("Newer");
+});
+
+test("rejects invalid pages and notes without creating a bookmark", async () => {
+  const { backend } = backendFor();
+  const book = sampleBookId(1, 1);
+
+  for (const page of [-1, 1.25, 0x1_0000_0000, Number.NaN]) {
+    expect(() => backend.setBookmarkNote(book, page, "Example")).toThrow(
+      CommandFailure,
+    );
+  }
+  expect(() => backend.setBookmarkNote(book, 3, "🌱".repeat(501))).toThrow(
+    CommandFailure,
+  );
+  expect(() => backend.setBookmarkNote(book, 3, "Example\0")).toThrow(
+    CommandFailure,
+  );
+  expect(() => backend.setBookmarkNote(book, 1_000_000, "Example")).toThrow(
+    CommandFailure,
+  );
+  await backend.setBookmarkNote(book, 1_000_000, " ");
+  expect(await backend.clearBookmarks([book])).toEqual([]);
+
+  await backend.setBookmarkNote(book, 3, "🌱".repeat(500));
+  expect((await backend.bookmarkNote(book, 3))?.length).toBe(1_000);
+  await backend.setBookmarkNote(book, 3, " \n\t ");
+  expect(await backend.bookmarkNote(book, 3)).toBeNull();
+  expect(await backend.clearBookmarks([book])).toEqual([{ book, pages: [3] }]);
+});
+
+test("uses seeded page bookmarks consistently and emits only null bookmark changes", async () => {
+  const events: unknown[][] = [];
+  const backend = sampleBackend(scenarioFrom(new URLSearchParams()), {
+    emit: (...event) => events.push(event),
+  });
+  const book = sampleBookId(4, 2);
+
+  expect((await backend.openBook(book, [])).bookmarkedPages).toEqual([0]);
+  await backend.setBookmarkNote(book, 0, "Example");
+  expect(events.filter(([event]) => event === "library-changed")).toEqual([]);
+
+  const { cleared, undo } = await backend.clearBookmarksUndoable([book]);
+  expect(cleared).toEqual([{ book, pages: [0] }]);
+  expect((await backend.openBook(book, [])).bookmarkedPages).toEqual([]);
+  if (undo === null) {
+    throw new Error("no receipt for the seeded bookmark");
+  }
+  expect(await backend.undoLibraryChange(undo)).toBe("restored");
+  expect(await backend.bookmarkNote(book, 0)).toBe("Example");
+  expect(await backend.undoLibraryChange(undo)).toBe("restored");
+  expect(events.filter(([event]) => event === "library-changed")).toEqual([
+    ["library-changed", null],
+    ["library-changed", null],
+  ]);
+});
+
+test("reports only pages that an addition receipt still owns", async () => {
+  const { backend, emitted } = backendFor();
+  const book = sampleBookId(1, 1);
+  await backend.bookmarkPages(book, [0], true);
+  const added = await backend.addBookmarksUndoable([
+    { book, pages: [0, 1, 2, 3] },
+  ]);
+  expect(added.added).toEqual([{ book, pages: [1, 2, 3] }]);
+  if (added.undo === null) {
+    throw new Error("no receipt for the added bookmarks");
+  }
+  expect(
+    await backend.addBookmarksUndoable([{ book, pages: [0, 1, 2, 3] }]),
+  ).toEqual({
+    added: [],
+    undo: null,
+  });
+  await backend.setBookmarkNote(book, 1, "New note");
+  const { undo: later } = await backend.removeBookmarksUndoable(book, [2]);
+  if (later === null) {
+    throw new Error("no receipt for the removed bookmark");
+  }
+  expect(await backend.undoBookmarkAddition(later)).toEqual({ removed: [] });
+  expect(await backend.undoLibraryChange(later)).toBe("restored");
+  expect(await backend.undoBookmarkAddition(added.undo)).toEqual({
+    removed: [{ book, pages: [3] }],
+  });
+  expect(await backend.undoBookmarkAddition(added.undo)).toEqual({
+    removed: [],
+  });
+  expect(await backend.bookmarkNote(book, 1)).toBe("New note");
+  expect(emitted).toEqual(Array<string>(5).fill("library-changed"));
+});
+
+test("expires old addition receipts without changing their bookmarks", async () => {
+  const { backend } = backendFor();
+  const book = sampleBookId(1, 1);
+  const oldest = await backend.addBookmarksUndoable([{ book, pages: [1] }]);
+  if (oldest.undo === null) {
+    throw new Error("no receipt for the first bookmark");
+  }
+  for (let page = 2; page <= 33; page++) {
+    await backend.addBookmarksUndoable([{ book, pages: [page] }]);
+  }
+
+  expect(await backend.undoBookmarkAddition(oldest.undo)).toEqual({
+    removed: [],
+  });
+  expect((await backend.clearBookmarks([book]))[0]?.pages).toContain(1);
 });
 
 const STRIP_LAST_CHAPTER = STRIP_CHAPTERS;
@@ -3542,7 +3707,9 @@ test("keeps the reading and bookmarks of the books after a removed one", async (
   });
   expect((await backend.openBook(third, [])).bookmarkedPages).toEqual([4]);
   expect(bookmarked.series.map(({ title }) => title)).toEqual([
+    "Sample Series 04",
     "Sample Series 08",
+    "Sample Series 11",
   ]);
 });
 
@@ -3559,7 +3726,10 @@ test("drops the bookmark of a removed book from the series", async () => {
     null,
     filtered({ bookmarked: "only" }),
   );
-  expect(bookmarked.series).toEqual([]);
+  expect(bookmarked.series.map(({ title }) => title)).toEqual([
+    "Sample Series 04",
+    "Sample Series 11",
+  ]);
 });
 
 test("wakes library changes when a removal is undone by adding the folder", async () => {
@@ -3827,7 +3997,10 @@ test("narrows the hits to the series with a bookmarked page when Bookmarked is t
     bookmarked: "only",
   });
 
-  expect(hits.map((hit) => hit.book)).toEqual([sampleBookId(6, 2)]);
+  expect(hits.map((hit) => hit.book)).toEqual([
+    sampleBookId(4, 2),
+    sampleBookId(6, 2),
+  ]);
 });
 
 test("narrows the hits to the series that are quick reads", async () => {

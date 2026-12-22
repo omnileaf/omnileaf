@@ -92,6 +92,7 @@ import {
   UNDO_OUTCOMES,
   type UndoScenario,
 } from "./sample-backups.ts";
+import { SampleBookmarks, validateBookmarkPage } from "./sample-bookmarks.ts";
 import { standInScreenshot } from "./sample-screenshot.ts";
 import { placeParts, SampleStandIns } from "./sample-stand-ins.ts";
 import {
@@ -192,6 +193,8 @@ interface RemovedBook {
 }
 
 type RemovalTarget = Parameters<FakeBackend["removeFromLibrary"]>[0][number];
+
+const RECENT_UNDO_LIMIT = 32;
 
 const PLATFORMS = ["android", "ios", "macos", "windows", "linux"] as const;
 const LIBRARY_STATES = [
@@ -1002,17 +1005,61 @@ export function sampleBackend(
   let homeLocation: string =
     content.homeLocations[scenario.platform] ??
     HOME_FOLDER_LOCATIONS[scenario.platform];
-  const bookmarks = new Map<string, Set<number>>();
+  const bookmarks = new SampleBookmarks();
+  for (const series of library) {
+    for (const [index, book] of series.books.entries()) {
+      if (book.isBookmarked) {
+        bookmarks.setPages(bookIdIn(series, index), [0], true);
+      }
+    }
+  }
   const progress = new SampleReadingProgress();
   const markVersions = new Map<string, number>();
   type UndoOutcome = Awaited<ReturnType<FakeBackend["undoLibraryChange"]>>;
-  const undo = new Map<number, () => UndoOutcome>();
+  type RestoreAddition = NonNullable<
+    ReturnType<SampleBookmarks["add"]>["restore"]
+  >;
+  type UndoEntry =
+    | { kind: "change"; restore: () => UndoOutcome }
+    | { kind: "bookmarkAddition"; restore: RestoreAddition };
+  const undo = new Map<number, UndoEntry>();
   let undoId = 0;
 
-  function keepUndo(restore: () => UndoOutcome): number {
+  function keepReceipt(entry: UndoEntry): number {
+    if (undo.size >= RECENT_UNDO_LIMIT) {
+      const oldest = undo.keys().next().value;
+      if (oldest !== undefined) {
+        undo.delete(oldest);
+      }
+    }
     undoId += 1;
-    undo.set(undoId, restore);
+    undo.set(undoId, entry);
     return undoId;
+  }
+  function keepUndo(restore: () => UndoOutcome): number {
+    return keepReceipt({ kind: "change", restore });
+  }
+  function undoAddition(restore: RestoreAddition) {
+    const removed = restore();
+    if (removed.length > 0) {
+      events.emit("library-changed", null);
+    }
+    return removed;
+  }
+  function keepBookmarkUndo(
+    restore: (() => UndoOutcome) | null,
+  ): number | null {
+    if (restore === null) {
+      return null;
+    }
+    events.emit("library-changed", null);
+    return keepUndo(() => {
+      const result = restore();
+      if (result === "restored") {
+        events.emit("library-changed", null);
+      }
+      return result;
+    });
   }
   const hiddenTypes = new Set<string>(
     scenario.hidden === "types" ? FILE_TYPES_NOT_READ_YET : [],
@@ -1438,7 +1485,7 @@ export function sampleBackend(
 
   const isBookmarked = (series: SampleSeries): boolean =>
     series.books.some(
-      (_, index) => (bookmarks.get(bookIdIn(series, index))?.size ?? 0) > 0,
+      (_, index) => bookmarks.pages(bookIdIn(series, index)).length > 0,
     );
   let adultContent: AdultContent = {
     ...NEW_ADULT_CONTENT,
@@ -1480,6 +1527,9 @@ export function sampleBackend(
     copy: scenario.copy,
     hidesAdult,
     settings: () => automaticBackups,
+    restoreCommitted: () => {
+      undo.clear();
+    },
   });
   const missingFolder = {
     isFound: scenario.missing === "none",
@@ -1954,17 +2004,18 @@ export function sampleBackend(
     if (book === undefined) {
       throw failure("bookNotFound", "that book isn't in the library");
     }
-    const kept = bookmarks.get(bookIdIn(series, index));
+    const id = bookIdIn(series, index);
+    const kept = bookmarks.pages(id);
     return {
-      id: bookIdIn(series, index),
+      id,
       position: index + 1,
       title: book.title,
       cover: foundCoverOf(series, book, index),
       addedAtMs: addedAt(series) - (series.books.length - index) * DAY_MS,
       reading: wireReading(book.reading),
       pageCount: book.pageCount,
-      isBookmarked: kept === undefined ? book.isBookmarked : kept.size > 0,
-      isFirstPageBookmarked: kept?.has(0) ?? book.isBookmarked,
+      isBookmarked: kept.length > 0,
+      isFirstPageBookmarked: kept.includes(0),
       isNew: book.isNew,
       file: wireFileState(series, book),
       ...bookNumberingOf(book),
@@ -3322,9 +3373,20 @@ export function sampleBackend(
       });
     },
     undoLibraryChange: (id) => {
-      const restored = undo.get(id)?.() ?? "unavailable";
+      const entry = undo.get(id);
+      if (entry === undefined) {
+        return "unavailable";
+      }
+      const restored =
+        entry.kind === "change"
+          ? entry.restore()
+          : undoAddition(entry.restore).length > 0
+            ? "restored"
+            : "unavailable";
       if (restored === "restored") {
-        undo.set(id, () => "restored");
+        undo.set(id, { kind: "change", restore: () => "restored" });
+      } else if (restored === "unavailable") {
+        undo.delete(id);
       }
       return restored;
     },
@@ -3422,9 +3484,7 @@ export function sampleBackend(
         damage: isDamaged
           ? { promisedPages: book.pageCount, cause: "archiveEndsEarly" }
           : null,
-        bookmarkedPages: [...(bookmarks.get(id) ?? [])].toSorted(
-          (one, other) => one - other,
-        ),
+        bookmarkedPages: bookmarks.pages(id),
         secondsPerPage: SAMPLE_LEARNED_SECONDS_PER_PAGE,
         isInLibrary: true,
       };
@@ -3457,25 +3517,72 @@ export function sampleBackend(
     },
     hiddenFileTypes: () => [...hiddenTypes].toSorted(),
     bookmarkPages: (id, pages, isBookmarked) => {
-      const kept = bookmarks.get(id) ?? new Set<number>();
-      for (const page of pages) {
-        if (isBookmarked) {
-          kept.add(page);
-        } else {
-          kept.delete(page);
-        }
+      bookmarks.setPages(id, pages, isBookmarked);
+      if (pages.length > 0) {
+        events.emit("library-changed", null);
       }
-      bookmarks.set(id, kept);
       return null;
     },
-    clearBookmarks: (ids) =>
-      [...new Set(ids)].flatMap((id) => {
-        const pages = [...(bookmarks.get(id) ?? [])].toSorted(
-          (one, other) => one - other,
+    clearBookmarks: (ids) => {
+      const cleared = bookmarks.gather(ids);
+      for (const { book, pages } of cleared) {
+        bookmarks.setPages(book, pages, false);
+      }
+      if (cleared.length > 0) {
+        events.emit("library-changed", null);
+      }
+      return cleared;
+    },
+    bookmarkNote: (book, page) => {
+      validateBookmarkPage(page);
+      if (screenshotMode) {
+        throw failure(
+          "bookmarkNotesUnavailable",
+          "bookmark notes are hidden in Screenshot mode",
         );
-        bookmarks.delete(id);
-        return pages.length === 0 ? [] : [{ book: id, pages }];
-      }),
+      }
+      return bookmarks.note(book, page);
+    },
+    setBookmarkNote: (book, page, text) => {
+      validateBookmarkPage(page);
+      if (screenshotMode) {
+        throw failure(
+          "bookmarkNotesUnavailable",
+          "bookmark notes are hidden in Screenshot mode",
+        );
+      }
+      if (bookmarks.setNote(book, page, text)) {
+        events.emit("library-changed", null);
+      }
+      return null;
+    },
+    addBookmarksUndoable: (targets) => {
+      const { added, restore } = bookmarks.add(targets);
+      if (restore === null) {
+        return { added, undo: null };
+      }
+      events.emit("library-changed", null);
+      return {
+        added,
+        undo: keepReceipt({ kind: "bookmarkAddition", restore }),
+      };
+    },
+    undoBookmarkAddition: (id) => {
+      const entry = undo.get(id);
+      if (entry?.kind !== "bookmarkAddition") {
+        return { removed: [] };
+      }
+      undo.delete(id);
+      return { removed: undoAddition(entry.restore) };
+    },
+    removeBookmarksUndoable: (book, pages) => {
+      const { cleared, restore } = bookmarks.remove([{ book, pages }]);
+      return { cleared, undo: keepBookmarkUndo(restore) };
+    },
+    clearBookmarksUndoable: (ids) => {
+      const { cleared, restore } = bookmarks.remove(bookmarks.gather(ids));
+      return { cleared, undo: keepBookmarkUndo(restore) };
+    },
     croppedPagePaths: (paths) => paths,
     readingRestored: (id, page, _utcOffset, arrival) => {
       const book = sampleBookOf(id);

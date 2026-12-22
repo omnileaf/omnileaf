@@ -15,7 +15,7 @@ pub(in crate::store::portable_backup) const MOST_TIME_MS: i64 = 253_402_300_799_
 /// The longest session, a year and a day, so the sum of every session's length stays within 64 bits.
 pub(in crate::store::portable_backup) const MOST_SESSION_MS: i64 = 31_622_400_000;
 /// The pages a book may have: page numbers stay below it and page counts at most it, 100 times the entries an archive may hold.
-pub(in crate::store::portable_backup) const MOST_PAGES: u32 = 1_000_000;
+pub(in crate::store) const MOST_PAGES: u32 = 1_000_000;
 /// The largest category order, so the next one a new category takes stays exact in 64 bits and in the interface's numbers.
 pub(in crate::store::portable_backup) const MOST_CATEGORY_ORDER: u64 = 1_000_000_000_000_000;
 pub(in crate::store::portable_backup) const PHONE_COVERS_PER_ROW: RangeInclusive<u8> = 2..=5;
@@ -24,6 +24,8 @@ pub(in crate::store::portable_backup) const DESKTOP_COVERS_PER_ROW: RangeInclusi
 
 pub(in crate::store::portable_backup) const MOST_READING: usize = 1_000_000;
 pub(in crate::store::portable_backup) const MOST_BOOKMARKS: usize = 1_000_000;
+pub(in crate::store::portable_backup) const MOST_NOTE_CHARACTERS: usize = 500;
+pub(in crate::store::portable_backup) const MOST_NOTE_BYTES: usize = 2_000;
 pub(in crate::store::portable_backup) const MOST_SESSIONS: usize = 2_000_000;
 pub(in crate::store::portable_backup) const MOST_HIDDEN_FROM_HISTORY: usize = 1_000_000;
 pub(in crate::store::portable_backup) const MOST_CATEGORIES: usize = 10_000;
@@ -102,7 +104,7 @@ mod tests {
     }
 
     #[test]
-    fn format_two_keeps_every_limit_it_was_frozen_with() {
+    fn the_formats_keep_every_limit_they_were_frozen_with() {
         assert_eq!(
             [
                 MOST_NAME_BYTES,
@@ -132,6 +134,7 @@ mod tests {
                 9_437_184,
             ]
         );
+        assert_eq!([MOST_NOTE_CHARACTERS, MOST_NOTE_BYTES], [500, 2_000]);
         assert_eq!(MOST_UTC_OFFSET_MINUTES, 1_080);
         assert_eq!(MOST_TIME_MS, 253_402_300_799_999);
         assert_eq!(MOST_SESSION_MS, 31_622_400_000);

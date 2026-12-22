@@ -60,6 +60,7 @@ function sample(change: Partial<Choice> = {}) {
     backUpNow: "written",
     copy: "saved",
     hidesAdult: () => false,
+    restoreCommitted: () => undefined,
     ...change,
   });
   return {

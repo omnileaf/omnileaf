@@ -46,7 +46,7 @@ impl RecordCounts {
             Kind::SeriesEdit => self.series_edits,
             Kind::RemovedBook => self.removed_books,
             Kind::FolderHint => self.folders,
-            Kind::Header | Kind::Preferences | Kind::End => 0,
+            Kind::Header | Kind::BookmarkNote | Kind::Preferences | Kind::End => 0,
         }
     }
 
@@ -64,7 +64,7 @@ impl RecordCounts {
             Kind::SeriesEdit => &mut self.series_edits,
             Kind::RemovedBook => &mut self.removed_books,
             Kind::FolderHint => &mut self.folders,
-            Kind::Header | Kind::Preferences | Kind::End => return None,
+            Kind::Header | Kind::BookmarkNote | Kind::Preferences | Kind::End => return None,
         })
     }
 }

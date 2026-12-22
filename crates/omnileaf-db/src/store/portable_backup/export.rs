@@ -11,13 +11,13 @@ use crate::{
     library_listing::library_listing,
     library_tabs::library_tabs,
     library_view::library_view,
-    store::series_edit::series_edits,
+    store::{BookmarkNote, series_edit::series_edits},
 };
 
 use super::{
     model::{
         Bookmark, Category, CategoryMember, FolderHint, FolderKind, HiddenBook, History,
-        LibraryData, Preferences, Reading, SeriesEdit, Session, Tag, TagMember,
+        LibraryData, NotedBookmark, Preferences, Reading, SeriesEdit, Session, Tag, TagMember,
     },
     v2::{
         limits::{
@@ -32,6 +32,8 @@ const READING: &str = "SELECT book_id, position_page, furthest_page, is_read
     FROM book_state WHERE coalesce(position_page, furthest_page, is_read) IS NOT NULL
     ORDER BY book_id";
 const BOOKMARKS: &str = "SELECT book_id, page FROM book_bookmark ORDER BY book_id, page";
+const NOTES: &str = "SELECT book_id, page, note FROM book_bookmark_note
+    WHERE profile = (SELECT profile FROM sync_local) ORDER BY book_id, page";
 const CATEGORIES: &str = "SELECT category_id, name, position FROM category ORDER BY category_id";
 const TAGS: &str = "SELECT tag_id, name FROM label_tag ORDER BY tag_id";
 const CATEGORY_MEMBERS: &str = "SELECT series_id, membership.category_id
@@ -60,6 +62,7 @@ pub(super) fn read(
     connection: &Connection,
     profile: ProfileId,
     most_sessions: usize,
+    budget: u64,
 ) -> Result<(LibraryData, u64), Error> {
     let (history, left_out) = read_history(connection, profile, most_sessions)?;
     let data = LibraryData {
@@ -79,6 +82,7 @@ pub(super) fn read(
                 page: row.get(1)?,
             })
         })?,
+        notes: read_notes(connection, budget)?,
         categories: rows(connection, CATEGORIES, MOST_CATEGORIES, |row| {
             Ok(Category {
                 id: id(row, 0)?,
@@ -224,6 +228,33 @@ where
             format!("{error:?}").into(),
         )
     })
+}
+
+fn read_notes(connection: &Connection, mut budget: u64) -> Result<Vec<NotedBookmark>, Error> {
+    let mut statement = connection.prepare(NOTES)?;
+    let mut rows = statement.query([])?;
+    let mut notes = Vec::new();
+    while let Some(row) = rows.next()? {
+        if notes.len() == MOST_BOOKMARKS {
+            return Err(Error::PortableBackupTooLarge);
+        }
+        let page = row.get(1)?;
+        let text = row
+            .get_ref(2)?
+            .as_str()
+            .map_err(|_| Error::PortableBackupUnwritable)?;
+        budget = budget
+            .checked_sub(super::v2::note_wire_bytes(page, text.len()))
+            .ok_or(Error::PortableBackupTooLarge)?;
+        notes.push(NotedBookmark {
+            place: Bookmark {
+                book: id(row, 0)?,
+                page,
+            },
+            note: BookmarkNote::from_stored(text.to_owned()),
+        });
+    }
+    Ok(notes)
 }
 
 fn rows<T>(

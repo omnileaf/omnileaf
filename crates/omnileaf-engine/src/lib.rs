@@ -201,7 +201,7 @@ pub use log_stand_ins::{CleanedLog, LogStandIns};
 pub use missing_folder::{FolderProblem, MissingFolder};
 pub use network_share::{NetworkShare, ShareAddress, ShareLookup, ShareSignIn, UnreachableShare};
 pub use omnileaf_db::catalog::{AndroidTree, AppleBookmark, RootLocator, TreeUri};
-pub use omnileaf_db::store::{Changed, Clock};
+pub use omnileaf_db::store::{BookmarkNote, Changed, Clock};
 pub use opened_book::{
     BookDamage, BookFile, BookPage, BookPlace, DamageCause, OpenedBook, PageDimensions,
     ProbedFormat, ReadingDirection, SeriesNeighbour,

@@ -2,6 +2,7 @@ import { expect, test } from "vitest";
 
 import { BACKUP_STATES, SAMPLE_BACKUP_PASSWORD } from "./sample-backups.ts";
 import { sampleBackend, scenarioFrom } from "./sample-backend.ts";
+import { sampleBookId } from "./sample-library.ts";
 
 function backendFor(search = "") {
   return sampleBackend(scenarioFrom(new URLSearchParams(search)), {
@@ -85,6 +86,109 @@ test("restores the chosen backup once, keeping a safety copy Recent lists and Un
   expect(await backend.undoRestore(restored.safetyCopy)).toBe("undone");
   expect((await backend.foldersToLink()).folders).toEqual([]);
 });
+
+const BOOKMARKED_BOOK = sampleBookId(4, 1);
+const BOOKMARKED_PAGE = 2;
+
+async function bookmarkReceipt(backend: ReturnType<typeof backendFor>) {
+  const added = await backend.addBookmarksUndoable([
+    { book: BOOKMARKED_BOOK, pages: [BOOKMARKED_PAGE] },
+  ]);
+  if (added.undo === null) {
+    throw new Error("the new bookmark should have an Undo receipt");
+  }
+  return added.undo;
+}
+
+async function previewedHandle(backend: ReturnType<typeof backendFor>) {
+  const chosen = await backend.chooseBackup();
+  if (chosen.kind !== "preview") {
+    throw new Error("the sample should preview a backup");
+  }
+  return chosen.handle;
+}
+
+test("expires bookmark receipts when Restore replaces the library", async () => {
+  const backend = backendFor("backups=recent");
+  const receipt = await bookmarkReceipt(backend);
+
+  const restored = await backend.restoreBackup(await previewedHandle(backend));
+
+  expect(restored.kind).toBe("restored");
+  expect(await backend.undoBookmarkAddition(receipt)).toEqual({ removed: [] });
+  expect(
+    (await backend.openBook(BOOKMARKED_BOOK, [])).bookmarkedPages,
+  ).toContain(BOOKMARKED_PAGE);
+});
+
+test("expires bookmark receipts created after Restore when Undo Restore succeeds", async () => {
+  const backend = backendFor("backups=recent");
+  const restored = await backend.restoreBackup(await previewedHandle(backend));
+  if (restored.kind !== "restored" || restored.safetyCopy === null) {
+    throw new Error("the sample should return a safety copy");
+  }
+  const receipt = await bookmarkReceipt(backend);
+
+  expect(await backend.undoRestore(restored.safetyCopy)).toBe("undone");
+  expect(await backend.undoBookmarkAddition(receipt)).toEqual({ removed: [] });
+  expect(
+    (await backend.openBook(BOOKMARKED_BOOK, [])).bookmarkedPages,
+  ).toContain(BOOKMARKED_PAGE);
+});
+
+test.each([
+  ["fails", "failed"],
+  ["bookopen", "bookOpen"],
+  ["notkept", "safetyCopyNotKept"],
+] as const)(
+  "keeps bookmark receipts when Restore %s",
+  async (scenario, kind) => {
+    const backend = backendFor(`restore=${scenario}`);
+    const receipt = await bookmarkReceipt(backend);
+
+    expect(
+      (await backend.restoreBackup(await previewedHandle(backend))).kind,
+    ).toBe(kind);
+    expect(await backend.undoBookmarkAddition(receipt)).toEqual({
+      removed: [{ book: BOOKMARKED_BOOK, pages: [BOOKMARKED_PAGE] }],
+    });
+  },
+);
+
+test("keeps bookmark receipts when the chosen restore is cancelled", async () => {
+  const backend = backendFor();
+  const receipt = await bookmarkReceipt(backend);
+  const handle = await previewedHandle(backend);
+
+  await backend.discardChosenBackup(handle);
+
+  expect((await backend.restoreBackup(handle)).kind).toBe("expired");
+  expect(await backend.undoBookmarkAddition(receipt)).toEqual({
+    removed: [{ book: BOOKMARKED_BOOK, pages: [BOOKMARKED_PAGE] }],
+  });
+});
+
+test.each([
+  ["fails", "failed"],
+  ["bookopen", "bookOpen"],
+] as const)(
+  "keeps bookmark receipts when Undo Restore %s",
+  async (scenario, kind) => {
+    const backend = backendFor(`undo=${scenario}`);
+    const restored = await backend.restoreBackup(
+      await previewedHandle(backend),
+    );
+    if (restored.kind !== "restored" || restored.safetyCopy === null) {
+      throw new Error("the sample should return a safety copy");
+    }
+    const receipt = await bookmarkReceipt(backend);
+
+    expect(await backend.undoRestore(restored.safetyCopy)).toBe(kind);
+    expect(await backend.undoBookmarkAddition(receipt)).toEqual({
+      removed: [{ book: BOOKMARKED_BOOK, pages: [BOOKMARKED_PAGE] }],
+    });
+  },
+);
 
 test("asks for the password of a sealed backup and tells each wrong one apart", async () => {
   const backend = backendFor("restore=password");

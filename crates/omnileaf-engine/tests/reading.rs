@@ -1575,6 +1575,12 @@ async fn a_restore_keeps_a_safety_copy_that_undoes_it_table_by_table() {
         .unwrap()
         .out;
     read_and_label(&shelf).await;
+    let book = shelf.book(0).await;
+    shelf
+        .library
+        .set_bookmark_note(book, 2, "Example".to_owned())
+        .await
+        .unwrap();
     shelf.library.put_away().await.unwrap();
     let before_restore = library_tables(shelf.home.path());
 
@@ -1589,6 +1595,7 @@ async fn a_restore_keeps_a_safety_copy_that_undoes_it_table_by_table() {
         .unwrap();
     assert!(shelf.library.categories().await.unwrap().is_empty());
     assert_ne!(library_tables(shelf.home.path()), before_restore);
+    assert!(shelf.library.bookmark_notes(book).await.unwrap().is_empty());
 
     shelf
         .library
@@ -1961,4 +1968,64 @@ async fn a_restore_says_how_much_history_its_safety_copy_left_out() {
     let left_out = restored.history_left_out.unwrap();
     assert_eq!(left_out.sessions, ADDED + 1 - MOST_SESSIONS);
     assert!(left_out.kept_from_ms.is_some());
+}
+
+#[tokio::test]
+async fn refuses_a_bookmark_edit_queued_while_a_restore_keeps_its_safety_copy() {
+    use omnileaf_engine::LibraryBackup;
+    use std::{
+        future::{Future, poll_fn},
+        pin::pin,
+        task::Poll,
+    };
+
+    let shelf = Shelf::with_two_books("backup-pending-bookmark-edit").await;
+    let library = &shelf.library;
+    let book = shelf.book(0).await;
+    let incoming = library
+        .export_backup(backup_making(), Vec::new())
+        .await
+        .unwrap()
+        .out;
+    library
+        .set_bookmark_note(book, 2, "Before".to_owned())
+        .await
+        .unwrap();
+    let mut edit = pin!(library.set_bookmark_note(book, 2, "Queued".to_owned()));
+
+    let waiting = &mut edit;
+    let restored = library
+        .restore_backup_keeping(
+            LibraryBackup::parse(&incoming).unwrap(),
+            backup_making(),
+            |copy| async move {
+                assert!(
+                    poll_fn(|cx| Poll::Ready(waiting.as_mut().poll(cx)))
+                        .await
+                        .is_pending()
+                );
+                Ok::<_, ()>(copy)
+            },
+        )
+        .await
+        .unwrap();
+
+    assert!(matches!(
+        edit.await,
+        Err(omnileaf_engine::LibraryError::BookmarkChangeUnavailable)
+    ));
+    assert!(library.bookmark_note(book, 2).await.unwrap().is_none());
+    library
+        .restore_backup(LibraryBackup::parse(&restored.kept).unwrap())
+        .await
+        .unwrap();
+    assert_eq!(
+        library
+            .bookmark_note(book, 2)
+            .await
+            .unwrap()
+            .unwrap()
+            .as_str(),
+        "Before"
+    );
 }

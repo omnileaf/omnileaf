@@ -2316,6 +2316,7 @@ fn stage_partial_v79_replacement(shelf: &Shelf, other: &Path, matching: BookId) 
         .execute_batch(
             "DROP TRIGGER book_pages_kept_after_delete;
          DROP TABLE kept_book_pages;
+         DROP TABLE book_bookmark_note;
          DROP INDEX book_by_digested_content;
          ALTER TABLE book DROP COLUMN pages_digest;
          ALTER TABLE book_file DROP COLUMN pages_digest;
@@ -3002,4 +3003,27 @@ async fn an_unreadable_original_copy_does_not_disprove_an_identical_regrant() {
     shelf.rescan(shelf.linked).await;
 
     assert_eq!(shelf.kept().await, before);
+}
+
+#[tokio::test]
+async fn keeps_a_bookmark_note_when_its_folder_is_removed_and_linked_again() {
+    let shelf = Shelf::new("bookmark-note-relinked", Kind::Disk).await;
+    let original = shelf.first_book(shelf.series_id(SERIES_02).await).await;
+    shelf
+        .library
+        .set_bookmark_note(original, PAGE_BOOKMARKED, "Example".to_owned())
+        .await
+        .unwrap();
+
+    shelf.library.remove_folder(shelf.linked).await.unwrap();
+    shelf.add(FOLDER).await;
+    let relinked = shelf.first_book(shelf.series_id(SERIES_02).await).await;
+
+    assert_eq!(relinked, original);
+    let notes = shelf.library.bookmark_notes(relinked).await.unwrap();
+    assert_eq!(notes.len(), 1);
+    assert_eq!(
+        (notes[0].0, notes[0].1.as_str()),
+        (PAGE_BOOKMARKED, "Example")
+    );
 }

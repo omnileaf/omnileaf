@@ -202,6 +202,7 @@ interface SampleBackupsChoice {
   readonly copy: CopyScenario;
   readonly hidesAdult: () => boolean;
   readonly settings?: () => AutomaticBackups;
+  readonly restoreCommitted: () => void;
 }
 
 type BackupCommands = Pick<
@@ -351,6 +352,7 @@ export function sampleBackupCommands(
       folders: SAMPLE_FOLDERS_TO_LINK.map((folder) => ({ ...folder })),
       putOff: false,
     };
+    choice.restoreCommitted();
     return {
       kind: "restored",
       safetyCopy: { id: safetyCopy, digest: safetyCopy.file },
@@ -372,6 +374,7 @@ export function sampleBackupCommands(
       return "bookOpen";
     }
     foldersToLink = { folders: [], putOff: false };
+    choice.restoreCommitted();
     return "undone";
   };
   const commands: BackupCommands = {

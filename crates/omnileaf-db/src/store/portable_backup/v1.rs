@@ -405,6 +405,7 @@ impl TryFrom<Backup> for model::LibraryData {
                     page: bookmark.page,
                 })
             })?,
+            notes: Vec::new(),
             categories: ids(backup.categories, |category| {
                 Ok(model::Category {
                     id: id(&category.id)?,

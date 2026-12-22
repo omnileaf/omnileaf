@@ -9,7 +9,7 @@ use super::{
     read_backup_header,
     sample::invented_library,
     v2::{
-        BackupHeader,
+        BackupHeader, FORMAT_WITH_NOTES,
         test_sealing::{
             CHEAP, CLEAR_BYTES, KeyDerivation, clear_header, keys_of, opened_frame, password,
             read_with_keys, sealed_file, sealed_into,
@@ -309,6 +309,9 @@ async fn every_flipped_bit_of_the_clear_header_is_refused_and_changes_nothing() 
             let case = format!("byte {at} bit {bit}: {:?}", outcome.as_ref().err());
             let expected = match at {
                 _ if at < MAGIC.len() => matches!(outcome, Err(Error::NotABackup)),
+                _ if at == MAGIC.len() && changed[at] == FORMAT_WITH_NOTES => {
+                    matches!(outcome, Err(Error::BackupWrongPassword))
+                }
                 _ if at == MAGIC.len() => matches!(
                     outcome,
                     Err(Error::BackupDamaged | Error::BackupFromNewerApp { .. })

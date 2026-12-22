@@ -5,6 +5,7 @@ import { afterEach, expect, test } from "vitest";
 import { commands, events, type IpcError } from "./bindings.ts";
 import { CommandFailure, type FakeBackend } from "./fake-backend.ts";
 import { installFakeIpc, removeFakeIpc } from "./fake-ipc.ts";
+import { bookIdIn } from "#lib/reader/opened-book.ts";
 import { seriesIdIn } from "#lib/series/series-id.ts";
 import { listenForWindowDrag, type WindowDrag } from "#lib/drop/window-drag.ts";
 
@@ -105,4 +106,79 @@ test("carries a drag over the window to whoever listens for it", async () => {
 
   await expect.poll(() => heard).toEqual([{ kind: "leave" }]);
   stop();
+});
+
+test("carries bookmark notes only through their dedicated commands", async () => {
+  const book = bookIdIn("0190a3e4-0000-8000-8000-000000000001");
+  if (book === undefined) {
+    throw new Error("the sample id has no id's shape");
+  }
+  const received: unknown[] = [];
+  installFakeIpc(
+    window,
+    {
+      bookmarkNote: (id, page) => {
+        received.push([id, page]);
+        return "Example";
+      },
+      setBookmarkNote: (id, page, text) => {
+        received.push([id, page, text]);
+        throw new CommandFailure({
+          code: "bookmarkNoteContainsNul",
+          message: "a bookmark note cannot contain NUL characters",
+        });
+      },
+      addBookmarksUndoable: (bookmarks) => ({ added: bookmarks, undo: 14 }),
+      undoBookmarkAddition: (id) => ({
+        removed: id === 14 ? [{ book, pages: [3] }] : [],
+      }),
+      removeBookmarksUndoable: (id, pages) => {
+        received.push([id, pages]);
+        return { cleared: [{ book: id, pages: [3] }], undo: 12 };
+      },
+      clearBookmarksUndoable: (ids) => {
+        received.push(ids);
+        return { cleared: [{ book, pages: [3] }], undo: 13 };
+      },
+    },
+    "/sample/",
+  );
+
+  expect(await commands.bookmarkNote(book, 3)).toEqual({
+    status: "ok",
+    data: "Example",
+  });
+  expect(await commands.setBookmarkNote(book, 3, "Invalid\0")).toEqual({
+    status: "error",
+    error: {
+      code: "bookmarkNoteContainsNul",
+      message: "a bookmark note cannot contain NUL characters",
+    },
+  });
+  expect(await commands.removeBookmarksUndoable(book, [3, 4])).toEqual({
+    status: "ok",
+    data: { cleared: [{ book, pages: [3] }], undo: 12 },
+  });
+  expect(await commands.clearBookmarksUndoable([book])).toEqual({
+    status: "ok",
+    data: { cleared: [{ book, pages: [3] }], undo: 13 },
+  });
+  const addition = await commands.addBookmarksUndoable([{ book, pages: [3] }]);
+  expect(addition).toEqual({
+    status: "ok",
+    data: { added: [{ book, pages: [3] }], undo: 14 },
+  });
+  if (addition.status !== "ok" || addition.data.undo === null) {
+    throw new Error("no receipt for the added bookmark");
+  }
+  expect(await commands.undoBookmarkAddition(addition.data.undo)).toEqual({
+    status: "ok",
+    data: { removed: [{ book, pages: [3] }] },
+  });
+  expect(received).toEqual([
+    [book, 3],
+    [book, 3, "Invalid\0"],
+    [book, [3, 4]],
+    [book],
+  ]);
 });

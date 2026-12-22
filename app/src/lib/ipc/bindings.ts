@@ -110,6 +110,12 @@ export const commands = {
 	creatorSeries: (creator: string) => typedError<CreatorSeries[], IpcError>(__TAURI_INVOKE("creator_series", { creator })),
 	bookmarkPages: (book: string & { readonly __brand: "BookId" }, pages: number[], isBookmarked: boolean) => typedError<null, IpcError>(__TAURI_INVOKE("bookmark_pages", { book, pages, isBookmarked })),
 	clearBookmarks: (books: (string & { readonly __brand: "BookId" })[]) => typedError<ClearedBookmarks[], IpcError>(__TAURI_INVOKE("clear_bookmarks", { books })),
+	bookmarkNote: (book: string & { readonly __brand: "BookId" }, page: number) => typedError<string | null, IpcError>(__TAURI_INVOKE("bookmark_note", { book, page })),
+	setBookmarkNote: (book: string & { readonly __brand: "BookId" }, page: number, text: string) => typedError<null, IpcError>(__TAURI_INVOKE("set_bookmark_note", { book, page, text })),
+	addBookmarksUndoable: (bookmarks: ClearedBookmarks[]) => typedError<AddedBookmarksUndo, IpcError>(__TAURI_INVOKE("add_bookmarks_undoable", { bookmarks })),
+	undoBookmarkAddition: (id: number & { readonly __brand: "LibraryUndoId" }) => typedError<UndoneBookmarkAddition, IpcError>(__TAURI_INVOKE("undo_bookmark_addition", { id })),
+	removeBookmarksUndoable: (book: string & { readonly __brand: "BookId" }, pages: number[]) => typedError<ClearedBookmarksUndo, IpcError>(__TAURI_INVOKE("remove_bookmarks_undoable", { book, pages })),
+	clearBookmarksUndoable: (books: (string & { readonly __brand: "BookId" })[]) => typedError<ClearedBookmarksUndo, IpcError>(__TAURI_INVOKE("clear_bookmarks_undoable", { books })),
 	bookPlace: (book: string & { readonly __brand: "BookId" }) => typedError<{
 	id: string & { readonly __brand: "BookId" },
 	title: string,
@@ -331,6 +337,11 @@ export type AccentColours = {
 	darkText: number,
 };
 
+export type AddedBookmarksUndo = {
+	added: ClearedBookmarks[],
+	undo: number & { readonly __brand: "LibraryUndoId" } | null,
+};
+
 export type AddedFolder = { scan: number & { readonly __brand: "ScanId" } } | ScanEnded;
 
 /**  How the library treats series that count as 18+, and whether an adult age rating in their details makes them count. */
@@ -542,6 +553,11 @@ export type ChosenHomeFolder = {
 export type ClearedBookmarks = {
 	book: string & { readonly __brand: "BookId" },
 	pages: number[],
+};
+
+export type ClearedBookmarksUndo = {
+	cleared: ClearedBookmarks[],
+	undo: number & { readonly __brand: "LibraryUndoId" } | null,
 };
 
 export type ColourRoles = {
@@ -881,7 +897,7 @@ export type IpcError = {
 
 export type IpcErrorCode = "folderPickerUnavailable" | "folderChooserMissing" | "folderUnreadable" | "folderNotFound" | "folderAlreadyInLibrary" | "homeFolderKept" | "clipboardUnavailable" | "browserUnavailable" | "fileManagerUnavailable" | "systemSettingsUnavailable" | "defaultViewerUnavailable" | "noCrashReport" | "crashReportUnavailable" | "developmentBuildOnly" | "seriesNotFound" | "detailSubmissionUnavailable" | "tagsChanged" | "searchTooLong" | "cursorForAnotherList" | "nameTooLong" | "nameEmpty" | "textTooLong" | "bookNotFound" | "bookUnreadable" | "bookNotConnected" | "bookTypeUnsupported" | "fileTypeRead" | "bookmarksNotKept" | "labelsNotKept" | "detailsNotKept" | "reportNotSaved" | "relayUnreachable" | "relayRateLimited" | "relayBusy" | "replyAddressInvalid" | "reportRefused" | "appLockUnavailable" | "updateCheckUnavailable" | 
 /**  The Backups screens' commands are not offered on this platform yet, or Android's side of them could not be reached. */
-"backupsUnavailable" | "internal";
+"backupsUnavailable" | "internal" | "bookmarkNoteContainsNul" | "bookmarkNotesUnavailable" | "bookmarkNotePageOutOfRange" | "bookmarkChangeUnavailable";
 
 export type Keep = "three" | "seven" | "fourteen" | "thirty";
 
@@ -1672,6 +1688,10 @@ export type UndoOutcome = "undone" | "bookOpen" |
 "failed";
 
 export type UndoableCategoryRename = { kind: "renamed"; undo: number & { readonly __brand: "LibraryUndoId" } } | { kind: "nameEmpty" } | { kind: "nameTaken" } | { kind: "gone" };
+
+export type UndoneBookmarkAddition = {
+	removed: ClearedBookmarks[],
+};
 
 export type UpdateNotice = "shown" | "snoozed" | "skipped";
 
