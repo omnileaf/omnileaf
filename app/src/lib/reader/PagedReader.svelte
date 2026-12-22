@@ -128,6 +128,7 @@
   import {
     type ReadingCore,
     ReadingReport,
+    readingReportsFor,
   } from "#lib/reader/reading-report.ts";
   import {
     inReadingOrder,
@@ -197,6 +198,7 @@
     wayBack,
     tapWindow,
     leaveReader,
+    isHandingOff,
   }: {
     book: OpenedBook;
     platform: Platform;
@@ -206,6 +208,7 @@
     wayBack: ReaderWayBack;
     tapWindow: DoubleTapWindow;
     leaveReader: () => Promise<void>;
+    isHandingOff: boolean;
   } = $props();
 
   const arrival: ReadingArrival = untrack(() =>
@@ -237,9 +240,13 @@
   );
   const report = untrack(
     () =>
-      new ReadingReport(book.id, CORE, (error) => {
-        reportError(error);
-      }),
+      new ReadingReport(
+        book.id,
+        { ...CORE, queue: readingReportsFor(document) },
+        (error) => {
+          reportError(error);
+        },
+      ),
   );
   const swipe = new Swipe(SWIPE_MIN_PX);
   let slide = $state(0);
@@ -815,7 +822,9 @@
   }
 
   async function writeManualRead(): Promise<void> {
-    const marked = await commands.markBooksUndoable([book.id], "read");
+    const marked = await readingReportsFor(document).send(() =>
+      commands.markBooksUndoable([book.id], "read"),
+    );
     if (marked.status === "error") {
       noticeFailureOf(notices, marked.error, m.reader_mark_failed(), MAY_LAPSE);
       return;
@@ -998,6 +1007,9 @@
   });
 
   function act(action: ReaderAction, press: KeyPress = "pressed"): void {
+    if (isHandingOff && action !== "back" && action !== "leave") {
+      return;
+    }
     if (press === "pressed") {
       isHoldFromAnotherBook = false;
     }
@@ -1735,6 +1747,12 @@
   });
 
   $effect(() => {
+    if (isHandingOff) {
+      report.close();
+    }
+  });
+
+  $effect(() => {
     const reached = pageReached;
     showedEarlierPage ||= reached < pageCount - 1;
     report.show(reached);
@@ -2150,7 +2168,7 @@
               }}
               onShownReady={() => {
                 startAt = undefined;
-                if (!hasOpened) {
+                if (!hasOpened && !isHandingOff) {
                   hasOpened = true;
                   controls.bookOpened();
                   forgetPagedInto();
@@ -2166,7 +2184,7 @@
               {spreads}
               {stripAt}
               {edges}
-              showsLoadingAtOnce={isPagedInto && opensAtEnd}
+              showsLoadingAtOnce={!isHandingOff && isPagedInto && opensAtEnd}
               {isSliderHeld}
               fit={look.fit}
               {guidedPanel}
@@ -2197,7 +2215,7 @@
               }}
               onShownReady={() => {
                 startAt = undefined;
-                if (!hasOpened) {
+                if (!hasOpened && !isHandingOff) {
                   hasOpened = true;
                   controls.bookOpened();
                   forgetPagedInto();

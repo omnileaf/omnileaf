@@ -3,7 +3,12 @@ import { expect, test, vi } from "vitest";
 import type { IpcError } from "#lib/ipc/bindings.ts";
 
 import { type BookId, bookIdIn } from "./opened-book";
-import { type ReadingCore, ReadingReport } from "./reading-report";
+import {
+  type ReadingCore,
+  ReadingReport,
+  ReadingReportQueue,
+  readingReportsFor,
+} from "./reading-report";
 
 type CoreAnswer = Awaited<ReturnType<ReadingCore["shown"]>>;
 
@@ -77,6 +82,61 @@ function listeningCore({
     },
   };
 }
+
+test("a failed close releases later reports without changing their result", async () => {
+  const reply = Promise.withResolvers<CoreAnswer>();
+  const queue = new ReadingReportQueue();
+  const { core, heard } = listeningCore();
+  const onFailure = vi.fn();
+  const first = new ReadingReport(
+    bookId(),
+    { ...core, queue, closed: () => reply.promise },
+    onFailure,
+  );
+  const reopened = new ReadingReport(bookId(), { ...core, queue }, onFailure);
+  first.show(0);
+  first.close();
+  const closing = queue.settled;
+  reopened.show(1);
+
+  await expect.poll(() => heard).toEqual([["restored", bookId(), 0]]);
+  reply.reject(new Error("close failed"));
+  await closing;
+
+  expect(await first.settled).toBe(false);
+  expect(await reopened.settled).toBe(true);
+  expect(onFailure).toHaveBeenCalledOnce();
+  expect(heard.at(-1)).toEqual(["restored", bookId(), 1]);
+});
+
+test("a held acknowledgement in one document leaves other documents free to report", async () => {
+  const reply = Promise.withResolvers<CoreAnswer>();
+  const app = document.implementation.createHTMLDocument();
+  const otherApp = document.implementation.createHTMLDocument();
+  const { core, heard } = listeningCore();
+  const first = new ReadingReport(
+    bookId(),
+    { ...core, queue: readingReportsFor(app), restored: () => reply.promise },
+    ignoreFailure,
+  );
+  const other = new ReadingReport(
+    bookId(),
+    { ...core, queue: readingReportsFor(otherApp) },
+    ignoreFailure,
+  );
+  first.show(0);
+  first.close();
+
+  try {
+    other.show(1);
+
+    expect(await other.settled).toBe(true);
+    expect(heard).toEqual([["restored", bookId(), 1]]);
+  } finally {
+    reply.resolve(HEARD);
+    await first.settled;
+  }
+});
 
 test("reports the first page shown as the one reading was restored to", async () => {
   const { core, heard } = listeningCore();

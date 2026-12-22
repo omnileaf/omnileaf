@@ -76,6 +76,7 @@ export function moveWithinReader(
 ): Promise<void> {
   return navigateTo(href, {
     replace: true,
+    reset: state.readerPagedInto !== true,
     state: { ...state, readerOrigin: page.state.readerOrigin ?? null },
   }).catch(reportFailure);
 }

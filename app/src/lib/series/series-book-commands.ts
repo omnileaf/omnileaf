@@ -15,6 +15,7 @@ import { offerLibraryUndo } from "#lib/notices/offer-library-undo.ts";
 import type { Notices } from "#lib/notices/notices.ts";
 import { showBookFile } from "#lib/page/show-file.ts";
 import type { ListState } from "#lib/paging/paged-list.svelte.ts";
+import { readingReportsFor } from "#lib/reader/reading-report.ts";
 import { m } from "#lib/paraglide/messages.js";
 
 type BookId = SeriesBook["id"];
@@ -77,7 +78,9 @@ export function seriesBookCommands({
 
   async function mark(picked: BookId[], read: ReadMark): Promise<boolean> {
     const before = listed();
-    const marked = await commands.markBooks(picked, read);
+    const marked = await readingReportsFor(document).send(() =>
+      commands.markBooks(picked, read),
+    );
     if (marked.status === "error") {
       return false;
     }
@@ -93,7 +96,9 @@ export function seriesBookCommands({
   ): Promise<boolean> {
     const before = listed();
     try {
-      const marked = await commands.markBooksUndoable(picked, read);
+      const marked = await readingReportsFor(document).send(() =>
+        commands.markBooksUndoable(picked, read),
+      );
       if (marked.status === "error") {
         return false;
       }

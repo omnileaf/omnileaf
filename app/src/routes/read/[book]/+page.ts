@@ -80,16 +80,21 @@ async function shownOnFailure(
   return { kind, place: await placeOf(id) };
 }
 
-/** Opens the book before the reader shows, once the webview has said which page formats it can't decode. */
-export const load: PageLoad = async ({ params }) => {
+export const load: PageLoad = ({ params }) => {
   const id = bookIdIn(params.book);
-  if (id === undefined) {
-    return { shown: { kind: MISSING, place: null } satisfies BookShown };
-  }
-  const opened = await commands.openBook(id, await webviewUndecodableFormats());
-  const shown: BookShown =
-    opened.status === "ok"
-      ? { kind: "found", book: opened.data }
-      : await shownOnFailure(id, opened.error.code);
-  return { shown };
+  return {
+    open: async (signal: AbortSignal): Promise<BookShown> => {
+      if (id === undefined) {
+        return { kind: MISSING, place: null };
+      }
+      const undecodable = await webviewUndecodableFormats();
+      signal.throwIfAborted();
+      const opened = await commands.openBook(id, undecodable);
+      if (opened.status === "ok") {
+        return { kind: "found", book: opened.data };
+      }
+      signal.throwIfAborted();
+      return shownOnFailure(id, opened.error.code);
+    },
+  };
 };
