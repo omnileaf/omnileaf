@@ -140,12 +140,13 @@ function bookIntegration(initial: readonly number[]) {
   const notices = new Notices(undefined, "infoBars", false);
   const shown = vi.spyOn(notices, "show");
   const reader = new ReaderBookmarks(notices, commands, () => false);
+  const readAgain = vi.fn();
   const series = seriesBookCommands({
     bookmarks: reader,
     listName: () => "series",
     listed: () => ({ kind: "loaded", items: [], isComplete: true }),
     notices,
-    readAgain: () => undefined,
+    readAgain,
   });
   function open() {
     const session = reader.open(
@@ -157,7 +158,7 @@ function bookIntegration(initial: readonly number[]) {
     }
     return session;
   }
-  return { id, kept, write, notices, open, series, shown, restore };
+  return { id, kept, write, notices, open, series, shown, restore, readAgain };
 }
 
 test("a newer Series bookmark supersedes a Reader removal receipt for the entire spread", async () => {
@@ -235,4 +236,73 @@ test("a Reader Undo waits for an overlapping Series clear before checking owners
   const reopened = open();
   expect([...reopened.pages]).toEqual([]);
   reopened.close();
+});
+
+test("a hung receipt releases the book and retry reaches the core", async () => {
+  vi.useFakeTimers();
+  try {
+    const { id, notices, open, series, shown, restore, readAgain } =
+      bookIntegration([0]);
+    const reader = open();
+    const hung =
+      Promise.withResolvers<
+        Awaited<ReturnType<typeof commands.undoLibraryChange>>
+      >();
+    restore.mockReturnValueOnce(hung.promise);
+    await series.removeBookmarks([id], () => "Bookmarks removed");
+    readAgain.mockClear();
+    notices.undo();
+
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(reader.isPending()).toBe(false);
+    shown.mock.lastCall?.[0].action?.run();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(restore).toHaveBeenCalledTimes(2);
+    expect([...reader.pages]).toEqual([0]);
+    expect(readAgain).toHaveBeenCalledTimes(1);
+    hung.resolve({ status: "ok", data: "restored" });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(readAgain).toHaveBeenCalledTimes(1);
+    reader.close();
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+test("a late success refreshes once and cannot replace a newer removal", async () => {
+  vi.useFakeTimers();
+  try {
+    const { id, kept, notices, open, series, shown, restore, readAgain } =
+      bookIntegration([0]);
+    const reader = open();
+    const hung =
+      Promise.withResolvers<
+        Awaited<ReturnType<typeof commands.undoLibraryChange>>
+      >();
+    restore.mockImplementationOnce(() => {
+      kept.add(0);
+      return hung.promise;
+    });
+    await series.removeBookmarks([id], () => "Bookmarks removed");
+    notices.undo();
+
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(reader.isPending()).toBe(false);
+    const retry = shown.mock.lastCall?.[0];
+    const withdraw = vi.spyOn(notices, "withdraw");
+    await series.removeBookmarks([id], () => "Bookmarks removed again");
+    readAgain.mockClear();
+    hung.resolve({ status: "ok", data: "restored" });
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect([...reader.pages]).toEqual([]);
+    expect(readAgain).toHaveBeenCalledTimes(1);
+    expect(withdraw).toHaveBeenCalledWith(retry);
+    retry?.action?.run();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(restore).toHaveBeenCalledTimes(1);
+    reader.close();
+  } finally {
+    vi.useRealTimers();
+  }
 });

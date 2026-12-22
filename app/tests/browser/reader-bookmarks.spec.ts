@@ -667,6 +667,10 @@ test.describe("bookmark recovery across book changes", () => {
         await expect(bookmark(page)).toHaveAttribute("aria-pressed", "false");
         await bookmark(page).click();
         await expect(bookmark(page)).toHaveAttribute("aria-pressed", "true");
+        await retry.click();
+        await expect(
+          toast(page, "This change can no longer be undone."),
+        ).toBeVisible();
         await expect(bookmark(page)).toHaveAttribute("aria-pressed", "true");
         expect(written).toHaveLength(5);
       }

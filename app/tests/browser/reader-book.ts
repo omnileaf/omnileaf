@@ -260,21 +260,43 @@ export function pageDrawnAtRest(page: Page): Promise<number> {
 
 export function withBookmarkRemovalReceipts(backend: FakeBackend): FakeBackend {
   let nextReceipt = 0;
+  const key = (book: string, page: number): string => `${book}/${String(page)}`;
+  const versions = new Map<string, number>();
   const removals = new Map<number, { book: string; pages: number[] }>();
+  async function write(
+    book: string,
+    pages: number[],
+    on: boolean,
+  ): Promise<number> {
+    await backend.bookmarkPages(book, pages, on);
+    const version = ++nextReceipt;
+    for (const page of pages) {
+      versions.set(key(book, page), version);
+    }
+    return version;
+  }
   return {
     ...backend,
+    bookmarkPages: async (book, pages, on) => {
+      await write(book, pages, on);
+      return null;
+    },
     removeBookmarksUndoable: async (book, pages) => {
-      await backend.bookmarkPages(book, pages, false);
-      const id = ++nextReceipt;
+      const id = await write(book, pages, false);
       removals.set(id, { book, pages });
       return id;
     },
     undoLibraryChange: async (id) => {
       const removal = removals.get(id);
-      if (removal === undefined) {
+      if (
+        removal === undefined ||
+        removal.pages.some(
+          (page) => versions.get(key(removal.book, page)) !== id,
+        )
+      ) {
         return "unavailable";
       }
-      await backend.bookmarkPages(removal.book, removal.pages, true);
+      await write(removal.book, removal.pages, true);
       removals.delete(id);
       return "restored";
     },

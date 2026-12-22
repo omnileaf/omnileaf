@@ -124,6 +124,9 @@ class BookBookmarks {
   readonly #saved = new SvelteMap<number, Change>();
   readonly #retries = new SvelteSet<Retry>();
   #owners = 0;
+  version(page: number): object | undefined {
+    return this.#saved.get(page);
+  }
   revision = $state(0);
 
   constructor(
@@ -358,10 +361,17 @@ type BookmarkCommands = Pick<
   | "undoLibraryChange"
 >;
 
+interface BookmarkUndoStart {
+  readonly turn: object | undefined;
+  readonly entry: BookBookmarks | undefined;
+  readonly pages: readonly (readonly [number, object | undefined])[];
+}
+
 export class ReaderBookmarks {
   readonly #books = new SvelteMap<BookId, BookBookmarks>();
   readonly #drafts = new BookmarkNoteDrafts();
   #noteMaskEpoch = 0;
+  readonly #bookWrites = new SvelteMap<BookId, object>();
   readonly #pending = new SvelteMap<BookId, Promise<void>>();
 
   constructor(
@@ -414,23 +424,61 @@ export class ReaderBookmarks {
     const { cleared, undo } = receipt;
     const books = cleared.map(({ book }) => book);
     let reflected = false;
+    let start: ReadonlyMap<BookId, BookmarkUndoStart> | undefined;
     offerLibraryUndo(this.notices, title, undo, {
       onRestored,
-      restore: () =>
-        this.#schedule(books, async () => {
-          const restored = await this.core.undoLibraryChange(undo);
-          if (
-            !reflected &&
-            restored.status === "ok" &&
-            restored.data === "restored"
-          ) {
-            reflected = true;
-            for (const { book, pages } of cleared) {
-              this.#books.get(book)?.externalChange({ pages, isOn: true });
-            }
-          }
-          return restored;
-        }),
+      restore: (wait) =>
+        this.#schedule(
+          books,
+          () => {
+            start ??= new SvelteMap(
+              cleared.map(({ book, pages }) => {
+                const entry = this.#books.get(book);
+                return [
+                  book,
+                  {
+                    turn: this.#bookWrites.get(book),
+                    entry,
+                    pages: pages.map(
+                      (page) => [page, entry?.version(page)] as const,
+                    ),
+                  },
+                ];
+              }),
+            );
+            return wait(async () => {
+              const restored = await this.core.undoLibraryChange(undo);
+              if (
+                !reflected &&
+                restored.status === "ok" &&
+                restored.data === "restored"
+              ) {
+                reflected = true;
+                for (const { book, pages } of cleared) {
+                  const entry = this.#books.get(book);
+                  const begun = start?.get(book);
+                  if (entry === undefined || begun === undefined) continue;
+                  const unchanged =
+                    this.#bookWrites.get(book) === begun.turn
+                      ? pages
+                      : begun.entry === entry
+                        ? begun.pages
+                            .filter(
+                              ([page, version]) =>
+                                entry.version(page) === version,
+                            )
+                            .map(([page]) => page)
+                        : [];
+                  if (unchanged.length > 0) {
+                    entry.externalChange({ pages: unchanged, isOn: true });
+                  }
+                }
+              }
+              return restored;
+            });
+          },
+          start === undefined ? "write" : "retry",
+        ),
     });
   }
 
@@ -491,6 +539,7 @@ export class ReaderBookmarks {
   async #schedule<Result>(
     books: readonly BookId[],
     run: () => Promise<Result>,
+    intent: "write" | "retry" = "write",
   ): Promise<Result> {
     const before = books
       .map((book) => this.#pending.get(book))
@@ -505,6 +554,11 @@ export class ReaderBookmarks {
     try {
       if (before.length > 0) {
         await Promise.all(before);
+      }
+      if (intent === "write") {
+        for (const book of books) {
+          this.#bookWrites.set(book, turn);
+        }
       }
       return await run();
     } finally {

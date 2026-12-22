@@ -7,6 +7,11 @@ import { retryableUndo } from "./retryable-undo.ts";
 
 type LibraryUndoId = Parameters<typeof commands.undoLibraryChange>[0];
 
+type Restore = () => ReturnType<typeof commands.undoLibraryChange>;
+type WaitForRestore = (
+  restore: Restore,
+) => Promise<Awaited<ReturnType<Restore>> | undefined>;
+
 const REPLY_WINDOW_MS = 5_000;
 const DISMISS_ATTEMPTS = 3;
 
@@ -48,33 +53,50 @@ export function offerLibraryUndo(
   completion?:
     | (() => void | Promise<void>)
     | {
-        readonly restore: () => ReturnType<typeof commands.undoLibraryChange>;
+        readonly restore: (wait: WaitForRestore) => ReturnType<WaitForRestore>;
         readonly onRestored?: (() => void | Promise<void>) | undefined;
       },
 ): void {
-  const restore =
-    typeof completion === "object"
-      ? completion.restore
-      : () => commands.undoLibraryChange(id);
   const onRestored =
     typeof completion === "function" ? completion : completion?.onRestored;
   const expire = (): void => {
     void dismiss(id);
   };
+  let finished: Promise<void> | undefined;
+  let withdrawRetry: (() => void) | undefined;
+  const isFinished = (): boolean => finished !== undefined;
+  const wait: WaitForRestore = (restore) =>
+    replyWithinWindow(async () => {
+      const result = await restore();
+      if (
+        result.status === "ok" &&
+        result.data === "restored" &&
+        finished === undefined
+      ) {
+        expire();
+        withdrawRetry?.();
+        finished = Promise.resolve().then(onRestored);
+        void finished.catch(reportFailure);
+      }
+      return result;
+    });
   notices.offerUndo({
     ...(typeof message === "string" ? { title: message } : message),
     undo: retryableUndo(
       notices,
       async () => {
         try {
-          const restored = await replyWithinWindow(restore);
+          if (isFinished()) return { status: "ok" };
+          const restored = await (typeof completion === "object"
+            ? completion.restore(wait)
+            : wait(() => commands.undoLibraryChange(id)));
+          if (isFinished()) return { status: "ok" };
           if (restored === undefined) {
             return { status: "refused" };
           }
           if (restored.status === "ok") {
             switch (restored.data) {
               case "restored":
-                expire();
                 return { status: "ok" };
               case "nameTaken":
                 return { status: "refused" };
@@ -91,9 +113,11 @@ export function offerLibraryUndo(
         }
         return { status: "refused" };
       },
-      onRestored,
+      undefined,
       (run) => {
-        notices.showUndoRetry(run, expire);
+        if (finished === undefined) {
+          withdrawRetry = notices.showUndoRetry(run, expire);
+        }
       },
     ),
     commit: expire,
