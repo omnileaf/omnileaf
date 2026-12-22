@@ -36,14 +36,20 @@
     PAGE_FILTERS.map((value) => ({ value, label: labels[value]() })),
   );
 
+  function focusTrigger(): void {
+    const trigger = document.getElementById(id);
+    trigger?.focus({ preventScroll: true });
+    trigger?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }
+
   function cancel(): void {
     settings.cancelPageFilter();
-    document.getElementById(id)?.focus({ preventScroll: true });
+    focusTrigger();
   }
 
   function apply(): void {
     settings.applyPageFilter();
-    document.getElementById(id)?.focus({ preventScroll: true });
+    focusTrigger();
   }
 </script>
 

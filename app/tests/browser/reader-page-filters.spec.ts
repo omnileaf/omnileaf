@@ -166,6 +166,43 @@ test.describe("page filters", { tag: "@native" }, () => {
   });
 });
 
+test.describe("phone drawer filter focus", { tag: "@native" }, () => {
+  test.use({ backend: readerBackend(DEFAULT_BACKEND) });
+  test.skip(({ platform }) => platform !== "ios" && platform !== "android");
+
+  for (const action of ["Cancel filter preview", "Apply filter"] as const) {
+    test(`reveals the clipped trigger after ${action}`, async ({ page }) => {
+      await page.addInitScript(() => {
+        localStorage.setItem("omnileaf.readerGuide.leftToRight", "seen");
+      });
+      await servePages(page);
+      await page.goto(`/read/${BOOK_ID}`);
+      await openSettings(page);
+      await choose(page, "Sepia");
+      const trigger = setting(page);
+      const button = page.getByRole("button", { name: action });
+      await button.scrollIntoViewIfNeeded();
+      await trigger.evaluate((element) => {
+        const scroller = element.closest(".overflow-y-auto");
+        if (scroller === null) {
+          throw new Error("No settings scroller");
+        }
+        scroller.scrollTop +=
+          element.getBoundingClientRect().bottom -
+          scroller.getBoundingClientRect().top +
+          1;
+      });
+      await expect(trigger).not.toBeInViewport();
+      await expect(button).toBeInViewport({ ratio: 1 });
+
+      await button.click();
+
+      await expect(trigger).toBeFocused();
+      await expect(trigger).toBeInViewport({ ratio: 1 });
+    });
+  }
+});
+
 test.describe("long-strip page filters", { tag: "@native" }, () => {
   test.use({ backend: tallStripBackend(DEFAULT_BACKEND) });
 
