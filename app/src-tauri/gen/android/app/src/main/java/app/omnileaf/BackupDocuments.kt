@@ -82,16 +82,21 @@ internal class BackupDocuments(
     fun file(
         tree: Uri,
         name: String,
-    ): Uri? = children(backups(tree))[name]?.takeUnless { it.isFolder }?.document
+    ): Uri? = existingBackups(tree)?.let { children(it)[name] }?.takeUnless { it.isFolder }?.document
+
+    fun existingBackups(tree: Uri): Uri? =
+        existingBackupsIn(DocumentsContract.buildDocumentUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree)))
+
+    private fun existingBackupsIn(top: Uri): Uri? {
+        val existing = children(top)[BACKUPS_FOLDER] ?: return null
+        check(existing.isFolder) { "the home folder holds a file named $BACKUPS_FOLDER" }
+        return existing.document
+    }
 
     /** A file named Backups in the way counts as a folder the app can't reach, rather than making a second folder beside it. */
     fun backups(tree: Uri): Uri {
         val top = DocumentsContract.buildDocumentUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree))
-        val existing = children(top)[BACKUPS_FOLDER]
-        if (existing != null) {
-            check(existing.isFolder) { "the home folder holds a file named $BACKUPS_FOLDER" }
-            return existing.document
-        }
+        existingBackupsIn(top)?.let { return it }
         return requireNotNull(DocumentsContract.createDocument(resolver, top, Document.MIME_TYPE_DIR, BACKUPS_FOLDER)) {
             "make the $BACKUPS_FOLDER folder"
         }
