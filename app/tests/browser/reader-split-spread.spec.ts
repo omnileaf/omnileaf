@@ -20,6 +20,7 @@ import {
 } from "./reader-book.ts";
 
 const WIDE = { width: 1001, height: 700 };
+const CONTROLS_RESIZE_MS = 150;
 const PORTRAIT = { width: 500, height: 700 };
 
 function serveImage(route: Route, size: typeof WIDE): Promise<void> {
@@ -130,7 +131,10 @@ async function expectZoomAt(
   page: Page,
   image: Locator,
   heightShare: number,
-  visible: Locator = image.locator(".."),
+  {
+    visible = image.locator(".."),
+    clickDelay = 0,
+  }: { visible?: Locator; clickDelay?: number } = {},
 ): Promise<void> {
   const artwork = await boxOf(image);
   const frame = await boxOf(visible);
@@ -140,7 +144,7 @@ async function expectZoomAt(
   };
   const sourceX = (point.x - artwork.x) / artwork.width;
   const sourceY = (point.y - artwork.y) / artwork.height;
-  await page.mouse.dblclick(point.x, point.y);
+  await page.mouse.dblclick(point.x, point.y, { delay: clickDelay });
   await expect(image).toHaveCSS("position", "relative");
   await expect(page.getByText(/^200%/u)).toBeVisible();
   await expect
@@ -343,7 +347,10 @@ test("shows the whole scan at its original size, then the same half again at Scr
       return { width, height };
     })
     .toEqual(WIDE);
-  await expectZoomAt(page, first, 0.5, page.locator("[data-shown-page]"));
+  await expectZoomAt(page, first, 0.5, {
+    visible: page.locator("[data-shown-page]"),
+    clickDelay: CONTROLS_RESIZE_MS,
+  });
   await expect.poll(async () => (await boxOf(first)).width).toBe(WIDE.width);
 
   await chooseFit(page, "Home");

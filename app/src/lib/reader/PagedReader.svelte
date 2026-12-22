@@ -383,14 +383,14 @@
     | undefined = $state();
   let paged:
     | {
-        captureFramedZoomPoint: (point: {
-          x: number;
-          y: number;
-        }) => (() => void) | undefined;
+        captureZoomPoint: (point: { x: number; y: number }) => () => void;
         place: () => SpreadPlace | undefined;
         shiftInFlight: () => number;
         canPanAcross: () => boolean;
-        holdPoint: (point: { x: number; y: number }) => void;
+        holdPoint: (
+          point: { x: number; y: number },
+          staysThroughResize: boolean,
+        ) => void;
         imageState: (
           path: PagePanelsRequest["path"],
         ) => Size | "failed" | undefined;
@@ -1652,10 +1652,9 @@
 
   function onMiddleTap(event: MouseEvent): void {
     if (tappedWith === "mouse" && event.detail === 1) {
-      applyMouseZoomPoint = paged?.captureFramedZoomPoint({
-        x: event.clientX,
-        y: event.clientY,
-      });
+      applyMouseZoomPoint = showsGuidance
+        ? paged?.captureZoomPoint({ x: event.clientX, y: event.clientY })
+        : undefined;
     }
     if (!isPointerClick(event) || tappedWith === "mouse") {
       onZone(event, "toggleControls");
@@ -1700,7 +1699,7 @@
     if (tappedWith === "mouse" && applyMouseZoomPoint !== undefined) {
       applyMouseZoomPoint();
     } else {
-      paged?.holdPoint({ x: event.clientX, y: event.clientY });
+      paged?.holdPoint({ x: event.clientX, y: event.clientY }, showsGuidance);
     }
     applyMouseZoomPoint = undefined;
     zoomTo(ZOOM_DOUBLE);

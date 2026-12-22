@@ -154,6 +154,7 @@
     readonly shareDown: number;
     readonly framedImage: HTMLImageElement | null | undefined;
     readonly page: number;
+    readonly staysThroughResize: boolean;
     readonly appliedZoom?: number;
   }
 
@@ -701,8 +702,9 @@
 
   function pointInArtwork(
     point: { x: number; y: number },
-    framedImage?: HTMLImageElement | null,
+    staysThroughResize: boolean,
   ): HeldPoint | undefined {
+    const framedImage = shownFramedImage();
     const box = framedImage?.getBoundingClientRect() ?? shownPagesBox();
     function sourceShare(value: number, start: number, size: number): number {
       const share = (value - start) / size;
@@ -714,6 +716,7 @@
           ...point,
           framedImage,
           page: shown,
+          staysThroughResize,
           shareAcross: sourceShare(point.x, box.left, box.width),
           shareDown: sourceShare(point.y, box.top, box.height),
         };
@@ -725,20 +728,21 @@
     );
   }
 
-  export function captureFramedZoomPoint(point: {
+  export function captureZoomPoint(point: {
     x: number;
     y: number;
-  }): (() => void) | undefined {
-    const image = shownFramedImage();
-    if (!image) return undefined;
-    const anchor = pointInArtwork(point, image);
+  }): () => void {
+    const anchor = pointInArtwork(point, true);
     return () => {
       heldPoint = anchor;
     };
   }
 
-  export function holdPoint(point: { x: number; y: number }): void {
-    heldPoint = pointInArtwork(point, shownFramedImage());
+  export function holdPoint(
+    point: { x: number; y: number },
+    staysThroughResize: boolean,
+  ): void {
+    heldPoint = pointInArtwork(point, staysThroughResize);
   }
 
   function containedArtworkBox(image: HTMLImageElement): DOMRect {
@@ -784,7 +788,7 @@
       ? containedArtworkBox(held.framedImage)
       : shownPagesBox();
     if (box === undefined) return;
-    if (held.framedImage?.isConnected) {
+    if (held.staysThroughResize) {
       heldPoint = { ...held, appliedZoom: scale };
     }
     scroller?.scrollBy({
