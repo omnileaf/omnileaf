@@ -9,6 +9,7 @@ import {
   DEFAULT_BACKEND,
   expect,
   framesPassed,
+  isUncovered,
   LARGEST_TEXT_SCALE,
   setTextScale,
   test,
@@ -273,6 +274,15 @@ async function touchAt(
     touchPoints: [],
   });
   await session.detach();
+}
+
+/** Playwright scrolls a control it is retrying to the window's far edge, which can leave the next row behind the docked toolbar. */
+async function scrollClearOfBars(target: Locator): Promise<void> {
+  await target.evaluate((element) => {
+    element.scrollIntoView({ block: "center" });
+  });
+  await framesPassed(target.page());
+  expect(await isUncovered(target)).toBe(true);
 }
 
 async function centreOf(target: Locator): Promise<{ x: number; y: number }> {
@@ -562,7 +572,9 @@ test.describe(
       test.skip(platform !== "android", "Android's picking by touch");
       await openSeries(page);
       await startPickingFrom(page, 1);
-      const holder = await boxOf(bookCheckbox(page, 2).locator("xpath=.."));
+      const checkTarget = bookCheckbox(page, 2).locator("xpath=..");
+      await scrollClearOfBars(checkTarget);
+      const holder = await boxOf(checkTarget);
 
       await touchAt(page, { x: holder.x + 2, y: holder.y + 2 });
 
