@@ -1,10 +1,11 @@
 import { expect, test } from "vitest";
 
-import { type LibraryListing } from "#lib/ipc/bindings.ts";
+import type { LibraryFilter, LibraryListing } from "#lib/ipc/bindings.ts";
 
 import {
   filteredBy,
   filtersOn,
+  letsThroughAllOf,
   reversed,
   sortedBy,
   readStateOf,
@@ -295,3 +296,38 @@ test("keeps the saved 18+ choice on clearing the filters while 18+ series are le
     NEW_LIBRARY_LISTING.filter,
   ]);
 });
+
+const EVERYTHING: LibraryFilter = NEW_LIBRARY_LISTING.filter;
+
+for (const { wider, narrower } of [
+  { wider: {}, narrower: { started: "hide" } },
+  { wider: { unread: "only" }, narrower: { unread: "only", adult: "hide" } },
+  { wider: { languages: ["en", "ja"] }, narrower: { languages: ["ja"] } },
+  { wider: { smart: [] }, narrower: { smart: ["forgotten"] } },
+] satisfies {
+  wider: Partial<LibraryFilter>;
+  narrower: Partial<LibraryFilter>;
+}[]) {
+  test(`${JSON.stringify(wider)} is sure to keep all that ${JSON.stringify(narrower)} lets through`, () => {
+    expect(
+      letsThroughAllOf(
+        { ...EVERYTHING, ...narrower },
+        { ...EVERYTHING, ...wider },
+      ),
+    ).toBe(true);
+  });
+}
+
+for (const { to, from } of [
+  { to: { started: "hide" }, from: {} },
+  { to: { started: "only" }, from: { started: "hide" } },
+  { to: { tags: ["Sample tag"] }, from: {} },
+  { to: { formats: ["comic"] }, from: { formats: ["comic", "book"] } },
+  { to: { smart: ["forgotten"] }, from: { smart: [] } },
+] satisfies { to: Partial<LibraryFilter>; from: Partial<LibraryFilter> }[]) {
+  test(`${JSON.stringify(to)} may drop some of what ${JSON.stringify(from)} lets through`, () => {
+    expect(
+      letsThroughAllOf({ ...EVERYTHING, ...from }, { ...EVERYTHING, ...to }),
+    ).toBe(false);
+  });
+}
