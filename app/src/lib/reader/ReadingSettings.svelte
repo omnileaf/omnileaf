@@ -1,6 +1,8 @@
 <script lang="ts">
-  import { SlidersHorizontal, X } from "@lucide/svelte";
+  import { Clock, SlidersHorizontal, X } from "@lucide/svelte";
   import { Dialog } from "bits-ui";
+  import { onMount } from "svelte";
+  import { on } from "svelte/events";
   import { MediaQuery } from "svelte/reactivity";
 
   import { cn } from "#lib/components/cn.ts";
@@ -8,6 +10,12 @@
   import { DialogTitle } from "#lib/components/ui/dialog/index.ts";
   import { DrawerContent } from "#lib/components/ui/drawer/index.ts";
   import { sheetDragZone } from "#lib/components/ui/drawer/sheet.ts";
+  import {
+    getNotices,
+    NOTICE_WINDOW_MS,
+    type Notice,
+  } from "#lib/notices/notices.ts";
+  import ToastCard, { TOAST_ICON_SIZE } from "#lib/notices/ToastCard.svelte";
   import { EXPANDED_QUERY } from "#lib/page/breakpoints.ts";
   import { m } from "#lib/paraglide/messages.js";
 
@@ -23,6 +31,7 @@
   import type { SeriesReadingDirection } from "./reading-direction.svelte.ts";
   import { holdsFocusFor } from "./pane-focus.ts";
   import { readingSettingsSheetLook } from "./reading-settings-look.ts";
+  import { SessionTimer } from "./session-timer.svelte.ts";
   import { WINDOWS_FLYOUT } from "./windows-reader-bar.ts";
 
   let {
@@ -51,6 +60,60 @@
   const sheet = $derived(
     readingSettingsSheetLook(chrome.platform, chrome.width),
   );
+
+  const notices = getNotices();
+  let reminder: Notice | undefined;
+  let showsAndroidReminder = $state(false);
+  let reminderLapse: ReturnType<typeof setTimeout> | undefined;
+  const timer = new SessionTimer(
+    { monotonic: () => performance.now(), wall: () => Date.now() },
+    showReminder,
+  );
+
+  function showReminder(): void {
+    if (chrome.platform === "android") {
+      clearAndroidReminder();
+      showsAndroidReminder = true;
+      reminderLapse = setTimeout(clearAndroidReminder, NOTICE_WINDOW_MS);
+      return;
+    }
+    withdrawReminder();
+    reminder = {
+      tone: "plain",
+      icon: Clock,
+      title: m.reader_session_finished(),
+    };
+    notices.show(reminder);
+  }
+
+  function clearAndroidReminder(): void {
+    clearTimeout(reminderLapse);
+    reminderLapse = undefined;
+    showsAndroidReminder = false;
+  }
+
+  function withdrawReminder(): void {
+    if (reminder !== undefined) {
+      notices.withdraw(reminder);
+      reminder = undefined;
+    }
+  }
+
+  onMount(() => {
+    const stopWatching = on(document, "visibilitychange", () => {
+      if (document.visibilityState === "hidden") {
+        timer.suspend();
+      } else {
+        timer.resume();
+      }
+    });
+    return () => {
+      stopWatching();
+      timer.reset();
+      clearAndroidReminder();
+      withdrawReminder();
+    };
+  });
 
   function returnFocus(event: Event): void {
     if (sheet.phone !== undefined && onReturnToPage !== undefined) {
@@ -97,6 +160,7 @@
           {reading}
           {seriesTitle}
           {canUseMyPace}
+          {timer}
         />
       </div>
     </aside>
@@ -161,8 +225,29 @@
           {reading}
           {seriesTitle}
           {canUseMyPace}
+          {timer}
         />
       </div>
     </DrawerContent>
   </Dialog.Root>
+{/if}
+
+{#if chrome.platform === "android"}
+  <div
+    role="status"
+    class="pointer-events-none fixed inset-x-md inset-bs-below-pinned-bar z-notice mx-auto max-inline-toast"
+  >
+    {#if showsAndroidReminder}
+      <ToastCard
+        tone="plain"
+        title={m.reader_session_finished()}
+        isDismissable={false}
+        onDismiss={clearAndroidReminder}
+      >
+        {#snippet icon()}
+          <Clock size={TOAST_ICON_SIZE} class="text-android-inverse-primary" />
+        {/snippet}
+      </ToastCard>
+    {/if}
+  </div>
 {/if}

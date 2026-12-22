@@ -23,6 +23,7 @@
 
   type FieldAttributes = SelectName & {
     readonly id?: string;
+    readonly disabled?: boolean;
     readonly "aria-describedby"?: string | undefined;
     readonly [data: `data-${string}`]: unknown;
   };
