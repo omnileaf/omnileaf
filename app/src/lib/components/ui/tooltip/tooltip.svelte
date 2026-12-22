@@ -1,5 +1,7 @@
 <script lang="ts">
   import { Tooltip as TooltipPrimitive } from "bits-ui";
+  import { flushSync } from "svelte";
+  import { on } from "svelte/events";
 
   import { LongPress } from "#lib/components/long-press.ts";
   import { Kbd, WINDOWS_PLAIN_KEY } from "#lib/components/ui/kbd/index.ts";
@@ -90,6 +92,19 @@
       onclick?.(event);
     }
   }
+
+  /** Bits UI cancels Escape while a tooltip is its only open layer, so the label goes before the key gets there and the page's own shortcuts still see it. */
+  function hideOnEscape({ key }: KeyboardEvent): void {
+    if (key === "Escape") {
+      flushSync(() => {
+        open = false;
+      });
+    }
+  }
+
+  $effect(() =>
+    open ? on(window, "keydown", hideOnEscape, { capture: true }) : undefined,
+  );
 
   $effect(() => release);
 </script>
