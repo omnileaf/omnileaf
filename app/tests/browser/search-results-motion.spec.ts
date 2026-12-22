@@ -34,6 +34,12 @@ test.use({
         pages += 1;
         return { series: foundByTitle(NEXT_PAGE), next: null };
       }
+      if (search.text === "partial") {
+        return { series: foundByTitle(FIRST_PAGE.slice(1)), next: "next" };
+      }
+      if (search.text === "reranked") {
+        return { series: foundByTitle(FIRST_PAGE.toReversed()), next: null };
+      }
       return search.text === "paged"
         ? { series: foundByTitle(FIRST_PAGE), next: "next" }
         : {
@@ -130,18 +136,46 @@ test("retains the arrow-selected series when a changed query reorders it", async
   await field.press("ArrowDown");
   await expect(chosen).toHaveAttribute("aria-selected", "true");
 
-  await field.fill("latest");
-  latest.resolve(undefined);
+  await field.fill("reranked");
 
-  await expect(page.getByRole("option").first()).toHaveAccessibleName(
-    /Sample Series 0002/,
-  );
+  await expect(chosen).toHaveAttribute("aria-posinset", "50");
+  await expect(chosen).toBeInViewport();
   await expect(chosen).toHaveAttribute("aria-selected", "true");
   await expect(field).toHaveAttribute(
     "aria-activedescendant",
     (await chosen.getAttribute("id")) ?? "",
   );
   await expect(field).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(
+    /\/series\/0190a3e4-0000-8000-8000-000000000001$/,
+  );
+});
+
+test("keeps selection dormant while the first page lacks the series", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(isMobile, "the phone results use links");
+  const field = await openSearch(page);
+  const chosen = page.getByRole("option", { name: /Sample Series 0001/ });
+  await field.fill("initial");
+  await expect(chosen).toBeVisible();
+  await field.press("ArrowDown");
+
+  await field.fill("partial");
+  await expect(page.getByRole("option").first()).toHaveAccessibleName(
+    /Sample Series 0002/,
+  );
+  await field.press("Enter");
+
+  await expect(page).toHaveURL("/search");
+  await expect(field).not.toHaveAttribute("aria-activedescendant");
+  expect(pages).toBe(0);
+
+  await field.fill("reranked");
+  await expect(chosen).toBeInViewport();
+  await expect(chosen).toHaveAttribute("aria-selected", "true");
 });
 
 test("scrolls and loads the next page without another reveal", async ({
@@ -150,12 +184,23 @@ test("scrolls and loads the next page without another reveal", async ({
   const field = await openSearch(page);
   await field.fill("paged");
   await expect.poll(() => reveals(page)).toBe("1");
+  const measuredGrid = page.locator(
+    '[data-search-results-pane] .virtual-rows[style*="--rows-size:"]',
+  );
+  await expect(measuredGrid).toBeAttached();
 
   await page.getByRole("main").evaluate((main) => {
     main.scrollTop = main.scrollHeight;
   });
 
   await expect.poll(() => pages).toBe(1);
+  await expect(page.locator('[aria-setsize="51"]').first()).toBeAttached();
+  await page.getByRole("main").evaluate((main) => {
+    main.scrollTop = main.scrollHeight;
+  });
+  await expect(
+    page.getByText("Sample Series 0051", { exact: true }),
+  ).toBeVisible();
   await expect(reveals(page)).resolves.toBe("1");
 });
 
@@ -244,6 +289,55 @@ test("does not replay an answer when loading animations are turned back on", asy
   await expect(page.locator("html")).not.toHaveAttribute(
     "data-still",
     /loading/,
+  );
+  expect(await reveals(page)).toBeUndefined();
+});
+
+test("shows results when the pane has no Web Animations API", async ({
+  page,
+}) => {
+  const errors: Error[] = [];
+  page.on("pageerror", (error) => errors.push(error));
+  const field = await openSearch(page);
+  await page.evaluate(() => {
+    const animate = Object.getOwnPropertyDescriptors(Element.prototype).animate
+      .value;
+    Object.defineProperty(Element.prototype, "animate", {
+      configurable: true,
+      get(this: Element) {
+        return this.matches("[data-search-results-pane]") ? undefined : animate;
+      },
+    });
+  });
+
+  await field.fill("initial");
+
+  await expect(
+    page.getByText("Sample Series 0001", { exact: true }),
+  ).toBeVisible();
+  await expect(page.locator("[data-search-results-pane]")).toHaveCSS(
+    "opacity",
+    "1",
+  );
+  expect(await reveals(page)).toBeUndefined();
+  expect(errors).toEqual([]);
+});
+
+test("does not replay an answer when reduced motion is turned off", async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  const field = await openSearch(page);
+  await field.fill("initial");
+  await expect(
+    page.getByText("Sample Series 0001", { exact: true }),
+  ).toBeVisible();
+
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+
+  await expect(page.locator("[data-search-results-pane]")).toHaveCSS(
+    "opacity",
+    "1",
   );
   expect(await reveals(page)).toBeUndefined();
 });

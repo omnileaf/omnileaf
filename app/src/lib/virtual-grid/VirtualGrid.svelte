@@ -409,9 +409,16 @@
       return undefined;
     }
     const grid = list;
+    const shownFrame = frame;
+    if (measure === undefined && index >= drawn.end) {
+      await look();
+      if (!grid.isConnected) {
+        return undefined;
+      }
+    }
     const isDrawn = index >= drawn.start && index < drawn.end;
     if (measure !== undefined && !isDrawn) {
-      scrollNear(index, measure, frame);
+      scrollNear(index, measure, shownFrame);
       await look();
     }
     if (!grid.isConnected) {

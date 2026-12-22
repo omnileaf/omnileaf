@@ -97,6 +97,8 @@
     type Reveal,
   } from "#lib/virtual-grid/grid-keys.ts";
 
+  import { scrollerOf } from "#lib/virtual-grid/scroller.ts";
+
   import { defaultLibraryView } from "#lib/library/library-view.ts";
 
   import type { PageProps } from "./$types";
@@ -333,7 +335,7 @@
       return;
     }
     revealedKey = key;
-    if (!canMove) {
+    if (!canMove || typeof pane.animate !== "function") {
       return;
     }
     const style = getComputedStyle(pane);
@@ -555,11 +557,16 @@
 
   /** Names the result active to the field only once it is drawn, so the field never points at a result the list has yet to draw. */
   async function reveal(series: LibrarySeries, index: number): Promise<void> {
-    const reveal = revealResult;
-    const drawn = await reveal?.(index);
+    const mountedReveal = revealResult;
+    const read = latestSeriesRead;
+    const key = searchKey;
+    const drawn = await mountedReveal?.(index);
     if (
-      drawn !== undefined &&
-      reveal === revealResult &&
+      drawn?.id === optionId(listId, series.id) &&
+      mountedReveal === revealResult &&
+      read === latestSeriesRead &&
+      key === searchKey &&
+      isAnswered &&
       activeKey === series.id
     ) {
       drawnKey = series.id;
@@ -601,10 +608,18 @@
       if (!shownLook.isListbox) {
         return false;
       }
-      if (activeSeries !== undefined) {
-        open(activeSeries);
+      if (activeSeries === undefined) {
+        return false;
       }
-      return activeSeries !== undefined;
+      const option = document.getElementById(optionId(listId, activeSeries.id));
+      if (drawnKey === activeSeries.id && option !== null) {
+        const bounds = option.getBoundingClientRect();
+        const viewport = scrollerOf(option).getBoundingClientRect();
+        if (bounds.bottom > viewport.top && bounds.top < viewport.bottom) {
+          open(activeSeries);
+        }
+      }
+      return true;
     }
     const list = document.getElementById(listId);
     const index = isAndroidTablet
@@ -667,19 +682,28 @@
       return;
     }
     answeredKey = key;
-    if (replacesAnswer && activeSeries === undefined) {
-      activeKey = undefined;
+    if (!replacesAnswer || !shownLook.isListbox) {
+      return;
     }
-    if (replacesAnswer && activeKey !== undefined) {
-      const selected = activeKey;
+    const selected = activeSeries;
+    if (
+      selected === undefined &&
+      shownSeries.kind === "loaded" &&
+      shownSeries.isComplete
+    ) {
+      activeKey = undefined;
+      return;
+    }
+    if (selected !== undefined) {
       await tick();
+      const index = activeIndex;
       if (
-        answeredKey === key &&
-        searchKey === key &&
-        activeKey === selected &&
-        document.getElementById(optionId(listId, selected)) !== null
+        read === latestSeriesRead &&
+        key === searchKey &&
+        activeKey === selected.id &&
+        index !== undefined
       ) {
-        drawnKey = selected;
+        await reveal(selected, index);
       }
     }
   }
@@ -701,7 +725,7 @@
   }
 
   $effect.pre(() => {
-    if (shownSeries.kind !== "loading") {
+    if (shownSeries.kind !== "loading" || answerPane !== undefined) {
       untrack(keepSeriesResultFocus);
     }
   });
