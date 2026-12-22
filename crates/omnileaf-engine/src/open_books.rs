@@ -106,32 +106,31 @@ impl LiveArchive {
 
 impl OpenBook {
     pub(crate) fn open(file: BookFileAt, stored: &FileInStorage) -> Result<Self, FormatError> {
-        let book = salvage_book_in(&stored.storage, &stored.path, &Limits::default())?;
-        Ok(Self::from_book(
-            file,
-            stored.clone(),
-            book,
-            ContentVerification::Catalog,
-        ))
+        Self::open_with(file, stored, ContentVerification::Catalog)
     }
 
-    fn from_book(
+    fn open_with(
         file: BookFileAt,
-        source: FileInStorage,
-        book: Book,
+        stored: &FileInStorage,
         verification: ContentVerification,
-    ) -> Self {
+    ) -> Result<Self, FormatError> {
+        let book = match verification {
+            ContentVerification::Catalog => {
+                salvage_book_in(&stored.storage, &stored.path, &Limits::default())?
+            }
+            ContentVerification::Fingerprint => stored.open(Some(file.book))?,
+        };
         let folder_pages = matches!(book, Book::Folder(_)).then(Mutex::default);
         let version = match &book {
             Book::SevenZip(archive) => archive.file_version().cloned(),
             _ => None,
         };
-        Self {
+        Ok(Self {
             file,
             page_count: book.pages().len(),
             damage: book.damage(),
             archive: Arc::new(OpenArchive {
-                source,
+                source: stored.clone(),
                 size_scan: SizeScanMode::for_book(&book),
                 book: Mutex::new(book),
                 side_borders: Mutex::default(),
@@ -142,7 +141,7 @@ impl OpenBook {
                 verification,
                 folder_pages,
             }),
-        }
+        })
     }
 
     pub(crate) fn is_from(&self, source: &FileInStorage) -> bool {
@@ -448,12 +447,7 @@ impl OpenBooks {
         use_checked_open: bool,
     ) -> Result<OpenBook, FormatError> {
         if use_checked_open {
-            return Ok(OpenBook::from_book(
-                file,
-                stored.clone(),
-                stored.open(Some(file.book))?,
-                ContentVerification::Fingerprint,
-            ));
+            return OpenBook::open_with(file, stored, ContentVerification::Fingerprint);
         }
         self.current_file(file, stored)
     }

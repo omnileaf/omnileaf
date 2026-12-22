@@ -122,6 +122,7 @@ struct PanelSessionState {
 }
 
 pub(crate) struct PanelOpen {
+    owner: Arc<()>,
     book: BookId,
     pub(crate) generation: u32,
 }
@@ -141,10 +142,11 @@ impl PanelSession {
 }
 
 impl PanelSessions {
-    pub(crate) fn begin(&self, book: BookId) -> Arc<PanelOpen> {
+    pub(crate) fn begin(&self, book: BookId, owner: Arc<()>) -> Arc<PanelOpen> {
         let mut state = self.state();
         state.generation = state.generation.wrapping_add(1);
         let attempt = Arc::new(PanelOpen {
+            owner,
             book,
             generation: state.generation,
         });
@@ -157,7 +159,6 @@ impl PanelSessions {
         attempt: &Arc<PanelOpen>,
         opened: OpenBook,
         copy: BookFileId,
-        owner: Arc<()>,
     ) -> bool {
         let mut state = self.state();
         if state
@@ -169,7 +170,7 @@ impl PanelSessions {
             if let Some(previous) = state.active.replace(Arc::new(PanelSession {
                 opened,
                 copy,
-                owner,
+                owner: Arc::clone(&attempt.owner),
                 generation: attempt.generation,
                 closed: AtomicBool::new(false),
             })) {

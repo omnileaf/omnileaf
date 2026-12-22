@@ -243,7 +243,9 @@ impl Pages {
         id: BookId,
         undecodable: Vec<ProbedFormat>,
     ) -> Result<OpenedBook, OpenBookError> {
-        let panel_session = library.panel_sessions.begin(id);
+        let panel_session = library
+            .panel_sessions
+            .begin(id, Arc::clone(&self.shared.panel_owner));
         *self
             .shared
             .undecodable
@@ -300,12 +302,10 @@ impl Pages {
         {
             let page_count = opened.page_count;
             let _lifecycle = library.reader_lifecycle.lock().await;
-            if library.panel_sessions.opened(
-                &panel_session,
-                opened,
-                found.file,
-                Arc::clone(&self.shared.panel_owner),
-            ) && let Err(error) = library.start_reading(id, page_count).await
+            if library
+                .panel_sessions
+                .opened(&panel_session, opened, found.file)
+                && let Err(error) = library.start_reading(id, page_count).await
             {
                 tracing::debug!(error = %describe_error(&error), "save the page reached in the book read before this one");
             }
