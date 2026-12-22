@@ -310,8 +310,8 @@
       <div class={content.group}>
         <KeepScreenOnSwitch {settings} look={switchRow} />
         <CropBordersSwitch {settings} look={switchRow} />
-        <VolumeKeysSwitch {settings} look={switchRow} />
         <ShowPageCountSwitch {settings} look={switchRow} />
+        <VolumeKeysSwitch {settings} look={switchRow} />
       </div>
     </section>
     <section
