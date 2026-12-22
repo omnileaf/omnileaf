@@ -6,7 +6,13 @@ import {
   expect,
   test,
 } from "./fixtures.ts";
-import { BOOK_ID, readerBackend, servePages } from "./reader-book.ts";
+import {
+  BOOK_ID,
+  NOT_STARTED,
+  readerBackend,
+  readerBook,
+  servePages,
+} from "./reader-book.ts";
 
 const SECOND = 1000;
 const FIVE_MINUTES = 300 * SECOND;
@@ -94,6 +100,36 @@ test(
     ).toBeVisible();
   },
 );
+
+test.describe("a book in the library", () => {
+  test.use({
+    backend: {
+      ...readerBackend(DEFAULT_BACKEND),
+      openBook: () => ({ ...readerBook(NOT_STARTED), bookmarkedPages: [] }),
+    },
+  });
+
+  test(
+    "keeps the timer running while Bookmark notes takes the settings' place",
+    { tag: "@native" },
+    async ({ page }) => {
+      await holdTheClock(page);
+      const session = await openSession(page);
+      await startFiveMinutes(page, session);
+      const notes = page.getByRole("button", {
+        name: "Bookmark notes",
+        exact: true,
+      });
+
+      await notes.click();
+      await expect(session).toHaveCount(0);
+      await page.clock.fastForward(12 * SECOND);
+      await notes.click();
+
+      await expect(remaining(session)).toHaveAttribute("aria-valuenow", "288");
+    },
+  );
+});
 
 test(
   "reminds once after returning to the book without taking focus or moving the page",

@@ -362,14 +362,15 @@
   </div>
 {/if}
 
-{#if progressLock !== undefined}
-  <SheetSwitchRow
-    label={m.reader_lock_progress()}
-    line={m.reader_lock_progress_help()}
-    isOn={progressLock.isOn}
-    onToggle={progressLock.onToggle}
-    look={switchRow}
-  />
+{#if bookmarksPane?.isShown !== true}
+  {#if progressLock !== undefined}
+    <SheetSwitchRow
+      label={m.reader_lock_progress()}
+      line={m.reader_lock_progress_help()}
+      isOn={progressLock.isOn}
+      onToggle={progressLock.onToggle}
+      look={switchRow}
+    />
+  {/if}
+  <ReadingSession {timer} heading={content.heading} />
 {/if}
-
-<ReadingSession {timer} heading={content.heading} />
