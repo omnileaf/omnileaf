@@ -153,6 +153,8 @@
     readonly shareAcross: number;
     readonly shareDown: number;
     readonly framedImage: HTMLImageElement | null | undefined;
+    readonly page: number;
+    readonly appliedZoom?: number;
   }
 
   const panHintId = $props.id();
@@ -269,10 +271,11 @@
     const scale = zoom;
     const width = spaceWidth;
     const height = spaceHeight;
+    const page = shown;
     if (untrack(() => heldPoint) === undefined) return;
     const frame = requestAnimationFrame(() => {
       if (scroller?.clientWidth === width && scroller.clientHeight === height) {
-        keepHeldPoint(scale);
+        keepHeldPoint(scale, page);
       }
     });
     return () => {
@@ -696,24 +699,46 @@
     return new DOMRect(left, top, right - left, bottom - top);
   }
 
-  export function holdPoint(point: { x: number; y: number }): void {
-    const framedImage = scroller?.querySelector<HTMLImageElement>(
-      '[data-turns="0"] img[data-guided-panel]',
-    );
+  function pointInArtwork(
+    point: { x: number; y: number },
+    framedImage?: HTMLImageElement | null,
+  ): HeldPoint | undefined {
     const box = framedImage?.getBoundingClientRect() ?? shownPagesBox();
     function sourceShare(value: number, start: number, size: number): number {
       const share = (value - start) / size;
       return framedImage ? Math.max(0, Math.min(1, share)) : share;
     }
-    heldPoint =
-      box === undefined || box.width <= 0 || box.height <= 0
-        ? undefined
-        : {
-            ...point,
-            framedImage,
-            shareAcross: sourceShare(point.x, box.left, box.width),
-            shareDown: sourceShare(point.y, box.top, box.height),
-          };
+    return box === undefined || box.width <= 0 || box.height <= 0
+      ? undefined
+      : {
+          ...point,
+          framedImage,
+          page: shown,
+          shareAcross: sourceShare(point.x, box.left, box.width),
+          shareDown: sourceShare(point.y, box.top, box.height),
+        };
+  }
+
+  function shownFramedImage(): HTMLImageElement | null | undefined {
+    return scroller?.querySelector<HTMLImageElement>(
+      '[data-turns="0"] img[data-guided-panel]',
+    );
+  }
+
+  export function captureFramedZoomPoint(point: {
+    x: number;
+    y: number;
+  }): (() => void) | undefined {
+    const image = shownFramedImage();
+    if (!image) return undefined;
+    const anchor = pointInArtwork(point, image);
+    return () => {
+      heldPoint = anchor;
+    };
+  }
+
+  export function holdPoint(point: { x: number; y: number }): void {
+    heldPoint = pointInArtwork(point, shownFramedImage());
   }
 
   function containedArtworkBox(image: HTMLImageElement): DOMRect {
@@ -730,16 +755,24 @@
     );
   }
 
-  function keepHeldPoint(scale: number): void {
+  function keepHeldPoint(scale: number, page: number): void {
     const held = heldPoint;
     heldPoint = undefined;
-    if (held === undefined || scale <= RESTING_ZOOM) {
+    if (
+      held === undefined ||
+      scale <= RESTING_ZOOM ||
+      held.page !== page ||
+      (held.appliedZoom !== undefined && held.appliedZoom !== scale)
+    ) {
       return;
     }
     const box = held.framedImage?.isConnected
       ? containedArtworkBox(held.framedImage)
       : shownPagesBox();
     if (box === undefined) return;
+    if (held.framedImage?.isConnected) {
+      heldPoint = { ...held, appliedZoom: scale };
+    }
     scroller?.scrollBy({
       left: box.left + held.shareAcross * box.width - held.x,
       top: box.top + held.shareDown * box.height - held.y,
@@ -758,6 +791,20 @@
       ) > spaceWidth
     );
   }
+
+  const releasesZoomAnchor: Attachment<HTMLDivElement> = (element) => {
+    const release = () => {
+      heldPoint = undefined;
+    };
+    const stopPointer = on(element, "pointerdown", release);
+    const stopWheel = on(element, "wheel", release);
+    const stopKey = on(element, "keydown", release);
+    return () => {
+      stopPointer();
+      stopWheel();
+      stopKey();
+    };
+  };
 
   export function shiftInFlight(): number {
     const cell = scroller?.querySelector<HTMLElement>("[data-turns]");
@@ -1077,6 +1124,7 @@
         : "ltr"
       : undefined}
     bind:this={scroller}
+    {@attach releasesZoomAnchor}
     bind:clientWidth={spaceWidth}
     bind:clientHeight={spaceHeight}
     class={[

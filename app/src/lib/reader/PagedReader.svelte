@@ -385,6 +385,10 @@
         place: () => SpreadPlace | undefined;
         shiftInFlight: () => number;
         canPanAcross: () => boolean;
+        captureFramedZoomPoint: (point: {
+          x: number;
+          y: number;
+        }) => (() => void) | undefined;
         holdPoint: (point: { x: number; y: number }) => void;
         imageState: (
           path: PagePanelsRequest["path"],
@@ -1611,6 +1615,7 @@
   let lastPointer = { x: Number.NaN, y: Number.NaN };
   let waitingTap: ReturnType<typeof setTimeout> | undefined;
   let tappedWith = "";
+  let applyMouseZoomPoint: (() => void) | undefined;
   let isSecondTap = false;
   let isUntouchedSincePagedInto = untrack(() => isPagedInto);
   let isSecondTapOfTheTurnIn = false;
@@ -1641,6 +1646,12 @@
   }
 
   function onMiddleTap(event: MouseEvent): void {
+    if (tappedWith === "mouse" && event.detail === 1) {
+      applyMouseZoomPoint = paged?.captureFramedZoomPoint({
+        x: event.clientX,
+        y: event.clientY,
+      });
+    }
     if (!isPointerClick(event) || tappedWith === "mouse") {
       onZone(event, "toggleControls");
       return;
@@ -1681,7 +1692,12 @@
       zoomTo(1);
       return;
     }
-    paged?.holdPoint({ x: event.clientX, y: event.clientY });
+    if (tappedWith === "mouse" && applyMouseZoomPoint !== undefined) {
+      applyMouseZoomPoint();
+    } else {
+      paged?.holdPoint({ x: event.clientX, y: event.clientY });
+    }
+    applyMouseZoomPoint = undefined;
     zoomTo(ZOOM_DOUBLE);
   }
 
