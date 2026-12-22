@@ -1,5 +1,6 @@
 import {
   afterAll,
+  afterEach,
   beforeAll,
   beforeEach,
   describe,
@@ -8,6 +9,11 @@ import {
 } from "vitest";
 
 import type { AppUnderTest } from "./app-under-test.ts";
+import {
+  type FinishedTest,
+  hasFailed,
+  saveFailedScreen,
+} from "./failed-screen.ts";
 import { finishFirstLaunchIfShown } from "./first-launch.ts";
 import { followSimulatorWindow } from "./simulator-window.ts";
 import {
@@ -116,7 +122,14 @@ export async function addSampleLibrary(session: Session): Promise<void> {
   await openLibraryPage(session);
 }
 
-export function useAppSession(): () => Session {
+function hasNativeScreen(app: AppUnderTest): boolean {
+  return app.capabilities.platformName !== undefined;
+}
+
+/** Vitest runs a spec's own `afterEach` before the one here, so a spec that changes the screen after a test passes that step in, to run once a failed screen is saved. */
+export function useAppSession(
+  leaveTest?: (session: Session, test: FinishedTest) => Promise<void>,
+): () => Session {
   let session: Session | undefined;
 
   beforeAll(async () => {
@@ -130,6 +143,13 @@ export function useAppSession(): () => Session {
 
   beforeEach(async () => {
     await openLibraryPage(appSession());
+  });
+
+  afterEach(async ({ task }) => {
+    if (hasFailed(task) && hasNativeScreen(inject("appUnderTest"))) {
+      await saveFailedScreen(appSession(), task);
+    }
+    await leaveTest?.(appSession(), task);
   });
 
   afterAll(async () => {

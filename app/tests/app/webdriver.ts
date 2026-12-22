@@ -420,6 +420,16 @@ export class Session {
     return Buffer.from(encoded, "base64");
   }
 
+  /** The driver's own log cuts a page source short, so this is the only full copy of what the screen held. */
+  async nativeSource(): Promise<string> {
+    return this.inNativeContext(async () =>
+      requireString(
+        await send(`${this.endpoint}/source`, "GET"),
+        "page source",
+      ),
+    );
+  }
+
   async back(): Promise<void> {
     await send(`${this.endpoint}/back`, "POST", {});
   }
