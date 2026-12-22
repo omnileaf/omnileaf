@@ -22,6 +22,7 @@ import {
 
 const WIDE = { width: 1001, height: 700 };
 const CONTROLS_RESIZE_MS = 150;
+const NOTE = "Look at the skyline";
 const PORTRAIT = { width: 500, height: 700 };
 
 function serveImage(route: Route, size: typeof WIDE): Promise<void> {
@@ -370,6 +371,95 @@ test("shows the whole scan at its original size, then the same half again at Scr
   await expect(
     page.getByRole("img", { name: "Page 2", exact: true }),
   ).toBeVisible();
+});
+
+test("shares one bookmark and its note between the halves of a page", async ({
+  context,
+}) => {
+  const changes: { pages: number[]; marked: boolean }[] = [];
+  const kept = new Set<number>();
+  const notes = new Map<number, string>();
+  const page = await openFakeApp(
+    context,
+    withBookmarkReceipts({
+      ...DEFAULT_BACKEND,
+      openBook: () => ({ ...readWideBook(2), bookmarkedPages: [] }),
+      bookmarkPages: (_, pages, marked) => {
+        changes.push({ pages, marked });
+        for (const index of pages) {
+          if (marked) kept.add(index);
+          else kept.delete(index);
+        }
+        return null;
+      },
+      setBookmarkNote: (_, index, text) => {
+        notes.set(index, text);
+        return null;
+      },
+      bookmarkNote: (_, index) =>
+        kept.has(index) ? (notes.get(index) ?? null) : null,
+    }),
+  );
+  await page.route(fakeProtocolRoute("omni"), (route) =>
+    serveImage(route, WIDE),
+  );
+  await page.goto(`/read/${BOOK_ID}`);
+  await expect(
+    page.getByRole("img", { name: "Page 1", exact: true }),
+  ).toBeVisible();
+  await openSplit(page);
+  const status = page
+    .getByRole("group", { name: "Split spread" })
+    .getByRole("status");
+  const bookmark = page.getByRole("button", { name: "Bookmark this page" });
+  const note = page.getByRole("textbox", { name: "Note for page 1" });
+  async function openNotes(): Promise<void> {
+    await openSettings(page);
+    await page
+      .getByRole("button", { name: "Bookmark notes", exact: true })
+      .click();
+  }
+  async function closeNotes(): Promise<void> {
+    await page.keyboard.press("Escape");
+    await expect(note).toHaveCount(0);
+  }
+
+  await showControls(page);
+  await bookmark.press("Enter");
+  await expect(bookmark).toHaveAttribute("aria-pressed", "true");
+  await openNotes();
+  await note.fill(NOTE);
+  await page
+    .getByRole("button", { name: "Update bookmark", exact: true })
+    .click();
+  await expect.poll(() => notes.get(0)).toBe(NOTE);
+  await closeNotes();
+  await expect(status).toHaveText("Half 1 of 2");
+
+  await page.keyboard.press("ArrowRight");
+  await expect(status).toHaveText("Half 2 of 2");
+  await openNotes();
+  await expect(note).toHaveValue(NOTE);
+  await closeNotes();
+  await expect(status).toHaveText("Half 2 of 2");
+  await showControls(page);
+  await expect(bookmark).toHaveAttribute("aria-pressed", "true");
+  await bookmark.press("Enter");
+  await expect(bookmark).toHaveAttribute("aria-pressed", "false");
+  await page
+    .getByRole("listitem")
+    .filter({ hasText: "Bookmark on page 1 removed" })
+    .getByRole("button", { name: "Undo", exact: true })
+    .click();
+  await expect(bookmark).toHaveAttribute("aria-pressed", "true");
+  expect(changes).toEqual([
+    { pages: [0], marked: true },
+    { pages: [0], marked: false },
+    { pages: [0], marked: true },
+  ]);
+
+  await openNotes();
+  await expect(note).toHaveValue(NOTE);
 });
 
 test("keeps progress still past locked halves and returns to the half it was locked on", async ({
