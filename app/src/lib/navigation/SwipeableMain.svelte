@@ -16,6 +16,7 @@
   import type { SwipeEdge } from "#lib/ipc/bindings.ts";
   import { reportFailure } from "#lib/errors/report-failure.ts";
   import { getLanguageSetting } from "#lib/language/language.svelte.ts";
+  import { getScreenshotMode } from "#lib/screenshot-mode/screenshot-mode.svelte.ts";
   import { listenForLibraryChanges } from "#lib/library/library-changes.ts";
   import PageNoticeSlot from "#lib/notices/PageNoticeSlot.svelte";
   import { WindowWidth } from "#lib/page/breakpoints.ts";
@@ -26,6 +27,7 @@
   import AndroidBackLayers from "./AndroidBackLayers.svelte";
   import { depth } from "./android-back";
   import { AndroidBackPreview } from "./android-back-preview.svelte";
+  import { CoverFlight, type CoverMotion } from "./cover-flight";
   import { getBackGoesUp } from "./back-goes-up";
   import { previewBackGestures } from "./back-preview";
   import { wayBackFrom } from "./back-link";
@@ -76,7 +78,10 @@
   const language = getLanguageSetting();
   const animations = getAnimationsSetting();
   const screenTransition = new ScreenTransition();
+  const coverFlight = new CoverFlight();
+  const screenshotMode = getScreenshotMode();
   let shownDepth = depth.level;
+  let fallbackTransition: (() => void) | undefined;
   const backGoesUp = getBackGoesUp();
   const width = new WindowWidth();
   const previousScreens = getPreviousScreens();
@@ -128,20 +133,24 @@
     };
   }
 
-  beforeNavigate(({ from, to, complete }) => {
+  beforeNavigate((navigation) => {
+    const { from, to, complete } = navigation;
+    fallbackTransition = undefined;
     screenTransition.stop();
     androidBack.navigationStarted();
     complete.catch(() => {
       androidBack.navigationStopped();
     });
-    if (swiped.element === undefined) {
+    const main = swiped.element;
+    if (main === undefined) {
       return;
     }
+    const tile = coverFlight.prepare(main, navigation, coverMotion());
     if (from !== null) {
-      scrollMemory.leave(from.url, placeOf(swiped.element, to?.url));
+      scrollMemory.leave(from.url, placeOf(main, to?.url, tile));
     }
     if (isIos || isAndroid) {
-      previousScreens.keepAfterThisTask(page.url.pathname, swiped.element);
+      previousScreens.keepAfterThisTask(page.url.pathname, main);
     }
   });
 
@@ -150,7 +159,10 @@
     return reported === "removed" || reported === "kept" ? reported : undefined;
   }
 
-  function transitionScreens({ from, to }: OnNavigate): void {
+  function screenTransitionFor({
+    from,
+    to,
+  }: OnNavigate): (() => void) | undefined {
     const main = swiped.element;
     if (
       !isAndroid ||
@@ -173,17 +185,22 @@
     if (step === undefined) {
       return;
     }
-    const motion = screenMotion({
-      isNavigationOn: animations.isOn("navigation"),
-      prefersReducedMotion: matchMedia(REDUCED_MOTION).matches,
-      systemMotion: systemMotion(),
-    });
-    screenTransition.play(
-      main,
-      step,
-      motion,
-      previousScreens.leftFrom(from.url.pathname),
-    );
+    const copy = previousScreens.leftFrom(from.url.pathname);
+    return () => {
+      const motion = screenMotion({
+        isNavigationOn: animations.isOn("navigation"),
+        prefersReducedMotion: matchMedia(REDUCED_MOTION).matches,
+        systemMotion: systemMotion(),
+      });
+      screenTransition.play(
+        main,
+        step,
+        motion,
+        copy !== undefined && previousScreens.isCurrent(copy)
+          ? copy
+          : undefined,
+      );
+    };
   }
 
   onNavigate((navigation) => {
@@ -194,8 +211,30 @@
         ? previousScreens.of(from.url.pathname)
         : undefined,
     );
-    transitionScreens(navigation);
+    const main = swiped.element;
+    const fallback = screenTransitionFor(navigation);
+    fallbackTransition = undefined;
+    if (
+      main === undefined ||
+      screenshotMode.isOn ||
+      backGoesUp.isPassingThrough
+    ) {
+      coverFlight.forget();
+    } else if (coverFlight.leave(main, navigation, coverMotion())) {
+      fallbackTransition = fallback;
+      return;
+    }
+    fallback?.();
   });
+
+  function coverMotion(): CoverMotion {
+    return !screenshotMode.isOn &&
+      animations.moves("navigation") &&
+      androidBack.phase === "resting" &&
+      swiped.transform === undefined
+      ? "allowed"
+      : "still";
+  }
 
   function isArrival(type: NavigationType): boolean {
     const isProblem = page.error !== null;
@@ -239,7 +278,11 @@
     const { type, to } = navigation;
     const landedOn = previousScreens.landedOn(page.url.pathname)?.scrollTop;
     const restored =
-      to === null ? undefined : scrollMemory.placeToRestore(type, to.url);
+      to === null
+        ? undefined
+        : coverFlight.returnsToOrigin(navigation)
+          ? scrollMemory.take(to.url)
+          : scrollMemory.placeToRestore(type, to.url);
     if (isArrival(type)) {
       focusArrival({
         preventScroll: landedOn !== undefined || restored !== undefined,
@@ -249,6 +292,14 @@
     shownDepth = depth.level;
     swiped.arrived();
     androidBack.navigationArrived();
+    const fallback = fallbackTransition;
+    fallbackTransition = undefined;
+    if (
+      swiped.element !== undefined &&
+      !coverFlight.arrive(swiped.element, navigation, coverMotion())
+    ) {
+      fallback?.();
+    }
     if (hasArrivedInShell) {
       previousScreens.forgetAllBut(waysBackFromShownScreen());
     } else {
@@ -275,12 +326,24 @@
     });
   });
 
+  $effect.pre(() => {
+    if (!animations.moves("navigation")) {
+      coverFlight.stop();
+    }
+  });
+
   onMount(() => {
+    const stopWatchingMask = screenshotMode.onMaskChanged(() => {
+      screenTransition.stop();
+      fallbackTransition = undefined;
+      coverFlight.forget();
+    });
     const stopPreviewing = isAndroid
       ? previewBackGestures(
           (step) => {
             if (swiped.element !== undefined) {
               if (step.kind === "started") {
+                coverFlight.stop();
                 screenTransition.stop();
               }
               androidBack.follow(step, swiped.element);
@@ -296,9 +359,12 @@
         )
       : undefined;
     const stopListening = listenForLibraryChanges(() => {
+      coverFlight.forget();
       previousScreens.forgetAll();
     }, reportFailure);
     return () => {
+      coverFlight.forget();
+      stopWatchingMask();
       screenTransition.stop();
       stopPreviewing?.();
       stopHoldingScroll?.();

@@ -23,6 +23,7 @@
     { status: "ok"; data: number } | { status: "error"; error: IpcError };
 
   let {
+    groupKey,
     name,
     creator,
     pointer,
@@ -35,6 +36,7 @@
     keeps,
     followsContinueRow = false,
   }: {
+    groupKey: string;
     name: string;
     creator?: string | undefined;
     pointer?: string | undefined;
@@ -161,6 +163,7 @@
   <section
     bind:this={section}
     {@attach whileNear(followNearness)}
+    data-library-cover-group={covers.usesStandIns ? undefined : groupKey}
     aria-labelledby={headingId}
     class={["flex flex-col", android.isOn ? "group/series-section" : "gap-md"]}
   >

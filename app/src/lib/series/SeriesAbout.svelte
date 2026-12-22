@@ -193,6 +193,7 @@
       {cover}
       {coverUrl}
       isDimmed={isNotConnected}
+      travelCover={usesStandIns || isNotConnected ? undefined : "heading"}
     />
     <div class={ABOUT_LINES}>
       <h1 bind:this={heading} tabindex="-1" class={ABOUT_TITLE}>

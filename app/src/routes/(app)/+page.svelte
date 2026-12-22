@@ -2035,6 +2035,7 @@
               >
                 {#each groups as group (group.key)}
                   <SeriesGroup
+                    groupKey={group.key}
                     name={group.name}
                     followsContinueRow={tabsWithContinue.includes(chosenTabKey)}
                     creator={group.creator}
