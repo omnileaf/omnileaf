@@ -465,3 +465,66 @@ test("starts a book outside the library on All series on an Android phone", asyn
 
   expect(readerSettings("").scope).toBe("all");
 });
+
+test("shows page counts for new readers and older stored looks", () => {
+  const store = memoryStore();
+  expect(new ReaderSettings(store, SERIES).look.showsPageCount).toBe(true);
+
+  store.setItem(
+    "omnileaf.readerSettings.all",
+    JSON.stringify({ fit: "width" }),
+  );
+  const { showsPageCount, fit, pageTurn } = new ReaderSettings(store, SERIES)
+    .look;
+
+  expect({ showsPageCount, fit, pageTurn }).toEqual({
+    showsPageCount: true,
+    fit: "width",
+    pageTurn: "instant",
+  });
+});
+
+test("inherits page count visibility and restores an explicit series override", () => {
+  const store = memoryStore();
+  new ReaderDefaults(store).change("showsPageCount", false);
+  const settings = new ReaderSettings(store, SERIES, "series");
+  expect(settings.look.showsPageCount).toBe(false);
+
+  settings.change("showsPageCount", true);
+  const reopened = new ReaderSettings(store, SERIES);
+
+  expect(reopened.look.showsPageCount).toBe(true);
+  expect(new ReaderSettings(store, OTHER_SERIES).look.showsPageCount).toBe(
+    false,
+  );
+  reopened.applyTo("all");
+  expect(reopened.look.showsPageCount).toBe(false);
+  reopened.applyTo("series");
+  expect(reopened.look.showsPageCount).toBe(true);
+});
+
+test("ignores malformed page count values without discarding other settings", () => {
+  const store = memoryStore();
+  store.setItem(
+    "omnileaf.readerSettings.all",
+    JSON.stringify({ showsPageCount: "false", background: "grey" }),
+  );
+  expect(new ReaderSettings(store, SERIES).look.showsPageCount).toBe(true);
+  new ReaderDefaults(store).change("showsPageCount", false);
+  store.setItem(
+    `omnileaf.readerSettings.series.${SERIES}`,
+    JSON.stringify({ showsPageCount: 1, fit: "height" }),
+  );
+
+  const { showsPageCount, background, fit } = new ReaderSettings(
+    store,
+    SERIES,
+    "series",
+  ).look;
+
+  expect({ showsPageCount, background, fit }).toEqual({
+    showsPageCount: false,
+    background: "grey",
+    fit: "height",
+  });
+});

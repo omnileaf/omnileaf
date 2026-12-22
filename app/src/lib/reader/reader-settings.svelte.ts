@@ -29,6 +29,7 @@ export interface ReaderLook {
   readonly light: ReaderLight;
   readonly keepsScreenOn: boolean;
   readonly cropsBorders: boolean;
+  readonly showsPageCount: boolean;
   readonly turnsPagesWithVolumeKeys: boolean;
   readonly tapZones: TapZones;
   readonly pageTurn: PageTurnStyle;
@@ -68,6 +69,7 @@ export const DEFAULT_LOOK: ReaderLook = {
   light: { isOn: false, brightness: 80, warmth: 20 },
   keepsScreenOn: true,
   cropsBorders: false,
+  showsPageCount: true,
   turnsPagesWithVolumeKeys: false,
   tapZones: "edges",
   pageTurn: "normal",
@@ -144,6 +146,7 @@ function lookIn(text: string | null): Partial<ReaderLook> {
     light: lightIn(stored.light),
     keepsScreenOn: flag(stored.keepsScreenOn),
     cropsBorders: flag(stored.cropsBorders),
+    showsPageCount: flag(stored.showsPageCount),
     turnsPagesWithVolumeKeys: flag(stored.turnsPagesWithVolumeKeys),
     tapZones: oneOf(TAP_ZONES, stored.tapZones),
     pageTurn: oneOf(PAGE_TURN_STYLES, stored.pageTurn),
