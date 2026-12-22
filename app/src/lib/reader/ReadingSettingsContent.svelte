@@ -24,6 +24,7 @@
   } from "./reader-settings.svelte.ts";
   import SettingChoice from "./SettingChoice.svelte";
   import SheetSwitchRow from "./SheetSwitchRow.svelte";
+  import ShowPageCountSwitch from "./ShowPageCountSwitch.svelte";
   import SkipUpNextSwitch from "./SkipUpNextSwitch.svelte";
   import { getSmartFeatures } from "./smart-features.svelte.ts";
   import SmartFeaturesSection from "./SmartFeaturesSection.svelte";
@@ -105,6 +106,7 @@
       <div class={content.group}>
         <CropBordersSwitch {settings} look={switchRow} />
         <KeepScreenOnSwitch {settings} look={switchRow} />
+        <ShowPageCountSwitch {settings} look={switchRow} />
         <LightSliders
           layout={content.sliders}
           showsWarmth={false}
@@ -309,6 +311,7 @@
         <KeepScreenOnSwitch {settings} look={switchRow} />
         <CropBordersSwitch {settings} look={switchRow} />
         <VolumeKeysSwitch {settings} look={switchRow} />
+        <ShowPageCountSwitch {settings} look={switchRow} />
       </div>
     </section>
     <section

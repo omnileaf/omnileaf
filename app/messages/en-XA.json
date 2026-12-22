@@ -3113,6 +3113,7 @@
   "reader_brightness": "⟦Ɓŕíĝĥţñéšš····⟧",
   "reader_warmth": "⟦Ŵáŕɱţĥ···⟧",
   "reader_keep_screen_on": "⟦Ķééþ ţĥé šçŕééñ öñ········⟧",
+  "reader_show_page_count": "⟦Šĥöŵ þáĝé çöûñţ······⟧",
   "reader_crop_borders": "⟦Çŕöþ ŵĥíţé ƀöŕðéŕš········⟧",
   "reader_volume_keys": "⟦Ṽöļûɱé ķéýš ţûŕñ þáĝéš·········⟧",
   "reader_volume_keys_help": "⟦Öñļý íñ ţĥé ŕéáðéŕ; éṽéŕýŵĥéŕé éļšé ţĥéý çĥáñĝé ţĥé ṽöļûɱé.························⟧",
@@ -3227,6 +3228,7 @@
   "reader_read_pages_that_work": "⟦Ŕéáð ţĥé {count} þáĝéš ţĥáţ ŵöŕķ·············⟧",
   "reader_page_failed_body": "⟦Þáĝé {page} ɱáý ƀé ðáɱáĝéð. Ţĥé ŕéšţ öƒ {title} šţíļļ öþéñš.························⟧",
   "reader_try_again": "⟦Ţŕý áĝáíñ····⟧",
+  "reader_resuming": "⟦Ŕéšûɱíñĝ {title}·······⟧",
   "reader_starting": "⟦Šţáŕţíñĝ {title}·······⟧",
   "reader_page_of": [
     {

@@ -50,6 +50,7 @@
     timeLeftIn,
     isBlank,
     showsPreviews,
+    showsPageCount = true,
     isShown,
     hidesSlider,
     returnToPage,
@@ -69,6 +70,7 @@
     timeLeftIn: BookKindName;
     isBlank: boolean;
     showsPreviews: boolean;
+    showsPageCount?: boolean;
     isShown: boolean;
     hidesSlider: boolean;
     returnToPage?: Snippet;
@@ -211,16 +213,18 @@
       </button>
     {/if}
     {#if !hidesSlider}
-      <span
-        class="grid shrink-0 text-center text-small font-medium whitespace-nowrap tabular-nums min-inline-reader-count expanded:min-inline-reader-count-wide android:max-medium:text-native-row-subtitle"
-      >
-        <span class="invisible col-start-1 row-start-1" aria-hidden="true">
-          {widestPosition}
+      {#if showsPageCount}
+        <span
+          class="grid shrink-0 text-center text-small font-medium whitespace-nowrap tabular-nums min-inline-reader-count expanded:min-inline-reader-count-wide android:max-medium:text-native-row-subtitle"
+        >
+          <span class="invisible col-start-1 row-start-1" aria-hidden="true">
+            {widestPosition}
+          </span>
+          <span class="col-start-1 row-start-1" data-reader-count>
+            {spreadPosition(landingSpread, count)}
+          </span>
         </span>
-        <span class="col-start-1 row-start-1" data-reader-count>
-          {spreadPosition(landingSpread, count)}
-        </span>
-      </span>
+      {/if}
       <PageSlider
         {shown}
         {count}

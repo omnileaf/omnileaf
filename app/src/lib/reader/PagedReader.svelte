@@ -1197,7 +1197,9 @@
           tone: "plain",
           icon: BookOpen,
           title: m.reader_starting({ title: named.title }),
-          body: m.reader_page_of({ page: 1, count: pageCount }),
+          ...(look.showsPageCount
+            ? { body: m.reader_page_of({ page: 1, count: pageCount }) }
+            : {}),
         });
       }
       return;
@@ -1208,11 +1210,10 @@
     notices.show({
       tone: "plain",
       icon: BookOpen,
-      title: m.reader_back_on_page({
-        page: book.startPage + 1,
-        count: pageCount,
-      }),
-      ...(hasJumped ? { body: named.title } : {}),
+      title: look.showsPageCount
+        ? m.reader_back_on_page({ page: book.startPage + 1, count: pageCount })
+        : m.reader_resuming({ title: named.title }),
+      ...(hasJumped && look.showsPageCount ? { body: named.title } : {}),
       action: {
         label: m.reader_start_over(),
         run: () => {
@@ -1698,6 +1699,7 @@
     seriesTitle={named.seriesTitle}
     {pageNumber}
     {pageCount}
+    showsPageCount={look.showsPageCount}
     {platform}
     onPageJump={openPageJump}
     onMarkRead={markRead}
@@ -2047,6 +2049,7 @@
             bookTitle={named.title}
             {pageNumber}
             {pageCount}
+            showsPageCount={look.showsPageCount}
             quickSettings={isStrip ? undefined : quickSettings}
             {more}
             {isSettingsOpen}
@@ -2114,7 +2117,9 @@
             progress={stripProgress}
             shown={turner.shown}
             count={pageCount}
-            position={spreadPosition(spread, pageCount)}
+            position={look.showsPageCount
+              ? spreadPosition(spread, pageCount)
+              : undefined}
             onScrub={(along: number) => {
               strip?.scrubTo(along);
             }}
@@ -2160,6 +2165,7 @@
           isBlank={screenshotMode.isOn &&
             screenshotMode.options.blankReaderPages}
           showsPreviews={smartFeatures.showsPagePreviews}
+          showsPageCount={look.showsPageCount}
           isShown={showsBars}
           hidesSlider={isStripShown && chrome.spans}
           {returnToPage}
@@ -2178,7 +2184,7 @@
         />
       </div>
     {/if}
-    {#if restingCount !== undefined && !showsBars && autoScroll === "off"}
+    {#if look.showsPageCount && restingCount !== undefined && !showsBars && autoScroll === "off"}
       <div
         aria-hidden="true"
         class={[

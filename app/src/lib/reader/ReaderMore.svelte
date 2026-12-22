@@ -86,6 +86,7 @@
     seriesTitle,
     pageNumber,
     pageCount,
+    showsPageCount = true,
     platform,
     onPageJump,
     onMarkRead,
@@ -97,6 +98,7 @@
     seriesTitle: string;
     pageNumber: number;
     pageCount: number;
+    showsPageCount?: boolean;
     platform: Platform;
     onPageJump?: () => void;
     onMarkRead: () => void;
@@ -222,9 +224,11 @@
           aria-hidden="true"
           class="flex flex-col px-native-menu-item-inline py-xs text-footnote text-muted min-inline-none"
         >
-          <span class="text-native-on-menu tabular-nums">
-            {m.reader_page_of({ page: pageNumber, count: pageCount })}
-          </span>
+          {#if showsPageCount}
+            <span class="text-native-on-menu tabular-nums">
+              {m.reader_page_of({ page: pageNumber, count: pageCount })}
+            </span>
+          {/if}
           <span class="flex gap-2xs min-inline-none">
             <span class="truncate">{heading.lead}</span>
             {#if heading.tail !== ""}
@@ -294,11 +298,13 @@
         <DialogTitle id={headingId} class={sheet.heading}>{title}</DialogTitle>
         {#if isOnPhone}
           <p class="text-small text-muted">
-            {m.reader_book_at_page({
-              title: seriesTitle,
-              page: pageNumber,
-              count: pageCount,
-            })}
+            {showsPageCount
+              ? m.reader_book_at_page({
+                  title: seriesTitle,
+                  page: pageNumber,
+                  count: pageCount,
+                })
+              : seriesTitle}
           </p>
         {/if}
       </div>

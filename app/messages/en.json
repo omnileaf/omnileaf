@@ -3114,6 +3114,7 @@
   "reader_brightness": "Brightness",
   "reader_warmth": "Warmth",
   "reader_keep_screen_on": "Keep the screen on",
+  "reader_show_page_count": "Show page count",
   "reader_crop_borders": "Crop white borders",
   "reader_volume_keys": "Volume keys turn pages",
   "reader_volume_keys_help": "Only in the reader; everywhere else they change the volume.",
@@ -3228,6 +3229,7 @@
   "reader_read_pages_that_work": "Read the {count} pages that work",
   "reader_page_failed_body": "Page {page} may be damaged. The rest of {title} still opens.",
   "reader_try_again": "Try again",
+  "reader_resuming": "Resuming {title}",
   "reader_starting": "Starting {title}",
   "reader_page_of": [
     {
