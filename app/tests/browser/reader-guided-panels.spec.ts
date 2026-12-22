@@ -1,4 +1,4 @@
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 
 import type { PagePanels } from "../../src/lib/ipc/bindings.ts";
 import {
@@ -16,6 +16,7 @@ import {
 } from "./fixtures.ts";
 import {
   BOOK_ID,
+  BOOK_SERIES_ID,
   NOT_STARTED,
   PAGE_HEIGHT,
   PAGE_WIDTH,
@@ -58,6 +59,14 @@ async function guide(page: Page): Promise<void> {
   await page.getByText("Guided panels", { exact: true }).click();
 }
 
+function pageSlider(page: Page): Locator {
+  return page.getByRole("slider", { name: "Page", exact: true });
+}
+
+function pageBar(page: Page): Locator {
+  return page.locator("main > div").filter({ has: pageSlider(page) });
+}
+
 test("reads RTL panels on the same image and exits to the full page", async ({
   context,
 }) => {
@@ -78,6 +87,9 @@ test("reads RTL panels on the same image and exits to the full page", async ({
       return null;
     },
   });
+  await page.addInitScript((key) => {
+    localStorage.setItem(key, "seen");
+  }, `omnileaf.directionFound.${BOOK_SERIES_ID}`);
   await read(page);
   const image = page.getByRole("img", { name: "Page 1", exact: true });
   const source = await image.getAttribute("src");
@@ -101,6 +113,8 @@ test("reads RTL panels on the same image and exits to the full page", async ({
     Number.parseFloat(getComputedStyle(element).left),
   );
   expect(offset).toBeLessThan(0);
+  await zones.hover();
+  await expect(pageBar(page)).toHaveCSS("opacity", "0");
   expect(await accessibilityViolations(page)).toEqual([]);
 
   await page.keyboard.press("ArrowLeft");
