@@ -44,6 +44,14 @@ const WHEN_BY_GROUP = {
   earlier: "date",
 } as const satisfies Record<HistoryGroupName, keyof WhenFormats>;
 
+export function historyWhen(
+  entry: Pick<HistoryEntry, "startedAtMs" | "utcOffsetMinutes">,
+  group: HistoryGroupName,
+  formats: WhenFormats,
+): string {
+  return formats[WHEN_BY_GROUP[group]].format(onThatClock(entry));
+}
+
 export function historyLine(
   entry: Pick<
     HistoryEntry,
@@ -55,6 +63,6 @@ export function historyLine(
   return m.history_entry_line({
     book: entry.bookTitle,
     where: whereLeft(entry),
-    when: formats[WHEN_BY_GROUP[group]].format(onThatClock(entry)),
+    when: historyWhen(entry, group, formats),
   });
 }

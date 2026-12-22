@@ -18,7 +18,8 @@
   import { dateLocale } from "#lib/general/date-locale.ts";
   import { getTimeFormatSetting } from "#lib/general/time-format.svelte.ts";
   import type { HistoryEntryActions } from "#lib/history/history-entry-actions.ts";
-  import HistoryEntryRow from "#lib/history/HistoryEntryRow.svelte";
+  import HistorySeriesRow from "#lib/history/HistorySeriesRow.svelte";
+  import { historySeries } from "#lib/history/history-series.ts";
   import HistorySearchField from "#lib/history/HistorySearchField.svelte";
   import {
     groupSeconds,
@@ -109,7 +110,12 @@
       : undefined,
   );
   const groups = $derived(
-    listed === undefined ? [] : historyGroups(listed.items, calendar),
+    listed === undefined
+      ? []
+      : historyGroups(listed.items, calendar).map((group) => ({
+          ...group,
+          series: historySeries(group.entries),
+        })),
   );
 
   const actions: HistoryEntryActions = {
@@ -120,11 +126,15 @@
       void goto(resolve("/(app)/series/[id]", { id: entry.series }));
     },
     remove: (entry) => {
-      void remove(entry);
+      void remove(entry, nextBookInSeries(entry.book));
     },
   };
 
-  async function remove(entry: HistoryEntry): Promise<void> {
+  async function remove(
+    entry: HistoryEntry,
+    nextFocus?: HTMLElement,
+  ): Promise<void> {
+    const origin = document.activeElement;
     const removed = await commands.removeFromHistory(entry.book);
     if (removed.status === "error") {
       noticeFailureOf(
@@ -136,6 +146,9 @@
       return;
     }
     await history.load();
+    if (nextFocus !== undefined) {
+      await restoreRemovalFocus({ previous: nextFocus, origin });
+    }
     notices.offerUndo({
       title: m.history_removed(),
       ...(android.isOn && !undo.rules.isOffered
@@ -188,28 +201,90 @@
     find("");
   }
 
+  const HISTORY_FOCUS_TARGETS = "[data-history-series], [data-history-book]";
+
+  let focusBeforeRefresh: HTMLElement | undefined;
+  $effect.pre(() => {
+    const active = document.activeElement;
+    focusBeforeRefresh =
+      listed !== undefined &&
+      active instanceof HTMLElement &&
+      active.matches(HISTORY_FOCUS_TARGETS)
+        ? active
+        : undefined;
+  });
+
+  function visibleBooks(): HTMLAnchorElement[] {
+    return [
+      ...document.querySelectorAll<HTMLAnchorElement>("[data-history-book]"),
+    ].filter((link) => link.closest("[inert]") === null);
+  }
+
+  function nextBookInSeries(
+    book: HistoryEntry["book"],
+  ): HTMLElement | undefined {
+    const row = visibleBooks()
+      .find((link) => link.dataset.historyBook === book)
+      ?.closest("li");
+    return (
+      (
+        row?.nextElementSibling ?? row?.previousElementSibling
+      )?.querySelector<HTMLElement>("[data-history-book]") ?? undefined
+    );
+  }
+
+  async function restoreRemovalFocus({
+    previous,
+    origin,
+  }: {
+    readonly previous: HTMLElement;
+    readonly origin: Element | null;
+  }): Promise<void> {
+    await tick();
+    const chosen = focusBeforeRefresh;
+    const preferred =
+      chosen?.isConnected && !chosen.closest("[inert]") ? chosen : previous;
+    const book = preferred.dataset.historyBook;
+    const target =
+      book === undefined
+        ? document.getElementById(preferred.id)
+        : visibleBooks().find((link) => link.dataset.historyBook === book);
+    const active = document.activeElement;
+    if (
+      target &&
+      (active === document.body || active === origin || active === target)
+    ) {
+      target.focus({ preventScroll: true });
+      target.scrollIntoView({ block: "nearest", inline: "nearest" });
+    }
+  }
+
   function moveThroughEntries(event: KeyboardEvent): void {
     const from = event.target;
-    if (!(from instanceof HTMLAnchorElement) || !from.dataset.historyBook) {
+    if (
+      !(from instanceof HTMLElement) ||
+      !from.matches(HISTORY_FOCUS_TARGETS)
+    ) {
       return;
     }
     const links = [
-      ...document.querySelectorAll<HTMLAnchorElement>("[data-history-book]"),
-    ];
+      ...document.querySelectorAll<HTMLElement>(HISTORY_FOCUS_TARGETS),
+    ].filter((link) => link.closest("[inert]") === null);
     const at = links.indexOf(from);
     if (event.key === "ArrowDown" || event.key === "ArrowUp") {
       event.preventDefault();
       links[at + (event.key === "ArrowDown" ? 1 : -1)]?.focus();
       return;
     }
-    if (event.key === "Delete") {
+    if (event.key === "Delete" && from.dataset.historyBook !== undefined) {
       event.preventDefault();
       const entry = listed?.items.find(
         ({ book }) => book === from.dataset.historyBook,
       );
       if (entry !== undefined) {
-        (links[at + 1] ?? links[at - 1])?.focus();
-        actions.remove(entry);
+        const next = links[at + 1] ?? links[at - 1];
+        next?.focus();
+        void remove(entry, next);
       }
     }
   }
@@ -425,9 +500,9 @@
           aria-labelledby={`${headingId}-${String(index)}`}
           class="flex flex-col large:divide-y large:divide-border"
         >
-          {#each group.entries as entry (entry.book)}
-            <HistoryEntryRow
-              {entry}
+          {#each group.series as series (series.key)}
+            <HistorySeriesRow
+              {series}
               group={group.name}
               {formats}
               usesStandIns={screenshotMode.isOn}

@@ -31,6 +31,19 @@
   } = $props();
 
   let isOpen = $state(false);
+  let trigger = $state<HTMLButtonElement | null>(null);
+  let sheet = $state<HTMLElement | null>(null);
+
+  function returnToTrigger(event: Event): void {
+    event.preventDefault();
+    if (
+      document.activeElement === document.body ||
+      sheet?.contains(document.activeElement)
+    ) {
+      trigger?.focus({ preventScroll: true });
+      trigger?.scrollIntoView({ block: "nearest", inline: "nearest" });
+    }
+  }
 
   function act(action: (one: HistoryEntry) => void): void {
     isOpen = false;
@@ -54,6 +67,7 @@
   {#snippet child({ props })}
     <Button
       {...props}
+      bind:ref={trigger}
       look="row-action"
       class="me-2xs shrink-0 block-touch-target inline-touch-target before:block-pointer-target before:inline-pointer-target large:hidden"
     >
@@ -64,6 +78,8 @@
 
 <Dialog.Root bind:open={isOpen}>
   <DrawerContent
+    bind:ref={sheet}
+    onCloseAutoFocus={returnToTrigger}
     onDismiss={() => {
       isOpen = false;
     }}

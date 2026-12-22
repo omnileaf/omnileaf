@@ -864,6 +864,7 @@
   "history_cleared_body": "Books you open from now on show up here.",
   "history_go_to_library": "Go to the library",
   "history_earlier": "Earlier",
+  "history_series_line": "{books} · {when}",
   "history_entry_line": "{book} · {where} · {when}",
   "history_entry_name": "Continue {series}, {line}",
   "history_entry_place": "{book} · {where}",
