@@ -3,7 +3,7 @@
   import { onMount, tick, untrack } from "svelte";
   import type { Attachment } from "svelte/attachments";
   import { on } from "svelte/events";
-  import { SvelteSet } from "svelte/reactivity";
+  import { SvelteMap, SvelteSet } from "svelte/reactivity";
 
   import { goto, onNavigate } from "$app/navigation";
   import { resolve } from "$app/paths";
@@ -31,7 +31,7 @@
   } from "#lib/navigation/ReaderBackSwipe.svelte";
   import { offerLibraryUndo } from "#lib/notices/offer-library-undo.ts";
   import { MAY_LAPSE, noticeFailureOf } from "#lib/notices/notice-failure.ts";
-  import { getNotices } from "#lib/notices/notices.ts";
+  import { getNotices, type Notice } from "#lib/notices/notices.ts";
   import { isPointer, phoneOf, usesCommandKey } from "#lib/page/platform.ts";
   import { libraryBookFileShower } from "#lib/page/show-file.ts";
   import { m } from "#lib/paraglide/messages.js";
@@ -446,9 +446,7 @@
       ? null
       : new SvelteSet<number>(book.bookmarkedPages),
   );
-  const isBookmarked = $derived(
-    spread.some((page) => bookmarks?.has(page) === true),
-  );
+  const isBookmarked = $derived(hasBookmarkOn(spread));
   const pageNumber = $derived(turner.shown + 1);
   const pageCount = $derived(book.pages.length);
   const pageLine = $derived(
@@ -1252,51 +1250,143 @@
       : m.reader_pages_bookmark_removed({ first, last });
   }
 
-  async function keepBookmarks(
-    kept: SvelteSet<number>,
-    pages: readonly number[],
-    isOn: boolean,
-  ): Promise<boolean> {
-    const mark = (on: boolean): void => {
-      for (const page of pages) {
-        if (on) {
-          kept.add(page);
-        } else {
-          kept.delete(page);
-        }
-      }
-    };
-    mark(isOn);
-    const saved = await commands.bookmarkPages(book.id, [...pages], isOn);
-    if (saved.status === "error") {
-      mark(!isOn);
-      notices.show({
-        tone: "warning",
-        icon: BookmarkX,
-        title: m.reader_bookmark_failed(),
-        body: m.reader_bookmark_failed_body(),
-        mayLapse: true,
-      });
-      return false;
-    }
-    return true;
+  const bookmarkView = $derived({ spread, page: turner.shown, isOffPages });
+  let settledBookmark = $state.raw<typeof bookmarkView>();
+  let bookmarkWrite = $state<Promise<boolean>>();
+  let bookmarkRetry:
+    { readonly notice: Notice; readonly view: typeof bookmarkView } | undefined;
+  let hasLeftBookmarkReader = false;
+  const lastBookmarkWrite = new SvelteMap<number, BookmarkChange>();
+
+  interface BookmarkChange {
+    readonly pages: readonly number[];
+    readonly isOn: boolean;
+    readonly feedback: "offerUndo" | "quiet";
   }
 
-  async function toggleBookmark(): Promise<void> {
-    if (bookmarks === null) {
+  $effect(() => {
+    const view = bookmarkView;
+    return () => {
+      if (bookmarkRetry?.view === view) {
+        withdrawBookmarkRetry();
+      }
+    };
+  });
+
+  function hasBookmarkOn(pages: readonly number[]): boolean {
+    return pages.some((page) => bookmarks?.has(page) === true);
+  }
+
+  function withdrawBookmarkRetry(): void {
+    if (bookmarkRetry !== undefined) {
+      notices.withdraw(bookmarkRetry.notice);
+      bookmarkRetry = undefined;
+    }
+  }
+
+  function showBookmarkRetry(change: BookmarkChange): void {
+    const view = bookmarkView;
+    const notice: Notice = {
+      tone: "warning",
+      icon: BookmarkX,
+      title: m.reader_bookmark_failed(),
+      body: m.reader_bookmark_failed_body(),
+      action: {
+        label: m.reader_try_again(),
+        run: () => {
+          if (bookmarkRetry?.notice === notice && view === bookmarkView) {
+            void keepBookmarks(change);
+          }
+        },
+      },
+    };
+    bookmarkRetry = { notice, view };
+    notices.show(notice);
+  }
+
+  async function undoBookmark(change: BookmarkChange): Promise<void> {
+    while (bookmarkWrite !== undefined) {
+      await bookmarkWrite;
+    }
+    const pages = change.pages.filter(
+      (page) => lastBookmarkWrite.get(page) === change,
+    );
+    await keepBookmarks({ pages, isOn: !change.isOn, feedback: "quiet" });
+  }
+
+  async function keepBookmarks(change: BookmarkChange): Promise<void> {
+    if (
+      bookmarks === null ||
+      bookmarkWrite !== undefined ||
+      change.pages.length === 0
+    ) {
+      return;
+    }
+    const view = bookmarkView;
+    withdrawBookmarkRetry();
+    bookmarkWrite = commands
+      .bookmarkPages(book.id, [...change.pages], change.isOn)
+      .then(
+        (result) => result.status === "ok",
+        (error: unknown) => {
+          reportFailure(error);
+          return false;
+        },
+      );
+    const saved = await bookmarkWrite;
+    bookmarkWrite = undefined;
+    const isCurrent =
+      !hasLeftBookmarkReader && view === bookmarkView && !isOffPages;
+    if (!saved) {
+      if (isCurrent) {
+        showBookmarkRetry(change);
+      }
+      return;
+    }
+
+    const wasBookmarked = hasBookmarkOn(view.spread);
+    for (const page of change.pages) {
+      if (change.isOn) {
+        bookmarks.add(page);
+      } else {
+        bookmarks.delete(page);
+      }
+      lastBookmarkWrite.set(page, change);
+    }
+    if (!isCurrent) {
+      return;
+    }
+    if (
+      !wasBookmarked &&
+      isBookmarked &&
+      showsBars &&
+      animations.moves("reader")
+    ) {
+      settledBookmark = view;
+    } else if (!isBookmarked) {
+      settledBookmark = undefined;
+    }
+    if (change.feedback === "offerUndo") {
+      notices.offerUndo({
+        title: pagesWord(change.pages, change.isOn),
+        undo: () => {
+          void undoBookmark(change);
+        },
+      });
+    }
+  }
+
+  function toggleBookmark(): void {
+    if (bookmarks === null || isOffPages) {
       return;
     }
     const isOn = !isBookmarked;
     const pages = spread.filter((page) => bookmarks.has(page) !== isOn);
-    const isQuiet = isOn && chrome.isOnPhone;
-    if ((await keepBookmarks(bookmarks, pages, isOn)) && !isQuiet) {
-      notices.offerUndo({
-        title: pagesWord(pages, isOn),
-        undo: () => {
-          void keepBookmarks(bookmarks, pages, !isOn);
-        },
-      });
-    }
+    void keepBookmarks({
+      pages,
+      isOn,
+      feedback: isOn && chrome.isOnPhone ? "quiet" : "offerUndo",
+    });
   }
 
   function zoomTo(scale: number): void {
@@ -1846,6 +1936,8 @@
   onMount(() => {
     heading?.focus();
     return () => {
+      hasLeftBookmarkReader = true;
+      withdrawBookmarkRetry();
       controls.stop();
       if (platform === "android") {
         bookPresence.androidStatusBarTheme = null;
@@ -2297,6 +2389,13 @@
                       ? m.reader_bookmark_pages()
                       : m.reader_bookmark(),
                   isPressed: isBookmarked,
+                  isPending: bookmarkWrite !== undefined,
+                  endSettle:
+                    settledBookmark === bookmarkView
+                      ? () => {
+                          settledBookmark = undefined;
+                        }
+                      : undefined,
                 }}
             {isJumpOpen}
             onJump={book.isInLibrary
@@ -2304,9 +2403,7 @@
                   act("jump");
                 }
               : undefined}
-            onBookmark={() => {
-              void toggleBookmark();
-            }}
+            onBookmark={toggleBookmark}
             onShortcuts={() => {
               act("shortcuts");
             }}

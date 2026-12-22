@@ -8,6 +8,8 @@
   } from "@lucide/svelte";
   import { mergeProps } from "bits-ui";
   import type { Snippet } from "svelte";
+  import type { Attachment } from "svelte/attachments";
+  import { on } from "svelte/events";
 
   import type { ResolvedPathname } from "$app/types";
   import { cn } from "#lib/components/cn.ts";
@@ -91,7 +93,12 @@
     isSettingsOpen: boolean;
     areShortcutsOpen: boolean;
     onShortcuts: () => void;
-    bookmark: { readonly label: string; readonly isPressed: boolean } | null;
+    bookmark: {
+      readonly label: string;
+      readonly isPressed: boolean;
+      readonly isPending?: boolean;
+      readonly endSettle?: (() => void) | undefined;
+    } | null;
     onBookmark: () => void;
     isJumpOpen: boolean;
     onJump: (() => void) | undefined;
@@ -100,6 +107,15 @@
   } = $props();
 
   const JUMP_ICON_SIZE = 12;
+
+  function finishBookmarkSettle(event: AnimationEvent): void {
+    if (event.animationName === "bookmark-settle") {
+      bookmark?.endSettle?.();
+    }
+  }
+
+  const cancelsBookmarkSettle: Attachment<HTMLButtonElement> = (button) =>
+    on(button, "animationcancel", finishBookmarkSettle);
 
   const chrome = getReaderChrome();
   const isOnPhone = $derived(chrome.isOnPhone);
@@ -396,12 +412,15 @@
         type="button"
         aria-label={bookmark.label}
         aria-pressed={bookmark.isPressed}
+        aria-disabled={bookmark.isPending || undefined}
         onclick={onBookmark}
       >
         {#snippet child({ props })}
           <Button
             {...props}
             look="icon"
+            onanimationend={finishBookmarkSettle}
+            {@attach cancelsBookmarkSettle}
             class={cn(
               commandButton,
               bookmark.isPressed && !isOnPhone && !isWindows && "bg-hover",
@@ -414,6 +433,9 @@
               isKit={isOnPhone}
               size={iconSize}
               isFilled={bookmark.isPressed}
+              class={bookmark.endSettle !== undefined
+                ? "motion-reader:animate-bookmark-settle"
+                : ""}
             />
             <ReaderCommandLabel label={m.reader_command_bookmark()} />
           </Button>

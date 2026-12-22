@@ -6,9 +6,14 @@ import {
   expect,
   test,
 } from "./fixtures.ts";
-import { CommandFailure, type FakeBackend } from "./fake-backend.ts";
+import {
+  CommandFailure,
+  commandsAsked,
+  type FakeBackend,
+} from "./fake-backend.ts";
 import {
   BOOK_ID,
+  BOOK_SERIES_TITLE,
   BOOK_TITLE,
   NOT_STARTED,
   readerBackend,
@@ -49,6 +54,10 @@ async function openBook(page: Page): Promise<void> {
 
 function bookmark(page: Page, name = "Bookmark this page"): Locator {
   return page.locator("main > header").getByRole("button", { name });
+}
+
+function settlingRibbon(ribbon: Locator): Locator {
+  return ribbon.locator(".motion-reader\\:animate-bookmark-settle");
 }
 
 function toast(page: Page, opening: string): Locator {
@@ -129,25 +138,184 @@ test.describe("a page already bookmarked", () => {
   });
 });
 
-test.describe("a bookmark the library fails to keep", () => {
+for (const isBookmarked of [false, true]) {
+  test.describe(`a failed ${isBookmarked ? "removal" : "save"}`, () => {
+    test.use({
+      backend: {
+        ...keepingBookmarks(isBookmarked ? [0] : []),
+        bookmarkPages: (book, pages, isOn) => {
+          expect(book).toBe(BOOK_ID);
+          changes.push({ pages, isBookmarked: isOn });
+          if (changes.length === 1) {
+            throw failedBookmark();
+          }
+          return null;
+        },
+      },
+    });
+
+    test("preserves the ribbon and retries the original write", async ({
+      page,
+    }) => {
+      await openBook(page);
+      const ribbon = bookmark(page);
+
+      await ribbon.click();
+      const retry = toast(page, "Couldn’t keep the bookmark").getByRole(
+        "button",
+        {
+          name: "Try again",
+        },
+      );
+      await expect(retry).toBeVisible();
+      await expect(ribbon).toHaveAttribute(
+        "aria-pressed",
+        String(isBookmarked),
+      );
+      await retry.click();
+
+      await expect(ribbon).toHaveAttribute(
+        "aria-pressed",
+        String(!isBookmarked),
+      );
+      expect(changes).toEqual([
+        { pages: [0], isBookmarked: !isBookmarked },
+        { pages: [0], isBookmarked: !isBookmarked },
+      ]);
+    });
+  });
+}
+
+function failedBookmark(): CommandFailure {
+  return new CommandFailure({
+    code: "internal",
+    message: "something went wrong inside the app",
+  });
+}
+
+test.describe("confirmation of a bookmark save", { tag: "@native" }, () => {
+  let saved: PromiseWithResolvers<null>;
+
   test.use({
     backend: {
-      ...keepingBookmarks([]),
-      bookmarkPages: () => {
-        throw new CommandFailure({
-          code: "internal",
-          message: "something went wrong inside the app",
-        });
+      ...keepingBookmarks([1]),
+      bookmarkPages: (book, pages, isBookmarked) => {
+        expect(book).toBe(BOOK_ID);
+        changes.push({ pages, isBookmarked });
+        return saved.promise;
       },
     },
   });
 
-  test("lets go of the bookmark and says it wasn't kept", async ({ page }) => {
+  test.beforeEach(() => {
+    saved = Promise.withResolvers<null>();
+  });
+
+  for (const motion of ["enabled", "reduced", "off"] as const) {
+    test(`fills after a delayed save with reader motion ${motion}`, async ({
+      page,
+      hasTouch,
+      platform,
+    }) => {
+      await page.emulateMedia({
+        reducedMotion: motion === "reduced" ? "reduce" : "no-preference",
+      });
+      if (motion === "off") {
+        await page.addInitScript(() => {
+          localStorage.setItem("omnileaf.animationsStill", "reader");
+        });
+      }
+      await openBook(page);
+      const ribbon = bookmark(page);
+      const shown = page.getByRole("img", { name: "Page 1", exact: true });
+      await expect(shown).toBeVisible();
+      const readingBounds = await shown.boundingBox();
+      await ribbon.evaluate((button) => {
+        button.dataset.settles = "0";
+        button.addEventListener("animationstart", (event) => {
+          if (
+            event instanceof AnimationEvent &&
+            event.animationName === "bookmark-settle"
+          ) {
+            button.dataset.settles = String(Number(button.dataset.settles) + 1);
+          }
+        });
+      });
+
+      if (hasTouch) {
+        await ribbon.tap();
+        await ribbon.dispatchEvent("click");
+      } else {
+        await ribbon.focus();
+        await page.keyboard.press("Enter");
+        await page.keyboard.press("Space");
+      }
+      await expect
+        .poll(() => changes)
+        .toEqual([{ pages: [0], isBookmarked: true }]);
+      await expect(ribbon).toHaveAttribute("aria-pressed", "false");
+      await expect(ribbon).toHaveAttribute("aria-disabled", "true");
+      saved.resolve(null);
+
+      await expect(ribbon).toHaveAttribute("aria-pressed", "true");
+      await expect(ribbon).not.toHaveAttribute("aria-disabled", "true");
+      if (motion === "enabled") {
+        await expect(ribbon).toHaveAttribute("data-settles", "1");
+      } else {
+        await expect(ribbon).toHaveAttribute("data-settles", "0");
+      }
+      await expect(settlingRibbon(ribbon)).toHaveCount(0);
+      if (platform !== undefined) {
+        await expect(toast(page, "Page 1 bookmarked")).toHaveCount(0);
+      }
+      expect(changes).toHaveLength(1);
+      await expect(shown).toBeVisible();
+      expect(await shown.boundingBox()).toEqual(readingBounds);
+    });
+  }
+  test("does not show feedback on a different page when the save resolves", async ({
+    page,
+  }) => {
     await openBook(page);
-
     await bookmark(page).click();
+    await expect(bookmark(page)).toHaveAttribute("aria-disabled", "true");
 
-    await expect(toast(page, "Couldn’t keep the bookmark")).toBeVisible();
-    await expect(bookmark(page)).toHaveAttribute("aria-pressed", "false");
+    await page.keyboard.press("ArrowRight");
+    await expect(
+      page.getByRole("img", { name: "Page 2", exact: true }),
+    ).toBeVisible();
+    saved.resolve(null);
+    await expect
+      .poll(async () => (await commandsAsked(page)).unanswered)
+      .toBe(0);
+
+    await expect(toast(page, "Page 1 bookmarked")).toHaveCount(0);
+    await page.keyboard.press("ArrowLeft");
+    await expect(
+      page.getByRole("img", { name: "Page 1", exact: true }),
+    ).toBeVisible();
+    await page.keyboard.press("m");
+    await expect(bookmark(page)).toHaveAttribute("aria-pressed", "true");
+    await expect(settlingRibbon(bookmark(page))).toHaveCount(0);
+  });
+
+  test("does not show a failure or retry after leaving the reader", async ({
+    page,
+  }) => {
+    await openBook(page);
+    await bookmark(page).click();
+    await expect(bookmark(page)).toHaveAttribute("aria-disabled", "true");
+
+    await page
+      .getByRole("main")
+      .getByRole("link", { name: `Back to ${BOOK_SERIES_TITLE}`, exact: true })
+      .click();
+    await expect(page).toHaveURL(/\/series\//u);
+    saved.reject(failedBookmark());
+    await expect
+      .poll(async () => (await commandsAsked(page)).unanswered)
+      .toBe(0);
+
+    await expect(toast(page, "Couldn’t keep the bookmark")).toHaveCount(0);
   });
 });
