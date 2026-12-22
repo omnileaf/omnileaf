@@ -254,7 +254,9 @@ test("draws Android's long strip Reading mode as a two-line row with the current
   const current = label("Long strip").getBoundingClientRect();
 
   expect(row.getAttribute("aria-haspopup")).toBe("dialog");
-  expect(page.getByRole("combobox").elements()).toHaveLength(0);
+  expect(
+    page.getByRole("combobox", { name: "Reading mode" }).elements(),
+  ).toHaveLength(0);
   expect(box.height).toBeGreaterThanOrEqual(72);
   expect(title.left - box.left).toBeCloseTo(16, 0);
   expect(current.top).toBeGreaterThanOrEqual(title.bottom - 1);
@@ -291,7 +293,9 @@ test("turns Android's Reading mode on a tablet into a choice dialog row once the
   const row = page.getByRole("button", { name: /^Reading mode/ });
   await expect.element(row).toHaveAttribute("aria-haspopup", "dialog");
   expect(row.element().textContent).toContain("Long strip");
-  expect(page.getByRole("combobox").elements()).toHaveLength(0);
+  expect(
+    page.getByRole("combobox", { name: "Reading mode" }).elements(),
+  ).toHaveLength(0);
 });
 
 test.each([

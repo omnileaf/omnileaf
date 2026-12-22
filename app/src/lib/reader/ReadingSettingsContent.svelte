@@ -11,6 +11,8 @@
   import { readingSettingsContentLook } from "./reading-settings-content-look.ts";
   import PageTurnSpeedSelect from "./PageTurnSpeedSelect.svelte";
   import ReadingModeSelect from "./ReadingModeSelect.svelte";
+  import ReadingSession from "./ReadingSession.svelte";
+  import type { SessionTimer } from "./session-timer.svelte.ts";
   import {
     type AutoScrollChoice,
     type PageFit,
@@ -34,11 +36,13 @@
     reading,
     seriesTitle,
     canUseMyPace,
+    timer,
   }: {
     settings: ReaderSettings;
     reading: SeriesReadingDirection;
     seriesTitle: string;
     canUseMyPace: boolean;
+    timer: SessionTimer;
   } = $props();
 
   const autoScrollChoice = $derived(
@@ -328,3 +332,5 @@
     />
   </div>
 {/if}
+
+<ReadingSession {timer} heading={content.heading} />

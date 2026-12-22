@@ -1,6 +1,8 @@
 <script lang="ts">
-  import { SlidersHorizontal, X } from "@lucide/svelte";
+  import { Clock, SlidersHorizontal, X } from "@lucide/svelte";
   import { Dialog } from "bits-ui";
+  import { onMount } from "svelte";
+  import { on } from "svelte/events";
   import { MediaQuery } from "svelte/reactivity";
 
   import { cn } from "#lib/components/cn.ts";
@@ -8,6 +10,7 @@
   import { DialogTitle } from "#lib/components/ui/dialog/index.ts";
   import { DrawerContent } from "#lib/components/ui/drawer/index.ts";
   import { sheetDragZone } from "#lib/components/ui/drawer/sheet.ts";
+  import { getNotices, type Notice } from "#lib/notices/notices.ts";
   import { EXPANDED_QUERY } from "#lib/page/breakpoints.ts";
   import { m } from "#lib/paraglide/messages.js";
 
@@ -23,6 +26,7 @@
   import type { SeriesReadingDirection } from "./reading-direction.svelte.ts";
   import { holdsFocusFor } from "./pane-focus.ts";
   import { readingSettingsSheetLook } from "./reading-settings-look.ts";
+  import { SessionTimer } from "./session-timer.svelte.ts";
   import { WINDOWS_FLYOUT } from "./windows-reader-bar.ts";
 
   let {
@@ -51,6 +55,43 @@
   const sheet = $derived(
     readingSettingsSheetLook(chrome.platform, chrome.width),
   );
+
+  const notices = getNotices();
+  let reminder: Notice | undefined;
+  const timer = new SessionTimer(
+    () => Date.now(),
+    () => {
+      withdrawReminder();
+      reminder = {
+        tone: "plain",
+        icon: Clock,
+        title: m.reader_session_finished(),
+      };
+      notices.show(reminder);
+    },
+  );
+
+  function withdrawReminder(): void {
+    if (reminder !== undefined) {
+      notices.withdraw(reminder);
+      reminder = undefined;
+    }
+  }
+
+  onMount(() => {
+    const stopWatching = on(document, "visibilitychange", () => {
+      if (document.visibilityState === "hidden") {
+        timer.suspend();
+      } else {
+        timer.refresh();
+      }
+    });
+    return () => {
+      stopWatching();
+      timer.reset();
+      withdrawReminder();
+    };
+  });
 
   function returnFocus(event: Event): void {
     if (sheet.phone !== undefined && onReturnToPage !== undefined) {
@@ -97,6 +138,7 @@
           {reading}
           {seriesTitle}
           {canUseMyPace}
+          {timer}
         />
       </div>
     </aside>
@@ -161,6 +203,7 @@
           {reading}
           {seriesTitle}
           {canUseMyPace}
+          {timer}
         />
       </div>
     </DrawerContent>

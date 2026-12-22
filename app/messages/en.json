@@ -2843,6 +2843,31 @@
   "reader_command_bookmark": "Bookmark",
   "reader_settings_close": "Close reading settings",
   "reader_settings_done": "Done",
+  "reader_session_title": "Session",
+  "reader_session_timer": "Reading timer",
+  "reader_session_duration": "Duration",
+  "reader_session_minutes": [
+    {
+      "declarations": [
+        "input minutes",
+        "local minutesPlural = minutes: plural",
+        "local formattedMinutes = minutes: number"
+      ],
+      "selectors": ["minutesPlural"],
+      "match": {
+        "minutesPlural=one": "{formattedMinutes} minute",
+        "minutesPlural=other": "{formattedMinutes} minutes"
+      }
+    }
+  ],
+  "reader_session_clock": "{minutes}:{seconds}",
+  "reader_session_remaining": "Time remaining",
+  "reader_session_remaining_value": "{minutes} min {seconds} sec",
+  "reader_session_start": "Start",
+  "reader_session_pause": "Pause",
+  "reader_session_resume": "Resume",
+  "reader_session_reset": "Reset",
+  "reader_session_finished": "Time’s up. Keep reading or take a break.",
   "reader_back_on_page": [
     {
       "declarations": [
