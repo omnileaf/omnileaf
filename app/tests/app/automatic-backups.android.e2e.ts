@@ -14,12 +14,9 @@ import type {
   FailureKind,
   FolderProblemKind,
 } from "../../src/lib/ipc/bindings.ts";
+import { chooseHome, openLibrarySettings } from "./android-home-fixture.ts";
 import { ANDROID_TEST_APP_ID, adbFile, adbShell } from "./android-settings.ts";
-import {
-  describeOnEmulator,
-  mainNavigationLink,
-  openLibraryPage,
-} from "./app-session.ts";
+import { describeOnEmulator, openLibraryPage } from "./app-session.ts";
 import {
   createDocumentsFixture,
   type DocumentsFixture,
@@ -35,9 +32,6 @@ const JOB_ID = "7002";
 const HOME_KEY = 3;
 const ADB_TIMEOUT_MS = 60_000;
 const RUN_TIMEOUT_MS = 30_000;
-const PICKER_TIMEOUT_MS = 30_000;
-const FOLDER_LISTED_TIMEOUT_MS = 5_000;
-const MOVE_TIMEOUT_MS = 60_000;
 const SCAN_TIMEOUT_MS = 180_000;
 const SETTLE_MS = 3_000;
 const TEST_TIMEOUT_MS = 5 * 60_000;
@@ -53,17 +47,7 @@ const BACKUP_START = Buffer.from("OMNILEAF-BACKUP\u0000\u0002", "latin1");
 const AUTOMATIC_BACKUP =
   /^omnileaf-\d{4}-\d{2}-\d{2}-\d{4}(-\d+)?\.omnileaf-backup$/u;
 
-const SETTINGS_LINK = mainNavigationLink("Settings");
-const LIBRARY_SETTINGS_LINK = xpath("//main//a[@href='/settings/library']");
 const ADD_FOLDER_BUTTON = xpath("//button[normalize-space()='Add a folder']");
-const HOME_FOLDER_ROW = xpath(
-  "//main//button[@aria-labelledby][@aria-describedby]",
-);
-const DOCUMENTS_FOLDER = xpath("//*[@text='Documents']");
-const USE_THIS_FOLDER = xpath(
-  "//*[@text='Use this folder' or @text='USE THIS FOLDER']",
-);
-const ALLOW_ACCESS = xpath("//*[@resource-id='android:id/button1']");
 
 const run = promisify(execFile);
 
@@ -167,47 +151,6 @@ async function closeTheApp(
 async function reopenTheApp(session: Session): Promise<void> {
   await session.runMobileCommand("activateApp", { appId: ANDROID_TEST_APP_ID });
   await followRestartedApp(session);
-  await openLibraryPage(session);
-}
-
-/** The picker opens at the top of the storage on some phones and in Documents on others, and it asks for the grant before it hands the tree back. */
-async function pickHomeFolder(session: Session, name: string): Promise<void> {
-  const pickedFolder = xpath(`//*[@text='${name}']`);
-  await session.inNativeContext(async () => {
-    const shown = await session.findWithin(
-      pickedFolder,
-      FOLDER_LISTED_TIMEOUT_MS,
-    );
-    if (shown === undefined) {
-      await (
-        await session.waitFor(DOCUMENTS_FOLDER, PICKER_TIMEOUT_MS)
-      ).click();
-    }
-    await (await session.waitFor(pickedFolder, PICKER_TIMEOUT_MS)).click();
-    await (await session.waitFor(USE_THIS_FOLDER, PICKER_TIMEOUT_MS)).click();
-    await (await session.waitFor(ALLOW_ACCESS, PICKER_TIMEOUT_MS)).click();
-  });
-}
-
-async function openLibrarySettings(session: Session): Promise<void> {
-  await openLibraryPage(session);
-  await (await session.waitFor(SETTINGS_LINK)).click();
-  await (await session.waitFor(LIBRARY_SETTINGS_LINK)).click();
-}
-
-async function chooseHome(
-  session: Session,
-  home: DocumentsFixture,
-): Promise<void> {
-  await openLibrarySettings(session);
-  await (await session.waitFor(HOME_FOLDER_ROW)).click();
-  await pickHomeFolder(session, home.name);
-  await session.waitFor(
-    xpath(
-      `//main//code[contains(normalize-space(), '› Documents › ${home.name}')]`,
-    ),
-    MOVE_TIMEOUT_MS,
-  );
   await openLibraryPage(session);
 }
 
