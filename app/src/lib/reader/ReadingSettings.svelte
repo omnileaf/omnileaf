@@ -10,7 +10,12 @@
   import { DialogTitle } from "#lib/components/ui/dialog/index.ts";
   import { DrawerContent } from "#lib/components/ui/drawer/index.ts";
   import { sheetDragZone } from "#lib/components/ui/drawer/sheet.ts";
-  import { getNotices, type Notice } from "#lib/notices/notices.ts";
+  import {
+    getNotices,
+    NOTICE_WINDOW_MS,
+    type Notice,
+  } from "#lib/notices/notices.ts";
+  import ToastCard, { TOAST_ICON_SIZE } from "#lib/notices/ToastCard.svelte";
   import { EXPANDED_QUERY } from "#lib/page/breakpoints.ts";
   import { m } from "#lib/paraglide/messages.js";
 
@@ -58,18 +63,34 @@
 
   const notices = getNotices();
   let reminder: Notice | undefined;
+  let showsAndroidReminder = $state(false);
+  let reminderLapse: ReturnType<typeof setTimeout> | undefined;
   const timer = new SessionTimer(
-    () => Date.now(),
-    () => {
-      withdrawReminder();
-      reminder = {
-        tone: "plain",
-        icon: Clock,
-        title: m.reader_session_finished(),
-      };
-      notices.show(reminder);
-    },
+    { monotonic: () => performance.now(), wall: () => Date.now() },
+    showReminder,
   );
+
+  function showReminder(): void {
+    if (chrome.platform === "android") {
+      clearAndroidReminder();
+      showsAndroidReminder = true;
+      reminderLapse = setTimeout(clearAndroidReminder, NOTICE_WINDOW_MS);
+      return;
+    }
+    withdrawReminder();
+    reminder = {
+      tone: "plain",
+      icon: Clock,
+      title: m.reader_session_finished(),
+    };
+    notices.show(reminder);
+  }
+
+  function clearAndroidReminder(): void {
+    clearTimeout(reminderLapse);
+    reminderLapse = undefined;
+    showsAndroidReminder = false;
+  }
 
   function withdrawReminder(): void {
     if (reminder !== undefined) {
@@ -83,12 +104,13 @@
       if (document.visibilityState === "hidden") {
         timer.suspend();
       } else {
-        timer.refresh();
+        timer.resume();
       }
     });
     return () => {
       stopWatching();
       timer.reset();
+      clearAndroidReminder();
       withdrawReminder();
     };
   });
@@ -208,4 +230,24 @@
       </div>
     </DrawerContent>
   </Dialog.Root>
+{/if}
+
+{#if chrome.platform === "android"}
+  <div
+    role="status"
+    class="pointer-events-none fixed inset-x-md inset-bs-below-pinned-bar z-notice mx-auto max-inline-toast"
+  >
+    {#if showsAndroidReminder}
+      <ToastCard
+        tone="plain"
+        title={m.reader_session_finished()}
+        isDismissable={false}
+        onDismiss={clearAndroidReminder}
+      >
+        {#snippet icon()}
+          <Clock size={TOAST_ICON_SIZE} class="text-android-inverse-primary" />
+        {/snippet}
+      </ToastCard>
+    {/if}
+  </div>
 {/if}

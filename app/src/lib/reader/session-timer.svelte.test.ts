@@ -7,10 +7,18 @@ const FIVE_MINUTES = 300 * SECOND;
 const NOW = new Date("2026-01-01T00:00:00Z");
 
 function setUp(): { timer: SessionTimer; finished: ReturnType<typeof vi.fn> } {
-  vi.useFakeTimers();
+  vi.useFakeTimers({
+    toFake: ["Date", "performance", "setTimeout", "clearTimeout"],
+  });
   vi.setSystemTime(NOW);
   const finished = vi.fn();
-  return { timer: new SessionTimer(Date.now, finished), finished };
+  return {
+    timer: new SessionTimer(
+      { monotonic: () => performance.now(), wall: Date.now },
+      finished,
+    ),
+    finished,
+  };
 }
 
 afterEach(() => {
@@ -46,8 +54,8 @@ test("catches up to the deadline on return and expires once", () => {
   vi.setSystemTime(NOW.getTime() + FIVE_MINUTES + SECOND);
   expect(finished).not.toHaveBeenCalled();
   expect(vi.getTimerCount()).toBe(0);
-  timer.refresh();
-  timer.refresh();
+  timer.resume();
+  timer.resume();
 
   expect(timer.phase).toBe("finished");
   expect(timer.secondsLeft).toBe(0);
@@ -89,4 +97,31 @@ test("expires at the deadline and starts a fresh countdown after expiry", () => 
   expect(timer.phase).toBe("running");
   expect(timer.secondsLeft).toBe(300);
   timer.reset();
+});
+
+test.each([-FIVE_MINUTES, FIVE_MINUTES])(
+  "ignores a foreground wall-clock correction of %d ms",
+  (correction) => {
+    const { timer, finished } = setUp();
+    timer.choose("5");
+    timer.toggle();
+
+    vi.setSystemTime(NOW.getTime() + correction);
+    vi.advanceTimersByTime(SECOND);
+
+    expect(timer.secondsLeft).toBe(299);
+    expect(finished).not.toHaveBeenCalled();
+  },
+);
+
+test("does not count suspended time twice when the monotonic clock keeps running", () => {
+  const { timer } = setUp();
+  timer.choose("5");
+  timer.toggle();
+  timer.suspend();
+
+  vi.advanceTimersByTime(20 * SECOND);
+  timer.resume();
+
+  expect(timer.secondsLeft).toBe(280);
 });

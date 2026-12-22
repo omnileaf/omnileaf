@@ -1,6 +1,11 @@
 import type { Locator, Page } from "@playwright/test";
 
-import { DEFAULT_BACKEND, expect, test } from "./fixtures.ts";
+import {
+  accessibilityViolations,
+  DEFAULT_BACKEND,
+  expect,
+  test,
+} from "./fixtures.ts";
 import {
   BOOK_ID,
   pauseTheClock,
@@ -97,6 +102,7 @@ test(
     await pauseTheClock(page);
     await startFiveMinutes(page, session);
     await closeSettings(page);
+    await page.clock.runFor(SECOND);
     const heading = page.getByRole("heading", { level: 1 });
     await heading.focus();
     const reminder = page.getByText(
@@ -111,7 +117,9 @@ test(
       });
       document.dispatchEvent(new Event("visibilitychange"));
     });
-    await page.clock.fastForward(FIVE_MINUTES + SECOND);
+    await page.clock.setSystemTime(
+      (await page.evaluate(() => Date.now())) + FIVE_MINUTES + SECOND,
+    );
     await expect(reminder).toHaveCount(0);
     await page.evaluate(() => {
       Object.defineProperty(document, "visibilityState", {
@@ -155,4 +163,115 @@ test("clears a running timer when leaving and reopening a book", async ({
   ).toBeVisible();
   const reopened = await openSession(page);
   await expect(remaining(reopened)).toHaveAttribute("aria-valuenow", "900");
+});
+
+test("ignores forward and backward wall-clock corrections while reading", async ({
+  page,
+}) => {
+  const session = await openSession(page);
+  await pauseTheClock(page);
+  await startFiveMinutes(page, session);
+  const start = await page.evaluate(() => Date.now());
+
+  await page.clock.setSystemTime(start + FIVE_MINUTES);
+  await page.clock.runFor(SECOND);
+  await expect(remaining(session)).toHaveAttribute("aria-valuenow", "299");
+
+  await page.clock.setSystemTime(start - FIVE_MINUTES);
+  await page.clock.runFor(SECOND);
+  await expect(remaining(session)).toHaveAttribute("aria-valuenow", "298");
+});
+
+test(
+  "reading settings supports the timer by keyboard and passes axe",
+  { tag: "@native" },
+  async ({ page }) => {
+    const session = await openSession(page);
+    const duration = session.getByRole("combobox", { name: "Duration" });
+    await duration.focus();
+    await page.keyboard.press("Enter");
+    await expect(page.getByRole("listbox", { name: "Duration" })).toBeVisible();
+    await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("Enter");
+
+    await expect(duration).toHaveText("30 minutes");
+    await expect(duration).toBeFocused();
+    expect(await accessibilityViolations(page)).toEqual([]);
+  },
+);
+
+test.describe("with a persistent low-space warning", { tag: "@native" }, () => {
+  test.skip(
+    ({ platform }) => platform !== "android",
+    "Android queues notices one at a time",
+  );
+  test.use({
+    backend: {
+      ...readerBackend(DEFAULT_BACKEND),
+      checkStorage: () => ({
+        omnileafBytes: 1_400_000_000,
+        cachedPagesBytes: 1_200_000_000,
+        coversBytes: 200_000_000,
+        freeBytes: 1_100_000_000,
+        totalBytes: 128_000_000_000,
+        isLow: true,
+      }),
+    },
+  });
+
+  test("shows the reminder without covering or queuing behind the warning", async ({
+    page,
+  }) => {
+    await page.goto("/");
+    const warning = page
+      .getByRole("listitem")
+      .filter({ hasText: "Almost out of space" });
+    await expect(
+      warning.getByRole("button", { name: "Free up space" }),
+    ).toBeVisible();
+    await page.evaluate((path) => {
+      const link = document.createElement("a");
+      link.href = path;
+      document.body.append(link);
+      link.click();
+      link.remove();
+    }, `/read/${BOOK_ID}`);
+    const image = page.getByRole("img", { name: "Page 1", exact: true });
+    await expect(image).toBeVisible();
+    const session = await openSession(page);
+    await pauseTheClock(page);
+    await startFiveMinutes(page, session);
+    await closeSettings(page);
+    await page.clock.runFor(SECOND);
+    const heading = page.getByRole("heading", { level: 1 });
+    await heading.focus();
+
+    await page.clock.fastForward(FIVE_MINUTES);
+
+    const reminder = page.getByText(
+      "Time’s up. Keep reading or take a break.",
+      { exact: true },
+    );
+    await expect(reminder).toHaveCount(1);
+    await expect(
+      page.getByRole("status").filter({ has: reminder }),
+    ).toBeVisible();
+    await expect(heading).toBeFocused();
+    await expect(image).toBeVisible();
+    const action = warning.getByRole("button", { name: "Free up space" });
+    await action.click({ trial: true });
+    const warningBox = await warning.boundingBox();
+    const reminderBox = await reminder.boundingBox();
+    expect(warningBox?.y ?? 0).toBeGreaterThan(
+      (reminderBox?.y ?? 0) + (reminderBox?.height ?? 0),
+    );
+
+    await page.clock.fastForward(10 * SECOND);
+    await expect(reminder).toHaveCount(0);
+    await expect(action).toBeVisible();
+    await warning.getByRole("button", { name: "Dismiss" }).click();
+    await page.clock.runFor(SECOND);
+    await expect(reminder).toHaveCount(0);
+    await expect(image).toBeVisible();
+  });
 });
