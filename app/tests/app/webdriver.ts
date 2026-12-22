@@ -468,21 +468,22 @@ export class Session {
     return send(`${this.endpoint}/execute/sync`, "POST", { script, args: [] });
   }
 
+  async page(): Promise<PageState> {
+    const [url, title, text] = await Promise.all([
+      send(`${this.endpoint}/url`, "GET"),
+      send(`${this.endpoint}/title`, "GET"),
+      this.run(PAGE_TEXT_SCRIPT),
+    ]);
+    return {
+      url: requireString(url, "page address"),
+      title: requireString(title, "page title"),
+      text: requireString(text, "page text"),
+    };
+  }
+
   private async describeCurrentPage(): Promise<string> {
     try {
-      const [url, title, text] = await Promise.all([
-        send(`${this.endpoint}/url`, "GET"),
-        send(`${this.endpoint}/title`, "GET"),
-        send(`${this.endpoint}/execute/sync`, "POST", {
-          script: PAGE_TEXT_SCRIPT,
-          args: [],
-        }),
-      ]);
-      return describePage({
-        url: requireString(url, "page address"),
-        title: requireString(title, "page title"),
-        text: requireString(text, "page text"),
-      });
+      return describePage(await this.page());
     } catch (error) {
       return this.describeNativeScreenInstead(error);
     }
