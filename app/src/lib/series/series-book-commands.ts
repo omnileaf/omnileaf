@@ -67,7 +67,7 @@ export function seriesBookCommands({
   >;
   listName: () => string;
   listed: () => ListState<SeriesBook> | undefined;
-  notices: Pick<Notices, "show" | "offerUndo" | "showUndoRetry">;
+  notices: Pick<Notices, "show" | "offerUndo" | "showUndoRetry" | "withdraw">;
   readAgain: () => void;
   onMarked?: (
     books: readonly BookId[],

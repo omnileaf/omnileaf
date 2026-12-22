@@ -84,9 +84,18 @@
   function read(index: number, version: object | undefined): void {
     const loading: CachedNote = { version, read: { kind: "loading" } };
     stored.set(index, loading);
-    void notes.read(index).then((result) => {
+    const isWanted = (): boolean =>
+      stored.get(index) === loading &&
+      pages.has(index) &&
+      (index === page || visible.has(index)) &&
+      notes.version(index) === version;
+    void notes.read(index, isWanted).then((result) => {
       if (stored.get(index) !== loading || notes.version(index) !== version)
         return;
+      if (result === undefined) {
+        stored.delete(index);
+        return;
+      }
       stored.set(index, {
         version,
         read:
@@ -102,10 +111,8 @@
     for (const index of wanted) {
       if (!pages.has(index)) continue;
       const version = notes.version(index);
-      if (
-        untrack(() => stored.get(index))?.version !== version ||
-        !untrack(() => stored.has(index))
-      ) {
+      const cached = stored.get(index);
+      if (cached === undefined || cached.version !== version) {
         untrack(() => {
           read(index, version);
         });
@@ -124,7 +131,8 @@
   const tooLong = $derived(length > BOOKMARK_NOTE_LIMIT);
   const saving = $derived(draft?.status === "saving");
   const canEdit = $derived(
-    !isKept || draft !== undefined || savedNote?.kind === "read",
+    !notes.isRestoring(page) &&
+      (!isKept || draft !== undefined || savedNote?.kind === "read"),
   );
   const canSave = $derived(
     canEdit &&

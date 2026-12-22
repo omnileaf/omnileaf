@@ -592,6 +592,37 @@ test.describe("private bookmark notes", { tag: "@native" }, () => {
     await expect(noteAt(page, 1)).toHaveValue(PRIVATE_NOTE);
   });
 
+  test("does not send a queued note read after closing Notes before unmasking", async ({
+    page,
+    platform,
+  }) => {
+    const toggle = platform === "ios" ? "Meta+Shift+H" : "Control+Shift+H";
+    saved.set(0, PRIVATE_NOTE);
+    await openBook(page);
+    await openNotes(page);
+    await expect(noteAt(page, 1)).toHaveValue(PRIVATE_NOTE);
+    await page.keyboard.press(toggle);
+    await expect.poll(() => masked).toBe(true);
+    heldUnmask = Promise.withResolvers<undefined>();
+    reads.length = 0;
+    await page.keyboard.press(toggle);
+    const tab = page.getByRole("button", {
+      name: "Bookmark notes",
+      exact: true,
+    });
+    await tab.click();
+    await expect(noteAt(page, 1)).toBeDisabled();
+
+    await tab.click();
+    await expect(noteAt(page, 1)).toHaveCount(0);
+    heldUnmask.resolve(undefined);
+    await expect.poll(() => masked).toBe(false);
+    await expect
+      .poll(async () => (await commandsAsked(page)).unanswered)
+      .toBe(0);
+    expect(reads).toEqual([]);
+  });
+
   test("only loads notes for the current page and nearby bookmarks", async ({
     page,
   }) => {

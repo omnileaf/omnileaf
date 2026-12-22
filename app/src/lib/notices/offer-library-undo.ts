@@ -1,8 +1,10 @@
 import { isCoreFailure } from "#lib/errors/core-failure.ts";
 import { reportFailure } from "#lib/errors/report-failure.ts";
 import { commands } from "#lib/ipc/bindings.ts";
+import { m } from "#lib/paraglide/messages.js";
 
-import type { Notices, UndoOffer } from "./notices.ts";
+import { failureNotice } from "./notice-failure.ts";
+import type { Notice, Notices, UndoOffer } from "./notices.ts";
 import { retryableUndo } from "./retryable-undo.ts";
 
 type LibraryUndoId = Parameters<typeof commands.undoLibraryChange>[0];
@@ -47,7 +49,7 @@ async function dismiss(id: LibraryUndoId): Promise<void> {
 }
 
 export function offerLibraryUndo(
-  notices: Pick<Notices, "offerUndo" | "show" | "showUndoRetry">,
+  notices: Pick<Notices, "offerUndo" | "show" | "showUndoRetry" | "withdraw">,
   message: string | Pick<UndoOffer, "title" | "body" | "runsIntoTitle">,
   id: LibraryUndoId,
   completion?:
@@ -63,6 +65,7 @@ export function offerLibraryUndo(
     void dismiss(id);
   };
   let finished: Promise<void> | undefined;
+  let unavailable: Notice | undefined;
   let withdrawRetry: (() => void) | undefined;
   const isFinished = (): boolean => finished !== undefined;
   const wait: WaitForRestore = (restore) =>
@@ -75,6 +78,10 @@ export function offerLibraryUndo(
       ) {
         expire();
         withdrawRetry?.();
+        if (unavailable !== undefined) {
+          notices.withdraw(unavailable);
+          unavailable = undefined;
+        }
         finished = Promise.resolve().then(onRestored);
         void finished.catch(reportFailure);
       }
@@ -101,7 +108,9 @@ export function offerLibraryUndo(
               case "nameTaken":
                 return { status: "refused" };
               case "unavailable":
-                return { status: "unavailable" };
+                unavailable = failureNotice(m.undo_no_longer_available());
+                notices.show(unavailable);
+                return { status: "ok" };
             }
           }
           if (isCoreFailure(restored.error)) {
