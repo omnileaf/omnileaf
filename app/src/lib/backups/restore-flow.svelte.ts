@@ -8,6 +8,7 @@ import type {
   RecentId,
   RestoreOutcome,
   RestorePreview,
+  SafetyCopyId,
 } from "#lib/ipc/bindings.ts";
 import { failureNotice, MAY_LAPSE } from "#lib/notices/notice-failure.ts";
 import type { Notice, Notices } from "#lib/notices/notices.ts";
@@ -27,7 +28,7 @@ export type RestoreCommands = Pick<
 
 export type RestoreSource =
   | { readonly kind: "file" }
-  | { readonly kind: "recent" | "safetyCopy"; readonly id: RecentId };
+  | { readonly kind: "recent"; readonly id: RecentId };
 
 export type PasswordProblem = "wrong" | "tooLong";
 
@@ -45,6 +46,7 @@ export type RestoreStep =
       readonly handle: string;
       readonly preview: RestorePreview;
       readonly isRestoring: boolean;
+      readonly isSafetyCopy: boolean;
     };
 
 const IDLE: RestoreStep = { kind: "idle" };
@@ -54,7 +56,7 @@ export class RestoreFlow {
   step: RestoreStep = $state.raw(IDLE);
   #active = true;
   #retry: Notice | undefined;
-  #source = $state.raw<RestoreSource>({ kind: "file" });
+  #source: RestoreSource = { kind: "file" };
 
   constructor(
     private readonly restore: RestoreCommands,
@@ -73,7 +75,7 @@ export class RestoreFlow {
   }
 
   get usesSafetyCopy(): boolean {
-    return this.#source.kind === "safetyCopy";
+    return this.step.kind === "preview" && this.step.isSafetyCopy;
   }
 
   #isActive(): boolean {
@@ -106,7 +108,9 @@ export class RestoreFlow {
     if (!this.#isActive()) {
       if (
         chosen.status === "ok" &&
-        (chosen.data.kind === "preview" || chosen.data.kind === "needsPassword")
+        (chosen.data.kind === "preview" ||
+          chosen.data.kind === "needsPassword" ||
+          chosen.data.kind === "safetyCopy")
       ) {
         this.#letGo(chosen.data.handle);
       }
@@ -137,9 +141,11 @@ export class RestoreFlow {
           isOpening: false,
         };
         return;
+      case "safetyCopy":
       case "preview":
         this.step = {
           kind: "preview",
+          isSafetyCopy: chosen.kind === "safetyCopy",
           handle: chosen.handle,
           preview: chosen.preview,
           isRestoring: false,
@@ -176,6 +182,7 @@ export class RestoreFlow {
         this.step = {
           kind: "preview",
           handle: answer.handle,
+          isSafetyCopy: false,
           preview: answer.preview,
           isRestoring: false,
         };
@@ -225,12 +232,6 @@ export class RestoreFlow {
       return;
     }
     this.step = { ...step, isRestoring: true };
-    if (this.#source.kind === "safetyCopy") {
-      void this.restore.discardChosenBackup(step.handle);
-      await this.undo(this.#source.id);
-      this.step = IDLE;
-      return;
-    }
     const restored = await this.restore.restoreBackup(step.handle);
     if (!this.#isActive()) {
       this.#letGo(step.handle);
@@ -246,18 +247,35 @@ export class RestoreFlow {
 
   async #finish(handle: string, outcome: RestoreOutcome): Promise<void> {
     switch (outcome.kind) {
+      case "undone":
+        this.step = IDLE;
+        this.notices().show({
+          tone: "plain",
+          icon: CircleCheck,
+          title: m.backups_restore_undone(),
+        });
+        await this.onLibraryChanged([]);
+        return;
       case "restored": {
         this.step = IDLE;
         const { safetyCopy, historyLeftOut } = outcome;
-        this.notices().offerUndo({
-          title: m.backups_restored(),
-          ...(historyLeftOut === null || !this.offersUndo()
-            ? {}
-            : { body: undoLosesWords(historyLeftOut) }),
-          undo: () => {
-            void this.undo(safetyCopy);
-          },
-        });
+        if (safetyCopy === null) {
+          this.notices().show({
+            tone: "plain",
+            icon: CircleCheck,
+            title: m.backups_restored(),
+          });
+        } else {
+          this.notices().offerUndo({
+            title: m.backups_restored(),
+            ...(historyLeftOut === null || !this.offersUndo()
+              ? {}
+              : { body: undoLosesWords(historyLeftOut) }),
+            undo: () => {
+              void this.undo(safetyCopy);
+            },
+          });
+        }
         await this.onLibraryChanged(outcome.foldersToLink);
         return;
       }
@@ -282,7 +300,7 @@ export class RestoreFlow {
     }
   }
 
-  async undo(safetyCopy: RecentId): Promise<void> {
+  async undo(safetyCopy: SafetyCopyId): Promise<void> {
     const undone = await this.restore.undoRestore(safetyCopy);
     const answer = undone.status === "ok" ? undone.data : "failed";
     switch (answer) {

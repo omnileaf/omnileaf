@@ -6,6 +6,7 @@ pub(crate) const KEPT_FOR: Duration = Duration::from_mins(10);
 /// A backup chosen for a restore, read once and held as read, or held as copied until its password opens it.
 pub(crate) enum Choice<Opened, Sealed> {
     Opened(Opened),
+    SafetyCopy(Opened),
     Sealed(Sealed),
 }
 
@@ -87,7 +88,7 @@ mod tests {
     fn opened(choice: Option<Choice<&'static str, &'static str>>) -> Option<&'static str> {
         match choice? {
             Choice::Opened(opened) => Some(opened),
-            Choice::Sealed(_) => None,
+            Choice::Sealed(_) | Choice::SafetyCopy(_) => None,
         }
     }
 

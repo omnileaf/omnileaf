@@ -8,7 +8,7 @@ use std::{
 
 use omnileaf_backup_job::{
     BackUpNow, FailureKind, FolderReply, FolderRequest, KeptBackup, PRIVATE_FOLDER, RecentBackup,
-    RecentId, RestoredFolders, backup_name, recorded,
+    RecentId, RecentKind, RestoredFolders, backup_name, recorded_safety_copy, recorded_with_kind,
 };
 use omnileaf_engine::{
     BackupMaking, BackupPassword, BackupRefusal, Library, LibraryBackup, LibraryError,
@@ -18,7 +18,8 @@ use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager, Runtime};
 
 use super::{
-    ChosenBackup, CopyFailure, OpenedBackup, Refusal, RestoreOutcome, SavedCopy, UndoOutcome,
+    ChosenBackup, CopyFailure, OpenedBackup, Refusal, RestoreOutcome, SafetyCopyId, SavedCopy,
+    UndoOutcome,
     chosen::{Choice, Chosen, KEPT_FOR},
     copy_failure, kept_for_another_try, refusal_of,
 };
@@ -60,6 +61,10 @@ impl Staged {
             Some(password) => LibraryBackup::read_with_password(file, password),
             None => LibraryBackup::read(file),
         }
+    }
+    fn read_safety(&self, kept: &KeptBackup) -> Result<LibraryBackup, Refusal> {
+        let file = File::open(&self.0).map_err(|_| Refusal::Unreadable)?;
+        super::read_checked_safety_copy(io::BufReader::new(file), kept)
     }
 }
 
@@ -254,7 +259,7 @@ pub(super) async fn choose<R: Runtime>(
         },
     )
     .await?;
-    chosen_from(app, library, copied, staged).await
+    chosen_from(app, library, (copied, staged), None).await
 }
 
 /// Reads a backup Recent lists, which this device recorded writing, the way a chosen file is read.
@@ -264,13 +269,15 @@ pub(super) async fn choose_recent<R: Runtime>(
     database_folder: &Path,
     id: &RecentId,
 ) -> Result<ChosenBackup, IpcError> {
-    let Some(kept) = recorded(database_folder, id) else {
+    let Some((kept, kind)) = recorded_with_kind(database_folder, id) else {
         return Ok(ChosenBackup::Refused {
             refusal: Refusal::Unreadable,
         });
     };
     let (copied, staged) = copy_recorded(app, database_folder, &kept).await?;
-    chosen_from(app, library, copied, staged).await
+    let trusted =
+        (kind == RecentKind::BeforeRestoring && kept.safety_digest.is_some()).then_some(kept);
+    chosen_from(app, library, (copied, staged), trusted).await
 }
 
 async fn copy_recorded<R: Runtime>(
@@ -302,11 +309,18 @@ async fn copy_recorded<R: Runtime>(
     Ok((copied, staged))
 }
 
+enum CopiedBackup {
+    Opened(LibraryBackup),
+    SafetyCopy(LibraryBackup),
+    Sealed,
+    Refused(Refusal),
+}
+
 async fn chosen_from<R: Runtime>(
     app: &AppHandle<R>,
     library: &Library,
-    copied: CopyReply,
-    staged: Staged,
+    (copied, staged): (CopyReply, Staged),
+    trusted: Option<KeptBackup>,
 ) -> Result<ChosenBackup, IpcError> {
     let refused = |refusal| Ok(ChosenBackup::Refused { refusal });
     match copied {
@@ -315,22 +329,41 @@ async fn chosen_from<R: Runtime>(
         CopyReply::TooLarge => return refused(Refusal::NotABackup),
         CopyReply::Failed => return refused(Refusal::Unreadable),
     }
-    let (read, staged) = tauri::async_runtime::spawn_blocking(move || (staged.read(None), staged))
-        .await
-        .map_err(|error| IpcError::internal(&error))?;
+    let (read, staged) = tauri::async_runtime::spawn_blocking(move || {
+        let read = match trusted {
+            Some(kept) => match staged.read_safety(&kept) {
+                Ok(backup) => CopiedBackup::SafetyCopy(backup),
+                Err(refusal) => CopiedBackup::Refused(refusal),
+            },
+            None => match staged.read(None) {
+                Ok(backup) => CopiedBackup::Opened(backup),
+                Err(error) if error.backup_refusal() == Some(BackupRefusal::NeedsPassword) => {
+                    CopiedBackup::Sealed
+                }
+                Err(error) => CopiedBackup::Refused(refusal_of(&error)),
+            },
+        };
+        (read, staged)
+    })
+    .await
+    .map_err(|error| IpcError::internal(&error))?;
     let handle = new_handle()?;
     match read {
-        Ok(backup) => {
+        CopiedBackup::Opened(backup) => {
             let preview = library.restore_preview(&backup).await?;
-            drop(staged);
             hold(app, handle.clone(), Choice::Opened(backup));
             Ok(ChosenBackup::Preview { handle, preview })
         }
-        Err(error) if error.backup_refusal() == Some(BackupRefusal::NeedsPassword) => {
+        CopiedBackup::SafetyCopy(backup) => {
+            let preview = library.restore_preview(&backup).await?;
+            hold(app, handle.clone(), Choice::SafetyCopy(backup));
+            Ok(ChosenBackup::SafetyCopy { handle, preview })
+        }
+        CopiedBackup::Sealed => {
             hold(app, handle.clone(), Choice::Sealed(staged));
             Ok(ChosenBackup::NeedsPassword { handle })
         }
-        Err(error) => refused(refusal_of(&error)),
+        CopiedBackup::Refused(refusal) => refused(refusal),
     }
 }
 
@@ -351,6 +384,10 @@ pub(super) async fn open_sealed<R: Runtime>(
                 handle,
                 preview: preview?,
             });
+        }
+        safety @ Choice::SafetyCopy(_) => {
+            put_back(app, handle, safety);
+            return Ok(OpenedBackup::Expired);
         }
         Choice::Sealed(staged) => staged,
     };
@@ -393,14 +430,27 @@ pub(super) async fn restore<R: Runtime>(
     library: &Library,
     handle: String,
 ) -> Result<RestoreOutcome, IpcError> {
-    let making = making(app).await?;
     let backup = match take(app, &handle) {
         Some(Choice::Opened(backup)) => backup,
+        Some(Choice::SafetyCopy(backup)) => {
+            return Ok(match undo_parsed(app, library, backup).await {
+                UndoOutcome::Undone => RestoreOutcome::Undone,
+                UndoOutcome::BookOpen => RestoreOutcome::BookOpen,
+                UndoOutcome::Failed => RestoreOutcome::Failed,
+            });
+        }
         Some(sealed @ Choice::Sealed(_)) => {
             put_back(app, handle, sealed);
             return Ok(RestoreOutcome::Expired);
         }
         None => return Ok(RestoreOutcome::Expired),
+    };
+    let making = match making(app).await {
+        Ok(making) => making,
+        Err(error) => {
+            put_back(app, handle, Choice::Opened(backup));
+            return Err(error);
+        }
     };
     let restored = library
         .restore_backup_keeping(backup, making.backup(app), |copy| {
@@ -480,21 +530,30 @@ pub(super) async fn undo<R: Runtime>(
     app: &AppHandle<R>,
     library: &Library,
     database_folder: &Path,
-    safety_copy: &RecentId,
+    safety_copy: &SafetyCopyId,
 ) -> Result<UndoOutcome, IpcError> {
-    let Some(kept) = recorded(database_folder, safety_copy) else {
+    let Some(kept) = recorded_safety_copy(database_folder, &safety_copy.id, &safety_copy.digest)
+    else {
         return Ok(UndoOutcome::Failed);
     };
     let (copied, staged) = copy_recorded(app, database_folder, &kept).await?;
     if !matches!(copied, CopyReply::Copied) {
         return Ok(UndoOutcome::Failed);
     }
-    let read = tauri::async_runtime::spawn_blocking(move || staged.read(None))
+    let read = tauri::async_runtime::spawn_blocking(move || staged.read_safety(&kept))
         .await
         .map_err(|error| IpcError::internal(&error))?;
     let Ok(backup) = read else {
         return Ok(UndoOutcome::Failed);
     };
+    Ok(undo_parsed(app, library, backup).await)
+}
+
+async fn undo_parsed<R: Runtime>(
+    app: &AppHandle<R>,
+    library: &Library,
+    backup: LibraryBackup,
+) -> UndoOutcome {
     match library.restore_backup(backup).await {
         Ok(()) => {
             drop(
@@ -503,12 +562,12 @@ pub(super) async fn undo<R: Runtime>(
                     .await,
             );
 
-            Ok(UndoOutcome::Undone)
+            UndoOutcome::Undone
         }
-        Err(error) if error.is_book_open() => Ok(UndoOutcome::BookOpen),
+        Err(error) if error.is_book_open() => UndoOutcome::BookOpen,
         Err(error) => {
             tracing::warn!(error = %omnileaf_engine::describe_error(&error), "undo a restore");
-            Ok(UndoOutcome::Failed)
+            UndoOutcome::Failed
         }
     }
 }

@@ -1,4 +1,4 @@
-use std::path::Path;
+use std::{io, path::Path};
 
 use serde::{Deserialize, Serialize};
 use specta::Type;
@@ -41,9 +41,20 @@ pub struct KeptBackup {
     /// The device's model when it wrote the file, absent for files recorded before it was kept.
     #[serde(default)]
     pub device: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub safety_digest: Option<String>,
 }
 
 impl KeptBackup {
+    pub fn matches_safety_copy(&self, reader: impl io::Read) -> io::Result<bool> {
+        let Some(expected) = &self.safety_digest else {
+            return Ok(false);
+        };
+        let mut digest = blake3::Hasher::new();
+        digest.update_reader(reader)?;
+        Ok(digest.finalize().to_hex().as_str() == expected)
+    }
+
     fn is_in(&self, place: BackupPlace, folder: Option<&str>) -> bool {
         self.place == place && self.folder.as_deref() == folder
     }

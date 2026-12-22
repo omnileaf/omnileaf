@@ -286,7 +286,7 @@ describeOnEmulator("backups made and restored by hand", (appSession) => {
       }
       expect(recent).toContainEqual(
         expect.objectContaining({
-          id: restored.safetyCopy,
+          id: restored.safetyCopy?.id,
           kind: "beforeRestoring",
         }),
       );

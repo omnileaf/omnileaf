@@ -309,13 +309,11 @@ pub fn keep_before_restore(
                 drop(written_to.folder.delete(&file));
                 return Err(FailureKind::Unwritable);
             }
-            Ok(KeptBackup {
-                place: written_to.place,
-                folder: written_to.tree,
-                file,
-                at_ms: making.now_ms,
-                device: Some(making.device.clone()),
-            })
+            run.record
+                .before_restore
+                .last()
+                .cloned()
+                .ok_or(FailureKind::Unwritable)
         }
         Err(WriteFailure::Failed(kind)) => Err(kind),
         Err(WriteFailure::Refused(_)) => Err(FailureKind::Unwritable),
@@ -553,6 +551,7 @@ impl Run<'_> {
             file: partial.clone(),
             at_ms: self.making.now_ms,
             device: Some(self.making.device.clone()),
+            safety_digest: None,
         };
         self.record.unfinished.push(unfinished.clone());
         self.keep();
@@ -572,6 +571,10 @@ impl Run<'_> {
                 file: name.clone(),
                 at_ms: self.making.now_ms,
                 device: Some(self.making.device.clone()),
+                safety_digest: match ledger {
+                    Ledger::Automatic => None,
+                    Ledger::BeforeRestore => Some(blake3::hash(bytes).to_hex().to_string()),
+                },
             };
             match ledger {
                 Ledger::Automatic => self.record.written.push(kept),

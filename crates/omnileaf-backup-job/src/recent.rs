@@ -97,21 +97,46 @@ pub fn recent(data_folder: &Path, homes: &dyn HomeFolders, device: &str) -> Vec<
 /// The recorded backup `id` names, preferring one in the home folder backups go to now, so a restore from Recent reads only a file this device wrote.
 #[must_use]
 pub fn recorded(data_folder: &Path, id: &RecentId) -> Option<KeptBackup> {
+    recorded_with_kind(data_folder, id).map(|(kept, _)| kept)
+}
+
+#[must_use]
+pub fn recorded_with_kind(data_folder: &Path, id: &RecentId) -> Option<(KeptBackup, RecentKind)> {
     let record = BackupRecord::read(data_folder);
     let home_tree = omnileaf_engine::read_home_tree(data_folder).ok().flatten();
     let mut named = record
         .written
-        .iter()
-        .chain(&record.before_restore)
-        .filter(|kept| kept.place == id.place && kept.file == id.file);
+        .into_iter()
+        .map(|kept| (kept, RecentKind::Automatic))
+        .chain(
+            record
+                .before_restore
+                .into_iter()
+                .map(|kept| (kept, RecentKind::BeforeRestoring)),
+        )
+        .filter(|(kept, _)| kept.place == id.place && kept.file == id.file);
     let first = named.next()?;
+    if first.0.folder.is_some() && first.0.folder == home_tree {
+        return Some(first);
+    }
     Some(
-        std::iter::once(first)
-            .chain(named)
-            .find(|kept| kept.folder.is_some() && kept.folder == home_tree)
-            .unwrap_or(first)
-            .clone(),
+        named
+            .find(|(kept, _)| kept.folder.is_some() && kept.folder == home_tree)
+            .unwrap_or(first),
     )
+}
+
+/// Finds the same safety copy the successful restore named, even if another home now has the same filename.
+#[must_use]
+pub fn recorded_safety_copy(data_folder: &Path, id: &RecentId, digest: &str) -> Option<KeptBackup> {
+    BackupRecord::read(data_folder)
+        .before_restore
+        .into_iter()
+        .find(|kept| {
+            kept.place == id.place
+                && kept.file == id.file
+                && kept.safety_digest.as_deref() == Some(digest)
+        })
 }
 
 fn newest_first(left: &KeptBackup, right: &KeptBackup) -> std::cmp::Ordering {

@@ -486,7 +486,7 @@ test("withdraws both retry notices and prevents their actions after leaving Back
   expect(copy.isOpen).toBe(false);
 });
 
-test("confirms a safety copy using Undo without writing a second one", async () => {
+test("confirms the safety preview with its handle, without reopening the Recent file", async () => {
   const base = sample();
   const said = heard();
   const restore = vi.fn(base.restoreBackup);
@@ -497,18 +497,51 @@ test("confirms a safety copy using Undo without writing a second one", async () 
     () => Promise.resolve(),
     () => true,
   );
-  const id = {
-    place: "insideApp",
-    file: "before-restoring.omnileaf-backup",
-  } as const;
+  await base.chooseBackup();
+  await base.restoreBackup("sample-1");
+  const recent = await base.recentBackups();
+  const safety = recent.data.find(({ kind }) => kind === "beforeRestoring");
+  if (safety === undefined) {
+    throw new Error("the sample restore must leave a safety copy");
+  }
 
-  await flow.choose({ kind: "safetyCopy", id });
-  expect(flow.step.kind).toBe("preview");
-  expect(undo).not.toHaveBeenCalled();
+  await flow.choose({ kind: "recent", id: safety.id });
+  expect(flow.usesSafetyCopy).toBe(true);
+  flow.cancel();
+  expect(await base.restoreBackup("sample-2")).toEqual(ok({ kind: "expired" }));
+
+  await flow.choose({ kind: "recent", id: safety.id });
   await flow.confirm();
 
-  expect(undo).toHaveBeenCalledExactlyOnceWith(id);
-  expect(restore).not.toHaveBeenCalled();
+  expect(restore).toHaveBeenCalledExactlyOnceWith("sample-3");
+  expect(undo).not.toHaveBeenCalled();
+  expect(said.shown.map(({ title }) => title)).toEqual(["Restore undone"]);
+});
+
+test("keeps regular Recent backups on the normal restore path", async () => {
+  const base = sample();
+  const said = heard();
+  const flow = new RestoreFlow(
+    base,
+    () => said.notices,
+    () => Promise.resolve(),
+    () => true,
+  );
+  const recent = await base.recentBackups();
+  const regular = recent.data.find(({ kind }) => kind === "automatic");
+  if (regular === undefined) {
+    throw new Error("the sample must have an automatic backup");
+  }
+
+  await flow.choose({ kind: "recent", id: regular.id });
+  expect(flow.usesSafetyCopy).toBe(false);
+  expect(
+    await base.undoRestore({ id: regular.id, digest: regular.id.file }),
+  ).toEqual(ok("failed"));
+  flow.cancel();
+
+  expect(flow.step.kind).toBe("idle");
+  expect(await base.restoreBackup("sample-1")).toEqual(ok({ kind: "expired" }));
 });
 
 test("a delayed settings write cannot be overwritten by stale values across mounts", async () => {

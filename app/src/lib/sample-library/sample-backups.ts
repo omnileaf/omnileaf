@@ -9,6 +9,7 @@ import type {
   RecentId,
   RestoreOutcome,
   RestorePreview,
+  UndoOutcome,
   SavedCopy,
 } from "../ipc/bindings.ts";
 import type { FakeBackend } from "../ipc/fake-backend.ts";
@@ -250,8 +251,11 @@ export function sampleBackupCommands(
   choice: SampleBackupsChoice,
 ): SampleBackups {
   let handle = 0;
-  let chosen: { readonly handle: string; readonly sealed: boolean } | null =
-    null;
+  let chosen: {
+    readonly handle: string;
+    readonly sealed: boolean;
+    readonly safety: boolean;
+  } | null = null;
   const beforeRestoring: RecentBackup[] = [];
   const manual: RecentBackup[] = [];
   let foldersToLink = {
@@ -268,7 +272,12 @@ export function sampleBackupCommands(
     newestHistoryAtMs: LAST_BACKUP_MS - HOUR_MS,
     readSince: true,
   });
-  const choose = (): ChosenBackup => {
+  const choose = (safety = false): ChosenBackup => {
+    if (safety) {
+      handle += 1;
+      chosen = { handle: `sample-${String(handle)}`, sealed: false, safety };
+      return { kind: "safetyCopy", handle: chosen.handle, preview: preview() };
+    }
     switch (choice.restore) {
       case "newer":
         return { kind: "refused", refusal: "fromNewerApp" };
@@ -285,7 +294,7 @@ export function sampleBackupCommands(
       case "slow": {
         handle += 1;
         const sealed = choice.restore === "password";
-        chosen = { handle: `sample-${String(handle)}`, sealed };
+        chosen = { handle: `sample-${String(handle)}`, sealed, safety };
         return sealed
           ? { kind: "needsPassword", handle: chosen.handle }
           : { kind: "preview", handle: chosen.handle, preview: preview() };
@@ -311,6 +320,11 @@ export function sampleBackupCommands(
   const restore = (asked: string): RestoreOutcome => {
     if (!isHeld(asked) || chosen?.sealed !== false) {
       return { kind: "expired" };
+    }
+    if (chosen.safety) {
+      chosen = null;
+      const outcome = undo();
+      return { kind: outcome };
     }
     if (choice.restore === "bookopen") {
       return { kind: "bookOpen" };
@@ -339,7 +353,7 @@ export function sampleBackupCommands(
     };
     return {
       kind: "restored",
-      safetyCopy,
+      safetyCopy: { id: safetyCopy, digest: safetyCopy.file },
       foldersToLink: foldersToLink.folders,
       historyLeftOut:
         choice.restore === "trimmed"
@@ -349,6 +363,16 @@ export function sampleBackupCommands(
             }
           : null,
     };
+  };
+  const undo = (): UndoOutcome => {
+    if (choice.undo === "fails") {
+      return "failed";
+    }
+    if (choice.undo === "bookopen") {
+      return "bookOpen";
+    }
+    foldersToLink = { folders: [], putOff: false };
+    return "undone";
   };
   const commands: BackupCommands = {
     backUpNow: () => {
@@ -378,8 +402,13 @@ export function sampleBackupCommands(
           return afterAWhile(SAVED);
       }
     },
-    chooseBackup: choose,
-    chooseRecentBackup: choose,
+    chooseBackup: () => choose(),
+    chooseRecentBackup: (id) =>
+      choose(
+        beforeRestoring.some(
+          ({ id: kept }) => kept.place === id.place && kept.file === id.file,
+        ),
+      ),
     openSealedBackup: (asked, password): OpenedBackup => {
       if (!isHeld(asked) || chosen === null) {
         return { kind: "expired" };
@@ -390,7 +419,7 @@ export function sampleBackupCommands(
       if (password !== SAMPLE_BACKUP_PASSWORD) {
         return { kind: "wrongPassword" };
       }
-      chosen = { handle: chosen.handle, sealed: false };
+      chosen = { ...chosen, sealed: false };
       return { kind: "preview", handle: asked, preview: preview() };
     },
     discardChosenBackup: (asked) => {
@@ -400,16 +429,15 @@ export function sampleBackupCommands(
     },
     restoreBackup: (asked) =>
       choice.restore === "slow" ? afterAWhile(restore(asked)) : restore(asked),
-    undoRestore: () => {
-      if (choice.undo === "fails") {
-        return "failed";
-      }
-      if (choice.undo === "bookopen") {
-        return "bookOpen";
-      }
-      foldersToLink = { folders: [], putOff: false };
-      return "undone";
-    },
+    undoRestore: ({ id, digest }) =>
+      beforeRestoring.some(
+        ({ id: kept }) =>
+          kept.place === id.place &&
+          kept.file === id.file &&
+          kept.file === digest,
+      )
+        ? undo()
+        : "failed",
     recentBackups: () => [
       ...manual,
       ...sampleRecent(choice.state, beforeRestoring),

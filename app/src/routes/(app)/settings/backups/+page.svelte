@@ -347,13 +347,7 @@
                 opensDialog
                 bleeds
                 onPress={() => {
-                  void restore.choose({
-                    kind:
-                      backup.kind === "beforeRestoring"
-                        ? "safetyCopy"
-                        : "recent",
-                    id: backup.id,
-                  });
+                  void restore.choose({ kind: "recent", id: backup.id });
                 }}
               />
             </li>

@@ -984,6 +984,7 @@ async fn a_half_written_backup_left_by_a_stopped_run_is_deleted_by_the_next() {
         file: left.to_owned(),
         at_ms: FIRST_RUN_MS,
         device: None,
+        safety_digest: None,
     });
     record.save(library.path()).unwrap();
     fs::write(library.path().join(PRIVATE_FOLDER).join(left), b"cut").unwrap();
@@ -1787,6 +1788,14 @@ async fn only_a_backup_this_device_recorded_can_be_found_from_recent() {
 
     assert_eq!(found.map(|kept| kept.at_ms), Some(FIRST_RUN_MS));
     assert_eq!(
+        crate::recorded_safety_copy(
+            library.path(),
+            &named("omnileaf-2026-12-20-1402.omnileaf-backup"),
+            "forged",
+        ),
+        None
+    );
+    assert_eq!(
         crate::recorded(library.path(), &named("saved.omnileaf-backup")),
         None
     );
@@ -1845,6 +1854,18 @@ async fn the_copy_kept_before_a_restore_undoes_it_from_recent_after_the_notice()
         .unwrap();
     let copy = crate::recorded(library.path(), &row.id).unwrap();
     assert_eq!(copy, restored.kept);
+    assert_eq!(
+        crate::recorded_safety_copy(library.path(), &row.id, "wrong identity"),
+        None
+    );
+    assert_eq!(
+        crate::recorded_safety_copy(
+            library.path(),
+            &row.id,
+            copy.safety_digest.as_deref().unwrap(),
+        ),
+        Some(copy.clone())
+    );
     let file = library.path().join(PRIVATE_FOLDER).join(&copy.file);
     open(library.path())
         .await
