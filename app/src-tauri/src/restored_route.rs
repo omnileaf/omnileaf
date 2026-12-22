@@ -31,8 +31,6 @@ pub(crate) async fn opening_page_shown(
 
 #[cfg(target_os = "android")]
 mod android {
-    use std::time::Duration;
-
     use serde::de::DeserializeOwned;
     use tauri::{
         AppHandle, Manager, Wry,
@@ -47,7 +45,6 @@ mod android {
     const ANDROID_PLUGIN_CLASS: &str = "RestoredRoutePlugin";
     const SAVED_ROUTE: &str = "savedRoute";
     const OPENING_PAGE_SHOWN: &str = "openingPageShown";
-    const PLUGIN_TIMEOUT: Duration = Duration::from_secs(2);
 
     struct RestoredRoutePlugin(PluginHandle<Wry>);
 
@@ -57,8 +54,6 @@ mod android {
         NotRegistered,
         #[error("ask Android about the route it saved for the rebuilt screen")]
         Plugin(#[from] PluginInvokeError),
-        #[error("Android took too long to answer about the route it saved for the rebuilt screen")]
-        TimedOut,
     }
 
     pub(crate) fn plugin() -> TauriPlugin<Wry> {
@@ -91,12 +86,7 @@ mod android {
         let plugin = app
             .try_state::<RestoredRoutePlugin>()
             .ok_or(RestoredRouteError::NotRegistered)?;
-        Ok(tokio::time::timeout(
-            PLUGIN_TIMEOUT,
-            plugin.0.run_mobile_plugin_async::<T>(command, ()),
-        )
-        .await
-        .map_err(|_elapsed| RestoredRouteError::TimedOut)??)
+        Ok(plugin.0.run_mobile_plugin_async::<T>(command, ()).await?)
     }
 }
 

@@ -205,7 +205,7 @@ mod android {
         let words = words
             .complete()
             .ok_or_else(|| IpcError::internal(&AppLockError::IncompleteWords))?;
-        ask_soon(app, REMEMBER_WORDS, words).await
+        ask(app, REMEMBER_WORDS, words).await
     }
 
     pub(crate) async fn turn_off(app: &AppHandle) -> Result<(), IpcError> {
