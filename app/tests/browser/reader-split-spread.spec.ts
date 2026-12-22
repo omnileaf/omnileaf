@@ -415,6 +415,52 @@ test("keeps progress still past locked halves and returns to the half it was loc
   await expect.poll(() => reports).toEqual(["restored 1", "shown 2"]);
 });
 
+test("keeps the controls and the page still while the mouse moves on after choosing the mode", async ({
+  context,
+}) => {
+  const page = await openFakeApp(context, {
+    ...DEFAULT_BACKEND,
+    openBook: () => readWideBook(3),
+  });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.route(fakeProtocolRoute("omni"), (route) =>
+    serveImage(route, WIDE),
+  );
+  await page.goto(`/read/${BOOK_ID}`);
+  const first = page.getByRole("img", { name: "Page 1", exact: true });
+  await expect(first).toBeVisible();
+  await page.getByRole("button", { name: READER_MORE }).click();
+  const choice = page.getByText("Split spread", { exact: true });
+  await choice.hover();
+  const { x, y } = await boxOf(choice);
+  async function moveMouse(): Promise<void> {
+    for (const step of [1, 2, 3, 4, 5, 6]) {
+      await page.mouse.move(x + step * 5, y + step);
+      await framesPassed(page);
+    }
+  }
+
+  await page.mouse.down();
+  await page.mouse.up();
+  await moveMouse();
+
+  const bar = page.getByRole("group", { name: "Split spread" });
+  const reveal = page.getByRole("button", {
+    name: "Show the controls",
+    exact: true,
+  });
+  const previews = page.getByRole("list", { name: "Nearby pages" });
+  await expect(bar.getByRole("button", { name: "Full page" })).toBeFocused();
+  expect(await reveal.isVisible()).toBe(true);
+  await expect(previews).toHaveCount(0);
+  const before = { bar: await boxOf(bar), page: await boxOf(first) };
+
+  await moveMouse();
+  expect(await reveal.isVisible()).toBe(true);
+  await expect(previews).toHaveCount(0);
+  expect({ bar: await boxOf(bar), page: await boxOf(first) }).toEqual(before);
+});
+
 test("keeps paired pages whole and can turn past unreadable artwork", async ({
   context,
 }) => {
