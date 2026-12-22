@@ -1750,6 +1750,31 @@
   }
 }
 
+@keyframes first-launch-step-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+[data-step-entering] {
+  @variant motion-navigation {
+    animation: first-launch-step-in var(--transition-duration-fade)
+      var(--ease-out);
+  }
+
+  @variant android {
+    @variant max-medium {
+      @variant motion-navigation {
+        animation-duration: var(--transition-duration-fast-effects);
+        animation-timing-function: var(--ease-effects);
+      }
+    }
+  }
+}
+
 @utility transition-paint {
   transition-property: fill, stroke;
   transition-timing-function: var(--tw-ease, ease);
