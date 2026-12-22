@@ -1004,6 +1004,13 @@ export function sampleBackend(
     content.homeLocations[scenario.platform] ??
     HOME_FOLDER_LOCATIONS[scenario.platform];
   const bookmarks = new SampleBookmarks();
+  for (const series of library) {
+    for (const [index, book] of series.books.entries()) {
+      if (book.isBookmarked) {
+        bookmarks.setPages(bookIdIn(series, index), [0], true);
+      }
+    }
+  }
   const progress = new SampleReadingProgress();
   const markVersions = new Map<string, number>();
   type UndoOutcome = Awaited<ReturnType<FakeBackend["undoLibraryChange"]>>;
@@ -1014,6 +1021,21 @@ export function sampleBackend(
     undoId += 1;
     undo.set(undoId, restore);
     return undoId;
+  }
+  function keepBookmarkUndo(
+    restore: (() => UndoOutcome) | null,
+  ): number | null {
+    if (restore === null) {
+      return null;
+    }
+    events.emit("library-changed", null);
+    return keepUndo(() => {
+      const result = restore();
+      if (result === "restored") {
+        events.emit("library-changed", null);
+      }
+      return result;
+    });
   }
   const hiddenTypes = new Set<string>(
     scenario.hidden === "types" ? FILE_TYPES_NOT_READ_YET : [],
@@ -1957,7 +1979,6 @@ export function sampleBackend(
     }
     const id = bookIdIn(series, index);
     const kept = bookmarks.pages(id);
-    const changed = bookmarks.hasChanged(id);
     return {
       id,
       position: index + 1,
@@ -1966,8 +1987,8 @@ export function sampleBackend(
       addedAtMs: addedAt(series) - (series.books.length - index) * DAY_MS,
       reading: wireReading(book.reading),
       pageCount: book.pageCount,
-      isBookmarked: changed ? kept.length > 0 : book.isBookmarked,
-      isFirstPageBookmarked: changed ? kept.includes(0) : book.isBookmarked,
+      isBookmarked: kept.length > 0,
+      isFirstPageBookmarked: kept.includes(0),
       isNew: book.isNew,
       file: wireFileState(series, book),
       ...bookNumberingOf(book),
@@ -3459,12 +3480,18 @@ export function sampleBackend(
     hiddenFileTypes: () => [...hiddenTypes].toSorted(),
     bookmarkPages: (id, pages, isBookmarked) => {
       bookmarks.setPages(id, pages, isBookmarked);
+      if (pages.length > 0) {
+        events.emit("library-changed", null);
+      }
       return null;
     },
     clearBookmarks: (ids) => {
       const cleared = bookmarks.gather(ids);
       for (const { book, pages } of cleared) {
         bookmarks.setPages(book, pages, false);
+      }
+      if (cleared.length > 0) {
+        events.emit("library-changed", null);
       }
       return cleared;
     },
@@ -3480,17 +3507,19 @@ export function sampleBackend(
           "bookmark notes are hidden in Screenshot mode",
         );
       }
-      bookmarks.setNote(book, page, text);
+      if (bookmarks.setNote(book, page, text)) {
+        events.emit("library-changed", null);
+      }
       return null;
     },
     removeBookmarksUndoable: (book, pages) => {
       const restore = bookmarks.remove([{ book, pages }]);
-      return restore === null ? null : keepUndo(restore);
+      return keepBookmarkUndo(restore);
     },
     clearBookmarksUndoable: (ids) => {
       const cleared = bookmarks.gather(ids);
       const restore = bookmarks.remove(cleared);
-      return { cleared, undo: restore === null ? null : keepUndo(restore) };
+      return { cleared, undo: keepBookmarkUndo(restore) };
     },
     croppedPagePaths: (paths) => paths,
     readingRestored: (id, page, _utcOffset, arrival) => {

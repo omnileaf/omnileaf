@@ -10,6 +10,8 @@ interface ClearedPages {
   pages: readonly number[];
 }
 
+const BOOKMARK_NOTE_PAGE_LIMIT = 1_000_000;
+
 export function validateBookmarkPage(page: number): void {
   if (!Number.isInteger(page) || page < 0 || page > 0xffff_ffff) {
     throw new CommandFailure({
@@ -46,22 +48,25 @@ export class SampleBookmarks {
       .toSorted((one, other) => one - other);
   }
 
-  hasChanged(book: string): boolean {
-    return this.#books.has(book);
-  }
-
   note(book: string, page: number): string | null {
     validateBookmarkPage(page);
     return this.#books.get(book)?.get(page)?.note ?? null;
   }
 
-  setNote(book: string, page: number, text: string): void {
+  setNote(book: string, page: number, text: string): boolean {
     validateBookmarkPage(page);
     const trimmed = noteText(text);
+    if (trimmed !== "" && page >= BOOKMARK_NOTE_PAGE_LIMIT) {
+      throw new CommandFailure({
+        code: "bookmarkNotePageOutOfRange",
+        message: "that page is outside the range for bookmark notes",
+      });
+    }
     const kept = this.#books.get(book)?.get(page)?.kept ?? false;
     if (kept || trimmed !== "") {
       this.#write(book, page, { kept: true, note: trimmed || null });
     }
+    return !kept && trimmed !== "";
   }
 
   setPages(book: string, pages: readonly number[], kept: boolean): void {
