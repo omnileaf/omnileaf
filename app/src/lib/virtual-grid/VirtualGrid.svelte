@@ -470,6 +470,7 @@
   }
 
   onMount(() => {
+    const notifyActiveOption = onActiveOptionChange;
     onRevealReady?.(revealItem);
     lookNextFrame();
     const resized = new ResizeObserver(lookBeforeDrawingWhileUnmeasured);
@@ -491,7 +492,7 @@
     window.addEventListener("resize", lookNextFrame, { passive: true });
     return () => {
       stopWaitingToLook?.();
-      onActiveOptionChange?.(undefined);
+      notifyActiveOption?.(undefined);
       resized.disconnect();
       restyled.disconnect();
       document.removeEventListener("scroll", lookNextFrame, { capture: true });
