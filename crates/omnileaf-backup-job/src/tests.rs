@@ -1148,6 +1148,54 @@ impl BackupFolder for FlakyFolder {
 }
 
 #[tokio::test]
+async fn recent_lists_private_fallback_and_readable_home_safety_copies() {
+    let library = TestLibrary::with_a_folder("recent-private-fallback").await;
+    library.home_on_android().await;
+    let home = ScratchFolder::new("recent-private-fallback-home");
+    let provider = FlakyFolder {
+        inner: PathFolder(home.path().join("Backups")),
+        failing: Cell::new(true),
+    };
+    let homes = Fixed(&provider);
+    assert!(provider.names().unwrap().is_empty());
+
+    assert_eq!(
+        now_at(&library, &homes, FIRST_RUN_MS + HOUR_MS),
+        BackupRun::Written(BackupPlace::InsideApp)
+    );
+    let fallback = crate::recent(library.path(), &homes, "Test Phone");
+    assert!(
+        fallback
+            .iter()
+            .any(|row| row.kind == crate::RecentKind::Automatic
+                && row.id.place == BackupPlace::InsideApp)
+    );
+    provider.failing.set(false);
+    let bytes = backup_of(&library).await;
+    let safety = keep_copy_at(&library, &homes, FIRST_RUN_MS + HOUR_MS, &bytes).unwrap();
+    let with_safety = crate::recent(library.path(), &homes, "Test Phone");
+    assert!(
+        with_safety
+            .iter()
+            .any(|row| row.kind == crate::RecentKind::Automatic
+                && row.id.place == BackupPlace::InsideApp)
+    );
+    assert!(with_safety.iter().any(|row| row.kind == crate::RecentKind::BeforeRestoring && row.id.file == safety.file));
+
+    assert_eq!(
+        now_at(&library, &homes, FIRST_RUN_MS + 2 * HOUR_MS),
+        BackupRun::Written(BackupPlace::HomeBackups)
+    );
+    let recovered = crate::recent(library.path(), &homes, "Test Phone");
+    assert!(
+        recovered
+            .iter()
+            .all(|row| row.id.place == BackupPlace::HomeBackups)
+    );
+    assert!(recovered.iter().any(|row| row.kind == crate::RecentKind::BeforeRestoring && row.id.file == safety.file));
+}
+
+#[tokio::test]
 async fn a_transient_failure_is_tried_again_on_the_next_run_and_keeps_its_first_time() {
     let library = TestLibrary::with_a_folder("job-flaky").await;
     library.home_on_android().await;

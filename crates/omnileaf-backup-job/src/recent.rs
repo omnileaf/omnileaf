@@ -4,7 +4,7 @@ use serde::{Deserialize, Serialize};
 use specta::Type;
 
 use crate::{
-    AutomaticBackups, BackupPlace, BackupRecord, FolderProblemKind, KeptBackup,
+    AutomaticBackups, BackupPlace, BackupRecord, KeptBackup,
     folder::{BackupFolder, HomeFolders, PRIVATE_FOLDER, PathFolder},
 };
 
@@ -42,21 +42,28 @@ pub fn recent(data_folder: &Path, homes: &dyn HomeFolders, device: &str) -> Vec<
     let settings = AutomaticBackups::read(data_folder);
     let private = PathFolder(data_folder.join(PRIVATE_FOLDER));
     let private_names = private.names().unwrap_or_default();
-    let home_tree = omnileaf_engine::read_home_tree(data_folder)
-        .ok()
-        .flatten()
-        .filter(|tree| !refused(&record, tree));
+    let home_tree = omnileaf_engine::read_home_tree(data_folder).ok().flatten();
     let home_names = home_tree
         .as_deref()
         .and_then(|tree| homes.backups_in(tree).names().ok());
+    let fell_back = record
+        .folder_problem
+        .as_ref()
+        .is_some_and(|problem| home_tree.as_deref() == Some(problem.tree.as_str()))
+        || record
+            .last_success
+            .as_ref()
+            .is_some_and(|backup| backup.place == BackupPlace::InsideApp);
     let current = match (&home_tree, &home_names) {
-        (Some(tree), Some(names)) => (BackupPlace::HomeBackups, Some(tree.as_str()), names),
+        (Some(tree), Some(names)) if !fell_back => {
+            (BackupPlace::HomeBackups, Some(tree.as_str()), names)
+        }
         _ => (BackupPlace::InsideApp, None, &private_names),
     };
     let is_listed = |kept: &KeptBackup| match kept.place {
         BackupPlace::InsideApp => private_names.contains(&kept.file),
         BackupPlace::HomeBackups => {
-            kept.folder.as_deref() == current.1
+            kept.folder == home_tree
                 && home_names
                     .as_ref()
                     .is_some_and(|names| names.contains(&kept.file))
@@ -105,12 +112,6 @@ pub fn recorded(data_folder: &Path, id: &RecentId) -> Option<KeptBackup> {
             .unwrap_or(first)
             .clone(),
     )
-}
-
-fn refused(record: &BackupRecord, tree: &str) -> bool {
-    record.folder_problem.as_ref().is_some_and(|problem| {
-        problem.kind == FolderProblemKind::CannotHoldBackups && problem.tree == tree
-    })
 }
 
 fn newest_first(left: &KeptBackup, right: &KeptBackup) -> std::cmp::Ordering {
