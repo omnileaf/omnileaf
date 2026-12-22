@@ -6,7 +6,6 @@ import {
   DEFAULT_BACKEND,
   expect,
   framesPassed,
-  settle,
   test,
 } from "./fixtures.ts";
 import {
@@ -19,6 +18,7 @@ import {
   servePages,
   tallStripBook,
 } from "./reader-book.ts";
+import { turnToUpNext } from "./reader-up-next-turn.ts";
 
 function slider(page: Page): Locator {
   return page.getByRole("slider", { name: "Page" });
@@ -154,11 +154,7 @@ test.describe("jumping to a page", { tag: "@native" }, () => {
     await openReader(page, { layout: "one", pageTurn: "slide" });
     await jump(page, "30");
     await expect(slider(page)).toHaveValue("30");
-    await page.keyboard.press("ArrowRight");
-    await expect(
-      page.getByRole("heading", { level: 2, name: "Up next" }),
-    ).toBeVisible();
-    await settle(page.getByRole("main"));
+    await turnToUpNext(page);
     await page.getByRole("button", { name: "Return to page 1" }).click();
     await expect(slider(page)).toHaveValue("1");
   });
