@@ -3,12 +3,13 @@ import type { Attachment } from "svelte/attachments";
 import { on } from "svelte/events";
 import { SvelteMap } from "svelte/reactivity";
 
-import { MEDIUM_QUERY } from "#lib/page/breakpoints.ts";
+import { EXPANDED_QUERY, MEDIUM_QUERY } from "#lib/page/breakpoints.ts";
 
 export const DOCKED_BAR_TOAST_ROOM = "--docked-bar-toast-room";
 export const NAVIGATION_TOAST_ROOM = "--navigation-toast-room";
 export const SHEET_BAR_TOAST_ROOM = "--sheet-bar-toast-room";
 export const SHEET_FOOT_TOAST_ROOM = "--sheet-foot-toast-room";
+const PAGE_CARD_TOAST_ROOM = "--page-card-toast-room";
 
 const sheetRooms = new Map<string, Map<HTMLElement, number>>();
 
@@ -308,6 +309,19 @@ function holdsRoom(
 export const keepsToastsBelowBar: Attachment<HTMLElement> = holdsRoom(
   SHEET_BAR_TOAST_ROOM,
   barRoom,
+);
+
+function pageCardRoom(card: HTMLElement): number {
+  const spansWindow = !matchMedia(EXPANDED_QUERY).matches;
+  return spansWindow
+    ? window.innerHeight -
+        Math.max(card.getBoundingClientRect().top, noticeBlock())
+    : 0;
+}
+
+export const keepsToastsAbovePageCard: Attachment<HTMLElement> = holdsRoom(
+  PAGE_CARD_TOAST_ROOM,
+  pageCardRoom,
 );
 
 const keepsToastsAboveRow: Attachment<HTMLElement> = holdsRoom(

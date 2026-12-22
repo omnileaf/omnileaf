@@ -1,6 +1,13 @@
 import type { Locator, Page } from "@playwright/test";
 
-import { DEFAULT_BACKEND, expect, test } from "./fixtures.ts";
+import {
+  boxesOverlap,
+  boxOf,
+  DEFAULT_BACKEND,
+  expect,
+  settle,
+  test,
+} from "./fixtures.ts";
 import {
   BOOK_ID,
   BOOK_TITLE,
@@ -9,6 +16,9 @@ import {
   readerBook,
   servePages,
 } from "./reader-book.ts";
+
+const SHORT_WINDOW = { width: 800, height: 390 };
+const RESUME_NOTICE_KEY = "omnileaf.readerHints.resumeNotice";
 
 const ON_PAGE_14 = {
   reading: { state: "started", page: 14 },
@@ -80,6 +90,46 @@ test.describe("the tap guide", { tag: "@native" }, () => {
     await expect(
       page.getByRole("heading", { level: 1, name: BOOK_TITLE }),
     ).toBeAttached();
+    await expect(guide(page)).toBeHidden();
+  });
+});
+
+test.describe("the tap guide under a notice", { tag: "@native" }, () => {
+  test.use({ hasSeenReaderGuide: false });
+
+  test.beforeEach(async ({ page, platform }) => {
+    test.skip(platform === "android", "Android opens a book quietly");
+    await page.addInitScript((key) => {
+      localStorage.setItem(key, "on");
+    }, RESUME_NOTICE_KEY);
+  });
+
+  test("closes from Got it once the resume notice has come to rest", async ({
+    page,
+  }) => {
+    await openBook(page);
+    await expect(resumeNotice(page)).toBeVisible();
+    await settle(resumeNotice(page));
+
+    expect(
+      boxesOverlap(await boxOf(guide(page)), await boxOf(resumeNotice(page))),
+    ).toBe(false);
+    await guide(page).getByRole("button", { name: "Got it" }).click();
+
+    await expect(guide(page)).toBeHidden();
+  });
+
+  test("keeps Got it and the whole notice in reach in a short window", async ({
+    page,
+  }) => {
+    await page.setViewportSize(SHORT_WINDOW);
+    await openBook(page);
+    await expect(resumeNotice(page)).toBeVisible();
+    await settle(resumeNotice(page));
+
+    expect((await boxOf(resumeNotice(page))).y).toBeGreaterThanOrEqual(0);
+    await guide(page).getByRole("button", { name: "Got it" }).click();
+
     await expect(guide(page)).toBeHidden();
   });
 });
