@@ -7,6 +7,7 @@
   import { Input } from "#lib/components/ui/input/index.ts";
   import { ModalContent } from "#lib/components/ui/modal/index.ts";
   import { m } from "#lib/paraglide/messages.js";
+  import { getLocale } from "#lib/paraglide/runtime.js";
 
   let {
     isOpen,
@@ -19,16 +20,23 @@
     pageCount: number;
     onJump: (index: number) => void;
     onClose: () => void;
-    onReturnFocus: () => void;
+    onReturnFocus: (outcome: "jumped" | "cancelled") => void;
   } = $props();
 
   const id = $props.id();
   let input: HTMLInputElement | null = $state(null);
   let isInvalid = $state(false);
+  let outcome: "jumped" | "cancelled" = "cancelled";
+  const count = $derived(
+    new Intl.NumberFormat(getLocale(), { useGrouping: false }).format(
+      pageCount,
+    ),
+  );
 
   function focusInput(event: Event): void {
     event.preventDefault();
     isInvalid = false;
+    outcome = "cancelled";
     if (input !== null) {
       input.value = "";
       input.focus();
@@ -44,6 +52,7 @@
       input?.focus();
       return;
     }
+    outcome = "jumped";
     onJump(page - 1);
   }
 </script>
@@ -63,7 +72,7 @@
     onOpenAutoFocus={focusInput}
     onCloseAutoFocus={(event: Event) => {
       event.preventDefault();
-      onReturnFocus();
+      onReturnFocus(outcome);
     }}
   >
     <DialogTitle
@@ -82,19 +91,22 @@
           type="text"
           inputmode="numeric"
           autocomplete="off"
-          aria-describedby="{id}-range"
+          aria-describedby={isInvalid ? `${id}-error` : `${id}-range`}
           aria-invalid={isInvalid}
           class="flex-none rounded-shadcn-control border border-field bg-input-fill px-md py-sm text-body min-block-touch-target focus-visible:outline-2 focus-visible:outline-accent aria-invalid:border-danger"
           oninput={() => {
             isInvalid = false;
           }}
         />
+        <p id="{id}-range" class="text-small text-muted">
+          {m.reader_jump_page_range({ count })}
+        </p>
         <p
-          id="{id}-range"
-          role={isInvalid ? "alert" : undefined}
-          class={["text-small", isInvalid ? "text-danger" : "text-muted"]}
+          id="{id}-error"
+          role="alert"
+          class="text-small text-danger empty:sr-only"
         >
-          {m.reader_jump_page_range({ count: pageCount })}
+          {isInvalid ? m.reader_jump_page_invalid({ count }) : ""}
         </p>
       </div>
       <div class="flex flex-wrap justify-end gap-sm">

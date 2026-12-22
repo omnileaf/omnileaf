@@ -2003,6 +2003,7 @@
                   ? "inset-x-none inset-bs-none"
                   : "inset-x-reader-bar-inline inset-bs-reader-bar-top",
               ],
+          returnPage !== undefined && "landscape:z-10",
           platform === "android" &&
             (headerSpansStatusBar
               ? "reader-header-status-clip"
@@ -2213,8 +2214,12 @@
       {pageCount}
       onJump={jumpByNumber}
       onClose={closePageJump}
-      onReturnFocus={() => {
-        moreMenu?.focusTrigger();
+      onReturnFocus={(outcome) => {
+        if (outcome === "jumped") {
+          heading?.focus({ preventScroll: true });
+        } else {
+          moreMenu?.focusTrigger();
+        }
       }}
     />
     <KeyboardShortcuts

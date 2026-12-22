@@ -131,6 +131,7 @@
 
   export function scrubTo(along: number): void {
     if (scroller !== null) {
+      soughtScrollTop = undefined;
       scroller.scrollTop =
         along * (scroller.scrollHeight - scroller.clientHeight);
     }
@@ -174,6 +175,7 @@
       width: image.naturalWidth,
       height: image.naturalHeight,
     });
+    const keepsSoughtPage = isAtSoughtPage(scroller);
     const before = element.offsetHeight;
     const shareAbove =
       before > 0
@@ -183,7 +185,9 @@
           )
         : 0;
     element.style.aspectRatio = ratioOf(page);
-    if (shareAbove > 0) {
+    if (keepsSoughtPage) {
+      seekToPage(reported);
+    } else if (shareAbove > 0) {
       keepPlaceAt(
         scroller,
         scroller.scrollTop + (element.offsetHeight - before) * shareAbove,
@@ -211,7 +215,9 @@
     if (scroller === null) {
       return undefined;
     }
-    const page = pageAt(scroller.scrollTop);
+    const page = isAtSoughtPage(scroller)
+      ? reported
+      : pageAt(scroller.scrollTop);
     const element = pageElements[page];
     if (element === undefined || element.offsetHeight === 0) {
       return undefined;
@@ -220,7 +226,8 @@
       kind: "strip",
       page,
       shareOfPage:
-        (scroller.scrollTop - element.offsetTop) / element.offsetHeight,
+        Math.max(0, scroller.scrollTop - element.offsetTop) /
+        element.offsetHeight,
     };
   }
 
@@ -255,12 +262,16 @@
     isHoldingLastPage = index === pageElements.length - 1;
   }
 
+  function isAtSoughtPage(element: HTMLDivElement): boolean {
+    return element.scrollTop === soughtScrollTop;
+  }
+
   function reportShown(): void {
     isScrollPending = false;
     if (scroller === null) {
       return;
     }
-    if (scroller.scrollTop === soughtScrollTop) {
+    if (isAtSoughtPage(scroller)) {
       return;
     }
     soughtScrollTop = undefined;
@@ -307,6 +318,7 @@
     if (scroller === null || isAtEnd(step, scroller)) {
       return false;
     }
+    soughtScrollTop = undefined;
     const isSmooth = animations.moves("reader");
     scroller.scrollBy({
       top: step * scroller.clientHeight * SCREEN_SHARE,
@@ -323,6 +335,7 @@
     unscrolled += pixels;
     const whole = Math.trunc(unscrolled);
     if (whole > 0) {
+      soughtScrollTop = undefined;
       scroller.scrollTop += whole;
       unscrolled -= whole;
     }
@@ -358,7 +371,11 @@
     const width = spaceWidth;
     untrack(() => {
       if (isCropped && lastPlace !== undefined && width !== placedWidth) {
-        scrollToPlace(lastPlace);
+        if (scroller !== null && isAtSoughtPage(scroller)) {
+          seekToPage(reported);
+        } else {
+          scrollToPlace(lastPlace);
+        }
       }
       placedWidth = width;
     });

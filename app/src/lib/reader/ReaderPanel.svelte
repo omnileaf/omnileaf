@@ -147,7 +147,6 @@
         )}
   {@attach tracksMouse}
 >
-  {@render returnToPage?.()}
   {#if isPreviewing && floats}
     <div
       class={cn(
@@ -255,4 +254,5 @@
       {timeLeftWords(secondsLeft, timeLeftIn)}
     </p>
   {/if}
+  {@render returnToPage?.()}
 </div>

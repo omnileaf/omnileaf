@@ -3002,14 +3002,8 @@
   "reader_shortcuts_close": "⟦Çļöšé ķéýƀöáŕð šĥöŕţçûţš··········⟧",
   "reader_jump_to_page": "⟦Ĵûɱþ ţö þáĝé·····⟧",
   "reader_jump_page_number": "⟦Þáĝé ñûɱƀéŕ·····⟧",
-  "reader_jump_page_range": [
-    {
-      "declarations": ["input count", "local formattedCount = count: number"],
-      "match": {
-        "*": "⟦Éñţéŕ á ŵĥöļé þáĝé ñûɱƀéŕ ƒŕöɱ 1 ţö {formattedCount}.······················⟧"
-      }
-    }
-  ],
+  "reader_jump_page_range": "⟦Éñţéŕ á ŵĥöļé þáĝé ñûɱƀéŕ ƒŕöɱ 1 ţö {count}.··················⟧",
+  "reader_jump_page_invalid": "⟦Ûšé ðíĝíţš ţö éñţéŕ á þáĝé ƒŕöɱ 1 ţö {count}.··················⟧",
   "reader_jump_page_submit": "⟦Ĵûɱþ··⟧",
   "reader_return_to_page": [
     {
