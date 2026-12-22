@@ -3,7 +3,7 @@ use std::fmt;
 use omnileaf_sync_proto::{BookId, ProfileId};
 use rusqlite::{Connection, OptionalExtension};
 
-use crate::{Error, store::local::current_profile};
+use crate::Error;
 
 const MAX_NOTE_CHARACTERS: usize = 500;
 
@@ -39,14 +39,14 @@ pub fn bookmark_notes(
     connection: &Connection,
     book: BookId,
 ) -> Result<Vec<(u32, BookmarkNote)>, Error> {
-    let profile = current_profile(connection)?;
     let mut statement = connection.prepare(
         "SELECT note.page, note.note FROM book_bookmark_note AS note
          JOIN book_bookmark AS bookmark USING (book_id, page)
-         WHERE note.profile = ?1 AND note.book_id = ?2 ORDER BY note.page",
+         WHERE note.profile = (SELECT profile FROM sync_local) AND note.book_id = ?1
+         ORDER BY note.page",
     )?;
     let notes = statement
-        .query_map((profile.as_bytes(), book.as_bytes()), |row| {
+        .query_map([book.as_bytes()], |row| {
             Ok((row.get(0)?, BookmarkNote(row.get(1)?)))
         })?
         .collect::<rusqlite::Result<_>>()?;
