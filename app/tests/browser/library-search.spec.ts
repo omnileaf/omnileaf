@@ -472,7 +472,7 @@ test("moves through the results with the arrow keys, Home and End, and opens one
   );
 });
 
-test("moves the caret, not the results, once more is typed", async ({
+test("drops the selection when the edited search no longer finds it", async ({
   page,
 }) => {
   test.skip(!isDesktop(page), "desktop only");
@@ -481,8 +481,9 @@ test("moves the caret, not the results, once more is typed", async ({
   await expect(results(page).getByRole("option")).toHaveCount(4);
   await searchField(page).press("ArrowDown");
 
-  await searchField(page).press("r");
+  await searchField(page).press("m");
 
+  await expectFound(page, ["Sample Series 04"]);
   await expect(searchField(page)).not.toHaveAttribute("aria-activedescendant");
   await expect(
     results(page).getByRole("option", { selected: true }),
@@ -752,7 +753,7 @@ test.describe("while a search is still out", () => {
     await expect(page).toHaveURL(/\/search$/);
   });
 
-  test("opens none of the results the search before found when one is pressed", async ({
+  test("hides the previous results while the new search is pending", async ({
     page,
   }) => {
     await page.goto("/search");
@@ -760,7 +761,8 @@ test.describe("while a search is still out", () => {
     await expectFound(page, ["Lantern Market", "Market Lanterns"]);
 
     await searchField(page).fill(HELD_TEXT);
-    await results(page).getByRole("option").first().click();
+    await expect.poll(() => searches).toContain(HELD_TEXT);
+    await expect(results(page)).toHaveCount(0);
     release();
 
     await expectFound(page, ["Harbour Gate"]);

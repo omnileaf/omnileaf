@@ -37,6 +37,7 @@
     id,
     listbox,
     onRevealReady,
+    onActiveOptionChange,
     itemRole,
     isHeading,
     trailingGap = "kept",
@@ -55,6 +56,7 @@
     itemClass?: ClassValue;
     id?: string | undefined;
     listbox?: Listbox | undefined;
+    onActiveOptionChange?: ((id: string | undefined) => void) | undefined;
     onRevealReady?: ((reveal: Reveal) => void) | undefined;
     itemRole?: ((item: Item) => "listitem" | "presentation") | undefined;
     isHeading?: ((item: Item) => boolean) | undefined;
@@ -409,9 +411,16 @@
       return undefined;
     }
     const grid = list;
+    const shownFrame = frame;
+    if (measure === undefined && index >= drawn.end) {
+      await look();
+      if (!grid.isConnected) {
+        return undefined;
+      }
+    }
     const isDrawn = index >= drawn.start && index < drawn.end;
     if (measure !== undefined && !isDrawn) {
-      scrollNear(index, measure, frame);
+      scrollNear(index, measure, shownFrame);
       await look();
     }
     if (!grid.isConnected) {
@@ -426,6 +435,23 @@
   }
 
   let stopWaitingToLook: (() => void) | undefined;
+
+  $effect(() => {
+    if (onActiveOptionChange === undefined) {
+      return;
+    }
+    const active = listbox?.activeKey;
+    const index = active === undefined ? undefined : indexByKey.get(active);
+    const id =
+      listbox !== undefined &&
+      active !== undefined &&
+      index !== undefined &&
+      index >= drawn.start &&
+      index < drawn.end
+        ? optionId(listbox.id, active)
+        : undefined;
+    onActiveOptionChange(id);
+  });
 
   function lookAlongsideTheOtherGrids(scales: ShownScales): void {
     void look(scales);
@@ -444,6 +470,7 @@
   }
 
   onMount(() => {
+    const notifyActiveOption = onActiveOptionChange;
     onRevealReady?.(revealItem);
     lookNextFrame();
     const resized = new ResizeObserver(lookBeforeDrawingWhileUnmeasured);
@@ -465,6 +492,7 @@
     window.addEventListener("resize", lookNextFrame, { passive: true });
     return () => {
       stopWaitingToLook?.();
+      notifyActiveOption?.(undefined);
       resized.disconnect();
       restyled.disconnect();
       document.removeEventListener("scroll", lookNextFrame, { capture: true });
