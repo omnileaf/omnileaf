@@ -17,6 +17,10 @@
   import { ROW_FOCUS_RING } from "#lib/components/ui/item/looks.ts";
 
   import { CONDITION_LABELS } from "./condition-labels";
+  import {
+    keepSearchInputFocus,
+    returnSearchInputFocus,
+  } from "./condition-focus";
   import { followConditionReflow } from "./condition-reflow.svelte";
   import ConditionChips from "./ConditionChips.svelte";
   import { isComposing } from "./composition";
@@ -72,7 +76,7 @@
   let composing = $state(false);
   let pendingComposition: HTMLInputElement | undefined;
 
-  followConditionReflow(
+  const settleReflow = followConditionReflow(
     () => group,
     () => (filterPlace === "row" ? "" : conditions.join(" ")),
     () => composing,
@@ -109,6 +113,7 @@
   }
 
   function startComposition(): void {
+    settleReflow();
     pendingComposition = undefined;
     composing = true;
   }
@@ -129,15 +134,6 @@
         commitInput(field);
       }
     });
-  }
-
-  function remove(condition: FilterCondition, hadFocus?: boolean): void {
-    if (!composing) {
-      if (hadFocus) {
-        input?.focus({ preventScroll: true });
-      }
-      onRemove(condition);
-    }
   }
 
   function clear(): void {
@@ -181,6 +177,7 @@
   {/if}
   {#if hasTokens}
     <div
+      data-condition-clip
       role="group"
       aria-label={m.search_conditions()}
       class="flex snap-x scrollbar-none items-center gap-sm overflow-x-auto min-inline-none"
@@ -193,8 +190,12 @@
           })}
           class="flex shrink-0 snap-start items-center rounded-full bg-native-button-primary px-native-search-token-inline text-native-notice-label/native-notice-label font-native-notice-label tracking-native-notice-label text-native-on-button-primary min-block-native-search-token {ROW_FOCUS_RING} focus-visible:outline-native-on-button-primary"
           data-condition-reflow
+          onpointerdown={(event) => {
+            keepSearchInputFocus(event, input);
+          }}
           onclick={(event) => {
-            remove(condition, event.currentTarget === document.activeElement);
+            returnSearchInputFocus(event, input);
+            onRemove(condition);
           }}
         >
           {CONDITION_LABELS[condition]()}
@@ -204,7 +205,8 @@
   {:else if conditions.length > 0 && filterPlace === "field"}
     <ConditionChips
       {conditions}
-      onRemove={remove}
+      {onRemove}
+      {input}
       look={android.isOn ? "material" : "field"}
       class={android.isOn
         ? "max-inline-2/3 min-inline-none"
@@ -244,6 +246,9 @@
       label={m.search_clear()}
       type="button"
       aria-label={m.search_clear()}
+      onpointerdown={(event: PointerEvent) => {
+        keepSearchInputFocus(event, input);
+      }}
       onclick={clear}
     >
       {#snippet child({ props })}

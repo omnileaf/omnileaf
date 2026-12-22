@@ -460,10 +460,7 @@
     query.type(typed);
   }
 
-  function toggle(condition: FilterCondition, hadFocus = false): void {
-    if (hadFocus) {
-      searchInput?.focus({ preventScroll: true });
-    }
+  function toggle(condition: FilterCondition): void {
     query.toggle(condition);
   }
 
@@ -988,6 +985,7 @@
       <ConditionChips
         conditions={query.conditions}
         onRemove={toggle}
+        input={searchInput}
         look="row"
       />
     {/if}

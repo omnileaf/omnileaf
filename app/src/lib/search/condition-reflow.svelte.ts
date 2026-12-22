@@ -13,8 +13,8 @@ const REFLOW_ITEM = "[data-condition-reflow]";
 export function followConditionReflow(
   root: () => HTMLElement | null,
   conditions: () => string,
-  paused: () => boolean = () => false,
-): void {
+  composing: () => boolean = () => false,
+): () => void {
   const settings = hasAnimationsSetting() ? getAnimationsSetting() : undefined;
   let previousRoot: HTMLElement | null = null;
   let previousConditions = "";
@@ -38,25 +38,11 @@ export function followConditionReflow(
     previousRoot = container;
     previousConditions = container === null ? "" : nextConditions;
 
-    if (!moves || container === null) {
+    if (!moves || container === null || composing()) {
       cancel();
       return;
     }
-    if (paused()) {
-      revision++;
-      for (const animation of playing) {
-        if (animation.playState === "running") {
-          animation.pause();
-        }
-      }
-      return;
-    }
     if (!changed) {
-      for (const animation of playing) {
-        if (animation.playState === "paused") {
-          animation.play();
-        }
-      }
       return;
     }
 
@@ -84,6 +70,9 @@ export function followConditionReflow(
       }
       const easing = style.getPropertyValue("--ease-emphasized").trim();
       const rtl = style.direction === "rtl";
+      const clip = container
+        .querySelector("[data-condition-clip]")
+        ?.getBoundingClientRect();
       const shifted = Array.from(
         container.querySelectorAll<HTMLElement>(REFLOW_ITEM),
         (item) => {
@@ -92,7 +81,16 @@ export function followConditionReflow(
             return { item, frames: [{ opacity: 0 }, { opacity: 1 }] };
           }
           const after = item.getBoundingClientRect();
-          const x = rtl ? before.right - after.right : before.left - after.left;
+          let x = rtl ? before.right - after.right : before.left - after.left;
+          if (
+            clip !== undefined &&
+            item.parentElement?.hasAttribute("data-condition-clip")
+          ) {
+            const visible = Math.min(after.width, clip.width) / 2;
+            const min = clip.left + visible - after.right;
+            const max = clip.right - visible - after.left;
+            x = Math.max(min, Math.min(x, max));
+          }
           const y = before.y - after.y;
           return x === 0 && y === 0
             ? undefined
@@ -114,4 +112,5 @@ export function followConditionReflow(
   });
 
   onDestroy(cancel);
+  return cancel;
 }

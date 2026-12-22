@@ -9,6 +9,10 @@
   import type { FilterCondition } from "#lib/library/library-listing.ts";
   import { m } from "#lib/paraglide/messages.js";
 
+  import {
+    keepSearchInputFocus,
+    returnSearchInputFocus,
+  } from "./condition-focus";
   import { followConditionReflow } from "./condition-reflow.svelte";
   import { CONDITION_LABELS } from "./condition-labels";
 
@@ -41,11 +45,13 @@
   let {
     conditions,
     onRemove,
+    input = null,
     look,
     class: className,
   }: {
     conditions: readonly FilterCondition[];
-    onRemove: (condition: FilterCondition, hadFocus?: boolean) => void;
+    onRemove: (condition: FilterCondition) => void;
+    input?: HTMLInputElement | null;
     look: Look;
     class?: ClassValue;
   } = $props();
@@ -74,11 +80,12 @@
             label={removeLabel}
             type="button"
             aria-label={removeLabel}
+            onpointerdown={(event: PointerEvent) => {
+              keepSearchInputFocus(event, input);
+            }}
             onclick={(event: MouseEvent) => {
-              onRemove(
-                condition,
-                event.currentTarget === document.activeElement,
-              );
+              returnSearchInputFocus(event, input);
+              onRemove(condition);
             }}
           >
             {#snippet child({ props: removeProps })}
