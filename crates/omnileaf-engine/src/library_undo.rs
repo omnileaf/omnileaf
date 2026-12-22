@@ -407,10 +407,10 @@ mod bookmark_tests {
                 .await
                 .unwrap();
             let (entered, waiting) = oneshot::channel();
-            let (release, blocked) = mpsc::channel();
+            let (release, held) = mpsc::channel();
             let blocker = tokio::spawn(library.store.database().write(move |_| {
                 entered.send(()).unwrap();
-                blocked.recv().unwrap();
+                held.recv().unwrap();
                 Ok(())
             }));
             waiting.await.unwrap();

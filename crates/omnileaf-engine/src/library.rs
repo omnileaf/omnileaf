@@ -154,6 +154,12 @@ impl From<PathBuf> for LibraryFolders {
 
 pub type OpenTree = Arc<dyn Fn(&AndroidTree) -> Arc<dyn omnileaf_formats::Storage> + Send + Sync>;
 
+struct RestoreGuards {
+    _turn: crate::BackupTurn,
+    _catalog: OwnedMutexGuard<()>,
+    _bookmarks: OwnedMutexGuard<()>,
+}
+
 pub struct Library {
     pub(crate) store: Arc<Store>,
     reading: ReadingProgress,
@@ -377,14 +383,12 @@ impl Library {
 
     /// Waits for a backup being written to finish, so a restore never fails because a job was backing up.
     pub async fn restore_backup(&self, backup: crate::LibraryBackup) -> Result<(), LibraryError> {
-        let _turn = crate::library_backup::take_backup_turn().await;
-        let catalog = Arc::clone(&self.catalog_change_lock).lock_owned().await;
-        let bookmarks = Arc::clone(&self.bookmark_change_lock).lock_owned().await;
+        let guards = self.restore_guards().await;
         if self.schedule_gate.borrow().is_book_open {
             return Err(omnileaf_db::Error::PortableBackupReaderOpen.into());
         }
         crate::library_backup::note_restore_begun();
-        let committed = self.backup_committed(&backup, (catalog, bookmarks), || {});
+        let committed = self.backup_committed(&backup, guards, || {});
         self.reading.restore_backup(backup.0, committed).await?;
         self.note_catalog_written();
         Ok(())
@@ -419,9 +423,7 @@ impl Library {
         if let Err(error) = self.reading.save_now().await {
             return Err(Refused::NotExported(error, Box::new(backup)));
         }
-        let _turn = crate::library_backup::take_backup_turn().await;
-        let catalog = Arc::clone(&self.catalog_change_lock).lock_owned().await;
-        let bookmarks = Arc::clone(&self.bookmark_change_lock).lock_owned().await;
+        let guards = self.restore_guards().await;
         let is_reading = match self.reading.is_reading().await {
             Ok(is_reading) => is_reading,
             Err(error) => return Err(Refused::NotExported(error, Box::new(backup))),
@@ -445,7 +447,7 @@ impl Library {
         crate::library_backup::note_restore_begun();
         let committed = Arc::new(AtomicBool::new(false));
         let noted = Arc::clone(&committed);
-        let note = self.backup_committed(&backup, (catalog, bookmarks), move || {
+        let note = self.backup_committed(&backup, guards, move || {
             noted.store(true, Ordering::SeqCst);
         });
         let restored = self.reading.restore_backup(backup.0, note).await;
@@ -463,17 +465,25 @@ impl Library {
         })
     }
 
+    async fn restore_guards(&self) -> RestoreGuards {
+        RestoreGuards {
+            _turn: crate::library_backup::take_backup_turn().await,
+            _catalog: Arc::clone(&self.catalog_change_lock).lock_owned().await,
+            _bookmarks: Arc::clone(&self.bookmark_change_lock).lock_owned().await,
+        }
+    }
+
     fn backup_committed(
         &self,
         backup: &crate::LibraryBackup,
-        locks: (OwnedMutexGuard<()>, OwnedMutexGuard<()>),
+        guards: RestoreGuards,
         note: impl FnOnce() + Send + 'static,
     ) -> impl FnOnce() + Send + 'static {
         let hides_adult = backup.0.hides_adult();
         let scans = self.folder_scans.clone();
         let end_undo = self.recent_undo.end_session_on_commit();
         move || {
-            let _locks = locks;
+            let _guards = guards;
             end_undo();
             scans.adult_hiding_set(hides_adult);
             note();
@@ -3813,5 +3823,145 @@ fn file_to_show(book: &BookToRead) -> Option<PathBuf> {
         RootLocator::Path(_) | RootLocator::AppleBookmark { .. } => {
             Some(root_folder(&book.root).join(&book.location))
         }
+    }
+}
+
+#[cfg(test)]
+mod backup_turn_tests {
+    use std::{
+        cell::RefCell,
+        future::{Future, poll_fn, ready},
+        sync::mpsc,
+        task::Poll,
+        time::Duration,
+    };
+
+    use omnileaf_testkit::ScratchFolder;
+
+    use super::Library;
+    use crate::{
+        BackupMaking, BookId, LibraryBackup, SystemClock, read_backup_snapshot, take_backup_turn,
+    };
+
+    fn block_writer(library: &Library) -> mpsc::Sender<()> {
+        let (release, held) = mpsc::channel();
+        let queued = library.store.database().write(move |_| {
+            let _released = held.recv();
+            Ok(())
+        });
+        drop(queued);
+        release
+    }
+
+    enum RestoreCase {
+        DirectCommit,
+        SafetyCopyCommit,
+        SafetyCopyRollback,
+    }
+
+    async fn cancel_restore_while_writer_is_blocked(case: RestoreCase) {
+        const WAIT_LIMIT: Duration = Duration::from_secs(10);
+        let keeping = !matches!(case, RestoreCase::DirectCommit);
+        let fails = matches!(case, RestoreCase::SafetyCopyRollback);
+        let folder = ScratchFolder::new("cancelled-restore-turn");
+        let library = Library::open(folder.path().to_path_buf(), SystemClock)
+            .await
+            .unwrap();
+        let making = || BackupMaking {
+            app_version: "1".to_owned(),
+            device: "Sample device".to_owned(),
+            made_at_ms: 0,
+            utc_offset_minutes: 0,
+            tells_counts: false,
+        };
+        let incoming = library.export_backup(making(), Vec::new()).await.unwrap();
+        let backup = LibraryBackup::parse(&incoming.out).unwrap();
+        let book = BookId::try_from("0190a3e4-0000-8000-8000-000000000001".to_owned()).unwrap();
+        library
+            .set_bookmark_note(book, 0, "Original".to_owned())
+            .await
+            .unwrap();
+        let before = read_backup_snapshot(folder.path()).unwrap().digest();
+        if fails {
+            library
+                .store
+                .database()
+                .write(|transaction| {
+                    transaction.execute_batch(
+                        "CREATE TRIGGER fail_restore BEFORE DELETE ON book_bookmark_note
+                     BEGIN SELECT RAISE(ABORT, 'test restore failure'); END",
+                    )?;
+                    Ok(())
+                })
+                .await
+                .unwrap();
+        }
+
+        let release = RefCell::new((!keeping).then(|| block_writer(&library)));
+        let mut restore = Box::pin(async {
+            if keeping {
+                library
+                    .restore_backup_keeping(backup, making(), |_| {
+                        release.replace(Some(block_writer(&library)));
+                        ready(Ok::<_, ()>(()))
+                    })
+                    .await
+                    .unwrap();
+            } else {
+                library.restore_backup(backup).await.unwrap();
+            }
+        });
+        tokio::time::timeout(
+            WAIT_LIMIT,
+            poll_fn(|cx| {
+                assert!(restore.as_mut().poll(cx).is_pending());
+                if release.borrow().is_some() && library.catalog_change_lock.try_lock().is_err() {
+                    Poll::Ready(())
+                } else {
+                    Poll::Pending
+                }
+            }),
+        )
+        .await
+        .unwrap();
+        drop(restore);
+        assert!(library.catalog_change_lock.try_lock().is_err());
+
+        let mut backup_job = Box::pin(take_backup_turn());
+        assert!(
+            poll_fn(|cx| Poll::Ready(backup_job.as_mut().poll(cx)))
+                .await
+                .is_pending()
+        );
+
+        release.into_inner().unwrap().send(()).unwrap();
+        let _turn = tokio::time::timeout(WAIT_LIMIT, backup_job).await.unwrap();
+        let after = read_backup_snapshot(folder.path()).unwrap().digest();
+        assert_eq!(before == after, fails);
+        assert_eq!(
+            library
+                .bookmark_note(book, 0)
+                .await
+                .unwrap()
+                .as_ref()
+                .map(crate::BookmarkNote::as_str),
+            fails.then_some("Original")
+        );
+        assert!(library.bookmark_change_lock.try_lock().is_ok());
+    }
+
+    #[tokio::test]
+    async fn cancelled_plain_restore_holds_the_backup_turn_until_the_writer_commits() {
+        cancel_restore_while_writer_is_blocked(RestoreCase::DirectCommit).await;
+    }
+
+    #[tokio::test]
+    async fn cancelled_restore_with_a_safety_copy_holds_the_backup_turn_until_commit() {
+        cancel_restore_while_writer_is_blocked(RestoreCase::SafetyCopyCommit).await;
+    }
+
+    #[tokio::test]
+    async fn cancelled_restore_releases_the_backup_turn_on_writer_failure() {
+        cancel_restore_while_writer_is_blocked(RestoreCase::SafetyCopyRollback).await;
     }
 }
