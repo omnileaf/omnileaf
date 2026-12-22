@@ -1,6 +1,4 @@
 <script lang="ts">
-  import { onDestroy } from "svelte";
-
   import { getAnimationsSetting } from "#lib/appearance/animations.svelte.ts";
   import { Button } from "#lib/components/ui/button/index.ts";
   import { phoneOf } from "#lib/page/platform.ts";
@@ -19,41 +17,79 @@
   const chrome = getReaderChrome();
   const animations = getAnimationsSetting();
   const phone = $derived(phoneOf(chrome.platform, chrome.width));
-  const canSlide = $derived(canSlidePageTurn(speed, animations, phone));
   const incomingSide = $derived(direction === "rightToLeft" ? "-100%" : "100%");
   const outgoingSide = $derived(direction === "rightToLeft" ? "100%" : "-100%");
 
+  const motion = $derived({
+    speed,
+    direction,
+    phone,
+    canSlide: canSlidePageTurn(speed, animations, phone),
+  });
+
   let track: HTMLDivElement | undefined = $state();
-  let hasTurned = $state(false);
-  let flight: Animation | undefined;
+  let shown: "first" | "second" = $state("first");
+  const other = $derived(shown === "first" ? "second" : "first");
+  let flight: { animation: Animation; motion: typeof motion } | undefined;
 
   function replay(): void {
-    flight?.cancel();
-    hasTurned = true;
-    if (track === undefined || !canSlide) {
+    flight?.animation.cancel();
+    flight = undefined;
+    shown = other;
+    if (track === undefined || !motion.canSlide) {
       return;
     }
     const timing = slideTiming(
       track,
-      { start: "fromRest", settle: phone === "android" ? "spring" : "curve" },
-      speed,
+      {
+        start: "fromRest",
+        settle: motion.phone === "android" ? "spring" : "curve",
+      },
+      motion.speed,
     );
     if (timing.duration > 0) {
-      flight = track.animate(
-        [{ translate: incomingSide }, { translate: "none" }],
-        timing,
-      );
+      flight = {
+        animation: track.animate(
+          [{ translate: incomingSide }, { translate: "none" }],
+          timing,
+        ),
+        motion,
+      };
     }
   }
 
   $effect(() => {
-    if (!canSlide) {
-      flight?.cancel();
-    }
+    const current = motion;
+    return () => {
+      if (flight?.motion === current) {
+        flight.animation.cancel();
+        flight = undefined;
+      }
+    };
   });
-
-  onDestroy(() => flight?.cancel());
 </script>
+
+{#snippet miniature(page: typeof shown)}
+  <div
+    class={[
+      "grid gap-2xs rounded-control border border-border bg-card p-xs block-2xl inline-xl",
+      page === "first" ? "content-start" : "content-end",
+    ]}
+  >
+    <div
+      class={[
+        "rounded-full bg-muted block-2xs",
+        page === "second" && "inline-2/3",
+      ]}
+    ></div>
+    <div
+      class={[
+        "rounded-full bg-muted block-2xs",
+        page === "first" && "inline-2/3",
+      ]}
+    ></div>
+  </div>
+{/snippet}
 
 <div class="col-span-full flex flex-wrap items-center justify-end gap-sm">
   <div
@@ -61,29 +97,15 @@
     data-page-turn-preview
     class="overflow-hidden rounded-control border border-border bg-chip block-3xl inline-3xl"
   >
-    <div
-      bind:this={track}
-      class="relative block-full inline-full"
-      style:translate={hasTurned ? undefined : incomingSide}
-    >
+    <div bind:this={track} class="relative block-full inline-full">
       <div
         class="absolute inset-none grid place-items-center"
         style:translate={outgoingSide}
       >
-        <div
-          class="grid content-start gap-2xs rounded-control border border-border bg-card p-xs block-2xl inline-xl"
-        >
-          <div class="rounded-full bg-muted block-2xs"></div>
-          <div class="rounded-full bg-muted block-2xs inline-2/3"></div>
-        </div>
+        {@render miniature(other)}
       </div>
       <div class="absolute inset-none grid place-items-center">
-        <div
-          class="grid content-end gap-2xs rounded-control border border-border bg-card p-xs block-2xl inline-xl"
-        >
-          <div class="rounded-full bg-muted block-2xs inline-2/3"></div>
-          <div class="rounded-full bg-muted block-2xs"></div>
-        </div>
+        {@render miniature(shown)}
       </div>
       {#if phone === "android"}
         <div

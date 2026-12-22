@@ -1,4 +1,4 @@
-import type { Locator } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 
 import { DEFAULT_BACKEND, expect, settle, test as base } from "./fixtures.ts";
 import { BOOK_ID, readerBackend, servePages } from "./reader-book.ts";
@@ -27,6 +27,58 @@ const test = base.extend<{ replayContext: ReplayContext }>({
     });
   },
 });
+
+async function openSettings(page: Page): Promise<Locator> {
+  await page
+    .getByRole("button", { name: "Reading settings", exact: true })
+    .click();
+  return page
+    .getByRole("dialog", { name: "Reading settings" })
+    .or(page.getByRole("complementary", { name: "Reading settings" }));
+}
+
+async function shownMiniature(preview: Locator): Promise<string | undefined> {
+  return preview.evaluate((viewport) => {
+    const frame = viewport.getBoundingClientRect();
+    const center = frame.left + frame.width / 2;
+    const shown = [
+      ...viewport.querySelectorAll(":scope > div > div > div"),
+    ].find((miniature) => {
+      const bounds = miniature.getBoundingClientRect();
+      return bounds.left < center && bounds.right > center;
+    });
+    const first = shown?.firstElementChild;
+    const last = shown?.lastElementChild;
+    if (!shown || !first || !last) {
+      return undefined;
+    }
+    const card = shown.getBoundingClientRect();
+    const emptyAbove = first.getBoundingClientRect().top - card.top;
+    const emptyBelow = card.bottom - last.getBoundingClientRect().bottom;
+    return emptyAbove < emptyBelow ? "start" : "end";
+  });
+}
+
+async function startPreview(replay: Locator) {
+  return replay.evaluate((button, selector) => {
+    const preview = button.parentElement?.querySelector(selector);
+    if (!(button instanceof HTMLButtonElement) || !preview) {
+      throw new Error("Page turn preview is missing");
+    }
+    button.click();
+    return preview.getAnimations({ subtree: true }).map((animation) => {
+      const effect = animation.effect;
+      if (!(effect instanceof KeyframeEffect)) {
+        throw new Error("Page turn keyframes are missing");
+      }
+      const { duration, easing } = effect.getTiming();
+      const from: unknown = effect.getKeyframes()[0]?.["translate"];
+      animation.pause();
+      animation.currentTime = 0;
+      return { duration, easing, from };
+    });
+  }, PREVIEW);
+}
 
 async function replayButton(settings: Locator): Promise<Locator> {
   await expect(settings).toBeVisible();
@@ -78,12 +130,7 @@ for (const example of cases) {
       await page.goto(`/read/${BOOK_ID}`);
       const shown = page.getByRole("img", { name: "Page 1", exact: true });
       await expect(shown).toBeVisible();
-      await page
-        .getByRole("button", { name: "Reading settings", exact: true })
-        .click();
-      const settings = page
-        .getByRole("dialog", { name: "Reading settings" })
-        .or(page.getByRole("complementary", { name: "Reading settings" }));
+      const settings = await openSettings(page);
       const replay = await replayButton(settings);
       if (speed === "fast") {
         await settings.getByRole("combobox", { name: "Page turn" }).click();
@@ -96,37 +143,9 @@ for (const example of cases) {
         history: history.length,
         url: location.href,
       }));
-      const track = preview.locator("> div");
       const initial = direction === "rightToLeft" ? "-100%" : "100%";
-      await expect(track).toHaveCSS("translate", initial);
-      expect(
-        await preview.evaluate(
-          (element) => element.getAnimations({ subtree: true }).length,
-        ),
-      ).toBe(0);
-
-      const motion = await replay.evaluate((button, selector) => {
-        const preview = button.parentElement?.querySelector(selector);
-        if (
-          !(button instanceof HTMLButtonElement) ||
-          preview === null ||
-          preview === undefined
-        ) {
-          throw new Error("Page turn preview is missing");
-        }
-        button.click();
-        button.click();
-        return preview.getAnimations({ subtree: true }).map((animation) => {
-          const effect = animation.effect;
-          if (!(effect instanceof KeyframeEffect)) {
-            throw new Error("Page turn keyframes are missing");
-          }
-          const { duration, easing } = effect.getTiming();
-          const from: unknown = effect.getKeyframes()[0]?.["translate"];
-          animation.finish();
-          return { duration, easing, from };
-        });
-      }, PREVIEW);
+      const start = await shownMiniature(preview);
+      expect(start).toBe("start");
 
       const easing = await preview.evaluate(
         (element, token) => {
@@ -137,18 +156,26 @@ for (const example of cases) {
         },
         usesSpring ? "--ease-fast-spatial" : "--ease-emphasized",
       );
-      expect(motion).toEqual(
-        duration === 0
-          ? []
-          : [
-              {
-                duration,
-                easing,
-                from: initial,
-              },
-            ],
-      );
-      await expect(track).toHaveCSS("translate", "none");
+      const expectedMotion =
+        duration === 0 ? [] : [{ duration, easing, from: initial }];
+      let previous = start;
+      for (const turn of [1, 2]) {
+        expect(await startPreview(replay)).toEqual(expectedMotion);
+        if (duration > 0) {
+          const firstFrame = await shownMiniature(preview);
+          expect(firstFrame, "turn starts on the resting page").toBe(previous);
+          await preview.evaluate((element) => {
+            for (const animation of element.getAnimations({ subtree: true })) {
+              animation.finish();
+            }
+          });
+        }
+        const resting = await shownMiniature(preview);
+        expect(resting, `visible page changes on turn ${String(turn)}`).toBe(
+          turn === 1 ? "end" : "start",
+        );
+        previous = resting;
+      }
       await expect(shown).toBeVisible();
       expect(reportedPages).toEqual(reportedBefore);
       expect(
@@ -169,24 +196,20 @@ test(
     await servePages(page);
     await page.goto(`/read/${BOOK_ID}`);
     await page.addStyleTag({ content: "html { font-size: 200%; }" });
-    await page
-      .getByRole("button", { name: "Reading settings", exact: true })
-      .click();
-    const settings = page
-      .getByRole("dialog", { name: "Reading settings" })
-      .or(page.getByRole("complementary", { name: "Reading settings" }));
+    const settings = await openSettings(page);
     const replay = await replayButton(settings);
-    const track = settings.locator(PREVIEW).locator("> div");
+    const preview = settings.locator(PREVIEW);
+    expect(await shownMiniature(preview)).toBe("start");
     await settings.getByRole("combobox", { name: "Page turn" }).focus();
     await page.keyboard.press("Tab");
     await expect(replay).toBeFocused();
 
     await page.keyboard.press("Space");
 
-    await expect(track).toHaveCSS("translate", "none");
+    expect(await shownMiniature(preview)).toBe("end");
     if (info.project.use.hasTouch === true) {
       await replay.tap();
-      await expect(track).toHaveCSS("translate", "none");
+      expect(await shownMiniature(preview)).toBe("start");
       expect(
         await replay.evaluate(
           (button) => button.getBoundingClientRect().height,
@@ -195,3 +218,38 @@ test(
     }
   },
 );
+
+for (const change of ["speed", "direction", "reduced motion"] as const) {
+  test(`cancels an in-flight preview when ${change} changes`, async ({
+    page,
+  }) => {
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await servePages(page);
+    await page.goto(`/read/${BOOK_ID}`);
+    const settings = await openSettings(page);
+    const replay = await replayButton(settings);
+    const preview = settings.locator(PREVIEW);
+    await settings.getByRole("combobox", { name: "Page turn" }).click();
+    await page.getByRole("option", { name: "Slow · 500 ms" }).click();
+    expect(await startPreview(replay)).toHaveLength(1);
+
+    if (change === "reduced motion") {
+      await page.emulateMedia({ reducedMotion: "reduce" });
+    } else if (change === "direction") {
+      await settings
+        .getByRole("combobox", { name: "Reading mode" })
+        .selectOption({ label: "Right to left" });
+    } else {
+      await settings.getByRole("combobox", { name: "Page turn" }).click();
+      await page.getByRole("option", { name: "Fast · 220 ms" }).click();
+    }
+
+    await expect
+      .poll(() =>
+        preview.evaluate(
+          (element) => element.getAnimations({ subtree: true }).length,
+        ),
+      )
+      .toBe(0);
+  });
+}
