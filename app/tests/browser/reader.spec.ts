@@ -1174,7 +1174,7 @@ test.describe("the reading direction", () => {
     await expect(quickSettings).toHaveCount(1);
     await expect(quickSettings.getByRole("button")).toHaveText(
       viewportOf(page).width >= EXPANDED_MIN_WIDTH
-        ? [/^\s*Left to right/, "Two pages", "Fit height", "Light"]
+        ? [/^\s*Left to right/, "Two pages", "Fit", "Light"]
         : [/^\s*Left to right/, "Two pages", "Light"],
     );
   });

@@ -15,7 +15,7 @@ import ReaderTopBarHarness from "./ReaderTopBarHarness.svelte";
 
 const DESKTOP = { width: 1280, height: 800 };
 const COMMAND_LABELS = ["Shortcuts", "Bookmark", "Settings", "Full screen"];
-const QUICK_SETTINGS = ["Two pages", "Fit height", "Light"];
+const QUICK_SETTINGS = ["Two pages", "Fit", "Light"];
 const DIRECTION = /^Left to right/;
 const BACKINGS = ["#000000", "#ffffff"] as const;
 const THEMES = ["light", "dark"] as const;

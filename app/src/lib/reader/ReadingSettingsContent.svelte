@@ -7,6 +7,7 @@
   import AutoScrollSpeedSetting from "./AutoScrollSpeedSetting.svelte";
   import CropBordersSwitch from "./CropBordersSwitch.svelte";
   import KeepScreenOnSwitch from "./KeepScreenOnSwitch.svelte";
+  import PageFitSelect from "./PageFitSelect.svelte";
   import LightSliders from "./LightSliders.svelte";
   import type { SeriesReadingDirection } from "./reading-direction.svelte.ts";
   import { getReaderChrome } from "./reader-chrome.svelte.ts";
@@ -237,23 +238,14 @@
         settings.change("layout", layout);
       }}
     />
-    <SettingChoice
+    <PageFitSelect
       {control}
-      label={m.reader_fit()}
-      choices={[
-        { value: "screen", label: m.reader_fit_screen() },
-        { value: "width", label: m.reader_fit_width() },
-        { value: "height", label: m.reader_fit_height_choice() },
-      ]}
-      chosen={look.fit}
-      onChoose={(fit: PageFit) => {
+      fit={look.fit}
+      noteClass={content.pagedNote}
+      onFit={(fit: PageFit) => {
         settings.change("fit", fit);
       }}
-    >
-      <p class={[content.pagedNote, "expanded:hidden"]}>
-        {m.reader_fit_zoom_hint()}
-      </p>
-    </SettingChoice>
+    />
     <PageFilterSelect {settings} {control} />
     <SettingChoice
       {control}

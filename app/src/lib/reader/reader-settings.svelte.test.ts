@@ -163,6 +163,27 @@ test("keeps the upgrade default while ignoring invalid settings", () => {
   expect(settings.look).toEqual({ ...DEFAULT_LOOK, pageTurn: "instant" });
 });
 
+test("remembers original size separately from the shared and series fits", () => {
+  const store = memoryStore();
+  const shared = new ReaderDefaults(store);
+  shared.change("fit", "original");
+  const series = new ReaderSettings(store, SERIES);
+  series.applyTo("series");
+  series.change("fit", "height");
+
+  const reloaded = new ReaderSettings(store, SERIES);
+
+  expect(reloaded.look.fit).toBe("height");
+  expect(new ReaderSettings(store, OTHER_SERIES).look.fit).toBe("original");
+  reloaded.applyTo("all");
+  expect(reloaded.look.fit).toBe("original");
+  reloaded.change("fit", "width");
+  reloaded.applyTo("series");
+  reloaded.change("fit", "original");
+  expect(new ReaderSettings(store, SERIES).look.fit).toBe("original");
+  expect(new ReaderDefaults(store).look.fit).toBe("width");
+});
+
 test("starts new readers at Normal and remembers an explicit speed", () => {
   const store = memoryStore();
   const settings = new ReaderSettings(store, SERIES);

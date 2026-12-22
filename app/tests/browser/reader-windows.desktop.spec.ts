@@ -155,7 +155,7 @@ for (const [scheme, theme] of Object.entries(THEMES)) {
         forcedColors: "active",
       });
       const twoPages = page.getByRole("button", { name: "Two pages" });
-      const fitHeight = page.getByRole("button", { name: "Fit height" });
+      const fit = page.getByRole("button", { name: "Fit" });
       const highlight = await systemColour(page, "Highlight");
       const highlightText = await systemColour(page, "HighlightText");
 
@@ -166,7 +166,7 @@ for (const [scheme, theme] of Object.entries(THEMES)) {
         .poll(async () => (await layerOf(twoPages)).fill)
         .toBe(highlight);
       await expect(twoPages).toHaveCSS("color", highlightText);
-      expect((await layerOf(fitHeight)).fill).toMatch(NO_FILL);
+      expect((await layerOf(fit)).fill).toMatch(NO_FILL);
     });
 
     test("outlines a hovered command in forced colours, where its tint would vanish", async ({

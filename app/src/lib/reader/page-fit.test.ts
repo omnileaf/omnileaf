@@ -55,3 +55,10 @@ test("fits a page inside the space when fitting the screen", () => {
     fittedSize({ width: 1000, height: 1500 }, SPACE),
   );
 });
+
+test.each([
+  { width: 120, height: 180 },
+  { width: 1800, height: 2700 },
+])("keeps a $width × $height page at its original size", (page) => {
+  expect(fittedTo(page, SPACE, "original")).toEqual(page);
+});

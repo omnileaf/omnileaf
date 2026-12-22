@@ -166,7 +166,7 @@ test("joins the quick settings into one group of outlined buttons", async ({
   await openBook(page);
   const buttons = quickSettings(page).getByRole("button");
   const names = isWide(page)
-    ? [/^Left to right/, /^Two pages/, /^Fit height/, /^Light/]
+    ? [/^Left to right/, /^Two pages/, /^Fit/, /^Light/]
     : [/^Left to right/, /^Two pages/, /^Light/];
 
   await expect(buttons).toHaveCount(names.length);
@@ -238,7 +238,7 @@ test.describe("in a window narrower than a large screen", () => {
         .locator("main > div:has(input[type=range])")
         .getByRole("group", { name: "Quick settings" })
         .getByRole("button"),
-    ).toHaveText([/^\s*Left to right/, "Two pages", "Fit height", "Light"]);
+    ).toHaveText([/^\s*Left to right/, "Two pages", "Fit", "Light"]);
     const seriesCrumb = await boxOf(
       crumbs.getByRole("link", { name: LONG_SERIES_TITLE, exact: true }),
     );

@@ -387,10 +387,15 @@
     return thumb.restingOn === shown ? spread : [];
   }
 
-  function ratioOf(index: number): number | undefined {
+  function sourceSizeOf(index: number): Size | null {
     const page = pages[index];
-    const size =
-      page === undefined ? null : sizeOfPage(page, croppedSizes.get(page.path));
+    return page === undefined
+      ? null
+      : sizeOfPage(page, croppedSizes.get(page.path));
+  }
+
+  function ratioOf(index: number): number | undefined {
+    const size = sourceSizeOf(index);
     return size === null || size.height <= 0
       ? undefined
       : size.width / size.height;
@@ -416,21 +421,22 @@
   }
 
   function sizeOf(index: number, pagesShown: Spread, scale: number): Size {
-    const ratio = ratioOf(index);
-    if (ratio === undefined) {
-      return scaled(
-        { width: spaceWidth / pagesShown.length, height: spaceHeight },
-        scale,
-      );
+    const space = {
+      width: spaceWidth / pagesShown.length,
+      height: spaceHeight,
+    };
+    const source = sourceSizeOf(index);
+    if (source === null || source.width <= 0 || source.height <= 0) {
+      return scaled(space, scale);
     }
+    if (fit === "original") {
+      return scaled(fittedTo(source, space, fit), scale);
+    }
+    const ratio = source.width / source.height;
     const spreadHeight = heightOfSpread(pagesShown);
     return scaled(
       spreadHeight === undefined
-        ? fittedTo(
-            { width: ratio, height: 1 },
-            { width: spaceWidth / pagesShown.length, height: spaceHeight },
-            fit,
-          )
+        ? fittedTo({ width: ratio, height: 1 }, space, fit)
         : { width: spreadHeight * ratio, height: spreadHeight },
       scale,
     );
@@ -642,6 +648,16 @@
       top: box.top + held.shareDown * box.height - held.y,
       behavior: "instant",
     });
+  }
+
+  export function canPanAcross(): boolean {
+    return (
+      spaceWidth > 0 &&
+      spread.reduce(
+        (width, index) => width + sizeOf(index, spread, zoom).width,
+        0,
+      ) > spaceWidth
+    );
   }
 
   export function shiftInFlight(): number {
@@ -956,6 +972,7 @@
 
 <div class={["absolute inset-none contain-paint", READER_GROUNDS[background]]}>
   <div
+    dir={fit === "original" ? (isReversed ? "rtl" : "ltr") : undefined}
     bind:this={scroller}
     bind:clientWidth={spaceWidth}
     bind:clientHeight={spaceHeight}
@@ -978,6 +995,7 @@
             : "hidden"}
       <div
         aria-hidden={isNeighbour ? "true" : undefined}
+        dir={fit === "original" ? "ltr" : undefined}
         data-turns={isOnScreen ? cell.offset : undefined}
         class={[
           "flex",
