@@ -5,6 +5,7 @@ import type {
   BackupStatus,
   commands,
   FoldersToLink,
+  FolderToLink,
   RecentBackup,
 } from "#lib/ipc/bindings.ts";
 import { failureNotice, MAY_LAPSE } from "#lib/notices/notice-failure.ts";
@@ -29,7 +30,12 @@ export class BackupsPage {
   recent: readonly RecentBackup[] = $state.raw([]);
   foldersToLink: FoldersToLink = $state.raw(NO_FOLDERS);
   isBackingUp = $state(false);
+  isChanging = $state(false);
   #shownFailure: Notice | undefined;
+  #statusRead = 0;
+  #recentRead = 0;
+  #foldersRead = 0;
+  #active = true;
 
   constructor(
     private readonly backups: BackupsCommands,
@@ -42,52 +48,104 @@ export class BackupsPage {
   }
 
   async load(): Promise<void> {
-    const [status, recent, folders] = await Promise.all([
-      this.backups.automaticBackups(),
-      this.backups.recentBackups(),
-      this.backups.foldersToLink(),
+    await Promise.all([
+      this.#readStatus(),
+      this.#readRecent(),
+      this.readFoldersToLink(),
     ]);
-    if (status.status === "ok") {
+  }
+
+  async #readStatus(): Promise<void> {
+    const read = ++this.#statusRead;
+    const status = await this.backups.automaticBackups();
+    if (
+      this.#isActive() &&
+      read === this.#statusRead &&
+      !this.isChanging &&
+      status.status === "ok"
+    ) {
       this.status = status.data;
+      this.onRead();
     }
-    if (recent.status === "ok") {
+  }
+
+  async #readRecent(): Promise<void> {
+    const read = ++this.#recentRead;
+    const recent = await this.backups.recentBackups();
+    if (
+      this.#isActive() &&
+      read === this.#recentRead &&
+      recent.status === "ok"
+    ) {
       this.recent = recent.data;
     }
-    if (folders.status === "ok") {
-      this.foldersToLink = folders.data;
-    }
-    this.onRead();
   }
 
   async readFoldersToLink(): Promise<void> {
+    const read = ++this.#foldersRead;
     const folders = await this.backups.foldersToLink();
-    if (folders.status === "ok") {
+    if (
+      this.#isActive() &&
+      read === this.#foldersRead &&
+      folders.status === "ok"
+    ) {
       this.foldersToLink = folders.data;
     }
   }
 
-  async change(settings: AutomaticBackups): Promise<void> {
+  restored(folders: FolderToLink[]): void {
+    ++this.#foldersRead;
+    this.foldersToLink = { folders, putOff: false };
+    void this.#readStatus();
+    void this.#readRecent();
+  }
+
+  async change(settings: Partial<AutomaticBackups>): Promise<void> {
     const before = this.status;
-    if (before !== undefined) {
-      this.status = { ...before, settings };
+    if (
+      !this.#isActive() ||
+      before === undefined ||
+      this.isChanging ||
+      this.isBackingUp
+    ) {
+      return;
     }
-    const changed = await this.backups.changeAutomaticBackups(settings);
-    if (changed.status === "ok") {
-      this.status = changed.data;
-      this.onRead();
-    } else {
-      this.status = before;
+    this.isChanging = true;
+    ++this.#statusRead;
+    const next = { ...before.settings, ...settings };
+    this.status = { ...before, settings: next };
+    try {
+      const changed = await this.backups.changeAutomaticBackups(next);
+      ++this.#statusRead;
+      this.status = changed.status === "ok" ? changed.data : before;
+      if (this.#isActive() && changed.status === "ok") {
+        this.onRead();
+      }
+    } finally {
+      this.isChanging = false;
     }
   }
 
+  #isActive(): boolean {
+    return this.#active;
+  }
+
+  dispose(): void {
+    this.#active = false;
+    this.#withdrawFailure();
+  }
+
   async backUpNow(): Promise<void> {
-    if (this.isBackingUp) {
+    if (!this.#isActive() || this.isBackingUp || this.isChanging) {
       return;
     }
     this.#withdrawFailure();
     this.isBackingUp = true;
     try {
       const made = await this.backups.backUpNow();
+      if (!this.#isActive()) {
+        return;
+      }
       if (made.status === "error") {
         this.#fail(m.backups_backup_failed(), true);
         return;
@@ -115,13 +173,15 @@ export class BackupsPage {
           }
           break;
       }
+      await this.#readStatus();
+      void this.#readRecent();
     } finally {
       this.isBackingUp = false;
     }
-    await this.load();
   }
 
   async putOffLinking(): Promise<void> {
+    ++this.#foldersRead;
     this.foldersToLink = { ...this.foldersToLink, putOff: true };
     await this.backups.putOffLinkingFolders();
   }

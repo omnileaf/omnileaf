@@ -360,3 +360,65 @@ test("says a copy failed and offers to try again", async () => {
   said.shown[0]?.action?.run();
   expect(copy.isOpen).toBe(true);
 });
+
+test("publishes status while Recent is still waiting for its provider", async () => {
+  const provider =
+    Promise.withResolvers<
+      Awaited<ReturnType<ReturnType<typeof sample>["recentBackups"]>>
+    >();
+  const page = new BackupsPage(
+    { ...sample(), recentBackups: () => provider.promise },
+    () => heard().notices,
+  );
+
+  const loading = page.load();
+
+  await vi.waitFor(() => {
+    expect(page.status).toEqual(NEVER_BACKED_UP);
+  });
+  expect(page.recent).toEqual([]);
+  provider.resolve(ok([]));
+  await loading;
+});
+
+test("serializes changes and backup, leaving older status reads behind", async () => {
+  const stale = Promise.withResolvers<ReturnType<typeof ok<BackupStatus>>>();
+  const written = Promise.withResolvers<ReturnType<typeof ok<BackupStatus>>>();
+  const base = sample();
+  const read = vi
+    .fn(base.automaticBackups)
+    .mockImplementationOnce(base.automaticBackups)
+    .mockReturnValueOnce(stale.promise);
+  const change = vi
+    .fn(base.changeAutomaticBackups)
+    .mockReturnValueOnce(written.promise);
+  const backUp = vi.fn(base.backUpNow);
+  const page = new BackupsPage(
+    {
+      ...base,
+      automaticBackups: read,
+      changeAutomaticBackups: change,
+      backUpNow: backUp,
+    },
+    () => heard().notices,
+  );
+  await page.load();
+
+  const loading = page.load();
+  const changing = page.change({ keep: "thirty" });
+  await page.change({ every: "week" });
+  await page.backUpNow();
+  written.resolve(
+    ok({
+      ...NEVER_BACKED_UP,
+      settings: { ...NEVER_BACKED_UP.settings, keep: "thirty" },
+    }),
+  );
+  await changing;
+  stale.resolve(ok(NEVER_BACKED_UP));
+  await loading;
+
+  expect(change).toHaveBeenCalledOnce();
+  expect(backUp).not.toHaveBeenCalled();
+  expect(page.status?.settings.keep).toBe("thirty");
+});
