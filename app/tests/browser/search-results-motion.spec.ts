@@ -133,9 +133,9 @@ test("reveals only the latest reply and keeps the typed query and focus", async 
 
 test("retains the arrow-selected series when a changed query reorders it", async ({
   page,
-  isMobile,
+  platform,
 }) => {
-  test.skip(isMobile, "the phone results use links");
+  test.skip(platform === "android", "Android results use links");
   const field = await openSearch(page);
   const chosen = page.getByRole("option", { name: /Sample Series 0001/ });
   await field.fill("initial");
@@ -161,9 +161,9 @@ test("retains the arrow-selected series when a changed query reorders it", async
 
 test("keeps selection dormant while the first page lacks the series", async ({
   page,
-  isMobile,
+  platform,
 }) => {
-  test.skip(isMobile, "the phone results use links");
+  test.skip(platform === "android", "Android results use links");
   const field = await openSearch(page);
   const chosen = page.getByRole("option", { name: /Sample Series 0001/ });
   await field.fill("initial");
@@ -197,9 +197,9 @@ async function scrollResults(page: Page, edge: "start" | "end"): Promise<void> {
 
 test("restores the active option when paging brings back the selected series", async ({
   page,
-  isMobile,
+  platform,
 }) => {
-  test.skip(isMobile, "the phone results use links");
+  test.skip(platform === "android", "Android results use links");
   const field = await openSearch(page);
   const chosen = page.getByRole("option", { name: /Sample Series 0001/ });
   await field.fill("initial");
@@ -228,9 +228,9 @@ test("restores the active option when paging brings back the selected series", a
 
 test("reconciles the active option after a library refresh reorders the same search", async ({
   page,
-  isMobile,
+  platform,
 }) => {
-  test.skip(isMobile, "the phone results use links");
+  test.skip(platform === "android", "Android results use links");
   const field = await openSearch(page);
   const chosen = page.getByRole("option", { name: /Sample Series 0001/ });
   await field.fill("initial");
@@ -258,9 +258,9 @@ test("reconciles the active option after a library refresh reorders the same sea
 
 test("only names the active option while manual scrolling leaves it drawn", async ({
   page,
-  isMobile,
+  platform,
 }) => {
-  test.skip(isMobile, "the phone results use links");
+  test.skip(platform === "android", "Android results use links");
   const field = await openSearch(page);
   const chosen = page.getByRole("option", { name: /Sample Series 0050/ });
   await field.fill("reranked");
