@@ -91,7 +91,8 @@ function image(page: Page, number: number): Locator {
 async function showControls(page: Page): Promise<void> {
   const controls = page.getByRole("button", { name: "Show the controls" });
   if (await controls.isVisible()) {
-    await controls.click();
+    await page.keyboard.press("m");
+    await expect(controls).toHaveCount(0);
   }
 }
 
