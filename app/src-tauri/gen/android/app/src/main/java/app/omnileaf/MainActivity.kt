@@ -128,13 +128,18 @@ class MainActivity : TauriActivity() {
     }
 
     fun orient(orientation: ScreenOrientation) {
+        if (!orientation.isManual) {
+            this.orientation = orientation
+        }
         requestedOrientation = orientation.requestedOn(resources.configuration.smallestScreenWidthDp)
         this.orientation = orientation
     }
 
     private fun turnScreen(configuration: Configuration) {
-        val supportedOrientation = if (orientation.isManual && !supportsReaderOrientation()) ScreenOrientation.FollowDevice else orientation
-        requestedOrientation = supportedOrientation.requestedOn(configuration.smallestScreenWidthDp)
+        if (orientation.isManual && !supportsReaderOrientation()) {
+            orientation = ScreenOrientation.FollowDevice
+        }
+        requestedOrientation = orientation.requestedOn(configuration.smallestScreenWidthDp)
     }
 }
 

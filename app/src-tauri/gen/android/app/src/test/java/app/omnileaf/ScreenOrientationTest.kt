@@ -31,11 +31,18 @@ class ScreenOrientationTest {
     }
 
     @Test
-    fun `newer Android ignores locks on large displays and multi window cannot turn the display`() {
-        assertEquals(true, supportsManualOrientation(35, 800, false))
-        assertEquals(true, supportsManualOrientation(36, 599, false))
-        assertEquals(false, supportsManualOrientation(36, 600, false))
-        assertEquals(false, supportsManualOrientation(37, 800, false))
-        assertEquals(false, supportsManualOrientation(35, 400, true))
+    fun `Android 16 and newer use rounded app width for the orientation limit`() {
+        assertEquals(true, supportsManualOrientation(35, 800f))
+        assertEquals(true, supportsManualOrientation(36, 599.4f))
+        assertEquals(false, supportsManualOrientation(36, 599.5f))
+        assertEquals(false, supportsManualOrientation(36, 599.6f))
+        assertEquals(false, supportsManualOrientation(37, 800f))
+    }
+
+    @Test
+    fun `unavailable display measurements cannot enable orientation preferences`() {
+        assertEquals(false, supportsManualOrientation(35, 0f))
+        assertEquals(false, supportsManualOrientation(36, Float.NaN))
+        assertEquals(false, supportsManualOrientation(37, Float.POSITIVE_INFINITY))
     }
 }

@@ -77,9 +77,9 @@ mod android {
         #[error("the screen orientation plugin is not registered")]
         NotRegistered,
         #[error("turn the screen")]
-        Turn(PluginInvokeError),
+        Turn(#[source] PluginInvokeError),
         #[error("read screen orientation support")]
-        Support(PluginInvokeError),
+        Support(#[source] PluginInvokeError),
     }
 
     pub(crate) fn plugin() -> TauriPlugin<Wry> {

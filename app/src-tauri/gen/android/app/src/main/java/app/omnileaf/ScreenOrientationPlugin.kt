@@ -3,6 +3,7 @@ package app.omnileaf
 import android.app.Activity
 import android.content.pm.PackageManager
 import android.content.res.Configuration
+import android.graphics.Point
 import android.os.Build
 import app.tauri.annotation.Command
 import app.tauri.annotation.InvokeArg
@@ -55,13 +56,15 @@ class ScreenOrientationPlugin(
 
 internal fun Activity.supportsReaderOrientation(): Boolean {
     val isTelevision = resources.configuration.uiMode and Configuration.UI_MODE_TYPE_MASK == Configuration.UI_MODE_TYPE_TELEVISION
-    if (isTelevision ||
+    if (isInMultiWindowMode || isTelevision ||
         !packageManager.hasSystemFeature(PackageManager.FEATURE_SCREEN_PORTRAIT) ||
         !packageManager.hasSystemFeature(PackageManager.FEATURE_SCREEN_LANDSCAPE)
     ) {
         return false
     }
-    val bounds = windowManager.maximumWindowMetrics.bounds
-    val shortestSideDp = minOf(bounds.width(), bounds.height()) / resources.displayMetrics.density
-    return supportsManualOrientation(Build.VERSION.SDK_INT, shortestSideDp.toInt(), isInMultiWindowMode)
+    val attachedDisplay = window.decorView.display ?: return false
+    val smallest = Point()
+    attachedDisplay.getCurrentSizeRange(smallest, Point())
+    val smallestWidthDp = smallest.x / resources.displayMetrics.density
+    return supportsManualOrientation(Build.VERSION.SDK_INT, smallestWidthDp)
 }

@@ -2,6 +2,7 @@ package app.omnileaf
 
 import android.content.pm.ActivityInfo
 import android.os.Build
+import kotlin.math.roundToInt
 
 private const val TABLET_SMALLEST_WIDTH_DP = 600
 
@@ -49,6 +50,7 @@ internal fun screenOrientationFromCommand(value: String?): ScreenOrientation? =
 /** Android 16 and later ignore app orientation locks on large displays. */
 internal fun supportsManualOrientation(
     sdk: Int,
-    displayWidthDp: Int,
-    isInMultiWindow: Boolean,
-): Boolean = !isInMultiWindow && (sdk < Build.VERSION_CODES.BAKLAVA || displayWidthDp < TABLET_SMALLEST_WIDTH_DP)
+    displayWidthDp: Float,
+): Boolean =
+    displayWidthDp.isFinite() && displayWidthDp > 0f &&
+        (sdk < Build.VERSION_CODES.BAKLAVA || displayWidthDp.roundToInt() < TABLET_SMALLEST_WIDTH_DP)
