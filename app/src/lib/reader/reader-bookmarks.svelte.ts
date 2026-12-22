@@ -179,6 +179,7 @@ class BookBookmarks {
         tone: "warning",
         icon: BookmarkX,
         title: failureTitle(pages),
+        mayLapse: true,
         get body() {
           return displayTitle();
         },

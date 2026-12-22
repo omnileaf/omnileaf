@@ -1,6 +1,7 @@
 import type { Page } from "@playwright/test";
 
 import { DEFAULT_LIBRARY_VIEW } from "../../src/lib/ipc/bindings.ts";
+import { notices } from "./failed-actions.ts";
 import type { FakeBackend } from "./fake-backend.ts";
 import { CommandFailure, emitFakeEvent } from "./fake-backend.ts";
 import { DEFAULT_BACKEND, expect, test } from "./fixtures.ts";
@@ -219,8 +220,14 @@ test.describe(
           .locator("main > header")
           .getByRole("button", { name: "Bookmark this page" })
           .click();
-        const notice = page.getByText("Couldn’t keep the bookmark");
+        const failure = /^Couldn’t change the bookmark on page \d+$/u;
+        const notice = page.getByText(failure);
         await expect(notice).toBeVisible();
+        await expect(
+          notices(page)
+            .filter({ has: notice })
+            .getByRole("button", { name: "Try again" }),
+        ).toBeVisible();
 
         await capture(page);
 
