@@ -1171,12 +1171,12 @@ fn refuses_an_empty_or_unclean_name_wherever_it_is_read() {
     }
 }
 
-/// Builds the file that costs a reader the most memory while passing every limit: the records that cost the most memory per byte at their count limits, then bookmarks and members filling what the budget leaves.
+/// Builds the file that costs a reader the most memory while passing every limit: the records that cost the most memory per byte at their count limits, then bookmarks, a one-letter note on each, and members filling what the budget leaves.
 #[expect(
     clippy::too_many_lines,
     reason = "every record kind's body, count and order sit in one place to check against the limits"
 )]
-fn costliest_file() -> (Vec<u8>, RecordCounts, u64) {
+fn costliest_file() -> (Vec<u8>, RecordCounts, u32, u64) {
     let template = *series(0).as_bytes();
     let id = |space: u8, number: u32| {
         let mut bytes = template;
@@ -1219,6 +1219,7 @@ fn costliest_file() -> (Vec<u8>, RecordCounts, u64) {
         ]
         .concat()
     };
+    let note = |number: u32| [&bookmark(number)[..], &[1, b'n']].concat();
     let category_member =
         |number: u32| [id(4, number / 2), id(2, number % count(MOST_CATEGORIES))].concat();
     let tag_member = |number: u32| [id(4, number / 2), id(3, number % count(MOST_TAGS))].concat();
@@ -1241,6 +1242,7 @@ fn costliest_file() -> (Vec<u8>, RecordCounts, u64) {
         fitting
     };
     let bookmarks = fill(MOST_BOOKMARKS, length(0x11, &bookmark(0)));
+    let notes = fill(usize::try_from(bookmarks).unwrap(), length(0x12, &note(0)));
     let category_members = fill(MOST_MEMBERS, length(0x32, &category_member(0)));
     let tag_members = fill(MOST_MEMBERS, length(0x33, &tag_member(0)));
     let removed_books = fill(MOST_REMOVED_BOOKS, length(0x40, &removed(0)));
@@ -1270,6 +1272,7 @@ fn costliest_file() -> (Vec<u8>, RecordCounts, u64) {
     let decompressed: u64 = fixed - u64::from(count(MOST_TAGS)) * 18
         + tags * length(0x31, &tag(0))
         + u64::from(bookmarks) * length(0x11, &bookmark(0))
+        + u64::from(notes) * length(0x12, &note(0))
         + u64::from(category_members) * length(0x32, &category_member(0))
         + u64::from(tag_members) * length(0x33, &tag_member(0))
         + u64::from(removed_books) * length(0x40, &removed(0))
@@ -1278,6 +1281,7 @@ fn costliest_file() -> (Vec<u8>, RecordCounts, u64) {
     let records = std::iter::once((0x01, header))
         .chain((0..counts.reading).map(|number| (0x10, reading(number))))
         .chain((0..bookmarks).map(|number| (0x11, bookmark(number))))
+        .chain((0..notes).map(|number| (0x12, note(number))))
         .chain((0..counts.sessions).map(|number| (0x20, session(number))))
         .chain((0..counts.hidden_from_history).map(|number| (0x21, hidden(number))))
         .chain((0..counts.categories).map(|number| (0x30, category(number))))
@@ -1289,8 +1293,9 @@ fn costliest_file() -> (Vec<u8>, RecordCounts, u64) {
         .chain((0..folders).map(|number| (0x41, folder(number))))
         .chain(std::iter::once((0x50, preferences)));
     (
-        test_stream::file_of_records(v2::FORMAT, records),
+        test_stream::file_of_records(v2::FORMAT_WITH_NOTES, records),
         counts,
+        notes,
         decompressed,
     )
 }
@@ -1309,13 +1314,13 @@ pub(super) fn peak_memory() -> u64 {
 
 #[cfg(target_os = "linux")]
 #[test]
-#[ignore = "measures the peak memory of reading the costliest file format 2 allows; run alone in release"]
+#[ignore = "measures the peak memory of reading the costliest file the format allows; run alone in release"]
 #[expect(
     clippy::print_stderr,
     reason = "the measurement is the result a person reads"
 )]
 fn reading_the_costliest_file_stays_well_under_a_gigabyte() {
-    let (file, counts, decompressed) = costliest_file();
+    let (file, counts, notes, decompressed) = costliest_file();
     std::fs::write("/proc/self/clear_refs", "5").unwrap();
     let before = peak_memory();
 
@@ -1324,8 +1329,9 @@ fn reading_the_costliest_file_stays_well_under_a_gigabyte() {
 
     let peak = peak_memory();
     assert_eq!(summary.counts.books, counts.reading);
+    assert_eq!(notes, counts.bookmarks);
     eprintln!(
-        "file {} bytes, {decompressed} decompressed, {counts:?}; peak {} MiB before reading, {} MiB while reading and previewing",
+        "file {} bytes, {decompressed} decompressed, {counts:?}, {notes} notes; peak {} MiB before reading, {} MiB while reading and previewing",
         file.len(),
         before / (1024 * 1024),
         peak / (1024 * 1024)
@@ -1351,7 +1357,7 @@ async fn fills_a_library_to_every_limit_for_the_restore_measurement() {
     let _ = std::fs::remove_dir_all(&folder);
     std::fs::create_dir_all(&folder).unwrap();
     let store = Store::new(Database::open(&config).unwrap(), FixedClock);
-    let (file, _, _) = costliest_file();
+    let (file, _, _, _) = costliest_file();
 
     store
         .restore_backup(PortableBackup::parse(&file).unwrap())
@@ -1369,7 +1375,7 @@ async fn fills_a_library_to_every_limit_for_the_restore_measurement() {
 async fn restoring_the_costliest_file_over_a_full_library_stays_within_768_mib() {
     let config = full_library_config();
     assert!(config.path.exists(), "run the first step first");
-    let (file, counts, _) = costliest_file();
+    let (file, counts, notes, _) = costliest_file();
     let store = Store::new(Database::open(&config).unwrap(), FixedClock);
     std::fs::write("/proc/self/clear_refs", "5").unwrap();
     let before = peak_memory();
@@ -1381,7 +1387,7 @@ async fn restoring_the_costliest_file_over_a_full_library_stays_within_768_mib()
     drop(store);
     std::fs::remove_dir_all(config.path.parent().unwrap()).unwrap();
     eprintln!(
-        "{counts:?}; peak {} MiB before restoring, {} MiB while reading and restoring",
+        "{counts:?}, {notes} notes; peak {} MiB before restoring, {} MiB while reading and restoring",
         before / (1024 * 1024),
         peak / (1024 * 1024)
     );
