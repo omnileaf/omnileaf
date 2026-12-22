@@ -72,6 +72,43 @@ async function holdNewScreens(page: Page): Promise<HeldMove> {
   };
 }
 
+const TAP_LET_THROUGH = "test:tap-let-through";
+
+/** Holds back what the next tap starts, as a busy phone does between a link's tap and the move it makes, until the test lets it through. */
+async function holdTheNextTap(page: Page): Promise<() => Promise<void>> {
+  await page.evaluate((letThrough) => {
+    const frame = window.requestAnimationFrame.bind(window);
+    const timer = window.setTimeout.bind(window);
+    const held: (() => void)[] = [];
+    window.addEventListener(
+      "click",
+      () => {
+        window.requestAnimationFrame = (run) => held.push(() => frame(run));
+        window.setTimeout = ((run: () => void, ms?: number) =>
+          held.push(() => timer(run, ms))) as typeof window.setTimeout;
+        timer(() => {
+          window.requestAnimationFrame = frame;
+          window.setTimeout = timer;
+        });
+      },
+      { capture: true, once: true },
+    );
+    window.addEventListener(
+      letThrough,
+      () => {
+        for (const start of held) {
+          start();
+        }
+      },
+      { once: true },
+    );
+  }, TAP_LET_THROUGH);
+  return () =>
+    page.evaluate((letThrough) => {
+      window.dispatchEvent(new Event(letThrough));
+    }, TAP_LET_THROUGH);
+}
+
 function captureButton(page: Page) {
   return reportCaptureControls(page).getByRole("button", {
     name: english.report_capture,
@@ -366,9 +403,8 @@ test.describe(
       await expectTheDraftWhole(page, undefined);
     });
 
-    test("keeps the draft for Report a problem when the way back is cut short", async ({
-      page,
-    }) => {
+    /** Cancels a capture with a draft and holds the report on the way back, until the returned function answers it. */
+    async function cancelTowardsAHeldReport(page: Page): Promise<() => void> {
       await page.goto("/settings/about/report");
       await page
         .getByRole("textbox", { name: english.report_reply_email })
@@ -386,12 +422,12 @@ test.describe(
         .getByRole("button", { name: english.report_screenshot_cancel })
         .click();
       await expect(page).toHaveURL(/\/settings\/about$/u);
-      await tab(page, "Library").click();
-      answerTheReport();
-      await expect(reportCaptureControls(page)).toHaveCount(0);
-      await page.waitForTimeout(AFTER_THE_MOVE_MS);
-      await expect(page).not.toHaveURL(REPORT);
+      return () => {
+        answerTheReport();
+      };
+    }
 
+    async function openTheReportFromSettings(page: Page): Promise<void> {
       await tab(page, "Settings").click();
       await page
         .getByRole("link", {
@@ -403,7 +439,53 @@ test.describe(
           name: new RegExp(`^${english.about_report_problem}`, "u"),
         })
         .click();
+    }
+
+    test("keeps the draft for Report a problem when the way back is cut short", async ({
+      page,
+    }) => {
+      const answerTheReport = await cancelTowardsAHeldReport(page);
+
+      await tab(page, "Library").click();
+      answerTheReport();
+      await expect(reportCaptureControls(page)).toHaveCount(0);
+      await page.waitForTimeout(AFTER_THE_MOVE_MS);
+      await expect(page).not.toHaveURL(REPORT);
+
+      await openTheReportFromSettings(page);
       await expectTheDraftWhole(page, undefined);
+    });
+
+    test("keeps the draft when the report lands between the tap that leaves it and its move", async ({
+      page,
+    }) => {
+      const answerTheReport = await cancelTowardsAHeldReport(page);
+      const letTheTapThrough = await holdTheNextTap(page);
+
+      await tab(page, "Library").click();
+      answerTheReport();
+      await expectTheDraftWhole(page, undefined);
+      await letTheTapThrough();
+      await expect(page).toHaveURL(/\/$/u);
+
+      await openTheReportFromSettings(page);
+      await expectTheDraftWhole(page, undefined);
+    });
+
+    test("lets the draft go when a tap leaves the report once it is shown", async ({
+      page,
+    }) => {
+      const answerTheReport = await cancelTowardsAHeldReport(page);
+      answerTheReport();
+      await expectTheDraftWhole(page, undefined);
+
+      await tab(page, "Library").click();
+      await expect(page).toHaveURL(/\/$/u);
+
+      await openTheReportFromSettings(page);
+      await expect(
+        page.getByRole("textbox", { name: english.report_reply_email }),
+      ).toHaveValue("");
     });
   },
 );
