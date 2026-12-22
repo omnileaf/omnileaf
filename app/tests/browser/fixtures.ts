@@ -221,6 +221,7 @@ export const DEFAULT_BACKEND: FakeBackend = {
   categorylessSeries: () => ({ series: [], next: null }),
   categorylessSeriesCount: () => 0,
   orientScreen: () => null,
+  screenOrientationSupported: () => false,
   changeFullScreen: () => false,
   openBook: () => {
     throw new CommandFailure({

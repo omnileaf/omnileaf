@@ -1,7 +1,7 @@
 <script lang="ts">
   import { Clock, SlidersHorizontal, X } from "@lucide/svelte";
   import { Dialog } from "bits-ui";
-  import { onMount } from "svelte";
+  import { onMount, tick } from "svelte";
   import { on } from "svelte/events";
   import { MediaQuery } from "svelte/reactivity";
 
@@ -19,6 +19,8 @@
   import { EXPANDED_QUERY } from "#lib/page/breakpoints.ts";
   import { m } from "#lib/paraglide/messages.js";
 
+  import type { ReaderOrientation } from "./reader-orientation.svelte.ts";
+
   import {
     READER_GLASS,
     READER_ICON_SIZE,
@@ -35,6 +37,7 @@
   import { WINDOWS_FLYOUT } from "./windows-reader-bar.ts";
 
   let {
+    orientation,
     isOpen,
     settings,
     reading,
@@ -44,6 +47,7 @@
     onReaderHeight,
     onReturnToPage,
   }: {
+    orientation?: ReaderOrientation | undefined;
     isOpen: boolean;
     settings: ReaderSettings;
     reading: SeriesReadingDirection;
@@ -57,6 +61,56 @@
   const isWide = new MediaQuery(EXPANDED_QUERY);
   const titleId = $props.id();
   const chrome = getReaderChrome();
+  const isAside = $derived(isWide.current || chrome.isCommandBar);
+  $effect(() => {
+    if (isOpen) {
+      orientation?.refresh();
+    }
+  });
+
+  let wasAside = false;
+  let isTransferringOrientationFocus = false;
+
+  $effect.pre(() => {
+    const movesToAside = isAside && !wasAside;
+    wasAside = isAside;
+    const panel = isAside ? "aside" : '[role="dialog"]';
+    const focused = document.activeElement?.closest(
+      "[data-reader-orientation]",
+    );
+    isTransferringOrientationFocus = false;
+    if (!isOpen) {
+      return;
+    }
+    if (focused === null || focused === undefined) {
+      if (movesToAside) {
+        requestAnimationFrame(returnFocusAfterResize);
+      }
+      return;
+    }
+    isTransferringOrientationFocus = true;
+
+    void tick().then(() => {
+      if (focused.isConnected) {
+        return;
+      }
+      const current = document.querySelector(
+        `${panel} [data-reader-settings="${titleId}"] [data-reader-orientation]`,
+      );
+      current
+        ?.querySelector<HTMLElement>(
+          '[role="radio"][aria-checked="true"], [role="status"][tabindex="-1"]',
+        )
+        ?.focus({ preventScroll: true });
+    });
+  });
+
+  function returnFocusAfterResize(): void {
+    if (isOpen && isAside) {
+      onReturnToPage?.();
+    }
+  }
+
   const sheet = $derived(
     readingSettingsSheetLook(chrome.platform, chrome.width),
   );
@@ -116,6 +170,11 @@
   });
 
   function returnFocus(event: Event): void {
+    const isMovingToAside = isOpen && isAside;
+    if (isMovingToAside && isTransferringOrientationFocus) {
+      event.preventDefault();
+      return;
+    }
     if (sheet.phone !== undefined && onReturnToPage !== undefined) {
       event.preventDefault();
       onReturnToPage();
@@ -131,7 +190,13 @@
   });
 </script>
 
-{#if isWide.current || chrome.isCommandBar}
+<svelte:window
+  onresize={() => {
+    orientation?.refresh();
+  }}
+/>
+
+{#if isAside}
   {#if isOpen}
     <aside
       bind:offsetHeight={paneHeight}
@@ -166,8 +231,9 @@
           <X size={readerIconSize(chrome.platform)} aria-hidden="true" />
         </Button>
       </div>
-      <div class="flex-1 overflow-y-auto p-lg">
+      <div data-reader-settings={titleId} class="flex-1 overflow-y-auto p-lg">
         <ReadingSettingsContent
+          {orientation}
           {settings}
           {reading}
           {seriesTitle}
@@ -232,8 +298,12 @@
           </Button>
         {/if}
       </div>
-      <div class={["overflow-y-auto pbe-sheet-bottom", sheet.list, sheet.body]}>
+      <div
+        data-reader-settings={titleId}
+        class={["overflow-y-auto pbe-sheet-bottom", sheet.list, sheet.body]}
+      >
         <ReadingSettingsContent
+          {orientation}
           {settings}
           {reading}
           {seriesTitle}

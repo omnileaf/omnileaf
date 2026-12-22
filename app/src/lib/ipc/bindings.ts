@@ -172,6 +172,7 @@ export const commands = {
 	secondsPerPage: number | null,
 } | null, IpcError>(__TAURI_INVOKE("reading_summary", { id })),
 	orientScreen: (orientation: ScreenOrientation) => typedError<null, IpcError>(__TAURI_INVOKE("orient_screen", { orientation })),
+	screenOrientationSupported: () => typedError<boolean, IpcError>(__TAURI_INVOKE("screen_orientation_supported")),
 	changeFullScreen: (change: FullScreenChange) => typedError<boolean, IpcError>(__TAURI_INVOKE("change_full_screen", { change })),
 	libraryListing: () => typedError<LibraryListing, IpcError>(__TAURI_INVOKE("library_listing")),
 	setLibraryListing: (listing: LibraryListing) => typedError<null, IpcError>(__TAURI_INVOKE("set_library_listing", { listing })),
@@ -1378,7 +1379,7 @@ export type ScanTask = { kind: "adding"; startedBy: StartedBy; beingAdded: Folde
 
 export type ScreenOrientation = "followDevice" | 
 /**  Upright on phones and turning with the device on tablets, as the rest of the app is laid out. */
-"portraitOnPhones";
+"portraitOnPhones" | "portrait" | "landscape";
 
 export type SentProblemReport = {
 	code: ReportCode,

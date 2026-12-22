@@ -1,6 +1,8 @@
 <script lang="ts">
   import { m } from "#lib/paraglide/messages.js";
 
+  import type { ReaderOrientation } from "./reader-orientation.svelte.ts";
+
   import ApplyToChoice from "./ApplyToChoice.svelte";
   import AutoScrollSpeedSetting from "./AutoScrollSpeedSetting.svelte";
   import CropBordersSwitch from "./CropBordersSwitch.svelte";
@@ -11,6 +13,7 @@
   import { readingSettingsContentLook } from "./reading-settings-content-look.ts";
   import PageFilterSelect from "./PageFilterSelect.svelte";
   import PageTurnSpeedSelect from "./PageTurnSpeedSelect.svelte";
+  import ReaderOrientationChoice from "./ReaderOrientationChoice.svelte";
   import ReadingModeSelect from "./ReadingModeSelect.svelte";
   import ReadingSession from "./ReadingSession.svelte";
   import type { SessionTimer } from "./session-timer.svelte.ts";
@@ -34,12 +37,14 @@
   import VolumeKeysSwitch from "./VolumeKeysSwitch.svelte";
 
   let {
+    orientation,
     settings,
     reading,
     seriesTitle,
     canUseMyPace,
     timer,
   }: {
+    orientation?: ReaderOrientation | undefined;
     settings: ReaderSettings;
     reading: SeriesReadingDirection;
     seriesTitle: string;
@@ -111,6 +116,9 @@
       <div class={content.group}>
         <PageFilterSelect {settings} {control} />
         <CropBordersSwitch {settings} look={switchRow} />
+        {#if orientation !== undefined}
+          <ReaderOrientationChoice {orientation} />
+        {/if}
         <KeepScreenOnSwitch {settings} look={switchRow} />
         <ShowPageCountSwitch {settings} look={switchRow} />
         <LightSliders
@@ -307,6 +315,9 @@
         {m.reader_screen_title()}
       </h3>
       <div class={content.group}>
+        {#if orientation !== undefined}
+          <ReaderOrientationChoice {orientation} />
+        {/if}
         <KeepScreenOnSwitch {settings} look={switchRow} />
         <CropBordersSwitch {settings} look={switchRow} />
         <ShowPageCountSwitch {settings} look={switchRow} />

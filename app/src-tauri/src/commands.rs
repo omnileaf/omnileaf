@@ -203,6 +203,7 @@ macro_rules! app_commands {
             book_read_time,
             reading_summary,
             orient_screen,
+            screen_orientation_supported,
             change_full_screen,
             library_listing,
             set_library_listing,
@@ -1622,6 +1623,12 @@ async fn reading_summary(
 #[specta::specta]
 async fn orient_screen(app: AppHandle, orientation: ScreenOrientation) -> Result<(), IpcError> {
     screen_orientation::orient(&app, orientation).await
+}
+
+#[tauri::command]
+#[specta::specta]
+async fn screen_orientation_supported(app: AppHandle) -> Result<bool, IpcError> {
+    screen_orientation::supported(&app).await
 }
 
 #[tauri::command(async)]

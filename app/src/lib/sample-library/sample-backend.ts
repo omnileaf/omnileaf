@@ -3348,6 +3348,7 @@ export function sampleBackend(
       return marked;
     },
     orientScreen: () => null,
+    screenOrientationSupported: () => false,
     changeFullScreen: (change) => {
       isFullScreen = change === "toggle" ? !isFullScreen : false;
       return isFullScreen;

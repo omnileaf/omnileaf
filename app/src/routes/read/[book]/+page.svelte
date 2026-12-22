@@ -11,6 +11,7 @@
   import { noticingFolderFinder } from "#lib/library/noticing-folder-finder.ts";
   import { getHiddenFileTypes } from "#lib/library/hidden-file-types.svelte.ts";
   import { getNotices } from "#lib/notices/notices.ts";
+  import { ReaderOrientation } from "#lib/reader/reader-orientation.svelte.ts";
   import Toasts from "#lib/notices/Toasts.svelte";
   import { getBookPresence } from "#lib/reader/book-presence.svelte.ts";
   import BookBackNav from "#lib/reader/BookBackNav.svelte";
@@ -130,6 +131,7 @@
   );
   const leaveReader = readerLeaving(() => wayBack);
   const tapWindow = readerTapWindow();
+  const orientation = new ReaderOrientation();
   const bookPresence = getBookPresence();
   const theme = getThemeSetting();
   let damagedBookRead: typeof shown | undefined = $state.raw();
@@ -150,12 +152,11 @@
     if (!hasOpenReader) {
       return;
     }
-    void commands.orientScreen("followDevice");
-    const lockScale = allowPinchZoom();
-    return () => {
-      lockScale();
-      void commands.orientScreen("portraitOnPhones");
-    };
+    return allowPinchZoom();
+  });
+
+  $effect(() => {
+    orientation.show(shown);
   });
 
   $effect(() => {
@@ -169,6 +170,7 @@
 
   onMount(() => {
     return () => {
+      orientation.close();
       bookPresence.isOpen = false;
       bookPresence.isBeingRead = false;
       void commands.changeFullScreen("leave");
@@ -202,6 +204,9 @@
         isPagedInto={page.state.readerPagedInto === true}
         {wayBack}
         {tapWindow}
+        orientation={data.appInfo.platform === "android"
+          ? orientation
+          : undefined}
         {leaveReader}
         isHandingOff={keepsLoadingPage}
       />
