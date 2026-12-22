@@ -11,7 +11,12 @@ import {
   test,
   viewportOf,
 } from "./fixtures.ts";
-import { NOT_STARTED, readerBook, servePages } from "./reader-book.ts";
+import {
+  NOT_STARTED,
+  readerBook,
+  servePages,
+  waitForTheBook,
+} from "./reader-book.ts";
 import { sampleSeries } from "./series-catalog.ts";
 import { FakeShelf, SERIES_ID, SERIES_TITLE } from "./series-shelf.ts";
 
@@ -76,6 +81,7 @@ async function openBook(page: Page, index = 0): Promise<void> {
     .click();
   await expect(page).toHaveURL(READER_URL);
   await expect(seriesHeading(page)).toBeHidden();
+  await waitForTheBook(page);
 }
 
 async function backToSeries(page: Page): Promise<void> {

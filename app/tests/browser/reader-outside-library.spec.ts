@@ -1,11 +1,14 @@
+import type { Page } from "@playwright/test";
+
 import type { Platform } from "../../src/lib/ipc/bindings.ts";
 
 import { DEFAULT_BACKEND, expect, test } from "./fixtures.ts";
 import {
   NOT_STARTED,
   readerBook,
-  servePages,
   READER_MORE,
+  servePages,
+  waitForTheBook,
 } from "./reader-book.ts";
 import { stopTheClock } from "./stopped-clock.ts";
 
@@ -30,6 +33,12 @@ test.use({
   backend: { ...DEFAULT_BACKEND, openBook: () => BOOK },
 });
 
+async function openBook(page: Page): Promise<void> {
+  await servePages(page);
+  await page.goto(`/read/${BOOK.id}`);
+  await waitForTheBook(page);
+}
+
 test.describe(
   "a book opened from outside the library",
   { tag: "@native" },
@@ -38,8 +47,7 @@ test.describe(
       page,
       platform,
     }) => {
-      await servePages(page);
-      await page.goto(`/read/${BOOK.id}`);
+      await openBook(page);
 
       const banner = page
         .getByRole("status")
@@ -57,9 +65,7 @@ test.describe(
       page,
     }) => {
       await page.clock.install();
-      await servePages(page);
-      await page.goto(`/read/${BOOK.id}`);
-      await expect(page.getByRole("heading", { level: 1 })).toBeAttached();
+      await openBook(page);
       await stopTheClock(page);
       await page.getByRole("button", { name: READER_MORE }).focus();
       await page.keyboard.press("Enter");
@@ -74,8 +80,7 @@ test.describe(
 
     test("sits below the status bar", async ({ page }) => {
       const STATUS_BAR_PX = 48;
-      await servePages(page);
-      await page.goto(`/read/${BOOK.id}`);
+      await openBook(page);
       await page.evaluate((top) => {
         document.documentElement.style.setProperty(
           "--system-inset-top",
@@ -95,8 +100,7 @@ test.describe(
     test("goes back to the library, not the book's made-up series", async ({
       page,
     }) => {
-      await servePages(page);
-      await page.goto(`/read/${BOOK.id}`);
+      await openBook(page);
 
       await expect(
         page.getByRole("link", { name: "Back to the library" }),
@@ -106,8 +110,7 @@ test.describe(
     test("names no series anywhere a back link could point at it", async ({
       page,
     }) => {
-      await servePages(page);
-      await page.goto(`/read/${BOOK.id}`);
+      await openBook(page);
 
       await expect(page.getByRole("link", { name: SERIES_URL })).toHaveCount(0);
       await expect(page.locator(`a[href*="${FAKE_SERIES_ID}"]`)).toHaveCount(0);
@@ -116,8 +119,7 @@ test.describe(
     test("offers no way to jump to another book in the series", async ({
       page,
     }) => {
-      await servePages(page);
-      await page.goto(`/read/${BOOK.id}`);
+      await openBook(page);
 
       await expect(
         page.getByRole("button", { name: "Jump to a book" }),

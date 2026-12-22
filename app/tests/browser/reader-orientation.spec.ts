@@ -14,11 +14,13 @@ import {
   readerBackend,
   readerBook,
   servePages,
+  waitForTheBook,
 } from "./reader-book.ts";
 
 async function openReader(page: Page): Promise<void> {
   await servePages(page);
   await page.goto(`/read/${BOOK_ID}`);
+  await waitForTheBook(page);
 }
 
 async function clickReaderControl(page: Page, control: Locator): Promise<void> {

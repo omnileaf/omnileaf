@@ -7,6 +7,7 @@ import {
   readerBackend,
   servePages,
   tallStripBackend,
+  waitForTheBook,
 } from "./reader-book.ts";
 
 const TALL_PAGES = tallStripBackend(DEFAULT_BACKEND);
@@ -28,7 +29,7 @@ async function openBook(
   );
   await servePages(page);
   await page.goto(`/read/${BOOK_ID}`);
-  await expect(page.getByRole("heading", { level: 1 })).toBeAttached();
+  await waitForTheBook(page);
 }
 
 async function openSettings(page: Page): Promise<void> {
