@@ -39,18 +39,29 @@ async function openSettings(page: Page): Promise<void> {
 
 test.describe("reader orientation on Android", () => {
   const requests: string[] = [];
+  const closedBooks: string[] = [];
   let supported = true;
   let probes = 0;
   let nextSystemTurn: Promise<null> | undefined;
+  let nextBookReady: Promise<undefined> | undefined;
+  let nextBookOpenings = 0;
   let portrait = Promise.withResolvers<null>();
 
   test.use({
     backend: {
       ...readerBackend(onPlatform("android").backend),
-      openBook: (id) =>
-        id === NEXT_BOOK.id
-          ? { ...readerBook(NOT_STARTED), id, title: NEXT_BOOK.title }
-          : readerBook(NOT_STARTED),
+      openBook: async (id) => {
+        if (id !== NEXT_BOOK.id) {
+          return readerBook(NOT_STARTED);
+        }
+        nextBookOpenings++;
+        await nextBookReady;
+        return { ...readerBook(NOT_STARTED), id, title: NEXT_BOOK.title };
+      },
+      closeBook: (id) => {
+        closedBooks.push(id);
+        return null;
+      },
       screenOrientationSupported: () => {
         probes++;
         return supported;
@@ -69,9 +80,12 @@ test.describe("reader orientation on Android", () => {
 
   test.beforeEach(() => {
     requests.length = 0;
+    closedBooks.length = 0;
     supported = true;
     probes = 0;
     nextSystemTurn = undefined;
+    nextBookReady = undefined;
+    nextBookOpenings = 0;
     portrait = Promise.withResolvers<null>();
   });
 
@@ -249,6 +263,38 @@ test.describe("reader orientation on Android", () => {
 
     await expect(group.getByRole("radio", { name: "Landscape" })).toBeChecked();
     expect(requests).toEqual(["followDevice", "landscape"]);
+  });
+
+  test("holds an explicit preference while the next chapter opens and releases it when that is cancelled", async ({
+    page,
+  }) => {
+    const opening = Promise.withResolvers<undefined>();
+    nextBookReady = opening.promise;
+    await openReader(page);
+    await openSettings(page);
+    const group = page.getByRole("radiogroup", {
+      name: "Orientation preference",
+    });
+    await group.getByRole("radio", { name: "Landscape" }).click();
+    await expect.poll(() => requests).toEqual(["followDevice", "landscape"]);
+    await page.keyboard.press("Escape");
+    await expect(group).toHaveCount(0);
+
+    await clickReaderControl(
+      page,
+      page.getByRole("link", { name: `Next chapter: ${NEXT_BOOK.title}` }),
+    );
+    await expect.poll(() => nextBookOpenings).toBe(1);
+    expect(requests).toEqual(["followDevice", "landscape"]);
+
+    await page.keyboard.press("Escape");
+    await expect(page).not.toHaveURL(/\/read\//u);
+    const released = ["followDevice", "landscape", "portraitOnPhones"];
+    await expect.poll(() => requests).toEqual(released);
+
+    opening.resolve(undefined);
+    await expect.poll(() => closedBooks).toContain(NEXT_BOOK.id);
+    expect(requests).toEqual(released);
   });
 
   test("serializes rapid choices and keeps the latest selection after a stale failure", async ({
