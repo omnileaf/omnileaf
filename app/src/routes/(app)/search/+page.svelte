@@ -830,6 +830,9 @@
     conditions={query.conditions}
     {filterPlace}
     onType={(typed: string, caret: number) => query.type(typed, caret)}
+    onCompose={(typed: string) => {
+      query.compose(typed);
+    }}
     onRemove={toggle}
     onClear={() => {
       if (filterPlace === "token") {

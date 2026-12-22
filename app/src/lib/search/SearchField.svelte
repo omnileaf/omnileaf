@@ -1,6 +1,6 @@
 <script lang="ts">
   import { Search, X } from "@lucide/svelte";
-  import { onMount, tick } from "svelte";
+  import { onMount } from "svelte";
 
   import { Button } from "#lib/components/ui/button/index.ts";
   import { Icon } from "#lib/components/ui/icon/index.ts";
@@ -35,6 +35,7 @@
     conditions,
     filterPlace,
     onType,
+    onCompose,
     onRemove,
     onClear,
     onEscape,
@@ -51,6 +52,7 @@
       typed: string,
       caret: number,
     ) => { text: string; caret: number } | undefined;
+    onCompose: (typed: string) => void;
     onRemove: (condition: FilterCondition) => void;
     onClear: () => void;
     onEscape: () => void;
@@ -74,28 +76,19 @@
 
   let group = $state<HTMLDivElement | null>(null);
   let composing = $state(false);
-  let pendingComposition: HTMLInputElement | undefined;
 
-  const settleReflow = followConditionReflow(
-    () => group,
-    () => (filterPlace === "row" ? "" : conditions.join(" ")),
-    () => composing,
-  );
+  followConditionReflow(() => ({
+    root: filterPlace === "row" ? null : group,
+    conditions,
+    isComposing: composing,
+  }));
 
   onMount(() => {
     input?.setSelectionRange(text.length, text.length);
   });
 
-  /** Puts back the text the query kept, since taking a filter word out can leave it as it was before the keystroke. */
-  async function keepText(change: () => void): Promise<void> {
-    change();
-    await tick();
-    if (input !== null && input.value !== text) {
-      input.value = text;
-    }
-  }
-
-  function commitInput(field: HTMLInputElement): void {
+  /** Takes the field's words, putting back what the query kept of them with the caret beside the same letter. */
+  function commit(field: HTMLInputElement): void {
     const typed = field.value;
     const kept = onType(typed, field.selectionStart ?? typed.length);
     if (kept !== undefined && kept.text !== typed) {
@@ -105,47 +98,39 @@
   }
 
   function typeIn(event: Event & { currentTarget: HTMLInputElement }): void {
+    const field = event.currentTarget;
     if (composing || (event instanceof InputEvent && event.isComposing)) {
+      onCompose(field.value);
       return;
     }
-    pendingComposition = undefined;
-    commitInput(event.currentTarget);
-  }
-
-  function startComposition(): void {
-    settleReflow();
-    pendingComposition = undefined;
-    composing = true;
+    commit(field);
   }
 
   function endComposition(
     event: CompositionEvent & { currentTarget: HTMLInputElement },
   ): void {
-    const field = event.currentTarget;
-    composing = false;
-    pendingComposition = field;
-    queueMicrotask(() => {
-      if (
-        pendingComposition === field &&
-        input === field &&
-        field.isConnected
-      ) {
-        pendingComposition = undefined;
-        commitInput(field);
-      }
-    });
+    if (composing) {
+      composing = false;
+      commit(event.currentTarget);
+    }
+  }
+
+  /** Ends an input method's composition without taking its words, since one left running puts them back after they are cleared. */
+  function abandonComposition(): void {
+    if (composing) {
+      composing = false;
+      input?.blur();
+    }
   }
 
   function clear(): void {
-    if (composing) {
-      return;
-    }
-    void keepText(onClear);
+    abandonComposition();
+    onClear();
     input?.focus();
   }
 
   function keyDown(event: KeyboardEvent): void {
-    if (composing || isComposing(event)) {
+    if (isComposing(event)) {
       return;
     }
     if (onKey(event)) {
@@ -177,7 +162,7 @@
   {/if}
   {#if hasTokens}
     <div
-      data-condition-clip
+      data-condition-strip
       role="group"
       aria-label={m.search_conditions()}
       class="flex snap-x scrollbar-none items-center gap-sm overflow-x-auto min-inline-none"
@@ -189,7 +174,7 @@
             condition: CONDITION_LABELS[condition](),
           })}
           class="flex shrink-0 snap-start items-center rounded-full bg-native-button-primary px-native-search-token-inline text-native-notice-label/native-notice-label font-native-notice-label tracking-native-notice-label text-native-on-button-primary min-block-native-search-token {ROW_FOCUS_RING} focus-visible:outline-native-on-button-primary"
-          data-condition-reflow
+          data-condition-reflow="condition"
           onpointerdown={(event) => {
             keepSearchInputFocus(event, input);
           }}
@@ -224,7 +209,7 @@
     aria-autocomplete={listId === undefined ? undefined : "list"}
     aria-activedescendant={listId === undefined ? undefined : activeId}
     data-arrival-focus
-    data-condition-reflow
+    data-condition-reflow="query"
     aria-label={m.search_field()}
     placeholder={m.search_field()}
     maxlength={SEARCH_MAX_CHARS}
@@ -236,7 +221,9 @@
       "no-search-cancel text-body large:text-search-wide ios:max-medium:self-stretch ios:max-medium:text-native-search-field/native-search-field ios:max-medium:font-native-search-field ios:max-medium:tracking-native-search-field",
       hasTokens && "shrink-0 basis-1/2",
     ]}
-    oncompositionstart={startComposition}
+    oncompositionstart={() => {
+      composing = true;
+    }}
     oncompositionend={endComposition}
     oninput={typeIn}
     onkeydown={keyDown}

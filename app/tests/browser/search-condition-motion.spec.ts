@@ -1,328 +1,560 @@
-import type { Locator } from "@playwright/test";
+import type { CDPSession, Locator, Page } from "@playwright/test";
 
+import type { LibrarySearch, Platform } from "../../src/lib/ipc/bindings.ts";
+
+import { commandsAsked } from "./fake-backend.ts";
 import { DEFAULT_BACKEND, expect, test } from "./fixtures.ts";
+import { foundByTitle } from "./found-series.ts";
+import { sampleSeries } from "./series-catalog.ts";
 
-const FIELD = "Search your library";
-const UNREAD = "Remove the Unread filter";
-const STARTED = "Remove the Started filter";
+type Condition = "Unread" | "Started" | "Finished";
+
+const PHONE = { width: 390, height: 844 };
+const DESKTOP = { width: 1280, height: 800 };
 const ANIMATIONS_PREFERENCE = "omnileaf.animationsStill";
+const [FIRST, SECOND] = sampleSeries(2);
+const FIRST_TITLE = "Sample Series 0001";
+const SECOND_TITLE = "Sample Series 0002";
+if (FIRST === undefined || SECOND === undefined) {
+  throw new Error("the sample catalog lacks two series");
+}
 
-function reflows(target: Locator): Promise<number> {
-  return target.evaluate(
-    (node) =>
-      node
-        .getAnimations()
-        .filter(
-          (animation) =>
-            animation.effect instanceof KeyframeEffect &&
-            animation.effect
-              .getKeyframes()
-              .some((frame) => frame.translate !== undefined),
-        ).length,
+let asked: string[];
+
+test.use({
+  backend: {
+    ...DEFAULT_BACKEND,
+    librarySearch: (_after, search: LibrarySearch) => {
+      asked.push(search.text);
+      return { series: foundByTitle([FIRST]), next: null };
+    },
+  },
+});
+
+test.beforeEach(() => {
+  asked = [];
+});
+
+const PLACEMENTS = [
+  ["inside an iPhone's field", "ios"],
+  ["inside an Android phone's field", "android"],
+  ["in a row under a narrow window's field", "linux"],
+] as const satisfies readonly (readonly [string, Platform])[];
+
+function searchField(page: Page): Locator {
+  return page.getByLabel("Search your library", { exact: true });
+}
+
+function removeButton(page: Page, condition: Condition): Locator {
+  return page.getByRole("button", { name: `Remove the ${condition} filter` });
+}
+
+function chip(page: Page, condition: Condition): Locator {
+  return page
+    .locator("[data-condition-reflow]")
+    .filter({ hasText: new RegExp(`^\\s*${condition}`, "u") });
+}
+
+async function openSearch(page: Page, address = "/search"): Promise<Locator> {
+  await page.goto(address);
+  const field = searchField(page);
+  await expect(field).toBeVisible();
+  return field;
+}
+
+/** Opens a search already narrowed twice, whose filters are therefore drawn in place. */
+async function openFilteredSearch(page: Page): Promise<Locator> {
+  const field = await openSearch(page, "/search?q=unread%20started%20harbour");
+  await expect(removeButton(page, "Started")).toBeVisible();
+  await field.focus();
+  return field;
+}
+
+/** Counts what an element is moved by and faded by, at the moment it is asked. */
+function motionOf(target: Locator): Promise<{ moves: number; fades: number }> {
+  return target.evaluate((node) => {
+    const frames = node
+      .getAnimations()
+      .flatMap((animation) =>
+        animation.effect instanceof KeyframeEffect
+          ? [animation.effect.getKeyframes()]
+          : [],
+      );
+    return {
+      moves: frames.filter((all) =>
+        all.some((frame) => frame.translate !== undefined),
+      ).length,
+      fades: frames.filter((all) =>
+        all.some((frame) => frame.opacity !== undefined),
+      ).length,
+    };
+  });
+}
+
+function leftOf(target: Locator): Promise<number> {
+  return target.evaluate((node) => node.getBoundingClientRect().left);
+}
+
+const STILL = { moves: 0, fades: 0 };
+
+/** Leaves every chip where its movement starts, so a test can look at it for as long as it needs. */
+async function holdMovement(page: Page): Promise<void> {
+  await page.addInitScript(() => {
+    const animate = Object.getOwnPropertyDescriptors(Element.prototype).animate
+      .value;
+    if (animate === undefined) {
+      throw new Error("Web Animations are unavailable");
+    }
+    Element.prototype.animate = function (keyframes, options) {
+      const animation = animate.call(this, keyframes, options);
+      if (this.matches("[data-condition-reflow]")) {
+        animation.pause();
+      }
+      return animation;
+    };
+  });
+}
+
+/** Says what an input method says while its word is unfinished, leaving `value` in the field with the caret at `caret`. */
+async function compose(
+  field: Locator,
+  value: string,
+  caret = value.length,
+): Promise<void> {
+  await field.evaluate(
+    (input: HTMLInputElement, [typed, at]) => {
+      input.dispatchEvent(
+        new CompositionEvent("compositionstart", { bubbles: true }),
+      );
+      input.value = typed;
+      input.setSelectionRange(at, at);
+      input.dispatchEvent(
+        new InputEvent("input", { bubbles: true, isComposing: true }),
+      );
+    },
+    [value, caret] as const,
   );
 }
 
-for (const placement of ["inline", "row"] as const) {
-  test.describe(placement, () => {
-    test.use({
-      platform: placement === "inline" ? "ios" : "linux",
-      viewport: { width: 390, height: 844 },
-    });
+function finishComposing(field: Locator): Promise<void> {
+  return field.dispatchEvent("compositionend");
+}
 
-    test("keeps interim composition in the field and maps the committed caret", async ({
+function selectionOf(field: Locator): Promise<unknown[]> {
+  return field.evaluate((input: HTMLInputElement) => [
+    input.selectionStart,
+    input.selectionEnd,
+    input.selectionDirection,
+  ]);
+}
+
+async function watchFocusAndComposition(field: Locator): Promise<void> {
+  await field.evaluate((input: HTMLInputElement) => {
+    for (const ending of ["focusout", "compositionend"]) {
+      input.addEventListener(ending, () => {
+        input.dataset.interrupted = ending;
+      });
+    }
+  });
+}
+
+async function inputMethodOf(page: Page): Promise<{
+  compose(text: string): Promise<void>;
+  commit(text: string): Promise<void>;
+}> {
+  const session: CDPSession = await page.context().newCDPSession(page);
+  return {
+    compose: async (text) => {
+      await session.send("Input.imeSetComposition", {
+        text,
+        selectionStart: text.length,
+        selectionEnd: text.length,
+      });
+    },
+    commit: async (text) => {
+      await session.send("Input.insertText", { text });
+    },
+  };
+}
+
+for (const [place, platform] of PLACEMENTS) {
+  test.describe(`with its filters ${place}`, () => {
+    test.use({ platform, viewport: PHONE });
+
+    test("takes no filter word out of a word still being composed, and holds the field still", async ({
       page,
     }) => {
-      await page.goto("/search");
-      const field = page.getByLabel(FIELD, { exact: true });
-      await field.focus();
+      const field = await openSearch(page);
       await field.fill("harbour");
-      const remove = page.getByRole("button", { name: UNREAD });
       const before = await field.boundingBox();
 
-      await field.evaluate((input) => {
-        if (!(input instanceof HTMLInputElement))
-          throw new Error("Missing input");
-        input.dispatchEvent(
-          new CompositionEvent("compositionstart", { bubbles: true }),
-        );
-        input.value = "unread harbour";
-        input.setSelectionRange(7, 7);
-        input.dispatchEvent(
-          new InputEvent("input", { bubbles: true, isComposing: true }),
-        );
-        input.dispatchEvent(new InputEvent("input", { bubbles: true }));
-      });
+      await compose(field, "unread harbour", 7);
 
-      await expect(remove).toHaveCount(0);
       await expect(field).toHaveValue("unread harbour");
       await expect(field).toBeFocused();
+      expect(await selectionOf(field)).toEqual([7, 7, expect.anything()]);
+      await expect(removeButton(page, "Unread")).toHaveCount(0);
       expect(await field.boundingBox()).toEqual(before);
+    });
 
-      await field.dispatchEvent("compositionend", { data: "unread " });
-      await expect(remove).toBeVisible();
-      await expect(field).toHaveValue("harbour");
+    test("takes the filter word out once composing ends, with the caret left where it was", async ({
+      page,
+    }) => {
+      const field = await openSearch(page);
+      await field.fill("harbour gate");
+
+      await compose(field, "harbour unread gate", 15);
+      await finishComposing(field);
+
+      await expect(removeButton(page, "Unread")).toBeVisible();
+      await expect(field).toHaveValue("harbour gate");
       await expect(field).toBeFocused();
-      expect(
-        await field.evaluate(
-          (input) => input instanceof HTMLInputElement && input.selectionStart,
-        ),
-      ).toBe(0);
-      await field.press("X");
+      await page.keyboard.press("X");
+      await expect(field).toHaveValue("harbour Xgate");
+    });
+
+    test("searches for the words as they are composed", async ({ page }) => {
+      const field = await openSearch(page);
+
+      await compose(field, "harb");
+
+      await expect.poll(() => asked).toContain("harb");
+    });
+
+    test("keeps the text, focus and caret of an input method's words through a filter's removal", async ({
+      page,
+      browserName,
+    }) => {
+      test.skip(browserName !== "chromium", "Chromium input protocol");
+      const field = await openSearch(page);
+      await field.fill("unread harbour");
+      await expect(removeButton(page, "Unread")).toBeVisible();
+      await field.evaluate((input: HTMLInputElement) => {
+        input.setSelectionRange(0, 0);
+      });
+      await watchFocusAndComposition(field);
+      const inputMethod = await inputMethodOf(page);
+      await inputMethod.compose("finished ");
+      await expect(field).toHaveValue("finished harbour");
+
+      await removeButton(page, "Unread").click();
+
+      await expect(removeButton(page, "Unread")).toHaveCount(0);
+      await expect(field).toBeFocused();
+      await expect(field).not.toHaveAttribute("data-interrupted");
+      await expect(field).toHaveValue("finished harbour");
+      await expect(removeButton(page, "Finished")).toHaveCount(0);
+      await inputMethod.commit("finished ");
+      await expect(removeButton(page, "Finished")).toBeVisible();
+      await expect(field).toHaveValue("harbour");
+      await page.keyboard.press("X");
       await expect(field).toHaveValue("Xharbour");
     });
 
-    test.describe("with outstanding results", () => {
-      let requested = Promise.withResolvers<void>();
-      let release = Promise.withResolvers<void>();
+    test("clears words still being composed and takes new ones", async ({
+      page,
+      browserName,
+    }) => {
+      test.skip(browserName !== "chromium", "Chromium input protocol");
+      const field = await openSearch(page);
+      await field.focus();
+      const inputMethod = await inputMethodOf(page);
+      await inputMethod.compose("harb");
+      await expect(field).toHaveValue("harb");
+
+      await page.getByRole("button", { name: "Clear", exact: true }).click();
+
+      await expect(field).toHaveValue("");
+      await expect(field).toBeFocused();
+      await inputMethod.compose("gate");
+      await inputMethod.commit("gate");
+      await expect(field).toHaveValue("gate");
+      await inputMethod.commit(" unread ");
+      await expect(removeButton(page, "Unread")).toBeVisible();
+      await expect(field).toHaveValue("gate ");
+    });
+
+    test.describe("while results are loading", () => {
+      let answers: PromiseWithResolvers<void>;
 
       test.use({
         backend: {
           ...DEFAULT_BACKEND,
-          librarySearch: async (_after, search) => {
-            if (search.text === "harbour") {
-              requested.resolve();
-              await release.promise;
+          librarySearch: async (_after, search: LibrarySearch) => {
+            const isNarrowed = search.filter.unread === "only";
+            if (isNarrowed) {
+              await answers.promise;
             }
-            return { series: [], next: null };
+            return {
+              series: foundByTitle([isNarrowed ? SECOND : FIRST]),
+              next: null,
+            };
           },
         },
       });
 
       test.beforeEach(() => {
-        requested = Promise.withResolvers();
-        release = Promise.withResolvers();
+        answers = Promise.withResolvers();
       });
 
       test.afterEach(() => {
-        release.resolve();
+        answers.resolve();
       });
 
-      for (const action of ["click", "tap"] as const) {
-        test(`keeps focus and the selected range when removing with a ${action}`, async ({
+      for (const press of ["click", "tap"] as const) {
+        test(`keeps focus and the selected letters when a ${press} removes a filter`, async ({
           page,
+          hasTouch,
         }) => {
-          test.skip(
-            action === "tap" && !test.info().project.use.hasTouch,
-            "touch context required",
-          );
-          await page.goto("/search");
-          const field = page.getByLabel(FIELD, { exact: true });
+          test.skip(press === "tap" && !hasTouch, "touch screens only");
+          const field = await openSearch(page);
           await field.fill("unread harbour");
-          await requested.promise;
-          await field.evaluate((input) => {
-            if (!(input instanceof HTMLInputElement))
-              throw new Error("Missing input");
+          await expect(removeButton(page, "Unread")).toBeVisible();
+          await field.evaluate((input: HTMLInputElement) => {
             input.setSelectionRange(1, 5, "backward");
-            input.addEventListener("focusout", () => {
-              input.dataset.lostFocus = "true";
-            });
           });
-          await page.getByRole("button", { name: UNREAD })[action]();
-          await expect(page.getByRole("button", { name: UNREAD })).toHaveCount(
-            0,
-          );
+          await watchFocusAndComposition(field);
+
+          await removeButton(page, "Unread")[press]();
+
+          await expect(removeButton(page, "Unread")).toHaveCount(0);
           await expect(field).toBeFocused();
-          await expect(field).not.toHaveAttribute("data-lost-focus");
-          expect(
-            await field.evaluate(
-              (input) =>
-                input instanceof HTMLInputElement && [
-                  input.selectionStart,
-                  input.selectionEnd,
-                  input.selectionDirection,
-                ],
-            ),
-          ).toEqual([1, 5, "backward"]);
+          await expect(field).not.toHaveAttribute("data-interrupted");
+          expect(await selectionOf(field)).toEqual([1, 5, "backward"]);
           await expect(field).toHaveValue("harbour");
         });
       }
+
+      test("never shows an answer for filters since removed", async ({
+        page,
+      }) => {
+        const field = await openSearch(page);
+        await field.fill("unread harbour");
+        await removeButton(page, "Unread").click();
+        await expect(page.getByText(FIRST_TITLE)).toBeVisible();
+
+        answers.resolve();
+        await expect
+          .poll(async () => (await commandsAsked(page)).unanswered)
+          .toBe(0);
+
+        await expect(page.getByText(FIRST_TITLE)).toBeVisible();
+        await expect(page.getByText(SECOND_TITLE)).toHaveCount(0);
+      });
     });
 
-    test("keeps a trusted Chromium composition active through Clear and removal", async ({
+    test("leaves the keyboard down when a tap removes a filter while the field is not in use", async ({
       page,
-      browserName,
+      hasTouch,
     }) => {
-      test.skip(browserName !== "chromium", "Chromium input protocol");
-      await page.goto("/search");
-      const field = page.getByLabel(FIELD, { exact: true });
+      test.skip(!hasTouch, "touch screens only");
+      const field = await openSearch(page);
       await field.fill("unread harbour");
-      const unread = page.getByRole("button", { name: UNREAD });
-      await expect(unread).toBeVisible();
-      await field.evaluate((input) => {
-        if (!(input instanceof HTMLInputElement))
-          throw new Error("Missing input");
-        input.setSelectionRange(0, 0);
-        input.addEventListener("focusout", () => {
-          input.dataset.lostFocus = "true";
-        });
-        input.addEventListener("compositionend", () => {
-          input.dataset.endedComposition = "true";
-        });
-      });
-      const session = await page.context().newCDPSession(page);
-      await session.send("Input.imeSetComposition", {
-        text: "finished ",
-        selectionStart: 9,
-        selectionEnd: 9,
-      });
-      await expect(field).toHaveValue("finished harbour");
+      await expect(removeButton(page, "Unread")).toBeVisible();
+      await field.blur();
 
-      await page.getByRole("button", { name: "Clear", exact: true }).click();
-      await unread.click();
-      await expect(unread).toHaveCount(0);
-      await expect(field).toBeFocused();
-      await expect(field).not.toHaveAttribute("data-lost-focus");
-      await expect(field).not.toHaveAttribute("data-ended-composition");
-      await expect(field).toHaveValue("finished harbour");
-      const finished = page.getByRole("button", {
-        name: "Remove the Finished filter",
-      });
-      await expect(finished).toHaveCount(0);
-      await session.send("Input.insertText", { text: "finished " });
-      await expect(finished).toBeVisible();
-      await expect(field).toHaveValue("harbour");
+      await removeButton(page, "Unread").tap();
+
+      await expect(removeButton(page, "Unread")).toHaveCount(0);
+      await expect(field).not.toBeFocused();
     });
 
-    if (placement === "inline") {
-      test("settles the moving input immediately when composition begins", async ({
-        page,
-      }) => {
-        await page.goto("/search");
-        const field = page.getByLabel(FIELD, { exact: true });
-        await field.fill("harbour");
+    test("fades a new filter in without moving the words", async ({ page }) => {
+      await holdMovement(page);
+      const field = await openSearch(page);
+      await field.fill("unread harbour");
+      await expect(chip(page, "Unread")).toBeVisible();
 
-        const motion = await field.evaluate(async (input, unreadName) => {
-          if (!(input instanceof HTMLInputElement))
-            throw new Error("Missing input");
-          input.value = "unread harbour";
-          input.dispatchEvent(new InputEvent("input", { bubbles: true }));
-          await new Promise((resolve) => requestAnimationFrame(resolve));
-          const animation = input
-            .getAnimations()
-            .find(
-              (candidate) =>
-                candidate.effect instanceof KeyframeEffect &&
-                candidate.effect
-                  .getKeyframes()
-                  .some((frame) => frame.translate !== undefined),
-            );
-          const unread = document.querySelector(
-            `button[aria-label="${unreadName}"]`,
-          );
-          if (animation === undefined || unread === null)
-            throw new Error("Missing search field reflow");
-          animation.pause();
-          animation.currentTime = 0;
-          input.dispatchEvent(
-            new CompositionEvent("compositionstart", { bubbles: true }),
-          );
-          const { x, y, width, height } = unread.getBoundingClientRect();
-          const clickable = unread.contains(
-            document.elementFromPoint(x + width / 2, y + height / 2),
-          );
-          const settled = input.getBoundingClientRect().toJSON();
-          input.value = "finished harbour";
-          input.dispatchEvent(
-            new InputEvent("input", { bubbles: true, isComposing: true }),
-          );
-          await new Promise((resolve) => requestAnimationFrame(resolve));
-          const during = input.getBoundingClientRect().toJSON();
-          return { state: animation.playState, clickable, settled, during };
-        }, UNREAD);
+      await field.fill("started harbour");
 
-        expect(motion.state).toBe("idle");
-        expect(motion.clickable).toBe(true);
-        expect(motion.during).toEqual(motion.settled);
-        await expect(field).toHaveValue("finished harbour");
-        await expect(
-          page.getByRole("button", { name: "Remove the Finished filter" }),
-        ).toHaveCount(0);
+      await expect(chip(page, "Started")).toBeAttached();
+      await expect
+        .poll(() => motionOf(chip(page, "Started")))
+        .toEqual({ moves: 0, fades: 1 });
+      expect(await motionOf(chip(page, "Unread"))).toEqual(STILL);
+      expect(await motionOf(field)).toEqual(STILL);
+    });
+
+    test("closes the gap a removed filter leaves", async ({ page }) => {
+      const isInField = platform !== "linux";
+      await holdMovement(page);
+      const field = await openFilteredSearch(page);
+      const chipBefore = await leftOf(chip(page, "Started"));
+      const wordsBefore = await leftOf(field);
+
+      await removeButton(page, "Unread").click();
+
+      await expect
+        .poll(() => motionOf(chip(page, "Started")))
+        .toEqual({ moves: 1, fades: 0 });
+      expect(await leftOf(chip(page, "Started"))).toBeCloseTo(chipBefore, 0);
+      expect(await leftOf(field)).toBeCloseTo(wordsBefore, 0);
+      expect(await motionOf(field)).toEqual({
+        moves: isInField ? 1 : 0,
+        fades: 0,
       });
+    });
 
-      test("keeps a surviving token visible and cancels its effect on another removal", async ({
-        page,
-      }) => {
-        await page.goto("/search");
-        const field = page.getByLabel(FIELD, { exact: true });
-        await field.fill("finished unread harbour");
-        const finished = page.getByRole("button", {
-          name: "Remove the Finished filter",
-        });
-        const unread = page.getByRole("button", { name: UNREAD });
-        await expect.poll(() => reflows(field)).toBe(0);
-        await finished.click();
-        const visible = await unread.evaluate((token) => {
-          const animation = token.getAnimations()[0];
-          const strip = token.parentElement;
-          if (animation === undefined || strip === null)
-            throw new Error("Missing token reflow");
-          animation.pause();
-          animation.currentTime = 0;
-          const bounds = token.getBoundingClientRect();
-          const clipped = strip.getBoundingClientRect();
-          const left = Math.max(bounds.left, clipped.left);
-          const right = Math.min(bounds.right, clipped.right);
-          token.addEventListener("click", () => {
-            animation.addEventListener("cancel", () => {
-              document.documentElement.dataset.tokenMotion =
-                animation.playState;
-            });
+    test("holds the words still from the moment composing starts", async ({
+      page,
+    }) => {
+      test.skip(platform === "linux", "its filters never move the words");
+      await holdMovement(page);
+      const field = await openFilteredSearch(page);
+      await removeButton(page, "Unread").click();
+      await expect.poll(async () => (await motionOf(field)).moves).toBe(1);
+
+      await compose(field, "harbour g");
+
+      expect(await motionOf(field)).toEqual(STILL);
+      expect(await motionOf(chip(page, "Started"))).toEqual(STILL);
+      await removeButton(page, "Started").click();
+      await expect(removeButton(page, "Started")).toHaveCount(0);
+      expect(await motionOf(field)).toEqual(STILL);
+    });
+
+    test("leaves nothing behind when filters come and go in quick succession", async ({
+      page,
+    }) => {
+      const field = await openSearch(page);
+      const errors: Error[] = [];
+      page.on("pageerror", (error) => errors.push(error));
+
+      await field.evaluate(async (input: HTMLInputElement) => {
+        const frame = () =>
+          new Promise((resolve) => {
+            requestAnimationFrame(resolve);
           });
-          return {
-            width: right - left,
-            x: (left + right) / 2,
-            y: bounds.y + bounds.height / 2,
-          };
-        });
-
-        expect(visible.width).toBeGreaterThan(0);
-        await page.mouse.click(visible.x, visible.y);
-        await expect(unread).toHaveCount(0);
-        await expect(page.locator("html")).toHaveAttribute(
-          "data-token-motion",
-          "idle",
-        );
+        const type = (value: string) => {
+          input.value = value;
+          input.dispatchEvent(new InputEvent("input", { bubbles: true }));
+        };
+        for (const pauseBeforeRemoving of [true, false, true]) {
+          type("unread started harbour");
+          if (pauseBeforeRemoving) {
+            await frame();
+          } else {
+            await Promise.resolve();
+          }
+          for (const remove of document.querySelectorAll<HTMLElement>(
+            "button[aria-label^='Remove the']",
+          )) {
+            remove.click();
+          }
+          await frame();
+        }
       });
-    }
 
-    for (const motion of ["normal", "reduced", "off"] as const) {
-      test(`reflows retained conditions with motion ${motion} in RTL at 200% text size`, async ({
+      await expect(
+        page.getByRole("button", { name: /^Remove the/u }),
+      ).toHaveCount(0);
+      await expect(page.locator("[data-condition-reflow]")).toHaveCount(1);
+      await expect(field).toHaveValue("harbour");
+      await expect.poll(() => motionOf(field)).toEqual(STILL);
+      expect(errors).toEqual([]);
+    });
+
+    test("draws filters it opens with in place", async ({ page }) => {
+      await holdMovement(page);
+
+      const field = await openSearch(page, "/search?q=unread%20harbour");
+
+      await expect(chip(page, "Unread")).toBeVisible();
+      await expect(field).toHaveValue("harbour");
+      expect(await motionOf(chip(page, "Unread"))).toEqual(STILL);
+      expect(await motionOf(field)).toEqual(STILL);
+    });
+
+    for (const [setting, moves] of [
+      ["normal", 1],
+      ["reduced", 0],
+      ["off", 0],
+    ] as const) {
+      test(`moves the filters that stay with motion ${setting}, right to left at twice the text size`, async ({
         page,
       }) => {
-        if (motion === "reduced")
+        await holdMovement(page);
+        if (setting === "reduced") {
           await page.emulateMedia({ reducedMotion: "reduce" });
-        if (motion === "off") {
+        }
+        if (setting === "off") {
           await page.addInitScript((key) => {
             localStorage.setItem(key, "navigation");
           }, ANIMATIONS_PREFERENCE);
         }
-        await page.goto("/search");
-        const field = page.getByLabel(FIELD, { exact: true });
+        const field = await openSearch(page);
         await page.evaluate(() => {
           document.documentElement.dir = "rtl";
           document.documentElement.style.fontSize = "200%";
         });
         await field.fill("unread started harbour");
-        const unread = page.getByRole("button", { name: UNREAD });
-        const started = page.getByRole("button", { name: STARTED });
-        await expect(started).toBeVisible();
-        await unread.focus();
-        await unread.press("Enter");
-        await expect(unread).toHaveCount(0);
-        const moving =
-          placement === "inline"
-            ? started
-            : page.getByRole("listitem").filter({ has: started });
-        expect(await reflows(moving)).toBe(motion === "normal" ? 1 : 0);
+        await expect(removeButton(page, "Started")).toBeVisible();
+        await removeButton(page, "Unread").focus();
+
+        await page.keyboard.press("Enter");
+
+        await expect(removeButton(page, "Unread")).toHaveCount(0);
+        await expect
+          .poll(() => motionOf(chip(page, "Started")))
+          .toEqual({ moves, fades: 0 });
         await expect(field).toBeFocused();
         await expect(field).toHaveValue("harbour");
-        const scope = page.getByRole("button", { name: "Everything" });
-        await scope.focus();
-        await started.dispatchEvent("click");
-        await expect(started).toHaveCount(0);
-        await expect(scope).toBeFocused();
-        await expect.poll(() => reflows(field)).toBe(0);
       });
     }
   });
 }
+
+test.describe("on a desktop", () => {
+  test.use({
+    platform: "linux",
+    viewport: DESKTOP,
+    backend: {
+      ...DEFAULT_BACKEND,
+      librarySearch: (_after, search: LibrarySearch) => ({
+        series: foundByTitle(
+          search.filter.unread === "only" ? [FIRST, SECOND] : [SECOND, FIRST],
+        ),
+        next: null,
+      }),
+    },
+  });
+
+  test("keeps the arrow-selected series when a removed filter reorders the results", async ({
+    page,
+  }) => {
+    const field = await openSearch(page);
+    await field.fill("unread harbour");
+    const chosen = page.getByRole("option", { name: new RegExp(FIRST_TITLE) });
+    await expect(chosen).toHaveAttribute("aria-posinset", "1");
+    await field.press("ArrowDown");
+    await expect(chosen).toHaveAttribute("aria-selected", "true");
+
+    await removeButton(page, "Unread").click();
+
+    await expect(chosen).toHaveAttribute("aria-posinset", "2");
+    await expect(chosen).toHaveAttribute("aria-selected", "true");
+    await expect(field).toBeFocused();
+    await expect(field).toHaveAttribute(
+      "aria-activedescendant",
+      (await chosen.getAttribute("id")) ?? "",
+    );
+  });
+
+  test("settles moving filters the moment Screenshot mode starts", async ({
+    page,
+  }) => {
+    await holdMovement(page);
+    const field = await openSearch(page);
+    await field.fill("unread started harbour");
+    await removeButton(page, "Unread").click();
+    await expect
+      .poll(async () => (await motionOf(chip(page, "Started"))).moves)
+      .toBe(1);
+
+    await page.keyboard.press("Control+Shift+H");
+
+    await expect(page.getByText("Screenshot mode is on")).toBeAttached();
+    expect(await motionOf(chip(page, "Started"))).toEqual(STILL);
+    expect(await motionOf(field)).toEqual(STILL);
+  });
+});

@@ -57,10 +57,11 @@
   } = $props();
   let row = $state<HTMLUListElement | null>(null);
 
-  followConditionReflow(
-    () => (look === "row" ? row : null),
-    () => (look === "row" ? conditions.join(" ") : ""),
-  );
+  followConditionReflow(() => ({
+    root: look === "row" ? row : null,
+    conditions,
+    isComposing: false,
+  }));
 </script>
 
 <ul
@@ -74,7 +75,7 @@
     })}
     <Badge look="condition" class={LOOKS[look].chip}>
       {#snippet child({ props })}
-        <li {...props} data-condition-reflow>
+        <li {...props} data-condition-reflow="condition">
           {CONDITION_LABELS[condition]()}
           <Tooltip
             label={removeLabel}
