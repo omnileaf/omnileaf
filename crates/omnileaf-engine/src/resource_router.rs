@@ -131,6 +131,10 @@ impl ResourceRouter {
 
     async fn page(&self, library: &Library, page: PagePath) -> Resource {
         match self.pages.page(library, page).await {
+            Ok(Some(served)) if served.mutable => Resource::Volatile {
+                content_type: served.content_type,
+                body: served.bytes.clone(),
+            },
             Ok(Some(served)) => Resource::Immutable {
                 content_type: served.content_type,
                 body: served.bytes.clone(),

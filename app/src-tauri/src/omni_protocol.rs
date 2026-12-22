@@ -92,6 +92,9 @@ fn http_response(resource: Resource) -> http::Response<Vec<u8>> {
         Resource::Immutable { content_type, body } => {
             (StatusCode::OK, KEEP_FOR_GOOD, Some(content_type), body)
         }
+        Resource::Volatile { content_type, body } => {
+            (StatusCode::OK, NOT_STORED, Some(content_type), body)
+        }
         Resource::NotFound => (StatusCode::NOT_FOUND, NOT_STORED, None, Vec::new()),
         Resource::Failed => (
             StatusCode::INTERNAL_SERVER_ERROR,
@@ -186,6 +189,20 @@ mod tests {
             Some("nosniff")
         );
         assert_eq!(response.body(), &[0xFF, 0xD8, 0xFF]);
+    }
+
+    #[test]
+    fn serves_a_mutable_page_without_the_webview_keeping_it() {
+        let response = http_response(Resource::Volatile {
+            content_type: "image/png",
+            body: vec![1],
+        });
+        assert_eq!(response.status(), StatusCode::OK);
+        assert_eq!(
+            header_of(&response, &header::CACHE_CONTROL),
+            Some("no-store")
+        );
+        assert_eq!(response.body(), &[1]);
     }
 
     #[test]

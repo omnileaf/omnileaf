@@ -57,6 +57,8 @@ const SIZE_SCAN_WORKER: &str = "omnileaf-page-sizes";
 pub(crate) struct ServedPage {
     pub(crate) content_type: &'static str,
     pub(crate) bytes: Vec<u8>,
+    original: bool,
+    pub(crate) mutable: bool,
 }
 
 pub(crate) struct Pages {
@@ -567,8 +569,11 @@ impl Pages {
             book: path.book,
             rev: path.rev,
         };
-        let kept = self.shared.memory().get(&path);
-        let opened = match self.shared.books.get(file) {
+        let (kept, opened) = {
+            let mut memory = self.shared.memory();
+            (memory.get(&path), self.shared.books.get(file))
+        };
+        let opened = match opened {
             Some(opened) => opened,
             None if kept.is_some() => return Ok(kept),
             None => match library.book_to_read(BookId(path.book)).await? {
@@ -609,6 +614,12 @@ impl Pages {
                 })
                 .await??
         };
+        if opened.is_displaced() {
+            return Ok(None);
+        }
+        if path.crop == PageCrop::Whole {
+            opened.note_folder_page(index, &served);
+        }
         self.read_ahead(&opened, page.index.saturating_add(1), path.crop);
         if !opened.is_replacement()
             && !opened.is_displaced()
@@ -667,12 +678,24 @@ impl Pages {
                 if reading.is_closed() || reading.opened.is_displaced() {
                     return Ok(None);
                 }
-                let bytes = reading.opened.lock().read_page(index)?;
-                Ok(Some(PagePanels::analyze(
-                    &bytes,
-                    direction,
-                    &shared.decodes,
-                )?))
+                let opened = &reading.opened;
+                let served = if opened.is_folder() {
+                    opened.served_folder_page(index)
+                } else {
+                    shared.memory().get(&path)
+                };
+                let panels = if let Some(served) = &served {
+                    if !served.original {
+                        return Ok(None);
+                    }
+                    PagePanels::analyze(&served.bytes, direction, &shared.decodes)?
+                } else if opened.is_folder() {
+                    return Ok(None);
+                } else {
+                    let bytes = opened.lock().read_page(index)?;
+                    PagePanels::analyze(&bytes, direction, &shared.decodes)?
+                };
+                Ok(Some((panels, served)))
             })
             .await;
         if !library.panel_sessions.contains(&session) {
@@ -683,7 +706,7 @@ impl Pages {
             Err(AskedPageError::Superseded) => return Ok(None),
             Err(AskedPageError::Stopped(error)) => return Err(error.into()),
         };
-        let Some(panels) = panels else {
+        let Some((panels, served)) = panels else {
             return Ok(None);
         };
         let copy = library.panel_page_copy(file, session.copy).await;
@@ -695,7 +718,11 @@ impl Pages {
                 && !session.opened.is_displaced()
                 && (!needs_verification || must_verify)
         });
-        Ok(permitted.then_some(panels))
+        let same_folder_page = !session.opened.is_folder()
+            || served
+                .zip(session.opened.served_folder_page(index))
+                .is_some_and(|(before, now)| Arc::ptr_eq(&before, &now));
+        Ok((permitted && same_folder_page).then_some(panels))
     }
 
     fn read_ahead(&self, opened: &OpenBook, first: usize, crop: PageCrop) {
@@ -737,6 +764,9 @@ impl Shared {
     fn serve(&self, opened: &OpenBook, page: PageAt) -> Result<Arc<ServedPage>, PageError> {
         let PageAt { path, index } = page;
         let _claim = self.in_flight.claim(path);
+        if opened.is_displaced() {
+            return Err(BookLeft.into());
+        }
         if let Some(page) = self.memory().get(&path) {
             return Ok(page);
         }
@@ -844,15 +874,18 @@ impl Shared {
         Some(ServedPage {
             content_type: format.content_type(),
             bytes,
+            original: true,
+            mutable: opened.is_folder(),
         })
     }
 
     fn activate_book(&self, opened: OpenBook, stamp: Option<(u64, i64)>) -> (OpenBook, bool) {
+        let mut memory = self.memory();
         let (opened, replaced) = self.books.activate(opened);
         let invalidated =
             replaced || (!opened.matches_catalog_stamp(stamp) && opened.mark_replacement());
         if invalidated {
-            self.memory()
+            memory
                 .asked
                 .retain(|path| path.book != opened.file.book || path.rev != opened.file.rev);
             self.size_fills.take(opened.file);
@@ -913,6 +946,8 @@ impl Shared {
             return Ok(ServedPage {
                 content_type: format.content_type(),
                 bytes,
+                original: true,
+                mutable: opened.is_folder(),
             });
         }
         let key = path.cache_key()?;
@@ -923,6 +958,8 @@ impl Shared {
             return Ok(ServedPage {
                 content_type: format.content_type(),
                 bytes: cached,
+                original: false,
+                mutable: opened.is_folder(),
             });
         }
         let transcoded = {
@@ -939,6 +976,8 @@ impl Shared {
         Ok(ServedPage {
             content_type: transcoded.format.content_type(),
             bytes: transcoded.bytes,
+            original: false,
+            mutable: opened.is_folder(),
         })
     }
 
@@ -963,6 +1002,8 @@ impl Shared {
             return Arc::new(ServedPage {
                 content_type: format.content_type(),
                 bytes: kept,
+                original: false,
+                mutable: whole.mutable,
             });
         }
         match crop(&whole.bytes) {
@@ -973,6 +1014,8 @@ impl Shared {
                 Arc::new(ServedPage {
                     content_type: cropped.format.content_type(),
                     bytes: cropped.bytes,
+                    original: false,
+                    mutable: whole.mutable,
                 })
             }
             Ok(None) => whole,
@@ -1093,12 +1136,14 @@ impl PreparedPage {
         })
     }
 
-    fn promote(&self, path: PagePath) {
+    fn promote(&self, opened: &OpenBook, path: PagePath) {
         let Some(memory) = self.memory.upgrade() else {
             return;
         };
         let mut cache = memory.lock().unwrap_or_else(PoisonError::into_inner);
-        if let Some(ready) = cache.take_ready(&self.owner) {
+        if !opened.is_displaced()
+            && let Some(ready) = cache.take_ready(&self.owner)
+        {
             cache.insert(path, ready.page);
         }
     }
@@ -1133,7 +1178,7 @@ impl Opening {
             return Opening::of(opened, None, reading);
         }
         if let Some(page) = prepared.first_served {
-            page.promote(prepared.first_page);
+            page.promote(&opened, prepared.first_page);
         }
         let (sizes, probed) = match filled {
             Some(sizes) if sizes.len() == opened.page_count => (sizes, None),
@@ -1471,12 +1516,28 @@ mod tests {
                 storage: Arc::clone(&storage),
                 path: folder.path().join(path),
             };
-            pages.shared.books.open(file, &stored(&old)).unwrap();
+            let previous = pages.shared.books.open(file, &stored(&old)).unwrap();
             let actual = pages
                 .shared
                 .books
                 .catalog_file(file, &stored(&new), false)
                 .unwrap();
+            let actual = pages.shared.activate_book(actual, None).0;
+            assert!(previous.is_displaced());
+            assert!(
+                pages
+                    .shared
+                    .serve(&previous, previous.page(0).unwrap())
+                    .is_err()
+            );
+            assert_eq!(
+                pages
+                    .shared
+                    .serve(&actual, actual.page(0).unwrap())
+                    .unwrap()
+                    .bytes,
+                *expected,
+            );
             assert_eq!(
                 page_size(&actual.lock().read_page(0).unwrap()).unwrap(),
                 page_size(expected).unwrap()
@@ -2443,6 +2504,8 @@ mod tests {
             previous_page,
             Arc::new(ServedPage {
                 bytes: previous_bytes,
+                original: true,
+                mutable: false,
                 content_type: "image/webp",
             }),
         );
@@ -2498,6 +2561,8 @@ mod tests {
             Arc::new(ServedPage {
                 content_type: "image/webp",
                 bytes: vec![0; ready_size],
+                original: true,
+                mutable: false,
             }),
         );
 

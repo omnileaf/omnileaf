@@ -259,7 +259,7 @@ fn scan_with_margin(margin: u32) -> Vec<u8> {
 
 fn served_size(resource: &Resource) -> Size {
     let body = match resource {
-        Resource::Immutable { body, .. } => Some(body),
+        Resource::Immutable { body, .. } | Resource::Volatile { body, .. } => Some(body),
         Resource::NotFound | Resource::Failed => None,
     };
     page_size(body.unwrap()).unwrap()
@@ -1810,4 +1810,52 @@ async fn a_late_close_cannot_revoke_a_new_opening_of_the_same_book() {
             .unwrap(),
         None
     );
+}
+
+#[tokio::test]
+async fn folder_panels_describe_the_served_pixels_after_a_same_length_replacement() {
+    let comics = ScratchFolder::new("panel-folder-served-comics");
+    let folder = comics.path().join(FOLDER).join(SERIES).join(BOOK);
+    fs::create_dir_all(&folder).unwrap();
+    let path = folder.join("001.jpg");
+    let mut original = SCAN
+        .to_jpeg(|x, y| {
+            if (40..560).contains(&y) && ((40..184).contains(&x) || (216..360).contains(&x)) {
+                INK
+            } else {
+                PAPER
+            }
+        })
+        .unwrap();
+    let mut replacement = SCAN.to_jpeg(|_, _| INK).unwrap();
+    let length = original.len().max(replacement.len());
+    original.resize(length, 0);
+    replacement.resize(length, 0);
+    fs::write(&path, &original).unwrap();
+    let reader = Reader::over("panel-folder-served", comics).await;
+    let opened = reader.open(NOTHING_UNDECODABLE).await;
+    let request = PagePanelsRequest {
+        path: opened.pages[0].path,
+        direction: ReadingDirection::LeftToRight,
+    };
+    assert_eq!(
+        reader
+            .router
+            .page_panels(&reader.library, request)
+            .await
+            .unwrap(),
+        None
+    );
+    assert!(
+        matches!(reader.page(&opened, 0).await, Resource::Volatile { body, .. } if body == original)
+    );
+    fs::write(path, replacement).unwrap();
+    assert!(matches!(
+        reader
+            .router
+            .page_panels(&reader.library, request)
+            .await
+            .unwrap(),
+        Some(PagePanels::Panels { .. })
+    ));
 }
