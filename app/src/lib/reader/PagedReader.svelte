@@ -389,7 +389,13 @@
   let readerHeight = $state(0);
   let safeTop = $state(0);
   let settingsHeight = $state(0);
-  const sheetHeight = $derived(chrome.isOnPhone ? settingsHeight : 0);
+  let commandBarHeight = $state(0);
+  const previewsOverPane = $derived(
+    isSettingsOpen && chrome.hasCompactCommandBar,
+  );
+  const sheetHeight = $derived(
+    chrome.isOnPhone || previewsOverPane ? settingsHeight : 0,
+  );
   const previewingSettings = $derived(
     chrome.isOnPhone && (isSettingsOpen || sheetHeight > 0),
   );
@@ -405,9 +411,7 @@
       ? "medium:inset-e-reader-settings-room"
       : "expanded:inset-e-reader-settings-room",
   );
-  const coversPage = $derived(
-    isPanelOpen && chrome.isCommandBar && chrome.width === "compact",
-  );
+  const coversPage = $derived(isPanelOpen && chrome.hasCompactCommandBar);
   let zoom = $state(1);
   const ZOOM_STEP = 1.25;
   const ZOOM_MOST = 4;
@@ -2146,7 +2150,11 @@
     {/if}
     <div
       data-reader-preview
-      style:transform={previewTransform(readerHeight, sheetHeight, safeTop)}
+      style:transform={previewTransform(
+        readerHeight,
+        sheetHeight,
+        previewsOverPane ? commandBarHeight : safeTop,
+      )}
       inert={coversPage}
       class={["absolute inset-none", isPanelOpen && panelRoom]}
       style:bottom={!showsGuidedBar
@@ -2255,6 +2263,7 @@
       {@render upNext(true)}
     {:else if !isOffPages}
       <header
+        bind:offsetHeight={commandBarHeight}
         class={[
           "absolute transition-all motion-reader:duration-fade motion-reader:ease-out android:max-medium:motion-reader:duration-fast-effects android:max-medium:motion-reader:ease-effects",
           chrome.isCommandBar
