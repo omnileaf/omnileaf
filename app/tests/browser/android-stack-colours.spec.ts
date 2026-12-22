@@ -388,7 +388,7 @@ test.describe("Android phone Library stacks", { tag: "@native" }, () => {
     expect(artRequests.get(CATALOG[0]?.cover ?? "")).toBe(1);
   });
 
-  test("keeps the current crop while a replacement loads or fails, with neutral stack shades", async ({
+  test("keeps the current cover and its stack's shades while a replacement loads or fails", async ({
     page,
     artRequests,
   }) => {
@@ -418,7 +418,10 @@ test.describe("Android phone Library stacks", { tag: "@native" }, () => {
       await expect(original).toHaveCSS("opacity", "1");
       await expect(replacement).toHaveCSS("opacity", "0");
       await expect(tile.locator("[data-cover-endpoint]")).toHaveCount(1);
-      await expectPlaceholderTint(page, tile);
+      await expectTint(page, sheets(tile).first(), {
+        art: COVERS[0],
+        percent: FAR_MIX,
+      });
     } finally {
       delivery.resolve(undefined);
     }
@@ -439,7 +442,10 @@ test.describe("Android phone Library stacks", { tag: "@native" }, () => {
     );
     await expect(replacement).toHaveCSS("opacity", "1");
     await expect.poll(() => artRequests.get(BROKEN)).toBe(1);
-    await expectPlaceholderTint(page, tile);
+    await expectTint(page, sheets(tile).first(), {
+      art: COVERS[2],
+      percent: FAR_MIX,
+    });
 
     catalog = catalog.map((one, index) =>
       index === 0 ? { ...one, cover: null } : one,

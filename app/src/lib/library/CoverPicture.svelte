@@ -19,89 +19,82 @@
   let failedSource = $state<string>();
   let displayedSource = $state<string>();
   let fadingFrom = $state<string>();
+  let fade: Promise<void> = Promise.resolve();
 
-  const retained = $derived(isBlurred ? undefined : displayedSource);
-  const underlay = $derived(source === retained ? fadingFrom : retained);
   const layers = $derived(
-    underlay === undefined ? [source] : [underlay, source],
+    [...new Set([fadingFrom, displayedSource, source])].filter(
+      (src) => src !== undefined,
+    ),
   );
+  const current = $derived(displayedSource ?? source);
 
   $effect.pre(() => {
-    if (isBlurred && displayedSource !== source) {
-      displayedSource = undefined;
-    }
-    if (isBlurred || displayedSource !== source) {
+    if (isBlurred) {
       fadingFrom = undefined;
+      if (displayedSource !== source) {
+        displayedSource = undefined;
+      }
     }
   });
 
-  function noteFailure(src: string): void {
-    if (src === source) {
-      failedSource = src;
-    }
+  function isAwaited(image: HTMLImageElement, src: string): boolean {
+    return image.isConnected && src === source && src !== displayedSource;
   }
 
-  function isCurrentImage(image: HTMLImageElement, src: string): boolean {
-    return image.isConnected && src === source;
+  async function crossfadeTo(
+    image: HTMLImageElement,
+    src: string,
+  ): Promise<void> {
+    getComputedStyle(image).getPropertyValue("opacity");
+    fadingFrom = displayedSource;
+    displayedSource = src;
+    await tick();
+    await Promise.allSettled(
+      image
+        .getAnimations()
+        .filter((motion) => motion instanceof CSSTransition)
+        .map((motion) => motion.finished),
+    );
+    fadingFrom = undefined;
+    await tick();
   }
 
   async function showLoaded(
     image: HTMLImageElement,
     src: string,
   ): Promise<void> {
-    if (src !== source || displayedSource === src) {
-      return;
-    }
-    if (retained === undefined) {
-      failedSource = undefined;
-      displayedSource = src;
-      return;
-    }
-
-    try {
-      await image.decode();
-    } catch {
-      if (isCurrentImage(image, src)) {
-        noteFailure(src);
+    if (displayedSource !== undefined) {
+      try {
+        await image.decode();
+      } catch {
+        if (isAwaited(image, src)) {
+          failedSource = src;
+        }
+        return;
       }
-      return;
+      await fade;
+      if (!isAwaited(image, src)) {
+        return;
+      }
     }
-    if (!isCurrentImage(image, src) || displayedSource === src) {
-      return;
-    }
-    if (isBlurred) {
-      failedSource = undefined;
-      displayedSource = src;
-      return;
-    }
-
-    getComputedStyle(image).getPropertyValue("opacity");
-    fadingFrom = retained;
     failedSource = undefined;
-    displayedSource = src;
-    await tick();
-    await Promise.allSettled(
-      image
-        .getAnimations()
-        .filter(
-          (motion) =>
-            motion instanceof CSSTransition &&
-            motion.transitionProperty === "opacity",
-        )
-        .map((motion) => motion.finished),
-    );
-    if (isCurrentImage(image, src) && displayedSource === src) {
-      fadingFrom = undefined;
+    if (displayedSource === undefined) {
+      displayedSource = src;
+    } else {
+      fade = crossfadeTo(image, src);
     }
   }
 
   function showsWhenLoaded(src: string): Attachment<HTMLImageElement> {
     return (image) => {
+      if (!isAwaited(image, src)) {
+        return undefined;
+      }
       if (image.complete && image.naturalWidth > 0) {
         void showLoaded(image, src);
         return undefined;
       }
-      const loaded = () => {
+      const loaded = (): void => {
         void showLoaded(image, src);
       };
       image.addEventListener("load", loaded, { once: true });
@@ -113,33 +106,28 @@
 </script>
 
 {#each layers as src (src)}
-  {@const isPending =
-    src === source && retained !== undefined && src !== retained}
-  {@const isCurrent = src === (retained ?? source)}
+  {@const isShown = src === displayedSource || src === fadingFrom}
   <img
     {src}
-    data-cover-endpoint={isCurrent ? travelCover : undefined}
-    {@attach src === source && !isPending ? artwork?.watch(src) : undefined}
+    data-cover-endpoint={src === current ? travelCover : undefined}
+    {@attach src === current ? artwork?.watch(src) : undefined}
     {@attach showsWhenLoaded(src)}
     alt=""
     loading="lazy"
     decoding="async"
     data-failed={failedSource === src || undefined}
     onerror={() => {
-      noteFailure(src);
+      failedSource = src;
     }}
     class={[
       "absolute inset-none object-cover block-full inline-full",
-      src === source &&
-        "android:max-medium:motion-loading:transition-opacity android:max-medium:motion-loading:duration-fast-effects android:max-medium:motion-loading:ease-effects",
-      (isPending || (src === source && fadingFrom !== undefined)) &&
-        "motion-loading:transition-opacity motion-loading:duration-fast-effects motion-loading:ease-effects",
+      src === displayedSource &&
+        (fadingFrom === undefined
+          ? "android:max-medium:motion-loading:transition-opacity android:max-medium:motion-loading:duration-fast-effects android:max-medium:motion-loading:ease-effects"
+          : "motion-loading:transition-opacity motion-loading:duration-fast-effects motion-loading:ease-effects"),
       isBlurred && "scale-110 blur-glass",
-      isPending
-        ? "opacity-0!"
-        : src !== displayedSource &&
-          src !== underlay &&
-          "android:max-medium:opacity-0",
+      !isShown &&
+        (src === current ? "android:max-medium:opacity-0" : "opacity-0!"),
     ]}
   />
 {/each}
