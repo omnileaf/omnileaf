@@ -35,6 +35,7 @@ const NARROWER = 0.6;
 const UNEVENLY_CROPPED_PAGE = 2;
 const SHARE_CLOSE = 0.01;
 const HALF = 0.5;
+const NEAR_END = 0.9;
 const STRADDLING_PAGE = 13;
 const READ_PAGE = 14;
 const PARTWAY = 0.3;
@@ -651,6 +652,58 @@ test.describe("the long strip opened partway", () => {
     expect(
       Math.abs((await shareAboveStripTop(page, STRADDLING_PAGE)) - share),
     ).toBeLessThan(SHARE_CLOSE);
+  });
+
+  test("keeps an unlocked strip anchor through a late crop and resize", async ({
+    page,
+  }) => {
+    let release = (): void => {};
+    const released = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await openBook(page, CROPS_BORDERS, async (_route, index) => {
+      if (index === STRADDLING_PAGE - 1) {
+        await released;
+      }
+    });
+    try {
+      await hasLoaded(stripPage(page, READ_PAGE));
+      await openSettings(page);
+      await scrollPartwayInto(page, STRADDLING_PAGE, NEAR_END);
+      const share = await shareAboveStripTop(page, STRADDLING_PAGE);
+      const lock = page.getByRole("switch", { name: "Lock progress" });
+      await lock.click();
+      await scrollPartwayInto(page, READ_PAGE, PARTWAY);
+      await lock.click();
+      await expect
+        .poll(() => shareAboveStripTop(page, STRADDLING_PAGE))
+        .toBeCloseTo(share, 2);
+
+      release();
+      await hasLoaded(stripPage(page, STRADDLING_PAGE));
+      await expect
+        .poll(() => shareAboveStripTop(page, STRADDLING_PAGE))
+        .toBeCloseTo(share, 2);
+      const viewport = page.viewportSize();
+      await page.setViewportSize({
+        width: Math.round((viewport?.width ?? 0) * NARROWER),
+        height: viewport?.height ?? 0,
+      });
+      await expect
+        .poll(() => shareAboveStripTop(page, STRADDLING_PAGE))
+        .toBeCloseTo(share, 2);
+
+      await cropSwitch(page).click();
+      await expect(stripPage(page, STRADDLING_PAGE)).toHaveAttribute(
+        "src",
+        /\/12$/,
+      );
+      await expect
+        .poll(() => shareAboveStripTop(page, STRADDLING_PAGE))
+        .toBeCloseTo(share, 2);
+    } finally {
+      release();
+    }
   });
 
   test("keeps the same part of the page being read at the top when the strip narrows with Crop white borders on", async ({
