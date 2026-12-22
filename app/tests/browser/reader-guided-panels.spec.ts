@@ -8,6 +8,7 @@ import {
 } from "./fake-backend.ts";
 import {
   accessibilityViolations,
+  boxOf,
   DEFAULT_BACKEND,
   expect,
   fakeAppInfo,
@@ -256,6 +257,48 @@ test("keeps the existing two-page layout without asking for panels", async ({
   await expect(
     page.getByRole("img", { name: "Page 1", exact: true }),
   ).toBeVisible();
+});
+
+test("zooms the whole page at its original size while guided, then frames the panel again at Screen", async ({
+  context,
+}) => {
+  const page = await openFakeApp(context, {
+    ...DEFAULT_BACKEND,
+    openBook: () => readerBook(NOT_STARTED),
+    pagePanels: panelsFor,
+  });
+  const image = page.getByRole("img", { name: "Page 1", exact: true });
+  const widthOf = async () => (await boxOf(image)).width;
+  async function chooseFit(choice: "Home" | "End"): Promise<void> {
+    await revealControls(page);
+    await page
+      .getByRole("button", { name: "Reading settings", exact: true })
+      .click();
+    const fit = page.getByRole("combobox", { name: "Fit", exact: true });
+    await fit.press("Enter");
+    await expect(page.getByRole("listbox", { name: "Fit" })).toBeVisible();
+    await page.keyboard.press(choice);
+    await page.keyboard.press("Enter");
+    await expect(fit).toHaveText(choice === "End" ? "Original size" : "Screen");
+    await page.keyboard.press("Escape");
+    await expect(fit).toHaveCount(0);
+  }
+  await read(page);
+  await guide(page);
+  await expect(page.getByText("Panel 1 of 2")).toBeVisible();
+
+  await chooseFit("End");
+  await expect(page.getByText("No guided panels on this page")).toBeVisible();
+  await expect(image).not.toHaveAttribute("data-guided-panel");
+  await expect.poll(widthOf).toBe(PAGE_WIDTH);
+  await page.keyboard.press("Control+Equal");
+  await expect.poll(widthOf).toBe(PAGE_WIDTH * 1.25);
+  await page.keyboard.press("Control+0");
+  await expect.poll(widthOf).toBe(PAGE_WIDTH);
+
+  await chooseFit("Home");
+  await expect(page.getByText("Panel 1 of 2")).toBeVisible();
+  await expect(image).toHaveAttribute("data-guided-panel", "");
 });
 
 test("does not offer or request panels in Screenshot mode", async ({
