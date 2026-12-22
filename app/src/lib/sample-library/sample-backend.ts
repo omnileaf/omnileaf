@@ -1527,6 +1527,9 @@ export function sampleBackend(
     copy: scenario.copy,
     hidesAdult,
     settings: () => automaticBackups,
+    restoreCommitted: () => {
+      undo.clear();
+    },
   });
   const missingFolder = {
     isFound: scenario.missing === "none",
