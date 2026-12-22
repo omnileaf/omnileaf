@@ -384,76 +384,104 @@ test("follows split spreads into the next book and back", async ({
   await expect(status).toHaveText("Half 1 of 2");
 });
 
-test("waits for a known wide final scan before turning or completing", async ({
-  context,
-}) => {
-  const requested = Promise.withResolvers<undefined>();
-  const release = Promise.withResolvers<undefined>();
-  const shown: number[] = [];
-  const completed: string[] = [];
-  const page = await openFakeApp(context, {
-    ...DEFAULT_BACKEND,
-    openBook: () => {
-      const book = readerBook(NOT_STARTED, 2);
-      return {
-        ...book,
-        readingDirection: "leftToRight",
-        pages: book.pages.map((entry, index) => ({
-          ...entry,
-          size: index === 0 ? PORTRAIT : WIDE,
-        })),
-      };
-    },
-    pageShown: (_, index) => {
-      shown.push(index);
-      return null;
-    },
-    turnedPastEnd: (book) => {
-      completed.push(book);
-      return null;
-    },
-  });
-  await page.route(fakeProtocolRoute("omni"), async (route) => {
-    const final = pageIndexOf(route.request().url()) === 1;
-    if (final) {
-      requested.resolve(undefined);
-      await release.promise;
+for (const { description, metadata, backwards } of [
+  { description: "wide metadata", metadata: WIDE, backwards: false },
+  { description: "missing metadata", metadata: null, backwards: false },
+  { description: "portrait metadata", metadata: PORTRAIT, backwards: false },
+  {
+    description: "backward entry and missing metadata",
+    metadata: null,
+    backwards: true,
+  },
+]) {
+  test(`waits for a delayed wide scan with ${description}`, async ({
+    context,
+  }) => {
+    const opening = backwards ? { ...NOT_STARTED, startPage: 2 } : NOT_STARTED;
+    const arrow = backwards ? "ArrowLeft" : "ArrowRight";
+    const requested = Promise.withResolvers<undefined>();
+    const release = Promise.withResolvers<undefined>();
+    const shown: number[] = [];
+    const completed: string[] = [];
+    const page = await openFakeApp(context, {
+      ...DEFAULT_BACKEND,
+      openBook: () => {
+        const book = readerBook(opening, backwards ? 3 : 2);
+        return {
+          ...book,
+          readingDirection: "leftToRight",
+          pages: book.pages.map((entry, index) => ({
+            ...entry,
+            size: index === 1 ? metadata : PORTRAIT,
+          })),
+        };
+      },
+      pageShown: (_, index) => {
+        shown.push(index);
+        return null;
+      },
+      turnedPastEnd: (book) => {
+        completed.push(book);
+        return null;
+      },
+    });
+    await page.route(fakeProtocolRoute("omni"), async (route) => {
+      const delayed = pageIndexOf(route.request().url()) === 1;
+      if (delayed) {
+        requested.resolve(undefined);
+        await release.promise;
+      }
+      await serveImage(route, delayed ? WIDE : PORTRAIT);
+    });
+    try {
+      await page.goto(`/read/${BOOK_ID}`);
+      await expect(
+        page.getByRole("img", {
+          name: backwards ? "Page 3" : "Page 1",
+          exact: true,
+        }),
+      ).toBeVisible();
+      await openSplit(page);
+      await page.keyboard.press(arrow);
+      await requested.promise;
+      const status = page
+        .getByRole("group", { name: "Split spread" })
+        .getByRole("status");
+      await expect(status).toHaveText("Loading page 2");
+      await expect.poll(() => shown.at(-1)).toBe(1);
+      const before = [...shown];
+      await page.keyboard.press(arrow);
+      await page.keyboard.press(arrow);
+      await expect(status).toHaveText("Loading page 2");
+      expect(completed).toEqual([]);
+      release.resolve(undefined);
+      await expect(status).toHaveText(
+        backwards ? "Half 2 of 2" : "Half 1 of 2",
+      );
+      await page.keyboard.press(arrow);
+      await expect(status).toHaveText(
+        backwards ? "Half 1 of 2" : "Half 2 of 2",
+      );
+      expect(shown).toEqual(before);
+      expect(completed).toEqual([]);
+      await page.keyboard.press(arrow);
+      if (backwards) {
+        await expect(
+          page.getByRole("img", { name: "Page 1", exact: true }),
+        ).toBeVisible();
+        await expect.poll(() => shown.at(-1)).toBe(0);
+        expect(completed).toEqual([]);
+      } else {
+        await expect(
+          page.getByRole("heading", { name: /finished/u }),
+        ).toBeVisible();
+        await expect.poll(() => completed).toEqual([BOOK_ID]);
+      }
+    } finally {
+      release.resolve(undefined);
     }
-    await serveImage(route, final ? WIDE : PORTRAIT);
   });
-  try {
-    await page.goto(`/read/${BOOK_ID}`);
-    await expect(
-      page.getByRole("img", { name: "Page 1", exact: true }),
-    ).toBeVisible();
-    await openSplit(page);
-    await page.keyboard.press("ArrowRight");
-    await requested.promise;
-    const status = page
-      .getByRole("group", { name: "Split spread" })
-      .getByRole("status");
-    await expect(status).toHaveText("Loading page 2");
-    await expect.poll(() => shown.at(-1)).toBe(1);
-    const before = [...shown];
-    await page.keyboard.press("ArrowRight");
-    await page.keyboard.press("ArrowRight");
-    await expect(status).toHaveText("Loading page 2");
-    expect(completed).toEqual([]);
-    release.resolve(undefined);
-    await expect(status).toHaveText("Half 1 of 2");
-    await page.keyboard.press("ArrowRight");
-    await expect(status).toHaveText("Half 2 of 2");
-    expect(shown).toEqual(before);
-    expect(completed).toEqual([]);
-    await page.keyboard.press("ArrowRight");
-    await expect(
-      page.getByRole("heading", { name: /finished/u }),
-    ).toBeVisible();
-    await expect.poll(() => completed).toEqual([BOOK_ID]);
-  } finally {
-    release.resolve(undefined);
-  }
-});
+}
 
 test("keeps normal drag and slide between portrait fallback pages", async ({
   context,

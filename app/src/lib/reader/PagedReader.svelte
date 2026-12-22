@@ -59,7 +59,7 @@
   import { showWhenSlow } from "#lib/reader/show-when-slow.ts";
   import type { EdgePage, EdgeView } from "#lib/reader/page-cells.ts";
   import GuidedPanelBar from "#lib/reader/GuidedPanelBar.svelte";
-  import { isWideScan, splitHalf } from "#lib/reader/split-spread.ts";
+  import { splitHalf } from "#lib/reader/split-spread.ts";
   import { detectedPanels } from "#lib/reader/guided-panels.ts";
   import type { Size } from "#lib/reader/page-fit.ts";
   import PageStack from "#lib/reader/PageStack.svelte";
@@ -646,19 +646,17 @@
       ? undefined
       : splitHalf(splitImage, partIndex, reading.direction),
   );
-  const isWaitingForWideScan = $derived(
-    splitPath !== undefined &&
-      splitImage === undefined &&
-      isWideScan(book.pages[turner.shown]?.size),
+  const isWaitingForSplitImage = $derived(
+    splitPath !== undefined && splitImage === undefined,
   );
   const keepsArtworkStill = $derived(
     showsGuidance &&
       (pageMode === "guided" ||
         splitPanel !== undefined ||
-        isWaitingForWideScan),
+        isWaitingForSplitImage),
   );
   const partCount = $derived(
-    splitPanel !== undefined || isWaitingForWideScan
+    splitPanel !== undefined || isWaitingForSplitImage
       ? 2
       : guidedPanel === undefined
         ? 0
@@ -687,7 +685,7 @@
             half: partNumber.format(partIndex + 1),
             count: partNumber.format(partCount),
           })
-        : splitPath !== undefined && splitImage === undefined
+        : isWaitingForSplitImage
           ? m.reader_page_loading({ page: pageNumber })
           : m.reader_split_unavailable()
       : partCount > 0
@@ -1209,7 +1207,7 @@
       return;
     }
     dropWaitingTap();
-    if (isWaitingForWideScan && (step > 0 || partIndex > 0)) {
+    if (isWaitingForSplitImage && (step > 0 || partIndex > 0)) {
       slide = 0;
       return;
     }
