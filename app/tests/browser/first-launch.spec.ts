@@ -1369,7 +1369,7 @@ test.describe("picking a folder on android", () => {
     const sheet = page.getByRole("alertdialog", { name: "Pick a folder" });
 
     await expect(sheet).toHaveAccessibleDescription(
-      "Android shows its folder picker next. Choose a folder that already has books, tap Use this folder, then Allow. Linking reads your books where they are, without copying or moving them.",
+      "Android shows its folder picker next. Choose a folder that already has books, tap Use this folder, then Allow. Linking leaves your files in place and doesn’t change them.",
     );
     expect(device.folders).toEqual([HOME_FOLDER]);
   });
@@ -1423,7 +1423,7 @@ test("opens the picker at once on a desktop", async ({ page }) => {
 
   await expect(
     page.getByText(
-      "Choose an existing folder of comics or books. Linking leaves your files where they are, without copying or changing them. You can add folders later in Settings › Library.",
+      "Choose an existing folder of comics or books. Linking leaves your files in place and doesn’t change them. You can add folders later in Settings › Library.",
     ),
   ).toBeVisible();
 
