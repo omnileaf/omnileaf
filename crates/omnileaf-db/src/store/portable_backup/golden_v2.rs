@@ -39,7 +39,7 @@ impl Clock for FixedClock {
     }
 }
 
-fn book(number: u32) -> BookId {
+pub(super) fn book(number: u32) -> BookId {
     BookId::local(
         &Fingerprint::pmf1([ImageEntry {
             crc32: number,
@@ -49,7 +49,7 @@ fn book(number: u32) -> BookId {
     )
 }
 
-fn header() -> BackupHeader {
+pub(super) fn header() -> BackupHeader {
     BackupHeader {
         app_version: "0.1.0".into(),
         made_at_ms: 1_790_000_000_000,
@@ -74,7 +74,7 @@ fn header() -> BackupHeader {
     }
 }
 
-fn data() -> LibraryData {
+pub(super) fn data() -> LibraryData {
     let shelf: CategoryId = "ac6cd812-df4e-810c-a5c6-52b594f93794".parse().unwrap();
     let other_shelf: CategoryId = "3c12626d-0429-8053-ae50-5dcc5b12dd0b".parse().unwrap();
     let tag: TagId = "5d703a3e-169a-8559-8f96-879f31f3e22c".parse().unwrap();

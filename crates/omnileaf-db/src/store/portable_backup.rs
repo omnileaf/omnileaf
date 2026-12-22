@@ -544,6 +544,9 @@ mod golden;
 mod golden_v2;
 
 #[cfg(test)]
+mod golden_v3;
+
+#[cfg(test)]
 mod format_tests;
 
 #[cfg(test)]
