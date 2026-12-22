@@ -19,6 +19,8 @@
   import { EXPANDED_QUERY } from "#lib/page/breakpoints.ts";
   import { m } from "#lib/paraglide/messages.js";
 
+  import type { ReaderOrientation } from "./reader-orientation.svelte.ts";
+
   import {
     READER_GLASS,
     READER_ICON_SIZE,
@@ -35,6 +37,7 @@
   import { WINDOWS_FLYOUT } from "./windows-reader-bar.ts";
 
   let {
+    orientation,
     isOpen,
     settings,
     reading,
@@ -44,6 +47,7 @@
     onReaderHeight,
     onReturnToPage,
   }: {
+    orientation?: ReaderOrientation | undefined;
     isOpen: boolean;
     settings: ReaderSettings;
     reading: SeriesReadingDirection;
@@ -168,6 +172,7 @@
       </div>
       <div class="flex-1 overflow-y-auto p-lg">
         <ReadingSettingsContent
+          {orientation}
           {settings}
           {reading}
           {seriesTitle}
@@ -234,6 +239,7 @@
       </div>
       <div class={["overflow-y-auto pbe-sheet-bottom", sheet.list, sheet.body]}>
         <ReadingSettingsContent
+          {orientation}
           {settings}
           {reading}
           {seriesTitle}

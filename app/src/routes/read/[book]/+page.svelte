@@ -27,6 +27,7 @@
   import { m } from "#lib/paraglide/messages.js";
   import { reportFailure } from "#lib/errors/report-failure.ts";
   import { shortcut } from "#lib/shortcut.ts";
+  import { ReaderOrientation } from "#lib/reader/reader-orientation.svelte.ts";
   import { readerLeaving } from "#lib/reader/reader-leaving.ts";
   import {
     readerSeriesOf,
@@ -130,6 +131,7 @@
   );
   const leaveReader = readerLeaving(() => wayBack);
   const tapWindow = readerTapWindow();
+  const orientation = new ReaderOrientation();
   const bookPresence = getBookPresence();
   const theme = getThemeSetting();
   let damagedBookRead: typeof shown | undefined = $state.raw();
@@ -147,15 +149,14 @@
   });
 
   $effect(() => {
+    orientation.show(shown.kind === "found" ? shown.book.id : undefined);
+  });
+
+  $effect(() => {
     if (!hasOpenReader) {
       return;
     }
-    void commands.orientScreen("followDevice");
-    const lockScale = allowPinchZoom();
-    return () => {
-      lockScale();
-      void commands.orientScreen("portraitOnPhones");
-    };
+    return allowPinchZoom();
   });
 
   $effect(() => {
@@ -169,6 +170,7 @@
 
   onMount(() => {
     return () => {
+      orientation.show(undefined);
       bookPresence.isOpen = false;
       bookPresence.isBeingRead = false;
       void commands.changeFullScreen("leave");
@@ -202,6 +204,9 @@
         isPagedInto={page.state.readerPagedInto === true}
         {wayBack}
         {tapWindow}
+        orientation={data.appInfo.platform === "android"
+          ? orientation
+          : undefined}
         {leaveReader}
         isHandingOff={keepsLoadingPage}
       />

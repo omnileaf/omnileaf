@@ -33,6 +33,7 @@
   import { MAY_LAPSE, noticeFailureOf } from "#lib/notices/notice-failure.ts";
   import { getNotices } from "#lib/notices/notices.ts";
   import { getReaderBookmarks } from "#lib/reader/reader-bookmarks.svelte.ts";
+  import type { ReaderOrientation } from "#lib/reader/reader-orientation.svelte.ts";
   import { isPointer, phoneOf, usesCommandKey } from "#lib/page/platform.ts";
   import { libraryBookFileShower } from "#lib/page/show-file.ts";
   import { m } from "#lib/paraglide/messages.js";
@@ -203,6 +204,7 @@
     tapWindow,
     leaveReader,
     isHandingOff,
+    orientation,
   }: {
     book: OpenedBook;
     platform: Platform;
@@ -213,6 +215,7 @@
     tapWindow: DoubleTapWindow;
     leaveReader: () => Promise<void>;
     isHandingOff: boolean;
+    orientation?: ReaderOrientation | undefined;
   } = $props();
 
   const arrival: ReadingArrival = untrack(() =>
@@ -2553,6 +2556,7 @@
       onClose={() => {
         openSettings(false);
       }}
+      {orientation}
     />
     <KeyboardShortcuts
       isOpen={areShortcutsOpen}
