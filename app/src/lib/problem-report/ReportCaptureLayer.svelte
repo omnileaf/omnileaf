@@ -87,6 +87,9 @@
   });
 
   beforeNavigate((navigation) => {
+    if (navigation.type === "link") {
+      capture.leavingBy(navigation.event);
+    }
     if (
       navigation.type === "popstate" &&
       !capture.isHistoryMovedByApp &&
@@ -109,6 +112,9 @@
 </script>
 
 <svelte:document
+  onclickcapture={(event: MouseEvent) => {
+    capture.tapped(event);
+  }}
   onvisibilitychange={() => {
     if (document.hidden) {
       void capture.leaveForBackground(ownExcursions.isOpen);

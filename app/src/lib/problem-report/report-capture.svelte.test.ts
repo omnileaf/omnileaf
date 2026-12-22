@@ -364,6 +364,51 @@ test("holds the draft while the way back to the report is still pending", async 
   expect(capture.screenshot.checking).toBeDefined();
 });
 
+test("holds the draft again when the report left was shown after the tap that leaves it", async () => {
+  const { capture } = captureWith({}, true, undefined, { lands: false });
+  capture.followNavigation(REPORT);
+  const earlier = await withAPicture(capture);
+  await capture.start("retake");
+  capture.followNavigation("/");
+  await capture.cancel();
+  const tap = new Event("click");
+
+  capture.tapped(tap);
+  capture.followNavigation(REPORT);
+  capture.leavingBy(tap);
+  capture.reportLeft();
+  const whileAway = draftOf(capture);
+  capture.followNavigation("/");
+  capture.followNavigation(REPORT);
+  capture.reportLeft();
+
+  expect(whileAway).toEqual({
+    replyTo: "reader@example.org",
+    keepsReport: true,
+    picture: earlier,
+    included: true,
+  });
+  expect(capture.replyTo).toBe("");
+});
+
+test("lets the draft go when the tap that leaves the report came after it was shown", async () => {
+  const { capture } = captureWith({}, true, undefined, { lands: false });
+  capture.followNavigation(REPORT);
+  capture.replyTo = "reader@example.org";
+  await capture.start("add");
+  capture.followNavigation("/");
+  await capture.cancel();
+  capture.tapped(new Event("click"));
+  capture.followNavigation(REPORT);
+  const tap = new Event("click");
+
+  capture.tapped(tap);
+  capture.leavingBy(tap);
+  capture.reportLeft();
+
+  expect(capture.replyTo).toBe("");
+});
+
 type Phase = ReportCapture["phase"];
 
 /** A capture brought to `phase`, with every move and picture held where it is so the next event alone decides what follows. */
