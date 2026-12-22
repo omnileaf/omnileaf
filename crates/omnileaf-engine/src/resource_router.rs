@@ -1,8 +1,8 @@
 use std::{io, path::Path, sync::Arc};
 
 use crate::{
-    BookId, CacheSizes, CoverPath, Library, OpenedBook, PagePath, PageThumbnailPath, ProbedFormat,
-    ReadyBookRequest, Resource,
+    BookId, CacheSizes, CoverPath, Library, OpenedBook, PagePanels, PagePanelsError,
+    PagePanelsRequest, PagePath, PageThumbnailPath, ProbedFormat, ReadyBookRequest, Resource,
     cover_path::THUMBNAIL_VERSION,
     cover_thumbnails::{CoverThumbnails, ThumbnailError},
     decode_permits::{DECODES_AT_ONCE, DecodePermits},
@@ -86,6 +86,23 @@ impl ResourceRouter {
         self.pages.open_book(library, book, undecodable).await
     }
 
+    pub async fn close_book(
+        &self,
+        library: &Library,
+        book: BookId,
+    ) -> Result<(), crate::LibraryError> {
+        library.close_book(book).await
+    }
+
+    /// Analyze an open book's whole page on demand, or return no result if its path is no longer readable.
+    pub async fn page_panels(
+        &self,
+        library: &Library,
+        request: PagePanelsRequest,
+    ) -> Result<Option<PagePanels>, PagePanelsError> {
+        self.pages.page_panels(library, request).await
+    }
+
     #[tracing::instrument(skip_all, fields(book = %request.book, crop = ?request.crop))]
     pub async fn ready_book(&self, library: &Library, request: ReadyBookRequest) {
         self.pages.ready_book(library, request).await;
@@ -114,6 +131,10 @@ impl ResourceRouter {
 
     async fn page(&self, library: &Library, page: PagePath) -> Resource {
         match self.pages.page(library, page).await {
+            Ok(Some(served)) if served.mutable => Resource::Volatile {
+                content_type: served.content_type,
+                body: served.bytes.clone(),
+            },
             Ok(Some(served)) => Resource::Immutable {
                 content_type: served.content_type,
                 body: served.bytes.clone(),

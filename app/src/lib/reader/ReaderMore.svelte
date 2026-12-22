@@ -7,6 +7,7 @@
     List,
     type LucideProps,
     RotateCcw,
+    Scan,
   } from "@lucide/svelte";
   import { Dialog, DropdownMenu as DropdownMenuPrimitive } from "bits-ui";
   import type { Component } from "svelte";
@@ -91,6 +92,7 @@
     onMarkRead,
     onStartOver,
     onShowFile,
+    onGuidedPanels,
     onOpenChange,
   }: {
     title: string;
@@ -102,6 +104,7 @@
     onMarkRead: () => void;
     onStartOver: () => void;
     onShowFile: (() => void) | undefined;
+    onGuidedPanels?: (() => void) | undefined;
     onOpenChange: (isOpen: boolean) => void;
   } = $props();
 
@@ -146,6 +149,16 @@
       label: m.reader_start_over(),
       act: onStartOver,
     },
+    ...(onGuidedPanels === undefined
+      ? []
+      : [
+          {
+            icon: "scan",
+            fallback: Scan,
+            label: m.reader_guided_panels(),
+            act: onGuidedPanels,
+          } satisfies MoreAction,
+        ]),
     ...(onShowFile === undefined
       ? []
       : [

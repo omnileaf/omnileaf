@@ -1,4 +1,8 @@
-use std::{io, path::PathBuf, sync::Arc};
+use std::{
+    io,
+    path::PathBuf,
+    sync::{Arc, Weak},
+};
 
 use omnileaf_formats::{Book, FormatError, Limits, Storage, open_book_in};
 use omnileaf_sync_proto::{BookId, Fingerprint};
@@ -13,7 +17,31 @@ pub(crate) enum CoverAccess {
     Current(Option<FileInStorage>),
 }
 
+pub(crate) struct FileSource {
+    storage: Weak<dyn Storage>,
+    path: PathBuf,
+}
+
+impl PartialEq for FileSource {
+    fn eq(&self, other: &Self) -> bool {
+        self.path == other.path && self.storage.ptr_eq(&other.storage)
+    }
+}
+
+impl FileSource {
+    pub(crate) fn matches(&self, file: &FileInStorage) -> bool {
+        self.path == file.path && self.storage.ptr_eq(&Arc::downgrade(&file.storage))
+    }
+}
+
 impl FileInStorage {
+    pub(crate) fn source(&self) -> FileSource {
+        FileSource {
+            storage: Arc::downgrade(&self.storage),
+            path: self.path.clone(),
+        }
+    }
+
     pub(crate) fn holds(&self, book: BookId) -> bool {
         self.open(Some(book)).is_ok()
     }

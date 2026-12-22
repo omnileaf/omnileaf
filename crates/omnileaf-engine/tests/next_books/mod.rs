@@ -191,7 +191,7 @@ impl Shelf {
             .await;
         let opens = self.tree.take_opened().len();
         let bytes = match served {
-            Resource::Immutable { body, .. } => body,
+            Resource::Immutable { body, .. } | Resource::Volatile { body, .. } => body,
             Resource::NotFound | Resource::Failed => Vec::new(),
         };
         FirstPage { opens, bytes }

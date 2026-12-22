@@ -5,7 +5,7 @@
     FolderOpen,
     TriangleAlert,
   } from "@lucide/svelte";
-  import { untrack } from "svelte";
+  import { onMount, untrack } from "svelte";
 
   import {
     Alert,
@@ -38,6 +38,7 @@
     damage,
     platform,
     onRead,
+    onLeave,
     onShowFile,
     wayBack,
     onBack,
@@ -46,10 +47,21 @@
     damage: BookDamage;
     platform: Platform;
     onRead: () => void;
+    onLeave?: (id: OpenedBook["id"], generation: number) => void;
     onShowFile: (() => void) | undefined;
     wayBack: ReaderWayBack;
     onBack: () => Promise<void>;
   } = $props();
+
+  let continued = false;
+  onMount(() => {
+    const { id, generation } = book;
+    return () => {
+      if (!continued) {
+        onLeave?.(id, generation ?? 0);
+      }
+    };
+  });
 
   const settings = untrack(() => readerSettings(librarySeriesKey(book)));
   const readable = $derived(book.pages.length);
@@ -117,7 +129,14 @@
         </AlertDescription>
       </Alert>
       <div class={actions.group}>
-        <button type="button" class={actions.main} onclick={onRead}>
+        <button
+          type="button"
+          class={actions.main}
+          onclick={() => {
+            continued = true;
+            onRead();
+          }}
+        >
           <ReaderIcon
             name="book-open"
             fallback={BookOpen}

@@ -134,6 +134,7 @@ export const commands = {
 	markSeriesRead: (series: (string & { readonly __brand: "SeriesId" })[]) => typedError<(string & { readonly __brand: "BookId" })[], IpcError>(__TAURI_INVOKE("mark_series_read", { series })),
 	openBook: (id: string & { readonly __brand: "BookId" }, undecodable: ProbedFormat[]) => typedError<OpenedBook, IpcError>(__TAURI_INVOKE("open_book", { id, undecodable })),
 	readyBook: (id: string & { readonly __brand: "BookId" }, crop: PageCrop, generation: string) => typedError<null, IpcError>(__TAURI_INVOKE("ready_book", { id, crop, generation })),
+	pagePanels: (request: PagePanelsRequest) => typedError<{ kind: "wholePage"; size: PageDimensions } | { kind: "panels"; size: PageDimensions; panels: PagePanelRect[] } | null, IpcError>(__TAURI_INVOKE("page_panels", { request })),
 	dropReadyBook: (generation: string) => __TAURI_INVOKE<void>("drop_ready_book", { generation }),
 	fileToOpen: () => typedError<{
 	book: string & { readonly __brand: "BookId" },
@@ -147,7 +148,7 @@ export const commands = {
 	readingRestored: (id: string & { readonly __brand: "BookId" }, page: number, utcOffset: number, arrival: ReadingArrival) => typedError<null, IpcError>(__TAURI_INVOKE("reading_restored", { id, page, utcOffset, arrival })),
 	turnedPastEnd: (id: string & { readonly __brand: "BookId" }) => typedError<null, IpcError>(__TAURI_INVOKE("turned_past_end", { id })),
 	pageShown: (id: string & { readonly __brand: "BookId" }, page: number, utcOffset: number) => typedError<null, IpcError>(__TAURI_INVOKE("page_shown", { id, page, utcOffset })),
-	closeBook: (id: string & { readonly __brand: "BookId" }) => typedError<null, IpcError>(__TAURI_INVOKE("close_book", { id })),
+	closeBook: (id: string & { readonly __brand: "BookId" }, generation: number) => typedError<null, IpcError>(__TAURI_INVOKE("close_book", { id, generation })),
 	readingHistory: (after: string & { readonly __brand: "HistoryCursor" } | null, of: HistoryOf) => typedError<HistoryPage, IpcError>(__TAURI_INVOKE("reading_history", { after, of })),
 	removeFromHistory: (book: string & { readonly __brand: "BookId" }) => typedError<number | null, IpcError>(__TAURI_INVOKE("remove_from_history", { book })),
 	restoreToHistory: (book: string & { readonly __brand: "BookId" }, mark: number | null) => typedError<null, IpcError>(__TAURI_INVOKE("restore_to_history", { book, mark })),
@@ -1098,6 +1099,7 @@ export type OpenedBackup = { kind: "preview"; handle: string; preview: RestorePr
 
 export type OpenedBook = {
 	id: string & { readonly __brand: "BookId" },
+	generation?: number | null,
 	title: string,
 	series: string & { readonly __brand: "SeriesId" },
 	/**  Zero for a file opened from outside the library. */
@@ -1132,6 +1134,22 @@ export type PageCrop = "whole" | "borders" | "sideBorders";
 export type PageDimensions = {
 	width: number,
 	height: number,
+};
+
+/**  A rectangle in original page pixels measured from the upper-left corner. */
+export type PagePanelRect = {
+	x: number,
+	y: number,
+	width: number,
+	height: number,
+};
+
+/**  Original page dimensions and, when confidently detected, rectangles in reading order. */
+export type PagePanels = { kind: "wholePage"; size: PageDimensions } | { kind: "panels"; size: PageDimensions; panels: PagePanelRect[] };
+
+export type PagePanelsRequest = {
+	path: string & { readonly __brand: "PagePath" },
+	direction: ReadingDirection,
 };
 
 export type PageTurn = "previous" | "next";

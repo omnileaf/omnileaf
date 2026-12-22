@@ -14,6 +14,7 @@
     commands,
     type KeyPress,
     type OpenedBook,
+    type PagePanelsRequest,
     type Platform,
     type ReadingArrival,
     type SeriesNeighbour,
@@ -21,7 +22,10 @@
   } from "#lib/ipc/bindings.ts";
   import { watchBackGestureSteps } from "#lib/navigation/back-preview.ts";
   import { followOverlayBack } from "#lib/navigation/overlay-back.ts";
-  import { takeBackWithinScreen } from "#lib/navigation/back-within-screen.ts";
+  import {
+    isBackTakenByScreen,
+    takeBackWithinScreen,
+  } from "#lib/navigation/back-within-screen.ts";
   import ReaderBackSwipe, {
     type ReaderBackSwipeState,
   } from "#lib/navigation/ReaderBackSwipe.svelte";
@@ -49,6 +53,9 @@
   import { nextBookGeneration } from "#lib/reader/next-book-generation.ts";
   import { showWhenSlow } from "#lib/reader/show-when-slow.ts";
   import type { EdgePage, EdgeView } from "#lib/reader/page-cells.ts";
+  import GuidedPanelBar from "#lib/reader/GuidedPanelBar.svelte";
+  import { detectedPanels } from "#lib/reader/guided-panels.ts";
+  import type { Size } from "#lib/reader/page-fit.ts";
   import PageStack from "#lib/reader/PageStack.svelte";
   import {
     type CroppedPages,
@@ -204,13 +211,14 @@
   const arrival: ReadingArrival = untrack(() =>
     opensAtEnd ? "pagedBackInto" : "opened",
   );
+  const openingGeneration = untrack(() => book.generation ?? 0);
   const CORE: ReadingCore = {
     restored: (id, page) =>
       commands.readingRestored(id, page, utcOffsetMinutes(new Date()), arrival),
     shown: (id, page) =>
       commands.pageShown(id, page, utcOffsetMinutes(new Date())),
     turnedPastEnd: (id) => commands.turnedPastEnd(id),
-    closed: (id) => commands.closeBook(id),
+    closed: (id) => commands.closeBook(id, openingGeneration),
   };
 
   const screenshotMode = getScreenshotMode();
@@ -345,6 +353,9 @@
         place: () => SpreadPlace | undefined;
         shiftInFlight: () => number;
         holdPoint: (point: { x: number; y: number }) => void;
+        imageState: (
+          path: PagePanelsRequest["path"],
+        ) => Size | "failed" | undefined;
       }
     | undefined = $state();
   let autoScroll: "off" | "running" | "paused" = $state("off");
@@ -492,6 +503,172 @@
     }
   });
   const isOffPages = $derived(turner.isPastEnd || leaving !== undefined);
+  let guided = $state(false);
+  let guidedIndex = $state(0);
+  let guidedJump = $state(0);
+  let guidedEntry: PagePanelsRequest["path"] | undefined;
+  let guideExit: HTMLButtonElement | null = $state(null);
+  let guideHeight = $state(0);
+  let footerHeight = $state(0);
+  let panelReply:
+    | {
+        request: PagePanelsRequest;
+        panels: ReturnType<typeof detectedPanels>;
+      }
+    | undefined = $state.raw();
+  const canChooseGuided = $derived(!isStrip && !screenshotMode.isOn);
+  const showsGuidance = $derived(guided && canChooseGuided && !isOffPages);
+  const showsGuidedBar = $derived(showsGuidance && !controls.isHeld);
+  const guidanceOffset = $derived(controls.isShown ? footerHeight : 0);
+  const guidedPath = $derived(
+    showsGuidance &&
+      !isTwoUp &&
+      !isPagePanning &&
+      !isSliderHeld &&
+      look.fit === "screen" &&
+      crop === "whole" &&
+      cropped?.crop === "whole"
+      ? book.pages[turner.shown]?.path
+      : undefined,
+  );
+  const guidedLayout = $derived(
+    panelReply !== undefined &&
+      panelReply.request.path === guidedPath &&
+      panelReply.request.direction === reading.direction
+      ? panelReply.panels
+      : undefined,
+  );
+  const guidedImage = $derived(
+    guidedPath === undefined ? undefined : paged?.imageState(guidedPath),
+  );
+  let retryPanels: (() => void) | undefined = $state.raw();
+  $effect(() => {
+    if (guidedImage !== undefined && retryPanels !== undefined) {
+      const retry = retryPanels;
+      retryPanels = undefined;
+      retry();
+    }
+  });
+  const guidedPanel = $derived.by(() => {
+    const rect = guidedLayout?.panels[guidedIndex];
+    return guidedPath !== undefined &&
+      guidedLayout !== undefined &&
+      rect !== undefined &&
+      guidedImage !== undefined &&
+      guidedImage !== "failed" &&
+      guidedImage.width === guidedLayout.size.width &&
+      guidedImage.height === guidedLayout.size.height
+      ? { size: guidedLayout.size, rect }
+      : undefined;
+  });
+  const guidedPosition = $derived(
+    guidedPanel !== undefined && guidedLayout !== undefined
+      ? { index: guidedIndex + 1, count: guidedLayout.panels.length }
+      : undefined,
+  );
+  function turnLabel(turn: PageTurn): string {
+    const target = guidedIndex + TURN_STEPS[turn];
+    if (
+      guidedPosition !== undefined &&
+      target >= 0 &&
+      target < guidedPosition.count
+    ) {
+      return turn === "previous"
+        ? m.reader_previous_panel()
+        : m.reader_next_panel();
+    }
+    return TURN_LABELS[turn]();
+  }
+
+  const guidanceStatus = $derived(
+    guidedPosition !== undefined
+      ? m.reader_panel_of({
+          panel: guidedPosition.index,
+          count: guidedPosition.count,
+        })
+      : guidedPath !== undefined &&
+          guidedImage !== "failed" &&
+          (panelReply === undefined ||
+            (guidedLayout !== undefined && guidedImage === undefined))
+        ? m.reader_panels_loading()
+        : m.reader_panels_unavailable(),
+  );
+
+  $effect(() => {
+    const path = guidedPath;
+    const direction = reading.direction;
+    const jump = guidedJump;
+    const entersFromEnd = path !== undefined && path === guidedEntry;
+    guidedEntry = undefined;
+    panelReply = undefined;
+    retryPanels = undefined;
+    guidedIndex = 0;
+    if (path === undefined) {
+      return;
+    }
+    const request = { path, direction };
+    let isCurrent = true;
+    const stillWanted = () =>
+      isCurrent &&
+      path === guidedPath &&
+      direction === reading.direction &&
+      jump === guidedJump;
+    function ask(image: "pending" | "settled"): void {
+      void commands.pagePanels(request).then(
+        (result) => {
+          if (!stillWanted()) {
+            return;
+          }
+          if (
+            image === "pending" &&
+            result.status === "ok" &&
+            result.data === null
+          ) {
+            retryPanels = () => {
+              if (stillWanted()) {
+                ask("settled");
+              }
+            };
+            return;
+          }
+          const panels = detectedPanels(
+            result.status === "ok" ? result.data : null,
+          );
+          guidedIndex =
+            entersFromEnd && panels !== undefined
+              ? panels.panels.length - 1
+              : 0;
+          panelReply = { request, panels };
+        },
+        () => {
+          if (stillWanted()) {
+            panelReply = { request, panels: undefined };
+          }
+        },
+      );
+    }
+    ask(untrack(() => (guidedImage === undefined ? "pending" : "settled")));
+    return () => {
+      isCurrent = false;
+    };
+  });
+
+  $effect(() =>
+    showsGuidance ? takeBackWithinScreen(leaveGuided) : undefined,
+  );
+
+  async function startGuided(): Promise<void> {
+    guided = true;
+    controls.hide();
+    await tick();
+    guideExit?.focus({ preventScroll: true });
+  }
+
+  function leaveGuided(): void {
+    guided = false;
+    heading?.focus({ preventScroll: true });
+  }
+
   const isStripFoundDue = $derived(
     reading.isStripDetected && !isStripFoundSeen && !isOffPages,
   );
@@ -563,6 +740,9 @@
     restingCountLook(platform, chrome.width, isStripShown ? "strip" : "pages"),
   );
   const restingCount = $derived.by(() => {
+    if (showsGuidance) {
+      return undefined;
+    }
     switch (leaving) {
       case "previous":
         return countOn(previousOpensOn, book.previous);
@@ -693,7 +873,7 @@
   }
 
   function holdControls(isOpen: boolean): void {
-    if (isOpen) {
+    if (isOpen || isPanelOpen || areShortcutsOpen || isPageJumpOpen) {
       controls.hold();
     } else {
       controls.release();
@@ -862,7 +1042,7 @@
         openShortcuts(!areShortcutsOpen);
         return;
       case "leave":
-        if (!closeOpenPanel()) {
+        if (!closeOpenPanel() && !(showsGuidance && isBackTakenByScreen())) {
           void leaveFullScreenOrBook();
         }
         return;
@@ -874,10 +1054,10 @@
       closePageJump();
     } else if (isJumpOpen) {
       openJump(false);
-    } else if (isSettingsOpen) {
-      openSettings(false);
     } else if (areShortcutsOpen) {
       openShortcuts(false);
+    } else if (isSettingsOpen) {
+      openSettings(false);
     } else {
       return false;
     }
@@ -896,7 +1076,7 @@
       isHoldFromAnotherBook ||
       leaving !== undefined ||
       (step > 0 && turner.isPastEnd) ||
-      (step < 0 && isOnFirstSpread());
+      (step < 0 && isOnFirstSpread() && guidedIndex === 0);
     if (press === "held" && isHeldPastTheBook) {
       return;
     }
@@ -908,7 +1088,19 @@
   }
 
   function turnBy(step: number): void {
+    if (showsGuidance && controls.isHeld) {
+      return;
+    }
     dropWaitingTap();
+    const panel = guidedIndex + step;
+    if (
+      guidedPosition !== undefined &&
+      panel >= 0 &&
+      panel < guidedPosition.count
+    ) {
+      guidedIndex = panel;
+      return;
+    }
     if (isStrip && !turner.isPastEnd) {
       scrollBy(step);
       return;
@@ -926,6 +1118,11 @@
       return;
     }
     const target = spreads[spreadIndex + step];
+    const entered = turner.isPastEnd ? turner.shown : target?.[0];
+    guidedEntry =
+      guided && step < 0 && entered !== undefined
+        ? book.pages[entered]?.path
+        : undefined;
     if (target === undefined && !turner.isPastEnd && !isStrip) {
       if (step < 0 && previousHref !== undefined) {
         leaveFor("previous");
@@ -947,7 +1144,7 @@
     }
     zoom = 1;
     if (turner.shown !== from.shown || turner.isPastEnd !== from.isPastEnd) {
-      isSettling = slidesPages();
+      isSettling = !showsGuidance && slidesPages();
     }
     controls.hide();
     hasShownUpNext ||= turner.isPastEnd;
@@ -1111,6 +1308,9 @@
     );
 
   function turnTo(index: number): void {
+    if (showsGuidance && controls.isHeld) {
+      return;
+    }
     jumpTo(index);
     zoom = 1;
     controls.hide();
@@ -1119,6 +1319,12 @@
   function jumpTo(index: number): void {
     if (hasLeft) {
       return;
+    }
+    if (guided) {
+      guidedEntry = undefined;
+      guidedIndex = 0;
+      panelReply = undefined;
+      guidedJump++;
     }
     dropWaitingTap();
     isSettling = false;
@@ -1147,6 +1353,8 @@
   function jumpByNumber(index: number): void {
     if (index !== turner.shown) {
       returnPage ??= turner.shown;
+    }
+    if (index !== turner.shown || guided) {
       seekPage(index);
     }
     closePageJump();
@@ -1438,7 +1646,7 @@
 
   function onSwipeMove(event: PointerEvent): void {
     const across = swipe.moved(event);
-    if (across === undefined || hasLeft) {
+    if (across === undefined || hasLeft || showsGuidance) {
       return;
     }
     dropWaitingTap();
@@ -1700,6 +1908,11 @@
     {pageCount}
     {platform}
     onPageJump={openPageJump}
+    onGuidedPanels={canChooseGuided && !guided
+      ? () => {
+          void startGuided();
+        }
+      : undefined}
     onMarkRead={markRead}
     onStartOver={() => {
       jumpTo(0);
@@ -1776,7 +1989,7 @@
       {#if zone.kind === "turn"}
         <button
           type="button"
-          aria-label={TURN_LABELS[zone.turn]()}
+          aria-label={turnLabel(zone.turn)}
           class={[
             "focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-reader-accent",
             zone.place,
@@ -1912,6 +2125,9 @@
       style:transform={previewTransform(readerHeight, sheetHeight, safeTop)}
       inert={coversPage}
       class={["absolute inset-none", isPanelOpen && panelRoom]}
+      style:bottom={!showsGuidedBar
+        ? undefined
+        : `calc(var(--spacing-reader-bar-bottom) + ${String(guideHeight + guidanceOffset)}px)`}
       {...isStripShown ? {} : swipeEvents}
     >
       {#if cropped !== undefined}
@@ -1953,6 +2169,7 @@
               showsLoadingAtOnce={isPagedInto && opensAtEnd}
               {isSliderHeld}
               fit={look.fit}
+              {guidedPanel}
               {zoom}
               isReversed={reading.direction === "rightToLeft"}
               overlay={turnZones}
@@ -2130,6 +2347,7 @@
         </div>
       {/if}
       <div
+        bind:clientHeight={footerHeight}
         class={[
           "absolute transition-all motion-reader:duration-fade motion-reader:ease-out android:max-medium:motion-reader:duration-fast-effects android:max-medium:motion-reader:ease-effects",
           chrome.isCommandBar
@@ -2243,15 +2461,6 @@
         }
       }}
     />
-    <KeyboardShortcuts
-      isOpen={areShortcutsOpen}
-      isInLibrary={book.isInLibrary}
-      backLabel={wayBack.genericLabel}
-      {platform}
-      onClose={() => {
-        openShortcuts(false);
-      }}
-    />
     {#if isStripFoundDue}
       <StripFoundCard
         onChange={() => {
@@ -2293,6 +2502,15 @@
         openSettings(false);
       }}
     />
+    <KeyboardShortcuts
+      isOpen={areShortcutsOpen}
+      isInLibrary={book.isInLibrary}
+      backLabel={wayBack.genericLabel}
+      {platform}
+      onClose={() => {
+        openShortcuts(false);
+      }}
+    />
     <AutoScrollSpeedSheet
       isOpen={isSpeedOpen}
       {settings}
@@ -2300,6 +2518,28 @@
       onClose={closeSpeed}
       onReturnFocus={returnFocusFromSpeed}
     />
+    {#if showsGuidedBar}
+      <div
+        class="pointer-events-none absolute inset-x-none inset-be-reader-bar-bottom flex justify-center px-sm"
+        style:margin-bottom="{guidanceOffset}px"
+        inert={coversPage}
+      >
+        <div
+          bind:clientHeight={guideHeight}
+          class="pointer-events-auto min-inline-none"
+        >
+          <GuidedPanelBar
+            bind:exit={guideExit}
+            reversed={reading.direction === "rightToLeft"}
+            previousLabel={turnLabel("previous")}
+            nextLabel={turnLabel("next")}
+            status={guidanceStatus}
+            onExit={leaveGuided}
+            onTurn={turnBy}
+          />
+        </div>
+      </div>
+    {/if}
     <p role="status" class="sr-only">{announced}</p>
   </main>
 </ReaderBackSwipe>

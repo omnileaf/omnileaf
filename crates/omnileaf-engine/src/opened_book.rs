@@ -15,6 +15,8 @@ use crate::{
 #[serde(rename_all = "camelCase")]
 pub struct OpenedBook {
     pub id: BookId,
+    #[specta(optional)]
+    pub generation: Option<u32>,
     pub title: String,
     pub series: SeriesId,
     /// Zero for a file opened from outside the library.
@@ -111,7 +113,7 @@ impl BookFile {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Type)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Type)]
 #[serde(rename_all = "camelCase")]
 pub enum ReadingDirection {
     LeftToRight,

@@ -4,6 +4,10 @@ pub enum Resource {
         content_type: &'static str,
         body: Vec<u8>,
     },
+    Volatile {
+        content_type: &'static str,
+        body: Vec<u8>,
+    },
     NotFound,
     Failed,
 }

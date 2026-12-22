@@ -1,5 +1,5 @@
 use std::{
-    collections::VecDeque,
+    collections::{HashMap, VecDeque},
     ops::{Deref, DerefMut},
     sync::{
         Arc, Condvar, Mutex, MutexGuard, PoisonError, RwLock, Weak,
@@ -12,7 +12,11 @@ use omnileaf_formats::{Book, Damage, FileVersion, FormatError, Limits, salvage_b
 use omnileaf_imaging::BookSideBorders;
 use omnileaf_sync_proto::BookId;
 
-use crate::{PageCrop, PagePath, file_in_storage::FileInStorage};
+use crate::{
+    PageCrop, PagePath,
+    file_in_storage::{FileInStorage, FileSource},
+    pages::ServedPage,
+};
 
 /// How many books stay open at once, enough to go back and forth between a few without reading their archives' directories again.
 const KEPT_OPEN: usize = 4;
@@ -33,7 +37,10 @@ pub(crate) struct OpenBook {
     archive: Arc<OpenArchive>,
 }
 
+type FolderPages = Mutex<HashMap<usize, Option<Weak<ServedPage>>>>;
+
 struct OpenArchive {
+    source: FileSource,
     book: Mutex<Book>,
     side_borders: Mutex<Option<BookSideBorders>>,
     size_scan: Option<SizeScanMode>,
@@ -41,7 +48,14 @@ struct OpenArchive {
     active: AtomicBool,
     displaced: AtomicBool,
     replacement: AtomicBool,
-    content_verified: bool,
+    verification: ContentVerification,
+    folder_pages: Option<FolderPages>,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum ContentVerification {
+    Catalog,
+    Fingerprint,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -76,15 +90,15 @@ struct OpenBookCache {
     live: Vec<LiveArchive>,
 }
 
-struct LiveArchive {
-    file: BookFileAt,
+pub(crate) struct LiveArchive {
+    pub(crate) file: BookFileAt,
     page_count: usize,
     damage: Option<Damage>,
     archive: Weak<OpenArchive>,
 }
 
 impl LiveArchive {
-    fn upgrading(&self) -> Option<OpenBook> {
+    pub(crate) fn upgrading(&self) -> Option<OpenBook> {
         Some(OpenBook {
             file: self.file,
             page_count: self.page_count,
@@ -95,21 +109,41 @@ impl LiveArchive {
 }
 
 impl OpenBook {
-    pub(crate) fn open(file: BookFileAt, stored: &FileInStorage) -> Result<Self, FormatError> {
-        let book = salvage_book_in(&stored.storage, &stored.path, &Limits::default())?;
-        Ok(Self::from_book(file, book, false))
+    pub(crate) fn downgrade(&self) -> LiveArchive {
+        LiveArchive {
+            file: self.file,
+            page_count: self.page_count,
+            damage: self.damage,
+            archive: Arc::downgrade(&self.archive),
+        }
     }
 
-    fn from_book(file: BookFileAt, book: Book, content_verified: bool) -> Self {
+    pub(crate) fn open(file: BookFileAt, stored: &FileInStorage) -> Result<Self, FormatError> {
+        Self::open_with(file, stored, ContentVerification::Catalog)
+    }
+
+    fn open_with(
+        file: BookFileAt,
+        stored: &FileInStorage,
+        verification: ContentVerification,
+    ) -> Result<Self, FormatError> {
+        let book = match verification {
+            ContentVerification::Catalog => {
+                salvage_book_in(&stored.storage, &stored.path, &Limits::default())?
+            }
+            ContentVerification::Fingerprint => stored.open(Some(file.book))?,
+        };
+        let folder_pages = matches!(book, Book::Folder(_)).then(Mutex::default);
         let version = match &book {
             Book::SevenZip(archive) => archive.file_version().cloned(),
             _ => None,
         };
-        Self {
+        Ok(Self {
             file,
             page_count: book.pages().len(),
             damage: book.damage(),
             archive: Arc::new(OpenArchive {
+                source: stored.source(),
                 size_scan: SizeScanMode::for_book(&book),
                 book: Mutex::new(book),
                 side_borders: Mutex::default(),
@@ -117,9 +151,44 @@ impl OpenBook {
                 active: AtomicBool::new(false),
                 displaced: AtomicBool::new(false),
                 replacement: AtomicBool::new(false),
-                content_verified,
+                verification,
+                folder_pages,
             }),
+        })
+    }
+
+    pub(crate) fn is_from(&self, source: &FileInStorage) -> bool {
+        self.archive.source.matches(source)
+    }
+
+    pub(crate) fn is_folder(&self) -> bool {
+        self.archive.folder_pages.is_some()
+    }
+
+    pub(crate) fn note_folder_page(&self, index: usize, served: &Arc<ServedPage>) {
+        if let Some(pages) = &self.archive.folder_pages {
+            let mut pages = pages.lock().unwrap_or_else(PoisonError::into_inner);
+            let served = Arc::downgrade(served);
+            pages
+                .entry(index)
+                .and_modify(|first| {
+                    if first.as_ref().is_some_and(|first| !first.ptr_eq(&served)) {
+                        *first = None;
+                    }
+                })
+                .or_insert(Some(served));
         }
+    }
+
+    pub(crate) fn served_folder_page(&self, index: usize) -> Option<Arc<ServedPage>> {
+        self.archive
+            .folder_pages
+            .as_ref()?
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .get(&index)?
+            .as_ref()?
+            .upgrade()
     }
 
     pub(crate) fn size_scan(&self) -> Option<&SizeScanMode> {
@@ -368,7 +437,9 @@ impl OpenBooks {
         stored: &FileInStorage,
     ) -> Result<OpenBook, FormatError> {
         let current = self.get(file).or_else(|| self.state().current_solid(file));
-        if let Some(book) = current.filter(|book| !book.archive.content_verified) {
+        if let Some(book) = current.filter(|book| {
+            book.archive.verification == ContentVerification::Catalog && book.is_from(stored)
+        }) {
             let same = book.version().is_none_or(|known| {
                 stored
                     .storage
@@ -389,11 +460,7 @@ impl OpenBooks {
         use_checked_open: bool,
     ) -> Result<OpenBook, FormatError> {
         if use_checked_open {
-            return Ok(OpenBook::from_book(
-                file,
-                stored.open(Some(file.book))?,
-                true,
-            ));
+            return OpenBook::open_with(file, stored, ContentVerification::Fingerprint);
         }
         self.current_file(file, stored)
     }
@@ -404,7 +471,7 @@ impl OpenBooks {
         stored: &FileInStorage,
         version: &FileVersion,
     ) -> Result<OpenBook, FormatError> {
-        let live = self.state().verified(file, version);
+        let live = self.state().verified(file, &stored.source(), version);
         if let Some(book) = live {
             return Ok(book);
         }
@@ -421,11 +488,14 @@ impl OpenBooks {
     pub(crate) fn activate(&self, opened: OpenBook) -> (OpenBook, bool) {
         let mut state = self.state();
         let opened = state.share(opened);
-        let mut replaced = state.recent.iter().any(|old| {
-            old.file == opened.file
-                && !Arc::ptr_eq(&old.archive, &opened.archive)
-                && (old.size_scan().is_some() || opened.size_scan().is_some())
-        });
+        let mut replaced = false;
+        for old in state.recent.iter().filter(|old| old.file == opened.file) {
+            if !Arc::ptr_eq(&old.archive, &opened.archive) {
+                old.archive.active.store(false, Ordering::Release);
+                old.archive.displaced.store(true, Ordering::Release);
+                replaced = true;
+            }
+        }
         for old in state.live.iter().filter(|old| old.file == opened.file) {
             if let Some(old) = old.archive.upgrade()
                 && !Arc::ptr_eq(&old, &opened.archive)
@@ -465,34 +535,36 @@ impl OpenBookCache {
             .find(|book| book.archive.active.load(Ordering::Acquire))
     }
 
-    fn verified(&self, file: BookFileAt, version: &FileVersion) -> Option<OpenBook> {
+    fn verified(
+        &self,
+        file: BookFileAt,
+        source: &FileSource,
+        version: &FileVersion,
+    ) -> Option<OpenBook> {
         self.live
             .iter()
             .filter(|live| live.file == file)
             .filter_map(LiveArchive::upgrading)
-            .find(|book| book.version() == Some(version))
+            .find(|book| &book.archive.source == source && book.version() == Some(version))
     }
 
     fn share(&mut self, opened: OpenBook) -> OpenBook {
-        if opened.archive.content_verified || opened.size_scan().is_none() {
+        if opened.archive.verification == ContentVerification::Fingerprint
+            || opened.size_scan().is_none()
+        {
             return opened;
         }
         self.live.retain(|live| live.archive.strong_count() > 0);
         let live = match opened.version() {
-            Some(version) => self.verified(opened.file, version),
-            None => self
-                .current_solid(opened.file)
-                .filter(|book| book.version().is_none()),
+            Some(version) => self.verified(opened.file, &opened.archive.source, version),
+            None => self.current_solid(opened.file).filter(|book| {
+                book.archive.source == opened.archive.source && book.version().is_none()
+            }),
         };
         if let Some(book) = live {
             return book;
         }
-        self.live.push(LiveArchive {
-            file: opened.file,
-            page_count: opened.page_count,
-            damage: opened.damage,
-            archive: Arc::downgrade(&opened.archive),
-        });
+        self.live.push(opened.downgrade());
         opened
     }
 }

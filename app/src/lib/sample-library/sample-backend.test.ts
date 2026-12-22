@@ -3053,7 +3053,7 @@ test("keeps the new page and refuses Undo once reading supersedes a mark", async
     throw new Error("expected an Undo receipt");
   }
   await backend.pageShown(book, 13, 0);
-  await backend.closeBook(book);
+  await backend.closeBook(book, 0);
 
   const reopened = await backend.openBook(book, []);
   expect(reopened.startPage).toBe(13);
@@ -4196,4 +4196,39 @@ test("counts a found library and copied files only while 18+ series are shown", 
     kind: "copied",
     files: null,
   });
+});
+
+test("returns whole-page panel metadata only for paths in the open sample book", async () => {
+  const { backend } = backendFor();
+  const book = await backend.openBook(sampleBookId(4, 1), []);
+  const [page] = book.pages;
+  if (page === undefined) {
+    throw new Error("the sample book has no pages");
+  }
+
+  const request = { path: page.path, direction: "rightToLeft" } as const;
+  expect(await backend.pagePanels(request)).toEqual({
+    kind: "wholePage",
+    size: page.size,
+  });
+  expect(
+    await backend.pagePanels({ ...request, path: `${page.path}/cropped` }),
+  ).toBeNull();
+
+  await backend.closeBook(sampleBookId(4, 2), 0);
+  expect(await backend.pagePanels(request)).toEqual({
+    kind: "wholePage",
+    size: page.size,
+  });
+  const reopened = await backend.openBook(book.id, []);
+  await backend.closeBook(book.id, book.generation ?? 0);
+  expect(await backend.pagePanels(request)).toEqual({
+    kind: "wholePage",
+    size: page.size,
+  });
+  await backend.closeBook(reopened.id, reopened.generation ?? 0);
+  expect(await backend.pagePanels(request)).toBeNull();
+  await backend.openBook(sampleBookId(4, 1), []);
+  await backend.openBook(sampleBookId(4, 2), []);
+  expect(await backend.pagePanels(request)).toBeNull();
 });

@@ -39,7 +39,12 @@ const ANDROID_ROW_PX = 56;
 const ANDROID_SHEET_TITLE = { size: "22px", leading: "28px", weight: "400" };
 const READER_THEME = "dark";
 const BACK_TO_LIBRARY = "Back to the library";
-const MORE_ACTIONS = ["Jump to page", "Mark read", "Start over"];
+const MORE_ACTIONS = [
+  "Jump to page",
+  "Mark read",
+  "Start over",
+  "Guided panels",
+];
 const NO_BLUR = "none";
 const CLEAR = "rgba(0, 0, 0, 0)";
 const LONG_BOOK_PAGES = 120;

@@ -244,7 +244,7 @@ impl Shelf {
         let page = format!("/{}", opened.pages[0].path);
         self.library.close_book(opened.id).await.unwrap();
         match self.router.respond(&self.library, &page).await {
-            Resource::Immutable { body, .. } => body,
+            Resource::Immutable { body, .. } | Resource::Volatile { body, .. } => body,
             Resource::NotFound | Resource::Failed => Vec::new(),
         }
     }

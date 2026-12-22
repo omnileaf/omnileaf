@@ -14,13 +14,14 @@ use omnileaf_engine::{
     HomeArrival, InterfaceError, LabelChanges, LastSeen, Library, LibraryCategory, LibraryError,
     LibraryFilter, LibraryFilterChoices, LibraryListing, LibrarySearch, LibraryTab, LibraryTag,
     LibraryUndoId, LibraryUndoOutcome, LibraryView, ListedTitles, LocalDay, MissingFolder,
-    OpenedBook, PageCrop, PagePath, ProbedFormat, ProblemReportPreview, ProjectLink, ReadMark,
-    ReadingArrival, ReadingSummary, ReadingWeek, ReadyBookRequest, ReleaseNotes, RemovalPreview,
-    RemovalReport, RemovalTarget, ReportCode, ReportTime, ResourceRouter, ResultKept, RootLocator,
-    SavedProblemReport, ScanEnded, ScanId, SeriesBookListing, SeriesBookPage, SeriesCursor,
-    SeriesDetails, SeriesId, SeriesLabels, SeriesOverview, SeriesPage, SeriesShown, SeriesVolume,
-    ShownOnDisk, SpellingSuggestion, StandInsAsked, StandInsFound, StorageUse,
-    UndoableCategoryRename, UtcOffset, WhatsNew, WhatsNewNotice, WriterCursor, WriterPage,
+    OpenedBook, PageCrop, PagePanels, PagePanelsRequest, PagePath, ProbedFormat,
+    ProblemReportPreview, ProjectLink, ReadMark, ReadingArrival, ReadingSummary, ReadingWeek,
+    ReadyBookRequest, ReleaseNotes, RemovalPreview, RemovalReport, RemovalTarget, ReportCode,
+    ReportTime, ResourceRouter, ResultKept, RootLocator, SavedProblemReport, ScanEnded, ScanId,
+    SeriesBookListing, SeriesBookPage, SeriesCursor, SeriesDetails, SeriesId, SeriesLabels,
+    SeriesOverview, SeriesPage, SeriesShown, SeriesVolume, ShownOnDisk, SpellingSuggestion,
+    StandInsAsked, StandInsFound, StorageUse, UndoableCategoryRename, UtcOffset, WhatsNew,
+    WhatsNewNotice, WriterCursor, WriterPage,
 };
 use omnileaf_icon_actions::IconAction;
 use tauri::{AppHandle, Manager, State, WebviewWindow, Window, Wry, ipc::Channel};
@@ -178,6 +179,7 @@ macro_rules! app_commands {
             mark_series_read,
             open_book,
             ready_book,
+            page_panels,
             drop_ready_book,
             file_to_open,
             queue_document_to_open,
@@ -1378,6 +1380,19 @@ async fn open_book(
 
 #[tauri::command]
 #[specta::specta]
+async fn page_panels(
+    library: State<'_, Library>,
+    router: State<'_, ResourceRouter>,
+    request: PagePanelsRequest,
+) -> Result<Option<PagePanels>, IpcError> {
+    router
+        .page_panels(&library, request)
+        .await
+        .map_err(|error| IpcError::internal(&error))
+}
+
+#[tauri::command]
+#[specta::specta]
 async fn ready_book(
     library: State<'_, Library>,
     router: State<'_, ResourceRouter>,
@@ -1501,8 +1516,12 @@ async fn page_shown(
 
 #[tauri::command]
 #[specta::specta]
-async fn close_book(library: State<'_, Library>, id: BookId) -> Result<(), IpcError> {
-    Ok(library.close_book(id).await?)
+async fn close_book(
+    library: State<'_, Library>,
+    id: BookId,
+    generation: u32,
+) -> Result<(), IpcError> {
+    Ok(library.close_book_opening(id, generation).await?)
 }
 
 #[tauri::command]
