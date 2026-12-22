@@ -7,7 +7,7 @@
     Library,
     Play,
   } from "@lucide/svelte";
-  import { onMount, untrack } from "svelte";
+  import { onMount, type Snippet, untrack } from "svelte";
 
   import { resolve } from "$app/paths";
   import type { ResolvedPathname } from "$app/types";
@@ -134,6 +134,7 @@
     nextHref,
     direction,
     isShown,
+    returnToPage,
   }: {
     book: BookId;
     title: string;
@@ -146,6 +147,7 @@
     nextHref: ResolvedPathname | undefined;
     direction: ReadingDirection;
     isShown: boolean;
+    returnToPage?: Snippet;
   } = $props();
 
   const skipUpNext = getSkipUpNextSetting();
@@ -503,6 +505,9 @@
             </CardFooter>
           {/if}
         </Card>
+        {#if isShown}
+          {@render returnToPage?.()}
+        {/if}
         {#if next !== null && isOnAndroidPhone}
           <SettingSwitch
             label={m.reader_skip_this_screen()}

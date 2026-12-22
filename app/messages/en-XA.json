@@ -3000,6 +3000,25 @@
   "reader_guide_click_body_rtl": "⟦Çļíçķ ţĥé ļéƒţ ţĥíŕð ƒöŕ ţĥé ñéẋţ þáĝé áñð ţĥé ŕíĝĥţ ţĥíŕð ţö ĝö ƀáçķ. Çļíçķ ţĥé ɱíððļé ţö šĥöŵ ţĥé çöñţŕöļš. ← áñð Šþáçé ŵöŕķ ţöö.·····················································⟧",
   "reader_guide_done": "⟦Ĝöţ íţ···⟧",
   "reader_shortcuts_close": "⟦Çļöšé ķéýƀöáŕð šĥöŕţçûţš··········⟧",
+  "reader_jump_to_page": "⟦Ĵûɱþ ţö þáĝé·····⟧",
+  "reader_jump_page_number": "⟦Þáĝé ñûɱƀéŕ·····⟧",
+  "reader_jump_page_range": [
+    {
+      "declarations": ["input count", "local formattedCount = count: number"],
+      "match": {
+        "*": "⟦Éñţéŕ á ŵĥöļé þáĝé ñûɱƀéŕ ƒŕöɱ 1 ţö {formattedCount}.······················⟧"
+      }
+    }
+  ],
+  "reader_jump_page_submit": "⟦Ĵûɱþ··⟧",
+  "reader_return_to_page": [
+    {
+      "declarations": ["input page", "local formattedPage = page: number"],
+      "match": {
+        "*": "⟦Ŕéţûŕñ ţö þáĝé {formattedPage}············⟧"
+      }
+    }
+  ],
   "reader_jump_to_book": "⟦Ĵûɱþ ţö á ƀööķ······⟧",
   "reader_jump_from_book": "⟦{title}, Ĵûɱþ ţö á ƀööķ··········⟧",
   "reader_jump_from_series_book": "⟦{series} {title} {page}, Ĵûɱþ ţö á ƀööķ················⟧",

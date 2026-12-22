@@ -66,6 +66,7 @@
   let reported = -1;
   let isHoldingLastPage = false;
   let isScrollPending = false;
+  let soughtScrollTop: number | undefined;
   let unscrolled = 0;
   let scrollRange = $state(0);
   let track = $state<HTMLDivElement | null>(null);
@@ -238,11 +239,31 @@
     lastScrollTop = element.scrollTop;
   }
 
+  export function seekToPage(index: number): void {
+    const page = pageElements[index];
+    if (scroller === null || page === undefined) {
+      return;
+    }
+    const centred =
+      page.offsetTop + (page.offsetHeight - scroller.clientHeight) / 2;
+    scroller.scrollTo({
+      top: Math.min(page.offsetTop, centred),
+      behavior: "instant",
+    });
+    soughtScrollTop = scroller.scrollTop;
+    reported = index;
+    isHoldingLastPage = index === pageElements.length - 1;
+  }
+
   function reportShown(): void {
     isScrollPending = false;
     if (scroller === null) {
       return;
     }
+    if (scroller.scrollTop === soughtScrollTop) {
+      return;
+    }
+    soughtScrollTop = undefined;
     const index = pageInView(scroller);
     if (index !== reported) {
       reported = index;
@@ -323,6 +344,7 @@
         return;
       }
       reported = target;
+      soughtScrollTop = undefined;
       if (startingPlace === undefined) {
         scroller.scrollTop = pageElements[target]?.offsetTop ?? 0;
       } else {

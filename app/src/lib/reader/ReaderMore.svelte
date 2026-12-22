@@ -4,6 +4,7 @@
     Eye,
     FolderOpen,
     Library,
+    List,
     type LucideProps,
     RotateCcw,
   } from "@lucide/svelte";
@@ -86,6 +87,7 @@
     pageNumber,
     pageCount,
     platform,
+    onPageJump,
     onMarkRead,
     onStartOver,
     onShowFile,
@@ -96,6 +98,7 @@
     pageNumber: number;
     pageCount: number;
     platform: Platform;
+    onPageJump?: () => void;
     onMarkRead: () => void;
     onStartOver: () => void;
     onShowFile: (() => void) | undefined;
@@ -111,10 +114,26 @@
   const heading = $derived(moreHeading(title, seriesTitle));
   const headingId = $props.id();
   const itemRole = $derived(sheet.isMenu ? "menuitem" : undefined);
+  let trigger: HTMLButtonElement | null = $state(null);
+
+  export function focusTrigger(): void {
+    trigger?.focus({ preventScroll: true });
+  }
+
   let isSheetOpen = $state(false);
   let isMenuOpen = $state(false);
   const showFile = $derived(showFileLabel(platform));
   const moreActions: readonly MoreAction[] = $derived([
+    ...(onPageJump === undefined
+      ? []
+      : [
+          {
+            icon: "list",
+            fallback: List,
+            label: m.reader_jump_to_page(),
+            act: onPageJump,
+          } satisfies MoreAction,
+        ]),
     {
       icon: "eye",
       fallback: Eye,
@@ -177,6 +196,7 @@
       {#snippet child({ props })}
         <Button
           {...props}
+          bind:ref={trigger}
           {@attach closesWhenGone}
           look="icon"
           aria-label={m.series_book_more({ title })}
@@ -241,6 +261,7 @@
   </DropdownMenu>
 {:else}
   <Button
+    bind:ref={trigger}
     {@attach closesWhenGone}
     type="button"
     look="icon"

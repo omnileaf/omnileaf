@@ -66,6 +66,7 @@
     pixelsScrolled,
     slowerSpeed,
   } from "#lib/reader/auto-scroll.ts";
+  import { Button } from "#lib/components/ui/button/index.ts";
   import StripFoundCard from "#lib/reader/StripFoundCard.svelte";
   import StripScrubber from "#lib/reader/StripScrubber.svelte";
   import StripStack from "#lib/reader/StripStack.svelte";
@@ -102,6 +103,7 @@
     lShapeBottomFor,
     tapZonesFor,
   } from "#lib/reader/tap-zones.ts";
+  import JumpToPage from "#lib/reader/JumpToPage.svelte";
   import ReaderPanel from "#lib/reader/ReaderPanel.svelte";
   import SharedTooltips from "#lib/components/ui/tooltip/SharedTooltips.svelte";
   import ReaderTopBar from "#lib/reader/ReaderTopBar.svelte";
@@ -331,6 +333,7 @@
         scrollByPixels: (pixels: number) => boolean;
         shownPageHeight: () => number;
         shownScreenHeight: () => number;
+        seekToPage: (index: number) => void;
         place: () => StripPlace | undefined;
         scrubTo: (along: number) => void;
         pageAlong: (along: number) => number;
@@ -364,6 +367,9 @@
   let isSettingsOpen = $state(false);
   let areShortcutsOpen = $state(false);
   let isJumpOpen = $state(false);
+  let isPageJumpOpen = $state(false);
+  let moreMenu: { focusTrigger: () => void } | undefined = $state();
+  let returnPage: number | undefined = $state();
   const isPanelOpen = $derived(isSettingsOpen || isJumpOpen);
   const panelRoom = $derived(
     chrome.isCommandBar
@@ -854,7 +860,9 @@
   }
 
   function closeOpenPanel(): boolean {
-    if (isJumpOpen) {
+    if (isPageJumpOpen) {
+      closePageJump();
+    } else if (isJumpOpen) {
       openJump(false);
     } else if (isSettingsOpen) {
       openSettings(false);
@@ -867,7 +875,7 @@
   }
 
   $effect(() => {
-    if (!isPanelOpen && !areShortcutsOpen) {
+    if (!isPanelOpen && !areShortcutsOpen && !isPageJumpOpen) {
       return;
     }
     return takeBackWithinScreen(closeOpenPanel);
@@ -1106,6 +1114,42 @@
     isSettling = false;
     leaving = undefined;
     turner.goTo(index);
+  }
+
+  function openPageJump(): void {
+    pauseIfRunning();
+    isPageJumpOpen = true;
+    holdControls(true);
+  }
+
+  function closePageJump(): void {
+    isPageJumpOpen = false;
+    holdControls(false);
+  }
+
+  function seekPage(index: number): void {
+    pauseIfRunning();
+    zoom = 1;
+    strip?.seekToPage(index);
+    jumpTo(index);
+  }
+
+  function jumpByNumber(index: number): void {
+    if (index !== turner.shown) {
+      returnPage ??= turner.shown;
+      seekPage(index);
+    }
+    closePageJump();
+  }
+
+  function returnFromJump(): void {
+    if (returnPage === undefined) {
+      return;
+    }
+    seekPage(returnPage);
+    returnPage = undefined;
+    controls.show();
+    heading?.focus({ preventScroll: true });
   }
 
   /** Shows the controls for a focused control, holding them up only while it was focused from the keyboard, and never for the heading focused as the book opens. */
@@ -1528,7 +1572,7 @@
   );
 
   $effect(() =>
-    turnsPagesWithVolumeKeys
+    turnsPagesWithVolumeKeys && !isPageJumpOpen
       ? followVolumeKeys(({ turn, press }) => {
           act(turn, press);
         }, reportFailure)
@@ -1592,18 +1636,24 @@
 
 <svelte:window
   {@attach shortcut(
-    ...readerShortcuts(
-      act,
-      () => reading.direction,
-      platform,
-      reading.mode,
-      autoScroll !== "off",
-    ),
+    ...(isPageJumpOpen
+      ? []
+      : readerShortcuts(
+          act,
+          () => reading.direction,
+          platform,
+          reading.mode,
+          autoScroll !== "off",
+        )),
   )}
   onmouseup={(event: MouseEvent) => {
     if (event.button === MOUSE_BACK_BUTTON) {
       event.preventDefault();
-      act("back");
+      if (isPageJumpOpen) {
+        closePageJump();
+      } else {
+        act("back");
+      }
     }
   }}
 />
@@ -1635,17 +1685,21 @@
 
 {#snippet more()}
   <ReaderMore
+    bind:this={moreMenu}
     title={named.title}
     seriesTitle={named.seriesTitle}
     {pageNumber}
     {pageCount}
     {platform}
+    onPageJump={openPageJump}
     onMarkRead={markRead}
     onStartOver={() => {
       jumpTo(0);
     }}
     onShowFile={libraryBookFileShower(book, notices)}
-    onOpenChange={holdControls}
+    onOpenChange={(open: boolean) => {
+      holdControls(open || isPageJumpOpen);
+    }}
   />
 {/snippet}
 
@@ -1756,6 +1810,18 @@
   ></div>
 {/snippet}
 
+{#snippet returnToPage()}
+  {#if returnPage !== undefined}
+    <Button
+      type="button"
+      class="self-center text-center wrap-anywhere whitespace-normal block-auto min-block-touch-target"
+      onclick={returnFromJump}
+    >
+      {m.reader_return_to_page({ page: returnPage + 1 })}
+    </Button>
+  {/if}
+{/snippet}
+
 {#snippet upNext(isShown: boolean)}
   <div {@attach passesTapsToZones} class="contents">
     <UpNext
@@ -1772,6 +1838,7 @@
       {nextHref}
       direction={reading.direction}
       {isShown}
+      {returnToPage}
     />
   </div>
 {/snippet}
@@ -2076,6 +2143,7 @@
           showsPreviews={smartFeatures.showsPagePreviews}
           isShown={controls.isShown}
           hidesSlider={isStripShown && chrome.spans}
+          {returnToPage}
           onPlay={isStrip ? startAutoScroll : undefined}
           secondsLeft={book.secondsPerPage === null ||
           !smartFeatures.showsTimeLeft
@@ -2140,6 +2208,15 @@
         }}
       />
     {/if}
+    <JumpToPage
+      isOpen={isPageJumpOpen}
+      {pageCount}
+      onJump={jumpByNumber}
+      onClose={closePageJump}
+      onReturnFocus={() => {
+        moreMenu?.focusTrigger();
+      }}
+    />
     <KeyboardShortcuts
       isOpen={areShortcutsOpen}
       isInLibrary={book.isInLibrary}
