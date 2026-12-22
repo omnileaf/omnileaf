@@ -1,3 +1,5 @@
+import { SvelteSet } from "svelte/reactivity";
+
 import type {
   CategoryHeld,
   LabelChanges,
@@ -14,6 +16,8 @@ interface PendingLabels {
   readonly tag: string;
 }
 
+export type LabelKind = "category" | "tag";
+
 export class LabelDraft {
   labels = $state<SeriesLabels | undefined>();
   choices = $state<Record<string, CategoryChoice>>({});
@@ -21,6 +25,10 @@ export class LabelDraft {
 
   #tagsAdded = $state<string[]>([]);
   #tagsRemoved = $state<string[]>([]);
+  readonly #accepted = {
+    category: new SvelteSet<string>(),
+    tag: new SvelteSet<string>(),
+  };
   readonly #count: () => number;
 
   constructor(count: () => number) {
@@ -56,6 +64,8 @@ export class LabelDraft {
     this.created = [];
     this.#tagsAdded = [];
     this.#tagsRemoved = [];
+    this.#accepted.category.clear();
+    this.#accepted.tag.clear();
   }
 
   reload(labels: SeriesLabels): void {
@@ -84,7 +94,11 @@ export class LabelDraft {
   }
 
   addCategory(name: string): void {
-    this.created = appendNewLabel(this.created, name);
+    const created = appendNewLabel(this.created, name);
+    if (created !== this.created) {
+      this.#accepted.category.add(labelKey(name.trim()));
+      this.created = created;
+    }
   }
 
   addTag(tag: string): void {
@@ -94,6 +108,7 @@ export class LabelDraft {
     }
     if (hasLabel(this.#tagsRemoved, name)) {
       this.#tagsRemoved = withoutLabel(this.#tagsRemoved, name);
+      this.#accepted.tag.add(labelKey(name));
     } else if (
       !hasLabel(
         this.tagsShown.map((shown) => shown.tag),
@@ -101,7 +116,12 @@ export class LabelDraft {
       )
     ) {
       this.#tagsAdded = [...this.#tagsAdded, name];
+      this.#accepted.tag.add(labelKey(name));
     }
+  }
+
+  takeConfirmation(kind: LabelKind, name: string): boolean {
+    return this.#accepted[kind].delete(labelKey(name));
   }
 
   removeTag(tag: string): void {

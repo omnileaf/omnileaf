@@ -15,6 +15,7 @@
   import type { SeriesId } from "#lib/series/series-id.ts";
 
   import { GROUPED_GROUP_LOOK } from "./group-look";
+  import { labelConfirmation } from "./label-confirmation.ts";
   import { afterRemoval, LabelDraft } from "./label-draft.svelte";
   import InlineProblem from "./InlineProblem.svelte";
   import { getLabelFailures, isTagsChanged } from "./label-failures.svelte.ts";
@@ -40,6 +41,7 @@
   const suggestedLabelId = $props.id();
   const count = $derived(series.length);
   const draft = new LabelDraft(() => count);
+  const confirmLabel = labelConfirmation(draft);
   const failures = getLabelFailures();
   const screenshotMode = getScreenshotMode();
   const names = $derived(
@@ -277,7 +279,10 @@
             </label>
           {/each}
           {#each draft.created as name (name)}
-            <label class="flex items-center gap-md py-sm">
+            <label
+              class="flex items-center gap-md py-sm"
+              {@attach confirmLabel("category", name)}
+            >
               <Checkbox
                 disabled={isSaving}
                 class="rounded-full aria-checked:border-transparent aria-checked:bg-native-button-primary"
@@ -360,6 +365,7 @@
             <ul class="flex flex-wrap gap-sm py-sm">
               {#each draft.tagsShown as { tag, holding } (tag)}
                 <li
+                  {@attach confirmLabel("tag", tag)}
                   class="flex items-center gap-2xs rounded-full bg-chip ps-md pe-xs text-small font-medium block-search-chip max-inline-full min-inline-none"
                 >
                   <span class="truncate">
