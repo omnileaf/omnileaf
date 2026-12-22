@@ -11,13 +11,13 @@ export interface TypedFilters {
   readonly text: string;
   /** Each condition a filter word named, once, in the order typed. */
   readonly conditions: readonly FilterCondition[];
+  readonly removed: readonly { offset: number; length: number }[];
 }
 
 export function takeFilterWords(
   typed: string,
   words: FilterWords,
   locale: string,
-  onTake?: (offset: number, length: number) => void,
 ): TypedFilters {
   const conditionOf = new Map(
     FILTER_CONDITIONS.map((condition) => [
@@ -26,6 +26,7 @@ export function takeFilterWords(
     ]),
   );
   const conditions: FilterCondition[] = [];
+  const removed: { offset: number; length: number }[] = [];
   const text = typed.replace(
     FINISHED_WORD,
     (finished, word: string, offset: number) => {
@@ -36,9 +37,9 @@ export function takeFilterWords(
       if (!conditions.includes(condition)) {
         conditions.push(condition);
       }
-      onTake?.(offset, finished.length);
+      removed.push({ offset, length: finished.length });
       return "";
     },
   );
-  return { text, conditions };
+  return { text, conditions, removed };
 }

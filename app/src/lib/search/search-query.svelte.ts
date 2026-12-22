@@ -37,14 +37,11 @@ export class SearchQuery {
   }
 
   type(typed: string, caret = typed.length): { text: string; caret: number } {
-    let removedBeforeCaret = 0;
-    const taken = takeFilterWords(
-      typed,
-      this.words,
-      this.locale,
-      (offset, length) => {
-        removedBeforeCaret += Math.min(length, Math.max(0, caret - offset));
-      },
+    const taken = takeFilterWords(typed, this.words, this.locale);
+    const removedBeforeCaret = taken.removed.reduce(
+      (total, { offset, length }) =>
+        total + Math.min(length, Math.max(0, caret - offset)),
+      0,
     );
     this.text = taken.text;
     this.conditions = [
