@@ -494,7 +494,7 @@ const NEWEST_ADDED_MS = Date.UTC(2026, 9, 14, 9);
 const DAY_MS = 86_400_000;
 const HOUR_MS = 3_600_000;
 const MINUTE_MS = 60_000;
-const HOURS_AGO_READ = [2, 14, 26, 31, 75, 99];
+const HOURS_AGO_READ = [2, 27, 28, 31, 75, 99];
 
 /** The moment a designed History entry names: that clock time, that many days before the day of `now`. */
 function placedAt(

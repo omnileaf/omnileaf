@@ -1,4 +1,4 @@
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 
 import { NEW_APP_LOCK } from "#lib/app-lock/app-lock.ts";
 import {
@@ -2591,6 +2591,32 @@ test("lists each book read once in History, newest first, found by title", async
     found.entries.every((entry) => entry.seriesTitle === "Sample Series 04"),
     found.entries.length > 0,
   ]).toEqual([all.entries.length, started, true, true]);
+});
+
+test("gives each book read its own History row at every hour of the day", async () => {
+  vi.useFakeTimers();
+  try {
+    const { backend } = backendFor();
+    const folded: number[] = [];
+    for (let hour = 0; hour < 24; hour += 1) {
+      vi.setSystemTime(new Date(2026, 11, 9, hour, 30));
+      const { entries } = await backend.readingHistory(null, {
+        kind: "books",
+        matching: "",
+      });
+      expect(entries.length).toBeGreaterThan(1);
+      const rows = new Set(
+        entries.map(({ day, series }) => `${String(day.day)}:${series}`),
+      );
+      if (rows.size !== entries.length) {
+        folded.push(hour);
+      }
+    }
+
+    expect(folded).toEqual([]);
+  } finally {
+    vi.useRealTimers();
+  }
 });
 
 test("removes a book from History and puts it back on Undo", async () => {
