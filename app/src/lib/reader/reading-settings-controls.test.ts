@@ -59,22 +59,22 @@ afterEach(() => {
 test("draws Android's phone settings as one row of 40px pills under their label", async () => {
   await openSheet("android");
 
-  const fit = group("Fit").getBoundingClientRect();
-  const sheetBody = group("Fit").parentElement?.getBoundingClientRect();
+  const layout = group("Page layout").getBoundingClientRect();
+  const sheetBody = group("Page layout").parentElement?.getBoundingClientRect();
   const segments = page.getByRole("radio").elements();
-  const screen = asElement(
-    page.getByRole("radio", { name: /^Screen/ }).element(),
+  const automatic = asElement(
+    page.getByRole("radio", { name: /^Automatic/ }).element(),
   );
 
-  expect(screen.getBoundingClientRect().height).toBeCloseTo(40, 0);
+  expect(automatic.getBoundingClientRect().height).toBeCloseTo(40, 0);
   expect(segments.length).toBeGreaterThan(8);
-  expect(label("Fit").getBoundingClientRect().bottom).toBeLessThanOrEqual(
-    fit.top,
-  );
-  expect(sheetBody?.width).toBeGreaterThanOrEqual(fit.width);
+  expect(
+    label("Page layout").getBoundingClientRect().bottom,
+  ).toBeLessThanOrEqual(layout.top);
+  expect(sheetBody?.width).toBeGreaterThanOrEqual(layout.width);
   expect(
     new Set(
-      Array.from(group("Fit").children)
+      Array.from(group("Page layout").children)
         .filter((child) => child.getAttribute("role") === "radio")
         .map((child) => Math.round(child.getBoundingClientRect().top)),
     ).size,
@@ -90,9 +90,11 @@ test.each([
   async (platform, size) => {
     await openSheet(platform, size);
 
-    expect(
-      document.querySelectorAll('[data-slot="toggle-group"]').length,
-    ).toBeGreaterThan(4);
+    for (const name of ["Apply to", "Page layout", "Background", "Controls"]) {
+      await expect
+        .element(page.getByRole("group", { name, exact: true }))
+        .toHaveAttribute("data-slot", "toggle-group");
+    }
     expect(page.getByRole("radiogroup").elements()).toHaveLength(0);
   },
 );
@@ -155,7 +157,7 @@ test("sets Android's section headings at 14 over 20 in medium weight and the acc
 test("sets Android's settings flush at 16px with no dividers between them", async () => {
   await openSheet("android");
 
-  expect(group("Fit").getBoundingClientRect().left).toBeCloseTo(16, 0);
+  expect(group("Page layout").getBoundingClientRect().left).toBeCloseTo(16, 0);
   expect(heading("Pages").getBoundingClientRect().left).toBeCloseTo(16, 0);
   expect(new Set(settingRowEdges())).toEqual(new Set(["0px 0px"]));
 });
@@ -192,7 +194,10 @@ test("draws Android's Reading mode as a 56px outlined select with its label on t
   expect(Math.abs(title.top + title.height / 2 - box.top)).toBeLessThanOrEqual(
     1,
   );
-  expect(box.width).toBeCloseTo(group("Fit").getBoundingClientRect().width, 0);
+  expect(box.width).toBeCloseTo(
+    group("Page layout").getBoundingClientRect().width,
+    0,
+  );
 });
 
 test("keeps a long Reading mode label clear of its one chevron", async () => {

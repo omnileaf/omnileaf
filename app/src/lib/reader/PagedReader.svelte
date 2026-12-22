@@ -378,6 +378,7 @@
     | {
         place: () => SpreadPlace | undefined;
         shiftInFlight: () => number;
+        canPanAcross: () => boolean;
         holdPoint: (point: { x: number; y: number }) => void;
         imageState: (
           path: PagePanelsRequest["path"],
@@ -451,6 +452,10 @@
   );
   let heading: HTMLHeadingElement | undefined = $state();
   let viewportScale = $state(RESTING_SCALE);
+  const isOriginalFit = $derived(!isStrip && look.fit === "original");
+  const pansOriginalAcross = $derived(
+    isOriginalFit && (paged?.canPanAcross() ?? false),
+  );
   const isPagePanning = $derived(isZoomedIn(viewportScale) || zoom > 1);
   const nextPageDragEdge: SwipeEdge | null = $derived.by(() => {
     if (isStrip) {
@@ -1720,7 +1725,7 @@
       return;
     }
     dropWaitingTap();
-    if (look.pageTurn === "instant" || isPagePanning) {
+    if (look.pageTurn === "instant" || isPagePanning || pansOriginalAcross) {
       return;
     }
     if (isSettling) {
@@ -1733,7 +1738,7 @@
   function onSwipeEnd(event: PointerEvent): void {
     noteLift(event);
     const turn = swipe.ended(event);
-    if (turn !== undefined && !isPagePanning) {
+    if (turn !== undefined && !isPagePanning && !pansOriginalAcross) {
       turnBy(TURN_STEPS[inReadingOrder(turn, reading.direction)]);
     }
     settleSlide();
@@ -1957,6 +1962,7 @@
   <LayoutQuickSettings
     layout={look.layout}
     fit={look.fit}
+    onOpenChange={holdControls}
     onLayout={(layout: PageLayout) => {
       settings.change("layout", layout);
     }}
@@ -2057,7 +2063,9 @@
     class={[
       "absolute inset-none",
       look.tapZones === "lShape" ? L_SHAPE_GRIDS[lShapeBottom] : "flex",
-      isPagePanning ? "touch-manipulation" : "touch-pan-y touch-pinch-zoom",
+      isPagePanning || pansOriginalAcross
+        ? "touch-manipulation"
+        : "touch-pan-y touch-pinch-zoom",
     ]}
   >
     {#each zoneLayout as zone, index (index)}
@@ -2186,7 +2194,11 @@
   {@render bookLoading(view, nextLoading)}
 {/snippet}
 
-<ReaderBackSwipe {swiped} {isPagePanning} takenEdge={nextPageDragEdge}>
+<ReaderBackSwipe
+  {swiped}
+  isPagePanning={isPagePanning || pansOriginalAcross}
+  takenEdge={nextPageDragEdge}
+>
   <main
     {@attach zoomsOnWheel}
     bind:clientHeight={readerHeight}
@@ -2264,6 +2276,10 @@
               {stripAt}
               {edges}
               showsLoadingAtOnce={!isHandingOff && isPagedInto && opensAtEnd}
+              allowsKeyboardPan={!coversPage &&
+                !showsReaderGuide &&
+                !areShortcutsOpen &&
+                !isPageJumpOpen}
               {isSliderHeld}
               fit={look.fit}
               {guidedPanel}

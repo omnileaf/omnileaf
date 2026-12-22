@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onDestroy, type Snippet, untrack } from "svelte";
   import type { Attachment } from "svelte/attachments";
+  import { on } from "svelte/events";
   import { SvelteMap, SvelteSet } from "svelte/reactivity";
 
   import type { BookPage, PageCrop } from "#lib/ipc/bindings.ts";
@@ -8,6 +9,7 @@
   import { WindowWidth } from "#lib/page/breakpoints.ts";
   import { currentPlatform, phoneOf } from "#lib/page/platform.ts";
   import { m } from "#lib/paraglide/messages.js";
+  import { getTextDirection } from "#lib/paraglide/runtime.js";
 
   import { sizeOfPage, type SpreadPlace } from "#lib/reader/cropped-pages.ts";
 
@@ -68,6 +70,13 @@
   const LONGEST_SLIDE_SPREADS = 2;
   /** Asks again for a page that failed once, as the core may have dropped its request for newer ones. */
   const RETRIES = 1;
+  const KEYBOARD_PAN_STEP = 64;
+  const PAN_KEYS: ReadonlyMap<string, ScrollToOptions> = new Map([
+    ["ArrowLeft", { left: -KEYBOARD_PAN_STEP }],
+    ["ArrowRight", { left: KEYBOARD_PAN_STEP }],
+    ["ArrowUp", { top: -KEYBOARD_PAN_STEP }],
+    ["ArrowDown", { top: KEYBOARD_PAN_STEP }],
+  ]);
 
   let {
     pages,
@@ -92,6 +101,7 @@
     pageTurn = "slide",
     startAt,
     showsLoadingAtOnce,
+    allowsKeyboardPan = true,
     isSliderHeld,
     onNextPage,
     onFocusLeft,
@@ -119,6 +129,7 @@
     settle: SlideSettle;
     pageTurn?: PageTurnStyle;
     startAt: SpreadPlace | undefined;
+    allowsKeyboardPan?: boolean;
     showsLoadingAtOnce: boolean;
     isSliderHeld: boolean;
     onNextPage: () => void;
@@ -143,6 +154,7 @@
     readonly shareDown: number;
   }
 
+  const panHintId = $props.id();
   let scroller: HTMLDivElement | undefined = $state();
 
   const decoded = new SvelteSet<number>();
@@ -154,7 +166,7 @@
   const groundedPages = new SvelteSet<number>();
   const groundTimers = new SvelteMap<number, ReturnType<typeof setTimeout>>();
   const retries = new SvelteMap<number, number>();
-  const croppedSizes = new SvelteMap<string, Size>();
+  const deliveredSizes = new SvelteMap<string, Size>();
   const revealedAhead = new SvelteSet<number>();
   const asked = new AskedImages(pageLoads);
   const thumb = new ThumbRest();
@@ -329,6 +341,51 @@
   );
   const saysProblemsOnGround = $derived(isAndroidPhone);
   const canScroll = $derived(fit !== "screen" || zoom !== RESTING_ZOOM);
+  const canPanWithKeys = $derived(
+    allowsKeyboardPan &&
+      fit === "original" &&
+      isOnAPage &&
+      !isBlank &&
+      (canPanAcross() ||
+        (spaceHeight > 0 &&
+          spread.some(
+            (index) => sizeOf(index, spread, zoom).height > spaceHeight,
+          ))),
+  );
+
+  const panRegion = $derived(
+    canPanWithKeys
+      ? {
+          role: "region" as const,
+          tabindex: 0,
+          "aria-label": m.reader_page_pan(),
+          "aria-describedby": panHintId,
+        }
+      : {},
+  );
+  const uiDirection = $derived(
+    fit === "original" ? getTextDirection() : undefined,
+  );
+
+  const pansWhenFocused: Attachment<HTMLDivElement> = (element) =>
+    on(element, "keydown", (event) => {
+      if (
+        !canPanWithKeys ||
+        event.target !== element ||
+        event.defaultPrevented ||
+        event.altKey ||
+        event.ctrlKey ||
+        event.metaKey ||
+        event.shiftKey
+      ) {
+        return;
+      }
+      const offset = PAN_KEYS.get(event.key);
+      if (offset !== undefined) {
+        event.preventDefault();
+        element.scrollBy(offset);
+      }
+    });
   const isOnePageAtATime = $derived(
     spreads.every((pagesShown) => pagesShown.length === 1),
   );
@@ -387,10 +444,21 @@
     return thumb.restingOn === shown ? spread : [];
   }
 
-  function ratioOf(index: number): number | undefined {
+  function sourceSizeOf(index: number): Size | null {
     const page = pages[index];
-    const size =
-      page === undefined ? null : sizeOfPage(page, croppedSizes.get(page.path));
+    if (page === undefined) {
+      return null;
+    }
+    const usesDeliveredSize =
+      fit === "original" || crop !== "whole" || page.size === null;
+    return sizeOfPage(
+      page,
+      usesDeliveredSize ? deliveredSizes.get(page.path) : undefined,
+    );
+  }
+
+  function ratioOf(index: number): number | undefined {
+    const size = sourceSizeOf(index);
     return size === null || size.height <= 0
       ? undefined
       : size.width / size.height;
@@ -416,21 +484,22 @@
   }
 
   function sizeOf(index: number, pagesShown: Spread, scale: number): Size {
-    const ratio = ratioOf(index);
-    if (ratio === undefined) {
-      return scaled(
-        { width: spaceWidth / pagesShown.length, height: spaceHeight },
-        scale,
-      );
+    const space = {
+      width: spaceWidth / pagesShown.length,
+      height: spaceHeight,
+    };
+    const source = sourceSizeOf(index);
+    if (source === null || source.width <= 0 || source.height <= 0) {
+      return scaled(space, scale);
     }
+    if (fit === "original") {
+      return scaled(fittedTo(source, space, fit), scale);
+    }
+    const ratio = source.width / source.height;
     const spreadHeight = heightOfSpread(pagesShown);
     return scaled(
       spreadHeight === undefined
-        ? fittedTo(
-            { width: ratio, height: 1 },
-            { width: spaceWidth / pagesShown.length, height: spaceHeight },
-            fit,
-          )
+        ? fittedTo({ width: ratio, height: 1 }, space, fit)
         : { width: spreadHeight * ratio, height: spreadHeight },
       scale,
     );
@@ -644,6 +713,18 @@
     });
   }
 
+  export function canPanAcross(): boolean {
+    return (
+      isOnAPage &&
+      !isBlank &&
+      spaceWidth > 0 &&
+      spread.reduce(
+        (width, index) => width + sizeOf(index, spread, zoom).width,
+        0,
+      ) > spaceWidth
+    );
+  }
+
   export function shiftInFlight(): number {
     const cell = scroller?.querySelector<HTMLElement>("[data-turns]");
     if (cell === null || cell === undefined) {
@@ -775,12 +856,10 @@
   }
 
   function learnImageSize(image: HTMLImageElement, page: BookPage): void {
-    if (crop !== "whole" || page.size === null) {
-      croppedSizes.set(page.path, {
-        width: image.naturalWidth,
-        height: image.naturalHeight,
-      });
-    }
+    deliveredSizes.set(page.path, {
+      width: image.naturalWidth,
+      height: image.naturalHeight,
+    });
   }
 
   function isLoaded(image: HTMLImageElement): boolean {
@@ -956,14 +1035,26 @@
 
 <div class={["absolute inset-none contain-paint", READER_GROUNDS[background]]}>
   <div
+    {@attach pansWhenFocused}
+    {...panRegion}
+    style:direction={fit === "original"
+      ? isReversed
+        ? "rtl"
+        : "ltr"
+      : undefined}
     bind:this={scroller}
     bind:clientWidth={spaceWidth}
     bind:clientHeight={spaceHeight}
     class={[
       "absolute inset-none grid",
       canScroll ? "overflow-auto overscroll-contain" : "overflow-hidden",
+      canPanWithKeys &&
+        "focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-reader-accent",
     ]}
   >
+    {#if canPanWithKeys}
+      <span id={panHintId} hidden>{m.reader_page_pan_hint()}</span>
+    {/if}
     {#each cells as cell (cell.spread[0])}
       {@const isNeighbour = cell.offset !== 0}
       {@const isBoxedAlone = isNeighbour || drawsPagesAhead}
@@ -978,6 +1069,7 @@
             : "hidden"}
       <div
         aria-hidden={isNeighbour ? "true" : undefined}
+        style:direction={fit === "original" ? "ltr" : undefined}
         data-turns={isOnScreen ? cell.offset : undefined}
         class={[
           "flex",
@@ -1129,18 +1221,20 @@
       style:height="{spaceHeight}px"
     >
       {@render overlay()}
-      <PageProblem
-        failedPage={failedInSpread}
-        retryingPage={retryingInSpread}
-        slowPage={isSlowSaid ? loadingInSpread : undefined}
-        surface={problemPage !== undefined && isLeftOnGround(problemPage)
-          ? background
-          : pageCell.surface}
-        {bookTitle}
-        onTryAgain={tryAgain}
-        {onNextPage}
-        {onFocusLeft}
-      />
+      <div dir={uiDirection} class="contents">
+        <PageProblem
+          failedPage={failedInSpread}
+          retryingPage={retryingInSpread}
+          slowPage={isSlowSaid ? loadingInSpread : undefined}
+          surface={problemPage !== undefined && isLeftOnGround(problemPage)
+            ? background
+            : pageCell.surface}
+          {bookTitle}
+          onTryAgain={tryAgain}
+          {onNextPage}
+          {onFocusLeft}
+        />
+      </div>
     </div>
     {#if pageLight !== undefined}
       <div class="pointer-events-none fixed inset-none mix-blend-multiply">
@@ -1162,7 +1256,9 @@
         style:width="{spaceWidth}px"
         style:height="{spaceHeight}px"
       >
-        {@render edge.page({ isCurrent: !isNeighbour, isOnScreen })}
+        <div dir={uiDirection} class="contents">
+          {@render edge.page({ isCurrent: !isNeighbour, isOnScreen })}
+        </div>
       </div>
     {/each}
   </div>

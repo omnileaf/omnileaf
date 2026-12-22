@@ -20,7 +20,12 @@ import {
 
 const PANEL_WIDTH = 368;
 const CONTROL_WIDTH = { wide: 208, narrow: 228 } as const;
-const ROW_GRID_GROUPS = ["Page layout", "Fit", "Background", "Controls"];
+const ROW_GRID_CONTROLS = [
+  ["group", "Page layout"],
+  ["combobox", "Fit"],
+  ["group", "Background"],
+  ["group", "Controls"],
+] as const;
 
 test.use({ backend: readerBackend(DEFAULT_BACKEND) });
 
@@ -107,10 +112,10 @@ test("lays the settings on one row grid, a hairline between rows and every contr
     return;
   }
   const rightEdge = Math.round(mode.x + mode.width);
-  for (const name of ROW_GRID_GROUPS) {
-    const group = await boxOf(panel.getByRole("group", { name }));
-    expect(Math.round(group.x + group.width), name).toBe(rightEdge);
-    expect(Math.round(group.width), name).toBe(CONTROL_WIDTH.wide);
+  for (const [role, name] of ROW_GRID_CONTROLS) {
+    const control = await boxOf(panel.getByRole(role, { name, exact: true }));
+    expect(Math.round(control.x + control.width), name).toBe(rightEdge);
+    expect(Math.round(control.width), name).toBe(CONTROL_WIDTH.wide);
   }
   const brightness = await boxOf(
     panel.getByRole("slider", { name: "Brightness" }).locator(".."),

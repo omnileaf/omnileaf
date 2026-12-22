@@ -6,6 +6,7 @@ import { boxOf, DEFAULT_BACKEND, expect, test } from "./fixtures.ts";
 import {
   BOOK_ID,
   NOT_STARTED,
+  PAGE_COUNT,
   pinchTo,
   readerBook,
   servePages,
@@ -335,6 +336,38 @@ test.describe("swiping back from the reader", { tag: "@native" }, () => {
     await page.keyboard.press("Meta+0");
 
     await expect.poll(() => allowedEdges.at(-1)).toBe("left");
+  });
+
+  test("restores the iPhone edge swipe on Up next after a wide original-size page", async ({
+    page,
+    platform,
+  }) => {
+    test.skip(platform !== "ios", "the edge swipe is the iPhone's");
+    await page.addInitScript(() => {
+      localStorage.setItem(
+        "omnileaf.readerSettings.all",
+        JSON.stringify({ fit: "original", pageTurn: "instant" }),
+      );
+    });
+    await openBookFromItsSeries(page);
+    await page.keyboard.press("End");
+    await expect(
+      page.getByRole("img", {
+        name: `Page ${String(PAGE_COUNT)}`,
+        exact: true,
+      }),
+    ).toBeVisible();
+    await expect.poll(() => allowedEdges.at(-1)).toBeNull();
+
+    await page.keyboard.press("ArrowRight");
+    await expect(page.locator("[data-up-next]")).toBeVisible();
+
+    await expect.poll(() => allowedEdges.at(-1)).toBe("left");
+    await swipe(
+      { kind: "moved", progress: PAST_HALFWAY },
+      { kind: "released", progress: PAST_HALFWAY, velocity: 0 },
+    );
+    await expect(page).toHaveURL(SERIES_URL);
   });
 
   test("shows the zoom badge exactly while a pinched page holds the swipe", async ({

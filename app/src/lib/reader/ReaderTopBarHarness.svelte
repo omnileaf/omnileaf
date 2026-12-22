@@ -56,6 +56,7 @@
       layout = chosen;
     }}
     onFit={nothing}
+    onOpenChange={nothing}
   />
   <LightQuickSetting
     light={{ isOn: false, brightness: 80, warmth: 20 }}

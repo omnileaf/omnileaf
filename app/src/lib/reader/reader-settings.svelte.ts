@@ -12,7 +12,7 @@ import {
 } from "./tap-zone-mapping.ts";
 
 export type PageLayout = "automatic" | "one" | "two";
-export type PageFit = "screen" | "width" | "height";
+export type PageFit = (typeof PAGE_FITS)[number];
 export type PageFilter = (typeof PAGE_FILTERS)[number];
 export type ReaderBackground = "black" | "grey" | "white";
 export type ReaderControlsLook = "dark" | "matchApp";
@@ -58,7 +58,7 @@ export const PAGE_FILTERS = [
   "greyscale",
   "highContrast",
 ] as const;
-export const PAGE_FITS: readonly PageFit[] = ["screen", "width", "height"];
+export const PAGE_FITS = ["screen", "width", "height", "original"] as const;
 export const READER_BACKGROUNDS: readonly ReaderBackground[] = [
   "black",
   "grey",
