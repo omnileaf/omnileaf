@@ -42,7 +42,7 @@ impl BackupPassword {
     ///
     /// # Errors
     ///
-    /// Refuses a password that is empty, only white space, or longer than 1,024 bytes once composed.
+    /// Refuses a password that is empty or longer than 1,024 bytes once composed.
     pub fn new(typed: String) -> Result<Self, Error> {
         let typed = Zeroizing::new(typed);
         let mut composed = Zeroizing::new(String::with_capacity(MOST_PASSWORD_BYTES + 4));
@@ -52,10 +52,21 @@ impl BackupPassword {
             }
             composed.push(character);
         }
-        if composed.chars().all(char::is_whitespace) {
+        if composed.is_empty() {
             return Err(Error::BackupPasswordEmpty);
         }
         Ok(Self(composed))
+    }
+
+    /// # Errors
+    ///
+    /// Also refuses white-space-only passwords when creating a new copy.
+    pub fn for_save(typed: String) -> Result<Self, Error> {
+        let password = Self::new(typed)?;
+        if password.0.chars().all(char::is_whitespace) {
+            return Err(Error::BackupPasswordEmpty);
+        }
+        Ok(password)
     }
 
     fn as_bytes(&self) -> &[u8] {
@@ -654,13 +665,17 @@ mod tests {
         let decomposed = BackupPassword::new("cafe\u{301}".into()).unwrap();
 
         assert_eq!(composed.as_bytes(), decomposed.as_bytes());
+        assert!(matches!(
+            BackupPassword::new(String::new()),
+            Err(Error::BackupPasswordEmpty)
+        ));
         for empty in ["", "   ", "\u{a0}\t\u{3000}"] {
             assert!(matches!(
-                BackupPassword::new(empty.into()),
+                BackupPassword::for_save(empty.into()),
                 Err(Error::BackupPasswordEmpty)
             ));
         }
-        assert!(BackupPassword::new(" a ".into()).is_ok());
+        assert!(BackupPassword::for_save(" a ".into()).is_ok());
         assert_eq!(format!("{composed:?}"), "BackupPassword(..)");
     }
 

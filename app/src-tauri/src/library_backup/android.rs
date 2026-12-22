@@ -201,7 +201,7 @@ pub(super) async fn save_copy<R: Runtime>(
     password: Option<String>,
 ) -> Result<SavedCopy, IpcError> {
     let failed = |failure| Ok(SavedCopy::Failed { failure });
-    let password = match password.map(BackupPassword::new).transpose() {
+    let password = match password.map(BackupPassword::for_save).transpose() {
         Ok(password) => password,
         Err(error) => return failed(copy_failure(&LibraryError::from(error))),
     };
