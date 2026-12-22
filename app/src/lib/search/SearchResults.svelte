@@ -39,6 +39,7 @@
     listId,
     activeKey,
     onRevealReady,
+    onActiveOptionChange,
     onOpen,
     onSelect,
     onFind,
@@ -55,6 +56,7 @@
     usesStandIns: boolean;
     listId: string;
     activeKey: string | undefined;
+    onActiveOptionChange?: ((id: string | undefined) => void) | undefined;
     onRevealReady?: ((reveal: Reveal) => void) | undefined;
     onOpen: (series: LibrarySeries) => void;
     onSelect: (series: LibrarySeries) => void;
@@ -269,6 +271,7 @@
   </h2>
   <VirtualGrid
     {onRevealReady}
+    {onActiveOptionChange}
     id={listId}
     items={found}
     key={(one: FoundSeries) => one.series.id}

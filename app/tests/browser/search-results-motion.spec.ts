@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 
-import { commandsAsked } from "./fake-backend.ts";
+import { commandsAsked, emitFakeEvent } from "./fake-backend.ts";
 import { DEFAULT_BACKEND, expect, test } from "./fixtures.ts";
 import { foundByTitle } from "./found-series.ts";
 import { sampleSeries, SERIES_PER_PAGE } from "./series-catalog.ts";
@@ -12,6 +12,7 @@ let earlier: PromiseWithResolvers<undefined>;
 let latest: PromiseWithResolvers<undefined>;
 let asked: string[];
 let pages: number;
+let libraryReranked: boolean;
 
 test.use({
   platform: async ({ isMobile, browserName }, use) => {
@@ -32,12 +33,17 @@ test.use({
       }
       if (after !== null) {
         pages += 1;
-        return { series: foundByTitle(NEXT_PAGE), next: null };
+        return {
+          series: foundByTitle(
+            search.text === "partial" ? FIRST_PAGE.slice(0, 1) : NEXT_PAGE,
+          ),
+          next: null,
+        };
       }
       if (search.text === "partial") {
         return { series: foundByTitle(FIRST_PAGE.slice(1)), next: "next" };
       }
-      if (search.text === "reranked") {
+      if (search.text === "reranked" || libraryReranked) {
         return { series: foundByTitle(FIRST_PAGE.toReversed()), next: null };
       }
       return search.text === "paged"
@@ -59,6 +65,7 @@ test.beforeEach(async ({ page }) => {
   latest = Promise.withResolvers();
   asked = [];
   pages = 0;
+  libraryReranked = false;
   await page.addInitScript(() => {
     const animate = Object.getOwnPropertyDescriptors(Element.prototype).animate
       .value;
@@ -178,26 +185,113 @@ test("keeps selection dormant while the first page lacks the series", async ({
   await expect(chosen).toHaveAttribute("aria-selected", "true");
 });
 
+async function scrollResults(page: Page, edge: "start" | "end"): Promise<void> {
+  const grid = page.locator(
+    '[data-search-results-pane] .virtual-rows[style*="--rows-size:"]',
+  );
+  await expect(grid).toBeAttached();
+  await page.getByRole("main").evaluate((main, to) => {
+    main.scrollTop = to === "start" ? 0 : main.scrollHeight;
+  }, edge);
+}
+
+test("restores the active option when paging brings back the selected series", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(isMobile, "the phone results use links");
+  const field = await openSearch(page);
+  const chosen = page.getByRole("option", { name: /Sample Series 0001/ });
+  await field.fill("initial");
+  await expect(chosen).toBeVisible();
+  await field.press("ArrowDown");
+  await expect(chosen).toHaveAttribute("aria-selected", "true");
+  const id = (await chosen.getAttribute("id")) ?? "";
+
+  await field.fill("partial");
+  await expect(chosen).toHaveCount(0);
+  await expect(field).not.toHaveAttribute("aria-activedescendant");
+  expect(pages).toBe(0);
+  await scrollResults(page, "end");
+  await expect(page.locator('[aria-setsize="50"]').first()).toBeAttached();
+  await scrollResults(page, "end");
+
+  await expect(chosen).toBeInViewport();
+  await expect(chosen).toHaveAttribute("aria-selected", "true");
+  await expect(field).toHaveAttribute("aria-activedescendant", id);
+  await expect(field).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(
+    /\/series\/0190a3e4-0000-8000-8000-000000000001$/,
+  );
+});
+
+test("reconciles the active option after a library refresh reorders the same search", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(isMobile, "the phone results use links");
+  const field = await openSearch(page);
+  const chosen = page.getByRole("option", { name: /Sample Series 0001/ });
+  await field.fill("initial");
+  await expect(chosen).toBeVisible();
+  await field.press("ArrowDown");
+  const id = (await chosen.getAttribute("id")) ?? "";
+  await expect(field).toHaveAttribute("aria-activedescendant", id);
+
+  libraryReranked = true;
+  await emitFakeEvent(page, "library-changed");
+  await expect(page.getByRole("option").first()).toHaveAccessibleName(
+    /Sample Series 0050/,
+  );
+
+  await expect(chosen).toHaveCount(0);
+  await expect(field).not.toHaveAttribute("aria-activedescendant");
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL("/search");
+  await expect(field).toBeFocused();
+  await scrollResults(page, "end");
+  await expect(chosen).toBeInViewport();
+  await expect(field).toHaveAttribute("aria-activedescendant", id);
+  expect(await reveals(page)).toBe("1");
+});
+
+test("only names the active option while manual scrolling leaves it drawn", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(isMobile, "the phone results use links");
+  const field = await openSearch(page);
+  const chosen = page.getByRole("option", { name: /Sample Series 0050/ });
+  await field.fill("reranked");
+  await expect(chosen).toBeVisible();
+  await field.press("ArrowDown");
+  const id = (await chosen.getAttribute("id")) ?? "";
+  await expect(field).toHaveAttribute("aria-activedescendant", id);
+
+  await scrollResults(page, "end");
+
+  await expect(chosen).toHaveCount(0);
+  await expect(field).not.toHaveAttribute("aria-activedescendant");
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL("/search");
+  await expect(field).toBeFocused();
+  await scrollResults(page, "start");
+  await expect(chosen).toBeInViewport();
+  await expect(field).toHaveAttribute("aria-activedescendant", id);
+});
+
 test("scrolls and loads the next page without another reveal", async ({
   page,
 }) => {
   const field = await openSearch(page);
   await field.fill("paged");
   await expect.poll(() => reveals(page)).toBe("1");
-  const measuredGrid = page.locator(
-    '[data-search-results-pane] .virtual-rows[style*="--rows-size:"]',
-  );
-  await expect(measuredGrid).toBeAttached();
-
-  await page.getByRole("main").evaluate((main) => {
-    main.scrollTop = main.scrollHeight;
-  });
+  await scrollResults(page, "end");
 
   await expect.poll(() => pages).toBe(1);
   await expect(page.locator('[aria-setsize="51"]').first()).toBeAttached();
-  await page.getByRole("main").evaluate((main) => {
-    main.scrollTop = main.scrollHeight;
-  });
+  await scrollResults(page, "end");
   await expect(
     page.getByText("Sample Series 0051", { exact: true }),
   ).toBeVisible();

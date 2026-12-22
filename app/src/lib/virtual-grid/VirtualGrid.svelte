@@ -37,6 +37,7 @@
     id,
     listbox,
     onRevealReady,
+    onActiveOptionChange,
     itemRole,
     isHeading,
     trailingGap = "kept",
@@ -55,6 +56,7 @@
     itemClass?: ClassValue;
     id?: string | undefined;
     listbox?: Listbox | undefined;
+    onActiveOptionChange?: ((id: string | undefined) => void) | undefined;
     onRevealReady?: ((reveal: Reveal) => void) | undefined;
     itemRole?: ((item: Item) => "listitem" | "presentation") | undefined;
     isHeading?: ((item: Item) => boolean) | undefined;
@@ -434,6 +436,23 @@
 
   let stopWaitingToLook: (() => void) | undefined;
 
+  $effect(() => {
+    if (onActiveOptionChange === undefined) {
+      return;
+    }
+    const active = listbox?.activeKey;
+    const index = active === undefined ? undefined : indexByKey.get(active);
+    const id =
+      listbox !== undefined &&
+      active !== undefined &&
+      index !== undefined &&
+      index >= drawn.start &&
+      index < drawn.end
+        ? optionId(listbox.id, active)
+        : undefined;
+    onActiveOptionChange(id);
+  });
+
   function lookAlongsideTheOtherGrids(scales: ShownScales): void {
     void look(scales);
   }
@@ -472,6 +491,7 @@
     window.addEventListener("resize", lookNextFrame, { passive: true });
     return () => {
       stopWaitingToLook?.();
+      onActiveOptionChange?.(undefined);
       resized.disconnect();
       restyled.disconnect();
       document.removeEventListener("scroll", lookNextFrame, { capture: true });

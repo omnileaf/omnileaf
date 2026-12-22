@@ -427,7 +427,7 @@
   }
   const listId = $props.id();
   let activeKey: string | undefined = $state();
-  let drawnKey: string | undefined = $state();
+  let drawnOptionId: string | undefined = $state();
   let revealResult: Reveal | undefined = $state();
   let searchInput = $state<HTMLInputElement | null>(null);
   let folderOpener: HTMLButtonElement | undefined;
@@ -442,6 +442,14 @@
   });
   const activeSeries = $derived(
     activeIndex === undefined ? undefined : shown[activeIndex],
+  );
+
+  const activeOptionId = $derived(
+    shownLook.isListbox &&
+      activeSeries !== undefined &&
+      drawnOptionId === optionId(listId, activeSeries.id)
+      ? drawnOptionId
+      : undefined,
   );
 
   function hasSomethingToFind(search: LibrarySearch): boolean {
@@ -543,7 +551,6 @@
       return;
     }
     activeKey = series.id;
-    drawnKey = series.id;
     focusField();
   }
 
@@ -553,24 +560,6 @@
     }
     activeKey = series.id;
     open(series);
-  }
-
-  /** Names the result active to the field only once it is drawn, so the field never points at a result the list has yet to draw. */
-  async function reveal(series: LibrarySeries, index: number): Promise<void> {
-    const mountedReveal = revealResult;
-    const read = latestSeriesRead;
-    const key = searchKey;
-    const drawn = await mountedReveal?.(index);
-    if (
-      drawn?.id === optionId(listId, series.id) &&
-      mountedReveal === revealResult &&
-      read === latestSeriesRead &&
-      key === searchKey &&
-      isAnswered &&
-      activeKey === series.id
-    ) {
-      drawnKey = series.id;
-    }
   }
 
   async function focusResult(
@@ -611,8 +600,11 @@
       if (activeSeries === undefined) {
         return false;
       }
-      const option = document.getElementById(optionId(listId, activeSeries.id));
-      if (drawnKey === activeSeries.id && option !== null) {
+      const option =
+        activeOptionId === undefined
+          ? null
+          : document.getElementById(activeOptionId);
+      if (option !== null) {
         const bounds = option.getBoundingClientRect();
         const viewport = scrollerOf(option).getBoundingClientRect();
         if (bounds.bottom > viewport.top && bounds.top < viewport.bottom) {
@@ -640,7 +632,7 @@
     if (isAndroidTablet) {
       void focusResult(series, next);
     } else {
-      void reveal(series, next);
+      void revealResult?.(next);
     }
     return true;
   }
@@ -672,7 +664,7 @@
     const replacesAnswer = answeredKey !== key;
     if (replacesAnswer) {
       answeredKey = undefined;
-      drawnKey = undefined;
+      drawnOptionId = undefined;
       revealResult = undefined;
       await results.start();
     } else {
@@ -703,7 +695,7 @@
         activeKey === selected.id &&
         index !== undefined
       ) {
-        await reveal(selected, index);
+        await revealResult?.(index);
       }
     }
   }
@@ -784,7 +776,7 @@
         chaptersAskedKey = undefined;
         chaptersAnsweredKey = undefined;
         activeKey = undefined;
-        drawnKey = undefined;
+        drawnOptionId = undefined;
         found.clear();
       }
     });
@@ -848,9 +840,7 @@
     }}
     onEscape={close}
     listId={shownLook.isListbox ? listId : undefined}
-    activeId={activeSeries === undefined || drawnKey !== activeSeries.id
-      ? undefined
-      : optionId(listId, activeSeries.id)}
+    activeId={activeOptionId}
     hasChoices={shown.length > 0}
     onKey={navigate}
   />
@@ -1037,6 +1027,9 @@
           {/if}
         {:else if shownSeries.kind === "loaded"}
           <SearchResults
+            onActiveOptionChange={(id: string | undefined) => {
+              drawnOptionId = id;
+            }}
             onRevealReady={(reveal: Reveal) => {
               revealResult = reveal;
             }}
