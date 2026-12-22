@@ -34,12 +34,12 @@ interface CoreAsked {
 
 let asked: CoreAsked = { readied: [], generations: [], dropped: [] };
 let readiesTheNextBook = true;
-let releaseTheNextBook = (): void => undefined;
+let unreadyNextBook = Promise.withResolvers<undefined>();
 
 test.beforeEach(() => {
   asked = { readied: [], generations: [], dropped: [] };
   readiesTheNextBook = true;
-  releaseTheNextBook = () => undefined;
+  unreadyNextBook = Promise.withResolvers<undefined>();
 });
 
 test.use({
@@ -58,9 +58,7 @@ test.use({
         id === NEXT_BOOK.id &&
         !(readiesTheNextBook && asked.readied.some(([book]) => book === id));
       if (isUnreadyNextBook) {
-        await new Promise<void>((released) => {
-          releaseTheNextBook = released;
-        });
+        await unreadyNextBook.promise;
       }
       const original = readerBook(NOT_STARTED);
       if (id !== NEXT_BOOK.id) {
@@ -246,7 +244,7 @@ test.describe("readying the next book", { tag: "@native" }, () => {
     await expect(
       page.locator(BOOK_LOADING).getByText("Loading page 1", { exact: true }),
     ).toBeVisible();
-    releaseTheNextBook();
+    unreadyNextBook.resolve(undefined);
     await expect(page).toHaveURL(NEXT_BOOK_PAGE);
     await expectNextFirstPage(page);
   });
