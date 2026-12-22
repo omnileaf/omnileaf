@@ -121,6 +121,13 @@ async function expectBookOpen(page: Page): Promise<void> {
   await expect(readerScreen(page)).toBeVisible();
 }
 
+async function expectBookDrawn(page: Page): Promise<void> {
+  await expectBookOpen(page);
+  await expect(page.getByRole("img", { name: "Page 1" })).toBeVisible();
+  await nextFrame(page);
+  await nextFrame(page);
+}
+
 async function openBookFromItsSeries(
   page: Page,
   direction: "ltr" | "rtl" = "ltr",
@@ -232,9 +239,7 @@ test.describe("swiping back from the reader", { tag: "@native" }, () => {
     await expectBookOpen(page);
     await expect(previousScreen(page)).toContainText(SERIES_TITLE);
     expect((await boxOf(readerScreen(page))).x).toBeGreaterThan(0);
-    await expect(page.getByRole("img", { name: "Page 1" })).toBeVisible();
-    await nextFrame(page);
-    await nextFrame(page);
+    await expectBookDrawn(page);
 
     await swipe({ kind: "released", progress: PAST_HALFWAY, velocity: 0 });
 
@@ -446,6 +451,7 @@ test.describe("swiping back from the reader", { tag: "@native" }, () => {
     const shownWhileSwiping = await page
       .locator("[data-previous-screen] .contents > div")
       .evaluate((copy) => copy.scrollTop);
+    await expectBookDrawn(page);
     await swipe({ kind: "released", progress: PAST_HALFWAY, velocity: 0 });
 
     await expect(page).toHaveURL(SERIES_URL);
