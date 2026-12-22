@@ -12,11 +12,13 @@
     coverUrl,
     isBlurred = false,
     artwork,
+    travelCover,
   }: {
     cover: ShownCover;
     coverUrl: CoverUrl;
     isBlurred?: boolean;
     artwork?: CoverStackArtwork | undefined;
+    travelCover?: "tile" | "heading" | undefined;
   } = $props();
 
   let failedSource = $state<string | undefined>();
@@ -35,6 +37,7 @@
   {@const source = coverUrl(cover.path)}
   <img
     src={source}
+    data-cover-endpoint={travelCover}
     {@attach artwork?.watch(source)}
     {@attach showsWhenLoaded(source)}
     alt=""

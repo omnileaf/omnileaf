@@ -15,7 +15,7 @@
   import type { SeriesId } from "#lib/series/series-id.ts";
 
   import { GROUPED_GROUP_LOOK } from "./group-look";
-  import { LabelDraft } from "./label-draft.svelte";
+  import { afterRemoval, LabelDraft } from "./label-draft.svelte";
   import InlineProblem from "./InlineProblem.svelte";
   import { getLabelFailures, isTagsChanged } from "./label-failures.svelte.ts";
   import { focusFieldWhenNothingToPick } from "./label-focus";
@@ -154,7 +154,12 @@
     isSaving = true;
     problem = undefined;
     try {
-      const applied = await commands.labelSeries([...series], draft.changes());
+      const changes = draft.changes(
+        screenshotMode.isOn
+          ? undefined
+          : { category: newCategory, tag: newTag },
+      );
+      const applied = await commands.labelSeries([...series], changes);
       if (applied.status !== "ok") {
         if (isTagsChanged(applied.error) && isCurrentSession(session)) {
           const labels = await read([...series], session);
@@ -241,6 +246,12 @@
                 bind:checked={
                   () => choice === "all",
                   (isChecked: boolean) => {
+                    if (!isChecked) {
+                      newCategory = afterRemoval(
+                        newCategory,
+                        held.category.name,
+                      );
+                    }
                     draft.choices[held.category.id] = isChecked
                       ? "all"
                       : "none";
@@ -273,6 +284,7 @@
                 bind:checked={
                   () => true,
                   () => {
+                    newCategory = afterRemoval(newCategory, name);
                     draft.created = draft.created.filter(
                       (each) => each !== name,
                     );
@@ -366,6 +378,7 @@
                     aria-label={m.library_remove_tag({ tag: names.tag(tag) })}
                     class="shrink-0 block-chip-remove inline-chip-remove touch:touch-target-around"
                     onclick={() => {
+                      newTag = afterRemoval(newTag, tag);
                       draft.removeTag(tag);
                     }}
                   >

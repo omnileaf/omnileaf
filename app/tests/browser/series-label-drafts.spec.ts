@@ -24,6 +24,8 @@ import {
   expectNothingReal,
   SCREENSHOT_MODE_SHORTCUT,
 } from "./screenshot-mode-names.ts";
+import { sampleSeriesId } from "../../src/lib/sample-library/sample-library.ts";
+import { freshSampleLibraryOn } from "./screens.ts";
 import { sampleSeries } from "./series-catalog.ts";
 import { FakeShelf, SERIES_ID } from "./series-shelf.ts";
 import { textClippedUnmarked } from "./text-fit.ts";
@@ -90,6 +92,114 @@ async function stageTag(dialog: Locator): Promise<void> {
     dialog.getByRole("button", { name: `Remove ${PRIVATE_TAG}` }),
   ).toBeVisible();
 }
+
+test.describe("saving a pending tag in the sample library", () => {
+  const sample = freshSampleLibraryOn("android");
+  const series = sampleSeriesId(1);
+  test.use({
+    backend: {
+      ...sample.backend,
+      labelSeries: (selected, changes) => {
+        applied.push(changes);
+        return sample.backend.labelSeries(selected, changes);
+      },
+    },
+  });
+  test.beforeEach(() => {
+    sample.startAfresh();
+  });
+
+  test(
+    "saves Aurora once on Done without pressing Enter on a series with no tags",
+    { tag: "@native" },
+    async ({ page }) => {
+      await page.goto(`/series/${series}`);
+      const dialog = await openLabels(page);
+      const tag = dialog.getByRole("textbox", { name: "Add a tag" });
+      await expect(tag).toBeEnabled();
+      await expect(
+        dialog.getByRole("button", { name: /^Remove / }),
+      ).toHaveCount(0);
+
+      await tag.fill("Aurora");
+      await dialog.getByRole("button", { name: "Done" }).click();
+
+      await expect(dialog).toBeHidden();
+      expect(applied.map(({ tagsAdded }) => tagsAdded)).toEqual([["Aurora"]]);
+      await openLabels(page);
+      await expect(
+        dialog.getByRole("button", { name: "Remove Aurora", exact: true }),
+      ).toHaveCount(1);
+    },
+  );
+});
+
+test(
+  "retries a failed save with the same pending category and tag",
+  { tag: "@native" },
+  async ({ page }) => {
+    saveLabels = (_series, changes) => {
+      applied.push(changes);
+      return applied.length === 1 ? refused() : null;
+    };
+    await page.goto(`/series/${SERIES_ID}`);
+    const dialog = await openLabels(page);
+    const category = dialog.getByRole("textbox", { name: "New category" });
+    const tag = dialog.getByRole("textbox", { name: "Add a tag" });
+    const done = dialog.getByRole("button", { name: "Done" });
+
+    await category.fill(PRIVATE_CATEGORY);
+    await tag.fill(PRIVATE_TAG);
+    await done.click();
+    await expectTheFailureSaidIn(page, dialog, SAVE_FAILED);
+    await done.click();
+
+    await expect(dialog).toBeHidden();
+    expect(applied).toHaveLength(2);
+    expect(applied[0]).toMatchObject({
+      categoriesCreated: [PRIVATE_CATEGORY],
+      tagsAdded: [PRIVATE_TAG],
+    });
+    expect(applied[1]).toEqual(applied[0]);
+  },
+);
+
+test(
+  "lets the user correct an invalid pending tag and save a suggested name",
+  { tag: "@native" },
+  async ({ page }) => {
+    const tooLong = "Aurora".repeat(100);
+    loadLabels = () => ({ ...LABELS, suggestedTags: ["Aurora"] });
+    saveLabels = (_series, changes) => {
+      applied.push(changes);
+      if (changes.tagsAdded.includes(tooLong)) {
+        throw new CommandFailure({
+          code: "nameTooLong",
+          message: "the tag name is too long",
+        });
+      }
+      return null;
+    };
+    await page.goto(`/series/${SERIES_ID}`);
+    const dialog = await openLabels(page);
+    const tag = dialog.getByRole("textbox", { name: "Add a tag" });
+    const done = dialog.getByRole("button", { name: "Done" });
+
+    await tag.fill(tooLong);
+    await done.click();
+
+    await expectTheFailureSaidIn(page, dialog, SAVE_FAILED);
+    await expect(tag).toHaveValue(tooLong);
+    await tag.fill(" Aurora ");
+    await done.click();
+
+    await expect(dialog).toBeHidden();
+    expect(applied.map(({ tagsAdded }) => tagsAdded)).toEqual([
+      [tooLong],
+      ["Aurora"],
+    ]);
+  },
+);
 
 test(
   "saves a removal with the tag sources from when the Series editor opened",
@@ -636,5 +746,31 @@ test.describe(
         1,
       );
     });
+  },
+);
+
+test(
+  "does not let matching input undo a removal on Done",
+  { tag: "@native" },
+  async ({ page }) => {
+    loadLabels = () => ({ ...LABELS, suggestedTags: ["Letters"] });
+    await page.goto(`/series/${SERIES_ID}`);
+    const dialog = await openLabels(page);
+    const category = dialog.getByRole("textbox", { name: "New category" });
+    await category.fill("Later");
+    await category.press("Enter");
+    await category.fill(" later ");
+    await dialog.getByRole("checkbox", { name: "Later", exact: true }).click();
+    await dialog.getByRole("textbox", { name: "Add a tag" }).fill("letters");
+    await dialog
+      .getByRole("button", { name: "Add Letters", exact: true })
+      .click();
+    await dialog
+      .getByRole("button", { name: "Remove Letters", exact: true })
+      .click();
+    await dialog.getByRole("button", { name: "Done", exact: true }).click();
+    await expect(dialog).toBeHidden();
+    expect(applied).toHaveLength(1);
+    expect(applied[0]).toMatchObject({ tagsAdded: [], categoriesCreated: [] });
   },
 );

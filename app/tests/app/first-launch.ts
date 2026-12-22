@@ -8,7 +8,7 @@ const GET_STARTED = xpath("//button[normalize-space()='Get started']");
 const STEPS = [
   {
     headings: [
-      "Where your library lives",
+      "Where Omnileaf saves your data",
       "Your backups and books are in Files",
     ],
     leaveWith: "Continue",

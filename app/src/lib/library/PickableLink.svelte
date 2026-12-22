@@ -2,7 +2,7 @@
   import { type Snippet, tick } from "svelte";
   import type { ClassValue, HTMLAnchorAttributes } from "svelte/elements";
 
-  import { goto } from "$app/navigation";
+  import { navigateFrom, navigateTo } from "#lib/navigation/navigate-to.ts";
   import type { ResolvedPathname } from "$app/types";
   import { LongPress } from "#lib/components/long-press.ts";
   import type { Selection } from "#lib/page/selection.svelte.ts";
@@ -83,7 +83,9 @@
   }
 
   function open(): void {
-    void goto(href);
+    void (element === undefined
+      ? navigateTo(href)
+      : navigateFrom(href, element));
   }
 
   function opensOnReturn(event: KeyboardEvent): void {
@@ -150,6 +152,7 @@
     {@attach longPress.watchTarget}
     bind:this={element}
     data-pickable-link
+    data-pickable-href={href}
     type="button"
     role="checkbox"
     aria-checked={selection.has(id)}
