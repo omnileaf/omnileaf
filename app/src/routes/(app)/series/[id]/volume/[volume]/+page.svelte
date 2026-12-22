@@ -37,6 +37,7 @@
   import { listedSeriesBooks } from "#lib/series/listed-series-books.svelte.ts";
   import { VOLUME_MARK_ALL_WORDS } from "#lib/series/mark-all-words.ts";
   import { markEveryBook } from "#lib/series/mark-every-book.ts";
+  import { getReaderBookmarks } from "#lib/reader/reader-bookmarks.svelte.ts";
   import { seriesBookCommands } from "#lib/series/series-book-commands.ts";
   import { SERIES_OVERVIEW } from "#lib/series/series-overview.ts";
   import {
@@ -116,6 +117,7 @@
   }
 
   const bookCommands = seriesBookCommands({
+    bookmarks: getReaderBookmarks(),
     listName: () => `volume ${String(volumeNumber)} of series ${seriesId}`,
     listed: () => books?.list,
     notices,

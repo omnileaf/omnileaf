@@ -1142,6 +1142,7 @@ export const TOKEN_THEME = {
   animate: [
     "book-open",
     "book-pop",
+    "bookmark-settle",
     "clock-rewind",
     "gear-turn",
     "hands-sweep",

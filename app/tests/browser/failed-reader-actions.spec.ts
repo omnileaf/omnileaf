@@ -1,9 +1,11 @@
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 
 import {
   ErrorReports,
   expectOnlyTheFailureNotice,
   expectTheNoticeToLapse,
+  expectTheNoticeToStay,
+  notices,
   refused,
 } from "./failed-actions.ts";
 import { CommandFailure, type FakeBackend } from "./fake-backend.ts";
@@ -29,6 +31,7 @@ import {
 } from "./reader-book.ts";
 
 const reports = new ErrorReports();
+const BOOKMARK_FAILURE = "Couldn’t change the bookmark on page 1";
 
 function isWide(page: Page): boolean {
   return viewportOf(page).width >= EXPANDED_MIN_WIDTH;
@@ -64,11 +67,16 @@ async function markReadFromMore(page: Page): Promise<void> {
     .click();
 }
 
-async function bookmarkThisPage(page: Page): Promise<void> {
-  await page
+function bookmarkThisPage(page: Page): Locator {
+  return page
     .locator("main > header")
-    .getByRole("button", { name: "Bookmark this page" })
-    .click();
+    .getByRole("button", { name: "Bookmark this page" });
+}
+
+function bookmarkRetry(page: Page): Locator {
+  return notices(page)
+    .filter({ hasText: BOOKMARK_FAILURE })
+    .getByRole("button", { name: "Try again" });
 }
 
 test.describe("a book in a library that refuses writes", () => {
@@ -93,13 +101,14 @@ test.describe("a book in a library that refuses writes", () => {
   }) => {
     await openBook(page);
 
-    await bookmarkThisPage(page);
+    await bookmarkThisPage(page).click();
 
-    await expectOnlyTheFailureNotice(
-      page,
-      "Couldn’t keep the bookmark",
-      reports,
+    await expectOnlyTheFailureNotice(page, BOOKMARK_FAILURE, reports);
+    await expect(bookmarkThisPage(page)).toHaveAttribute(
+      "aria-pressed",
+      "false",
     );
+    await expect(bookmarkRetry(page)).toBeVisible();
   });
 });
 
@@ -127,14 +136,30 @@ test.describe(
       );
     });
 
-    test("lets the warning that the bookmark wasn't kept go by itself", async ({
+    test("keeps bookmark Retry while the app is hidden and lets it lapse after returning", async ({
       page,
     }) => {
       await openBook(page);
 
-      await bookmarkThisPage(page);
+      await bookmarkThisPage(page).click();
 
-      await expectTheNoticeToLapse(page, "Couldn’t keep the bookmark");
+      await expect(bookmarkRetry(page)).toBeVisible();
+      await page.mouse.move(0, 0);
+      await page.evaluate(() => {
+        Object.defineProperty(document, "visibilityState", {
+          configurable: true,
+          value: "hidden",
+        });
+        document.dispatchEvent(new Event("visibilitychange"));
+      });
+      await expectTheNoticeToStay(page, BOOKMARK_FAILURE);
+      await page.evaluate(() => {
+        Reflect.deleteProperty(document, "visibilityState");
+        document.dispatchEvent(new Event("visibilitychange"));
+      });
+
+      await expectTheNoticeToLapse(page, BOOKMARK_FAILURE);
+      await expect(bookmarkRetry(page)).toHaveCount(0);
     });
   },
 );

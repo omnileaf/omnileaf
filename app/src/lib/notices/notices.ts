@@ -180,8 +180,8 @@ export class Notices {
     return (
       this.#queuesOneAtATime &&
       notice.tone === "warning" &&
-      notice.action === undefined &&
-      notice.mayLapse === true
+      notice.mayLapse === true &&
+      (notice.action === undefined || notice.undoRetryExpired !== undefined)
     );
   }
 

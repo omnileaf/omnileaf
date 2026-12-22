@@ -79,6 +79,7 @@
     seriesBooksHeading,
   } from "#lib/series/books-heading.ts";
   import { markEveryBook } from "#lib/series/mark-every-book.ts";
+  import { getReaderBookmarks } from "#lib/reader/reader-bookmarks.svelte.ts";
   import { seriesBookCommands } from "#lib/series/series-book-commands.ts";
   import SeriesAbout from "#lib/series/SeriesAbout.svelte";
   import { legacyDetailSources } from "#lib/series/detail-source.ts";
@@ -318,6 +319,7 @@
   });
 
   const bookCommands = seriesBookCommands({
+    bookmarks: getReaderBookmarks(),
     listName: () => `series ${data.id}`,
     listed: () => books?.list,
     notices,

@@ -1033,6 +1033,8 @@
   --animate-gear-turn: gear-turn var(--transition-duration-move) var(--ease-out);
   --animate-clock-rewind: clock-rewind var(--transition-duration-move)
     var(--ease-in-out);
+  --animate-bookmark-settle: bookmark-settle var(--transition-duration-fade)
+    var(--ease-out);
   --animate-book-pop: book-pop var(--transition-duration-move) var(--ease-out);
   --animate-needle-sway: needle-sway var(--transition-duration-move)
     var(--ease-in-out);
@@ -1104,6 +1106,15 @@
     }
     50% {
       rotate: -50deg;
+    }
+  }
+
+  @keyframes bookmark-settle {
+    from {
+      scale: 1.12;
+    }
+    to {
+      scale: 1;
     }
   }
 
