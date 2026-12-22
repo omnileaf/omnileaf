@@ -696,7 +696,7 @@ test.describe("the long strip opened partway", () => {
         (image) => image.getBoundingClientRect().width,
       );
       await page.setViewportSize({
-        width: 560,
+        width: Math.min(560, Math.round((viewport?.width ?? 0) * NARROWER)),
         height: viewport?.height ?? 0,
       });
       await expect
