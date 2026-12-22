@@ -6,7 +6,7 @@ use omnileaf_db::catalog::{
 };
 use tokio::sync::MutexGuard;
 
-use super::{Library, LibraryError};
+use super::{Library, LibraryError, LinkedRoot};
 use crate::{
     FolderId, FolderScan, ImportStep, ResultKept, ScanId, ScanProgress, ScanTask,
     android_imports::{AndroidImports, Import, ImportStatus},
@@ -174,7 +174,7 @@ impl Library {
             return Err(LibraryError::AndroidImportCancelled);
         }
 
-        let (root, _, kind) = self.link(locator).await?;
+        let LinkedRoot { id: root, kind, .. } = self.link(locator).await?;
         let folder = FolderId(root);
         *linked = Some(folder);
         let _ = import.folder.set(folder);

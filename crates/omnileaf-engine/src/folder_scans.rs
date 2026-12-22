@@ -438,20 +438,21 @@ impl FolderScans {
 pub(crate) enum ScanStarter {
     Page(ResultKept),
     App,
+    DroppedFolder,
 }
 
 impl ScanStarter {
     pub(crate) fn kept(self) -> ResultKept {
         match self {
             Self::Page(kept) => kept,
-            Self::App => ResultKept::Never,
+            Self::App | Self::DroppedFolder => ResultKept::Never,
         }
     }
 
     pub(crate) fn adding(self) -> ScanTask {
         let started_by = match self {
             Self::Page(_) => StartedBy::Page,
-            Self::App => StartedBy::App,
+            Self::App | Self::DroppedFolder => StartedBy::App,
         };
         adding(started_by)
     }

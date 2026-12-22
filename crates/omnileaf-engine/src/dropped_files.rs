@@ -192,7 +192,14 @@ impl Library {
     }
 
     async fn add_dropped(&self, usable: Vec<Dropped>) -> Result<DropOutcome, DropError> {
-        let folders: BTreeSet<PathBuf> = usable
+        let explicit: BTreeSet<_> = usable
+            .iter()
+            .filter_map(|dropped| match dropped {
+                Dropped::Folder(folder) => Some(folder.clone()),
+                _ => None,
+            })
+            .collect();
+        let folders: BTreeSet<_> = usable
             .into_iter()
             .filter_map(|dropped| match dropped {
                 Dropped::Comic { path, .. } => path.parent().map(Path::to_path_buf),
@@ -203,7 +210,15 @@ impl Library {
         let mut scans = Vec::with_capacity(folders.len());
         let mut first_failure = None;
         for folder in folders {
-            match self.add_folder(folder).await {
+            let added = if explicit.contains(&folder) {
+                self.add_dropped_folder(folder).await
+            } else {
+                self.add_folder(folder).await.map(|mut scan| {
+                    scan.folder = None;
+                    scan
+                })
+            };
+            match added {
                 Ok(scan) => scans.push(scan),
                 Err(error) => {
                     first_failure.get_or_insert(error);

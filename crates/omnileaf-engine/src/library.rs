@@ -31,8 +31,8 @@ use omnileaf_db::{
         missing_roots, note_root_looks_empty, number_library_stand_ins, number_stand_ins,
         page_dimensions, person_series, place_in_series, prune_stand_ins_soon, record_page_count,
         related_series, remember_root_share, remove_book_files, remove_books_without_files,
-        remove_root, root_book_count, root_files, root_share, root_was_replaced, series_books,
-        series_chapter_volumes, series_count, series_file_details, series_numberings,
+        remove_root, root_at_locator, root_book_count, root_files, root_share, root_was_replaced,
+        series_books, series_chapter_volumes, series_count, series_file_details, series_numberings,
         series_overview, series_page, series_people, series_sections_read, series_titles,
         series_volume, series_volumes_read, show_root_while_missing, shown_root_names,
         stand_in_numbers, store_page_dimensions, unread_books, up_next, visible_root_book_count,
@@ -323,6 +323,13 @@ pub enum NameLimit {
     NameEmpty,
     /// A summary, or a list of people or tags, past its length limit.
     TextTooLong,
+}
+
+struct LinkedRoot {
+    id: RootId,
+    replaced: bool,
+    kind: RootKind,
+    is_new: bool,
 }
 
 pub(crate) struct BookToOpen {
@@ -667,6 +674,16 @@ impl Library {
         Ok(self.counts_told(added?))
     }
 
+    pub(crate) async fn add_dropped_folder(
+        &self,
+        folder: PathBuf,
+    ) -> Result<FolderScan, LibraryError> {
+        let (_, added) = self
+            .add_folder_kept(folder.into(), ScanStarter::DroppedFolder)
+            .await;
+        Ok(self.counts_told(added?))
+    }
+
     pub async fn add_folder_followed(
         &self,
         folder: impl Into<RootLocator>,
@@ -687,7 +704,7 @@ impl Library {
         let id = scan.id();
         let read = folder.clone();
         let added = self
-            .read_added_folder(folder, |progress| scan.step(&progress))
+            .read_added_folder(folder, starter, |progress| scan.step(&progress))
             .await;
         self.let_reading_tree_go(&read);
         scan.added(&added);
@@ -698,6 +715,7 @@ impl Library {
     async fn read_added_folder(
         &self,
         folder: RootLocator,
+        starter: ScanStarter,
         mut on_progress: impl FnMut(ScanProgress) + Send,
     ) -> Result<FolderScan, LibraryError> {
         let locator = self.folder_to_read(folder).await?;
@@ -721,8 +739,14 @@ impl Library {
             &mut on_progress,
         )
         .await?;
-        let (root, replaced, kind) = self.link(locator).await?;
-        let linked = (kind == RootKind::Linked).then_some(FolderId(root));
+        let LinkedRoot {
+            id: root,
+            replaced,
+            kind,
+            is_new,
+        } = self.link(locator).await?;
+        let offers_order = !matches!(starter, ScanStarter::DroppedFolder) || is_new;
+        let linked = (kind == RootKind::Linked && offers_order).then_some(FolderId(root));
         let target = self.target(root, RootKind::Linked, files).await?;
         if replaced {
             let result = rescan(
@@ -3243,7 +3267,7 @@ impl Library {
         Ok(home.locator)
     }
 
-    async fn link(&self, locator: RootLocator) -> Result<(RootId, bool, RootKind), LibraryError> {
+    async fn link(&self, locator: RootLocator) -> Result<LinkedRoot, LibraryError> {
         let root = NewRoot {
             kind: RootKind::Linked,
             locator,
@@ -3253,13 +3277,15 @@ impl Library {
             .store
             .database()
             .write(move |transaction| {
+                let is_new = root_at_locator(transaction, &root.locator)?.is_none();
                 let id = add_root(transaction, &root)?;
                 mark_root_available(transaction, id)?;
-                Ok((
+                Ok(LinkedRoot {
                     id,
-                    root_was_replaced(transaction, id)?,
-                    library_root(transaction, id)?.kind,
-                ))
+                    replaced: root_was_replaced(transaction, id)?,
+                    kind: library_root(transaction, id)?.kind,
+                    is_new,
+                })
             })
             .await?)
     }

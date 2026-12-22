@@ -243,10 +243,43 @@ async fn adds_the_folder_of_each_file_dropped_once() {
         panic!("expected folders added");
     };
     assert_eq!(
-        (folders.len(), folders[0].books),
-        (1, Some(2)),
+        (folders.len(), folders[0].books, folders[0].folder),
+        (1, Some(2), None),
         "{:?}",
         dropping.series_titles().await
+    );
+}
+
+#[tokio::test]
+async fn offers_reading_order_for_each_new_dropped_folder_once() {
+    let dropping = Dropping::new("drop-folder-orders").await;
+    dropping.comic("First Shelf", "One.cbz", 1);
+    dropping.comic("Second Shelf", "Two.cbz", 2);
+    let paths = vec![
+        dropping.outside.path().join("First Shelf"),
+        dropping.outside.path().join("Second Shelf"),
+    ];
+
+    let added = dropping
+        .library
+        .drop_files(paths.clone(), DropMode::Add)
+        .await
+        .unwrap();
+    let repeated = dropping
+        .library
+        .drop_files(paths, DropMode::Add)
+        .await
+        .unwrap();
+
+    let DropOutcome::Added { folders } = added else {
+        panic!("expected folders added");
+    };
+    assert_eq!(folders.len(), 2);
+    assert!(folders[0].folder.is_some());
+    assert!(folders[1].folder.is_some());
+    assert_ne!(folders[0].folder, folders[1].folder);
+    assert!(
+        matches!(repeated, DropOutcome::Added { folders } if folders.iter().all(|scan| scan.folder.is_none()))
     );
 }
 

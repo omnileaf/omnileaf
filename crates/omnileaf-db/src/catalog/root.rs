@@ -190,6 +190,17 @@ pub fn root_trees(connection: &Connection) -> Result<Vec<TreeUri>, Error> {
     Ok(trees)
 }
 
+pub fn root_at_locator(
+    connection: &Connection,
+    locator: &RootLocator,
+) -> Result<Option<RootId>, Error> {
+    let id = connection
+        .prepare("SELECT id FROM library_root WHERE location = ?1")?
+        .query_row([stored_location(locator).location], |row| row.get(0))
+        .optional()?;
+    Ok(id.map(RootId))
+}
+
 #[tracing::instrument(skip_all, fields(kind = ?root.kind))]
 pub fn add_root(transaction: &Transaction<'_>, root: &NewRoot) -> Result<RootId, Error> {
     let stored = stored_location(&root.locator);
