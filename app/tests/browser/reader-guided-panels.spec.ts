@@ -1,4 +1,4 @@
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 
 import type { PagePanels } from "../../src/lib/ipc/bindings.ts";
 import {
@@ -11,11 +11,13 @@ import {
   DEFAULT_BACKEND,
   expect,
   fakeAppInfo,
+  framesPassed,
   openFakeApp,
   test,
 } from "./fixtures.ts";
 import {
   BOOK_ID,
+  BOOK_SERIES_ID,
   NOT_STARTED,
   PAGE_HEIGHT,
   PAGE_WIDTH,
@@ -58,6 +60,26 @@ async function guide(page: Page): Promise<void> {
   await page.getByText("Guided panels", { exact: true }).click();
 }
 
+function pageSlider(page: Page): Locator {
+  return page.getByRole("slider", { name: "Page", exact: true });
+}
+
+function pageBar(page: Page): Locator {
+  return page.locator("main > div").filter({ has: pageSlider(page) });
+}
+
+/** Presses with the mouse, leaving the page time to move the button before the release, as a slow device does. */
+async function pressSlowly(
+  page: Page,
+  button: Locator,
+  whileDown: () => Promise<void> = () => framesPassed(page),
+): Promise<void> {
+  await button.hover();
+  await page.mouse.down();
+  await whileDown();
+  await page.mouse.up();
+}
+
 test("reads RTL panels on the same image and exits to the full page", async ({
   context,
 }) => {
@@ -78,6 +100,9 @@ test("reads RTL panels on the same image and exits to the full page", async ({
       return null;
     },
   });
+  await page.addInitScript((key) => {
+    localStorage.setItem(key, "seen");
+  }, `omnileaf.directionFound.${BOOK_SERIES_ID}`);
   await read(page);
   const image = page.getByRole("img", { name: "Page 1", exact: true });
   const source = await image.getAttribute("src");
@@ -101,6 +126,8 @@ test("reads RTL panels on the same image and exits to the full page", async ({
     Number.parseFloat(getComputedStyle(element).left),
   );
   expect(offset).toBeLessThan(0);
+  await zones.hover();
+  await expect(pageBar(page)).toHaveCSS("opacity", "0");
   expect(await accessibilityViolations(page)).toEqual([]);
 
   await page.keyboard.press("ArrowLeft");
@@ -534,4 +561,54 @@ test("closing the damage screen revokes its opening and continuing keeps it", as
   await guide(page);
   await expect(page.getByText("Panel 1 of 2")).toBeVisible();
   expect(closed).toEqual([[BOOK_ID, 1]]);
+});
+
+test("steps on a slow press that closes the page previews", async ({
+  context,
+}) => {
+  const page = await openFakeApp(context, {
+    ...DEFAULT_BACKEND,
+    openBook: () => readerBook(NOT_STARTED),
+    pagePanels: panelsFor,
+  });
+  await read(page);
+  await guide(page);
+  await expect(page.getByText("Panel 1 of 2")).toBeVisible();
+  await pageSlider(page).focus();
+  await pageSlider(page).hover();
+  const previews = page.getByRole("list", { name: "Nearby pages" });
+  await expect(previews).toBeVisible();
+
+  await pressSlowly(
+    page,
+    page
+      .getByRole("group", { name: "Guided panels" })
+      .getByRole("button", { name: "Next panel", exact: true }),
+  );
+
+  await expect(previews).toBeHidden();
+  await expect(page.getByText("Panel 2 of 2")).toBeVisible();
+});
+
+test("steps on a press held while the controls hide", async ({ context }) => {
+  const page = await openFakeApp(context, {
+    ...DEFAULT_BACKEND,
+    openBook: () => readerBook(NOT_STARTED),
+    pagePanels: panelsFor,
+  });
+  await read(page);
+  await guide(page);
+  await expect(page.getByText("Panel 1 of 2")).toBeVisible();
+  await pageSlider(page).focus();
+  await expect(pageBar(page)).toHaveCSS("opacity", "1");
+
+  await pressSlowly(
+    page,
+    page
+      .getByRole("group", { name: "Guided panels" })
+      .getByRole("button", { name: "Next panel", exact: true }),
+    () => expect(pageBar(page)).toHaveCSS("opacity", "0"),
+  );
+
+  await expect(page.getByText("Panel 2 of 2")).toBeVisible();
 });

@@ -543,7 +543,24 @@
   const canChooseGuided = $derived(!isStrip && !screenshotMode.isOn);
   const showsGuidance = $derived(guided && canChooseGuided && !isOffPages);
   const showsGuidedBar = $derived(showsGuidance && !controls.isHeld);
-  const guidanceOffset = $derived(controls.isShown ? footerHeight : 0);
+  const guidanceRest = $derived(controls.isShown ? footerHeight : 0);
+  let guidanceUnderPointer = $state(0);
+  const guidanceOffset = $derived(Math.max(guidanceRest, guidanceUnderPointer));
+  /** Keeps the guided bar from dropping away from a pointer resting on it, which would lose a press already begun. */
+  const staysUnderPointer: Attachment<HTMLElement> = (bar) => {
+    const letGo = () => {
+      guidanceUnderPointer = 0;
+    };
+    const stopEntering = on(bar, "pointerenter", () => {
+      guidanceUnderPointer = guidanceOffset;
+    });
+    const stopLeaving = on(bar, "pointerleave", letGo);
+    return () => {
+      stopEntering();
+      stopLeaving();
+      letGo();
+    };
+  };
   const guidedPath = $derived(
     showsGuidance &&
       !isTwoUp &&
@@ -2566,6 +2583,7 @@
         <div
           bind:clientHeight={guideHeight}
           class="pointer-events-auto min-inline-none"
+          {@attach staysUnderPointer}
         >
           <GuidedPanelBar
             bind:exit={guideExit}
