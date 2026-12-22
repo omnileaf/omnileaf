@@ -49,6 +49,7 @@
   import DirectionMenu from "#lib/reader/DirectionMenu.svelte";
   import OpenedOutsideLibrary from "#lib/reader/OpenedOutsideLibrary.svelte";
   import { READER_GROUNDS, SURFACE_THEMES } from "#lib/reader/page-surface.ts";
+  import { canSlidePageTurn } from "#lib/reader/page-flight.ts";
   import { PageTurner } from "#lib/reader/page-turner.svelte.ts";
   import PageLoading from "#lib/reader/PageLoading.svelte";
   import { nextBookGeneration } from "#lib/reader/next-book-generation.ts";
@@ -1632,16 +1633,11 @@
     },
   };
 
-  const isAndroidPhone = $derived(
-    phoneOf(platform, chrome.width) === "android",
-  );
+  const readerPhone = $derived(phoneOf(platform, chrome.width));
+  const isAndroidPhone = $derived(readerPhone === "android");
 
   function slidesPages(): boolean {
-    return (
-      look.pageTurn !== "instant" &&
-      !animations.isMotionReduced &&
-      (look.pageTurn !== "slide" || isAndroidPhone || animations.isOn("reader"))
-    );
+    return canSlidePageTurn(look.pageTurn, animations, readerPhone);
   }
 
   function onSwipeStart(event: PointerEvent): void {

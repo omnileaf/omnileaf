@@ -4,6 +4,8 @@
   import { m } from "#lib/paraglide/messages.js";
   import { getLocale } from "#lib/paraglide/runtime.js";
 
+  import PageTurnPreview from "./PageTurnPreview.svelte";
+  import type { ReadingDirection } from "./reading-direction.svelte.ts";
   import { PAGE_TURN_DURATION } from "./page-flight.ts";
   import { getReaderChrome } from "./reader-chrome.svelte.ts";
   import {
@@ -17,10 +19,12 @@
     settings,
     control,
     helper,
+    direction,
   }: {
     settings: ReaderSettings;
     control: SettingChoiceControl;
     helper: string;
+    direction: ReadingDirection;
   } = $props();
 
   const id = $props.id();
@@ -87,6 +91,7 @@
       settings.change("pageTurn", speed);
     }}
   />
+  <PageTurnPreview speed={chosen} {direction} />
   <p id="{id}-note" class={["col-span-full", helper]}>
     {chrome.platform === "linux"
       ? m.reader_page_turn_help_short()
