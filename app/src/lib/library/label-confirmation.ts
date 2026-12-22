@@ -28,12 +28,16 @@ export function labelConfirmation(
       return;
     }
 
+    const effects = style.getPropertyValue(CONFIRM_EASING).trim();
+    const easing = CSS.supports("animation-timing-function", effects)
+      ? effects
+      : style.getPropertyValue("--ease-out").trim();
     const confirmation = label.animate(
       [
         { scale: "0.98", opacity: 0.8 },
         { scale: "1", opacity: 1 },
       ],
-      { duration, easing: style.getPropertyValue(CONFIRM_EASING).trim() },
+      { duration, easing },
     );
     return () => {
       confirmation.cancel();

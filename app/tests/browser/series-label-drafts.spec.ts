@@ -94,7 +94,12 @@ async function stageTag(dialog: Locator): Promise<void> {
   ).toBeVisible();
 }
 
-for (const motion of ["enabled", "reduced", "sheets disabled"] as const) {
+for (const motion of [
+  "enabled",
+  "unsupported easing",
+  "reduced",
+  "sheets disabled",
+] as const) {
   test(
     `confirms accepted labels in place with motion ${motion}`,
     { tag: "@native" },
@@ -114,6 +119,12 @@ for (const motion of ["enabled", "reduced", "sheets disabled"] as const) {
         return applied.length === 1 ? refused() : null;
       };
       await page.goto(`/series/${SERIES_ID}`);
+      if (motion === "unsupported easing") {
+        await page.addStyleTag({
+          content:
+            '[role="dialog"] * { --ease-effects: unsupported(0, 1) !important; }',
+        });
+      }
       const confirmed = await page.evaluateHandle(() => {
         const labels: string[] = [];
         const prototype: {
@@ -124,10 +135,11 @@ for (const motion of ["enabled", "reduced", "sheets disabled"] as const) {
         } = Element.prototype;
         const { animate } = prototype;
         Element.prototype.animate = function (this: Element, ...args) {
+          const animation = animate.apply(this, args);
           if (this.closest('[role="dialog"]') !== null) {
             labels.push(this.textContent.trim());
           }
-          return animate.apply(this, args);
+          return animation;
         };
         return labels;
       });
@@ -152,7 +164,9 @@ for (const motion of ["enabled", "reduced", "sheets disabled"] as const) {
       ).toBeVisible();
 
       const expected =
-        motion === "enabled" ? [PRIVATE_CATEGORY, PRIVATE_TAG, suggestion] : [];
+        motion === "enabled" || motion === "unsupported easing"
+          ? [PRIVATE_CATEGORY, PRIVATE_TAG, suggestion]
+          : [];
       expect(await confirmed.jsonValue()).toEqual(expected);
       await tag.fill(PRIVATE_TAG);
       await tag.press("Enter");
