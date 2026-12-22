@@ -43,7 +43,6 @@
     onBookmark={() => Promise.resolve({ newlyBookmarked: [], failed: false })}
     onUndoBookmark={() => Promise.resolve()}
     onRemoveBookmarks={() => Promise.resolve([])}
-    onRestoreBookmarks={() => Promise.resolve(true)}
     onRemove={() => Promise.resolve(undefined)}
     onShowInFolder={() => undefined}
     onNotConnected={() => undefined}

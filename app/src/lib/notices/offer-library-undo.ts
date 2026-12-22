@@ -45,8 +45,19 @@ export function offerLibraryUndo(
   notices: Pick<Notices, "offerUndo" | "show" | "showUndoRetry">,
   message: string | Pick<UndoOffer, "title" | "body" | "runsIntoTitle">,
   id: LibraryUndoId,
-  onRestored?: () => void | Promise<void>,
+  completion?:
+    | (() => void | Promise<void>)
+    | {
+        readonly restore: () => ReturnType<typeof commands.undoLibraryChange>;
+        readonly onRestored?: (() => void | Promise<void>) | undefined;
+      },
 ): void {
+  const restore =
+    typeof completion === "object"
+      ? completion.restore
+      : () => commands.undoLibraryChange(id);
+  const onRestored =
+    typeof completion === "function" ? completion : completion?.onRestored;
   const expire = (): void => {
     void dismiss(id);
   };
@@ -56,9 +67,7 @@ export function offerLibraryUndo(
       notices,
       async () => {
         try {
-          const restored = await replyWithinWindow(() =>
-            commands.undoLibraryChange(id),
-          );
+          const restored = await replyWithinWindow(restore);
           if (restored === undefined) {
             return { status: "refused" };
           }

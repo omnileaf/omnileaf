@@ -17,6 +17,7 @@ import { showBookFile } from "#lib/page/show-file.ts";
 import type { ListState } from "#lib/paging/paged-list.svelte.ts";
 import { readingReportsFor } from "#lib/reader/reading-report.ts";
 import { m } from "#lib/paraglide/messages.js";
+import type { ReaderBookmarks } from "#lib/reader/reader-bookmarks.svelte.ts";
 
 type BookId = SeriesBook["id"];
 
@@ -38,10 +39,8 @@ export interface SeriesBookCommands {
   readonly undoBookmark: (book: BookId) => Promise<void>;
   readonly removeBookmarks: (
     picked: BookId[],
+    title: (count: number) => string,
   ) => Promise<ClearedBookmarks[] | undefined>;
-  readonly restoreBookmarks: (
-    cleared: readonly ClearedBookmarks[],
-  ) => Promise<boolean>;
   readonly remove: (
     targets: RemovalTarget[],
     deleteFiles: boolean,
@@ -57,7 +56,10 @@ export function seriesBookCommands({
   readAgain,
   onMarked,
 }: {
-  bookmarks: Pick<typeof commands, "bookmarkPages" | "clearBookmarks">;
+  bookmarks: Pick<
+    ReaderBookmarks,
+    "bookmarkPages" | "clearBookmarksUndoable" | "offerBookmarkUndo"
+  >;
   listName: () => string;
   listed: () => ListState<SeriesBook> | undefined;
   notices: Pick<Notices, "show" | "offerUndo" | "showUndoRetry">;
@@ -160,30 +162,23 @@ export function seriesBookCommands({
 
   async function removeBookmarks(
     picked: BookId[],
+    title: (count: number) => string,
   ): Promise<ClearedBookmarks[] | undefined> {
-    const cleared = await bookmarks.clearBookmarks(picked);
+    const result = await bookmarks.clearBookmarksUndoable(picked);
     readAgain();
-    if (cleared.status === "error") {
+    if (result.status === "error") {
       sayBookmarkFailed();
       return undefined;
     }
-    return cleared.data;
-  }
-
-  async function restoreBookmarks(
-    cleared: readonly ClearedBookmarks[],
-  ): Promise<boolean> {
-    const results = await Promise.all(
-      cleared.map(({ book, pages }) =>
-        bookmarks.bookmarkPages(book, pages, true),
-      ),
-    );
-    readAgain();
-    const isKept = results.every((result) => result.status === "ok");
-    if (!isKept) {
-      sayBookmarkFailed();
+    const { cleared, undo } = result.data;
+    if (undo !== null) {
+      bookmarks.offerBookmarkUndo(
+        title(cleared.length),
+        { cleared, undo },
+        readAgain,
+      );
     }
-    return isKept;
+    return cleared;
   }
 
   async function remove(
@@ -210,7 +205,6 @@ export function seriesBookCommands({
     bookmark,
     undoBookmark,
     removeBookmarks,
-    restoreBookmarks,
     remove,
     showFile: (book) => {
       showBookFile(book, notices);

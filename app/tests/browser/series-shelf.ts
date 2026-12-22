@@ -42,6 +42,11 @@ export class FakeShelf {
   readonly #books: WireBook[];
   readonly #bookmarkedPages = new Map<string, Set<number>>();
   readonly #details: SeriesDetails;
+  readonly #bookmarkUndo = new Map<
+    number,
+    { book: string; pages: number[]; notes: [number, string][] }[]
+  >();
+  readonly #notes = new Map<string, Map<number, string>>();
   readonly #undo = new Map<number, Map<string, WireReading>>();
   #lastUndo = 0;
   #laterPages: Promise<void> = Promise.resolve();
@@ -69,6 +74,12 @@ export class FakeShelf {
       section: null,
       cover: null,
     }));
+  }
+
+  noteOn(book: string, page: number, text: string): void {
+    const notes = this.#notes.get(book) ?? new Map<number, string>();
+    notes.set(page, text);
+    this.#notes.set(book, notes);
   }
 
   holdPagesAfterTheFirst(released: Promise<void>): void {
@@ -219,7 +230,19 @@ export class FakeShelf {
         void this.backend().markBooks(books, mark);
         return this.#lastUndo;
       },
+      bookmarkNote: (book, page) => this.#notes.get(book)?.get(page) ?? null,
       undoLibraryChange: (id) => {
+        const bookmarks = this.#bookmarkUndo.get(id);
+        if (bookmarks !== undefined) {
+          for (const { book, pages, notes } of bookmarks) {
+            this.#setBookmarks(book, pages, true);
+            for (const [page, text] of notes) {
+              this.noteOn(book, page, text);
+            }
+          }
+          this.#bookmarkUndo.delete(id);
+          return "restored";
+        }
         const earlier = this.#undo.get(id);
         if (earlier === undefined) {
           return "unavailable";
@@ -235,6 +258,7 @@ export class FakeShelf {
       },
       dismissLibraryUndo: (id) => {
         this.#undo.delete(id);
+        this.#bookmarkUndo.delete(id);
         return null;
       },
       bookmarkPages: (book, pages, isBookmarked) => {
@@ -242,15 +266,26 @@ export class FakeShelf {
         this.#setBookmarks(book, pages, isBookmarked);
         return null;
       },
-      clearBookmarks: (books) => {
+      clearBookmarksUndoable: (books) => {
         this.bookmarksCleared.push([...books]);
-        return this.#books
+        const cleared = this.#books
           .filter((book) => books.includes(book.id) && book.isBookmarked)
-          .map((book) => {
-            const pages = this.#pagesOf(book.id);
-            this.#setBookmarks(book.id, pages, false);
-            return { book: book.id, pages };
+          .map(({ id }) => {
+            const pages = this.#pagesOf(id);
+            this.#setBookmarks(id, pages, false);
+            const notes = [...(this.#notes.get(id) ?? [])];
+            this.#notes.delete(id);
+            return { book: id, pages, notes };
           });
+        if (cleared.length === 0) {
+          return { cleared: [], undo: null };
+        }
+        this.#lastUndo += 1;
+        this.#bookmarkUndo.set(this.#lastUndo, cleared);
+        return {
+          cleared: cleared.map(({ book, pages }) => ({ book, pages })),
+          undo: this.#lastUndo,
+        };
       },
     };
   }

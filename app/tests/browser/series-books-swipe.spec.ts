@@ -64,7 +64,8 @@ test.use({
       }
       return shelf.backend().bookmarkPages(book, pages, isBookmarked);
     },
-    clearBookmarks: (books) => shelf.backend().clearBookmarks(books),
+    clearBookmarksUndoable: (books) =>
+      shelf.backend().clearBookmarksUndoable(books),
   },
 });
 

@@ -4,12 +4,22 @@ import { SvelteMap, SvelteSet } from "svelte/reactivity";
 
 import { isCoreFailure } from "#lib/errors/core-failure.ts";
 import { reportFailure } from "#lib/errors/report-failure.ts";
-import type { commands, OpenedBook } from "#lib/ipc/bindings.ts";
+import type {
+  ClearedBookmarks,
+  commands,
+  OpenedBook,
+} from "#lib/ipc/bindings.ts";
 import { failureNotice, type Outcome } from "#lib/notices/notice-failure.ts";
 import type { Notice, Notices } from "#lib/notices/notices.ts";
+import { offerLibraryUndo } from "#lib/notices/offer-library-undo.ts";
 import { m } from "#lib/paraglide/messages.js";
 import { getLocale } from "#lib/paraglide/runtime.js";
 import { bookStandIn } from "#lib/series/series-stand-ins.ts";
+
+type UndoId = Parameters<typeof commands.undoLibraryChange>[0];
+type BookmarkWrite = Awaited<
+  ReturnType<typeof commands.removeBookmarksUndoable>
+>;
 
 interface Change {
   readonly pages: readonly number[];
@@ -54,7 +64,11 @@ type BookmarkBook = Pick<
 >;
 
 interface BookmarkSource {
-  readonly write: (change: Change) => Promise<Outcome>;
+  readonly write: (
+    change: Change,
+    feedback: "quiet" | "undo",
+  ) => Promise<BookmarkWrite>;
+  readonly offerRemovalUndo: (change: Change, id: UndoId) => void;
   readonly displayTitle: () => string;
   readonly isPending: () => boolean;
   readonly schedule: (run: () => Promise<void>) => Promise<void>;
@@ -281,9 +295,10 @@ class BookBookmarks {
       this.#latest.set(page, attempt);
     }
     this.#refreshRetries(pages);
+    const offersUndo = intent.kind === "change" && intent.offersUndo;
     const saved = await this.source
-      .write(attempt)
-      .catch((error: unknown): Outcome => ({
+      .write(attempt, offersUndo ? "undo" : "quiet")
+      .catch((error: unknown): Extract<Outcome, { status: "error" }> => ({
         status: "error",
         error,
       }));
@@ -300,7 +315,9 @@ class BookBookmarks {
     if (intent.reader.isOpen) {
       settle?.();
     }
-    if (intent.kind === "change" && intent.offersUndo) {
+    if (saved.data !== null) {
+      this.source.offerRemovalUndo(attempt, saved.data);
+    } else if (offersUndo && attempt.isOn) {
       this.#offerUndo(attempt, intent.reader);
     }
   }
@@ -309,7 +326,10 @@ class BookBookmarks {
 type BookId = OpenedBook["id"];
 type BookmarkCommands = Pick<
   typeof commands,
-  "bookmarkPages" | "clearBookmarks"
+  | "bookmarkPages"
+  | "clearBookmarksUndoable"
+  | "removeBookmarksUndoable"
+  | "undoLibraryChange"
 >;
 
 export class ReaderBookmarks {
@@ -335,16 +355,48 @@ export class ReaderBookmarks {
       return saved;
     });
 
-  readonly clearBookmarks: BookmarkCommands["clearBookmarks"] = (books) =>
-    this.#schedule(books, async () => {
-      const cleared = await this.core.clearBookmarks(books);
-      if (cleared.status === "ok") {
-        for (const { book, pages } of cleared.data) {
-          this.#books.get(book)?.externalChange({ pages, isOn: false });
+  readonly clearBookmarksUndoable: BookmarkCommands["clearBookmarksUndoable"] =
+    (books) =>
+      this.#schedule(books, async () => {
+        const result = await this.core.clearBookmarksUndoable(books);
+        if (result.status === "ok") {
+          for (const { book, pages } of result.data.cleared) {
+            this.#books.get(book)?.externalChange({ pages, isOn: false });
+          }
         }
-      }
-      return cleared;
+        return result;
+      });
+
+  offerBookmarkUndo(
+    title: string,
+    receipt: {
+      readonly cleared: readonly ClearedBookmarks[];
+      readonly undo: UndoId;
+    },
+    onRestored?: () => void,
+  ): void {
+    const { cleared, undo } = receipt;
+    const books = cleared.map(({ book }) => book);
+    let reflected = false;
+    offerLibraryUndo(this.notices, title, undo, {
+      onRestored,
+      restore: () =>
+        this.#schedule(books, async () => {
+          const restored = await this.core.undoLibraryChange(undo);
+          if (
+            !reflected &&
+            restored.status === "ok" &&
+            restored.data === "restored"
+          ) {
+            reflected = true;
+            for (const { book, pages } of cleared) {
+              this.#books.get(book)?.externalChange({ pages, isOn: true });
+            }
+          }
+          return restored;
+        }),
     });
+  }
 
   async #schedule<Result>(
     books: readonly BookId[],
@@ -388,8 +440,16 @@ export class ReaderBookmarks {
       entry = new BookBookmarks(
         bookmarkedPages,
         {
-          write: ({ pages, isOn }) =>
-            this.core.bookmarkPages(id, [...pages], isOn),
+          write: ({ pages, isOn }, feedback) =>
+            !isOn && feedback === "undo"
+              ? this.core.removeBookmarksUndoable(id, [...pages])
+              : this.core.bookmarkPages(id, [...pages], isOn),
+          offerRemovalUndo: (change, undo) => {
+            this.offerBookmarkUndo(savedTitle(change), {
+              cleared: [{ book: id, pages: [...change.pages] }],
+              undo,
+            });
+          },
           isPending: () => this.#pending.has(id),
           schedule: (run) => this.#schedule([id], run),
           displayTitle: () => (this.isMasked() ? bookStandIn(position) : title),

@@ -257,3 +257,30 @@ export function pageDrawnAtRest(page: Page): Promise<number> {
     return Number(/Page (\d+)/.exec(drawn?.alt ?? "")?.[1]);
   });
 }
+
+export function withBookmarkRemovalReceipts(backend: FakeBackend): FakeBackend {
+  let nextReceipt = 0;
+  const removals = new Map<number, { book: string; pages: number[] }>();
+  return {
+    ...backend,
+    removeBookmarksUndoable: async (book, pages) => {
+      await backend.bookmarkPages(book, pages, false);
+      const id = ++nextReceipt;
+      removals.set(id, { book, pages });
+      return id;
+    },
+    undoLibraryChange: async (id) => {
+      const removal = removals.get(id);
+      if (removal === undefined) {
+        return "unavailable";
+      }
+      await backend.bookmarkPages(removal.book, removal.pages, true);
+      removals.delete(id);
+      return "restored";
+    },
+    dismissLibraryUndo: (id) => {
+      removals.delete(id);
+      return null;
+    },
+  };
+}

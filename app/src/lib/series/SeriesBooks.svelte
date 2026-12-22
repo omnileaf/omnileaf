@@ -92,7 +92,6 @@
     onBookmark,
     onUndoBookmark,
     onRemoveBookmarks,
-    onRestoreBookmarks,
     onRemove,
     onShowInFolder,
     onNotConnected,
@@ -118,7 +117,6 @@
     onBookmark: SeriesBookCommands["bookmark"];
     onUndoBookmark: SeriesBookCommands["undoBookmark"];
     onRemoveBookmarks: SeriesBookCommands["removeBookmarks"];
-    onRestoreBookmarks: SeriesBookCommands["restoreBookmarks"];
     onRemove: SeriesBookCommands["remove"];
     onShowInFolder: SeriesBookCommands["showFile"];
     onNotConnected: (book: SeriesBook) => void;
@@ -304,7 +302,6 @@
     commands: () => ({
       bookmark: onBookmark,
       removeBookmarks: onRemoveBookmarks,
-      restoreBookmarks: onRestoreBookmarks,
       remove: onRemove,
     }),
     notices,

@@ -25,12 +25,14 @@ const TABLET = { width: 820, height: 1180 };
 const FINGER_ID = 1;
 const LONGEST_PRESS_MS = 800;
 const LATE_RELEASE_MS = 1_500;
+const CLEARED_BOOKMARKS_RECEIPT = 210;
 const MARK_FAILED = "Couldn’t mark those books. Try again.";
 
 let shelf = new SectionShelf([]);
 let bookmarked: { readonly books: string[]; readonly isBookmarked: boolean }[] =
   [];
 let cleared: string[][] = [];
+let restoredClears: number[] = [];
 let removed: {
   readonly targets: Parameters<FakeBackend["removeFromLibrary"]>[0];
   readonly deleteFiles: boolean;
@@ -41,6 +43,7 @@ test.beforeEach(() => {
   shelf = new SectionShelf(volumes(1, 2, 3));
   bookmarked = [];
   cleared = [];
+  restoredClears = [];
   removed = [];
   isFirstBookmarked = false;
 });
@@ -66,9 +69,19 @@ test.use({
       bookmarked = [...bookmarked, { books: [book], isBookmarked }];
       return null;
     },
-    clearBookmarks: (books) => {
+    clearBookmarksUndoable: (books) => {
       cleared = [...cleared, [...books]];
-      return books.map((book) => ({ book, pages: [0] }));
+      return {
+        cleared: books.map((book) => ({ book, pages: [0] })),
+        undo: CLEARED_BOOKMARKS_RECEIPT,
+      };
+    },
+    undoLibraryChange: (receipt) => {
+      if (receipt !== CLEARED_BOOKMARKS_RECEIPT) {
+        return shelf.backend().undoLibraryChange(receipt);
+      }
+      restoredClears.push(receipt);
+      return "restored";
     },
     previewRemoval: (targets) => ({
       books: targets.length,
@@ -250,8 +263,9 @@ test.describe(
       await expect.poll(() => cleared).toEqual([[shelf.idOf(0)]]);
       await page.getByRole("button", { name: "Undo" }).click();
       await expect
-        .poll(() => bookmarked)
-        .toEqual([{ books: [shelf.idOf(0)], isBookmarked: true }]);
+        .poll(() => restoredClears)
+        .toEqual([CLEARED_BOOKMARKS_RECEIPT]);
+      expect(bookmarked).toEqual([]);
     });
 
     test("frames the held cover in the accent, dimmed, with no check box on any cover", async ({

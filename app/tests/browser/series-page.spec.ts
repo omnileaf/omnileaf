@@ -107,7 +107,8 @@ const SHELF_BACKEND: FakeBackend = {
   undoLibraryChange: (id) => shelf.backend().undoLibraryChange(id),
   bookmarkPages: (book, pages, isBookmarked) =>
     shelf.backend().bookmarkPages(book, pages, isBookmarked),
-  clearBookmarks: (books) => shelf.backend().clearBookmarks(books),
+  clearBookmarksUndoable: (books) =>
+    shelf.backend().clearBookmarksUndoable(books),
 };
 
 test.use({ backend: SHELF_BACKEND });

@@ -19,7 +19,6 @@ function pickedWith(asked: string[]): PickedBooks {
         asked.push(`remove ${books.join(" ")}`);
         return Promise.resolve([]);
       },
-      restoreBookmarks: () => Promise.resolve(true),
       remove: () => Promise.resolve(undefined),
     }),
     notices: { offerUndo: () => undefined } as unknown as Notices,
