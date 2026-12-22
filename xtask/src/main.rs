@@ -166,7 +166,7 @@ enum Fragments {
 
 #[derive(Subcommand)]
 enum Command {
-    /// Print which areas a change touches since a commit, as `area=true` or `area=false` lines for CI to choose its jobs from; every area when no commit is given. Or work with the changelog fragments in `.changes`.
+    /// Print which areas a change touches since a commit, as `area=true` or `area=false` lines for CI to choose its jobs from, and whether it changes only tests; every area when no commit is given or the diff cannot be read. Or work with the changelog fragments in `.changes`.
     #[command(args_conflicts_with_subcommands = true)]
     Changes {
         /// The commit the change starts from.
@@ -299,7 +299,7 @@ fn main() -> anyhow::Result<()> {
         Command::Changes {
             base,
             fragments: None,
-        } => print_changed_areas(base.as_deref())?,
+        } => print_changed_areas(base.as_deref()),
         Command::Check {
             only,
             narrowing,
@@ -604,10 +604,9 @@ fn check_push(remote: &str) -> anyhow::Result<()> {
     )
 }
 
-fn print_changed_areas(base: Option<&str>) -> anyhow::Result<()> {
-    let areas = changes::areas_since(&workspace::root(), base)?;
-    print_lines(&areas.outputs());
-    Ok(())
+fn print_changed_areas(base: Option<&str>) {
+    let change = changes::change_since(&workspace::root(), base);
+    print_lines(&change.outputs());
 }
 
 fn work_with_fragments(fragments: Fragments) -> anyhow::Result<()> {

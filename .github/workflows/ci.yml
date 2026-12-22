@@ -40,6 +40,8 @@ jobs:
       vendor: ${{ steps.areas.outputs.vendor }}
       admin: ${{ steps.areas.outputs.admin }}
       dependencies: ${{ steps.areas.outputs.dependencies }}
+      tests-only: ${{ github.event_name == 'pull_request' && steps.areas.outputs.tests-only || '' }}
+      browser-specs: ${{ steps.areas.outputs.browser-specs }}
       browser-suite: ${{ steps.suite.outputs.suite }}
       screens: ${{ steps.suite.outputs.screens }}
       visual-image: ${{ steps.visual-image.outputs.image }}
@@ -94,6 +96,7 @@ jobs:
           EVENT: ${{ github.event_name }}
           LABELS: ${{ steps.labels.outputs.labels }}
           BROWSER_SETUP: ${{ steps.areas.outputs.browser-setup }}
+          TESTS_ONLY: ${{ steps.areas.outputs.tests-only }}
           HEAD_REPOSITORY: ${{ github.event.pull_request.head.repo.full_name }}
           HEAD_BRANCH: ${{ github.event.pull_request.head.ref }}
         run: |
@@ -105,7 +108,9 @@ jobs:
           screens=
           if [ "$EVENT" = pull_request ] && ! jq -e 'index("full-browser-tests")' <<< "$LABELS" > /dev/null; then
             screens=phone,desktop
-            if [ "$HEAD_REPOSITORY" = "$GITHUB_REPOSITORY" ] && [ "$BROWSER_SETUP" = false ]; then
+            if [ "$TESTS_ONLY" = browser-specs ]; then
+              suite=touched
+            elif [ "$TESTS_ONLY" != browser ] && [ "$HEAD_REPOSITORY" = "$GITHUB_REPOSITORY" ] && [ "$BROWSER_SETUP" = false ]; then
               if above=$(pull_requests_above); then
                 if [ "$above" -gt 0 ]; then
                   suite=touched
@@ -620,7 +625,7 @@ jobs:
   browser-build:
     name: browser test build
     needs: changes
-    if: ${{ !cancelled() && (needs.changes.outputs.app != 'false' || needs.changes.outputs.site != 'false') }}
+    if: ${{ !cancelled() && (needs.changes.outputs.app != 'false' || needs.changes.outputs.site != 'false') && needs.changes.outputs.tests-only != 'app' }}
     outputs:
       shards: ${{ steps.shards.outputs.shards }}
     runs-on: ubuntu-24.04
@@ -649,20 +654,28 @@ jobs:
           VITE_KIT_PAGE: "on"
         run: pnpm --dir app build
 
-      - name: List each group's tests, only the ones a change touches in a pull request under another
+      - name: List each group's tests, only the ones a change touches in a pull request under another or one that changes only specs
         if: needs.changes.outputs.app != 'false'
         working-directory: app
         env:
           PLAYWRIGHT_SCREENS: ${{ needs.changes.outputs.screens }}
           BROWSER_SUITE: ${{ needs.changes.outputs.browser-suite }}
+          TESTS_ONLY: ${{ needs.changes.outputs.tests-only }}
+          BROWSER_SPECS: ${{ needs.changes.outputs.browser-specs }}
         run: |
           mkdir -p browser-test-lists
-          only_changed=()
+          only=()
           if [ "$BROWSER_SUITE" = touched ]; then
-            only_changed=(--only-changed=HEAD^1)
+            only=(--only-changed=HEAD^1)
+            if [ "$TESTS_ONLY" = browser-specs ] && [ -n "$BROWSER_SPECS" ]; then
+              only=(--pass-with-no-tests)
+              for spec in $BROWSER_SPECS; do
+                only+=("${spec//./\\.}\$")
+              done
+            fi
           fi
           for group in rest screens; do
-            PLAYWRIGHT_GROUP=$group pnpm exec playwright test --list --reporter=json "${only_changed[@]}" > "browser-test-lists/$group.json"
+            PLAYWRIGHT_GROUP=$group pnpm exec playwright test --list --reporter=json "${only[@]}" > "browser-test-lists/$group.json"
           done
 
       - name: Share the browser tests out across shards
@@ -881,7 +894,7 @@ jobs:
   android:
     name: android
     needs: changes
-    if: ${{ !cancelled() && (github.event_name == 'push' || github.event_name == 'schedule' || contains(fromJSON(needs.changes.outputs.labels), 'mobile')) }}
+    if: ${{ !cancelled() && (github.event_name == 'push' || github.event_name == 'schedule' || (contains(fromJSON(needs.changes.outputs.labels), 'mobile') && !startsWith(needs.changes.outputs.tests-only, 'browser'))) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     permissions:
@@ -972,7 +985,7 @@ jobs:
   ios:
     name: ios
     needs: changes
-    if: ${{ !cancelled() && (github.event_name == 'push' || github.event_name == 'schedule' || contains(fromJSON(needs.changes.outputs.labels), 'mobile')) }}
+    if: ${{ !cancelled() && (github.event_name == 'push' || github.event_name == 'schedule' || (contains(fromJSON(needs.changes.outputs.labels), 'mobile') && !startsWith(needs.changes.outputs.tests-only, 'browser'))) }}
     runs-on: macos-15
     timeout-minutes: 60
     steps:
@@ -1044,22 +1057,22 @@ jobs:
           - platform: windows
             runner: windows-2025
     steps:
-      - if: (needs.changes.outputs.native != 'false' || needs.changes.outputs.app != 'false')
+      - if: (needs.changes.outputs.native != 'false' || needs.changes.outputs.app != 'false') && !startsWith(needs.changes.outputs.tests-only, 'browser')
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
       - name: Turn on transparency effects
-        if: matrix.platform == 'windows' && (needs.changes.outputs.native != 'false' || needs.changes.outputs.app != 'false')
+        if: matrix.platform == 'windows' && (needs.changes.outputs.native != 'false' || needs.changes.outputs.app != 'false') && !startsWith(needs.changes.outputs.tests-only, 'browser')
         run: reg add "HKCU\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize" /v EnableTransparency /t REG_DWORD /d 1 /f
 
-      - if: (needs.changes.outputs.native != 'false' || needs.changes.outputs.app != 'false')
+      - if: (needs.changes.outputs.native != 'false' || needs.changes.outputs.app != 'false') && !startsWith(needs.changes.outputs.tests-only, 'browser')
         uses: ./.github/actions/app-gate
 
   app-macos:
     name: app (macos)
     needs: changes
-    if: ${{ !cancelled() && (needs.changes.outputs.native != 'false' || needs.changes.outputs.app != 'false') && (github.event_name != 'pull_request' || contains(fromJSON(needs.changes.outputs.labels), 'macos')) }}
+    if: ${{ !cancelled() && (needs.changes.outputs.native != 'false' || needs.changes.outputs.app != 'false') && !startsWith(needs.changes.outputs.tests-only, 'browser') && (github.event_name != 'pull_request' || contains(fromJSON(needs.changes.outputs.labels), 'macos')) }}
     runs-on: macos-15
     timeout-minutes: 40
     steps:

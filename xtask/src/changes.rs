@@ -117,6 +117,10 @@ const BROWSER_SETUP_FILES: &[&str] = &[
     "app/tsconfig.json",
 ];
 const BROWSER_TEST_SCRIPTS: &str = "app/tests/";
+const APP_DIR: &str = "app/";
+const BROWSER_TESTS: &str = "app/tests/browser/";
+const APP_TESTS: &str = "app/tests/app/";
+const APP_TESTS_THE_BROWSER_SCRIPTS_IMPORT: &[&str] = &["app/tests/app/json.ts"];
 
 const DEPENDENCY_LISTS: &[&str] = &["Cargo.toml", "Cargo.lock", "deny.toml"];
 
@@ -157,13 +161,101 @@ const RULES: &[(&str, Areas)] = &[
     (".gitignore", NOTHING),
 ];
 
-pub(crate) fn areas_since(root: &Path, base: Option<&str>) -> anyhow::Result<Areas> {
-    let Some(base) = base else {
-        return Ok(Areas::EVERYTHING);
+/// Set only when every changed path is a test file of one kind, so CI can leave out what those files cannot affect.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum TestsOnly {
+    /// The changed spec files that still exist, named from `app/`.
+    BrowserSpecs(Vec<String>),
+    Browser,
+    App,
+    No,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Change {
+    areas: Areas,
+    tests_only: TestsOnly,
+}
+
+impl Change {
+    const EVERYTHING: Self = Self {
+        areas: Areas::EVERYTHING,
+        tests_only: TestsOnly::No,
     };
-    let changed = changed_files(root, base)
-        .with_context(|| format!("list the files changed since {base}"))?;
-    Ok(areas_for(&changed))
+
+    pub(crate) fn outputs(&self) -> Vec<String> {
+        let (tests_only, specs) = match &self.tests_only {
+            TestsOnly::BrowserSpecs(specs) => ("browser-specs", specs.join(" ")),
+            TestsOnly::Browser => ("browser", String::new()),
+            TestsOnly::App => ("app", String::new()),
+            TestsOnly::No => ("", String::new()),
+        };
+        let mut lines = Vec::from(self.areas.outputs());
+        lines.push(format!("tests-only={tests_only}"));
+        lines.push(format!("browser-specs={specs}"));
+        lines
+    }
+}
+
+pub(crate) fn change_since(root: &Path, base: Option<&str>) -> Change {
+    let Some(base) = base else {
+        return Change::EVERYTHING;
+    };
+    let changed =
+        changed_files(root, base).with_context(|| format!("list the files changed since {base}"));
+    change_for(changed, |path| root.join(path).is_file())
+}
+
+#[expect(
+    clippy::print_stderr,
+    reason = "CI shows the warning, so a run that does everything says why"
+)]
+fn change_for(changed: anyhow::Result<Vec<String>>, exists: impl Fn(&str) -> bool) -> Change {
+    match changed {
+        Ok(changed) => Change {
+            areas: areas_for(&changed),
+            tests_only: tests_only(&changed, exists),
+        },
+        Err(error) => {
+            eprintln!("::warning::Running everything: {error:#}");
+            Change::EVERYTHING
+        }
+    }
+}
+
+fn tests_only(changed: &[String], exists: impl Fn(&str) -> bool) -> TestsOnly {
+    if changed.is_empty() {
+        TestsOnly::No
+    } else if changed.iter().all(|path| path.starts_with(BROWSER_TESTS)) {
+        if changed.iter().all(|path| is_nameable_spec(path)) {
+            TestsOnly::BrowserSpecs(
+                changed
+                    .iter()
+                    .filter(|path| exists(path))
+                    .filter_map(|path| path.strip_prefix(APP_DIR))
+                    .map(str::to_owned)
+                    .collect(),
+            )
+        } else {
+            TestsOnly::Browser
+        }
+    } else if changed.iter().all(|path| is_app_test_alone(path)) {
+        TestsOnly::App
+    } else {
+        TestsOnly::No
+    }
+}
+
+/// CI splits the specs' names on spaces and matches each as a pattern, so only names that survive both are passed on.
+fn is_nameable_spec(path: &str) -> bool {
+    path.ends_with(".spec.ts")
+        && path
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || "/._-".contains(c))
+}
+
+fn is_app_test_alone(path: &str) -> bool {
+    path.starts_with(APP_TESTS) && !APP_TESTS_THE_BROWSER_SCRIPTS_IMPORT.contains(&path)
 }
 
 fn areas_for(changed: &[String]) -> Areas {
@@ -440,6 +532,179 @@ mod tests {
         let changed = areas(&[]);
 
         assert_eq!(changed, NOTHING);
+    }
+
+    fn change(paths: &[&str]) -> Change {
+        change_with_deleted(paths, &[])
+    }
+
+    fn change_with_deleted(paths: &[&str], deleted: &[&str]) -> Change {
+        let changed = paths.iter().map(|path| (*path).to_owned()).collect();
+        change_for(Ok(changed), |path| !deleted.contains(&path))
+    }
+
+    fn specs(names: &[&str]) -> TestsOnly {
+        TestsOnly::BrowserSpecs(names.iter().map(|name| (*name).to_owned()).collect())
+    }
+
+    #[test]
+    fn names_the_specs_when_only_browser_specs_changed() {
+        let changed = change(&[
+            "app/tests/browser/library.spec.ts",
+            "app/tests/browser/screen-checks.desktop.spec.ts",
+        ]);
+
+        assert_eq!(
+            changed.tests_only,
+            specs(&[
+                "tests/browser/library.spec.ts",
+                "tests/browser/screen-checks.desktop.spec.ts"
+            ])
+        );
+        assert_eq!(changed.areas, APP);
+    }
+
+    #[test]
+    fn leaves_a_deleted_spec_out_of_the_specs_to_run() {
+        let changed = change_with_deleted(
+            &[
+                "app/tests/browser/library.spec.ts",
+                "app/tests/browser/old.spec.ts",
+            ],
+            &["app/tests/browser/old.spec.ts"],
+        );
+
+        assert_eq!(
+            changed.tests_only,
+            specs(&["tests/browser/library.spec.ts"])
+        );
+    }
+
+    #[test]
+    fn names_no_spec_when_the_change_only_deletes_specs() {
+        let changed = change_with_deleted(
+            &["app/tests/browser/old.spec.ts"],
+            &["app/tests/browser/old.spec.ts"],
+        );
+
+        assert_eq!(changed.tests_only, specs(&[]));
+    }
+
+    #[test]
+    fn keeps_every_browser_test_when_a_file_specs_can_import_changed() {
+        for path in [
+            "app/tests/browser/fixtures.ts",
+            "app/tests/browser/screen-checks.ts",
+            "app/tests/browser/library.speed.ts",
+            "app/tests/browser/a spec with spaces.spec.ts",
+            "app/tests/browser/$(id).spec.ts",
+        ] {
+            let changed = change(&["app/tests/browser/library.spec.ts", path]);
+
+            assert_eq!(changed.tests_only, TestsOnly::Browser, "{path}");
+        }
+    }
+
+    #[test]
+    fn keeps_every_browser_test_when_a_shared_file_is_deleted() {
+        let changed = change_with_deleted(
+            &["app/tests/browser/controls.ts"],
+            &["app/tests/browser/controls.ts"],
+        );
+
+        assert_eq!(changed.tests_only, TestsOnly::Browser);
+    }
+
+    #[test]
+    fn says_when_only_app_tests_changed() {
+        let changed = change(&["app/tests/app/library.e2e.ts", "app/tests/app/webdriver.ts"]);
+
+        assert_eq!(changed.tests_only, TestsOnly::App);
+        assert_eq!(changed.areas, APP);
+    }
+
+    #[test]
+    fn keeps_the_browser_tests_for_an_app_test_file_their_scripts_import() {
+        let changed = change(&["app/tests/app/json.ts"]);
+
+        assert_eq!(changed.tests_only, TestsOnly::No);
+    }
+
+    #[test]
+    fn narrows_nothing_when_anything_else_changed_too() {
+        for path in [
+            "app/src/lib/library/add-folder.ts",
+            "app/playwright.config.ts",
+            "app/tests/browser-timings.json",
+            "app/tests/visual/baselines/routes/library-ios.png",
+            "app/tests/kit/kit-page.ts",
+            "app/tests/app/library.e2e.ts",
+            "docs/code-standards.md",
+        ] {
+            let changed = change(&["app/tests/browser/library.spec.ts", path]);
+
+            assert_eq!(changed.tests_only, TestsOnly::No, "{path}");
+        }
+    }
+
+    #[test]
+    fn narrows_nothing_when_a_spec_is_renamed_out_of_the_test_folder() {
+        let changed = change_with_deleted(
+            &[
+                "app/tests/browser/library.spec.ts",
+                "app/src/lib/library/library.test.ts",
+            ],
+            &["app/tests/browser/library.spec.ts"],
+        );
+
+        assert_eq!(changed.tests_only, TestsOnly::No);
+    }
+
+    #[test]
+    fn narrows_nothing_when_nothing_changed() {
+        assert_eq!(change(&[]).tests_only, TestsOnly::No);
+    }
+
+    #[test]
+    fn runs_everything_when_the_diff_cannot_be_read() {
+        let changed = change_for(Err(anyhow::anyhow!("git diff failed")), |_| true);
+
+        assert_eq!(changed, Change::EVERYTHING);
+    }
+
+    #[test]
+    fn runs_everything_since_a_commit_this_checkout_does_not_have() {
+        let changed = change_since(&crate::workspace::root(), Some("no-such-commit"));
+
+        assert_eq!(changed, Change::EVERYTHING);
+    }
+
+    #[test]
+    fn runs_everything_when_no_commit_is_named() {
+        let changed = change_since(&crate::workspace::root(), None);
+
+        assert_eq!(changed, Change::EVERYTHING);
+    }
+
+    #[test]
+    fn writes_the_narrowing_after_the_areas() {
+        let lines = change(&[
+            "app/tests/browser/about.spec.ts",
+            "app/tests/browser/library.spec.ts",
+        ])
+        .outputs();
+
+        assert_eq!(
+            lines[7..],
+            [
+                "tests-only=browser-specs",
+                "browser-specs=tests/browser/about.spec.ts tests/browser/library.spec.ts"
+            ]
+        );
+        assert_eq!(
+            Change::EVERYTHING.outputs()[7..],
+            ["tests-only=", "browser-specs="]
+        );
     }
 
     #[test]
