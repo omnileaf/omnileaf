@@ -60,6 +60,20 @@ function settlingRibbon(ribbon: Locator): Locator {
   return ribbon.locator(".motion-reader\\:animate-bookmark-settle");
 }
 
+async function observeSettles(ribbon: Locator): Promise<void> {
+  await ribbon.evaluate((button) => {
+    button.dataset.settles = "0";
+    button.addEventListener("animationstart", (event) => {
+      if (
+        event instanceof AnimationEvent &&
+        event.animationName === "bookmark-settle"
+      ) {
+        button.dataset.settles = String(Number(button.dataset.settles) + 1);
+      }
+    });
+  });
+}
+
 function toast(page: Page, opening: string): Locator {
   return page
     .getByRole("region", { name: "Notifications F6" })
@@ -159,19 +173,21 @@ for (const isBookmarked of [false, true]) {
     }) => {
       await openBook(page);
       const ribbon = bookmark(page);
+      await observeSettles(ribbon);
 
       await ribbon.click();
-      const retry = toast(page, "Couldn’t keep the bookmark").getByRole(
-        "button",
-        {
-          name: "Try again",
-        },
-      );
+      const retry = toast(
+        page,
+        "Couldn’t change the bookmark on page 1",
+      ).getByRole("button", {
+        name: "Try again",
+      });
       await expect(retry).toBeVisible();
       await expect(ribbon).toHaveAttribute(
         "aria-pressed",
         String(isBookmarked),
       );
+      await expect(ribbon).toHaveAttribute("data-settles", "0");
       await retry.click();
 
       await expect(ribbon).toHaveAttribute(
@@ -202,7 +218,7 @@ test.describe("confirmation of a bookmark save", { tag: "@native" }, () => {
       bookmarkPages: (book, pages, isBookmarked) => {
         expect(book).toBe(BOOK_ID);
         changes.push({ pages, isBookmarked });
-        return saved.promise;
+        return changes.length === 1 ? saved.promise : null;
       },
     },
   });
@@ -230,17 +246,7 @@ test.describe("confirmation of a bookmark save", { tag: "@native" }, () => {
       const shown = page.getByRole("img", { name: "Page 1", exact: true });
       await expect(shown).toBeVisible();
       const readingBounds = await shown.boundingBox();
-      await ribbon.evaluate((button) => {
-        button.dataset.settles = "0";
-        button.addEventListener("animationstart", (event) => {
-          if (
-            event instanceof AnimationEvent &&
-            event.animationName === "bookmark-settle"
-          ) {
-            button.dataset.settles = String(Number(button.dataset.settles) + 1);
-          }
-        });
-      });
+      await observeSettles(ribbon);
 
       if (hasTouch) {
         await ribbon.tap();
@@ -273,10 +279,12 @@ test.describe("confirmation of a bookmark save", { tag: "@native" }, () => {
       expect(await shown.boundingBox()).toEqual(readingBounds);
     });
   }
-  test("does not show feedback on a different page when the save resolves", async ({
+  test("keeps Undo for the saved page without settling on a different page", async ({
     page,
+    platform,
   }) => {
     await openBook(page);
+    await observeSettles(bookmark(page));
     await bookmark(page).click();
     await expect(bookmark(page)).toHaveAttribute("aria-disabled", "true");
 
@@ -289,7 +297,15 @@ test.describe("confirmation of a bookmark save", { tag: "@native" }, () => {
       .poll(async () => (await commandsAsked(page)).unanswered)
       .toBe(0);
 
-    await expect(toast(page, "Page 1 bookmarked")).toHaveCount(0);
+    const savedPage = toast(page, "Page 1 bookmarked");
+    if (platform === undefined) {
+      await expect(
+        savedPage.getByRole("button", { name: "Undo" }),
+      ).toBeVisible();
+    } else {
+      await expect(savedPage).toHaveCount(0);
+    }
+    await expect(bookmark(page)).toHaveAttribute("data-settles", "0");
     await page.keyboard.press("ArrowLeft");
     await expect(
       page.getByRole("img", { name: "Page 1", exact: true }),
@@ -297,6 +313,55 @@ test.describe("confirmation of a bookmark save", { tag: "@native" }, () => {
     await page.keyboard.press("m");
     await expect(bookmark(page)).toHaveAttribute("aria-pressed", "true");
     await expect(settlingRibbon(bookmark(page))).toHaveCount(0);
+  });
+
+  test("offers Undo for a delayed removal after turning the page", async ({
+    page,
+  }) => {
+    await openBook(page);
+    await turnForward(page, 2);
+    await bookmark(page).click();
+    await expect(bookmark(page)).toHaveAttribute("aria-disabled", "true");
+
+    await turnForward(page, 3);
+    saved.resolve(null);
+    const removed = toast(page, "Bookmark on page 2 removed");
+    await removed.getByRole("button", { name: "Undo" }).click();
+
+    await expect
+      .poll(() => changes)
+      .toEqual([
+        { pages: [1], isBookmarked: false },
+        { pages: [1], isBookmarked: true },
+      ]);
+  });
+
+  test("offers a targeted retry after a delayed save fails on another page", async ({
+    page,
+  }) => {
+    await openBook(page);
+    const ribbon = bookmark(page);
+    await observeSettles(ribbon);
+    await ribbon.click();
+    await expect(ribbon).toHaveAttribute("aria-disabled", "true");
+
+    await turnForward(page, 2);
+    saved.reject(failedBookmark());
+    const retry = toast(
+      page,
+      "Couldn’t change the bookmark on page 1",
+    ).getByRole("button", { name: "Try again" });
+    await expect(retry).toBeVisible();
+    await expect(ribbon).toHaveAttribute("data-settles", "0");
+    await retry.click();
+
+    await expect
+      .poll(() => changes)
+      .toEqual([
+        { pages: [0], isBookmarked: true },
+        { pages: [0], isBookmarked: true },
+      ]);
+    await expect(ribbon).toHaveAttribute("data-settles", "0");
   });
 
   test("does not show a failure or retry after leaving the reader", async ({
@@ -316,6 +381,105 @@ test.describe("confirmation of a bookmark save", { tag: "@native" }, () => {
       .poll(async () => (await commandsAsked(page)).unanswered)
       .toBe(0);
 
-    await expect(toast(page, "Couldn’t keep the bookmark")).toHaveCount(0);
+    await expect(
+      toast(page, "Couldn’t change the bookmark on page 1"),
+    ).toHaveCount(0);
+  });
+});
+
+async function turnForward(page: Page, number: number): Promise<void> {
+  await page.keyboard.press("ArrowRight");
+  await expect(
+    page.getByRole("img", { name: `Page ${String(number)}`, exact: true }),
+  ).toBeVisible();
+  const show = page.getByRole("button", {
+    name: "Show the controls",
+    exact: true,
+  });
+  if (await show.isVisible()) {
+    await show.click();
+  }
+}
+
+test.describe("recovering a failed bookmark write alongside Undo", () => {
+  let secondWrite: PromiseWithResolvers<null>;
+
+  test.use({
+    backend: {
+      ...keepingBookmarks([]),
+      bookmarkPages: (book, pages, isBookmarked) => {
+        expect(book).toBe(BOOK_ID);
+        changes.push({ pages, isBookmarked });
+        return changes.length === 2 ? secondWrite.promise : null;
+      },
+    },
+  });
+
+  test.beforeEach(() => {
+    secondWrite = Promise.withResolvers<null>();
+  });
+
+  test("keeps page 2 retry when page 1 Undo was queued behind it", async ({
+    page,
+  }) => {
+    await openBook(page);
+    await bookmark(page).click();
+    const undo = toast(page, "Page 1 bookmarked").getByRole("button", {
+      name: "Undo",
+    });
+    await expect(undo).toBeVisible();
+
+    await turnForward(page, 2);
+    await bookmark(page).click();
+    await expect(bookmark(page)).toHaveAttribute("aria-disabled", "true");
+    await undo.click();
+    secondWrite.reject(failedBookmark());
+
+    await expect.poll(() => changes).toHaveLength(3);
+    const retry = toast(
+      page,
+      "Couldn’t change the bookmark on page 2",
+    ).getByRole("button", { name: "Try again" });
+    await retry.click();
+    await expect
+      .poll(() => changes)
+      .toEqual([
+        { pages: [0], isBookmarked: true },
+        { pages: [1], isBookmarked: true },
+        { pages: [0], isBookmarked: false },
+        { pages: [1], isBookmarked: true },
+      ]);
+  });
+
+  test("offers retry for an Undo that fails after closing the book", async ({
+    page,
+  }) => {
+    await openBook(page);
+    await bookmark(page).click();
+    const undo = toast(page, "Page 1 bookmarked").getByRole("button", {
+      name: "Undo",
+    });
+    await expect(undo).toBeVisible();
+
+    await page
+      .getByRole("link", { name: `Back to ${BOOK_SERIES_TITLE}`, exact: true })
+      .click();
+    await expect(page).toHaveURL(/\/series\//u);
+    await undo.click();
+    await expect.poll(() => changes).toHaveLength(2);
+    secondWrite.reject(failedBookmark());
+    const retry = toast(
+      page,
+      "Couldn’t change the bookmark on page 1",
+    ).getByRole("button", { name: "Try again" });
+    await retry.click();
+
+    await expect
+      .poll(() => changes)
+      .toEqual([
+        { pages: [0], isBookmarked: true },
+        { pages: [0], isBookmarked: false },
+        { pages: [0], isBookmarked: false },
+      ]);
   });
 });

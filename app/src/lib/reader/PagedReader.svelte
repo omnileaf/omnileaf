@@ -9,6 +9,7 @@
   import { resolve } from "$app/paths";
   import { getAnimationsSetting } from "#lib/appearance/animations.svelte.ts";
   import { getThemeSetting } from "#lib/appearance/theme.svelte.ts";
+  import { isCoreFailure } from "#lib/errors/core-failure.ts";
   import { reportFailure } from "#lib/errors/report-failure.ts";
   import {
     commands,
@@ -30,8 +31,13 @@
     type ReaderBackSwipeState,
   } from "#lib/navigation/ReaderBackSwipe.svelte";
   import { offerLibraryUndo } from "#lib/notices/offer-library-undo.ts";
-  import { MAY_LAPSE, noticeFailureOf } from "#lib/notices/notice-failure.ts";
+  import {
+    MAY_LAPSE,
+    noticeFailureOf,
+    type Outcome,
+  } from "#lib/notices/notice-failure.ts";
   import { getNotices, type Notice } from "#lib/notices/notices.ts";
+  import { retryableUndo } from "#lib/notices/retryable-undo.ts";
   import { isPointer, phoneOf, usesCommandKey } from "#lib/page/platform.ts";
   import { libraryBookFileShower } from "#lib/page/show-file.ts";
   import { m } from "#lib/paraglide/messages.js";
@@ -1252,11 +1258,11 @@
 
   const bookmarkView = $derived({ spread, page: turner.shown, isOffPages });
   let settledBookmark = $state.raw<typeof bookmarkView>();
-  let bookmarkWrite = $state<Promise<boolean>>();
-  let bookmarkRetry:
-    { readonly notice: Notice; readonly view: typeof bookmarkView } | undefined;
+  let bookmarkWrite = $state<Promise<Outcome>>();
   let hasLeftBookmarkReader = false;
+  const lastBookmarkAttempt = new SvelteMap<number, BookmarkChange>();
   const lastBookmarkWrite = new SvelteMap<number, BookmarkChange>();
+  const bookmarkRetries = new SvelteSet<BookmarkRetry>();
 
   interface BookmarkChange {
     readonly pages: readonly number[];
@@ -1264,97 +1270,132 @@
     readonly feedback: "offerUndo" | "quiet";
   }
 
-  $effect(() => {
-    const view = bookmarkView;
-    return () => {
-      if (bookmarkRetry?.view === view) {
-        withdrawBookmarkRetry();
-      }
-    };
-  });
+  interface BookmarkRetry {
+    readonly notice: Notice;
+    readonly pages: readonly number[];
+    readonly kind: "change" | "undo";
+  }
 
   function hasBookmarkOn(pages: readonly number[]): boolean {
     return pages.some((page) => bookmarks?.has(page) === true);
   }
 
-  function withdrawBookmarkRetry(): void {
-    if (bookmarkRetry !== undefined) {
-      notices.withdraw(bookmarkRetry.notice);
-      bookmarkRetry = undefined;
+  function withdrawBookmarkRetries(
+    matches: (retry: BookmarkRetry) => boolean,
+  ): void {
+    for (const retry of bookmarkRetries) {
+      if (matches(retry)) {
+        bookmarkRetries.delete(retry);
+        notices.withdraw(retry.notice);
+      }
     }
   }
 
-  function showBookmarkRetry(change: BookmarkChange): void {
-    const view = bookmarkView;
-    const notice: Notice = {
-      tone: "warning",
-      icon: BookmarkX,
-      title: m.reader_bookmark_failed(),
-      body: m.reader_bookmark_failed_body(),
-      action: {
-        label: m.reader_try_again(),
-        run: () => {
-          if (bookmarkRetry?.notice === notice && view === bookmarkView) {
-            void keepBookmarks(change);
-          }
+  function bookmarkFailureTitle(pages: readonly number[]): string {
+    const numbers = new Intl.NumberFormat(getLocale());
+    const first = numbers.format((pages[0] ?? 0) + 1);
+    if (pages.length === 1) {
+      return m.reader_page_bookmark_change_failed({ page: first });
+    }
+    const last = numbers.format((pages.at(-1) ?? 0) + 1);
+    return m.reader_pages_bookmark_change_failed({ first, last });
+  }
+
+  function showBookmarkRetry(
+    change: BookmarkChange,
+    kind: BookmarkRetry["kind"],
+    run: () => void,
+  ): void {
+    const { pages } = change;
+    if (pages.some((page) => lastBookmarkAttempt.get(page) !== change)) {
+      return;
+    }
+    const retry: BookmarkRetry = {
+      pages,
+      kind,
+      notice: {
+        tone: "warning",
+        icon: BookmarkX,
+        title: bookmarkFailureTitle(pages),
+        body: named.title,
+        action: {
+          label: m.reader_try_again(),
+          run: () => {
+            void runBookmarkRetry(retry, run);
+          },
         },
       },
     };
-    bookmarkRetry = { notice, view };
-    notices.show(notice);
+    bookmarkRetries.add(retry);
+    notices.show(retry.notice);
   }
 
-  async function undoBookmark(change: BookmarkChange): Promise<void> {
+  async function runBookmarkRetry(
+    retry: BookmarkRetry,
+    run: () => void,
+  ): Promise<void> {
     while (bookmarkWrite !== undefined) {
       await bookmarkWrite;
     }
-    const pages = change.pages.filter(
-      (page) => lastBookmarkWrite.get(page) === change,
-    );
-    await keepBookmarks({ pages, isOn: !change.isOn, feedback: "quiet" });
+    if (bookmarkRetries.delete(retry)) {
+      run();
+    }
   }
 
-  async function keepBookmarks(change: BookmarkChange): Promise<void> {
-    if (
-      bookmarks === null ||
-      bookmarkWrite !== undefined ||
-      change.pages.length === 0
-    ) {
-      return;
-    }
+  function bookmarkUndo(change: BookmarkChange): () => void {
+    let undo: BookmarkChange | undefined;
+    return retryableUndo(
+      notices,
+      async () => {
+        while (bookmarkWrite !== undefined) {
+          await bookmarkWrite;
+        }
+        const pages = change.pages.filter(
+          (page) => lastBookmarkWrite.get(page) === change,
+        );
+        if (pages.length === 0) {
+          return { status: "unavailable" };
+        }
+        undo = { pages, isOn: !change.isOn, feedback: "quiet" };
+        return saveBookmarks(undo);
+      },
+      undefined,
+      (run) => {
+        if (undo !== undefined) {
+          showBookmarkRetry(undo, "undo", run);
+        }
+      },
+    );
+  }
+
+  async function saveBookmarks(change: BookmarkChange): Promise<Outcome> {
     const view = bookmarkView;
-    withdrawBookmarkRetry();
+    withdrawBookmarkRetries((retry) =>
+      retry.pages.some((page) => change.pages.includes(page)),
+    );
+    for (const page of change.pages) {
+      lastBookmarkAttempt.set(page, change);
+    }
     bookmarkWrite = commands
       .bookmarkPages(book.id, [...change.pages], change.isOn)
-      .then(
-        (result) => result.status === "ok",
-        (error: unknown) => {
-          reportFailure(error);
-          return false;
-        },
-      );
+      .catch((error: unknown): Outcome => ({ status: "error", error }));
     const saved = await bookmarkWrite;
     bookmarkWrite = undefined;
-    const isCurrent =
-      !hasLeftBookmarkReader && view === bookmarkView && !isOffPages;
-    if (!saved) {
-      if (isCurrent) {
-        showBookmarkRetry(change);
-      }
-      return;
+    if (saved.status === "error") {
+      return saved;
     }
 
     const wasBookmarked = hasBookmarkOn(view.spread);
     for (const page of change.pages) {
       if (change.isOn) {
-        bookmarks.add(page);
+        bookmarks?.add(page);
       } else {
-        bookmarks.delete(page);
+        bookmarks?.delete(page);
       }
       lastBookmarkWrite.set(page, change);
     }
-    if (!isCurrent) {
-      return;
+    if (hasLeftBookmarkReader || view !== bookmarkView || isOffPages) {
+      return saved;
     }
     if (
       !wasBookmarked &&
@@ -1366,12 +1407,28 @@
     } else if (!isBookmarked) {
       settledBookmark = undefined;
     }
-    if (change.feedback === "offerUndo") {
+    return saved;
+  }
+
+  async function keepBookmarks(change: BookmarkChange): Promise<void> {
+    if (change.pages.length === 0 || bookmarkWrite !== undefined) {
+      return;
+    }
+    const saved = await saveBookmarks(change);
+    if (saved.status === "error" && !isCoreFailure(saved.error)) {
+      reportFailure(saved.error);
+    }
+    if (hasLeftBookmarkReader) {
+      return;
+    }
+    if (saved.status === "error") {
+      showBookmarkRetry(change, "change", () => {
+        void keepBookmarks(change);
+      });
+    } else if (change.feedback === "offerUndo") {
       notices.offerUndo({
         title: pagesWord(change.pages, change.isOn),
-        undo: () => {
-          void undoBookmark(change);
-        },
+        undo: bookmarkUndo(change),
       });
     }
   }
@@ -1937,7 +1994,7 @@
     heading?.focus();
     return () => {
       hasLeftBookmarkReader = true;
-      withdrawBookmarkRetry();
+      withdrawBookmarkRetries((retry) => retry.kind === "change");
       controls.stop();
       if (platform === "android") {
         bookPresence.androidStatusBarTheme = null;
