@@ -20,8 +20,8 @@ use super::{
         limits::{
             DESKTOP_COVERS_PER_ROW, MOST_BOOKMARKS, MOST_CATEGORIES, MOST_CATEGORY_ORDER,
             MOST_FOLDERS, MOST_HIDDEN_FILE_TYPES, MOST_HIDDEN_FROM_HISTORY, MOST_LISTED_NAMES,
-            MOST_MEMBERS, MOST_NAME_BYTES, MOST_NAMES_IN_EDITS, MOST_PAGES, MOST_READING,
-            MOST_REMOVED_BOOKS, MOST_SERIES_EDITS, MOST_SESSION_MS, MOST_SESSIONS,
+            MOST_MEMBERS, MOST_NAME_BYTES, MOST_NAMES_IN_EDITS, MOST_NOTE_CHARACTERS, MOST_PAGES,
+            MOST_READING, MOST_REMOVED_BOOKS, MOST_SERIES_EDITS, MOST_SESSION_MS, MOST_SESSIONS,
             MOST_SUMMARY_BYTES, MOST_TAGS, MOST_TIME_MS, MOST_UTC_OFFSET_MINUTES,
             PHONE_COVERS_PER_ROW, TABLET_COVERS_PER_ROW,
         },
@@ -138,7 +138,7 @@ fn valid_note_text(text: &str) -> bool {
     !text.is_empty()
         && text.trim() == text
         && !text.contains('\0')
-        && text.chars().nth(500).is_none()
+        && text.chars().nth(MOST_NOTE_CHARACTERS).is_none()
 }
 
 impl LibraryData {
