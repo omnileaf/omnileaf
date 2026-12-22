@@ -13,6 +13,9 @@ export type ReadPage<Item, Cursor> = (
   after: Cursor | null,
 ) => Promise<PageResult<Item, Cursor>>;
 
+/** Whether the page after this one is wanted too before the list shows. */
+export type ReadsOn<Item> = (page: readonly Item[]) => boolean;
+
 export interface KeptPages<Item, Cursor> {
   readonly items: readonly Item[];
   readonly next: Cursor | null;
@@ -83,11 +86,11 @@ export class PagedList<Item, Cursor> {
     await this.#loadAtLeast(shown);
   }
 
-  async start(): Promise<void> {
+  async start(readsOn?: ReadsOn<Item>): Promise<void> {
     this.#listsBegun += 1;
     this.#next = null;
     this.#isStarting = true;
-    await this.#loadAtLeast(0);
+    await this.#loadAtLeast(0, readsOn);
   }
 
   /** Reads the page after the last one shown, once at a time, until the list is complete, and drops it if another list was begun meanwhile. */
@@ -139,9 +142,9 @@ export class PagedList<Item, Cursor> {
     });
   }
 
-  async #loadAtLeast(count: number): Promise<void> {
+  async #loadAtLeast(count: number, readsOn?: ReadsOn<Item>): Promise<void> {
     const load = ++this.#latestLoad;
-    const read = await this.#readFromStart(load, count);
+    const read = await this.#readFromStart(load, count, readsOn);
     if (read.kind !== "superseded") {
       this.#isStarting = false;
       this.#show(read);
@@ -151,10 +154,12 @@ export class PagedList<Item, Cursor> {
   async #readFromStart(
     load: number,
     atLeast: number,
+    readsOn: ReadsOn<Item> = () => false,
   ): Promise<Read<Item, Cursor>> {
     const items: Item[] = [];
     const pageEnds: PageEnd<Cursor>[] = [];
     let after: Cursor | null = null;
+    let wantsNext: boolean;
     do {
       const page: PageResult<Item, Cursor> = await this.readPage(after);
       if (load !== this.#latestLoad) {
@@ -166,7 +171,8 @@ export class PagedList<Item, Cursor> {
       items.push(...page.data.items);
       after = page.data.next;
       pageEnds.push({ end: items.length, next: after });
-    } while (after !== null && items.length < atLeast);
+      wantsNext = items.length < atLeast || readsOn(page.data.items);
+    } while (after !== null && wantsNext);
     return { kind: "read", items, pageEnds };
   }
 

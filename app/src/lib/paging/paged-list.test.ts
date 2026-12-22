@@ -46,6 +46,32 @@ test("reads each page once when all of the list is wanted while a page is on its
   expect(asked).toEqual([null, 2, 4]);
 });
 
+test("shows a new list only once it has read as far as it was told to", async () => {
+  const { asked, list } = numbers(9);
+  await list.load();
+
+  const starting = list.start((page) => !page.includes(4));
+  const shownMeanwhile = list.list;
+  await starting;
+
+  expect(shownMeanwhile).toMatchObject({ items: [0, 1] });
+  expect(asked).toEqual([null, null, 2, 4]);
+  expect(list.list).toEqual({
+    kind: "loaded",
+    items: [0, 1, 2, 3, 4, 5],
+    isComplete: false,
+  });
+});
+
+test("stops at the end of a list shorter than it was told to read", async () => {
+  const { asked, list } = numbers(3);
+
+  await list.start(() => true);
+
+  expect(asked).toEqual([null, 2]);
+  expect(list.list).toMatchObject({ items: [0, 1, 2], isComplete: true });
+});
+
 test("stops reading the rest of a list that can't be read", async () => {
   let calls = 0;
   const list = new PagedList<number, number>(() => {

@@ -1,8 +1,10 @@
 import type {
   IpcError,
   LibraryListing,
+  LibrarySeries,
   LibraryTabId,
 } from "#lib/ipc/bindings.ts";
+import type { ReadsOn } from "#lib/paging/paged-list.svelte.ts";
 
 import type { ListOutcome } from "./count-failures.svelte.ts";
 import { type KeptTabPage, TabPage } from "./tab-page.svelte.ts";
@@ -15,6 +17,8 @@ export interface Showing {
   readonly tabs: readonly LibraryTabId[];
   readonly chosen: LibraryTabId;
   readonly reach: number;
+  /** How far the chosen tab reads a new list before showing it, a page unless told. */
+  readonly readsOn?: ReadsOn<LibrarySeries> | undefined;
 }
 
 export interface KeptHeldPage {
@@ -96,7 +100,7 @@ export class TabPages {
     }
   }
 
-  show({ basis, tabs, chosen, reach }: Showing): void {
+  show({ basis, tabs, chosen, reach, readsOn }: Showing): void {
     const isNewListing =
       this.#basis === undefined || !isSameValue(basis, this.#basis);
     if (isNewListing) {
@@ -119,7 +123,12 @@ export class TabPages {
       }
       const isChosen = key === chosenKey;
       const lent = isChosen && lendsLeavingPage ? leaving : undefined;
-      return { key, page: this.#started(tab, lent, isChosen) };
+      const page = lent?.showing(tab) ?? this.#open(tab);
+      void page.series.start(isChosen ? readsOn : undefined);
+      if (!isChosen) {
+        void page.count.load();
+      }
+      return { key, page };
     });
   }
 
@@ -138,19 +147,6 @@ export class TabPages {
 
   #heldFor(key: string | undefined): TabPage | undefined {
     return this.held.find((held) => held.key === key)?.page;
-  }
-
-  #started(
-    tab: LibraryTabId,
-    lent: TabPage | undefined,
-    isChosen: boolean,
-  ): TabPage {
-    const page = lent?.showing(tab) ?? this.#open(tab);
-    void page.series.start();
-    if (!isChosen) {
-      void page.count.load();
-    }
-    return page;
   }
 
   #open(tab: LibraryTabId, kept?: KeptTabPage): TabPage {
