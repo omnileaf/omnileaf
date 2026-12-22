@@ -438,6 +438,30 @@ test.describe("the reader", { tag: "@native" }, () => {
     expect(turn.easings).toEqual([await easingToken(page, "fast-spatial")]);
   });
 
+  for (const [speed, milliseconds] of [
+    ["fast", 220],
+    ["normal", 350],
+    ["slow", 500],
+  ] as const) {
+    test(`settles a ${speed} page turn in ${String(milliseconds)} ms with Reader controls off`, async ({
+      page,
+    }) => {
+      await openBook(page, { pageTurn: speed }, "reader");
+
+      const turn = await turnWithArrow(page);
+
+      expect(turn.ms).toEqual([milliseconds]);
+      expect(turn.easings).toEqual([await easingToken(page, "fast-spatial")]);
+    });
+  }
+
+  test("turns a Slow page at once under reduced motion", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await openBook(page, { pageTurn: "slow" });
+
+    expect((await turnWithArrow(page)).moving).toBe(0);
+  });
+
   test("keeps sliding pages with Reader controls off, as Page turn is its own setting", async ({
     page,
   }) => {
@@ -472,6 +496,17 @@ test.describe("the reader", { tag: "@native" }, () => {
       page,
     }) => {
       await openBook(page, { pageTurn: "slide" });
+
+      const turn = await turnWithArrow(page);
+
+      expect(turn.ms).toEqual([SLIDE_MS]);
+      expect(turn.easings).toEqual([await easingToken(page, "emphasized")]);
+    });
+
+    test("keeps Normal page turns independent of Reader controls", async ({
+      page,
+    }) => {
+      await openBook(page, { pageTurn: "normal" }, "reader");
 
       const turn = await turnWithArrow(page);
 

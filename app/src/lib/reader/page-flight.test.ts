@@ -95,6 +95,34 @@ test("settles on the fast spatial spring however the slide starts", () => {
   ]);
 });
 
+test.each([
+  ["instant", 0],
+  ["fast", 220],
+  ["normal", 350],
+  ["slow", 500],
+] as const)(
+  "uses the %s time on both curves and springs",
+  (speed, duration) => {
+    const element = timedElement();
+
+    const curve = slideTiming(element, "fromRest", "curve", speed);
+    const spring = slideTiming(element, "inMotion", "spring", speed);
+    element.remove();
+
+    expect([curve.duration, spring.duration]).toEqual([duration, duration]);
+  },
+);
+
+test("does not restore motion suppressed by the duration tokens", () => {
+  const element = timedElement();
+  element.style.setProperty("--transition-duration-fast-spatial", "0ms");
+
+  const timing = slideTiming(element, "fromRest", "spring", "slow");
+  element.remove();
+
+  expect(timing.duration).toBe(0);
+});
+
 test("measures how far a spring carries past its end", () => {
   expect(
     [

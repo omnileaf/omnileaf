@@ -1346,14 +1346,12 @@
     phoneOf(platform, chrome.width) === "android",
   );
 
-  function slideMoves(): boolean {
-    return isAndroidPhone
-      ? !animations.isMotionReduced
-      : animations.moves("reader");
-  }
-
   function slidesPages(): boolean {
-    return look.pageTurn === "slide" && slideMoves();
+    return (
+      look.pageTurn !== "instant" &&
+      !animations.isMotionReduced &&
+      (look.pageTurn !== "slide" || isAndroidPhone || animations.isOn("reader"))
+    );
   }
 
   function onSwipeStart(event: PointerEvent): void {
@@ -1390,7 +1388,7 @@
       return;
     }
     dropWaitingTap();
-    if (look.pageTurn !== "slide" || isPagePanning) {
+    if (look.pageTurn === "instant" || isPagePanning) {
       return;
     }
     if (isSettling) {
@@ -1428,7 +1426,7 @@
   };
 
   function settleSlide(): void {
-    isSettling ||= slide !== 0 && slideMoves();
+    isSettling ||= slide !== 0 && slidesPages();
     slide = 0;
   }
 
@@ -1879,6 +1877,7 @@
               {slide}
               {isSettling}
               settle={isAndroidPhone ? "spring" : "curve"}
+              pageTurn={look.pageTurn}
               startAt={startAt?.kind === "spread" ? startAt : undefined}
               onNextPage={() => {
                 act("next");

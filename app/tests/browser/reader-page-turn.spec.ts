@@ -50,8 +50,8 @@ import {
 import { devToolsFinger, type Finger } from "./touch-finger.ts";
 
 const PAGE_TURN_HELP =
-  "Slide follows your finger. With reduced motion a drag still follows it, then settles at once.";
-const LINUX_PAGE_TURN_HELP = "Slide follows your finger.";
+  "Animated turns follow your finger. With reduced motion a drag still follows it, then settles at once.";
+const LINUX_PAGE_TURN_HELP = "Animated turns follow your finger.";
 const LOOK_KEY = "omnileaf.readerSettings.all";
 const GUIDES_SEEN = [
   "omnileaf.readerGuide.leftToRight",
@@ -1751,7 +1751,7 @@ test("keeps sliding when a scrollbar takes room from the page area", async ({
   expect(moving).toBeGreaterThan(0);
 });
 
-test("chooses Slide under Pages in Reading settings, which says Slide follows your finger whichever is chosen", async ({
+test("chooses Fast in the Page turn menu and saves the selection", async ({
   page,
 }) => {
   await openBookWith(page, {});
@@ -1766,14 +1766,27 @@ test("chooses Slide under Pages in Reading settings, which says Slide follows yo
 
   const pages = page.getByRole("region", { name: "Pages" });
   await expect(pages.getByRole("group", { name: "Tap zones" })).toBeVisible();
-  const pageTurn = pages.getByRole("group", { name: "Page turn" });
+  const pageTurn = pages.getByRole("combobox", { name: "Page turn" });
   const help =
     (await page.locator("html").getAttribute("data-platform")) === "linux"
       ? LINUX_PAGE_TURN_HELP
       : PAGE_TURN_HELP;
   await expect(pages.getByText(help, { exact: true })).toBeVisible();
   await expect(pageTurn).toHaveAccessibleDescription(help);
-  await pageTurn.getByRole("radio", { name: "Slide" }).click();
+  await expect(pageTurn).toHaveText("Instant");
+  await pageTurn.click();
+  const speeds = page.getByRole("listbox", { name: "Page turn" });
+  await expect(speeds.getByRole("option")).toHaveText([
+    "Instant",
+    "Fast · 220 ms",
+    "Normal · 350 ms",
+    "Slow · 500 ms",
+  ]);
+  await expect(speeds.getByRole("option", { selected: true })).toHaveText(
+    "Instant",
+  );
+  await speeds.getByRole("option", { name: "Fast · 220 ms" }).click();
+  await expect(pageTurn).toHaveText("Fast · 220 ms");
   await expect(pages.getByText(help, { exact: true })).toBeVisible();
   await expect(pageTurn).toHaveAccessibleDescription(help);
 
@@ -1785,7 +1798,7 @@ test("chooses Slide under Pages in Reading settings, which says Slide follows yo
             "{}",
         ) as unknown,
     )
-    .toMatchObject({ pageTurn: "slide" });
+    .toMatchObject({ pageTurn: "fast" });
   await expect(
     page
       .getByRole("region", { name: "Screen" })

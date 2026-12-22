@@ -17,6 +17,10 @@ function memoryStore() {
   const values = new Map<string, string>();
   return {
     values,
+    get length() {
+      return values.size;
+    },
+    key: (index: number) => [...values.keys()][index] ?? null,
     getItem: (key: string) => values.get(key) ?? null,
     setItem: (key: string, value: string) => {
       values.set(key, value);
@@ -66,7 +70,7 @@ test("follows the shared settings again once they apply to all series", () => {
   expect(settings.look.layout).toBe("automatic");
 });
 
-test("reads settings it can't make sense of as the defaults", () => {
+test("keeps the upgrade default while ignoring invalid settings", () => {
   const store = memoryStore();
   store.values.set("omnileaf.readerSettings.all", "{not json");
   store.values.set(
@@ -77,18 +81,89 @@ test("reads settings it can't make sense of as the defaults", () => {
 
   const settings = new ReaderSettings(store, SERIES);
 
-  expect(settings.look).toEqual(DEFAULT_LOOK);
+  expect(settings.look).toEqual({ ...DEFAULT_LOOK, pageTurn: "instant" });
 });
 
-test("turns pages at once until slide is chosen, and keeps the choice", () => {
+test("starts new readers at Normal and remembers an explicit speed", () => {
   const store = memoryStore();
   const settings = new ReaderSettings(store, SERIES);
-  const first = settings.look.pageTurn;
-  settings.change("pageTurn", "slide");
+  expect(settings.look.pageTurn).toBe("normal");
 
-  const again = new ReaderSettings(store, OTHER_SERIES);
+  settings.change("pageTurn", "fast");
 
-  expect([first, again.look.pageTurn]).toEqual(["instant", "slide"]);
+  expect(new ReaderSettings(store, OTHER_SERIES).look.pageTurn).toBe("fast");
+});
+
+test("preserves Instant for a partial shared look and an explicit series Slide", () => {
+  const store = memoryStore();
+  store.setItem(
+    "omnileaf.readerSettings.all",
+    JSON.stringify({ fit: "width" }),
+  );
+  store.setItem(
+    `omnileaf.readerSettings.series.${SERIES}`,
+    JSON.stringify({ pageTurn: "slide" }),
+  );
+  store.setItem(`omnileaf.readerSettings.scope.${SERIES}`, "series");
+
+  const settings = new ReaderSettings(store, SERIES);
+
+  expect(settings.look.pageTurn).toBe("slide");
+  expect(new ReaderDefaults(store).look.pageTurn).toBe("instant");
+  settings.applyTo("all");
+  expect(settings.look.pageTurn).toBe("instant");
+});
+
+test("inherits the shared speed for a partial series look", () => {
+  const store = memoryStore();
+  store.setItem(
+    "omnileaf.readerSettings.all",
+    JSON.stringify({ pageTurn: "slow" }),
+  );
+  store.setItem(
+    `omnileaf.readerSettings.series.${SERIES}`,
+    JSON.stringify({ fit: "width" }),
+  );
+
+  const settings = new ReaderSettings(store, SERIES, "series");
+
+  expect(settings.look.pageTurn).toBe("slow");
+});
+
+test("keeps the old shared default when only another series has stored preferences", () => {
+  const store = memoryStore();
+  store.setItem(
+    `omnileaf.readerSettings.series.${OTHER_SERIES}`,
+    JSON.stringify({ fit: "height" }),
+  );
+
+  expect(new ReaderSettings(store, SERIES).look.pageTurn).toBe("instant");
+  expect(new ReaderDefaults(store).look.pageTurn).toBe("instant");
+});
+
+test("keeps Instant for an existing partial series in a store without key listing", () => {
+  const { getItem, setItem } = memoryStore();
+  setItem(
+    `omnileaf.readerSettings.series.${SERIES}`,
+    JSON.stringify({ fit: "height" }),
+  );
+
+  const settings = new ReaderSettings({ getItem, setItem }, SERIES, "series");
+
+  expect(settings.look).toMatchObject({ fit: "height", pageTurn: "instant" });
+});
+
+test("keeps Normal after a new reader stores only a series preference", () => {
+  const store = memoryStore();
+  new ReaderSettings(store, SERIES, "series").change("fit", "height");
+
+  expect(new ReaderSettings(store, OTHER_SERIES).look.pageTurn).toBe("normal");
+});
+
+test("keeps the previous default when a guide was seen before upgrading", () => {
+  localStorage.setItem("omnileaf.readerGuide.leftToRight", "seen");
+
+  expect(readerSettings(SERIES).look.pageTurn).toBe("instant");
 });
 
 test("leaves the volume keys to the volume until turned on", () => {

@@ -9,12 +9,12 @@
   import type { SeriesReadingDirection } from "./reading-direction.svelte.ts";
   import { getReaderChrome } from "./reader-chrome.svelte.ts";
   import { readingSettingsContentLook } from "./reading-settings-content-look.ts";
+  import PageTurnSpeedSelect from "./PageTurnSpeedSelect.svelte";
   import ReadingModeSelect from "./ReadingModeSelect.svelte";
   import {
     type AutoScrollChoice,
     type PageFit,
     type PageLayout,
-    type PageTurnStyle,
     type ReaderBackground,
     type ReaderControlsLook,
     type ReaderLight,
@@ -282,23 +282,7 @@
             settings.change("tapZones", zones);
           }}
         />
-        <SettingChoice
-          {control}
-          isInline
-          label={m.reader_page_turn()}
-          choices={[
-            { value: "instant", label: m.reader_page_turn_instant() },
-            { value: "slide", label: m.reader_page_turn_slide() },
-          ]}
-          chosen={look.pageTurn}
-          onChoose={(turn: PageTurnStyle) => {
-            settings.change("pageTurn", turn);
-          }}
-          note={chrome.platform === "linux"
-            ? m.reader_page_turn_help_short()
-            : m.reader_page_turn_help()}
-          noteClass={`col-span-full ${content.helper}`}
-        />
+        <PageTurnSpeedSelect {settings} {control} helper={content.helper} />
       </div>
     </section>
     <fieldset data-slot="setting-row" class={content.section}>
