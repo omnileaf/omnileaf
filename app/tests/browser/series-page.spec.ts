@@ -24,7 +24,11 @@ import {
   tokenColour,
   viewportOf,
 } from "./fixtures.ts";
-import { NOT_STARTED as UNOPENED, readerBook } from "./reader-book.ts";
+import {
+  NOT_STARTED as UNOPENED,
+  readerBook,
+  waitForTheBook,
+} from "./reader-book.ts";
 import { fitPhoneToShowRow, showChoices } from "./show-row-fit.ts";
 import { settleBarTitle } from "./series-bar.ts";
 import {
@@ -1932,6 +1936,7 @@ test.describe("swiping back from the edge on an iPhone", () => {
       .getByRole("link")
       .click();
     await expect(page).toHaveURL(new RegExp(`/read/${shelf.idOf(5)}$`));
+    await waitForTheBook(page);
     await expect.poll(() => backSwipes.watchers).toBe(1);
     await expect.poll(() => allowedEdges.at(-1)).toBe("left");
 
@@ -1953,6 +1958,7 @@ test.describe("swiping back from the edge on an iPhone", () => {
       .click();
 
     await expect(page).toHaveURL(new RegExp(`/read/${shelf.idOf(5)}$`));
+    await waitForTheBook(page);
     await expect.poll(() => allowedEdges.at(-1)).toBeNull();
   });
 
