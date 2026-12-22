@@ -19,6 +19,7 @@ import {
 } from "./reader-book.ts";
 
 const SMALL = { width: 120, height: 180 };
+const COVER_HEADER = { width: 300, height: 600 };
 const LARGE = { width: 1800, height: 2700 };
 const MIXED_SPREAD = [SMALL, LARGE, SMALL, LARGE, LARGE];
 const ALL = "omnileaf.readerSettings.all";
@@ -32,7 +33,7 @@ test.use({
         ...book,
         pages: book.pages.map((page, index) => ({
           ...page,
-          size: MIXED_SPREAD[index] ?? LARGE,
+          size: index === 0 ? COVER_HEADER : (MIXED_SPREAD[index] ?? LARGE),
         })),
       };
     },
@@ -92,6 +93,47 @@ for (const [direction, next, sign] of [
   ["leftToRight", "ArrowRight", 1],
   ["rightToLeft", "ArrowLeft", -1],
 ] as const) {
+  test(`pans with the arrow keys only while the page has focus in ${direction}`, async ({
+    page,
+  }) => {
+    await openBook(
+      page,
+      { fit: "original" },
+      {
+        [`omnileaf.readingDirection.${BOOK_SERIES_ID}`]: direction,
+      },
+    );
+    await expect(image(page, 1)).toBeVisible();
+    await expect(surface(page)).not.toHaveAttribute("tabindex", "0");
+    await page.keyboard.press(next);
+    await expect(image(page, 2)).toBeVisible();
+
+    const pan = page.getByRole("region", { name: "Page panning" });
+    await expect(pan).toHaveAttribute("tabindex", "0");
+    await expect(pan).toHaveAccessibleDescription(
+      "Use the arrow keys to pan the page.",
+    );
+    await pan.focus();
+    await page.keyboard.press(next);
+    await page.keyboard.press("ArrowDown");
+
+    await expect
+      .poll(() =>
+        pan.evaluate((element, side) => element.scrollLeft * side, sign),
+      )
+      .toBeGreaterThan(0);
+    await expect
+      .poll(() => pan.evaluate((element) => element.scrollTop))
+      .toBeGreaterThan(0);
+    await expect(surface(page)).toHaveAttribute("data-shown-page", "2");
+
+    await page.keyboard.press("PageDown");
+    await expect(image(page, 3)).toBeVisible();
+    await page.getByRole("heading", { level: 1 }).focus();
+    await page.keyboard.press(next);
+    await expect(image(page, 4)).toBeVisible();
+  });
+
   test(`pans a mixed spread and starts the next spread at the top in ${direction}`, async ({
     page,
   }) => {
@@ -165,13 +207,19 @@ test("zooms relative to the original size and returns to it", async ({
     .toBe(SMALL.width);
 });
 
-test("changes Fit from quick settings with the keyboard", async ({
+test("uses the delivered size when changing Fit after the page loads", async ({
   page,
   isMobile,
 }) => {
   test.skip(isMobile, "the Fit quick setting is on expanded screens");
   await openBook(page, {});
   await expect(image(page, 1)).toBeVisible();
+  const area = await boxOf(surface(page));
+  const fittedWidth = Math.min(
+    area.width,
+    (area.height * COVER_HEADER.width) / COVER_HEADER.height,
+  );
+  expect((await boxOf(image(page, 1))).width).toBeCloseTo(fittedWidth, 0);
   const fit = page
     .getByRole("group", { name: "Quick settings" })
     .getByRole("button", { name: "Fit", exact: true });
@@ -193,6 +241,14 @@ test("changes Fit from quick settings with the keyboard", async ({
       ALL,
     ),
   ).toMatchObject({ fit: "original" });
+  expect(await boxOf(image(page, 1))).toMatchObject(SMALL);
+
+  await fit.press("Enter");
+  await page.keyboard.press("Home");
+  await page.keyboard.press("Enter");
+  await expect
+    .poll(async () => (await boxOf(image(page, 1))).width)
+    .toBeCloseTo(fittedWidth, 0);
 });
 
 test(
@@ -267,4 +323,54 @@ test("pans a wide original-size page with a finger without turning it", async ({
     .poll(() => surface(page).evaluate((element) => element.scrollLeft))
     .toBeGreaterThan(0);
   await expect(surface(page)).toHaveAttribute("data-shown-page", "2");
+});
+
+test.describe("with the page-turn guide", () => {
+  test.use({ hasSeenReaderGuide: false });
+
+  test("makes the pan region available when the reader dismisses the guide", async ({
+    page,
+  }) => {
+    await openBook(page, { fit: "original" });
+    const guide = page.getByRole("note", { name: /to turn pages$/ });
+    await expect(guide).toBeVisible();
+    await page.keyboard.press("ArrowRight");
+    await expect(image(page, 2)).toBeVisible();
+    await expect(guide).toBeVisible();
+    const pan = page.getByRole("region", { name: "Page panning" });
+    await expect(pan).toHaveCount(0);
+
+    await guide.getByRole("button", { name: "Got it" }).click();
+
+    await expect(pan).toHaveAttribute("tabindex", "0");
+  });
+});
+
+test.describe("on a compact Windows reader", () => {
+  test.use({ platform: "windows" });
+
+  test("leaves panning out of the focus order while opaque settings cover the page", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 580, height: 800 });
+    await openBook(page, { fit: "original" });
+    await expect(image(page, 1)).toBeVisible();
+    await page.keyboard.press("ArrowRight");
+    await expect(image(page, 2)).toBeVisible();
+    const pan = page.getByRole("region", { name: "Page panning" });
+    await expect(pan).toBeVisible();
+
+    await page.keyboard.press("m");
+    await page
+      .getByRole("button", { name: "Reading settings", exact: true })
+      .click();
+    await expect(page.locator("[data-reader-preview]")).toHaveAttribute(
+      "inert",
+      "",
+    );
+    await expect(pan).toHaveCount(0);
+
+    await page.keyboard.press("Escape");
+    await expect(pan).toBeVisible();
+  });
 });

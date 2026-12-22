@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onDestroy, type Snippet, untrack } from "svelte";
   import type { Attachment } from "svelte/attachments";
+  import { on } from "svelte/events";
   import { SvelteMap, SvelteSet } from "svelte/reactivity";
 
   import type { BookPage, PageCrop } from "#lib/ipc/bindings.ts";
@@ -68,6 +69,13 @@
   const LONGEST_SLIDE_SPREADS = 2;
   /** Asks again for a page that failed once, as the core may have dropped its request for newer ones. */
   const RETRIES = 1;
+  const KEYBOARD_PAN_STEP = 64;
+  const PAN_KEYS: ReadonlyMap<string, ScrollToOptions> = new Map([
+    ["ArrowLeft", { left: -KEYBOARD_PAN_STEP }],
+    ["ArrowRight", { left: KEYBOARD_PAN_STEP }],
+    ["ArrowUp", { top: -KEYBOARD_PAN_STEP }],
+    ["ArrowDown", { top: KEYBOARD_PAN_STEP }],
+  ]);
 
   let {
     pages,
@@ -92,6 +100,7 @@
     pageTurn = "slide",
     startAt,
     showsLoadingAtOnce,
+    allowsKeyboardPan = true,
     isSliderHeld,
     onNextPage,
     onFocusLeft,
@@ -119,6 +128,7 @@
     settle: SlideSettle;
     pageTurn?: PageTurnStyle;
     startAt: SpreadPlace | undefined;
+    allowsKeyboardPan?: boolean;
     showsLoadingAtOnce: boolean;
     isSliderHeld: boolean;
     onNextPage: () => void;
@@ -143,6 +153,7 @@
     readonly shareDown: number;
   }
 
+  const panHintId = $props.id();
   let scroller: HTMLDivElement | undefined = $state();
 
   const decoded = new SvelteSet<number>();
@@ -154,7 +165,7 @@
   const groundedPages = new SvelteSet<number>();
   const groundTimers = new SvelteMap<number, ReturnType<typeof setTimeout>>();
   const retries = new SvelteMap<number, number>();
-  const croppedSizes = new SvelteMap<string, Size>();
+  const deliveredSizes = new SvelteMap<string, Size>();
   const revealedAhead = new SvelteSet<number>();
   const asked = new AskedImages(pageLoads);
   const thumb = new ThumbRest();
@@ -329,6 +340,37 @@
   );
   const saysProblemsOnGround = $derived(isAndroidPhone);
   const canScroll = $derived(fit !== "screen" || zoom !== RESTING_ZOOM);
+  const canPanWithKeys = $derived(
+    allowsKeyboardPan &&
+      fit === "original" &&
+      isOnAPage &&
+      !isBlank &&
+      (canPanAcross() ||
+        (spaceHeight > 0 &&
+          spread.some(
+            (index) => sizeOf(index, spread, zoom).height > spaceHeight,
+          ))),
+  );
+
+  const pansWhenFocused: Attachment<HTMLDivElement> = (element) =>
+    on(element, "keydown", (event) => {
+      if (
+        !canPanWithKeys ||
+        event.target !== element ||
+        event.defaultPrevented ||
+        event.altKey ||
+        event.ctrlKey ||
+        event.metaKey ||
+        event.shiftKey
+      ) {
+        return;
+      }
+      const offset = PAN_KEYS.get(event.key);
+      if (offset !== undefined) {
+        event.preventDefault();
+        element.scrollBy(offset);
+      }
+    });
   const isOnePageAtATime = $derived(
     spreads.every((pagesShown) => pagesShown.length === 1),
   );
@@ -389,9 +431,15 @@
 
   function sourceSizeOf(index: number): Size | null {
     const page = pages[index];
-    return page === undefined
-      ? null
-      : sizeOfPage(page, croppedSizes.get(page.path));
+    if (page === undefined) {
+      return null;
+    }
+    const usesDeliveredSize =
+      fit === "original" || crop !== "whole" || page.size === null;
+    return sizeOfPage(
+      page,
+      usesDeliveredSize ? deliveredSizes.get(page.path) : undefined,
+    );
   }
 
   function ratioOf(index: number): number | undefined {
@@ -791,12 +839,10 @@
   }
 
   function learnImageSize(image: HTMLImageElement, page: BookPage): void {
-    if (crop !== "whole" || page.size === null) {
-      croppedSizes.set(page.path, {
-        width: image.naturalWidth,
-        height: image.naturalHeight,
-      });
-    }
+    deliveredSizes.set(page.path, {
+      width: image.naturalWidth,
+      height: image.naturalHeight,
+    });
   }
 
   function isLoaded(image: HTMLImageElement): boolean {
@@ -971,7 +1017,13 @@
 </script>
 
 <div class={["absolute inset-none contain-paint", READER_GROUNDS[background]]}>
+  <!-- svelte-ignore a11y_no_noninteractive_tabindex (The scroll region needs focus for keyboard panning.) -->
   <div
+    {@attach pansWhenFocused}
+    role={canPanWithKeys ? "region" : undefined}
+    tabindex={canPanWithKeys ? 0 : undefined}
+    aria-label={canPanWithKeys ? m.reader_page_pan() : undefined}
+    aria-describedby={canPanWithKeys ? panHintId : undefined}
     dir={fit === "original" ? (isReversed ? "rtl" : "ltr") : undefined}
     bind:this={scroller}
     bind:clientWidth={spaceWidth}
@@ -979,8 +1031,13 @@
     class={[
       "absolute inset-none grid",
       canScroll ? "overflow-auto overscroll-contain" : "overflow-hidden",
+      canPanWithKeys &&
+        "focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-reader-accent",
     ]}
   >
+    {#if canPanWithKeys}
+      <span id={panHintId} hidden>{m.reader_page_pan_hint()}</span>
+    {/if}
     {#each cells as cell (cell.spread[0])}
       {@const isNeighbour = cell.offset !== 0}
       {@const isBoxedAlone = isNeighbour || drawsPagesAhead}

@@ -3177,6 +3177,8 @@
   "reader_fit_width": "Width",
   "reader_fit_height_choice": "Height",
   "reader_fit_original": "Original size",
+  "reader_page_pan": "Page panning",
+  "reader_page_pan_hint": "Use the arrow keys to pan the page.",
   "reader_fit_zoom_hint": "Pinch or double-tap a page to zoom.",
   "reader_page_filter": "Page filter",
   "reader_page_filter_original": "Original",

@@ -2276,6 +2276,10 @@
               {stripAt}
               {edges}
               showsLoadingAtOnce={!isHandingOff && isPagedInto && opensAtEnd}
+              allowsKeyboardPan={!coversPage &&
+                !showsReaderGuide &&
+                !areShortcutsOpen &&
+                !isPageJumpOpen}
               {isSliderHeld}
               fit={look.fit}
               {guidedPanel}
