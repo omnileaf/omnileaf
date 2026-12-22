@@ -4,7 +4,7 @@
   import { refreshAll } from "$app/navigation";
   import { page } from "$app/state";
   import { getThemeSetting } from "#lib/appearance/theme.svelte.ts";
-  import { commands } from "#lib/ipc/bindings.ts";
+  import { commands, type OpenedBook } from "#lib/ipc/bindings.ts";
   import { libraryBookFileShower } from "#lib/page/show-file.ts";
   import { focusPageHeading } from "#lib/navigation/page-heading.ts";
   import FindFolderSheet from "#lib/library/FindFolderSheet.svelte";
@@ -47,21 +47,38 @@
   );
   const reports = readingReportsFor(document);
 
+  async function closeAbandonedOpening(book: OpenedBook): Promise<void> {
+    try {
+      const closed = await commands.closeBook(book.id);
+      if (closed.status === "error") {
+        reportFailure(closed.error);
+      }
+    } catch (error) {
+      reportFailure(error);
+    }
+  }
+
   /** Waits for the outgoing reader to unmount and queue its close before opening another book. */
   async function openWhenReady(open: Open, signal: AbortSignal): Promise<void> {
     await tick();
-    await reports.settled;
-    try {
-      signal.throwIfAborted();
-      const book = await open(signal);
-      signal.throwIfAborted();
-      opened = { open, book };
-    } catch (error) {
-      if (!signal.aborted) {
-        reportFailure(error);
-        opened = { open, book: { kind: "failed", place: null } };
+    await reports.send(async () => {
+      try {
+        signal.throwIfAborted();
+        const book = await open(signal);
+        if (signal.aborted) {
+          if (book.kind === "found") {
+            await closeAbandonedOpening(book.book);
+          }
+          return;
+        }
+        opened = { open, book };
+      } catch (error) {
+        if (!signal.aborted) {
+          reportFailure(error);
+          opened = { open, book: { kind: "failed", place: null } };
+        }
       }
-    }
+    });
   }
 
   $effect(() => {

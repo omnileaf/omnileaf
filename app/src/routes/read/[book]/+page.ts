@@ -90,9 +90,11 @@ export const load: PageLoad = ({ params }) => {
       const undecodable = await webviewUndecodableFormats();
       signal.throwIfAborted();
       const opened = await commands.openBook(id, undecodable);
-      return opened.status === "ok"
-        ? { kind: "found", book: opened.data }
-        : shownOnFailure(id, opened.error.code);
+      if (opened.status === "ok") {
+        return { kind: "found", book: opened.data };
+      }
+      signal.throwIfAborted();
+      return shownOnFailure(id, opened.error.code);
     },
   };
 };

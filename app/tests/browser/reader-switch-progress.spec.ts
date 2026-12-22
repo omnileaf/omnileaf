@@ -18,7 +18,7 @@ async function onPage(page: Page, number: number): Promise<void> {
 
 async function readingTwoBooks(
   context: BrowserContext,
-  hold: "restore" | "close" = "restore",
+  hold: "restore" | "close" | "open" = "restore",
 ) {
   const shelf = new FakeShelf(
     [NOT_STARTED.reading, { state: "started", page: 2 }],
@@ -29,6 +29,8 @@ async function readingTwoBooks(
   const opened = new Set<string>();
   const openedBooks: string[] = [];
   const closed: string[] = [];
+  const lifecycle: string[] = [];
+  const backend = shelf.backend();
   const history: WireEntry[] = [];
   const shownPages = new Map<string, number>();
   const restored: string[] = [];
@@ -44,10 +46,15 @@ async function readingTwoBooks(
   }
 
   const page = await openFakeApp(context, {
-    ...shelf.backend(),
-    openBook: (routeId) => {
+    ...backend,
+    markBooks: (books, mark) => {
+      lifecycle.push("mark");
+      return backend.markBooks(books, mark);
+    },
+    openBook: async (routeId) => {
       const id = routeId.toLowerCase();
       openedBooks.push(id);
+      lifecycle.push(`open ${id}`);
       const reading =
         shelf.books.find((book) => book.id === id)?.reading ??
         NOT_STARTED.reading;
@@ -56,6 +63,9 @@ async function readingTwoBooks(
           ? reading.page - 1
           : 0;
       opened.add(id);
+      if (hold === "open" && openedBooks.length === 2) {
+        await reply.promise;
+      }
       return {
         ...readerBook({ startPage, reading }, PAGE_COUNT),
         id,
@@ -99,6 +109,7 @@ async function readingTwoBooks(
         active = undefined;
       }
       closed.push(id);
+      lifecycle.push(`close ${id}`);
       if (hold === "close" && closed.length === 1) {
         await reply.promise;
       }
@@ -132,6 +143,7 @@ async function readingTwoBooks(
     closed,
     history,
     shownPages,
+    lifecycle,
   };
 }
 
@@ -182,13 +194,16 @@ test("saves each book's page when switching before the first book's reply arrive
 test("reopens a book at the saved page when its previous close is queued", async ({
   context,
 }) => {
-  const { page, bookLink, reply } = await readingTwoBooks(context);
+  const { page, reply, shelf, openedBooks } = await readingTwoBooks(context);
 
   try {
     await page.keyboard.press("ArrowRight");
     await onPage(page, 2);
-    await page.keyboard.press("Escape");
-    await bookLink(FIRST).click();
+    await followReaderLink(page, shelf.idOf(FIRST).toUpperCase());
+    await expect(
+      page.getByRole("heading", { name: "Opening this book" }),
+    ).toBeVisible();
+    expect(openedBooks).toEqual([shelf.idOf(FIRST)]);
 
     reply.resolve(undefined);
 
@@ -197,6 +212,18 @@ test("reopens a book at the saved page when its previous close is queued", async
     reply.resolve(undefined);
   }
 });
+
+async function markFromSeries(page: Page, title: string): Promise<void> {
+  await page.getByRole("button", { name: `More for ${title}` }).click();
+  await page
+    .getByRole("menuitem", { name: "Mark read", exact: true })
+    .or(
+      page
+        .getByRole("dialog")
+        .getByRole("button", { name: "Mark read", exact: true }),
+    )
+    .click();
+}
 
 test("leaving the pending reader keeps its history cleared and its manual read mark", async ({
   context,
@@ -215,18 +242,7 @@ test("leaving the pending reader keeps its history cleared and its manual read m
     ).toBeVisible();
     await page.keyboard.press("ArrowRight");
     await page.keyboard.press("Escape");
-    await page
-      .getByRole("button", { name: `More for ${shelf.titleOf(SECOND)}` })
-      .click();
-    await page
-      .getByRole("menuitem", { name: "Mark read", exact: true })
-      .or(
-        page
-          .getByRole("dialog")
-          .getByRole("button", { name: "Mark read", exact: true }),
-      )
-      .click();
-    await expect.poll(() => shelf.books[SECOND]?.reading.state).toBe("read");
+    await markFromSeries(page, shelf.titleOf(SECOND));
 
     await page.getByRole("link", { name: "History", exact: true }).click();
     await page.getByRole("button", { name: "Clear History" }).click();
@@ -247,6 +263,58 @@ test("leaving the pending reader keeps its history cleared and its manual read m
       .poll(() => history.map(({ book }) => book))
       .toEqual([shelf.idOf(FIRST)]);
     expect(shelf.books[SECOND]?.reading.state).toBe("read");
+  } finally {
+    reply.resolve(undefined);
+  }
+});
+
+test("cleans up an abandoned native opening before reopening that book", async ({
+  context,
+}) => {
+  const { page, shelf, bookLink, reply, openedBooks, lifecycle } =
+    await readingTwoBooks(context, "open");
+  const first = shelf.idOf(FIRST);
+  const second = shelf.idOf(SECOND);
+
+  try {
+    await page.keyboard.press("Escape");
+    await bookLink(SECOND).click();
+    await expect.poll(() => openedBooks).toEqual([first, second]);
+    await page.keyboard.press("Escape");
+    await bookLink(SECOND).click();
+    await expect(page).toHaveURL(new RegExp(`/read/${second}$`));
+    reply.resolve(undefined);
+
+    await onPage(page, 2);
+    expect(lifecycle).toEqual([
+      `open ${first}`,
+      `close ${first}`,
+      `open ${second}`,
+      `close ${second}`,
+      `open ${second}`,
+    ]);
+  } finally {
+    reply.resolve(undefined);
+  }
+});
+
+test("keeps a Series read mark requested while the previous page report is pending", async ({
+  context,
+}) => {
+  const { page, shelf, reply, lifecycle } = await readingTwoBooks(context);
+  const first = shelf.idOf(FIRST);
+
+  try {
+    await page.keyboard.press("ArrowRight");
+    await onPage(page, 2);
+    await page.keyboard.press("Escape");
+    await markFromSeries(page, shelf.titleOf(FIRST));
+    reply.resolve(undefined);
+
+    await expect
+      .poll(() => lifecycle)
+      .toEqual([`open ${first}`, `close ${first}`, "mark"]);
+    expect(shelf.books[FIRST]?.reading.state).toBe("read");
   } finally {
     reply.resolve(undefined);
   }

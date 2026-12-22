@@ -15,8 +15,8 @@ export class ReadingReportQueue {
   #pending = Promise.resolve();
 
   /** Sends progress commands in reader order, since commands sent at once may reach the core in any order. */
-  send(report: () => Promise<boolean>): Promise<boolean> {
-    const sent = this.#pending.then(report);
+  send<T>(operation: () => Promise<T>): Promise<T> {
+    const sent = this.#pending.then(operation);
     this.#pending = sent.then(
       () => undefined,
       () => undefined,

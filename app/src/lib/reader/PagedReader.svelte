@@ -820,7 +820,9 @@
   }
 
   async function writeManualRead(): Promise<void> {
-    const marked = await commands.markBooksUndoable([book.id], "read");
+    const marked = await readingReportsFor(document).send(() =>
+      commands.markBooksUndoable([book.id], "read"),
+    );
     if (marked.status === "error") {
       noticeFailureOf(notices, marked.error, m.reader_mark_failed(), MAY_LAPSE);
       return;
