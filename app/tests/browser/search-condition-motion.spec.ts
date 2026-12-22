@@ -375,8 +375,9 @@ for (const [place, platform] of PLACEMENTS) {
       expect(await motionOf(field)).toEqual(STILL);
     });
 
-    test("closes the gap a removed filter leaves", async ({ page }) => {
-      const isInField = platform !== "linux";
+    test("slides the filters that stay from where they were", async ({
+      page,
+    }) => {
       await holdMovement(page);
       const field = await openFilteredSearch(page);
       const chipBefore = await leftOf(chip(page, "Started"));
@@ -389,29 +390,42 @@ for (const [place, platform] of PLACEMENTS) {
         .toEqual({ moves: 1, fades: 0 });
       expect(await leftOf(chip(page, "Started"))).toBeCloseTo(chipBefore, 0);
       expect(await leftOf(field)).toBeCloseTo(wordsBefore, 0);
-      expect(await motionOf(field)).toEqual({
-        moves: isInField ? 1 : 0,
-        fades: 0,
+    });
+
+    if (platform !== "linux") {
+      test("slides the words back when the last filter goes, and settles them once composing starts", async ({
+        page,
+      }) => {
+        await holdMovement(page);
+        const field = await openSearch(page, "/search?q=unread%20harbour");
+        await field.focus();
+        const wordsBefore = await leftOf(field);
+
+        await removeButton(page, "Unread").click();
+
+        await expect
+          .poll(() => motionOf(field))
+          .toEqual({ moves: 1, fades: 0 });
+        expect(await leftOf(field)).toBeCloseTo(wordsBefore, 0);
+        await compose(field, "harbour g");
+        expect(await motionOf(field)).toEqual(STILL);
+        expect(await leftOf(field)).toBeLessThan(wordsBefore);
       });
-    });
 
-    test("holds the words still from the moment composing starts", async ({
-      page,
-    }) => {
-      test.skip(platform === "linux", "its filters never move the words");
-      await holdMovement(page);
-      const field = await openFilteredSearch(page);
-      await removeButton(page, "Unread").click();
-      await expect.poll(async () => (await motionOf(field)).moves).toBe(1);
+      test("plays no movement when a filter goes while composing", async ({
+        page,
+      }) => {
+        await holdMovement(page);
+        const field = await openFilteredSearch(page);
+        await compose(field, "harbour g");
 
-      await compose(field, "harbour g");
+        await removeButton(page, "Unread").click();
 
-      expect(await motionOf(field)).toEqual(STILL);
-      expect(await motionOf(chip(page, "Started"))).toEqual(STILL);
-      await removeButton(page, "Started").click();
-      await expect(removeButton(page, "Started")).toHaveCount(0);
-      expect(await motionOf(field)).toEqual(STILL);
-    });
+        await expect(removeButton(page, "Unread")).toHaveCount(0);
+        expect(await motionOf(chip(page, "Started"))).toEqual(STILL);
+        expect(await motionOf(field)).toEqual(STILL);
+      });
+    }
 
     test("leaves nothing behind when filters come and go in quick succession", async ({
       page,
