@@ -6,6 +6,7 @@ import {
   DEFAULT_BACKEND,
   expect,
   framesPassed,
+  settle,
   test,
 } from "./fixtures.ts";
 import {
@@ -154,8 +155,11 @@ test.describe("jumping to a page", { tag: "@native" }, () => {
     await jump(page, "30");
     await expect(slider(page)).toHaveValue("30");
     await page.keyboard.press("ArrowRight");
-    const back = page.getByRole("button", { name: "Return to page 1" });
-    await back.click();
+    await expect(
+      page.getByRole("heading", { level: 2, name: "Up next" }),
+    ).toBeVisible();
+    await settle(page.getByRole("main"));
+    await page.getByRole("button", { name: "Return to page 1" }).click();
     await expect(slider(page)).toHaveValue("1");
   });
 
