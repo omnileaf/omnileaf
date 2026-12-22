@@ -770,9 +770,9 @@
   ): Promise<void> {
     guided = mode === "guided";
     splitSpread = mode === "split";
-    controls.hide();
     await tick();
     guideExit?.focus({ preventScroll: true });
+    controls.hide();
   }
 
   function fullPage(): void {

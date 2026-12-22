@@ -5,6 +5,7 @@ import {
   boxOf,
   DEFAULT_BACKEND,
   expect,
+  framesPassed,
   openFakeApp,
   test,
 } from "./fixtures.ts";
@@ -204,6 +205,12 @@ for (const reversed of [false, true]) {
     }
     await expectHalf(1, reversed);
     await expect(bar.getByRole("button", { name: "Full page" })).toBeFocused();
+    const reveal = page.getByRole("button", {
+      name: "Show the controls",
+      exact: true,
+    });
+    expect(await reveal.isVisible()).toBe(true);
+    await framesPassed(page);
     const resting = await boxOf(first);
     const swipe = await beginSwipe(
       page,
@@ -217,10 +224,6 @@ for (const reversed of [false, true]) {
       bar.getByRole("button", { name: "Previous half" }),
     ).toBeVisible();
     expect(shown).toEqual(before);
-    const reveal = page.getByRole("button", {
-      name: "Show the controls",
-      exact: true,
-    });
     if (await reveal.isVisible()) await page.keyboard.press("m");
     const bookmark = page.getByRole("button", { name: "Bookmark this page" });
     await expect(bookmark).toHaveAttribute("aria-pressed", "true");
