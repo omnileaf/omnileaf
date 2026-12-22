@@ -121,16 +121,28 @@
       onReturnToPage();
     }
   }
+
+  let paneHeight = $state(0);
+
+  $effect(() => {
+    if (isOpen && chrome.hasCompactCommandBar) {
+      onReaderHeight?.(paneHeight);
+    }
+  });
 </script>
 
 {#if isWide.current || chrome.isCommandBar}
   {#if isOpen}
     <aside
+      bind:offsetHeight={paneHeight}
       {@attach chrome.isCommandBar ? holdsFocusFor("settings") : undefined}
       aria-labelledby={titleId}
       class={cn(
         chrome.isCommandBar ? WINDOWS_FLYOUT : READER_GLASS,
-        "absolute inset-e-reader-edge inset-bs-reader-settings-top inset-be-reader-edge flex flex-col inline-reader-settings",
+        "absolute inset-e-reader-edge flex flex-col",
+        chrome.hasCompactCommandBar
+          ? "inset-s-reader-edge inset-be-none block-reader-compact-settings"
+          : "inset-bs-reader-settings-top inset-be-reader-edge inline-reader-settings",
       )}
     >
       <div
@@ -180,6 +192,7 @@
       backdrop={sheet.backdrop}
       onDismiss={onClose}
       readerStops={sheet.phone === undefined ? undefined : true}
+      reportsGenericHeight
       {onReaderHeight}
       onCloseAutoFocus={returnFocus}
       class={[sheet.height, sheet.surface]}

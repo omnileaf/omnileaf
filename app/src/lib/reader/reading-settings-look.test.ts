@@ -255,11 +255,11 @@ test.each(["android", "ios"] as const)(
   },
 );
 
-test("keeps the other platforms' sheet at 85% of the screen", async () => {
+test("leaves room to preview above the generic settings sheet", async () => {
   await openSheet("linux");
 
   expect(dialog().getBoundingClientRect().height).toBeCloseTo(
-    PHONE.height * 0.85,
+    PHONE.height * 0.6,
     0,
   );
 });

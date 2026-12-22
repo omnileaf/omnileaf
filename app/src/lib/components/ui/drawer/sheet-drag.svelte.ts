@@ -13,6 +13,7 @@ interface Press {
 }
 
 const PRIMARY_BUTTON = 0;
+const NO_BUTTONS = 0;
 
 export type DragEnd = "returning" | "closing";
 
@@ -48,6 +49,10 @@ export class SheetDrag {
   moved(event: PointerEvent, sheet: HTMLElement): void {
     const press = this.#press;
     if (press?.pointerId !== event.pointerId) {
+      return;
+    }
+    if (event.buttons === NO_BUTTONS) {
+      this.cancelled();
       return;
     }
     const travel = { x: event.clientX - press.x, y: event.clientY - press.y };

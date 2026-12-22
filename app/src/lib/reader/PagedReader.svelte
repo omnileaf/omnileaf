@@ -97,6 +97,7 @@
   import LayoutQuickSettings from "#lib/reader/LayoutQuickSettings.svelte";
   import JumpToBook from "#lib/reader/JumpToBook.svelte";
   import KeyboardShortcuts from "#lib/reader/KeyboardShortcuts.svelte";
+  import { PAGE_FILTER_CSS } from "#lib/reader/page-filter.ts";
   import { fitPinch } from "#lib/reader/pinch-zoom.ts";
   import type {
     DoubleTapWindow,
@@ -286,6 +287,7 @@
     hints.isGuideDue(guidesSeenNow.has(guideKey) || seenOnce(guideKey).isSeen),
   );
   const look = $derived(settings.look);
+  const artworkFilter = $derived(PAGE_FILTER_CSS[settings.visiblePageFilter]);
   const isStrip = $derived(reading.mode === "longStrip");
   let stripProgress = $state(0);
   const crop = $derived(pageCrop(look.cropsBorders, isStrip));
@@ -388,9 +390,15 @@
   let readerHeight = $state(0);
   let safeTop = $state(0);
   let settingsHeight = $state(0);
-  const sheetHeight = $derived(chrome.isOnPhone ? settingsHeight : 0);
+  let commandBarHeight = $state(0);
+  const previewsOverPane = $derived(
+    isSettingsOpen && chrome.hasCompactCommandBar,
+  );
+  const sheetHeight = $derived(
+    chrome.usesSettingsDrawer || previewsOverPane ? settingsHeight : 0,
+  );
   const previewingSettings = $derived(
-    chrome.isOnPhone && (isSettingsOpen || sheetHeight > 0),
+    chrome.usesSettingsDrawer && (isSettingsOpen || sheetHeight > 0),
   );
   const showsBars = $derived(controls.isShown && !previewingSettings);
   let areShortcutsOpen = $state(false);
@@ -404,9 +412,7 @@
       ? "medium:inset-e-reader-settings-room"
       : "expanded:inset-e-reader-settings-room",
   );
-  const coversPage = $derived(
-    isPanelOpen && chrome.isCommandBar && chrome.width === "compact",
-  );
+  const coversPage = $derived(isPanelOpen && chrome.hasCompactCommandBar);
   let zoom = $state(1);
   const ZOOM_STEP = 1.25;
   const ZOOM_MOST = 4;
@@ -871,6 +877,8 @@
   function openSettings(isOpen: boolean): void {
     if (isOpen) {
       isJumpOpen = false;
+    } else {
+      settings.cancelPageFilter();
     }
     const closingSheet = !isOpen && isSettingsOpen && chrome.isOnPhone;
     isSettingsOpen = isOpen;
@@ -2125,7 +2133,11 @@
     {/if}
     <div
       data-reader-preview
-      style:transform={previewTransform(readerHeight, sheetHeight, safeTop)}
+      style:transform={previewTransform(
+        readerHeight,
+        sheetHeight,
+        previewsOverPane ? commandBarHeight : safeTop,
+      )}
       inert={coversPage}
       class={["absolute inset-none", isPanelOpen && panelRoom]}
       style:bottom={!showsGuidedBar
@@ -2138,6 +2150,7 @@
           {#if isStripShown}
             <StripStack
               bind:this={strip}
+              {artworkFilter}
               pages={cropped.pages}
               crop={cropped.crop}
               shown={turner.shown}
@@ -2163,6 +2176,7 @@
           {:else}
             <PageStack
               bind:this={paged}
+              {artworkFilter}
               pages={cropped.pages}
               crop={cropped.crop}
               shown={turner.shown}
@@ -2232,6 +2246,7 @@
       {@render upNext(true)}
     {:else if !isOffPages}
       <header
+        bind:offsetHeight={commandBarHeight}
         class={[
           "absolute transition-all motion-reader:duration-fade motion-reader:ease-out android:max-medium:motion-reader:duration-fast-effects android:max-medium:motion-reader:ease-effects",
           chrome.isCommandBar

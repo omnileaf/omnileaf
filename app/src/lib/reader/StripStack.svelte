@@ -31,6 +31,7 @@
     crop,
     shown,
     isBlank,
+    artworkFilter,
     marks,
     overlay,
     startAt,
@@ -43,6 +44,7 @@
     crop: PageCrop;
     shown: number;
     isBlank: boolean;
+    artworkFilter?: string | undefined;
     marks: readonly number[];
     overlay: Snippet;
     startAt: StripPlace | undefined;
@@ -412,6 +414,7 @@
   bind:clientHeight={spaceHeight}
   bind:clientWidth={spaceWidth}
   data-strip
+  style:--strip-artwork-filter={artworkFilter}
   class={[
     "absolute inset-none grid overflow-y-auto overscroll-contain desktop:scrollbar-none",
     isCropped && "scroll-anchor-none",
@@ -506,3 +509,9 @@
     style:top="calc({progress} * (100% - var(--spacing-strip-rail-thumb)))"
   ></span>
 </div>
+
+<style>
+  img {
+    filter: var(--strip-artwork-filter, none);
+  }
+</style>

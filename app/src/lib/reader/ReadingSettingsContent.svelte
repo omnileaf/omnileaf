@@ -9,6 +9,7 @@
   import type { SeriesReadingDirection } from "./reading-direction.svelte.ts";
   import { getReaderChrome } from "./reader-chrome.svelte.ts";
   import { readingSettingsContentLook } from "./reading-settings-content-look.ts";
+  import PageFilterSelect from "./PageFilterSelect.svelte";
   import PageTurnSpeedSelect from "./PageTurnSpeedSelect.svelte";
   import ReadingModeSelect from "./ReadingModeSelect.svelte";
   import ReadingSession from "./ReadingSession.svelte";
@@ -108,6 +109,7 @@
         {m.reader_screen_title()}
       </h3>
       <div class={content.group}>
+        <PageFilterSelect {settings} {control} />
         <CropBordersSwitch {settings} look={switchRow} />
         <KeepScreenOnSwitch {settings} look={switchRow} />
         <ShowPageCountSwitch {settings} look={switchRow} />
@@ -240,6 +242,7 @@
         {m.reader_fit_zoom_hint()}
       </p>
     </SettingChoice>
+    <PageFilterSelect {settings} {control} />
     <SettingChoice
       {control}
       label={m.reader_background()}

@@ -39,6 +39,14 @@ export class ReaderChrome {
     return usesCommandBar(this.platform);
   }
 
+  get usesSettingsDrawer(): boolean {
+    return this.width !== "expanded" && !this.isCommandBar;
+  }
+
+  get hasCompactCommandBar(): boolean {
+    return this.isCommandBar && this.width === "compact";
+  }
+
   get spans(): boolean {
     return spansReaderBars(this.platform, this.width);
   }

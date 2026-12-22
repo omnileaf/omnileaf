@@ -39,6 +39,7 @@
     placeholder,
     usesAppMenu = false,
     onChoose,
+    onChoiceSettled,
     ...fieldAttributes
   }: FieldAttributes & {
     class?: ClassValue;
@@ -51,6 +52,7 @@
     placeholder?: string | undefined;
     usesAppMenu?: boolean;
     onChoose: (value: Value) => void;
+    onChoiceSettled?: () => void;
   } = $props();
 
   const platform = currentPlatform();
@@ -67,10 +69,34 @@
   );
   const chosenLabel = $derived(choiceOf(choices, value)?.label ?? "");
 
+  let isMenuPresent = false;
+  let hasPendingChoice = false;
+
   function choose(picked: string): void {
     const choice = choiceOf(choices, picked);
-    if (choice !== undefined) {
-      onChoose(choice.value);
+    if (choice === undefined) {
+      return;
+    }
+    const changed = choice.value !== value;
+    onChoose(choice.value);
+    if (!changed) {
+      return;
+    }
+    if (isMenuPresent) {
+      hasPendingChoice = true;
+    } else {
+      onChoiceSettled?.();
+    }
+  }
+
+  function finishMenuChange(open: boolean): void {
+    if (open) {
+      return;
+    }
+    isMenuPresent = false;
+    if (hasPendingChoice) {
+      hasPendingChoice = false;
+      onChoiceSettled?.();
     }
   }
 </script>
@@ -81,6 +107,12 @@
       type="single"
       {value}
       onValueChange={choose}
+      onOpenChange={(open: boolean) => {
+        if (open) {
+          isMenuPresent = true;
+        }
+      }}
+      onOpenChangeComplete={finishMenuChange}
       items={[...choices]}
     >
       <SelectPrimitive.Trigger

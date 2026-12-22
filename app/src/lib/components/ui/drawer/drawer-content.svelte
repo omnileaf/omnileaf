@@ -81,6 +81,7 @@
     backdrop = "dimmed",
     ground = "plain",
     readerStops,
+    reportsGenericHeight = false,
     onReaderHeight,
     movesWith = "sheets",
     onOpenAutoFocus,
@@ -95,6 +96,7 @@
     backdrop?: SheetBackdrop;
     ground?: SheetGround;
     readerStops?: boolean | undefined;
+    reportsGenericHeight?: boolean;
     onReaderHeight?: ((height: number) => void) | undefined;
     movesWith?: "sheets" | "reader";
     children: Snippet;
@@ -157,10 +159,12 @@
     };
   }
 
+  function reportDrawerHeight(sheet: HTMLElement): () => void {
+    return reportsReaderHeight(sheet, (height) => onReaderHeight?.(height));
+  }
+
   function reportReaderHeight(sheet: HTMLElement): () => void {
-    const stopReporting = reportsReaderHeight(sheet, (height) =>
-      onReaderHeight?.(height),
-    );
+    const stopReporting = reportDrawerHeight(sheet);
     return () => {
       readerDrag.reset();
       stopReporting();
@@ -376,7 +380,11 @@
     {@attach closesOnBackFollowedBy(back)}
     {@attach readerSheet ? consumesDragZoneMoves : undefined}
     {@attach readerSheet ? observeReaderHeader : undefined}
-    {@attach readerSheet ? reportReaderHeight : undefined}
+    {@attach readerSheet
+      ? reportReaderHeight
+      : reportsGenericHeight
+        ? reportDrawerHeight
+        : undefined}
     data-back={back.phase}
     data-moves-with={movingGroup}
     class={cn(

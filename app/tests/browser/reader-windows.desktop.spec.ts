@@ -318,3 +318,42 @@ test.describe("in a window narrower than the wide layout", () => {
     ).toBe(true);
   });
 });
+
+test("previews a filter above the compact opaque settings pane and restores the page on close", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 360, height: 640 });
+  await openBook(page, THEMES.dark.settings, "dark");
+  await page.evaluate(() => {
+    document.documentElement.dataset.transparency = "reduced";
+  });
+  const artwork = page.locator('img[alt="Page 1"][data-decoded]');
+  await expect(artwork).toBeVisible();
+  const original = await boxOf(artwork);
+
+  await page
+    .getByRole("button", { name: "Reading settings", exact: true })
+    .click();
+  const pane = page.getByRole("complementary", { name: "Reading settings" });
+  await expect(pane).toHaveCSS("background-color", "rgb(44, 44, 44)");
+  await pane.getByRole("combobox", { name: "Page filter" }).click();
+  await page.getByRole("option", { name: "Sepia" }).click();
+
+  await expect(artwork).toHaveCSS("filter", "sepia(0.94)");
+  const preview = await boxOf(artwork);
+  const settings = await boxOf(pane);
+  const header = await boxOf(topBar(page));
+  expect(preview.y + preview.height).toBeLessThanOrEqual(settings.y + 1);
+  expect(preview.y).toBeGreaterThanOrEqual(header.y + header.height - 1);
+  expect(preview.width).toBeGreaterThan(100);
+  expect(preview.x).toBeGreaterThanOrEqual(0);
+  expect(preview.x + preview.width).toBeLessThanOrEqual(360);
+
+  await pane.getByRole("button", { name: "Close reading settings" }).click();
+  await expect(artwork).toHaveCSS("filter", "none");
+  await expect.poll(() => boxOf(artwork)).toEqual(original);
+  await expect(page.locator("[data-shown-page]")).toHaveAttribute(
+    "data-shown-page",
+    "1",
+  );
+});
