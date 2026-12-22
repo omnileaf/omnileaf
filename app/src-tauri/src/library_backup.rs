@@ -9,7 +9,6 @@ mod chosen;
 pub(crate) use android::{chosen_backups, expire_choices};
 use omnileaf_backup_job::{
     BackUpNow, FailureKind, FolderToLink, HistoryLeftOutShown, KeptBackup, RecentBackup, RecentId,
-    RestoredFolders,
 };
 use omnileaf_engine::{
     BackupFolder, BackupFolderKind, BackupRefusal, BackupSaveFailure, Library, LibraryError,
@@ -318,10 +317,7 @@ pub(crate) async fn folders_to_link(
     library: State<'_, Library>,
     places: State<'_, StoragePlaces>,
 ) -> Result<FoldersToLink, IpcError> {
-    let folder = places.database_folder.clone();
-    let restored = tauri::async_runtime::spawn_blocking(move || RestoredFolders::read(&folder))
-        .await
-        .map_err(|error| IpcError::internal(&error))?;
+    let restored = places.restored_folders();
     let named: Vec<BackupFolder> = restored.folders.into_iter().map(linked).collect();
     let missing = library.folders_to_link(&named).await?;
     Ok(FoldersToLink {
@@ -335,10 +331,9 @@ pub(crate) async fn folders_to_link(
 pub(crate) async fn put_off_linking_folders(
     places: State<'_, StoragePlaces>,
 ) -> Result<(), IpcError> {
-    let folder = places.database_folder.clone();
-    tauri::async_runtime::spawn_blocking(move || RestoredFolders::put_off(&folder))
+    places
+        .change_restored_folders(|folders| folders.put_off = true)
         .await
-        .map_err(|error| IpcError::internal(&error))?
         .map_err(|error| IpcError::internal(&error))
 }
 

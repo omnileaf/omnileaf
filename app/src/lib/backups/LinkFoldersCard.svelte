@@ -23,6 +23,15 @@
   } = $props();
 
   const titleId = $props.id();
+  const rows = $derived.by(() => {
+    const occurrences = new Map<string, number>();
+    return folders.map((folder) => {
+      const hint = JSON.stringify([folder.place, folder.name]);
+      const occurrence = (occurrences.get(hint) ?? 0) + 1;
+      occurrences.set(hint, occurrence);
+      return { folder, key: `${hint}:${occurrence}` };
+    });
+  });
 
   function nameOf(folder: FolderToLink): string {
     return usesStandIns ? folderStandIn(folder.name) : folder.name;
@@ -51,7 +60,7 @@
     {m.backups_link_body()}
   </p>
   <ul class="mbs-sm flex flex-col">
-    {#each folders as folder (`${folder.place}/${folder.name}`)}
+    {#each rows as { folder, key } (key)}
       {@const name = nameOf(folder)}
       <li
         class="flex items-center gap-lg py-sm ps-lg pe-md min-block-native-row-two"

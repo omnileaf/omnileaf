@@ -412,15 +412,18 @@ pub(super) async fn restore<R: Runtime>(
         |backup: Box<LibraryBackup>| put_back(app, handle.clone(), Choice::Opened(*backup));
     match restored {
         Ok(restored) => {
-            let folder = database_folder.to_owned();
+            let places = app.state::<crate::storage::StoragePlaces>();
             Ok(super::restored_outcome(
                 restored,
-                move |named| async move {
-                    tauri::async_runtime::spawn_blocking(move || {
-                        RestoredFolders::restored(&folder, named)
-                    })
-                    .await
-                    .map_err(io::Error::other)?
+                |named| async {
+                    places
+                        .change_restored_folders(move |stored| {
+                            *stored = RestoredFolders {
+                                folders: named,
+                                put_off: false,
+                            };
+                        })
+                        .await
                 },
                 |named| async move { library.folders_to_link(&named).await },
                 library.tells_counts(),
@@ -495,13 +498,12 @@ pub(super) async fn undo<R: Runtime>(
     };
     match library.restore_backup(backup).await {
         Ok(()) => {
-            let folder = database_folder.to_owned();
             drop(
-                tauri::async_runtime::spawn_blocking(move || {
-                    RestoredFolders::restored(&folder, Vec::new())
-                })
-                .await,
+                app.state::<crate::storage::StoragePlaces>()
+                    .change_restored_folders(|stored| *stored = RestoredFolders::default())
+                    .await,
             );
+
             Ok(UndoOutcome::Undone)
         }
         Err(error) if error.is_book_open() => Ok(UndoOutcome::BookOpen),

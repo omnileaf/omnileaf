@@ -1,9 +1,16 @@
-use std::{io, path::PathBuf};
+use std::{
+    io,
+    path::PathBuf,
+    sync::{Arc, Mutex, PoisonError},
+};
+
+use omnileaf_backup_job::RestoredFolders;
 
 use omnileaf_engine::{ResourceRouter, StorageUse, VolumeSpace, database_bytes};
 
 pub(crate) struct StoragePlaces {
     pub(crate) database_folder: PathBuf,
+    restored_folders: Arc<Mutex<RestoredFolders>>,
 }
 
 struct Measured {
@@ -12,6 +19,35 @@ struct Measured {
 }
 
 impl StoragePlaces {
+    pub(crate) fn new(database_folder: PathBuf) -> Self {
+        Self {
+            restored_folders: Arc::new(Mutex::new(RestoredFolders::read(&database_folder))),
+            database_folder,
+        }
+    }
+
+    pub(crate) fn restored_folders(&self) -> RestoredFolders {
+        self.restored_folders
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
+    }
+
+    pub(crate) async fn change_restored_folders(
+        &self,
+        change: impl FnOnce(&mut RestoredFolders) + Send + 'static,
+    ) -> io::Result<()> {
+        let restored = Arc::clone(&self.restored_folders);
+        let folder = self.database_folder.clone();
+        tauri::async_runtime::spawn_blocking(move || {
+            let mut restored = restored.lock().unwrap_or_else(PoisonError::into_inner);
+            change(&mut restored);
+            restored.save(&folder)
+        })
+        .await
+        .map_err(io::Error::other)?
+    }
+
     pub(crate) async fn use_after_making_room(
         &self,
         resources: &ResourceRouter,
