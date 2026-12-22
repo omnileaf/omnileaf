@@ -307,7 +307,7 @@ async fn takes_every_bookmark_off_the_books_asked_for_and_gives_the_pages_cleare
         .unwrap();
     sample
         .library
-        .bookmark_pages(books[1].id, vec![2], true)
+        .set_bookmark_note(books[1].id, 2, "Example".to_owned())
         .await
         .unwrap();
     sample
@@ -327,6 +327,14 @@ async fn takes_every_bookmark_off_the_books_asked_for_and_gives_the_pages_cleare
         ..SeriesBookListing::default()
     };
     let left = sample.listed_books(series, bookmarked).await;
+    assert!(
+        sample
+            .library
+            .bookmark_notes(books[1].id)
+            .await
+            .unwrap()
+            .is_empty()
+    );
     assert_eq!(
         (cleared, left.iter().map(|book| book.id).collect::<Vec<_>>()),
         (
@@ -579,5 +587,72 @@ async fn announces_the_books_marked_as_a_synced_change() {
     assert!(
         matches!(&announced, Changed::Registers { keys, recounted: true } if keys.len() == 1),
         "{announced:?}"
+    );
+}
+
+#[tokio::test]
+async fn undo_restores_notes_removed_with_bookmarks_but_respects_a_newer_bookmark() {
+    let sample = SampleLibrary::open("bookmark-notes-undo").await;
+    let series = sample.series_named(FIRST_SERIES).await;
+    let book = sample.books(series).await[0].id;
+    let library = &sample.library;
+    library
+        .set_bookmark_note(book, 0, "One".to_owned())
+        .await
+        .unwrap();
+    library.bookmark_pages(book, vec![1], true).await.unwrap();
+
+    let undo = library
+        .remove_bookmarks_undoable(book, vec![0, 0])
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(library.bookmark_notes(book).await.unwrap().is_empty());
+    assert_eq!(
+        library.undo_library_change(undo).await.unwrap(),
+        omnileaf_engine::LibraryUndoOutcome::Restored
+    );
+    assert_eq!(
+        library.bookmark_notes(book).await.unwrap()[0].1.as_str(),
+        "One"
+    );
+
+    let (cleared, undo) = library
+        .clear_bookmarks_undoable(vec![book, book])
+        .await
+        .unwrap();
+    assert_eq!(
+        cleared,
+        [ClearedBookmarks {
+            book,
+            pages: vec![0, 1]
+        }]
+    );
+    assert!(library.bookmark_notes(book).await.unwrap().is_empty());
+    assert_eq!(
+        library.undo_library_change(undo.unwrap()).await.unwrap(),
+        omnileaf_engine::LibraryUndoOutcome::Restored
+    );
+    assert_eq!(
+        library.bookmark_notes(book).await.unwrap()[0].1.as_str(),
+        "One"
+    );
+
+    let undo = library
+        .remove_bookmarks_undoable(book, vec![0])
+        .await
+        .unwrap()
+        .unwrap();
+    library
+        .set_bookmark_note(book, 0, "Newer".to_owned())
+        .await
+        .unwrap();
+    assert_eq!(
+        library.undo_library_change(undo).await.unwrap(),
+        omnileaf_engine::LibraryUndoOutcome::Unavailable
+    );
+    assert_eq!(
+        library.bookmark_notes(book).await.unwrap()[0].1.as_str(),
+        "Newer"
     );
 }

@@ -50,7 +50,7 @@ use omnileaf_db::{
     library_tabs::{TabPlace, library_tabs, set_library_tabs},
     library_view::{library_view, set_library_view},
     rusqlite::Connection,
-    store::{Changed, Clock, Store, series_edits},
+    store::{Changed, Clock, Store, Writer, bookmark_notes, series_edits},
 };
 use omnileaf_formats::{Details, LocalStorage};
 use tokio::{
@@ -1872,32 +1872,85 @@ impl Library {
         &self,
         books: Vec<BookId>,
     ) -> Result<Vec<ClearedBookmarks>, LibraryError> {
-        let held = self
+        Ok(self
             .store
-            .database()
-            .read(move |connection| {
-                let mut asked = std::collections::HashSet::new();
-                let mut held = Vec::new();
-                for book in books.into_iter().filter(|book| asked.insert(*book)) {
-                    let pages = book_bookmarks(connection, book.0)?;
-                    if !pages.is_empty() {
-                        held.push(ClearedBookmarks { book, pages });
+            .write(move |writer| {
+                let held = bookmarks_to_clear(writer, books)?;
+                for entry in &held {
+                    for &page in &entry.pages {
+                        writer.set_bookmark(entry.book.0, page, false)?;
                     }
                 }
                 Ok(held)
             })
-            .await?;
-        let cleared = held.clone();
-        self.store
+            .await?)
+    }
+
+    #[tracing::instrument(skip_all, fields(%book, page))]
+    pub async fn set_bookmark_note(
+        &self,
+        book: BookId,
+        page: u32,
+        text: String,
+    ) -> Result<(), LibraryError> {
+        Ok(self
+            .store
+            .write(move |writer| writer.set_bookmark_note(book.0, page, &text))
+            .await?)
+    }
+
+    #[tracing::instrument(skip_all, fields(%book))]
+    pub async fn bookmark_notes(
+        &self,
+        book: BookId,
+    ) -> Result<Vec<(u32, crate::BookmarkNote)>, LibraryError> {
+        Ok(self
+            .store
+            .database()
+            .read(move |connection| bookmark_notes(connection, book.0))
+            .await?)
+    }
+
+    #[tracing::instrument(skip_all, fields(%book, pages = pages.len()))]
+    pub async fn remove_bookmarks_undoable(
+        &self,
+        book: BookId,
+        pages: Vec<u32>,
+    ) -> Result<Option<crate::LibraryUndoId>, LibraryError> {
+        let session = self.recent_undo.session();
+        let change = self
+            .store
             .write(move |writer| {
-                cleared.iter().try_for_each(|held| {
-                    held.pages
-                        .iter()
-                        .try_for_each(|&page| writer.set_bookmark(held.book.0, page, false))
-                })
+                writer.remove_bookmarks_undoable(pages.into_iter().map(|page| (book.0, page)))
             })
             .await?;
-        Ok(held)
+        if change.is_empty() {
+            return Ok(None);
+        }
+        Ok(Some(self.recent_undo.keep(change, session).await))
+    }
+
+    #[tracing::instrument(skip_all, fields(books = books.len()))]
+    pub async fn clear_bookmarks_undoable(
+        &self,
+        books: Vec<BookId>,
+    ) -> Result<(Vec<ClearedBookmarks>, Option<crate::LibraryUndoId>), LibraryError> {
+        let session = self.recent_undo.session();
+        let (held, change) =
+            self.store
+                .write(move |writer| {
+                    let held = bookmarks_to_clear(writer, books)?;
+                    let change = writer
+                        .remove_bookmarks_undoable(held.iter().flat_map(|entry| {
+                            entry.pages.iter().map(|&page| (entry.book.0, page))
+                        }))?;
+                    Ok((held, change))
+                })
+                .await?;
+        if change.is_empty() {
+            return Ok((held, None));
+        }
+        Ok((held, Some(self.recent_undo.keep(change, session).await)))
     }
 
     pub(crate) async fn bookmarked_pages(&self, book: BookId) -> Result<Vec<u32>, LibraryError> {
@@ -3441,6 +3494,21 @@ impl Library {
     fn now_ms(&self) -> i64 {
         i64::try_from(self.store.clock().now_unix_ms()).unwrap_or(i64::MAX)
     }
+}
+
+fn bookmarks_to_clear(
+    writer: &Writer<'_>,
+    books: Vec<BookId>,
+) -> Result<Vec<ClearedBookmarks>, omnileaf_db::Error> {
+    let mut asked = std::collections::HashSet::new();
+    let mut held = Vec::new();
+    for book in books.into_iter().filter(|book| asked.insert(*book)) {
+        let pages = writer.bookmarked_pages(book.0)?;
+        if !pages.is_empty() {
+            held.push(ClearedBookmarks { book, pages });
+        }
+    }
+    Ok(held)
 }
 
 /// An Android tree can be revoked or unmounted whichever folder it is, so a home tree that lists empty is read like a linked folder that lost its drive.
