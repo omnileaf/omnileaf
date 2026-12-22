@@ -19,7 +19,18 @@
     type PageTurn,
     type ReadingDirection,
   } from "./reading-direction.svelte.ts";
-  import { L_SHAPE_GRIDS, lShapeBottomFor, tapZonesFor } from "./tap-zones.ts";
+  import {
+    RIGHT_HAND_ZONES,
+    TAP_ZONE_POSITIONS,
+    type TapZoneMapping,
+  } from "./tap-zone-mapping.ts";
+  import { TAP_ZONE_ACTION_NAMES } from "./reader-names.ts";
+  import {
+    fixedTapZones,
+    L_SHAPE_GRIDS,
+    lShapeBottomFor,
+    tapZonesFor,
+  } from "./tap-zones.ts";
 
   const ICON_SIZE = 20;
   const TURN_LABELS = {
@@ -30,12 +41,14 @@
   let {
     direction,
     zones = "edges",
+    customZones = RIGHT_HAND_ZONES,
     isStrip = false,
     isTouch,
     onDone,
   }: {
     direction: ReadingDirection;
     zones?: TapZones;
+    customZones?: TapZoneMapping;
     isStrip?: boolean;
     isTouch: boolean;
     onDone: () => void;
@@ -92,24 +105,32 @@
           body: m.reader_guide_strip_click_body(),
         },
   );
-  const zoneWording = $derived(
-    {
-      edges: {
-        title: isTouch
-          ? m.reader_guide_tap_title()
-          : m.reader_guide_click_title(),
-        body: edgesBody,
-      },
-      lShape: {
-        title: m.reader_guide_l_title(),
-        body: m.reader_guide_l_body(),
-      },
-      off: {
+  const mapping = $derived(fixedTapZones(zones, customZones));
+  const edgeTitle = $derived(
+    isTouch ? m.reader_guide_tap_title() : m.reader_guide_click_title(),
+  );
+  const zoneWording = $derived.by(() => {
+    if (mapping !== undefined) {
+      return {
+        title: edgeTitle,
+        body: m.reader_guide_zone_mapping({
+          left: TAP_ZONE_ACTION_NAMES[mapping.left](),
+          middle: TAP_ZONE_ACTION_NAMES[mapping.middle](),
+          right: TAP_ZONE_ACTION_NAMES[mapping.right](),
+        }),
+      };
+    }
+    if (zones === "lShape") {
+      return { title: m.reader_guide_l_title(), body: m.reader_guide_l_body() };
+    }
+    if (zones === "off") {
+      return {
         title: m.reader_guide_off_title(),
         body: m.reader_guide_off_body(),
-      },
-    }[zones],
-  );
+      };
+    }
+    return { title: edgeTitle, body: edgesBody };
+  });
   const wording = $derived(isStrip ? stripWording : zoneWording);
 </script>
 
@@ -131,9 +152,27 @@
       </div>
     {/each}
   </div>
+{:else if mapping !== undefined}
+  <div
+    aria-hidden="true"
+    dir="ltr"
+    class={["pointer-events-none absolute inset-none flex", look.overlay]}
+  >
+    {#each TAP_ZONE_POSITIONS as position (position)}
+      <div
+        class={[
+          "flex-1 wrap-anywhere min-inline-none",
+          mapping[position] === "controls" ? look.controlsZone : look.zone,
+        ]}
+      >
+        <span dir="auto">{TAP_ZONE_ACTION_NAMES[mapping[position]]()}</span>
+      </div>
+    {/each}
+  </div>
 {:else if zones === "edges"}
   <div
     aria-hidden="true"
+    dir="ltr"
     class={["pointer-events-none absolute inset-none flex", look.overlay]}
   >
     {#each edges as zone, index (index)}
@@ -145,6 +184,7 @@
 {:else if zones === "lShape"}
   <div
     aria-hidden="true"
+    dir="ltr"
     class={[
       "pointer-events-none absolute inset-none",
       L_SHAPE_GRIDS[lShapeBottom],

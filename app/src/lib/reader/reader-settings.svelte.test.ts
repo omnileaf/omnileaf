@@ -528,3 +528,32 @@ test("ignores malformed page count values without discarding other settings", ()
     fit: "height",
   });
 });
+
+test("reads a saved custom arrangement and ignores a series arrangement with duplicate actions", () => {
+  const store = memoryStore();
+  const customTapZones = {
+    left: "controls",
+    middle: "previous",
+    right: "next",
+  };
+  store.setItem(
+    "omnileaf.readerSettings.all",
+    JSON.stringify({ tapZones: "custom", customTapZones }),
+  );
+  store.setItem(
+    `omnileaf.readerSettings.series.${SERIES}`,
+    JSON.stringify({
+      customTapZones: { left: "next", middle: "previous", right: "next" },
+    }),
+  );
+  store.setItem(`omnileaf.readerSettings.scope.${SERIES}`, "series");
+
+  expect(new ReaderDefaults(store).look).toMatchObject({
+    tapZones: "custom",
+    customTapZones,
+  });
+  expect(new ReaderSettings(store, SERIES).look).toMatchObject({
+    tapZones: "custom",
+    customTapZones,
+  });
+});

@@ -5,12 +5,18 @@ import {
   StoredPreference,
 } from "#lib/preferences/stored-preference.ts";
 
+import {
+  RIGHT_HAND_ZONES,
+  type TapZoneMapping,
+  tapZoneMappingIn,
+} from "./tap-zone-mapping.ts";
+
 export type PageLayout = "automatic" | "one" | "two";
 export type PageFit = "screen" | "width" | "height";
 export type ReaderBackground = "black" | "grey" | "white";
 export type ReaderControlsLook = "dark" | "matchApp";
 export type SettingsScope = "series" | "all";
-export type TapZones = "edges" | "lShape" | "off";
+export type TapZones = (typeof TAP_ZONES)[number];
 export type PageTurnStyle = (typeof PAGE_TURN_STYLES)[number];
 export type TapToScroll = "topAndBottom" | "off";
 export type AutoScrollChoice = "myPace" | "set";
@@ -32,6 +38,7 @@ export interface ReaderLook {
   readonly showsPageCount: boolean;
   readonly turnsPagesWithVolumeKeys: boolean;
   readonly tapZones: TapZones;
+  readonly customTapZones: TapZoneMapping;
   readonly pageTurn: PageTurnStyle;
   readonly tapToScroll: TapToScroll;
   readonly autoScrollSpeed: AutoScrollChoice;
@@ -48,7 +55,14 @@ export const READER_BACKGROUNDS: readonly ReaderBackground[] = [
   "grey",
   "white",
 ];
-export const TAP_ZONES: readonly TapZones[] = ["edges", "lShape", "off"];
+export const TAP_ZONES = [
+  "edges",
+  "lShape",
+  "leftHand",
+  "rightHand",
+  "custom",
+  "off",
+] as const;
 export const PAGE_TURN_SPEEDS = ["instant", "fast", "normal", "slow"] as const;
 const PAGE_TURN_STYLES = [...PAGE_TURN_SPEEDS, "slide"] as const;
 export const TAP_TO_SCROLL: readonly TapToScroll[] = ["topAndBottom", "off"];
@@ -72,6 +86,7 @@ export const DEFAULT_LOOK: ReaderLook = {
   showsPageCount: true,
   turnsPagesWithVolumeKeys: false,
   tapZones: "edges",
+  customTapZones: RIGHT_HAND_ZONES,
   pageTurn: "normal",
   tapToScroll: "topAndBottom",
   autoScrollSpeed: "myPace",
@@ -149,6 +164,7 @@ function lookIn(text: string | null): Partial<ReaderLook> {
     showsPageCount: flag(stored.showsPageCount),
     turnsPagesWithVolumeKeys: flag(stored.turnsPagesWithVolumeKeys),
     tapZones: oneOf(TAP_ZONES, stored.tapZones),
+    customTapZones: tapZoneMappingIn(stored.customTapZones),
     pageTurn: oneOf(PAGE_TURN_STYLES, stored.pageTurn),
     tapToScroll: oneOf(TAP_TO_SCROLL, stored.tapToScroll),
     autoScrollSpeed: oneOf(AUTO_SCROLL_CHOICES, stored.autoScrollSpeed),

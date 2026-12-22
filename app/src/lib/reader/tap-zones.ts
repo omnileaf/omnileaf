@@ -5,6 +5,13 @@ import { phoneOf } from "#lib/page/platform.ts";
 import type { TapZones } from "./reader-settings.svelte.ts";
 import type { PageTurn } from "./reading-direction.svelte.ts";
 
+import {
+  LEFT_HAND_ZONES,
+  RIGHT_HAND_ZONES,
+  TAP_ZONE_POSITIONS,
+  type TapZoneMapping,
+} from "./tap-zone-mapping.ts";
+
 export type TapZone =
   | {
       readonly kind: "turn";
@@ -12,7 +19,7 @@ export type TapZone =
       readonly place: string;
       readonly cursor: string;
     }
-  | { readonly kind: "controls" };
+  | { readonly kind: "controls"; readonly place?: string };
 
 export interface PageSides {
   readonly left: PageTurn;
@@ -46,12 +53,56 @@ export function lShapeBottomFor(
     : "acrossTheWidth";
 }
 
-export function tapZonesFor(
+const COLUMN_CURSORS = {
+  left: "cursor-w-resize",
+  middle: "",
+  right: "cursor-e-resize",
+} as const;
+
+export function fixedTapZones(
   zones: TapZones,
+  custom: TapZoneMapping,
+): TapZoneMapping | undefined {
+  switch (zones) {
+    case "leftHand":
+      return LEFT_HAND_ZONES;
+    case "rightHand":
+      return RIGHT_HAND_ZONES;
+    case "custom":
+      return custom;
+    default:
+      return undefined;
+  }
+}
+
+export function tapZonesFor(
+  zones: TapZones | TapZoneMapping,
   sides: PageSides,
   bottom: LShapeBottom,
 ): readonly TapZone[] {
+  if (typeof zones !== "string") {
+    return TAP_ZONE_POSITIONS.map((position): TapZone => {
+      const action = zones[position];
+      const place = "flex-1 min-inline-none";
+      return action === "controls"
+        ? { kind: "controls", place }
+        : {
+            kind: "turn",
+            turn: action,
+            place,
+            cursor: COLUMN_CURSORS[position],
+          };
+    });
+  }
   switch (zones) {
+    case "leftHand":
+    case "rightHand":
+    case "custom":
+      return tapZonesFor(
+        fixedTapZones(zones, RIGHT_HAND_ZONES) ?? RIGHT_HAND_ZONES,
+        sides,
+        bottom,
+      );
     case "off":
       return [CONTROLS];
     case "lShape":

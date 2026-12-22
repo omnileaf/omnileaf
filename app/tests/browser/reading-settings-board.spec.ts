@@ -130,7 +130,7 @@ test("puts each label of Pages and Light beside its control, on phones as on des
   const rightEdge = Math.round(mode.x + mode.width);
 
   for (const [role, name] of [
-    ["group", "Tap zones"],
+    ["combobox", "Tap zones"],
     ["combobox", "Page turn"],
   ] as const) {
     const field = panel.getByRole(role, { name });
