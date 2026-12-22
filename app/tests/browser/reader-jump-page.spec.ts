@@ -348,8 +348,8 @@ test.describe("jumping before cropped strip pages finish loading", () => {
     page,
   }) => {
     await page.setViewportSize({ width: 1000, height: 760 });
-    const preceding = Promise.withResolvers<void>();
-    const target = Promise.withResolvers<void>();
+    const preceding = Promise.withResolvers<undefined>();
+    const target = Promise.withResolvers<undefined>();
     reported.length = 0;
     await page.addInitScript(() => {
       localStorage.setItem("omnileaf.readingMode.newSeries", "longStrip");
@@ -378,7 +378,7 @@ test.describe("jumping before cropped strip pages finish loading", () => {
       await expect.poll(() => reported.at(-1)).toBe(TARGET);
       const scrollTop = () => strip.evaluate((element) => element.scrollTop);
       const before = await scrollTop();
-      preceding.resolve();
+      preceding.resolve(undefined);
       await expect.poll(scrollTop).not.toBe(before);
       await framesPassed(page);
       await expect(slider(page)).toHaveValue("24");
@@ -399,8 +399,8 @@ test.describe("jumping before cropped strip pages finish loading", () => {
       await expect(slider(page)).toHaveValue("1");
       await expect.poll(() => reported.at(-1)).toBe(0);
     } finally {
-      preceding.resolve();
-      target.resolve();
+      preceding.resolve(undefined);
+      target.resolve(undefined);
     }
   });
 });
