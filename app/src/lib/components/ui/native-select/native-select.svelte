@@ -39,6 +39,7 @@
     placeholder,
     usesAppMenu = false,
     onChoose,
+    onMenuClose,
     ...fieldAttributes
   }: FieldAttributes & {
     class?: ClassValue;
@@ -51,6 +52,7 @@
     placeholder?: string | undefined;
     usesAppMenu?: boolean;
     onChoose: (value: Value) => void;
+    onMenuClose?: () => void;
   } = $props();
 
   const platform = currentPlatform();
@@ -81,6 +83,11 @@
       type="single"
       {value}
       onValueChange={choose}
+      onOpenChangeComplete={(open) => {
+        if (!open) {
+          onMenuClose?.();
+        }
+      }}
       items={[...choices]}
     >
       <SelectPrimitive.Trigger

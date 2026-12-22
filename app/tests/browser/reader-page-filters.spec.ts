@@ -33,6 +33,38 @@ async function openSettings(page: Page): Promise<void> {
 async function choose(page: Page, name: string): Promise<void> {
   await setting(page).click();
   await page.getByRole("option", { name, exact: true }).click();
+  await expect(
+    page.getByRole("listbox", { name: READER_FILTER, includeHidden: true }),
+  ).toHaveCount(0);
+}
+
+async function expectActionExposed(button: Locator): Promise<void> {
+  await expect
+    .poll(() =>
+      button.evaluate((element) => {
+        const { left, right, top, bottom } = element.getBoundingClientRect();
+        const x = (left + right) / 2;
+        const y = (top + bottom) / 2;
+        const inset = 1;
+        const points = [
+          [x, y],
+          [left + inset, y],
+          [right - inset, y],
+          [x, top + inset],
+          [x, bottom - inset],
+        ] as const;
+        return points.every(([inline, block]) =>
+          element.contains(document.elementFromPoint(inline, block)),
+        );
+      }),
+    )
+    .toBe(true);
+}
+
+async function clickPreviewAction(page: Page, name: string): Promise<void> {
+  const button = page.getByRole("button", { name, exact: true });
+  await expectActionExposed(button);
+  await button.click();
 }
 
 async function savedLook(page: Page): Promise<Record<string, string | null>> {
@@ -68,7 +100,7 @@ test.describe("page filters", { tag: "@native" }, () => {
     await expect(setting(page)).toHaveCSS("filter", "none");
     expect(await savedLook(page)).toEqual(initial);
 
-    await page.getByRole("button", { name: "Cancel filter preview" }).click();
+    await clickPreviewAction(page, "Cancel filter preview");
     await expect(artwork).toHaveCSS("filter", "none");
     await expect(setting(page)).toHaveText("Original");
     await expect(setting(page)).toBeFocused();
@@ -77,13 +109,13 @@ test.describe("page filters", { tag: "@native" }, () => {
     await page.getByRole("radio", { name: /^This series/u }).click();
     const beforeApply = await savedLook(page);
     await choose(page, "Greyscale");
-    await page.getByRole("button", { name: "Apply filter" }).click();
+    await clickPreviewAction(page, "Apply filter");
     const applied = await savedLook(page);
     expect(applied[SERIES]).toContain('"pageFilter":"greyscale"');
     expect(applied[SHARED]).toEqual(beforeApply[SHARED]);
     await choose(page, "High contrast");
     await expect(artwork).toHaveCSS("filter", "contrast(1.38)");
-    await page.getByRole("button", { name: "Cancel filter preview" }).click();
+    await clickPreviewAction(page, "Cancel filter preview");
     await expect(artwork).toHaveCSS("filter", "grayscale(1)");
     await expect(artwork).toHaveAttribute("src", source ?? "");
     await expect(page.locator("[data-shown-page]")).toHaveAttribute(
@@ -93,6 +125,48 @@ test.describe("page filters", { tag: "@native" }, () => {
 
     await page.reload();
     await expect(artwork).toHaveCSS("filter", "grayscale(1)");
+  });
+
+  test("reveals both preview actions when opening the menu at the drawer edge", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 520 });
+    await page.addInitScript(() => {
+      localStorage.setItem("omnileaf.readerGuide.leftToRight", "seen");
+    });
+    await servePages(page);
+    await page.goto(`/read/${BOOK_ID}`);
+    await openSettings(page);
+    const trigger = setting(page);
+    await trigger.scrollIntoViewIfNeeded();
+
+    const cancel = page.getByRole("button", { name: "Cancel filter preview" });
+    const apply = page.getByRole("button", { name: "Apply filter" });
+    for (const [filter, action] of [
+      ["Paper", cancel],
+      ["Greyscale", apply],
+    ] as const) {
+      await trigger.evaluate((element) => {
+        const scroller = element.closest(".overflow-y-auto");
+        if (scroller === null) {
+          throw new Error("No settings scroller");
+        }
+        scroller.scrollTop +=
+          element.getBoundingClientRect().bottom -
+          scroller.getBoundingClientRect().bottom +
+          2;
+      });
+      await expect(trigger).toBeInViewport({ ratio: 1 });
+      await choose(page, filter);
+      await expectActionExposed(cancel);
+      await expectActionExposed(apply);
+
+      await action.click();
+
+      await expect(trigger).toBeFocused();
+      await expect(cancel).toBeHidden();
+    }
+    await expect(trigger).toHaveText("Greyscale");
   });
 
   for (const pageTurn of ["slide", "instant"] as const) {

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { tick } from "svelte";
   import { Button } from "#lib/components/ui/button/index.ts";
   import { NativeSelect } from "#lib/components/ui/native-select/index.ts";
   import { FILTER_SETTING_LABEL_TYPE } from "#lib/library/filter-sheet-look.ts";
@@ -18,6 +19,7 @@
   }: { settings: ReaderSettings; control: SettingChoiceControl } = $props();
 
   const id = $props.id();
+  let actions = $state<HTMLDivElement>();
   const chrome = getReaderChrome();
   const targetClass = $derived(
     chrome.platform === "ios" || chrome.platform === "android"
@@ -36,20 +38,51 @@
     PAGE_FILTERS.map((value) => ({ value, label: labels[value]() })),
   );
 
-  function focusTrigger(): void {
+  function revealInSettings(
+    element: HTMLElement | null | undefined,
+    alignment: "center" | "nearest",
+  ): void {
+    const scroller = element?.closest<HTMLElement>(".overflow-y-auto");
+    if (!element || !scroller) {
+      return;
+    }
+    const control = element.getBoundingClientRect();
+    const viewport = scroller.getBoundingClientRect();
+    const margin = Number.parseFloat(
+      getComputedStyle(element).scrollMarginBlockEnd,
+    );
+    const above = control.top - viewport.top;
+    const below = control.bottom + margin - viewport.bottom;
+    if (above >= 0 && below <= 0) {
+      return;
+    }
+    scroller.scrollTop +=
+      alignment === "center"
+        ? (above + below - margin) / 2
+        : above < 0
+          ? above
+          : below;
+  }
+
+  function revealActions(): void {
+    revealInSettings(actions, "center");
+  }
+
+  async function focusTrigger(): Promise<void> {
+    await tick();
     const trigger = document.getElementById(id);
     trigger?.focus({ preventScroll: true });
-    trigger?.scrollIntoView({ block: "nearest", inline: "nearest" });
+    revealInSettings(trigger, "nearest");
   }
 
   function cancel(): void {
     settings.cancelPageFilter();
-    focusTrigger();
+    void focusTrigger();
   }
 
   function apply(): void {
     settings.applyPageFilter();
-    focusTrigger();
+    void focusTrigger();
   }
 </script>
 
@@ -75,12 +108,16 @@
     usesAppMenu
     value={settings.visiblePageFilter}
     {choices}
+    onMenuClose={revealActions}
     onChoose={(filter: PageFilter) => {
       settings.previewPageFilter(filter);
     }}
   />
   {#if settings.hasPageFilterPreview}
-    <div class="col-span-full flex flex-wrap justify-end gap-sm">
+    <div
+      bind:this={actions}
+      class="col-span-full flex scroll-mbe-xs flex-wrap justify-end gap-sm"
+    >
       <Button type="button" onclick={cancel} class={targetClass}>
         {m.reader_page_filter_cancel()}
       </Button>
