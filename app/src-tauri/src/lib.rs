@@ -251,9 +251,7 @@ where
 fn open_library(app: &App, config: &RuntimeConfig) -> Result<Option<HomeArrival>, Box<dyn Error>> {
     let data_dir = config.data_dir.as_deref();
     let (folders, home_arrival) = library_folders(app, data_dir)?;
-    app.manage(StoragePlaces {
-        database_folder: folders.database.clone(),
-    });
+    app.manage(StoragePlaces::new(folders.database.clone()));
     let library = tauri::async_runtime::block_on(Library::open(folders.clone(), SystemClock))?;
     #[cfg(target_os = "android")]
     let library = tree_storage::read_trees(app, library, data_dir);

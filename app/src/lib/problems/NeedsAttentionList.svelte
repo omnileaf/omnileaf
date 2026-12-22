@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { HardDrive, Unplug } from "@lucide/svelte";
+  import { ArchiveArrowUp, HardDrive, Unplug } from "@lucide/svelte";
 
   import { Button } from "#lib/components/ui/button/index.ts";
   import { Icon } from "#lib/components/ui/icon/index.ts";
@@ -21,6 +21,7 @@
   const GLYPHS = {
     unplug: Unplug,
     "hard-drive": HardDrive,
+    "archive-restore": ArchiveArrowUp,
   } satisfies Record<ProblemIcon, Glyph>;
 
   let {
@@ -34,9 +35,14 @@
   } = $props();
 
   function keyOf(problem: Problem): string {
-    return problem.kind === "lowSpace"
-      ? "low-space"
-      : problem.missing.folder.id;
+    switch (problem.kind) {
+      case "lowSpace":
+        return "low-space";
+      case "backupsStopped":
+        return "backups-stopped";
+      case "missingFolder":
+        return problem.missing.folder.id;
+    }
   }
 
   const listId = $props.id();
@@ -44,11 +50,38 @@
   const phone = new AndroidPhone();
 </script>
 
+{#snippet fixButton(
+  problem: Problem,
+  fix: string,
+  titleId: string,
+  isBelow: boolean,
+)}
+  <Button
+    type="button"
+    {...look.fix}
+    class={isBelow ? (look.fix.belowClass ?? look.fix.class) : look.fix.class}
+    aria-describedby={titleId}
+    onclick={() => {
+      onFix(problem);
+    }}
+  >
+    {fix}
+  </Button>
+{/snippet}
+
 <ul class={look.list}>
   {#each problems as problem, index (keyOf(problem))}
     {@const wording = problemWording(problem, context)}
     {@const titleId = `${listId}-${String(index)}`}
-    <li class={["flex items-center", look.row, phone.isOn && "ps-lg pe-xl"]}>
+    {@const fixesBelow = phone.isOn && wording.fixesBelow === true}
+    <li
+      class={[
+        "flex",
+        fixesBelow ? "items-start" : "items-center",
+        look.row,
+        phone.isOn && "ps-lg pe-xl",
+      ]}
+    >
       <span aria-hidden="true" class={["flex shrink-0", look.icon]}>
         {#if phone.isOn}
           <Icon name={wording.icon} size={ANDROID_PHONE_ICON_SIZE} />
@@ -62,17 +95,13 @@
           {wording.title}
         </span>
         <span class={["wrap-anywhere", look.detail]}>{wording.detail}</span>
+        {#if fixesBelow}
+          {@render fixButton(problem, wording.fix, titleId, true)}
+        {/if}
       </div>
-      <Button
-        type="button"
-        {...look.fix}
-        aria-describedby={titleId}
-        onclick={() => {
-          onFix(problem);
-        }}
-      >
-        {wording.fix}
-      </Button>
+      {#if !fixesBelow}
+        {@render fixButton(problem, wording.fix, titleId, false)}
+      {/if}
     </li>
   {/each}
 </ul>

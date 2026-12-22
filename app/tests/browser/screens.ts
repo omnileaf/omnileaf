@@ -66,6 +66,8 @@ export interface Screen {
   readonly shows: readonly Shown[];
   readonly excusedIcons?: (platform: Platform) => string | undefined;
   readonly hides?: string;
+  /** A screen only an Android phone shows, which every other platform and width sends away. */
+  readonly isAndroidPhoneOnly?: boolean;
 }
 
 type WireEntry = Awaited<
@@ -906,6 +908,81 @@ export const SCREENS: readonly Screen[] = [
   sampleScreen("animation settings", "/settings/advanced/animations", [
     heading(english.animations_title),
   ]),
+  {
+    ...sampleScreen("backups settings", "/settings/backups", [
+      heading(english.backups_title),
+    ]),
+    isAndroidPhoneOnly: true,
+    backend: sampleLibraryAsking({ backups: "late" }),
+  },
+  {
+    ...sampleScreen("backups after a restore", "/settings/backups", []),
+    isAndroidPhoneOnly: true,
+    backend: sampleLibraryAsking({ backups: "inside" }),
+    open: async (page) => {
+      await page.goto("/settings/backups");
+      await page.getByRole("button", { name: english.backups_restore }).click();
+      await page
+        .getByRole("alertdialog")
+        .getByRole("button", { name: english.backups_restore_confirm })
+        .click();
+      await page
+        .getByRole("listitem")
+        .filter({ hasText: english.backups_restored })
+        .getByRole("button", { name: english.notice_dismiss })
+        .click();
+    },
+    shows: [
+      (page) => page.getByRole("region", { name: english.backups_link_title }),
+    ],
+  },
+  {
+    ...sampleScreen("backups restore preview", "/settings/backups", []),
+    isAndroidPhoneOnly: true,
+    backend: sampleLibraryAsking({ backups: "recent" }),
+    open: async (page) => {
+      await page.goto("/settings/backups");
+      await page.getByRole("button", { name: english.backups_restore }).click();
+    },
+    shows: [
+      (page) =>
+        page.getByRole("alertdialog", { name: english.backups_preview_title }),
+    ],
+  },
+  {
+    ...sampleScreen("backups password", "/settings/backups", []),
+    isAndroidPhoneOnly: true,
+    backend: sampleLibraryAsking({ backups: "recent", restore: "password" }),
+    open: async (page) => {
+      await page.goto("/settings/backups");
+      await page.getByRole("button", { name: english.backups_restore }).click();
+      const asked = page.getByRole("dialog", {
+        name: english.backups_password_title,
+      });
+      await asked.getByLabel(english.backups_password).fill("harbour-gate");
+      await asked.getByRole("button", { name: english.backups_open }).click();
+    },
+    shows: [(page) => page.getByText(english.backups_wrong_password)],
+  },
+  {
+    ...sampleScreen("backups save a copy", "/settings/backups", []),
+    isAndroidPhoneOnly: true,
+    backend: sampleLibraryAsking({ backups: "recent" }),
+    open: async (page) => {
+      await page.goto("/settings/backups");
+      await page
+        .getByRole("button", { name: english.backups_save_copy })
+        .click();
+      const sheet = page.getByRole("dialog", {
+        name: english.backups_copy_title,
+      });
+      await sheet
+        .getByLabel(english.backups_copy_password)
+        .fill("harbour-gate");
+      await sheet.getByLabel(english.backups_copy_confirm).fill("harbor-gate");
+    },
+    shows: [(page) => page.getByText(english.backups_copy_mismatch)],
+  },
   sampleScreen("storage settings", "/settings/storage", [
     heading(english.storage_title),
   ]),

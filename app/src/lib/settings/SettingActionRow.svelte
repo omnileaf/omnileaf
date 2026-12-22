@@ -19,6 +19,7 @@
     readonly description?: string | undefined;
     readonly onPress: () => void;
     readonly bleeds?: boolean;
+    readonly opensDialog?: boolean;
     readonly class?: ClassValue;
   }
 
@@ -28,6 +29,7 @@
     onPress,
     class: className,
     bleeds = false,
+    opensDialog = false,
   }: Props = $props();
 
   const id = $props.id();
@@ -42,6 +44,7 @@
 
 <button
   type="button"
+  aria-haspopup={opensDialog ? "dialog" : undefined}
   class={[
     android.isOn
       ? [

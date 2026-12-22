@@ -431,6 +431,24 @@ async fn a_new_library_holds_nothing_to_back_up_until_something_is_added() {
 }
 
 #[tokio::test]
+async fn reports_the_current_destination_before_it_has_written_a_backup() {
+    let library = TestLibrary::empty("job-destination").await;
+    let private = BackupStatus::read(library.path(), FIRST_RUN_MS);
+
+    library.home_on_android().await;
+    let picked = BackupStatus::read(library.path(), FIRST_RUN_MS);
+    library.link_folder("Shelf").await;
+    run_at(&library, &NoHomeFolders, FIRST_RUN_MS);
+    let fallback = BackupStatus::read(library.path(), FIRST_RUN_MS);
+
+    assert_eq!(private.last_backup, None);
+    assert_eq!(private.destination, BackupPlace::InsideApp);
+    assert_eq!(picked.last_backup, None);
+    assert_eq!(picked.destination, BackupPlace::HomeBackups);
+    assert_eq!(fallback.destination, BackupPlace::InsideApp);
+}
+
+#[tokio::test]
 async fn backs_up_only_when_due_and_changed() {
     let library = TestLibrary::with_a_folder("job-due").await;
     let a_day_later = FIRST_RUN_MS + DAY_MS;
@@ -571,6 +589,61 @@ async fn the_status_tells_the_last_backup_a_later_failure_and_lateness() {
     assert!(!just_in_time.late);
     assert!(late.late);
     assert!(!off.late);
+}
+
+#[test]
+fn the_status_tells_when_backups_began_to_fail_find_no_folder_or_run_late() {
+    let weekly = AutomaticBackups {
+        every: Every::Week,
+        ..AutomaticBackups::default()
+    };
+    let backed_up = BackupRecord {
+        last_success: Some(crate::record::LastSuccess {
+            at_ms: FIRST_RUN_MS,
+            place: BackupPlace::InsideApp,
+            file: "omnileaf-backup".to_owned(),
+            digest: String::new(),
+        }),
+        checked_at_ms: Some(FIRST_RUN_MS),
+        ..BackupRecord::default()
+    };
+    let failing = BackupRecord {
+        last_failure: Some(crate::LastFailure {
+            at_ms: FIRST_RUN_MS + 7 * DAY_MS,
+            kind: FailureKind::Unwritable,
+        }),
+        attempting_since_ms: Some(FIRST_RUN_MS + 6 * DAY_MS),
+        ..backed_up.clone()
+    };
+    let no_folder = BackupRecord {
+        folder_problem: Some(crate::record::FolderProblem {
+            kind: FolderProblemKind::Unreachable,
+            since_ms: FIRST_RUN_MS + 5 * DAY_MS,
+            tree: HOME_TREE.to_owned(),
+        }),
+        ..failing.clone()
+    };
+
+    let fresh = BackupStatus::of(weekly, &backed_up, FIRST_RUN_MS + 6 * DAY_MS);
+    let failed_once = BackupStatus::of(weekly, &failing, FIRST_RUN_MS + 7 * DAY_MS);
+    let folder_first = BackupStatus::of(weekly, &no_folder, FIRST_RUN_MS + 7 * DAY_MS);
+    let late = BackupStatus::of(
+        AutomaticBackups::default(),
+        &backed_up,
+        FIRST_RUN_MS + 4 * DAY_MS,
+    );
+
+    assert_eq!(fresh.stopped_since_ms, None);
+    assert_eq!(
+        failed_once.stopped_since_ms,
+        Some(FIRST_RUN_MS + 6 * DAY_MS)
+    );
+    assert_eq!(
+        folder_first.stopped_since_ms,
+        Some(FIRST_RUN_MS + 5 * DAY_MS)
+    );
+    assert!(late.late);
+    assert_eq!(late.stopped_since_ms, Some(FIRST_RUN_MS + 3 * DAY_MS));
 }
 
 #[test]
@@ -911,6 +984,7 @@ async fn a_half_written_backup_left_by_a_stopped_run_is_deleted_by_the_next() {
         file: left.to_owned(),
         at_ms: FIRST_RUN_MS,
         device: None,
+        safety_digest: None,
     });
     record.save(library.path()).unwrap();
     fs::write(library.path().join(PRIVATE_FOLDER).join(left), b"cut").unwrap();
@@ -1072,6 +1146,54 @@ impl BackupFolder for FlakyFolder {
     fn delete(&self, name: &str) -> io::Result<()> {
         self.inner.delete(name)
     }
+}
+
+#[tokio::test]
+async fn recent_lists_private_fallback_and_readable_home_safety_copies() {
+    let library = TestLibrary::with_a_folder("recent-private-fallback").await;
+    library.home_on_android().await;
+    let home = ScratchFolder::new("recent-private-fallback-home");
+    let provider = FlakyFolder {
+        inner: PathFolder(home.path().join("Backups")),
+        failing: Cell::new(true),
+    };
+    let homes = Fixed(&provider);
+    assert!(provider.names().unwrap().is_empty());
+
+    assert_eq!(
+        now_at(&library, &homes, FIRST_RUN_MS + HOUR_MS),
+        BackupRun::Written(BackupPlace::InsideApp)
+    );
+    let fallback = crate::recent(library.path(), &homes, "Test Phone");
+    assert!(
+        fallback
+            .iter()
+            .any(|row| row.kind == crate::RecentKind::Automatic
+                && row.id.place == BackupPlace::InsideApp)
+    );
+    provider.failing.set(false);
+    let bytes = backup_of(&library).await;
+    let safety = keep_copy_at(&library, &homes, FIRST_RUN_MS + HOUR_MS, &bytes).unwrap();
+    let with_safety = crate::recent(library.path(), &homes, "Test Phone");
+    assert!(
+        with_safety
+            .iter()
+            .any(|row| row.kind == crate::RecentKind::Automatic
+                && row.id.place == BackupPlace::InsideApp)
+    );
+    assert!(with_safety.iter().any(|row| row.kind == crate::RecentKind::BeforeRestoring && row.id.file == safety.file));
+
+    assert_eq!(
+        now_at(&library, &homes, FIRST_RUN_MS + 2 * HOUR_MS),
+        BackupRun::Written(BackupPlace::HomeBackups)
+    );
+    let recovered = crate::recent(library.path(), &homes, "Test Phone");
+    assert!(
+        recovered
+            .iter()
+            .all(|row| row.id.place == BackupPlace::HomeBackups)
+    );
+    assert!(recovered.iter().any(|row| row.kind == crate::RecentKind::BeforeRestoring && row.id.file == safety.file));
 }
 
 #[tokio::test]
@@ -1666,6 +1788,14 @@ async fn only_a_backup_this_device_recorded_can_be_found_from_recent() {
 
     assert_eq!(found.map(|kept| kept.at_ms), Some(FIRST_RUN_MS));
     assert_eq!(
+        crate::recorded_safety_copy(
+            library.path(),
+            &named("omnileaf-2026-12-20-1402.omnileaf-backup"),
+            "forged",
+        ),
+        None
+    );
+    assert_eq!(
         crate::recorded(library.path(), &named("saved.omnileaf-backup")),
         None
     );
@@ -1724,6 +1854,18 @@ async fn the_copy_kept_before_a_restore_undoes_it_from_recent_after_the_notice()
         .unwrap();
     let copy = crate::recorded(library.path(), &row.id).unwrap();
     assert_eq!(copy, restored.kept);
+    assert_eq!(
+        crate::recorded_safety_copy(library.path(), &row.id, "wrong identity"),
+        None
+    );
+    assert_eq!(
+        crate::recorded_safety_copy(
+            library.path(),
+            &row.id,
+            copy.safety_digest.as_deref().unwrap(),
+        ),
+        Some(copy.clone())
+    );
     let file = library.path().join(PRIVATE_FOLDER).join(&copy.file);
     open(library.path())
         .await

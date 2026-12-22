@@ -52,6 +52,7 @@ test("keeps About in a group of its own, after Advanced's", () => {
   expect(routes.slice(-2)).toEqual([
     [
       "/(app)/settings/privacy",
+      "/(app)/settings/backups",
       "/(app)/settings/storage",
       "/(app)/settings/advanced",
     ],
@@ -67,20 +68,21 @@ test("lists every section in the order the Settings nav draws them", () => {
     "/(app)/settings/library",
     "/(app)/settings/reading",
     "/(app)/settings/privacy",
+    "/(app)/settings/backups",
     "/(app)/settings/storage",
     "/(app)/settings/advanced",
     "/(app)/settings/about",
   ]);
 });
 
-test("shows Accessibility only where settings draws Android lists", () => {
-  const onOtherScreens = sectionsShown(SETTINGS_SECTIONS, false);
-  const withAndroidLists = sectionsShown(SETTINGS_SECTIONS, true);
+test("shows Accessibility only where settings draws Android lists, and Backups only on an Android phone", () => {
+  const routesOf = (drawsAndroidLists: boolean, isAndroidPhone: boolean) =>
+    sectionsShown(SETTINGS_SECTIONS, drawsAndroidLists, isAndroidPhone).map(
+      ({ route }) => route,
+    );
 
-  expect(onOtherScreens.map(({ route }) => route)).not.toContain(
-    "/(app)/settings/accessibility",
-  );
-  expect(withAndroidLists.map(({ route }) => route)).toContain(
-    "/(app)/settings/accessibility",
-  );
+  expect(routesOf(false, false)).not.toContain("/(app)/settings/accessibility");
+  expect(routesOf(true, false)).toContain("/(app)/settings/accessibility");
+  expect(routesOf(true, false)).not.toContain("/(app)/settings/backups");
+  expect(routesOf(true, true)).toContain("/(app)/settings/backups");
 });

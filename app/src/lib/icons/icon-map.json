@@ -13,6 +13,10 @@
     "lucide": "app-window",
     "material": "web_asset"
   },
+  "archive-restore": {
+    "lucide": "archive-restore",
+    "material": "settings_backup_restore"
+  },
   "arrow-down": {
     "framework7": "arrow_down",
     "lucide": "arrow-down",

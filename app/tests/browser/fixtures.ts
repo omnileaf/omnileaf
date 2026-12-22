@@ -28,6 +28,7 @@ import type { ScreenSize } from "../../src/lib/library/library-view.ts";
 import {
   DEFAULT_AUTOMATIC_BACKUPS,
   automaticBackupsWith,
+  applyBackupSettings,
 } from "../../src/lib/sample-library/sample-backups.ts";
 import type { KeptReport } from "../../src/lib/problem-report/your-reports.svelte.ts";
 import {
@@ -389,7 +390,10 @@ export const DEFAULT_BACKEND: FakeBackend = {
     isLow: false,
   }),
   automaticBackups: () => automaticBackupsWith(DEFAULT_AUTOMATIC_BACKUPS),
-  changeAutomaticBackups: (settings) => automaticBackupsWith(settings),
+  changeAutomaticBackups: (settings) =>
+    automaticBackupsWith(
+      applyBackupSettings(DEFAULT_AUTOMATIC_BACKUPS, settings),
+    ),
   backUpNow: () => ({ kind: "written", place: "homeBackups" }),
   saveBackupCopy: () => ({ kind: "cancelled" }),
   chooseBackup: () => ({ kind: "cancelled" }),
@@ -890,6 +894,7 @@ export const APP_PAGES = [
   "/settings/general",
   "/settings/general/language",
   "/settings/advanced",
+  "/settings/backups",
   "/settings/about",
   "/settings/about/licences",
   "/settings/about/report",

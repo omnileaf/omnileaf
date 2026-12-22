@@ -47,7 +47,7 @@ impl RestoredFolders {
         .save(data_folder)
     }
 
-    fn save(&self, data_folder: &Path) -> std::io::Result<()> {
+    pub fn save(&self, data_folder: &Path) -> std::io::Result<()> {
         saved_file::save(&data_folder.join(RESTORED_FOLDERS_FILE), self)
     }
 }

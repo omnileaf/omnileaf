@@ -17,7 +17,7 @@ test("loads every state of backups with a status and a Recent list", async () =>
     const recent = await backend.recentBackups();
 
     expect(status.settings.on).toBe(state !== "off");
-    expect(status.late).toBe(state === "late");
+    expect(status.late).toBe(state === "late" || state === "failing");
     expect(recent.length > 0).toBe(state !== "none");
   }
 });
@@ -68,17 +68,21 @@ test("restores the chosen backup once, keeping a safety copy Recent lists and Un
   expect(restored.kind).toBe("restored");
   expect(again.kind).toBe("expired");
   expect(recent[0]?.kind).toBe("beforeRestoring");
-  expect(restored.kind === "restored" && restored.safetyCopy).toEqual(
+  expect(restored.kind === "restored" && restored.safetyCopy?.id).toEqual(
     recent[0]?.id,
   );
   expect(folders).toEqual({
-    folders: [{ name: "Comics", place: "Internal storage" }],
+    folders: [
+      { name: "Comics", place: "Internal storage" },
+      { name: "Manga", place: "SD card" },
+    ],
     putOff: false,
   });
   expect(putOff.putOff).toBe(true);
-  if (restored.kind === "restored") {
-    expect(await backend.undoRestore(restored.safetyCopy)).toBe("undone");
+  if (restored.kind !== "restored" || restored.safetyCopy === null) {
+    throw new Error("the restored sample must offer Undo");
   }
+  expect(await backend.undoRestore(restored.safetyCopy)).toBe("undone");
   expect((await backend.foldersToLink()).folders).toEqual([]);
 });
 
@@ -116,9 +120,15 @@ test("refuses a backup from a newer app or a damaged one, and fails a restore or
   expect(
     chosen.kind === "preview" && (await failing.restoreBackup(chosen.handle)),
   ).toEqual({ kind: "failed" });
-  expect(
-    await undoFails.undoRestore({ place: "homeBackups", file: "copy" }),
-  ).toBe("failed");
+  const toUndo = await undoFails.chooseBackup();
+  if (toUndo.kind !== "preview") {
+    throw new Error("the sample must preview a backup");
+  }
+  const restored = await undoFails.restoreBackup(toUndo.handle);
+  if (restored.kind !== "restored" || restored.safetyCopy === null) {
+    throw new Error("the restored sample must offer Undo");
+  }
+  expect(await undoFails.undoRestore(restored.safetyCopy)).toBe("failed");
 });
 
 test("backs up now into the folder backups go to and saves a copy", async () => {
@@ -206,12 +216,17 @@ test("tells a restore whose safety copy left history out, with no count under Sc
 });
 
 test("says Undo can't run while a book is open", async () => {
-  expect(
-    await backendFor("undo=bookopen").undoRestore({
-      place: "homeBackups",
-      file: "copy",
-    }),
-  ).toBe("bookOpen");
+  const backend = backendFor("undo=bookopen");
+  const chosen = await backend.chooseBackup();
+  if (chosen.kind !== "preview") {
+    throw new Error("the sample must preview a backup");
+  }
+  const restored = await backend.restoreBackup(chosen.handle);
+  if (restored.kind !== "restored" || restored.safetyCopy === null) {
+    throw new Error("the restored sample must offer Undo");
+  }
+
+  expect(await backend.undoRestore(restored.safetyCopy)).toBe("bookOpen");
 });
 
 test("ignores an unknown backups, restore or undo scenario", () => {
@@ -228,4 +243,18 @@ test("ignores an unknown backups, restore or undo scenario", () => {
     scenario.backUpNow,
     scenario.copy,
   ]).toEqual(["none", "succeeds", "succeeds", "written", "saved"]);
+});
+
+test("drops each folder a restore named once a folder is added, as linking it does", async () => {
+  const backend = backendFor();
+  const chosen = await backend.chooseBackup();
+  if (chosen.kind === "preview") {
+    await backend.restoreBackup(chosen.handle);
+  }
+
+  await backend.addLibraryFolder("untilForgotten");
+
+  expect((await backend.foldersToLink()).folders).toEqual([
+    { name: "Manga", place: "SD card" },
+  ]);
 });

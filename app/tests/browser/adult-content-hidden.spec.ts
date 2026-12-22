@@ -896,3 +896,32 @@ test.describe(
     });
   },
 );
+
+test.describe("Backups while 18+ series are hidden", { tag: "@native" }, () => {
+  const hiding = freshSampleLibraryOn("android", { backups: "trimmed" });
+  test.use({ backend: hiding.backend });
+
+  test.beforeEach(async ({ page, platform }) => {
+    test.skip(platform !== "android", "Backups are on Android phones only");
+    hiding.startAfresh();
+    await serveSampleArt(page);
+    await hiding.backend.setLibraryAdultContent({
+      treatment: "hide",
+      countsAgeRatings: true,
+    });
+  });
+
+  test("tell no count of what a backup holds or of the history it left out", async ({
+    page,
+  }) => {
+    await page.goto("/settings/backups");
+
+    await expect(
+      page.getByText(/^The last backup left out reading from before /u),
+    ).toBeVisible();
+    await page.getByRole("button", { name: "Restore…" }).click();
+    await expect(page.getByRole("alertdialog")).toContainText(
+      "Progress, bookmarks, history, categories and tags",
+    );
+  });
+});

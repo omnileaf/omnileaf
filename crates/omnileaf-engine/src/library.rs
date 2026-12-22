@@ -516,13 +516,26 @@ impl Library {
         folders: &[crate::BackupFolder],
     ) -> Result<Vec<crate::BackupFolder>, LibraryError> {
         let linked = self.store.folder_hints().await?;
+        let mut matches = BTreeMap::<_, usize>::new();
+        for here in &linked {
+            *matches
+                .entry((here.name.as_str(), here.place.as_str()))
+                .or_default() += 1;
+        }
         Ok(folders
             .iter()
+            .filter(|folder| folder.kind == crate::BackupFolderKind::Linked)
             .filter(|folder| {
-                folder.kind == crate::BackupFolderKind::Linked
-                    && !linked
-                        .iter()
-                        .any(|here| here.name == folder.name && here.place == folder.place)
+                let Some(remaining) =
+                    matches.get_mut(&(folder.name.as_str(), folder.place.as_str()))
+                else {
+                    return true;
+                };
+                if *remaining == 0 {
+                    return true;
+                }
+                *remaining -= 1;
+                false
             })
             .cloned()
             .collect())

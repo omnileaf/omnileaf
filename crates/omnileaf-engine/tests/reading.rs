@@ -1765,6 +1765,42 @@ async fn names_the_linked_folders_of_a_backup_this_library_does_not_have() {
 }
 
 #[tokio::test]
+async fn linking_one_folder_consumes_only_one_identical_backup_hint() {
+    use omnileaf_engine::{BackupFolder, BackupFolderKind};
+
+    let shelf = Shelf::with_two_books("backup-duplicate-folder-hints").await;
+    let folder = BackupFolder {
+        kind: BackupFolderKind::Linked,
+        name: FOLDER.into(),
+        place: String::new(),
+    };
+    let named = [folder.clone(), folder.clone()];
+
+    assert_eq!(
+        shelf.library.folders_to_link(&named).await.unwrap(),
+        [folder]
+    );
+
+    let relink = ScratchFolder::new("backup-duplicate-folder-relink");
+    let series = relink.path().join(FOLDER).join(SERIES);
+    write_book(&series.join(format!("{FIRST_BOOK}.cbz")), SEED);
+    shelf
+        .library
+        .add_folder(relink.path().join(FOLDER))
+        .await
+        .unwrap();
+
+    assert!(
+        shelf
+            .library
+            .folders_to_link(&named)
+            .await
+            .unwrap()
+            .is_empty()
+    );
+}
+
+#[tokio::test]
 async fn a_copy_to_keep_reads_back_whole_with_its_password_or_without_one() {
     use omnileaf_engine::{BackupPassword, LibraryBackup};
 

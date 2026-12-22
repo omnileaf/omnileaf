@@ -1,0 +1,217 @@
+import { CircleCheck } from "@lucide/svelte";
+
+import type {
+  AutomaticBackups,
+  BackupStatus,
+  commands,
+  FoldersToLink,
+  FolderToLink,
+  RecentBackup,
+} from "#lib/ipc/bindings.ts";
+import { failureNotice, MAY_LAPSE } from "#lib/notices/notice-failure.ts";
+import type { Notice, Notices } from "#lib/notices/notices.ts";
+import { m } from "#lib/paraglide/messages.js";
+
+export type BackupsCommands = Pick<
+  typeof commands,
+  | "automaticBackups"
+  | "changeAutomaticBackups"
+  | "backUpNow"
+  | "recentBackups"
+  | "foldersToLink"
+  | "putOffLinkingFolders"
+>;
+
+const NO_FOLDERS: FoldersToLink = { folders: [], putOff: false };
+
+/** What Settings › Backups shows, read from the automatic record, with Back up now and the automatic settings. */
+export class BackupsPage {
+  status: BackupStatus | undefined = $state.raw();
+  recent: readonly RecentBackup[] = $state.raw([]);
+  foldersToLink: FoldersToLink = $state.raw(NO_FOLDERS);
+  isBackingUp = $state(false);
+  isChanging = $state(false);
+  #shownFailure: Notice | undefined;
+  #statusRead = 0;
+  #recentRead = 0;
+  #foldersRead = 0;
+  #active = true;
+
+  constructor(
+    private readonly backups: BackupsCommands,
+    private readonly notices: () => Pick<Notices, "show" | "withdraw">,
+    private readonly onRead: () => void = () => undefined,
+  ) {}
+
+  get linksFolders(): boolean {
+    return !this.foldersToLink.putOff && this.foldersToLink.folders.length > 0;
+  }
+
+  async load(): Promise<void> {
+    await Promise.all([
+      this.#readStatus(),
+      this.#readRecent(),
+      this.readFoldersToLink(),
+    ]);
+  }
+
+  async #readStatus(): Promise<void> {
+    const read = ++this.#statusRead;
+    const status = await this.backups.automaticBackups();
+    if (
+      this.#isActive() &&
+      read === this.#statusRead &&
+      !this.isChanging &&
+      status.status === "ok"
+    ) {
+      this.status = status.data;
+      this.onRead();
+    }
+  }
+
+  async #readRecent(): Promise<void> {
+    const read = ++this.#recentRead;
+    const recent = await this.backups.recentBackups();
+    if (
+      this.#isActive() &&
+      read === this.#recentRead &&
+      recent.status === "ok"
+    ) {
+      this.recent = recent.data;
+    }
+  }
+
+  async readFoldersToLink(): Promise<void> {
+    const read = ++this.#foldersRead;
+    const folders = await this.backups.foldersToLink();
+    if (
+      this.#isActive() &&
+      read === this.#foldersRead &&
+      folders.status === "ok"
+    ) {
+      this.foldersToLink = folders.data;
+    }
+  }
+
+  restored(folders: FolderToLink[]): void {
+    ++this.#foldersRead;
+    this.foldersToLink = { folders, putOff: false };
+    void this.#readStatus();
+    void this.#readRecent();
+  }
+
+  async change(settings: Partial<AutomaticBackups>): Promise<void> {
+    const before = this.status;
+    if (
+      !this.#isActive() ||
+      before === undefined ||
+      this.isChanging ||
+      this.isBackingUp
+    ) {
+      return;
+    }
+    this.isChanging = true;
+    ++this.#statusRead;
+    const next = { ...before.settings, ...settings };
+    const reloadsRecent = next.keep !== before.settings.keep;
+    if (reloadsRecent) {
+      ++this.#recentRead;
+    }
+    this.status = { ...before, settings: next };
+    try {
+      const changed = await this.backups.changeAutomaticBackups(settings);
+      ++this.#statusRead;
+      this.status = changed.status === "ok" ? changed.data : before;
+      if (this.#isActive() && changed.status === "ok") {
+        this.onRead();
+      }
+      if (reloadsRecent && this.#isActive()) {
+        void this.#readRecent();
+      }
+    } finally {
+      this.isChanging = false;
+    }
+  }
+
+  #isActive(): boolean {
+    return this.#active;
+  }
+
+  dispose(): void {
+    this.#active = false;
+    this.#withdrawFailure();
+  }
+
+  async backUpNow(): Promise<void> {
+    if (!this.#isActive() || this.isBackingUp || this.isChanging) {
+      return;
+    }
+    this.#withdrawFailure();
+    this.isBackingUp = true;
+    try {
+      const made = await this.backups.backUpNow();
+      if (!this.#isActive()) {
+        return;
+      }
+      if (made.status === "error") {
+        this.#fail(m.backups_backup_failed(), true);
+        return;
+      }
+      switch (made.data.kind) {
+        case "written":
+          this.notices().show({
+            tone: "plain",
+            icon: CircleCheck,
+            title: m.backups_backed_up(),
+          });
+          break;
+        case "nothingToBackUp":
+          this.notices().show({
+            tone: "plain",
+            icon: CircleCheck,
+            title: m.backups_nothing_to_back_up(),
+          });
+          break;
+        case "failed":
+          if (made.data.failure === "outOfSpace") {
+            this.#fail(m.backups_out_of_space(), false);
+          } else {
+            this.#fail(m.backups_backup_failed(), true);
+          }
+          break;
+      }
+      await this.#readStatus();
+      void this.#readRecent();
+    } finally {
+      this.isBackingUp = false;
+    }
+  }
+
+  async putOffLinking(): Promise<void> {
+    ++this.#foldersRead;
+    this.foldersToLink = { ...this.foldersToLink, putOff: true };
+    await this.backups.putOffLinkingFolders();
+  }
+
+  #fail(title: string, offersRetry: boolean): void {
+    this.#shownFailure = offersRetry
+      ? {
+          ...failureNotice(title),
+          action: {
+            label: m.backups_try_again(),
+            run: () => {
+              void this.backUpNow();
+            },
+          },
+        }
+      : failureNotice(title, MAY_LAPSE);
+    this.notices().show(this.#shownFailure);
+  }
+
+  #withdrawFailure(): void {
+    if (this.#shownFailure !== undefined) {
+      this.notices().withdraw(this.#shownFailure);
+      this.#shownFailure = undefined;
+    }
+  }
+}

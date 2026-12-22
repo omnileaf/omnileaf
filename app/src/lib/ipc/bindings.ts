@@ -275,7 +275,7 @@ export const commands = {
 	declineCrashReport: () => typedError<null, IpcError>(__TAURI_INVOKE("decline_crash_report")),
 	checkStorage: () => typedError<StorageUse, IpcError>(__TAURI_INVOKE("check_storage")),
 	automaticBackups: () => typedError<BackupStatus, IpcError>(__TAURI_INVOKE("automatic_backups")),
-	changeAutomaticBackups: (settings: AutomaticBackups) => typedError<BackupStatus, IpcError>(__TAURI_INVOKE("change_automatic_backups", { settings })),
+	changeAutomaticBackups: (settings: BackupSettingsChange_Deserialize) => typedError<BackupStatus, IpcError>(__TAURI_INVOKE("change_automatic_backups", { settings })),
 	backUpNow: () => typedError<BackUpNow, IpcError>(__TAURI_INVOKE("back_up_now")),
 	saveBackupCopy: (password: string | null) => typedError<SavedCopy, IpcError>(__TAURI_INVOKE("save_backup_copy", { password })),
 	chooseBackup: () => typedError<ChosenBackup, IpcError>(__TAURI_INVOKE("choose_backup")),
@@ -283,7 +283,7 @@ export const commands = {
 	openSealedBackup: (handle: string, password: string) => typedError<OpenedBackup, IpcError>(__TAURI_INVOKE("open_sealed_backup", { handle, password })),
 	discardChosenBackup: (handle: string) => __TAURI_INVOKE<void>("discard_chosen_backup", { handle }),
 	restoreBackup: (handle: string) => typedError<RestoreOutcome, IpcError>(__TAURI_INVOKE("restore_backup", { handle })),
-	undoRestore: (safetyCopy: RecentId) => typedError<UndoOutcome, IpcError>(__TAURI_INVOKE("undo_restore", { safetyCopy })),
+	undoRestore: (safetyCopy: SafetyCopyId) => typedError<UndoOutcome, IpcError>(__TAURI_INVOKE("undo_restore", { safetyCopy })),
 	recentBackups: () => typedError<RecentBackup[], IpcError>(__TAURI_INVOKE("recent_backups")),
 	foldersToLink: () => typedError<FoldersToLink, IpcError>(__TAURI_INVOKE("folders_to_link")),
 	putOffLinkingFolders: () => typedError<null, IpcError>(__TAURI_INVOKE("put_off_linking_folders")),
@@ -398,10 +398,25 @@ export type BackupPlace =
 /**  The app's own `backups` folder, erased with the app. */
 "insideApp";
 
+export type BackupSettingsChange = BackupSettingsChange_Serialize | BackupSettingsChange_Deserialize;
+
+export type BackupSettingsChange_Deserialize = {
+	on?: boolean | null,
+	every?: Every | null,
+	keep?: Keep | null,
+};
+
+export type BackupSettingsChange_Serialize = {
+	on?: boolean | null,
+	every?: Every | null,
+	keep?: Keep | null,
+};
+
 /**  What the Backups page shows about automatic backups. */
 export type BackupStatus = {
 	settings: AutomaticBackups,
 	lastBackup: LastBackup | null,
+	destination: BackupPlace,
 	/**  The last failure, only when no backup succeeded after it. */
 	failure: LastFailure | null,
 	/**  Automatic backups are on but none ran for longer than twice the interval and a day, as when Android stops the app's jobs. */
@@ -409,6 +424,8 @@ export type BackupStatus = {
 	/**  Why backups go inside the app instead of the home folder's Backups folder, and since when. */
 	folderProblem: HomeFolderProblem | null,
 	historyLeftOut: HistoryLeftOutShown | null,
+	/**  When backups began failing, finding no folder or running late, whichever came first, crossing as a plain number. */
+	stoppedSinceMs: number | null,
 };
 
 /**  What's wrong with a book that opens with fewer pages than its file promises, the pages past the last one in `pages` being the ones lost. */
@@ -514,7 +531,7 @@ export type CheckedForUpdates = {
 };
 
 /**  How choosing a backup to restore ended; a handle names the backup the restore then uses. */
-export type ChosenBackup = { kind: "cancelled" } | { kind: "refused"; refusal: Refusal } | { kind: "needsPassword"; handle: string } | { kind: "preview"; handle: string; preview: RestorePreview };
+export type ChosenBackup = { kind: "cancelled" } | { kind: "refused"; refusal: Refusal } | { kind: "needsPassword"; handle: string } | { kind: "preview"; handle: string; preview: RestorePreview } | { kind: "safetyCopy"; handle: string; preview: RestorePreview };
 
 export type ChosenHomeFolder = {
 	location: string,
@@ -1299,9 +1316,9 @@ export type RescanOutcome = {
 /**  How a restore ended; every outcome but a restore and a failure keeps the chosen backup for another try. */
 export type RestoreOutcome = 
 /**  Restored, with the safety copy Undo restores and the folders the backup names that this library lacks. */
-{ kind: "restored"; safetyCopy: RecentId; foldersToLink: FolderToLink[]; 
+{ kind: "restored"; safetyCopy: SafetyCopyId | null; foldersToLink: FolderToLink[]; 
 /**  The oldest history the safety copy left out to stay within the format's limits, which Undo cannot bring back. */
-historyLeftOut: HistoryLeftOutShown | null } | { kind: "bookOpen" } | 
+historyLeftOut: HistoryLeftOutShown | null } | { kind: "undone" } | { kind: "bookOpen" } | 
 /**  The handle was let go of: another backup was chosen, the page reloaded or it went untouched too long. */
 { kind: "expired" } | 
 /**  The safety copy could not be written, so nothing was restored. */
@@ -1324,6 +1341,11 @@ export type RestorePreview = {
 };
 
 export type ResultKept = "untilForgotten" | "never";
+
+export type SafetyCopyId = {
+	id: RecentId,
+	digest: string,
+};
 
 /**  How saving a copy through the system's Save picker ended. */
 export type SavedCopy = { kind: "cancelled" } | 

@@ -161,3 +161,45 @@ test.each([
     expect(words).toMatchObject({ title: "Comics looks empty", fix });
   },
 );
+
+test("says backups stopped because of the folder, with its fix, and with stand-ins under Screenshot mode", () => {
+  const stopped: Problem = {
+    kind: "backupsStopped",
+    stopped: {
+      attention: { kind: "folder", problem: "unreachable" },
+      home: "Home",
+    },
+  };
+
+  expect(wordsOf(stopped)).toEqual({
+    title: "Backups stopped",
+    detail: "Omnileaf can’t save to Home › Backups.",
+    fix: "Choose the folder again",
+  });
+  expect(wordsOf(stopped, true).detail).not.toContain("Home");
+});
+
+test("says how long ago the last backup ran when backups were missed", () => {
+  expect(
+    wordsOf({
+      kind: "backupsStopped",
+      stopped: { attention: { kind: "missed", days: 4 }, home: "Home" },
+    }),
+  ).toEqual({
+    title: "Backups stopped",
+    detail: "The last backup was 4 days ago.",
+    fix: "Back up now",
+  });
+});
+
+test("offers another folder when the folder can't hold backups", () => {
+  expect(
+    wordsOf({
+      kind: "backupsStopped",
+      stopped: {
+        attention: { kind: "folder", problem: "cannotHoldBackups" },
+        home: "Home",
+      },
+    }).fix,
+  ).toBe("Choose a folder");
+});

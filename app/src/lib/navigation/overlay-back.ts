@@ -382,11 +382,24 @@ export function closesOnBackIn(
 ): Attachment<HTMLElement> {
   return (element) => {
     let release: (() => void) | undefined;
+    let isAttached = true;
     const holdWhileOpen = (): void => {
       release = overlays.hold(() => {
+        const popped = release;
+        release = undefined;
         closeLikeEscape(element);
         follower?.closed?.();
+        holdAgainIfStillOpen(popped);
       }, follower);
+    };
+    /** An overlay busy with what it was asked to do stays open on Back, so it takes a new entry once its own update has settled. */
+    const holdAgainIfStillOpen = (popped: (() => void) | undefined): void => {
+      setTimeout(() => {
+        popped?.();
+        if (isAttached && release === undefined && !isClosing(element)) {
+          holdWhileOpen();
+        }
+      }, 0);
     };
     const followOpenState = (): void => {
       if (isClosing(element)) {
@@ -405,6 +418,7 @@ export function closesOnBackIn(
       attributeFilter: [OPEN_STATE_ATTRIBUTE],
     });
     return () => {
+      isAttached = false;
       watching.disconnect();
       release?.();
       follower?.gone?.();

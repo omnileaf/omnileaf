@@ -7,15 +7,22 @@ import { folderStandIn } from "#lib/screenshot-mode/stand-ins.ts";
 import { formatBytes } from "#lib/storage/bytes.ts";
 import type { DeviceWord } from "#lib/storage/device.ts";
 
-import type { Problem } from "./needs-attention.svelte";
+import { homeBackupsPlace } from "#lib/backups/backup-words.ts";
 
-export type ProblemIcon = Extract<IconName, "unplug" | "hard-drive">;
+import type { BackupsStopped, Problem } from "./needs-attention.svelte";
+
+export type ProblemIcon = Extract<
+  IconName,
+  "unplug" | "hard-drive" | "archive-restore"
+>;
 
 export interface ProblemWording {
   readonly icon: ProblemIcon;
   readonly title: string;
   readonly detail: string;
   readonly fix: string;
+  /** The fix sits under the words on a phone, where its longer label leaves the words no room beside it. */
+  readonly fixesBelow?: boolean;
 }
 
 const FOLDER_TITLES = {
@@ -92,11 +99,46 @@ export interface WordingContext {
   readonly device: DeviceWord;
 }
 
+function backupsStoppedWording(
+  { attention, home }: BackupsStopped,
+  usesStandIns: boolean,
+): ProblemWording {
+  const words = {
+    icon: "archive-restore",
+    title: m.backups_stopped(),
+    fixesBelow: true,
+  } as const;
+  return attention.kind === "folder"
+    ? {
+        ...words,
+        detail: m.backups_attention_folder({
+          place: homeBackupsPlace(home, usesStandIns),
+        }),
+        fix:
+          attention.problem === "unreachable"
+            ? m.backups_choose_folder_again()
+            : m.backups_choose_folder(),
+      }
+    : {
+        ...words,
+        detail:
+          attention.days === null
+            ? m.backups_summary_none()
+            : m.backups_attention_days({ count: attention.days }),
+        fix: m.backups_back_up_now(),
+      };
+}
+
 export function problemWording(
   problem: Problem,
   { usesStandIns, device }: WordingContext,
 ): ProblemWording {
-  return problem.kind === "lowSpace"
-    ? lowSpaceWording(problem.freeBytes, device)
-    : missingFolderWording(problem.missing, usesStandIns);
+  switch (problem.kind) {
+    case "lowSpace":
+      return lowSpaceWording(problem.freeBytes, device);
+    case "missingFolder":
+      return missingFolderWording(problem.missing, usesStandIns);
+    case "backupsStopped":
+      return backupsStoppedWording(problem.stopped, usesStandIns);
+  }
 }

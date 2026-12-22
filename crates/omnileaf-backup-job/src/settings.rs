@@ -17,6 +17,28 @@ pub struct AutomaticBackups {
     pub keep: Keep,
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase", default)]
+pub struct BackupSettingsChange {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub on: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub every: Option<Every>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub keep: Option<Keep>,
+}
+
+impl BackupSettingsChange {
+    #[must_use]
+    pub fn apply_to(self, current: AutomaticBackups) -> AutomaticBackups {
+        AutomaticBackups {
+            on: self.on.unwrap_or(current.on),
+            every: self.every.unwrap_or(current.every),
+            keep: self.keep.unwrap_or(current.keep),
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Type)]
 #[serde(rename_all = "camelCase")]
 pub enum Every {

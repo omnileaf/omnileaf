@@ -621,12 +621,12 @@ async function settle(): Promise<void> {
   }
 }
 
-function openedOverlay() {
+function openedOverlay(closesOnEscape = true) {
   const { overlays, page } = overlayBack();
   const element = document.createElement("div");
   element.dataset["state"] = "open";
   element.addEventListener("keydown", (event) => {
-    if (event.key === "Escape") {
+    if (event.key === "Escape" && closesOnEscape) {
       element.dataset["state"] = "closed";
     }
   });
@@ -683,6 +683,18 @@ test("gives no entry back when the page going back is what closes an overlay", a
   await settle();
 
   expect(page.entries.steps).toEqual([]);
+});
+
+test("holds a new entry for an overlay that stays open when the page goes back, so Back again stays on the page", async () => {
+  const { overlays, page } = openedOverlay(false);
+
+  page.goBack();
+  await new Promise((settled) => {
+    setTimeout(settled, 0);
+  });
+
+  expect(page.entries.pushed).toBe(2);
+  expect(overlays.willTakeBack()).toBe(true);
 });
 
 test("takes a new entry for an overlay reopened while it was still closing, once the old one is given back", async () => {

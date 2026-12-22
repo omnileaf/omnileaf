@@ -87,8 +87,8 @@ import {
   DEFAULT_AUTOMATIC_BACKUPS,
   RESTORE_OUTCOMES,
   type RestoreScenario,
+  applyBackupSettings,
   sampleBackupCommands,
-  sampleBackupStatus,
   UNDO_OUTCOMES,
   type UndoScenario,
 } from "./sample-backups.ts";
@@ -1472,6 +1472,15 @@ export function sampleBackend(
     coversBytes: SAMPLE_STORAGE.coversBytes,
   };
   let automaticBackups = DEFAULT_AUTOMATIC_BACKUPS;
+  const sampleBackups = sampleBackupCommands({
+    state: scenario.backups,
+    restore: scenario.restore,
+    undo: scenario.undo,
+    backUpNow: scenario.backUpNow,
+    copy: scenario.copy,
+    hidesAdult,
+    settings: () => automaticBackups,
+  });
   const missingFolder = {
     isFound: scenario.missing === "none",
     isShownAnyway: scenario.shownMissing === "anyway",
@@ -2170,6 +2179,7 @@ export function sampleBackend(
     libraryProblem: () => null,
     homeArrival: () => null,
     addLibraryFolder: (kept) => {
+      sampleBackups.linkNextFolder();
       const restored = restoreRemovedBooks();
       const skipped =
         scenario.skipped === "types"
@@ -2310,20 +2320,12 @@ export function sampleBackend(
       ],
       next: null,
     }),
-    automaticBackups: () =>
-      sampleBackupStatus(scenario.backups, automaticBackups, hidesAdult()),
+    automaticBackups: () => sampleBackups.status(automaticBackups),
     changeAutomaticBackups: (settings) => {
-      automaticBackups = settings;
-      return sampleBackupStatus(scenario.backups, settings, hidesAdult());
+      automaticBackups = applyBackupSettings(automaticBackups, settings);
+      return sampleBackups.status(automaticBackups);
     },
-    ...sampleBackupCommands({
-      state: scenario.backups,
-      restore: scenario.restore,
-      undo: scenario.undo,
-      backUpNow: scenario.backUpNow,
-      copy: scenario.copy,
-      hidesAdult,
-    }),
+    ...sampleBackups.commands,
     checkStorage: () => {
       const freeBytes =
         SAMPLE_STORAGE.freeBytes[scenario.space] +

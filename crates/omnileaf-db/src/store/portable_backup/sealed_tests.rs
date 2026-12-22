@@ -54,6 +54,17 @@ fn a_sealed_file_reads_back_as_it_was_written() {
     assert_eq!(backup.header, Some(header_of(&data)));
 }
 
+#[test]
+fn opens_a_legacy_backup_sealed_with_only_white_space() {
+    let data = invented_library(5);
+    let typed = "\u{a0} \t";
+    let file = sealed_file(&data, &header_of(&data), &password(typed), CHEAP, 1);
+
+    let backup = read(&file, typed).unwrap();
+
+    assert_eq!(backup.data, data);
+}
+
 #[tokio::test]
 async fn a_sealed_export_restores_the_library_a_plain_export_does() {
     let source = ScratchLibrary::new("portable-sealed-source");

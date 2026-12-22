@@ -14,7 +14,9 @@ mod status;
 
 pub use folder::{BackupFolder, FOLDER_STEPS, HomeFolders, PRIVATE_FOLDER, PathFolder};
 pub use names::backup_name;
-pub use recent::{RecentBackup, RecentId, RecentKind, recent, recorded};
+pub use recent::{
+    RecentBackup, RecentId, RecentKind, recent, recorded, recorded_safety_copy, recorded_with_kind,
+};
 pub use record::{
     BackupPlace, BackupRecord, FailureKind, FolderProblem, FolderProblemKind, HistoryLeftOut,
     KeptBackup, LastFailure, LastSuccess,
@@ -25,7 +27,7 @@ pub use run::{
     BackupRun, EngineTurn, Making, SharedTurn, back_up_if_due, back_up_now, drop_before_restore,
     home_folder_chosen, keep_before_restore, record_crash,
 };
-pub use settings::{AutomaticBackups, Every, Keep};
+pub use settings::{AutomaticBackups, BackupSettingsChange, Every, Keep};
 pub use status::{BackupStatus, HistoryLeftOutShown, HomeFolderProblem, LastBackup};
 
 #[cfg(test)]

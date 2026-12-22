@@ -21,7 +21,7 @@ private const val SLOWEST_WRITE_BYTES_PER_SECOND = 256L * 1024
 
 /** The Backups folder inside a home folder picked on Android, which the backup engine calls by these names through JNI. */
 internal interface BackupHomes {
-    /** The names in the Backups folder, made when missing, or null when Android no longer lets the app reach the home folder. */
+    /** The names in the Backups folder, empty when missing, or null when Android no longer lets the app reach the home folder. */
     fun names(tree: String): Array<String>?
 
     /** 0 once [bytes] are written, flushed and read back unchanged, -2 when the provider can't hold backups, else -1. */
@@ -52,7 +52,15 @@ internal class TreeBackupHomes(
     private val documents = BackupDocuments(resolver)
 
     override fun names(tree: String): Array<String>? =
-        steps.run(STEP_LIMIT, { reached { documents.children(documents.backups(tree.toUri())).keys.toTypedArray() } })
+        steps.run(
+            STEP_LIMIT,
+            {
+                reached {
+                    val folder = documents.existingBackups(tree.toUri())
+                    if (folder == null) emptyArray() else documents.children(folder).keys.toTypedArray()
+                }
+            },
+        )
 
     override fun put(
         tree: String,

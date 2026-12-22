@@ -9,8 +9,9 @@ mod chosen;
 pub(crate) use android::{chosen_backups, expire_choices};
 use omnileaf_backup_job::{
     BackUpNow, FailureKind, FolderToLink, HistoryLeftOutShown, KeptBackup, RecentBackup, RecentId,
-    RestoredFolders,
 };
+#[cfg(any(target_os = "android", test))]
+use omnileaf_engine::LibraryBackup;
 use omnileaf_engine::{
     BackupFolder, BackupFolderKind, BackupRefusal, BackupSaveFailure, Library, LibraryError,
     RestorePreview, Restored, describe_error,
@@ -80,6 +81,10 @@ pub(crate) enum ChosenBackup {
         handle: String,
         preview: RestorePreview,
     },
+    SafetyCopy {
+        handle: String,
+        preview: RestorePreview,
+    },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Type)]
@@ -118,6 +123,28 @@ pub(crate) enum OpenedBackup {
     Expired,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq, serde::Deserialize, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct SafetyCopyId {
+    id: RecentId,
+    digest: String,
+}
+
+#[cfg(any(target_os = "android", test))]
+fn read_checked_safety_copy(
+    mut source: impl std::io::Read + std::io::Seek,
+    kept: &KeptBackup,
+) -> Result<LibraryBackup, Refusal> {
+    if !kept
+        .matches_safety_copy(&mut source)
+        .map_err(|_| Refusal::Unreadable)?
+    {
+        return Err(Refusal::Damaged);
+    }
+    source.rewind().map_err(|_| Refusal::Unreadable)?;
+    LibraryBackup::read(source).map_err(|error| refusal_of(&error))
+}
+
 /// How a restore ended; every outcome but a restore and a failure keeps the chosen backup for another try.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Type)]
 #[serde(
@@ -132,11 +159,12 @@ pub(crate) enum OpenedBackup {
 pub(crate) enum RestoreOutcome {
     /// Restored, with the safety copy Undo restores and the folders the backup names that this library lacks.
     Restored {
-        safety_copy: RecentId,
+        safety_copy: Option<SafetyCopyId>,
         folders_to_link: Vec<FolderToLink>,
         /// The oldest history the safety copy left out to stay within the format's limits, which Undo cannot bring back.
         history_left_out: Option<HistoryLeftOutShown>,
     },
+    Undone,
     BookOpen,
     /// The handle was let go of: another backup was chosen, the page reloaded or it went untouched too long.
     Expired,
@@ -271,14 +299,13 @@ pub(crate) fn discard_chosen_backup(app: AppHandle, handle: String) {
 pub(crate) async fn restore_backup(
     app: AppHandle,
     library: State<'_, Library>,
-    places: State<'_, StoragePlaces>,
     handle: String,
 ) -> Result<RestoreOutcome, IpcError> {
     #[cfg(target_os = "android")]
-    return android::restore(&app, &library, &places.database_folder, handle).await;
+    return android::restore(&app, &library, handle).await;
     #[cfg(not(target_os = "android"))]
     {
-        let _ = (app, library, places, handle);
+        let _ = (app, library, handle);
         Err(IpcError::backups_unavailable())
     }
 }
@@ -289,7 +316,7 @@ pub(crate) async fn undo_restore(
     app: AppHandle,
     library: State<'_, Library>,
     places: State<'_, StoragePlaces>,
-    safety_copy: RecentId,
+    safety_copy: SafetyCopyId,
 ) -> Result<UndoOutcome, IpcError> {
     #[cfg(target_os = "android")]
     return android::undo(&app, &library, &places.database_folder, &safety_copy).await;
@@ -318,10 +345,7 @@ pub(crate) async fn folders_to_link(
     library: State<'_, Library>,
     places: State<'_, StoragePlaces>,
 ) -> Result<FoldersToLink, IpcError> {
-    let folder = places.database_folder.clone();
-    let restored = tauri::async_runtime::spawn_blocking(move || RestoredFolders::read(&folder))
-        .await
-        .map_err(|error| IpcError::internal(&error))?;
+    let restored = places.restored_folders();
     let named: Vec<BackupFolder> = restored.folders.into_iter().map(linked).collect();
     let missing = library.folders_to_link(&named).await?;
     Ok(FoldersToLink {
@@ -335,10 +359,9 @@ pub(crate) async fn folders_to_link(
 pub(crate) async fn put_off_linking_folders(
     places: State<'_, StoragePlaces>,
 ) -> Result<(), IpcError> {
-    let folder = places.database_folder.clone();
-    tauri::async_runtime::spawn_blocking(move || RestoredFolders::put_off(&folder))
+    places
+        .change_restored_folders(|folders| folders.put_off = true)
         .await
-        .map_err(|error| IpcError::internal(&error))?
         .map_err(|error| IpcError::internal(&error))
 }
 
@@ -399,10 +422,13 @@ where
     };
     let tells_counts = tells_counts.await.unwrap_or(false);
     RestoreOutcome::Restored {
-        safety_copy: RecentId {
-            place: restored.kept.place,
-            file: restored.kept.file,
-        },
+        safety_copy: restored.kept.safety_digest.map(|digest| SafetyCopyId {
+            id: RecentId {
+                place: restored.kept.place,
+                file: restored.kept.file,
+            },
+            digest,
+        }),
         folders_to_link,
         history_left_out: restored
             .history_left_out
@@ -476,6 +502,77 @@ mod tests {
 
     fn of(error: omnileaf_db::Error) -> LibraryError {
         LibraryError::from(error)
+    }
+
+    #[tokio::test]
+    async fn a_chosen_safety_copy_is_consumed_as_previewed_after_the_document_changes() {
+        use chosen::{Choice, Chosen};
+        use omnileaf_backup_job::{BackupFolder, HomeFolders, Making, PRIVATE_FOLDER, PathFolder};
+        use omnileaf_engine::{BackupMaking, SystemClock};
+        use omnileaf_testkit::ScratchFolder;
+        use std::{
+            fs::{self, File},
+            sync::Mutex,
+            time::Instant,
+        };
+
+        struct Home(PathFolder);
+        impl HomeFolders for Home {
+            fn backups_in(&self, _tree: &str) -> Box<dyn BackupFolder + '_> {
+                Box::new(PathFolder(self.0.0.clone()))
+            }
+        }
+
+        let data = ScratchFolder::new("verified-safety-copy");
+        let library = Library::open(data.path().to_path_buf(), SystemClock)
+            .await
+            .unwrap();
+        let making = |made_at_ms| BackupMaking {
+            app_version: "0.1.0".into(),
+            device: "Test Phone".into(),
+            made_at_ms,
+            utc_offset_minutes: 0,
+            tells_counts: true,
+        };
+        let original = library
+            .export_backup(making(100), Vec::new())
+            .await
+            .unwrap()
+            .out;
+        let replacement = library
+            .export_backup(making(200), Vec::new())
+            .await
+            .unwrap()
+            .out;
+        let kept = omnileaf_backup_job::keep_before_restore(
+            data.path(),
+            &Home(PathFolder(data.path().join("Backups"))),
+            &Making {
+                app_version: "0.1.0".into(),
+                device: "Test Phone".into(),
+                now_ms: 100,
+                utc_offset_minutes: 0,
+            },
+            &Mutex::new(()),
+            &original,
+        )
+        .unwrap();
+        let path = data.path().join(PRIVATE_FOLDER).join(&kept.file);
+        let parsed = read_checked_safety_copy(File::open(&path).unwrap(), &kept).unwrap();
+        let mut chosen = Chosen::<_, ()>::default();
+        let now = Instant::now();
+        chosen.hold("confirmed".into(), Choice::SafetyCopy(parsed), now);
+
+        fs::write(&path, replacement).unwrap();
+        assert!(read_checked_safety_copy(File::open(&path).unwrap(), &kept).is_err());
+        let Some(Choice::SafetyCopy(held)) = chosen.take("confirmed", now) else {
+            panic!("the validated safety copy must be bound to its handle");
+        };
+        let preview = held.preview();
+        library.restore_backup(held).await.unwrap();
+
+        assert_eq!(preview.made_at_ms, Some(100));
+        assert!(chosen.take("confirmed", now).is_none());
     }
 
     #[test]
@@ -583,6 +680,7 @@ mod tests {
                 file: "omnileaf-before-restore-2026-12-20-1402.omnileaf-backup".into(),
                 at_ms: 1,
                 device: None,
+                safety_digest: Some("test safety copy digest".to_owned()),
             },
             folders: vec![
                 folder(BackupFolderKind::Home, "Omnileaf"),
@@ -645,7 +743,7 @@ mod tests {
                 folders_to_link,
                 history_left_out,
             } => (
-                safety_copy,
+                safety_copy.unwrap().id,
                 folders_to_link,
                 history_left_out.and_then(|left_out| left_out.sessions),
                 history_left_out.and_then(|left_out| left_out.kept_from_ms),
@@ -689,10 +787,13 @@ mod tests {
     #[test]
     fn outcomes_reach_the_interface_tagged_by_kind() {
         let restored = RestoreOutcome::Restored {
-            safety_copy: RecentId {
-                place: omnileaf_backup_job::BackupPlace::HomeBackups,
-                file: "omnileaf-before-restore-2026-12-20-1402.omnileaf-backup".into(),
-            },
+            safety_copy: Some(SafetyCopyId {
+                id: RecentId {
+                    place: omnileaf_backup_job::BackupPlace::HomeBackups,
+                    file: "omnileaf-before-restore-2026-12-20-1402.omnileaf-backup".to_owned(),
+                },
+                digest: "fixture digest".to_owned(),
+            }),
             folders_to_link: Vec::new(),
             history_left_out: None,
         };
@@ -702,8 +803,11 @@ mod tests {
             serde_json::json!({
                 "kind": "restored",
                 "safetyCopy": {
-                    "place": "homeBackups",
-                    "file": "omnileaf-before-restore-2026-12-20-1402.omnileaf-backup",
+                    "id": {
+                        "place": "homeBackups",
+                        "file": "omnileaf-before-restore-2026-12-20-1402.omnileaf-backup",
+                    },
+                    "digest": "fixture digest",
                 },
                 "foldersToLink": [],
                 "historyLeftOut": null,
