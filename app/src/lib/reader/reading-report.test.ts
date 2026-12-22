@@ -261,3 +261,63 @@ test("tells the core nothing of turning past the end before restoring or after c
     ]);
   });
 });
+
+test("keeps queued progress and closes the session while browsing with progress locked", async () => {
+  const { core, heard, letThrough } = listeningCore({ holdsPagesShown: true });
+  const report = new ReadingReport(bookId(), core, ignoreFailure);
+  report.show(0);
+  report.show(1);
+  await expect.poll(() => heard).toHaveLength(2);
+
+  report.lockAt(1);
+  report.show(7);
+  report.turnedPastEnd();
+  report.close();
+  letThrough();
+
+  expect(await report.settled).toBe(true);
+  expect(report.hasTurnedPastEnd).toBe(false);
+  expect(heard).toEqual([
+    ["restored", bookId(), 0],
+    ["shown", bookId(), 1],
+    ["closed", bookId()],
+  ]);
+});
+
+test("records the lock page and resumes reporting after returning to it", async () => {
+  const { core, heard } = listeningCore();
+  const report = new ReadingReport(bookId(), core, ignoreFailure);
+  report.show(0);
+
+  report.lockAt(1);
+  report.show(7);
+  report.unlockAt(1);
+  report.show(1);
+  report.show(2);
+
+  expect(await report.settled).toBe(true);
+  expect(heard).toEqual([
+    ["restored", bookId(), 0],
+    ["shown", bookId(), 1],
+    ["shown", bookId(), 2],
+  ]);
+});
+
+test("can return to the anchor in a layout that reports a different visible page", async () => {
+  const { core, heard } = listeningCore();
+  const report = new ReadingReport(bookId(), core, ignoreFailure);
+  report.show(0);
+
+  report.lockAt(5);
+  report.show(2);
+  report.unlockAt(6);
+  report.show(6);
+  report.show(4);
+
+  expect(await report.settled).toBe(true);
+  expect(heard).toEqual([
+    ["restored", bookId(), 0],
+    ["shown", bookId(), 5],
+    ["shown", bookId(), 4],
+  ]);
+});

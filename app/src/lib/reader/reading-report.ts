@@ -38,7 +38,9 @@ export function readingReportsFor(document: Document): ReadingReportQueue {
 }
 
 export class ReadingReport {
-  #isRestored = false;
+  #lastPage: number | undefined;
+  #returnedTo: number | undefined;
+  #isLocked = false;
   #isClosed = false;
   #hasTurnedPastEnd = false;
   #heard = Promise.resolve(true);
@@ -54,19 +56,36 @@ export class ReadingReport {
   }
 
   show(page: number): void {
-    if (this.#isClosed) {
+    if (this.#isClosed || this.#isLocked) {
       return;
     }
-    if (this.#isRestored) {
+    const isReturning = page === this.#returnedTo;
+    this.#returnedTo = undefined;
+    if (isReturning || page === this.#lastPage) {
+      return;
+    }
+    const wasRestored = this.#lastPage !== undefined;
+    this.#lastPage = page;
+    if (wasRestored) {
       this.#send(() => this.core.shown(this.book, page));
       return;
     }
-    this.#isRestored = true;
     this.#send(() => this.core.restored(this.book, page));
   }
 
+  lockAt(page: number): void {
+    this.#returnedTo = undefined;
+    this.show(page);
+    this.#isLocked = true;
+  }
+
+  unlockAt(page: number): void {
+    this.#returnedTo = page;
+    this.#isLocked = false;
+  }
+
   turnedPastEnd(): void {
-    if (this.#isRestored && !this.#isClosed) {
+    if (this.#lastPage !== undefined && !this.#isClosed && !this.#isLocked) {
       this.#hasTurnedPastEnd = true;
       this.#send(() => this.core.turnedPastEnd(this.book));
     }
