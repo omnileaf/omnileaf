@@ -203,7 +203,6 @@
 
   const HISTORY_FOCUS_TARGETS = "[data-history-series], [data-history-book]";
 
-  // Moving a keyed group can blur its focused book during the DOM update.
   let focusBeforeRefresh: HTMLElement | undefined;
   $effect.pre(() => {
     const active = document.activeElement;
