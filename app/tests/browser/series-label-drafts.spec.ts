@@ -24,6 +24,7 @@ import {
   expectNothingReal,
   SCREENSHOT_MODE_SHORTCUT,
 } from "./screenshot-mode-names.ts";
+import { ANIMATIONS_PREFERENCE_KEY } from "../../src/lib/appearance/animations-preference.ts";
 import { sampleSeriesId } from "../../src/lib/sample-library/sample-library.ts";
 import { freshSampleLibraryOn } from "./screens.ts";
 import { sampleSeries } from "./series-catalog.ts";
@@ -91,6 +92,97 @@ async function stageTag(dialog: Locator): Promise<void> {
   await expect(
     dialog.getByRole("button", { name: `Remove ${PRIVATE_TAG}` }),
   ).toBeVisible();
+}
+
+for (const motion of [
+  "enabled",
+  "unsupported easing",
+  "reduced",
+  "sheets disabled",
+] as const) {
+  test(
+    `confirms accepted labels in place with motion ${motion}`,
+    { tag: "@native" },
+    async ({ page }) => {
+      if (motion === "reduced") {
+        await page.emulateMedia({ reducedMotion: "reduce" });
+      }
+      if (motion === "sheets disabled") {
+        await page.addInitScript((key) => {
+          localStorage.setItem(key, "sheets");
+        }, ANIMATIONS_PREFERENCE_KEY);
+      }
+      const suggestion = "Sample Letters";
+      loadLabels = () => ({ ...LABELS, suggestedTags: [suggestion] });
+      saveLabels = (_series, changes) => {
+        applied.push(changes);
+        return applied.length === 1 ? refused() : null;
+      };
+      await page.goto(`/series/${SERIES_ID}`);
+      if (motion === "unsupported easing") {
+        await page.addStyleTag({
+          content:
+            '[role="dialog"] * { --ease-effects: unsupported(0, 1) !important; }',
+        });
+      }
+      const confirmed = await page.evaluateHandle(() => {
+        const labels: string[] = [];
+        const prototype: {
+          animate: (
+            this: Element,
+            ...args: Parameters<Element["animate"]>
+          ) => Animation;
+        } = Element.prototype;
+        const { animate } = prototype;
+        Element.prototype.animate = function (this: Element, ...args) {
+          const animation = animate.apply(this, args);
+          if (this.closest('[role="dialog"]') !== null) {
+            labels.push(this.textContent.trim());
+          }
+          return animation;
+        };
+        return labels;
+      });
+      const dialog = await openLabels(page);
+      const category = dialog.getByRole("textbox", { name: "New category" });
+      const tag = dialog.getByRole("textbox", { name: "Add a tag" });
+      const done = dialog.getByRole("button", { name: "Done" });
+      await expect(
+        dialog.getByRole("button", { name: `Remove ${FILE_TAG}` }),
+      ).toBeVisible();
+
+      await category.fill(PRIVATE_CATEGORY);
+      await tag.fill(PRIVATE_TAG);
+      expect(await confirmed.jsonValue()).toEqual([]);
+      await category.press("Enter");
+      await expect(category).toBeFocused();
+      await tag.press("Enter");
+      await expect(tag).toBeFocused();
+      await dialog.getByRole("button", { name: `Add ${suggestion}` }).click();
+      await expect(
+        dialog.getByRole("button", { name: `Remove ${suggestion}` }),
+      ).toBeVisible();
+
+      const expected =
+        motion === "enabled" || motion === "unsupported easing"
+          ? [PRIVATE_CATEGORY, PRIVATE_TAG, suggestion]
+          : [];
+      expect(await confirmed.jsonValue()).toEqual(expected);
+      await tag.fill(PRIVATE_TAG);
+      await tag.press("Enter");
+      await tag.fill(PRIVATE_TEXT);
+      await done.click();
+      await expectTheFailureSaidIn(page, dialog, SAVE_FAILED);
+      expect(await confirmed.jsonValue()).toEqual(expected);
+      await done.click();
+      await expect(dialog).toBeHidden();
+      expect(applied[0]).toMatchObject({
+        categoriesCreated: [PRIVATE_CATEGORY],
+        tagsAdded: [PRIVATE_TAG, suggestion, PRIVATE_TEXT],
+      });
+      expect(applied[1]).toEqual(applied[0]);
+    },
+  );
 }
 
 test.describe("saving a pending tag in the sample library", () => {

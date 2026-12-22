@@ -31,6 +31,7 @@
   import { getScreenshotMode } from "#lib/screenshot-mode/screenshot-mode.svelte.ts";
 
   import { AndroidPhone } from "./android-phone.svelte";
+  import { labelConfirmation } from "./label-confirmation.ts";
   import { afterRemoval, LabelDraft } from "./label-draft.svelte";
   import InlineProblem from "./InlineProblem.svelte";
   import { getLabelFailures, isTagsChanged } from "./label-failures.svelte.ts";
@@ -61,6 +62,7 @@
 
   const count = $derived(series.length);
   const draft = new LabelDraft(() => count);
+  const confirmLabel = labelConfirmation(draft);
   const failures = getLabelFailures();
   let isSaving = $state(false);
   let newCategory = $state("");
@@ -344,7 +346,10 @@
               </label>
             {/each}
             {#each draft.created as name (name)}
-              <label class={rowClass(view === "wide")}>
+              <label
+                class={rowClass(view === "wide")}
+                {@attach confirmLabel("category", name)}
+              >
                 <Checkbox
                   disabled={isSaving}
                   bind:checked={
@@ -423,6 +428,7 @@
             >
               {#each draft.tagsShown as { tag, holding } (tag)}
                 <li
+                  {@attach confirmLabel("tag", tag)}
                   class={[
                     "max-inline-full min-inline-none",
                     android.isOn && view !== "wide"
