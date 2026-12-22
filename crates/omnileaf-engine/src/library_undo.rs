@@ -391,15 +391,89 @@ mod bookmark_tests {
     use omnileaf_testkit::ScratchFolder;
     use tokio::sync::oneshot;
 
-    use crate::{BookId, Library, LibraryUndoOutcome, SystemClock};
+    use crate::{
+        BackupMaking, BookId, ClearedBookmarks, Library, LibraryBackup, LibraryUndoOutcome,
+        SystemClock,
+    };
 
-    #[tokio::test]
-    async fn retains_removal_receipts_if_the_caller_drops_the_queued_reply() {
-        let folder = ScratchFolder::new("cancelled-bookmark-removal");
+    async fn library_in(folder: &ScratchFolder) -> (Library, BookId) {
         let library = Library::open(folder.path().to_path_buf(), SystemClock)
             .await
             .unwrap();
         let book = BookId::try_from("0190a3e4-0000-8000-8000-000000000001".to_owned()).unwrap();
+        (library, book)
+    }
+
+    async fn restore_what_the_library_holds(library: &Library) {
+        let making = BackupMaking {
+            app_version: "0.1.0".into(),
+            device: "Sample Phone".into(),
+            made_at_ms: 1_790_000_000_000,
+            utc_offset_minutes: 0,
+            tells_counts: true,
+        };
+        let backup = library.export_backup(making, Vec::new()).await.unwrap().out;
+        library
+            .restore_backup(LibraryBackup::parse(&backup).unwrap())
+            .await
+            .unwrap();
+    }
+
+    #[tokio::test]
+    async fn an_addition_saved_before_a_restore_undoes_nothing_after_it() {
+        let folder = ScratchFolder::new("bookmark-addition-before-restore");
+        let (library, book) = library_in(&folder).await;
+        let (_, receipt) = library
+            .add_bookmarks_undoable(vec![ClearedBookmarks {
+                book,
+                pages: vec![3],
+            }])
+            .await
+            .unwrap();
+        let session = library.recent_undo.session();
+
+        restore_what_the_library_holds(&library).await;
+
+        assert_ne!(library.recent_undo.session(), session);
+        assert!(
+            library
+                .undo_bookmark_addition(receipt.unwrap())
+                .await
+                .unwrap()
+                .is_empty()
+        );
+        assert_eq!(library.bookmarked_pages(book).await.unwrap(), [3]);
+    }
+
+    #[tokio::test]
+    async fn a_removal_saved_before_a_restore_undoes_nothing_after_it() {
+        let folder = ScratchFolder::new("bookmark-removal-before-restore");
+        let (library, book) = library_in(&folder).await;
+        library
+            .set_bookmark_note(book, 3, "Removed".to_owned())
+            .await
+            .unwrap();
+        let (_, receipt) = library
+            .remove_bookmarks_undoable(book, vec![3])
+            .await
+            .unwrap();
+        let session = library.recent_undo.session();
+
+        restore_what_the_library_holds(&library).await;
+
+        assert_ne!(library.recent_undo.session(), session);
+        assert_eq!(
+            library.undo_library_change(receipt.unwrap()).await.unwrap(),
+            LibraryUndoOutcome::Unavailable
+        );
+        assert!(library.bookmarked_pages(book).await.unwrap().is_empty());
+        assert!(library.bookmark_note(book, 3).await.unwrap().is_none());
+    }
+
+    #[tokio::test]
+    async fn retains_removal_receipts_if_the_caller_drops_the_queued_reply() {
+        let folder = ScratchFolder::new("cancelled-bookmark-removal");
+        let (library, book) = library_in(&folder).await;
 
         for bulk in [false, true] {
             library
