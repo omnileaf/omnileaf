@@ -306,6 +306,42 @@ describeOnEmulator("automatic backups", (appSession) => {
   );
 
   test(
+    "never deletes a file saved over one of its backups",
+    async () => {
+      await choose(appSession(), { on: true, every: "day", keep: "three" });
+      await forgetBackups(home);
+      const folder = `${home?.path ?? ""}/Backups`;
+
+      const written: string[] = [];
+      for (let run = 0; run < 5; run += 1) {
+        if (run > 0) {
+          await changeTheLibrary(appSession());
+          await makeDue();
+        }
+        const recorded = await runTheJob();
+        written.push(recorded.lastSuccess?.file ?? "");
+        if (run === 2) {
+          await adbShell(
+            "echo",
+            "mine",
+            ">",
+            `'${folder}/${written[0] ?? ""}'`,
+          );
+        }
+      }
+
+      expect(await listed(folder)).toEqual(
+        written.filter((_, run) => run !== 1).sort(),
+      );
+      expect(await adbShell("cat", `'${folder}/${written[0] ?? ""}'`)).toBe(
+        "mine",
+      );
+      expect((await record())?.lastFailure).toBeNull();
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  test(
     "backs up beside a scan without blocking it or failing",
     async () => {
       books = await createDocumentsFixture("Omnileaf E2E");
