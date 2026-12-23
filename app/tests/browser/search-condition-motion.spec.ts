@@ -82,7 +82,10 @@ function motionOf(target: Locator): Promise<{ moves: number; fades: number }> {
       );
     return {
       moves: frames.filter((all) =>
-        all.some((frame) => frame.translate !== undefined),
+        all.some(
+          (frame) =>
+            frame.translate !== undefined || frame.textIndent !== undefined,
+        ),
       ).length,
       fades: frames.filter((all) =>
         all.some((frame) => frame.opacity !== undefined),
@@ -93,6 +96,24 @@ function motionOf(target: Locator): Promise<{ moves: number; fades: number }> {
 
 function leftOf(target: Locator): Promise<number> {
   return target.evaluate((node) => node.getBoundingClientRect().left);
+}
+
+/** Where the field starts drawing its words, which slide inside its box. */
+function wordsStart(field: Locator): Promise<number> {
+  return field.evaluate(
+    (input) =>
+      input.getBoundingClientRect().left +
+      Number.parseFloat(getComputedStyle(input).textIndent),
+  );
+}
+
+/** How far the page and the search field could be scrolled sideways to what is drawn in them. */
+function sidewaysSpill(page: Page): Promise<number[]> {
+  return page
+    .locator("main, [data-slot='input-group']")
+    .evaluateAll((boxes) =>
+      boxes.map((box) => box.scrollWidth - box.clientWidth),
+    );
 }
 
 const STILL = { moves: 0, fades: 0 };
@@ -381,7 +402,8 @@ for (const [place, platform] of PLACEMENTS) {
       await holdMovement(page);
       const field = await openFilteredSearch(page);
       const chipBefore = await leftOf(chip(page, "Started"));
-      const wordsBefore = await leftOf(field);
+      const wordsBefore = await wordsStart(field);
+      const spillBefore = await sidewaysSpill(page);
 
       await removeButton(page, "Unread").click();
 
@@ -389,8 +411,37 @@ for (const [place, platform] of PLACEMENTS) {
         .poll(() => motionOf(chip(page, "Started")))
         .toEqual({ moves: 1, fades: 0 });
       expect(await leftOf(chip(page, "Started"))).toBeCloseTo(chipBefore, 0);
-      expect(await leftOf(field)).toBeCloseTo(wordsBefore, 0);
+      expect(await wordsStart(field)).toBeCloseTo(wordsBefore, 0);
+      expect(await sidewaysSpill(page)).toEqual(spillBefore);
     });
+
+    if (platform !== "ios") {
+      test("settles at once when a removed filter takes a line with it, at twice the text size", async ({
+        page,
+      }) => {
+        await holdMovement(page);
+        const field = await openSearch(page);
+        await page.evaluate(() => {
+          document.documentElement.style.fontSize = "200%";
+        });
+        await field.fill("unread started harbour");
+        const row = page.getByRole("list", { name: "Filters", exact: true });
+        await expect(removeButton(page, "Started")).toBeVisible();
+        const before = await row.evaluate((list) => list.clientHeight);
+        await removeButton(page, "Unread").focus();
+
+        await page.keyboard.press("Enter");
+
+        await expect(removeButton(page, "Unread")).toHaveCount(0);
+        expect(await row.evaluate((list) => list.clientHeight)).toBeLessThan(
+          before,
+        );
+        expect((await motionOf(chip(page, "Started"))).moves).toBe(0);
+        expect((await motionOf(field)).moves).toBe(0);
+        await expect(field).toBeFocused();
+        await expect(field).toHaveValue("harbour");
+      });
+    }
 
     if (platform !== "linux") {
       test("slides the words back when the last filter goes, and settles them once composing starts", async ({
@@ -399,17 +450,17 @@ for (const [place, platform] of PLACEMENTS) {
         await holdMovement(page);
         const field = await openSearch(page, "/search?q=unread%20harbour");
         await field.focus();
-        const wordsBefore = await leftOf(field);
+        const wordsBefore = await wordsStart(field);
 
         await removeButton(page, "Unread").click();
 
         await expect
           .poll(() => motionOf(field))
           .toEqual({ moves: 1, fades: 0 });
-        expect(await leftOf(field)).toBeCloseTo(wordsBefore, 0);
+        expect(await wordsStart(field)).toBeCloseTo(wordsBefore, 0);
         await compose(field, "harbour g");
         expect(await motionOf(field)).toEqual(STILL);
-        expect(await leftOf(field)).toBeLessThan(wordsBefore);
+        expect(await wordsStart(field)).toBeLessThan(wordsBefore);
       });
 
       test("plays no movement when a filter goes while composing", async ({
@@ -484,7 +535,7 @@ for (const [place, platform] of PLACEMENTS) {
       ["reduced", 0],
       ["off", 0],
     ] as const) {
-      test(`moves the filters that stay with motion ${setting}, right to left at twice the text size`, async ({
+      test(`moves the filters that stay with motion ${setting}, right to left`, async ({
         page,
       }) => {
         await holdMovement(page);
@@ -499,7 +550,6 @@ for (const [place, platform] of PLACEMENTS) {
         const field = await openSearch(page);
         await page.evaluate(() => {
           document.documentElement.dir = "rtl";
-          document.documentElement.style.fontSize = "200%";
         });
         await field.fill("unread started harbour");
         await expect(removeButton(page, "Started")).toBeVisible();

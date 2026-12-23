@@ -14,37 +14,68 @@ import {
 
 const REFLOW_ITEM = "[data-condition-reflow]";
 const QUERY = "query";
-const STRIP = "[data-condition-strip]";
-/** Keeps a snapping strip where it is while its conditions slide, since a browser snaps to where a condition is drawn and would scroll the slide away. */
-const UNSNAPPED: Keyframe[] = [
-  { scrollSnapType: "none" },
-  { scrollSnapType: "none" },
-];
-
 interface ConditionRow {
   readonly root: HTMLElement | null;
   readonly conditions: readonly string[];
   readonly isComposing: boolean;
 }
 
+interface Drawn {
+  readonly height: number;
+  readonly places: ReadonlyMap<HTMLElement, DOMRect>;
+}
+
 function itemsIn(root: HTMLElement): HTMLElement[] {
   return Array.from(root.querySelectorAll<HTMLElement>(REFLOW_ITEM));
 }
 
-function slideFrom(item: HTMLElement, before: DOMRect): Keyframe[] | undefined {
-  const after = item.getBoundingClientRect();
-  const isRtl = getComputedStyle(item).direction === "rtl";
-  const x = isRtl ? before.right - after.right : before.left - after.left;
+function drawnIn(root: HTMLElement): Drawn {
+  return {
+    height: root.getBoundingClientRect().height,
+    places: new SvelteMap(
+      itemsIn(root).map((item) => [item, item.getBoundingClientRect()]),
+    ),
+  };
+}
+
+/** How far `after` starts past where `before` started, along the reading direction. */
+function gapBefore(before: DOMRect, after: DOMRect, isRtl: boolean): number {
+  return isRtl ? after.right - before.right : before.left - after.left;
+}
+
+/** Slides a condition from where it was, without the snapping that would scroll its strip along with it. */
+function conditionSlide(
+  before: DOMRect,
+  after: DOMRect,
+  isRtl: boolean,
+): Keyframe[] | undefined {
+  const gap = gapBefore(before, after, isRtl);
+  const x = isRtl ? -gap : gap;
   const y = before.top - after.top;
   return x === 0 && y === 0
     ? undefined
     : [
-        { translate: `${String(x)}px ${String(y)}px` },
-        { translate: "0px 0px" },
+        {
+          translate: `${String(x)}px ${String(y)}px`,
+          scrollSnapAlign: "none",
+        },
+        { translate: "0px 0px", scrollSnapAlign: "none" },
       ];
 }
 
-/** Moves the conditions that stay into the space a change leaves and fades new ones in; the query moves only to close a gap, since moving it past a new condition would draw it over that condition. */
+/** Slides the words inside the query's own box, since moving the box would push its far end out of the field. */
+function querySlide(
+  before: DOMRect,
+  after: DOMRect,
+  isRtl: boolean,
+): Keyframe[] | undefined {
+  const gap = gapBefore(before, after, isRtl);
+  return gap > 0
+    ? [{ textIndent: `${String(gap)}px` }, { textIndent: "0px" }]
+    : undefined;
+}
+
+/** Moves the conditions that stay into the space a change leaves and fades new ones in; the query moves only to close a gap, since moving it past a new condition would draw it over that condition. A row that grows or loses a line settles at once, since sliding would draw its conditions over what is below. */
 export function followConditionReflow(row: () => ConditionRow): void {
   const settings = hasAnimationsSetting() ? getAnimationsSetting() : undefined;
   let previousRoot: HTMLElement | null = null;
@@ -60,10 +91,7 @@ export function followConditionReflow(row: () => ConditionRow): void {
     playing = [];
   }
 
-  function play(
-    root: HTMLElement,
-    places: ReadonlyMap<HTMLElement, DOMRect>,
-  ): void {
+  function play(root: HTMLElement, { height, places }: Drawn): void {
     const style = getComputedStyle(root);
     const duration = durationMs(
       style.getPropertyValue("--transition-duration-move"),
@@ -72,22 +100,25 @@ export function followConditionReflow(row: () => ConditionRow): void {
       return;
     }
     const easing = style.getPropertyValue("--ease-emphasized").trim();
+    const isRtl = style.direction === "rtl";
     const items = itemsIn(root);
     const hasNew = items.some((item) => !places.has(item));
-    const slides = items.flatMap((item) => {
-      const before = places.get(item);
-      if (before === undefined) {
-        return [{ item, frames: [{ opacity: 0 }, { opacity: 1 }] }];
-      }
-      const isHeld = hasNew && item.dataset.conditionReflow === QUERY;
-      const frames = isHeld ? undefined : slideFrom(item, before);
-      return frames === undefined ? [] : [{ item, frames }];
-    });
-    const strip = root.querySelector(STRIP);
-    playing = [
-      ...(strip === null ? [] : [{ item: strip, frames: UNSNAPPED }]),
-      ...slides,
-    ].map(({ item, frames }) => item.animate(frames, { duration, easing }));
+    const isSameHeight = root.getBoundingClientRect().height === height;
+    playing = items
+      .flatMap((item) => {
+        const before = places.get(item);
+        if (before === undefined) {
+          return [{ item, frames: [{ opacity: 0 }, { opacity: 1 }] }];
+        }
+        const isQuery = item.dataset.conditionReflow === QUERY;
+        if (!isSameHeight || (isQuery && hasNew)) {
+          return [];
+        }
+        const slide = isQuery ? querySlide : conditionSlide;
+        const frames = slide(before, item.getBoundingClientRect(), isRtl);
+        return frames === undefined ? [] : [{ item, frames }];
+      })
+      .map(({ item, frames }) => item.animate(frames, { duration, easing }));
   }
 
   $effect.pre(() => {
@@ -107,14 +138,12 @@ export function followConditionReflow(row: () => ConditionRow): void {
       return;
     }
 
-    const places = new SvelteMap(
-      itemsIn(root).map((item) => [item, item.getBoundingClientRect()]),
-    );
+    const drawn = drawnIn(root);
     settle();
     const current = revision;
     void tick().then(() => {
       if (current === revision && root.isConnected) {
-        play(root, places);
+        play(root, drawn);
       }
     });
   });

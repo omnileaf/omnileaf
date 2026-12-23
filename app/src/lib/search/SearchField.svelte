@@ -162,7 +162,6 @@
   {/if}
   {#if hasTokens}
     <div
-      data-condition-strip
       role="group"
       aria-label={m.search_conditions()}
       class="flex snap-x scrollbar-none items-center gap-sm overflow-x-auto min-inline-none"
