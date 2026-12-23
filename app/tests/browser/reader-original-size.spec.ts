@@ -518,3 +518,176 @@ for (const cropFails of [false, true]) {
     },
   );
 }
+
+test(
+  "rotates original artwork in the settings preview and resets on turn",
+  { tag: "@native" },
+  async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await openBook(
+      page,
+      { fit: "original", pageTurn: "instant" },
+      {
+        preferences: { "omnileaf.textSize": "largest" },
+      },
+    );
+    const artwork = image(page, 1);
+    await expect(artwork).toBeVisible();
+    await page
+      .getByRole("button", { name: "Reading settings", exact: true })
+      .click();
+    const rotate = page.getByRole("button", { name: "Rotate", exact: true });
+    const preview = page.locator("[data-reader-preview] img[alt='Page 1']");
+    await expect(rotate).toBeVisible();
+    const settingsBefore = await page.evaluate(
+      (key) => localStorage.getItem(key),
+      ALL,
+    );
+
+    for (const angle of [90, 180, 270, 0]) {
+      await rotate.press("Enter");
+      await expect(preview).toHaveCSS(
+        "rotate",
+        angle === 0 ? "none" : `${String(angle)}deg`,
+      );
+    }
+
+    expect(await page.evaluate((key) => localStorage.getItem(key), ALL)).toBe(
+      settingsBefore,
+    );
+
+    await rotate.press("Space");
+    await page.keyboard.press("Escape");
+    await expect(rotate).toBeHidden();
+    expect(await boxOf(artwork)).toMatchObject({
+      width: SMALL.height,
+      height: SMALL.width,
+    });
+
+    await page.keyboard.press("ArrowRight");
+    await expect(image(page, 2)).toHaveCSS("rotate", "none");
+    await page.keyboard.press("ArrowLeft");
+    await expect(artwork).toHaveCSS("rotate", "none");
+  },
+);
+
+test("fits both pages of a right-to-left spread and resets when layout changes", async ({
+  page,
+}) => {
+  await openBook(
+    page,
+    {
+      fit: "screen",
+      layout: "two",
+      pageTurn: "instant",
+      pageFilter: "greyscale",
+    },
+    {
+      preferences: {
+        [`omnileaf.readingDirection.${BOOK_SERIES_ID}`]: "rightToLeft",
+      },
+    },
+  );
+  await expect(image(page, 1)).toBeVisible();
+  await page.keyboard.press("ArrowLeft");
+  await expect(image(page, 3)).toBeVisible();
+  await page.getByRole("button", { name: "Show the controls" }).click();
+  const large = page.locator('img[alt="Page 2"]');
+  const small = page.locator('img[alt="Page 3"]');
+  await page
+    .getByRole("button", { name: "Reading settings", exact: true })
+    .click();
+
+  await page.getByRole("button", { name: "Rotate", exact: true }).click();
+
+  await expect(large).toHaveCSS("rotate", "90deg");
+  await expect(small).toHaveCSS("rotate", "90deg");
+  await expect(large).toHaveCSS("filter", "grayscale(1)");
+  await page.keyboard.press("Escape");
+  const paintedLarge = await boxOf(image(page, 2));
+  const paintedSmall = await boxOf(image(page, 3));
+  expect(paintedLarge.width / paintedLarge.height).toBeCloseTo(1.5);
+  expect(paintedSmall.x + paintedSmall.width).toBeCloseTo(paintedLarge.x, 0);
+  expect(paintedLarge.width + paintedSmall.width).toBeLessThanOrEqual(
+    (await boxOf(surface(page))).width + 1,
+  );
+
+  await page
+    .getByRole("button", { name: "Reading settings", exact: true })
+    .click();
+  const onePage = { name: /^One(?: page)?$/u };
+  await page
+    .getByRole("radio", onePage)
+    .or(page.getByRole("button", onePage))
+    .click();
+  await expect(large).toHaveCSS("rotate", "none");
+});
+
+test("keeps the source point at the viewport centre when rotating a panned spread", async ({
+  page,
+}) => {
+  await openBook(page, { fit: "original", layout: "two", pageTurn: "instant" });
+  await expect(image(page, 1)).toBeVisible();
+  await page.keyboard.press("ArrowRight");
+  await expect(image(page, 2)).toBeVisible();
+  await page.getByRole("button", { name: "Show the controls" }).click();
+  await surface(page).evaluate((element) => {
+    element.scrollTo({ left: 420, top: 720 });
+  });
+  const artwork = page.locator('img[alt="Page 2"]');
+  const centre = () =>
+    artwork.evaluate((element) => {
+      const frame = element
+        .closest("[data-shown-page]")
+        ?.getBoundingClientRect();
+      if (frame === undefined) {
+        throw new Error("Missing page viewport");
+      }
+      const box = element.getBoundingClientRect();
+      return {
+        x: (frame.x + frame.width / 2 - box.x) / box.width,
+        y: (frame.y + frame.height / 2 - box.y) / box.height,
+      };
+    });
+  await page
+    .getByRole("button", { name: "Reading settings", exact: true })
+    .click();
+  const before = await centre();
+
+  await page
+    .getByRole("button", { name: "Rotate", exact: true })
+    .press("Enter");
+
+  await expect.poll(async () => (await centre()).x).toBeCloseTo(1 - before.y);
+  await expect.poll(async () => (await centre()).y).toBeCloseTo(before.x);
+});
+
+test("keeps rotation when fit, filter and background preferences change", async ({
+  page,
+}) => {
+  await openBook(page, { fit: "original" });
+  await expect(image(page, 1)).toBeVisible();
+  await page
+    .getByRole("button", { name: "Reading settings", exact: true })
+    .click();
+  const artwork = page.locator('img[alt="Page 1"]');
+  await page.getByRole("button", { name: "Rotate", exact: true }).click();
+  await expect(artwork).toHaveCSS("rotate", "90deg");
+
+  await page.getByRole("combobox", { name: "Fit", exact: true }).click();
+  await page.getByRole("option", { name: "Width", exact: true }).click();
+  await expect(artwork).toHaveCSS("rotate", "90deg");
+
+  await page.getByRole("combobox", { name: "Page filter" }).click();
+  await page.getByRole("option", { name: "Greyscale" }).click();
+  await page.getByRole("button", { name: "Apply filter" }).click();
+  await expect(artwork).toHaveCSS("rotate", "90deg");
+
+  const grey = { name: "Grey", exact: true };
+  await page
+    .getByRole("radio", grey)
+    .or(page.getByRole("button", grey))
+    .press("Space");
+  await expect(page.getByRole("radio", grey)).toBeChecked();
+  await expect(artwork).toHaveCSS("rotate", "90deg");
+});

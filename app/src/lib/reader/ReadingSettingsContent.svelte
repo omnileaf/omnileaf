@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { RotateCcw } from "@lucide/svelte";
   import { type Snippet, tick } from "svelte";
   import { Button } from "#lib/components/ui/button/index.ts";
 
@@ -13,6 +14,7 @@
   import PageFitSelect from "./PageFitSelect.svelte";
   import LightSliders from "./LightSliders.svelte";
   import type { SeriesReadingDirection } from "./reading-direction.svelte.ts";
+  import { readerIconSize } from "./reader-bar.ts";
   import { getReaderChrome } from "./reader-chrome.svelte.ts";
   import { readingSettingsContentLook } from "./reading-settings-content-look.ts";
   import PageFilterSelect from "./PageFilterSelect.svelte";
@@ -49,6 +51,7 @@
     bookmarksPane,
     reading,
     seriesTitle,
+    onRotate,
     canUseMyPace,
     timer,
     progressLock,
@@ -64,6 +67,7 @@
       | undefined;
     reading: SeriesReadingDirection;
     seriesTitle: string;
+    onRotate?: (() => void) | undefined;
     canUseMyPace: boolean;
     timer: SessionTimer;
     progressLock?:
@@ -96,6 +100,25 @@
     void tick().then(() => presetRow?.focus());
   }
 </script>
+
+{#snippet rotateRow()}
+  {#if onRotate !== undefined}
+    <button
+      type="button"
+      class={[switchRow.row, "touch:min-block-native-target"]}
+      onclick={onRotate}
+    >
+      <span class={[switchRow.words, switchRow.label, "wrap-anywhere"]}>
+        {m.reader_rotate_page()}
+      </span>
+      <RotateCcw
+        class="shrink-0 -scale-x-100"
+        size={readerIconSize(chrome.platform)}
+        aria-hidden="true"
+      />
+    </button>
+  {/if}
+{/snippet}
 
 {#if bookmarksPane !== undefined && !isSavingPreset}
   <Button
@@ -179,6 +202,7 @@
             </h3>
             <div class={content.group}>
               <PageFilterSelect {settings} {control} />
+              {@render rotateRow()}
               <CropBordersSwitch {settings} look={switchRow} />
               {#if orientation !== undefined}
                 <ReaderOrientationChoice {orientation} />
@@ -305,6 +329,7 @@
             }}
           />
           <PageFilterSelect {settings} {control} />
+          {@render rotateRow()}
           <SettingChoice
             {control}
             label={m.reader_background()}

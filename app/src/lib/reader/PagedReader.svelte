@@ -117,6 +117,11 @@
   import { readerHints } from "#lib/reader/reader-hints.svelte.ts";
   import { previewTransform } from "./reader-preview.ts";
   import ReaderBookmarkNotes from "./ReaderBookmarkNotes.svelte";
+  import {
+    type PageRotation,
+    turnedPageSize,
+    turnPageClockwise,
+  } from "./page-rotation.ts";
   import ReadingSettings from "#lib/reader/ReadingSettings.svelte";
   import { seenOnce } from "#lib/reader/seen-once.ts";
   import {
@@ -254,6 +259,9 @@
   const theme = getThemeSetting();
   const bookPresence = getBookPresence();
   const named = $derived(screenshotMode.isOn ? standInOpenedBook(book) : book);
+  const blanksPages = $derived(
+    screenshotMode.isOn && screenshotMode.options.blankReaderPages,
+  );
 
   const turner = untrack(
     () =>
@@ -483,6 +491,7 @@
         restorePlace: (target: SpreadPlace) => boolean;
         shiftInFlight: () => number;
         canPanAcross: () => boolean;
+        holdRotationAnchor: () => void;
         holdPoint: (
           point: { x: number; y: number },
           staysThroughResize: boolean,
@@ -665,6 +674,26 @@
   const pageSizes = $derived(book.pages.map((page) => page.size));
   const isTwoUp = $derived(!isStrip && look.layout === "two");
   const spreads = $derived(spreadsOf(pageSizes, isTwoUp));
+  const chosenLayout = $derived(look.layout);
+  const rotationScope = $derived({
+    page: turner.shown,
+    isPastEnd: turner.isPastEnd,
+    isStrip,
+    layout: chosenLayout,
+  });
+  let turned = $state.raw<{
+    scope: typeof rotationScope;
+    angle: PageRotation;
+  }>();
+  const rotation = $derived(
+    turned?.scope === rotationScope && !blanksPages ? turned.angle : 0,
+  );
+
+  function rotatePage(): void {
+    paged?.holdRotationAnchor();
+    turned = { scope: rotationScope, angle: turnPageClockwise(rotation) };
+  }
+
   const spreadIndex = $derived(spreadAt(spreads, turner.shown));
   const spread = $derived(spreads[spreadIndex] ?? [turner.shown]);
   const readerBookmarks = getReaderBookmarks();
@@ -818,7 +847,9 @@
       cropped?.crop === "whole",
   );
   const guidedPath = $derived(
-    pageMode === "guided" && !isTwoUp && canFramePage ? modePath : undefined,
+    pageMode === "guided" && !isTwoUp && canFramePage && rotation === 0
+      ? modePath
+      : undefined,
   );
   const splitPath = $derived(
     pageMode === "split" && spread.length === 1 && canFramePage
@@ -861,7 +892,11 @@
   const splitPanel = $derived(
     splitImage === undefined || splitImage === "failed"
       ? undefined
-      : splitHalf(splitImage, partIndex, reading.direction),
+      : splitHalf(
+          turnedPageSize(splitImage, rotation),
+          partIndex,
+          reading.direction,
+        ),
   );
   const isWaitingForSplitImage = $derived(
     splitPath !== undefined && splitImage === undefined,
@@ -2610,11 +2645,11 @@
             <StripStack
               bind:this={strip}
               {artworkFilter}
+              {rotation}
               pages={cropped.pages}
               crop={cropped.crop}
               shown={turner.shown}
-              isBlank={screenshotMode.isOn &&
-                screenshotMode.options.blankReaderPages}
+              isBlank={blanksPages}
               marks={bookmarks === null ? [] : [...bookmarks]}
               overlay={stripZones}
               startAt={startAt?.kind === "spread" ? undefined : startAt}
@@ -2638,6 +2673,7 @@
             <PageStack
               bind:this={paged}
               {artworkFilter}
+              {rotation}
               pages={cropped.pages}
               crop={cropped.crop}
               shown={turner.shown}
@@ -2658,8 +2694,7 @@
               background={look.background}
               pageLight={look.light.isOn ? light : undefined}
               bookTitle={named.title}
-              isBlank={screenshotMode.isOn &&
-                screenshotMode.options.blankReaderPages}
+              isBlank={blanksPages}
               {slide}
               {isSettling}
               settle={isAndroidPhone ? "spring" : "curve"}
@@ -2884,8 +2919,7 @@
           next={named.next}
           direction={reading.direction}
           quickSettings={isStrip ? undefined : quickSettings}
-          isBlank={screenshotMode.isOn &&
-            screenshotMode.options.blankReaderPages}
+          isBlank={blanksPages}
           showsPreviews={smartFeatures.showsPagePreviews}
           showsPageCount={look.showsPageCount}
           isShown={showsBars}
@@ -3015,6 +3049,7 @@
       />
     {/if}
     <ReadingSettings
+      onRotate={isOffPages || blanksPages ? undefined : rotatePage}
       isOpen={isSettingsOpen}
       bookmarks={bookmarkSession !== null && !screenshotMode.isOn && !isOffPages
         ? bookmarkNotes

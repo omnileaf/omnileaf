@@ -3224,6 +3224,7 @@
   "reader_background_black": "Black",
   "reader_background_grey": "Grey",
   "reader_background_white": "White",
+  "reader_rotate_page": "Rotate",
   "reader_controls": "Controls",
   "reader_controls_dark": "Dark",
   "reader_controls_match": "Match the app",

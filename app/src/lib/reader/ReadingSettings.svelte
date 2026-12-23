@@ -40,6 +40,7 @@
   let {
     orientation,
     isOpen,
+    onRotate,
     settings,
     reading,
     seriesTitle,
@@ -52,6 +53,7 @@
   }: {
     orientation?: ReaderOrientation | undefined;
     isOpen: boolean;
+    onRotate?: (() => void) | undefined;
     settings: ReaderSettings;
     reading: SeriesReadingDirection;
     seriesTitle: string;
@@ -265,6 +267,7 @@
           {bookmarksPane}
           {reading}
           {seriesTitle}
+          {onRotate}
           {canUseMyPace}
           {timer}
           {progressLock}
@@ -337,6 +340,7 @@
           {bookmarksPane}
           {reading}
           {seriesTitle}
+          {onRotate}
           {canUseMyPace}
           {timer}
           {progressLock}
