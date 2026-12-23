@@ -5,7 +5,6 @@ import {
   sampleBookId,
   sampleSeriesId,
 } from "../../src/lib/sample-library/sample-library.ts";
-import { NOTHING_BENEATH_MS } from "../../src/lib/reader/nothing-beneath.ts";
 import {
   expect,
   selectByLongPress,
@@ -93,6 +92,16 @@ function openFromHistory(
   platform: Platform | undefined,
 ): Promise<void> {
   return openFrom(page, platform, HISTORY);
+}
+
+/** Lets the timers already due run, as one started later with no delay ends after them. */
+async function startedTimersEnd(page: Page): Promise<void> {
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve) => {
+        setTimeout(resolve, 0);
+      }),
+  );
 }
 
 async function clickLinkTo(page: Page, path: string): Promise<void> {
@@ -607,7 +616,6 @@ test.describe(
       page,
       platform,
     }) => {
-      await page.clock.install();
       await openFromHistory(page, platform);
       await page.evaluate(() => {
         const goBack = history.back.bind(history);
@@ -619,7 +627,7 @@ test.describe(
       });
       const back = page.getByRole("link", { name: "Back to History" });
       await pressLink(back, platform);
-      await page.clock.runFor(1);
+      await startedTimersEnd(page);
 
       await pressLink(back, platform);
 
@@ -630,7 +638,6 @@ test.describe(
       page,
       platform,
     }) => {
-      await page.clock.install();
       await openFromHistory(page, platform);
       await page.evaluate(() => {
         history.back = () => undefined;
@@ -640,7 +647,6 @@ test.describe(
         page.getByRole("link", { name: "Back to History" }),
         platform,
       );
-      await page.clock.runFor(NOTHING_BENEATH_MS);
 
       await expect(page).toHaveURL(SERIES_PAGE);
     });
