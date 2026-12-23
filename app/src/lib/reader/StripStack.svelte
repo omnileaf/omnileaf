@@ -229,26 +229,35 @@
     return held?.place;
   }
 
-  function placeOf(element: HTMLDivElement): StripPlace {
-    const top = scrolledTo(element);
-    const page = pageAt(top);
+  function pointAt(element: HTMLDivElement, page: number, line: number) {
     const { offsetTop = 0, offsetHeight = 0 } = pageElements[page] ?? {};
+    const top = scrolledTo(element);
+    const within = Math.min(offsetHeight, Math.max(0, top + line - offsetTop));
     return {
       kind: "strip",
       page,
-      shareOfPage:
-        offsetHeight > 0 ? Math.max(0, top - offsetTop) / offsetHeight : 0,
-    };
+      shareOfPage: offsetHeight > 0 ? within / offsetHeight : 0,
+      shareOfScreen:
+        line === 0 ? 0 : (offsetTop + within - top) / element.clientHeight,
+    } as const satisfies StripPlace;
+  }
+
+  /** Holds the page at the top of the screen, or the middle of `page` while one is rotated, since a page turned on its side can be too short to stay on screen by its top. */
+  function placeOf(element: HTMLDivElement, page: number): StripPlace {
+    return turned === undefined
+      ? pointAt(element, pageAt(scrolledTo(element)), 0)
+      : pointAt(element, page, element.clientHeight / 2);
   }
 
   function topOf(place: StripPlace, element: HTMLDivElement): number {
     const { offsetTop = 0, offsetHeight = 0 } = pageElements[place.page] ?? {};
-    return place.kind === "strip"
-      ? offsetTop + offsetHeight * place.shareOfPage
-      : Math.max(
-          0,
-          offsetTop + Math.min(0, (offsetHeight - element.clientHeight) / 2),
-        );
+    const top =
+      place.kind === "strip"
+        ? offsetTop +
+          offsetHeight * place.shareOfPage -
+          element.clientHeight * place.shareOfScreen
+        : offsetTop + Math.min(0, (offsetHeight - element.clientHeight) / 2);
+    return Math.max(0, top);
   }
 
   /** Counts iOS bouncing past the top as resting there, since the strip hasn't moved. */
@@ -302,7 +311,17 @@
       requestAnimationFrame(reportShown);
     }
     scrolledToPage = isDown ? Math.max(from, inView) : Math.min(from, inView);
-    noteHeld(element, placeOf(element));
+    noteHeld(element, placeOf(element, scrolledToPage));
+  }
+
+  function holdShownPageByItsMiddle(): void {
+    if (scroller === null) {
+      return;
+    }
+    settle(scroller);
+    if (held?.place.kind === "strip" && held.place.shareOfScreen === 0) {
+      noteHeld(scroller, placeOf(scroller, shown));
+    }
   }
 
   function scrollForReader(scroll: (element: HTMLDivElement) => void): void {
@@ -429,7 +448,12 @@
         return;
       }
       restoreProgress(
-        startingPlace ?? { kind: "strip", page: target, shareOfPage: 0 },
+        startingPlace ?? {
+          kind: "strip",
+          page: target,
+          shareOfPage: 0,
+          shareOfScreen: 0,
+        },
         target,
       );
       startingPlace = undefined;
@@ -453,6 +477,12 @@
 
   onDestroy(() => {
     thumb.letGo();
+  });
+
+  $effect.pre(() => {
+    if (turned !== undefined) {
+      untrack(holdShownPageByItsMiddle);
+    }
   });
 
   $effect(() => {

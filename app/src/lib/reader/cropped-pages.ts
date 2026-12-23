@@ -7,12 +7,13 @@ export interface CroppedPages {
   readonly crop: PageCrop;
 }
 
-/** Where a strip is held: a share down the page at the top of the screen, or a page chosen to be seen as a whole. */
+/** Where a strip is held: a point of a page, by how far down the page and down the screen it is, or a page chosen to be seen as a whole. */
 export type StripPlace =
   | {
       readonly kind: "strip";
       readonly page: number;
       readonly shareOfPage: number;
+      readonly shareOfScreen: number;
     }
   | { readonly kind: "stripPage"; readonly page: number };
 
