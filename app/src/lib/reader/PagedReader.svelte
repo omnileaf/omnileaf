@@ -372,14 +372,13 @@
     };
   }
 
-  /** Leaves the page, the place on it and saved progress where they were before the preset was tried, whether it was applied or left. */
+  /** Leaves the page and the place on it where they were before the preset was tried, whether it was applied or left. */
   function stopTryingPreset(): void {
     const before = beforePreset;
     beforePreset = undefined;
     if (before === undefined || before.shown !== turner.shown) {
       return;
     }
-    report.stayAt(pageReached);
     if (before.place !== undefined) {
       placeToRestore = { shown: before.shown, crop, place: before.place };
     }
@@ -1582,7 +1581,7 @@
           isOnSecondHalf: pageMode === "split" && partIndex === 1,
           stripPlace: strip?.progressPlace(),
         };
-        report.lockAt(pageReached);
+        report.lockAt(turner.shown, pageReached);
       }
       return;
     }
@@ -1597,8 +1596,8 @@
     pauseIfRunning();
     zoom = 1;
     returnPage = undefined;
-    if (anchor.stripPlace !== undefined && strip !== undefined) {
-      strip.restoreProgress(anchor.stripPlace, anchor.shown);
+    if (isStrip && anchor.stripPlace !== undefined) {
+      strip?.restoreProgress(anchor.stripPlace, anchor.shown);
     } else {
       strip?.seekToPage(anchor.shown);
     }
@@ -1606,7 +1605,7 @@
     if (pageMode === "split" && anchor.isOnSecondHalf) {
       modeEntry = lastPartOf(anchor.shown);
     }
-    report.unlockAt(pageReached);
+    report.unlockAt(turner.shown);
     lockedProgress = undefined;
   }
 
@@ -2026,12 +2025,12 @@
   });
 
   $effect(() => {
+    const page = turner.shown;
     const reached = pageReached;
     if (lockedProgress === undefined && !isTryingPreset) {
       untrack(() => {
-        report.show(reached);
-        showedEarlierPage ||=
-          report.lastPage === reached && reached < pageCount - 1;
+        report.show(page, reached);
+        showedEarlierPage ||= (report.lastPage ?? page) < pageCount - 1;
       });
     }
   });
@@ -2383,7 +2382,7 @@
 {/snippet}
 
 {#snippet upNext(isShown: boolean)}
-  <div {@attach passesTapsToZones} class="contents">
+  <div {@attach passesTapsToZones} inert={isTryingPreset} class="contents">
     <UpNext
       book={book.id}
       title={named.title}

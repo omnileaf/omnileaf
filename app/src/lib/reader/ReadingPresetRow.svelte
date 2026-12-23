@@ -64,10 +64,15 @@
       preset: BUILT_IN_PRESETS[preset],
     })),
   ]);
-  let tried: Choice | undefined = $state.raw();
+  let triedValue: string | undefined = $state();
+  const tried = $derived(
+    target.settings.isTryingPreset
+      ? choices.find(({ value }) => value === triedValue)
+      : undefined,
+  );
   let keptValue = $state(CUSTOM);
   const kept = $derived.by(() => {
-    if (tried !== undefined) {
+    if (target.settings.isTryingPreset) {
       return choices.find(({ value }) => value === keptValue);
     }
     const shown = shownPreset(target);
@@ -106,12 +111,11 @@
     if (tried === undefined) {
       keptValue = kept?.value ?? CUSTOM;
     }
-    tried = choice;
+    triedValue = choice.value;
     tryPreset(target, choice.preset);
   }
 
   function leave(): void {
-    tried = undefined;
     leavePreset(target);
   }
 
@@ -119,9 +123,9 @@
     if (tried === undefined) {
       return;
     }
-    applyPreset(target, tried.preset);
-    presets.pick(tried.value);
-    tried = undefined;
+    const { value, preset } = tried;
+    applyPreset(target, preset);
+    presets.pick(value);
     void returnToPicker();
   }
 
@@ -132,7 +136,7 @@
   }
 
   $effect(() => {
-    if (hidesSaved && tried?.savedAs !== undefined) {
+    if (target.settings.isTryingPreset && tried === undefined) {
       leave();
     }
   });

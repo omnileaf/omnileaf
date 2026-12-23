@@ -431,16 +431,17 @@
       }
       reported = target;
       heldPosition = undefined;
-      if (startingPlace === undefined) {
-        scroller.scrollTop = pageElements[target]?.offsetTop ?? 0;
+      if (startingPlace?.kind === "heldStrip") {
+        restoreProgress(startingPlace.anchor, startingPlace.shown);
+      } else if (startingPlace === undefined) {
+        restoreProgress(
+          { kind: "strip", page: target, shareOfPage: 0 },
+          target,
+        );
       } else {
-        if (startingPlace.kind === "heldStrip") {
-          restoreProgress(startingPlace.anchor, startingPlace.shown);
-        } else {
-          scrollToPlace(startingPlace);
-        }
-        startingPlace = undefined;
+        scrollToPlace(startingPlace);
       }
+      startingPlace = undefined;
     });
   });
 

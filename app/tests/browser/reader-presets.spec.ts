@@ -15,9 +15,11 @@ import {
   BOOK_ID,
   BOOK_SERIES_ID,
   markStripSeen,
+  pressMouseBack,
   READER_MORE,
   readerBook,
   servePages,
+  servePageSized,
   tallStripBook,
 } from "./reader-book.ts";
 
@@ -34,6 +36,8 @@ const EVENING = {
   pageFilter: "sepia",
 };
 const WIDE = { width: 1001, height: 700 };
+const SHORT = { width: 800, height: 200 };
+const TALL = { width: 800, height: 2400 };
 const PANELS = {
   kind: "panels" as const,
   size: WIDE,
@@ -71,6 +75,10 @@ test.use({
     },
     turnedPastEnd: () => {
       reports.push("past end");
+      return null;
+    },
+    closeBook: () => {
+      reports.push("closed");
       return null;
     },
   },
@@ -315,6 +323,29 @@ test.describe("on every platform", { tag: "@native" }, () => {
     await expect(picker(page)).toHaveText("Custom");
   });
 
+  test("can't be applied once the closing sheet has ended the preview", async ({
+    page,
+  }) => {
+    await open(page, stored(EVENING));
+    await openSettings(page);
+    const before = await kept(page);
+    await pick(page, "Evening scans");
+
+    await page
+      .getByRole("button", { name: /^(Close reading settings|Done)$/u })
+      .evaluate(async (close: HTMLButtonElement) => {
+        close.click();
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        document
+          .querySelector<HTMLButtonElement>('[aria-label="Apply preset"]')
+          ?.click();
+      });
+
+    await expect(settingsPanel(page)).toHaveCount(0);
+    expect(await kept(page)).toEqual(before);
+    await expect(image(page, 1)).toHaveCSS("filter", "none");
+  });
+
   test("hides saved names in Screenshot mode", async ({ page }) => {
     await open(page, {
       ...stored(EVENING),
@@ -481,6 +512,79 @@ test.describe("saved progress", { tag: "@native" }, () => {
     await expect
       .poll(() => reports)
       .toEqual(["restored 2", "shown 3", "past end"]);
+  });
+
+  test("stays on its page when the book opens again beside its last page", async ({
+    page,
+  }) => {
+    book = opened(4, 5);
+    await open(page, SPREAD);
+    await openSettings(page);
+    await pick(page, "Evening scans");
+    await button(page, "Apply preset").click();
+    await expect(image(page, 5)).toBeInViewport();
+    await framesPassed(page);
+    expect(reports).toEqual(["restored 4"]);
+
+    await page.reload();
+    await expect(image(page, 5)).toBeInViewport();
+    await framesPassed(page);
+    expect(reports).toEqual(["restored 4", "restored 4"]);
+
+    await page.keyboard.press("ArrowRight");
+    await expect.poll(() => reports.slice(2)).toEqual(["shown 5", "past end"]);
+  });
+
+  test("follows turns both ways after a right-to-left pair is applied at the end", async ({
+    page,
+  }) => {
+    book = opened(4, 5);
+    await open(page, {
+      [ALL]: { layout: "one" },
+      ...stored({ mode: "rightToLeft", layout: "two" }),
+    });
+    await openSettings(page);
+    await pick(page, "Evening scans");
+    await button(page, "Apply preset").click();
+    await expect(image(page, 5)).toBeInViewport();
+    await closeSettings(page);
+    await framesPassed(page);
+    expect(reports).toEqual(["restored 4"]);
+
+    await page.keyboard.press("ArrowRight");
+    await expect.poll(() => reports).toEqual(["restored 4", "shown 2"]);
+    await page.keyboard.press("ArrowLeft");
+    await expect
+      .poll(() => reports)
+      .toEqual(["restored 4", "shown 2", "shown 5"]);
+  });
+
+  test("isn't written by leaving the app or the book during a preview", async ({
+    page,
+  }) => {
+    book = opened(4, 5);
+    await open(page, SPREAD);
+    const before = await kept(page);
+    await openSettings(page);
+    await pick(page, "Evening scans");
+    await expect(image(page, 5)).toBeInViewport();
+
+    await page.evaluate(() => {
+      for (const value of ["hidden", "visible"]) {
+        Object.defineProperty(document, "visibilityState", {
+          configurable: true,
+          value,
+        });
+        document.dispatchEvent(new Event("visibilitychange"));
+      }
+    });
+    await framesPassed(page);
+    expect(reports).toEqual(["restored 4"]);
+    await pressMouseBack(page);
+    await expect(page).not.toHaveURL(/\/read\//u);
+
+    await expect.poll(() => reports).toEqual(["restored 4", "closed"]);
+    expect((await kept(page))[ALL]).toBe(before[ALL]);
   });
 
   test("isn't written while locked, and unlocking goes back to it", async ({
@@ -689,6 +793,73 @@ test.describe("in a long strip", () => {
 
     expect(await placeOnPage(page)).toBeCloseTo(0.25, 2);
     expect(reports).toEqual(["restored 14"]);
+  });
+
+  test("can't be unlocked from Up next while a preset is tried", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    book = {
+      ...opened(4, 5),
+      pages: opened(4, 5).pages.map((entry) => ({ ...entry, size: TALL })),
+    };
+    await open(page, {
+      ...stored({ pageFilter: "sepia" }),
+      [MODE]: "longStrip",
+    });
+    await expect(strip(page)).toBeVisible();
+    await openSettings(page);
+    await page.getByRole("switch", { name: "Lock progress" }).press("Space");
+    await page.getByRole("heading", { level: 1 }).focus();
+    await strip(page).evaluate((element) => {
+      element.scrollTop = element.scrollHeight;
+    });
+    await framesPassed(page);
+    await page.keyboard.press("PageDown");
+    const unlock = button(page, "Unlock and return");
+    await expect(unlock).toBeVisible();
+
+    await pick(page, "Evening scans");
+    await expect(page.locator("[inert]").filter({ has: unlock })).toHaveCount(
+      1,
+    );
+    await unlock.click({ force: true });
+    await expect(unlock).toBeVisible();
+    await pick(page, "Wide scans");
+    await button(page, "Apply preset").click();
+    await expect(unlock).toBeVisible();
+    await unlock.click();
+
+    await expect(image(page, 5)).toBeInViewport();
+    await framesPassed(page);
+    expect(reports).toEqual(["restored 4"]);
+  });
+
+  test("reports a last page read after a strip preset is applied to single pages", async ({
+    page,
+  }) => {
+    const pages = opened(4, 5).pages.map((entry, index) => ({
+      ...entry,
+      size: index === 3 ? SHORT : TALL,
+    }));
+    book = { ...opened(4, 5), pages };
+    await servePageSized(page, 3, SHORT);
+    await open(page, {
+      ...stored({ mode: "longStrip" }),
+      [MODE]: "leftToRight",
+    });
+    await openSettings(page);
+    await pick(page, "Evening scans");
+    await expect(strip(page)).toBeVisible();
+    await button(page, "Apply preset").click();
+    await closeSettings(page);
+    await framesPassed(page);
+    expect(reports).toEqual(["restored 4"]);
+
+    await strip(page).evaluate((element) => {
+      element.scrollTop += element.clientHeight / 2;
+    });
+    await expect.poll(() => reports).toEqual(["restored 4", "shown 5"]);
   });
 
   test("goes on scrolling by itself once the preview is left", async ({

@@ -5,10 +5,7 @@ import {
   StoredPreference,
 } from "#lib/preferences/stored-preference.ts";
 
-import {
-  rememberPageTurnBeforeReaderHistory,
-  type SettingsScope,
-} from "./reader-settings.svelte.ts";
+import { rememberPageTurnBeforeReaderHistory } from "./reader-settings.svelte.ts";
 
 export type { ReadingDirection };
 
@@ -192,14 +189,6 @@ export class SeriesReadingDirection {
 
   tryChoice(choice: ReadingModeChoice | undefined): void {
     this.#triedChoice = choice;
-  }
-
-  /** Reads this series as `choice`, and with `all` every series that has no choice of its own too. */
-  chooseFor(scope: SettingsScope, choice: ReadingModeChoice): void {
-    if (scope === "all") {
-      new NewSeriesReadingMode(this.#store).choose(choice);
-    }
-    this.choose(choice);
   }
 }
 
