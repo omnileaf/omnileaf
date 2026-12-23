@@ -13,6 +13,7 @@ import {
 } from "./fixtures.ts";
 import {
   BOOK_ID,
+  BOOK_SERIES_ID,
   BOOK_TITLE,
   markStripSeen,
   NOT_STARTED,
@@ -20,6 +21,7 @@ import {
   readerBook,
   READER_MORE,
   servePages,
+  servePageSized,
   tallStripBook,
   waitForTheBook,
   withBookmarkReceipts,
@@ -28,6 +30,7 @@ import { SCREENSHOT_MODE_SHORTCUT } from "./screenshot-mode-names.ts";
 
 const ALL = "omnileaf.readerSettings.all";
 const PRESETS = "omnileaf.readingPresets";
+const MODE = `omnileaf.readingDirection.${BOOK_SERIES_ID}`;
 const READER = `/read/${BOOK_ID}`;
 const WIDE = { width: 1000, height: 700 };
 const TALL = { width: 700, height: 1000 };
@@ -43,14 +46,33 @@ let isStrip = false;
 let direction: ReadingDirection = "leftToRight";
 let reports: string[] = [];
 let bookmarked: unknown[] = [];
+let openedOn = 1;
+let stripShapes: readonly Shape[] | undefined;
+
+function opening(): Parameters<typeof readerBook>[0] {
+  return openedOn === 1
+    ? NOT_STARTED
+    : {
+        reading: { state: "started", page: openedOn },
+        startPage: openedOn - 1,
+      };
+}
 
 const BACKEND: FakeBackend = withBookmarkReceipts({
   ...DEFAULT_BACKEND,
   openBook: () => {
     if (isStrip) {
-      return tallStripBook(null, PAGES);
+      const book = tallStripBook(null, PAGES);
+      return {
+        ...book,
+        ...opening(),
+        pages: book.pages.map((page, index) => ({
+          ...page,
+          size: stripShapes?.[index] ?? page.size,
+        })),
+      };
     }
-    const book = readerBook(NOT_STARTED, PAGES);
+    const book = readerBook(opening(), PAGES);
     return {
       ...book,
       readingDirection: direction,
@@ -79,6 +101,11 @@ const BACKEND: FakeBackend = withBookmarkReceipts({
   },
   pageShown: (_, index) => {
     reports.push(`shown ${String(index + 1)}`);
+    openedOn = index + 1;
+    return null;
+  },
+  turnedPastEnd: () => {
+    reports.push("past end");
     return null;
   },
   bookmarkPages: (_, pages, marked) => {
@@ -95,6 +122,8 @@ test.beforeEach(() => {
   direction = "leftToRight";
   reports = [];
   bookmarked = [];
+  openedOn = 1;
+  stripShapes = undefined;
 });
 
 async function openBook(
@@ -107,9 +136,13 @@ async function openBook(
       Object.entries(presets).map(([name, preset]) => ({ name, preset })),
     ),
     [ALL]: JSON.stringify({ layout: "one", pageTurn: "instant", ...look }),
+    ...(stripShapes === undefined ? {} : { [MODE]: "longStrip" }),
   });
   if (isStrip) {
     await servePages(page);
+    for (const [index, shape] of (stripShapes ?? []).entries()) {
+      await servePageSized(page, index, shape);
+    }
   } else {
     await page.route(fakeProtocolRoute("omni"), async (route) => {
       const index = pageIndexOf(route.request().url());
@@ -122,7 +155,7 @@ async function openBook(
   }
   await page.goto(READER);
   await waitForTheBook(page);
-  await expect(image(page, 1)).toBeVisible();
+  await expect(image(page, openedOn)).toBeVisible();
 }
 
 function image(page: Page, number: number): Locator {
@@ -693,16 +726,13 @@ test.describe("in a long strip", () => {
       element.scrollTop = 400;
     });
     await framesPassed(page);
-    const share = () =>
-      artwork(page, 1)
-        .locator("..")
-        .evaluate((element) => {
-          const top = element.closest("[data-strip]")?.getBoundingClientRect();
-          const box = element.getBoundingClientRect();
-          return ((top?.top ?? 0) - box.top) / box.height;
-        });
+    const share = async () => {
+      const middle = await pageAtCentre(page);
+      expect(middle.page).toBe("Page 1");
+      return middle.share;
+    };
     const before = await share();
-    expect(before).toBeGreaterThan(0.1);
+    expect(before).toBeGreaterThan(0.2);
     for (const width of [540, 900]) {
       await page.setViewportSize({ width, height: 500 });
       await expect.poll(share).toBeCloseTo(before, 2);
@@ -944,6 +974,196 @@ test.describe("while a preset is tried", () => {
       "2",
     );
     await expect(artwork(page, 2)).toHaveCSS("rotate", "none");
+  });
+});
+
+test.describe("reading progress", { tag: "@native" }, () => {
+  const NEXT_TO_LAST = PAGES - 1;
+  const TALL_STRIP = { width: 800, height: 2400 };
+  const SHORT_STRIP = { width: 800, height: 200 };
+
+  test.beforeEach(() => {
+    openedOn = NEXT_TO_LAST;
+  });
+
+  async function rotateAllTheWay(
+    page: Page,
+    onEach: () => void = () => {},
+  ): Promise<void> {
+    await openSettings(page);
+    for (const angle of ["90deg", "180deg", "270deg", "none", "90deg"]) {
+      await rotateRow(page).press("Enter");
+      await expect(artwork(page, NEXT_TO_LAST)).toHaveCSS("rotate", angle);
+      await framesPassed(page);
+      onEach();
+    }
+    await closeSettings(page);
+    await framesPassed(page);
+  }
+
+  async function openAgain(page: Page): Promise<void> {
+    await page.reload();
+    await waitForTheBook(page);
+    await expect(image(page, NEXT_TO_LAST)).toBeVisible();
+    await expect(artwork(page, NEXT_TO_LAST)).toHaveCSS("rotate", "none");
+    await expect.poll(() => reports).toHaveLength(2);
+  }
+
+  for (const [pair, sizes] of [
+    ["the last pair", []],
+    ["a wide scan before the last page", [TALL, TALL, TALL, WIDE, TALL]],
+  ] as const) {
+    test(`isn't written by rotating ${pair} in two pages, nor on opening again`, async ({
+      page,
+    }) => {
+      shapes = sizes;
+      await openBook(page, { layout: "two" });
+      await expect.poll(() => reports).toEqual(["restored 4"]);
+
+      await rotateAllTheWay(page);
+      expect(reports).toEqual(["restored 4"]);
+      await openAgain(page);
+      expect(reports).toEqual(["restored 4", "restored 4"]);
+
+      await rotate(page, 1);
+      await page.keyboard.press("ArrowRight");
+      await expect
+        .poll(() => reports)
+        .toEqual(
+          sizes.length === 0
+            ? ["restored 4", "restored 4", "shown 5", "past end"]
+            : ["restored 4", "restored 4", "shown 5"],
+        );
+    });
+  }
+
+  for (const mode of ["Guided panels", "Split spread"] as const) {
+    test(`isn't written by rotating in ${mode}, only by the turn that ends it`, async ({
+      page,
+    }) => {
+      shapes = [TALL, TALL, TALL, WIDE, TALL];
+      await openBook(page);
+      const status = await choosePageMode(page, mode);
+      await expect(status).toHaveText(/1 of 2$/u);
+
+      await rotateAllTheWay(page);
+      await expect(status).toHaveText(/^No /u);
+      expect(reports).toEqual(["restored 4"]);
+
+      await page.keyboard.press("ArrowRight");
+      await expect(image(page, PAGES)).toBeVisible();
+      await expect(artwork(page, PAGES)).toHaveCSS("rotate", "none");
+      await expect.poll(() => reports).toEqual(["restored 4", "shown 5"]);
+      await page.keyboard.press("ArrowLeft");
+      await expect.poll(() => reports.at(-1)).toBe("shown 4");
+      await rotateAllTheWay(page);
+      expect(reports).toEqual(["restored 4", "shown 5", "shown 4"]);
+    });
+  }
+
+  for (const [ending, last] of [
+    ["short", SHORT_STRIP],
+    ["tall", TALL_STRIP],
+  ] as const) {
+    test(`isn't written when rotating a strip page brings a ${ending} last page into view`, async ({
+      page,
+    }) => {
+      isStrip = true;
+      stripShapes = Array.from({ length: PAGES }, (_, index) =>
+        index === NEXT_TO_LAST ? last : TALL_STRIP,
+      );
+      await openBook(page);
+      await expect(artwork(page, PAGES)).not.toBeInViewport();
+      await expect.poll(() => reports).toEqual(["restored 4"]);
+
+      await rotateAllTheWay(page, () => {
+        expect(reports).toEqual(["restored 4"]);
+      });
+      await expect(artwork(page, PAGES)).toBeInViewport();
+      await expect(artwork(page, NEXT_TO_LAST)).toHaveCSS("rotate", "90deg");
+      await page.setViewportSize({ width: 420, height: 700 });
+      await framesPassed(page);
+      await framesPassed(page);
+      expect(reports).toEqual(["restored 4"]);
+      await openAgain(page);
+      expect(reports).toEqual(["restored 4", "restored 4"]);
+
+      await rotate(page, 1);
+      await expect(artwork(page, PAGES)).toBeInViewport();
+      await framesPassed(page);
+      expect(reports).toEqual(["restored 4", "restored 4"]);
+      await page.keyboard.press("PageDown");
+      await expect
+        .poll(() => reports)
+        .toEqual(
+          ending === "short"
+            ? ["restored 4", "restored 4", "shown 5", "past end"]
+            : ["restored 4", "restored 4", "shown 5"],
+        );
+    });
+  }
+
+  test("isn't written when the window resizes over a rotated page that was scrolled", async ({
+    page,
+  }) => {
+    isStrip = true;
+    openedOn = 3;
+    await page.setViewportSize({ width: 900, height: 700 });
+    await openBook(page);
+    await rotate(page, 1);
+    const strip = page.locator("[data-strip]");
+    await expect.poll(async () => (await boxOf(strip)).width).toBe(900);
+    await strip.evaluate((element) => {
+      element.scrollTop += 60;
+    });
+    await framesPassed(page);
+    await framesPassed(page);
+
+    for (const size of [
+      { width: 400, height: 860 },
+      { width: 900, height: 420 },
+      { width: 900, height: 700 },
+    ]) {
+      const { height } = await boxOf(strip);
+      await page.setViewportSize(size);
+      await expect
+        .poll(async () => (await boxOf(strip)).height)
+        .not.toBe(height);
+      await framesPassed(page);
+      await framesPassed(page);
+      await expect(artwork(page, 3)).toHaveCSS("rotate", "90deg");
+      expect(reports).toEqual(["restored 3"]);
+    }
+  });
+
+  test("follows real scrolls around a rotated strip page", async ({ page }) => {
+    isStrip = true;
+    openedOn = 2;
+    await openBook(page);
+    await rotate(page, 1);
+    const strip = page.locator("[data-strip]");
+    const scrollBy = (pixels: number) =>
+      strip.evaluate((element, by) => {
+        element.scrollTop += by;
+      }, pixels);
+
+    await scrollBy(5);
+    await framesPassed(page);
+    await framesPassed(page);
+    await expect(artwork(page, 2)).toHaveCSS("rotate", "90deg");
+    expect(reports).toEqual(["restored 2"]);
+
+    await scrollBy((await boxOf(strip)).height / 2);
+    await expect.poll(() => reports).toEqual(["restored 2", "shown 3"]);
+    await expect(artwork(page, 2)).toHaveCSS("rotate", "none");
+    await framesPassed(page);
+    await framesPassed(page);
+    expect(reports).toEqual(["restored 2", "shown 3"]);
+
+    await rotate(page, 1);
+    await expect(artwork(page, 3)).toHaveCSS("rotate", "90deg");
+    await framesPassed(page);
+    expect(reports).toEqual(["restored 2", "shown 3"]);
   });
 });
 

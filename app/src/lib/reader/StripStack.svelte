@@ -100,6 +100,7 @@
     | undefined;
   let lastTurned = untrack(() => turned);
   let keptThroughTurn: typeof heldPosition;
+  let turnedCentre: StripCentre | undefined;
   let unscrolled = 0;
   let scrollRange = $state(0);
   let track = $state<HTMLDivElement | null>(null);
@@ -121,12 +122,17 @@
         return;
       }
       lastTurned = next;
+      turnedCentre = undefined;
       const held = positionAt(scroller);
       const isHeldByItsTop = held?.kind === "progress" && next !== undefined;
-      keptThroughTurn =
+      const centre =
         held === undefined || isHeldByItsTop
           ? centreOf(scroller, shown)
-          : held;
+          : undefined;
+      keptThroughTurn =
+        centre === undefined
+          ? held
+          : { kind: "centre", top: scroller.scrollTop, anchor: centre };
     });
   });
 
@@ -146,7 +152,7 @@
   function centreOf(
     element: HTMLDivElement,
     page: number,
-  ): typeof heldPosition {
+  ): StripCentre | undefined {
     const pageElement = pageElements[page];
     if (pageElement === undefined || pageElement.offsetHeight === 0) {
       return undefined;
@@ -158,13 +164,9 @@
       Math.max(0, top + element.clientHeight / 2 - offsetTop),
     );
     return {
-      kind: "centre",
-      top,
-      anchor: {
-        page,
-        shareOfPage: within / offsetHeight,
-        shareOfScreen: (offsetTop + within - top) / element.clientHeight,
-      },
+      page,
+      shareOfPage: within / offsetHeight,
+      shareOfScreen: (offsetTop + within - top) / element.clientHeight,
     };
   }
 
@@ -444,12 +446,19 @@
 
   function positionAt(element: HTMLDivElement): typeof heldPosition {
     if (
-      heldPosition !== undefined &&
-      heldPosition.kind !== "seek" &&
-      (element.clientWidth !== placedWidth ||
-        element.clientHeight !== placedHeight)
+      element.clientWidth !== placedWidth ||
+      element.clientHeight !== placedHeight
     ) {
-      return heldPosition;
+      if (heldPosition === undefined && turnedCentre !== undefined) {
+        return {
+          kind: "centre",
+          top: element.scrollTop,
+          anchor: turnedCentre,
+        };
+      }
+      if (heldPosition !== undefined && heldPosition.kind !== "seek") {
+        return heldPosition;
+      }
     }
     return element.scrollTop === heldPosition?.top ? heldPosition : undefined;
   }
@@ -475,6 +484,9 @@
       const position = place();
       if (position?.kind === "strip") {
         lastPlace = position;
+      }
+      if (turned !== undefined && scroller.clientHeight === placedHeight) {
+        turnedCentre = centreOf(scroller, shown);
       }
     }
     measure();
@@ -567,19 +579,20 @@
     const width = spaceWidth;
     const height = spaceHeight;
     untrack(() => {
+      const held = scroller === null ? undefined : positionAt(scroller);
       if (
-        heldPosition !== undefined &&
-        heldPosition.kind !== "seek" &&
+        held !== undefined &&
+        held.kind !== "seek" &&
         (width !== placedWidth || height !== placedHeight)
       ) {
-        holdAgain(heldPosition);
+        holdAgain(held);
         measure();
       } else if (
         width !== placedWidth &&
         holdsItsOwnPlace &&
         lastPlace !== undefined
       ) {
-        if (scroller !== null && positionAt(scroller)?.kind === "seek") {
+        if (held?.kind === "seek") {
           seekToPage(reported);
         } else {
           scrollToPlace(lastPlace);
