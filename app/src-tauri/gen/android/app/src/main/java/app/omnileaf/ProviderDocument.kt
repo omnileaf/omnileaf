@@ -15,6 +15,7 @@ internal interface DocumentAccess {
 
     fun openToRead(): InputStream?
 
+    /** A regular file opened here is on its storage once it has closed without failing. */
     fun openToWrite(): OutputStream?
 
     fun delete()
@@ -55,7 +56,11 @@ internal class ResolverAccess(
 
     override fun openToRead() = resolver.openInputStream(uri)
 
-    override fun openToWrite() = resolver.openOutputStream(uri, "w")
+    override fun openToWrite(): OutputStream? =
+        resolver.openAssetFileDescriptor(uri, "w")?.let { opened ->
+            val file = opened.parcelFileDescriptor
+            syncedOutput(opened.createOutputStream(), file.statSize) { file.fileDescriptor.sync() }
+        }
 
     override fun delete() = providers.delete(uri)
 }
