@@ -36,6 +36,7 @@ import { openSortAndFilter } from "./library-controls.ts";
 import {
   pagedSeries,
   sampleSeries,
+  SERIES_PER_PAGE,
   type WireSeries,
 } from "./series-catalog.ts";
 
@@ -340,17 +341,18 @@ test("moves no covers when the reader scrolls while the list is on its way", asy
   await pickReadState(page, "Unread");
   await expect.poll(() => asked.places).toBe(1);
   await untilUnhurried(page);
-  await page.getByRole("main").evaluate((main) => {
-    let left = 60;
+  await page.getByRole("main").evaluate((main, count) => {
     const frame = (): void => {
-      main.scrollBy(0, 4);
-      left -= 1;
-      if (left > 0) {
+      const listed = main
+        .querySelector("li[aria-posinset]")
+        ?.getAttribute("aria-setsize");
+      if (listed !== String(count)) {
+        main.scrollBy(0, 4);
         requestAnimationFrame(frame);
       }
     };
     frame();
-  });
+  }, LIBRARY.length / 2);
   reply.resolve(undefined);
   await expectListed(page, LIBRARY.length / 2);
   await framesOrAMomentPassed(page);
@@ -403,6 +405,39 @@ test("asks for the place in the list last chosen, from wherever the reader scrol
 
   await expectListed(page, LIBRARY.length / 2);
   await expectKept(page, { number: first + (first % 2), top: row.top });
+});
+
+test("keeps the place found for the filter last chosen when an answer for the one before comes late", async ({
+  page,
+}) => {
+  await openLibrary(page);
+  await openSortAndFilter(page);
+  const anchor = await readAt(page, DEEP);
+  const next = { ...anchor, number: anchor.number + 3 };
+  isUnread = (number) => number < 1000 || number >= next.number;
+  const reply = Promise.withResolvers<undefined>();
+  heldReply = reply.promise;
+  await pickReadState(page, "In progress");
+  await expect.poll(() => asked.places).toBe(1);
+  heldReply = undefined;
+  await pickReadState(page, "Unread");
+  await expectListed(page, listedNow());
+  await expectKept(page, next);
+  asked = noneAsked();
+
+  reply.resolve(undefined);
+  await expect.poll(() => asked.throughs.length).toBe(1);
+  asked = noneAsked();
+  await emitFakeEvent(page, "library-changed");
+  await expect.poll(() => asked.pages * SERIES_PER_PAGE).toBeGreaterThan(1000);
+  await expect
+    .poll(() =>
+      page.evaluate(() => window.__omnileafFakeCommands?.().unanswered),
+    )
+    .toBe(0);
+  await framesOrAMomentPassed(page);
+
+  await expectKept(page, next);
 });
 
 test("reads one page of a list nobody filtered, however deep the last change was", async ({

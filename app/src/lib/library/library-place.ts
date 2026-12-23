@@ -335,13 +335,17 @@ export class LibraryPlace {
     return landing;
   }
 
-  /** Asks where the series looked at is in the new list and reads through it, and again only when the reader has scrolled to one beyond what was read. */
+  /** Asks where the series looked at is in the new list and reads through it, and again only when the reader has scrolled to one beyond what was read. An answer overtaken by another change says nothing about the list that one asked for. */
   async #readThroughPlace(read: SectionRead): ReturnType<ReadFirstSeries> {
+    const change = this.#change;
     let wanted = this.#wantedIn(read);
     let place = await this.#placeOf(wanted, read);
     for (let reads = 1; ; reads += 1) {
       const rows = place + this.#drawnIn(read) + SERIES_BEYOND_VIEW;
       const page = await readThrough(read, rows);
+      if (change !== this.#change) {
+        return page;
+      }
       const now = this.#wantedIn(read);
       if (now?.id !== wanted?.id) {
         wanted = now;
@@ -351,6 +355,9 @@ export class LibraryPlace {
         page.status === "error" ||
         page.data.next === null ||
         place < page.data.items.length;
+      if (change !== this.#change) {
+        return page;
+      }
       if (isReached || reads === MOST_READS) {
         this.#found = wanted === undefined ? undefined : { ...wanted, place };
         return page;
