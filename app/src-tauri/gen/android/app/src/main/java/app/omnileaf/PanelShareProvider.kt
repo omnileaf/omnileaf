@@ -19,13 +19,15 @@ internal fun panelShares(
     revoke: (File) -> Unit = {},
 ) = PanelShares(File(context.cacheDir, SHARES_FOLDER), SystemClock::elapsedRealtime, revoke)
 
-/** Checks a share's time as its link is opened, because Android stops the timers of an app that is no longer in use. */
+/** Checks a share's time and the app lock as its link is opened, because Android stops the timers of an app that is no longer in use. */
 class PanelShareProvider : FileProvider() {
     override fun openFile(
         uri: Uri,
         mode: String,
     ): ParcelFileDescriptor? {
-        val shares = panelShares(requireNotNull(context) { "a provider answers only once it is attached" })
-        return shares.whileShared(uri.pathSegments) { super.openFile(uri, mode) }
+        val attached = requireNotNull(context) { "a provider answers only once it is attached" }
+        val lock = AppLockChoices(attached)
+        val isAppLocked = AppLocks.state.isLocked(lock.isOn, lock.lockAfter)
+        return panelShares(attached).whileShared(uri.pathSegments, isAppLocked) { super.openFile(uri, mode) }
     }
 }

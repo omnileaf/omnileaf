@@ -24,16 +24,22 @@ internal sealed interface StagedShare {
     ) : StagedShare
 }
 
+/** One lock for the whole process, because the lock screen and the reader each hold shares of their own over the same folder. */
+private val SHARES_LOCK = Any()
+
 /** One file per share, each in a folder of its own stamped with [now], the time since the phone started, its sleep included. */
 internal class PanelShares(
     private val root: File,
     private val now: () -> Long,
     private val revoke: (File) -> Unit,
 ) {
-    @Synchronized
-    fun stage(png: ByteArray): StagedShare {
-        prune()
-        if (folders().size >= SHARES_AT_ONCE) return StagedShare.Refused(PanelEnding.TooManyShares)
+    fun stage(png: ByteArray): StagedShare =
+        synchronized(SHARES_LOCK) {
+            prune()
+            if (folders().size < SHARES_AT_ONCE) write(png) else StagedShare.Refused(PanelEnding.TooManyShares)
+        }
+
+    private fun write(png: ByteArray): StagedShare {
         val folder = File(root, UUID.randomUUID().toString())
         val file = File(folder, PANEL_FILE_NAME)
         return try {
@@ -47,26 +53,34 @@ internal class PanelShares(
         }
     }
 
-    @Synchronized
     fun remove(file: File) {
-        revoke(file)
-        file.parentFile?.deleteRecursively()
+        synchronized(SHARES_LOCK) {
+            revoke(file)
+            file.parentFile?.deleteRecursively()
+        }
     }
 
-    /** Runs [open] only while the share named in a link's path still has time left, whether or not its file was removed yet. */
+    /** Ends every share before its time; an app that already opened one keeps what it has read, which nothing can recall. */
+    fun endAll() {
+        synchronized(SHARES_LOCK) {
+            folders().forEach { remove(File(it, PANEL_FILE_NAME)) }
+        }
+    }
+
+    /** Runs [open] only while the app is unlocked and the share a link names has time left, whether or not its file was removed yet. */
     fun <T> whileShared(
         path: List<String>,
+        isAppLocked: Boolean,
         open: () -> T,
     ): T {
         val share = folders().firstOrNull { it.name in path }
-        if (share == null || !left(share).isPositive()) throw FileNotFoundException("the share has ended")
+        if (isAppLocked || share == null || !left(share).isPositive()) throw FileNotFoundException("the share has ended")
         return open()
     }
 
     /** Removes every share past its lifetime, then asks to be woken when the next one ends, however early or late this ran. */
-    @Synchronized
     fun endInTime(wakeIn: (Duration) -> Unit) {
-        prune().minOrNull()?.let(wakeIn)
+        synchronized(SHARES_LOCK) { prune() }.minOrNull()?.let(wakeIn)
     }
 
     private fun prune(): List<Duration> =
