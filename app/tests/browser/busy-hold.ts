@@ -1,0 +1,145 @@
+import type { Locator, Page } from "@playwright/test";
+import { setTimeout as delay } from "node:timers/promises";
+
+import { boxOf, framesPassed } from "./fixtures.ts";
+import { type Point, POINTER_TOUCH } from "./touch-finger.ts";
+
+const FINGER_ID = 1;
+const BUSY_MS = 1_200;
+
+export type BusyFrom = "the press" | "before the press is handled";
+
+export interface BusyHold {
+  readonly heldMs: number;
+  readonly across?: number;
+  readonly busyFrom?: BusyFrom;
+}
+
+export async function centreOf(target: Locator): Promise<Point> {
+  await target.evaluate((shown) => {
+    shown.scrollIntoView({ block: "center" });
+  });
+  await framesPassed(target.page());
+  const box = await boxOf(target);
+  return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+}
+
+/** Keeps the page's main thread from the next press until well after a long press's own timer is due. */
+export async function keepBusyFromThePress(
+  page: Page,
+  from: BusyFrom = "the press",
+): Promise<void> {
+  await page.evaluate(
+    ({ busyMs, capture }) => {
+      window.addEventListener(
+        "pointerdown",
+        () => {
+          const until = performance.now() + busyMs;
+          let now = performance.now();
+          while (now < until) {
+            now = performance.now();
+          }
+        },
+        { capture, once: true },
+      );
+    },
+    { busyMs: BUSY_MS, capture: from !== "the press" },
+  );
+}
+
+/** Waits outside the page between touches, since Playwright's own wait asks the busy page and would send the lift only once it is free. */
+async function touchABusyPage(
+  page: Page,
+  at: Point,
+  { heldMs, across = 0, busyFrom = "the press" }: BusyHold,
+): Promise<void> {
+  await keepBusyFromThePress(page, busyFrom);
+  const session = await page.context().newCDPSession(page);
+  const pressedAtMs = Date.now();
+  const send = (
+    type: "touchStart" | "touchMove" | "touchEnd",
+    afterMs: number,
+    point?: Point,
+  ) =>
+    session.send("Input.dispatchTouchEvent", {
+      type,
+      touchPoints: point === undefined ? [] : [{ id: FINGER_ID, ...point }],
+      timestamp: (pressedAtMs + afterMs) / 1000,
+    });
+
+  const handled = [send("touchStart", 0, at)];
+  await delay(heldMs);
+  if (across !== 0) {
+    handled.push(send("touchMove", heldMs, { x: at.x + across, y: at.y }));
+  }
+  handled.push(send("touchEnd", heldMs));
+  await Promise.all(handled);
+  await session.detach();
+}
+
+/** WebKit takes no scripted touches from Playwright, so the page gets the events a busy one would: the whole hold in one go, each stamped with when the finger moved. */
+async function sendTheWholeHold(
+  page: Page,
+  at: Point,
+  { heldMs, across = 0 }: BusyHold,
+): Promise<void> {
+  await page.evaluate(
+    async ({ from, travel, held, finger }) => {
+      const pressedAt = performance.now() - held;
+      const pressed = document.elementFromPoint(from.x, from.y);
+      const send = (
+        type: string,
+        x: number,
+        stamp: number,
+        to: Element | null = pressed,
+      ) => {
+        const event = new PointerEvent(type, {
+          ...finger,
+          bubbles: type !== "pointerleave",
+          cancelable: true,
+          composed: true,
+          clientX: x,
+          clientY: from.y,
+        });
+        Object.defineProperty(event, "timeStamp", { value: stamp });
+        to?.dispatchEvent(event);
+      };
+      send("pointerdown", from.x, pressedAt);
+      if (travel !== 0) {
+        send("pointermove", from.x + travel, pressedAt + held);
+      }
+      const lifted = pressedAt + held;
+      send("pointerup", from.x + travel, lifted);
+      await Promise.resolve();
+      for (let left = pressed; left !== null; left = left.parentElement) {
+        send("pointerleave", from.x + travel, lifted, left);
+      }
+      await new Promise(requestAnimationFrame);
+      document.elementFromPoint(from.x, from.y)?.dispatchEvent(
+        new MouseEvent("click", {
+          bubbles: true,
+          cancelable: true,
+          composed: true,
+          detail: 1,
+          clientX: from.x,
+          clientY: from.y,
+        }),
+      );
+    },
+    { from: at, travel: across, held: heldMs, finger: POINTER_TOUCH },
+  );
+}
+
+/** Holds the target with a finger while the page is too busy to run any timer before it hears of the lift. */
+export async function holdOnABusyPage(
+  target: Locator,
+  hold: BusyHold,
+): Promise<void> {
+  const page = target.page();
+  const at = await centreOf(target);
+  const engine = page.context().browser()?.browserType().name();
+  await (engine === "chromium"
+    ? touchABusyPage(page, at, hold)
+    : sendTheWholeHold(page, at, hold));
+  await framesPassed(page);
+}
