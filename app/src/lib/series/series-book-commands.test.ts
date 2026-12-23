@@ -315,7 +315,7 @@ test("a hung receipt releases the book and retry reaches the core", async () => 
     notices.undo();
 
     await vi.advanceTimersByTimeAsync(5_000);
-    expect(reader.isPending()).toBe(false);
+    expect(reader.isPending([0])).toBe(false);
     shown.mock.lastCall?.[0].action?.run();
     await vi.advanceTimersByTimeAsync(0);
     expect(restore).toHaveBeenCalledTimes(2);
@@ -348,7 +348,7 @@ test("a late success refreshes once and cannot replace a newer removal", async (
     notices.undo();
 
     await vi.advanceTimersByTimeAsync(5_000);
-    expect(reader.isPending()).toBe(false);
+    expect(reader.isPending([0])).toBe(false);
     const retry = shown.mock.lastCall?.[0];
     const withdraw = vi.spyOn(notices, "withdraw");
     await series.removeBookmarks([id], () => "Bookmarks removed again");
@@ -477,7 +477,7 @@ test("waits before saving a note and skips a write if the mask returns", async (
   reader.clearNoteDrafts();
   ready.resolve(undefined);
   await vi.waitFor(() => {
-    expect(session.isPending()).toBe(false);
+    expect(session.isPending([0])).toBe(false);
   });
 
   expect(write).not.toHaveBeenCalled();
