@@ -30,8 +30,8 @@ internal class ProviderDocument(
         val isAtEnd = reached { access.openToRead()?.use { it.read() < 0 } }
         return when {
             isAtEnd == false || sizes.any { it > 0 } -> PanelContent.SOMETHING
-            isAtEnd == null || sizes.isEmpty() -> PanelContent.UNKNOWN
-            else -> PanelContent.NOTHING
+            isAtEnd == true && sizes.any { it == 0L } -> PanelContent.NOTHING
+            else -> PanelContent.UNKNOWN
         }
     }
 

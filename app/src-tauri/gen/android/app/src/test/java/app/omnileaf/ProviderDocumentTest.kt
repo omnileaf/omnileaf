@@ -66,6 +66,12 @@ class ProviderDocumentTest {
     }
 
     @Test
+    fun aNegativeListedSizeSaysNothingAboutADocument() {
+        assertEquals(PanelContent.UNKNOWN, contentOf(ProviderAnswers(listed = { -1 }, stream = nothing)))
+        assertEquals(PanelContent.NOTHING, contentOf(ProviderAnswers(listed = { -1 }, file = { 0 }, stream = nothing)))
+    }
+
+    @Test
     fun anExistingFileThatCannotBeToldFromAnEmptyOneIsNeverEmptiedOrDeleted() {
         for (stream in listOf(offline, nothing)) {
             val answers = ProviderAnswers(stream = stream)
