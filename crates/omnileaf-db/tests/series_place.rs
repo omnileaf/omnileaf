@@ -28,6 +28,8 @@ const WRITER: &str = "Author A";
 const CATEGORY: &str = "Shelf";
 const PAGES_LEFT: u32 = 20;
 const READ_BEFORE_MS: i64 = 200;
+const BOOKLESS: &str = "Sample Series 14 Extra";
+const BOOKLESS_ADDED_AT_MS: i64 = 5;
 
 const EVERY_ORDER: [SeriesOrder; 6] = [
     SeriesOrder::Title,
@@ -44,17 +46,36 @@ fn every_sort() -> impl Iterator<Item = SeriesSort> {
         .flat_map(|order| [SeriesSort::ascending(order), SeriesSort::descending(order)])
 }
 
-fn filters() -> [SeriesFilter; 9] {
+fn filters() -> [SeriesFilter; 20] {
     [
         SeriesFilter::NONE,
+        SeriesFilter::NONE.with_unread(Inclusion::Only),
         SeriesFilter::NONE.with_started(Inclusion::Hide),
         SeriesFilter::NONE.with_finished(Inclusion::Only),
         SeriesFilter::NONE.with_tags(vec![TAG.to_owned()]),
         SeriesFilter::NONE.with_formats(vec![SeriesFormat::Manga]),
+        SeriesFilter::NONE.with_formats(vec![SeriesFormat::Comic]),
         SeriesFilter::NONE.with_adult(Inclusion::Hide, true),
+        SeriesFilter::NONE.with_adult(Inclusion::Hide, false),
+        SeriesFilter::NONE.with_adult(Inclusion::Only, true),
+        SeriesFilter::NONE.with_adult(Inclusion::Only, false),
         SeriesFilter::NONE.with_languages(vec!["ja".to_owned()]),
         SeriesFilter::NONE.with_pages_left_at_most(Some(PAGES_LEFT)),
         SeriesFilter::NONE.with_last_read_before_ms(Some(READ_BEFORE_MS)),
+        SeriesFilter::NONE.with_duplicates(Inclusion::Only),
+        SeriesFilter::NONE.with_bookmarked(Inclusion::Only),
+        SeriesFilter::NONE.with_bookmarked(Inclusion::Hide),
+        SeriesFilter::NONE
+            .with_tags(vec![TAG.to_owned()])
+            .with_unread(Inclusion::Only),
+        SeriesFilter::NONE
+            .with_formats(vec![SeriesFormat::Manga])
+            .with_adult(Inclusion::Hide, true)
+            .with_finished(Inclusion::Hide),
+        SeriesFilter::NONE
+            .with_bookmarked(Inclusion::Only)
+            .with_duplicates(Inclusion::Only)
+            .with_started(Inclusion::Hide),
     ]
 }
 
@@ -65,21 +86,26 @@ struct Library {
 }
 
 impl Library {
-    /// Series that share dates, unread counts and pages left, so only their ids part them, in every state a filter asks about and in every part of the library.
+    /// Series that share titles, dates, unread counts and pages left, so only their ids part them, and one without a book, in every state a filter asks about and in every part of the library.
     async fn of_every_kind(name: &str) -> Self {
         let folder = ScratchFolder::new(name);
         let database = Database::open(&library_config(&folder)).unwrap();
         let names: Vec<String> = (0..SERIES)
             .map(|number| format!("Sample Series {number:02}"))
             .collect();
-        let seeds: Vec<SeriesSeed<'_>> = (0..)
+        let mut seeds: Vec<SeriesSeed<'_>> = (0..)
             .zip(&names)
             .map(|(number, name)| SeriesSeed {
-                added_at_ms: number / 4,
+                added_at_ms: number / 4 * 2,
                 book_titles: TWO_BOOKS,
                 ..SeriesSeed::named(name)
             })
             .collect();
+        seeds.push(SeriesSeed {
+            added_at_ms: BOOKLESS_ADDED_AT_MS,
+            book_titles: &[],
+            ..SeriesSeed::named(BOOKLESS)
+        });
         seed_library(&database, &seeds).await;
         let root = database.write(fill).await.unwrap();
         Self {
@@ -167,6 +193,12 @@ fn fill(transaction: &rusqlite::Transaction<'_>) -> Result<RootId, omnileaf_db::
         "UPDATE book SET page_count = 5 * (series_local_id % 3 + 1) WHERE series_local_id % 4 != 0",
         "UPDATE series SET language = 'ja', language_source = 'files' WHERE local_id % 4 = 1",
         "UPDATE series SET adult_rated_books = 1 WHERE local_id % 6 = 2",
+        "UPDATE series SET marked_adult = 1, adult_rated_books = adult_rated_books + 1
+            WHERE local_id % 5 = 4",
+        "UPDATE series SET (title, title_key) = (
+                SELECT earlier.title, earlier.title_key FROM series AS earlier
+                WHERE earlier.local_id = series.local_id - 1
+            ) WHERE local_id % 5 = 3 AND book_count > 0",
         "INSERT INTO book_details (book_id, is_manga)
             SELECT book.id, book.series_local_id % 3 = 1 FROM book WHERE book.title = 'Volume 01'
             ON CONFLICT (book_id) DO UPDATE SET is_manga = excluded.is_manga",
@@ -180,6 +212,13 @@ fn fill(transaction: &rusqlite::Transaction<'_>) -> Result<RootId, omnileaf_db::
             SELECT book.id, library_root.id, CAST(hex(book.id) AS BLOB), 1, 0
             FROM book CROSS JOIN library_root
             WHERE book.title = 'Volume 01' AND book.series_local_id % 3 != 2",
+        "INSERT INTO book_file (book_id, root_id, location, size_bytes, modified_at_ms)
+            SELECT book.id, library_root.id, CAST('copy-' || hex(book.id) AS BLOB), 1, 0
+            FROM book CROSS JOIN library_root
+            WHERE book.title = 'Volume 01' AND book.series_local_id % 6 = 1",
+        "INSERT INTO book_bookmark (book_id, page)
+            SELECT book.id, 1 FROM book
+            WHERE book.title = 'Volume 02' AND book.series_local_id % 7 IN (1, 4)",
     ] {
         transaction.execute(statement, [])?;
     }
@@ -194,7 +233,7 @@ fn fill(transaction: &rusqlite::Transaction<'_>) -> Result<RootId, omnileaf_db::
 #[tokio::test]
 async fn places_every_series_where_its_list_shows_it_or_would_in_every_order_and_part() {
     let library = Library::of_every_kind("series-place").await;
-    let mut lists_with_some_left_out = 0;
+    let bookless = SeriesId::local(BOOKLESS).unwrap();
 
     for section in &library.sections {
         for sort in every_sort() {
@@ -202,24 +241,70 @@ async fn places_every_series_where_its_list_shows_it_or_would_in_every_order_and
                 .walked(&SeriesSection::All, &SeriesListing::unfiltered(sort))
                 .await;
             assert_eq!(everyone.len(), usize::try_from(SERIES).unwrap());
+            assert!(!everyone.contains(&bookless));
+            let bookless_place = library
+                .place(
+                    &SeriesSection::All,
+                    &SeriesListing::unfiltered(sort),
+                    bookless,
+                )
+                .await
+                .unwrap();
             for filter in filters() {
                 let listing = SeriesListing { sort, filter };
                 let listed = library.walked(section, &listing).await;
                 let mut before = 0;
-                for series in &everyone {
+                let mut bookless_before = 0;
+                for (at, series) in (0..).zip(&everyone) {
+                    if at == bookless_place {
+                        bookless_before = before;
+                    }
                     let place = library.place(section, &listing, *series).await;
 
                     assert_eq!(place, Some(before), "{section:?} {listing:?} {series}");
                     before += u32::from(listed.contains(series));
                 }
                 assert_eq!(usize::try_from(before).unwrap(), listed.len());
-                lists_with_some_left_out +=
-                    u32::from(!listed.is_empty() && listed.len() < everyone.len());
+                if bookless_place == SERIES {
+                    bookless_before = before;
+                }
+                let place = library.place(section, &listing, bookless).await;
+                assert_eq!(place, Some(bookless_before), "{section:?} {listing:?}");
             }
         }
     }
+}
 
-    assert!(lists_with_some_left_out > 0);
+#[tokio::test]
+async fn each_filter_the_places_are_checked_through_lists_some_series_and_leaves_some_out() {
+    let library = Library::of_every_kind("series-place-filters").await;
+    let sort = SeriesSort::ascending(SeriesOrder::Title);
+    let [_, narrowing @ ..] = filters();
+
+    for filter in narrowing {
+        let listing = SeriesListing { sort, filter };
+        let listed = library.walked(&SeriesSection::All, &listing).await;
+
+        assert!(!listed.is_empty(), "{listing:?}");
+        assert!(
+            listed.len() < usize::try_from(SERIES).unwrap(),
+            "{listing:?}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn places_a_series_without_a_book_by_its_title_and_the_day_it_was_added() {
+    let library = Library::of_every_kind("series-place-bookless").await;
+    let bookless = SeriesId::local(BOOKLESS).unwrap();
+
+    for (order, before) in [(SeriesOrder::Title, 15), (SeriesOrder::DateAdded, 12)] {
+        let listing = SeriesListing::unfiltered(SeriesSort::ascending(order));
+
+        let place = library.place(&SeriesSection::All, &listing, bookless).await;
+
+        assert_eq!(place, Some(before), "{order:?}");
+    }
 }
 
 #[tokio::test]
