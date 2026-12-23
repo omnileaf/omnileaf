@@ -1202,7 +1202,11 @@ export type PanelExportCapabilities = {
 
 export type PanelExportOutcome = "cancelled" | "expired" | "failed" | 
 /**  The chosen name belongs to a file that is already there, which was left as it was. */
-"nameTaken" | "busy" | "saved" | "shared" | "unavailable";
+"nameTaken" | 
+/**  The save or share before it has not ended. */
+"busy" | 
+/**  Too many shared crops can still be read by the apps they went to. */
+"tooManyShares" | "saved" | "shared" | "unavailable";
 
 export type PanelPreview = { kind: "ready"; token: string; pngBase64: string } | 
 /**  The crop makes a larger image than the app hands over. */

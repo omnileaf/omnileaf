@@ -34,6 +34,7 @@ enum Ending {
     Expired,
     Saved,
     Shared,
+    TooManyShares,
     Failed,
 }
 
@@ -45,6 +46,7 @@ impl From<Ending> for PanelExportOutcome {
             Ending::Expired => Self::Expired,
             Ending::Saved => Self::Saved,
             Ending::Shared => Self::Shared,
+            Ending::TooManyShares => Self::TooManyShares,
             Ending::Picked | Ending::Failed => Self::Failed,
         }
     }

@@ -113,10 +113,17 @@ class PanelExportPlugin(
         val token = invoke.parseArgs(ApprovedPanelArgs::class.java).token
         PANEL_WORK.execute {
             val png = previews.png(token) ?: return@execute answer(invoke, PanelEnding.Expired)
-            val file = sheet.shares.stage(png) ?: return@execute answer(invoke, PanelEnding.Failed)
-            activity.runOnUiThread {
-                answer(invoke, sharePanel(file, { previews.isLive(token) }, sheet.shares, sheet::open))
-                PANEL_WORK.execute(sheet::endSharesInTime)
+            when (val staged = sheet.shares.stage(png)) {
+                is StagedShare.Refused -> {
+                    answer(invoke, staged.ending)
+                }
+
+                is StagedShare.Ready -> {
+                    activity.runOnUiThread {
+                        answer(invoke, sharePanel(staged.file, { previews.isLive(token) }, sheet.shares, sheet::open))
+                        PANEL_WORK.execute(sheet::endSharesInTime)
+                    }
+                }
             }
         }
     }

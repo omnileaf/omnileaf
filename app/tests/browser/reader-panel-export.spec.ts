@@ -438,6 +438,30 @@ test.describe("saving a panel", { tag: "@native" }, () => {
     ]);
   });
 
+  for (const [delivery, outcome, message] of [
+    ["Save", "busy", "Still working on the last one."],
+    ["Share", "tooManyShares", "Too many shares. Try again in a few minutes."],
+    ["Share", "failed", "The image couldn't be shared. Try again."],
+  ] as const) {
+    test(`says why it could not ${delivery.toLowerCase()} when the answer is ${outcome}`, async ({
+      context,
+      platform,
+    }) => {
+      const { page } = await reading({
+        savePanelExport: () => outcome,
+        sharePanelExport: () => outcome,
+      })({ context, platform });
+      const review = await openReview(page);
+
+      await review.getByRole("button", { name: delivery, exact: true }).click();
+
+      await expect(review.getByRole("status")).toHaveText(message);
+      await expect(
+        review.getByRole("img", { name: "Selected panel" }),
+      ).toBeVisible();
+    });
+  }
+
   test("cancelling leaves the book, its place and its bookmarks as they were", async ({
     context,
     platform,

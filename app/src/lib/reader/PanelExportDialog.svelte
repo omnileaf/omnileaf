@@ -206,6 +206,11 @@
     settle(outcome, { shown, delivery });
   }
 
+  function keepReviewing(shown: Shown, reason: string): void {
+    turnTo({ kind: "review", shown, delivering: undefined });
+    message = reason;
+  }
+
   function settle(
     outcome: PanelExportOutcome,
     { shown, delivery }: { shown: Shown; delivery: Delivery },
@@ -224,14 +229,17 @@
         edit(m.reader_crop_expired());
         return;
       case "nameTaken":
+        keepReviewing(shown, m.reader_crop_name_taken());
+        return;
       case "busy":
+        keepReviewing(shown, m.reader_crop_busy());
+        return;
+      case "tooManyShares":
+        keepReviewing(shown, m.reader_crop_too_many_shares());
+        return;
       case "failed":
       case "unavailable":
-        turnTo({ kind: "review", shown, delivering: undefined });
-        message =
-          outcome === "nameTaken"
-            ? m.reader_crop_name_taken()
-            : DELIVERIES[delivery].failed();
+        keepReviewing(shown, DELIVERIES[delivery].failed());
         return;
       default:
         assertNever(outcome);

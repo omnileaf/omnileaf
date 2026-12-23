@@ -98,7 +98,14 @@ pub(crate) enum PanelExportOutcome {
     Failed,
     /// The chosen name belongs to a file that is already there, which was left as it was.
     NameTaken,
+    /// The save or share before it has not ended.
     Busy,
+    /// Too many shared crops can still be read by the apps they went to.
+    #[cfg_attr(
+        not(target_os = "android"),
+        expect(dead_code, reason = "only Android shares a crop")
+    )]
+    TooManyShares,
     Saved,
     #[cfg_attr(
         not(target_os = "android"),

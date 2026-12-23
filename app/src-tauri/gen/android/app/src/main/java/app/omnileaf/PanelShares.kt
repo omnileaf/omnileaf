@@ -13,26 +13,36 @@ internal const val PANEL_FILE_NAME = "Omnileaf panel.png"
 internal val SHARE_LIFETIME = 5.minutes
 private const val SHARES_AT_ONCE = 8
 
-/** One file per share, each in a folder no other share has used or will use, so a link given out only ever leads to its own crop. */
+internal sealed interface StagedShare {
+    data class Ready(
+        val file: File,
+    ) : StagedShare
+
+    data class Refused(
+        val ending: PanelEnding,
+    ) : StagedShare
+}
+
+/** One file per share, each in a folder of its own stamped with [now], the time since the phone started, its sleep included. */
 internal class PanelShares(
     private val root: File,
     private val now: () -> Long,
     private val revoke: (File) -> Unit,
 ) {
-    /** Answers null when too many shares are still open or the file could not be written. */
     @Synchronized
-    fun stage(png: ByteArray): File? {
+    fun stage(png: ByteArray): StagedShare {
         prune()
-        if (folders().size >= SHARES_AT_ONCE) return null
+        if (folders().size >= SHARES_AT_ONCE) return StagedShare.Refused(PanelEnding.TooManyShares)
         val folder = File(root, UUID.randomUUID().toString())
         val file = File(folder, PANEL_FILE_NAME)
         return try {
             if (!folder.mkdirs()) throw IOException("make the folder of a share")
             file.writeBytes(png)
-            file
+            if (!folder.setLastModified(now())) throw IOException("stamp the folder of a share")
+            StagedShare.Ready(file)
         } catch (_: IOException) {
             folder.deleteRecursively()
-            null
+            StagedShare.Refused(PanelEnding.Failed)
         }
     }
 
@@ -42,19 +52,24 @@ internal class PanelShares(
         file.parentFile?.deleteRecursively()
     }
 
-    /** Removes every share past its lifetime and answers how long the others still have. */
+    /** Removes every share past its lifetime, then asks to be woken when the next one ends, however early or late this ran. */
     @Synchronized
-    fun prune(): Map<File, Duration> =
-        folders()
-            .associate { folder -> File(folder, PANEL_FILE_NAME) to left(folder) }
-            .filter { (file, left) ->
-                val isOpen = left.isPositive()
-                if (!isOpen) remove(file)
-                isOpen
-            }
+    fun endInTime(wakeIn: (Duration) -> Unit) {
+        prune().minOrNull()?.let(wakeIn)
+    }
 
-    /** A folder dated in the future, after the clock was set back, still ends within one lifetime. */
-    private fun left(folder: File): Duration = SHARE_LIFETIME - (now() - folder.lastModified()).coerceAtLeast(0).milliseconds
+    private fun prune(): List<Duration> =
+        folders().mapNotNull { folder ->
+            val left = left(folder)
+            if (!left.isPositive()) remove(File(folder, PANEL_FILE_NAME))
+            left.takeIf { it.isPositive() }
+        }
+
+    /** A stamp later than now is from before the phone restarted, which ended every link given out. */
+    private fun left(folder: File): Duration {
+        val age = (now() - folder.lastModified()).milliseconds
+        return if (age.isNegative()) Duration.ZERO else SHARE_LIFETIME - age
+    }
 
     private fun folders(): List<File> = root.listFiles().orEmpty().toList()
 }

@@ -1,5 +1,6 @@
 package app.omnileaf
 
+import android.app.AlarmManager
 import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.Context
@@ -7,9 +8,11 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import androidx.core.content.FileProvider
 import app.tauri.plugin.PluginManager
 import java.io.File
+import kotlin.time.Duration
 
 private const val SHARES_FOLDER = "panel-share"
 
@@ -18,8 +21,10 @@ internal class PanelShareSheet(
     private val context: Context,
 ) {
     private val handler = Handler(Looper.getMainLooper())
+    private val alarms = context.getSystemService(AlarmManager::class.java)
+    private val shareEnds = AlarmManager.OnAlarmListener { PANEL_WORK.execute(::endSharesInTime) }
     private val authority = "${context.packageName}.fileprovider"
-    val shares = PanelShares(File(context.cacheDir, SHARES_FOLDER), System::currentTimeMillis, ::revokeLink)
+    val shares = PanelShares(File(context.cacheDir, SHARES_FOLDER), SystemClock::elapsedRealtime, ::revokeLink)
 
     fun open(file: File): Boolean {
         val shownActivity = PluginManager.activity ?: return false
@@ -40,9 +45,13 @@ internal class PanelShareSheet(
 
     /** Ends the shares a stopped app left open as well, since their timers went with it. */
     fun endSharesInTime() {
-        shares.prune().values.forEach { left ->
-            handler.postDelayed({ PANEL_WORK.execute(shares::prune) }, left.inWholeMilliseconds)
-        }
+        shares.endInTime(::wakeIn)
+    }
+
+    /** Set again it replaces the alarm before it, and it counts on the clock the shares are stamped with. */
+    private fun wakeIn(left: Duration) {
+        val at = SystemClock.elapsedRealtime() + left.inWholeMilliseconds
+        alarms.setExact(AlarmManager.ELAPSED_REALTIME, at, SHARES_FOLDER, shareEnds, handler)
     }
 
     private fun linkTo(file: File): Uri = FileProvider.getUriForFile(context, authority, file)

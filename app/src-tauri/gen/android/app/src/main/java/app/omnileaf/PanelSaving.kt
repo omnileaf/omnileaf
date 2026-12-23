@@ -13,6 +13,7 @@ internal enum class PanelEnding(
     Expired("expired"),
     Saved("saved"),
     Shared("shared"),
+    TooManyShares("tooManyShares"),
     Failed("failed"),
 }
 

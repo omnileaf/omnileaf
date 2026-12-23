@@ -4,14 +4,14 @@ import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
-import org.junit.Assert.assertNotNull
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.io.File
 import java.util.UUID
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.minutes
 
 private const val MANY = 20
 
@@ -19,15 +19,15 @@ class PanelSharesTest {
     @get:Rule
     val temporary = TemporaryFolder()
 
-    private var now = System.currentTimeMillis()
+    private var now = 90_000_000L
     private val revoked = mutableListOf<File>()
     private val root by lazy { File(temporary.root, "shares") }
     private val shares by lazy { PanelShares(root, { now }, revoked::add) }
 
-    private fun staged(content: String): File = requireNotNull(shares.stage(content.toByteArray()))
+    private fun staged(content: String): File = (shares.stage(content.toByteArray()) as StagedShare.Ready).file
 
     private fun afterTheLifetime() {
-        now = System.currentTimeMillis() + SHARE_LIFETIME.inWholeMilliseconds
+        now += SHARE_LIFETIME.inWholeMilliseconds
     }
 
     @Test
@@ -57,24 +57,55 @@ class PanelSharesTest {
     @Test
     fun aShareIsRevokedAndDeletedOnceItsTimeIsUp() {
         val file = staged("crop")
+        val wakeUps = mutableListOf<Duration>()
 
-        val left = shares.prune()
-        assertTrue(left.getValue(file) <= SHARE_LIFETIME)
+        shares.endInTime(wakeUps::add)
+        assertEquals(listOf(SHARE_LIFETIME), wakeUps)
         afterTheLifetime()
+        shares.endInTime(wakeUps::add)
 
-        assertTrue(shares.prune().isEmpty())
+        assertEquals(1, wakeUps.size)
         assertEquals(listOf(file), revoked)
         assertEquals(0, root.list()?.size)
     }
 
     @Test
-    fun staysWithinAFewOpenShares() {
-        val opened = (1..MANY).mapNotNull { shares.stage(byteArrayOf(1)) }
+    fun aTimerThatFiresEarlyIsSetAgainForWhatIsLeft() {
+        val first = staged("first crop")
+        now += 1.minutes.inWholeMilliseconds
+        val second = staged("second crop")
+        val wakeUps = mutableListOf<Duration>()
+        now += 3.minutes.inWholeMilliseconds
 
-        assertTrue(opened.size < MANY)
-        assertNull(shares.stage(byteArrayOf(1)))
+        repeat(2) {
+            shares.endInTime(wakeUps::add)
+            now += wakeUps.last().inWholeMilliseconds
+        }
+        shares.endInTime(wakeUps::add)
+
+        assertEquals(listOf(1.minutes, 1.minutes), wakeUps)
+        assertFalse(first.exists())
+        assertFalse(second.exists())
+    }
+
+    @Test
+    fun aShareFromBeforeThePhoneRestartedIsRemoved() {
+        val file = staged("crop")
+        now = 1_000
+
+        shares.endInTime { throw AssertionError("nothing is left to end") }
+
+        assertFalse(file.exists())
+    }
+
+    @Test
+    fun saysWhenTooManySharesAreOpen() {
+        val staged = (1..MANY).map { shares.stage(byteArrayOf(1)) }
+
+        assertTrue(staged.first() is StagedShare.Ready)
+        assertEquals(StagedShare.Refused(PanelEnding.TooManyShares), staged.last())
         afterTheLifetime()
-        assertNotNull(shares.stage(byteArrayOf(1)))
+        assertTrue(shares.stage(byteArrayOf(1)) is StagedShare.Ready)
     }
 
     @Test
