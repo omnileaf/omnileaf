@@ -899,6 +899,48 @@ mod tests {
         }
     }
 
+    fn ci_workflow() -> String {
+        let path = crate::workspace::root().join(".github/workflows/ci.yml");
+        std::fs::read_to_string(path).unwrap()
+    }
+
+    fn condition_of<'a>(workflow: &'a str, job: &str) -> &'a str {
+        let body = workflow.split_once(&format!("\n  {job}:\n")).unwrap().1;
+        body.lines()
+            .find_map(|line| line.strip_prefix("    if: "))
+            .unwrap()
+    }
+
+    #[test]
+    fn the_workflow_runs_the_macos_jobs_when_the_labels_are_missing() {
+        let workflow = ci_workflow();
+
+        for job in ["rust-macos", "fixtures-macos", "app-macos"] {
+            let condition = condition_of(&workflow, job);
+
+            assert!(
+                condition.contains("needs.changes.outputs.labels == '' || contains("),
+                "{job}: {condition}"
+            );
+        }
+    }
+
+    #[test]
+    fn the_workflow_never_parses_missing_labels() {
+        let workflow = ci_workflow();
+        let mut readers = 0;
+
+        for after in workflow
+            .split("fromJSON(needs.changes.outputs.labels")
+            .skip(1)
+        {
+            assert!(after.starts_with(" || '[]')"), "{after:.60}");
+            readers += 1;
+        }
+
+        assert!(readers > 0, "no job reads the labels");
+    }
+
     #[test]
     fn writes_the_jobs_after_the_areas() {
         let lines = change(&[
