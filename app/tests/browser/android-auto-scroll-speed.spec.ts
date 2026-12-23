@@ -30,7 +30,6 @@ async function openStrip(page: Page, speeds: StoredSpeeds): Promise<void> {
     speeds.series === undefined
       ? {}
       : { [SERIES_KEY]: JSON.stringify({ screensPerMinute: speeds.series }) };
-  await page.clock.install();
   await openLongStrip(page, { [SHARED_KEY]: JSON.stringify(shared), ...own });
 }
 
