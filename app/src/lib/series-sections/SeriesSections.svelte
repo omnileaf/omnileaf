@@ -57,6 +57,7 @@
     chapterVolumes,
     listing,
     onListing,
+    shownDirection,
     books,
     justRead,
     usesStandIns,
@@ -74,6 +75,7 @@
     chapterVolumes: ChapterVolumes;
     listing: SeriesBookListing;
     onListing: (change: ListingChange) => void;
+    shownDirection: SortDirection | undefined;
     books: ListedBooks | undefined;
     justRead?: SeriesBook["id"] | undefined;
     usesStandIns: boolean;
@@ -211,7 +213,7 @@
     view,
     series: { sections: kinds, missingVolumes, lastVolume },
     chapterVolumes,
-    direction: listing.direction,
+    direction: shownDirection ?? listing.direction,
     shown: listing.shown,
     search,
     books: books?.list === staleList ? undefined : books,

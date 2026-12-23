@@ -17,7 +17,11 @@
   import { Checkbox } from "#lib/components/ui/checkbox/index.ts";
   import { Item } from "#lib/components/ui/item/index.ts";
   import { ROW_FOCUS_RING } from "#lib/components/ui/item/looks.ts";
-  import type { ReadMark, SeriesBook } from "#lib/ipc/bindings.ts";
+  import type {
+    ReadMark,
+    SeriesBook,
+    SortDirection,
+  } from "#lib/ipc/bindings.ts";
   import { ANDROID_SUBHEADING } from "#lib/library/filter-sheet-look.ts";
   import { marksBooksNotConnected } from "#lib/library/not-connected.ts";
   import { currentPlatform, type PhonePlatform } from "#lib/page/platform.ts";
@@ -144,6 +148,7 @@
     onNotConnected,
     onFindFolder,
     startsSection = false,
+    orderedBy,
   }: {
     phone: PhonePlatform | undefined;
     books: readonly SeriesBook[];
@@ -165,6 +170,7 @@
     onNotConnected?: ((book: SeriesBook) => void) | undefined;
     onFindFolder?: ((book: SeriesBook) => void) | undefined;
     startsSection?: boolean;
+    orderedBy?: SortDirection | undefined;
   } = $props();
 
   const marksNotConnected = marksBooksNotConnected(currentPlatform());
@@ -189,6 +195,7 @@
     label: m.series_books_list(),
     isComplete,
     onNearEnd,
+    orderedBy,
     cell: listedRow,
     itemRole: (listed: ChapterRow) =>
       listed.kind === "run" ? "presentation" : "listitem",

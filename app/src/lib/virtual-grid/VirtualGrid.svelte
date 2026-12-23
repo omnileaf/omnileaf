@@ -1,5 +1,5 @@
 <script lang="ts" generics="Item">
-  import { onMount, type Snippet, tick } from "svelte";
+  import { onMount, type Snippet, tick, untrack } from "svelte";
   import type { ClassValue } from "svelte/elements";
 
   import {
@@ -10,6 +10,7 @@
   import { shownTextScaleIn } from "#lib/page/text-scale.svelte.ts";
 
   import { columnsOf, optionId, type Reveal } from "./grid-keys";
+  import { type DrawnRow, type HeldRow, listReorder } from "./list-reorder";
   import { rowWindow, type Seen } from "./row-window";
   import { scrollerOf } from "./scroller";
   import { lookInTheSharedFrame } from "./shared-frame";
@@ -41,6 +42,8 @@
     itemRole,
     isHeading,
     trailingGap = "kept",
+    orderedBy,
+    holdsPlace = () => true,
   }: {
     items: readonly Item[];
     key: (item: Item) => string;
@@ -61,6 +64,9 @@
     itemRole?: ((item: Item) => "listitem" | "presentation") | undefined;
     isHeading?: ((item: Item) => boolean) | undefined;
     trailingGap?: "kept" | "dropped";
+    /** The order the items came in; when it changes with them, the rows move around the item being looked at. */
+    orderedBy?: string | undefined;
+    holdsPlace?: (item: Item) => boolean;
   } = $props();
 
   const ITEMS_BEFORE_MEASURING = 24;
@@ -434,6 +440,96 @@
     return item;
   }
 
+  interface Drawn {
+    readonly start: number;
+    readonly items: readonly Item[];
+  }
+
+  const reorder = listReorder();
+  let orderShown = untrack(() => orderedBy);
+  let lastDrawn: Drawn = { start: 0, items: [] };
+
+  function rowsOf(grid: HTMLUListElement, { items: shownItems }: Drawn) {
+    return [...grid.children].flatMap((element, offset): DrawnRow[] => {
+      const item = shownItems[offset];
+      return item === undefined || !(element instanceof HTMLElement)
+        ? []
+        : [
+            {
+              key: key(item),
+              element,
+              holdsPlace: isHeading?.(item) !== true && holdsPlace(item),
+            },
+          ];
+    });
+  }
+
+  function drawAround(held: HeldRow, at: Measure, scale: number): void {
+    const index = indexByKey.get(held.key);
+    if (index !== undefined) {
+      const top = placeOf(index, at).top - held.top / scale;
+      seen = { top, bottom: top + window.innerHeight / scale };
+    }
+  }
+
+  function moveIntoNewOrder(): void {
+    const scale = list === null ? undefined : measurableScaleOf(list);
+    if (list === null || measure === undefined || scale === undefined) {
+      return;
+    }
+    const held = reorder
+      .leave(list, rowsOf(list, lastDrawn), lastDrawn.start === 0)
+      .find((row) => indexByKey.has(row.key));
+    if (held !== undefined) {
+      drawAround(held, measure, scale);
+    }
+    void settleIntoNewOrder(list, held);
+  }
+
+  async function settleIntoNewOrder(
+    grid: HTMLUListElement,
+    held: HeldRow | undefined,
+  ): Promise<void> {
+    await tick();
+    reorder.returnFocus();
+    if (held !== undefined) {
+      await reorder.hold(
+        grid,
+        held,
+        () => {
+          const index = indexByKey.get(held.key);
+          return index === undefined
+            ? undefined
+            : grid.children[index - drawn.start];
+        },
+        look,
+      );
+    }
+    if (grid.isConnected) {
+      reorder.arrive(
+        grid,
+        rowsOf(grid, { start: drawn.start, items: drawnItems }),
+        held,
+      );
+    }
+  }
+
+  $effect.pre(() => {
+    const order = orderedBy;
+    untrack(() => {
+      if (order !== orderShown) {
+        orderShown = order;
+        moveIntoNewOrder();
+      }
+    });
+  });
+
+  $effect(() => {
+    if (orderedBy !== undefined) {
+      lastDrawn = { start: drawn.start, items: drawnItems };
+    }
+  });
+
   let stopWaitingToLook: (() => void) | undefined;
 
   $effect(() => {
@@ -492,6 +588,7 @@
     window.addEventListener("resize", lookNextFrame, { passive: true });
     return () => {
       stopWaitingToLook?.();
+      reorder.stop();
       notifyActiveOption?.(undefined);
       resized.disconnect();
       restyled.disconnect();

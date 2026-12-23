@@ -247,6 +247,7 @@
         hasShownChoices={false}
         {listing}
         onListing={choose}
+        orderedBy={listedBooks.shownDirection}
         isComplete={books.list.isComplete}
         onNearEnd={() => {
           void books.loadMore();
