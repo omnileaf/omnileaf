@@ -19,7 +19,8 @@ export interface ScrollPlace {
   readonly anchor: ScrollAnchor | undefined;
 }
 
-function holdWhileContentResizes(
+/** Reaches again each time the screen's content changes size, until the reader touches the screen. */
+export function holdWhileContentResizes(
   screen: HTMLElement,
   reach: (stop: () => void) => void,
   onStop: () => void = () => undefined,

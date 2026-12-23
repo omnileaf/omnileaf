@@ -10,7 +10,7 @@
     Trash,
   } from "@lucide/svelte";
   import { ContextMenu } from "bits-ui";
-  import type { Snippet } from "svelte";
+  import { type Snippet, untrack } from "svelte";
 
   import { goto } from "$app/navigation";
   import { resolve } from "$app/paths";
@@ -36,6 +36,7 @@
   import { m } from "#lib/paraglide/messages.js";
   import {
     columnsOf,
+    type GridRows,
     movedTo,
     type Reveal,
   } from "#lib/virtual-grid/grid-keys.ts";
@@ -58,6 +59,7 @@
   import { listRowLook } from "./list-row-look.ts";
   import { type MacTableRowLook, macTableRowLook } from "./mac-table-row.ts";
   import DragBox from "./DragBox.svelte";
+  import { type LayoutChange, libraryPlace } from "./library-place.ts";
   import { DragSelect } from "./drag-select.svelte";
   import ListCover from "./ListCover.svelte";
   import { isNotConnected } from "./not-connected";
@@ -93,6 +95,7 @@
     menu,
     adultTreatment = "blur",
     isInactive = false,
+    group,
   }: {
     series: readonly LibrarySeries[];
     isComplete: boolean;
@@ -106,6 +109,7 @@
     menu?: SeriesMenuActions;
     adultTreatment?: AdultTreatment;
     isInactive?: boolean;
+    group?: string | undefined;
   } = $props();
 
   interface DisplayLayout {
@@ -281,6 +285,96 @@
     const shown = await reveal?.(next);
     shown?.querySelector<HTMLElement>("[data-pickable-link]")?.focus();
     selectAt(next, event.shiftKey);
+  }
+
+  let host: HTMLDivElement | undefined = $state();
+  let rows: GridRows | undefined;
+  const place = libraryPlace();
+  let drawnSeries = untrack(() => series);
+  let drawnView = untrack(() => view);
+  let settledChange: LayoutChange | undefined = place?.change;
+
+  $effect(() => {
+    if (place === undefined || host === undefined || isInactive) {
+      return;
+    }
+    const grid = host;
+    return untrack(() =>
+      rows === undefined
+        ? undefined
+        : place.join({
+            host: grid,
+            group,
+            get drawn() {
+              return drawnSeries;
+            },
+            get series() {
+              return series;
+            },
+            rows,
+          }),
+    );
+  });
+
+  $effect.pre(() => {
+    const drawing = { series, view };
+    untrack(() => {
+      const isReplaced = drawing.series !== drawnSeries;
+      const isRestyled = drawing.view !== drawnView;
+      if ((isReplaced || isRestyled) && !isInactive) {
+        void keepPlace(isReplaced);
+      }
+      drawnSeries = drawing.series;
+      drawnView = drawing.view;
+    });
+  });
+
+  function isAwaited(isReplaced: boolean): boolean {
+    const change = place?.change;
+    return (
+      change !== undefined &&
+      change !== settledChange &&
+      (change.kind === "view" || isReplaced)
+    );
+  }
+
+  async function keepPlace(isReplaced: boolean): Promise<void> {
+    if (place === undefined || host === undefined) {
+      return;
+    }
+    if (!isAwaited(isReplaced)) {
+      if (place.isHeld) {
+        await place.settle();
+      }
+      return;
+    }
+    const change = place.change;
+    settledChange = change;
+    const grid = host;
+    const focused = grid.contains(document.activeElement)
+      ? document.activeElement?.closest<HTMLElement>("[data-series-id]")
+          ?.dataset.seriesId
+      : undefined;
+    const landing = await place.settle();
+    if (settledChange !== change || !grid.isConnected) {
+      return;
+    }
+    if (focused !== undefined && document.activeElement === document.body) {
+      (linkOf(grid, focused) ?? linkOf(grid, landing?.id))?.focus({
+        preventScroll: true,
+      });
+    }
+  }
+
+  function linkOf(
+    grid: HTMLElement,
+    id: string | undefined,
+  ): HTMLElement | null {
+    return id === undefined
+      ? null
+      : grid.querySelector<HTMLElement>(
+          `[data-series-id="${CSS.escape(id)}"] [data-pickable-link]`,
+        );
   }
 
   function selectAt(index: number, isExtending: boolean): void {
@@ -995,7 +1089,7 @@
     oncontextmenu={noteMenuSeries}
     onkeydown={onCoverKeys}
   >
-    <div class="relative" {@attach dragSelect?.attach}>
+    <div bind:this={host} class="relative" {@attach dragSelect?.attach}>
       {#if isMacTable}
         <div
           aria-hidden="true"
@@ -1022,6 +1116,9 @@
         cell={layout.cell}
         onRevealReady={(ready: Reveal) => {
           reveal = ready;
+        }}
+        onRowsReady={(ready: GridRows) => {
+          rows = ready;
         }}
       />
       {#if dragSelect?.box !== undefined}

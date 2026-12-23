@@ -16,6 +16,7 @@
   import { creatorRoute } from "./creator-route";
   import CreatorHeadingLink from "./CreatorHeadingLink.svelte";
   import { librarySeriesList, type ListSeries } from "./library-series.svelte";
+  import { libraryPlace } from "./library-place.ts";
   import type { KeepGroup, KeptGroup } from "./library-return";
   import SeriesCovers from "./SeriesCovers.svelte";
 
@@ -46,7 +47,7 @@
     libraryChanges: number;
     covers: Omit<
       ComponentProps<typeof SeriesCovers>,
-      "series" | "isComplete" | "onNearEnd"
+      "series" | "isComplete" | "onNearEnd" | "group"
     >;
     kept?: KeptGroup | undefined;
     keeps?: ((keep: KeepGroup) => () => void) | undefined;
@@ -62,6 +63,7 @@
   );
 
   const android = new AndroidPhone();
+  const place = libraryPlace();
   const keptAtStart = untrack(() => kept);
   const list = librarySeriesList(
     (after) => listSeries(after),
@@ -127,7 +129,7 @@
         return;
       }
       isStale = false;
-      void list.start();
+      void list.start(place?.readsOn(groupKey));
       void recount();
     });
   });
@@ -204,6 +206,7 @@
     {/if}
     <SeriesCovers
       {...covers}
+      group={groupKey}
       series={list.list.items}
       isComplete={list.list.isComplete}
       onNearEnd={() => {

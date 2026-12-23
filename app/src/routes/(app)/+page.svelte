@@ -67,6 +67,8 @@
     narrowsLibrary,
   } from "#lib/library/empty-cause.ts";
   import EmptyTab from "#lib/library/EmptyTab.svelte";
+  import { LibraryPlace, setLibraryPlace } from "#lib/library/library-place.ts";
+  import { isSameValue } from "#lib/library/same-value.ts";
   import { listenForLibraryChanges } from "#lib/library/library-changes.ts";
   import {
     getLibraryReturn,
@@ -253,6 +255,8 @@
   const keptSections = new KeptSections(returnedTo);
   const continueReading = new ContinueBooks(keptSections.takeContinueRow());
   const pagerPlace = new PagerPlace();
+  const place = new LibraryPlace();
+  setLibraryPlace(place);
   const needsAttention = getNeedsAttention();
   const showsAttentionDot = $derived(
     !isPointer(data.appInfo.platform) && needsAttention.problems.length > 0,
@@ -968,9 +972,49 @@
     return shownListing(chosenListing, screenshotMode.isOn);
   }
 
+  /** A new order starts from the top, and a filter leaves the reader where they were. */
   function chooseListing(chosen: LibraryListing): void {
+    if (
+      chosenListing !== undefined &&
+      isSameValue(chosen.sort, chosenListing.sort)
+    ) {
+      stopHoldingScroll?.();
+      place.hold({ now: chosenListing.filter, next: chosen.filter });
+      listing.choose(chosen);
+      return;
+    }
+    listFromTop(chosen);
+  }
+
+  let wasDocked = untrack(() => isDocked);
+
+  $effect.pre(() => {
+    const docks = isDocked;
+    untrack(() => {
+      if (docks !== wasDocked && chosenListing !== undefined) {
+        place.hold({ now: chosenListing.filter });
+      }
+      wasDocked = docks;
+    });
+  });
+
+  function listFromTop(chosen: LibraryListing): void {
+    place.forget();
     listing.choose(chosen);
     document.querySelector("main")?.scrollTo({ top: 0 });
+  }
+
+  function chooseView(chosen: LibraryView): void {
+    if (isSameValue(chosen, libraryView)) {
+      return;
+    }
+    if (chosen.groupBy === groupBy && chosenListing !== undefined) {
+      stopHoldingScroll?.();
+      place.hold({ now: chosenListing.filter });
+    } else {
+      place.forget();
+    }
+    view.choose(chosen);
   }
 
   let describedList: ListState<LibrarySeries> | undefined;
@@ -1016,7 +1060,7 @@
       reach: pagesBesideChosen,
     };
     untrack(() => {
-      pages.show(showing);
+      pages.show({ ...showing, readsOn: place.readsOn() });
     });
   });
 
@@ -1199,6 +1243,7 @@
   });
 
   function chooseTab(chosen: string): void {
+    place.forget();
     const main = document.querySelector("main");
     stopHoldingScroll?.();
     if (main === null || pagesBesideChosen === 0) {
@@ -1388,7 +1433,7 @@
     if (tag === undefined || chosenListing === undefined) {
       return;
     }
-    chooseListing({
+    listFromTop({
       ...chosenListing,
       filter: {
         ...withoutFilters(chosenListing, adultSeen).filter,
@@ -1763,9 +1808,7 @@
           {coversDrawn}
           {mostThatFit}
           hasCategories={showsCategoryTabs(categories)}
-          onChoose={(chosen: LibraryView) => {
-            view.choose(chosen);
-          }}
+          onChoose={chooseView}
           bind:isOpen={isViewOpen}
           showsButton={!foldsIntoMore}
           returnFocusTo={moreTrigger}
@@ -1974,6 +2017,7 @@
         >
           <div
             bind:this={pagerPlace.track}
+            {@attach place.follow}
             {@attach isPaging && pagerPlace.follow}
             class={[
               "relative flex-1",
