@@ -24,6 +24,7 @@
     usesStandIns,
     scan,
     isChanging,
+    isCounted,
     onBack,
     onNext,
     onChange,
@@ -33,6 +34,7 @@
     usesStandIns: boolean;
     scan: RescanStatus;
     isChanging: boolean;
+    isCounted: boolean;
     onBack: () => void;
     onNext: () => void;
     onChange: () => void;
@@ -86,7 +88,7 @@
   );
 </script>
 
-<StepFrame step="home" {onBack}>
+<StepFrame step="home" {isCounted} {onBack}>
   <StepHeader>
     {#snippet badge()}
       <StepBadge icon={House} androidIcon="house" />

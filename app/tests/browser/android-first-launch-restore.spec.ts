@@ -1,0 +1,573 @@
+import type { Locator, Page } from "@playwright/test";
+
+import type { ChosenBackup } from "../../src/lib/ipc/bindings.ts";
+import { CommandFailure, type FakeBackend } from "./fake-backend.ts";
+import { DEFAULT_BACKEND, expect, test } from "./fixtures.ts";
+import { freshSampleLibraryOn, serveSampleArt } from "./screens.ts";
+import { turnOnScreenshotMode } from "./screenshot-mode-names.ts";
+
+const SAMPLE_NOW = new Date("2026-12-20T16:45:00Z");
+const HOME_TITLE = "Where Omnileaf saves your data";
+const LINK_TITLE = "Already have comics or books?";
+const COUNTED_STEPS = "1 of 3";
+const SAMPLE_PASSWORD = "sample password";
+
+function notice(page: Page, title: string): Locator {
+  return page.getByRole("listitem").filter({ hasText: title });
+}
+
+function heading(page: Page, name: string): Locator {
+  return page.getByRole("heading", { level: 1, name, exact: true });
+}
+
+function button(page: Page, name: string): Locator {
+  return page.getByRole("button", { name, exact: true });
+}
+
+function sampleWith(
+  asked: Readonly<Record<string, string>> = {},
+  adapt: (backend: FakeBackend) => FakeBackend = (backend) => backend,
+): void {
+  const sample = freshSampleLibraryOn("android", { launch: "first", ...asked });
+  test.use({
+    backend: adapt(sample.backend),
+    timezoneId: "UTC",
+    locale: "en-GB",
+  });
+  test.beforeEach(async ({ page, platform }) => {
+    test.skip(platform !== "android", "Android phones restore a backup first");
+    sample.startAfresh();
+    await serveSampleArt(page);
+    await page.clock.setFixedTime(SAMPLE_NOW);
+  });
+}
+
+async function welcomeBack(page: Page): Promise<void> {
+  await page.goto("/first-launch");
+  await button(page, "I’ve used Omnileaf before").tap();
+  await expect(heading(page, "Welcome back")).toBeFocused();
+}
+
+async function yourBackup(page: Page): Promise<void> {
+  await welcomeBack(page);
+  await page.getByRole("button", { name: /^Restore a backup file/ }).tap();
+  await expect(heading(page, "Your backup")).toBeFocused();
+}
+
+async function restored(page: Page): Promise<void> {
+  await yourBackup(page);
+  await button(page, "Restore").tap();
+  await expect(heading(page, HOME_TITLE)).toBeFocused();
+}
+
+test.describe(
+  "bringing a library back at first launch on an Android phone",
+  { tag: "@native" },
+  () => {
+    test.describe("from a backup file", () => {
+      const choices: unknown[] = [];
+
+      sampleWith({}, (backend) => ({
+        ...backend,
+        setLibraryAdultContent: (chosen) => {
+          choices.push(chosen);
+          return null;
+        },
+      }));
+
+      test.beforeEach(() => {
+        choices.length = 0;
+      });
+
+      test("shows what the backup is, restores it, links its folders and opens the library without asking for choices", async ({
+        page,
+      }) => {
+        await yourBackup(page);
+
+        const facts = page.locator("main dl > div");
+        await expect(facts).toHaveText([
+          /^\s*Made\s+20 December 2026, 14:02 · Pixel 9 Pro\s*$/u,
+          /^\s*Holds\s+Progress for 1,204 books · 86 bookmarks · 12 categories · 14 tags\s*$/u,
+        ]);
+        await expect(page.getByText("This replaces")).toHaveCount(0);
+        await expect(page.getByText("You’ve read since then")).toHaveCount(0);
+        await button(page, "Restore").tap();
+        await expect(heading(page, HOME_TITLE)).toBeFocused();
+        await expect(notice(page, "Library restored")).toBeVisible();
+        await expect(button(page, "Undo")).toHaveCount(0);
+        await expect(page.getByText(COUNTED_STEPS)).toHaveCount(0);
+
+        await button(page, "Continue").tap();
+        await expect(heading(page, LINK_TITLE)).toBeFocused();
+        const fromBackup = page.getByRole("region", {
+          name: "From your backup",
+        });
+        await expect(fromBackup.getByRole("listitem")).toHaveText([
+          /Comics\s+was Internal storage › Comics\s+Link/u,
+          /Manga\s+was SD card › Manga\s+Link/u,
+        ]);
+        await expect(page.getByRole("progressbar")).toHaveCount(0);
+
+        await button(page, "Continue").tap();
+        await button(page, "Open my library").tap();
+        await expect(page).toHaveURL("/");
+        expect(choices).toEqual([]);
+      });
+
+      test("links a folder of the backup, which then leaves the list", async ({
+        page,
+      }) => {
+        await restored(page);
+        await button(page, "Continue").tap();
+        const fromBackup = page.getByRole("region", {
+          name: "From your backup",
+        });
+
+        await fromBackup.getByRole("button", { name: "Link Comics" }).tap();
+        await page
+          .getByRole("alertdialog", { name: "Pick a folder" })
+          .getByRole("button", { name: "Continue" })
+          .tap();
+
+        await expect(fromBackup.getByRole("listitem")).toHaveText([/Manga/]);
+      });
+
+      test("Back goes from each step to the one before, and the backup is chosen again after it", async ({
+        page,
+      }) => {
+        await yourBackup(page);
+
+        await button(page, "Back").tap();
+        await expect(heading(page, "Welcome back")).toBeFocused();
+        await page
+          .getByRole("button", { name: /^Restore a backup file/ })
+          .tap();
+        await expect(heading(page, "Your backup")).toBeFocused();
+        await page.goBack();
+        await expect(heading(page, "Welcome back")).toBeFocused();
+        await button(page, "Back").tap();
+        await expect(heading(page, "Welcome to Omnileaf")).toBeFocused();
+      });
+
+      test("Back after a restore goes to Welcome back, never to the restored backup", async ({
+        page,
+      }) => {
+        await restored(page);
+
+        await button(page, "Back").tap();
+        await expect(heading(page, "Welcome back")).toBeFocused();
+        await button(page, "Back").tap();
+
+        await expect(heading(page, "Welcome to Omnileaf")).toBeFocused();
+      });
+
+      test("starts fresh instead, with every step of a new library", async ({
+        page,
+      }) => {
+        await welcomeBack(page);
+
+        await button(page, "Start fresh instead").tap();
+        await expect(heading(page, HOME_TITLE)).toBeFocused();
+        await expect(page.getByText(COUNTED_STEPS)).toBeVisible();
+        await button(page, "Continue").tap();
+        await expect(page.getByText("From your backup")).toHaveCount(0);
+        await button(page, "Skip, I’ll add them later").tap();
+        await expect(heading(page, "A few choices")).toBeFocused();
+        await button(page, "Continue").tap();
+        await button(page, "Open my library").tap();
+
+        await expect(page).toHaveURL("/");
+        expect(choices).toHaveLength(1);
+      });
+
+      test("leaves the sync row out of reach of touch and the keyboard, and says it is unavailable", async ({
+        page,
+      }) => {
+        await welcomeBack(page);
+        const sync = page.getByRole("button", {
+          name: "Sync with your other devices Coming later",
+        });
+
+        await expect(sync).toBeDisabled();
+        await sync.tap({ force: true });
+        await sync.evaluate((row: HTMLButtonElement) => {
+          row.click();
+        });
+        await expect(heading(page, "Welcome back")).toBeVisible();
+
+        await button(page, "Back").focus();
+        await page.keyboard.press("Tab");
+        await expect(
+          page.getByRole("button", { name: /^Restore a backup file/ }),
+        ).toBeFocused();
+        await page.keyboard.press("Tab");
+        await expect(button(page, "Start fresh instead")).toBeFocused();
+      });
+
+      test("tells no number, device or folder name under Screenshot mode", async ({
+        page,
+      }) => {
+        await turnOnScreenshotMode(page);
+        await yourBackup(page);
+
+        const facts = page.locator("main dl > div");
+        await expect(facts).toHaveText([
+          /^\s*Made\s+20 December 2026, 14:02\s*$/u,
+          /^\s*Holds\s+Progress, bookmarks, history, categories and tags\s*$/u,
+        ]);
+        await button(page, "Restore").tap();
+        await button(page, "Continue").tap();
+        const fromBackup = page.getByRole("region", {
+          name: "From your backup",
+        });
+        await expect(fromBackup.getByRole("listitem")).toHaveCount(2);
+        await expect(fromBackup).not.toContainText("Comics");
+        await expect(fromBackup).not.toContainText("SD card");
+      });
+    });
+
+    test.describe("choosing another file", () => {
+      const answers: ("preview" | "cancelled" | "damaged")[] = [];
+
+      sampleWith({}, (backend) => ({
+        ...backend,
+        chooseBackup: (): ChosenBackup | Promise<ChosenBackup> => {
+          switch (answers.shift() ?? "preview") {
+            case "preview":
+              return backend.chooseBackup();
+            case "cancelled":
+              return { kind: "cancelled" };
+            case "damaged":
+              return { kind: "refused", refusal: "damaged" };
+          }
+        },
+      }));
+
+      test("shows the other file in its place, and Back still goes to Welcome back", async ({
+        page,
+      }) => {
+        answers.splice(0);
+        await yourBackup(page);
+
+        await button(page, "Choose another file").tap();
+        await expect(heading(page, "Your backup")).toBeVisible();
+        await button(page, "Restore").tap();
+        await expect(heading(page, HOME_TITLE)).toBeFocused();
+        await button(page, "Back").tap();
+
+        await expect(heading(page, "Welcome back")).toBeFocused();
+      });
+
+      test("keeps the chosen backup when the picker is left, and it still restores", async ({
+        page,
+      }) => {
+        answers.splice(0, answers.length, "preview", "cancelled");
+        await yourBackup(page);
+
+        await button(page, "Choose another file").tap();
+        await expect(heading(page, "Your backup")).toBeVisible();
+        await button(page, "Restore").tap();
+
+        await expect(heading(page, HOME_TITLE)).toBeFocused();
+      });
+
+      test("goes back to Welcome back when the other file is refused", async ({
+        page,
+      }) => {
+        answers.splice(0, answers.length, "preview", "damaged");
+        await yourBackup(page);
+
+        await button(page, "Choose another file").tap();
+
+        await expect(
+          notice(page, "This backup is damaged and can’t be read."),
+        ).toBeVisible();
+        await expect(heading(page, "Welcome back")).toBeFocused();
+      });
+    });
+
+    test.describe("from a backup with a password", () => {
+      sampleWith({ restore: "password" });
+
+      test("asks for the password over Welcome back, says a wrong one is wrong, and opens with the right one", async ({
+        page,
+      }) => {
+        await welcomeBack(page);
+        await page
+          .getByRole("button", { name: /^Restore a backup file/ })
+          .tap();
+        const dialog = page.getByRole("dialog", {
+          name: "This backup has a password",
+        });
+
+        await dialog.getByLabel("Password").fill("not it");
+        await button(page, "Open").tap();
+        await expect(dialog).toContainText(
+          "That password doesn’t open this backup.",
+        );
+        await dialog.getByLabel("Password").fill(SAMPLE_PASSWORD);
+        await button(page, "Open").tap();
+        await expect(heading(page, "Your backup")).toBeVisible();
+        await button(page, "Restore").tap();
+
+        await expect(heading(page, HOME_TITLE)).toBeFocused();
+      });
+
+      test("Cancel and Back leave the password for Welcome back", async ({
+        page,
+      }) => {
+        await welcomeBack(page);
+        const restore = page.getByRole("button", {
+          name: /^Restore a backup file/,
+        });
+        const dialog = page.getByRole("dialog", {
+          name: "This backup has a password",
+        });
+
+        await restore.tap();
+        await dialog.getByRole("button", { name: "Cancel" }).tap();
+        await expect(dialog).toBeHidden();
+        await restore.tap();
+        await expect(dialog).toBeVisible();
+        await page.goBack();
+        await expect(dialog).toBeHidden();
+
+        await expect(heading(page, "Welcome back")).toBeVisible();
+      });
+    });
+
+    for (const [restore, words] of [
+      ["notbackup", "That file isn’t an Omnileaf backup."],
+      ["damaged", "This backup is damaged and can’t be read."],
+      [
+        "newer",
+        "This backup is from a newer Omnileaf. Update the app, then try again.",
+      ],
+    ] as const) {
+      test.describe(`with a refused file: ${restore}`, () => {
+        sampleWith({ restore });
+
+        test("says why and stays on Welcome back", async ({ page }) => {
+          await welcomeBack(page);
+
+          await page
+            .getByRole("button", { name: /^Restore a backup file/ })
+            .tap();
+
+          await expect(notice(page, words)).toBeVisible();
+          await expect(heading(page, "Welcome back")).toBeVisible();
+        });
+      });
+    }
+
+    test.describe("with a restore that fails", () => {
+      sampleWith({ restore: "fails" });
+
+      test("says nothing changed and goes back to where a file is chosen", async ({
+        page,
+      }) => {
+        await yourBackup(page);
+
+        await button(page, "Restore").tap();
+
+        await expect(
+          notice(page, "Couldn’t restore. Nothing changed."),
+        ).toBeVisible();
+        await expect(heading(page, "Welcome back")).toBeFocused();
+        await button(page, "Try again").tap();
+        await expect(heading(page, "Your backup")).toBeFocused();
+      });
+    });
+
+    test.describe("with a restore that takes a while", () => {
+      sampleWith({ restore: "slow" });
+
+      test("says so on the button and stays put, whatever Back does meanwhile", async ({
+        page,
+      }) => {
+        await yourBackup(page);
+
+        await button(page, "Restore").tap();
+        await expect(button(page, "Restoring…")).toBeVisible();
+        await expect(button(page, "Choose another file")).toBeDisabled();
+        await button(page, "Back").tap();
+        await page.goBack();
+        await expect(heading(page, "Your backup")).toBeVisible();
+
+        await expect(heading(page, HOME_TITLE)).toBeFocused();
+      });
+    });
+
+    test.describe("with backups an earlier install left in the home folder", () => {
+      sampleWith({ home: "backups" });
+
+      test("restores the newest at the home folder step and goes on to its folders", async ({
+        page,
+      }) => {
+        await page.goto("/first-launch");
+        await button(page, "Get started").tap();
+        await expect(heading(page, "Backups are here")).toBeVisible();
+        const card = page.getByRole("region", { name: "Home folder" });
+        await expect(card).toContainText("App storage");
+        await expect(card.locator("dl")).toHaveText(
+          /^\s*Last backup\s+12 October 2026\s*$/u,
+        );
+        await expect(page.getByText(COUNTED_STEPS)).toBeVisible();
+
+        await button(page, "Restore the newest").tap();
+
+        await expect(heading(page, LINK_TITLE)).toBeFocused();
+        await expect(
+          page.getByRole("region", { name: "From your backup" }),
+        ).toBeVisible();
+        await button(page, "Back").tap();
+        await expect(heading(page, HOME_TITLE)).toBeFocused();
+      });
+
+      test("starts a new library instead, going through every step", async ({
+        page,
+      }) => {
+        await page.goto("/first-launch");
+        await button(page, "Get started").tap();
+
+        await button(page, "Start a new library instead").tap();
+
+        await expect(heading(page, LINK_TITLE)).toBeFocused();
+        await expect(page.getByText("2 of 3")).toBeVisible();
+        await expect(page.getByText("From your backup")).toHaveCount(0);
+      });
+    });
+
+    test.describe("with a sealed copy as the newest left at home", () => {
+      sampleWith({ home: "backups", restore: "password" });
+
+      test("asks for its password, then restores it", async ({ page }) => {
+        await page.goto("/first-launch");
+        await button(page, "Get started").tap();
+        await button(page, "Restore the newest").tap();
+
+        await page
+          .getByRole("dialog", { name: "This backup has a password" })
+          .getByLabel("Password")
+          .fill(SAMPLE_PASSWORD);
+        await button(page, "Open").tap();
+
+        await expect(heading(page, LINK_TITLE)).toBeFocused();
+      });
+    });
+
+    test.describe("with the newest left at home failing to restore", () => {
+      sampleWith({ home: "backups", restore: "fails" });
+
+      test("says nothing changed and stays on the step", async ({ page }) => {
+        await page.goto("/first-launch");
+        await button(page, "Get started").tap();
+        await button(page, "Restore the newest").tap();
+
+        await expect(
+          notice(page, "Couldn’t restore. Nothing changed."),
+        ).toBeVisible();
+        await expect(heading(page, "Backups are here")).toBeVisible();
+        await expect(button(page, "Restore the newest")).toBeEnabled();
+      });
+    });
+
+    test.describe("with a picked home folder that holds backups", () => {
+      let hasMoved = false;
+
+      sampleWith({ homepick: "empty", home: "backups" }, (backend) => ({
+        ...backend,
+        moveHomeFolder: async () => {
+          hasMoved = true;
+          return backend.moveHomeFolder();
+        },
+        homeBackupMadeOn: () => (hasMoved ? backend.homeBackupMadeOn() : null),
+      }));
+
+      test("finds them once the folder is chosen", async ({ page }) => {
+        hasMoved = false;
+        await page.goto("/first-launch");
+        await button(page, "Get started").tap();
+        await expect(heading(page, HOME_TITLE)).toBeFocused();
+
+        await button(page, "Home folder").tap();
+
+        await expect(heading(page, "Backups are here")).toBeVisible();
+      });
+    });
+
+    test.describe("reopened after a restore", () => {
+      sampleWith({ home: "backups" }, (backend) => ({
+        ...backend,
+        foldersToLink: () => ({
+          restored: true,
+          folders: [{ name: "Comics", place: "Internal storage" }],
+          putOff: false,
+        }),
+      }));
+
+      test("goes on from the home folder step, with the backup's folders next and no choices", async ({
+        page,
+      }) => {
+        await page.goto("/first-launch");
+
+        await expect(heading(page, HOME_TITLE)).toBeVisible();
+        await button(page, "Continue").tap();
+        await expect(
+          page.getByRole("button", { name: "Link Comics" }),
+        ).toBeVisible();
+        await button(page, "Skip, I’ll add them later").tap();
+        await expect(button(page, "Open my library")).toBeVisible();
+        await button(page, "Open my library").tap();
+        await expect(page).toHaveURL("/");
+      });
+    });
+
+    test.describe("when the home folder can't be looked in", () => {
+      sampleWith({ home: "backups" }, (backend) => ({
+        ...backend,
+        homeBackupMadeOn: () => {
+          throw new CommandFailure({
+            code: "backupsUnavailable",
+            message: "the sample can't look in the home folder",
+          });
+        },
+      }));
+
+      test("shows the step as for a new library", async ({ page }) => {
+        await page.goto("/first-launch");
+        await button(page, "Get started").tap();
+
+        await expect(heading(page, HOME_TITLE)).toBeFocused();
+        await expect(button(page, "Continue")).toBeVisible();
+      });
+    });
+  },
+);
+
+test.describe(
+  "the first launch anywhere but an Android phone",
+  { tag: "@native" },
+  () => {
+    test.use({
+      backend: { ...DEFAULT_BACKEND, firstLaunchFinished: () => false },
+    });
+
+    test("offers no way to bring a library back", async ({
+      page,
+      platform,
+    }) => {
+      test.skip(platform === "android", "Android phones restore a backup");
+      await page.goto("/first-launch");
+
+      await expect(button(page, "Get started")).toBeVisible();
+      await expect(page.getByText("I’ve used Omnileaf before")).toHaveCount(0);
+      await button(page, "Get started").click();
+      await button(page, "Continue").click();
+
+      await expect(heading(page, LINK_TITLE)).toBeVisible();
+      await expect(page.getByText("2 of 3")).toBeVisible();
+      await expect(page.getByText("From your backup")).toHaveCount(0);
+    });
+  },
+);

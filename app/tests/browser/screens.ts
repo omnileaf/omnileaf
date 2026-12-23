@@ -738,6 +738,36 @@ function firstLaunchStep(
   };
 }
 
+const RESTORE_A_FILE = new RegExp(`^${english.first_launch_back_restore}`, "u");
+
+async function goToWelcomeBack(page: Page): Promise<void> {
+  await page.goto("/first-launch");
+  await page
+    .getByRole("button", { name: english.first_launch_used_before })
+    .click();
+}
+
+async function goToYourBackup(page: Page): Promise<void> {
+  await goToWelcomeBack(page);
+  await page.getByRole("button", { name: RESTORE_A_FILE }).click();
+}
+
+function returningStep(
+  name: string,
+  asked: Readonly<Record<string, string>>,
+  open: Screen["open"],
+  shows: Screen["shows"],
+): Screen {
+  return {
+    name,
+    isAndroidPhoneOnly: true,
+    backend: sampleLibraryAsking({ launch: "first", ...asked }),
+    prepare: serveSampleArt,
+    open,
+    shows,
+  };
+}
+
 export const SCREENS: readonly Screen[] = [
   sampleScreen("library", "/", [
     heading(english.library_title),
@@ -1196,6 +1226,51 @@ export const SCREENS: readonly Screen[] = [
     ),
     backend: libraryFoundOn,
   },
+  returningStep("first launch welcome back", {}, goToWelcomeBack, [
+    heading(english.first_launch_back_title),
+  ]),
+  returningStep(
+    "first launch backup password",
+    { restore: "password" },
+    goToYourBackup,
+    [
+      (page) =>
+        page.getByRole("dialog", { name: english.backups_password_title }),
+    ],
+  ),
+  returningStep("first launch your backup", {}, goToYourBackup, [
+    heading(english.first_launch_backup_title),
+  ]),
+  returningStep(
+    "first launch with backups in the home folder",
+    { home: "backups" },
+    async (page) => {
+      await page.goto("/first-launch");
+      await page
+        .getByRole("button", { name: english.first_launch_get_started })
+        .click();
+    },
+    [heading(english.first_launch_backups_here_title)],
+  ),
+  returningStep(
+    "first launch folders from a backup",
+    {},
+    async (page) => {
+      await goToYourBackup(page);
+      await page
+        .getByRole("button", { name: english.backups_restore_confirm })
+        .click();
+      await page
+        .getByRole("listitem")
+        .filter({ hasText: english.backups_restored })
+        .getByRole("button", { name: english.notice_dismiss })
+        .click();
+      await page
+        .getByRole("button", { name: english.first_launch_continue })
+        .click();
+    },
+    [heading(english.first_launch_link_title), text("Manga")],
+  ),
 ];
 
 export async function visit(
