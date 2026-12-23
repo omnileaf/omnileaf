@@ -465,6 +465,31 @@ test.describe("a long strip that changes size", () => {
       .toEqual(["restored 1", "shown 3", "shown 4", "shown 5"]);
   });
 
+  test("keeps a scroll made in the moment its size changes", async ({
+    page,
+  }) => {
+    await page.setViewportSize(LANDSCAPE);
+    await openAsStrip(page);
+    await scrollPagesDown(page, 1.2);
+    await expect.poll(() => reports).toEqual(["restored 1", "shown 2"]);
+
+    const { pageHeight, scrolled } = await strip(page).evaluate((element) => {
+      const down = element.clientHeight * 2;
+      if (element instanceof HTMLElement) {
+        element.style.right = `${String(element.clientWidth / 2)}px`;
+      }
+      element.scrollTop += down;
+      const image = element.querySelector("img");
+      return {
+        pageHeight: image?.getBoundingClientRect().height ?? 0,
+        scrolled: down,
+      };
+    });
+
+    await expectHeldAt(page, 1.2 + scrolled / pageHeight);
+    expect(reports).toEqual(["restored 1", "shown 2", "shown 3"]);
+  });
+
   test("keeps its place and reads nothing as Reading settings opens and closes beside it", async ({
     page,
   }) => {

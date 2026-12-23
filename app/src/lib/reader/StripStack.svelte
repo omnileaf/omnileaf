@@ -31,6 +31,7 @@
   const PAGES_TRAILING = 1;
   const ONLY_THE_SCREEN = { ahead: 0, behind: 0 };
   const LEAST_MOVE_PX = 1;
+  const LEAST_MOVE_PAST_ROUNDED_SIZES_PX = 2;
 
   interface HeldPlace {
     readonly place: StripPlace;
@@ -281,7 +282,7 @@
     noteHeld(element, place);
   }
 
-  /** Tells the reader's scroll from every other: with scroll anchoring off, a browser moves a strip by itself only to fit a new layout, so a move counts as the reader's only while the layout that held the place stands, and any other change puts the place back unreported. */
+  /** Tells the reader's scroll from every other: with scroll anchoring off, a browser moves a strip by itself only to fit a new layout, which is never further down, so a move counts as the reader's only while the layout that held the place stands or when it goes down as that changes, and any other change puts the place back unreported. */
   function settle(element: HTMLDivElement): void {
     if (held === undefined || element.clientHeight === 0) {
       return;
@@ -294,12 +295,25 @@
     const wasReached = Math.abs(held.top - held.wantedTop) < LEAST_MOVE_PX;
     const isFreeOfEnd = wasReached && !isAtEnd(1, element);
     if (!isPlaceStill || !(hasSameLength || isFreeOfEnd)) {
-      holdAt(element, held.place);
-      lastScrollTop = element.scrollTop;
+      putBack(element, held);
     } else if (Math.abs(scrolledTo(element) - held.top) >= LEAST_MOVE_PX) {
       followReader(element, scrolledTo(element) > held.top);
     } else if (!hasSameLength) {
       held = { ...held, length: element.scrollHeight };
+    }
+  }
+
+  function putBack(element: HTMLDivElement, { place, top }: HeldPlace): void {
+    const end = element.scrollHeight - element.clientHeight;
+    const readerMoved = scrolledTo(element) - Math.min(top, end);
+    holdAt(element, place);
+    lastScrollTop = element.scrollTop;
+    if (readerMoved >= LEAST_MOVE_PAST_ROUNDED_SIZES_PX) {
+      const from = element.scrollTop;
+      element.scrollTop += readerMoved;
+      if (element.scrollTop - from >= LEAST_MOVE_PX) {
+        followReader(element, true);
+      }
     }
   }
 
