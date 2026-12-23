@@ -6,7 +6,6 @@ import { xpath } from "./webdriver.ts";
 
 const LATE_BY_MS = 3_000;
 const CRASH_SCREEN_APPEARS_WITHIN_MS = 3_000;
-const REOPEN_PAGE = "setTimeout(() => location.reload()); return null;";
 const CRASH_SCREEN = xpath(
   "//*[@data-prompt-title][normalize-space()='Something went wrong']",
 );
@@ -17,9 +16,7 @@ describeOnEmulator("opening the app while Android is busy", (appSession) => {
     "app.omnileaf.RestoredRoutePlugin.savedRoute",
     "app.omnileaf.AppLockPlugin.rememberWords",
   ])("shows no crash screen when %s answers late", async (method) => {
-    await withLateAnswer(method, LATE_BY_MS, async () => {
-      await appSession().run(REOPEN_PAGE);
-    });
+    await withLateAnswer(method, LATE_BY_MS, () => appSession().reload());
 
     const crashScreen = await appSession().findWithin(
       CRASH_SCREEN,
