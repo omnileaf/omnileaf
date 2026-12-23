@@ -147,6 +147,25 @@ test("reports the first page shown as the one reading was restored to", async ()
   await expect.poll(() => heard).toEqual([["restored", bookId(), 13]]);
 });
 
+test("reopens on the page kept until the reader turns to the last page beside it", async () => {
+  const { core, heard } = listeningCore();
+  const report = new ReadingReport(bookId(), core, ignoreFailure);
+
+  report.show(3, 4);
+  report.show(3, 4);
+  expect(report.lastPage).toBe(3);
+  report.show(1, 1);
+  report.show(3, 4);
+
+  await expect
+    .poll(() => heard)
+    .toEqual([
+      ["restored", bookId(), 3],
+      ["shown", bookId(), 1],
+      ["shown", bookId(), 4],
+    ]);
+});
+
 test("reports every page shown after the restored one", async () => {
   const { core, heard } = listeningCore();
   const report = new ReadingReport(bookId(), core, ignoreFailure);

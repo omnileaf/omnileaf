@@ -2026,12 +2026,12 @@
   });
 
   $effect(() => {
+    const page = turner.shown;
     const reached = pageReached;
     if (lockedProgress === undefined && !isTryingPreset) {
       untrack(() => {
-        report.show(reached);
-        showedEarlierPage ||=
-          report.lastPage === reached && reached < pageCount - 1;
+        report.show(page, reached);
+        showedEarlierPage ||= (report.lastPage ?? page) < pageCount - 1;
       });
     }
   });

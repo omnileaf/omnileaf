@@ -483,6 +483,27 @@ test.describe("saved progress", { tag: "@native" }, () => {
       .toEqual(["restored 2", "shown 3", "past end"]);
   });
 
+  test("stays on its page when the book opens again beside its last page", async ({
+    page,
+  }) => {
+    book = opened(4, 5);
+    await open(page, SPREAD);
+    await openSettings(page);
+    await pick(page, "Evening scans");
+    await button(page, "Apply preset").click();
+    await expect(image(page, 5)).toBeInViewport();
+    await framesPassed(page);
+    expect(reports).toEqual(["restored 4"]);
+
+    await page.reload();
+    await expect(image(page, 5)).toBeInViewport();
+    await framesPassed(page);
+    expect(reports).toEqual(["restored 4", "restored 4"]);
+
+    await page.keyboard.press("ArrowRight");
+    await expect.poll(() => reports.slice(2)).toEqual(["shown 5", "past end"]);
+  });
+
   test("isn't written while locked, and unlocking goes back to it", async ({
     page,
   }) => {

@@ -55,24 +55,26 @@ export class ReadingReport {
     this.#queue = core.queue ?? new ReadingReportQueue();
   }
 
-  show(page: number): void {
+  /** Reports the page the reader stands on, or `reached` when the pages beside it take them further, which opening a book alone doesn't. */
+  show(page: number, reached = page): void {
     if (this.#isClosed || this.#isLocked) {
       return;
     }
-    if (page === this.#returnedTo) {
+    if (this.#lastPage === undefined) {
+      this.#lastPage = page;
+      this.stayAt(reached);
+      this.#send(() => this.core.restored(this.book, page));
+      return;
+    }
+    if (reached === this.#returnedTo) {
       return;
     }
     this.#returnedTo = undefined;
-    if (page === this.#lastPage) {
+    if (reached === this.#lastPage) {
       return;
     }
-    const wasRestored = this.#lastPage !== undefined;
-    this.#lastPage = page;
-    if (wasRestored) {
-      this.#send(() => this.core.shown(this.book, page));
-      return;
-    }
-    this.#send(() => this.core.restored(this.book, page));
+    this.#lastPage = reached;
+    this.#send(() => this.core.shown(this.book, reached));
   }
 
   lockAt(page: number): void {
