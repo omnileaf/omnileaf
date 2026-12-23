@@ -87,6 +87,9 @@ const screenshotModeAfterReturning = (delayMs: number): string =>
     setTimeout(() => { window.__TAURI_INTERNALS__.invoke("set_screenshot_mode", { on: true }); }, ${String(delayMs)});
   });
   return true;`;
+/** Says so as soon as the file holds something, and gives up after a while within what one device command may take. */
+const watchForBytesIn = (file: string): string =>
+  `end=$(($(date +%s) + 15)); while [ $(date +%s) -lt $end ]; do [ -s '${file}' ] && echo written && break; done; true`;
 const linkTo = (share: string): string =>
   `content://${ANDROID_TEST_APP_ID}.panelshares/panels/${share}/${encodeURIComponent(PANEL)}`;
 const digest = (bytes: Buffer): string =>
@@ -295,15 +298,18 @@ describeOnEmulator("saving and sharing a panel", (appSession) => {
         const file = `${folder.path}/${PANEL}`;
         await openReview(LARGE_COVER);
         await appSession().run(screenshotModeAfterReturning(delayMs));
-        const written = adbShell(
-          `for i in $(seq 4000); do [ -s '${file}' ] && echo written && break; sleep 0.005; done`,
-        );
         await press(SAVE);
-        await saveInPicker(appSession(), folder.name);
+        const written = await appSession().inNativeContext(async () => {
+          await openFolderInPicker(appSession(), folder.name);
+          const save = await appSession().waitFor(SAVE_BUTTON);
+          const seen = adbShell(watchForBytesIn(file));
+          await save.click();
+          return seen;
+        });
         await appSession().waitUntil(IS_SETTLED, "the save ended");
 
         const wasStopped = (await appSession().run(says(EXPIRED))) === true;
-        outcome = `${wasStopped ? "stopped" : "not stopped"}, ${(await written) || "never written"}`;
+        outcome = `${wasStopped ? "stopped" : "not stopped"}, ${written || "never written"}`;
         expect(await filesIn(folder)).toEqual(wasStopped ? [] : [PANEL]);
         if (outcome !== "stopped, never written") {
           break;
