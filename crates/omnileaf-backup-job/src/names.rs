@@ -49,6 +49,10 @@ pub(crate) fn partial_name(name: &str) -> String {
     format!("{name}{PARTIAL}")
 }
 
+pub(crate) fn is_partial_name(name: &str) -> bool {
+    name.ends_with(PARTIAL)
+}
+
 fn civil_from_days(days: i64) -> (i64, i64, i64) {
     let shifted = days + 719_468;
     let era = shifted.div_euclid(146_097);

@@ -845,8 +845,16 @@ async fn reaching_the_home_folder_again_clears_its_problem_even_when_nothing_cha
         place: BackupPlace::HomeBackups,
         ..inside.clone()
     });
+    for kept in &mut record.written {
+        kept.place = BackupPlace::HomeBackups;
+        kept.folder = Some(HOME_TREE.to_owned());
+    }
     record.save(library.path()).unwrap();
-    fs::write(home.folder.join(&inside.file), b"the same backup").unwrap();
+    fs::copy(
+        library.path().join(PRIVATE_FOLDER).join(&inside.file),
+        home.folder.join(&inside.file),
+    )
+    .unwrap();
 
     let unchanged = run_at(&library, &home, FIRST_RUN_MS + 2 * DAY_MS);
 
@@ -883,6 +891,352 @@ async fn prunes_only_backups_this_device_wrote_and_keeps_the_number_chosen() {
     expected.sort_unstable();
     assert_eq!(home.names(), expected);
     assert_eq!(library.record().written.len(), 3);
+}
+
+/// A home folder on Android whose Backups folder keeps three automatic backups.
+async fn keeping_three(name: &str) -> (TestLibrary, ScratchFolder) {
+    let library = TestLibrary::with_a_folder(name).await;
+    library.home_on_android().await;
+    library.choose(AutomaticBackups {
+        keep: Keep::Three,
+        ..AutomaticBackups::default()
+    });
+    (library, ScratchFolder::new(&format!("{name}-home")))
+}
+
+/// Links a folder and backs up a day apart, from `from` for `days` days, returning the files written.
+async fn backed_up_later(
+    library: &TestLibrary,
+    homes: &dyn HomeFolders,
+    from: i64,
+    days: i64,
+) -> Vec<String> {
+    let mut written = Vec::new();
+    for day in from..from + days {
+        library.link_folder(&format!("Later shelf {day}")).await;
+        let run = run_at(library, homes, FIRST_RUN_MS + day * DAY_MS);
+        assert!(matches!(run, BackupRun::Written(_)), "day {day}: {run:?}");
+        written.push(library.record().last_success.unwrap().file);
+    }
+    written
+}
+
+#[tokio::test]
+async fn a_copy_saved_over_an_automatic_backup_is_never_pruned_or_counted() {
+    for saved_over in [0, 2] {
+        let (library, scratch) = keeping_three("job-saved-over").await;
+        let home = HomeBackups::in_scratch(&scratch);
+        let written = backed_up_daily(&library, &home, 3).await;
+        let by_hand = home.folder.join(&written[saved_over]);
+        fs::write(&by_hand, b"a copy saved by hand").unwrap();
+
+        let next = backed_up_later(&library, &home, 3, 1).await;
+        let after_one = home.names();
+        let later = backed_up_later(&library, &home, 4, 3).await;
+
+        let mut all: Vec<String> = written.iter().chain(&next).cloned().collect();
+        all.sort_unstable();
+        assert_eq!(after_one, all, "saved over {saved_over}");
+        let mut expected = later.clone();
+        expected.push(written[saved_over].clone());
+        expected.sort_unstable();
+        assert_eq!(home.names(), expected, "saved over {saved_over}");
+        assert_eq!(fs::read(&by_hand).unwrap(), b"a copy saved by hand");
+        assert_eq!(library.record().written.len(), 3);
+    }
+}
+
+#[tokio::test]
+async fn an_unchanged_library_is_backed_up_again_once_a_copy_is_saved_over_its_last_backup() {
+    let (library, scratch) = keeping_three("job-last-saved-over").await;
+    let home = HomeBackups::in_scratch(&scratch);
+    run_at(&library, &home, FIRST_RUN_MS);
+    let last = library.record().last_success.unwrap().file;
+    fs::write(home.folder.join(&last), b"a copy saved by hand").unwrap();
+
+    let after = run_at(&library, &home, FIRST_RUN_MS + DAY_MS);
+    let unchanged = run_at(&library, &home, FIRST_RUN_MS + 2 * DAY_MS);
+
+    assert_eq!(after, BackupRun::Written(BackupPlace::HomeBackups));
+    assert_eq!(unchanged, BackupRun::Unchanged);
+    assert_eq!(home.names().len(), 2);
+    assert_eq!(
+        fs::read(home.folder.join(last)).unwrap(),
+        b"a copy saved by hand"
+    );
+}
+
+#[tokio::test]
+async fn a_backup_the_reader_deleted_is_forgotten_without_an_error() {
+    let (library, scratch) = keeping_three("job-reader-deleted").await;
+    let home = HomeBackups::in_scratch(&scratch);
+    let written = backed_up_daily(&library, &home, 3).await;
+    fs::remove_file(home.folder.join(&written[1])).unwrap();
+
+    let next = backed_up_later(&library, &home, 3, 1).await;
+
+    let recorded: Vec<String> = library
+        .record()
+        .written
+        .into_iter()
+        .map(|kept| kept.file)
+        .collect();
+    assert_eq!(
+        recorded,
+        [written[0].clone(), written[2].clone(), next[0].clone()]
+    );
+    assert_eq!(home.names(), recorded);
+    assert_eq!(library.record().last_failure, None);
+}
+
+#[tokio::test]
+async fn a_copy_saved_over_a_file_the_next_run_would_tidy_away_stays() {
+    let (library, scratch) = keeping_three("job-tidy-saved-over").await;
+    let homes = HomeBackups::in_scratch(&scratch);
+    let bytes = backup_of(&library).await;
+    let copy = keep_copy_at(&library, &homes, FIRST_RUN_MS, &bytes).unwrap();
+    homes.reachable.set(false);
+    crate::drop_before_restore(library.path(), &homes, &Mutex::new(()), &copy);
+    homes.reachable.set(true);
+    fs::write(homes.folder.join(&copy.file), b"a copy saved by hand").unwrap();
+
+    let run = run_at(&library, &homes, FIRST_RUN_MS + DAY_MS);
+
+    assert_eq!(run, BackupRun::Written(BackupPlace::HomeBackups));
+    assert_eq!(
+        fs::read(homes.folder.join(&copy.file)).unwrap(),
+        b"a copy saved by hand"
+    );
+    assert!(library.record().unfinished.is_empty());
+}
+
+#[tokio::test]
+async fn a_copy_saved_over_a_safety_copy_outlives_the_restore_it_was_made_for() {
+    let (library, scratch) = keeping_three("job-safety-saved-over").await;
+    let homes = HomeBackups::in_scratch(&scratch);
+    let bytes = backup_of(&library).await;
+    let copy = keep_copy_at(&library, &homes, FIRST_RUN_MS, &bytes).unwrap();
+    fs::write(homes.folder.join(&copy.file), b"a copy saved by hand").unwrap();
+
+    crate::drop_before_restore(library.path(), &homes, &Mutex::new(()), &copy);
+
+    assert_eq!(homes.names(), [copy.file]);
+    let record = library.record();
+    assert!(record.unfinished.is_empty());
+    assert!(record.before_restore.is_empty());
+}
+
+/// Reads nothing while `failing`, as a provider gone offline since it listed the folder.
+struct UnreadFolder {
+    inner: PathFolder,
+    failing: Cell<bool>,
+}
+
+impl BackupFolder for UnreadFolder {
+    fn names(&self) -> io::Result<Vec<String>> {
+        self.inner.names()
+    }
+
+    fn put(&self, name: &str, bytes: &[u8]) -> io::Result<()> {
+        self.inner.put(name, bytes)
+    }
+
+    fn read(&self, name: &str, limit: u64) -> io::Result<Vec<u8>> {
+        if self.failing.get() {
+            return Err(io::Error::other("the provider is offline"));
+        }
+        self.inner.read(name, limit)
+    }
+
+    fn rename(&self, from: &str, to: &str) -> io::Result<()> {
+        self.inner.rename(from, to)
+    }
+
+    fn delete(&self, name: &str) -> io::Result<()> {
+        self.inner.delete(name)
+    }
+}
+
+#[tokio::test]
+async fn backups_that_cannot_be_read_now_are_kept_until_a_run_can_tell_whose_they_are() {
+    let (library, scratch) = keeping_three("job-unread").await;
+    let folder = scratch.path().join("Backups");
+    let unread = UnreadFolder {
+        inner: PathFolder(folder.clone()),
+        failing: Cell::new(false),
+    };
+    let written = backed_up_daily(&library, &Fixed(&unread), 3).await;
+
+    unread.failing.set(true);
+    let offline = backed_up_later(&library, &Fixed(&unread), 3, 1).await;
+    let kept_offline = names_in(&folder);
+    unread.failing.set(false);
+    let online = backed_up_later(&library, &Fixed(&unread), 4, 1).await;
+
+    let all: Vec<String> = written.iter().chain(&offline).cloned().collect();
+    assert_eq!(kept_offline, all);
+    assert_eq!(
+        names_in(&folder),
+        [written[2].clone(), offline[0].clone(), online[0].clone()]
+    );
+    assert_eq!(library.record().last_failure, None);
+}
+
+#[tokio::test]
+async fn backups_recorded_by_name_alone_are_never_pruned_or_counted() {
+    let (library, scratch) = keeping_three("job-by-name").await;
+    let home = HomeBackups::in_scratch(&scratch);
+    let by_name = backed_up_daily(&library, &home, 3).await;
+    let mut record = library.record();
+    for kept in &mut record.written {
+        kept.size = None;
+        kept.digest = None;
+    }
+    record.save(library.path()).unwrap();
+
+    let unchanged = run_at(&library, &home, FIRST_RUN_MS + 3 * DAY_MS);
+    let first = library.record().last_success.unwrap().file;
+    let later = backed_up_later(&library, &home, 4, 3).await;
+
+    assert_eq!(unchanged, BackupRun::Written(BackupPlace::HomeBackups));
+    assert!(!home.names().contains(&first));
+    let expected: Vec<String> = by_name.into_iter().chain(later).collect();
+    assert_eq!(home.names(), expected);
+}
+
+#[tokio::test]
+async fn a_whole_backup_saved_over_a_half_written_one_stays() {
+    let library = TestLibrary::with_a_folder("job-half-saved-over").await;
+    let private = library.path().join(PRIVATE_FOLDER);
+    fs::create_dir_all(&private).unwrap();
+    let saved = backup_of(&library).await;
+    let mut written = saved.clone();
+    written.extend([0; 4096]);
+    let sealed =
+        include_bytes!("../../omnileaf-db/tests/fixtures/library-backup-v3-sealed.omnileaf-backup");
+    let by_hand: [(&str, &[u8]); 3] = [
+        ("whole.omnileaf-backup.partial", &saved),
+        ("sealed.omnileaf-backup.partial", sealed),
+        ("notes.omnileaf-backup.partial", b"not a backup"),
+    ];
+    let mut record = library.record();
+    for (name, bytes) in by_hand {
+        assert!(bytes.len() < written.len());
+        fs::write(private.join(name), bytes).unwrap();
+        record
+            .unfinished
+            .push(unfinished(name.to_owned(), &written));
+    }
+    record.save(library.path()).unwrap();
+
+    run_at(&library, &NoHomeFolders, FIRST_RUN_MS);
+
+    for (name, bytes) in by_hand {
+        assert_eq!(fs::read(private.join(name)).unwrap(), bytes, "{name}");
+    }
+    assert!(library.record().unfinished.is_empty());
+}
+
+fn sample_record() -> BackupRecord {
+    let tree = "content://com.example.documents/tree/home".to_owned();
+    let kept = |place, folder, file: &str, at_ms, size, digest: &str| crate::KeptBackup {
+        place,
+        folder,
+        file: file.to_owned(),
+        at_ms,
+        device: Some("Sample Phone".to_owned()),
+        size: Some(size),
+        digest: Some(digest.to_owned()),
+    };
+    let failed_at_ms = FIRST_RUN_MS - DAY_MS;
+    BackupRecord {
+        last_success: Some(crate::LastSuccess {
+            at_ms: FIRST_RUN_MS,
+            place: BackupPlace::HomeBackups,
+            file: "omnileaf-2026-12-20-1402.omnileaf-backup".to_owned(),
+            digest: "a1b2".to_owned(),
+        }),
+        checked_at_ms: Some(FIRST_RUN_MS),
+        last_failure: Some(crate::LastFailure {
+            at_ms: failed_at_ms,
+            kind: FailureKind::OutOfSpace,
+        }),
+        attempting_since_ms: Some(failed_at_ms),
+        folder_problem: Some(crate::FolderProblem {
+            kind: FolderProblemKind::CannotHoldBackups,
+            since_ms: failed_at_ms,
+            tree: tree.clone(),
+        }),
+        history_left_out: Some(crate::HistoryLeftOut {
+            sessions: 3,
+            kept_from_ms: Some(1_797_000_000_000),
+        }),
+        written: vec![kept(
+            BackupPlace::HomeBackups,
+            Some(tree),
+            "omnileaf-2026-12-20-1402.omnileaf-backup",
+            FIRST_RUN_MS,
+            4096,
+            "c3d4",
+        )],
+        unfinished: vec![kept(
+            BackupPlace::InsideApp,
+            None,
+            "omnileaf-2026-12-20-1403.omnileaf-backup.partial",
+            FIRST_RUN_MS + 60_000,
+            4097,
+            "e5f6",
+        )],
+        before_restore: vec![kept(
+            BackupPlace::InsideApp,
+            None,
+            "omnileaf-before-restore-2026-12-20-1404.omnileaf-backup",
+            FIRST_RUN_MS + 120_000,
+            4098,
+            "0718",
+        )],
+    }
+}
+
+#[test]
+fn the_record_is_stored_as_its_golden_file() {
+    let golden = include_str!("../tests/fixtures/automatic-backup-record.json");
+    let data = ScratchFolder::new("record-golden");
+
+    sample_record().save(data.path()).unwrap();
+    let stored = fs::read(data.path().join("automatic-backup-record.json")).unwrap();
+
+    let golden_value: serde_json::Value = serde_json::from_str(golden).unwrap();
+    let stored_value: serde_json::Value = serde_json::from_slice(&stored).unwrap();
+    assert_eq!(stored_value, golden_value);
+    data.write("automatic-backup-record.json", golden.as_bytes());
+    assert_eq!(BackupRecord::read(data.path()), sample_record());
+}
+
+#[test]
+fn a_record_from_before_contents_were_kept_reads_with_its_backups_unidentified() {
+    let data = ScratchFolder::new("record-by-name");
+    data.write(
+        "automatic-backup-record.json",
+        include_bytes!("../tests/fixtures/automatic-backup-record-by-name.json"),
+    );
+
+    let record = BackupRecord::read(data.path());
+
+    let mut expected = sample_record();
+    expected.last_failure = None;
+    expected.attempting_since_ms = None;
+    expected.folder_problem = None;
+    expected.history_left_out = None;
+    expected.unfinished = Vec::new();
+    for kept in &mut expected.written {
+        kept.size = None;
+        kept.digest = None;
+    }
+    for kept in &mut expected.before_restore {
+        kept.size = None;
+    }
+    assert_eq!(record, expected);
 }
 
 #[tokio::test]
@@ -992,24 +1346,37 @@ async fn a_folder_that_refuses_writing_or_renaming_sends_backups_inside_the_app_
 async fn a_half_written_backup_left_by_a_stopped_run_is_deleted_by_the_next() {
     let library = TestLibrary::with_a_folder("job-unfinished").await;
     run_at(&library, &NoHomeFolders, FIRST_RUN_MS);
+    let bytes = backup_of(&library).await;
+    let private = library.path().join(PRIVATE_FOLDER);
+    let not_kept = [Vec::new(), bytes[..bytes.len() / 2].to_vec(), bytes.clone()];
+    let left_behind =
+        |number: usize| format!("omnileaf-2026-12-20-150{number}.omnileaf-backup.partial");
     let mut record = library.record();
-    let left = "omnileaf-2026-12-20-1500.omnileaf-backup.partial";
-    record.unfinished.push(crate::KeptBackup {
-        place: BackupPlace::InsideApp,
-        folder: None,
-        file: left.to_owned(),
-        at_ms: FIRST_RUN_MS,
-        device: None,
-        safety_digest: None,
-    });
+    for (number, left) in not_kept.iter().enumerate() {
+        record
+            .unfinished
+            .push(unfinished(left_behind(number), &bytes));
+        fs::write(private.join(left_behind(number)), left).unwrap();
+    }
     record.save(library.path()).unwrap();
-    fs::write(library.path().join(PRIVATE_FOLDER).join(left), b"cut").unwrap();
     library.link_folder("Another shelf").await;
 
     run_at(&library, &NoHomeFolders, FIRST_RUN_MS + DAY_MS);
 
-    assert!(!library.private_names().contains(&left.to_owned()));
+    assert_eq!(library.private_names().len(), 2);
     assert!(library.record().unfinished.is_empty());
+}
+
+fn unfinished(file: String, bytes: &[u8]) -> crate::KeptBackup {
+    crate::KeptBackup {
+        place: BackupPlace::InsideApp,
+        folder: None,
+        file,
+        at_ms: FIRST_RUN_MS,
+        device: None,
+        size: Some(bytes.len() as u64),
+        digest: Some(blake3::hash(bytes).to_hex().to_string()),
+    }
 }
 
 /// Notes whether the shared turn was free each time the run listed the folder.
@@ -1883,11 +2250,7 @@ async fn the_copy_kept_before_a_restore_undoes_it_from_recent_after_the_notice()
         None
     );
     assert_eq!(
-        crate::recorded_safety_copy(
-            library.path(),
-            &row.id,
-            copy.safety_digest.as_deref().unwrap(),
-        ),
+        crate::recorded_safety_copy(library.path(), &row.id, copy.digest.as_deref().unwrap(),),
         Some(copy.clone())
     );
     let file = library.path().join(PRIVATE_FOLDER).join(&copy.file);

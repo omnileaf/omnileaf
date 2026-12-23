@@ -1,0 +1,33 @@
+{
+  "lastSuccess": {
+    "atMs": 1797775320000,
+    "place": "homeBackups",
+    "file": "omnileaf-2026-12-20-1402.omnileaf-backup",
+    "digest": "a1b2"
+  },
+  "checkedAtMs": 1797775320000,
+  "lastFailure": null,
+  "attemptingSinceMs": null,
+  "folderProblem": null,
+  "historyLeftOut": null,
+  "written": [
+    {
+      "place": "homeBackups",
+      "folder": "content://com.example.documents/tree/home",
+      "file": "omnileaf-2026-12-20-1402.omnileaf-backup",
+      "atMs": 1797775320000,
+      "device": "Sample Phone"
+    }
+  ],
+  "unfinished": [],
+  "beforeRestore": [
+    {
+      "place": "insideApp",
+      "folder": null,
+      "file": "omnileaf-before-restore-2026-12-20-1404.omnileaf-backup",
+      "atMs": 1797775440000,
+      "device": "Sample Phone",
+      "safetyDigest": "0718"
+    }
+  ]
+}

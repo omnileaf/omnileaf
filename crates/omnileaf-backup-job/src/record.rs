@@ -3,7 +3,7 @@ use std::{io, path::Path};
 use serde::{Deserialize, Serialize};
 use specta::Type;
 
-use crate::saved_file;
+use crate::{folder::BackupFolder, saved_file};
 
 const RECORD_FILE: &str = "automatic-backup-record.json";
 
@@ -41,18 +41,53 @@ pub struct KeptBackup {
     /// The device's model when it wrote the file, absent for files recorded before it was kept.
     #[serde(default)]
     pub device: Option<String>,
+    /// How many bytes the file was written with, absent for files recorded before it was kept.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub safety_digest: Option<String>,
+    pub size: Option<u64>,
+    /// The hex digest of those bytes, which tells the file from another saved under its name since, absent for files recorded before it was kept.
+    #[serde(
+        default,
+        alias = "safetyDigest",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub digest: Option<String>,
+}
+
+/// What the file under a recorded backup's name turns out to be.
+pub(crate) enum Found {
+    AsWritten,
+    /// Another file's bytes, at most one more than the recorded backup has.
+    Another(Vec<u8>),
+    /// The folder could not read it now, so it may be either.
+    Unreadable(io::Error),
+    /// The record predates digests, so nothing tells whose the file is.
+    Unidentified,
+}
+
+pub(crate) fn digest_of(bytes: &[u8]) -> String {
+    blake3::hash(bytes).to_hex().to_string()
 }
 
 impl KeptBackup {
     pub fn matches_safety_copy(&self, reader: impl io::Read) -> io::Result<bool> {
-        let Some(expected) = &self.safety_digest else {
+        let Some(expected) = &self.digest else {
             return Ok(false);
         };
         let mut digest = blake3::Hasher::new();
         digest.update_reader(reader)?;
         Ok(digest.finalize().to_hex().as_str() == expected)
+    }
+
+    /// Reads the file under this backup's name, since a name alone may by now be a copy the person saved.
+    pub(crate) fn find_in(&self, folder: &dyn BackupFolder) -> Found {
+        let (Some(size), Some(digest)) = (self.size, &self.digest) else {
+            return Found::Unidentified;
+        };
+        match folder.read(&self.file, size.saturating_add(1)) {
+            Ok(bytes) if digest_of(&bytes) == *digest => Found::AsWritten,
+            Ok(bytes) => Found::Another(bytes),
+            Err(error) => Found::Unreadable(error),
+        }
     }
 
     fn is_in(&self, place: BackupPlace, folder: Option<&str>) -> bool {
