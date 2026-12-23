@@ -190,6 +190,56 @@ class LockStateTest {
         assertEquals(false, state.isCovered)
     }
 
+    @Test
+    fun `is locked from the moment each delay runs out while the app is away`() {
+        startedOpen()
+        state.left(isStillInTheApp = false)
+        val lockedAt =
+            LockAfter.entries.map { lockAfter ->
+                val delay = lockAfter.delay.inWholeMilliseconds
+                clock = delay - 1
+                val before = state.isLocked(isOn = true, lockAfter)
+                clock = delay
+                before to state.isLocked(isOn = true, lockAfter)
+            }
+
+        assertEquals(LockAfter.entries.map { false to true }, lockedAt)
+    }
+
+    @Test
+    fun `is never locked while the lock is off`() {
+        startedOpen()
+        leaveFor(60 * MINUTE_MS)
+
+        assertEquals(false, state.isLocked(isOn = false, LockAfter.IMMEDIATELY))
+    }
+
+    @Test
+    fun `is not locked on a trip through a screen Omnileaf opened itself until its allowance runs out`() {
+        startedOpen()
+        state.openedOwnScreen()
+        leaveFor(OWN_SCREEN_ALLOWANCE.inWholeMilliseconds - 1)
+        val within = state.isLocked(isOn = true, LockAfter.IMMEDIATELY)
+        clock += 1
+
+        assertEquals(listOf(false, true), listOf(within, state.isLocked(isOn = true, LockAfter.IMMEDIATELY)))
+    }
+
+    @Test
+    fun `is locked while covered and open again once unlocked`() {
+        state.returned(isOn = true, LockAfter.THIRTY_MINUTES)
+        val covered = state.isLocked(isOn = true, LockAfter.THIRTY_MINUTES)
+        state.answered(ScreenLockAnswer.CONFIRMED)
+
+        assertEquals(listOf(true, false), listOf(covered, state.isLocked(isOn = true, LockAfter.THIRTY_MINUTES)))
+    }
+
+    /** Another app can open a share's link in a process that shows no screen, and Android may have ended the one that did. */
+    @Test
+    fun `is not locked in a process the app was never opened in`() {
+        assertEquals(false, state.isLocked(isOn = true, LockAfter.IMMEDIATELY))
+    }
+
     private fun startedOpen() {
         state.returned(isOn = false, LockAfter.ONE_MINUTE)
     }

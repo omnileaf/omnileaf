@@ -15,10 +15,12 @@ internal enum class LockOutcome {
 internal class LockState(
     private val now: () -> Long,
 ) {
+    @Volatile
     private var away: Away? = null
     private var hasStarted = false
     private var isOwnScreenOpening = false
 
+    @Volatile
     var isCovered = false
         private set
 
@@ -39,6 +41,12 @@ internal class LockState(
         return isCovered
     }
 
+    /** Whether the app is locked, counting from when its delay ran out rather than from when it is next opened. */
+    fun isLocked(
+        isOn: Boolean,
+        lockAfter: LockAfter,
+    ): Boolean = isOn && (isCovered || isAwayFor(lockAfter))
+
     fun openedOwnScreen() {
         isOwnScreenOpening = true
     }
@@ -58,8 +66,9 @@ internal class LockState(
         return outcome
     }
 
-    private fun isDue(lockAfter: LockAfter): Boolean {
-        if (!hasStarted) return true
+    private fun isDue(lockAfter: LockAfter): Boolean = !hasStarted || isAwayFor(lockAfter)
+
+    private fun isAwayFor(lockAfter: LockAfter): Boolean {
         val trip = away ?: return false
         return (now() - trip.at).milliseconds >= trip.delayFor(lockAfter)
     }
