@@ -177,6 +177,20 @@ export async function waitForTheBook(page: Page): Promise<void> {
   await expect(page.getByRole("button", { name: READER_MORE })).toBeAttached();
 }
 
+/** Waits for the "Opening this book" screen, which stands in for a book until its opening is answered. */
+export async function waitForTheOpeningScreen(page: Page): Promise<void> {
+  await expect(
+    page.getByRole("heading", { name: "Opening this book" }),
+  ).toBeVisible();
+}
+
+const MOUSE_BACK = { button: 3, buttons: 0 };
+
+/** Lets go of the mouse's back button, which Playwright's own mouse doesn't have. */
+export async function pressMouseBack(page: Page): Promise<void> {
+  await page.getByRole("main").dispatchEvent("mouseup", MOUSE_BACK);
+}
+
 const TALL_PAGE = { width: 800, height: 2400 } as const;
 
 export const tallStripBook = (
