@@ -500,7 +500,7 @@ jobs:
   interface:
     name: interface gate
     needs: [interface-checks, interface-lint]
-    if: ${{ !cancelled() }}
+    if: ${{ always() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
