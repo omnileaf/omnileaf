@@ -4,7 +4,11 @@
 
   import { beforeNavigate } from "$app/navigation";
   import type { ResolvedPathname } from "$app/types";
-  import type { ReadMark, SeriesBook } from "#lib/ipc/bindings.ts";
+  import type {
+    ReadMark,
+    SeriesBook,
+    SortDirection,
+  } from "#lib/ipc/bindings.ts";
   import DragBox from "#lib/library/DragBox.svelte";
   import RemoveFromLibraryDialog from "#lib/library/RemoveFromLibraryDialog.svelte";
   import { DragSelect } from "#lib/library/drag-select.svelte.ts";
@@ -64,6 +68,7 @@
     onNearEnd: () => void;
     usesStandIns: boolean;
     volumePage: (volume: number) => ResolvedPathname;
+    orderedBy: SortDirection;
     onMark: (books: BookId[], mark: ReadMark) => Promise<boolean>;
     bookCommands: PickedBookCommands;
     onLoadAll: () => Promise<void>;

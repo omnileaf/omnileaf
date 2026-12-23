@@ -1,6 +1,6 @@
 import { untrack } from "svelte";
 
-import type { SeriesBookListing } from "#lib/ipc/bindings.ts";
+import type { SeriesBookListing, SortDirection } from "#lib/ipc/bindings.ts";
 
 import { seriesBookList } from "./series-books.svelte.ts";
 import type { SeriesId } from "./series-id";
@@ -20,7 +20,12 @@ function listingKey(listing: SeriesBookListing): string {
 export function listedSeriesBooks(
   series: () => SeriesId | undefined,
   listing: () => SeriesBookListing,
-): { readonly pages: SeriesBookPages | undefined; startAgain(): void } {
+): {
+  readonly pages: SeriesBookPages | undefined;
+  /** The order the books shown came in, which a newly chosen one replaces only along with them. */
+  readonly shownDirection: SortDirection | undefined;
+  startAgain(): void;
+} {
   const listedSeries = $derived(series());
   const pages = $derived(
     listedSeries === undefined
@@ -28,6 +33,11 @@ export function listedSeriesBooks(
       : seriesBookList(listedSeries, listing),
   );
   const key = $derived(listingKey(listing()));
+  const shownDirection = $derived(
+    pages?.list.kind === "loaded"
+      ? untrack(() => listing().direction)
+      : undefined,
+  );
   let startedFor: string | undefined;
 
   $effect(() => {
@@ -42,6 +52,9 @@ export function listedSeriesBooks(
   return {
     get pages() {
       return pages;
+    },
+    get shownDirection() {
+      return shownDirection;
     },
     startAgain() {
       if (key === startedFor) {

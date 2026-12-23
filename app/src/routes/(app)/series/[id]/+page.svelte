@@ -699,6 +699,7 @@
               }}
               listing={listed}
               onListing={choose}
+              shownDirection={listedBooks.shownDirection}
               {books}
               {justRead}
               usesStandIns={screenshotMode.isOn}
@@ -726,6 +727,7 @@
                       : seriesBooksHeading(found.overview)}
                     listing={listed}
                     onListing={choose}
+                    orderedBy={listedBooks.shownDirection}
                     isComplete={books.list.isComplete}
                     onNearEnd={() => {
                       void books.loadMore();

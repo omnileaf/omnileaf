@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { ResolvedPathname } from "$app/types";
-  import type { SeriesBook } from "#lib/ipc/bindings.ts";
+  import type { SeriesBook, SortDirection } from "#lib/ipc/bindings.ts";
   import type { ShownCover } from "#lib/library/series-look.ts";
   import { WindowWidth } from "#lib/page/breakpoints.ts";
   import type { Selection } from "#lib/page/selection.svelte.ts";
@@ -29,6 +29,7 @@
     volumePage,
     selection,
     onNotConnected,
+    orderedBy,
   }: {
     tiles: readonly SectionTile[];
     justRead?: SeriesBook["id"] | undefined;
@@ -39,6 +40,7 @@
     volumePage: (volume: number) => ResolvedPathname;
     selection: Selection<PickKey> | undefined;
     onNotConnected?: ((book: SeriesBook) => void) | undefined;
+    orderedBy?: SortDirection | undefined;
   } = $props();
 
   const platform = currentPlatform();
@@ -103,6 +105,8 @@
   {label}
   {isComplete}
   {onNearEnd}
+  {orderedBy}
+  holdsPlace={(tile: SectionTile) => tile.kind !== "gap"}
   {cell}
   style={grid.track}
   class={grid.gap}
