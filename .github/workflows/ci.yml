@@ -40,7 +40,7 @@ jobs:
       vendor: ${{ steps.areas.outputs.vendor }}
       admin: ${{ steps.areas.outputs.admin }}
       dependencies: ${{ steps.areas.outputs.dependencies }}
-      tests-only: ${{ github.event_name == 'pull_request' && steps.areas.outputs.tests-only || '' }}
+      tests-only: ${{ github.base_ref == 'main' && steps.areas.outputs.tests-only || '' }}
       browser-specs: ${{ steps.areas.outputs.browser-specs }}
       browser-suite: ${{ steps.suite.outputs.suite }}
       screens: ${{ steps.suite.outputs.screens }}
@@ -96,7 +96,7 @@ jobs:
           EVENT: ${{ github.event_name }}
           LABELS: ${{ steps.labels.outputs.labels }}
           BROWSER_SETUP: ${{ steps.areas.outputs.browser-setup }}
-          TESTS_ONLY: ${{ steps.areas.outputs.tests-only }}
+          TESTS_ONLY: ${{ github.base_ref == 'main' && steps.areas.outputs.tests-only || '' }}
           HEAD_REPOSITORY: ${{ github.event.pull_request.head.repo.full_name }}
           HEAD_BRANCH: ${{ github.event.pull_request.head.ref }}
         run: |
