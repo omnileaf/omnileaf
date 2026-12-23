@@ -13,6 +13,7 @@ const DOCUMENTS_CRUMB = xpath(
 const SAVE = xpath(
   "//*[@resource-id='android:id/button1'][@text='SAVE' or @text='Save']",
 );
+const OVERWRITE = xpath("//*[@resource-id='android:id/button1'][@text='OK']");
 
 function pickerRoot(name: string): Locator {
   return xpath(
@@ -59,6 +60,23 @@ export async function saveInPicker(
   await session.inNativeContext(async () => {
     await openFolderInPicker(session, folder);
     await (await session.waitFor(SAVE)).click();
+  });
+}
+
+/** Saves over a file already in a folder of the shared Documents folder, acting just before the picker's own Overwrite is accepted. */
+export async function saveOverInPicker(
+  session: Session,
+  folder: string,
+  file: string,
+  beforeOverwriting: () => Promise<void> = () => Promise.resolve(),
+): Promise<void> {
+  await session.inNativeContext(async () => {
+    await openFolderInPicker(session, folder);
+    await (await session.waitFor(listedInPicker(file))).click();
+    await (await session.waitFor(SAVE)).click();
+    const overwrite = await session.waitFor(OVERWRITE);
+    await beforeOverwriting();
+    await overwrite.click();
   });
 }
 
