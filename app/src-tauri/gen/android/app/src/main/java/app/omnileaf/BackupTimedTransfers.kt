@@ -9,11 +9,3 @@ internal fun timedCopy(
     copy: () -> BackupTransfer,
     discard: () -> Unit,
 ): BackupTransfer = steps.run(limit, copy) { discard() } ?: BackupTransfer.Failed
-
-/** A save that stalls past its limit is reported failed, and the document it kept is deleted only if the stalled step ever returns. */
-internal fun timedSave(
-    steps: TimedSteps,
-    limit: Duration,
-    save: () -> BackupTransfer,
-    discard: () -> Unit,
-): BackupTransfer = steps.run(limit, save) { late -> if (late == BackupTransfer.Copied) discard() } ?: BackupTransfer.Failed

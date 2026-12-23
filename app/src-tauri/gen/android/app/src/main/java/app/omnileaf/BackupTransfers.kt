@@ -4,7 +4,6 @@ import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
 
-private const val EXTERNAL_STORAGE = "com.android.externalstorage.documents"
 private const val PRIMARY_VOLUME = "primary"
 private const val INTERNAL_STORAGE = "Internal storage"
 private const val RAW_PATH = "raw:"

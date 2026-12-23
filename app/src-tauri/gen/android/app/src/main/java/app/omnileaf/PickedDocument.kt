@@ -3,7 +3,7 @@ package app.omnileaf
 import java.io.InputStream
 import java.io.OutputStream
 
-/** What a picked document is known to hold; only one known to hold nothing is ever written to or deleted. */
+/** What a picked document is known to hold; only one known to hold nothing is ever written to. */
 internal enum class DocumentContent {
     NOTHING,
     SOMETHING,
