@@ -119,7 +119,7 @@
   {@render head()}
   <TableBody bind:ref={body}>
     {#if spaceBefore > 0}
-      <tr aria-hidden="true">
+      <tr aria-hidden="true" style:overflow-anchor="none">
         <td colspan={columns} style:block-size="{spaceBefore}px"></td>
       </tr>
     {/if}
@@ -127,7 +127,7 @@
       {@render row(item, shown.start + offset + HEADING_ROWS + 1)}
     {/each}
     {#if spaceAfter > 0}
-      <tr aria-hidden="true">
+      <tr aria-hidden="true" style:overflow-anchor="none">
         <td colspan={columns} style:block-size="{spaceAfter}px"></td>
       </tr>
     {/if}
