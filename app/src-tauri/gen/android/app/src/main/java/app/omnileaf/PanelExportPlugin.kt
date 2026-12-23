@@ -96,14 +96,15 @@ class PanelExportPlugin(
         val document = picked.getAndSet(null) ?: return answer(invoke, PanelEnding.Failed)
         PANEL_WORK.execute {
             val png = previews.png(token)
-            val isWaiting = AtomicBoolean(true)
+            val isAwaited = AtomicBoolean(true)
+            val permission = SavePermission(isLive = { previews.isLive(token) }, isAwaited = isAwaited::get)
             val ending =
                 TimedSteps().run(
                     transferLimit(2L * (png?.size ?: 0)),
-                    { savePanel(document, png) { isWaiting.get() && previews.isLive(token) } },
+                    { savePanel(document, png, permission) },
                     { late -> if (late == PanelEnding.Saved) document.delete() },
                 )
-            isWaiting.set(false)
+            isAwaited.set(false)
             answer(invoke, ending ?: PanelEnding.Failed)
         }
     }

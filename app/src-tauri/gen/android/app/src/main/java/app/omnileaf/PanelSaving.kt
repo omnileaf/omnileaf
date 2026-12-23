@@ -30,6 +30,7 @@ internal enum class PanelContent {
 internal interface PanelDocument {
     fun content(): PanelContent
 
+    /** Opens the document without emptying it, so an open that comes late cannot undo a save made since. */
     fun write(): OutputStream?
 
     fun read(): InputStream?
@@ -52,34 +53,48 @@ internal fun PanelDocument.discard() {
     }
 }
 
+/** Whether the preview is still approved, and whether anyone still waits for this attempt to save it. */
+internal class SavePermission(
+    val isLive: () -> Boolean,
+    val isAwaited: () -> Boolean = { true },
+) {
+    fun mayLeave(): Boolean = isAwaited() && isLive()
+}
+
 internal fun savePanel(
     document: PanelDocument,
     png: ByteArray?,
-    mayLeave: () -> Boolean,
+    permission: SavePermission,
 ): PanelEnding {
     val picked = document.picked()
-    return if (picked == PanelEnding.Picked) fill(document, png, mayLeave) else picked
+    return when {
+        picked != PanelEnding.Picked -> picked
+        !permission.isAwaited() -> PanelEnding.Failed
+        else -> fill(document, png, permission)
+    }
 }
 
-/** Writes the approved bytes into an empty document and reads them back, stopping and deleting it as soon as [mayLeave] says no. */
+/** Writes the approved bytes into an empty document and reads them back, stopping and deleting it as soon as they may not leave. */
 private fun fill(
     document: PanelDocument,
     png: ByteArray?,
-    mayLeave: () -> Boolean,
+    permission: SavePermission,
 ): PanelEnding {
-    if (png == null || !mayLeave()) {
+    if (png == null || !permission.isLive()) {
         document.delete()
         return PanelEnding.Expired
     }
+    var hasWritten = false
+    val bytes = { RevocableBytes(png, permission) { hasWritten = true } }
     val transfer =
         saveVerified(
             png.size.toLong(),
-            { RevocableBytes(png, mayLeave) },
-            document::write,
+            bytes,
+            { if (permission.mayLeave()) document.write() else null },
             document::read,
-            document::delete,
+            { if (hasWritten || permission.isAwaited()) document.delete() },
         )
-    val isAllowed = mayLeave()
+    val isAllowed = permission.mayLeave()
     return when {
         transfer == BackupTransfer.Copied && isAllowed -> {
             PanelEnding.Saved
@@ -99,12 +114,13 @@ private fun fill(
 /** Asks before each piece is read, so a save under way stops at the next piece once its preview is taken back. */
 private class RevocableBytes(
     png: ByteArray,
-    private val mayLeave: () -> Boolean,
+    private val permission: SavePermission,
+    private val onHandedOver: () -> Unit,
 ) : InputStream() {
     private val bytes = png.inputStream()
 
     override fun read(): Int {
-        checkMayLeave()
+        handOver()
         return bytes.read()
     }
 
@@ -113,11 +129,12 @@ private class RevocableBytes(
         offset: Int,
         length: Int,
     ): Int {
-        checkMayLeave()
+        handOver()
         return bytes.read(buffer, offset, length)
     }
 
-    private fun checkMayLeave() {
-        if (!mayLeave()) throw IOException("the preview was taken back")
+    private fun handOver() {
+        if (!permission.mayLeave()) throw IOException("the preview was taken back")
+        onHandedOver()
     }
 }

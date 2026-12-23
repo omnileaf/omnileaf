@@ -64,8 +64,15 @@ class ProviderDocumentTest {
     fun anExistingFileThatCannotBeReadIsNeverEmptiedOrDeleted() {
         val answers = ProviderAnswers(noSize, offline)
         val document = ProviderDocument(answers)
+        val approved = SavePermission(isLive = { true })
+        val taken = SavePermission(isLive = { false })
 
-        val endings = listOf(document.picked(), savePanel(document, byteArrayOf(1)) { true }, savePanel(document, png = null) { false })
+        val endings =
+            listOf(
+                document.picked(),
+                savePanel(document, byteArrayOf(1), approved),
+                savePanel(document, png = null, taken),
+            )
         document.discard()
 
         assertEquals(List(endings.size) { PanelEnding.Failed }, endings)

@@ -50,7 +50,7 @@ internal class ResolverAccess(
 
     override fun openToRead() = resolver.openInputStream(uri)
 
-    override fun openToWrite() = resolver.openOutputStream(uri, "wt")
+    override fun openToWrite() = resolver.openOutputStream(uri, "w")
 
     override fun delete() = providers.delete(uri)
 }

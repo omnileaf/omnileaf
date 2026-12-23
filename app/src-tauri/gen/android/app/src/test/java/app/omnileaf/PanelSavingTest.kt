@@ -137,6 +137,61 @@ class PanelSavingTest {
     }
 
     @Test
+    fun aSaveNobodyWaitsForAnyMoreLeavesTheDocumentAlone() {
+        val document = MemoryDocument()
+
+        val ending = savePanel(document, png, SavePermission(isLive = { true }, isAwaited = { false }))
+
+        assertEquals(PanelEnding.Failed, ending)
+        assertFalse(document.wasOpenedToWrite)
+        assertArrayEquals(ByteArray(0), document.bytes)
+    }
+
+    @Test
+    fun aSaveThatStallsBeforeItOpensTheDocumentDoesNotOpenItLater() {
+        val document = MemoryDocument()
+        var asked = 0
+
+        savePanel(document, png, SavePermission(isLive = { true }, isAwaited = { ++asked == 1 }))
+
+        assertFalse(document.wasOpenedToWrite)
+        assertArrayEquals(ByteArray(0), document.bytes)
+    }
+
+    @Test
+    fun aSaveWhoseOpenStallsDoesNotUndoTheRetryAfterIt() {
+        val document = MemoryDocument()
+        val retried = MemoryDocument()
+        var isAwaited = true
+        val stalling =
+            object : PanelDocument by document {
+                override fun write(): OutputStream {
+                    isAwaited = false
+                    savePanel(retried, png) { true }
+                    return ByteArrayOutputStream()
+                }
+
+                override fun read() = retried.read()
+
+                override fun delete() = retried.delete()
+            }
+
+        savePanel(stalling, png, SavePermission(isLive = { true }, isAwaited = { isAwaited }))
+
+        assertArrayEquals(png, retried.bytes)
+    }
+
+    @Test
+    fun aSaveGivenUpHalfwayTakesItsOwnBytesBack() {
+        val document = MemoryDocument()
+
+        savePanel(document, png, SavePermission(isLive = { true }, isAwaited = { document.written == 0 }))
+
+        assertTrue(document.written in 1 until png.size)
+        assertNull(document.bytes)
+    }
+
+    @Test
     fun aDocumentThatCannotBeReadIsNeitherWrittenNorDeleted() {
         val unread = UnreadDocument()
 
@@ -147,6 +202,12 @@ class PanelSavingTest {
         assertEquals(emptyList<String>(), unread.changes)
     }
 }
+
+private fun savePanel(
+    document: PanelDocument,
+    png: ByteArray?,
+    isLive: () -> Boolean,
+) = savePanel(document, png, SavePermission(isLive))
 
 private class UnreadDocument : PanelDocument {
     val changes = mutableListOf<String>()
