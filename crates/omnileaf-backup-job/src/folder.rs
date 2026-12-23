@@ -1,5 +1,5 @@
 use std::{
-    fs::{self, OpenOptions},
+    fs::{self, File, OpenOptions},
     io::{self, Read, Seek, SeekFrom, Write},
     path::PathBuf,
 };
@@ -17,6 +17,9 @@ pub trait BackupFolder {
 
     /// Writes `bytes` as a new file, flushes it to storage, reads it back and compares, failing unless the file holds exactly those bytes.
     fn put(&self, name: &str, bytes: &[u8]) -> io::Result<()>;
+
+    /// The first `limit` bytes of a file, or all of them when it holds fewer.
+    fn read(&self, name: &str, limit: u64) -> io::Result<Vec<u8>>;
 
     fn rename(&self, from: &str, to: &str) -> io::Result<()>;
 
@@ -59,6 +62,14 @@ impl BackupFolder for PathFolder {
                 "the file read back differs from what was written",
             ))
         }
+    }
+
+    fn read(&self, name: &str, limit: u64) -> io::Result<Vec<u8>> {
+        let mut bytes = Vec::new();
+        File::open(self.0.join(name))?
+            .take(limit)
+            .read_to_end(&mut bytes)?;
+        Ok(bytes)
     }
 
     fn rename(&self, from: &str, to: &str) -> io::Result<()> {

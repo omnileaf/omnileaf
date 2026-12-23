@@ -132,7 +132,7 @@ internal fun lengthOfStart(
 }
 
 /** Reads until [length] bytes are in [buffer] or the stream ends, since one read may return fewer. */
-private fun filled(
+internal fun filled(
     stream: InputStream,
     buffer: ByteArray,
     length: Int,

@@ -7,7 +7,7 @@ use std::{
 
 use jni::{
     JNIEnv,
-    objects::{JClass, JObject, JObjectArray, JString, JValue, JValueGen, JValueOwned},
+    objects::{JByteArray, JClass, JObject, JObjectArray, JString, JValue, JValueGen, JValueOwned},
     sys::{jint, jlong, jstring},
 };
 
@@ -18,6 +18,7 @@ use crate::{
 
 const NAMES: &str = "(Ljava/lang/String;)[Ljava/lang/String;";
 const PUT: &str = "(Ljava/lang/String;Ljava/lang/String;[B)I";
+const READ: &str = "(Ljava/lang/String;Ljava/lang/String;J)[B";
 const RENAME: &str = "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)I";
 const PUT_DONE: jint = 0;
 const CANNOT_HOLD_BACKUPS: jint = -2;
@@ -223,6 +224,35 @@ impl BackupFolder for JniFolder<'_, '_, '_> {
                 "the documents provider did not write the backup",
             )),
         }
+    }
+
+    fn read(&self, name: &str, limit: u64) -> io::Result<Vec<u8>> {
+        let limit = jlong::try_from(limit).map_err(io::Error::other)?;
+        let mut env = self.homes.env.borrow_mut();
+        let tree = env.new_string(&self.tree);
+        let tree = cleared(&mut env, tree)?;
+        let name = env.new_string(name);
+        let name = cleared(&mut env, name)?;
+        let read = env
+            .call_method(
+                self.homes.homes,
+                "read",
+                READ,
+                &[
+                    JValue::Object(&tree),
+                    JValue::Object(&name),
+                    JValue::Long(limit),
+                ],
+            )
+            .and_then(JValueGen::l);
+        let read = cleared(&mut env, read)?;
+        if read.is_null() {
+            return Err(io::Error::other(
+                "the documents provider did not read the backup",
+            ));
+        }
+        let bytes = env.convert_byte_array(JByteArray::from(read));
+        cleared(&mut env, bytes)
     }
 
     fn rename(&self, from: &str, to: &str) -> io::Result<()> {

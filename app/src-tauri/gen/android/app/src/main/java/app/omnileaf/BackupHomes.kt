@@ -31,6 +31,13 @@ internal interface BackupHomes {
         bytes: ByteArray,
     ): Int
 
+    /** The first [limit] bytes of a file, or all of them when it holds fewer, and null when they can't be read whole. */
+    fun read(
+        tree: String,
+        name: String,
+        limit: Long,
+    ): ByteArray?
+
     /** 0 once renamed, 2 when the folder's provider refuses renaming, or 1 when the rename failed otherwise. */
     fun rename(
         tree: String,
@@ -72,6 +79,12 @@ internal class TreeBackupHomes(
             Put.Refused -> CANNOT_HOLD_BACKUPS
             Put.Failed, null -> NOT_PUT
         }
+
+    override fun read(
+        tree: String,
+        name: String,
+        limit: Long,
+    ): ByteArray? = steps.run(transferLimit(limit), { reached { documents.file(tree.toUri(), name)?.let { documents.read(it, limit) } } })
 
     override fun rename(
         tree: String,

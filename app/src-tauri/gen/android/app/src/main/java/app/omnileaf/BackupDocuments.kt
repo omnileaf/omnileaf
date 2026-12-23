@@ -6,6 +6,7 @@ import android.provider.DocumentsContract
 import android.provider.DocumentsContract.Document
 import java.io.FileInputStream
 import java.io.FileOutputStream
+import java.io.InputStream
 
 private const val BACKUPS_FOLDER = "Backups"
 private const val HOLDS_BACKUPS = Document.FLAG_SUPPORTS_WRITE or Document.FLAG_SUPPORTS_RENAME
@@ -43,6 +44,18 @@ internal fun decidePut(
         Creation.REFUSED -> Put.Refused
         Creation.MADE -> if (holdsBackups()) write() else Put.Refused
     }
+
+/** Null when fewer bytes arrive than the document is listed with, since a provider that fails can end a read as if the file did. */
+internal fun startOf(
+    stream: InputStream,
+    limit: Long,
+    listedSize: Long?,
+): ByteArray? {
+    val buffer = ByteArray(Math.toIntExact(limit))
+    val read = filled(stream, buffer, buffer.size)
+    val isWhole = listedSize == null || read >= minOf(listedSize, limit)
+    return if (isWhole) buffer.copyOf(read) else null
+}
 
 internal data class Child(
     val document: Uri,
@@ -82,6 +95,11 @@ internal class BackupDocuments(
         tree: Uri,
         name: String,
     ): Uri? = existingBackups(tree)?.let { children(it)[name] }?.takeUnless { it.isFolder }?.document
+
+    fun read(
+        document: Uri,
+        limit: Long,
+    ): ByteArray? = resolver.openInputStream(document)?.use { startOf(it, limit, resolver.listedSize(document)) }
 
     fun existingBackups(tree: Uri): Uri? =
         existingBackupsIn(DocumentsContract.buildDocumentUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree)))

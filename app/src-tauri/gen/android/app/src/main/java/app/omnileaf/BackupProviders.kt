@@ -1,5 +1,6 @@
 package app.omnileaf
 
+import android.content.ContentResolver
 import android.content.Context
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -37,12 +38,7 @@ internal class BackupProviders(
         )
     }
 
-    fun sizeOf(document: Uri): Long? =
-        reached {
-            resolver.query(document, arrayOf(OpenableColumns.SIZE), null, null, null)?.use { found ->
-                if (found.moveToFirst() && !found.isNull(0)) found.getLong(0) else null
-            }
-        }
+    fun sizeOf(document: Uri): Long? = reached { resolver.listedSize(document) }
 
     /** A provider may refuse deleting or have lost the document already; the copy is unfinished either way. */
     fun delete(document: Uri) {
@@ -66,3 +62,8 @@ internal class BackupProviders(
         return provider?.applicationInfo?.loadLabel(packages)?.toString()
     }
 }
+
+internal fun ContentResolver.listedSize(document: Uri): Long? =
+    query(document, arrayOf(OpenableColumns.SIZE), null, null, null)?.use { found ->
+        if (found.moveToFirst() && !found.isNull(0)) found.getLong(0) else null
+    }

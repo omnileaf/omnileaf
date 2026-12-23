@@ -37,6 +37,10 @@ impl BackupFolder for GoneFolder {
         Err(io::ErrorKind::PermissionDenied.into())
     }
 
+    fn read(&self, _name: &str, _limit: u64) -> io::Result<Vec<u8>> {
+        Err(io::ErrorKind::PermissionDenied.into())
+    }
+
     fn rename(&self, _from: &str, _to: &str) -> io::Result<()> {
         Err(io::ErrorKind::PermissionDenied.into())
     }
@@ -102,6 +106,10 @@ impl BackupFolder for UnreadableFolder {
         ))
     }
 
+    fn read(&self, name: &str, limit: u64) -> io::Result<Vec<u8>> {
+        self.0.read(name, limit)
+    }
+
     fn rename(&self, from: &str, to: &str) -> io::Result<()> {
         self.0.rename(from, to)
     }
@@ -135,6 +143,10 @@ impl BackupFolder for RefusingFolder {
         }
     }
 
+    fn read(&self, name: &str, limit: u64) -> io::Result<Vec<u8>> {
+        self.inner.read(name, limit)
+    }
+
     fn rename(&self, from: &str, to: &str) -> io::Result<()> {
         match self.refuses {
             RefusedStep::OpeningForWriting => self.inner.rename(from, to),
@@ -164,6 +176,10 @@ impl BackupFolder for Borrowed<'_> {
 
     fn put(&self, name: &str, bytes: &[u8]) -> io::Result<()> {
         self.0.put(name, bytes)
+    }
+
+    fn read(&self, name: &str, limit: u64) -> io::Result<Vec<u8>> {
+        self.0.read(name, limit)
     }
 
     fn rename(&self, from: &str, to: &str) -> io::Result<()> {
@@ -1013,6 +1029,10 @@ impl BackupFolder for TurnWatchingFolder<'_> {
         self.inner.put(name, bytes)
     }
 
+    fn read(&self, name: &str, limit: u64) -> io::Result<Vec<u8>> {
+        self.inner.read(name, limit)
+    }
+
     fn rename(&self, from: &str, to: &str) -> io::Result<()> {
         self.inner.rename(from, to)
     }
@@ -1137,6 +1157,10 @@ impl BackupFolder for FlakyFolder {
             return Err(io::Error::other("the provider is offline"));
         }
         self.inner.put(name, bytes)
+    }
+
+    fn read(&self, name: &str, limit: u64) -> io::Result<Vec<u8>> {
+        self.inner.read(name, limit)
     }
 
     fn rename(&self, from: &str, to: &str) -> io::Result<()> {
