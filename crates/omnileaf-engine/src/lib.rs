@@ -47,6 +47,7 @@ mod library_layout;
 mod library_listing;
 mod library_removal;
 mod library_search;
+mod library_section;
 mod library_series;
 mod library_tabs;
 mod library_undo;
@@ -187,6 +188,7 @@ pub use library_search::{
     FoundDetail, FoundSeries, FoundSeriesPage, LibrarySearch, ListedTitles, ReadingPlace,
     SeriesMatch, SpellingSuggestion,
 };
+pub use library_section::LibrarySection;
 pub use library_series::{LibrarySeries, SeriesCursor, SeriesId, SeriesPage};
 pub use library_tabs::{LibraryTab, LibraryTabId};
 pub use library_undo::{LibraryUndoId, LibraryUndoOutcome};

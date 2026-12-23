@@ -17,6 +17,7 @@ import {
   type Platform,
   type Theme,
 } from "../../src/lib/ipc/bindings.ts";
+import { FROM_ITS_LISTS } from "../../src/lib/ipc/section-reads.ts";
 import { NEW_ADULT_CONTENT } from "../../src/lib/library/adult-content.ts";
 import { NEW_LIBRARY_TABS } from "../../src/lib/library/library-tabs.ts";
 import { NEW_LIBRARY_LISTING } from "../../src/lib/library/library-listing.ts";
@@ -131,6 +132,7 @@ export const DEFAULT_BACKEND: FakeBackend = {
     });
   },
   libraryFolders: () => ({ folders: [], next: null }),
+  ...FROM_ITS_LISTS,
   librarySeries: () => ({ series: [], next: null }),
   librarySeriesCount: () => 0,
   librarySearch: () => ({ series: foundByTitle([]), next: null }),

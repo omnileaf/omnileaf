@@ -1,0 +1,114 @@
+import type { LibraryListing, LibrarySection } from "./bindings.ts";
+import type { FakeBackend, Wire } from "./fake-backend.ts";
+
+type SeriesPage = Awaited<ReturnType<FakeBackend["librarySeries"]>>;
+type Section = Wire<LibrarySection>;
+
+type SectionReads = Pick<
+  FakeBackend,
+  "librarySeriesPlace" | "librarySeriesThrough"
+>;
+
+const EVERYTHING: LibraryListing["filter"] = {
+  unread: "any",
+  started: "any",
+  finished: "any",
+  formats: [],
+  languages: [],
+  tags: [],
+  adult: "any",
+  bookmarked: "any",
+  smart: [],
+};
+
+function notInstalled(): never {
+  throw new Error("the fake backend reads sections only once installed");
+}
+
+/** Stands for a backend that answers for the parts of the Library from its own lists, whichever of those a test replaces. */
+export const FROM_ITS_LISTS: SectionReads = {
+  librarySeriesPlace: notInstalled,
+  librarySeriesThrough: notInstalled,
+};
+
+function pageOf(
+  backend: FakeBackend,
+  section: Section,
+  after: string | null,
+  listing: LibraryListing,
+): SeriesPage | Promise<SeriesPage> {
+  switch (section.kind) {
+    case "all":
+      return backend.librarySeries(after, listing);
+    case "category":
+      return backend.categorySeries(section.id, after, listing);
+    case "categoryless":
+      return backend.categorylessSeries(after, listing);
+    case "folder":
+      return backend.folderSeries(section.id, after, listing);
+    case "writer":
+      return backend.writerSeries(section.name, after, listing);
+    case "writerless":
+      return backend.writerlessSeries(after, listing);
+  }
+}
+
+async function readThrough(
+  backend: FakeBackend,
+  section: Section,
+  rows: number,
+  listing: LibraryListing,
+): Promise<SeriesPage> {
+  const series: SeriesPage["series"] = [];
+  let next: string | null = null;
+  do {
+    const page = await pageOf(backend, section, next, listing);
+    series.push(...page.series);
+    next = page.next;
+  } while (next !== null && series.length < rows);
+  return { series, next };
+}
+
+async function placeOf(
+  backend: FakeBackend,
+  section: Section,
+  wanted: string,
+  listing: LibraryListing,
+): Promise<number | null> {
+  const everyone = await readThrough(
+    backend,
+    { kind: "all" },
+    Number.POSITIVE_INFINITY,
+    { ...listing, filter: EVERYTHING },
+  );
+  const at = everyone.series.findIndex(({ id }) => id === wanted);
+  if (at === -1) {
+    return null;
+  }
+  const before = new Set(everyone.series.slice(0, at).map(({ id }) => id));
+  const listed = await readThrough(
+    backend,
+    section,
+    Number.POSITIVE_INFINITY,
+    listing,
+  );
+  return listed.series.filter(({ id }) => before.has(id)).length;
+}
+
+/** Answers for the parts of the Library by reading the backend's own lists, unless it has answers of its own. */
+export function answeringForSections(backend: FakeBackend): FakeBackend {
+  const { librarySeriesPlace: place, librarySeriesThrough: through } = backend;
+  return {
+    ...backend,
+    librarySeriesPlace:
+      place === FROM_ITS_LISTS.librarySeriesPlace
+        ? (section, series, listing) =>
+            placeOf(backend, section, series, listing)
+        : place,
+    librarySeriesThrough:
+      through === FROM_ITS_LISTS.librarySeriesThrough
+        ? (section, rows, listing) =>
+            readThrough(backend, section, rows, listing)
+        : through,
+  };
+}

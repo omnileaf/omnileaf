@@ -12,9 +12,9 @@ use omnileaf_engine::{
     FolderRescan, FolderScan, FolderScanState, FolderShown, FoundDetail, FoundLibrary,
     FoundSeriesPage, HistoryCursor, HistoryMark, HistoryOf, HistoryPage, HistorySeries,
     HomeArrival, InterfaceError, LabelChanges, LastSeen, Library, LibraryCategory, LibraryError,
-    LibraryFilter, LibraryFilterChoices, LibraryListing, LibrarySearch, LibraryTab, LibraryTag,
-    LibraryUndoId, LibraryUndoOutcome, LibraryView, ListedTitles, LocalDay, MissingFolder,
-    OpenedBook, PageCrop, PagePanels, PagePanelsRequest, PagePath, ProbedFormat,
+    LibraryFilter, LibraryFilterChoices, LibraryListing, LibrarySearch, LibrarySection, LibraryTab,
+    LibraryTag, LibraryUndoId, LibraryUndoOutcome, LibraryView, ListedTitles, LocalDay,
+    MissingFolder, OpenedBook, PageCrop, PagePanels, PagePanelsRequest, PagePath, ProbedFormat,
     ProblemReportPreview, ProjectLink, ReadMark, ReadingArrival, ReadingSummary, ReadingWeek,
     ReadyBookRequest, ReleaseNotes, RemovalPreview, RemovalReport, RemovalTarget, ReportCode,
     ReportTime, ResourceRouter, ResultKept, RootLocator, SavedProblemReport, ScanEnded, ScanId,
@@ -124,6 +124,8 @@ macro_rules! app_commands {
             library_folders,
             library_series,
             library_series_count,
+            library_series_place,
+            library_series_through,
             library_categories,
             library_filter_choices,
             series_labels,
@@ -866,6 +868,28 @@ async fn library_series(
     listing: LibraryListing,
 ) -> Result<SeriesPage, IpcError> {
     Ok(library.series(listing, after).await?)
+}
+
+#[tauri::command]
+#[specta::specta]
+async fn library_series_place(
+    library: State<'_, Library>,
+    section: LibrarySection,
+    series: SeriesId,
+    listing: LibraryListing,
+) -> Result<Option<u32>, IpcError> {
+    Ok(library.place_in_section(section, series, listing).await?)
+}
+
+#[tauri::command]
+#[specta::specta]
+async fn library_series_through(
+    library: State<'_, Library>,
+    section: LibrarySection,
+    rows: u32,
+    listing: LibraryListing,
+) -> Result<SeriesPage, IpcError> {
+    Ok(library.section_through(section, rows, listing).await?)
 }
 
 #[tauri::command]

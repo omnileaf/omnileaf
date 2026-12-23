@@ -13,12 +13,13 @@ use omnileaf_db::{
     Database,
     catalog::{
         Cursor, Inclusion, NewRoot, PageRequest, PageSize, RootKind, RootLocator, SeriesFilter,
-        SeriesFormat, SeriesListing, SeriesOrder, SeriesSort, add_root, category_series_count,
-        category_series_page, categoryless_series_count, categoryless_series_page,
-        hidden_series_count, library_roots, missing_roots, series_count, series_page,
+        SeriesFormat, SeriesListing, SeriesOrder, SeriesSection, SeriesSort, add_root,
+        category_series_count, category_series_page, categoryless_series_count,
+        categoryless_series_page, hidden_series_count, library_roots, missing_roots,
+        section_series_page, series_count, series_page, series_place,
     },
 };
-use omnileaf_sync_proto::CategoryId;
+use omnileaf_sync_proto::{CategoryId, SeriesId};
 use omnileaf_testkit::{Sampling, SpeedTrial, Statistic, TimingBudget};
 use rusqlite::Transaction;
 use speed::add_generated_series;
@@ -78,6 +79,8 @@ const MISSING_SINCE_MS: i64 = 1_790_000_000_000;
 const SAMPLES: usize = 40;
 const BUDGET: Duration = Duration::from_millis(2);
 const CROWDED_BUDGET: Duration = Duration::from_millis(4);
+const PLACE_BUDGET: Duration = Duration::from_millis(10);
+const WHOLE_LIBRARY_BUDGET: Duration = Duration::from_millis(100);
 const MISSING_FOLDER_COUNT_BUDGET: Duration = Duration::from_micros(500);
 /// A tag on a tenth or a fifth of the library is too common to sort only its series and too rare to stop soon in walking past the rest, so its page is the slowest a tag filter reads.
 const EVERY_TENTH_TAGGED_CROWDED: u32 = 10;
@@ -180,6 +183,40 @@ async fn reads_each_sorted_and_filtered_page_of_10_000_series_within_2_ms_at_p95
                     async |after| {
                         *after = read_page(&database, listing.clone(), after.take()).await;
                     },
+                )
+                .await;
+            eprintln!("{listing:?}: {outcome}");
+            if !outcome.is_within_budget() {
+                over_budget.push(format!("{listing:?}: {outcome}"));
+            }
+        }
+    }
+
+    assert_eq!(over_budget, Vec::<String>::new());
+}
+
+#[tokio::test]
+#[expect(
+    clippy::print_stderr,
+    reason = "the gate logs the measured timings so each platform's margin under the budget shows on every run"
+)]
+#[ignore = "a timing budget means something only in an optimised build, so the gate runs it on its own in release"]
+async fn places_the_last_series_in_each_order_among_10_000_through_each_filter_within_10_ms_at_p95()
+{
+    let trial = trial_within("the place of the last of 10,000 series", PLACE_BUDGET);
+    let folder = ScratchFolder::new("series-place-speed");
+    let database = Database::open(&library_config(&folder)).unwrap();
+    add_generated_library(&database).await;
+
+    let mut over_budget = Vec::new();
+    for sort in SORTS {
+        let last = last_series(&database, sort).await;
+        for filter in filters() {
+            let listing = SeriesListing { sort, filter };
+            let outcome = trial
+                .run(
+                    async |_| (),
+                    async |()| place(&database, listing.clone(), last).await,
                 )
                 .await;
             eprintln!("{listing:?}: {outcome}");
@@ -1022,6 +1059,65 @@ async fn read_page(
         .await
         .unwrap()
         .next
+}
+
+#[tokio::test]
+#[expect(
+    clippy::print_stderr,
+    reason = "the gate logs the measured timings so each platform's margin under the budget shows on every run"
+)]
+#[ignore = "a timing budget means something only in an optimised build, so the gate runs it on its own in release"]
+async fn reads_10_000_series_in_one_page_within_100_ms_at_p95() {
+    let trial = trial_within("one page of 10,000 series", WHOLE_LIBRARY_BUDGET);
+    let folder = ScratchFolder::new("whole-library-speed");
+    let database = Database::open(&library_config(&folder)).unwrap();
+    add_generated_library(&database).await;
+
+    let mut over_budget = Vec::new();
+    for sort in SORTS {
+        let outcome = trial
+            .run(
+                async |_| (),
+                async |()| {
+                    last_series(&database, sort).await;
+                },
+            )
+            .await;
+        eprintln!("{sort:?}: {outcome}");
+        if !outcome.is_within_budget() {
+            over_budget.push(format!("{sort:?}: {outcome}"));
+        }
+    }
+
+    assert_eq!(over_budget, Vec::<String>::new());
+}
+
+async fn last_series(database: &Database, sort: SeriesSort) -> SeriesId {
+    database
+        .read(move |connection| {
+            section_series_page(
+                connection,
+                &SeriesSection::All,
+                &SeriesListing::unfiltered(sort),
+                &PageRequest {
+                    after: None,
+                    size: PageSize::through(speed::SERIES_COUNT),
+                },
+            )
+        })
+        .await
+        .unwrap()
+        .items
+        .last()
+        .unwrap()
+        .id
+}
+
+async fn place(database: &Database, listing: SeriesListing, series: SeriesId) {
+    database
+        .read(move |connection| series_place(connection, &SeriesSection::All, &listing, series))
+        .await
+        .unwrap();
 }
 
 async fn count(database: &Database, filter: SeriesFilter) {

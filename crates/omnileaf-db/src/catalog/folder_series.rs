@@ -27,6 +27,8 @@ macro_rules! series_in_folder {
     };
 }
 
+pub(crate) use series_in_folder;
+
 /// Gathers the folder's series once for all three stages, rather than once in each.
 const BY_TITLE: Directions<TitlePlace> = directions! {
     with: concat!("WITH in_folder AS MATERIALIZED (", series_in_folder!(), ") "),

@@ -52,8 +52,10 @@ mod series_connection;
 mod series_count;
 mod series_file_details;
 mod series_listing;
+mod series_order;
 mod series_overview;
 mod series_page;
+mod series_place;
 mod series_search;
 mod series_titles;
 mod series_volume;
@@ -172,6 +174,7 @@ pub use series_overview::{
     SeriesOverview, series_numberings, series_overview, series_volumes_read,
 };
 pub use series_page::{SeriesSummary, series_page};
+pub use series_place::{SeriesSection, section_series_page, series_place};
 pub(crate) use series_search::keep_search_matches;
 pub use series_search::{SeriesSearch, search_count, search_page};
 pub use series_titles::{SeriesTitle, series_titles};

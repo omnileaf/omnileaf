@@ -8,6 +8,7 @@ import {
   type FakeChannel,
   isCommand,
 } from "../../src/lib/ipc/fake-backend.ts";
+import { answeringForSections } from "../../src/lib/ipc/section-reads.ts";
 
 export {
   CommandFailure,
@@ -203,8 +204,9 @@ export async function installFakeBackend(
   if (beforeListen !== undefined) {
     await page.exposeFunction(BEFORE_LISTEN, beforeListen);
   }
+  const installed = answeringForSections(backend);
   await page.exposeFunction(BRIDGE, (command: string, args: CommandArguments) =>
-    answer(page, backend, command, args),
+    answer(page, installed, command, args),
   );
   await page.addInitScript({ content: INSTALL_BRIDGE });
 }
