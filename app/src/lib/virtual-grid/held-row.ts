@@ -32,18 +32,27 @@ export function areaOf(scroller: Element): View {
   return { top, bottom: Math.min(bottom, window.innerHeight) };
 }
 
-function isPinnedOver(element: Element, top: number): boolean {
+/** A panel pinned beside a list, or over a part of it, hides none of its rows. */
+function spans(box: DOMRect, list: DOMRect): boolean {
+  return (
+    box.left <= list.left + SCROLL_SLACK_PX &&
+    box.right >= list.right - SCROLL_SLACK_PX
+  );
+}
+
+function isPinnedOver(element: Element, list: DOMRect, top: number): boolean {
   const { position, visibility } = getComputedStyle(element);
   if (!PINNED.includes(position) || visibility === "hidden") {
     return false;
   }
   const box = element.getBoundingClientRect();
-  return box.top <= top && box.bottom > top;
+  return box.top <= top && box.bottom > top && spans(box, list);
 }
 
 /** What the reader sees of a list, below the bars pinned over its start. */
 export function viewOver(list: HTMLElement, scroller: Element): View {
   const area = areaOf(scroller);
+  const box = list.getBoundingClientRect();
   let top = area.top;
   for (
     let at: Element = list;
@@ -51,7 +60,7 @@ export function viewOver(list: HTMLElement, scroller: Element): View {
     at = at.parentElement
   ) {
     for (const beside of at.parentElement.children) {
-      if (beside !== at && isPinnedOver(beside, top)) {
+      if (beside !== at && isPinnedOver(beside, box, top)) {
         top = beside.getBoundingClientRect().bottom;
       }
     }
