@@ -2382,7 +2382,7 @@
 {/snippet}
 
 {#snippet upNext(isShown: boolean)}
-  <div {@attach passesTapsToZones} class="contents">
+  <div {@attach passesTapsToZones} inert={isTryingPreset} class="contents">
     <UpNext
       book={book.id}
       title={named.title}

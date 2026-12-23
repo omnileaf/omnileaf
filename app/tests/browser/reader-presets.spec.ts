@@ -715,6 +715,46 @@ test.describe("in a long strip", () => {
     expect(reports).toEqual(["restored 14"]);
   });
 
+  test("can't be unlocked from Up next while a preset is tried", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    book = {
+      ...opened(4, 5),
+      pages: opened(4, 5).pages.map((entry) => ({ ...entry, size: TALL })),
+    };
+    await open(page, {
+      ...stored({ pageFilter: "sepia" }),
+      [MODE]: "longStrip",
+    });
+    await expect(strip(page)).toBeVisible();
+    await openSettings(page);
+    await page.getByRole("switch", { name: "Lock progress" }).press("Space");
+    await page.getByRole("heading", { level: 1 }).focus();
+    await strip(page).evaluate((element) => {
+      element.scrollTop = element.scrollHeight;
+    });
+    await framesPassed(page);
+    await page.keyboard.press("PageDown");
+    const unlock = button(page, "Unlock and return");
+    await expect(unlock).toBeVisible();
+
+    await pick(page, "Evening scans");
+    await expect(page.locator("[inert]").filter({ has: unlock })).toHaveCount(
+      1,
+    );
+    await unlock.click({ force: true });
+    await expect(unlock).toBeVisible();
+    await pick(page, "Wide scans");
+    await button(page, "Apply preset").click();
+    await expect(unlock).toBeVisible();
+    await unlock.click();
+
+    await expect(image(page, 5)).toBeInViewport();
+    await framesPassed(page);
+    expect(reports).toEqual(["restored 4"]);
+  });
+
   test("reports a last page read after a strip preset is applied to single pages", async ({
     page,
   }) => {
