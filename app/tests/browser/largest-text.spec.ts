@@ -17,6 +17,7 @@ import {
   LARGEST_TEXT_SCALE,
   NOTHING_READ_THIS_WEEK,
   setTextScale,
+  settle,
   sidewaysOverflow,
   test,
   testOnlyInItsWebview,
@@ -37,6 +38,7 @@ const PAGES = [
   "/settings/privacy/screenshot-mode",
 ] as const;
 const PLATFORMS = ["ios", "android"] as const;
+const FIELD_BOX = '[data-slot="input-group"]';
 const GLYPH_OVERSHOOT = 4;
 const IPAD_LANDSCAPE = { width: 1180, height: 820 };
 const PHONE_WIDTHS = [390, 360];
@@ -326,10 +328,48 @@ for (const platform of PLATFORMS) {
         page.getByRole("button", { name: /^Remove the/ }),
       ).toHaveCount(3);
 
-      expect(await sidewaysOverflow(page, '[data-slot="input-group"]')).toEqual(
-        [],
-      );
+      expect(await sidewaysOverflow(page, FIELD_BOX)).toEqual([]);
       expect(await textSpillingDown(page)).toEqual([]);
+    });
+
+    test("keeps every filter in reach inside the search field as filters come and go", async ({
+      page,
+    }) => {
+      const field = page.getByLabel("Search your library", { exact: true });
+      const filters = page.getByRole("button", { name: /^Remove the/ });
+      const expectEveryFilterInReach = async (
+        names: readonly string[],
+        when: string,
+      ): Promise<void> => {
+        await expect(filters, when).toHaveCount(names.length);
+        await settle(page.getByRole("main"));
+        expect(await sidewaysOverflow(page, FIELD_BOX), when).toEqual([]);
+        expect(await textSpillingDown(page), when).toEqual([]);
+        for (const name of names) {
+          await page
+            .getByRole("button", { name: `Remove the ${name} filter` })
+            .click({ trial: true });
+        }
+      };
+      await page.goto("/search");
+      await field.pressSequentially("unread started finished harbour");
+      await expectEveryFilterInReach(
+        ["Unread", "Started", "Finished"],
+        "as typed",
+      );
+
+      await page
+        .getByRole("button", { name: "Remove the Unread filter" })
+        .tap();
+      await expectEveryFilterInReach(["Started", "Finished"], "one removed");
+
+      await field.press("Home");
+      await field.pressSequentially("unread ");
+      await expectEveryFilterInReach(
+        ["Started", "Finished", "Unread"],
+        "one added again",
+      );
+      await expect(field).toHaveValue("harbour");
     });
 
     test("keeps every tab inside the floating bar on a 360 point iPhone", async ({
