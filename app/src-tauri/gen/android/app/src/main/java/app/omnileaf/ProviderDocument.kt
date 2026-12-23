@@ -27,7 +27,7 @@ internal class ProviderDocument(
 ) : PickedDocument {
     /** Only a size of nothing shows a document to be empty, since a read can also end at once because the provider failed. */
     override fun content(): DocumentContent {
-        val sizes = listOfNotNull(reached(access::listedSize), reached(access::fileSize))
+        val sizes = sizes()
         val isAtEnd = reached { access.openToRead()?.use { it.read() < 0 } }
         return when {
             isAtEnd == false || sizes.any { it > 0 } -> DocumentContent.SOMETHING
@@ -35,6 +35,10 @@ internal class ProviderDocument(
             else -> DocumentContent.UNKNOWN
         }
     }
+
+    fun size(): Long? = sizes().filter { it >= 0 }.distinct().singleOrNull()
+
+    private fun sizes(): List<Long> = listOfNotNull(reached(access::listedSize), reached(access::fileSize))
 
     override fun write() = access.openToWrite()
 

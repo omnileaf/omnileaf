@@ -115,6 +115,22 @@ private fun sameStreams(
     }
 }
 
+/** How much [found] holds when it is the start of [whole], or null when it differs from it. */
+internal fun lengthOfStart(
+    whole: InputStream,
+    found: InputStream,
+): Long? {
+    val wholeBuffer = ByteArray(DEFAULT_BUFFER_SIZE)
+    val foundBuffer = ByteArray(DEFAULT_BUFFER_SIZE)
+    var length = 0L
+    while (true) {
+        val read = filled(found, foundBuffer, foundBuffer.size)
+        if (read == 0) return length
+        if (filled(whole, wholeBuffer, read) != read || !wholeBuffer.copyOf(read).contentEquals(foundBuffer.copyOf(read))) return null
+        length += read
+    }
+}
+
 /** Reads until [length] bytes are in [buffer] or the stream ends, since one read may return fewer. */
 private fun filled(
     stream: InputStream,

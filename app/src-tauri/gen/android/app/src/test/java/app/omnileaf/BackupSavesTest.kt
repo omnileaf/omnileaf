@@ -63,6 +63,12 @@ private class FolderDocument(
         return known ?: if (folder.fileAt(name).bytes.isEmpty()) DocumentContent.NOTHING else DocumentContent.SOMETHING
     }
 
+    override fun size() =
+        folder
+            .fileAt(name)
+            .bytes.size
+            .toLong()
+
     override fun write(): OutputStream {
         folder.beforeOpen()
         folder.changes += "write $name"
@@ -331,6 +337,47 @@ class BackupSavesTest {
         finished()
 
         assertEquals(listOf(BackupEnding.Failed, BackupEnding.Saved), listOf(first, second))
+        assertEquals(mapOf(PICKED to later), folder.held())
+    }
+
+    @Test
+    fun `a stalled write that then fails leaves nothing, even once the app has let go of its own copy`() {
+        val stall = HeldStep()
+        val folder = Folder(PICKED to ByteArray(0))
+        folder.beforeWrite = {
+            if (it == DEFAULT_BUFFER_SIZE) {
+                stall.hold()
+                throw IOException("full")
+            }
+        }
+        var isStaged = true
+
+        val ending =
+            saves.save(FolderDocument(folder, PICKED), UNTIL_HELD) {
+                if (isStaged) source() else throw FileNotFoundException("staged")
+            }
+        isStaged = false
+        stall.end()
+        finished()
+
+        assertEquals(BackupEnding.Failed, ending)
+        assertEquals(emptyMap<String, String>(), folder.held())
+    }
+
+    @Test
+    fun `a stalled save that goes on leaves a file that reads back cut where the two still agree`() {
+        val stall = HeldStep()
+        val folder = Folder(PICKED to ByteArray(0))
+        folder.beforeWrite = { if (it == DEFAULT_BUFFER_SIZE) stall.hold() }
+        val later = backup.take(DEFAULT_BUFFER_SIZE) + "a later backup"
+
+        val ending = saves.save(FolderDocument(folder, PICKED), UNTIL_HELD, source)
+        folder.put(PICKED, StoredFile(later.toByteArray()))
+        folder.readBack = { it.copyOf(DEFAULT_BUFFER_SIZE).inputStream() }
+        stall.end()
+        finished()
+
+        assertEquals(BackupEnding.Failed, ending)
         assertEquals(mapOf(PICKED to later), folder.held())
     }
 

@@ -1,8 +1,6 @@
 package app.omnileaf
 
 import java.io.InputStream
-import java.security.DigestInputStream
-import java.security.MessageDigest
 import java.time.Duration
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicReference
@@ -19,6 +17,9 @@ internal enum class BackupEnding(
 /** A document the reader picked for a backup, which may be an older backup they agreed to replace. */
 internal interface BackupDocument : PickedDocument {
     val id: String
+
+    /** The size the provider gives the document, or null where it gives none or two that differ. */
+    fun size(): Long?
 
     /** Makes an empty document in the same folder, or null where the app may not or the provider cannot vouch for what it stores. */
     fun makeBeside(): BackupDocument?
@@ -106,38 +107,28 @@ internal class BackupSaves(
         }
     }
 
-    /** Fills an empty document and reads it back; one not kept is deleted, by a late save only if it holds just what that save wrote. */
+    /** Fills an empty document and reads it back; one not kept is deleted, by a late save only if it holds just the start of its backup. */
     private fun write(
         document: BackupDocument,
         source: () -> InputStream?,
         turn: SaveTurn,
-    ): Boolean {
-        val written = MessageDigest.getInstance(DIGEST)
-        val pieces = { source()?.let { GuardedBytes(DigestInputStream(it, written), turn::isAwaited) } }
-        val transfer = transferBackup(Long.MAX_VALUE, pieces) { if (turn.isAwaited()) document.write() else null }
-        val isVerified = transfer == BackupTransfer.Copied && sameBytes(source, document::read)
-        val isKept = isVerified && turn.keep()
-        if (!isKept && (turn.isAwaited() || document.holdsOnly(written.digest()))) document.delete()
-        return isKept
-    }
+    ): Boolean =
+        reached(source).use { own ->
+            val pieces = { source()?.let { GuardedBytes(it, turn::isAwaited) } }
+            val transfer = transferBackup(Long.MAX_VALUE, pieces) { if (turn.isAwaited()) document.write() else null }
+            val isVerified = transfer == BackupTransfer.Copied && sameBytes(source, document::read)
+            val isKept = isVerified && turn.keep()
+            if (!isKept && (turn.isAwaited() || document.holdsOnlyTheStartOf(own))) document.delete()
+            isKept
+        }
 }
 
-private const val DIGEST = "SHA-256"
-
-/** A document that cannot be read whole counts as holding something else. */
-private fun PickedDocument.holdsOnly(digest: ByteArray): Boolean =
+/** The backup is a stream opened before the save began, since the app deletes its copy as soon as the reader is told. */
+private fun BackupDocument.holdsOnlyTheStartOf(backup: InputStream?): Boolean =
     when (content()) {
         DocumentContent.NOTHING -> true
-        DocumentContent.SOMETHING -> reached { digestOf(this) }.contentEquals(digest)
+        DocumentContent.SOMETHING -> backup != null && size()?.let { it == reached { lengthAtTheStartOf(backup) } } == true
         DocumentContent.UNKNOWN -> false
     }
 
-private fun digestOf(document: PickedDocument): ByteArray? {
-    val digest = MessageDigest.getInstance(DIGEST)
-    val bytes = document.read() ?: return null
-    DigestInputStream(bytes, digest).use {
-        val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
-        while (it.read(buffer) >= 0) Unit
-    }
-    return digest.digest()
-}
+private fun PickedDocument.lengthAtTheStartOf(backup: InputStream): Long? = read()?.use { lengthOfStart(backup, it) }

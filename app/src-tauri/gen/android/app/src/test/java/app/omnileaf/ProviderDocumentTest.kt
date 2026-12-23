@@ -66,6 +66,17 @@ class ProviderDocumentTest {
     }
 
     @Test
+    fun hasASizeOnlyWhereItsProviderGivesOne() {
+        fun sizeOf(answers: ProviderAnswers) = ProviderDocument(answers).size()
+
+        assertEquals(3L, sizeOf(ProviderAnswers(listed = { 3 }, file = { 3 }, stream = something)))
+        assertEquals(3L, sizeOf(ProviderAnswers(listed = offline, file = { 3 }, stream = something)))
+        assertEquals(null, sizeOf(ProviderAnswers(listed = { 0 }, file = { 3 }, stream = something)))
+        assertEquals(null, sizeOf(ProviderAnswers(listed = { -1 }, stream = something)))
+        assertEquals(null, sizeOf(ProviderAnswers(stream = something)))
+    }
+
+    @Test
     fun aNegativeListedSizeSaysNothingAboutADocument() {
         assertEquals(DocumentContent.UNKNOWN, contentOf(ProviderAnswers(listed = { -1 }, stream = nothing)))
         assertEquals(DocumentContent.NOTHING, contentOf(ProviderAnswers(listed = { -1 }, file = { 0 }, stream = nothing)))

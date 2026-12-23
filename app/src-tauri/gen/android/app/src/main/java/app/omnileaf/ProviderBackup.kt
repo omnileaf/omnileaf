@@ -11,13 +11,16 @@ internal class ProviderBackup(
     private val uri: Uri,
     private val context: Context,
     private val nameToTake: String? = null,
+    private val document: ProviderDocument = ProviderDocument(ResolverAccess(uri, context)),
 ) : BackupDocument,
-    PickedDocument by ProviderDocument(ResolverAccess(uri, context)) {
+    PickedDocument by document {
     private val resolver = context.contentResolver
     private val documentId = reached { DocumentsContract.getDocumentId(uri) }
 
     /** The same for a document reached through the picker and through a folder, whose links differ. */
     override val id = documentId?.let { "${uri.authority} $it" } ?: uri.toString()
+
+    override fun size() = document.size()
 
     override fun makeBeside(): BackupDocument? {
         val place = storedPlace(uri.authority, documentId) ?: return null
