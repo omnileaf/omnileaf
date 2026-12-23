@@ -358,6 +358,7 @@ enum CopiedBackup {
     Refused(Refusal),
 }
 
+/// Reads a copied backup and holds it, letting go of any chosen before first, so two are never in memory at once.
 async fn chosen_from<R: Runtime>(
     app: &AppHandle<R>,
     library: &Library,
@@ -371,6 +372,7 @@ async fn chosen_from<R: Runtime>(
         CopyReply::TooLarge => return refused(Refusal::NotABackup),
         CopyReply::Failed => return refused(Refusal::Unreadable),
     }
+    with_chosen(app, Chosen::forget_all);
     let (read, staged) = tauri::async_runtime::spawn_blocking(move || {
         let read = match trusted {
             Some(kept) => match staged.read_safety(&kept) {

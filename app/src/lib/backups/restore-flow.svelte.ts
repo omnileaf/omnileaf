@@ -20,6 +20,7 @@ export type RestoreCommands = Pick<
   typeof commands,
   | "chooseBackup"
   | "chooseRecentBackup"
+  | "chooseHomeBackup"
   | "openSealedBackup"
   | "discardChosenBackup"
   | "restoreBackup"
@@ -28,6 +29,8 @@ export type RestoreCommands = Pick<
 
 export type RestoreSource =
   | { readonly kind: "file" }
+  /** The newest backup an earlier install left in the home folder. */
+  | { readonly kind: "home" }
   | { readonly kind: "recent"; readonly id: RecentId };
 
 export type PasswordProblem = "wrong" | "tooLong";
@@ -68,6 +71,7 @@ export class RestoreFlow {
       folders?: FolderToLink[],
     ) => Promise<void>,
     private readonly offersUndo: () => boolean,
+    private readonly retry?: (source: RestoreSource) => void,
   ) {}
 
   get isBusy(): boolean {
@@ -94,17 +98,19 @@ export class RestoreFlow {
     }
   }
 
+  /** Lets the backup already previewed go only once another file is read, so leaving the picker keeps it. */
   async choose(source: RestoreSource): Promise<void> {
-    if (!this.#isActive() || this.step.kind !== "idle") {
+    const before = this.step;
+    const canChoose =
+      before.kind === "idle" ||
+      (before.kind === "preview" && !before.isRestoring);
+    if (!this.#isActive() || !canChoose) {
       return;
     }
     this.#withdrawRetry();
     this.#source = source;
     this.step = { kind: "choosing" };
-    const chosen =
-      source.kind === "file"
-        ? await this.restore.chooseBackup()
-        : await this.restore.chooseRecentBackup(source.id);
+    const chosen = await this.#chooseFrom(source);
     if (!this.#isActive()) {
       if (
         chosen.status === "ok" &&
@@ -121,14 +127,30 @@ export class RestoreFlow {
       this.#failed();
       return;
     }
+    if (chosen.data.kind === "cancelled") {
+      this.step = before;
+      return;
+    }
     this.#follow(chosen.data);
   }
 
-  #follow(chosen: ChosenBackup): void {
+  #chooseFrom(
+    source: RestoreSource,
+  ): ReturnType<RestoreCommands["chooseBackup"]> {
+    switch (source.kind) {
+      case "file":
+        return this.restore.chooseBackup();
+      case "home":
+        return this.restore.chooseHomeBackup();
+      case "recent":
+        return this.restore.chooseRecentBackup(source.id);
+      default:
+        return assertNever(source);
+    }
+  }
+
+  #follow(chosen: Exclude<ChosenBackup, { kind: "cancelled" }>): void {
     switch (chosen.kind) {
-      case "cancelled":
-        this.step = IDLE;
-        return;
       case "refused":
         this.step = IDLE;
         this.#warn(refusalWords(chosen.refusal));
@@ -341,7 +363,11 @@ export class RestoreFlow {
       action: {
         label: m.backups_try_again(),
         run: () => {
-          void this.choose(source);
+          if (this.retry === undefined) {
+            void this.choose(source);
+          } else {
+            this.retry(source);
+          }
         },
       },
     };
