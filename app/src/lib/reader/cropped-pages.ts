@@ -13,8 +13,20 @@ export interface StripPlace {
   readonly shareOfPage: number;
 }
 
+/** The point of a page nearest the middle of the screen, and how far down the screen it sits. */
+export interface StripCentre {
+  readonly page: number;
+  readonly shareOfPage: number;
+  readonly shareOfScreen: number;
+}
+
 export type StripStart =
   | StripPlace
+  | {
+      readonly kind: "heldCentre";
+      readonly anchor: StripCentre;
+      readonly shown: number;
+    }
   | {
       readonly kind: "heldStrip";
       readonly anchor: StripPlace;
