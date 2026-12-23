@@ -1136,6 +1136,62 @@ test.describe("reading progress", { tag: "@native" }, () => {
     }
   });
 
+  test("isn't written when a page is rotated in a width gone before the next frame", async ({
+    page,
+  }) => {
+    isStrip = true;
+    openedOn = 3;
+    await openBook(page);
+    await openSettings(page);
+    await framesPassed(page);
+    const room = page.locator("[data-reader-preview]");
+    const strip = page.locator("[data-strip]");
+    const width = await strip.evaluate(({ clientWidth }) => clientWidth);
+
+    const narrowed = await room.evaluate(async (element) => {
+      const rotated = "img[data-page-rotation]";
+      const row = [...document.querySelectorAll("button")].find(
+        (button) => button.textContent.trim() === "Rotate",
+      );
+      element.style.width = "50%";
+      const { clientWidth } = element;
+      row?.click();
+      for (
+        let turn = 0;
+        turn < 100 && element.querySelector(rotated) === null;
+        turn++
+      ) {
+        await Promise.resolve();
+      }
+      const isRotated = element.querySelector(rotated) !== null;
+      element.style.width = "";
+      return isRotated ? clientWidth : 0;
+    });
+    expect(narrowed).toBeGreaterThan(0);
+    expect(narrowed).toBeLessThan(width);
+    await framesPassed(page);
+    await framesPassed(page);
+
+    const middle = () =>
+      artwork(page, 3).evaluate((element) => {
+        const room = element.closest("[data-strip]")?.getBoundingClientRect();
+        const box = element.getBoundingClientRect();
+        return room === undefined
+          ? Number.NaN
+          : (room.top + room.height / 2 - box.top) / box.height;
+      });
+    await expect(artwork(page, 3)).toHaveCSS("rotate", "90deg");
+    await expect.poll(middle).toBeGreaterThan(0);
+    await expect.poll(middle).toBeLessThan(1);
+    await strip.evaluate((element) => {
+      element.scrollTop += 5;
+    });
+    await framesPassed(page);
+    await framesPassed(page);
+    await expect(artwork(page, 3)).toHaveCSS("rotate", "90deg");
+    expect(reports).toEqual(["restored 3"]);
+  });
+
   test("follows real scrolls around a rotated strip page", async ({ page }) => {
     isStrip = true;
     openedOn = 2;

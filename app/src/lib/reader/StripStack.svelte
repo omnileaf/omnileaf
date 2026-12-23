@@ -125,6 +125,9 @@
       turnedCentre = undefined;
       const held = positionAt(scroller);
       const isHeldByItsTop = held?.kind === "progress" && next !== undefined;
+      if (isHeldByItsTop) {
+        holdAgain(held);
+      }
       const centre =
         held === undefined || isHeldByItsTop
           ? centreOf(scroller, shown)
@@ -193,6 +196,8 @@
           anchor.shareOfScreen * scroller.clientHeight,
       );
       heldPosition = { kind: "centre", top: scroller.scrollTop, anchor };
+      placedWidth = scroller.clientWidth;
+      placedHeight = scroller.clientHeight;
     }
   }
 
@@ -444,11 +449,16 @@
     heldPosition = { kind: "progress", top: scroller.scrollTop, anchor };
   }
 
-  function positionAt(element: HTMLDivElement): typeof heldPosition {
-    if (
+  /** A strip resized and back between two frames never hears of it, as a resize observer only compares what it last saw. */
+  function hasResized(element: HTMLDivElement): boolean {
+    return (
       element.clientWidth !== placedWidth ||
       element.clientHeight !== placedHeight
-    ) {
+    );
+  }
+
+  function positionAt(element: HTMLDivElement): typeof heldPosition {
+    if (hasResized(element)) {
       if (heldPosition === undefined && turnedCentre !== undefined) {
         return {
           kind: "centre",
@@ -468,7 +478,12 @@
     if (scroller === null) {
       return;
     }
-    if (positionAt(scroller) !== undefined) {
+    const held = positionAt(scroller);
+    if (held !== undefined) {
+      if (held.kind === "centre" && hasResized(scroller)) {
+        holdCentreAt(held.anchor);
+        measure();
+      }
       return;
     }
     heldPosition = undefined;
