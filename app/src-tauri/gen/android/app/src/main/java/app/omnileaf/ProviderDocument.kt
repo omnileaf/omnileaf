@@ -23,15 +23,15 @@ internal interface DocumentAccess {
 /** A picked document as its provider answers for it. */
 internal class ProviderDocument(
     private val access: DocumentAccess,
-) : PanelDocument {
+) : PickedDocument {
     /** Only a size of nothing shows a document to be empty, since a read can also end at once because the provider failed. */
-    override fun content(): PanelContent {
+    override fun content(): DocumentContent {
         val sizes = listOfNotNull(reached(access::listedSize), reached(access::fileSize))
         val isAtEnd = reached { access.openToRead()?.use { it.read() < 0 } }
         return when {
-            isAtEnd == false || sizes.any { it > 0 } -> PanelContent.SOMETHING
-            isAtEnd == true && sizes.any { it == 0L } -> PanelContent.NOTHING
-            else -> PanelContent.UNKNOWN
+            isAtEnd == false || sizes.any { it > 0 } -> DocumentContent.SOMETHING
+            isAtEnd == true && sizes.any { it == 0L } -> DocumentContent.NOTHING
+            else -> DocumentContent.UNKNOWN
         }
     }
 
