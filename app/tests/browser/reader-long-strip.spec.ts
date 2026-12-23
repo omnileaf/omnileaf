@@ -655,7 +655,7 @@ test.describe("a long strip that changes size", () => {
       const { x, y, width, height } = await boxOf(
         page.locator("[data-scrubber]"),
       );
-      return { x: x + width / 2, top: y, bottom: y + height };
+      return { x: x + width / 2, bottom: y + height };
     }
 
     async function handleAt(page: Page): Promise<number> {
@@ -672,9 +672,9 @@ test.describe("a long strip that changes size", () => {
       }) => {
         await turnUprightFrom(page, from);
         expect(reports).toEqual(["restored 1", `shown ${String(before)}`]);
-        await freshControls(page);
         const { x, bottom } = await downSlider(page);
         const handle = await handleAt(page);
+        await freshControls(page);
         await page.mouse.move(x, handle);
         await page.mouse.down();
         await page.mouse.move(x, handle - 12, { steps: 4 });
