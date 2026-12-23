@@ -10,7 +10,7 @@ export interface Control {
 }
 
 export const THEME_OPTION: Control = {
-  name: "a theme option",
+  name: "one theme option",
   path: "/settings/appearance",
   find: (page) => page.getByRole("radio", { name: "Dark" }),
 };
