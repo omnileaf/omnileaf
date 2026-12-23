@@ -20,11 +20,7 @@
   import ReadyStep, {
     type FinishOutcome,
   } from "#lib/first-launch/ReadyStep.svelte";
-  import {
-    FIRST_LAUNCH_STEPS,
-    type FirstLaunchStep,
-    stepAfter,
-  } from "#lib/first-launch/steps.ts";
+  import { type FirstLaunchStep, stepAfter } from "#lib/first-launch/steps.ts";
   import WelcomeStep from "#lib/first-launch/WelcomeStep.svelte";
   import {
     type AdultTreatment,
@@ -80,6 +76,7 @@
   const homeArrival = arrivalToTell();
   let isLeaving = $state(false);
   let resumingAt: FirstLaunchStep | undefined = $state(stepToResumeAt());
+  const depth = $derived(page.state.firstLaunchDepth ?? 0);
   const step: FirstLaunchStep = $derived(
     isLeaving
       ? "ready"
@@ -157,9 +154,19 @@
     });
   }
 
+  function pushStep(pushed: FirstLaunchStep): Promise<void> {
+    return pushFirstLaunchState({
+      firstLaunchStep: pushed,
+      firstLaunchDepth: depth + 1,
+    });
+  }
+
   async function resumeAt(resumed: FirstLaunchStep): Promise<void> {
     await replaceFirstLaunchState({ firstLaunchStep: "welcome" });
-    await pushFirstLaunchState({ firstLaunchStep: resumed });
+    await pushFirstLaunchState({
+      firstLaunchStep: resumed,
+      firstLaunchDepth: 1,
+    });
     resumingAt = undefined;
   }
 
@@ -227,13 +234,17 @@
   });
 
   async function showFolderGuide(): Promise<void> {
-    await pushFirstLaunchState({ firstLaunchStep: step, folderGuide: true });
+    await pushFirstLaunchState({
+      firstLaunchStep: step,
+      firstLaunchDepth: depth,
+      folderGuide: true,
+    });
   }
 
   async function next(): Promise<void> {
     const after = stepAfter(step);
     if (after !== undefined) {
-      await pushFirstLaunchState({ firstLaunchStep: after });
+      await pushStep(after);
     }
   }
 
@@ -282,7 +293,7 @@
   }
 
   function dropStepEntries(): Promise<void> {
-    const stepEntries = FIRST_LAUNCH_STEPS.indexOf(step);
+    const stepEntries = depth;
     if (stepEntries === 0) {
       return Promise.resolve();
     }
