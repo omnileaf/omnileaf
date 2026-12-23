@@ -113,6 +113,125 @@ for (const direction of [
   });
 }
 
+test.describe(
+  "a book stopped one page before its end",
+  { tag: "@native" },
+  () => {
+    const nextToLast = PAIRED_LAST_PAGE - 1;
+    const stopped = {
+      reading: { state: "started", page: PAIRED_LAST_PAGE },
+      startPage: nextToLast,
+    } as const;
+    const restored = {
+      kind: "restored",
+      page: nextToLast,
+      arrival: "opened",
+    } as const;
+    let shortens = false;
+
+    test.use({
+      reducedMotion: "reduce",
+      backend: hearing(() => {
+        const book = readerBook(stopped, PAIRED_BOOK_PAGES);
+        return {
+          ...book,
+          pages: book.pages.map((page, index) =>
+            shortens && index === nextToLast
+              ? { ...page, size: SHORT_STRIP_PAGE }
+              : page,
+          ),
+        };
+      }),
+    });
+
+    async function open(
+      page: Page,
+      stored: Readonly<Record<string, string>>,
+    ): Promise<void> {
+      await markStripSeen(page, stored);
+      await servePages(page);
+      await page.goto(`/read/${BOOK_ID}`);
+      await expect(
+        page.getByRole("img", { name: "Page 4", exact: true }),
+      ).toBeVisible();
+      await expect.poll(() => heard).toHaveLength(1);
+    }
+
+    async function showControls(page: Page): Promise<void> {
+      if (
+        await page
+          .getByRole("button", { name: "Show the controls" })
+          .isVisible()
+      ) {
+        await page.keyboard.press("m");
+      }
+    }
+
+    async function pressTwoPages(page: Page): Promise<void> {
+      await showControls(page);
+      await page
+        .getByRole("group", { name: "Quick settings" })
+        .getByRole("button", { name: "Two pages" })
+        .click();
+    }
+
+    test.beforeEach(() => {
+      shortens = false;
+    });
+
+    test("isn't read to its end when Two pages brings the last page into view", async ({
+      page,
+    }) => {
+      await open(page, {
+        "omnileaf.readerSettings.all": JSON.stringify({ layout: "one" }),
+      });
+
+      await pressTwoPages(page);
+      await expect(
+        page.getByRole("img", { name: "Page 5", exact: true }),
+      ).toBeVisible();
+      await framesPassed(page);
+      expect(heard).toEqual([restored]);
+
+      await page.keyboard.press("ArrowRight");
+      await expect
+        .poll(() => heard)
+        .toEqual([
+          restored,
+          { kind: "shown", page: PAIRED_LAST_PAGE },
+          { kind: "turnedPastEnd" },
+        ]);
+    });
+
+    test("isn't read to its end by opening on a pair that holds the last page", async ({
+      page,
+    }) => {
+      await open(page, {
+        "omnileaf.readerSettings.all": JSON.stringify({ layout: "two" }),
+      });
+      await expect(
+        page.getByRole("img", { name: "Page 5", exact: true }),
+      ).toBeVisible();
+      await framesPassed(page);
+      expect(heard).toEqual([restored]);
+
+      await page.keyboard.press("ArrowLeft");
+      await page.keyboard.press("ArrowRight");
+      await expect
+        .poll(() => heard)
+        .toEqual([
+          restored,
+          { kind: "shown", page: 1 },
+          { kind: "shown", page: PAIRED_LAST_PAGE },
+        ]);
+
+      await pressTwoPages(page);
+      await framesPassed(page);
+      expect(lastShown()).toBe(PAIRED_LAST_PAGE);
+    });
+  },
+);
+
 test.describe("a long strip ending on a short page", () => {
   test.use({
     backend: hearing(() => {

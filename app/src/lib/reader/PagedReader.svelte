@@ -372,14 +372,13 @@
     };
   }
 
-  /** Leaves the page, the place on it and saved progress where they were before the preset was tried, whether it was applied or left. */
+  /** Leaves the page and the place on it where they were before the preset was tried, whether it was applied or left. */
   function stopTryingPreset(): void {
     const before = beforePreset;
     beforePreset = undefined;
     if (before === undefined || before.shown !== turner.shown) {
       return;
     }
-    report.stayAt(pageReached);
     if (before.place !== undefined) {
       placeToRestore = { shown: before.shown, crop, place: before.place };
     }
@@ -1582,7 +1581,7 @@
           isOnSecondHalf: pageMode === "split" && partIndex === 1,
           stripPlace: strip?.progressPlace(),
         };
-        report.lockAt(pageReached);
+        report.lockAt(turner.shown, pageReached);
       }
       return;
     }
@@ -1606,7 +1605,7 @@
     if (pageMode === "split" && anchor.isOnSecondHalf) {
       modeEntry = lastPartOf(anchor.shown);
     }
-    report.unlockAt(pageReached);
+    report.unlockAt(turner.shown);
     lockedProgress = undefined;
   }
 

@@ -322,16 +322,15 @@ test("records the lock page and resumes reporting after returning to it", async 
   ]);
 });
 
-test("saves nothing for a page that only came into view until the reader turns to it", async () => {
+test("saves nothing for a last page a change of layout brings into view until the reader turns past it", async () => {
   const { core, heard } = listeningCore();
   const report = new ReadingReport(bookId(), core, ignoreFailure);
   report.show(1);
 
-  report.stayAt(2);
-  report.show(2);
-  report.lockAt(2);
-  report.unlockAt(2);
-  report.show(2);
+  report.show(1, 2);
+  report.lockAt(1, 2);
+  report.unlockAt(1);
+  report.show(1, 2);
   expect(report.lastPage).toBe(1);
   report.turnedPastEnd(2);
 
@@ -340,6 +339,25 @@ test("saves nothing for a page that only came into view until the reader turns t
     ["restored", bookId(), 1],
     ["shown", bookId(), 2],
     ["turnedPastEnd", bookId()],
+  ]);
+});
+
+test("keeps a book read to its end when a change of layout takes its last page out of view", async () => {
+  const { core, heard } = listeningCore();
+  const report = new ReadingReport(bookId(), core, ignoreFailure);
+  report.show(0);
+  report.show(1, 2);
+
+  report.show(1);
+  report.show(2);
+  expect(report.lastPage).toBe(2);
+  report.show(1);
+
+  expect(await report.settled).toBe(true);
+  expect(heard).toEqual([
+    ["restored", bookId(), 0],
+    ["shown", bookId(), 2],
+    ["shown", bookId(), 1],
   ]);
 });
 

@@ -39,7 +39,7 @@ export function readingReportsFor(document: Document): ReadingReportQueue {
 
 export class ReadingReport {
   #lastPage: number | undefined;
-  #returnedTo: number | undefined;
+  #turnedTo: number | undefined;
   #isLocked = false;
   #isClosed = false;
   #hasTurnedPastEnd = false;
@@ -55,21 +55,17 @@ export class ReadingReport {
     this.#queue = core.queue ?? new ReadingReportQueue();
   }
 
-  /** Reports the page the reader stands on, or `reached` when the pages beside it take them further, which opening a book alone doesn't. */
+  /** Reports `reached`, the furthest page in view, once the reader turns to `page`, so a page that only comes into view beside it, as after a change of layout, isn't read yet. */
   show(page: number, reached = page): void {
-    if (this.#isClosed || this.#isLocked) {
+    if (this.#isClosed || this.#isLocked || page === this.#turnedTo) {
       return;
     }
+    this.#turnedTo = page;
     if (this.#lastPage === undefined) {
       this.#lastPage = page;
-      this.stayAt(reached);
       this.#send(() => this.core.restored(this.book, page));
       return;
     }
-    if (reached === this.#returnedTo) {
-      return;
-    }
-    this.#returnedTo = undefined;
     if (reached === this.#lastPage) {
       return;
     }
@@ -77,24 +73,19 @@ export class ReadingReport {
     this.#send(() => this.core.shown(this.book, reached));
   }
 
-  lockAt(page: number): void {
-    this.show(page);
+  lockAt(page: number, reached = page): void {
+    this.show(page, reached);
     this.#isLocked = true;
   }
 
-  /** Takes `page` as one the reader hasn't read to, so it's saved only once they turn to it. */
-  stayAt(page: number): void {
-    this.#returnedTo = page;
-  }
-
   unlockAt(page: number): void {
-    this.stayAt(page);
+    this.#turnedTo = page;
     this.#isLocked = false;
   }
 
   turnedPastEnd(lastPage: number): void {
     if (this.#lastPage !== undefined && !this.#isClosed && !this.#isLocked) {
-      this.#returnedTo = undefined;
+      this.#turnedTo = undefined;
       this.show(lastPage);
       this.#hasTurnedPastEnd = true;
       this.#send(() => this.core.turnedPastEnd(this.book));
