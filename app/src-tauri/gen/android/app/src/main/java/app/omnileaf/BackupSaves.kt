@@ -21,12 +21,38 @@ internal interface BackupDocument : PickedDocument {
     /** The size the provider gives the document, or null where it gives none or two that differ. */
     fun size(): Long?
 
-    /** Makes an empty document in the same folder, or null where the app may not or the provider cannot vouch for what it stores. */
-    fun makeBeside(): BackupDocument?
+    /** Makes an empty document in the same folder. */
+    fun makeBeside(): Beside
 
     /** Gives a document made beside another that one's name once it is free, and leaves it as it is where that fails. */
     fun takeName()
 }
+
+/** What came of making a document beside another. */
+internal sealed interface Beside {
+    data class Made(
+        val document: BackupDocument,
+    ) : Beside
+
+    /** The app may make no file there, or the provider cannot vouch for what it stores. */
+    data object Refused : Beside
+
+    /** The storage is full or gone, or the provider failed, none of which another name helps. */
+    data object Failed : Beside
+}
+
+/** Only a provider that says it forbids or never makes documents there refuses the place. */
+@Suppress("TooGenericExceptionCaught")
+internal fun beside(make: () -> BackupDocument?): Beside =
+    try {
+        make()?.let(Beside::Made) ?: Beside.Failed
+    } catch (_: SecurityException) {
+        Beside.Refused
+    } catch (_: UnsupportedOperationException) {
+        Beside.Refused
+    } catch (_: Exception) {
+        Beside.Failed
+    }
 
 /** Whether a save is still waited for, settled once: either the reader is told it failed, or its backup is kept. */
 internal class SaveTurn {
@@ -87,24 +113,35 @@ internal class BackupSaves(
         turn: SaveTurn,
     ): BackupEnding {
         if (!turn.isAwaited()) return BackupEnding.Failed
-        val beside = document.makeBeside() ?: return BackupEnding.NameTaken
-        return alone(beside) {
-            when {
-                beside.content() != DocumentContent.NOTHING -> {
-                    BackupEnding.NameTaken
-                }
-
-                write(beside, source, turn) -> {
-                    document.delete()
-                    beside.takeName()
-                    BackupEnding.Saved
-                }
-
-                else -> {
-                    BackupEnding.Failed
-                }
-            }
+        return when (val beside = document.makeBeside()) {
+            Beside.Refused -> BackupEnding.NameTaken
+            Beside.Failed -> BackupEnding.Failed
+            is Beside.Made -> alone(beside.document) { replace(document, beside.document, source, turn) }
         }
+    }
+
+    /** A delete stalled inside the provider can still take a newer backup saved to that path through another provider meanwhile. */
+    private fun replace(
+        older: BackupDocument,
+        beside: BackupDocument,
+        source: () -> InputStream?,
+        turn: SaveTurn,
+    ): BackupEnding {
+        val isKept = isFresh(beside, turn) && write(beside, source, turn)
+        if (!isKept) return BackupEnding.Failed
+        older.delete()
+        beside.takeName()
+        return BackupEnding.Saved
+    }
+
+    /** A document just made that will not say it is empty is never written to, and is deleted unless something has filled it since. */
+    private fun isFresh(
+        made: BackupDocument,
+        turn: SaveTurn,
+    ): Boolean {
+        val content = made.content()
+        if (content == DocumentContent.UNKNOWN && turn.isAwaited()) made.delete()
+        return content == DocumentContent.NOTHING
     }
 
     /** Fills an empty document and reads it back; one not kept is deleted, by a late save only if it holds just the start of its backup. */

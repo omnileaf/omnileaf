@@ -2,11 +2,16 @@ package app.omnileaf
 
 internal const val EXTERNAL_STORAGE = "com.android.externalstorage.documents"
 
-/** Where a file lies in the device's own storage, whose document ids are a volume and a path. */
+/** Where a file lies in the device's own storage or on a card or stick in it, whose document ids are a volume and a path. */
 internal data class StoredPlace(
     val folderId: String,
     val name: String,
-)
+) {
+    fun isIn(givenFolderId: String): Boolean {
+        val within = if (givenFolderId.endsWith(':')) givenFolderId else "$givenFolderId/"
+        return folderId == givenFolderId || folderId.startsWith(within)
+    }
+}
 
 /** Null for any other provider, which may answer for bytes it has yet to store and so cannot vouch for a backup replacing another. */
 internal fun storedPlace(

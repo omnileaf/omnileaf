@@ -31,7 +31,8 @@ private class Folder(
 ) {
     val files = held.associateTo(linkedMapOf()) { (name, bytes) -> name to StoredFile(bytes) }
     val changes = mutableListOf<String>()
-    var takesMore = true
+    var besideInstead: Beside? = null
+    var besideKnown: DocumentContent? = null
     var beforeContent: () -> Unit = {}
     var beforeMake: () -> Unit = {}
     var beforeOpen: () -> Unit = {}
@@ -96,12 +97,12 @@ private class FolderDocument(
         folder.remove(name)
     }
 
-    override fun makeBeside(): BackupDocument? {
+    override fun makeBeside(): Beside {
         folder.beforeMake()
-        if (!folder.takesMore) return null
+        folder.besideInstead?.let { return it }
         folder.changes += "make $BESIDE"
         folder.put(BESIDE)
-        return FolderDocument(folder, BESIDE)
+        return Beside.Made(FolderDocument(folder, BESIDE, known = folder.besideKnown))
     }
 
     override fun takeName() {
@@ -283,13 +284,56 @@ class BackupSavesTest {
 
     @Test
     fun `a file is left alone where nothing can be made beside it`() {
-        val folder = Folder(PICKED to older.toByteArray()).apply { takesMore = false }
+        val folder = Folder(PICKED to older.toByteArray()).apply { besideInstead = Beside.Refused }
 
         val ending = saves.save(FolderDocument(folder, PICKED), LONG, source)
 
         assertEquals(BackupEnding.NameTaken, ending)
         assertEquals(emptyList<String>(), folder.changes)
         assertEquals(mapOf(PICKED to older), folder.held())
+    }
+
+    @Test
+    fun `a full storage fails the save rather than blaming the name`() {
+        val folder = Folder(PICKED to older.toByteArray()).apply { besideInstead = Beside.Failed }
+
+        val ending = saves.save(FolderDocument(folder, PICKED), LONG, source)
+
+        assertEquals(BackupEnding.Failed, ending)
+        assertEquals(emptyList<String>(), folder.changes)
+        assertEquals(mapOf(PICKED to older), folder.held())
+    }
+
+    @Test
+    fun `only a provider that forbids a document there refuses the place`() {
+        val made = FolderDocument(Folder(), BESIDE)
+
+        assertEquals(Beside.Made(made), beside { made })
+        val answers = listOf(SecurityException("no access"), UnsupportedOperationException("never"), IllegalStateException("full"))
+        assertEquals(listOf(Beside.Refused, Beside.Refused, Beside.Failed), answers.map { beside { throw it } })
+        assertEquals(Beside.Failed, beside { null })
+    }
+
+    @Test
+    fun `a new document beside the older one that will not say it is empty is removed unwritten`() {
+        val folder = Folder(PICKED to older.toByteArray()).apply { besideKnown = DocumentContent.UNKNOWN }
+
+        val ending = saves.save(FolderDocument(folder, PICKED), LONG, source)
+
+        assertEquals(BackupEnding.Failed, ending)
+        assertEquals(listOf("make $BESIDE", "delete $BESIDE"), folder.changes)
+        assertEquals(mapOf(PICKED to older), folder.held())
+    }
+
+    @Test
+    fun `a document beside the older one that something has filled since is left alone`() {
+        val folder = Folder(PICKED to older.toByteArray()).apply { besideKnown = DocumentContent.SOMETHING }
+
+        val ending = saves.save(FolderDocument(folder, PICKED), LONG, source)
+
+        assertEquals(BackupEnding.Failed, ending)
+        assertEquals(listOf("make $BESIDE"), folder.changes)
+        assertEquals(older, folder.held()[PICKED])
     }
 
     @Test

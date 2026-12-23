@@ -17,15 +17,20 @@ internal class ProviderBackup(
     private val resolver = context.contentResolver
     private val documentId = reached { DocumentsContract.getDocumentId(uri) }
 
-    /** The same for a document reached through the picker and through a folder, whose links differ. */
+    /** One for the picker's link and a folder's, though a provider can name a file twice, as `home:X` and `primary:Documents/X`. */
     override val id = documentId?.let { "${uri.authority} $it" } ?: uri.toString()
 
     override fun size() = document.size()
 
-    override fun makeBeside(): BackupDocument? {
-        val place = storedPlace(uri.authority, documentId) ?: return null
-        val made = givenFolders().firstNotNullOfOrNull { given -> reached { makeIn(given, place) } } ?: return null
-        return ProviderBackup(made, context, place.name)
+    override fun makeBeside(): Beside {
+        val place = storedPlace(uri.authority, documentId)
+        val given = givenFolders().firstOrNull { place?.isIn(DocumentsContract.getTreeDocumentId(it)) == true }
+        if (place == null || given == null) return Beside.Refused
+        return beside {
+            val folder = DocumentsContract.buildDocumentUriUsingTree(given, place.folderId)
+            val made = DocumentsContract.createDocument(resolver, folder, BACKUP_TYPE, nameBeside(place.name))
+            made?.let { ProviderBackup(it, context, place.name) }
+        }
     }
 
     private fun givenFolders(): List<Uri> =
@@ -33,15 +38,6 @@ internal class ProviderBackup(
             .filter { it.isReadPermission && it.isWritePermission }
             .map { it.uri }
             .filter { it.authority == uri.authority && DocumentsContract.isTreeUri(it) }
-
-    /** The provider refuses a folder outside [given], so only the folder the reader gave, or one inside it, takes the document. */
-    private fun makeIn(
-        given: Uri,
-        place: StoredPlace,
-    ): Uri? {
-        val folder = DocumentsContract.buildDocumentUriUsingTree(given, place.folderId)
-        return DocumentsContract.createDocument(resolver, folder, BACKUP_TYPE, nameBeside(place.name))
-    }
 
     override fun takeName() {
         nameToTake?.let { name -> reached { DocumentsContract.renameDocument(resolver, uri, name) } }

@@ -23,6 +23,18 @@ class StoredPlaceTest {
     }
 
     @Test
+    fun `lies in a given folder only when that folder or one inside it holds the file`() {
+        val place = StoredPlace("primary:Documents/Comics", "copy")
+
+        assertEquals(true, place.isIn("primary:Documents/Comics"))
+        assertEquals(true, place.isIn("primary:Documents"))
+        assertEquals(true, place.isIn("primary:"))
+        assertEquals(false, place.isIn("primary:Documents/Com"))
+        assertEquals(false, place.isIn("primary:Documents/Comics/Backups"))
+        assertEquals(false, place.isIn("1234-5678:"))
+    }
+
+    @Test
     fun `names a backup beside another before the extension`() {
         assertEquals("copy-new.omnileaf-backup", nameBeside("copy.omnileaf-backup"))
         assertEquals("copy-new", nameBeside("copy"))
