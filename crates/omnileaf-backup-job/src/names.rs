@@ -49,8 +49,14 @@ pub(crate) fn partial_name(name: &str) -> String {
     format!("{name}{PARTIAL}")
 }
 
-pub(crate) fn is_partial_name(name: &str) -> bool {
-    name.ends_with(PARTIAL)
+/// The name a partial file is given once it is whole, or none for a file that is not a partial.
+pub(crate) fn name_of_partial(partial: &str) -> Option<&str> {
+    partial.strip_suffix(PARTIAL)
+}
+
+pub(crate) fn is_before_restore_name(name: &str) -> bool {
+    name.strip_prefix(PREFIX)
+        .is_some_and(|rest| rest.starts_with(BEFORE_RESTORE))
 }
 
 fn civil_from_days(days: i64) -> (i64, i64, i64) {

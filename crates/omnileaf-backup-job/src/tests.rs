@@ -1334,6 +1334,127 @@ fn reads_a_listed_file_s_size_and_name() {
     assert!(listed("copy").is_err());
 }
 
+/// Renames a file but answers that it did not, or stops the process, as a rename that outlasts its time limit or a run stopped just after it does.
+struct UnheardRename {
+    inner: PathFolder,
+    ends: Cell<RenameEnds>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum RenameEnds {
+    Heard,
+    TimedOut,
+    Stopped,
+}
+
+impl BackupFolder for UnheardRename {
+    fn files(&self) -> io::Result<Vec<ListedFile>> {
+        self.inner.files()
+    }
+
+    fn put(&self, name: &str, bytes: &[u8]) -> io::Result<()> {
+        self.inner.put(name, bytes)
+    }
+
+    fn read(&self, name: &str, limit: u64) -> io::Result<Vec<u8>> {
+        self.inner.read(name, limit)
+    }
+
+    fn rename(&self, from: &str, to: &str) -> io::Result<()> {
+        self.inner.rename(from, to)?;
+        match self.ends.get() {
+            RenameEnds::Heard => Ok(()),
+            RenameEnds::TimedOut => Err(io::Error::other("the provider took too long")),
+            RenameEnds::Stopped => panic!("{STOPPED}"),
+        }
+    }
+
+    fn delete(&self, name: &str) -> io::Result<()> {
+        self.inner.delete(name)
+    }
+}
+
+#[tokio::test]
+async fn a_backup_named_but_not_recorded_is_recorded_by_the_next_run_and_pruned_in_its_turn() {
+    for ends in [RenameEnds::TimedOut, RenameEnds::Stopped] {
+        let (library, scratch) = keeping_three("job-unheard").await;
+        let path = scratch.path().join("Backups");
+        let folder = UnheardRename {
+            inner: PathFolder(path.clone()),
+            ends: Cell::new(ends),
+        };
+        for day in 0..5 {
+            drop(std::panic::catch_unwind(std::panic::AssertUnwindSafe(
+                || now_at(&library, &Fixed(&folder), FIRST_RUN_MS + day * DAY_MS),
+            )));
+        }
+        assert_eq!(names_in(&path).len(), 5, "{ends:?}");
+        folder.ends.set(RenameEnds::Heard);
+
+        let last = backed_up_by_hand(&library, &Fixed(&folder), 5..6);
+
+        let record = library.record();
+        let kept = names_in(&path);
+        assert_eq!(kept.len(), 3, "{ends:?}");
+        assert_eq!(kept.last(), last.first());
+        assert!(record.unfinished.is_empty());
+        let recorded: Vec<String> = record
+            .written
+            .into_iter()
+            .filter(|backup| backup.place == BackupPlace::HomeBackups)
+            .map(|backup| backup.file)
+            .collect();
+        assert_eq!(recorded, kept, "{ends:?}");
+    }
+}
+
+#[tokio::test]
+async fn a_safety_copy_named_but_not_recorded_is_listed_and_never_pruned() {
+    let (library, scratch) = keeping_three("job-unheard-safety").await;
+    let path = scratch.path().join("Backups");
+    let folder = UnheardRename {
+        inner: PathFolder(path.clone()),
+        ends: Cell::new(RenameEnds::TimedOut),
+    };
+    let bytes = backup_of(&library).await;
+    keep_copy_at(&library, &Fixed(&folder), FIRST_RUN_MS, &bytes).unwrap();
+    let [copy] = names_in(&path).try_into().unwrap();
+    folder.ends.set(RenameEnds::Heard);
+
+    backed_up_by_hand(&library, &Fixed(&folder), 1..6);
+
+    assert!(names_in(&path).contains(&copy));
+    assert_eq!(names_in(&path).len(), 4);
+    let record = library.record();
+    assert!(record.unfinished.is_empty());
+    assert!(
+        record
+            .before_restore
+            .iter()
+            .any(|kept| { kept.file == copy && kept.place == BackupPlace::HomeBackups })
+    );
+}
+
+#[tokio::test]
+async fn a_file_saved_under_the_name_an_unrecorded_backup_was_given_is_not_taken_for_it() {
+    let (library, scratch) = keeping_three("job-unheard-saved-over").await;
+    let path = scratch.path().join("Backups");
+    let folder = UnheardRename {
+        inner: PathFolder(path.clone()),
+        ends: Cell::new(RenameEnds::TimedOut),
+    };
+    now_at(&library, &Fixed(&folder), FIRST_RUN_MS);
+    let [named] = names_in(&path).try_into().unwrap();
+    let as_long = vec![7; fs::read(path.join(&named)).unwrap().len()];
+    fs::write(path.join(&named), &as_long).unwrap();
+    folder.ends.set(RenameEnds::Heard);
+
+    backed_up_by_hand(&library, &Fixed(&folder), 1..6);
+
+    assert_eq!(fs::read(path.join(&named)).unwrap(), as_long);
+    assert_eq!(names_in(&path).len(), 4);
+}
+
 /// Reads nothing while `failing`, as a provider gone offline since it listed the folder.
 struct UnreadFolder {
     inner: PathFolder,

@@ -11,7 +11,10 @@ use crate::{
     AutomaticBackups, BackupPlace, BackupRecord, FailureKind, FolderProblem, FolderProblemKind,
     HistoryLeftOut, KeptBackup, LastFailure, LastSuccess,
     folder::{BackupFolder, FOLDER_STEPS, HomeFolders, ListedFile, PRIVATE_FOLDER, PathFolder},
-    names::{backup_name, before_restore_name, free_name, is_partial_name, partial_name},
+    names::{
+        backup_name, before_restore_name, free_name, is_before_restore_name, name_of_partial,
+        partial_name,
+    },
     record::{CrashNote, Found, digest_of},
 };
 
@@ -558,7 +561,7 @@ impl Run<'_> {
         }
     }
 
-    /// Writes the backup as a partial file recorded as unfinished, reads it back and compares it byte for byte, and only then gives it its name, so a cut or empty file never passes as a backup.
+    /// Writes the backup as a partial file recorded as unfinished, reads it back and compares it byte for byte, and only then gives it its name, so a cut or empty file never passes as a backup; a partial that fails is deleted unread, being a file this run made moments earlier, and one already gone stays unfinished, since a rename that ran out of time may still have named it.
     fn write_into(
         &mut self,
         target: &Target<'_>,
@@ -566,7 +569,9 @@ impl Run<'_> {
         name: &str,
         ledger: Ledger,
     ) -> Result<String, WriteFailure> {
-        self.clean_unfinished(target);
+        if ledger == Ledger::Automatic {
+            self.settle_unfinished(target);
+        }
         let taken: Vec<&str> = target.files.iter().map(|file| file.name.as_str()).collect();
         let name = free_name(name, &taken);
         let partial = partial_name(&name);
@@ -588,7 +593,7 @@ impl Run<'_> {
                 .rename(&partial, &name)
                 .map_err(|error| refusal(&error))
         });
-        if written.is_ok() || is_gone(target.folder.delete(&partial)) {
+        if written.is_ok() || target.folder.delete(&partial).is_ok() {
             self.record.unfinished.retain(|kept| *kept != unfinished);
         }
         if written.is_ok() {
@@ -610,21 +615,48 @@ impl Run<'_> {
         written.map(|()| name)
     }
 
-    /// Deletes the files earlier runs left unfinished in this folder, forgetting those already gone and those that are another's file by now.
-    fn clean_unfinished(&mut self, target: &Target<'_>) {
+    /// Settles what earlier runs left unfinished in this folder: a file still whole or cut short is deleted, one that got its name unrecorded joins the record, one that cannot be read now waits for a later run, and one that is gone or another's by now is forgotten; only an automatic run does this, so a restore never waits for it.
+    fn settle_unfinished(&mut self, target: &Target<'_>) {
         let folder = target.folder;
+        let mut named = Vec::new();
         self.record
             .forget_unfinished(target.place, target.tree.as_deref(), |kept| {
-                target.lists(&kept.file)
-                    && match kept.find_in(folder) {
-                        Found::AsWritten => !is_gone(folder.delete(&kept.file)),
-                        Found::Another(bytes) => {
-                            is_cut_backup(kept, &bytes) && !is_gone(folder.delete(&kept.file))
-                        }
-                        Found::Unreadable(_) => true,
+                if (self.is_waited_for)() {
+                    return true;
+                }
+                if target.lists(&kept.file) {
+                    let is_ours = match kept.find_in(folder) {
+                        Found::AsWritten => true,
+                        Found::Another(bytes) => is_cut_backup(kept, &bytes),
+                        Found::Unreadable(_) => return true,
                         Found::Unidentified => false,
+                    };
+                    return is_ours && !is_gone(folder.delete(&kept.file));
+                }
+                let Some(name) = name_of_partial(&kept.file) else {
+                    return false;
+                };
+                let whole = KeptBackup {
+                    file: name.to_owned(),
+                    ..kept.clone()
+                };
+                if !whole.is_listed_in(&target.files) {
+                    return false;
+                }
+                match whole.find_in(folder) {
+                    Found::AsWritten => {
+                        named.push(whole);
+                        false
                     }
+                    Found::Unreadable(_) => true,
+                    Found::Another(_) | Found::Unidentified => false,
+                }
             });
+        let (copies, automatic): (Vec<_>, Vec<_>) = named
+            .into_iter()
+            .partition(|kept| is_before_restore_name(&kept.file));
+        self.record.before_restore.extend(copies);
+        self.record.written.extend(automatic);
     }
 
     /// Deletes this device's automatic backups in this folder past the number kept, the oldest first, never the one just written, never a file this device did not record writing or that no longer holds what it wrote, and never one written into another folder, so a saved copy, even one saved over an automatic backup, another device's backups and files left in an earlier home folder stay; it counts by the listing, reads only the backup it is about to delete, and leaves the rest to a later run once a restore waits.
@@ -734,7 +766,7 @@ fn is_cut_backup(partial: &KeptBackup, bytes: &[u8]) -> bool {
             .and_then(|error| error.backup_refusal())
             == Some(BackupRefusal::Damaged)
     };
-    is_partial_name(&partial.file) && is_shorter && (bytes.is_empty() || is_damaged())
+    name_of_partial(&partial.file).is_some() && is_shorter && (bytes.is_empty() || is_damaged())
 }
 
 fn kind_of(error: &io::Error) -> FailureKind {
