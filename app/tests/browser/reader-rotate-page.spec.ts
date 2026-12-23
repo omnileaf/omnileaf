@@ -1192,6 +1192,101 @@ test.describe("reading progress", { tag: "@native" }, () => {
     expect(reports).toEqual(["restored 3"]);
   });
 
+  test("isn't written when the phone is turned over a rotated page, until the strip is scrolled", async ({
+    page,
+  }) => {
+    isStrip = true;
+    openedOn = 3;
+    const upright = { width: 390, height: 844 };
+    await page.setViewportSize(upright);
+    await openBook(page);
+    await openSettings(page);
+    await rotateRow(page).click();
+    await page
+      .getByRole("button", { name: /^(Close reading settings|Done)$/ })
+      .click();
+    await expect(rotateRow(page)).toBeHidden();
+    await expect(artwork(page, 3)).toHaveCSS("rotate", "90deg");
+    const strip = page.locator("[data-strip]");
+    const { y: before } = await boxOf(artwork(page, 3));
+
+    for (const size of [{ width: 844, height: 390 }, upright]) {
+      await page.setViewportSize(size);
+      await expect
+        .poll(async () => (await boxOf(strip)).height)
+        .toBe(size.height);
+      await expect(artwork(page, 3)).toBeInViewport();
+      await framesPassed(page);
+      await framesPassed(page);
+      await expect(artwork(page, 3)).toHaveCSS("rotate", "90deg");
+      expect(reports).toEqual(["restored 3"]);
+    }
+    expect(Math.abs((await boxOf(artwork(page, 3))).y - before)).toBeLessThan(
+      NEAR_PX,
+    );
+
+    await strip.evaluate((element) => {
+      element.scrollTop += element.clientHeight / 2;
+    });
+    await expect.poll(() => reports).toEqual(["restored 3", "shown 4"]);
+    await expect(artwork(page, 3)).toHaveCSS("rotate", "none");
+  });
+
+  test("isn't written when borders are cropped around a rotated strip page", async ({
+    page,
+  }) => {
+    isStrip = true;
+    await openBook(page);
+    await openSettings(page);
+    await rotateRow(page).press("Enter");
+    const crops = page.getByRole("switch", { name: "Crop white borders" });
+    for (const isOn of [true, false]) {
+      await crops.press("Space");
+      await expect(artwork(page, NEXT_TO_LAST)).toHaveAttribute(
+        "src",
+        isOn ? /sides-cropped$/u : /\/3$/u,
+      );
+      await expect(artwork(page, NEXT_TO_LAST)).toHaveCSS("rotate", "90deg");
+      await expect(artwork(page, NEXT_TO_LAST)).toBeInViewport();
+      await framesPassed(page);
+      await framesPassed(page);
+      expect(reports).toEqual(["restored 4"]);
+    }
+    await closeSettings(page);
+    await page.keyboard.press("PageDown");
+    await expect.poll(() => reports).toEqual(["restored 4", "shown 5"]);
+  });
+
+  test("isn't written for a last page that a rotated one lets into view, until it is scrolled to", async ({
+    page,
+  }) => {
+    isStrip = true;
+    await page.setViewportSize({ width: 390, height: 844 });
+    await openBook(page);
+    const strip = page.locator("[data-strip]");
+    await expect(artwork(page, PAGES)).not.toBeInViewport();
+    await rotate(page, 1);
+    await expect(artwork(page, PAGES)).toBeInViewport();
+
+    for (const nudge of [-5, 5]) {
+      await strip.evaluate((element, pixels) => {
+        element.scrollTop += pixels;
+      }, nudge);
+      await framesPassed(page);
+      await framesPassed(page);
+      await expect(artwork(page, NEXT_TO_LAST)).toHaveCSS("rotate", "90deg");
+      expect(reports).toEqual(["restored 4"]);
+    }
+
+    await artwork(page, PAGES)
+      .locator("..")
+      .evaluate((element) => {
+        element.scrollIntoView({ block: "start" });
+      });
+    await expect.poll(() => reports).toEqual(["restored 4", "shown 5"]);
+    await expect(artwork(page, NEXT_TO_LAST)).toHaveCSS("rotate", "none");
+  });
+
   test("follows real scrolls around a rotated strip page", async ({ page }) => {
     isStrip = true;
     openedOn = 2;
