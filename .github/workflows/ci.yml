@@ -667,7 +667,7 @@ jobs:
   browser-build:
     name: browser test build
     needs: changes
-    if: ${{ !cancelled() && (needs.changes.outputs.app != 'false' || needs.changes.outputs.site != 'false') && needs.changes.outputs.tests-only != 'app' }}
+    if: ${{ !cancelled() && (needs.changes.outputs.app != 'false' || needs.changes.outputs.site != 'false') && (needs.changes.outputs.tests-only != 'app' || contains(fromJSON(needs.changes.outputs.labels || '["full-browser-tests"]'), 'full-browser-tests')) }}
     outputs:
       shards: ${{ steps.shards.outputs.shards }}
     runs-on: ubuntu-24.04
