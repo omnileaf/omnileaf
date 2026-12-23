@@ -13,7 +13,15 @@ import {
   testOnlyInItsWebview,
 } from "./fixtures.ts";
 import { CommandFailure, type FakeBackend } from "./fake-backend.ts";
-import { waitForTheBook } from "./reader-book.ts";
+import {
+  countHistoryBacks,
+  countPressesLeftToTheWebview,
+} from "./history-backs.ts";
+import {
+  pressMouseBack,
+  waitForTheBook,
+  waitForTheOpeningScreen,
+} from "./reader-book.ts";
 import {
   freshSampleLibraryOn,
   sampleLibraryOn,
@@ -49,20 +57,6 @@ async function pressLink(
   await link.dispatchEvent("pointerdown", touch);
   await link.dispatchEvent("pointerup", touch);
   await link.dispatchEvent("click");
-}
-
-async function countHistoryBacks(
-  page: Page,
-): Promise<JSHandle<{ count: number }>> {
-  return page.evaluateHandle(() => {
-    const backs = { count: 0 };
-    const goBack = history.back.bind(history);
-    history.back = () => {
-      backs.count += 1;
-      goBack();
-    };
-    return backs;
-  });
 }
 
 async function askForBookFrom(
@@ -803,3 +797,86 @@ test.describe(
     });
   },
 );
+
+const BOOK_ASKED_FOR = sampleBookId(4, 3);
+
+const WAYS_BACK_WHILE_OPENING: readonly {
+  readonly look: Platform;
+  readonly shortcut: string;
+}[] = [
+  { look: "linux", shortcut: "Alt+ArrowLeft" },
+  { look: "windows", shortcut: "Alt+ArrowLeft" },
+  { look: "macos", shortcut: "Meta+BracketLeft" },
+];
+
+for (const { look, shortcut } of WAYS_BACK_WHILE_OPENING) {
+  test.describe(`going back while a book is still opening on ${look}`, () => {
+    const shown = sampleLibraryOn(look);
+    let opening = Promise.withResolvers<undefined>();
+    let asked: string[] = [];
+    let closed: string[] = [];
+
+    test.use({
+      backend: {
+        ...shown,
+        openBook: async (id, undecodable) => {
+          asked.push(id);
+          await opening.promise;
+          return shown.openBook(id, undecodable);
+        },
+        closeBook: (id) => {
+          closed.push(id);
+          return null;
+        },
+      },
+    });
+
+    test.beforeEach(async ({ page }) => {
+      opening = Promise.withResolvers<undefined>();
+      asked = [];
+      closed = [];
+      await serveSampleArt(page);
+    });
+
+    test.afterEach(() => {
+      opening.resolve(undefined);
+    });
+
+    const ways: readonly {
+      readonly name: string;
+      readonly goBack: (page: Page) => Promise<void>;
+    }[] = [
+      { name: "Escape", goBack: (page) => page.keyboard.press("Escape") },
+      { name: shortcut, goBack: (page) => page.keyboard.press(shortcut) },
+      { name: "the mouse's back button", goBack: pressMouseBack },
+    ];
+
+    for (const { name, goBack } of ways) {
+      test(`cancels the opening and goes back once with ${name}`, async ({
+        page,
+        platform,
+      }) => {
+        await askForBookFrom(page, platform, HISTORY);
+        await waitForTheOpeningScreen(page);
+        await expect.poll(() => asked).toEqual([BOOK_ASKED_FOR]);
+        const backs = await countHistoryBacks(page);
+        const leftToTheWebview = await countPressesLeftToTheWebview(page);
+
+        await goBack(page);
+
+        await expect(page).toHaveURL(HISTORY);
+        await expect(
+          page.getByRole("heading", { level: 1, name: "History" }),
+        ).toBeFocused();
+
+        opening.resolve(undefined);
+
+        await expect.poll(() => closed).toEqual([BOOK_ASKED_FOR]);
+        await expect(page).toHaveURL(HISTORY);
+        expect(await backs.evaluate(({ count }) => count)).toBe(1);
+        expect(await leftToTheWebview.evaluate(({ count }) => count)).toBe(0);
+        expect(asked).toEqual([BOOK_ASKED_FOR]);
+      });
+    }
+  });
+}
