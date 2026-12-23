@@ -37,7 +37,7 @@ internal class BackupProviders(
         )
     }
 
-    private fun sizeOf(document: Uri): Long? =
+    fun sizeOf(document: Uri): Long? =
         reached {
             resolver.query(document, arrayOf(OpenableColumns.SIZE), null, null, null)?.use { found ->
                 if (found.moveToFirst() && !found.isNull(0)) found.getLong(0) else null
