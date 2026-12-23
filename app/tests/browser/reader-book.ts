@@ -191,6 +191,24 @@ export async function pressMouseBack(page: Page): Promise<void> {
   await page.getByRole("main").dispatchEvent("mouseup", MOUSE_BACK);
 }
 
+/** Serves the page at `index` as a picture of `size`, since a strip's page grows to the picture it holds. */
+export async function servePageSized(
+  page: Page,
+  index: number,
+  { width, height }: { readonly width: number; readonly height: number },
+): Promise<void> {
+  await page.route(fakeProtocolRoute("omni"), async (route) => {
+    if (pageIndexOf(route.request().url()) !== index) {
+      await route.fallback();
+      return;
+    }
+    await route.fulfill({
+      contentType: "image/svg+xml",
+      body: `<svg xmlns="http://www.w3.org/2000/svg" width="${String(width)}" height="${String(height)}"><rect width="100%" height="100%" fill="#d9d4c8"/></svg>`,
+    });
+  });
+}
+
 const TALL_PAGE = { width: 800, height: 2400 } as const;
 
 export const tallStripBook = (

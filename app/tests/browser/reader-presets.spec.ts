@@ -18,6 +18,7 @@ import {
   READER_MORE,
   readerBook,
   servePages,
+  servePageSized,
   tallStripBook,
 } from "./reader-book.ts";
 
@@ -34,6 +35,8 @@ const EVENING = {
   pageFilter: "sepia",
 };
 const WIDE = { width: 1001, height: 700 };
+const SHORT = { width: 800, height: 200 };
+const TALL = { width: 800, height: 2400 };
 const PANELS = {
   kind: "panels" as const,
   size: WIDE,
@@ -710,6 +713,33 @@ test.describe("in a long strip", () => {
 
     expect(await placeOnPage(page)).toBeCloseTo(0.25, 2);
     expect(reports).toEqual(["restored 14"]);
+  });
+
+  test("reports a last page read after a strip preset is applied to single pages", async ({
+    page,
+  }) => {
+    const pages = opened(4, 5).pages.map((entry, index) => ({
+      ...entry,
+      size: index === 3 ? SHORT : TALL,
+    }));
+    book = { ...opened(4, 5), pages };
+    await servePageSized(page, 3, SHORT);
+    await open(page, {
+      ...stored({ mode: "longStrip" }),
+      [MODE]: "leftToRight",
+    });
+    await openSettings(page);
+    await pick(page, "Evening scans");
+    await expect(strip(page)).toBeVisible();
+    await button(page, "Apply preset").click();
+    await closeSettings(page);
+    await framesPassed(page);
+    expect(reports).toEqual(["restored 4"]);
+
+    await strip(page).evaluate((element) => {
+      element.scrollTop += element.clientHeight / 2;
+    });
+    await expect.poll(() => reports).toEqual(["restored 4", "shown 5"]);
   });
 
   test("goes on scrolling by itself once the preview is left", async ({

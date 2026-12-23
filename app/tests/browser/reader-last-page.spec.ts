@@ -15,6 +15,7 @@ import {
   readerBackend,
   readerBook,
   servePages,
+  servePageSized,
 } from "./reader-book.ts";
 
 const PAIRED_BOOK_PAGES = 5;
@@ -127,7 +128,7 @@ test.describe(
       page: nextToLast,
       arrival: "opened",
     } as const;
-    let shortens = false;
+    let endsShortThenTall = false;
 
     test.use({
       reducedMotion: "reduce",
@@ -136,9 +137,13 @@ test.describe(
         return {
           ...book,
           pages: book.pages.map((page, index) =>
-            shortens && index === nextToLast
-              ? { ...page, size: SHORT_STRIP_PAGE }
-              : page,
+            !endsShortThenTall || index < nextToLast
+              ? page
+              : {
+                  ...page,
+                  size:
+                    index === nextToLast ? SHORT_STRIP_PAGE : TALL_STRIP_PAGE,
+                },
           ),
         };
       }),
@@ -150,6 +155,9 @@ test.describe(
     ): Promise<void> {
       await markStripSeen(page, stored);
       await servePages(page);
+      if (endsShortThenTall) {
+        await servePageSized(page, nextToLast, SHORT_STRIP_PAGE);
+      }
       await page.goto(`/read/${BOOK_ID}`);
       await expect(
         page.getByRole("img", { name: "Page 4", exact: true }),
@@ -176,7 +184,7 @@ test.describe(
     }
 
     test.beforeEach(() => {
-      shortens = false;
+      endsShortThenTall = false;
     });
 
     test("isn't read to its end when Two pages brings the last page into view", async ({
@@ -228,6 +236,59 @@ test.describe(
       await pressTwoPages(page);
       await framesPassed(page);
       expect(lastShown()).toBe(PAIRED_LAST_PAGE);
+    });
+
+    test("isn't read to its end by opening as a strip that shows the last page", async ({
+      page,
+    }) => {
+      endsShortThenTall = true;
+      await open(page, {
+        [`omnileaf.readingDirection.${BOOK_SERIES_ID}`]: "longStrip",
+      });
+      const strip = page.locator("[data-strip]");
+      await expect(
+        strip.getByRole("img", { name: "Page 5", exact: true }),
+      ).toBeInViewport();
+      await framesPassed(page);
+      await framesPassed(page);
+      expect(heard).toEqual([restored]);
+
+      await strip.evaluate((element) => {
+        element.scrollTop += element.clientHeight / 2;
+      });
+      await expect.poll(lastShown).toBe(PAIRED_LAST_PAGE);
+    });
+
+    test("isn't read to its end by turning into a strip that shows the last page", async ({
+      page,
+    }) => {
+      endsShortThenTall = true;
+      await open(page, {
+        [`omnileaf.readingDirection.${BOOK_SERIES_ID}`]: "leftToRight",
+      });
+      await showControls(page);
+      await page
+        .getByRole("button", { name: "Reading settings", exact: true })
+        .click();
+      const mode = page.getByRole("combobox", { name: "Reading mode" });
+      if ((await mode.evaluate(({ tagName }) => tagName)) === "SELECT") {
+        await mode.selectOption({ label: "Long strip" });
+      } else {
+        await mode.click();
+        await page.getByRole("option", { name: "Long strip" }).click();
+      }
+
+      const strip = page.locator("[data-strip]");
+      await expect(strip).toBeVisible();
+      await page.keyboard.press("Escape");
+      await framesPassed(page);
+      await framesPassed(page);
+      expect(heard).toEqual([restored]);
+
+      await strip.evaluate((element) => {
+        element.scrollTop += element.clientHeight / 2;
+      });
+      await expect.poll(lastShown).toBe(PAIRED_LAST_PAGE);
     });
   },
 );
