@@ -1,10 +1,11 @@
 <script lang="ts" generics="Item">
-  import { onMount, type Snippet } from "svelte";
+  import { onMount, type Snippet, tick, untrack } from "svelte";
   import type { ClassValue } from "svelte/elements";
 
   import { Table, TableBody } from "#lib/components/ui/table/index.ts";
   import { laidOutSize, measurableScaleOf } from "#lib/page/shown-scale.ts";
 
+  import { type DrawnRow, type HeldRow, listReorder } from "./list-reorder";
   import { rowWindow, type Seen } from "./row-window";
 
   let {
@@ -17,6 +18,7 @@
     head,
     row,
     class: className,
+    orderedBy,
   }: {
     items: readonly Item[];
     key: (item: Item) => string;
@@ -27,6 +29,8 @@
     head: Snippet;
     row: Snippet<[Item, number]>;
     class?: ClassValue;
+    /** The order the items came in; when it changes with them, the rows move around the item being looked at. */
+    orderedBy?: string | undefined;
   } = $props();
 
   const ROWS_BEFORE_MEASURING = 24;
@@ -48,6 +52,7 @@
           EXTRA_ROWS,
         ),
   );
+  const drawnItems = $derived(items.slice(shown.start, shown.end));
   const spaceBefore = $derived((rowStride ?? 0) * shown.start);
   const spaceAfter = $derived((rowStride ?? 0) * (items.length - shown.end));
 
@@ -70,6 +75,87 @@
       rowStride = laidOutSize(height, scale);
     }
   }
+
+  const reorder = listReorder();
+  let orderShown = untrack(() => orderedBy);
+  let lastDrawn: readonly Item[] = [];
+  let lastStart = 0;
+
+  function rowsOf(
+    laidOut: HTMLTableSectionElement,
+    drawnBefore: readonly Item[],
+  ): DrawnRow[] {
+    return [
+      ...laidOut.querySelectorAll<HTMLElement>(
+        ":scope > tr:not([aria-hidden])",
+      ),
+    ].flatMap((element, offset) => {
+      const item = drawnBefore[offset];
+      return item === undefined
+        ? []
+        : [{ key: key(item), element, holdsPlace: true }];
+    });
+  }
+
+  function moveIntoNewOrder(): void {
+    const scale = body === null ? undefined : measurableScaleOf(body);
+    if (body === null || rowStride === undefined || scale === undefined) {
+      return;
+    }
+    const indexByKey = new Map(
+      items.map((item, index) => [key(item), index] as const),
+    );
+    const held = reorder
+      .leave(body, rowsOf(body, lastDrawn), lastStart === 0)
+      .find((row) => indexByKey.has(row.key));
+    const index = held === undefined ? undefined : indexByKey.get(held.key);
+    if (held !== undefined && index !== undefined) {
+      const top = index * rowStride - held.top / scale;
+      seen = { top, bottom: top + window.innerHeight / scale };
+    }
+    void settleIntoNewOrder(body, held);
+  }
+
+  async function settleIntoNewOrder(
+    laidOut: HTMLTableSectionElement,
+    held: HeldRow | undefined,
+  ): Promise<void> {
+    await tick();
+    reorder.returnFocus();
+    if (held !== undefined) {
+      await reorder.hold(
+        laidOut,
+        held,
+        () =>
+          rowsOf(laidOut, drawnItems).find((row) => row.key === held.key)
+            ?.element,
+        async () => {
+          look();
+          await tick();
+        },
+      );
+    }
+    if (laidOut.isConnected) {
+      reorder.arrive(laidOut, rowsOf(laidOut, drawnItems), held);
+    }
+  }
+
+  $effect.pre(() => {
+    const order = orderedBy;
+    untrack(() => {
+      if (order !== orderShown) {
+        orderShown = order;
+        moveIntoNewOrder();
+      }
+    });
+  });
+
+  $effect(() => {
+    if (orderedBy !== undefined) {
+      lastDrawn = drawnItems;
+      lastStart = shown.start;
+    }
+  });
 
   let pendingLook: number | undefined;
 
@@ -95,6 +181,7 @@
       if (pendingLook !== undefined) {
         cancelAnimationFrame(pendingLook);
       }
+      reorder.stop();
       resized.disconnect();
       document.removeEventListener("scroll", lookNextFrame, { capture: true });
       window.removeEventListener("resize", lookNextFrame);
@@ -123,7 +210,7 @@
         <td colspan={columns} style:block-size="{spaceBefore}px"></td>
       </tr>
     {/if}
-    {#each items.slice(shown.start, shown.end) as item, offset (key(item))}
+    {#each drawnItems as item, offset (key(item))}
       {@render row(item, shown.start + offset + HEADING_ROWS + 1)}
     {/each}
     {#if spaceAfter > 0}
