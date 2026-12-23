@@ -3803,6 +3803,7 @@ name = "omnileaf-app"
 version = "0.0.0"
 dependencies = [
  "axum",
+ "base64 0.23.1",
  "dispatch2",
  "getrandom 0.4.4",
  "gtk",
@@ -3816,6 +3817,7 @@ dependencies = [
  "omnileaf-folder-access",
  "omnileaf-formats",
  "omnileaf-icon-actions",
+ "omnileaf-panel-export",
  "omnileaf-relay",
  "omnileaf-relay-proto",
  "omnileaf-system-bars",

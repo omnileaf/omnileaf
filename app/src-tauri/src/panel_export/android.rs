@@ -1,0 +1,117 @@
+use std::sync::Arc;
+
+use omnileaf_panel_export::{PanelPreviews, Preview};
+use serde::{Deserialize, Serialize};
+use tauri::{
+    AppHandle, Manager, Runtime, Window,
+    plugin::{Builder, PluginHandle, TauriPlugin},
+};
+
+use super::PanelExportOutcome;
+
+struct PanelExportPlugin<R: Runtime>(PluginHandle<R>);
+
+pub(crate) fn plugin<R: Runtime>() -> TauriPlugin<R> {
+    Builder::new("panel-export")
+        .setup(|app, api| {
+            app.manage(PanelExportPlugin(
+                api.register_android_plugin("app.omnileaf", "PanelExportPlugin")?,
+            ));
+            Ok(())
+        })
+        .build()
+}
+
+/// The Android side holds the document the reader made in the Save picker.
+pub(super) struct PickedDocument;
+
+#[derive(Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+enum Ending {
+    Picked,
+    Cancelled,
+    NameTaken,
+    Expired,
+    Saved,
+    Shared,
+    Failed,
+}
+
+impl From<Ending> for PanelExportOutcome {
+    fn from(ending: Ending) -> Self {
+        match ending {
+            Ending::Cancelled => Self::Cancelled,
+            Ending::NameTaken => Self::NameTaken,
+            Ending::Expired => Self::Expired,
+            Ending::Saved => Self::Saved,
+            Ending::Shared => Self::Shared,
+            Ending::Picked | Ending::Failed => Self::Failed,
+        }
+    }
+}
+
+#[derive(Deserialize)]
+struct Answer {
+    status: Ending,
+}
+
+#[derive(Serialize)]
+struct Approved<'token> {
+    token: &'token str,
+}
+
+pub(super) async fn pick(
+    window: &Window<impl Runtime>,
+) -> Result<PickedDocument, PanelExportOutcome> {
+    match ask(window.app_handle(), "pickPanelDocument", ()).await {
+        Ending::Picked => Ok(PickedDocument),
+        other => Err(other.into()),
+    }
+}
+
+pub(super) async fn save(
+    app: &AppHandle<impl Runtime>,
+    _document: PickedDocument,
+    preview: Arc<Preview>,
+) -> PanelExportOutcome {
+    deliver(app, "savePanel", &preview).await
+}
+
+pub(super) async fn discard(app: &AppHandle<impl Runtime>, _document: PickedDocument) {
+    ask(app, "discardPanelDocument", ()).await;
+}
+
+pub(super) async fn share(
+    app: &AppHandle<impl Runtime>,
+    preview: Arc<Preview>,
+) -> PanelExportOutcome {
+    deliver(app, "sharePanel", &preview).await
+}
+
+/// Hands over only the token: Android asks for the bytes itself, and again whether they may leave, just before they do.
+async fn deliver(
+    app: &AppHandle<impl Runtime>,
+    command: &str,
+    preview: &Preview,
+) -> PanelExportOutcome {
+    let ending = ask(
+        app,
+        command,
+        Approved {
+            token: &preview.token,
+        },
+    )
+    .await;
+    if matches!(ending, Ending::Saved | Ending::Shared) {
+        app.state::<Arc<PanelPreviews>>().finish(&preview.token);
+    }
+    ending.into()
+}
+
+async fn ask<R: Runtime>(app: &AppHandle<R>, command: &str, payload: impl Serialize) -> Ending {
+    app.state::<PanelExportPlugin<R>>()
+        .0
+        .run_mobile_plugin_async::<Answer>(command, payload)
+        .await
+        .map_or(Ending::Failed, |answer| answer.status)
+}

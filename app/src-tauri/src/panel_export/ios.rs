@@ -1,0 +1,35 @@
+use std::{
+    convert::Infallible,
+    future::{Ready, ready},
+    sync::Arc,
+};
+
+use omnileaf_panel_export::Preview;
+use tauri::{AppHandle, Runtime, Window};
+
+use super::PanelExportOutcome;
+
+pub(super) fn pick(
+    _window: &Window<impl Runtime>,
+) -> Ready<Result<Infallible, PanelExportOutcome>> {
+    ready(Err(PanelExportOutcome::Unavailable))
+}
+
+pub(super) fn save(
+    _app: &AppHandle<impl Runtime>,
+    _target: Infallible,
+    _preview: Arc<Preview>,
+) -> Ready<PanelExportOutcome> {
+    ready(PanelExportOutcome::Unavailable)
+}
+
+pub(super) fn discard(_app: &AppHandle<impl Runtime>, _target: Infallible) -> Ready<()> {
+    ready(())
+}
+
+pub(super) fn share(
+    _app: &AppHandle<impl Runtime>,
+    _preview: Arc<Preview>,
+) -> Ready<PanelExportOutcome> {
+    ready(PanelExportOutcome::Unavailable)
+}

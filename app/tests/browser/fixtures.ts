@@ -237,6 +237,11 @@ export const DEFAULT_BACKEND: FakeBackend = {
   },
   readyBook: () => null,
   pagePanels: () => null,
+  panelExportCapabilities: () => ({ save: true, share: false }),
+  previewPanelExport: () => ({ kind: "expired" }),
+  discardPanelExport: () => undefined,
+  savePanelExport: () => "expired",
+  sharePanelExport: () => "unavailable",
   dropReadyBook: () => undefined,
   croppedPagePaths: (paths, crop) =>
     paths.map((path) => `${path}${CROP_SUFFIXES[crop]}`),

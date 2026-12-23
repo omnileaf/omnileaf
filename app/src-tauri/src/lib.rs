@@ -39,6 +39,7 @@ mod library_problem;
 mod main_window;
 mod omni_protocol;
 mod open_with;
+mod panel_export;
 mod power_mode;
 mod problem_reporting;
 mod put_away;
@@ -122,7 +123,7 @@ pub fn run() {
     let invoke_handler = commands.invoke_handler();
     #[cfg(all(windows, feature = "e2e"))]
     let invoke_handler = e2e::with_test_hooks(commands.invoke_handler());
-    let app = tauri::Builder::default();
+    let app = panel_export::manage(tauri::Builder::default());
     #[cfg(all(desktop, not(feature = "e2e")))]
     let app = app.plugin(files_to_open::single_instance());
     #[cfg(all(desktop, feature = "e2e"))]
@@ -146,6 +147,7 @@ pub fn run() {
         .register_asynchronous_uri_scheme_protocol(omni_protocol::SCHEME, omni_protocol::answer)
         .setup(move |app| {
             commands.mount_events(app);
+            panel_export::expire_previews(app.handle().clone());
             let launch = match open_library(app, &config?) {
                 Ok(home_arrival) => LibraryAtLaunch {
                     problem: None,
@@ -220,6 +222,7 @@ fn with_android_plugins(app: tauri::Builder<tauri::Wry>) -> tauri::Builder<tauri
         .plugin(app_lock::plugin())
         .plugin(system_settings::plugin())
         .plugin(report_downloads::plugin())
+        .plugin(panel_export::plugin())
         .plugin(icon_actions::plugin())
         .plugin(volume_keys::plugin())
         .plugin(open_with::plugin())
