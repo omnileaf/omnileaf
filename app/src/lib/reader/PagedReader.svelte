@@ -174,6 +174,9 @@
   >;
   const PREVIOUS_BOOK_AT = -1;
   const TURNS_BEFORE_UP_NEXT = 2;
+  const LATE_TIMER_MS = 16;
+  /** Browsers can run an overdue timer before a touch that already waits, so a page that was busy leaves the touch this long to arrive. */
+  const WAITING_TOUCH_MS = 50;
   const UP_NEXT_CONTROLS = [
     "a[href]",
     "button",
@@ -1754,6 +1757,8 @@
   let tappedWith = "";
   let applyMouseZoomPoint: (() => void) | undefined;
   let isSecondTap = false;
+  /** A page that was busy can get both presses of a double tap before either click. */
+  let isPressInWindow = false;
   let isUntouchedSincePagedInto = untrack(() => isPagedInto);
   let isSecondTapOfTheTurnIn = false;
 
@@ -1795,20 +1800,35 @@
     if (event.currentTarget instanceof HTMLElement) {
       event.currentTarget.blur();
     }
+    const isZoomTap =
+      isSecondTap || (isPressInWindow && waitingTap !== undefined);
     dropWaitingTap();
-    const isZoomTap = isSecondTap;
     isSecondTap = false;
     if (swipe.isClickASwipe()) {
       return;
     }
     if (isZoomTap) {
+      isPressInWindow = false;
       zoomOnDoubleTap(event);
       return;
     }
+    const waitMs = Math.max(
+      tapWindow.leftAfter(performance.now()),
+      WAITING_TOUCH_MS,
+    );
+    const endsAt = performance.now() + waitMs;
     waitingTap = setTimeout(() => {
-      waitingTap = undefined;
-      act("toggleControls");
-    }, tapWindow.leftAfter(performance.now()));
+      if (performance.now() - endsAt > LATE_TIMER_MS) {
+        waitingTap = setTimeout(toggleOnWaitingTap, WAITING_TOUCH_MS);
+        return;
+      }
+      toggleOnWaitingTap();
+    }, waitMs);
+  }
+
+  function toggleOnWaitingTap(): void {
+    waitingTap = undefined;
+    act("toggleControls");
   }
 
   function dropWaitingTap(): void {
@@ -1905,15 +1925,16 @@
     tappedWith = event.pointerType;
     dragFrom = 0;
     const press = notePress(event);
-    isSecondTap =
-      waitingTap !== undefined && !isOffPages && tapWindow.isSecondTap(press);
+    isPressInWindow = !isOffPages && tapWindow.isSecondTap(press);
+    isSecondTap = isPressInWindow && waitingTap !== undefined;
     if (isSecondTap) {
       dropWaitingTap();
     }
   }
 
+  /** Times a tap by when the finger moved, since a busy page can handle it long after. */
   function tapPointOf(event: PointerEvent): TapPoint {
-    return { at: performance.now(), x: event.clientX, y: event.clientY };
+    return { at: event.timeStamp, x: event.clientX, y: event.clientY };
   }
 
   function notePress(event: PointerEvent): TapPoint {
@@ -1925,7 +1946,7 @@
   }
 
   function noteLift(event: PointerEvent): void {
-    tapWindow.lifted(tapPointOf(event));
+    tapWindow.lifted(tapPointOf(event), performance.now());
   }
 
   function onSwipeMove(event: PointerEvent): void {

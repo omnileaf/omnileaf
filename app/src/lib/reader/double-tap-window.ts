@@ -11,14 +11,16 @@ export interface TapPoint {
 
 export class DoubleTapWindow {
   #lift: TapPoint | undefined;
+  #liftHandledAt = 0;
 
   constructor(
     readonly windowMs: number,
     readonly slopPx: number,
   ) {}
 
-  lifted(point: TapPoint): void {
+  lifted(point: TapPoint, handledAt: number): void {
     this.#lift = point;
+    this.#liftHandledAt = handledAt;
   }
 
   isSecondTap(press: TapPoint): boolean {
@@ -31,10 +33,9 @@ export class DoubleTapWindow {
   }
 
   leftAfter(now: number): number {
-    const lift = this.#lift;
-    return lift === undefined
+    return this.#lift === undefined
       ? this.windowMs
-      : Math.max(0, this.windowMs - (now - lift.at));
+      : Math.max(0, this.windowMs - (now - this.#liftHandledAt));
   }
 }
 
