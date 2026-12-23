@@ -3,6 +3,7 @@ import { touchChoices } from "#lib/accessibility/touch-choices.svelte.ts";
 const LATE_TIMER_MS = 16;
 /** Browsers can run an overdue timer before a touch that already waits, so a page that was busy leaves the touch this long to arrive. */
 const WAITING_TOUCH_MS = 50;
+const LONGEST_WAIT_FOR_A_TOUCH_MS = 500;
 
 interface PointerOnTarget {
   readonly pointerId: number;
@@ -118,17 +119,17 @@ export class LongPress {
     }
   }
 
-  #startTimer(heldMs: number): void {
-    const dueAt = performance.now() + heldMs;
+  #startTimer(waitMs: number, lateUntil?: number): void {
+    const dueAt = performance.now() + waitMs;
     this.#timer = setTimeout(() => {
-      if (performance.now() - dueAt > LATE_TIMER_MS) {
-        this.#timer = setTimeout(() => {
-          this.#becomeHeld();
-        }, WAITING_TOUCH_MS);
+      const now = performance.now();
+      const giveUpAt = lateUntil ?? now + LONGEST_WAIT_FOR_A_TOUCH_MS;
+      if (now - dueAt > LATE_TIMER_MS && now < giveUpAt) {
+        this.#startTimer(WAITING_TOUCH_MS, giveUpAt);
         return;
       }
       this.#becomeHeld();
-    }, heldMs);
+    }, waitMs);
   }
 
   #becomeHeld(): void {

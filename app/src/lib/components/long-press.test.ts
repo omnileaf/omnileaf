@@ -7,6 +7,8 @@ const LATE_RELEASE_MS = 1_500;
 const STALL_MS = 1_200;
 const TOUCH_HANDOVER_MS = 10;
 const WAITS_FOR_A_TOUCH_MS = 50;
+const LONGEST_WAIT_FOR_A_TOUCH_MS = 500;
+const SMALL_STALL_MS = 40;
 const FINGER_DOWN_AT = 10_000;
 
 function press(pointerType: string): PointerEvent {
@@ -21,10 +23,11 @@ function fingerEvent(type: string, afterMs: number): PointerEvent {
   return event;
 }
 
+let stalledMs = 0;
+
 /** Fake timers run on time, so a page busy past a timer shows as a clock that has moved on by more. */
-function stallThePage(): void {
-  const clock = performance.now.bind(performance);
-  vi.spyOn(performance, "now").mockImplementation(() => clock() + STALL_MS);
+function stallThePage(byMs = STALL_MS): void {
+  stalledMs += byMs;
 }
 
 function click(): MouseEvent {
@@ -37,6 +40,8 @@ function keyboardClick(): MouseEvent {
 
 beforeEach(() => {
   vi.useFakeTimers();
+  stalledMs = 0;
+  vi.spyOn(performance, "now").mockImplementation(() => Date.now() + stalledMs);
 });
 
 afterEach(() => {
@@ -359,5 +364,34 @@ test("calls back once for an overdue timer when the finger is still down", () =>
   longPress.released(fingerEvent("pointerup", LATE_RELEASE_MS));
 
   expect(heldBeforeTheRelease).toBe(1);
+  expect(onHeld).toHaveBeenCalledOnce();
+});
+
+test("takes a tap as a tap when the page is busy again before its waiting release", () => {
+  const longPress = new LongPress(() => HELD_MS);
+  const onHeld = vi.fn();
+  longPress.pressed(fingerEvent("pointerdown", 0), onHeld);
+
+  stallThePage();
+  vi.advanceTimersByTime(HELD_MS + TOUCH_HANDOVER_MS);
+  stallThePage(SMALL_STALL_MS);
+  vi.advanceTimersByTime(WAITS_FOR_A_TOUCH_MS);
+  longPress.released(fingerEvent("pointerup", HELD_MS - 1));
+  vi.advanceTimersByTime(STALL_MS);
+
+  expect(onHeld).not.toHaveBeenCalled();
+});
+
+test("calls back for a finger still down on a page that stays busy", () => {
+  const longPress = new LongPress(() => HELD_MS);
+  const onHeld = vi.fn();
+  vi.spyOn(performance, "now").mockImplementation(() => {
+    stallThePage(SMALL_STALL_MS);
+    return Date.now() + stalledMs;
+  });
+  longPress.pressed(fingerEvent("pointerdown", 0), onHeld);
+
+  vi.advanceTimersByTime(HELD_MS + LONGEST_WAIT_FOR_A_TOUCH_MS);
+
   expect(onHeld).toHaveBeenCalledOnce();
 });
