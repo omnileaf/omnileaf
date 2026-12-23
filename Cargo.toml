@@ -53,6 +53,7 @@ omnileaf-formats = { path = "crates/omnileaf-formats" }
 omnileaf-icon-actions = { path = "crates/omnileaf-icon-actions" }
 omnileaf-imaging = { path = "crates/omnileaf-imaging" }
 omnileaf-libarchive = { path = "crates/omnileaf-libarchive" }
+omnileaf-panel-export = { path = "crates/omnileaf-panel-export" }
 omnileaf-relay = { path = "crates/omnileaf-relay" }
 omnileaf-relay-proto = { path = "crates/omnileaf-relay-proto" }
 omnileaf-sync-proto = { path = "crates/omnileaf-sync-proto" }

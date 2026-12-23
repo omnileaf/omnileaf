@@ -4006,6 +4006,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "omnileaf-panel-export"
+version = "0.0.0"
+dependencies = [
+ "jni 0.21.1",
+ "omnileaf-engine",
+]
+
+[[package]]
 name = "omnileaf-relay"
 version = "0.0.0"
 dependencies = [

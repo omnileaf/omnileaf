@@ -519,6 +519,8 @@ pub(crate) const STEPS: &[Step] = &[
             "omnileaf-engine",
             "--package",
             "omnileaf-libarchive",
+            "--package",
+            "omnileaf-panel-export",
             "--features",
             "omnileaf-formats/rar",
             "--all-targets",
