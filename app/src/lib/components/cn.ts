@@ -735,6 +735,7 @@ export const TOKEN_THEME = {
     "reader-count",
     "reader-count-bottom",
     "reader-count-wide",
+    "reader-crop",
     "reader-crumb-book",
     "reader-crumb-series",
     "reader-dense",
