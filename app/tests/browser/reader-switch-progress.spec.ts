@@ -3,11 +3,14 @@ import type { BrowserContext, Locator, Page } from "@playwright/test";
 import { CommandFailure } from "./fake-backend.ts";
 import { entry, type WireEntry } from "./history-entries.ts";
 import { expect, openFakeApp, test } from "./fixtures.ts";
+import { countHistoryBacks } from "./history-backs.ts";
 import {
   NEXT_BOOK,
   NOT_STARTED,
+  pressMouseBack,
   readerBook,
   servePages,
+  waitForTheOpeningScreen,
 } from "./reader-book.ts";
 import { FakeShelf, SERIES_ID, SERIES_TITLE } from "./series-shelf.ts";
 
@@ -389,3 +392,72 @@ test("keeps a Series read mark requested while the previous page report is pendi
     reply.resolve(undefined);
   }
 });
+
+test("drops the reading keys pressed while a book opens", async ({
+  context,
+}) => {
+  const { page, shelf, bookLink, reply, closed } = await readingTwoBooks(
+    context,
+    "close",
+  );
+
+  try {
+    await page.keyboard.press("Escape");
+    await expect.poll(() => closed).toEqual([shelf.idOf(FIRST)]);
+    await bookLink(SECOND).click();
+    await waitForTheOpeningScreen(page);
+    for (const key of [
+      "ArrowLeft",
+      "ArrowRight",
+      "Space",
+      "PageDown",
+      "PageUp",
+      "Home",
+      "End",
+    ]) {
+      await page.keyboard.press(key);
+    }
+    await waitForTheOpeningScreen(page);
+
+    reply.resolve(undefined);
+
+    await onPage(page, 2);
+    await page.keyboard.press("ArrowRight");
+    await onPage(page, 3);
+  } finally {
+    reply.resolve(undefined);
+  }
+});
+
+for (const { name, goBack } of [
+  {
+    name: "Alt and the left arrow",
+    goBack: (page: Page) => page.keyboard.press("Alt+ArrowLeft"),
+  },
+  { name: "the mouse's back button", goBack: pressMouseBack },
+]) {
+  test(`goes back once with ${name} while the next book opens over the last`, async ({
+    context,
+  }) => {
+    const { page, shelf, reply, openedBooks } = await readingTwoBooks(
+      context,
+      "open",
+    );
+
+    try {
+      await turnIntoNextBook(page);
+      await expect
+        .poll(() => openedBooks)
+        .toEqual([shelf.idOf(FIRST), shelf.idOf(SECOND)]);
+      await expect(page.locator("[data-book-loading]")).toBeVisible();
+      const backs = await countHistoryBacks(page);
+
+      await goBack(page);
+
+      await expect(page).toHaveURL(new RegExp(`/series/${SERIES_ID}$`));
+      expect(await backs.evaluate(({ count }) => count)).toBe(1);
+    } finally {
+      reply.resolve(undefined);
+    }
+  });
+}

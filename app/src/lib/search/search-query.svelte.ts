@@ -36,8 +36,13 @@ export class SearchQuery {
     return { text: this.text.trim(), filter: this.#filter() };
   }
 
-  type(typed: string): void {
+  type(typed: string, caret = typed.length): { text: string; caret: number } {
     const taken = takeFilterWords(typed, this.words, this.locale);
+    const removedBeforeCaret = taken.removed.reduce(
+      (total, { offset, length }) =>
+        total + Math.min(length, Math.max(0, caret - offset)),
+      0,
+    );
     this.text = taken.text;
     this.conditions = [
       ...this.conditions,
@@ -45,6 +50,12 @@ export class SearchQuery {
         (condition) => !this.conditions.includes(condition),
       ),
     ];
+    return { text: taken.text, caret: caret - removedBeforeCaret };
+  }
+
+  /** Searches for a word an input method has not finished, leaving any filter word in it until it has. */
+  compose(typed: string): void {
+    this.text = typed;
   }
 
   startOver(typed: string): void {

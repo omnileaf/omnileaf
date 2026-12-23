@@ -40,6 +40,10 @@ jobs:
       vendor: ${{ steps.areas.outputs.vendor }}
       admin: ${{ steps.areas.outputs.admin }}
       dependencies: ${{ steps.areas.outputs.dependencies }}
+      browser-run: ${{ steps.areas.outputs.browser-run }}
+      browser-specs: ${{ steps.areas.outputs.browser-specs }}
+      device-tests: ${{ steps.areas.outputs.device-tests }}
+      desktop-app: ${{ steps.areas.outputs.desktop-app }}
       browser-suite: ${{ steps.suite.outputs.suite }}
       screens: ${{ steps.suite.outputs.screens }}
       visual-image: ${{ steps.visual-image.outputs.image }}
@@ -75,10 +79,13 @@ jobs:
           shared-key: xtask
           save-if: ${{ github.ref == 'refs/heads/main' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]') }}
 
-      - name: Find the areas the change touches
+      - name: Find the areas the change touches, and what a change to tests alone can leave out
         id: areas
+        env:
+          BASE_BRANCH: ${{ github.base_ref }}
+          LABELS: ${{ steps.labels.outputs.labels }}
         run: |
-          areas=$(cargo xtask changes ${BASE:+--base "$BASE"})
+          areas=$(cargo xtask changes ${BASE:+--base "$BASE"} --base-branch "$BASE_BRANCH" --labels "$LABELS")
           echo "$areas" | tee -a "$GITHUB_OUTPUT"
 
       - name: Read the pinned Playwright image the visual checks run in
@@ -94,6 +101,7 @@ jobs:
           EVENT: ${{ github.event_name }}
           LABELS: ${{ steps.labels.outputs.labels }}
           BROWSER_SETUP: ${{ steps.areas.outputs.browser-setup }}
+          BROWSER_RUN: ${{ steps.areas.outputs.browser-run }}
           HEAD_REPOSITORY: ${{ github.event.pull_request.head.repo.full_name }}
           HEAD_BRANCH: ${{ github.event.pull_request.head.ref }}
         run: |
@@ -105,7 +113,9 @@ jobs:
           screens=
           if [ "$EVENT" = pull_request ] && ! jq -e 'index("full-browser-tests")' <<< "$LABELS" > /dev/null; then
             screens=phone,desktop
-            if [ "$HEAD_REPOSITORY" = "$GITHUB_REPOSITORY" ] && [ "$BROWSER_SETUP" = false ]; then
+            if [ "$BROWSER_RUN" = specs ]; then
+              suite=touched
+            elif [ "$BROWSER_RUN" != whole ] && [ "$HEAD_REPOSITORY" = "$GITHUB_REPOSITORY" ] && [ "$BROWSER_SETUP" = false ]; then
               if above=$(pull_requests_above); then
                 if [ "$above" -gt 0 ]; then
                   suite=touched
@@ -422,8 +432,8 @@ jobs:
           fi
           exit "$status"
 
-  interface:
-    name: interface gate
+  interface-checks:
+    name: interface types, tests and build
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -454,8 +464,50 @@ jobs:
           shared-key: xtask
           save-if: ${{ github.ref == 'refs/heads/main' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]') }}
 
-      - name: Run the gate
-        run: cargo xtask check --only interface
+      - name: Run the gate, leaving the lint to the job beside it
+        run: cargo xtask check --only interface --skip "interface lint"
+
+  interface-lint:
+    name: interface lint
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+
+      - name: Install interface dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Install the pinned toolchain
+        run: rustup toolchain install
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          shared-key: xtask
+          save-if: ${{ github.ref == 'refs/heads/main' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]') }}
+
+      - name: Generate what the lint reads its types from, then run the lint
+        run: cargo xtask check --only interface --step "interface types" --step "interface lint"
+
+  interface:
+    name: interface gate
+    needs: [interface-checks, interface-lint]
+    if: ${{ always() }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Pass only when the checks and the lint passed
+        env:
+          RESULTS: ${{ needs.interface-checks.result }}/${{ needs.interface-lint.result }}
+        run: test "$RESULTS" = success/success
 
   admin-accessibility:
     name: admin accessibility
@@ -620,7 +672,7 @@ jobs:
   browser-build:
     name: browser test build
     needs: changes
-    if: ${{ !cancelled() && (needs.changes.outputs.app != 'false' || needs.changes.outputs.site != 'false') }}
+    if: ${{ !cancelled() && (needs.changes.outputs.app != 'false' || needs.changes.outputs.site != 'false') && needs.changes.outputs.browser-run != 'none' }}
     outputs:
       shards: ${{ steps.shards.outputs.shards }}
     runs-on: ubuntu-24.04
@@ -649,21 +701,34 @@ jobs:
           VITE_KIT_PAGE: "on"
         run: pnpm --dir app build
 
-      - name: List each group's tests, only the ones a change touches in a pull request under another
+      - name: List each group's tests, only the ones a change touches in a pull request under another or one that changes only specs
         if: needs.changes.outputs.app != 'false'
         working-directory: app
         env:
           PLAYWRIGHT_SCREENS: ${{ needs.changes.outputs.screens }}
           BROWSER_SUITE: ${{ needs.changes.outputs.browser-suite }}
+          BROWSER_RUN: ${{ needs.changes.outputs.browser-run }}
+          BROWSER_SPECS: ${{ needs.changes.outputs.browser-specs }}
         run: |
           mkdir -p browser-test-lists
-          only_changed=()
+          only=()
+          named=()
           if [ "$BROWSER_SUITE" = touched ]; then
-            only_changed=(--only-changed=HEAD^1)
+            only=(--only-changed=HEAD^1)
+            if [ "$BROWSER_RUN" = specs ] && [ -n "$BROWSER_SPECS" ]; then
+              read -ra named <<< "$BROWSER_SPECS"
+              only=(--pass-with-no-tests)
+              for spec in "${named[@]}"; do
+                only+=("${spec//./\\.}\$")
+              done
+            fi
           fi
           for group in rest screens; do
-            PLAYWRIGHT_GROUP=$group pnpm exec playwright test --list --reporter=json "${only_changed[@]}" > "browser-test-lists/$group.json"
+            PLAYWRIGHT_GROUP=$group pnpm exec playwright test --list --reporter=json "${only[@]}" > "browser-test-lists/$group.json"
           done
+          if [ "${#named[@]}" -gt 0 ]; then
+            node tests/check-named-specs.ts browser-test-lists "${named[@]}"
+          fi
 
       - name: Share the browser tests out across shards
         id: shards
@@ -822,18 +887,19 @@ jobs:
           SHARD: ${{ matrix.shard }}/${{ matrix.of }}
         run: node tests/write-shard-test-list.ts "browser-test-lists/$PLAYWRIGHT_GROUP.json" "$SHARD" "$RUNNER_TEMP/shard-tests.txt"
 
-      - name: Check that the test list runs exactly this shard's tests
+      - name: Run the app's browser tests
+        id: app-tests
         if: matrix.group == 'rest' || matrix.group == 'screens'
+        env:
+          PLAYWRIGHT_JSON_OUTPUT_NAME: ${{ runner.temp }}/shard-report.json
+        run: pnpm --dir app test:e2e --reporter=list,json --test-list "$RUNNER_TEMP/shard-tests.txt"
+
+      - name: Check that the test list ran exactly this shard's tests
+        if: ${{ !cancelled() && steps.app-tests.outcome != 'skipped' }}
         working-directory: app
         env:
           SHARD: ${{ matrix.shard }}/${{ matrix.of }}
-        run: |
-          pnpm exec playwright test --list --reporter=json --test-list "$RUNNER_TEMP/shard-tests.txt" > "$RUNNER_TEMP/shard-tests.json"
-          node tests/check-shard-test-list.ts "browser-test-lists/$PLAYWRIGHT_GROUP.json" "$SHARD" "$RUNNER_TEMP/shard-tests.json"
-
-      - name: Run the app's browser tests
-        if: matrix.group == 'rest' || matrix.group == 'screens'
-        run: pnpm --dir app test:e2e --test-list "$RUNNER_TEMP/shard-tests.txt"
+        run: node tests/check-shard-test-list.ts "browser-test-lists/$PLAYWRIGHT_GROUP.json" "$SHARD" "$RUNNER_TEMP/shard-report.json"
 
       - name: Name the processor the interface is timed on
         if: matrix.group == 'speed'
@@ -881,7 +947,7 @@ jobs:
   android:
     name: android
     needs: changes
-    if: ${{ !cancelled() && (github.event_name == 'push' || github.event_name == 'schedule' || contains(fromJSON(needs.changes.outputs.labels), 'mobile')) }}
+    if: ${{ !cancelled() && (github.event_name == 'push' || github.event_name == 'schedule' || ((needs.changes.outputs.labels == '' || contains(fromJSON(needs.changes.outputs.labels || '[]'), 'mobile')) && needs.changes.outputs.device-tests != 'false')) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     permissions:
@@ -972,7 +1038,7 @@ jobs:
   ios:
     name: ios
     needs: changes
-    if: ${{ !cancelled() && (github.event_name == 'push' || github.event_name == 'schedule' || contains(fromJSON(needs.changes.outputs.labels), 'mobile')) }}
+    if: ${{ !cancelled() && (github.event_name == 'push' || github.event_name == 'schedule' || ((needs.changes.outputs.labels == '' || contains(fromJSON(needs.changes.outputs.labels || '[]'), 'mobile')) && needs.changes.outputs.device-tests != 'false')) }}
     runs-on: macos-15
     timeout-minutes: 60
     steps:
@@ -1044,22 +1110,22 @@ jobs:
           - platform: windows
             runner: windows-2025
     steps:
-      - if: (needs.changes.outputs.native != 'false' || needs.changes.outputs.app != 'false')
+      - if: (needs.changes.outputs.native != 'false' || needs.changes.outputs.app != 'false') && needs.changes.outputs.desktop-app != 'false'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
       - name: Turn on transparency effects
-        if: matrix.platform == 'windows' && (needs.changes.outputs.native != 'false' || needs.changes.outputs.app != 'false')
+        if: matrix.platform == 'windows' && (needs.changes.outputs.native != 'false' || needs.changes.outputs.app != 'false') && needs.changes.outputs.desktop-app != 'false'
         run: reg add "HKCU\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize" /v EnableTransparency /t REG_DWORD /d 1 /f
 
-      - if: (needs.changes.outputs.native != 'false' || needs.changes.outputs.app != 'false')
+      - if: (needs.changes.outputs.native != 'false' || needs.changes.outputs.app != 'false') && needs.changes.outputs.desktop-app != 'false'
         uses: ./.github/actions/app-gate
 
   app-macos:
     name: app (macos)
     needs: changes
-    if: ${{ !cancelled() && (needs.changes.outputs.native != 'false' || needs.changes.outputs.app != 'false') && (github.event_name != 'pull_request' || contains(fromJSON(needs.changes.outputs.labels), 'macos')) }}
+    if: ${{ !cancelled() && (needs.changes.outputs.native != 'false' || needs.changes.outputs.app != 'false') && needs.changes.outputs.desktop-app != 'false' && (github.event_name != 'pull_request' || needs.changes.outputs.labels == '' || contains(fromJSON(needs.changes.outputs.labels || '[]'), 'macos')) }}
     runs-on: macos-15
     timeout-minutes: 40
     steps:
@@ -1071,7 +1137,7 @@ jobs:
 
   prune-caches:
     name: prune caches
-    needs: [rust, rust-windows, rust-macos, portable, coverage, fixtures, fixtures-macos, interface, browser, android, ios, app, app-macos]
+    needs: [rust, rust-windows, rust-macos, portable, coverage, fixtures, fixtures-macos, interface-checks, interface-lint, browser, android, ios, app, app-macos]
     if: ${{ !cancelled() && (github.event_name == 'push' || github.event_name == 'schedule' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]')) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5

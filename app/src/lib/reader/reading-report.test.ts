@@ -303,6 +303,27 @@ test("records the lock page and resumes reporting after returning to it", async 
   ]);
 });
 
+test("saves nothing for a page that only came into view until the reader turns to it", async () => {
+  const { core, heard } = listeningCore();
+  const report = new ReadingReport(bookId(), core, ignoreFailure);
+  report.show(1);
+
+  report.stayAt(2);
+  report.show(2);
+  report.lockAt(2);
+  report.unlockAt(2);
+  report.show(2);
+  expect(report.lastPage).toBe(1);
+  report.turnedPastEnd(2);
+
+  expect(await report.settled).toBe(true);
+  expect(heard).toEqual([
+    ["restored", bookId(), 1],
+    ["shown", bookId(), 2],
+    ["turnedPastEnd", bookId()],
+  ]);
+});
+
 test("can return to the anchor in a layout that reports a different visible page", async () => {
   const { core, heard } = listeningCore();
   const report = new ReadingReport(bookId(), core, ignoreFailure);

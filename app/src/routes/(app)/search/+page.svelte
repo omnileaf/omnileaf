@@ -829,7 +829,10 @@
     text={query.text}
     conditions={query.conditions}
     {filterPlace}
-    onType={type}
+    onType={(typed: string, caret: number) => query.type(typed, caret)}
+    onCompose={(typed: string) => {
+      query.compose(typed);
+    }}
     onRemove={toggle}
     onClear={() => {
       if (filterPlace === "token") {
@@ -985,6 +988,7 @@
       <ConditionChips
         conditions={query.conditions}
         onRemove={toggle}
+        input={searchInput}
         look="row"
       />
     {/if}

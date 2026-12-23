@@ -277,14 +277,14 @@ const KINDS: readonly MenuKind[] = [
       const sheet = page.getByRole("dialog", { name: "Reading settings" });
       await sheet.getByRole("button", { name: "Expand", exact: true }).tap();
       await settle(sheet);
-      await sheet.getByRole("combobox", { name: "Reading mode" }).click();
+      const select = sheet.locator("[data-reading-mode]");
+      await select.click();
       const menu = page.getByRole("listbox", { name: "Reading mode" });
       return {
         page,
         menu,
         dragChoice: menu.getByRole("option").first(),
-        outside: () =>
-          middleOf(sheet.getByRole("radio", { name: "Two pages" })),
+        outside: () => middleOf(select),
       };
     },
   },

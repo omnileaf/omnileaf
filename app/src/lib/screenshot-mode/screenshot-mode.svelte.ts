@@ -192,5 +192,5 @@ export function screenshotModeForDocument(
   return new ScreenshotMode(browserStorage(), browserClock, engine);
 }
 
-export const [getScreenshotMode, setScreenshotMode] =
+export const [getScreenshotMode, setScreenshotMode, hasScreenshotMode] =
   createContext<ScreenshotMode>();

@@ -128,6 +128,7 @@
       }}
       {usesStandIns}
       volumePage={chapterVolumes.pageOf}
+      orderedBy={direction}
       {onMark}
       {bookCommands}
       {onNotConnected}

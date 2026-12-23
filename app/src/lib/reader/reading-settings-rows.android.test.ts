@@ -189,17 +189,17 @@ test("sets a paged book's Apply to note and zoom hint at 12px on a 16px line, an
   expect(helperType(PAGE_TURN_HELP)).toEqual(HELPER_TYPE);
 });
 
-test("starts Apply to immediately below the sheet's draggable header", async () => {
+test("starts Preset immediately below the sheet's draggable header", async () => {
   await openSheet();
   const title = asElement(
     page.getByRole("heading", { name: "Reading settings" }).element(),
   );
   const header = asElement(title.closest("[data-sheet-drag]"));
-  const applyTo = asElement(
-    page.getByText("Apply to", { exact: true }).element(),
+  const preset = asElement(
+    page.getByText("Preset", { exact: true }).element(),
   ).getBoundingClientRect();
 
-  expect(applyTo.top).toBe(header.getBoundingClientRect().bottom);
+  expect(preset.top).toBe(header.getBoundingClientRect().bottom);
 });
 
 test("tracks the sheet's setting labels 0.1px, as a headline", async () => {

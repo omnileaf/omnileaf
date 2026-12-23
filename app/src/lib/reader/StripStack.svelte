@@ -294,6 +294,19 @@
     isHoldingLastPage = index === pageElements.length - 1;
   }
 
+  /** Goes back to `target`, false while the strip isn't laid out yet. */
+  export function restorePlace(target: StripStart): boolean {
+    if (scroller === null || pageElements.length === 0) {
+      return false;
+    }
+    if (target.kind === "heldStrip") {
+      restoreProgress(target.anchor, target.shown);
+    } else {
+      restoreProgress(target, shown);
+    }
+    return true;
+  }
+
   export function restoreProgress(target: StripPlace, shownPage: number): void {
     if (scroller === null) {
       return;

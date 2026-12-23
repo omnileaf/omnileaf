@@ -19,7 +19,7 @@ const {
 
 if (groupListing === undefined || shardListing === undefined) {
   throw new Error(
-    "Usage: node tests/check-shard-test-list.ts <group's playwright --list json> <current/total> <shard's playwright --list --test-list json>",
+    "Usage: node tests/check-shard-test-list.ts <group's playwright --list json> <current/total> <json report of the shard's --test-list run>",
   );
 }
 const shard = shardFromEnvironment(shardValue);

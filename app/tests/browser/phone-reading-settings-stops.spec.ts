@@ -568,9 +568,7 @@ test.describe("the phone Reading settings sheet", { tag: "@native" }, () => {
         0,
       );
 
-      const scroller = sheet
-        .getByRole("region", { name: "Reading" })
-        .locator("../..");
+      const scroller = sheet.locator("[data-reader-settings]");
       const body = await boxOf(scroller);
       const finger = await devToolsFinger(
         page,

@@ -80,8 +80,13 @@ export class ReadingReport {
     this.#isLocked = true;
   }
 
-  unlockAt(page: number): void {
+  /** Takes `page` as one the reader hasn't read to, so it's saved only once they turn to it. */
+  stayAt(page: number): void {
     this.#returnedTo = page;
+  }
+
+  unlockAt(page: number): void {
+    this.stayAt(page);
     this.#isLocked = false;
   }
 

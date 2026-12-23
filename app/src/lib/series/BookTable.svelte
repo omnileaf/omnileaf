@@ -11,7 +11,11 @@
     TableHeader,
     TableRow,
   } from "#lib/components/ui/table/index.ts";
-  import type { ReadMark, SeriesBook } from "#lib/ipc/bindings.ts";
+  import type {
+    ReadMark,
+    SeriesBook,
+    SortDirection,
+  } from "#lib/ipc/bindings.ts";
   import { marksBooksNotConnected } from "#lib/library/not-connected.ts";
   import NotConnectedTag from "#lib/library/NotConnectedTag.svelte";
   import { openMenuFromKeys } from "#lib/page/menu-keys.ts";
@@ -46,6 +50,7 @@
     onNotConnected,
     hasContextMenu = false,
     selectAllBox = $bindable(null),
+    orderedBy,
   }: {
     books: readonly SeriesBook[];
     dates: Intl.DateTimeFormat;
@@ -62,6 +67,7 @@
     onNotConnected?: ((book: SeriesBook) => void) | undefined;
     hasContextMenu?: boolean;
     selectAllBox?: HTMLElement | null;
+    orderedBy?: SortDirection | undefined;
   } = $props();
 
   const marksNotConnected = marksBooksNotConnected(currentPlatform());
@@ -123,6 +129,7 @@
         columns={COLUMNS}
         {isComplete}
         {onNearEnd}
+        {orderedBy}
         class="table-fixed select-none macos:macos-books-table"
       >
         {#snippet head()}

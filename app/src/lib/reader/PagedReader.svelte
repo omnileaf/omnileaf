@@ -84,6 +84,7 @@
   import StripFoundCard from "#lib/reader/StripFoundCard.svelte";
   import StripScrubber from "#lib/reader/StripScrubber.svelte";
   import StripStack from "#lib/reader/StripStack.svelte";
+  import { mouseBack } from "#lib/reader/mouse-back.ts";
   import {
     type ReaderAction,
     readerShortcuts,
@@ -140,9 +141,11 @@
     ReadingReport,
     readingReportsFor,
   } from "#lib/reader/reading-report.ts";
+  import { leavePreset } from "#lib/reader/reading-presets.svelte.ts";
   import {
     inReadingOrder,
     type PageTurn,
+    type ReadingDirection,
     seriesReadingDirection,
   } from "#lib/reader/reading-direction.svelte.ts";
   import { pagesLookLikeStrip } from "#lib/reader/strip-pages.ts";
@@ -163,8 +166,6 @@
   /** Long enough that turning pages in a run announces only the page they stop on. */
   const ANNOUNCE_DELAY_MS = 300;
   const CONTROLS_HIDE_AFTER_MS = 3000;
-  /** The button a mouse's back button reports, which browsers otherwise take as going back through history. */
-  const MOUSE_BACK_BUTTON = 3;
   /** How near the window's top or bottom the pointer brings hidden controls back. */
   const REVEAL_EDGE_PX = 48;
   const TURN_STEPS = { next: 1, previous: -1 } as const satisfies Record<
@@ -326,6 +327,90 @@
 
   let startAt: StripStart | SpreadPlace | undefined = $state.raw();
 
+  const isTryingPreset = $derived(settings.isTryingPreset);
+  let shownCrop: CroppedPages["crop"] | undefined = $state();
+  let beforePreset:
+    | {
+        readonly shown: number;
+        readonly place: StripStart | SpreadPlace | undefined;
+        readonly part: number;
+        readonly direction: ReadingDirection;
+        readonly wasScrolling: boolean;
+      }
+    | undefined;
+  let placeToRestore:
+    | {
+        readonly shown: number;
+        readonly crop: CroppedPages["crop"];
+        readonly place: StripStart | SpreadPlace;
+      }
+    | undefined = $state.raw();
+
+  $effect.pre(() => {
+    const isTrying = isTryingPreset;
+    untrack(() => {
+      if (isTrying) {
+        startTryingPreset();
+      } else {
+        stopTryingPreset();
+      }
+    });
+  });
+
+  function startTryingPreset(): void {
+    if (beforePreset !== undefined) {
+      return;
+    }
+    placeToRestore = undefined;
+    dropWaitingTap();
+    beforePreset = {
+      shown: turner.shown,
+      place: (strip ?? paged)?.place(),
+      part: partIndex,
+      direction: reading.keptDirection,
+      wasScrolling: pauseIfRunning(),
+    };
+  }
+
+  /** Leaves the page, the place on it and saved progress where they were before the preset was tried, whether it was applied or left. */
+  function stopTryingPreset(): void {
+    const before = beforePreset;
+    beforePreset = undefined;
+    if (before === undefined || before.shown !== turner.shown) {
+      return;
+    }
+    report.stayAt(pageReached);
+    if (before.place !== undefined) {
+      placeToRestore = { shown: before.shown, crop, place: before.place };
+    }
+    if (before.direction === reading.direction) {
+      returnToPart(before.part);
+    }
+    if (before.wasScrolling && isStrip && autoScroll === "paused") {
+      autoScroll = "running";
+    }
+  }
+
+  $effect(() => {
+    if (placeToRestore === undefined) {
+      return;
+    }
+    const { place, shown } = placeToRestore;
+    const isGone =
+      shown !== turner.shown ||
+      placeToRestore.crop !== crop ||
+      (place.kind !== "spread") !== isStrip;
+    if (
+      isGone ||
+      (crop === shownCrop &&
+        (place.kind === "spread"
+          ? paged?.restorePlace(place)
+          : strip?.restorePlace(place)))
+    ) {
+      placeToRestore = undefined;
+    }
+  });
+
   function show(next: CroppedPages): void {
     if (next.crop !== cropped?.crop) {
       startAt = (isStripShown ? strip : paged)?.place();
@@ -343,15 +428,18 @@
     const asked = crop;
     const { pages } = book;
     if (asked === "whole") {
+      shownCrop = asked;
       untrack(() => {
         showWholePages(pages);
       });
       return;
     }
+    shownCrop = undefined;
     let isAsked = true;
     void croppedPages(pages, asked).then((answer) => {
       if (isAsked) {
         show(answer);
+        shownCrop = asked;
       }
     });
     return () => {
@@ -376,6 +464,7 @@
         seekToPage: (index: number) => void;
         place: () => StripStart | undefined;
         progressPlace: () => StripPlace | undefined;
+        restorePlace: (target: StripStart) => boolean;
         restoreProgress: (target: StripPlace, shownPage: number) => void;
         scrubTo: (along: number) => void;
         pageAlong: (along: number) => number;
@@ -385,6 +474,7 @@
     | {
         captureZoomPoint: (point: { x: number; y: number }) => () => void;
         place: () => SpreadPlace | undefined;
+        restorePlace: (target: SpreadPlace) => boolean;
         shiftInFlight: () => number;
         canPanAcross: () => boolean;
         holdPoint: (
@@ -560,9 +650,35 @@
   );
   let partIndex = $state(0);
   let modeJump = $state(0);
-  let modeEntry = untrack(() =>
-    splitSpread && opensAtEnd ? book.pages.at(-1)?.path : undefined,
-  );
+  /** The panel or half to open a page on in place of its first, where one past the last means the last. */
+  let modeEntry: { readonly path: string; readonly part: number } | undefined =
+    untrack(() =>
+      splitSpread && opensAtEnd ? lastPartOf(pageCount - 1) : undefined,
+    );
+
+  function lastPartOf(index: number): typeof modeEntry {
+    return partOf(index, Number.POSITIVE_INFINITY);
+  }
+
+  function partOf(index: number, part: number): typeof modeEntry {
+    const path = book.pages[index]?.path;
+    return path === undefined ? undefined : { path, part };
+  }
+
+  /** Opens the page shown on `part` again if looking at it in another way loses it. */
+  function returnToPart(part: number): void {
+    const entry = part === 0 ? undefined : partOf(turner.shown, part);
+    if (entry === undefined || pageMode === "full") {
+      return;
+    }
+    modeEntry = entry;
+    void tick().then(() => {
+      if (modeEntry === entry) {
+        modeEntry = undefined;
+      }
+    });
+  }
+
   let guideExit: HTMLButtonElement | null = $state(null);
   let guideHeight = $state(0);
   let footerHeight = $state(0);
@@ -709,11 +825,12 @@
     const jump = modeJump;
     const split = pageMode === "split";
     const entryPath = split ? modePath : path;
-    const entersFromEnd = entryPath !== undefined && entryPath === modeEntry;
+    const entryPart =
+      modeEntry?.path === entryPath ? (modeEntry?.part ?? 0) : 0;
     modeEntry = undefined;
     panelReply = undefined;
     retryPanels = undefined;
-    partIndex = split && entersFromEnd ? 1 : 0;
+    partIndex = split ? Math.min(entryPart, 1) : 0;
     if (path === undefined) {
       return;
     }
@@ -746,9 +863,9 @@
             result.status === "ok" ? result.data : null,
           );
           partIndex =
-            entersFromEnd && panels !== undefined
-              ? panels.panels.length - 1
-              : 0;
+            panels === undefined
+              ? 0
+              : Math.min(entryPart, panels.panels.length - 1);
           panelReply = { request, panels };
         },
         () => {
@@ -764,7 +881,14 @@
     };
   });
 
-  $effect(() => (showsGuidance ? takeBackWithinScreen(fullPage) : undefined));
+  /** A preset can hide the guidance while it's tried, which must not move its way back above the open settings. */
+  const guidanceTakesBack = $derived(
+    showsGuidance || (isTryingPreset && pageMode !== "full"),
+  );
+
+  $effect(() =>
+    guidanceTakesBack ? takeBackWithinScreen(fullPage) : undefined,
+  );
 
   async function choosePageMode(
     mode: Exclude<PageMode, "full">,
@@ -783,7 +907,10 @@
   }
 
   const isStripFoundDue = $derived(
-    reading.isStripDetected && !isStripFoundSeen && !isOffPages,
+    !isTryingPreset &&
+      reading.isStripDetected &&
+      !isStripFoundSeen &&
+      !isOffPages,
   );
   const hidesControlsUnderStripFound = $derived(
     isStripFoundDue && phoneOf(platform, chrome.width) === "android",
@@ -820,7 +947,7 @@
     isStripShown ? turner.isPastEnd : isUpNextCurrent && !skipsUpNext,
   );
   const showsReaderGuide = $derived(
-    !isStripFoundDue && isGuideDue && !isOffPages,
+    !isTryingPreset && !isStripFoundDue && isGuideDue && !isOffPages,
   );
   const statusBarOverOverlay = $derived(
     platform === "android" && (showsReaderGuide || areShortcutsOpen),
@@ -975,6 +1102,7 @@
       isJumpOpen = false;
     } else {
       settings.cancelPageFilter();
+      leavePreset({ settings, reading });
     }
     const closingSheet = !isOpen && isSettingsOpen && chrome.isOnPhone;
     isSettingsOpen = isOpen;
@@ -1060,7 +1188,7 @@
   }
 
   $effect(() => {
-    if (!isStrip) {
+    if (!isStrip && !isTryingPreset) {
       autoScroll = "off";
     }
   });
@@ -1115,7 +1243,11 @@
   });
 
   function act(action: ReaderAction, press: KeyPress = "pressed"): void {
-    if (isHandingOff && action !== "back" && action !== "leave") {
+    if (
+      (isHandingOff || isTryingPreset) &&
+      action !== "back" &&
+      action !== "leave"
+    ) {
       return;
     }
     if (press === "pressed") {
@@ -1242,7 +1374,7 @@
     const entered = turner.isPastEnd ? turner.shown : target?.[0];
     modeEntry =
       pageMode !== "full" && step < 0 && entered !== undefined
-        ? book.pages[entered]?.path
+        ? lastPartOf(entered)
         : undefined;
     if (target === undefined && !turner.isPastEnd && !isStrip) {
       if (step < 0 && previousHref !== undefined) {
@@ -1287,7 +1419,7 @@
       return;
     }
     if (leaving === "next" && splitSpread && !turner.isPastEnd) {
-      modeEntry = book.pages[turner.shown]?.path;
+      modeEntry = lastPartOf(turner.shown);
     }
     leaving = undefined;
     isSettling = slidesPages();
@@ -1411,7 +1543,7 @@
       (event: WheelEvent) => {
         if (event.ctrlKey || event.metaKey) {
           event.preventDefault();
-          zoomTo(event.deltaY < 0 ? zoom * ZOOM_STEP : zoom / ZOOM_STEP);
+          act(event.deltaY < 0 ? "zoomIn" : "zoomOut");
         }
       },
       { passive: false },
@@ -1472,7 +1604,7 @@
     }
     jumpTo(anchor.shown);
     if (pageMode === "split" && anchor.isOnSecondHalf) {
-      modeEntry = book.pages[anchor.shown]?.path;
+      modeEntry = lastPartOf(anchor.shown);
     }
     report.unlockAt(pageReached);
     lockedProgress = undefined;
@@ -1571,7 +1703,7 @@
       action: {
         label: m.reader_start_over(),
         run: () => {
-          turnTo(0);
+          act("first");
         },
       },
     });
@@ -1895,7 +2027,7 @@
 
   $effect(() => {
     const reached = pageReached;
-    if (lockedProgress === undefined) {
+    if (lockedProgress === undefined && !isTryingPreset) {
       untrack(() => {
         report.show(reached);
         showedEarlierPage ||=
@@ -2018,16 +2150,13 @@
           autoScroll !== "off",
         )),
   )}
-  onmouseup={(event: MouseEvent) => {
-    if (event.button === MOUSE_BACK_BUTTON) {
-      event.preventDefault();
-      if (isPageJumpOpen) {
-        closePageJump();
-      } else {
-        act("back");
-      }
+  {@attach mouseBack(() => {
+    if (isPageJumpOpen) {
+      closePageJump();
+    } else {
+      act("back");
     }
-  }}
+  })}
 />
 
 {#snippet bookmarkNotes()}
@@ -2342,7 +2471,7 @@
         sheetHeight,
         previewsOverPane ? commandBarHeight : safeTop,
       )}
-      inert={coversPage}
+      inert={coversPage || isTryingPreset}
       class={["absolute inset-none", isPanelOpen && panelRoom]}
       style:bottom={!showsModeBar
         ? undefined
@@ -2366,7 +2495,9 @@
               {isSliderHeld}
               bind:progress={stripProgress}
               onShown={(index: number) => {
-                turner.goTo(index);
+                if (!isTryingPreset) {
+                  turner.goTo(index);
+                }
               }}
               onShownReady={() => {
                 startAt = undefined;
@@ -2471,6 +2602,7 @@
     {:else if !isOffPages}
       <header
         bind:offsetHeight={commandBarHeight}
+        inert={isTryingPreset}
         class={[
           "absolute transition-all motion-reader:duration-fade motion-reader:ease-out android:max-medium:motion-reader:duration-fast-effects android:max-medium:motion-reader:ease-effects",
           chrome.isCommandBar
@@ -2569,6 +2701,7 @@
       {/if}
       {#if isStripShown && chrome.spans}
         <div
+          inert={isTryingPreset}
           class={[
             "transition-opacity motion-reader:duration-fade motion-reader:ease-out android:max-medium:motion-reader:duration-fast-effects android:max-medium:motion-reader:ease-effects",
             !showsBars && "pointer-events-none opacity-0",
@@ -2612,7 +2745,7 @@
           chrome.floats && "pointer-events-none",
           !showsBars && "pointer-events-none opacity-0 android:translate-y-md",
         ]}
-        inert={coversPage}
+        inert={coversPage || isTryingPreset}
         {...controlEvents}
         {@attach makesToastRoom}
       >

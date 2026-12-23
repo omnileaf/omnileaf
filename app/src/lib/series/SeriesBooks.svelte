@@ -20,6 +20,7 @@
     ReadMark,
     SeriesBook,
     SeriesBookListing,
+    SortDirection,
   } from "#lib/ipc/bindings.ts";
   import RemoveFromLibraryDialog from "#lib/library/RemoveFromLibraryDialog.svelte";
   import { dateLocale } from "#lib/general/date-locale.ts";
@@ -100,6 +101,7 @@
     onPickedCount,
     controls = OWN_CONTROLS,
     hasShownChoices = true,
+    orderedBy,
   }: {
     books: readonly SeriesBook[];
     justRead?: SeriesBook["id"] | undefined;
@@ -124,6 +126,7 @@
     onPickedCount?: ((count: number | undefined) => void) | undefined;
     controls?: BooksControls;
     hasShownChoices?: boolean;
+    orderedBy?: SortDirection | undefined;
   } = $props();
 
   type Outcome =
@@ -661,6 +664,7 @@
       hasContextMenu={platform === "linux"}
       books={shownBooks}
       {dates}
+      {orderedBy}
       {isComplete}
       {onNearEnd}
       {selection}
@@ -707,6 +711,7 @@
       books={shownBooks}
       {justRead}
       {rows}
+      {orderedBy}
       {seriesTitle}
       hasTwoLineTitles={isShownCrowded}
       {isComplete}

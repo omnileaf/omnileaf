@@ -26,6 +26,8 @@
   import UnsupportedBook from "#lib/reader/UnsupportedBook.svelte";
   import { getScreenshotMode } from "#lib/screenshot-mode/screenshot-mode.svelte.ts";
   import { standInShown } from "#lib/reader/stand-in-shown.ts";
+  import { mouseBack } from "#lib/reader/mouse-back.ts";
+  import { backShortcut } from "#lib/reader/reader-keys.ts";
   import { readerTapWindow } from "#lib/reader/double-tap-window.ts";
   import { allowPinchZoom } from "#lib/reader/pinch-zoom.ts";
   import { readingReportsFor } from "#lib/reader/reading-report.ts";
@@ -134,6 +136,11 @@
     ),
   );
   const leaveReader = readerLeaving(() => wayBack);
+
+  function leaveOpening(): void {
+    void leaveReader();
+  }
+
   const tapWindow = readerTapWindow();
   const orientation = new ReaderOrientation();
   let splitSpread = $state(false);
@@ -287,6 +294,10 @@
 
 <svelte:window
   {@attach shown.kind === "opening"
-    ? shortcut({ key: "Escape", run: () => void leaveReader() })
+    ? shortcut(
+        { key: "Escape", run: leaveOpening },
+        backShortcut(data.appInfo.platform, leaveOpening),
+      )
     : undefined}
+  {@attach shown.kind === "opening" ? mouseBack(leaveOpening) : undefined}
 />

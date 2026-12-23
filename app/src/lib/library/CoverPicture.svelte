@@ -1,0 +1,133 @@
+<script lang="ts">
+  import { tick } from "svelte";
+  import type { Attachment } from "svelte/attachments";
+
+  import type { CoverStackArtwork } from "./cover-stack-artwork.svelte.ts";
+
+  let {
+    source,
+    isBlurred,
+    artwork,
+    travelCover,
+  }: {
+    source: string;
+    isBlurred: boolean;
+    artwork: CoverStackArtwork | undefined;
+    travelCover: "tile" | "heading" | undefined;
+  } = $props();
+
+  let failedSource = $state<string>();
+  let displayedSource = $state<string>();
+  let fadingFrom = $state<string>();
+  let fade: Promise<void> = Promise.resolve();
+
+  const layers = $derived(
+    [...new Set([fadingFrom, displayedSource, source])].filter(
+      (src) => src !== undefined,
+    ),
+  );
+  const current = $derived(displayedSource ?? source);
+
+  $effect.pre(() => {
+    if (isBlurred) {
+      fadingFrom = undefined;
+      if (displayedSource !== source) {
+        displayedSource = undefined;
+      }
+    }
+  });
+
+  function isAwaited(image: HTMLImageElement, src: string): boolean {
+    return image.isConnected && src === source && src !== displayedSource;
+  }
+
+  async function crossfadeTo(
+    image: HTMLImageElement,
+    src: string,
+  ): Promise<void> {
+    getComputedStyle(image).getPropertyValue("opacity");
+    fadingFrom = displayedSource;
+    displayedSource = src;
+    await tick();
+    await Promise.allSettled(
+      image
+        .getAnimations()
+        .filter((motion) => motion instanceof CSSTransition)
+        .map((motion) => motion.finished),
+    );
+    fadingFrom = undefined;
+    await tick();
+  }
+
+  async function showLoaded(
+    image: HTMLImageElement,
+    src: string,
+  ): Promise<void> {
+    if (displayedSource !== undefined) {
+      try {
+        await image.decode();
+      } catch {
+        if (isAwaited(image, src)) {
+          failedSource = src;
+        }
+        return;
+      }
+      await fade;
+      if (!isAwaited(image, src)) {
+        return;
+      }
+    }
+    failedSource = undefined;
+    if (displayedSource === undefined) {
+      displayedSource = src;
+    } else {
+      fade = crossfadeTo(image, src);
+    }
+  }
+
+  function showsWhenLoaded(src: string): Attachment<HTMLImageElement> {
+    return (image) => {
+      if (!isAwaited(image, src)) {
+        return undefined;
+      }
+      if (image.complete && image.naturalWidth > 0) {
+        void showLoaded(image, src);
+        return undefined;
+      }
+      const loaded = (): void => {
+        void showLoaded(image, src);
+      };
+      image.addEventListener("load", loaded, { once: true });
+      return () => {
+        image.removeEventListener("load", loaded);
+      };
+    };
+  }
+</script>
+
+{#each layers as src (src)}
+  {@const isShown = src === displayedSource || src === fadingFrom}
+  <img
+    {src}
+    data-cover-endpoint={src === current ? travelCover : undefined}
+    {@attach src === current ? artwork?.watch(src) : undefined}
+    {@attach showsWhenLoaded(src)}
+    alt=""
+    loading="lazy"
+    decoding="async"
+    data-failed={failedSource === src || undefined}
+    onerror={() => {
+      failedSource = src;
+    }}
+    class={[
+      "absolute inset-none object-cover block-full inline-full",
+      src === displayedSource &&
+        (fadingFrom === undefined
+          ? "android:max-medium:motion-loading:transition-opacity android:max-medium:motion-loading:duration-fast-effects android:max-medium:motion-loading:ease-effects"
+          : "motion-loading:transition-opacity motion-loading:duration-fast-effects motion-loading:ease-effects"),
+      isBlurred && "scale-110 blur-glass",
+      !isShown &&
+        (src === current ? "android:max-medium:opacity-0" : "opacity-0!"),
+    ]}
+  />
+{/each}
