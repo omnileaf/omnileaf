@@ -14,7 +14,7 @@
   import { sizeOfPage, type SpreadPlace } from "#lib/reader/cropped-pages.ts";
 
   import { framePanel, type GuidedPanel } from "#lib/reader/guided-panels.ts";
-  import { fittedSize, fittedTo, type Size } from "#lib/reader/page-fit.ts";
+  import { fittedTo, type Size } from "#lib/reader/page-fit.ts";
   import {
     BLANK_PAGE_LOOK,
     pageCellOf,
@@ -57,6 +57,14 @@
   import { pageLoads } from "#lib/reader/image-loads.svelte.ts";
   import { pagesByUrgency } from "#lib/reader/page-requests.ts";
   import { ThumbRest } from "#lib/reader/thumb-rest.svelte.ts";
+  import {
+    type ArtworkPoint,
+    isSideways,
+    type PageRotation,
+    turnArtworkPoint,
+    turnedPageSize,
+    unturnedBox,
+  } from "#lib/reader/page-rotation.ts";
 
   /** Pages decoded on the side the reader is heading, enough that a turn rarely waits while the decoded pixels stay within a phone's means. */
   const PAGES_LEADING = 3;
@@ -82,6 +90,7 @@
     pages,
     crop,
     shown,
+    rotation = 0,
     spreads,
     stripAt,
     edges,
@@ -111,6 +120,7 @@
     pages: readonly BookPage[];
     crop: PageCrop;
     shown: number;
+    rotation?: PageRotation;
     spreads: readonly Spread[];
     stripAt: number;
     edges: readonly EdgePage[];
@@ -158,6 +168,12 @@
     readonly appliedZoom?: number;
   }
 
+  interface TurnedSpread {
+    readonly spread: Spread;
+    readonly position: number;
+    readonly angle: PageRotation;
+  }
+
   const panHintId = $props.id();
   let scroller: HTMLDivElement | undefined = $state();
 
@@ -190,6 +206,15 @@
   let lastSpreads = untrack(() => spreads);
   let lastWidth = untrack(() => spaceWidth);
   let heldPoint: HeldPoint | undefined;
+  let parting: TurnedSpread | undefined = $state.raw();
+  let lastTurned = untrack(turnedNow);
+  let rotationAnchor:
+    | {
+        readonly image: HTMLImageElement;
+        readonly point: ArtworkPoint;
+        readonly angle: PageRotation;
+      }
+    | undefined;
   let heading: Heading = $state("forward");
   let turnsAgainstHeading = 0;
   let drawn: Spread | undefined = $state.raw();
@@ -233,6 +258,29 @@
       return edge === undefined ? [] : [{ ...cell, page: edge.page }];
     }),
   );
+
+  $effect.pre(() => {
+    const now = turnedNow();
+    untrack(() => {
+      if (now.position !== lastTurned.position) {
+        if (lastTurned.angle !== 0) {
+          parting = lastTurned;
+        } else if (
+          parting !== undefined &&
+          isSameSpread(parting.spread, now.spread)
+        ) {
+          parting = undefined;
+        }
+      }
+      lastTurned = now;
+    });
+  });
+
+  $effect(() => {
+    if (isAtRest && held === undefined) {
+      parting = undefined;
+    }
+  });
 
   $effect.pre(() => {
     const at = position;
@@ -470,8 +518,25 @@
     );
   }
 
-  function ratioOf(index: number): number | undefined {
+  function turnedNow(): TurnedSpread {
+    return { spread, position, angle: rotation };
+  }
+
+  /** The page being left keeps its rotation until it is out of sight, so it never flips back as it slides away. */
+  function rotationFor(pagesShown: Spread): PageRotation {
+    if (parting !== undefined && isSameSpread(parting.spread, pagesShown)) {
+      return parting.angle;
+    }
+    return isSameSpread(spread, pagesShown) ? rotation : 0;
+  }
+
+  function orientedSizeOf(index: number, angle: PageRotation): Size | null {
     const size = sourceSizeOf(index);
+    return size === null ? null : turnedPageSize(size, angle);
+  }
+
+  function ratioOf(index: number, angle: PageRotation): number | undefined {
+    const size = orientedSizeOf(index, angle);
     return size === null || size.height <= 0
       ? undefined
       : size.width / size.height;
@@ -483,7 +548,7 @@
     }
     let width = 0;
     for (const index of pagesShown) {
-      const ratio = ratioOf(index);
+      const ratio = ratioOf(index, rotationFor(pagesShown));
       if (ratio === undefined) {
         return undefined;
       }
@@ -501,7 +566,7 @@
       width: spaceWidth / pagesShown.length,
       height: spaceHeight,
     };
-    const source = sourceSizeOf(index);
+    const source = orientedSizeOf(index, rotationFor(pagesShown));
     if (source === null || source.width <= 0 || source.height <= 0) {
       return scaled(space, scale);
     }
@@ -685,6 +750,96 @@
     return { width: size.width * scale, height: size.height * scale };
   }
 
+  function viewportCentre(element: HTMLDivElement): ArtworkPoint {
+    const box = element.getBoundingClientRect();
+    return {
+      x:
+        box.left +
+        ((element.clientLeft + element.clientWidth / 2) * box.width) /
+          element.offsetWidth,
+      y:
+        box.top +
+        ((element.clientTop + element.clientHeight / 2) * box.height) /
+          element.offsetHeight,
+    };
+  }
+
+  function artworkBox(image: HTMLImageElement, angle: PageRotation): DOMRect {
+    const box = image.getBoundingClientRect();
+    const source = turnedPageSize(
+      { width: image.naturalWidth, height: image.naturalHeight },
+      angle,
+    );
+    const painted = fittedTo(source, box, "screen");
+    return new DOMRect(
+      box.left + (box.width - painted.width) / 2,
+      box.top + (box.height - painted.height) / 2,
+      painted.width,
+      painted.height,
+    );
+  }
+
+  export function holdRotationAnchor(): void {
+    rotationAnchor = undefined;
+    heldPoint = undefined;
+    if (!canScroll || scroller === undefined) {
+      return;
+    }
+    const centre = viewportCentre(scroller);
+    const images = scroller.querySelectorAll<HTMLImageElement>(
+      '[data-turns="0"] img[data-page-artwork][data-decoded]',
+    );
+    let nearest = Number.POSITIVE_INFINITY;
+    for (const image of images) {
+      const box = artworkBox(image, rotation);
+      if (box.width === 0 || box.height === 0) {
+        continue;
+      }
+      const x = Math.max(0, Math.min(1, (centre.x - box.left) / box.width));
+      const y = Math.max(0, Math.min(1, (centre.y - box.top) / box.height));
+      const distance = Math.hypot(
+        centre.x - box.left - x * box.width,
+        centre.y - box.top - y * box.height,
+      );
+      if (distance < nearest) {
+        nearest = distance;
+        rotationAnchor = { image, point: { x, y }, angle: rotation };
+      }
+    }
+  }
+
+  function restoreRotationAnchor(angle: PageRotation): void {
+    const anchor = rotationAnchor;
+    rotationAnchor = undefined;
+    if (
+      scroller === undefined ||
+      anchor === undefined ||
+      !anchor.image.isConnected
+    ) {
+      return;
+    }
+    const centre = viewportCentre(scroller);
+    const viewport = scroller.getBoundingClientRect();
+    const box = artworkBox(anchor.image, angle);
+    const point = turnArtworkPoint(anchor.point, anchor.angle, angle);
+    scroller.scrollBy({
+      left:
+        ((box.left + point.x * box.width - centre.x) * scroller.offsetWidth) /
+        viewport.width,
+      top:
+        ((box.top + point.y * box.height - centre.y) * scroller.offsetHeight) /
+        viewport.height,
+      behavior: "instant",
+    });
+  }
+
+  $effect(() => {
+    const angle = rotation;
+    untrack(() => {
+      restoreRotationAnchor(angle);
+    });
+  });
+
   function shownPagesBox(): DOMRect | undefined {
     const shownCell = scroller?.querySelector('[data-turns="0"]');
     const boxes = [...(shownCell?.children ?? [])].map((page) =>
@@ -745,20 +900,6 @@
     heldPoint = pointInArtwork(point, staysThroughResize);
   }
 
-  function containedArtworkBox(image: HTMLImageElement): DOMRect {
-    const element = image.getBoundingClientRect();
-    const { width, height } = fittedSize(
-      { width: image.naturalWidth, height: image.naturalHeight },
-      element,
-    );
-    return new DOMRect(
-      element.left + (element.width - width) / 2,
-      element.top + (element.height - height) / 2,
-      width,
-      height,
-    );
-  }
-
   const releasesZoomAnchor: Attachment<HTMLDivElement> = (element) => {
     const release = () => {
       heldPoint = undefined;
@@ -785,7 +926,7 @@
       return;
     }
     const box = held.framedImage?.isConnected
-      ? containedArtworkBox(held.framedImage)
+      ? artworkBox(held.framedImage, rotation)
       : shownPagesBox();
     if (box === undefined) return;
     if (held.staysThroughResize) {
@@ -1183,6 +1324,7 @@
         style:height={isBoxedAlone ? `${String(spaceHeight)}px` : undefined}
       >
         {#each cell.spread as index (index)}
+          {@const angle = rotationFor(cell.spread)}
           {@const page = pages[index]}
           {#if page !== undefined}
             {@const frame =
@@ -1195,6 +1337,8 @@
                     height: spaceHeight,
                   })
                 : undefined}
+            {@const frameBox =
+              frame === undefined ? undefined : unturnedBox(frame, angle)}
             {@const size =
               frame?.viewport ??
               sizeOf(index, cell.spread, isNeighbour ? RESTING_ZOOM : zoom)}
@@ -1207,6 +1351,7 @@
                   ? "first:me-auto last:ms-auto"
                   : "first:ms-auto last:me-auto",
                 !isLeftOnGround(index) && pageCell.ground,
+                frame === undefined && angle !== 0 && "overflow-clip",
               ]}
               data-on-ground={isLeftOnGround(index) ? "" : undefined}
               style:--page-inline="{size.width}px"
@@ -1252,6 +1397,15 @@
                   </div>
                 {/if}
                 <img
+                  data-page-artwork=""
+                  data-page-rotation={angle === 0 ? undefined : ""}
+                  style:rotate={angle === 0 ? undefined : `${String(angle)}deg`}
+                  style:--turned-artwork-width={isSideways(angle)
+                    ? `${String(size.height)}px`
+                    : undefined}
+                  style:--turned-artwork-height={isSideways(angle)
+                    ? `${String(size.width)}px`
+                    : undefined}
                   {@attach freshImage(index)}
                   {@attach asked.freshImage(index)}
                   {@attach decodeOnEntry(index, imageView)}
@@ -1265,18 +1419,18 @@
                   aria-hidden={isShown ? undefined : "true"}
                   data-guided-panel={frame === undefined ? undefined : ""}
                   style:max-width={frame === undefined ? undefined : "none"}
-                  style:width={frame === undefined
+                  style:width={frameBox === undefined
                     ? undefined
-                    : `${String(frame.image.width)}px`}
-                  style:height={frame === undefined
+                    : `${String(frameBox.width)}px`}
+                  style:height={frameBox === undefined
                     ? undefined
-                    : `${String(frame.image.height)}px`}
-                  style:left={frame === undefined
+                    : `${String(frameBox.height)}px`}
+                  style:left={frameBox === undefined
                     ? undefined
-                    : `${String(frame.left)}px`}
-                  style:top={frame === undefined
+                    : `${String(frameBox.left)}px`}
+                  style:top={frameBox === undefined
                     ? undefined
-                    : `${String(frame.top)}px`}
+                    : `${String(frameBox.top)}px`}
                   decoding="async"
                   draggable="false"
                   style:filter={artworkFilter}

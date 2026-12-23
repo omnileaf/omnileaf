@@ -3234,3 +3234,13 @@
 :root[data-platform="android"][data-bold-text] body {
   font-weight: var(--font-weight-regular);
 }
+
+img[data-page-rotation] {
+  position: absolute;
+  inset: 50% auto auto 50%;
+  translate: -50% -50%;
+  max-width: none;
+  width: var(--turned-artwork-width, 100%);
+  height: var(--turned-artwork-height, 100%);
+  direction: ltr;
+}
