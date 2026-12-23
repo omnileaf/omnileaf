@@ -125,20 +125,14 @@ const MAIN_BRANCH: &str = "main";
 const EVERY_BROWSER_TEST_LABEL: &str = "full-browser-tests";
 const DEVICE_JOBS_LABEL: &str = "mobile";
 
-/// Files that change how a phone app is built or tested, whatever the list of those left out says.
-const PHONE_APP_SETUP: &[&str] = &[
-    APP_TESTS,
-    "app/package.json",
-    "app/vite.config.ts",
-    "xtask/src/test_device.rs",
-];
+/// Files outside the native areas that still change how a phone app is built or tested.
+const PHONE_APP_SETUP: &[&str] = &[APP_TESTS, "app/package.json", "app/vite.config.ts"];
 
 /// Files of the native areas that change neither a phone build nor its native code.
 const NOT_IN_PHONE_BUILDS: &[&str] = &[
     "crates/omnileaf-admin/",
     "crates/omnileaf-relay/",
     "crates/omnileaf-windows-probes/",
-    "xtask/",
     "fuzz/",
     "deny.toml",
     "about.toml",
@@ -890,7 +884,6 @@ mod tests {
         "crates/omnileaf-admin/src/main.rs",
         "crates/omnileaf-relay/src/lib.rs",
         "crates/omnileaf-windows-probes/src/lib.rs",
-        "xtask/src/check.rs",
         "fuzz/fuzz_targets/read_cb7.rs",
         "deny.toml",
         "about.toml",
@@ -927,11 +920,14 @@ mod tests {
     }
 
     #[test]
-    fn runs_the_device_jobs_for_the_code_that_runs_the_device_tests() {
-        const RUNNER: &str = "xtask/src/test_device.rs";
+    fn runs_the_device_jobs_for_the_tooling_that_runs_the_device_tests() {
+        let paths = [
+            "xtask/src/check.rs",
+            "xtask/src/fixtures.rs",
+            "xtask/src/test_device.rs",
+        ];
 
-        assert!(crate::workspace::root().join(RUNNER).is_file());
-        assert_device_tests(&[RUNNER], INTO_MAIN, true);
+        assert_device_tests(&paths, INTO_MAIN, true);
     }
 
     #[test]
@@ -1216,12 +1212,13 @@ mod tests {
             .collect();
         let left_out: std::collections::BTreeSet<String> = NOT_IN_PHONE_BUILDS
             .iter()
-            .filter(|rule| rule.starts_with("crates/") || **rule == "xtask/")
+            .filter(|rule| rule.starts_with("crates/"))
             .map(|rule| (*rule).to_owned())
             .collect();
 
         assert!(linked.contains("crates/omnileaf-db/"));
         assert!(unlinked.remove("crates/omnileaf-testkit/"));
+        assert!(unlinked.remove("xtask/"));
         assert_eq!(left_out, unlinked);
     }
 
