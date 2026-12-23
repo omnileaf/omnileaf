@@ -12,6 +12,10 @@
   import { ContextMenu } from "bits-ui";
   import { type Snippet, untrack } from "svelte";
 
+  import {
+    getAnimationsSetting,
+    hasAnimationsSetting,
+  } from "#lib/appearance/animations.svelte.ts";
   import { goto } from "$app/navigation";
   import { resolve } from "$app/paths";
   import { MediaQuery, SvelteSet } from "svelte/reactivity";
@@ -47,6 +51,7 @@
   import VirtualGrid from "#lib/virtual-grid/VirtualGrid.svelte";
 
   import { AndroidPhone } from "./android-phone.svelte.ts";
+  import { CoverMoves } from "./cover-moves.ts";
   import { coverTileName } from "./cover-tile-name.ts";
   import CoverBadges from "./CoverBadges.svelte";
   import ContinueDisc from "./ContinueDisc.svelte";
@@ -290,6 +295,13 @@
   let host: HTMLDivElement | undefined = $state();
   let rows: GridRows | undefined;
   const place = libraryPlace();
+  const animations = hasAnimationsSetting()
+    ? getAnimationsSetting()
+    : undefined;
+  const canMoveCovers = $derived(
+    !usesStandIns && animations?.moves("navigation") === true,
+  );
+  const moves = new CoverMoves();
   let drawnSeries = untrack(() => series);
   let drawnView = untrack(() => view);
   let settledChange: LayoutChange | undefined = place?.change;
@@ -314,6 +326,12 @@
             rows,
           }),
     );
+  });
+
+  $effect.pre(() => {
+    if (!canMoveCovers) {
+      moves.stop();
+    }
   });
 
   $effect.pre(() => {
@@ -355,6 +373,17 @@
       ? document.activeElement?.closest<HTMLElement>("[data-series-id]")
           ?.dataset.seriesId
       : undefined;
+    const wasMoving = moves.stop();
+    const from =
+      change?.moves === true &&
+      canMoveCovers &&
+      !wasMoving &&
+      view.display === drawnView.display
+        ? moves.places(
+            grid,
+            series.filter((one) => travelsFrom(one) !== undefined),
+          )
+        : undefined;
     const landing = await place.settle();
     if (settledChange !== change || !grid.isConnected) {
       return;
@@ -363,6 +392,9 @@
       (linkOf(grid, focused) ?? linkOf(grid, landing?.id))?.focus({
         preventScroll: true,
       });
+    }
+    if (from !== undefined && canMoveCovers) {
+      moves.play(grid, from);
     }
   }
 
