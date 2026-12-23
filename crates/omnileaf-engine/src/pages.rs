@@ -16,9 +16,9 @@ use omnileaf_imaging::{
 use tokio::sync::oneshot;
 
 use crate::{
-    BookDamage, BookId, BookPage, Library, LibraryError, OpenedBook, PageCrop, PagePanels,
-    PagePanelsError, PagePanelsRequest, PagePath, PageThumbnailPath, ProbedFormat,
-    ReadingDirection, SeriesId,
+    BookDamage, BookId, BookPage, Library, LibraryError, OpenedBook, PageCrop, PagePanelCropError,
+    PagePanelCropRequest, PagePanels, PagePanelsError, PagePanelsRequest, PagePath,
+    PageThumbnailPath, ProbedFormat, ReadingDirection, SeriesId,
     decode_permits::DecodePermits,
     describe_error,
     device_class::{IS_MOBILE, MEBIBYTE},
@@ -30,6 +30,7 @@ use crate::{
     library_folder::root_folder,
     open_books::{BookFileAt, LastOpened, OpenBook, OpenBooks, PageAt},
     page_lane::{AskedPageError, PageLane},
+    page_panels::PanelAccess,
     page_sizes::{
         PageSizes, SizeFills, SizeScan, SizeWindow, SolidSizeScan, one_size_read_per_page,
         opening_window, probe_window,
@@ -630,99 +631,154 @@ impl Pages {
         Ok(Some(served))
     }
 
+    pub(crate) async fn panel_crop_is_current(
+        &self,
+        library: &Library,
+        request: PagePanelCropRequest,
+    ) -> Result<bool, PagePanelsError> {
+        let Some(access) = library.panel_sessions.current(Some(request.generation)) else {
+            return Ok(false);
+        };
+        let Some(page) = access.page(request.path, &self.shared.panel_owner) else {
+            return Ok(false);
+        };
+        Ok(access.copy_is_current(library, true).await?
+            && (!access.opened.is_folder()
+                || access.opened.served_folder_page(page.index).is_some()))
+    }
+
+    pub(crate) async fn crop_panel(
+        &self,
+        library: &Library,
+        PagePanelCropRequest {
+            path,
+            generation,
+            crop,
+        }: PagePanelCropRequest,
+    ) -> Result<Option<Vec<u8>>, PagePanelCropError> {
+        self.with_open_panel_page(library, (path, Some(generation)), move |bytes, shared| {
+            let size = page_size(bytes).map_err(omnileaf_imaging::PanelCropError::from)?;
+            if size.pixels() > PAGE_PIXEL_BUDGET
+                || PageFormat::sniff(bytes).is_some_and(|format| shared.needs_transcoding(format))
+            {
+                return Err(omnileaf_imaging::PanelCropError::Unsupported.into());
+            }
+            let _permit = shared.decodes.hold();
+            Ok(omnileaf_imaging::crop_panel_png(bytes, crop)?)
+        })
+        .await
+    }
+
     pub(crate) async fn page_panels(
         &self,
         library: &Library,
         PagePanelsRequest { path, direction }: PagePanelsRequest,
     ) -> Result<Option<PagePanels>, PagePanelsError> {
-        let file = BookFileAt {
-            book: path.book,
-            rev: path.rev,
+        self.with_open_panel_page(library, (path, None), move |bytes, shared| {
+            PagePanels::analyze(bytes, direction, &shared.decodes)
+        })
+        .await
+    }
+
+    async fn with_open_panel_page<T, E>(
+        &self,
+        library: &Library,
+        (path, generation): (PagePath, Option<u32>),
+        use_page: impl FnOnce(&[u8], &Shared) -> Result<T, E> + Send + 'static,
+    ) -> Result<Option<T>, E>
+    where
+        T: Send + 'static,
+        E: From<PagePanelsError> + Send + 'static,
+    {
+        let Some(access) = library.panel_sessions.current(generation) else {
+            return Ok(None);
         };
-        if path.crop != PageCrop::Whole {
-            return Ok(None);
-        }
-        let Some((session, opened)) = library.panel_sessions.current() else {
-            return Ok(None);
-        };
-        if !Arc::ptr_eq(&session.owner, &self.shared.panel_owner)
-            || opened.file != file
-            || opened.is_displaced()
-        {
-            return Ok(None);
-        }
-        let Some(PageAt { index, .. }) = opened.page(path.index) else {
+        let PanelAccess {
+            session,
+            opened,
+            crop_epoch,
+        } = &access;
+        let crop_epoch = *crop_epoch;
+        let Some(PageAt { index, .. }) = access.page(path, &self.shared.panel_owner) else {
             return Ok(None);
         };
+        let file = opened.file;
         let copy = library.panel_page_copy(file, session.copy).await;
-        if !library.panel_sessions.contains(&session) {
+        if !library.panel_sessions.contains(session, crop_epoch) {
             return Ok(None);
         }
-        let Some((source, needs_verification)) = copy?.filter(|(source, _)| opened.is_from(source))
+        let Some((source, needs_verification)) = copy
+            .map_err(PagePanelsError::from)?
+            .filter(|(source, _)| opened.is_from(source))
         else {
             return Ok(None);
         };
         let must_verify = needs_verification || opened.is_replacement();
         let shared = Arc::clone(&self.shared);
-        let reading = Arc::clone(&session);
+        let reading = Arc::clone(session);
+        let sessions = Arc::clone(&library.panel_sessions);
         let archive = opened.clone();
         let result = self
             .lane
             .read_page(path, move || -> Result<_, PagePanelsError> {
-                if reading.is_closed() || archive.is_displaced() {
+                let still_open = || {
+                    !reading.is_closed()
+                        && !archive.is_displaced()
+                        && (crop_epoch.is_none() || sessions.contains(&reading, crop_epoch))
+                };
+                if !still_open() {
                     return Ok(None);
                 }
-                if must_verify && !source.holds(file.book) {
+                if must_verify && (!source.holds(file.book) || !still_open()) {
                     return Ok(None);
                 }
-                if reading.is_closed() || archive.is_displaced() {
-                    return Ok(None);
-                }
-                let opened = &archive;
-                let served = if opened.is_folder() {
-                    opened.served_folder_page(index)
+                let served = if archive.is_folder() {
+                    archive.served_folder_page(index)
                 } else {
                     shared.memory().get(&path)
                 };
-                let panels = if let Some(served) = &served {
-                    if !served.original {
+                let outcome = if let Some(served) = &served {
+                    if !served.original || !still_open() {
                         return Ok(None);
                     }
-                    PagePanels::analyze(&served.bytes, direction, &shared.decodes)?
-                } else if opened.is_folder() {
+                    use_page(&served.bytes, &shared)
+                } else if archive.is_folder() {
                     return Ok(None);
                 } else {
-                    let bytes = opened.lock().read_page(index)?;
-                    PagePanels::analyze(&bytes, direction, &shared.decodes)?
+                    let bytes = {
+                        let mut book = archive.lock();
+                        if !still_open() {
+                            return Ok(None);
+                        }
+                        book.read_page(index)?
+                    };
+                    if !still_open() {
+                        return Ok(None);
+                    }
+                    use_page(&bytes, &shared)
                 };
-                Ok(Some((panels, served)))
+                Ok(Some((outcome, served)))
             })
             .await;
-        if !library.panel_sessions.contains(&session) {
+        if !library.panel_sessions.contains(session, crop_epoch) {
             return Ok(None);
         }
-        let panels = match result {
-            Ok(panels) => panels?,
+        let outcome = match result {
+            Ok(outcome) => outcome?,
             Err(AskedPageError::Superseded) => return Ok(None),
-            Err(AskedPageError::Stopped(error)) => return Err(error.into()),
+            Err(AskedPageError::Stopped(error)) => return Err(PagePanelsError::from(error).into()),
         };
-        let Some((panels, served)) = panels else {
+        let Some((outcome, served)) = outcome else {
             return Ok(None);
         };
-        let copy = library.panel_page_copy(file, session.copy).await;
-        if !library.panel_sessions.contains(&session) {
-            return Ok(None);
-        }
-        let permitted = copy?.is_some_and(|(source, needs_verification)| {
-            opened.is_from(&source)
-                && !opened.is_displaced()
-                && (!needs_verification || must_verify)
-        });
+        let permitted = access.copy_is_current(library, must_verify).await?;
         let same_folder_page = !opened.is_folder()
             || served
                 .zip(opened.served_folder_page(index))
                 .is_some_and(|(before, now)| Arc::ptr_eq(&before, &now));
-        Ok((permitted && same_folder_page).then_some(panels))
+        (permitted && same_folder_page)
+            .then_some(outcome)
+            .transpose()
     }
 
     fn read_ahead(&self, opened: &OpenBook, first: usize, crop: PageCrop) {
@@ -1544,6 +1600,134 @@ mod tests {
                 page_size(expected).unwrap()
             );
         }
+    }
+
+    const CROPPED_PAGE: &str = "library/Sample Series/Book/001.png";
+
+    struct Cropping {
+        folder: ScratchFolder,
+        library: Library,
+        router: crate::ResourceRouter,
+        original: Vec<u8>,
+        book: BookId,
+        request: crate::PagePanelCropRequest,
+    }
+
+    impl Cropping {
+        async fn opened(name: &str) -> Self {
+            let folder = ScratchFolder::new(name);
+            let original = page_png(3, 0, PageShape::Portrait).unwrap();
+            folder.write(CROPPED_PAGE, &original);
+            let library = Library::open(folder.path().join("home"), ScanClock)
+                .await
+                .unwrap();
+            library
+                .add_folder(folder.path().join("library"))
+                .await
+                .unwrap();
+            let listing = crate::LibraryListing::default();
+            let series = library.series(listing, None).await.unwrap().series[0].id;
+            let listing = crate::SeriesBookListing::default();
+            let listed = library.series_books(series, listing, None).await.unwrap();
+            let book = listed.books[0].id;
+            let router = crate::ResourceRouter::open(&folder.path().join("cache")).unwrap();
+            let opened = router.open_book(&library, book, Vec::new()).await.unwrap();
+            let request = crate::PagePanelCropRequest {
+                path: opened.pages[0].path,
+                generation: opened.generation.unwrap(),
+                crop: omnileaf_imaging::PanelCrop {
+                    rect: omnileaf_imaging::PanelRect {
+                        x: 1,
+                        y: 2,
+                        width: 3,
+                        height: 4,
+                    },
+                    page_size: page_size(&original).unwrap(),
+                },
+            };
+            Self {
+                folder,
+                library,
+                router,
+                original,
+                book,
+                request,
+            }
+        }
+
+        async fn serve_page(&self) {
+            let served = self
+                .router
+                .respond(&self.library, &format!("/{}", self.request.path))
+                .await;
+            assert!(matches!(served, crate::Resource::Volatile { .. }));
+        }
+
+        async fn crop(&self, request: crate::PagePanelCropRequest) -> Option<Vec<u8>> {
+            let cropped = self
+                .router
+                .crop_panel(&self.library, request)
+                .await
+                .unwrap();
+            let is_current = self
+                .router
+                .panel_crop_is_current(&self.library, request)
+                .await
+                .unwrap();
+            assert_eq!(cropped.is_some(), is_current);
+            cropped
+        }
+    }
+
+    #[tokio::test]
+    async fn crops_the_page_the_reader_was_shown_and_leaves_the_book_as_it_was() {
+        let open = Cropping::opened("panel-crop-shown").await;
+        assert_eq!(open.crop(open.request).await, None);
+        open.serve_page().await;
+        let changed = page_png(4, 0, PageShape::Portrait).unwrap();
+        open.folder.write(CROPPED_PAGE, &changed);
+        let before = open.library.book_to_read(open.book).await.unwrap().unwrap();
+
+        let cropped = open.crop(open.request).await.unwrap();
+
+        assert_eq!(
+            cropped,
+            omnileaf_imaging::crop_panel_png(&open.original, open.request.crop).unwrap()
+        );
+        let after = open.library.book_to_read(open.book).await.unwrap().unwrap();
+        assert_eq!(before.reading, after.reading);
+        assert_eq!(
+            std::fs::read(open.folder.path().join(CROPPED_PAGE)).unwrap(),
+            changed
+        );
+    }
+
+    #[tokio::test]
+    async fn crops_only_for_the_opening_the_reader_is_in() {
+        let open = Cropping::opened("panel-crop-session").await;
+        open.serve_page().await;
+        let cropped = open.crop(open.request).await;
+        assert!(cropped.is_some());
+
+        let pending = open.library.panel_sessions.begin(open.book, Arc::new(()));
+        assert_eq!(open.crop(open.request).await, None);
+        drop(pending);
+        open.library.close_book(open.book).await.unwrap();
+        assert_eq!(open.crop(open.request).await, None);
+        let reopened = open
+            .router
+            .open_book(&open.library, open.book, Vec::new())
+            .await
+            .unwrap();
+        open.serve_page().await;
+        let current = crate::PagePanelCropRequest {
+            generation: reopened.generation.unwrap(),
+            ..open.request
+        };
+
+        assert_eq!(reopened.pages[0].path, open.request.path);
+        assert_eq!(open.crop(open.request).await, None);
+        assert_eq!(open.crop(current).await, cropped);
     }
 
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -2404,11 +2588,11 @@ mod tests {
         let attempt = sessions.begin(BookId(ready.file.book), Arc::clone(&owner));
         assert!(sessions.opened(&attempt, &opened, ready.stored_as));
         drop(opened);
-        assert!(sessions.current().is_some());
+        assert!(sessions.current(None).is_some());
 
         drop(books);
 
-        assert!(sessions.current().is_none());
+        assert!(sessions.current(None).is_none());
     }
 
     #[tokio::test]

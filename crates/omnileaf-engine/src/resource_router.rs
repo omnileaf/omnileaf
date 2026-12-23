@@ -103,6 +103,24 @@ impl ResourceRouter {
         self.pages.page_panels(library, request).await
     }
 
+    /// Recheck a crop that already passed source verification against the currently open reader.
+    pub async fn panel_crop_is_current(
+        &self,
+        library: &Library,
+        request: crate::PagePanelCropRequest,
+    ) -> Result<bool, PagePanelsError> {
+        self.pages.panel_crop_is_current(library, request).await
+    }
+
+    /// Export a whole-page selection from the requested successful open generation, if it is still authorized.
+    pub async fn crop_panel(
+        &self,
+        library: &Library,
+        request: crate::PagePanelCropRequest,
+    ) -> Result<Option<Vec<u8>>, crate::PagePanelCropError> {
+        self.pages.crop_panel(library, request).await
+    }
+
     #[tracing::instrument(skip_all, fields(book = %request.book, crop = ?request.crop))]
     pub async fn ready_book(&self, library: &Library, request: ReadyBookRequest) {
         self.pages.ready_book(library, request).await;

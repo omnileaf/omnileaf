@@ -15,7 +15,7 @@ use std::{
 
 use omnileaf_db::{
     Config, Database,
-    adult_content::set_adult_content,
+    adult_content::{book_rating, set_adult_content},
     catalog::{
         AndroidTree, AppleBookmark, BookCopyCursor, BookFileId, BookFileToRemove, BookListing,
         BookToRead, Cover, LibraryRoot, NewRoot, PageDimensions, PageRequest, PageSize,
@@ -163,7 +163,7 @@ struct RestoreGuards {
 pub struct Library {
     pub(crate) store: Arc<Store>,
     reading: ReadingProgress,
-    pub(crate) panel_sessions: PanelSessions,
+    pub(crate) panel_sessions: Arc<PanelSessions>,
     pub(crate) reader_lifecycle: tokio::sync::Mutex<()>,
     pub(crate) recent_undo: crate::library_undo::RecentUndo,
     catalog_change_lock: Arc<Mutex<()>>,
@@ -600,7 +600,7 @@ impl Library {
         let store = Arc::new(Store::new(database, clock));
         let library = Self {
             reading: ReadingProgress::start(Arc::clone(&store)),
-            panel_sessions: PanelSessions::default(),
+            panel_sessions: Arc::default(),
             reader_lifecycle: tokio::sync::Mutex::default(),
             recent_undo: crate::library_undo::RecentUndo::default(),
             store,
@@ -2301,6 +2301,18 @@ impl Library {
             .store
             .database()
             .read(AdultSeen::stored_setting)
+            .await?)
+    }
+
+    /// Whether the library blurs or leaves out the book's series as 18+.
+    pub async fn veils_book(&self, book: BookId) -> Result<bool, LibraryError> {
+        Ok(self
+            .store
+            .database()
+            .read(move |connection| {
+                let rating = book_rating(connection, book.0)?;
+                Ok(AdultSeen::stored_setting(connection)?.veils(rating))
+            })
             .await?)
     }
 
