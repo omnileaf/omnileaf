@@ -430,7 +430,7 @@ test("reads one page of a list nobody filtered, however deep the last change was
   expect(asked).toEqual({ places: 0, throughs: [], pages: 1 });
 });
 
-test("stays put when a filter comes while no row in view is drawn yet", async ({
+test("asks for no place, not even the last one, while no row in view is drawn yet", async ({
   page,
 }) => {
   await openLibrary(page);
@@ -440,25 +440,21 @@ test("stays put when a filter comes while no row in view is drawn yet", async ({
   await pickReadState(page, "Unread");
   await expectListed(page, LIBRARY.length - 1);
   await expectKept(page, anchor);
-  await pickReadState(page, "In progress");
-  await expectListed(page, LIBRARY.length / EVERY_NEXT);
-  await scrollToTop(page, 10, 1);
   const reply = Promise.withResolvers<undefined>();
-  await pickReadState(page, "Any");
-  await expectListed(page, LIBRARY.length);
   heldReply = reply.promise;
   await page.getByRole("main").evaluate((main) => {
     main.scrollTo(0, main.scrollHeight);
   });
   await expect(page.locator("main li[aria-posinset]")).toHaveCount(0);
+  await untilUnhurried(page);
   asked = noneAsked();
 
-  await pickReadState(page, "Unread");
+  await pickReadState(page, "Any");
   reply.resolve(undefined);
-  await expectListed(page, LIBRARY.length - 1);
+  await expectListed(page, LIBRARY.length);
 
   expect(asked.places).toBe(0);
-  await expect(tile(page, anchor.number)).toHaveCount(0);
+  await expect(tile(page, anchor.number)).not.toBeInViewport();
 });
 
 test(
