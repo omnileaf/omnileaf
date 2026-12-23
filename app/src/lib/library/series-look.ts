@@ -5,7 +5,11 @@ import { seriesStandIn } from "#lib/screenshot-mode/stand-ins.ts";
 import type { CoverPath } from "./cover-url";
 
 export type ShownCover =
-  | { readonly kind: "picture"; readonly path: CoverPath }
+  | {
+      readonly kind: "picture";
+      readonly path: CoverPath;
+      readonly owner?: string;
+    }
   | { readonly kind: "none" }
   | { readonly kind: "standIn" };
 
@@ -19,14 +23,17 @@ export type NamedSeries = Pick<
   "id" | "localNumber" | "title" | "cover"
 >;
 
-export type LookOf = (series: NamedSeries) => SeriesLook;
+export type LookOf = (series: NamedSeries, coverOwner?: string) => SeriesLook;
 
-export const realLook: LookOf = (series) => ({
+export const realLook: LookOf = (
+  series,
+  coverOwner = `series:${series.id}`,
+) => ({
   title: series.title,
   cover:
     series.cover === null
       ? { kind: "none" }
-      : { kind: "picture", path: series.cover },
+      : { kind: "picture", path: series.cover, owner: coverOwner },
 });
 
 const OUTSIDE_THE_LIBRARY = 0;

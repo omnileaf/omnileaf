@@ -71,12 +71,15 @@
 {#snippet chapter(hit: ChapterHit, away: typeof look.notConnected)}
   {#if android.isOn}
     <ListCover
-      cover={lookOf({
-        id: hit.series,
-        localNumber: hit.seriesNumber,
-        title: hit.seriesTitle,
-        cover: hit.cover,
-      }).cover}
+      cover={lookOf(
+        {
+          id: hit.series,
+          localNumber: hit.seriesNumber,
+          title: hit.seriesTitle,
+          cover: hit.cover,
+        },
+        `book:${hit.book}`,
+      ).cover}
       {coverUrl}
       isBlurred={adultTreatment !== "show" && hit.isAdult}
       class={[look.cover, away?.cover]}
