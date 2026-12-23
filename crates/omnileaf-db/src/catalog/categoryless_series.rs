@@ -36,6 +36,8 @@ macro_rules! in_no_category_candidates {
     };
 }
 
+pub(crate) use in_no_category_candidates;
+
 const BY_TITLE: Directions<TitlePlace> = directions! {
     with: "",
     condition: concat!(" AND ", kept_categories_of_series!(), " = 0"),

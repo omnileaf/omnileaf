@@ -20,7 +20,7 @@ pub(crate) struct Directions<P> {
     pub(crate) descending: Listing<P>,
 }
 
-/// Both ways round an order on the series column `key`, with the id breaking ties so every row has one place, among the series that meet `condition`.
+/// Both ways round an order on the series column `key`, among the series that meet `condition`.
 macro_rules! directions {
     (key: $key:literal, sort_position: $position:expr $(,)?) => {
         $crate::catalog::series_page::directions! {
@@ -40,15 +40,15 @@ macro_rules! directions {
             ascending: $crate::catalog::staged_rows::listing! {
                 with: $with,
                 condition: $condition,
-                seek: concat!("(series.", $key, ", series.id) > (:after_key, :after_id)"),
-                order: concat!($key, ", id"),
+                seek: $crate::catalog::series_order::after_cursor!(ascending, $key),
+                order: $crate::catalog::series_order::ordered_by!(ascending, $key),
                 sort_position: $position,
             },
             descending: $crate::catalog::staged_rows::listing! {
                 with: $with,
                 condition: $condition,
-                seek: concat!("(series.", $key, ", series.id) < (:after_key, :after_id)"),
-                order: concat!($key, " DESC, id DESC"),
+                seek: $crate::catalog::series_order::after_cursor!(descending, $key),
+                order: $crate::catalog::series_order::ordered_by!(descending, $key),
                 sort_position: $position,
             },
         }

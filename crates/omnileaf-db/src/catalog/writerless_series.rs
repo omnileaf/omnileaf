@@ -23,6 +23,8 @@ macro_rules! series_naming_a_writer {
     };
 }
 
+pub(crate) use series_naming_a_writer;
+
 const BY_TITLE: Directions<TitlePlace> = directions! {
     with: concat!("WITH written AS MATERIALIZED (", series_naming_a_writer!(), ") "),
     condition: " AND series.local_id NOT IN written",

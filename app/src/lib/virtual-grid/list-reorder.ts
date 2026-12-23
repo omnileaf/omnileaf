@@ -3,38 +3,24 @@ import {
   getAnimationsSetting,
   hasAnimationsSetting,
 } from "#lib/appearance/animations.svelte.ts";
-import type { Platform } from "#lib/ipc/bindings.ts";
-import { durationMs } from "#lib/library/settle-row.ts";
-import { currentPlatform } from "#lib/page/platform.ts";
 import { measurableScaleOf } from "#lib/page/shown-scale.ts";
 
+import { areaOf, type HeldRow, isIn, lookedAt, viewOver } from "./held-row";
+import {
+  fadeTiming,
+  IN_PLACE,
+  isInPlace,
+  movedBy,
+  moveTiming,
+  type Timing,
+  translated,
+} from "./row-motion";
 import { scrollerOf } from "./scroller";
 
 export interface DrawnRow {
   readonly key: string;
   readonly element: HTMLElement;
   readonly holdsPlace: boolean;
-}
-
-/** A row and how far below the top of the window it stands. */
-export interface HeldRow {
-  readonly key: string;
-  readonly top: number;
-}
-
-interface Timing {
-  readonly duration: number;
-  readonly easing: string;
-}
-
-interface TimingTokens {
-  readonly duration: string;
-  readonly easing: string;
-}
-
-interface View {
-  readonly top: number;
-  readonly bottom: number;
 }
 
 interface Shown {
@@ -47,90 +33,10 @@ interface Placed {
   readonly scrollTop: number;
 }
 
-const DESKTOP_MOVE: TimingTokens = {
-  duration: "--transition-duration-grow",
-  easing: "--ease-out",
-};
-
-const MOVES: Readonly<Record<Platform, TimingTokens>> = {
-  android: {
-    duration: "--transition-duration-fast-spatial",
-    easing: "--ease-fast-spatial",
-  },
-  ios: {
-    duration: "--transition-duration-move",
-    easing: "--ease-emphasized",
-  },
-  linux: DESKTOP_MOVE,
-  macos: DESKTOP_MOVE,
-  windows: DESKTOP_MOVE,
-};
-const FADE: TimingTokens = {
-  duration: "--transition-duration-fade",
-  easing: "--ease-out",
-};
-const REDUCED_FADE: TimingTokens = {
-  duration: "--transition-duration-fade-reduced",
-  easing: "--ease-out",
-};
 const PLACE_SLACK_PX = 1;
-const MOST_CORRECTIONS = 4;
 const FURTHEST_MOVE_IN_ROWS = 2.5;
 const OVER_ITS_NEIGHBOURS: Keyframe = { zIndex: 1 };
 const FADE_IN: readonly Keyframe[] = [{ opacity: 0 }, { opacity: 1 }];
-const PINNED: readonly string[] = ["sticky", "fixed"];
-
-function timingOf(style: CSSStyleDeclaration, tokens: TimingTokens): Timing {
-  const easing = style.getPropertyValue(tokens.easing).trim();
-  return {
-    duration: durationMs(style.getPropertyValue(tokens.duration)),
-    easing: CSS.supports("animation-timing-function", easing)
-      ? easing
-      : style.getPropertyValue("--ease-out").trim(),
-  };
-}
-
-function areaOf(scroller: Element): View {
-  if (scroller === document.scrollingElement) {
-    return { top: 0, bottom: window.innerHeight };
-  }
-  const { top, bottom } = scroller.getBoundingClientRect();
-  return { top, bottom: Math.min(bottom, window.innerHeight) };
-}
-
-function isPinnedOver(element: Element, top: number): boolean {
-  const { position, visibility } = getComputedStyle(element);
-  if (!PINNED.includes(position) || visibility === "hidden") {
-    return false;
-  }
-  const box = element.getBoundingClientRect();
-  return box.top <= top && box.bottom > top;
-}
-
-function viewOver(list: HTMLElement, scroller: Element): View {
-  const area = areaOf(scroller);
-  let top = area.top;
-  for (
-    let at: Element = list;
-    at !== scroller && at.parentElement !== null;
-    at = at.parentElement
-  ) {
-    for (const beside of at.parentElement.children) {
-      if (beside !== at && isPinnedOver(beside, top)) {
-        top = beside.getBoundingClientRect().bottom;
-      }
-    }
-  }
-  return { top, bottom: area.bottom };
-}
-
-function isIn(view: View, box: DOMRect): boolean {
-  return box.bottom > view.top && box.top < view.bottom;
-}
-
-function isWholeIn(view: View, box: DOMRect): boolean {
-  return box.top >= view.top && box.bottom <= view.bottom;
-}
 
 function movingPartOf(row: DrawnRow): HTMLElement {
   const [content] = row.element.children;
@@ -140,11 +46,7 @@ function movingPartOf(row: DrawnRow): HTMLElement {
 }
 
 function isStill({ box, opacity }: Shown, now: DOMRect): boolean {
-  return (
-    opacity === 1 &&
-    Math.abs(box.left - now.left) < PLACE_SLACK_PX &&
-    Math.abs(box.top - now.top) < PLACE_SLACK_PX
-  );
+  return opacity === 1 && isInPlace(box, now);
 }
 
 function isNear({ box }: Shown, now: DOMRect): boolean {
@@ -159,11 +61,9 @@ function movedFrom(
   now: DOMRect,
   scale: number,
 ): readonly Keyframe[] {
-  const x = (box.left - now.left) / scale;
-  const y = (box.top - now.top) / scale;
   return [
-    { translate: `${String(x)}px ${String(y)}px`, opacity },
-    { translate: "0px 0px", opacity: 1 },
+    { translate: translated(movedBy(box, now, scale)), opacity },
+    { translate: IN_PLACE, opacity: 1 },
   ];
 }
 
@@ -181,7 +81,6 @@ function played(
 export class ListReorder {
   readonly #animations: AnimationsSetting | undefined;
   #before = new Map<string, Shown>();
-  #focused: HTMLElement | undefined;
   #placed: Placed | undefined;
   #motions: Animation[] = [];
 
@@ -211,10 +110,6 @@ export class ListReorder {
     const scroller = scrollerOf(list);
     const view = viewOver(list, scroller);
     const active = document.activeElement;
-    this.#focused =
-      active instanceof HTMLElement && list.contains(active)
-        ? active
-        : undefined;
     const inView = rows
       .filter(({ holdsPlace }) => holdsPlace)
       .map(({ key, element }) => ({
@@ -223,7 +118,10 @@ export class ListReorder {
         box: element.getBoundingClientRect(),
       }))
       .filter(({ box }) => isIn(view, box));
-    const byPlace = inView.map(({ key, box }) => ({ key, top: box.top }));
+    const byPlace = inView.map(({ key, box }) => ({
+      key,
+      topFor: () => box.top,
+    }));
 
     const focused = inView.findIndex(({ element }) => element.contains(active));
     if (focused !== -1) {
@@ -241,49 +139,18 @@ export class ListReorder {
     ) {
       return [];
     }
-    const whole = inView.findIndex(({ box }) => isWholeIn(view, box));
     return this.#startingAt(
       byPlace,
-      whole === -1 ? inView.findIndex(({ box }) => box.top < view.top) : whole,
+      lookedAt(
+        view,
+        inView.map(({ box }) => box),
+      ),
     );
   }
 
-  /** WebKit scrolls to a focused element a moment later unless the focus comes before the scrolling. */
-  returnFocus(): void {
-    const focused = this.#focused;
-    this.#focused = undefined;
-    if (
-      focused?.isConnected === true &&
-      (document.activeElement === document.body ||
-        document.activeElement === null)
-    ) {
-      focused.focus({ preventScroll: true });
-    }
-  }
-
-  /** Scrolls until the held row stands where it stood, looking again after each scroll at which rows are drawn. */
-  async hold(
-    list: HTMLElement,
-    held: HeldRow,
-    rowOf: () => Element | undefined,
-    look: () => Promise<void>,
-  ): Promise<void> {
-    const scroller = scrollerOf(list);
-    for (let pass = 0; pass < MOST_CORRECTIONS; pass += 1) {
-      const row = rowOf();
-      const scale = measurableScaleOf(scroller);
-      if (row === undefined || scale === undefined || !list.isConnected) {
-        break;
-      }
-      const before = scroller.scrollTop;
-      scroller.scrollTop =
-        before + (row.getBoundingClientRect().top - held.top) / scale;
-      if (Math.abs(scroller.scrollTop - before) < PLACE_SLACK_PX) {
-        break;
-      }
-      await look();
-    }
-    this.#placed = { row: held, scrollTop: scroller.scrollTop };
+  /** Remembers the row just held, for the next change to hold it again if nothing has scrolled since. */
+  landed(list: HTMLElement, held: HeldRow): void {
+    this.#placed = { row: held, scrollTop: scrollerOf(list).scrollTop };
   }
 
   /** Moves the rows beside the held one into place under it, or every row close by when none is held, and fades in the others. */
@@ -301,8 +168,8 @@ export class ListReorder {
     const isReduced = this.#animations?.isMotionReduced === true;
     const style = getComputedStyle(list);
     const view = areaOf(scrollerOf(list));
-    const move = timingOf(style, MOVES[currentPlatform()]);
-    const fade = timingOf(style, isReduced ? REDUCED_FADE : FADE);
+    const move = moveTiming(style);
+    const fade = fadeTiming(style, isReduced);
     const heldAt = rows.findIndex(({ key }) => key === held?.key);
     this.#motions = rows.flatMap((row, at) => {
       const part = movingPartOf(row);

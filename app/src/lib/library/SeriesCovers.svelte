@@ -10,8 +10,12 @@
     Trash,
   } from "@lucide/svelte";
   import { ContextMenu } from "bits-ui";
-  import type { Snippet } from "svelte";
+  import { type Snippet, untrack } from "svelte";
 
+  import {
+    getAnimationsSetting,
+    hasAnimationsSetting,
+  } from "#lib/appearance/animations.svelte.ts";
   import { goto } from "$app/navigation";
   import { resolve } from "$app/paths";
   import { MediaQuery, SvelteSet } from "svelte/reactivity";
@@ -36,6 +40,7 @@
   import { m } from "#lib/paraglide/messages.js";
   import {
     columnsOf,
+    type GridRows,
     movedTo,
     type Reveal,
   } from "#lib/virtual-grid/grid-keys.ts";
@@ -46,6 +51,7 @@
   import VirtualGrid from "#lib/virtual-grid/VirtualGrid.svelte";
 
   import { AndroidPhone } from "./android-phone.svelte.ts";
+  import { CoverMoves } from "./cover-moves.ts";
   import { coverTileName } from "./cover-tile-name.ts";
   import CoverBadges from "./CoverBadges.svelte";
   import ContinueDisc from "./ContinueDisc.svelte";
@@ -58,6 +64,7 @@
   import { listRowLook } from "./list-row-look.ts";
   import { type MacTableRowLook, macTableRowLook } from "./mac-table-row.ts";
   import DragBox from "./DragBox.svelte";
+  import { type LayoutChange, libraryPlace } from "./library-place.ts";
   import { DragSelect } from "./drag-select.svelte";
   import ListCover from "./ListCover.svelte";
   import { isNotConnected } from "./not-connected";
@@ -93,6 +100,7 @@
     menu,
     adultTreatment = "blur",
     isInactive = false,
+    group,
   }: {
     series: readonly LibrarySeries[];
     isComplete: boolean;
@@ -106,6 +114,7 @@
     menu?: SeriesMenuActions;
     adultTreatment?: AdultTreatment;
     isInactive?: boolean;
+    group?: string | undefined;
   } = $props();
 
   interface DisplayLayout {
@@ -281,6 +290,122 @@
     const shown = await reveal?.(next);
     shown?.querySelector<HTMLElement>("[data-pickable-link]")?.focus();
     selectAt(next, event.shiftKey);
+  }
+
+  let host: HTMLDivElement | undefined = $state();
+  let rows: GridRows | undefined;
+  const place = libraryPlace();
+  const animations = hasAnimationsSetting()
+    ? getAnimationsSetting()
+    : undefined;
+  const canMoveCovers = $derived(
+    !usesStandIns && animations?.moves("navigation") === true,
+  );
+  const moves = new CoverMoves();
+  let drawnSeries = untrack(() => series);
+  let drawnView = untrack(() => view);
+  let settledChange: LayoutChange | undefined = place?.settledChange;
+
+  $effect(() => {
+    if (place === undefined || host === undefined || isInactive) {
+      return;
+    }
+    const grid = host;
+    return untrack(() =>
+      rows === undefined
+        ? undefined
+        : place.join({
+            host: grid,
+            group,
+            get drawn() {
+              return drawnSeries;
+            },
+            get series() {
+              return series;
+            },
+            rows,
+          }),
+    );
+  });
+
+  $effect.pre(() => {
+    if (!canMoveCovers) {
+      moves.stop();
+    }
+  });
+
+  $effect.pre(() => {
+    const drawing = { series, view };
+    untrack(() => {
+      const isReplaced = drawing.series !== drawnSeries;
+      const isRestyled = drawing.view !== drawnView;
+      if ((isReplaced || isRestyled) && !isInactive) {
+        void keepPlace(isReplaced);
+      }
+      drawnSeries = drawing.series;
+      drawnView = drawing.view;
+    });
+  });
+
+  function isAwaited(isReplaced: boolean): boolean {
+    const change = place?.change;
+    return (
+      change !== undefined &&
+      change !== settledChange &&
+      (change.kind === "view" || isReplaced)
+    );
+  }
+
+  async function keepPlace(isReplaced: boolean): Promise<void> {
+    if (place === undefined || host === undefined) {
+      return;
+    }
+    if (!isAwaited(isReplaced)) {
+      await place.holdOn();
+      return;
+    }
+    const change = place.change;
+    settledChange = change;
+    const grid = host;
+    const focused = grid.contains(document.activeElement)
+      ? document.activeElement?.closest<HTMLElement>("[data-series-id]")
+          ?.dataset.seriesId
+      : undefined;
+    const wasMoving = moves.stop();
+    const from =
+      change?.moves === true &&
+      !place.isScrolling &&
+      canMoveCovers &&
+      !wasMoving &&
+      view.display === drawnView.display
+        ? moves.places(
+            grid,
+            series.filter((one) => travelsFrom(one) !== undefined),
+          )
+        : undefined;
+    const landing = await place.settle();
+    if (settledChange !== change || !grid.isConnected) {
+      return;
+    }
+    if (focused !== undefined && document.activeElement === document.body) {
+      (linkOf(grid, focused) ?? linkOf(grid, landing?.id))?.focus({
+        preventScroll: true,
+      });
+    }
+    if (from !== undefined && canMoveCovers) {
+      moves.play(grid, from);
+    }
+  }
+
+  function linkOf(
+    grid: HTMLElement,
+    id: string | undefined,
+  ): HTMLElement | null {
+    return id === undefined
+      ? null
+      : grid.querySelector<HTMLElement>(
+          `[data-series-id="${CSS.escape(id)}"] [data-pickable-link]`,
+        );
   }
 
   function selectAt(index: number, isExtending: boolean): void {
@@ -995,7 +1120,7 @@
     oncontextmenu={noteMenuSeries}
     onkeydown={onCoverKeys}
   >
-    <div class="relative" {@attach dragSelect?.attach}>
+    <div bind:this={host} class="relative" {@attach dragSelect?.attach}>
       {#if isMacTable}
         <div
           aria-hidden="true"
@@ -1022,6 +1147,9 @@
         cell={layout.cell}
         onRevealReady={(ready: Reveal) => {
           reveal = ready;
+        }}
+        onRowsReady={(ready: GridRows) => {
+          rows = ready;
         }}
       />
       {#if dragSelect?.box !== undefined}

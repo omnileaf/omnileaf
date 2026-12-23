@@ -60,6 +60,8 @@ export const commands = {
 	libraryFolders: (after: string & { readonly __brand: "FolderCursor" } | null) => typedError<FolderPage, IpcError>(__TAURI_INVOKE("library_folders", { after })),
 	librarySeries: (after: string & { readonly __brand: "SeriesCursor" } | null, listing: LibraryListing) => typedError<SeriesPage, IpcError>(__TAURI_INVOKE("library_series", { after, listing })),
 	librarySeriesCount: (filter: LibraryFilter) => typedError<number, IpcError>(__TAURI_INVOKE("library_series_count", { filter })),
+	librarySeriesPlace: (section: LibrarySection, series: string & { readonly __brand: "SeriesId" }, listing: LibraryListing) => typedError<number | null, IpcError>(__TAURI_INVOKE("library_series_place", { section, series, listing })),
+	librarySeriesThrough: (section: LibrarySection, rows: number, listing: LibraryListing) => typedError<SeriesPage, IpcError>(__TAURI_INVOKE("library_series_through", { section, rows, listing })),
 	libraryCategories: () => typedError<LibraryCategory[], IpcError>(__TAURI_INVOKE("library_categories")),
 	libraryFilterChoices: () => typedError<LibraryFilterChoices, IpcError>(__TAURI_INVOKE("library_filter_choices")),
 	seriesLabels: (series: (string & { readonly __brand: "SeriesId" })[]) => typedError<SeriesLabels, IpcError>(__TAURI_INVOKE("series_labels", { series })),
@@ -1015,6 +1017,9 @@ export type LibrarySearch = {
 	text: string,
 	filter: LibraryFilter,
 };
+
+/**  One list of series the Library shows: all of them, or one of the parts it is tabbed or grouped by. */
+export type LibrarySection = { kind: "all" } | { kind: "category"; id: string & { readonly __brand: "CategoryId" } } | { kind: "categoryless" } | { kind: "folder"; id: string & { readonly __brand: "FolderId" } } | { kind: "writer"; name: string } | { kind: "writerless" };
 
 export type LibrarySeries = {
 	id: string & { readonly __brand: "SeriesId" },

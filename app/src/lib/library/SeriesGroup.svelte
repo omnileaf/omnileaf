@@ -6,7 +6,11 @@
   import { variantClasses } from "#lib/components/ui/button/looks.ts";
   import { Icon } from "#lib/components/ui/icon/index.ts";
   import { ROW_SUBTITLE_MUTED_TYPE } from "#lib/components/ui/item/looks.ts";
-  import type { IpcError } from "#lib/ipc/bindings.ts";
+  import type {
+    IpcError,
+    LibraryListing,
+    LibrarySection,
+  } from "#lib/ipc/bindings.ts";
   import { sendingNewest } from "#lib/navigation/newest-call.ts";
   import { whileNear } from "#lib/paging/in-view.ts";
   import { m } from "#lib/paraglide/messages.js";
@@ -16,6 +20,7 @@
   import { creatorRoute } from "./creator-route";
   import CreatorHeadingLink from "./CreatorHeadingLink.svelte";
   import { librarySeriesList, type ListSeries } from "./library-series.svelte";
+  import { libraryPlace } from "./library-place.ts";
   import type { KeepGroup, KeptGroup } from "./library-return";
   import SeriesCovers from "./SeriesCovers.svelte";
 
@@ -28,6 +33,8 @@
     creator,
     pointer,
     listSeries,
+    section: listedSection,
+    listedBy,
     countSeries,
     listed,
     libraryChanges,
@@ -41,12 +48,14 @@
     creator?: string | undefined;
     pointer?: string | undefined;
     listSeries: ListSeries;
+    section: LibrarySection;
+    listedBy: () => LibraryListing;
     countSeries: () => Promise<CountResult>;
     listed: unknown;
     libraryChanges: number;
     covers: Omit<
       ComponentProps<typeof SeriesCovers>,
-      "series" | "isComplete" | "onNearEnd"
+      "series" | "isComplete" | "onNearEnd" | "group"
     >;
     kept?: KeptGroup | undefined;
     keeps?: ((keep: KeepGroup) => () => void) | undefined;
@@ -62,6 +71,7 @@
   );
 
   const android = new AndroidPhone();
+  const place = libraryPlace();
   const keptAtStart = untrack(() => kept);
   const list = librarySeriesList(
     (after) => listSeries(after),
@@ -121,13 +131,20 @@
       return;
     }
     untrack(() => {
-      if (startsFromKept) {
+      if (startsFromKept && keptAtStart?.series.isReplaced !== true) {
         startsFromKept = false;
         readAgainOnceNear();
         return;
       }
+      startsFromKept = false;
       isStale = false;
-      void list.start();
+      void list.start(
+        place?.readFirst({
+          group: groupKey,
+          section: listedSection,
+          listedBy,
+        }),
+      );
       void recount();
     });
   });
@@ -204,6 +221,7 @@
     {/if}
     <SeriesCovers
       {...covers}
+      group={groupKey}
       series={list.list.items}
       isComplete={list.list.isComplete}
       onNearEnd={() => {

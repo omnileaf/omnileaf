@@ -5,6 +5,7 @@ import type {
 } from "#lib/ipc/bindings.ts";
 
 import type { ListOutcome } from "./count-failures.svelte.ts";
+import type { ReadFirstSeries } from "./library-series.svelte.ts";
 import { type KeptTabPage, TabPage } from "./tab-page.svelte.ts";
 import { tabKey } from "./library-tabs.ts";
 import { isSameValue } from "./same-value.ts";
@@ -15,6 +16,8 @@ export interface Showing {
   readonly tabs: readonly LibraryTabId[];
   readonly chosen: LibraryTabId;
   readonly reach: number;
+  /** How the chosen tab first reads a new list, a page of it unless told. */
+  readonly readFirst?: ReadFirstSeries | undefined;
 }
 
 export interface KeptHeldPage {
@@ -87,16 +90,20 @@ export class TabPages {
     };
   }
 
-  readHeldAgain(): void {
-    for (const { page } of this.held) {
-      void page.series.load();
+  readHeldAgain(readFirst?: ReadFirstSeries): void {
+    for (const { key, page } of this.held) {
+      if (key === this.#chosen && readFirst !== undefined) {
+        void page.series.start(readFirst);
+      } else {
+        void page.series.load();
+      }
       if (page.count.count !== undefined) {
         void page.count.refresh();
       }
     }
   }
 
-  show({ basis, tabs, chosen, reach }: Showing): void {
+  show({ basis, tabs, chosen, reach, readFirst }: Showing): void {
     const isNewListing =
       this.#basis === undefined || !isSameValue(basis, this.#basis);
     if (isNewListing) {
@@ -119,7 +126,12 @@ export class TabPages {
       }
       const isChosen = key === chosenKey;
       const lent = isChosen && lendsLeavingPage ? leaving : undefined;
-      return { key, page: this.#started(tab, lent, isChosen) };
+      const page = lent?.showing(tab) ?? this.#open(tab);
+      void page.series.start(isChosen ? readFirst : undefined);
+      if (!isChosen) {
+        void page.count.load();
+      }
+      return { key, page };
     });
   }
 
@@ -138,19 +150,6 @@ export class TabPages {
 
   #heldFor(key: string | undefined): TabPage | undefined {
     return this.held.find((held) => held.key === key)?.page;
-  }
-
-  #started(
-    tab: LibraryTabId,
-    lent: TabPage | undefined,
-    isChosen: boolean,
-  ): TabPage {
-    const page = lent?.showing(tab) ?? this.#open(tab);
-    void page.series.start();
-    if (!isChosen) {
-      void page.count.load();
-    }
-    return page;
   }
 
   #open(tab: LibraryTabId, kept?: KeptTabPage): TabPage {

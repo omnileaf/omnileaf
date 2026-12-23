@@ -134,7 +134,7 @@
 
   function focusButton(event: Event): void {
     event.preventDefault();
-    opener?.focus();
+    opener?.focus({ preventScroll: true });
   }
 </script>
 

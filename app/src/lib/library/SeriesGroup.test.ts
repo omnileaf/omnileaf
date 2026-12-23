@@ -6,6 +6,7 @@ import { DEFAULT_LIBRARY_VIEW, type LibrarySeries } from "#lib/ipc/bindings.ts";
 
 import type { CoverPath } from "./cover-url";
 import type { KeepGroup, KeptGroup } from "./library-return";
+import { NEW_LIBRARY_LISTING } from "./library-listing";
 import SeriesGroup from "./SeriesGroup.svelte";
 
 type CountResult = { status: "ok"; data: number };
@@ -79,6 +80,8 @@ function groupReading(reads: Reads) {
   return {
     groupKey: "manga",
     name: "Manga",
+    section: { kind: "writer" as const, name: "Author A" },
+    listedBy: () => NEW_LIBRARY_LISTING,
     listSeries: readSeries(reads),
     countSeries: () => Promise.resolve({ status: "ok" as const, data: 1 }),
     listed: { listing: "all" },
@@ -185,6 +188,8 @@ test("keeps the count of the newest listing when an older count answers last", a
       asked += 1;
       return answer?.answered ?? Promise.resolve({ status: "ok", data: 0 });
     },
+    section: { kind: "writer" as const, name: "Author A" },
+    listedBy: () => NEW_LIBRARY_LISTING,
     listed: { listing: "all" },
     libraryChanges: 0,
     covers: COVERS,

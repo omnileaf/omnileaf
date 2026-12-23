@@ -33,12 +33,12 @@ use omnileaf_db::{
         page_dimensions, person_series, place_in_series, prune_stand_ins_soon, record_page_count,
         related_series, remember_root_share, remove_book_files, remove_books_without_files,
         remove_root, root_at_locator, root_book_count, root_files, root_share, root_was_replaced,
-        series_books, series_chapter_volumes, series_count, series_file_details, series_numberings,
-        series_overview, series_page, series_people, series_sections_read, series_titles,
-        series_volume, series_volumes_read, show_root_while_missing, shown_root_names,
-        stand_in_numbers, store_page_dimensions, unread_books, up_next, visible_root_book_count,
-        writer_series_count, writer_series_page, writerless_series_count, writerless_series_page,
-        writers,
+        section_series_page, series_books, series_chapter_volumes, series_count,
+        series_file_details, series_numberings, series_overview, series_page, series_people,
+        series_place, series_sections_read, series_titles, series_volume, series_volumes_read,
+        show_root_while_missing, shown_root_names, stand_in_numbers, store_page_dimensions,
+        unread_books, up_next, visible_root_book_count, writer_series_count, writer_series_page,
+        writerless_series_count, writerless_series_page, writers,
     },
     first_launch::{finish_first_launch, first_launch_finished},
     hidden_file_types::{hidden_file_types, hide_file_type, show_file_type},
@@ -67,11 +67,11 @@ use crate::{
     FolderGroupCursor, FolderGroupId, FolderGroupPage, FolderId, FolderPage, FolderRescan,
     FolderScan, FoundLibrary, HistoryCursor, HistoryMark, HistoryOf, HistoryPage, HistorySeries,
     HomeChoice, LibraryChanges, LibraryFilter, LibraryFilterChoices, LibraryFolder,
-    LibraryFolderGroup, LibraryListing, LibrarySearch, LibraryTab, LibraryView, LibraryWriter,
-    LocalDay, LogStandIns, MissingFolder, Platform, ReadMark, ReadingSummary, ReadingWeek,
-    RemovalPreview, RemovalReport, RemovalTarget, RescanOutcome, ResolvedBookmark, ScanProgress,
-    SeriesBook, SeriesBookListing, SeriesBookPage, SeriesCursor, SeriesDetails, SeriesId,
-    SeriesOverview, SeriesPage, SeriesVolume, ShareAddress, ShareLookup, StandInsAsked,
+    LibraryFolderGroup, LibraryListing, LibrarySearch, LibrarySection, LibraryTab, LibraryView,
+    LibraryWriter, LocalDay, LogStandIns, MissingFolder, Platform, ReadMark, ReadingSummary,
+    ReadingWeek, RemovalPreview, RemovalReport, RemovalTarget, RescanOutcome, ResolvedBookmark,
+    ScanProgress, SeriesBook, SeriesBookListing, SeriesBookPage, SeriesCursor, SeriesDetails,
+    SeriesId, SeriesOverview, SeriesPage, SeriesVolume, ShareAddress, ShareLookup, StandInsAsked,
     StandInsFound, UnreachableShare, UtcOffset, WriterCursor, WriterPage,
     adult_content::{AdultSeen, AdultView},
     android_imports::AndroidImports,
@@ -924,6 +924,67 @@ impl Library {
                 let seconds_per_page = pace_seen.needed_by(connection, &listing.filter.smart)?;
                 let listing = listing.at(now_ms, adult, seconds_per_page);
                 Ok((series_page(connection, &listing, &request)?, adult))
+            })
+            .await?;
+        Ok(SeriesPage::new(page.0, page.1.setting()))
+    }
+
+    /// Where a series stands among those a section lists, or would if the filter let it through; absent for one the library no longer knows.
+    pub async fn place_in_section(
+        &self,
+        section: LibrarySection,
+        series: SeriesId,
+        listing: LibraryListing,
+    ) -> Result<Option<u32>, LibraryError> {
+        let Some(section) = section.stored() else {
+            return Ok(None);
+        };
+        let adult_seen = self.adult_seen();
+        let pace_seen = self.pace_seen();
+        let now_ms = self.now_ms();
+        Ok(self
+            .store
+            .database()
+            .read(move |connection| {
+                let adult = adult_seen.view(connection)?;
+                let seconds_per_page = pace_seen.needed_by(connection, &listing.filter.smart)?;
+                let listing = listing.at(now_ms, adult, seconds_per_page);
+                series_place(connection, &section, &listing, series.0)
+            })
+            .await?)
+    }
+
+    /// The first `rows` series a section lists, in one page.
+    pub async fn section_through(
+        &self,
+        section: LibrarySection,
+        rows: u32,
+        listing: LibraryListing,
+    ) -> Result<SeriesPage, LibraryError> {
+        let Some(section) = section.stored() else {
+            return Ok(SeriesPage {
+                series: Vec::new(),
+                next: None,
+            });
+        };
+        let adult_seen = self.adult_seen();
+        let pace_seen = self.pace_seen();
+        let request = PageRequest {
+            after: None,
+            size: PageSize::through(rows),
+        };
+        let now_ms = self.now_ms();
+        let page = self
+            .store
+            .database()
+            .read(move |connection| {
+                let adult = adult_seen.view(connection)?;
+                let seconds_per_page = pace_seen.needed_by(connection, &listing.filter.smart)?;
+                let listing = listing.at(now_ms, adult, seconds_per_page);
+                Ok((
+                    section_series_page(connection, &section, &listing, &request)?,
+                    adult,
+                ))
             })
             .await?;
         Ok(SeriesPage::new(page.0, page.1.setting()))

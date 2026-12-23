@@ -83,11 +83,13 @@ macro_rules! members_of_category {
         concat!(
             " FROM category_member CROSS JOIN series ON series.local_id = category_member.series_local_id
             WHERE category_member.category_id = ",
-            unplanned!(":category"),
+            $crate::catalog::staged_rows::unplanned!(":category"),
             " AND series.reading_stage IN (:unstarted, :in_progress, :finished)"
         )
     };
 }
+
+pub(crate) use members_of_category;
 
 const BY_TITLE_SORTED: Directions<TitlePlace> = sorted_directions! {
     candidates: members_of_category!(),

@@ -9,8 +9,9 @@
   } from "#lib/page/shown-scale.ts";
   import { shownTextScaleIn } from "#lib/page/text-scale.svelte.ts";
 
-  import { columnsOf, optionId, type Reveal } from "./grid-keys";
-  import { type DrawnRow, type HeldRow, listReorder } from "./list-reorder";
+  import { columnsOf, type GridRows, optionId, type Reveal } from "./grid-keys";
+  import { HeldFocus, type HeldRow, holdRow } from "./held-row";
+  import { type DrawnRow, listReorder } from "./list-reorder";
   import { rowWindow, type Seen } from "./row-window";
   import { scrollerOf } from "./scroller";
   import { lookInTheSharedFrame } from "./shared-frame";
@@ -38,6 +39,7 @@
     id,
     listbox,
     onRevealReady,
+    onRowsReady,
     onActiveOptionChange,
     itemRole,
     isHeading,
@@ -61,6 +63,7 @@
     listbox?: Listbox | undefined;
     onActiveOptionChange?: ((id: string | undefined) => void) | undefined;
     onRevealReady?: ((reveal: Reveal) => void) | undefined;
+    onRowsReady?: ((rows: GridRows) => void) | undefined;
     itemRole?: ((item: Item) => "listitem" | "presentation") | undefined;
     isHeading?: ((item: Item) => boolean) | undefined;
     trailingGap?: "kept" | "dropped";
@@ -101,6 +104,10 @@
   let seen: Seen = $state({ top: 0, bottom: 0 });
   let rowSizes: ReadonlyMap<string, number> = $state(new Map());
   let sizedFor: Sizing | undefined;
+  let keeping: { readonly row: HeldRow; readonly scale: number } | undefined =
+    $state.raw();
+  let keepingDone: Promise<void> | undefined;
+  const focus = new HeldFocus();
 
   const knownTotal = $derived(
     total !== undefined && total >= items.length ? total : undefined,
@@ -132,14 +139,25 @@
           sizesByIndex,
         ),
   );
+  const drawnAround: Seen = $derived.by(() => {
+    const index =
+      keeping === undefined ? undefined : indexByKey.get(keeping.row.key);
+    if (keeping === undefined || measure === undefined || index === undefined) {
+      return seen;
+    }
+    const { row, scale } = keeping;
+    const place = placeOf(index, measure);
+    const top = place.top - row.topFor(place.size * scale) / scale;
+    return { top, bottom: top + window.innerHeight / scale };
+  });
   const shown: Shown | undefined = $derived.by(() => {
     if (measure === undefined) {
       return undefined;
     }
     if (heights !== undefined) {
-      return stackWindow(heights, seen, EXTRA_ROWS);
+      return stackWindow(heights, drawnAround, EXTRA_ROWS);
     }
-    const rows = rowWindow({ count, ...measure }, seen, EXTRA_ROWS);
+    const rows = rowWindow({ count, ...measure }, drawnAround, EXTRA_ROWS);
     const gapUnderLastRow = rows.rows > 0 ? measure.droppedRowGap : 0;
     return {
       start: rows.start,
@@ -261,7 +279,7 @@
       return;
     }
     for (let pass = 0; pass < MOST_LOOKS_IN_A_FRAME; pass += 1) {
-      if (!(await lookOnce(scale))) {
+      if (keeping !== undefined || !(await lookOnce(scale))) {
         return;
       }
     }
@@ -275,15 +293,74 @@
     const grid = list;
     const top = -shownFrame.getBoundingClientRect().top / scale;
     seen = { top, bottom: top + window.innerHeight / scale };
-    const latest = measured(grid, scale);
-    if (latest !== undefined && !isSameMeasure(latest, measure)) {
-      measure = latest;
-      onColumns?.(latest.columns);
-    }
+    remeasure(grid, scale);
     await tick();
     return (
       shownFrame.isConnected && (await remeasureRows(shownFrame, grid, scale))
     );
+  }
+
+  function remeasure(grid: HTMLUListElement, scale: number): boolean {
+    const latest = measured(grid, scale);
+    if (latest === undefined || isSameMeasure(latest, measure)) {
+      return false;
+    }
+    measure = latest;
+    onColumns?.(latest.columns);
+    return true;
+  }
+
+  /** Asked again before it is done, it ends where the last one asked for goes, and every caller waits for that. */
+  function keepRow(row: HeldRow): Promise<void> {
+    const grid = list;
+    const scale = grid === null ? undefined : measurableScaleOf(grid);
+    if (grid === null || scale === undefined) {
+      return Promise.resolve();
+    }
+    keeping = { row, scale };
+    if (keepingDone === undefined) {
+      focus.note(grid);
+      keepingDone = keepRowsAsked(grid);
+    }
+    return keepingDone;
+  }
+
+  async function keepRowsAsked(grid: HTMLUListElement): Promise<void> {
+    let asked: typeof keeping;
+    try {
+      await tick();
+      focus.giveBack();
+      do {
+        asked = keeping;
+        await redrawAroundKept(grid);
+        await holdRow(grid, {
+          held: () => keeping?.row,
+          rowOf: (rowKey) => {
+            const index = indexByKey.get(rowKey);
+            return index === undefined
+              ? undefined
+              : grid.children[index - drawn.start];
+          },
+          redraw: () => redrawAroundKept(grid),
+        });
+      } while (keeping !== asked);
+    } finally {
+      keeping = undefined;
+      keepingDone = undefined;
+    }
+    await look();
+  }
+
+  async function redrawAroundKept(grid: HTMLUListElement): Promise<boolean> {
+    if (frame === null || keeping === undefined || !frame.isConnected) {
+      return false;
+    }
+    const { scale } = keeping;
+    const isRemeasured = remeasure(grid, scale);
+    await tick();
+    const isResized = await remeasureRows(frame, grid, scale);
+    await tick();
+    return isRemeasured || isResized;
   }
 
   function drawnSizeOf(
@@ -358,7 +435,7 @@
       ...changes,
     ]);
     const moved = heights.offsetOf(atTop) - before;
-    if (moved !== 0) {
+    if (moved !== 0 && keeping === undefined) {
       await tick();
       if (shownFrame.isConnected) {
         scrollerOf(shownFrame).scrollBy({ top: moved });
@@ -448,6 +525,7 @@
   const reorder = listReorder();
   let orderShown = untrack(() => orderedBy);
   let lastDrawn: Drawn = { start: 0, items: [] };
+  let lastSettled = 0;
 
   function rowsOf(grid: HTMLUListElement, { items: shownItems }: Drawn) {
     return [...grid.children].flatMap((element, offset): DrawnRow[] => {
@@ -464,25 +542,23 @@
     });
   }
 
-  function drawAround(held: HeldRow, at: Measure, scale: number): void {
-    const index = indexByKey.get(held.key);
-    if (index !== undefined) {
-      const top = placeOf(index, at).top - held.top / scale;
-      seen = { top, bottom: top + window.innerHeight / scale };
-    }
-  }
-
+  /** A row still on its way to its place is held again, since the ones on the screen then are only passing. */
   function moveIntoNewOrder(): void {
-    const scale = list === null ? undefined : measurableScaleOf(list);
-    if (list === null || measure === undefined || scale === undefined) {
+    if (list === null || measure === undefined) {
       return;
     }
-    const held = reorder
-      .leave(list, rowsOf(list, lastDrawn), lastDrawn.start === 0)
-      .find((row) => indexByKey.has(row.key));
-    if (held !== undefined) {
-      drawAround(held, measure, scale);
+    if (keeping === undefined) {
+      focus.note(list);
     }
+    const lookedAt = reorder.leave(
+      list,
+      rowsOf(list, lastDrawn),
+      lastDrawn.start === 0,
+    );
+    const held = [
+      ...(keeping === undefined ? [] : [keeping.row]),
+      ...lookedAt,
+    ].find((row) => indexByKey.has(row.key));
     void settleIntoNewOrder(list, held);
   }
 
@@ -490,22 +566,16 @@
     grid: HTMLUListElement,
     held: HeldRow | undefined,
   ): Promise<void> {
-    await tick();
-    reorder.returnFocus();
-    if (held !== undefined) {
-      await reorder.hold(
-        grid,
-        held,
-        () => {
-          const index = indexByKey.get(held.key);
-          return index === undefined
-            ? undefined
-            : grid.children[index - drawn.start];
-        },
-        look,
-      );
+    lastSettled += 1;
+    const settled = lastSettled;
+    if (held === undefined) {
+      await tick();
+      focus.giveBack();
+    } else {
+      await keepRow(held);
+      reorder.landed(grid, held);
     }
-    if (grid.isConnected) {
+    if (grid.isConnected && settled === lastSettled) {
       reorder.arrive(
         grid,
         rowsOf(grid, { start: drawn.start, items: drawnItems }),
@@ -568,6 +638,7 @@
   onMount(() => {
     const notifyActiveOption = onActiveOptionChange;
     onRevealReady?.(revealItem);
+    onRowsReady?.({ has: (one) => indexByKey.has(one), keep: keepRow });
     lookNextFrame();
     const resized = new ResizeObserver(lookBeforeDrawingWhileUnmeasured);
     const restyled = new MutationObserver(() => {

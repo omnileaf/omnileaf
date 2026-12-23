@@ -1,5 +1,5 @@
 import { createRawSnippet } from "svelte";
-import { afterEach, describe, expect, test, vi } from "vitest";
+import { afterEach, describe, expect, onTestFinished, test, vi } from "vitest";
 import { render } from "vitest-browser-svelte";
 
 import "../../app.css";
@@ -268,6 +268,28 @@ for (const [name, draw] of [
       expect(topOf(MIDDLE + 1)).toBeCloseTo(place, 0);
     });
 
+    test("takes no row as covered by a panel pinned beside the list", async () => {
+      document.body.style.paddingInlineEnd = "200px";
+      onTestFinished(() => {
+        document.body.style.paddingInlineEnd = "";
+      });
+      document.body.prepend(
+        spacer(
+          600,
+          "position: fixed; inset-block-start: 0; inset-inline-end: 0; inline-size: 200px",
+        ),
+      );
+      const items = samples();
+      const reorder = await draw({ items, orderedBy: UP });
+      await scrollTo(MIDDLE, 30);
+
+      await reorder({ items: items.toReversed(), orderedBy: DOWN });
+
+      await settled();
+      endMotions();
+      expect(topOf(MIDDLE)).toBeCloseTo(30, 0);
+    });
+
     test("asks for no more rows to find the one it holds", async () => {
       const onNearEnd = vi.fn();
       const items = samples();
@@ -392,4 +414,21 @@ test("moves the rows around the one it holds under it", async () => {
   };
   expect(zOf(MIDDLE)).toBe("1");
   expect(zOf(MIDDLE + 1)).toBe("auto");
+});
+
+test("gives the focus back to a heading the new order moves, with no row to hold", async () => {
+  const items = samples(6).map((sample) => ({
+    ...sample,
+    isHeading: sample.id === "0",
+  }));
+  const reorder = await drawGrid({ items, orderedBy: UP });
+  window.scrollTo(0, 100);
+  await settled();
+  const button = rowOf(0)?.querySelector("button");
+  button?.focus({ preventScroll: true });
+
+  await reorder({ items: items.toReversed(), orderedBy: DOWN });
+
+  await settled();
+  expect(document.activeElement?.getAttribute("data-sample")).toBe("0");
 });

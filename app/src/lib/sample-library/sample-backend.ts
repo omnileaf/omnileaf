@@ -32,6 +32,7 @@ import {
 import { assertNever } from "#lib/assert-never.ts";
 import { CommandFailure, type FakeBackend } from "#lib/ipc/fake-backend.ts";
 import { FakeFolderScans } from "#lib/ipc/fake-folder-scans.ts";
+import { FROM_ITS_LISTS } from "#lib/ipc/section-reads.ts";
 import { NEW_APP_LOCK } from "#lib/app-lock/app-lock.ts";
 import { NEW_ADULT_CONTENT } from "#lib/library/adult-content.ts";
 import { NEW_LIBRARY_LISTING } from "#lib/library/library-listing.ts";
@@ -2489,6 +2490,7 @@ export function sampleBackend(
         },
       };
     },
+    ...FROM_ITS_LISTS,
     librarySeries: async (after, chosen) => {
       await libraryReady();
       const page = pageOf(sorted(chosen), after);
