@@ -1,6 +1,6 @@
 <script lang="ts">
   import { Search, X } from "@lucide/svelte";
-  import { onMount, tick } from "svelte";
+  import { onMount } from "svelte";
 
   import { Button } from "#lib/components/ui/button/index.ts";
   import { Icon } from "#lib/components/ui/icon/index.ts";
@@ -17,6 +17,11 @@
   import { ROW_FOCUS_RING } from "#lib/components/ui/item/looks.ts";
 
   import { CONDITION_LABELS } from "./condition-labels";
+  import {
+    keepSearchInputFocus,
+    returnSearchInputFocus,
+  } from "./condition-focus";
+  import { followConditionReflow } from "./condition-reflow.svelte";
   import ConditionChips from "./ConditionChips.svelte";
   import { isComposing } from "./composition";
   import { ANDROID_SEARCH_VIEW, type FilterPlace } from "./search-look";
@@ -30,6 +35,7 @@
     conditions,
     filterPlace,
     onType,
+    onCompose,
     onRemove,
     onClear,
     onEscape,
@@ -42,7 +48,11 @@
     text: string;
     conditions: readonly FilterCondition[];
     filterPlace: FilterPlace;
-    onType: (typed: string) => void;
+    onType: (
+      typed: string,
+      caret: number,
+    ) => { text: string; caret: number } | undefined;
+    onCompose: (typed: string) => void;
     onRemove: (condition: FilterCondition) => void;
     onClear: () => void;
     onEscape: () => void;
@@ -64,28 +74,58 @@
   const hasTokens = $derived(filterPlace === "token" && conditions.length > 0);
   const canClear = $derived(text !== "" || hasTokens);
 
+  let group = $state<HTMLDivElement | null>(null);
+  let composing = $state(false);
+
+  followConditionReflow(() => ({
+    root: filterPlace === "row" ? null : group,
+    conditions,
+    isComposing: composing,
+  }));
+
   onMount(() => {
     input?.setSelectionRange(text.length, text.length);
   });
 
-  /** Puts back the text the query kept, since taking a filter word out can leave it as it was before the keystroke. */
-  async function keepText(change: () => void): Promise<void> {
-    change();
-    await tick();
-    if (input !== null && input.value !== text) {
-      input.value = text;
+  /** Takes the field's words, putting back what the query kept of them with the caret beside the same letter. */
+  function commit(field: HTMLInputElement): void {
+    const typed = field.value;
+    const kept = onType(typed, field.selectionStart ?? typed.length);
+    if (kept !== undefined && kept.text !== typed) {
+      field.value = kept.text;
+      field.setSelectionRange(kept.caret, kept.caret);
     }
   }
 
   function typeIn(event: Event & { currentTarget: HTMLInputElement }): void {
-    const typed = event.currentTarget.value;
-    void keepText(() => {
-      onType(typed);
-    });
+    const field = event.currentTarget;
+    if (composing || (event instanceof InputEvent && event.isComposing)) {
+      onCompose(field.value);
+      return;
+    }
+    commit(field);
+  }
+
+  function endComposition(
+    event: CompositionEvent & { currentTarget: HTMLInputElement },
+  ): void {
+    if (composing) {
+      composing = false;
+      commit(event.currentTarget);
+    }
+  }
+
+  /** Ends an input method's composition without taking its words, since one left running puts them back after they are cleared. */
+  function abandonComposition(): void {
+    if (composing) {
+      composing = false;
+      input?.blur();
+    }
   }
 
   function clear(): void {
-    void keepText(onClear);
+    abandonComposition();
+    onClear();
     input?.focus();
   }
 
@@ -110,7 +150,7 @@
   }
 </script>
 
-<InputGroup class={fieldClass}>
+<InputGroup bind:ref={group} class={fieldClass}>
   {#if platform === "android" && !android.isOn}
     <Icon name="search" size={SEARCH_ICON_SIZE} class="shrink-0 text-muted" />
   {:else if platform !== "android"}
@@ -133,7 +173,12 @@
             condition: CONDITION_LABELS[condition](),
           })}
           class="flex shrink-0 snap-start items-center rounded-full bg-native-button-primary px-native-search-token-inline text-native-notice-label/native-notice-label font-native-notice-label tracking-native-notice-label text-native-on-button-primary min-block-native-search-token {ROW_FOCUS_RING} focus-visible:outline-native-on-button-primary"
-          onclick={() => {
+          data-condition-reflow="condition"
+          onpointerdown={(event) => {
+            keepSearchInputFocus(event, input);
+          }}
+          onclick={(event) => {
+            returnSearchInputFocus(event, input);
             onRemove(condition);
           }}
         >
@@ -145,6 +190,7 @@
     <ConditionChips
       {conditions}
       {onRemove}
+      {input}
       look={android.isOn ? "material" : "field"}
       class={android.isOn
         ? "max-inline-2/3 min-inline-none"
@@ -162,6 +208,7 @@
     aria-autocomplete={listId === undefined ? undefined : "list"}
     aria-activedescendant={listId === undefined ? undefined : activeId}
     data-arrival-focus
+    data-condition-reflow="query"
     aria-label={m.search_field()}
     placeholder={m.search_field()}
     maxlength={SEARCH_MAX_CHARS}
@@ -173,6 +220,10 @@
       "no-search-cancel text-body large:text-search-wide ios:max-medium:self-stretch ios:max-medium:text-native-search-field/native-search-field ios:max-medium:font-native-search-field ios:max-medium:tracking-native-search-field",
       hasTokens && "shrink-0 basis-1/2",
     ]}
+    oncompositionstart={() => {
+      composing = true;
+    }}
+    oncompositionend={endComposition}
     oninput={typeIn}
     onkeydown={keyDown}
   />
@@ -181,6 +232,9 @@
       label={m.search_clear()}
       type="button"
       aria-label={m.search_clear()}
+      onpointerdown={(event: PointerEvent) => {
+        keepSearchInputFocus(event, input);
+      }}
       onclick={clear}
     >
       {#snippet child({ props })}

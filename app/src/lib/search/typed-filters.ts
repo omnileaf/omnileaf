@@ -11,6 +11,7 @@ export interface TypedFilters {
   readonly text: string;
   /** Each condition a filter word named, once, in the order typed. */
   readonly conditions: readonly FilterCondition[];
+  readonly removed: readonly { offset: number; length: number }[];
 }
 
 export function takeFilterWords(
@@ -25,15 +26,20 @@ export function takeFilterWords(
     ]),
   );
   const conditions: FilterCondition[] = [];
-  const text = typed.replace(FINISHED_WORD, (finished, word: string) => {
-    const condition = conditionOf.get(word.toLocaleLowerCase(locale));
-    if (condition === undefined) {
-      return finished;
-    }
-    if (!conditions.includes(condition)) {
-      conditions.push(condition);
-    }
-    return "";
-  });
-  return { text, conditions };
+  const removed: { offset: number; length: number }[] = [];
+  const text = typed.replace(
+    FINISHED_WORD,
+    (finished, word: string, offset: number) => {
+      const condition = conditionOf.get(word.toLocaleLowerCase(locale));
+      if (condition === undefined) {
+        return finished;
+      }
+      if (!conditions.includes(condition)) {
+        conditions.push(condition);
+      }
+      removed.push({ offset, length: finished.length });
+      return "";
+    },
+  );
+  return { text, conditions, removed };
 }
