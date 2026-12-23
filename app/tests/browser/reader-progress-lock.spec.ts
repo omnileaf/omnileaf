@@ -521,7 +521,7 @@ test(
   },
 );
 
-async function unlockStripFromPageTwo(
+async function openStripOnPageTwo(
   page: Page,
 ): Promise<{ readonly strip: Locator; readonly anchor: number }> {
   isStrip = true;
@@ -541,11 +541,18 @@ async function unlockStripFromPageTwo(
     return strip.scrollTop;
   });
   await expect.poll(() => reports).toEqual(["restored 1", "shown 2"]);
+  return { strip, anchor };
+}
+
+async function unlockStripFromPageTwo(
+  page: Page,
+): Promise<{ readonly strip: Locator; readonly anchor: number }> {
+  const opened = await openStripOnPageTwo(page);
   await lockProgress(page);
   const lock = await openSettings(page);
   await lock.press("Space");
   await closeSettings(page);
-  return { strip, anchor };
+  return opened;
 }
 
 test("retains the restored position and progress when strip height clamps the scroll", async ({
@@ -610,8 +617,13 @@ test("keeps the reported page through a cropped strip remount until deliberate s
 test("reads nothing when a locked strip changes size, and unlocks to the place it was locked at", async ({
   page,
 }) => {
-  const { strip, anchor } = await unlockStripFromPageTwo(page);
-  await lockProgress(page);
+  const { strip, anchor } = await openStripOnPageTwo(page);
+  await expect(
+    page.getByRole("button", { name: "Show the controls" }),
+  ).toBeVisible();
+  const lock = await openSettings(page);
+  await lock.press("Space");
+  await expect(lock).toBeChecked();
   await strip.evaluate((element) => {
     element.scrollTop = 0;
   });
@@ -623,8 +635,8 @@ test("reads nothing when a locked strip changes size, and unlocks to the place i
   await framesPassed(page);
   expect(reports).toEqual(["restored 1", "shown 2"]);
 
-  const lock = await openSettings(page);
   await lock.press("Space");
+  await expect(lock).not.toBeChecked();
   await closeSettings(page);
   await expect
     .poll(() => strip.evaluate((element) => element.scrollTop))
