@@ -305,6 +305,10 @@ export const commands = {
 	discardChosenBackup: (handle: string) => __TAURI_INVOKE<void>("discard_chosen_backup", { handle }),
 	restoreBackup: (handle: string) => typedError<RestoreOutcome, IpcError>(__TAURI_INVOKE("restore_backup", { handle })),
 	undoRestore: (safetyCopy: SafetyCopyId) => typedError<UndoOutcome, IpcError>(__TAURI_INVOKE("undo_restore", { safetyCopy })),
+	/**  The day, as `2026-12-20`, of the newest backup an earlier install left in the home folder, when there is one. */
+	homeBackupMadeOn: () => typedError<string | null, IpcError>(__TAURI_INVOKE("home_backup_made_on")),
+	/**  Chooses the newest backup an earlier install left in the home folder, as picking its file would. */
+	chooseHomeBackup: () => typedError<ChosenBackup, IpcError>(__TAURI_INVOKE("choose_home_backup")),
 	recentBackups: () => typedError<RecentBackup[], IpcError>(__TAURI_INVOKE("recent_backups")),
 	foldersToLink: () => typedError<FoldersToLink, IpcError>(__TAURI_INVOKE("folders_to_link")),
 	putOffLinkingFolders: () => typedError<null, IpcError>(__TAURI_INVOKE("put_off_linking_folders")),
@@ -803,6 +807,8 @@ export type FolderToLink = {
 
 /**  The folders the last restored backup named that this library still lacks, for the card that asks for them to be linked again. */
 export type FoldersToLink = {
+	/**  This library came from a backup, until that restore is undone. */
+	restored: boolean,
 	folders: FolderToLink[],
 	putOff: boolean,
 };

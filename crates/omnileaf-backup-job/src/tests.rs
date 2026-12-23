@@ -2981,6 +2981,7 @@ fn the_folders_a_restore_named_are_asked_for_until_put_off_and_again_after_the_n
         place: "Internal storage".to_owned(),
     };
 
+    let never = crate::RestoredFolders::read(data.path());
     crate::RestoredFolders::restored(data.path(), vec![folder("Comics")]).unwrap();
     let asked = crate::RestoredFolders::read(data.path());
     crate::RestoredFolders::put_off(data.path()).unwrap();
@@ -2988,6 +2989,10 @@ fn the_folders_a_restore_named_are_asked_for_until_put_off_and_again_after_the_n
     crate::RestoredFolders::restored(data.path(), vec![folder("Manga")]).unwrap();
     let again = crate::RestoredFolders::read(data.path());
 
+    assert_eq!(
+        (never.restored, asked.restored, put_off.restored),
+        (false, true, true)
+    );
     assert_eq!(
         (asked.folders, asked.put_off),
         (vec![folder("Comics")], false)

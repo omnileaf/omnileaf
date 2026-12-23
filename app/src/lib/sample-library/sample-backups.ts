@@ -67,6 +67,8 @@ export const SLOW_ANSWER_MS = 3_000;
 const HOUR_MS = 3_600_000;
 const DAY_MS = 24 * HOUR_MS;
 const LAST_BACKUP_MS = Date.UTC(2026, 11, 20, 14, 2);
+/** The day an earlier install made the backup it left in the sample's home folder. */
+export const LEFT_IN_HOME_ON = "2026-10-12";
 const SAMPLE_DEVICE = "Pixel 9 Pro";
 const LEFT_OUT_SESSIONS = 1_240;
 const LATE_DAYS = 4;
@@ -201,6 +203,9 @@ interface SampleBackupsChoice {
   readonly backUpNow: BackUpNowScenario;
   readonly copy: CopyScenario;
   readonly hidesAdult: () => boolean;
+  /** The home folder holds a backup an earlier install left. */
+  readonly leftInHome?: boolean;
+  readonly isFirstLaunch?: () => boolean;
   readonly settings?: () => AutomaticBackups;
   readonly restoreCommitted: () => void;
 }
@@ -215,6 +220,8 @@ type BackupCommands = Pick<
   | "discardChosenBackup"
   | "restoreBackup"
   | "undoRestore"
+  | "homeBackupMadeOn"
+  | "chooseHomeBackup"
   | "recentBackups"
   | "foldersToLink"
   | "putOffLinkingFolders"
@@ -260,6 +267,7 @@ export function sampleBackupCommands(
   const beforeRestoring: RecentBackup[] = [];
   const manual: RecentBackup[] = [];
   let foldersToLink = {
+    restored: false,
     folders: [] as { name: string; place: string }[],
     putOff: false,
   };
@@ -337,6 +345,20 @@ export function sampleBackupCommands(
     if (choice.restore === "fails") {
       return { kind: "failed" };
     }
+    foldersToLink = {
+      restored: true,
+      folders: SAMPLE_FOLDERS_TO_LINK.map((folder) => ({ ...folder })),
+      putOff: false,
+    };
+    choice.restoreCommitted();
+    if (choice.isFirstLaunch?.() === true) {
+      return {
+        kind: "restored",
+        safetyCopy: null,
+        foldersToLink: foldersToLink.folders,
+        historyLeftOut: null,
+      };
+    }
     const madeAt = LAST_BACKUP_MS + HOUR_MS;
     const safetyCopy: RecentId = {
       place: "homeBackups",
@@ -348,11 +370,6 @@ export function sampleBackupCommands(
       atMs: madeAt,
       device: SAMPLE_DEVICE,
     });
-    foldersToLink = {
-      folders: SAMPLE_FOLDERS_TO_LINK.map((folder) => ({ ...folder })),
-      putOff: false,
-    };
-    choice.restoreCommitted();
     return {
       kind: "restored",
       safetyCopy: { id: safetyCopy, digest: safetyCopy.file },
@@ -373,7 +390,7 @@ export function sampleBackupCommands(
     if (choice.undo === "bookopen") {
       return "bookOpen";
     }
-    foldersToLink = { folders: [], putOff: false };
+    foldersToLink = { restored: false, folders: [], putOff: false };
     choice.restoreCommitted();
     return "undone";
   };
@@ -441,6 +458,12 @@ export function sampleBackupCommands(
       )
         ? undo()
         : "failed",
+    homeBackupMadeOn: () =>
+      choice.leftInHome === true ? LEFT_IN_HOME_ON : null,
+    chooseHomeBackup: () =>
+      choice.leftInHome === true
+        ? choose()
+        : { kind: "refused", refusal: "unreadable" },
     recentBackups: () => [
       ...manual,
       ...sampleRecent(choice.state, beforeRestoring),

@@ -22,13 +22,15 @@ export type BackupsCommands = Pick<
   | "putOffLinkingFolders"
 >;
 
-const NO_FOLDERS: FoldersToLink = { folders: [], putOff: false };
+type AskedFolders = Pick<FoldersToLink, "folders" | "putOff">;
+
+const NO_FOLDERS: AskedFolders = { folders: [], putOff: false };
 
 /** What Settings › Backups shows, read from the automatic record, with Back up now and the automatic settings. */
 export class BackupsPage {
   status: BackupStatus | undefined = $state.raw();
   recent: readonly RecentBackup[] = $state.raw([]);
-  foldersToLink: FoldersToLink = $state.raw(NO_FOLDERS);
+  foldersToLink: AskedFolders = $state.raw(NO_FOLDERS);
   isBackingUp = $state(false);
   isChanging = $state(false);
   #shownFailure: Notice | undefined;

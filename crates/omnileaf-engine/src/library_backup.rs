@@ -13,7 +13,7 @@ use crate::LibraryError;
 
 pub use omnileaf_db::store::portable_backup::{
     BackupHeader, BackupMaking, BackupPassword, BackupSnapshot, ExportedBackup,
-    FolderHint as BackupFolder, FolderKind as BackupFolderKind, HistoryLeftOut,
+    FolderHint as BackupFolder, FolderKind as BackupFolderKind, HistoryLeftOut, RecordCounts,
 };
 
 pub struct LibraryBackup(pub(crate) PortableBackup);
