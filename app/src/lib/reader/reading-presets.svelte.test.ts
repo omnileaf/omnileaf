@@ -237,7 +237,7 @@ test("applies a preset to this series only while settings apply to this series",
   expect(seen(reader(store, OTHER_SERIES))).toEqual(other);
 });
 
-test("applies a preset to every series while keeping the choices other series made", () => {
+test("applies a preset's look to every series and its reading mode to this one alone", () => {
   const store = memoryStore({ [ALL]: LEFT_ALONE });
   const other = reader(store, OTHER_SERIES);
   other.settings.applyTo("series");
@@ -252,11 +252,29 @@ test("applies a preset to every series while keeping the choices other series ma
   expect(target.reading.choice).toBe("rightToLeft");
   const fresh = reader(store, "new");
   expect(fresh.settings.look).toEqual({ ...LEFT_ALONE, ...SCANS.look });
-  expect(fresh.reading.choice).toBe("rightToLeft");
+  expect(fresh.reading.choice).toBe("automatic");
   const kept = reader(store, OTHER_SERIES);
   expect(kept.settings.look.background).toBe("white");
   expect(kept.reading.choice).toBe("longStrip");
 });
+
+test.each(["comics", "wideScans"] as const)(
+  "leaves a series that reads right to left as its book says when %s applies to every series",
+  (preset) => {
+    const store = memoryStore();
+    const following = (): SeriesReadingDirection =>
+      new SeriesReadingDirection(store, OTHER_SERIES, "rightToLeft", false);
+    expect(following().direction).toBe("rightToLeft");
+
+    applyPreset(reader(store), BUILT_IN_PRESETS[preset]);
+    applyPreset(reader(store), { mode: "longStrip", look: {} });
+
+    expect(following().choice).toBe("automatic");
+    expect(following().direction).toBe("rightToLeft");
+    expect(following().mode).toBe("paged");
+    expect(store.values.has("omnileaf.readingMode.newSeries")).toBe(false);
+  },
+);
 
 test("keeps a filter still being tried unless the applied preset brings its own", () => {
   const { settings, reading } = reader(memoryStore());
