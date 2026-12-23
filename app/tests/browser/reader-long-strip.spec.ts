@@ -623,6 +623,31 @@ test.describe("a long strip that changes size", () => {
     });
   }
 
+  test("finishes a step whose strip changes size on the way", async ({
+    page,
+  }) => {
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await page.setViewportSize(LANDSCAPE);
+    await openAsStrip(page);
+    await scrollPagesDown(page, 1.2);
+    await expect.poll(() => reports).toEqual(["restored 1", "shown 2"]);
+
+    const share = await strip(page).evaluate((element) => {
+      element.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "PageDown", bubbles: true }),
+      );
+      if (element instanceof HTMLElement) {
+        element.style.right = `${String(element.clientWidth / 2)}px`;
+      }
+      const image = element.querySelector("img");
+      return (
+        element.clientHeight / (image?.getBoundingClientRect().height ?? 0)
+      );
+    });
+
+    await expectHeldAt(page, 1.2 + share * SCREEN_SHARE);
+  });
+
   test.describe("with Android's page slider", () => {
     test.use({ backend: recordingBackend(onPlatform("android").backend) });
 

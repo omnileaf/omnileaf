@@ -33,6 +33,14 @@
   const LEAST_MOVE_PX = 1;
   const LEAST_MOVE_PAST_ROUNDED_SIZES_PX = 2;
 
+  const LONGEST_STEP_MS = 1000;
+
+  interface StepUnderWay {
+    readonly direction: number;
+    readonly to: number;
+    readonly startedAt: number;
+  }
+
   interface HeldPlace {
     readonly place: StripPlace;
     readonly wantedTop: number;
@@ -88,6 +96,7 @@
   let isHoldingLastPage = false;
   let held: HeldPlace | undefined;
   let scrolledToPage: number | undefined;
+  let stepUnderWay: StepUnderWay | undefined;
   let unscrolled = 0;
   let scrollRange = $state(0);
   let track = $state<HTMLDivElement | null>(null);
@@ -155,6 +164,7 @@
     if (scroller === null) {
       return;
     }
+    stepUnderWay = undefined;
     scrollForReader((element) => {
       element.scrollTop = along * (element.scrollHeight - element.clientHeight);
     });
@@ -313,9 +323,12 @@
   function putBack(element: HTMLDivElement, { place, top }: HeldPlace): void {
     const end = element.scrollHeight - element.clientHeight;
     const readerMoved = scrolledTo(element) - Math.min(top, end);
+    const leftOfStep = pixelsLeftOfStep(top);
     holdAt(element, place);
     lastScrollTop = element.scrollTop;
-    if (readerMoved >= LEAST_MOVE_PAST_ROUNDED_SIZES_PX) {
+    if (leftOfStep !== 0) {
+      stepSmoothly(element, leftOfStep);
+    } else if (readerMoved >= LEAST_MOVE_PAST_ROUNDED_SIZES_PX) {
       const from = element.scrollTop;
       element.scrollTop += readerMoved;
       if (element.scrollTop - from >= LEAST_MOVE_PX) {
@@ -324,8 +337,34 @@
     }
   }
 
+  function stepSmoothly(element: HTMLDivElement, pixels: number): void {
+    const end = element.scrollHeight - element.clientHeight;
+    stepUnderWay = {
+      direction: Math.sign(pixels),
+      to: Math.min(end, Math.max(0, element.scrollTop + pixels)),
+      startedAt: performance.now(),
+    };
+    element.scrollBy({ top: pixels, behavior: "smooth" });
+  }
+
+  /** What a new layout cuts off a smooth step at `top`; no browser takes longer than a second over one, so an older step is over. */
+  function pixelsLeftOfStep(top: number): number {
+    if (
+      stepUnderWay === undefined ||
+      performance.now() - stepUnderWay.startedAt > LONGEST_STEP_MS
+    ) {
+      return 0;
+    }
+    const { direction, to } = stepUnderWay;
+    const left = (to - top) * direction;
+    return left >= LEAST_MOVE_PX ? left * direction : 0;
+  }
+
   /** Reports the page scrolled to, never a later one for a scroll up or an earlier one for a scroll down, since a new layout may have left another page mid-screen. */
   function followReader(element: HTMLDivElement, isDown: boolean): void {
+    if (stepUnderWay !== undefined && stepUnderWay.direction > 0 !== isDown) {
+      stepUnderWay = undefined;
+    }
     const inView = pageInView(element, isDown);
     const from = scrolledToPage ?? reported;
     goOnTo(element, isDown ? Math.max(from, inView) : Math.min(from, inView));
@@ -385,6 +424,7 @@
     place: StripPlace,
     shownPage: number,
   ): void {
+    stepUnderWay = undefined;
     holdAt(element, place);
     scrolledToPage = undefined;
     reported = shownPage;
@@ -434,10 +474,12 @@
     }
     const isSmooth = animations.moves("reader") && turned === undefined;
     scrollForReader((element) => {
-      element.scrollBy({
-        top: step * element.clientHeight * SCREEN_SHARE,
-        behavior: isSmooth ? "smooth" : "instant",
-      });
+      const pixels = step * element.clientHeight * SCREEN_SHARE;
+      if (isSmooth) {
+        stepSmoothly(element, pixels);
+      } else {
+        element.scrollBy({ top: pixels, behavior: "instant" });
+      }
     });
     return true;
   }
