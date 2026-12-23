@@ -19,3 +19,9 @@ test("lifts a row grown past the bottom of the view back into it, never above th
   expect(keptTop({ ...VIEW, top: 700, height: 200 }, 300)).toBe(600);
   expect(keptTop({ ...VIEW, top: 700, height: 200 }, 1000)).toBe(100);
 });
+
+test("keeps a row clear of bars grown taller since, and as far under them as before", () => {
+  expect(keptTop({ ...VIEW, top: 108, height: 200 }, 200, 142)).toBe(142);
+  expect(keptTop({ ...VIEW, top: 340, height: 200 }, 200, 142)).toBe(340);
+  expect(keptTop({ ...VIEW, top: 50, height: 200 }, 200, 142)).toBe(92);
+});

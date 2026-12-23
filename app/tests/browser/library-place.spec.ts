@@ -476,7 +476,11 @@ test(
     await pickReadState(page, "Unread");
     await expectListed(page, unreadCount());
     await closeFilterPanel(page);
-    await expectKept(page, anchor);
+    const kept = {
+      ...anchor,
+      top: Math.max(anchor.top, await bottomOfBars(page)),
+    };
+    await expectKept(page, kept);
 
     await tile(page, anchor.number)
       .locator("[data-pickable-link]")
@@ -485,7 +489,7 @@ test(
     await page.goBack();
 
     await expectListed(page, unreadCount());
-    await expectKept(page, anchor);
+    await expectKept(page, kept);
   },
 );
 

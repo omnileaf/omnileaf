@@ -92,14 +92,18 @@ interface StandIn {
   readonly found: Found | undefined;
 }
 
-/** Where a row now `height` tall goes: exactly where it was if no taller, with as much of it hidden under the bars as before, and all of it in view if it was. */
-export function keptTop(row: RowInView, height: number): number {
+/** Where a row now `height` tall goes: exactly where it was if no taller, with as much of it hidden under the bars, which now end at `barsEnd`, as before, and all of it in view if it was. */
+export function keptTop(
+  row: RowInView,
+  height: number,
+  barsEnd = row.view.top,
+): number {
   const { view } = row;
   if (row.top < view.top) {
-    return view.top + (row.top - view.top) * (height / row.height);
+    return barsEnd + (row.top - view.top) * (height / row.height);
   }
   const lowest = Math.max(view.bottom, row.top + row.height) - height;
-  return Math.max(view.top, Math.min(row.top, lowest));
+  return Math.max(barsEnd, Math.min(row.top, lowest));
 }
 
 function seriesOf({ order, index }: KeptPlace): SeriesId | undefined {
@@ -336,12 +340,13 @@ export class LibraryPlace {
             kept,
             found: this.#found,
           };
+    const barsEnd = this.#viewNow(screen)?.top;
     this.#landing += 1;
     try {
       if (landing !== undefined) {
         await landing.grid.rows.keep({
           key: landing.id,
-          topFor: (height) => keptTop(kept.row, height),
+          topFor: (height) => keptTop(kept.row, height, barsEnd),
         });
       }
     } finally {
@@ -466,14 +471,18 @@ export class LibraryPlace {
     return id !== undefined && id !== kept && id !== this.#landedOn?.id;
   }
 
+  #viewNow(screen: Element): View | undefined {
+    const [first] = this.#inOrder();
+    return first === undefined ? undefined : viewOver(first.host, screen);
+  }
+
   /** Absent only while nothing is listed, as the reader then has nowhere else to look. */
   #placeNow(screen: Element): Kept | undefined {
     const grids = this.#inOrder();
-    const [first] = grids;
-    if (first === undefined) {
+    const view = this.#viewNow(screen);
+    if (view === undefined) {
       return undefined;
     }
-    const view = viewOver(first.host, screen);
     const rows = rowsOnScreen(grids, view);
     const focused = rows.find(({ isFocused }) => isFocused);
     if (focused === undefined && isSeenFromStart(grids, view)) {

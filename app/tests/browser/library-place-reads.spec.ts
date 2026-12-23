@@ -13,6 +13,8 @@ import {
 } from "../../src/lib/library/library-listing.ts";
 import {
   type Anchor,
+  bottomOfBars,
+  closeFilterPanel,
   expectKept,
   expectListed,
   filterPanel,
@@ -606,3 +608,21 @@ test(
     expect(asked.throughs).toHaveLength(1);
   },
 );
+
+test("shows the row kept below the filters chosen, which take room as the panel beside the list closes", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(isMobile, "the panel docks on a desktop");
+  await openLibrary(page);
+  await openSortAndFilter(page);
+  await pickReadState(page, "In progress");
+  await expectListed(page, LIBRARY.length / EVERY_NEXT);
+  const anchor = await readAt(page, DEEP, DEEP / EVERY_NEXT);
+  const before = await bottomOfBars(page);
+
+  await closeFilterPanel(page);
+
+  await expect.poll(() => bottomOfBars(page)).toBeGreaterThan(before);
+  await expectKept(page, { ...anchor, top: await bottomOfBars(page) });
+});
