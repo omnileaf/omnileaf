@@ -2837,6 +2837,11 @@
     }
   ],
   "reader_full_page": "⟦Ƒûļļ þáĝé····⟧",
+  "reader_split_spread": "⟦Šþļíţ šþŕéáð·····⟧",
+  "reader_previous_half": "⟦Þŕéṽíöûš ĥáļƒ······⟧",
+  "reader_next_half": "⟦Ñéẋţ ĥáļƒ····⟧",
+  "reader_half_of": "⟦Ĥáļƒ {half} öƒ {count}·········⟧",
+  "reader_split_unavailable": "⟦Ñö šþļíţ šþŕéáð öñ ţĥíš þáĝé············⟧",
   "reader_guided_panels": "⟦Ĝûíðéð þáñéļš······⟧",
   "reader_previous_panel": "⟦Þŕéṽíöûš þáñéļ······⟧",
   "reader_next_panel": "⟦Ñéẋţ þáñéļ····⟧",

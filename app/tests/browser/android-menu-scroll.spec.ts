@@ -245,7 +245,7 @@ const KINDS: readonly MenuKind[] = [
   {
     name: "the reader's More menu",
     open: async (page) => {
-      const viewport = { width: 450, height: 640 };
+      const viewport = { width: 520, height: 700 };
       await page.setViewportSize(viewport);
       await openReader(page, { fit: "width" });
       await page.getByRole("button", { name: READER_MORE }).click();
@@ -255,10 +255,14 @@ const KINDS: readonly MenuKind[] = [
         menu,
         dragChoice: menu.getByRole("menuitem").first(),
         backdrop: page.locator("[data-dialog-overlay]"),
-        outside: async () => ({
-          x: viewport.width / 2,
-          y: (await boxOf(page.getByRole("dialog"))).y / 2,
-        }),
+        outside: async () => {
+          const header = await boxOf(page.locator("main > header"));
+          const sheet = await boxOf(page.getByRole("dialog"));
+          return {
+            x: viewport.width / 2,
+            y: (header.y + header.height + sheet.y) / 2,
+          };
+        },
       };
     },
   },

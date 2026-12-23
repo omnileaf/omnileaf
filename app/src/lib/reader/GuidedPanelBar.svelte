@@ -5,6 +5,7 @@
   import { m } from "#lib/paraglide/messages.js";
 
   let {
+    label,
     reversed,
     previousLabel,
     nextLabel,
@@ -13,6 +14,7 @@
     onTurn,
     exit = $bindable(null),
   }: {
+    label: string;
     reversed: boolean;
     previousLabel: string;
     nextLabel: string;
@@ -34,7 +36,7 @@
 
 <div
   role="group"
-  aria-label={m.reader_guided_panels()}
+  aria-label={label}
   class="flex flex-wrap items-center justify-center gap-xs rounded-shadcn-control bg-card px-sm py-xs text-foreground shadow-raised max-inline-full"
 >
   <Button

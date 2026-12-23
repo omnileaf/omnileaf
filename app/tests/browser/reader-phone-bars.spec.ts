@@ -44,6 +44,7 @@ const MORE_ACTIONS = [
   "Mark read",
   "Start over",
   "Guided panels",
+  "Split spread",
 ];
 const NO_BLUR = "none";
 const CLEAR = "rgba(0, 0, 0, 0)";

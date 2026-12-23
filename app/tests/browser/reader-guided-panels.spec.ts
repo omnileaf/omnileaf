@@ -338,6 +338,7 @@ test("does not offer or request panels in Screenshot mode", async ({
   await read(page);
   await page.getByRole("button", { name: READER_MORE }).click();
   await expect(page.getByText("Guided panels", { exact: true })).toHaveCount(0);
+  await expect(page.getByText("Split spread", { exact: true })).toHaveCount(0);
   await expect(page.locator("img[data-guided-panel]")).toHaveCount(0);
   expect(asked).toEqual([]);
 });

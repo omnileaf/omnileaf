@@ -59,6 +59,7 @@
   import { showWhenSlow } from "#lib/reader/show-when-slow.ts";
   import type { EdgePage, EdgeView } from "#lib/reader/page-cells.ts";
   import GuidedPanelBar from "#lib/reader/GuidedPanelBar.svelte";
+  import { splitHalf } from "#lib/reader/split-spread.ts";
   import { detectedPanels } from "#lib/reader/guided-panels.ts";
   import type { Size } from "#lib/reader/page-fit.ts";
   import PageStack from "#lib/reader/PageStack.svelte";
@@ -204,6 +205,7 @@
     opensAtEnd,
     hasJumped,
     isPagedInto,
+    splitSpread = $bindable(false),
     wayBack,
     tapWindow,
     leaveReader,
@@ -216,6 +218,7 @@
     opensAtEnd: boolean;
     hasJumped: boolean;
     isPagedInto: boolean;
+    splitSpread?: boolean;
     wayBack: ReaderWayBack;
     tapWindow: DoubleTapWindow;
     leaveReader: () => Promise<void>;
@@ -263,6 +266,7 @@
   );
   let lockedProgress = $state.raw<{
     readonly shown: number;
+    readonly isOnSecondHalf: boolean;
     readonly stripPlace: StripPlace | undefined;
   }>();
   const swipe = new Swipe(SWIPE_MIN_PX);
@@ -379,10 +383,14 @@
     | undefined = $state();
   let paged:
     | {
+        captureZoomPoint: (point: { x: number; y: number }) => () => void;
         place: () => SpreadPlace | undefined;
         shiftInFlight: () => number;
         canPanAcross: () => boolean;
-        holdPoint: (point: { x: number; y: number }) => void;
+        holdPoint: (
+          point: { x: number; y: number },
+          staysThroughResize: boolean,
+        ) => void;
         imageState: (
           path: PagePanelsRequest["path"],
         ) => Size | "failed" | undefined;
@@ -437,6 +445,7 @@
   const ZOOM_STEP = 1.25;
   const ZOOM_MOST = 4;
   const ZOOM_DOUBLE = 2;
+  const partNumber = new Intl.NumberFormat(getLocale());
   const percent = new Intl.NumberFormat(getLocale(), { style: "percent" });
   /** How far Light dims a page at its lowest brightness and tints it at its warmest. */
   const DIMMEST = 0.8;
@@ -544,10 +553,16 @@
     }
   });
   const isOffPages = $derived(turner.isPastEnd || leaving !== undefined);
+  type PageMode = "full" | "guided" | "split";
   let guided = $state(false);
-  let guidedIndex = $state(0);
-  let guidedJump = $state(0);
-  let guidedEntry: PagePanelsRequest["path"] | undefined;
+  const pageMode: PageMode = $derived(
+    splitSpread ? "split" : guided ? "guided" : "full",
+  );
+  let partIndex = $state(0);
+  let modeJump = $state(0);
+  let modeEntry = untrack(() =>
+    splitSpread && opensAtEnd ? book.pages.at(-1)?.path : undefined,
+  );
   let guideExit: HTMLButtonElement | null = $state(null);
   let guideHeight = $state(0);
   let footerHeight = $state(0);
@@ -557,9 +572,11 @@
         panels: ReturnType<typeof detectedPanels>;
       }
     | undefined = $state.raw();
-  const canChooseGuided = $derived(!isStrip && !screenshotMode.isOn);
-  const showsGuidance = $derived(guided && canChooseGuided && !isOffPages);
-  const showsGuidedBar = $derived(showsGuidance && !controls.isHeld);
+  const canChoosePageMode = $derived(!isStrip && !screenshotMode.isOn);
+  const showsGuidance = $derived(
+    pageMode !== "full" && canChoosePageMode && !isOffPages,
+  );
+  const showsModeBar = $derived(showsGuidance && !controls.isHeld);
   const guidanceRest = $derived(controls.isShown ? footerHeight : 0);
   let guidanceUnderPointer = $state(0);
   const guidanceOffset = $derived(Math.max(guidanceRest, guidanceUnderPointer));
@@ -578,15 +595,22 @@
       letGo();
     };
   };
-  const guidedPath = $derived(
-    showsGuidance &&
-      !isTwoUp &&
-      !isPagePanning &&
+  const modePath = $derived(
+    showsGuidance ? book.pages[turner.shown]?.path : undefined,
+  );
+  const canFramePage = $derived(
+    !isPagePanning &&
       !isSliderHeld &&
       look.fit === "screen" &&
       crop === "whole" &&
-      cropped?.crop === "whole"
-      ? book.pages[turner.shown]?.path
+      cropped?.crop === "whole",
+  );
+  const guidedPath = $derived(
+    pageMode === "guided" && !isTwoUp && canFramePage ? modePath : undefined,
+  );
+  const splitPath = $derived(
+    pageMode === "split" && spread.length === 1 && canFramePage
+      ? modePath
       : undefined,
   );
   const guidedLayout = $derived(
@@ -608,7 +632,7 @@
     }
   });
   const guidedPanel = $derived.by(() => {
-    const rect = guidedLayout?.panels[guidedIndex];
+    const rect = guidedLayout?.panels[partIndex];
     return guidedPath !== undefined &&
       guidedLayout !== undefined &&
       rect !== undefined &&
@@ -619,18 +643,39 @@
       ? { size: guidedLayout.size, rect }
       : undefined;
   });
-  const guidedPosition = $derived(
-    guidedPanel !== undefined && guidedLayout !== undefined
-      ? { index: guidedIndex + 1, count: guidedLayout.panels.length }
-      : undefined,
+  const splitImage = $derived(
+    splitPath === undefined ? undefined : paged?.imageState(splitPath),
   );
+  const splitPanel = $derived(
+    splitImage === undefined || splitImage === "failed"
+      ? undefined
+      : splitHalf(splitImage, partIndex, reading.direction),
+  );
+  const isWaitingForSplitImage = $derived(
+    splitPath !== undefined && splitImage === undefined,
+  );
+  const keepsArtworkStill = $derived(
+    showsGuidance &&
+      (pageMode === "guided" ||
+        splitPanel !== undefined ||
+        isWaitingForSplitImage),
+  );
+  const partCount = $derived(
+    splitPanel !== undefined || isWaitingForSplitImage
+      ? 2
+      : guidedPanel === undefined
+        ? 0
+        : (guidedLayout?.panels.length ?? 0),
+  );
+
   function turnLabel(turn: PageTurn): string {
-    const target = guidedIndex + TURN_STEPS[turn];
-    if (
-      guidedPosition !== undefined &&
-      target >= 0 &&
-      target < guidedPosition.count
-    ) {
+    const target = partIndex + TURN_STEPS[turn];
+    if (target >= 0 && target < partCount) {
+      if (pageMode === "split") {
+        return turn === "previous"
+          ? m.reader_previous_half()
+          : m.reader_next_half();
+      }
       return turn === "previous"
         ? m.reader_previous_panel()
         : m.reader_next_panel();
@@ -638,29 +683,37 @@
     return TURN_LABELS[turn]();
   }
 
-  const guidanceStatus = $derived(
-    guidedPosition !== undefined
-      ? m.reader_panel_of({
-          panel: guidedPosition.index,
-          count: guidedPosition.count,
-        })
-      : guidedPath !== undefined &&
-          guidedImage !== "failed" &&
-          (panelReply === undefined ||
-            (guidedLayout !== undefined && guidedImage === undefined))
-        ? m.reader_panels_loading()
-        : m.reader_panels_unavailable(),
+  const modeStatus = $derived(
+    pageMode === "split"
+      ? splitPanel !== undefined
+        ? m.reader_half_of({
+            half: partNumber.format(partIndex + 1),
+            count: partNumber.format(partCount),
+          })
+        : isWaitingForSplitImage
+          ? m.reader_page_loading({ page: pageNumber })
+          : m.reader_split_unavailable()
+      : partCount > 0
+        ? m.reader_panel_of({ panel: partIndex + 1, count: partCount })
+        : guidedPath !== undefined &&
+            guidedImage !== "failed" &&
+            (panelReply === undefined ||
+              (guidedLayout !== undefined && guidedImage === undefined))
+          ? m.reader_panels_loading()
+          : m.reader_panels_unavailable(),
   );
 
   $effect(() => {
     const path = guidedPath;
     const direction = reading.direction;
-    const jump = guidedJump;
-    const entersFromEnd = path !== undefined && path === guidedEntry;
-    guidedEntry = undefined;
+    const jump = modeJump;
+    const split = pageMode === "split";
+    const entryPath = split ? modePath : path;
+    const entersFromEnd = entryPath !== undefined && entryPath === modeEntry;
+    modeEntry = undefined;
     panelReply = undefined;
     retryPanels = undefined;
-    guidedIndex = 0;
+    partIndex = split && entersFromEnd ? 1 : 0;
     if (path === undefined) {
       return;
     }
@@ -670,7 +723,7 @@
       isCurrent &&
       path === guidedPath &&
       direction === reading.direction &&
-      jump === guidedJump;
+      jump === modeJump;
     function ask(image: "pending" | "settled"): void {
       void commands.pagePanels(request).then(
         (result) => {
@@ -692,7 +745,7 @@
           const panels = detectedPanels(
             result.status === "ok" ? result.data : null,
           );
-          guidedIndex =
+          partIndex =
             entersFromEnd && panels !== undefined
               ? panels.panels.length - 1
               : 0;
@@ -711,19 +764,21 @@
     };
   });
 
-  $effect(() =>
-    showsGuidance ? takeBackWithinScreen(leaveGuided) : undefined,
-  );
+  $effect(() => (showsGuidance ? takeBackWithinScreen(fullPage) : undefined));
 
-  async function startGuided(): Promise<void> {
-    guided = true;
-    controls.hide();
+  async function choosePageMode(
+    mode: Exclude<PageMode, "full">,
+  ): Promise<void> {
+    guided = mode === "guided";
+    splitSpread = mode === "split";
     await tick();
     guideExit?.focus({ preventScroll: true });
+    controls.hide();
   }
 
-  function leaveGuided(): void {
+  function fullPage(): void {
     guided = false;
+    splitSpread = false;
     heading?.focus({ preventScroll: true });
   }
 
@@ -1141,7 +1196,7 @@
       isHoldFromAnotherBook ||
       leaving !== undefined ||
       (step > 0 && turner.isPastEnd) ||
-      (step < 0 && isOnFirstSpread() && guidedIndex === 0);
+      (step < 0 && isOnFirstSpread() && (partCount === 0 || partIndex === 0));
     if (press === "held" && isHeldPastTheBook) {
       return;
     }
@@ -1157,13 +1212,14 @@
       return;
     }
     dropWaitingTap();
-    const panel = guidedIndex + step;
-    if (
-      guidedPosition !== undefined &&
-      panel >= 0 &&
-      panel < guidedPosition.count
-    ) {
-      guidedIndex = panel;
+    if (isWaitingForSplitImage && (step > 0 || partIndex > 0)) {
+      slide = 0;
+      return;
+    }
+    const part = partIndex + step;
+    if (part >= 0 && part < partCount) {
+      slide = 0;
+      partIndex = part;
       return;
     }
     if (isStrip && !turner.isPastEnd) {
@@ -1184,8 +1240,8 @@
     }
     const target = spreads[spreadIndex + step];
     const entered = turner.isPastEnd ? turner.shown : target?.[0];
-    guidedEntry =
-      guided && step < 0 && entered !== undefined
+    modeEntry =
+      pageMode !== "full" && step < 0 && entered !== undefined
         ? book.pages[entered]?.path
         : undefined;
     if (target === undefined && !turner.isPastEnd && !isStrip) {
@@ -1198,6 +1254,7 @@
         return;
       }
     }
+    const canSlide = !keepsArtworkStill;
     const from = { shown: turner.shown, isPastEnd: turner.isPastEnd };
     if (turner.isPastEnd) {
       turner.turn(step);
@@ -1208,7 +1265,7 @@
     }
     zoom = 1;
     if (turner.shown !== from.shown || turner.isPastEnd !== from.isPastEnd) {
-      isSettling = !showsGuidance && slidesPages();
+      isSettling = canSlide && slidesPages();
     }
     controls.hide();
     hasShownUpNext ||= turner.isPastEnd;
@@ -1228,6 +1285,9 @@
     const isTurnBack = leaving === "next" ? step < 0 : step > 0;
     if (hasLeft || !isTurnBack) {
       return;
+    }
+    if (leaving === "next" && splitSpread && !turner.isPastEnd) {
+      modeEntry = book.pages[turner.shown]?.path;
     }
     leaving = undefined;
     isSettling = slidesPages();
@@ -1370,11 +1430,11 @@
     if (hasLeft) {
       return;
     }
-    if (guided) {
-      guidedEntry = undefined;
-      guidedIndex = 0;
+    if (pageMode !== "full") {
+      modeEntry = undefined;
+      partIndex = 0;
       panelReply = undefined;
-      guidedJump++;
+      modeJump++;
     }
     dropWaitingTap();
     isSettling = false;
@@ -1387,6 +1447,7 @@
       if (lockedProgress === undefined) {
         lockedProgress = {
           shown: turner.shown,
+          isOnSecondHalf: pageMode === "split" && partIndex === 1,
           stripPlace: strip?.progressPlace(),
         };
         report.lockAt(pageReached);
@@ -1410,6 +1471,9 @@
       strip?.seekToPage(anchor.shown);
     }
     jumpTo(anchor.shown);
+    if (pageMode === "split" && anchor.isOnSecondHalf) {
+      modeEntry = book.pages[anchor.shown]?.path;
+    }
     report.unlockAt(pageReached);
     lockedProgress = undefined;
   }
@@ -1436,7 +1500,7 @@
     if (index !== turner.shown) {
       returnPage ??= turner.shown;
     }
-    if (index !== turner.shown || guided) {
+    if (index !== turner.shown || pageMode !== "full") {
       seekPage(index);
     }
     closePageJump();
@@ -1556,6 +1620,7 @@
   let lastPointer = { x: Number.NaN, y: Number.NaN };
   let waitingTap: ReturnType<typeof setTimeout> | undefined;
   let tappedWith = "";
+  let applyMouseZoomPoint: (() => void) | undefined;
   let isSecondTap = false;
   let isUntouchedSincePagedInto = untrack(() => isPagedInto);
   let isSecondTapOfTheTurnIn = false;
@@ -1586,6 +1651,11 @@
   }
 
   function onMiddleTap(event: MouseEvent): void {
+    if (tappedWith === "mouse" && event.detail === 1) {
+      applyMouseZoomPoint = showsGuidance
+        ? paged?.captureZoomPoint({ x: event.clientX, y: event.clientY })
+        : undefined;
+    }
     if (!isPointerClick(event) || tappedWith === "mouse") {
       onZone(event, "toggleControls");
       return;
@@ -1626,7 +1696,12 @@
       zoomTo(1);
       return;
     }
-    paged?.holdPoint({ x: event.clientX, y: event.clientY });
+    if (tappedWith === "mouse" && applyMouseZoomPoint !== undefined) {
+      applyMouseZoomPoint();
+    } else {
+      paged?.holdPoint({ x: event.clientX, y: event.clientY }, showsGuidance);
+    }
+    applyMouseZoomPoint = undefined;
     zoomTo(ZOOM_DOUBLE);
   }
 
@@ -1723,7 +1798,7 @@
 
   function onSwipeMove(event: PointerEvent): void {
     const across = swipe.moved(event);
-    if (across === undefined || hasLeft || showsGuidance) {
+    if (across === undefined || hasLeft || keepsArtworkStill) {
       return;
     }
     dropWaitingTap();
@@ -2015,11 +2090,17 @@
     showsPageCount={look.showsPageCount}
     {platform}
     onPageJump={openPageJump}
-    onGuidedPanels={canChooseGuided && !guided
+    onGuidedPanels={canChoosePageMode && pageMode !== "guided"
       ? () => {
-          void startGuided();
+          void choosePageMode("guided");
         }
       : undefined}
+    onSplitSpread={canChoosePageMode && pageMode !== "split"
+      ? () => {
+          void choosePageMode("split");
+        }
+      : undefined}
+    onFullPage={canChoosePageMode && pageMode !== "full" ? fullPage : undefined}
     onMarkRead={markRead}
     onStartOver={() => {
       jumpTo(0);
@@ -2263,7 +2344,7 @@
       )}
       inert={coversPage}
       class={["absolute inset-none", isPanelOpen && panelRoom]}
-      style:bottom={!showsGuidedBar
+      style:bottom={!showsModeBar
         ? undefined
         : `calc(var(--spacing-reader-bar-bottom) + ${String(guideHeight + guidanceOffset)}px)`}
       {...isStripShown ? {} : swipeEvents}
@@ -2313,7 +2394,7 @@
                 !isPageJumpOpen}
               {isSliderHeld}
               fit={look.fit}
-              {guidedPanel}
+              guidedPanel={splitPanel ?? guidedPanel}
               {zoom}
               isReversed={reading.direction === "rightToLeft"}
               overlay={turnZones}
@@ -2698,7 +2779,7 @@
       onClose={closeSpeed}
       onReturnFocus={returnFocusFromSpeed}
     />
-    {#if showsGuidedBar}
+    {#if showsModeBar}
       <div
         class="pointer-events-none absolute inset-x-none inset-be-reader-bar-bottom flex justify-center px-sm"
         style:margin-bottom="{guidanceOffset}px"
@@ -2714,8 +2795,11 @@
             reversed={reading.direction === "rightToLeft"}
             previousLabel={turnLabel("previous")}
             nextLabel={turnLabel("next")}
-            status={guidanceStatus}
-            onExit={leaveGuided}
+            status={modeStatus}
+            label={pageMode === "split"
+              ? m.reader_split_spread()
+              : m.reader_guided_panels()}
+            onExit={fullPage}
             onTurn={turnBy}
           />
         </div>

@@ -1,4 +1,4 @@
-import { afterEach, expect, test } from "vitest";
+import { afterEach, expect, onTestFinished, test } from "vitest";
 import { page } from "vitest/browser";
 import { render } from "vitest-browser-svelte";
 
@@ -69,6 +69,35 @@ test("names an open menu once its button points at it a moment after it opens", 
       }),
     )
     .toBeVisible();
+});
+
+test("leaves focus with the opener while the mouse moves over the menu closing", async () => {
+  const slowExit = document.createElement("style");
+  slowExit.textContent =
+    '[role="menu"] { transition: opacity 60s !important; animation: none !important; } [role="menu"][data-state="closed"] { opacity: 0 !important; }';
+  document.head.append(slowExit);
+  onTestFinished(() => {
+    slowExit.remove();
+  });
+  await render(MenuNamingHarness, { opener: "More" });
+  const opener = page.getByRole("button", { name: "More" });
+  await opener.click();
+  const item = page.getByRole("menuitem", { name: "Mark read" }).element();
+  const menu = item.closest<HTMLElement>('[role="menu"]');
+
+  await page.getByRole("menuitem", { name: "Mark read" }).click();
+  await expect.element(opener).toHaveFocus();
+  expect(menu?.isConnected).toBe(true);
+  expect(menu?.dataset.state).toBe("closed");
+  item.dispatchEvent(
+    new PointerEvent("pointermove", {
+      bubbles: true,
+      cancelable: true,
+      pointerType: "mouse",
+    }),
+  );
+
+  await expect.element(opener).toHaveFocus();
 });
 
 for (const [name, platform, size, isLocked] of [

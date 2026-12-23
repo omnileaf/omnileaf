@@ -2838,6 +2838,11 @@
     }
   ],
   "reader_full_page": "Full page",
+  "reader_split_spread": "Split spread",
+  "reader_previous_half": "Previous half",
+  "reader_next_half": "Next half",
+  "reader_half_of": "Half {half} of {count}",
+  "reader_split_unavailable": "No split spread on this page",
   "reader_guided_panels": "Guided panels",
   "reader_previous_panel": "Previous panel",
   "reader_next_panel": "Next panel",

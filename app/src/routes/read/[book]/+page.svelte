@@ -136,6 +136,7 @@
   const leaveReader = readerLeaving(() => wayBack);
   const tapWindow = readerTapWindow();
   const orientation = new ReaderOrientation();
+  let splitSpread = $state(false);
   const bookPresence = getBookPresence();
   const theme = getThemeSetting();
   let damagedBookRead: typeof shown | undefined = $state.raw();
@@ -227,6 +228,7 @@
         opensAtEnd={page.state.readerOpensAtEnd === true}
         hasJumped={page.state.readerJumped === true}
         isPagedInto={page.state.readerPagedInto === true}
+        bind:splitSpread
         {wayBack}
         {tapWindow}
         orientation={data.appInfo.platform === "android"

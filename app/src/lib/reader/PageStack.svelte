@@ -14,7 +14,7 @@
   import { sizeOfPage, type SpreadPlace } from "#lib/reader/cropped-pages.ts";
 
   import { framePanel, type GuidedPanel } from "#lib/reader/guided-panels.ts";
-  import { fittedTo, type Size } from "#lib/reader/page-fit.ts";
+  import { fittedSize, fittedTo, type Size } from "#lib/reader/page-fit.ts";
   import {
     BLANK_PAGE_LOOK,
     pageCellOf,
@@ -152,6 +152,10 @@
     readonly y: number;
     readonly shareAcross: number;
     readonly shareDown: number;
+    readonly framedImage: HTMLImageElement | null | undefined;
+    readonly page: number;
+    readonly staysThroughResize: boolean;
+    readonly appliedZoom?: number;
   }
 
   const panHintId = $props.id();
@@ -266,9 +270,18 @@
 
   $effect(() => {
     const scale = zoom;
-    untrack(() => {
-      keepHeldPoint(scale);
+    const width = spaceWidth;
+    const height = spaceHeight;
+    const page = shown;
+    if (untrack(() => heldPoint) === undefined) return;
+    const frame = requestAnimationFrame(() => {
+      if (scroller?.clientWidth === width && scroller.clientHeight === height) {
+        keepHeldPoint(scale, page);
+      }
     });
+    return () => {
+      cancelAnimationFrame(frame);
+    };
   });
 
   $effect(() => {
@@ -687,24 +700,96 @@
     return new DOMRect(left, top, right - left, bottom - top);
   }
 
-  export function holdPoint(point: { x: number; y: number }): void {
-    const box = shownPagesBox();
-    heldPoint =
-      box === undefined || box.width <= 0 || box.height <= 0
-        ? undefined
-        : {
-            ...point,
-            shareAcross: (point.x - box.left) / box.width,
-            shareDown: (point.y - box.top) / box.height,
-          };
+  function pointInArtwork(
+    point: { x: number; y: number },
+    staysThroughResize: boolean,
+  ): HeldPoint | undefined {
+    const framedImage = shownFramedImage();
+    const box = framedImage?.getBoundingClientRect() ?? shownPagesBox();
+    function sourceShare(value: number, start: number, size: number): number {
+      const share = (value - start) / size;
+      return framedImage ? Math.max(0, Math.min(1, share)) : share;
+    }
+    return box === undefined || box.width <= 0 || box.height <= 0
+      ? undefined
+      : {
+          ...point,
+          framedImage,
+          page: shown,
+          staysThroughResize,
+          shareAcross: sourceShare(point.x, box.left, box.width),
+          shareDown: sourceShare(point.y, box.top, box.height),
+        };
   }
 
-  function keepHeldPoint(scale: number): void {
+  function shownFramedImage(): HTMLImageElement | null | undefined {
+    return scroller?.querySelector<HTMLImageElement>(
+      '[data-turns="0"] img[data-guided-panel]',
+    );
+  }
+
+  export function captureZoomPoint(point: {
+    x: number;
+    y: number;
+  }): () => void {
+    const anchor = pointInArtwork(point, true);
+    return () => {
+      heldPoint = anchor;
+    };
+  }
+
+  export function holdPoint(
+    point: { x: number; y: number },
+    staysThroughResize: boolean,
+  ): void {
+    heldPoint = pointInArtwork(point, staysThroughResize);
+  }
+
+  function containedArtworkBox(image: HTMLImageElement): DOMRect {
+    const element = image.getBoundingClientRect();
+    const { width, height } = fittedSize(
+      { width: image.naturalWidth, height: image.naturalHeight },
+      element,
+    );
+    return new DOMRect(
+      element.left + (element.width - width) / 2,
+      element.top + (element.height - height) / 2,
+      width,
+      height,
+    );
+  }
+
+  const releasesZoomAnchor: Attachment<HTMLDivElement> = (element) => {
+    const release = () => {
+      heldPoint = undefined;
+    };
+    const stopPointer = on(element, "pointerdown", release);
+    const stopWheel = on(element, "wheel", release);
+    const stopKey = on(element, "keydown", release);
+    return () => {
+      stopPointer();
+      stopWheel();
+      stopKey();
+    };
+  };
+
+  function keepHeldPoint(scale: number, page: number): void {
     const held = heldPoint;
     heldPoint = undefined;
-    const box = shownPagesBox();
-    if (held === undefined || box === undefined || scale <= RESTING_ZOOM) {
+    if (
+      held === undefined ||
+      scale <= RESTING_ZOOM ||
+      held.page !== page ||
+      (held.appliedZoom !== undefined && held.appliedZoom !== scale)
+    ) {
       return;
+    }
+    const box = held.framedImage?.isConnected
+      ? containedArtworkBox(held.framedImage)
+      : shownPagesBox();
+    if (box === undefined) return;
+    if (held.staysThroughResize) {
+      heldPoint = { ...held, appliedZoom: scale };
     }
     scroller?.scrollBy({
       left: box.left + held.shareAcross * box.width - held.x,
@@ -1043,6 +1128,7 @@
         : "ltr"
       : undefined}
     bind:this={scroller}
+    {@attach releasesZoomAnchor}
     bind:clientWidth={spaceWidth}
     bind:clientHeight={spaceHeight}
     class={[

@@ -8,6 +8,7 @@
   import { closesOnBack } from "#lib/navigation/overlay-back.ts";
   import { currentPlatform } from "#lib/page/platform.ts";
 
+  import { leavesFocusOnceClosed } from "../menu-closing-focus.ts";
   import { menuLook } from "../menu-look.ts";
   import { takesTapsUnderReveal } from "../menu-reveal-taps.ts";
   import MenuShield from "../MenuShield.svelte";
@@ -29,6 +30,7 @@
     bind:ref
     {@attach closesOnBack}
     {@attach takesTapsUnderReveal}
+    {@attach leavesFocusOnceClosed}
     collisionPadding={SCREEN_EDGE_GAP_PX}
     class={cn(
       "z-menu flex flex-col rounded-menu border border-menu-edge bg-menu p-menu-pad text-foreground menu-grow fade-motion shadow-menu backdrop-blur-menu duration-flyout ease-flyout android:max-medium:fade-when-reduced android:medium:px-none android:medium:py-sm",
