@@ -3,6 +3,10 @@
   import { SvelteMap } from "svelte/reactivity";
 
   import type { Platform } from "#lib/ipc/bindings.ts";
+  import {
+    ScreenshotMode,
+    setScreenshotMode,
+  } from "#lib/screenshot-mode/screenshot-mode.svelte.ts";
 
   import { ReaderChrome, setReaderChrome } from "./reader-chrome.svelte.ts";
   import { readerSettings } from "./reader-settings.svelte.ts";
@@ -23,6 +27,13 @@
 
   setReaderChrome(untrack(() => new ReaderChrome(platform)));
   setSmartFeatures(new SmartFeatures(undefined));
+  setScreenshotMode(
+    new ScreenshotMode(
+      undefined,
+      { now: () => 0, at: () => () => undefined },
+      { setOn: () => Promise.resolve(), reportFailure: () => undefined },
+    ),
+  );
   setSkipUpNextSetting(new SkipUpNextSetting(undefined));
 
   const settings = untrack(() => readerSettings(SERIES));
