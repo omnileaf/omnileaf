@@ -830,9 +830,9 @@ test.describe(
       test("expands Reading settings on emphasized decelerate after it slid back from a drag", async ({
         page,
       }) => {
-        await page.clock.install();
         const sheet = await openReadingSettings(page);
         await settle(sheet);
+        await page.clock.install();
         await dragSheet(page, sheet, 24);
         await settle(sheet);
         await forgetStarted(page);
