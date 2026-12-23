@@ -765,6 +765,52 @@ mod tests {
         assert_eq!(change(&[]).tests_only, TestsOnly::No);
     }
 
+    fn git_in(repository: &Path, args: &[&str]) {
+        let status = std::process::Command::new("git")
+            .args([
+                "-c",
+                "user.name=Test",
+                "-c",
+                "user.email=test@example.invalid",
+            ])
+            .args(args)
+            .current_dir(repository)
+            .env("GIT_CONFIG_GLOBAL", repository.join("no-global-config"))
+            .env("GIT_CONFIG_NOSYSTEM", "1")
+            .env_remove("GIT_DIR")
+            .env_remove("GIT_WORK_TREE")
+            .env_remove("GIT_INDEX_FILE")
+            .status()
+            .unwrap();
+        assert!(status.success(), "git {args:?}");
+    }
+
+    #[test]
+    fn runs_the_device_jobs_for_a_file_renamed_out_of_the_phone_code() {
+        let repository = omnileaf_testkit::ScratchFolder::new("renamed");
+        repository.write("crates/omnileaf-db/src/lib.rs", b"pub fn open() {}\n");
+        repository.write("docs/README.md", b"# Docs\n");
+        git_in(repository.path(), &["init", "--quiet"]);
+        git_in(repository.path(), &["add", "crates", "docs"]);
+        git_in(
+            repository.path(),
+            &["commit", "--quiet", "--message", "start"],
+        );
+        git_in(
+            repository.path(),
+            &["mv", "crates/omnileaf-db/src/lib.rs", "docs/lib.rs"],
+        );
+        git_in(
+            repository.path(),
+            &["commit", "--quiet", "--message", "move"],
+        );
+
+        let changed = change_since(repository.path(), Some("HEAD^1"));
+
+        assert_ne!(changed, Change::EVERYTHING);
+        assert!(jobs_for(&changed, INTO_MAIN).device_tests);
+    }
+
     #[test]
     fn runs_everything_when_the_diff_cannot_be_read() {
         let changed = change_for(Err(anyhow::anyhow!("git diff failed")), |_| true);
