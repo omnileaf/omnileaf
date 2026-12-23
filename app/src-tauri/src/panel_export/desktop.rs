@@ -107,6 +107,12 @@ pub(super) fn share(
 }
 
 #[cfg(test)]
+pub(super) use super::ipc_tests::end_shares;
+
+#[cfg(not(test))]
+pub(super) fn end_shares(_app: &AppHandle<impl Runtime>) {}
+
+#[cfg(test)]
 mod tests {
     use omnileaf_testkit::ScratchFolder;
 

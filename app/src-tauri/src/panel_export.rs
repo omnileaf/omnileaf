@@ -37,6 +37,8 @@ use ios as destination;
 const MAX_PNG_BYTES: usize = 24 * 1024 * 1024;
 /// As long as the app stays unlocked while one of its own system screens is open.
 const PREVIEW_LIFETIME: Duration = Duration::from_mins(5);
+/// A little longer than a share lasts, since its time starts only once its file is written.
+const SHARE_WATCHED: Duration = Duration::from_mins(6);
 const CLEANUP_INTERVAL: Duration = Duration::from_secs(5);
 
 #[derive(Clone, Copy, Deserialize, Type)]
@@ -191,12 +193,15 @@ pub(crate) async fn preview_panel_export<R: Runtime>(
     if library.screenshot_mode() {
         return Ok(PanelPreview::Expired);
     }
-    let (watched, hidden) = (Arc::clone(&previews), Arc::clone(&previews));
+    let (watched, hidden) = (Arc::clone(&previews), app.clone());
     library
         .watch_for_veil(
             source.path.book_id(),
-            move || watched.is_in_use(),
-            move || hidden.revoke(),
+            move || watched.books_in_use(),
+            move || {
+                hidden.state::<Arc<PanelPreviews>>().hide();
+                end_shares(&hidden);
+            },
         )
         .await?;
     let png = match router.crop_panel(&library, source).await {
@@ -311,5 +316,14 @@ pub(crate) async fn share_panel_export<R: Runtime>(
     let Some(preview) = valid(&app, &token).await? else {
         return Ok(PanelExportOutcome::Expired);
     };
+    app.state::<Arc<PanelPreviews>>().share(
+        preview.source.path.book_id(),
+        Instant::now() + SHARE_WATCHED,
+    );
     Ok(destination::share(&app, preview).await)
+}
+
+/// Ends every share still open once something in the app hides what was shared.
+pub(crate) fn end_shares(app: &AppHandle<impl Runtime>) {
+    destination::end_shares(app);
 }

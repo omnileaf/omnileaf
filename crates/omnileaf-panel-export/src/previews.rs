@@ -30,9 +30,22 @@ struct Slot {
     rendering: Option<PagePanelCropRequest>,
     preview: Option<Arc<Preview>>,
     captures: usize,
+    shared: Vec<SharedBook>,
+}
+
+/// A book with a crop that another app may be reading until `ends`.
+#[derive(Debug)]
+struct SharedBook {
+    book: BookId,
+    ends: Instant,
 }
 
 impl Slot {
+    fn hide(&mut self) {
+        self.revoke();
+        self.shared.clear();
+    }
+
     fn revoke(&mut self) {
         self.preview = None;
         self.rendering = None;
@@ -60,11 +73,21 @@ impl PanelPreviews {
         self.slot().revoke();
     }
 
-    /// Runs `hide` and takes the preview back as one step, so no export can start in between.
-    pub fn revoke_while(&self, hide: impl FnOnce()) {
+    /// Takes the preview back and forgets the shared books, whose shares the caller ends.
+    pub fn hide(&self) {
+        self.slot().hide();
+    }
+
+    /// Runs `hiding` and [`Self::hide`] as one step, so no export can start in between.
+    pub fn hide_while(&self, hiding: impl FnOnce()) {
         let mut slot = self.slot();
-        hide();
-        slot.revoke();
+        hiding();
+        slot.hide();
+    }
+
+    /// Keeps a book in use until `ends`, while an app may read a crop of it.
+    pub fn share(&self, book: BookId, ends: Instant) {
+        self.slot().shared.push(SharedBook { book, ends });
     }
 
     pub fn closed(&self, opening: Opening) {
@@ -99,11 +122,17 @@ impl PanelPreviews {
         })
     }
 
-    /// Whether a crop is being made or its preview could still leave the app.
-    pub fn is_in_use(&self) -> bool {
+    /// The books a crop is being made of, or whose crop could still leave the app or be read by another one.
+    pub fn books_in_use(&self) -> Vec<BookId> {
         let mut slot = self.slot();
         slot.drop_expired(Instant::now());
-        slot.rendering.is_some() || slot.preview.is_some()
+        let previewed = slot.preview.as_ref().map(|preview| preview.source);
+        slot.rendering
+            .into_iter()
+            .chain(previewed)
+            .map(|source| source.path.book_id())
+            .chain(slot.shared.iter().map(|shared| shared.book))
+            .collect()
     }
 
     pub fn live(&self, token: &str) -> Option<Arc<Preview>> {
@@ -136,6 +165,7 @@ impl PanelPreviews {
 impl Slot {
     fn drop_expired(&mut self, now: Instant) {
         self.preview.take_if(|preview| preview.expires <= now);
+        self.shared.retain(|shared| shared.ends > now);
     }
 }
 
@@ -258,8 +288,8 @@ mod tests {
         let rendering = PanelPreviews::default();
         let crop = rendering.begin(source(3)).unwrap();
 
-        previews.revoke_while(|| {});
-        rendering.revoke_while(|| {});
+        previews.hide_while(|| {});
+        rendering.hide_while(|| {});
 
         assert!(previews.live("approved").is_none());
         assert!(!previews.finish("approved"));
@@ -312,14 +342,15 @@ mod tests {
     }
 
     #[test]
-    fn is_in_use_only_while_a_crop_or_its_preview_is_live() {
+    fn a_book_is_in_use_only_while_a_crop_or_its_preview_is_live() {
+        let book = opening(3).book;
         let previews = PanelPreviews::default();
         let crop = previews.begin(source(3)).unwrap();
-        let while_cropping = previews.is_in_use();
+        let while_cropping = previews.books_in_use();
         drop(crop);
-        let given_up = previews.is_in_use();
+        let given_up = previews.books_in_use();
         let approved = approved("approved");
-        let while_approved = approved.is_in_use();
+        let while_approved = approved.books_in_use();
         assert!(approved.finish("approved"));
 
         assert_eq!(
@@ -327,10 +358,36 @@ mod tests {
                 while_cropping,
                 given_up,
                 while_approved,
-                approved.is_in_use()
+                approved.books_in_use()
             ],
-            [true, false, true, false]
+            [vec![book], vec![], vec![book], vec![]]
         );
+    }
+
+    #[test]
+    fn a_shared_book_stays_in_use_through_other_previews_until_its_share_ends() {
+        let previews = approved("approved");
+        let book = opening(3).book;
+        let now = Instant::now();
+        previews.share(book, now + LIFETIME);
+        assert!(previews.finish("approved"));
+
+        previews.revoke();
+        let while_shared = previews.books_in_use();
+        previews.drop_expired(now + LIFETIME);
+
+        assert_eq!(while_shared, [book]);
+        assert_eq!(previews.books_in_use(), []);
+    }
+
+    #[test]
+    fn hiding_a_shared_book_ends_its_use() {
+        let previews = PanelPreviews::default();
+        previews.share(opening(3).book, Instant::now() + LIFETIME);
+
+        previews.hide();
+
+        assert_eq!(previews.books_in_use(), []);
     }
 
     #[test]

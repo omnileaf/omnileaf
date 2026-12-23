@@ -1,8 +1,12 @@
 use std::{
     path::{Path, PathBuf},
-    sync::{Arc, mpsc},
+    sync::{
+        Arc,
+        atomic::{AtomicUsize, Ordering},
+        mpsc,
+    },
     thread,
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 use base64::{Engine, engine::general_purpose::STANDARD};
@@ -14,7 +18,7 @@ use omnileaf_panel_export::PanelPreviews;
 use omnileaf_testkit::{ArchiveEntry, Compression, PageShape, ScratchFolder, cbz, page_png};
 use serde_json::{Value, json};
 use tauri::{
-    App, Manager, State, WebviewWindow,
+    App, AppHandle, Manager, Runtime, State, WebviewWindow,
     ipc::{CallbackFn, InvokeBody},
     test::{INVOKE_KEY, MockRuntime, get_ipc_response, mock_builder, mock_context, noop_assets},
     webview::InvokeRequest,
@@ -40,6 +44,15 @@ impl Picker {
             .await
             .map_err(|_| PanelExportOutcome::Failed)?
             .ok_or(PanelExportOutcome::Cancelled)
+    }
+}
+
+#[derive(Default)]
+struct EndedShares(AtomicUsize);
+
+pub(super) fn end_shares(app: &AppHandle<impl Runtime>) {
+    if let Some(ended) = app.try_state::<EndedShares>() {
+        ended.0.fetch_add(1, Ordering::Relaxed);
     }
 }
 
@@ -130,6 +143,7 @@ impl Reader {
             .manage(fixture.router)
             .manage(Arc::new(PanelPreviews::default()))
             .manage(PanelExports::default())
+            .manage(EndedShares::default())
             .manage(Picker {
                 entered,
                 targets: tokio::sync::Mutex::new(targets),
@@ -236,6 +250,19 @@ impl Reader {
         assert!(!scanned.is_empty());
     }
 
+    /// Ends the preview as a finished share does, while the app it went to may still read it.
+    fn share_a_panel(&self) {
+        let token = self.token();
+        let previews = self.app.state::<Arc<PanelPreviews>>();
+        let book = previews.live(&token).unwrap().source.path.book_id();
+        previews.share(book, Instant::now() + WAIT);
+        assert!(previews.finish(&token));
+    }
+
+    fn times_shares_were_ended(&self) -> usize {
+        self.app.state::<EndedShares>().0.load(Ordering::Relaxed)
+    }
+
     /// Saves a reviewed crop and runs `meanwhile` once its bytes are in the chosen file, before the save is allowed to stand.
     fn write_while(&self, meanwhile: impl FnOnce(&Self)) -> (PanelExportOutcome, PathBuf) {
         let token = self.token();
@@ -292,6 +319,30 @@ fn a_save_under_way_stands_through_a_write_that_veils_nothing() {
 
     assert_eq!(outcome, PanelExportOutcome::Saved);
     assert!(target.exists());
+}
+
+#[test]
+fn a_share_is_ended_once_its_book_is_veiled_and_not_before() {
+    let reader = Reader::open("panel-share-veil");
+    reader.share_a_panel();
+
+    reader.blur_adult_series();
+    let before = reader.times_shares_were_ended();
+    reader.mark_series_adult();
+
+    assert_eq!([before, reader.times_shares_were_ended()], [0, 1]);
+}
+
+#[test]
+fn a_share_is_ended_once_screenshot_mode_turns_on() {
+    let reader = Reader::open("panel-share-screenshot-mode");
+    reader.share_a_panel();
+
+    reader.ask("set_screenshot_mode", json!({ "on": true }));
+    let once_on = reader.times_shares_were_ended();
+    reader.ask("set_screenshot_mode", json!({ "on": false }));
+
+    assert_eq!([once_on, reader.times_shares_were_ended()], [1, 1]);
 }
 
 #[test]

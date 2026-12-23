@@ -259,7 +259,7 @@ macro_rules! app_commands {
             set_scheduled_rescans,
             set_book_open,
             set_learns_reading_speed,
-            set_screenshot_mode,
+            set_screenshot_mode::<tauri::Wry>,
             get_screenshot_mode,
             stand_in_numbers,
             copy_version_details,
@@ -2083,13 +2083,15 @@ fn set_learns_reading_speed(library: State<'_, Library>, is_on: bool) {
     clippy::needless_pass_by_value,
     reason = "Tauri hands command arguments over by value"
 )]
-pub(crate) fn set_screenshot_mode(
+pub(crate) fn set_screenshot_mode<R: tauri::Runtime>(
+    app: AppHandle<R>,
     library: State<'_, Library>,
     previews: State<'_, Arc<PanelPreviews>>,
     on: bool,
 ) {
     if on {
-        previews.revoke_while(|| library.set_screenshot_mode(on));
+        previews.hide_while(|| library.set_screenshot_mode(on));
+        crate::panel_export::end_shares(&app);
     } else {
         library.set_screenshot_mode(on);
     }
