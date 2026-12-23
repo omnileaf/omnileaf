@@ -1,6 +1,6 @@
 # Code standards
 
-The bar for every change in this repository. When trade-offs conflict, they resolve in this order: correctness, then long-term maintainability, then speed of delivery. Whatever merges becomes the pattern the next change copies.
+The bar for every change made in this repository. When trade-offs conflict, they resolve in this order: correctness, then long-term maintainability, then speed of delivery. Whatever merges becomes the pattern the next change copies.
 
 ## Design
 
