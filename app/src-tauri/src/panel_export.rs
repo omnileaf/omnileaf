@@ -101,7 +101,10 @@ pub(crate) enum PanelExportOutcome {
     /// The chosen place does not say whether the name belongs to a file that is already there.
     #[cfg_attr(
         not(target_os = "android"),
-        expect(dead_code, reason = "only an Android documents provider can leave this open")
+        expect(
+            dead_code,
+            reason = "only an Android documents provider can leave this open"
+        )
     )]
     PlaceRefused,
     /// The save or share before it has not ended.
@@ -182,15 +185,19 @@ pub(crate) async fn preview_panel_export<R: Runtime>(
     };
     let previews = app.state::<Arc<PanelPreviews>>();
     let source: PagePanelCropRequest = request.into();
-    let Some(revision) = previews.begin(source) else {
+    let Some(rendering) = previews.begin(source) else {
         return Ok(PanelPreview::Expired);
     };
     if library.screenshot_mode() {
         return Ok(PanelPreview::Expired);
     }
-    let hidden = Arc::clone(&previews);
+    let (watched, hidden) = (Arc::clone(&previews), Arc::clone(&previews));
     library
-        .watch_for_veil(source.path.book_id(), move || hidden.revoke())
+        .watch_for_veil(
+            source.path.book_id(),
+            move || watched.is_in_use(),
+            move || hidden.revoke(),
+        )
         .await?;
     let png = match router.crop_panel(&library, source).await {
         Ok(Some(png)) => png,
@@ -210,15 +217,12 @@ pub(crate) async fn preview_panel_export<R: Runtime>(
     getrandom::fill(&mut random).map_err(|error| IpcError::internal(&error))?;
     let token = format!("{:032x}", u128::from_ne_bytes(random));
     let png_base64 = STANDARD.encode(&png);
-    let approved = previews.approve(
-        revision,
-        Preview {
-            token: token.clone(),
-            source,
-            png,
-            expires: Instant::now() + PREVIEW_LIFETIME,
-        },
-    );
+    let approved = rendering.approve(Preview {
+        token: token.clone(),
+        source,
+        png,
+        expires: Instant::now() + PREVIEW_LIFETIME,
+    });
     if !approved || valid(&app, &token).await?.is_none() {
         return Ok(PanelPreview::Expired);
     }

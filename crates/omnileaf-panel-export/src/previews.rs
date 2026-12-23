@@ -86,25 +86,24 @@ impl PanelPreviews {
     }
 
     /// Starts a new crop, which replaces the last preview, or answers None during a report capture.
-    pub fn begin(&self, source: PagePanelCropRequest) -> Option<u64> {
+    pub fn begin(&self, source: PagePanelCropRequest) -> Option<Rendering<'_>> {
         let mut slot = self.slot();
         if slot.captures > 0 {
             return None;
         }
         slot.revoke();
         slot.rendering = Some(source);
-        Some(slot.revision)
+        Some(Rendering {
+            previews: self,
+            revision: slot.revision,
+        })
     }
 
-    /// Answers false when the crop was revoked or replaced while it was being made.
-    pub fn approve(&self, revision: u64, preview: Preview) -> bool {
+    /// Whether a crop is being made or its preview could still leave the app.
+    pub fn is_in_use(&self) -> bool {
         let mut slot = self.slot();
-        if slot.revision != revision {
-            return false;
-        }
-        slot.rendering = None;
-        slot.preview = Some(Arc::new(preview));
-        true
+        slot.drop_expired(Instant::now());
+        slot.rendering.is_some() || slot.preview.is_some()
     }
 
     pub fn live(&self, token: &str) -> Option<Arc<Preview>> {
@@ -137,6 +136,36 @@ impl PanelPreviews {
 impl Slot {
     fn drop_expired(&mut self, now: Instant) {
         self.preview.take_if(|preview| preview.expires <= now);
+    }
+}
+
+/// A crop being made, which counts as given up when it is dropped without a preview.
+#[derive(Debug)]
+pub struct Rendering<'previews> {
+    previews: &'previews PanelPreviews,
+    revision: u64,
+}
+
+impl Rendering<'_> {
+    /// Answers false when the crop was revoked or replaced while it was being made.
+    #[must_use]
+    pub fn approve(self, preview: Preview) -> bool {
+        let mut slot = self.previews.slot();
+        if slot.revision != self.revision {
+            return false;
+        }
+        slot.rendering = None;
+        slot.preview = Some(Arc::new(preview));
+        true
+    }
+}
+
+impl Drop for Rendering<'_> {
+    fn drop(&mut self) {
+        let mut slot = self.previews.slot();
+        if slot.revision == self.revision {
+            slot.rendering = None;
+        }
     }
 }
 
@@ -193,8 +222,7 @@ mod tests {
 
     fn approved(token: &str) -> PanelPreviews {
         let previews = PanelPreviews::default();
-        let revision = previews.begin(source(3)).unwrap();
-        assert!(previews.approve(revision, preview(token)));
+        assert!(previews.begin(source(3)).unwrap().approve(preview(token)));
         previews
     }
 
@@ -217,10 +245,10 @@ mod tests {
     fn a_new_crop_replaces_the_preview_before_it() {
         let previews = approved("first");
 
-        let revision = previews.begin(source(3)).unwrap();
+        let crop = previews.begin(source(3)).unwrap();
 
         assert!(previews.live("first").is_none());
-        assert!(previews.approve(revision, preview("second")));
+        assert!(crop.approve(preview("second")));
         assert!(previews.live("second").is_some());
     }
 
@@ -228,14 +256,14 @@ mod tests {
     fn hiding_the_page_takes_back_the_preview_and_the_crop_still_being_made() {
         let previews = approved("approved");
         let rendering = PanelPreviews::default();
-        let revision = rendering.begin(source(3)).unwrap();
+        let crop = rendering.begin(source(3)).unwrap();
 
         previews.revoke_while(|| {});
         rendering.revoke_while(|| {});
 
         assert!(previews.live("approved").is_none());
         assert!(!previews.finish("approved"));
-        assert!(!rendering.approve(revision, preview("late")));
+        assert!(!crop.approve(preview("late")));
     }
 
     #[test]
@@ -248,9 +276,9 @@ mod tests {
         assert!(previews.live("approved").is_none());
 
         let rendering = PanelPreviews::default();
-        let revision = rendering.begin(source(3)).unwrap();
+        let crop = rendering.begin(source(3)).unwrap();
         rendering.closed(opening(0));
-        assert!(!rendering.approve(revision, preview("late")));
+        assert!(!crop.approve(preview("late")));
     }
 
     #[test]
@@ -281,6 +309,28 @@ mod tests {
 
         assert!(previews.finish("approved"));
         assert!(!previews.finish("approved"));
+    }
+
+    #[test]
+    fn is_in_use_only_while_a_crop_or_its_preview_is_live() {
+        let previews = PanelPreviews::default();
+        let crop = previews.begin(source(3)).unwrap();
+        let while_cropping = previews.is_in_use();
+        drop(crop);
+        let given_up = previews.is_in_use();
+        let approved = approved("approved");
+        let while_approved = approved.is_in_use();
+        assert!(approved.finish("approved"));
+
+        assert_eq!(
+            [
+                while_cropping,
+                given_up,
+                while_approved,
+                approved.is_in_use()
+            ],
+            [true, false, true, false]
+        );
     }
 
     #[test]

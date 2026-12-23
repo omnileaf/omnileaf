@@ -295,6 +295,45 @@ fn a_save_under_way_stands_through_a_write_that_veils_nothing() {
 }
 
 #[test]
+fn the_library_stops_watching_a_book_once_its_crop_is_over() {
+    let reader = Reader::open("panel-veil-watch-ends");
+    let previews = Arc::clone(&reader.app.state::<Arc<PanelPreviews>>());
+    let held_by_the_app = Arc::strong_count(&previews);
+    let watches_after_a_write = || {
+        reader.blur_adult_series();
+        Arc::strong_count(&previews) > held_by_the_app
+    };
+    let cancel = |token: String| {
+        reader.ask("discard_panel_export", json!({ "token": token }));
+    };
+
+    let token = reader.token();
+    let while_reviewing = watches_after_a_write();
+    cancel(token);
+    let once_cancelled = watches_after_a_write();
+    let saved = reader.token();
+    let free = reader.folder.path().join("free.png");
+    assert_eq!(reader.save_as(&saved, &free), "saved");
+    let once_saved = watches_after_a_write();
+    let mut outside = reader.request.clone();
+    outside["x"] = json!(u32::MAX);
+    assert!(
+        invoke(
+            &reader.window,
+            "preview_panel_export",
+            json!({ "request": outside })
+        )
+        .is_err()
+    );
+    let once_failed = watches_after_a_write();
+
+    assert_eq!(
+        [while_reviewing, once_cancelled, once_saved, once_failed],
+        [true, false, false, false]
+    );
+}
+
+#[test]
 fn a_save_under_way_is_undone_once_a_book_is_opened() {
     let reader = Reader::open("panel-under-way-open");
 

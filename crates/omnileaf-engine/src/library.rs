@@ -2310,15 +2310,18 @@ impl Library {
             .await?)
     }
 
-    /// Whether the library blurs or leaves out the book's series as 18+. When it does not, `veiled` runs once any write makes it so, before that write's caller hears of it.
+    /// Whether the library blurs or leaves out the book's series as 18+. When it does not, `veiled` runs once any write makes it so, before that write's caller hears of it, for as long as `is_wanted`.
     pub async fn watch_for_veil(
         &self,
         book: BookId,
+        is_wanted: impl Fn() -> bool + Send + 'static,
         veiled: impl Fn() + Send + 'static,
     ) -> Result<bool, LibraryError> {
         let database = self.store.database();
         database.watch_commits(move |connection| {
-            if veils_book(connection, book).unwrap_or(true) {
+            if !is_wanted() {
+                ControlFlow::Break(())
+            } else if veils_book(connection, book).unwrap_or(true) {
                 veiled();
                 ControlFlow::Break(())
             } else {

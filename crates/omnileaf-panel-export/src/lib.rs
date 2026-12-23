@@ -2,4 +2,4 @@
 pub mod android;
 mod previews;
 
-pub use previews::{Capture, Opening, PanelPreviews, Preview};
+pub use previews::{Capture, Opening, PanelPreviews, Preview, Rendering};
