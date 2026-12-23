@@ -4,11 +4,13 @@ import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.io.File
+import java.io.FileNotFoundException
 import java.util.UUID
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
@@ -22,7 +24,13 @@ class PanelSharesTest {
     private var now = 90_000_000L
     private val revoked = mutableListOf<File>()
     private val root by lazy { File(temporary.root, "shares") }
-    private val shares by lazy { PanelShares(root, { now }, revoked::add) }
+    private val shares by lazy { PanelShares(root, { now }, ::revoke) }
+
+    /** A link still points at its file as it is revoked, so nothing can take its place in between. */
+    private fun revoke(file: File) {
+        assertTrue(file.exists())
+        revoked += file
+    }
 
     private fun staged(content: String): File = (shares.stage(content.toByteArray()) as StagedShare.Ready).file
 
@@ -67,6 +75,26 @@ class PanelSharesTest {
         assertEquals(1, wakeUps.size)
         assertEquals(listOf(file), revoked)
         assertEquals(0, root.list()?.size)
+    }
+
+    @Test
+    fun aLinkOpenedAfterItsTimeIsRefusedThoughNothingWasTidiedUp() {
+        val file = staged("crop")
+        val link = listOf("panels", requireNotNull(file.parentFile).name, file.name)
+        assertEquals("crop", shares.whileShared(link) { file.readText() })
+        afterTheLifetime()
+
+        assertThrows(FileNotFoundException::class.java) { shares.whileShared(link) { file.readText() } }
+
+        assertTrue(file.exists())
+        assertTrue(revoked.isEmpty())
+    }
+
+    @Test
+    fun aLinkToNoShareIsRefused() {
+        staged("crop")
+
+        assertThrows(FileNotFoundException::class.java) { shares.whileShared(listOf("panels", "..", "other")) { "read" } }
     }
 
     @Test

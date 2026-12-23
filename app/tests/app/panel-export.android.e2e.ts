@@ -25,6 +25,7 @@ import { FIRST_SERIES_COVER } from "./sample-book.ts";
 import { pollUntil, xpath } from "./webdriver.ts";
 
 const TEST_TIMEOUT_MS = 180_000;
+const SHARE_LIFETIME_S = 300;
 const SYSTEM_TIMEOUT_MS = 30_000;
 const PROMPT_OPENS_MS = 5_000;
 const BACK_KEY = 4;
@@ -86,6 +87,8 @@ const screenshotModeAfterReturning = (delayMs: number): string =>
     setTimeout(() => { window.__TAURI_INTERNALS__.invoke("set_screenshot_mode", { on: true }); }, ${String(delayMs)});
   });
   return true;`;
+const linkTo = (share: string): string =>
+  `content://${ANDROID_TEST_APP_ID}.panelshares/panels/${share}/${encodeURIComponent(PANEL)}`;
 const digest = (bytes: Buffer): string =>
   createHash("sha256").update(bytes).digest("hex");
 const newIn = (
@@ -346,7 +349,7 @@ describeOnEmulator("saving and sharing a panel", (appSession) => {
       expect(second).not.toEqual(first);
       expect(await sharedDigest(firstShare)).toBe(digest(first));
       expect(await sharedDigest(secondShare)).toBe(digest(second));
-      const link = `content://${ANDROID_TEST_APP_ID}.fileprovider/my_cache_images/panel-share/${firstShare}/${encodeURIComponent(PANEL)}`;
+      const link = linkTo(firstShare);
       await expect(
         adbShell(`content read --uri '${link}' 2>&1`),
       ).resolves.toMatch(/Permission Denial|SecurityException/u);
@@ -354,6 +357,55 @@ describeOnEmulator("saving and sharing a panel", (appSession) => {
       await appSession().waitFor(CROPPING);
     },
     TEST_TIMEOUT_MS,
+  );
+
+  /** Reads a link as an app that was given it, which only the system's own root user can stand in for. */
+  async function readLink(share: string): Promise<string> {
+    const answer = await adbShell(
+      `su 0 content read --uri '${linkTo(share)}' 2>&1 | sha256sum`,
+    );
+    return answer.split(" ")[0] ?? "";
+  }
+
+  /** Dates a share as old as its lifetime, on the clock that counts from the phone's start. */
+  async function endTheTimeOf(share: string): Promise<void> {
+    const started = await pollUntil(
+      async () => {
+        const upFor = Number.parseFloat(await adbShell("cat", "/proc/uptime"));
+        return upFor > SHARE_LIFETIME_S
+          ? Math.floor(upFor - SHARE_LIFETIME_S)
+          : undefined;
+      },
+      SHARE_LIFETIME_S * 1000,
+      "the phone to be on for as long as a share lasts",
+    );
+    await inTheApp(`touch -d @${String(started)} '${SHARES}/${share}'`);
+  }
+
+  test(
+    "refuses a share's link once its time is up, before and after the app is back",
+    async () => {
+      await openReview();
+      const shown = await previewed();
+      const sharedBefore = new Set(await shares());
+      await press(SHARE);
+      await shareSheetOpens();
+      const [share = ""] = newIn(await shares(), sharedBefore);
+      expect(await readLink(share)).toBe(digest(shown));
+
+      await endTheTimeOf(share);
+
+      expect(await readLink(share)).not.toBe(digest(shown));
+      expect(await sharedDigest(share)).toBe(digest(shown));
+      await pressKey(BACK_KEY);
+      await pollUntil(
+        async () => ((await shares()).includes(share) ? undefined : true),
+        SYSTEM_TIMEOUT_MS,
+        "the ended share removed as the app resumes",
+      );
+      await appSession().waitFor(CROPPING);
+    },
+    2 * TEST_TIMEOUT_MS,
   );
 
   /** Leaves the app and comes back to it locked, then unlocks it. */

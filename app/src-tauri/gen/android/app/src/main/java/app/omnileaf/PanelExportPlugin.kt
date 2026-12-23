@@ -5,6 +5,7 @@ import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.webkit.WebView
 import androidx.activity.result.ActivityResult
+import androidx.appcompat.app.AppCompatActivity
 import app.tauri.annotation.ActivityCallback
 import app.tauri.annotation.Command
 import app.tauri.annotation.InvokeArg
@@ -36,6 +37,10 @@ class PanelExportPlugin(
     private val sheet = PanelShareSheet(activity.applicationContext)
 
     override fun load(webView: WebView) {
+        PANEL_WORK.execute(sheet::endSharesInTime)
+    }
+
+    override fun onResume(activity: AppCompatActivity) {
         PANEL_WORK.execute(sheet::endSharesInTime)
     }
 

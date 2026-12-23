@@ -1,6 +1,7 @@
 package app.omnileaf
 
 import java.io.File
+import java.io.FileNotFoundException
 import java.io.IOException
 import java.util.UUID
 import kotlin.time.Duration
@@ -50,6 +51,16 @@ internal class PanelShares(
     fun remove(file: File) {
         revoke(file)
         file.parentFile?.deleteRecursively()
+    }
+
+    /** Runs [open] only while the share named in a link's path still has time left, whether or not its file was removed yet. */
+    fun <T> whileShared(
+        path: List<String>,
+        open: () -> T,
+    ): T {
+        val share = folders().firstOrNull { it.name in path }
+        if (share == null || !left(share).isPositive()) throw FileNotFoundException("the share has ended")
+        return open()
     }
 
     /** Removes every share past its lifetime, then asks to be woken when the next one ends, however early or late this ran. */
