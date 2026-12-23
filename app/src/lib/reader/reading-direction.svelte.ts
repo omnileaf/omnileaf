@@ -5,7 +5,10 @@ import {
   StoredPreference,
 } from "#lib/preferences/stored-preference.ts";
 
-import { rememberPageTurnBeforeReaderHistory } from "./reader-settings.svelte.ts";
+import {
+  rememberPageTurnBeforeReaderHistory,
+  type SettingsScope,
+} from "./reader-settings.svelte.ts";
 
 export type { ReadingDirection };
 
@@ -79,7 +82,8 @@ function detectStrip(stored: StoredPreference, seen: boolean | null): boolean {
 
 /** Which way one series reads, as chosen by hand or left to the app, which goes by what its books say. */
 export class SeriesReadingDirection {
-  choice: ReadingModeChoice = $state("automatic");
+  #choice: ReadingModeChoice = $state("automatic");
+  #triedChoice: ReadingModeChoice | undefined = $state();
 
   readonly #store: PreferenceStore | undefined;
   readonly #stored: StoredPreference;
@@ -120,7 +124,7 @@ export class SeriesReadingDirection {
     ) {
       inherited.writeIfPossible(folderDefault);
     }
-    this.choice =
+    this.#choice =
       explicitChoice ??
       folderDefault ??
       parseReadingModeChoice(
@@ -134,14 +138,38 @@ export class SeriesReadingDirection {
     this.#looksLikeStrip = detectStrip(detectedStrip, seenAsStrip);
   }
 
+  /** What the reader shows, which is the preset's choice while one is being tried. */
+  get choice(): ReadingModeChoice {
+    return this.#triedChoice ?? this.#choice;
+  }
+
   get direction(): ReadingDirection {
-    return this.choice === "leftToRight" || this.choice === "rightToLeft"
-      ? this.choice
+    return this.#directionOf(this.choice);
+  }
+
+  /** The direction the series reads in once a preset being tried is left. */
+  get keptDirection(): ReadingDirection {
+    return this.#directionOf(this.#choice);
+  }
+
+  #directionOf(choice: ReadingModeChoice): ReadingDirection {
+    return choice === "leftToRight" || choice === "rightToLeft"
+      ? choice
       : (this.#detected ?? DEFAULT_DIRECTION);
   }
 
   get mode(): ReadingMode {
-    return this.choice === "longStrip" || this.isStripDetected
+    return this.#modeOf(this.choice);
+  }
+
+  /** The mode the series reads in once a preset being tried is left. */
+  get keptMode(): ReadingMode {
+    return this.#modeOf(this.#choice);
+  }
+
+  #modeOf(choice: ReadingModeChoice): ReadingMode {
+    return choice === "longStrip" ||
+      (choice === "automatic" && this.#looksLikeStrip)
       ? "longStrip"
       : "paged";
   }
@@ -158,8 +186,20 @@ export class SeriesReadingDirection {
 
   choose(choice: ReadingModeChoice): void {
     rememberPageTurnBeforeReaderHistory(this.#store, [this.#stored.read()]);
-    this.choice = choice;
+    this.#choice = choice;
     this.#stored.writeIfPossible(choice);
+  }
+
+  tryChoice(choice: ReadingModeChoice | undefined): void {
+    this.#triedChoice = choice;
+  }
+
+  /** Reads this series as `choice`, and with `all` every series that has no choice of its own too. */
+  chooseFor(scope: SettingsScope, choice: ReadingModeChoice): void {
+    if (scope === "all") {
+      new NewSeriesReadingMode(this.#store).choose(choice);
+    }
+    this.choose(choice);
   }
 }
 

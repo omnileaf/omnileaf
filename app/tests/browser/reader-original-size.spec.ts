@@ -26,21 +26,21 @@ const LARGE = { width: 1800, height: 2700 };
 const MIXED_SPREAD = [SMALL, LARGE, SMALL, LARGE, LARGE];
 const ALL = "omnileaf.readerSettings.all";
 
-test.use({
-  backend: {
-    ...DEFAULT_BACKEND,
-    openBook: () => {
-      const book = readerBook(NOT_STARTED, MIXED_SPREAD.length);
-      return {
-        ...book,
-        pages: book.pages.map((page, index) => ({
-          ...page,
-          size: index === 0 ? COVER_HEADER : (MIXED_SPREAD[index] ?? LARGE),
-        })),
-      };
-    },
+const originalSizeBackend = {
+  ...DEFAULT_BACKEND,
+  openBook: () => {
+    const book = readerBook(NOT_STARTED, MIXED_SPREAD.length);
+    return {
+      ...book,
+      pages: book.pages.map((page, index) => ({
+        ...page,
+        size: index === 0 ? COVER_HEADER : (MIXED_SPREAD[index] ?? LARGE),
+      })),
+    };
   },
-});
+};
+
+test.use({ backend: originalSizeBackend });
 
 async function openBook(
   page: Page,
@@ -462,3 +462,59 @@ test.describe("on a compact Windows reader", () => {
     await expect(pan).toBeVisible();
   });
 });
+
+for (const cropFails of [false, true]) {
+  test.describe(
+    cropFails ? "with failed border cropping" : "with whole pages",
+    () => {
+      if (cropFails) {
+        test.use({
+          backend: { ...originalSizeBackend, croppedPagePaths: () => [] },
+        });
+      }
+      test("restores the panned Original page when a preset preview is cancelled", async ({
+        page,
+      }) => {
+        await openBook(page, { fit: "original", cropsBorders: cropFails });
+        await expect(image(page, 1)).toBeVisible();
+        if (cropFails) {
+          await page.getByRole("button", { name: "Don’t send" }).click();
+        }
+        await page.keyboard.press("ArrowRight");
+        await expect(image(page, 2)).toBeVisible();
+        await expect
+          .poll(() =>
+            surface(page).evaluate(
+              (element) => element.scrollWidth - element.clientWidth,
+            ),
+          )
+          .toBeGreaterThan(100);
+        await surface(page).evaluate((element) => {
+          element.scrollTo({ left: 100, top: 180, behavior: "instant" });
+        });
+        const position = () =>
+          surface(page).evaluate((element) => ({
+            x: element.scrollLeft,
+            y: element.scrollTop,
+          }));
+        const before = await position();
+        expect(before.x).toBeGreaterThan(0);
+        expect(before.y).toBeGreaterThan(0);
+        await page.getByRole("heading", { level: 1 }).focus();
+        await page.keyboard.press("m");
+        await page
+          .getByRole("button", { name: "Reading settings", exact: true })
+          .click();
+        const picker = page.getByRole("combobox", { name: "Preset" });
+        await picker.click();
+        await page.getByRole("option", { name: "Comics", exact: true }).click();
+        await page
+          .getByRole("button", { name: "Cancel preset preview" })
+          .click();
+        await page.keyboard.press("Escape");
+        await expect.poll(position).toEqual(before);
+        await expect(surface(page)).toHaveAttribute("data-shown-page", "2");
+      });
+    },
+  );
+}

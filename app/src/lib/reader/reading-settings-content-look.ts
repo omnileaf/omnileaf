@@ -18,7 +18,6 @@ export interface ReadingSettingsContentLook {
   readonly stripModeField: ModeField;
   readonly group: string;
   readonly section: string;
-  readonly firstSection: string;
   readonly heading: string;
   readonly helper: string;
   readonly pagedNote: string;
@@ -39,7 +38,6 @@ const TODAYS_LOOK: ReadingSettingsContentLook = {
   stripModeField: "beside",
   group: "flex flex-col divide-y divide-border",
   section: `${SECTION} pbs-xl`,
-  firstSection: SECTION,
   heading: "text-small font-semibold",
   helper: "text-caption text-muted",
   pagedNote: "text-caption text-muted",
@@ -56,7 +54,6 @@ const ANDROID_PHONE_LOOK: ReadingSettingsContentLook = {
   stripModeField: "row",
   group: "flex flex-col",
   section: SECTION,
-  firstSection: SECTION,
   heading: ANDROID_LIST_HEADING,
   helper: ROW_SUBTITLE_MUTED_TYPE,
   pagedNote:

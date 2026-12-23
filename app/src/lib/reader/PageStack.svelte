@@ -861,12 +861,20 @@
         };
   }
 
-  function resumePlace(): void {
-    if (startingPlace?.page === shown && scroller !== undefined) {
-      scroller.scrollTop = startingPlace.shareDown * rangeDown(scroller);
-      scroller.scrollLeft = startingPlace.shareAcross * rangeAcross(scroller);
+  export function restorePlace(target: SpreadPlace): boolean {
+    if (!isSpreadSettled || target.page !== shown || scroller === undefined) {
+      return false;
     }
-    startingPlace = undefined;
+    scroller.scrollTop = target.shareDown * rangeDown(scroller);
+    scroller.scrollLeft = target.shareAcross * rangeAcross(scroller);
+    return true;
+  }
+
+  function resumePlace(): void {
+    if (startingPlace !== undefined) {
+      restorePlace(startingPlace);
+      startingPlace = undefined;
+    }
   }
 
   /** Forgets how the page's last image fared, so an image mounted afresh shows only once it decodes and a failure clears once it loads, and a page counts as decoded only while its image is on the page. */
