@@ -15,6 +15,7 @@ import {
   BOOK_ID,
   BOOK_SERIES_ID,
   markStripSeen,
+  pressMouseBack,
   READER_MORE,
   readerBook,
   servePages,
@@ -74,6 +75,10 @@ test.use({
     },
     turnedPastEnd: () => {
       reports.push("past end");
+      return null;
+    },
+    closeBook: () => {
+      reports.push("closed");
       return null;
     },
   },
@@ -528,6 +533,58 @@ test.describe("saved progress", { tag: "@native" }, () => {
 
     await page.keyboard.press("ArrowRight");
     await expect.poll(() => reports.slice(2)).toEqual(["shown 5", "past end"]);
+  });
+
+  test("follows turns both ways after a right-to-left pair is applied at the end", async ({
+    page,
+  }) => {
+    book = opened(4, 5);
+    await open(page, {
+      [ALL]: { layout: "one" },
+      ...stored({ mode: "rightToLeft", layout: "two" }),
+    });
+    await openSettings(page);
+    await pick(page, "Evening scans");
+    await button(page, "Apply preset").click();
+    await expect(image(page, 5)).toBeInViewport();
+    await closeSettings(page);
+    await framesPassed(page);
+    expect(reports).toEqual(["restored 4"]);
+
+    await page.keyboard.press("ArrowRight");
+    await expect.poll(() => reports).toEqual(["restored 4", "shown 2"]);
+    await page.keyboard.press("ArrowLeft");
+    await expect
+      .poll(() => reports)
+      .toEqual(["restored 4", "shown 2", "shown 5"]);
+  });
+
+  test("isn't written by leaving the app or the book during a preview", async ({
+    page,
+  }) => {
+    book = opened(4, 5);
+    await open(page, SPREAD);
+    const before = await kept(page);
+    await openSettings(page);
+    await pick(page, "Evening scans");
+    await expect(image(page, 5)).toBeInViewport();
+
+    await page.evaluate(() => {
+      for (const value of ["hidden", "visible"]) {
+        Object.defineProperty(document, "visibilityState", {
+          configurable: true,
+          value,
+        });
+        document.dispatchEvent(new Event("visibilitychange"));
+      }
+    });
+    await framesPassed(page);
+    expect(reports).toEqual(["restored 4"]);
+    await pressMouseBack(page);
+    await expect(page).not.toHaveURL(/\/read\//u);
+
+    await expect.poll(() => reports).toEqual(["restored 4", "closed"]);
+    expect((await kept(page))[ALL]).toBe(before[ALL]);
   });
 
   test("isn't written while locked, and unlocking goes back to it", async ({
