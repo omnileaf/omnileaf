@@ -5,7 +5,8 @@ import { boxOf, framesPassed } from "./fixtures.ts";
 import { type Point, POINTER_TOUCH } from "./touch-finger.ts";
 
 const FINGER_ID = 1;
-const BUSY_MS = 1_200;
+export const BUSY_MS = 1_200;
+const BUSY_PATH = "/busy-page";
 
 export type BusyFrom = "the press" | "before the press is handled";
 
@@ -24,27 +25,33 @@ export async function centreOf(target: Locator): Promise<Point> {
   return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
 }
 
-/** Keeps the page's main thread from the next press until well after a long press's own timer is due. */
+/** Blocks the page's main thread from the next press until the returned function frees it, on a request it waits for, since a loop would also take the processor from the browser that has the lift to deliver. */
 export async function keepBusyFromThePress(
   page: Page,
   from: BusyFrom = "the press",
-): Promise<void> {
+): Promise<() => void> {
+  const freed = Promise.withResolvers<undefined>();
+  await page.route(`**${BUSY_PATH}`, async (route) => {
+    await freed.promise;
+    await route.fulfill({ body: "" });
+  });
   await page.evaluate(
-    ({ busyMs, capture }) => {
+    ({ path, capture }) => {
       window.addEventListener(
         "pointerdown",
         () => {
-          const until = performance.now() + busyMs;
-          let now = performance.now();
-          while (now < until) {
-            now = performance.now();
-          }
+          const waitedFor = new XMLHttpRequest();
+          waitedFor.open("GET", path, false);
+          waitedFor.send();
         },
         { capture, once: true },
       );
     },
-    { busyMs: BUSY_MS, capture: from !== "the press" },
+    { path: BUSY_PATH, capture: from !== "the press" },
   );
+  return () => {
+    freed.resolve(undefined);
+  };
 }
 
 /** Waits outside the page between touches, since Playwright's own wait asks the busy page and would send the lift only once it is free. */
@@ -53,7 +60,7 @@ async function touchABusyPage(
   at: Point,
   { heldMs, across = 0, busyFrom = "the press" }: BusyHold,
 ): Promise<void> {
-  await keepBusyFromThePress(page, busyFrom);
+  const free = await keepBusyFromThePress(page, busyFrom);
   const session = await page.context().newCDPSession(page);
   const pressedAtMs = Date.now();
   const send = (
@@ -73,6 +80,8 @@ async function touchABusyPage(
     handled.push(send("touchMove", heldMs, { x: at.x + across, y: at.y }));
   }
   handled.push(send("touchEnd", heldMs));
+  await delay(BUSY_MS - heldMs);
+  free();
   await Promise.all(handled);
   await session.detach();
 }

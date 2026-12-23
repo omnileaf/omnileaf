@@ -1,6 +1,8 @@
 import type { Locator, Page } from "@playwright/test";
+import { setTimeout as delay } from "node:timers/promises";
 
 import {
+  BUSY_MS,
   type BusyFrom,
   centreOf,
   holdOnABusyPage,
@@ -19,7 +21,6 @@ const LIBRARY = sampleSeries(6);
 const HELD_MS = 700;
 const TAPPED_MS = 200;
 const PAST_SLOP_PX = 30;
-const BUSY_MS = 900;
 const TOUCH_HANDOVER_MS = 10;
 const SETTLED_MS = 2_000;
 const FINGER_ID = 1;
@@ -151,13 +152,16 @@ test.describe("a Library cover on a busy page", { tag: "@native" }, () => {
     test.skip(browserName !== "chromium", "DevTools touches");
     await openLibrary(page);
     const at = await centreOf(seriesCover(page, 1));
-    await keepBusyFromThePress(page);
+    const free = await keepBusyFromThePress(page);
     const session = await page.context().newCDPSession(page);
 
-    await session.send("Input.dispatchTouchEvent", {
+    const pressed = session.send("Input.dispatchTouchEvent", {
       type: "touchStart",
       touchPoints: [{ id: FINGER_ID, ...at }],
     });
+    await delay(BUSY_MS);
+    free();
+    await pressed;
     await expect(choice(page, titleOf(1))).toBeChecked();
     await session.send("Input.dispatchTouchEvent", {
       type: "touchEnd",
