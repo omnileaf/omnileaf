@@ -13,6 +13,7 @@ import { CommandFailure, commandsAsked } from "./fake-backend.ts";
 import {
   BOOK_ID,
   NOT_STARTED,
+  pauseTheClock,
   readerBook,
   servePages,
   waitForTheBook,
@@ -592,11 +593,13 @@ test.describe("Android reader status bar", { tag: "@native" }, () => {
     const latestReply = Promise.withResolvers<null>();
     const replies = [firstReply, latestReply];
     delaySystemBars = () => replies.shift()?.promise ?? Promise.resolve(null);
+    await pauseTheClock(page);
 
     try {
       await page
         .getByRole("button", { name: "Hide the controls", exact: true })
         .click();
+      await page.clock.resume();
       await expect.poll(lastReportedStatusTheme).toBe("dark");
       await page
         .getByRole("button", { name: "Show the controls", exact: true })

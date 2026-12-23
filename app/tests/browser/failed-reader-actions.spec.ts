@@ -24,6 +24,7 @@ import {
   BOOK_SERIES_TITLE,
   BOOK_TITLE,
   NOT_STARTED,
+  pauseTheClock,
   readerBackend,
   readerBook,
   servePages,
@@ -58,10 +59,14 @@ const REFUSING_WRITES: FakeBackend = {
   offerInterfaceErrorReport: reports.offer,
 };
 
-async function markReadFromMore(page: Page): Promise<void> {
+async function openMore(page: Page): Promise<Locator> {
   await page.getByRole("button", { name: READER_MORE }).click();
   const more = isWide(page) ? page.getByRole("menu") : page.getByRole("dialog");
   await settle(more);
+  return more;
+}
+
+async function markReadIn(more: Locator): Promise<void> {
   await more
     .getByRole("menuitem", { name: "Mark read" })
     .or(more.getByRole("button", { name: "Mark read" }))
@@ -88,7 +93,7 @@ test.describe("a book in a library that refuses writes", () => {
   }) => {
     await openBook(page);
 
-    await markReadFromMore(page);
+    await markReadIn(await openMore(page));
 
     await expectOnlyTheFailureNotice(
       page,
@@ -119,17 +124,18 @@ test.describe(
   () => {
     test.use({ backend: REFUSING_WRITES });
 
-    test.beforeEach(async ({ page, platform }) => {
+    test.beforeEach(({ platform }) => {
       test.skip(platform !== "android", "Android shows one notice at a time");
-      await page.clock.install();
     });
 
     test("lets the warning that Mark read failed go by itself", async ({
       page,
     }) => {
       await openBook(page);
+      const more = await openMore(page);
+      await page.clock.install();
 
-      await markReadFromMore(page);
+      await markReadIn(more);
 
       await expectTheNoticeToLapse(
         page,
@@ -140,7 +146,9 @@ test.describe(
     test("keeps bookmark Retry while the app is hidden and lets it lapse after returning", async ({
       page,
     }) => {
+      await page.clock.install();
       await openBook(page);
+      await pauseTheClock(page);
 
       await bookmarkThisPage(page).click();
 

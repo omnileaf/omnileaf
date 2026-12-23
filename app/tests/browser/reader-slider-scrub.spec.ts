@@ -245,8 +245,10 @@ test.describe("scrubbing a long book's page slider", { tag: "@native" }, () => {
   }) => {
     const traffic = await openLongBook(page);
     const track = await alongTrack(slider(page));
+    await pauseTheClock(page);
     await page.mouse.move(track.grip.x, track.grip.y);
     await page.mouse.down();
+    await letThePageClockRun(page);
     await page.mouse.move(track.end.x, track.end.y, {
       steps: STEPS_PER_SWEEP,
     });
