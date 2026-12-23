@@ -1596,8 +1596,8 @@
     pauseIfRunning();
     zoom = 1;
     returnPage = undefined;
-    if (anchor.stripPlace !== undefined && strip !== undefined) {
-      strip.restoreProgress(anchor.stripPlace, anchor.shown);
+    if (isStrip && anchor.stripPlace !== undefined) {
+      strip?.restoreProgress(anchor.stripPlace, anchor.shown);
     } else {
       strip?.seekToPage(anchor.shown);
     }

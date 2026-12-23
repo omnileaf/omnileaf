@@ -367,6 +367,42 @@ test(
 );
 
 test(
+  "unlocks a strip that was turned into single pages meanwhile",
+  { tag: "@native" },
+  async ({ page }) => {
+    isStrip = true;
+    savedPage = 3;
+    await page.goto(READER);
+    await expect(page.locator("[data-strip]")).toBeVisible();
+    const lock = await openSettings(page);
+    await lock.press("Space");
+    await expect(lock).toBeChecked();
+    const mode = page.locator("[data-reading-mode]");
+    if ((await mode.evaluate(({ tagName }) => tagName)) === "SELECT") {
+      await mode.selectOption({ label: "Left to right" });
+    } else {
+      await mode.click();
+      await page
+        .getByRole("option", { name: "Left to right" })
+        .or(page.getByRole("radio", { name: "Left to right" }))
+        .click();
+    }
+    await expect(page.locator("[data-strip]")).toHaveCount(0);
+    await closeSettings(page);
+    await page.keyboard.press("End");
+    await expect(image(page, LAST_PAGE)).toBeInViewport();
+
+    const relock = await openSettings(page);
+    await relock.press("Space");
+
+    await expect(relock).not.toBeChecked();
+    await closeSettings(page);
+    await expect(image(page, 4)).toBeInViewport();
+    expect(reports).toEqual(["restored 4"]);
+  },
+);
+
+test(
   "reports the final page on an explicit turn after unlocking a spread",
   { tag: "@native" },
   async ({ page, platform }) => {
