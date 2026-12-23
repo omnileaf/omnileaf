@@ -79,6 +79,7 @@ macro_rules! app_commands {
     ($($development_only:ident),*) => {
         collect_commands![
             app_info,
+            crate::touch_feedback::play_touch_feedback,
             whats_new,
             whats_new_notice,
             library_problem,

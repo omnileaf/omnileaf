@@ -4,7 +4,7 @@ import android.content.pm.ActivityInfo
 import android.os.Build
 import kotlin.math.roundToInt
 
-private const val TABLET_SMALLEST_WIDTH_DP = 600
+internal const val TABLET_SMALLEST_WIDTH_DP = 600
 
 sealed interface ScreenOrientation {
     val isManual: Boolean

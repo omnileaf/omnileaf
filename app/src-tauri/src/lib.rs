@@ -69,6 +69,7 @@ mod system_reduced_motion;
 mod system_settings;
 mod system_sign_in;
 mod tls_provider;
+mod touch_feedback;
 mod tray;
 #[cfg(target_os = "android")]
 mod tree_storage;
@@ -203,6 +204,7 @@ fn with_android_plugins(app: tauri::Builder<tauri::Wry>) -> tauri::Builder<tauri
     let app = app
         .plugin(omnileaf_folder_access::init())
         .plugin(system_bars::plugin())
+        .plugin(touch_feedback::android::plugin())
         .plugin(power_mode::plugin())
         .plugin(android_setting::plugin::<
             system_contrast::SystemContrastSetting,

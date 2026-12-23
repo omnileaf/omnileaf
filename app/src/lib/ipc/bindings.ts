@@ -6,6 +6,7 @@ import * as __TAURI_EVENT from "@tauri-apps/api/event";
 /** Commands */
 export const commands = {
 	appInfo: () => __TAURI_INVOKE<AppInfo>("app_info"),
+	playTouchFeedback: (feedback: TouchFeedback) => __TAURI_INVOKE<void>("play_touch_feedback", { feedback }),
 	whatsNew: () => __TAURI_INVOKE<WhatsNew>("whats_new"),
 	whatsNewNotice: (lastSeen: LastSeen) => __TAURI_INVOKE<WhatsNewNotice>("whats_new_notice", { lastSeen }),
 	libraryProblem: () => __TAURI_INVOKE<"writtenByANewerVersion" | "couldNotOpen" | null>("library_problem"),
@@ -1664,6 +1665,8 @@ export type TextZoomPercent = number;
 export type Theme = "light" | "dark";
 
 export type ThemePreference = "system" | "light" | "dark";
+
+export type TouchFeedback = "toggleOn" | "toggleOff" | "selection" | "confirm";
 
 export type TrayItemChosen = "screenshotMode" | "continueReading";
 

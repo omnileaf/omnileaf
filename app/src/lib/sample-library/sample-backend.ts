@@ -2225,6 +2225,7 @@ export function sampleBackend(
       windowBackdrop: scenario.backdrop,
       checksForUpdates: updates.checks,
     }),
+    playTouchFeedback: () => undefined,
     whatsNew: updates.whatsNew,
     whatsNewNotice: updates.whatsNewNotice,
     libraryProblem: () => null,
