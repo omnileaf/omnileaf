@@ -1,3 +1,4 @@
+import type { SpreadPlace } from "./cropped-pages.ts";
 import type { Size } from "./page-fit.ts";
 
 export type PageRotation = 0 | 90 | 180 | 270;
@@ -64,4 +65,18 @@ export function turnArtworkPoint(
     default:
       return point;
   }
+}
+
+/** The same point of a page once the page is shown at another angle. */
+export function turnedPlace(
+  place: SpreadPlace,
+  from: PageRotation,
+  to: PageRotation,
+): SpreadPlace {
+  const { x, y } = turnArtworkPoint(
+    { x: place.shareAcross, y: place.shareDown },
+    from,
+    to,
+  );
+  return { ...place, shareAcross: x, shareDown: y };
 }

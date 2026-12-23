@@ -120,6 +120,7 @@
   import {
     type PageRotation,
     turnedPageSize,
+    turnedPlace,
     turnPageClockwise,
   } from "./page-rotation.ts";
   import ReadingSettings from "#lib/reader/ReadingSettings.svelte";
@@ -348,6 +349,7 @@
     | {
         readonly shown: number;
         readonly place: StripStart | SpreadPlace | undefined;
+        readonly rotation: PageRotation;
         readonly part: number;
         readonly direction: ReadingDirection;
         readonly wasScrolling: boolean;
@@ -381,6 +383,7 @@
     beforePreset = {
       shown: turner.shown,
       place: (strip ?? paged)?.place(),
+      rotation: keptRotation,
       part: partIndex,
       direction: reading.keptDirection,
       wasScrolling: pauseIfRunning(),
@@ -395,7 +398,11 @@
       return;
     }
     if (before.place !== undefined) {
-      placeToRestore = { shown: before.shown, crop, place: before.place };
+      const place =
+        before.place.kind === "spread"
+          ? turnedPlace(before.place, before.rotation, keptRotation)
+          : before.place;
+      placeToRestore = { shown: before.shown, crop, place };
     }
     if (before.direction === reading.direction) {
       returnToPart(before.part);
@@ -674,19 +681,24 @@
   const pageSizes = $derived(book.pages.map((page) => page.size));
   const isTwoUp = $derived(!isStrip && look.layout === "two");
   const spreads = $derived(spreadsOf(pageSizes, isTwoUp));
-  const chosenLayout = $derived(look.layout);
+  const shownLayout = $derived(isStrip ? "strip" : look.layout);
+  const keptLayout = $derived(
+    reading.keptMode === "longStrip" ? "strip" : settings.keptLayout,
+  );
   const rotationScope = $derived({
     page: turner.shown,
     isPastEnd: turner.isPastEnd,
-    isStrip,
-    layout: chosenLayout,
+    layout: keptLayout,
   });
   let turned = $state.raw<{
     scope: typeof rotationScope;
     angle: PageRotation;
   }>();
+  const keptRotation = $derived(
+    turned?.scope === rotationScope ? turned.angle : 0,
+  );
   const rotation = $derived(
-    turned?.scope === rotationScope && !blanksPages ? turned.angle : 0,
+    shownLayout === keptLayout && !blanksPages ? keptRotation : 0,
   );
 
   function rotatePage(): void {

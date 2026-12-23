@@ -27,9 +27,11 @@ import {
 import { SCREENSHOT_MODE_SHORTCUT } from "./screenshot-mode-names.ts";
 
 const ALL = "omnileaf.readerSettings.all";
+const PRESETS = "omnileaf.readingPresets";
 const READER = `/read/${BOOK_ID}`;
 const WIDE = { width: 1000, height: 700 };
 const TALL = { width: 700, height: 1000 };
+const LARGE = { width: 1800, height: 2700 };
 const PAGES = 5;
 const NEAR_PX = 2;
 const ZOOMED = 1.5;
@@ -95,8 +97,15 @@ test.beforeEach(() => {
   bookmarked = [];
 });
 
-async function openBook(page: Page, look: object = {}): Promise<void> {
+async function openBook(
+  page: Page,
+  look: object = {},
+  presets: Readonly<Record<string, object>> = {},
+): Promise<void> {
   await markStripSeen(page, {
+    [PRESETS]: JSON.stringify(
+      Object.entries(presets).map(([name, preset]) => ({ name, preset })),
+    ),
     [ALL]: JSON.stringify({ layout: "one", pageTurn: "instant", ...look }),
   });
   if (isStrip) {
@@ -699,6 +708,242 @@ test.describe("in a long strip", () => {
       await expect.poll(share).toBeCloseTo(before, 2);
       await expect(artwork(page, 1)).toHaveCSS("rotate", "180deg");
     }
+  });
+});
+
+test.describe("while a preset is tried", () => {
+  const SAME_LAYOUT = {
+    mode: "rightToLeft",
+    layout: "one",
+    fit: "width",
+    background: "white",
+    pageFilter: "sepia",
+  };
+  const TWO_PAGES = { layout: "two" };
+  const STRIP = { mode: "longStrip" };
+
+  async function tryPreset(page: Page, name: string): Promise<void> {
+    await page.getByRole("combobox", { name: "Preset", exact: true }).click();
+    await page.getByRole("option", { name, exact: true }).click();
+    await expect(
+      page.getByRole("listbox", { name: "Preset", includeHidden: true }),
+    ).toHaveCount(0);
+  }
+
+  async function cancelPreset(page: Page): Promise<void> {
+    await page.getByRole("button", { name: "Cancel preset preview" }).click();
+  }
+
+  async function applyPreset(page: Page): Promise<void> {
+    await page.getByRole("button", { name: "Apply preset" }).click();
+  }
+
+  /** The share of a page that sits in the middle of the reader, across and down. */
+  function middleOf(
+    page: Page,
+    number: number,
+  ): Promise<{ across: number; down: number }> {
+    return artwork(page, number).evaluate((element) => {
+      const room = element
+        .closest("[data-shown-page], [data-strip]")
+        ?.getBoundingClientRect();
+      if (room === undefined) {
+        throw new Error("the page is outside the reader");
+      }
+      const box = element.getBoundingClientRect();
+      return {
+        across: (room.x + room.width / 2 - box.x) / box.width,
+        down: (room.y + room.height / 2 - box.y) / box.height,
+      };
+    });
+  }
+
+  test(
+    "keeps the page rotated through a preset that leaves the layout alone",
+    { tag: "@native" },
+    async ({ page }) => {
+      await openBook(page, {}, { "Evening scans": SAME_LAYOUT });
+      await openSettings(page);
+      await rotateRow(page).press("Enter");
+      await expect(artwork(page, 1)).toHaveCSS("rotate", "90deg");
+
+      await tryPreset(page, "Evening scans");
+      await expect(artwork(page, 1)).toHaveCSS("filter", "sepia(0.94)");
+      await expect(artwork(page, 1)).toHaveCSS("rotate", "90deg");
+      await cancelPreset(page);
+      await expect(artwork(page, 1)).toHaveCSS("filter", "none");
+      await expect(artwork(page, 1)).toHaveCSS("rotate", "90deg");
+
+      await tryPreset(page, "Evening scans");
+      await applyPreset(page);
+      await expect(artwork(page, 1)).toHaveCSS("filter", "sepia(0.94)");
+      await expect(artwork(page, 1)).toHaveCSS("rotate", "90deg");
+      expect(
+        await page.evaluate(() => JSON.stringify(Object.entries(localStorage))),
+      ).not.toMatch(/rotat|angle/iu);
+    },
+  );
+
+  for (const [change, preset] of [
+    ["two pages", TWO_PAGES],
+    ["a long strip", STRIP],
+  ] as const) {
+    test(
+      `shows the page upright in ${change}, rotated again on Cancel and upright once applied`,
+      { tag: "@native" },
+      async ({ page }) => {
+        await openBook(page, {}, { "Evening scans": preset });
+        await page.keyboard.press("ArrowRight");
+        await expect(image(page, 2)).toBeVisible();
+        await openSettings(page);
+        const modeOf = page.locator("[data-strip]");
+        await rotateRow(page).press("Enter");
+        await expect(artwork(page, 2)).toHaveCSS("rotate", "90deg");
+        const before = [...reports];
+
+        for (let attempt = 0; attempt < 2; attempt++) {
+          await tryPreset(page, "Evening scans");
+          await expect(modeOf).toHaveCount(preset === STRIP ? 1 : 0);
+          if (preset === TWO_PAGES) {
+            await expect(artwork(page, 3)).toBeInViewport({ ratio: 0.01 });
+          }
+          await expect(artwork(page, 2)).toHaveCSS("rotate", "none");
+          await expect(page.locator("img[data-page-rotation]")).toHaveCount(0);
+          await cancelPreset(page);
+          await expect(modeOf).toHaveCount(0);
+          await expect(artwork(page, 2)).toHaveCSS("rotate", "90deg");
+          await expect(page.locator("[data-shown-page]")).toHaveAttribute(
+            "data-shown-page",
+            "2",
+          );
+        }
+
+        await tryPreset(page, "Evening scans");
+        await applyPreset(page);
+        await expect(artwork(page, 2)).toHaveCSS("rotate", "none");
+        await framesPassed(page);
+        await expect(page.locator("img[data-page-rotation]")).toHaveCount(0);
+        await tryPreset(page, "Comics");
+        await expect(modeOf).toHaveCount(0);
+        await expect(artwork(page, 2)).toHaveCSS("rotate", "none");
+        await cancelPreset(page);
+        await closeSettings(page);
+        await expect(artwork(page, 2)).toBeInViewport();
+        expect(reports).toEqual(before);
+      },
+    );
+  }
+
+  for (const [change, preset] of [
+    ["two pages", TWO_PAGES],
+    ["a long strip", STRIP],
+  ] as const) {
+    test(`goes back to the same point of a rotated page from ${change}`, async ({
+      page,
+    }) => {
+      shapes = [LARGE];
+      await openBook(page, { fit: "original" }, { "Evening scans": preset });
+      await openSettings(page);
+      await rotateRow(page).press("Enter");
+      const surface = page.locator("[data-shown-page]");
+      await surface.evaluate((element) => {
+        element.scrollTo({ left: 700, top: 300, behavior: "instant" });
+      });
+      const place = () =>
+        surface.evaluate(({ scrollLeft, scrollTop }) => ({
+          x: Math.round(scrollLeft),
+          y: Math.round(scrollTop),
+        }));
+      const before = await place();
+      expect(before).toEqual({ x: 700, y: 300 });
+      const point = await middleOf(page, 1);
+
+      await tryPreset(page, "Evening scans");
+      await expect(artwork(page, 1)).toHaveCSS("rotate", "none");
+      await cancelPreset(page);
+      await expect(artwork(page, 1)).toHaveCSS("rotate", "90deg");
+      await expect.poll(place).toEqual(before);
+
+      if (preset === TWO_PAGES) {
+        await tryPreset(page, "Evening scans");
+        await applyPreset(page);
+        await expect(artwork(page, 1)).toHaveCSS("rotate", "none");
+        await expect
+          .poll(async () => {
+            const upright = await middleOf(page, 1);
+            return Math.max(
+              Math.abs(upright.across - point.down),
+              Math.abs(upright.down - (1 - point.across)),
+            );
+          })
+          .toBeLessThan(0.15);
+      }
+    });
+  }
+
+  test("holds a rotated strip page through a preset that keeps the strip, and lets go in one that doesn't", async ({
+    page,
+  }) => {
+    isStrip = true;
+    await openBook(
+      page,
+      {},
+      {
+        "Evening scans": { ...STRIP, layout: "two", pageFilter: "sepia" },
+        "Single pages": { mode: "leftToRight" },
+      },
+    );
+    await openSettings(page);
+    await artwork(page, 2)
+      .locator("..")
+      .evaluate((element) => {
+        const strip = element.closest("[data-strip]");
+        if (strip !== null && element instanceof HTMLElement) {
+          strip.scrollTop =
+            element.offsetTop +
+            element.offsetHeight / 4 -
+            strip.clientHeight / 2;
+        }
+      });
+    await framesPassed(page);
+    await rotateRow(page).press("Enter");
+    await expect(artwork(page, 2)).toHaveCSS("rotate", "90deg");
+    const { down } = await middleOf(page, 2);
+    expect(down).toBeCloseTo(0.25, 1);
+
+    for (const [name, isStripTried] of [
+      ["Evening scans", true],
+      ["Single pages", false],
+    ] as const) {
+      await tryPreset(page, name);
+      await expect(page.locator("[data-strip]")).toHaveCount(
+        isStripTried ? 1 : 0,
+      );
+      await expect(artwork(page, 2)).toHaveCSS(
+        "rotate",
+        isStripTried ? "90deg" : "none",
+      );
+      await cancelPreset(page);
+      await expect(page.locator("[data-strip]")).toBeVisible();
+      await expect(artwork(page, 2)).toHaveCSS("rotate", "90deg");
+      await expect
+        .poll(async () => (await middleOf(page, 2)).down)
+        .toBeCloseTo(down, 2);
+    }
+
+    await tryPreset(page, "Evening scans");
+    await applyPreset(page);
+    await expect(artwork(page, 2)).toHaveCSS("rotate", "90deg");
+    await expect
+      .poll(async () => (await middleOf(page, 2)).down)
+      .toBeCloseTo(down, 2);
+    await tryPreset(page, "Single pages");
+    await applyPreset(page);
+    await expect(page.locator("[data-shown-page]")).toHaveAttribute(
+      "data-shown-page",
+      "2",
+    );
+    await expect(artwork(page, 2)).toHaveCSS("rotate", "none");
   });
 });
 

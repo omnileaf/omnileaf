@@ -3,6 +3,7 @@ import { expect, test } from "vitest";
 import { fittedTo } from "./page-fit.ts";
 import {
   turnedPageSize,
+  turnedPlace,
   turnArtworkPoint,
   turnPageClockwise,
   type PageRotation,
@@ -69,4 +70,20 @@ test("places an image by its centre so its rotated picture fills the frame", () 
     left: 0,
     top: 350,
   });
+});
+
+test("keeps a scrolled place on the same point of a page once it is upright", () => {
+  const place = {
+    kind: "spread",
+    page: 4,
+    shareAcross: 0.25,
+    shareDown: 0.5,
+  } as const;
+
+  expect(turnedPlace(place, 90, 0)).toEqual({
+    ...place,
+    shareAcross: 0.5,
+    shareDown: 0.75,
+  });
+  expect(turnedPlace(place, 270, 270)).toEqual(place);
 });
