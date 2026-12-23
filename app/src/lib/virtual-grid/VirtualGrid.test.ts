@@ -1181,3 +1181,28 @@ test("tells which items it holds", async () => {
 
   expect([rows.has("9"), rows.has("10")]).toEqual([true, false]);
 });
+
+test("draws the rows scrolled to again after keeping one failed", async () => {
+  const { list, rows } = await renderKeeping(samples(TEN_THOUSAND));
+  let asked = 0;
+
+  const kept = rows.keep({
+    key: "10",
+    topFor: (height) => {
+      const drawn = document.querySelector("li")?.getBoundingClientRect();
+      if (height === drawn?.height) {
+        asked += 1;
+        throw new Error("nowhere to stand");
+      }
+      return KEPT_AT;
+    },
+  });
+
+  await expect(kept).rejects.toThrow("nowhere to stand");
+  expect(asked).toBeGreaterThan(0);
+  window.scrollTo(0, document.documentElement.scrollHeight / 2);
+  await settled();
+  await expect
+    .element(list.getByText("Sample 5001", { exact: true }))
+    .toBeInTheDocument();
+});

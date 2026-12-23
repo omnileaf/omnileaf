@@ -326,25 +326,28 @@
   }
 
   async function keepRowsAsked(grid: HTMLUListElement): Promise<void> {
-    await tick();
-    focus.giveBack();
     let asked: typeof keeping;
-    do {
-      asked = keeping;
-      await redrawAroundKept(grid);
-      await holdRow(grid, {
-        held: () => keeping?.row,
-        rowOf: (rowKey) => {
-          const index = indexByKey.get(rowKey);
-          return index === undefined
-            ? undefined
-            : grid.children[index - drawn.start];
-        },
-        redraw: () => redrawAroundKept(grid),
-      });
-    } while (keeping !== asked);
-    keeping = undefined;
-    keepingDone = undefined;
+    try {
+      await tick();
+      focus.giveBack();
+      do {
+        asked = keeping;
+        await redrawAroundKept(grid);
+        await holdRow(grid, {
+          held: () => keeping?.row,
+          rowOf: (rowKey) => {
+            const index = indexByKey.get(rowKey);
+            return index === undefined
+              ? undefined
+              : grid.children[index - drawn.start];
+          },
+          redraw: () => redrawAroundKept(grid),
+        });
+      } while (keeping !== asked);
+    } finally {
+      keeping = undefined;
+      keepingDone = undefined;
+    }
     await look();
   }
 
@@ -544,6 +547,9 @@
     if (list === null || measure === undefined) {
       return;
     }
+    if (keeping === undefined) {
+      focus.note(list);
+    }
     const lookedAt = reorder.leave(
       list,
       rowsOf(list, lastDrawn),
@@ -564,6 +570,7 @@
     const settled = lastSettled;
     if (held === undefined) {
       await tick();
+      focus.giveBack();
     } else {
       await keepRow(held);
       reorder.landed(grid, held);

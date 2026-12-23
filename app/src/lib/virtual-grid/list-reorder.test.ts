@@ -415,3 +415,20 @@ test("moves the rows around the one it holds under it", async () => {
   expect(zOf(MIDDLE)).toBe("1");
   expect(zOf(MIDDLE + 1)).toBe("auto");
 });
+
+test("gives the focus back to a heading the new order moves, with no row to hold", async () => {
+  const items = samples(6).map((sample) => ({
+    ...sample,
+    isHeading: sample.id === "0",
+  }));
+  const reorder = await drawGrid({ items, orderedBy: UP });
+  window.scrollTo(0, 100);
+  await settled();
+  const button = rowOf(0)?.querySelector("button");
+  button?.focus({ preventScroll: true });
+
+  await reorder({ items: items.toReversed(), orderedBy: DOWN });
+
+  await settled();
+  expect(document.activeElement?.getAttribute("data-sample")).toBe("0");
+});
