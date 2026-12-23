@@ -15,6 +15,7 @@
     OUTLINED_FIELD_CONTROL,
     OutlinedField,
   } from "#lib/components/ui/outlined-field/index.ts";
+  import { touchResponse } from "#lib/haptics/touch-response.ts";
   import { commands, type SeriesLabels } from "#lib/ipc/bindings.ts";
   import {
     ROW_SUBTITLE_MUTED_TYPE,
@@ -205,6 +206,7 @@
     ) {
       return;
     }
+    const respond = touchResponse();
     isSaving = true;
     problem = undefined;
     try {
@@ -233,6 +235,9 @@
           failures.report(applied.error, session);
         }
       } else if (isOpen && isCurrentSession(session)) {
+        if (LabelDraft.hasChanges(changes)) {
+          respond("confirm");
+        }
         isOpen = false;
         onApplied?.();
       }

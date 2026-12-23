@@ -8,6 +8,7 @@
   import { SheetBar } from "#lib/components/ui/drawer/index.ts";
   import { Input } from "#lib/components/ui/input/index.ts";
   import { ModalContent } from "#lib/components/ui/modal/index.ts";
+  import { touchResponse } from "#lib/haptics/touch-response.ts";
   import { commands, type SeriesLabels } from "#lib/ipc/bindings.ts";
   import { failureTitleOf } from "#lib/notices/notice-failure.ts";
   import { m } from "#lib/paraglide/messages.js";
@@ -153,6 +154,7 @@
     ) {
       return;
     }
+    const respond = touchResponse();
     isSaving = true;
     problem = undefined;
     try {
@@ -181,6 +183,9 @@
           failures.report(applied.error, session);
         }
       } else if (isOpen && isCurrentSession(session)) {
+        if (LabelDraft.hasChanges(changes)) {
+          respond("confirm");
+        }
         isOpen = false;
         onApplied?.();
       }

@@ -178,6 +178,16 @@ export class LabelDraft {
     };
   }
 
+  static hasChanges(changes: LabelChanges): boolean {
+    return [
+      changes.categoriesAdded,
+      changes.categoriesRemoved,
+      changes.categoriesCreated,
+      changes.tagsAdded,
+      changes.tagsRemoved,
+    ].some((names) => names.length > 0);
+  }
+
   #chosenCategories(): Record<string, CategoryChoice> {
     return Object.fromEntries(
       (this.labels?.categories ?? [])
