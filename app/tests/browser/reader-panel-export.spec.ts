@@ -439,6 +439,7 @@ test.describe("saving a panel", { tag: "@native" }, () => {
   });
 
   for (const [delivery, outcome, message] of [
+    ["Save", "placeRefused", "Can't save here. Choose another place."],
     ["Save", "busy", "Still working on the last one."],
     ["Share", "tooManyShares", "Too many shares. Try again in a few minutes."],
     ["Share", "failed", "The image couldn't be shared. Try again."],

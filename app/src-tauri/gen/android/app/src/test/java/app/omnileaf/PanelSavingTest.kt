@@ -198,7 +198,7 @@ class PanelSavingTest {
         val endings = listOf(unread.picked(), savePanel(unread, png) { true }, savePanel(unread, png = null) { false })
         unread.discard()
 
-        assertEquals(List(endings.size) { PanelEnding.Failed }, endings)
+        assertEquals(List(endings.size) { PanelEnding.PlaceRefused }, endings)
         assertEquals(emptyList<String>(), unread.changes)
     }
 }

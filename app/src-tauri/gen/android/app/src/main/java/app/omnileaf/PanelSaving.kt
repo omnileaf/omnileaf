@@ -14,6 +14,7 @@ internal enum class PanelEnding(
     Saved("saved"),
     Shared("shared"),
     TooManyShares("tooManyShares"),
+    PlaceRefused("placeRefused"),
     Failed("failed"),
 }
 
@@ -22,7 +23,7 @@ internal enum class PanelContent {
     NOTHING,
     SOMETHING,
 
-    /** The provider could not be read, so the document may be a file of someone else's. */
+    /** The provider does not say, so the document may be a file of someone else's. */
     UNKNOWN,
 }
 
@@ -42,7 +43,7 @@ internal fun PanelDocument.picked(): PanelEnding =
     when (content()) {
         PanelContent.NOTHING -> PanelEnding.Picked
         PanelContent.SOMETHING -> PanelEnding.NameTaken
-        PanelContent.UNKNOWN -> PanelEnding.Failed
+        PanelContent.UNKNOWN -> PanelEnding.PlaceRefused
     }
 
 /** Takes back a document the reader made and did not use. */

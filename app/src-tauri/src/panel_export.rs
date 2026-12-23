@@ -98,6 +98,12 @@ pub(crate) enum PanelExportOutcome {
     Failed,
     /// The chosen name belongs to a file that is already there, which was left as it was.
     NameTaken,
+    /// The chosen place does not say whether the name belongs to a file that is already there.
+    #[cfg_attr(
+        not(target_os = "android"),
+        expect(dead_code, reason = "only an Android documents provider can leave this open")
+    )]
+    PlaceRefused,
     /// The save or share before it has not ended.
     Busy,
     /// Too many shared crops can still be read by the apps they went to.

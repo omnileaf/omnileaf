@@ -7,12 +7,15 @@ import java.io.InputStream
 import java.io.OutputStream
 
 private class ProviderAnswers(
-    private val size: () -> Long?,
+    private val listed: () -> Long? = { null },
+    private val file: () -> Long? = { null },
     private val stream: () -> InputStream?,
 ) : DocumentAccess {
     val changes = mutableListOf<String>()
 
-    override fun size() = size.invoke()
+    override fun listedSize() = listed()
+
+    override fun fileSize() = file()
 
     override fun openToRead() = stream()
 
@@ -29,53 +32,56 @@ private class ProviderAnswers(
 class ProviderDocumentTest {
     private val nothing = { ByteArray(0).inputStream() }
     private val something = { byteArrayOf(1, 2, 3).inputStream() }
-    private val noSize = { null }
     private val offline: () -> Nothing = { throw FileNotFoundException("offline") }
 
-    private fun contentOf(
-        size: () -> Long?,
-        stream: () -> InputStream?,
-    ) = ProviderDocument(ProviderAnswers(size, stream)).content()
+    private fun contentOf(answers: ProviderAnswers) = ProviderDocument(answers).content()
 
     @Test
-    fun isEmptyOnlyWhenAReadReachesTheEndAtOnce() {
-        assertEquals(PanelContent.NOTHING, contentOf({ 0 }, nothing))
-        assertEquals(PanelContent.NOTHING, contentOf(noSize, nothing))
-        assertEquals(PanelContent.NOTHING, contentOf(offline, nothing))
+    fun isEmptyOnlyWhenItsSizeSaysSoAndAReadAgrees() {
+        assertEquals(PanelContent.NOTHING, contentOf(ProviderAnswers(listed = { 0 }, stream = nothing)))
+        assertEquals(PanelContent.NOTHING, contentOf(ProviderAnswers(file = { 0 }, stream = nothing)))
+        assertEquals(PanelContent.NOTHING, contentOf(ProviderAnswers(listed = offline, file = { 0 }, stream = nothing)))
     }
 
     @Test
-    fun holdsSomethingWhenEitherItsSizeOrAReadSaysSo() {
-        assertEquals(PanelContent.SOMETHING, contentOf(noSize, something))
-        assertEquals(PanelContent.SOMETHING, contentOf({ 0 }, something))
-        assertEquals(PanelContent.SOMETHING, contentOf({ 3 }, offline))
-        assertEquals(PanelContent.SOMETHING, contentOf({ 3 }, nothing))
+    fun holdsSomethingWhenASizeOrAReadSaysSo() {
+        assertEquals(PanelContent.SOMETHING, contentOf(ProviderAnswers(stream = something)))
+        assertEquals(PanelContent.SOMETHING, contentOf(ProviderAnswers(listed = { 0 }, stream = something)))
+        assertEquals(PanelContent.SOMETHING, contentOf(ProviderAnswers(listed = { 3 }, stream = offline)))
+        assertEquals(PanelContent.SOMETHING, contentOf(ProviderAnswers(listed = { 0 }, file = { 3 }, stream = nothing)))
     }
 
     @Test
     fun isUnknownWhenItCannotBeRead() {
-        assertEquals(PanelContent.UNKNOWN, contentOf(noSize, offline))
-        assertEquals(PanelContent.UNKNOWN, contentOf({ 0 }, offline))
-        assertEquals(PanelContent.UNKNOWN, contentOf(noSize) { null })
-        assertEquals(PanelContent.UNKNOWN, contentOf({ 0 }) { null })
+        assertEquals(PanelContent.UNKNOWN, contentOf(ProviderAnswers(stream = offline)))
+        assertEquals(PanelContent.UNKNOWN, contentOf(ProviderAnswers(listed = { 0 }, stream = offline)))
+        assertEquals(PanelContent.UNKNOWN, contentOf(ProviderAnswers(stream = { null })))
+        assertEquals(PanelContent.UNKNOWN, contentOf(ProviderAnswers(listed = { 0 }, stream = { null })))
     }
 
     @Test
-    fun anExistingFileThatCannotBeReadIsNeverEmptiedOrDeleted() {
-        val answers = ProviderAnswers(noSize, offline)
-        val document = ProviderDocument(answers)
-        val approved = SavePermission(isLive = { true })
-        val taken = SavePermission(isLive = { false })
+    fun isUnknownWhenAPipeEndsAtOnceAndNoSizeIsKnown() {
+        assertEquals(PanelContent.UNKNOWN, contentOf(ProviderAnswers(stream = nothing)))
+        assertEquals(PanelContent.UNKNOWN, contentOf(ProviderAnswers(listed = offline, file = offline, stream = nothing)))
+    }
 
-        val endings =
-            listOf(
-                document.picked(),
-                savePanel(document, byteArrayOf(1), approved),
-                savePanel(document, png = null, taken),
-            )
-        document.discard()
+    @Test
+    fun anExistingFileThatCannotBeToldFromAnEmptyOneIsNeverEmptiedOrDeleted() {
+        for (stream in listOf(offline, nothing)) {
+            val answers = ProviderAnswers(stream = stream)
+            val document = ProviderDocument(answers)
+            val taken = SavePermission(isLive = { false })
 
-        assertEquals(List(endings.size) { PanelEnding.Failed }, endings)
-        assertEquals(emptyList<String>(), answers.changes)
+            val endings =
+                listOf(
+                    document.picked(),
+                    savePanel(document, byteArrayOf(1), SavePermission(isLive = { true })),
+                    savePanel(document, png = null, taken),
+                )
+            document.discard()
+
+            assertEquals(List(endings.size) { PanelEnding.PlaceRefused }, endings)
+            assertEquals(emptyList<String>(), answers.changes)
+        }
     }
 }

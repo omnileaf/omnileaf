@@ -3250,6 +3250,7 @@
   "reader_crop_name_taken": "A file with that name is already there. Choose another name.",
   "reader_crop_preview_failed": "The crop couldn't be prepared. Try again.",
   "reader_crop_save_failed": "The image couldn't be saved. Try again.",
+  "reader_crop_place_refused": "Can't save here. Choose another place.",
   "reader_crop_busy": "Still working on the last one.",
   "reader_crop_too_many_shares": "Too many shares. Try again in a few minutes.",
   "reader_crop_share_failed": "The image couldn't be shared. Try again.",
