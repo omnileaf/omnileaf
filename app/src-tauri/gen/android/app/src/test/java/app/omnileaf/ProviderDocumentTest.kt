@@ -38,37 +38,48 @@ class ProviderDocumentTest {
 
     @Test
     fun isEmptyOnlyWhenItsSizeSaysSoAndAReadAgrees() {
-        assertEquals(PanelContent.NOTHING, contentOf(ProviderAnswers(listed = { 0 }, stream = nothing)))
-        assertEquals(PanelContent.NOTHING, contentOf(ProviderAnswers(file = { 0 }, stream = nothing)))
-        assertEquals(PanelContent.NOTHING, contentOf(ProviderAnswers(listed = offline, file = { 0 }, stream = nothing)))
+        assertEquals(DocumentContent.NOTHING, contentOf(ProviderAnswers(listed = { 0 }, stream = nothing)))
+        assertEquals(DocumentContent.NOTHING, contentOf(ProviderAnswers(file = { 0 }, stream = nothing)))
+        assertEquals(DocumentContent.NOTHING, contentOf(ProviderAnswers(listed = offline, file = { 0 }, stream = nothing)))
     }
 
     @Test
     fun holdsSomethingWhenASizeOrAReadSaysSo() {
-        assertEquals(PanelContent.SOMETHING, contentOf(ProviderAnswers(stream = something)))
-        assertEquals(PanelContent.SOMETHING, contentOf(ProviderAnswers(listed = { 0 }, stream = something)))
-        assertEquals(PanelContent.SOMETHING, contentOf(ProviderAnswers(listed = { 3 }, stream = offline)))
-        assertEquals(PanelContent.SOMETHING, contentOf(ProviderAnswers(listed = { 0 }, file = { 3 }, stream = nothing)))
+        assertEquals(DocumentContent.SOMETHING, contentOf(ProviderAnswers(stream = something)))
+        assertEquals(DocumentContent.SOMETHING, contentOf(ProviderAnswers(listed = { 0 }, stream = something)))
+        assertEquals(DocumentContent.SOMETHING, contentOf(ProviderAnswers(listed = { 3 }, stream = offline)))
+        assertEquals(DocumentContent.SOMETHING, contentOf(ProviderAnswers(listed = { 0 }, file = { 3 }, stream = nothing)))
     }
 
     @Test
     fun isUnknownWhenItCannotBeRead() {
-        assertEquals(PanelContent.UNKNOWN, contentOf(ProviderAnswers(stream = offline)))
-        assertEquals(PanelContent.UNKNOWN, contentOf(ProviderAnswers(listed = { 0 }, stream = offline)))
-        assertEquals(PanelContent.UNKNOWN, contentOf(ProviderAnswers(stream = { null })))
-        assertEquals(PanelContent.UNKNOWN, contentOf(ProviderAnswers(listed = { 0 }, stream = { null })))
+        assertEquals(DocumentContent.UNKNOWN, contentOf(ProviderAnswers(stream = offline)))
+        assertEquals(DocumentContent.UNKNOWN, contentOf(ProviderAnswers(listed = { 0 }, stream = offline)))
+        assertEquals(DocumentContent.UNKNOWN, contentOf(ProviderAnswers(stream = { null })))
+        assertEquals(DocumentContent.UNKNOWN, contentOf(ProviderAnswers(listed = { 0 }, stream = { null })))
     }
 
     @Test
     fun isUnknownWhenAPipeEndsAtOnceAndNoSizeIsKnown() {
-        assertEquals(PanelContent.UNKNOWN, contentOf(ProviderAnswers(stream = nothing)))
-        assertEquals(PanelContent.UNKNOWN, contentOf(ProviderAnswers(listed = offline, file = offline, stream = nothing)))
+        assertEquals(DocumentContent.UNKNOWN, contentOf(ProviderAnswers(stream = nothing)))
+        assertEquals(DocumentContent.UNKNOWN, contentOf(ProviderAnswers(listed = offline, file = offline, stream = nothing)))
+    }
+
+    @Test
+    fun hasASizeOnlyWhereItsProviderGivesOne() {
+        fun sizeOf(answers: ProviderAnswers) = ProviderDocument(answers).size()
+
+        assertEquals(3L, sizeOf(ProviderAnswers(listed = { 3 }, file = { 3 }, stream = something)))
+        assertEquals(3L, sizeOf(ProviderAnswers(listed = offline, file = { 3 }, stream = something)))
+        assertEquals(null, sizeOf(ProviderAnswers(listed = { 0 }, file = { 3 }, stream = something)))
+        assertEquals(null, sizeOf(ProviderAnswers(listed = { -1 }, stream = something)))
+        assertEquals(null, sizeOf(ProviderAnswers(stream = something)))
     }
 
     @Test
     fun aNegativeListedSizeSaysNothingAboutADocument() {
-        assertEquals(PanelContent.UNKNOWN, contentOf(ProviderAnswers(listed = { -1 }, stream = nothing)))
-        assertEquals(PanelContent.NOTHING, contentOf(ProviderAnswers(listed = { -1 }, file = { 0 }, stream = nothing)))
+        assertEquals(DocumentContent.UNKNOWN, contentOf(ProviderAnswers(listed = { -1 }, stream = nothing)))
+        assertEquals(DocumentContent.NOTHING, contentOf(ProviderAnswers(listed = { -1 }, file = { 0 }, stream = nothing)))
     }
 
     @Test

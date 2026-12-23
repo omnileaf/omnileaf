@@ -14,7 +14,7 @@ import java.io.OutputStream
 
 private class MemoryDocument(
     private var content: ByteArray? = ByteArray(0),
-) : PanelDocument {
+) : PickedDocument {
     var wasOpenedToWrite = false
         private set
     var written = 0
@@ -22,7 +22,7 @@ private class MemoryDocument(
     val bytes: ByteArray?
         get() = content
 
-    override fun content() = if (content?.isNotEmpty() == true) PanelContent.SOMETHING else PanelContent.NOTHING
+    override fun content() = if (content?.isNotEmpty() == true) DocumentContent.SOMETHING else DocumentContent.NOTHING
 
     override fun write(): OutputStream {
         wasOpenedToWrite = true
@@ -164,7 +164,7 @@ class PanelSavingTest {
         val retried = MemoryDocument()
         var isAwaited = true
         val stalling =
-            object : PanelDocument by document {
+            object : PickedDocument by document {
                 override fun write(): OutputStream {
                     isAwaited = false
                     savePanel(retried, png) { true }
@@ -204,15 +204,15 @@ class PanelSavingTest {
 }
 
 private fun savePanel(
-    document: PanelDocument,
+    document: PickedDocument,
     png: ByteArray?,
     isLive: () -> Boolean,
 ) = savePanel(document, png, SavePermission(isLive))
 
-private class UnreadDocument : PanelDocument {
+private class UnreadDocument : PickedDocument {
     val changes = mutableListOf<String>()
 
-    override fun content() = PanelContent.UNKNOWN
+    override fun content() = DocumentContent.UNKNOWN
 
     override fun write(): OutputStream {
         changes += "write"

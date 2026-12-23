@@ -8,7 +8,6 @@ import java.io.FileInputStream
 import java.io.FileOutputStream
 
 private const val BACKUPS_FOLDER = "Backups"
-private const val BACKUP_TYPE = "application/octet-stream"
 private const val HOLDS_BACKUPS = Document.FLAG_SUPPORTS_WRITE or Document.FLAG_SUPPORTS_RENAME
 
 internal sealed interface Put {

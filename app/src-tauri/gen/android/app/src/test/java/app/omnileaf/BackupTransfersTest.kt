@@ -40,42 +40,6 @@ class BackupTransfersTest {
     }
 
     @Test
-    fun `a save that finishes late is reported failed and its kept document deleted`() {
-        val release = CountDownLatch(1)
-        val deleted = CountDownLatch(1)
-
-        val late =
-            timedSave(steps, SHORT_LIMIT, {
-                release.await()
-                BackupTransfer.Copied
-            }) { deleted.countDown() }
-        release.countDown()
-
-        assertEquals(BackupTransfer.Failed, late)
-        assertEquals(true, deleted.await(WAIT_SECONDS, TimeUnit.SECONDS))
-    }
-
-    @Test
-    fun `a save that fails late deletes nothing more, since it deleted its own document`() {
-        val release = CountDownLatch(1)
-        val answered = CountDownLatch(1)
-        var discarded = 0
-
-        val late =
-            timedSave(steps, SHORT_LIMIT, {
-                release.await()
-                answered.countDown()
-                BackupTransfer.Failed
-            }) { discarded++ }
-        release.countDown()
-
-        assertEquals(true, answered.await(WAIT_SECONDS, TimeUnit.SECONDS))
-        Thread.sleep(SHORT_LIMIT.toMillis())
-        assertEquals(BackupTransfer.Failed, late)
-        assertEquals(0, discarded)
-    }
-
-    @Test
     fun `cancel and malformed success never open provider streams`() {
         assertEquals(PickedBackup.Cancelled, pickedBackup(false, true, null))
         assertEquals(PickedBackup.Failed, pickedBackup(true, false, null))

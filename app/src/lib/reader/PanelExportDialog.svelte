@@ -232,7 +232,7 @@
         keepReviewing(shown, m.reader_crop_name_taken());
         return;
       case "placeRefused":
-        keepReviewing(shown, m.reader_crop_place_refused());
+        keepReviewing(shown, m.save_place_refused());
         return;
       case "busy":
         keepReviewing(shown, m.reader_crop_busy());

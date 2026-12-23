@@ -15,9 +15,9 @@ import {
 } from "./documents-fixture.ts";
 import {
   backOutOfThePicker,
-  listedInPicker,
   openFolderInPicker,
   saveInPicker,
+  saveOverInPicker,
 } from "./documents-picker.ts";
 import { useSampleLibraryFromFiles } from "./files-sample-library.ts";
 import { pushNoisyPage } from "./noisy-page.ts";
@@ -61,7 +61,6 @@ const PIN_ENTRY = xpath(
 );
 const UNLOCK = xpath("//android.widget.Button[@text='Unlock']");
 const APP_STOPPED = /mResumed=false mStopped=true/u;
-const OVERWRITE = xpath("//*[@resource-id='android:id/button1'][@text='OK']");
 const SAVE_BUTTON = xpath(
   "//*[@resource-id='android:id/button1'][@text='SAVE' or @text='Save']",
 );
@@ -256,12 +255,7 @@ describeOnEmulator("saving and sharing a panel", (appSession) => {
       await openReview();
 
       await press(SAVE);
-      await appSession().inNativeContext(async () => {
-        await openFolderInPicker(appSession(), folder.name);
-        await (await appSession().waitFor(listedInPicker(PANEL))).click();
-        await (await appSession().waitFor(SAVE_BUTTON)).click();
-        await (await appSession().waitFor(OVERWRITE)).click();
-      });
+      await saveOverInPicker(appSession(), folder.name, PANEL);
 
       await appSession().waitUntil(
         says("A file with that name is already there. Choose another name."),

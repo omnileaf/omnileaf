@@ -22,7 +22,6 @@ import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 
 private const val SECONDS_PER_MINUTE = 60
-private const val BACKUP_TYPE = "application/octet-stream"
 private const val STATUS = "status"
 
 /** Finding where the Open picker starts is a single listing, so a few seconds bound a slow provider before the picker opens anyway. */
@@ -32,6 +31,9 @@ private val START_LOOKUP_LIMIT: Duration = Duration.ofSeconds(START_LOOKUP_SECON
 /** A thread per transfer or request, apart from the automatic runs' thread, whose run may wait for a restore waiting on a request. */
 private val TRANSFERS: ExecutorService =
     Executors.newCachedThreadPool { run -> Thread(run, "backup-transfer").apply { isDaemon = true } }
+
+/** One for the whole app, so a stalled save is still known of once the activity it began in has gone. */
+private val SAVES = BackupSaves()
 
 @InvokeArg
 class BackupRequestArgs {
@@ -64,8 +66,7 @@ class BackupsPlugin(
     private val activity: Activity,
 ) : Plugin(activity) {
     private val backups = BackgroundBackups(activity)
-    private val resolver = activity.applicationContext.contentResolver
-    private val documents = BackupDocuments(resolver)
+    private val documents = BackupDocuments(activity.applicationContext.contentResolver)
     private val providers = BackupProviders(activity)
 
     @Command
@@ -128,26 +129,18 @@ class BackupsPlugin(
                 TRANSFERS.execute {
                     val saved = requireNotNull(document)
                     val staged = File(args.path)
-                    val transfer =
-                        timedSave(
-                            TimedSteps(),
-                            transferLimit(2 * staged.length()),
-                            {
-                                saveVerified(
-                                    Long.MAX_VALUE,
-                                    { staged.inputStream() },
-                                    { resolver.openOutputStream(saved, "wt") },
-                                    { resolver.openInputStream(saved) },
-                                    { providers.delete(saved) },
-                                )
-                            },
-                            { providers.delete(saved) },
-                        )
-                    if (transfer == BackupTransfer.Copied) {
-                        val place = providers.placeOf(saved)
-                        invoke.resolve(JSObject().put(STATUS, "saved").put("provider", place.provider).put("folder", place.folder))
-                    } else {
-                        resolve(invoke, transfer.status)
+                    val picked = ProviderBackup(saved, activity.applicationContext)
+                    when (val ending = SAVES.save(picked, transferLimit(2 * staged.length()), staged::inputStream)) {
+                        BackupEnding.Saved -> {
+                            val place = providers.placeOf(saved)
+                            invoke.resolve(
+                                JSObject().put(STATUS, ending.status).put("provider", place.provider).put("folder", place.folder),
+                            )
+                        }
+
+                        BackupEnding.NameTaken, BackupEnding.PlaceRefused, BackupEnding.Failed -> {
+                            resolve(invoke, ending.status)
+                        }
                     }
                 }
             }

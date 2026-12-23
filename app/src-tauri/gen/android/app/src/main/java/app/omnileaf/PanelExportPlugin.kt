@@ -33,7 +33,7 @@ class PanelExportPlugin(
     private val activity: Activity,
 ) : Plugin(activity) {
     private val previews: PanelPreviews = NativePanelPreviews
-    private val picked = AtomicReference<PanelDocument>()
+    private val picked = AtomicReference<PickedDocument>()
     private val sheet = PanelShareSheet(activity.applicationContext)
 
     override fun load(webView: WebView) {
@@ -77,7 +77,7 @@ class PanelExportPlugin(
 
     private fun keep(
         invoke: Invoke,
-        document: PanelDocument,
+        document: PickedDocument,
     ) {
         PANEL_WORK.execute {
             val ending = TimedSteps().run(transferLimit(0), document::picked) ?: PanelEnding.Failed

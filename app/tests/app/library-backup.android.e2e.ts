@@ -38,6 +38,7 @@ import {
   backOutOfThePicker,
   openInPicker,
   saveInPicker,
+  saveOverInPicker,
 } from "./documents-picker.ts";
 import {
   addSampleLibraryFromFiles,
@@ -451,6 +452,107 @@ async function restartTestApp(session: Session): Promise<void> {
   await finishFirstLaunchIfShown(session);
   await openLibraryPage(session);
 }
+
+/** What a save works from, whose loss fails the save with the picked document already chosen. */
+async function deleteTheStagedCopy(): Promise<void> {
+  await adbShell(
+    "run-as",
+    ANDROID_TEST_APP_ID,
+    "sh",
+    "-c",
+    "'rm cache/backup-transfers/*'",
+  );
+}
+
+async function restoreFrom(
+  session: Session,
+  folder: DocumentsFixture,
+  file: string,
+): Promise<string[]> {
+  const chosen = await chooseIn(session, folder, file);
+  if (chosen.kind !== "preview") {
+    throw new Error(`expected a preview of the backup, got ${chosen.kind}`);
+  }
+  await confirmRestore(session, chosen.handle);
+  return categories(session);
+}
+
+describeOnEmulator("saving over an older backup", (appSession) => {
+  test(
+    "keeps the older backup when the save fails, and replaces it once the new one is whole",
+    { timeout: TEST_TIMEOUT_MS },
+    async () => {
+      await withSampleLibraryOnDevice(async (sample) => {
+        await withDocumentsFixture("Omnileaf Home Test", async (home) => {
+          const session = appSession();
+          await addSampleLibraryFromFiles(session, sample);
+          await chooseHome(session, home);
+          const first = `First shelf ${home.id}`;
+          const second = `Second shelf ${home.id}`;
+          const third = `Third shelf ${home.id}`;
+          await session.run(SHELF_A_SERIES(first));
+          expect((await saveCopyInto(session, home, null)).kind).toBe("saved");
+          const before = await listed(home);
+          const file = before.find((name) => SAVED_COPY.test(name)) ?? "";
+          const older = await adbFile(`${home.path}/${file}`);
+          await session.run(SHELF_A_SERIES(second));
+
+          await session.run(started("save_backup_copy", { password: null }));
+          await saveOverInPicker(session, home.name, file, deleteTheStagedCopy);
+
+          expect(await answerOf<SavedCopy>(session)).toEqual({
+            kind: "failed",
+            failure: "unwritable",
+          });
+          expect(await listed(home)).toEqual(before);
+          expect(await adbFile(`${home.path}/${file}`)).toEqual(older);
+          const restored = await restoreFrom(session, home, file);
+          expect(restored).toContain(first);
+          expect(restored).not.toContain(second);
+
+          await session.run(SHELF_A_SERIES(third));
+          const beforeReplacing = await listed(home);
+          await session.run(started("save_backup_copy", { password: null }));
+          await saveOverInPicker(session, home.name, file);
+
+          expect(await answerOf<SavedCopy>(session)).toEqual({
+            kind: "saved",
+            provider: "Internal storage",
+            folder: home.name,
+          });
+          expect(await listed(home)).toEqual(beforeReplacing);
+          expect(await adbFile(`${home.path}/${file}`)).not.toEqual(older);
+          expect(await restoreFrom(session, home, file)).toContain(third);
+        });
+      });
+    },
+  );
+
+  test(
+    "leaves the older backup alone in a folder the app was never given",
+    { timeout: TEST_TIMEOUT_MS },
+    async () => {
+      await withSampleLibraryOnDevice(async (sample) => {
+        await withDocumentsFixture("Omnileaf E2E", async (folder) => {
+          const session = appSession();
+          await addSampleLibraryFromFiles(session, sample);
+          const file = await exportedFile(session, folder);
+          const older = await adbFile(`${folder.path}/${file}`);
+
+          await session.run(started("save_backup_copy", { password: null }));
+          await saveOverInPicker(session, folder.name, file);
+
+          expect(await answerOf<SavedCopy>(session)).toEqual({
+            kind: "failed",
+            failure: "nameTaken",
+          });
+          expect(await listed(folder)).toEqual([file]);
+          expect(await adbFile(`${folder.path}/${file}`)).toEqual(older);
+        });
+      });
+    },
+  );
+});
 
 describeOnEmulator(
   "restoring into fresh private Android storage",

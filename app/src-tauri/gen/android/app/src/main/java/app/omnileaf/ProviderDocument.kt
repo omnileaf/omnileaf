@@ -15,6 +15,7 @@ internal interface DocumentAccess {
 
     fun openToRead(): InputStream?
 
+    /** A regular file opened here is on its storage once it has closed without failing. */
     fun openToWrite(): OutputStream?
 
     fun delete()
@@ -23,17 +24,21 @@ internal interface DocumentAccess {
 /** A picked document as its provider answers for it. */
 internal class ProviderDocument(
     private val access: DocumentAccess,
-) : PanelDocument {
+) : PickedDocument {
     /** Only a size of nothing shows a document to be empty, since a read can also end at once because the provider failed. */
-    override fun content(): PanelContent {
-        val sizes = listOfNotNull(reached(access::listedSize), reached(access::fileSize))
+    override fun content(): DocumentContent {
+        val sizes = sizes()
         val isAtEnd = reached { access.openToRead()?.use { it.read() < 0 } }
         return when {
-            isAtEnd == false || sizes.any { it > 0 } -> PanelContent.SOMETHING
-            isAtEnd == true && sizes.any { it == 0L } -> PanelContent.NOTHING
-            else -> PanelContent.UNKNOWN
+            isAtEnd == false || sizes.any { it > 0 } -> DocumentContent.SOMETHING
+            isAtEnd == true && sizes.any { it == 0L } -> DocumentContent.NOTHING
+            else -> DocumentContent.UNKNOWN
         }
     }
+
+    fun size(): Long? = sizes().filter { it >= 0 }.distinct().singleOrNull()
+
+    private fun sizes(): List<Long> = listOfNotNull(reached(access::listedSize), reached(access::fileSize))
 
     override fun write() = access.openToWrite()
 
@@ -55,7 +60,11 @@ internal class ResolverAccess(
 
     override fun openToRead() = resolver.openInputStream(uri)
 
-    override fun openToWrite() = resolver.openOutputStream(uri, "w")
+    override fun openToWrite(): OutputStream? =
+        resolver.openAssetFileDescriptor(uri, "w")?.let { opened ->
+            val file = opened.parcelFileDescriptor
+            syncedOutput(opened.createOutputStream(), file.statSize) { file.fileDescriptor.sync() }
+        }
 
     override fun delete() = providers.delete(uri)
 }

@@ -241,6 +241,8 @@ export function refusalWords(refusal: Refusal): string {
 
 const COPY_FAILURES = {
   unwritable: m.backups_copy_failed,
+  nameTaken: m.backups_copy_name_taken,
+  placeRefused: m.save_place_refused,
   needsMoreMemory: m.backups_copy_memory,
   tooLarge: m.backups_copy_too_large,
   passwordEmpty: m.backups_copy_failed,

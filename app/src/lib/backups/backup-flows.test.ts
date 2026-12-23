@@ -368,6 +368,25 @@ test("says a copy failed and offers to try again", async () => {
   expect(copy.isOpen).toBe(true);
 });
 
+test.each([
+  ["nameTaken", "Can’t replace this file here. Choose another name."],
+  ["placeRefused", "Can't save here. Choose another place."],
+] as const)("says where a copy could not go: %s", async (failure, title) => {
+  const said = heard();
+  const copy = new SaveCopy(
+    answered(() => ({ kind: "failed" as const, failure })),
+    () => said.notices,
+    () => false,
+  );
+  copy.open();
+  await copy.saveCopy();
+
+  expect(said.shown[0]).toMatchObject({
+    title,
+    action: { label: "Try again" },
+  });
+});
+
 test("publishes status while Recent is still waiting for its provider", async () => {
   const provider =
     Promise.withResolvers<
