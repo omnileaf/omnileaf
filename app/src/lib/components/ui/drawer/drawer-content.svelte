@@ -302,6 +302,9 @@
       return;
     }
     if (readerSheet) {
+      if (sheet.dataset.state !== "open") {
+        return;
+      }
       readerDrag.pressed(
         event,
         sheet,
@@ -343,7 +346,10 @@
 
   function move(event: PointerEvent): void {
     if (readerSheet) {
-      if (readerSizes !== undefined) {
+      if (
+        readerSizes !== undefined &&
+        sheetOf(event)?.dataset.state === "open"
+      ) {
         readerDrag.moved(event, readerSizes);
       }
       return;
@@ -410,6 +416,8 @@
         drag.released(event);
       } else if (readerSizes === undefined) {
         readerDrag.cancelled(event);
+      } else if (sheetOf(event)?.dataset.state !== "open") {
+        readerDrag.finishClosing(readerSizes);
       } else if (readerDrag.released(event, readerSizes)) {
         onDismiss();
       }
