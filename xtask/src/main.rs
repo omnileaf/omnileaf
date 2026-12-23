@@ -43,7 +43,7 @@ use std::{
 };
 
 use anyhow::Context;
-use clap::{Parser, Subcommand};
+use clap::{Args, Parser, Subcommand};
 
 use crate::{
     policy::RepositoryFile,
@@ -164,14 +164,26 @@ enum Fragments {
     Changelog,
 }
 
+#[derive(Args)]
+struct PullRequestArgs {
+    /// The branch a pull request asks to merge into; only one into `main` leaves jobs out.
+    #[arg(long)]
+    base_branch: Option<String>,
+    /// The pull request's labels as a JSON list of names.
+    #[arg(long)]
+    labels: Option<String>,
+}
+
 #[derive(Subcommand)]
 enum Command {
-    /// Print which areas a change touches since a commit, as `area=true` or `area=false` lines for CI to choose its jobs from; every area when no commit is given. Or work with the changelog fragments in `.changes`.
+    /// Print which areas a change touches since a commit, as `area=true` or `area=false` lines for CI to choose its jobs from, and what a pull request that changes only tests can leave out; every area when no commit is given or the diff cannot be read. Or work with the changelog fragments in `.changes`.
     #[command(args_conflicts_with_subcommands = true)]
     Changes {
         /// The commit the change starts from.
         #[arg(long)]
         base: Option<String>,
+        #[command(flatten)]
+        pull_request: PullRequestArgs,
         #[command(subcommand)]
         fragments: Option<Fragments>,
     },
@@ -298,8 +310,9 @@ fn main() -> anyhow::Result<()> {
         } => work_with_fragments(fragments)?,
         Command::Changes {
             base,
+            pull_request,
             fragments: None,
-        } => print_changed_areas(base.as_deref())?,
+        } => print_changed_areas(base.as_deref(), &pull_request),
         Command::Check {
             only,
             narrowing,
@@ -604,10 +617,12 @@ fn check_push(remote: &str) -> anyhow::Result<()> {
     )
 }
 
-fn print_changed_areas(base: Option<&str>) -> anyhow::Result<()> {
-    let areas = changes::areas_since(&workspace::root(), base)?;
-    print_lines(&areas.outputs());
-    Ok(())
+fn print_changed_areas(base: Option<&str>, pull_request: &PullRequestArgs) {
+    let change = changes::change_since(&workspace::root(), base);
+    print_lines(&change.outputs(changes::PullRequest {
+        base_branch: pull_request.base_branch.as_deref(),
+        labels: pull_request.labels.as_deref(),
+    }));
 }
 
 fn work_with_fragments(fragments: Fragments) -> anyhow::Result<()> {
@@ -670,7 +685,7 @@ fn print_lines(lines: &[impl Display]) {
 mod tests {
     use clap::Parser;
 
-    use super::{Cli, Command, Fragments, process_for_check};
+    use super::{Cli, Command, Fragments, PullRequestArgs, process_for_check};
     use crate::changelog;
     use crate::check::Group;
     use crate::dev::Platform;
@@ -862,7 +877,8 @@ mod tests {
             areas.command,
             Command::Changes {
                 base: Some(_),
-                fragments: None
+                fragments: None,
+                ..
             }
         ));
         assert!(matches!(
@@ -881,6 +897,33 @@ mod tests {
                 }),
                 ..
             }
+        ));
+    }
+
+    #[test]
+    fn takes_the_pull_requests_base_branch_and_labels() {
+        let areas = Cli::try_parse_from([
+            "xtask",
+            "changes",
+            "--base",
+            "HEAD^1",
+            "--base-branch",
+            "main",
+            "--labels",
+            r#"["mobile"]"#,
+        ])
+        .unwrap();
+
+        assert!(matches!(
+            areas.command,
+            Command::Changes {
+                pull_request: PullRequestArgs {
+                    base_branch: Some(branch),
+                    labels: Some(labels),
+                },
+                fragments: None,
+                ..
+            } if branch == "main" && labels == r#"["mobile"]"#
         ));
     }
 
