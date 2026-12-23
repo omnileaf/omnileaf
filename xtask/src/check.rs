@@ -3,7 +3,7 @@ use std::{error::Error, fmt, io};
 #[derive(Clone, Copy, Debug, PartialEq, Eq, clap::ValueEnum)]
 pub(crate) enum Group {
     Rust,
-    /// Checks whose outcome is the same on every platform, so CI runs them once.
+    /// Checks whose outcome is the same on every platform, so CI runs them only once.
     Portable,
     Interface,
     Browser,
