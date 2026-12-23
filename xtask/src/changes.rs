@@ -121,6 +121,8 @@ const APP_DIR: &str = "app/";
 const BROWSER_TESTS: &str = "app/tests/browser/";
 const APP_TESTS: &str = "app/tests/app/";
 const APP_TESTS_THE_BROWSER_SCRIPTS_IMPORT: &[&str] = &["app/tests/app/json.ts"];
+const MAIN_BRANCH: &str = "main";
+const EVERY_BROWSER_TEST_LABEL: &str = "full-browser-tests";
 
 const DEPENDENCY_LISTS: &[&str] = &["Cargo.toml", "Cargo.lock", "deny.toml"];
 
@@ -171,6 +173,76 @@ pub(crate) enum TestsOnly {
     No,
 }
 
+/// The pull request CI runs for, as the workflow knows it; both are empty or absent outside one.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct PullRequest<'a> {
+    pub(crate) base_branch: Option<&'a str>,
+    /// The labels' names as a JSON list.
+    pub(crate) labels: Option<&'a str>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum BrowserRun {
+    /// However much the workflow would run without a narrowing.
+    Usual,
+    Specs(Vec<String>),
+    Whole,
+    Skipped,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Jobs {
+    browser: BrowserRun,
+    device_tests: bool,
+    desktop_app: bool,
+}
+
+impl Jobs {
+    const EVERY_ONE: Self = Self {
+        browser: BrowserRun::Usual,
+        device_tests: true,
+        desktop_app: true,
+    };
+}
+
+/// Only a pull request into `main` leaves jobs out, since the top of a stack is what proves the stack.
+fn jobs_for(tests_only: &TestsOnly, pull_request: PullRequest<'_>) -> Jobs {
+    let labels = pull_request
+        .labels
+        .and_then(|labels| serde_json::from_str::<Vec<String>>(labels).ok());
+    let Some(labels) = labels else {
+        return Jobs::EVERY_ONE;
+    };
+    if pull_request.base_branch != Some(MAIN_BRANCH) {
+        return Jobs::EVERY_ONE;
+    }
+    let jobs = match tests_only {
+        TestsOnly::BrowserSpecs(specs) => Jobs {
+            browser: BrowserRun::Specs(specs.clone()),
+            device_tests: false,
+            desktop_app: false,
+        },
+        TestsOnly::Browser => Jobs {
+            browser: BrowserRun::Whole,
+            device_tests: false,
+            desktop_app: false,
+        },
+        TestsOnly::App => Jobs {
+            browser: BrowserRun::Skipped,
+            ..Jobs::EVERY_ONE
+        },
+        TestsOnly::No => Jobs::EVERY_ONE,
+    };
+    if labels.iter().any(|label| label == EVERY_BROWSER_TEST_LABEL) {
+        Jobs {
+            browser: BrowserRun::Usual,
+            ..jobs
+        }
+    } else {
+        jobs
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Change {
     areas: Areas,
@@ -183,16 +255,19 @@ impl Change {
         tests_only: TestsOnly::No,
     };
 
-    pub(crate) fn outputs(&self) -> Vec<String> {
-        let (tests_only, specs) = match &self.tests_only {
-            TestsOnly::BrowserSpecs(specs) => ("browser-specs", specs.join(" ")),
-            TestsOnly::Browser => ("browser", String::new()),
-            TestsOnly::App => ("app", String::new()),
-            TestsOnly::No => ("", String::new()),
+    pub(crate) fn outputs(&self, pull_request: PullRequest<'_>) -> Vec<String> {
+        let jobs = jobs_for(&self.tests_only, pull_request);
+        let (run, specs) = match jobs.browser {
+            BrowserRun::Usual => ("", String::new()),
+            BrowserRun::Specs(specs) => ("specs", specs.join(" ")),
+            BrowserRun::Whole => ("whole", String::new()),
+            BrowserRun::Skipped => ("none", String::new()),
         };
         let mut lines = Vec::from(self.areas.outputs());
-        lines.push(format!("tests-only={tests_only}"));
+        lines.push(format!("browser-run={run}"));
         lines.push(format!("browser-specs={specs}"));
+        lines.push(format!("device-tests={}", jobs.device_tests));
+        lines.push(format!("desktop-app={}", jobs.desktop_app));
         lines
     }
 }
@@ -686,24 +761,137 @@ mod tests {
         assert_eq!(changed, Change::EVERYTHING);
     }
 
+    const INTO_MAIN: PullRequest<'static> = PullRequest {
+        base_branch: Some("main"),
+        labels: Some(r#"["mobile"]"#),
+    };
+
+    fn every_kind_of_tests_only() -> [TestsOnly; 3] {
+        [
+            specs(&["tests/browser/library.spec.ts"]),
+            TestsOnly::Browser,
+            TestsOnly::App,
+        ]
+    }
+
     #[test]
-    fn writes_the_narrowing_after_the_areas() {
+    fn narrows_a_pull_request_into_main_that_changes_only_specs_to_those_specs() {
+        let jobs = jobs_for(&specs(&["tests/browser/library.spec.ts"]), INTO_MAIN);
+
+        assert_eq!(
+            jobs,
+            Jobs {
+                browser: BrowserRun::Specs(vec!["tests/browser/library.spec.ts".to_owned()]),
+                device_tests: false,
+                desktop_app: false,
+            }
+        );
+    }
+
+    #[test]
+    fn runs_every_browser_test_and_no_app_job_when_a_browser_test_helper_changed() {
+        let jobs = jobs_for(&TestsOnly::Browser, INTO_MAIN);
+
+        assert_eq!(
+            jobs,
+            Jobs {
+                browser: BrowserRun::Whole,
+                device_tests: false,
+                desktop_app: false,
+            }
+        );
+    }
+
+    #[test]
+    fn runs_the_app_jobs_and_no_browser_test_when_only_app_tests_changed() {
+        let jobs = jobs_for(&TestsOnly::App, INTO_MAIN);
+
+        assert_eq!(
+            jobs,
+            Jobs {
+                browser: BrowserRun::Skipped,
+                device_tests: true,
+                desktop_app: true,
+            }
+        );
+    }
+
+    #[test]
+    fn narrows_nothing_when_the_base_is_not_main() {
+        for base_branch in [Some("feat/lower-layer"), Some("mainline"), Some(""), None] {
+            for tests_only in every_kind_of_tests_only() {
+                let pull_request = PullRequest {
+                    base_branch,
+                    ..INTO_MAIN
+                };
+
+                let jobs = jobs_for(&tests_only, pull_request);
+
+                assert_eq!(jobs, Jobs::EVERY_ONE, "{base_branch:?} {tests_only:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn leaves_the_browser_tests_as_they_are_when_the_label_asks_for_every_one() {
+        let labelled = PullRequest {
+            labels: Some(r#"["mobile","full-browser-tests"]"#),
+            ..INTO_MAIN
+        };
+
+        for tests_only in every_kind_of_tests_only() {
+            let jobs = jobs_for(&tests_only, labelled);
+
+            assert_eq!(jobs.browser, BrowserRun::Usual, "{tests_only:?}");
+            assert_eq!(
+                jobs.device_tests,
+                tests_only == TestsOnly::App,
+                "{tests_only:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn narrows_nothing_when_the_labels_cannot_be_read() {
+        for labels in [None, Some(""), Some("mobile"), Some("{}"), Some("[1]")] {
+            for tests_only in every_kind_of_tests_only() {
+                let pull_request = PullRequest {
+                    labels,
+                    ..INTO_MAIN
+                };
+
+                let jobs = jobs_for(&tests_only, pull_request);
+
+                assert_eq!(jobs, Jobs::EVERY_ONE, "{labels:?} {tests_only:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn writes_the_jobs_after_the_areas() {
         let lines = change(&[
             "app/tests/browser/about.spec.ts",
             "app/tests/browser/library.spec.ts",
         ])
-        .outputs();
+        .outputs(INTO_MAIN);
 
         assert_eq!(
             lines[7..],
             [
-                "tests-only=browser-specs",
-                "browser-specs=tests/browser/about.spec.ts tests/browser/library.spec.ts"
+                "browser-run=specs",
+                "browser-specs=tests/browser/about.spec.ts tests/browser/library.spec.ts",
+                "device-tests=false",
+                "desktop-app=false"
             ]
         );
         assert_eq!(
-            Change::EVERYTHING.outputs()[7..],
-            ["tests-only=", "browser-specs="]
+            Change::EVERYTHING.outputs(INTO_MAIN)[7..],
+            [
+                "browser-run=",
+                "browser-specs=",
+                "device-tests=true",
+                "desktop-app=true"
+            ]
         );
     }
 
