@@ -106,7 +106,7 @@ test.describe("with a working clipboard and browser", () => {
     expect(copies.count).toBe(1);
   });
 
-  test("lets the version be selected", async ({ page }) => {
+  test("lets the reader select the version", async ({ page }) => {
     await openAbout(page);
 
     const selected = await selectedByDoubleClick(
