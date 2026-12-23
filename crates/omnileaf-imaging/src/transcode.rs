@@ -66,7 +66,7 @@ fn decoder_failed<E: Into<Box<dyn Error + Send + Sync>>>(
     }
 }
 
-fn decode_webp(page: &[u8]) -> Result<Pixels, ImagingError> {
+pub(crate) fn decode_webp(page: &[u8]) -> Result<Pixels, ImagingError> {
     const FORMAT: PageFormat = PageFormat::Webp;
     let mut decoder = WebPDecoder::new(Cursor::new(page)).map_err(decoder_failed(FORMAT))?;
     decoder.set_memory_limit(usize::try_from(MAX_DECODED_BYTES).unwrap_or(usize::MAX));
@@ -172,7 +172,7 @@ pub(crate) fn encode_with_chroma(
     }
 }
 
-fn encode_png(pixels: &Pixels) -> Result<Transcoded, png::EncodingError> {
+pub(crate) fn encode_png(pixels: &Pixels) -> Result<Transcoded, png::EncodingError> {
     let mut bytes = Vec::new();
     let mut encoder = PngEncoder::new(&mut bytes, pixels.size.width, pixels.size.height);
     encoder.set_color(pixels.layout.png_colour());
@@ -187,7 +187,7 @@ fn encode_png(pixels: &Pixels) -> Result<Transcoded, png::EncodingError> {
 }
 
 impl Layout {
-    const fn channels(self) -> usize {
+    pub(crate) const fn channels(self) -> usize {
         match self {
             Self::Grey => 1,
             Self::GreyAlpha => 2,
