@@ -16,10 +16,18 @@ internal enum class PanelEnding(
     Failed("failed"),
 }
 
-/** The document the reader made in the system's Save picker. */
+/** What a picked document is known to hold; only one known to hold nothing is ever written to or deleted. */
+internal enum class PanelContent {
+    NOTHING,
+    SOMETHING,
+
+    /** The provider could not be read, so the document may be a file of someone else's. */
+    UNKNOWN,
+}
+
+/** The document the reader made, or an existing one they tapped, in the system's Save picker. */
 internal interface PanelDocument {
-    /** False when the picker handed over a file that already holds something, which the app never replaces. */
-    fun isEmpty(): Boolean
+    fun content(): PanelContent
 
     fun write(): OutputStream?
 
@@ -28,18 +36,36 @@ internal interface PanelDocument {
     fun delete()
 }
 
-/** Takes the document back unless it holds a file of someone else's by now. */
-internal fun PanelDocument.deleteIfEmpty() {
-    if (isEmpty()) delete()
+internal fun PanelDocument.picked(): PanelEnding =
+    when (content()) {
+        PanelContent.NOTHING -> PanelEnding.Picked
+        PanelContent.SOMETHING -> PanelEnding.NameTaken
+        PanelContent.UNKNOWN -> PanelEnding.Failed
+    }
+
+/** Takes back a document the reader made and did not use. */
+internal fun PanelDocument.discard() {
+    when (content()) {
+        PanelContent.NOTHING -> delete()
+        PanelContent.SOMETHING, PanelContent.UNKNOWN -> Unit
+    }
 }
 
-/** Writes the approved bytes and reads them back, stopping and deleting the document as soon as [mayLeave] says no. */
 internal fun savePanel(
     document: PanelDocument,
     png: ByteArray?,
     mayLeave: () -> Boolean,
 ): PanelEnding {
-    if (!document.isEmpty()) return PanelEnding.NameTaken
+    val picked = document.picked()
+    return if (picked == PanelEnding.Picked) fill(document, png, mayLeave) else picked
+}
+
+/** Writes the approved bytes into an empty document and reads them back, stopping and deleting it as soon as [mayLeave] says no. */
+private fun fill(
+    document: PanelDocument,
+    png: ByteArray?,
+    mayLeave: () -> Boolean,
+): PanelEnding {
     if (png == null || !mayLeave()) {
         document.delete()
         return PanelEnding.Expired

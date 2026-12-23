@@ -17,10 +17,12 @@ private class MemoryDocument(
 ) : PanelDocument {
     var wasOpenedToWrite = false
         private set
+    var written = 0
+        private set
     val bytes: ByteArray?
         get() = content
 
-    override fun isEmpty() = content?.isEmpty() ?: true
+    override fun content() = if (content?.isNotEmpty() == true) PanelContent.SOMETHING else PanelContent.NOTHING
 
     override fun write(): OutputStream {
         wasOpenedToWrite = true
@@ -33,6 +35,7 @@ private class MemoryDocument(
             ) {
                 super.write(buffer, offset, length)
                 content = toByteArray()
+                written = size()
             }
         }
     }
@@ -91,7 +94,7 @@ class PanelSavingTest {
         val ending = savePanel(document, png, mayLeave)
 
         assertEquals(PanelEnding.Expired, ending)
-        assertTrue(document.wasOpenedToWrite)
+        assertTrue(document.written in 1 until png.size)
         assertNull(document.bytes)
     }
 
@@ -117,7 +120,7 @@ class PanelSavingTest {
         val document = MemoryDocument(other)
 
         val endings = listOf(savePanel(document, png) { true }, savePanel(document, png = null) { false })
-        document.deleteIfEmpty()
+        document.discard()
 
         assertEquals(listOf(PanelEnding.NameTaken, PanelEnding.NameTaken), endings)
         assertFalse(document.wasOpenedToWrite)
@@ -128,8 +131,36 @@ class PanelSavingTest {
     fun givesBackADocumentTheReaderMadeAndDidNotUse() {
         val document = MemoryDocument()
 
-        document.deleteIfEmpty()
+        document.discard()
 
         assertNull(document.bytes)
+    }
+
+    @Test
+    fun aDocumentThatCannotBeReadIsNeitherWrittenNorDeleted() {
+        val unread = UnreadDocument()
+
+        val endings = listOf(unread.picked(), savePanel(unread, png) { true }, savePanel(unread, png = null) { false })
+        unread.discard()
+
+        assertEquals(List(endings.size) { PanelEnding.Failed }, endings)
+        assertEquals(emptyList<String>(), unread.changes)
+    }
+}
+
+private class UnreadDocument : PanelDocument {
+    val changes = mutableListOf<String>()
+
+    override fun content() = PanelContent.UNKNOWN
+
+    override fun write(): OutputStream {
+        changes += "write"
+        return ByteArrayOutputStream()
+    }
+
+    override fun read(): InputStream = throw IOException("offline")
+
+    override fun delete() {
+        changes += "delete"
     }
 }

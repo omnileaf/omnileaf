@@ -66,7 +66,7 @@ class PanelExportPlugin(
         when (pickedBackup(isAccepted, isCancelled, uri?.scheme)) {
             PickedBackup.Cancelled -> answer(invoke, PanelEnding.Cancelled)
             PickedBackup.Failed -> answer(invoke, PanelEnding.Failed)
-            PickedBackup.Ready -> keep(invoke, ProviderDocument(requireNotNull(uri), activity.applicationContext))
+            PickedBackup.Ready -> keep(invoke, ProviderDocument(ResolverAccess(requireNotNull(uri), activity.applicationContext)))
         }
     }
 
@@ -75,9 +75,7 @@ class PanelExportPlugin(
         document: PanelDocument,
     ) {
         PANEL_WORK.execute {
-            val ending =
-                TimedSteps().run(transferLimit(0), { if (document.isEmpty()) PanelEnding.Picked else PanelEnding.NameTaken })
-                    ?: PanelEnding.Failed
+            val ending = TimedSteps().run(transferLimit(0), document::picked) ?: PanelEnding.Failed
             if (ending == PanelEnding.Picked) picked.set(document)
             answer(invoke, ending)
         }
@@ -87,7 +85,7 @@ class PanelExportPlugin(
     fun discardPanelDocument(invoke: Invoke) {
         val document = picked.getAndSet(null)
         PANEL_WORK.execute {
-            document?.let { TimedSteps().run(transferLimit(0), { it.deleteIfEmpty() }) }
+            document?.let { TimedSteps().run(transferLimit(0), { it.discard() }) }
             answer(invoke, PanelEnding.Cancelled)
         }
     }
