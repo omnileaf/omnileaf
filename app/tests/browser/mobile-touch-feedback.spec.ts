@@ -2,6 +2,7 @@ import type { Locator, Page } from "@playwright/test";
 
 import type { LibraryTag, TouchFeedback } from "../../src/lib/ipc/bindings.ts";
 
+import { holdOnABusyPage } from "./busy-hold.ts";
 import { refused } from "./failed-actions.ts";
 import { commandsAsked, type FakeBackend } from "./fake-backend.ts";
 import { DEFAULT_BACKEND, expect, test } from "./fixtures.ts";
@@ -291,6 +292,22 @@ test.describe("touch response to selecting", { tag: "@native" }, () => {
     await checks.first().tap();
     await checks.nth(1).tap();
     await expect(checks.nth(1)).toHaveAttribute("aria-checked", "true");
+    await everythingAnswered(page);
+
+    expect(played).toEqual(["selection"]);
+  });
+
+  test("answers a hold the page was too busy to time once", async ({
+    page,
+  }) => {
+    await page.goto("/");
+    const list = page.getByRole("list", { name: "Series" });
+
+    await holdOnABusyPage(list.getByRole("link").first(), { heldMs: 700 });
+    await expect(list.getByRole("checkbox").first()).toHaveAttribute(
+      "aria-checked",
+      "true",
+    );
     await everythingAnswered(page);
 
     expect(played).toEqual(["selection"]);
