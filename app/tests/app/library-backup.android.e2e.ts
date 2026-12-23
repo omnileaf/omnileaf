@@ -20,7 +20,7 @@ import type {
   SavedCopy,
   UndoOutcome,
 } from "../../src/lib/ipc/bindings.ts";
-import { chooseHome } from "./android-home-fixture.ts";
+import { chooseHome, pickHomeFolder } from "./android-home-fixture.ts";
 import { ANDROID_TEST_APP_ID, adbFile, adbShell } from "./android-settings.ts";
 import {
   clickWhenShown,
@@ -47,7 +47,7 @@ import {
 } from "./files-sample-library.ts";
 import { finishFirstLaunchIfShown } from "./first-launch.ts";
 import { followRestartedApp } from "./restarted-app.ts";
-import { pollUntil, type Session, xpath } from "./webdriver.ts";
+import { type Locator, pollUntil, type Session, xpath } from "./webdriver.ts";
 
 const TEST_TIMEOUT_MS = 180_000;
 const ADB_TIMEOUT_MS = 30_000;
@@ -446,9 +446,13 @@ async function confirmRestore(
   return restored;
 }
 
-async function restartTestApp(session: Session): Promise<void> {
+async function reopenTestApp(session: Session): Promise<void> {
   await session.runMobileCommand("activateApp", { appId: ANDROID_TEST_APP_ID });
   await followRestartedApp(session);
+}
+
+async function restartTestApp(session: Session): Promise<void> {
+  await reopenTestApp(session);
   await finishFirstLaunchIfShown(session);
   await openLibraryPage(session);
 }
@@ -754,6 +758,138 @@ describeOnEmulator("replaced Android safety copy", (appSession) => {
             ).toEqual(
               recentBefore.filter(({ kind }) => kind === "beforeRestoring"),
             );
+          });
+        });
+      });
+    },
+  );
+});
+
+function stepTitled(title: string): Locator {
+  return xpath(`//h1[normalize-space()="${title}"]`);
+}
+
+function buttonStarting(name: string): Locator {
+  return xpath(`//main//button[starts-with(normalize-space(), "${name}")]`);
+}
+
+/** Exports a library with a shelf, then leaves the test app as a new install that has never been opened. */
+async function exportThenReinstall(
+  session: Session,
+  sample: Parameters<typeof addSampleLibraryFromFiles>[1],
+  folder: DocumentsFixture,
+): Promise<{ readonly file: string; readonly shelves: readonly string[] }> {
+  await addSampleLibraryFromFiles(session, sample);
+  await session.run(SHELF_A_SERIES(`Exported shelf ${folder.id}`));
+  const shelves = await categories(session);
+  const file = await exportedFile(session, folder);
+  if (onPhysicalDevice()) {
+    throw new Error("only the disposable emulator test package may be reset");
+  }
+  expect(await adbShell("pm", "clear", ANDROID_TEST_APP_ID)).toBe("Success");
+  await reopenTestApp(session);
+  await session.waitFor(stepTitled("Welcome to Omnileaf"), ANSWER_TIMEOUT_MS);
+  return { file, shelves };
+}
+
+async function finishFromTheFoldersStep(
+  session: Session,
+  folder: string,
+): Promise<void> {
+  await session.waitFor(stepTitled("Already have comics or books?"));
+  await session.waitFor(xpath(`//button[@aria-label="Link ${folder}"]`));
+  await clickWhenShown(session, buttonStarting("Skip"));
+  await clickWhenShown(session, buttonStarting("Open my library"));
+  await openLibraryPage(session);
+}
+
+describeOnEmulator("bringing a library back at first launch", (appSession) => {
+  test(
+    "restores a backup file from Welcome back, stays restored when the app is closed there, and opens the library",
+    { timeout: TEST_TIMEOUT_MS },
+    async () => {
+      await withSampleLibraryOnDevice(async (sample) => {
+        await withDocumentsFixture("Omnileaf E2E", async (folder) => {
+          const session = appSession();
+          const { file, shelves } = await exportThenReinstall(
+            session,
+            sample,
+            folder,
+          );
+
+          await clickWhenShown(
+            session,
+            buttonStarting("I’ve used Omnileaf before"),
+          );
+          await clickWhenShown(
+            session,
+            buttonStarting("Restore a backup file"),
+          );
+          await openInPicker(session, folder.name, file);
+          await session.waitFor(stepTitled("Your backup"), ANSWER_TIMEOUT_MS);
+          await clickWhenShown(session, buttonStarting("Restore"));
+          await session.waitFor(
+            stepTitled("Where Omnileaf saves your data"),
+            ANSWER_TIMEOUT_MS,
+          );
+          expect(await categories(session)).toEqual(shelves);
+          expect(await call<RecentBackup[]>(session, "recent_backups")).toEqual(
+            [],
+          );
+
+          await adbShell("am", "force-stop", ANDROID_TEST_APP_ID);
+          await reopenTestApp(session);
+          await session.waitFor(
+            stepTitled("Where Omnileaf saves your data"),
+            ANSWER_TIMEOUT_MS,
+          );
+          await clickWhenShown(session, buttonStarting("Continue"));
+          await finishFromTheFoldersStep(session, sample.name);
+
+          expect(await categories(session)).toEqual(shelves);
+        });
+      });
+    },
+  );
+
+  test(
+    "finds the backups an earlier install left in the chosen home folder and restores the newest",
+    { timeout: TEST_TIMEOUT_MS },
+    async () => {
+      await withSampleLibraryOnDevice(async (sample) => {
+        await withDocumentsFixture("Omnileaf Home Test", async (home) => {
+          await withDocumentsFixture("Omnileaf E2E", async (folder) => {
+            const session = appSession();
+            const { file, shelves } = await exportThenReinstall(
+              session,
+              sample,
+              folder,
+            );
+            const backups = `${home.path}/Backups`;
+            await adbShell("mkdir", "-p", `'${backups}'`);
+            await adbShell(
+              "cp",
+              `'${folder.path}/${file}'`,
+              `'${backups}/${file}'`,
+            );
+            const left = await adbFile(`${backups}/${file}`);
+
+            await clickWhenShown(session, buttonStarting("Get started"));
+            await clickWhenShown(
+              session,
+              xpath("//main//button[@aria-labelledby][@aria-describedby]"),
+            );
+            await pickHomeFolder(session, home.name);
+            await session.waitFor(
+              stepTitled("Backups are here"),
+              ANSWER_TIMEOUT_MS,
+            );
+            await clickWhenShown(session, buttonStarting("Restore the newest"));
+            await finishFromTheFoldersStep(session, sample.name);
+
+            expect(await categories(session)).toEqual(shelves);
+            expect(await listed(home)).toEqual(["Backups"]);
+            expect(await adbFile(`${backups}/${file}`)).toEqual(left);
           });
         });
       });

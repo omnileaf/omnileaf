@@ -17,7 +17,10 @@ const USE_THIS_FOLDER = xpath(
 const ALLOW_ACCESS = xpath("//*[@resource-id='android:id/button1']");
 
 /** The picker opens at the top of the storage on some phones and in Documents on others, and it asks for the grant before it hands the tree back. */
-async function pickHomeFolder(session: Session, name: string): Promise<void> {
+export async function pickHomeFolder(
+  session: Session,
+  name: string,
+): Promise<void> {
   const pickedFolder = xpath(`//*[@text='${name}']`);
   await session.inNativeContext(async () => {
     const shown = await session.findWithin(
