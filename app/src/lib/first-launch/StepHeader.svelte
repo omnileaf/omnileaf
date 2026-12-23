@@ -19,7 +19,7 @@
     scale?: keyof typeof SCALES;
     badge: Snippet;
     children: Snippet;
-    lead: Snippet;
+    lead?: Snippet;
   } = $props();
 
   const isSetupPage = usesSetupPages(currentPlatform());
@@ -49,13 +49,15 @@
   >
     {@render children()}
   </h1>
-  <p
-    class={[
-      "text-muted",
-      isSetupPage ? "text-label" : "text-step-body",
-      "android:max-medium:self-center android:max-medium:text-native-first-launch-lede/native-first-launch-lede android:max-medium:font-native-first-launch-lede android:max-medium:tracking-native-first-launch-lede android:max-medium:max-inline-first-launch-lede",
-    ]}
-  >
-    {@render lead()}
-  </p>
+  {#if lead !== undefined}
+    <p
+      class={[
+        "text-muted",
+        isSetupPage ? "text-label" : "text-step-body",
+        "android:max-medium:self-center android:max-medium:text-native-first-launch-lede/native-first-launch-lede android:max-medium:font-native-first-launch-lede android:max-medium:tracking-native-first-launch-lede android:max-medium:max-inline-first-launch-lede",
+      ]}
+    >
+      {@render lead()}
+    </p>
+  {/if}
 </div>

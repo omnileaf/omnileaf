@@ -770,6 +770,14 @@
   --icon: url("./framework7/power.svg");
 }
 
+[data-icon="refresh-ccw"] {
+  --icon: url("./lucide/refresh-ccw.svg");
+}
+
+:root[data-platform="ios"] [data-icon="refresh-ccw"] {
+  --icon: url("./lucide/light/refresh-ccw.svg");
+}
+
 [data-icon="refresh-cw"] {
   --icon: url("./lucide/refresh-cw.svg");
 }

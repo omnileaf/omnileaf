@@ -457,6 +457,10 @@
     "lucide": "power",
     "material": "power_settings_new"
   },
+  "refresh-ccw": {
+    "lucide": "refresh-ccw",
+    "material": "sync"
+  },
   "refresh-cw": {
     "framework7": "arrow_clockwise",
     "lucide": "refresh-cw",
