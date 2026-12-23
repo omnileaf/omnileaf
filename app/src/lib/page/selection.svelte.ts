@@ -1,5 +1,7 @@
 import { SvelteSet } from "svelte/reactivity";
 
+import { touchResponse } from "#lib/haptics/touch-response.ts";
+
 export class Selection<Id> {
   isSelecting = $state(false);
 
@@ -18,15 +20,22 @@ export class Selection<Id> {
     return listed.length > 0 && listed.every((item) => this.#picked.has(item));
   }
 
+  #enter(): void {
+    if (!this.isSelecting) {
+      this.isSelecting = true;
+      touchResponse()("selection");
+    }
+  }
+
   begin(item?: Id): void {
-    this.isSelecting = true;
+    this.#enter();
     if (item !== undefined) {
       this.toggle(item);
     }
   }
 
   chooseOnly(item: Id): void {
-    this.isSelecting = true;
+    this.#enter();
     this.#picked.clear();
     this.#picked.add(item);
     this.#anchor = item;

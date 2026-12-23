@@ -4,6 +4,10 @@ import { SvelteMap, SvelteSet } from "svelte/reactivity";
 
 import { isCoreFailure } from "#lib/errors/core-failure.ts";
 import { reportFailure } from "#lib/errors/report-failure.ts";
+import {
+  type TouchResponse,
+  touchResponse,
+} from "#lib/haptics/touch-response.ts";
 import type {
   ClearedBookmarks,
   commands,
@@ -49,6 +53,11 @@ interface Intent {
   readonly offersUndo: boolean;
 }
 
+interface Confirmation {
+  readonly settle: (() => void) | undefined;
+  readonly respond: TouchResponse;
+}
+
 interface Retry {
   readonly attempt: Change;
   readonly pages: readonly number[];
@@ -72,7 +81,7 @@ export interface BookmarkNotes {
 
 interface OpenBookmarks {
   readonly pages: ReadonlySet<number>;
-  readonly isPending: () => boolean;
+  readonly isPending: (pages: readonly number[]) => boolean;
   readonly notes: BookmarkNotes;
   change: (change: Change, feedback: "quiet" | "undo") => void;
   close: () => void;
@@ -91,8 +100,36 @@ interface BookmarkSource {
   readonly offerUndo: (change: Change, id: UndoId) => void;
   readonly onChanged: (pages: readonly number[]) => void;
   readonly displayTitle: () => string;
-  readonly isPending: () => boolean;
-  readonly schedule: (run: () => Promise<void>) => Promise<void>;
+  readonly isPending: (pages: readonly number[]) => boolean;
+  readonly schedule: (
+    pages: readonly number[],
+    run: () => Promise<void>,
+  ) => Promise<void>;
+}
+
+interface PageRange {
+  readonly book: BookId;
+  readonly pages?: readonly number[] | undefined;
+}
+
+interface PendingWrite {
+  readonly pages: readonly number[] | undefined;
+  readonly finished: Promise<void>;
+}
+
+function changesPages(
+  { pages }: PendingWrite,
+  wanted: readonly number[] | undefined,
+): boolean {
+  return (
+    pages === undefined ||
+    wanted === undefined ||
+    pages.some((page) => wanted.includes(page))
+  );
+}
+
+function answerBookmark(respond: TouchResponse, isOn: boolean): void {
+  respond(isOn ? "toggleOn" : "toggleOff");
 }
 
 function pageRange(pages: readonly number[]): { first: string; last: string } {
@@ -169,7 +206,7 @@ class BookBookmarks {
       notes,
       isPending: this.source.isPending,
       change: (change, feedback) => {
-        if (reader.isOpen && !this.source.isPending()) {
+        if (reader.isOpen && !this.source.isPending(change.pages)) {
           void this.#apply(change, {
             reader,
             offersUndo: feedback === "undo",
@@ -278,20 +315,29 @@ class BookBookmarks {
 
   async #apply(change: Change, intent: Intent, retry?: Change): Promise<void> {
     const release = this.#retain();
+    const confirmed: Confirmation = {
+      settle: intent.reader.captureSettlement?.(),
+      respond: touchResponse(),
+    };
     try {
-      await this.source.schedule(() => this.#write(change, intent, retry));
+      await this.source.schedule(change.pages, () =>
+        this.#write(change, { ...intent, confirmed }, retry),
+      );
     } finally {
       release();
     }
   }
 
-  async #write(change: Change, intent: Intent, retry?: Change): Promise<void> {
+  async #write(
+    change: Change,
+    { confirmed, ...intent }: Intent & { readonly confirmed: Confirmation },
+    retry?: Change,
+  ): Promise<void> {
     const isOpen = (): boolean => intent.reader.isOpen;
     if (!isOpen()) return;
     const pages = retry === undefined ? change.pages : this.#remaining(retry);
     if (pages.length === 0) return;
     const attempt = { pages, isOn: change.isOn };
-    const settle = intent.reader.captureSettlement?.();
     for (const page of pages) {
       this.#latest.set(page, attempt);
     }
@@ -313,7 +359,10 @@ class BookBookmarks {
     }
     this.#record(attempt);
     if (isOpen()) {
-      settle?.();
+      confirmed.settle?.();
+      if (saved.changed.length > 0) {
+        answerBookmark(confirmed.respond, attempt.isOn);
+      }
     }
     if (saved.undo !== null && saved.changed.length > 0) {
       this.source.offerUndo(
@@ -354,7 +403,7 @@ export class ReaderBookmarks {
   readonly #drafts = new BookmarkNoteDrafts();
   #noteMaskEpoch = 0;
   readonly #restoring = new SvelteMap<BookId, SvelteSet<RunningBookmarkUndo>>();
-  readonly #pending = new SvelteMap<BookId, Promise<void>>();
+  readonly #pending = new SvelteMap<BookId, SvelteSet<PendingWrite>>();
 
   constructor(
     private readonly notices: Notices,
@@ -367,14 +416,17 @@ export class ReaderBookmarks {
     book,
     pages,
     isOn,
-  ) =>
-    this.#schedule([book], async () => {
+  ) => {
+    const respond = touchResponse();
+    return this.#schedule([{ book, pages }], async () => {
       const saved = await this.core.bookmarkPages(book, pages, isOn);
       if (saved.status === "ok") {
         this.#reflect(book, { pages, isOn });
+        answerBookmark(respond, isOn);
       }
       return saved;
     });
+  };
 
   clearNoteDrafts(): void {
     this.#noteMaskEpoch += 1;
@@ -382,10 +434,15 @@ export class ReaderBookmarks {
   }
 
   readonly clearBookmarksUndoable: BookmarkCommands["clearBookmarksUndoable"] =
-    (books) =>
-      this.#schedule(books, async () => {
+    (books) => {
+      const respond = touchResponse();
+      const ranges = books.map((book) => ({ book }));
+      return this.#schedule(ranges, async () => {
         const result = await this.core.clearBookmarksUndoable(books);
         if (result.status === "ok") {
+          if (result.data.cleared.length > 0) {
+            answerBookmark(respond, false);
+          }
           for (const { book, pages } of result.data.cleared) {
             this.#reflect(book, { pages, isOn: false });
             for (const page of pages) {
@@ -395,22 +452,25 @@ export class ReaderBookmarks {
         }
         return result;
       });
+    };
 
   readonly addBookmarksUndoable: BookmarkCommands["addBookmarksUndoable"] = (
     bookmarks,
-  ) =>
-    this.#schedule(
-      bookmarks.map(({ book }) => book),
-      async () => {
-        const result = await this.core.addBookmarksUndoable(bookmarks);
-        if (result.status === "ok") {
-          for (const { book, pages } of result.data.added) {
-            this.#reflect(book, { pages, isOn: true });
-          }
+  ) => {
+    const respond = touchResponse();
+    return this.#schedule(bookmarks, async () => {
+      const result = await this.core.addBookmarksUndoable(bookmarks);
+      if (result.status === "ok") {
+        if (result.data.added.length > 0) {
+          answerBookmark(respond, true);
         }
-        return result;
-      },
-    );
+        for (const { book, pages } of result.data.added) {
+          this.#reflect(book, { pages, isOn: true });
+        }
+      }
+      return result;
+    });
+  };
 
   offerBookmarkUndo(
     title: string,
@@ -418,7 +478,6 @@ export class ReaderBookmarks {
     onRestored?: () => void,
   ): void {
     const { changes, kind, undo } = receipt;
-    const books = changes.map(({ book }) => book);
     let reflected = false;
     let requests = 0;
     let watch: ReadonlyMap<BookId, RunningBookmarkUndo> | undefined;
@@ -432,8 +491,9 @@ export class ReaderBookmarks {
     };
     offerLibraryUndo(this.notices, title, undo, {
       onRestored,
-      restore: (wait) =>
-        this.#schedule(books, () =>
+      restore: (wait) => {
+        const respond = touchResponse();
+        return this.#schedule(changes, () =>
           wait(async () => {
             requests += 1;
             watch ??= this.#watchRestore(receipt);
@@ -443,6 +503,7 @@ export class ReaderBookmarks {
               const { outcome, changed } = result.data;
               if (!reflected && outcome === "restored") {
                 reflected = true;
+                answerBookmark(respond, kind === "removal");
                 const begun = watch;
                 stopWatching();
                 for (const { book, pages } of changed) {
@@ -462,7 +523,8 @@ export class ReaderBookmarks {
               if (requests === 0) stopWatching();
             }
           }),
-        ),
+        );
+      },
     });
   }
 
@@ -583,7 +645,7 @@ export class ReaderBookmarks {
       edit: (page, text) => {
         if (
           !this.isMasked() &&
-          !this.#pending.has(book) &&
+          !this.#isPending(book, [page]) &&
           !this.#isRestoring(book, page)
         ) {
           this.#drafts.set(book, page, { text, status: "editing" });
@@ -615,15 +677,16 @@ export class ReaderBookmarks {
       save: (page, text) => {
         if (
           this.isMasked() ||
-          this.#pending.has(book) ||
+          this.#isPending(book, [page]) ||
           this.#isRestoring(book, page)
         ) {
           return;
         }
+        const respond = touchResponse();
         const epoch = this.#noteMaskEpoch;
         const saving: NoteDraft = { text, status: "saving" };
         this.#drafts.set(book, page, saving);
-        const write = this.#schedule([book], async () => {
+        const write = this.#schedule([{ book, pages: [page] }], async () => {
           const ready = await this.notesReady().then(
             () => true,
             () => false,
@@ -636,6 +699,7 @@ export class ReaderBookmarks {
             return;
           const trimmed = bookmarkNoteText(text);
           if (ready && (await this.#saveNote(book, page, trimmed))) {
+            respond("confirm");
             if (this.#drafts.get(book, page) === saving) {
               this.#drafts.delete(book, page);
             }
@@ -665,19 +729,33 @@ export class ReaderBookmarks {
     }
   }
 
+  #isPending(book: BookId, pages: readonly number[]): boolean {
+    return [...(this.#pending.get(book) ?? [])].some((write) =>
+      changesPages(write, pages),
+    );
+  }
+
   async #schedule<Result>(
-    books: readonly BookId[],
+    ranges: readonly PageRange[],
     run: () => Promise<Result>,
   ): Promise<Result> {
-    const before = books
-      .map((book) => this.#pending.get(book))
-      .filter((pending) => pending !== undefined);
+    const before = ranges.flatMap(({ book, pages }) =>
+      [...(this.#pending.get(book) ?? [])]
+        .filter((write) => changesPages(write, pages))
+        .map(({ finished }) => finished),
+    );
     let finish: (() => void) | undefined;
-    const turn = new Promise<void>((resolve) => {
+    const finished = new Promise<void>((resolve) => {
       finish = resolve;
     });
-    for (const book of books) {
-      this.#pending.set(book, turn);
+    const writes = ranges.map(({ book, pages }) => ({
+      book,
+      write: { pages, finished },
+    }));
+    for (const { book, write } of writes) {
+      const pending = this.#pending.get(book) ?? new SvelteSet<PendingWrite>();
+      pending.add(write);
+      this.#pending.set(book, pending);
     }
     try {
       if (before.length > 0) {
@@ -685,8 +763,10 @@ export class ReaderBookmarks {
       }
       return await run();
     } finally {
-      for (const book of books) {
-        if (this.#pending.get(book) === turn) {
+      for (const { book, write } of writes) {
+        const pending = this.#pending.get(book);
+        pending?.delete(write);
+        if (pending?.size === 0) {
           this.#pending.delete(book);
         }
       }
@@ -719,8 +799,8 @@ export class ReaderBookmarks {
               undo,
             });
           },
-          isPending: () => this.#pending.has(id),
-          schedule: (run) => this.#schedule([id], run),
+          isPending: (pages) => this.#isPending(id, pages),
+          schedule: (pages, run) => this.#schedule([{ book: id, pages }], run),
           onChanged: (pages) => {
             this.#markChanged(id, pages);
           },

@@ -25,6 +25,7 @@ maud = { version = "0.28.0", default-features = false }
 notify = "9.0.0"
 dispatch2 = { version = "0.3.1", default-features = false, features = ["std"] }
 objc2-app-kit = { version = "0.3.2", default-features = false, features = ["std", "NSAccessibility", "NSWorkspace"] }
+objc2 = "0.6.4"
 objc2-ui-kit = { version = "0.3.2", default-features = false, features = ["std", "UIAccessibility"] }
 objc2-foundation = { version = "0.3.2", default-features = false, features = ["std", "NSProcessInfo"] }
 fast_image_resize = { version = "6.1.0", default-features = false, features = ["std"] }

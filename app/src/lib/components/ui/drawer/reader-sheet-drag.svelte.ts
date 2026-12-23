@@ -1,3 +1,5 @@
+import { touchResponse } from "#lib/haptics/touch-response.ts";
+
 import { dragStartFrom } from "./drag.ts";
 
 const STOP_SHARES = [0.3, 0.54, 0.74] as const;
@@ -139,6 +141,7 @@ export class ReaderSheetDrag {
       this.closingHeight = Math.max(sizes.floor, height);
       return true;
     }
+    const previousHeight = this.heightAtStop(sizes);
     this.stop = sizes.stops.reduce(
       (best, stop, index) =>
         Math.abs(stop - height) < Math.abs((sizes.stops[best] ?? stop) - height)
@@ -146,7 +149,17 @@ export class ReaderSheetDrag {
           : best,
       0,
     );
+    if (this.heightAtStop(sizes) !== previousHeight) {
+      touchResponse()("selection");
+    }
     return false;
+  }
+
+  finishClosing(sizes: ReaderSheetSizes): void {
+    if (this.height !== undefined) {
+      this.closingHeight = Math.max(sizes.floor, this.height);
+    }
+    this.cancelled();
   }
 
   cancelled(event?: PointerEvent): void {

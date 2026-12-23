@@ -1,9 +1,19 @@
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import {
+  afterEach,
+  beforeEach,
+  expect,
+  onTestFinished,
+  test,
+  vi,
+} from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-svelte";
 
 import "../../../../app.css";
 
+import { followTouches } from "#lib/haptics/touch-response.ts";
+import type { TouchFeedback } from "#lib/ipc/bindings.ts";
+import { installFakeIpc, removeFakeIpc } from "#lib/ipc/fake-ipc.ts";
 import { followCorePlatform } from "#lib/page/platform.ts";
 
 import DrawerHarness from "./DrawerHarness.svelte";
@@ -36,6 +46,38 @@ function pointer(target: Element, type: string, y: number): void {
       clientY: y,
     }),
   );
+}
+
+function drag(target: Element, from: number, to: number): void {
+  pointer(target, "pointerdown", from);
+  pointer(target, "pointermove", to);
+  pointer(target, "pointerup", to);
+}
+
+function playedFeedback(): TouchFeedback[] {
+  const played: TouchFeedback[] = [];
+  installFakeIpc(
+    window,
+    {
+      playTouchFeedback: (feedback) => {
+        played.push(feedback);
+      },
+      followBackHistory: () => null,
+    },
+    "/",
+  );
+  const stop = followTouches(document);
+  onTestFinished(() => {
+    stop();
+    removeFakeIpc(window);
+  });
+  return played;
+}
+
+function settledAnswers(): Promise<void> {
+  return new Promise((resolve) => {
+    setTimeout(resolve);
+  });
 }
 
 test.each(["android", "ios"] as const)(
@@ -188,4 +230,56 @@ test("the lower two stops leave room for the header and content in a short windo
   await page.getByRole("button", { name: "Collapse", exact: true }).click();
   await expect.poll(height).toBeCloseTo(floor, 0);
   expect(headerHeight()).toBeCloseTo(floor - ANDROID_TOUCH_TARGET, 0);
+});
+
+test("a touch drag answers once at another stop and stays quiet at the same stop, on cancel and on dismiss", async () => {
+  const played = playedFeedback();
+  const onReaderHeight = vi.fn<(height: number) => void>();
+  const onDismiss = vi.fn();
+  await render(DrawerHarness, { readerStops: true, onReaderHeight, onDismiss });
+  const height = () => onReaderHeight.mock.lastCall?.[0];
+  const header = page.getByText("Mark read").element();
+  vi.spyOn(header, "setPointerCapture").mockImplementation(() => undefined);
+  await expect.poll(height).toBeCloseTo(medium, 0);
+
+  drag(header, 500, 480);
+  pointer(header, "pointerdown", 500);
+  pointer(header, "pointermove", 350);
+  pointer(header, "pointercancel", 350);
+  await expect.poll(height).toBeCloseTo(medium, 0);
+  expect(played).toEqual([]);
+
+  drag(header, 500, 670);
+  await expect.poll(height).toBeCloseTo(low, 0);
+  expect(played).toEqual(["selection"]);
+
+  drag(header, 600, 700);
+  expect(onDismiss).toHaveBeenCalledOnce();
+  await settledAnswers();
+  expect(played).toEqual(["selection"]);
+});
+
+test("a release after the sheet starts closing keeps the dragged height and stays quiet", async () => {
+  const played = playedFeedback();
+  const onReaderHeight = vi.fn<(height: number) => void>();
+  await render(DrawerHarness, { readerStops: true, onReaderHeight });
+  const header = page.getByText("Mark read").element();
+  const dialog = page.getByRole("dialog").element();
+  vi.spyOn(header, "setPointerCapture").mockImplementation(() => undefined);
+  await expect
+    .poll(() => onReaderHeight.mock.lastCall?.[0])
+    .toBeCloseTo(medium, 0);
+
+  pointer(header, "pointerdown", 500);
+  pointer(header, "pointermove", 350);
+  await expect
+    .poll(() => onReaderHeight.mock.lastCall?.[0])
+    .toBeCloseTo(medium + 150, 0);
+  const dragged = dialog.getAttribute("style");
+  dialog.setAttribute("data-state", "closed");
+  pointer(header, "pointerup", 350);
+  await settledAnswers();
+
+  expect(dialog.getAttribute("style")).toBe(dragged);
+  expect(played).toEqual([]);
 });

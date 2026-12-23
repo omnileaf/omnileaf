@@ -113,6 +113,7 @@ function refuseUpdateCheck(): never {
 
 export const DEFAULT_BACKEND: FakeBackend = {
   appInfo: () => fakeAppInfo("linux"),
+  playTouchFeedback: () => undefined,
   whatsNew: () => ({ installed: null, earlier: [] }),
   whatsNewNotice: () => ({ kind: "nothing" }),
   libraryProblem: () => null,

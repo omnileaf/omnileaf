@@ -1,4 +1,7 @@
-import { expect, test } from "vitest";
+import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
+import { expect, onTestFinished, test, vi } from "vitest";
+
+import { followTouches } from "#lib/haptics/touch-response.ts";
 
 import { Selection } from "./selection.svelte";
 
@@ -150,4 +153,38 @@ test("inverts the picks among the books listed, keeping picks it does not list",
   selection.invert([at(0), at(1), at(2)]);
 
   expect(selection.picked.toSorted()).toEqual([at(0), at(2), at(5)].toSorted());
+});
+
+test("answers a touch once on entering selection, not on picking more", () => {
+  const invoke = vi.fn();
+  mockIPC(invoke);
+  const stop = followTouches(document);
+  onTestFinished(() => {
+    stop();
+    clearMocks();
+  });
+  const touch = () =>
+    document.dispatchEvent(
+      new PointerEvent("pointerdown", {
+        pointerType: "touch",
+        isPrimary: true,
+      }),
+    );
+  const selection = new Selection<string>();
+
+  touch();
+  selection.begin(at(2));
+  touch();
+  selection.begin(at(3));
+  selection.pickAll(BOOKS);
+  selection.end();
+
+  expect(invoke.mock.calls).toEqual([
+    ["play_touch_feedback", { feedback: "selection" }],
+  ]);
+
+  document.dispatchEvent(new KeyboardEvent("keydown", { key: " " }));
+  selection.begin(at(1));
+
+  expect(invoke).toHaveBeenCalledOnce();
 });

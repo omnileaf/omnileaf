@@ -52,6 +52,7 @@
     shareFolderRemovals,
   } from "#lib/library/folder-removals.ts";
   import { followPressRipples } from "#lib/components/ui/ripple/press-ripple.ts";
+  import { followTouches } from "#lib/haptics/touch-response.ts";
   import { followHistoryForBack } from "#lib/navigation/android-back.ts";
   import {
     followHistoryEntries,
@@ -277,6 +278,9 @@
     data.appInfo.platform === "android"
       ? followPressRipples(document)
       : undefined,
+  );
+  $effect(() =>
+    isPointer(data.appInfo.platform) ? undefined : followTouches(document),
   );
   afterNavigate(({ type }) => {
     if (type === "enter") {

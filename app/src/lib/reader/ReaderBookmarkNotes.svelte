@@ -28,7 +28,7 @@
     pages: ReadonlySet<number>;
     page: number;
     pageCount: number;
-    pending: boolean;
+    pending: (page: number) => boolean;
     onJump: (page: number) => void;
     onRemove: (page: number) => void;
   } = $props();
@@ -136,7 +136,7 @@
   );
   const canSave = $derived(
     canEdit &&
-      !pending &&
+      !pending(page) &&
       !tooLong &&
       (isKept || trimmed !== "") &&
       draft !== undefined,
@@ -160,7 +160,7 @@
       dir="auto"
       rows={3}
       value={text}
-      disabled={!canEdit || pending || saving}
+      disabled={!canEdit || pending(page) || saving}
       aria-describedby="{id}-length"
       aria-invalid={tooLong}
       oninput={(event: Event) => {
@@ -212,7 +212,7 @@
           type="button"
           look="quiet"
           class="min-block-native-target"
-          disabled={pending || saving}
+          disabled={pending(page) || saving}
           onclick={() => {
             notes.discard(page);
           }}
@@ -265,7 +265,7 @@
             iconOnly
             class="shrink-0 min-block-native-target min-inline-native-target"
             label={m.reader_bookmark_note_remove({ page: pageLabel(index) })}
-            disabled={pending}
+            disabled={pending(index)}
             onclick={() => {
               onRemove(index);
             }}

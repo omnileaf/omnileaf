@@ -2166,7 +2166,7 @@
       pages={bookmarkSession.pages}
       page={turner.shown}
       {pageCount}
-      pending={bookmarkSession.isPending()}
+      pending={(index: number) => bookmarkSession.isPending([index])}
       onJump={(index: number) => {
         if (index >= pageCount) return;
         openSettings(false);
@@ -2651,7 +2651,7 @@
                       ? m.reader_bookmark_pages()
                       : m.reader_bookmark(),
                   isPressed: isBookmarked,
-                  isPending: bookmarkSession?.isPending() === true,
+                  isPending: bookmarkSession?.isPending(spread) === true,
                   endSettle:
                     settledBookmark === bookmarkView
                       ? () => {

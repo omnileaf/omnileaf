@@ -1,5 +1,6 @@
 import { CircleCheck } from "@lucide/svelte";
 
+import { touchResponse } from "#lib/haptics/touch-response.ts";
 import {
   commands,
   type DetailSubmission,
@@ -80,6 +81,7 @@ export async function saveDetails(
   if (editing.saving) {
     return NOTHING_SAID;
   }
+  const respond = touchResponse();
   const draft = editing.draft;
   const edits = editsOf(editing.details, draft);
   const fields = changesBetween(editing.opened, draft);
@@ -102,6 +104,9 @@ export async function saveDetails(
       kind: "failed",
       said: failureTitleOf(saved.error, m.edit_details_save_failed()),
     };
+  }
+  if (fields.length > 0) {
+    respond("confirm");
   }
   const notice = {
     title: m.edit_details_saved(),

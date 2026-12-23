@@ -53,6 +53,8 @@ class MainActivity : TauriActivity() {
 
     internal var backNavigation: BackNavigation? = null
         private set
+    internal var touchFeedback: TouchFeedback? = null
+        private set
 
     override val handleBackNavigation = false
 
@@ -105,6 +107,7 @@ class MainActivity : TauriActivity() {
         SystemInsets(webView).attach()
         webView.followFontScale(resources.configuration)
         this.webView = webView
+        touchFeedback = TouchFeedback(webView) { hasWindowFocus() && !appLock.isCovering }
         backNavigation =
             BackNavigation(
                 WebViewHistory(webView),
