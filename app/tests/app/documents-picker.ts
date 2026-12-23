@@ -43,7 +43,7 @@ async function openSharedDocuments(session: Session): Promise<void> {
   await (await session.waitFor(listedInPicker("Documents"))).click();
 }
 
-async function openFolderInPicker(
+export async function openFolderInPicker(
   session: Session,
   folder: string,
 ): Promise<void> {
