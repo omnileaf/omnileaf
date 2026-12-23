@@ -473,11 +473,10 @@ test.describe("a long strip that changes size", () => {
     await scrollPagesDown(page, 3.4);
     const read = ["restored 1", "shown 4"];
     await expect.poll(() => reports).toEqual(read);
-    if (
-      await page.getByRole("button", { name: "Show the controls" }).isVisible()
-    ) {
-      await page.keyboard.press("m");
-    }
+    await expect(
+      page.getByRole("button", { name: "Show the controls" }),
+    ).toBeVisible();
+    await page.keyboard.press("m");
     const lock = page.getByRole("switch", { name: "Lock progress" });
 
     await page
