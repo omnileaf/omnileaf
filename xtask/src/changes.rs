@@ -868,6 +868,38 @@ mod tests {
     }
 
     #[test]
+    fn the_workflow_leaves_a_job_out_only_on_the_value_that_asks_for_it() {
+        const PASSED_ON: &[&str] = &[
+            "browser-run: ${{ steps.areas.outputs.browser-run }}",
+            "BROWSER_RUN: ${{ steps.areas.outputs.browser-run }}",
+            "BROWSER_RUN: ${{ needs.changes.outputs.browser-run }}",
+            "device-tests: ${{ steps.areas.outputs.device-tests }}",
+            "desktop-app: ${{ steps.areas.outputs.desktop-app }}",
+        ];
+        let path = crate::workspace::root().join(".github/workflows/ci.yml");
+        let workflow = std::fs::read_to_string(path).unwrap();
+
+        for (output, comparison) in [
+            ("browser-run", " != 'none'"),
+            ("device-tests", " != 'false'"),
+            ("desktop-app", " != 'false'"),
+        ] {
+            let read = format!(".outputs.{output}");
+            let mut comparisons = 0;
+            for line in workflow.lines().map(str::trim) {
+                if PASSED_ON.contains(&line) {
+                    continue;
+                }
+                for after in line.split(&read).skip(1) {
+                    assert!(after.starts_with(comparison), "{line}");
+                    comparisons += 1;
+                }
+            }
+            assert!(comparisons > 0, "no job reads {output}");
+        }
+    }
+
+    #[test]
     fn writes_the_jobs_after_the_areas() {
         let lines = change(&[
             "app/tests/browser/about.spec.ts",
