@@ -14,43 +14,53 @@ import {
 
 const REFLOW_ITEM = "[data-condition-reflow]";
 const QUERY = "query";
+
 interface ConditionRow {
   readonly root: HTMLElement | null;
   readonly conditions: readonly string[];
   readonly isComposing: boolean;
 }
 
+/** Where an item's words are drawn, measured along the reading direction. */
+interface Place {
+  readonly start: number;
+  readonly top: number;
+}
+
 interface Drawn {
   readonly height: number;
-  readonly places: ReadonlyMap<HTMLElement, DOMRect>;
+  readonly places: ReadonlyMap<HTMLElement, Place>;
 }
 
 function itemsIn(root: HTMLElement): HTMLElement[] {
   return Array.from(root.querySelectorAll<HTMLElement>(REFLOW_ITEM));
 }
 
-function drawnIn(root: HTMLElement): Drawn {
+function placeOf(item: HTMLElement): Place {
+  const { left, right, top } = item.getBoundingClientRect();
+  const { direction, textIndent } = getComputedStyle(item);
   return {
-    height: root.getBoundingClientRect().height,
-    places: new SvelteMap(
-      itemsIn(root).map((item) => [item, item.getBoundingClientRect()]),
-    ),
+    start:
+      (direction === "rtl" ? -right : left) + Number.parseFloat(textIndent),
+    top,
   };
 }
 
-/** How far `after` starts past where `before` started, along the reading direction. */
-function gapBefore(before: DOMRect, after: DOMRect, isRtl: boolean): number {
-  return isRtl ? after.right - before.right : before.left - after.left;
+function drawnIn(root: HTMLElement): Drawn {
+  return {
+    height: root.getBoundingClientRect().height,
+    places: new SvelteMap(itemsIn(root).map((item) => [item, placeOf(item)])),
+  };
 }
 
 /** Slides a condition from where it was, without the snapping that would scroll its strip along with it. */
 function conditionSlide(
-  before: DOMRect,
-  after: DOMRect,
-  isRtl: boolean,
+  item: HTMLElement,
+  before: Place,
 ): Keyframe[] | undefined {
-  const gap = gapBefore(before, after, isRtl);
-  const x = isRtl ? -gap : gap;
+  const after = placeOf(item);
+  const isRtl = getComputedStyle(item).direction === "rtl";
+  const x = (before.start - after.start) * (isRtl ? -1 : 1);
   const y = before.top - after.top;
   return x === 0 && y === 0
     ? undefined
@@ -64,12 +74,8 @@ function conditionSlide(
 }
 
 /** Slides the words inside the query's own box, since moving the box would push its far end out of the field. */
-function querySlide(
-  before: DOMRect,
-  after: DOMRect,
-  isRtl: boolean,
-): Keyframe[] | undefined {
-  const gap = gapBefore(before, after, isRtl);
+function querySlide(item: HTMLElement, before: Place): Keyframe[] | undefined {
+  const gap = before.start - placeOf(item).start;
   return gap > 0
     ? [{ textIndent: `${String(gap)}px` }, { textIndent: "0px" }]
     : undefined;
@@ -100,7 +106,6 @@ export function followConditionReflow(row: () => ConditionRow): void {
       return;
     }
     const easing = style.getPropertyValue("--ease-emphasized").trim();
-    const isRtl = style.direction === "rtl";
     const items = itemsIn(root);
     const hasNew = items.some((item) => !places.has(item));
     const isSameHeight = root.getBoundingClientRect().height === height;
@@ -115,7 +120,7 @@ export function followConditionReflow(row: () => ConditionRow): void {
           return [];
         }
         const slide = isQuery ? querySlide : conditionSlide;
-        const frames = slide(before, item.getBoundingClientRect(), isRtl);
+        const frames = slide(item, before);
         return frames === undefined ? [] : [{ item, frames }];
       })
       .map(({ item, frames }) => item.animate(frames, { duration, easing }));

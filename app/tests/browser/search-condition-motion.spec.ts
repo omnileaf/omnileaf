@@ -415,6 +415,30 @@ for (const [place, platform] of PLACEMENTS) {
       expect(await sidewaysSpill(page)).toEqual(spillBefore);
     });
 
+    test("carries on from where things are drawn when a second filter goes mid-slide", async ({
+      page,
+    }) => {
+      await holdMovement(page);
+      await page.setViewportSize({ ...PHONE, width: 560 });
+      const field = await openSearch(
+        page,
+        "/search?q=unread%20started%20finished%20harbour",
+      );
+      await expect(removeButton(page, "Finished")).toBeVisible();
+      const chipBefore = await leftOf(chip(page, "Finished"));
+      const wordsBefore = await wordsStart(field);
+
+      await removeButton(page, "Unread").dispatchEvent("click");
+      await expect(removeButton(page, "Unread")).toHaveCount(0);
+      await removeButton(page, "Started").dispatchEvent("click");
+      await expect(removeButton(page, "Started")).toHaveCount(0);
+
+      await expect
+        .poll(() => leftOf(chip(page, "Finished")))
+        .toBeCloseTo(chipBefore, 0);
+      expect(await wordsStart(field)).toBeCloseTo(wordsBefore, 0);
+    });
+
     if (platform !== "ios") {
       test("settles at once when a removed filter takes a line with it, at twice the text size", async ({
         page,
@@ -554,6 +578,7 @@ for (const [place, platform] of PLACEMENTS) {
         await field.fill("unread started harbour");
         await expect(removeButton(page, "Started")).toBeVisible();
         await removeButton(page, "Unread").focus();
+        const chipBefore = await leftOf(chip(page, "Started"));
 
         await page.keyboard.press("Enter");
 
@@ -561,6 +586,12 @@ for (const [place, platform] of PLACEMENTS) {
         await expect
           .poll(() => motionOf(chip(page, "Started")))
           .toEqual({ moves, fades: 0 });
+        if (setting === "normal") {
+          expect(await leftOf(chip(page, "Started"))).toBeCloseTo(
+            chipBefore,
+            0,
+          );
+        }
         await expect(field).toBeFocused();
         await expect(field).toHaveValue("harbour");
       });
