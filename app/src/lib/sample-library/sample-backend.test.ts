@@ -4431,3 +4431,43 @@ test("returns whole-page panel metadata only for paths in the open sample book",
   await backend.openBook(sampleBookId(4, 2), []);
   expect(await backend.pagePanels(request)).toBeNull();
 });
+
+test("previews the selected sample pixels and expires the token in Screenshot mode", async () => {
+  const { backend } = backendFor();
+  const opened = await backend.openBook(sampleBookId(4, 1), []);
+  const [page] = opened.pages;
+  if (page?.size == null || opened.generation == null) {
+    throw new Error("the sample book has no open page");
+  }
+  const request = {
+    path: page.path,
+    generation: opened.generation,
+    x: 1,
+    y: 2,
+    width: 3,
+    height: 5,
+    pageWidth: page.size.width,
+    pageHeight: page.size.height,
+  } as const;
+
+  const preview = await backend.previewPanelExport(request);
+  if (preview.kind !== "ready") {
+    throw new Error("the sample crop could not be rendered");
+  }
+  const image = new Image();
+  image.src = `data:image/png;base64,${preview.pngBase64}`;
+  await image.decode();
+
+  expect([image.naturalWidth, image.naturalHeight]).toEqual([3, 5]);
+  await backend.setScreenshotMode(true);
+  expect(await backend.previewPanelExport(request)).toEqual({
+    kind: "expired",
+  });
+  expect(await backend.savePanelExport(preview.token)).toBe("expired");
+
+  await backend.setScreenshotMode(false);
+  await backend.openBook(opened.id, []);
+  expect(await backend.previewPanelExport(request)).toEqual({
+    kind: "expired",
+  });
+});

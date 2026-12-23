@@ -12,10 +12,10 @@ use serde::{Deserialize, Serialize};
 use specta::Type;
 
 use crate::{
-    BookId, LibraryError, PageDimensions, PagePath, ReadingDirection,
+    BookId, Library, LibraryError, PageCrop, PageDimensions, PagePath, ReadingDirection,
     decode_permits::DecodePermits,
     lane::LaneStopped,
-    open_books::{LiveArchive, OpenBook},
+    open_books::{LiveArchive, OpenBook, PageAt},
     pages::PAGE_PIXEL_BUDGET,
 };
 
@@ -23,6 +23,22 @@ use crate::{
 pub struct PagePanelsRequest {
     pub path: PagePath,
     pub direction: ReadingDirection,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct PagePanelCropRequest {
+    pub path: PagePath,
+    /// The generation returned by the successful open that supplied this page path.
+    pub generation: u32,
+    pub crop: omnileaf_imaging::PanelCrop,
+}
+
+#[derive(Debug, thiserror::Error)]
+pub enum PagePanelCropError {
+    #[error("read the open page for cropping")]
+    Read(#[from] PagePanelsError),
+    #[error("crop the open page")]
+    Crop(#[from] omnileaf_imaging::PanelCropError),
 }
 
 /// Original page dimensions and, when confidently detected, rectangles in reading order.
@@ -137,6 +153,47 @@ pub(crate) struct PanelSession {
     pub(crate) copy: BookFileId,
 }
 
+pub(crate) struct PanelAccess {
+    pub(crate) session: Arc<PanelSession>,
+    pub(crate) opened: OpenBook,
+    pub(crate) crop_epoch: Option<u32>,
+}
+
+impl PanelAccess {
+    pub(crate) fn page(&self, path: PagePath, owner: &Arc<()>) -> Option<PageAt> {
+        if path.crop != PageCrop::Whole
+            || !Arc::ptr_eq(&self.session.owner, owner)
+            || self.opened.file.book != path.book
+            || self.opened.file.rev != path.rev
+            || self.opened.is_displaced()
+        {
+            return None;
+        }
+        self.opened.page(path.index)
+    }
+
+    pub(crate) async fn copy_is_current(
+        &self,
+        library: &Library,
+        verified: bool,
+    ) -> Result<bool, PagePanelsError> {
+        let copy = library
+            .panel_page_copy(self.opened.file, self.session.copy)
+            .await;
+        if !library
+            .panel_sessions
+            .contains(&self.session, self.crop_epoch)
+        {
+            return Ok(false);
+        }
+        Ok(copy?.is_some_and(|(source, needs_verification)| {
+            self.opened.is_at(&source)
+                && !self.opened.is_displaced()
+                && (!needs_verification || verified)
+        }))
+    }
+}
+
 impl PanelSession {
     pub(crate) fn is_closed(&self) -> bool {
         self.closed.load(Ordering::Acquire)
@@ -208,17 +265,29 @@ impl PanelSessions {
             .is_none_or(|session| session.opened.file.book != book.0)
     }
 
-    pub(crate) fn current(&self) -> Option<(Arc<PanelSession>, OpenBook)> {
-        let session = self.state().active.clone()?;
-        let opened = session.opened.upgrading()?;
-        Some((session, opened))
+    pub(crate) fn current(&self, generation: Option<u32>) -> Option<PanelAccess> {
+        let state = self.state();
+        let session = state.active.as_ref()?;
+        if let Some(generation) = generation
+            && (generation != session.generation
+                || state.pending.as_ref().and_then(Weak::upgrade).is_some())
+        {
+            return None;
+        }
+        Some(PanelAccess {
+            opened: session.opened.upgrading()?,
+            session: Arc::clone(session),
+            crop_epoch: generation.map(|_| state.generation),
+        })
     }
 
-    pub(crate) fn contains(&self, session: &Arc<PanelSession>) -> bool {
-        self.state()
-            .active
-            .as_ref()
-            .is_some_and(|current| Arc::ptr_eq(current, session))
+    pub(crate) fn contains(&self, session: &Arc<PanelSession>, crop_epoch: Option<u32>) -> bool {
+        let state = self.state();
+        crop_epoch.is_none_or(|epoch| epoch == state.generation)
+            && state
+                .active
+                .as_ref()
+                .is_some_and(|current| Arc::ptr_eq(current, session))
     }
 
     fn state(&self) -> MutexGuard<'_, PanelSessionState> {

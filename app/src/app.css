@@ -383,6 +383,7 @@
   --spacing-icon-badge: 3rem;
   --spacing-dialog: 26.25rem;
   --spacing-choice-dialog: 19.5rem;
+  --spacing-reader-crop: 48dvh;
   --spacing-dialog-limit: calc(100% - 6px - 2em);
   --spacing-android-dialog: min(17.5rem, var(--spacing-android-dialog-limit));
   --spacing-android-dialog-field: 15rem;

@@ -52,6 +52,11 @@ impl PageCrop {
 
 impl PagePath {
     #[must_use]
+    pub const fn book_id(self) -> crate::BookId {
+        crate::BookId(self.book)
+    }
+
+    #[must_use]
     pub const fn cropped(self, crop: PageCrop) -> Self {
         Self { crop, ..self }
     }

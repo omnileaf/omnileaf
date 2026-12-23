@@ -1,0 +1,61 @@
+package app.omnileaf
+
+import android.content.Context
+import android.net.Uri
+import java.io.InputStream
+import java.io.OutputStream
+
+/** What a documents provider answers about one document, where any answer can be missing or fail. */
+internal interface DocumentAccess {
+    /** The size the provider lists the document with. */
+    fun listedSize(): Long?
+
+    /** The size of the regular file behind the document, or null for a pipe, which cannot tell an empty file from a failed one. */
+    fun fileSize(): Long?
+
+    fun openToRead(): InputStream?
+
+    fun openToWrite(): OutputStream?
+
+    fun delete()
+}
+
+/** A picked document as its provider answers for it. */
+internal class ProviderDocument(
+    private val access: DocumentAccess,
+) : PanelDocument {
+    /** Only a size of nothing shows a document to be empty, since a read can also end at once because the provider failed. */
+    override fun content(): PanelContent {
+        val sizes = listOfNotNull(reached(access::listedSize), reached(access::fileSize))
+        val isAtEnd = reached { access.openToRead()?.use { it.read() < 0 } }
+        return when {
+            isAtEnd == false || sizes.any { it > 0 } -> PanelContent.SOMETHING
+            isAtEnd == true && sizes.any { it == 0L } -> PanelContent.NOTHING
+            else -> PanelContent.UNKNOWN
+        }
+    }
+
+    override fun write() = access.openToWrite()
+
+    override fun read() = access.openToRead()
+
+    override fun delete() = access.delete()
+}
+
+internal class ResolverAccess(
+    private val uri: Uri,
+    context: Context,
+) : DocumentAccess {
+    private val resolver = context.contentResolver
+    private val providers = BackupProviders(context)
+
+    override fun listedSize() = providers.sizeOf(uri)
+
+    override fun fileSize() = resolver.openFileDescriptor(uri, "r")?.use { it.statSize }?.takeIf { it >= 0 }
+
+    override fun openToRead() = resolver.openInputStream(uri)
+
+    override fun openToWrite() = resolver.openOutputStream(uri, "w")
+
+    override fun delete() = providers.delete(uri)
+}

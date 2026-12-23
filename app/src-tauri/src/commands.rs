@@ -1,4 +1,4 @@
-use std::path::PathBuf;
+use std::{path::PathBuf, sync::Arc};
 
 use omnileaf_edge_swipe::{BackSwipe, SwipeEdge};
 #[cfg(debug_assertions)]
@@ -24,6 +24,7 @@ use omnileaf_engine::{
     WhatsNewNotice, WriterCursor, WriterPage,
 };
 use omnileaf_icon_actions::IconAction;
+use omnileaf_panel_export::{Opening, PanelPreviews};
 use tauri::{AppHandle, Manager, State, WebviewWindow, Window, Wry, ipc::Channel};
 use tauri_plugin_clipboard_manager::ClipboardExt;
 use tauri_plugin_opener::OpenerExt;
@@ -187,6 +188,11 @@ macro_rules! app_commands {
             open_book,
             ready_book,
             page_panels,
+            crate::panel_export::panel_export_capabilities,
+            crate::panel_export::preview_panel_export::<tauri::Wry>,
+            crate::panel_export::discard_panel_export,
+            crate::panel_export::save_panel_export::<tauri::Wry>,
+            crate::panel_export::share_panel_export::<tauri::Wry>,
             drop_ready_book,
             file_to_open,
             queue_document_to_open,
@@ -1460,12 +1466,14 @@ async fn mark_series_read(
 
 #[tauri::command]
 #[specta::specta]
-async fn open_book(
+pub(crate) async fn open_book(
+    previews: State<'_, Arc<PanelPreviews>>,
     library: State<'_, Library>,
     router: State<'_, ResourceRouter>,
     id: BookId,
     undecodable: Vec<ProbedFormat>,
 ) -> Result<OpenedBook, IpcError> {
+    previews.revoke();
     Ok(router.open_book(&library, id, undecodable).await?)
 }
 
@@ -1607,12 +1615,20 @@ async fn page_shown(
 
 #[tauri::command]
 #[specta::specta]
-async fn close_book(
+pub(crate) async fn close_book(
+    previews: State<'_, Arc<PanelPreviews>>,
     library: State<'_, Library>,
     id: BookId,
     generation: u32,
 ) -> Result<(), IpcError> {
-    Ok(library.close_book_opening(id, generation).await?)
+    let opening = Opening {
+        book: id,
+        generation,
+    };
+    previews.closed(opening);
+    let closed = library.close_book_opening(id, generation).await;
+    previews.closed(opening);
+    Ok(closed?)
 }
 
 #[tauri::command]
@@ -2043,8 +2059,16 @@ fn set_learns_reading_speed(library: State<'_, Library>, is_on: bool) {
     clippy::needless_pass_by_value,
     reason = "Tauri hands command arguments over by value"
 )]
-fn set_screenshot_mode(library: State<'_, Library>, on: bool) {
-    library.set_screenshot_mode(on);
+pub(crate) fn set_screenshot_mode(
+    library: State<'_, Library>,
+    previews: State<'_, Arc<PanelPreviews>>,
+    on: bool,
+) {
+    if on {
+        previews.revoke_while(|| library.set_screenshot_mode(on));
+    } else {
+        library.set_screenshot_mode(on);
+    }
 }
 
 #[tauri::command]
@@ -2143,6 +2167,8 @@ async fn capture_problem_report_screenshot(app: AppHandle, id: String) -> Result
         {
             return Err(problem_reporting::screenshot_unavailable());
         }
+        let previews = app.state::<Arc<PanelPreviews>>();
+        let _capture = previews.begin_capture();
         let report = problem_reporting::shown_or_gathered(&app).await?;
         crate::report_downloads::capture(&app, &id, &report.code().to_string())
             .await

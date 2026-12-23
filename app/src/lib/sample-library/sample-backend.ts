@@ -75,6 +75,7 @@ import {
   type SampleContent,
   contentFor,
 } from "./sample-content.ts";
+import { samplePanelPng } from "./sample-panel-export.ts";
 import { HELD_PAGE_PREFIX } from "./sample-art.ts";
 import { SampleReadingProgress } from "./sample-reading.ts";
 import {
@@ -496,6 +497,7 @@ const FOLDER_GROUPS = [
 const NEWEST_ADDED_MS = Date.UTC(2026, 9, 14, 9);
 const DAY_MS = 86_400_000;
 const HOUR_MS = 3_600_000;
+const PANEL_PREVIEW_LIFETIME_MS = 300_000;
 const MINUTE_MS = 60_000;
 const HOURS_AGO_READ = [2, 27, 28, 31, 75, 99];
 
@@ -1499,6 +1501,15 @@ export function sampleBackend(
     detailEdits.get(series)?.isMarkedAdult === true;
   const isAdult = (series: SampleSeries): boolean =>
     isAdultNumbered(series.number);
+  let panelPreviewId = 0;
+  let panelPreview:
+    { token: string; expires: number; pngBase64: string } | undefined;
+  const currentPanel = (token: string) => {
+    if (panelPreview !== undefined && panelPreview.expires <= Date.now()) {
+      panelPreview = undefined;
+    }
+    return !screenshotMode && panelPreview?.token === token;
+  };
   let screenshotMode = false;
   /** Only Android takes a report's screenshot, and the sample only when asked to hand over its stand-in. */
   const capturesStandIn =
@@ -3464,6 +3475,8 @@ export function sampleBackend(
             : { width: PAGE_WIDTH, height: PAGE_HEIGHT },
         };
       });
+      panelPreview = undefined;
+      panelPreviewId++;
       openPanelBook = id;
       openingGeneration++;
       openPageSizes = new Map(pages.map(({ path, size }) => [path, size]));
@@ -3493,6 +3506,59 @@ export function sampleBackend(
     pagePanels: ({ path }) => {
       const size = openPageSizes.get(path);
       return size === undefined ? null : { kind: "wholePage", size };
+    },
+    panelExportCapabilities: () => ({
+      save: scenario.platform !== "ios",
+      share: scenario.platform === "android",
+    }),
+    previewPanelExport: async (request) => {
+      panelPreview = undefined;
+      const id = ++panelPreviewId;
+      const isCurrent = () =>
+        !screenshotMode &&
+        request.generation === openingGeneration &&
+        panelPreviewId === id;
+      const size = openPageSizes.get(request.path);
+      if (!isCurrent() || size === undefined) {
+        return { kind: "expired" };
+      }
+      const pngBase64 = await samplePanelPng(request, size);
+      if (pngBase64 === null || !isCurrent()) {
+        return { kind: "expired" };
+      }
+      const token = `sample-panel-${String(id)}`;
+      panelPreview = {
+        token,
+        pngBase64,
+        expires: Date.now() + PANEL_PREVIEW_LIFETIME_MS,
+      };
+      return { kind: "ready", token, pngBase64 };
+    },
+    discardPanelExport: (token) => {
+      if (panelPreview?.token === token) {
+        panelPreview = undefined;
+      }
+    },
+    savePanelExport: (token) => {
+      if (!currentPanel(token) || panelPreview === undefined) {
+        return "expired";
+      }
+      const link = document.createElement("a");
+      link.href = `data:image/png;base64,${panelPreview.pngBase64}`;
+      link.download = "Omnileaf panel.png";
+      link.click();
+      panelPreview = undefined;
+      return "saved";
+    },
+    sharePanelExport: (token) => {
+      if (scenario.platform !== "android") {
+        return "unavailable";
+      }
+      if (!currentPanel(token)) {
+        return "expired";
+      }
+      panelPreview = undefined;
+      return "shared";
     },
     bookPlace: placeOf,
     bookFile: (id) => {
@@ -3606,6 +3672,8 @@ export function sampleBackend(
         return null;
       }
       if (openPanelBook === id) {
+        panelPreview = undefined;
+        panelPreviewId++;
         openPanelBook = undefined;
         openPageSizes.clear();
       }
@@ -3875,6 +3943,10 @@ export function sampleBackend(
       if (screenshotMode !== on) {
         const hidBefore = hidesAdult();
         screenshotMode = on;
+        if (on) {
+          panelPreview = undefined;
+          panelPreviewId++;
+        }
         events.emit("library-changed", null);
         if (hidesAdult() !== hidBefore) {
           void scans.retell().then(() => {

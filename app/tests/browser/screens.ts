@@ -46,7 +46,15 @@ import { goToStep } from "./first-launch-steps.ts";
 import { arriveToCapture, takeReportPicture } from "./report-picture.ts";
 import { LONG_FOLDER_NAME, longFoldersOn } from "./long-folders.ts";
 import {
+  cropDialog,
+  croppingBackend,
+  openCrop,
+  openReview,
+  reviewDialog,
+} from "./panel-export.ts";
+import {
   BOOK_ID,
+  BOOK_TITLE,
   NOT_STARTED,
   readerBackend,
   readerBook,
@@ -609,6 +617,25 @@ function readerScreen(
   };
 }
 
+function croppingScreen(
+  name: string,
+  openDialog: (page: Page) => Promise<Locator>,
+  shown: (page: Page) => Locator,
+): Screen {
+  return {
+    ...readerScreen(
+      name,
+      (platform) => croppingBackend(onPlatform(platform).backend),
+      BOOK_TITLE,
+    ),
+    open: async (page) => {
+      await page.goto(`/read/${BOOK_ID}`);
+      await openDialog(page);
+    },
+    shows: [shown],
+  };
+}
+
 function withMenuOpen(
   name: string,
   path: string,
@@ -810,6 +837,8 @@ export const SCREENS: readonly Screen[] = [
     ),
     shows: [pageSlider, backOnPageToast],
   },
+  croppingScreen("reader cropping a panel", openCrop, cropDialog),
+  croppingScreen("reader reviewing a crop", openReview, reviewDialog),
   readerScreen(
     "reader with a long series and book title",
     longTitledBookOn,

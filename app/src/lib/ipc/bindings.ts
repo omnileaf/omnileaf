@@ -142,6 +142,11 @@ export const commands = {
 	openBook: (id: string & { readonly __brand: "BookId" }, undecodable: ProbedFormat[]) => typedError<OpenedBook, IpcError>(__TAURI_INVOKE("open_book", { id, undecodable })),
 	readyBook: (id: string & { readonly __brand: "BookId" }, crop: PageCrop, generation: string) => typedError<null, IpcError>(__TAURI_INVOKE("ready_book", { id, crop, generation })),
 	pagePanels: (request: PagePanelsRequest) => typedError<{ kind: "wholePage"; size: PageDimensions } | { kind: "panels"; size: PageDimensions; panels: PagePanelRect[] } | null, IpcError>(__TAURI_INVOKE("page_panels", { request })),
+	panelExportCapabilities: () => __TAURI_INVOKE<PanelExportCapabilities>("panel_export_capabilities"),
+	previewPanelExport: (request: PanelPreviewRequest) => typedError<PanelPreview, IpcError>(__TAURI_INVOKE("preview_panel_export", { request })),
+	discardPanelExport: (token: string) => __TAURI_INVOKE<void>("discard_panel_export", { token }),
+	savePanelExport: (token: string) => typedError<PanelExportOutcome, IpcError>(__TAURI_INVOKE("save_panel_export", { token })),
+	sharePanelExport: (token: string) => typedError<PanelExportOutcome, IpcError>(__TAURI_INVOKE("share_panel_export", { token })),
 	dropReadyBook: (generation: string) => __TAURI_INVOKE<void>("drop_ready_book", { generation }),
 	fileToOpen: () => typedError<{
 	book: string & { readonly __brand: "BookId" },
@@ -1190,6 +1195,40 @@ export type PagePanelsRequest = {
 };
 
 export type PageTurn = "previous" | "next";
+
+export type PanelExportCapabilities = {
+	save: boolean,
+	share: boolean,
+};
+
+export type PanelExportOutcome = "cancelled" | "expired" | "failed" | 
+/**  The chosen name belongs to a file that is already there, which was left as it was. */
+"nameTaken" | 
+/**  The chosen place does not say whether the name belongs to a file that is already there. */
+"placeRefused" | 
+/**  The save or share before it has not ended. */
+"busy" | 
+/**  Too many shared crops can still be read by the apps they went to. */
+"tooManyShares" | "saved" | "shared" | "unavailable";
+
+export type PanelPreview = { kind: "ready"; token: string; pngBase64: string } | 
+/**  The crop makes a larger image than the app hands over. */
+{ kind: "tooLarge" } | 
+/**  The page is stored in a way whose shown pixels cannot be cropped. */
+{ kind: "unsupported" } | 
+/**  The page was hidden, turned into another book's or closed meanwhile. */
+{ kind: "expired" };
+
+export type PanelPreviewRequest = {
+	path: string & { readonly __brand: "PagePath" },
+	generation: number,
+	x: number,
+	y: number,
+	width: number,
+	height: number,
+	pageWidth: number,
+	pageHeight: number,
+};
 
 export type Platform = "android" | "ios" | "macos" | "windows" | "linux";
 

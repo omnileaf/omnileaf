@@ -1,0 +1,504 @@
+import { createHash } from "node:crypto";
+
+import { afterAll, afterEach, beforeAll, expect, test } from "vitest";
+
+import {
+  ANDROID_TEST_APP_ID,
+  ANDROID_TEST_MAIN_COMPONENT,
+  adbFile,
+  adbShell,
+} from "./android-settings.ts";
+import { describeOnEmulator, openLibraryPage } from "./app-session.ts";
+import {
+  createDocumentsFixture,
+  type DocumentsFixture,
+} from "./documents-fixture.ts";
+import {
+  backOutOfThePicker,
+  listedInPicker,
+  openFolderInPicker,
+  saveInPicker,
+} from "./documents-picker.ts";
+import { useSampleLibraryFromFiles } from "./files-sample-library.ts";
+import { pushNoisyPage } from "./noisy-page.ts";
+import { FIRST_SERIES_COVER } from "./sample-book.ts";
+import { pollUntil, xpath } from "./webdriver.ts";
+
+const TEST_TIMEOUT_MS = 180_000;
+const SHARE_LIFETIME_S = 300;
+const SYSTEM_TIMEOUT_MS = 30_000;
+const PROMPT_OPENS_MS = 5_000;
+const BACK_KEY = 4;
+const HOME_KEY = 3;
+const PIN = "1234";
+const PANEL = "Omnileaf panel.png";
+const SHARES = "cache/panel-share";
+const SHARE_FOLDER =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u;
+const SHARE_SHEET =
+  /mCurrentFocus=Window\{[^}]*(ResolverActivity|ChooserActivity)/u;
+
+const LARGE_SERIES = "Sample Series 90";
+const LARGE_PAGE = { width: 2600, height: 3400 };
+const LARGE_COVER = xpath(
+  `//ul[@aria-label='Series']//a[.//*[normalize-space()='${LARGE_SERIES}']]`,
+);
+const FIRST_BOOK = xpath("(//main//a[starts-with(@href, '/read/')])[1]");
+const MORE = xpath("//button[starts-with(@aria-label, 'More for ')]");
+const SHOW_CONTROLS = xpath("//button[@aria-label='Show the controls']");
+const SAVE_A_PANEL = xpath(
+  "//*[normalize-space()='Save a panel'][self::button or @role='menuitem']",
+);
+const REVIEW_CROP = xpath("//button[normalize-space()='Review crop']");
+const SAVE = xpath("//*[@role='dialog']//button[normalize-space()='Save']");
+const SHARE = xpath("//*[@role='dialog']//button[normalize-space()='Share']");
+const CROPPING = xpath(
+  "//*[@role='dialog']//h2[normalize-space()='Save a panel']",
+);
+const DONE = xpath("//button[normalize-space()='Done']");
+const PIN_ENTRY = xpath(
+  "//*[@resource-id='com.android.systemui:id/lockPassword' or @resource-id='com.android.systemui:id/key_enter']",
+);
+const UNLOCK = xpath("//android.widget.Button[@text='Unlock']");
+const APP_STOPPED = /mResumed=false mStopped=true/u;
+const OVERWRITE = xpath("//*[@resource-id='android:id/button1'][@text='OK']");
+const SAVE_BUTTON = xpath(
+  "//*[@resource-id='android:id/button1'][@text='SAVE' or @text='Save']",
+);
+
+const SKIP_READER_GUIDES = `for (const key of ["leftToRight", "rightToLeft", "strip", "zones.edges", "zones.lShape", "zones.kindle", "zones.sides"]) {
+  localStorage.setItem("omnileaf.readerGuide." + key, "seen");
+}
+return true;`;
+const IN_THE_READER = "return location.pathname.startsWith('/read/');";
+const PAGE_DRAWN = `return [...document.querySelectorAll("main img[alt='Page 1']")].some((page) => page.complete && page.naturalWidth > 0);`;
+const NO_DIALOG = "return document.querySelector('[role=dialog]') === null;";
+const PREVIEWED_BYTES = `const image = document.querySelector("[role=dialog] img[alt='Selected panel']");
+if (image === null || !image.complete || image.naturalWidth === 0) { throw new Error("the preview is not drawn"); }
+return image.src.replace("data:image/png;base64,", "");`;
+
+const IS_SETTLED = `return [...document.querySelectorAll("[role=dialog] [role=status]")].some((status) => status.textContent.trim() !== "");`;
+/** The page is shown again as the picker closes, a moment before the write starts, so the first delays may be too short for this device. */
+const MODE_DELAYS_MS = [100, 200, 300, 400, 600, 800];
+const screenshotModeAfterReturning = (delayMs: number): string =>
+  `document.addEventListener("visibilitychange", function turnOn() {
+    if (document.visibilityState !== "visible") { return; }
+    document.removeEventListener("visibilitychange", turnOn);
+    setTimeout(() => { window.__TAURI_INTERNALS__.invoke("set_screenshot_mode", { on: true }); }, ${String(delayMs)});
+  });
+  return true;`;
+/** Says so as soon as the file holds something, and gives up after a while within what one device command may take. */
+const watchForBytesIn = (file: string): string =>
+  `end=$(($(date +%s) + 15)); while [ $(date +%s) -lt $end ]; do [ -s '${file}' ] && echo written && break; done; true`;
+const linkTo = (share: string): string =>
+  `content://${ANDROID_TEST_APP_ID}.panelshares/panels/${share}/${encodeURIComponent(PANEL)}`;
+const digest = (bytes: Buffer): string =>
+  createHash("sha256").update(bytes).digest("hex");
+const newIn = (
+  now: readonly string[],
+  before: ReadonlySet<string>,
+): readonly string[] => now.filter((share) => !before.has(share));
+const EXPIRED = "The preview expired. Review the crop again.";
+const DEAF_TO_THE_LOCK = `const dispatch = window.dispatchEvent.bind(window);
+window.dispatchEvent = (event) => event.type === "omnileaf-panel-export-revoked" || dispatch(event);
+return true;`;
+const says = (words: string): string =>
+  `return [...document.querySelectorAll("[role=dialog] [role=status]")].some((status) => status.textContent.trim() === ${JSON.stringify(words)});`;
+const asksFor = (command: string, args: object): string =>
+  `return window.__TAURI_INTERNALS__.invoke(${JSON.stringify(command)}, ${JSON.stringify(args)}).then((answer) => JSON.stringify(answer ?? null));`;
+
+describeOnEmulator("saving and sharing a panel", (appSession) => {
+  const folders: DocumentsFixture[] = [];
+
+  useSampleLibraryFromFiles(appSession, (library) =>
+    pushNoisyPage(`${library}/${LARGE_SERIES}/${LARGE_SERIES} v01`, LARGE_PAGE),
+  );
+
+  beforeAll(async () => {
+    await appSession().run(SKIP_READER_GUIDES);
+  });
+
+  async function read(cover: typeof FIRST_SERIES_COVER): Promise<void> {
+    await (await appSession().waitFor(cover)).click();
+    await (await appSession().waitFor(FIRST_BOOK)).click();
+    await appSession().waitUntil(IN_THE_READER, "the reader");
+    await appSession().waitUntil(PAGE_DRAWN, "the first page drawn");
+  }
+
+  async function leaveTheReader(): Promise<void> {
+    await call("set_screenshot_mode", { on: false });
+    await pollUntil(
+      async () => {
+        if ((await appSession().run(IN_THE_READER)) !== true) {
+          return true;
+        }
+        await pressKey(BACK_KEY);
+        return undefined;
+      },
+      SYSTEM_TIMEOUT_MS,
+      "out of the reader",
+    );
+  }
+
+  afterEach(leaveTheReader);
+
+  afterAll(async () => {
+    for (const folder of folders) {
+      await folder.remove();
+    }
+  });
+
+  async function newFolder(): Promise<DocumentsFixture> {
+    const folder = await createDocumentsFixture("Omnileaf E2E");
+    folders.push(folder);
+    return folder;
+  }
+
+  async function pressKey(keycode: number): Promise<void> {
+    await appSession().runMobileCommand("pressKey", { keycode });
+  }
+
+  async function call(command: string, args: object): Promise<unknown> {
+    return JSON.parse(String(await appSession().run(asksFor(command, args))));
+  }
+
+  async function openReview(cover = FIRST_SERIES_COVER): Promise<void> {
+    await read(cover);
+    const reveal = await appSession().findWithin(SHOW_CONTROLS, 0);
+    await reveal?.click();
+    await press(MORE);
+    await press(SAVE_A_PANEL);
+    await press(REVIEW_CROP);
+    await appSession().waitFor(SAVE, SYSTEM_TIMEOUT_MS);
+  }
+
+  async function previewed(): Promise<Buffer> {
+    return Buffer.from(
+      String(await appSession().run(PREVIEWED_BYTES)),
+      "base64",
+    );
+  }
+
+  async function press(button: typeof SAVE): Promise<void> {
+    await (await appSession().waitFor(button)).click();
+  }
+
+  async function filesIn(folder: DocumentsFixture): Promise<string[]> {
+    const names = await adbShell(`ls -A '${folder.path}'`);
+    return names === "" ? [] : names.split(/\r?\n/u);
+  }
+
+  async function inTheApp(command: string): Promise<string> {
+    return adbShell(`run-as ${ANDROID_TEST_APP_ID} sh -c "${command}"`);
+  }
+
+  async function shares(): Promise<string[]> {
+    const names = await inTheApp(`ls ${SHARES} 2>/dev/null || true`);
+    return names === "" ? [] : names.split(/\r?\n/u);
+  }
+
+  async function sharedDigest(share: string): Promise<string> {
+    const answer = await inTheApp(`sha256sum '${SHARES}/${share}/${PANEL}'`);
+    return answer.split(" ")[0] ?? "";
+  }
+
+  async function shareSheetOpens(): Promise<void> {
+    await pollUntil(
+      async () =>
+        SHARE_SHEET.test(await adbShell("dumpsys", "window", "displays"))
+          ? true
+          : undefined,
+      SYSTEM_TIMEOUT_MS,
+      "the share sheet",
+    );
+  }
+
+  test(
+    "saves exactly the previewed bytes where the picker says, and nothing else",
+    async () => {
+      const folder = await newFolder();
+      await openReview();
+      const shown = await previewed();
+      const sharedBefore = new Set(await shares());
+
+      await press(SAVE);
+      await saveInPicker(appSession(), folder.name);
+      await appSession().waitUntil(says("Image saved."), "the crop saved");
+
+      expect(await filesIn(folder)).toEqual([PANEL]);
+      expect(await adbFile(`${folder.path}/${PANEL}`)).toEqual(shown);
+      expect(newIn(await shares(), sharedBefore)).toEqual([]);
+      await press(DONE);
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  test(
+    "returns to the crop when the picker is left",
+    async () => {
+      await openReview();
+
+      await press(SAVE);
+      await backOutOfThePicker(appSession());
+
+      const cropping = await appSession().waitFor(CROPPING);
+      expect(await cropping.text()).toBe("Save a panel");
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  test(
+    "leaves a file the reader taps in the picker as it is",
+    async () => {
+      const folder = await newFolder();
+      await adbShell(`echo another file > '${folder.path}/${PANEL}'`);
+      const other = await adbFile(`${folder.path}/${PANEL}`);
+      await openReview();
+
+      await press(SAVE);
+      await appSession().inNativeContext(async () => {
+        await openFolderInPicker(appSession(), folder.name);
+        await (await appSession().waitFor(listedInPicker(PANEL))).click();
+        await (await appSession().waitFor(SAVE_BUTTON)).click();
+        await (await appSession().waitFor(OVERWRITE)).click();
+      });
+
+      await appSession().waitUntil(
+        says("A file with that name is already there. Choose another name."),
+        "the taken name told",
+      );
+      expect(await filesIn(folder)).toEqual([PANEL]);
+      expect(await adbFile(`${folder.path}/${PANEL}`)).toEqual(other);
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  test(
+    "writes nothing once Screenshot mode turns on behind the picker",
+    async () => {
+      const folder = await newFolder();
+      await openReview();
+      await press(SAVE);
+      await call("set_screenshot_mode", { on: true });
+
+      await saveInPicker(appSession(), folder.name);
+
+      await appSession().waitUntil(says(EXPIRED), "the crop taken back");
+      expect(await filesIn(folder)).toEqual([]);
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  test(
+    "stops and deletes a file it is already writing once Screenshot mode turns on",
+    async () => {
+      let outcome = "";
+      for (const delayMs of MODE_DELAYS_MS) {
+        const folder = await newFolder();
+        const file = `${folder.path}/${PANEL}`;
+        await openReview(LARGE_COVER);
+        await appSession().run(screenshotModeAfterReturning(delayMs));
+        await press(SAVE);
+        const written = await appSession().inNativeContext(async () => {
+          await openFolderInPicker(appSession(), folder.name);
+          const save = await appSession().waitFor(SAVE_BUTTON);
+          const seen = adbShell(watchForBytesIn(file));
+          await save.click();
+          return seen;
+        });
+        await appSession().waitUntil(IS_SETTLED, "the save ended");
+
+        const wasStopped = (await appSession().run(says(EXPIRED))) === true;
+        outcome = `${wasStopped ? "stopped" : "not stopped"}, ${written || "never written"}`;
+        expect(await filesIn(folder)).toEqual(wasStopped ? [] : [PANEL]);
+        if (outcome !== "stopped, never written") {
+          break;
+        }
+        await leaveTheReader();
+        await openLibraryPage(appSession());
+      }
+
+      expect(outcome).toBe("stopped, written");
+    },
+    2 * TEST_TIMEOUT_MS,
+  );
+
+  test(
+    "gives each share a link of its own that no other share can reach",
+    async () => {
+      await openReview();
+      const first = await previewed();
+      await press(SHARE);
+      await shareSheetOpens();
+      const [firstShare = ""] = await shares();
+      await pressKey(BACK_KEY);
+      await appSession().waitFor(CROPPING);
+      await (
+        await appSession().waitFor(
+          xpath("//button[@aria-label='Top left corner']"),
+        )
+      ).click();
+      await appSession().run(
+        `document.querySelector("[aria-label='Top left corner']").dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", shiftKey: true, bubbles: true, cancelable: true })); return true;`,
+      );
+      await press(REVIEW_CROP);
+      await appSession().waitFor(SHARE);
+      const second = await previewed();
+      await press(SHARE);
+      await shareSheetOpens();
+
+      const open = await shares();
+
+      expect(open).toHaveLength(2);
+      expect(open.every((share) => SHARE_FOLDER.test(share))).toBe(true);
+      const secondShare = open.find((share) => share !== firstShare) ?? "";
+      expect(second).not.toEqual(first);
+      expect(await sharedDigest(firstShare)).toBe(digest(first));
+      expect(await sharedDigest(secondShare)).toBe(digest(second));
+      const link = linkTo(firstShare);
+      await expect(
+        adbShell(`content read --uri '${link}' 2>&1`),
+      ).resolves.toMatch(/Permission Denial|SecurityException/u);
+      await pressKey(BACK_KEY);
+      await appSession().waitFor(CROPPING);
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  /** Reads a link as an app that was given it, which only the system's own root user can stand in for. */
+  async function readLink(share: string): Promise<string> {
+    const answer = await adbShell(
+      `su 0 content read --uri '${linkTo(share)}' 2>&1 | sha256sum`,
+    );
+    return answer.split(" ")[0] ?? "";
+  }
+
+  /** Dates a share as old as its lifetime, on the clock that counts from the phone's start. */
+  async function endTheTimeOf(share: string): Promise<void> {
+    const started = await pollUntil(
+      async () => {
+        const upFor = Number.parseFloat(await adbShell("cat", "/proc/uptime"));
+        return upFor > SHARE_LIFETIME_S
+          ? Math.floor(upFor - SHARE_LIFETIME_S)
+          : undefined;
+      },
+      SHARE_LIFETIME_S * 1000,
+      "the phone to be on for as long as a share lasts",
+    );
+    await inTheApp(`touch -d @${String(started)} '${SHARES}/${share}'`);
+  }
+
+  test(
+    "refuses a share's link once its time is up, before and after the app is back",
+    async () => {
+      await openReview();
+      const shown = await previewed();
+      const sharedBefore = new Set(await shares());
+      await press(SHARE);
+      await shareSheetOpens();
+      const [share = ""] = newIn(await shares(), sharedBefore);
+      expect(await readLink(share)).toBe(digest(shown));
+
+      await endTheTimeOf(share);
+
+      expect(await readLink(share)).not.toBe(digest(shown));
+      expect(await sharedDigest(share)).toBe(digest(shown));
+      await pressKey(BACK_KEY);
+      await pollUntil(
+        async () => ((await shares()).includes(share) ? undefined : true),
+        SYSTEM_TIMEOUT_MS,
+        "the ended share removed as the app resumes",
+      );
+      await appSession().waitFor(CROPPING);
+    },
+    2 * TEST_TIMEOUT_MS,
+  );
+
+  /** Leaves the app and comes back to it locked, then unlocks it. */
+  async function lockAndUnlock(): Promise<void> {
+    await pressKey(HOME_KEY);
+    await pollUntil(
+      async () =>
+        APP_STOPPED.test(
+          await adbShell("dumpsys", "activity", ANDROID_TEST_APP_ID),
+        )
+          ? true
+          : undefined,
+      SYSTEM_TIMEOUT_MS,
+      "the app stopped",
+    );
+    await adbShell("am", "start", "-W", "-n", ANDROID_TEST_MAIN_COMPONENT);
+    await appSession().inNativeContext(async () => {
+      const unlock = await appSession().findWithin(UNLOCK, PROMPT_OPENS_MS);
+      await unlock?.click();
+    });
+    await answerThePin();
+  }
+
+  async function answerThePin(): Promise<void> {
+    await appSession().inNativeContext(() =>
+      appSession().waitFor(PIN_ENTRY, SYSTEM_TIMEOUT_MS),
+    );
+    await adbShell("input", "text", PIN);
+    await adbShell("input", "keyevent", "ENTER");
+  }
+
+  async function withAppLock(use: () => Promise<void>): Promise<void> {
+    const hadNoLockScreen =
+      (await adbShell("locksettings", "get-disabled")) === "true";
+    await adbShell("locksettings", "set-pin", PIN);
+    try {
+      await appSession().run(
+        `void window.__TAURI_INTERNALS__.invoke("turn_app_lock_on", { promptTitle: "Lock" }); return true;`,
+      );
+      await answerThePin();
+      await pollUntil(
+        async () =>
+          ((await call("app_lock", {})) as { isOn: boolean }).isOn
+            ? true
+            : undefined,
+        SYSTEM_TIMEOUT_MS,
+        "app lock on",
+      );
+      await call("choose_lock_after", { lockAfter: "immediately" });
+      await use();
+    } finally {
+      await call("turn_app_lock_off", {});
+      await adbShell("locksettings", "clear", "--old", PIN);
+      if (hadNoLockScreen) {
+        await adbShell("locksettings", "set-disabled", "true");
+      }
+    }
+  }
+
+  test(
+    "clears the preview from the page when the lock covers the app",
+    () =>
+      withAppLock(async () => {
+        await openReview();
+
+        await lockAndUnlock();
+
+        await appSession().waitUntil(NO_DIALOG, "the preview gone");
+        expect(await appSession().run(IN_THE_READER)).toBe(true);
+      }),
+    TEST_TIMEOUT_MS,
+  );
+
+  test(
+    "takes the preview back in the core when the lock covers the app, whatever the page does",
+    () =>
+      withAppLock(async () => {
+        await openReview();
+        await appSession().run(DEAF_TO_THE_LOCK);
+        const sharedBefore = new Set(await shares());
+
+        await lockAndUnlock();
+        await press(SHARE);
+
+        await appSession().waitUntil(says(EXPIRED), "the crop taken back");
+        expect(newIn(await shares(), sharedBefore)).toEqual([]);
+      }),
+    TEST_TIMEOUT_MS,
+  );
+});

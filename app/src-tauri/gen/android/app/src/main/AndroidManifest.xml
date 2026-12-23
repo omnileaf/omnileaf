@@ -90,6 +90,16 @@
             android:resource="@xml/file_paths" />
         </provider>
 
+        <provider
+          android:name=".PanelShareProvider"
+          android:authorities="${applicationId}.panelshares"
+          android:exported="false"
+          android:grantUriPermissions="true">
+          <meta-data
+            android:name="android.support.FILE_PROVIDER_PATHS"
+            android:resource="@xml/panel_share_paths" />
+        </provider>
+
         <service
             android:name=".BackupJob"
             android:permission="android.permission.BIND_JOB_SERVICE"

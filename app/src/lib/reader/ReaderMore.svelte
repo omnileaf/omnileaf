@@ -4,6 +4,7 @@
     Ellipsis,
     Eye,
     FolderOpen,
+    Images,
     Library,
     List,
     Maximize,
@@ -98,6 +99,7 @@
     onGuidedPanels,
     onSplitSpread,
     onFullPage,
+    onSavePanel,
     onOpenChange,
   }: {
     title: string;
@@ -112,6 +114,7 @@
     onShowFile: (() => void) | undefined;
     onGuidedPanels?: (() => void) | undefined;
     onSplitSpread?: (() => void) | undefined;
+    onSavePanel?: (() => void) | undefined;
     onFullPage?: (() => void) | undefined;
     onOpenChange: (isOpen: boolean) => void;
   } = $props();
@@ -185,6 +188,16 @@
             fallback: Columns2,
             label: m.reader_split_spread(),
             act: onSplitSpread,
+          } satisfies MoreAction,
+        ]),
+    ...(onSavePanel === undefined
+      ? []
+      : [
+          {
+            icon: "images",
+            fallback: Images,
+            label: m.reader_save_panel(),
+            act: onSavePanel,
           } satisfies MoreAction,
         ]),
     ...(onShowFile === undefined

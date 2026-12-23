@@ -29,6 +29,10 @@ impl PartialEq for FileSource {
 }
 
 impl FileSource {
+    pub(crate) fn is_at(&self, file: &FileInStorage) -> bool {
+        self.path == file.path
+    }
+
     pub(crate) fn matches(&self, file: &FileInStorage) -> bool {
         self.path == file.path && self.storage.ptr_eq(&Arc::downgrade(&file.storage))
     }

@@ -1,0 +1,616 @@
+import type { BrowserContext, Locator, Page } from "@playwright/test";
+
+import type { Platform } from "../../src/lib/ipc/bindings.ts";
+import type { FakeBackend } from "./fake-backend.ts";
+import {
+  boxOf,
+  DEFAULT_BACKEND,
+  expect,
+  onPlatform,
+  openFakeApp,
+  test,
+} from "./fixtures.ts";
+import {
+  cropDialog,
+  croppingBackend,
+  GENERATION,
+  openCrop,
+  openMore,
+  openReview,
+  PNG_BASE64,
+  reviewDialog,
+  TOKEN,
+} from "./panel-export.ts";
+import {
+  BOOK_ID,
+  NOT_STARTED,
+  PAGE_HEIGHT,
+  PAGE_WIDTH,
+  readerBook,
+  READER_MORE,
+  servePages,
+} from "./reader-book.ts";
+
+type Preview = Awaited<ReturnType<FakeBackend["previewPanelExport"]>>;
+type Outcome = Awaited<ReturnType<FakeBackend["savePanelExport"]>>;
+
+const ALL_BOOKS = "omnileaf.readerSettings.all";
+const commandKey = (platform: Platform | undefined): string =>
+  platform === "ios" ? "Meta" : "Control";
+const pressScreenshotMode = (
+  page: Page,
+  platform: Platform | undefined,
+): Promise<void> => page.keyboard.press(`${commandKey(platform)}+Shift+H`);
+const READY: Preview = { kind: "ready", token: TOKEN, pngBase64: PNG_BASE64 };
+const FIRST_CROP = {
+  path: `page/v1/${BOOK_ID}/1/0`,
+  generation: GENERATION,
+  pageWidth: PAGE_WIDTH,
+  pageHeight: PAGE_HEIGHT,
+  x: 225,
+  y: 337,
+  width: 1350,
+  height: 2026,
+};
+const WIDE = { width: 1001, height: 700 };
+
+type Asked = [command: string, ...given: unknown[]][];
+
+/** A backend that notes every command it is asked, in order. */
+function noting(backend: FakeBackend, asked: Asked): FakeBackend {
+  return Object.fromEntries(
+    Object.entries(backend).map(([name, answer]) => [
+      name,
+      typeof answer === "function"
+        ? (...given: unknown[]) => {
+            asked.push([name, ...given]);
+            return Reflect.apply(answer, undefined, given) as unknown;
+          }
+        : answer,
+    ]),
+  ) as unknown as FakeBackend;
+}
+
+const askedOf = (asked: Asked, command: keyof FakeBackend): unknown[] =>
+  asked.filter(([name]) => name === command).map(([, given]) => given);
+
+/** The pages the reader told the core were on screen, which is what moves the saved place. */
+const pagesShown = (asked: Asked): unknown[] => [
+  ...new Set(
+    asked.filter(([name]) => name === "pageShown").map(([, , page]) => page),
+  ),
+];
+
+interface Reading {
+  readonly page: Page;
+  readonly asked: Asked;
+}
+
+interface OpeningFixtures {
+  readonly context: BrowserContext;
+  readonly platform: Platform | undefined;
+}
+
+function reading(
+  answers: Partial<FakeBackend> = {},
+  look: object = {},
+): (opening: OpeningFixtures) => Promise<Reading> {
+  return async ({ context, platform }) => {
+    const asked: Asked = [];
+    const page = await openFakeApp(
+      context,
+      noting(
+        {
+          ...croppingBackend(
+            platform === undefined
+              ? DEFAULT_BACKEND
+              : onPlatform(platform).backend,
+          ),
+          ...answers,
+        },
+        asked,
+      ),
+    );
+    await page.addInitScript(
+      ([key, value]) => {
+        localStorage.setItem(key, value);
+      },
+      [ALL_BOOKS, JSON.stringify(look)] as const,
+    );
+    await servePages(page);
+    await page.goto(`/read/${BOOK_ID}`);
+    return { page, asked };
+  };
+}
+
+function pageImage(page: Page, number: number): Locator {
+  return page.getByRole("img", { name: `Page ${String(number)}`, exact: true });
+}
+
+const artwork = (dialog: Locator): Locator =>
+  dialog.locator("[data-panel-crop-surface]");
+
+async function pointOn(
+  dialog: Locator,
+  across: number,
+  down: number,
+): Promise<{ x: number; y: number }> {
+  const box = await boxOf(artwork(dialog));
+  return { x: box.x + box.width * across, y: box.y + box.height * down };
+}
+
+async function dragOver(
+  page: Page,
+  from: { x: number; y: number },
+  to: { x: number; y: number },
+): Promise<void> {
+  await page.mouse.move(from.x, from.y);
+  await page.mouse.down();
+  await page.mouse.move((from.x + to.x) / 2, (from.y + to.y) / 2);
+  await page.mouse.move(to.x, to.y);
+  await page.mouse.up();
+}
+
+test.describe("saving a panel", { tag: "@native" }, () => {
+  test("draws a crop, adjusts it with a corner and saves what was reviewed", async ({
+    context,
+    platform,
+  }) => {
+    const { page, asked } = await reading({ savePanelExport: () => "saved" })({
+      context,
+      platform,
+    });
+    const dialog = await openCrop(page);
+
+    await dragOver(
+      page,
+      await pointOn(dialog, 0.25, 0.25),
+      await pointOn(dialog, 0.5, 0.75),
+    );
+    const corner = await boxOf(
+      dialog.getByRole("button", { name: "Bottom right corner" }),
+    );
+    const off = 5;
+    const grabbed = {
+      x: corner.x + corner.width / 2 + off,
+      y: corner.y + corner.height / 2 + off,
+    };
+    const target = await pointOn(dialog, 0.75, 0.75);
+    await dragOver(page, grabbed, { x: target.x + off, y: target.y + off });
+    await dialog.getByRole("button", { name: "Review crop" }).click();
+    const review = reviewDialog(page);
+    await expect(
+      review.getByRole("img", { name: "Selected panel" }),
+    ).toHaveAttribute("src", `data:image/png;base64,${PNG_BASE64}`);
+
+    const [request] = askedOf(asked, "previewPanelExport") as [
+      typeof FIRST_CROP,
+    ];
+    const { x, y, width, height, ...rest } = request;
+    expect(rest).toEqual({
+      path: FIRST_CROP.path,
+      generation: GENERATION,
+      pageWidth: PAGE_WIDTH,
+      pageHeight: PAGE_HEIGHT,
+    });
+    const slack = 12;
+    for (const [drawn, wanted] of [
+      [x, PAGE_WIDTH / 4],
+      [y, PAGE_HEIGHT / 4],
+      [width, PAGE_WIDTH / 2],
+      [height, PAGE_HEIGHT / 2],
+    ] as const) {
+      expect(Number.isInteger(drawn)).toBe(true);
+      expect(Math.abs(drawn - wanted)).toBeLessThanOrEqual(slack);
+    }
+
+    await review.getByRole("button", { name: "Save", exact: true }).click();
+    await expect(review.getByRole("status")).toHaveText("Image saved.");
+    expect(askedOf(asked, "savePanelExport")).toEqual([TOKEN]);
+    await review.getByRole("button", { name: "Done" }).click();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(page.getByRole("button", { name: READER_MORE })).toBeFocused();
+    await page.keyboard.press("ArrowRight");
+    await expect(pageImage(page, 2)).toBeVisible();
+  });
+
+  test("crops and confirms with the keyboard alone", async ({
+    context,
+    platform,
+  }) => {
+    const { page, asked } = await reading({ savePanelExport: () => "saved" })({
+      context,
+      platform,
+    });
+    const dialog = await openCrop(page);
+
+    await expect(
+      dialog.getByRole("heading", { name: "Save a panel" }),
+    ).toBeFocused();
+    await page.keyboard.press("Tab");
+    await expect(
+      dialog.getByRole("button", { name: "Top left corner" }),
+    ).toBeFocused();
+    await page.keyboard.press("Shift+ArrowRight");
+    await page.keyboard.press("ArrowDown");
+    for (const name of ["Top right", "Bottom left", "Bottom right"]) {
+      await page.keyboard.press("Tab");
+      await expect(
+        dialog.getByRole("button", { name: `${name} corner` }),
+      ).toBeFocused();
+    }
+    await page.keyboard.press("ArrowLeft");
+    await dialog.getByRole("button", { name: "Review crop" }).press("Enter");
+    await reviewDialog(page)
+      .getByRole("button", { name: "Save", exact: true })
+      .press("Enter");
+
+    await expect(reviewDialog(page).getByRole("status")).toHaveText(
+      "Image saved.",
+    );
+    expect(askedOf(asked, "previewPanelExport")).toEqual([
+      { ...FIRST_CROP, x: 235, y: 338, width: 1339, height: 2025 },
+    ]);
+    await expect(pageImage(page, 1)).toBeAttached();
+  });
+
+  test("takes every tap and drag while the crop is open", async ({
+    context,
+    platform,
+    hasTouch,
+  }) => {
+    const { page, asked } = await reading()({ context, platform });
+    const dialog = await openCrop(page);
+
+    const point = await pointOn(dialog, 0.35, 0.35);
+    if (hasTouch) {
+      await page.touchscreen.tap(point.x, point.y);
+    } else {
+      await page.mouse.click(point.x, point.y);
+    }
+    await dialog.getByRole("button", { name: "Review crop" }).click();
+    await expect(reviewDialog(page)).toBeVisible();
+
+    const [{ x, y, width, height }] = askedOf(asked, "previewPanelExport") as [
+      typeof FIRST_CROP,
+    ];
+    const slack = 12;
+    expect(Math.abs(x - PAGE_WIDTH * 0.35)).toBeLessThanOrEqual(slack);
+    expect(Math.abs(y - PAGE_HEIGHT * 0.35)).toBeLessThanOrEqual(slack);
+    expect(x + width).toBe(FIRST_CROP.x + FIRST_CROP.width);
+    expect(y + height).toBe(FIRST_CROP.y + FIRST_CROP.height);
+    expect(pagesShown(asked).filter((shown) => shown !== 0)).toEqual([]);
+    await expect(pageImage(page, 1)).toBeAttached();
+  });
+
+  for (const [name, look, zooms] of [
+    ["at original size", { fit: "original" }, false],
+    ["at a zoomed fit", { fit: "width" }, true],
+  ] as const) {
+    test(`crops the same page pixels ${name} and gives the view back as it was`, async ({
+      context,
+      platform,
+    }) => {
+      const { page, asked } = await reading({}, look)({ context, platform });
+      await expect(pageImage(page, 1)).toBeVisible();
+      if (zooms) {
+        const unzoomed = await boxOf(pageImage(page, 1));
+        await page.keyboard.press(`${commandKey(platform)}+=`);
+        await expect
+          .poll(async () => (await boxOf(pageImage(page, 1))).width)
+          .toBeGreaterThan(unzoomed.width);
+      }
+      const before = await boxOf(pageImage(page, 1));
+
+      const dialog = await openCrop(page);
+      await dialog.getByRole("button", { name: "Review crop" }).click();
+      await expect(reviewDialog(page)).toBeVisible();
+      await page.keyboard.press("Escape");
+      await cropDialog(page).getByRole("button", { name: "Cancel" }).click();
+
+      await expect(page.getByRole("dialog")).toHaveCount(0);
+      expect(askedOf(asked, "previewPanelExport")).toEqual([FIRST_CROP]);
+      expect(await boxOf(pageImage(page, 1))).toEqual(before);
+    });
+  }
+
+  test("starts from the half shown while a wide page is split", async ({
+    context,
+    platform,
+  }) => {
+    const { page, asked } = await reading({
+      openBook: () => {
+        const book = readerBook(NOT_STARTED);
+        return {
+          ...book,
+          generation: GENERATION,
+          readingDirection: "leftToRight",
+          pages: book.pages.map((entry) => ({ ...entry, size: WIDE })),
+        };
+      },
+    })({ context, platform });
+    await page.route(/\/page\/v1\//u, (route) =>
+      route.fulfill({
+        contentType: "image/svg+xml",
+        body: `<svg xmlns="http://www.w3.org/2000/svg" width="${String(WIDE.width)}" height="${String(WIDE.height)}"><rect width="100%" height="100%" fill="blue"/></svg>`,
+      }),
+    );
+    await page.reload();
+    await openMore(page);
+    await page.getByText("Split spread", { exact: true }).click();
+    await expect(page.getByText("Half 1 of 2")).toBeAttached();
+
+    const dialog = await openCrop(page);
+    await dialog.getByRole("button", { name: "Review crop" }).click();
+
+    await expect(reviewDialog(page)).toBeVisible();
+    expect(askedOf(asked, "previewPanelExport")).toMatchObject([
+      { x: 0, y: 0, width: 500, height: 700, pageWidth: 1001, pageHeight: 700 },
+    ]);
+  });
+
+  test("offers either page of a spread", async ({ context, platform }) => {
+    const { page, asked } = await reading(
+      {
+        openBook: () => ({
+          ...readerBook({ ...NOT_STARTED, startPage: 1 }),
+          readingDirection: "rightToLeft",
+          generation: GENERATION,
+        }),
+      },
+      { layout: "two" },
+    )({ context, platform });
+    await expect(pageImage(page, 2)).toBeVisible();
+    await expect(pageImage(page, 3)).toBeVisible();
+
+    const dialog = await openCrop(page, 2);
+    await dialog.getByRole("button", { name: "Page 3", exact: true }).click();
+    await expect(
+      dialog.getByRole("img", { name: "Page 3", exact: true }),
+    ).toBeVisible();
+    await dialog.getByRole("button", { name: "Review crop" }).click();
+
+    await expect(reviewDialog(page)).toBeVisible();
+    expect(askedOf(asked, "previewPanelExport")).toEqual([
+      { ...FIRST_CROP, path: `page/v1/${BOOK_ID}/1/2` },
+    ]);
+  });
+
+  for (const [kind, message] of [
+    ["tooLarge", "The crop is too large. Choose a smaller area."],
+    ["unsupported", "This page can't be cropped."],
+    ["expired", "The crop couldn't be prepared. Try again."],
+  ] as const) {
+    test(`stays on the crop when the preview is ${kind}`, async ({
+      context,
+      platform,
+    }) => {
+      const { page } = await reading({ previewPanelExport: () => ({ kind }) })({
+        context,
+        platform,
+      });
+      const dialog = await openCrop(page);
+      const review = dialog.getByRole("button", { name: "Review crop" });
+      const before = await boxOf(review);
+
+      await review.click();
+
+      await expect(dialog.getByRole("status")).toHaveText(message);
+      await expect(review).toBeEnabled();
+      expect(await boxOf(review)).toEqual(before);
+    });
+  }
+
+  test("keeps the same preview to try again, and returns to the same crop when the picker is cancelled", async ({
+    context,
+    platform,
+  }) => {
+    const outcomes: Outcome[] = ["nameTaken", "failed", "cancelled"];
+    const { page, asked } = await reading({
+      savePanelExport: () => outcomes.shift() ?? "failed",
+    })({ context, platform });
+    const review = await openReview(page);
+    const save = review.getByRole("button", { name: "Save", exact: true });
+
+    await save.click();
+    await expect(review.getByRole("status")).toHaveText(
+      "A file with that name is already there. Choose another name.",
+    );
+    await save.click();
+    await expect(review.getByRole("status")).toHaveText(
+      "The image couldn't be saved. Try again.",
+    );
+    expect(askedOf(asked, "discardPanelExport")).toEqual([]);
+    await save.click();
+
+    const dialog = cropDialog(page);
+    await expect(dialog).toBeVisible();
+    await expect
+      .poll(() => askedOf(asked, "discardPanelExport"))
+      .toEqual([TOKEN]);
+    expect(askedOf(asked, "savePanelExport")).toEqual([TOKEN, TOKEN, TOKEN]);
+    await expect(page.getByText("Image saved.")).toHaveCount(0);
+    await dialog.getByRole("button", { name: "Review crop" }).click();
+    await expect(reviewDialog(page)).toBeVisible();
+    expect(askedOf(asked, "previewPanelExport")).toEqual([
+      FIRST_CROP,
+      FIRST_CROP,
+    ]);
+  });
+
+  for (const [delivery, outcome, message] of [
+    ["Save", "placeRefused", "Can't save here. Choose another place."],
+    ["Save", "busy", "Still working on the last one."],
+    ["Share", "tooManyShares", "Too many shares. Try again in a few minutes."],
+    ["Share", "failed", "The image couldn't be shared. Try again."],
+  ] as const) {
+    test(`says why it could not ${delivery.toLowerCase()} when the answer is ${outcome}`, async ({
+      context,
+      platform,
+    }) => {
+      const { page } = await reading({
+        savePanelExport: () => outcome,
+        sharePanelExport: () => outcome,
+      })({ context, platform });
+      const review = await openReview(page);
+
+      await review.getByRole("button", { name: delivery, exact: true }).click();
+
+      await expect(review.getByRole("status")).toHaveText(message);
+      await expect(
+        review.getByRole("img", { name: "Selected panel" }),
+      ).toBeVisible();
+    });
+  }
+
+  test("cancelling leaves the book, its place and its bookmarks as they were", async ({
+    context,
+    platform,
+  }) => {
+    const { page, asked } = await reading()({ context, platform });
+    await openReview(page);
+    const before = asked.length;
+
+    await page.keyboard.press("Escape");
+    await expect(cropDialog(page)).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+
+    const since = asked.slice(before).map(([command]) => command);
+    expect(since.filter((command) => command !== "followBackHistory")).toEqual([
+      "discardPanelExport",
+    ]);
+    expect(pagesShown(asked).filter((shown) => shown !== 0)).toEqual([]);
+    await expect(pageImage(page, 1)).toBeVisible();
+    await expect(page).toHaveURL(new RegExp(`/read/${BOOK_ID}$`, "u"));
+  });
+
+  const HIDING = {
+    "Screenshot mode": pressScreenshotMode,
+    "the lock screen": (page: Page) =>
+      page.evaluate(() =>
+        dispatchEvent(new Event("omnileaf-panel-export-revoked")),
+      ),
+  } as const;
+
+  for (const [name, hide] of Object.entries(HIDING)) {
+    test(`${name} drops a preview still being made`, async ({
+      context,
+      platform,
+    }) => {
+      const pending = Promise.withResolvers<Preview>();
+      const { page, asked } = await reading({
+        previewPanelExport: () => pending.promise,
+      })({ context, platform });
+      const dialog = await openCrop(page);
+      await dialog.getByRole("button", { name: "Review crop" }).click();
+      await expect
+        .poll(() => askedOf(asked, "previewPanelExport"))
+        .toHaveLength(1);
+
+      await hide(page, platform);
+      await expect(page.getByRole("dialog")).toHaveCount(0);
+      pending.resolve(READY);
+
+      await expect
+        .poll(() => askedOf(asked, "discardPanelExport"))
+        .toEqual([TOKEN]);
+      await expect(
+        page.getByRole("img", { name: "Selected panel" }),
+      ).toHaveCount(0);
+    });
+
+    for (const delivery of ["save", "share"] as const) {
+      test(`${name} takes back a ${delivery} still under way and shows nothing of it`, async ({
+        context,
+        platform,
+      }) => {
+        const pending = Promise.withResolvers<Outcome>();
+        const { page, asked } = await reading({
+          savePanelExport: () => pending.promise,
+          sharePanelExport: () => pending.promise,
+        })({ context, platform });
+        const review = await openReview(page);
+        await review
+          .getByRole("button", {
+            name: delivery === "save" ? "Save" : "Share",
+            exact: true,
+          })
+          .click();
+        await expect
+          .poll(() =>
+            askedOf(
+              asked,
+              delivery === "save" ? "savePanelExport" : "sharePanelExport",
+            ),
+          )
+          .toEqual([TOKEN]);
+
+        await hide(page, platform);
+
+        await expect(page.getByRole("dialog")).toHaveCount(0);
+        await expect
+          .poll(() => askedOf(asked, "discardPanelExport"))
+          .toEqual([TOKEN]);
+        pending.resolve("expired");
+        await expect(page.getByRole("dialog")).toHaveCount(0);
+        await expect(
+          page.getByRole("img", { name: "Selected panel" }),
+        ).toHaveCount(0);
+      });
+    }
+  }
+
+  test("cannot be opened in Screenshot mode", async ({ context, platform }) => {
+    const { page } = await reading()({ context, platform });
+    await expect(pageImage(page, 1)).toBeVisible();
+    await pressScreenshotMode(page, platform);
+
+    await openMore(page);
+
+    await expect(page.getByText("Jump to page", { exact: true })).toBeVisible();
+    await expect(page.getByText("Save a panel", { exact: true })).toHaveCount(
+      0,
+    );
+  });
+
+  test("is not offered where the app can neither save nor share a crop", async ({
+    context,
+    platform,
+  }) => {
+    const { page } = await reading({
+      panelExportCapabilities: () => ({ save: false, share: false }),
+    })({ context, platform });
+
+    await openMore(page);
+
+    await expect(page.getByText("Jump to page", { exact: true })).toBeVisible();
+    await expect(page.getByText("Save a panel", { exact: true })).toHaveCount(
+      0,
+    );
+  });
+
+  test("a cancelled save is taken back in the app's core as well", async ({
+    context,
+    platform,
+  }) => {
+    const pending = Promise.withResolvers<Outcome>();
+    const { page, asked } = await reading({
+      savePanelExport: () => pending.promise,
+    })({ context, platform });
+    const review = await openReview(page);
+    await review.getByRole("button", { name: "Save", exact: true }).click();
+
+    await page.keyboard.press("Escape");
+
+    await expect(cropDialog(page)).toBeVisible();
+    await expect
+      .poll(() => askedOf(asked, "discardPanelExport"))
+      .toEqual([TOKEN]);
+    pending.resolve("expired");
+    await expect(
+      cropDialog(page).getByRole("button", { name: "Review crop" }),
+    ).toBeEnabled();
+    await expect(cropDialog(page).getByRole("status")).toHaveText("");
+  });
+});

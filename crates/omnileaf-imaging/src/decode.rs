@@ -8,7 +8,10 @@ use image_webp::WebPDecoder;
 use jpeg_decoder::{CodingProcess, PixelFormat};
 use png::{ColorType, Transformations};
 
-use crate::{ImageFormat, ImagingError, Size};
+use crate::{
+    ImageFormat, ImagingError, Size,
+    transcode::{Layout, Pixels},
+};
 
 /// The most memory one decode may take, its decoder's working buffers and the pixels it hands back counted together.
 pub(crate) const MAX_DECODED_BYTES: u64 = 256 * 1024 * 1024;
@@ -21,6 +24,14 @@ const MAX_JPEG_MCU_EDGE: u64 = 32;
 pub(crate) const WEBP_WORKING_BYTES_PER_PIXEL: u64 = 4;
 const OPAQUE: u8 = u8::MAX;
 const MAX_PANEL_EXIF_BYTES: usize = 64 * 1024;
+const EXIF_HEADER: &[u8] = b"Exif\0\0";
+const ORIENTATION_TAG: u16 = 0x0112;
+const SHORT_TYPE: u16 = 3;
+const APP1: u8 = 0xe1;
+const START_OF_SCAN: u8 = 0xda;
+const END_OF_IMAGE: u8 = 0xd9;
+const PNG_MAX_CHANNELS: u64 = 4;
+const PNG_METADATA_BUDGET: u64 = 1024 * 1024;
 
 pub(crate) struct Source<'bytes> {
     bytes: &'bytes [u8],
@@ -58,7 +69,9 @@ impl<'bytes> Source<'bytes> {
             ImageFormat::Png => {
                 let failed =
                     |error: png::DecodingError| undecodable(ImageFormat::Png)(error.into());
-                let mut reader = png_decoder(self.bytes).read_info().map_err(failed)?;
+                let mut reader = png_decoder(self.bytes, PNG_METADATA_BUDGET)
+                    .read_info()
+                    .map_err(failed)?;
                 if reader.info().animation_control().is_some() {
                     return Ok(false);
                 }
@@ -78,6 +91,48 @@ impl<'bytes> Source<'bytes> {
                         .exif_metadata()
                         .is_ok_and(|exif| exif.as_deref().is_none_or(exif_is_upright)))
             }
+        })
+    }
+
+    /// How the stored pixels are turned to be shown, or None for an image whose shown pixels cannot be told.
+    pub(crate) fn shown_as(&self) -> Result<Option<Orientation>, ImagingError> {
+        match self.format {
+            ImageFormat::Jpeg => Ok(jpeg_orientation(self.bytes)),
+            ImageFormat::Png | ImageFormat::Webp => Ok(self
+                .has_still_panel_coordinates()?
+                .then_some(Orientation::Upright)),
+        }
+    }
+
+    pub(crate) fn crop_pixels(&self) -> Result<Pixels, ImagingError> {
+        guarded(self.format, || match self.format {
+            ImageFormat::Jpeg => {
+                let decoded = self.decode(self.size)?;
+                Ok(Pixels {
+                    size: decoded.size,
+                    layout: Layout::Rgb,
+                    samples: decoded.rgb,
+                })
+            }
+            ImageFormat::Png => {
+                let (frame, samples) = read_png_pixels(self.bytes, self.size)?;
+                let layout = match frame.color_type {
+                    ColorType::Rgb => Layout::Rgb,
+                    ColorType::Rgba => Layout::Rgba,
+                    ColorType::Grayscale => Layout::Grey,
+                    ColorType::GrayscaleAlpha => Layout::GreyAlpha,
+                    ColorType::Indexed => return Err(ImagingError::Unsupported),
+                };
+                Ok(Pixels {
+                    size: Size {
+                        width: frame.width,
+                        height: frame.height,
+                    },
+                    layout,
+                    samples,
+                })
+            }
+            ImageFormat::Webp => crate::transcode::decode_webp(self.bytes),
         })
     }
 
@@ -193,22 +248,24 @@ fn jpeg_decode_bytes(source: Size, scaled: Size, info: jpeg_decoder::ImageInfo) 
     scaled_bytes.saturating_add(coefficient_bytes)
 }
 
-fn png_decoder(bytes: &[u8]) -> png::Decoder<Cursor<&[u8]>> {
+fn png_decoder(bytes: &[u8], budget: u64) -> png::Decoder<Cursor<&[u8]>> {
     let mut decoder = png::Decoder::new_with_limits(
         Cursor::new(bytes),
         png::Limits {
-            bytes: usize::try_from(MAX_DECODED_BYTES).unwrap_or(usize::MAX),
+            bytes: usize::try_from(budget).unwrap_or(usize::MAX),
         },
     );
+    decoder.set_ignore_text_chunk(true);
+    decoder.set_ignore_iccp_chunk(true);
     decoder.set_transformations(Transformations::normalize_to_color8());
     decoder
 }
 
 fn png_size(bytes: &[u8]) -> Result<Size, ImagingError> {
-    let reader = png_decoder(bytes)
-        .read_info()
+    let mut decoder = png_decoder(bytes, PNG_METADATA_BUDGET);
+    let info = decoder
+        .read_header_info()
         .map_err(|error| undecodable(ImageFormat::Png)(error.into()))?;
-    let info = reader.info();
     Ok(Size {
         width: info.width,
         height: info.height,
@@ -216,12 +273,7 @@ fn png_size(bytes: &[u8]) -> Result<Size, ImagingError> {
 }
 
 fn decode_png(bytes: &[u8], size: Size) -> Result<Decoded, ImagingError> {
-    let failed = |error: png::DecodingError| undecodable(ImageFormat::Png)(error.into());
-    let mut reader = png_decoder(bytes).read_info().map_err(failed)?;
-    let length = png_buffer_length(&reader, size)?;
-    let mut pixels = vec![0; length];
-    let frame = reader.next_frame(&mut pixels).map_err(failed)?;
-    pixels.truncate(frame.buffer_size());
+    let (frame, pixels) = read_png_pixels(bytes, size)?;
     let rgb = match frame.color_type {
         ColorType::Rgb => pixels,
         ColorType::Rgba => rgba_on_white(&pixels),
@@ -237,6 +289,20 @@ fn decode_png(bytes: &[u8], size: Size) -> Result<Decoded, ImagingError> {
         rgb,
         is_upright: true,
     })
+}
+
+fn read_png_pixels(bytes: &[u8], size: Size) -> Result<(png::OutputInfo, Vec<u8>), ImagingError> {
+    let failed = |error: png::DecodingError| undecodable(ImageFormat::Png)(error.into());
+    let caller_bytes = size.pixels().saturating_mul(PNG_MAX_CHANNELS);
+    ensure_within_budget(size, caller_bytes.saturating_add(PNG_METADATA_BUDGET))?;
+    let mut reader = png_decoder(bytes, MAX_DECODED_BYTES - caller_bytes)
+        .read_info()
+        .map_err(failed)?;
+    let length = png_buffer_length(&reader, size)?;
+    let mut pixels = vec![0; length];
+    let frame = reader.next_frame(&mut pixels).map_err(failed)?;
+    pixels.truncate(frame.buffer_size());
+    Ok((frame, pixels))
 }
 
 fn png_buffer_length(
@@ -302,11 +368,104 @@ fn decode_webp(bytes: &[u8], size: Size) -> Result<Decoded, ImagingError> {
     })
 }
 
-fn exif_is_upright(exif: &[u8]) -> bool {
-    exif_orientation_is_upright(exif.strip_prefix(b"Exif\0\0").unwrap_or(exif)).unwrap_or(false)
+/// Reads every EXIF segment ahead of the pixels, because the decoder reports only the last, and answers None when they disagree.
+fn jpeg_orientation(bytes: &[u8]) -> Option<Orientation> {
+    const SOI: &[u8] = b"\xff\xd8";
+    let mut rest = bytes.strip_prefix(SOI)?;
+    let mut found = None;
+    loop {
+        let marker_start = rest.iter().position(|byte| *byte == 0xff)?;
+        let prefixed = rest.get(marker_start..)?;
+        let marker_offset = prefixed.iter().position(|byte| *byte != 0xff)?;
+        let (&marker, following) = prefixed.get(marker_offset..)?.split_first()?;
+        match marker {
+            START_OF_SCAN | END_OF_IMAGE => return Some(found.unwrap_or(Orientation::Upright)),
+            0x00 | 0x01 | 0xd0..=0xd7 => rest = following,
+            _ => {
+                let (length, payload) = following.split_first_chunk::<2>()?;
+                let length = usize::from(u16::from_be_bytes(*length)).checked_sub(length.len())?;
+                let (segment, remaining) = payload.split_at_checked(length)?;
+                if marker == APP1 && segment.starts_with(EXIF_HEADER) {
+                    let orientation = exif_orientation(segment)?;
+                    if found.is_some_and(|earlier| earlier != orientation) {
+                        return None;
+                    }
+                    found = Some(orientation);
+                }
+                rest = remaining;
+            }
+        }
+    }
 }
 
-fn exif_orientation_is_upright(tiff: &[u8]) -> Option<bool> {
+/// EXIF's eight ways to turn or mirror stored pixels before they are shown.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Orientation {
+    Upright,
+    Mirrored,
+    HalfTurn,
+    Flipped,
+    Transposed,
+    QuarterTurn,
+    Transversed,
+    ThreeQuarterTurn,
+}
+
+impl Orientation {
+    const fn from_exif(value: u16) -> Option<Self> {
+        Some(match value {
+            1 => Self::Upright,
+            2 => Self::Mirrored,
+            3 => Self::HalfTurn,
+            4 => Self::Flipped,
+            5 => Self::Transposed,
+            6 => Self::QuarterTurn,
+            7 => Self::Transversed,
+            8 => Self::ThreeQuarterTurn,
+            _ => return None,
+        })
+    }
+
+    pub(crate) const fn shown_size(self, Size { width, height }: Size) -> Size {
+        match self {
+            Self::Upright | Self::Mirrored | Self::HalfTurn | Self::Flipped => {
+                Size { width, height }
+            }
+            Self::Transposed | Self::QuarterTurn | Self::Transversed | Self::ThreeQuarterTurn => {
+                Size {
+                    width: height,
+                    height: width,
+                }
+            }
+        }
+    }
+
+    /// Where the pixel shown at `x`, `y` is stored in an image of this stored size.
+    pub(crate) const fn stored_pixel(
+        self,
+        Size { width, height }: Size,
+        (x, y): (u32, u32),
+    ) -> (u32, u32) {
+        match self {
+            Self::Upright => (x, y),
+            Self::Mirrored => (width - 1 - x, y),
+            Self::HalfTurn => (width - 1 - x, height - 1 - y),
+            Self::Flipped => (x, height - 1 - y),
+            Self::Transposed => (y, x),
+            Self::QuarterTurn => (y, height - 1 - x),
+            Self::Transversed => (width - 1 - y, height - 1 - x),
+            Self::ThreeQuarterTurn => (width - 1 - y, x),
+        }
+    }
+}
+
+fn exif_is_upright(exif: &[u8]) -> bool {
+    exif_orientation(exif) == Some(Orientation::Upright)
+}
+
+/// None when the orientation cannot be read or is given in different ways.
+fn exif_orientation(exif: &[u8]) -> Option<Orientation> {
+    let tiff = exif.strip_prefix(EXIF_HEADER).unwrap_or(exif);
     let little_endian = match tiff.get(..4)? {
         b"II*\0" => true,
         b"MM\0*" => false,
@@ -327,27 +486,34 @@ fn exif_orientation_is_upright(tiff: &[u8]) -> Option<bool> {
     let count = usize::from(short(*count));
     let entries = entries.get(..count * 12)?;
     let (entries, _) = entries.as_chunks::<12>();
-    Some(entries.iter().all(
-        |&[
-            tag0,
-            tag1,
-            type0,
-            type1,
-            count0,
-            count1,
-            count2,
-            count3,
-            value0,
-            value1,
-            _,
-            _,
-        ]| {
-            short([tag0, tag1]) != 0x0112
-                || (short([type0, type1]) == 3
-                    && long([count0, count1, count2, count3]) == 1
-                    && short([value0, value1]) == 1)
-        },
-    ))
+    let mut found = None;
+    for &[
+        tag0,
+        tag1,
+        type0,
+        type1,
+        count0,
+        count1,
+        count2,
+        count3,
+        value0,
+        value1,
+        _,
+        _,
+    ] in entries
+    {
+        if short([tag0, tag1]) != ORIENTATION_TAG {
+            continue;
+        }
+        let is_one_short =
+            short([type0, type1]) == SHORT_TYPE && long([count0, count1, count2, count3]) == 1;
+        let orientation = Orientation::from_exif(short([value0, value1]))?;
+        if !is_one_short || found.is_some_and(|earlier| earlier != orientation) {
+            return None;
+        }
+        found = Some(orientation);
+    }
+    Some(found.unwrap_or(Orientation::Upright))
 }
 
 fn clamped(length: u32) -> u16 {

@@ -1,0 +1,342 @@
+use std::{
+    fmt,
+    sync::{Arc, Mutex, MutexGuard, PoisonError},
+    time::Instant,
+};
+
+use omnileaf_engine::{BookId, PagePanelCropRequest};
+
+/// One crop the reader was shown, with the exact bytes that may leave the app.
+pub struct Preview {
+    pub token: String,
+    pub source: PagePanelCropRequest,
+    pub png: Vec<u8>,
+    pub expires: Instant,
+}
+
+impl fmt::Debug for Preview {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.debug_struct("Preview").finish_non_exhaustive()
+    }
+}
+
+/// The one preview that may leave the app, which anything that hides the page takes back.
+#[derive(Debug, Default)]
+pub struct PanelPreviews(Mutex<Slot>);
+
+#[derive(Debug, Default)]
+struct Slot {
+    revision: u64,
+    rendering: Option<PagePanelCropRequest>,
+    preview: Option<Arc<Preview>>,
+    captures: usize,
+}
+
+impl Slot {
+    fn revoke(&mut self) {
+        self.preview = None;
+        self.rendering = None;
+        self.revision = self.revision.wrapping_add(1);
+    }
+}
+
+/// The opening of a book that its reader is closing; 0 stands for whichever opening is current.
+#[derive(Clone, Copy, Debug)]
+pub struct Opening {
+    pub book: BookId,
+    pub generation: u32,
+}
+
+impl Opening {
+    fn shows(self, source: PagePanelCropRequest) -> bool {
+        source.path.book_id() == self.book
+            && (self.generation == 0 || source.generation == self.generation)
+    }
+}
+
+impl PanelPreviews {
+    /// Takes back the approved preview and refuses the one still being cropped.
+    pub fn revoke(&self) {
+        self.slot().revoke();
+    }
+
+    /// Runs `hide` and takes the preview back as one step, so no export can start in between.
+    pub fn revoke_while(&self, hide: impl FnOnce()) {
+        let mut slot = self.slot();
+        hide();
+        slot.revoke();
+    }
+
+    pub fn closed(&self, opening: Opening) {
+        let mut slot = self.slot();
+        let shown = slot
+            .rendering
+            .or(slot.preview.as_ref().map(|preview| preview.source));
+        if shown.is_some_and(|source| opening.shows(source)) {
+            slot.revoke();
+        }
+    }
+
+    /// Refuses every export until the returned guard is dropped.
+    pub fn begin_capture(&self) -> Capture<'_> {
+        let mut slot = self.slot();
+        slot.captures += 1;
+        slot.revoke();
+        Capture(self)
+    }
+
+    /// Starts a new crop, which replaces the last preview, or answers None during a report capture.
+    pub fn begin(&self, source: PagePanelCropRequest) -> Option<Rendering<'_>> {
+        let mut slot = self.slot();
+        if slot.captures > 0 {
+            return None;
+        }
+        slot.revoke();
+        slot.rendering = Some(source);
+        Some(Rendering {
+            previews: self,
+            revision: slot.revision,
+        })
+    }
+
+    /// Whether a crop is being made or its preview could still leave the app.
+    pub fn is_in_use(&self) -> bool {
+        let mut slot = self.slot();
+        slot.drop_expired(Instant::now());
+        slot.rendering.is_some() || slot.preview.is_some()
+    }
+
+    pub fn live(&self, token: &str) -> Option<Arc<Preview>> {
+        let mut slot = self.slot();
+        slot.drop_expired(Instant::now());
+        slot.preview
+            .as_ref()
+            .filter(|preview| preview.token == token)
+            .cloned()
+    }
+
+    /// Ends the preview once its bytes are out, answering false when it was revoked before that.
+    pub fn finish(&self, token: &str) -> bool {
+        let mut slot = self.slot();
+        slot.drop_expired(Instant::now());
+        slot.preview
+            .take_if(|preview| preview.token == token)
+            .is_some()
+    }
+
+    pub fn drop_expired(&self, now: Instant) {
+        self.slot().drop_expired(now);
+    }
+
+    fn slot(&self) -> MutexGuard<'_, Slot> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+}
+
+impl Slot {
+    fn drop_expired(&mut self, now: Instant) {
+        self.preview.take_if(|preview| preview.expires <= now);
+    }
+}
+
+/// A crop being made, which counts as given up when it is dropped without a preview.
+#[derive(Debug)]
+pub struct Rendering<'previews> {
+    previews: &'previews PanelPreviews,
+    revision: u64,
+}
+
+impl Rendering<'_> {
+    /// Answers false when the crop was revoked or replaced while it was being made.
+    #[must_use]
+    pub fn approve(self, preview: Preview) -> bool {
+        let mut slot = self.previews.slot();
+        if slot.revision != self.revision {
+            return false;
+        }
+        slot.rendering = None;
+        slot.preview = Some(Arc::new(preview));
+        true
+    }
+}
+
+impl Drop for Rendering<'_> {
+    fn drop(&mut self) {
+        let mut slot = self.previews.slot();
+        if slot.revision == self.revision {
+            slot.rendering = None;
+        }
+    }
+}
+
+/// A report capture under way, during which no preview can be made or approved.
+#[derive(Debug)]
+pub struct Capture<'previews>(&'previews PanelPreviews);
+
+impl Drop for Capture<'_> {
+    fn drop(&mut self) {
+        let mut slot = self.0.slot();
+        slot.captures = slot.captures.saturating_sub(1);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::time::Duration;
+
+    use omnileaf_engine::{PanelCrop, PanelCropSize, PanelRect};
+
+    use super::*;
+
+    const LIFETIME: Duration = Duration::from_secs(60);
+
+    fn source(generation: u32) -> PagePanelCropRequest {
+        PagePanelCropRequest {
+            path: "page/v1/0190a3e4-0000-8000-8000-000000000002/1/0"
+                .parse()
+                .unwrap(),
+            generation,
+            crop: PanelCrop {
+                rect: PanelRect {
+                    x: 0,
+                    y: 0,
+                    width: 2,
+                    height: 1,
+                },
+                page_size: PanelCropSize {
+                    width: 2,
+                    height: 1,
+                },
+            },
+        }
+    }
+
+    fn preview(token: &str) -> Preview {
+        Preview {
+            token: token.to_owned(),
+            source: source(3),
+            png: vec![1, 2, 3],
+            expires: Instant::now() + LIFETIME,
+        }
+    }
+
+    fn approved(token: &str) -> PanelPreviews {
+        let previews = PanelPreviews::default();
+        assert!(previews.begin(source(3)).unwrap().approve(preview(token)));
+        previews
+    }
+
+    fn opening(generation: u32) -> Opening {
+        Opening {
+            book: source(3).path.book_id(),
+            generation,
+        }
+    }
+
+    #[test]
+    fn answers_the_approved_bytes_only_for_their_own_token() {
+        let previews = approved("approved");
+
+        assert_eq!(previews.live("approved").unwrap().png, [1, 2, 3]);
+        assert!(previews.live("guessed").is_none());
+    }
+
+    #[test]
+    fn a_new_crop_replaces_the_preview_before_it() {
+        let previews = approved("first");
+
+        let crop = previews.begin(source(3)).unwrap();
+
+        assert!(previews.live("first").is_none());
+        assert!(crop.approve(preview("second")));
+        assert!(previews.live("second").is_some());
+    }
+
+    #[test]
+    fn hiding_the_page_takes_back_the_preview_and_the_crop_still_being_made() {
+        let previews = approved("approved");
+        let rendering = PanelPreviews::default();
+        let crop = rendering.begin(source(3)).unwrap();
+
+        previews.revoke_while(|| {});
+        rendering.revoke_while(|| {});
+
+        assert!(previews.live("approved").is_none());
+        assert!(!previews.finish("approved"));
+        assert!(!crop.approve(preview("late")));
+    }
+
+    #[test]
+    fn closing_the_book_takes_back_only_what_that_opening_shows() {
+        let previews = approved("approved");
+
+        previews.closed(opening(2));
+        assert!(previews.live("approved").is_some());
+        previews.closed(opening(3));
+        assert!(previews.live("approved").is_none());
+
+        let rendering = PanelPreviews::default();
+        let crop = rendering.begin(source(3)).unwrap();
+        rendering.closed(opening(0));
+        assert!(!crop.approve(preview("late")));
+    }
+
+    #[test]
+    fn a_report_capture_refuses_previews_until_it_ends() {
+        let previews = approved("approved");
+
+        let capture = previews.begin_capture();
+
+        assert!(previews.live("approved").is_none());
+        assert!(previews.begin(source(3)).is_none());
+        drop(capture);
+        assert!(previews.begin(source(3)).is_some());
+    }
+
+    #[test]
+    fn an_expired_preview_is_gone() {
+        let previews = approved("approved");
+
+        previews.drop_expired(Instant::now() + LIFETIME);
+
+        assert!(previews.live("approved").is_none());
+        assert!(!previews.finish("approved"));
+    }
+
+    #[test]
+    fn a_finished_preview_cannot_leave_twice() {
+        let previews = approved("approved");
+
+        assert!(previews.finish("approved"));
+        assert!(!previews.finish("approved"));
+    }
+
+    #[test]
+    fn is_in_use_only_while_a_crop_or_its_preview_is_live() {
+        let previews = PanelPreviews::default();
+        let crop = previews.begin(source(3)).unwrap();
+        let while_cropping = previews.is_in_use();
+        drop(crop);
+        let given_up = previews.is_in_use();
+        let approved = approved("approved");
+        let while_approved = approved.is_in_use();
+        assert!(approved.finish("approved"));
+
+        assert_eq!(
+            [
+                while_cropping,
+                given_up,
+                while_approved,
+                approved.is_in_use()
+            ],
+            [true, false, true, false]
+        );
+    }
+
+    #[test]
+    fn never_prints_the_token_or_the_pixels() {
+        let printed = format!("{:?}", preview("approved"));
+
+        assert_eq!(printed, "Preview { .. }");
+    }
+}

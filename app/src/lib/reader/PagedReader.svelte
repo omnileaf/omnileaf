@@ -98,6 +98,9 @@
     type ReaderLight,
     readerSettings,
   } from "#lib/reader/reader-settings.svelte.ts";
+  import { reportCaptureForDocument } from "#lib/problem-report/report-capture.svelte.ts";
+  import PanelExportDialog from "./PanelExportDialog.svelte";
+  import type { CropPage } from "./panel-selection.ts";
   import ReaderMore from "#lib/reader/ReaderMore.svelte";
   import { makesToastRoom } from "#lib/reader/toast-room.ts";
   import { spreadAt, spreadPosition, spreadsOf } from "#lib/reader/spreads.ts";
@@ -245,6 +248,7 @@
   };
 
   const screenshotMode = getScreenshotMode();
+  const reportCapture = reportCaptureForDocument();
   const smartFeatures = getSmartFeatures();
   const animations = getAnimationsSetting();
   const theme = getThemeSetting();
@@ -283,7 +287,7 @@
   let hasShownUpNext = $state(false);
   let isHoldFromAnotherBook = untrack(() => isPagedInto);
   const controls = new ReaderControls(CONTROLS_HIDE_AFTER_MS);
-  let hasOpened = false;
+  let hasOpened = $state(false);
   const skipUpNext = getSkipUpNextSetting();
   const notices = getNotices();
   const chrome = untrack(() => new ReaderChrome(platform));
@@ -525,6 +529,94 @@
   let isJumpOpen = $state(false);
   let isPageJumpOpen = $state(false);
   let moreMenu: { focusTrigger: () => void } | undefined = $state();
+  /** Android's lock cover sends this once it has taken the preview back in the app's core. */
+  const PANEL_EXPORT_REVOKED = "omnileaf-panel-export-revoked";
+  let panelExport:
+    | {
+        readonly pages: readonly CropPage[];
+        readonly generation: number;
+        readonly current: number;
+      }
+    | undefined = $state.raw();
+  let isPanelExportOpen = $state(false);
+  let panelDialog: { goBack: () => void } | undefined = $state();
+  let panelCapabilities = $state.raw({ save: false, share: false });
+  $effect(() => {
+    let isMounted = true;
+    void commands
+      .panelExportCapabilities()
+      .then((capabilities) => {
+        if (isMounted) {
+          panelCapabilities = capabilities;
+        }
+      })
+      .catch(reportFailure);
+    return () => {
+      isMounted = false;
+    };
+  });
+  const canExportPanel = $derived.by(
+    () =>
+      (panelCapabilities.save || panelCapabilities.share) &&
+      !screenshotMode.isOn &&
+      !reportCapture.isActive &&
+      typeof book.generation === "number" &&
+      !isOffPages &&
+      hasOpened,
+  );
+
+  function openPanelExport(): void {
+    const { generation } = book;
+    if (!canExportPanel || typeof generation !== "number") {
+      return;
+    }
+    const indexes =
+      isStripShown || pageMode !== "full" ? [turner.shown] : spread;
+    const pages = indexes.flatMap((index) => {
+      const page = book.pages[index];
+      return page === undefined
+        ? []
+        : [{ index, path: page.path, shown: splitPanel?.rect }];
+    });
+    if (pages.length === 0) {
+      return;
+    }
+    pauseIfRunning();
+    panelExport = { pages, generation, current: turner.shown };
+    isPanelExportOpen = true;
+    holdControls(true);
+  }
+
+  function closePanelExport(): void {
+    isPanelExportOpen = false;
+    holdControls(false);
+  }
+
+  /** Takes the crop off the screen at once, with no motion that would still show it. */
+  function revokePanelExport(): void {
+    panelExport = undefined;
+    closePanelExport();
+    moreMenu?.focusTrigger();
+  }
+
+  $effect(() =>
+    on(window, PANEL_EXPORT_REVOKED, () => {
+      if (panelExport !== undefined) {
+        revokePanelExport();
+      }
+    }),
+  );
+
+  $effect.pre(() => {
+    if (
+      panelExport !== undefined &&
+      (!canExportPanel ||
+        panelExport.current !== turner.shown ||
+        panelExport.generation !== book.generation)
+    ) {
+      untrack(revokePanelExport);
+    }
+  });
   let returnPage: number | undefined = $state();
   const isPanelOpen = $derived(isSettingsOpen || isJumpOpen);
   const panelRoom = $derived(
@@ -532,7 +624,9 @@
       ? "medium:inset-e-reader-settings-room"
       : "expanded:inset-e-reader-settings-room",
   );
-  const coversPage = $derived(isPanelOpen && chrome.hasCompactCommandBar);
+  const coversPage = $derived(
+    isPanelExportOpen || (isPanelOpen && chrome.hasCompactCommandBar),
+  );
   let zoom = $state(1);
   const ZOOM_STEP = 1.25;
   const ZOOM_MOST = 4;
@@ -1120,7 +1214,13 @@
   }
 
   function holdControls(isOpen: boolean): void {
-    if (isOpen || isPanelOpen || areShortcutsOpen || isPageJumpOpen) {
+    if (
+      isOpen ||
+      isPanelOpen ||
+      areShortcutsOpen ||
+      isPageJumpOpen ||
+      isPanelExportOpen
+    ) {
       controls.hold();
     } else {
       controls.release();
@@ -1245,6 +1345,9 @@
   });
 
   function act(action: ReaderAction, press: KeyPress = "pressed"): void {
+    if (isPanelExportOpen) {
+      return;
+    }
     if (
       (isHandingOff || isTryingPreset) &&
       action !== "back" &&
@@ -2096,7 +2199,7 @@
   );
 
   $effect(() =>
-    turnsPagesWithVolumeKeys && !isPageJumpOpen
+    turnsPagesWithVolumeKeys && !isPageJumpOpen && !isPanelExportOpen
       ? followVolumeKeys(({ turn, press }) => {
           act(turn, press);
         }, reportFailure)
@@ -2160,7 +2263,7 @@
 
 <svelte:window
   {@attach shortcut(
-    ...(isPageJumpOpen
+    ...(isPageJumpOpen || isPanelExportOpen
       ? []
       : readerShortcuts(
           act,
@@ -2171,7 +2274,9 @@
         )),
   )}
   {@attach mouseBack(() => {
-    if (isPageJumpOpen) {
+    if (isPanelExportOpen) {
+      panelDialog?.goBack();
+    } else if (isPageJumpOpen) {
       closePageJump();
     } else {
       act("back");
@@ -2250,6 +2355,7 @@
         }
       : undefined}
     onFullPage={canChoosePageMode && pageMode !== "full" ? fullPage : undefined}
+    onSavePanel={canExportPanel ? openPanelExport : undefined}
     onMarkRead={markRead}
     onStartOver={() => {
       jumpTo(0);
@@ -2850,6 +2956,22 @@
         showsPageCount={look.showsPageCount}
         onClose={() => {
           openJump(false);
+        }}
+      />
+    {/if}
+    {#if panelExport !== undefined && canExportPanel && panelExport.current === turner.shown && panelExport.generation === book.generation}
+      <PanelExportDialog
+        bind:this={panelDialog}
+        {...panelExport}
+        isOpen={isPanelExportOpen}
+        canSave={panelCapabilities.save}
+        canShare={panelCapabilities.share}
+        onClose={closePanelExport}
+        onClosed={() => {
+          panelExport = undefined;
+        }}
+        onReturnFocus={() => {
+          moreMenu?.focusTrigger();
         }}
       />
     {/if}

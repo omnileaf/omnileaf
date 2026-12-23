@@ -1,6 +1,7 @@
 use omnileaf_db::{
     adult_content::{
-        AdultHiding, AdultTreatment as StoredTreatment, StoredAdultContent, adult_content,
+        AdultHiding, AdultTreatment as StoredTreatment, BookRating, StoredAdultContent,
+        adult_content,
     },
     rusqlite::Connection,
 };
@@ -43,6 +44,11 @@ impl AdultContent {
 
     pub(crate) const fn counts_as_adult(self, is_rated_adult: bool, is_marked_adult: bool) -> bool {
         is_marked_adult || (self.counts_age_ratings && is_rated_adult)
+    }
+
+    pub(crate) const fn veils(self, rating: BookRating) -> bool {
+        !matches!(self.treatment, AdultTreatment::Show)
+            && self.counts_as_adult(rating.is_rated_adult, rating.is_marked_adult)
     }
 
     pub(crate) const fn hides_adult(self) -> bool {

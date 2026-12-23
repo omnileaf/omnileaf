@@ -202,12 +202,16 @@ pub use missing_folder::{FolderProblem, MissingFolder};
 pub use network_share::{NetworkShare, ShareAddress, ShareLookup, ShareSignIn, UnreachableShare};
 pub use omnileaf_db::catalog::{AndroidTree, AppleBookmark, RootLocator, TreeUri};
 pub use omnileaf_db::store::{BookmarkNote, Changed, Clock};
+pub use omnileaf_imaging::{PanelCrop, PanelCropError, PanelRect, Size as PanelCropSize};
 pub use opened_book::{
     BookDamage, BookFile, BookPage, BookPlace, DamageCause, OpenedBook, PageDimensions,
     ProbedFormat, ReadingDirection, SeriesNeighbour,
 };
 pub use opened_file::{FileToRead, OpenFileError};
-pub use page_panels::{PagePanelRect, PagePanels, PagePanelsError, PagePanelsRequest};
+pub use page_panels::{
+    PagePanelCropError, PagePanelCropRequest, PagePanelRect, PagePanels, PagePanelsError,
+    PagePanelsRequest,
+};
 pub use page_path::{MalformedPagePath, PageCrop, PagePath};
 pub use page_thumbnail_path::{MalformedPageThumbnailPath, PageThumbnailPath};
 pub use pages::OpenBookError;

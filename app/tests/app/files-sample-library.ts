@@ -103,13 +103,17 @@ export async function withSampleLibraryOnDevice(
   }
 }
 
-export function useSampleLibraryFromFiles(appSession: () => Session): void {
+export function useSampleLibraryFromFiles(
+  appSession: () => Session,
+  addTo: (library: string) => Promise<void> = async () => {},
+): void {
   let documents: DocumentsFixture | undefined;
   let setup: Promise<void> | undefined;
   beforeAll(() => {
     setup = (async () => {
       documents = await createDocumentsFixture("Omnileaf E2E");
       const sample = await fillSampleLibrary(documents);
+      await addTo(`${documents.path}/${sample.name}`);
       await addSampleLibraryFromFiles(appSession(), sample);
     })();
     return setup;

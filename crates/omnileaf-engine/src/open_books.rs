@@ -161,6 +161,11 @@ impl OpenBook {
         self.archive.source.matches(source)
     }
 
+    /// Whether the open copy still lies where `source` finds it, however often its folder's storage was opened again since.
+    pub(crate) fn is_at(&self, source: &FileInStorage) -> bool {
+        self.archive.source.is_at(source)
+    }
+
     pub(crate) fn is_folder(&self) -> bool {
         self.archive.folder_pages.is_some()
     }

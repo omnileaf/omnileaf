@@ -5,6 +5,7 @@ pub use android_importing::AndroidImport;
 use std::{
     collections::{BTreeMap, btree_map},
     fs, io, mem,
+    ops::ControlFlow,
     path::{Path, PathBuf},
     sync::{
         self, Arc, PoisonError,
@@ -15,7 +16,7 @@ use std::{
 
 use omnileaf_db::{
     Config, Database,
-    adult_content::set_adult_content,
+    adult_content::{book_rating, set_adult_content},
     catalog::{
         AndroidTree, AppleBookmark, BookCopyCursor, BookFileId, BookFileToRemove, BookListing,
         BookToRead, Cover, LibraryRoot, NewRoot, PageDimensions, PageRequest, PageSize,
@@ -163,7 +164,7 @@ struct RestoreGuards {
 pub struct Library {
     pub(crate) store: Arc<Store>,
     reading: ReadingProgress,
-    pub(crate) panel_sessions: PanelSessions,
+    pub(crate) panel_sessions: Arc<PanelSessions>,
     pub(crate) reader_lifecycle: tokio::sync::Mutex<()>,
     pub(crate) recent_undo: crate::library_undo::RecentUndo,
     catalog_change_lock: Arc<Mutex<()>>,
@@ -352,6 +353,11 @@ struct LinkedRoot {
 pub(crate) struct BookToOpen {
     pub(crate) found: BookToRead,
     pub(crate) place: PlaceInSeries,
+}
+
+fn veils_book(connection: &Connection, book: BookId) -> Result<bool, omnileaf_db::Error> {
+    let rating = book_rating(connection, book.0)?;
+    Ok(AdultSeen::stored_setting(connection)?.veils(rating))
 }
 
 impl Library {
@@ -600,7 +606,7 @@ impl Library {
         let store = Arc::new(Store::new(database, clock));
         let library = Self {
             reading: ReadingProgress::start(Arc::clone(&store)),
-            panel_sessions: PanelSessions::default(),
+            panel_sessions: Arc::default(),
             reader_lifecycle: tokio::sync::Mutex::default(),
             recent_undo: crate::library_undo::RecentUndo::default(),
             store,
@@ -2302,6 +2308,33 @@ impl Library {
             .database()
             .read(AdultSeen::stored_setting)
             .await?)
+    }
+
+    /// Whether the library blurs or leaves out the book's series as 18+. When it does not, `veiled` runs once any write makes it so, before that write's caller hears of it, for as long as `is_wanted`.
+    pub async fn watch_for_veil(
+        &self,
+        book: BookId,
+        is_wanted: impl Fn() -> bool + Send + 'static,
+        veiled: impl Fn() + Send + 'static,
+    ) -> Result<bool, LibraryError> {
+        let database = self.store.database();
+        database.watch_commits(move |connection| {
+            if !is_wanted() {
+                ControlFlow::Break(())
+            } else if veils_book(connection, book).unwrap_or(true) {
+                veiled();
+                ControlFlow::Break(())
+            } else {
+                ControlFlow::Continue(())
+            }
+        });
+        let is_veiled = database
+            .read(move |connection| veils_book(connection, book))
+            .await?;
+        if is_veiled {
+            database.watch_commits(|_| ControlFlow::Break(()));
+        }
+        Ok(is_veiled)
     }
 
     #[tracing::instrument(skip_all)]
