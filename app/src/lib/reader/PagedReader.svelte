@@ -69,7 +69,6 @@
     pageCrop,
     type SpreadPlace,
     type StripPlace,
-    type StripStart,
     suitsMode,
   } from "#lib/reader/cropped-pages.ts";
   import AutoScrollBar from "#lib/reader/AutoScrollBar.svelte";
@@ -341,14 +340,14 @@
       : !isStrip,
   );
 
-  let startAt: StripStart | SpreadPlace | undefined = $state.raw();
+  let startAt: StripPlace | SpreadPlace | undefined = $state.raw();
 
   const isTryingPreset = $derived(settings.isTryingPreset);
   let shownCrop: CroppedPages["crop"] | undefined = $state();
   let beforePreset:
     | {
         readonly shown: number;
-        readonly place: StripStart | SpreadPlace | undefined;
+        readonly place: StripPlace | SpreadPlace | undefined;
         readonly rotation: PageRotation;
         readonly part: number;
         readonly direction: ReadingDirection;
@@ -359,7 +358,7 @@
     | {
         readonly shown: number;
         readonly crop: CroppedPages["crop"];
-        readonly place: StripStart | SpreadPlace;
+        readonly place: StripPlace | SpreadPlace;
       }
     | undefined = $state.raw();
 
@@ -483,9 +482,8 @@
         shownPageHeight: () => number;
         shownScreenHeight: () => number;
         seekToPage: (index: number) => void;
-        place: () => StripStart | undefined;
-        progressPlace: () => StripPlace | undefined;
-        restorePlace: (target: StripStart) => boolean;
+        place: () => StripPlace | undefined;
+        restorePlace: (target: StripPlace) => boolean;
         restoreProgress: (target: StripPlace, shownPage: number) => void;
         scrubTo: (along: number) => void;
         pageAlong: (along: number) => number;
@@ -1734,7 +1732,7 @@
         lockedProgress = {
           shown: turner.shown,
           isOnSecondHalf: pageMode === "split" && partIndex === 1,
-          stripPlace: strip?.progressPlace(),
+          stripPlace: strip?.place(),
         };
         report.lockAt(turner.shown, pageReached);
       }

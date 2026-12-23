@@ -12,6 +12,7 @@ import {
   readerBackend,
   readerBook,
   servePages,
+  servePageSized,
   waitForTheBook,
   type WireOpening,
 } from "./reader-book.ts";
@@ -20,6 +21,13 @@ const STRIP_WIDTH = 800;
 const STRIP_HEIGHT = 2400;
 const SCREEN_SHARE = 0.8;
 const CLOSE_PX = 4;
+const SHARE_CLOSE = 0.01;
+const LANDSCAPE = { width: 844, height: 390 };
+const PORTRAIT = { width: 390, height: 844 };
+const PORTRAIT_OVER_KEYBOARD = { width: 390, height: 500 };
+const SETTINGS_BESIDE_STRIP = { width: 900, height: 800 };
+const SHORT_PAGE = { width: 800, height: 200 };
+const TALLER_THAN_ITS_PLACEHOLDER = { width: 800, height: 6000 };
 const STARTED_ON_14: WireOpening = {
   reading: { state: "started", page: 14 },
   startPage: 13,
@@ -57,7 +65,11 @@ function stripPage(page: Page, number: number): Locator {
 }
 
 /** Waits for frames as well as the book, as a WebKit just started can stall for seconds after its first one, holding any scroll until the next. */
-async function openStrip(page: Page, stored: Record<string, string> = {}) {
+async function openStrip(
+  page: Page,
+  stored: Record<string, string> = {},
+  serveOthers: () => Promise<void> = async () => {},
+) {
   await page.addInitScript((entries) => {
     localStorage.setItem("omnileaf.readerGuide.leftToRight", "seen");
     localStorage.setItem("omnileaf.readerGuide.strip", "seen");
@@ -70,6 +82,7 @@ async function openStrip(page: Page, stored: Record<string, string> = {}) {
     }
   }, stored);
   await servePages(page);
+  await serveOthers();
   await page.goto(`/read/${BOOK_ID}`);
   await waitForTheBook(page);
   await framesPassed(page);
@@ -264,5 +277,253 @@ test.describe("a long strip whose next book is slow to open", () => {
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(
       NEXT_BOOK.title,
     );
+  });
+});
+
+test.describe("a long strip that changes size", () => {
+  const shortBookPages = 5;
+  let bookPages: number;
+  let opening: WireOpening;
+  let sizes: Map<number, typeof SHORT_PAGE | null>;
+  let reports: string[];
+
+  test.use({
+    reducedMotion: "reduce",
+    backend: {
+      ...readerBackend(DEFAULT_BACKEND),
+      openBook: () => {
+        const book = readerBook(opening, bookPages);
+        return {
+          ...book,
+          pages: book.pages.map((entry, index) => {
+            const size = sizes.get(index);
+            return size === undefined ? entry : { ...entry, size };
+          }),
+        };
+      },
+      readingRestored: (_id, index) => {
+        reports.push(`restored ${String(index + 1)}`);
+        return null;
+      },
+      pageShown: (_id, index) => {
+        reports.push(`shown ${String(index + 1)}`);
+        return null;
+      },
+    },
+  });
+
+  test.beforeEach(() => {
+    bookPages = shortBookPages;
+    opening = NOT_STARTED;
+    sizes = new Map();
+    reports = [];
+  });
+
+  async function openAsStrip(
+    page: Page,
+    serveOthers?: () => Promise<void>,
+  ): Promise<void> {
+    await openStrip(
+      page,
+      { [`omnileaf.readingDirection.${BOOK_SERIES_ID}`]: "longStrip" },
+      serveOthers,
+    );
+    await expect.poll(() => reports).toHaveLength(1);
+  }
+
+  async function scrollPagesDown(page: Page, pages: number): Promise<void> {
+    await strip(page).evaluate((element, down) => {
+      const [first, second] = [...element.querySelectorAll("img")].map(
+        (image) => image.getBoundingClientRect().top,
+      );
+      element.scrollTop = ((second ?? 0) - (first ?? 0)) * down;
+    }, pages);
+  }
+
+  async function pagesAboveTop(page: Page): Promise<number> {
+    return strip(page).evaluate((element) => {
+      const { top } = element.getBoundingClientRect();
+      const boxes = [...element.querySelectorAll("img")].map((image) =>
+        image.getBoundingClientRect(),
+      );
+      const index = boxes.findLastIndex((box) => box.top <= top + 0.5);
+      const box = boxes[index];
+      return box === undefined ? 0 : index + (top - box.top) / box.height;
+    });
+  }
+
+  async function expectHeldAt(page: Page, pages: number): Promise<void> {
+    await expect
+      .poll(async () => Math.abs((await pagesAboveTop(page)) - pages))
+      .toBeLessThan(SHARE_CLOSE);
+    await framesPassed(page);
+    await framesPassed(page);
+  }
+
+  for (const { on, down } of [
+    { on: 3, down: 2.7 },
+    { on: 2, down: 1.8 },
+  ]) {
+    test(`keeps its place on page ${String(on)} and reads no other when turned upright`, async ({
+      page,
+    }) => {
+      await page.setViewportSize(LANDSCAPE);
+      await openAsStrip(page);
+      await scrollPagesDown(page, down);
+      const read = ["restored 1", `shown ${String(on)}`];
+      await expect.poll(() => reports).toEqual(read);
+
+      await page.setViewportSize(PORTRAIT);
+
+      await expectHeldAt(page, down);
+      expect(reports).toEqual(read);
+    });
+  }
+
+  for (const { change, other } of [
+    { change: "turned on its side and back", other: LANDSCAPE },
+    {
+      change: "shortened by a keyboard and back",
+      other: PORTRAIT_OVER_KEYBOARD,
+    },
+  ]) {
+    test(`comes back to its place with nothing read when ${change}`, async ({
+      page,
+    }) => {
+      await page.setViewportSize(PORTRAIT);
+      await openAsStrip(page);
+      await scrollPagesDown(page, 2.4);
+      const read = ["restored 1", "shown 4"];
+      await expect.poll(() => reports).toEqual(read);
+      const top = await scrollTopOf(page);
+
+      await page.setViewportSize(other);
+      await expectHeldAt(page, 2.4);
+      await page.setViewportSize(PORTRAIT);
+      await expectHeldAt(page, 2.4);
+
+      expect(Math.abs((await scrollTopOf(page)) - top)).toBeLessThan(1);
+      expect(reports).toEqual(read);
+    });
+  }
+
+  test("comes back from a size too tall for its place, with the end never read", async ({
+    page,
+  }) => {
+    await page.setViewportSize(LANDSCAPE);
+    await openAsStrip(page);
+    await scrollPagesDown(page, 3.6);
+    const read = ["restored 1", "shown 4"];
+    await expect.poll(() => reports).toEqual(read);
+
+    await page.setViewportSize(PORTRAIT);
+    await expect
+      .poll(() =>
+        strip(page).evaluate(
+          (element) =>
+            element.scrollHeight - element.clientHeight - element.scrollTop,
+        ),
+      )
+      .toBeLessThan(1);
+    await framesPassed(page);
+    expect(reports).toEqual(read);
+
+    await page.setViewportSize(LANDSCAPE);
+    await expectHeldAt(page, 3.6);
+    expect(reports).toEqual(read);
+  });
+
+  test("reads on from its place once scrolled after a change of size", async ({
+    page,
+  }) => {
+    await page.setViewportSize(LANDSCAPE);
+    await openAsStrip(page);
+    await scrollPagesDown(page, 2.7);
+    await expect.poll(() => reports).toEqual(["restored 1", "shown 3"]);
+    await page.setViewportSize(PORTRAIT);
+    await expectHeldAt(page, 2.7);
+
+    const held = await scrollTopOf(page);
+    await strip(page).evaluate((element) => {
+      element.scrollTop -= 20;
+    });
+    await expect.poll(() => scrollTopOf(page)).toBeLessThan(held);
+    await framesPassed(page);
+    expect(reports).toEqual(["restored 1", "shown 3"]);
+
+    await strip(page).evaluate((element) => {
+      element.scrollTop += 60;
+    });
+    await expect
+      .poll(() => reports)
+      .toEqual(["restored 1", "shown 3", "shown 4"]);
+    await strip(page).evaluate((element) => {
+      element.scrollTop = element.scrollHeight;
+    });
+    await expect
+      .poll(() => reports)
+      .toEqual(["restored 1", "shown 3", "shown 4", "shown 5"]);
+  });
+
+  test("keeps its place and reads nothing as Reading settings opens and closes beside it", async ({
+    page,
+  }) => {
+    await page.setViewportSize(SETTINGS_BESIDE_STRIP);
+    await openAsStrip(page);
+    await scrollPagesDown(page, 3.4);
+    const read = ["restored 1", "shown 4"];
+    await expect.poll(() => reports).toEqual(read);
+    if (
+      await page.getByRole("button", { name: "Show the controls" }).isVisible()
+    ) {
+      await page.keyboard.press("m");
+    }
+    const lock = page.getByRole("switch", { name: "Lock progress" });
+
+    await page
+      .getByRole("button", { name: "Reading settings", exact: true })
+      .click();
+    await expect(lock).toBeVisible();
+    await expectHeldAt(page, 3.4);
+    expect(reports).toEqual(read);
+
+    await page
+      .getByRole("button", { name: /^(Close reading settings|Done)$/ })
+      .click();
+    await expect(lock).toHaveCount(0);
+    await expectHeldAt(page, 3.4);
+    expect(reports).toEqual(read);
+  });
+
+  test("reads nothing when a page above grows to its picture", async ({
+    page,
+  }) => {
+    bookPages = shortBookPages + 1;
+    opening = { reading: { state: "started", page: 4 }, startPage: 3 };
+    sizes = new Map([
+      [2, null],
+      [3, SHORT_PAGE],
+    ]);
+    let release = (): void => {};
+    const released = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await openAsStrip(page, async () => {
+      await servePageSized(page, 2, TALLER_THAN_ITS_PLACEHOLDER, released);
+      await servePageSized(page, 3, SHORT_PAGE);
+    });
+    await expectHeldAt(page, 3);
+
+    release();
+
+    await expect
+      .poll(() =>
+        stripPage(page, 3).evaluate(
+          (image) => image instanceof HTMLImageElement && image.naturalHeight,
+        ),
+      )
+      .toBe(TALLER_THAN_ITS_PLACEHOLDER.height);
+    await expectHeldAt(page, 3);
+    expect(reports).toEqual(["restored 4"]);
   });
 });
