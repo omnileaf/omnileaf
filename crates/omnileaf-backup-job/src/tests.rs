@@ -1619,6 +1619,33 @@ async fn a_cut_or_empty_file_saved_over_a_safety_copy_is_not_taken_for_a_half_wr
 }
 
 #[tokio::test]
+async fn a_backup_recorded_twice_counts_once() {
+    let (library, scratch) = keeping_three("job-twice").await;
+    let home = HomeBackups::in_scratch(&scratch);
+    let written = backed_up_by_hand(&library, &home, 0..2);
+    let mut record = library.record();
+    let mut stale = record.written[1].clone();
+    stale.digest = Some("0718".to_owned());
+    record.written.insert(0, stale);
+    record.written.push(record.written[1].clone());
+    record.save(library.path()).unwrap();
+
+    let recorded: Vec<String> = library
+        .record()
+        .written
+        .into_iter()
+        .map(|kept| kept.file)
+        .collect();
+    let next = backed_up_by_hand(&library, &home, 2..3);
+
+    assert_eq!(recorded, [written[1].clone(), written[0].clone()]);
+    assert_eq!(
+        home.names(),
+        [written[0].clone(), written[1].clone(), next[0].clone()]
+    );
+}
+
+#[tokio::test]
 async fn backups_recorded_by_name_alone_are_never_pruned_or_counted() {
     let (library, scratch) = keeping_three("job-by-name").await;
     let home = HomeBackups::in_scratch(&scratch);

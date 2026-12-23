@@ -9,8 +9,8 @@ import java.time.Duration
 private const val PUT = 0
 private const val NOT_PUT = -1
 private const val CANNOT_HOLD_BACKUPS = -2
-private const val RENAMED = 0
-private const val NOT_RENAMED = 1
+internal const val RENAMED = 0
+internal const val NOT_RENAMED = 1
 private const val RENAME_REFUSED = 2
 
 /** Listing, renaming or deleting takes well under a second on a local folder, so a minute bounds a slow provider. */
@@ -112,7 +112,8 @@ internal class TreeBackupHomes(
     ): Int {
         val document = documents.file(tree, from) ?: return NOT_RENAMED
         return try {
-            if (DocumentsContract.renameDocument(resolver, document, to) != null) RENAMED else NOT_RENAMED
+            val renamed = DocumentsContract.renameDocument(resolver, document, to) ?: return NOT_RENAMED
+            settleRename(resolver.listedName(renamed), to) { reached { DocumentsContract.deleteDocument(resolver, renamed) } }
         } catch (_: UnsupportedOperationException) {
             RENAME_REFUSED
         }
@@ -122,6 +123,17 @@ internal class TreeBackupHomes(
     private fun undo(put: Put) {
         if (put is Put.Written) reached { DocumentsContract.deleteDocument(resolver, put.document) }
     }
+}
+
+/** A provider that gives the backup another name has not renamed it, and undoing that keeps the record from naming another's file. */
+internal fun settleRename(
+    given: String?,
+    wanted: String,
+    undo: () -> Unit,
+): Int {
+    if (given == null || given == wanted) return RENAMED
+    undo()
+    return NOT_RENAMED
 }
 
 /** A file's size, empty when the provider tells none, a slash and its name, so one listing crosses to the engine as plain strings. */

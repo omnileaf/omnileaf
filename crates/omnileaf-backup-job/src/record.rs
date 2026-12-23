@@ -1,4 +1,4 @@
-use std::{io, path::Path};
+use std::{collections::HashSet, io, path::Path};
 
 use serde::{Deserialize, Serialize};
 use specta::Type;
@@ -216,12 +216,28 @@ impl BackupRecord {
 
     #[must_use]
     pub fn read(data_folder: &Path) -> Self {
-        saved_file::read_or_default(&data_folder.join(RECORD_FILE))
+        let mut record: Self = saved_file::read_or_default(&data_folder.join(RECORD_FILE));
+        for list in [
+            &mut record.written,
+            &mut record.unfinished,
+            &mut record.before_restore,
+        ] {
+            keep_last_of_each_file(list);
+        }
+        record
     }
 
     pub fn save(&self, data_folder: &Path) -> std::io::Result<()> {
         saved_file::save(&data_folder.join(RECORD_FILE), self)
     }
+}
+
+/// A folder holds one file of a name, so of two entries for it only the later one can still be true.
+fn keep_last_of_each_file(list: &mut Vec<KeptBackup>) {
+    let mut seen = HashSet::new();
+    list.reverse();
+    list.retain(|kept| seen.insert((kept.folder.clone(), kept.file.clone())));
+    list.reverse();
 }
 
 const CRASH_NOTE_FILE: &str = "automatic-backup-crash.json";

@@ -63,6 +63,11 @@ internal class BackupProviders(
     }
 }
 
+internal fun ContentResolver.listedName(document: Uri): String? =
+    query(document, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { found ->
+        if (found.moveToFirst()) found.getString(0) else null
+    }
+
 internal fun ContentResolver.listedSize(document: Uri): Long? =
     query(document, arrayOf(OpenableColumns.SIZE), null, null, null)?.use { found ->
         if (found.moveToFirst() && !found.isNull(0)) found.getLong(0) else null

@@ -283,7 +283,7 @@ fn back_up<T: SharedTurn>(
     }
 }
 
-/// Writes a copy of the library as it is, `bytes`, just before a restore replaces it, into the home folder's Backups folder as automatic backups go there or else inside the app, named for the minute it was made and never pruned, refusing and deleting it when the record that lists it cannot be saved; the caller holds the shared turn, so this waits only for `folder_steps`.
+/// Writes a copy of the library as it is, `bytes`, just before a restore replaces it, into the home folder's Backups folder as automatic backups go there or else inside the app, named for the minute it was made and never pruned, refusing and deleting it, unread as it is a file written a moment earlier, when the record that lists it cannot be saved; the caller holds the shared turn, so this waits only for `folder_steps`.
 pub fn keep_before_restore(
     data_folder: &Path,
     homes: &dyn HomeFolders,
