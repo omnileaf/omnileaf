@@ -7,7 +7,10 @@ use std::{
 
 use jni::{
     JNIEnv,
-    objects::{JByteArray, JClass, JObject, JObjectArray, JString, JValue, JValueGen, JValueOwned},
+    objects::{
+        AutoLocal, JByteArray, JClass, JObject, JObjectArray, JString, JValue, JValueGen,
+        JValueOwned,
+    },
     sys::{jint, jlong, jstring},
 };
 
@@ -175,22 +178,23 @@ impl BackupFolder for JniFolder<'_, '_, '_> {
     fn files(&self) -> io::Result<Vec<ListedFile>> {
         let mut env = self.homes.env.borrow_mut();
         let tree = env.new_string(&self.tree);
-        let tree = cleared(&mut env, tree)?;
+        let tree = freed_after_use(&mut env, tree)?;
         let listed = env
             .call_method(self.homes.homes, "files", FILES, &[JValue::Object(&tree)])
-            .and_then(JValueGen::l);
-        let listed = cleared(&mut env, listed)?;
+            .and_then(JValueGen::l)
+            .map(JObjectArray::from);
+        let listed = freed_after_use(&mut env, listed)?;
         if listed.is_null() {
             return Err(io::ErrorKind::NotFound.into());
         }
-        let listed = JObjectArray::from(listed);
-        let count = env.get_array_length(&listed);
+        let count = env.get_array_length(&*listed);
         let count = cleared(&mut env, count)?;
         (0..count)
             .map(|index| {
-                let name = env.get_object_array_element(&listed, index);
-                let name = JString::from(cleared(&mut env, name)?);
-                let name = env.auto_local(name);
+                let name = env
+                    .get_object_array_element(&listed, index)
+                    .map(JString::from);
+                let name = freed_after_use(&mut env, name)?;
                 let text = env.get_string(&name).map(String::from);
                 ListedFile::parse(&cleared(&mut env, text)?)
             })
@@ -200,11 +204,11 @@ impl BackupFolder for JniFolder<'_, '_, '_> {
     fn put(&self, name: &str, bytes: &[u8]) -> io::Result<()> {
         let mut env = self.homes.env.borrow_mut();
         let tree = env.new_string(&self.tree);
-        let tree = cleared(&mut env, tree)?;
+        let tree = freed_after_use(&mut env, tree)?;
         let name = env.new_string(name);
-        let name = cleared(&mut env, name)?;
+        let name = freed_after_use(&mut env, name)?;
         let bytes = env.byte_array_from_slice(bytes);
-        let bytes = cleared(&mut env, bytes)?;
+        let bytes = freed_after_use(&mut env, bytes)?;
         let put = env
             .call_method(
                 self.homes.homes,
@@ -230,9 +234,9 @@ impl BackupFolder for JniFolder<'_, '_, '_> {
         let limit = jlong::try_from(limit).map_err(io::Error::other)?;
         let mut env = self.homes.env.borrow_mut();
         let tree = env.new_string(&self.tree);
-        let tree = cleared(&mut env, tree)?;
+        let tree = freed_after_use(&mut env, tree)?;
         let name = env.new_string(name);
-        let name = cleared(&mut env, name)?;
+        let name = freed_after_use(&mut env, name)?;
         let read = env
             .call_method(
                 self.homes.homes,
@@ -244,14 +248,15 @@ impl BackupFolder for JniFolder<'_, '_, '_> {
                     JValue::Long(limit),
                 ],
             )
-            .and_then(JValueGen::l);
-        let read = cleared(&mut env, read)?;
+            .and_then(JValueGen::l)
+            .map(JByteArray::from);
+        let read = freed_after_use(&mut env, read)?;
         if read.is_null() {
             return Err(io::Error::other(
                 "the documents provider did not read the backup",
             ));
         }
-        let bytes = env.convert_byte_array(JByteArray::from(read));
+        let bytes = env.convert_byte_array(&*read);
         cleared(&mut env, bytes)
     }
 
@@ -289,7 +294,7 @@ impl JniFolder<'_, '_, '_> {
         let mut texts = Vec::with_capacity(names.len() + 1);
         for text in std::iter::once(self.tree.as_str()).chain(names.iter().copied()) {
             let made = env.new_string(text);
-            texts.push(cleared(&mut env, made)?);
+            texts.push(freed_after_use(&mut env, made)?);
         }
         let arguments: Vec<JValue<'_, '_>> =
             texts.iter().map(|text| JValue::Object(text)).collect();
@@ -316,6 +321,15 @@ fn cleared<T>(env: &mut JNIEnv<'_>, called: jni::errors::Result<T>) -> io::Resul
         }
         io::Error::other(error)
     })
+}
+
+/// Android otherwise keeps every object made or returned here, a whole backup's bytes among them, until the job's one native call returns.
+fn freed_after_use<'local, T: Into<JObject<'local>>>(
+    env: &mut JNIEnv<'local>,
+    made: jni::errors::Result<T>,
+) -> io::Result<AutoLocal<'local, T>> {
+    let made = cleared(env, made)?;
+    Ok(env.auto_local(made))
 }
 
 fn text(env: &RefCell<JNIEnv<'_>>, text: &JString<'_>) -> Option<String> {
