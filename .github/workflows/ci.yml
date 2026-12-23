@@ -947,7 +947,7 @@ jobs:
   android:
     name: android
     needs: changes
-    if: ${{ !cancelled() && (github.event_name == 'push' || github.event_name == 'schedule' || (contains(fromJSON(needs.changes.outputs.labels), 'mobile') && needs.changes.outputs.device-tests != 'false')) }}
+    if: ${{ !cancelled() && (github.event_name == 'push' || github.event_name == 'schedule' || ((needs.changes.outputs.labels == '' || contains(fromJSON(needs.changes.outputs.labels || '[]'), 'mobile')) && needs.changes.outputs.device-tests != 'false')) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     permissions:
@@ -1038,7 +1038,7 @@ jobs:
   ios:
     name: ios
     needs: changes
-    if: ${{ !cancelled() && (github.event_name == 'push' || github.event_name == 'schedule' || (contains(fromJSON(needs.changes.outputs.labels), 'mobile') && needs.changes.outputs.device-tests != 'false')) }}
+    if: ${{ !cancelled() && (github.event_name == 'push' || github.event_name == 'schedule' || ((needs.changes.outputs.labels == '' || contains(fromJSON(needs.changes.outputs.labels || '[]'), 'mobile')) && needs.changes.outputs.device-tests != 'false')) }}
     runs-on: macos-15
     timeout-minutes: 60
     steps:
@@ -1125,7 +1125,7 @@ jobs:
   app-macos:
     name: app (macos)
     needs: changes
-    if: ${{ !cancelled() && (needs.changes.outputs.native != 'false' || needs.changes.outputs.app != 'false') && needs.changes.outputs.desktop-app != 'false' && (github.event_name != 'pull_request' || contains(fromJSON(needs.changes.outputs.labels), 'macos')) }}
+    if: ${{ !cancelled() && (needs.changes.outputs.native != 'false' || needs.changes.outputs.app != 'false') && needs.changes.outputs.desktop-app != 'false' && (github.event_name != 'pull_request' || needs.changes.outputs.labels == '' || contains(fromJSON(needs.changes.outputs.labels || '[]'), 'macos')) }}
     runs-on: macos-15
     timeout-minutes: 40
     steps:
