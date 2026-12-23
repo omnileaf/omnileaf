@@ -173,39 +173,6 @@ export function withInclusion(
   return { ...listing, filter: { ...listing.filter, [key]: inclusion } };
 }
 
-function letsInEvery(
-  wider: readonly string[],
-  narrower: readonly string[],
-): boolean {
-  return (
-    wider.length === 0 ||
-    (narrower.length > 0 && narrower.every((one) => wider.includes(one)))
-  );
-}
-
-/** Whether `wider` is sure to keep every series `narrower` lets through. */
-export function letsThroughAllOf(
-  narrower: LibraryFilter,
-  wider: LibraryFilter,
-): boolean {
-  const inclusions = [
-    "unread",
-    "started",
-    "finished",
-    "adult",
-    "bookmarked",
-  ] as const;
-  return (
-    inclusions.every(
-      (key) => wider[key] === "any" || wider[key] === narrower[key],
-    ) &&
-    letsInEvery(wider.formats, narrower.formats) &&
-    letsInEvery(wider.languages, narrower.languages) &&
-    letsInEvery(wider.tags, narrower.tags) &&
-    wider.smart.every((one) => narrower.smart.includes(one))
-  );
-}
-
 function readFiltersOn(filter: LibraryFilter): number {
   if (readStateOf(filter) !== "any") {
     return 1;

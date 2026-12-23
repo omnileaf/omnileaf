@@ -13,12 +13,14 @@ export type ReadPage<Item, Cursor> = (
   after: Cursor | null,
 ) => Promise<PageResult<Item, Cursor>>;
 
-/** Whether the page after this one is wanted too before the list shows. */
-export type ReadsOn<Item> = (page: readonly Item[]) => boolean;
+/** Reads the first page of a new list, however much of it that takes in. */
+export type ReadFirst<Item, Cursor> = () => Promise<PageResult<Item, Cursor>>;
 
 export interface KeptPages<Item, Cursor> {
   readonly items: readonly Item[];
   readonly next: Cursor | null;
+  /** Whether another list was on its way to replace these pages when they were kept. */
+  readonly isReplaced?: boolean;
 }
 
 export type ListState<Item> =
@@ -52,6 +54,7 @@ export class PagedList<Item, Cursor> {
   #next: Cursor | null = null;
   #pageEnds: readonly PageEnd<Cursor>[] = [];
   #isStarting = false;
+  #readFirst: ReadFirst<Item, Cursor> | undefined;
   #loadingMore:
     { readonly list: number; readonly read: Promise<void> } | undefined;
 
@@ -65,12 +68,18 @@ export class PagedList<Item, Cursor> {
         items: kept.items,
         pageEnds: [{ end: kept.items.length, next: kept.next }],
       });
+      this.#isStarting = kept.isReplaced === true;
     }
   }
 
   pagesThroughShown(itemsShown: number): KeptPages<Item, Cursor> | undefined {
-    if (this.list.kind !== "loaded" || this.#isStarting) {
+    if (this.list.kind !== "loaded") {
       return undefined;
+    }
+    if (this.#isStarting) {
+      return this.#readFirst === undefined
+        ? undefined
+        : { items: this.list.items, next: null, isReplaced: true };
     }
     const ending =
       this.#pageEnds.find(({ end }) => end >= itemsShown) ??
@@ -80,17 +89,21 @@ export class PagedList<Item, Cursor> {
       : { items: this.list.items.slice(0, ending.end), next: ending.next };
   }
 
-  /** Reads from the start as many items as the list shows, at least a page, and only the most recently started load shows its list. */
+  /** Reads from the start as many items as the list shows, or as far as a list still starting was told to, and only the most recently started load shows its list. */
   async load(): Promise<void> {
-    const shown = this.list.kind === "loaded" ? this.list.items.length : 0;
+    const shown =
+      this.list.kind === "loaded" && !this.#isStarting
+        ? this.list.items.length
+        : 0;
     await this.#loadAtLeast(shown);
   }
 
-  async start(readsOn?: ReadsOn<Item>): Promise<void> {
+  async start(readFirst?: ReadFirst<Item, Cursor>): Promise<void> {
     this.#listsBegun += 1;
     this.#next = null;
     this.#isStarting = true;
-    await this.#loadAtLeast(0, readsOn);
+    this.#readFirst = readFirst;
+    await this.#loadAtLeast(0);
   }
 
   /** Reads the page after the last one shown, once at a time, until the list is complete, and drops it if another list was begun meanwhile. */
@@ -142,11 +155,12 @@ export class PagedList<Item, Cursor> {
     });
   }
 
-  async #loadAtLeast(count: number, readsOn?: ReadsOn<Item>): Promise<void> {
+  async #loadAtLeast(count: number): Promise<void> {
     const load = ++this.#latestLoad;
-    const read = await this.#readFromStart(load, count, readsOn);
+    const read = await this.#readFromStart(load, count);
     if (read.kind !== "superseded") {
       this.#isStarting = false;
+      this.#readFirst = undefined;
       this.#show(read);
     }
   }
@@ -154,14 +168,15 @@ export class PagedList<Item, Cursor> {
   async #readFromStart(
     load: number,
     atLeast: number,
-    readsOn: ReadsOn<Item> = () => false,
   ): Promise<Read<Item, Cursor>> {
     const items: Item[] = [];
     const pageEnds: PageEnd<Cursor>[] = [];
     let after: Cursor | null = null;
-    let wantsNext: boolean;
     do {
-      const page: PageResult<Item, Cursor> = await this.readPage(after);
+      const page: PageResult<Item, Cursor> =
+        after === null && this.#readFirst !== undefined
+          ? await this.#readFirst()
+          : await this.readPage(after);
       if (load !== this.#latestLoad) {
         return { kind: "superseded" };
       }
@@ -171,8 +186,7 @@ export class PagedList<Item, Cursor> {
       items.push(...page.data.items);
       after = page.data.next;
       pageEnds.push({ end: items.length, next: after });
-      wantsNext = items.length < atLeast || readsOn(page.data.items);
-    } while (after !== null && wantsNext);
+    } while (after !== null && items.length < atLeast);
     return { kind: "read", items, pageEnds };
   }
 

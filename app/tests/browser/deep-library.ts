@@ -163,8 +163,8 @@ export async function pressInPlace(control: Locator): Promise<void> {
 export async function pickReadState(page: Page, name: string): Promise<void> {
   const panel = filterPanel(page);
   const picker = panel.getByRole("combobox", { name: "Read state" });
-  const choice = panel.getByRole("radio", { name, exact: true });
-  await expect(picker.or(choice)).toBeVisible();
+  const choice = panel.getByRole("radio", { name, exact: true }).first();
+  await expect(picker.or(choice).first()).toBeVisible();
   if (await picker.isVisible()) {
     await picker.selectOption({ label: name });
     return;

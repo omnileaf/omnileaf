@@ -1,12 +1,11 @@
 import type {
   IpcError,
   LibraryListing,
-  LibrarySeries,
   LibraryTabId,
 } from "#lib/ipc/bindings.ts";
-import type { ReadsOn } from "#lib/paging/paged-list.svelte.ts";
 
 import type { ListOutcome } from "./count-failures.svelte.ts";
+import type { ReadFirstSeries } from "./library-series.svelte.ts";
 import { type KeptTabPage, TabPage } from "./tab-page.svelte.ts";
 import { tabKey } from "./library-tabs.ts";
 import { isSameValue } from "./same-value.ts";
@@ -17,8 +16,8 @@ export interface Showing {
   readonly tabs: readonly LibraryTabId[];
   readonly chosen: LibraryTabId;
   readonly reach: number;
-  /** How far the chosen tab reads a new list before showing it, a page unless told. */
-  readonly readsOn?: ReadsOn<LibrarySeries> | undefined;
+  /** How the chosen tab first reads a new list, a page of it unless told. */
+  readonly readFirst?: ReadFirstSeries | undefined;
 }
 
 export interface KeptHeldPage {
@@ -91,16 +90,20 @@ export class TabPages {
     };
   }
 
-  readHeldAgain(): void {
-    for (const { page } of this.held) {
-      void page.series.load();
+  readHeldAgain(readFirst?: ReadFirstSeries): void {
+    for (const { key, page } of this.held) {
+      if (key === this.#chosen && readFirst !== undefined) {
+        void page.series.start(readFirst);
+      } else {
+        void page.series.load();
+      }
       if (page.count.count !== undefined) {
         void page.count.refresh();
       }
     }
   }
 
-  show({ basis, tabs, chosen, reach, readsOn }: Showing): void {
+  show({ basis, tabs, chosen, reach, readFirst }: Showing): void {
     const isNewListing =
       this.#basis === undefined || !isSameValue(basis, this.#basis);
     if (isNewListing) {
@@ -124,7 +127,7 @@ export class TabPages {
       const isChosen = key === chosenKey;
       const lent = isChosen && lendsLeavingPage ? leaving : undefined;
       const page = lent?.showing(tab) ?? this.#open(tab);
-      void page.series.start(isChosen ? readsOn : undefined);
+      void page.series.start(isChosen ? readFirst : undefined);
       if (!isChosen) {
         void page.count.load();
       }

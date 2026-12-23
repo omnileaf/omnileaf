@@ -6,7 +6,11 @@
   import { variantClasses } from "#lib/components/ui/button/looks.ts";
   import { Icon } from "#lib/components/ui/icon/index.ts";
   import { ROW_SUBTITLE_MUTED_TYPE } from "#lib/components/ui/item/looks.ts";
-  import type { IpcError } from "#lib/ipc/bindings.ts";
+  import type {
+    IpcError,
+    LibraryListing,
+    LibrarySection,
+  } from "#lib/ipc/bindings.ts";
   import { sendingNewest } from "#lib/navigation/newest-call.ts";
   import { whileNear } from "#lib/paging/in-view.ts";
   import { m } from "#lib/paraglide/messages.js";
@@ -29,6 +33,8 @@
     creator,
     pointer,
     listSeries,
+    section: listedSection,
+    listedBy,
     countSeries,
     listed,
     libraryChanges,
@@ -42,6 +48,8 @@
     creator?: string | undefined;
     pointer?: string | undefined;
     listSeries: ListSeries;
+    section: LibrarySection;
+    listedBy: () => LibraryListing;
     countSeries: () => Promise<CountResult>;
     listed: unknown;
     libraryChanges: number;
@@ -123,13 +131,20 @@
       return;
     }
     untrack(() => {
-      if (startsFromKept) {
+      if (startsFromKept && keptAtStart?.series.isReplaced !== true) {
         startsFromKept = false;
         readAgainOnceNear();
         return;
       }
+      startsFromKept = false;
       isStale = false;
-      void list.start(place?.readsOn(groupKey));
+      void list.start(
+        place?.readFirst({
+          group: groupKey,
+          section: listedSection,
+          listedBy,
+        }),
+      );
       void recount();
     });
   });

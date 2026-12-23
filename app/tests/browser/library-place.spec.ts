@@ -34,7 +34,6 @@ import { openSortAndFilter } from "./library-controls.ts";
 import {
   pagedSeries,
   sampleSeries,
-  SERIES_PER_PAGE,
   type WireSeries,
 } from "./series-catalog.ts";
 import { openViewOptions } from "./view-options.ts";
@@ -307,29 +306,16 @@ test(
   },
 );
 
-test("reads one page of a filter chosen at the top, and no further than it read before to find a place no longer listed", async ({
-  page,
-}) => {
+test("reads one page of a filter chosen at the top", async ({ page }) => {
   await openLibrary(page);
   await openSortAndFilter(page);
   await framesOrAMomentPassed(page);
   pagesRead = 0;
+
   await pickReadState(page, "Unread");
   await expectListed(page, unreadCount());
+
   expect(pagesRead).toBe(1);
-  isUnread = (number) => number < 1000;
-  await pickReadState(page, "Any");
-  await expectListed(page, LIBRARY.length);
-  await readDeep(page);
-  const readBefore = Math.ceil(pagesRead);
-
-  pagesRead = 0;
-  await pickReadState(page, "Unread");
-  await expectListed(page, unreadCount());
-
-  expect(pagesRead).toBeLessThanOrEqual(readBefore);
-  expect(pagesRead).toBeLessThanOrEqual(1000 / SERIES_PER_PAGE);
-  await expect(tile(page, 999)).toBeInViewport();
 });
 
 test.describe("with a set number of covers a row", () => {

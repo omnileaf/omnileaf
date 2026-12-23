@@ -1,4 +1,4 @@
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 
 import { PagedList, type PageResult } from "./paged-list.svelte";
 
@@ -46,30 +46,59 @@ test("reads each page once when all of the list is wanted while a page is on its
   expect(asked).toEqual([null, 2, 4]);
 });
 
-test("shows a new list only once it has read as far as it was told to", async () => {
+function firstOf(items: readonly number[], next: number | null) {
+  return vi.fn((): Promise<PageResult<number, number>> =>
+    Promise.resolve({ status: "ok", data: { items, next } }),
+  );
+}
+
+test("shows a new list from the first read it was given, and pages on from there", async () => {
   const { asked, list } = numbers(9);
   await list.load();
 
-  const starting = list.start((page) => !page.includes(4));
+  const starting = list.start(firstOf([0, 1, 2, 3, 4], 5));
   const shownMeanwhile = list.list;
   await starting;
+  await list.loadMore();
 
   expect(shownMeanwhile).toMatchObject({ items: [0, 1] });
-  expect(asked).toEqual([null, null, 2, 4]);
-  expect(list.list).toEqual({
-    kind: "loaded",
-    items: [0, 1, 2, 3, 4, 5],
-    isComplete: false,
-  });
+  expect(asked).toEqual([null, 5]);
+  expect(list.list).toMatchObject({ items: [0, 1, 2, 3, 4, 5, 6] });
 });
 
-test("stops at the end of a list shorter than it was told to read", async () => {
-  const { asked, list } = numbers(3);
+test("reads a list still starting as it was told to again when it is loaded meanwhile", async () => {
+  const { asked, list } = numbers(9);
+  await list.load();
+  const readFirst = firstOf([0, 1, 2, 3, 4, 5, 6], 7);
 
-  await list.start(() => true);
+  await Promise.all([list.start(readFirst), list.load()]);
 
+  expect(readFirst).toHaveBeenCalledTimes(2);
+  expect(asked).toEqual([null]);
+  expect(list.list).toMatchObject({ items: [0, 1, 2, 3, 4, 5, 6] });
+});
+
+test("reads an ordinary page again once the list it started has come", async () => {
+  const { asked, list } = numbers(9);
+  const readFirst = firstOf([0, 1, 2], 3);
+  await list.start(readFirst);
+
+  await list.load();
+
+  expect(readFirst).toHaveBeenCalledTimes(1);
   expect(asked).toEqual([null, 2]);
-  expect(list.list).toMatchObject({ items: [0, 1, 2], isComplete: true });
+});
+
+test("keeps the list it shows, as one about to be replaced, while another starts", async () => {
+  const { list } = numbers(9);
+  await list.load();
+
+  const starting = list.start(firstOf([4, 5], null));
+  const kept = list.pagesThroughShown(2);
+  await starting;
+
+  expect(kept).toEqual({ items: [0, 1], next: null, isReplaced: true });
+  expect(list.pagesThroughShown(2)).toEqual({ items: [4, 5], next: null });
 });
 
 test("stops reading the rest of a list that can't be read", async () => {

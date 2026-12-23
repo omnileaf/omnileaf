@@ -1,10 +1,14 @@
-import { createContext } from "svelte";
+import { createContext, tick } from "svelte";
 import type { Attachment } from "svelte/attachments";
 import { on } from "svelte/events";
 
-import type { LibraryFilter, LibrarySeries } from "#lib/ipc/bindings.ts";
+import {
+  commands,
+  type LibraryListing,
+  type LibrarySection,
+  type LibrarySeries,
+} from "#lib/ipc/bindings.ts";
 import { holdWhileContentResizes } from "#lib/navigation/hold-scroll.ts";
-import type { ReadsOn } from "#lib/paging/paged-list.svelte.ts";
 import type { SeriesId } from "#lib/series/series-id.ts";
 import type { GridRows } from "#lib/virtual-grid/grid-keys.ts";
 import {
@@ -15,12 +19,15 @@ import {
 } from "#lib/virtual-grid/held-row.ts";
 import { scrollerOf } from "#lib/virtual-grid/scroller.ts";
 
-import { letsThroughAllOf } from "./library-listing.ts";
+import { type ReadFirstSeries, seriesPage } from "./library-series.svelte.ts";
 
 const SLACK_PX = 1;
 const RAPID_MS = 400;
 const SCROLLING_MS = 160;
 const CELL = "[data-series-id]";
+/** Enough beyond the rows in view that landing never asks for another page. */
+const SERIES_BEYOND_VIEW = 50;
+const MOST_READS = 2;
 
 /** One grid of the Library's covers, with the series still drawn beside the ones it is about to draw. */
 export interface CoverGrid {
@@ -37,12 +44,6 @@ export interface LayoutChange {
   readonly moves: boolean;
 }
 
-/** The filter the list drawn now was read with, and the one the next list will be if it changes. */
-export interface Filters {
-  readonly now: LibraryFilter;
-  readonly next?: LibraryFilter;
-}
-
 interface RowInView {
   readonly top: number;
   readonly height: number;
@@ -54,17 +55,29 @@ interface GroupRead {
   readonly length: number;
 }
 
-interface KeptSeries {
+export interface KeptPlace {
   readonly group: string | undefined;
   readonly groups: readonly GroupRead[];
   readonly order: readonly LibrarySeries[];
   readonly index: number;
   readonly row: RowInView;
-  readonly filter: LibraryFilter;
 }
 
+/** The page stays still where it shows the start of the list, or none of it, and otherwise the series looked at stays where it is. */
 type Kept =
-  { readonly kind: "start" } | ({ readonly kind: "series" } & KeptSeries);
+  { readonly kind: "still" } | ({ readonly kind: "series" } & KeptPlace);
+
+/** Which list a part of the Library reads, and what it is listed by. */
+export interface SectionRead {
+  readonly group?: string;
+  readonly section: LibrarySection;
+  readonly listedBy: () => LibraryListing;
+}
+
+interface Found {
+  readonly id: SeriesId;
+  readonly place: number;
+}
 
 export interface Landing {
   readonly grid: CoverGrid;
@@ -81,8 +94,12 @@ export function keptTop(row: RowInView, height: number): number {
   return Math.max(view.top, Math.min(row.top, lowest));
 }
 
+function seriesOf({ order, index }: KeptPlace): SeriesId | undefined {
+  return order[index]?.id;
+}
+
 function nearestTo(
-  { order, index }: KeptSeries,
+  { order, index }: KeptPlace,
   isListed: (id: SeriesId) => boolean,
 ): SeriesId | undefined {
   for (let away = 0; away < order.length; away += 1) {
@@ -138,19 +155,39 @@ function isSeenFromStart([first]: readonly CoverGrid[], view: View): boolean {
   );
 }
 
+async function readThrough(
+  { section, listedBy }: SectionRead,
+  rows: number,
+): ReturnType<ReadFirstSeries> {
+  return seriesPage(
+    await commands.librarySeriesThrough(section, rows, listedBy()),
+  );
+}
+
 /** Keeps the reader looking at the same series while a filter or the size of the covers changes the list around it. */
 export class LibraryPlace {
   readonly #grids = new Set<CoverGrid>();
   #screen: Element | undefined;
   #kept: Kept | undefined;
-  #filters: Filters | undefined;
+  #found: Found | undefined;
   #change: LayoutChange | undefined;
+  #asksForPlace = false;
+  #isRestored = false;
   #landedAt = 0;
   #landedOn: SeriesId | undefined;
   #landing = 0;
   #changedAt = -Infinity;
   #scrolledAt = -Infinity;
   #letGo: (() => void) | undefined;
+
+  constructor(restored?: KeptPlace) {
+    if (restored !== undefined) {
+      this.#kept = { kind: "series", ...restored };
+      this.#change = { kind: "filter", moves: false };
+      this.#isRestored = true;
+      this.#askUntilRead();
+    }
+  }
 
   readonly follow: Attachment<HTMLElement> = (list) => {
     const screen = scrollerOf(list);
@@ -159,7 +196,9 @@ export class LibraryPlace {
       screen,
       "scroll",
       () => {
-        this.#scrolledAt = performance.now();
+        if (this.#landing === 0 && screen.scrollTop !== this.#landedAt) {
+          this.#scrolledAt = performance.now();
+        }
       },
       { passive: true },
     );
@@ -174,8 +213,13 @@ export class LibraryPlace {
     return this.#change;
   }
 
-  get isHeld(): boolean {
-    return this.#letGo !== undefined;
+  /** The change a grid drawn only now has nothing to do for, unless the reader came back before its list did. */
+  get settledChange(): LayoutChange | undefined {
+    return this.#isRestored ? undefined : this.#change;
+  }
+
+  get isScrolling(): boolean {
+    return performance.now() - this.#scrolledAt <= SCROLLING_MS;
   }
 
   join(grid: CoverGrid): () => void {
@@ -187,89 +231,91 @@ export class LibraryPlace {
   }
 
   /** Remembers what the reader is looking at, just before a change, unless nothing has moved since the last one. */
-  hold(filters: Filters): void {
+  hold(kind: LayoutChange["kind"]): void {
     const screen = this.#screen;
     if (!(screen instanceof HTMLElement)) {
       return;
     }
     if (
-      this.#kept === undefined ||
+      this.#kept?.kind !== "series" ||
       this.#hasMoved(screen) ||
       this.#focusesAnother()
     ) {
-      this.#kept = this.#placeNow(screen, filters.now) ?? this.#kept;
+      this.#lookAgain(screen);
     }
-    this.#filters = filters;
     this.#landedAt = screen.scrollTop;
     const now = performance.now();
     this.#change = {
-      kind: filters.next === undefined ? "view" : "filter",
-      moves:
-        now - this.#changedAt > RAPID_MS &&
-        now - this.#scrolledAt > SCROLLING_MS,
+      kind,
+      moves: now - this.#changedAt > RAPID_MS && !this.isScrolling,
     };
     this.#changedAt = now;
+    if (kind === "filter") {
+      this.#found = undefined;
+      this.#askUntilRead();
+    }
     this.#follow(screen);
   }
 
   forget(): void {
     this.#letGo?.();
     this.#kept = undefined;
+    this.#found = undefined;
     this.#change = undefined;
-    this.#filters = undefined;
+    this.#asksForPlace = false;
+    this.#isRestored = false;
   }
 
-  /** How far a new list reads before it shows: past the place kept, but no further than the last one went unless the place is sure to come. */
-  readsOn(group?: string): ReadsOn<LibrarySeries> | undefined {
+  /** What to come back to if the reader leaves while a new list is on its way. */
+  leave(): KeptPlace | undefined {
+    if (this.#screen !== undefined && this.#hasMoved(this.#screen)) {
+      this.#lookAgain(this.#screen);
+    }
+    return this.#kept?.kind === "series" ? this.#kept : undefined;
+  }
+
+  /** How a part of the Library first reads the list the change just made asks for: through the series looked at where that is in this part, as far as before in the parts above it, and a page of it otherwise. */
+  readFirst(read: SectionRead): ReadFirstSeries | undefined {
     const kept = this.#kept;
-    if (kept?.kind !== "series") {
+    if (!this.#asksForPlace || kept?.kind !== "series") {
       return undefined;
     }
     const own = kept.groups.findIndex(({ key }) => key === kept.group);
-    const at = kept.groups.findIndex(({ key }) => key === group);
+    const at = kept.groups.findIndex(({ key }) => key === read.group);
     const before = kept.groups[at];
     if (before === undefined || at > own) {
       return undefined;
     }
-    let read = 0;
-    if (at < own) {
-      return (page) => {
-        read += page.length;
-        return read < before.length;
-      };
+    return at === own
+      ? () => this.#readThroughPlace(read)
+      : () => readThrough(read, before.length);
+  }
+
+  /** Holds the place through a change that is not the reader's own, until they scroll away from it. */
+  async holdOn(): Promise<void> {
+    if (this.#letGo === undefined || this.#screen === undefined) {
+      return;
     }
-    const fromPlaceOn = new Set(
-      kept.order.slice(kept.index).map(({ id }) => id),
-    );
-    const next = this.#filters?.next;
-    const isSureToCome =
-      next !== undefined && letsThroughAllOf(kept.filter, next);
-    let hasPassed = false;
-    return (page) => {
-      if (hasPassed) {
-        return false;
-      }
-      read += page.length;
-      hasPassed = page.some(({ id }) => fromPlaceOn.has(id));
-      return hasPassed || isSureToCome || read < kept.order.length;
-    };
+    if (this.#hasMoved(this.#screen)) {
+      this.#letGo();
+    } else {
+      await this.settle();
+    }
   }
 
   /** Scrolls the place kept back to where it was on the screen, before anything is drawn anywhere else. */
   async settle(): Promise<Landing | undefined> {
     const screen = this.#screen;
-    if (
-      screen === undefined ||
-      this.#kept === undefined ||
-      this.#filters === undefined
-    ) {
+    if (screen === undefined || this.#kept === undefined) {
       return undefined;
     }
     if (this.#hasMoved(screen)) {
-      this.#kept = this.#placeNow(screen, this.#filters.now) ?? this.#kept;
+      this.#lookAgain(screen);
     }
+    this.#isRestored = false;
     const kept = this.#kept;
-    if (kept.kind === "start") {
+    if (kept.kind === "still") {
+      this.#landedAt = screen.scrollTop;
       return undefined;
     }
     const landing = this.#landingFor(kept);
@@ -281,14 +327,86 @@ export class LibraryPlace {
           key: landing.id,
           topFor: (height) => keptTop(kept.row, height),
         });
-      } else if ([...this.#grids].some(({ series }) => series.length > 0)) {
-        screen.scrollTop = 0;
       }
     } finally {
       this.#landing -= 1;
       this.#landedAt = screen.scrollTop;
     }
     return landing;
+  }
+
+  /** Asks where the series looked at is in the new list and reads through it, and again only when the reader has scrolled to one beyond what was read. */
+  async #readThroughPlace(read: SectionRead): ReturnType<ReadFirstSeries> {
+    let wanted = this.#wantedIn(read);
+    let place = await this.#placeOf(wanted, read);
+    for (let reads = 1; ; reads += 1) {
+      const rows = place + this.#drawnIn(read) + SERIES_BEYOND_VIEW;
+      const page = await readThrough(read, rows);
+      const now = this.#wantedIn(read);
+      if (now?.id !== wanted?.id) {
+        wanted = now;
+        place = await this.#placeOf(wanted, read);
+      }
+      const isReached =
+        page.status === "error" ||
+        page.data.next === null ||
+        place < page.data.items.length;
+      if (isReached || reads === MOST_READS) {
+        this.#found = wanted === undefined ? undefined : { ...wanted, place };
+        return page;
+      }
+    }
+  }
+
+  #wantedIn({ group }: SectionRead): Pick<Found, "id"> | undefined {
+    if (this.#screen !== undefined && this.#hasMoved(this.#screen)) {
+      this.#lookAgain(this.#screen);
+    }
+    const kept = this.#kept;
+    const id =
+      kept?.kind === "series" && kept.group === group
+        ? seriesOf(kept)
+        : undefined;
+    return id === undefined ? undefined : { id };
+  }
+
+  /** The library no longer knowing the series leaves its old place as the best guess. */
+  async #placeOf(
+    wanted: Pick<Found, "id"> | undefined,
+    { section, listedBy }: SectionRead,
+  ): Promise<number> {
+    if (wanted === undefined) {
+      return 0;
+    }
+    const answer = await commands.librarySeriesPlace(
+      section,
+      wanted.id,
+      listedBy(),
+    );
+    const old = this.#kept?.kind === "series" ? this.#kept.index : 0;
+    return answer.status === "ok" ? (answer.data ?? old) : old;
+  }
+
+  #drawnIn({ group }: SectionRead): number {
+    return [...this.#grids]
+      .filter((grid) => grid.group === group)
+      .reduce(
+        (drawn, { host }) => drawn + host.querySelectorAll(CELL).length,
+        0,
+      );
+  }
+
+  /** The lists a change replaces all start reading as soon as it is drawn, and any that starts later is another change's. */
+  #askUntilRead(): void {
+    this.#asksForPlace = true;
+    void tick().then(() => {
+      this.#asksForPlace = false;
+    });
+  }
+
+  #lookAgain(screen: Element): void {
+    this.#kept = this.#placeNow(screen) ?? this.#kept;
+    this.#landedAt = screen.scrollTop;
   }
 
   #inOrder(): CoverGrid[] {
@@ -302,7 +420,7 @@ export class LibraryPlace {
 
   /** A list growing shorter clamps the scroll position, which the reader did not do. */
   #hasMoved(screen: Element): boolean {
-    if (this.#landing > 0) {
+    if (this.#landing > 0 || this.#isRestored) {
       return false;
     }
     const isAtEnd =
@@ -315,13 +433,12 @@ export class LibraryPlace {
     const focused = document.activeElement?.closest<HTMLElement>(CELL);
     const id = focused?.dataset.seriesId;
     const kept =
-      this.#kept?.kind === "series"
-        ? this.#kept.order[this.#kept.index]?.id
-        : undefined;
+      this.#kept?.kind === "series" ? seriesOf(this.#kept) : undefined;
     return id !== undefined && id !== kept && id !== this.#landedOn;
   }
 
-  #placeNow(screen: Element, filter: LibraryFilter): Kept | undefined {
+  /** Absent only while nothing is listed, as the reader then has nowhere else to look. */
+  #placeNow(screen: Element): Kept | undefined {
     const grids = this.#inOrder();
     const [first] = grids;
     if (first === undefined) {
@@ -331,7 +448,7 @@ export class LibraryPlace {
     const rows = rowsOnScreen(grids, view);
     const focused = rows.find(({ isFocused }) => isFocused);
     if (focused === undefined && isSeenFromStart(grids, view)) {
-      return { kind: "start" };
+      return { kind: "still" };
     }
     const row =
       focused ??
@@ -342,7 +459,7 @@ export class LibraryPlace {
         )
       ];
     if (row === undefined) {
-      return undefined;
+      return { kind: "still" };
     }
     return {
       kind: "series",
@@ -354,17 +471,13 @@ export class LibraryPlace {
       order: row.grid.drawn,
       index: row.index,
       row: { top: row.box.top, height: row.box.height, view },
-      filter,
     };
   }
 
-  #landingFor(kept: KeptSeries): Landing | undefined {
+  #landingFor(kept: KeptPlace): Landing | undefined {
     const listed = [...this.#grids].filter(({ series }) => series.length > 0);
     const own = listed.find(({ group }) => group === kept.group);
-    const id =
-      own === undefined
-        ? undefined
-        : nearestTo(kept, (one) => own.rows.has(one));
+    const id = own === undefined ? undefined : this.#standingIn(own, kept);
     if (own !== undefined && id !== undefined) {
       return { grid: own, id };
     }
@@ -385,6 +498,17 @@ export class LibraryPlace {
       : undefined;
   }
 
+  /** The series itself, or the next one along where the new list leaves it out, which is the last one when none is. */
+  #standingIn(grid: CoverGrid, kept: KeptPlace): SeriesId | undefined {
+    const id = seriesOf(kept);
+    if (id !== undefined && grid.rows.has(id)) {
+      return id;
+    }
+    return this.#found?.id === id && this.#found !== undefined
+      ? (grid.series[this.#found.place] ?? grid.series.at(-1))?.id
+      : nearestTo(kept, (one) => grid.rows.has(one));
+  }
+
   /** Waiting for the content to be measured would leave a list arriving before then moving from where nobody saw it. */
   #follow(screen: HTMLElement): void {
     this.#letGo?.();
@@ -397,14 +521,18 @@ export class LibraryPlace {
       if (changes.some(({ target }) => target === screen)) {
         this.#follow(screen);
       } else if (changes.some(({ target }) => !this.#isInCovers(target))) {
-        this.#holdOn(screen);
+        void this.holdOn();
       }
     });
     aroundCovers.observe(screen, { childList: true, subtree: true });
     this.#letGo = holdWhileContentResizes(
       screen,
-      () => {
-        this.#holdOn(screen);
+      (stop) => {
+        if (this.#hasMoved(screen)) {
+          stop();
+        } else {
+          void this.settle();
+        }
       },
       () => {
         aroundCovers.disconnect();
@@ -412,14 +540,6 @@ export class LibraryPlace {
         this.#letGo = undefined;
       },
     );
-  }
-
-  #holdOn(screen: Element): void {
-    if (this.#hasMoved(screen)) {
-      this.#letGo?.();
-    } else {
-      void this.settle();
-    }
   }
 
   #isInCovers(changed: Node): boolean {

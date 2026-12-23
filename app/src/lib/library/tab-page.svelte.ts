@@ -2,6 +2,7 @@ import {
   commands,
   type IpcError,
   type LibraryListing,
+  type LibrarySection,
   type LibraryTabId,
   type SeriesPage,
 } from "#lib/ipc/bindings.ts";
@@ -30,6 +31,18 @@ function seriesOf(tab: LibraryTabId, listing: LibraryListing): ListSeries {
       return (after) => commands.librarySeries(after, listing);
     case "category":
       return (after) => commands.categorySeries(tab.id, after, listing);
+  }
+}
+
+/** The part of the Library a tab lists, which is none for the one a local library leaves empty. */
+export function sectionOf(tab: LibraryTabId): LibrarySection | undefined {
+  switch (tab.kind) {
+    case "newChapters":
+      return undefined;
+    case "all":
+      return { kind: "all" };
+    case "category":
+      return { kind: "category", id: tab.id };
   }
 }
 

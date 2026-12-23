@@ -304,7 +304,7 @@
   const moves = new CoverMoves();
   let drawnSeries = untrack(() => series);
   let drawnView = untrack(() => view);
-  let settledChange: LayoutChange | undefined = place?.change;
+  let settledChange: LayoutChange | undefined = place?.settledChange;
 
   $effect(() => {
     if (place === undefined || host === undefined || isInactive) {
@@ -361,9 +361,7 @@
       return;
     }
     if (!isAwaited(isReplaced)) {
-      if (place.isHeld) {
-        await place.settle();
-      }
+      await place.holdOn();
       return;
     }
     const change = place.change;
@@ -376,6 +374,7 @@
     const wasMoving = moves.stop();
     const from =
       change?.moves === true &&
+      !place.isScrolling &&
       canMoveCovers &&
       !wasMoving &&
       view.display === drawnView.display
