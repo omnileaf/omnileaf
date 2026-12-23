@@ -32,6 +32,7 @@ private class Folder(
     val files = held.associateTo(linkedMapOf()) { (name, bytes) -> name to StoredFile(bytes) }
     val changes = mutableListOf<String>()
     var takesMore = true
+    var beforeContent: () -> Unit = {}
     var beforeMake: () -> Unit = {}
     var beforeOpen: () -> Unit = {}
     var beforeWrite: (Int) -> Unit = {}
@@ -57,8 +58,10 @@ private class FolderDocument(
     override val id: String = name,
     private val known: DocumentContent? = null,
 ) : BackupDocument {
-    override fun content(): DocumentContent =
-        known ?: if (folder.fileAt(name).bytes.isEmpty()) DocumentContent.NOTHING else DocumentContent.SOMETHING
+    override fun content(): DocumentContent {
+        folder.beforeContent()
+        return known ?: if (folder.fileAt(name).bytes.isEmpty()) DocumentContent.NOTHING else DocumentContent.SOMETHING
+    }
 
     override fun write(): OutputStream {
         folder.beforeOpen()
@@ -90,6 +93,7 @@ private class FolderDocument(
     override fun makeBeside(): BackupDocument? {
         folder.beforeMake()
         if (!folder.takesMore) return null
+        folder.changes += "make $BESIDE"
         folder.put(BESIDE)
         return FolderDocument(folder, BESIDE)
     }
@@ -207,6 +211,42 @@ class BackupSavesTest {
     }
 
     @Test
+    fun `a save given up while the provider says what the document holds opens nothing`() {
+        for ((held, left) in mapOf("" to emptyMap(), older to mapOf(PICKED to older))) {
+            val stall = HeldStep()
+            val folder = Folder(PICKED to held.toByteArray()).apply { beforeContent = stall::hold }
+            val executor = Executors.newCachedThreadPool()
+
+            val ending = BackupSaves(TimedSteps(executor)).save(FolderDocument(folder, PICKED), SHORT, source)
+            stall.end()
+            executor.shutdown()
+
+            assertEquals(true, executor.awaitTermination(WAIT_SECONDS, TimeUnit.SECONDS))
+            assertEquals(BackupEnding.Failed, ending)
+            assertEquals(emptyList<String>(), folder.changes.filterNot { it == "delete $PICKED" })
+            assertEquals(left, folder.held())
+        }
+    }
+
+    @Test
+    fun `a save given up halfway writes no further piece`() {
+        val stall = HeldStep()
+        val folder = Folder(PICKED to ByteArray(0))
+        val pieces = mutableListOf<Int>()
+        folder.beforeWrite = {
+            pieces += it
+            if (it == DEFAULT_BUFFER_SIZE) stall.hold()
+        }
+
+        val ending = saves.save(FolderDocument(folder, PICKED), UNTIL_HELD, source)
+        stall.end()
+        finished()
+
+        assertEquals(BackupEnding.Failed, ending)
+        assertEquals(listOf(0, DEFAULT_BUFFER_SIZE), pieces)
+    }
+
+    @Test
     fun `an older backup is deleted only once the new one is whole beside it and then takes its name`() {
         val folder = Folder(PICKED to older.toByteArray())
         val besideAsTheOldOneGoes = mutableListOf<String?>()
@@ -216,7 +256,7 @@ class BackupSavesTest {
 
         assertEquals(BackupEnding.Saved, ending)
         assertEquals(listOf(backup), besideAsTheOldOneGoes)
-        assertEquals(listOf("write $BESIDE", "delete $PICKED"), folder.changes)
+        assertEquals(listOf("make $BESIDE", "write $BESIDE", "delete $PICKED"), folder.changes)
         assertEquals(mapOf(PICKED to backup), folder.held())
     }
 
