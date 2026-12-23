@@ -264,7 +264,7 @@ fn back_up<T: SharedTurn>(
     );
     match written {
         Ok(_) if overtaken() => BackupRun::Overtaken,
-        Ok((file, written_to)) => run.succeeded(&written_to, file, digest, history_left_out),
+        Ok((file, written_to)) => run.succeeded(&written_to, &file, digest, history_left_out),
         Err(WriteFailure::Failed(kind)) => run.fail(kind),
         Err(WriteFailure::Refused(_)) => run.fail(FailureKind::Unwritable),
     }
@@ -482,22 +482,22 @@ impl Run<'_> {
         BackupRun::Failed(kind)
     }
 
+    /// Records the backup before pruning, since Android may stop the process during any step of that and the next run would write another.
     fn succeeded(
         &mut self,
         target: &Target<'_>,
-        file: String,
+        file: &str,
         digest: String,
         history_left_out: Option<HistoryLeftOut>,
     ) -> BackupRun {
         let place = target.place;
-        self.prune(target, &file);
         if place == BackupPlace::HomeBackups {
             self.record.folder_problem = None;
         }
         self.record.last_success = Some(LastSuccess {
             at_ms: self.making.now_ms,
             place,
-            file,
+            file: file.to_owned(),
             digest,
         });
         self.record.checked_at_ms = Some(self.making.now_ms);
@@ -505,6 +505,8 @@ impl Run<'_> {
         self.record.history_left_out = history_left_out;
         self.keep();
         CrashNote::forget(self.data_folder);
+        self.prune(target, file);
+        self.keep();
         BackupRun::Written(place)
     }
 

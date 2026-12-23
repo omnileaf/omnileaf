@@ -1026,6 +1026,129 @@ async fn a_copy_saved_over_a_safety_copy_outlives_the_restore_it_was_made_for() 
     assert!(record.before_restore.is_empty());
 }
 
+/// Counts the steps taken in a folder and stops the process, as Android may, at the one chosen; a panic stands in for the stop, since nothing after it runs.
+struct StoppableFolder {
+    inner: PathFolder,
+    steps: Cell<usize>,
+    full_reads: Cell<usize>,
+    stops_at: Cell<Option<usize>>,
+}
+
+impl StoppableFolder {
+    fn new(folder: PathBuf) -> Self {
+        Self {
+            inner: PathFolder(folder),
+            steps: Cell::new(0),
+            full_reads: Cell::new(0),
+            stops_at: Cell::new(None),
+        }
+    }
+
+    fn step(&self) {
+        let step = self.steps.get();
+        self.steps.set(step + 1);
+        assert_ne!(self.stops_at.get(), Some(step), "{STOPPED}");
+    }
+
+    /// Runs the job at `now_ms`, stopping it at step `stops_at`, and answers how it ended unless it was stopped.
+    fn run_stopped_at(
+        &self,
+        library: &TestLibrary,
+        stops_at: Option<usize>,
+        now_ms: i64,
+    ) -> Option<BackupRun> {
+        self.steps.set(0);
+        self.full_reads.set(0);
+        self.stops_at.set(stops_at);
+        std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            run_at(library, &Fixed(self), now_ms)
+        }))
+        .ok()
+    }
+}
+
+const STOPPED: &str = "the process was stopped here";
+/// Listing the folder, writing the partial and naming it, before the backup is recorded.
+const STEPS_TO_WRITE: usize = 3;
+
+impl BackupFolder for StoppableFolder {
+    fn names(&self) -> io::Result<Vec<String>> {
+        self.step();
+        self.inner.names()
+    }
+
+    fn put(&self, name: &str, bytes: &[u8]) -> io::Result<()> {
+        self.step();
+        self.inner.put(name, bytes)
+    }
+
+    fn read(&self, name: &str, limit: u64) -> io::Result<Vec<u8>> {
+        self.step();
+        self.full_reads.set(self.full_reads.get() + 1);
+        self.inner.read(name, limit)
+    }
+
+    fn rename(&self, from: &str, to: &str) -> io::Result<()> {
+        self.step();
+        self.inner.rename(from, to)
+    }
+
+    fn delete(&self, name: &str) -> io::Result<()> {
+        self.step();
+        self.inner.delete(name)
+    }
+}
+
+#[tokio::test]
+async fn a_run_stopped_anywhere_while_pruning_is_recorded_as_done() {
+    let (library, scratch) = keeping_three("job-stopped").await;
+    let folder = StoppableFolder::new(scratch.path().join("Backups"));
+    backed_up_daily(&library, &Fixed(&folder), 3).await;
+
+    let mut stopped = 0;
+    for step in STEPS_TO_WRITE.. {
+        let day = 3 + i64::try_from(step).unwrap();
+        library.link_folder(&format!("Later shelf {day}")).await;
+        let now_ms = FIRST_RUN_MS + day * DAY_MS;
+
+        let ended = folder.run_stopped_at(&library, Some(step), now_ms);
+
+        let record = library.record();
+        assert_eq!(record.checked_at_ms, Some(now_ms), "stopped at {step}");
+        assert_eq!(
+            record.last_success.map(|success| success.at_ms),
+            Some(now_ms)
+        );
+        if ended.is_some() {
+            break;
+        }
+        stopped += 1;
+    }
+    assert!(stopped >= 2, "stopped at {stopped} steps of pruning");
+}
+
+#[tokio::test]
+async fn runs_stopped_while_pruning_never_grow_the_folder_past_one_more_than_kept() {
+    let (library, scratch) = keeping_three("job-stopped-again").await;
+    let path = scratch.path().join("Backups");
+    let folder = StoppableFolder::new(path.clone());
+    backed_up_daily(&library, &Fixed(&folder), 3).await;
+    library.link_folder("The only change").await;
+
+    for day in 3..11 {
+        folder.run_stopped_at(
+            &library,
+            Some(STEPS_TO_WRITE + 1),
+            FIRST_RUN_MS + day * DAY_MS,
+        );
+        assert!(
+            names_in(&path).len() <= 4,
+            "day {day}: {:?}",
+            names_in(&path)
+        );
+    }
+}
+
 /// Reads nothing while `failing`, as a provider gone offline since it listed the folder.
 struct UnreadFolder {
     inner: PathFolder,
