@@ -10,7 +10,8 @@
   import { shownTextScaleIn } from "#lib/page/text-scale.svelte.ts";
 
   import { columnsOf, optionId, type Reveal } from "./grid-keys";
-  import { type DrawnRow, type HeldRow, listReorder } from "./list-reorder";
+  import { type HeldRow, holdRow } from "./held-row";
+  import { type DrawnRow, listReorder } from "./list-reorder";
   import { rowWindow, type Seen } from "./row-window";
   import { scrollerOf } from "./scroller";
   import { lookInTheSharedFrame } from "./shared-frame";
@@ -467,7 +468,8 @@
   function drawAround(held: HeldRow, at: Measure, scale: number): void {
     const index = indexByKey.get(held.key);
     if (index !== undefined) {
-      const top = placeOf(index, at).top - held.top / scale;
+      const place = placeOf(index, at);
+      const top = place.top - held.topFor(place.size * scale) / scale;
       seen = { top, bottom: top + window.innerHeight / scale };
     }
   }
@@ -493,17 +495,20 @@
     await tick();
     reorder.returnFocus();
     if (held !== undefined) {
-      await reorder.hold(
-        grid,
-        held,
-        () => {
-          const index = indexByKey.get(held.key);
+      await holdRow(grid, {
+        held: () => held,
+        rowOf: (heldKey) => {
+          const index = indexByKey.get(heldKey);
           return index === undefined
             ? undefined
             : grid.children[index - drawn.start];
         },
-        look,
-      );
+        redraw: async () => {
+          await look();
+          return false;
+        },
+      });
+      reorder.landed(grid, held);
     }
     if (grid.isConnected) {
       reorder.arrive(

@@ -5,7 +5,8 @@
   import { Table, TableBody } from "#lib/components/ui/table/index.ts";
   import { laidOutSize, measurableScaleOf } from "#lib/page/shown-scale.ts";
 
-  import { type DrawnRow, type HeldRow, listReorder } from "./list-reorder";
+  import { type HeldRow, holdRow } from "./held-row";
+  import { type DrawnRow, listReorder } from "./list-reorder";
   import { rowWindow, type Seen } from "./row-window";
 
   let {
@@ -110,7 +111,7 @@
       .find((row) => indexByKey.has(row.key));
     const index = held === undefined ? undefined : indexByKey.get(held.key);
     if (held !== undefined && index !== undefined) {
-      const top = index * rowStride - held.top / scale;
+      const top = index * rowStride - held.topFor(rowStride * scale) / scale;
       seen = { top, bottom: top + window.innerHeight / scale };
     }
     void settleIntoNewOrder(body, held);
@@ -123,17 +124,17 @@
     await tick();
     reorder.returnFocus();
     if (held !== undefined) {
-      await reorder.hold(
-        laidOut,
-        held,
-        () =>
-          rowsOf(laidOut, drawnItems).find((row) => row.key === held.key)
-            ?.element,
-        async () => {
+      await holdRow(laidOut, {
+        held: () => held,
+        rowOf: (held) =>
+          rowsOf(laidOut, drawnItems).find((row) => row.key === held)?.element,
+        redraw: async () => {
           look();
           await tick();
+          return false;
         },
-      );
+      });
+      reorder.landed(laidOut, held);
     }
     if (laidOut.isConnected) {
       reorder.arrive(laidOut, rowsOf(laidOut, drawnItems), held);
