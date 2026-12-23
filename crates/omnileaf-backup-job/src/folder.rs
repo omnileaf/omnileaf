@@ -10,10 +10,35 @@ pub static FOLDER_STEPS: std::sync::Mutex<()> = std::sync::Mutex::new(());
 /// The app's own folder that backups go to when the home folder is inside the app or its Backups folder cannot be reached.
 pub const PRIVATE_FOLDER: &str = "backups";
 
+/// A file as its folder lists it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ListedFile {
+    pub name: String,
+    /// Absent when the folder tells no size.
+    pub size: Option<u64>,
+}
+
+impl ListedFile {
+    /// Reads a file as Android's side lists it: its size, empty when unknown, a slash and its name.
+    pub fn parse(listed: &str) -> io::Result<Self> {
+        let (size, name) = listed
+            .split_once('/')
+            .ok_or_else(|| io::Error::other("the folder listed a file without its size"))?;
+        Ok(Self {
+            name: name.to_owned(),
+            size: size.parse().ok(),
+        })
+    }
+}
+
 /// A folder backups are written into, by name only, since a folder picked on Android has no path; a step the folder refuses for good fails with `io::ErrorKind::Unsupported`.
 pub trait BackupFolder {
-    /// The names in the folder, failing when the folder can't be reached.
-    fn names(&self) -> io::Result<Vec<String>>;
+    /// The files in the folder, failing when the folder can't be reached.
+    fn files(&self) -> io::Result<Vec<ListedFile>>;
+
+    fn names(&self) -> io::Result<Vec<String>> {
+        Ok(self.files()?.into_iter().map(|file| file.name).collect())
+    }
 
     /// Writes `bytes` as a new file, flushes it to storage, reads it back and compares, failing unless the file holds exactly those bytes.
     fn put(&self, name: &str, bytes: &[u8]) -> io::Result<()>;
@@ -36,10 +61,16 @@ pub trait HomeFolders {
 pub struct PathFolder(pub PathBuf);
 
 impl BackupFolder for PathFolder {
-    fn names(&self) -> io::Result<Vec<String>> {
+    fn files(&self) -> io::Result<Vec<ListedFile>> {
         fs::create_dir_all(&self.0)?;
         fs::read_dir(&self.0)?
-            .map(|entry| Ok(entry?.file_name().to_string_lossy().into_owned()))
+            .map(|entry| {
+                let entry = entry?;
+                Ok(ListedFile {
+                    name: entry.file_name().to_string_lossy().into_owned(),
+                    size: entry.metadata().ok().map(|metadata| metadata.len()),
+                })
+            })
             .collect()
     }
 

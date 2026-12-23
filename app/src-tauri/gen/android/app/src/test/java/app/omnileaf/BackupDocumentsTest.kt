@@ -39,4 +39,11 @@ class BackupDocumentsTest {
         assertNull(startOf(backup.inputStream(), limit = 9, listedSize = 8))
         assertNull(startOf(byteArrayOf().inputStream(), limit = 4, listedSize = 3))
     }
+
+    @Test
+    fun `lists a file as its size, when the provider tells one, and its name`() {
+        assertEquals("3/copy.omnileaf-backup", listed(3, "copy.omnileaf-backup"))
+        assertEquals("/a/b", listed(null, "a/b"))
+        assertEquals("/copy", listed(-1, "copy"))
+    }
 }

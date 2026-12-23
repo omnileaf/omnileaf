@@ -10,7 +10,7 @@ use omnileaf_engine::{BackupMaking, BackupRefusal, BackupSnapshot, LibraryBackup
 use crate::{
     AutomaticBackups, BackupPlace, BackupRecord, FailureKind, FolderProblem, FolderProblemKind,
     HistoryLeftOut, KeptBackup, LastFailure, LastSuccess,
-    folder::{BackupFolder, FOLDER_STEPS, HomeFolders, PRIVATE_FOLDER, PathFolder},
+    folder::{BackupFolder, FOLDER_STEPS, HomeFolders, ListedFile, PRIVATE_FOLDER, PathFolder},
     names::{backup_name, before_restore_name, free_name, is_partial_name, partial_name},
     record::{CrashNote, Found, digest_of},
 };
@@ -119,7 +119,13 @@ struct Target<'a> {
     /// The home folder's tree when writing into its Backups folder.
     tree: Option<String>,
     folder: &'a dyn BackupFolder,
-    names: Vec<String>,
+    files: Vec<ListedFile>,
+}
+
+impl Target<'_> {
+    fn lists(&self, name: &str) -> bool {
+        self.files.iter().any(|file| file.name == name)
+    }
 }
 
 /// One run's state, saved to the record as each step changes it.
@@ -128,6 +134,8 @@ struct Run<'a> {
     making: &'a Making,
     settings: AutomaticBackups,
     record: BackupRecord,
+    /// Whether a restore or another backup holds the shared turn, a restore waiting for the folders with it.
+    is_waited_for: &'a dyn Fn() -> bool,
 }
 
 /// Whether a run waits for its turn and writes whatever the library holds, or skips unless a backup is due and the library changed.
@@ -206,11 +214,13 @@ fn back_up<T: SharedTurn>(
 ) -> BackupRun {
     let restores = turn.restores_begun();
     let overtaken = || turn.restores_begun() != restores;
+    let is_waited_for = || turn.try_take().is_none();
     let mut run = Run {
         data_folder,
         making,
         settings,
         record: BackupRecord::read(data_folder),
+        is_waited_for: &is_waited_for,
     };
     if ask == Ask::IfDue && !is_due(run.record.checked_at_ms, settings, making.now_ms) {
         return BackupRun::NotDue;
@@ -286,6 +296,7 @@ pub fn keep_before_restore(
         making,
         settings: AutomaticBackups::read(data_folder),
         record: BackupRecord::read(data_folder),
+        is_waited_for: &|| false,
     };
     let private = PathFolder(data_folder.join(PRIVATE_FOLDER));
     let tree = omnileaf_engine::read_home_tree(data_folder).ok().flatten();
@@ -398,12 +409,12 @@ impl Run<'_> {
     ) -> Option<Target<'folder>> {
         match (tree, home) {
             (Some(tree), Some(home)) => {
-                if let Ok(names) = home.names() {
+                if let Ok(files) = home.files() {
                     return Some(Target {
                         place: BackupPlace::HomeBackups,
                         tree: Some(tree.to_owned()),
                         folder: home,
-                        names,
+                        files,
                     });
                 }
                 self.note_problem(FolderProblemKind::Unreachable, tree);
@@ -411,11 +422,11 @@ impl Run<'_> {
             (None, _) => self.record.folder_problem = None,
             (Some(_), None) => {}
         }
-        private.names().ok().map(|names| Target {
+        private.files().ok().map(|files| Target {
             place: BackupPlace::InsideApp,
             tree: None,
             folder: private,
-            names,
+            files,
         })
     }
 
@@ -438,10 +449,10 @@ impl Run<'_> {
         self.record.last_success.as_ref().is_some_and(|success| {
             success.digest == digest
                 && success.place == target.place
-                && target.names.contains(&success.file)
                 && self.record.written.iter().any(|kept| {
                     kept.place == success.place
                         && kept.file == success.file
+                        && kept.is_listed_in(&target.files)
                         && matches!(kept.find_in(target.folder), Found::AsWritten)
                 })
         })
@@ -529,13 +540,13 @@ impl Run<'_> {
                 if let Some(tree) = tree {
                     self.note_problem(failure.problem(), tree);
                 }
-                match private.names() {
-                    Ok(names) => {
+                match private.files() {
+                    Ok(files) => {
                         let inside = Target {
                             place: BackupPlace::InsideApp,
                             tree: None,
                             folder: private,
-                            names,
+                            files,
                         };
                         self.write_into(&inside, bytes, name, ledger)
                             .map(|file| (file, inside))
@@ -556,7 +567,8 @@ impl Run<'_> {
         ledger: Ledger,
     ) -> Result<String, WriteFailure> {
         self.clean_unfinished(target);
-        let name = free_name(name, &target.names);
+        let taken: Vec<&str> = target.files.iter().map(|file| file.name.as_str()).collect();
+        let name = free_name(name, &taken);
         let partial = partial_name(&name);
         let (size, digest) = (bytes.len() as u64, digest_of(bytes));
         let unfinished = KeptBackup {
@@ -603,7 +615,7 @@ impl Run<'_> {
         let folder = target.folder;
         self.record
             .forget_unfinished(target.place, target.tree.as_deref(), |kept| {
-                target.names.contains(&kept.file)
+                target.lists(&kept.file)
                     && match kept.find_in(folder) {
                         Found::AsWritten => !is_gone(folder.delete(&kept.file)),
                         Found::Another(bytes) => {
@@ -615,41 +627,44 @@ impl Run<'_> {
             });
     }
 
-    /// Deletes this device's automatic backups in this folder past the number kept, the oldest first, never the one just written, never a file this device did not record writing or that no longer holds what it wrote, and never one written into another folder, so a saved copy, even one saved over an automatic backup, another device's backups and files left in an earlier home folder stay.
+    /// Deletes this device's automatic backups in this folder past the number kept, the oldest first, never the one just written, never a file this device did not record writing or that no longer holds what it wrote, and never one written into another folder, so a saved copy, even one saved over an automatic backup, another device's backups and files left in an earlier home folder stay; it counts by the listing, reads only the backup it is about to delete, and leaves the rest to a later run once a restore waits.
     fn prune(&mut self, target: &Target<'_>, written: &str) {
-        let Ok(names) = target.folder.names() else {
+        let Ok(files) = target.folder.files() else {
             return;
         };
         let (place, tree) = (target.place, target.tree.as_deref());
-        self.record
-            .forget_written(place, tree, |kept| names.contains(&kept.file));
+        self.record.forget_written(place, tree, |kept| {
+            kept.file == written || kept.is_listed_in(&files)
+        });
         let mut older: Vec<KeptBackup> = self
             .record
             .written_in(place, tree)
-            .filter(|kept| kept.file != written)
+            .filter(|kept| kept.file != written && kept.is_identified())
             .cloned()
             .collect();
         older.sort_unstable_by(|left, right| {
             (right.at_ms, &right.file).cmp(&(left.at_ms, &left.file))
         });
         let kept_besides_written = self.settings.keep.count().saturating_sub(1);
-        let mut counted = 0;
-        for past in older {
-            let is_forgotten = match past.find_in(target.folder) {
-                Found::Another(_) => true,
-                Found::Unidentified => false,
-                Found::Unreadable(_) => {
-                    counted += 1;
-                    false
-                }
+        while older.len() > kept_besides_written
+            && let Some(oldest) = older.pop()
+        {
+            if (self.is_waited_for)() {
+                return;
+            }
+            let is_forgotten = match oldest.find_in(target.folder) {
                 Found::AsWritten => {
-                    counted += 1;
-                    counted > kept_besides_written && is_gone(target.folder.delete(&past.file))
+                    if (self.is_waited_for)() {
+                        return;
+                    }
+                    is_gone(target.folder.delete(&oldest.file))
                 }
+                Found::Another(_) => true,
+                Found::Unreadable(_) | Found::Unidentified => false,
             };
             if is_forgotten {
                 self.record
-                    .forget_written(place, tree, |kept| *kept != past);
+                    .forget_written(place, tree, |kept| *kept != oldest);
             }
         }
     }

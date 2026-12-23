@@ -3,7 +3,10 @@ use std::{io, path::Path};
 use serde::{Deserialize, Serialize};
 use specta::Type;
 
-use crate::{folder::BackupFolder, saved_file};
+use crate::{
+    folder::{BackupFolder, ListedFile},
+    saved_file,
+};
 
 const RECORD_FILE: &str = "automatic-backup-record.json";
 
@@ -76,6 +79,22 @@ impl KeptBackup {
         let mut digest = blake3::Hasher::new();
         digest.update_reader(reader)?;
         Ok(digest.finalize().to_hex().as_str() == expected)
+    }
+
+    /// Whether `files` hold this backup as far as a listing tells: another size gives away nearly every file saved over it, and a size of nothing may only be one the folder does not know.
+    pub(crate) fn is_listed_in(&self, files: &[ListedFile]) -> bool {
+        files.iter().any(|file| {
+            file.name == self.file
+                && match (self.size, file.size) {
+                    (Some(written), Some(listed)) => listed == written || listed == 0,
+                    _ => true,
+                }
+        })
+    }
+
+    /// Whether the record tells the backup from another file under its name.
+    pub(crate) const fn is_identified(&self) -> bool {
+        self.size.is_some() && self.digest.is_some()
     }
 
     /// Reads the file under this backup's name, since a name alone may by now be a copy the person saved.

@@ -21,8 +21,8 @@ private const val SLOWEST_WRITE_BYTES_PER_SECOND = 256L * 1024
 
 /** The Backups folder inside a home folder picked on Android, which the backup engine calls by these names through JNI. */
 internal interface BackupHomes {
-    /** The names in the Backups folder, empty when missing, or null when Android no longer lets the app reach the home folder. */
-    fun names(tree: String): Array<String>?
+    /** Each file in the Backups folder as [listed], none when it is missing, or null when the app can no longer reach the home folder. */
+    fun files(tree: String): Array<String>?
 
     /** 0 once [bytes] are written, flushed and read back unchanged, -2 when the provider can't hold backups, else -1. */
     fun put(
@@ -58,13 +58,19 @@ internal class TreeBackupHomes(
 ) : BackupHomes {
     private val documents = BackupDocuments(resolver)
 
-    override fun names(tree: String): Array<String>? =
+    override fun files(tree: String): Array<String>? =
         steps.run(
             STEP_LIMIT,
             {
                 reached {
                     val folder = documents.existingBackups(tree.toUri())
-                    if (folder == null) emptyArray() else documents.children(folder).keys.toTypedArray()
+                    if (folder ==
+                        null
+                    ) {
+                        emptyArray()
+                    } else {
+                        documents.children(folder).map { (name, child) -> listed(child.size, name) }.toTypedArray()
+                    }
                 }
             },
         )
@@ -117,6 +123,12 @@ internal class TreeBackupHomes(
         if (put is Put.Written) reached { DocumentsContract.deleteDocument(resolver, put.document) }
     }
 }
+
+/** A file's size, empty when the provider tells none, a slash and its name, so one listing crosses to the engine as plain strings. */
+internal fun listed(
+    size: Long?,
+    name: String,
+): String = "${size?.takeIf { it >= 0 } ?: ""}/$name"
 
 /** A minute for the step and a second for every 256 KiB moved, so a slow provider still finishes and a stalled one ends. */
 internal fun transferLimit(bytes: Long): Duration = STEP_LIMIT.plusSeconds(bytes / SLOWEST_WRITE_BYTES_PER_SECOND)

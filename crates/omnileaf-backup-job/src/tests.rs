@@ -15,8 +15,8 @@ use omnileaf_testkit::{ScratchFolder, write_sample_library};
 
 use crate::{
     AutomaticBackups, BackupFolder, BackupPlace, BackupRecord, BackupRun, BackupStatus, Every,
-    FailureKind, FolderProblemKind, HomeFolders, Keep, Making, PRIVATE_FOLDER, PathFolder,
-    SharedTurn, back_up_if_due,
+    FailureKind, FolderProblemKind, HomeFolders, Keep, ListedFile, Making, PRIVATE_FOLDER,
+    PathFolder, SharedTurn, back_up_if_due,
 };
 
 const HOUR_MS: i64 = 3_600_000;
@@ -29,7 +29,7 @@ const HOME_TREE: &str =
 struct GoneFolder;
 
 impl BackupFolder for GoneFolder {
-    fn names(&self) -> io::Result<Vec<String>> {
+    fn files(&self) -> io::Result<Vec<ListedFile>> {
         Err(io::ErrorKind::PermissionDenied.into())
     }
 
@@ -94,8 +94,8 @@ impl HomeFolders for HomeBackups {
 struct UnreadableFolder(PathFolder);
 
 impl BackupFolder for UnreadableFolder {
-    fn names(&self) -> io::Result<Vec<String>> {
-        self.0.names()
+    fn files(&self) -> io::Result<Vec<ListedFile>> {
+        self.0.files()
     }
 
     fn put(&self, name: &str, bytes: &[u8]) -> io::Result<()> {
@@ -132,8 +132,8 @@ struct RefusingFolder {
 }
 
 impl BackupFolder for RefusingFolder {
-    fn names(&self) -> io::Result<Vec<String>> {
-        self.inner.names()
+    fn files(&self) -> io::Result<Vec<ListedFile>> {
+        self.inner.files()
     }
 
     fn put(&self, name: &str, bytes: &[u8]) -> io::Result<()> {
@@ -170,8 +170,8 @@ impl HomeFolders for Fixed<'_> {
 struct Borrowed<'a>(&'a dyn BackupFolder);
 
 impl BackupFolder for Borrowed<'_> {
-    fn names(&self) -> io::Result<Vec<String>> {
-        self.0.names()
+    fn files(&self) -> io::Result<Vec<ListedFile>> {
+        self.0.files()
     }
 
     fn put(&self, name: &str, bytes: &[u8]) -> io::Result<()> {
@@ -904,6 +904,20 @@ async fn keeping_three(name: &str) -> (TestLibrary, ScratchFolder) {
     (library, ScratchFolder::new(&format!("{name}-home")))
 }
 
+/// Backs up by hand a day apart, changed or not, returning the files written.
+fn backed_up_by_hand(
+    library: &TestLibrary,
+    homes: &dyn HomeFolders,
+    days: std::ops::Range<i64>,
+) -> Vec<String> {
+    days.map(|day| {
+        let run = now_at(library, homes, FIRST_RUN_MS + day * DAY_MS);
+        assert!(matches!(run, BackupRun::Written(_)), "day {day}: {run:?}");
+        library.record().last_success.unwrap().file
+    })
+    .collect()
+}
+
 /// Links a folder and backs up a day apart, from `from` for `days` days, returning the files written.
 async fn backed_up_later(
     library: &TestLibrary,
@@ -1072,9 +1086,9 @@ const STOPPED: &str = "the process was stopped here";
 const STEPS_TO_WRITE: usize = 3;
 
 impl BackupFolder for StoppableFolder {
-    fn names(&self) -> io::Result<Vec<String>> {
+    fn files(&self) -> io::Result<Vec<ListedFile>> {
         self.step();
-        self.inner.names()
+        self.inner.files()
     }
 
     fn put(&self, name: &str, bytes: &[u8]) -> io::Result<()> {
@@ -1103,7 +1117,7 @@ impl BackupFolder for StoppableFolder {
 async fn a_run_stopped_anywhere_while_pruning_is_recorded_as_done() {
     let (library, scratch) = keeping_three("job-stopped").await;
     let folder = StoppableFolder::new(scratch.path().join("Backups"));
-    backed_up_daily(&library, &Fixed(&folder), 3).await;
+    backed_up_by_hand(&library, &Fixed(&folder), 0..3);
 
     let mut stopped = 0;
     for step in STEPS_TO_WRITE.. {
@@ -1132,7 +1146,7 @@ async fn runs_stopped_while_pruning_never_grow_the_folder_past_one_more_than_kep
     let (library, scratch) = keeping_three("job-stopped-again").await;
     let path = scratch.path().join("Backups");
     let folder = StoppableFolder::new(path.clone());
-    backed_up_daily(&library, &Fixed(&folder), 3).await;
+    backed_up_by_hand(&library, &Fixed(&folder), 0..3);
     library.link_folder("The only change").await;
 
     for day in 3..11 {
@@ -1149,6 +1163,177 @@ async fn runs_stopped_while_pruning_never_grow_the_folder_past_one_more_than_kep
     }
 }
 
+#[tokio::test]
+async fn pruning_reads_only_the_backup_it_deletes() {
+    let (library, scratch) = keeping_three("job-one-read").await;
+    let path = scratch.path().join("Backups");
+    let folder = StoppableFolder::new(path.clone());
+    let written = backed_up_by_hand(&library, &Fixed(&folder), 0..3);
+    let reads_below_the_limit = folder.full_reads.get();
+    library.choose(AutomaticBackups {
+        keep: Keep::Seven,
+        ..AutomaticBackups::default()
+    });
+    backed_up_by_hand(&library, &Fixed(&folder), 3..7);
+    fs::write(path.join(&written[2]), b"a copy saved by hand").unwrap();
+    library.link_folder("One more").await;
+
+    folder.run_stopped_at(&library, None, FIRST_RUN_MS + 7 * DAY_MS);
+    let reads_with_a_copy_saved_over_one = folder.full_reads.get();
+    library.link_folder("And another").await;
+    folder.run_stopped_at(&library, None, FIRST_RUN_MS + 8 * DAY_MS);
+
+    assert_eq!(reads_below_the_limit, 0);
+    assert_eq!(reads_with_a_copy_saved_over_one, 0);
+    assert_eq!(folder.full_reads.get(), 1);
+    assert_eq!(names_in(&path).len(), 8);
+    assert!(names_in(&path).contains(&written[2]));
+}
+
+#[tokio::test]
+async fn a_copy_saved_over_a_backup_and_just_as_long_is_never_deleted() {
+    let (library, scratch) = keeping_three("job-same-size").await;
+    let home = HomeBackups::in_scratch(&scratch);
+    let written = backed_up_by_hand(&library, &home, 0..3);
+    let by_hand = home.folder.join(&written[0]);
+    let as_long = vec![7; fs::read(&by_hand).unwrap().len()];
+    fs::write(&by_hand, &as_long).unwrap();
+
+    backed_up_by_hand(&library, &home, 3..7);
+
+    assert_eq!(fs::read(&by_hand).unwrap(), as_long);
+    assert_eq!(home.names().len(), 4);
+}
+
+/// A provider that stalls on every read, or on every delete, until told to go on, and says when each begins.
+struct StallingFolder {
+    inner: PathFolder,
+    begun: std::sync::mpsc::Sender<()>,
+    go_on: std::sync::mpsc::Receiver<()>,
+    stalls_on: StalledStep,
+    reads: Cell<usize>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum StalledStep {
+    Reading,
+    Deleting,
+}
+
+impl StallingFolder {
+    fn reach(&self, step: StalledStep) {
+        if step == self.stalls_on {
+            self.begun.send(()).unwrap();
+            self.go_on.recv().unwrap();
+        }
+    }
+}
+
+impl BackupFolder for StallingFolder {
+    fn files(&self) -> io::Result<Vec<ListedFile>> {
+        self.inner.files()
+    }
+
+    fn put(&self, name: &str, bytes: &[u8]) -> io::Result<()> {
+        self.inner.put(name, bytes)
+    }
+
+    fn read(&self, name: &str, limit: u64) -> io::Result<Vec<u8>> {
+        self.reads.set(self.reads.get() + 1);
+        self.reach(StalledStep::Reading);
+        self.inner.read(name, limit)
+    }
+
+    fn rename(&self, from: &str, to: &str) -> io::Result<()> {
+        self.inner.rename(from, to)
+    }
+
+    fn delete(&self, name: &str) -> io::Result<()> {
+        self.reach(StalledStep::Deleting);
+        self.inner.delete(name)
+    }
+}
+
+#[tokio::test]
+async fn a_restore_asked_for_while_pruning_waits_for_one_step_at_most() {
+    waits_for_one_step(StalledStep::Reading, 8).await;
+    waits_for_one_step(StalledStep::Deleting, 7).await;
+}
+
+/// Asks for a restore once pruning five backups has reached its first `step`, after which `left` files stay.
+async fn waits_for_one_step(step: StalledStep, left: usize) {
+    let (library, scratch) = keeping_three("job-restore-waits").await;
+    let path = scratch.path().join("Backups");
+    library.choose(AutomaticBackups {
+        keep: Keep::Seven,
+        ..AutomaticBackups::default()
+    });
+    backed_up_by_hand(&library, &Fixed(&PathFolder(path.clone())), 0..7);
+    library.choose(AutomaticBackups {
+        keep: Keep::Three,
+        ..AutomaticBackups::default()
+    });
+    library.link_folder("Before the restore").await;
+    let bytes = backup_of(&library).await;
+    let (begun, reading) = std::sync::mpsc::channel();
+    let (go_on, told) = std::sync::mpsc::channel();
+    let (folder_steps, turn) = (Mutex::new(()), Mutex::new(()));
+
+    let (reads, copy) = std::thread::scope(|threads| {
+        let (library, turn, folder_steps, bytes) = (&library, &turn, &folder_steps, &bytes);
+        let restore = threads.spawn(move || {
+            reading.recv().unwrap();
+            let _held = turn.lock().unwrap();
+            for _ in 0..8 {
+                go_on.send(()).unwrap();
+            }
+            crate::keep_before_restore(
+                library.path(),
+                &NoHomeFolders,
+                &making_at(FIRST_RUN_MS + 8 * DAY_MS),
+                folder_steps,
+                bytes,
+            )
+        });
+        let folder = StallingFolder {
+            inner: PathFolder(path.clone()),
+            begun,
+            go_on: told,
+            stalls_on: step,
+            reads: Cell::new(0),
+        };
+        let run = back_up_if_due(
+            library.path(),
+            &Fixed(&folder),
+            &making_at(FIRST_RUN_MS + 7 * DAY_MS),
+            folder_steps,
+            &MutexTurn(turn),
+        );
+        assert_eq!(run, BackupRun::Written(BackupPlace::HomeBackups));
+        (folder.reads.get(), restore.join().unwrap())
+    });
+
+    assert_eq!(reads, 1);
+    assert!(copy.is_ok());
+    assert_eq!(names_in(&path).len(), left);
+    library.link_folder("After the restore").await;
+    run_at(
+        &library,
+        &Fixed(&PathFolder(path.clone())),
+        FIRST_RUN_MS + 9 * DAY_MS,
+    );
+    assert_eq!(names_in(&path).len(), 3);
+}
+
+#[test]
+fn reads_a_listed_file_s_size_and_name() {
+    let listed = |text| ListedFile::parse(text).map(|file| (file.size, file.name));
+
+    assert_eq!(listed("3/copy").unwrap(), (Some(3), "copy".to_owned()));
+    assert_eq!(listed("/a/b").unwrap(), (None, "a/b".to_owned()));
+    assert!(listed("copy").is_err());
+}
+
 /// Reads nothing while `failing`, as a provider gone offline since it listed the folder.
 struct UnreadFolder {
     inner: PathFolder,
@@ -1156,8 +1341,8 @@ struct UnreadFolder {
 }
 
 impl BackupFolder for UnreadFolder {
-    fn names(&self) -> io::Result<Vec<String>> {
-        self.inner.names()
+    fn files(&self) -> io::Result<Vec<ListedFile>> {
+        self.inner.files()
     }
 
     fn put(&self, name: &str, bytes: &[u8]) -> io::Result<()> {
@@ -1510,9 +1695,9 @@ struct TurnWatchingFolder<'a> {
 }
 
 impl BackupFolder for TurnWatchingFolder<'_> {
-    fn names(&self) -> io::Result<Vec<String>> {
+    fn files(&self) -> io::Result<Vec<ListedFile>> {
         self.turn_was_free.set(self.turn.try_lock().is_ok());
-        self.inner.names()
+        self.inner.files()
     }
 
     fn put(&self, name: &str, bytes: &[u8]) -> io::Result<()> {
@@ -1638,8 +1823,8 @@ struct FlakyFolder {
 }
 
 impl BackupFolder for FlakyFolder {
-    fn names(&self) -> io::Result<Vec<String>> {
-        self.inner.names()
+    fn files(&self) -> io::Result<Vec<ListedFile>> {
+        self.inner.files()
     }
 
     fn put(&self, name: &str, bytes: &[u8]) -> io::Result<()> {

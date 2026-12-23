@@ -29,11 +29,11 @@ fn named(made_at_ms: i64, utc_offset_minutes: i16, kind: &str) -> String {
 }
 
 /// The name itself, or with `-2`, `-3` and so on before the extension when a file of that name is already there.
-pub(crate) fn free_name(name: &str, taken: &[String]) -> String {
+pub(crate) fn free_name(name: &str, taken: &[&str]) -> String {
     let is_taken = |candidate: &str| {
         taken
             .iter()
-            .any(|existing| existing == candidate || *existing == partial_name(candidate))
+            .any(|existing| *existing == candidate || *existing == partial_name(candidate))
     };
     if !is_taken(name) {
         return name.to_owned();
@@ -104,10 +104,7 @@ mod tests {
     #[test]
     fn numbers_a_second_backup_made_in_the_same_minute() {
         let name = "omnileaf-2026-12-20-1402.omnileaf-backup";
-        let taken = [
-            name.to_owned(),
-            "omnileaf-2026-12-20-1402-2.omnileaf-backup.partial".to_owned(),
-        ];
+        let taken = [name, "omnileaf-2026-12-20-1402-2.omnileaf-backup.partial"];
 
         assert_eq!(free_name(name, &[]), name);
         assert_eq!(

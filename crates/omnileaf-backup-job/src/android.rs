@@ -13,10 +13,10 @@ use jni::{
 
 use crate::{
     AutomaticBackups, BackupFolder, BackupRun, EngineTurn, FOLDER_STEPS, FailureKind, FolderReply,
-    FolderRequest, HomeFolders, Making, answer, back_up_if_due, record_crash,
+    FolderRequest, HomeFolders, ListedFile, Making, answer, back_up_if_due, record_crash,
 };
 
-const NAMES: &str = "(Ljava/lang/String;)[Ljava/lang/String;";
+const FILES: &str = "(Ljava/lang/String;)[Ljava/lang/String;";
 const PUT: &str = "(Ljava/lang/String;Ljava/lang/String;[B)I";
 const READ: &str = "(Ljava/lang/String;Ljava/lang/String;J)[B";
 const RENAME: &str = "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)I";
@@ -172,12 +172,12 @@ impl HomeFolders for JniHomes<'_, '_> {
 }
 
 impl BackupFolder for JniFolder<'_, '_, '_> {
-    fn names(&self) -> io::Result<Vec<String>> {
+    fn files(&self) -> io::Result<Vec<ListedFile>> {
         let mut env = self.homes.env.borrow_mut();
         let tree = env.new_string(&self.tree);
         let tree = cleared(&mut env, tree)?;
         let listed = env
-            .call_method(self.homes.homes, "names", NAMES, &[JValue::Object(&tree)])
+            .call_method(self.homes.homes, "files", FILES, &[JValue::Object(&tree)])
             .and_then(JValueGen::l);
         let listed = cleared(&mut env, listed)?;
         if listed.is_null() {
@@ -192,7 +192,7 @@ impl BackupFolder for JniFolder<'_, '_, '_> {
                 let name = JString::from(cleared(&mut env, name)?);
                 let name = env.auto_local(name);
                 let text = env.get_string(&name).map(String::from);
-                cleared(&mut env, text)
+                ListedFile::parse(&cleared(&mut env, text)?)
             })
             .collect()
     }
