@@ -84,6 +84,21 @@ export async function scrollToTop(
   await framesOrAMomentPassed(page);
 }
 
+/** Where the bars pinned over the start of the list end. */
+export function bottomOfBars(page: Page): Promise<number> {
+  return page.getByRole("main").evaluate((main) => {
+    const view = main.getBoundingClientRect();
+    return Math.max(
+      view.top,
+      ...[...main.children]
+        .filter((bar) => getComputedStyle(bar).position === "sticky")
+        .map((bar) => bar.getBoundingClientRect())
+        .filter((bar) => bar.top < view.top + view.height / 2)
+        .map((bar) => bar.bottom),
+    );
+  });
+}
+
 export interface SeenRow {
   readonly numbers: readonly number[];
   readonly top: number;

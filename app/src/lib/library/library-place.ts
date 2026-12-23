@@ -84,6 +84,14 @@ export interface Landing {
   readonly id: SeriesId;
 }
 
+/** The series shown in place of the one looked at, which stands there until another list is read. */
+interface StandIn {
+  readonly id: SeriesId;
+  readonly group: string | undefined;
+  readonly kept: KeptPlace;
+  readonly found: Found | undefined;
+}
+
 /** Where a row now `height` tall goes: exactly where it was if no taller, with as much of it hidden under the bars as before, and all of it in view if it was. */
 export function keptTop(row: RowInView, height: number): number {
   const { view } = row;
@@ -174,7 +182,7 @@ export class LibraryPlace {
   #asksForPlace = false;
   #isRestored = false;
   #landedAt = 0;
-  #landedOn: SeriesId | undefined;
+  #landedOn: StandIn | undefined;
   #landing = 0;
   #changedAt = -Infinity;
   #scrolledAt = -Infinity;
@@ -319,7 +327,15 @@ export class LibraryPlace {
       return undefined;
     }
     const landing = this.#landingFor(kept);
-    this.#landedOn = landing?.id;
+    this.#landedOn =
+      landing === undefined
+        ? undefined
+        : {
+            id: landing.id,
+            group: landing.grid.group,
+            kept,
+            found: this.#found,
+          };
     this.#landing += 1;
     try {
       if (landing !== undefined) {
@@ -441,7 +457,7 @@ export class LibraryPlace {
     const id = focused?.dataset.seriesId;
     const kept =
       this.#kept?.kind === "series" ? seriesOf(this.#kept) : undefined;
-    return id !== undefined && id !== kept && id !== this.#landedOn;
+    return id !== undefined && id !== kept && id !== this.#landedOn?.id;
   }
 
   /** Absent only while nothing is listed, as the reader then has nowhere else to look. */
@@ -484,6 +500,14 @@ export class LibraryPlace {
   #landingFor(kept: KeptPlace): Landing | undefined {
     const listed = [...this.#grids].filter(({ series }) => series.length > 0);
     const own = listed.find(({ group }) => group === kept.group);
+    const looked = seriesOf(kept);
+    if (own !== undefined && looked !== undefined && own.rows.has(looked)) {
+      return { grid: own, id: looked };
+    }
+    const standing = this.#standingStill(kept, listed);
+    if (standing !== undefined) {
+      return standing;
+    }
     const id = own === undefined ? undefined : this.#standingIn(own, kept);
     if (own !== undefined && id !== undefined) {
       return { grid: own, id };
@@ -505,13 +529,27 @@ export class LibraryPlace {
       : undefined;
   }
 
-  /** The series itself, or the next one along where the new list leaves it out, which is the last one when none is. */
-  #standingIn(grid: CoverGrid, kept: KeptPlace): SeriesId | undefined {
-    const id = seriesOf(kept);
-    if (id !== undefined && grid.rows.has(id)) {
-      return id;
+  /** The series already standing in for the one looked at, wherever its list now has it, until another list says where the place is. */
+  #standingStill(
+    kept: KeptPlace,
+    listed: readonly CoverGrid[],
+  ): Landing | undefined {
+    const last = this.#landedOn;
+    if (
+      last?.kept !== kept ||
+      (this.#found !== undefined && this.#found !== last.found)
+    ) {
+      return undefined;
     }
-    return this.#found?.id === id && this.#found !== undefined
+    const grid = listed.find(
+      ({ group, rows }) => group === last.group && rows.has(last.id),
+    );
+    return grid === undefined ? undefined : { grid, id: last.id };
+  }
+
+  /** The next series along where the new list leaves out the one looked at, which is the last one when none is. */
+  #standingIn(grid: CoverGrid, kept: KeptPlace): SeriesId | undefined {
+    return this.#found !== undefined && this.#found.id === seriesOf(kept)
       ? (grid.series[this.#found.place] ?? grid.series.at(-1))?.id
       : nearestTo(kept, (one) => grid.rows.has(one));
   }

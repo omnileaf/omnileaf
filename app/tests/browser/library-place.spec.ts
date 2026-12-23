@@ -8,6 +8,7 @@ import {
 } from "../../src/lib/ipc/bindings.ts";
 import { NEW_LIBRARY_LISTING } from "../../src/lib/library/library-listing.ts";
 import {
+  bottomOfBars,
   closeFilterPanel,
   DEEP,
   densityStep,
@@ -23,7 +24,7 @@ import {
   scrollToTop,
   tile,
 } from "./deep-library.ts";
-import type { FakeBackend } from "./fake-backend.ts";
+import { emitFakeEvent, type FakeBackend } from "./fake-backend.ts";
 import {
   DEFAULT_BACKEND,
   expect,
@@ -487,3 +488,99 @@ test(
     await expectKept(page, anchor);
   },
 );
+
+test.describe("grouped by writer", () => {
+  const NEWER_FROM = 1000;
+  const READ_WRITER_FROM = 61;
+  const NEXT_WRITER_FROM = 2000;
+  const PER_WRITER = 200;
+  let newer = 0;
+
+  function writtenBy(name: string, filter: LibraryFilter): WireSeries[] {
+    return letThrough(filter).filter(({ localNumber: number }) => {
+      switch (name) {
+        case "Author A":
+          return number < READ_WRITER_FROM;
+        case "Author B":
+          return (
+            number >= READ_WRITER_FROM && number < READ_WRITER_FROM + PER_WRITER
+          );
+        default:
+          return (
+            (number >= NEWER_FROM && number < NEWER_FROM + newer) ||
+            (number >= NEXT_WRITER_FROM &&
+              number < NEXT_WRITER_FROM + PER_WRITER)
+          );
+      }
+    });
+  }
+
+  test.use({
+    backend: {
+      ...BACKEND,
+      libraryWriters: () => ({
+        writers: ["Author A", "Author B", "Author C"].map((name) => ({
+          name,
+          seriesCount: writtenBy(name, NEW_LIBRARY_LISTING.filter).length,
+        })),
+        next: null,
+      }),
+      writerSeries: (name, after, listing) =>
+        pagedSeries(() => writtenBy(name, listing.filter))(after, listing),
+      writerSeriesCount: (name, filter) => writtenBy(name, filter).length,
+      writerlessSeries: () => ({ series: [], next: null }),
+      writerlessSeriesCount: () => 0,
+    },
+  });
+
+  test.beforeEach(() => {
+    newer = 0;
+    storedView = {
+      ...DEFAULT_LIBRARY_VIEW,
+      fitsCoversToWidth: false,
+      groupBy: "creator",
+    };
+  });
+
+  async function scrollOnTo(page: Page, number: number): Promise<void> {
+    const to = (await bottomOfBars(page)) + A_NUDGE_PX;
+    await expect
+      .poll(
+        async () => {
+          const { top } = await rowOf(page, number);
+          await page.getByRole("main").evaluate(
+            (main, by) => {
+              main.scrollBy(0, by ?? main.clientHeight / 2);
+            },
+            Number.isNaN(top) ? null : top - to,
+          );
+          return Math.abs(top - to);
+        },
+        { intervals: [50], timeout: 20_000 },
+      )
+      .toBeLessThan(2);
+  }
+
+  test(
+    "keeps the next writer's first series in the place as more are listed above it",
+    { tag: "@native" },
+    async ({ page }) => {
+      await openLibrary(page);
+      await openSortAndFilter(page);
+      const looked = READ_WRITER_FROM + PER_WRITER / 2;
+      await scrollOnTo(page, looked);
+      const row = await rowOf(page, looked);
+      isUnread = (number) => number < READ_WRITER_FROM || number >= NEWER_FROM;
+      await pickReadState(page, "Unread");
+      const next = { number: NEXT_WRITER_FROM, top: row.top };
+      await expectKept(page, next);
+
+      newer = 4 * row.numbers.length;
+      await emitFakeEvent(page, "library-changed");
+      await expect(tile(page, NEWER_FROM + newer - 1)).toBeAttached();
+
+      await framesOrAMomentPassed(page);
+      await expectKept(page, next);
+    },
+  );
+});

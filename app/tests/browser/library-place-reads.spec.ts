@@ -185,6 +185,14 @@ async function pickBookmarked(page: Page, name: string): Promise<void> {
   await expect(choice.first()).toBeChecked();
 }
 
+async function expectAllAnswered(page: Page): Promise<void> {
+  await expect
+    .poll(() =>
+      page.evaluate(() => window.__omnileafFakeCommands?.().unanswered),
+    )
+    .toBe(0);
+}
+
 function listedNow(): number {
   return letThrough(storedListing.filter).length;
 }
@@ -430,11 +438,7 @@ test("keeps the place found for the filter last chosen when an answer for the on
   asked = noneAsked();
   await emitFakeEvent(page, "library-changed");
   await expect.poll(() => asked.pages * SERIES_PER_PAGE).toBeGreaterThan(1000);
-  await expect
-    .poll(() =>
-      page.evaluate(() => window.__omnileafFakeCommands?.().unanswered),
-    )
-    .toBe(0);
+  await expectAllAnswered(page);
   await framesOrAMomentPassed(page);
 
   await expectKept(page, next);
@@ -519,5 +523,58 @@ test(
 
     await expectListed(page, LIBRARY.length);
     await expectKept(page, anchor);
+  },
+);
+
+test(
+  "keeps the series a filter put in the place as more are listed above it",
+  { tag: "@native" },
+  async ({ page }) => {
+    await openLibrary(page);
+    await openSortAndFilter(page);
+    const anchor = await readAt(page, DEEP);
+    const next = { ...anchor, number: anchor.number + 7 };
+    const columns = (await rowOf(page, anchor.number)).numbers.length;
+    const wholeRows = 100 * columns;
+    isUnread = (number) => number <= wholeRows || number >= next.number;
+    await pickReadState(page, "Unread");
+    await expectListed(page, listedNow());
+    await expectKept(page, next);
+    await framesOrAMomentPassed(page);
+    const rows = await recordRowAt(page, next.top);
+
+    const newer = 4 * columns;
+    isUnread = (number) => number <= wholeRows + newer || number >= next.number;
+    await emitFakeEvent(page, "library-changed");
+    await expectListed(page, listedNow());
+    await expectAllAnswered(page);
+    await framesOrAMomentPassed(page);
+
+    expect(await rows()).toEqual([String(next.number)]);
+  },
+);
+
+test(
+  "keeps the series a filter put in the place while the next filter is read",
+  { tag: "@native" },
+  async ({ page }) => {
+    await openLibrary(page);
+    await openSortAndFilter(page);
+    const anchor = await readAt(page, DEEP);
+    const next = { ...anchor, number: anchor.number + 7 };
+    isUnread = (number) => number < anchor.number || number >= next.number;
+    await pickReadState(page, "Unread");
+    await expectListed(page, listedNow());
+    await expectKept(page, next);
+    const rows = await recordRowAt(page, next.top);
+    const reply = Promise.withResolvers<undefined>();
+    heldReply = reply.promise;
+
+    await pickBookmarked(page, "Only");
+    await expect.poll(() => asked.places).toBe(2);
+    await untilUnhurried(page);
+
+    expect(await rows()).toEqual([String(next.number)]);
+    reply.resolve(undefined);
   },
 );
