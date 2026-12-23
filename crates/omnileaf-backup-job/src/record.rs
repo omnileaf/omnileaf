@@ -193,6 +193,11 @@ impl BackupRecord {
             .filter(move |kept| kept.is_in(place, folder))
     }
 
+    pub(crate) fn wrote(&self, tree: &str, file: &str) -> bool {
+        self.written_in(BackupPlace::HomeBackups, Some(tree))
+            .any(|kept| kept.file == file)
+    }
+
     pub(crate) fn forget_written(
         &mut self,
         place: BackupPlace,
