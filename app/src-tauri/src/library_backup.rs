@@ -47,9 +47,17 @@ pub(crate) enum SavedCopy {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Type)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(
+    not(target_os = "android"),
+    expect(dead_code, reason = "only Android saves a copy so far")
+)]
 pub(crate) enum CopyFailure {
     /// The copy could not be made or written, and any document begun for it was deleted.
     Unwritable,
+    /// The picked file already holds something and cannot be replaced without risking it, so it was left as it is.
+    NameTaken,
+    /// The provider does not say whether the picked file holds something, so it was left as it is.
+    PlaceRefused,
     /// Sealing the copy needs more memory than this device gives.
     NeedsMoreMemory,
     /// The library holds more than a backup may.

@@ -589,6 +589,10 @@ export type ColourRoles = {
 export type CopyFailure = 
 /**  The copy could not be made or written, and any document begun for it was deleted. */
 "unwritable" | 
+/**  The picked file already holds something and cannot be replaced without risking it, so it was left as it is. */
+"nameTaken" | 
+/**  The provider does not say whether the picked file holds something, so it was left as it is. */
+"placeRefused" | 
 /**  Sealing the copy needs more memory than this device gives. */
 "needsMoreMemory" | 
 /**  The library holds more than a backup may. */

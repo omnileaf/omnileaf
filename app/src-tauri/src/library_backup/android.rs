@@ -133,6 +133,8 @@ enum SaveReply {
         folder: Option<String>,
     },
     Cancelled,
+    NameTaken,
+    PlaceRefused,
     Failed,
 }
 
@@ -199,7 +201,7 @@ pub(super) async fn recent<R: Runtime>(app: &AppHandle<R>) -> Result<Vec<RecentB
     }
 }
 
-/// Writes the library into the app's cache, sealed when a password is given, and hands it to the system's Save picker named as an automatic backup is, which deletes the document it began on any failure.
+/// Writes the library into the app's cache, sealed when a password is given, and hands it to the system's Save picker named as an automatic backup is, which deletes the document it began on any failure and an older backup only once the new one is whole beside it.
 pub(super) async fn save_copy<R: Runtime>(
     app: &AppHandle<R>,
     library: &Library,
@@ -235,6 +237,12 @@ pub(super) async fn save_copy<R: Runtime>(
     Ok(match reply {
         SaveReply::Saved { provider, folder } => SavedCopy::Saved { provider, folder },
         SaveReply::Cancelled => SavedCopy::Cancelled,
+        SaveReply::NameTaken => SavedCopy::Failed {
+            failure: CopyFailure::NameTaken,
+        },
+        SaveReply::PlaceRefused => SavedCopy::Failed {
+            failure: CopyFailure::PlaceRefused,
+        },
         SaveReply::Failed => SavedCopy::Failed {
             failure: CopyFailure::Unwritable,
         },
