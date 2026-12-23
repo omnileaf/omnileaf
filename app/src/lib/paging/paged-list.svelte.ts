@@ -47,7 +47,7 @@ type Read<Item, Cursor> =
   | { readonly kind: "superseded" };
 
 export class PagedList<Item, Cursor> {
-  list: ListState<Item> = $state({ kind: "loading" });
+  list: ListState<Item> = $state.raw({ kind: "loading" });
 
   #latestLoad = 0;
   #listsBegun = 0;

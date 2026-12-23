@@ -129,7 +129,7 @@
   const headedSection = $derived(
     sections.find((shown) => shown.section === section),
   );
-  let staleList = $state<ListState<SeriesBook>>();
+  let staleList = $state.raw<ListState<SeriesBook>>();
   let readFor: string | undefined;
 
   function readKey(shown: BookSection | undefined, shownView: SectionView) {
