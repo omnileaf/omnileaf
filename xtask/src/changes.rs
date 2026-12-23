@@ -125,8 +125,13 @@ const MAIN_BRANCH: &str = "main";
 const EVERY_BROWSER_TEST_LABEL: &str = "full-browser-tests";
 const DEVICE_JOBS_LABEL: &str = "mobile";
 
-/// Files outside the native areas that still change how a phone app is built or tested.
-const PHONE_APP_SETUP: &[&str] = &[APP_TESTS, "app/package.json", "app/vite.config.ts"];
+/// Files that change how a phone app is built or tested, whatever the list of those left out says.
+const PHONE_APP_SETUP: &[&str] = &[
+    APP_TESTS,
+    "app/package.json",
+    "app/vite.config.ts",
+    "xtask/src/test_device.rs",
+];
 
 /// Files of the native areas that change neither a phone build nor its native code.
 const NOT_IN_PHONE_BUILDS: &[&str] = &[
@@ -919,6 +924,14 @@ mod tests {
     #[test]
     fn runs_the_device_jobs_for_the_crate_that_makes_the_device_tests_sample_library() {
         assert_device_tests(&["crates/omnileaf-testkit/src/lib.rs"], INTO_MAIN, true);
+    }
+
+    #[test]
+    fn runs_the_device_jobs_for_the_code_that_runs_the_device_tests() {
+        const RUNNER: &str = "xtask/src/test_device.rs";
+
+        assert!(crate::workspace::root().join(RUNNER).is_file());
+        assert_device_tests(&[RUNNER], INTO_MAIN, true);
     }
 
     #[test]
