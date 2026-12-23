@@ -6,8 +6,7 @@
   import { lastShown } from "#lib/page/last-shown.svelte.ts";
   import { m } from "#lib/paraglide/messages.js";
 
-  import { madeOn } from "./backup-dates.ts";
-  import { holdsWords } from "./backup-words.ts";
+  import { holdsWords, madeWords } from "./backup-words.ts";
 
   let {
     preview,
@@ -31,17 +30,6 @@
   const ROW =
     "flex flex-col justify-center py-sm min-block-native-row-two text-native-row-subtitle";
   const shown = lastShown(() => preview);
-
-  function madeWords({ madeAtMs, device }: RestorePreview): string | undefined {
-    const date = madeAtMs === null ? undefined : madeOn(madeAtMs, hourCycle);
-    if (usesStandIns) {
-      return date;
-    }
-    if (date === undefined) {
-      return device ?? undefined;
-    }
-    return device === null ? date : m.backups_made_on({ date, device });
-  }
 </script>
 
 <ConfirmDialog
@@ -61,7 +49,7 @@
   {onCancel}
 >
   {#if shown.current !== undefined}
-    {@const made = madeWords(shown.current)}
+    {@const made = madeWords(shown.current, hourCycle, usesStandIns)}
     <dl class="flex flex-col text-foreground">
       {#if made !== undefined}
         <div class={ROW}>

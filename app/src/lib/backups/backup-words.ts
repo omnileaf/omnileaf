@@ -8,6 +8,7 @@ import type {
   Keep,
   RecentBackup,
   Refusal,
+  RestorePreview,
 } from "#lib/ipc/bindings.ts";
 import { m } from "#lib/paraglide/messages.js";
 import { placeStandIn } from "#lib/screenshot-mode/stand-ins.ts";
@@ -18,6 +19,7 @@ import {
   daysBefore,
   lastBackupSummary,
   longDate,
+  madeOn,
 } from "./backup-dates.ts";
 
 const DAYS_BEFORE_ATTENTION = 3;
@@ -213,6 +215,22 @@ export function recentDetail(backup: RecentBackup): string {
   return backup.kind === "beforeRestoring"
     ? m.backups_before_restoring()
     : backup.device;
+}
+
+/** When and on which device a backup was made, as far as it says, with the device left out under Screenshot mode. */
+export function madeWords(
+  { madeAtMs, device }: Pick<RestorePreview, "madeAtMs" | "device">,
+  hourCycle: Clock["hourCycle"],
+  usesStandIns: boolean,
+): string | undefined {
+  const date = madeAtMs === null ? undefined : madeOn(madeAtMs, hourCycle);
+  if (usesStandIns) {
+    return date;
+  }
+  if (date === undefined) {
+    return device ?? undefined;
+  }
+  return device === null ? date : m.backups_made_on({ date, device });
 }
 
 export function holdsWords(holds: BackupHolds | null): string {
