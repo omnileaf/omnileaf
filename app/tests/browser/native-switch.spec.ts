@@ -28,7 +28,7 @@ test.describe("a switch", { tag: "@native" }, () => {
     const track = await boxOf(
       page
         .getByRole("switch", { name: "Navigation" })
-        .locator(':scope > span[aria-hidden="true"]'),
+        .locator("[data-switch-track]"),
     );
 
     expect(expected).toBeDefined();

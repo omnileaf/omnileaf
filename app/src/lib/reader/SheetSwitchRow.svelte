@@ -28,12 +28,12 @@
   {@attach hasLine && look.alignsThreeLines ? marksThreeLines : undefined}
   bind:checked={() => isOn, onToggle}
   {disabled}
-  aria-labelledby="{id}-label"
+  aria-label={label}
   aria-describedby={hasLine ? `${id}-line` : undefined}
   class={[look.row, hasLine && look.rowWithLine, disabled && look.disabledRow]}
 >
   <span class={[look.words, disabled && look.disabledWords]}>
-    <span id="{id}-label" class={look.label}>{label}</span>
+    <span class={look.label}>{label}</span>
     {#if hasLine}
       <span id="{id}-line" class={look.line}>{line}</span>
     {/if}

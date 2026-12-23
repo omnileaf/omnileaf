@@ -20,7 +20,7 @@ function marksLines(row: HTMLElement, words: Element): void {
 
 /** Material lines a list row's trailing control up with its title once the row holds three lines or more. */
 export function marksThreeLines(row: HTMLElement): () => void {
-  const words = row.firstElementChild;
+  const words = row.querySelector("[data-switch-words] > *");
   if (words === null) {
     return () => undefined;
   }
