@@ -132,7 +132,6 @@ const PHONE_APP_SETUP: &[&str] = &[APP_TESTS, "app/package.json", "app/vite.conf
 const NOT_IN_PHONE_BUILDS: &[&str] = &[
     "crates/omnileaf-admin/",
     "crates/omnileaf-relay/",
-    "crates/omnileaf-testkit/",
     "crates/omnileaf-windows-probes/",
     "xtask/",
     "fuzz/",
@@ -885,7 +884,6 @@ mod tests {
     const NOT_PHONE_CODE: &[&str] = &[
         "crates/omnileaf-admin/src/main.rs",
         "crates/omnileaf-relay/src/lib.rs",
-        "crates/omnileaf-testkit/src/lib.rs",
         "crates/omnileaf-windows-probes/src/lib.rs",
         "xtask/src/check.rs",
         "fuzz/fuzz_targets/read_cb7.rs",
@@ -916,6 +914,11 @@ mod tests {
         ];
 
         assert_device_tests(&paths, INTO_MAIN, true);
+    }
+
+    #[test]
+    fn runs_the_device_jobs_for_the_crate_that_makes_the_device_tests_sample_library() {
+        assert_device_tests(&["crates/omnileaf-testkit/src/lib.rs"], INTO_MAIN, true);
     }
 
     #[test]
@@ -1193,7 +1196,7 @@ mod tests {
             }
         }
 
-        let unlinked: std::collections::BTreeSet<String> = packages
+        let mut unlinked: std::collections::BTreeSet<String> = packages
             .iter()
             .map(|package| folder_of(&metadata, package))
             .filter(|folder| !linked.contains(folder))
@@ -1205,6 +1208,7 @@ mod tests {
             .collect();
 
         assert!(linked.contains("crates/omnileaf-db/"));
+        assert!(unlinked.remove("crates/omnileaf-testkit/"));
         assert_eq!(left_out, unlinked);
     }
 
