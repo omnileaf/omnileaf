@@ -175,7 +175,10 @@ pub(crate) async fn preview_panel_export<R: Runtime>(
     if library.screenshot_mode() {
         return Ok(PanelPreview::Expired);
     }
-    let was_veiled = library.veils_book(source.path.book_id()).await?;
+    let hidden = Arc::clone(&previews);
+    library
+        .watch_for_veil(source.path.book_id(), move || hidden.revoke())
+        .await?;
     let png = match router.crop_panel(&library, source).await {
         Ok(Some(png)) => png,
         Ok(None) => return Ok(PanelPreview::Expired),
@@ -199,7 +202,6 @@ pub(crate) async fn preview_panel_export<R: Runtime>(
         Preview {
             token: token.clone(),
             source,
-            was_veiled,
             png,
             expires: Instant::now() + PREVIEW_LIFETIME,
         },
@@ -225,13 +227,11 @@ async fn valid(
     ) else {
         return Ok(None);
     };
-    let became_veiled =
-        !preview.was_veiled && library.veils_book(preview.source.path.book_id()).await?;
     let is_current = router
         .panel_crop_is_current(&library, preview.source)
         .await
         .map_err(|error| IpcError::internal(&error))?;
-    if became_veiled || !is_current || library.screenshot_mode() {
+    if !is_current || library.screenshot_mode() {
         previews.finish(token);
         return Ok(None);
     }

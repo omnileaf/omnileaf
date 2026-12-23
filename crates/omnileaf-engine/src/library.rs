@@ -5,6 +5,7 @@ pub use android_importing::AndroidImport;
 use std::{
     collections::{BTreeMap, btree_map},
     fs, io, mem,
+    ops::ControlFlow,
     path::{Path, PathBuf},
     sync::{
         self, Arc, PoisonError,
@@ -352,6 +353,11 @@ struct LinkedRoot {
 pub(crate) struct BookToOpen {
     pub(crate) found: BookToRead,
     pub(crate) place: PlaceInSeries,
+}
+
+fn veils_book(connection: &Connection, book: BookId) -> Result<bool, omnileaf_db::Error> {
+    let rating = book_rating(connection, book.0)?;
+    Ok(AdultSeen::stored_setting(connection)?.veils(rating))
 }
 
 impl Library {
@@ -2304,16 +2310,28 @@ impl Library {
             .await?)
     }
 
-    /// Whether the library blurs or leaves out the book's series as 18+.
-    pub async fn veils_book(&self, book: BookId) -> Result<bool, LibraryError> {
-        Ok(self
-            .store
-            .database()
-            .read(move |connection| {
-                let rating = book_rating(connection, book.0)?;
-                Ok(AdultSeen::stored_setting(connection)?.veils(rating))
-            })
-            .await?)
+    /// Whether the library blurs or leaves out the book's series as 18+. When it does not, `veiled` runs once any write makes it so, before that write's caller hears of it.
+    pub async fn watch_for_veil(
+        &self,
+        book: BookId,
+        veiled: impl Fn() + Send + 'static,
+    ) -> Result<bool, LibraryError> {
+        let database = self.store.database();
+        database.watch_commits(move |connection| {
+            if veils_book(connection, book).unwrap_or(true) {
+                veiled();
+                ControlFlow::Break(())
+            } else {
+                ControlFlow::Continue(())
+            }
+        });
+        let is_veiled = database
+            .read(move |connection| veils_book(connection, book))
+            .await?;
+        if is_veiled {
+            database.watch_commits(|_| ControlFlow::Break(()));
+        }
+        Ok(is_veiled)
     }
 
     #[tracing::instrument(skip_all)]

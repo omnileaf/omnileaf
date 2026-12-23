@@ -11,16 +11,16 @@ use omnileaf_engine::{
     SeriesBookListing, SeriesId, SystemClock,
 };
 use omnileaf_panel_export::PanelPreviews;
-use omnileaf_testkit::{PageShape, ScratchFolder, page_png};
+use omnileaf_testkit::{ArchiveEntry, Compression, PageShape, ScratchFolder, cbz, page_png};
 use serde_json::{Value, json};
 use tauri::{
-    App, Manager, WebviewWindow,
+    App, Manager, State, WebviewWindow,
     ipc::{CallbackFn, InvokeBody},
     test::{INVOKE_KEY, MockRuntime, get_ipc_response, mock_builder, mock_context, noop_assets},
     webview::InvokeRequest,
 };
 
-use super::{PanelExportOutcome, PanelExports};
+use super::{PanelExportOutcome, PanelExports, desktop};
 use crate::commands;
 
 const WAIT: Duration = Duration::from_secs(10);
@@ -140,6 +140,7 @@ impl Reader {
                 super::save_panel_export,
                 commands::set_screenshot_mode,
                 commands::close_book,
+                commands::open_book,
             ])
             .build(mock_context(noop_assets()))
             .unwrap();
@@ -193,31 +194,117 @@ impl Reader {
         (outcome, target)
     }
 
-    fn mark_adult(&self) {
-        let library = self.app.state::<Library>();
-        tauri::async_runtime::block_on(async {
-            library
-                .set_adult_content(AdultContent {
-                    treatment: AdultTreatment::Blur,
-                    ..AdultContent::default()
-                })
-                .await
-                .unwrap();
-            library
-                .edit_series_details(
-                    self.series,
-                    DetailEdits {
-                        title: None,
-                        people: None,
-                        tags: None,
-                        summary: None,
-                        is_marked_adult: true,
-                    },
-                )
-                .await
-                .unwrap();
-        });
+    fn library(&self) -> State<'_, Library> {
+        self.app.state()
     }
+
+    fn blur_adult_series(&self) {
+        let blurred = AdultContent {
+            treatment: AdultTreatment::Blur,
+            ..AdultContent::default()
+        };
+        let library = self.library();
+        tauri::async_runtime::block_on(library.set_adult_content(blurred)).unwrap();
+    }
+
+    fn mark_series_adult(&self) {
+        let marked = DetailEdits {
+            title: None,
+            people: None,
+            tags: None,
+            summary: None,
+            is_marked_adult: true,
+        };
+        let library = self.library();
+        tauri::async_runtime::block_on(library.edit_series_details(self.series, marked)).unwrap();
+    }
+
+    fn scan_in_an_adult_volume(&self) {
+        let entries = [
+            ArchiveEntry {
+                name: "001.png".to_owned(),
+                bytes: page_png(10, 0, PageShape::Portrait).unwrap(),
+            },
+            ArchiveEntry {
+                name: "ComicInfo.xml".to_owned(),
+                bytes: b"<ComicInfo><AgeRating>R18+</AgeRating></ComicInfo>".to_vec(),
+            },
+        ];
+        let volume = cbz(&entries, Compression::Stored).unwrap();
+        self.folder.write("library/Series/Volume 2.cbz", &volume);
+        let scanned = tauri::async_runtime::block_on(self.library().rescan_folders()).unwrap();
+        assert!(!scanned.is_empty());
+    }
+
+    /// Saves a reviewed crop and runs `meanwhile` once its bytes are in the chosen file, before the save is allowed to stand.
+    fn write_while(&self, meanwhile: impl FnOnce(&Self)) -> (PanelExportOutcome, PathBuf) {
+        let token = self.token();
+        let previews = self.app.state::<Arc<PanelPreviews>>();
+        let preview = previews.live(&token).unwrap();
+        let target = self.folder.path().join("under way.png");
+        let outcome = desktop::write(&target, &preview.png, || {
+            assert!(target.exists());
+            meanwhile(self);
+            previews.finish(&token)
+        });
+        (outcome, target)
+    }
+}
+
+#[test]
+fn a_save_under_way_is_undone_once_the_setting_veils_the_book() {
+    let reader = Reader::open("panel-veil-setting");
+    reader.mark_series_adult();
+
+    let (outcome, target) = reader.write_while(Reader::blur_adult_series);
+
+    assert_eq!(outcome, PanelExportOutcome::Expired);
+    assert!(!target.exists());
+}
+
+#[test]
+fn a_save_under_way_is_undone_once_its_details_veil_the_book() {
+    let reader = Reader::open("panel-veil-details");
+    reader.blur_adult_series();
+
+    let (outcome, target) = reader.write_while(Reader::mark_series_adult);
+
+    assert_eq!(outcome, PanelExportOutcome::Expired);
+    assert!(!target.exists());
+}
+
+#[test]
+fn a_save_under_way_is_undone_once_a_scan_veils_the_book() {
+    let reader = Reader::open("panel-veil-scan");
+    reader.blur_adult_series();
+
+    let (outcome, target) = reader.write_while(Reader::scan_in_an_adult_volume);
+
+    assert_eq!(outcome, PanelExportOutcome::Expired);
+    assert!(!target.exists());
+}
+
+#[test]
+fn a_save_under_way_stands_through_a_write_that_veils_nothing() {
+    let reader = Reader::open("panel-veil-nothing");
+
+    let (outcome, target) = reader.write_while(Reader::blur_adult_series);
+
+    assert_eq!(outcome, PanelExportOutcome::Saved);
+    assert!(target.exists());
+}
+
+#[test]
+fn a_save_under_way_is_undone_once_a_book_is_opened() {
+    let reader = Reader::open("panel-under-way-open");
+
+    let (outcome, target) = reader.write_while(|reader| {
+        let opened = json!({ "id": reader.close["id"], "undecodable": [] });
+        reader.ask("open_book", opened);
+    });
+
+    assert_eq!(outcome, PanelExportOutcome::Expired);
+    assert!(!target.exists());
 }
 
 #[test]
@@ -254,7 +341,10 @@ fn a_queued_save_writes_nothing_once_the_book_is_veiled_as_adult() {
     let reader = Reader::open("panel-queued-veil");
     let token = reader.token();
 
-    let (outcome, target) = reader.save_while(&token, || reader.mark_adult());
+    let (outcome, target) = reader.save_while(&token, || {
+        reader.blur_adult_series();
+        reader.mark_series_adult();
+    });
 
     assert_eq!(outcome, "expired");
     assert!(!target.exists());

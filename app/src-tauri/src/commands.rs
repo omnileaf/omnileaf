@@ -1465,7 +1465,7 @@ async fn mark_series_read(
 
 #[tauri::command]
 #[specta::specta]
-async fn open_book(
+pub(crate) async fn open_book(
     previews: State<'_, Arc<PanelPreviews>>,
     library: State<'_, Library>,
     router: State<'_, ResourceRouter>,

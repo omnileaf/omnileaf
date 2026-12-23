@@ -10,8 +10,6 @@ use omnileaf_engine::{BookId, PagePanelCropRequest};
 pub struct Preview {
     pub token: String,
     pub source: PagePanelCropRequest,
-    /// Whether the library already veiled the book when the reader chose this crop.
-    pub was_veiled: bool,
     pub png: Vec<u8>,
     pub expires: Instant,
 }
@@ -188,7 +186,6 @@ mod tests {
         Preview {
             token: token.to_owned(),
             source: source(3),
-            was_veiled: false,
             png: vec![1, 2, 3],
             expires: Instant::now() + LIFETIME,
         }

@@ -53,7 +53,11 @@ pub(super) async fn save(
 }
 
 /// Makes the file only where none stands, and takes it back unless the preview may still leave once every byte is written.
-fn write(target: &Path, png: &[u8], may_leave: impl FnOnce() -> bool) -> PanelExportOutcome {
+pub(super) fn write(
+    target: &Path,
+    png: &[u8],
+    may_leave: impl FnOnce() -> bool,
+) -> PanelExportOutcome {
     match create(target, png) {
         Ok(()) if may_leave() => PanelExportOutcome::Saved,
         Ok(()) => {
