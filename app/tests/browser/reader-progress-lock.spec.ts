@@ -606,3 +606,30 @@ test("keeps the reported page through a cropped strip remount until deliberate s
     .poll(() => reports)
     .toEqual(["restored 1", "shown 2", "shown 3"]);
 });
+
+test("reads nothing when a locked strip changes size, and unlocks to the place it was locked at", async ({
+  page,
+}) => {
+  const { strip, anchor } = await unlockStripFromPageTwo(page);
+  await lockProgress(page);
+  await strip.evaluate((element) => {
+    element.scrollTop = 0;
+  });
+  await framesPassed(page);
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await framesPassed(page);
+  await page.setViewportSize({ width: 580, height: 480 });
+  await framesPassed(page);
+  expect(reports).toEqual(["restored 1", "shown 2"]);
+
+  const lock = await openSettings(page);
+  await lock.press("Space");
+  await closeSettings(page);
+  await expect
+    .poll(() => strip.evaluate((element) => element.scrollTop))
+    .toBe(anchor);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await framesPassed(page);
+  expect(reports).toEqual(["restored 1", "shown 2"]);
+});
