@@ -78,6 +78,31 @@ test("reads a list still starting as it was told to again when it is loaded mean
   expect(list.list).toMatchObject({ items: [0, 1, 2, 3, 4, 5, 6] });
 });
 
+test("tells a first read once another has overtaken it, and shows the later one", async () => {
+  const { list } = numbers(9);
+  const asked: string[] = [];
+  const reading =
+    (name: string, items: readonly number[]) =>
+    async (
+      isOvertaken: () => boolean,
+    ): Promise<PageResult<number, number> | undefined> => {
+      await Promise.resolve();
+      if (isOvertaken()) {
+        return undefined;
+      }
+      asked.push(name);
+      return { status: "ok", data: { items, next: null } };
+    };
+
+  await Promise.all([
+    list.start(reading("earlier", [1])),
+    list.start(reading("later", [2])),
+  ]);
+
+  expect(asked).toEqual(["later"]);
+  expect(list.list).toMatchObject({ items: [2] });
+});
+
 test("reads an ordinary page again once the list it started has come", async () => {
   const { asked, list } = numbers(9);
   const readFirst = firstOf([0, 1, 2], 3);

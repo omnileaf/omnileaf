@@ -166,7 +166,7 @@ function isSeenFromStart([first]: readonly CoverGrid[], view: View): boolean {
 async function readThrough(
   { section, listedBy }: SectionRead,
   rows: number,
-): ReturnType<ReadFirstSeries> {
+): Promise<ReturnType<typeof seriesPage>> {
   return seriesPage(
     await commands.librarySeriesThrough(section, rows, listedBy()),
   );
@@ -295,7 +295,7 @@ export class LibraryPlace {
       return undefined;
     }
     return at === own
-      ? () => this.#readThroughPlace(read)
+      ? (isOvertaken) => this.#readThroughPlace(read, isOvertaken)
       : () => readThrough(read, before.length);
   }
 
@@ -352,11 +352,17 @@ export class LibraryPlace {
   }
 
   /** Asks where the series looked at is in the new list and reads through it, and again only when the reader has scrolled to one beyond what was read. An answer overtaken by another change says nothing about the list that one asked for. */
-  async #readThroughPlace(read: SectionRead): ReturnType<ReadFirstSeries> {
+  async #readThroughPlace(
+    read: SectionRead,
+    isOvertaken: () => boolean,
+  ): ReturnType<ReadFirstSeries> {
     const change = this.#change;
     let wanted = this.#wantedIn(read);
     let place = await this.#placeOf(wanted, read);
     for (let reads = 1; ; reads += 1) {
+      if (isOvertaken()) {
+        return undefined;
+      }
       const rows = place + this.#drawnIn(read) + SERIES_BEYOND_VIEW;
       const page = await readThrough(read, rows);
       if (change !== this.#change) {

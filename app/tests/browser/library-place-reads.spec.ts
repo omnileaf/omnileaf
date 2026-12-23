@@ -434,8 +434,8 @@ test("keeps the place found for the filter last chosen when an answer for the on
   asked = noneAsked();
 
   reply.resolve(undefined);
-  await expect.poll(() => asked.throughs.length).toBe(1);
-  asked = noneAsked();
+  await expectAllAnswered(page);
+  expect(asked).toEqual(noneAsked());
   await emitFakeEvent(page, "library-changed");
   await expect.poll(() => asked.pages * SERIES_PER_PAGE).toBeGreaterThan(1000);
   await expectAllAnswered(page);
@@ -576,5 +576,33 @@ test(
 
     expect(await rows()).toEqual([String(next.number)]);
     reply.resolve(undefined);
+  },
+);
+
+test(
+  "reads only the list last chosen when filters are chosen quickly",
+  { tag: "@native" },
+  async ({ page }) => {
+    await openLibrary(page);
+    await openSortAndFilter(page);
+    const anchor = await readAt(page, DEEP);
+    isBookmarked = (number) => number === anchor.number || number % 7 === 0;
+    const reply = Promise.withResolvers<undefined>();
+    heldReply = reply.promise;
+
+    await pickReadState(page, "Unread");
+    await expect.poll(() => asked.places).toBe(1);
+    await pickReadState(page, "In progress");
+    await expect.poll(() => asked.places).toBe(2);
+    await pickReadState(page, "Any");
+    await pickBookmarked(page, "Only");
+    await expect.poll(() => asked.places).toBeGreaterThanOrEqual(3);
+    reply.resolve(undefined);
+
+    await expectListed(page, listedNow());
+    await expectKept(page, anchor);
+    await framesOrAMomentPassed(page);
+    expect(asked.pages).toBe(0);
+    expect(asked.throughs).toHaveLength(1);
   },
 );

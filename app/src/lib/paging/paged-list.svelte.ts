@@ -13,8 +13,10 @@ export type ReadPage<Item, Cursor> = (
   after: Cursor | null,
 ) => Promise<PageResult<Item, Cursor>>;
 
-/** Reads the first page of a new list, however much of it that takes in. */
-export type ReadFirst<Item, Cursor> = () => Promise<PageResult<Item, Cursor>>;
+/** Reads the first page of a new list, however much of it that takes in, or gives up once another read has overtaken it. */
+export type ReadFirst<Item, Cursor> = (
+  isOvertaken: () => boolean,
+) => Promise<PageResult<Item, Cursor> | undefined>;
 
 export interface KeptPages<Item, Cursor> {
   readonly items: readonly Item[];
@@ -172,12 +174,13 @@ export class PagedList<Item, Cursor> {
     const items: Item[] = [];
     const pageEnds: PageEnd<Cursor>[] = [];
     let after: Cursor | null = null;
+    const isOvertaken = (): boolean => load !== this.#latestLoad;
     do {
-      const page: PageResult<Item, Cursor> =
+      const page: PageResult<Item, Cursor> | undefined =
         after === null && this.#readFirst !== undefined
-          ? await this.#readFirst()
+          ? await this.#readFirst(isOvertaken)
           : await this.readPage(after);
-      if (load !== this.#latestLoad) {
+      if (page === undefined || isOvertaken()) {
         return { kind: "superseded" };
       }
       if (page.status === "error") {
