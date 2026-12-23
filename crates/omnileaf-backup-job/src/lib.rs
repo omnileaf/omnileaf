@@ -12,6 +12,7 @@ mod run;
 mod saved_file;
 mod settings;
 mod status;
+mod this_install;
 
 pub use folder::{BackupFolder, FOLDER_STEPS, HomeFolders, ListedFile, PRIVATE_FOLDER, PathFolder};
 pub use left_in_home::{LeftInHome, left_in_home};

@@ -60,7 +60,7 @@ const BACKUP_START = Buffer.from("OMNILEAF-BACKUP\u0000\u0002", "latin1");
 const SAVED_COPY =
   /^omnileaf-\d{4}-\d{2}-\d{2}-\d{4}(-\d+)?\.omnileaf-backup$/u;
 const APP_FILES_WRITTEN =
-  "rm -f backups/omnileaf-* automatic-backup-record.json restored-folders.json";
+  "rm -f backups/omnileaf-* no_backup/automatic-backup-record.json restored-folders.json";
 
 const BACK_UP_NOW = xpath("//main//button[normalize-space()='Back up now']");
 const BACKED_UP = xpath("//*[normalize-space()='Backed up']");
