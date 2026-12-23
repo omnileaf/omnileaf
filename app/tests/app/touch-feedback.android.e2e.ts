@@ -11,13 +11,19 @@ import { type Locator, xpath } from "./webdriver.ts";
 
 const BACK_KEY = 4;
 const TAP_MS = 60;
-const HOLD_MS = 1_500;
+/** A finger stays down until the app answers it; a busy emulator can take over a second to draw the frame under it. */
+const HOLD_MS = 4_000;
 const DRAG_MS = 400;
-const VIBRATION_RECORDED_MS = 1_000;
+const VIBRATION_TIMEOUT_MS = 10_000;
+const QUIET_AFTER_MS = 1_000;
 const HAPTICS_OFF = "0";
 const HAPTICS_ON = "1";
 
 const WEB_VIEW = xpath("//android.webkit.WebView");
+const SKIP_READING_ORDER = xpath(
+  "//main//button[normalize-space()='Skip reading order']",
+);
+const READING_ORDER_ANSWERED = `return ![...document.querySelectorAll("main button")].some((button) => button.textContent.trim() === "Skip reading order");`;
 const REVEAL = xpath("//button[@aria-label='Show the controls']");
 const SKIP_READER_GUIDES = `for (const key of ["leftToRight", "rightToLeft", "strip", "zones.edges", "zones.lShape", "zones.kindle", "zones.sides"]) {
   localStorage.setItem("omnileaf.readerGuide." + key, "seen");
@@ -47,7 +53,10 @@ function middleOf(selector: string): string {
   return `const element = document.querySelector(${JSON.stringify(selector)});
 if (element === null || element.getAnimations({ subtree: true }).some(({ playState }) => playState === "running")) { return null; }
 const { x, y, width, height } = element.getBoundingClientRect();
-return width === 0 ? null : { x: (x + width / 2) * devicePixelRatio, y: (y + height / 2) * devicePixelRatio };`;
+const middle = { x: x + width / 2, y: y + height / 2 };
+return element.contains(document.elementFromPoint(middle.x, middle.y))
+  ? { x: middle.x * devicePixelRatio, y: middle.y * devicePixelRatio }
+  : null;`;
 }
 
 describeOnEmulator("touch feedback on a phone", (appSession) => {
@@ -60,6 +69,11 @@ describeOnEmulator("touch feedback on a phone", (appSession) => {
     settingBefore = await hapticFeedback.read();
     await hapticFeedback.put(HAPTICS_ON);
     await appSession().run(SKIP_READER_GUIDES);
+    await clickWhenShown(appSession(), SKIP_READING_ORDER);
+    await appSession().waitUntil(
+      READING_ORDER_ANSWERED,
+      "the new folder's reading order skipped",
+    );
     origin = await appSession().inNativeContext(async () =>
       (await appSession().waitFor(WEB_VIEW)).rect(),
     );
@@ -90,7 +104,7 @@ describeOnEmulator("touch feedback on a phone", (appSession) => {
         return isStill ? (found as Point) : undefined;
       },
       10_000,
-      `${selector} at rest`,
+      `${selector} uncovered and at rest`,
     );
     return {
       x: Math.round(origin.x + still.x),
@@ -113,13 +127,21 @@ describeOnEmulator("touch feedback on a phone", (appSession) => {
     );
   }
 
-  async function vibrationsDuring(act: () => Promise<void>): Promise<number> {
+  async function vibrationsDuring(
+    expected: number,
+    act: () => Promise<void>,
+  ): Promise<number> {
     const before = new Set(await appVibrations());
+    const newCount = async () =>
+      (await appVibrations()).filter((one) => !before.has(one)).length;
     await act();
+    await expect
+      .poll(newCount, { timeout: VIBRATION_TIMEOUT_MS })
+      .toBeGreaterThanOrEqual(expected);
     await new Promise((resolve) => {
-      setTimeout(resolve, VIBRATION_RECORDED_MS);
+      setTimeout(resolve, QUIET_AFTER_MS);
     });
-    return (await appVibrations()).filter((one) => !before.has(one)).length;
+    return newCount();
   }
 
   async function reveal(): Promise<void> {
@@ -147,11 +169,11 @@ describeOnEmulator("touch feedback on a phone", (appSession) => {
   test("vibrates once for a cover held to start selecting, and not for holding it again", async () => {
     const cover = await placeOf(FIRST_COVER);
 
-    const started = await vibrationsDuring(async () => {
+    const started = await vibrationsDuring(1, async () => {
       await touch(cover, HOLD_MS);
       await appSession().waitUntil(SELECTING, "the series selected");
     });
-    const heldAgain = await vibrationsDuring(() => touch(cover, HOLD_MS));
+    const heldAgain = await vibrationsDuring(0, () => touch(cover, HOLD_MS));
     await appSession().runMobileCommand("pressKey", { keycode: BACK_KEY });
     await appSession().waitUntil(NOT_SELECTING, "selecting ended");
 
@@ -161,10 +183,10 @@ describeOnEmulator("touch feedback on a phone", (appSession) => {
   test("vibrates once for each bookmark change and never for a page turn", async () => {
     await openVolume(1);
 
-    expect(await vibrationsDuring(() => toggleBookmark(true))).toBe(1);
-    expect(await vibrationsDuring(() => toggleBookmark(false))).toBe(1);
+    expect(await vibrationsDuring(1, () => toggleBookmark(true))).toBe(1);
+    expect(await vibrationsDuring(1, () => toggleBookmark(false))).toBe(1);
     expect(
-      await vibrationsDuring(async () => {
+      await vibrationsDuring(0, async () => {
         await clickWhenShown(
           appSession(),
           xpath("//button[@aria-label='Next page']"),
@@ -179,7 +201,7 @@ describeOnEmulator("touch feedback on a phone", (appSession) => {
     await touch(await placeOf(SETTINGS));
     const grip = await placeOf(GRIP);
 
-    const count = await vibrationsDuring(() =>
+    const count = await vibrationsDuring(1, () =>
       touch(grip, DRAG_MS, { x: grip.x, y: Math.round(grip.y * 0.6) }),
     );
     await appSession().runMobileCommand("pressKey", { keycode: BACK_KEY });
@@ -191,7 +213,7 @@ describeOnEmulator("touch feedback on a phone", (appSession) => {
     await openVolume(3);
     await hapticFeedback.put(HAPTICS_OFF);
 
-    expect(await vibrationsDuring(() => toggleBookmark(true))).toBe(0);
-    expect(await vibrationsDuring(() => toggleBookmark(false))).toBe(0);
+    expect(await vibrationsDuring(0, () => toggleBookmark(true))).toBe(0);
+    expect(await vibrationsDuring(0, () => toggleBookmark(false))).toBe(0);
   });
 });
