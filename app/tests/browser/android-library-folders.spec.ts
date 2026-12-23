@@ -20,6 +20,7 @@ import {
   zoomTextLikeAndroid,
 } from "./fixtures.ts";
 
+import { expectNoticeUp } from "./notice-shown.ts";
 import { SCREENSHOT_MODE_SHORTCUT } from "./screenshot-mode-names.ts";
 import { sampleLibraryOn } from "./screens.ts";
 import { stopTheClock } from "./stopped-clock.ts";
@@ -679,6 +680,7 @@ test.describe(
         );
 
         await remove.click();
+        await expectNoticeUp(page, "Comics removed");
         await page.clock.runFor(10_000);
         await expect.poll(() => linked).toBeUndefined();
         await folders.getByRole("button", { name: "Add a folder" }).click();
