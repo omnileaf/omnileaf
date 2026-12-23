@@ -186,6 +186,16 @@ function readerPanelCloseStep(opener: string, label: string): IconAction {
   };
 }
 
+/** Lets the screen a tap opened finish sliding in, since a pointer put on its control mid-slide is left beside it. */
+async function restingOnArrival(
+  page: Page,
+  control: Locator,
+): Promise<Locator> {
+  await expect(control).toBeVisible();
+  await settle(page.getByRole("main"));
+  return control;
+}
+
 const CLOSE_ACTIONS: readonly IconAction[] = [
   {
     screen: "the Edit details page",
@@ -348,7 +358,10 @@ const ICON_ACTIONS: readonly IconAction[] = [
         .locator('main a[href^="/settings/about/licences/"]')
         .first()
         .click();
-      return page.getByRole("link", { name: "Back to Open-source licences" });
+      return restingOnArrival(
+        page,
+        page.getByRole("link", { name: "Back to Open-source licences" }),
+      );
     },
     label: "Back to Open-source licences",
   },
