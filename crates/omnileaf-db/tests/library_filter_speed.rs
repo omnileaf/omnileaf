@@ -93,6 +93,21 @@ const SORTS: [SeriesSort; 4] = [
     SeriesSort::descending(SeriesOrder::DateAdded),
 ];
 
+const EVERY_SORT: [SeriesSort; 12] = [
+    SeriesSort::ascending(SeriesOrder::Title),
+    SeriesSort::descending(SeriesOrder::Title),
+    SeriesSort::ascending(SeriesOrder::DateAdded),
+    SeriesSort::descending(SeriesOrder::DateAdded),
+    SeriesSort::ascending(SeriesOrder::LastRead),
+    SeriesSort::descending(SeriesOrder::LastRead),
+    SeriesSort::ascending(SeriesOrder::LastUpdated),
+    SeriesSort::descending(SeriesOrder::LastUpdated),
+    SeriesSort::ascending(SeriesOrder::UnreadCount),
+    SeriesSort::descending(SeriesOrder::UnreadCount),
+    SeriesSort::ascending(SeriesOrder::TimeLeft),
+    SeriesSort::descending(SeriesOrder::TimeLeft),
+];
+
 fn crowded_tags() -> [SeriesFilter; 2] {
     [CROWDED_TAG, COMMON_TAG].map(|tag| SeriesFilter::NONE.with_tags(vec![tag.to_owned()]))
 }
@@ -209,7 +224,7 @@ async fn places_the_last_series_in_each_order_among_10_000_through_each_filter_w
     add_generated_library(&database).await;
 
     let mut over_budget = Vec::new();
-    for sort in SORTS {
+    for sort in EVERY_SORT {
         let last = last_series(&database, sort).await;
         for filter in filters() {
             let listing = SeriesListing { sort, filter };
