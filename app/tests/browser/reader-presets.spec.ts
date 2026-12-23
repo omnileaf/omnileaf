@@ -318,6 +318,29 @@ test.describe("on every platform", { tag: "@native" }, () => {
     await expect(picker(page)).toHaveText("Custom");
   });
 
+  test("can't be applied once the closing sheet has ended the preview", async ({
+    page,
+  }) => {
+    await open(page, stored(EVENING));
+    await openSettings(page);
+    const before = await kept(page);
+    await pick(page, "Evening scans");
+
+    await page
+      .getByRole("button", { name: /^(Close reading settings|Done)$/u })
+      .evaluate(async (close: HTMLButtonElement) => {
+        close.click();
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        document
+          .querySelector<HTMLButtonElement>('[aria-label="Apply preset"]')
+          ?.click();
+      });
+
+    await expect(settingsPanel(page)).toHaveCount(0);
+    expect(await kept(page)).toEqual(before);
+    await expect(image(page, 1)).toHaveCSS("filter", "none");
+  });
+
   test("hides saved names in Screenshot mode", async ({ page }) => {
     await open(page, {
       ...stored(EVENING),
