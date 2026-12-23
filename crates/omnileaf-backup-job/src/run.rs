@@ -631,7 +631,8 @@ impl Run<'_> {
                         Found::Unreadable(_) => return true,
                         Found::Unidentified => false,
                     };
-                    return is_ours && !is_gone(folder.delete(&kept.file));
+                    return is_ours
+                        && ((self.is_waited_for)() || !is_gone(folder.delete(&kept.file)));
                 }
                 let Some(name) = name_of_partial(&kept.file) else {
                     return false;

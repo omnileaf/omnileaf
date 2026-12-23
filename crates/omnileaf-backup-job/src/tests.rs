@@ -1255,13 +1255,14 @@ impl BackupFolder for StallingFolder {
 }
 
 #[tokio::test]
-async fn a_restore_asked_for_while_pruning_waits_for_one_step_at_most() {
-    waits_for_one_step(StalledStep::Reading, 8).await;
-    waits_for_one_step(StalledStep::Deleting, 7).await;
+async fn a_restore_asked_for_while_a_run_tidies_waits_for_one_step_at_most() {
+    waits_for_one_step(StalledStep::Reading, 0, 8).await;
+    waits_for_one_step(StalledStep::Deleting, 0, 7).await;
+    waits_for_one_step(StalledStep::Reading, 3, 11).await;
 }
 
-/// Asks for a restore once pruning five backups has reached its first `step`, after which `left` files stay.
-async fn waits_for_one_step(step: StalledStep, left: usize) {
+/// Asks for a restore once a run that settles `unfinished_files` and then prunes five backups has reached its first `step`, after which `left` files stay.
+async fn waits_for_one_step(step: StalledStep, unfinished_files: usize, left: usize) {
     let (library, scratch) = keeping_three("job-restore-waits").await;
     let path = scratch.path().join("Backups");
     library.choose(AutomaticBackups {
@@ -1275,6 +1276,17 @@ async fn waits_for_one_step(step: StalledStep, left: usize) {
     });
     library.link_folder("Before the restore").await;
     let bytes = backup_of(&library).await;
+    let mut record = library.record();
+    for number in 0..unfinished_files {
+        let file = format!("unfinished-{number}.omnileaf-backup.partial");
+        fs::write(path.join(&file), &bytes).unwrap();
+        record.unfinished.push(crate::KeptBackup {
+            place: BackupPlace::HomeBackups,
+            folder: Some(HOME_TREE.to_owned()),
+            ..unfinished(file, &bytes)
+        });
+    }
+    record.save(library.path()).unwrap();
     let (begun, reading) = std::sync::mpsc::channel();
     let (go_on, told) = std::sync::mpsc::channel();
     let (folder_steps, turn) = (Mutex::new(()), Mutex::new(()));
@@ -1455,9 +1467,10 @@ async fn a_file_saved_under_the_name_an_unrecorded_backup_was_given_is_not_taken
     assert_eq!(names_in(&path).len(), 4);
 }
 
-/// Reads nothing while `failing`, as a provider gone offline since it listed the folder.
+/// Reads nothing while `failing`, as a provider gone offline since it listed the folder, or not the one file `only` names.
 struct UnreadFolder {
     inner: PathFolder,
+    only: Option<String>,
     failing: Cell<bool>,
 }
 
@@ -1471,7 +1484,7 @@ impl BackupFolder for UnreadFolder {
     }
 
     fn read(&self, name: &str, limit: u64) -> io::Result<Vec<u8>> {
-        if self.failing.get() {
+        if self.failing.get() && self.only.as_ref().is_none_or(|only| only == name) {
             return Err(io::Error::other("the provider is offline"));
         }
         self.inner.read(name, limit)
@@ -1492,6 +1505,7 @@ async fn backups_that_cannot_be_read_now_are_kept_until_a_run_can_tell_whose_the
     let folder = scratch.path().join("Backups");
     let unread = UnreadFolder {
         inner: PathFolder(folder.clone()),
+        only: None,
         failing: Cell::new(false),
     };
     let written = backed_up_daily(&library, &Fixed(&unread), 3).await;
@@ -1509,6 +1523,99 @@ async fn backups_that_cannot_be_read_now_are_kept_until_a_run_can_tell_whose_the
         [written[2].clone(), offline[0].clone(), online[0].clone()]
     );
     assert_eq!(library.record().last_failure, None);
+}
+
+#[tokio::test]
+async fn a_backup_that_can_never_be_read_costs_no_newer_backup() {
+    let (library, scratch) = keeping_three("job-never-read").await;
+    let folder = PathFolder(scratch.path().join("Backups"));
+    let [unread] = backed_up_by_hand(&library, &Fixed(&folder), 0..1)
+        .try_into()
+        .unwrap();
+    let folder = UnreadFolder {
+        inner: folder,
+        only: Some(unread.clone()),
+        failing: Cell::new(true),
+    };
+
+    let written = backed_up_by_hand(&library, &Fixed(&folder), 1..7);
+
+    let mut expected = vec![unread];
+    expected.extend_from_slice(&written[3..]);
+    assert_eq!(names_in(&folder.inner.0), expected);
+}
+
+#[tokio::test]
+async fn an_unfinished_file_that_cannot_be_read_now_is_left_for_a_run_that_can() {
+    let library = TestLibrary::with_a_folder("job-unfinished-unread").await;
+    library.home_on_android().await;
+    let scratch = ScratchFolder::new("job-unfinished-unread-home");
+    let path = scratch.path().join("Backups");
+    let folder = UnreadFolder {
+        inner: PathFolder(path.clone()),
+        only: None,
+        failing: Cell::new(true),
+    };
+    let bytes = backup_of(&library).await;
+    let in_home = |file: &str| crate::KeptBackup {
+        place: BackupPlace::HomeBackups,
+        folder: Some(HOME_TREE.to_owned()),
+        ..unfinished(file.to_owned(), &bytes)
+    };
+    let as_long = vec![7; bytes.len()];
+    let files: [(&str, &[u8]); 3] = [
+        ("saved-over.omnileaf-backup.partial", b"saved by hand"),
+        ("named-saved-over.omnileaf-backup", &as_long),
+        ("named.omnileaf-backup", &bytes),
+    ];
+    let mut record = library.record();
+    fs::create_dir_all(&path).unwrap();
+    for (name, held) in files {
+        fs::write(path.join(name), held).unwrap();
+        let partial = format!("{}.partial", name.trim_end_matches(".partial"));
+        record.unfinished.push(in_home(&partial));
+    }
+    let entries = record.unfinished.clone();
+    record.save(library.path()).unwrap();
+
+    now_at(&library, &Fixed(&folder), FIRST_RUN_MS);
+    let after_unread = library.record().unfinished;
+    folder.failing.set(false);
+    now_at(&library, &Fixed(&folder), FIRST_RUN_MS + DAY_MS);
+
+    assert_eq!(after_unread, entries);
+    for (name, held) in files {
+        assert_eq!(fs::read(path.join(name)).unwrap(), held, "{name}");
+    }
+    let record = library.record();
+    assert!(record.unfinished.is_empty());
+    let recorded: Vec<&str> = record
+        .written
+        .iter()
+        .map(|kept| kept.file.as_str())
+        .filter(|file| file.starts_with("named"))
+        .collect();
+    assert_eq!(recorded, ["named.omnileaf-backup"]);
+}
+
+#[tokio::test]
+async fn a_cut_or_empty_file_saved_over_a_safety_copy_is_not_taken_for_a_half_written_one() {
+    for kept_bytes in [0, 2] {
+        let (library, scratch) = keeping_three("job-cut-safety").await;
+        let homes = HomeBackups::in_scratch(&scratch);
+        let bytes = backup_of(&library).await;
+        let copy = keep_copy_at(&library, &homes, FIRST_RUN_MS, &bytes).unwrap();
+        homes.reachable.set(false);
+        crate::drop_before_restore(library.path(), &homes, &Mutex::new(()), &copy);
+        homes.reachable.set(true);
+        let cut = &bytes[..bytes.len() * kept_bytes / 3];
+        fs::write(homes.folder.join(&copy.file), cut).unwrap();
+
+        now_at(&library, &homes, FIRST_RUN_MS + DAY_MS);
+
+        assert_eq!(fs::read(homes.folder.join(&copy.file)).unwrap(), cut);
+        assert!(library.record().unfinished.is_empty());
+    }
 }
 
 #[tokio::test]
