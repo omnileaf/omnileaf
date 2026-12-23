@@ -5,14 +5,7 @@ import {
 } from "#lib/appearance/animations.svelte.ts";
 import { measurableScaleOf } from "#lib/page/shown-scale.ts";
 
-import {
-  areaOf,
-  HeldFocus,
-  type HeldRow,
-  isIn,
-  lookedAt,
-  viewOver,
-} from "./held-row";
+import { areaOf, type HeldRow, isIn, lookedAt, viewOver } from "./held-row";
 import {
   fadeTiming,
   IN_PLACE,
@@ -88,7 +81,6 @@ function played(
 export class ListReorder {
   readonly #animations: AnimationsSetting | undefined;
   #before = new Map<string, Shown>();
-  readonly #focus = new HeldFocus();
   #placed: Placed | undefined;
   #motions: Animation[] = [];
 
@@ -118,7 +110,6 @@ export class ListReorder {
     const scroller = scrollerOf(list);
     const view = viewOver(list, scroller);
     const active = document.activeElement;
-    this.#focus.note(list);
     const inView = rows
       .filter(({ holdsPlace }) => holdsPlace)
       .map(({ key, element }) => ({
@@ -155,10 +146,6 @@ export class ListReorder {
         inView.map(({ box }) => box),
       ),
     );
-  }
-
-  returnFocus(): void {
-    this.#focus.giveBack();
   }
 
   /** Remembers the row just held, for the next change to hold it again if nothing has scrolled since. */

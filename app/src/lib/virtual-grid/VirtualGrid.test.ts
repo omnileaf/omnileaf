@@ -6,7 +6,7 @@ import "../../app.css";
 
 import { followFontScale, SYSTEM_FONT_SCALE } from "#lib/page/display-modes.ts";
 
-import type { Reveal } from "./grid-keys";
+import type { GridRows, Reveal } from "./grid-keys";
 import { drawnAt, scaledDown } from "./scaled-down";
 import VirtualGrid from "./VirtualGrid.svelte";
 
@@ -1088,4 +1088,96 @@ test("makes room for its rows before the frame it was put in part-way through is
   });
 
   expect(rowsSize).not.toBe("");
+});
+
+async function renderKeeping(items: readonly Sample[]) {
+  let rows: GridRows | undefined;
+  const screen = await render(VirtualGrid<Sample>, {
+    items,
+    key: (sample: Sample) => sample.id,
+    label: LABEL,
+    isComplete: true,
+    cell,
+    class: "grid-cols-4 gap-lg",
+    onRowsReady: (ready: GridRows) => {
+      rows = ready;
+    },
+  });
+  const list = screen.getByRole("list", { name: LABEL });
+  await expect.element(list.getByRole("listitem").first()).toBeVisible();
+  await settled();
+  if (rows === undefined) {
+    throw new Error("the grid never said its rows were ready");
+  }
+  return { screen, list, rows };
+}
+
+function topOf(name: string): number | undefined {
+  return [...document.querySelectorAll("li")]
+    .find((item) => item.textContent === name)
+    ?.getBoundingClientRect().top;
+}
+
+const KEPT_AT = 120;
+
+test("scrolls a row deep in the list to where it is kept", async () => {
+  const { rows } = await renderKeeping(samples(TEN_THOUSAND));
+
+  await rows.keep({ key: "5000", topFor: () => KEPT_AT });
+
+  expect(topOf("Sample 5001")).toBeCloseTo(KEPT_AT, 0);
+});
+
+test("keeps the element of a row whose place in the list changes", async () => {
+  const all = samples(TEN_THOUSAND);
+  const { screen, rows } = await renderKeeping(all);
+  await rows.keep({ key: "5000", topFor: () => KEPT_AT });
+  const before = [...document.querySelectorAll("li")].find(
+    (item) => item.textContent === "Sample 5001",
+  );
+
+  const kept = rows.keep({ key: "5000", topFor: () => KEPT_AT });
+  await screen.rerender({ items: all.slice(4000) });
+  await kept;
+
+  expect(topOf("Sample 5001")).toBeCloseTo(KEPT_AT, 0);
+  expect(before?.isConnected).toBe(true);
+});
+
+test("keeps a row in place as the grid is laid out in other columns", async () => {
+  const { screen, rows } = await renderKeeping(samples(TEN_THOUSAND));
+  await rows.keep({ key: "5000", topFor: () => KEPT_AT });
+
+  const kept = rows.keep({ key: "5000", topFor: () => KEPT_AT });
+  await screen.rerender({ class: "grid-cols-7 gap-lg" });
+  await kept;
+
+  expect(topOf("Sample 5001")).toBeCloseTo(KEPT_AT, 0);
+});
+
+test("ends at the row kept last when asked for two at once", async () => {
+  const { rows } = await renderKeeping(samples(TEN_THOUSAND));
+
+  await Promise.all([
+    rows.keep({ key: "2000", topFor: () => KEPT_AT }),
+    rows.keep({ key: "7000", topFor: () => KEPT_AT }),
+  ]);
+
+  expect(topOf("Sample 7001")).toBeCloseTo(KEPT_AT, 0);
+});
+
+test("waits for the row asked for last before telling anyone it is done", async () => {
+  const { rows } = await renderKeeping(samples(TEN_THOUSAND));
+
+  const first = rows.keep({ key: "2000", topFor: () => KEPT_AT });
+  void rows.keep({ key: "7000", topFor: () => KEPT_AT });
+  await first;
+
+  expect(topOf("Sample 7001")).toBeCloseTo(KEPT_AT, 0);
+});
+
+test("tells which items it holds", async () => {
+  const { rows } = await renderKeeping(samples(10));
+
+  expect([rows.has("9"), rows.has("10")]).toEqual([true, false]);
 });

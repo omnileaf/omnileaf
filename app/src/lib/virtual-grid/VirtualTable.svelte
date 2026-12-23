@@ -5,7 +5,7 @@
   import { Table, TableBody } from "#lib/components/ui/table/index.ts";
   import { laidOutSize, measurableScaleOf } from "#lib/page/shown-scale.ts";
 
-  import { type HeldRow, holdRow } from "./held-row";
+  import { HeldFocus, type HeldRow, holdRow } from "./held-row";
   import { type DrawnRow, listReorder } from "./list-reorder";
   import { rowWindow, type Seen } from "./row-window";
 
@@ -78,6 +78,7 @@
   }
 
   const reorder = listReorder();
+  const focus = new HeldFocus();
   let orderShown = untrack(() => orderedBy);
   let lastDrawn: readonly Item[] = [];
   let lastStart = 0;
@@ -106,6 +107,7 @@
     const indexByKey = new Map(
       items.map((item, index) => [key(item), index] as const),
     );
+    focus.note(body);
     const held = reorder
       .leave(body, rowsOf(body, lastDrawn), lastStart === 0)
       .find((row) => indexByKey.has(row.key));
@@ -122,7 +124,7 @@
     held: HeldRow | undefined,
   ): Promise<void> {
     await tick();
-    reorder.returnFocus();
+    focus.giveBack();
     if (held !== undefined) {
       await holdRow(laidOut, {
         held: () => held,
