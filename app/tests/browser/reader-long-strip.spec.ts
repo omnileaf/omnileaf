@@ -1,7 +1,14 @@
 import type { Locator, Page } from "@playwright/test";
 
 import type { FakeBackend } from "./fake-backend.ts";
-import { DEFAULT_BACKEND, expect, framesPassed, test } from "./fixtures.ts";
+import {
+  boxOf,
+  DEFAULT_BACKEND,
+  expect,
+  framesPassed,
+  onPlatform,
+  test,
+} from "./fixtures.ts";
 import {
   BOOK_SERIES_ID,
   BOOK_ID,
@@ -10,6 +17,7 @@ import {
   NOT_STARTED,
   PAGE_COUNT,
   readerBackend,
+  READER_MORE,
   readerBook,
   servePages,
   servePageSized,
@@ -287,29 +295,31 @@ test.describe("a long strip that changes size", () => {
   let sizes: Map<number, typeof SHORT_PAGE | null>;
   let reports: string[];
 
+  const recordingBackend = (base: FakeBackend): FakeBackend => ({
+    ...readerBackend(base),
+    openBook: () => {
+      const book = readerBook(opening, bookPages);
+      return {
+        ...book,
+        pages: book.pages.map((entry, index) => {
+          const size = sizes.get(index);
+          return size === undefined ? entry : { ...entry, size };
+        }),
+      };
+    },
+    readingRestored: (_id, index) => {
+      reports.push(`restored ${String(index + 1)}`);
+      return null;
+    },
+    pageShown: (_id, index) => {
+      reports.push(`shown ${String(index + 1)}`);
+      return null;
+    },
+  });
+
   test.use({
     reducedMotion: "reduce",
-    backend: {
-      ...readerBackend(DEFAULT_BACKEND),
-      openBook: () => {
-        const book = readerBook(opening, bookPages);
-        return {
-          ...book,
-          pages: book.pages.map((entry, index) => {
-            const size = sizes.get(index);
-            return size === undefined ? entry : { ...entry, size };
-          }),
-        };
-      },
-      readingRestored: (_id, index) => {
-        reports.push(`restored ${String(index + 1)}`);
-        return null;
-      },
-      pageShown: (_id, index) => {
-        reports.push(`shown ${String(index + 1)}`);
-        return null;
-      },
-    },
+    backend: recordingBackend(DEFAULT_BACKEND),
   });
 
   test.beforeEach(() => {
@@ -549,5 +559,130 @@ test.describe("a long strip that changes size", () => {
       .toBe(TALLER_THAN_ITS_PLACEHOLDER.height);
     await expectHeldAt(page, 3);
     expect(reports).toEqual(["restored 4"]);
+  });
+
+  async function turnUprightFrom(page: Page, down: number): Promise<void> {
+    await page.setViewportSize(LANDSCAPE);
+    await openAsStrip(page);
+    await scrollPagesDown(page, down);
+    await expect.poll(() => reports).toHaveLength(2);
+    await page.setViewportSize(PORTRAIT);
+    await framesPassed(page);
+  }
+
+  async function freshControls(page: Page): Promise<void> {
+    await expect(
+      page.getByRole("button", { name: "Show the controls" }),
+    ).toBeVisible();
+    await page.keyboard.press("m");
+  }
+
+  for (const { choice, choose } of [
+    {
+      choice: "the End key",
+      choose: (page: Page) => page.keyboard.press("End"),
+    },
+    {
+      choice: "a tap that scrolls down",
+      choose: (page: Page) =>
+        page.getByRole("button", { name: "Scroll down" }).click(),
+    },
+    {
+      choice: "Jump to page",
+      choose: async (page: Page) => {
+        await freshControls(page);
+        await page.getByRole("button", { name: READER_MORE }).click();
+        await page
+          .getByRole("menuitem", { name: "Jump to page" })
+          .or(page.getByRole("button", { name: "Jump to page" }))
+          .click();
+        const dialog = page.getByRole("dialog", { name: "Jump to page" });
+        await dialog.getByRole("textbox", { name: "Page number" }).fill("5");
+        await dialog.getByRole("button", { name: "Jump", exact: true }).click();
+      },
+    },
+    {
+      choice: "auto scroll that pauses at the end",
+      choose: async (page: Page) => {
+        await freshControls(page);
+        await page.getByRole("button", { name: "Start auto scroll" }).click();
+      },
+    },
+  ]) {
+    test(`reads the last page by ${choice} with nothing left to scroll`, async ({
+      page,
+    }) => {
+      await turnUprightFrom(page, 3.6);
+      expect(reports).toEqual(["restored 1", "shown 4"]);
+
+      await choose(page);
+
+      await expect
+        .poll(() => reports)
+        .toEqual(["restored 1", "shown 4", "shown 5"]);
+    });
+  }
+
+  test.describe("with Android's page slider", () => {
+    test.use({ backend: recordingBackend(onPlatform("android").backend) });
+
+    async function downSlider(page: Page) {
+      const { x, y, width, height } = await boxOf(
+        page.locator("[data-scrubber]"),
+      );
+      return { x: x + width / 2, top: y, bottom: y + height };
+    }
+
+    async function handleAt(page: Page): Promise<number> {
+      const { y, height } = await boxOf(page.locator("[data-scrubber-handle]"));
+      return y + height / 2;
+    }
+
+    for (const { drag, from, named, before } of [
+      { drag: "back to the very end", from: 3.6, named: 5, before: 4 },
+      { drag: "up a little", from: 2.7, named: 4, before: 3 },
+    ]) {
+      test(`reads the page the slider names once dragged ${drag}`, async ({
+        page,
+      }) => {
+        await turnUprightFrom(page, from);
+        expect(reports).toEqual(["restored 1", `shown ${String(before)}`]);
+        await freshControls(page);
+        const { x, bottom } = await downSlider(page);
+        const handle = await handleAt(page);
+        await page.mouse.move(x, handle);
+        await page.mouse.down();
+        await page.mouse.move(x, handle - 12, { steps: 4 });
+        if (named === shortBookPages) {
+          await page.mouse.move(x, bottom + 5, { steps: 4 });
+        }
+        const says = `Page ${String(named)} of ${String(shortBookPages)}`;
+        await expect(slider(page)).toHaveAttribute("aria-valuetext", says);
+
+        await page.mouse.up();
+
+        await expect
+          .poll(() => reports)
+          .toEqual([
+            "restored 1",
+            `shown ${String(before)}`,
+            `shown ${String(named)}`,
+          ]);
+        await expect(slider(page)).toHaveAttribute("aria-valuetext", says);
+      });
+    }
+
+    test("reads the last page by the slider's End key with nothing left to scroll", async ({
+      page,
+    }) => {
+      await turnUprightFrom(page, 3.6);
+      await freshControls(page);
+
+      await slider(page).press("End");
+
+      await expect
+        .poll(() => reports)
+        .toEqual(["restored 1", "shown 4", "shown 5"]);
+    });
   });
 });

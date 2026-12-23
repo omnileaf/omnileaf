@@ -1344,6 +1344,7 @@
 
   function reachStripEnd(): void {
     if (look.pausesAtEnd) {
+      strip?.scrubTo(1);
       autoScroll = "paused";
       return;
     }

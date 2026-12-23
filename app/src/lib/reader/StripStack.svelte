@@ -150,10 +150,17 @@
     return scrollRange > 0 ? Math.min(1, top / scrollRange) : 0;
   }
 
+  /** Goes `along` the strip and reads the page a slider names there, even one already on screen with nothing left to scroll. */
   export function scrubTo(along: number): void {
+    if (scroller === null) {
+      return;
+    }
     scrollForReader((element) => {
       element.scrollTop = along * (element.scrollHeight - element.clientHeight);
     });
+    const chosen = pageAlong(along);
+    isHoldingLastPage = chosen === pageElements.length - 1;
+    goOnTo(scroller, chosen);
   }
 
   export function pageAlong(along: number): number {
@@ -321,11 +328,15 @@
   function followReader(element: HTMLDivElement, isDown: boolean): void {
     const inView = pageInView(element, isDown);
     const from = scrolledToPage ?? reported;
+    goOnTo(element, isDown ? Math.max(from, inView) : Math.min(from, inView));
+  }
+
+  function goOnTo(element: HTMLDivElement, page: number): void {
     if (scrolledToPage === undefined) {
       requestAnimationFrame(reportShown);
     }
-    scrolledToPage = isDown ? Math.max(from, inView) : Math.min(from, inView);
-    noteHeld(element, placeOf(element, scrolledToPage));
+    scrolledToPage = page;
+    noteHeld(element, placeOf(element, page));
   }
 
   function holdShownPageByItsMiddle(): void {
