@@ -707,11 +707,13 @@ jobs:
         run: |
           mkdir -p browser-test-lists
           only=()
+          named=()
           if [ "$BROWSER_SUITE" = touched ]; then
             only=(--only-changed=HEAD^1)
             if [ "$TESTS_ONLY" = browser-specs ] && [ -n "$BROWSER_SPECS" ]; then
+              read -ra named <<< "$BROWSER_SPECS"
               only=(--pass-with-no-tests)
-              for spec in $BROWSER_SPECS; do
+              for spec in "${named[@]}"; do
                 only+=("${spec//./\\.}\$")
               done
             fi
@@ -719,6 +721,9 @@ jobs:
           for group in rest screens; do
             PLAYWRIGHT_GROUP=$group pnpm exec playwright test --list --reporter=json "${only[@]}" > "browser-test-lists/$group.json"
           done
+          if [ "${#named[@]}" -gt 0 ]; then
+            node tests/check-named-specs.ts browser-test-lists "${named[@]}"
+          fi
 
       - name: Share the browser tests out across shards
         id: shards
