@@ -709,7 +709,7 @@ impl Pages {
         }
         let Some((source, needs_verification)) = copy
             .map_err(PagePanelsError::from)?
-            .filter(|(source, _)| opened.is_from(source))
+            .filter(|(source, _)| opened.is_at(source))
         else {
             return Ok(None);
         };

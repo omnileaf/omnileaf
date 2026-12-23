@@ -187,7 +187,7 @@ impl PanelAccess {
             return Ok(false);
         }
         Ok(copy?.is_some_and(|(source, needs_verification)| {
-            self.opened.is_from(&source)
+            self.opened.is_at(&source)
                 && !self.opened.is_displaced()
                 && (!needs_verification || verified)
         }))

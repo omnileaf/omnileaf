@@ -17,9 +17,10 @@ use std::{
 
 use omnileaf_engine::{
     AndroidTree, BookId, BooksRemoval, FileChanges, FolderKind, FolderProblem, FolderShown,
-    Library, LibraryError, LibraryFolder, LibraryListing, OpenBookError, PowerMode, RESCAN_EVERY,
-    RescanConditions, RescanOutcome, Resource, ResourceRouter, RootLocator, SeriesBookListing,
-    SeriesShown, ShareLookup, ShownInTree, TreeUri, UnreachableShare,
+    Library, LibraryError, LibraryFolder, LibraryListing, OpenBookError, PagePanelCropRequest,
+    PagePanelsRequest, PanelCrop, PanelCropSize, PanelRect, PowerMode, RESCAN_EVERY,
+    ReadingDirection, RescanConditions, RescanOutcome, Resource, ResourceRouter, RootLocator,
+    SeriesBookListing, SeriesShown, ShareLookup, ShownInTree, TreeUri, UnreachableShare,
 };
 use omnileaf_testkit::{GENEROUS_WAIT, SAMPLE_LIBRARY_NAME};
 use stepped_clock::SteppedClock;
@@ -170,6 +171,54 @@ async fn adds_an_android_folder_and_files_its_books_under_the_folder_s_name() {
         folder.location,
         format!("{INTERNAL_DOCUMENTS} › {SAMPLE_LIBRARY_NAME}")
     );
+}
+
+#[tokio::test]
+async fn a_rescan_leaves_the_open_page_of_an_android_folder_ready_for_panels_and_crops() {
+    let home = ScratchFolder::new("tree-panels-rescan-home");
+    let tree = TreeOfFolder::new("tree-panels-rescan-comics");
+    let library = open_keeping(home.path(), &tree).await;
+    library.add_folder(sample_tree()).await.unwrap();
+    let router = ResourceRouter::open(&home.path().join("cache")).unwrap();
+    let book = first_book(&library).await;
+    let opened = router.open_book(&library, book, Vec::new()).await.unwrap();
+    let page = opened.pages.first().unwrap();
+    router.respond(&library, &format!("/{}", page.path)).await;
+    let size = page.size.unwrap();
+    let crop = PagePanelCropRequest {
+        path: page.path,
+        generation: opened.generation.unwrap(),
+        crop: PanelCrop {
+            rect: PanelRect {
+                x: 0,
+                y: 0,
+                width: 2,
+                height: 2,
+            },
+            page_size: PanelCropSize {
+                width: size.width,
+                height: size.height,
+            },
+        },
+    };
+    let panels = PagePanelsRequest {
+        path: page.path,
+        direction: ReadingDirection::LeftToRight,
+    };
+    let before = (
+        router.page_panels(&library, panels).await.unwrap(),
+        router.crop_panel(&library, crop).await.unwrap(),
+    );
+    assert!(before.0.is_some() && before.1.is_some());
+
+    rescan_linked(&library).await;
+
+    assert!(router.panel_crop_is_current(&library, crop).await.unwrap());
+    let after = (
+        router.page_panels(&library, panels).await.unwrap(),
+        router.crop_panel(&library, crop).await.unwrap(),
+    );
+    assert_eq!(after, before);
 }
 
 #[tokio::test]
