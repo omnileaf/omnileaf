@@ -185,6 +185,22 @@ function app(scenario: Scenario = {}) {
       return open().works;
     },
     isListed: () => work.commands.backupWork(),
+    /** Nothing more is heard of the work until it is let on, as when an event arrives after the answer it tells of. */
+    delayEvents: () => {
+      const hearing = [...heard];
+      const late: BackupWorkList[] = [];
+      heard.clear();
+      heard.add((list) => {
+        late.push(list);
+      });
+      return () => {
+        for (const list of late) {
+          for (const hear of hearing) {
+            hear(list);
+          }
+        }
+      };
+    },
   };
 }
 
@@ -426,6 +442,21 @@ test("a backup that arrived with no page is kept, silently, for the page that co
   expect(at.shown).toEqual([]);
   expect(flow.step).toMatchObject({ kind: "preview", isRestoring: false });
   expect(at.isListed().works).toEqual([]);
+});
+
+test("a backup the page let go of is not begun again before the app hears it was taken", async () => {
+  const at = app();
+  const letEventsOn = at.delayEvents();
+  const flow = at.restoreFlow();
+  await flow.choose({ kind: "file" });
+
+  flow.cancel();
+  const whileUnheard = flow.toResume;
+  letEventsOn();
+
+  expect(at.isListed().works).toEqual([]);
+  expect(whileUnheard).toBeUndefined();
+  expect(flow.toResume).toBeUndefined();
 });
 
 test("a file refused after its page was left is told in the usual words", async () => {

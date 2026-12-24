@@ -123,6 +123,7 @@ export class BackupWorks implements PageBackupWork {
   #held: readonly ((work: BackupWork) => boolean)[] = [];
   #waiting: readonly (() => boolean)[] = [];
   #telling: readonly number[] = [];
+  #taken: readonly number[] = [];
   #tell: ((work: EndedWork) => void) | undefined;
 
   constructor(
@@ -192,7 +193,7 @@ export class BackupWorks implements PageBackupWork {
           const own = this.#list.works.findLast(
             (work) => hold.matches(work) && hasEnded(work),
           );
-          return own === undefined || (await this.source.take(own.id));
+          return own === undefined || (await this.#take(own.id));
         } finally {
           hold.leave();
         }
@@ -221,9 +222,7 @@ export class BackupWorks implements PageBackupWork {
             );
           });
           const work = ended();
-          return !hold.isLeft() &&
-            work !== undefined &&
-            (await this.source.take(id))
+          return !hold.isLeft() && work !== undefined && (await this.#take(id))
             ? work
             : undefined;
         } finally {
@@ -277,10 +276,29 @@ export class BackupWorks implements PageBackupWork {
   }
 
   #hear(list: BackupWorkList): void {
-    if (list.revision >= this.#list.revision) {
-      this.#list = list;
-      this.check();
+    if (list.revision < this.#list.revision) {
+      return;
     }
+    if (list.revision > this.#list.revision) {
+      this.#taken = this.#taken.filter((id) =>
+        list.works.some((work) => work.id === id),
+      );
+    }
+    this.#list = {
+      ...list,
+      works: list.works.filter(({ id }) => !this.#taken.includes(id)),
+    };
+    this.check();
+  }
+
+  /** Takes a result and forgets its work at once, since the list that no longer holds it may be heard late. */
+  async #take(id: number): Promise<boolean> {
+    const isOwn = await this.source.take(id);
+    if (this.#list.works.some((work) => work.id === id)) {
+      this.#taken = [...this.#taken, id];
+      this.#hear(this.#list);
+    }
+    return isOwn;
   }
 
   async #readAgain(): Promise<void> {
@@ -305,7 +323,7 @@ export class BackupWorks implements PageBackupWork {
     const tell = this.#tell;
     this.#telling = [...this.#telling, work.id];
     try {
-      if (await this.source.take(work.id)) {
+      if (await this.#take(work.id)) {
         tell(work);
       }
     } catch (error) {
