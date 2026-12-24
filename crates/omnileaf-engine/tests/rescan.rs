@@ -34,10 +34,11 @@ use omnileaf_engine::{
 };
 #[cfg(not(feature = "rar"))]
 use omnileaf_engine::{FileType, SkippedType};
-use omnileaf_formats::fingerprint_book;
+use omnileaf_formats::{fingerprint_book, pages_digest};
 use omnileaf_sync_proto::{BookId, SeriesId, norm};
 #[cfg(feature = "rar")]
 use omnileaf_testkit::RarFormat;
+use omnileaf_testkit::{Compression, colliding_books};
 #[cfg(feature = "rar")]
 use rar_books::write_rar_book;
 use scanned::{Scanned, owned, whole_page};
@@ -971,6 +972,35 @@ async fn invariant_a_new_book_takes_nothing_from_a_book_found_again_in_a_later_b
 
     volumes
         .hold_after_each_of_two_rescans(&expected, &[volumes.book(32)])
+        .await;
+}
+
+#[tokio::test]
+async fn invariant_a_book_waiting_for_a_later_batch_marks_nothing_for_the_one_it_replaces() {
+    let last = LONGER_THAN_A_BATCH;
+    let volumes = Volumes::new("rescan-waiting-collision", last, &[1]).await;
+    let [shared, sharing] = colliding_books(Compression::Stored).unwrap();
+    let holder = volumes.folder.path("Sample Series 03/v01.cbz");
+    fs::create_dir_all(holder.parent().unwrap()).unwrap();
+    fs::write(&holder, shared).unwrap();
+    volumes.folder.rescan().await;
+    for number in 2..=last {
+        mark_changed(&volumes.file(number));
+    }
+    volumes.rename(&[(1, last + 1)]);
+    fs::write(volumes.file(1), sharing).unwrap();
+    mark_changed(&volumes.file(1));
+    let sharing = BookId::split(
+        &fingerprint_book(&volumes.file(1)).unwrap(),
+        &pages_digest(&volumes.file(1)).unwrap(),
+    )
+    .unwrap();
+    let mut expected = vec![(1, sharing)];
+    expected.extend((2..=last).map(|number| (number, volumes.book(number))));
+    expected.push((last + 1, volumes.book(1)));
+
+    volumes
+        .hold_after_each_of_two_rescans(&expected, &[volumes.book(1)])
         .await;
 }
 
