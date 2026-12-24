@@ -116,6 +116,7 @@ use crate::{
     series_details::shown_details,
     series_overview::SeriesDetailSources,
     stand_ins::found,
+    tree_standing::TreeStandings,
 };
 
 pub(crate) const DATABASE_FILE: &str = "library.sqlite";
@@ -195,7 +196,7 @@ pub struct Library {
     pub(crate) local_storage: Arc<dyn omnileaf_formats::Storage>,
     open_tree: Option<OpenTree>,
     keep_tree: Option<OpenTree>,
-    ask_tree_standing: Option<AskTreeStanding>,
+    tree_standings: TreeStandings,
     reading_trees: sync::Mutex<Vec<(AndroidTree, Arc<dyn omnileaf_formats::Storage>)>>,
     pub(crate) opened_files: OpenedFiles,
 }
@@ -647,7 +648,7 @@ impl Library {
             private_places,
             open_tree: None,
             keep_tree: None,
-            ask_tree_standing: None,
+            tree_standings: TreeStandings::default(),
             reading_trees: sync::Mutex::default(),
             opened_files: OpenedFiles::default(),
         };
@@ -679,7 +680,7 @@ impl Library {
     #[must_use]
     pub fn asking_after_trees_with(self, ask: AskTreeStanding) -> Self {
         Self {
-            ask_tree_standing: Some(ask),
+            tree_standings: TreeStandings::asking_with(ask),
             ..self
         }
     }
@@ -811,7 +812,7 @@ impl Library {
             replaced,
             kind,
             is_new,
-        } = self.link(locator).await?;
+        } = self.link(locator.clone()).await?;
         let offers_order = !matches!(starter, ScanStarter::DroppedFolder) || is_new;
         let linked = (kind == RootKind::Linked && offers_order).then_some(FolderId(root));
         let target = self.target(root, RootKind::Linked, files).await?;
@@ -825,7 +826,8 @@ impl Library {
                 self.noting_writes(on_progress),
             )
             .await?;
-            self.note_availability(root, None, &result.outcome).await?;
+            self.note_availability(root, &locator, None, &result.outcome)
+                .await?;
             self.note_catalog_written();
             let (changes, series, books) = if let RescanOutcome::Rescanned(changes) = result.outcome
             {
@@ -2857,7 +2859,7 @@ impl Library {
         let places = self.places(shares);
         let mut missing = Vec::with_capacity(roots.len());
         for root in roots {
-            missing.push(root.into_missing_folder(&places).await);
+            missing.extend(root.into_missing_folder(&places).await);
         }
         Ok(missing)
     }
@@ -2889,7 +2891,7 @@ impl Library {
     fn places<'a, Shares: ShareLookup>(&'a self, shares: &'a Shares) -> Places<'a, Shares> {
         Places {
             shares,
-            trees: self.ask_tree_standing.as_ref(),
+            trees: &self.tree_standings,
         }
     }
 
@@ -2912,7 +2914,7 @@ impl Library {
             })
             .await?;
         Ok(match root {
-            Some(root) => Some(root.into_missing_folder(&self.places(shares)).await),
+            Some(root) => root.into_missing_folder(&self.places(shares)).await,
             None => None,
         })
     }
@@ -3264,8 +3266,13 @@ impl Library {
             RescanOutcome::Unreachable.into()
         };
         self.let_reading_tree_go(&root.locator);
-        self.note_availability(root.id, root.unavailable_since_ms, &rescan.outcome)
-            .await?;
+        self.note_availability(
+            root.id,
+            &root.locator,
+            root.unavailable_since_ms,
+            &rescan.outcome,
+        )
+        .await?;
         Ok(FolderRescan {
             id,
             name,
@@ -3599,9 +3606,16 @@ impl Library {
     async fn note_availability(
         &self,
         root: RootId,
+        locator: &RootLocator,
         unavailable_since_ms: Option<i64>,
         outcome: &RescanOutcome,
     ) -> Result<(), LibraryError> {
+        match (outcome, locator) {
+            (RescanOutcome::Unreachable, RootLocator::AndroidTree(tree)) => {
+                self.tree_standings.note_failed_scan(root, tree).await;
+            }
+            _ => self.tree_standings.forget_failed_scan(root),
+        }
         let database = self.store.database();
         match (outcome, unavailable_since_ms) {
             (RescanOutcome::Rescanned(_), None) => {}

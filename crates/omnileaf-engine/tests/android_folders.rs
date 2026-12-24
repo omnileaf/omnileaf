@@ -969,12 +969,82 @@ async fn tells_of_an_android_folder_what_android_says_when_it_is_asked_not_what_
     let while_out = problems_of(&library).await;
     now.becomes(HELD);
     let once_in = problems_of(&library).await;
+    assert_eq!(rescan_linked(&library).await, RescanOutcome::Unreachable);
+    let once_looked_for = problems_of(&library).await;
     now.becomes(GRANT_GONE);
     let once_refused = problems_of(&library).await;
 
     assert_eq!(while_out, [FolderProblem::DriveDisconnected]);
-    assert_eq!(once_in, [FolderProblem::Missing]);
+    assert_eq!(once_in, []);
+    assert_eq!(once_looked_for, [FolderProblem::Missing]);
     assert_eq!(once_refused, [FolderProblem::LostAccess]);
+}
+
+#[tokio::test]
+async fn calls_nothing_missing_while_the_rescan_of_a_returned_card_is_still_reading() {
+    let (_home, tree, now, library) =
+        unreachable_phone_tree("tree-card-being-read", CARD_OUT).await;
+    let library = Arc::new(library);
+    now.becomes(HELD);
+    tree.regain_access();
+    tree.change_every_archive(SystemTime::UNIX_EPOCH + ARCHIVES_CHANGED_AT);
+    let mut held = tree.hold_the_next_open();
+    let rescanning = Arc::clone(&library);
+    let mut scanning = tokio::spawn(async move { rescan_linked(&rescanning).await });
+    timeout(GENEROUS_WAIT, held.reached(&mut scanning))
+        .await
+        .unwrap();
+
+    let while_reading = problems_of(&library).await;
+    held.release();
+    timeout(GENEROUS_WAIT, scanning).await.unwrap().unwrap();
+
+    assert_eq!(while_reading, []);
+    assert_eq!(problems_of(&library).await, []);
+}
+
+#[tokio::test]
+async fn waits_for_a_scan_of_this_run_before_calling_a_folder_missing() {
+    let (home, tree, _now, library) = unreachable_phone_tree("tree-new-run", HELD).await;
+    assert_eq!(problems_of(&library).await, [FolderProblem::Missing]);
+    drop(library);
+    let (_now, reopened) = StandingNow::answering(open_reading(home.path(), &tree).await, HELD);
+
+    let at_launch = problems_of(&reopened).await;
+    assert_eq!(rescan_linked(&reopened).await, RescanOutcome::Unreachable);
+
+    assert_eq!(at_launch, []);
+    assert_eq!(problems_of(&reopened).await, [FolderProblem::Missing]);
+}
+
+#[tokio::test]
+async fn tells_of_a_lost_grant_and_a_card_that_is_out_before_any_scan_of_this_run() {
+    let (home, tree, _now, library) = unreachable_phone_tree("tree-told-at-once", HELD).await;
+    drop(library);
+    let (now, reopened) =
+        StandingNow::answering(open_reading(home.path(), &tree).await, GRANT_GONE);
+
+    let refused = problems_of(&reopened).await;
+    now.becomes(CARD_OUT);
+    let out = problems_of(&reopened).await;
+
+    assert_eq!(refused, [FolderProblem::LostAccess]);
+    assert_eq!(out, [FolderProblem::DriveDisconnected]);
+}
+
+#[tokio::test]
+async fn waits_again_for_a_folder_called_missing_whose_card_was_out_since() {
+    let (_home, _tree, now, library) = unreachable_phone_tree("tree-card-out-since", HELD).await;
+    assert_eq!(problems_of(&library).await, [FolderProblem::Missing]);
+    now.becomes(CARD_OUT);
+    assert_eq!(
+        problems_of(&library).await,
+        [FolderProblem::DriveDisconnected]
+    );
+
+    now.becomes(HELD);
+
+    assert_eq!(problems_of(&library).await, []);
 }
 
 #[tokio::test]
