@@ -689,6 +689,7 @@ test.describe("in a long strip", () => {
             strip.clientHeight / 2;
         }
       });
+    await framesPassed(page);
     const slider = page.getByRole("slider", { name: "Page", exact: true });
     await expect(slider).toHaveValue("2");
     await openSettings(page);
