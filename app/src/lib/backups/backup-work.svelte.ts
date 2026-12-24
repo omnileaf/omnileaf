@@ -44,6 +44,11 @@ export type Claim = "own" | "elsewhere" | "letGo";
 
 /** A page's hold on a result it is about to tell in its own way, which leaving gives back to the app. */
 export interface Attending {
+  /** How the work ended, by its command's answer or, for a command that stops with no answer at all, by the list. */
+  readonly ending: <Answer>(
+    command: Promise<Answer>,
+    outcomeOf: (answer: Answer) => BackupWorkOutcome,
+  ) => Promise<BackupWorkOutcome>;
   /** Waits until the result may be told, then answers whose it is; not the page's once the page was left. */
   readonly claim: (isFailure: boolean) => Promise<Claim>;
   readonly leave: () => void;
@@ -51,8 +56,8 @@ export interface Attending {
 
 /** A page's hold on work begun before it was opened. */
 export interface Following {
-  /** The ended work once its result may be told, or nothing once the page was left or the result told elsewhere. */
-  readonly result: () => Promise<EndedWork | undefined>;
+  /** The ended work once its result may be told, or nothing once the page was left or the result told elsewhere, or that the backup it got was let go of first. */
+  readonly result: () => Promise<EndedWork | "letGo" | undefined>;
   readonly leave: () => void;
 }
 
@@ -60,7 +65,7 @@ export interface Following {
 export interface PageBackupWork {
   /** Takes on the result of the work of a kind the page is about to begin. */
   readonly attend: (kind: BackupWorkKind) => Attending;
-  /** The work of one of these kinds that runs, or that arrived and waits for a page, with no page holding it. */
+  /** The work of one of these kinds that runs, or that arrived and waits for a page, with no page holding it. Work still at a system picker is left out: nobody opens a page behind an open one, so its answer was lost. */
   readonly unattended: (
     ...kinds: readonly BackupWorkKind[]
   ) => BackupWork | undefined;
@@ -80,6 +85,7 @@ export interface SharedBackupWork extends PageBackupWork {
 /** The work of a page whose results nothing else follows, so each is its own to tell. */
 export const UNFOLLOWED_WORK: PageBackupWork = {
   attend: () => ({
+    ending: (command, outcomeOf) => command.then(outcomeOf),
     claim: () => Promise.resolve("own"),
     leave: () => undefined,
   }),
@@ -216,7 +222,7 @@ export class BackupWorks implements SharedBackupWork {
       (work) =>
         kinds.includes(work.kind.kind) &&
         !this.#isHeld(work) &&
-        (!hasEnded(work) || awaitsPage(work)),
+        (hasEnded(work) ? awaitsPage(work) : work.stage !== "picking"),
     );
   }
 
@@ -232,7 +238,10 @@ export class BackupWorks implements SharedBackupWork {
     return {
       attend: (kind) => {
         this.#takeBackFailures((failure) => takesOver(kind, failure.kind));
+        const isBegun = this.#begunFromNow(kind);
         return {
+          ending: (command, outcomeOf) =>
+            this.#ending(command.then(outcomeOf), isBegun),
           claim: async () => {
             await this.#readAgain();
             return "elsewhere";
@@ -253,11 +262,10 @@ export class BackupWorks implements SharedBackupWork {
 
   attend(kind: BackupWorkKind): Attending {
     this.#takeBackFailures((failure) => takesOver(kind, failure.kind));
-    const earlier = this.#newestId;
-    const hold = this.#hold(
-      (work) => work.kind.kind === kind && work.id > earlier,
-    );
+    const hold = this.#hold(this.#begunFromNow(kind));
     return {
+      ending: (command, outcomeOf) =>
+        this.#ending(command.then(outcomeOf), hold.matches, hold.isLeft),
       leave: hold.leave,
       claim: async (isFailure) => {
         try {
@@ -266,9 +274,7 @@ export class BackupWorks implements SharedBackupWork {
             return "elsewhere";
           }
           await this.#readAgain();
-          const own = this.#list.works.findLast(
-            (work) => hold.matches(work) && hasEnded(work),
-          );
+          const own = this.#ended(hold.matches);
           if (own === undefined) {
             return hold.wasListed() ? "letGo" : "own";
           }
@@ -282,10 +288,8 @@ export class BackupWorks implements SharedBackupWork {
 
   follow({ id }: BackupWork): Following {
     const hold = this.#hold((work) => work.id === id);
-    const ended = (): EndedWork | undefined =>
-      this.#list.works.find(
-        (work): work is EndedWork => work.id === id && hasEnded(work),
-      );
+    const ended = (): EndedWork | undefined => this.#ended(hold.matches);
+    let hasArrived = false;
     const isGone = (): boolean =>
       this.#list.works.every((work) => work.id !== id);
     return {
@@ -294,6 +298,7 @@ export class BackupWorks implements SharedBackupWork {
         try {
           await this.#until(() => {
             const work = ended();
+            hasArrived ||= work !== undefined && awaitsPage(work);
             return (
               hold.isLeft() ||
               isGone() ||
@@ -301,14 +306,51 @@ export class BackupWorks implements SharedBackupWork {
             );
           });
           const work = ended();
-          return !hold.isLeft() && work !== undefined && (await this.#take(id))
-            ? work
-            : undefined;
+          if (hold.isLeft()) {
+            return undefined;
+          }
+          if (work === undefined) {
+            return hasArrived ? "letGo" : undefined;
+          }
+          return (await this.#take(id)) ? work : undefined;
         } finally {
           hold.leave();
         }
       },
     };
+  }
+
+  #begunFromNow(kind: BackupWorkKind): (work: BackupWork) => boolean {
+    const earlier = this.#newestId;
+    return (work) => work.kind.kind === kind && work.id > earlier;
+  }
+
+  #ended(matches: (work: BackupWork) => boolean): EndedWork | undefined {
+    return this.#list.works.findLast(
+      (work): work is EndedWork => matches(work) && hasEnded(work),
+    );
+  }
+
+  /** Answers as the command does, or as the list says its work ended when that is heard first, since a command that stops on an error of the app's own never answers. */
+  #ending(
+    answered: Promise<BackupWorkOutcome>,
+    matches: (work: BackupWork) => boolean,
+    isLeft: () => boolean = () => false,
+  ): Promise<BackupWorkOutcome> {
+    return new Promise((resolve, reject) => {
+      let isAnswered = false;
+      void this.#until(() => {
+        const work = this.#ended(matches);
+        if (work !== undefined) {
+          resolve(work.outcome);
+        }
+        return work !== undefined || isAnswered || isLeft();
+      });
+      answered.then(resolve, reject).finally(() => {
+        isAnswered = true;
+        this.check();
+      });
+    });
   }
 
   #hold(matches: (work: BackupWork) => boolean) {

@@ -1,6 +1,5 @@
 import { CircleCheck } from "@lucide/svelte";
 
-import { namedDay } from "#lib/backups/backup-dates.ts";
 import {
   type PageBackupWork,
   UNFOLLOWED_WORK,
@@ -8,6 +7,7 @@ import {
 import { refusalWords } from "#lib/backups/backup-words.ts";
 import {
   type RestoreCommands,
+  restoredOlderNotice,
   RestoreFlow,
   type RestoreSource,
 } from "#lib/backups/restore-flow.svelte.ts";
@@ -92,9 +92,7 @@ export class Returning {
           kind === "home" && this.#offerFile(refusal),
         restoredNotice: () =>
           this.#source === "home" && this.#olderDay !== undefined
-            ? failureNotice(
-                m.backups_restored_older({ day: namedDay(this.#olderDay) }),
-              )
+            ? restoredOlderNotice(this.#olderDay)
             : undefined,
         keepsRefused: true,
         arrivedFromHome: (home) => {

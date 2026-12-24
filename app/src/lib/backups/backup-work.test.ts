@@ -4,6 +4,7 @@ import type {
   AutomaticBackups,
   BackupWork,
   BackupWorkList,
+  BackupWorkOutcome,
   FailureKind,
 } from "#lib/ipc/bindings.ts";
 import { FakeBackupWork } from "#lib/ipc/fake-backup-work.ts";
@@ -129,6 +130,7 @@ function app(scenario: Scenario = {}) {
     },
   };
   const sight = { isSeen: true, isBookOpen: false };
+  const taking: { meanwhile: () => void } = { meanwhile: () => undefined };
   const open = () => {
     const works = new BackupWorks(
       {
@@ -139,7 +141,11 @@ function app(scenario: Scenario = {}) {
             heard.delete(hear);
           });
         },
-        take: (id) => Promise.resolve(work.commands.takeBackupResult(id)),
+        take: (id) => {
+          const taken = work.commands.takeBackupResult(id);
+          taking.meanwhile();
+          return Promise.resolve(taken);
+        },
       },
       { isSeen: () => sight.isSeen, isBookOpen: () => sight.isBookOpen },
     );
@@ -177,6 +183,7 @@ function app(scenario: Scenario = {}) {
     work,
     works,
     sight,
+    taking,
     shown,
     offers,
     withdrawn,
@@ -194,6 +201,11 @@ function app(scenario: Scenario = {}) {
       for (const gate of gates.splice(0)) {
         gate();
       }
+    },
+    /** Commands asked from now on answer at once, while those already asked never do. */
+    loseAnswers: () => {
+      waits.isOn = false;
+      gates.splice(0);
     },
     /** The page is loaded again: every object of the page before is gone. */
     reload: () => {
@@ -627,4 +639,223 @@ test("a restore the app was closed in that changed nothing is taken without a wo
 
   expect(at.shown).toEqual([]);
   expect(at.isListed().works).toEqual([]);
+});
+
+const SAFETY_COPY = {
+  id: { place: "homeBackups", file: "copy.omnileaf-backup" },
+  digest: "digest",
+} as const;
+
+const RESTORED: BackupWorkOutcome = {
+  kind: "restoreEnded",
+  outcome: {
+    kind: "restored",
+    safetyCopy: SAFETY_COPY,
+    foldersToLink: [],
+    historyLeftOut: null,
+  },
+};
+
+/** What an open page shows once the work it began ended with its command never answering. */
+async function stopped(
+  kind: Parameters<FakeBackupWork["stop"]>[0],
+  outcome?: BackupWorkOutcome,
+) {
+  const at = app();
+  const page = at.backupsPage();
+  const flow = at.restoreFlow();
+  const copy = at.copy();
+  const beginnings: Partial<Record<typeof kind, () => Promise<void>>> = {
+    gettingFile: () => flow.choose({ kind: "file" }),
+    restoring: () => flow.confirm(),
+    undoing: () => flow.undo(SAFETY_COPY),
+    backingUp: () => page.backUpNow(),
+    savingCopy: () => copy.saveCopy(),
+  };
+  if (kind === "restoring") {
+    await flow.choose({ kind: "file" });
+  }
+  copy.open();
+  at.hold();
+  void beginnings[kind]?.();
+  await settled();
+  at.work.stop(kind, outcome);
+  await settled();
+  return {
+    isBusy: page.isBackingUp || copy.isSaving || flow.isBusy,
+    told: titles([...at.shown, ...at.offers]),
+    left: at.isListed().works,
+  };
+}
+
+test.each([
+  ["gettingFile", undefined, ["Couldn’t restore. Nothing changed."]],
+  ["restoring", RESTORED, ["Library restored"]],
+  [
+    "undoing",
+    { kind: "undoEnded", outcome: "undone" } as const,
+    ["Restore undone"],
+  ],
+  ["backingUp", undefined, ["Couldn’t back up. Nothing was saved."]],
+  ["savingCopy", undefined, ["Couldn’t save the copy."]],
+] as const)(
+  "an open page whose %s ended with no answer is free again and tells it once",
+  async (kind, outcome, told) => {
+    expect(await stopped(kind, outcome)).toEqual({
+      isBusy: false,
+      told,
+      left: [],
+    });
+  },
+);
+
+test.each(["restoring", "undoing"] as const)(
+  "%s that broke with nothing to tell whether it happened frees its page and claims nothing",
+  async (kind) => {
+    expect(await stopped(kind)).toEqual({ isBusy: false, told: [], left: [] });
+  },
+);
+
+test.each([
+  { kind: "broke" },
+  { kind: "notFinished" },
+  { kind: "restoreEnded", outcome: { kind: "notFinished" } },
+] as const satisfies BackupWorkOutcome[])(
+  "a restore that ended as %o once its page was left claims nothing",
+  async (outcome) => {
+    const at = await leftMidRestore();
+
+    at.work.stop("restoring", outcome);
+    await settled();
+
+    expect(at.shown).toEqual([]);
+    expect(at.isListed().works).toEqual([]);
+  },
+);
+
+test("a restore whose command answers that it was not finished lets its page go without a claim", async () => {
+  const at = app();
+  const flow = at.restoreFlow();
+  await flow.choose({ kind: "file" });
+  at.hold();
+  const restoring = flow.confirm();
+  at.work.stop("restoring", { kind: "notFinished" });
+  await restoring;
+
+  expect(flow.step.kind).toBe("idle");
+  expect(at.shown).toEqual([]);
+});
+
+test("Try again works once more after a try from the app's notice ended with no answer", async () => {
+  const at = await failedOnceLeft();
+  at.hold();
+  at.failure.action?.run();
+  await settled();
+  at.work.stop("backingUp");
+  at.loseAnswers();
+  await settled();
+
+  at.shown.at(-1)?.action?.run();
+  await settled();
+
+  expect(titles(at.shown).at(-1)).toBe("Backed up");
+});
+
+test("a page opened while a picker's answer was lost is not busy with it", async () => {
+  const at = app();
+  const left = at.restoreFlow();
+  at.hold();
+  void left.choose({ kind: "file" });
+  left.dispose();
+  const leftCopy = at.copy();
+  leftCopy.open();
+  void leftCopy.saveCopy();
+  leftCopy.dispose();
+  await settled();
+  at.work.reach("savingCopy", "picking");
+
+  const flow = at.restoreFlow();
+  const copy = at.copy();
+  const whilePicking = [flow.toResume, at.works.unattended("savingCopy")];
+  await copy.resume();
+  at.work.reach("gettingFile", "gettingFile");
+
+  expect(whilePicking).toEqual([undefined, undefined]);
+  expect(copy.isSaving).toBe(false);
+  expect(flow.toResume?.kind.kind).toBe("gettingFile");
+});
+
+test("a failure told as its page is left offers no try that would do nothing", async () => {
+  const at = app({ backUpNow: "fails" });
+  const page = at.backupsPage();
+  at.taking.meanwhile = () => {
+    page.dispose();
+  };
+
+  await page.backUpNow();
+  await settled();
+
+  expect(titles(at.shown)).toEqual(["Couldn’t back up. Nothing was saved."]);
+  expect(at.shown[0]?.action).toBeUndefined();
+});
+
+test("a backup let go while a page that took it on was hidden asks to be chosen again", async () => {
+  const at = app();
+  const left = at.restoreFlow();
+  at.hold();
+  void left.choose({ kind: "file" });
+  left.dispose();
+  await settled();
+  at.work.reach("gettingFile", "gettingFile");
+  const flow = at.restoreFlow();
+  const resuming = flow.resume(flow.toResume as BackupWork);
+  at.sight.isSeen = false;
+  at.letThrough();
+  await settled();
+  at.work.forget("gettingFile");
+
+  at.sight.isSeen = true;
+  at.works.check();
+  await resuming;
+
+  expect(flow.step.kind).toBe("idle");
+  expect(titles(at.shown)).toEqual([
+    "Couldn’t restore. Choose the backup again.",
+  ]);
+});
+
+test.each([
+  [{ kind: "bookOpen" }, ["sample-1"]],
+  [{ kind: "safetyCopyNotKept", failure: "outOfSpace" }, ["sample-1"]],
+  [{ kind: "failed" }, []],
+] as const)(
+  "a backup whose restore ended as %o once its page was left is let go of when still held",
+  async (outcome, discarded) => {
+    const at = await leftMidRestore();
+
+    at.work.stop("restoring", { kind: "restoreEnded", outcome });
+    await settled();
+
+    expect(at.shown).toHaveLength(1);
+    expect(at.discarded).toEqual(discarded);
+  },
+);
+
+test("an older backup restored with no page to tell it still says which day it is from", async () => {
+  const at = app({ isFirstLaunch: true });
+
+  at.work.leave(
+    {
+      kind: "restoring",
+      source: { kind: "home", olderDay: "2026-10-11" },
+      previewed: null,
+    },
+    RESTORED,
+  );
+  await settled();
+
+  expect(titles(at.shown)).toEqual([expect.stringContaining("11")]);
+  expect(at.shown[0]).toMatchObject({ tone: "warning" });
+  expect(at.shown[0]?.mayLapse).toBeUndefined();
+  expect(at.offers).toEqual([]);
 });

@@ -169,7 +169,7 @@ export class BackupsPage {
     this.isBackingUp = true;
     try {
       const ended = await following.result();
-      if (ended !== undefined) {
+      if (ended !== undefined && ended !== "letGo") {
         this.tell(ended.outcome);
       }
       if (this.#isActive()) {
@@ -190,15 +190,17 @@ export class BackupsPage {
     const attending = this.works.attend("backingUp");
     this.#leaveWork = attending.leave;
     try {
-      const made = await this.backups.backUpNow();
-      const outcome: BackupWorkOutcome =
-        made.status === "error"
-          ? { kind: "broke" }
-          : { kind: "backedUp", outcome: made.data };
+      const outcome = await attending.ending(
+        this.backups.backUpNow(),
+        (made): BackupWorkOutcome =>
+          made.status === "error"
+            ? { kind: "broke" }
+            : { kind: "backedUp", outcome: made.data },
+      );
       if ((await attending.claim(isFailure(outcome))) !== "elsewhere") {
         this.tell(outcome);
       }
-      if (this.#isActive() && made.status === "ok") {
+      if (this.#isActive() && outcome.kind === "backedUp") {
         await this.#readStatus();
         void this.#readRecent();
       }
@@ -241,17 +243,18 @@ export class BackupsPage {
   }
 
   #fail(title: string, offersRetry: boolean): void {
-    const failure = offersRetry
-      ? {
-          ...failureNotice(title),
-          action: {
-            label: m.backups_try_again(),
-            run: () => {
-              void this.backUpNow();
+    const failure =
+      offersRetry && this.#isActive()
+        ? {
+            ...failureNotice(title),
+            action: {
+              label: m.backups_try_again(),
+              run: () => {
+                void this.backUpNow();
+              },
             },
-          },
-        }
-      : failureNotice(title, MAY_LAPSE);
+          }
+        : failureNotice(title, MAY_LAPSE);
     this.#shownFailure = failure;
     this.notices().show(failure);
     this.works.toldFailure("backingUp", () => {

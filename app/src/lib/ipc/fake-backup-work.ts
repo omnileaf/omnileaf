@@ -72,6 +72,26 @@ export class FakeBackupWork {
     this.#end(this.#begin(kind, "restoring"), outcome);
   }
 
+  /** Lists the running work of a kind as ended while its command still has not answered, as the core does when the command stops on an error of the app's own. */
+  stop(kind: Kind["kind"], outcome: Outcome = { kind: "broke" }): void {
+    for (const work of this.#list.works) {
+      if (work.kind.kind === kind && work.outcome === null) {
+        this.#end(work.id, outcome);
+      }
+    }
+  }
+
+  /** Moves the running work of a kind on to another stage. */
+  reach(kind: Kind["kind"], stage: Work["stage"]): void {
+    this.#change(
+      this.#list.works.map((work) =>
+        work.kind.kind === kind && work.outcome === null
+          ? { ...work, stage }
+          : work,
+      ),
+    );
+  }
+
   /** Takes off every result of a kind untold, as the core does once the backup it names was let go. */
   forget(kind: Kind["kind"]): void {
     this.#change(

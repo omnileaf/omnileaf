@@ -1,7 +1,11 @@
 import { CircleCheck } from "@lucide/svelte";
 
 import { assertNever } from "#lib/assert-never.ts";
-import type { commands, SavedCopy } from "#lib/ipc/bindings.ts";
+import type {
+  BackupWorkOutcome,
+  commands,
+  SavedCopy,
+} from "#lib/ipc/bindings.ts";
 import { failureNotice, MAY_LAPSE } from "#lib/notices/notice-failure.ts";
 import type { Notice, Notices } from "#lib/notices/notices.ts";
 import { m } from "#lib/paraglide/messages.js";
@@ -107,10 +111,14 @@ export class SaveCopy {
     let answer: SavedCopy | undefined;
     let isOwn: boolean;
     try {
-      const saved = await this.save(
-        this.password === "" ? null : this.password,
+      const outcome = await attending.ending(
+        this.save(this.password === "" ? null : this.password),
+        (saved): BackupWorkOutcome =>
+          saved.status === "error"
+            ? { kind: "broke" }
+            : { kind: "copySaved", outcome: saved.data },
       );
-      answer = saved.status === "error" ? undefined : saved.data;
+      answer = outcome.kind === "copySaved" ? outcome.outcome : undefined;
       isOwn = (await attending.claim(answer?.kind !== "saved")) !== "elsewhere";
     } finally {
       this.isSaving = false;
@@ -130,13 +138,13 @@ export class SaveCopy {
     this.#leaveWork = following.leave;
     this.open();
     this.isSaving = true;
-    let ended: EndedWork | undefined;
+    let ended: EndedWork | "letGo" | undefined;
     try {
       ended = await following.result();
     } finally {
       this.isSaving = false;
     }
-    if (ended !== undefined) {
+    if (ended !== undefined && ended !== "letGo") {
       this.tell(
         ended.outcome.kind === "copySaved" ? ended.outcome.outcome : undefined,
       );

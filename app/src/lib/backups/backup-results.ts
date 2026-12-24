@@ -1,12 +1,17 @@
 import { CircleCheck } from "@lucide/svelte";
 
 import { assertNever } from "#lib/assert-never.ts";
-import type { commands } from "#lib/ipc/bindings.ts";
+import type { commands, RestoreOutcome } from "#lib/ipc/bindings.ts";
 import type { Notices } from "#lib/notices/notices.ts";
 
 import type { EndedWork, PageBackupWork } from "./backup-work.svelte.ts";
 import { type BackupsCommands, BackupsPage } from "./backups-page.svelte.ts";
-import { type RestoreCommands, RestoreFlow } from "./restore-flow.svelte.ts";
+import {
+  keepsBackup,
+  type RestoreCommands,
+  restoredOlderNotice,
+  RestoreFlow,
+} from "./restore-flow.svelte.ts";
 import { SaveCopy } from "./save-copy.svelte.ts";
 
 export interface ResultsTold {
@@ -19,11 +24,6 @@ export interface ResultsTold {
   readonly offersUndo: () => boolean;
   readonly isUndoOn: () => boolean;
   readonly usesStandIns: () => boolean;
-}
-
-/** What to say of a restore or an Undo the app was closed in, which changed nothing: silent until its words are approved. */
-export function unfinishedRestoreWords(): string | undefined {
-  return undefined;
 }
 
 /** Tells results of backup work with the words of the page that began it, once that page is gone. */
@@ -73,7 +73,7 @@ export function backupResultsTeller({
         tellRefused(outcome.home.chosen);
         return;
       case "restoreEnded":
-        restore.tellRestored(outcome.outcome);
+        tellRestored(kind, outcome.outcome);
         return;
       case "undoEnded":
         restore.tellUndone(outcome.outcome);
@@ -84,13 +84,9 @@ export function backupResultsTeller({
       case "copySaved":
         copy.tell(outcome.outcome);
         return;
-      case "notFinished": {
-        const title = unfinishedRestoreWords();
-        if (title !== undefined) {
-          notices().show({ tone: "plain", icon: CircleCheck, title });
-        }
+      case "notFinished":
+        restore.tellNotFinished();
         return;
-      }
       case "broke":
         tellBroke(kind.kind);
         return;
@@ -101,6 +97,28 @@ export function backupResultsTeller({
     }
   };
 
+  function tellRestored(
+    kind: EndedWork["kind"],
+    outcome: RestoreOutcome,
+  ): void {
+    if (
+      (kind.kind === "restoring" || kind.kind === "undoing") &&
+      kind.previewed !== null &&
+      keepsBackup(outcome)
+    ) {
+      void commands.discardChosenBackup(kind.previewed.handle);
+    }
+    const olderDay =
+      kind.kind === "restoring" && kind.source.kind === "home"
+        ? kind.source.olderDay
+        : null;
+    if (outcome.kind === "restored" && olderDay !== null) {
+      notices().show(restoredOlderNotice(olderDay));
+    } else {
+      restore.tellRestored(outcome);
+    }
+  }
+
   function tellRefused(
     chosen: Extract<EndedWork["outcome"], { kind: "chosen" }>["chosen"],
   ): void {
@@ -109,16 +127,11 @@ export function backupResultsTeller({
     }
   }
 
+  /** Says what broke; of a restore or its Undo nothing tells whether it happened, so nothing is claimed. */
   function tellBroke(kind: EndedWork["kind"]["kind"]): void {
     switch (kind) {
       case "gettingFile":
         restore.tellNotChosen(undefined);
-        return;
-      case "restoring":
-        restore.tellRestored({ kind: "failed" });
-        return;
-      case "undoing":
-        restore.tellUndone("failed");
         return;
       case "backingUp":
         backups.tell({ kind: "broke" });
@@ -126,6 +139,8 @@ export function backupResultsTeller({
       case "savingCopy":
         copy.tell(undefined);
         return;
+      case "restoring":
+      case "undoing":
       case "automaticRun":
         return;
       default:
