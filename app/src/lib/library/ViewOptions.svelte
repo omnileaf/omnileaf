@@ -234,7 +234,7 @@
         {#if leastContent > 0}
           <span
             aria-hidden="true"
-            class="pointer-events-none absolute inset-s-none inset-bs-none"
+            class="pointer-events-none absolute inset-none"
             style:block-size={`${String(leastContent)}px`}
           ></span>
         {/if}

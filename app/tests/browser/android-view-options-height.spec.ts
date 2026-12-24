@@ -6,7 +6,6 @@ import { sampleLibraryOn } from "./screens.ts";
 import { choose, openViewOptions, viewOptions } from "./view-options.ts";
 
 const PHONE = { width: 426, height: 952 };
-const SHORT_PHONE = { width: 426, height: 700 };
 const TURNED = { width: 426, height: 500 };
 
 const sample = sampleLibraryOn("android");
@@ -24,13 +23,9 @@ function displayRow(options: Locator): Locator {
   return options.getByRole("radiogroup", { name: "Display" });
 }
 
-async function openAt(
-  page: Page,
-  shown: LibraryDisplay,
-  screen = PHONE,
-): Promise<Locator> {
+async function openAt(page: Page, shown: LibraryDisplay): Promise<Locator> {
   display = shown;
-  await page.setViewportSize(screen);
+  await page.setViewportSize(PHONE);
   await page.goto("/");
   return openViewOptions(page);
 }
@@ -64,11 +59,11 @@ test.describe(
       });
     }
 
-    test("keeps the Display row still on a short screen whose sheet is scrolled", async ({
+    test("keeps the Display row still in a sheet scrolled to its end", async ({
       page,
     }) => {
-      const options = await openAt(page, "grid", SHORT_PHONE);
-      await displayRow(options).evaluate((row) => {
+      const options = await openAt(page, "grid");
+      const scrolled = await displayRow(options).evaluate((row) => {
         let scroller = row.parentElement;
         while (
           scroller !== null &&
@@ -76,8 +71,11 @@ test.describe(
         ) {
           scroller = scroller.parentElement;
         }
-        scroller?.scrollTo({ top: 30 });
+        scroller?.scrollTo({ top: scroller.scrollHeight });
+        return scroller?.scrollTop ?? 0;
       });
+      expect(scrolled).toBeGreaterThan(0);
+      await expect(displayRow(options)).toBeInViewport({ ratio: 1 });
       const row = await boxOf(displayRow(options));
 
       await choose(options, "List");
