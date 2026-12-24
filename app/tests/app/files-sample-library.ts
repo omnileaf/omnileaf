@@ -26,6 +26,10 @@ const SETTINGS_LINK = mainNavigationLink("Settings");
 const LIBRARY_SETTINGS_LINK = xpath("//main//a[@href='/settings/library']");
 const ADD_FOLDER_BUTTON = xpath("//button[normalize-space()='Add a folder']");
 
+const SHOW_ROOTS = xpath("//*[@content-desc='Show roots']");
+const SD_CARD_ROOT = xpath(
+  "//*[@resource-id='com.android.documentsui:id/roots_list']//*[@resource-id='android:id/title'][contains(@text, 'SD card')]",
+);
 const DEVICE_STORAGE_CRUMB = xpath(
   "(//*[contains(@resource-id, ':id/breadcrumb_text')])[1]",
 );
@@ -45,7 +49,7 @@ function pickerFolder(name: string): Locator {
   return xpath(`//*[@resource-id='android:id/title'][@text='${name}']`);
 }
 
-interface FolderInFiles {
+export interface FolderInFiles {
   readonly name: string;
   readonly parent: string;
 }
@@ -56,7 +60,7 @@ export interface SampleLibraryFixture extends FolderInFiles {
   remove(): Promise<void>;
 }
 
-async function fillSampleLibrary(
+export async function fillSampleLibrary(
   fixture: DocumentsFixture,
 ): Promise<SampleLibraryFixture> {
   const name = `${SAMPLE_LIBRARY.name} ${fixture.id}`;
@@ -124,6 +128,16 @@ export function useSampleLibraryFromFiles(
   });
 }
 
+async function useFolderInPicker(
+  session: Session,
+  { parent, name }: FolderInFiles,
+): Promise<void> {
+  await (await session.waitFor(pickerFolder(parent))).click();
+  await (await session.waitFor(pickerFolder(name))).click();
+  await (await session.waitFor(USE_THIS_FOLDER)).click();
+  await (await session.waitFor(ALLOW)).click();
+}
+
 /** Walks the Files picker from the device's own storage, since it reopens where it was last left. */
 export async function pickSampleLibrary(
   session: Session,
@@ -134,10 +148,20 @@ export async function pickSampleLibrary(
       await session.waitFor(DEVICE_STORAGE_CRUMB, PICKER_APPEARS_TIMEOUT_MS)
     ).click();
     await (await session.waitFor(pickerFolder("Documents"))).click();
-    await (await session.waitFor(pickerFolder(sample.parent))).click();
-    await (await session.waitFor(pickerFolder(sample.name))).click();
-    await (await session.waitFor(USE_THIS_FOLDER)).click();
-    await (await session.waitFor(ALLOW)).click();
+    await useFolderInPicker(session, sample);
+  });
+}
+
+export async function pickSampleLibraryOnSdCard(
+  session: Session,
+  sample: FolderInFiles,
+): Promise<void> {
+  await session.inNativeContext(async () => {
+    await (
+      await session.waitFor(SHOW_ROOTS, PICKER_APPEARS_TIMEOUT_MS)
+    ).click();
+    await (await session.waitFor(SD_CARD_ROOT)).click();
+    await useFolderInPicker(session, sample);
   });
 }
 
@@ -152,12 +176,13 @@ export async function cancelFilesPicker(session: Session): Promise<void> {
 export async function addSampleLibraryFromFiles(
   session: Session,
   sample: FolderInFiles,
+  pick = pickSampleLibrary,
 ): Promise<void> {
   await openLibraryPage(session);
   await (await session.waitFor(SETTINGS_LINK)).click();
   await (await session.waitFor(LIBRARY_SETTINGS_LINK)).click();
   await (await session.waitFor(ADD_FOLDER_BUTTON)).click();
-  await pickSampleLibrary(session, sample);
+  await pick(session, sample);
   await session.waitFor(FINISHED_SCAN_REPORT, SCAN_TIMEOUT_MS);
   await openLibraryPage(session);
 }
