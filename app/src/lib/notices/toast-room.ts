@@ -62,10 +62,16 @@ function watchRoomBelow(
   resizes.observe(element);
   const stopWatchingRise = watchRise(element, measure);
   const stopListening = on(window, "resize", measure);
-  const stopFollowingScroll = on(window, "scroll", measure, {
-    capture: true,
-    passive: true,
-  });
+  const stopFollowingScroll = on(
+    window,
+    "scroll",
+    ({ target }) => {
+      if (target instanceof Node && target.contains(element)) {
+        measure();
+      }
+    },
+    { capture: true, passive: true },
+  );
   const stopWatchingMotion =
     motion === undefined ? undefined : on(motion, "transitionend", measure);
   return () => {
@@ -90,7 +96,10 @@ export function makesToastRoom(property: string): Attachment<HTMLElement> {
   return (element) => {
     const root = document.documentElement;
     const stop = watchRoomBelow(element, (room) => {
-      root.style.setProperty(property, `${String(room)}px`);
+      const length = `${String(room)}px`;
+      if (root.style.getPropertyValue(property) !== length) {
+        root.style.setProperty(property, length);
+      }
     });
     return () => {
       stop();

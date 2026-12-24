@@ -1,4 +1,4 @@
-import { afterEach, expect, test } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
 
 import { makesToastRoom, restingBoxOf } from "./toast-room";
 
@@ -7,6 +7,7 @@ const MOTION = "10s linear";
 let stopMakingRoom: (() => void) | undefined;
 
 afterEach(() => {
+  vi.restoreAllMocks();
   stopMakingRoom?.();
   stopMakingRoom = undefined;
   document.body.replaceChildren();
@@ -175,4 +176,38 @@ test("follows a bar partly below the screen when what is above it shrinks", asyn
   content.style.height = `${String(window.innerHeight - 120)}px`;
 
   await expect.poll(roomKept).toBe(120);
+});
+
+test("neither measures nor writes when a list that does not hold the bar scrolls", async () => {
+  const { content, bar } = barUnderContent(window.innerHeight - BAR_HEIGHT);
+  const list = document.createElement("div");
+  Object.assign(list.style, { height: "200px", overflow: "auto" });
+  const rows = document.createElement("div");
+  rows.style.height = "2000px";
+  list.append(rows);
+  content.append(list);
+  await framesPassed(3);
+  const measured = vi.spyOn(bar, "getBoundingClientRect");
+  const written = vi.spyOn(document.documentElement.style, "setProperty");
+  const scrolled = vi.fn();
+  list.addEventListener("scroll", scrolled);
+
+  list.scrollTop = 300;
+  await framesPassed(3);
+
+  expect(scrolled).toHaveBeenCalled();
+  expect(measured).not.toHaveBeenCalled();
+  expect(written).not.toHaveBeenCalled();
+});
+
+test("writes nothing when the room it measures has not changed", async () => {
+  const { bar } = barUnderContent(window.innerHeight - BAR_HEIGHT);
+  await framesPassed(3);
+  const measured = vi.spyOn(bar, "getBoundingClientRect");
+  const written = vi.spyOn(document.documentElement.style, "setProperty");
+
+  window.dispatchEvent(new Event("resize"));
+
+  expect(measured).toHaveBeenCalled();
+  expect(written).not.toHaveBeenCalled();
 });
