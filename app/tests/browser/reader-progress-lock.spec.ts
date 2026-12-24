@@ -1,6 +1,13 @@
 import type { Locator, Page } from "@playwright/test";
 
-import { DEFAULT_BACKEND, expect, framesPassed, test } from "./fixtures.ts";
+import {
+  DEFAULT_BACKEND,
+  expect,
+  framesPassed,
+  MEDIUM_MIN_WIDTH,
+  test,
+  viewportOf,
+} from "./fixtures.ts";
 import {
   BOOK_ID,
   BOOK_SERIES_ID,
@@ -275,7 +282,10 @@ test(
     await remove.click();
     await expect.poll(() => bookmarks).toEqual([]);
     expect(notes.size).toBe(0);
-    if (await remove.or(note).first().isVisible()) {
+    const { width, height } = viewportOf(page);
+    if (Math.min(width, height) < MEDIUM_MIN_WIDTH) {
+      await expect(note).toHaveCount(0);
+    } else {
       await closeSettings(page);
     }
 
