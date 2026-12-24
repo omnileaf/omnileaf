@@ -382,6 +382,9 @@
     kept = isDrawn ? worthKeeping(now) : undefined;
     return isDrawn ? now : undefined;
   });
+  const isBusy = $derived(
+    shownSeries.kind === "loading" || chapterAnswer === "waiting",
+  );
   const drawsSeries = $derived(seriesFoundIn(drawnAnswer?.series).length > 0);
   const leadingKey = $derived(
     drawsSeries ? drawnAnswer?.series?.key : drawnAnswer?.chapters?.key,
@@ -1101,6 +1104,7 @@
       <div
         bind:this={answerPane}
         data-search-results-pane
+        aria-busy={isBusy || undefined}
         class={[
           "flex flex-col",
           isAndroidPhone ? "gap-xs" : "gap-search-gap",

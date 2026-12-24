@@ -129,6 +129,7 @@ async function openOn(page: Page, words: string): Promise<void> {
   await page.goto("/search");
   await field(page).fill(words);
   await expect(pane(page)).toBeVisible();
+  await expect(pane(page)).not.toHaveAttribute("aria-busy");
 }
 
 async function changeTo(page: Page, words: string): Promise<void> {
@@ -236,6 +237,23 @@ test.describe("a search's two parts", { tag: "@native" }, () => {
     releaseEvery(seriesReads);
     releaseEvery(chapterReads);
     await expect(series(page)).toHaveCount(3);
+  });
+
+  test("says the results are busy while they are those of the words before", async ({
+    page,
+  }) => {
+    await openOn(page, "both parts");
+    seriesReads.isHolding = true;
+    chapterReads.isHolding = true;
+
+    await changeTo(page, "series alone");
+
+    await expect(pane(page)).toHaveAttribute("aria-busy", "true");
+    releaseEvery(seriesReads);
+    await framesPassed(page);
+    await expect(pane(page)).toHaveAttribute("aria-busy", "true");
+    releaseEvery(chapterReads);
+    await expect(pane(page)).not.toHaveAttribute("aria-busy");
   });
 
   test("opens a chapter title kept from the words before when it is pressed", async ({
