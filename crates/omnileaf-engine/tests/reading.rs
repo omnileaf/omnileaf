@@ -1589,7 +1589,7 @@ async fn a_restore_keeps_a_safety_copy_that_undoes_it_table_by_table() {
         .restore_backup_keeping(
             LibraryBackup::parse(&earlier).unwrap(),
             backup_making(),
-            |copy| async move { Ok::<_, ()>(copy) },
+            |copy| async move { Ok::<_, ()>(copy.bytes) },
         )
         .await
         .unwrap();
@@ -1632,7 +1632,7 @@ async fn a_restore_that_fails_changes_nothing_and_hands_back_its_safety_copy() {
         .restore_backup_keeping(
             LibraryBackup::parse(&earlier).unwrap(),
             backup_making(),
-            |copy| async move { Ok::<_, ()>(copy) },
+            |copy| async move { Ok::<_, ()>(copy.bytes) },
         )
         .await
         .unwrap_err();
@@ -1698,7 +1698,7 @@ async fn a_restore_keeping_a_safety_copy_is_refused_while_a_book_is_open() {
             backup_making(),
             |copy| {
                 asked_to_keep = true;
-                async move { Ok::<_, ()>(copy) }
+                async move { Ok::<_, ()>(copy.bytes) }
             },
         )
         .await
@@ -1918,7 +1918,7 @@ async fn a_restore_says_whether_its_safety_copy_left_history_out() {
         .restore_backup_keeping(
             LibraryBackup::parse(&earlier).unwrap(),
             backup_making(),
-            |copy| async move { Ok::<_, ()>(copy) },
+            |copy| async move { Ok::<_, ()>(copy.bytes) },
         )
         .await
         .unwrap();
@@ -1960,7 +1960,7 @@ async fn a_restore_says_how_much_history_its_safety_copy_left_out() {
         .restore_backup_keeping(
             LibraryBackup::parse(&earlier).unwrap(),
             backup_making(),
-            |copy| async move { Ok::<_, ()>(copy) },
+            |copy| async move { Ok::<_, ()>(copy.bytes) },
         )
         .await
         .unwrap();
@@ -2004,7 +2004,7 @@ async fn refuses_a_bookmark_edit_queued_while_a_restore_keeps_its_safety_copy() 
                         .await
                         .is_pending()
                 );
-                Ok::<_, ()>(copy)
+                Ok::<_, ()>(copy.bytes)
             },
         )
         .await
