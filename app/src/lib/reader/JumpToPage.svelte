@@ -67,7 +67,7 @@
 >
   <ModalContent
     wideClass={CONTENT_DIALOG_PANEL}
-    phoneClass="gap-lg overflow-y-auto px-sheet-inline pbe-page-bottom"
+    phoneClass="gap-lg overflow-y-auto ps-sheet-start pe-sheet-end pbe-page-bottom"
     onDismiss={onClose}
     onOpenAutoFocus={focusInput}
     onCloseAutoFocus={(event: Event) => {

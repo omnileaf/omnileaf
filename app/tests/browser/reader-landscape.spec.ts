@@ -33,6 +33,7 @@ const LANDSCAPE = { width: 952, height: 426 };
 const SHORT_LANDSCAPE = { width: 780, height: 360 };
 const SPLIT_SCREEN = { width: 470, height: 426 };
 const IPHONE_LANDSCAPE = { width: 844, height: 390 };
+const SMALL_IPHONE_LANDSCAPE = { width: 812, height: 375 };
 const NARROW_WINDOW = { width: 240, height: 640 };
 const CAMERA = 68;
 const SYSTEM_BAR = 24;
@@ -118,6 +119,29 @@ async function openMore(page: Page): Promise<Locator> {
   await expect(menu).toBeVisible();
   await settle(menu);
   return menu;
+}
+
+/** Opens each of the reader's bottom sheets in turn and checks it on both sides, its ground still reaching the screen's edges. */
+async function expectSheetsClear(page: Page): Promise<void> {
+  const { width } = viewportOf(page);
+  for (const opener of [
+    page.getByRole("button", { name: "Reading settings", exact: true }),
+    page.getByRole("button", { name: READER_MORE }),
+    page.getByRole("button", { name: /Jump to a book$/ }),
+  ]) {
+    await showBars(page);
+    await opener.click();
+    const sheet = page.getByRole("dialog");
+    await expect(sheet).toBeVisible();
+    await settle(sheet);
+
+    await expectClearOnBothSides(page);
+    const box = await boxOf(sheet);
+    expect(box.x).toBe(0);
+    expect(box.width).toBe(width);
+    await page.keyboard.press("Escape");
+    await expect(sheet).toHaveCount(0);
+  }
 }
 
 async function expectClearOfTheCamera(page: Page, sides: Sides): Promise<void> {
@@ -275,6 +299,16 @@ test.describe("a reader turned on its side on Android", () => {
   );
 
   test(
+    "keeps every sheet's controls beside the camera on a smaller phone",
+    { tag: "@native" },
+    async ({ page }) => {
+      await page.setViewportSize(SHORT_LANDSCAPE);
+      await openReader(page);
+      await expectSheetsClear(page);
+    },
+  );
+
+  test(
     "keeps Guided panels' own bar beside the camera",
     { tag: "@native" },
     async ({ page }) => {
@@ -375,5 +409,18 @@ test.describe("a reader turned on its side on an iPhone", () => {
     await expectClearOnBothSides(page);
     await openSettings(page);
     await expectClearOnBothSides(page);
+  });
+
+  test("keeps every sheet's controls beside the camera on a smaller phone", async ({
+    page,
+    browserName,
+  }) => {
+    test.skip(
+      browserName !== "chromium",
+      "only Chromium can emulate safe areas",
+    );
+    await page.setViewportSize(SMALL_IPHONE_LANDSCAPE);
+    await openReader(page);
+    await expectSheetsClear(page);
   });
 });

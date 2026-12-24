@@ -888,6 +888,12 @@
     var(--spacing-safe-start) + var(--spacing-sm)
   );
   --spacing-series-bar-end: calc(var(--spacing-safe-end) + var(--spacing-sm));
+  --spacing-sheet-start: calc(
+    var(--spacing-safe-start) + var(--spacing-sheet-inline)
+  );
+  --spacing-sheet-end: calc(
+    var(--spacing-safe-end) + var(--spacing-sheet-inline)
+  );
   --spacing-below-pinned-bar: calc(
     var(--spacing-safe-top) + var(--spacing-native-top-bar) + var(--spacing-sm)
   );
