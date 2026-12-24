@@ -422,6 +422,7 @@ export const DEFAULT_BACKEND: FakeBackend = {
   homeBackupMadeOn: () => null,
   chooseHomeBackup: () => ({
     madeOn: null,
+    skippedNewer: false,
     chosen: { kind: "refused", refusal: "unreadable" },
   }),
   recentBackups: () => [],

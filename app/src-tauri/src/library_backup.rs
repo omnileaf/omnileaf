@@ -99,6 +99,8 @@ pub(crate) enum ChosenBackup {
 #[serde(rename_all = "camelCase")]
 pub(crate) struct HomeBackupChosen {
     made_on: Option<String>,
+    /// A newer one there could not be read, so this is not the newest.
+    skipped_newer: bool,
     chosen: ChosenBackup,
 }
 
@@ -492,7 +494,7 @@ where
     }
 }
 
-/// Opens the backups left in the home folder, the newest first, until one is not refused; a password asked for is not a refusal.
+/// Opens the backups left in the home folder, the newest first, passing over those that are damaged or cannot be read; a password asked for is an answer, and so is a backup from a newer app, since updating brings back more than an older backup would.
 #[cfg_attr(
     not(any(target_os = "android", test)),
     expect(dead_code, reason = "only Android restores a backup so far")
@@ -508,15 +510,23 @@ where
     for backup in left {
         let made_on = Some(backup.made_on.clone());
         let chosen = open(backup).await?;
-        let is_refused = matches!(chosen, ChosenBackup::Refused { .. });
-        let answer = HomeBackupChosen { made_on, chosen };
-        if !is_refused {
+        let is_passed_over = matches!(
+            chosen,
+            ChosenBackup::Refused { refusal } if refusal != Refusal::FromNewerApp
+        );
+        let answer = HomeBackupChosen {
+            made_on,
+            skipped_newer: newest_refused.is_some(),
+            chosen,
+        };
+        if !is_passed_over {
             return Ok(answer);
         }
         newest_refused.get_or_insert(answer);
     }
     Ok(newest_refused.unwrap_or(HomeBackupChosen {
         made_on: None,
+        skipped_newer: false,
         chosen: ChosenBackup::Refused {
             refusal: Refusal::Unreadable,
         },
@@ -995,6 +1005,7 @@ mod tests {
             (
                 HomeBackupChosen {
                     made_on: Some("2026-10-11".into()),
+                    skipped_newer: true,
                     chosen: sealed,
                 },
                 2
@@ -1003,18 +1014,46 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn a_backup_at_home_from_a_newer_app_is_never_passed_over_for_older_reading() {
+        let older = ChosenBackup::NeedsPassword {
+            handle: "older".into(),
+        };
+        let (newest, tried) = opened(
+            &["2026-10-12", "2026-10-11"],
+            &[
+                ("2026-10-12", refused(Refusal::FromNewerApp)),
+                ("2026-10-11", older.clone()),
+            ],
+        )
+        .await;
+        let (second, tried_to_second) = opened(
+            &["2026-10-12", "2026-10-11", "2026-10-10"],
+            &[
+                ("2026-10-12", refused(Refusal::Damaged)),
+                ("2026-10-11", refused(Refusal::FromNewerApp)),
+                ("2026-10-10", older),
+            ],
+        )
+        .await;
+
+        assert_eq!(newest.chosen, refused(Refusal::FromNewerApp));
+        assert_eq!(second.chosen, refused(Refusal::FromNewerApp));
+        assert_eq!((tried, tried_to_second), (1, 2));
+    }
+
+    #[tokio::test]
     async fn backups_at_home_that_all_fail_answer_why_the_newest_did() {
         let (chosen, tried) = opened(
             &["2026-10-12", "2026-10-11"],
             &[
-                ("2026-10-12", refused(Refusal::FromNewerApp)),
+                ("2026-10-12", refused(Refusal::NotABackup)),
                 ("2026-10-11", refused(Refusal::Damaged)),
             ],
         )
         .await;
         let (none_left, _) = opened(&[], &[]).await;
 
-        assert_eq!(chosen.chosen, refused(Refusal::FromNewerApp));
+        assert_eq!(chosen.chosen, refused(Refusal::NotABackup));
         assert_eq!(chosen.made_on.as_deref(), Some("2026-10-12"));
         assert_eq!(tried, 2);
         assert_eq!(none_left.chosen, refused(Refusal::Unreadable));

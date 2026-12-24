@@ -35,7 +35,7 @@ function chosen(handle: string): ChosenBackup {
 }
 
 function home(answer: ChosenBackup): HomeBackupChosen {
-  return { madeOn: "2026-10-12", chosen: answer };
+  return { madeOn: "2026-10-12", skippedNewer: false, chosen: answer };
 }
 
 function later<Value>() {

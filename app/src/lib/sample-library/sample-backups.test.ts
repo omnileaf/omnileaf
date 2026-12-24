@@ -114,6 +114,7 @@ test("finds a backup an earlier install left in the home folder only when asked 
   expect(await nothing.homeBackupMadeOn()).toBeNull();
   expect(await nothing.chooseHomeBackup()).toEqual({
     madeOn: null,
+    skippedNewer: false,
     chosen: { kind: "refused", refusal: "unreadable" },
   });
 });

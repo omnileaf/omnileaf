@@ -894,6 +894,8 @@ export type HomeArrival = "moved" | "moveFailed";
 /**  The backup taken from the ones an earlier install left in the home folder, with the day in its name. */
 export type HomeBackupChosen = {
 	madeOn: string | null,
+	/**  A newer one there could not be read, so this is not the newest. */
+	skippedNewer: boolean,
 	chosen: ChosenBackup,
 };
 
