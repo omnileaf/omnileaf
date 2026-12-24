@@ -104,6 +104,8 @@ impl BackupRun {
 enum WriteFailure {
     Refused(FolderProblemKind),
     Failed(FailureKind),
+    /// The record could not be saved, which is no fault of the folder, so nothing was written there and no other folder is tried.
+    Unrecorded(FailureKind),
 }
 
 impl WriteFailure {
@@ -111,7 +113,7 @@ impl WriteFailure {
     const fn problem(&self) -> FolderProblemKind {
         match self {
             Self::Refused(kind) => *kind,
-            Self::Failed(_) => FolderProblemKind::Unreachable,
+            Self::Failed(_) | Self::Unrecorded(_) => FolderProblemKind::Unreachable,
         }
     }
 }
@@ -278,7 +280,7 @@ fn back_up<T: SharedTurn>(
     match written {
         Ok(_) if overtaken() => BackupRun::Overtaken,
         Ok((file, written_to)) => run.succeeded(&written_to, &file, digest, history_left_out),
-        Err(WriteFailure::Failed(kind)) => run.fail(kind),
+        Err(WriteFailure::Failed(kind) | WriteFailure::Unrecorded(kind)) => run.fail(kind),
         Err(WriteFailure::Refused(_)) => run.fail(FailureKind::Unwritable),
     }
 }
@@ -329,7 +331,7 @@ pub fn keep_before_restore(
                 .cloned()
                 .ok_or(FailureKind::Unwritable)
         }
-        Err(WriteFailure::Failed(kind)) => Err(kind),
+        Err(WriteFailure::Failed(kind) | WriteFailure::Unrecorded(kind)) => Err(kind),
         Err(WriteFailure::Refused(_)) => Err(FailureKind::Unwritable),
     }
 }
@@ -524,7 +526,7 @@ impl Run<'_> {
         BackupRun::Written(place)
     }
 
-    /// A record that fails to save costs only a backup written again on the next run, so the run's outcome stands.
+    /// A record that fails to save once a backup is written costs only another on the next run, which finds the first through its unfinished entry, so the run's outcome stands.
     fn keep(&self) {
         drop(self.record.save(self.data_folder));
     }
@@ -539,7 +541,9 @@ impl Run<'_> {
         (name, ledger): (&str, Ledger),
     ) -> Result<(String, Target<'folder>), WriteFailure> {
         match self.write_into(&target, bytes, name, ledger) {
-            Err(failure) if target.place == BackupPlace::HomeBackups => {
+            Err(failure @ (WriteFailure::Refused(_) | WriteFailure::Failed(_)))
+                if target.place == BackupPlace::HomeBackups =>
+            {
                 if let Some(tree) = tree {
                     self.note_problem(failure.problem(), tree);
                 }
@@ -561,7 +565,7 @@ impl Run<'_> {
         }
     }
 
-    /// Writes the backup as a partial file recorded as unfinished, reads it back and compares it byte for byte, and only then gives it its name, so a cut or empty file never passes as a backup; a partial that fails is deleted unread, being a file this run made moments earlier, and one already gone stays unfinished, since a rename that ran out of time may still have named it.
+    /// Writes the backup as a partial file recorded as unfinished first, or not at all when that cannot be recorded, since nothing would ever prune it, reads it back and compares it byte for byte, and only then gives it its name, so a cut or empty file never passes as a backup; a partial that fails is deleted unread, being a file this run made moments earlier, and one already gone stays unfinished, since a rename that ran out of time may still have named it.
     fn write_into(
         &mut self,
         target: &Target<'_>,
@@ -586,7 +590,10 @@ impl Run<'_> {
             digest: Some(digest.clone()),
         };
         self.record.unfinished.push(unfinished.clone());
-        self.keep();
+        if let Err(error) = self.record.save(self.data_folder) {
+            self.record.unfinished.pop();
+            return Err(WriteFailure::Unrecorded(kind_of(&error)));
+        }
         let written = put(target.folder, &partial, bytes).and_then(|()| {
             target
                 .folder

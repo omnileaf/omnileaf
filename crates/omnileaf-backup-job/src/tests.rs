@@ -1216,6 +1216,29 @@ async fn backups_made_while_the_clock_ran_ahead_go_in_the_order_they_were_writte
     assert_eq!(home.names(), real[1..]);
 }
 
+#[tokio::test]
+async fn a_backup_that_could_not_be_recorded_is_never_written() {
+    let (library, scratch) = keeping_three("job-unrecordable").await;
+    let home = HomeBackups::in_scratch(&scratch);
+    let written = backed_up_by_hand(&library, &home, 0..3);
+    let in_the_way = library.path().join("automatic-backup-record.json.partial");
+    fs::create_dir(&in_the_way).unwrap();
+
+    let runs = (3..6).map(|day| now_at(&library, &home, FIRST_RUN_MS + day * DAY_MS));
+
+    assert!(
+        runs.into_iter()
+            .all(|run| run == BackupRun::Failed(FailureKind::Unwritable))
+    );
+    assert_eq!(home.names(), written);
+    assert!(library.private_names().is_empty());
+    fs::remove_dir(&in_the_way).unwrap();
+    let after = now_at(&library, &home, FIRST_RUN_MS + 6 * DAY_MS);
+    assert_eq!(after, BackupRun::Written(BackupPlace::HomeBackups));
+    assert_eq!(library.record().folder_problem, None);
+    assert_eq!(home.names().len(), 3);
+}
+
 /// Lists every file as holding nothing, as a provider that tells no size may.
 struct UnsizedFolder(PathFolder);
 
