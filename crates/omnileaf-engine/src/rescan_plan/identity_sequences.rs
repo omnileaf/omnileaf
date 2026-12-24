@@ -74,6 +74,7 @@ impl Shelf {
         shelf.put(A, Ok(pages(1)));
         shelf.put(B, Ok(pages(2)));
         shelf.read(&[A, B], &[]).await;
+        shelf.expect(&[(A, v1()), (B, split(2))], &[]).await;
         shelf.set_progress(v1()).await;
         shelf
             .expect(&[(A, v1()), (B, split(2))], &[(v1(), PROGRESS)])
@@ -182,6 +183,25 @@ impl Shelf {
             .unwrap();
     }
 
+    async fn forget_content_of(&self, book: BookId) {
+        self.store
+            .database()
+            .write(move |transaction| {
+                transaction.execute(
+                    "UPDATE book SET pages_digest = NULL WHERE id = ?1",
+                    [book.as_bytes()],
+                )?;
+                transaction.execute(
+                    "UPDATE book_file SET pages_digest = NULL, pages_digest_rev = NULL
+                     WHERE book_id = ?1",
+                    [book.as_bytes()],
+                )?;
+                Ok(())
+            })
+            .await
+            .unwrap();
+    }
+
     async fn remove_from_library(&self, book: BookId) {
         self.store
             .write(move |writer| writer.remove_books_from_library(&[book]))
@@ -283,42 +303,71 @@ async fn invariant_progress_moves_with_a_file_settled_as_its_book_s_content() {
 
     shelf.read(&[A], &[]).await;
 
-    assert_eq!(shelf.book_at(A).await, Some(split(3)));
-    assert_eq!(shelf.progress(split(3)).await, Some(PROGRESS));
+    shelf
+        .expect(
+            &[(A, split(3)), (B, split(2))],
+            &[(v1(), PROGRESS), (split(3), PROGRESS)],
+        )
+        .await;
 }
 
 #[tokio::test]
 async fn invariant_an_unsettled_file_settling_takes_no_progress() {
     let mut shelf = Shelf::holder_and_split().await;
     shelf.delete(A).await;
+    shelf.expect(&[(B, split(2))], &[(v1(), PROGRESS)]).await;
     shelf.put(C, Err(DigestFailure::Unreachable));
     shelf.read(&[C], &[]).await;
+    shelf
+        .expect(&[(B, split(2)), (C, v1())], &[(v1(), PROGRESS)])
+        .await;
     shelf.put(C, Ok(pages(3)));
 
     shelf.read(&[C], &[]).await;
 
-    assert_eq!(shelf.book_at(C).await, Some(split(3)));
-    assert_eq!(shelf.progress(split(3)).await, None);
-    assert_eq!(shelf.progress(v1()).await, Some(PROGRESS));
+    shelf
+        .expect(&[(B, split(2)), (C, split(3))], &[(v1(), PROGRESS)])
+        .await;
 }
 
 #[tokio::test]
 async fn invariant_a_file_not_settled_as_version_one_s_content_takes_no_progress() {
     let mut shelf = Shelf::holder_and_split().await;
     shelf.delete(A).await;
+    shelf.expect(&[(B, split(2))], &[(v1(), PROGRESS)]).await;
     shelf.put(C, Err(DigestFailure::Damaged));
     shelf.read(&[C], &[]).await;
+    shelf
+        .expect(&[(B, split(2)), (C, v1())], &[(v1(), PROGRESS)])
+        .await;
     shelf.put(C, Ok(pages(3)));
 
     shelf.read(&[C], &[]).await;
 
-    assert_eq!(shelf.book_at(C).await, Some(split(3)));
-    assert_eq!(shelf.progress(split(3)).await, None);
-    assert_eq!(shelf.progress(v1()).await, Some(PROGRESS));
+    shelf
+        .expect(&[(B, split(2)), (C, split(3))], &[(v1(), PROGRESS)])
+        .await;
 }
 
 #[tokio::test]
-async fn invariant_a_file_in_a_group_with_no_known_content_takes_no_progress() {
+async fn a_shared_book_with_no_known_content_adopts_the_content_read_next() {
+    let mut shelf = Shelf::holder_and_split().await;
+    shelf.forget_content_of(v1()).await;
+    shelf
+        .expect(&[(A, v1()), (B, split(2))], &[(v1(), PROGRESS)])
+        .await;
+    shelf.put(A, Ok(pages(2)));
+
+    shelf.read(&[A], &[]).await;
+
+    shelf
+        .expect(&[(A, v1()), (B, split(2))], &[(v1(), PROGRESS)])
+        .await;
+    assert_eq!(shelf.content_of(v1()).await, Some(pages(2)));
+}
+
+#[tokio::test]
+async fn invariant_a_file_no_other_shares_a_fingerprint_with_keeps_its_id_undigested() {
     let mut shelf = Shelf::new("identity-sequence-uncollided").await;
     shelf.put(A, Ok(pages(1)));
     shelf.read(&[A], &[]).await;
@@ -366,6 +415,12 @@ async fn sequence_holder_removed_overwritten_by_new_content_and_restored() {
 async fn sequence_split_content_moved_beside_an_unsettled_file_stays_its_book() {
     let mut shelf = Shelf::holder_and_split().await;
     shelf.set_progress(split(2)).await;
+    shelf
+        .expect(
+            &[(A, v1()), (B, split(2))],
+            &[(v1(), PROGRESS), (split(2), PROGRESS)],
+        )
+        .await;
     shelf.put(C, Err(DigestFailure::Unreachable));
     shelf.read(&[C], &[]).await;
     shelf
@@ -465,7 +520,9 @@ async fn sequence_a_damaged_copy_leaves_version_one_marked_with_the_holder_s_con
     let mut shelf = Shelf::new("identity-sequence-damaged-copy").await;
     shelf.put(A, Ok(pages(1)));
     shelf.read(&[A], &[]).await;
+    shelf.expect(&[(A, v1())], &[]).await;
     shelf.set_progress(v1()).await;
+    shelf.expect(&[(A, v1())], &[(v1(), PROGRESS)]).await;
     shelf.put(B, Err(DigestFailure::Damaged));
 
     shelf.read(&[B], &[]).await;
@@ -510,6 +567,12 @@ async fn sequence_an_overwritten_holder_read_after_a_failure_still_takes_its_pro
 async fn sequence_a_split_s_only_file_overwritten_takes_the_split_s_progress() {
     let mut shelf = Shelf::holder_and_split().await;
     shelf.set_progress(split(2)).await;
+    shelf
+        .expect(
+            &[(A, v1()), (B, split(2))],
+            &[(v1(), PROGRESS), (split(2), PROGRESS)],
+        )
+        .await;
     shelf.put(B, Ok(pages(3)));
 
     shelf.read(&[B], &[]).await;
@@ -526,6 +589,12 @@ async fn sequence_a_split_s_only_file_overwritten_takes_the_split_s_progress() {
 async fn sequence_a_split_file_overwritten_beside_another_copy_leaves_the_split_its_progress() {
     let mut shelf = Shelf::holder_and_split().await;
     shelf.set_progress(split(2)).await;
+    shelf
+        .expect(
+            &[(A, v1()), (B, split(2))],
+            &[(v1(), PROGRESS), (split(2), PROGRESS)],
+        )
+        .await;
     shelf.put(C, Ok(pages(2)));
     shelf.read(&[C], &[]).await;
     shelf
@@ -550,6 +619,12 @@ async fn sequence_a_split_file_overwritten_beside_another_copy_leaves_the_split_
 async fn sequence_a_split_file_overwritten_as_its_content_arrives_leaves_the_split_its_progress() {
     let mut shelf = Shelf::holder_and_split().await;
     shelf.set_progress(split(2)).await;
+    shelf
+        .expect(
+            &[(A, v1()), (B, split(2))],
+            &[(v1(), PROGRESS), (split(2), PROGRESS)],
+        )
+        .await;
     shelf.put(B, Ok(pages(3)));
     shelf.put(C, Ok(pages(2)));
 
