@@ -189,7 +189,8 @@ export class LibraryPlace {
   #landedOn: StandIn | undefined;
   #landing = 0;
   #changedAt = -Infinity;
-  #scrolledAt = -Infinity;
+  #scrollEnding: ReturnType<typeof setTimeout> | undefined;
+  #toldTop = 0;
   #letGo: (() => void) | undefined;
 
   constructor(restored?: KeptPlace) {
@@ -204,13 +205,15 @@ export class LibraryPlace {
   readonly follow: Attachment<HTMLElement> = (list) => {
     const screen = scrollerOf(list);
     this.#screen = screen;
+    this.#toldTop = screen.scrollTop;
     const stopListening = on(
       screen,
       "scroll",
       () => {
         if (this.#landing === 0 && screen.scrollTop !== this.#landedAt) {
-          this.#scrolledAt = performance.now();
+          this.#noteScrolling();
         }
+        this.#toldTop = screen.scrollTop;
       },
       { passive: true },
     );
@@ -230,8 +233,13 @@ export class LibraryPlace {
     return this.#isRestored ? undefined : this.#change;
   }
 
+  /** The scroll the reader makes between two frames is told of only with the next, which a busy phone draws late. */
   get isScrolling(): boolean {
-    return performance.now() - this.#scrolledAt <= SCROLLING_MS;
+    const top = this.#screen?.scrollTop ?? this.#toldTop;
+    const isUntold =
+      Math.abs(top - this.#toldTop) > SLACK_PX &&
+      Math.abs(top - this.#landedAt) > SLACK_PX;
+    return this.#scrollEnding !== undefined || isUntold;
   }
 
   join(grid: CoverGrid): () => void {
@@ -450,6 +458,19 @@ export class LibraryPlace {
         ? -1
         : 1,
     );
+  }
+
+  /** A scroll goes on until a frame has come without more of it, however long the frames take. */
+  #noteScrolling(): void {
+    clearTimeout(this.#scrollEnding);
+    const ending = setTimeout(() => {
+      requestAnimationFrame(() => {
+        if (this.#scrollEnding === ending) {
+          this.#scrollEnding = undefined;
+        }
+      });
+    }, SCROLLING_MS);
+    this.#scrollEnding = ending;
   }
 
   /** A list growing shorter clamps the scroll position, which the reader did not do. */
