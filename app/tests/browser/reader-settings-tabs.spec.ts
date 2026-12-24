@@ -529,6 +529,27 @@ test.describe("a phone's Reading settings tabs", { tag: "@native" }, () => {
       expect(await boxOf(tabs(page))).toEqual(before);
     });
 
+    test("scrolls the last row of Controls whole into view on a phone on its side", async ({
+      page,
+    }) => {
+      await page.setViewportSize(NARROW_ON_ITS_SIDE);
+      await open(page);
+      await choose(page, "Controls");
+      await sheet(page).locator("[data-sheet-handle]").focus();
+      await page.keyboard.press("ArrowUp");
+      await expectHeight(page, "high");
+      const last = panel(page, "Controls").getByRole("switch").last();
+      await expect(last).toHaveAccessibleName("Keep the screen on");
+      await last.scrollIntoViewIfNeeded();
+      await expect(last).toBeInViewport({ ratio: 1 });
+      const row = await boxOf(last);
+      const shown = await boxOf(list(page));
+      expect(row.y).toBeGreaterThanOrEqual(shown.y);
+      expect(row.y + row.height).toBeLessThanOrEqual(
+        viewportOf(page).height + ROUNDING_PX,
+      );
+    });
+
     test("moves the sheet when a tab is dragged and leaves the tab alone", async ({
       page,
       browserName,
