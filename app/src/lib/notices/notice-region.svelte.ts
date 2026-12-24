@@ -18,6 +18,11 @@ function isFromKeyboard(target: EventTarget | null): boolean {
   return target instanceof Element && target.matches(":focus-visible");
 }
 
+/** A browser counts the presses behind a click, and counts none for one made with a key, where the reader has to see where the focus lands. */
+function isPressed(click: MouseEvent): boolean {
+  return click.detail > 0;
+}
+
 /** The toast library dismisses on the speed of a release alone, so a tap that drifts a few pixels would count as a swipe. */
 function forgetSwipe(target: EventTarget | null): void {
   const toast =
@@ -96,7 +101,7 @@ export class NoticeRegion {
 
   returnFocusFromButton = (event: MouseEvent): void => {
     if (event.target instanceof Element && event.target.closest("button")) {
-      this.#returnFocus();
+      this.#returnFocus({ preventScroll: isPressed(event) });
     }
   };
 
@@ -181,14 +186,14 @@ export class NoticeRegion {
     this.#notices.undo();
   };
 
-  #returnFocus(): void {
+  #returnFocus(options?: FocusOptions): void {
     if (!this.#isInside(document.activeElement)) {
       return;
     }
     if (this.#cameFrom?.isConnected === true) {
-      this.#cameFrom.focus();
+      this.#cameFrom.focus(options);
     } else {
-      focusPageHeading();
+      focusPageHeading(options);
     }
   }
 }
