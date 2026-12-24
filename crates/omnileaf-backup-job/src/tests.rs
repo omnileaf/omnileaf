@@ -1701,7 +1701,7 @@ async fn a_whole_backup_saved_over_a_half_written_one_stays() {
 }
 
 fn sample_record() -> BackupRecord {
-    let tree = "content://com.example.documents/tree/home".to_owned();
+    let tree = "content://com.android.externalstorage.documents/tree/home".to_owned();
     let kept = |place, folder, file: &str, at_ms, size, digest: &str| crate::KeptBackup {
         place,
         folder,

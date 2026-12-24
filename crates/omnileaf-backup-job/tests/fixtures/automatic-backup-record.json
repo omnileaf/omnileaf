@@ -11,13 +11,13 @@
   "folderProblem": {
     "kind": "cannotHoldBackups",
     "sinceMs": 1797688920000,
-    "tree": "content://com.example.documents/tree/home"
+    "tree": "content://com.android.externalstorage.documents/tree/home"
   },
   "historyLeftOut": { "sessions": 3, "keptFromMs": 1797000000000 },
   "written": [
     {
       "place": "homeBackups",
-      "folder": "content://com.example.documents/tree/home",
+      "folder": "content://com.android.externalstorage.documents/tree/home",
       "file": "omnileaf-2026-12-20-1402.omnileaf-backup",
       "atMs": 1797775320000,
       "device": "Sample Phone",
