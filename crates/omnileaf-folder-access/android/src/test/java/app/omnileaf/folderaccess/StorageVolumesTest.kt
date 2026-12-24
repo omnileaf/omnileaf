@@ -11,27 +11,27 @@ class StorageVolumesTest {
     private val phone = Volume(uuid = null, isPrimary = true, state = "mounted")
     private val card = Volume(uuid = CARD, isPrimary = false, state = "mounted")
 
-    private fun volumeIdOf(
+    private fun volumeHolding(
         authority: String,
         documentId: String,
     ): String = volumeIdOf(DocumentAddress(authority, documentId))
 
     @Test
     fun `names the volume a tree of the external storage provider starts with`() {
-        assertEquals("primary", volumeIdOf(EXTERNAL_STORAGE_AUTHORITY, "primary:Documents/Comics"))
-        assertEquals(CARD, volumeIdOf(EXTERNAL_STORAGE_AUTHORITY, "$CARD:Comics"))
-        assertEquals(CARD, volumeIdOf(EXTERNAL_STORAGE_AUTHORITY, "$CARD:"))
+        assertEquals("primary", volumeHolding(EXTERNAL_STORAGE_AUTHORITY, "primary:Documents/Comics"))
+        assertEquals(CARD, volumeHolding(EXTERNAL_STORAGE_AUTHORITY, "$CARD:Comics"))
+        assertEquals(CARD, volumeHolding(EXTERNAL_STORAGE_AUTHORITY, "$CARD:"))
     }
 
     @Test
     fun `places the documents root on the primary volume`() {
-        assertEquals("primary", volumeIdOf(EXTERNAL_STORAGE_AUTHORITY, "home:Comics"))
+        assertEquals("primary", volumeHolding(EXTERNAL_STORAGE_AUTHORITY, "home:Comics"))
     }
 
     @Test
     fun `places the trees of the downloads and media providers on the primary volume`() {
-        assertEquals("primary", volumeIdOf("com.android.providers.downloads.documents", "msd:42"))
-        assertEquals("primary", volumeIdOf("com.android.providers.media.documents", "images_bucket:7"))
+        assertEquals("primary", volumeHolding("com.android.providers.downloads.documents", "msd:42"))
+        assertEquals("primary", volumeHolding("com.android.providers.media.documents", "images_bucket:7"))
     }
 
     @Test
