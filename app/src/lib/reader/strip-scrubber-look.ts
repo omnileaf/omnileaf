@@ -1,5 +1,5 @@
 export const STRIP_SCRUBBER = {
-  root: "group/scrubber absolute inset-e-sm z-1 touch-none rounded-full bg-native-top-bar-scrolled inline-touch-target reader-scrubber-frame",
+  root: "group/scrubber absolute inset-e-sm z-1 me-safe-end touch-none rounded-full bg-native-top-bar-scrolled inline-touch-target reader-scrubber-frame",
   track:
     "absolute inset-x-none inset-y-lg reader-scrubber-track has-focus-visible:focus-ring",
   range:

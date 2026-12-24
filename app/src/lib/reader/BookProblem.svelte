@@ -140,7 +140,12 @@
   class="flex flex-col bg-background text-foreground min-block-dvh touch:bg-native-grouped-ground"
 >
   <BookBackNav {place} {platform} {wayBack} {onBack} />
-  <div class={["flex flex-1 items-center justify-center", frame.column]}>
+  <div
+    class={[
+      "ms-safe-start me-safe-end flex flex-1 items-center justify-center",
+      frame.column,
+    ]}
+  >
     <Empty
       class={[
         "gap-lg max-inline-book-problem expanded:max-inline-book-problem-wide",

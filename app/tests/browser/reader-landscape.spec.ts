@@ -1,0 +1,314 @@
+import type { Locator, Page } from "@playwright/test";
+
+import { startAutoScroll } from "./auto-scroll.ts";
+import {
+  boxOf,
+  DEFAULT_BACKEND,
+  expect,
+  framesPassed,
+  onPlatform,
+  settle,
+  test,
+  viewportOf,
+} from "./fixtures.ts";
+import {
+  BOOK_ID,
+  markStripSeen,
+  openLongStrip,
+  readerBackend,
+  READER_MORE,
+  servePages,
+  tallStripBackend,
+  waitForTheBook,
+} from "./reader-book.ts";
+import {
+  controlsPastTheSides,
+  controlsShown,
+  overlappingControls,
+} from "./reader-controls.ts";
+import { turnToUpNext } from "./reader-up-next-turn.ts";
+
+const LANDSCAPE = { width: 952, height: 426 };
+const SHORT_LANDSCAPE = { width: 780, height: 360 };
+const SPLIT_SCREEN = { width: 470, height: 426 };
+const IPHONE_LANDSCAPE = { width: 844, height: 390 };
+const CAMERA = 68;
+const SYSTEM_BAR = 24;
+const LAST_PAGES = {
+  reading: { state: "started", page: 29 },
+  startPage: 29,
+} as const;
+const MIDDLE_PAGES = {
+  reading: { state: "started", page: 14 },
+  startPage: 13,
+} as const;
+
+interface Sides {
+  readonly left: number;
+  readonly right: number;
+}
+
+const CAMERA_SIDES: readonly Sides[] = [
+  { left: CAMERA, right: 0 },
+  { left: 0, right: CAMERA },
+];
+
+async function keepClearOf(page: Page, sides: Sides): Promise<void> {
+  const session = await page.context().newCDPSession(page);
+  await session.send("Emulation.setSafeAreaInsetsOverride", {
+    insets: { top: SYSTEM_BAR, bottom: SYSTEM_BAR, ...sides },
+  });
+}
+
+/** The room the page is told to keep at its sides, read from the page so a check never passes for want of it. */
+function sidesKept(page: Page): Promise<Sides> {
+  return page.evaluate(() => {
+    const probe = document.createElement("div");
+    probe.style.paddingLeft = "env(safe-area-inset-left)";
+    probe.style.paddingRight = "env(safe-area-inset-right)";
+    document.body.append(probe);
+    const { paddingLeft, paddingRight } = getComputedStyle(probe);
+    probe.remove();
+    return {
+      left: Number.parseFloat(paddingLeft),
+      right: Number.parseFloat(paddingRight),
+    };
+  });
+}
+
+async function openReader(page: Page, look: object = {}): Promise<void> {
+  await markStripSeen(page, {
+    "omnileaf.readerSettings.all": JSON.stringify({
+      layout: "one",
+      pageTurn: "instant",
+      ...look,
+    }),
+  });
+  await servePages(page);
+  await page.goto(`/read/${BOOK_ID}`);
+  await waitForTheBook(page);
+  await showBars(page);
+}
+
+async function showBars(page: Page): Promise<void> {
+  const more = page.getByRole("button", { name: READER_MORE });
+  if (!(await more.isVisible())) {
+    await page.keyboard.press("m");
+  }
+  await expect(more).toBeVisible();
+  await settle(more);
+}
+
+async function openSettings(page: Page): Promise<void> {
+  await page
+    .getByRole("button", { name: "Reading settings", exact: true })
+    .click();
+  const close = page.getByRole("button", { name: "Close reading settings" });
+  await expect(close).toBeVisible();
+  await settle(close);
+}
+
+async function openMore(page: Page): Promise<Locator> {
+  await page.getByRole("button", { name: READER_MORE }).click();
+  const menu = page.getByRole("menu");
+  await expect(menu).toBeVisible();
+  await settle(menu);
+  return menu;
+}
+
+async function expectClearOfTheCamera(page: Page, sides: Sides): Promise<void> {
+  const { width } = viewportOf(page);
+  await expect.poll(() => sidesKept(page)).toEqual(sides);
+  await expect(async () => {
+    const controls = await controlsShown(page);
+    expect(controls).not.toEqual([]);
+    expect(controlsPastTheSides(controls, { ...sides, width })).toEqual([]);
+  }).toPass({ timeout: 3000 });
+}
+
+async function expectClearOnBothSides(page: Page): Promise<void> {
+  for (const sides of CAMERA_SIDES) {
+    await keepClearOf(page, sides);
+    await expectClearOfTheCamera(page, sides);
+    expect(overlappingControls(await controlsShown(page))).toEqual([]);
+  }
+}
+
+test.describe("a reader turned on its side on Android", () => {
+  test.use({ backend: readerBackend(DEFAULT_BACKEND, MIDDLE_PAGES) });
+
+  test.beforeEach(async ({ page, platform }) => {
+    test.skip(platform !== "android", "the reader on an Android phone");
+    await page.setViewportSize(LANDSCAPE);
+  });
+
+  test(
+    "keeps every control beside the camera, whichever side it is on",
+    { tag: "@native" },
+    async ({ page }) => {
+      await openReader(page);
+      await expectClearOnBothSides(page);
+      await page.setViewportSize(SHORT_LANDSCAPE);
+      await expectClearOnBothSides(page);
+      await page.setViewportSize(SPLIT_SCREEN);
+      await expectClearOnBothSides(page);
+    },
+  );
+
+  test(
+    "runs the bars' background to the screen's edge beside the camera",
+    { tag: "@native" },
+    async ({ page }) => {
+      await page.setViewportSize(SPLIT_SCREEN);
+      await openReader(page);
+
+      for (const sides of CAMERA_SIDES) {
+        await keepClearOf(page, sides);
+        await framesPassed(page);
+        const bar = await boxOf(page.locator("main > header > div"));
+        const panel = await boxOf(
+          page
+            .getByRole("group", { name: "Quick settings" })
+            .locator("xpath=.."),
+        );
+        for (const { x, width } of [bar, panel]) {
+          expect(x).toBe(0);
+          expect(width).toBe(SPLIT_SCREEN.width);
+        }
+      }
+    },
+  );
+
+  test(
+    "keeps the bottom bar in the middle of the screen beside the camera",
+    { tag: "@native" },
+    async ({ page }) => {
+      await openReader(page);
+      const panel = page
+        .getByRole("group", { name: "Quick settings" })
+        .locator("xpath=..");
+
+      for (const sides of CAMERA_SIDES) {
+        await keepClearOf(page, sides);
+        await framesPassed(page);
+        const { x, width } = await boxOf(panel);
+        expect(x + width / 2).toBeCloseTo(LANDSCAPE.width / 2, 0);
+      }
+    },
+  );
+
+  test(
+    "fits More on the screen, with every choice in reach",
+    { tag: "@native" },
+    async ({ page }) => {
+      for (const sides of CAMERA_SIDES) {
+        await keepClearOf(page, sides);
+        await openReader(page);
+        await expect.poll(() => sidesKept(page)).toEqual(sides);
+        const menu = await openMore(page);
+
+        const box = await boxOf(menu);
+        expect(box.y).toBeGreaterThanOrEqual(SYSTEM_BAR);
+        expect(box.y + box.height).toBeLessThanOrEqual(
+          LANDSCAPE.height - SYSTEM_BAR,
+        );
+        expect(box.x).toBeGreaterThanOrEqual(sides.left);
+        expect(box.x + box.width).toBeLessThanOrEqual(
+          LANDSCAPE.width - sides.right,
+        );
+        for (const item of await menu.getByRole("menuitem").all()) {
+          await item.scrollIntoViewIfNeeded();
+          await expect(item).toBeInViewport({ ratio: 1 });
+          await item.tap({ trial: true });
+          const { y, height } = await boxOf(item);
+          expect(y).toBeGreaterThanOrEqual(box.y);
+          expect(y + height).toBeLessThanOrEqual(box.y + box.height);
+        }
+        expect(overlappingControls(await controlsShown(page))).toEqual([]);
+      }
+    },
+  );
+
+  test(
+    "keeps Guided panels' own bar beside the camera",
+    { tag: "@native" },
+    async ({ page }) => {
+      await page.setViewportSize(SPLIT_SCREEN);
+      await openReader(page);
+      await page.getByRole("button", { name: READER_MORE }).click();
+      await page.getByText("Guided panels", { exact: true }).click();
+      const bar = page.getByRole("group", { name: "Guided panels" });
+      await expect(bar).toBeVisible();
+      await settle(bar);
+
+      await expectClearOnBothSides(page);
+      await page.setViewportSize(LANDSCAPE);
+      await expectClearOnBothSides(page);
+    },
+  );
+
+  test.describe("at the end of a book", () => {
+    test.use({ backend: readerBackend(DEFAULT_BACKEND, LAST_PAGES) });
+
+    test(
+      "keeps Up next beside the camera",
+      { tag: "@native" },
+      async ({ page }) => {
+        await openReader(page);
+        await turnToUpNext(page);
+        await expectClearOnBothSides(page);
+        await page.setViewportSize(SPLIT_SCREEN);
+        await expectClearOnBothSides(page);
+      },
+    );
+  });
+
+  test.describe("in a long strip", () => {
+    test.use({ backend: tallStripBackend(DEFAULT_BACKEND) });
+
+    for (const window of [SPLIT_SCREEN, LANDSCAPE]) {
+      test(
+        `keeps Auto scroll's bar beside the camera in a window ${String(window.width)} px wide`,
+        { tag: "@native" },
+        async ({ page }) => {
+          await page.setViewportSize(window);
+          await page.clock.install();
+          await openLongStrip(page);
+          await startAutoScroll(page);
+          await expectClearOnBothSides(page);
+        },
+      );
+    }
+
+    test(
+      "keeps the strip's own controls and slider beside the camera",
+      { tag: "@native" },
+      async ({ page }) => {
+        await openLongStrip(page);
+        await showBars(page);
+        await expectClearOnBothSides(page);
+        await page.setViewportSize(SPLIT_SCREEN);
+        await expectClearOnBothSides(page);
+      },
+    );
+  });
+});
+
+test.describe("a reader turned on its side on an iPhone", () => {
+  test.use({ backend: readerBackend(onPlatform("ios").backend) });
+
+  test("keeps every control beside the camera, with its settings open too", async ({
+    page,
+    browserName,
+  }) => {
+    test.skip(
+      browserName !== "chromium",
+      "only Chromium can emulate safe areas",
+    );
+    await page.setViewportSize(IPHONE_LANDSCAPE);
+    await openReader(page);
+    await expectClearOnBothSides(page);
+    await openSettings(page);
+    await expectClearOnBothSides(page);
+  });
+});

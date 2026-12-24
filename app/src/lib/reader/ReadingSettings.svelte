@@ -233,7 +233,7 @@
       {@attach closesPaneOnEscape("settings", onClose)}
       class={cn(
         chrome.isCommandBar ? WINDOWS_FLYOUT : READER_GLASS,
-        "absolute inset-e-reader-edge flex flex-col",
+        "absolute inset-e-reader-edge me-safe-end flex flex-col",
         chrome.hasCompactCommandBar
           ? "inset-s-reader-edge inset-be-none block-reader-compact-settings"
           : "inset-bs-reader-settings-top inset-be-reader-edge inline-reader-settings",

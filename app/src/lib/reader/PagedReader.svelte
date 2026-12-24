@@ -2783,10 +2783,10 @@
           chrome.isCommandBar
             ? "inset-x-none inset-bs-none"
             : [
-                "expanded:inset-x-lg expanded:inset-bs-md android:expanded:inset-bs-reader-bar-top-wide",
+                "expanded:inset-s-reader-side-start expanded:inset-e-reader-side-end expanded:inset-bs-md android:expanded:inset-bs-reader-bar-top-wide",
                 chrome.spans
                   ? "inset-x-none inset-bs-none"
-                  : "inset-x-reader-bar-inline inset-bs-reader-bar-top",
+                  : "inset-s-reader-bar-start inset-e-reader-bar-end inset-bs-reader-bar-top",
               ],
           returnPage !== undefined && "landscape:z-10",
           platform === "android" &&
@@ -2911,12 +2911,12 @@
           chrome.isCommandBar
             ? "inset-x-none inset-be-none"
             : [
-                "expanded:inset-x-lg expanded:inset-be-lg expanded:mx-auto expanded:max-inline-reader-dock",
+                "expanded:inset-x-reader-dock-side expanded:inset-be-lg expanded:mx-auto expanded:max-inline-reader-dock",
                 chrome.spans
                   ? "inset-x-none inset-be-none"
-                  : "inset-x-reader-bar-inline inset-be-reader-bar-bottom",
+                  : "inset-s-reader-bar-start inset-e-reader-bar-end inset-be-reader-bar-bottom",
               ],
-          isPanelOpen && panelRoom,
+          isPanelOpen && [panelRoom, "expanded:inset-s-reader-side-start"],
           chrome.floats && "pointer-events-none",
           !showsBars && "pointer-events-none opacity-0 android:translate-y-md",
         ]}
@@ -3105,7 +3105,7 @@
     />
     {#if showsModeBar}
       <div
-        class="pointer-events-none absolute inset-x-none inset-be-reader-bar-bottom flex justify-center px-sm"
+        class="pointer-events-none absolute inset-x-none inset-be-reader-bar-bottom flex justify-center ps-reader-bar-start pe-reader-bar-end"
         style:margin-bottom="{guidanceOffset}px"
         inert={coversPage}
       >

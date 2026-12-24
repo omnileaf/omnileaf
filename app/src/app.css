@@ -746,7 +746,7 @@
   --spacing-reader-settings: 23rem;
   --spacing-reader-settings-drawer: 60dvh;
   --spacing-reader-settings-top: 4.75rem;
-  --spacing-reader-settings-room: 24.5rem;
+  --spacing-reader-settings-room: calc(var(--spacing-safe-end) + 24.5rem);
   --spacing-reader-sheet: 85dvh;
   --spacing-reader-light: 17.5rem;
   --spacing-reader-light-card: 18rem;
@@ -776,6 +776,23 @@
   --spacing-selected-edge: 0.1875rem;
   --spacing-selection-action: 3.375rem;
   --spacing-reader-bar-inline: 0.625rem;
+  --spacing-reader-bar-start: calc(
+    var(--spacing-safe-start) + var(--spacing-reader-bar-inline)
+  );
+  --spacing-reader-bar-end: calc(
+    var(--spacing-safe-end) + var(--spacing-reader-bar-inline)
+  );
+  --spacing-reader-span-start: calc(
+    var(--spacing-safe-start) + var(--spacing-xs)
+  );
+  --spacing-reader-span-end: calc(var(--spacing-safe-end) + var(--spacing-xs));
+  --spacing-reader-side-start: calc(
+    var(--spacing-safe-start) + var(--spacing-lg)
+  );
+  --spacing-reader-side-end: calc(var(--spacing-safe-end) + var(--spacing-lg));
+  --spacing-reader-dock-side: calc(
+    max(var(--spacing-safe-start), var(--spacing-safe-end)) + var(--spacing-lg)
+  );
   --spacing-reader-bar-top: calc(var(--spacing-safe-top) + 0.375rem);
   --spacing-reader-bar-top-wide: calc(
     var(--spacing-safe-top) + var(--spacing-md)
