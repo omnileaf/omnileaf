@@ -12,19 +12,20 @@ use tauri_plugin_dialog::{DialogExt, FilePath};
 
 use super::PanelExportOutcome;
 
-const NAME: &str = "Omnileaf panel.png";
-
-pub(super) async fn pick(window: &Window<impl Runtime>) -> Result<PathBuf, PanelExportOutcome> {
+pub(super) async fn pick(
+    window: &Window<impl Runtime>,
+    name: &str,
+) -> Result<PathBuf, PanelExportOutcome> {
     #[cfg(test)]
     if let Some(picker) = window.try_state::<super::ipc_tests::Picker>() {
-        return picker.pick().await;
+        return picker.pick(name).await;
     }
     let (answer, picked) = tokio::sync::oneshot::channel();
     window
         .dialog()
         .file()
         .set_parent(window)
-        .set_file_name(NAME)
+        .set_file_name(name)
         .add_filter("PNG", &["png"])
         .save_file(move |path| {
             let _ = answer.send(path);
@@ -106,6 +107,7 @@ pub(super) use super::ipc_tests::{end_shares, share};
 pub(super) fn share(
     _app: &AppHandle<impl Runtime>,
     _preview: Arc<Preview>,
+    _name: &str,
 ) -> Ready<PanelExportOutcome> {
     ready(PanelExportOutcome::Unavailable)
 }
@@ -119,6 +121,7 @@ mod tests {
 
     use super::*;
 
+    const NAME: &str = "panel.png";
     const PNG: &[u8] = b"synthetic PNG bytes";
 
     fn left_in(folder: &ScratchFolder) -> usize {

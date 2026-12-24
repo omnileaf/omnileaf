@@ -11,6 +11,7 @@ use super::PanelExportOutcome;
 
 pub(super) fn pick(
     _window: &Window<impl Runtime>,
+    _name: &str,
 ) -> Ready<Result<Infallible, PanelExportOutcome>> {
     ready(Err(PanelExportOutcome::Unavailable))
 }
@@ -30,6 +31,7 @@ pub(super) fn discard(_app: &AppHandle<impl Runtime>, _target: Infallible) -> Re
 pub(super) fn share(
     _app: &AppHandle<impl Runtime>,
     _preview: Arc<Preview>,
+    _name: &str,
 ) -> Ready<PanelExportOutcome> {
     ready(PanelExportOutcome::Unavailable)
 }

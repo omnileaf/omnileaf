@@ -24,8 +24,19 @@ internal val PANEL_WORK: ExecutorService =
     Executors.newCachedThreadPool { run -> Thread(run, "panel-export").apply { isDaemon = true } }
 
 @InvokeArg
+class ProposedPanelArgs {
+    lateinit var name: String
+}
+
+@InvokeArg
 class ApprovedPanelArgs {
     lateinit var token: String
+}
+
+@InvokeArg
+class ApprovedShareArgs {
+    lateinit var token: String
+    lateinit var name: String
 }
 
 @TauriPlugin
@@ -46,11 +57,12 @@ class PanelExportPlugin(
 
     @Command
     fun pickPanelDocument(invoke: Invoke) {
+        val name = invoke.parseArgs(ProposedPanelArgs::class.java).name
         val picker =
             Intent(Intent.ACTION_CREATE_DOCUMENT)
                 .addCategory(Intent.CATEGORY_OPENABLE)
                 .setType(PNG_TYPE)
-                .putExtra(Intent.EXTRA_TITLE, PANEL_FILE_NAME)
+                .putExtra(Intent.EXTRA_TITLE, name)
         try {
             startActivityForResult(invoke, picker, "panelDocumentPicked")
         } catch (_: ActivityNotFoundException) {
@@ -116,17 +128,17 @@ class PanelExportPlugin(
 
     @Command
     fun sharePanel(invoke: Invoke) {
-        val token = invoke.parseArgs(ApprovedPanelArgs::class.java).token
+        val share = invoke.parseArgs(ApprovedShareArgs::class.java)
         PANEL_WORK.execute {
-            val png = previews.png(token) ?: return@execute answer(invoke, PanelEnding.Expired)
-            when (val staged = sheet.shares.stage(png)) {
+            val png = previews.png(share.token) ?: return@execute answer(invoke, PanelEnding.Expired)
+            when (val staged = sheet.shares.stage(png, share.name)) {
                 is StagedShare.Refused -> {
                     answer(invoke, staged.ending)
                 }
 
                 is StagedShare.Ready -> {
                     activity.runOnUiThread {
-                        answer(invoke, sharePanel(staged.file, { previews.isLive(token) }, sheet.shares, sheet::open))
+                        answer(invoke, sharePanel(staged.file, { previews.isLive(share.token) }, sheet.shares, sheet::open))
                         PANEL_WORK.execute(sheet::endSharesInTime)
                     }
                 }

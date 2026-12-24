@@ -16,6 +16,7 @@ import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
 
 private const val MANY = 20
+private const val NAME = "Sample Series 03 Volume 2 p14.png"
 
 class PanelSharesTest {
     @get:Rule
@@ -32,7 +33,7 @@ class PanelSharesTest {
         revoked += file
     }
 
-    private fun staged(content: String): File = (shares.stage(content.toByteArray()) as StagedShare.Ready).file
+    private fun staged(content: String): File = (shares.stage(content.toByteArray(), NAME) as StagedShare.Ready).file
 
     private fun linkTo(file: File): List<String> = listOf("panels", requireNotNull(file.parentFile).name, file.name)
 
@@ -66,6 +67,7 @@ class PanelSharesTest {
         val folder = staged("crop").parentFile
 
         assertEquals(root, folder?.parentFile)
+        assertEquals(NAME, folder?.list()?.single())
         assertEquals(4, UUID.fromString(folder?.name).version())
     }
 
@@ -200,12 +202,12 @@ class PanelSharesTest {
 
     @Test
     fun saysWhenTooManySharesAreOpen() {
-        val staged = (1..MANY).map { shares.stage(byteArrayOf(1)) }
+        val staged = (1..MANY).map { shares.stage(byteArrayOf(1), NAME) }
 
         assertTrue(staged.first() is StagedShare.Ready)
         assertEquals(StagedShare.Refused(PanelEnding.TooManyShares), staged.last())
         afterTheLifetime()
-        assertTrue(shares.stage(byteArrayOf(1)) is StagedShare.Ready)
+        assertTrue(shares.stage(byteArrayOf(1), NAME) is StagedShare.Ready)
     }
 
     @Test

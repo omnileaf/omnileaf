@@ -15,8 +15,8 @@ use std::{
 
 use base64::{Engine, engine::general_purpose::STANDARD};
 use omnileaf_engine::{
-    Library, PagePanelCropError, PagePanelCropRequest, PagePath, PanelCrop, PanelCropError,
-    PanelCropSize, PanelRect, ResourceRouter,
+    Library, PLAIN_PANEL_FILE_NAME, PagePanelCropError, PagePanelCropRequest, PagePath, PanelCrop,
+    PanelCropError, PanelCropSize, PanelRect, ResourceRouter, describe_error,
 };
 use omnileaf_panel_export::{PanelPreviews, Preview};
 use serde::{Deserialize, Serialize};
@@ -261,6 +261,18 @@ async fn valid(
     Ok(previews.live(token))
 }
 
+/// What to call the picture where other apps and people see it; a name that cannot be read says nothing.
+async fn file_name(app: &AppHandle<impl Runtime>, preview: &Preview) -> String {
+    let named = match app.try_state::<Library>() {
+        Some(library) => library.panel_file_name(preview.source.path).await,
+        None => return PLAIN_PANEL_FILE_NAME.to_owned(),
+    };
+    named.unwrap_or_else(|error| {
+        tracing::warn!(error = %describe_error(&error), "name a panel");
+        PLAIN_PANEL_FILE_NAME.to_owned()
+    })
+}
+
 #[tauri::command]
 #[specta::specta]
 #[expect(
@@ -285,10 +297,12 @@ pub(crate) async fn save_panel_export<R: Runtime>(
     let Ok(_delivery) = exports.delivery.try_lock() else {
         return Ok(PanelExportOutcome::Busy);
     };
-    if valid(app, &token).await?.is_none() {
+    let Some(shown) = valid(app, &token).await? else {
         return Ok(PanelExportOutcome::Expired);
-    }
-    let target = match destination::pick(&window).await {
+    };
+    let name = file_name(app, &shown).await;
+    drop(shown);
+    let target = match destination::pick(&window, &name).await {
         Ok(target) => target,
         Err(outcome) => return Ok(outcome),
     };
@@ -317,9 +331,10 @@ pub(crate) async fn share_panel_export<R: Runtime>(
     let Some(preview) = valid(&app, &token).await? else {
         return Ok(PanelExportOutcome::Expired);
     };
+    let name = file_name(&app, &preview).await;
     let previews = app.state::<Arc<PanelPreviews>>();
     previews.share(&preview, Instant::now() + SHARE_WATCHED);
-    let outcome = destination::share(&app, preview).await;
+    let outcome = destination::share(&app, preview, &name).await;
     if outcome != PanelExportOutcome::Shared {
         previews.share_failed(&token);
     }

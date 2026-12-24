@@ -12,8 +12,8 @@ use std::{
 
 use base64::{Engine, engine::general_purpose::STANDARD};
 use omnileaf_engine::{
-    AdultContent, AdultTreatment, DetailEdits, Library, LibraryListing, ReadingArrival,
-    ResourceRouter, SeriesBookListing, SeriesId, SystemClock, UtcOffset,
+    AdultContent, AdultTreatment, DetailEdits, Library, LibraryListing, PLAIN_PANEL_FILE_NAME,
+    ReadingArrival, ResourceRouter, SeriesBookListing, SeriesId, SystemClock, UtcOffset,
 };
 use omnileaf_panel_export::{PanelPreviews, Preview};
 use omnileaf_testkit::{ArchiveEntry, Compression, PageShape, ScratchFolder, cbz, page_png};
@@ -32,14 +32,14 @@ const WAIT: Duration = Duration::from_secs(10);
 const BOOK_PAGE: &str = "library/Series/Volume/001.png";
 
 pub(super) struct Picker {
-    entered: mpsc::Sender<()>,
+    entered: mpsc::Sender<String>,
     targets: tokio::sync::Mutex<tokio::sync::mpsc::Receiver<PathBuf>>,
 }
 
 impl Picker {
-    pub(super) async fn pick(&self) -> Result<PathBuf, PanelExportOutcome> {
+    pub(super) async fn pick(&self, name: &str) -> Result<PathBuf, PanelExportOutcome> {
         self.entered
-            .send(())
+            .send(name.to_owned())
             .map_err(|_| PanelExportOutcome::Failed)?;
         tokio::time::timeout(WAIT, self.targets.lock().await.recv())
             .await
@@ -61,6 +61,7 @@ struct Receivers {
 pub(super) fn share(
     app: &AppHandle<impl Runtime>,
     preview: Arc<Preview>,
+    _name: &str,
 ) -> Ready<PanelExportOutcome> {
     let answer = *app.state::<Receivers>().answer.lock().unwrap();
     if answer == PanelExportOutcome::Shared {
@@ -180,7 +181,7 @@ struct Reader {
     series: SeriesId,
     request: Value,
     close: Value,
-    asked: mpsc::Receiver<()>,
+    asked: mpsc::Receiver<String>,
     answer: tokio::sync::mpsc::Sender<PathBuf>,
 }
 
@@ -679,6 +680,25 @@ fn saves_exactly_the_previewed_bytes_once_and_leaves_the_book_as_it_was() {
         std::fs::read(reader.folder.path().join(BOOK_PAGE)).unwrap(),
         original
     );
+}
+
+#[test]
+fn proposes_a_name_that_says_what_the_picture_is_unless_the_book_is_veiled() {
+    let reader = Reader::open("panel-proposed-name");
+    let target = reader.folder.path().join("saved.png");
+    let mut proposed = Vec::new();
+    for is_veiled in [false, true] {
+        if is_veiled {
+            reader.mark_series_adult();
+            reader.blur_adult_series();
+        }
+        let token = reader.token();
+        reader.answer.blocking_send(target.clone()).unwrap();
+        reader.ask("save_panel_export", json!({ "token": token }));
+        proposed.push(reader.asked.recv_timeout(WAIT).unwrap());
+    }
+
+    assert_eq!(proposed, ["Series Volume p1.png", PLAIN_PANEL_FILE_NAME]);
 }
 
 #[test]
