@@ -900,11 +900,20 @@
     heldPoint = pointInArtwork(point, staysThroughResize);
   }
 
+  /** A zoom still on its way to the point it holds keeps that point when a finger lands. */
+  function isHoldPending(): boolean {
+    return heldPoint !== undefined && heldPoint.appliedZoom === undefined;
+  }
+
   const releasesZoomAnchor: Attachment<HTMLDivElement> = (element) => {
     const release = () => {
       heldPoint = undefined;
     };
-    const stopPointer = on(element, "pointerdown", release);
+    const stopPointer = on(element, "pointerdown", () => {
+      if (!isHoldPending()) {
+        release();
+      }
+    });
     const stopWheel = on(element, "wheel", release);
     const stopKey = on(element, "keydown", release);
     return () => {

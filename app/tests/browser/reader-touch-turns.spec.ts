@@ -1574,6 +1574,35 @@ test.describe(
         await expect(page.getByText("200%", { exact: false })).toBeVisible();
       });
     }
+
+    test("zooms on the point tapped, however soon the finger is back", async ({
+      page,
+    }) => {
+      await servePages(page);
+      await openBookWith(page, { pageTurn: "slide" });
+      const session = await page.context().newCDPSession(page);
+      await hideControls(page, session);
+      const middle = await centreOf(
+        page.getByRole("button", { name: "Show the controls" }),
+      );
+      const fitted = await pageOffset(page, 14);
+      await holdTheClock(page);
+
+      await doubleTap(session, middle);
+      await expect(page.getByText("200%", { exact: false })).toBeVisible();
+      await fingerDown(session, middle);
+      await page.clock.runFor(WAIT_PAST_DOUBLE_TAP_MS);
+      await page.clock.resume();
+      const zoomed = await pageOffset(page, 14);
+      await liftFinger(session);
+
+      expect(Math.abs(zoomed.x - (2 * fitted.x - middle.x))).toBeLessThan(
+        CLOSE_PX,
+      );
+      expect(Math.abs(zoomed.y - (2 * fitted.y - middle.y))).toBeLessThan(
+        CLOSE_PX,
+      );
+    });
   },
 );
 
