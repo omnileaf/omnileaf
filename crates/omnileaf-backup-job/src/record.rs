@@ -5,6 +5,7 @@ use specta::Type;
 
 use crate::{
     folder::{BackupFolder, ListedFile},
+    names::name_of_partial,
     saved_file,
     this_install::{file_of_this_install, this_install},
 };
@@ -194,9 +195,14 @@ impl BackupRecord {
             .filter(move |kept| kept.is_in(place, folder))
     }
 
+    /// Whether this install wrote `file` into the home folder at `tree`, one it named without hearing that it had included.
     pub(crate) fn wrote(&self, tree: &str, file: &str) -> bool {
         self.written_in(BackupPlace::HomeBackups, Some(tree))
             .any(|kept| kept.file == file)
+            || self.unfinished.iter().any(|kept| {
+                kept.is_in(BackupPlace::HomeBackups, Some(tree))
+                    && name_of_partial(&kept.file) == Some(file)
+            })
     }
 
     pub(crate) fn forget_written(

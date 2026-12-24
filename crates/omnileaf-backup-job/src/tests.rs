@@ -3213,3 +3213,30 @@ async fn the_newest_backups_left_in_the_home_folder_come_first_and_no_more_than_
 
     assert_eq!(days, ["2026-10-12", "2026-10-11", "2026-10-10"]);
 }
+
+#[tokio::test]
+async fn a_backup_this_install_named_but_never_recorded_is_not_one_an_earlier_install_left() {
+    let scratch = ScratchFolder::new("job-left-unheard");
+    let path = scratch.path().join("Backups");
+    let library = TestLibrary::with_a_folder("job-left-unheard").await;
+    library.home_on_android().await;
+    let folder = UnheardRename {
+        inner: PathFolder(path.clone()),
+        ends: Cell::new(RenameEnds::TimedOut),
+    };
+    now_at(&library, &Fixed(&folder), FIRST_RUN_MS);
+    let own = names_in(&path);
+    fs::write(
+        path.join("omnileaf-2026-10-12-0900.omnileaf-backup"),
+        "a backup",
+    )
+    .unwrap();
+
+    let left = left_in_home(&library, &Fixed(&folder));
+
+    assert_eq!(own.len(), 1);
+    assert_eq!(
+        left.map(|(file, _)| file),
+        Some("omnileaf-2026-10-12-0900.omnileaf-backup".to_owned())
+    );
+}
