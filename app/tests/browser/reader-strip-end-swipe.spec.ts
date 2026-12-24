@@ -90,9 +90,10 @@ test.beforeEach(() => {
 });
 
 type Touch = "touchstart" | "touchmove" | "touchend" | "touchcancel";
+type Touching = Point & { readonly id?: number };
 type SendTouch = (
   type: Touch,
-  touching: readonly Point[],
+  touching: readonly Touching[],
   lifted?: Point,
 ) => Promise<void>;
 
@@ -477,6 +478,51 @@ test.describe("a swipe up at the end of a strip", { tag: "@native" }, () => {
     ).toBeVisible();
   });
 
+  for (const lifts of ["first", "last"] as const) {
+    test(`reads nothing when a second finger rests on a bar and the strip's lifts ${lifts}`, async ({
+      page,
+      browserName,
+    }) => {
+      await openStrip(page);
+      await expect(
+        page.getByRole("button", { name: "Show the controls" }),
+      ).toBeVisible();
+      await page.keyboard.press("m");
+      const button = page.getByRole("button", {
+        name: "Reading settings",
+        exact: true,
+      });
+      await expect(button).toBeVisible();
+      await framesPassed(page);
+      const { x, y, width, height } = await boxOf(button);
+      const onBar = { id: 1, x: x + width / 2, y: y + height / 2 };
+      const send = await touchesOn(page, browserName);
+      const onStrip = { id: 0, ...(await middleOf(page)) };
+      const above = { ...onStrip, y: onStrip.y - SWIPE_PX };
+
+      await send("touchstart", [onStrip]);
+      if (browserName === "chromium") {
+        await send("touchstart", [onStrip, onBar]);
+      }
+      for (let step = 1; step <= DRAG_STEPS; step++) {
+        const reached = onStrip.y - (SWIPE_PX * step) / DRAG_STEPS;
+        await send("touchmove", [{ ...onStrip, y: reached }, onBar]);
+      }
+      if (lifts === "first") {
+        await send("touchend", [onBar], above);
+        await expectStillReading(page, ["restored 1"]);
+      }
+      if (browserName === "chromium" && lifts === "last") {
+        await send("touchend", [above]);
+      }
+      if (browserName === "chromium" || lifts === "last") {
+        await send("touchend", [], above);
+      }
+
+      await expectStillReading(page, ["restored 1"]);
+    });
+  }
+
   test("reads nothing when the system takes the touch away", async ({
     page,
     browserName,
@@ -502,6 +548,20 @@ test.describe("a swipe up at the end of a strip", { tag: "@native" }, () => {
     await framesPassed(page);
 
     await drag(page, send, UP);
+
+    await expectStillReading(page, ["restored 1"]);
+  });
+
+  test("reads nothing when the strip is pinched larger before the finger lifts", async ({
+    page,
+    browserName,
+  }) => {
+    await openStrip(page);
+
+    await drag(page, await touchesOn(page, browserName), UP, async () => {
+      await pinchTo(page, PINCHED);
+      await framesPassed(page);
+    });
 
     await expectStillReading(page, ["restored 1"]);
   });

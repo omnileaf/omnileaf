@@ -1367,7 +1367,11 @@
   }
 
   function onStripTouchEnd(event: TouchEvent): void {
-    if (stripEndSwipe.ended(event) && strip?.isAtItsEnd() === true) {
+    if (
+      stripEndSwipe.ended(event) &&
+      !isPagePanning &&
+      strip?.isAtItsEnd() === true
+    ) {
       act("next");
     }
   }

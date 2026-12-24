@@ -14,20 +14,21 @@ export class StripEndSwipe {
   moved({ touches }: TouchEvent): void {
     const [finger] = touches;
     if (
-      this.#start !== undefined &&
-      finger !== undefined &&
-      finger.clientY - this.#start.clientY > TAP_SLOP_PX
+      touches.length !== 1 ||
+      (this.#start !== undefined &&
+        finger !== undefined &&
+        finger.clientY - this.#start.clientY > TAP_SLOP_PX)
     ) {
       this.#start = undefined;
     }
   }
 
-  /** Whether the finger lifted went up past the end, having never scrolled the strip back on the way. */
-  ended({ changedTouches }: TouchEvent): boolean {
+  /** Whether the only finger down lifted having gone up past the end, and never scrolled the strip back on the way. */
+  ended({ touches, changedTouches }: TouchEvent): boolean {
     const start = this.#start;
     const [finger] = changedTouches;
     this.#start = undefined;
-    if (start === undefined || finger === undefined) {
+    if (start === undefined || finger === undefined || touches.length > 0) {
       return false;
     }
     const up = start.clientY - finger.clientY;
