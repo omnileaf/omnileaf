@@ -430,7 +430,7 @@ where
     };
     let tells_counts = tells_counts.await.unwrap_or(false);
     RestoreOutcome::Restored {
-        safety_copy: restored.kept.safety_digest.map(|digest| SafetyCopyId {
+        safety_copy: restored.kept.digest.map(|digest| SafetyCopyId {
             id: RecentId {
                 place: restored.kept.place,
                 file: restored.kept.file,
@@ -688,7 +688,8 @@ mod tests {
                 file: "omnileaf-before-restore-2026-12-20-1402.omnileaf-backup".into(),
                 at_ms: 1,
                 device: None,
-                safety_digest: Some("test safety copy digest".to_owned()),
+                size: None,
+                digest: Some("test safety copy digest".to_owned()),
             },
             folders: vec![
                 folder(BackupFolderKind::Home, "Omnileaf"),

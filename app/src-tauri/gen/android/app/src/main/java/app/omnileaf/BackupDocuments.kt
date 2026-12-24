@@ -6,8 +6,10 @@ import android.provider.DocumentsContract
 import android.provider.DocumentsContract.Document
 import java.io.FileInputStream
 import java.io.FileOutputStream
+import java.io.InputStream
 
 private const val BACKUPS_FOLDER = "Backups"
+private const val SIZE_COLUMN = 3
 private const val HOLDS_BACKUPS = Document.FLAG_SUPPORTS_WRITE or Document.FLAG_SUPPORTS_RENAME
 
 internal sealed interface Put {
@@ -44,9 +46,22 @@ internal fun decidePut(
         Creation.MADE -> if (holdsBackups()) write() else Put.Refused
     }
 
+/** Null when fewer bytes arrive than the document is listed with, since a provider that fails can end a read as if the file did. */
+internal fun startOf(
+    stream: InputStream,
+    limit: Long,
+    listedSize: Long?,
+): ByteArray? {
+    val buffer = ByteArray(Math.toIntExact(limit))
+    val read = filled(stream, buffer, buffer.size)
+    val isWhole = listedSize == null || read >= minOf(listedSize, limit)
+    return if (isWhole) buffer.copyOf(read) else null
+}
+
 internal data class Child(
     val document: Uri,
     val isFolder: Boolean,
+    val size: Long?,
 )
 
 /** The documents a backup run reads and writes in a home folder's Backups folder. */
@@ -83,6 +98,11 @@ internal class BackupDocuments(
         name: String,
     ): Uri? = existingBackups(tree)?.let { children(it)[name] }?.takeUnless { it.isFolder }?.document
 
+    fun read(
+        document: Uri,
+        limit: Long,
+    ): ByteArray? = resolver.openInputStream(document)?.use { startOf(it, limit, resolver.listedSize(document)) }
+
     fun existingBackups(tree: Uri): Uri? =
         existingBackupsIn(DocumentsContract.buildDocumentUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree)))
 
@@ -110,14 +130,15 @@ internal class BackupDocuments(
     /** A documents provider answers a listing of a folder it can't reach with no cursor at all. */
     fun children(folder: Uri): Map<String, Child> {
         val listing = DocumentsContract.buildChildDocumentsUriUsingTree(folder, DocumentsContract.getDocumentId(folder))
-        val columns = arrayOf(Document.COLUMN_DOCUMENT_ID, Document.COLUMN_DISPLAY_NAME, Document.COLUMN_MIME_TYPE)
+        val columns = arrayOf(Document.COLUMN_DOCUMENT_ID, Document.COLUMN_DISPLAY_NAME, Document.COLUMN_MIME_TYPE, Document.COLUMN_SIZE)
         val cursor = requireNotNull(resolver.query(listing, columns, null, null, null)) { "list a folder of the home folder" }
         return cursor.use {
             buildMap {
                 while (it.moveToNext()) {
                     val name: String = it.getString(1) ?: continue
                     val document = DocumentsContract.buildDocumentUriUsingTree(folder, it.getString(0))
-                    put(name, Child(document, it.getString(2) == Document.MIME_TYPE_DIR))
+                    val size = if (it.isNull(SIZE_COLUMN)) null else it.getLong(SIZE_COLUMN)
+                    put(name, Child(document, it.getString(2) == Document.MIME_TYPE_DIR, size))
                 }
             }
         }

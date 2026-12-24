@@ -29,11 +29,11 @@ fn named(made_at_ms: i64, utc_offset_minutes: i16, kind: &str) -> String {
 }
 
 /// The name itself, or with `-2`, `-3` and so on before the extension when a file of that name is already there.
-pub(crate) fn free_name(name: &str, taken: &[String]) -> String {
+pub(crate) fn free_name(name: &str, taken: &[&str]) -> String {
     let is_taken = |candidate: &str| {
         taken
             .iter()
-            .any(|existing| existing == candidate || *existing == partial_name(candidate))
+            .any(|existing| *existing == candidate || *existing == partial_name(candidate))
     };
     if !is_taken(name) {
         return name.to_owned();
@@ -47,6 +47,16 @@ pub(crate) fn free_name(name: &str, taken: &[String]) -> String {
 
 pub(crate) fn partial_name(name: &str) -> String {
     format!("{name}{PARTIAL}")
+}
+
+/// The name a partial file is given once it is whole, or none for a file that is not a partial.
+pub(crate) fn name_of_partial(partial: &str) -> Option<&str> {
+    partial.strip_suffix(PARTIAL)
+}
+
+pub(crate) fn is_before_restore_name(name: &str) -> bool {
+    name.strip_prefix(PREFIX)
+        .is_some_and(|rest| rest.starts_with(BEFORE_RESTORE))
 }
 
 fn civil_from_days(days: i64) -> (i64, i64, i64) {
@@ -100,10 +110,7 @@ mod tests {
     #[test]
     fn numbers_a_second_backup_made_in_the_same_minute() {
         let name = "omnileaf-2026-12-20-1402.omnileaf-backup";
-        let taken = [
-            name.to_owned(),
-            "omnileaf-2026-12-20-1402-2.omnileaf-backup.partial".to_owned(),
-        ];
+        let taken = [name, "omnileaf-2026-12-20-1402-2.omnileaf-backup.partial"];
 
         assert_eq!(free_name(name, &[]), name);
         assert_eq!(

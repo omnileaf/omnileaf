@@ -42,6 +42,10 @@ const READ_SCANS = `return window.__TAURI_INTERNALS__.invoke("library_folder_sca
 const RECORD = "automatic-backup-record.json";
 const DUE_MARK = 1;
 const SETTINGS = "automatic-backups.json";
+/** Together well past the heap an app is given, so the run finishes only if it lets go of each file it has read. */
+const LEFT_BEHIND = { files: 40, megabytes: 8 };
+const EIGHT_MEGABYTES_OF_ZEROS_BLAKE3 =
+  "27ddc0a1d824fa6befe0596ddc0136fc4a1dc060d526800851f87498768b755c";
 const PRIVATE_BACKUPS = "backups";
 const BACKUP_START = Buffer.from("OMNILEAF-BACKUP\u0000\u0002", "latin1");
 const AUTOMATIC_BACKUP =
@@ -58,6 +62,8 @@ interface BackupRecord {
   } | null;
   readonly checkedAtMs: number | null;
   readonly lastFailure: { readonly kind: FailureKind } | null;
+  readonly written: readonly { readonly folder: string | null }[];
+  readonly unfinished: readonly object[];
   readonly folderProblem: {
     readonly kind: FolderProblemKind;
     readonly sinceMs: number;
@@ -98,14 +104,28 @@ async function listed(folder: string): Promise<string[]> {
 }
 
 /** Marks the last check long past, so the next run is due without forgetting what it backed up. */
-async function makeDue(): Promise<void> {
+async function makeDue(also: Partial<BackupRecord> = {}): Promise<void> {
   const recorded = await asTheApp(`cat ${RECORD}`);
-  const due = { ...(JSON.parse(recorded) as object), checkedAtMs: DUE_MARK };
+  const due = {
+    ...(JSON.parse(recorded) as object),
+    ...also,
+    checkedAtMs: DUE_MARK,
+  };
   const encoded = Buffer.from(JSON.stringify(due)).toString("base64");
   await asTheApp(`echo ${encoded} | base64 -d > ${RECORD}`);
 }
 
-/** Runs the job as Android would, then waits for the run to record what it did. */
+function jobState(): Promise<string> {
+  return adbShell(
+    "cmd",
+    "jobscheduler",
+    "get-job-state",
+    ANDROID_TEST_APP_ID,
+    JOB_ID,
+  );
+}
+
+/** Runs the job as Android would, then waits for the run to record what it did and for the job to end, since it prunes after that. */
 async function runTheJob(): Promise<BackupRecord> {
   await adbShell(
     "cmd",
@@ -115,17 +135,22 @@ async function runTheJob(): Promise<BackupRecord> {
     ANDROID_TEST_APP_ID,
     JOB_ID,
   );
-  return pollUntil(
+  await pollUntil(
     async () => {
       const recorded = await record();
       const checked = recorded?.checkedAtMs ?? null;
       const ran =
         (checked !== null && checked !== DUE_MARK) ||
         (recorded?.lastFailure ?? null) !== null;
-      return ran ? recorded : undefined;
+      return ran ? true : undefined;
     },
     RUN_TIMEOUT_MS,
     "the backup job's record",
+  );
+  return pollUntil(
+    async () => ((await jobState()).includes("active") ? undefined : record()),
+    RUN_TIMEOUT_MS,
+    "the backup job to end",
   );
 }
 
@@ -301,6 +326,77 @@ describeOnEmulator("automatic backups", (appSession) => {
       const kept = await listed(folder);
 
       expect(kept).toEqual([...written.slice(2), ...notWritten].sort());
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  test(
+    "never deletes a file saved over one of its backups",
+    async () => {
+      await choose(appSession(), { on: true, every: "day", keep: "three" });
+      await forgetBackups(home);
+      const folder = `${home?.path ?? ""}/Backups`;
+
+      const written: string[] = [];
+      for (let run = 0; run < 5; run += 1) {
+        if (run > 0) {
+          await changeTheLibrary(appSession());
+          await makeDue();
+        }
+        const recorded = await runTheJob();
+        written.push(recorded.lastSuccess?.file ?? "");
+        if (run === 2) {
+          await adbShell(
+            "echo",
+            "mine",
+            ">",
+            `'${folder}/${written[0] ?? ""}'`,
+          );
+        }
+      }
+
+      expect(await listed(folder)).toEqual(
+        written.filter((_, run) => run !== 1).sort(),
+      );
+      expect(await adbShell("cat", `'${folder}/${written[0] ?? ""}'`)).toBe(
+        "mine",
+      );
+      expect((await record())?.lastFailure).toBeNull();
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  test(
+    "reads more than fits in the app's memory in one run, one file at a time",
+    async () => {
+      await forgetBackups(home);
+      const folder = `${home?.path ?? ""}/Backups`;
+      const first = await runTheJob();
+      const names = Array.from(
+        { length: LEFT_BEHIND.files },
+        (_, file) => `left-${String(file)}.omnileaf-backup.partial`,
+      );
+      await adbShell(
+        `for file in ${names.join(" ")}; do head -c ${String(LEFT_BEHIND.megabytes)}M /dev/zero > '${folder}'/$file; done`,
+      );
+      await changeTheLibrary(appSession());
+      await makeDue({
+        unfinished: names.map((file) => ({
+          place: "homeBackups",
+          folder: first.written[0]?.folder ?? null,
+          file,
+          atMs: DUE_MARK,
+          size: LEFT_BEHIND.megabytes * 1024 * 1024,
+          digest: EIGHT_MEGABYTES_OF_ZEROS_BLAKE3,
+        })),
+      });
+
+      const recorded = await runTheJob();
+
+      expect(recorded.unfinished).toEqual([]);
+      expect(await listed(folder)).toEqual(
+        [first.lastSuccess?.file, recorded.lastSuccess?.file].sort(),
+      );
     },
     TEST_TIMEOUT_MS,
   );

@@ -1,0 +1,50 @@
+{
+  "lastSuccess": {
+    "atMs": 1797775320000,
+    "place": "homeBackups",
+    "file": "omnileaf-2026-12-20-1402.omnileaf-backup",
+    "digest": "a1b2"
+  },
+  "checkedAtMs": 1797775320000,
+  "lastFailure": { "atMs": 1797688920000, "kind": "outOfSpace" },
+  "attemptingSinceMs": 1797688920000,
+  "folderProblem": {
+    "kind": "cannotHoldBackups",
+    "sinceMs": 1797688920000,
+    "tree": "content://com.android.externalstorage.documents/tree/home"
+  },
+  "historyLeftOut": { "sessions": 3, "keptFromMs": 1797000000000 },
+  "written": [
+    {
+      "place": "homeBackups",
+      "folder": "content://com.android.externalstorage.documents/tree/home",
+      "file": "omnileaf-2026-12-20-1402.omnileaf-backup",
+      "atMs": 1797775320000,
+      "device": "Sample Phone",
+      "size": 4096,
+      "digest": "c3d4"
+    }
+  ],
+  "unfinished": [
+    {
+      "place": "insideApp",
+      "folder": null,
+      "file": "omnileaf-2026-12-20-1403.omnileaf-backup.partial",
+      "atMs": 1797775380000,
+      "device": "Sample Phone",
+      "size": 4097,
+      "digest": "e5f6"
+    }
+  ],
+  "beforeRestore": [
+    {
+      "place": "insideApp",
+      "folder": null,
+      "file": "omnileaf-before-restore-2026-12-20-1404.omnileaf-backup",
+      "atMs": 1797775440000,
+      "device": "Sample Phone",
+      "size": 4098,
+      "digest": "0718"
+    }
+  ]
+}

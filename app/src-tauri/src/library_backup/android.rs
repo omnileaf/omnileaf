@@ -283,8 +283,7 @@ pub(super) async fn choose_recent<R: Runtime>(
         });
     };
     let (copied, staged) = copy_recorded(app, database_folder, &kept).await?;
-    let trusted =
-        (kind == RecentKind::BeforeRestoring && kept.safety_digest.is_some()).then_some(kept);
+    let trusted = (kind == RecentKind::BeforeRestoring && kept.digest.is_some()).then_some(kept);
     chosen_from(app, library, (copied, staged), trusted).await
 }
 

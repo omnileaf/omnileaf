@@ -133,9 +133,7 @@ pub fn recorded_safety_copy(data_folder: &Path, id: &RecentId, digest: &str) -> 
         .before_restore
         .into_iter()
         .find(|kept| {
-            kept.place == id.place
-                && kept.file == id.file
-                && kept.safety_digest.as_deref() == Some(digest)
+            kept.place == id.place && kept.file == id.file && kept.digest.as_deref() == Some(digest)
         })
 }
 

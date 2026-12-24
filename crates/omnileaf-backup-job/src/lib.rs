@@ -12,7 +12,7 @@ mod saved_file;
 mod settings;
 mod status;
 
-pub use folder::{BackupFolder, FOLDER_STEPS, HomeFolders, PRIVATE_FOLDER, PathFolder};
+pub use folder::{BackupFolder, FOLDER_STEPS, HomeFolders, ListedFile, PRIVATE_FOLDER, PathFolder};
 pub use names::backup_name;
 pub use recent::{
     RecentBackup, RecentId, RecentKind, recent, recorded, recorded_safety_copy, recorded_with_kind,

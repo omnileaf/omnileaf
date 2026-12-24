@@ -1,9 +1,12 @@
-use std::{io, path::Path};
+use std::{collections::HashSet, io, path::Path};
 
 use serde::{Deserialize, Serialize};
 use specta::Type;
 
-use crate::saved_file;
+use crate::{
+    folder::{BackupFolder, ListedFile},
+    saved_file,
+};
 
 const RECORD_FILE: &str = "automatic-backup-record.json";
 
@@ -41,18 +44,69 @@ pub struct KeptBackup {
     /// The device's model when it wrote the file, absent for files recorded before it was kept.
     #[serde(default)]
     pub device: Option<String>,
+    /// How many bytes the file was written with, absent for files recorded before it was kept.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub safety_digest: Option<String>,
+    pub size: Option<u64>,
+    /// The hex digest of those bytes, which tells the file from another saved under its name since, absent for files recorded before it was kept.
+    #[serde(
+        default,
+        alias = "safetyDigest",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub digest: Option<String>,
+}
+
+/// What the file under a recorded backup's name turns out to be.
+pub(crate) enum Found {
+    AsWritten,
+    /// Another file's bytes, at most one more than the recorded backup has.
+    Another(Vec<u8>),
+    /// The folder could not read it now, so it may be either.
+    Unreadable(io::Error),
+    /// The record predates digests, so nothing tells whose the file is.
+    Unidentified,
+}
+
+pub(crate) fn digest_of(bytes: &[u8]) -> String {
+    blake3::hash(bytes).to_hex().to_string()
 }
 
 impl KeptBackup {
     pub fn matches_safety_copy(&self, reader: impl io::Read) -> io::Result<bool> {
-        let Some(expected) = &self.safety_digest else {
+        let Some(expected) = &self.digest else {
             return Ok(false);
         };
         let mut digest = blake3::Hasher::new();
         digest.update_reader(reader)?;
         Ok(digest.finalize().to_hex().as_str() == expected)
+    }
+
+    /// Whether `files` hold this backup as far as a listing tells: another size gives away nearly every file saved over it, and a size of nothing may only be one the folder does not know.
+    pub(crate) fn is_listed_in(&self, files: &[ListedFile]) -> bool {
+        files.iter().any(|file| {
+            file.name == self.file
+                && match (self.size, file.size) {
+                    (Some(written), Some(listed)) => listed == written || listed == 0,
+                    _ => true,
+                }
+        })
+    }
+
+    /// Whether the record tells the backup from another file under its name.
+    pub(crate) const fn is_identified(&self) -> bool {
+        self.size.is_some() && self.digest.is_some()
+    }
+
+    /// Reads the file under this backup's name, since a name alone may by now be a copy the person saved.
+    pub(crate) fn find_in(&self, folder: &dyn BackupFolder) -> Found {
+        let (Some(size), Some(digest)) = (self.size, &self.digest) else {
+            return Found::Unidentified;
+        };
+        match folder.read(&self.file, size.saturating_add(1)) {
+            Ok(bytes) if digest_of(&bytes) == *digest => Found::AsWritten,
+            Ok(bytes) => Found::Another(bytes),
+            Err(error) => Found::Unreadable(error),
+        }
     }
 
     fn is_in(&self, place: BackupPlace, folder: Option<&str>) -> bool {
@@ -162,12 +216,28 @@ impl BackupRecord {
 
     #[must_use]
     pub fn read(data_folder: &Path) -> Self {
-        saved_file::read_or_default(&data_folder.join(RECORD_FILE))
+        let mut record: Self = saved_file::read_or_default(&data_folder.join(RECORD_FILE));
+        for list in [
+            &mut record.written,
+            &mut record.unfinished,
+            &mut record.before_restore,
+        ] {
+            keep_last_of_each_file(list);
+        }
+        record
     }
 
     pub fn save(&self, data_folder: &Path) -> std::io::Result<()> {
         saved_file::save(&data_folder.join(RECORD_FILE), self)
     }
+}
+
+/// A folder holds one file of a name, so of two entries for it only the later one can still be true.
+fn keep_last_of_each_file(list: &mut Vec<KeptBackup>) {
+    let mut seen = HashSet::new();
+    list.reverse();
+    list.retain(|kept| seen.insert((kept.folder.clone(), kept.file.clone())));
+    list.reverse();
 }
 
 const CRASH_NOTE_FILE: &str = "automatic-backup-crash.json";
