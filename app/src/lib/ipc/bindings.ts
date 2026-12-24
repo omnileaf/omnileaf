@@ -1211,8 +1211,6 @@ export type PanelExportCapabilities = {
 };
 
 export type PanelExportOutcome = "cancelled" | "expired" | "failed" | 
-/**  The chosen name belongs to a file that is already there, which was left as it was. */
-"nameTaken" | 
 /**  The chosen place does not say whether the name belongs to a file that is already there. */
 "placeRefused" | 
 /**  The save or share before it has not ended. */

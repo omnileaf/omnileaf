@@ -22,7 +22,7 @@ pub(crate) fn plugin<R: Runtime>() -> TauriPlugin<R> {
         .build()
 }
 
-/// The Android side holds the document the reader made in the Save picker.
+/// The Android side holds the document the reader made or chose in the Save picker.
 pub(super) struct PickedDocument;
 
 #[derive(Clone, Copy, PartialEq, Eq, Deserialize)]
@@ -30,7 +30,6 @@ pub(super) struct PickedDocument;
 enum Ending {
     Picked,
     Cancelled,
-    NameTaken,
     Expired,
     Saved,
     Shared,
@@ -43,7 +42,6 @@ impl From<Ending> for PanelExportOutcome {
     fn from(ending: Ending) -> Self {
         match ending {
             Ending::Cancelled => Self::Cancelled,
-            Ending::NameTaken => Self::NameTaken,
             Ending::Expired => Self::Expired,
             Ending::Saved => Self::Saved,
             Ending::Shared => Self::Shared,

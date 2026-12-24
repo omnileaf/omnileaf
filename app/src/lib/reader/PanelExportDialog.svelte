@@ -228,9 +228,6 @@
       case "expired":
         edit(m.reader_crop_expired());
         return;
-      case "nameTaken":
-        keepReviewing(shown, m.reader_crop_name_taken());
-        return;
       case "placeRefused":
         keepReviewing(shown, m.save_place_refused());
         return;

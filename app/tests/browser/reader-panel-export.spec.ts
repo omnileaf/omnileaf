@@ -511,7 +511,7 @@ test.describe("saving a panel", { tag: "@native" }, () => {
     context,
     platform,
   }) => {
-    const outcomes: Outcome[] = ["nameTaken", "failed", "cancelled"];
+    const outcomes: Outcome[] = ["placeRefused", "failed", "cancelled"];
     const { page, asked } = await reading({
       savePanelExport: () => outcomes.shift() ?? "failed",
     })({ context, platform });
@@ -520,7 +520,7 @@ test.describe("saving a panel", { tag: "@native" }, () => {
 
     await save.click();
     await expect(review.getByRole("status")).toHaveText(
-      "A file with that name is already there. Choose another name.",
+      "Can't save here. Choose another place.",
     );
     await save.click();
     await expect(review.getByRole("status")).toHaveText(

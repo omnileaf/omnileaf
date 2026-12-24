@@ -3248,7 +3248,6 @@
   "reader_crop_unavailable": "The page couldn't be loaded.",
   "reader_crop_too_large": "The crop is too large. Choose a smaller area.",
   "reader_crop_unsupported": "This page can't be cropped.",
-  "reader_crop_name_taken": "A file with that name is already there. Choose another name.",
   "reader_crop_preview_failed": "The crop couldn't be prepared. Try again.",
   "reader_crop_save_failed": "The image couldn't be saved. Try again.",
   "save_place_refused": "Can't save here. Choose another place.",
