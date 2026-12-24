@@ -75,6 +75,43 @@ async fn opens_the_next_book_made_ready_on_up_next_to_its_first_page_within_4_ms
 #[tokio::test]
 #[expect(
     clippy::print_stderr,
+    reason = "the gate logs the measured timings so each platform's margin under the budget shows on every run"
+)]
+#[ignore = "a timing budget means something only in an optimised build, so the gate runs it on its own in release"]
+async fn opens_the_book_continue_names_made_ready_on_its_series_page_within_4_ms_at_p95() {
+    let trial = SpeedTrial {
+        measured: "the first page of the book Continue names, made ready while its series page showed and with no book read before it, a book of 1800x2700 4:2:0 JPEG scans never opened before whose every open takes 5 ms",
+        sampling: sampling(),
+        budget: TimingBudget::from_env(BUDGET),
+    };
+
+    let outcome = trial
+        .run_isolated(
+            async |pass| {
+                (
+                    scanned_shelf(&format!("continue-book-speed-{pass}")).await,
+                    0,
+                )
+            },
+            async |(shelf, next)| {
+                let book = shelf.books[*next];
+                *next += 1;
+                shelf.ready_as_its_series_shows(book).await;
+                book
+            },
+            async |(shelf, _), book| {
+                shelf.first_page(*book).await;
+            },
+        )
+        .await;
+
+    eprintln!("{outcome}");
+    assert!(outcome.is_within_budget(), "{outcome}");
+}
+
+#[tokio::test]
+#[expect(
+    clippy::print_stderr,
     reason = "the timing report includes the cold-open margin when speculation is still blocked"
 )]
 #[ignore = "a timing budget means something only in an optimised build"]

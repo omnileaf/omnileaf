@@ -16,9 +16,9 @@ use omnileaf_engine::{
     LibraryTag, LibraryUndoId, LibraryUndoOutcome, LibraryView, ListedTitles, LocalDay,
     MissingFolder, OpenedBook, PageCrop, PagePanels, PagePanelsRequest, PagePath, ProbedFormat,
     ProblemReportPreview, ProjectLink, ReadMark, ReadingArrival, ReadingSummary, ReadingWeek,
-    ReadyBookRequest, ReleaseNotes, RemovalPreview, RemovalReport, RemovalTarget, ReportCode,
-    ReportTime, ResourceRouter, ResultKept, RootLocator, SavedProblemReport, ScanEnded, ScanId,
-    SeriesBookListing, SeriesBookPage, SeriesCursor, SeriesDetails, SeriesId, SeriesLabels,
+    ReadyBookRequest, ReadyCause, ReleaseNotes, RemovalPreview, RemovalReport, RemovalTarget,
+    ReportCode, ReportTime, ResourceRouter, ResultKept, RootLocator, SavedProblemReport, ScanEnded,
+    ScanId, SeriesBookListing, SeriesBookPage, SeriesCursor, SeriesDetails, SeriesId, SeriesLabels,
     SeriesOverview, SeriesPage, SeriesShown, SeriesVolume, ShownOnDisk, SpellingSuggestion,
     StandInsAsked, StandInsFound, StorageUse, UndoableCategoryRename, UtcOffset, WhatsNew,
     WhatsNewNotice, WriterCursor, WriterPage,
@@ -1521,6 +1521,7 @@ async fn ready_book(
     router: State<'_, ResourceRouter>,
     id: BookId,
     crop: PageCrop,
+    cause: ReadyCause,
     generation: String,
 ) -> Result<(), IpcError> {
     let generation = generation
@@ -1532,6 +1533,7 @@ async fn ready_book(
             ReadyBookRequest {
                 book: id,
                 crop,
+                cause,
                 generation,
             },
         )

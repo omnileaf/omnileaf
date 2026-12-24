@@ -8,6 +8,8 @@ use std::{
 
 use omnileaf_db::catalog::BookFileId;
 use omnileaf_formats::FileVersion;
+use serde::Deserialize;
+use specta::Type;
 use tokio::sync::watch;
 
 use crate::{
@@ -74,10 +76,19 @@ impl Drop for Preparation<'_> {
 
 struct UnrunJob(Readying);
 
+/// Why a book is made ready, since one only looked at may never be read.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub enum ReadyCause {
+    SeriesShown,
+    UpNext,
+}
+
 #[derive(Clone, Copy)]
 pub struct ReadyBookRequest {
     pub book: BookId,
     pub crop: PageCrop,
+    pub cause: ReadyCause,
     pub generation: u64,
 }
 

@@ -27,7 +27,7 @@ const NEXT_PAGE_HEIGHT = 1130;
 const NEXT_PAGE_PATH = new RegExp(`/page/v1/${NEXT_BOOK.id}/1/0(?:\\?|$)`);
 
 interface CoreAsked {
-  readied: [string, string][];
+  readied: [string, string, string][];
   generations: string[];
   dropped: string[];
 }
@@ -45,8 +45,8 @@ test.beforeEach(() => {
 test.use({
   backend: {
     ...DEFAULT_BACKEND,
-    readyBook: (id, crop, generation) => {
-      asked.readied.push([id, crop]);
+    readyBook: (id, crop, cause, generation) => {
+      asked.readied.push([id, crop, cause]);
       asked.generations.push(generation);
       return null;
     },
@@ -166,7 +166,9 @@ test.describe("readying the next book", { tag: "@native" }, () => {
     await expect(shownPage(page, PAGE_COUNT)).toBeVisible();
     await page.keyboard.press("ArrowRight");
 
-    await expect.poll(() => asked.readied).toEqual([[NEXT_BOOK.id, "whole"]]);
+    await expect
+      .poll(() => asked.readied)
+      .toEqual([[NEXT_BOOK.id, "whole", "upNext"]]);
     expect(readiedOnTheFirstPage).toBe(0);
   });
 
@@ -193,7 +195,9 @@ test.describe("readying the next book", { tag: "@native" }, () => {
     await openTheBook(page);
     await page.keyboard.press("End");
     await expect(shownPage(page, PAGE_COUNT)).toBeVisible();
-    await expect.poll(() => asked.readied).toEqual([[NEXT_BOOK.id, "whole"]]);
+    await expect
+      .poll(() => asked.readied)
+      .toEqual([[NEXT_BOOK.id, "whole", "upNext"]]);
 
     await page
       .getByRole("button", { name: "Show the controls", exact: true })
@@ -208,8 +212,8 @@ test.describe("readying the next book", { tag: "@native" }, () => {
     await expect
       .poll(() => asked.readied)
       .toEqual([
-        [NEXT_BOOK.id, "whole"],
-        [NEXT_BOOK.id, "borders"],
+        [NEXT_BOOK.id, "whole", "upNext"],
+        [NEXT_BOOK.id, "borders", "upNext"],
       ]);
     expect(new Set(asked.generations).size).toBe(2);
     await expect

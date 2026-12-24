@@ -142,7 +142,7 @@ export const commands = {
 	dismissLibraryUndo: (id: number & { readonly __brand: "LibraryUndoId" }) => typedError<null, IpcError>(__TAURI_INVOKE("dismiss_library_undo", { id })),
 	markSeriesRead: (series: (string & { readonly __brand: "SeriesId" })[]) => typedError<(string & { readonly __brand: "BookId" })[], IpcError>(__TAURI_INVOKE("mark_series_read", { series })),
 	openBook: (id: string & { readonly __brand: "BookId" }, undecodable: ProbedFormat[]) => typedError<OpenedBook, IpcError>(__TAURI_INVOKE("open_book", { id, undecodable })),
-	readyBook: (id: string & { readonly __brand: "BookId" }, crop: PageCrop, generation: string) => typedError<null, IpcError>(__TAURI_INVOKE("ready_book", { id, crop, generation })),
+	readyBook: (id: string & { readonly __brand: "BookId" }, crop: PageCrop, cause: ReadyCause, generation: string) => typedError<null, IpcError>(__TAURI_INVOKE("ready_book", { id, crop, cause, generation })),
 	pagePanels: (request: PagePanelsRequest) => typedError<{ kind: "wholePage"; size: PageDimensions } | { kind: "panels"; size: PageDimensions; panels: PagePanelRect[] } | null, IpcError>(__TAURI_INVOKE("page_panels", { request })),
 	panelExportCapabilities: () => __TAURI_INVOKE<PanelExportCapabilities>("panel_export_capabilities"),
 	previewPanelExport: (request: PanelPreviewRequest) => typedError<PanelPreview, IpcError>(__TAURI_INVOKE("preview_panel_export", { request })),
@@ -1307,6 +1307,9 @@ export type ReadingWeek = {
 	booksFinished: number,
 	daysInARow: number,
 };
+
+/**  Why a book is made ready, since one only looked at may never be read. */
+export type ReadyCause = "seriesShown" | "upNext";
 
 /**  A backup the Backups page lists under Recent, newest first. */
 export type RecentBackup = {
