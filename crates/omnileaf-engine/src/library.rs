@@ -155,10 +155,11 @@ impl From<PathBuf> for LibraryFolders {
 
 pub type OpenTree = Arc<dyn Fn(&AndroidTree) -> Arc<dyn omnileaf_formats::Storage> + Send + Sync>;
 
+/// Let go in the order listed, so whoever waits for the turn finds the other locks free.
 struct RestoreGuards {
-    _turn: crate::BackupTurn,
-    _catalog: OwnedMutexGuard<()>,
     _bookmarks: OwnedMutexGuard<()>,
+    _catalog: OwnedMutexGuard<()>,
+    _turn: crate::BackupTurn,
 }
 
 pub struct Library {
