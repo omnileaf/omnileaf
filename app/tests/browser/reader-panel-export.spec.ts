@@ -233,6 +233,12 @@ const bottomBar = (page: Page): Locator =>
     .locator("main > div")
     .filter({ has: page.getByRole("slider", { name: "Page", exact: true }) });
 
+async function revoke(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    dispatchEvent(new Event("omnileaf-panel-export-revoked"));
+  });
+}
+
 async function saveReviewed(page: Page): Promise<void> {
   const review = await openReview(page);
   await review.getByRole("button", { name: "Save", exact: true }).click();
@@ -406,6 +412,28 @@ test.describe("saving a panel", { tag: "@native" }, () => {
 
     await expect(savedNotice(page)).toBeVisible();
     await expect(page.getByRole("dialog")).toHaveCount(0);
+  });
+
+  test("says a panel is saved when the reader goes as the save ends, and leaves a newer crop open", async ({
+    context,
+    platform,
+  }) => {
+    const pending = Promise.withResolvers<Outcome>();
+    const { page } = await reading({
+      savePanelExport: () => pending.promise,
+    })({ context, platform });
+    await saveReviewed(page);
+    await revoke(page);
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    const newer = await openCrop(page);
+
+    pending.resolve("saved");
+
+    await expect(page.getByText("Image saved.")).toBeAttached();
+    await expect(newer).toBeVisible();
+    await expect(
+      newer.getByRole("button", { name: "Review crop" }),
+    ).toBeEnabled();
   });
 
   test("crops and confirms with the keyboard alone", async ({
@@ -716,10 +744,7 @@ test.describe("saving a panel", { tag: "@native" }, () => {
 
   const HIDING = {
     "Screenshot mode": pressScreenshotMode,
-    "the lock screen": (page: Page) =>
-      page.evaluate(() =>
-        dispatchEvent(new Event("omnileaf-panel-export-revoked")),
-      ),
+    "the lock screen": revoke,
   } as const;
 
   for (const [name, hide] of Object.entries(HIDING)) {

@@ -90,6 +90,7 @@
   let hasSavedToTell = false;
   /** Whether a save has gone past the picker, where taking its picture back could cost the file it replaces. */
   let isWriting = false;
+  let isGone = false;
   const isBusy = $derived(
     stage.kind === "editing"
       ? stage.isPreparing
@@ -97,6 +98,7 @@
   );
 
   onDestroy(() => {
+    isGone = true;
     turnTo(EDITING);
     tellSaved();
   });
@@ -218,6 +220,12 @@
       .catch(() => undefined);
     const outcome = answer?.status === "ok" ? answer.data : "failed";
     isWriting = false;
+    if (isGone) {
+      if (outcome === "saved") {
+        onSaved();
+      }
+      return;
+    }
     if (ask !== asked) {
       message = outcome === "saved" ? m.reader_crop_saved() : message;
       return;
