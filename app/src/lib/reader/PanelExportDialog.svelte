@@ -34,8 +34,7 @@
         readonly kind: "review";
         readonly shown: Shown;
         readonly delivering: Delivery | undefined;
-      }
-    | { readonly kind: "saved"; readonly shown: Shown };
+      };
 
   let {
     isOpen,
@@ -46,6 +45,7 @@
     canShare,
     onClose,
     onClosed,
+    onSaved,
     onReturnFocus,
   }: {
     isOpen: boolean;
@@ -56,6 +56,7 @@
     canShare: boolean;
     onClose: () => void;
     onClosed: () => void;
+    onSaved: () => void;
     onReturnFocus: () => void;
   } = $props();
 
@@ -82,15 +83,25 @@
   let heading: HTMLHeadingElement | null = $state(null);
   /** Counts what was asked for, so an answer to something the reader has since cancelled is told apart. */
   let asked = 0;
+  /** Held until the dialog is gone, since a modal dialog keeps a screen reader from hearing a notice behind it. */
+  let hasSavedToTell = false;
   const isBusy = $derived(
     stage.kind === "editing"
       ? stage.isPreparing
-      : stage.kind === "review" && stage.delivering !== undefined,
+      : stage.delivering !== undefined,
   );
 
   onDestroy(() => {
     turnTo(EDITING);
+    tellSaved();
   });
+
+  function tellSaved(): void {
+    if (hasSavedToTell) {
+      hasSavedToTell = false;
+      onSaved();
+    }
+  }
 
   function forget(token: string): void {
     void commands.discardPanelExport(token).catch(() => undefined);
@@ -217,9 +228,8 @@
   ): void {
     switch (outcome) {
       case "saved":
-        turnTo({ kind: "saved", shown });
-        message = m.reader_crop_saved();
-        void focusHeading();
+        hasSavedToTell = true;
+        close();
         return;
       case "shared":
       case "cancelled":
@@ -276,6 +286,7 @@
   }
   onOpenChangeComplete={(open) => {
     if (!open) {
+      tellSaved();
       onClosed();
     }
   }}
@@ -361,10 +372,6 @@
           }}
         >
           {m.reader_review_crop()}
-        </Button>
-      {:else if stage.kind === "saved"}
-        <Button type="button" look="dialog-primary" onclick={close}>
-          {m.reader_crop_done()}
         </Button>
       {:else}
         <Button

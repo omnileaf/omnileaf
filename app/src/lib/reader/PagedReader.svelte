@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { BookOpen, Maximize, Languages } from "@lucide/svelte";
+  import { BookOpen, CircleCheck, Maximize, Languages } from "@lucide/svelte";
   import { onDestroy, onMount, tick, untrack } from "svelte";
   import type { Attachment } from "svelte/attachments";
   import { on } from "svelte/events";
@@ -608,6 +608,14 @@
   function closePanelExport(): void {
     isPanelExportOpen = false;
     holdControls(false);
+  }
+
+  function sayPanelSaved(): void {
+    notices.show({
+      tone: "plain",
+      icon: CircleCheck,
+      title: m.reader_crop_saved(),
+    });
   }
 
   /** Takes the crop off the screen at once, with no motion that would still show it. */
@@ -3018,6 +3026,7 @@
         onClosed={() => {
           panelExport = undefined;
         }}
+        onSaved={sayPanelSaved}
         onReturnFocus={() => {
           moreMenu?.focusTrigger();
         }}

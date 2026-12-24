@@ -3,6 +3,7 @@ import type { BrowserContext, Locator, Page } from "@playwright/test";
 import type { Platform, ReadingDirection } from "../../src/lib/ipc/bindings.ts";
 import type { FakeBackend } from "./fake-backend.ts";
 import {
+  boxesOverlap,
   boxOf,
   DEFAULT_BACKEND,
   expect,
@@ -32,6 +33,7 @@ import {
   READER_MORE,
   servePages,
 } from "./reader-book.ts";
+import { stopTheClock } from "./stopped-clock.ts";
 
 type Preview = Awaited<ReturnType<FakeBackend["previewPanelExport"]>>;
 type Outcome = Awaited<ReturnType<FakeBackend["savePanelExport"]>>;
@@ -54,6 +56,7 @@ const FIRST_CROP = {
   width: 1350,
   height: 2026,
 };
+const FRAMES_MS = 50;
 const WIDE = { width: 1001, height: 700 };
 
 type Asked = [command: string, ...given: unknown[]][];
@@ -218,6 +221,23 @@ async function rotatePage(page: Page, angle: string): Promise<void> {
   await expect(rotateRow(page)).toHaveCount(0);
 }
 
+function savedNotice(page: Page): Locator {
+  return page
+    .getByRole("region", { name: "Notifications F6" })
+    .getByRole("listitem")
+    .filter({ hasText: "Image saved." });
+}
+
+const bottomBar = (page: Page): Locator =>
+  page
+    .locator("main > div")
+    .filter({ has: page.getByRole("slider", { name: "Page", exact: true }) });
+
+async function saveReviewed(page: Page): Promise<void> {
+  const review = await openReview(page);
+  await review.getByRole("button", { name: "Save", exact: true }).click();
+}
+
 async function expectNoCropOffered(page: Page): Promise<void> {
   await openMore(page);
   await expect(page.getByText("Jump to page", { exact: true })).toBeVisible();
@@ -280,13 +300,112 @@ test.describe("saving a panel", { tag: "@native" }, () => {
     }
 
     await review.getByRole("button", { name: "Save", exact: true }).click();
-    await expect(review.getByRole("status")).toHaveText("Image saved.");
+    await expect(savedNotice(page)).toBeVisible();
     expect(askedOf(asked, "savePanelExport")).toEqual([TOKEN]);
-    await review.getByRole("button", { name: "Done" }).click();
     await expect(page.getByRole("dialog")).toHaveCount(0);
     await expect(page.getByRole("button", { name: READER_MORE })).toBeFocused();
     await page.keyboard.press("ArrowRight");
     await expect(pageImage(page, 2)).toBeVisible();
+  });
+
+  test("says a saved panel is saved over the page as it was", async ({
+    context,
+    platform,
+  }) => {
+    const { page, asked } = await reading(
+      { savePanelExport: () => "saved" },
+      { fit: "width" },
+    )({ context, platform });
+    await expect(pageImage(page, 1)).toBeVisible();
+    await page.keyboard.press("ArrowRight");
+    await expect(pageImage(page, 2)).toBeVisible();
+    const unzoomed = await boxOf(pageImage(page, 2));
+    await page.keyboard.press(`${commandKey(platform)}+=`);
+    await expect
+      .poll(async () => (await boxOf(pageImage(page, 2))).width)
+      .toBeGreaterThan(unzoomed.width);
+    const before = await boxOf(pageImage(page, 2));
+    const dialog = await openCrop(page, 2);
+    await dialog.getByRole("button", { name: "Review crop" }).click();
+
+    await reviewDialog(page)
+      .getByRole("button", { name: "Save", exact: true })
+      .click();
+
+    await expect(savedNotice(page)).toBeVisible();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    expect(await boxOf(pageImage(page, 2))).toEqual(before);
+    expect(pagesShown(asked).filter((shown) => shown !== 0)).toEqual([1]);
+    await expect(savedNotice(page).getByRole("button")).toHaveAccessibleName(
+      "Dismiss",
+    );
+    await expect(
+      savedNotice(page).locator("xpath=ancestor::*[@aria-live='polite']"),
+    ).toHaveCount(1);
+  });
+
+  test("keeps the saved notice clear of the bottom bar, and in place without it", async ({
+    context,
+    platform,
+  }) => {
+    await context.clock.install();
+    const { page } = await reading({ savePanelExport: () => "saved" })({
+      context,
+      platform,
+    });
+    const review = await openReview(page);
+    await stopTheClock(page);
+
+    await review.getByRole("button", { name: "Save", exact: true }).click();
+    await expect
+      .poll(async () => {
+        await page.clock.runFor(FRAMES_MS);
+        return savedNotice(page).isVisible();
+      })
+      .toBe(true);
+
+    await expect(
+      page.getByRole("button", { name: "Hide the controls", exact: true }),
+    ).toBeVisible();
+    await expect
+      .poll(async () =>
+        boxesOverlap(
+          await boxOf(savedNotice(page)),
+          await boxOf(bottomBar(page)),
+        ),
+      )
+      .toBe(false);
+
+    await page.keyboard.press("m");
+    await expect(
+      page.getByRole("button", { name: "Show the controls", exact: true }),
+    ).toBeVisible();
+    await expect(savedNotice(page)).toBeInViewport({ ratio: 1 });
+  });
+
+  test("says a panel is saved even when the crop is taken away as it closes", async ({
+    context,
+    platform,
+  }) => {
+    const pending = Promise.withResolvers<Outcome>();
+    const { page } = await reading({
+      savePanelExport: () => pending.promise,
+    })({ context, platform });
+    await saveReviewed(page);
+    await page.evaluate(() => {
+      const watcher = new MutationObserver(() => {
+        if (document.querySelector('[role="dialog"][data-state="closed"]')) {
+          watcher.disconnect();
+          dispatchEvent(new Event("omnileaf-panel-export-revoked"));
+        }
+      });
+      watcher.observe(document.body, { attributes: true, subtree: true });
+    });
+
+    pending.resolve("saved");
+
+    await expect(savedNotice(page)).toBeVisible();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
   });
 
   test("crops and confirms with the keyboard alone", async ({
@@ -320,9 +439,7 @@ test.describe("saving a panel", { tag: "@native" }, () => {
       .getByRole("button", { name: "Save", exact: true })
       .press("Enter");
 
-    await expect(reviewDialog(page).getByRole("status")).toHaveText(
-      "Image saved.",
-    );
+    await expect(savedNotice(page)).toBeVisible();
     expect(askedOf(asked, "previewPanelExport")).toEqual([
       { ...FIRST_CROP, x: 235, y: 338, width: 1339, height: 2025 },
     ]);
@@ -563,6 +680,7 @@ test.describe("saving a panel", { tag: "@native" }, () => {
       await review.getByRole("button", { name: delivery, exact: true }).click();
 
       await expect(review.getByRole("status")).toHaveText(message);
+      await expect(savedNotice(page)).toHaveCount(0);
       await expect(
         review.getByRole("img", { name: "Selected panel" }),
       ).toBeVisible();
