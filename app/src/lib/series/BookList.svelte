@@ -639,19 +639,18 @@
         }}
         onpointerupcapture={(event) => {
           const isRevealed = swipe.isRevealed(book.id);
-          const isRowGesture =
-            swipe.isDragging ||
-            isRevealed ||
-            (isContextMenu && menuFor === book.id);
+          const isSwipe = swipe.isDragging || isRevealed;
           if (
             isRevealed &&
             ownsSwipe(event) &&
+            !longPress.isLongHold(event) &&
             longPress.cancelForGesture(event)
           ) {
             swipe.close();
           }
+          movePress(event);
           longPress.released(event);
-          if (isRowGesture) {
+          if (isSwipe || (isContextMenu && menuFor === book.id)) {
             event.stopPropagation();
           }
           if (!ownsSwipe(event)) {

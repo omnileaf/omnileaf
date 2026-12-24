@@ -41,7 +41,7 @@ export class SheetDrag {
       pointerId: event.pointerId,
       x: event.clientX,
       y: event.clientY,
-      atMs: performance.now(),
+      atMs: event.timeStamp,
     };
     this.#sheetHeight = sheet.getBoundingClientRect().height;
   }
@@ -79,7 +79,7 @@ export class SheetDrag {
       {
         offset: this.offset,
         sheetHeight: this.#sheetHeight,
-        elapsedMs: performance.now() - press.atMs,
+        elapsedMs: event.timeStamp - press.atMs,
       },
       this.closingShare(),
     );

@@ -1,5 +1,10 @@
 import { touchChoices } from "#lib/accessibility/touch-choices.svelte.ts";
 
+const LATE_TIMER_MS = 16;
+/** Browsers can run an overdue timer before a touch that already waits, so a page that was busy leaves the touch this long to arrive. */
+const WAITING_TOUCH_MS = 50;
+const LONGEST_WAIT_FOR_A_TOUCH_MS = 150;
+
 interface PointerOnTarget {
   readonly pointerId: number;
   readonly pointerType: string;
@@ -9,7 +14,9 @@ interface PointerOnTarget {
 interface Hold extends PointerOnTarget {
   readonly x: number;
   readonly y: number;
-  readonly timer: ReturnType<typeof setTimeout> | undefined;
+  readonly at: number;
+  readonly heldMs: number;
+  readonly onHeld: (() => void) | undefined;
 }
 
 type SuppressedClick =
@@ -18,6 +25,11 @@ type SuppressedClick =
       readonly kind: "cancelled";
       readonly lifted: boolean;
     });
+
+/** Times a hold by when the finger moved, since a busy page can handle its lift before its own overdue timer. */
+function isLiftOfALongHold(event: PointerEvent, hold: Hold): boolean {
+  return event.type === "pointerup" && event.timeStamp - hold.at >= hold.heldMs;
+}
 
 function coalescedMoves(event: {
   getCoalescedEvents?(): PointerEvent[];
@@ -42,6 +54,7 @@ function isTouchCompatibilityClick(
 
 export class LongPress {
   #holding: Hold | undefined;
+  #timer: ReturnType<typeof setTimeout> | undefined;
   #suppressedClick: SuppressedClick | undefined;
 
   constructor(
@@ -87,38 +100,65 @@ export class LongPress {
     ) {
       return;
     }
-    const { pointerId, pointerType } = event;
-    const target =
-      event.currentTarget instanceof Element ? event.currentTarget : undefined;
+    const heldMs = this.heldMs();
     this.#holding = {
-      pointerId,
-      pointerType,
-      target,
+      pointerId: event.pointerId,
+      pointerType: event.pointerType,
+      target:
+        event.currentTarget instanceof Element
+          ? event.currentTarget
+          : undefined,
       x: event.clientX,
       y: event.clientY,
-      timer:
-        onHeld === undefined
-          ? undefined
-          : this.#startHold({ pointerId, pointerType, target }, onHeld),
+      at: event.timeStamp,
+      heldMs,
+      onHeld,
     };
+    if (onHeld !== undefined) {
+      this.#startTimer(heldMs);
+    }
   }
 
-  #startHold(
-    press: PointerOnTarget,
-    onHeld: () => void,
-  ): ReturnType<typeof setTimeout> {
-    return setTimeout(() => {
-      this.#holding = undefined;
-      const { pointerId, pointerType, target } = press;
-      if (
-        target !== undefined &&
-        (!target.isConnected || target.closest("[inert]") !== null)
-      ) {
+  /** Waits again only when the page was busy through a whole wait, so a touch that waits had no chance to arrive. */
+  #startTimer(
+    waitMs: number,
+    allowedLateMs = LATE_TIMER_MS,
+    lateUntil?: number,
+  ): void {
+    const dueAt = performance.now() + waitMs;
+    this.#timer = setTimeout(() => {
+      const now = performance.now();
+      const giveUpAt = lateUntil ?? now + LONGEST_WAIT_FOR_A_TOUCH_MS;
+      if (now - dueAt > allowedLateMs && now < giveUpAt) {
+        this.#startTimer(WAITING_TOUCH_MS, WAITING_TOUCH_MS, giveUpAt);
         return;
       }
-      this.#suppressedClick = { kind: "held", pointerId, pointerType };
-      onHeld();
-    }, this.heldMs());
+      this.#becomeHeld();
+    }, waitMs);
+  }
+
+  #becomeHeld(): void {
+    const hold = this.#holding;
+    this.#stopHolding();
+    if (
+      hold?.onHeld === undefined ||
+      (hold.target !== undefined &&
+        (!hold.target.isConnected || hold.target.closest("[inert]") !== null))
+    ) {
+      return;
+    }
+    this.#suppressedClick = {
+      kind: "held",
+      pointerId: hold.pointerId,
+      pointerType: hold.pointerType,
+    };
+    hold.onHeld();
+  }
+
+  #stopHolding(): void {
+    clearTimeout(this.#timer);
+    this.#timer = undefined;
+    this.#holding = undefined;
   }
 
   moved(event: PointerEvent, crossesSlop: (travel: number) => boolean): void {
@@ -138,6 +178,15 @@ export class LongPress {
     }
   }
 
+  isLongHold(lift: PointerEvent): boolean {
+    const hold = this.#holding;
+    return (
+      hold?.onHeld !== undefined &&
+      hold.pointerId === lift.pointerId &&
+      isLiftOfALongHold(lift, hold)
+    );
+  }
+
   cancelForGesture(event: PointerEvent): boolean {
     const hold = this.#holding;
     if (hold?.pointerId !== event.pointerId) {
@@ -155,9 +204,15 @@ export class LongPress {
   }
 
   released(event?: PointerEvent): void {
-    if (event === undefined || this.#holding?.pointerId === event.pointerId) {
-      clearTimeout(this.#holding?.timer);
-      this.#holding = undefined;
+    const hold = this.#holding;
+    if (event === undefined) {
+      this.#stopHolding();
+    } else if (hold?.pointerId === event.pointerId) {
+      if (isLiftOfALongHold(event, hold)) {
+        this.#becomeHeld();
+      } else {
+        this.#stopHolding();
+      }
     }
     const suppressed = this.#suppressedClick;
     if (
