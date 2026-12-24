@@ -179,7 +179,10 @@ fn report_folder(app: &AppHandle) -> io::Result<(PathBuf, SavedPlace)> {
 
 #[cfg(target_os = "ios")]
 fn report_folder(app: &AppHandle) -> io::Result<(PathBuf, SavedPlace)> {
-    let folder = crate::own_places::reports_folder(app).map_err(io::Error::other)?;
+    const REPORTS_FOLDER: &str = "Reports";
+    let folder = crate::own_places::documents_folder(app)
+        .map_err(io::Error::other)?
+        .join(REPORTS_FOLDER);
     std::fs::create_dir_all(&folder)?;
     Ok((folder, SavedPlace::AppFiles))
 }

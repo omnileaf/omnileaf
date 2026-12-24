@@ -42,7 +42,7 @@ impl Dropping {
 
     async fn beside_a_folder_of_the_app(name: &str, folder: &str) -> Self {
         Self::with_own_places(name, |home| {
-            OwnPlaces::new(Vec::new(), vec![home.join(folder)])
+            OwnPlaces::new(vec![home.join(folder)], Vec::new())
         })
         .await
     }
@@ -451,10 +451,10 @@ async fn copies_what_is_dropped_into_the_home_folder_and_lists_it() {
 }
 
 #[tokio::test]
-async fn lists_a_dropped_folder_named_like_one_the_app_keeps_beside_the_books() {
-    let dropping = Dropping::beside_a_folder_of_the_app("drop-copy-own-name", "backups").await;
-    dropping.comic("backups", "One.cbz", 1);
-    let folder = dropping.outside.path().join("backups");
+async fn lists_a_dropped_folder_named_like_a_private_one_of_the_app() {
+    let dropping = Dropping::beside_a_folder_of_the_app("drop-copy-own-name", "cache").await;
+    dropping.comic("cache", "One.cbz", 1);
+    let folder = dropping.outside.path().join("cache");
 
     dropping
         .library
@@ -463,7 +463,7 @@ async fn lists_a_dropped_folder_named_like_one_the_app_keeps_beside_the_books() 
         .unwrap();
 
     assert_eq!(dropping.series_titles().await.len(), 1);
-    assert!(dropping.home.path().join("backups (2)/One.cbz").is_file());
+    assert!(dropping.home.path().join("cache (2)/One.cbz").is_file());
 }
 
 #[tokio::test]

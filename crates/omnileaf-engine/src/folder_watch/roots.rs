@@ -44,7 +44,7 @@ impl Roots {
         ];
         app_files.extend(
             app.own
-                .folders()
+                .unwatched()
                 .map(|folder| AppPath::Folder(folder.to_path_buf())),
         );
         Self {
@@ -216,8 +216,10 @@ mod tests {
     }
 
     fn app_folders(data: &Path) -> LibraryFolders {
-        LibraryFolders::from(data.to_path_buf())
-            .with_own(OwnPlaces::new(vec![data.join("cache")], Vec::new()))
+        LibraryFolders::from(data.to_path_buf()).with_own(OwnPlaces::new(
+            vec![data.join("cache")],
+            vec![data.join("storage")],
+        ))
     }
 
     fn roots_of(folders: &[(&str, &Path)]) -> Roots {
@@ -363,11 +365,13 @@ mod tests {
             "/data/app.omnileaf/backups/schema-v1.sqlite.partial",
         );
         let cover = event(removed, "/data/app.omnileaf/cache/3f2a");
+        let webview = event(removed, "/data/app.omnileaf/storage/3f2a");
         let series = event(removed, "/data/app.omnileaf/cache Volume 2");
 
         assert!(roots.concerned(&database).is_empty());
         assert!(roots.concerned(&backup).is_empty());
         assert!(roots.concerned(&cover).is_empty());
+        assert!(roots.concerned(&webview).is_empty());
         assert_eq!(roots.concerned(&series), only("1"));
     }
 

@@ -25,7 +25,8 @@ const OTHER_SERIES: &str = "Sample Series 02";
 const BOOK: &str = "Sample Series 01 v01.cbz";
 const SHARE: &str = "cache/panel-share/0f8f1c1e-9d5b-4a53-8f0e-0c6d6e1a2b3c";
 const SHARES_SERIES: &str = "panel-share";
-const NAMED_FOLDERS: [&str; 3] = ["backups", "Reports", "storage"];
+const FOLDERS_BESIDE_BOOKS: [&str; 2] = ["backups", "storage"];
+const SAVED_PANELS: &str = "Sample Panels";
 const COMICS_TREE: &str = "content://documents.test/tree/primary%3ADocuments%2FComics";
 const BOOK_SEED: u64 = 1;
 const SHARE_SEED: u64 = 2;
@@ -49,7 +50,7 @@ const ANDROID_DATA_FOLDERS: [&str; 11] = [
 fn beside_books(data: &Path) -> OwnPlaces {
     OwnPlaces::new(
         vec![data.join("cache")],
-        NAMED_FOLDERS.map(|name| data.join(name)).to_vec(),
+        FOLDERS_BESIDE_BOOKS.map(|name| data.join(name)).to_vec(),
     )
 }
 
@@ -132,6 +133,19 @@ async fn only_book_of(library: &Library, title: &str) -> (BookId, BookReading) {
     (book.id, book.reading)
 }
 
+async fn only_title_of(library: &Library, title: &str) -> String {
+    let (book, _) = only_book_of(library, title).await;
+    library
+        .history(None, HistoryOf::Book { book })
+        .await
+        .unwrap()
+        .entries
+        .first()
+        .unwrap()
+        .book_title
+        .clone()
+}
+
 async fn read_and_bookmark(library: &Library, title: &str) {
     let (book, _) = only_book_of(library, title).await;
     let cache = ScratchFolder::new("own-places-reading");
@@ -203,15 +217,10 @@ fn reading_rows(data: &Path) -> [(&'static str, u32); 5] {
 
 #[tokio::test]
 async fn finds_only_the_books_in_a_home_folder_the_app_also_writes_in() {
-    let own_folders = [SHARE, "cache/thumbs/v1", "cache/pages/v1/book"]
-        .into_iter()
-        .map(str::to_owned)
-        .chain(NAMED_FOLDERS.map(|name| format!("{name}/pictures")))
-        .chain(NAMED_FOLDERS.map(str::to_owned));
-    for folder in own_folders {
+    for folder in [SHARE, "cache/thumbs/v1", "cache/pages/v1/book"] {
         let data = ScratchFolder::new("own-places-beside-books");
         write_real_book(data.path());
-        write_page(&data.path().join(&folder), SHARE_SEED);
+        write_page(&data.path().join(folder), SHARE_SEED);
         let library = open(data.path(), beside_books(data.path())).await;
 
         rescan_home(&library).await;
@@ -240,7 +249,6 @@ async fn finds_none_of_the_apps_own_folders_in_a_linked_folder_around_them() {
     let data = around.path().join("app.omnileaf");
     write_real_book(around.path());
     write_page(&data.join(SHARE), SHARE_SEED);
-    write_page(&data.join("backups"), SHARE_SEED);
     let home = ScratchFolder::new("own-places-around-home");
     let library = open(home.path(), beside_books(&data)).await;
 
@@ -368,23 +376,88 @@ async fn keeps_what_was_read_of_a_picture_the_reader_also_keeps_in_a_folder_of_t
 }
 
 #[tokio::test]
-async fn keeps_what_was_read_of_a_book_found_in_a_folder_beside_the_readers_books() {
-    let data = ScratchFolder::new("own-places-moved-out");
-    let misplaced = data.path().join("backups").join(SERIES);
-    write_book(&misplaced.join(BOOK), BOOK_SEED);
+async fn finds_the_books_the_reader_put_in_a_folder_the_app_keeps_beside_them() {
+    for name in FOLDERS_BESIDE_BOOKS {
+        let data = ScratchFolder::new("own-places-readers-own");
+        write_book(&data.path().join(name).join(SERIES).join(BOOK), BOOK_SEED);
+        let before = open_taking_everything(data.path()).await;
+        rescan_home(&before).await;
+        read_and_bookmark(&before, SERIES).await;
+        let read = only_book_of(&before, SERIES).await;
+        drop(before);
+
+        let library = open(data.path(), beside_books(data.path())).await;
+
+        assert_eq!(only_book_of(&library, SERIES).await, read, "{name}");
+        rescan_home(&library).await;
+        assert_eq!(only_book_of(&library, SERIES).await, read, "{name}");
+    }
+}
+
+/// The panel is read from the app's cache before the reader's own copies of it are, so the library files it under the share.
+async fn list_a_saved_panel_under_its_share(data: &Path, copies: &[&Path]) {
+    write_page(&data.join(SHARE), SHARE_SEED);
+    let before = open_taking_everything(data).await;
+    rescan_home(&before).await;
+    for copy in copies {
+        write_page(&copy.join(SAVED_PANELS).join("Page 01"), SHARE_SEED);
+        before.add_folder(copy.to_path_buf()).await.unwrap();
+    }
+    read_and_bookmark(&before, SHARES_SERIES).await;
+    assert_eq!(series_of(&before).await, [(SHARES_SERIES.to_owned(), 1)]);
+}
+
+async fn rescan_every_folder(library: &Library) {
+    library.rescan_folders().await.unwrap();
+}
+
+async fn assert_filed_from_its_own_folder(library: &Library) {
+    let saved = [(SAVED_PANELS.to_owned(), 1)];
+    assert_eq!(series_of(library).await, saved);
+    rescan_every_folder(library).await;
+    assert_eq!(series_of(library).await, saved);
+    assert_eq!(titles_in_history(library).await, [SAVED_PANELS]);
+}
+
+#[tokio::test]
+async fn files_a_panel_the_reader_saved_under_its_own_folder_once_the_share_is_forgotten() {
+    let data = ScratchFolder::new("own-places-saved");
+    let comics = ScratchFolder::new("own-places-saved-comics");
+    list_a_saved_panel_under_its_share(data.path(), &[comics.path()]).await;
+
+    let library = open(data.path(), all_private(data.path())).await;
+
+    assert_filed_from_its_own_folder(&library).await;
+    assert_eq!(only_title_of(&library, SAVED_PANELS).await, "Page 01");
+}
+
+#[tokio::test]
+async fn files_a_saved_panel_under_its_own_folder_when_the_share_went_before() {
+    let data = ScratchFolder::new("own-places-share-gone");
+    let comics = ScratchFolder::new("own-places-share-gone-comics");
+    list_a_saved_panel_under_its_share(data.path(), &[comics.path()]).await;
+    fs::remove_dir_all(data.path().join(SHARE)).unwrap();
     let before = open_taking_everything(data.path()).await;
     rescan_home(&before).await;
-    read_and_bookmark(&before, SERIES).await;
-    let read = only_book_of(&before, SERIES).await;
+    assert_eq!(series_of(&before).await, [(SHARES_SERIES.to_owned(), 1)]);
     drop(before);
-    let library = open(data.path(), beside_books(data.path())).await;
-    assert_eq!(series_of(&library).await, []);
 
-    fs::rename(&misplaced, data.path().join(SERIES)).unwrap();
-    rescan_home(&library).await;
+    let library = open(data.path(), all_private(data.path())).await;
 
-    assert_eq!(only_book_of(&library, SERIES).await, read);
-    assert_eq!(titles_in_history(&library).await, [SERIES]);
+    assert_filed_from_its_own_folder(&library).await;
+    assert_eq!(only_title_of(&library, SAVED_PANELS).await, "Page 01");
+}
+
+#[tokio::test]
+async fn files_a_panel_the_reader_saved_twice_under_a_folder_of_theirs() {
+    let data = ScratchFolder::new("own-places-saved-twice");
+    let comics = ScratchFolder::new("own-places-saved-twice-comics");
+    let manga = ScratchFolder::new("own-places-saved-twice-manga");
+    list_a_saved_panel_under_its_share(data.path(), &[comics.path(), manga.path()]).await;
+
+    let library = open(data.path(), all_private(data.path())).await;
+
+    assert_filed_from_its_own_folder(&library).await;
 }
 
 #[tokio::test]

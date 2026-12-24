@@ -149,8 +149,8 @@ pub use home_folder_setting::{
 };
 pub use lane::LaneStopped;
 pub use library::{
-    AndroidImport, BACKUP_FOLDER, Library, LibraryError, LibraryFolders, NameLimit, OpenTree,
-    SeriesShown, ShownInTree, ShownOnDisk,
+    AndroidImport, Library, LibraryError, LibraryFolders, NameLimit, OpenTree, SeriesShown,
+    ShownInTree, ShownOnDisk,
 };
 pub use library_backup::{
     BackupFolder, BackupFolderKind, BackupHeader, BackupHolds, BackupMaking, BackupPassword,

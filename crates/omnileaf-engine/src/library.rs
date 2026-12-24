@@ -100,7 +100,7 @@ use crate::{
     network_share::unreachable_share_of,
     open_books::BookFileAt,
     opened_file::OpenedFiles,
-    own_places::{OwnPlaces, ReadersStorage, ResolvedPlaces},
+    own_places::{OwnPlaces, PrivatePlaces, ReadersStorage},
     page_panels::PanelSessions,
     reading_pace::ReadingPaceSeen,
     reading_progress::{ReadingArrival, ReadingProgress, ReadingSaved},
@@ -117,7 +117,7 @@ use crate::{
 };
 
 pub(crate) const DATABASE_FILE: &str = "library.sqlite";
-pub const BACKUP_FOLDER: &str = "backups";
+pub(crate) const BACKUP_FOLDER: &str = "backups";
 const FOLDERS_PER_PAGE: u16 = 50;
 const WRITERS_PER_PAGE: u16 = 50;
 const FOLDER_GROUPS_PER_PAGE: u16 = 50;
@@ -188,7 +188,7 @@ pub struct Library {
     catalog_writes: broadcast::Sender<CatalogWritten>,
     folder_scans: FolderScans,
     android_imports: Arc<AndroidImports>,
-    pub(crate) own_places: Arc<ResolvedPlaces>,
+    pub(crate) private_places: Arc<PrivatePlaces>,
     pub(crate) local_storage: Arc<dyn omnileaf_formats::Storage>,
     open_tree: Option<OpenTree>,
     keep_tree: Option<OpenTree>,
@@ -608,14 +608,14 @@ impl Library {
             mmap_size_bytes: MAPPED_DATABASE_BYTES,
         };
         let folders = [database, home.clone()];
-        let (database, own_places) = spawn_blocking(move || {
+        let (database, private_places) = spawn_blocking(move || {
             for folder in folders {
                 fs::create_dir_all(&folder).map_err(|source| LibraryError::CreateFolder {
                     path: folder,
                     source,
                 })?;
             }
-            Ok::<_, LibraryError>((Database::open(&config)?, Arc::new(own.resolved())))
+            Ok::<_, LibraryError>((Database::open(&config)?, Arc::new(own.private_resolved())))
         })
         .await??;
         let store = Arc::new(Store::new(database, clock));
@@ -636,8 +636,8 @@ impl Library {
             catalog_writes: broadcast::Sender::new(CATALOG_WRITE_BACKLOG),
             folder_scans: FolderScans::default(),
             android_imports: Arc::default(),
-            local_storage: Arc::new(ReadersStorage(Arc::clone(&own_places))),
-            own_places,
+            local_storage: Arc::new(ReadersStorage(Arc::clone(&private_places))),
+            private_places,
             open_tree: None,
             keep_tree: None,
             reading_trees: sync::Mutex::default(),
@@ -3508,13 +3508,13 @@ impl Library {
     async fn set_home(&self, home: PathBuf) -> Result<(), LibraryError> {
         let home = canonical_folder(home);
         let added_at_ms = self.now_ms();
-        let own_places = Arc::clone(&self.own_places);
+        let private_places = Arc::clone(&self.private_places);
         self.store
             .database()
             .write(move |transaction| {
-                own_places.forget_listed(transaction)?;
+                private_places.forget_listed(transaction)?;
                 settle_home(transaction, &home, added_at_ms)?;
-                own_places.forget_listed(transaction)
+                private_places.forget_listed(transaction)
             })
             .await?;
         Ok(())

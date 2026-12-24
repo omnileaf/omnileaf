@@ -12,7 +12,7 @@ use tokio::task::spawn_blocking;
 
 use crate::{
     BookId, FileToRead, FileType, FolderId, FolderScan, Library, LibraryError, OpenFileError,
-    library_layout::folder_name, own_places::ResolvedPlaces, saturating_u32::saturating_u32,
+    library_layout::folder_name, own_places::PrivatePlaces, saturating_u32::saturating_u32,
     scan::find_books_in,
 };
 
@@ -243,8 +243,8 @@ impl Library {
             })
             .collect();
         let copying = home.clone();
-        let own_places = Arc::clone(&self.own_places);
-        let copy = spawn_blocking(move || copy_all(&sources, &copying, &own_places))
+        let private_places = Arc::clone(&self.private_places);
+        let copy = spawn_blocking(move || copy_all(&sources, &copying, &private_places))
             .await
             .map_err(LibraryError::from)?;
         if let Err(error) = self
@@ -304,9 +304,9 @@ struct Copying {
     files: Result<u32, DropError>,
 }
 
-fn copy_all(sources: &[PathBuf], home: &Path, own_places: &ResolvedPlaces) -> Copying {
+fn copy_all(sources: &[PathBuf], home: &Path, private_places: &PrivatePlaces) -> Copying {
     let mut destinations = Vec::new();
-    let files = copy_each(sources, home, own_places, &mut destinations);
+    let files = copy_each(sources, home, private_places, &mut destinations);
     Copying {
         destinations,
         files,
@@ -316,7 +316,7 @@ fn copy_all(sources: &[PathBuf], home: &Path, own_places: &ResolvedPlaces) -> Co
 fn copy_each(
     sources: &[PathBuf],
     home: &Path,
-    own_places: &ResolvedPlaces,
+    private_places: &PrivatePlaces,
     destinations: &mut Vec<PathBuf>,
 ) -> Result<u32, DropError> {
     if !home.is_dir() {
@@ -334,7 +334,7 @@ fn copy_each(
         if source.file_name().is_none() || holds_home(source, &home_now) {
             continue;
         }
-        files = files.saturating_add(copy_into(source, home, own_places, destinations)?);
+        files = files.saturating_add(copy_into(source, home, private_places, destinations)?);
     }
     if destinations.is_empty() {
         Err(DropError::NothingToUse)
@@ -352,12 +352,13 @@ fn holds_home(source: &Path, home: &Path) -> bool {
 fn copy_into(
     source: &Path,
     folder: &Path,
-    own_places: &ResolvedPlaces,
+    private_places: &PrivatePlaces,
     destinations: &mut Vec<PathBuf>,
 ) -> Result<u32, DropError> {
     let name = source.file_name().unwrap_or_default();
-    let is_taken =
-        |name: &Path| folder.join(name).exists() || own_places.is_own(folder, name.as_os_str());
+    let is_taken = |name: &Path| {
+        folder.join(name).exists() || private_places.is_private(folder, name.as_os_str())
+    };
     let destination = unused_name(Path::new(name), is_taken);
     let target = folder.join(&destination);
     destinations.push(destination);

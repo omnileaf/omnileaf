@@ -118,7 +118,7 @@ pub use library_roots::{
 pub use numbering::{
     BookKind, BookNumber, BookSection, NumberRange, Numbering, Sourced, ValueSource,
 };
-pub use own_files::{OwnFolder, forget_own_files};
+pub use own_files::forget_own_files;
 pub use page::{Page, PageRequest, PageSize};
 pub use page_dimensions::{PageDimensions, page_dimensions, store_page_dimensions};
 pub use person_series::{PersonSeries, person_series};
