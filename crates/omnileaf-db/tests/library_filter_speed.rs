@@ -16,7 +16,7 @@ use omnileaf_db::{
         SeriesFormat, SeriesListing, SeriesOrder, SeriesSection, SeriesSort, add_root,
         category_series_count, category_series_page, categoryless_series_count,
         categoryless_series_page, hidden_series_count, library_roots, missing_roots,
-        section_series_page, series_count, series_page, series_place,
+        section_series_ids, section_series_page, series_count, series_page, series_place,
     },
 };
 use omnileaf_sync_proto::{CategoryId, SeriesId};
@@ -526,6 +526,86 @@ async fn reads_each_page_and_count_of_a_category_of_a_hundredth_or_a_tenth_of_10
     }
 
     assert_eq!(over_budget, Vec::<String>::new());
+}
+
+#[tokio::test]
+#[expect(
+    clippy::print_stderr,
+    reason = "the gate logs the measured timings so each platform's margin under the budget shows on every run"
+)]
+#[ignore = "a timing budget means something only in an optimised build, so the gate runs it on its own in release"]
+async fn reads_the_ids_of_the_filtered_series_of_10_000_within_2_ms_at_p95() {
+    let trial = trial_of("the ids of the filtered series of 10,000");
+    let folder = ScratchFolder::new("filtered-ids-speed");
+    let database = Database::open(&library_config(&folder)).unwrap();
+    add_generated_library(&database).await;
+
+    let mut over_budget = Vec::new();
+    for filter in filters() {
+        let outcome = trial
+            .run(
+                async |_| (),
+                async |()| read_ids(&database, SeriesSection::All, filter.clone()).await,
+            )
+            .await;
+        eprintln!("{filter:?}: {outcome}");
+        if !outcome.is_within_budget() {
+            over_budget.push(format!("{filter:?}: {outcome}"));
+        }
+    }
+
+    assert_eq!(over_budget, Vec::<String>::new());
+}
+
+#[tokio::test]
+#[expect(
+    clippy::print_stderr,
+    reason = "the gate logs the measured timings so each platform's margin under the budget shows on every run"
+)]
+#[ignore = "a timing budget means something only in an optimised build, so the gate runs it on its own in release"]
+async fn reads_the_ids_of_a_category_of_a_hundredth_or_a_tenth_of_10_000_series_within_4_ms_at_p95()
+{
+    let trial = trial_within(
+        "the ids of the series in a category of a hundredth or a tenth of 10,000 series",
+        CROWDED_BUDGET,
+    );
+    let folder = ScratchFolder::new("category-ids-speed");
+    let database = Database::open(&library_config(&folder)).unwrap();
+    add_generated_library(&database).await;
+    add_generated_categories(&database).await;
+
+    let mut over_budget = Vec::new();
+    for category in
+        [RARE_CATEGORY, COMMON_CATEGORY].map(|name| CategoryId::from_name(name).unwrap())
+    {
+        for filter in [
+            SeriesFilter::NONE,
+            SeriesFilter::NONE.with_unread(Inclusion::Only),
+        ] {
+            let outcome = trial
+                .run(
+                    async |_| (),
+                    async |()| {
+                        read_ids(&database, SeriesSection::Category(category), filter.clone())
+                            .await;
+                    },
+                )
+                .await;
+            eprintln!("{category} {filter:?}: {outcome}");
+            if !outcome.is_within_budget() {
+                over_budget.push(format!("{category} {filter:?}: {outcome}"));
+            }
+        }
+    }
+
+    assert_eq!(over_budget, Vec::<String>::new());
+}
+
+async fn read_ids(database: &Database, section: SeriesSection, filter: SeriesFilter) {
+    database
+        .read(move |connection| section_series_ids(connection, &section, &filter))
+        .await
+        .unwrap();
 }
 
 const SHELF: &str = "Shelf";
