@@ -111,10 +111,15 @@ test("keeps the previewed backup when choosing another is left, and drops it onc
     answered((): ChosenBackup => ({ kind: "cancelled" })),
     answered((): ChosenBackup => ({ kind: "refused", refusal: "damaged" })),
   ];
+  const discarded: string[] = [];
   const flow = new RestoreFlow(
     {
       ...commands,
       chooseBackup: () => (answers.shift() ?? commands.chooseBackup)(),
+      discardChosenBackup: (handle) => {
+        discarded.push(handle);
+        return Promise.resolve();
+      },
     },
     () => heard().notices,
     () => Promise.resolve(),
@@ -130,6 +135,9 @@ test("keeps the previewed backup when choosing another is left, and drops it onc
   expect(previewed.kind).toBe("preview");
   expect(afterLeaving).toEqual(previewed);
   expect(flow.step.kind).toBe("idle");
+  expect(discarded).toEqual([
+    previewed.kind === "preview" ? previewed.handle : undefined,
+  ]);
 });
 
 test("tries the newest backup at home again the way its page asks", async () => {

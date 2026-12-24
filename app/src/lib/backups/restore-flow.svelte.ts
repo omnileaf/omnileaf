@@ -113,6 +113,10 @@ export class RestoreFlow {
     this.#source = source;
     this.step = { kind: "choosing" };
     const chosen = await this.#chooseFrom(source);
+    const wasLeft = chosen.status === "ok" && chosen.data.kind === "cancelled";
+    if (before.kind === "preview" && !(wasLeft && this.#isActive())) {
+      void this.restore.discardChosenBackup(before.handle);
+    }
     if (!this.#isActive()) {
       if (
         chosen.status === "ok" &&
