@@ -30,9 +30,9 @@
   const id = $props.id();
 
   function automaticName(): string {
-    return reading.mode === "longStrip"
+    return reading.automaticMode === "longStrip"
       ? m.reader_direction_automatic_long_strip()
-      : AUTOMATIC_NAMES[reading.direction]();
+      : AUTOMATIC_NAMES[reading.automaticDirection]();
   }
 
   function choiceName(choice: ReadingModeChoice): string {

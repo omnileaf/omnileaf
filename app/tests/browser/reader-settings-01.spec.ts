@@ -96,6 +96,22 @@ test.describe("a book of tall pages", () => {
     ).toHaveText("Automatic (long strip)");
   });
 
+  test("names the long strip under Automatic in the direction menu once a direction is chosen by hand", async ({
+    page,
+  }) => {
+    await openBook(page, {
+      [`omnileaf.readingDirection.${BOOK_SERIES_ID}`]: "leftToRight",
+    });
+
+    await page
+      .getByRole("button", { name: "Left to right", exact: true })
+      .click();
+
+    await expect(
+      page.getByRole("menuitemradio", { name: "Automatic (long strip)" }),
+    ).not.toBeChecked();
+  });
+
   test("pages through it once Pick paged or long strip for each series is off", async ({
     page,
   }) => {
@@ -166,6 +182,36 @@ test.describe("Settings > Reader", () => {
         await expect(strip(page)).toHaveCount(0);
       });
     }
+
+    test("names the book's direction under Automatic after another is chosen by hand", async ({
+      page,
+    }) => {
+      await openBook(page, {
+        "omnileaf.readingMode.newSeries": "leftToRight",
+      });
+      await page.getByRole("button", { name: "Right to left AUTO" }).click();
+      await page
+        .getByRole("menuitemradio", { name: "Left to right", exact: true })
+        .click();
+      await page
+        .getByRole("button", { name: "Left to right", exact: true })
+        .click();
+      const automatic = page.getByRole("menuitemradio", {
+        name: "Automatic (right to left)",
+      });
+      await expect(automatic).not.toBeChecked();
+      await page.keyboard.press("Escape");
+      await openSettings(page);
+
+      const choice = page.getByRole("combobox", { name: "Reading mode" });
+      await expect(choice.locator("option").first()).toHaveText(
+        "Automatic (right to left)",
+      );
+      await choice.selectOption("automatic");
+      await expect(
+        page.getByRole("button", { name: "Right to left AUTO" }),
+      ).toBeAttached();
+    });
   });
 
   test("puts Skip Up next under End of a book", async ({ page }) => {
