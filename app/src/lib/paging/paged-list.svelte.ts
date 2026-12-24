@@ -1,5 +1,7 @@
 import type { IpcError } from "#lib/ipc/bindings.ts";
 
+import { shownOverOld } from "./shown-over-old.ts";
+
 export interface ListPage<Item, Cursor> {
   readonly items: readonly Item[];
   readonly next: Cursor | null;
@@ -63,6 +65,8 @@ export class PagedList<Item, Cursor> {
   constructor(
     private readonly readPage: ReadPage<Item, Cursor>,
     kept?: KeptPages<Item, Cursor>,
+    /** Tells items apart, so a list read again shows each page as it arrives over the rest of the old ones. */
+    private readonly keyOf?: (item: Item) => unknown,
   ) {
     if (kept !== undefined) {
       this.#show({
@@ -137,11 +141,11 @@ export class PagedList<Item, Cursor> {
       return;
     }
     const shownList = this.#listsBegun;
-    const shown = this.list.items;
     const page = await this.readPage(after);
     if (shownList !== this.#listsBegun) {
       return;
     }
+    const shown = this.list.items;
     if (page.status === "error") {
       this.#show({ kind: "failed" });
       return;
@@ -189,8 +193,26 @@ export class PagedList<Item, Cursor> {
       items.push(...page.data.items);
       after = page.data.next;
       pageEnds.push({ end: items.length, next: after });
+      if (after !== null && items.length < atLeast) {
+        this.#showOverOld(items);
+      }
     } while (after !== null && items.length < atLeast);
     return { kind: "read", items, pageEnds };
+  }
+
+  #showOverOld(fresh: readonly Item[]): void {
+    const keyOf = this.keyOf;
+    if (
+      keyOf === undefined ||
+      this.list.kind !== "loaded" ||
+      this.#isStarting
+    ) {
+      return;
+    }
+    this.list = {
+      ...this.list,
+      items: shownOverOld(fresh, this.list.items, keyOf),
+    };
   }
 
   #show(read: Exclude<Read<Item, Cursor>, { kind: "superseded" }>): void {
