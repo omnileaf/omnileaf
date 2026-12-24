@@ -29,13 +29,13 @@ test("opens a screen reached by a link at its top, whatever it was left at", () 
   expect(memory.placeToRestore("link", FIRST_ENTRY, LIBRARY)).toBeUndefined();
 });
 
-test("has nothing to restore for a screen it never left", () => {
+test("has nothing to restore on an entry it never left, though the same page was left on another", () => {
   const memory = new ScrollMemory();
 
   memory.leave(FIRST_ENTRY, LIBRARY, LEFT_AT);
 
   expect(
-    memory.placeToRestore("popstate", FIRST_ENTRY, SERIES),
+    memory.placeToRestore("popstate", SECOND_ENTRY, LIBRARY),
   ).toBeUndefined();
 });
 
