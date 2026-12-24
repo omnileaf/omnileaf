@@ -240,6 +240,7 @@ test.describe("on Android", () => {
     await openBookWith(page, TURNS_PAGES);
     await expect.poll(() => calls).toEqual(["capture"]);
     await openSettings(page);
+    await showReadingSettingsTab(page, "Page");
     const isPhone = viewportOf(page).width < MEDIUM_MIN_WIDTH;
     const [changedKey, keptKey] = isPhone
       ? [SERIES_LOOK_KEY, LOOK_KEY]
