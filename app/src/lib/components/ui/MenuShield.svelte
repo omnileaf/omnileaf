@@ -1,6 +1,11 @@
 <script lang="ts">
   import { on } from "svelte/events";
 
+  import { NO_INSETS, type ScreenEdges } from "#lib/page/safe-area.ts";
+
+  let { safeArea = $bindable(NO_INSETS) }: { safeArea?: ScreenEdges } =
+    $props();
+
   let pointerId = $state<number>();
 
   function consume(event: Event): void {
@@ -39,6 +44,25 @@
     return on(shield, "touchstart", consume, { passive: false });
   }
 
+  /** Its own padding is the safe area, so a menu learns its room without a probe that would restyle the page on every open. */
+  function reportsSafeArea(shield: HTMLDivElement): () => void {
+    const report = () => {
+      const style = getComputedStyle(shield);
+      safeArea = {
+        top: Number.parseFloat(style.paddingTop),
+        right: Number.parseFloat(style.paddingRight),
+        bottom: Number.parseFloat(style.paddingBottom),
+        left: Number.parseFloat(style.paddingLeft),
+      };
+    };
+    report();
+    const observer = new ResizeObserver(report);
+    observer.observe(shield);
+    return () => {
+      observer.disconnect();
+    };
+  }
+
   /** WebKit can deliver the mouse release to another document before the pointer returns here. */
   function resumeMouse(event: PointerEvent): void {
     if (event.pointerType === "mouse" && event.buttons === 0) {
@@ -56,10 +80,11 @@
 <div
   {@attach ownPress}
   {@attach blocksTouchClick}
+  {@attach reportsSafeArea}
   data-menu-shield
   data-pressed={pointerId === undefined ? undefined : ""}
   aria-hidden="true"
-  class="pointer-events-auto fixed inset-none z-menu touch-none"
+  class="pointer-events-auto fixed inset-none z-menu touch-none ps-safe-start pe-safe-end pbs-safe-top pbe-safe-bottom"
   onpointermove={resumeMouse}
   onlostpointercapture={finish}
   onpointerup={finish}

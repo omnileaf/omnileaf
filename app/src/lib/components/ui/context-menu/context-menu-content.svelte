@@ -7,6 +7,11 @@
   import { cn } from "#lib/components/cn.ts";
   import { closesOnBack } from "#lib/navigation/overlay-back.ts";
   import { currentPlatform } from "#lib/page/platform.ts";
+  import {
+    gapInsideSafeArea,
+    NO_INSETS,
+    type ScreenEdges,
+  } from "#lib/page/safe-area.ts";
 
   import { leavesFocusOnceClosed } from "../menu-closing-focus.ts";
   import { menuLook } from "../menu-look.ts";
@@ -22,18 +27,19 @@
     ...restProps
   }: ContextMenuPrimitive.ContentProps & { to?: PortalProps["to"] } = $props();
   const look = menuLook(currentPlatform());
+  let safeArea: ScreenEdges = $state.raw(NO_INSETS);
 </script>
 
 <ContextMenuPrimitive.Portal {to}>
-  <MenuShield />
+  <MenuShield bind:safeArea />
   <ContextMenuPrimitive.Content
     bind:ref
     {@attach closesOnBack}
     {@attach takesTapsUnderReveal}
     {@attach leavesFocusOnceClosed}
-    collisionPadding={SCREEN_EDGE_GAP_PX}
+    collisionPadding={gapInsideSafeArea(SCREEN_EDGE_GAP_PX, safeArea)}
     class={cn(
-      "z-menu flex flex-col rounded-menu border border-menu-edge bg-menu p-menu-pad text-foreground menu-grow fade-motion shadow-menu backdrop-blur-menu duration-flyout ease-flyout android:max-medium:fade-when-reduced android:medium:px-none android:medium:py-sm",
+      "z-menu flex flex-col overflow-x-hidden overflow-y-auto overscroll-contain rounded-menu border border-menu-edge bg-menu p-menu-pad text-foreground menu-grow fade-motion shadow-menu backdrop-blur-menu duration-flyout ease-flyout max-block-(--bits-context-menu-content-available-height) *:shrink-0 android:max-medium:fade-when-reduced android:medium:px-none android:medium:py-sm",
       look.surface,
       className,
     )}
