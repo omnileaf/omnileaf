@@ -1,10 +1,16 @@
 <script lang="ts">
   import { CircleAlert, RefreshCw, Unplug } from "@lucide/svelte";
-  import { onMount, tick } from "svelte";
+  import { onMount, tick, untrack } from "svelte";
   import { MediaQuery } from "svelte/reactivity";
 
-  import { afterNavigate, goto, invalidate } from "$app/navigation";
+  import {
+    afterNavigate,
+    beforeNavigate,
+    goto,
+    invalidate,
+  } from "$app/navigation";
   import { resolve } from "$app/paths";
+  import { navigating } from "$app/state";
   import type { ResolvedPathname } from "$app/types";
   import {
     type AdultTreatment,
@@ -62,6 +68,7 @@
     finishedReading,
     type FinishedReading,
   } from "#lib/reader/finished-reading.ts";
+  import { READER_ROUTE_ID } from "#lib/reader/reader-route.ts";
   import { seriesReadingDirection } from "#lib/reader/reading-direction.svelte.ts";
   import ContinueCard from "#lib/series/ContinueCard.svelte";
   import { listedSeriesBooks } from "#lib/series/listed-series-books.svelte.ts";
@@ -70,6 +77,7 @@
     SERIES_OVERVIEW,
     type SeriesShown,
   } from "#lib/series/series-overview.ts";
+  import { getSeriesReturn } from "#lib/series/series-return.ts";
   import { EVERY_BOOK_IN_ORDER } from "#lib/series/book-listing.ts";
   import type { BooksControls } from "#lib/series/books-controls.ts";
   import SeriesBooks from "#lib/series/SeriesBooks.svelte";
@@ -133,7 +141,13 @@
 
   let { data }: PageProps = $props();
 
-  let settled: { id: string; shown: SeriesShown } | undefined = $state();
+  const seriesReturn = getSeriesReturn();
+  const returnedTo = untrack(() => seriesReturn.take(navigating.type, data.id));
+  let settled: { id: string; shown: SeriesShown } | undefined = $state(
+    returnedTo === undefined
+      ? undefined
+      : untrack(() => ({ id: data.id, shown: returnedTo.shown })),
+  );
   const shown = $derived(settled?.id === data.id ? settled.shown : undefined);
   const found = $derived(shown?.kind === "found" ? shown : undefined);
   const hasFailed = $derived(shown?.kind === "failed");
@@ -220,6 +234,7 @@
   const listedBooks = listedSeriesBooks(
     () => foundId,
     () => listed,
+    returnedTo?.books,
   );
   const books = $derived(listedBooks.pages);
   const loadedBooks = $derived(
@@ -261,8 +276,8 @@
         ? legacySources.sources
         : undefined),
   );
-  let keepsDetailEdits = $state(false);
-  let keepsLabels = $state(false);
+  let keepsDetailEdits = $state(returnedTo?.keepsDetailEdits ?? false);
+  let keepsLabels = $state(returnedTo?.keepsLabels ?? false);
   let isLabelling = $state(false);
   let labelsFrom = $state<LabelsFrom>("categories");
   const LabelEditor = $derived(
@@ -275,7 +290,9 @@
       editedSeries = undefined;
     }
   });
-  let adultTreatment: AdultTreatment | undefined = $state();
+  let adultTreatment: AdultTreatment | undefined = $state(
+    returnedTo?.adultTreatment,
+  );
   let barHeight = $state(0);
   let pickedCount: number | undefined = $state();
   let isTitleUnderBar = $state(false);
@@ -290,6 +307,18 @@
     void invalidate(SERIES_OVERVIEW);
     void books?.load();
   }
+
+  beforeNavigate(({ to }) => {
+    if (to?.route.id === READER_ROUTE_ID && found !== undefined) {
+      seriesReturn.keep(data.id, {
+        shown: found,
+        books: listedBooks.kept(),
+        adultTreatment,
+        keepsDetailEdits,
+        keepsLabels,
+      });
+    }
+  });
 
   let finished = $state<FinishedReading>();
   let justRead = $state<SeriesBook["id"]>();

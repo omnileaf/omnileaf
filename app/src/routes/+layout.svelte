@@ -121,6 +121,7 @@
     scheduledRescansSettingForDocument,
     setScheduledRescansSetting,
   } from "#lib/scheduled-rescans/scheduled-rescans.svelte.ts";
+  import { SeriesReturn, setSeriesReturn } from "#lib/series/series-return.ts";
   import {
     setSwipeActionsSetting,
     swipeActionsSettingForDocument,
@@ -275,6 +276,7 @@
     ),
   );
   setScrollMemory(new ScrollMemory());
+  setSeriesReturn(new SeriesReturn());
   setHistoryEntries(followHistoryEntries());
   followHistoryForBack(() => data.appInfo.platform);
   followReaderOrigin();
