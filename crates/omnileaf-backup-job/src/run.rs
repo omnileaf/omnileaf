@@ -336,7 +336,7 @@ pub fn keep_before_restore(
     }
 }
 
-/// Deletes a copy written before a restore that then failed, so no copy claims a restore that never happened; one the folder will not delete now is forgotten here and left to the next automatic run to delete.
+/// Deletes a copy written before a restore that changed nothing, so no copy claims a restore that never happened; one still under its unfinished name is deleted under the name it may have got as well, and one the folder will not delete now is left to the next automatic run.
 pub fn drop_before_restore(
     data_folder: &Path,
     homes: &dyn HomeFolders,
@@ -354,16 +354,27 @@ pub fn drop_before_restore(
     };
     let mut record = BackupRecord::read(data_folder);
     record.before_restore.retain(|kept| kept != copy);
-    let is_settled = match copy.find_in(folder) {
-        Found::AsWritten => is_gone(folder.delete(&copy.file)),
-        Found::Another(_) => true,
-        Found::Unreadable(error) => is_missing(&error),
-        Found::Unidentified => false,
-    };
-    if !is_settled {
-        record.unfinished.push(copy.clone());
+    record.unfinished.retain(|kept| kept != copy);
+    let named = name_of_partial(&copy.file).map(|name| KeptBackup {
+        file: name.to_owned(),
+        ..copy.clone()
+    });
+    for file in std::iter::once(copy.clone()).chain(named) {
+        if !is_dropped(folder, &file) {
+            record.unfinished.push(file);
+        }
     }
     drop(record.save(data_folder));
+}
+
+/// Whether nothing of `copy` is left to delete, once it is deleted where the file is still the one written.
+fn is_dropped(folder: &dyn BackupFolder, copy: &KeptBackup) -> bool {
+    match copy.find_in(folder) {
+        Found::AsWritten => is_gone(folder.delete(&copy.file)),
+        Found::Another(bytes) => !is_cut_backup(copy, &bytes),
+        Found::Unreadable(error) => is_missing(&error),
+        Found::Unidentified => false,
+    }
 }
 
 /// Forgets why backups could not go to the home folder, so a home folder chosen again, even the same one, is tried on the next run.
@@ -622,13 +633,21 @@ impl Run<'_> {
         written.map(|()| name)
     }
 
-    /// Settles what earlier runs left unfinished in this folder: a file still whole or cut short is deleted, one that got its name unrecorded joins the record, one that cannot be read now waits for a later run, and one that is gone or another's by now is forgotten; only an automatic run does this, so a restore never waits for it.
+    /// Settles what earlier runs left unfinished in this folder: a file still whole or cut short is deleted, one that got its name unrecorded joins the record unless that name is to be deleted too, one that cannot be read now waits for a later run, and one that is gone or another's by now is forgotten; only an automatic run does this, so a restore never waits for it.
     fn settle_unfinished(&mut self, target: &Target<'_>) {
+        let given_up: Vec<KeptBackup> = self
+            .record
+            .unfinished
+            .iter()
+            .filter(|kept| name_of_partial(&kept.file).is_none())
+            .cloned()
+            .collect();
         let mut named = Vec::new();
         self.record
             .forget_unfinished(target.place, target.tree.as_deref(), |kept| {
                 let is_left = is_left_unfinished(kept, target, self.is_waited_for);
                 match find_named(kept, target, self.is_waited_for) {
+                    Named::Whole(backup) if given_up.contains(&backup) => is_left,
                     Named::Whole(backup) => {
                         named.push(backup);
                         is_left
