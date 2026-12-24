@@ -216,6 +216,7 @@ test.describe(
           problemReport: () => ({
             code: FAKE_REPORT_CODE,
             version: FAKE_APP_VERSION,
+            device: null,
             system: null,
             log: ["opened the library"],
           }),

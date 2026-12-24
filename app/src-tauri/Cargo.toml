@@ -50,6 +50,7 @@ tracing-subscriber.workspace = true
 webpki-roots.workspace = true
 
 [target.'cfg(target_os = "android")'.dependencies]
+android_system_properties.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true
 tokio = { workspace = true, features = ["time"] }

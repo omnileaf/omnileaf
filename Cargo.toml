@@ -12,6 +12,7 @@ repository = "https://github.com/omnileaf/omnileaf"
 publish = false
 
 [workspace.dependencies]
+android_system_properties = "0.1.6"
 anyhow = "1.0.104"
 argon2 = { version = "0.5.3", default-features = false, features = ["zeroize"] }
 axum = { version = "0.8.9", default-features = false, features = ["http1", "json", "tokio"] }

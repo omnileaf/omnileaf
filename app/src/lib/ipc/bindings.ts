@@ -267,6 +267,7 @@ export const commands = {
 	shownProblemReport: () => __TAURI_INVOKE<{
 	code: ReportCode,
 	version: string,
+	device: string | null,
 	system: string | null,
 	log: string[],
 } | null>("shown_problem_report"),
@@ -1247,6 +1248,7 @@ export type ProbedFormat = "webp" | "jxl";
 export type ProblemReportPreview = {
 	code: ReportCode,
 	version: string,
+	device: string | null,
 	system: string | null,
 	log: string[],
 };

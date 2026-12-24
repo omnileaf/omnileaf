@@ -44,6 +44,7 @@ fn report() -> ProblemReport {
             },
             build: BuildProfile::Release,
             architecture: "x86_64".to_owned(),
+            device: None,
             system: None,
             webview: None,
             runtime: "Tauri 2.12.0".to_owned(),
