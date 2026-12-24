@@ -8,6 +8,7 @@ use crate::{
         chapter_positions::{ReadingOrder, places},
         cover::{Cover, join_series_cover, stored_cover},
         cursor::{Cursor, Position},
+        index_matches::matches_in_places,
         numbering::stored_numbering,
         page::{Page, PageRequest},
         search_text::Lookup,
@@ -16,6 +17,7 @@ use crate::{
         series_search::SeriesSearch,
         staged_rows::snapshot,
         stored_id::stored_id,
+        value_list::json_numbers,
     },
 };
 
@@ -86,14 +88,11 @@ const HITS_AMONG: &str = concat!(
         series.adult_rated_books - series.marked_adult > 0 AS is_rated_adult,
         series.marked_adult = 1 AS is_marked_adult,
         book_title_search.title,
-        book_title_search.kind = 'file_name' AND EXISTS (
-            SELECT 1 FROM book_title_search AS comic_info
+        CASE book_title_search.kind WHEN 'file_name' THEN (
+            SELECT comic_info.id FROM book_title_search AS comic_info
             WHERE comic_info.book_id = book_title_search.book_id
                 AND comic_info.kind = 'comic_info'
-                AND EXISTS (
-                    SELECT 1 FROM book_title_fts
-                    WHERE book_title_fts MATCH :phrases AND rowid = comic_info.id)
-        ) AS is_found_by_comic_info_too,
+        ) END AS comic_info_id,
         book.series_local_id, book.reading_order_key,
         book.kind, book.first_number, book.last_number, book.number_source,
         book.volume_number, book.volume_source
@@ -104,6 +103,12 @@ const HITS_AMONG: &str = concat!(
     join_series_cover!(),
     " ORDER BY json_each.key"
 );
+
+/// A title's row in the index is numbered by the title alone.
+const BITS_WITHIN_A_TITLE: u32 = 0;
+
+const MATCHES_FROM: &str = "SELECT rowid FROM book_title_fts
+    WHERE book_title_fts MATCH :phrases AND rowid >= :from ORDER BY rowid";
 
 const BOOKS_COUNT: &str = concat!(
     "SELECT count(DISTINCT book.id) FROM ",
@@ -210,11 +215,6 @@ impl Candidates {
     }
 }
 
-fn id_list(ids: &[i64]) -> String {
-    let ids: Vec<String> = ids.iter().map(i64::to_string).collect();
-    format!("[{}]", ids.join(","))
-}
-
 struct HitAwaitingPosition {
     series: SeriesId,
     series_number: u32,
@@ -248,7 +248,9 @@ impl HitAwaitingPosition {
 }
 
 struct FoundRow {
-    hit: Option<HitAwaitingPosition>,
+    hit: HitAwaitingPosition,
+    /// The row of the book's `ComicInfo` title, for a row found by the book's file name.
+    comic_info_id: Option<i64>,
     place_in_index: Position,
     reading_order: ReadingOrder,
 }
@@ -263,17 +265,28 @@ fn hits_among(
     }
     let found = connection
         .prepare_cached(HITS_AMONG)?
-        .query_map(
-            named_params! { ":phrases": phrases, ":ids": id_list(ids) },
-            found,
-        )?
+        .query_map(named_params! { ":ids": json_numbers(ids) }, found)?
         .collect::<Result<Vec<_>, _>>()?;
+    let comic_info_ids = found.iter().filter_map(|row| row.comic_info_id).collect();
+    let found_by_comic_info = matches_in_places(
+        connection,
+        MATCHES_FROM,
+        phrases,
+        &comic_info_ids,
+        BITS_WITHIN_A_TITLE,
+    )?;
     let orders: Vec<&ReadingOrder> = found.iter().map(|row| &row.reading_order).collect();
     let places = places(connection, &orders)?;
     Ok(found
         .into_iter()
         .zip(places)
-        .map(|(row, position)| (row.hit.map(|hit| hit.at(position)), row.place_in_index))
+        .map(|(row, position)| {
+            let is_found_by_comic_info_too = row
+                .comic_info_id
+                .is_some_and(|id| found_by_comic_info.binary_search(&id).is_ok());
+            let hit = (!is_found_by_comic_info_too).then(|| row.hit.at(position));
+            (hit, row.place_in_index)
+        })
         .collect())
 }
 
@@ -382,6 +395,7 @@ fn index_id_after(after: Option<&Cursor>) -> Result<i64, Error> {
 fn found(row: &Row<'_>) -> rusqlite::Result<FoundRow> {
     Ok(FoundRow {
         hit: hit(row)?,
+        comic_info_id: row.get("comic_info_id")?,
         place_in_index: Position::Chapter {
             index_id: row.get("id")?,
         },
@@ -389,11 +403,8 @@ fn found(row: &Row<'_>) -> rusqlite::Result<FoundRow> {
     })
 }
 
-fn hit(row: &Row<'_>) -> rusqlite::Result<Option<HitAwaitingPosition>> {
-    if row.get("is_found_by_comic_info_too")? {
-        return Ok(None);
-    }
-    Ok(Some(HitAwaitingPosition {
+fn hit(row: &Row<'_>) -> rusqlite::Result<HitAwaitingPosition> {
+    Ok(HitAwaitingPosition {
         series: stored_id(row, "series")?,
         series_number: row.get("series_number")?,
         series_title: row.get("series_title")?,
@@ -410,7 +421,7 @@ fn hit(row: &Row<'_>) -> rusqlite::Result<Option<HitAwaitingPosition>> {
         cover: stored_cover(row)?,
         is_rated_adult: row.get("is_rated_adult")?,
         is_marked_adult: row.get("is_marked_adult")?,
-    }))
+    })
 }
 
 #[cfg(test)]
@@ -462,16 +473,14 @@ mod tests {
     }
 
     #[test]
-    fn reads_each_hit_and_its_series_cover_by_primary_key_and_checks_a_book_found_by_both_titles_once()
-     {
+    fn reads_each_hit_its_series_cover_and_its_other_title_by_their_keys() {
         let scratch = ScratchLibrary::new("chapter-hits-plan");
 
         let plan = scratch.query_plan(HITS_AMONG);
 
         let for_each_hit_returned = [
-            "CORRELATED SCALAR SUBQUERY 2",
+            "CORRELATED SCALAR SUBQUERY 1",
             "SEARCH comic_info USING COVERING INDEX sqlite_autoindex_book_title_search_1 (book_id=? AND kind=?)",
-            "SCAN book_title_fts EXISTS VIRTUAL TABLE INDEX 0:=M1",
             "USE TEMP B-TREE FOR ORDER BY",
         ];
         assert_eq!(
@@ -487,6 +496,16 @@ mod tests {
             .chain(for_each_hit_returned)
             .map(ToOwned::to_owned)
             .collect::<Vec<_>>()
+        );
+    }
+
+    #[test]
+    fn reads_the_matches_from_a_title_on_in_the_order_of_the_index() {
+        let scratch = ScratchLibrary::new("chapter-both-titles-plan");
+
+        assert_eq!(
+            scratch.query_plan(MATCHES_FROM),
+            ["SCAN book_title_fts VIRTUAL TABLE INDEX 64:M1>"]
         );
     }
 

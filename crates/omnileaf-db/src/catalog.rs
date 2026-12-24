@@ -28,6 +28,7 @@ pub(crate) mod gathering;
 mod hand_over;
 mod hidden_series;
 mod home_root;
+mod index_matches;
 mod labels;
 mod library_roots;
 pub(crate) mod native_path;
