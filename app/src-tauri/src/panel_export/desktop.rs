@@ -47,7 +47,12 @@ pub(super) async fn save(
         if previews.live(&preview.token).is_none() {
             return PanelExportOutcome::Expired;
         }
-        write(&target, &preview.png, || previews.finish(&preview.token))
+        let is_live = || previews.live(&preview.token).is_some();
+        let outcome = write(&target, &preview.png, is_live);
+        if outcome == PanelExportOutcome::Saved {
+            previews.finish(&preview.token);
+        }
+        outcome
     })
     .await
     .unwrap_or(PanelExportOutcome::Failed)

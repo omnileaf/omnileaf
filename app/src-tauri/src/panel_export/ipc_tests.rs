@@ -385,7 +385,7 @@ impl Reader {
         std::fs::write(&target, OLDER).unwrap();
         let outcome = desktop::write(&target, &preview.png, || {
             meanwhile(self);
-            previews.finish(&token)
+            previews.live(&token).is_some()
         });
         (outcome, target)
     }
@@ -716,4 +716,18 @@ fn a_save_over_a_file_the_reader_chose_replaces_it() {
 
     assert_eq!(saved, "saved");
     assert_eq!(std::fs::read(&occupied).unwrap(), shown);
+}
+
+#[test]
+fn a_save_that_could_not_take_its_place_keeps_the_preview_to_try_again() {
+    let reader = Reader::open("panel-place-taken");
+    let token = reader.token();
+    let folder = reader.folder.path().join("a folder.png");
+    std::fs::create_dir(&folder).unwrap();
+    std::fs::write(folder.join("kept.png"), OLDER).unwrap();
+
+    let failed = reader.save_as(&token, &folder);
+    let retried = reader.save_as(&token, &reader.folder.path().join("free.png"));
+
+    assert_eq!([failed, retried], ["failed", "saved"]);
 }
