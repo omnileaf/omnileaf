@@ -75,6 +75,7 @@
     keptBooksReadTo,
     listedSeriesBooks,
   } from "#lib/series/listed-series-books.svelte.ts";
+  import { followsHistoryForBack } from "#lib/navigation/android-back.ts";
   import { focusPageHeading } from "#lib/navigation/page-heading.ts";
   import {
     SERIES_OVERVIEW,
@@ -349,7 +350,9 @@
     if (to?.route.id === READER_ROUTE_ID && found !== undefined) {
       seriesReturn.keep({
         shown: found,
-        view,
+        view: followsHistoryForBack(data.appInfo.platform)
+          ? view.withoutSearch()
+          : view,
         books: listedBooks.kept(),
         adultTreatment,
         keepsDetailEdits,

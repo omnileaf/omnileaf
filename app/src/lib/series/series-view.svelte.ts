@@ -6,4 +6,13 @@ export class SeriesView {
   isFindingBooks = $state(false);
   bookSearch = $state("");
   heldBooksHeight: number | undefined = $state();
+
+  /** The page as it comes back where Back closes the search first, which a search opened again would make take a step more. */
+  withoutSearch(): SeriesView {
+    const view = new SeriesView();
+    view.isSummaryOpen = this.isSummaryOpen;
+    view.isSummaryFolded = this.isSummaryFolded;
+    view.areDetailsOpen = this.areDetailsOpen;
+    return view;
+  }
 }
