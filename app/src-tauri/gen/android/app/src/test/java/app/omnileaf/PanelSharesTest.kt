@@ -142,12 +142,12 @@ class PanelSharesTest {
         val file = staged("crop")
 
         lock.openedOwnScreen()
-        lock.left(isStillInTheApp = false)
+        lock.left(isStillInTheApp = false, isScreenOn = true)
         now += 1.minutes.inWholeMilliseconds
         assertEquals("crop", read(file, lock.isLocked(isOn = true, lockNow)))
 
         lock.returned(isOn = true, lockNow)
-        lock.left(isStillInTheApp = false)
+        lock.left(isStillInTheApp = false, isScreenOn = true)
         assertEquals("crop", read(file, lock.isLocked(isOn = true, LockAfter.ONE_MINUTE)))
         assertThrows(FileNotFoundException::class.java) { read(file, lock.isLocked(isOn = true, lockNow)) }
     }

@@ -26,7 +26,7 @@ class LockStateTest {
     @Test
     fun `stays open after a screen is rebuilt in place`() {
         startedOpen()
-        state.left(isStillInTheApp = true)
+        state.left(isStillInTheApp = true, isScreenOn = true)
 
         val covers = state.returned(isOn = true, LockAfter.IMMEDIATELY)
 
@@ -36,7 +36,7 @@ class LockStateTest {
     @Test
     fun `stays covered after a screen is rebuilt in place while covered`() {
         state.returned(isOn = true, LockAfter.THIRTY_MINUTES)
-        state.left(isStillInTheApp = true)
+        state.left(isStillInTheApp = true, isScreenOn = true)
 
         val covers = state.returned(isOn = true, LockAfter.THIRTY_MINUTES)
 
@@ -76,7 +76,7 @@ class LockStateTest {
     @Test
     fun `stays covered when the app is reopened while covered`() {
         state.returned(isOn = true, LockAfter.ONE_MINUTE)
-        state.left(isStillInTheApp = false)
+        state.left(isStillInTheApp = false, isScreenOn = true)
 
         val covers = state.returned(isOn = true, LockAfter.THIRTY_MINUTES)
 
@@ -193,7 +193,7 @@ class LockStateTest {
     @Test
     fun `is locked from the moment each delay runs out while the app is away`() {
         startedOpen()
-        state.left(isStillInTheApp = false)
+        state.left(isStillInTheApp = false, isScreenOn = true)
         val lockedAt =
             LockAfter.entries.map { lockAfter ->
                 val delay = lockAfter.delay.inWholeMilliseconds
@@ -226,6 +226,30 @@ class LockStateTest {
     }
 
     @Test
+    fun `gives a screen Omnileaf opened itself no allowance once the phone is put down`() {
+        startedOpen()
+        state.openedOwnScreen()
+        state.left(isStillInTheApp = false, isScreenOn = false)
+        val whileOff = state.isLocked(isOn = true, LockAfter.IMMEDIATELY)
+
+        val covers = state.returned(isOn = true, LockAfter.IMMEDIATELY)
+
+        assertEquals(listOf(true, true), listOf(whileOff, covers))
+    }
+
+    @Test
+    fun `waits out the chosen delay after the phone is put down over a screen Omnileaf opened itself`() {
+        startedOpen()
+        state.openedOwnScreen()
+        state.left(isStillInTheApp = false, isScreenOn = false)
+        clock += MINUTE_MS - 1
+
+        val covers = state.returned(isOn = true, LockAfter.ONE_MINUTE)
+
+        assertEquals(false, covers)
+    }
+
+    @Test
     fun `is locked while covered and open again once unlocked`() {
         state.returned(isOn = true, LockAfter.THIRTY_MINUTES)
         val covered = state.isLocked(isOn = true, LockAfter.THIRTY_MINUTES)
@@ -245,7 +269,7 @@ class LockStateTest {
     }
 
     private fun leaveFor(ms: Long) {
-        state.left(isStillInTheApp = false)
+        state.left(isStillInTheApp = false, isScreenOn = true)
         clock += ms
     }
 }

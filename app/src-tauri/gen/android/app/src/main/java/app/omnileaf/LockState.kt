@@ -24,9 +24,13 @@ internal class LockState(
     var isCovered = false
         private set
 
-    fun left(isStillInTheApp: Boolean) {
+    /** A phone put down is left like any other, so only a screen that is on earns an own screen its allowance. */
+    fun left(
+        isStillInTheApp: Boolean,
+        isScreenOn: Boolean,
+    ) {
         if (isStillInTheApp) return
-        away = Away(at = now(), isOwnScreenTrip = isOwnScreenOpening)
+        away = Away(at = now(), isOwnScreenTrip = isOwnScreenOpening && isScreenOn)
         isOwnScreenOpening = false
     }
 
