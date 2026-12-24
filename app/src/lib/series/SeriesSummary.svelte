@@ -6,15 +6,19 @@
   import { AndroidPhone } from "#lib/library/android-phone.svelte.ts";
   import { m } from "#lib/paraglide/messages.js";
 
+  import { SeriesView } from "./series-view.svelte.ts";
+
   const ICON_SIZE = 16;
 
-  let { summary }: { summary: string } = $props();
+  let {
+    summary,
+    view = new SeriesView(),
+  }: { summary: string; view?: SeriesView } = $props();
 
   const androidPhone = new AndroidPhone();
   const summaryId = $props.id();
   let text: HTMLElement | undefined = $state();
-  let isOpen = $state(false);
-  let isFolded = $state(false);
+  const isOpen = $derived(view.isSummaryOpen);
 
   $effect(() => {
     if (text === undefined) {
@@ -22,7 +26,7 @@
     }
     const shown = text;
     const measure = new ResizeObserver(() => {
-      isFolded = shown.scrollHeight > shown.clientHeight;
+      view.isSummaryFolded = shown.scrollHeight > shown.clientHeight;
     });
     measure.observe(shown);
     return () => {
@@ -42,14 +46,14 @@
   >
     {summary}
   </p>
-  {#if isFolded || isOpen}
+  {#if view.isSummaryFolded || isOpen}
     <Button
       look="bar-icon"
       aria-expanded={isOpen}
       aria-controls={summaryId}
       class="-ms-md px-md font-medium min-block-touch-target expanded:-ms-sm expanded:px-sm expanded:text-small expanded:min-block-pointer-target android:max-medium:gap-sm android:max-medium:rounded-full android:max-medium:text-native-button/native-button android:max-medium:font-native-button android:max-medium:tracking-native-button android:max-medium:text-native-on-button-plain android:max-medium:block-native-button android:max-medium:min-block-native-button"
       onclick={() => {
-        isOpen = !isOpen;
+        view.isSummaryOpen = !isOpen;
       }}
     >
       {isOpen ? m.series_summary_less() : m.series_summary_more()}
