@@ -384,6 +384,7 @@ async function moveFinger(
   session: CDPSession,
   from: Point,
   to: Point,
+  afterEachMove: () => Promise<void> = async () => {},
 ): Promise<void> {
   for (let step = 1; step <= DRAG_STEPS; step += 1) {
     await session.send("Input.dispatchTouchEvent", {
@@ -395,7 +396,17 @@ async function moveFinger(
         },
       ],
     });
+    await afterEachMove();
   }
+}
+
+/** Moves the finger once a frame, as a real one does, since Chromium leaves any scroller short of moves that bunch up in one frame. */
+async function panFinger(
+  page: Page,
+  session: CDPSession,
+  { from, to }: { readonly from: Point; readonly to: Point },
+): Promise<void> {
+  await moveFinger(session, from, to, () => waitFrames(page, 1));
 }
 
 function movedBy(from: Point, by: Point): Point {
@@ -629,12 +640,14 @@ async function hideControls(page: Page, session: CDPSession): Promise<void> {
   await expect(page.locator("[data-reader-resting-count]")).toBeVisible();
 }
 
+/** Returns once the zoomed page is drawn, since Chromium holds a finger that lands sooner to the ways the fitted page could move. */
 async function doubleTapToZoom(page: Page, session: CDPSession): Promise<void> {
   const middle = await centreOf(
     page.getByRole("button", { name: "Show the controls" }),
   );
   await doubleTap(session, middle);
   await expect(page.getByText("200%", { exact: false })).toBeVisible();
+  await waitFrames(page, FRAMES_TO_SETTLE);
 }
 
 async function pageOffset(page: Page, number: number): Promise<Box> {
@@ -1426,10 +1439,13 @@ async function expectZoomedPagePans(page: Page): Promise<void> {
   const pan = { x: PAN_ACROSS_PX, y: PAN_DOWN_PX };
   const halfway = movedBy(middle, { x: pan.x / 2, y: pan.y / 2 });
   await fingerDown(session, middle);
-  await moveFinger(session, middle, halfway);
+  await panFinger(page, session, { from: middle, to: halfway });
   const before = await pageOffset(page, 14);
 
-  await moveFinger(session, halfway, movedBy(middle, pan));
+  await panFinger(page, session, {
+    from: halfway,
+    to: movedBy(middle, pan),
+  });
   const panned = await pageOffset(page, 14);
   await liftFinger(session);
   await fingerDown(session, middle);
