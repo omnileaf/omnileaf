@@ -29,7 +29,7 @@ fn removed_in(count: usize) -> String {
 pub fn removed_among(connection: &Connection, books: &[BookId]) -> Result<BTreeSet<BookId>, Error> {
     let mut removed = BTreeSet::new();
     for batch in books.chunks(BOOKS_PER_QUERY) {
-        let mut statement = connection.prepare(&removed_in(batch.len()))?;
+        let mut statement = connection.prepare_cached(&removed_in(batch.len()))?;
         let found = statement.query_map(
             params_from_iter(batch.iter().map(BookId::as_bytes)),
             |row| stored_id::<BookId>(row, "book_id"),
