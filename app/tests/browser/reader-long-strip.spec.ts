@@ -529,6 +529,83 @@ test.describe("a long strip that changes size", () => {
     expect(reports).toEqual(read);
   });
 
+  for (const { change, isOpenFirst } of [
+    { change: "opens and closes", isOpenFirst: false },
+    { change: "closes and opens", isOpenFirst: true },
+  ]) {
+    test(`keeps its place and reads nothing as Reading settings ${change} before the next frame, a picture loading between`, async ({
+      page,
+    }) => {
+      sizes.set(0, null);
+      await page.setViewportSize(SETTINGS_BESIDE_STRIP);
+      await openAsStrip(page);
+      await expect(
+        page.getByRole("button", { name: "Show the controls" }),
+      ).toBeVisible();
+      await page.keyboard.press("m");
+      const settings = page.getByRole("button", {
+        name: "Reading settings",
+        exact: true,
+      });
+      await settings.click();
+      const lock = page.getByRole("switch", { name: "Lock progress" });
+      await expect(lock).toBeVisible();
+      if (!isOpenFirst) {
+        await page
+          .getByRole("button", { name: /^(Close reading settings|Done)$/ })
+          .click();
+        await expect(lock).toHaveCount(0);
+        await expect(settings).toBeVisible();
+      }
+      await framesPassed(page);
+      await scrollPagesDown(page, 2.4);
+      const read = ["restored 1", "shown 3"];
+      await expect.poll(() => reports).toEqual(read);
+      await expectHeldAt(page, 2.4);
+
+      const widths = await strip(page).evaluate(async (element, isOpen) => {
+        const press = async (name: RegExp): Promise<number> => {
+          const before = element.clientWidth;
+          [...document.querySelectorAll("button")]
+            .find((button) =>
+              name.test(button.ariaLabel ?? button.textContent.trim()),
+            )
+            ?.click();
+          for (
+            let turn = 0;
+            turn < 1000 && element.clientWidth === before;
+            turn++
+          ) {
+            await Promise.resolve();
+          }
+          return element.clientWidth;
+        };
+        const opens = /^Reading settings$/u;
+        const closes = /^(Close reading settings|Done)$/u;
+        const start = element.clientWidth;
+        let framesDrawn = 0;
+        requestAnimationFrame(() => {
+          framesDrawn += 1;
+        });
+        const between = await press(isOpen ? closes : opens);
+        element.querySelector("img")?.dispatchEvent(new Event("load"));
+        const end = await press(isOpen ? opens : closes);
+        return { start, between, end, framesDrawn };
+      }, isOpenFirst);
+      expect(widths.between).not.toBe(widths.start);
+      expect(widths.end).toBe(widths.start);
+      expect(widths.framesDrawn).toBe(0);
+
+      await expectHeldAt(page, 2.4);
+      expect(reports).toEqual(read);
+      await strip(page).evaluate((element) => {
+        element.scrollTop += 5;
+      });
+      await expectHeldAt(page, 2.4);
+      expect(reports).toEqual(read);
+    });
+  }
+
   test("reads nothing when a page above grows to its picture", async ({
     page,
   }) => {
