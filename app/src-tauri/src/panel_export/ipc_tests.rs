@@ -52,6 +52,7 @@ impl Picker {
 /// Stands in for the apps a panel is shared to, on a platform that has a share sheet.
 struct Receivers {
     answer: Mutex<PanelExportOutcome>,
+    named: Mutex<Vec<String>>,
     shares_ended: AtomicUsize,
 }
 
@@ -62,9 +63,11 @@ struct Receivers {
 pub(super) fn share(
     app: &AppHandle<impl Runtime>,
     preview: Arc<Preview>,
-    _name: &str,
+    name: &str,
 ) -> Ready<PanelExportOutcome> {
-    let answer = *app.state::<Receivers>().answer.lock().unwrap();
+    let receivers = app.state::<Receivers>();
+    receivers.named.lock().unwrap().push(name.to_owned());
+    let answer = *receivers.answer.lock().unwrap();
     if answer == PanelExportOutcome::Shared {
         app.state::<Arc<PanelPreviews>>().finish(&preview.token);
     }
@@ -201,6 +204,7 @@ impl Reader {
             .manage(MarkedAsACropStarts::default())
             .manage(Receivers {
                 answer: Mutex::new(PanelExportOutcome::Shared),
+                named: Mutex::default(),
                 shares_ended: AtomicUsize::new(0),
             })
             .manage(Picker {
@@ -697,9 +701,13 @@ fn proposes_a_name_that_says_what_the_picture_is_unless_the_book_is_veiled() {
         reader.answer.blocking_send(target.clone()).unwrap();
         reader.ask("save_panel_export", json!({ "token": token }));
         proposed.push(reader.asked.recv_timeout(WAIT).unwrap());
+        assert_eq!(reader.share(&reader.request), "shared");
     }
 
-    assert_eq!(proposed, ["Series Volume p1.png", PLAIN_PANEL_FILE_NAME]);
+    let expected = ["Series Volume p1.png", PLAIN_PANEL_FILE_NAME];
+    assert_eq!(proposed, expected);
+    let receivers = reader.app.state::<Receivers>();
+    assert_eq!(*receivers.named.lock().unwrap(), expected);
 }
 
 #[test]
