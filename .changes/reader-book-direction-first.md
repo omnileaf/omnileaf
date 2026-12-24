@@ -4,4 +4,4 @@ area: reader
 credit: [kaiserbh]
 ---
 
-A series left on Automatic now reads the way its own books say, whatever reading mode you set for new series. If the books say nothing, it follows its folder’s reading order, then your setting.
+A series left on Automatic now reads in the direction its books say, and if they say nothing, by its folder’s reading order, then your setting for new series. A long strip chosen for the folder or for new series stays a long strip.

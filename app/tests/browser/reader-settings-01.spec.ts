@@ -158,30 +158,39 @@ test.describe("Settings > Reader", () => {
       },
     });
 
-    for (const mode of ["Left to right", "Long strip"]) {
-      test(`turns to the next page on the left while new series read as ${mode}`, async ({
-        page,
-      }) => {
-        await page.goto("/settings/reading");
-        await page
-          .getByRole("combobox", { name: "Reading mode", exact: true })
-          .selectOption({ label: mode });
-        await openBook(page);
-
-        const next = page.getByRole("button", {
-          name: "Next page",
-          exact: true,
-        });
-        const { x, y, width, height } = await boxOf(next);
-        expect(x + width).toBeLessThan((page.viewportSize()?.width ?? 0) / 2);
-        await page.mouse.click(x + width / 2, y + height / 2);
-
-        await expect(
-          page.getByRole("img", { name: "Page 2", exact: true }),
-        ).toBeVisible();
-        await expect(strip(page)).toHaveCount(0);
-      });
+    async function chooseForNewSeries(page: Page, mode: string): Promise<void> {
+      await page.goto("/settings/reading");
+      await page
+        .getByRole("combobox", { name: "Reading mode", exact: true })
+        .selectOption({ label: mode });
     }
+
+    test("turns to the next page on the left while new series read left to right", async ({
+      page,
+    }) => {
+      await chooseForNewSeries(page, "Left to right");
+      await openBook(page);
+
+      const next = page.getByRole("button", { name: "Next page", exact: true });
+      const { x, y, width, height } = await boxOf(next);
+      expect(x + width).toBeLessThan((page.viewportSize()?.width ?? 0) / 2);
+      await page.mouse.click(x + width / 2, y + height / 2);
+
+      await expect(
+        page.getByRole("img", { name: "Page 2", exact: true }),
+      ).toBeVisible();
+      await expect(strip(page)).toHaveCount(0);
+    });
+
+    test("stays a long strip while new series read as one", async ({
+      page,
+    }) => {
+      await chooseForNewSeries(page, "Long strip");
+      await openBook(page);
+
+      await expect(strip(page)).toBeVisible();
+      await expect(page.getByText("Reading right to left")).toHaveCount(0);
+    });
 
     test("names the book's direction under Automatic after another is chosen by hand", async ({
       page,

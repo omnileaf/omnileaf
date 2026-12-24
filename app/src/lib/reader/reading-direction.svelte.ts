@@ -171,13 +171,21 @@ export class SeriesReadingDirection {
     );
   }
 
+  /** What the books decide, where a direction only ever takes the place of another direction and leaves a long strip as it is. */
   get #saidByBooks(): ReadingModeChoice | undefined {
-    return this.#looksLikeStrip ? "longStrip" : this.#detected;
+    if (this.#looksLikeStrip) {
+      return "longStrip";
+    }
+    return this.#withoutBooks === "longStrip" ? undefined : this.#detected;
+  }
+
+  get #withoutBooks(): ReadingModeChoice {
+    return this.#fromFolder ?? this.newSeries.choice;
   }
 
   /** The mode the series reads in when left to the app, still "automatic" when nothing names one. */
   get #automatic(): ReadingModeChoice {
-    return this.#saidByBooks ?? this.#fromFolder ?? this.newSeries.choice;
+    return this.#saidByBooks ?? this.#withoutBooks;
   }
 
   get direction(): ReadingDirection {
@@ -225,9 +233,13 @@ export class SeriesReadingDirection {
     return this.choice === "automatic" && this.#looksLikeStrip;
   }
 
-  /** Whether the direction left to the app comes from the series' books. */
+  /** Whether the direction left to the app comes from the series' books, which one inside a long strip chosen for its folder or new series doesn't count as. */
   get isDetected(): boolean {
-    return this.choice === "automatic" && this.#detected !== undefined;
+    return (
+      this.choice === "automatic" &&
+      this.#saidByBooks !== undefined &&
+      this.#detected !== undefined
+    );
   }
 
   choose(choice: ReadingModeChoice): void {

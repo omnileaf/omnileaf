@@ -653,7 +653,7 @@ test("reads a saved custom arrangement and ignores a series arrangement with dup
   });
 });
 
-test("uses the folder preset before the global default and keeps explicit Automatic", () => {
+test("uses the folder preset before the global default, also once set back to Automatic", () => {
   const store = memoryStore();
   store.setItem("omnileaf.readingMode.newSeries", "rightToLeft");
 
@@ -661,21 +661,15 @@ test("uses the folder preset before the global default and keeps explicit Automa
     store,
     SERIES,
     null,
-    null,
+    false,
     "longStrip",
   );
 
   expect(inherited.mode).toBe("longStrip");
+  inherited.choose("leftToRight");
   inherited.choose("automatic");
-  const reopened = new SeriesReadingDirection(
-    store,
-    SERIES,
-    "leftToRight",
-    true,
-    "rightToLeft",
-  );
+  const reopened = new SeriesReadingDirection(store, SERIES, null, false);
   expect(reopened.choice).toBe("automatic");
-  expect(reopened.direction).toBe("leftToRight");
   expect(reopened.mode).toBe("longStrip");
   expect(
     new SeriesReadingDirection(store, OTHER_SERIES, null, null).direction,

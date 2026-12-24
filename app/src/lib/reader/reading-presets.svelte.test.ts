@@ -269,12 +269,11 @@ test.each(["comics", "wideScans"] as const)(
     expect(following().direction).toBe("rightToLeft");
 
     applyPreset(reader(store), BUILT_IN_PRESETS[preset]);
-    applyPreset(reader(store), { mode: "longStrip", look: {} });
 
     expect(following().choice).toBe("automatic");
     expect(following().direction).toBe("rightToLeft");
     expect(following().mode).toBe("paged");
-    expect(store.values.get(NEW_SERIES)).toBe("longStrip");
+    expect(store.values.get(NEW_SERIES)).toBe("leftToRight");
   },
 );
 
@@ -308,13 +307,11 @@ test("saves the mode a series follows by default, but leaves one its books say t
   reading.choose("automatic");
   expect(shownPreset({ settings, reading }).mode).toBe("automatic");
 
-  const written = new SeriesReadingDirection(
-    store,
-    OTHER_SERIES,
-    "rightToLeft",
-    false,
-  );
-  expect(shownPreset({ settings, reading: written }).mode).toBe("automatic");
+  const written = (): SeriesReadingDirection =>
+    new SeriesReadingDirection(store, OTHER_SERIES, "rightToLeft", false);
+  expect(shownPreset({ settings, reading: written() }).mode).toBe("longStrip");
+  store.setItem(NEW_SERIES, "rightToLeft");
+  expect(shownPreset({ settings, reading: written() }).mode).toBe("automatic");
 });
 
 test("keeps a filter still being tried unless the applied preset brings its own", () => {

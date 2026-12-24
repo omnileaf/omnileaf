@@ -255,20 +255,55 @@ function shown(reading: SeriesReadingDirection) {
   return [reading.choice, reading.mode, reading.direction];
 }
 
-test.each(["longStrip", "leftToRight", "automatic"] as const)(
-  "reads a series right to left as its book says while new series read as %s",
-  (choice) => {
+test.each([
+  ["rightToLeft", "leftToRight"],
+  ["rightToLeft", "automatic"],
+  ["leftToRight", "rightToLeft"],
+] as const)(
+  "reads a series %s as its book says while new series read as %s",
+  (written, choice) => {
     const store = memoryStore();
-    new NewSeriesReadingMode(store).choose("leftToRight");
-    const first = opened(store, { written: "rightToLeft" });
+    const first = opened(store, { written });
     new NewSeriesReadingMode(store).choose(choice);
 
     for (const reading of [first, opened(store)]) {
-      expect(shown(reading)).toEqual(["automatic", "paged", "rightToLeft"]);
+      expect(shown(reading)).toEqual(["automatic", "paged", written]);
       expect(reading.isDetected).toBe(true);
     }
   },
 );
+
+test.each(["leftToRight", "rightToLeft"] as const)(
+  "keeps the long strip chosen for new series or the folder while the book only says %s",
+  (written) => {
+    const byDefault = memoryStore();
+    new NewSeriesReadingMode(byDefault).choose("longStrip");
+    const byFolder = memoryStore();
+    new NewSeriesReadingMode(byFolder).choose("leftToRight");
+
+    for (const reading of [
+      opened(byDefault, { written }),
+      opened(byDefault),
+      opened(byFolder, { written, folder: "longStrip" }),
+      opened(byFolder),
+    ]) {
+      expect(shown(reading)).toEqual(["automatic", "longStrip", written]);
+      expect([reading.isStripDetected, reading.isDetected]).toEqual([
+        false,
+        false,
+      ]);
+    }
+  },
+);
+
+test("pages through a book that says its direction in a folder read in pages while new series read as a long strip", () => {
+  const store = memoryStore();
+  new NewSeriesReadingMode(store).choose("longStrip");
+
+  expect(
+    shown(opened(store, { written: "leftToRight", folder: "rightToLeft" })),
+  ).toEqual(["automatic", "paged", "leftToRight"]);
+});
 
 test("reads a book opened outside the library by what it says alone, not by the one opened before", () => {
   const store = memoryStore();
@@ -361,15 +396,45 @@ test("keeps the folder's mode when the one for new series changes, until a book 
 });
 
 test.each([
-  ["its book's direction", { written: "rightToLeft" }, "paged", "rightToLeft"],
-  ["its pages' shape", { strip: true }, "longStrip", "leftToRight"],
-  ["its folder's mode", { folder: "rightToLeft" }, "paged", "rightToLeft"],
-  ["the mode for new series", {}, "longStrip", "leftToRight"],
-] as const satisfies readonly (readonly [string, Opening, string, string])[])(
-  "goes back to %s once a series is set to Automatic again",
-  (_, opening, mode, direction) => {
+  {
+    from: "its book's direction",
+    opening: { written: "rightToLeft" },
+    newSeries: "leftToRight",
+    mode: "paged",
+    direction: "rightToLeft",
+  },
+  {
+    from: "its pages' shape",
+    opening: { strip: true },
+    newSeries: "rightToLeft",
+    mode: "longStrip",
+    direction: "leftToRight",
+  },
+  {
+    from: "its folder's mode",
+    opening: { folder: "rightToLeft" },
+    newSeries: "longStrip",
+    mode: "paged",
+    direction: "rightToLeft",
+  },
+  {
+    from: "the mode for new series",
+    opening: {},
+    newSeries: "longStrip",
+    mode: "longStrip",
+    direction: "leftToRight",
+  },
+] as const satisfies readonly {
+  from: string;
+  opening: Opening;
+  newSeries: ReadingModeChoice;
+  mode: string;
+  direction: string;
+}[])(
+  "goes back to $from once a series is set to Automatic again",
+  ({ opening, newSeries, mode, direction }) => {
     const store = memoryStore();
-    new NewSeriesReadingMode(store).choose("longStrip");
+    new NewSeriesReadingMode(store).choose(newSeries);
     const reading = opened(store, opening);
     reading.choose(mode === "paged" ? "longStrip" : "rightToLeft");
 
@@ -380,7 +445,11 @@ test.each([
     reading.choose("automatic");
 
     expect(shown(reading)).toEqual(["automatic", mode, direction]);
-    expect(shown(opened(store))).toEqual(["automatic", mode, direction]);
+    expect(shown(opened(store, { strip: CAN_T_TELL }))).toEqual([
+      "automatic",
+      mode,
+      direction,
+    ]);
   },
 );
 
