@@ -284,6 +284,10 @@
     if ("scan" in folder) {
       const result = await commands.cancelLibraryFolderImport(folder.scan);
       if (result.status === "ok") {
+        const imported = adding.importedFolder(folder.scan);
+        if (imported !== undefined) {
+          adding.dismissOrderOffer(imported);
+        }
         removals.confirmImportRemoval(folder.scan);
         adding.dismissImport(folder.scan);
       }

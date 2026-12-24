@@ -147,6 +147,7 @@
     timeFormatSettingForDocument,
   } from "#lib/general/time-format.svelte.ts";
   import { followSystemClock } from "#lib/general/system-clock.ts";
+  import { browserPreferenceStore } from "#lib/preferences/stored-preference.ts";
   import { ANIMATIONS_PREFERENCE_KEY } from "#lib/appearance/animations-preference.ts";
   import {
     animationsSettingForDocument,
@@ -234,7 +235,9 @@
   setSwipeActionsSetting(swipeActionsSettingForDocument());
   const undo = setUndoSetting(undoSettingForDocument());
   shareFolderRemovals(new FolderRemovals());
-  const folderOrders = shareFolderOrderOffers(new FolderOrderOffers());
+  const folderOrders = shareFolderOrderOffers(
+    new FolderOrderOffers(browserPreferenceStore()),
+  );
   const notices = setNotices(
     new Notices(
       () => undo.rules,
@@ -565,6 +568,7 @@
     if (event.key === ANIMATIONS_PREFERENCE_KEY) {
       animations.reread();
     }
+    folderOrders.followStorage(event);
   }}
 />
 <svelte:document onvisibilitychange={followVisibility} />

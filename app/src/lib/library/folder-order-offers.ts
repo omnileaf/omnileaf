@@ -7,8 +7,16 @@ import type {
   LibraryFolder,
 } from "#lib/ipc/bindings.ts";
 
+import {
+  type PreferenceStore,
+  StoredPreference,
+} from "#lib/preferences/stored-preference.ts";
+
 import type { AddFolder } from "./add-folder.ts";
+import type { FolderRemovals } from "./folder-removals.ts";
 import type { FolderScanFollower, ScanId } from "./folder-scans.ts";
+
+const KEPT_OFFERS_KEY = "omnileaf.folderOrderOffers";
 
 export interface FolderOrderOffer {
   readonly scan: ScanId | undefined;
@@ -22,16 +30,86 @@ interface EarlyFolderOutcome {
   readonly offer: FolderOrderOffer | undefined;
 }
 
+interface KeptOffer {
+  readonly folder: LibraryFolder["id"];
+  readonly name: string;
+  readonly isTold: boolean;
+}
+
+function isKeptOffer(value: unknown): value is KeptOffer {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    "folder" in value &&
+    typeof value.folder === "string" &&
+    "name" in value &&
+    typeof value.name === "string" &&
+    "isTold" in value &&
+    typeof value.isTold === "boolean"
+  );
+}
+
+function keptOffers(stored: string | null): readonly KeptOffer[] | undefined {
+  if (stored === null) {
+    return undefined;
+  }
+  try {
+    const kept: unknown = JSON.parse(stored);
+    return Array.isArray(kept) ? kept.filter(isKeptOffer) : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 export class FolderOrderOffers implements FolderScanFollower {
   #lastCommand = 0;
   readonly #awaitingReply = new SvelteSet<number>();
   readonly #earlyOutcomes = new SvelteMap<ScanId, EarlyFolderOutcome>();
   readonly #pending = new SvelteSet<ScanId>();
   readonly #offers = new SvelteMap<LibraryFolder["id"], FolderOrderOffer>();
+  readonly #told = new SvelteSet<LibraryFolder["id"]>();
+  readonly #kept: StoredPreference;
   readonly finishedShown: readonly ScanId[] = [];
+
+  constructor(store?: PreferenceStore) {
+    this.#kept = new StoredPreference(store, KEPT_OFFERS_KEY);
+    this.#takeKept();
+  }
 
   get offers(): readonly FolderOrderOffer[] {
     return [...this.#offers.values()];
+  }
+
+  offersBesides(removals: FolderRemovals): readonly FolderOrderOffer[] {
+    return this.offers.filter(
+      ({ scan, folder }) =>
+        (scan === undefined || !removals.hasImport(scan)) &&
+        !removals.has(folder),
+    );
+  }
+
+  /** Whether a finished scan has a folder to offer once the command that started it answers. */
+  isAwaited(scan: ScanId): boolean {
+    return this.#earlyOutcomes.get(scan)?.offer !== undefined;
+  }
+
+  isTold(folder: LibraryFolder["id"]): boolean {
+    return this.#told.has(folder);
+  }
+
+  tell(folder: LibraryFolder["id"]): void {
+    this.#takeKept();
+    if (this.#offers.has(folder) && !this.#told.has(folder)) {
+      this.#told.add(folder);
+      this.#keep();
+    }
+  }
+
+  /** Follows what another window offered or cleared. */
+  followStorage({ key }: Pick<StorageEvent, "key">): void {
+    if (key === KEPT_OFFERS_KEY) {
+      this.#takeKept();
+    }
   }
 
   async add(addFolder: AddFolder): ReturnType<AddFolder> {
@@ -85,7 +163,11 @@ export class FolderOrderOffers implements FolderScanFollower {
   }
 
   dismiss(folder: LibraryFolder["id"]): void {
-    this.#offers.delete(folder);
+    this.#takeKept();
+    if (this.#offers.delete(folder)) {
+      this.#told.delete(folder);
+      this.#keep();
+    }
   }
 
   follow({ scan, revision, task }: FolderScanState): void {
@@ -119,8 +201,42 @@ export class FolderOrderOffers implements FolderScanFollower {
 
   #offer(offer: FolderOrderOffer | undefined): void {
     if (offer !== undefined) {
+      this.#takeKept();
       this.#offers.set(offer.folder, offer);
+      this.#told.delete(offer.folder);
+      this.#keep();
     }
+  }
+
+  #takeKept(): void {
+    const kept = keptOffers(this.#kept.read());
+    if (kept === undefined) {
+      return;
+    }
+    const folders = new Set(kept.map(({ folder }) => folder));
+    for (const folder of [...this.#offers.keys()]) {
+      if (!folders.has(folder)) {
+        this.#offers.delete(folder);
+        this.#told.delete(folder);
+      }
+    }
+    for (const { folder, name, isTold } of kept) {
+      if (!this.#offers.has(folder)) {
+        this.#offers.set(folder, { scan: undefined, folder, name });
+      }
+      if (isTold) {
+        this.#told.add(folder);
+      }
+    }
+  }
+
+  #keep(): void {
+    const kept = this.offers.map(({ folder, name }): KeptOffer => ({
+      folder,
+      name,
+      isTold: this.isTold(folder),
+    }));
+    this.#kept.writeIfPossible(JSON.stringify(kept));
   }
 }
 
