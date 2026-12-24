@@ -24,7 +24,7 @@ import { sampleSeries } from "./series-catalog.ts";
 import { SectionShelf, volumes } from "./series-sections-shelf.ts";
 import { FakeShelf, SERIES_ID } from "./series-shelf.ts";
 import { stopTheClock } from "./stopped-clock.ts";
-import { dispatchedFinger, POINTER_TOUCH } from "./touch-finger.ts";
+import { POINTER_TOUCH } from "./touch-finger.ts";
 
 const LIBRARY = sampleSeries(6);
 const HELD_MS = 700;
@@ -35,7 +35,6 @@ const SETTLED_MS = 2_000;
 const FINGER_ID = 1;
 const LONG_PRESS_KEY = "omnileaf.longPress";
 const SHORT_SWIPE = 0.25;
-const SWIPE_STEPS = 4;
 const MOVES_AWAY = [
   { told: "told as it moves", movesOnlyAtTheLift: false },
   { told: "told only at the lift", movesOnlyAtTheLift: true },
@@ -252,10 +251,10 @@ test.describe("a series' book on a busy page", { tag: "@native" }, () => {
   async function openSeriesWithARowSwipedOpen(page: Page): Promise<void> {
     await page.goto(`/series/${SERIES_ID}`);
     const link = bookLink(page, 1);
-    const start = await centreOf(link);
-    const finger = await dispatchedFinger(link, start, { steps: SWIPE_STEPS });
-    await finger.to((await boxOf(link)).width * SHORT_SWIPE);
-    await finger.release();
+    await handOverAtOnce(link, {
+      heldMs: TAPPED_MS,
+      across: (await boxOf(link)).width * SHORT_SWIPE,
+    });
     await expect(swipeAction(page)).toBeVisible();
   }
 
