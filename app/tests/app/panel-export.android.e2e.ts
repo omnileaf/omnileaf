@@ -83,6 +83,7 @@ const SKIP_READER_GUIDES = `for (const key of ["leftToRight", "rightToLeft", "st
   localStorage.setItem("omnileaf.readerGuide." + key, "seen");
 }
 return true;`;
+const SHOWN_SERIES = "return location.pathname.split('/')[2];";
 const IN_THE_READER = "return location.pathname.startsWith('/read/');";
 const PAGE_DRAWN = `return [...document.querySelectorAll("main img[alt='Page 1']")].some((page) => page.complete && page.naturalWidth > 0);`;
 const NO_DIALOG = "return document.querySelector('[role=dialog]') === null;";
@@ -131,11 +132,15 @@ describeOnEmulator("saving and sharing a panel", (appSession) => {
     await appSession().run(SKIP_READER_GUIDES);
   });
 
-  async function read(cover: typeof FIRST_SERIES_COVER): Promise<void> {
+  /** Opens the first book of a series, and answers with that series. */
+  async function read(cover: typeof FIRST_SERIES_COVER): Promise<string> {
     await (await appSession().waitFor(cover)).click();
-    await (await appSession().waitFor(FIRST_BOOK)).click();
+    const book = await appSession().waitFor(FIRST_BOOK);
+    const series = String(await appSession().run(SHOWN_SERIES));
+    await book.click();
     await appSession().waitUntil(IN_THE_READER, "the reader");
     await appSession().waitUntil(PAGE_DRAWN, "the first page drawn");
+    return series;
   }
 
   async function leaveTheReader(): Promise<void> {
@@ -177,6 +182,10 @@ describeOnEmulator("saving and sharing a panel", (appSession) => {
 
   async function openReview(cover = FIRST_SERIES_COVER): Promise<void> {
     await read(cover);
+    await reviewAPanel();
+  }
+
+  async function reviewAPanel(): Promise<void> {
     const reveal = await appSession().findWithin(SHOW_CONTROLS, 0);
     await reveal?.click();
     await press(MORE);
@@ -556,16 +565,10 @@ describeOnEmulator("saving and sharing a panel", (appSession) => {
     "lets the chosen app read a share for as long as the app is not locked",
     () =>
       withAppLock(async () => {
-        onTestFinished(async () => {
-          await adbShell("am", "force-stop", RECEIVING_PACKAGE);
-        });
         await openReview();
         const shown = digest(await previewed());
         const share = await openShareSheet();
-        await appSession().inNativeContext(async () => {
-          await (await appSession().waitFor(RECEIVING_APP)).click();
-        });
-        await receivingAppOpens();
+        await chooseTheReceivingApp();
         await pressKey(HOME_KEY);
         await appStops();
         expect(await readLink(share)).toBe(shown);
@@ -580,6 +583,89 @@ describeOnEmulator("saving and sharing a panel", (appSession) => {
         await adbShell("am", "start", "-W", "-n", ANDROID_TEST_MAIN_COMPONENT);
         await unlockTheApp();
         expect(await shares()).not.toContain(share);
+      }),
+    TEST_TIMEOUT_MS,
+  );
+
+  async function markAsAdult(
+    series: string,
+    isMarkedAdult: boolean,
+  ): Promise<void> {
+    const unchanged = { title: null, people: null, tags: null, summary: null };
+    await call("edit_series_details", {
+      series,
+      edits: { ...unchanged, isMarkedAdult },
+    });
+  }
+
+  /** Reads the first book while the library blurs 18+ series, and leaves its series unmarked. */
+  async function whileBlurringAdultSeries(
+    use: (series: string) => Promise<void>,
+  ): Promise<void> {
+    const before = (await call("library_adult_content", {})) as object;
+    await call("set_library_adult_content", {
+      content: { ...before, treatment: "blur" },
+    });
+    const series = await read(FIRST_SERIES_COVER);
+    try {
+      await use(series);
+    } finally {
+      await markAsAdult(series, false);
+      await call("set_library_adult_content", { content: before });
+    }
+  }
+
+  async function chooseTheReceivingApp(): Promise<void> {
+    onTestFinished(async () => {
+      await adbShell("am", "force-stop", RECEIVING_PACKAGE);
+    });
+    await appSession().inNativeContext(async () => {
+      await (await appSession().waitFor(RECEIVING_APP)).click();
+    });
+    await receivingAppOpens();
+  }
+
+  test(
+    "saves and shares a panel of a book already blurred as 18+",
+    () =>
+      whileBlurringAdultSeries(async (series) => {
+        const folder = await newFolder();
+        await markAsAdult(series, true);
+        await reviewAPanel();
+        const saved = await previewed();
+
+        await press(SAVE);
+        await saveInPicker(appSession(), folder.name);
+        await appSession().waitUntil(IS_SETTLED, "the save ended");
+        expect(await filesIn(folder)).toEqual([PANEL]);
+        expect(await adbFile(`${folder.path}/${PANEL}`)).toEqual(saved);
+        await press(DONE);
+        await reviewAPanel();
+        const shown = digest(await previewed());
+        const share = await openShareSheet();
+        await chooseTheReceivingApp();
+
+        expect(await readLink(share)).toBe(shown);
+        await adbShell("am", "start", "-W", "-n", ANDROID_TEST_MAIN_COMPONENT);
+        await appSession().waitFor(CROPPING);
+        expect(await readLink(share)).toBe(shown);
+      }),
+    TEST_TIMEOUT_MS,
+  );
+
+  test(
+    "ends a share once its book becomes blurred as 18+",
+    () =>
+      whileBlurringAdultSeries(async (series) => {
+        await reviewAPanel();
+        const shown = digest(await previewed());
+        const share = await openShareSheet();
+        expect(await readLink(share)).toBe(shown);
+
+        await markAsAdult(series, true);
+
+        await shareIsGone(share);
+        expect(await readLink(share)).not.toBe(shown);
       }),
     TEST_TIMEOUT_MS,
   );
