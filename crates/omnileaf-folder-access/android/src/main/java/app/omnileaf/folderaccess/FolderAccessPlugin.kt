@@ -6,6 +6,7 @@ import android.content.Intent
 import android.net.Uri
 import android.os.CancellationSignal
 import android.os.ParcelFileDescriptor
+import android.os.storage.StorageManager
 import android.provider.DocumentsContract
 import androidx.activity.result.ActivityResult
 import androidx.core.net.toUri
@@ -204,6 +205,19 @@ public class FolderAccessPlugin
             }
         }
 
+        @Command
+        public fun treeStanding(invoke: Invoke) {
+            val args = invoke.parseArgs(GrantArgs::class.java)
+            answer(invoke) {
+                val tree = args.uri.toUri()
+                val address = requireNotNull(treeAddressOf(tree)) { "ask after an address that is no tree" }
+                val volumes = host.getSystemService(StorageManager::class.java).volumes()
+                JSObject()
+                    .put("isVolumeMounted", volumes.isMounted(volumeIdOf(address)))
+                    .put("isGranted", grants.canRead(tree))
+            }
+        }
+
         /** Tauri's Rust side blocks until the plugin answers, so even an exception nobody expected must answer it. */
         @Suppress("TooGenericExceptionCaught")
         private fun answer(
@@ -240,7 +254,10 @@ private fun rejectPicker(
     invoke.reject(error.message ?: error.toString())
 }
 
-/** A picker grants a tree only the access its intent asks for, so it is asked for write access beside read. */
+/**
+ * A picker grants a tree only the access its intent asks for, so it is asked for write access beside read, and it opens
+ * inside the folder it is given, so a lost folder is offered by opening the folder that held it.
+ */
 private fun folderPickerIntent(near: Uri?): Intent {
     val start = pickerStart(near?.let(::treeAddressOf))
     return Intent(Intent.ACTION_OPEN_DOCUMENT_TREE)
@@ -248,10 +265,9 @@ private fun folderPickerIntent(near: Uri?): Intent {
         .putExtra(DocumentsContract.EXTRA_INITIAL_URI, DocumentsContract.buildDocumentUri(start.authority, start.documentId))
 }
 
-/** The picker opens inside the folder it is given, so a lost folder is offered by opening the folder that held it. */
-private fun treeAddressOf(lost: Uri): DocumentAddress? {
-    val authority = lost.authority ?: return null
-    val id = runCatching { DocumentsContract.getTreeDocumentId(lost) }.getOrNull() ?: return null
+private fun treeAddressOf(tree: Uri): DocumentAddress? {
+    val authority = tree.authority ?: return null
+    val id = runCatching { DocumentsContract.getTreeDocumentId(tree) }.getOrNull() ?: return null
     return DocumentAddress(authority, id)
 }
 

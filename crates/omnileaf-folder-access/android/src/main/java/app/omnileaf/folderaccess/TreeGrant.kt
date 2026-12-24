@@ -38,6 +38,8 @@ internal class TreeGrants(
         return JSObject().put("grants", JSArray(grants))
     }
 
+    fun canRead(tree: Uri): Boolean = (persistedFlags(tree) and READ_GRANT) != 0
+
     fun canWrite(tree: Uri): Boolean = (persistedFlags(tree) and Intent.FLAG_GRANT_WRITE_URI_PERMISSION) != 0
 
     fun release(tree: Uri) {
