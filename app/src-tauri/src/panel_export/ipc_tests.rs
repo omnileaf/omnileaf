@@ -1,20 +1,25 @@
 use std::{
+    future::{Ready, ready},
     path::{Path, PathBuf},
-    sync::{Arc, mpsc},
+    sync::{
+        Arc, Mutex,
+        atomic::{AtomicUsize, Ordering},
+        mpsc,
+    },
     thread,
     time::Duration,
 };
 
 use base64::{Engine, engine::general_purpose::STANDARD};
 use omnileaf_engine::{
-    AdultContent, AdultTreatment, DetailEdits, Library, LibraryListing, ResourceRouter,
-    SeriesBookListing, SeriesId, SystemClock,
+    AdultContent, AdultTreatment, DetailEdits, Library, LibraryListing, ReadingArrival,
+    ResourceRouter, SeriesBookListing, SeriesId, SystemClock, UtcOffset,
 };
-use omnileaf_panel_export::PanelPreviews;
+use omnileaf_panel_export::{PanelPreviews, Preview};
 use omnileaf_testkit::{ArchiveEntry, Compression, PageShape, ScratchFolder, cbz, page_png};
 use serde_json::{Value, json};
 use tauri::{
-    App, Manager, State, WebviewWindow,
+    App, AppHandle, Manager, Runtime, State, WebviewWindow,
     ipc::{CallbackFn, InvokeBody},
     test::{INVOKE_KEY, MockRuntime, get_ipc_response, mock_builder, mock_context, noop_assets},
     webview::InvokeRequest,
@@ -40,6 +45,57 @@ impl Picker {
             .await
             .map_err(|_| PanelExportOutcome::Failed)?
             .ok_or(PanelExportOutcome::Cancelled)
+    }
+}
+
+/// Stands in for the apps a panel is shared to, on a platform that has a share sheet.
+struct Receivers {
+    answer: Mutex<PanelExportOutcome>,
+    shares_ended: AtomicUsize,
+}
+
+#[expect(
+    clippy::needless_pass_by_value,
+    reason = "stands in for the Android side, which takes the preview over"
+)]
+pub(super) fn share(
+    app: &AppHandle<impl Runtime>,
+    preview: Arc<Preview>,
+) -> Ready<PanelExportOutcome> {
+    let answer = *app.state::<Receivers>().answer.lock().unwrap();
+    if answer == PanelExportOutcome::Shared {
+        app.state::<Arc<PanelPreviews>>().finish(&preview.token);
+    }
+    ready(answer)
+}
+
+pub(super) fn end_shares(app: &AppHandle<impl Runtime>) {
+    let receivers = app.state::<Receivers>();
+    receivers.shares_ended.fetch_add(1, Ordering::Relaxed);
+}
+
+/// A series marked as 18+ just as the next crop starts.
+#[derive(Default)]
+struct MarkedAsACropStarts(Mutex<Option<SeriesId>>);
+
+pub(super) async fn a_crop_started(app: &AppHandle<impl Runtime>) {
+    let marked = app.state::<MarkedAsACropStarts>().0.lock().unwrap().take();
+    if let Some(series) = marked {
+        let library = app.state::<Library>();
+        library
+            .edit_series_details(series, marked_adult())
+            .await
+            .unwrap();
+    }
+}
+
+fn marked_adult() -> DetailEdits {
+    DetailEdits {
+        title: None,
+        people: None,
+        tags: None,
+        summary: None,
+        is_marked_adult: true,
     }
 }
 
@@ -81,14 +137,30 @@ async fn open_fixture(folder: &ScratchFolder) -> Result<OpenFixture, Box<dyn std
     library.add_folder(folder.path().join("library")).await?;
     let series = library.series(LibraryListing::default(), None).await?;
     let series_id = series.series.first().ok_or("missing fixture series")?.id;
+    let router = ResourceRouter::open(&folder.path().join("cache"))?;
+    let (request, close) = crop_in(&library, &router, series_id).await?;
+    Ok(OpenFixture {
+        library,
+        router,
+        series: series_id,
+        request,
+        close,
+    })
+}
+
+/// Opens the first book of a series and answers with a crop of its first page and how to close it.
+async fn crop_in(
+    library: &Library,
+    router: &ResourceRouter,
+    series: SeriesId,
+) -> Result<(Value, Value), Box<dyn std::error::Error>> {
     let listing = library
-        .series_books(series_id, SeriesBookListing::default(), None)
+        .series_books(series, SeriesBookListing::default(), None)
         .await?;
     let book = listing.books.first().ok_or("missing fixture book")?;
-    let router = ResourceRouter::open(&folder.path().join("cache"))?;
-    let opened = router.open_book(&library, book.id, Vec::new()).await?;
+    let opened = router.open_book(library, book.id, Vec::new()).await?;
     let page = opened.pages.first().ok_or("missing fixture page")?;
-    router.respond(&library, &format!("/{}", page.path)).await;
+    router.respond(library, &format!("/{}", page.path)).await;
     let size = page.size.ok_or("missing fixture dimensions")?;
     let generation = opened.generation.ok_or("missing open generation")?;
     let request = json!({
@@ -97,13 +169,7 @@ async fn open_fixture(folder: &ScratchFolder) -> Result<OpenFixture, Box<dyn std
         "x": 1, "y": 2, "width": 3, "height": 4,
     });
     let close = json!({ "id": book.id, "generation": generation });
-    Ok(OpenFixture {
-        library,
-        router,
-        series: series_id,
-        request,
-        close,
-    })
+    Ok((request, close))
 }
 
 /// An app with a book open and a Save picker the test answers.
@@ -130,6 +196,11 @@ impl Reader {
             .manage(fixture.router)
             .manage(Arc::new(PanelPreviews::default()))
             .manage(PanelExports::default())
+            .manage(MarkedAsACropStarts::default())
+            .manage(Receivers {
+                answer: Mutex::new(PanelExportOutcome::Shared),
+                shares_ended: AtomicUsize::new(0),
+            })
             .manage(Picker {
                 entered,
                 targets: tokio::sync::Mutex::new(targets),
@@ -138,6 +209,7 @@ impl Reader {
                 super::preview_panel_export,
                 super::discard_panel_export,
                 super::save_panel_export,
+                super::share_panel_export,
                 commands::set_screenshot_mode,
                 commands::close_book,
                 commands::open_book,
@@ -163,12 +235,17 @@ impl Reader {
         invoke(&self.window, command, params).unwrap()
     }
 
-    fn preview(&self) -> Value {
-        self.ask("preview_panel_export", json!({ "request": self.request }))
+    fn preview(&self, request: &Value) -> Value {
+        self.ask("preview_panel_export", json!({ "request": request }))
+    }
+
+    fn token_for(&self, request: &Value) -> String {
+        let preview = self.preview(request);
+        preview["token"].as_str().unwrap().to_owned()
     }
 
     fn token(&self) -> String {
-        self.preview()["token"].as_str().unwrap().to_owned()
+        self.token_for(&self.request)
     }
 
     fn save_as(&self, token: &str, target: &Path) -> Value {
@@ -207,16 +284,38 @@ impl Reader {
         tauri::async_runtime::block_on(library.set_adult_content(blurred)).unwrap();
     }
 
-    fn mark_series_adult(&self) {
-        let marked = DetailEdits {
-            title: None,
-            people: None,
-            tags: None,
-            summary: None,
-            is_marked_adult: true,
-        };
+    fn veil_the_book(&self) {
+        self.blur_adult_series();
+        self.mark_series_adult();
+    }
+
+    fn choose_another_order(&self) {
         let library = self.library();
-        tauri::async_runtime::block_on(library.edit_series_details(self.series, marked)).unwrap();
+        let listing = LibraryListing::default();
+        tauri::async_runtime::block_on(library.set_listing(listing)).unwrap();
+    }
+
+    fn start_reading(&self) {
+        let book = serde_json::from_value(self.close["id"].clone()).unwrap();
+        let library = self.library();
+        tauri::async_runtime::block_on(library.reading_restored(
+            book,
+            0,
+            UtcOffset::UTC,
+            ReadingArrival::Opened,
+        ))
+        .unwrap();
+    }
+
+    /// Writes as the picker or the share sheet takes the app's place, which always saves where reading stopped.
+    fn put_the_app_away(&self) {
+        tauri::async_runtime::block_on(self.library().put_away()).unwrap();
+    }
+
+    fn mark_series_adult(&self) {
+        let library = self.library();
+        tauri::async_runtime::block_on(library.edit_series_details(self.series, marked_adult()))
+            .unwrap();
     }
 
     fn scan_in_an_adult_volume(&self) {
@@ -234,6 +333,45 @@ impl Reader {
         self.folder.write("library/Series/Volume 2.cbz", &volume);
         let scanned = tauri::async_runtime::block_on(self.library().rescan_folders()).unwrap();
         assert!(!scanned.is_empty());
+    }
+
+    fn share(&self, request: &Value) -> Value {
+        let token = self.token_for(request);
+        self.ask("share_panel_export", json!({ "token": token }))
+    }
+
+    fn times_shares_were_ended(&self) -> usize {
+        let receivers = self.app.state::<Receivers>();
+        receivers.shares_ended.load(Ordering::Relaxed)
+    }
+
+    fn books_watched(&self) -> usize {
+        let previews = self.app.state::<Arc<PanelPreviews>>();
+        previews.books_to_watch().len()
+    }
+
+    /// Opens the first book of a series in place of the last one, and answers with a crop of its first page.
+    fn open_series(&self, series: SeriesId) -> Value {
+        let library = self.library();
+        let router = self.app.state::<ResourceRouter>();
+        tauri::async_runtime::block_on(async {
+            crop_in(&library, &router, series).await.unwrap().0
+        })
+    }
+
+    fn add_another_series(&self) -> SeriesId {
+        let page = page_png(11, 0, PageShape::Portrait).unwrap();
+        self.folder.write("library/Another/Volume/001.png", &page);
+        let library = self.library();
+        tauri::async_runtime::block_on(async {
+            library.rescan_folders().await.unwrap();
+            let listed = library
+                .series(LibraryListing::default(), None)
+                .await
+                .unwrap();
+            let mut others = listed.series.iter().map(|series| series.id);
+            others.find(|series| *series != self.series).unwrap()
+        })
     }
 
     /// Saves a reviewed crop and runs `meanwhile` once its bytes are in the chosen file, before the save is allowed to stand.
@@ -292,6 +430,118 @@ fn a_save_under_way_stands_through_a_write_that_veils_nothing() {
 
     assert_eq!(outcome, PanelExportOutcome::Saved);
     assert!(target.exists());
+}
+
+#[test]
+fn a_crop_of_a_book_already_veiled_is_saved_after_an_unrelated_write() {
+    let reader = Reader::open("panel-veiled-write");
+    reader.veil_the_book();
+    let token = reader.token();
+
+    let (outcome, target) = reader.save_while(&token, || reader.choose_another_order());
+
+    assert_eq!(outcome, "saved");
+    assert!(target.exists());
+}
+
+#[test]
+fn a_crop_of_a_book_already_veiled_is_saved_after_the_picker_puts_the_app_away() {
+    let reader = Reader::open("panel-veiled-put-away");
+    reader.veil_the_book();
+    reader.start_reading();
+    let token = reader.token();
+
+    let (outcome, target) = reader.save_while(&token, || reader.put_the_app_away());
+
+    assert_eq!(outcome, "saved");
+    assert!(target.exists());
+}
+
+#[test]
+fn a_crop_is_refused_when_its_book_is_veiled_as_it_starts() {
+    let reader = Reader::open("panel-veiled-starting");
+    reader.blur_adult_series();
+    let marked = reader.app.state::<MarkedAsACropStarts>();
+    *marked.0.lock().unwrap() = Some(reader.series);
+
+    let kinds = [(); 2].map(|()| reader.preview(&reader.request)["kind"].clone());
+
+    assert_eq!(kinds, ["expired", "ready"]);
+}
+
+#[test]
+fn a_share_is_ended_once_its_book_is_veiled_and_not_before() {
+    let reader = Reader::open("panel-share-veil");
+    assert_eq!(reader.share(&reader.request), "shared");
+
+    reader.blur_adult_series();
+    let before = reader.times_shares_were_ended();
+    reader.mark_series_adult();
+
+    assert_eq!([before, reader.times_shares_were_ended()], [0, 1]);
+}
+
+#[test]
+fn a_share_outlives_a_crop_of_another_book_already_veiled() {
+    let reader = Reader::open("panel-share-another-veiled");
+    let another = reader.add_another_series();
+    assert_eq!(reader.share(&reader.open_series(another)), "shared");
+    reader.veil_the_book();
+    let request = reader.open_series(reader.series);
+    let token = reader.token_for(&request);
+
+    let (outcome, _) = reader.save_while(&token, || {
+        reader.choose_another_order();
+        reader.put_the_app_away();
+    });
+
+    assert_eq!(outcome, "saved");
+    assert_eq!(reader.times_shares_were_ended(), 0);
+    assert_eq!(reader.books_watched(), 1);
+}
+
+#[test]
+fn a_share_from_a_book_already_veiled_outlives_unrelated_writes() {
+    let reader = Reader::open("panel-share-veiled");
+    reader.veil_the_book();
+    reader.start_reading();
+    assert_eq!(reader.share(&reader.request), "shared");
+
+    reader.put_the_app_away();
+    reader.choose_another_order();
+
+    assert_eq!(reader.times_shares_were_ended(), 0);
+}
+
+#[test]
+fn a_share_no_app_was_given_leaves_no_book_watched() {
+    let reader = Reader::open("panel-share-failed");
+    let watched = [
+        PanelExportOutcome::Expired,
+        PanelExportOutcome::TooManyShares,
+        PanelExportOutcome::Failed,
+    ]
+    .map(|refused| {
+        *reader.app.state::<Receivers>().answer.lock().unwrap() = refused;
+        let token = reader.token();
+        reader.ask("share_panel_export", json!({ "token": token }));
+        reader.ask("discard_panel_export", json!({ "token": token }));
+        reader.books_watched()
+    });
+
+    assert_eq!(watched, [0, 0, 0]);
+}
+
+#[test]
+fn a_share_is_ended_once_screenshot_mode_turns_on() {
+    let reader = Reader::open("panel-share-screenshot-mode");
+    assert_eq!(reader.share(&reader.request), "shared");
+
+    reader.ask("set_screenshot_mode", json!({ "on": true }));
+    let once_on = reader.times_shares_were_ended();
+    reader.ask("set_screenshot_mode", json!({ "on": false }));
+
+    assert_eq!([once_on, reader.times_shares_were_ended()], [1, 1]);
 }
 
 #[test]
@@ -357,9 +607,9 @@ fn a_queued_save_writes_nothing_once_screenshot_mode_is_on() {
 
     assert_eq!(outcome, "expired");
     assert!(!target.exists());
-    assert_eq!(reader.preview()["kind"], "expired");
+    assert_eq!(reader.preview(&reader.request)["kind"], "expired");
     reader.ask("set_screenshot_mode", json!({ "on": false }));
-    assert_eq!(reader.preview()["kind"], "ready");
+    assert_eq!(reader.preview(&reader.request)["kind"], "ready");
 }
 
 #[test]
@@ -411,7 +661,7 @@ fn a_queued_save_writes_nothing_once_the_preview_is_cancelled() {
 fn saves_exactly_the_previewed_bytes_once_and_leaves_the_book_as_it_was() {
     let reader = Reader::open("panel-exact-bytes");
     let original = std::fs::read(reader.folder.path().join(BOOK_PAGE)).unwrap();
-    let preview = reader.preview();
+    let preview = reader.preview(&reader.request);
     let token = preview["token"].as_str().unwrap();
     let shown = STANDARD
         .decode(preview["pngBase64"].as_str().unwrap())

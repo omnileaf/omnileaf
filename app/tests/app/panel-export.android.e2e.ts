@@ -1,6 +1,13 @@
 import { createHash } from "node:crypto";
 
-import { afterAll, afterEach, beforeAll, expect, test } from "vitest";
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  expect,
+  onTestFinished,
+  test,
+} from "vitest";
 
 import {
   ANDROID_TEST_APP_ID,
@@ -38,6 +45,9 @@ const SHARE_FOLDER =
 const SHARE_SHEET =
   /mCurrentFocus=Window\{[^}]*(ResolverActivity|ChooserActivity)/u;
 
+const OPEN_SHARE_SHEET =
+  /Hist\s+#\d+: ActivityRecord\{[^}]*(ResolverActivity|ChooserActivity)/u;
+
 const LARGE_SERIES = "Sample Series 90";
 const LARGE_PAGE = { width: 2600, height: 3400 };
 const LARGE_COVER = xpath(
@@ -59,6 +69,10 @@ const DONE = xpath("//button[normalize-space()='Done']");
 const PIN_ENTRY = xpath(
   "//*[@resource-id='com.android.systemui:id/lockPassword' or @resource-id='com.android.systemui:id/key_enter']",
 );
+const RECEIVING_PACKAGE = "com.android.messaging";
+const RECEIVING_APP = xpath("//*[@text='Messaging']");
+const RECEIVING_APP_FOCUSED =
+  /mFocusedApp=ActivityRecord\{[^}]*com\.android\.messaging/u;
 const UNLOCK = xpath("//android.widget.Button[@text='Unlock']");
 const APP_STOPPED = /mResumed=false mStopped=true/u;
 const SAVE_BUTTON = xpath(
@@ -69,6 +83,7 @@ const SKIP_READER_GUIDES = `for (const key of ["leftToRight", "rightToLeft", "st
   localStorage.setItem("omnileaf.readerGuide." + key, "seen");
 }
 return true;`;
+const SHOWN_SERIES = "return location.pathname.split('/')[2];";
 const IN_THE_READER = "return location.pathname.startsWith('/read/');";
 const PAGE_DRAWN = `return [...document.querySelectorAll("main img[alt='Page 1']")].some((page) => page.complete && page.naturalWidth > 0);`;
 const NO_DIALOG = "return document.querySelector('[role=dialog]') === null;";
@@ -117,11 +132,15 @@ describeOnEmulator("saving and sharing a panel", (appSession) => {
     await appSession().run(SKIP_READER_GUIDES);
   });
 
-  async function read(cover: typeof FIRST_SERIES_COVER): Promise<void> {
+  /** Opens the first book of a series, and answers with that series. */
+  async function read(cover: typeof FIRST_SERIES_COVER): Promise<string> {
     await (await appSession().waitFor(cover)).click();
-    await (await appSession().waitFor(FIRST_BOOK)).click();
+    const book = await appSession().waitFor(FIRST_BOOK);
+    const series = String(await appSession().run(SHOWN_SERIES));
+    await book.click();
     await appSession().waitUntil(IN_THE_READER, "the reader");
     await appSession().waitUntil(PAGE_DRAWN, "the first page drawn");
+    return series;
   }
 
   async function leaveTheReader(): Promise<void> {
@@ -163,6 +182,10 @@ describeOnEmulator("saving and sharing a panel", (appSession) => {
 
   async function openReview(cover = FIRST_SERIES_COVER): Promise<void> {
     await read(cover);
+    await reviewAPanel();
+  }
+
+  async function reviewAPanel(): Promise<void> {
     const reveal = await appSession().findWithin(SHOW_CONTROLS, 0);
     await reveal?.click();
     await press(MORE);
@@ -209,6 +232,37 @@ describeOnEmulator("saving and sharing a panel", (appSession) => {
           : undefined,
       SYSTEM_TIMEOUT_MS,
       "the share sheet",
+    );
+  }
+
+  /** Looks for the sheet in every task, since a sheet that is still open has no focus while the phone wakes. */
+  async function shareSheetCloses(): Promise<void> {
+    await pollUntil(
+      async () =>
+        OPEN_SHARE_SHEET.test(
+          await adbShell("dumpsys", "activity", "activities"),
+        )
+          ? undefined
+          : true,
+      SYSTEM_TIMEOUT_MS,
+      "the share sheet closed",
+    );
+  }
+
+  /** Presses Share and answers with the share it made, once its sheet is open. */
+  async function openShareSheet(): Promise<string> {
+    const sharedBefore = new Set(await shares());
+    await press(SHARE);
+    await shareSheetOpens();
+    const [share = ""] = newIn(await shares(), sharedBefore);
+    return share;
+  }
+
+  async function shareIsGone(share: string): Promise<void> {
+    await pollUntil(
+      async () => ((await shares()).includes(share) ? undefined : true),
+      SYSTEM_TIMEOUT_MS,
+      "the share removed",
     );
   }
 
@@ -387,10 +441,7 @@ describeOnEmulator("saving and sharing a panel", (appSession) => {
     async () => {
       await openReview();
       const shown = await previewed();
-      const sharedBefore = new Set(await shares());
-      await press(SHARE);
-      await shareSheetOpens();
-      const [share = ""] = newIn(await shares(), sharedBefore);
+      const share = await openShareSheet();
       expect(await readLink(share)).toBe(digest(shown));
 
       await endTheTimeOf(share);
@@ -398,19 +449,13 @@ describeOnEmulator("saving and sharing a panel", (appSession) => {
       expect(await readLink(share)).not.toBe(digest(shown));
       expect(await sharedDigest(share)).toBe(digest(shown));
       await pressKey(BACK_KEY);
-      await pollUntil(
-        async () => ((await shares()).includes(share) ? undefined : true),
-        SYSTEM_TIMEOUT_MS,
-        "the ended share removed as the app resumes",
-      );
+      await shareIsGone(share);
       await appSession().waitFor(CROPPING);
     },
     2 * TEST_TIMEOUT_MS,
   );
 
-  /** Leaves the app and comes back to it locked, then unlocks it. */
-  async function lockAndUnlock(): Promise<void> {
-    await pressKey(HOME_KEY);
+  async function appStops(): Promise<void> {
     await pollUntil(
       async () =>
         APP_STOPPED.test(
@@ -421,7 +466,17 @@ describeOnEmulator("saving and sharing a panel", (appSession) => {
       SYSTEM_TIMEOUT_MS,
       "the app stopped",
     );
+  }
+
+  /** Leaves the app and comes back to it locked, then unlocks it. */
+  async function lockAndUnlock(): Promise<void> {
+    await pressKey(HOME_KEY);
+    await appStops();
     await adbShell("am", "start", "-W", "-n", ANDROID_TEST_MAIN_COMPONENT);
+    await unlockTheApp();
+  }
+
+  async function unlockTheApp(): Promise<void> {
     await appSession().inNativeContext(async () => {
       const unlock = await appSession().findWithin(UNLOCK, PROMPT_OPENS_MS);
       await unlock?.click();
@@ -464,6 +519,172 @@ describeOnEmulator("saving and sharing a panel", (appSession) => {
       }
     }
   }
+
+  /** Unlike Home and Recents, this leaves a share sheet open when it sits in the app's own task. */
+  async function turnTheScreenOffAndOn(): Promise<void> {
+    await adbShell("input", "keyevent", "SLEEP");
+    await appStops();
+    await adbShell("input", "keyevent", "WAKEUP");
+    await adbShell("wm", "dismiss-keyguard");
+    await answerThePin();
+  }
+
+  async function receivingAppOpens(): Promise<void> {
+    await pollUntil(
+      async () =>
+        RECEIVING_APP_FOCUSED.test(
+          await adbShell("dumpsys", "window", "displays"),
+        )
+          ? true
+          : undefined,
+      SYSTEM_TIMEOUT_MS,
+      "the receiving app",
+    );
+  }
+
+  test(
+    "leaves no share sheet open and no share to read once the app locks",
+    () =>
+      withAppLock(async () => {
+        await openReview();
+        const shown = digest(await previewed());
+        const share = await openShareSheet();
+        expect(await readLink(share)).toBe(shown);
+
+        await turnTheScreenOffAndOn();
+
+        await shareSheetCloses();
+        await unlockTheApp();
+        expect(await readLink(share)).not.toBe(shown);
+        expect(await shares()).not.toContain(share);
+      }),
+    TEST_TIMEOUT_MS,
+  );
+
+  test(
+    "lets the chosen app read a share for as long as the app is not locked",
+    () =>
+      withAppLock(async () => {
+        await openReview();
+        const shown = digest(await previewed());
+        const share = await openShareSheet();
+        await chooseTheReceivingApp();
+        await pressKey(HOME_KEY);
+        await appStops();
+        expect(await readLink(share)).toBe(shown);
+        await adbShell("am", "start", "-W", "-n", ANDROID_TEST_MAIN_COMPONENT);
+        await appSession().waitFor(CROPPING);
+        expect(await readLink(share)).toBe(shown);
+
+        await pressKey(HOME_KEY);
+        await appStops();
+
+        expect(await readLink(share)).not.toBe(shown);
+        await adbShell("am", "start", "-W", "-n", ANDROID_TEST_MAIN_COMPONENT);
+        await unlockTheApp();
+        expect(await shares()).not.toContain(share);
+      }),
+    TEST_TIMEOUT_MS,
+  );
+
+  async function markAsAdult(
+    series: string,
+    isMarkedAdult: boolean,
+  ): Promise<void> {
+    const unchanged = { title: null, people: null, tags: null, summary: null };
+    await call("edit_series_details", {
+      series,
+      edits: { ...unchanged, isMarkedAdult },
+    });
+  }
+
+  /** Reads the first book while the library blurs 18+ series, and leaves its series unmarked. */
+  async function whileBlurringAdultSeries(
+    use: (series: string) => Promise<void>,
+  ): Promise<void> {
+    const before = (await call("library_adult_content", {})) as object;
+    await call("set_library_adult_content", {
+      content: { ...before, treatment: "blur" },
+    });
+    const series = await read(FIRST_SERIES_COVER);
+    try {
+      await use(series);
+    } finally {
+      await markAsAdult(series, false);
+      await call("set_library_adult_content", { content: before });
+    }
+  }
+
+  async function chooseTheReceivingApp(): Promise<void> {
+    onTestFinished(async () => {
+      await adbShell("am", "force-stop", RECEIVING_PACKAGE);
+    });
+    await appSession().inNativeContext(async () => {
+      await (await appSession().waitFor(RECEIVING_APP)).click();
+    });
+    await receivingAppOpens();
+  }
+
+  test(
+    "saves and shares a panel of a book already blurred as 18+",
+    () =>
+      whileBlurringAdultSeries(async (series) => {
+        const folder = await newFolder();
+        await markAsAdult(series, true);
+        await reviewAPanel();
+        const saved = await previewed();
+
+        await press(SAVE);
+        await saveInPicker(appSession(), folder.name);
+        await appSession().waitUntil(IS_SETTLED, "the save ended");
+        expect(await filesIn(folder)).toEqual([PANEL]);
+        expect(await adbFile(`${folder.path}/${PANEL}`)).toEqual(saved);
+        await press(DONE);
+        await reviewAPanel();
+        const shown = digest(await previewed());
+        const share = await openShareSheet();
+        await chooseTheReceivingApp();
+
+        expect(await readLink(share)).toBe(shown);
+        await adbShell("am", "start", "-W", "-n", ANDROID_TEST_MAIN_COMPONENT);
+        await appSession().waitFor(CROPPING);
+        expect(await readLink(share)).toBe(shown);
+      }),
+    TEST_TIMEOUT_MS,
+  );
+
+  test(
+    "ends a share once its book becomes blurred as 18+",
+    () =>
+      whileBlurringAdultSeries(async (series) => {
+        await reviewAPanel();
+        const shown = digest(await previewed());
+        const share = await openShareSheet();
+        expect(await readLink(share)).toBe(shown);
+
+        await markAsAdult(series, true);
+
+        await shareIsGone(share);
+        expect(await readLink(share)).not.toBe(shown);
+      }),
+    TEST_TIMEOUT_MS,
+  );
+
+  test(
+    "ends a share once Screenshot mode turns on",
+    async () => {
+      await openReview();
+      const shown = digest(await previewed());
+      const share = await openShareSheet();
+      expect(await readLink(share)).toBe(shown);
+
+      await call("set_screenshot_mode", { on: true });
+
+      await shareIsGone(share);
+      expect(await readLink(share)).not.toBe(shown);
+    },
+    TEST_TIMEOUT_MS,
+  );
 
   test(
     "clears the preview from the page when the lock covers the app",

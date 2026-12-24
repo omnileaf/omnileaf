@@ -99,12 +99,19 @@ pub(super) fn discard(_app: &AppHandle<impl Runtime>, _target: PathBuf) -> Ready
     ready(())
 }
 
+#[cfg(test)]
+pub(super) use super::ipc_tests::{end_shares, share};
+
+#[cfg(not(test))]
 pub(super) fn share(
     _app: &AppHandle<impl Runtime>,
     _preview: Arc<Preview>,
 ) -> Ready<PanelExportOutcome> {
     ready(PanelExportOutcome::Unavailable)
 }
+
+#[cfg(not(test))]
+pub(super) fn end_shares(_app: &AppHandle<impl Runtime>) {}
 
 #[cfg(test)]
 mod tests {

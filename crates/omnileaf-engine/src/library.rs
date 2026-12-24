@@ -2371,31 +2371,35 @@ impl Library {
             .await?)
     }
 
-    /// Whether the library blurs or leaves out the book's series as 18+. When it does not, `veiled` runs once any write makes it so, before that write's caller hears of it, for as long as `is_wanted`.
-    pub async fn watch_for_veil(
+    /// Whether the library blurs or leaves out the book's series as 18+.
+    pub async fn is_veiled(&self, book: BookId) -> Result<bool, LibraryError> {
+        Ok(self
+            .store
+            .database()
+            .read(move |connection| veils_book(connection, book))
+            .await?)
+    }
+
+    /// Runs `veiled` once any write leaves one of the `watched` books blurred or left out as 18+, before that write's caller hears of it. It watches until there are none, so a book that already was belongs in none of them.
+    pub fn watch_for_veil(
         &self,
-        book: BookId,
-        is_wanted: impl Fn() -> bool + Send + 'static,
+        watched: impl Fn() -> Vec<BookId> + Send + 'static,
         veiled: impl Fn() + Send + 'static,
-    ) -> Result<bool, LibraryError> {
-        let database = self.store.database();
-        database.watch_commits(move |connection| {
-            if !is_wanted() {
+    ) {
+        self.store.database().watch_commits(move |connection| {
+            let books = watched();
+            if books.is_empty() {
                 ControlFlow::Break(())
-            } else if veils_book(connection, book).unwrap_or(true) {
+            } else if books
+                .into_iter()
+                .any(|book| veils_book(connection, book).unwrap_or(true))
+            {
                 veiled();
                 ControlFlow::Break(())
             } else {
                 ControlFlow::Continue(())
             }
         });
-        let is_veiled = database
-            .read(move |connection| veils_book(connection, book))
-            .await?;
-        if is_veiled {
-            database.watch_commits(|_| ControlFlow::Break(()));
-        }
-        Ok(is_veiled)
     }
 
     #[tracing::instrument(skip_all)]

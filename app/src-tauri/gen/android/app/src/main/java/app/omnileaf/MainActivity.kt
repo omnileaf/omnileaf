@@ -35,6 +35,7 @@ class MainActivity : TauriActivity() {
             current = { insetsController.isAppearanceLightStatusBars },
             draw = { insetsController.isAppearanceLightStatusBars = it },
         )
+    private val panelShareSheet by lazy { PanelShareSheet(applicationContext) }
     private val appLock by lazy {
         val coverCallbacks =
             AppLockCoverCallbacks(
@@ -44,6 +45,7 @@ class MainActivity : TauriActivity() {
                     if (isCovered) {
                         reportScreenshots.clear()
                         NativePanelPreviews.revoke()
+                        panelShareSheet.endShares()
                         webView?.evaluateJavascript(BLUR_FOCUSED_FIELD, null)
                         webView?.evaluateJavascript(REPORT_SCREENSHOTS_FORGOTTEN, null)
                         webView?.evaluateJavascript(PANEL_EXPORT_REVOKED, null)

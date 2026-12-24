@@ -34,6 +34,13 @@ class PanelSharesTest {
 
     private fun staged(content: String): File = (shares.stage(content.toByteArray()) as StagedShare.Ready).file
 
+    private fun linkTo(file: File): List<String> = listOf("panels", requireNotNull(file.parentFile).name, file.name)
+
+    private fun read(
+        file: File,
+        isAppLocked: Boolean = false,
+    ): String = shares.whileShared(linkTo(file), isAppLocked) { file.readText() }
+
     private fun afterTheLifetime() {
         now += SHARE_LIFETIME.inWholeMilliseconds
     }
@@ -80,11 +87,10 @@ class PanelSharesTest {
     @Test
     fun aLinkOpenedAfterItsTimeIsRefusedThoughNothingWasTidiedUp() {
         val file = staged("crop")
-        val link = listOf("panels", requireNotNull(file.parentFile).name, file.name)
-        assertEquals("crop", shares.whileShared(link) { file.readText() })
+        assertEquals("crop", read(file))
         afterTheLifetime()
 
-        assertThrows(FileNotFoundException::class.java) { shares.whileShared(link) { file.readText() } }
+        assertThrows(FileNotFoundException::class.java) { read(file) }
 
         assertTrue(file.exists())
         assertTrue(revoked.isEmpty())
@@ -94,7 +100,73 @@ class PanelSharesTest {
     fun aLinkToNoShareIsRefused() {
         staged("crop")
 
-        assertThrows(FileNotFoundException::class.java) { shares.whileShared(listOf("panels", "..", "other")) { "read" } }
+        assertThrows(FileNotFoundException::class.java) {
+            shares.whileShared(listOf("panels", "..", "other"), isAppLocked = false) { "read" }
+        }
+    }
+
+    @Test
+    fun endingEveryShareRevokesEachLinkBeforeItsFileGoes() {
+        val open = listOf(staged("first crop"), staged("second crop"))
+
+        shares.endAll()
+
+        assertEquals(open.toSet(), revoked.toSet())
+        assertEquals(open.size, revoked.size)
+        assertEquals(0, root.list()?.size)
+        open.forEach { file -> assertThrows(FileNotFoundException::class.java) { read(file) } }
+    }
+
+    @Test
+    fun endingEveryShareWithNoneOpenDoesNothing() {
+        shares.endAll()
+
+        assertTrue(revoked.isEmpty())
+        assertFalse(root.exists())
+    }
+
+    @Test
+    fun aLinkIsRefusedWhileTheAppIsLockedThoughItsFileIsStillThere() {
+        val file = staged("crop")
+
+        assertThrows(FileNotFoundException::class.java) { read(file, isAppLocked = true) }
+
+        assertTrue(file.exists())
+    }
+
+    @Test
+    fun aShareIsReadWhileTheChosenAppIsUsedAndEndsOnceTheAppLocks() {
+        val lock = LockState { now }
+        val lockNow = LockAfter.IMMEDIATELY
+        lock.returned(isOn = false, lockNow)
+        val file = staged("crop")
+
+        lock.openedOwnScreen()
+        lock.left(isStillInTheApp = false, isScreenOn = true)
+        now += 1.minutes.inWholeMilliseconds
+        assertEquals("crop", read(file, lock.isLocked(isOn = true, lockNow)))
+
+        lock.returned(isOn = true, lockNow)
+        lock.left(isStillInTheApp = false, isScreenOn = true)
+        assertEquals("crop", read(file, lock.isLocked(isOn = true, LockAfter.ONE_MINUTE)))
+        assertThrows(FileNotFoundException::class.java) { read(file, lock.isLocked(isOn = true, lockNow)) }
+    }
+
+    @Test
+    fun sharesMadeAfterEveryShareEndedStillEndInTime() {
+        staged("ended by the lock")
+        shares.endAll()
+        revoked.clear()
+        val later = staged("shared after unlocking")
+        val wakeUps = mutableListOf<Duration>()
+
+        shares.endInTime(wakeUps::add)
+        afterTheLifetime()
+        shares.endInTime(wakeUps::add)
+
+        assertEquals(listOf(SHARE_LIFETIME), wakeUps)
+        assertEquals(listOf(later), revoked)
+        assertFalse(later.exists())
     }
 
     @Test

@@ -10,6 +10,9 @@ import app.tauri.plugin.PluginManager
 import java.io.File
 import kotlin.time.Duration
 
+/** Android closes a sheet in a task of its own once it is out of sight, so app lock never comes up under one that still shows the crop. */
+private const val CLOSES_OUT_OF_SIGHT = Intent.FLAG_ACTIVITY_NEW_TASK
+
 /** The system's share sheet, whose chosen app may read one share's link and nothing else, until the share's time is up. */
 internal class PanelShareSheet(
     private val context: Context,
@@ -27,11 +30,21 @@ internal class PanelShareSheet(
                 .putExtra(Intent.EXTRA_STREAM, link)
                 .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         share.clipData = ClipData.newRawUri(null, link)
+        val sheet = Intent.createChooser(share, null)
+        if (AppLockChoices(context).isOn) sheet.addFlags(CLOSES_OUT_OF_SIGHT)
         return try {
-            shownActivity.startActivity(Intent.createChooser(share, null))
+            shownActivity.startActivity(sheet)
             true
         } catch (_: ActivityNotFoundException) {
             false
+        }
+    }
+
+    /** Ends every share off the main thread, once a crop still being written has its file, then runs [ended]. */
+    fun endShares(ended: () -> Unit = {}) {
+        PANEL_WORK.execute {
+            shares.endAll()
+            ended()
         }
     }
 

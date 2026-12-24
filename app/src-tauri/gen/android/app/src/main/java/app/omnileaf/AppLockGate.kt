@@ -2,6 +2,7 @@ package app.omnileaf
 
 import android.content.SharedPreferences
 import android.content.res.Configuration
+import android.os.PowerManager
 import android.view.ViewTreeObserver
 import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
@@ -67,7 +68,10 @@ internal class AppLockGate(
     }
 
     override fun onStop(owner: LifecycleOwner) {
-        state.left(prompt.isStillInTheApp(activity.isChangingConfigurations))
+        state.left(
+            isStillInTheApp = prompt.isStillInTheApp(activity.isChangingConfigurations),
+            isScreenOn = activity.getSystemService(PowerManager::class.java)?.isInteractive != false,
+        )
     }
 
     override fun onDestroy(owner: LifecycleOwner) {

@@ -33,3 +33,5 @@ pub(super) fn share(
 ) -> Ready<PanelExportOutcome> {
     ready(PanelExportOutcome::Unavailable)
 }
+
+pub(super) fn end_shares(_app: &AppHandle<impl Runtime>) {}
