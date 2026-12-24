@@ -1,8 +1,9 @@
 <script lang="ts">
-  import { onMount } from "svelte";
+  import { onMount, untrack } from "svelte";
 
   import { goto } from "$app/navigation";
   import { resolve } from "$app/paths";
+  import { getBackupWorks } from "#lib/backups/backup-work.svelte.ts";
   import BackupPasswordDialog from "#lib/backups/BackupPasswordDialog.svelte";
   import {
     EVERY_CHOICES,
@@ -61,6 +62,7 @@
   import SettingSwitch from "#lib/settings/SettingSwitch.svelte";
 
   const notices = getNotices();
+  const works = getBackupWorks();
   const undoSetting = getUndoSetting();
   const phone = new AndroidPhone();
 
@@ -78,6 +80,7 @@
     () => {
       void needsAttention.gather();
     },
+    works,
   );
   const restore = new RestoreFlow(
     {
@@ -94,11 +97,13 @@
       return Promise.resolve();
     },
     () => undoSetting.rules.isOffered,
+    { works },
   );
   const copy = new SaveCopy(
     leavingTheApp(commands.saveBackupCopy),
     () => notices,
     () => screenshotMode.isOn,
+    works,
   );
   const automaticId = $props.id();
   const recentId = `${automaticId}-recent`;
@@ -135,6 +140,23 @@
       };
     }
     return undefined;
+  });
+
+  $effect(() => {
+    const isBackingUp = works.unattended("backingUp") !== undefined;
+    const isSaving = works.unattended("savingCopy") !== undefined;
+    const toResume = restore.toResume;
+    untrack(() => {
+      if (isBackingUp) {
+        void page.resume();
+      }
+      if (isSaving) {
+        void copy.resume();
+      }
+      if (toResume !== undefined) {
+        void restore.resume(toResume);
+      }
+    });
   });
 
   const clock = $derived({ now: Date.now(), hourCycle: timeFormat.hourCycle });

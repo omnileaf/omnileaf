@@ -62,6 +62,7 @@
   import { askMissingFolders } from "#lib/library/missing-folders.ts";
   import { noticingFolderFinder } from "#lib/library/noticing-folder-finder.ts";
   import { fixProblem } from "#lib/problems/fix-problem.ts";
+  import { getBackupWorks } from "#lib/backups/backup-work.svelte.ts";
   import { readBackupsStopped } from "#lib/backups/backups-stopped.ts";
   import { AndroidPhone } from "#lib/library/android-phone.svelte.ts";
   import {
@@ -113,6 +114,7 @@
   const notices = getNotices();
   notices.snackbarRoom.release();
   setSnackbarRoom(notices.snackbarRoom);
+  const backupWorks = getBackupWorks();
   setLabelFailures(new LabelFailures(notices));
   const theme = getThemeSetting();
   const screenshotMode = getScreenshotMode();
@@ -228,9 +230,13 @@
   });
 
   function fix(problem: Problem): void {
-    void fixProblem(problem, folderFinder, notices, screenshotMode).then(() =>
-      needsAttention.gather(),
-    );
+    void fixProblem(
+      problem,
+      folderFinder,
+      notices,
+      screenshotMode,
+      backupWorks,
+    ).then(() => needsAttention.gather());
   }
 
   async function showHomeArrival(arrival: HomeArrival): Promise<void> {

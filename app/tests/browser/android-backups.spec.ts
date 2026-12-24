@@ -1,9 +1,11 @@
 import type { Locator, Page } from "@playwright/test";
 
+import { FakeBackupWork } from "../../src/lib/ipc/fake-backup-work.ts";
 import { FakeFolderScans } from "../../src/lib/ipc/fake-folder-scans.ts";
 import {
   CommandFailure,
   commandsAsked,
+  emitFakeEvent,
   type FakeBackend,
 } from "./fake-backend.ts";
 import { expect, test } from "./fixtures.ts";
@@ -617,6 +619,185 @@ test.describe(
         await expect(
           page.getByRole("heading", { level: 1, name: "Settings" }),
         ).toBeVisible();
+      });
+    });
+
+    test.describe("left mid-way", () => {
+      const waiting: (() => void)[] = [];
+      const shown: { page?: Page } = {};
+      let work = new FakeBackupWork();
+      const held =
+        <Args extends unknown[], Answer>(answer: (...asked: Args) => Answer) =>
+        async (...asked: Args): Promise<Awaited<Answer>> => {
+          await new Promise<void>((finish) => {
+            waiting.push(finish);
+          });
+          return await answer(...asked);
+        };
+      const finish = async (): Promise<void> => {
+        await expect.poll(() => waiting.length).toBe(1);
+        waiting.shift()?.();
+      };
+
+      sampleWith({ backups: "recent" }, (backend) => {
+        const tracked = () =>
+          work.tracking({
+            backUpNow: held(backend.backUpNow),
+            saveBackupCopy: held(backend.saveBackupCopy),
+            chooseBackup: backend.chooseBackup,
+            chooseRecentBackup: backend.chooseRecentBackup,
+            chooseHomeBackup: backend.chooseHomeBackup,
+            openSealedBackup: backend.openSealedBackup,
+            restoreBackup: held(backend.restoreBackup),
+            undoRestore: backend.undoRestore,
+          });
+        return {
+          ...backend,
+          backUpNow: () => tracked().backUpNow(),
+          saveBackupCopy: (password) => tracked().saveBackupCopy(password),
+          chooseBackup: () => tracked().chooseBackup(),
+          restoreBackup: (handle) => tracked().restoreBackup(handle),
+          undoRestore: (copy) => tracked().undoRestore(copy),
+          backupWork: () => work.commands.backupWork(),
+          takeBackupResult: (id) => work.commands.takeBackupResult(id),
+        };
+      });
+
+      test.beforeEach(({ page }) => {
+        waiting.length = 0;
+        shown.page = page;
+        work = new FakeBackupWork(async (list) => {
+          if (shown.page !== undefined) {
+            await emitFakeEvent(shown.page, "backup-work-changed", list).catch(
+              () => undefined,
+            );
+          }
+        });
+      });
+
+      test.afterEach(() => {
+        delete shown.page;
+        for (const release of waiting.splice(0)) {
+          release();
+        }
+      });
+
+      async function leaveForTheLibrary(page: Page): Promise<void> {
+        await page.goBack();
+        await page.goBack();
+        await expect(
+          page.getByRole("heading", { level: 1, name: "Library" }),
+        ).toBeVisible();
+      }
+
+      async function backupsFromTheLibrary(page: Page): Promise<void> {
+        await page.goto("/");
+        await page.goto("/settings");
+        await page.getByRole("link", { name: /^Backups/ }).tap();
+        await expect(
+          page.getByRole("heading", { level: 1, name: "Backups" }),
+        ).toBeVisible();
+      }
+
+      test("a backup shows as running to someone who comes back, and says how it ended", async ({
+        page,
+      }) => {
+        await backups(page);
+        await page.getByRole("button", { name: "Back up now" }).tap();
+        await expect(
+          page.getByRole("button", { name: "Backing up…" }),
+        ).toBeVisible();
+
+        await page.goto("/settings");
+        await page.getByRole("link", { name: /^Backups/ }).tap();
+        await expect(
+          page.getByRole("button", { name: "Backing up…" }),
+        ).toBeVisible();
+        await expect(
+          page.getByRole("switch", { name: "Automatic backups" }),
+        ).toBeDisabled();
+
+        await finish();
+        await expect(notice(page, "Backed up")).toHaveCount(1);
+        await expect(
+          page.getByRole("button", { name: "Back up now" }),
+        ).toBeEnabled();
+        expect(work.commands.backupWork()).toMatchObject({ works: [] });
+      });
+
+      test("a backup that ends while its page is closed says so where the reader is, once", async ({
+        page,
+      }) => {
+        await backupsFromTheLibrary(page);
+        await page.getByRole("button", { name: "Back up now" }).tap();
+        await expect(
+          page.getByRole("button", { name: "Backing up…" }),
+        ).toBeVisible();
+        await leaveForTheLibrary(page);
+
+        await finish();
+
+        await expect(notice(page, "Backed up")).toBeVisible();
+        await page.reload();
+        await expect(
+          page.getByRole("heading", { level: 1, name: "Library" }),
+        ).toBeVisible();
+        await expect
+          .poll(async () => (await commandsAsked(page)).unanswered)
+          .toBe(0);
+        await expect(notice(page, "Backed up")).toHaveCount(0);
+      });
+
+      test("a restore shows its dialog to someone who comes back, then its Undo", async ({
+        page,
+      }) => {
+        await backups(page);
+        await page.getByRole("button", { name: "Restore…" }).tap();
+        const preview = page.getByRole("alertdialog", {
+          name: "Restore this backup?",
+        });
+        await preview.getByRole("button", { name: "Restore" }).tap();
+        await expect(
+          preview.getByRole("button", { name: "Restoring…" }),
+        ).toBeVisible();
+
+        await page.reload();
+        await expect(
+          preview.getByRole("button", { name: "Restoring…" }),
+        ).toBeVisible();
+        await expect(preview).toContainText("Progress for 1,204 books");
+
+        await finish();
+        await expect(preview).toBeHidden();
+        const restored = notice(page, "Library restored");
+        await expect(restored).toHaveCount(1);
+        await restored.getByRole("button", { name: "Undo" }).tap();
+        await expect(notice(page, "Restore undone")).toBeVisible();
+      });
+
+      test("a restore that ends elsewhere in the app says so there, with its Undo", async ({
+        page,
+      }) => {
+        await backups(page);
+        await page.getByRole("button", { name: "Restore…" }).tap();
+        await page
+          .getByRole("alertdialog")
+          .getByRole("button", { name: "Restore" })
+          .tap();
+        await expect(
+          page.getByRole("button", { name: "Restoring…" }),
+        ).toBeVisible();
+        await page.goto("/");
+        await expect(
+          page.getByRole("heading", { level: 1, name: "Library" }),
+        ).toBeVisible();
+
+        await finish();
+
+        const restored = notice(page, "Library restored");
+        await expect(restored).toBeVisible();
+        await restored.getByRole("button", { name: "Undo" }).tap();
+        await expect(notice(page, "Restore undone")).toBeVisible();
       });
     });
 
