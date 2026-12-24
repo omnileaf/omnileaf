@@ -190,6 +190,23 @@ async fn leaves_a_category_that_exists_as_it_is_when_its_name_is_made_again() {
 }
 
 #[tokio::test]
+async fn derives_a_category_id_from_its_name_without_control_and_bidi_characters() {
+    let folder = ScratchFolder::new("labels-cleaned-category");
+    let store = open_store(&folder, FakeClock::at(NOW_UNIX_MS));
+
+    let next_line = create_category(&store, "Sample\u{85}Shelf").await;
+    let override_mark = create_category(&store, "Other\u{202e}Name").await;
+
+    assert_eq!(
+        [next_line, override_mark].map(|id| id.to_string()),
+        [
+            "c44345e3-0615-8dae-a787-4a31e34ec6ab",
+            "78967ff3-9ef5-84ec-844a-8952f8ef729e"
+        ]
+    );
+}
+
+#[tokio::test]
 async fn keeps_the_series_put_in_a_category_and_not_one_taken_out() {
     let folder = ScratchFolder::new("labels-members");
     let store = open_store(&folder, FakeClock::at(NOW_UNIX_MS));
@@ -428,6 +445,23 @@ async fn keeps_a_tag_under_its_name_and_the_series_that_carry_it() {
     assert_eq!(
         kept.with_tag,
         ids(vec![(series(1), sample), (series(2), sample)])
+    );
+}
+
+#[tokio::test]
+async fn derives_a_tag_id_from_its_name_without_control_and_bidi_characters() {
+    let folder = ScratchFolder::new("labels-cleaned-tag");
+    let store = open_store(&folder, FakeClock::at(NOW_UNIX_MS));
+
+    let next_line = create_tag(&store, "Sample\u{85}Tag").await;
+    let override_mark = create_tag(&store, "Other\u{202e}Name").await;
+
+    assert_eq!(
+        [next_line, override_mark].map(|id| id.to_string()),
+        [
+            "3642a173-a50d-82b8-b7a1-4fc8119927a4",
+            "6acfb6d8-79d8-8397-8ce7-05bc3364b199"
+        ]
     );
 }
 

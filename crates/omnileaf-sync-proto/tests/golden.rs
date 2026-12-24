@@ -9,8 +9,8 @@ use std::fmt::Write;
 
 use omnileaf_sync_proto::{
     BookId, BookmarkId, CategoryId, ContentDigest, FileDigest, Fingerprint, FingerprintKind,
-    FolderImage, Hlc, ImageEntry, PageSample, PagesDigest, ProfileId, SeriesId, SourceId, TagId,
-    Value, norm,
+    FolderImage, Hlc, ImageEntry, NodeId, PageSample, PagesDigest, ProfileId, SeriesId, SourceId,
+    TagId, Value, norm,
 };
 use serde::Deserialize;
 
@@ -96,6 +96,16 @@ fn ids_match_the_golden_vectors() {
             }
             ("category.v1", Some(input), None) => CategoryId::from_name(input).unwrap().to_string(),
             ("tag.v1", Some(input), None) => TagId::from_name(input).unwrap().to_string(),
+            ("category.minted.v1", None, Some([name, node, hlc])) => {
+                CategoryId::minted(name, node_id(node), stamp(hlc))
+                    .unwrap()
+                    .to_string()
+            }
+            ("tag.minted.v1", None, Some([name, node, hlc])) => {
+                TagId::minted(name, node_id(node), stamp(hlc))
+                    .unwrap()
+                    .to_string()
+            }
             ("source.local.v1", None, None) => SourceId::local().to_string(),
             ("profile.default.v1", None, None) => ProfileId::default_profile().to_string(),
             ("profile.shared.v1", None, None) => ProfileId::shared().to_string(),
@@ -109,6 +119,14 @@ fn ids_match_the_golden_vectors() {
             vector.key, vector.input, vector.inputs
         );
     }
+}
+
+fn node_id(hex_id: &str) -> NodeId {
+    NodeId::try_from(unhex(hex_id).as_slice()).unwrap()
+}
+
+fn stamp(decimal: &str) -> Hlc {
+    Hlc::from(decimal.parse::<u64>().unwrap())
 }
 
 #[derive(Debug, Deserialize)]

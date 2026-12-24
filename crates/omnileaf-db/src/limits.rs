@@ -68,6 +68,26 @@ mod tests {
     }
 
     #[test]
+    fn cleaning_a_name_drops_exactly_the_control_and_bidi_characters() {
+        for character in '\0'..=char::MAX {
+            let expected = match character {
+                '\t' | '\n' | '\r' => "a b".to_owned(),
+                '\0'..='\u{1F}'
+                | '\u{7F}'..='\u{9F}'
+                | '\u{202A}'..='\u{202E}'
+                | '\u{2066}'..='\u{2069}' => "ab".to_owned(),
+                space if space.is_whitespace() => "a b".to_owned(),
+                kept => format!("a{kept}b"),
+            };
+            assert_eq!(
+                cleaned_name(&format!("a{character}b")),
+                expected,
+                "{character:?}"
+            );
+        }
+    }
+
+    #[test]
     fn a_clean_name_is_trimmed_bounded_and_free_of_control_characters() {
         for name in ["Sample Series 01", "読みかけ", "Évasion", "a"] {
             assert!(is_clean_name(name), "{name:?}");
