@@ -168,3 +168,67 @@ test.describe(
     });
   },
 );
+
+const LONG_CHAPTER_TITLE =
+  "Harbour Gate at Night, or How the Keeper of the Last Lantern Learned to Wait for the Morning Tide";
+const FOUND_BY_CHAPTER: Wire<FoundSeries>[] = [
+  {
+    series: { ...FIRST, bookCount: 8, volumeCount: 8 },
+    matched: [{ field: "chapterTitle", title: "Harbour Gate at Night" }],
+    place: null,
+  },
+  {
+    series: { ...SECOND, bookCount: 3 },
+    matched: [{ field: "chapterTitle", title: LONG_CHAPTER_TITLE }],
+    place: null,
+  },
+];
+
+test.describe(
+  "a series found by the title of one of its chapters",
+  { tag: "@native" },
+  () => {
+    test.use({
+      backend: {
+        ...DEFAULT_BACKEND,
+        librarySearch: () => ({ series: FOUND_BY_CHAPTER, next: null }),
+        librarySearchCount: () => FOUND_BY_CHAPTER.length,
+        librarySearchChapters: () => ({ hits: [], next: null, count: 0 }),
+      },
+    });
+
+    test.beforeEach(async ({ page }) => {
+      await searchHarbour(page);
+    });
+
+    test("names the chapter with the word marked, and cuts a long title on one line", async ({
+      page,
+    }) => {
+      const lines = page.locator("[data-matched-in]");
+
+      await expect(lines).toHaveText([
+        "Chapter title: Harbour Gate at Night",
+        `Chapter title: ${LONG_CHAPTER_TITLE}`,
+      ]);
+      await expect(lines.first().locator("mark")).toHaveText("Harbour");
+      const [short, long] = await lines.evaluateAll((all) =>
+        all.map((line) => ({
+          height: line.getBoundingClientRect().height,
+          isCut: line.scrollWidth > line.clientWidth,
+        })),
+      );
+      expect(long).toEqual({ height: short?.height, isCut: true });
+    });
+
+    test("reads the chapter's title as part of the result, with no accessibility violations", async ({
+      page,
+    }) => {
+      const name = /Chapter title: Harbour Gate at Night(?!,? or)/u;
+
+      await expect(
+        page.getByRole("option", { name }).or(page.getByRole("link", { name })),
+      ).toHaveCount(1);
+      expect(await accessibilityViolations(page)).toEqual([]);
+    });
+  },
+);
