@@ -153,6 +153,7 @@ export function standInChapterHit(hit: ChapterHit): ChapterHit {
     ...hit,
     title: bookStandIn(hit.position),
     seriesTitle: standInLook(seriesOf(hit)).title,
+    volume: null,
     cover: null,
   };
 }

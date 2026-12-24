@@ -11,6 +11,7 @@ import type {
 } from "#lib/ipc/bindings.ts";
 import type { CoverPath } from "#lib/library/cover-url.ts";
 import { standInLook } from "#lib/library/series-look.ts";
+import { chapterBookLine } from "#lib/search/chapter-book-line.ts";
 import { bookIdIn } from "#lib/reader/opened-book.ts";
 import {
   folderStandIn,
@@ -460,6 +461,14 @@ test("names the open book and the books either side by their place alone, as Jum
     standInBook(seriesBook(4)).title,
     standInChapterHit(chapterHit()).title,
   ]).toEqual(["Book 4", "Book 3", "Book 5", "Book 4", "Book 4", "Book 4"]);
+});
+
+test("names a chapter a search found by its series alone, so no real volume number shows", () => {
+  const named = standInChapterHit({ ...chapterHit(), volume: 3 });
+
+  expect(chapterBookLine(named.seriesTitle, named.volume)).toBe(
+    named.seriesTitle,
+  );
 });
 
 const OUTSIDE_THE_LIBRARY = 0;
