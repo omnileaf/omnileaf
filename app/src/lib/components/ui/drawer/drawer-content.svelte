@@ -4,7 +4,8 @@
     type PortalProps,
     type WithoutChildrenOrChild,
   } from "bits-ui";
-  import type { Snippet } from "svelte";
+  import { type Snippet, tick } from "svelte";
+  import { on } from "svelte/events";
   import { tabbable } from "tabbable";
 
   import { cn } from "#lib/components/cn.ts";
@@ -82,6 +83,7 @@
     ground = "plain",
     readerStops,
     reportsGenericHeight = false,
+    keepsHeight = false,
     onReaderHeight,
     movesWith = "sheets",
     onOpenAutoFocus,
@@ -97,6 +99,8 @@
     ground?: SheetGround;
     readerStops?: boolean | undefined;
     reportsGenericHeight?: boolean;
+    /** Holds the height the sheet opened at while its content grows or shrinks, so the control just used stays under the finger. */
+    keepsHeight?: boolean;
     onReaderHeight?: ((height: number) => void) | undefined;
     movesWith?: "sheets" | "reader";
     children: Snippet;
@@ -171,6 +175,28 @@
     };
   }
 
+  let heldHeight = $state<string>();
+
+  function holdHeight(sheet: HTMLElement): () => void {
+    const hold = (): void => {
+      heldHeight = getComputedStyle(sheet).blockSize;
+    };
+    const fitAgain = (): void => {
+      heldHeight = undefined;
+      void tick().then(() => {
+        if (sheet.isConnected) {
+          hold();
+        }
+      });
+    };
+    hold();
+    const stopFollowing = on(window, "resize", fitAgain);
+    return () => {
+      stopFollowing();
+      heldHeight = undefined;
+    };
+  }
+
   const singleReaderStop = $derived(
     readerSizes !== undefined &&
       readerSizes.stops[0] === readerSizes.stops.at(-1),
@@ -241,7 +267,7 @@
           : Math.max(readerSizes.floor, readerDrag.height));
       return `${String(height)}px`;
     }
-    return undefined;
+    return heldHeight;
   });
   const readerPull = $derived(
     readerDrag.height === undefined
@@ -386,6 +412,7 @@
     {@attach closesOnBackFollowedBy(back)}
     {@attach readerSheet ? consumesDragZoneMoves : undefined}
     {@attach readerSheet ? observeReaderHeader : undefined}
+    {@attach keepsHeight ? holdHeight : undefined}
     {@attach readerSheet
       ? reportReaderHeight
       : reportsGenericHeight

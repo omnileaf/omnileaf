@@ -753,7 +753,7 @@ test.describe("while a search is still out", () => {
     await expect(page).toHaveURL(/\/search$/);
   });
 
-  test("hides the previous results while the new search is pending", async ({
+  test("keeps the previous results until the new search has its answer", async ({
     page,
   }) => {
     await page.goto("/search");
@@ -762,7 +762,7 @@ test.describe("while a search is still out", () => {
 
     await searchField(page).fill(HELD_TEXT);
     await expect.poll(() => searches).toContain(HELD_TEXT);
-    await expect(results(page)).toHaveCount(0);
+    await expectFound(page, ["Lantern Market", "Market Lanterns"]);
     release();
 
     await expectFound(page, ["Harbour Gate"]);

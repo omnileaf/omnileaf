@@ -111,19 +111,19 @@ test("reveals only the latest reply and keeps the typed query and focus", async 
 
   await field.fill("earlier");
   await expect.poll(() => asked).toContain("earlier");
-  await expect(
-    page.getByText("Sample Series 0001", { exact: true }),
-  ).toHaveCount(0);
   await field.fill("latest");
   await expect.poll(() => asked).toContain("latest");
-  latest.resolve(undefined);
   await expect(
     page.getByText("Sample Series 0001", { exact: true }),
   ).toBeVisible();
+  latest.resolve(undefined);
+  await expect(
+    page.locator("[data-search-results-pane] [aria-posinset='1']"),
+  ).toContainText("Sample Series 0002");
   earlier.resolve(undefined);
   await expect.poll(async () => (await commandsAsked(page)).unanswered).toBe(0);
 
-  await expect.poll(() => reveals(page)).toBe("2");
+  await expect.poll(() => reveals(page)).toBe("1");
   await expect(
     page.getByText("Sample Series 0080", { exact: true }),
   ).toHaveCount(0);

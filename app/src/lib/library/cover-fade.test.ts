@@ -25,6 +25,7 @@ import type { CoverPath } from "./cover-url";
 import CoverImage from "./CoverImage.svelte";
 import { NEW_LIBRARY_LISTING } from "./library-listing";
 import type { ShownCover } from "./series-look";
+import { REMEMBERED_COVERS_LIMIT, shownCovers } from "./shown-covers";
 
 const FAST_EFFECTS_MS = 150;
 const PICTURE_SIDE = 8;
@@ -291,6 +292,23 @@ test("shows a cover the browser already holds at once", async () => {
   expect(fades).toEqual([]);
 });
 
+test("fades in a cover shown before that the browser has since let go of", async () => {
+  const picture = newPicture();
+  await loaded(await showCover(picture));
+  fades = [];
+  const complete = vi
+    .spyOn(HTMLImageElement.prototype, "complete", "get")
+    .mockReturnValue(false);
+
+  const again = await showCover(picture);
+
+  expect(getComputedStyle(again).opacity).toBe("0");
+  complete.mockRestore();
+  again.dispatchEvent(new Event("load"));
+  await loaded(again);
+  expect(fades).toHaveLength(1);
+});
+
 test("never hides an Android tablet's cover while it loads", async () => {
   const image = await showCover(newPicture(), TABLET);
 
@@ -535,4 +553,28 @@ describe.each(["decode", "crossfade"] as const)("during the %s", (moment) => {
         { src: pictures.next, opacity: "1", isVeiled: false, isDrawn: true },
       ]);
   });
+});
+
+test("draws a cover again elsewhere than an Android phone just as it was first drawn", async () => {
+  const picture = newPicture();
+  const first = await showCover(picture, TABLET);
+  await loaded(first);
+
+  const again = await showCover(picture, TABLET);
+
+  expect(again.cloneNode().isEqualNode(first)).toBe(true);
+  expect([again.loading, again.decoding]).toEqual(["lazy", "async"]);
+});
+
+test("remembers a cover drawn again longer than those drawn once since", async () => {
+  const again = newPicture();
+  await loaded(await showCover(again));
+  for (let cover = 1; cover < REMEMBERED_COVERS_LIMIT; cover += 1) {
+    shownCovers.note(`/covers/${String(cover)}`);
+  }
+
+  await showCover(again);
+  shownCovers.note("/covers/one-more");
+
+  expect(shownCovers.isHeld(again)).toBe(true);
 });

@@ -1,8 +1,10 @@
 <script lang="ts">
-  import { tick } from "svelte";
+  import { tick, untrack } from "svelte";
   import type { Attachment } from "svelte/attachments";
 
+  import { AndroidPhone } from "./android-phone.svelte.ts";
   import type { CoverStackArtwork } from "./cover-stack-artwork.svelte.ts";
+  import { shownCovers } from "./shown-covers.ts";
 
   let {
     source,
@@ -16,8 +18,9 @@
     travelCover: "tile" | "heading" | undefined;
   } = $props();
 
+  const heldSource = untrack(drawnAtOnce);
   let failedSource = $state<string>();
-  let displayedSource = $state<string>();
+  let displayedSource = $state(heldSource);
   let fadingFrom = $state<string>();
   let fade: Promise<void> = Promise.resolve();
 
@@ -36,6 +39,15 @@
       }
     }
   });
+
+  /** Only an Android phone hides a cover while it loads, so only there is one the browser still holds drawn without waiting. */
+  function drawnAtOnce(): string | undefined {
+    if (!new AndroidPhone().isOn || !shownCovers.isHeld(source)) {
+      return undefined;
+    }
+    shownCovers.note(source);
+    return source;
+  }
 
   function isAwaited(image: HTMLImageElement, src: string): boolean {
     return image.isConnected && src === source && src !== displayedSource;
@@ -78,6 +90,7 @@
       }
     }
     failedSource = undefined;
+    shownCovers.note(src);
     if (displayedSource === undefined) {
       displayedSource = src;
     } else {
@@ -108,13 +121,13 @@
 {#each layers as src (src)}
   {@const isShown = src === displayedSource || src === fadingFrom}
   <img
+    loading={src === heldSource ? "eager" : "lazy"}
+    decoding={src === heldSource ? "sync" : "async"}
     {src}
     data-cover-endpoint={src === current ? travelCover : undefined}
     {@attach src === current ? artwork?.watch(src) : undefined}
     {@attach showsWhenLoaded(src)}
     alt=""
-    loading="lazy"
-    decoding="async"
     data-failed={failedSource === src || undefined}
     onerror={() => {
       failedSource = src;

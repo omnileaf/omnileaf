@@ -138,15 +138,7 @@
         hit.file.kind === "notConnected" ? look.notConnected : undefined}
       <li class={["flex items-center", away?.chapterItem]}>
         {#if away === undefined}
-          <a
-            href={resolve("/read/[book]", { book: hit.book })}
-            class={rowLook}
-            onclick={(event) => {
-              if (!isCurrent) {
-                event.preventDefault();
-              }
-            }}
-          >
+          <a href={resolve("/read/[book]", { book: hit.book })} class={rowLook}>
             {@render chapter(hit, away)}
           </a>
         {:else}
@@ -154,9 +146,7 @@
             type="button"
             class={[rowLook, "text-start", away.chapterOpens]}
             onclick={() => {
-              if (isCurrent) {
-                onNotConnected(hit);
-              }
+              onNotConnected(hit);
             }}
           >
             {@render chapter(hit, away)}
@@ -168,9 +158,7 @@
             onclick={(
               event: MouseEvent & { currentTarget: HTMLButtonElement },
             ) => {
-              if (isCurrent) {
-                onFind(hit, event.currentTarget);
-              }
+              onFind(hit, event.currentTarget);
             }}
           >
             <Icon name="folder-search" />
