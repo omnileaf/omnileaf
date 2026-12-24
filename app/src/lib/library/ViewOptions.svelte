@@ -76,6 +76,23 @@
     isOpen = false;
   }
 
+  let sheetBody: HTMLDivElement | undefined = $state();
+  let leastContent = $state(0);
+
+  $effect.pre(() => {
+    if (!isOpen) {
+      leastContent = 0;
+    }
+  });
+
+  function chooseInSheet(chosen: LibraryView): void {
+    leastContent =
+      isAndroidPhone && sheetBody !== undefined && sheetBody.scrollTop > 0
+        ? sheetBody.scrollTop + sheetBody.clientHeight
+        : 0;
+    onChoose(chosen);
+  }
+
   function focusButton(event: Event): void {
     event.preventDefault();
     opener?.focus({ preventScroll: true });
@@ -150,6 +167,7 @@
       class={sheetClass}
       height={isIos ? "large" : "fit"}
       ground={isIos ? "grouped" : "plain"}
+      keepsHeight={isAndroidPhone}
       onDismiss={close}
       onCloseAutoFocus={focusButton}
     >
@@ -197,8 +215,9 @@
         </div>
       {/if}
       <div
+        bind:this={sheetBody}
         class={isAndroidPhone
-          ? "flex flex-col overflow-auto pbe-native-sheet-foot-bottom min-block-none"
+          ? "relative flex flex-col overflow-auto pbe-native-sheet-foot-bottom min-block-none"
           : [
               "flex flex-col overflow-auto pbs-sheet-gap pbe-sheet-bottom min-block-none",
               isIos ? "gap-xl" : "px-sheet-inline",
@@ -209,9 +228,16 @@
           {coversDrawn}
           {mostThatFit}
           {hasCategories}
-          {onChoose}
+          onChoose={chooseInSheet}
           look={groupLook(isIos)}
         />
+        {#if leastContent > 0}
+          <span
+            aria-hidden="true"
+            class="pointer-events-none absolute inset-s-none inset-bs-none"
+            style:block-size={`${String(leastContent)}px`}
+          ></span>
+        {/if}
       </div>
     </DrawerContent>
   </Dialog.Root>
