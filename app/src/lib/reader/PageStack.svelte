@@ -47,6 +47,7 @@
     type PagesKept,
     pagesAround,
   } from "#lib/reader/page-window.ts";
+  import BuiltAfterTheTurn from "#lib/reader/BuiltAfterTheTurn.svelte";
   import PageLoading from "#lib/reader/PageLoading.svelte";
   import {
     showWhenSlow,
@@ -1640,7 +1641,11 @@
         style:height="{spaceHeight}px"
       >
         <div dir={uiDirection} class="contents">
-          {@render edge.page({ isCurrent: !isNeighbour, isOnScreen })}
+          <BuiltAfterTheTurn
+            isNeeded={!isNeighbour || (isOnScreen && flight === undefined)}
+          >
+            {@render edge.page({ isCurrent: !isNeighbour, isOnScreen })}
+          </BuiltAfterTheTurn>
         </div>
       </div>
     {/each}

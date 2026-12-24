@@ -1071,3 +1071,86 @@ test.describe("the last book of a series", () => {
     await expect(upNext(page)).toBeVisible();
   });
 });
+
+test.describe("the turn onto the last page", { tag: "@native" }, () => {
+  test.use({
+    backend: {
+      ...DEFAULT_BACKEND,
+      openBook: (id) => ({
+        ...readerBook({
+          reading: { state: "started", page: PAGE_COUNT - 1 },
+          startPage: PAGE_COUNT - 2,
+        }),
+        id,
+      }),
+      readingSummary: () => SUMMARY,
+    },
+  });
+
+  async function openBeforeTheEnd(page: Page, pageTurn: string): Promise<void> {
+    await page.addInitScript((turn) => {
+      localStorage.setItem(
+        "omnileaf.readerSettings.all",
+        JSON.stringify({ layout: "one", pageTurn: turn }),
+      );
+    }, pageTurn);
+    await page.goto(`/read/${BOOK_ID}`);
+    await expect(
+      page.getByRole("img", { name: `Page ${String(PAGE_COUNT - 1)}` }),
+    ).toBeVisible();
+  }
+
+  for (const pageTurn of ["instant", "slide"]) {
+    test(`is drawn before Up next is built, for ${pageTurn} turns`, async ({
+      page,
+    }) => {
+      await openBeforeTheEnd(page, pageTurn);
+      const isBuiltInTheTurn = await page.locator("[data-shown-page]").evaluate(
+        (reader, last) =>
+          new Promise<boolean>((resolve) => {
+            const turned = new MutationObserver(() => {
+              if (reader.getAttribute("data-shown-page") === last) {
+                turned.disconnect();
+                requestAnimationFrame(() => {
+                  resolve(document.querySelector("[data-up-next]") !== null);
+                });
+              }
+            });
+            turned.observe(reader, { attributes: true });
+            document.body.dispatchEvent(
+              new KeyboardEvent("keydown", {
+                key: "ArrowRight",
+                bubbles: true,
+              }),
+            );
+          }),
+        String(PAGE_COUNT),
+      );
+
+      expect(isBuiltInTheTurn).toBe(false);
+      await expect(page.locator("[data-up-next]")).toBeAttached();
+      await turnToUpNext(page);
+    });
+  }
+
+  test("still shows Up next at once for a second turn made straight after", async ({
+    page,
+  }) => {
+    await openBeforeTheEnd(page, "instant");
+
+    const isShown = await page.evaluate(async () => {
+      const press = () =>
+        document.body.dispatchEvent(
+          new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }),
+        );
+      press();
+      await new Promise(requestAnimationFrame);
+      press();
+      await new Promise(requestAnimationFrame);
+      return document.querySelector("[data-up-next]") !== null;
+    });
+
+    expect(isShown).toBe(true);
+    await expect(upNext(page)).toBeVisible();
+  });
+});
