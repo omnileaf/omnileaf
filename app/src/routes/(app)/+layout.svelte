@@ -153,7 +153,7 @@
   );
   const folderFinder = noticingFolderFinder(
     notices,
-    () => needsAttention.gather(),
+    () => needsAttention.refresh(),
     () => screenshotMode.isOn,
   );
   let isShowingShortcuts = $state(false);

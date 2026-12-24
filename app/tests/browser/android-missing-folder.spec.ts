@@ -67,6 +67,10 @@ test.use({
       return null;
     },
     libraryFolderBookCount: () => 41,
+    relocateLibraryFolder: () => {
+      missing = [];
+      return null;
+    },
   },
 });
 
@@ -361,6 +365,22 @@ test.describe(
       await changeTheLibrary(page, []);
       await expect(card).toHaveCount(0);
       expect(asked).toEqual([]);
+    });
+
+    test("takes the folder off the top bar's list too once it was found from the card", async ({
+      page,
+    }) => {
+      await page.goto("/");
+      const attention = page.getByRole("button", { name: /needs? attention/i });
+      await expect(attention).toBeVisible();
+
+      await page
+        .getByRole("status")
+        .filter({ hasText: "Comics isn’t there" })
+        .getByRole("button", { name: "Find the folder" })
+        .click();
+
+      await expect(attention).toHaveCount(0);
     });
 
     test.describe("once they are shown anyway", () => {

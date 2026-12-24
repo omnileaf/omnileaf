@@ -477,7 +477,7 @@
       folderNotices.back(missing, screenshotMode.isOn);
       stillFailing = stillFailing.filter((id) => id !== missing.folder.id);
     },
-    onSettled: loadMissingFolders,
+    onSettled: () => needsAttention.refresh(),
   });
 
   function returnFocusFromSharePicker(event: Event): void {
@@ -1551,8 +1551,10 @@
       void unfilteredCounts.refresh();
       pages.refreshBeside();
     }, reportFailure);
+    const stopRefreshingAlong = needsAttention.refreshAlong(loadMissingFolders);
     return () => {
       stopListening();
+      stopRefreshingAlong();
       folderReads.end();
       stopRestoringFolderNotices();
       folderNotices.withdrawAll();

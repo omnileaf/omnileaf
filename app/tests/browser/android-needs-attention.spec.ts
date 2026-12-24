@@ -23,6 +23,10 @@ test.use({
     librarySeries: pagedSeries(() => LIBRARY),
     librarySeriesCount: () => LIBRARY.length,
     missingLibraryFolders: () => missing,
+    relocateLibraryFolder: () => {
+      missing = [];
+      return null;
+    },
     libraryHiddenSeriesCount: () => MISSING_COMICS.hiddenSeries,
   },
 });
@@ -99,5 +103,21 @@ test.describe("Needs attention on an Android phone", { tag: "@native" }, () => {
     await expect(
       sheet.getByRole("button", { name: "Choose it again" }),
     ).toBeVisible();
+  });
+
+  test("takes the folder's card off the library too once it was found from the sheet", async ({
+    page,
+  }) => {
+    await page.goto("/");
+    const card = page.getByRole("status").filter({ hasText: "Comics" });
+    await expect(card).toBeVisible();
+
+    await page.getByRole("button", { name: /need.*attention/i }).click();
+    await page
+      .getByRole("dialog", { name: /Needs attention/i })
+      .getByRole("button", { name: "Find it" })
+      .click();
+
+    await expect(card).toHaveCount(0);
   });
 });

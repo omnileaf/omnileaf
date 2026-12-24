@@ -155,6 +155,21 @@ test("drops an answer that comes once it has stopped, and one asked for since", 
   expect([attention.problems, reported]).toEqual([[], []]);
 });
 
+test("refreshes what shows the same folders along with itself, until that has gone", async () => {
+  const attention = gathering([COMICS]);
+  let refreshes = 0;
+  const leave = attention.refreshAlong(() => {
+    refreshes += 1;
+    return Promise.resolve();
+  });
+
+  await attention.refresh();
+  leave();
+  await attention.refresh();
+
+  expect([refreshes, attention.problems.length]).toEqual([1, 1]);
+});
+
 const LOW: StorageUse = {
   omnileafBytes: 1_440_000_000,
   cachedPagesBytes: 1_200_000_000,

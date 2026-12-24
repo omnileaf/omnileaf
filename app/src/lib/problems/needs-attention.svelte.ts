@@ -1,4 +1,5 @@
 import { createContext } from "svelte";
+import { SvelteSet } from "svelte/reactivity";
 
 import type { BackupsAttention } from "#lib/backups/backup-words.ts";
 import type { IpcError, MissingFolder, StorageUse } from "#lib/ipc/bindings.ts";
@@ -30,6 +31,7 @@ export class NeedsAttention {
   #backupsStopped: BackupsStopped | undefined = $state.raw();
   #isShown = $state(false);
   readonly #reads = new NewestRead();
+  readonly #refreshedAlong = new SvelteSet<() => Promise<void>>();
 
   constructor(
     private readonly sources: ProblemSources,
@@ -63,6 +65,21 @@ export class NeedsAttention {
 
   hide(): void {
     this.#isShown = false;
+  }
+
+  /** Refreshes another place that shows the same folders whenever this one is refreshed, until the returned function is called. */
+  refreshAlong(refresh: () => Promise<void>): () => void {
+    this.#refreshedAlong.add(refresh);
+    return () => {
+      this.#refreshedAlong.delete(refresh);
+    };
+  }
+
+  async refresh(): Promise<void> {
+    await Promise.all([
+      this.gather(),
+      ...Array.from(this.#refreshedAlong, (refresh) => refresh()),
+    ]);
   }
 
   stop(): void {
