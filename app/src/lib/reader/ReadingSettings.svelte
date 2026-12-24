@@ -389,6 +389,7 @@
       onDismiss={onClose}
       readerStops={sheet.phone === undefined ? undefined : true}
       readerHandle={sheet.handle}
+      readerListMinimum={sheet.listMinimum}
       reportsGenericHeight
       {onReaderHeight}
       onCloseAutoFocus={returnFocus}

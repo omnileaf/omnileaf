@@ -158,12 +158,13 @@
   />
 {/snippet}
 
-{#snippet applyToRow()}
+{#snippet applyToRow(rowClass?: string)}
   <ApplyToChoice
     {settings}
     {seriesTitle}
     {control}
     helper={isStrip ? content.helper : content.pagedNote}
+    {rowClass}
   />
 {/snippet}
 
@@ -486,7 +487,7 @@
 
 {#snippet controlsRows()}
   <div class={content.group}>
-    {@render applyToRow()}
+    {@render applyToRow(content.firstChoice)}
     {#if isStrip}
       {@render tapToScrollRow()}
       {@render section("auto", m.reader_auto_scroll(), autoScrollRows)}
@@ -499,7 +500,7 @@
 {/snippet}
 
 {#snippet sessionRows()}
-  <div class="-mbs-sm">
+  <div class={content.firstSession}>
     <ReadingSession {timer} {control} heading="sr-only" />
   </div>
   <div class={content.group}>
@@ -518,9 +519,7 @@
 {#snippet panels()}
   <TabsContent value="page" tabindex={-1}>
     {#if isSavingPreset}
-      <div class="android:pbs-md">
-        {@render presetForm()}
-      </div>
+      {@render presetForm()}
     {:else if tab !== "notes"}
       {@render presetAnd(pageRows)}
     {/if}
@@ -536,7 +535,7 @@
     {/if}
   </TabsContent>
   {#if bookmarksPane !== undefined}
-    <TabsContent value="notes" tabindex={-1} class="android:pbs-md">
+    <TabsContent value="notes" tabindex={-1}>
       {#if tab === "notes"}
         {@render bookmarksPane.content()}
       {/if}

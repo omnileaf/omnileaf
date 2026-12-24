@@ -8,6 +8,8 @@ import { ANDROID_SHEET_INLINE } from "#lib/settings/android-flush-look.ts";
 const TAB_COLUMNS =
   "mx-lg grid grid-flow-col auto-cols-[minmax(max-content,1fr)] scrollbar-none touch-pan-x overflow-x-auto";
 
+const LIST_START = "pbs-lg";
+
 export interface ReadingSettingsTabsLook {
   readonly list: string;
   readonly trigger: string;
@@ -21,6 +23,7 @@ export interface ReadingSettingsSheetLook {
   readonly list: string;
   readonly height?: string;
   readonly handle?: string;
+  readonly listMinimum?: string;
   readonly surface: string;
   readonly phone?: PhonePlatform;
   readonly tabs?: ReadingSettingsTabsLook;
@@ -44,7 +47,8 @@ const PHONE_LOOKS: Readonly<Record<PhonePlatform, ReadingSettingsSheetLook>> = {
     header: "flex items-center ps-lg pe-sm pbs-md",
     title: "flex-1 text-title font-semibold",
     body: ANDROID_SHEET_INLINE,
-    list: "",
+    list: LIST_START,
+    listMinimum: LIST_START,
     height: "keyboard-shown:min-block-reader-sheet",
     surface: "shadow-android-level-1",
     tabs: {

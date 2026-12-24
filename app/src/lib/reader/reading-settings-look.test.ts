@@ -116,7 +116,7 @@ const EXPANDED_HEIGHT_SHARE = 0.74;
 const LOW_HEIGHT_SHARE = 0.3;
 const SHORT_WINDOW = 280;
 const WITH_SYSTEM_BAR = { width: 390, height: 340, inset: 48 };
-const MINIMUM_BODY = 48;
+const MINIMUM_BODY = { android: 64, ios: 48 } as const;
 
 function dialog(): HTMLElement {
   const element = page
@@ -197,7 +197,7 @@ test.each([
 );
 
 test.each(["android", "ios"] as const)(
-  "leaves a touch target of scrollable content above %s's system bar at the low stop",
+  "leaves a touch target of the first row above %s's system bar at the low stop",
   async (platform) => {
     const { width, height, inset } = WITH_SYSTEM_BAR;
     document.documentElement.style.setProperty(
@@ -217,9 +217,9 @@ test.each(["android", "ios"] as const)(
 
     await expect
       .poll(() => dialog().getBoundingClientRect().height)
-      .toBeCloseTo(headerHeight + MINIMUM_BODY + inset, 0);
+      .toBeCloseTo(headerHeight + MINIMUM_BODY[platform] + inset, 0);
     expect(height - inset - list().getBoundingClientRect().top).toBeCloseTo(
-      MINIMUM_BODY,
+      MINIMUM_BODY[platform],
       0,
     );
     expect(list().scrollHeight).toBeGreaterThan(list().clientHeight);

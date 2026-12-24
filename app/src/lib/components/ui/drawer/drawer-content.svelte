@@ -82,6 +82,7 @@
     ground = "plain",
     readerStops,
     readerHandle,
+    readerListMinimum,
     reportsGenericHeight = false,
     onReaderHeight,
     movesWith = "sheets",
@@ -98,6 +99,7 @@
     ground?: SheetGround;
     readerStops?: boolean | undefined;
     readerHandle?: string | undefined;
+    readerListMinimum?: string | undefined;
     reportsGenericHeight?: boolean;
     onReaderHeight?: ((height: number) => void) | undefined;
     movesWith?: "sheets" | "reader";
@@ -471,7 +473,10 @@
       ></span>
       <span
         aria-hidden="true"
-        class="pointer-events-none invisible absolute inset-bs-none box-content pbe-safe-bottom block-touch-target"
+        class={cn(
+          "pointer-events-none invisible absolute inset-bs-none box-content pbe-safe-bottom block-touch-target",
+          readerListMinimum,
+        )}
         bind:offsetHeight={readerBodyMinimum}
       ></span>
     {/if}
