@@ -41,7 +41,8 @@ runs:
       run: |
         fetch="-o Acquire::Retries=3 -o Acquire::http::Timeout=20 -o Acquire::https::Timeout=20"
         sudo timeout 180 apt-get $fetch update || sudo timeout 180 apt-get $fetch update
-        sudo timeout 600 apt-get $fetch install -y --no-install-recommends $PACKAGES
+        install="apt-get $fetch install -y --no-install-recommends $PACKAGES"
+        sudo timeout 240 $install || sudo timeout 240 $install || sudo timeout 480 $install
 
     - name: Collect the system packages the install downloaded
       if: github.ref == 'refs/heads/main' && steps.restore.outputs.cache-hit != 'true'
