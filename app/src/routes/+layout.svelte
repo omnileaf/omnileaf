@@ -59,6 +59,7 @@
     followHistoryEntries,
     setHistoryEntries,
   } from "#lib/navigation/back-goes-up.ts";
+  import { setOpenGroupsMemory } from "#lib/history/open-groups.ts";
   import { showOpeningPage } from "#lib/navigation/restored-route.ts";
   import { giveBackOverlayEntriesBeforeLeavingPage } from "#lib/navigation/overlay-back.ts";
   import { READER_ROUTE_ID } from "#lib/reader/reader-route.ts";
@@ -109,6 +110,7 @@
     setPreviousScreens,
   } from "#lib/navigation/previous-screens.ts";
   import {
+    ScreenMemory,
     ScrollMemory,
     setScrollMemory,
   } from "#lib/navigation/scroll-memory.ts";
@@ -278,6 +280,7 @@
     ),
   );
   setScrollMemory(new ScrollMemory());
+  setOpenGroupsMemory(new ScreenMemory());
   const seriesReturn = setSeriesReturn(new SeriesReturn());
   afterNavigate(({ to, shallow }) => {
     if (!shallow && to?.route.id !== READER_ROUTE_ID) {

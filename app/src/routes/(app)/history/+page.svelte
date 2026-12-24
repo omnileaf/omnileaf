@@ -45,6 +45,7 @@
   import { commands, type HistoryEntry } from "#lib/ipc/bindings.ts";
   import { AndroidPhone } from "#lib/library/android-phone.svelte.ts";
   import { listenForLibraryChanges } from "#lib/library/library-changes.ts";
+  import { depth } from "#lib/navigation/android-back.ts";
   import { MAY_LAPSE, noticeFailureOf } from "#lib/notices/notice-failure.ts";
   import { getNotices } from "#lib/notices/notices.ts";
   import { retryableUndo } from "#lib/notices/retryable-undo.ts";
@@ -97,14 +98,19 @@
   const android = new AndroidPhone();
 
   const openGroupsMemory = getOpenGroupsMemory();
+  const shownAtDepth = depth.level;
   const openGroups = new SvelteSet(
     untrack(() =>
-      openGroupsMemory.placeToRestore(navigating.type ?? "enter", page.url),
+      openGroupsMemory.placeToRestore(
+        navigating.type ?? "enter",
+        shownAtDepth,
+        page.url,
+      ),
     ),
   );
   beforeNavigate(({ from }) => {
     if (from !== null) {
-      openGroupsMemory.leave(from.url, [...openGroups]);
+      openGroupsMemory.leave(shownAtDepth, from.url, [...openGroups]);
     }
   });
 
