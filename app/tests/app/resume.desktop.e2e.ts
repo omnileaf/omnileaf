@@ -10,6 +10,7 @@ import { finishFirstLaunchIfShown } from "./first-launch.ts";
 import { pageShownScript } from "./page-shown.ts";
 import { removeFolder } from "./remove-folder.ts";
 import {
+  openFirstSeriesCover,
   sampleBookLink,
   sampleBookTitle,
   showTheBooks,
@@ -24,9 +25,6 @@ const PAGE_READ_TO = 3;
 
 const LIBRARY_LINK = xpath("//nav//a[normalize-space()='Library']");
 const ADD_FOLDER_BUTTON = xpath("//button[normalize-space()='Add a folder']");
-const FIRST_SERIES_COVER = xpath(
-  "//ul[@aria-label='Series']//a[.//*[normalize-space()='Sample Series 01']]",
-);
 const SERIES_HEADING = xpath("//h1[normalize-space()='Sample Series 01']");
 const FIRST_BOOK_LINK = sampleBookLink(1);
 const NEXT_PAGE = xpath("//button[@aria-label='Next page']");
@@ -63,7 +61,7 @@ async function launch(): Promise<void> {
 }
 
 async function openFirstSeries(): Promise<string> {
-  await (await current().waitFor(FIRST_SERIES_COVER)).click();
+  await openFirstSeriesCover(current());
   await current().waitFor(SERIES_HEADING);
   await showTheBooks(current());
   const series = new URL(await current().url()).pathname.split("/").at(-1);

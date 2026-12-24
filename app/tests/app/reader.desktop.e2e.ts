@@ -4,9 +4,9 @@ import { useAppSession } from "./app-session.ts";
 import { pageShownScript } from "./page-shown.ts";
 import {
   BACK_TO_THE_SERIES,
-  FIRST_SERIES_COVER,
   goBackToTheLibrary,
   NEXT_PAGE,
+  openFirstSeriesCover,
   openSampleBook,
   openSampleSeries,
   pageCountOf,
@@ -68,7 +68,7 @@ test("shows on the series page the page reached once back from the book through 
   );
 
   await goBackToTheLibrary(appSession());
-  await (await appSession().waitFor(FIRST_SERIES_COVER)).click();
+  await openFirstSeriesCover(appSession());
 
   await appSession().waitFor(SERIES_HEADING);
   await showTheBooks(appSession());

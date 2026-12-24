@@ -438,6 +438,23 @@ test("clicks the match that replaced one removed after it was found", async () =
   expect(requests).toContain("POST /session/replaced/element/new/click");
 });
 
+test("presses Return on the match", async () => {
+  const requests: string[] = [];
+  const session = await Session.start(
+    await serverReplacingItsElementOnce(
+      "POST /session/replaced/element/old/value",
+      { "POST /session/replaced/element/new/value": null },
+      { requests },
+    ),
+    {},
+  );
+  const element = await session.waitFor(xpath("//a"));
+
+  await element.pressReturn();
+
+  expect(requests).toContain("POST /session/replaced/element/new/value");
+});
+
 test("gives up a click on a match the page removed as it moved on", async () => {
   const requests: string[] = [];
   const session = await Session.start(
