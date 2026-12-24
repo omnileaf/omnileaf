@@ -3249,6 +3249,7 @@
   "reader_crop_unsupported": "This page can't be cropped.",
   "reader_crop_preview_failed": "The crop couldn't be prepared. Try again.",
   "reader_crop_save_failed": "The image couldn't be saved. Try again.",
+  "reader_crop_old_file_gone": "The image couldn't be saved, and the old one is gone. Try again.",
   "save_place_refused": "Can't save here. Choose another place.",
   "reader_crop_busy": "Still working on the last one.",
   "reader_crop_too_many_shares": "Too many shares. Try again in a few minutes.",

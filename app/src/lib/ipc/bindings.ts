@@ -1213,6 +1213,8 @@ export type PanelExportCapabilities = {
 export type PanelExportOutcome = "cancelled" | "expired" | "failed" | 
 /**  The chosen place does not say whether the name belongs to a file that is already there. */
 "placeRefused" | 
+/**  The file the reader agreed to replace was emptied, and the picture is not in it. */
+"oldFileGone" | 
 /**  The save or share before it has not ended. */
 "busy" | 
 /**  Too many shared crops can still be read by the apps they went to. */

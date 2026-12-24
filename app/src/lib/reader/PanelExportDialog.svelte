@@ -247,6 +247,9 @@
       case "tooManyShares":
         keepReviewing(shown, m.reader_crop_too_many_shares());
         return;
+      case "oldFileGone":
+        keepReviewing(shown, m.reader_crop_old_file_gone());
+        return;
       case "failed":
       case "unavailable":
         keepReviewing(shown, DELIVERIES[delivery].failed());

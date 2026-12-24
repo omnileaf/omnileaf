@@ -107,6 +107,15 @@ pub(crate) enum PanelExportOutcome {
         )
     )]
     PlaceRefused,
+    /// The file the reader agreed to replace was emptied, and the picture is not in it.
+    #[cfg_attr(
+        not(target_os = "android"),
+        expect(
+            dead_code,
+            reason = "only Android empties a file before the new picture is whole"
+        )
+    )]
+    OldFileGone,
     /// The save or share before it has not ended.
     Busy,
     /// Too many shared crops can still be read by the apps they went to.

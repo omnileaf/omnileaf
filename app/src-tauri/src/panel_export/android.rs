@@ -35,6 +35,7 @@ enum Ending {
     Shared,
     TooManyShares,
     PlaceRefused,
+    OldFileGone,
     Failed,
 }
 
@@ -47,6 +48,7 @@ impl From<Ending> for PanelExportOutcome {
             Ending::Shared => Self::Shared,
             Ending::TooManyShares => Self::TooManyShares,
             Ending::PlaceRefused => Self::PlaceRefused,
+            Ending::OldFileGone => Self::OldFileGone,
             Ending::Picked | Ending::Failed => Self::Failed,
         }
     }
