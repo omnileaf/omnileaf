@@ -694,8 +694,8 @@ test.describe("in a long strip", () => {
     await openSettings(page);
     await rotateRow(page).press("Enter");
     await expect(artwork(page, 2)).toHaveCSS("rotate", "90deg");
-    const before = await pageAtCentre(page);
-    expect(before.page).toBe("Page 2");
+    const place = { page: "Page 2", share: expect.closeTo(0.1, 1) };
+    await expect.poll(() => pageAtCentre(page)).toEqual(place);
     const crops = page.getByRole("switch", { name: "Crop white borders" });
     for (const isOn of [true, false, true]) {
       await crops.press("Space");
@@ -706,9 +706,7 @@ test.describe("in a long strip", () => {
       );
       await expect(artwork(page, 2)).toHaveCSS("rotate", "90deg");
       await framesPassed(page);
-      const now = await pageAtCentre(page);
-      expect(now.page).toBe("Page 2");
-      expect(now.share).toBeCloseTo(before.share, 1);
+      expect(await pageAtCentre(page)).toEqual(place);
     }
     await closeSettings(page);
   });
@@ -938,8 +936,10 @@ test.describe("while a preset is tried", () => {
     await framesPassed(page);
     await rotateRow(page).press("Enter");
     await expect(artwork(page, 2)).toHaveCSS("rotate", "90deg");
+    await expect
+      .poll(async () => (await middleOf(page, 2)).down)
+      .toBeCloseTo(0.25, 1);
     const { down } = await middleOf(page, 2);
-    expect(down).toBeCloseTo(0.25, 1);
 
     for (const [name, isStripTried] of [
       ["Evening scans", true],
