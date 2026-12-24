@@ -95,7 +95,7 @@
       order={pickOrder}
     />
   {:else}
-    <SectionGap missing={tile.missing} {look} />
+    <SectionGap missing={tile.missing} {look} isStandIn={usesStandIns} />
   {/if}
 {/snippet}
 

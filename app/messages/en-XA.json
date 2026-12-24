@@ -1604,6 +1604,43 @@
   "stand_in_series": "⟦Šéŕíéš {number}······⟧",
   "stand_in_unnumbered_series": "⟦Šéŕíéš···⟧",
   "stand_in_series_book": "⟦Ɓööķ {number}······⟧",
+  "stand_in_series_books": [
+    {
+      "declarations": [
+        "input first",
+        "input last",
+        "local formattedFirst = first: number",
+        "local formattedLast = last: number"
+      ],
+      "match": {
+        "*": "⟦Ɓööķš {formattedFirst}–{formattedLast}················⟧"
+      }
+    }
+  ],
+  "stand_in_missing_books": [
+    {
+      "declarations": ["input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "⟦Ɓööķ··⟧",
+        "countPlural=other": "⟦Ɓööķš··⟧"
+      }
+    }
+  ],
+  "stand_in_missing_books_label": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural",
+        "local formattedCount = count: number"
+      ],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "⟦{formattedCount} ƀööķ íš ñöţ íñ ţĥé ƒöļðéŕ·················⟧",
+        "countPlural=other": "⟦{formattedCount} ƀööķš áŕé ñöţ íñ ţĥé ƒöļðéŕ··················⟧"
+      }
+    }
+  ],
   "stand_in_unnumbered_book": "⟦{series} · Ɓööķ······⟧",
   "stand_in_writer": "⟦Ŵŕíţéŕ {number}······⟧",
   "stand_in_artist": "⟦Áŕţíšţ {number}······⟧",

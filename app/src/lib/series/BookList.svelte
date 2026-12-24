@@ -40,6 +40,7 @@
   import PhoneBookRowText from "./PhoneBookRowText.svelte";
   import type { Selection } from "#lib/page/selection.svelte.ts";
   import BookSheet from "./BookSheet.svelte";
+  import { bookRunStandIn } from "./series-stand-ins.ts";
   import { bookmarkToggleOf } from "./bookmark-toggle";
   import {
     ACT_PAST_OPEN_PX,
@@ -134,6 +135,7 @@
     rows,
     seriesTitle,
     hasTwoLineTitles,
+    usesStandIns,
     isComplete,
     onNearEnd,
     selection,
@@ -156,6 +158,7 @@
     rows: BookRows;
     seriesTitle: string;
     hasTwoLineTitles: boolean;
+    usesStandIns: boolean;
     isComplete: boolean;
     onNearEnd: () => void;
     selection: Selection<BookId>;
@@ -808,7 +811,11 @@
 
 {#snippet listedRow(listed: ChapterRow)}
   {#if listed.kind === "run"}
-    <h3 class={RUN_HEADING}>{chapterRunWords(listed.chapters)}</h3>
+    <h3 class={RUN_HEADING}>
+      {usesStandIns
+        ? bookRunStandIn(listed.positions)
+        : chapterRunWords(listed.chapters)}
+    </h3>
   {:else}
     {@render row(listed.book)}
   {/if}

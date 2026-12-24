@@ -295,6 +295,7 @@
       awayCount: connection.booksNotConnected,
       bookCount: overview.bookCount,
       loaded: loadedBooks,
+      usesStandIns: screenshotMode.isOn,
     });
   });
 

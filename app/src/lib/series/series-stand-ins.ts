@@ -2,6 +2,7 @@ import type {
   BookPlace,
   ChapterHit,
   HistoryEntry,
+  NumberRange,
   OpenedBook,
   SeriesBook,
   SeriesNeighbour,
@@ -16,6 +17,10 @@ import {
   tagStandIn,
   writerStandIn,
 } from "#lib/screenshot-mode/stand-ins.ts";
+import {
+  type GapWords,
+  missingVolumeCount,
+} from "#lib/series-sections/book-number-words.ts";
 
 function seriesOf(
   book: Pick<HistoryEntry, "series" | "seriesNumber" | "seriesTitle">,
@@ -32,6 +37,21 @@ export function bookStandIn(position: number): string {
   return m.stand_in_series_book({
     number: new Intl.NumberFormat(getLocale()).format(position),
   });
+}
+
+export function bookRunStandIn({ first, last }: NumberRange): string {
+  return first === last
+    ? bookStandIn(first)
+    : m.stand_in_series_books({ first, last });
+}
+
+/** A book missing from the folder has no place among the library's books, so its stand-in has no number: a volume's own would repeat another cover's. */
+export function missingBooksStandIn(missing: NumberRange): GapWords {
+  const count = missingVolumeCount([missing]);
+  return {
+    title: m.stand_in_missing_books({ count }),
+    label: m.stand_in_missing_books_label({ count }),
+  };
 }
 
 export function standInBook(book: SeriesBook): SeriesBook {

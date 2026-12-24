@@ -24,6 +24,7 @@ test("names the volumes that aren't connected when all of them are loaded", () =
     awayCount: 2,
     bookCount: 8,
     loaded: [...SIX_THERE, away(volume(7)), away(volume(8))],
+    usesStandIns: false,
   });
 
   expect(wording).toEqual({
@@ -37,6 +38,7 @@ test("names one book that isn't connected by its own words", () => {
     awayCount: 1,
     bookCount: 3,
     loaded: [away(chapter(12)), chapter(13), chapter(14)],
+    usesStandIns: false,
   });
 
   expect(wording).toEqual({
@@ -50,6 +52,7 @@ test("names a mix of books that aren't connected by their own words", () => {
     awayCount: 2,
     bookCount: 3,
     loaded: [away(volume(1)), away(chapter(12)), volume(2)],
+    usesStandIns: false,
   });
 
   expect(wording.body).toBe(
@@ -62,6 +65,7 @@ test("names none when more than three books aren't connected", () => {
     awayCount: 4,
     bookCount: 8,
     loaded: [...SIX_THERE.slice(0, 4), ...[5, 6, 7, 8].map(volume).map(away)],
+    usesStandIns: false,
   });
 
   expect(wording.body).toBe(
@@ -74,9 +78,23 @@ test("names none while some books that aren't connected aren't loaded", () => {
     awayCount: 2,
     bookCount: 8,
     loaded: [...SIX_THERE, away(volume(7))],
+    usesStandIns: false,
   });
 
   expect(wording.body).toBe(
     "They’re on a drive that isn’t connected. The other 6 open as usual. Your reading progress is safe.",
+  );
+});
+
+test("names the books that aren't connected by the stand-ins their covers show in Screenshot mode", () => {
+  const wording = partlyConnectedWording({
+    awayCount: 2,
+    bookCount: 8,
+    loaded: [...SIX_THERE, away(volume(7)), away(volume(8))],
+    usesStandIns: true,
+  });
+
+  expect(wording.body).toBe(
+    "Book 7 and Book 8 are on a drive that isn’t connected. The other 6 open as usual. Your reading progress is safe.",
   );
 });

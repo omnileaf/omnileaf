@@ -22,6 +22,8 @@ import {
   keepStandIns,
 } from "../../../tests/components/kept-stand-ins";
 import {
+  bookRunStandIn,
+  missingBooksStandIn,
   standInBook,
   standInBookPlace,
   standInChapterHit,
@@ -478,5 +480,22 @@ test("names an outside file's series without a number in the reader and on its p
     "Series",
     "Series",
     "Series · Book",
+  ]);
+});
+
+test("names a run of books by the numbers their covers show", () => {
+  expect([
+    bookRunStandIn({ first: 3, last: 14 }),
+    bookRunStandIn({ first: 3, last: 3 }),
+  ]).toEqual(["Books 3–14", "Book 3"]);
+});
+
+test("gives missing books the stand-in's word with no number, since theirs would repeat a cover's", () => {
+  expect([
+    missingBooksStandIn({ first: 3, last: 3 }),
+    missingBooksStandIn({ first: 5, last: 6 }),
+  ]).toEqual([
+    { title: "Book", label: "1 book is not in the folder" },
+    { title: "Books", label: "2 books are not in the folder" },
   ]);
 });

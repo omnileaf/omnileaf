@@ -47,7 +47,7 @@
   const name = $derived(isStandIn ? standInBook(book).title : bookWords(book));
 
   const meta = $derived(
-    [volumeWords(book), progressWords(book)]
+    [isStandIn ? undefined : volumeWords(book), progressWords(book)]
       .filter((words) => words !== undefined)
       .join(" · "),
   );
