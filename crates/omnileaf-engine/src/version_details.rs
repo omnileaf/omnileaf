@@ -28,6 +28,7 @@ pub struct VersionDetails {
     pub app: AppInfo,
     pub build: BuildProfile,
     pub architecture: String,
+    pub device: Option<String>,
     pub system: Option<String>,
     pub webview: Option<String>,
     pub runtime: String,
@@ -48,6 +49,9 @@ impl fmt::Display for VersionDetails {
             self.app.platform.name(),
             self.architecture
         )?;
+        if let Some(device) = &self.device {
+            writeln!(f, "Device: {device}")?;
+        }
         if let Some(system) = &self.system {
             writeln!(f, "System: {system}")?;
         }

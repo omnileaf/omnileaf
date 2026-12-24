@@ -6,12 +6,27 @@ pub(crate) fn current(app: AppInfo) -> VersionDetails {
         app,
         build: BuildProfile::CURRENT,
         architecture: std::env::consts::ARCH.to_owned(),
+        device: device(),
         system: system(),
         webview: tauri::webview_version()
             .inspect_err(|error| tracing::debug!(%error, "read the webview's version"))
             .ok(),
         runtime: format!("Tauri {}", tauri::VERSION),
     }
+}
+
+/// The model as Android's own Settings names it.
+#[cfg(target_os = "android")]
+fn device() -> Option<String> {
+    const MODEL: &str = "ro.product.model";
+    android_system_properties::AndroidSystemProperties::new()
+        .get(MODEL)
+        .filter(|model| !model.trim().is_empty())
+}
+
+#[cfg(not(target_os = "android"))]
+fn device() -> Option<String> {
+    None
 }
 
 pub(crate) fn system() -> Option<String> {

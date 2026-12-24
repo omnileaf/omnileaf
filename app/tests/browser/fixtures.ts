@@ -51,6 +51,7 @@ export {
 
 export const FAKE_APP_VERSION = "1.2.3";
 export const FAKE_SOURCE_CODE = "repo.example.org/omnileaf";
+export const FAKE_DEVICE = "Sample Phone";
 export const FAKE_SYSTEM = "Fedora 43";
 export const FAKE_REPORT_CODE = "R-8M4T";
 export const FAKE_STATUS_KEY = "fake-status-key";
@@ -357,6 +358,7 @@ export const DEFAULT_BACKEND: FakeBackend = {
   problemReport: () => ({
     code: FAKE_REPORT_CODE,
     version: FAKE_APP_VERSION,
+    device: FAKE_DEVICE,
     system: FAKE_SYSTEM,
     log: [],
   }),

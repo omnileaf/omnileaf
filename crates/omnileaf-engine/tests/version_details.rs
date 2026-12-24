@@ -12,6 +12,7 @@ fn details() -> VersionDetails {
         },
         build: BuildProfile::Release,
         architecture: "aarch64".to_owned(),
+        device: Some("iPhone 15".to_owned()),
         system: Some("iOS 18.2".to_owned()),
         webview: Some("618.1.15".to_owned()),
         runtime: "Tauri 2.12.0".to_owned(),
@@ -19,7 +20,7 @@ fn details() -> VersionDetails {
 }
 
 #[test]
-fn lists_the_version_platform_system_webview_and_runtime_one_per_line() {
+fn lists_the_version_platform_device_system_webview_and_runtime_one_per_line() {
     let details = details();
 
     let report = details.to_string();
@@ -28,6 +29,7 @@ fn lists_the_version_platform_system_webview_and_runtime_one_per_line() {
         report,
         "Omnileaf 1.2.3, release build\n\
          Platform: iOS on aarch64\n\
+         Device: iPhone 15\n\
          System: iOS 18.2\n\
          Webview: 618.1.15\n\
          Runtime: Tauri 2.12.0\n"
@@ -52,6 +54,7 @@ fn names_a_debug_build() {
 #[test]
 fn leaves_out_what_the_device_did_not_say() {
     let details = VersionDetails {
+        device: None,
         system: None,
         webview: None,
         ..details()

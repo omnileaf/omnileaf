@@ -301,6 +301,7 @@ const SAMPLE_SYSTEMS = {
   windows: "Windows 11",
   linux: "Fedora 43",
 } as const satisfies Record<Platform, string>;
+const SAMPLE_PHONE = "Pixel 8";
 const LOGGED_SERIES = 4;
 
 function numberedWord(word: string, number: number | undefined): string {
@@ -3971,6 +3972,7 @@ export function sampleBackend(
     problemReport: () => ({
       code: SAMPLE_REPORT_CODE,
       version: "0.1.0",
+      device: scenario.platform === "android" ? SAMPLE_PHONE : null,
       system: SAMPLE_SYSTEMS[scenario.platform],
       log: [
         ...(content.reportLog ??
