@@ -7,8 +7,11 @@ const LATE_RELEASE_MS = 1_500;
 const STALL_MS = 1_200;
 const TOUCH_HANDOVER_MS = 10;
 const WAITS_FOR_A_TOUCH_MS = 50;
-const LONGEST_WAIT_FOR_A_TOUCH_MS = 500;
-const SMALL_STALL_MS = 40;
+const LONGER_THAN_THE_WAIT_MS = 60;
+const SLIGHTLY_LATE_MS = 30;
+const SOON_MS = 120;
+const VERY_LATE_MS = 120;
+const LONGEST_DELAY_MS = 300;
 const FINGER_DOWN_AT = 10_000;
 
 function press(pointerType: string): PointerEvent {
@@ -28,6 +31,14 @@ let stalledMs = 0;
 /** Fake timers run on time, so a page busy past a timer shows as a clock that has moved on by more. */
 function stallThePage(byMs = STALL_MS): void {
   stalledMs += byMs;
+}
+
+function runEveryTimerLate(byMs: number): void {
+  const startOnTime = window.setTimeout.bind(window);
+  vi.spyOn(globalThis, "setTimeout").mockImplementation(((
+    run: () => void,
+    afterMs: number,
+  ) => startOnTime(run, afterMs + byMs)) as typeof setTimeout);
 }
 
 function click(): MouseEvent {
@@ -374,7 +385,7 @@ test("takes a tap as a tap when the page is busy again before its waiting releas
 
   stallThePage();
   vi.advanceTimersByTime(HELD_MS + TOUCH_HANDOVER_MS);
-  stallThePage(SMALL_STALL_MS);
+  stallThePage(LONGER_THAN_THE_WAIT_MS);
   vi.advanceTimersByTime(WAITS_FOR_A_TOUCH_MS);
   longPress.released(fingerEvent("pointerup", HELD_MS - 1));
   vi.advanceTimersByTime(STALL_MS);
@@ -382,16 +393,19 @@ test("takes a tap as a tap when the page is busy again before its waiting releas
   expect(onHeld).not.toHaveBeenCalled();
 });
 
-test("calls back for a finger still down on a page that stays busy", () => {
-  const longPress = new LongPress(() => HELD_MS);
-  const onHeld = vi.fn();
-  vi.spyOn(performance, "now").mockImplementation(() => {
-    stallThePage(SMALL_STALL_MS);
-    return Date.now() + stalledMs;
-  });
-  longPress.pressed(fingerEvent("pointerdown", 0), onHeld);
+test.each([
+  { page: "slightly", lateMs: SLIGHTLY_LATE_MS, delayMs: SOON_MS },
+  { page: "very", lateMs: VERY_LATE_MS, delayMs: LONGEST_DELAY_MS },
+])(
+  "calls back within $delayMs ms of the hold time on a $page busy page that runs every timer $lateMs ms late",
+  ({ lateMs, delayMs }) => {
+    const longPress = new LongPress(() => HELD_MS);
+    const onHeld = vi.fn();
+    runEveryTimerLate(lateMs);
+    longPress.pressed(fingerEvent("pointerdown", 0), onHeld);
 
-  vi.advanceTimersByTime(HELD_MS + LONGEST_WAIT_FOR_A_TOUCH_MS);
+    vi.advanceTimersByTime(HELD_MS + delayMs);
 
-  expect(onHeld).toHaveBeenCalledOnce();
-});
+    expect(onHeld).toHaveBeenCalledOnce();
+  },
+);
