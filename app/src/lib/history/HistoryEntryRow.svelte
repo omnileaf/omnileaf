@@ -84,18 +84,17 @@
       {#if !withinSeries}
         <span class={look.title}>{entry.seriesTitle}</span>
       {/if}
-      {#if isTextEnlarged}
-        <span class={["flex flex-wrap", look.line]}>
-          <span class="line-clamp-2 trailing-space min-inline-none">
-            {entry.bookTitle}{TITLE_END}
-          </span>
-          <span>{leftOffWords(entry, group, formats)}</span>
+      <span class={["flex flex-wrap", look.line]}>
+        <span
+          class={[
+            "trailing-space min-inline-none",
+            isTextEnlarged ? "line-clamp-2" : "line-clamp-1",
+          ]}
+        >
+          {entry.bookTitle}{TITLE_END}
         </span>
-      {:else}
-        <span class={["line-clamp-2", look.line]}>
-          {line}
-        </span>
-      {/if}
+        <span>{leftOffWords(entry, group, formats)}</span>
+      </span>
       {#if entry.readTo.state === "page" || look.showsFinishedBar}
         <Progress
           aria-label={reached.label}

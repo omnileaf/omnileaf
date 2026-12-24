@@ -523,7 +523,7 @@ test.describe("with a series whose title runs unbroken", () => {
   });
 });
 
-test.describe("a book with a long title at the largest text size", () => {
+test.describe("a book with a long title", () => {
   const LONG_BOOK_TITLE =
     "Sample Series 01 Volume 01 of the Collected Harbour Edition With Extra Pages";
 
@@ -545,7 +545,7 @@ test.describe("a book with a long title at the largest text size", () => {
     ]),
   });
 
-  test("clamps the title at two lines and keeps the page and the time under it", async ({
+  test("clamps the title at two lines and keeps the page and the time under it at the largest text size", async ({
     page,
   }) => {
     test.skip(isDesktop(page), "the system text size reaches phones");
@@ -565,6 +565,26 @@ test.describe("a book with a long title at the largest text size", () => {
       false,
     ]);
     expect(place.top).toBeGreaterThanOrEqual(title.clippedAt);
+    expect(time.end).toBeLessThanOrEqual(title.columnEnd);
+  });
+
+  test("keeps the page and the time whole beside a title too long for its line at the usual text size", async ({
+    page,
+  }) => {
+    await openHistory(page);
+    const row = rowOf(page, 1);
+
+    const [title, place, time] = await Promise.all([
+      drawnWords(row, LONG_BOOK_TITLE),
+      drawnWords(row, "page 9 of 24"),
+      drawnWords(row, ":13"),
+    ]);
+
+    expect([title.lines, place.isClipped, time.isClipped]).toEqual([
+      1,
+      false,
+      false,
+    ]);
     expect(time.end).toBeLessThanOrEqual(title.columnEnd);
   });
 
