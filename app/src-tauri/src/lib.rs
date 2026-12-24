@@ -186,7 +186,8 @@ pub fn run() {
     #[cfg(all(desktop, feature = "e2e"))]
     let app = app
         .manage(e2e::PickedFolder::from_environment())
-        .manage(e2e::CrashReportFolder::from_environment());
+        .manage(e2e::CrashReportFolder::from_environment())
+        .plugin(e2e::hiding_driver_errors());
     #[cfg(feature = "e2e")]
     let app = app.plugin(tauri_plugin_wdio_webdriver::init());
     app.build(tauri::generate_context!())
