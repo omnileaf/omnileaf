@@ -1837,6 +1837,12 @@
   transition-duration: var(--transition-duration-fade);
 }
 
+@utility trailing-space {
+  &::after {
+    content: "\00A0";
+  }
+}
+
 @utility focus-ring {
   outline: var(--focus-ring-width) solid var(--focus-ring-color);
   outline-offset: var(--focus-ring-offset);

@@ -54,6 +54,7 @@
   import { endsOnBack } from "#lib/page/ends-on-back.svelte.ts";
   import { variantClasses } from "#lib/components/ui/button/looks.ts";
   import { WindowWidth } from "#lib/page/breakpoints.ts";
+  import { TextScale } from "#lib/page/text-scale.svelte.ts";
   import EmptyState from "#lib/page/EmptyState.svelte";
   import { whenInView } from "#lib/paging/in-view.ts";
   import { m } from "#lib/paraglide/messages.js";
@@ -93,6 +94,8 @@
       : OUTLINED_GO_TO_LIBRARY,
   );
   const width = new WindowWidth();
+  const textScale = new TextScale();
+  const isTextEnlarged = $derived(textScale.shown > 1);
   const entryLook = $derived(historyEntryLook(platform, width.current));
   const headingId = $props.id();
   const android = new AndroidPhone();
@@ -537,6 +540,7 @@
               group={group.name}
               {formats}
               usesStandIns={screenshotMode.isOn}
+              {isTextEnlarged}
               {actions}
               look={entryLook}
             />

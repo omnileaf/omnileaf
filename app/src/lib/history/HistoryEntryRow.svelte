@@ -16,7 +16,12 @@
     historySeriesLook,
   } from "./history-entry-look.ts";
   import type { HistoryGroupName } from "./history-groups.ts";
-  import { historyLine, type WhenFormats } from "./history-line.ts";
+  import {
+    historyLine,
+    leftOffWords,
+    LINE_SEPARATOR,
+    type WhenFormats,
+  } from "./history-line.ts";
   import HistoryEntryMenu from "./HistoryEntryMenu.svelte";
   import HistoryEntrySheet from "./HistoryEntrySheet.svelte";
 
@@ -25,6 +30,7 @@
     group,
     formats,
     usesStandIns,
+    isTextEnlarged,
     actions,
     look,
     withinSeries = false,
@@ -33,6 +39,7 @@
     group: HistoryGroupName;
     formats: WhenFormats;
     usesStandIns: boolean;
+    isTextEnlarged: boolean;
     actions: HistoryEntryActions;
     look: HistoryEntryLook;
     withinSeries?: boolean;
@@ -77,9 +84,18 @@
       {#if !withinSeries}
         <span class={look.title}>{entry.seriesTitle}</span>
       {/if}
-      <span class={look.line}>
-        {line}
-      </span>
+      {#if isTextEnlarged}
+        <span class={["flex flex-wrap", look.line]}>
+          <span class="line-clamp-2 trailing-space min-inline-none">
+            {entry.bookTitle}{LINE_SEPARATOR.trimEnd()}
+          </span>
+          <span>{leftOffWords(entry, group, formats)}</span>
+        </span>
+      {:else}
+        <span class={["line-clamp-2", look.line]}>
+          {line}
+        </span>
+      {/if}
       {#if entry.readTo.state === "page" || look.showsFinishedBar}
         <Progress
           aria-label={reached.label}

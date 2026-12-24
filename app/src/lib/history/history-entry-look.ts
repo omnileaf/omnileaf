@@ -56,7 +56,7 @@ const TODAYS_LOOK: HistoryEntryLook = {
   coverGap: "gap-md",
   words: "gap-2xs",
   title: "line-clamp-2 text-small font-semibold",
-  line: "line-clamp-2 text-detail text-muted tabular-nums",
+  line: "text-detail text-muted tabular-nums",
   opensMenu: false,
   menuButton: "hidden large:flex",
   bar: "block-progress-compact inline-history-bar",
@@ -72,7 +72,7 @@ const ANDROID_LOOK: HistoryEntryLook = {
   coverGap: "gap-lg",
   words: "",
   title: `line-clamp-2 ${ROW_TITLE_TYPE}`,
-  line: `line-clamp-2 text-muted tabular-nums ${ROW_SUBTITLE_TYPE}`,
+  line: `text-muted tabular-nums ${ROW_SUBTITLE_TYPE}`,
   opensMenu: true,
   menuButton:
     "flex block-touch-target inline-touch-target before:block-touch-target before:inline-touch-target",
