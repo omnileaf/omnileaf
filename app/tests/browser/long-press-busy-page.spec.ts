@@ -5,6 +5,7 @@ import {
   BUSY_MS,
   type BusyFrom,
   centreOf,
+  handOverAtOnce,
   holdOnABusyPage,
   keepBusyFromThePress,
 } from "./busy-hold.ts";
@@ -91,7 +92,7 @@ test.describe("a Library cover on a busy page", { tag: "@native" }, () => {
   test("is opened by a tap the page is busy through", async ({ page }) => {
     await openLibrary(page);
 
-    await holdOnABusyPage(seriesCover(page, 1), { heldMs: TAPPED_MS });
+    await handOverAtOnce(seriesCover(page, 1), { heldMs: TAPPED_MS });
 
     await expect(page).toHaveURL(/\/series\//);
   });
@@ -140,7 +141,7 @@ test.describe("a Library cover on a busy page", { tag: "@native" }, () => {
     }, LONG_PRESS_KEY);
     await openLibrary(page);
 
-    await holdOnABusyPage(seriesCover(page, 1), { heldMs: HELD_MS });
+    await handOverAtOnce(seriesCover(page, 1), { heldMs: HELD_MS });
 
     await expect(choice(page, titleOf(1))).toHaveCount(0);
   });
@@ -181,7 +182,7 @@ test.describe("a Library cover on a busy page", { tag: "@native" }, () => {
     test.skip(platform === undefined, "a phone's tabs, swiped sideways");
     await openLibrary(page);
 
-    await holdOnABusyPage(seriesCover(page, 1), {
+    await handOverAtOnce(seriesCover(page, 1), {
       heldMs: HELD_MS,
       across: PAST_SLOP_PX,
     });
@@ -235,7 +236,7 @@ test.describe("a series' book on a busy page", { tag: "@native" }, () => {
   test("is opened by a tap", async ({ page }) => {
     await page.goto(`/series/${SERIES_ID}`);
 
-    await holdOnABusyPage(bookLink(page, 1), { heldMs: TAPPED_MS });
+    await handOverAtOnce(bookLink(page, 1), { heldMs: TAPPED_MS });
 
     await expect(page).toHaveURL(/\/read\//);
   });
@@ -308,7 +309,7 @@ test.describe("a History row's More on a busy page", { tag: "@native" }, () => {
   test("opens its actions on a tap", async ({ page }) => {
     await page.goto("/history");
 
-    await holdOnABusyPage(more(page), { heldMs: TAPPED_MS });
+    await handOverAtOnce(more(page), { heldMs: TAPPED_MS });
 
     await expect(
       page.getByRole("menu").or(page.getByRole("dialog")),

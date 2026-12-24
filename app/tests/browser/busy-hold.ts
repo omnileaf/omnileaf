@@ -12,8 +12,12 @@ export type BusyFrom = "the press" | "before the press is handled";
 
 export interface BusyHold {
   readonly heldMs: number;
-  readonly across?: number;
   readonly busyFrom?: BusyFrom;
+}
+
+export interface HandedOverTouch {
+  readonly heldMs: number;
+  readonly across?: number;
 }
 
 export async function centreOf(target: Locator): Promise<Point> {
@@ -58,13 +62,13 @@ export async function keepBusyFromThePress(
 async function touchABusyPage(
   page: Page,
   at: Point,
-  { heldMs, across = 0, busyFrom = "the press" }: BusyHold,
+  { heldMs, busyFrom = "the press" }: BusyHold,
 ): Promise<void> {
   const free = await keepBusyFromThePress(page, busyFrom);
   const session = await page.context().newCDPSession(page);
   const pressedAtMs = Date.now();
   const send = (
-    type: "touchStart" | "touchMove" | "touchEnd",
+    type: "touchStart" | "touchEnd",
     afterMs: number,
     point?: Point,
   ) =>
@@ -76,22 +80,21 @@ async function touchABusyPage(
 
   const handled = [send("touchStart", 0, at)];
   await delay(heldMs);
-  if (across !== 0) {
-    handled.push(send("touchMove", heldMs, { x: at.x + across, y: at.y }));
-  }
   handled.push(send("touchEnd", heldMs));
   await delay(BUSY_MS - heldMs);
   free();
   await Promise.all(handled);
   await session.detach();
+  await framesPassed(page);
 }
 
-/** WebKit takes no scripted touches from Playwright, so the page gets the events a busy one would: the whole hold in one go, each stamped with when the finger moved. */
-async function sendTheWholeHold(
-  page: Page,
-  at: Point,
-  { heldMs, across = 0 }: BusyHold,
+/** Sends the events a page that was busy gets, the whole touch in one go, each stamped with when the finger moved, for WebKit, which takes no touches from DevTools, and for a touch that must not count as held, since a browser can now and then hand a real lift over late. */
+export async function handOverAtOnce(
+  target: Locator,
+  { heldMs, across = 0 }: HandedOverTouch,
 ): Promise<void> {
+  const page = target.page();
+  const at = await centreOf(target);
   await page.evaluate(
     async ({ from, travel, held, finger }) => {
       const pressedAt = performance.now() - held;
@@ -137,6 +140,7 @@ async function sendTheWholeHold(
     },
     { from: at, travel: across, held: heldMs, finger: POINTER_TOUCH },
   );
+  await framesPassed(page);
 }
 
 /** Holds the target with a finger while the page is too busy to run any timer before it hears of the lift. */
@@ -145,10 +149,8 @@ export async function holdOnABusyPage(
   hold: BusyHold,
 ): Promise<void> {
   const page = target.page();
-  const at = await centreOf(target);
   const engine = page.context().browser()?.browserType().name();
   await (engine === "chromium"
-    ? touchABusyPage(page, at, hold)
-    : sendTheWholeHold(page, at, hold));
-  await framesPassed(page);
+    ? touchABusyPage(page, await centreOf(target), hold)
+    : handOverAtOnce(target, hold));
 }
