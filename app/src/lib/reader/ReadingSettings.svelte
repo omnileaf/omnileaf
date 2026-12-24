@@ -17,6 +17,7 @@
   } from "#lib/notices/notices.ts";
   import ToastCard, { TOAST_ICON_SIZE } from "#lib/notices/ToastCard.svelte";
   import { EXPANDED_QUERY } from "#lib/page/breakpoints.ts";
+  import { showsFieldOverKeyboard } from "#lib/page/keyboard-inset.ts";
   import { m } from "#lib/paraglide/messages.js";
   import type { Snippet } from "svelte";
 
@@ -236,7 +237,7 @@
         "absolute inset-e-reader-edge me-safe-end flex flex-col",
         chrome.hasCompactCommandBar
           ? "inset-s-reader-edge inset-be-none block-reader-compact-settings"
-          : "inset-bs-reader-settings-top inset-be-reader-edge inline-reader-settings android:inset-bs-reader-settings-top-wide",
+          : "inset-bs-reader-settings-top inset-be-reader-edge inline-reader-settings android:inset-bs-reader-settings-top-wide android:keyboard-shown:inset-bs-safe-top",
       )}
     >
       <div
@@ -260,7 +261,11 @@
           <X size={readerIconSize(chrome.platform)} aria-hidden="true" />
         </Button>
       </div>
-      <div data-reader-settings={titleId} class="flex-1 overflow-y-auto p-lg">
+      <div
+        data-reader-settings={titleId}
+        {@attach showsFieldOverKeyboard}
+        class="flex-1 scroll-py-xs overflow-y-auto p-lg"
+      >
         <ReadingSettingsContent
           {orientation}
           {settings}

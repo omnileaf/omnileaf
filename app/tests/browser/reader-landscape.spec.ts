@@ -17,6 +17,7 @@ import {
   markStripSeen,
   openLongStrip,
   readerBackend,
+  readerBook,
   READER_MORE,
   servePages,
   tallStripBackend,
@@ -35,6 +36,8 @@ const SPLIT_SCREEN = { width: 470, height: 426 };
 const IPHONE_LANDSCAPE = { width: 844, height: 390 };
 const SMALL_IPHONE_LANDSCAPE = { width: 812, height: 375 };
 const NARROW_WINDOW = { width: 240, height: 640 };
+const FOCUS_RING = 4;
+const WITH_KEYBOARD = { width: 952, height: 196 };
 const CAMERA = 68;
 const SYSTEM_BAR = 24;
 const PLATFORM_GAP = 8;
@@ -142,6 +145,24 @@ async function expectSheetsClear(page: Page): Promise<void> {
     await page.keyboard.press("Escape");
     await expect(sheet).toHaveCount(0);
   }
+}
+
+async function expectWhollyIn(field: Locator, pane: Locator): Promise<void> {
+  await expect(field).toBeFocused();
+  await expect(field).toBeInViewport({ ratio: 1 });
+  await expect(async () => {
+    const room = await boxOf(pane);
+    const { y, height } = await boxOf(field);
+    expect(y - FOCUS_RING).toBeGreaterThanOrEqual(room.y);
+    expect(y + height + FOCUS_RING).toBeLessThanOrEqual(room.y + room.height);
+  }).toPass({ timeout: 3000 });
+}
+
+async function openTheKeyboard(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    document.documentElement.toggleAttribute("data-keyboard-shown", true);
+  });
+  await page.setViewportSize(WITH_KEYBOARD);
 }
 
 async function expectClearOfTheCamera(page: Page, sides: Sides): Promise<void> {
@@ -307,6 +328,55 @@ test.describe("a reader turned on its side on Android", () => {
       await expectSheetsClear(page);
     },
   );
+
+  test.describe("with the keyboard open", () => {
+    test.use({
+      backend: {
+        ...DEFAULT_BACKEND,
+        openBook: () => ({ ...readerBook(MIDDLE_PAGES), bookmarkedPages: [] }),
+      },
+    });
+
+    for (const { name, open } of [
+      {
+        name: "a bookmark's note",
+        open: async (page: Page) => {
+          await page
+            .getByRole("button", { name: "Bookmark notes", exact: true })
+            .click();
+          return page.getByRole("textbox", { name: /^Note for page/ });
+        },
+      },
+      {
+        name: "a preset's name",
+        open: async (page: Page) => {
+          await page
+            .getByRole("button", { name: "Save preset", exact: true })
+            .click();
+          return page.getByRole("textbox", { name: "Preset name" });
+        },
+      },
+    ]) {
+      test(
+        `shows the whole field while ${name} is typed over the keyboard`,
+        { tag: "@native" },
+        async ({ page }) => {
+          await keepClearOf(page, { left: CAMERA, right: 0 });
+          await openReader(page);
+          await openSettings(page);
+          const field = await open(page);
+          await field.tap();
+          await openTheKeyboard(page);
+
+          const pane = page.getByRole("complementary", {
+            name: "Reading settings",
+          });
+          await expect.poll(async () => (await boxOf(pane)).y).toBe(SYSTEM_BAR);
+          await expectWhollyIn(field, pane.locator("[data-reader-settings]"));
+        },
+      );
+    }
+  });
 
   test(
     "keeps Guided panels' own bar beside the camera",
