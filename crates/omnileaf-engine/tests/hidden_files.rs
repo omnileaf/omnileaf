@@ -156,6 +156,26 @@ async fn removes_a_book_whose_file_of_a_hidden_type_no_longer_opens_once_it_resc
 
 #[cfg(not(feature = "rar"))]
 #[tokio::test]
+async fn files_a_book_under_its_new_name_once_its_file_of_a_hidden_type_no_longer_opens() {
+    let hiding = Hiding::new("hide-turned-rar-moved").await;
+    hiding.hide_like("v02").await;
+    write_book(&hiding.file("v00.cbz"), 2);
+    hiding.write_rar("v02.cbr");
+
+    let outcome = hiding.rescan().await;
+
+    assert_eq!(
+        outcome,
+        RescanOutcome::Rescanned(FileChanges {
+            moved: Some(1),
+            ..FileChanges::default()
+        })
+    );
+    assert_eq!(hiding.scanned.books_in(SERIES), ["v00", "v01"]);
+}
+
+#[cfg(not(feature = "rar"))]
+#[tokio::test]
 async fn rescans_a_folder_left_with_only_hidden_files_rather_than_finding_it_empty() {
     let hiding = Hiding::new("hide-only-hidden-left").await;
     hiding.hide_like("v02").await;

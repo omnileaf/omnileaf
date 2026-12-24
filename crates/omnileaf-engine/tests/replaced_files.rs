@@ -4,14 +4,24 @@
     reason = "each test changes the files of its own scratch folder, so a failed set-up should stop the test"
 )]
 
+#[expect(
+    dead_code,
+    reason = "these tests write archives of their own, so the other kinds of book go unused"
+)]
 mod books;
 mod numbered_shelf;
 mod support;
 mod tree_of_folder;
 
-use std::{collections::BTreeMap, fs, path::Path};
+use std::{
+    collections::BTreeMap,
+    fs,
+    path::Path,
+    time::{Duration, SystemTime},
+};
 
 use numbered_shelf::{CutOff, NumberedShelf, Reading, SERIES, TREE, volume};
+use omnileaf_engine::FileChanges;
 use omnileaf_formats::{fingerprint_book, pages_digest};
 use omnileaf_sync_proto::BookId;
 use omnileaf_testkit::{Compression, colliding_books};
@@ -20,6 +30,8 @@ use tree_of_folder::TreeOfFolder;
 
 const NEW: u64 = 900;
 const ONE_MORE_THAN_A_BATCH: u32 = 33;
+const ALIKE: Duration = Duration::from_secs(1_700_000_000);
+const ALIKE_BYTES: usize = 60_000;
 const ELSEWHERE: &str = "Sample Series 05/v01.cbz";
 const STAYS_ELSEWHERE: &str = "Sample Series 05/v02.cbz";
 
@@ -459,4 +471,307 @@ async fn invariant_two_books_of_one_fingerprint_arriving_as_the_first_s_file_is_
             [shelf.book(NEW), shared, split]
         );
     }
+}
+
+fn series(shelf: &NumberedShelf, books: &[(&str, u64)]) -> Vec<(String, BookId)> {
+    books
+        .iter()
+        .map(|(title, number)| ((*title).to_owned(), shelf.book(*number)))
+        .collect()
+}
+
+#[tokio::test]
+async fn keeps_a_series_whose_copies_are_renumbered_in_another_folder() {
+    for copied_as in ["Sample Series 05", SERIES] {
+        let copies = [1, 2, 3, 4].map(|number| format!("{copied_as}/v{number:02}.cbz"));
+        let mut shelf = NumberedShelf::new("filed-second-folder", 4).await;
+        let books: Vec<(&str, u64)> = copies.iter().map(String::as_str).zip(1..).collect();
+        shelf.link_another(&books).await;
+        let before = shelf.listed();
+        fs::remove_file(shelf.path_in(1, &copies[0])).unwrap();
+        for number in 1..4 {
+            let to = shelf.path_in(1, &copies[number - 1]);
+            fs::rename(shelf.path_in(1, &copies[number]), &to).unwrap();
+            shelf.touch(&to);
+        }
+
+        shelf.rescan_of(1).await;
+
+        assert_eq!(shelf.listed(), before, "copied as {copied_as}");
+    }
+}
+
+#[tokio::test]
+async fn keeps_a_touched_book_in_its_series_when_a_copy_is_added_elsewhere() {
+    let shelf = NumberedShelf::new("filed-touched-copied", 2).await;
+    let before = shelf.listed();
+    shelf.touch(&shelf.path(&volume(1)));
+    let copy = shelf.path("Sample Series 09/v07.cbz");
+    fs::create_dir_all(copy.parent().unwrap()).unwrap();
+    shelf.put(&copy, 1);
+
+    let changes = shelf.rescan().await;
+
+    assert_eq!(shelf.listed(), before);
+    assert_eq!(
+        changes,
+        FileChanges {
+            added: Some(1),
+            updated: Some(1),
+            ..FileChanges::default()
+        }
+    );
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn keeps_a_touched_book_in_its_series_when_it_was_locked_as_a_copy_was_added() {
+    let shelf = NumberedShelf::new("filed-locked-copied", 2).await;
+    let before = shelf.listed();
+    let touched = shelf.path(&volume(1));
+    shelf.touch(&touched);
+    NumberedShelf::lock(&touched);
+    let copy = shelf.path("Sample Series 09/v07.cbz");
+    fs::create_dir_all(copy.parent().unwrap()).unwrap();
+    shelf.put(&copy, 1);
+
+    shelf.rescan().await;
+    assert_eq!(shelf.listed(), before);
+    NumberedShelf::unlock(&touched);
+    shelf.rescan().await;
+
+    assert_eq!(shelf.listed(), before);
+}
+
+#[tokio::test]
+async fn keeps_the_first_series_when_both_copies_of_it_are_renumbered() {
+    let shelf = NumberedShelf::new("filed-both-renumbered", 3).await;
+    for number in 1..=3 {
+        let copy = shelf.path(&format!("Sample Series 08/v{number:02}.cbz"));
+        fs::create_dir_all(copy.parent().unwrap()).unwrap();
+        shelf.put(&copy, number);
+    }
+    shelf.rescan().await;
+    for series in [SERIES, "Sample Series 08"] {
+        let path = |number: u32| shelf.path(&format!("{series}/v{number:02}.cbz"));
+        fs::remove_file(path(1)).unwrap();
+        for number in 2..=3 {
+            fs::rename(path(number), path(number - 1)).unwrap();
+            shelf.touch(&path(number - 1));
+        }
+    }
+
+    shelf.rescan().await;
+
+    assert_eq!(
+        shelf.listed(),
+        BTreeMap::from([(SERIES.to_owned(), series(&shelf, &[("v01", 2), ("v02", 3)]))])
+    );
+}
+
+#[tokio::test]
+async fn files_a_book_renumbered_and_copied_at_once_where_it_was_renumbered() {
+    let shelf = NumberedShelf::new("filed-renumbered-copied", 3).await;
+    shelf.remove(1);
+    shelf.rename(&[(2, 1), (3, 2)]);
+    let copy = shelf.path("Sample Series 09/v07.cbz");
+    fs::create_dir_all(copy.parent().unwrap()).unwrap();
+    shelf.put(&copy, 2);
+
+    let changes = shelf.rescan().await;
+
+    assert_eq!(
+        shelf.listed(),
+        BTreeMap::from([(SERIES.to_owned(), series(&shelf, &[("v01", 2), ("v02", 3)]))])
+    );
+    assert_eq!(
+        changes,
+        FileChanges {
+            added: Some(1),
+            updated: Some(2),
+            ..FileChanges::default()
+        }
+    );
+}
+
+/// Puts a book in as a file of one size and time whichever it is, so that only a newer details reader looks into it again.
+fn put_alike(shelf: &NumberedShelf, file: u32, number: u64) {
+    let path = shelf.path(&volume(file));
+    shelf.put(&path, number);
+    let padded = with_comment(fs::read(&path).unwrap(), ALIKE_BYTES);
+    fs::write(&path, padded).unwrap();
+    fs::File::options()
+        .write(true)
+        .open(&path)
+        .unwrap()
+        .set_modified(SystemTime::UNIX_EPOCH + ALIKE)
+        .unwrap();
+}
+
+/// The archive made as long as asked by the comment a ZIP may end in, whose length its last two bytes tell.
+fn with_comment(mut archive: Vec<u8>, length: usize) -> Vec<u8> {
+    let comment = length - archive.len();
+    archive.truncate(archive.len() - 2);
+    archive.extend(u16::try_from(comment).unwrap().to_le_bytes());
+    archive.resize(length, b' ');
+    archive
+}
+
+fn forget_the_details_read(shelf: &NumberedShelf) {
+    shelf
+        .connection()
+        .execute("UPDATE book_details SET reader_version = 0", [])
+        .unwrap();
+}
+
+#[tokio::test]
+async fn invariant_alike_files_swapped_before_a_newer_details_reader_keep_their_reading_and_names()
+{
+    let shelf = NumberedShelf::new("replaced-alike-swapped", 2).await;
+    put_alike(&shelf, 1, 1);
+    put_alike(&shelf, 2, 2);
+    shelf.rescan().await;
+    shelf.read(1).await;
+    let [first, second] = [1, 2].map(|number| shelf.path(&volume(number)));
+    let aside = first.with_extension("aside");
+    fs::rename(&first, &aside).unwrap();
+    fs::rename(&second, &first).unwrap();
+    fs::rename(&aside, &second).unwrap();
+    forget_the_details_read(&shelf);
+
+    for _ in 0..2 {
+        shelf.rescan().await;
+
+        shelf.assert_volumes(&[(1, 2), (2, 1)]);
+        shelf.assert_read_only(&[1]);
+        assert_eq!(
+            shelf.listed(),
+            BTreeMap::from([(SERIES.to_owned(), series(&shelf, &[("v01", 2), ("v02", 1)]))])
+        );
+    }
+}
+
+#[tokio::test]
+async fn hands_reading_over_to_a_new_book_of_the_same_size_and_time_a_newer_details_reader_finds() {
+    let shelf = NumberedShelf::new("replaced-alike-new", 2).await;
+    put_alike(&shelf, 1, 1);
+    shelf.rescan().await;
+    shelf.read(1).await;
+    put_alike(&shelf, 1, NEW);
+    forget_the_details_read(&shelf);
+
+    shelf.rescan().await;
+
+    shelf.assert_volumes(&[(1, NEW), (2, 2)]);
+    let read = Reading::of(shelf.book(1));
+    assert_eq!(
+        shelf.readings(),
+        BTreeMap::from([(shelf.book(1), read.clone()), (shelf.book(NEW), read)])
+    );
+}
+
+#[tokio::test]
+async fn counts_the_one_file_at_a_new_number_as_moved_when_a_series_is_renumbered() {
+    let shelf = NumberedShelf::new("replaced-counts", 3).await;
+    shelf.rename(&[(1, 2), (2, 3), (3, 4)]);
+
+    let changes = shelf.rescan().await;
+
+    assert_eq!(
+        changes,
+        FileChanges {
+            moved: Some(1),
+            updated: Some(2),
+            ..FileChanges::default()
+        }
+    );
+}
+
+#[tokio::test]
+async fn keeps_a_book_s_name_when_its_copy_is_replaced_and_another_added() {
+    let shelf = NumberedShelf::new("filed-copy-replaced", 2).await;
+    let copy = shelf.path("Sample Series 03/v05.cbz");
+    fs::create_dir_all(copy.parent().unwrap()).unwrap();
+    shelf.put(&copy, 1);
+    shelf.rescan().await;
+    let mut expected = shelf.listed();
+    shelf.put(&copy, NEW);
+    let added = shelf.path("Sample Series 02/v09.cbz");
+    fs::create_dir_all(added.parent().unwrap()).unwrap();
+    shelf.put(&added, 1);
+
+    let changes = shelf.rescan().await;
+
+    expected.insert(
+        "Sample Series 03".to_owned(),
+        series(&shelf, &[("v05", NEW)]),
+    );
+    assert_eq!(shelf.listed(), expected);
+    assert_eq!(
+        changes,
+        FileChanges {
+            added: Some(1),
+            updated: Some(1),
+            ..FileChanges::default()
+        }
+    );
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn counts_a_copy_as_added_while_the_folder_of_the_first_cannot_be_listed() {
+    let shelf = NumberedShelf::new("filed-copy-unlisted", 2).await;
+    let copy = shelf.path("Sample Series 03/v05.cbz");
+    fs::create_dir_all(copy.parent().unwrap()).unwrap();
+    shelf.put(&copy, 1);
+    shelf.rescan().await;
+    shelf.put(&copy, NEW);
+    let added = shelf.path("Sample Series 02/v09.cbz");
+    fs::create_dir_all(added.parent().unwrap()).unwrap();
+    shelf.put(&added, 1);
+    let unlisted = shelf.path(SERIES);
+    NumberedShelf::lock(&unlisted);
+
+    let changes = shelf.rescan().await;
+    NumberedShelf::unlock(&unlisted);
+
+    assert_eq!(
+        changes,
+        FileChanges {
+            added: Some(1),
+            updated: Some(1),
+            unreadable_folders: Some(1),
+            ..FileChanges::default()
+        }
+    );
+    assert_eq!(
+        shelf.listed()[SERIES],
+        series(&shelf, &[("v01", 1), ("v02", 2)])
+    );
+}
+
+#[tokio::test]
+async fn files_a_book_where_it_was_renamed_while_a_copy_of_it_is_touched() {
+    let shelf = NumberedShelf::new("filed-renamed-copy-touched", 2).await;
+    let copy = shelf.path("Sample Series 00/v05.cbz");
+    fs::create_dir_all(copy.parent().unwrap()).unwrap();
+    shelf.put(&copy, 1);
+    shelf.rescan().await;
+    shelf.rename(&[(1, 7)]);
+    shelf.touch(&copy);
+
+    let changes = shelf.rescan().await;
+
+    assert_eq!(
+        shelf.listed(),
+        BTreeMap::from([(SERIES.to_owned(), series(&shelf, &[("v02", 2), ("v07", 1)]))])
+    );
+    assert_eq!(
+        changes,
+        FileChanges {
+            moved: Some(1),
+            updated: Some(1),
+            ..FileChanges::default()
+        }
+    );
 }

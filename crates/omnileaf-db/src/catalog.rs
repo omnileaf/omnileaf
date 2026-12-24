@@ -157,9 +157,9 @@ pub use root_names::{
 pub use root_share::{remember_root_share, root_share};
 pub(crate) use scanned_book::record_rescanned_books;
 pub use scanned_book::{
-    BookFile, RescanBatch, ScannedBook, ScannedPlacement, record_identified_books,
-    record_moved_books, record_scanned_books, record_verified_move_details,
-    record_verified_placements,
+    BookFile, RefiledBook, RenumberedBook, RescanBatch, ScannedBook, ScannedPlacement,
+    record_identified_books, record_moved_books, record_scanned_books,
+    record_verified_move_details, record_verified_placements,
 };
 pub use search_findings::{
     MATCHED_FIELDS_NAMED, MatchedField, ReadingPlace, SeriesFindings, in_one_read, search_findings,

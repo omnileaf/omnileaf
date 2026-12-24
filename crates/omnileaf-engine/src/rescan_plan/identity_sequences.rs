@@ -105,10 +105,10 @@ impl Shelf {
     async fn read(&mut self, locations: &[&str], gone: &[&str]) {
         self.stamp += 1;
         let mut reads = Vec::new();
-        let mut gone_books = BTreeMap::new();
+        let mut plan = Plan::default();
         for location in gone {
             if let Some(book) = self.book_at(location).await {
-                *gone_books.entry(book).or_insert(0) += 1;
+                plan.note_gone(PathBuf::from(location), book);
             }
         }
         for location in locations {
@@ -147,10 +147,6 @@ impl Shelf {
             .await
             .unwrap();
         let removed = identities.removed().clone();
-        let mut plan = Plan {
-            gone_books,
-            ..Plan::default()
-        };
         let recording = plan.sort(reads, &removed, identities);
         self.store
             .record_rescan_batch(recording, Arc::new(BTreeSet::new()))

@@ -1039,7 +1039,12 @@ async fn invariant_a_renumbered_file_read_only_by_a_later_rescan_takes_nothing_a
     let second_s_content = pages_digest(&volumes.file(1)).unwrap().as_bytes().to_vec();
 
     volumes.folder.rescan().await;
-    volumes.assert_holds(&[(1, second)], &[second]);
+    let at = |number: u32| PathBuf::from(SERIES_01).join(format!("{}.cbz", volume(number)));
+    assert_eq!(
+        volumes.files_and_books(),
+        [(at(1), second), (at(2), second)]
+    );
+    volumes.assert_holds(&[(2, second)], &[second]);
     assert_eq!(
         volumes.marked_contents(),
         [(second, second_s_content.clone())]
@@ -1047,8 +1052,9 @@ async fn invariant_a_renumbered_file_read_only_by_a_later_rescan_takes_nothing_a
     fs::set_permissions(volumes.file(2), fs::Permissions::from_mode(0o644)).unwrap();
 
     volumes
-        .hold_after_each_of_two_rescans(&[(1, second), (2, third)], &[second])
+        .hold_after_each_of_two_rescans(&[(2, third), (2, second)], &[second])
         .await;
+    assert_eq!(volumes.files_and_books(), [(at(1), second), (at(2), third)]);
     assert_eq!(volumes.marked_contents(), [(second, second_s_content)]);
 }
 

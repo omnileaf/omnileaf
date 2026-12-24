@@ -327,6 +327,7 @@ async fn record_batches(
         ))
         .await?;
         scanned = scanned.saturating_add(saturating_u32(read.len()));
+        plan.note_former_files_read(&read, &removed, &identities);
         let read = match &mut replacement {
             Some(replacement) => {
                 identified.keep(&identities);
@@ -453,7 +454,11 @@ impl PendingRenames {
     fn capture(&mut self, recording: &mut RescanBatch) {
         self.identities.keep(&recording.identities);
         let identities = &recording.identities;
-        for book in recording.scanned.iter().chain(&recording.renumbered) {
+        let renumbered = recording
+            .renumbered
+            .iter()
+            .map(|renumbered| &renumbered.book);
+        for book in recording.scanned.iter().chain(renumbered) {
             let id = identities.of(&book.fingerprint, &book.file);
             if self.proof.may_move(id) {
                 self.other_copies.insert(id);

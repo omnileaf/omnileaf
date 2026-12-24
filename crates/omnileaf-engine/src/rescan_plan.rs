@@ -1,10 +1,11 @@
 use std::{
-    collections::{BTreeMap, BTreeSet, VecDeque, btree_map::Entry},
+    collections::{BTreeMap, BTreeSet, VecDeque},
     path::{Path, PathBuf},
 };
 
 use omnileaf_db::catalog::{
-    BookIdentities, ReplacedFile, RescanBatch, ScannedBook, StoredFile, UnreadFiles,
+    BookIdentities, RefiledBook, RenumberedBook, ReplacedFile, RescanBatch, ScannedBook,
+    ScannedPlacement, StoredFile, UnreadFiles,
 };
 use omnileaf_sync_proto::BookId;
 
@@ -37,16 +38,37 @@ pub(crate) struct KnownFile {
     location: PathBuf,
 }
 
+/// A file whose row names a book it may no longer hold.
+struct FormerFile {
+    location: PathBuf,
+    state: FormerState,
+    is_accounted_for: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum FormerState {
+    NotReadYet,
+    HoldsAnother,
+    Gone,
+}
+
+/// A book found at a new place before every former file of it was read.
+struct FiledForNow {
+    id: BookId,
+    placement: ScannedPlacement,
+    is_uncounted: bool,
+}
+
 #[derive(Default)]
 pub(crate) struct Plan {
     changes: FileChanges,
     unread: UnreadBooks,
     gone: Vec<PathBuf>,
-    gone_books: BTreeMap<BookId, u32>,
+    former_files: BTreeMap<BookId, Vec<FormerFile>>,
+    filed_for_now: Vec<FiledForNow>,
     replacing_root: bool,
     observe_unchanged: bool,
     pub(crate) unchanged: Vec<(PathBuf, BookId)>,
-    left_its_files: BTreeSet<BookId>,
     held_back: VecDeque<ReadBook>,
     unread_files: UnreadFiles,
 }
@@ -83,26 +105,24 @@ impl Plan {
             observe_unchanged: root_was_replaced,
             ..Self::default()
         };
-        let mut in_unchanged_files = Vec::new();
+        let mut still_held = BTreeSet::new();
         for found in layout.books {
-            let location = found.path.strip_prefix(&target.folder);
-            let stored_book = location
+            let stored_book = found
+                .path
+                .strip_prefix(&target.folder)
                 .ok()
                 .and_then(|location| stored.get(location))
                 .map(|file| file.book);
             let read = plan.compare(target, found, &mut stored);
-            match (&read, stored_book) {
-                (
-                    Some(ToRead {
-                        known: Known::Changed(file),
-                        ..
-                    }),
-                    _,
-                ) => {
-                    plan.left_its_files.insert(file.book);
+            match &read {
+                Some(ToRead {
+                    known: Known::Changed(file) | Known::DetailsUnread(file),
+                    ..
+                }) => {
+                    plan.note_former(file.book, file.location.clone(), FormerState::NotReadYet);
                 }
-                (_, Some(book)) => in_unchanged_files.push(book),
-                (_, None) => {}
+                Some(_) => {}
+                None => still_held.extend(stored_book),
             }
             to_read.extend(read);
         }
@@ -112,18 +132,15 @@ impl Plan {
                 .iter()
                 .any(|unreadable| location.starts_with(unreadable))
             {
-                in_unchanged_files.push(file.book);
+                still_held.insert(file.book);
             } else if plan.replacing_root && !file.rename_eligible {
                 plan.gone.push(location);
             } else {
-                plan.left_its_files.insert(file.book);
                 plan.note_gone(location, file.book);
             }
         }
-        if !plan.left_its_files.is_empty() {
-            for book in &in_unchanged_files {
-                plan.left_its_files.remove(book);
-            }
+        for book in still_held {
+            plan.note_still_held(book);
         }
         (plan, to_read)
     }
@@ -185,8 +202,120 @@ impl Plan {
         batch
     }
 
-    fn has_left_its_files(&self, book: BookId) -> bool {
-        !self.replacing_root && self.left_its_files.contains(&book)
+    /// Notes for each file read which held a book before whether it still does, so far as the read tells.
+    pub(crate) fn note_former_files_read(
+        &mut self,
+        read: &[ReadBook],
+        removed: &BTreeSet<BookId>,
+        identities: &BookIdentities,
+    ) {
+        for ReadBook { book, known } in read {
+            let (Known::Changed(former) | Known::DetailsUnread(former)) = known else {
+                continue;
+            };
+            let still_holds_it = match book {
+                Ok(book) => {
+                    let id = identities.of(&book.fingerprint, &book.file);
+                    id == former.book && !removed.contains(&id)
+                }
+                Err(unread) => !unread.is_hidden(),
+            };
+            if still_holds_it {
+                self.note_still_held(former.book);
+            } else if let Some(file) = self
+                .former_files
+                .get_mut(&former.book)
+                .into_iter()
+                .flatten()
+                .find(|file| file.location == former.location)
+            {
+                file.state = FormerState::HoldsAnother;
+            }
+        }
+    }
+
+    /// Accounts for one former file in that state by the place its book was found at, so that no further copy of the book counts as moved from it.
+    fn moved_from(&mut self, book: BookId, state: FormerState) -> bool {
+        let former = self
+            .former_files
+            .get_mut(&book)
+            .into_iter()
+            .flatten()
+            .find(|file| file.state == state && !file.is_accounted_for);
+        former.is_some_and(|file| {
+            file.is_accounted_for = true;
+            true
+        })
+    }
+
+    fn has_former_files(&self, book: BookId) -> bool {
+        self.former_files.contains_key(&book)
+    }
+
+    /// Leaves a book only the former files that are gone, since one it still has in place shows that it did not move from the others.
+    fn note_still_held(&mut self, book: BookId) {
+        if let Some(files) = self.former_files.get_mut(&book) {
+            files.retain(|file| file.state == FormerState::Gone);
+        }
+    }
+
+    fn waits_for_a_former_file(&self, book: BookId) -> bool {
+        self.former_files.get(&book).is_some_and(|files| {
+            files
+                .iter()
+                .any(|file| file.state == FormerState::NotReadYet)
+        })
+    }
+
+    fn files_left_by(&self, book: BookId) -> BTreeSet<PathBuf> {
+        self.former_files
+            .get(&book)
+            .into_iter()
+            .flatten()
+            .filter(|file| file.state != FormerState::NotReadYet)
+            .map(|file| file.location.clone())
+            .collect()
+    }
+
+    /// Files a book by where it was found now if every other file left it, and looks again later if one is not read yet.
+    fn renumber(&mut self, id: BookId, book: ScannedBook, is_uncounted: bool) -> RenumberedBook {
+        if self.waits_for_a_former_file(id) {
+            self.filed_for_now.push(FiledForNow {
+                id,
+                placement: book.clone().into_parts().0,
+                is_uncounted,
+            });
+        } else if is_uncounted {
+            one_more(&mut self.changes.added);
+        }
+        RenumberedBook {
+            book,
+            left: self.files_left_by(id),
+        }
+    }
+
+    fn take_books_to_refile(&mut self) -> Vec<RefiledBook> {
+        let (waiting, ready): (Vec<_>, Vec<_>) = std::mem::take(&mut self.filed_for_now)
+            .into_iter()
+            .partition(|filed| self.waits_for_a_former_file(filed.id));
+        self.filed_for_now = waiting;
+        ready
+            .into_iter()
+            .map(|filed| {
+                if filed.is_uncounted {
+                    if self.moved_from(filed.id, FormerState::HoldsAnother) {
+                        one_more(&mut self.changes.moved);
+                    } else {
+                        one_more(&mut self.changes.added);
+                    }
+                }
+                RefiledBook {
+                    id: filed.id,
+                    left: self.files_left_by(filed.id),
+                    placement: filed.placement,
+                }
+            })
+            .collect()
     }
 
     pub(crate) fn sort(
@@ -199,6 +328,7 @@ impl Plan {
             replacing_root: self.replacing_root,
             scope_named_joins: self.observe_unchanged,
             unread: self.unread_files.clone(),
+            refiled: self.take_books_to_refile(),
             ..RescanBatch::default()
         };
         recording.replaced = read
@@ -233,19 +363,26 @@ impl Plan {
                 Known::DetailsUnread(kept) if kept.book == id => recording.scanned.push(book),
                 Known::Changed(previous) | Known::DetailsUnread(previous) => {
                     one_more(&mut self.changes.updated);
-                    if previous.book != id && self.has_left_its_files(id) {
-                        recording.renumbered.push(book);
+                    if previous.book != id && self.has_former_files(id) {
+                        let _ = self.moved_from(id, FormerState::HoldsAnother)
+                            || self.moved_from(id, FormerState::Gone);
+                        recording.renumbered.push(self.renumber(id, book, false));
                     } else {
                         recording.scanned.push(book);
                     }
                 }
-                Known::NotYet if self.take_gone(id) => {
+                Known::NotYet if self.moved_from(id, FormerState::Gone) => {
                     one_more(&mut self.changes.moved);
                     recording.moved.push(book);
                 }
-                Known::NotYet if self.has_left_its_files(id) => {
-                    one_more(&mut self.changes.moved);
-                    recording.renumbered.push(book);
+                Known::NotYet if self.has_former_files(id) => {
+                    let is_moved = self.moved_from(id, FormerState::HoldsAnother);
+                    if is_moved {
+                        one_more(&mut self.changes.moved);
+                    }
+                    recording
+                        .renumbered
+                        .push(self.renumber(id, book, !is_moved));
                 }
                 Known::NotYet => {
                     one_more(&mut self.changes.added);
@@ -337,22 +474,21 @@ impl Plan {
     }
 
     fn note_gone(&mut self, location: PathBuf, book: BookId) {
-        let files = self.gone_books.entry(book).or_insert(0);
-        *files = files.saturating_add(1);
+        self.note_former(book, location.clone(), FormerState::Gone);
         self.gone.push(location);
     }
 
-    fn take_gone(&mut self, book: BookId) -> bool {
-        let Entry::Occupied(mut files) = self.gone_books.entry(book) else {
-            return false;
-        };
-        let left = files.get().saturating_sub(1);
-        if left == 0 {
-            files.remove();
+    fn note_former(&mut self, book: BookId, location: PathBuf, state: FormerState) {
+        let files = self.former_files.entry(book).or_default();
+        if let Some(file) = files.iter_mut().find(|file| file.location == location) {
+            file.state = state;
         } else {
-            files.insert(left);
+            files.push(FormerFile {
+                location,
+                state,
+                is_accounted_for: false,
+            });
         }
-        true
     }
 }
 
@@ -711,11 +847,8 @@ mod tests {
             .await
             .unwrap();
         let split = BookId::split(&moved.fingerprint, &pages(2)).unwrap();
-        let mut plan = Plan {
-            gone: vec![PathBuf::from(SPLIT)],
-            gone_books: BTreeMap::from([(split, 1)]),
-            ..Plan::default()
-        };
+        let mut plan = Plan::default();
+        plan.note_gone(PathBuf::from(SPLIT), split);
 
         let recording = plan.sort(
             vec![ReadBook {
