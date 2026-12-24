@@ -7,6 +7,7 @@
   import { Icon } from "#lib/components/ui/icon/index.ts";
   import { Input } from "#lib/components/ui/input/index.ts";
 
+  import { ignoreRepeatedPress } from "./chip-removal.ts";
   import {
     ANDROID_ADD_CHIP,
     ANDROID_ADD_CHIP_PLUS,
@@ -113,7 +114,13 @@
     {@render typing(SHEET_ADD_ROW_FIELD)}
   </div>
 {:else if isSheet}
-  <button bind:this={ref} type="button" class={SHEET_ADD_ROW} onclick={press}>
+  <button
+    bind:this={ref}
+    type="button"
+    class={SHEET_ADD_ROW}
+    onkeydown={ignoreRepeatedPress}
+    onclick={press}
+  >
     {@render plusColumn()}
     {label}
   </button>
@@ -130,6 +137,7 @@
     type="button"
     variant="secondary"
     size="small"
+    onkeydown={ignoreRepeatedPress}
     onclick={press}
   >
     <Plus size={MACOS_ICON_SIZE} aria-hidden="true" />
@@ -146,6 +154,7 @@
       isAndroid && ANDROID_DETAIL_CHIP,
       isAndroid && ANDROID_ADD_CHIP,
     )}
+    onkeydown={ignoreRepeatedPress}
     onclick={press}
   >
     {#if isAndroid}
