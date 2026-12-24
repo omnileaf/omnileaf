@@ -80,10 +80,14 @@
   let leastContent = $state(0);
 
   $effect.pre(() => {
-    if (!isOpen) {
-      leastContent = 0;
+    if (isOpen) {
+      fitContent();
     }
   });
+
+  function fitContent(): void {
+    leastContent = 0;
+  }
 
   function chooseInSheet(chosen: LibraryView): void {
     leastContent =
@@ -98,6 +102,8 @@
     opener?.focus({ preventScroll: true });
   }
 </script>
+
+<svelte:window onresize={fitContent} />
 
 {#if showsButton}
   <Tooltip
