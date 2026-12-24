@@ -33,6 +33,7 @@ const LANDSCAPE = { width: 952, height: 426 };
 const SHORT_LANDSCAPE = { width: 780, height: 360 };
 const SPLIT_SCREEN = { width: 470, height: 426 };
 const IPHONE_LANDSCAPE = { width: 844, height: 390 };
+const NARROW_WINDOW = { width: 240, height: 640 };
 const CAMERA = 68;
 const SYSTEM_BAR = 24;
 const PLATFORM_GAP = 8;
@@ -281,6 +282,7 @@ test.describe("a reader turned on its side on Android", () => {
       await openReader(page);
       await page.getByRole("button", { name: READER_MORE }).click();
       await page.getByText("Guided panels", { exact: true }).click();
+      await expect(page.getByRole("dialog")).toHaveCount(0);
       const bar = page.getByRole("group", { name: "Guided panels" });
       await expect(bar).toBeVisible();
       await settle(bar);
@@ -288,6 +290,25 @@ test.describe("a reader turned on its side on Android", () => {
       await expectClearOnBothSides(page);
       await page.setViewportSize(LANDSCAPE);
       await expectClearOnBothSides(page);
+    },
+  );
+
+  test(
+    "gives Guided panels' own bar all but 8 px at each side of a narrow window",
+    { tag: "@native" },
+    async ({ page }) => {
+      await page.setViewportSize(NARROW_WINDOW);
+      await openReader(page);
+      await page.getByRole("button", { name: READER_MORE }).click();
+      await page.getByText("Guided panels", { exact: true }).click();
+      await expect(page.getByRole("dialog")).toHaveCount(0);
+      const bar = page.getByRole("group", { name: "Guided panels" });
+      await expect(bar).toBeVisible();
+      await settle(bar);
+
+      const { x, width } = await boxOf(bar);
+      expect(x).toBe(PLATFORM_GAP);
+      expect(width).toBe(NARROW_WINDOW.width - 2 * PLATFORM_GAP);
     },
   );
 

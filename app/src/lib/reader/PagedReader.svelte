@@ -3105,7 +3105,7 @@
     />
     {#if showsModeBar}
       <div
-        class="pointer-events-none absolute inset-x-none inset-be-reader-bar-bottom flex justify-center ps-reader-bar-start pe-reader-bar-end"
+        class="pointer-events-none absolute inset-x-none inset-be-reader-bar-bottom flex justify-center ps-series-bar-start pe-series-bar-end"
         style:margin-bottom="{guidanceOffset}px"
         inert={coversPage}
       >
