@@ -533,6 +533,7 @@ test("leaves the tap zones, a page filter, cropping and the timer as they were",
     page.getByRole("button", { name: "Pause", exact: true }),
   ).toBeVisible();
   await closeSettings(page);
+  await framesPassed(page);
   const before = await boxes();
 
   await rotate(page, 1);
