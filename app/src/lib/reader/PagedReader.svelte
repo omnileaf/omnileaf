@@ -165,7 +165,10 @@
     forgetPagedInto,
     moveWithinReader,
   } from "#lib/reader/reader-origin.ts";
-  import type { ReaderWayBack } from "#lib/reader/reader-way-back.ts";
+  import {
+    leadsBackToSeries,
+    type ReaderWayBack,
+  } from "#lib/reader/reader-way-back.ts";
   import { getSkipUpNextSetting } from "#lib/up-next/skip-up-next.svelte.ts";
   import UpNext from "#lib/up-next/UpNext.svelte";
 
@@ -2569,6 +2572,7 @@
       onBack={() => {
         void leaveReader();
       }}
+      goesBackToSeries={leadsBackToSeries(wayBack)}
       next={named.next}
       {nextHref}
       direction={reading.direction}
@@ -2804,6 +2808,7 @@
             backHref={wayBack.href}
             backLabel={wayBack.label}
             isBackToSeries={wayBack.isSeries}
+            goesBackToSeries={leadsBackToSeries(wayBack)}
             onBack={() => {
               void leaveReader();
             }}

@@ -38,6 +38,7 @@
     readerCommandButton,
     readerIconSize,
   } from "./reader-bar.ts";
+  import { onPlainClick } from "./reader-origin.ts";
   import { getReaderChrome } from "./reader-chrome.svelte.ts";
   import ReaderBackArrow from "./ReaderBackArrow.svelte";
   import ReaderCommandLabel from "./ReaderCommandLabel.svelte";
@@ -57,6 +58,7 @@
     backLabel,
     isBackToSeries,
     onBack,
+    goesBackToSeries = false,
     isInLibrary,
     platform,
     seriesTitle,
@@ -81,6 +83,8 @@
     backLabel: string;
     isBackToSeries: boolean;
     onBack: () => void;
+    /** Whether going back lands on the series, so the link naming it goes back too. */
+    goesBackToSeries?: boolean;
     isInLibrary: boolean;
     platform: Platform;
     seriesTitle: string;
@@ -301,6 +305,7 @@
       <BreadcrumbItem class="min-inline-none">
         <a
           href={seriesHref}
+          onclick={goesBackToSeries ? onPlainClick(onBack) : undefined}
           class="-my-xs block truncate py-xs text-muted transition-control max-inline-reader-crumb-series hover:text-foreground"
         >
           {seriesTitle}
