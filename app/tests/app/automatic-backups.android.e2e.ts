@@ -331,6 +331,24 @@ describeOnEmulator("automatic backups", (appSession) => {
   );
 
   test(
+    "takes over the record an older build kept with the library, once",
+    async () => {
+      await forgetBackups(home);
+      const recorded = await runTheJob();
+      await asTheApp(`mv ${RECORD} ${RECORD_FILE}`);
+
+      const status = JSON.parse(
+        String(await appSession().run(READ_STATUS)),
+      ) as BackupStatus;
+
+      expect(status.lastBackup?.place).toBe("homeBackups");
+      expect((await record())?.lastSuccess).toEqual(recorded.lastSuccess);
+      expect((await asTheApp("ls")).split(/\s+/u)).not.toContain(RECORD_FILE);
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  test(
     "keeps only the number of its own backups chosen and never deletes a file it did not write",
     async () => {
       await choose(appSession(), { on: true, every: "day", keep: "three" });

@@ -773,6 +773,9 @@ function buttonStarting(name: string): Locator {
   return xpath(`//main//button[starts-with(normalize-space(), "${name}")]`);
 }
 
+const NEWER_FOLDER = "omnileaf-2099-01-02-0900.omnileaf-backup";
+const NEWER_FILE = "omnileaf-2099-01-01-0900.omnileaf-backup";
+
 /** Exports a library with a shelf, then leaves the test app as a new install that has never been opened. */
 async function exportThenReinstall(
   session: Session,
@@ -853,7 +856,7 @@ describeOnEmulator("bringing a library back at first launch", (appSession) => {
   );
 
   test(
-    "finds the backups an earlier install left in the chosen home folder and restores the newest",
+    "finds the backups an earlier install left in the chosen home folder and restores the newest that is one",
     { timeout: TEST_TIMEOUT_MS },
     async () => {
       await withSampleLibraryOnDevice(async (sample) => {
@@ -871,6 +874,13 @@ describeOnEmulator("bringing a library back at first launch", (appSession) => {
               "cp",
               `'${folder.path}/${file}'`,
               `'${backups}/${file}'`,
+            );
+            await adbShell("mkdir", `'${backups}/${NEWER_FOLDER}'`);
+            await adbShell(
+              "echo",
+              "nothing",
+              ">",
+              `'${backups}/${NEWER_FILE}'`,
             );
             const left = await adbFile(`${backups}/${file}`);
 
