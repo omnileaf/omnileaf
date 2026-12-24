@@ -125,25 +125,38 @@ async function scrollList(page: Page, top: number): Promise<void> {
   }, top);
 }
 
-/** Steps down from the top until the book's row is drawn, as only the rows in view are. */
+/** Jumps to about where the book's row is, then to the row itself, as only the rows near the view are drawn. */
 async function scrollToBook(page: Page, index: number): Promise<void> {
-  await scrollList(page, 0);
   await expect
     .poll(
       async () => {
-        if (await row(page, index).isVisible()) {
-          return true;
-        }
-        await page.getByRole("main").evaluate((main) => {
-          main.scrollBy({ top: main.clientHeight, behavior: "instant" });
-        });
+        const isInView = await page.getByRole("main").evaluate(
+          (main, { title, share }) => {
+            const view = main.getBoundingClientRect();
+            const middle = view.top + view.height / 2;
+            const row = [...main.querySelectorAll('a[data-slot="item"]')].find(
+              (link) => link.textContent.includes(title),
+            );
+            const box = row?.getBoundingClientRect();
+            if (box === undefined) {
+              main.scrollTop = main.scrollHeight * share - view.height / 2;
+              return false;
+            }
+            const away = box.top + box.height / 2 - middle;
+            main.scrollTop += away;
+            return Math.abs(away) < view.height / 4;
+          },
+          {
+            title: shelf.titleOf(index),
+            share: index / shelf.books.length,
+          },
+        );
         await framesPassed(page);
-        return false;
+        return isInView;
       },
       { intervals: [0] },
     )
     .toBe(true);
-  await row(page, index).scrollIntoViewIfNeeded();
 }
 
 async function openBook(page: Page): Promise<void> {
