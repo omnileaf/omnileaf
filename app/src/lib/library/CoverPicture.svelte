@@ -2,6 +2,7 @@
   import { tick, untrack } from "svelte";
   import type { Attachment } from "svelte/attachments";
 
+  import { AndroidPhone } from "./android-phone.svelte.ts";
   import type { CoverStackArtwork } from "./cover-stack-artwork.svelte.ts";
   import { shownCovers } from "./shown-covers.ts";
 
@@ -17,9 +18,7 @@
     travelCover: "tile" | "heading" | undefined;
   } = $props();
 
-  const heldSource = untrack(() =>
-    shownCovers.isHeld(source) ? source : undefined,
-  );
+  const heldSource = untrack(drawnAtOnce);
   let failedSource = $state<string>();
   let displayedSource = $state(heldSource);
   let fadingFrom = $state<string>();
@@ -40,6 +39,15 @@
       }
     }
   });
+
+  /** Only an Android phone hides a cover while it loads, so only there is one the browser still holds drawn without waiting. */
+  function drawnAtOnce(): string | undefined {
+    if (!new AndroidPhone().isOn || !shownCovers.isHeld(source)) {
+      return undefined;
+    }
+    shownCovers.note(source);
+    return source;
+  }
 
   function isAwaited(image: HTMLImageElement, src: string): boolean {
     return image.isConnected && src === source && src !== displayedSource;
