@@ -7,8 +7,8 @@ import { currentPlatform } from "#lib/page/platform.ts";
 
 import { resolvedPathOf } from "./app-path";
 import {
+  carryOnTo,
   type NavigationOptions,
-  navigateTo,
   navigationStartedTo,
   optionsOfLinkClick,
   type StartedNavigation,
@@ -349,7 +349,7 @@ export function giveBackOverlayEntriesBeforeLeavingPage(): void {
     }
     const carried = optionsToCarry(navigation, started);
     navigation.cancel();
-    leaveOverlaysThen(() => navigateTo(resolvedPathOf(to.url), carried));
+    leaveOverlaysThen(() => carryOnTo(resolvedPathOf(to.url), carried));
   });
 }
 

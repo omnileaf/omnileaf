@@ -1,7 +1,13 @@
 import { untrack } from "svelte";
 
-import type { SeriesBookListing, SortDirection } from "#lib/ipc/bindings.ts";
+import type {
+  BookReading,
+  BooksShown,
+  SeriesBookListing,
+  SortDirection,
+} from "#lib/ipc/bindings.ts";
 
+import { isShownBy } from "./books-shown.ts";
 import { type KeptBookPages, seriesBookList } from "./series-books.svelte.ts";
 import type { SeriesId } from "./series-id";
 
@@ -19,7 +25,30 @@ function listingKey(listing: SeriesBookListing): string {
 /** A series' books as they were listed when its page was left. */
 export interface KeptBooks {
   readonly listing: string;
+  readonly shown: BooksShown;
   readonly pages: KeptBookPages;
+}
+
+/** Books read since leave a list of unread ones, as they will once it is read again. */
+export function keptBooksReadTo(
+  { listing, shown, pages }: KeptBooks,
+  readings: ReadonlyMap<string, BookReading>,
+): KeptBooks {
+  return {
+    listing,
+    shown,
+    pages: {
+      ...pages,
+      items: pages.items.flatMap((book) => {
+        const reading = readings.get(book.id);
+        if (reading === undefined) {
+          return [book];
+        }
+        const readTo = { ...book, reading };
+        return isShownBy(shown, readTo) ? [readTo] : [];
+      }),
+    },
+  };
 }
 
 /** Svelte only lets the effect inside run when this is called while a component initialises. */
@@ -85,7 +114,9 @@ export function listedSeriesBooks(
         pages?.list.kind === "loaded"
           ? pages.pagesThroughShown(pages.list.items.length)
           : undefined;
-      return shown === undefined ? undefined : { listing: key, pages: shown };
+      return shown === undefined
+        ? undefined
+        : { listing: key, shown: listing().shown, pages: shown };
     },
   };
 }

@@ -9,6 +9,7 @@ export interface StartedNavigation {
   readonly options: NavigationOptions | undefined;
   readonly isAcrossOverlays: boolean;
   readonly isMadeByApp: boolean;
+  readonly isCarriedOn?: boolean;
 }
 
 const underway = new Map<string, StartedNavigation>();
@@ -18,7 +19,7 @@ function start(
   options: NavigationOptions | undefined,
   activation: Pick<
     StartedNavigation,
-    "isAcrossOverlays" | "isMadeByApp" | "activatedFrom"
+    "isAcrossOverlays" | "isMadeByApp" | "isCarriedOn" | "activatedFrom"
   >,
 ): Promise<void> {
   const href = new URL(target, location.href).href;
@@ -70,6 +71,22 @@ export function navigateFrom(
     isMadeByApp: false,
     activatedFrom,
   });
+}
+
+/** Goes on with a navigation held back while what lay over the page closed. */
+export function carryOnTo(
+  target: NavigationTarget,
+  options?: NavigationOptions,
+): Promise<void> {
+  return start(target, options, {
+    isAcrossOverlays: false,
+    isMadeByApp: false,
+    isCarriedOn: true,
+  });
+}
+
+export function isCarriedOn(to: URL): boolean {
+  return navigationStartedTo(to)?.isCarriedOn === true;
 }
 
 export function isMadeByApp(to: URL): boolean {

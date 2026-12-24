@@ -38,6 +38,7 @@
     type AndroidAppearance,
     type AndroidColours,
     commands,
+    type SeriesOverview,
   } from "#lib/ipc/bindings.ts";
   import {
     FolderOrderOffers,
@@ -60,6 +61,7 @@
   } from "#lib/navigation/back-goes-up.ts";
   import { showOpeningPage } from "#lib/navigation/restored-route.ts";
   import { giveBackOverlayEntriesBeforeLeavingPage } from "#lib/navigation/overlay-back.ts";
+  import { READER_ROUTE_ID } from "#lib/reader/reader-route.ts";
   import { followReaderOrigin } from "#lib/reader/reader-origin.ts";
   import {
     LibraryReturn,
@@ -276,7 +278,12 @@
     ),
   );
   setScrollMemory(new ScrollMemory());
-  setSeriesReturn(new SeriesReturn());
+  const seriesReturn = setSeriesReturn(new SeriesReturn());
+  afterNavigate(({ to, shallow }) => {
+    if (!shallow && to?.route.id !== READER_ROUTE_ID) {
+      seriesReturn.forget();
+    }
+  });
   setHistoryEntries(followHistoryEntries());
   followHistoryForBack(() => data.appInfo.platform);
   followReaderOrigin();
@@ -507,6 +514,19 @@
   const width = new WindowWidth();
   const promptLook: PromptLook = $derived(
     isPhone(data.appInfo.platform, width.current) ? "phone" : "dialog",
+  );
+
+  async function overviewNow(
+    series: SeriesOverview["id"],
+  ): Promise<SeriesOverview | undefined> {
+    const read = await commands.seriesOverview(series);
+    return read.status === "ok" ? read.data : undefined;
+  }
+
+  onMount(() =>
+    listenForLibraryChanges(() => {
+      seriesReturn.forgetIfChanged(overviewNow).catch(reportFailure);
+    }, reportFailure),
   );
 
   onMount(() => {
