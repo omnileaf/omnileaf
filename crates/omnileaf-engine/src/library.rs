@@ -3610,12 +3610,15 @@ impl Library {
         unavailable_since_ms: Option<i64>,
         outcome: &RescanOutcome,
     ) -> Result<(), LibraryError> {
-        match (outcome, locator) {
+        let has_another_cause = match (outcome, locator) {
             (RescanOutcome::Unreachable, RootLocator::AndroidTree(tree)) => {
-                self.tree_standings.note_failed_scan(root, tree).await;
+                self.tree_standings.note_failed_scan(root, tree).await
             }
-            _ => self.tree_standings.forget_failed_scan(root),
-        }
+            _ => {
+                self.tree_standings.forget_failed_scan(root);
+                false
+            }
+        };
         let database = self.store.database();
         match (outcome, unavailable_since_ms) {
             (RescanOutcome::Rescanned(_), None) => {}
@@ -3637,7 +3640,7 @@ impl Library {
                         note_root_looks_empty(transaction, root, looks_empty)
                     })
                     .await?;
-                if is_new || changed {
+                if is_new || changed || has_another_cause {
                     self.note_catalog_written();
                 }
             }

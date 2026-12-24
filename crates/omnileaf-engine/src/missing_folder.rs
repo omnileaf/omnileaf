@@ -485,7 +485,7 @@ mod tests {
             unreachable!("the cloud folder is an Android tree")
         };
 
-        trees
+        let has_another_cause = trees
             .note_failed_scan(RootId::OUTSIDE_THE_LIBRARY, cloud_tree)
             .await;
         let problem = problem_at(cloud, &places, false).await;
@@ -494,6 +494,7 @@ mod tests {
             problem,
             Some(FolderProblem::ShareUnreachable { share: nas_manga() })
         );
+        assert!(!has_another_cause);
         assert_eq!(asked.load(Ordering::SeqCst), 0);
     }
 

@@ -51,12 +51,13 @@ impl TreeStandings {
         }
     }
 
-    pub(crate) async fn note_failed_scan(&self, root: RootId, tree: &AndroidTree) {
+    /// Says whether the scan leaves another cause to tell than every answer since the failed scan before it.
+    pub(crate) async fn note_failed_scan(&self, root: RootId, tree: &AndroidTree) -> bool {
         if share_of_tree(tree).is_some() {
-            return;
+            return false;
         }
         let standing = self.ask_after(tree).await;
-        self.at_failed_scans().insert(root, standing);
+        self.at_failed_scans().insert(root, standing) != Some(standing)
     }
 
     pub(crate) fn forget_failed_scan(&self, root: RootId) {

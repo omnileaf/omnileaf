@@ -17,11 +17,11 @@ use std::{
 
 use omnileaf_engine::{
     AndroidTree, BookId, BooksRemoval, FileChanges, FolderKind, FolderProblem, FolderShown,
-    Library, LibraryError, LibraryFolder, LibraryListing, OpenBookError, PagePanelCropRequest,
-    PagePanelsRequest, PanelCrop, PanelCropSize, PanelRect, PowerMode, RESCAN_EVERY,
-    ReadingDirection, RescanConditions, RescanOutcome, Resource, ResourceRouter, RootLocator,
-    SeriesBookListing, SeriesShown, ShareLookup, ShownInTree, TreeStanding, TreeUri,
-    UnreachableShare,
+    LIBRARY_CHANGES_GATHERED_FOR, Library, LibraryChanges, LibraryError, LibraryFolder,
+    LibraryListing, OpenBookError, PagePanelCropRequest, PagePanelsRequest, PanelCrop,
+    PanelCropSize, PanelRect, PowerMode, RESCAN_EVERY, ReadingDirection, RescanConditions,
+    RescanOutcome, Resource, ResourceRouter, RootLocator, SeriesBookListing, SeriesShown,
+    ShareLookup, ShownInTree, TreeStanding, TreeUri, UnreachableShare,
 };
 use omnileaf_testkit::{GENEROUS_WAIT, SAMPLE_LIBRARY_NAME};
 use stepped_clock::SteppedClock;
@@ -1045,6 +1045,80 @@ async fn waits_again_for_a_folder_called_missing_whose_card_was_out_since() {
     now.becomes(HELD);
 
     assert_eq!(problems_of(&library).await, []);
+}
+
+async fn caught_up(changes: &mut LibraryChanges) {
+    while timeout(LIBRARY_CHANGES_GATHERED_FOR * 2, changes.next())
+        .await
+        .is_ok()
+    {}
+}
+
+async fn tells_of_a_change(changes: &mut LibraryChanges) -> bool {
+    timeout(LIBRARY_CHANGES_GATHERED_FOR * 4, changes.next())
+        .await
+        .is_ok_and(|told| told.is_some())
+}
+
+#[tokio::test]
+async fn tells_of_a_change_once_a_rescan_finds_another_cause_for_a_folder_still_unreachable() {
+    let (_home, _tree, now, library) = unreachable_phone_tree("tree-new-cause", CARD_OUT).await;
+    let mut changes = library.changes();
+    caught_up(&mut changes).await;
+
+    let mut told = Vec::new();
+    for standing in [HELD, GRANT_GONE, CARD_OUT] {
+        now.becomes(standing);
+        assert_eq!(rescan_linked(&library).await, RescanOutcome::Unreachable);
+        told.push(tells_of_a_change(&mut changes).await);
+    }
+
+    assert_eq!(told, [true, true, true]);
+}
+
+#[tokio::test]
+async fn tells_of_a_change_once_a_folder_told_another_cause_since_is_found_as_the_scan_before_it_did()
+ {
+    let (_home, _tree, now, library) = unreachable_phone_tree("tree-cause-returns", HELD).await;
+    let mut changes = library.changes();
+    now.becomes(CARD_OUT);
+    problems_of(&library).await;
+    now.becomes(HELD);
+    caught_up(&mut changes).await;
+
+    assert_eq!(rescan_linked(&library).await, RescanOutcome::Unreachable);
+
+    assert!(tells_of_a_change(&mut changes).await);
+}
+
+#[tokio::test]
+async fn tells_of_no_change_while_every_rescan_finds_the_same_cause() {
+    let (_home, _tree, _now, library) = unreachable_phone_tree("tree-same-cause", CARD_OUT).await;
+    let mut changes = library.changes();
+    problems_of(&library).await;
+    caught_up(&mut changes).await;
+
+    assert_eq!(rescan_linked(&library).await, RescanOutcome::Unreachable);
+
+    assert!(!tells_of_a_change(&mut changes).await);
+}
+
+#[tokio::test]
+async fn tells_of_no_change_while_a_share_from_another_provider_stays_unreachable() {
+    let home = ScratchFolder::new("tree-share-stays-home");
+    let tree = TreeOfFolder::new("tree-share-stays-comics");
+    let first_run = open_reading(home.path(), &tree).await;
+    first_run.add_folder(sample_tree()).await.unwrap();
+    tree.lose_access();
+    assert_eq!(rescan_linked(&first_run).await, RescanOutcome::Unreachable);
+    drop(first_run);
+    let library = open_reading(home.path(), &tree).await;
+    let mut changes = library.changes();
+    caught_up(&mut changes).await;
+
+    assert_eq!(rescan_linked(&library).await, RescanOutcome::Unreachable);
+
+    assert!(!tells_of_a_change(&mut changes).await);
 }
 
 #[tokio::test]
