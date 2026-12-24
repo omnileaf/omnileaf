@@ -38,20 +38,34 @@ async function save(
   }
 }
 
-/** A driver that can't answer leaves its error in the file's place, so the test still fails for its own reason. */
-export async function saveFailedScreen(
+/** A driver that can't answer leaves its error in the file's place. */
+async function saveScreen(
   session: Session,
-  test: FinishedTest,
-  folder = join(TEST_RESULTS, "failed-screens"),
+  folder: string,
+  name: string,
 ): Promise<void> {
   await mkdir(folder, { recursive: true });
-  const file = join(folder, fileNameFor(test));
+  const file = join(folder, name);
   await save(`${file}.png`, () => session.screenshot());
   await save(`${file}.xml`, () => session.nativeSource());
   await save(`${file}.txt`, async () => {
     const { url, title, text } = await session.page();
     return `${url}\n${title}\n\n${text}\n`;
   });
+}
+
+/** Never throws, so the test still fails for its own reason when its screen can't be saved. */
+export async function saveFailedScreen(
+  session: Session,
+  test: FinishedTest,
+  folder = join(TEST_RESULTS, "failed-screens"),
+): Promise<void> {
+  const name = fileNameFor(test);
+  try {
+    await saveScreen(session, folder, name);
+  } catch (error) {
+    console.error(`could not save the failed screen ${name}:`, error);
+  }
 }
 
 export async function savingFailedScreen(
