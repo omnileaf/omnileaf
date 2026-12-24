@@ -1,7 +1,14 @@
 import type { Page } from "@playwright/test";
 
 import { ANIMATIONS_PREFERENCE_KEY } from "../../src/lib/appearance/animations-preference.ts";
-import { boxOf, expect, framesPassed, test } from "./fixtures.ts";
+import type { FakeBackend } from "./fake-backend.ts";
+import {
+  boxOf,
+  DEFAULT_BACKEND,
+  expect,
+  framesPassed,
+  test,
+} from "./fixtures.ts";
 import {
   ANDROID_EFFECTS_MS,
   easingOf,
@@ -9,8 +16,26 @@ import {
   notePlayedMotions,
   playedMotions,
 } from "./played-motion.ts";
+import { sampleSeries } from "./series-catalog.ts";
 
 const SEARCH_OPENING = "search-field-opening";
+const LIBRARY = sampleSeries(3);
+
+test.use({
+  backend: {
+    ...DEFAULT_BACKEND,
+    librarySeries: () => ({ series: [...LIBRARY], next: null }),
+    librarySeriesCount: () => LIBRARY.length,
+  } satisfies FakeBackend,
+});
+
+/** Waits for the covers, since the search button is drawn afresh as the Library loads. */
+async function openLibrary(page: Page): Promise<void> {
+  await page.goto("/");
+  await expect(
+    page.getByRole("list", { name: "Series" }).getByRole("listitem"),
+  ).toHaveCount(LIBRARY.length);
+}
 
 function entry(page: Page) {
   return page.getByRole("link", { name: "Search the library" });
@@ -35,7 +60,7 @@ test.describe("opening Search on an Android phone", { tag: "@native" }, () => {
     page,
   }) => {
     await notePlayedMotions(page, { held: true });
-    await page.goto("/");
+    await openLibrary(page);
     const button = await boxOf(entry(page));
 
     await entry(page).tap();
@@ -57,7 +82,7 @@ test.describe("opening Search on an Android phone", { tag: "@native" }, () => {
   test("goes back to the Library with the focus on the search button", async ({
     page,
   }) => {
-    await page.goto("/");
+    await openLibrary(page);
     await entry(page).tap();
     await expect(field(page)).toBeFocused();
     await page.goBack();
@@ -80,7 +105,7 @@ test.describe("opening Search on an Android phone", { tag: "@native" }, () => {
     test(`opens the field where it rests ${name}`, async ({ page }) => {
       await hold(page);
       await notePlayedMotions(page);
-      await page.goto("/");
+      await openLibrary(page);
       await entry(page).tap();
       await expect(field(page)).toBeFocused();
       await framesPassed(page);
