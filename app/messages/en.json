@@ -1780,7 +1780,7 @@
   "animations_sheets_help": "Sheets, menus, dialogs and toasts slide or grow into place.",
   "animations_reader": "Reader controls",
   "animations_reader_help": "The reader’s bars and its sheets slide and fade.",
-  "animations_reader_help_android_phone": "The reader’s bars and sheets slide and fade, and a page turns or resizes smoothly.",
+  "animations_reader_help_android_phone": "The reader’s bars and sheets slide and fade, and a page rotates or resizes smoothly.",
   "animations_reader_help_desktop": "The reader’s bars, Reading settings and Jump to a book slide and fade.",
   "animations_loading": "Loading and progress",
   "animations_loading_help": "Placeholders pulse and progress bars fill smoothly. Spinners always turn, at half speed with this off.",

@@ -140,7 +140,7 @@ test(
       page.getByRole("switch", { name: "Reader controls" }),
     ).toHaveCount(1);
     await expect(
-      page.getByText("a page turns or resizes smoothly", { exact: false }),
+      page.getByText("a page rotates or resizes smoothly", { exact: false }),
     ).toHaveCount(platform === "android" ? 1 : 0);
   },
 );
