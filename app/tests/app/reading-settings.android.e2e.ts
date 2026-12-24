@@ -23,6 +23,9 @@ const FIRST_BOOK = xpath("(//main//a[starts-with(@href, '/read/')])[1]");
 const SETTINGS_BUTTON = xpath(
   "//button[@aria-label='Reading settings'][not(@disabled)]",
 );
+const CONTROLS_TAB = xpath(
+  "//*[@data-reader-settings]/ancestor::*[@role='dialog']//button[@role='tab'][normalize-space()='Controls']",
+);
 const LANDSCAPE_PREFERENCE = xpath(
   "//div[@data-reader-orientation]//button[@role='radio' and @data-value='landscape']",
 );
@@ -216,6 +219,7 @@ describeOnEmulator("Reading settings on a phone", (appSession) => {
     await openSettings();
     const before = await pageNumber();
     expect(typeof before).toBe("string");
+    await (await appSession().waitFor(CONTROLS_TAB)).click();
     await (await appSession().waitFor(LANDSCAPE_PREFERENCE)).click();
     const settings = await appSession().pollOnPage(
       async () => {

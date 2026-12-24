@@ -28,7 +28,7 @@ const NATIVE_NOTE_MASKED = `${NATIVE_NOTE_READ}
 const NATIVE_NOTE_ABSENT = `${NATIVE_NOTE_READ}.then((note) => note === null);`;
 const NOTE_HIDDEN = `return ${READ_NOTE} === null
   && !document.body.textContent.includes(${NOTE})
-  && ![...document.querySelectorAll("button")].some((button) => button.textContent.trim() === "Bookmark notes");`;
+  && ![...document.querySelectorAll("button")].some((button) => button.getAttribute("role") === "tab" && button.textContent.trim() === "Notes");`;
 const SKIP_READER_GUIDES = `for (const key of ["leftToRight", "rightToLeft", "strip", "zones.edges", "zones.lShape", "zones.kindle", "zones.sides"]) {
   localStorage.setItem("omnileaf.readerGuide." + key, "seen");
 }`;
@@ -36,7 +36,7 @@ const SKIP_READER_GUIDES = `for (const key of ["leftToRight", "rightToLeft", "st
 const REVEAL = xpath("//button[@aria-label='Show the controls']");
 const SETTINGS = xpath("//button[@aria-label='Reading settings']");
 const CLOSE = xpath("//button[@aria-label='Close reading settings']");
-const NOTES = xpath("//button[normalize-space()='Bookmark notes']");
+const NOTES = xpath("//button[@role='tab'][normalize-space()='Notes']");
 const ADD = xpath("//button[normalize-space()='Add bookmark'][not(@disabled)]");
 const REMOVE = xpath("//button[@aria-label='Remove bookmark on page 1']");
 const UNDO_REMOVAL = xpath(
