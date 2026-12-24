@@ -515,7 +515,7 @@
           point: { x: number; y: number },
           staysThroughResize: boolean,
         ) => void;
-        panBy: (by: { x: number; y: number }) => boolean;
+        panBy: (by: { x: number; y: number }) => { x: number; y: number };
         imageState: (
           path: PagePanelsRequest["path"],
         ) => Size | "failed" | undefined;
@@ -2042,9 +2042,9 @@
       return;
     }
     const { pointerId, x, y } = fingerPan;
-    const by = { x: x - event.clientX, y: y - event.clientY };
-    if (paged?.panBy(by) === true) {
-      fingerPan = { pointerId, x: event.clientX, y: event.clientY };
+    const panned = paged?.panBy({ x: x - event.clientX, y: y - event.clientY });
+    if (panned !== undefined) {
+      fingerPan = { pointerId, x: x - panned.x, y: y - panned.y };
     }
   }
 
