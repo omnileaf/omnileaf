@@ -108,6 +108,68 @@ async function savedLook(page: Page): Promise<Record<string, string | null>> {
 test.describe("page filters", { tag: "@native" }, () => {
   test.use({ backend: readerBackend(DEFAULT_BACKEND) });
 
+  for (const reducedMotion of ["no-preference", "reduce"] as const) {
+    test(`takes a filter on ${reducedMotion === "reduce" ? "at once under reduced motion" : "over the effects time"} on an Android phone`, async ({
+      page,
+      platform,
+    }) => {
+      test.skip(platform !== "android", "Android phones' motion");
+      await page.emulateMedia({ reducedMotion });
+      await page.addInitScript(() => {
+        localStorage.setItem("omnileaf.readerGuide.leftToRight", "seen");
+      });
+      await servePages(page);
+      await page.goto(`/read/${BOOK_ID}`);
+      const artwork = page.locator('img[alt="Page 1"][data-decoded]');
+      await expect(artwork).toBeVisible();
+      await openSettings(page);
+      const started = artwork.evaluate(
+        (image, isStill) =>
+          new Promise<{ ms: number; easing: string } | null>((resolve) => {
+            image.addEventListener("transitionrun", (event) => {
+              const running = image
+                .getAnimations()
+                .find(
+                  (motion) =>
+                    motion instanceof CSSTransition &&
+                    motion.transitionProperty === "filter",
+                );
+              if (
+                event instanceof TransitionEvent &&
+                event.propertyName === "filter"
+              ) {
+                const timing = running?.effect?.getTiming();
+                resolve({
+                  ms: Number(timing?.duration),
+                  easing: String(timing?.easing),
+                });
+              }
+            });
+            if (isStill) {
+              const watched = new MutationObserver(() => {
+                requestAnimationFrame(() => {
+                  requestAnimationFrame(() => {
+                    resolve(null);
+                  });
+                });
+              });
+              watched.observe(image, { attributeFilter: ["style"] });
+            }
+          }),
+        reducedMotion === "reduce",
+      );
+
+      await choose(page, "Sepia");
+
+      expect(await started).toEqual(
+        reducedMotion === "reduce"
+          ? null
+          : { ms: 233, easing: expect.stringMatching(/^linear\(/) },
+      );
+      await expect(artwork).toHaveCSS("filter", "sepia(0.94)");
+    });
+  }
+
   test("previews artwork, cancels without saving, and remembers an applied filter", async ({
     page,
   }) => {

@@ -58,6 +58,7 @@
     showWhenSlow,
     SPINNER_DELAY_MS,
   } from "#lib/reader/show-when-slow.ts";
+  import { PAGE_FILTER_MOTION } from "#lib/reader/page-filter.ts";
   import PageProblem from "#lib/reader/PageProblem.svelte";
   import { PageReframe, type PageViews } from "#lib/reader/page-reframe.ts";
   import { AskedImages } from "#lib/reader/asked-images.svelte.ts";
@@ -1692,6 +1693,7 @@
                   style:filter={artworkFilter}
                   class={[
                     "select-none",
+                    PAGE_FILTER_MOTION,
                     frame === undefined
                       ? "relative object-contain block-full inline-full"
                       : "absolute",

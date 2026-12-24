@@ -24,6 +24,7 @@
     type PageRotation,
     turnedPageSize,
   } from "#lib/reader/page-rotation.ts";
+  import { PAGE_FILTER_MOTION } from "#lib/reader/page-filter.ts";
   import { ThumbRest } from "#lib/reader/thumb-rest.svelte.ts";
 
   const UNSIZED_PAGE = { width: 1, height: 3 };
@@ -627,7 +628,10 @@
             data-page-rotation={angle === 0 ? undefined : ""}
             data-sideways={isSideways(angle) ? "" : undefined}
             style:rotate={angle === 0 ? undefined : `${String(angle)}deg`}
-            class="block select-none block-full inline-full"
+            class={[
+              "block select-none block-full inline-full",
+              PAGE_FILTER_MOTION,
+            ]}
             onload={(event) => {
               if (event.currentTarget instanceof HTMLImageElement) {
                 sizeToImage(event.currentTarget, page, index);
