@@ -17,9 +17,9 @@ use std::sync::{
 
 use books::write_book;
 use omnileaf_engine::{
-    BookId, BookReading, BookSessions, Clock, FolderKind, HistoryEntry, HistoryOf, HistorySeries,
-    Library, LibraryListing, LocalDay, OpenedBook, ProbedFormat, ReadMark, ReadTo, ReadingArrival,
-    ReadingSummary, ReadingWeek, ResourceRouter, SeriesBookListing, UtcOffset,
+    BookId, BookKind, BookReading, BookSessions, Clock, FolderKind, HistoryEntry, HistoryOf,
+    HistorySeries, Library, LibraryListing, LocalDay, OpenedBook, ProbedFormat, ReadMark, ReadTo,
+    ReadingArrival, ReadingSummary, ReadingWeek, ResourceRouter, SeriesBookListing, UtcOffset,
 };
 use support::{FixedClock, NOW_UNIX_MS, ScratchFolder};
 
@@ -176,6 +176,21 @@ async fn counts_nothing_read_this_week_before_anything_is_read() {
             days_in_a_row: 0,
         }
     );
+}
+
+#[tokio::test]
+async fn numbers_a_book_in_history_as_its_series_does() {
+    let shelf = Shelf::with_two_books("history-numbered").await;
+    let opened = shelf.restore(1).await;
+    shelf.clock.advance(MINUTE_MS);
+
+    shelf.close(&opened).await;
+
+    let entries = shelf.entries().await;
+    let entry = entries.first().unwrap();
+    assert_eq!(entry.kind, Some(BookKind::Volume));
+    assert_eq!(entry.numbers, opened.numbers);
+    assert!(entry.numbers.is_some());
 }
 
 #[tokio::test]

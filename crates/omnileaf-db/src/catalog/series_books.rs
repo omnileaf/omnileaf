@@ -153,7 +153,8 @@ const UP_NEXT_IN_RANGE: &str = books_with_reading!(concat!(
     first_book_in_series!(in_range!(), not_read!()),
     ")) FROM series WHERE series.id = :series)"
 ));
-const BOOK_DETAILS: &str = "SELECT book.title, book.added_at_ms, book.page_count,
+const BOOK_DETAILS: &str = "SELECT book.title, book_details.title AS details_title,
+        book.added_at_ms, book.page_count,
         book.kind, book.first_number, book.last_number, book.number_source,
         book.volume_number, book.volume_source,
         cover.book_id AS cover_book, cover.id AS cover_file, cover.rev AS cover_rev,
@@ -163,6 +164,7 @@ const BOOK_DETAILS: &str = "SELECT book.title, book.added_at_ms, book.page_count
     FROM book
     LEFT JOIN book_file AS cover
         ON cover.id = (SELECT min(id) FROM book_file WHERE book_file.book_id = book.id)
+    LEFT JOIN book_details ON book_details.book_id = book.id
     WHERE book.id = ?1";
 const UNREAD_IN_SERIES: &str = concat!(
     "SELECT book.id FROM book
@@ -185,6 +187,8 @@ pub struct BookSummary {
     /// Counting from 1 in the series' order, whichever of its books a list holds.
     pub position: u32,
     pub title: String,
+    /// The title the book's own details give, which may be blank or repeat its file's name.
+    pub details_title: Option<String>,
     /// The book's own cover, absent while it has no file.
     pub cover: Option<Cover>,
     pub added_at_ms: i64,
@@ -538,6 +542,7 @@ pub fn unread_books(connection: &Connection, series: SeriesId) -> Result<Vec<Boo
 fn fill_details(details: &mut Statement<'_>, book: &mut BookSummary) -> Result<(), Error> {
     (
         book.title,
+        book.details_title,
         book.cover,
         book.added_at_ms,
         book.page_count,
@@ -547,6 +552,7 @@ fn fill_details(details: &mut Statement<'_>, book: &mut BookSummary) -> Result<(
     ) = details.query_row([book.id.as_bytes()], |row| {
         Ok((
             row.get("title")?,
+            row.get("details_title")?,
             stored_cover(row)?,
             row.get("added_at_ms")?,
             row.get("page_count")?,
@@ -570,6 +576,7 @@ fn stored_book(
         id,
         position: 0,
         title: String::new(),
+        details_title: None,
         cover: None,
         added_at_ms: 0,
         reading,
@@ -793,6 +800,7 @@ mod tests {
                 "SEARCH cover USING INTEGER PRIMARY KEY (rowid=?) LEFT-JOIN",
                 "CORRELATED SCALAR SUBQUERY 3",
                 "SEARCH book_file USING COVERING INDEX book_file_by_book (book_id=?)",
+                "SEARCH book_details USING PRIMARY KEY (book_id=?) LEFT-JOIN",
                 "CORRELATED SCALAR SUBQUERY 1",
                 "SEARCH book_bookmark USING PRIMARY KEY (book_id=?)",
                 "CORRELATED SCALAR SUBQUERY 2",

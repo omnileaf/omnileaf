@@ -112,6 +112,50 @@ impl Scanned {
 }
 
 #[tokio::test]
+async fn gives_a_book_its_own_title_only_where_its_details_name_more_than_its_file() {
+    let scanned = Scanned::with(
+        "own-titles",
+        &[
+            (
+                SERIES_01,
+                "<ComicInfo><Title> A Winter Letter </Title></ComicInfo>",
+            ),
+            (
+                SERIES_01,
+                "<ComicInfo><Writer>Sample Author</Writer></ComicInfo>",
+            ),
+            (SERIES_01, "<ComicInfo><Title>  </Title></ComicInfo>"),
+            (SERIES_01, "<ComicInfo><Title>V04</Title></ComicInfo>"),
+            (SERIES_01, "<ComicInfo><Title>v05.cbz</Title></ComicInfo>"),
+        ],
+    )
+    .await;
+    let series = scanned.series_named(SERIES_01).await;
+
+    let listed = scanned
+        .library
+        .series_books(series, SeriesBookListing::default(), None)
+        .await
+        .unwrap();
+
+    let own_titles: Vec<_> = listed
+        .books
+        .iter()
+        .map(|book| (book.title.as_str(), book.own_title.as_deref()))
+        .collect();
+    assert_eq!(
+        own_titles,
+        [
+            ("v01", Some("A Winter Letter")),
+            ("v02", None),
+            ("v03", None),
+            ("v04", None),
+            ("v05", None),
+        ]
+    );
+}
+
+#[tokio::test]
 async fn labels_one_series_with_file_tags_without_editing_the_files_or_other_series() {
     let from_files = "<ComicInfo><Tags>harbour, storms</Tags></ComicInfo>";
     let scanned = Scanned::with(

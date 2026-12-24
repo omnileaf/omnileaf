@@ -7,8 +7,8 @@ use crate::{
     Error,
     adult_content::{AdultHiding, in_hidden_adult_series},
     catalog::{
-        BookReading, Cover, Page, PageRequest, cover::stored_cover, cursor::Position,
-        series_books::stored_reading, stored_id::stored_id,
+        BookReading, Cover, Numbering, Page, PageRequest, cover::stored_cover, cursor::Position,
+        numbering::stored_numbering, series_books::stored_reading, stored_id::stored_id,
     },
     letter_case::fold_case,
     store::current_profile,
@@ -21,7 +21,9 @@ macro_rules! sessions_newest_first {
                 reading_session.started_at_ms, reading_session.ended_at_ms,
                 reading_session.utc_offset_minutes, reading_session.local_day,
                 reading_session.page, reading_session.page_count,
-                book.title AS book_title, series.id AS series_id, series.local_id AS series_number,
+                book.title AS book_title, book.kind, book.first_number, book.last_number,
+                book.number_source, book.volume_number, book.volume_source,
+                series.id AS series_id, series.local_id AS series_number,
                 series.title AS series_title,
                 (SELECT count(*) FROM book AS earlier
                     WHERE earlier.series_local_id = book.series_local_id
@@ -201,6 +203,8 @@ const READING_SUMMARY: &str = concat!(
 pub struct HistoryEntry {
     pub book: BookId,
     pub book_title: String,
+    /// Absent for a book found before the library read numbers from names, until it is scanned again.
+    pub numbering: Option<Numbering>,
     pub series: SeriesId,
     pub series_number: u32,
     pub series_title: String,
@@ -574,6 +578,7 @@ fn stored_entry(row: &Row<'_>) -> rusqlite::Result<HistoryEntry> {
     Ok(HistoryEntry {
         book: stored_id(row, "book_id")?,
         book_title: row.get("book_title")?,
+        numbering: stored_numbering(row)?,
         series: stored_id(row, "series_id")?,
         series_number: row.get("series_number")?,
         series_title: row.get("series_title")?,
