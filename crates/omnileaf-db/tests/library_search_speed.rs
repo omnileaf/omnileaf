@@ -21,6 +21,7 @@ use omnileaf_db::{
 };
 use omnileaf_sync_proto::norm;
 use omnileaf_testkit::{Sampling, SpeedTrial, Statistic, TimingBudget};
+use rusqlite::Transaction;
 use speed::add_generated_series;
 use support::{ScratchFolder, library_config};
 
@@ -36,7 +37,11 @@ const BOOK_TITLES: [&str; 10] = [
     "Side Story 3",
     "Extra",
 ];
+/// Leaves a tenth of the library's books holding the words "Harbor Gate", one in each generated series.
 const EVERY_TENTH_BOOK_TITLED_IN_COMIC_INFO: u32 = 10;
+const LONG_SERIES_CHAPTER_TITLE: &str = "Tide Bell";
+const RARE_CHAPTER_TITLE: &str = "Quartz Kite at Dusk";
+const SERIES_HOLDING_THE_RARE_CHAPTER: u32 = 4_321;
 const EVERY_HUNDREDTH_FINISHED: u32 = 100;
 /// The series left part-way through their third book, so a page of results says where reading stands.
 const EVERY_TENTH_BEING_READ: u32 = 10;
@@ -96,7 +101,17 @@ const TAGS_PER_CROWDED_SERIES: u32 = 30;
 const PEOPLE_PER_CROWDED_SERIES: u32 = 20;
 const CROWDED: &str = "crowded";
 
-const TEXTS: [&str; 18] = [
+/// Found by chapter titles alone: in every generated series, in a few of them, in every chapter of the long series, and in one book.
+const CHAPTER_TITLE_TEXTS: [&str; 6] = [
+    "harbor",
+    "harbor gate",
+    "harbor gate 77",
+    "tide",
+    "tide bell 14",
+    "quartz kite",
+];
+
+const TEXTS: [&str; 24] = [
     "sample",
     "sample series",
     "series 09",
@@ -115,6 +130,12 @@ const TEXTS: [&str; 18] = [
     "chapter 12",
     "special",
     CROWDED,
+    CHAPTER_TITLE_TEXTS[0],
+    CHAPTER_TITLE_TEXTS[1],
+    CHAPTER_TITLE_TEXTS[2],
+    CHAPTER_TITLE_TEXTS[3],
+    CHAPTER_TITLE_TEXTS[4],
+    CHAPTER_TITLE_TEXTS[5],
 ];
 
 const LONG_SPELLING_SERIES: &str = "The Long And Winding Chronicles Of The Lantern Keepers";
@@ -315,6 +336,7 @@ async fn searches_10_000_series_within_10_ms_at_p95() {
         )
         .await,
     );
+    over_budget.extend(time_whether_any_is_found(&database).await);
     over_budget.extend(time_whole_spellings(&database).await);
     over_budget.extend(time_spellings_among_hidden_series().await);
     over_budget.extend(time_spellings_behind_a_hidden_block().await);
@@ -417,6 +439,39 @@ fn whole_spelling_filters() -> [SeriesFilter; 3] {
         SeriesFilter::NONE.with_finished(Inclusion::Only),
         SeriesFilter::NONE.with_tags(vec![NO_SERIES_TAG.to_owned()]),
     ]
+}
+
+/// Asking for a spelling of text that finds something ends once it is known to, so its time is that of asking whether any series is found.
+#[expect(
+    clippy::print_stderr,
+    reason = "the gate logs the measured timings so each platform's margin under the budget shows on every run"
+)]
+async fn time_whether_any_is_found(database: &Database) -> Vec<String> {
+    let trial = SpeedTrial {
+        measured: "whether a search of 100,000 books finds any series",
+        sampling: Sampling::Repeated {
+            samples: NonZeroUsize::new(SAMPLES).unwrap(),
+            statistic: Statistic::Percentile95,
+        },
+        budget: TimingBudget::from_env(BUDGET),
+    };
+    let mut over_budget = Vec::new();
+    for text in CHAPTER_TITLE_TEXTS {
+        let outcome = trial
+            .run(
+                async |_| (),
+                async |()| {
+                    assert!(!suggest_whole(database, text, SeriesFilter::NONE).await);
+                },
+            )
+            .await;
+        let case = format!("whether any series is found by {text:?}");
+        eprintln!("{case}: {outcome}");
+        if !outcome.is_within_budget() {
+            over_budget.push(format!("{case}: {outcome}"));
+        }
+    }
+    over_budget
 }
 
 #[expect(
@@ -591,6 +646,31 @@ async fn add_crowded_series(database: &Database) {
         .unwrap();
 }
 
+fn title_every_chapter_of_the_long_series(
+    transaction: &Transaction<'_>,
+) -> rusqlite::Result<usize> {
+    transaction.execute(
+        "UPDATE book_details SET title = ?1 || ' ' || ranked.position
+        FROM (
+            SELECT book.id, row_number() OVER (ORDER BY book.reading_order_key) AS position
+            FROM book JOIN series ON series.local_id = book.series_local_id
+            WHERE series.added_at_ms = ?2
+        ) AS ranked
+        WHERE book_details.book_id = ranked.id",
+        (LONG_SERIES_CHAPTER_TITLE, LONG_SERIES_ADDED_AT_MS),
+    )
+}
+
+fn title_the_rare_chapter(transaction: &Transaction<'_>) -> rusqlite::Result<usize> {
+    transaction.execute(
+        "UPDATE book_details SET title = ?1 WHERE book_id = (
+            SELECT book.id FROM book JOIN series ON series.local_id = book.series_local_id
+            WHERE series.added_at_ms = ?2 ORDER BY book.reading_order_key DESC LIMIT 1
+        )",
+        (RARE_CHAPTER_TITLE, SERIES_HOLDING_THE_RARE_CHAPTER),
+    )
+}
+
 async fn add_generated_library(database: &Database) {
     add_long_series(database).await;
     seed_library(database, &[SeriesSeed::named(LONG_SPELLING_SERIES)]).await;
@@ -636,6 +716,8 @@ async fn add_generated_library(database: &Database) {
                 ) AS ranked",
                 [EVERY_TENTH_BOOK_TITLED_IN_COMIC_INFO],
             )?;
+            title_every_chapter_of_the_long_series(transaction)?;
+            title_the_rare_chapter(transaction)?;
             transaction.execute(
                 "INSERT INTO book_person (book_id, role, name)
                 SELECT book.id, 'writer', 'Writer ' || series.added_at_ms
