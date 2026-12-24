@@ -640,12 +640,14 @@ async function hideControls(page: Page, session: CDPSession): Promise<void> {
   await expect(page.locator("[data-reader-resting-count]")).toBeVisible();
 }
 
+/** Returns once the zoomed page is drawn, since Chromium holds a finger that lands sooner to the ways the fitted page could move. */
 async function doubleTapToZoom(page: Page, session: CDPSession): Promise<void> {
   const middle = await centreOf(
     page.getByRole("button", { name: "Show the controls" }),
   );
   await doubleTap(session, middle);
   await expect(page.getByText("200%", { exact: false })).toBeVisible();
+  await waitFrames(page, FRAMES_TO_SETTLE);
 }
 
 async function pageOffset(page: Page, number: number): Promise<Box> {
