@@ -136,8 +136,7 @@ class PanelExportPlugin(
 
     @Command
     fun endPanelShares(invoke: Invoke) {
-        sheet.endShares()
-        answer(invoke, PanelEnding.Cancelled)
+        sheet.endShares { answer(invoke, PanelEnding.Cancelled) }
     }
 
     private fun answer(

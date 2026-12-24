@@ -94,7 +94,13 @@ pub(super) async fn share(
 
 pub(super) fn end_shares(app: &AppHandle<impl Runtime>) {
     let app = app.clone();
-    tauri::async_runtime::spawn(async move { ask(&app, "endPanelShares", ()).await });
+    tauri::async_runtime::spawn(async move {
+        if ask(&app, "endPanelShares", ()).await == Ending::Failed {
+            tracing::warn!(
+                "end the shared panels, whose links now work until their five minutes are up"
+            );
+        }
+    });
 }
 
 /// Hands over only the token: Android asks for the bytes itself, and again whether they may leave, just before they do.

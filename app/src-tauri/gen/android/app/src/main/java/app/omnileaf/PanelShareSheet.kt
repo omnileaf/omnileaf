@@ -40,9 +40,12 @@ internal class PanelShareSheet(
         }
     }
 
-    /** Ends every share off the main thread, once a crop still being written has its file. */
-    fun endShares() {
-        PANEL_WORK.execute(shares::endAll)
+    /** Ends every share off the main thread, once a crop still being written has its file, then runs [ended]. */
+    fun endShares(ended: () -> Unit = {}) {
+        PANEL_WORK.execute {
+            shares.endAll()
+            ended()
+        }
     }
 
     /** Tidies up the files of ended shares, whose links [PanelShareProvider] already refuses. */
