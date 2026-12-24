@@ -775,3 +775,26 @@ async fn files_a_book_where_it_was_renamed_while_a_copy_of_it_is_touched() {
         }
     );
 }
+
+#[tokio::test]
+async fn reads_a_folder_added_again_as_a_rescan_of_it() {
+    let shelf = NumberedShelf::new("added-again", 3).await;
+    shelf.read(2).await;
+    shelf.put(&shelf.path(&volume(2)), NEW);
+
+    let folder = shelf.folders[0].path.clone();
+    let added = shelf.library.add_folder(folder).await.unwrap();
+
+    assert_eq!((added.series, added.books), (Some(1), Some(3)));
+    assert_eq!(
+        shelf.listed(),
+        BTreeMap::from([(
+            SERIES.to_owned(),
+            series(&shelf, &[("v01", 1), ("v02", NEW), ("v03", 3)])
+        )])
+    );
+    assert_eq!(
+        shelf.readings()[&shelf.book(NEW)],
+        Reading::of(shelf.book(2))
+    );
+}
