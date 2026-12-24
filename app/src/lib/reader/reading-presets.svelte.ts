@@ -207,7 +207,7 @@ export function shownPreset({
   reading,
 }: PresetTarget): ReadingPreset {
   return {
-    mode: reading.choice,
+    mode: reading.presetChoice,
     look: {
       ...presetLookOf(settings.look),
       pageFilter: settings.visiblePageFilter,

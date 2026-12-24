@@ -3,6 +3,8 @@ import { expect, test } from "vitest";
 import {
   inReadingOrder,
   NewSeriesReadingMode,
+  type ReadingDirection,
+  type ReadingModeChoice,
   SeriesReadingDirection,
 } from "./reading-direction.svelte";
 
@@ -10,6 +12,12 @@ const SERIES = "0190a3e4-0000-8000-8000-0000000000a1";
 const OTHER_SERIES = "0190a3e4-0000-8000-8000-0000000000a2";
 const NOT_WRITTEN = null;
 const CAN_T_TELL = null;
+
+interface Opening {
+  readonly written?: ReadingDirection | null;
+  readonly strip?: boolean | null;
+  readonly folder?: ReadingModeChoice;
+}
 
 function memoryStore() {
   const values = new Map<string, string>();
@@ -232,4 +240,121 @@ test("starts a series with no choice of its own in the reading mode chosen for n
 
 test("leaves new series to the app until a reading mode is chosen for them", () => {
   expect(new NewSeriesReadingMode(memoryStore()).choice).toBe("automatic");
+});
+
+/** Opens a series afresh, as the reader does, with what its book and its folder say. */
+function opened(
+  store: ReturnType<typeof memoryStore>,
+  { written = NOT_WRITTEN, strip = false, folder }: Opening = {},
+): SeriesReadingDirection {
+  return new SeriesReadingDirection(store, SERIES, written, strip, folder);
+}
+
+function shown(reading: SeriesReadingDirection) {
+  return [reading.choice, reading.mode, reading.direction];
+}
+
+test.each(["longStrip", "leftToRight", "automatic"] as const)(
+  "reads a series right to left as its book says while new series read as %s",
+  (choice) => {
+    const store = memoryStore();
+    new NewSeriesReadingMode(store).choose("leftToRight");
+    const first = opened(store, { written: "rightToLeft" });
+    new NewSeriesReadingMode(store).choose(choice);
+
+    for (const reading of [first, opened(store)]) {
+      expect(shown(reading)).toEqual(["automatic", "paged", "rightToLeft"]);
+      expect(reading.isDetected).toBe(true);
+    }
+  },
+);
+
+test("reads a series as the long strip its pages look like over the folder's mode and the one for new series", () => {
+  const store = memoryStore();
+  new NewSeriesReadingMode(store).choose("rightToLeft");
+
+  const reading = opened(store, { strip: true, folder: "leftToRight" });
+
+  expect([reading.choice, reading.mode]).toEqual(["automatic", "longStrip"]);
+  expect(reading.isStripDetected).toBe(true);
+});
+
+test("follows the mode for new series each time it changes while the books say nothing", () => {
+  const store = memoryStore();
+  const newSeries = new NewSeriesReadingMode(store);
+
+  newSeries.choose("rightToLeft");
+  const first = opened(store);
+  expect(shown(first)).toEqual(["automatic", "paged", "rightToLeft"]);
+  expect(first.isDetected).toBe(false);
+  newSeries.choose("longStrip");
+  const second = opened(store);
+  expect(second.mode).toBe("longStrip");
+  expect(second.isStripDetected).toBe(false);
+  newSeries.choose("automatic");
+
+  expect(shown(opened(store))).toEqual(["automatic", "paged", "leftToRight"]);
+});
+
+test("keeps a series left to right once chosen by hand, whatever its book says and new series read as", () => {
+  const store = memoryStore();
+  opened(store, { written: "rightToLeft", folder: "longStrip" }).choose(
+    "leftToRight",
+  );
+
+  for (const choice of ["longStrip", "rightToLeft"] as const) {
+    new NewSeriesReadingMode(store).choose(choice);
+
+    expect(shown(opened(store, { written: "rightToLeft" }))).toEqual([
+      "leftToRight",
+      "paged",
+      "leftToRight",
+    ]);
+  }
+});
+
+test("keeps the folder's mode when the one for new series changes, until a book says otherwise", () => {
+  const store = memoryStore();
+  opened(store, { folder: "rightToLeft" });
+  new NewSeriesReadingMode(store).choose("longStrip");
+
+  expect(shown(opened(store))).toEqual(["automatic", "paged", "rightToLeft"]);
+  expect(opened(store, { written: "leftToRight" }).direction).toBe(
+    "leftToRight",
+  );
+  expect(opened(store, { strip: true }).mode).toBe("longStrip");
+});
+
+test.each([
+  ["its book's direction", { written: "rightToLeft" }, "paged", "rightToLeft"],
+  ["its pages' shape", { strip: true }, "longStrip", "leftToRight"],
+  ["its folder's mode", { folder: "rightToLeft" }, "paged", "rightToLeft"],
+  ["the mode for new series", {}, "longStrip", "leftToRight"],
+] as const satisfies readonly (readonly [string, Opening, string, string])[])(
+  "goes back to %s once a series is set to Automatic again",
+  (_, opening, mode, direction) => {
+    const store = memoryStore();
+    new NewSeriesReadingMode(store).choose("longStrip");
+    const reading = opened(store, opening);
+    reading.choose(mode === "paged" ? "longStrip" : "rightToLeft");
+
+    expect([reading.automaticMode, reading.automaticDirection]).toEqual([
+      mode,
+      direction,
+    ]);
+    reading.choose("automatic");
+
+    expect(shown(reading)).toEqual(["automatic", mode, direction]);
+    expect(shown(opened(store))).toEqual(["automatic", mode, direction]);
+  },
+);
+
+test("remembers the folder's mode of a series chosen by hand before its pages could be told apart", () => {
+  const store = memoryStore();
+  opened(store, { strip: CAN_T_TELL, folder: "rightToLeft" }).choose(
+    "longStrip",
+  );
+  opened(store, { folder: "rightToLeft" }).choose("automatic");
+
+  expect(opened(store).direction).toBe("rightToLeft");
 });

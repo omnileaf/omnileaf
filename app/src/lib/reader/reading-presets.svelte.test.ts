@@ -21,6 +21,7 @@ const SERIES = "0190a3e4-0000-8000-8000-0000000000a1";
 const OTHER_SERIES = "0190a3e4-0000-8000-8000-0000000000a2";
 const PRESETS = "omnileaf.readingPresets";
 const ALL = "omnileaf.readerSettings.all";
+const NEW_SERIES = "omnileaf.readingMode.newSeries";
 const SCANS = {
   mode: "rightToLeft",
   look: {
@@ -275,6 +276,23 @@ test.each(["comics", "wideScans"] as const)(
     expect(store.values.has("omnileaf.readingMode.newSeries")).toBe(false);
   },
 );
+
+test("saves the mode a series follows by default, but leaves one its books say to the app", () => {
+  const store = memoryStore();
+  store.setItem(NEW_SERIES, "longStrip");
+  const { settings, reading } = reader(store);
+  expect(shownPreset({ settings, reading }).mode).toBe("longStrip");
+  reading.choose("automatic");
+  expect(shownPreset({ settings, reading }).mode).toBe("automatic");
+
+  const written = new SeriesReadingDirection(
+    store,
+    OTHER_SERIES,
+    "rightToLeft",
+    false,
+  );
+  expect(shownPreset({ settings, reading: written }).mode).toBe("automatic");
+});
 
 test("keeps a filter still being tried unless the applied preset brings its own", () => {
   const { settings, reading } = reader(memoryStore());

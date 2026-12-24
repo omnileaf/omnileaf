@@ -229,7 +229,7 @@ test.describe("a linked series in the reader", { tag: "@native" }, () => {
     },
   });
 
-  test("uses the saved vertical order and lets explicit Automatic override it", async ({
+  test("uses the saved vertical order, also on Automatic, until a direction is chosen by hand", async ({
     page,
   }) => {
     await servePages(page);
@@ -242,9 +242,18 @@ test.describe("a linked series in the reader", { tag: "@native" }, () => {
     await page.goto(`/read/${BOOK_ID}`);
     await expect(page.locator("[data-strip]")).toBeVisible();
 
-    await page.evaluate((series) => {
-      localStorage.setItem(`omnileaf.readingDirection.${series}`, "automatic");
-    }, BOOK_SERIES_ID);
+    const choose = (choice: string): Promise<void> =>
+      page.evaluate(
+        ([series, chosen]) => {
+          localStorage.setItem(`omnileaf.readingDirection.${series}`, chosen);
+        },
+        [BOOK_SERIES_ID, choice] as const,
+      );
+    await choose("automatic");
+    await page.reload();
+    await expect(page.locator("[data-strip]")).toBeVisible();
+
+    await choose("leftToRight");
     await page.reload();
 
     await expect(

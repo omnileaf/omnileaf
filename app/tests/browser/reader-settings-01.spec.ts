@@ -1,10 +1,12 @@
 import type { Locator, Page } from "@playwright/test";
 
-import { DEFAULT_BACKEND, expect, test } from "./fixtures.ts";
+import { boxOf, DEFAULT_BACKEND, expect, test } from "./fixtures.ts";
 import {
   BOOK_ID,
   BOOK_SERIES_ID,
+  NOT_STARTED,
   readerBackend,
+  readerBook,
   servePages,
   tallStripBackend,
   waitForTheBook,
@@ -127,6 +129,43 @@ test.describe("Settings > Reader", () => {
         `omnileaf.readingDirection.${BOOK_SERIES_ID}`,
       ),
     ).toBeNull();
+  });
+
+  test.describe("a series whose book says it reads right to left", () => {
+    test.use({
+      backend: {
+        ...readerBackend(DEFAULT_BACKEND),
+        openBook: () => ({
+          ...readerBook(NOT_STARTED),
+          readingDirection: "rightToLeft",
+        }),
+      },
+    });
+
+    for (const mode of ["Left to right", "Long strip"]) {
+      test(`turns to the next page on the left while new series read as ${mode}`, async ({
+        page,
+      }) => {
+        await page.goto("/settings/reading");
+        await page
+          .getByRole("combobox", { name: "Reading mode", exact: true })
+          .selectOption({ label: mode });
+        await openBook(page);
+
+        const next = page.getByRole("button", {
+          name: "Next page",
+          exact: true,
+        });
+        const { x, y, width, height } = await boxOf(next);
+        expect(x + width).toBeLessThan((page.viewportSize()?.width ?? 0) / 2);
+        await page.mouse.click(x + width / 2, y + height / 2);
+
+        await expect(
+          page.getByRole("img", { name: "Page 2", exact: true }),
+        ).toBeVisible();
+        await expect(strip(page)).toHaveCount(0);
+      });
+    }
   });
 
   test("puts Skip Up next under End of a book", async ({ page }) => {
