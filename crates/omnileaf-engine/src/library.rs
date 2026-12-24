@@ -33,12 +33,12 @@ use omnileaf_db::{
         page_dimensions, person_series, place_in_series, prune_stand_ins_soon, record_page_count,
         related_series, remember_root_share, remove_book_files, remove_books_without_files,
         remove_root, root_at_locator, root_book_count, root_files, root_share, root_was_replaced,
-        section_series_page, series_books, series_chapter_volumes, series_count,
-        series_file_details, series_numberings, series_overview, series_page, series_people,
-        series_place, series_sections_read, series_titles, series_volume, series_volumes_read,
-        show_root_while_missing, shown_root_names, stand_in_numbers, store_page_dimensions,
-        unread_books, up_next, visible_root_book_count, writer_series_count, writer_series_page,
-        writerless_series_count, writerless_series_page, writers,
+        section_series_ids, section_series_page, series_books, series_chapter_volumes,
+        series_count, series_file_details, series_numberings, series_overview, series_page,
+        series_people, series_place, series_sections_read, series_titles, series_volume,
+        series_volumes_read, show_root_while_missing, shown_root_names, stand_in_numbers,
+        store_page_dimensions, unread_books, up_next, visible_root_book_count, writer_series_count,
+        writer_series_page, writerless_series_count, writerless_series_page, writers,
     },
     first_launch::{finish_first_launch, first_launch_finished},
     hidden_file_types::{hidden_file_types, hide_file_type, show_file_type},
@@ -973,6 +973,31 @@ impl Library {
                 series_place(connection, &section, &listing, series.0)
             })
             .await?)
+    }
+
+    /// The ids of the series a section lists through the filter, without those not connected, in no order a reader chose.
+    #[tracing::instrument(skip_all)]
+    pub async fn section_series_ids(
+        &self,
+        section: LibrarySection,
+        filter: LibraryFilter,
+    ) -> Result<Vec<SeriesId>, LibraryError> {
+        let Some(section) = section.stored() else {
+            return Ok(Vec::new());
+        };
+        let adult_seen = self.adult_seen();
+        let pace_seen = self.pace_seen();
+        let now_ms = self.now_ms();
+        let ids = self
+            .store
+            .database()
+            .read(move |connection| {
+                let seconds_per_page = pace_seen.needed_by(connection, &filter.smart)?;
+                let filter = filter.at(now_ms, adult_seen.view(connection)?, seconds_per_page);
+                section_series_ids(connection, &section, &filter)
+            })
+            .await?;
+        Ok(ids.into_iter().map(SeriesId).collect())
     }
 
     /// The first `rows` series a section lists, in one page.

@@ -128,6 +128,7 @@ macro_rules! app_commands {
             library_series_count,
             library_series_place,
             library_series_through,
+            library_series_ids,
             library_categories,
             library_filter_choices,
             series_labels,
@@ -897,6 +898,16 @@ async fn library_series_through(
     listing: LibraryListing,
 ) -> Result<SeriesPage, IpcError> {
     Ok(library.section_through(section, rows, listing).await?)
+}
+
+#[tauri::command]
+#[specta::specta]
+async fn library_series_ids(
+    library: State<'_, Library>,
+    section: LibrarySection,
+    filter: LibraryFilter,
+) -> Result<Vec<SeriesId>, IpcError> {
+    Ok(library.section_series_ids(section, filter).await?)
 }
 
 #[tauri::command]

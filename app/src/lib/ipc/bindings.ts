@@ -62,6 +62,7 @@ export const commands = {
 	librarySeriesCount: (filter: LibraryFilter) => typedError<number, IpcError>(__TAURI_INVOKE("library_series_count", { filter })),
 	librarySeriesPlace: (section: LibrarySection, series: string & { readonly __brand: "SeriesId" }, listing: LibraryListing) => typedError<number | null, IpcError>(__TAURI_INVOKE("library_series_place", { section, series, listing })),
 	librarySeriesThrough: (section: LibrarySection, rows: number, listing: LibraryListing) => typedError<SeriesPage, IpcError>(__TAURI_INVOKE("library_series_through", { section, rows, listing })),
+	librarySeriesIds: (section: LibrarySection, filter: LibraryFilter) => typedError<(string & { readonly __brand: "SeriesId" })[], IpcError>(__TAURI_INVOKE("library_series_ids", { section, filter })),
 	libraryCategories: () => typedError<LibraryCategory[], IpcError>(__TAURI_INVOKE("library_categories")),
 	libraryFilterChoices: () => typedError<LibraryFilterChoices, IpcError>(__TAURI_INVOKE("library_filter_choices")),
 	seriesLabels: (series: (string & { readonly __brand: "SeriesId" })[]) => typedError<SeriesLabels, IpcError>(__TAURI_INVOKE("series_labels", { series })),
