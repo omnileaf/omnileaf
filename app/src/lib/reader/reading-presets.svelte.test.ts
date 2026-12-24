@@ -238,7 +238,7 @@ test("applies a preset to this series only while settings apply to this series",
   expect(seen(reader(store, OTHER_SERIES))).toEqual(other);
 });
 
-test("applies a preset's look to every series and its reading mode to this one alone", () => {
+test("applies a preset to every series while keeping the choices other series made", () => {
   const store = memoryStore({ [ALL]: LEFT_ALONE });
   const other = reader(store, OTHER_SERIES);
   other.settings.applyTo("series");
@@ -254,6 +254,7 @@ test("applies a preset's look to every series and its reading mode to this one a
   const fresh = reader(store, "new");
   expect(fresh.settings.look).toEqual({ ...LEFT_ALONE, ...SCANS.look });
   expect(fresh.reading.choice).toBe("automatic");
+  expect(fresh.reading.direction).toBe("rightToLeft");
   const kept = reader(store, OTHER_SERIES);
   expect(kept.settings.look.background).toBe("white");
   expect(kept.reading.choice).toBe("longStrip");
@@ -273,9 +274,31 @@ test.each(["comics", "wideScans"] as const)(
     expect(following().choice).toBe("automatic");
     expect(following().direction).toBe("rightToLeft");
     expect(following().mode).toBe("paged");
-    expect(store.values.has("omnileaf.readingMode.newSeries")).toBe(false);
+    expect(store.values.get(NEW_SERIES)).toBe("longStrip");
   },
 );
+
+test("leaves the mode for new series alone while settings apply to this series or the preset has no mode", () => {
+  const store = memoryStore();
+  const target = reader(store);
+  applyPreset(target, { look: SCANS.look });
+  target.settings.applyTo("series");
+  applyPreset(target, SCANS);
+
+  expect(store.values.has(NEW_SERIES)).toBe(false);
+});
+
+test("reads the series as every other once a preset leaving the mode to the app applies to all", () => {
+  const store = memoryStore();
+  store.setItem(NEW_SERIES, "longStrip");
+  const target = reader(store);
+  expect(target.reading.mode).toBe("longStrip");
+
+  applyPreset(target, { mode: "automatic", look: {} });
+
+  expect(target.reading.mode).toBe("paged");
+  expect(reader(store).reading.mode).toBe("paged");
+});
 
 test("saves the mode a series follows by default, but leaves one its books say to the app", () => {
   const store = memoryStore();

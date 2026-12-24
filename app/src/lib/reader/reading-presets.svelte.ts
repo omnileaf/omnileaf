@@ -242,7 +242,7 @@ export function leavePreset({ settings, reading }: PresetTarget): void {
   reading.tryChoice(undefined);
 }
 
-/** Keeps the look of `preset` for the series the reader's settings apply to, and its reading mode for the series being read alone, as other series follow their own books. */
+/** Keeps the look of `preset` for the series the reader's settings apply to, and its reading mode for the series being read, which with all series is also the mode for new series. */
 export function applyPreset(
   target: PresetTarget,
   { mode, look }: ReadingPreset,
@@ -251,6 +251,9 @@ export function applyPreset(
   leavePreset(target);
   settings.applyPreset(look);
   if (mode !== undefined) {
+    if (settings.scope === "all") {
+      reading.newSeries.choose(mode);
+    }
     reading.choose(mode);
   }
 }
