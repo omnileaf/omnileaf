@@ -554,3 +554,21 @@ async fn carries_no_bookmark_onto_a_book_already_being_read() {
 
     assert_eq!(bookmarks(&store).await, [(book(1), 3)]);
 }
+
+#[tokio::test]
+async fn puts_back_no_bookmark_the_reader_deleted_on_the_book_it_was_carried_to() {
+    let folder = ScratchFolder::new("bookmarks-deleted-after-carrying");
+    let store = open_store(&folder, FakeClock::at(NOW_UNIX_MS));
+    set_note(&store, book(1), 3, "A sample note").await;
+    carry(&store, book(1), book(2)).await;
+    set_bookmark(&store, book(2), 3, false).await;
+    set_bookmark(&store, book(1), 5, true).await;
+
+    carry(&store, book(1), book(2)).await;
+
+    assert_eq!(
+        bookmarks(&store).await,
+        sorted(vec![(book(1), 3), (book(1), 5), (book(2), 5)])
+    );
+    assert!(notes(&store, book(2)).await.is_empty());
+}

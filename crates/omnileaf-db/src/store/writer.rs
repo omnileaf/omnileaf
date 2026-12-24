@@ -137,6 +137,7 @@ impl<'t> Writer<'t> {
         self.write(furthest.into(), class, &Value::Unsigned(page.into()))
     }
 
+    /// Copies the page, furthest page and read mark, with the bookmarks and their notes, to a book with no reading of its own.
     #[tracing::instrument(skip_all, fields(%from, %to))]
     pub fn carry_reading_state(&mut self, from: BookId, to: BookId) -> Result<(), Error> {
         if reading_state(self.connection, to)?.is_some() {
@@ -158,7 +159,7 @@ impl<'t> Writer<'t> {
         Ok(())
     }
 
-    /// Copies the bookmarks and their notes for the pages `to` has, unless it has bookmarks of its own.
+    /// Copies the bookmarks and their notes for the pages `to` has, but none deleted there, unless it has bookmarks of its own.
     fn carry_bookmarks(&mut self, from: BookId, to: BookId) -> Result<(), Error> {
         if !self.bookmarked_pages(to)?.is_empty() {
             return Ok(());
@@ -166,7 +167,7 @@ impl<'t> Writer<'t> {
         let page_count = page_count_of(self.connection, to)?;
         let profile = self.local.profile();
         for page in self.bookmarked_pages(from)? {
-            if page_count.is_some_and(|count| page >= count) {
+            if page_count.is_some_and(|count| page >= count) || self.deleted_bookmark(to, page)? {
                 continue;
             }
             self.set_bookmark(to, page, true)?;
@@ -177,6 +178,14 @@ impl<'t> Writer<'t> {
             })?;
         }
         Ok(())
+    }
+
+    fn deleted_bookmark(&self, book: BookId, page: u32) -> Result<bool, Error> {
+        let deleted = BookmarkKey::Deleted(BookmarkId::of(book, page));
+        Ok(matches!(
+            self.value_before(deleted.into())?,
+            undo::PriorValue::Written(Value::Bool(true))
+        ))
     }
 
     pub fn is_read(&self, book: BookId) -> Result<bool, Error> {
