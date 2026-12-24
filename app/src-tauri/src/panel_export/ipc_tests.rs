@@ -74,6 +74,31 @@ pub(super) fn end_shares(app: &AppHandle<impl Runtime>) {
     receivers.shares_ended.fetch_add(1, Ordering::Relaxed);
 }
 
+/// A series marked as 18+ just as the next crop starts.
+#[derive(Default)]
+struct MarkedAsACropStarts(Mutex<Option<SeriesId>>);
+
+pub(super) async fn a_crop_started(app: &AppHandle<impl Runtime>) {
+    let marked = app.state::<MarkedAsACropStarts>().0.lock().unwrap().take();
+    if let Some(series) = marked {
+        let library = app.state::<Library>();
+        library
+            .edit_series_details(series, marked_adult())
+            .await
+            .unwrap();
+    }
+}
+
+fn marked_adult() -> DetailEdits {
+    DetailEdits {
+        title: None,
+        people: None,
+        tags: None,
+        summary: None,
+        is_marked_adult: true,
+    }
+}
+
 fn invoke(webview: &WebviewWindow<MockRuntime>, cmd: &str, params: Value) -> Result<Value, String> {
     let url = if cfg!(windows) {
         "http://tauri.localhost"
@@ -171,6 +196,7 @@ impl Reader {
             .manage(fixture.router)
             .manage(Arc::new(PanelPreviews::default()))
             .manage(PanelExports::default())
+            .manage(MarkedAsACropStarts::default())
             .manage(Receivers {
                 answer: Mutex::new(PanelExportOutcome::Shared),
                 shares_ended: AtomicUsize::new(0),
@@ -287,15 +313,9 @@ impl Reader {
     }
 
     fn mark_series_adult(&self) {
-        let marked = DetailEdits {
-            title: None,
-            people: None,
-            tags: None,
-            summary: None,
-            is_marked_adult: true,
-        };
         let library = self.library();
-        tauri::async_runtime::block_on(library.edit_series_details(self.series, marked)).unwrap();
+        tauri::async_runtime::block_on(library.edit_series_details(self.series, marked_adult()))
+            .unwrap();
     }
 
     fn scan_in_an_adult_volume(&self) {
@@ -435,6 +455,18 @@ fn a_crop_of_a_book_already_veiled_is_saved_after_the_picker_puts_the_app_away()
 
     assert_eq!(outcome, "saved");
     assert!(target.exists());
+}
+
+#[test]
+fn a_crop_is_refused_when_its_book_is_veiled_as_it_starts() {
+    let reader = Reader::open("panel-veiled-starting");
+    reader.blur_adult_series();
+    let marked = reader.app.state::<MarkedAsACropStarts>();
+    *marked.0.lock().unwrap() = Some(reader.series);
+
+    let kinds = [(); 2].map(|()| reader.preview(&reader.request)["kind"].clone());
+
+    assert_eq!(kinds, ["expired", "ready"]);
 }
 
 #[test]

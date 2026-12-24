@@ -188,6 +188,8 @@ pub(crate) async fn preview_panel_export<R: Runtime>(
     let Some(rendering) = previews.begin(source, was_veiled) else {
         return Ok(PanelPreview::Expired);
     };
+    #[cfg(all(desktop, test))]
+    ipc_tests::a_crop_started(&app).await;
     if library.screenshot_mode() {
         return Ok(PanelPreview::Expired);
     }
