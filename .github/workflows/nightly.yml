@@ -128,6 +128,91 @@ jobs:
           retention-days: 3
           path: ${{ runner.temp }}/omnileaf-nightly-android-arm64-debug.apk
 
+  android-release:
+    name: android release apk
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    env:
+      RELEASE_APK: app/src-tauri/gen/android/app/build/outputs/apk/universal/release/app-universal-release.apk
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: gradle/actions/wrapper-validation@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: gradle
+
+      - uses: ./.github/actions/android-ndk
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+
+      - name: Install interface dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Install the pinned toolchain with the released and the emulator's Android targets
+        run: rustup toolchain install && rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+
+      - name: Make a signing key for this run only
+        run: |
+          keystore="$RUNNER_TEMP/throwaway.jks"
+          password="$(openssl rand -hex 16)"
+          echo "::add-mask::$password"
+          keytool -genkeypair -keystore "$keystore" -alias throwaway -keyalg RSA -keysize 2048 -validity 1 \
+            -storepass "$password" -keypass "$password" -dname "CN=Nightly check"
+          {
+            echo "ANDROID_KEYSTORE_PATH=$keystore"
+            echo "ANDROID_KEYSTORE_PASSWORD=$password"
+            echo "ANDROID_KEY_ALIAS=throwaway"
+            echo "ANDROID_KEY_PASSWORD=$password"
+          } >> "$GITHUB_ENV"
+
+      - name: Stamp a version, as a release does
+        env:
+          VERSION: 0.0.1
+        run: perl -pi -e 's/^version = "[^"]*"/version = "$ENV{VERSION}"/' Cargo.toml
+
+      - name: Build the APK as a release does
+        id: build
+        env:
+          OMNILEAF_UPDATE_CHECK: "on"
+        run: pnpm --dir app tauri android build --apk --target aarch64 armv7 x86_64 --features update-check
+
+      - name: Record the size for each ABI
+        shell: bash
+        run: cargo xtask release-apk "$RELEASE_APK" | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Let the emulator use KVM
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Start it on an emulator
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          api-level: 34
+          target: default
+          arch: x86_64
+          disable-animations: true
+          script: cargo xtask release-apk --start "$RELEASE_APK"
+
   ios:
     name: ios simulator app
     runs-on: macos-15

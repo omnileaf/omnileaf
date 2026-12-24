@@ -3,10 +3,7 @@ import { resolve } from "node:path";
 
 import { expect, test } from "vitest";
 
-const RELEASE_WORKFLOW = resolve(
-  import.meta.dirname,
-  "../../../.github/workflows/release.yml",
-);
+const WORKFLOWS = resolve(import.meta.dirname, "../../../.github/workflows");
 const ANDROID_BUILD_SCRIPT = resolve(
   import.meta.dirname,
   "../../src-tauri/gen/android/app/build.gradle.kts",
@@ -18,23 +15,46 @@ interface AndroidBuildStep {
   readonly turnsKotlinFlagOn: boolean;
 }
 
-async function androidBuildSteps(): Promise<AndroidBuildStep[]> {
-  const workflow = await readFile(RELEASE_WORKFLOW, "utf8");
-  return workflow
+async function releaseBuildSteps(workflow: string): Promise<string[]> {
+  const steps = await readFile(resolve(WORKFLOWS, workflow), "utf8");
+  return steps
     .split(STEP_START)
-    .filter((step) => step.includes("tauri android build"))
-    .map((step) => ({
-      hasCargoFeature: /--features[^\n]*\bupdate-check\b/.test(step),
-      turnsKotlinFlagOn: /\n\s+OMNILEAF_UPDATE_CHECK: "?on"?\n/.test(
-        `${step}\n`,
-      ),
-    }));
+    .filter((step) => step.includes("tauri android build --apk"));
+}
+
+async function androidBuildSteps(): Promise<AndroidBuildStep[]> {
+  const steps = await releaseBuildSteps("release.yml");
+  return steps.map((step) => ({
+    hasCargoFeature: /--features[^\n]*\bupdate-check\b/.test(step),
+    turnsKotlinFlagOn: /\n\s+OMNILEAF_UPDATE_CHECK: "?on"?\n/.test(`${step}\n`),
+  }));
+}
+
+function environmentAndCommand(step: string): string {
+  return step
+    .slice(step.indexOf("env:"))
+    .trim()
+    .split("\n")
+    .slice(0, 3)
+    .join("\n");
 }
 
 test("turns the Kotlin update check on exactly where the release builds the APK with the cargo feature", async () => {
   const steps = await androidBuildSteps();
 
   expect(steps).toEqual([{ hasCargoFeature: true, turnsKotlinFlagOn: true }]);
+});
+
+test("the nightly release check builds what the release builds, and the emulator's ABI", async () => {
+  const [released = ""] = await releaseBuildSteps("release.yml");
+  const nightly = await releaseBuildSteps("nightly.yml");
+
+  expect(nightly.map(environmentAndCommand)).toEqual([
+    environmentAndCommand(released).replace(
+      "aarch64 armv7",
+      "aarch64 armv7 x86_64",
+    ),
+  ]);
 });
 
 test("reads the Kotlin update check flag from the release's environment", async () => {
