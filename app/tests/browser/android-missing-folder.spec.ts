@@ -367,6 +367,23 @@ test.describe(
       expect(asked).toEqual([]);
     });
 
+    test("keeps the focus on its button when the last series that could be opened goes too", async ({
+      page,
+    }) => {
+      await page.goto("/");
+      const find = page
+        .getByRole("status")
+        .filter({ hasText: "Comics isn’t there" })
+        .getByRole("button", { name: "Find the folder" });
+      await find.focus();
+
+      connected = [];
+      await changeTheLibrary(page, missing);
+
+      await expect(page.getByText("Your library is empty")).toBeVisible();
+      await expect(find).toBeFocused();
+    });
+
     test("takes the folder off the top bar's list too once it was found from the card", async ({
       page,
     }) => {

@@ -915,6 +915,13 @@
       chosenPage === previewedLoading &&
       library.list.kind === "loading",
   );
+  const showsFolderCards = $derived(
+    isEmpty ||
+      !(
+        (library.list.kind === "loading" && !keepsLoadingPager) ||
+        library.list.kind === "failed"
+      ),
+  );
   const isLoadingOnPhone = $derived(
     keepsLoadingPager ||
       (androidPhone.isOn &&
@@ -1979,8 +1986,10 @@
       usesStandIns={screenshotMode.isOn}
       focusAfter={returnFocusFromNotice}
     />
-    {#if isEmpty}
+    {#if showsFolderCards}
       {@render folderCards()}
+    {/if}
+    {#if isEmpty}
       <EmptyState
         icon={FolderOpen}
         title={m.library_empty()}
@@ -2039,7 +2048,6 @@
         </Button>
       </EmptyState>
     {:else}
-      {@render folderCards()}
       <FolderNotice
         class="mbs-sm"
         {adding}
