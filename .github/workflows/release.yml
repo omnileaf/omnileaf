@@ -281,17 +281,31 @@ jobs:
         if: steps.keystore.outputs.configured == 'true'
         env:
           OMNILEAF_UPDATE_CHECK: "on"
-        run: pnpm --dir app tauri android build --apk --target aarch64 armv7 --features update-check
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          config="$(jq -cn --arg version "$VERSION" '{version: $version}')"
+          pnpm --dir app tauri android build --apk --target aarch64 armv7 --features update-check --config "$config"
 
-      - name: Name the APK
+      - name: Build the signed Play bundle
+        if: steps.keystore.outputs.configured == 'true'
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          config="$(jq -cn --arg version "$VERSION" --argjson code "$GITHUB_RUN_NUMBER" '{version: $version, bundle: {android: {versionCode: $code}}}')"
+          pnpm --dir app tauri android build --aab --target aarch64 armv7 --config "$config"
+
+      - name: Name the APK and the Play bundle
         if: steps.keystore.outputs.configured == 'true'
         env:
           VERSION: ${{ needs.version.outputs.version }}
         run: |
           apk=app/src-tauri/gen/android/app/build/outputs/apk/universal/release/app-universal-release.apk
+          bundle=app/src-tauri/gen/android/app/build/outputs/bundle/universalRelease/app-universal-release.aab
           test -f "$apk"
+          test -f "$bundle"
           mkdir -p "$RUNNER_TEMP/apk"
           cp "$apk" "$RUNNER_TEMP/apk/omnileaf-$VERSION-android.apk"
+          cp "$bundle" "$RUNNER_TEMP/apk/omnileaf-$VERSION-android.aab"
 
       - if: steps.keystore.outputs.configured == 'true'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -301,9 +315,101 @@ jobs:
           retention-days: 7
           path: ${{ runner.temp }}/apk/*
 
+  ios:
+    name: ios build for TestFlight
+    needs: [version, notes]
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Check for the iOS signing secrets
+        id: signing
+        env:
+          CERTIFICATE: ${{ secrets.IOS_DISTRIBUTION_CERTIFICATE }}
+          CERTIFICATE_PASSWORD: ${{ secrets.IOS_DISTRIBUTION_CERTIFICATE_PASSWORD }}
+          PROFILE: ${{ secrets.IOS_PROVISIONING_PROFILE }}
+          API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+          API_KEY: ${{ secrets.APPLE_API_KEY }}
+          API_KEY_P8: ${{ secrets.APPLE_API_KEY_P8 }}
+          TEAM: ${{ vars.APPLE_TEAM_ID }}
+        run: |
+          if [[ -z "$CERTIFICATE" || -z "$CERTIFICATE_PASSWORD" || -z "$PROFILE" || -z "$API_ISSUER" || -z "$API_KEY" || -z "$API_KEY_P8" || -z "$TEAM" ]]; then
+            echo "::warning::The iOS signing or upload configuration is incomplete, so the release has no iOS build"
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Stamp the version
+        if: steps.signing.outputs.configured == 'true'
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+        run: perl -pi -e 's/^version = "[^"]*"/version = "$ENV{VERSION}"/' Cargo.toml
+
+      - name: Select Xcode 26
+        if: steps.signing.outputs.configured == 'true'
+        run: sudo xcode-select -s /Applications/Xcode_26.3.app/Contents/Developer
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        if: steps.signing.outputs.configured == 'true'
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        if: steps.signing.outputs.configured == 'true'
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+
+      - name: Install interface dependencies
+        if: steps.signing.outputs.configured == 'true'
+        run: pnpm install --frozen-lockfile
+
+      - name: Install the pinned toolchain with the iOS target
+        if: steps.signing.outputs.configured == 'true'
+        run: rustup toolchain install && rustup target add aarch64-apple-ios
+
+      - name: Enable Xcode archive versioning
+        if: steps.signing.outputs.configured == 'true'
+        run: |
+          project=app/src-tauri/gen/apple
+          settings="$project/omnileaf-app.xcodeproj/project.pbxproj"
+          perl -pi -e 's/^(\h*)INFOPLIST_FILE =/$1CURRENT_PROJECT_VERSION = 1;\n$1VERSIONING_SYSTEM = apple-generic;\n$1INFOPLIST_FILE =/' "$settings"
+          grep -q 'CURRENT_PROJECT_VERSION' "$settings"
+          plutil -insert manageAppVersionAndBuildNumber -bool false "$project/ExportOptions.plist"
+
+      - name: Build the signed app
+        if: steps.signing.outputs.configured == 'true'
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+          APPLE_DEVELOPMENT_TEAM: ${{ vars.APPLE_TEAM_ID }}
+          IOS_CERTIFICATE: ${{ secrets.IOS_DISTRIBUTION_CERTIFICATE }}
+          IOS_CERTIFICATE_PASSWORD: ${{ secrets.IOS_DISTRIBUTION_CERTIFICATE_PASSWORD }}
+          IOS_MOBILE_PROVISION: ${{ secrets.IOS_PROVISIONING_PROFILE }}
+        run: |
+          config="$(jq -cn --arg version "${VERSION%%-*}" --arg build "$GITHUB_RUN_NUMBER.$GITHUB_RUN_ATTEMPT" '{version: $version, bundle: {iOS: {bundleVersion: $build}}}')"
+          pnpm --dir app tauri ios build --export-method app-store-connect --config "$config"
+
+      - name: Upload the build to TestFlight
+        if: steps.signing.outputs.configured == 'true'
+        env:
+          API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+          API_KEY: ${{ secrets.APPLE_API_KEY }}
+          API_KEY_P8: ${{ secrets.APPLE_API_KEY_P8 }}
+        run: |
+          ipa="$(find app/src-tauri/gen/apple/build -name '*.ipa' | head -n 1)"
+          test -f "$ipa"
+          umask 077
+          mkdir -p "$HOME/.appstoreconnect/private_keys"
+          api_key_path="$HOME/.appstoreconnect/private_keys/AuthKey_$API_KEY.p8"
+          trap 'rm -f -- "$api_key_path"' EXIT
+          printf '%s' "$API_KEY_P8" > "$api_key_path"
+          xcrun altool --upload-app --type ios --file "$ipa" --apiKey "$API_KEY" --apiIssuer "$API_ISSUER"
+
   publish:
     name: draft the release
-    needs: [version, notes, desktop, android]
+    needs: [version, notes, desktop, android, ios]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:

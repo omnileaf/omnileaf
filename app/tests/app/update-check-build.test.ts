@@ -14,6 +14,7 @@ const ANDROID_BUILD_SCRIPT = resolve(
 const STEP_START = /\n {6}- /;
 
 interface AndroidBuildStep {
+  readonly artifact: string | undefined;
   readonly hasCargoFeature: boolean;
   readonly turnsKotlinFlagOn: boolean;
 }
@@ -24,6 +25,7 @@ async function androidBuildSteps(): Promise<AndroidBuildStep[]> {
     .split(STEP_START)
     .filter((step) => step.includes("tauri android build"))
     .map((step) => ({
+      artifact: /tauri android build --(apk|aab)\b/u.exec(step)?.[1],
       hasCargoFeature: /--features[^\n]*\bupdate-check\b/.test(step),
       turnsKotlinFlagOn: /\n\s+OMNILEAF_UPDATE_CHECK: "?on"?\n/.test(
         `${step}\n`,
@@ -34,7 +36,10 @@ async function androidBuildSteps(): Promise<AndroidBuildStep[]> {
 test("turns the Kotlin update check on exactly where the release builds the APK with the cargo feature", async () => {
   const steps = await androidBuildSteps();
 
-  expect(steps).toEqual([{ hasCargoFeature: true, turnsKotlinFlagOn: true }]);
+  expect(steps).toEqual([
+    { artifact: "apk", hasCargoFeature: true, turnsKotlinFlagOn: true },
+    { artifact: "aab", hasCargoFeature: false, turnsKotlinFlagOn: false },
+  ]);
 });
 
 test("reads the Kotlin update check flag from the release's environment", async () => {
