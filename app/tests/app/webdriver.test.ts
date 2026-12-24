@@ -192,6 +192,59 @@ test("says what it waited for when the page never answers a script", async () =>
   );
 });
 
+const WINDOW_REPLACED = {
+  status: 500,
+  value: {
+    error: "unknown error",
+    message:
+      "unknown error: cannot determine loading status\nfrom no such window",
+  },
+};
+
+async function sessionWhoseScriptsAnswer(
+  answers: readonly { readonly status: number; readonly value: unknown }[],
+): Promise<Session> {
+  let asked = 0;
+  const server = await serve((route, response) => {
+    if (route === "POST /session") {
+      reply(response, 200, { sessionId: "opening" });
+    } else if (route === "POST /session/opening/execute/sync") {
+      const answer = answers[Math.min(asked, answers.length - 1)];
+      asked += 1;
+      reply(response, answer?.status ?? 404, answer?.value);
+    } else {
+      reply(response, 404, { error: "no such element", message: "" });
+    }
+  });
+  return Session.start(server, {});
+}
+
+test("waits for the app's page while it replaces the blank one the web view opened with", async () => {
+  const session = await sessionWhoseScriptsAnswer([
+    { status: 200, value: false },
+    WINDOW_REPLACED,
+    { status: 200, value: true },
+  ]);
+
+  await expect(session.waitForAppPage()).resolves.toBeUndefined();
+});
+
+test("says the app's page never came when its window stays gone", async () => {
+  const session = await sessionWhoseScriptsAnswer([WINDOW_REPLACED]);
+
+  await expect(session.waitForAppPage(50)).rejects.toThrow(
+    "the app's page was not ready within 50 ms",
+  );
+});
+
+test("fails at once on any other error while it waits for the app's page", async () => {
+  const session = await sessionWhoseScriptsAnswer([
+    { status: 500, value: { error: "invalid session id", message: "" } },
+  ]);
+
+  await expect(session.waitForAppPage()).rejects.toThrow("invalid session id");
+});
+
 function reloadServer(answers: {
   reload: () => { status: number; value: unknown };
   stalePageChecks: number;

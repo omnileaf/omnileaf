@@ -146,7 +146,10 @@ export function useAppSession(
       await sessionCapabilities(app),
     );
     session = started;
-    const finishFirstLaunch = () => finishFirstLaunchIfShown(started);
+    const finishFirstLaunch = async () => {
+      await started.waitForAppPage();
+      await finishFirstLaunchIfShown(started);
+    };
     await (hasNativeScreen(app)
       ? savingFailedScreen(
           started,

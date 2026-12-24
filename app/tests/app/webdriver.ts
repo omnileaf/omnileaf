@@ -5,6 +5,7 @@ const STALE_ELEMENT = "stale element reference";
 const CLICK_INTERCEPTED = "element click intercepted";
 const UNKNOWN_COMMAND = "unknown command";
 const SCRIPT_TIMEOUT = "script timeout";
+const NO_SUCH_WINDOW = "no such window";
 const NATIVE_CONTEXT = "NATIVE_APP";
 const SHOWN_BUTTON =
   /<XCUIElementTypeButton\b[^>]*\bname="([^"]*)"[^>]*\bvisible="true"/g;
@@ -24,6 +25,9 @@ const MARK_RELOADING_SCRIPT =
 const RELOAD_SCRIPT = "setTimeout(() => location.reload()); return null;";
 const PAGE_TEXT_SCRIPT = "return document.body ? document.body.innerText : '';";
 const FRESH_PAGE_SCRIPT = `return !document.documentElement.hasAttribute("${RELOADING_MARK}");`;
+
+const APP_PAGE_SCRIPT =
+  'return location.href !== "about:blank" && document.readyState === "complete";';
 
 type Method = "GET" | "POST" | "DELETE";
 
@@ -123,6 +127,13 @@ export function xpath(value: string): Locator {
 
 function isStaleElement(error: unknown): boolean {
   return error instanceof WebDriverError && error.code === STALE_ELEMENT;
+}
+
+/** Chromedriver reports the window it lost inside an "unknown error" when it was still working out whether the page had loaded. */
+function isWindowGone(error: unknown): boolean {
+  return (
+    error instanceof WebDriverError && error.message.includes(NO_SUCH_WINDOW)
+  );
 }
 
 function property(value: unknown, key: string): unknown {
@@ -286,6 +297,26 @@ export class Session {
       timeoutMs,
       what,
     );
+  }
+
+  /** A driver can attach while the web view is still blank, and loses that window for a moment as the app's page replaces it. */
+  async waitForAppPage(timeoutMs = ELEMENT_TIMEOUT_MS): Promise<void> {
+    await this.pollOnPage(
+      () => this.isAppPageLoaded(),
+      timeoutMs,
+      "the app's page",
+    );
+  }
+
+  private async isAppPageLoaded(): Promise<true | undefined> {
+    try {
+      return (await this.run(APP_PAGE_SCRIPT)) === true ? true : undefined;
+    } catch (error) {
+      if (isWindowGone(error)) {
+        return undefined;
+      }
+      throw error;
+    }
   }
 
   /** On Windows the reload can unload the page before WebView2 returns the script's answer, so the driver reports a script timeout for a reload that happened; the mark set beforehand stays on the page until it reloads, so a reload that never happened still fails. */
