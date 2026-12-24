@@ -613,7 +613,10 @@ test("fits both pages of a right-to-left spread and resets when layout changes",
 
   await expect(large).toHaveCSS("rotate", "90deg");
   await expect(small).toHaveCSS("rotate", "90deg");
-  await expect(large).toHaveCSS("filter", "grayscale(1)");
+  await expect(large).toHaveCSS(
+    "filter",
+    "grayscale(1) sepia(0) saturate(1) brightness(1) contrast(1)",
+  );
   await page.keyboard.press("Escape");
   await pageAtItsOwnSize(page);
   const paintedLarge = await boxOf(image(page, 2));
