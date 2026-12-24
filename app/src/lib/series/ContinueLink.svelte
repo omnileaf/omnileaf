@@ -35,7 +35,7 @@
     onFind: (book: SeriesBook) => void;
   } = $props();
 
-  readyContinueBook(() => book);
+  readyContinueBook(() => (isWaiting ? undefined : book));
 
   const platform = currentPlatform();
   const width = new WindowWidth();

@@ -8,7 +8,7 @@ function leaveUnready(cause: unknown): void {
 }
 
 /** Leaves the ready book in place on the way to the reader, since opening a book takes or drops it. */
-export function readyContinueBook(book: () => SeriesBook): void {
+export function readyContinueBook(book: () => SeriesBook | undefined): void {
   let isOpeningABook = false;
 
   onNavigate(({ to, shallow }) => {
@@ -16,12 +16,12 @@ export function readyContinueBook(book: () => SeriesBook): void {
   });
 
   $effect(() => {
-    const { id, file } = book();
-    if (file.kind !== "present") {
+    const next = book();
+    if (next?.file.kind !== "present") {
       return undefined;
     }
     const generation = nextBookGeneration();
-    commands.readyBook(id, "whole", generation).catch(leaveUnready);
+    commands.readyBook(next.id, "whole", generation).catch(leaveUnready);
     return () => {
       if (!isOpeningABook) {
         commands.dropReadyBook(generation).catch(leaveUnready);

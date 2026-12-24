@@ -1,7 +1,12 @@
 import type { Page } from "@playwright/test";
 
 import { emitFakeEvent } from "./fake-backend.ts";
-import { DEFAULT_BACKEND, expect, test } from "./fixtures.ts";
+import { DEFAULT_BACKEND, expect, framesPassed, test } from "./fixtures.ts";
+import {
+  answerOnceReleased,
+  type HeldReads,
+  releaseEvery,
+} from "./held-reads.ts";
 import { NOT_STARTED, readerBook, servePages } from "./reader-book.ts";
 import { FakeShelf, SERIES_ID } from "./series-shelf.ts";
 
@@ -17,9 +22,11 @@ interface CoreAsked {
 }
 
 let shelf = new FakeShelf([]);
+let seriesReads: HeldReads = { isHolding: false, waiting: [] };
 let asked: CoreAsked = { order: [], readied: [], generations: [], dropped: [] };
 
 test.beforeEach(() => {
+  seriesReads = { isHolding: false, waiting: [] };
   asked = { order: [], readied: [], generations: [], dropped: [] };
   shelf = new FakeShelf([
     { state: "read" },
@@ -31,7 +38,10 @@ test.beforeEach(() => {
 test.use({
   backend: {
     ...DEFAULT_BACKEND,
-    seriesOverview: (id) => shelf.backend().seriesOverview(id),
+    seriesOverview: async (id) => {
+      await answerOnceReleased(seriesReads);
+      return shelf.backend().seriesOverview(id);
+    },
     seriesBooks: (id, listing, after) =>
       shelf.backend().seriesBooks(id, listing, after),
     readyBook: (id, crop, generation) => {
@@ -119,6 +129,30 @@ test.describe("readying the book Continue names", { tag: "@native" }, () => {
 
     await expect.poll(() => asked.readied.at(-1)).toEqual([next, "whole"]);
     expect(asked.dropped).toContain(stale);
+  });
+
+  test("readies nothing for the book just read while the card waits for the next one", async ({
+    page,
+  }) => {
+    await servePages(page);
+    await openTheSeries(page);
+    await continueLink(page).click();
+    await expect.poll(() => asked.order).toEqual(["ready", "open"]);
+    shelf.finishReading(idOf(CONTINUED));
+    seriesReads.isHolding = true;
+
+    await page.goBack();
+    await expect(page.locator("[aria-busy=true]").first()).toBeVisible();
+    await framesPassed(page);
+
+    expect(asked.readied).toEqual([[idOf(CONTINUED), "whole"]]);
+    releaseEvery(seriesReads);
+    await expect
+      .poll(() => asked.readied)
+      .toEqual([
+        [idOf(CONTINUED), "whole"],
+        [idOf(AFTER_IT), "whole"],
+      ]);
   });
 
   test("readies nothing in a series read to its end", async ({ page }) => {
