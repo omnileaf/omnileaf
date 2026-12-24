@@ -1071,11 +1071,16 @@
   }
 
   function returnToMiddle(): void {
-    if (scroller === undefined || heldMiddle === undefined) {
+    if (scroller === undefined) {
       return;
     }
-    const box = shownPageBox(heldMiddle.page);
-    if (box === undefined || heldPoint !== undefined) {
+    const box =
+      heldMiddle === undefined ? undefined : shownPageBox(heldMiddle.page);
+    if (
+      heldMiddle === undefined ||
+      box === undefined ||
+      heldPoint !== undefined
+    ) {
       holdMiddle();
       return;
     }
@@ -1143,6 +1148,7 @@
     }
     scroller.scrollTop = target.shareDown * rangeDown(scroller);
     scroller.scrollLeft = target.shareAcross * rangeAcross(scroller);
+    holdMiddle();
     return true;
   }
 

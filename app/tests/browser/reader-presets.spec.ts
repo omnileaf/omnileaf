@@ -732,6 +732,36 @@ test("goes back to the same zoom and place on the page", async ({ page }) => {
   await expect(zoom).toHaveText(scale ?? "");
 });
 
+test("goes back to the same place on a zoomed page when settings close while a preset is tried", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await open(page, { [ALL]: { fit: "width", layout: "one" } });
+  for (let step = 0; step < 3; step += 1) {
+    await page.keyboard.press("Control+=");
+  }
+  const place = (): Promise<number> =>
+    image(page, 1).evaluate((picture) => {
+      const box = picture.getBoundingClientRect();
+      return (innerHeight / 2 - box.top) / box.height;
+    });
+  await shownPage(page).evaluate((element) => {
+    element.scrollTo({ top: 1600, behavior: "instant" });
+  });
+  await framesPassed(page);
+  const before = await place();
+  expect(before).toBeGreaterThan(0.5);
+  await openSettings(page);
+
+  await pick(page, "Comics");
+  await expect(button(page, "Cancel preset preview")).toBeVisible();
+  await framesPassed(page);
+  await closeSettings(page);
+
+  await framesPassed(page);
+  await expect.poll(place).toBeCloseTo(before, 2);
+});
+
 for (const { view, part } of [
   { view: "Guided panels", part: /2 of 2/u },
   { view: "Split spread", part: /2 of 2/u },

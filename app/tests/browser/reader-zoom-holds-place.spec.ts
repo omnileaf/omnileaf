@@ -342,6 +342,35 @@ test.describe("a zoomed page in a window that changes size", () => {
       await expectMiddle(page, 1, wanted);
     },
   );
+
+  test(
+    "keeps the middle of the view after Crop white borders is turned on while zoomed",
+    { tag: "@native" },
+    async ({ page }) => {
+      await page.setViewportSize(UPRIGHT);
+      await openReader(page);
+      await zoomAt(page, 0.55, 0.6);
+      await showControls(page);
+      await page
+        .getByRole("button", { name: "Reading settings", exact: true })
+        .click();
+      const crop = page.getByRole("switch", { name: "Crop white borders" });
+      await crop.press("Space");
+      await expect(crop).toBeChecked();
+      await page.keyboard.press("Escape");
+      await expect(crop).toBeHidden();
+      await expect(artwork(page, 1)).toBeVisible();
+      await framesPassed(page);
+      const wanted = await middleOn(page, 1);
+
+      for (const window of [UPRIGHT_WITH_KEYBOARD, UPRIGHT_SPLIT_SCREEN]) {
+        await resizeTo(page, window);
+        await expectMiddle(page, 1, wanted);
+        await resizeTo(page, UPRIGHT);
+        await expectMiddle(page, 1, wanted);
+      }
+    },
+  );
 });
 
 test.describe("a page taller than its window at Fit width", () => {
