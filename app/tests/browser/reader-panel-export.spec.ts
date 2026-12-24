@@ -57,6 +57,8 @@ const FIRST_CROP = {
   height: 2026,
 };
 const FRAMES_MS = 50;
+const OLD_FILE_GONE =
+  "The image couldn't be saved, and the old one is gone. Try again.";
 const WIDE = { width: 1001, height: 700 };
 
 type Asked = [command: string, ...given: unknown[]][];
@@ -221,12 +223,14 @@ async function rotatePage(page: Page, angle: string): Promise<void> {
   await expect(rotateRow(page)).toHaveCount(0);
 }
 
-function savedNotice(page: Page): Locator {
+function notice(page: Page, words: string): Locator {
   return page
     .getByRole("region", { name: "Notifications F6" })
     .getByRole("listitem")
-    .filter({ hasText: "Image saved." });
+    .filter({ hasText: words });
 }
+
+const savedNotice = (page: Page): Locator => notice(page, "Image saved.");
 
 const bottomBar = (page: Page): Locator =>
   page
@@ -434,6 +438,49 @@ test.describe("saving a panel", { tag: "@native" }, () => {
     await expect(
       newer.getByRole("button", { name: "Review crop" }),
     ).toBeEnabled();
+  });
+
+  test("says the old image is gone when the reader goes while the new one is written", async ({
+    context,
+    platform,
+  }) => {
+    const pending = Promise.withResolvers<Outcome>();
+    const told = Promise.withResolvers<null>();
+    const { page } = await reading({
+      savePanelExport: async (_token, onWriting) => {
+        await onWriting.send(null);
+        told.resolve(null);
+        return pending.promise;
+      },
+    })({ context, platform });
+    await saveReviewed(page);
+    await told.promise;
+    await revoke(page);
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+
+    pending.resolve("oldFileGone");
+
+    await expect(notice(page, OLD_FILE_GONE)).toBeVisible();
+    await expect(savedNotice(page)).toHaveCount(0);
+  });
+
+  test("says the old image is gone in the crop when Back came just before the writing began", async ({
+    context,
+    platform,
+  }) => {
+    const pending = Promise.withResolvers<Outcome>();
+    const { page } = await reading({
+      savePanelExport: () => pending.promise,
+    })({ context, platform });
+    await saveReviewed(page);
+    await page.keyboard.press("Escape");
+    await expect(cropDialog(page)).toBeVisible();
+
+    pending.resolve("oldFileGone");
+
+    await expect(cropDialog(page).getByRole("status")).toHaveText(
+      OLD_FILE_GONE,
+    );
   });
 
   test("crops and confirms with the keyboard alone", async ({
@@ -691,11 +738,7 @@ test.describe("saving a panel", { tag: "@native" }, () => {
 
   for (const [delivery, outcome, message] of [
     ["Save", "placeRefused", "Can't save here. Choose another place."],
-    [
-      "Save",
-      "oldFileGone",
-      "The image couldn't be saved, and the old one is gone. Try again.",
-    ],
+    ["Save", "oldFileGone", OLD_FILE_GONE],
     ["Save", "busy", "Still working on the last one."],
     ["Share", "tooManyShares", "Too many shares. Try again in a few minutes."],
     ["Share", "failed", "The image couldn't be shared. Try again."],

@@ -31,7 +31,11 @@
   import ReaderBackSwipe from "#lib/navigation/ReaderBackSwipe.svelte";
   import type { SwipedScreen } from "#lib/navigation/swiped-screen.svelte.ts";
   import { offerLibraryUndo } from "#lib/notices/offer-library-undo.ts";
-  import { MAY_LAPSE, noticeFailureOf } from "#lib/notices/notice-failure.ts";
+  import {
+    MAY_LAPSE,
+    noticeFailure,
+    noticeFailureOf,
+  } from "#lib/notices/notice-failure.ts";
   import { getNotices } from "#lib/notices/notices.ts";
   import { getReaderBookmarks } from "#lib/reader/reader-bookmarks.svelte.ts";
   import { isPointer, phoneOf, usesCommandKey } from "#lib/page/platform.ts";
@@ -3027,6 +3031,9 @@
           panelExport = undefined;
         }}
         onSaved={sayPanelSaved}
+        onOldFileGone={() => {
+          noticeFailure(notices, m.reader_crop_old_file_gone());
+        }}
         onReturnFocus={() => {
           moreMenu?.focusTrigger();
         }}

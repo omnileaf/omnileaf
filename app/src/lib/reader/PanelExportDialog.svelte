@@ -47,6 +47,7 @@
     onClose,
     onClosed,
     onSaved,
+    onOldFileGone,
     onReturnFocus,
   }: {
     isOpen: boolean;
@@ -58,6 +59,7 @@
     onClose: () => void;
     onClosed: () => void;
     onSaved: () => void;
+    onOldFileGone: () => void;
     onReturnFocus: () => void;
   } = $props();
 
@@ -223,11 +225,17 @@
     if (isGone) {
       if (outcome === "saved") {
         onSaved();
+      } else if (outcome === "oldFileGone") {
+        onOldFileGone();
       }
       return;
     }
     if (ask !== asked) {
-      message = outcome === "saved" ? m.reader_crop_saved() : message;
+      if (outcome === "saved") {
+        message = m.reader_crop_saved();
+      } else if (outcome === "oldFileGone") {
+        message = m.reader_crop_old_file_gone();
+      }
       return;
     }
     settle(outcome, { shown, delivery });
