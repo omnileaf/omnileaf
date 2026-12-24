@@ -55,6 +55,8 @@ pub struct ScannedBook {
 pub struct RescanBatch {
     pub scanned: Vec<ScannedBook>,
     pub moved: Vec<ScannedBook>,
+    /// Books found elsewhere while their former files changed, which take their name and series from the new place.
+    pub renumbered: Vec<ScannedBook>,
     pub replaced: Vec<(BookId, BookId)>,
     pub displaced: Vec<BookId>,
     pub replacing_root: bool,
@@ -243,6 +245,7 @@ pub(crate) fn record_rescanned_books(
     moved.verifying_folders = Some(&batch.verifying_folders);
     moved.scope_named_joins = batch.scope_named_joins;
     moved.record_books(&batch.moved, &batch.identities)?;
+    moved.record_books(&batch.renumbered, &batch.identities)?;
     record_learned_digests(transaction, &batch.identities)
 }
 

@@ -65,6 +65,9 @@ const MEMBERS_OF_GROUP: &str = "SELECT id FROM book
     WHERE content_fp = ?1 AND pages_digest IS NOT NULL AND id != ?2
     UNION
     SELECT book_id AS id FROM kept_book_pages WHERE content_fp = ?1 AND book_id != ?2";
+const FILES_OF_BOOK: &str = "SELECT root_id, location, pages_digest,
+        coalesce(pages_digest_rev = rev, 0) AS tried
+    FROM book_file WHERE book_id = ?1 ORDER BY id";
 const LEARN_FILE_DIGEST: &str = "UPDATE book_file
     SET pages_digest = ?3, pages_digest_rev = rev, pages_unsettled = 0
     WHERE root_id = ?1 AND location = ?2";
@@ -87,12 +90,14 @@ pub enum DigestFailure {
     Unreadable,
     Damaged,
     Unsupported,
+    /// The file no longer has the fingerprint asked about, whatever the catalog says of it.
+    HoldsAnotherBook,
 }
 
 impl DigestFailure {
     const fn holds_until_the_file_changes(self) -> bool {
         match self {
-            Self::NotAsked | Self::Unreachable | Self::Unreadable => false,
+            Self::NotAsked | Self::Unreachable | Self::Unreadable | Self::HoldsAnotherBook => false,
             Self::Damaged | Self::Unsupported => true,
         }
     }
@@ -166,6 +171,13 @@ impl BookIdentities {
         );
     }
 
+    /// Drops what was learned of a file that is not recorded yet, since its row still stands for the book it held before.
+    pub fn hold_back(&mut self, file: &BookFile) {
+        if let Some(files) = self.files.get_mut(&file.root) {
+            files.remove(&file.location);
+        }
+    }
+
     fn identity(&self, root: RootId, location: &Path) -> Option<&FileIdentity> {
         self.files.get(&root).and_then(|files| files.get(location))
     }
@@ -211,7 +223,11 @@ struct GroupFile {
 
 impl GroupFile {
     fn is(&self, file: &BookFile) -> bool {
-        self.root == file.root && self.location == file.location
+        self.is_at(file.root, &file.location)
+    }
+
+    fn is_at(&self, root: RootId, location: &Path) -> bool {
+        self.root == root && self.location == location
     }
 }
 
@@ -289,6 +305,13 @@ impl OwnFile {
 struct Evidence {
     groups: BTreeMap<BookId, Group>,
     asked: BTreeMap<(RootId, PathBuf), AskedFile>,
+    read_now: BTreeMap<(RootId, PathBuf), Fingerprint>,
+}
+
+enum Holder {
+    Nobody,
+    Known(GroupFile, ContentDigest),
+    Undecided(GroupFile, Unknown),
 }
 
 enum Unknown {
@@ -296,7 +319,7 @@ enum Unknown {
     Now(DigestFailure),
 }
 
-/// Works out which book each newly read file belongs to, hashing only files whose fingerprint another book already holds.
+/// Works out which book each newly read file belongs to, hashing only files whose fingerprint another file still has.
 ///
 /// # Errors
 ///
@@ -305,9 +328,18 @@ enum Unknown {
 pub fn identify_books(
     connection: &Connection,
     files: &[FileToIdentify],
-    mut digest: impl FnMut(RootId, &Path) -> Result<ContentDigest, DigestFailure>,
+    mut digest: impl FnMut(RootId, &Path, &Fingerprint) -> Result<ContentDigest, DigestFailure>,
 ) -> Result<BookIdentities, Error> {
-    let mut evidence = Evidence::default();
+    let mut evidence = Evidence {
+        read_now: files
+            .iter()
+            .map(|file| {
+                let place = (file.file.root, file.file.location.clone());
+                (place, file.fingerprint)
+            })
+            .collect(),
+        ..Evidence::default()
+    };
     for batch in files.chunks(BOOKS_PER_QUERY) {
         evidence.read(connection, batch)?;
     }
@@ -315,7 +347,7 @@ pub fn identify_books(
     let mut identities = BookIdentities::default();
     let mut resolved = Vec::with_capacity(files.len());
     for file in files {
-        let book = evidence.resolve(file, &mut digest, &mut identities);
+        let book = evidence.resolve(connection, file, &mut digest, &mut identities)?;
         if book != BookId::local(&file.fingerprint) {
             identities.file(&file.file, book);
         }
@@ -572,10 +604,11 @@ impl Evidence {
 
     fn resolve(
         &mut self,
+        connection: &Connection,
         newcomer: &FileToIdentify,
-        digest: &mut impl FnMut(RootId, &Path) -> Result<ContentDigest, DigestFailure>,
+        digest: &mut impl FnMut(RootId, &Path, &Fingerprint) -> Result<ContentDigest, DigestFailure>,
         identities: &mut BookIdentities,
-    ) -> BookId {
+    ) -> Result<BookId, Error> {
         let fingerprint = &newcomer.fingerprint;
         let file = &newcomer.file;
         let v1 = BookId::local(fingerprint);
@@ -598,72 +631,130 @@ impl Evidence {
             .reading
             .as_ref()
             .is_some_and(|reading| reading.is(file));
-        let Some(other) = other else {
-            if !group.is_verified() {
-                if !is_v1_file {
-                    group.claim(file, None);
-                }
-                return v1;
+        let has_unknown_content = group.known_content().is_none();
+        let holder = match other {
+            Some(first) if has_unknown_content && group.is_held && !is_reading => {
+                let arrived = group.other_arrival(file);
+                Some(self.holder(connection, newcomer, first, arrived, digest)?)
             }
-            let Some(content) = learn_digest(file, own_tried, digest, identities) else {
-                return provisional;
-            };
-            if is_v1_file && group.known_content().is_none() {
+            Some(_) => None,
+            None => Some(Holder::Nobody),
+        };
+        let group = self.groups.entry(v1).or_default();
+        match holder {
+            Some(Holder::Nobody) => {
+                if !group.is_verified() {
+                    if !is_v1_file {
+                        group.claim(file, None);
+                    }
+                    return Ok(v1);
+                }
+                let Some(content) = learn_digest(newcomer, own_tried, digest, identities) else {
+                    return Ok(provisional);
+                };
+                if is_v1_file && has_unknown_content {
+                    mark_version_one(group, identities, v1, content);
+                    return Ok(v1);
+                }
+                let placing = Placing::new(fingerprint, content, file, provisional);
+                Ok(placing.place_carrying(asked.own, true, group, identities))
+            }
+            Some(Holder::Undecided(other, unknown)) => {
+                remember_holder_failure(&other, file, &unknown, identities);
+                Ok(provisional)
+            }
+            Some(Holder::Known(other, holder_digest)) => {
+                identities.learn(other.root, &other.location, Tried::Digest(holder_digest));
+                mark_version_one(group, identities, v1, holder_digest);
+                let Some(content) = learn_digest(newcomer, own_tried, digest, identities) else {
+                    return Ok(provisional);
+                };
+                Ok(place(
+                    fingerprint,
+                    content,
+                    group,
+                    file,
+                    provisional,
+                    identities,
+                ))
+            }
+            None if is_reading && has_unknown_content => {
+                let Ok(content) =
+                    tried_digest(file.root, &file.location, fingerprint, own_tried, digest)
+                else {
+                    return Ok(v1);
+                };
+                identities.learn(file.root, &file.location, Tried::Digest(content));
                 mark_version_one(group, identities, v1, content);
-                return v1;
+                identities.list_others_again(v1, file, content);
+                Ok(v1)
             }
-            let placing = Placing::new(fingerprint, content, file, provisional);
-            return placing.place_carrying(asked.own, true, group, identities);
-        };
-        if is_reading && group.known_content().is_none() {
-            let Ok(content) = tried_digest(file.root, &file.location, own_tried, digest) else {
-                return v1;
-            };
-            identities.learn(file.root, &file.location, Tried::Digest(content));
-            mark_version_one(group, identities, v1, content);
-            identities.list_others_again(v1, file, content);
-            return v1;
-        }
-        if group.known_content().is_none() && group.is_held {
-            if other.tried == Some(Tried::Refused) {
-                return provisional;
+            None => {
+                let Some(content) = learn_digest(newcomer, own_tried, digest, identities) else {
+                    return Ok(provisional);
+                };
+                let placing = Placing::new(fingerprint, content, file, provisional);
+                let book = placing.place_carrying(asked.own, false, group, identities);
+                if is_reading && book == v1 && own_tried.is_none() {
+                    identities.list_others_again(v1, file, content);
+                }
+                Ok(book)
             }
-            let holder_digest = match tried_digest(other.root, &other.location, other.tried, digest)
-            {
-                Ok(content) => content,
-                Err(unknown) => {
-                    remember_holder_failure(&other, file, &unknown, identities);
-                    return provisional;
-                }
-            };
-            identities.learn(other.root, &other.location, Tried::Digest(holder_digest));
-            mark_version_one(group, identities, v1, holder_digest);
-            let newcomer_digest = match tried_digest(file.root, &file.location, own_tried, digest) {
-                Ok(content) => content,
-                Err(unknown) => {
-                    remember_failure(file, &unknown, identities);
-                    return provisional;
-                }
-            };
-            identities.learn(file.root, &file.location, Tried::Digest(newcomer_digest));
-            return place(
-                fingerprint,
-                newcomer_digest,
-                group,
-                file,
-                provisional,
-                identities,
-            );
         }
-        let Some(content) = learn_digest(file, own_tried, digest, identities) else {
-            return provisional;
-        };
-        let placing = Placing::new(fingerprint, content, file, provisional);
-        let book = placing.place_carrying(asked.own, false, group, identities);
-        if is_reading && book == v1 && own_tried.is_none() {
-            identities.list_others_again(v1, file, content);
+    }
+
+    /// Finds a file that still has the newcomer's fingerprint, passing over each one whose row is out of date.
+    fn holder(
+        &self,
+        connection: &Connection,
+        newcomer: &FileToIdentify,
+        first: GroupFile,
+        arrived: Option<GroupFile>,
+        digest: &mut impl FnMut(RootId, &Path, &Fingerprint) -> Result<ContentDigest, DigestFailure>,
+    ) -> Result<Holder, Error> {
+        let mut look_at =
+            |file: GroupFile| match self.holder_digest(&file, &newcomer.fingerprint, digest) {
+                Ok(content) => Holder::Known(file, content),
+                Err(Unknown::Now(DigestFailure::HoldsAnotherBook)) => Holder::Nobody,
+                Err(unknown) => Holder::Undecided(file, unknown),
+            };
+        let (root, location) = (first.root, first.location.clone());
+        let found = look_at(first);
+        if !matches!(found, Holder::Nobody) {
+            return Ok(found);
         }
-        book
+        let others = files_of_group(connection, &newcomer.fingerprint)?
+            .into_iter()
+            .filter(|other| !other.is_at(root, &location) && !other.is(&newcomer.file));
+        for other in others.chain(arrived) {
+            let found = look_at(other);
+            if !matches!(found, Holder::Nobody) {
+                return Ok(found);
+            }
+        }
+        Ok(Holder::Nobody)
+    }
+
+    fn holder_digest(
+        &self,
+        holder: &GroupFile,
+        fingerprint: &Fingerprint,
+        digest: &mut impl FnMut(RootId, &Path, &Fingerprint) -> Result<ContentDigest, DigestFailure>,
+    ) -> Result<ContentDigest, Unknown> {
+        let is_read_as_another = self
+            .read_now
+            .get(&(holder.root, holder.location.clone()))
+            .is_some_and(|now| now != fingerprint);
+        if is_read_as_another && !matches!(holder.tried, Some(Tried::Digest(_))) {
+            return Err(Unknown::Now(DigestFailure::HoldsAnotherBook));
+        }
+        tried_digest(
+            holder.root,
+            &holder.location,
+            fingerprint,
+            holder.tried,
+            digest,
+        )
     }
 }
 
@@ -778,12 +869,13 @@ fn mark_version_one(
 }
 
 fn learn_digest(
-    file: &BookFile,
+    newcomer: &FileToIdentify,
     tried: Option<Tried>,
-    digest: &mut impl FnMut(RootId, &Path) -> Result<ContentDigest, DigestFailure>,
+    digest: &mut impl FnMut(RootId, &Path, &Fingerprint) -> Result<ContentDigest, DigestFailure>,
     identities: &mut BookIdentities,
 ) -> Option<ContentDigest> {
-    match tried_digest(file.root, &file.location, tried, digest) {
+    let FileToIdentify { fingerprint, file } = newcomer;
+    match tried_digest(file.root, &file.location, fingerprint, tried, digest) {
         Ok(content) => {
             identities.learn(file.root, &file.location, Tried::Digest(content));
             Some(content)
@@ -798,13 +890,14 @@ fn learn_digest(
 fn tried_digest(
     root: RootId,
     location: &Path,
+    fingerprint: &Fingerprint,
     tried: Option<Tried>,
-    digest: &mut impl FnMut(RootId, &Path) -> Result<ContentDigest, DigestFailure>,
+    digest: &mut impl FnMut(RootId, &Path, &Fingerprint) -> Result<ContentDigest, DigestFailure>,
 ) -> Result<ContentDigest, Unknown> {
     match tried {
         Some(Tried::Digest(content)) => Ok(content),
         Some(Tried::Refused) => Err(Unknown::AlreadyRefused),
-        None => digest(root, location).map_err(Unknown::Now),
+        None => digest(root, location, fingerprint).map_err(Unknown::Now),
     }
 }
 
@@ -831,6 +924,22 @@ fn remember_holder_failure(
         }
         Unknown::Now(_) => identities.unsettle(newcomer),
     }
+}
+
+fn files_of_group(
+    connection: &Connection,
+    fingerprint: &Fingerprint,
+) -> Result<Vec<GroupFile>, Error> {
+    Ok(connection
+        .prepare_cached(FILES_OF_BOOK)?
+        .query_map([BookId::local(fingerprint).as_bytes()], |row| {
+            Ok(GroupFile {
+                root: RootId(row.get("root_id")?),
+                location: native_path::stored_native_path(row, 1)?,
+                tried: tried(row, "tried", "pages_digest", fingerprint.kind())?,
+            })
+        })?
+        .collect::<Result<_, _>>()?)
 }
 
 fn group_file(
@@ -967,6 +1076,18 @@ mod tests {
     }
 
     #[test]
+    fn lists_the_files_of_a_book_through_their_book_s_index() {
+        let scratch = ScratchLibrary::new("files-of-group-plan");
+
+        let plan = scratch.query_plan(FILES_OF_BOOK);
+
+        assert_eq!(
+            plan,
+            ["SEARCH book_file USING INDEX book_file_by_book (book_id=?)"]
+        );
+    }
+
+    #[test]
     fn lists_the_split_and_removed_books_of_a_group_through_their_content_indexes() {
         let scratch = ScratchLibrary::new("group-members-plan");
 
@@ -1072,14 +1193,18 @@ mod tests {
         assert!(unsettled_files(&connection).unwrap().is_empty());
     }
 
-    fn digest_nothing(_: RootId, location: &Path) -> Result<ContentDigest, DigestFailure> {
+    fn digest_nothing(
+        _: RootId,
+        location: &Path,
+        _: &Fingerprint,
+    ) -> Result<ContentDigest, DigestFailure> {
         panic!(
             "digested {} though nobody else holds it",
             location.display()
         )
     }
 
-    fn not_asked(_: RootId, _: &Path) -> Result<ContentDigest, DigestFailure> {
+    fn not_asked(_: RootId, _: &Path, _: &Fingerprint) -> Result<ContentDigest, DigestFailure> {
         Err(DigestFailure::NotAsked)
     }
 
@@ -1107,7 +1232,7 @@ mod tests {
     fn identify_and_record(
         connection: &mut Connection,
         books: &[ScannedBook],
-        digest: fn(RootId, &Path) -> Result<ContentDigest, DigestFailure>,
+        digest: fn(RootId, &Path, &Fingerprint) -> Result<ContentDigest, DigestFailure>,
     ) -> (usize, usize) {
         let files: Vec<FileToIdentify> = books
             .iter()

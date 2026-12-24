@@ -3,7 +3,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use omnileaf_db::catalog::{BookIdentities, RescanBatch, ScannedBook, StoredFile};
+use omnileaf_db::catalog::{BookFile, BookIdentities, RescanBatch, ScannedBook, StoredFile};
 use omnileaf_sync_proto::BookId;
 
 use crate::{
@@ -33,6 +33,7 @@ pub(crate) struct KnownFile {
     location: PathBuf,
 }
 
+#[derive(Default)]
 pub(crate) struct Plan {
     changes: FileChanges,
     unread: UnreadBooks,
@@ -41,6 +42,11 @@ pub(crate) struct Plan {
     replacing_root: bool,
     observe_unchanged: bool,
     pub(crate) unchanged: Vec<(PathBuf, BookId)>,
+    held_before: BTreeSet<BookId>,
+    left_its_files: BTreeSet<BookId>,
+    turned_up: BTreeSet<BookId>,
+    held_back: Vec<ReadBook>,
+    unread_files: Vec<KnownFile>,
 }
 
 pub(crate) struct ReadBook {
@@ -55,18 +61,6 @@ pub(crate) struct Finished {
 }
 
 impl Plan {
-    pub(crate) fn settling() -> Self {
-        Self {
-            changes: FileChanges::default(),
-            unread: UnreadBooks::default(),
-            gone: Vec::new(),
-            gone_books: BTreeMap::new(),
-            replacing_root: false,
-            observe_unchanged: false,
-            unchanged: Vec::new(),
-        }
-    }
-
     pub(crate) fn new(
         target: &Target,
         layout: Layout,
@@ -84,30 +78,122 @@ impl Plan {
                 unreadable_folders: Some(saturating_u32(layout.unreadable_folders.len())),
                 ..FileChanges::default()
             },
-            unread: UnreadBooks::default(),
-            gone: Vec::new(),
-            gone_books: BTreeMap::new(),
             replacing_root,
             observe_unchanged: root_was_replaced,
-            unchanged: Vec::new(),
+            ..Self::default()
         };
+        let mut in_unchanged_files = Vec::new();
         for found in layout.books {
-            to_read.extend(plan.compare(target, found, &mut stored));
+            let location = found.path.strip_prefix(&target.folder);
+            let stored_book = location
+                .ok()
+                .and_then(|location| stored.get(location))
+                .map(|file| file.book);
+            let read = plan.compare(target, found, &mut stored);
+            match (&read, stored_book) {
+                (
+                    Some(ToRead {
+                        known: Known::Changed(file),
+                        ..
+                    }),
+                    _,
+                ) => {
+                    plan.left_its_files.insert(file.book);
+                }
+                (_, Some(book)) => in_unchanged_files.push(book),
+                (_, None) => {}
+            }
+            to_read.extend(read);
         }
         let unread = relative_to(&target.folder, &layout.unreadable_folders);
         for (location, file) in stored {
-            if !unread
+            if unread
                 .iter()
                 .any(|unreadable| location.starts_with(unreadable))
             {
-                if plan.replacing_root && !file.rename_eligible {
-                    plan.gone.push(location);
-                } else {
-                    plan.note_gone(location, file.book);
-                }
+                in_unchanged_files.push(file.book);
+            } else if plan.replacing_root && !file.rename_eligible {
+                plan.gone.push(location);
+            } else {
+                plan.left_its_files.insert(file.book);
+                plan.note_gone(location, file.book);
+            }
+        }
+        if !plan.left_its_files.is_empty() {
+            for book in &in_unchanged_files {
+                plan.left_its_files.remove(book);
             }
         }
         (plan, to_read)
+    }
+
+    pub(crate) fn know_the_books_held(&mut self, before: BTreeSet<BookId>) {
+        self.held_before = before;
+    }
+
+    /// Remembers each book found at a path that did not hold it, which was moved there rather than replaced.
+    pub(crate) fn note_turned_up(
+        &mut self,
+        read: &[ReadBook],
+        removed: &BTreeSet<BookId>,
+        identities: &BookIdentities,
+    ) {
+        for ReadBook { book, known } in read {
+            let Ok(book) = book else {
+                continue;
+            };
+            let id = identities.of(&book.fingerprint, &book.file);
+            if known.book() != Some(id) && !removed.contains(&id) && self.held_before.contains(&id)
+            {
+                self.turned_up.insert(id);
+            }
+        }
+    }
+
+    /// Sets aside each book about to take over from another until every file is read, since the other may still turn up at a path not read yet.
+    pub(crate) fn hold_back(
+        &mut self,
+        read: Vec<ReadBook>,
+        removed: &BTreeSet<BookId>,
+        identities: &mut BookIdentities,
+    ) -> Vec<ReadBook> {
+        let (held_back, ready): (Vec<_>, Vec<_>) = read.into_iter().partition(|read| {
+            let (Ok(book), Known::Changed(previous) | Known::DetailsUnread(previous)) =
+                (&read.book, &read.known)
+            else {
+                return false;
+            };
+            let id = identities.of(&book.fingerprint, &book.file);
+            !removed.contains(&id) && self.takes_over(previous.book, id, &book.file, identities)
+        });
+        for book in held_back.iter().filter_map(|read| read.book.as_ref().ok()) {
+            identities.hold_back(&book.file);
+        }
+        self.held_back.extend(held_back);
+        ready
+    }
+
+    pub(crate) fn take_held_back(&mut self, count: usize) -> Vec<ReadBook> {
+        let count = count.min(self.held_back.len());
+        self.held_back.drain(..count).collect()
+    }
+
+    fn has_left_its_files(&self, book: BookId) -> bool {
+        !self.replacing_root && self.left_its_files.contains(&book)
+    }
+
+    /// Only a book new to the library takes over the reading of the one it replaces, and only when that one was not moved elsewhere.
+    fn takes_over(
+        &self,
+        previous: BookId,
+        id: BookId,
+        file: &BookFile,
+        identities: &BookIdentities,
+    ) -> bool {
+        previous != id
+            && !identities.left_its_group_book(file)
+            && !self.held_before.contains(&id)
+            && !self.turned_up.contains(&previous)
     }
 
     pub(crate) fn sort(
@@ -130,6 +216,9 @@ impl Plan {
                 }
                 Err(unread) => {
                     self.unread.count(&unread);
+                    if let Known::Changed(file) = known {
+                        self.unread_files.push(file);
+                    }
                     continue;
                 }
             };
@@ -149,16 +238,24 @@ impl Plan {
                 Known::DetailsUnread(kept) if kept.book == id => recording.scanned.push(book),
                 Known::Changed(previous) | Known::DetailsUnread(previous) => {
                     one_more(&mut self.changes.updated);
-                    if previous.book != id && identities.left_its_group_book(&book.file) {
-                        recording.displaced.push(previous.book);
-                    } else if previous.book != id {
+                    if self.takes_over(previous.book, id, &book.file, &identities) {
                         recording.replaced.push((previous.book, id));
+                    } else if previous.book != id {
+                        recording.displaced.push(previous.book);
                     }
-                    recording.scanned.push(book);
+                    if previous.book != id && self.has_left_its_files(id) {
+                        recording.renumbered.push(book);
+                    } else {
+                        recording.scanned.push(book);
+                    }
                 }
                 Known::NotYet if self.take_gone(id) => {
                     one_more(&mut self.changes.moved);
                     recording.moved.push(book);
+                }
+                Known::NotYet if self.has_left_its_files(id) => {
+                    one_more(&mut self.changes.moved);
+                    recording.renumbered.push(book);
                 }
                 Known::NotYet => {
                     one_more(&mut self.changes.added);
@@ -170,7 +267,14 @@ impl Plan {
         recording
     }
 
-    pub(crate) fn finish(self) -> Finished {
+    /// Also gives up each unreadable file whose book turned up elsewhere, so that whatever is read there later is no replacement for it.
+    pub(crate) fn finish(mut self) -> Finished {
+        self.gone.extend(
+            self.unread_files
+                .into_iter()
+                .filter(|file| self.turned_up.contains(&file.book))
+                .map(|file| file.location),
+        );
         Finished {
             changes: FileChanges {
                 unreadable_books: Some(self.unread.unreadable),
@@ -187,8 +291,9 @@ impl Plan {
     }
 
     pub(crate) fn keep_pending(&mut self, folders: &BTreeSet<PathBuf>) {
-        self.gone
-            .retain(|file| !folders.contains(crate::placement::series_location(file)));
+        let is_pending = |file: &Path| folders.contains(crate::placement::series_location(file));
+        self.gone.retain(|file| !is_pending(file));
+        self.unread_files.retain(|file| !is_pending(&file.location));
     }
 
     fn compare(
@@ -226,6 +331,10 @@ impl Plan {
             Err(error) => {
                 warn_unreadable(&found, &error);
                 self.unread.count(&error);
+                self.unread_files.extend(known.map(|file| KnownFile {
+                    book: file.book,
+                    location,
+                }));
                 None
             }
         }
@@ -262,6 +371,19 @@ impl Plan {
 }
 
 impl Known {
+    const fn book(&self) -> Option<BookId> {
+        match self {
+            Self::NotYet => None,
+            Self::Changed(file) | Self::DetailsUnread(file) | Self::Unverified(file) => {
+                Some(file.book)
+            }
+        }
+    }
+
+    pub(crate) const fn held_a_book(&self) -> bool {
+        matches!(self, Self::Changed(_) | Self::DetailsUnread(_))
+    }
+
     pub(crate) const fn settling(book: BookId, location: PathBuf) -> Self {
         Self::Changed(KnownFile { book, location })
     }
@@ -371,7 +493,7 @@ mod tests {
         let first = vec![book(root, HOLDER), book(root, SPLIT)];
         database
             .write(move |transaction| {
-                let identities = identify_books(transaction, &to_identify(&first), |_, _| {
+                let identities = identify_books(transaction, &to_identify(&first), |_, _, _| {
                     Err(DigestFailure::Unreachable)
                 })?;
                 record_identified_books(transaction, &first, &identities)
@@ -385,15 +507,7 @@ mod tests {
             .await
             .unwrap();
         let holder = BookId::local(&again.fingerprint);
-        let mut plan = Plan {
-            changes: FileChanges::default(),
-            unread: UnreadBooks::default(),
-            gone: Vec::new(),
-            gone_books: BTreeMap::new(),
-            replacing_root: false,
-            observe_unchanged: false,
-            unchanged: Vec::new(),
-        };
+        let mut plan = Plan::default();
 
         let recording = plan.sort(
             vec![ReadBook {
@@ -475,19 +589,11 @@ mod tests {
         let identities = store
             .database()
             .read(move |connection| {
-                identify_books(connection, &files, move |_, _| Ok(pages(content)))
+                identify_books(connection, &files, move |_, _, _| Ok(pages(content)))
             })
             .await
             .unwrap();
-        let mut plan = Plan {
-            changes: FileChanges::default(),
-            unread: UnreadBooks::default(),
-            gone: Vec::new(),
-            gone_books: BTreeMap::new(),
-            replacing_root: false,
-            observe_unchanged: false,
-            unchanged: Vec::new(),
-        };
+        let mut plan = Plan::default();
         let recording = plan.sort(
             vec![ReadBook {
                 book: Ok(overwritten),
@@ -576,13 +682,9 @@ mod tests {
             .unwrap();
         let split = BookId::split(&moved.fingerprint, &pages(2)).unwrap();
         let mut plan = Plan {
-            changes: FileChanges::default(),
-            unread: UnreadBooks::default(),
             gone: vec![PathBuf::from(SPLIT)],
             gone_books: BTreeMap::from([(split, 1)]),
-            replacing_root: false,
-            observe_unchanged: false,
-            unchanged: Vec::new(),
+            ..Plan::default()
         };
 
         let recording = plan.sort(
@@ -601,7 +703,7 @@ mod tests {
         )
     }
 
-    fn digest(_: RootId, location: &Path) -> Result<ContentDigest, DigestFailure> {
+    fn digest(_: RootId, location: &Path, _: &Fingerprint) -> Result<ContentDigest, DigestFailure> {
         match location.to_str() {
             Some(HOLDER) => Ok(pages(1)),
             Some(SPLIT | MOVED) => Ok(pages(2)),

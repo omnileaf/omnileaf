@@ -1,5 +1,6 @@
 #![expect(
     clippy::unwrap_used,
+    clippy::indexing_slicing,
     reason = "each test rescans its own generated folder in a scratch library, so a failed set-up should stop the test"
 )]
 
@@ -23,7 +24,7 @@ use omnileaf_db::{
     Config, Database,
     catalog::{
         BookListing, DETAILS_READER_VERSION, SeriesListing, SeriesOrder, SeriesSort,
-        book_bookmarks, series_books, series_page,
+        book_bookmarks, library_roots, root_files, series_books, series_page,
     },
     rusqlite::{Connection, types::Value},
     store::{ReadingState, Store, Writer, bookmark_notes, reading_state},
@@ -33,6 +34,7 @@ use omnileaf_engine::{
 };
 #[cfg(not(feature = "rar"))]
 use omnileaf_engine::{FileType, SkippedType};
+use omnileaf_formats::fingerprint_book;
 use omnileaf_sync_proto::{BookId, SeriesId, norm};
 #[cfg(feature = "rar")]
 use omnileaf_testkit::RarFormat;
@@ -46,7 +48,7 @@ const SERIES_02: &str = "Sample Series 02";
 const SERIES_03: &str = "Sample Series 03";
 const CHANGED_AT: Duration = Duration::from_secs(1_800_000_001);
 const DATABASE_FILE: &str = "library.sqlite";
-const PAST_THE_LAST_PAGE: u32 = 40;
+const PAST_THE_LAST_PAGE: u32 = 2;
 const COMIC_INFO: &str = "<ComicInfo><Summary>A sample summary.</Summary></ComicInfo>";
 const UNKNOWN_RAR_SIGNATURE: &[u8] = b"Rar!\x1a\x07\x02\x00";
 
@@ -671,6 +673,422 @@ async fn keeps_its_own_reading_state_for_a_known_book_renamed_over_another() {
 
     assert_eq!(folder.book_ids_in(SERIES_01), [renamed]);
     assert_eq!(folder.position_of(renamed), Some(11));
+}
+
+#[tokio::test]
+async fn gives_a_renumbered_book_no_progress_or_bookmark_of_the_one_before_it() {
+    let folder = Rescanned::new("rescan-renumbered").await;
+    write_book(&folder.path("Sample Series 01/v03.cbz"), 4);
+    write_book(&folder.path("Sample Series 01/v04.cbz"), 5);
+    folder.rescan().await;
+    let before = folder.book_ids_in(SERIES_01);
+    let first = *before.first().unwrap();
+    folder
+        .write(move |writer| {
+            writer.set_position(first, 1)?;
+            writer.set_bookmark_note(first, 1, "A sample note")
+        })
+        .await;
+    for (from, to) in [("v02", "v01"), ("v03", "v02"), ("v04", "v03")] {
+        let renumbered = folder.path(&format!("Sample Series 01/{to}.cbz"));
+        fs::rename(
+            folder.path(&format!("Sample Series 01/{from}.cbz")),
+            &renumbered,
+        )
+        .unwrap();
+        mark_changed(&renumbered);
+    }
+
+    folder.rescan().await;
+
+    let after = folder.book_ids_in(SERIES_01);
+    assert_eq!(after, before[1..]);
+    let connection = folder.scanned.connection();
+    for book in after {
+        assert_eq!(folder.position_of(book), None);
+        assert!(book_bookmarks(&connection, book).unwrap().is_empty());
+    }
+}
+
+const LONGER_THAN_A_BATCH: u32 = 40;
+
+fn volume(number: u32) -> String {
+    format!("v{number:02}")
+}
+
+/// A series of volumes with a noted bookmark and progress in some of them, whose files are then renamed.
+struct Volumes {
+    folder: Rescanned,
+    books: Vec<BookId>,
+}
+
+impl Volumes {
+    async fn new(name: &str, count: u32, read: &[u32]) -> Self {
+        let folder = Rescanned::new(name).await;
+        for number in 3..=count {
+            write_book(
+                &folder.path(&format!("Sample Series 01/{}.cbz", volume(number))),
+                u64::from(number) + 100,
+            );
+        }
+        folder.rescan().await;
+        let volumes = Self {
+            books: folder.book_ids_in(SERIES_01),
+            folder,
+        };
+        assert_eq!(volumes.books.len(), usize::try_from(count).unwrap());
+        for &number in read {
+            let book = volumes.book(number);
+            volumes
+                .folder
+                .write(move |writer| {
+                    writer.set_position(book, 1)?;
+                    writer.set_bookmark_note(book, 1, "A sample note")
+                })
+                .await;
+        }
+        volumes
+    }
+
+    fn book(&self, number: u32) -> BookId {
+        self.books[usize::try_from(number).unwrap() - 1]
+    }
+
+    fn file(&self, number: u32) -> PathBuf {
+        self.folder
+            .path(&format!("Sample Series 01/{}.cbz", volume(number)))
+    }
+
+    /// Renames every file at once, so that a name may be both left and taken.
+    fn rename(&self, renames: &[(u32, u32)]) {
+        let aside = |from: u32| self.file(from).with_extension("aside");
+        for &(from, _) in renames {
+            fs::rename(self.file(from), aside(from)).unwrap();
+        }
+        for &(from, to) in renames {
+            fs::rename(aside(from), self.file(to)).unwrap();
+            mark_changed(&self.file(to));
+        }
+    }
+
+    fn write_new(&self, number: u32) -> BookId {
+        write_book(&self.file(number), 900);
+        mark_changed(&self.file(number));
+        BookId::local(&fingerprint_book(&self.file(number)).unwrap())
+    }
+
+    /// Rescans twice, since a second look must find nothing left to change.
+    async fn hold_after_each_of_two_rescans(&self, expected: &[(u32, BookId)], read: &[BookId]) {
+        for _ in 0..2 {
+            self.folder.rescan().await;
+            self.assert_holds(expected, read);
+        }
+        assert_eq!(
+            self.folder.changes().await,
+            rescanned(FileChanges::default())
+        );
+    }
+
+    fn books_marked_with_their_content(&self) -> u32 {
+        self.folder
+            .scanned
+            .connection()
+            .query_row(
+                "SELECT count(*) FROM book WHERE pages_digest IS NOT NULL",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap()
+    }
+
+    fn files_and_books(&self) -> Vec<(PathBuf, BookId)> {
+        let connection = self.folder.scanned.connection();
+        let roots = library_roots(&connection, &whole_page()).unwrap().items;
+        let mut files: Vec<(PathBuf, BookId)> = roots
+            .into_iter()
+            .flat_map(|root| root_files(&connection, root.id).unwrap())
+            .map(|file| (file.location, file.book))
+            .filter(|(location, _)| !location.starts_with(SERIES_02))
+            .collect();
+        files.sort();
+        files
+    }
+
+    fn assert_holds(&self, expected: &[(u32, BookId)], read: &[BookId]) {
+        let connection = self.folder.scanned.connection();
+        let placed: Vec<(String, BookId)> = self
+            .folder
+            .scanned
+            .books_in(SERIES_01)
+            .into_iter()
+            .zip(self.folder.book_ids_in(SERIES_01))
+            .collect();
+        let expected: Vec<(String, BookId)> = expected
+            .iter()
+            .map(|(number, book)| (volume(*number), *book))
+            .collect();
+        assert_eq!(placed, expected);
+        for (title, book) in placed {
+            let state = (
+                self.folder.position_of(book),
+                book_bookmarks(&connection, book).unwrap(),
+            );
+            let kept = if read.contains(&book) {
+                (Some(1), vec![1])
+            } else {
+                (None, Vec::new())
+            };
+            assert_eq!(state, kept, "{title}");
+        }
+    }
+}
+
+#[tokio::test]
+async fn invariant_a_two_file_swap_keeps_each_book_s_id_and_reading() {
+    let volumes = Volumes::new("rescan-swap", 2, &[1]).await;
+    volumes.rename(&[(1, 2), (2, 1)]);
+
+    volumes
+        .hold_after_each_of_two_rescans(
+            &[(1, volumes.book(2)), (2, volumes.book(1))],
+            &[volumes.book(1)],
+        )
+        .await;
+}
+
+#[tokio::test]
+async fn invariant_a_three_file_cycle_keeps_each_book_s_id_and_reading() {
+    let volumes = Volumes::new("rescan-cycle", 3, &[1]).await;
+    volumes.rename(&[(1, 2), (2, 3), (3, 1)]);
+
+    volumes
+        .hold_after_each_of_two_rescans(
+            &[
+                (1, volumes.book(3)),
+                (2, volumes.book(1)),
+                (3, volumes.book(2)),
+            ],
+            &[volumes.book(1)],
+        )
+        .await;
+}
+
+#[tokio::test]
+async fn invariant_a_swap_across_batches_keeps_each_book_s_id_and_reading() {
+    let last = LONGER_THAN_A_BATCH;
+    let volumes = Volumes::new("rescan-swap-batches", last, &[last]).await;
+    volumes.rename(
+        &(1..=last)
+            .map(|from| (from, last + 1 - from))
+            .collect::<Vec<_>>(),
+    );
+    let expected: Vec<_> = (1..=last)
+        .map(|number| (number, volumes.book(last + 1 - number)))
+        .collect();
+
+    volumes
+        .hold_after_each_of_two_rescans(&expected, &[volumes.book(last)])
+        .await;
+}
+
+#[tokio::test]
+async fn invariant_an_upward_shift_keeps_each_book_s_id_and_reading() {
+    let volumes = Volumes::new("rescan-upward", 4, &[1]).await;
+    volumes.rename(&[(1, 2), (2, 3), (3, 4), (4, 5)]);
+    let expected: Vec<_> = (2..=5)
+        .map(|number| (number, volumes.book(number - 1)))
+        .collect();
+
+    volumes
+        .hold_after_each_of_two_rescans(&expected, &[volumes.book(1)])
+        .await;
+}
+
+#[tokio::test]
+async fn invariant_a_downward_shift_longer_than_a_batch_keeps_each_book_s_id_and_reading() {
+    let last = LONGER_THAN_A_BATCH;
+    let volumes = Volumes::new("rescan-downward-batches", last, &[1, 20, 33]).await;
+    volumes.rename(&(2..=last).map(|from| (from, from - 1)).collect::<Vec<_>>());
+    let expected: Vec<_> = (1..last)
+        .map(|number| (number, volumes.book(number + 1)))
+        .collect();
+
+    volumes
+        .hold_after_each_of_two_rescans(&expected, &[volumes.book(20), volumes.book(33)])
+        .await;
+}
+
+#[tokio::test]
+async fn invariant_an_upward_shift_longer_than_a_batch_keeps_each_book_s_id_and_reading() {
+    let last = LONGER_THAN_A_BATCH;
+    let volumes = Volumes::new("rescan-upward-batches", last, &[1, 20, 32, 33]).await;
+    volumes.rename(&(1..=last).map(|from| (from, from + 1)).collect::<Vec<_>>());
+    let expected: Vec<_> = (2..=last + 1)
+        .map(|number| (number, volumes.book(number - 1)))
+        .collect();
+
+    volumes
+        .hold_after_each_of_two_rescans(
+            &expected,
+            &[1, 20, 32, 33].map(|number| volumes.book(number)),
+        )
+        .await;
+}
+
+#[tokio::test]
+async fn invariant_a_new_book_put_where_a_book_moved_on_from_takes_nothing_from_it() {
+    let volumes = Volumes::new("rescan-inserted", 3, &[1]).await;
+    volumes.rename(&[(1, 2), (2, 3), (3, 4)]);
+    let inserted = volumes.write_new(1);
+
+    volumes
+        .hold_after_each_of_two_rescans(
+            &[
+                (1, inserted),
+                (2, volumes.book(1)),
+                (3, volumes.book(2)),
+                (4, volumes.book(3)),
+            ],
+            &[volumes.book(1)],
+        )
+        .await;
+}
+
+#[tokio::test]
+async fn invariant_a_new_book_takes_nothing_from_a_book_found_again_in_a_later_batch() {
+    let last = LONGER_THAN_A_BATCH;
+    let volumes = Volumes::new("rescan-inserted-batches", last, &[32]).await;
+    volumes.rename(&(1..=last).map(|from| (from, from + 1)).collect::<Vec<_>>());
+    fs::remove_file(volumes.file(2)).unwrap();
+    volumes.rename(&[(33, 50)]);
+    let inserted = volumes.write_new(32);
+    let mut expected: Vec<_> = (3..=last + 1)
+        .filter(|number| *number != 33)
+        .map(|number| (number, volumes.book(number - 1)))
+        .collect();
+    expected[29].1 = inserted;
+    expected.push((50, volumes.book(32)));
+
+    volumes
+        .hold_after_each_of_two_rescans(&expected, &[volumes.book(32)])
+        .await;
+}
+
+#[tokio::test]
+async fn invariant_a_replaced_book_among_more_than_a_batch_still_hands_its_reading_over() {
+    let last = LONGER_THAN_A_BATCH;
+    let volumes = Volumes::new("rescan-replaced-batches", last, &[1]).await;
+    for number in 2..=last {
+        mark_changed(&volumes.file(number));
+    }
+    let new = volumes.write_new(1);
+    let mut expected: Vec<_> = (1..=last)
+        .map(|number| (number, volumes.book(number)))
+        .collect();
+    expected[0].1 = new;
+
+    volumes
+        .hold_after_each_of_two_rescans(&expected, &[new])
+        .await;
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn invariant_a_renumbered_file_read_only_by_a_later_rescan_takes_nothing_and_marks_nothing() {
+    use std::os::unix::fs::PermissionsExt;
+    let volumes = Volumes::new("rescan-renumbered-locked", 3, &[2]).await;
+    let (second, third) = (volumes.book(2), volumes.book(3));
+    fs::remove_file(volumes.file(1)).unwrap();
+    volumes.rename(&[(2, 1), (3, 2)]);
+    fs::set_permissions(volumes.file(2), fs::Permissions::from_mode(0o000)).unwrap();
+
+    volumes.folder.rescan().await;
+    volumes.assert_holds(&[(1, second)], &[second]);
+    assert_eq!(volumes.books_marked_with_their_content(), 0);
+    fs::set_permissions(volumes.file(2), fs::Permissions::from_mode(0o644)).unwrap();
+
+    volumes
+        .hold_after_each_of_two_rescans(&[(1, second), (2, third)], &[second])
+        .await;
+    assert_eq!(volumes.books_marked_with_their_content(), 0);
+}
+
+#[tokio::test]
+async fn invariant_a_renumbered_book_with_a_copy_in_another_folder_keeps_its_id() {
+    let volumes = Volumes::new("rescan-copy-elsewhere", 4, &[1]).await;
+    let elsewhere = ScratchFolder::new("rescan-copy-elsewhere-second");
+    let copies = elsewhere.path().join("Sample Series 05");
+    fs::create_dir_all(&copies).unwrap();
+    for number in 1..=4 {
+        fs::copy(
+            volumes.file(number),
+            copies.join(format!("{}.cbz", volume(number))),
+        )
+        .unwrap();
+    }
+    volumes
+        .folder
+        .scanned
+        .library
+        .add_folder(elsewhere.path().to_path_buf())
+        .await
+        .unwrap();
+    volumes.rename(&[(2, 1), (3, 2), (4, 3)]);
+
+    volumes.folder.rescan().await;
+
+    let listed = volumes.files_and_books();
+    let expected: Vec<(PathBuf, BookId)> = [(1, 2), (2, 3), (3, 4)]
+        .map(|(file, book)| {
+            (
+                PathBuf::from(SERIES_01).join(format!("{}.cbz", volume(file))),
+                volumes.book(book),
+            )
+        })
+        .into_iter()
+        .chain((1..=4).map(|number| {
+            (
+                PathBuf::from("Sample Series 05").join(format!("{}.cbz", volume(number))),
+                volumes.book(number),
+            )
+        }))
+        .collect();
+    assert_eq!(listed, expected);
+    let started: Vec<BookId> = volumes
+        .books
+        .iter()
+        .copied()
+        .filter(|book| volumes.folder.position_of(*book).is_some())
+        .collect();
+    assert_eq!(started, [volumes.book(1)]);
+}
+
+#[tokio::test]
+async fn invariant_a_book_moved_in_from_another_folder_takes_nothing_from_the_one_it_replaces() {
+    let volumes = Volumes::new("rescan-moved-across", 2, &[1]).await;
+    let elsewhere = ScratchFolder::new("rescan-moved-across-second");
+    let moved = elsewhere.path().join("Sample Series 05").join("v01.cbz");
+    write_book(&moved, 700);
+    let book = BookId::local(&fingerprint_book(&moved).unwrap());
+    volumes
+        .folder
+        .scanned
+        .library
+        .add_folder(elsewhere.path().to_path_buf())
+        .await
+        .unwrap();
+    fs::copy(&moved, volumes.file(1)).unwrap();
+    fs::remove_file(&moved).unwrap();
+    mark_changed(&volumes.file(1));
+
+    volumes.folder.rescan().await;
+
+    assert_eq!(volumes.folder.position_of(book), None);
+    assert!(
+        book_bookmarks(&volumes.folder.scanned.connection(), book)
+            .unwrap()
+            .is_empty()
+    );
 }
 
 #[tokio::test]

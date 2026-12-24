@@ -145,7 +145,8 @@ pub use root_availability::{
     show_root_while_missing,
 };
 pub use root_files::{
-    StoredFile, remove_book_files, root_book_count, root_files, visible_root_book_count,
+    StoredFile, books_with_files, remove_book_files, root_book_count, root_files,
+    visible_root_book_count,
 };
 pub use root_names::{
     PLACE_SEPARATOR, folder_name, root_folder, shown_root_location, shown_root_name,

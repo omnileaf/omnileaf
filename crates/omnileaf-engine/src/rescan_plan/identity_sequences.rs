@@ -8,7 +8,7 @@ use omnileaf_db::{
     Config, Database,
     catalog::{
         BookDetails, BookFile, DigestFailure, FileToIdentify, NewRoot, NewSeries, RootId, RootKind,
-        RootLocator, ScannedBook, add_root, identify_books, remove_book_files,
+        RootLocator, ScannedBook, add_root, books_with_files, identify_books, remove_book_files,
         remove_books_without_files, root_files,
     },
     store::{Store, reading_state},
@@ -17,7 +17,7 @@ use omnileaf_sync_proto::{BookId, ContentDigest, Fingerprint, ImageEntry, PagesD
 use omnileaf_testkit::ScratchFolder;
 
 use super::{Known, KnownFile, Plan, ReadBook};
-use crate::{FileChanges, SystemClock, unread_books::UnreadBooks};
+use crate::SystemClock;
 
 const A: &str = "Sample Series 01/Volume 01.cbz";
 const B: &str = "Sample Series 02/Volume 01.cbz";
@@ -137,7 +137,7 @@ impl Shelf {
             .store
             .database()
             .read(move |connection| {
-                identify_books(connection, &files, |_, location: &Path| {
+                identify_books(connection, &files, |_, location: &Path, _| {
                     disk.get(location)
                         .copied()
                         .unwrap_or(Err(DigestFailure::Unreachable))
@@ -147,14 +147,11 @@ impl Shelf {
             .unwrap();
         let removed = identities.removed().clone();
         let mut plan = Plan {
-            changes: FileChanges::default(),
-            unread: UnreadBooks::default(),
-            gone: Vec::new(),
             gone_books,
-            replacing_root: false,
-            observe_unchanged: false,
-            unchanged: Vec::new(),
+            ..Plan::default()
         };
+        plan.know_the_books_held(self.store.database().read(books_with_files).await.unwrap());
+        plan.note_turned_up(&reads, &removed, &identities);
         let recording = plan.sort(reads, &removed, identities);
         self.store
             .record_rescan_batch(recording, Arc::new(BTreeSet::new()))
