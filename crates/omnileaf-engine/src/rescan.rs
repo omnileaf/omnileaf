@@ -9,10 +9,10 @@ use omnileaf_db::{
     Database,
     catalog::{
         BookFile, BookIdentities, FolderRenameProof, RescanBatch, RootId, RootKind,
-        SeriesFolderScan, StoredFile, books_with_files, has_protected_named_series,
-        prior_replacement_files, protected_series, record_renamed_folder,
-        record_verified_move_details, record_verified_placements, remember_replacement_series,
-        remove_book_files, remove_books_without_files, replacement_folder_aliases,
+        SeriesFolderScan, StoredFile, has_protected_named_series, prior_replacement_files,
+        protected_series, record_renamed_folder, record_verified_move_details,
+        record_verified_placements, remember_replacement_series, remove_book_files,
+        remove_books_without_files, replacement_folder_aliases, replacements_to_hold_back,
         resolve_replacement_folders, root_files, root_was_replaced,
     },
     store::Store,
@@ -25,6 +25,7 @@ use tokio::task::spawn_blocking;
 use crate::{
     FolderId, LibraryError, ScanProgress, SkippedType,
     book_reader::{BOOKS_PER_BATCH, BookReader},
+    content_digests::DigestPlaces,
     library_layout::{BookForm, FoundBook, Layout, folder_name},
     library_removal::{RemovedBooks, marked_to_leave_out},
     placement::series_location,
@@ -162,10 +163,7 @@ pub(crate) async fn rescan(
         Ok::<_, omnileaf_db::Error>((plan, to_read, evidence))
     })
     .await??;
-    if to_read.iter().any(|file| file.known.held_a_book()) {
-        plan.know_the_books_held(database.read(books_with_files).await?);
-    }
-    record_changed(
+    let removed = record_changed(
         store,
         &target,
         &mut plan,
@@ -175,9 +173,8 @@ pub(crate) async fn rescan(
         on_progress,
     )
     .await?;
+    settle_unsettled(store, &target, plan.unread_files()).await?;
     let finished = plan.finish();
-    let removed = forget(database, root, finished.gone).await?;
-    settle_unsettled(store, &target).await?;
     Ok(Rescan {
         outcome: RescanOutcome::Rescanned(FileChanges {
             removed: Some(removed),
@@ -277,7 +274,7 @@ async fn record_changed(
     evidence: ScanEvidence,
     removed_books: &RemovedBooks,
     on_progress: impl FnMut(ScanProgress) + Send,
-) -> Result<(), LibraryError> {
+) -> Result<u32, LibraryError> {
     let recorded = record_batches(
         store,
         target,
@@ -289,8 +286,9 @@ async fn record_changed(
     )
     .await;
     let settled = store.database().settle_volume_counts().await;
-    recorded?;
-    Ok(settled?)
+    let removed = recorded?;
+    settled?;
+    Ok(removed)
 }
 
 async fn record_batches(
@@ -301,7 +299,7 @@ async fn record_batches(
     evidence: ScanEvidence,
     removed_books: &RemovedBooks,
     mut on_progress: impl FnMut(ScanProgress) + Send,
-) -> Result<(), LibraryError> {
+) -> Result<u32, LibraryError> {
     let total = saturating_u32(to_read.len());
     let mut scanned: u32 = 0;
     on_progress(ScanProgress::Reading { scanned, total });
@@ -317,15 +315,10 @@ async fn record_batches(
     let places = target.digest_places().without(target.root, plan.gone());
     loop {
         let batch: Vec<ToRead> = to_read.by_ref().take(BOOKS_PER_BATCH).collect();
-        let is_first_look = !batch.is_empty();
-        let read = if is_first_look {
-            read_batch(&reader, batch).await?
-        } else {
-            plan.take_held_back(BOOKS_PER_BATCH)
-        };
-        if read.is_empty() {
+        if batch.is_empty() {
             break;
         }
+        let read = read_batch(&reader, plan, batch).await?;
         let (removed, mut identities) = Box::pin(marked_to_leave_out(
             store,
             &places,
@@ -333,25 +326,17 @@ async fn record_batches(
             read.iter().filter_map(|read| read.book.as_ref().ok()),
         ))
         .await?;
-        let read = if is_first_look {
-            scanned = scanned.saturating_add(saturating_u32(read.len()));
-            plan.note_turned_up(&read, &removed, &identities);
-            let read = match &mut replacement {
-                Some(replacement) => {
-                    identified.keep(&identities);
-                    replacement.defer(read, &removed, &identities)
-                }
-                None => read,
-            };
-            if to_read.len() == 0 {
-                read
-            } else {
-                plan.hold_back(read, &removed, &mut identities)
+        scanned = scanned.saturating_add(saturating_u32(read.len()));
+        let read = match &mut replacement {
+            Some(replacement) => {
+                identified.keep(&identities);
+                replacement.defer(read, &removed, &identities)
             }
-        } else {
-            read
+            None => read,
         };
+        let read = hold_back(store, plan, read, &removed, &mut identities).await?;
         let mut recording = plan.sort(read, &removed, identities);
+        recording.hand_nothing_over();
         if let Some(rename) = &mut rename {
             rename.capture(&mut recording);
         }
@@ -383,7 +368,60 @@ async fn record_batches(
         .await?;
         on_progress(ScanProgress::Reading { scanned, total });
     }
-    Ok(())
+    let removed = forget(store.database(), target.root, plan.take_gone_files()).await?;
+    record_held_back(store, plan, &places, removed_books, &observed).await?;
+    let removed_since = forget(store.database(), target.root, plan.take_gone_files()).await?;
+    Ok(removed.saturating_add(removed_since))
+}
+
+/// Sets aside each new book that may take over what was read of the one it replaces.
+async fn hold_back(
+    store: &Store,
+    plan: &mut Plan,
+    read: Vec<ReadBook>,
+    removed: &BTreeSet<BookId>,
+    identities: &mut BookIdentities,
+) -> Result<Vec<ReadBook>, LibraryError> {
+    let replaced: Vec<_> = read
+        .iter()
+        .filter_map(|read| read.replacement(removed, identities))
+        .collect();
+    if replaced.is_empty() {
+        return Ok(read);
+    }
+    let waiting = store
+        .database()
+        .read(move |connection| replacements_to_hold_back(connection, &replaced))
+        .await?;
+    Ok(plan.hold_back(read, &waiting, identities))
+}
+
+/// Records the books that waited for every other file, now that each row tells where the book it names is.
+async fn record_held_back(
+    store: &Store,
+    plan: &mut Plan,
+    places: &DigestPlaces,
+    removed_books: &RemovedBooks,
+    observed: &Arc<BTreeSet<PathBuf>>,
+) -> Result<(), LibraryError> {
+    plan.order_held_back();
+    loop {
+        let read = plan.take_held_back();
+        if read.is_empty() {
+            return Ok(());
+        }
+        let (removed, identities) = Box::pin(marked_to_leave_out(
+            store,
+            places,
+            removed_books,
+            read.iter().filter_map(|read| read.book.as_ref().ok()),
+        ))
+        .await?;
+        let recording = plan.sort(read, &removed, identities);
+        store
+            .record_rescan_batch(recording, Arc::clone(observed))
+            .await?;
+    }
 }
 
 async fn pending_renames(
@@ -496,7 +534,10 @@ async fn record_replacement_folders(
         }
         let mut known = BookIdentities::default();
         known.keep(identified);
-        let mut recording = plan.sort(checked, &BTreeSet::new(), known);
+        let removed = BTreeSet::new();
+        let checked = hold_back(store, plan, checked, &removed, &mut known).await?;
+        let mut recording = plan.sort(checked, &removed, known);
+        recording.hand_nothing_over();
         recording.verifying_folders = verifying_folders;
         if let Some(rename) = &mut rename {
             rename.capture(&mut recording);
@@ -656,13 +697,18 @@ fn found_again(file: &BookFile, fingerprint: Fingerprint, root: &Path) -> FoundB
 
 async fn read_batch(
     reader: &BookReader,
+    plan: &mut Plan,
     batch: Vec<ToRead>,
 ) -> Result<Vec<ReadBook>, LibraryError> {
+    let sizes: Vec<u64> = batch.iter().map(|file| file.size_bytes).collect();
     let (found, known): (Vec<_>, Vec<_>) = batch
         .into_iter()
         .map(|to_read| (to_read.found, to_read.known))
         .unzip();
     let read = reader.read(found).await?;
+    for (_, size) in read.iter().zip(sizes).filter(|(read, _)| read.is_err()) {
+        plan.note_unread(Some(size));
+    }
     Ok(read
         .into_iter()
         .zip(known)

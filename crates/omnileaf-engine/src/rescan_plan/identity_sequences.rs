@@ -8,7 +8,7 @@ use omnileaf_db::{
     Config, Database,
     catalog::{
         BookDetails, BookFile, DigestFailure, FileToIdentify, NewRoot, NewSeries, RootId, RootKind,
-        RootLocator, ScannedBook, add_root, books_with_files, identify_books, remove_book_files,
+        RootLocator, ScannedBook, add_root, identify_books, remove_book_files,
         remove_books_without_files, root_files,
     },
     store::{Store, reading_state},
@@ -151,8 +151,6 @@ impl Shelf {
             gone_books,
             ..Plan::default()
         };
-        plan.know_the_books_held(self.store.database().read(books_with_files).await.unwrap());
-        plan.note_turned_up(&reads, &removed, &identities);
         let recording = plan.sort(reads, &removed, identities);
         self.store
             .record_rescan_batch(recording, Arc::new(BTreeSet::new()))

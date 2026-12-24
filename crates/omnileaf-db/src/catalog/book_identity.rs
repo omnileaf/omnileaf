@@ -41,11 +41,7 @@ const EVIDENCE_COLUMNS: &str = "SELECT asked.book_id, asked.root_id, asked.locat
         own.pages_digest AS own_digest,
         coalesce(own.pages_digest_rev = own.rev, 0) AS own_tried,
         coalesce(own_book.content_fp = asked.content_fp, 0) AS own_in_group,
-        coalesce(own.pages_unsettled, 0) AS own_unsettled,
-        NOT EXISTS (
-            SELECT 1 FROM book_file AS sibling
-            WHERE sibling.book_id = own.book_id AND sibling.id != own.id
-        ) AS own_alone
+        coalesce(own.pages_unsettled, 0) AS own_unsettled
     FROM asked
     LEFT JOIN book ON book.id = asked.book_id
     LEFT JOIN book_file AS reading
@@ -131,8 +127,6 @@ struct FileIdentity {
     book: Option<BookId>,
     learned: Option<Tried>,
     unsettled: Option<bool>,
-    regrouped: bool,
-    carries_state: bool,
 }
 
 impl BookIdentities {
@@ -146,13 +140,6 @@ impl BookIdentities {
     #[must_use]
     pub const fn removed(&self) -> &BTreeSet<BookId> {
         &self.removed
-    }
-
-    /// Whether the file left another book of its own fingerprint, so that book's reading state stays where it is: progress recorded under version 1 while a different content was provisionally merged there stays with version 1, and the split that content settles into starts empty.
-    #[must_use]
-    pub fn left_its_group_book(&self, file: &BookFile) -> bool {
-        self.identity(file.root, &file.location)
-            .is_some_and(|identity| identity.regrouped)
     }
 
     pub fn keep(&mut self, other: &Self) {
@@ -285,20 +272,6 @@ struct OwnFile {
     tried: Option<Tried>,
     is_in_group: bool,
     is_unsettled: bool,
-    is_alone: bool,
-    settled_digest: Option<ContentDigest>,
-}
-
-impl OwnFile {
-    fn was_settled_as_its_book_s_content(&self, fingerprint: &Fingerprint, v1: BookId) -> bool {
-        let Some(settled) = self.settled_digest else {
-            return false;
-        };
-        self.book != v1
-            && self.is_in_group
-            && self.is_alone
-            && BookId::split(fingerprint, &settled).is_ok_and(|split| split == self.book)
-    }
 }
 
 #[derive(Default)]
@@ -353,30 +326,13 @@ pub fn identify_books(
         }
         resolved.push(book);
     }
-    for (file, book) in files.iter().zip(&resolved) {
-        let (book, v1) = (*book, BookId::local(&file.fingerprint));
-        if let Some(own) = evidence.own_of(&file.file) {
-            let joined_by_another = own.book != v1
-                && files.iter().zip(&resolved).any(|(other, other_book)| {
-                    *other_book == own.book
-                        && (other.file.root, &other.file.location)
-                            != (file.file.root, &file.file.location)
-                });
-            if joined_by_another {
-                identities
-                    .entry(file.file.root, &file.file.location)
-                    .carries_state = false;
-            }
-            let carries_state = identities
-                .identity(file.file.root, &file.file.location)
-                .is_some_and(|identity| identity.carries_state);
-            if (own.book == v1 || own.is_in_group) && own.book != book && !carries_state {
-                identities
-                    .entry(file.file.root, &file.file.location)
-                    .regrouped = true;
-            }
+    for file in files {
+        if evidence
+            .own_of(&file.file)
+            .is_some_and(|own| own.is_unsettled)
+        {
             let identity = identities.entry(file.file.root, &file.file.location);
-            if own.is_unsettled && identity.learned.is_none() && identity.unsettled.is_none() {
+            if identity.learned.is_none() && identity.unsettled.is_none() {
                 identity.unsettled = Some(false);
             }
         }
@@ -580,8 +536,6 @@ impl Evidence {
                     },
                     is_in_group: row.get("own_in_group")?,
                     is_unsettled: row.get("own_unsettled")?,
-                    is_alone: row.get("own_alone")?,
-                    settled_digest: stored_digest(row, "own_digest", kind)?,
                 })
             }
             None => None,
@@ -656,8 +610,14 @@ impl Evidence {
                     mark_version_one(group, identities, v1, content);
                     return Ok(v1);
                 }
-                let placing = Placing::new(fingerprint, content, file, provisional);
-                Ok(placing.place_carrying(asked.own, true, group, identities))
+                Ok(place(
+                    fingerprint,
+                    content,
+                    group,
+                    file,
+                    provisional,
+                    identities,
+                ))
             }
             Some(Holder::Undecided(other, unknown)) => {
                 remember_holder_failure(&other, file, &unknown, identities);
@@ -693,8 +653,7 @@ impl Evidence {
                 let Some(content) = learn_digest(newcomer, own_tried, digest, identities) else {
                     return Ok(provisional);
                 };
-                let placing = Placing::new(fingerprint, content, file, provisional);
-                let book = placing.place_carrying(asked.own, false, group, identities);
+                let book = place(fingerprint, content, group, file, provisional, identities);
                 if is_reading && book == v1 && own_tried.is_none() {
                     identities.list_others_again(v1, file, content);
                 }
@@ -755,66 +714,6 @@ impl Evidence {
             holder.tried,
             digest,
         )
-    }
-}
-
-struct Placing<'a> {
-    fingerprint: &'a Fingerprint,
-    content: ContentDigest,
-    file: &'a BookFile,
-    provisional: BookId,
-}
-
-impl<'a> Placing<'a> {
-    const fn new(
-        fingerprint: &'a Fingerprint,
-        content: ContentDigest,
-        file: &'a BookFile,
-        provisional: BookId,
-    ) -> Self {
-        Self {
-            fingerprint,
-            content,
-            file,
-            provisional,
-        }
-    }
-
-    /// Places the file and lets it carry its book's state only when it was settled as that book's content, is the book's only file, and moves to a book of its own.
-    fn place_carrying(
-        &self,
-        own: Option<OwnFile>,
-        holds_version_one_alone: bool,
-        group: &mut Group,
-        identities: &mut BookIdentities,
-    ) -> BookId {
-        let v1 = BookId::local(self.fingerprint);
-        let joins_a_member = BookId::split(self.fingerprint, &self.content)
-            .is_ok_and(|split| group.members.contains(&split));
-        let was_its_book_s_content = own.is_some_and(|own| {
-            (holds_version_one_alone
-                && own.book == v1
-                && own.settled_digest == group.known_content())
-                || own.was_settled_as_its_book_s_content(self.fingerprint, v1)
-        });
-        let book = place(
-            self.fingerprint,
-            self.content,
-            group,
-            self.file,
-            self.provisional,
-            identities,
-        );
-        if was_its_book_s_content
-            && book != v1
-            && own.is_none_or(|own| own.book != book)
-            && !joins_a_member
-        {
-            identities
-                .entry(self.file.root, &self.file.location)
-                .carries_state = true;
-        }
-        book
     }
 }
 
@@ -1040,10 +939,10 @@ mod tests {
                 "SCAN asked",
                 "SEARCH book USING PRIMARY KEY (id=?) LEFT-JOIN",
                 "SEARCH reading USING INTEGER PRIMARY KEY (rowid=?) LEFT-JOIN",
-                "CORRELATED SCALAR SUBQUERY 5",
+                "CORRELATED SCALAR SUBQUERY 4",
                 "SEARCH book_file USING COVERING INDEX book_file_by_book (book_id=?)",
                 "SEARCH other USING INTEGER PRIMARY KEY (rowid=?) LEFT-JOIN",
-                "CORRELATED SCALAR SUBQUERY 6",
+                "CORRELATED SCALAR SUBQUERY 5",
                 "SEARCH book_file USING INDEX book_file_by_book (book_id=?)",
                 "SEARCH removed USING PRIMARY KEY (book_id=?) LEFT-JOIN",
                 "SEARCH kept USING PRIMARY KEY (book_id=?) LEFT-JOIN",
@@ -1057,8 +956,6 @@ mod tests {
                 "SEARCH member USING COVERING INDEX book_by_digested_content (content_fp=?)",
                 "CORRELATED SCALAR SUBQUERY 3",
                 "SEARCH gone USING COVERING INDEX kept_book_pages_by_content (content_fp=?)",
-                "CORRELATED SCALAR SUBQUERY 4",
-                "SEARCH sibling USING COVERING INDEX book_file_by_book (book_id=?)",
             ]
         );
     }

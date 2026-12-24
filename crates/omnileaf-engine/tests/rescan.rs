@@ -790,16 +790,19 @@ impl Volumes {
         );
     }
 
-    fn books_marked_with_their_content(&self) -> u32 {
+    fn marked_contents(&self) -> Vec<(BookId, Vec<u8>)> {
         self.folder
             .scanned
             .connection()
-            .query_row(
-                "SELECT count(*) FROM book WHERE pages_digest IS NOT NULL",
-                [],
-                |row| row.get(0),
-            )
+            .prepare("SELECT id, pages_digest FROM book WHERE pages_digest IS NOT NULL")
             .unwrap()
+            .query_map([], |row| Ok((row.get::<_, Vec<u8>>(0)?, row.get(1)?)))
+            .unwrap()
+            .map(|row| {
+                let (book, content) = row.unwrap();
+                (BookId::try_from(book.as_slice()).unwrap(), content)
+            })
+            .collect()
     }
 
     fn files_and_books(&self) -> Vec<(PathBuf, BookId)> {
@@ -1024,7 +1027,8 @@ async fn invariant_a_replaced_book_among_more_than_a_batch_still_hands_its_readi
 
 #[cfg(unix)]
 #[tokio::test]
-async fn invariant_a_renumbered_file_read_only_by_a_later_rescan_takes_nothing_and_marks_nothing() {
+async fn invariant_a_renumbered_file_read_only_by_a_later_rescan_takes_nothing_and_marks_no_other_book()
+ {
     use std::os::unix::fs::PermissionsExt;
     let volumes = Volumes::new("rescan-renumbered-locked", 3, &[2]).await;
     let (second, third) = (volumes.book(2), volumes.book(3));
@@ -1032,15 +1036,20 @@ async fn invariant_a_renumbered_file_read_only_by_a_later_rescan_takes_nothing_a
     volumes.rename(&[(2, 1), (3, 2)]);
     fs::set_permissions(volumes.file(2), fs::Permissions::from_mode(0o000)).unwrap();
 
+    let second_s_content = pages_digest(&volumes.file(1)).unwrap().as_bytes().to_vec();
+
     volumes.folder.rescan().await;
     volumes.assert_holds(&[(1, second)], &[second]);
-    assert_eq!(volumes.books_marked_with_their_content(), 0);
+    assert_eq!(
+        volumes.marked_contents(),
+        [(second, second_s_content.clone())]
+    );
     fs::set_permissions(volumes.file(2), fs::Permissions::from_mode(0o644)).unwrap();
 
     volumes
         .hold_after_each_of_two_rescans(&[(1, second), (2, third)], &[second])
         .await;
-    assert_eq!(volumes.books_marked_with_their_content(), 0);
+    assert_eq!(volumes.marked_contents(), [(second, second_s_content)]);
 }
 
 #[tokio::test]

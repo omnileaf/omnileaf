@@ -1,4 +1,4 @@
-use std::{collections::BTreeSet, path::PathBuf};
+use std::path::PathBuf;
 
 use omnileaf_sync_proto::BookId;
 use rusqlite::{Connection, OptionalExtension, Row, named_params};
@@ -29,7 +29,6 @@ const VISIBLE_BOOKS_IN_ROOT: &str = concat!(
     WHERE book_file.root_id = :root AND NOT ",
     in_hidden_adult_series!("series"),
 );
-const BOOKS_WITH_FILES: &str = "SELECT DISTINCT book_id FROM book_file";
 const REMOVE_FILE: &str = "DELETE FROM book_file
     WHERE root_id = ?1 AND location = ?2
     RETURNING book_id";
@@ -50,15 +49,6 @@ pub fn root_files(connection: &Connection, root: RootId) -> Result<Vec<StoredFil
     Ok(connection
         .prepare(FILES_IN_ROOT)?
         .query_map((root.0, DETAILS_READER_VERSION), stored_file)?
-        .collect::<Result<_, _>>()?)
-}
-
-/// Lists every book the library holds, whichever folder holds it.
-#[tracing::instrument(skip_all)]
-pub fn books_with_files(connection: &Connection) -> Result<BTreeSet<BookId>, Error> {
-    Ok(connection
-        .prepare(BOOKS_WITH_FILES)?
-        .query_map([], |row| stored_id(row, "book_id"))?
         .collect::<Result<_, _>>()?)
 }
 
@@ -145,18 +135,6 @@ mod tests {
                 "SEARCH book_file USING INDEX sqlite_autoindex_book_file_1 (root_id=?)",
                 "SEARCH book_details USING PRIMARY KEY (book_id=?) LEFT-JOIN"
             ]
-        );
-    }
-
-    #[test]
-    fn lists_the_books_with_files_from_the_book_index_alone() {
-        let scratch = ScratchLibrary::new("books-with-files-plan");
-
-        let plan = scratch.query_plan(BOOKS_WITH_FILES);
-
-        assert_eq!(
-            plan,
-            ["SCAN book_file USING COVERING INDEX book_file_by_book"]
         );
     }
 

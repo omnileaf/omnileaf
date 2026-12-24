@@ -6,7 +6,8 @@ use rusqlite::{OptionalExtension, Statement, Transaction};
 use crate::{
     Error,
     catalog::{
-        BookDetails, BookIdentities, NamedSeries, NewBook, NewSeries, Numbering, RootId,
+        BookDetails, BookIdentities, NamedSeries, NewBook, NewSeries, Numbering, ReplacedFile,
+        RootId, UnreadFiles,
         book::{BookFiler, Filing},
         book_details::DetailsRecorder,
         book_identity::record_learned_digests,
@@ -57,12 +58,22 @@ pub struct RescanBatch {
     pub moved: Vec<ScannedBook>,
     /// Books found elsewhere while their former files changed, which take their name and series from the new place.
     pub renumbered: Vec<ScannedBook>,
-    pub replaced: Vec<(BookId, BookId)>,
+    /// Files whose new book takes over what was read of the book it replaces, wherever the catalog shows that nothing else still holds that one.
+    pub replaced: Vec<ReplacedFile>,
+    pub unread: UnreadFiles,
     pub displaced: Vec<BookId>,
     pub replacing_root: bool,
     pub scope_named_joins: bool,
     pub verifying_folders: BTreeSet<PathBuf>,
     pub identities: BookIdentities,
+}
+
+impl RescanBatch {
+    /// Records each replaced file without handing anything over, for books known to have nothing to give or to receive.
+    pub fn hand_nothing_over(&mut self) {
+        self.displaced
+            .extend(self.replaced.drain(..).map(|file| file.previous));
+    }
 }
 
 #[derive(Clone, Debug)]

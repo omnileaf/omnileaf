@@ -24,6 +24,7 @@ mod folder_series;
 mod fts_terms;
 mod gathered_ids;
 pub(crate) mod gathering;
+mod hand_over;
 mod hidden_series;
 mod home_root;
 mod labels;
@@ -108,6 +109,8 @@ pub use folder_joins::{
 };
 pub use folder_series::{folder_series_count, folder_series_page};
 pub(crate) use gathered_ids::add_gathered_ids;
+pub use hand_over::{ReplacedFile, UnreadFiles, replacements_to_hold_back};
+pub(crate) use hand_over::{hand_overs_before_recording, has_a_file};
 pub use hidden_series::hidden_series_count;
 pub use home_root::{home_root, keep_home_root_as_linked, set_home_root};
 pub use labels::{
@@ -145,8 +148,7 @@ pub use root_availability::{
     show_root_while_missing,
 };
 pub use root_files::{
-    StoredFile, books_with_files, remove_book_files, root_book_count, root_files,
-    visible_root_book_count,
+    StoredFile, remove_book_files, root_book_count, root_files, visible_root_book_count,
 };
 pub use root_names::{
     PLACE_SEPARATOR, folder_name, root_folder, shown_root_location, shown_root_name,

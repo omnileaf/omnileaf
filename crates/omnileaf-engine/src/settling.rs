@@ -5,7 +5,7 @@ use std::{
 };
 
 use omnileaf_db::{
-    catalog::{RootId, UnsettledFile, books_with_files, library_root, unsettled_files},
+    catalog::{RootId, UnreadFiles, UnsettledFile, library_root, unsettled_files},
     store::Store,
 };
 use omnileaf_formats::Details;
@@ -22,7 +22,11 @@ use crate::{
 };
 
 /// Reads again each file filed provisionally under a book another file holds, so it settles into its own book once both files can be read.
-pub(crate) async fn settle_unsettled(store: &Store, scanned: &Target) -> Result<(), LibraryError> {
+pub(crate) async fn settle_unsettled(
+    store: &Store,
+    scanned: &Target,
+    unread: &UnreadFiles,
+) -> Result<(), LibraryError> {
     let unsettled = store.database().read(unsettled_files).await?;
     if unsettled.is_empty() {
         return Ok(());
@@ -31,7 +35,6 @@ pub(crate) async fn settle_unsettled(store: &Store, scanned: &Target) -> Result<
     for file in unsettled {
         by_root.entry(file.root).or_default().push(file);
     }
-    let held_before = store.database().read(books_with_files).await?;
     let places = scanned.digest_places();
     for (root, files) in by_root {
         let Some(target) = target_of(store, scanned, root).await? else {
@@ -47,14 +50,12 @@ pub(crate) async fn settle_unsettled(store: &Store, scanned: &Target) -> Result<
                 read.iter().filter_map(|read| read.book.as_ref().ok()),
             ))
             .await?;
-            let mut plan = Plan::default();
-            plan.know_the_books_held(held_before.clone());
-            plan.note_turned_up(&read, &removed, &identities);
+            let mut plan = Plan::settling_beside(unread.clone());
             let recording = plan.sort(read, &removed, identities);
             store
                 .record_rescan_batch(recording, Arc::new(BTreeSet::new()))
                 .await?;
-            forget(store.database(), root, plan.finish().gone).await?;
+            forget(store.database(), root, plan.take_gone_files()).await?;
         }
     }
     Ok(())

@@ -1705,7 +1705,7 @@ fn assert_is_unlabelled(series: &KeptSeries) {
 }
 
 #[tokio::test]
-async fn a_committed_replacement_keeps_its_saved_page_when_rename_revalidation_aborts() {
+async fn a_replacement_keeps_its_saved_page_when_rename_revalidation_aborts() {
     retry_replacement_after_failed_rename("series-rename-replacement-progress", false).await;
 }
 
@@ -1741,7 +1741,6 @@ async fn retry_replacement_after_failed_rename(name: &str, another_copy: bool) {
     let (pause, release) = PausedRead::on_open("Sample Series 02 Renamed/v01.cbz", 2);
     shelf.library =
         Shelf::open_pausing(&shelf.home, &shelf.documents, Some(Arc::clone(&pause))).await;
-    let replacement;
     {
         let scanning = shelf.library.rescan_folder(shelf.linked);
         tokio::pin!(scanning);
@@ -1749,22 +1748,7 @@ async fn retry_replacement_after_failed_rename(name: &str, another_copy: bool) {
             paused = tokio::time::timeout(omnileaf_testkit::GENEROUS_WAIT, pause.opened.notified()) => paused.unwrap(),
             finished = &mut scanning => panic!("rescan finished before revalidation: {finished:?}"),
         }
-        let old_file = shelf.library.book_file_name(old).await.unwrap();
-        assert_eq!(
-            old_file.as_ref().map(|file| file.name.as_str()),
-            another_copy.then_some("Extra.cbz")
-        );
-        let books = shelf
-            .library
-            .series_books(series, SeriesBookListing::default(), None)
-            .await
-            .unwrap()
-            .books;
-        replacement = books
-            .iter()
-            .find(|book| book.id != old && book.title == "v01")
-            .unwrap()
-            .id;
+        assert_eq!(shelf.first_book(series).await, old);
         write_book(&destination.join("v01.cbz"), 81);
         drop(release);
         assert!(scanning.await.is_err());
@@ -1778,8 +1762,18 @@ async fn retry_replacement_after_failed_rename(name: &str, another_copy: bool) {
         .await
         .unwrap()
         .books;
-    let updated = books.iter().find(|book| book.id == replacement).unwrap();
-    assert_eq!(updated.reading, saved);
+    let replacement = books
+        .iter()
+        .find(|book| book.id != old && book.title == "v01")
+        .unwrap();
+    assert_eq!(
+        replacement.reading,
+        if another_copy {
+            BookReading::NotStarted
+        } else {
+            saved
+        }
+    );
     assert_eq!(
         books
             .iter()

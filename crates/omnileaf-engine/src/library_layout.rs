@@ -29,6 +29,13 @@ impl BookForm {
             listed_bytes,
         })
     }
+
+    pub(crate) fn listed_size(&self) -> Option<u64> {
+        match self {
+            Self::File { listed_bytes } => Some(listed_bytes.get()),
+            Self::FileOfUnlistedSize | Self::FolderOfImages => None,
+        }
+    }
 }
 
 #[derive(Debug, Default)]

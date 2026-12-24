@@ -1,13 +1,16 @@
 use std::{
-    collections::{BTreeMap, BTreeSet, btree_map::Entry},
+    collections::{BTreeMap, BTreeSet, VecDeque, btree_map::Entry},
     path::{Path, PathBuf},
 };
 
-use omnileaf_db::catalog::{BookFile, BookIdentities, RescanBatch, ScannedBook, StoredFile};
+use omnileaf_db::catalog::{
+    BookIdentities, ReplacedFile, RescanBatch, ScannedBook, StoredFile, UnreadFiles,
+};
 use omnileaf_sync_proto::BookId;
 
 use crate::{
     FileChanges, SkippedType,
+    book_reader::BOOKS_PER_BATCH,
     file_stamp::FileStamp,
     library_layout::{FoundBook, Layout},
     saturating_u32::saturating_u32,
@@ -18,6 +21,7 @@ use crate::{
 
 pub(crate) struct ToRead {
     pub(crate) found: FoundBook,
+    pub(crate) size_bytes: u64,
     pub(crate) known: Known,
 }
 
@@ -42,11 +46,9 @@ pub(crate) struct Plan {
     replacing_root: bool,
     observe_unchanged: bool,
     pub(crate) unchanged: Vec<(PathBuf, BookId)>,
-    held_before: BTreeSet<BookId>,
     left_its_files: BTreeSet<BookId>,
-    turned_up: BTreeSet<BookId>,
-    held_back: Vec<ReadBook>,
-    unread_files: Vec<KnownFile>,
+    held_back: VecDeque<ReadBook>,
+    unread_files: UnreadFiles,
 }
 
 pub(crate) struct ReadBook {
@@ -57,7 +59,6 @@ pub(crate) struct ReadBook {
 pub(crate) struct Finished {
     pub(crate) changes: FileChanges,
     pub(crate) skipped_types: Vec<SkippedType>,
-    pub(crate) gone: Vec<PathBuf>,
 }
 
 impl Plan {
@@ -127,44 +128,33 @@ impl Plan {
         (plan, to_read)
     }
 
-    pub(crate) fn know_the_books_held(&mut self, before: BTreeSet<BookId>) {
-        self.held_before = before;
-    }
-
-    /// Remembers each book found at a path that did not hold it, which was moved there rather than replaced.
-    pub(crate) fn note_turned_up(
-        &mut self,
-        read: &[ReadBook],
-        removed: &BTreeSet<BookId>,
-        identities: &BookIdentities,
-    ) {
-        for ReadBook { book, known } in read {
-            let Ok(book) = book else {
-                continue;
-            };
-            let id = identities.of(&book.fingerprint, &book.file);
-            if known.book() != Some(id) && !removed.contains(&id) && self.held_before.contains(&id)
-            {
-                self.turned_up.insert(id);
-            }
+    /// A plan for files read again after a rescan, which left the files given unread.
+    pub(crate) fn settling_beside(unread_files: UnreadFiles) -> Self {
+        Self {
+            unread_files,
+            ..Self::default()
         }
     }
 
-    /// Sets aside each book about to take over from another until every file is read, since the other may still turn up at a path not read yet.
+    pub(crate) fn note_unread(&mut self, size_bytes: Option<u64>) {
+        self.unread_files.note(size_bytes);
+    }
+
+    pub(crate) const fn unread_files(&self) -> &UnreadFiles {
+        &self.unread_files
+    }
+
+    /// Sets aside the new book of each file named until every file is read, since the book it replaces may still turn up at a path not read yet.
     pub(crate) fn hold_back(
         &mut self,
         read: Vec<ReadBook>,
-        removed: &BTreeSet<BookId>,
+        waiting: &BTreeSet<PathBuf>,
         identities: &mut BookIdentities,
     ) -> Vec<ReadBook> {
         let (held_back, ready): (Vec<_>, Vec<_>) = read.into_iter().partition(|read| {
-            let (Ok(book), Known::Changed(previous) | Known::DetailsUnread(previous)) =
-                (&read.book, &read.known)
-            else {
-                return false;
-            };
-            let id = identities.of(&book.fingerprint, &book.file);
-            !removed.contains(&id) && self.takes_over(previous.book, id, &book.file, identities)
+            read.book
+                .as_ref()
+                .is_ok_and(|book| waiting.contains(&book.file.location))
         });
         for book in held_back.iter().filter_map(|read| read.book.as_ref().ok()) {
             identities.hold_back(&book.file);
@@ -173,27 +163,30 @@ impl Plan {
         ready
     }
 
-    pub(crate) fn take_held_back(&mut self, count: usize) -> Vec<ReadBook> {
-        let count = count.min(self.held_back.len());
-        self.held_back.drain(..count).collect()
+    /// Puts the files of each replaced book together, so that all of them are replaced in one batch.
+    pub(crate) fn order_held_back(&mut self) {
+        self.held_back
+            .make_contiguous()
+            .sort_by_key(|read| read.known.book());
+    }
+
+    pub(crate) fn take_held_back(&mut self) -> Vec<ReadBook> {
+        let mut batch: Vec<ReadBook> = Vec::new();
+        while let Some(next) = self.held_back.pop_front() {
+            let starts_another_book = batch
+                .last()
+                .is_some_and(|last| last.known.book() != next.known.book());
+            if batch.len() >= BOOKS_PER_BATCH && starts_another_book {
+                self.held_back.push_front(next);
+                break;
+            }
+            batch.push(next);
+        }
+        batch
     }
 
     fn has_left_its_files(&self, book: BookId) -> bool {
         !self.replacing_root && self.left_its_files.contains(&book)
-    }
-
-    /// Only a book new to the library takes over the reading of the one it replaces, and only when that one was not moved elsewhere.
-    fn takes_over(
-        &self,
-        previous: BookId,
-        id: BookId,
-        file: &BookFile,
-        identities: &BookIdentities,
-    ) -> bool {
-        previous != id
-            && !identities.left_its_group_book(file)
-            && !self.held_before.contains(&id)
-            && !self.turned_up.contains(&previous)
     }
 
     pub(crate) fn sort(
@@ -205,8 +198,13 @@ impl Plan {
         let mut recording = RescanBatch {
             replacing_root: self.replacing_root,
             scope_named_joins: self.observe_unchanged,
+            unread: self.unread_files.clone(),
             ..RescanBatch::default()
         };
+        recording.replaced = read
+            .iter()
+            .filter_map(|read| read.replacement(removed, &identities))
+            .collect();
         for ReadBook { book, known } in read {
             let book = match book {
                 Ok(book) => book,
@@ -216,9 +214,6 @@ impl Plan {
                 }
                 Err(unread) => {
                     self.unread.count(&unread);
-                    if let Known::Changed(file) = known {
-                        self.unread_files.push(file);
-                    }
                     continue;
                 }
             };
@@ -238,11 +233,6 @@ impl Plan {
                 Known::DetailsUnread(kept) if kept.book == id => recording.scanned.push(book),
                 Known::Changed(previous) | Known::DetailsUnread(previous) => {
                     one_more(&mut self.changes.updated);
-                    if self.takes_over(previous.book, id, &book.file, &identities) {
-                        recording.replaced.push((previous.book, id));
-                    } else if previous.book != id {
-                        recording.displaced.push(previous.book);
-                    }
                     if previous.book != id && self.has_left_its_files(id) {
                         recording.renumbered.push(book);
                     } else {
@@ -267,14 +257,7 @@ impl Plan {
         recording
     }
 
-    /// Also gives up each unreadable file whose book turned up elsewhere, so that whatever is read there later is no replacement for it.
-    pub(crate) fn finish(mut self) -> Finished {
-        self.gone.extend(
-            self.unread_files
-                .into_iter()
-                .filter(|file| self.turned_up.contains(&file.book))
-                .map(|file| file.location),
-        );
+    pub(crate) fn finish(self) -> Finished {
         Finished {
             changes: FileChanges {
                 unreadable_books: Some(self.unread.unreadable),
@@ -282,8 +265,11 @@ impl Plan {
                 ..self.changes
             },
             skipped_types: self.unread.skipped.into(),
-            gone: self.gone,
         }
+    }
+
+    pub(crate) fn take_gone_files(&mut self) -> Vec<PathBuf> {
+        std::mem::take(&mut self.gone)
     }
 
     pub(crate) fn gone(&self) -> &[PathBuf] {
@@ -291,9 +277,8 @@ impl Plan {
     }
 
     pub(crate) fn keep_pending(&mut self, folders: &BTreeSet<PathBuf>) {
-        let is_pending = |file: &Path| folders.contains(crate::placement::series_location(file));
-        self.gone.retain(|file| !is_pending(file));
-        self.unread_files.retain(|file| !is_pending(&file.location));
+        self.gone
+            .retain(|file| !folders.contains(crate::placement::series_location(file)));
     }
 
     fn compare(
@@ -320,7 +305,11 @@ impl Plan {
                     None
                 };
                 if let Some(known) = Known::of(known, location, stamp, self.replacing_root) {
-                    Some(ToRead { found, known })
+                    Some(ToRead {
+                        found,
+                        size_bytes: stamp.size_bytes,
+                        known,
+                    })
                 } else {
                     if let Some(file) = unchanged {
                         self.unchanged.push(file);
@@ -331,10 +320,7 @@ impl Plan {
             Err(error) => {
                 warn_unreadable(&found, &error);
                 self.unread.count(&error);
-                self.unread_files.extend(known.map(|file| KnownFile {
-                    book: file.book,
-                    location,
-                }));
+                self.unread_files.note(found.form.listed_size());
                 None
             }
         }
@@ -370,6 +356,28 @@ impl Plan {
     }
 }
 
+impl ReadBook {
+    /// The file with its new book, when it was read as another book than the one its row names.
+    pub(crate) fn replacement(
+        &self,
+        removed: &BTreeSet<BookId>,
+        identities: &BookIdentities,
+    ) -> Option<ReplacedFile> {
+        let (Ok(book), Known::Changed(previous) | Known::DetailsUnread(previous)) =
+            (&self.book, &self.known)
+        else {
+            return None;
+        };
+        let id = identities.of(&book.fingerprint, &book.file);
+        (id != previous.book && !removed.contains(&id)).then(|| ReplacedFile {
+            root: book.file.root,
+            location: book.file.location.clone(),
+            previous: previous.book,
+            book: id,
+        })
+    }
+}
+
 impl Known {
     const fn book(&self) -> Option<BookId> {
         match self {
@@ -378,10 +386,6 @@ impl Known {
                 Some(file.book)
             }
         }
-    }
-
-    pub(crate) const fn held_a_book(&self) -> bool {
-        matches!(self, Self::Changed(_) | Self::DetailsUnread(_))
     }
 
     pub(crate) const fn settling(book: BookId, location: PathBuf) -> Self {
@@ -471,13 +475,17 @@ mod tests {
     #[tokio::test]
     async fn takes_no_reading_state_from_the_holder_when_a_provisional_copy_turns_out_different() {
         let folder = ScratchFolder::new("provisional-copy-split");
-        let database = Database::open(&Config {
-            path: folder.path().join("library.sqlite"),
-            backup_dir: folder.path().join("backups"),
-            mmap_size_bytes: 0,
-        })
-        .unwrap();
-        let root = database
+        let store = Store::new(
+            Database::open(&Config {
+                path: folder.path().join("library.sqlite"),
+                backup_dir: folder.path().join("backups"),
+                mmap_size_bytes: 0,
+            })
+            .unwrap(),
+            SystemClock,
+        );
+        let root = store
+            .database()
             .write(|transaction| {
                 add_root(
                     transaction,
@@ -491,22 +499,35 @@ mod tests {
             .await
             .unwrap();
         let first = vec![book(root, HOLDER), book(root, SPLIT)];
-        database
+        store
+            .database()
             .write(move |transaction| {
-                let identities = identify_books(transaction, &to_identify(&first), |_, _, _| {
-                    Err(DigestFailure::Unreachable)
-                })?;
-                record_identified_books(transaction, &first, &identities)
+                let identities =
+                    identify_books(transaction, &to_identify(&first), |root, location, book| {
+                        if location == Path::new(HOLDER) {
+                            digest(root, location, book)
+                        } else {
+                            Err(DigestFailure::Unreachable)
+                        }
+                    })?;
+                record_identified_books(transaction, &first, &identities)?;
+                remove_book_files(transaction, root, &[PathBuf::from(HOLDER)])
             })
             .await
             .unwrap();
         let again = book(root, SPLIT);
+        let holder = BookId::local(&again.fingerprint);
+        store
+            .write(move |writer| writer.set_position(holder, 3))
+            .await
+            .unwrap();
         let files = to_identify(std::slice::from_ref(&again));
-        let identities = database
+        let identities = store
+            .database()
             .read(move |connection| identify_books(connection, &files, digest))
             .await
             .unwrap();
-        let holder = BookId::local(&again.fingerprint);
+        let taken = identities.of(&again.fingerprint, &again.file);
         let mut plan = Plan::default();
 
         let recording = plan.sort(
@@ -520,10 +541,19 @@ mod tests {
             &BTreeSet::new(),
             identities,
         );
+        store
+            .record_rescan_batch(recording, Arc::new(BTreeSet::new()))
+            .await
+            .unwrap();
 
+        assert_ne!(taken, holder);
         assert_eq!(
-            (recording.replaced, recording.displaced),
-            (Vec::new(), vec![holder])
+            store
+                .database()
+                .read(move |connection| reading_state(connection, taken))
+                .await
+                .unwrap(),
+            None
         );
     }
 
