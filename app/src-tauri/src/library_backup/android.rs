@@ -23,7 +23,7 @@ use super::{
     chosen::{Choice, Chosen, KEPT_FOR},
     copy_failure, kept_for_another_try, refusal_of,
 };
-use crate::{automatic_backups::ask, ipc_error::IpcError};
+use crate::{automatic_backups::ask, ipc_error::IpcError, own_places::cache_folder};
 
 const TRANSFERS: &str = "backup-transfers";
 /// Larger than the largest file a backup's format allows, a sealed one with every chunk it may hold, so a reader refuses any file past it unread.
@@ -42,9 +42,7 @@ impl Drop for Staged {
 
 impl Staged {
     fn new<R: Runtime>(app: &AppHandle<R>) -> Result<Self, IpcError> {
-        let folder = app
-            .path()
-            .app_cache_dir()
+        let folder = cache_folder(app, None)
             .map_err(|error| IpcError::internal(&error))?
             .join(TRANSFERS);
         fs::create_dir_all(&folder).map_err(|error| IpcError::internal(&error))?;
@@ -77,7 +75,7 @@ pub(crate) fn expire_choices<R: Runtime>(app: &AppHandle<R>) {
     }
     let app = app.clone();
     tauri::async_runtime::spawn_blocking(move || {
-        if let Ok(cache) = app.path().app_cache_dir() {
+        if let Ok(cache) = cache_folder(&app, None) {
             drop(fs::remove_dir_all(cache.join(TRANSFERS)));
         }
     });

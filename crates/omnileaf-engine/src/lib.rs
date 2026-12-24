@@ -64,6 +64,7 @@ mod open_books;
 mod opened_book;
 mod opened_file;
 mod overlapped_reads;
+mod own_places;
 mod page_lane;
 mod page_panels;
 mod page_path;
@@ -137,7 +138,7 @@ pub use folder_scans::{
     ScanFailure, ScanId, ScanStep, ScanTask, StartedBy,
 };
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
-pub use folder_watch::{AppFiles, FolderWatch, FolderWatchSwitch};
+pub use folder_watch::{FolderWatch, FolderWatchSwitch};
 pub use found_library::{FoundLibrary, found_library_in};
 pub use history::{
     BookSessions, HistoryCursor, HistoryEntry, HistoryMark, HistoryOf, HistoryPage, HistorySeries,
@@ -148,8 +149,8 @@ pub use home_folder_setting::{
 };
 pub use lane::LaneStopped;
 pub use library::{
-    AndroidImport, Library, LibraryError, LibraryFolders, NameLimit, OpenTree, SeriesShown,
-    ShownInTree, ShownOnDisk,
+    AndroidImport, BACKUP_FOLDER, Library, LibraryError, LibraryFolders, NameLimit, OpenTree,
+    SeriesShown, ShownInTree, ShownOnDisk,
 };
 pub use library_backup::{
     BackupFolder, BackupFolderKind, BackupHeader, BackupHolds, BackupMaking, BackupPassword,
@@ -210,6 +211,7 @@ pub use opened_book::{
     ProbedFormat, ReadingDirection, SeriesNeighbour,
 };
 pub use opened_file::{FileToRead, OpenFileError};
+pub use own_places::OwnPlaces;
 pub use page_panels::{
     PagePanelCropError, PagePanelCropRequest, PagePanelRect, PagePanels, PagePanelsError,
     PagePanelsRequest,

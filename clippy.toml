@@ -2,3 +2,11 @@ allow-expect-in-tests = true
 allow-indexing-slicing-in-tests = true
 allow-panic-in-tests = true
 allow-unwrap-in-tests = true
+disallowed-methods = [
+    { path = "tauri::path::PathResolver::app_cache_dir", reason = "ask own_places, whose list keeps the library out of what the app writes there" },
+    { path = "tauri::path::PathResolver::app_config_dir", reason = "ask own_places, whose list keeps the library out of what the app writes there" },
+    { path = "tauri::path::PathResolver::app_data_dir", reason = "ask own_places, whose list keeps the library out of what the app writes there" },
+    { path = "tauri::path::PathResolver::app_local_data_dir", reason = "ask own_places, whose list keeps the library out of what the app writes there" },
+    { path = "tauri::path::PathResolver::app_log_dir", reason = "ask own_places, whose list keeps the library out of what the app writes there" },
+    { path = "tauri::path::PathResolver::document_dir", reason = "ask own_places, whose list keeps the library out of what the app writes there" },
+]

@@ -12,11 +12,11 @@ use notify::{
 };
 use omnileaf_formats::{is_ignored, is_page_image};
 
-use super::AppFiles;
-use crate::{FolderId, library_layout::is_comic};
-
-const DATABASE_FILE: &str = "library.sqlite";
-const BACKUP_FOLDER: &str = "backups";
+use crate::{
+    FolderId, LibraryFolders,
+    library::{BACKUP_FOLDER, DATABASE_FILE},
+    library_layout::is_comic,
+};
 
 #[derive(Debug)]
 pub(super) struct Roots {
@@ -37,12 +37,16 @@ enum AppPath {
 }
 
 impl Roots {
-    pub(super) fn new(app: &AppFiles) -> Self {
+    pub(super) fn new(app: &LibraryFolders) -> Self {
         let mut app_files = vec![
-            AppPath::FileWithSidecars(app.library.database.join(DATABASE_FILE)),
-            AppPath::Folder(app.library.home.join(BACKUP_FOLDER)),
+            AppPath::FileWithSidecars(app.database.join(DATABASE_FILE)),
+            AppPath::Folder(app.home.join(BACKUP_FOLDER)),
         ];
-        app_files.extend(app.folders.iter().cloned().map(AppPath::Folder));
+        app_files.extend(
+            app.own
+                .folders()
+                .map(|folder| AppPath::Folder(folder.to_path_buf())),
+        );
         Self {
             app_files,
             roots: RwLock::default(),
@@ -198,7 +202,7 @@ mod tests {
     use omnileaf_testkit::ScratchFolder;
 
     use super::*;
-    use crate::LibraryFolders;
+    use crate::OwnPlaces;
 
     const BOOKS: &str = "/books";
     const DATA: &str = "/data/app.omnileaf";
@@ -211,15 +215,13 @@ mod tests {
         Event::new(kind).add_path(path.into())
     }
 
-    fn app_files(data: &Path) -> AppFiles {
-        AppFiles {
-            library: LibraryFolders::from(data.to_path_buf()),
-            folders: vec![data.join("cache")],
-        }
+    fn app_folders(data: &Path) -> LibraryFolders {
+        LibraryFolders::from(data.to_path_buf())
+            .with_own(OwnPlaces::new(vec![data.join("cache")], Vec::new()))
     }
 
     fn roots_of(folders: &[(&str, &Path)]) -> Roots {
-        let roots = Roots::new(&app_files(Path::new(DATA)));
+        let roots = Roots::new(&app_folders(Path::new(DATA)));
         for (id, path) in folders {
             roots.insert(folder(id), path);
         }

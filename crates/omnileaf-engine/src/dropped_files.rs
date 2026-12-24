@@ -2,6 +2,7 @@ use std::{
     collections::BTreeSet,
     fs, io,
     path::{Path, PathBuf},
+    sync::Arc,
 };
 
 use omnileaf_db::catalog::{RootKind, home_root};
@@ -11,7 +12,8 @@ use tokio::task::spawn_blocking;
 
 use crate::{
     BookId, FileToRead, FileType, FolderId, FolderScan, Library, LibraryError, OpenFileError,
-    library_layout::folder_name, saturating_u32::saturating_u32, scan::find_books_in,
+    library_layout::folder_name, own_places::ResolvedPlaces, saturating_u32::saturating_u32,
+    scan::find_books_in,
 };
 
 /// What a drop would hold, read from the dragged paths alone.
@@ -241,7 +243,8 @@ impl Library {
             })
             .collect();
         let copying = home.clone();
-        let copy = spawn_blocking(move || copy_all(&sources, &copying))
+        let own_places = Arc::clone(&self.own_places);
+        let copy = spawn_blocking(move || copy_all(&sources, &copying, &own_places))
             .await
             .map_err(LibraryError::from)?;
         if let Err(error) = self
@@ -301,9 +304,9 @@ struct Copying {
     files: Result<u32, DropError>,
 }
 
-fn copy_all(sources: &[PathBuf], home: &Path) -> Copying {
+fn copy_all(sources: &[PathBuf], home: &Path, own_places: &ResolvedPlaces) -> Copying {
     let mut destinations = Vec::new();
-    let files = copy_each(sources, home, &mut destinations);
+    let files = copy_each(sources, home, own_places, &mut destinations);
     Copying {
         destinations,
         files,
@@ -313,6 +316,7 @@ fn copy_all(sources: &[PathBuf], home: &Path) -> Copying {
 fn copy_each(
     sources: &[PathBuf],
     home: &Path,
+    own_places: &ResolvedPlaces,
     destinations: &mut Vec<PathBuf>,
 ) -> Result<u32, DropError> {
     if !home.is_dir() {
@@ -330,7 +334,7 @@ fn copy_each(
         if source.file_name().is_none() || holds_home(source, &home_now) {
             continue;
         }
-        files = files.saturating_add(copy_into(source, home, destinations)?);
+        files = files.saturating_add(copy_into(source, home, own_places, destinations)?);
     }
     if destinations.is_empty() {
         Err(DropError::NothingToUse)
@@ -348,10 +352,13 @@ fn holds_home(source: &Path, home: &Path) -> bool {
 fn copy_into(
     source: &Path,
     folder: &Path,
+    own_places: &ResolvedPlaces,
     destinations: &mut Vec<PathBuf>,
 ) -> Result<u32, DropError> {
     let name = source.file_name().unwrap_or_default();
-    let destination = unused_name(folder, Path::new(name));
+    let is_taken =
+        |name: &Path| folder.join(name).exists() || own_places.is_own(folder, name.as_os_str());
+    let destination = unused_name(Path::new(name), is_taken);
     let target = folder.join(&destination);
     destinations.push(destination);
     if source.is_dir() {
@@ -389,8 +396,8 @@ fn copy_folder(source: &Path, target: &Path) -> Result<u32, DropError> {
     Ok(files)
 }
 
-fn unused_name(folder: &Path, name: &Path) -> PathBuf {
-    if !folder.join(name).exists() {
+fn unused_name(name: &Path, is_taken: impl Fn(&Path) -> bool) -> PathBuf {
+    if !is_taken(name) {
         return name.to_path_buf();
     }
     let stem = name
@@ -402,6 +409,6 @@ fn unused_name(folder: &Path, name: &Path) -> PathBuf {
         .unwrap_or_default();
     (2_u32..=u32::MAX)
         .map(|number| PathBuf::from(format!("{stem} ({number}){extension}")))
-        .find(|candidate| !folder.join(candidate).exists())
+        .find(|candidate| !is_taken(candidate))
         .unwrap_or_else(|| name.to_path_buf())
 }

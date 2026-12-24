@@ -53,7 +53,7 @@ use omnileaf_db::{
     rusqlite::Connection,
     store::{Changed, Clock, Store, Writer, bookmark_note, bookmark_notes, series_edits},
 };
-use omnileaf_formats::{Details, LocalStorage};
+use omnileaf_formats::Details;
 use tokio::{
     sync::{Mutex, MutexGuard, OwnedMutexGuard, broadcast, watch},
     task::spawn_blocking,
@@ -100,6 +100,7 @@ use crate::{
     network_share::unreachable_share_of,
     open_books::BookFileAt,
     opened_file::OpenedFiles,
+    own_places::{OwnPlaces, ReadersStorage, ResolvedPlaces},
     page_panels::PanelSessions,
     reading_pace::ReadingPaceSeen,
     reading_progress::{ReadingArrival, ReadingProgress, ReadingSaved},
@@ -116,7 +117,7 @@ use crate::{
 };
 
 pub(crate) const DATABASE_FILE: &str = "library.sqlite";
-pub(crate) const BACKUP_FOLDER: &str = "backups";
+pub const BACKUP_FOLDER: &str = "backups";
 const FOLDERS_PER_PAGE: u16 = 50;
 const WRITERS_PER_PAGE: u16 = 50;
 const FOLDER_GROUPS_PER_PAGE: u16 = 50;
@@ -142,6 +143,14 @@ const MAPPED_DATABASE_BYTES: u32 = if IS_MOBILE {
 pub struct LibraryFolders {
     pub database: PathBuf,
     pub home: PathBuf,
+    pub own: OwnPlaces,
+}
+
+impl LibraryFolders {
+    #[must_use]
+    pub fn with_own(self, own: OwnPlaces) -> Self {
+        Self { own, ..self }
+    }
 }
 
 impl From<PathBuf> for LibraryFolders {
@@ -149,6 +158,7 @@ impl From<PathBuf> for LibraryFolders {
         Self {
             database: folder.clone(),
             home: folder,
+            own: OwnPlaces::default(),
         }
     }
 }
@@ -178,6 +188,7 @@ pub struct Library {
     catalog_writes: broadcast::Sender<CatalogWritten>,
     folder_scans: FolderScans,
     android_imports: Arc<AndroidImports>,
+    pub(crate) own_places: Arc<ResolvedPlaces>,
     pub(crate) local_storage: Arc<dyn omnileaf_formats::Storage>,
     open_tree: Option<OpenTree>,
     keep_tree: Option<OpenTree>,
@@ -586,21 +597,25 @@ impl Library {
         folders: impl Into<LibraryFolders>,
         clock: impl Clock,
     ) -> Result<Self, LibraryError> {
-        let LibraryFolders { database, home } = folders.into();
+        let LibraryFolders {
+            database,
+            home,
+            own,
+        } = folders.into();
         let config = Config {
             path: database.join(DATABASE_FILE),
             backup_dir: home.join(BACKUP_FOLDER),
             mmap_size_bytes: MAPPED_DATABASE_BYTES,
         };
         let folders = [database, home.clone()];
-        let database = spawn_blocking(move || {
+        let (database, own_places) = spawn_blocking(move || {
             for folder in folders {
                 fs::create_dir_all(&folder).map_err(|source| LibraryError::CreateFolder {
                     path: folder,
                     source,
                 })?;
             }
-            Ok::<_, LibraryError>(Database::open(&config)?)
+            Ok::<_, LibraryError>((Database::open(&config)?, Arc::new(own.resolved())))
         })
         .await??;
         let store = Arc::new(Store::new(database, clock));
@@ -621,7 +636,8 @@ impl Library {
             catalog_writes: broadcast::Sender::new(CATALOG_WRITE_BACKLOG),
             folder_scans: FolderScans::default(),
             android_imports: Arc::default(),
-            local_storage: Arc::new(LocalStorage),
+            local_storage: Arc::new(ReadersStorage(Arc::clone(&own_places))),
+            own_places,
             open_tree: None,
             keep_tree: None,
             reading_trees: sync::Mutex::default(),
@@ -3492,9 +3508,14 @@ impl Library {
     async fn set_home(&self, home: PathBuf) -> Result<(), LibraryError> {
         let home = canonical_folder(home);
         let added_at_ms = self.now_ms();
+        let own_places = Arc::clone(&self.own_places);
         self.store
             .database()
-            .write(move |transaction| settle_home(transaction, &home, added_at_ms))
+            .write(move |transaction| {
+                own_places.forget_listed(transaction)?;
+                settle_home(transaction, &home, added_at_ms)?;
+                own_places.forget_listed(transaction)
+            })
             .await?;
         Ok(())
     }

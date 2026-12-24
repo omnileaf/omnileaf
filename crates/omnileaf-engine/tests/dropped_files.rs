@@ -15,13 +15,16 @@ mod support;
 )]
 mod told_scans;
 
-use std::{fs, path::PathBuf};
+use std::{
+    fs,
+    path::{Path, PathBuf},
+};
 
 use books::write_book;
 use omnileaf_db::rusqlite::{Connection, OpenFlags};
 use omnileaf_engine::{
-    DropError, DropMode, DropOutcome, FileFate, Library, LibraryListing, RefusalReason,
-    RefusedDrop, RemovalTarget,
+    DropError, DropMode, DropOutcome, FileFate, Library, LibraryFolders, LibraryListing, OwnPlaces,
+    RefusalReason, RefusedDrop, RemovalTarget,
 };
 use support::{FixedClock, ScratchFolder};
 use told_scans::{Ended, scans_ended};
@@ -34,10 +37,20 @@ struct Dropping {
 
 impl Dropping {
     async fn new(name: &str) -> Self {
+        Self::with_own_places(name, |_| OwnPlaces::default()).await
+    }
+
+    async fn beside_a_folder_of_the_app(name: &str, folder: &str) -> Self {
+        Self::with_own_places(name, |home| {
+            OwnPlaces::new(Vec::new(), vec![home.join(folder)])
+        })
+        .await
+    }
+
+    async fn with_own_places(name: &str, own: impl FnOnce(&Path) -> OwnPlaces) -> Self {
         let home = ScratchFolder::new(&format!("{name}-home"));
-        let library = Library::open(home.path().to_path_buf(), FixedClock)
-            .await
-            .unwrap();
+        let folders = LibraryFolders::from(home.path().to_path_buf()).with_own(own(home.path()));
+        let library = Library::open(folders, FixedClock).await.unwrap();
         Self {
             library,
             outside: ScratchFolder::new(&format!("{name}-outside")),
@@ -435,6 +448,22 @@ async fn copies_what_is_dropped_into_the_home_folder_and_lists_it() {
         ),
         (b"already here".to_vec(), true, 1)
     );
+}
+
+#[tokio::test]
+async fn lists_a_dropped_folder_named_like_one_the_app_keeps_beside_the_books() {
+    let dropping = Dropping::beside_a_folder_of_the_app("drop-copy-own-name", "backups").await;
+    dropping.comic("backups", "One.cbz", 1);
+    let folder = dropping.outside.path().join("backups");
+
+    dropping
+        .library
+        .drop_files(vec![folder], DropMode::Copy)
+        .await
+        .unwrap();
+
+    assert_eq!(dropping.series_titles().await.len(), 1);
+    assert!(dropping.home.path().join("backups (2)/One.cbz").is_file());
 }
 
 #[tokio::test]
