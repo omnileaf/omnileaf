@@ -14,6 +14,13 @@ const SHARED = "omnileaf.readerSettings.all";
 const SERIES = `omnileaf.readerSettings.series.${BOOK_SERIES_ID}`;
 const BESIDE_THE_MENU = 8;
 const READER_FILTER = "Page filter";
+const PAGE_FILTERS_DRAWN = {
+  paper: "grayscale(0) sepia(0.24) saturate(0.85) brightness(0.96) contrast(1)",
+  sepia: "grayscale(0) sepia(0.94) saturate(1) brightness(1) contrast(1)",
+  greyscale: "grayscale(1) sepia(0) saturate(1) brightness(1) contrast(1)",
+  highContrast:
+    "grayscale(0) sepia(0) saturate(1) brightness(1) contrast(1.38)",
+} as const;
 
 function setting(page: Page): Locator {
   return page.getByRole("combobox", { name: READER_FILTER });
@@ -173,6 +180,7 @@ test.describe("page filters", { tag: "@native" }, () => {
     });
   }
 
+  /** Counts only eases that ran, as Chromium also reports an end after no time at all when its compositor starts one a hair later than the page expects. */
   test("eases from one filter into another on an Android phone", async ({
     page,
     platform,
@@ -192,25 +200,30 @@ test.describe("page filters", { tag: "@native" }, () => {
       image.addEventListener("transitionend", (event) => {
         if (
           event instanceof TransitionEvent &&
-          event.propertyName === "filter"
+          event.propertyName === "filter" &&
+          event.elapsedTime > 0
         ) {
           eased.push(getComputedStyle(image).filter);
         }
       });
     });
 
-    const filters = ["Sepia", "Greyscale", "High contrast", "Paper"];
-    for (const [index, name] of filters.entries()) {
+    const filters = [
+      ["Sepia", PAGE_FILTERS_DRAWN.sepia],
+      ["Greyscale", PAGE_FILTERS_DRAWN.greyscale],
+      ["High contrast", PAGE_FILTERS_DRAWN.highContrast],
+      ["Paper", PAGE_FILTERS_DRAWN.paper],
+    ] as const;
+    for (const [index, [name]] of filters.entries()) {
       await choose(page, name);
       await expect
         .poll(() =>
           page.evaluate(
             () =>
-              (window as unknown as { filtersEased: string[] }).filtersEased
-                .length,
+              (window as unknown as { filtersEased: string[] }).filtersEased,
           ),
         )
-        .toBe(index + 1);
+        .toEqual(filters.slice(0, index + 1).map(([, drawn]) => drawn));
     }
   });
 
