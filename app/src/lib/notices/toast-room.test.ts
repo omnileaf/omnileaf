@@ -1,11 +1,17 @@
 import { afterEach, expect, test } from "vitest";
 
-import { restingBoxOf } from "./toast-room";
+import { makesToastRoom, restingBoxOf } from "./toast-room";
 
 const MOTION = "10s linear";
 
+let stopMakingRoom: (() => void) | undefined;
+
 afterEach(() => {
+  stopMakingRoom?.();
+  stopMakingRoom = undefined;
   document.body.replaceChildren();
+  document.body.style.removeProperty("margin");
+  window.scrollTo(0, 0);
 });
 
 type Style = Readonly<Record<string, string>>;
@@ -111,4 +117,62 @@ test("gives a row's own box when its sheet is not fixed, whatever moves it", () 
   expect(placeOf(restingBoxOf(row))).toEqual(
     placeOf(row.getBoundingClientRect()),
   );
+});
+
+const ROOM = "--sample-toast-room";
+const BAR_HEIGHT = 150;
+
+function barUnderContent(contentHeight: number): {
+  content: HTMLElement;
+  bar: HTMLElement;
+} {
+  const content = document.createElement("div");
+  content.style.height = `${String(contentHeight)}px`;
+  const bar = document.createElement("footer");
+  bar.style.height = `${String(BAR_HEIGHT)}px`;
+  document.body.style.margin = "0";
+  document.body.append(content, bar);
+  stopMakingRoom = makesToastRoom(ROOM)(bar) ?? undefined;
+  return { content, bar };
+}
+
+function roomKept(): number {
+  return Number.parseFloat(
+    document.documentElement.style.getPropertyValue(ROOM),
+  );
+}
+
+async function framesPassed(count: number): Promise<void> {
+  for (let frame = 0; frame < count; frame += 1) {
+    await new Promise(requestAnimationFrame);
+  }
+}
+
+test("keeps no room for a bar that is still below the screen", () => {
+  barUnderContent(window.innerHeight * 2);
+
+  expect(roomKept()).toBe(0);
+});
+
+test("follows a bar scrolled partly into view, in the frame it is scrolled", async () => {
+  const { bar } = barUnderContent(window.innerHeight * 2);
+  await framesPassed(3);
+
+  for (const shown of [40, 120, 90]) {
+    window.scrollTo(0, window.innerHeight + shown);
+    await framesPassed(1);
+
+    expect(window.innerHeight - bar.getBoundingClientRect().top).toBe(shown);
+    expect(roomKept()).toBe(shown);
+  }
+});
+
+test("follows a bar partly below the screen when what is above it shrinks", async () => {
+  const { content } = barUnderContent(window.innerHeight - 40);
+  await framesPassed(3);
+  expect(roomKept()).toBe(40);
+
+  content.style.height = `${String(window.innerHeight - 120)}px`;
+
+  await expect.poll(roomKept).toBe(120);
 });
