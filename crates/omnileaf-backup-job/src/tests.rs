@@ -1470,6 +1470,81 @@ async fn a_backup_named_but_not_recorded_is_recorded_by_the_next_run_and_pruned_
     }
 }
 
+/// Refuses to delete one file while `refusing`, as a provider busy with it.
+struct UndeletableFolder {
+    inner: PathFolder,
+    name: String,
+    refusing: Cell<bool>,
+}
+
+impl BackupFolder for UndeletableFolder {
+    fn files(&self) -> io::Result<Vec<ListedFile>> {
+        self.inner.files()
+    }
+
+    fn put(&self, name: &str, bytes: &[u8]) -> io::Result<()> {
+        self.inner.put(name, bytes)
+    }
+
+    fn read(&self, name: &str, limit: u64) -> io::Result<Vec<u8>> {
+        self.inner.read(name, limit)
+    }
+
+    fn rename(&self, from: &str, to: &str) -> io::Result<()> {
+        self.inner.rename(from, to)
+    }
+
+    fn delete(&self, name: &str) -> io::Result<()> {
+        if self.refusing.get() && name == self.name {
+            return Err(io::Error::other("the provider is busy with the file"));
+        }
+        self.inner.delete(name)
+    }
+}
+
+#[tokio::test]
+async fn a_backup_copied_to_its_name_before_its_partial_went_is_recorded_once_and_pruned() {
+    let (library, scratch) = keeping_three("job-copied-rename").await;
+    let path = scratch.path().join("Backups");
+    fs::create_dir_all(&path).unwrap();
+    let bytes = backup_of(&library).await;
+    let name = "omnileaf-2026-12-19-0900.omnileaf-backup";
+    let partial = format!("{name}.partial");
+    fs::write(path.join(name), &bytes).unwrap();
+    fs::write(path.join(&partial), &bytes).unwrap();
+    let mut record = library.record();
+    record.unfinished.push(crate::KeptBackup {
+        place: BackupPlace::HomeBackups,
+        folder: Some(HOME_TREE.to_owned()),
+        ..unfinished(partial.clone(), &bytes)
+    });
+    record.save(library.path()).unwrap();
+    let folder = UndeletableFolder {
+        inner: PathFolder(path.clone()),
+        name: partial.clone(),
+        refusing: Cell::new(true),
+    };
+
+    let mut written = backed_up_by_hand(&library, &Fixed(&folder), 0..2);
+    let recorded: Vec<String> = library
+        .record()
+        .written
+        .into_iter()
+        .map(|kept| kept.file)
+        .collect();
+    let unsettled = library.record().unfinished.len();
+    folder.refusing.set(false);
+    written.extend(backed_up_by_hand(&library, &Fixed(&folder), 2..3));
+
+    assert_eq!(
+        recorded,
+        [name.to_owned(), written[0].clone(), written[1].clone()]
+    );
+    assert_eq!(unsettled, 1);
+    assert!(library.record().unfinished.is_empty());
+    assert_eq!(names_in(&path), written);
+}
+
 #[tokio::test]
 async fn a_safety_copy_named_but_not_recorded_is_listed_and_never_pruned() {
     let (library, scratch) = keeping_three("job-unheard-safety").await;
