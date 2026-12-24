@@ -22,7 +22,10 @@ export function bookIdIn(text: string): BookId | undefined {
   return isBookId(text) ? text : undefined;
 }
 
+/** The one key every book opened outside the library shares, though such books have nothing to do with each other. */
+export const OUTSIDE_LIBRARY_KEY = "";
+
 /** Keys per-series reading state, kept out of a made-up series for a book opened outside the library. */
 export function librarySeriesKey(book: OpenedBook): string {
-  return book.isInLibrary ? book.series : "";
+  return book.isInLibrary ? book.series : OUTSIDE_LIBRARY_KEY;
 }

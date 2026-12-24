@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 
-import type { Platform } from "../../src/lib/ipc/bindings.ts";
+import type { Platform, ReadingDirection } from "../../src/lib/ipc/bindings.ts";
 
 import { DEFAULT_BACKEND, expect, test } from "./fixtures.ts";
 import {
@@ -29,8 +29,17 @@ const BOOK = {
   isInLibrary: false,
 };
 
+let direction: ReadingDirection | null = null;
+
 test.use({
-  backend: { ...DEFAULT_BACKEND, openBook: () => BOOK },
+  backend: {
+    ...DEFAULT_BACKEND,
+    openBook: () => ({ ...BOOK, readingDirection: direction }),
+  },
+});
+
+test.beforeEach(() => {
+  direction = null;
 });
 
 async function openBook(page: Page): Promise<void> {
@@ -76,6 +85,29 @@ test.describe(
           /^Show (the file|in folder|in Files|in Finder|in File Explorer)$/,
         ),
       ).toHaveCount(0);
+    });
+
+    test("doesn't read the way the file opened before it says", async ({
+      page,
+    }) => {
+      await page.addInitScript(() => {
+        localStorage.setItem("omnileaf.readingMode.newSeries", "leftToRight");
+      });
+      direction = "rightToLeft";
+      await openBook(page);
+      await page.keyboard.press("ArrowLeft");
+      const second = page.getByRole("img", { name: "Page 2", exact: true });
+      await expect(second).toBeVisible();
+
+      direction = null;
+      await page.reload();
+      await waitForTheBook(page);
+      await expect(
+        page.getByRole("img", { name: "Page 1", exact: true }),
+      ).toBeVisible();
+      await page.keyboard.press("ArrowRight");
+
+      await expect(second).toBeVisible();
     });
 
     test("sits below the status bar", async ({ page }) => {

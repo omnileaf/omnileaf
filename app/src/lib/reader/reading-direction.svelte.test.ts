@@ -1,5 +1,6 @@
 import { expect, test } from "vitest";
 
+import { OUTSIDE_LIBRARY_KEY } from "./opened-book.ts";
 import {
   inReadingOrder,
   NewSeriesReadingMode,
@@ -268,6 +269,40 @@ test.each(["longStrip", "leftToRight", "automatic"] as const)(
     }
   },
 );
+
+test("reads a book opened outside the library by what it says alone, not by the one opened before", () => {
+  const store = memoryStore();
+  new NewSeriesReadingMode(store).choose("leftToRight");
+  const outside = (
+    written: ReadingDirection | null,
+    strip: boolean | null,
+  ): SeriesReadingDirection =>
+    new SeriesReadingDirection(store, OUTSIDE_LIBRARY_KEY, written, strip);
+  const first = outside("rightToLeft", true);
+  expect(shown(first)).toEqual(["automatic", "longStrip", "rightToLeft"]);
+
+  const next = outside(NOT_WRITTEN, CAN_T_TELL);
+
+  expect(shown(next)).toEqual(["automatic", "paged", "leftToRight"]);
+  expect(next.isDetected).toBe(false);
+});
+
+test("ignores what a book opened outside the library left stored before", () => {
+  const store = memoryStore();
+  store.setItem("omnileaf.detectedReadingDirection.", "rightToLeft");
+  store.setItem("omnileaf.detectedStrip.", "strip");
+
+  expect(
+    shown(
+      new SeriesReadingDirection(
+        store,
+        OUTSIDE_LIBRARY_KEY,
+        NOT_WRITTEN,
+        CAN_T_TELL,
+      ),
+    ),
+  ).toEqual(["automatic", "paged", "leftToRight"]);
+});
 
 test("reads a series as the long strip its pages look like over the folder's mode and the one for new series", () => {
   const store = memoryStore();

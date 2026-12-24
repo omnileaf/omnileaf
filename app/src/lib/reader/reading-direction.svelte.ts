@@ -5,6 +5,7 @@ import {
   StoredPreference,
 } from "#lib/preferences/stored-preference.ts";
 
+import { OUTSIDE_LIBRARY_KEY } from "./opened-book.ts";
 import { rememberPageTurnBeforeReaderHistory } from "./reader-settings.svelte.ts";
 
 export type { ReadingDirection };
@@ -120,8 +121,9 @@ export class SeriesReadingDirection {
     this.#store = store;
     this.newSeries = new NewSeriesReadingMode(store);
     this.#stored = new StoredPreference(store, `${KEY_PREFIX}${series}`);
+    const seenStore = series === OUTSIDE_LIBRARY_KEY ? undefined : store;
     const detectedStrip = new StoredPreference(
-      store,
+      seenStore,
       `${STRIP_KEY_PREFIX}${series}`,
     );
     const inherited = new StoredPreference(
@@ -145,7 +147,7 @@ export class SeriesReadingDirection {
       inherited.writeIfPossible(this.#fromFolder);
     }
     this.#detected = detectDirection(
-      new StoredPreference(store, `${DETECTED_KEY_PREFIX}${series}`),
+      new StoredPreference(seenStore, `${DETECTED_KEY_PREFIX}${series}`),
       written,
     );
     this.#looksLikeStrip = detectStrip(detectedStrip, seenAsStrip);
