@@ -9,6 +9,7 @@ import {
   DEFAULT_BACKEND,
   expect,
   framesPassed,
+  settle,
   test,
 } from "./fixtures.ts";
 import {
@@ -19,14 +20,25 @@ import {
   notePlayedMotions,
   playedMotions,
 } from "./played-motion.ts";
+import {
+  BOOK_ID,
+  markStripSeen,
+  readerBackend,
+  servePages,
+  waitForTheBook,
+} from "./reader-book.ts";
 
 const SETTINGS_REVEAL = "dependent-settings-reveal";
+const PART_CLOSED_MS = 60;
+const ALMOST_ENDED_MS = 382.99;
+const PHONE = { width: 390, height: 844 };
+const WIDER = { width: 844, height: 390 };
 
 let lock: AppLock = NEW_APP_LOCK;
 
 test.use({
   backend: {
-    ...DEFAULT_BACKEND,
+    ...readerBackend(DEFAULT_BACKEND),
     appLock: () => lock,
     turnAppLockOn: () => {
       lock = { ...lock, isOn: true };
@@ -38,6 +50,19 @@ test.use({
     },
   } satisfies FakeBackend,
 });
+
+async function holdRevealAt(page: Page, ms: number): Promise<void> {
+  await page.evaluate(
+    ({ id, at }) => {
+      for (const motion of document.getAnimations()) {
+        if (motion.id === id) {
+          motion.currentTime = at;
+        }
+      }
+    },
+    { id: SETTINGS_REVEAL, at: ms },
+  );
+}
 
 function lockSwitch(page: Page): Locator {
   return page.getByRole("switch", { name: "Lock Omnileaf" });
@@ -73,7 +98,10 @@ test.describe(
           expect.objectContaining({
             ms: ANDROID_FAST_SPATIAL_MS,
             easing: await easingOf(page, "fast-spatial"),
-            from: { blockSize: "0px", overflow: "clip" },
+            from: expect.objectContaining({
+              blockSize: "0px",
+              overflowY: "clip",
+            }),
           }),
         ]);
       expect(await boxOf(lockSwitch(page))).toEqual(before);
@@ -96,7 +124,10 @@ test.describe(
         .toEqual([
           expect.objectContaining({
             ms: ANDROID_FAST_SPATIAL_MS,
-            to: { blockSize: "0px", overflow: "clip" },
+            to: expect.objectContaining({
+              blockSize: "0px",
+              overflowY: "clip",
+            }),
           }),
         ]);
       await expect(lockAfter(page)).toHaveCount(1);
@@ -131,12 +162,16 @@ test.describe(
       await expect
         .poll(() => playedMotions(page, SETTINGS_REVEAL))
         .toHaveLength(1);
+      await holdRevealAt(page, PART_CLOSED_MS);
       await lockSwitch(page).click();
       await expect
         .poll(() => playedMotions(page, SETTINGS_REVEAL))
         .toHaveLength(2);
       const [, reopened] = await playedMotions(page, SETTINGS_REVEAL);
-      expect(reopened?.from.blockSize).toBe(reopened?.to.blockSize);
+      const from = Number.parseFloat(reopened?.from.blockSize ?? "");
+      const to = Number.parseFloat(reopened?.to.blockSize ?? "");
+      expect(from).toBeGreaterThan(0);
+      expect(from).toBeLessThan(to);
       await finishHeldMotions(page, SETTINGS_REVEAL);
 
       await lockSwitch(page).click();
@@ -151,6 +186,120 @@ test.describe(
         .toHaveLength(4);
       await finishHeldMotions(page, SETTINGS_REVEAL);
       await expect(lockAfter(page)).toBeVisible();
+    });
+
+    test("draw the rule above them to both edges of the screen while they open", async ({
+      page,
+    }) => {
+      await notePlayedMotions(page, { held: true });
+      await page.goto("/settings/privacy/app-lock");
+      await lockSwitch(page).click();
+      await expect
+        .poll(() => playedMotions(page, SETTINGS_REVEAL))
+        .toHaveLength(1);
+      await holdRevealAt(page, PART_CLOSED_MS);
+      const panel = page.locator("[data-dependent-settings]");
+      await expect(panel).toHaveCSS("overflow-y", "clip");
+      await expect(panel).toHaveCSS("overflow-x", "visible");
+    });
+
+    test("keep the focus when the window grows past a phone's width", async ({
+      page,
+    }) => {
+      lock = { ...lock, isOn: true };
+      await page.goto("/settings/privacy/app-lock");
+      const choice = page.getByRole("radio", { name: "After 5 minutes" });
+      await choice.focus();
+      await expect(choice).toBeFocused();
+      await page.setViewportSize(WIDER);
+      await expect(page.getByRole("radiogroup")).toBeVisible();
+      await framesPassed(page);
+      await expect(choice).toBeFocused();
+      await page.setViewportSize(PHONE);
+      await framesPassed(page);
+      await expect(choice).toBeFocused();
+    });
+
+    test.describe("in the reader's own sheet", () => {
+      const sheet = (page: Page) =>
+        page.getByRole("dialog", { name: "Reading settings" });
+
+      async function chooseZones(page: Page, zones: string): Promise<void> {
+        await sheet(page).getByRole("combobox", { name: "Tap zones" }).click();
+        await page.getByRole("option", { name: zones }).click();
+        await expect(
+          page.getByRole("listbox", { includeHidden: true }),
+        ).toHaveCount(0);
+      }
+
+      async function openSheet(page: Page, still: string): Promise<void> {
+        await page.addInitScript(
+          ({ key, group }) => {
+            localStorage.setItem(key, group);
+          },
+          { key: ANIMATIONS_PREFERENCE_KEY, group: still },
+        );
+        await markStripSeen(page);
+        await servePages(page);
+        await page.goto(`/read/${BOOK_ID}`);
+        await waitForTheBook(page);
+        await page
+          .getByRole("button", { name: "Reading settings", exact: true })
+          .click();
+        await settle(sheet(page));
+      }
+
+      for (const [still, plays] of [
+        ["reader", false],
+        ["navigation", true],
+      ] as const) {
+        test(
+          plays
+            ? "open with only Navigation off"
+            : "show at once with Reader controls off",
+          async ({ page }) => {
+            await notePlayedMotions(page);
+            await openSheet(page, still);
+            await chooseZones(page, "Custom");
+            await expect(
+              page.getByRole("combobox", { name: "Middle" }),
+            ).toBeVisible();
+            await framesPassed(page);
+            const played = await playedMotions(page, SETTINGS_REVEAL);
+            expect(played.length > 0).toBe(plays);
+          },
+        );
+      }
+
+      test("move what is under them from where it was, and back, without a jump", async ({
+        page,
+      }) => {
+        await notePlayedMotions(page, { held: true });
+        await openSheet(page, "");
+        await chooseZones(page, "Left hand");
+        await finishHeldMotions(page, SETTINGS_REVEAL);
+        await framesPassed(page);
+        const preview = sheet(page).getByRole("list", {
+          name: "Tap zone preview",
+        });
+        const zones = sheet(page).getByRole("combobox", { name: "Tap zones" });
+        const top = async () =>
+          (await boxOf(preview)).y - (await boxOf(zones)).y;
+        const closed = await top();
+
+        await chooseZones(page, "Custom");
+        expect(await top()).toBeCloseTo(closed, 0);
+        await finishHeldMotions(page, SETTINGS_REVEAL);
+        await framesPassed(page);
+        expect(await top()).toBeGreaterThan(closed);
+
+        await chooseZones(page, "Left hand");
+        await holdRevealAt(page, ALMOST_ENDED_MS);
+        expect(await top()).toBeCloseTo(closed, 0);
+        await finishHeldMotions(page, SETTINGS_REVEAL);
+        await framesPassed(page);
+        expect(await top()).toBeCloseTo(closed, 0);
+      });
     });
 
     for (const [name, hold] of [

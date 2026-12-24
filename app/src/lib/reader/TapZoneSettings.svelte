@@ -1,4 +1,5 @@
 <script lang="ts">
+  import type { AnimationGroup } from "#lib/appearance/animations.svelte.ts";
   import { NativeSelect } from "#lib/components/ui/native-select/index.ts";
   import { OutlinedSelect } from "#lib/components/ui/outlined-field/index.ts";
   import { AndroidPhone } from "#lib/library/android-phone.svelte.ts";
@@ -29,6 +30,7 @@
     settings,
     labelledBy,
     usesAndroidRow = false,
+    group = "navigation",
   }: {
     settings: {
       readonly look: Pick<ReaderLook, TapZoneSetting>;
@@ -39,6 +41,7 @@
     };
     labelledBy?: string;
     usesAndroidRow?: boolean;
+    group?: AnimationGroup;
   } = $props();
 
   const id = $props.id();
@@ -138,8 +141,13 @@
   </p>
 {/snippet}
 
-<DependentSettings isShown={mapping !== undefined} class="flex flex-col">
+<DependentSettings
+  {group}
+  isShown={mapping !== undefined}
+  class="flex flex-col"
+>
   <DependentSettings
+    {group}
     isShown={look.tapZones === "custom" && usesZoneRows}
     class="flex flex-col"
   >
@@ -164,6 +172,7 @@
     ]}
   >
     <DependentSettings
+      {group}
       isShown={look.tapZones === "custom" && !usesZoneRows}
       class="flex flex-col gap-sm"
     >

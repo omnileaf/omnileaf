@@ -2,37 +2,72 @@
   import { onDestroy, type Snippet, tick, untrack } from "svelte";
   import type { ClassValue } from "svelte/elements";
 
+  import type { AnimationGroup } from "#lib/appearance/animations.svelte.ts";
   import { AndroidPhone } from "#lib/library/android-phone.svelte.ts";
   import {
     AndroidMotion,
     rearrangeTiming,
   } from "#lib/page/android-motion.svelte.ts";
+  import { currentPlatform } from "#lib/page/platform.ts";
   import { measurableScaleOf } from "#lib/page/shown-scale.ts";
 
   import { SETTINGS_REVEAL } from "./settings-reveal.ts";
 
   let {
     isShown,
+    group = "navigation",
     class: className,
     children,
   }: {
     isShown: boolean;
+    group?: AnimationGroup;
     class?: ClassValue;
     children: Snippet;
   } = $props();
 
   const phone = new AndroidPhone();
-  const motion = new AndroidMotion("navigation");
+  const isOnAndroid = currentPlatform() === "android";
+  const motion = new AndroidMotion(untrack(() => group));
   let panel: HTMLDivElement | null = $state(null);
   let wasShown = untrack(() => isShown);
   let isLeaving = $state(false);
   let moving: Animation | undefined;
 
-  function heightNow(): number {
+  interface Room {
+    readonly height: number;
+    readonly gapTaken: number;
+  }
+
+  function gapAround(): number {
+    const column = panel?.parentElement;
+    const gap =
+      column == null
+        ? Number.NaN
+        : Number.parseFloat(getComputedStyle(column).rowGap);
+    return Number.isNaN(gap) ? 0 : gap;
+  }
+
+  function roomNow(): Room | undefined {
     const scale = panel === null ? undefined : measurableScaleOf(panel);
     return panel === null || scale === undefined
-      ? 0
-      : panel.getBoundingClientRect().height / scale;
+      ? undefined
+      : {
+          height: panel.getBoundingClientRect().height / scale,
+          gapTaken: -Number.parseFloat(getComputedStyle(panel).marginBlockEnd),
+        };
+  }
+
+  /** How the panel takes up its room, a closed one giving back the gap its column puts beside it. */
+  function frameOf({ height, gapTaken }: Room): Keyframe {
+    return {
+      blockSize: `${String(height)}px`,
+      marginBlockEnd: `${String(-gapTaken)}px`,
+      overflowY: "clip",
+    };
+  }
+
+  function closed(): Room {
+    return { height: 0, gapTaken: gapAround() };
   }
 
   function stop(): void {
@@ -40,7 +75,7 @@
     moving = undefined;
   }
 
-  function move(from: number, to: number): Animation | undefined {
+  function move(from: Room | undefined, to: Room): Animation | undefined {
     if (panel === null) {
       return undefined;
     }
@@ -48,25 +83,24 @@
     moving =
       duration === 0
         ? undefined
-        : panel.animate(
-            [
-              { blockSize: `${String(from)}px`, overflow: "clip" },
-              { blockSize: `${String(to)}px`, overflow: "clip" },
-            ],
-            { id: SETTINGS_REVEAL, duration, easing },
-          );
+        : panel.animate([frameOf(from ?? closed()), frameOf(to)], {
+            id: SETTINGS_REVEAL,
+            duration,
+            easing,
+          });
     return moving;
   }
 
-  async function open(from: number): Promise<void> {
+  async function open(from: Room | undefined): Promise<void> {
     await tick();
-    if (isShown) {
-      move(from, heightNow());
+    const to = roomNow();
+    if (isShown && to !== undefined) {
+      move(from, to);
     }
   }
 
-  function close(from: number): void {
-    const leaving = move(from, 0);
+  function close(from: Room | undefined): void {
+    const leaving = move(from, closed());
     if (leaving === undefined) {
       isLeaving = false;
       return;
@@ -83,7 +117,7 @@
         return;
       }
       wasShown = shows;
-      const from = heightNow();
+      const from = roomNow();
       stop();
       isLeaving = !shows && motion.allowed === "moves";
       if (motion.allowed !== "moves") {
@@ -100,12 +134,17 @@
   onDestroy(stop);
 </script>
 
-{#if !phone.isOn}
+{#if !isOnAndroid}
   {#if isShown}
     {@render children()}
   {/if}
 {:else if isShown || isLeaving}
-  <div bind:this={panel} inert={!isShown} class={className}>
+  <div
+    bind:this={panel}
+    data-dependent-settings
+    inert={!isShown}
+    class={phone.isOn ? className : "contents"}
+  >
     {@render children()}
   </div>
 {/if}

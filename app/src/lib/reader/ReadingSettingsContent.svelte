@@ -260,7 +260,7 @@
 {/snippet}
 
 {#snippet turningRows()}
-  <TapZoneSettings {settings} />
+  <TapZoneSettings {settings} group="reader" />
   <PageTurnSpeedSelect
     {settings}
     {control}
@@ -352,7 +352,7 @@
       {m.reader_auto_scroll_help()}
     </p>
   </SettingChoice>
-  <DependentSettings isShown={autoScrollChoice === "set"}>
+  <DependentSettings group="reader" isShown={autoScrollChoice === "set"}>
     <AutoScrollSpeedSetting
       {settings}
       {seriesTitle}
