@@ -36,6 +36,7 @@
   import {
     holdScrollPlace,
     holdScrollTop,
+    placeAmongRows,
     placeOf,
     type ScrollPlace,
   } from "./hold-scroll";
@@ -159,7 +160,7 @@
         from.url,
         staysInShell(to)
           ? placeOf(main, to?.url, tile)
-          : { top: main.scrollTop, anchor: undefined },
+          : placeAmongRows(main, to?.url),
       );
     }
     if (isIos || isAndroid) {

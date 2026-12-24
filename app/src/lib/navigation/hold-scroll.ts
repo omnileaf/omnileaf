@@ -7,11 +7,14 @@ import { shownScaleOf } from "#lib/page/shown-scale.ts";
 const USER_INPUTS = ["pointerdown", "wheel", "keydown"] as const;
 const SCROLL_SLACK_PX = 1;
 const ANCHOR = "a[href]";
+/** Links whose rows stay the same book however much of it is read, unlike a link to whichever book is next. */
+const ROW_ANCHOR = "[data-place-rows] a[href]";
 
 export interface ScrollAnchor {
   readonly href: string;
   readonly offset: number;
   readonly tileScope?: string;
+  readonly isRow?: boolean;
 }
 
 export interface ScrollPlace {
@@ -90,9 +93,10 @@ function isPinned(link: HTMLAnchorElement, screen: HTMLElement): boolean {
 function anchorIn(
   screen: HTMLElement,
   leavingFor: URL | undefined,
+  among: string = ANCHOR,
 ): HTMLAnchorElement | null {
   const box = screen.getBoundingClientRect();
-  const inView = [...screen.querySelectorAll<HTMLAnchorElement>(ANCHOR)].filter(
+  const inView = [...screen.querySelectorAll<HTMLAnchorElement>(among)].filter(
     (link) => {
       const shown = link.getBoundingClientRect();
       return (
@@ -144,6 +148,25 @@ export function placeOf(
   };
 }
 
+/** Where a screen left for a book was, held to the book's own row when the screen lists books by row. */
+export function placeAmongRows(
+  screen: HTMLElement,
+  leavingFor: URL | undefined,
+): ScrollPlace {
+  const row = anchorIn(screen, leavingFor, ROW_ANCHOR);
+  return {
+    top: screen.scrollTop,
+    anchor:
+      row === null
+        ? undefined
+        : {
+            href: tileHref(row) ?? "",
+            offset: shownOffsetOf(row, screen),
+            isRow: true,
+          },
+  };
+}
+
 function contentTopOf(link: HTMLElement, screen: HTMLElement): number {
   return shownOffsetOf(link, screen) + screen.scrollTop;
 }
@@ -162,7 +185,7 @@ function anchorOf(
   }
   const shown = [
     ...screen.querySelectorAll<HTMLAnchorElement>(
-      `${ANCHOR}[href="${CSS.escape(anchor.href)}"]`,
+      `${anchor.isRow === true ? ROW_ANCHOR : ANCHOR}[href="${CSS.escape(anchor.href)}"]`,
     ),
   ].filter(isShown);
   const distanceFromSaved = (link: HTMLAnchorElement): number =>
