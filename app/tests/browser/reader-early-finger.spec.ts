@@ -48,6 +48,7 @@ interface Hand {
   press: (finger: Finger) => Promise<void>;
   move: (finger: Finger) => Promise<void>;
   lift: (finger: Finger) => Promise<void>;
+  cancel: (finger: Finger) => Promise<void>;
   click: (id: number, named?: Named) => Promise<void>;
 }
 
@@ -127,6 +128,7 @@ async function handOn(page: Page): Promise<Hand> {
     press: (finger) => send("pointerdown", finger),
     move: (finger) => send("pointermove", finger),
     lift: (finger) => send("pointerup", finger),
+    cancel: (finger) => send("pointercancel", finger),
     click: (id, named = "named") =>
       send("click", { id: named === "named" ? id : Number.NaN }),
   };
@@ -280,6 +282,29 @@ for (const { way, across } of [
       expect(Math.abs(after.x - before.x - across * SLOW_MOVES)).toBeLessThan(
         ROUNDING_PX,
       );
+    },
+  );
+}
+
+for (const end of ["lift", "cancel"] as const) {
+  test(
+    `leaves the zoomed page still for a pen that hovers after its ${end}`,
+    { tag: "@native" },
+    async ({ page }) => {
+      const hand = await handOn(page);
+      await tapThenPressAgain(hand);
+      await hand.press({ id: C, at: hand.now + 2 * TAPS_APART_MS });
+      await hand.click(B);
+      await page.clock.runFor(WAIT_PAST_DOUBLE_TAP_MS);
+      await expect(zoomed(page)).toBeVisible();
+      await hand[end]({ id: C });
+      const before = await boxOf(artwork(page));
+
+      await hand.move({ id: C, across: FLICK_PX });
+
+      await page.clock.resume();
+      await framesPassed(page);
+      expect((await boxOf(artwork(page))).x).toBe(before.x);
     },
   );
 }

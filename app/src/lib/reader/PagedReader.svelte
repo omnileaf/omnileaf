@@ -2245,6 +2245,7 @@
     noteLift(event);
     if (isPannedHere(event)) {
       panUnderFinger(event);
+      fingerPan = undefined;
       if (swipe.ended(event) !== undefined) {
         dropPress(event);
       }
@@ -2293,6 +2294,9 @@
     onpointerup: onSwipeEnd,
     onpointercancel: (event: PointerEvent) => {
       dropPress(event);
+      if (fingerPan?.pointerId === event.pointerId) {
+        fingerPan = undefined;
+      }
       if (swipe.isMadeBy(event)) {
         swipe.cancelled();
         settleSlide();
