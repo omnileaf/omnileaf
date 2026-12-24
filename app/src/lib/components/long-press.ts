@@ -178,6 +178,15 @@ export class LongPress {
     }
   }
 
+  isLongHold(lift: PointerEvent): boolean {
+    const hold = this.#holding;
+    return (
+      hold?.onHeld !== undefined &&
+      hold.pointerId === lift.pointerId &&
+      isLiftOfALongHold(lift, hold)
+    );
+  }
+
   cancelForGesture(event: PointerEvent): boolean {
     const hold = this.#holding;
     if (hold?.pointerId !== event.pointerId) {

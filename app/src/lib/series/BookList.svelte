@@ -643,6 +643,7 @@
           if (
             isRevealed &&
             ownsSwipe(event) &&
+            !longPress.isLongHold(event) &&
             longPress.cancelForGesture(event)
           ) {
             swipe.close();

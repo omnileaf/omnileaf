@@ -12,13 +12,19 @@ import {
   keepBusyFromThePress,
 } from "./busy-hold.ts";
 import type { FakeBackend } from "./fake-backend.ts";
-import { DEFAULT_BACKEND, expect, framesPassed, test } from "./fixtures.ts";
+import {
+  boxOf,
+  DEFAULT_BACKEND,
+  expect,
+  framesPassed,
+  test,
+} from "./fixtures.ts";
 import { bookTitle, entry, seriesTitle } from "./history-entries.ts";
 import { sampleSeries } from "./series-catalog.ts";
 import { SectionShelf, volumes } from "./series-sections-shelf.ts";
 import { FakeShelf, SERIES_ID } from "./series-shelf.ts";
 import { stopTheClock } from "./stopped-clock.ts";
-import { POINTER_TOUCH } from "./touch-finger.ts";
+import { dispatchedFinger, POINTER_TOUCH } from "./touch-finger.ts";
 
 const LIBRARY = sampleSeries(6);
 const HELD_MS = 700;
@@ -28,6 +34,8 @@ const TOUCH_HANDOVER_MS = 10;
 const SETTLED_MS = 2_000;
 const FINGER_ID = 1;
 const LONG_PRESS_KEY = "omnileaf.longPress";
+const SHORT_SWIPE = 0.25;
+const SWIPE_STEPS = 4;
 const MOVES_AWAY = [
   { told: "told as it moves", movesOnlyAtTheLift: false },
   { told: "told only at the lift", movesOnlyAtTheLift: true },
@@ -237,6 +245,20 @@ test.describe("a series' book on a busy page", { tag: "@native" }, () => {
     }
   }
 
+  function swipeAction(page: Page): Locator {
+    return page.locator("[data-swipe-action]");
+  }
+
+  async function openSeriesWithARowSwipedOpen(page: Page): Promise<void> {
+    await page.goto(`/series/${SERIES_ID}`);
+    const link = bookLink(page, 1);
+    const start = await centreOf(link);
+    const finger = await dispatchedFinger(link, start, { steps: SWIPE_STEPS });
+    await finger.to((await boxOf(link)).width * SHORT_SWIPE);
+    await finger.release();
+    await expect(swipeAction(page)).toBeVisible();
+  }
+
   test("is picked, or shows its menu on an iPhone, and is not opened by a hold", async ({
     page,
     platform,
@@ -246,6 +268,35 @@ test.describe("a series' book on a busy page", { tag: "@native" }, () => {
     await holdOnABusyPage(bookLink(page, 1), { heldMs: HELD_MS });
 
     await expectHeld(page, platform);
+    await expect(page).toHaveURL(new RegExp(`/series/${SERIES_ID}$`));
+  });
+
+  test("is picked, or shows its menu on an iPhone, by a hold on its row left swiped open", async ({
+    page,
+    platform,
+  }) => {
+    test.skip(platform === undefined, "a phone's book rows");
+    await openSeriesWithARowSwipedOpen(page);
+
+    await holdOnABusyPage(bookLink(page, 1), { heldMs: HELD_MS });
+
+    await expectHeld(page, platform);
+    await expect(swipeAction(page)).toHaveCount(0);
+    await expect(page).toHaveURL(new RegExp(`/series/${SERIES_ID}$`));
+  });
+
+  test("only closes its row left swiped open on a tap", async ({
+    page,
+    platform,
+  }) => {
+    test.skip(platform === undefined, "a phone's book rows");
+    await openSeriesWithARowSwipedOpen(page);
+
+    await handOverAtOnce(bookLink(page, 1), { heldMs: TAPPED_MS });
+
+    await expect(swipeAction(page)).toHaveCount(0);
+    await expect(page.getByRole("checkbox")).toHaveCount(0);
+    await expect(page.getByRole("menu")).toHaveCount(0);
     await expect(page).toHaveURL(new RegExp(`/series/${SERIES_ID}$`));
   });
 
