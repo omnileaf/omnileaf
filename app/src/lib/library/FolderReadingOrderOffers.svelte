@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { tick } from "svelte";
+  import { tick, untrack } from "svelte";
 
   import { Button } from "#lib/components/ui/button/index.ts";
   import { m } from "#lib/paraglide/messages.js";
@@ -13,26 +13,36 @@
   let {
     adding,
     usesStandIns,
+    mayAsk = () => true,
+    onAsked,
+    asksOneAtATime = false,
     focusAfter,
   }: {
     adding: FolderAdding;
     usesStandIns: boolean;
+    mayAsk?: (offer: FolderOrderOffer) => boolean;
+    onAsked?: ((offer: FolderOrderOffer) => void) | undefined;
+    asksOneAtATime?: boolean;
     focusAfter: () => void;
   } = $props();
 
   const removals = folderRemovals();
-  const offers = $derived(
-    adding.orderOffers.filter(
-      ({ scan, folder }) =>
-        (scan === undefined || !removals.hasImport(scan)) &&
-        !removals.has(folder),
-    ),
+  const asked = $derived(
+    adding.orderOffersBesides(removals).filter((offer) => mayAsk(offer)),
   );
+  const offers = $derived(asksOneAtATime ? asked.slice(0, 1) : asked);
   let opened: FolderOrderOffer | undefined = $state();
   let opener: HTMLButtonElement | undefined;
   const shown = $derived(
     offers.find(({ folder }) => folder === opened?.folder),
   );
+
+  $effect(() => {
+    const [first] = offers;
+    if (first !== undefined) {
+      untrack(() => onAsked?.(first));
+    }
+  });
 
   function shownName(offer: FolderOrderOffer): string {
     return usesStandIns ? folderStandIn(offer.name) : offer.name;

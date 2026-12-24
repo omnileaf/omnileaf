@@ -210,6 +210,15 @@ function anchorOf(
   );
 }
 
+const COMES_WITH_RETURN = "[data-comes-with-return]";
+
+/** How far content that comes with a return moves a screen left at its top, where it is there to be seen rather than scrolled past. */
+function broughtByReturn(screen: HTMLElement, { top }: ScrollPlace): number {
+  return top === 0
+    ? (screen.querySelector<HTMLElement>(COMES_WITH_RETURN)?.offsetHeight ?? 0)
+    : 0;
+}
+
 function scrollToPlace(screen: HTMLElement, place: ScrollPlace): void {
   const { anchor } = place;
   if (anchor === undefined) {
@@ -221,7 +230,8 @@ function scrollToPlace(screen: HTMLElement, place: ScrollPlace): void {
     screen.scrollTop = place.top;
     return;
   }
-  screen.scrollTop = contentTopOf(link, screen) - anchor.offset;
+  screen.scrollTop =
+    contentTopOf(link, screen) - anchor.offset - broughtByReturn(screen, place);
 }
 
 /** WebKit clamps the scroll position while a batch of DOM changes shrinks the content mid-task, and fires the scroll event only once the content has grown back. */

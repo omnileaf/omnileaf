@@ -12,6 +12,7 @@ import {
   FolderOrderOffers,
   type FolderOrderOffer,
 } from "./folder-order-offers.ts";
+import type { FolderRemovals } from "./folder-removals.ts";
 import type { FolderScanFollower, ScanId } from "./folder-scans";
 import { type FolderOutcome, FollowedAdd } from "./followed-add.svelte";
 import {
@@ -88,6 +89,10 @@ export class FolderAdding implements FolderScanFollower {
 
   get orderOffers(): readonly FolderOrderOffer[] {
     return this.#orders.offers;
+  }
+
+  orderOffersBesides(removals: FolderRemovals): readonly FolderOrderOffer[] {
+    return this.#orders.offersBesides(removals);
   }
 
   dismissOrderOffer(folder: LibraryFolder["id"]): void {
