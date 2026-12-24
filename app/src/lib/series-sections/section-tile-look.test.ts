@@ -530,6 +530,7 @@ function chapterVolume(
     volume: volumeNumber,
     chapters: [chapter.book],
     counts,
+    places: { first: volumeNumber, last: volumeNumber },
   };
 }
 
@@ -571,6 +572,7 @@ test.each([1, 2])(
           volume: 4,
           chapters: [{ ...chapter, kind: "chapter", volume: 4, isNew: true }],
           counts: undefined,
+          places: { first: 4, last: 4 },
         },
       ],
       width: PHONE_BOOKS_COLUMN,

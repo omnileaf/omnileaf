@@ -43,6 +43,10 @@ function readInVolume(book: WireBook): number | null {
   return book.kind === "volume" ? (book.numbers?.last ?? null) : book.volume;
 }
 
+function isFiledIn(volume: number, book: WireBook): boolean {
+  return book.kind === "chapter" && book.volume === volume;
+}
+
 function fileName(book: ShelvedBook): string {
   const first = String(book.numbers?.first ?? 0).padStart(2, "0");
   return book.title ?? `${SERIES_TITLE} ${book.kind ?? "book"} ${first}.cbz`;
@@ -217,7 +221,9 @@ export class SectionShelf {
       seriesBooks: (id, listing) => {
         this.listings.push({ section: listing.section });
         const inSection = this.#books.filter(
-          (book) => listing.section == null || book.section === listing.section,
+          (book) =>
+            (listing.section == null || book.section === listing.section) &&
+            (listing.volume == null || isFiledIn(listing.volume, book)),
         );
         const shown = inSection.filter(
           (book) =>
@@ -227,6 +233,23 @@ export class SectionShelf {
         const ordered =
           listing.direction === "descending" ? newestFirst(shown) : shown;
         return { books: id === SERIES_ID ? ordered : [], next: null };
+      },
+      seriesVolume: (id, volume) => {
+        const filed = this.#books.filter((book) => isFiledIn(volume, book));
+        const [first] = filed;
+        return id !== SERIES_ID || first === undefined
+          ? null
+          : {
+              volume,
+              folder: null,
+              cover: null,
+              bookCount: filed.length,
+              readCount: filed.filter((book) => book.reading.state === "read")
+                .length,
+              pageCount: PAGES * filed.length,
+              firstPosition: first.position,
+              upNext: first,
+            };
       },
       markBooksUndoable: async (books, mark) => {
         await this.backend().markBooks(books, mark);

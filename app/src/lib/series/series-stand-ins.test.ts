@@ -24,6 +24,7 @@ import {
 import {
   bookRunStandIn,
   missingBooksStandIn,
+  shownVolumeName,
   standInBook,
   standInBookPlace,
   standInChapterHit,
@@ -99,7 +100,6 @@ function overview(): SeriesOverview {
     title: "Hidden Story",
     bookCount: 8,
     readCount: 2,
-    firstPosition: 5,
     bookmarkCount: 0,
     connection: { kind: "connected" },
     cover: null,
@@ -298,6 +298,7 @@ test("hides a volume's folder, its cover and the chapter to go on with behind st
     cover: "thumb/v1/0190a3e4-0000-8000-8000-0000000000b3/1/1" as CoverPath,
     bookCount: 8,
     readCount: 2,
+    firstPosition: 5,
     pageCount: 186,
     upNext: seriesBook(9),
   };
@@ -499,4 +500,14 @@ test("gives missing books the stand-in's word with no number, since theirs would
     { title: "Book", label: "1 book is not in the folder" },
     { title: "Books", label: "2 books are not in the folder" },
   ]);
+});
+
+test("names a volume of chapters by its number, or by its chapters' places in Screenshot mode", () => {
+  const volume = { volume: 7, firstPosition: 3, bookCount: 12 };
+
+  expect([
+    shownVolumeName(volume, false),
+    shownVolumeName(volume, true),
+    shownVolumeName({ ...volume, bookCount: 1 }, true),
+  ]).toEqual(["Volume 7", "Books 3–14", "Book 3"]);
 });

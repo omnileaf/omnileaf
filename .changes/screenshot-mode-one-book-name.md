@@ -4,4 +4,4 @@ area: series
 credit: [kaiserbh]
 ---
 
-In Screenshot mode, missing books, chapter headings and the note about books that aren’t connected now use the same stand-in names as the covers.
+In Screenshot mode, a series and its volumes now name every book the way its cover does, and Find a book searches those names.

@@ -90,6 +90,7 @@
       href={volumePage(tile.volume)}
       cover={shownCover(tile.chapters[0])}
       {look}
+      isStandIn={usesStandIns}
       {selection}
       {marksPicks}
       order={pickOrder}

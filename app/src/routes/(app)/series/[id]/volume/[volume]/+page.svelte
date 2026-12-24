@@ -41,6 +41,7 @@
   import { seriesBookCommands } from "#lib/series/series-book-commands.ts";
   import { SERIES_OVERVIEW } from "#lib/series/series-overview.ts";
   import {
+    shownVolumeName,
     standInBook,
     standInOverview,
     standInVolume,
@@ -84,6 +85,9 @@
   );
   const volume = $derived(
     screenshotMode.isOn ? standInVolume(data.volume) : data.volume,
+  );
+  const volumeName = $derived(
+    shownVolumeName(data.volume, screenshotMode.isOn),
   );
   const progress: ContinueProgress = $derived({ ...volume, secondsLeft: null });
   const isWide = new MediaQuery(EXPANDED_QUERY);
@@ -194,7 +198,7 @@
   class="@container relative isolate -me-page-end -mbs-page-top flex flex-1 flex-col pe-page-end max-medium:-ms-page-start max-medium:ps-page-start medium:-ms-gutter medium:ps-gutter touch:bg-native-grouped-ground"
 >
   <SeriesBar
-    title={m.series_volume({ number: volumeNumber })}
+    title={volumeName}
     {isTitleUnderBar}
     bind:height={barHeight}
     onMarkAll={isAndroidPhone ? markAll : undefined}
@@ -225,6 +229,7 @@
       />
     {/snippet}
     <VolumeAbout
+      title={volumeName}
       series={overview}
       {volume}
       {cover}

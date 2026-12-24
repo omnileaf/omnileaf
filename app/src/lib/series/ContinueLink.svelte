@@ -11,10 +11,9 @@
   import { WindowWidth } from "#lib/page/breakpoints.ts";
   import { currentPlatform, phoneOf } from "#lib/page/platform.ts";
   import { m } from "#lib/paraglide/messages.js";
-  import { bookWords } from "#lib/series-sections/book-number-words.ts";
 
   import { readyContinueBook } from "./ready-continue-book.svelte.ts";
-  import { standInBook } from "./series-stand-ins.ts";
+  import { shownBookName } from "./series-stand-ins.ts";
 
   const ICON_SIZE = 16;
   const TODAYS_LOOK =
@@ -73,15 +72,11 @@
       : m.series_continue_at({ title, page: reading.page });
   }
 
-  function phoneName(book: SeriesBook): string {
-    return isStandIn ? standInBook(book).title : bookWords(book);
-  }
-
   function shortLabel(book: SeriesBook): string {
     return book.reading.state === "started"
       ? m.series_continue_short()
       : m.series_start({
-          title: isAndroidPhone ? phoneName(book) : book.title,
+          title: isAndroidPhone ? shownBookName(book, isStandIn) : book.title,
         });
   }
 </script>

@@ -18,6 +18,7 @@ import {
   writerStandIn,
 } from "#lib/screenshot-mode/stand-ins.ts";
 import {
+  bookWords,
   type GapWords,
   missingVolumeCount,
 } from "#lib/series-sections/book-number-words.ts";
@@ -56,6 +57,26 @@ export function missingBooksStandIn(missing: NumberRange): GapWords {
 
 export function standInBook(book: SeriesBook): SeriesBook {
   return { ...book, title: bookStandIn(book.position) };
+}
+
+export function shownBookName(book: SeriesBook, isStandIn: boolean): string {
+  return isStandIn ? standInBook(book).title : bookWords(book);
+}
+
+export function shownVolumeName(
+  {
+    volume,
+    firstPosition,
+    bookCount,
+  }: Pick<SeriesVolume, "volume" | "firstPosition" | "bookCount">,
+  isStandIn: boolean,
+): string {
+  return isStandIn
+    ? bookRunStandIn({
+        first: firstPosition,
+        last: firstPosition + bookCount - 1,
+      })
+    : m.series_volume({ number: volume });
 }
 
 /** Leaves the cover's path behind, so no picture of it is ever asked for. */
