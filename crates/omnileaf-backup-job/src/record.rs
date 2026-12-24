@@ -6,7 +6,7 @@ use specta::Type;
 use crate::{
     folder::{BackupFolder, ListedFile},
     saved_file,
-    this_install::this_install,
+    this_install::{file_of_this_install, this_install},
 };
 
 const RECORD_FILE: &str = "automatic-backup-record.json";
@@ -223,7 +223,7 @@ impl BackupRecord {
     #[must_use]
     pub fn read(data_folder: &Path) -> Self {
         let mut record: Self =
-            saved_file::read_or_default(&this_install(data_folder).join(RECORD_FILE));
+            saved_file::read_or_default(&file_of_this_install(data_folder, RECORD_FILE));
         for list in [
             &mut record.written,
             &mut record.unfinished,
@@ -261,13 +261,14 @@ pub(crate) struct CrashNote {
 
 impl CrashNote {
     pub(crate) fn read(data_folder: &Path) -> Self {
-        saved_file::read_or_default(&this_install(data_folder).join(CRASH_NOTE_FILE))
+        saved_file::read_or_default(&file_of_this_install(data_folder, CRASH_NOTE_FILE))
     }
 
     /// Forgets the noted failures once a run checks the library, so failures after it count from their own first time.
     pub(crate) fn forget(data_folder: &Path) {
-        drop(std::fs::remove_file(
-            this_install(data_folder).join(CRASH_NOTE_FILE),
-        ));
+        drop(std::fs::remove_file(file_of_this_install(
+            data_folder,
+            CRASH_NOTE_FILE,
+        )));
     }
 }
