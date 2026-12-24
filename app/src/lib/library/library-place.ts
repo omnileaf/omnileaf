@@ -40,7 +40,7 @@ export interface CoverGrid {
 
 /** A change the reader made to what the Library lists or how it draws it, moving covers unless it came while something else was moving. */
 export interface LayoutChange {
-  readonly kind: "filter" | "view";
+  readonly kind: "filter" | "view" | "removal";
   readonly moves: boolean;
 }
 
