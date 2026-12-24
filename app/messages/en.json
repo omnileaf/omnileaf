@@ -575,6 +575,8 @@
   "folder_order_skip": "Skip reading order",
   "folder_order_skip_action": "Skip reading order for {name}",
   "folder_order_offer": "Choose a reading order for new series in {name}.",
+  "folder_order_offer_short": "Reading order for {name}?",
+  "folder_order_choose": "Choose",
   "folder_order_intro": "The starting order for new series from this folder, unless the book says otherwise.",
   "folder_order_global": "Use reader default",
   "folder_order_global_hint": "Use your default for new series in Reader settings.",

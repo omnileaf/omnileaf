@@ -1,9 +1,11 @@
 <script lang="ts">
-  import { onMount, untrack } from "svelte";
+  import { onMount, tick, untrack } from "svelte";
   import { SvelteMap } from "svelte/reactivity";
 
   import type { FolderScan, FolderScanState } from "#lib/ipc/bindings.ts";
   import type { Notices } from "#lib/notices/notices.ts";
+  import { focusPageHeading } from "#lib/navigation/page-heading.ts";
+  import { folderStandIn } from "#lib/screenshot-mode/stand-ins.ts";
   import { androidListLook } from "#lib/settings/android-list-look.svelte.ts";
 
   import {
@@ -11,10 +13,16 @@
     type ScanId,
     followFolderScans,
   } from "./folder-scans";
+  import {
+    type FolderOrderOffer,
+    folderOrderOffers,
+  } from "./folder-order-offers.ts";
   import { folderRemovals } from "./folder-removals.ts";
+  import FolderReadingOrderDialog from "./FolderReadingOrderDialog.svelte";
   import { type FolderOutcome, FollowedAdd } from "./followed-add.svelte";
   import { type ScanCard, ScanCards } from "./scan-cards.svelte";
   import ScanToast from "./ScanToast.svelte";
+  import type { ScanOrder } from "./scan-order.ts";
   import { addsBooks, folderNameShown, problemsIn } from "./scan-wording";
 
   let {
@@ -35,6 +43,40 @@
   const removals = folderRemovals();
   const importRevisions = new SvelteMap<ScanId, number>();
   const cards = new ScanCards();
+  const orders = folderOrderOffers();
+  let choosing: FolderOrderOffer | undefined = $state();
+
+  function orderName({ name }: FolderOrderOffer): string {
+    return usesStandIns ? folderStandIn(name) : name;
+  }
+
+  async function endOrder(offer: FolderOrderOffer): Promise<void> {
+    orders.dismiss(offer.folder);
+    choosing = undefined;
+    await tick();
+    focusPageHeading({ preventScroll: true });
+  }
+
+  function orderOf(scan: ScanId): ScanOrder {
+    const isInLibrary = (): boolean => showBooks() === undefined;
+    return {
+      isAwaited: () => isInLibrary() && orders.isAwaited(scan),
+      offer: () => {
+        const [oldest] = orders.offersBesides(removals);
+        return isInLibrary() && oldest?.scan === scan ? oldest : undefined;
+      },
+      nameOf: orderName,
+      onOffered: ({ folder }) => {
+        orders.tell(folder);
+      },
+      onChoose: (offer) => {
+        choosing = offer;
+      },
+      onSkip: (offer) => {
+        void endOrder(offer);
+      },
+    };
+  }
 
   function followImport({ scan, revision, task }: FolderScanState): void {
     if (task.kind !== "importing") {
@@ -53,6 +95,7 @@
       !removals.hasImport(scan)
     ) {
       followInToast(
+        scan,
         cards.card(scan, { kind: "scanned", scan: task.step.result }, revision),
       );
     }
@@ -61,6 +104,7 @@
   onMount(() =>
     followFolderScans(source, [
       followed,
+      orders,
       cards,
       {
         follow: followImport,
@@ -80,15 +124,16 @@
     );
   }
 
-  function followInToast(adding: ScanCard): void {
+  function followInToast(scan: ScanId, adding: ScanCard): void {
     notices.present(
       ScanToast,
       (toast) => ({
         adding,
         toast,
-        folderName: (scan: FolderScan) => folderNameShown(scan, usesStandIns),
+        folderName: (added: FolderScan) => folderNameShown(added, usesStandIns),
         problemsIn,
         onShow: showBooks(),
+        order: orderOf(scan),
       }),
       "polite",
     );
@@ -102,8 +147,26 @@
       isFollowedInToast(followed.outcome)
     ) {
       untrack(() => {
-        followInToast(cards.card(scan, followed.outcome));
+        followInToast(scan, cards.card(scan, followed.outcome));
       });
     }
   });
 </script>
+
+{#if choosing !== undefined}
+  {@const offer = choosing}
+  <FolderReadingOrderDialog
+    folder={offer.folder}
+    name={orderName(offer)}
+    onClose={() => {
+      choosing = undefined;
+    }}
+    onSave={() => {
+      void endOrder(offer);
+    }}
+    onCloseAutoFocus={(event: Event) => {
+      event.preventDefault();
+      focusPageHeading({ preventScroll: true });
+    }}
+  />
+{/if}
