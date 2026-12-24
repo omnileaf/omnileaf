@@ -17,6 +17,7 @@ import {
   readerBackend,
   servePages,
 } from "./reader-book.ts";
+import { showReadingSettingsTab } from "./reading-settings-tabs.ts";
 
 const PANEL_WIDTH = 368;
 const CONTROL_WIDTH = { wide: 208, narrow: 228 } as const;
@@ -202,6 +203,7 @@ for (const layout of ["phone", "tablet"]) {
       }
       await openBook(page);
       const settings = await openSettings(page);
+      await showReadingSettingsTab(page, "Controls");
       const trigger = settings.getByRole("combobox", { name: "Page turn" });
       const target = android ? 48 : 44;
 

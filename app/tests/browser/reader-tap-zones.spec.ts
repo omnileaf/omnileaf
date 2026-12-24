@@ -325,6 +325,12 @@ test.describe(
           await page
             .getByRole("button", { name: pseudo.reader_settings, exact: true })
             .click();
+          await page
+            .getByRole("tab", {
+              name: pseudo.reader_settings_tab_controls,
+              exact: true,
+            })
+            .click();
         }
         await page.addStyleTag({
           content: ":root { --text-scale: 2 !important; }",

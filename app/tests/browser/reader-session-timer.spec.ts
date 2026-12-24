@@ -13,6 +13,11 @@ import {
   readerBook,
   servePages,
 } from "./reader-book.ts";
+import {
+  leaveBookmarkNotes,
+  openBookmarkNotes,
+  showReadingSettingsTab,
+} from "./reading-settings-tabs.ts";
 
 const SECOND = 1000;
 const MENU_CLOSES_WITHIN = 500;
@@ -47,6 +52,7 @@ async function openSession(page: Page): Promise<Locator> {
   await page
     .getByRole("button", { name: "Reading settings", exact: true })
     .click();
+  await showReadingSettingsTab(page, "Session");
   return page.getByRole("region", { name: "Session", exact: true });
 }
 
@@ -119,15 +125,11 @@ test.describe("a book in the library", () => {
       await holdTheClock(page);
       const session = await openSession(page);
       await startFiveMinutes(page, session);
-      const notes = page.getByRole("button", {
-        name: "Bookmark notes",
-        exact: true,
-      });
 
-      await notes.click();
+      await openBookmarkNotes(page);
       await expect(session).toHaveCount(0);
       await page.clock.fastForward(12 * SECOND);
-      await notes.click();
+      await leaveBookmarkNotes(page, "Session");
 
       await expect(remaining(session)).toHaveAttribute("aria-valuenow", "288");
     },
@@ -282,6 +284,10 @@ test.describe("with a persistent low-space warning", { tag: "@native" }, () => {
     await expect(image).toBeVisible();
     await holdTheClock(page);
     const session = await openSession(page);
+    await page
+      .getByRole("dialog", { name: "Reading settings" })
+      .getByRole("button", { name: "Expand", exact: true })
+      .click();
     await startFiveMinutes(page, session);
     await closeSettings(page);
     await page.clock.runFor(SECOND);

@@ -21,6 +21,7 @@ import {
   test,
 } from "./fixtures.ts";
 import { turnOnScreenshotMode } from "./screenshot-mode-names.ts";
+import { showReadingSettingsTab } from "./reading-settings-tabs.ts";
 
 const FOLDER = {
   id: "24",
@@ -370,6 +371,7 @@ test(
     await page
       .getByRole("button", { name: "Reading settings", exact: true })
       .click();
+    await showReadingSettingsTab(page, "Controls");
     await expect(
       page.getByRole("combobox", { name: "Page turn" }),
     ).toContainText(/^Normal · \d+ ms$/);

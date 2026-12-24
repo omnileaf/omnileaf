@@ -18,6 +18,7 @@ import {
   servePages,
   waitForTheBook,
 } from "./reader-book.ts";
+import { showReadingSettingsTab } from "./reading-settings-tabs.ts";
 
 const reports: {
   readonly theme: Theme;
@@ -242,6 +243,7 @@ test.describe("Android reader status bar", { tag: "@native" }, () => {
       await page
         .getByRole("button", { name: "Reading settings", exact: true })
         .click();
+      await showReadingSettingsTab(page, "Controls");
 
       const controls = page.getByRole("radiogroup", {
         name: "Controls",
@@ -264,6 +266,7 @@ test.describe("Android reader status bar", { tag: "@native" }, () => {
         .getByRole("button", { name: "Reading settings", exact: true })
         .click();
       await expect.poll(lastReportedStatusTheme).toBe("dark");
+      await showReadingSettingsTab(page, "Controls");
       await controls.getByRole("radio", { name: "Dark", exact: true }).click();
       await page.keyboard.press("Escape");
       await page.getByRole("button", { name: "Show the controls" }).tap();

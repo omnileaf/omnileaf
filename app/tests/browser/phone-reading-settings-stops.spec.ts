@@ -581,7 +581,7 @@ test.describe("the phone Reading settings sheet", { tag: "@native" }, () => {
         .poll(() => scroller.evaluate((node) => node.scrollTop))
         .toBeGreaterThan(0);
 
-      const last = sheet.getByRole("switch", { name: "Skip Up next" });
+      const last = sheet.getByRole("slider", { name: "Brightness" });
       await last.scrollIntoViewIfNeeded();
       await expect(last).toBeInViewport({ ratio: 1 });
       await expectHeight(sheet, HIGH);

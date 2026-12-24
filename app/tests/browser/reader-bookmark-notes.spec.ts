@@ -26,6 +26,11 @@ import {
   readerBook,
   servePages,
 } from "./reader-book.ts";
+import {
+  bookmarkNotesControl,
+  leaveBookmarkNotes,
+  openBookmarkNotes,
+} from "./reading-settings-tabs.ts";
 
 const PRIVATE_NOTE = "Remember this panel 🌱";
 const UNSAVED = "A private draft";
@@ -51,9 +56,7 @@ async function openNotes(page: Page): Promise<void> {
   await page
     .getByRole("button", { name: "Reading settings", exact: true })
     .click();
-  await page
-    .getByRole("button", { name: "Bookmark notes", exact: true })
-    .click();
+  await openBookmarkNotes(page);
 }
 
 function readingSettings(page: Page, platform: Platform | undefined) {
@@ -425,9 +428,7 @@ test.describe("private bookmark notes", { tag: "@native" }, () => {
     );
 
     await expect(note).toHaveCount(0);
-    await expect(
-      page.getByRole("button", { name: "Bookmark notes" }),
-    ).toHaveCount(0);
+    await expect(await bookmarkNotesControl(page)).toHaveCount(0);
     delayedRead.resolve(PRIVATE_NOTE);
     delayedRead = undefined;
     await expect
@@ -438,9 +439,7 @@ test.describe("private bookmark notes", { tag: "@native" }, () => {
     await page.keyboard.press(
       platform === "ios" ? "Meta+Shift+H" : "Control+Shift+H",
     );
-    await page
-      .getByRole("button", { name: "Bookmark notes", exact: true })
-      .click();
+    await openBookmarkNotes(page);
     await expect(note).toHaveValue("");
     await expect(savedPage(page, 3)).toContainText(PRIVATE_NOTE);
   });
@@ -708,9 +707,7 @@ test.describe("private bookmark notes", { tag: "@native" }, () => {
     reads.length = 0;
 
     await page.keyboard.press(toggle);
-    await page
-      .getByRole("button", { name: "Bookmark notes", exact: true })
-      .click();
+    await openBookmarkNotes(page);
     await expect(noteAt(page, 1)).toBeDisabled();
     expect(reads).toEqual([]);
     heldUnmask.resolve(undefined);
@@ -728,9 +725,7 @@ test.describe("private bookmark notes", { tag: "@native" }, () => {
     await expect.poll(() => masked).toBe(true);
     heldUnmask = Promise.withResolvers<undefined>();
     await page.keyboard.press(toggle);
-    await page
-      .getByRole("button", { name: "Bookmark notes", exact: true })
-      .click();
+    await openBookmarkNotes(page);
     await noteAt(page, 1).fill(PRIVATE_NOTE);
     await page
       .getByRole("button", { name: "Add bookmark", exact: true })
@@ -757,14 +752,10 @@ test.describe("private bookmark notes", { tag: "@native" }, () => {
     heldUnmask = Promise.withResolvers<undefined>();
     reads.length = 0;
     await page.keyboard.press(toggle);
-    const tab = page.getByRole("button", {
-      name: "Bookmark notes",
-      exact: true,
-    });
-    await tab.click();
+    await openBookmarkNotes(page);
     await expect(noteAt(page, 1)).toBeDisabled();
 
-    await tab.click();
+    await leaveBookmarkNotes(page);
     await expect(noteAt(page, 1)).toHaveCount(0);
     heldUnmask.resolve(undefined);
     await expect.poll(() => masked).toBe(false);
@@ -790,9 +781,7 @@ test.describe("private bookmark notes", { tag: "@native" }, () => {
     heldUnmask = Promise.withResolvers<undefined>();
     reads.length = 0;
     await page.keyboard.press("Control+Shift+H");
-    await page
-      .getByRole("button", { name: "Bookmark notes", exact: true })
-      .click();
+    await openBookmarkNotes(page);
     const first = savedPage(page, 2);
     const later = savedPage(page, 200);
     await expect(first).toBeInViewport();

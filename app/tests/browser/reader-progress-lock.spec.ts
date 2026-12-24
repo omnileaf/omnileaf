@@ -15,6 +15,11 @@ import {
   tallStripBook,
 } from "./reader-book.ts";
 import { FakeShelf, SERIES_ID } from "./series-shelf.ts";
+import {
+  leaveBookmarkNotes,
+  openBookmarkNotes,
+  showReadingSettingsTab,
+} from "./reading-settings-tabs.ts";
 
 const LAST_PAGE = 8;
 const START_PAGE = 2;
@@ -158,6 +163,7 @@ async function openSettings(page: Page): Promise<Locator> {
   await page
     .getByRole("button", { name: "Reading settings", exact: true })
     .click();
+  await showReadingSettingsTab(page, "Session");
   return page.getByRole("switch", { name: "Lock progress" });
 }
 
@@ -226,17 +232,13 @@ test(
     const lock = await openSettings(page);
     await lock.press("Space");
     await expect(lock).toBeChecked();
-    const showNotes = page.getByRole("button", {
-      name: "Bookmark notes",
-      exact: true,
-    });
 
-    await showNotes.click();
+    await openBookmarkNotes(page);
     await expect(
       page.getByRole("textbox", { name: "Note for page 1" }),
     ).toBeVisible();
     await expect(lock).toHaveCount(0);
-    await showNotes.click();
+    await leaveBookmarkNotes(page, "Session");
 
     await expect(lock).toBeChecked();
   },
@@ -256,9 +258,7 @@ test(
     await expect(image(page, START_PAGE + 1)).toBeVisible();
     const openNotes = async (): Promise<Locator> => {
       await openSettings(page);
-      await page
-        .getByRole("button", { name: "Bookmark notes", exact: true })
-        .click();
+      await openBookmarkNotes(page);
       return page.getByRole("textbox", { name: "Note for page 3" });
     };
 
@@ -377,6 +377,7 @@ test(
     const lock = await openSettings(page);
     await lock.press("Space");
     await expect(lock).toBeChecked();
+    await showReadingSettingsTab(page, "Page");
     const mode = page.locator("[data-reading-mode]");
     if ((await mode.evaluate(({ tagName }) => tagName)) === "SELECT") {
       await mode.selectOption({ label: "Left to right" });
