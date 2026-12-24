@@ -1,7 +1,7 @@
 import { getContext, setContext } from "svelte";
 import type { Attachment } from "svelte/attachments";
 import { on } from "svelte/events";
-import { SvelteMap } from "svelte/reactivity";
+import { SvelteMap, SvelteSet } from "svelte/reactivity";
 
 import { EXPANDED_QUERY, MEDIUM_QUERY } from "#lib/page/breakpoints.ts";
 
@@ -118,6 +118,11 @@ function restingTop(element: HTMLElement): number {
     top += at.offsetTop;
   }
   return top;
+}
+
+/** How much of the window lies under an element once whatever slides it has come to rest. */
+export function roomBelow(element: HTMLElement): number {
+  return window.innerHeight - (restingTop(element) + element.offsetHeight);
 }
 
 export const ACTION_ROW = "data-action-row";
@@ -353,23 +358,69 @@ export const marksActionRow: Attachment<HTMLElement> = (row) => {
   };
 };
 
+function isOnTheMove(toast: HTMLElement | null): boolean {
+  return (
+    toast !== null &&
+    (toast.dataset.swiping === "true" ||
+      toast.dataset.removed === "true" ||
+      toast.getAnimations().length > 0)
+  );
+}
+
 export class SnackbarRoom {
   readonly #cards = new SvelteMap<HTMLElement, number>();
+  readonly #leftForNext = new SvelteMap<"room", number>();
+  readonly #scrollersWithBar = new SvelteSet<Element>();
+  readonly #isNextComing: () => boolean;
+
+  constructor(isNextComing: () => boolean = () => false) {
+    this.#isNextComing = isNextComing;
+  }
 
   get current(): number {
-    return Math.max(0, ...this.#cards.values());
+    return Math.max(0, ...this.#cards.values(), ...this.#leftForNext.values());
+  }
+
+  /** A bar docked in a page's own flow keeps the room above itself, so the page's end must not keep it again. */
+  holdAboveBarIn(scroller: Element): () => void {
+    this.#scrollersWithBar.add(scroller);
+    return () => {
+      this.#scrollersWithBar.delete(scroller);
+    };
+  }
+
+  isHeldAboveBarIn(scroller: Element): boolean {
+    return this.#scrollersWithBar.has(scroller);
+  }
+
+  /** Gives up the room a notice left for the next one when that one is no longer coming. */
+  release(): void {
+    this.#leftForNext.clear();
   }
 
   watches: Attachment<HTMLElement> = (element) => {
     const stop = watchRoomBelow(
       element,
-      (room) => {
-        this.#cards.set(element, Math.ceil(room));
+      (measured) => {
+        const next = Math.ceil(measured);
+        const isMoving = isOnTheMove(element.parentElement);
+        if (isMoving && next < (this.#cards.get(element) ?? 0)) {
+          return;
+        }
+        this.#cards.set(element, next);
+        if (!isMoving) {
+          this.release();
+        }
       },
       element.parentElement ?? undefined,
     );
     return () => {
       stop();
+      if (!this.#isNextComing()) {
+        this.release();
+      } else if (this.#cards.size === 1) {
+        this.#leftForNext.set("room", this.current);
+      }
       this.#cards.delete(element);
     };
   };
@@ -377,11 +428,10 @@ export class SnackbarRoom {
 
 const SNACKBAR_ROOM = Symbol("snackbar room");
 
-export function setSnackbarRoom(read: () => SnackbarRoom | undefined): void {
-  setContext(SNACKBAR_ROOM, read);
+export function setSnackbarRoom(room: SnackbarRoom): void {
+  setContext(SNACKBAR_ROOM, room);
 }
 
-export function getSnackbarRoom():
-  (() => SnackbarRoom | undefined) | undefined {
+export function getSnackbarRoom(): SnackbarRoom | undefined {
   return getContext(SNACKBAR_ROOM);
 }

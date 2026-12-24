@@ -19,6 +19,7 @@
   import { getLanguageSetting } from "#lib/language/language.svelte.ts";
   import { getScreenshotMode } from "#lib/screenshot-mode/screenshot-mode.svelte.ts";
   import { listenForLibraryChanges } from "#lib/library/library-changes.ts";
+  import NoticeRoom from "#lib/notices/NoticeRoom.svelte";
   import PageNoticeSlot from "#lib/notices/PageNoticeSlot.svelte";
   import { WindowWidth } from "#lib/page/breakpoints.ts";
   import type { SystemMotion } from "#lib/page/display-modes.ts";
@@ -456,4 +457,7 @@
   {/if}
   <PageNoticeSlot />
   {@render children()}
+  {#if !isFullScreen}
+    <NoticeRoom />
+  {/if}
 </main>

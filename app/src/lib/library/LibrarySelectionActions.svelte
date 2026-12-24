@@ -8,6 +8,7 @@
   import { Icon as MaterialIcon } from "#lib/components/ui/icon/index.ts";
   import { Kbd } from "#lib/components/ui/kbd/index.ts";
   import { DOCKED_BAR, DOCKED_ROW } from "#lib/navigation/tab-bar.ts";
+  import NoticeRoom from "#lib/notices/NoticeRoom.svelte";
   import {
     DOCKED_BAR_TOAST_ROOM,
     makesToastRoom,
@@ -95,6 +96,7 @@
 </script>
 
 {#if android.isOn}
+  <NoticeRoom isAboveDockedBar />
   <div
     role="group"
     aria-label={m.library_selection_toolbar()}

@@ -29,6 +29,7 @@
     noticeFailure,
     noticeFailureOf,
   } from "#lib/notices/notice-failure.ts";
+  import NoticeRoom from "#lib/notices/NoticeRoom.svelte";
   import { getNotices, type UndoOffer } from "#lib/notices/notices.ts";
   import { m } from "#lib/paraglide/messages.js";
   import { offersNameEditing } from "#lib/screenshot-mode/name-editing.ts";
@@ -90,8 +91,6 @@
   const changed = $derived(
     editing === undefined ? [] : changesBetween(editing.opened, editing.draft),
   );
-
-  const snackbarRoom = $derived(notices.snackbarRoom.current);
 
   $effect(() => guardLeaving(() => changed.length > 0));
 
@@ -327,12 +326,7 @@
       bind:this={scroller}
       class="flex-1 overflow-y-auto ps-safe-start pe-safe-end pbe-safe-bottom"
     >
-      <div
-        class={["px-lg", isAndroidPhone ? "pbs-lg pbe-lg" : "pbe-xl"]}
-        style:padding-block-end={isAndroidPhone && snackbarRoom > 0
-          ? `calc(var(--spacing-lg) + max(0px, ${String(snackbarRoom)}px - var(--spacing-safe-bottom)))`
-          : undefined}
-      >
+      <div class={["px-lg", isAndroidPhone ? "pbs-lg pbe-lg" : "pbe-xl"]}>
         <div class={["flex flex-col", isAndroidPhone ? "gap-lg" : "gap-md"]}>
           <p
             class={[
@@ -370,6 +364,7 @@
             }}
           />
         </div>
+        <NoticeRoom />
       </div>
     </div>
   </div>
