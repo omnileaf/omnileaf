@@ -1028,6 +1028,14 @@ async function chooseDirection(page: Page, name: string): Promise<void> {
   await expect(page.getByRole("menu")).toBeHidden();
 }
 
+/** The notice slides in over the quick settings and takes a press meant for them. */
+async function directionNoticeAtRest(page: Page): Promise<void> {
+  const notice = page
+    .getByRole("listitem")
+    .filter({ hasText: "Reading right to left" });
+  await notice.getByRole("button", { name: "Change" }).hover({ trial: true });
+}
+
 test.describe("the reading direction", () => {
   test("reads left to right until chosen otherwise when the book doesn't say, marking the choice as the app's", async ({
     page,
@@ -1155,6 +1163,7 @@ test.describe("the reading direction", () => {
 
     test("reads left to right once chosen by hand", async ({ page }) => {
       await openBook(page);
+      await directionNoticeAtRest(page);
 
       await chooseDirection(page, "Left to right");
 
