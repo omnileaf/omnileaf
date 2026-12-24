@@ -109,8 +109,8 @@ test.describe("a series with volumes, chapters and specials", () => {
 
     const books = page.getByRole("table", { name: "Books" });
     await expect(books.getByRole("link")).toHaveText([
-      /chapter 13/,
-      /chapter 14/,
+      /Chapter 13\b/u,
+      /Chapter 14\b/u,
     ]);
   });
 
@@ -189,7 +189,7 @@ test.describe("a series of chapters only", () => {
   test("shows no tabs and keeps the books list", async ({ page }) => {
     await openSeries(page);
 
-    await expect(page.getByText("chapter 01")).toBeVisible();
+    await expect(page.getByText("Chapter 1", { exact: true })).toBeVisible();
     await expect(kinds(page)).toHaveCount(0);
   });
 });
@@ -253,7 +253,7 @@ test.describe("a series whose chapters come in late", () => {
     await expect(page.getByRole("table", { name: "Books" })).toHaveCount(0);
     await expect(page.getByRole("list", { name: "Volumes" })).toHaveCount(0);
     releaseChapters();
-    await expect(bookRows(page)).toHaveText([/chapter 13/, /chapter 14/]);
+    await expect(bookRows(page)).toHaveText([/Chapter 13\b/u, /Chapter 14\b/u]);
   });
 });
 
@@ -271,7 +271,7 @@ test.describe("a series read across the wide breakpoint", () => {
 
     await expect(
       page.getByRole("list", { name: "Books" }).getByRole("link"),
-    ).toContainText([/volume 01/, /volume 02/, /chapter 13/]);
+    ).toContainText([/Volume 1\b/u, /Volume 2\b/u, /Chapter 13\b/u]);
 
     await page.setViewportSize({ width, height });
 
@@ -297,7 +297,7 @@ test.describe("a series' books read tab by tab", () => {
       page
         .getByRole("table", { name: "Books" })
         .or(page.getByRole("list", { name: "Books" })),
-    ).toContainText(/chapter 13/);
+    ).toContainText(/Chapter 13\b/u);
     expect(shelf.listings.length - before).toBe(1);
   });
 });
@@ -338,13 +338,13 @@ test.describe("a series with a read chapter", () => {
       .getByRole("group", { name: "Show" })
       .getByRole("radio", { name: "Unread", exact: true })
       .click();
-    await expect(bookRows(page)).toHaveText([/chapter 13/]);
+    await expect(bookRows(page)).toHaveText([/Chapter 13\b/u]);
 
     await kinds(page).getByRole("tab", { name: "Volumes" }).click();
     await expect(covers(page, "Volumes")).toHaveCount(1);
     await kinds(page).getByRole("tab", { name: "Chapters" }).click();
 
-    await expect(bookRows(page)).toHaveText([/chapter 13/]);
+    await expect(bookRows(page)).toHaveText([/Chapter 13\b/u]);
   });
 });
 
@@ -411,7 +411,7 @@ test.describe("a series' section tabs on an iPhone", { tag: "@native" }, () => {
       page
         .getByRole("table", { name: "Books" })
         .or(page.getByRole("list", { name: "Books" })),
-    ).toContainText(/chapter 13/);
+    ).toContainText(/Chapter 13\b/u);
     await expect(covers(page, "Volumes")).toHaveCount(0);
   });
 
@@ -500,7 +500,7 @@ test.describe(
         page
           .getByRole("table", { name: "Books" })
           .or(page.getByRole("list", { name: "Books" })),
-      ).toContainText(/chapter 13/);
+      ).toContainText(/Chapter 13\b/u);
       await expect(covers(page, "Volumes")).toHaveCount(0);
     });
 
@@ -516,7 +516,7 @@ test.describe(
         .getByRole("list", { name: "Books" })
         .getByRole("listitem")
         .first();
-      await expect(firstRow).toContainText(/chapter 13/);
+      await expect(firstRow).toContainText(/Chapter 13\b/u);
 
       const [tabs, row] = await Promise.all([
         boxOf(kinds(page)),
@@ -1139,7 +1139,7 @@ test.describe(
       await page.getByRole("searchbox", { name: "Find a book" }).fill("13");
 
       await expect(phoneRows(page)).toHaveCount(1);
-      await expect(phoneRows(page)).toContainText(/chapter 13/);
+      await expect(phoneRows(page)).toContainText(/Chapter 13\b/u);
     });
 
     test("shows only the unread chapters once Sort and filter says Unread", async ({
@@ -1153,7 +1153,7 @@ test.describe(
       await showOnly(page, "Unread");
 
       await expect(phoneRows(page)).toHaveCount(1);
-      await expect(phoneRows(page)).toContainText(/chapter 13/);
+      await expect(phoneRows(page)).toContainText(/Chapter 13\b/u);
     });
 
     test("hides the field and clears the search when Find a book is pressed again", async ({
@@ -1223,7 +1223,7 @@ test.describe(
         page.getByRole("region", { name: "2 chapters" }),
       ).toBeVisible();
       await page
-        .getByRole("button", { name: /^More for .*chapter 13/ })
+        .getByRole("button", { name: /^More for Chapter 13\b/u })
         .click();
       await page
         .getByRole("button", { name: "Select", exact: true })
