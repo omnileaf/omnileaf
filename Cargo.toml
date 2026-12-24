@@ -31,7 +31,7 @@ objc2-foundation = { version = "0.3.2", default-features = false, features = ["s
 fast_image_resize = { version = "6.1.0", default-features = false, features = ["std"] }
 flate2 = { version = "1.1.10", default-features = false, features = ["rust_backend"] }
 getrandom = { version = "0.4.3", features = ["std"] }
-gtk = "0.18.2"
+gtk = "0.19.0"
 hmac = "0.13.0"
 icu_casemap = "=2.4.0"
 icu_collator = "=2.4.1"
@@ -78,14 +78,14 @@ sha2 = "0.11.1"
 sevenz-rust2 = { version = "0.28.0", default-features = false }
 specta = { version = "=2.0.0-rc.25", features = ["derive"] }
 specta-typescript = "=0.0.12"
-tauri = "2.12.0"
-tauri-build = "2.7.0"
-tauri-plugin = { version = "2.7.1", features = ["build"] }
+tauri = "2.13.1"
+tauri-build = "2.8.1"
+tauri-plugin = { version = "2.8.1", features = ["build"] }
 tauri-plugin-clipboard-manager = "2.4.1"
 tauri-plugin-dialog = { version = "2.8.0", default-features = false, features = ["xdg-portal"] }
 tauri-plugin-opener = "2.7.0"
 tauri-plugin-single-instance = "2.3"
-tauri-plugin-wdio-webdriver = "1.4.0"
+tauri-plugin-wdio-webdriver = "2.0.0"
 tauri-specta = { version = "=2.0.0-rc.25", features = ["derive", "typescript"] }
 thiserror = "2.0.21"
 tokio = { version = "1.53.1", default-features = false }
@@ -96,7 +96,7 @@ tracing-subscriber = "0.3.23"
 unicode-normalization = "0.1.26"
 uuid = { version = "1.26.1", default-features = false, features = ["v8"] }
 webpki-roots = "1.0.11"
-webkit2gtk = { version = "2.0.2", features = ["v2_34"] }
+webkit2gtk = { version = "3.1.0", features = ["v2_34"] }
 windows-sys = { version = "0.101.0", features = ["Win32_Foundation", "Win32_Graphics_Dwm", "Win32_NetworkManagement_WNet", "Win32_Security", "Win32_Storage_FileSystem", "Win32_System_IO", "Win32_System_Ioctl", "Win32_System_Power", "Win32_System_Registry", "Win32_UI_WindowsAndMessaging"] }
 zbus = { version = "5.19.0", default-features = false, features = ["tokio"] }
 zeroize = { version = "1.9.1", default-features = false, features = ["alloc"] }
@@ -136,10 +136,3 @@ jpeg-encoder.opt-level = 3
 miniz_oxide.opt-level = 3
 omnileaf-imaging.opt-level = 3
 png.opt-level = 3
-
-# Tauri enables its Android back callback only while the webview can go back, so Android 16 plays its back-to-home preview; drop once a Tauri release includes https://github.com/tauri-apps/tauri/pull/16548
-[patch.crates-io]
-tauri = { git = "https://github.com/tauri-apps/tauri", rev = "3375654358f8168c691650118a6846e1948ab62c" }
-tauri-build = { git = "https://github.com/tauri-apps/tauri", rev = "3375654358f8168c691650118a6846e1948ab62c" }
-tauri-plugin = { git = "https://github.com/tauri-apps/tauri", rev = "3375654358f8168c691650118a6846e1948ab62c" }
-tauri-utils = { git = "https://github.com/tauri-apps/tauri", rev = "3375654358f8168c691650118a6846e1948ab62c" }
