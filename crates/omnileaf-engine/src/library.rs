@@ -530,9 +530,9 @@ impl Library {
         let end_undo = self.recent_undo.end_session_on_commit();
         move || {
             let _guards = guards;
+            note();
             end_undo();
             scans.adult_hiding_set(hides_adult);
-            note();
         }
     }
 

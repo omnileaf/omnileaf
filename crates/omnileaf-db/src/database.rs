@@ -179,9 +179,9 @@ impl Database {
                 settle_stand_ins(&transaction)?;
             }
             transaction.commit()?;
+            committed(&value);
             show_commit(&watch, connection);
             checkpoints.request_if_due();
-            committed(&value);
             Ok(value)
         })
     }

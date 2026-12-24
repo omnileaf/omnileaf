@@ -1644,6 +1644,78 @@ async fn a_restore_that_fails_changes_nothing_and_hands_back_its_safety_copy() {
     assert_eq!(library_tables(shelf.home.path()), before_restore);
 }
 
+/// Makes every write from now on fail right after its commit, once the library holds what it wrote.
+#[expect(
+    clippy::panic,
+    reason = "the panic is the failure these tests are about"
+)]
+fn fail_after_each_commit(library: &Library) {
+    library.watch_for_veil(|| panic!("the write fails once it has committed"), || ());
+}
+
+#[tokio::test]
+async fn a_restore_that_fails_after_its_commit_is_told_as_restored_with_its_copy_kept() {
+    use omnileaf_engine::{LibraryBackup, RestoreId};
+
+    let mark = RestoreId::from_bytes([7; 16]);
+    let shelf = Shelf::with_two_books("backup-failed-after-commit").await;
+    let earlier = shelf
+        .library
+        .export_backup(backup_making(), Vec::new())
+        .await
+        .unwrap()
+        .out;
+    read_and_label(&shelf).await;
+    shelf.library.put_away().await.unwrap();
+
+    let restored = shelf
+        .library
+        .restore_backup_keeping(
+            LibraryBackup::parse(&earlier).unwrap().marked_as(mark),
+            backup_making(),
+            |copy| async {
+                fail_after_each_commit(&shelf.library);
+                Ok::<_, ()>(copy.bytes)
+            },
+        )
+        .await
+        .unwrap();
+
+    assert!(LibraryBackup::parse(&restored.kept).is_ok());
+    assert_eq!(
+        shelf.library.last_marked_restore().await.unwrap(),
+        Some(mark)
+    );
+}
+
+#[tokio::test]
+async fn an_undo_that_fails_after_its_commit_is_told_as_undone() {
+    use omnileaf_engine::{LibraryBackup, RestoreId};
+
+    let mark = RestoreId::from_bytes([8; 16]);
+    let shelf = Shelf::with_two_books("undo-failed-after-commit").await;
+    let copy = shelf
+        .library
+        .export_backup(backup_making(), Vec::new())
+        .await
+        .unwrap()
+        .out;
+    read_and_label(&shelf).await;
+    shelf.library.put_away().await.unwrap();
+    fail_after_each_commit(&shelf.library);
+
+    let undone = shelf
+        .library
+        .restore_backup(LibraryBackup::parse(&copy).unwrap().marked_as(mark))
+        .await;
+
+    assert!(undone.is_ok());
+    assert_eq!(
+        shelf.library.last_marked_restore().await.unwrap(),
+        Some(mark)
+    );
+}
+
 #[tokio::test]
 async fn a_safety_copy_that_is_not_kept_leaves_the_library_and_hands_back_the_backup() {
     use omnileaf_engine::{LibraryBackup, RestoreRefused};
