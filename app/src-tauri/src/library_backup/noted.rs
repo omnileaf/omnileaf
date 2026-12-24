@@ -186,7 +186,7 @@ async fn save(data_folder: &Path, note: RestoreNote) {
 
 #[cfg(test)]
 mod tests {
-    use std::{fs, future::pending, path::Path, time::Duration};
+    use std::{fs, future::pending, path::Path};
 
     use omnileaf_backup_job::{
         BackupFolder, BackupRecord, HomeFolders, Making, PRIVATE_FOLDER, PathFolder,
@@ -194,11 +194,10 @@ mod tests {
     };
     use omnileaf_engine::SystemClock;
     use omnileaf_testkit::ScratchFolder;
+    use tokio::sync::oneshot;
 
     use super::*;
     use crate::library_backup::work::{BackupSource, BackupWorkKind, BackupWorks, Working};
-
-    const LONG_ENOUGH_TO_BE_STUCK: Duration = Duration::from_millis(300);
 
     struct OwnFolder(PathFolder);
 
@@ -264,30 +263,31 @@ mod tests {
         BackupWorks::default().begin(kind, BackupStage::KeepingCopy)
     }
 
+    /// Runs a restore until it reaches the moment `killed` names, then drops it there as the app being closed would.
     async fn restore_killed(library: &Library, data: &Path, killed: Killed, copy: Copy) {
         let progress = working();
+        let (reached, at_the_moment) = oneshot::channel();
         let restoring = restore(
             library,
             data,
             &progress,
             (exported(library).await, making()),
             |made| async move {
-                if killed == Killed::BeforeTheSafetyCopy {
-                    pending::<()>().await;
-                }
-                let kept = (copy == Copy::Kept).then(|| keep_copy(data, &made.bytes, 300));
-                if killed == Killed::AfterTheSafetyCopy {
+                let keeps = killed != Killed::BeforeTheSafetyCopy && copy == Copy::Kept;
+                let kept = keeps.then(|| keep_copy(data, &made.bytes, 300));
+                if killed != Killed::AfterTheCommit {
+                    reached.send(()).unwrap();
                     pending::<()>().await;
                 }
                 Ok(kept)
             },
         );
-        if killed == Killed::AfterTheCommit {
-            restoring.await.unwrap();
-        } else {
-            tokio::time::timeout(LONG_ENOUGH_TO_BE_STUCK, restoring)
-                .await
-                .unwrap_err();
+        tokio::select! {
+            restored = restoring => {
+                restored.unwrap();
+                assert_eq!(killed, Killed::AfterTheCommit);
+            }
+            Ok(()) = at_the_moment => {}
         }
     }
 
