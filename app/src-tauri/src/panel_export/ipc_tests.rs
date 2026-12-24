@@ -129,6 +129,10 @@ fn invoke(webview: &WebviewWindow<MockRuntime>, cmd: &str, params: Value) -> Res
     .map_err(|error| error.to_string())
 }
 
+fn saving(token: &str) -> Value {
+    json!({ "token": token, "onWriting": "__CHANNEL__:0" })
+}
+
 struct OpenFixture {
     library: Library,
     router: ResourceRouter,
@@ -256,7 +260,7 @@ impl Reader {
 
     fn save_as(&self, token: &str, target: &Path) -> Value {
         self.answer.blocking_send(target.to_owned()).unwrap();
-        let saved = self.ask("save_panel_export", json!({ "token": token }));
+        let saved = self.ask("save_panel_export", saving(token));
         self.asked.recv_timeout(WAIT).unwrap();
         saved
     }
@@ -266,9 +270,8 @@ impl Reader {
         let target = self.folder.path().join("queued.png");
         let window = &self.window;
         let outcome = thread::scope(|scope| {
-            let save = scope.spawn(move || {
-                invoke(window, "save_panel_export", json!({ "token": token })).unwrap()
-            });
+            let save =
+                scope.spawn(move || invoke(window, "save_panel_export", saving(token)).unwrap());
             self.asked.recv_timeout(WAIT).unwrap();
             meanwhile();
             self.answer.blocking_send(target.clone()).unwrap();
@@ -677,10 +680,7 @@ fn saves_exactly_the_previewed_bytes_once_and_leaves_the_book_as_it_was() {
     assert_eq!(reader.save_as(token, &target), "saved");
 
     assert_eq!(std::fs::read(&target).unwrap(), shown);
-    assert_eq!(
-        reader.ask("save_panel_export", json!({ "token": token })),
-        "expired"
-    );
+    assert_eq!(reader.ask("save_panel_export", saving(token)), "expired");
     assert_eq!(
         std::fs::read(reader.folder.path().join(BOOK_PAGE)).unwrap(),
         original
@@ -699,7 +699,7 @@ fn proposes_a_name_that_says_what_the_picture_is_unless_the_book_is_veiled() {
         }
         let token = reader.token();
         reader.answer.blocking_send(target.clone()).unwrap();
-        reader.ask("save_panel_export", json!({ "token": token }));
+        reader.ask("save_panel_export", saving(&token));
         proposed.push(reader.asked.recv_timeout(WAIT).unwrap());
         assert_eq!(reader.share(&reader.request), "shared");
     }
@@ -738,4 +738,38 @@ fn a_save_that_could_not_take_its_place_keeps_the_preview_to_try_again() {
     let retried = reader.save_as(&token, &reader.folder.path().join("free.png"));
 
     assert_eq!([failed, retried], ["failed", "saved"]);
+}
+
+#[test]
+fn says_a_save_is_being_written_only_once_its_place_is_picked_and_the_preview_still_stands() {
+    let reader = Reader::open("panel-writing-begun");
+    let window = reader.window.as_ref().window();
+    let target = reader.folder.path().join("written.png");
+    let mut told = Vec::new();
+    for is_cancelled in [false, true] {
+        let token = reader.token();
+        let begun = Mutex::new(None);
+        let outcome = thread::scope(|scope| {
+            let save = scope.spawn(|| {
+                let is_there = || *begun.lock().unwrap() = Some(target.exists());
+                tauri::async_runtime::block_on(super::save(&window, &token, is_there))
+            });
+            reader.asked.recv_timeout(WAIT).unwrap();
+            assert_eq!(*begun.lock().unwrap(), None);
+            if is_cancelled {
+                reader.ask("discard_panel_export", json!({ "token": token }));
+            }
+            reader.answer.blocking_send(target.clone()).unwrap();
+            save.join().unwrap().unwrap()
+        });
+        told.push((outcome, begun.into_inner().unwrap()));
+    }
+
+    assert_eq!(
+        told,
+        [
+            (PanelExportOutcome::Saved, Some(false)),
+            (PanelExportOutcome::Expired, None)
+        ]
+    );
 }

@@ -4463,7 +4463,10 @@ test("previews the selected sample pixels and expires the token in Screenshot mo
   expect(await backend.previewPanelExport(request)).toEqual({
     kind: "expired",
   });
-  expect(await backend.savePanelExport(preview.token)).toBe("expired");
+  const onWriting = { send: () => Promise.resolve() };
+  expect(await backend.savePanelExport(preview.token, onWriting)).toBe(
+    "expired",
+  );
 
   await backend.setScreenshotMode(false);
   await backend.openBook(opened.id, []);

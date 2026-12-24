@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { Channel } from "@tauri-apps/api/core";
   import { Dialog } from "bits-ui";
   import { onDestroy, tick, untrack } from "svelte";
 
@@ -63,7 +64,9 @@
   const EDITING: Stage = { kind: "editing", isPreparing: false };
   const DELIVERIES = {
     save: {
-      deliver: leavingTheApp(commands.savePanelExport),
+      deliver: leavingTheApp((token: string, onWriting: () => void) =>
+        commands.savePanelExport(token, new Channel(onWriting)),
+      ),
       failed: m.reader_crop_save_failed,
     },
     share: {
@@ -85,6 +88,8 @@
   let asked = 0;
   /** Held until the dialog is gone, since a modal dialog keeps a screen reader from hearing a notice behind it. */
   let hasSavedToTell = false;
+  /** Whether a save has gone past the picker, where taking its picture back could cost the file it replaces. */
+  let isWriting = false;
   const isBusy = $derived(
     stage.kind === "editing"
       ? stage.isPreparing
@@ -207,9 +212,12 @@
     turnTo({ kind: "review", shown, delivering: delivery });
     message = "";
     const answer = await DELIVERIES[delivery]
-      .deliver(shown.token)
+      .deliver(shown.token, () => {
+        isWriting = ask === asked && isBusy;
+      })
       .catch(() => undefined);
     const outcome = answer?.status === "ok" ? answer.data : "failed";
+    isWriting = false;
     if (ask !== asked) {
       message = outcome === "saved" ? m.reader_crop_saved() : message;
       return;
@@ -268,8 +276,11 @@
     onClose();
   }
 
-  /** Backing out of a review returns to the crop, and out of the crop to the reader. */
+  /** Backing out of a review returns to the crop, and out of the crop to the reader, but not out of a save being written. */
   export function goBack(): void {
+    if (isWriting) {
+      return;
+    }
     if (stage.kind === "review") {
       edit();
     } else {

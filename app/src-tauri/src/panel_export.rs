@@ -21,7 +21,7 @@ use omnileaf_engine::{
 use omnileaf_panel_export::{PanelPreviews, Preview};
 use serde::{Deserialize, Serialize};
 use specta::Type;
-use tauri::{AppHandle, Manager, Runtime, State, Window};
+use tauri::{AppHandle, Manager, Runtime, State, Window, ipc::Channel};
 
 use crate::ipc_error::IpcError;
 
@@ -295,26 +295,44 @@ pub(crate) fn discard_panel_export(previews: State<'_, Arc<PanelPreviews>>, toke
 pub(crate) async fn save_panel_export<R: Runtime>(
     window: Window<R>,
     token: String,
+    on_writing: Channel<()>,
 ) -> Result<PanelExportOutcome, IpcError> {
     if !CAPABILITIES.save {
         return Ok(PanelExportOutcome::Unavailable);
     }
+    save(&window, &token, || {
+        if let Err(error) = on_writing.send(()) {
+            tracing::warn!(%error, "tell the interface a panel is being written");
+        }
+    })
+    .await
+}
+
+/// Asks where the picture goes and writes it there, telling when the writing begins.
+async fn save(
+    window: &Window<impl Runtime>,
+    token: &str,
+    begun: impl FnOnce(),
+) -> Result<PanelExportOutcome, IpcError> {
     let app = window.app_handle();
     let exports = app.state::<PanelExports>();
     let Ok(_delivery) = exports.delivery.try_lock() else {
         return Ok(PanelExportOutcome::Busy);
     };
-    let Some(shown) = valid(app, &token).await? else {
+    let Some(shown) = valid(app, token).await? else {
         return Ok(PanelExportOutcome::Expired);
     };
     let name = file_name(app, &shown).await;
     drop(shown);
-    let target = match destination::pick(&window, &name).await {
+    let target = match destination::pick(window, &name).await {
         Ok(target) => target,
         Err(outcome) => return Ok(outcome),
     };
-    match valid(app, &token).await {
-        Ok(Some(preview)) => Ok(destination::save(app, target, preview).await),
+    match valid(app, token).await {
+        Ok(Some(preview)) => {
+            begun();
+            Ok(destination::save(app, target, preview).await)
+        }
         refused => {
             destination::discard(app, target).await;
             refused.map(|_| PanelExportOutcome::Expired)

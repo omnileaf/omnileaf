@@ -842,6 +842,48 @@ test.describe("saving a panel", { tag: "@native" }, () => {
     ).toBeEnabled();
     await expect(cropDialog(page).getByRole("status")).toHaveText("");
   });
+
+  for (const [ending, outcome] of [
+    ["ends in a notice", "saved"],
+    ["ends in a reason", "failed"],
+  ] as const) {
+    test(`a save being written keeps the dialog through Back until it ${ending}`, async ({
+      context,
+      platform,
+    }) => {
+      const pending = Promise.withResolvers<Outcome>();
+      const told = Promise.withResolvers<null>();
+      const { page, asked } = await reading({
+        savePanelExport: async (_token, onWriting) => {
+          await onWriting.send(null);
+          told.resolve(null);
+          return pending.promise;
+        },
+      })({ context, platform });
+      const review = await openReview(page);
+      const save = review.getByRole("button", { name: "Save", exact: true });
+      await save.click();
+      await told.promise;
+
+      await page.keyboard.press("Escape");
+      await page.keyboard.press("Escape");
+
+      await expect(review).toBeVisible();
+      await expect(save).toBeDisabled();
+      expect(askedOf(asked, "discardPanelExport")).toEqual([]);
+      pending.resolve(outcome);
+      if (outcome === "saved") {
+        await expect(savedNotice(page)).toBeVisible();
+        await expect(page.getByRole("dialog")).toHaveCount(0);
+      } else {
+        await expect(review.getByRole("status")).toHaveText(
+          "The image couldn't be saved. Try again.",
+        );
+        await page.keyboard.press("Escape");
+        await expect(cropDialog(page)).toBeVisible();
+      }
+    });
+  }
 });
 
 for (const stage of ["crop", "review"] as const) {
