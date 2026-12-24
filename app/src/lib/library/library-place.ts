@@ -277,6 +277,13 @@ export class LibraryPlace {
     this.#follow(screen);
   }
 
+  /** Takes back a change that did not happen after all, so a later one is not moved to in its place. */
+  withdraw(kind: LayoutChange["kind"]): void {
+    if (this.#change?.kind === kind) {
+      this.#change = undefined;
+    }
+  }
+
   forget(): void {
     this.#letGo?.();
     this.#kept = undefined;

@@ -1,7 +1,11 @@
 import type { Locator, Page } from "@playwright/test";
 
 import { ANIMATIONS_PREFERENCE_KEY } from "../../src/lib/appearance/animations-preference.ts";
-import { CommandFailure, type FakeBackend } from "./fake-backend.ts";
+import {
+  CommandFailure,
+  emitFakeEvent,
+  type FakeBackend,
+} from "./fake-backend.ts";
 import {
   boxOf,
   DEFAULT_BACKEND,
@@ -26,6 +30,7 @@ const NEXT = 1;
 
 let library: readonly WireSeries[] = sampleSeries(COUNT);
 let isRemovalRefused = false;
+let filesDeleted: Promise<void> | undefined;
 let responses: string[] = [];
 
 test.use({
@@ -34,12 +39,13 @@ test.use({
     librarySeries: () => ({ series: [...library], next: null }),
     librarySeriesCount: () => library.length,
     previewRemoval: () => ({ books: 1, files: 1, folders: 1 }),
-    removeFromLibrary: (targets) => {
+    removeFromLibrary: async (targets) => {
       if (isRemovalRefused) {
         throw new CommandFailure({ code: "internal", message: "not removed" });
       }
       const gone = new Set<string>(targets.map(({ id }) => id));
       library = library.filter(({ id }) => !gone.has(id));
+      await filesDeleted;
       return { removedSeries: gone.size, removedBooks: gone.size, files: [] };
     },
     playTouchFeedback: (feedback) => {
@@ -90,6 +96,7 @@ test.describe(
       test.skip(platform !== "android", "Android phones' motion");
       library = sampleSeries(COUNT);
       isRemovalRefused = false;
+      filesDeleted = undefined;
       responses = [];
     });
 
@@ -147,6 +154,43 @@ test.describe(
       await expect(tile(page, REMOVED)).toBeVisible();
       expect(await playedMotions(page, COVER_MOVE)).toEqual([]);
       expect(responses).not.toContain("confirm");
+    });
+
+    test("closes the gap though deleting the files takes longer than reading the list again", async ({
+      page,
+    }) => {
+      const deleting = Promise.withResolvers<undefined>();
+      filesDeleted = deleting.promise;
+      await notePlayedMotions(page);
+      await openLibrary(page);
+      await removeFirst(page);
+      await expect.poll(() => library.length).toBe(COUNT - 1);
+      await emitFakeEvent(page, "library-changed");
+      await expect
+        .poll(() => playedMotions(page, COVER_MOVE))
+        .not.toHaveLength(0);
+      const moved = await playedMotions(page, COVER_MOVE);
+      expect(responses).not.toContain("confirm");
+
+      deleting.resolve(undefined);
+      await expect.poll(() => responses).toContain("confirm");
+      await framesPassed(page);
+      expect(await playedMotions(page, COVER_MOVE)).toEqual(moved);
+    });
+
+    test("moves nothing for a later change once a removal has failed", async ({
+      page,
+    }) => {
+      isRemovalRefused = true;
+      await notePlayedMotions(page);
+      await openLibrary(page);
+      await removeFirst(page);
+      await expect(page.getByRole("alertdialog")).toHaveCount(0);
+      library = library.slice(1);
+      await emitFakeEvent(page, "library-changed");
+      await expect(card(page, REMOVED)).toHaveCount(0);
+      await framesPassed(page);
+      expect(await playedMotions(page, COVER_MOVE)).toEqual([]);
     });
   },
 );

@@ -1363,10 +1363,14 @@
     const targets = removing;
     const respond = touchResponse();
     isRemoving = true;
+    if (androidPhone.isOn) {
+      place.hold("removal");
+    }
     const removed = await commands.removeFromLibrary(targets, deleteFiles);
     isRemoving = false;
     removing = undefined;
     if (removed.status !== "ok") {
+      place.withdraw("removal");
       noticeFailureOf(
         notices,
         removed.error,
@@ -1375,13 +1379,11 @@
       );
       return;
     }
-    if (androidPhone.isOn) {
-      if (
-        removed.data.files.every(({ outcome }) => outcome.kind !== "failed")
-      ) {
-        respond("confirm");
-      }
-      place.hold("removal");
+    if (
+      androidPhone.isOn &&
+      removed.data.files.every(({ outcome }) => outcome.kind !== "failed")
+    ) {
+      respond("confirm");
     }
     selection.end();
     void noteRemoval(notices, removed.data, screenshotMode.isOn);
