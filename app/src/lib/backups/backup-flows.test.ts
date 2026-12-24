@@ -148,7 +148,7 @@ test("tries the newest backup at home again the way its page asks", async () => 
     () => said.notices,
     () => Promise.resolve(),
     () => true,
-    retry,
+    { retry },
   );
 
   await flow.choose({ kind: "home" });

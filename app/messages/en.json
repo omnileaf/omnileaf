@@ -1424,6 +1424,8 @@
   "first_launch_backup_another": "Choose another file",
   "first_launch_backups_here_title": "Backups are here",
   "first_launch_restore_newest": "Restore the newest",
+  "first_launch_backups_unreadable": "Couldn’t read the backups in this folder.",
+  "first_launch_choose_file": "Choose a file",
   "first_launch_from_backup": "From your backup",
   "first_launch_promise_folders": "Reads what you already have",
   "first_launch_promise_folders_detail_phone": "Link folders. Your books stay where they are.",

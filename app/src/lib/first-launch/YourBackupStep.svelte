@@ -14,6 +14,7 @@
   let {
     preview,
     isRestoring,
+    isChoosing,
     hourCycle,
     usesStandIns,
     onBack,
@@ -22,6 +23,8 @@
   }: {
     preview: RestorePreview;
     isRestoring: boolean;
+    /** Another file is being picked or read. */
+    isChoosing: boolean;
     hourCycle: Intl.LocaleHourCycleKey | undefined;
     usesStandIns: boolean;
     onBack: () => void;
@@ -42,10 +45,20 @@
     holds={holdsWords(usesStandIns ? null : preview.holds)}
   />
   {#snippet actions()}
-    <StepButton kind="primary" isWorking={isRestoring} onclick={onRestore}>
+    <StepButton
+      kind="primary"
+      disabled={isChoosing}
+      isWorking={isRestoring}
+      onclick={onRestore}
+    >
       {isRestoring ? m.backups_restoring() : m.backups_restore_confirm()}
     </StepButton>
-    <StepButton kind="quiet" disabled={isRestoring} onclick={onChooseAnother}>
+    <StepButton
+      kind="quiet"
+      disabled={isRestoring}
+      isWorking={isChoosing}
+      onclick={onChooseAnother}
+    >
       {m.first_launch_backup_another()}
     </StepButton>
   {/snippet}

@@ -149,16 +149,17 @@ test.describe(
         await expect(heading(page, "Welcome to Omnileaf")).toBeFocused();
       });
 
-      test("Back after a restore goes to Welcome back, never to the restored backup", async ({
+      test("Back after a restore goes to Welcome, which no longer offers to bring a library back", async ({
         page,
       }) => {
         await restored(page);
 
         await button(page, "Back").tap();
-        await expect(heading(page, "Welcome back")).toBeFocused();
-        await button(page, "Back").tap();
-
         await expect(heading(page, "Welcome to Omnileaf")).toBeFocused();
+        await expect(button(page, "I’ve used Omnileaf before")).toHaveCount(0);
+        await button(page, "Get started").tap();
+
+        await expect(heading(page, HOME_TITLE)).toBeFocused();
       });
 
       test("starts fresh instead, with every step of a new library", async ({
@@ -226,6 +227,43 @@ test.describe(
       });
     });
 
+    test.describe("while another file is still being read", () => {
+      const reads: { settle: () => void }[] = [];
+      let chosen = 0;
+
+      sampleWith({}, (backend) => ({
+        ...backend,
+        chooseBackup: async () => {
+          chosen += 1;
+          if (chosen > 1) {
+            await new Promise<void>((settle) => {
+              reads.push({ settle });
+            });
+          }
+          return backend.chooseBackup();
+        },
+      }));
+
+      test("turns off both buttons until the other file shows", async ({
+        page,
+      }) => {
+        chosen = 0;
+        reads.length = 0;
+        await yourBackup(page);
+
+        await button(page, "Choose another file").tap();
+
+        await expect(button(page, "Restore")).toBeDisabled();
+        const another = button(page, "Choose another file");
+        await expect(another).toHaveAttribute("aria-busy", "true");
+        await expect(another).toHaveAttribute("aria-disabled", "true");
+        await expect.poll(() => reads.length).toBe(1);
+        reads[0]?.settle();
+        await expect(button(page, "Restore")).toBeEnabled();
+        await expect(another).not.toHaveAttribute("aria-busy", "true");
+      });
+    });
+
     test.describe("choosing another file", () => {
       const answers: ("preview" | "cancelled" | "damaged")[] = [];
 
@@ -243,7 +281,7 @@ test.describe(
         },
       }));
 
-      test("shows the other file in its place, and Back still goes to Welcome back", async ({
+      test("shows the other file in its place, and Back after restoring it goes to Welcome", async ({
         page,
       }) => {
         answers.splice(0);
@@ -255,7 +293,7 @@ test.describe(
         await expect(heading(page, HOME_TITLE)).toBeFocused();
         await button(page, "Back").tap();
 
-        await expect(heading(page, "Welcome back")).toBeFocused();
+        await expect(heading(page, "Welcome to Omnileaf")).toBeFocused();
       });
 
       test("keeps the chosen backup when the picker is left, and it still restores", async ({
@@ -377,6 +415,83 @@ test.describe(
         await button(page, "Try again").tap();
         await expect(heading(page, "Your backup")).toBeFocused();
       });
+
+      test("takes its notice away with the step it belongs to", async ({
+        page,
+      }) => {
+        await yourBackup(page);
+        await button(page, "Restore").tap();
+        await expect(button(page, "Try again")).toBeVisible();
+
+        await button(page, "Start fresh instead").tap();
+
+        await expect(heading(page, HOME_TITLE)).toBeFocused();
+        await expect(button(page, "Try again")).toHaveCount(0);
+      });
+    });
+
+    for (const [restore, words] of [
+      ["bookopen", "Close the book you’re reading, then restore."],
+      [
+        "notkept",
+        "Couldn’t keep a copy of your library first. Nothing changed.",
+      ],
+    ] as const) {
+      test.describe(`with a restore refused for now: ${restore}`, () => {
+        let restores = 0;
+
+        sampleWith({ restore }, (backend) => ({
+          ...backend,
+          restoreBackup: (handle) => {
+            restores += 1;
+            return backend.restoreBackup(handle);
+          },
+        }));
+
+        test("keeps the backup on Your backup, where it can be restored again", async ({
+          page,
+        }) => {
+          restores = 0;
+          await yourBackup(page);
+
+          await button(page, "Restore").tap();
+
+          await expect(notice(page, words)).toBeVisible();
+          await expect(heading(page, "Your backup")).toBeVisible();
+          await expect(button(page, "Restore")).toBeEnabled();
+          await button(page, "Restore").tap();
+          await expect.poll(() => restores).toBe(2);
+          await expect(heading(page, "Your backup")).toBeVisible();
+        });
+      });
+    }
+
+    test.describe("with a kept backup whose notice offers another try", () => {
+      let restores = 0;
+
+      sampleWith({ restore: "notkept" }, (backend) => ({
+        ...backend,
+        restoreBackup: (handle) => {
+          restores += 1;
+          return backend.restoreBackup(handle);
+        },
+      }));
+
+      test("restores the same backup again, and goes with Back", async ({
+        page,
+      }) => {
+        restores = 0;
+        await yourBackup(page);
+        await button(page, "Restore").tap();
+        await button(page, "Try again").tap();
+        await expect.poll(() => restores).toBe(2);
+        await expect(button(page, "Try again")).toBeVisible();
+
+        await button(page, "Back").tap();
+
+        await expect(heading(page, "Welcome back")).toBeFocused();
+        await expect(button(page, "Try again")).toHaveCount(0);
+      });
     });
 
     test.describe("with a restore that takes a while", () => {
@@ -422,6 +537,23 @@ test.describe(
         ).toBeVisible();
         await button(page, "Back").tap();
         await expect(heading(page, HOME_TITLE)).toBeFocused();
+        await button(page, "Back").tap();
+        await expect(heading(page, "Welcome to Omnileaf")).toBeFocused();
+      });
+
+      test("never comes back to Welcome back once the newest is restored", async ({
+        page,
+      }) => {
+        await welcomeBack(page);
+        await button(page, "Start fresh instead").tap();
+        await button(page, "Restore the newest").tap();
+        await expect(heading(page, LINK_TITLE)).toBeFocused();
+
+        await button(page, "Back").tap();
+        await expect(heading(page, HOME_TITLE)).toBeFocused();
+        await button(page, "Back").tap();
+
+        await expect(heading(page, "Welcome to Omnileaf")).toBeFocused();
       });
 
       test("starts a new library instead, going through every step", async ({
@@ -437,6 +569,94 @@ test.describe(
         await expect(page.getByText("From your backup")).toHaveCount(0);
       });
     });
+
+    test.describe("with the newest left at home taking a while", () => {
+      sampleWith({ home: "backups", restore: "slow" });
+
+      test("says so on the button and turns off everything else on the step", async ({
+        page,
+      }) => {
+        await page.goto("/first-launch");
+        await button(page, "Get started").tap();
+
+        await button(page, "Restore the newest").tap();
+
+        const restoring = button(page, "Restoring…");
+        await expect(restoring).toHaveAttribute("aria-busy", "true");
+        await expect(restoring).toHaveAttribute("aria-disabled", "true");
+        await expect(
+          button(page, "Start a new library instead"),
+        ).toBeDisabled();
+        await expect(button(page, "Home folder")).toHaveAttribute(
+          "aria-disabled",
+          "true",
+        );
+        await expect(heading(page, LINK_TITLE)).toBeFocused();
+      });
+    });
+
+    test.describe("with the newest left at home unreadable", () => {
+      sampleWith({ home: "backups", restore: "slow" }, (backend) => ({
+        ...backend,
+        chooseHomeBackup: async () => ({
+          ...(await backend.chooseHomeBackup()),
+          madeOn: "2026-10-11",
+        }),
+      }));
+
+      test("shows the day of the older one it restores instead", async ({
+        page,
+      }) => {
+        await page.goto("/first-launch");
+        await button(page, "Get started").tap();
+        const card = page.getByRole("region", { name: "Home folder" });
+        await expect(card.locator("dl")).toContainText("12 October 2026");
+
+        await button(page, "Restore the newest").tap();
+
+        await expect(card.locator("dl")).toContainText("11 October 2026");
+        await expect(heading(page, LINK_TITLE)).toBeFocused();
+      });
+    });
+
+    for (const [restore, words] of [
+      ["damaged", "Couldn’t read the backups in this folder."],
+      [
+        "newer",
+        "This backup is from a newer Omnileaf. Update the app, then try again.",
+      ],
+    ] as const) {
+      test.describe(`with no readable backup left at home: ${restore}`, () => {
+        let chosenFile = false;
+
+        sampleWith({ home: "backups", restore }, (backend) => ({
+          ...backend,
+          chooseBackup: () => {
+            chosenFile = true;
+            return { kind: "cancelled" };
+          },
+        }));
+
+        test("takes the offer away, says so once and offers a file", async ({
+          page,
+        }) => {
+          chosenFile = false;
+          await page.goto("/first-launch");
+          await button(page, "Get started").tap();
+
+          await button(page, "Restore the newest").tap();
+
+          await expect(notice(page, words)).toHaveCount(1);
+          await expect(heading(page, HOME_TITLE)).toBeFocused();
+          await expect(button(page, "Restore the newest")).toHaveCount(0);
+          await button(page, "Choose a file").tap();
+          await expect.poll(() => chosenFile).toBe(true);
+          await expect(heading(page, HOME_TITLE)).toBeVisible();
+          await button(page, "Continue").tap();
+          await expect(button(page, "Choose a file")).toHaveCount(0);
+        });
+      });
+    }
 
     test.describe("with a sealed copy as the newest left at home", () => {
       sampleWith({ home: "backups", restore: "password" });
@@ -469,6 +689,11 @@ test.describe(
         ).toBeVisible();
         await expect(heading(page, "Backups are here")).toBeVisible();
         await expect(button(page, "Restore the newest")).toBeEnabled();
+        await expect(button(page, "Try again")).toBeVisible();
+
+        await button(page, "Start a new library instead").tap();
+        await expect(heading(page, LINK_TITLE)).toBeFocused();
+        await expect(button(page, "Try again")).toHaveCount(0);
       });
     });
 
@@ -492,7 +717,7 @@ test.describe(
 
         await button(page, "Home folder").tap();
 
-        await expect(heading(page, "Backups are here")).toBeVisible();
+        await expect(heading(page, "Backups are here")).toBeFocused();
       });
     });
 

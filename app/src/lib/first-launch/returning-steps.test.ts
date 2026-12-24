@@ -44,6 +44,7 @@ function props(change: {
   return {
     preview: PREVIEW,
     isRestoring: false,
+    isChoosing: false,
     hourCycle: "h23" as const,
     usesStandIns: false,
     onBack: () => undefined,

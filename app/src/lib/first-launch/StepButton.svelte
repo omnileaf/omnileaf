@@ -56,7 +56,7 @@
     look={kind}
     {disabled}
     isBusy={isWorking}
-    aria-disabled={isBusy || undefined}
+    aria-disabled={isBusy || isWorking || undefined}
     class={classes}
     onclick={click}
   >

@@ -86,8 +86,8 @@ function returningFrom(
         steps.push(step);
         return Promise.resolve();
       },
-      replace: (step) => {
-        steps.splice(-1, 1, step);
+      restart: (ahead) => {
+        steps.splice(0, steps.length, "welcome", ...ahead);
         return Promise.resolve();
       },
       back,
@@ -105,7 +105,7 @@ test("previews a chosen file on its own step and restores it into the home folde
   expect(returning.preview).toEqual(PREVIEW);
   await returning.restore();
 
-  expect(steps).toEqual(["welcome-back", "home"]);
+  expect(steps).toEqual(["welcome", "home"]);
   expect(returning.preview).toBeUndefined();
   expect(returning.isRestored).toBe(true);
   expect(returning.foldersToLink).toEqual([FOLDER]);
@@ -116,7 +116,7 @@ test("restores the newest backup of the home folder at once and goes on to its f
 
   await returning.restoreNewest();
 
-  expect(steps).toEqual(["home", "link"]);
+  expect(steps).toEqual(["welcome", "home", "link"]);
   expect(returning.isRestored).toBe(true);
 });
 
@@ -148,19 +148,19 @@ test("lets go of the previewed backup once Back leaves it, but not while it rest
 
   const asked = returning.restore();
   steps.pop();
-  returning.leftPreview();
+  returning.moved("your-backup", "welcome-back");
   expect(returning.restoringAt).toBe("your-backup");
   expect(returning.preview).toEqual(PREVIEW);
   restoring.settle(RESTORED);
   await asked;
 
   expect(discarded).not.toHaveBeenCalled();
-  expect(steps).toEqual(["welcome-back", "home"]);
+  expect(steps).toEqual(["welcome", "home"]);
 
   steps.splice(0, steps.length, "welcome-back");
   await returning.chooseFile();
   steps.pop();
-  returning.leftPreview();
+  returning.moved("your-backup", "welcome-back");
   expect(returning.preview).toBeUndefined();
   expect(discarded).toHaveBeenCalledWith("file");
 });
@@ -214,4 +214,20 @@ test("a slower reading of the folders never undoes what a restore named", async 
   await read;
 
   expect(returning.foldersToLink).toEqual([FOLDER]);
+});
+
+test("counts as restoring the newest only when that request was taken", async () => {
+  const reading = later<ChosenBackup>();
+  const { returning, steps } = returningFrom("welcome-back", {
+    chooseBackup: async () => ok(await reading.promise),
+  });
+
+  const asked = returning.chooseFile();
+  steps.push("home");
+  await returning.restoreNewest();
+  const whileReadingTheFile = returning.isRestoringNewest;
+  reading.settle(chosen("file"));
+  await asked;
+
+  expect(whileReadingTheFile).toBe(false);
 });

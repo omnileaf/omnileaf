@@ -111,16 +111,19 @@
         await giveBackOverlayEntries();
         await pushStep(pushed);
       },
-      replace: async (replaced) => {
+      restart: async (steps) => {
         await giveBackOverlayEntries();
-        await replaceFirstLaunchState({
-          firstLaunchStep: replaced,
-          firstLaunchDepth: depth,
-        });
+        await dropStepEntries(depth);
+        for (const [taken, ahead] of steps.entries()) {
+          await pushFirstLaunchState({
+            firstLaunchStep: ahead,
+            firstLaunchDepth: taken + 1,
+          });
+        }
       },
       back: async () => {
         await giveBackOverlayEntries();
-        back();
+        await dropStepEntries(1);
       },
     },
     restoredBefore(),
@@ -129,8 +132,6 @@
     isLeaving ? "ready" : (returning.restoringAt ?? steppedTo),
   );
   const showsFolderGuide = $derived(page.state.folderGuide === true);
-  const view = $derived(showsFolderGuide ? "folder-guide" : step);
-
   const adding = new FolderAdding(addFolder, () => notices, {
     mayPick: () => pickerQuestion.ask(),
     orders: folderOrderOffers(),
@@ -164,6 +165,20 @@
     phone.isOn && (!returning.isRestored || returning.restoringAt === "home")
       ? returning.homeBackupMadeOn
       : undefined,
+  );
+
+  const showsHomeBackups = $derived(
+    step === "home" &&
+      foundLibrary === null &&
+      homeBackupMadeOn !== undefined &&
+      homeLocation !== undefined,
+  );
+  const view = $derived(
+    showsFolderGuide
+      ? "folder-guide"
+      : showsHomeBackups
+        ? "home-backups"
+        : step,
   );
 
   let adultTreatment: AdultTreatment = $state("blur");
@@ -314,9 +329,9 @@
   $effect(() => {
     const left = shownStep;
     shownStep = steppedTo;
-    if (left === "your-backup" && steppedTo !== "your-backup") {
+    if (left !== undefined && left !== steppedTo) {
       untrack(() => {
-        returning.leftPreview();
+        returning.moved(left, steppedTo);
       });
     }
   });
@@ -394,8 +409,8 @@
     }
   }
 
-  function dropStepEntries(): Promise<void> {
-    const stepEntries = depth;
+  /** Goes back over step entries, done once history has arrived. */
+  function dropStepEntries(stepEntries: number): Promise<void> {
     if (stepEntries === 0) {
       return Promise.resolve();
     }
@@ -422,7 +437,7 @@
         reportError(error);
       });
     isLeaving = true;
-    await dropStepEntries();
+    await dropStepEntries(depth);
     await navigateTo(resolve(SECTION_ROUTE_IDS.library), {
       replace: true,
       refreshAll: true,
@@ -459,7 +474,7 @@
         <WelcomeStep
           {device}
           onNext={next}
-          onUsedBefore={phone.isOn
+          onUsedBefore={phone.isOn && !returning.isRestored
             ? () => {
                 void pushStep("welcome-back");
               }
@@ -469,6 +484,7 @@
         <YourBackupStep
           preview={returning.preview}
           isRestoring={returning.restoringAt !== undefined}
+          isChoosing={returning.isChoosing}
           hourCycle={timeFormat.hourCycle}
           usesStandIns={screenshotMode.isOn}
           onBack={backUnlessRestoring}
@@ -503,12 +519,15 @@
             void homeChange.choose();
           }}
         />
-      {:else if step === "home" && homeBackupMadeOn !== undefined && homeLocation !== undefined}
+      {:else if showsHomeBackups && homeBackupMadeOn !== undefined && homeLocation !== undefined}
         <BackupsHereStep
           location={homeLocation}
           madeOn={homeBackupMadeOn}
           isRestoring={returning.isRestoringNewest}
-          isChanging={homeChange.isBusy || rescans.isBusy}
+          isChanging={homeChange.isBusy ||
+            rescans.isBusy ||
+            returning.isLooking ||
+            returning.isReadingFile}
           onBack={backUnlessRestoring}
           onRestoreNewest={() => {
             void returning.restoreNewest();
