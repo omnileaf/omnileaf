@@ -123,6 +123,22 @@ const APP_TESTS: &str = "app/tests/app/";
 const APP_TESTS_THE_BROWSER_SCRIPTS_IMPORT: &[&str] = &["app/tests/app/json.ts"];
 const MAIN_BRANCH: &str = "main";
 const EVERY_BROWSER_TEST_LABEL: &str = "full-browser-tests";
+const DEVICE_JOBS_LABEL: &str = "mobile";
+
+/// Files outside the native areas that still change how a phone app is built or tested.
+const PHONE_APP_SETUP: &[&str] = &[APP_TESTS, "app/package.json", "app/vite.config.ts"];
+
+/// Files of the native areas that change neither a phone build nor its native code.
+const NOT_IN_PHONE_BUILDS: &[&str] = &[
+    "crates/omnileaf-admin/",
+    "crates/omnileaf-relay/",
+    "crates/omnileaf-windows-probes/",
+    "fuzz/",
+    "deny.toml",
+    "about.toml",
+    "app/src/",
+    PINNED_IMAGE_FILE,
+];
 
 const DEPENDENCY_LISTS: &[&str] = &["Cargo.toml", "Cargo.lock", "deny.toml"];
 
@@ -205,27 +221,30 @@ impl Jobs {
     };
 }
 
-/// Only a pull request into `main` leaves jobs out, since the top of a stack is what proves the stack.
-fn jobs_for(tests_only: &TestsOnly, pull_request: PullRequest<'_>) -> Jobs {
+/// Only a pull request into `main` narrows for a change to tests alone, since the top of a stack is what proves the stack.
+fn jobs_for(change: &Change, pull_request: PullRequest<'_>) -> Jobs {
     let labels = pull_request
         .labels
         .and_then(|labels| serde_json::from_str::<Vec<String>>(labels).ok());
     let Some(labels) = labels else {
         return Jobs::EVERY_ONE;
     };
-    if pull_request.base_branch != Some(MAIN_BRANCH) {
-        return Jobs::EVERY_ONE;
-    }
-    let jobs = match tests_only {
+    let is_labelled = |name: &str| labels.iter().any(|label| label == name);
+    let narrowed_by = if pull_request.base_branch == Some(MAIN_BRANCH) {
+        &change.tests_only
+    } else {
+        &TestsOnly::No
+    };
+    let mut jobs = match narrowed_by {
         TestsOnly::BrowserSpecs(specs) => Jobs {
             browser: BrowserRun::Specs(specs.clone()),
-            device_tests: false,
             desktop_app: false,
+            ..Jobs::EVERY_ONE
         },
         TestsOnly::Browser => Jobs {
             browser: BrowserRun::Whole,
-            device_tests: false,
             desktop_app: false,
+            ..Jobs::EVERY_ONE
         },
         TestsOnly::App => Jobs {
             browser: BrowserRun::Skipped,
@@ -233,30 +252,29 @@ fn jobs_for(tests_only: &TestsOnly, pull_request: PullRequest<'_>) -> Jobs {
         },
         TestsOnly::No => Jobs::EVERY_ONE,
     };
-    if labels.iter().any(|label| label == EVERY_BROWSER_TEST_LABEL) {
-        Jobs {
-            browser: BrowserRun::Usual,
-            ..jobs
-        }
-    } else {
-        jobs
+    jobs.device_tests = change.reaches_phones || is_labelled(DEVICE_JOBS_LABEL);
+    if is_labelled(EVERY_BROWSER_TEST_LABEL) {
+        jobs.browser = BrowserRun::Usual;
     }
+    jobs
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Change {
     areas: Areas,
     tests_only: TestsOnly,
+    reaches_phones: bool,
 }
 
 impl Change {
     const EVERYTHING: Self = Self {
         areas: Areas::EVERYTHING,
         tests_only: TestsOnly::No,
+        reaches_phones: true,
     };
 
     pub(crate) fn outputs(&self, pull_request: PullRequest<'_>) -> Vec<String> {
-        let jobs = jobs_for(&self.tests_only, pull_request);
+        let jobs = jobs_for(self, pull_request);
         let (run, specs) = match jobs.browser {
             BrowserRun::Usual => ("", String::new()),
             BrowserRun::Specs(specs) => ("specs", specs.join(" ")),
@@ -290,6 +308,7 @@ fn change_for(changed: anyhow::Result<Vec<String>>, exists: impl Fn(&str) -> boo
         Ok(changed) => Change {
             areas: areas_for(&changed),
             tests_only: tests_only(&changed, exists),
+            reaches_phones: changed.iter().any(|path| reaches_phones(path)),
         },
         Err(error) => {
             eprintln!("::warning::Running everything: {error:#}");
@@ -331,6 +350,12 @@ fn is_nameable_spec(path: &str) -> bool {
 
 fn is_app_test_alone(path: &str) -> bool {
     path.starts_with(APP_TESTS) && !APP_TESTS_THE_BROWSER_SCRIPTS_IMPORT.contains(&path)
+}
+
+/// Whether CI's Android and iOS jobs have something to prove about a change to `path`.
+fn reaches_phones(path: &str) -> bool {
+    let is_listed = |rules: &[&str]| rules.iter().any(|rule| covers(rule, path));
+    is_listed(PHONE_APP_SETUP) || (area_of(path).native && !is_listed(NOT_IN_PHONE_BUILDS))
 }
 
 fn areas_for(changed: &[String]) -> Areas {
@@ -740,6 +765,52 @@ mod tests {
         assert_eq!(change(&[]).tests_only, TestsOnly::No);
     }
 
+    fn git_in(repository: &Path, args: &[&str]) {
+        let status = std::process::Command::new("git")
+            .args([
+                "-c",
+                "user.name=Test",
+                "-c",
+                "user.email=test@example.invalid",
+            ])
+            .args(args)
+            .current_dir(repository)
+            .env("GIT_CONFIG_GLOBAL", repository.join("no-global-config"))
+            .env("GIT_CONFIG_NOSYSTEM", "1")
+            .env_remove("GIT_DIR")
+            .env_remove("GIT_WORK_TREE")
+            .env_remove("GIT_INDEX_FILE")
+            .status()
+            .unwrap();
+        assert!(status.success(), "git {args:?}");
+    }
+
+    #[test]
+    fn runs_the_device_jobs_for_a_file_renamed_out_of_the_phone_code() {
+        let repository = omnileaf_testkit::ScratchFolder::new("renamed");
+        repository.write("crates/omnileaf-db/src/lib.rs", b"pub fn open() {}\n");
+        repository.write("docs/README.md", b"# Docs\n");
+        git_in(repository.path(), &["init", "--quiet"]);
+        git_in(repository.path(), &["add", "crates", "docs"]);
+        git_in(
+            repository.path(),
+            &["commit", "--quiet", "--message", "start"],
+        );
+        git_in(
+            repository.path(),
+            &["mv", "crates/omnileaf-db/src/lib.rs", "docs/lib.rs"],
+        );
+        git_in(
+            repository.path(),
+            &["commit", "--quiet", "--message", "move"],
+        );
+
+        let changed = change_since(repository.path(), Some("HEAD^1"));
+
+        assert_ne!(changed, Change::EVERYTHING);
+        assert!(jobs_for(&changed, INTO_MAIN).device_tests);
+    }
+
     #[test]
     fn runs_everything_when_the_diff_cannot_be_read() {
         let changed = change_for(Err(anyhow::anyhow!("git diff failed")), |_| true);
@@ -763,20 +834,30 @@ mod tests {
 
     const INTO_MAIN: PullRequest<'static> = PullRequest {
         base_branch: Some("main"),
-        labels: Some(r#"["mobile"]"#),
+        labels: Some("[]"),
     };
 
-    fn every_kind_of_tests_only() -> [TestsOnly; 3] {
+    const LABELLED_MOBILE: PullRequest<'static> = PullRequest {
+        labels: Some(r#"["mobile"]"#),
+        ..INTO_MAIN
+    };
+
+    const STACKED: PullRequest<'static> = PullRequest {
+        base_branch: Some("feat/lower-layer"),
+        ..INTO_MAIN
+    };
+
+    fn every_kind_of_tests_only() -> [Change; 3] {
         [
-            specs(&["tests/browser/library.spec.ts"]),
-            TestsOnly::Browser,
-            TestsOnly::App,
+            change(&["app/tests/browser/library.spec.ts"]),
+            change(&["app/tests/browser/controls.ts"]),
+            change(&["app/tests/app/library.e2e.ts"]),
         ]
     }
 
     #[test]
     fn narrows_a_pull_request_into_main_that_changes_only_specs_to_those_specs() {
-        let jobs = jobs_for(&specs(&["tests/browser/library.spec.ts"]), INTO_MAIN);
+        let jobs = jobs_for(&change(&["app/tests/browser/library.spec.ts"]), INTO_MAIN);
 
         assert_eq!(
             jobs,
@@ -790,7 +871,7 @@ mod tests {
 
     #[test]
     fn runs_every_browser_test_and_no_app_job_when_a_browser_test_helper_changed() {
-        let jobs = jobs_for(&TestsOnly::Browser, INTO_MAIN);
+        let jobs = jobs_for(&change(&["app/tests/browser/controls.ts"]), INTO_MAIN);
 
         assert_eq!(
             jobs,
@@ -804,7 +885,7 @@ mod tests {
 
     #[test]
     fn runs_the_app_jobs_and_no_browser_test_when_only_app_tests_changed() {
-        let jobs = jobs_for(&TestsOnly::App, INTO_MAIN);
+        let jobs = jobs_for(&change(&["app/tests/app/library.e2e.ts"]), INTO_MAIN);
 
         assert_eq!(
             jobs,
@@ -816,18 +897,157 @@ mod tests {
         );
     }
 
+    fn assert_device_tests(paths: &[&str], pull_request: PullRequest<'_>, expected: bool) {
+        for path in paths {
+            let jobs = jobs_for(&change(&[path]), pull_request);
+
+            assert_eq!(jobs.device_tests, expected, "{path} {pull_request:?}");
+        }
+    }
+
+    const PHONE_CODE: &[&str] = &[
+        "app/src-tauri/gen/android/app/src/main/java/app/omnileaf/MainActivity.kt",
+        "app/src-tauri/gen/android/gradle/libs.versions.toml",
+        "app/src-tauri/gen/apple/project.yml",
+        "app/src-tauri/src/lib.rs",
+        "app/src-tauri/tauri.conf.json",
+        "app/src-tauri/build.rs",
+        "crates/omnileaf-db/src/lib.rs",
+        "crates/omnileaf-folder-access/android/src/main/java/app/omnileaf/Folders.kt",
+        "crates/omnileaf-system-bars/ios/Sources/SystemBarsPlugin.swift",
+        "vendor/libarchive-3.8.10/libarchive/archive_read.c",
+        ".cargo/config.toml",
+        "Cargo.toml",
+        "Cargo.lock",
+        "rust-toolchain.toml",
+        "clippy.toml",
+        "app/package.json",
+        "app/vite.config.ts",
+        "pnpm-lock.yaml",
+    ];
+
+    const NOT_PHONE_CODE: &[&str] = &[
+        "crates/omnileaf-admin/src/main.rs",
+        "crates/omnileaf-relay/src/lib.rs",
+        "crates/omnileaf-windows-probes/src/lib.rs",
+        "fuzz/fuzz_targets/read_cb7.rs",
+        "deny.toml",
+        "about.toml",
+    ];
+
+    const INTERFACE_CODE: &[&str] = &[
+        "app/src/lib/library/add-folder.ts",
+        "app/src/app.css",
+        "app/src/lib/ipc/bindings.ts",
+        "app/messages/en.json",
+        "app/tests/visual/container-image.txt",
+        "branding/icon.svg",
+    ];
+
     #[test]
-    fn narrows_nothing_when_the_base_is_not_main() {
+    fn runs_the_device_jobs_for_what_goes_into_a_phone_build() {
+        assert_device_tests(PHONE_CODE, INTO_MAIN, true);
+    }
+
+    #[test]
+    fn runs_the_device_jobs_for_any_file_among_the_device_tests() {
+        let paths = [
+            "app/tests/app/library.e2e.ts",
+            "app/tests/app/library.ios.e2e.ts",
+            "app/tests/app/json.ts",
+        ];
+
+        assert_device_tests(&paths, INTO_MAIN, true);
+    }
+
+    #[test]
+    fn runs_the_device_jobs_for_the_crate_that_makes_the_device_tests_sample_library() {
+        assert_device_tests(&["crates/omnileaf-testkit/src/lib.rs"], INTO_MAIN, true);
+    }
+
+    #[test]
+    fn runs_the_device_jobs_for_the_tooling_that_runs_the_device_tests() {
+        let paths = [
+            "xtask/src/check.rs",
+            "xtask/src/fixtures.rs",
+            "xtask/src/test_device.rs",
+        ];
+
+        assert_device_tests(&paths, INTO_MAIN, true);
+    }
+
+    #[test]
+    fn runs_the_device_jobs_for_ci_and_for_a_path_no_rule_knows() {
+        let paths = [".github/workflows/ci.yml", "server/src/main.rs"];
+
+        assert_device_tests(&paths, INTO_MAIN, true);
+    }
+
+    #[test]
+    fn leaves_the_device_jobs_out_for_code_the_phones_never_build() {
+        assert_device_tests(NOT_PHONE_CODE, INTO_MAIN, false);
+    }
+
+    #[test]
+    fn leaves_the_device_jobs_out_for_the_interface_the_website_and_docs() {
+        assert_device_tests(INTERFACE_CODE, INTO_MAIN, false);
+        assert_device_tests(
+            &[
+                "docs/code-standards.md",
+                "README.md",
+                ".changes/android-section-tabs.md",
+                "site/src/routes/+page.svelte",
+                "admin-ui/src/app.css",
+                "app/tests/browser/library.spec.ts",
+            ],
+            INTO_MAIN,
+            false,
+        );
+    }
+
+    #[test]
+    fn runs_the_device_jobs_for_a_change_that_holds_one_file_for_the_phones() {
+        let changed = change(&["docs/code-standards.md", "app/tests/app/library.e2e.ts"]);
+
+        assert!(jobs_for(&changed, INTO_MAIN).device_tests);
+    }
+
+    #[test]
+    fn runs_the_device_jobs_for_any_change_labelled_mobile() {
+        assert_device_tests(NOT_PHONE_CODE, LABELLED_MOBILE, true);
+        assert_device_tests(INTERFACE_CODE, LABELLED_MOBILE, true);
+        assert_device_tests(
+            &[
+                "docs/code-standards.md",
+                "app/tests/browser/library.spec.ts",
+            ],
+            LABELLED_MOBILE,
+            true,
+        );
+    }
+
+    #[test]
+    fn decides_the_device_jobs_the_same_way_under_another_pull_request() {
+        assert_device_tests(PHONE_CODE, STACKED, true);
+        assert_device_tests(INTERFACE_CODE, STACKED, false);
+    }
+
+    #[test]
+    fn narrows_no_other_job_when_the_base_is_not_main() {
         for base_branch in [Some("feat/lower-layer"), Some("mainline"), Some(""), None] {
-            for tests_only in every_kind_of_tests_only() {
+            for changed in every_kind_of_tests_only() {
                 let pull_request = PullRequest {
                     base_branch,
                     ..INTO_MAIN
                 };
 
-                let jobs = jobs_for(&tests_only, pull_request);
+                let jobs = jobs_for(&changed, pull_request);
 
-                assert_eq!(jobs, Jobs::EVERY_ONE, "{base_branch:?} {tests_only:?}");
+                assert_eq!(
+                    (jobs.browser, jobs.desktop_app),
+                    (BrowserRun::Usual, true),
+                    "{base_branch:?} {changed:?}"
+                );
             }
         }
     }
@@ -835,18 +1055,18 @@ mod tests {
     #[test]
     fn leaves_the_browser_tests_as_they_are_when_the_label_asks_for_every_one() {
         let labelled = PullRequest {
-            labels: Some(r#"["mobile","full-browser-tests"]"#),
+            labels: Some(r#"["full-browser-tests"]"#),
             ..INTO_MAIN
         };
 
-        for tests_only in every_kind_of_tests_only() {
-            let jobs = jobs_for(&tests_only, labelled);
+        for changed in every_kind_of_tests_only() {
+            let jobs = jobs_for(&changed, labelled);
 
-            assert_eq!(jobs.browser, BrowserRun::Usual, "{tests_only:?}");
+            assert_eq!(jobs.browser, BrowserRun::Usual, "{changed:?}");
             assert_eq!(
                 jobs.device_tests,
-                tests_only == TestsOnly::App,
-                "{tests_only:?}"
+                changed.tests_only == TestsOnly::App,
+                "{changed:?}"
             );
         }
     }
@@ -854,15 +1074,15 @@ mod tests {
     #[test]
     fn narrows_nothing_when_the_labels_cannot_be_read() {
         for labels in [None, Some(""), Some("mobile"), Some("{}"), Some("[1]")] {
-            for tests_only in every_kind_of_tests_only() {
+            for changed in every_kind_of_tests_only() {
                 let pull_request = PullRequest {
                     labels,
                     ..INTO_MAIN
                 };
 
-                let jobs = jobs_for(&tests_only, pull_request);
+                let jobs = jobs_for(&changed, pull_request);
 
-                assert_eq!(jobs, Jobs::EVERY_ONE, "{labels:?} {tests_only:?}");
+                assert_eq!(jobs, Jobs::EVERY_ONE, "{labels:?} {changed:?}");
             }
         }
     }
@@ -899,6 +1119,58 @@ mod tests {
         }
     }
 
+    fn ci_workflow() -> String {
+        let path = crate::workspace::root().join(".github/workflows/ci.yml");
+        std::fs::read_to_string(path).unwrap()
+    }
+
+    fn condition_of<'a>(workflow: &'a str, job: &str) -> &'a str {
+        let body = workflow.split_once(&format!("\n  {job}:\n")).unwrap().1;
+        body.lines()
+            .find_map(|line| line.strip_prefix("    if: "))
+            .unwrap()
+    }
+
+    #[test]
+    fn the_workflow_runs_the_device_jobs_on_a_pull_request_whenever_the_change_asks_for_them() {
+        const CONDITION: &str = "${{ !cancelled() && (github.event_name == 'push' || github.event_name == 'schedule' || needs.changes.outputs.labels == '' || (github.event_name == 'pull_request' && needs.changes.outputs.device-tests != 'false')) }}";
+        let workflow = ci_workflow();
+
+        for job in ["android", "ios"] {
+            assert_eq!(condition_of(&workflow, job), CONDITION, "{job}");
+        }
+    }
+
+    #[test]
+    fn the_workflow_runs_the_macos_jobs_when_the_labels_are_missing() {
+        let workflow = ci_workflow();
+
+        for job in ["rust-macos", "fixtures-macos", "app-macos"] {
+            let condition = condition_of(&workflow, job);
+
+            assert!(
+                condition.contains("needs.changes.outputs.labels == '' || contains("),
+                "{job}: {condition}"
+            );
+        }
+    }
+
+    #[test]
+    fn the_workflow_never_parses_missing_labels() {
+        let workflow = ci_workflow();
+        let mut readers = 0;
+
+        for after in workflow
+            .split("fromJSON(needs.changes.outputs.labels")
+            .skip(1)
+        {
+            assert!(after.starts_with(" || '[]')"), "{after:.60}");
+            readers += 1;
+        }
+
+        assert!(readers > 0, "no job reads the labels");
+    }
+
     #[test]
     fn writes_the_jobs_after_the_areas() {
         let lines = change(&[
@@ -925,6 +1197,75 @@ mod tests {
                 "desktop-app=true"
             ]
         );
+    }
+
+    const DESKTOP_ONLY_TARGETS: &[&str] = &[
+        "cfg(windows)",
+        "cfg(target_os = \"linux\")",
+        "cfg(target_os = \"macos\")",
+        "cfg(not(any(target_os = \"android\", target_os = \"ios\")))",
+    ];
+
+    fn workspace_metadata() -> serde_json::Value {
+        let output = std::process::Command::new(env!("CARGO"))
+            .args(["metadata", "--format-version=1", "--no-deps", "--locked"])
+            .current_dir(crate::workspace::root())
+            .output()
+            .unwrap();
+        serde_json::from_slice(&output.stdout).unwrap()
+    }
+
+    fn folder_of(metadata: &serde_json::Value, package: &serde_json::Value) -> String {
+        let manifest = Path::new(package["manifest_path"].as_str().unwrap());
+        let root = metadata["workspace_root"].as_str().unwrap();
+        let folder = manifest.parent().unwrap().strip_prefix(root).unwrap();
+        format!("{}/", folder.to_str().unwrap().replace('\\', "/"))
+    }
+
+    fn is_built_into_a_phone(dependency: &serde_json::Value) -> bool {
+        dependency["kind"] != "dev"
+            && !dependency["target"]
+                .as_str()
+                .is_some_and(|target| DESKTOP_ONLY_TARGETS.contains(&target))
+    }
+
+    #[test]
+    fn leaves_out_of_the_device_jobs_only_the_crates_no_phone_build_links() {
+        let metadata = workspace_metadata();
+        let packages = metadata["packages"].as_array().unwrap();
+        let mut linked = std::collections::BTreeSet::new();
+        let mut waiting = vec!["omnileaf-app"];
+        while let Some(name) = waiting.pop() {
+            let Some(package) = packages.iter().find(|package| package["name"] == name) else {
+                continue;
+            };
+            if linked.insert(folder_of(&metadata, package)) {
+                waiting.extend(
+                    package["dependencies"]
+                        .as_array()
+                        .unwrap()
+                        .iter()
+                        .filter(|dependency| is_built_into_a_phone(dependency))
+                        .map(|dependency| dependency["name"].as_str().unwrap()),
+                );
+            }
+        }
+
+        let mut unlinked: std::collections::BTreeSet<String> = packages
+            .iter()
+            .map(|package| folder_of(&metadata, package))
+            .filter(|folder| !linked.contains(folder))
+            .collect();
+        let left_out: std::collections::BTreeSet<String> = NOT_IN_PHONE_BUILDS
+            .iter()
+            .filter(|rule| rule.starts_with("crates/"))
+            .map(|rule| (*rule).to_owned())
+            .collect();
+
+        assert!(linked.contains("crates/omnileaf-db/"));
+        assert!(unlinked.remove("crates/omnileaf-testkit/"));
+        assert!(unlinked.remove("xtask/"));
+        assert_eq!(left_out, unlinked);
     }
 
     #[test]

@@ -151,7 +151,7 @@ jobs:
         run: cargo xtask changes check
 
       - name: Require a fragment for a change people see
-        if: ${{ !contains(fromJSON(needs.changes.outputs.labels), 'no-changelog') && github.event.pull_request.user.login != 'dependabot[bot]' }}
+        if: ${{ !contains(fromJSON(needs.changes.outputs.labels || '[]'), 'no-changelog') && github.event.pull_request.user.login != 'dependabot[bot]' }}
         run: cargo xtask changes require --base HEAD^1
 
   secrets:
@@ -256,7 +256,7 @@ jobs:
   rust-macos:
     name: rust gate (macos ${{ matrix.part }})
     needs: changes
-    if: ${{ !cancelled() && needs.changes.outputs.native != 'false' && (github.event_name != 'pull_request' || contains(fromJSON(needs.changes.outputs.labels), 'macos')) }}
+    if: ${{ !cancelled() && needs.changes.outputs.native != 'false' && (github.event_name != 'pull_request' || needs.changes.outputs.labels == '' || contains(fromJSON(needs.changes.outputs.labels || '[]'), 'macos')) }}
     runs-on: macos-15
     timeout-minutes: 30
     strategy:
@@ -399,7 +399,7 @@ jobs:
   fixtures-macos:
     name: fixtures (macos)
     needs: changes
-    if: ${{ !cancelled() && needs.changes.outputs.native != 'false' && (github.event_name != 'pull_request' || contains(fromJSON(needs.changes.outputs.labels), 'macos')) }}
+    if: ${{ !cancelled() && needs.changes.outputs.native != 'false' && (github.event_name != 'pull_request' || needs.changes.outputs.labels == '' || contains(fromJSON(needs.changes.outputs.labels || '[]'), 'macos')) }}
     runs-on: macos-15
     timeout-minutes: 20
     steps:
@@ -947,7 +947,7 @@ jobs:
   android:
     name: android
     needs: changes
-    if: ${{ !cancelled() && (github.event_name == 'push' || github.event_name == 'schedule' || ((needs.changes.outputs.labels == '' || contains(fromJSON(needs.changes.outputs.labels || '[]'), 'mobile')) && needs.changes.outputs.device-tests != 'false')) }}
+    if: ${{ !cancelled() && (github.event_name == 'push' || github.event_name == 'schedule' || needs.changes.outputs.labels == '' || (github.event_name == 'pull_request' && needs.changes.outputs.device-tests != 'false')) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     permissions:
@@ -994,7 +994,7 @@ jobs:
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
 
-      - name: Run the slow Android specs nightly, or when a mobile pull request changes scheduled rescans
+      - name: Run the slow Android specs nightly, or when a pull request changes scheduled rescans
         id: slow-specs
         env:
           GH_TOKEN: ${{ github.token }}
@@ -1038,7 +1038,7 @@ jobs:
   ios:
     name: ios
     needs: changes
-    if: ${{ !cancelled() && (github.event_name == 'push' || github.event_name == 'schedule' || ((needs.changes.outputs.labels == '' || contains(fromJSON(needs.changes.outputs.labels || '[]'), 'mobile')) && needs.changes.outputs.device-tests != 'false')) }}
+    if: ${{ !cancelled() && (github.event_name == 'push' || github.event_name == 'schedule' || needs.changes.outputs.labels == '' || (github.event_name == 'pull_request' && needs.changes.outputs.device-tests != 'false')) }}
     runs-on: macos-15
     timeout-minutes: 60
     steps:
