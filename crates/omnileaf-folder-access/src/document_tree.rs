@@ -1182,6 +1182,17 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn leaves_a_cloud_folder_alone_until_a_book_only_looked_at_is_opened() {
+        let shelf = SharedShelf::just_launched(IN_A_CLOUD).await;
+        let [first, _] = first_two_books(&shelf.library).await;
+
+        let asked = shelf.ready(first, ReadyCause::SeriesShown).await;
+
+        assert_eq!(asked, (0, 0));
+        assert_eq!(shelf.listings_and_opens_to_open(first).await.0, 3);
+    }
+
+    #[tokio::test]
     async fn makes_the_book_up_next_ready_in_a_cloud_folder() {
         let shelf = SharedShelf::just_launched(IN_A_CLOUD).await;
         let [first, _] = first_two_books(&shelf.library).await;

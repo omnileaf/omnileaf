@@ -28,6 +28,7 @@ use crate::{
     library::BookToOpen,
     library_book::kind_and_numbers,
     library_folder::root_folder,
+    network_share::may_be_in_a_cloud,
     open_books::{BookFileAt, LastOpened, OpenBook, OpenBooks, PageAt},
     page_lane::{AskedPageError, PageLane},
     page_panels::PanelAccess,
@@ -35,7 +36,7 @@ use crate::{
         PageSizes, SizeFills, SizeScan, SizeWindow, SolidSizeScan, one_size_read_per_page,
         opening_window, probe_window,
     },
-    ready_book::{NextBookJob, PreparedBook, ReadyBook, ReadyBookRequest, Readying},
+    ready_book::{NextBookJob, PreparedBook, ReadyBook, ReadyBookRequest, ReadyCause, Readying},
     side_borders::{BookLeft, Measuring, book_side_borders},
 };
 
@@ -475,7 +476,7 @@ impl Pages {
         let readying = &preparation.readied;
         let job = tokio::select! {
             () = readying.settling().settled() => return,
-            job = self.ready_job(library, request.book, readying) => job,
+            job = self.ready_job(library, request, readying) => job,
         };
         if let Some(job) = job {
             let discarded = self.speculation.queue(|queue| {
@@ -492,11 +493,19 @@ impl Pages {
         readying.settling().settled().await;
     }
 
-    async fn ready_job(&self, library: &Library, id: BookId, readying: &Readying) -> Option<Job> {
-        let found = library.book_to_read(id).await.inspect_err(|error| {
+    async fn ready_job(
+        &self,
+        library: &Library,
+        request: ReadyBookRequest,
+        readying: &Readying,
+    ) -> Option<Job> {
+        let found = library.book_to_read(request.book).await.inspect_err(|error| {
             tracing::debug!(error = %describe_error(error), "leave a book unready that can't be found");
         }).ok()??;
         if found.needs_verification || found.file == BookFileId::UNSTORED {
+            return None;
+        }
+        if request.cause == ReadyCause::SeriesShown && may_be_in_a_cloud(&found.root) {
             return None;
         }
         let file = BookFileAt {
@@ -2120,7 +2129,7 @@ mod tests {
                 ReadyBookRequest {
                     generation: 1,
                     book: books[0],
-                    cause: crate::ReadyCause::UpNext,
+                    cause: ReadyCause::UpNext,
                     crop: PageCrop::Whole,
                 },
             )
@@ -2189,7 +2198,7 @@ mod tests {
                 ReadyBookRequest {
                     generation: 1,
                     book: books[0],
-                    cause: crate::ReadyCause::UpNext,
+                    cause: ReadyCause::UpNext,
                     crop: PageCrop::Whole,
                 },
             )
