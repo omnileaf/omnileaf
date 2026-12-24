@@ -249,13 +249,16 @@ export class RestoreFlow {
       : undefined;
   }
 
-  /** Goes on with work begun before the page was opened as if the page had begun it. */
-  async resume(work: BackupWork): Promise<void> {
+  /** Goes on with work begun before the page was opened as if the page had begun it, once `getReady` has put the page where its end belongs. */
+  async resume(
+    work: BackupWork,
+    getReady: () => Promise<void> = () => Promise.resolve(),
+  ): Promise<void> {
     const { kind } = work;
     if (kind.kind === "gettingFile") {
       this.#source = kind.source;
       this.step = { kind: "choosing" };
-      const ended = await this.#follow(work);
+      const ended = await this.#follow(work, getReady);
       this.step = IDLE;
       if (ended !== undefined) {
         this.#arrived(ended.outcome);
@@ -278,7 +281,7 @@ export class RestoreFlow {
       isRestoring: true,
     };
     this.step = step;
-    const ended = await this.#follow(work);
+    const ended = await this.#follow(work, getReady);
     if (ended === undefined) {
       this.step = IDLE;
     } else {
@@ -286,9 +289,13 @@ export class RestoreFlow {
     }
   }
 
-  #follow(work: BackupWork): Promise<EndedWork | undefined> {
+  async #follow(
+    work: BackupWork,
+    getReady: () => Promise<void>,
+  ): Promise<EndedWork | undefined> {
     const following = this.#works.follow(work);
     this.#leaveWork = following.leave;
+    await getReady();
     return following.result();
   }
 

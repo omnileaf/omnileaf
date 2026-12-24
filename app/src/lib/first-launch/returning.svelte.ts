@@ -188,22 +188,36 @@ export class Returning {
       return;
     }
     const { kind } = work;
-    const resuming = (): Promise<void> => this.flow.resume(work);
+    const resumingAt = (...steps: FirstLaunchStep[]): Promise<void> =>
+      this.flow.resume(work, () => this.#goThrough(steps));
     if (kind.kind === "gettingFile") {
       if (kind.source.kind === "home") {
-        await this.#readNewest("home", resuming);
+        await this.#readNewest("home", () => resumingAt("home"));
       } else {
         this.#source = "file";
-        await this.#settleAfter(resuming());
+        await this.#settleAfter(resumingAt("welcome-back"), "welcome-back");
       }
     } else if (kind.kind === "restoring" && kind.previewed !== null) {
       this.#source = kind.source.kind;
-      this.preview =
-        this.#source === "home" ? undefined : kind.previewed.preview;
-      await this.#restoreAt(
-        this.#source === "home" ? "home" : "your-backup",
-        resuming,
-      );
+      if (kind.source.kind === "home") {
+        this.#olderDay = kind.source.olderDay ?? undefined;
+        await this.#restoreAt("home", () => resumingAt("home"));
+      } else {
+        this.preview = kind.previewed.preview;
+        await this.#restoreAt("your-backup", () =>
+          resumingAt("welcome-back", "your-backup"),
+        );
+      }
+    }
+  }
+
+  /** Puts the steps that lead to where the person was back into a history a page load emptied. */
+  async #goThrough(steps: readonly FirstLaunchStep[]): Promise<void> {
+    if (this.history.step() === steps.at(-1)) {
+      return;
+    }
+    for (const step of steps) {
+      await this.history.push(step);
     }
   }
 
@@ -348,8 +362,10 @@ export class Returning {
   }
 
   /** Lets go of a backup read only once the person had left the step that asked for it. */
-  async #settleAfter(asked: Promise<void>): Promise<void> {
-    const from = this.history.step();
+  async #settleAfter(
+    asked: Promise<void>,
+    from: FirstLaunchStep = this.history.step(),
+  ): Promise<void> {
     await asked;
     if (this.history.step() === from) {
       await this.#settle();
