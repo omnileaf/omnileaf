@@ -105,7 +105,7 @@ test.describe("a book of tall pages", () => {
 
     await page
       .getByRole("button", { name: "Left to right", exact: true })
-      .click();
+      .press("Enter");
 
     await expect(
       page.getByRole("menuitemradio", { name: "Automatic (long strip)" }),
@@ -189,19 +189,23 @@ test.describe("Settings > Reader", () => {
       await openBook(page, {
         "omnileaf.readingMode.newSeries": "leftToRight",
       });
-      await page.getByRole("button", { name: "Right to left AUTO" }).click();
+      await page
+        .getByRole("button", { name: "Right to left AUTO" })
+        .press("Enter");
       await page
         .getByRole("menuitemradio", { name: "Left to right", exact: true })
-        .click();
+        .press("Enter");
       await page
         .getByRole("button", { name: "Left to right", exact: true })
-        .click();
+        .press("Enter");
       const automatic = page.getByRole("menuitemradio", {
         name: "Automatic (right to left)",
       });
       await expect(automatic).not.toBeChecked();
       await page.keyboard.press("Escape");
-      await openSettings(page);
+      await page
+        .getByRole("button", { name: "Reading settings", exact: true })
+        .press("Enter");
 
       const choice = page.getByRole("combobox", { name: "Reading mode" });
       await expect(choice.locator("option").first()).toHaveText(
