@@ -7,7 +7,12 @@ import {
   framesPassed,
   test,
 } from "./fixtures.ts";
-import { BOOK_ID, readerBackend, servePages } from "./reader-book.ts";
+import {
+  BOOK_ID,
+  PAGE_COUNT,
+  readerBackend,
+  servePages,
+} from "./reader-book.ts";
 import { stopTheClock } from "./stopped-clock.ts";
 
 const OPENING = {
@@ -18,6 +23,8 @@ const HOLD_AHEAD_MS = 500;
 const WAIT_PAST_DOUBLE_TAP_MS = 600;
 const TAPS_APART_MS = 150;
 const TAPPED_MS = 40;
+const LONG_AGO_MS = 1000;
+const FLICK_PX = -90;
 const SLOW_MOVES = 60;
 const SLOW_MOVE_PX = -1 / 3;
 const ROUNDING_PX = 1.5;
@@ -123,6 +130,14 @@ async function handOn(page: Page): Promise<Hand> {
   };
 }
 
+async function tapTwiceBeforeAnyClick(hand: Hand): Promise<void> {
+  const secondAt = hand.now + TAPS_APART_MS;
+  await hand.press({ id: A });
+  await hand.lift({ id: A, at: hand.now + TAPPED_MS });
+  await hand.press({ id: B, at: secondAt });
+  await hand.lift({ id: B, at: secondAt + TAPPED_MS });
+}
+
 async function tapThenPressAgain(hand: Hand): Promise<void> {
   await hand.press({ id: A });
   await hand.lift({ id: A, at: hand.now + TAPPED_MS });
@@ -130,6 +145,68 @@ async function tapThenPressAgain(hand: Hand): Promise<void> {
   await hand.press({ id: B, at: hand.now + TAPS_APART_MS });
   await hand.lift({ id: B, at: hand.now + TAPS_APART_MS + TAPPED_MS });
 }
+
+async function expectZoomedOnPage14(page: Page): Promise<void> {
+  await page.clock.runFor(WAIT_PAST_DOUBLE_TAP_MS);
+  await expect(zoomed(page)).toBeVisible();
+  await expect(restingCount(page)).toHaveCount(1);
+  await expect(page.getByRole("slider", { name: "Page" })).toHaveAttribute(
+    "aria-valuetext",
+    `Page 14 of ${String(PAGE_COUNT)}`,
+  );
+}
+
+for (const named of ["named", "unnamed"] as const) {
+  test(
+    `zooms on two taps whose ${named} clicks both come after the second press`,
+    { tag: "@native" },
+    async ({ page }) => {
+      const hand = await handOn(page);
+
+      await tapTwiceBeforeAnyClick(hand);
+      await hand.click(A, named);
+      await hand.click(B, named);
+
+      await expectZoomedOnPage14(page);
+    },
+  );
+}
+
+test(
+  "zooms on a double tap with unnamed clicks after a press that never became one",
+  { tag: "@native" },
+  async ({ page }) => {
+    const hand = await handOn(page);
+    await hand.press({ id: C, at: hand.now - LONG_AGO_MS });
+    await hand.lift({ id: C, at: hand.now - LONG_AGO_MS / 2 });
+
+    await hand.press({ id: A });
+    await hand.lift({ id: A, at: hand.now + TAPPED_MS });
+    await hand.click(A, "unnamed");
+    await hand.press({ id: B, at: hand.now + TAPS_APART_MS });
+    await hand.lift({ id: B, at: hand.now + TAPS_APART_MS + TAPPED_MS });
+    await hand.click(B, "unnamed");
+
+    await expectZoomedOnPage14(page);
+  },
+);
+
+test(
+  "keeps the zoom when a finger drags between the two clicks of a double tap",
+  { tag: "@native" },
+  async ({ page }) => {
+    const hand = await handOn(page);
+    await tapTwiceBeforeAnyClick(hand);
+
+    await hand.click(A);
+    await hand.press({ id: C, at: hand.now + 2 * TAPS_APART_MS });
+    await hand.move({ id: C, across: FLICK_PX });
+    await hand.click(B);
+    await hand.lift({ id: C, across: FLICK_PX });
+
+    await expectZoomedOnPage14(page);
+  },
+);
 
 for (const { way, across } of [
   { way: "left", across: SLOW_MOVE_PX },

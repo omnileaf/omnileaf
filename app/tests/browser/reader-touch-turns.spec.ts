@@ -78,6 +78,9 @@ const BUSY_REQUEST = "/busy-until-answered";
 const EARLY_LANDINGS_MS = [0, 100, 300];
 const FINGER_HANDOVER_MS = 50;
 const FLICK_PX = -90;
+const BETWEEN_FLICKS_MS = 100;
+const SECOND_FINGER_AWAY = { x: 150, y: 20 };
+const PINCHED_PX = 40;
 const FINGER_SLOP_PX = 20;
 const AWAY_FROM_THE_TAP = { x: 60, y: 160 };
 const ARROW_RIGHT = {
@@ -1646,6 +1649,69 @@ test.describe(
         await expectOnPage(page, 14);
       });
     }
+
+    test("keeps the zoom and the page when two fingers land to pinch", async ({
+      page,
+    }) => {
+      await servePages(page);
+      await openBookWith(page, { pageTurn: "slide" });
+      const session = await page.context().newCDPSession(page);
+      await hideControls(page, session);
+      const touch = async (
+        type: "touchStart" | "touchMove" | "touchEnd",
+        touchPoints: (Point & { id: number })[],
+      ): Promise<void> => {
+        await session.send("Input.dispatchTouchEvent", { type, touchPoints });
+      };
+
+      const middle = await doubleTapThenLandEarly(page, session, {
+        landsAfterMs: BETWEEN_FLICKS_MS,
+        gesture: (at) => [
+          touch("touchStart", [{ id: 0, ...at }]),
+          touch("touchStart", [
+            { id: 0, ...at },
+            { id: 1, ...movedBy(at, SECOND_FINGER_AWAY) },
+          ]),
+        ],
+      });
+      const second = {
+        id: 1,
+        ...movedBy(middle, { x: SECOND_FINGER_AWAY.x - PINCHED_PX, y: 20 }),
+      };
+      await touch("touchMove", [
+        { id: 0, ...movedBy(middle, { x: PINCHED_PX, y: 0 }) },
+        second,
+      ]);
+      await touch("touchEnd", [second]);
+      await touch("touchEnd", []);
+      await waitPastDoubleTap(page);
+
+      await expect(page.getByText("200%", { exact: false })).toBeVisible();
+      await expectOnPage(page, 14);
+    });
+
+    test("keeps the zoom and the page through two quick flicks", async ({
+      page,
+    }) => {
+      await servePages(page);
+      await openBookWith(page, { pageTurn: "slide" });
+      const session = await page.context().newCDPSession(page);
+      await hideControls(page, session);
+      const flick = (from: Point): Promise<void>[] => [
+        fingerDown(session, from),
+        moveFingerAtOnce(session, movedBy(from, { x: FLICK_PX, y: 0 })),
+        liftFinger(session),
+      ];
+
+      await doubleTapThenLandEarly(page, session, {
+        landsAfterMs: BETWEEN_FLICKS_MS,
+        gesture: (from) => [...flick(from), ...flick(from)],
+      });
+      await waitPastDoubleTap(page);
+
+      await expect(page.getByText("200%", { exact: false })).toBeVisible();
+      await expectOnPage(page, 14);
+    });
 
     test("zooms on the point tapped, however soon the finger is back", async ({
       page,

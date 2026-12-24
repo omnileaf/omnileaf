@@ -1920,7 +1920,7 @@
   let waitingTap: ReturnType<typeof setTimeout> | undefined;
   let tappedWith = "";
   let applyMouseZoomPoint: (() => void) | undefined;
-  /** The last two presses, newest first, since a busy page can get the press after a tap before that tap's click. */
+  /** Presses whose click is still due, newest first, since a busy page can get many presses before the first one's click. */
   let presses: readonly ReaderPress[] = [];
   let isZoomLanding = $state(false);
   let zoomExpectation: ReturnType<typeof setTimeout> | undefined;
@@ -1938,8 +1938,11 @@
 
   /** Leaves no tapped zone focused, so Space goes on turning pages rather than pressing the zone tapped last. */
   function onZone(event: MouseEvent, zone: ReaderAction): void {
-    if (isPointerClick(event) && event.currentTarget instanceof HTMLElement) {
-      event.currentTarget.blur();
+    if (isPointerClick(event)) {
+      presses = pressesDueAfter(event);
+      if (event.currentTarget instanceof HTMLElement) {
+        event.currentTarget.blur();
+      }
     }
     const action = zoneAction(zone, viewportScale);
     const wasSecondTapOfTheTurnIn = isSecondTapOfTheTurnIn;
@@ -1970,7 +1973,8 @@
     const isZoomTap =
       press !== undefined &&
       (press.isSecondTap || (press.isInWindow && waitingTap !== undefined));
-    presses = presses.filter((kept) => kept !== press);
+    const isNamed = pointerIdOf(event) !== undefined;
+    presses = isZoomTap && !isNamed ? [] : pressesDueAfter(event);
     dropWaitingTap();
     if (swipe.isClickASwipe()) {
       return;
@@ -1979,19 +1983,40 @@
       zoomOnDoubleTap(event);
       return;
     }
-    endZoomLanding();
-    const waitMs = Math.max(
-      tapWindow.leftAfter(performance.now()),
-      WAITING_TOUCH_MS,
+    const second = presses.findLast((due) => due.isInWindow);
+    if (second === undefined) {
+      endZoomLanding();
+    } else if (isNamed && press !== undefined) {
+      presses = presses.map((due) =>
+        due === second ? { ...due, isSecondTap: true } : due,
+      );
+      return;
+    }
+    waitForTouch(
+      Math.max(tapWindow.leftAfter(performance.now()), WAITING_TOUCH_MS),
+      toggleOnWaitingTap,
+      (timer) => {
+        waitingTap = timer;
+      },
     );
+  }
+
+  /** Gives a touch that already waits time to arrive when a busy page runs the timer late. */
+  function waitForTouch(
+    waitMs: number,
+    done: () => void,
+    keep: (timer: ReturnType<typeof setTimeout>) => void,
+  ): void {
     const endsAt = performance.now() + waitMs;
-    waitingTap = setTimeout(() => {
-      if (performance.now() - endsAt > LATE_TIMER_MS) {
-        waitingTap = setTimeout(toggleOnWaitingTap, WAITING_TOUCH_MS);
-        return;
-      }
-      toggleOnWaitingTap();
-    }, waitMs);
+    keep(
+      setTimeout(() => {
+        if (performance.now() - endsAt > LATE_TIMER_MS) {
+          keep(setTimeout(done, WAITING_TOUCH_MS));
+          return;
+        }
+        done();
+      }, waitMs),
+    );
   }
 
   function toggleOnWaitingTap(): void {
@@ -2004,11 +2029,31 @@
     waitingTap = undefined;
   }
 
-  /** WebKit and Chromium name the finger behind a click, and a click that names none belongs to the last press. */
+  /** Safari names the finger behind a click only from iOS 18.2, so on an older one the last press stands for every click. */
   function pressOf(click: MouseEvent): ReaderPress | undefined {
-    const pointerId =
-      click instanceof PointerEvent ? click.pointerId : undefined;
-    return presses.find((press) => press.pointerId === pointerId) ?? presses[0];
+    const pointerId = pointerIdOf(click);
+    return pointerId === undefined
+      ? presses[0]
+      : presses.find((press) => press.pointerId === pointerId);
+  }
+
+  /** Clicks come in the order of their presses, so one that names its finger settles every press before it too. */
+  function pressesDueAfter(click: MouseEvent): readonly ReaderPress[] {
+    if (pointerIdOf(click) === undefined) {
+      return presses.slice(0, 1);
+    }
+    const press = pressOf(click);
+    return press === undefined
+      ? presses
+      : presses.slice(0, presses.indexOf(press));
+  }
+
+  function pointerIdOf(click: MouseEvent): number | undefined {
+    return click instanceof PointerEvent ? click.pointerId : undefined;
+  }
+
+  function dropPress(event: PointerEvent): void {
+    presses = presses.filter(({ pointerId }) => pointerId !== event.pointerId);
   }
 
   /** Has the page follow a finger itself until the zoomed page is drawn, since the browser holds a touch to the ways the page could move when it landed. */
@@ -2149,7 +2194,7 @@
     const isInWindow = tapWindow.isSecondTap(notePress(event)) && !isOffPages;
     const isSecondTap = isInWindow && waitingTap !== undefined;
     const { pointerId, clientX: x, clientY: y } = event;
-    presses = [{ pointerId, isInWindow, isSecondTap }, ...presses.slice(0, 1)];
+    presses = [{ pointerId, isInWindow, isSecondTap }, ...presses];
     fingerPan = isZoomLanding ? { pointerId, x, y } : undefined;
     if (isSecondTap) {
       dropWaitingTap();
@@ -2197,15 +2242,20 @@
     noteLift(event);
     if (isPannedHere(event)) {
       panUnderFinger(event);
+      if (swipe.ended(event) !== undefined) {
+        dropPress(event);
+      }
       swipe.cancelled();
       settleSlide();
       return;
     }
+    const isSwiper = swipe.isMadeBy(event);
     const turn = swipe.ended(event);
-    if (
-      turn === undefined &&
+    if (turn !== undefined) {
+      dropPress(event);
+    } else if (
       event.pointerType !== "mouse" &&
-      presses[0]?.isInWindow === true &&
+      isSecondPress(event) &&
       isOnMiddleZone(event) &&
       !isPagePanning
     ) {
@@ -2214,7 +2264,16 @@
     if (turn !== undefined && !isPagePanning && !pansOriginalAcross) {
       turnBy(TURN_STEPS[inReadingOrder(turn, reading.direction)]);
     }
-    settleSlide();
+    if (isSwiper) {
+      settleSlide();
+    }
+  }
+
+  function isSecondPress(event: PointerEvent): boolean {
+    return presses.some(
+      ({ pointerId, isInWindow }) =>
+        isInWindow && pointerId === event.pointerId,
+    );
   }
 
   function swallowClickOfASwipe(event: MouseEvent): void {
@@ -2229,9 +2288,12 @@
     onpointerdown: onSwipeStart,
     onpointermove: onSwipeMove,
     onpointerup: onSwipeEnd,
-    onpointercancel: () => {
-      swipe.cancelled();
-      settleSlide();
+    onpointercancel: (event: PointerEvent) => {
+      dropPress(event);
+      if (swipe.isMadeBy(event)) {
+        swipe.cancelled();
+        settleSlide();
+      }
     },
   };
 
