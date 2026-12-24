@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 
-import { keptTop } from "./library-place";
+import { keptTop, resizedTop } from "./library-place";
 
 const VIEW = { view: { top: 100, bottom: 900 } };
 
@@ -24,4 +24,22 @@ test("keeps a row clear of bars grown taller since, and as far under them as bef
   expect(keptTop({ ...VIEW, top: 108, height: 200 }, 200, 142)).toBe(142);
   expect(keptTop({ ...VIEW, top: 340, height: 200 }, 200, 142)).toBe(340);
   expect(keptTop({ ...VIEW, top: 50, height: 200 }, 200, 142)).toBe(92);
+});
+
+const NARROWER = { top: 60, bottom: 400 };
+
+test("keeps the first row first at another size, as far under the bars for its height as before", () => {
+  const row = { ...VIEW, top: 150, height: 200 };
+
+  expect(resizedTop(row, 100, NARROWER)).toBe(85);
+  expect(resizedTop({ ...row, top: 315 }, 100, NARROWER)).toBe(160);
+  expect(resizedTop({ ...row, top: 50 }, 100, NARROWER)).toBe(35);
+});
+
+test("keeps a focused row where it was at another size, and all of it in view", () => {
+  const row = { ...VIEW, top: 250, height: 200, isFocused: true };
+
+  expect(resizedTop(row, 100, NARROWER)).toBe(210);
+  expect(resizedTop({ ...row, top: 700 }, 100, NARROWER)).toBe(300);
+  expect(resizedTop({ ...row, top: 700 }, 500, NARROWER)).toBe(60);
 });
