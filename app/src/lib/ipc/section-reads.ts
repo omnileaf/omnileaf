@@ -21,14 +21,20 @@ const EVERYTHING: LibraryListing["filter"] = {
   smart: [],
 };
 
-function notInstalled(): never {
-  throw new Error("the fake backend reads sections only once installed");
+class LeftToItsLists extends Error {
+  constructor() {
+    super("the fake backend reads sections only once installed");
+  }
+}
+
+function leftToItsLists(): never {
+  throw new LeftToItsLists();
 }
 
 /** Stands for a backend that answers for the parts of the Library from its own lists, whichever of those a test replaces. */
 export const FROM_ITS_LISTS: SectionReads = {
-  librarySeriesPlace: notInstalled,
-  librarySeriesThrough: notInstalled,
+  librarySeriesPlace: leftToItsLists,
+  librarySeriesThrough: leftToItsLists,
 };
 
 function pageOf(
@@ -95,20 +101,33 @@ async function placeOf(
   return listed.series.filter(({ id }) => before.has(id)).length;
 }
 
-/** Answers for the parts of the Library by reading the backend's own lists, unless it has answers of its own. */
+async function orFromItsLists<Answer>(
+  own: () => Answer | Promise<Answer>,
+  fromItsLists: () => Promise<Answer>,
+): Promise<Answer> {
+  try {
+    return await own();
+  } catch (error) {
+    if (error instanceof LeftToItsLists) {
+      return fromItsLists();
+    }
+    throw error;
+  }
+}
+
+/** Answers for the parts of the Library by reading the backend's own lists, unless it has answers of its own, however those are wrapped. */
 export function answeringForSections(backend: FakeBackend): FakeBackend {
-  const { librarySeriesPlace: place, librarySeriesThrough: through } = backend;
   return {
     ...backend,
-    librarySeriesPlace:
-      place === FROM_ITS_LISTS.librarySeriesPlace
-        ? (section, series, listing) =>
-            placeOf(backend, section, series, listing)
-        : place,
-    librarySeriesThrough:
-      through === FROM_ITS_LISTS.librarySeriesThrough
-        ? (section, rows, listing) =>
-            readThrough(backend, section, rows, listing)
-        : through,
+    librarySeriesPlace: (section, series, listing) =>
+      orFromItsLists(
+        () => backend.librarySeriesPlace(section, series, listing),
+        () => placeOf(backend, section, series, listing),
+      ),
+    librarySeriesThrough: (section, rows, listing) =>
+      orFromItsLists(
+        () => backend.librarySeriesThrough(section, rows, listing),
+        () => readThrough(backend, section, rows, listing),
+      ),
   };
 }
