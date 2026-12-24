@@ -22,6 +22,8 @@
   import WindowsInfoBar from "./WindowsInfoBar.svelte";
 
   const DISMISS_ICON_SIZE = 16;
+  const LINES_UNDER_TITLE = 2;
+  const LINES_WITH_ROOM_FOR_ACTION = 4;
 
   const TONES = {
     plain:
@@ -58,7 +60,9 @@
     shortcut,
     children,
     actions,
+    titleLines,
     isDismissable = true,
+    dismissal,
     folderNoticeId,
     onDismiss,
   }: {
@@ -73,7 +77,9 @@
     shortcut?: { readonly label: string; readonly keys: string } | undefined;
     children?: Snippet;
     actions?: Snippet | undefined;
+    titleLines?: number | undefined;
     isDismissable?: boolean;
+    dismissal?: NoticeAction | undefined;
     folderNoticeId?: string | undefined;
     onDismiss: () => void;
   } = $props();
@@ -86,7 +92,21 @@
   const isStacked = $derived(actions !== undefined);
   const snackbar = $derived(isStacked ? SNACKBAR.stacked : SNACKBAR.row);
   const isTall = $derived(
-    body !== undefined || children !== undefined || isStacked,
+    titleLines !== undefined ||
+      body !== undefined ||
+      children !== undefined ||
+      isStacked,
+  );
+  const putsActionUnderTitle = $derived(
+    (titleLines ?? 0) >= LINES_WITH_ROOM_FOR_ACTION,
+  );
+  const shownTitleLines = $derived(
+    titleLines === undefined || !putsActionUnderTitle
+      ? titleLines
+      : titleLines - LINES_UNDER_TITLE,
+  );
+  const closing = $derived<NoticeAction>(
+    dismissal ?? { label: m.notice_dismiss(), run: onDismiss },
   );
   const runsTitleIntoBody = $derived(
     isSnackbar &&
@@ -111,7 +131,9 @@
     {shortcut}
     {children}
     {actions}
+    {titleLines}
     {isDismissable}
+    dismissal={closing}
     {folderNoticeId}
     {onDismiss}
   />
@@ -124,7 +146,9 @@
       isSnackbar
         ? snackbar.card
         : [
-            "gap-md py-md ps-lg pe-sm",
+            "py-md ps-lg pe-sm",
+            titleLines === undefined ? "gap-md" : "gap-sm",
+            putsActionUnderTitle && "flex-wrap",
             isStacked ? "flex-wrap items-start" : "items-center",
           ],
       TONES[tone],
@@ -170,7 +194,14 @@
             {/each}
           </div>
         {:else}
-          <p class={["text-label font-medium", look.title]}>
+          <p
+            class={[
+              "text-label font-medium",
+              look.title,
+              titleLines !== undefined && "line-clamp-(--title-lines)",
+            ]}
+            style:--title-lines={shownTitleLines}
+          >
             {#if typeof title === "string"}
               {title}
             {:else}
@@ -195,11 +226,16 @@
       <Button
         type="button"
         look="inverse"
+        aria-label={action.spokenLabel}
         aria-keyshortcuts={shortcut?.keys}
         class={[
           "px-lg text-label max-inline-3/5 min-block-touch-target desktop:rounded-toast-action desktop:px-sm desktop:text-caption desktop:min-block-xl",
           ACTION_TONES[tone],
           look.action,
+          titleLines !== undefined &&
+            (putsActionUnderTitle
+              ? "order-last basis-full max-inline-full"
+              : "-my-sm shrink-0"),
         ]}
         onclick={() => {
           onDismiss();
@@ -216,9 +252,9 @@
     {/if}
     {#if isDismissable}
       <Tooltip
-        label={m.notice_dismiss()}
-        aria-label={m.notice_dismiss()}
-        onclick={onDismiss}
+        label={closing.label}
+        aria-label={closing.label}
+        onclick={closing.run}
       >
         {#snippet child({ props })}
           <Button

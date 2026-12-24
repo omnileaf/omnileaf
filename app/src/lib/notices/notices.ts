@@ -38,6 +38,8 @@ export function noticeSurfaceOn(platform: Platform): NoticeSurface {
 
 export interface NoticeAction {
   readonly label: string;
+  /** What a screen reader hears where the label leaves out what it acts on. */
+  readonly spokenLabel?: string;
   readonly run: () => void;
 }
 
