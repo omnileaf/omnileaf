@@ -195,7 +195,7 @@ export class BackupsPage {
         made.status === "error"
           ? { kind: "broke" }
           : { kind: "backedUp", outcome: made.data };
-      if (await attending.claim(isFailure(outcome))) {
+      if ((await attending.claim(isFailure(outcome))) !== "elsewhere") {
         this.tell(outcome);
       }
       if (this.#isActive() && made.status === "ok") {

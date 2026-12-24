@@ -39,10 +39,13 @@ export interface TellingTimes {
   readonly isBookOpen: () => boolean;
 }
 
+/** Whose a result is: the page's own to tell, told or to be told elsewhere, or nobody's, since the backup it was about was let go first. */
+export type Claim = "own" | "elsewhere" | "letGo";
+
 /** A page's hold on a result it is about to tell in its own way, which leaving gives back to the app. */
 export interface Attending {
-  /** Waits until the result may be told, then answers whether it is the page's to tell; false once the page was left. */
-  readonly claim: (isFailure: boolean) => Promise<boolean>;
+  /** Waits until the result may be told, then answers whose it is; not the page's once the page was left. */
+  readonly claim: (isFailure: boolean) => Promise<Claim>;
   readonly leave: () => void;
 }
 
@@ -67,7 +70,7 @@ export interface PageBackupWork {
 /** The work of a page whose results nothing else follows, so each is its own to tell. */
 export const UNFOLLOWED_WORK: PageBackupWork = {
   attend: () => ({
-    claim: () => Promise.resolve(true),
+    claim: () => Promise.resolve("own"),
     leave: () => undefined,
   }),
   unattended: () => undefined,
@@ -76,6 +79,12 @@ export const UNFOLLOWED_WORK: PageBackupWork = {
     leave: () => undefined,
   }),
 };
+
+interface Hold {
+  readonly matches: (work: BackupWork) => boolean;
+  /** Whether the work was ever listed, so its absence tells that it was taken off. */
+  wasListed: boolean;
+}
 
 function hasEnded(work: BackupWork): work is EndedWork {
   return work.outcome !== null;
@@ -120,7 +129,8 @@ export function isFailure(outcome: BackupWorkOutcome): boolean {
 /** Every piece of backup work the app has, wherever the reader is: what runs, and each result told once, by the page that waits for it or else by the app. */
 export class BackupWorks implements PageBackupWork {
   #list: BackupWorkList = $state.raw({ revision: 0, works: [] });
-  #held: readonly ((work: BackupWork) => boolean)[] = [];
+  #newestId = 0;
+  #held: readonly Hold[] = [];
   #waiting: readonly (() => boolean)[] = [];
   #telling: readonly number[] = [];
   #taken: readonly number[] = [];
@@ -177,7 +187,7 @@ export class BackupWorks implements PageBackupWork {
   }
 
   attend(kind: BackupWorkKind): Attending {
-    const earlier = this.#newestId();
+    const earlier = this.#newestId;
     const hold = this.#hold(
       (work) => work.kind.kind === kind && work.id > earlier,
     );
@@ -187,13 +197,16 @@ export class BackupWorks implements PageBackupWork {
         try {
           await this.#until(() => hold.isLeft() || this.#mayTell(isFailure));
           if (hold.isLeft()) {
-            return false;
+            return "elsewhere";
           }
           await this.#readAgain();
           const own = this.#list.works.findLast(
             (work) => hold.matches(work) && hasEnded(work),
           );
-          return own === undefined || (await this.#take(own.id));
+          if (own === undefined) {
+            return hold.wasListed() ? "letGo" : "own";
+          }
+          return (await this.#take(own.id)) ? "own" : "elsewhere";
         } finally {
           hold.leave();
         }
@@ -234,14 +247,16 @@ export class BackupWorks implements PageBackupWork {
 
   #hold(matches: (work: BackupWork) => boolean) {
     let isLeft = false;
-    this.#held = [...this.#held, matches];
+    const hold: Hold = { matches, wasListed: false };
+    this.#held = [...this.#held, hold];
     return {
       matches,
+      wasListed: () => hold.wasListed,
       isLeft: () => isLeft,
       leave: () => {
         if (!isLeft) {
           isLeft = true;
-          this.#held = this.#held.filter((held) => held !== matches);
+          this.#held = this.#held.filter((held) => held !== hold);
           this.check();
         }
       },
@@ -249,11 +264,7 @@ export class BackupWorks implements PageBackupWork {
   }
 
   #isHeld(work: BackupWork): boolean {
-    return this.#held.some((matches) => matches(work));
-  }
-
-  #newestId(): number {
-    return Math.max(0, ...this.#list.works.map(({ id }) => id));
+    return this.#held.some(({ matches }) => matches(work));
   }
 
   #mayTell(isFailure: boolean): boolean {
@@ -288,6 +299,13 @@ export class BackupWorks implements PageBackupWork {
       ...list,
       works: list.works.filter(({ id }) => !this.#taken.includes(id)),
     };
+    this.#newestId = Math.max(
+      this.#newestId,
+      ...list.works.map(({ id }) => id),
+    );
+    for (const hold of this.#held) {
+      hold.wasListed ||= this.#list.works.some(hold.matches);
+    }
     this.check();
   }
 

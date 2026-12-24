@@ -111,7 +111,8 @@ export class SaveCopy {
         this.password === "" ? null : this.password,
       );
       answer = saved.status === "error" ? undefined : saved.data;
-      isOwn = await attending.claim(answer?.kind !== "saved");
+      isOwn =
+        (await attending.claim(answer?.kind !== "saved")) !== "elsewhere";
     } finally {
       this.isSaving = false;
     }

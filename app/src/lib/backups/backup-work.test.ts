@@ -459,6 +459,24 @@ test("a backup the page let go of is not begun again before the app hears it was
   expect(flow.toResume).toBeUndefined();
 });
 
+test("a backup let go while nobody saw it arrive asks to be chosen again", async () => {
+  const at = app();
+  const flow = at.restoreFlow();
+  at.sight.isSeen = false;
+  const choosing = flow.choose({ kind: "file" });
+  await settled();
+  at.work.forget("gettingFile");
+
+  at.sight.isSeen = true;
+  at.works.check();
+  await choosing;
+
+  expect(flow.step.kind).toBe("idle");
+  expect(titles(at.shown)).toEqual([
+    "Couldn’t restore. Choose the backup again.",
+  ]);
+});
+
 test("a file refused after its page was left is told in the usual words", async () => {
   const at = app({ restore: "damaged" });
   const flow = at.restoreFlow();

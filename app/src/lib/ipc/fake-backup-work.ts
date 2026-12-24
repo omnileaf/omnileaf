@@ -72,6 +72,15 @@ export class FakeBackupWork {
     this.#end(this.#begin(kind, "restoring"), outcome);
   }
 
+  /** Takes off every result of a kind untold, as the core does once the backup it names was let go. */
+  forget(kind: Kind["kind"]): void {
+    this.#change(
+      this.#list.works.filter(
+        (work) => work.kind.kind !== kind || work.outcome === null,
+      ),
+    );
+  }
+
   tracking(answers: Tracked): Tracked {
     return {
       backUpNow: () =>

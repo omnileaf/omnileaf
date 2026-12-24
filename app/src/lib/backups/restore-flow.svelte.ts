@@ -157,14 +157,14 @@ export class RestoreFlow {
     const attending = this.#works.attend("gettingFile");
     this.#leaveWork = attending.leave;
     const chosen = await this.#chooseFrom(source);
-    const isOwn = await attending.claim(
+    const claim = await attending.claim(
       chosen.status === "error" || chosen.data.kind === "refused",
     );
     const wasLeft = chosen.status === "ok" && chosen.data.kind === "cancelled";
     if (before.kind === "preview" && !(wasLeft && this.#isActive())) {
       void this.restore.discardChosenBackup(before.handle);
     }
-    if (!isOwn) {
+    if (claim === "elsewhere") {
       this.step = IDLE;
       return;
     }
@@ -186,6 +186,11 @@ export class RestoreFlow {
     }
     if (chosen.data.kind === "cancelled") {
       this.step = before;
+      return;
+    }
+    if (claim === "letGo") {
+      this.step = IDLE;
+      this.#warn(m.backups_choose_again());
       return;
     }
     this.#show(chosen.data);
@@ -396,7 +401,7 @@ export class RestoreFlow {
       restored.status === "error"
         ? { kind: "broke" }
         : { kind: "restoreEnded", outcome: restored.data };
-    if (await attending.claim(isFailure(outcome))) {
+    if ((await attending.claim(isFailure(outcome))) !== "elsewhere") {
       await this.#ended(step, outcome);
     } else {
       this.step = IDLE;
@@ -489,7 +494,7 @@ export class RestoreFlow {
     const attending = this.#works.attend("undoing");
     const undone = await this.restore.undoRestore(safetyCopy);
     const answer = undone.status === "ok" ? undone.data : "failed";
-    if (await attending.claim(answer !== "undone")) {
+    if ((await attending.claim(answer !== "undone")) !== "elsewhere") {
       this.tellUndone(answer);
     }
     if (this.#isActive()) {
