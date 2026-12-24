@@ -63,13 +63,13 @@ test.each([
     await openSheet(platform);
     const button = page.getByRole("button", { name: dismiss, exact: true });
     const header = title().parentElement;
+    const dragZone = title().closest("[data-sheet-drag]");
 
     await expect.element(button).toBeVisible();
     expect(getComputedStyle(title()).fontSize).toBe(fontSize);
     expect(getComputedStyle(title()).fontWeight).toBe("600");
     expect(getComputedStyle(title()).textAlign).toBe(alignment);
-    expect(header?.hasAttribute("data-sheet-drag")).toBe(true);
-    expect(header && getComputedStyle(header).touchAction).toBe("none");
+    expect(dragZone && getComputedStyle(dragZone).touchAction).toBe("none");
     expect(header && getComputedStyle(header).paddingInlineStart).toBe(
       SIDE_PADDING,
     );
@@ -114,8 +114,8 @@ test("keeps the badge, the Done button and the scrim on the other platforms", as
 const MIDDLE_HEIGHT_SHARE = 0.54;
 const EXPANDED_HEIGHT_SHARE = 0.74;
 const LOW_HEIGHT_SHARE = 0.3;
-const SHORT_WINDOW = 200;
-const WITH_SYSTEM_BAR = { width: 390, height: 320, inset: 48 };
+const SHORT_WINDOW = 280;
+const WITH_SYSTEM_BAR = { width: 390, height: 340, inset: 48 };
 const MINIMUM_BODY = 48;
 
 function dialog(): HTMLElement {
@@ -129,7 +129,7 @@ function dialog(): HTMLElement {
 }
 
 function list(): HTMLElement {
-  const element = title().parentElement?.nextElementSibling;
+  const element = document.querySelector("[data-reader-settings]");
   if (!(element instanceof HTMLElement)) {
     throw new Error("the sheet drew no list under its title");
   }

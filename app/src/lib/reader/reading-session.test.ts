@@ -7,6 +7,7 @@ import "../../app.css";
 import type { Platform } from "#lib/ipc/bindings.ts";
 import { followCorePlatform } from "#lib/page/platform.ts";
 
+import { showReadingSettingsTab } from "../../../tests/components/reading-settings-tab";
 import { screenshotModeTurned } from "../../../tests/components/screenshot-mode";
 import WithAppContext from "../../../tests/components/WithAppContext.svelte";
 import ReadingSettingsHarness from "./ReadingSettingsHarness.svelte";
@@ -27,6 +28,8 @@ test.each(["android", "ios", "linux"] satisfies Platform[])(
       page: ReadingSettingsHarness,
       pageProps: { platform },
     });
+
+    await showReadingSettingsTab("Session");
 
     const session = page.getByRole("region", { name: "Session" });
     const duration = session.getByRole("combobox", { name: "Duration" });

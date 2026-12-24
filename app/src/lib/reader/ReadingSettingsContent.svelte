@@ -2,6 +2,7 @@
   import { RotateCcw } from "@lucide/svelte";
   import { type Snippet, tick } from "svelte";
   import { Button } from "#lib/components/ui/button/index.ts";
+  import { TabsContent } from "#lib/components/ui/tabs/index.ts";
 
   import { m } from "#lib/paraglide/messages.js";
 
@@ -24,6 +25,7 @@
   import PageTurnSpeedSelect from "./PageTurnSpeedSelect.svelte";
   import ReaderOrientationChoice from "./ReaderOrientationChoice.svelte";
   import ReadingModeSelect from "./ReadingModeSelect.svelte";
+  import type { ReadingSettingsTab } from "./reading-settings-tabs.ts";
   import ReadingSession from "./ReadingSession.svelte";
   import type { SessionTimer } from "./session-timer.svelte.ts";
   import {
@@ -46,6 +48,7 @@
   import VolumeKeysSwitch from "./VolumeKeysSwitch.svelte";
 
   let {
+    tab,
     orientation,
     settings,
     bookmarksPane,
@@ -56,6 +59,7 @@
     timer,
     progressLock,
   }: {
+    tab?: ReadingSettingsTab | undefined;
     orientation?: ReaderOrientation | undefined;
     settings: ReaderSettings;
     bookmarksPane?:
@@ -440,24 +444,129 @@
   </div>
 {/snippet}
 
-{#if bookmarksPane !== undefined && !isSavingPreset}
-  <Button
-    type="button"
-    look="quiet"
-    class="mbe-lg min-block-native-target"
-    aria-pressed={bookmarksPane.isShown}
-    onclick={bookmarksPane.toggle}
-  >
-    {m.reader_bookmark_notes()}
-  </Button>
-{/if}
-{#if bookmarksPane?.isShown === true}
-  {@render bookmarksPane.content()}
-{:else if isSavingPreset}
-  {@render presetForm()}
-{:else}
+{#snippet pagedPageRows()}
+  {@render pagedChoices()}
+  {@render cropRow()}
+  {@render pageCountRow()}
+  {@render pagedLight()}
+  {@render smartFeatures()}
+{/snippet}
+
+{#snippet stripPageRows()}
+  {@render section("reading", m.reader_reading_title(), stripModeRows)}
+  {@render section("screen", m.reader_screen_title(), stripPageScreenRows)}
+{/snippet}
+
+{#snippet stripModeRows()}
+  {@render applyToRow()}
+  {@render modeRow()}
+{/snippet}
+
+{#snippet stripPageScreenRows()}
+  {@render filterRows()}
+  {@render cropRow()}
+  {@render pageCountRow()}
+  {@render stripLight()}
+{/snippet}
+
+{#snippet pageRows()}
+  <div class={content.group}>
+    {#if isStrip}
+      {@render stripPageRows()}
+    {:else}
+      {@render pagedPageRows()}
+    {/if}
+  </div>
+{/snippet}
+
+{#snippet pagedTurningRows()}
+  {@render turningRows()}
+  {@render volumeKeysRow()}
+{/snippet}
+
+{#snippet controlsRows()}
+  <div class={content.group}>
+    {@render applyToRow()}
+    {#if isStrip}
+      {@render tapToScrollRow()}
+      {@render section("auto", m.reader_auto_scroll(), autoScrollRows)}
+    {:else}
+      {@render controlsLookRow()}
+      {@render section("pages", m.reader_pages_title(), pagedTurningRows)}
+    {/if}
+    {@render section("screen", m.reader_screen_title(), screenRows)}
+  </div>
+{/snippet}
+
+{#snippet sessionRows()}
+  <div class="-mbs-sm">
+    <ReadingSession {timer} {control} heading="sr-only" />
+  </div>
+  <div class={content.group}>
+    {@render lockRow()}
+    {@render section("end", m.reader_end_of_book(), endOfBookRows)}
+  </div>
+{/snippet}
+
+{#snippet presetAnd(rows: Snippet)}
   <div class={content.group}>
     {@render presetChoice()}
-    {@render heldWhileTryingPreset(everyRow)}
+    {@render heldWhileTryingPreset(rows)}
   </div>
+{/snippet}
+
+{#snippet panels()}
+  <TabsContent value="page" tabindex={-1}>
+    {#if isSavingPreset}
+      <div class="android:pbs-md">
+        {@render presetForm()}
+      </div>
+    {:else}
+      {@render presetAnd(pageRows)}
+    {/if}
+  </TabsContent>
+  <TabsContent value="controls" tabindex={-1}>
+    {#if tab === "controls"}
+      {@render heldWhileTryingPreset(controlsRows)}
+    {/if}
+  </TabsContent>
+  <TabsContent value="session" tabindex={-1}>
+    {#if tab === "session"}
+      {@render heldWhileTryingPreset(sessionRows)}
+    {/if}
+  </TabsContent>
+  {#if bookmarksPane !== undefined}
+    <TabsContent value="notes" tabindex={-1} class="android:pbs-md">
+      {#if tab === "notes"}
+        {@render bookmarksPane.content()}
+      {/if}
+    </TabsContent>
+  {/if}
+{/snippet}
+
+{#snippet oneList()}
+  {#if bookmarksPane !== undefined && !isSavingPreset}
+    <Button
+      type="button"
+      look="quiet"
+      class="mbe-lg min-block-native-target"
+      aria-pressed={bookmarksPane.isShown}
+      onclick={bookmarksPane.toggle}
+    >
+      {m.reader_bookmark_notes()}
+    </Button>
+  {/if}
+  {#if bookmarksPane?.isShown === true}
+    {@render bookmarksPane.content()}
+  {:else if isSavingPreset}
+    {@render presetForm()}
+  {:else}
+    {@render presetAnd(everyRow)}
+  {/if}
+{/snippet}
+
+{#if tab === undefined}
+  {@render oneList()}
+{:else}
+  {@render panels()}
 {/if}

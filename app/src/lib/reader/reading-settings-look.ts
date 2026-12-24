@@ -1,11 +1,17 @@
-import {
-  SHEET_DRAG_ZONE_CLASS,
-  type SheetBackdrop,
-} from "#lib/components/ui/drawer/sheet.ts";
+import type { SheetBackdrop } from "#lib/components/ui/drawer/sheet.ts";
 import type { Platform } from "#lib/ipc/bindings.ts";
 import type { WidthClass } from "#lib/page/breakpoints.ts";
 import { phoneOf, type PhonePlatform } from "#lib/page/platform.ts";
 import { ANDROID_SHEET_INLINE } from "#lib/settings/android-flush-look.ts";
+
+/** Equal columns while the longest word fits a quarter of the row, and a row that scrolls sideways once the words no longer fit it at all. */
+const TAB_COLUMNS =
+  "mx-lg grid grid-flow-col auto-cols-[minmax(max-content,1fr)] scrollbar-none touch-pan-x overflow-x-auto";
+
+export interface ReadingSettingsTabsLook {
+  readonly list: string;
+  readonly trigger: string;
+}
 
 export interface ReadingSettingsSheetLook {
   readonly backdrop: SheetBackdrop;
@@ -16,6 +22,7 @@ export interface ReadingSettingsSheetLook {
   readonly height?: string;
   readonly surface: string;
   readonly phone?: PhonePlatform;
+  readonly tabs?: ReadingSettingsTabsLook;
 }
 
 const TODAYS_LOOK: ReadingSettingsSheetLook = {
@@ -32,21 +39,27 @@ const PHONE_LOOKS: Readonly<Record<PhonePlatform, ReadingSettingsSheetLook>> = {
   android: {
     phone: "android",
     backdrop: "clear",
-    header: `flex shrink-0 ${SHEET_DRAG_ZONE_CLASS} items-center ps-lg pe-sm`,
+    header: "flex items-center ps-lg pe-sm",
     title: "flex-1 text-title font-semibold",
     body: ANDROID_SHEET_INLINE,
     list: "",
     surface: "shadow-android-level-1",
+    tabs: {
+      list: TAB_COLUMNS,
+      trigger:
+        "px-sm min-inline-native-target aria-selected:after:inset-x-none aria-selected:after:block-2xs",
+    },
   },
   ios: {
     phone: "ios",
     backdrop: "clear",
-    header: `grid shrink-0 ${SHEET_DRAG_ZONE_CLASS} grid-cols-4 items-center px-lg`,
+    header: "grid grid-cols-4 items-center px-lg",
     title:
       "col-span-2 col-start-2 text-center text-native-bar-title/native-bar-title font-native-bar-title tracking-native-bar-title",
     body: TODAYS_LOOK.body,
     list: TODAYS_LOOK.list,
     surface: "",
+    tabs: { list: TAB_COLUMNS, trigger: "native-target px-sm" },
   },
 };
 
