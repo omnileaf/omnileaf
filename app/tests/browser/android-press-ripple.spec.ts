@@ -13,6 +13,7 @@ const FINGER = { x: 40, y: 20 };
 const SWIPE_PX = 40;
 const SPREAD_MS = 450;
 const FADE_MS = 150;
+const SLOWED_TO = 0.01;
 const TABLET = { width: 820, height: 1180 };
 const COMICS: Awaited<
   ReturnType<FakeBackend["libraryFolders"]>
@@ -93,6 +94,16 @@ async function touch(
         requestAnimationFrame(resolve);
       }),
   );
+}
+
+/** A session to touch the page with, which slows its animations down so a busy machine still finds each ripple there to read. */
+async function pressSession(page: Page): Promise<CDPSession> {
+  const session = await page.context().newCDPSession(page);
+  await session.send("Animation.enable");
+  await session.send("Animation.setPlaybackRate", {
+    playbackRate: SLOWED_TO,
+  });
+  return session;
 }
 
 function ripplesOn(link: Locator): Promise<string[]> {
@@ -176,7 +187,7 @@ test.describe("pressing on an Android phone", { tag: "@native" }, () => {
     page,
   }) => {
     const link = await openSeries(page);
-    const session = await page.context().newCDPSession(page);
+    const session = await pressSession(page);
     await keepTheNextTapHere(page);
     await touch(page, session, "touchStart", link);
 
@@ -197,7 +208,7 @@ test.describe("pressing on an Android phone", { tag: "@native" }, () => {
     page,
   }) => {
     const link = await openSeries(page);
-    const session = await page.context().newCDPSession(page);
+    const session = await pressSession(page);
 
     await touch(page, session, "touchStart", link);
 
@@ -217,7 +228,7 @@ test.describe("pressing on an Android phone", { tag: "@native" }, () => {
 
   test("lets a swiped book row's ripple go", async ({ page }) => {
     const link = await openSeries(page);
-    const session = await page.context().newCDPSession(page);
+    const session = await pressSession(page);
     await touch(page, session, "touchStart", link);
 
     await touch(page, session, "touchMove", link, {
@@ -238,7 +249,7 @@ test.describe("pressing on an Android phone", { tag: "@native" }, () => {
   test("shows the state layer alone under reduced motion", async ({ page }) => {
     await page.emulateMedia({ reducedMotion: "reduce" });
     const link = await openSeries(page);
-    const session = await page.context().newCDPSession(page);
+    const session = await pressSession(page);
 
     await touch(page, session, "touchStart", link);
 
@@ -258,7 +269,7 @@ test.describe("pressing on an Android phone", { tag: "@native" }, () => {
       "data-system-motion",
       "removed",
     );
-    const session = await page.context().newCDPSession(page);
+    const session = await pressSession(page);
 
     await touch(page, session, "touchStart", link);
 
@@ -270,7 +281,7 @@ test.describe("pressing on an Android phone", { tag: "@native" }, () => {
   test("leaves an Android tablet without a ripple", async ({ page }) => {
     await page.setViewportSize(TABLET);
     const link = await openSeries(page);
-    const session = await page.context().newCDPSession(page);
+    const session = await pressSession(page);
 
     await touch(page, session, "touchStart", link);
 
@@ -294,7 +305,7 @@ test.describe("pressing on an Android phone", { tag: "@native" }, () => {
       const rescan = page.getByRole("button", { name: "Rescan Comics" });
       await expect(rescan).toBeVisible();
       const box = await boxOf(rescan);
-      const session = await page.context().newCDPSession(page);
+      const session = await pressSession(page);
 
       await touch(page, session, "touchStart", rescan, {
         x: box.width / 2,
@@ -326,7 +337,7 @@ test.describe("pressing on an Android phone", { tag: "@native" }, () => {
         .getByRole("button", { name: "Dismiss" });
       await expect(dismiss).toBeVisible();
       const box = await boxOf(dismiss);
-      const session = await page.context().newCDPSession(page);
+      const session = await pressSession(page);
 
       await touch(page, session, "touchStart", dismiss, {
         x: box.width / 2,
@@ -446,7 +457,7 @@ test.describe(
     }) => {
       const cover = await openTheGrid(page);
       const layer = await pressedLayerOf(cover);
-      const session = await page.context().newCDPSession(page);
+      const session = await pressSession(page);
 
       await touch(page, session, "touchStart", cover);
 
@@ -468,7 +479,7 @@ test.describe(
       page,
     }) => {
       const cover = await openTheGrid(page);
-      const session = await page.context().newCDPSession(page);
+      const session = await pressSession(page);
       await touch(page, session, "touchStart", cover);
 
       await touch(page, session, "touchMove", cover, {
@@ -489,7 +500,7 @@ test.describe(
       const tab = historyTab(page);
       await expect(tab).toBeVisible();
       const pill = await pillOffset(tab);
-      const session = await page.context().newCDPSession(page);
+      const session = await pressSession(page);
 
       await touch(page, session, "touchStart", tab, {
         x: pill.x + 10,
@@ -531,7 +542,7 @@ test.describe(
         height: 4,
       };
       const atRest = await page.screenshot({ clip: spot });
-      const session = await page.context().newCDPSession(page);
+      const session = await pressSession(page);
 
       await touch(page, session, "touchStart", tab, finger);
       await finishRipples(tab);
@@ -559,7 +570,7 @@ test.describe(
       const pill = await pillOffset(tab);
       const atRest = await pixelsOf(page, icon);
       const inkAtRest = inkIn(atRest, colour);
-      const session = await page.context().newCDPSession(page);
+      const session = await pressSession(page);
 
       await touch(page, session, "touchStart", tab, {
         x: pill.x + 4,
@@ -582,7 +593,7 @@ test.describe(
       const tab = historyTab(page);
       await expect(tab).toBeVisible();
       const pill = await pillOffset(tab);
-      const session = await page.context().newCDPSession(page);
+      const session = await pressSession(page);
       await touch(page, session, "touchStart", tab, {
         x: pill.x + 10,
         y: pill.y + 6,
@@ -621,7 +632,7 @@ for (const { where, platform, screen } of [
           await page.setViewportSize(screen);
         }
         const cover = await openTheGrid(page);
-        const session = await page.context().newCDPSession(page);
+        const session = await pressSession(page);
 
         await touch(page, session, "touchStart", cover);
 
