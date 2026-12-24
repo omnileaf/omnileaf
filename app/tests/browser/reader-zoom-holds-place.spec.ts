@@ -18,6 +18,7 @@ import {
   readerBook,
   READER_MORE,
   servePages,
+  tallStripBook,
   waitForTheBook,
 } from "./reader-book.ts";
 
@@ -111,6 +112,15 @@ async function scrollBy(page: Page, left: number, top: number): Promise<void> {
     { left, top },
   );
   await framesPassed(page);
+}
+
+/** How far down the page is scrolled, and whether it could be scrolled further, so a check never passes on a page that cannot move. */
+function scrolled(page: Page): Promise<{ top: number; hasRoom: boolean }> {
+  return reader(page).evaluate((element) => ({
+    top: element.scrollTop,
+    hasRoom:
+      element.scrollHeight - element.clientHeight > element.scrollTop + 1,
+  }));
 }
 
 async function resizeTo(page: Page, window: Window): Promise<void> {
@@ -332,43 +342,45 @@ test.describe("a zoomed page in a window that changes size", () => {
       await expectMiddle(page, 1, wanted);
     },
   );
+});
+
+test.describe("a page taller than its window at Fit width", () => {
+  test.use({
+    backend: { ...DEFAULT_BACKEND, openBook: () => tallStripBook() },
+  });
 
   test(
-    "starts a page turned to while the window is smaller at its top",
+    "keeps a page turned to from a zoomed one at its top when the window shrinks",
     { tag: "@native" },
     async ({ page }) => {
       await page.setViewportSize(UPRIGHT);
-      await openReader(page);
+      await openReader(page, { fit: "width" });
       await zoomAt(page, 0.55, 0.6);
-      await resizeTo(page, UPRIGHT_WITH_KEYBOARD);
+      await scrollBy(page, 0, 300);
       await page.keyboard.press("ArrowRight");
       await expect(artwork(page, 2)).toBeInViewport();
+      await framesPassed(page);
 
-      await resizeTo(page, UPRIGHT);
+      await resizeTo(page, UPRIGHT_WITH_KEYBOARD);
 
       await framesPassed(page);
-      expect(await reader(page).evaluate((element) => element.scrollTop)).toBe(
-        0,
-      );
+      expect(await scrolled(page)).toEqual({ top: 0, hasRoom: true });
     },
   );
 
   test(
-    "leaves a page that is not zoomed where the window puts it",
+    "leaves a page that is not zoomed where the reader scrolled it",
     { tag: "@native" },
     async ({ page }) => {
       await page.setViewportSize(UPRIGHT);
-      await openReader(page);
-      const resting = await boxOf(artwork(page, 1));
+      await openReader(page, { fit: "width" });
+      await scrollBy(page, 0, 150);
 
-      await resizeTo(page, UPRIGHT_WITH_KEYBOARD);
-      await expectMiddle(page, 1, {
-        across: RESTING_SHARE,
-        down: RESTING_SHARE,
-      });
-      await resizeTo(page, UPRIGHT);
-
-      await expect.poll(() => boxOf(artwork(page, 1))).toEqual(resting);
+      for (const window of [UPRIGHT_WITH_KEYBOARD, UPRIGHT]) {
+        await resizeTo(page, window);
+        await framesPassed(page);
+        expect(await scrolled(page)).toEqual({ top: 150, hasRoom: true });
+      }
     },
   );
 });

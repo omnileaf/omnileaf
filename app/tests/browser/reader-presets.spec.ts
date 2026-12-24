@@ -720,6 +720,7 @@ test("goes back to the same zoom and place on the page", async ({ page }) => {
     element.scrollTo({ left: 40, top: 120, behavior: "instant" });
   });
   await openSettings(page);
+  await framesPassed(page);
   const before = await place();
 
   await pick(page, "Evening scans");
