@@ -17,6 +17,7 @@ const SheetWithAppContext = WithAppContext<{ platform: Platform }>;
 
 const PHONE = { width: 400, height: 800 };
 const ROW_START = 16;
+const LIST_START = 16;
 const SWITCH_END = 24;
 const ONE_LINE_ROW = 56;
 const TWO_LINE_ROW = 72;
@@ -193,7 +194,7 @@ test("sets a paged book's Apply to note and zoom hint at 12px on a 16px line, an
 });
 
 test.each([1, 2])(
-  "starts Preset's label immediately below the sheet's draggable header at %sx text",
+  "starts Preset's label 16px below the sheet's draggable header at %sx text",
   async (scale) => {
     await openSheet();
     document.documentElement.style.setProperty("--text-scale", String(scale));
@@ -206,7 +207,10 @@ test.each([1, 2])(
       page.getByText("Preset", { exact: true }).element(),
     ).getBoundingClientRect();
 
-    expect(preset.top).toBe(header.getBoundingClientRect().bottom);
+    expect(preset.top - header.getBoundingClientRect().bottom).toBeCloseTo(
+      LIST_START,
+      0,
+    );
   },
 );
 
