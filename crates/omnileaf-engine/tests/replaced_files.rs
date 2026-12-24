@@ -1,6 +1,5 @@
 #![expect(
     clippy::unwrap_used,
-    clippy::indexing_slicing,
     reason = "each test changes the files of its own scratch folder, so a failed set-up should stop the test"
 )]
 

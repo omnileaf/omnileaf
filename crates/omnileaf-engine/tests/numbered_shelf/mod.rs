@@ -1,6 +1,7 @@
 #![expect(
     clippy::unwrap_used,
     clippy::indexing_slicing,
+    clippy::panic,
     reason = "the shelf holds fixtures in a scratch library, so a failed set-up should stop the test"
 )]
 #![allow(
@@ -297,19 +298,33 @@ impl NumberedShelf {
     }
 
     async fn drop_a_rescan_after_a_batch(&self, folder: usize) {
+        assert!(
+            self.is_dropped_once_files_are_read(folder, 1).await,
+            "the rescan ended before it was dropped"
+        );
+    }
+
+    /// Drops a rescan once it has looked into that many files, unless it ends before, and waits for what it was writing.
+    pub(crate) async fn is_dropped_once_files_are_read(&self, folder: usize, files: u32) -> bool {
         let mut told = self.library.folder_scans().subscribe();
         let mut rescan = Box::pin(self.library.rescan_folder(self.folders[folder].id));
-        loop {
+        let is_dropped = loop {
             tokio::select! {
                 biased;
                 state = told.recv() => {
-                    if files_read(&state.unwrap().task).is_some_and(|(scanned, _)| scanned > 0) {
-                        return;
+                    if files_read(&state.unwrap().task).is_some_and(|(scanned, _)| scanned >= files) {
+                        break true;
                     }
                 }
-                ended = &mut rescan => panic!("the rescan ended before it was dropped: {ended:?}"),
+                ended = &mut rescan => {
+                    ended.unwrap();
+                    break false;
+                }
             }
-        }
+        };
+        drop(rescan);
+        self.library.stand_in_numbers(Vec::new()).await.unwrap();
+        is_dropped
     }
 
     /// Rescans while the database refuses to change any file's row that names the book.
