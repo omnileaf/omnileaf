@@ -7,6 +7,12 @@ export class Selection<Id> {
 
   readonly #picked = new SvelteSet<Id>();
   #anchor: Id | undefined;
+  #round = 0;
+
+  /** Changes each time what was picked is thrown away, so a late answer can tell it belongs to an earlier choice. */
+  get round(): number {
+    return this.#round;
+  }
 
   get count(): number {
     return this.#picked.size;
@@ -36,7 +42,7 @@ export class Selection<Id> {
 
   chooseOnly(item: Id): void {
     this.#enter();
-    this.#picked.clear();
+    this.#throwAway();
     this.#picked.add(item);
     this.#anchor = item;
   }
@@ -76,7 +82,7 @@ export class Selection<Id> {
   }
 
   pickOnly(listed: readonly Id[], kept: readonly Id[] = []): void {
-    this.#picked.clear();
+    this.#throwAway();
     this.pickAll(kept);
     this.pickAll(listed);
   }
@@ -88,7 +94,12 @@ export class Selection<Id> {
 
   end(): void {
     this.isSelecting = false;
-    this.#picked.clear();
+    this.#throwAway();
     this.#anchor = undefined;
+  }
+
+  #throwAway(): void {
+    this.#picked.clear();
+    this.#round += 1;
   }
 }
