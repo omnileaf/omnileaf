@@ -22,9 +22,7 @@ internal class PanelSaves(
         val ending =
             steps.run(limit, {
                 alone(panel.document) {
-                    savePanel(panel, png, permission, older).also {
-                        if (it == PanelEnding.Saved && !turn.keep()) panel.undoLate()
-                    }
+                    savePanel(panel, png, permission, older).also { if (it == PanelEnding.Saved) turn.keep() }
                 } ?: PanelEnding.Failed
             })
         return ending ?: if (turn.giveUp()) older.endingOnceGivenUp() else PanelEnding.Saved

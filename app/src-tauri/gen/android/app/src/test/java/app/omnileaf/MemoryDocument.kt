@@ -11,6 +11,7 @@ internal class MemoryDocument(
     @Volatile private var content: ByteArray? = ByteArray(0),
     private val isEmptiedToReplace: Boolean = true,
     private val listedSize: (Int) -> Long? = { it.toLong() },
+    override val id: String = "memory",
 ) : PickedDocument {
     val changes = mutableListOf<String>()
     var beforeEmptying: () -> Unit = {}
@@ -23,8 +24,6 @@ internal class MemoryDocument(
         private set
     val bytes: ByteArray?
         get() = content
-
-    override val id = "memory"
 
     override fun content() = if (content?.isNotEmpty() == true) DocumentContent.SOMETHING else DocumentContent.NOTHING
 
@@ -51,7 +50,7 @@ internal class MemoryDocument(
     }
 
     private fun output(): OutputStream {
-        val held = content ?: throw IOException("deleted")
+        if (content == null) throw IOException("deleted")
         return object : ByteArrayOutputStream() {
             override fun write(
                 buffer: ByteArray,
@@ -60,7 +59,7 @@ internal class MemoryDocument(
             ) {
                 beforeWrite()
                 super.write(buffer, offset, length)
-                content = toByteArray() + held.drop(size())
+                content = toByteArray() + (content ?: throw IOException("deleted")).drop(size())
                 written = size()
             }
         }

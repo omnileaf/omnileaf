@@ -208,7 +208,6 @@ class PanelSavingTest {
         val document = MemoryDocument(older)
 
         savePanel(document, png, SavePermission(isLive = { true }, isAwaited = { document.written == 0 }))
-        PickedPanel.Existing(document).undoLate()
 
         assertEquals(listOf("replace"), document.changes)
     }

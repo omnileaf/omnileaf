@@ -133,7 +133,7 @@ private fun fill(
             bytes,
             { if (permission.mayLeave()) panel.open(permission, older) else null },
             panel.document::read,
-            { panel.undo(permission, hasWritten) },
+            { panel.undo(png, permission, hasWritten) },
         )
     val isAllowed = mayGoOn()
     return when {
@@ -146,7 +146,7 @@ private fun fill(
         }
 
         transfer == BackupTransfer.Copied -> {
-            panel.undo(permission, hasWritten)
+            panel.undo(png, permission, hasWritten)
             PanelEnding.Expired
         }
 
@@ -184,19 +184,18 @@ private fun PickedDocument.stillHolds(): Boolean? {
 
 /** Takes back a document the picker made; a file the reader agreed to replace keeps whatever it holds. */
 private fun PickedPanel.Usable.undo(
+    png: ByteArray,
     permission: SavePermission,
     hasWritten: Boolean,
 ) {
-    when (this) {
-        is PickedPanel.Made -> if (hasWritten || permission.isAwaited()) document.delete()
-        is PickedPanel.Existing -> Unit
+    if (this is PickedPanel.Made) {
+        val isOwn = permission.isAwaited() || (hasWritten && document.holdsOnlyTheStartOf(png))
+        if (isOwn) document.delete()
     }
 }
 
-/** Takes back a save that ended after the reader was told it had failed. */
-internal fun PickedPanel.Usable.undoLate() {
-    when (this) {
-        is PickedPanel.Made -> document.delete()
-        is PickedPanel.Existing -> Unit
-    }
+/** Once nobody waits, a retry may have filled the document through another address, with the same picture or another. */
+private fun PickedDocument.holdsOnlyTheStartOf(png: ByteArray): Boolean {
+    val length = reached { read()?.use { lengthOfStart(png.inputStream(), it) } }
+    return length != null && length < png.size && length == size()
 }
