@@ -226,10 +226,8 @@ test.each(DISABLED_TRACKS)(
     await renderOn("android", PHONE.width, { disabled: true, isOn });
 
     const track = getComputedStyle(
-      page
-        .getByRole("switch")
-        .element()
-        .querySelector(":scope > span[aria-hidden='true']") ?? document.body,
+      page.getByRole("switch").element().querySelector("[data-switch-track]") ??
+        document.body,
     );
 
     expect([track.backgroundColor, track.borderTopColor]).toEqual([

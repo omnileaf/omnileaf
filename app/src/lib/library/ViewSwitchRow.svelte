@@ -86,7 +86,7 @@
 {:else}
   <Switch
     bind:checked={() => isOn, onToggle}
-    aria-labelledby="{id}-label"
+    aria-label={label}
     aria-describedby={description === undefined
       ? undefined
       : `${id}-description`}
@@ -94,7 +94,6 @@
   >
     <span class={wordsType}>
       <span
-        id="{id}-label"
         data-slot={usesItemRow ? "item-title" : undefined}
         class={usesItemRow ? undefined : titleType}
       >

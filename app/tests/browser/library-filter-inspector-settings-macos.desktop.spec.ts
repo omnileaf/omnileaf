@@ -227,7 +227,7 @@ test("draws each smart filter as a grouped list row of at least 52px with a swit
       SMART_ROW_HEIGHT,
     );
   }
-  const toggle = await boxOf(forgotten.locator("span[aria-hidden]"));
+  const toggle = await boxOf(forgotten.locator("[data-switch-track]"));
   const title = await boxOf(inspector.getByText("Forgotten", { exact: true }));
   expect(toggle.x + toggle.width).toBe(row.x + row.width);
   expect(title.x).toBe(row.x);

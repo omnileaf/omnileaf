@@ -558,7 +558,7 @@
                 skipUpNext.turn(isOn);
               }
             }
-            aria-labelledby="{id}-skip"
+            aria-label={m.reader_skip_this_screen()}
             aria-describedby="{id}-skip-help"
             class={[
               "flex items-start gap-md text-start",
@@ -566,10 +566,7 @@
             ]}
           >
             <span class="flex flex-1 flex-col gap-2xs">
-              <span
-                id="{id}-skip"
-                class="text-body font-medium expanded:text-small"
-              >
+              <span class="text-body font-medium expanded:text-small">
                 {m.reader_skip_this_screen()}
               </span>
               <span id="{id}-skip-help" class="text-small text-muted">
