@@ -256,7 +256,9 @@ test.describe("in Settings > Reader", () => {
     await page.goto("/settings/reading");
 
     await expect(
-      page.getByText("For every series, unless changed in the reader."),
+      page.getByText(
+        "For every series, unless the book says otherwise or it’s changed in the reader.",
+      ),
     ).toBeVisible();
   });
 

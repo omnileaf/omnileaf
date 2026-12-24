@@ -35,7 +35,8 @@ const PAGE_STARTS: readonly PageStart[] = [
   },
   {
     route: "/settings/reading",
-    first: (page) => page.getByText(/^For every series, unless changed/),
+    first: (page) =>
+      page.getByText(/^For every series, unless the book says otherwise/),
   },
   {
     route: "/settings/general/language",
