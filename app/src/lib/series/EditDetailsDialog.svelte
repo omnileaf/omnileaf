@@ -43,7 +43,7 @@
   import EditDetailsFields from "./EditDetailsFields.svelte";
   import type { EditedSeries } from "./edited-series.ts";
   import type { RemovedDetail } from "./removed-detail.ts";
-  import RemovedDetailWords from "./RemovedDetailWords.svelte";
+  import RemovedDetailStatus from "./RemovedDetailStatus.svelte";
 
   let {
     series,
@@ -68,7 +68,6 @@
   const isIosPhone = $derived(phoneOf(platform, width.current) === "ios");
   const detailFields: Snippet<[boolean, boolean]> = fields;
   const undoNotice: Snippet<[boolean]> = undoToast;
-  const removedWords: Snippet = removedDetail;
   let editing = $state<DetailsBeingEdited | undefined>();
   let isAsking = $state(false);
   let undoOffer = $state<UndoOffer | undefined>();
@@ -208,6 +207,7 @@
       }}
       offerUndo={(offer: UndoOffer) => {
         undoOffer = offer;
+        removed = undefined;
       }}
       onRemoved={(name: string) => {
         removed = { name };
@@ -216,19 +216,9 @@
   {/if}
 {/snippet}
 
-{#snippet removedDetail()}
-  <RemovedDetailWords
-    {removed}
-    onSaid={() => {
-      removed = undefined;
-    }}
-  />
-{/snippet}
-
 {#snippet undoToast(isOverBar: boolean)}
   <DetailUndoToast
     offer={undoOffer}
-    said={removedWords}
     {isOverBar}
     onDone={() => {
       undoOffer = undefined;
@@ -256,6 +246,12 @@
   >
     {#snippet children(view)}
       {#if !usesStandIns}
+        <RemovedDetailStatus
+          {removed}
+          onSaid={() => {
+            removed = undefined;
+          }}
+        />
         {#if isIosPhone}
           <SheetBar
             title={m.series_edit_details()}

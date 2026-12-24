@@ -47,7 +47,7 @@
   import EditDetailsFields from "#lib/series/EditDetailsFields.svelte";
   import type { EditedSeries } from "#lib/series/edited-series.ts";
   import type { RemovedDetail } from "#lib/series/removed-detail.ts";
-  import RemovedDetailWords from "#lib/series/RemovedDetailWords.svelte";
+  import RemovedDetailStatus from "#lib/series/RemovedDetailStatus.svelte";
   import { seriesIdIn } from "#lib/series/series-id.ts";
 
   import type { PageProps } from "./$types";
@@ -356,20 +356,19 @@
               }}
               offerUndo={(offer: UndoOffer) => {
                 notices.offerUndo(offer);
+                removed = undefined;
               }}
               onRemoved={(name: string) => {
                 removed = { name };
               }}
             />
           {/if}
-          <div role="status" class="absolute">
-            <RemovedDetailWords
-              {removed}
-              onSaid={() => {
-                removed = undefined;
-              }}
-            />
-          </div>
+          <RemovedDetailStatus
+            {removed}
+            onSaid={() => {
+              removed = undefined;
+            }}
+          />
         </div>
       </div>
     </div>

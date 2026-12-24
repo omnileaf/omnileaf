@@ -20,8 +20,10 @@
   });
 </script>
 
-{#key removed}
-  {#if removed !== undefined}
-    <p class="sr-only">{m.edit_details_removed({ name: removed.name })}</p>
-  {/if}
-{/key}
+<div role="status" class="absolute">
+  {#key removed}
+    {#if removed !== undefined}
+      <p class="sr-only">{m.edit_details_removed({ name: removed.name })}</p>
+    {/if}
+  {/key}
+</div>

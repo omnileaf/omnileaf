@@ -697,6 +697,34 @@ test.describe(
       ).toBeFocused();
     });
 
+    test("says only the removal while an Undo notice shows, and stops saying it once the tags are back", async ({
+      page,
+      platform,
+    }) => {
+      details = {
+        ...FROM_FILES,
+        tags: { fromFile: ["Seinen", "Sea"], edited: ["Seinen"] },
+      };
+      const shown = await openEditor(page, platform);
+      const backToFile = shown.getByRole("button", {
+        name: "Use the file’s tags",
+      });
+      const removal = page.getByRole("status").filter({ hasText: "removed" });
+
+      await backToFile.press("Enter");
+      await expect(
+        page.getByText("Tags back to the file’s", { exact: true }),
+      ).toBeVisible();
+      await shown.getByRole("button", { name: "Remove Sea" }).press("Enter");
+      await expect(removal).toHaveText("Sea removed");
+
+      await backToFile.press("Enter");
+      await expect(
+        shown.getByRole("button", { name: "Remove Sea" }),
+      ).toBeVisible();
+      await expect(removal).toHaveCount(0);
+    });
+
     test("says each person is removed with their role and ends on Add a person", async ({
       page,
       platform,
@@ -1221,7 +1249,7 @@ test.describe("on an iPhone", { tag: "@native" }, () => {
 
     await tap(shown.getByRole("button", { name: "Use the file’s title" }));
 
-    const notice = shown.getByRole("status");
+    const notice = shown.getByRole("status").filter({ hasText: "Undo" });
     await expect(notice.getByText("Title back to the file’s")).toBeVisible();
     const [sheetBox, noticeBox, closeBox, fieldBox] = await Promise.all([
       boxOf(shown),
@@ -1633,7 +1661,9 @@ test.describe("Edit details on a wide iOS window", () => {
     );
     await expect(shown.getByRole("heading", { level: 3 })).toHaveCount(0);
     await shown.getByRole("button", { name: "Use the file’s title" }).click();
-    await expect(shown.getByRole("status")).toHaveCSS("position", "sticky");
+    await expect(
+      shown.getByRole("status").filter({ hasText: "Undo" }),
+    ).toHaveCSS("position", "sticky");
   });
 });
 
@@ -1999,7 +2029,7 @@ test.describe(
 
       await tap(shown.getByRole("button", { name: "Use the file’s title" }));
 
-      const notice = shown.getByRole("status");
+      const notice = shown.getByRole("status").filter({ hasText: "Undo" });
       const words = notice.getByText("Title back to the file’s");
       await expect(words).toBeVisible();
       await expect(notice.locator("svg")).toHaveCount(0);
