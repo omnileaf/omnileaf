@@ -52,6 +52,7 @@ import { type Locator, pollUntil, type Session, xpath } from "./webdriver.ts";
 const TEST_TIMEOUT_MS = 180_000;
 const ADB_TIMEOUT_MS = 30_000;
 const ANSWER_TIMEOUT_MS = 60_000;
+const LIBRARY_HEADING = xpath("//h1[normalize-space()='Library']");
 const PASSWORD = "sample password";
 const FIRST_SHELF = "Backup shelf 01";
 const SECOND_SHELF = "Backup shelf 02";
@@ -60,7 +61,7 @@ const BACKUP_START = Buffer.from("OMNILEAF-BACKUP\u0000\u0002", "latin1");
 const SAVED_COPY =
   /^omnileaf-\d{4}-\d{2}-\d{2}-\d{4}(-\d+)?\.omnileaf-backup$/u;
 const APP_FILES_WRITTEN =
-  "rm -f backups/omnileaf-* no_backup/automatic-backup-record.json restored-folders.json";
+  "rm -f backups/omnileaf-* no_backup/automatic-backup-record.json no_backup/restore-note.json restored-folders.json";
 
 const BACK_UP_NOW = xpath("//main//button[normalize-space()='Back up now']");
 const BACKED_UP = xpath("//*[normalize-space()='Backed up']");
@@ -677,6 +678,127 @@ describeOnEmulator("interrupted Android restore preview", (appSession) => {
           }
           await confirmRestore(session, retry.handle);
           expect(await categories(session)).not.toContain(second);
+        });
+      });
+    },
+  );
+});
+
+const RESTORED_NOTICE = "Library restored";
+const SHOWS_RESTORED = `return document.body.textContent.includes(${JSON.stringify(RESTORED_NOTICE)});`;
+const RESTORE_NOTE = "no_backup/restore-note.json";
+const BACKUP_RECORD = "no_backup/automatic-backup-record.json";
+/** Shell that reads the record's list of safety copies into `copies` without starting a process, so it keeps up with a restore. */
+const READ_COPIES = `read -r record < ${BACKUP_RECORD}; copies=\${record#*beforeRestore}; copies=\${copies%%]*}`;
+/** Long enough for the shell that watches the app's files to be watching. */
+const RESTORE_BEGINS_AFTER_MS = 1_500;
+
+/** The files that tell how far a restore has come, in the order it writes them. */
+const STOPPED_ONCE = [
+  {
+    moment: "noted, with no safety copy yet",
+    reached: `[ -e ${RESTORE_NOTE} ]`,
+    copiesRecorded: 0,
+    isRestored: false,
+  },
+  {
+    moment: "its safety copy listed in Recent",
+    reached: `${READ_COPIES} && [ "$copies" != "$earlier" ]`,
+    copiesRecorded: 1,
+    isRestored: false,
+  },
+  {
+    moment: "committed, with nobody told yet",
+    reached: `[ -e ${RESTORE_NOTE} ] && [ restored-folders.json -nt ${RESTORE_NOTE} ]`,
+    copiesRecorded: 1,
+    isRestored: true,
+  },
+] as const;
+
+async function asTheApp(command: string): Promise<string> {
+  return adbShell("run-as", ANDROID_TEST_APP_ID, "sh", "-c", `'${command}'`);
+}
+
+/** Freezes the app the moment `reached` holds and only then stops it, since a restore takes less time than a stop does to arrive. */
+async function stopTheAppOnce(reached: string): Promise<void> {
+  const pid = await adbShell("pidof", ANDROID_TEST_APP_ID);
+  await asTheApp(
+    `${READ_COPIES}; earlier=$copies; until ${reached}; do :; done; kill -STOP ${pid}`,
+  );
+  await adbShell("am", "force-stop", ANDROID_TEST_APP_ID);
+}
+
+async function safetyCopiesRecorded(): Promise<number> {
+  const record = JSON.parse(await asTheApp(`cat ${BACKUP_RECORD}`)) as {
+    beforeRestore: unknown[];
+  };
+  return record.beforeRestore.length;
+}
+
+describeOnEmulator("an Android restore the app is stopped in", (appSession) => {
+  test(
+    "leaves the library whole, says it was restored only when it was, and keeps no copy that undoes nothing",
+    { timeout: STOPPED_ONCE.length * TEST_TIMEOUT_MS },
+    async () => {
+      await withSampleLibraryOnDevice(async (sample) => {
+        await withDocumentsFixture("Omnileaf E2E", async (folder) => {
+          const session = appSession();
+          await addSampleLibraryFromFiles(session, sample);
+          await session.run(SHELF_A_SERIES(`Exported shelf ${folder.id}`));
+          const file = await exportedFile(session, folder);
+          const exported = await categories(session);
+          const safetyCopies = async (): Promise<RecentBackup[]> =>
+            (await call<RecentBackup[]>(session, "recent_backups")).filter(
+              ({ kind }) => kind === "beforeRestoring",
+            );
+          await call(session, "back_up_now");
+
+          for (const stop of STOPPED_ONCE) {
+            const { moment, reached, copiesRecorded, isRestored } = stop;
+            await session.run(SHELF_A_SERIES(`Shelf ${moment}`));
+            const before = await categories(session);
+            const copiesBefore = await safetyCopies();
+            const recordedBefore = await safetyCopiesRecorded();
+            const chosen = await chooseIn(session, folder, file);
+            if (chosen.kind !== "preview") {
+              throw new Error(`expected a preview, got ${chosen.kind}`);
+            }
+
+            await session.run(
+              `setTimeout(() => { ${started("restore_backup", { handle: chosen.handle })} }, ${String(RESTORE_BEGINS_AFTER_MS)}); return true;`,
+            );
+            await stopTheAppOnce(reached);
+            const recorded = (await safetyCopiesRecorded()) - recordedBefore;
+            await reopenTestApp(session);
+
+            expect(await categories(session), moment).toEqual(
+              isRestored ? exported : before,
+            );
+            expect(recorded, moment).toBe(copiesRecorded);
+            await session.waitFor(
+              isRestored
+                ? xpath(`//*[normalize-space()='${RESTORED_NOTICE}']`)
+                : LIBRARY_HEADING,
+              ANSWER_TIMEOUT_MS,
+            );
+            await pollUntil(
+              async () =>
+                (await asTheApp(`ls ${RESTORE_NOTE} 2>/dev/null || true`)) ===
+                ""
+                  ? true
+                  : undefined,
+              ANSWER_TIMEOUT_MS,
+              "the note of the restore to go once it is told",
+            );
+            expect(await session.run(SHOWS_RESTORED), moment).toBe(isRestored);
+            const copies = await safetyCopies();
+            if (isRestored) {
+              expect(copies, moment).toHaveLength(copiesBefore.length + 1);
+            } else {
+              expect(copies, moment).toEqual(copiesBefore);
+            }
+            await openLibraryPage(session);
+          }
         });
       });
     },
