@@ -5,6 +5,7 @@ import android.net.Uri
 import android.provider.DocumentsContract
 import androidx.core.net.toUri
 import java.time.Duration
+import java.util.concurrent.atomic.AtomicBoolean
 
 private const val PUT = 0
 private const val NOT_PUT = -1
@@ -102,8 +103,7 @@ internal class TreeBackupHomes(
         tree: String,
         name: String,
     ): Boolean =
-        steps.run(STEP_LIMIT, { reached { documents.file(tree.toUri(), name)?.let { DocumentsContract.deleteDocument(resolver, it) } } }) ==
-            true
+        steps.deleteWhileAwaited(STEP_LIMIT, { documents.file(tree.toUri(), name) }) { DocumentsContract.deleteDocument(resolver, it) }
 
     private fun renamed(
         tree: Uri,
@@ -123,6 +123,18 @@ internal class TreeBackupHomes(
     private fun undo(put: Put) {
         if (put is Put.Written) reached { DocumentsContract.deleteDocument(resolver, put.document) }
     }
+}
+
+/** A name looked up too late may by then be another file's, so what [find] answers is deleted only while the run still waits. */
+internal fun <T : Any> TimedSteps.deleteWhileAwaited(
+    limit: Duration,
+    find: () -> T?,
+    delete: (T) -> Boolean,
+): Boolean {
+    val isAwaited = AtomicBoolean(true)
+    val isDeleted = run(limit, { reached { find()?.takeIf { isAwaited.get() }?.let(delete) } })
+    isAwaited.set(false)
+    return isDeleted == true
 }
 
 /** A provider that gives the backup another name has not renamed it, and undoing that keeps the record from naming another's file. */
