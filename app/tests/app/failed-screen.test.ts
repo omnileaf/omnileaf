@@ -1,8 +1,8 @@
-import { mkdtemp, readdir, readFile, rm } from "node:fs/promises";
+import { mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { expect, onTestFinished, test } from "vitest";
+import { expect, onTestFinished, test, vi } from "vitest";
 
 import { serverShowing } from "./fake-webdriver.ts";
 import { saveFailedScreen, savingFailedScreen } from "./failed-screen.ts";
@@ -89,6 +89,29 @@ test("saves the screen of a setup step that fails and keeps the step's own error
     "add-folder-setup.txt",
     "add-folder-setup.xml",
   ]);
+});
+
+test("fails with the step's own error, and notes why nothing was saved, when the folder can't be made", async () => {
+  const taken = join(await resultsFolder(), "taken");
+  await writeFile(taken, "a file where the folder should go");
+  const session = await Session.start(await serverShowing(NATIVE_SCREEN), {});
+  const note = vi.spyOn(console, "error").mockReturnValue();
+  onTestFinished(() => {
+    note.mockRestore();
+  });
+
+  const setup = savingFailedScreen(
+    session,
+    { ...FAILED_TEST, name: "setup" },
+    () => Promise.reject(new Error("the first launch never finished")),
+    taken,
+  );
+
+  await expect(setup).rejects.toThrow("the first launch never finished");
+  expect(note).toHaveBeenCalledExactlyOnceWith(
+    expect.stringContaining("add-folder-setup"),
+    expect.objectContaining({ code: "EEXIST" }),
+  );
 });
 
 test("saves nothing when the setup step finishes", async () => {
