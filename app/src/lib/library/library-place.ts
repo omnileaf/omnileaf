@@ -19,7 +19,10 @@ import {
 } from "#lib/virtual-grid/held-row.ts";
 import { scrollerOf } from "#lib/virtual-grid/scroller.ts";
 
-import { type ReadFirstSeries, seriesPage } from "./library-series.svelte.ts";
+import {
+  type ReadFirstSeries,
+  seriesThrough,
+} from "./library-series.svelte.ts";
 
 const SLACK_PX = 1;
 const RAPID_MS = 400;
@@ -167,15 +170,6 @@ function isSeenFromStart([first]: readonly CoverGrid[], view: View): boolean {
   );
 }
 
-async function readThrough(
-  { section, listedBy }: SectionRead,
-  rows: number,
-): Promise<ReturnType<typeof seriesPage>> {
-  return seriesPage(
-    await commands.librarySeriesThrough(section, rows, listedBy()),
-  );
-}
-
 /** Keeps the reader looking at the same series while a filter or the size of the covers changes the list around it. */
 export class LibraryPlace {
   readonly #grids = new Set<CoverGrid>();
@@ -308,7 +302,7 @@ export class LibraryPlace {
     }
     return at === own
       ? (isOvertaken) => this.#readThroughPlace(read, isOvertaken)
-      : () => readThrough(read, before.length);
+      : () => seriesThrough(read.section, before.length, read.listedBy());
   }
 
   /** Holds the place through a change that is not the reader's own, until they scroll away from it. */
@@ -377,7 +371,7 @@ export class LibraryPlace {
         return undefined;
       }
       const rows = place + this.#drawnIn(read) + SERIES_BEYOND_VIEW;
-      const page = await readThrough(read, rows);
+      const page = await seriesThrough(read.section, rows, read.listedBy());
       if (change !== this.#change) {
         return page;
       }

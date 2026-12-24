@@ -324,7 +324,7 @@ test("shows each page read again over the rest of the old ones, without what has
       pages[after ?? 0]?.answer.promise ??
       Promise.resolve({ status: "ok", data: { items: [], next: null } }),
     { items: ["one", "two", "three", "four"], next: 4 },
-    (item) => item.split(" ")[0],
+    { keyOf: (item) => item.split(" ")[0] },
   );
   const answer = async (index: number): Promise<void> => {
     const page = pages[index];
@@ -350,4 +350,95 @@ test("shows each page read again over the rest of the old ones, without what has
       isComplete: false,
     },
   ]);
+});
+
+test("shows the list on its way though it changes meanwhile, and reads it once more for all the changes", async () => {
+  const { asked, answer, list } = heldPages();
+  const loaded = list.load();
+
+  const changes = [list.load(), list.load(), list.load()];
+  answer(0, null);
+  await loaded;
+  const shown = list.list;
+  await expect.poll(() => asked.length).toBe(2);
+  answer(1, null);
+  await Promise.all(changes);
+
+  expect(shown).toMatchObject({ kind: "loaded", items: [0] });
+  expect(asked).toEqual([null, null]);
+});
+
+test("reads a changed list again after a new one started meanwhile only if it changed since", async () => {
+  const { asked, answer, list } = heldPages();
+  const older = list.load();
+  const change = list.load();
+  const started = list.start();
+  answer(0, null);
+  await older;
+  answer(1, null);
+  await Promise.all([change, started]);
+  expect(asked).toEqual([null, null]);
+
+  const restarted = list.start();
+  const changed = list.load();
+  answer(2, null);
+  await restarted;
+  await expect.poll(() => asked.length).toBe(4);
+  answer(3, null);
+  await changed;
+
+  expect(asked).toHaveLength(4);
+});
+
+test("reads a changed list again after a read that failed", async () => {
+  let calls = 0;
+  const list = new PagedList<number, number>(() => {
+    calls += 1;
+    return calls === 1
+      ? Promise.reject(new Error("no answer"))
+      : Promise.resolve({ status: "ok", data: { items: [4], next: null } });
+  });
+
+  const failed = list.load().catch(() => "failed");
+  await list.load();
+
+  expect(await failed).toBe("failed");
+  expect(list.list).toMatchObject({ items: [4] });
+});
+
+test("reads a list of many pages again in one request, and a page of a short one", async () => {
+  const pages: (number | null)[] = [];
+  const throughs: number[] = [];
+  const upTo = (start: number, end: number) => ({
+    status: "ok" as const,
+    data: {
+      items: Array.from({ length: end - start }, (_, index) => start + index),
+      next: end,
+    },
+  });
+  const list = new PagedList<number, number>(
+    (after) => {
+      pages.push(after);
+      return Promise.resolve(upTo(after ?? 0, (after ?? 0) + PAGE_SIZE));
+    },
+    undefined,
+    {
+      longRead: {
+        beyondRows: PAGE_SIZE,
+        readThrough: (rows) => {
+          throughs.push(rows);
+          return Promise.resolve(upTo(0, rows));
+        },
+      },
+    },
+  );
+  await list.load();
+  await list.load();
+  await list.loadMore();
+  await list.loadMore();
+
+  await list.load();
+
+  expect([pages, throughs]).toEqual([[null, null, 2, 4], [6]]);
+  expect(list.list).toMatchObject({ items: [0, 1, 2, 3, 4, 5] });
 });

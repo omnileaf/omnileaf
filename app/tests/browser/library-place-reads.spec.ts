@@ -38,7 +38,6 @@ import { openSortAndFilter } from "./library-controls.ts";
 import {
   pagedSeries,
   sampleSeries,
-  SERIES_PER_PAGE,
   type WireSeries,
 } from "./series-catalog.ts";
 
@@ -317,10 +316,12 @@ test(
     await pickReadState(page, "Any");
     await expect.poll(() => asked.places).toBe(1);
     await emitFakeEvent(page, "library-changed");
-    await expect.poll(() => asked.places).toBe(2);
+    await framesOrAMomentPassed(page);
+    expect(asked.places).toBe(1);
     reply.resolve(undefined);
 
     await expectListed(page, LIBRARY.length);
+    await expect.poll(() => asked.places).toBe(2);
     await expectKept(page, anchor);
     await framesOrAMomentPassed(page);
     expect(asked.pages).toBe(0);
@@ -439,7 +440,7 @@ test("keeps the place found for the filter last chosen when an answer for the on
   await expectAllAnswered(page);
   expect(asked).toEqual(noneAsked());
   await emitFakeEvent(page, "library-changed");
-  await expect.poll(() => asked.pages * SERIES_PER_PAGE).toBeGreaterThan(1000);
+  await expect.poll(() => asked.throughs.at(-1) ?? 0).toBeGreaterThan(1000);
   await expectAllAnswered(page);
   await framesOrAMomentPassed(page);
 

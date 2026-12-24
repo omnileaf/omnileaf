@@ -11,6 +11,8 @@ import {
   type KeptSeries,
   librarySeriesList,
   type ListSeries,
+  seriesPage,
+  seriesThrough,
 } from "./library-series.svelte.ts";
 import {
   type CountSeries,
@@ -85,6 +87,12 @@ export class TabPage {
     this.series = librarySeriesList(
       (after) => seriesOf(this.#tab, listedBy())(after),
       kept?.series,
+      (rows) => {
+        const section = sectionOf(this.#tab);
+        return section === undefined
+          ? Promise.resolve(seriesPage(NOTHING_NEW))
+          : seriesThrough(section, rows, listedBy());
+      },
     );
     this.count = new LibrarySeriesCount(
       () => countOf(this.#tab, listedBy())(),

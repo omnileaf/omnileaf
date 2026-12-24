@@ -304,16 +304,16 @@ test("drops a next page asked for while the list was being read again", async ()
   });
 });
 
-test("stops reading a list again once a newer read has started", async () => {
+test("stops reading a list again once a new one has started", async () => {
   const asked = pagedFrom(() => sampleSeries(5));
   const series = librarySeriesList(listSeries);
   await series.load();
   await series.loadMore();
   asked.length = 0;
 
-  await Promise.all([series.load(), series.load()]);
+  await Promise.all([series.load(), series.start()]);
 
-  expect(asked).toEqual([null, null, "2"]);
+  expect(asked).toEqual([null, null]);
 });
 
 test("reads the next page again after asking for one broke", async () => {
@@ -341,7 +341,7 @@ test("keeps the newer list when an older load finishes after it", async () => {
   const answers = heldAnswers();
   const series = librarySeriesList(listSeries);
   const older = series.load();
-  const newer = series.load();
+  const newer = series.start();
   await expect.poll(() => answers.length).toBe(2);
   answers[1]?.({ series: [FIRST, SECOND], next: null });
   await newer;

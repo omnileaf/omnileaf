@@ -31,5 +31,5 @@ export function seriesBookList(
       ? { status: "ok", data: { items: page.data.books, next: page.data.next } }
       : page;
   };
-  return new PagedList(readPage, kept, ({ id }) => id);
+  return new PagedList(readPage, kept, { keyOf: ({ id }) => id });
 }
