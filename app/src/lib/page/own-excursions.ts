@@ -79,6 +79,16 @@ export function leavingTheApp<Args extends unknown[], Result>(
   };
 }
 
+export function leavingToLookFor<Args extends unknown[], Result>(
+  open: (...args: Args) => Result,
+  folderLookedFor: (...args: Args) => FolderId,
+): (...args: Args) => Result {
+  return (...args) => {
+    ownExcursions.leaving().folders.add(folderLookedFor(...args));
+    return ownExcursions.whileOpen(open(...args));
+  };
+}
+
 export function leavingToShow<Args extends unknown[], Shown>(
   open: (...args: Args) => Promise<Shown>,
   folderShown: (shown: Shown, ...args: Args) => FolderId | null,

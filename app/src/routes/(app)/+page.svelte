@@ -2,7 +2,7 @@
   import { CircleAlert, FolderOpen, RefreshCw } from "@lucide/svelte";
   import { onDestroy, onMount, type Snippet, tick, untrack } from "svelte";
   import { MediaQuery, SvelteSet } from "svelte/reactivity";
-  import { leavingTheApp, leavingToShow } from "#lib/page/own-excursions.ts";
+  import { leavingToShow } from "#lib/page/own-excursions.ts";
 
   import { beforeNavigate } from "$app/navigation";
   import { resolve } from "$app/paths";
@@ -32,6 +32,7 @@
   import { addFolderKeepingResult } from "#lib/library/add-folder.ts";
   import ActiveFilters from "#lib/library/ActiveFilters.svelte";
   import AddFolderButton from "#lib/library/AddFolderButton.svelte";
+  import { relocateMissingFolder } from "#lib/library/relocate-missing-folder.ts";
   import { CountFailures } from "#lib/library/count-failures.svelte.ts";
   import { categorySource } from "#lib/library/category-source.svelte.ts";
   import CategoryTabs from "#lib/library/CategoryTabs.svelte";
@@ -464,23 +465,20 @@
     () => folderCardsPhone.isOn,
   );
 
-  const folderFinder = new FolderFinder(
-    leavingTheApp(({ folder }) => commands.relocateLibraryFolder(folder.id)),
-    {
-      onError: (error) => {
-        noticeFolderFindFailure(notices, error);
-      },
-      onShareStillUnreachable: (missing) => {
-        folderNotices.stillFailing(missing);
-        stillFailing = [...stillFailing, missing.folder.id];
-      },
-      onShareBack: (missing) => {
-        folderNotices.back(missing, screenshotMode.isOn);
-        stillFailing = stillFailing.filter((id) => id !== missing.folder.id);
-      },
-      onSettled: loadMissingFolders,
+  const folderFinder = new FolderFinder(relocateMissingFolder, {
+    onError: (error) => {
+      noticeFolderFindFailure(notices, error);
     },
-  );
+    onShareStillUnreachable: (missing) => {
+      folderNotices.stillFailing(missing);
+      stillFailing = [...stillFailing, missing.folder.id];
+    },
+    onShareBack: (missing) => {
+      folderNotices.back(missing, screenshotMode.isOn);
+      stillFailing = stillFailing.filter((id) => id !== missing.folder.id);
+    },
+    onSettled: loadMissingFolders,
+  });
 
   function returnFocusFromSharePicker(event: Event): void {
     const opener = sharePickerOpener;

@@ -5,6 +5,7 @@ import type { FakeBackend } from "./fake-backend.ts";
 import {
   expect,
   leaveAndComeBack,
+  MISSING_COMICS,
   onPlatform,
   openFakeApp,
   test,
@@ -224,6 +225,48 @@ test.describe("on Android coming back from a screen the app opened", () => {
     await expect.poll(() => calls.rescans).toBe(2);
     expect(COUNTED_FOLDER_RESCANS).toEqual([SHOWN_FOLDER]);
   });
+
+  for (const { from, open } of [
+    {
+      from: "the library",
+      open: (page: Page) =>
+        page.getByRole("button", { name: "Find the folder" }).click(),
+    },
+    {
+      from: "Needs attention",
+      open: async (page: Page) => {
+        await page.getByRole("button", { name: /need.*attention/i }).click();
+        await page
+          .getByRole("dialog")
+          .getByRole("button", { name: "Find it" })
+          .click();
+      },
+    },
+  ]) {
+    test(`rescans the folder looked for from ${from} after a folder picker left with nothing chosen, so a card put back in shows`, async ({
+      context,
+    }) => {
+      const page = await openCounting(
+        context,
+        (opened) => ({
+          ...onPlatform("android").backend,
+          missingLibraryFolders: () => [MISSING_COMICS],
+          relocateLibraryFolder: async () => {
+            await leaveAndComeBack(opened());
+            return null;
+          },
+        }),
+        "/",
+      );
+
+      await open(page);
+
+      await expect
+        .poll(() => COUNTED_FOLDER_RESCANS)
+        .toEqual([MISSING_COMICS.folder.id]);
+      expect(calls.rescans).toBe(1);
+    });
+  }
 
   test("rescans every folder when the person stays away past the limit after the file manager", async ({
     context,
