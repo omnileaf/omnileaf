@@ -748,6 +748,38 @@ test.describe(
       });
     });
 
+    test.describe("over a library that already hides 18+ series", () => {
+      const treatments: string[] = [];
+
+      sampleWith({}, (backend) => ({
+        ...backend,
+        libraryAdultContent: () => ({
+          treatment: "hide",
+          countsAgeRatings: true,
+        }),
+        setLibraryAdultContent: ({ treatment }) => {
+          treatments.push(treatment);
+          return null;
+        },
+      }));
+
+      test("starts the choice from the library's own and keeps it", async ({
+        page,
+      }) => {
+        treatments.length = 0;
+        await page.goto("/first-launch");
+        await button(page, "Get started").tap();
+        await button(page, "Continue").tap();
+        await button(page, "Skip, I’ll add them later").tap();
+
+        await expect(page.getByRole("radio", { name: "Hide" })).toBeChecked();
+        await button(page, "Continue").tap();
+
+        await expect(button(page, "Open my library")).toBeVisible();
+        expect(treatments).toEqual(["hide"]);
+      });
+    });
+
     test.describe("when the home folder can't be looked in", () => {
       sampleWith({ home: "backups" }, (backend) => ({
         ...backend,

@@ -181,7 +181,11 @@
         : step,
   );
 
-  let adultTreatment: AdultTreatment = $state("blur");
+  let chosenTreatment: AdultTreatment | undefined = $state();
+  let heldTreatment: AdultTreatment | undefined = $state();
+  const adultTreatment = $derived(
+    chosenTreatment ?? treatmentToOffer(heldTreatment),
+  );
   let card: HTMLElement | undefined = $state();
   let shownView: typeof view | undefined;
 
@@ -192,6 +196,11 @@
     if (phone.isOn && !returning.isRestored) {
       void returning.lookInHome();
     }
+    void commands.libraryAdultContent().then((held) => {
+      if (held.status === "ok") {
+        heldTreatment = held.data.treatment;
+      }
+    });
     const loaded = folders.load();
     void loaded.then(showHomeArrival);
     const stopScans = followFolderScans(CORE_FOLDER_SCANS, [adding, rescans], {
@@ -380,11 +389,20 @@
       : [];
   }
 
+  /** A new library shows 18+ covers until someone chooses, so only blurring or hiding them is known to be a choice, such as a restored backup's; any other library is offered Blur. */
+  function treatmentToOffer(held: AdultTreatment | undefined): AdultTreatment {
+    return held === undefined || held === "show" ? "blur" : held;
+  }
+
   async function keepAdultTreatment(): Promise<boolean> {
     const current = await commands.libraryAdultContent();
     const kept = await commands.setLibraryAdultContent({
       ...(current.status === "ok" ? current.data : NEW_ADULT_CONTENT),
-      treatment: adultTreatment,
+      treatment:
+        chosenTreatment ??
+        treatmentToOffer(
+          current.status === "ok" ? current.data.treatment : undefined,
+        ),
     });
     if (kept.status === "error") {
       choiceNotKept(notices, kept.error);
@@ -571,7 +589,7 @@
           {device}
           {adultTreatment}
           onChooseAdult={(treatment: AdultTreatment) => {
-            adultTreatment = treatment;
+            chosenTreatment = treatment;
           }}
           onBack={back}
           onNext={() => {
