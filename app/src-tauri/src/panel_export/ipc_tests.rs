@@ -29,6 +29,7 @@ use super::{PanelExportOutcome, PanelExports, desktop};
 use crate::commands;
 
 const WAIT: Duration = Duration::from_secs(10);
+const OLDER: &[u8] = b"an older picture";
 const BOOK_PAGE: &str = "library/Series/Volume/001.png";
 
 pub(super) struct Picker {
@@ -375,14 +376,14 @@ impl Reader {
         })
     }
 
-    /// Saves a reviewed crop and runs `meanwhile` once its bytes are in the chosen file, before the save is allowed to stand.
+    /// Saves a reviewed crop over an older picture and runs `meanwhile` once its bytes are written, before the save is allowed to stand.
     fn write_while(&self, meanwhile: impl FnOnce(&Self)) -> (PanelExportOutcome, PathBuf) {
         let token = self.token();
         let previews = self.app.state::<Arc<PanelPreviews>>();
         let preview = previews.live(&token).unwrap();
         let target = self.folder.path().join("under way.png");
+        std::fs::write(&target, OLDER).unwrap();
         let outcome = desktop::write(&target, &preview.png, || {
-            assert!(target.exists());
             meanwhile(self);
             previews.finish(&token)
         });
@@ -398,7 +399,7 @@ fn a_save_under_way_is_undone_once_the_setting_veils_the_book() {
     let (outcome, target) = reader.write_while(Reader::blur_adult_series);
 
     assert_eq!(outcome, PanelExportOutcome::Expired);
-    assert!(!target.exists());
+    assert_eq!(std::fs::read(&target).unwrap(), OLDER);
 }
 
 #[test]
@@ -409,7 +410,7 @@ fn a_save_under_way_is_undone_once_its_details_veil_the_book() {
     let (outcome, target) = reader.write_while(Reader::mark_series_adult);
 
     assert_eq!(outcome, PanelExportOutcome::Expired);
-    assert!(!target.exists());
+    assert_eq!(std::fs::read(&target).unwrap(), OLDER);
 }
 
 #[test]
@@ -420,7 +421,7 @@ fn a_save_under_way_is_undone_once_a_scan_veils_the_book() {
     let (outcome, target) = reader.write_while(Reader::scan_in_an_adult_volume);
 
     assert_eq!(outcome, PanelExportOutcome::Expired);
-    assert!(!target.exists());
+    assert_eq!(std::fs::read(&target).unwrap(), OLDER);
 }
 
 #[test]
@@ -430,7 +431,7 @@ fn a_save_under_way_stands_through_a_write_that_veils_nothing() {
     let (outcome, target) = reader.write_while(Reader::blur_adult_series);
 
     assert_eq!(outcome, PanelExportOutcome::Saved);
-    assert!(target.exists());
+    assert_ne!(std::fs::read(&target).unwrap(), OLDER);
 }
 
 #[test]
@@ -594,7 +595,7 @@ fn a_save_under_way_is_undone_once_a_book_is_opened() {
     });
 
     assert_eq!(outcome, PanelExportOutcome::Expired);
-    assert!(!target.exists());
+    assert_eq!(std::fs::read(&target).unwrap(), OLDER);
 }
 
 #[test]
@@ -702,15 +703,17 @@ fn proposes_a_name_that_says_what_the_picture_is_unless_the_book_is_veiled() {
 }
 
 #[test]
-fn a_taken_name_keeps_the_other_file_and_the_preview() {
-    let reader = Reader::open("panel-name-taken");
-    let token = reader.token();
+fn a_save_over_a_file_the_reader_chose_replaces_it() {
+    let reader = Reader::open("panel-replaced");
+    let preview = reader.preview(&reader.request);
+    let shown = STANDARD
+        .decode(preview["pngBase64"].as_str().unwrap())
+        .unwrap();
     let occupied = reader.folder.path().join("taken.png");
-    std::fs::write(&occupied, b"another file").unwrap();
+    std::fs::write(&occupied, OLDER).unwrap();
 
-    assert_eq!(reader.save_as(&token, &occupied), "nameTaken");
+    let saved = reader.save_as(preview["token"].as_str().unwrap(), &occupied);
 
-    assert_eq!(std::fs::read(&occupied).unwrap(), b"another file");
-    let free = reader.folder.path().join("free.png");
-    assert_eq!(reader.save_as(&token, &free), "saved");
+    assert_eq!(saved, "saved");
+    assert_eq!(std::fs::read(&occupied).unwrap(), shown);
 }

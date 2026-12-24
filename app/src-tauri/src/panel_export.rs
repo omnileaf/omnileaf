@@ -99,6 +99,10 @@ pub(crate) enum PanelExportOutcome {
     Expired,
     Failed,
     /// The chosen name belongs to a file that is already there, which was left as it was.
+    #[cfg_attr(
+        not(target_os = "android"),
+        expect(dead_code, reason = "only Android refuses a file that is there")
+    )]
     NameTaken,
     /// The chosen place does not say whether the name belongs to a file that is already there.
     #[cfg_attr(
