@@ -11,7 +11,7 @@ pub(crate) fn this_install(data_folder: &Path) -> PathBuf {
     this_install_on(cfg!(target_os = "android"), data_folder)
 }
 
-/// The file named `name` of what belongs to this install alone, moved there first when an older build kept it beside the library; a move that fails is tried again on the next read.
+/// The file named `name` of what belongs to this install alone. One an older build kept beside the library is moved there when there is none yet, and otherwise deleted, so no transfer carries it to a new phone.
 pub(crate) fn file_of_this_install(data_folder: &Path, name: &str) -> PathBuf {
     file_of(&this_install(data_folder), data_folder, name)
 }
@@ -19,8 +19,12 @@ pub(crate) fn file_of_this_install(data_folder: &Path, name: &str) -> PathBuf {
 fn file_of(install: &Path, data_folder: &Path, name: &str) -> PathBuf {
     let file = install.join(name);
     let older = data_folder.join(name);
-    if older != file && older.exists() && !file.exists() {
-        drop(fs::create_dir_all(install).and_then(|()| fs::rename(&older, &file)));
+    if older != file && older.exists() {
+        drop(if file.exists() {
+            fs::remove_file(&older)
+        } else {
+            fs::create_dir_all(install).and_then(|()| fs::rename(&older, &file))
+        });
     }
     file
 }
@@ -57,10 +61,12 @@ mod tests {
         fs::write(&moved, "newer").unwrap();
         fs::write(data.join("record.json"), "left behind").unwrap();
         let again = fs::read_to_string(file_of(&install, data, "record.json")).unwrap();
+        let left_behind = data.join("record.json").exists();
 
         assert_eq!(moved, install.join("record.json"));
         assert_eq!(first.unwrap(), "older");
         assert_eq!(again, "newer");
+        assert!(!left_behind);
     }
 
     #[test]
