@@ -26,7 +26,10 @@
   import { marksBooksNotConnected } from "#lib/library/not-connected.ts";
   import { currentPlatform, type PhonePlatform } from "#lib/page/platform.ts";
   import { m } from "#lib/paraglide/messages.js";
-  import { chapterRunWords } from "#lib/series-sections/book-number-words.ts";
+  import {
+    bookWords,
+    chapterRunWords,
+  } from "#lib/series-sections/book-number-words.ts";
   import {
     type ChapterRow,
     chapterRuns,
@@ -463,7 +466,7 @@
                   }
                 }
               }
-              aria-label={m.series_select_book({ title: book.title })}
+              aria-label={m.series_select_book({ title: bookWords(book) })}
               onkeyup={preventCheckboxSpaceClick}
               class="rounded-native-select block-native-select inline-native-select aria-checked:border-native-button-primary aria-checked:bg-native-button-primary aria-checked:text-native-on-button-primary"
             />
@@ -498,7 +501,7 @@
             selection.toggle(book.id);
           }
         }
-        aria-label={m.series_select_book({ title: book.title })}
+        aria-label={m.series_select_book({ title: bookWords(book) })}
         class="rounded-series-check border-check-off block-series-check inline-series-check"
         onclick={(event: MouseEvent) => {
           pickRunOnShift(event, book);

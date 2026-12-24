@@ -33,12 +33,14 @@ const SHORT_ICON_SCALE = 0.85;
 
 let shelf = new FakeShelf([]);
 let failsBookmarks = false;
+let areNumbered = false;
 let markDelivered: Promise<void>;
 
 test.beforeEach(() => {
   shelf = new FakeShelf([NOT_STARTED, NOT_STARTED, NOT_STARTED]);
   shelf.bookmark(BOOKMARKED_BOOK);
   failsBookmarks = false;
+  areNumbered = false;
   markDelivered = Promise.resolve();
 });
 
@@ -46,8 +48,19 @@ test.use({
   backend: {
     ...DEFAULT_BACKEND,
     seriesOverview: (id) => shelf.backend().seriesOverview(id),
-    seriesBooks: (id, listing, after) =>
-      shelf.backend().seriesBooks(id, listing, after),
+    seriesBooks: async (id, listing, after) => {
+      const page = await shelf.backend().seriesBooks(id, listing, after);
+      return areNumbered
+        ? {
+            ...page,
+            books: page.books.map((book) => ({
+              ...book,
+              kind: "chapter",
+              numbers: { first: book.position, last: book.position },
+            })),
+          }
+        : page;
+    },
     markBooks: (books, mark) => shelf.backend().markBooks(books, mark),
     markBooksUndoable: async (books, mark) => {
       const marked = await shelf.backend().markBooksUndoable(books, mark);
@@ -789,6 +802,19 @@ test.describe(
       await action.tap();
 
       await expect.poll(() => shelf.marked.length).toBe(1);
+    });
+
+    test("says which chapter was marked and bookmarked by its number", async ({
+      page,
+    }) => {
+      areNumbered = true;
+      await openSeries(page);
+
+      await swipeRight(page, PLAIN_BOOK);
+      await expect(notice(page, "Marked Chapter 1 read")).toBeVisible();
+
+      await swipeLeft(page, READ_BOOK);
+      await expect(notice(page, "Bookmarked Chapter 3")).toBeVisible();
     });
 
     test("offers Undo after tapping the revealed mark action", async ({

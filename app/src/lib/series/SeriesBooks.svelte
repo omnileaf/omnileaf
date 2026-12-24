@@ -30,6 +30,7 @@
   import { marksPicking, marksPickingBar } from "#lib/page/page-marks.ts";
   import { type PhonePlatform, phoneOf } from "#lib/page/platform.ts";
   import { m } from "#lib/paraglide/messages.js";
+  import { searchedBookNames } from "#lib/series-sections/book-number-words.ts";
   import { getLocale } from "#lib/paraglide/runtime.js";
   import {
     isChaptersOnly,
@@ -46,7 +47,7 @@
   import { type BookmarkAction, bookmarkToggleOf } from "./bookmark-toggle";
   import { type BooksControls, OWN_CONTROLS } from "./books-controls";
   import { SeriesView } from "./series-view.svelte.ts";
-  import { standInBook } from "./series-stand-ins.ts";
+  import { shownBookName } from "./series-stand-ins.ts";
   import type { BooksHeading } from "./books-heading";
   import { bookmarksAnnounced, PickedBooks } from "./picked-books.svelte.ts";
   import type { SeriesBookCommands } from "./series-book-commands";
@@ -199,7 +200,9 @@
     controls.kind === "above" ? controls.search : view.bookSearch,
   );
   let isShownCrowded = $state(false);
-  const shownBooks = $derived(booksMatching(books, search, getLocale()));
+  const shownBooks = $derived(
+    booksMatching(books, searchedBookNames, search, getLocale()),
+  );
   const ids = $derived(shownBooks.map((book) => book.id));
 
   let outcome: Outcome = $state({ kind: "none" });
@@ -324,7 +327,7 @@
 
   async function markSwiped(book: SeriesBook, read: ReadMark): Promise<void> {
     const marked = await onMarkWithUndo([book.id], read, () => {
-      const title = usesStandIns ? standInBook(book).title : book.title;
+      const title = shownBookName(book, usesStandIns);
       return read === "read"
         ? m.series_marked_book_read({ title })
         : m.series_marked_book_unread({ title });
@@ -340,7 +343,7 @@
     }
     await picks.bookmark([...toggle.books], () =>
       m.series_bookmarked_book({
-        title: usesStandIns ? standInBook(book).title : book.title,
+        title: shownBookName(book, usesStandIns),
       }),
     );
   }

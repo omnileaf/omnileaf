@@ -21,6 +21,10 @@
   import { openMenuFromKeys } from "#lib/page/menu-keys.ts";
   import { currentPlatform } from "#lib/page/platform.ts";
   import { m } from "#lib/paraglide/messages.js";
+  import {
+    bookListWords,
+    bookWords,
+  } from "#lib/series-sections/book-number-words.ts";
   import VirtualTable from "#lib/virtual-grid/VirtualTable.svelte";
 
   import BookContextMenu from "./BookContextMenu.svelte";
@@ -203,7 +207,7 @@
               {/if}
               <Checkbox
                 checked={isPicked}
-                aria-label={m.series_select_book({ title: book.title })}
+                aria-label={m.series_select_book({ title: bookWords(book) })}
                 onCheckedChange={() => {
                   selection.toggle(book.id);
                 }}
@@ -226,7 +230,7 @@
                       isPicked && "macos:text-inherit",
                     ]}
                   >
-                    {book.title}
+                    {bookListWords(book)}
                   </a>
                 {:else}
                   <button
@@ -236,7 +240,7 @@
                       whyAway(book);
                     }}
                   >
-                    <span class="truncate">{book.title}</span>
+                    <span class="truncate">{bookListWords(book)}</span>
                     <NotConnectedTag />
                   </button>
                 {/if}

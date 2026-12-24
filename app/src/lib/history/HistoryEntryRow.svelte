@@ -6,7 +6,7 @@
   import ListCover from "#lib/library/ListCover.svelte";
   import { realLook, standInLook } from "#lib/library/series-look.ts";
   import { m } from "#lib/paraglide/messages.js";
-  import { standInHistoryEntry } from "#lib/series/series-stand-ins.ts";
+  import { shownHistoryEntry } from "#lib/series/shown-names.ts";
 
   import type { HistoryEntryActions } from "./history-entry-actions.ts";
   import {
@@ -45,7 +45,7 @@
     withinSeries?: boolean;
   } = $props();
 
-  const entry = $derived(usesStandIns ? standInHistoryEntry(listed) : listed);
+  const entry = $derived(shownHistoryEntry(listed, usesStandIns));
   const cover = $derived(
     historySeriesLook(listed, usesStandIns ? standInLook : realLook).cover,
   );

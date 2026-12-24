@@ -132,7 +132,7 @@ test("keeps the iPhone's current row bar at the shared 160", async () => {
 
 test("moves Android's Reading badge under a title too long to share its line", async () => {
   await openList("android", LONG_TITLE);
-  const title = rowTitle(LONG_TITLE).getBoundingClientRect();
+  const title = rowTitle(`Volume 2 · ${LONG_TITLE}`).getBoundingClientRect();
   const reading = badge().getBoundingClientRect();
 
   expect(reading.top).toBeGreaterThanOrEqual(title.bottom);

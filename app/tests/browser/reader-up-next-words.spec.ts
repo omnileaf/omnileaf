@@ -4,7 +4,6 @@ import type { FakeBackend } from "./fake-backend.ts";
 import { DEFAULT_BACKEND, expect, test } from "./fixtures.ts";
 import {
   BOOK_ID,
-  BOOK_TITLE,
   NEXT_BOOK,
   NOT_STARTED,
   PAGE_COUNT,
@@ -14,14 +13,18 @@ import {
 
 type WireBook = Awaited<ReturnType<FakeBackend["openBook"]>>;
 type Numbered = Pick<WireBook, "kind" | "numbers">;
+type NextBook = NonNullable<WireBook["next"]>;
 
-const LONG_NEXT_TITLE = "Volume 4 · The Lighthouse Keeper and the Long Winter";
-const CHAPTER_TITLE = "Chapter 149 · Low Tide";
-const FINISHED = `${BOOK_TITLE} finished`;
+const NEXT_FILE = "Sample Series 04 v04";
+const NEXT_OWN_TITLE = "The Lighthouse Keeper and the Long Winter";
+const LONG_NEXT_TITLE = `Volume 4 · ${NEXT_OWN_TITLE}`;
+const CHAPTER_FILE = "Sample Series 04 c149";
+const CHAPTER_OWN_TITLE = "Low Tide";
+const CHAPTER_TITLE = `Chapter 149 · ${CHAPTER_OWN_TITLE}`;
 
 function backendOf(
   book: Numbered,
-  next: Numbered & { readonly title: string },
+  next: Numbered & Pick<NextBook, "title" | "ownTitle">,
 ): FakeBackend {
   return {
     ...DEFAULT_BACKEND,
@@ -38,10 +41,10 @@ test.beforeEach(async ({ page }) => {
   await servePages(page);
 });
 
-async function turnPastTheEnd(page: Page): Promise<void> {
+async function turnPastTheEnd(page: Page, book: string): Promise<void> {
   await page.goto(`/read/${BOOK_ID}`);
   await expect(
-    page.getByRole("heading", { level: 1, name: BOOK_TITLE }),
+    page.getByRole("heading", { level: 1, name: book }),
   ).toBeAttached();
   await page.keyboard.press("End");
   await expect(
@@ -49,7 +52,7 @@ async function turnPastTheEnd(page: Page): Promise<void> {
   ).toBeVisible();
   await page.keyboard.press("ArrowRight");
   await expect(
-    page.getByRole("heading", { level: 2, name: FINISHED }),
+    page.getByRole("heading", { level: 2, name: `${book} finished` }),
   ).toBeVisible();
 }
 
@@ -68,7 +71,8 @@ test.describe("at the end of a volume", { tag: "@native" }, () => {
     backend: backendOf(
       { kind: "volume", numbers: { first: 3, last: 3 } },
       {
-        title: LONG_NEXT_TITLE,
+        title: NEXT_FILE,
+        ownTitle: NEXT_OWN_TITLE,
         kind: "volume",
         numbers: { first: 4, last: 4 },
       },
@@ -78,7 +82,7 @@ test.describe("at the end of a volume", { tag: "@native" }, () => {
   test("offers to read the next volume by its number, with its title in the card", async ({
     page,
   }) => {
-    await turnPastTheEnd(page);
+    await turnPastTheEnd(page, "Volume 3");
 
     const read = page.getByRole("link", { name: "Read Volume 4", exact: true });
     await expect(read).toBeVisible();
@@ -95,7 +99,8 @@ test.describe("at the end of a chapter", { tag: "@native" }, () => {
     backend: backendOf(
       { kind: "chapter", numbers: { first: 148, last: 148 } },
       {
-        title: CHAPTER_TITLE,
+        title: CHAPTER_FILE,
+        ownTitle: CHAPTER_OWN_TITLE,
         kind: "chapter",
         numbers: { first: 149, last: 149 },
       },
@@ -103,7 +108,7 @@ test.describe("at the end of a chapter", { tag: "@native" }, () => {
   });
 
   test("offers to read the next chapter by its number", async ({ page }) => {
-    await turnPastTheEnd(page);
+    await turnPastTheEnd(page, "Chapter 148");
 
     await expect(
       page.getByRole("link", { name: "Read Chapter 149", exact: true }),
@@ -117,14 +122,14 @@ test.describe("when the next book has no number", { tag: "@native" }, () => {
   test.use({
     backend: backendOf(
       { kind: "volume", numbers: { first: 3, last: 3 } },
-      { title: "Summer Short", kind: "special", numbers: null },
+      { title: "Summer Short", ownTitle: null, kind: "special", numbers: null },
     ),
   });
 
   test("keeps its title in the button and the line under it", async ({
     page,
   }) => {
-    await turnPastTheEnd(page);
+    await turnPastTheEnd(page, "Volume 3");
 
     const read = page.getByRole("link", {
       name: "Read Summer Short",

@@ -55,6 +55,8 @@ function readEntry(): HistoryEntry {
   return {
     book,
     bookTitle: "Hidden Story v04",
+    kind: null,
+    numbers: null,
     series: SERIES,
     seriesNumber: 1,
     seriesTitle: "Hidden Story",
@@ -78,6 +80,7 @@ function seriesBook(position: number): SeriesBook {
     id,
     position,
     title: `Hidden Story v0${String(position)}`,
+    ownTitle: null,
     addedAtMs: 1_790_000_000_000,
     reading: { state: "started", page: 14 },
     pageCount: 192,
@@ -224,6 +227,7 @@ test("shows no cover for the books either side of a book opened in Screenshot mo
     next: {
       id: next,
       title: "Hidden Story v05",
+      ownTitle: null,
       cover,
       reading: { state: "notStarted" },
       kind: null,
@@ -250,6 +254,7 @@ test("leaves no kind or number on a book opened in Screenshot mode or the books 
   const neighbour = (title: string, number: number): SeriesNeighbour => ({
     id,
     title,
+    ownTitle: null,
     cover: null,
     reading: { state: "notStarted" },
     kind: "volume",
@@ -321,6 +326,8 @@ test("names a book's place by its series' stand-in and an unnumbered book, since
   const place = {
     id: book,
     title: "Sample Series 01 v02",
+    kind: null,
+    numbers: null,
     series: SERIES,
     seriesNumber: 1,
     seriesTitle: "Sample Series 01",
@@ -351,6 +358,7 @@ function openedAt(position: number): OpenedBook {
   const neighbour = (title: string): SeriesNeighbour => ({
     id,
     title,
+    ownTitle: null,
     cover: null,
     reading: { state: "notStarted" },
     kind: "volume",
@@ -427,6 +435,8 @@ test("names a series the same in the library, History, search, its page, the rea
     standInBookPlace({
       id: book.id,
       title: book.title,
+      kind: null,
+      numbers: null,
       series: SERIES,
       seriesNumber: LIBRARY_NUMBER,
       seriesTitle: book.seriesTitle,
@@ -472,6 +482,8 @@ test("names an outside file's series without a number in the reader and on its p
   const place = standInBookPlace({
     id: book.id,
     title: book.title,
+    kind: null,
+    numbers: null,
     series: SERIES,
     seriesNumber: OUTSIDE_THE_LIBRARY,
     seriesTitle: book.seriesTitle,

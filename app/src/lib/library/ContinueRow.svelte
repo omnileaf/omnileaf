@@ -17,7 +17,7 @@
   } from "#lib/library/series-look.ts";
   import { whenInView } from "#lib/paging/in-view.ts";
   import { m } from "#lib/paraglide/messages.js";
-  import { standInHistoryEntry } from "#lib/series/series-stand-ins.ts";
+  import { shownHistoryEntry } from "#lib/series/shown-names.ts";
 
   const ARROW_ICON_SIZE = 16;
   const PLAY_ICON_SIZE = 16;
@@ -56,10 +56,6 @@
   const entries = $derived(
     books.list.kind === "loaded" ? books.list.items : [],
   );
-
-  function shown(entry: HistoryEntry): HistoryEntry {
-    return usesStandIns ? standInHistoryEntry(entry) : entry;
-  }
 
   function coverOf(entry: HistoryEntry): ShownCover {
     return (usesStandIns ? standInLook : realLook)(
@@ -138,7 +134,7 @@
       class="flex snap-x snap-mandatory gap-md overflow-x-auto scroll-smooth pbe-2xs large:scrollbar-none touch:max-medium:px-xs"
     >
       {#each entries as listed (listed.book)}
-        {@const entry = shown(listed)}
+        {@const entry = shownHistoryEntry(listed, usesStandIns)}
         <li
           class="shrink-0 snap-start inline-continue-card medium:inline-continue-card-wide large:inline-continue-third"
         >

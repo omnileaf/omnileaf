@@ -19,6 +19,7 @@
   import { currentPlatform } from "#lib/page/platform.ts";
   import { showFileLabel } from "#lib/page/show-file.ts";
   import { m } from "#lib/paraglide/messages.js";
+  import { bookWords } from "#lib/series-sections/book-number-words.ts";
 
   import { bookActions } from "./book-actions";
   import { bookSummary } from "./book-reading";
@@ -46,7 +47,7 @@
 <ContextMenuContent
   to="main"
   aria-label={m.series_book_context_menu({
-    book: book.title,
+    book: bookWords(book),
     reading: bookSummary(book),
   })}
   class="min-inline-book-menu"

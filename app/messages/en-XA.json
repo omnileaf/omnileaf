@@ -2577,6 +2577,7 @@
   "series_enter_key": "⟦Éñţéŕ··⟧",
   "series_delete_key": "⟦Ðéļ··⟧",
   "series_column_actions": "⟦Áçţíöñš···⟧",
+  "series_book_titled": "⟦{book} · {title}·······⟧",
   "series_book_more": "⟦Ṁöŕé ƒöŕ {title}·······⟧",
   "series_book_more_short": "⟦Ṁöŕé··⟧",
   "series_book_context_menu": "⟦{book} · {reading}········⟧",

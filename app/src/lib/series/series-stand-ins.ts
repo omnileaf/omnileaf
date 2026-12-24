@@ -56,11 +56,16 @@ export function missingBooksStandIn(missing: NumberRange): GapWords {
 }
 
 export function standInBook(book: SeriesBook): SeriesBook {
-  return { ...book, title: bookStandIn(book.position) };
+  return {
+    ...book,
+    title: bookStandIn(book.position),
+    ownTitle: null,
+    kind: null,
+  };
 }
 
 export function shownBookName(book: SeriesBook, isStandIn: boolean): string {
-  return isStandIn ? standInBook(book).title : bookWords(book);
+  return bookWords(isStandIn ? standInBook(book) : book);
 }
 
 export function shownVolumeName(
@@ -116,6 +121,7 @@ export function standInOpenedBook(book: OpenedBook): OpenedBook {
       : {
           ...beside,
           title: bookStandIn(position),
+          ownTitle: null,
           cover: null,
           kind: null,
           numbers: null,
@@ -136,6 +142,8 @@ export function standInHistoryEntry(entry: HistoryEntry): HistoryEntry {
     ...entry,
     seriesTitle: standInLook(seriesOf(entry)).title,
     bookTitle: bookStandIn(entry.position),
+    kind: null,
+    numbers: null,
     cover: null,
   };
 }
@@ -154,6 +162,8 @@ export function standInBookPlace(place: BookPlace): BookPlace {
   return {
     ...place,
     title: m.stand_in_unnumbered_book({ series: standInLook(series).title }),
+    kind: null,
+    numbers: null,
     seriesTitle: standInLook(series).title,
   };
 }

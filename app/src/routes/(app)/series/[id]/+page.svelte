@@ -58,6 +58,7 @@
   import { MAY_LAPSE, noticeFailureOf } from "#lib/notices/notice-failure.ts";
   import { getNotices } from "#lib/notices/notices.ts";
   import { m } from "#lib/paraglide/messages.js";
+  import { bookWords } from "#lib/series-sections/book-number-words.ts";
   import { getScreenshotMode } from "#lib/screenshot-mode/screenshot-mode.svelte.ts";
   import {
     type ContinuePlace,
@@ -426,7 +427,7 @@
   }
 
   function sayBookNotConnected(book: SeriesBook): void {
-    noticeNotConnected(notices, book.title, () => {
+    noticeNotConnected(notices, bookWords(book), () => {
       findBookFolder(book);
     });
   }
@@ -648,7 +649,6 @@
     isWide={isWide.current}
     onFind={findBookFolder}
     place={continuePlace}
-    usesStandIns={screenshotMode.isOn}
     isWaiting={isUpNextStale}
   />
 {/snippet}

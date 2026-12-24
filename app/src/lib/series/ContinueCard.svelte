@@ -19,6 +19,7 @@
   import { currentPlatform, isPhone } from "#lib/page/platform.ts";
   import { WINDOWS_CARD_PLATE } from "#lib/page/plates.ts";
   import { m } from "#lib/paraglide/messages.js";
+  import { bookWords } from "#lib/series-sections/book-number-words.ts";
   import { getSmartFeatures } from "#lib/reader/smart-features.svelte.ts";
 
   import {
@@ -37,7 +38,6 @@
     isWide,
     onFind,
     place = "pageOfPages",
-    usesStandIns = false,
     isWaiting = false,
   }: {
     progress: ContinueProgress;
@@ -47,7 +47,6 @@
     isWide: boolean;
     onFind: (book: SeriesBook) => void;
     place?: ContinuePlace;
-    usesStandIns?: boolean;
     /** Whether the reading shown is from before a book was read, so the card only keeps its place until the new one comes. */
     isWaiting?: boolean;
   } = $props();
@@ -86,7 +85,8 @@
     if (book === null) {
       return words.allReadBody();
     }
-    const { title, reading, pageCount } = book;
+    const { reading, pageCount } = book;
+    const title = bookWords(book);
     if (reading.state === "started") {
       if (place === "howFarIn") {
         return longStripWhere(title, reading.page, pageCount);
@@ -178,7 +178,6 @@
       <ContinueLink
         book={next}
         class="col-span-full mbs-sm android:max-medium:mbs-none"
-        isStandIn={usesStandIns}
         {isWaiting}
         {onFind}
       />
@@ -228,23 +227,12 @@
         )}
       </p>
       {#if next !== null && isWide}
-        <ContinueLink
-          book={next}
-          isStandIn={usesStandIns}
-          {isWaiting}
-          {onFind}
-        />
+        <ContinueLink book={next} {isWaiting} {onFind} />
       {/if}
     </CardContent>
     {#if next !== null && !isWide}
       <CardFooter class="px-series-card">
-        <ContinueLink
-          book={next}
-          class="flex-1"
-          isStandIn={usesStandIns}
-          {isWaiting}
-          {onFind}
-        />
+        <ContinueLink book={next} class="flex-1" {isWaiting} {onFind} />
       </CardFooter>
     {/if}
   </Card>

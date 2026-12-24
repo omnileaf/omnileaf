@@ -13,7 +13,6 @@
   import type { PhonePlatform } from "#lib/page/platform.ts";
   import NoShownBooks from "#lib/series/NoShownBooks.svelte";
   import type { PickedBookCommands } from "#lib/series/picked-books.svelte.ts";
-  import { standInBook } from "#lib/series/series-stand-ins.ts";
 
   import { type ChapterVolumes, foldsChapterVolumes } from "./chapter-volumes";
   import type { ListedBooks } from "./listed-books";
@@ -74,18 +73,17 @@
   const isSearching = $derived(search.trim() !== "");
 
   function tilesOf(listed: readonly SeriesBook[], isComplete: boolean) {
-    const drawn = usesStandIns ? listed.map(standInBook) : listed;
-    const tiles = listedTiles(drawn, isComplete);
+    const tiles = listedTiles(listed, isComplete);
     return isSearching
       ? tilesMatching(tiles, search, getLocale(), usesStandIns)
       : tiles;
   }
 
-  function listedTiles(drawn: readonly SeriesBook[], isComplete: boolean) {
+  function listedTiles(listed: readonly SeriesBook[], isComplete: boolean) {
     if (section !== "volumes" || shown !== "all") {
-      return booksOnly(drawn);
+      return booksOnly(listed);
     }
-    const tiles = withGaps(drawn, {
+    const tiles = withGaps(listed, {
       missing: series.missingVolumes,
       direction,
       isComplete,

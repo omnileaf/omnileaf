@@ -200,7 +200,14 @@ function bookIntegration(
   });
   function open() {
     const session = reader.open(
-      { id, title: "Sample Book", position: 1, bookmarkedPages: [...kept] },
+      {
+        id,
+        title: "Sample Book",
+        kind: null,
+        numbers: null,
+        position: 1,
+        bookmarkedPages: [...kept],
+      },
       () => () => undefined,
     );
     if (session === null) {

@@ -1,20 +1,23 @@
 import { booksMatching } from "#lib/series/book-search.ts";
-import { shownBookName } from "#lib/series/series-stand-ins.ts";
+import { standInBook } from "#lib/series/series-stand-ins.ts";
 
+import { searchedBookNames } from "./book-number-words.ts";
 import type { SectionTile } from "./section-tiles";
 import { volumeTileName } from "./volume-tile-words";
 
-function tileWords(
+function tileNames(
   tile: SectionTile,
   usesStandIns: boolean,
-): string | undefined {
+): readonly string[] {
   switch (tile.kind) {
     case "book":
-      return shownBookName(tile.book, usesStandIns);
+      return searchedBookNames(
+        usesStandIns ? standInBook(tile.book) : tile.book,
+      );
     case "volume":
-      return volumeTileName(tile, usesStandIns);
+      return [volumeTileName(tile, usesStandIns)];
     case "gap":
-      return undefined;
+      return [];
   }
 }
 
@@ -24,9 +27,10 @@ export function tilesMatching(
   locale: string,
   usesStandIns: boolean,
 ): readonly SectionTile[] {
-  const named = tiles.flatMap((tile) => {
-    const title = tileWords(tile, usesStandIns);
-    return title === undefined ? [] : [{ tile, title }];
-  });
-  return booksMatching(named, search, locale).map(({ tile }) => tile);
+  return booksMatching(
+    tiles,
+    (tile) => tileNames(tile, usesStandIns),
+    search,
+    locale,
+  );
 }

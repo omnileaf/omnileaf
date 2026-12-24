@@ -2,6 +2,7 @@ import type { RemovalTarget, SeriesBook } from "#lib/ipc/bindings.ts";
 import { noteRemoval } from "#lib/library/removal-notice.ts";
 import type { Notices } from "#lib/notices/notices.ts";
 import { m } from "#lib/paraglide/messages.js";
+import { bookWords } from "#lib/series-sections/book-number-words.ts";
 
 import { bookmarkToggleOf } from "./bookmark-toggle";
 import type {
@@ -73,7 +74,7 @@ export class PickedBooks {
         removed.length === 1 &&
         only !== undefined &&
         !this.#options.usesStandIns()
-          ? m.series_removed_book_bookmark({ title: only.title })
+          ? m.series_removed_book_bookmark({ title: bookWords(only) })
           : m.series_removed_books_bookmarks({ count }),
     );
     if (cleared === undefined) {

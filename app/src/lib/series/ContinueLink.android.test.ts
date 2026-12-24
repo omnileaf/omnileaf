@@ -9,6 +9,7 @@ import { followCorePlatform } from "#lib/page/platform.ts";
 
 import { book } from "./book-fixture.ts";
 import ContinueLink from "./ContinueLink.svelte";
+import { standInBook } from "./series-stand-ins.ts";
 
 const LONG_NAMED: SeriesBook = {
   ...book(3),
@@ -22,27 +23,21 @@ afterEach(() => {
   document.body.replaceChildren();
 });
 
-async function wordsOn(platform: Platform, isStandIn = false): Promise<string> {
+async function wordsOn(platform: Platform, shown: SeriesBook): Promise<string> {
   await page.viewport(390, 844);
   followCorePlatform(platform);
-  await render(ContinueLink, {
-    book: LONG_NAMED,
-    isStandIn,
-    onFind: () => undefined,
-  });
+  await render(ContinueLink, { book: shown, onFind: () => undefined });
   return page.getByRole("link").element().textContent.trim();
 }
 
-test("starts the next book by its short name on an Android phone", async () => {
-  expect(await wordsOn("android")).toBe("Start Volume 3");
-});
-
-test("keeps the next book's full name on an iPhone", async () => {
-  expect(await wordsOn("ios")).toBe(`Start ${LONG_NAMED.title}`);
-});
+for (const platform of ["android", "ios"] as const) {
+  test(`starts the next book by its number on ${platform}`, async () => {
+    expect(await wordsOn(platform, LONG_NAMED)).toBe("Start Volume 3");
+  });
+}
 
 test("starts the next book by its stand-in name in Screenshot mode on an Android phone", async () => {
-  expect(await wordsOn("android", true)).toBe(
+  expect(await wordsOn("android", standInBook(LONG_NAMED))).toBe(
     `Start Book ${String(LONG_NAMED.position)}`,
   );
 });

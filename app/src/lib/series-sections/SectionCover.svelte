@@ -14,7 +14,7 @@
   import JustReadBadge from "#lib/series/JustReadBadge.svelte";
   import NewBookBadge from "#lib/series/NewBookBadge.svelte";
   import NotConnectedTag from "#lib/library/NotConnectedTag.svelte";
-  import { shownBookName } from "#lib/series/series-stand-ins.ts";
+  import { shownBookName, standInBook } from "#lib/series/series-stand-ins.ts";
 
   import { volumeWords } from "./book-number-words";
   import type { SectionTileLook } from "./section-tile";
@@ -57,7 +57,7 @@
   const isAway = $derived(onNotConnected !== undefined);
 
   function sayWhyAway(): void {
-    onNotConnected?.({ ...book, title: name });
+    onNotConnected?.(isStandIn ? standInBook(book) : book);
   }
 </script>
 

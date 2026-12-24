@@ -2578,6 +2578,7 @@
   "series_enter_key": "Enter",
   "series_delete_key": "Del",
   "series_column_actions": "Actions",
+  "series_book_titled": "{book} · {title}",
   "series_book_more": "More for {title}",
   "series_book_more_short": "More",
   "series_book_context_menu": "{book} · {reading}",

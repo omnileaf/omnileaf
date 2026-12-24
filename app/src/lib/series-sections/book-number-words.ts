@@ -7,6 +7,8 @@ type KindAndNumbers = Pick<SeriesBook, "kind" | "numbers">;
 
 export type NamedBook = KindAndNumbers & Pick<SeriesBook, "title">;
 
+export type TitledBook = NamedBook & Pick<SeriesBook, "ownTitle">;
+
 export type NumberedBook = NamedBook & Pick<SeriesBook, "volume">;
 
 export interface GapWords {
@@ -69,6 +71,28 @@ export function bookWords(book: NamedBook): string {
     case "book":
       return book.title;
   }
+}
+
+const ONLY_A_NUMBER =
+  /^(?:(?:vol(?:ume)?|chapter|ch|tome|book|part|episode|ep|issue|no|v)\.? ?)?[#第제]?\p{Nd}+(?:\.\p{Nd}+)?(?: ?[巻卷話话권화])?$/iu;
+
+export function saysOnlyANumber(title: string): boolean {
+  return ONLY_A_NUMBER.test(title);
+}
+
+/** The long form, for lists a reader picks a book from: its number, then the title its own details give. */
+export function bookListWords(book: TitledBook): string {
+  const words = bookWords(book);
+  return bookName(book).kind === "book" ||
+    book.ownTitle === null ||
+    saysOnlyANumber(book.ownTitle)
+    ? words
+    : m.series_book_titled({ book: words, title: book.ownTitle });
+}
+
+/** Every name a search finds a book by: the words lists show and the name of its file. */
+export function searchedBookNames(book: TitledBook): readonly string[] {
+  return [bookListWords(book), book.title];
 }
 
 export function chapterRunWords(chapters: NumberRange | undefined): string {

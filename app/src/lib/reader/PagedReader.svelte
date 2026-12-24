@@ -50,7 +50,7 @@
   import { getSmartFeatures } from "#lib/reader/smart-features.svelte.ts";
   import { getScreenshotMode } from "#lib/screenshot-mode/screenshot-mode.svelte.ts";
   import { bookKindName } from "#lib/series-sections/book-number-words.ts";
-  import { standInOpenedBook } from "#lib/series/series-stand-ins.ts";
+  import { shownOpenedBook } from "#lib/series/shown-names.ts";
   import { shortcut } from "#lib/shortcut.ts";
 
   import DirectionMenu from "#lib/reader/DirectionMenu.svelte";
@@ -280,7 +280,7 @@
   const animations = getAnimationsSetting();
   const theme = getThemeSetting();
   const bookPresence = getBookPresence();
-  const named = $derived(screenshotMode.isOn ? standInOpenedBook(book) : book);
+  const named = $derived(shownOpenedBook(book, screenshotMode.isOn));
   const blanksPages = $derived(
     screenshotMode.isOn && screenshotMode.options.blankReaderPages,
   );
