@@ -104,7 +104,7 @@ public class FolderAccessPlugin
             if (result.resultCode != Activity.RESULT_OK || tree == null) {
                 return invoke.resolve()
             }
-            answer(invoke) {
+            scope.answer(invoke) {
                 val described = scope.withinBound(LISTING_BOUND) { signal -> trees.describe(tree, signal) }
                 grants.keep(tree)
                 described
@@ -114,7 +114,7 @@ public class FolderAccessPlugin
         @Command
         public fun listDocuments(invoke: Invoke) {
             val args = invoke.parseArgs(DocumentArgs::class.java)
-            answer(invoke) {
+            scope.answer(invoke) {
                 val folder = args.document
                 val names =
                     if (args.place && folder != null) {
@@ -137,7 +137,7 @@ public class FolderAccessPlugin
         public fun openDocument(invoke: Invoke) {
             val args = invoke.parseArgs(DocumentArgs::class.java)
             val document = requireNotNull(args.document) { "open a document without naming it" }
-            answer(invoke) {
+            scope.answer(invoke) {
                 val names =
                     if (args.place) {
                         scope
@@ -161,7 +161,7 @@ public class FolderAccessPlugin
         @Command
         public fun openHandedDocument(invoke: Invoke) {
             val args = invoke.parseArgs(HandedArgs::class.java)
-            answer(invoke) {
+            scope.answer(invoke) {
                 val handed =
                     scope.withinBound(OPENING_BOUND, discard = { it.descriptor.close() }) { signal ->
                         handedDocuments.open(args.uri.toUri(), signal)
@@ -174,7 +174,7 @@ public class FolderAccessPlugin
         public fun deleteDocument(invoke: Invoke) {
             val args = invoke.parseArgs(DocumentArgs::class.java)
             val document = requireNotNull(args.document) { "delete a document without naming it" }
-            answer(invoke) {
+            scope.answer(invoke) {
                 scope.withinBound(DELETING_BOUND) { _ -> trees.delete(args.tree.toUri(), document) }
                 null
             }
@@ -184,7 +184,7 @@ public class FolderAccessPlugin
         public fun showFolder(invoke: Invoke) {
             val args = invoke.parseArgs(DocumentArgs::class.java)
             val tree = args.tree.toUri()
-            answer(invoke) {
+            scope.answer(invoke) {
                 scope.withinBound(LISTING_BOUND) { signal -> checkTreeTop(host.contentResolver, tree, signal) }
                 host.startActivity(folderViewIntent(tree, args.document))
                 null
@@ -193,13 +193,13 @@ public class FolderAccessPlugin
 
         @Command
         public fun persistedGrants(invoke: Invoke) {
-            answer(invoke) { grants.all() }
+            scope.answer(invoke) { grants.all() }
         }
 
         @Command
         public fun releaseGrant(invoke: Invoke) {
             val args = invoke.parseArgs(GrantArgs::class.java)
-            answer(invoke) {
+            scope.answer(invoke) {
                 grants.release(args.uri.toUri())
                 null
             }
@@ -208,7 +208,7 @@ public class FolderAccessPlugin
         @Command
         public fun treeStanding(invoke: Invoke) {
             val args = invoke.parseArgs(GrantArgs::class.java)
-            answer(invoke) {
+            scope.answer(invoke) {
                 val tree = args.uri.toUri()
                 val address = requireNotNull(treeAddressOf(tree)) { "ask after an address that is no tree" }
                 val volumes = host.getSystemService(StorageManager::class.java).volumes()
@@ -217,26 +217,26 @@ public class FolderAccessPlugin
                     .put("isGranted", grants.canRead(tree))
             }
         }
+    }
 
-        /** Tauri's Rust side blocks until the plugin answers, so even an exception nobody expected must answer it. */
-        @Suppress("TooGenericExceptionCaught")
-        private fun answer(
-            invoke: Invoke,
-            work: suspend () -> JSObject?,
-        ) {
-            scope.launch {
-                try {
-                    val reply = work()
-                    if (reply == null) invoke.resolve() else invoke.resolve(reply)
-                } catch (error: CancellationException) {
-                    throw error
-                } catch (error: Exception) {
-                    val refusal = refusalOf(error)
-                    invoke.reject(refusal.message, refusal.code)
-                }
-            }
+/** Tauri's Rust side blocks until the plugin answers, so even an exception nobody expected must answer it. */
+@Suppress("TooGenericExceptionCaught")
+private fun CoroutineScope.answer(
+    invoke: Invoke,
+    work: suspend () -> JSObject?,
+) {
+    launch {
+        try {
+            val reply = work()
+            if (reply == null) invoke.resolve() else invoke.resolve(reply)
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Exception) {
+            val refusal = refusalOf(error)
+            invoke.reject(refusal.message, refusal.code)
         }
     }
+}
 
 private suspend fun <T : Any> CoroutineScope.withinBound(
     bound: Duration,

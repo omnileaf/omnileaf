@@ -20,8 +20,7 @@ internal data class Volume(
     constructor(volume: StorageVolume) : this(volume.uuid, volume.isPrimary, volume.state)
 
     /** Android's external storage provider names the primary volume `primary` and every other after its UUID. */
-    fun isNamed(volumeId: String): Boolean =
-        if (volumeId == PRIMARY_VOLUME) isPrimary else uuid.equals(volumeId, ignoreCase = true)
+    fun isNamed(volumeId: String): Boolean = if (volumeId == PRIMARY_VOLUME) isPrimary else uuid.equals(volumeId, ignoreCase = true)
 }
 
 /** Android's downloads and media providers keep their documents on the primary volume and name no volume. */
