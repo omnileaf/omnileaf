@@ -46,15 +46,4 @@ class BackupDocumentsTest {
         assertEquals("/a/b", listed(null, "a/b"))
         assertEquals("/copy", listed(-1, "copy"))
     }
-
-    @Test
-    fun `undoes a rename that gave the backup another name`() {
-        var undone = 0
-
-        assertEquals(RENAMED, settleRename("copy", "copy") { undone++ })
-        assertEquals(RENAMED, settleRename(null, "copy") { undone++ })
-        assertEquals(0, undone)
-        assertEquals(NOT_RENAMED, settleRename("copy (1)", "copy") { undone++ })
-        assertEquals(1, undone)
-    }
 }
