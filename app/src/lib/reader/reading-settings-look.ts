@@ -43,6 +43,7 @@ const PHONE_LOOKS: Readonly<Record<PhonePlatform, ReadingSettingsSheetLook>> = {
     title: "flex-1 text-title font-semibold",
     body: ANDROID_SHEET_INLINE,
     list: "",
+    height: "keyboard-shown:min-block-reader-sheet",
     surface: "shadow-android-level-1",
     tabs: {
       list: TAB_COLUMNS,

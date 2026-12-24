@@ -317,7 +317,12 @@
   <div
     bind:this={scroller}
     data-reader-settings={titleId}
-    class={["overflow-y-auto pbe-sheet-bottom", sheet.list, sheet.body]}
+    {@attach showsFieldOverKeyboard}
+    class={[
+      "overflow-y-auto pbe-sheet-bottom keyboard-shown:scroll-py-xs",
+      sheet.list,
+      sheet.body,
+    ]}
   >
     {@render content(shownTab)}
   </div>

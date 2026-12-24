@@ -1,6 +1,7 @@
 import type { Locator, Page } from "@playwright/test";
 
 import { startAutoScroll } from "./auto-scroll.ts";
+import type { FakeBackend } from "./fake-backend.ts";
 import {
   boxOf,
   DEFAULT_BACKEND,
@@ -28,6 +29,12 @@ import {
   controlsShown,
   overlappingControls,
 } from "./reader-controls.ts";
+import {
+  openBookmarkNotes,
+  readingSettingsTab,
+  readingSettingsTabs,
+  showReadingSettingsTab,
+} from "./reading-settings-tabs.ts";
 import { turnToUpNext } from "./reader-up-next-turn.ts";
 
 const LANDSCAPE = { width: 952, height: 426 };
@@ -35,6 +42,10 @@ const SHORT_LANDSCAPE = { width: 780, height: 360 };
 const SPLIT_SCREEN = { width: 470, height: 426 };
 const IPHONE_LANDSCAPE = { width: 844, height: 390 };
 const SMALL_IPHONE_LANDSCAPE = { width: 812, height: 375 };
+const NARROW_LANDSCAPE = { width: 568, height: 320 };
+const PORTRAIT = { width: 412, height: 892 };
+const SMALL_PORTRAIT = { width: 360, height: 640 };
+const KEYBOARD = 280;
 const NARROW_WINDOW = { width: 240, height: 640 };
 const FOCUS_RING = 4;
 const WITH_KEYBOARD = { width: 952, height: 196 };
@@ -60,6 +71,34 @@ const CAMERA_SIDES: readonly Sides[] = [
   { left: CAMERA, right: 0 },
   { left: 0, right: CAMERA },
 ];
+
+function withBookmarks(backend: FakeBackend = DEFAULT_BACKEND): FakeBackend {
+  return {
+    ...readerBackend(backend),
+    openBook: () => ({ ...readerBook(MIDDLE_PAGES), bookmarkedPages: [] }),
+  };
+}
+
+const FIELDS = [
+  {
+    name: "a bookmark's note",
+    tab: "Notes",
+    open: async (page: Page) => {
+      await openBookmarkNotes(page);
+      return page.getByRole("textbox", { name: /^Note for page/ });
+    },
+  },
+  {
+    name: "a preset's name",
+    tab: "Page",
+    open: async (page: Page) => {
+      await page
+        .getByRole("button", { name: "Save preset", exact: true })
+        .click();
+      return page.getByRole("textbox", { name: "Preset name" });
+    },
+  },
+] as const;
 
 async function keepClearOf(page: Page, sides: Sides): Promise<void> {
   const session = await page.context().newCDPSession(page);
@@ -158,11 +197,14 @@ async function expectWhollyIn(field: Locator, pane: Locator): Promise<void> {
   }).toPass({ timeout: 3000 });
 }
 
-async function openTheKeyboard(page: Page): Promise<void> {
+async function openTheKeyboard(
+  page: Page,
+  left = WITH_KEYBOARD,
+): Promise<void> {
   await page.evaluate(() => {
     document.documentElement.toggleAttribute("data-keyboard-shown", true);
   });
-  await page.setViewportSize(WITH_KEYBOARD);
+  await page.setViewportSize(left);
 }
 
 async function expectClearOfTheCamera(page: Page, sides: Sides): Promise<void> {
@@ -180,6 +222,52 @@ async function expectClearOnBothSides(page: Page): Promise<void> {
     await keepClearOf(page, sides);
     await expectClearOfTheCamera(page, sides);
     expect(overlappingControls(await controlsShown(page))).toEqual([]);
+  }
+}
+
+async function openSettingsSheet(page: Page): Promise<Locator> {
+  await showBars(page);
+  await page
+    .getByRole("button", { name: "Reading settings", exact: true })
+    .click();
+  const sheet = page.getByRole("dialog", { name: "Reading settings" });
+  await expect(sheet).toBeVisible();
+  await settle(sheet);
+  return sheet;
+}
+
+async function toHeight(
+  sheet: Locator,
+  height: "lowest" | "middle" | "highest",
+): Promise<void> {
+  if (height !== "middle") {
+    await sheet.locator("[data-sheet-handle]").focus();
+    await sheet
+      .page()
+      .keyboard.press(height === "highest" ? "ArrowUp" : "ArrowDown");
+    await settle(sheet);
+  }
+}
+
+async function expectTabsClear(
+  page: Page,
+  window: { readonly width: number; readonly height: number },
+): Promise<void> {
+  await page.setViewportSize(window);
+  await openReader(page);
+  const sheet = await openSettingsSheet(page);
+  for (const name of ["Page", "Controls", "Session", "Notes"] as const) {
+    await showReadingSettingsTab(page, name);
+    for (const sides of CAMERA_SIDES) {
+      await keepClearOf(page, sides);
+      await expectClearOfTheCamera(page, sides);
+      expect(overlappingControls(await controlsShown(page))).toEqual([]);
+      const row = await boxOf(readingSettingsTabs(page));
+      expect(row.x).toBeGreaterThanOrEqual(sides.left);
+      expect(row.x + row.width).toBeLessThanOrEqual(window.width - sides.right);
+      const ground = await boxOf(sheet);
+      expect([ground.x, ground.width]).toEqual([0, window.width]);
+    }
   }
 }
 
@@ -329,34 +417,62 @@ test.describe("a reader turned on its side on Android", () => {
     },
   );
 
+  test.describe("with the settings sheet's tabs", () => {
+    test.use({ backend: withBookmarks() });
+
+    test(
+      "keeps the tab row and every tab's rows beside the camera",
+      { tag: "@native" },
+      async ({ page }) => {
+        await expectTabsClear(page, SPLIT_SCREEN);
+        await expectTabsClear(page, NARROW_LANDSCAPE);
+      },
+    );
+  });
+
+  for (const window of [PORTRAIT, SMALL_PORTRAIT]) {
+    test.describe(`with the keyboard under a sheet ${String(window.width)} px wide`, () => {
+      test.use({ backend: withBookmarks() });
+
+      for (const { name, tab, open } of FIELDS) {
+        for (const height of ["lowest", "middle", "highest"] as const) {
+          test(
+            `shows the whole field while ${name} is typed at the ${height} height`,
+            { tag: "@native" },
+            async ({ page }) => {
+              await page.setViewportSize(window);
+              await openReader(page);
+              const sheet = await openSettingsSheet(page);
+              await showReadingSettingsTab(page, tab);
+              const field = await open(page);
+              await toHeight(sheet, height);
+              await field.focus();
+              await openTheKeyboard(page, {
+                width: window.width,
+                height: window.height - KEYBOARD,
+              });
+
+              await settle(sheet);
+              await expect(readingSettingsTab(page, tab)).toBeInViewport({
+                ratio: 1,
+              });
+              await expectWhollyIn(
+                field,
+                sheet.locator("[data-reader-settings]"),
+              );
+            },
+          );
+        }
+      }
+    });
+  }
+
   test.describe("with the keyboard open", () => {
     test.use({
-      backend: {
-        ...DEFAULT_BACKEND,
-        openBook: () => ({ ...readerBook(MIDDLE_PAGES), bookmarkedPages: [] }),
-      },
+      backend: withBookmarks(),
     });
 
-    for (const { name, open } of [
-      {
-        name: "a bookmark's note",
-        open: async (page: Page) => {
-          await page
-            .getByRole("button", { name: "Bookmark notes", exact: true })
-            .click();
-          return page.getByRole("textbox", { name: /^Note for page/ });
-        },
-      },
-      {
-        name: "a preset's name",
-        open: async (page: Page) => {
-          await page
-            .getByRole("button", { name: "Save preset", exact: true })
-            .click();
-          return page.getByRole("textbox", { name: "Preset name" });
-        },
-      },
-    ]) {
+    for (const { name, open } of FIELDS) {
       test(
         `shows the whole field while ${name} is typed over the keyboard`,
         { tag: "@native" },
@@ -479,6 +595,21 @@ test.describe("a reader turned on its side on an iPhone", () => {
     await expectClearOnBothSides(page);
     await openSettings(page);
     await expectClearOnBothSides(page);
+  });
+
+  test.describe("with the settings sheet's tabs", () => {
+    test.use({ backend: withBookmarks(onPlatform("ios").backend) });
+
+    test("keeps the tab row and every tab's rows beside the camera", async ({
+      page,
+      browserName,
+    }) => {
+      test.skip(
+        browserName !== "chromium",
+        "only Chromium can emulate safe areas",
+      );
+      await expectTabsClear(page, NARROW_LANDSCAPE);
+    });
   });
 
   test("keeps every sheet's controls beside the camera on a smaller phone", async ({
