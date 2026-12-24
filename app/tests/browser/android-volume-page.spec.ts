@@ -13,6 +13,7 @@ import {
   framesPassed,
   LARGEST_TEXT_SCALE,
   setTextScale,
+  settle,
   sidewaysOverflow,
   test,
   tokenColour,
@@ -43,6 +44,8 @@ const CHAPTER_SEVEN = "Chapter 7";
 const LIBRARY_CHANGED = "library-changed";
 const SHOW_FAILED = "Couldn’t open the folder. Try again.";
 const PLACE_LINE_PX = 20;
+/** A row fades its words and, for a chapter left part way, its progress strip. */
+const PARTS_OF_A_ROW = 2;
 
 async function startPickingFrom(page: Page, title: string): Promise<void> {
   await page.getByRole("button", { name: `More for ${title}` }).click();
@@ -1051,9 +1054,18 @@ test.describe(
       await page.goBack();
       await expect(page).toHaveURL(new RegExp(`${VOLUME_PAGE}$`, "u"));
 
-      await expect
-        .poll(() => playedMotions(page, "series-reading-noted"))
-        .not.toHaveLength(0);
+      const noted = () => playedMotions(page, "series-reading-noted");
+      await expect.poll(noted).not.toHaveLength(0);
+      await settle(page.getByRole("list", { name: "Books" }));
+      await framesPassed(page);
+      const once = await noted();
+      expect(once.length).toBeLessThanOrEqual(PARTS_OF_A_ROW);
+
+      await page.setViewportSize({ width: 844, height: 390 });
+      await framesPassed(page);
+      await page.setViewportSize({ width: 390, height: 844 });
+      await framesPassed(page);
+      expect(await noted()).toEqual(once);
     });
   },
 );
