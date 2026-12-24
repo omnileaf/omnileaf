@@ -101,6 +101,7 @@ macro_rules! app_commands {
             opening_page_shown,
             system_clock,
             app_lock,
+            app_lock_covering,
             turn_app_lock_on,
             turn_app_lock_off,
             remember_app_lock_words,
@@ -725,6 +726,13 @@ async fn app_lock(app: AppHandle) -> Result<AppLock, IpcError> {
 #[tauri::command]
 #[specta::specta]
 async fn turn_app_lock_on(
+/// Whether the lock screen hides the page, which the page cannot tell by itself.
+#[tauri::command]
+#[specta::specta]
+async fn app_lock_covering(app: AppHandle) -> Result<bool, IpcError> {
+    app_lock::is_covering(&app).await
+}
+
     app: AppHandle,
     prompt_title: String,
 ) -> Result<AppLockTurning, IpcError> {

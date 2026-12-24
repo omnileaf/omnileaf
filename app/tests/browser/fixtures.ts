@@ -335,6 +335,7 @@ export const DEFAULT_BACKEND: FakeBackend = {
       message: "the app lock isn't offered here",
     });
   },
+  appLockCovering: () => false,
   turnAppLockOn: () => "turnedOn",
   rememberAppLockWords: () => null,
   turnAppLockOff: () => null,

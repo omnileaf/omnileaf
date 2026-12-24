@@ -2333,6 +2333,7 @@ export function sampleBackend(
       appLock = { ...appLock, isOn: true };
       return "turnedOn";
     },
+    appLockCovering: () => false,
     rememberAppLockWords: () => null,
     turnAppLockOff: () => {
       appLock = { ...appLock, isOn: false };

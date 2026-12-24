@@ -27,6 +27,8 @@ export const commands = {
 	openingPageShown: () => typedError<null, IpcError>(__TAURI_INVOKE("opening_page_shown")),
 	systemClock: () => typedError<SystemClock, IpcError>(__TAURI_INVOKE("system_clock")),
 	appLock: () => typedError<AppLock, IpcError>(__TAURI_INVOKE("app_lock")),
+	/**  Whether the lock screen hides the page, which the page cannot tell by itself. */
+	appLockCovering: () => typedError<boolean, IpcError>(__TAURI_INVOKE("app_lock_covering")),
 	turnAppLockOn: (promptTitle: string) => typedError<AppLockTurning, IpcError>(__TAURI_INVOKE("turn_app_lock_on", { promptTitle })),
 	turnAppLockOff: () => typedError<null, IpcError>(__TAURI_INVOKE("turn_app_lock_off")),
 	rememberAppLockWords: (words: LockWords) => typedError<null, IpcError>(__TAURI_INVOKE("remember_app_lock_words", { words })),
