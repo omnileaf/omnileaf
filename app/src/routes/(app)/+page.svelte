@@ -1584,6 +1584,42 @@
   $effect(keepFocusOnPageOnceEmptyActionChanges);
 </script>
 
+{#snippet folderCards()}
+  {#each cardedFolders as card (card.folder.id)}
+    <div
+      class="mbs-sm ios:mbs-none"
+      data-folder-notice-id={card.folder.id}
+      hidden={androidPhone.isOn &&
+        folderFinder.isChoosingFolder(card.folder.id)}
+    >
+      <MissingFolderCard
+        missing={card}
+        isStillFailing={stillFailing.includes(card.folder.id)}
+        handlers={folderHandlers}
+        onDismiss={({ folder }: MissingFolder) => {
+          if (focusedFolderNoticeId() === folder.id) {
+            focusPageHeading({ preventScroll: true });
+          }
+          dismissForThisVisit(folder.id);
+          missingFolders = [...missingFolders];
+        }}
+      />
+    </div>
+  {/each}
+{/snippet}
+
+{#snippet androidAttention()}
+  {#if showsAttentionDot && androidPhone.isOn}
+    <NeedsAttentionDot
+      count={needsAttention.problems.length}
+      isOpen={needsAttention.isShown}
+      onOpen={() => {
+        needsAttention.show();
+      }}
+    />
+  {/if}
+{/snippet}
+
 {#snippet pageCovers(page: TabPage, props: CoversLook)}
   {#if page.series.list.kind === "loaded"}
     <SeriesCovers
@@ -1807,15 +1843,7 @@
         />
       {/if}
       {#if showsLibraryTools && libraryView !== undefined && chosenListing !== undefined}
-        {#if showsAttentionDot && androidPhone.isOn}
-          <NeedsAttentionDot
-            count={needsAttention.problems.length}
-            isOpen={needsAttention.isShown}
-            onOpen={() => {
-              needsAttention.show();
-            }}
-          />
-        {/if}
+        {@render androidAttention()}
         {#if !isMac}
           <LibrarySearchEntry platform={data.appInfo.platform} />
         {/if}
@@ -1869,6 +1897,7 @@
           }}
         />
       {:else if (isEmpty || library.list.kind === "failed") && androidPhone.isOn}
+        {@render androidAttention()}
         <LibrarySearchEntry platform={data.appInfo.platform} />
         <LibraryMore
           bind:trigger={moreTrigger}
@@ -1949,6 +1978,7 @@
       focusAfter={returnFocusFromNotice}
     />
     {#if isEmpty}
+      {@render folderCards()}
       <EmptyState
         icon={FolderOpen}
         title={m.library_empty()}
@@ -2007,27 +2037,7 @@
         </Button>
       </EmptyState>
     {:else}
-      {#each cardedFolders as card (card.folder.id)}
-        <div
-          class="mbs-sm ios:mbs-none"
-          data-folder-notice-id={card.folder.id}
-          hidden={androidPhone.isOn &&
-            folderFinder.isChoosingFolder(card.folder.id)}
-        >
-          <MissingFolderCard
-            missing={card}
-            isStillFailing={stillFailing.includes(card.folder.id)}
-            handlers={folderHandlers}
-            onDismiss={({ folder }: MissingFolder) => {
-              if (focusedFolderNoticeId() === folder.id) {
-                focusPageHeading({ preventScroll: true });
-              }
-              dismissForThisVisit(folder.id);
-              missingFolders = [...missingFolders];
-            }}
-          />
-        </div>
-      {/each}
+      {@render folderCards()}
       <FolderNotice
         class="mbs-sm"
         {adding}
