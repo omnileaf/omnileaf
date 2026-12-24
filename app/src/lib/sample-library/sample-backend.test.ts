@@ -12,6 +12,7 @@ import { CommandFailure, type FakeBackend } from "#lib/ipc/fake-backend.ts";
 import { sampleBackend, scenarioFrom } from "./sample-backend.ts";
 import {
   LONG_TITLE,
+  OWN_TITLE,
   STRIP_CHAPTER_PAGES,
   STRIP_CHAPTERS,
   STRIP_SERIES_NUMBER,
@@ -3839,14 +3840,32 @@ test("finds a chapter by its file name, naming its series, book and position wit
   });
 });
 
-test("reports every hit as found by file name, the sample books holding no ComicInfo title", async () => {
+test("tells a chapter found by its own title from those found by file name", async () => {
   const { backend } = backendFor();
 
-  const hits = await everyChapterHit(backend, "chapter");
+  const byFileName = await everyChapterHit(backend, "chapter");
+  const byOwnTitle = await everyChapterHit(backend, "breakwater station");
 
-  expect(new Set(hits.map((hit) => hit.matchedIn))).toEqual(
+  expect(new Set(byFileName.map((hit) => hit.matchedIn))).toEqual(
     new Set(["fileName"]),
   );
+  expect(
+    byOwnTitle.map(({ title, book, matchedIn }) => [title, book, matchedIn]),
+  ).toEqual([[OWN_TITLE, sampleBookId(8, 2), "comicInfo"]]);
+});
+
+test("finds a series by the title of a chapter its file names, and says which", async () => {
+  const { backend } = backendFor();
+  const search = chapterSearch("breakwater station");
+
+  const found = await backend.librarySearch(null, search, "reasons");
+
+  expect(
+    found.series.map(({ series, matched }) => [series.id, matched]),
+  ).toEqual([
+    [sampleSeriesId(8), [{ field: "chapterTitle", title: OWN_TITLE }]],
+  ]);
+  expect(await backend.librarySearchCount(search)).toBe(1);
 });
 
 async function chapterFileStatesOfSeries(backend: FakeBackend, number: number) {

@@ -22,6 +22,8 @@ export interface SearchedSeries {
   readonly title: string;
   readonly tags: readonly string[];
   readonly people: readonly SampleCreator[];
+  /** The titles the files' own details give the chapters, in reading order. */
+  readonly chapterTitles: readonly string[];
 }
 
 /** Folds letter case as the engine does, so ß meets ss and a ligature its letters, as the search's own words do. */
@@ -79,10 +81,16 @@ export function matchedFields(
   const tags = [
     ...new Set(series.tags.filter((tag) => holdsEvery(tag, phrases))),
   ].sort(byName);
+  const chapterTitle = series.chapterTitles.find((title) =>
+    holdsEvery(title, phrases),
+  );
   const matched: SeriesMatch[] = [
     ...(holdsEvery(series.title, phrases) ? [{ field: "title" as const }] : []),
     ...tags.map((name) => ({ field: "tag" as const, name })),
     ...matchedPeople(series.people, phrases),
+    ...(chapterTitle === undefined
+      ? []
+      : [{ field: "chapterTitle" as const, title: chapterTitle }]),
   ];
   return matched.length === 0 ? null : matched.slice(0, MATCHED_FIELDS_NAMED);
 }
