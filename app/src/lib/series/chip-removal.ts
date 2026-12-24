@@ -15,3 +15,10 @@ export async function focusAfterRemoval(
     removeButtons[removedAt] ?? removeButtons[removedAt - 1] ?? addControl();
   next?.focus();
 }
+
+/** A browser clicks the focused button again for every repeat of a held Enter key. */
+export function ignoreRepeatedPress(event: KeyboardEvent): void {
+  if (event.repeat) {
+    event.preventDefault();
+  }
+}

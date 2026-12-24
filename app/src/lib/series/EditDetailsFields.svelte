@@ -42,7 +42,7 @@
   import AddDetailChip from "./AddDetailChip.svelte";
   import AddPersonDialog from "./AddPersonDialog.svelte";
   import type { RoleWord } from "./creator-role.ts";
-  import { focusAfterRemoval } from "./chip-removal.ts";
+  import { focusAfterRemoval, ignoreRepeatedPress } from "./chip-removal.ts";
   import AndroidDetailUndo from "./AndroidDetailUndo.svelte";
   import AdultMarkCheckbox from "./AdultMarkCheckbox.svelte";
   import {
@@ -324,6 +324,7 @@
         data-chip-remove
         aria-label={removeLabel}
         class={ANDROID_CHIP_REMOVE}
+        onkeydown={ignoreRepeatedPress}
         onclick={onRemove}
       >
         {@render cross()}
@@ -335,6 +336,7 @@
       data-chip-remove
       aria-label={removeLabel}
       class={cn(DETAIL_CHIP, "pe-sm", chipExtras)}
+      onkeydown={ignoreRepeatedPress}
       onclick={onRemove}
     >
       {words}

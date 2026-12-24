@@ -725,6 +725,31 @@ test.describe(
       await expect(removal).toHaveCount(0);
     });
 
+    test("removes one tag however long Enter is held", async ({
+      page,
+      platform,
+    }) => {
+      details = {
+        ...FROM_FILES,
+        tags: { fromFile: ["Seinen", "Sea", "Slice of life"], edited: null },
+      };
+      const shown = await openEditor(page, platform);
+      const remove = shown.getByRole("button", {
+        name: /^Remove (?:Seinen|Sea|Slice of life)$/u,
+      });
+
+      await remove.first().focus();
+      await page.keyboard.down("Enter");
+      await expect(remove).toHaveCount(2);
+      await expect(remove.first()).toBeFocused();
+      await page.keyboard.down("Enter");
+      await page.keyboard.down("Enter");
+      await page.keyboard.up("Enter");
+
+      await framesPassed(page);
+      await expect(remove).toHaveCount(2);
+    });
+
     test("says each person is removed with their role and ends on Add a person", async ({
       page,
       platform,
