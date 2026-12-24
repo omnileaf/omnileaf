@@ -10,6 +10,7 @@ import {
   openLibrary,
   pickReadState,
   scrollToTop,
+  tile,
   untilUnhurried,
 } from "./deep-library.ts";
 import { emitFakeEvent, type FakeBackend } from "./fake-backend.ts";
@@ -18,6 +19,7 @@ import {
   expect,
   framesOrAMomentPassed,
   test,
+  viewportOf,
 } from "./fixtures.ts";
 import { openSortAndFilter } from "./library-controls.ts";
 import {
@@ -31,10 +33,12 @@ const DEEP = 2500;
 const CHANGES = 12;
 const CHANGES_UNTIL_LISTED = 3;
 const MOST_READS = CHANGES + 2;
+const READ_FROM = 1500;
+const READ_ON_TO = 1900;
 
 let storedListing: LibraryListing = NEW_LIBRARY_LISTING;
 let reads = 0;
-let isHolding = false;
+let held: "nothing" | "rereads" | "everything" = "nothing";
 let waiting: (() => void)[] = [];
 
 function listed(filter: LibraryFilter): readonly WireSeries[] {
@@ -43,9 +47,9 @@ function listed(filter: LibraryFilter): readonly WireSeries[] {
     : LIBRARY.filter(({ localNumber }) => localNumber % 2 === 0);
 }
 
-async function answered(): Promise<void> {
+async function answered(isReread = false): Promise<void> {
   reads += 1;
-  if (isHolding) {
+  if (held === "everything" || (held === "rereads" && isReread)) {
     await new Promise<void>((resolve) => {
       waiting.push(resolve);
     });
@@ -64,7 +68,7 @@ test.use({
       return listed(listing.filter).filter(({ id }) => id < series).length;
     },
     librarySeriesThrough: async (_section, rows, listing) => {
-      await answered();
+      await answered(true);
       const all = listed(listing.filter);
       return {
         series: all.slice(0, rows),
@@ -83,19 +87,40 @@ test.use({
 test.beforeEach(() => {
   storedListing = NEW_LIBRARY_LISTING;
   reads = 0;
-  isHolding = false;
+  held = "nothing";
   waiting = [];
 });
 
+function takeWaiting(): readonly (() => void)[] {
+  const asked = waiting;
+  waiting = [];
+  return asked;
+}
+
+function answer(asked: readonly (() => void)[]): void {
+  for (const answerOne of asked) {
+    answerOne();
+  }
+}
+
 /** Lets a scan tell of one change, then answers only what was asked for before it. */
 async function changeOnce(page: Page): Promise<void> {
-  const askedBefore = waiting;
-  waiting = [];
+  const askedBefore = takeWaiting();
   await emitFakeEvent(page, "library-changed");
-  for (const answer of askedBefore) {
-    answer();
-  }
+  answer(askedBefore);
   await framesOrAMomentPassed(page);
+}
+
+/** Starts a slow read of the list for a change, then scrolls on past every row it asked for. */
+async function readOnPastAReread(page: Page): Promise<void> {
+  await openLibrary(page);
+  await scrollToTop(page, READ_FROM);
+  await untilUnhurried(page);
+  held = "rereads";
+  await emitFakeEvent(page, "library-changed");
+  await expect.poll(() => waiting.length).toBeGreaterThan(0);
+  await scrollToTop(page, READ_ON_TO);
+  await untilUnhurried(page);
 }
 
 function drawnSetSize(page: Page): Promise<string | null | undefined> {
@@ -114,7 +139,7 @@ test(
     await openSortAndFilter(page);
     await scrollToTop(page, DEEP);
     await untilUnhurried(page);
-    isHolding = true;
+    held = "everything";
     reads = 0;
     await pickReadState(page, "Unread");
     await expect.poll(() => waiting.length).toBeGreaterThan(0);
@@ -161,5 +186,39 @@ test(
 
     expect(reads).toBeGreaterThan(0);
     expect(reads).toBeLessThanOrEqual(MOST_READS);
+  },
+);
+
+test(
+  "keeps the covers scrolled on to while each change of a scan is slow to read",
+  { tag: "@native" },
+  async ({ page }) => {
+    await readOnPastAReread(page);
+
+    const isShownAfter: boolean[] = [];
+    for (let change = 0; change < CHANGES; change += 1) {
+      await changeOnce(page);
+      isShownAfter.push(await tile(page, READ_ON_TO).isVisible());
+    }
+
+    expect(isShownAfter).toEqual(Array.from({ length: CHANGES }, () => true));
+  },
+);
+
+test(
+  "keeps the place of a turned window once a read from before it scrolled on answers",
+  { tag: "@native" },
+  async ({ page }) => {
+    await readOnPastAReread(page);
+    const { width, height } = viewportOf(page);
+    await page.setViewportSize({ width: height, height: width });
+    await framesOrAMomentPassed(page);
+    await expect(tile(page, READ_ON_TO)).toBeInViewport();
+
+    answer(takeWaiting());
+    await framesOrAMomentPassed(page);
+    await expectListed(page, LIBRARY.length);
+
+    await expect(tile(page, READ_ON_TO)).toBeInViewport();
   },
 );

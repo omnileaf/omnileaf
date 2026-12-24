@@ -442,3 +442,117 @@ test("reads a list of many pages again in one request, and a page of a short one
   expect([pages, throughs]).toEqual([[null, null, 2, 4], [6]]);
   expect(list.list).toMatchObject({ items: [0, 1, 2, 3, 4, 5] });
 });
+
+/** A list whose pages answer at once and whose reads of many rows wait to be answered. */
+function heldRereads(count: number): {
+  readonly rows: number[];
+  readonly answer: (reread: number) => void;
+  readonly fail: (reread: number) => void;
+  readonly list: PagedList<number, number>;
+} {
+  const rows: number[] = [];
+  const answers: ((page: PageResult<number, number>) => void)[] = [];
+  const from = (start: number, end: number): PageResult<number, number> => ({
+    status: "ok",
+    data: {
+      items: Array.from(
+        { length: Math.min(end, count) - start },
+        (_, index) => start + index,
+      ),
+      next: end < count ? end : null,
+    },
+  });
+  const list = new PagedList<number, number>(
+    (after) => Promise.resolve(from(after ?? 0, (after ?? 0) + PAGE_SIZE)),
+    undefined,
+    {
+      longRead: {
+        beyondRows: PAGE_SIZE,
+        readThrough: (through) => {
+          rows.push(through);
+          return new Promise((resolve) => {
+            answers.push(resolve);
+          });
+        },
+      },
+    },
+  );
+  return {
+    rows,
+    answer: (reread) => {
+      answers[reread]?.(from(0, rows[reread] ?? 0));
+    },
+    fail: (reread) => {
+      answers[reread]?.({
+        status: "error",
+        error: { code: "internal", message: "database is locked" },
+      });
+    },
+    list,
+  };
+}
+
+test("keeps the pages read on to while the list was being read again", async () => {
+  const { answer, list } = heldRereads(9);
+  await list.load();
+  await list.loadMore();
+
+  const again = list.load();
+  await list.loadMore();
+  await list.loadMore();
+  answer(0);
+  await again;
+
+  expect(list.list).toMatchObject({ items: [0, 1, 2, 3, 4, 5, 6, 7] });
+});
+
+test("keeps the rows shown when a read fails while another waits to follow it", async () => {
+  const { answer, fail, list } = heldRereads(9);
+  await list.load();
+  await list.loadMore();
+
+  const failing = list.load();
+  const waiting = list.load();
+  fail(0);
+  await failing;
+  const shownMeanwhile = list.list;
+  answer(1);
+  await waiting;
+
+  expect(shownMeanwhile).toMatchObject({ items: [0, 1, 2, 3] });
+  expect(list.list).toMatchObject({ items: [0, 1, 2, 3] });
+});
+
+test("reads whole pages again, so a row added to a list read to its end leaves none out", async () => {
+  const { rows, answer, list } = heldRereads(5);
+  await list.load();
+  await list.loadAll();
+
+  const again = list.load();
+  answer(0);
+  await again;
+
+  expect(rows).toEqual([6]);
+  expect(list.list).toMatchObject({ isComplete: true });
+});
+
+test("stops reading again at the rows shown though the last of them has gone", async () => {
+  const asked: (number | null)[] = [];
+  const list = new PagedList<number, number>(
+    (after) => {
+      asked.push(after);
+      const start = after ?? 0;
+      return Promise.resolve({
+        status: "ok",
+        data: { items: [start, start + 1], next: start + 2 },
+      });
+    },
+    { items: [0, 1, 2, 99], next: 4 },
+    { keyOf: (item) => item },
+  );
+
+  await list.load();
+
+  expect(asked).toEqual([null, 2]);
+  expect(list.list).toMatchObject({ items: [0, 1, 2, 3] });
+});

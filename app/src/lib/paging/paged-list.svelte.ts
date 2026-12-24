@@ -198,33 +198,37 @@ export class PagedList<Item, Cursor> {
   async #loadShown(): Promise<void> {
     const load = ++this.#latestLoad;
     const isRepeated = !this.#isStarting;
-    const shown =
-      this.list.kind === "loaded" && !this.#isStarting
-        ? this.list.items.length
-        : 0;
-    const read = await this.#readFromStart(load, shown);
-    if (read.kind !== "superseded") {
-      this.#isStarting = false;
-      if (isRepeated || this.#reading?.again === undefined) {
-        this.#readFirst = undefined;
-      }
-      this.#show(read);
+    const read = await this.#readFromStart(load);
+    const isFollowed = this.#reading?.again !== undefined;
+    if (read.kind === "superseded" || (read.kind === "failed" && isFollowed)) {
+      return;
     }
+    this.#isStarting = false;
+    if (isRepeated || !isFollowed) {
+      this.#readFirst = undefined;
+    }
+    this.#show(read);
   }
 
-  async #readFromStart(
-    load: number,
-    atLeast: number,
-  ): Promise<Read<Item, Cursor>> {
+  /** How many rows a read from the start must reach, which grows as the reader pages on while it is on its way. */
+  #rowsToReach(): number {
+    return this.list.kind === "loaded" && !this.#isStarting
+      ? (this.#pageEnds.at(-1)?.end ?? 0)
+      : 0;
+  }
+
+  async #readFromStart(load: number): Promise<Read<Item, Cursor>> {
     const items: Item[] = [];
     const pageEnds: PageEnd<Cursor>[] = [];
+    const atLeast = this.#rowsToReach();
     let after: Cursor | null = null;
+    let isPartial: boolean;
     const isOvertaken = (): boolean => load !== this.#latestLoad;
     do {
       const page: PageResult<Item, Cursor> | undefined =
         after === null && this.#readFirst !== undefined
           ? await this.#readFirst(isOvertaken)
-          : await this.#readRows(after, atLeast);
+          : await this.#readRows(after);
       if (page === undefined || isOvertaken()) {
         return { kind: "superseded" };
       }
@@ -234,23 +238,27 @@ export class PagedList<Item, Cursor> {
       items.push(...page.data.items);
       after = page.data.next;
       pageEnds.push({ end: items.length, next: after });
-      if (after !== null && items.length < atLeast) {
+      isPartial =
+        after !== null && items.length < Math.max(atLeast, this.#rowsToReach());
+      if (isPartial) {
         this.#showOverOld(items);
       }
-    } while (after !== null && items.length < atLeast);
+    } while (isPartial);
     return { kind: "read", items, pageEnds };
   }
 
-  #readRows(
-    after: Cursor | null,
-    atLeast: number,
-  ): Promise<PageResult<Item, Cursor>> {
+  #readRows(after: Cursor | null): Promise<PageResult<Item, Cursor>> {
+    const rows = this.#rowsToReach();
     const { longRead } = this.howReadAgain;
-    return after === null &&
-      longRead !== undefined &&
-      atLeast > longRead.beyondRows
-      ? longRead.readThrough(atLeast)
-      : this.readPage(after);
+    if (
+      after !== null ||
+      longRead === undefined ||
+      rows <= longRead.beyondRows
+    ) {
+      return this.readPage(after);
+    }
+    const { beyondRows, readThrough } = longRead;
+    return readThrough(Math.ceil(rows / beyondRows) * beyondRows);
   }
 
   #showOverOld(fresh: readonly Item[]): void {
