@@ -26,7 +26,6 @@ export class CoalescedRescan {
   readonly #notices: Pick<Notices, "show">;
   #askers: Asker[] = [];
   #isRunning = false;
-  readonly #listeners = new Set<() => void>();
 
   constructor(rescan: RescanEveryFolder, notices: Pick<Notices, "show">) {
     this.#rescan = rescan;
@@ -44,14 +43,6 @@ export class CoalescedRescan {
     return served;
   }
 
-  /** An unreachable folder can stay unreachable for another cause, which changes no library and so is told here alone. */
-  onRescanned(heard: () => void): () => void {
-    this.#listeners.add(heard);
-    return () => {
-      this.#listeners.delete(heard);
-    };
-  }
-
   async #runWhileAsked(): Promise<void> {
     try {
       while (this.#askers.length > 0) {
@@ -62,9 +53,6 @@ export class CoalescedRescan {
         );
         for (const { serve } of askers) {
           serve(served);
-        }
-        for (const heard of this.#listeners) {
-          heard();
         }
       }
     } finally {

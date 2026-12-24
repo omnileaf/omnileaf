@@ -14,7 +14,6 @@
     takeHomeArrival,
   } from "#lib/library/home-arrival.ts";
   import AddingToasts from "#lib/library/AddingToasts.svelte";
-  import { getEveryFolderRescan } from "#lib/library/coalesced-rescan.ts";
   import { CORE_FOLDER_SCANS } from "#lib/library/folder-scans.ts";
   import {
     LabelFailures,
@@ -142,7 +141,6 @@
   const updateCheck = startUpdateCheck(notices);
   const updateNotices = startUpdateNotices(notices);
   const backupsAsk = new AndroidPhone();
-  const everyFolderRescan = getEveryFolderRescan();
   const needsAttention = setNeedsAttention(
     new NeedsAttention(
       {
@@ -273,13 +271,7 @@
     const stopListening = listenForLibraryChanges(() => {
       void needsAttention.gather();
     }, reportFailure);
-    const stopHearingRescans = everyFolderRescan.onRescanned(() => {
-      void needsAttention.gather();
-    });
-    return () => {
-      stopListening();
-      stopHearingRescans();
-    };
+    return stopListening;
   });
 </script>
 

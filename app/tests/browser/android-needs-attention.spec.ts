@@ -1,9 +1,8 @@
-import type { FakeBackend } from "./fake-backend.ts";
+import { emitFakeEvent, type FakeBackend } from "./fake-backend.ts";
 import {
   boxOf,
   DEFAULT_BACKEND,
   expect,
-  leaveAndComeBack,
   MISSING_COMICS,
   test,
   tokenColour,
@@ -17,7 +16,6 @@ type WireMissingFolders = Awaited<
 >;
 
 let missing: WireMissingFolders = [];
-let found: WireMissingFolders | undefined;
 
 test.use({
   backend: {
@@ -25,10 +23,6 @@ test.use({
     librarySeries: pagedSeries(() => LIBRARY),
     librarySeriesCount: () => LIBRARY.length,
     missingLibraryFolders: () => missing,
-    rescanLibraryFolders: () => {
-      missing = found ?? missing;
-      return [];
-    },
     libraryHiddenSeriesCount: () => MISSING_COMICS.hiddenSeries,
   },
 });
@@ -37,7 +31,6 @@ test.describe("Needs attention on an Android phone", { tag: "@native" }, () => {
   test.beforeEach(({ platform }) => {
     test.skip(platform !== "android", "Android's top app bar");
     missing = [MISSING_COMICS];
-    found = undefined;
   });
 
   test("sits in the top app bar as a warning button with a red count, before Search", async ({
@@ -90,7 +83,7 @@ test.describe("Needs attention on an Android phone", { tag: "@native" }, () => {
     await expect(sheet.locator("span.bg-chip")).toBeHidden();
   });
 
-  test("says what became of the folder by now in its open sheet once the app comes back", async ({
+  test("says what became of the folder by now in its open sheet once the library changes", async ({
     page,
   }) => {
     missing = [{ ...MISSING_COMICS, problem: { kind: "driveDisconnected" } }];
@@ -99,8 +92,8 @@ test.describe("Needs attention on an Android phone", { tag: "@native" }, () => {
     const sheet = page.getByRole("dialog", { name: /Needs attention/i });
     await expect(sheet).toContainText("Comics isn’t connected");
 
-    found = [{ ...MISSING_COMICS, problem: { kind: "lostAccess" } }];
-    await leaveAndComeBack(page);
+    missing = [{ ...MISSING_COMICS, problem: { kind: "lostAccess" } }];
+    await emitFakeEvent(page, "library-changed");
 
     await expect(sheet).toContainText("Omnileaf can’t open Comics");
     await expect(

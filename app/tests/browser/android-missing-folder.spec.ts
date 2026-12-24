@@ -1,11 +1,11 @@
 import type { Locator, Page } from "@playwright/test";
 
 import type { MissingFolder } from "../../src/lib/ipc/bindings.ts";
+import { emitFakeEvent } from "./fake-backend.ts";
 import {
   boxOf,
   DEFAULT_BACKEND,
   expect,
-  leaveAndComeBack,
   test,
   tokenColour,
 } from "./fixtures.ts";
@@ -30,7 +30,6 @@ const FOLDER_ID = "5a4d1e00-0000-4000-8002-000000000002";
 
 let missing: MissingFolder[] = [];
 let asked: string[] = [];
-let found: MissingFolder[] | undefined;
 let connected = CONNECTED;
 
 function listed() {
@@ -68,19 +67,22 @@ test.use({
       return null;
     },
     libraryFolderBookCount: () => 41,
-    rescanLibraryFolders: () => {
-      missing = found ?? missing;
-      return [];
-    },
   },
 });
 
 test.beforeEach(() => {
   missing = [comicsGone()];
   asked = [];
-  found = undefined;
   connected = CONNECTED;
 });
+
+async function changeTheLibrary(
+  page: Page,
+  found: MissingFolder[],
+): Promise<void> {
+  missing = found;
+  await emitFakeEvent(page, "library-changed");
+}
 
 test.describe(
   "a missing folder on an Android phone",
@@ -328,7 +330,7 @@ test.describe(
       );
     });
 
-    test("follows what became of the folder each time the app comes back, and goes once it's there", async ({
+    test("follows what became of the folder each time the library changes, and goes once it's there", async ({
       page,
     }) => {
       missing = [{ ...comicsGone(), problem: { kind: "driveDisconnected" } }];
@@ -342,22 +344,21 @@ test.describe(
         card.getByRole("button", { name: "Show them anyway" }),
       ).toBeVisible();
 
-      found = [{ ...comicsGone(), problem: { kind: "lostAccess" } }];
-      await leaveAndComeBack(page);
+      await changeTheLibrary(page, [
+        { ...comicsGone(), problem: { kind: "lostAccess" } },
+      ]);
       await expect(card).toContainText("Omnileaf can’t open Comics");
       await expect(
         card.getByRole("button", { name: "Choose it again" }),
       ).toBeVisible();
 
-      found = [comicsGone()];
-      await leaveAndComeBack(page);
+      await changeTheLibrary(page, [comicsGone()]);
       await expect(card).toContainText("Comics isn’t there");
       await expect(
         card.getByRole("button", { name: "Find the folder" }),
       ).toBeVisible();
 
-      found = [];
-      await leaveAndComeBack(page);
+      await changeTheLibrary(page, []);
       await expect(card).toHaveCount(0);
       expect(asked).toEqual([]);
     });

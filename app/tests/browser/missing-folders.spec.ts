@@ -4,14 +4,13 @@ import type {
   FolderProblem,
   SignInOutcome,
 } from "../../src/lib/ipc/bindings.ts";
-import type { FakeBackend } from "./fake-backend.ts";
+import { emitFakeEvent, type FakeBackend } from "./fake-backend.ts";
 import {
   accessibilityViolations,
   boxOf,
   DEFAULT_BACKEND,
   expect,
   fakeAppInfo,
-  leaveAndComeBack,
   MEDIUM_MIN_WIDTH,
   onPlatform,
   rescanning,
@@ -37,7 +36,6 @@ type WireMissingFolder = Awaited<
 
 let missing: WireMissingFolder[] = [];
 let asked: string[] = [];
-let found: WireMissingFolder[] | undefined;
 
 function missingFolder(
   problem: FolderProblem,
@@ -293,24 +291,19 @@ test.describe("with a drive that isn't connected", () => {
       backend: {
         ...backendMissing(folder),
         appInfo: onPlatform("android").backend.appInfo,
-        rescanLibraryFolders: () => {
-          missing = found ?? missing;
-          return [];
-        },
       },
     });
 
-    test("changes the notice's words when the app comes back, and takes it away once the folder is there", async ({
+    test("changes the notice's words when the library changes, and takes it away once the folder is there", async ({
       page,
     }) => {
-      found = undefined;
       await page.goto("/");
       await expect(
         notice(page, "The drive with Comics isn’t connected"),
       ).toBeVisible();
 
-      found = [{ ...folder, problem: { kind: "lostAccess" } }];
-      await leaveAndComeBack(page);
+      missing = [{ ...folder, problem: { kind: "lostAccess" } }];
+      await emitFakeEvent(page, "library-changed");
       const lost = notice(page, "Omnileaf can’t open Comics");
       await expect(
         lost.getByRole("button", { name: "Choose it again" }),
@@ -319,8 +312,8 @@ test.describe("with a drive that isn't connected", () => {
         notice(page, "The drive with Comics isn’t connected"),
       ).toHaveCount(0);
 
-      found = [];
-      await leaveAndComeBack(page);
+      missing = [];
+      await emitFakeEvent(page, "library-changed");
       await expect(lost).toHaveCount(0);
     });
   });
