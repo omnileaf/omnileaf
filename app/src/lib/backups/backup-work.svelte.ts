@@ -1,0 +1,317 @@
+import { createContext } from "svelte";
+
+import {
+  type BackupWork,
+  type BackupWorkList,
+  type BackupWorkOutcome,
+  commands,
+  events,
+} from "#lib/ipc/bindings.ts";
+
+export type BackupWorkKind = BackupWork["kind"]["kind"];
+
+export type EndedWork = BackupWork & { readonly outcome: BackupWorkOutcome };
+
+export interface BackupWorkSource {
+  readonly read: () => Promise<BackupWorkList>;
+  readonly listen: (
+    onHeard: (list: BackupWorkList) => void,
+  ) => Promise<() => void>;
+  /** Takes the result of ended work, answering true to one asker alone. */
+  readonly take: (id: number) => Promise<boolean>;
+}
+
+export const CORE_BACKUP_WORK: BackupWorkSource = {
+  read: () => commands.backupWork(),
+  listen: (onHeard) =>
+    events.backupWorkChanged.listen((event) => {
+      onHeard(event.payload);
+    }),
+  take: async (id) => {
+    const taken = await commands.takeBackupResult(id);
+    return taken.status === "error" || taken.data;
+  },
+};
+
+/** What decides when a result may be told, each asked again whenever `check` runs. */
+export interface TellingTimes {
+  readonly isSeen: () => boolean;
+  readonly isBookOpen: () => boolean;
+}
+
+/** A page's hold on a result it is about to tell in its own way, which leaving gives back to the app. */
+export interface Attending {
+  /** Waits until the result may be told, then answers whether it is the page's to tell; false once the page was left. */
+  readonly claim: (isFailure: boolean) => Promise<boolean>;
+  readonly leave: () => void;
+}
+
+/** A page's hold on work begun before it was opened. */
+export interface Following {
+  /** The ended work once its result may be told, or nothing once the page was left or the result told elsewhere. */
+  readonly result: () => Promise<EndedWork | undefined>;
+  readonly leave: () => void;
+}
+
+/** What a page asks of the app's backup work. */
+export interface PageBackupWork {
+  /** Takes on the result of the work of a kind the page is about to begin. */
+  readonly attend: (kind: BackupWorkKind) => Attending;
+  /** The work of one of these kinds that runs, or that arrived and waits for a page, with no page holding it. */
+  readonly unattended: (
+    ...kinds: readonly BackupWorkKind[]
+  ) => BackupWork | undefined;
+  readonly follow: (work: BackupWork) => Following;
+}
+
+/** The work of a page whose results nothing else follows, so each is its own to tell. */
+export const UNFOLLOWED_WORK: PageBackupWork = {
+  attend: () => ({
+    claim: () => Promise.resolve(true),
+    leave: () => undefined,
+  }),
+  unattended: () => undefined,
+  follow: () => ({
+    result: () => Promise.resolve(undefined),
+    leave: () => undefined,
+  }),
+};
+
+function hasEnded(work: BackupWork): work is EndedWork {
+  return work.outcome !== null;
+}
+
+/** A backup that arrived, which only a page that can show its confirmation takes. */
+export function awaitsPage({ outcome }: BackupWork): boolean {
+  switch (outcome?.kind) {
+    case "chosen":
+      return outcome.chosen.kind !== "refused";
+    case "chosenAtHome":
+      return outcome.home.chosen.kind !== "refused";
+    default:
+      return false;
+  }
+}
+
+/** Whether a result tells that something went wrong, which even an open book does not hold back. */
+export function isFailure(outcome: BackupWorkOutcome): boolean {
+  switch (outcome.kind) {
+    case "chosen":
+      return outcome.chosen.kind === "refused";
+    case "chosenAtHome":
+      return outcome.home.chosen.kind === "refused";
+    case "restoreEnded":
+      return (
+        outcome.outcome.kind !== "restored" && outcome.outcome.kind !== "undone"
+      );
+    case "undoEnded":
+      return outcome.outcome !== "undone";
+    case "backedUp":
+    case "copySaved":
+      return outcome.outcome.kind === "failed";
+    case "automaticRunEnded":
+      return false;
+    case "notFinished":
+    case "broke":
+      return true;
+  }
+}
+
+/** Every piece of backup work the app has, wherever the reader is: what runs, and each result told once, by the page that waits for it or else by the app. */
+export class BackupWorks implements PageBackupWork {
+  #list: BackupWorkList = $state.raw({ revision: 0, works: [] });
+  #held: readonly ((work: BackupWork) => boolean)[] = [];
+  #waiting: readonly (() => boolean)[] = [];
+  #telling: readonly number[] = [];
+  #tell: ((work: EndedWork) => void) | undefined;
+
+  constructor(
+    private readonly source: BackupWorkSource,
+    private readonly times: TellingTimes,
+  ) {}
+
+  /** Follows the work and tells every result no page holds, until the returned function stops it. */
+  start(tell: (work: EndedWork) => void): () => void {
+    let isStopped = false;
+    let stopListening: (() => void) | undefined;
+    this.#tell = tell;
+    const listen = async (): Promise<void> => {
+      const stop = await this.source.listen((list) => {
+        if (!isStopped) {
+          this.#hear(list);
+        }
+      });
+      if (isStopped) {
+        stop();
+        return;
+      }
+      stopListening = stop;
+      this.#hear(await this.source.read());
+    };
+    listen().catch((error: unknown) => {
+      reportError(error);
+    });
+    return () => {
+      isStopped = true;
+      this.#tell = undefined;
+      stopListening?.();
+    };
+  }
+
+  /** Looks again at what may be told, after the page came into view or a book was closed. */
+  check(): void {
+    this.#waiting = this.#waiting.filter((isMet) => !isMet());
+    for (const work of this.#list.works) {
+      void this.#tellUnheld(work);
+    }
+  }
+
+  unattended(...kinds: readonly BackupWorkKind[]): BackupWork | undefined {
+    return this.#list.works.findLast(
+      (work) =>
+        kinds.includes(work.kind.kind) &&
+        !this.#isHeld(work) &&
+        (!hasEnded(work) || awaitsPage(work)),
+    );
+  }
+
+  attend(kind: BackupWorkKind): Attending {
+    const earlier = this.#newestId();
+    const hold = this.#hold(
+      (work) => work.kind.kind === kind && work.id > earlier,
+    );
+    return {
+      leave: hold.leave,
+      claim: async (isFailure) => {
+        try {
+          await this.#until(() => hold.isLeft() || this.#mayTell(isFailure));
+          if (hold.isLeft()) {
+            return false;
+          }
+          await this.#readAgain();
+          const own = this.#list.works.findLast(
+            (work) => hold.matches(work) && hasEnded(work),
+          );
+          return own === undefined || (await this.source.take(own.id));
+        } finally {
+          hold.leave();
+        }
+      },
+    };
+  }
+
+  follow({ id }: BackupWork): Following {
+    const hold = this.#hold((work) => work.id === id);
+    const ended = (): EndedWork | undefined =>
+      this.#list.works.find(
+        (work): work is EndedWork => work.id === id && hasEnded(work),
+      );
+    const isGone = (): boolean =>
+      this.#list.works.every((work) => work.id !== id);
+    return {
+      leave: hold.leave,
+      result: async () => {
+        try {
+          await this.#until(() => {
+            const work = ended();
+            return (
+              hold.isLeft() ||
+              isGone() ||
+              (work !== undefined && this.#mayTell(isFailure(work.outcome)))
+            );
+          });
+          const work = ended();
+          return !hold.isLeft() &&
+            work !== undefined &&
+            (await this.source.take(id))
+            ? work
+            : undefined;
+        } finally {
+          hold.leave();
+        }
+      },
+    };
+  }
+
+  #hold(matches: (work: BackupWork) => boolean) {
+    let isLeft = false;
+    this.#held = [...this.#held, matches];
+    return {
+      matches,
+      isLeft: () => isLeft,
+      leave: () => {
+        if (!isLeft) {
+          isLeft = true;
+          this.#held = this.#held.filter((held) => held !== matches);
+          this.check();
+        }
+      },
+    };
+  }
+
+  #isHeld(work: BackupWork): boolean {
+    return this.#held.some((matches) => matches(work));
+  }
+
+  #newestId(): number {
+    return Math.max(0, ...this.#list.works.map(({ id }) => id));
+  }
+
+  #mayTell(isFailure: boolean): boolean {
+    return this.times.isSeen() && (isFailure || !this.times.isBookOpen());
+  }
+
+  #until(isMet: () => boolean): Promise<void> {
+    return new Promise((resolve) => {
+      const settle = (): boolean => {
+        const met = isMet();
+        if (met) {
+          resolve();
+        }
+        return met;
+      };
+      if (!settle()) {
+        this.#waiting = [...this.#waiting, settle];
+      }
+    });
+  }
+
+  #hear(list: BackupWorkList): void {
+    if (list.revision >= this.#list.revision) {
+      this.#list = list;
+      this.check();
+    }
+  }
+
+  async #readAgain(): Promise<void> {
+    try {
+      this.#hear(await this.source.read());
+    } catch (error) {
+      reportError(error);
+    }
+  }
+
+  async #tellUnheld(work: BackupWork): Promise<void> {
+    if (
+      this.#tell === undefined ||
+      !hasEnded(work) ||
+      awaitsPage(work) ||
+      this.#isHeld(work) ||
+      this.#telling.includes(work.id) ||
+      !this.#mayTell(isFailure(work.outcome))
+    ) {
+      return;
+    }
+    const tell = this.#tell;
+    this.#telling = [...this.#telling, work.id];
+    try {
+      if (await this.source.take(work.id)) {
+        tell(work);
+      }
+    } catch (error) {
+      reportError(error);
+    }
+  }
+}
+
+export const [getBackupWorks, setBackupWorks] = createContext<PageBackupWork>();

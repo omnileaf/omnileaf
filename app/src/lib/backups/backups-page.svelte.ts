@@ -3,6 +3,8 @@ import { CircleCheck } from "@lucide/svelte";
 import type {
   AutomaticBackups,
   BackupStatus,
+  BackUpNow,
+  BackupWorkOutcome,
   commands,
   FoldersToLink,
   FolderToLink,
@@ -11,6 +13,12 @@ import type {
 import { failureNotice, MAY_LAPSE } from "#lib/notices/notice-failure.ts";
 import type { Notice, Notices } from "#lib/notices/notices.ts";
 import { m } from "#lib/paraglide/messages.js";
+
+import {
+  isFailure,
+  type PageBackupWork,
+  UNFOLLOWED_WORK,
+} from "./backup-work.svelte.ts";
 
 export type BackupsCommands = Pick<
   typeof commands,
@@ -23,6 +31,9 @@ export type BackupsCommands = Pick<
 >;
 
 type AskedFolders = Pick<FoldersToLink, "folders" | "putOff">;
+
+/** An error of the app's own, told as a backup that was not saved. */
+const BROKE: BackUpNow = { kind: "failed", failure: "crashed" };
 
 const NO_FOLDERS: AskedFolders = { folders: [], putOff: false };
 
@@ -38,11 +49,13 @@ export class BackupsPage {
   #recentRead = 0;
   #foldersRead = 0;
   #active = true;
+  #leaveWork: (() => void) | undefined;
 
   constructor(
     private readonly backups: BackupsCommands,
     private readonly notices: () => Pick<Notices, "show" | "withdraw">,
     private readonly onRead: () => void = () => undefined,
+    private readonly works: PageBackupWork = UNFOLLOWED_WORK,
   ) {}
 
   get linksFolders(): boolean {
@@ -141,7 +154,31 @@ export class BackupsPage {
 
   dispose(): void {
     this.#active = false;
+    this.#leaveWork?.();
     this.#withdrawFailure();
+  }
+
+  /** Shows a backup begun before the page was opened as the page would show its own. */
+  async resume(): Promise<void> {
+    const running = this.works.unattended("backingUp");
+    if (running === undefined || !this.#isActive() || this.isBackingUp) {
+      return;
+    }
+    const following = this.works.follow(running);
+    this.#leaveWork = following.leave;
+    this.isBackingUp = true;
+    try {
+      const ended = await following.result();
+      if (ended !== undefined) {
+        this.tell(ended.outcome);
+      }
+      if (this.#isActive()) {
+        await this.#readStatus();
+        void this.#readRecent();
+      }
+    } finally {
+      this.isBackingUp = false;
+    }
   }
 
   async backUpNow(): Promise<void> {
@@ -150,42 +187,50 @@ export class BackupsPage {
     }
     this.#withdrawFailure();
     this.isBackingUp = true;
+    const attending = this.works.attend("backingUp");
+    this.#leaveWork = attending.leave;
     try {
       const made = await this.backups.backUpNow();
-      if (!this.#isActive()) {
-        return;
+      const outcome: BackupWorkOutcome =
+        made.status === "error"
+          ? { kind: "broke" }
+          : { kind: "backedUp", outcome: made.data };
+      if (await attending.claim(isFailure(outcome))) {
+        this.tell(outcome);
       }
-      if (made.status === "error") {
-        this.#fail(m.backups_backup_failed(), true);
-        return;
+      if (this.#isActive() && made.status === "ok") {
+        await this.#readStatus();
+        void this.#readRecent();
       }
-      switch (made.data.kind) {
-        case "written":
-          this.notices().show({
-            tone: "plain",
-            icon: CircleCheck,
-            title: m.backups_backed_up(),
-          });
-          break;
-        case "nothingToBackUp":
-          this.notices().show({
-            tone: "plain",
-            icon: CircleCheck,
-            title: m.backups_nothing_to_back_up(),
-          });
-          break;
-        case "failed":
-          if (made.data.failure === "outOfSpace") {
-            this.#fail(m.backups_out_of_space(), false);
-          } else {
-            this.#fail(m.backups_backup_failed(), true);
-          }
-          break;
-      }
-      await this.#readStatus();
-      void this.#readRecent();
     } finally {
       this.isBackingUp = false;
+    }
+  }
+
+  /** Says how a backup the person asked for ended. */
+  tell(ended: BackupWorkOutcome): void {
+    const made = ended.kind === "backedUp" ? ended.outcome : BROKE;
+    switch (made.kind) {
+      case "written":
+        this.notices().show({
+          tone: "plain",
+          icon: CircleCheck,
+          title: m.backups_backed_up(),
+        });
+        return;
+      case "nothingToBackUp":
+        this.notices().show({
+          tone: "plain",
+          icon: CircleCheck,
+          title: m.backups_nothing_to_back_up(),
+        });
+        return;
+      case "failed":
+        if (made.failure === "outOfSpace") {
+          this.#fail(m.backups_out_of_space(), false);
+        } else {
+          this.#fail(m.backups_backup_failed(), true);
+        }
     }
   }
 
