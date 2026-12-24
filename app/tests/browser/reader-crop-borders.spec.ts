@@ -623,6 +623,91 @@ test.describe("the long strip opened partway", () => {
     ).toBeLessThan(RATIO_CLOSE);
   });
 
+  test("keeps the rotated strip in place when the preceding crop arrives late", async ({
+    page,
+  }) => {
+    let release = (): void => {};
+    const released = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await openBook(page, CROPS_BORDERS, async (_route, index) => {
+      if (index === STRADDLING_PAGE - 1) {
+        await released;
+      }
+    });
+    try {
+      const artwork = stripPage(page, READ_PAGE);
+      await hasLoaded(artwork);
+      await scrollPartwayInto(page, READ_PAGE, PARTWAY);
+      await framesPassed(page);
+      await openSettings(page);
+      const rotate = page.getByRole("button", { name: "Rotate", exact: true });
+      await rotate.press("Enter");
+      await expect(artwork).toHaveCSS("rotate", "90deg");
+      await rotate.press("Enter");
+      await expect(artwork).toHaveCSS("rotate", "180deg");
+      const share = await shareAboveStripTop(page, READ_PAGE);
+      expect(share).toBeGreaterThan(0.1);
+
+      release();
+      await hasLoaded(stripPage(page, STRADDLING_PAGE));
+      await expect
+        .poll(() => ratioOf(stripPage(page, STRADDLING_PAGE)))
+        .toBeCloseTo(SIDES_CROPPED.width / SIDES_CROPPED.height, 2);
+      await expect(artwork).toHaveCSS("rotate", "180deg");
+
+      await expect
+        .poll(() => shareAboveStripTop(page, READ_PAGE))
+        .toBeCloseTo(share);
+    } finally {
+      release();
+    }
+  });
+
+  test("keeps a jump target at its top when rotation clears and its crop arrives", async ({
+    page,
+  }) => {
+    const width = page.viewportSize()?.width ?? 900;
+    await page.setViewportSize({ width, height: 500 });
+    const target = READ_PAGE + 6;
+    const crop = Promise.withResolvers<undefined>();
+    await openBook(page, CROPS_BORDERS, async (_route, index) => {
+      if (index === target - 1) {
+        await crop.promise;
+      }
+    });
+    try {
+      await hasLoaded(stripPage(page, READ_PAGE));
+      await openSettings(page);
+      await page.getByRole("button", { name: "Rotate", exact: true }).click();
+      await expect(stripPage(page, READ_PAGE)).toHaveCSS("rotate", "90deg");
+      await page.keyboard.press("Escape");
+      await page.getByRole("button", { name: /^More for/u }).click();
+      const jump = page
+        .getByRole("menuitem", { name: "Jump to page" })
+        .or(page.getByRole("button", { name: "Jump to page" }));
+      await jump.click();
+      const dialog = page.getByRole("dialog", { name: "Jump to page" });
+      await dialog
+        .getByRole("textbox", { name: "Page number" })
+        .fill(String(target));
+      await dialog.getByRole("button", { name: "Jump", exact: true }).click();
+      await expect(dialog).toBeHidden();
+      await expect(stripPage(page, READ_PAGE)).toHaveCSS("rotate", "none");
+
+      crop.resolve(undefined);
+      await hasLoaded(stripPage(page, target));
+      await expect
+        .poll(() => ratioOf(stripPage(page, target)))
+        .toBeCloseTo(SIDES_CROPPED.width / SIDES_CROPPED.height, 2);
+      await expect
+        .poll(() => offsetFromStripTop(page, target))
+        .toBeLessThan(CLOSE_PX);
+    } finally {
+      crop.resolve(undefined);
+    }
+  });
+
   test("keeps the same part of a page at the top while that page loads cropped across the top edge", async ({
     page,
   }) => {

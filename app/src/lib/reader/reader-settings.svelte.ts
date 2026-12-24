@@ -367,11 +367,22 @@ export class ReaderSettings {
 
   /** What the reader shows, which is the preset being tried until it's applied or left. */
   get look(): ReaderLook {
-    const look =
-      this.scope === "series"
-        ? { ...this.#shared, ...this.#own }
-        : this.#shared;
-    return { ...look, screensPerMinute: this.speed, ...this.#triedPreset };
+    return {
+      ...this.#keptLook,
+      screensPerMinute: this.speed,
+      ...this.#triedPreset,
+    };
+  }
+
+  get #keptLook(): ReaderLook {
+    return this.scope === "series"
+      ? { ...this.#shared, ...this.#own }
+      : this.#shared;
+  }
+
+  /** The layout pages are read in once a preset being tried is left. */
+  get keptLayout(): PageLayout {
+    return this.#keptLook.layout;
   }
 
   get visiblePageFilter(): PageFilter {

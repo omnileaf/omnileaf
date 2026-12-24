@@ -1,11 +1,12 @@
 import type { BrowserContext, Locator, Page } from "@playwright/test";
 
-import type { Platform } from "../../src/lib/ipc/bindings.ts";
+import type { Platform, ReadingDirection } from "../../src/lib/ipc/bindings.ts";
 import type { FakeBackend } from "./fake-backend.ts";
 import {
   boxOf,
   DEFAULT_BACKEND,
   expect,
+  isUncovered,
   onPlatform,
   openFakeApp,
   test,
@@ -23,6 +24,7 @@ import {
 } from "./panel-export.ts";
 import {
   BOOK_ID,
+  BOOK_SERIES_ID,
   NOT_STARTED,
   PAGE_HEIGHT,
   PAGE_WIDTH,
@@ -149,6 +151,79 @@ async function dragOver(
   await page.mouse.move((from.x + to.x) / 2, (from.y + to.y) / 2);
   await page.mouse.move(to.x, to.y);
   await page.mouse.up();
+}
+
+function readingWidePages(
+  readingDirection: ReadingDirection,
+): (opening: OpeningFixtures) => Promise<Reading> {
+  return async (opening) => {
+    const read = await reading({
+      openBook: () => {
+        const book = readerBook(NOT_STARTED);
+        return {
+          ...book,
+          generation: GENERATION,
+          readingDirection,
+          pages: book.pages.map((entry) => ({ ...entry, size: WIDE })),
+        };
+      },
+    })(opening);
+    await read.page.route(/\/page\/v1\//u, (route) =>
+      route.fulfill({
+        contentType: "image/svg+xml",
+        body: `<svg xmlns="http://www.w3.org/2000/svg" width="${String(WIDE.width)}" height="${String(WIDE.height)}"><rect width="100%" height="100%" fill="blue"/></svg>`,
+      }),
+    );
+    await read.page.evaluate((key) => {
+      localStorage.setItem(key, "seen");
+    }, `omnileaf.directionFound.${BOOK_SERIES_ID}`);
+    await read.page.reload();
+    return read;
+  };
+}
+
+async function splitThePage(page: Page): Promise<void> {
+  await openMore(page);
+  await page.getByText("Split spread", { exact: true }).click();
+  await expect(page.getByText("Half 1 of 2")).toBeAttached();
+}
+
+function rotateRow(page: Page): Locator {
+  return page.getByRole("button", { name: "Rotate", exact: true });
+}
+
+async function openReadingSettings(page: Page): Promise<void> {
+  await expect(pageImage(page, 1)).toBeVisible();
+  const reveal = page.getByRole("button", {
+    name: "Show the controls",
+    exact: true,
+  });
+  if (await reveal.isVisible()) {
+    await page.keyboard.press("m");
+  }
+  await page
+    .getByRole("button", { name: "Reading settings", exact: true })
+    .click();
+  await expect(rotateRow(page)).toBeVisible();
+}
+
+/** Turns page 1 a quarter in Reading settings, leaving it at `angle`. */
+async function rotatePage(page: Page, angle: string): Promise<void> {
+  await openReadingSettings(page);
+  await rotateRow(page).press("Enter");
+  await expect(
+    page.locator('[data-reader-preview] img[alt="Page 1"]'),
+  ).toHaveCSS("rotate", angle);
+  await page.keyboard.press("Escape");
+  await expect(rotateRow(page)).toHaveCount(0);
+}
+
+async function expectNoCropOffered(page: Page): Promise<void> {
+  await openMore(page);
+  await expect(page.getByText("Jump to page", { exact: true })).toBeVisible();
+  await expect(page.getByText("Save a panel", { exact: true })).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(page.getByText("Jump to page", { exact: true })).toHaveCount(0);
 }
 
 test.describe("saving a panel", { tag: "@native" }, () => {
@@ -314,39 +389,70 @@ test.describe("saving a panel", { tag: "@native" }, () => {
     });
   }
 
-  test("starts from the half shown while a wide page is split", async ({
+  for (const [direction, half, x, width] of [
+    ["leftToRight", 1, 0, 500],
+    ["leftToRight", 2, 500, 501],
+    ["rightToLeft", 1, 500, 501],
+    ["rightToLeft", 2, 0, 500],
+  ] as const) {
+    test(`starts from half ${String(half)} of a split page read ${direction}`, async ({
+      context,
+      platform,
+    }) => {
+      const { page, asked } = await readingWidePages(direction)({
+        context,
+        platform,
+      });
+      await splitThePage(page);
+      if (half === 2) {
+        await page.keyboard.press(
+          direction === "leftToRight" ? "ArrowRight" : "ArrowLeft",
+        );
+      }
+      await expect(page.getByText(`Half ${String(half)} of 2`)).toBeAttached();
+
+      const dialog = await openCrop(page);
+      await dialog.getByRole("button", { name: "Review crop" }).click();
+
+      await expect(reviewDialog(page)).toBeVisible();
+      expect(askedOf(asked, "previewPanelExport")).toMatchObject([
+        { x, y: 0, width, height: 700, pageWidth: 1001, pageHeight: 700 },
+      ]);
+    });
+  }
+
+  test("is offered again once a rotated page is upright", async ({
     context,
     platform,
   }) => {
-    const { page, asked } = await reading({
-      openBook: () => {
-        const book = readerBook(NOT_STARTED);
-        return {
-          ...book,
-          generation: GENERATION,
-          readingDirection: "leftToRight",
-          pages: book.pages.map((entry) => ({ ...entry, size: WIDE })),
-        };
-      },
-    })({ context, platform });
-    await page.route(/\/page\/v1\//u, (route) =>
-      route.fulfill({
-        contentType: "image/svg+xml",
-        body: `<svg xmlns="http://www.w3.org/2000/svg" width="${String(WIDE.width)}" height="${String(WIDE.height)}"><rect width="100%" height="100%" fill="blue"/></svg>`,
-      }),
-    );
-    await page.reload();
-    await openMore(page);
-    await page.getByText("Split spread", { exact: true }).click();
-    await expect(page.getByText("Half 1 of 2")).toBeAttached();
+    const { page, asked } = await reading()({ context, platform });
+    for (const angle of ["90deg", "180deg", "270deg"]) {
+      await rotatePage(page, angle);
+      await expectNoCropOffered(page);
+    }
 
+    await rotatePage(page, "none");
     const dialog = await openCrop(page);
     await dialog.getByRole("button", { name: "Review crop" }).click();
 
     await expect(reviewDialog(page)).toBeVisible();
-    expect(askedOf(asked, "previewPanelExport")).toMatchObject([
-      { x: 0, y: 0, width: 500, height: 700, pageWidth: 1001, pageHeight: 700 },
-    ]);
+    expect(askedOf(asked, "previewPanelExport")).toEqual([FIRST_CROP]);
+  });
+
+  test("is not offered on a split page turned upside down", async ({
+    context,
+    platform,
+  }) => {
+    const { page } = await readingWidePages("leftToRight")({
+      context,
+      platform,
+    });
+    await splitThePage(page);
+    await rotatePage(page, "90deg");
+    await rotatePage(page, "180deg");
+    await expect(page.getByText("Half 1 of 2")).toBeAttached();
+
+    await expectNoCropOffered(page);
   });
 
   test("offers either page of a spread", async ({ context, platform }) => {
@@ -614,3 +720,33 @@ test.describe("saving a panel", { tag: "@native" }, () => {
     await expect(cropDialog(page).getByRole("status")).toHaveText("");
   });
 });
+
+for (const stage of ["crop", "review"] as const) {
+  test(`keeps Rotate in the settings beside it out of reach, and gives up the ${stage} if the page turns`, async ({
+    context,
+    platform,
+  }) => {
+    const { page, asked } = await reading()({ context, platform });
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await openReadingSettings(page);
+    await (stage === "crop" ? openCrop(page) : openReview(page));
+    const row = page.locator("button").filter({ hasText: /^\s*Rotate\s*$/u });
+    await expect(row).toBeAttached();
+    await row.scrollIntoViewIfNeeded();
+    expect(await isUncovered(row)).toBe(false);
+
+    await row.dispatchEvent("click");
+
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(
+      page.locator('[data-reader-preview] img[alt="Page 1"]'),
+    ).toHaveCSS("rotate", "90deg");
+    await expect(page.getByRole("img", { name: "Selected panel" })).toHaveCount(
+      0,
+    );
+    await expect
+      .poll(() => askedOf(asked, "discardPanelExport"))
+      .toEqual(stage === "crop" ? [] : [TOKEN]);
+    await expectNoCropOffered(page);
+  });
+}

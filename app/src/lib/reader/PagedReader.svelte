@@ -117,6 +117,12 @@
   import { readerHints } from "#lib/reader/reader-hints.svelte.ts";
   import { previewTransform } from "./reader-preview.ts";
   import ReaderBookmarkNotes from "./ReaderBookmarkNotes.svelte";
+  import {
+    type PageRotation,
+    turnedPageSize,
+    turnedPlace,
+    turnPageClockwise,
+  } from "./page-rotation.ts";
   import ReadingSettings from "#lib/reader/ReadingSettings.svelte";
   import { seenOnce } from "#lib/reader/seen-once.ts";
   import {
@@ -254,6 +260,9 @@
   const theme = getThemeSetting();
   const bookPresence = getBookPresence();
   const named = $derived(screenshotMode.isOn ? standInOpenedBook(book) : book);
+  const blanksPages = $derived(
+    screenshotMode.isOn && screenshotMode.options.blankReaderPages,
+  );
 
   const turner = untrack(
     () =>
@@ -340,6 +349,7 @@
     | {
         readonly shown: number;
         readonly place: StripStart | SpreadPlace | undefined;
+        readonly rotation: PageRotation;
         readonly part: number;
         readonly direction: ReadingDirection;
         readonly wasScrolling: boolean;
@@ -373,6 +383,7 @@
     beforePreset = {
       shown: turner.shown,
       place: (strip ?? paged)?.place(),
+      rotation: keptRotation,
       part: partIndex,
       direction: reading.keptDirection,
       wasScrolling: pauseIfRunning(),
@@ -387,7 +398,11 @@
       return;
     }
     if (before.place !== undefined) {
-      placeToRestore = { shown: before.shown, crop, place: before.place };
+      const place =
+        before.place.kind === "spread"
+          ? turnedPlace(before.place, before.rotation, keptRotation)
+          : before.place;
+      placeToRestore = { shown: before.shown, crop, place };
     }
     if (before.direction === reading.direction) {
       returnToPart(before.part);
@@ -483,6 +498,7 @@
         restorePlace: (target: SpreadPlace) => boolean;
         shiftInFlight: () => number;
         canPanAcross: () => boolean;
+        holdRotationAnchor: () => void;
         holdPoint: (
           point: { x: number; y: number },
           staysThroughResize: boolean,
@@ -555,8 +571,10 @@
       isMounted = false;
     };
   });
+  /** A crop is taken from the page as stored, so a rotated page offers none. */
   const canExportPanel = $derived.by(
     () =>
+      rotation === 0 &&
       (panelCapabilities.save || panelCapabilities.share) &&
       !screenshotMode.isOn &&
       !reportCapture.isActive &&
@@ -665,6 +683,31 @@
   const pageSizes = $derived(book.pages.map((page) => page.size));
   const isTwoUp = $derived(!isStrip && look.layout === "two");
   const spreads = $derived(spreadsOf(pageSizes, isTwoUp));
+  const shownLayout = $derived(isStrip ? "strip" : look.layout);
+  const keptLayout = $derived(
+    reading.keptMode === "longStrip" ? "strip" : settings.keptLayout,
+  );
+  const rotationScope = $derived({
+    page: turner.shown,
+    isPastEnd: turner.isPastEnd,
+    layout: keptLayout,
+  });
+  let turned = $state.raw<{
+    scope: typeof rotationScope;
+    angle: PageRotation;
+  }>();
+  const keptRotation = $derived(
+    turned?.scope === rotationScope ? turned.angle : 0,
+  );
+  const rotation = $derived(
+    shownLayout === keptLayout && !blanksPages ? keptRotation : 0,
+  );
+
+  function rotatePage(): void {
+    paged?.holdRotationAnchor();
+    turned = { scope: rotationScope, angle: turnPageClockwise(rotation) };
+  }
+
   const spreadIndex = $derived(spreadAt(spreads, turner.shown));
   const spread = $derived(spreads[spreadIndex] ?? [turner.shown]);
   const readerBookmarks = getReaderBookmarks();
@@ -818,7 +861,9 @@
       cropped?.crop === "whole",
   );
   const guidedPath = $derived(
-    pageMode === "guided" && !isTwoUp && canFramePage ? modePath : undefined,
+    pageMode === "guided" && !isTwoUp && canFramePage && rotation === 0
+      ? modePath
+      : undefined,
   );
   const splitPath = $derived(
     pageMode === "split" && spread.length === 1 && canFramePage
@@ -861,7 +906,11 @@
   const splitPanel = $derived(
     splitImage === undefined || splitImage === "failed"
       ? undefined
-      : splitHalf(splitImage, partIndex, reading.direction),
+      : splitHalf(
+          turnedPageSize(splitImage, rotation),
+          partIndex,
+          reading.direction,
+        ),
   );
   const isWaitingForSplitImage = $derived(
     splitPath !== undefined && splitImage === undefined,
@@ -2610,11 +2659,11 @@
             <StripStack
               bind:this={strip}
               {artworkFilter}
+              {rotation}
               pages={cropped.pages}
               crop={cropped.crop}
               shown={turner.shown}
-              isBlank={screenshotMode.isOn &&
-                screenshotMode.options.blankReaderPages}
+              isBlank={blanksPages}
               marks={bookmarks === null ? [] : [...bookmarks]}
               overlay={stripZones}
               startAt={startAt?.kind === "spread" ? undefined : startAt}
@@ -2638,6 +2687,7 @@
             <PageStack
               bind:this={paged}
               {artworkFilter}
+              {rotation}
               pages={cropped.pages}
               crop={cropped.crop}
               shown={turner.shown}
@@ -2658,8 +2708,7 @@
               background={look.background}
               pageLight={look.light.isOn ? light : undefined}
               bookTitle={named.title}
-              isBlank={screenshotMode.isOn &&
-                screenshotMode.options.blankReaderPages}
+              isBlank={blanksPages}
               {slide}
               {isSettling}
               settle={isAndroidPhone ? "spring" : "curve"}
@@ -2884,8 +2933,7 @@
           next={named.next}
           direction={reading.direction}
           quickSettings={isStrip ? undefined : quickSettings}
-          isBlank={screenshotMode.isOn &&
-            screenshotMode.options.blankReaderPages}
+          isBlank={blanksPages}
           showsPreviews={smartFeatures.showsPagePreviews}
           showsPageCount={look.showsPageCount}
           isShown={showsBars}
@@ -3015,6 +3063,7 @@
       />
     {/if}
     <ReadingSettings
+      onRotate={isOffPages || blanksPages ? undefined : rotatePage}
       isOpen={isSettingsOpen}
       bookmarks={bookmarkSession !== null && !screenshotMode.isOn && !isOffPages
         ? bookmarkNotes
