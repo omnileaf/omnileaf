@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { tick } from "svelte";
+  import { tick, untrack } from "svelte";
 
   import { Icon } from "#lib/components/ui/icon/index.ts";
   import { coverUrl } from "#lib/library/cover-url.ts";
@@ -26,6 +26,7 @@
     usesStandIns,
     actions,
     look,
+    expanded = $bindable(false),
   }: {
     series: HistorySeries;
     group: HistoryGroupName;
@@ -33,6 +34,7 @@
     usesStandIns: boolean;
     actions: HistoryEntryActions;
     look: HistoryEntryLook;
+    expanded?: boolean;
   } = $props();
 
   const id = $props.id();
@@ -41,8 +43,7 @@
   const shown = $derived(
     historySeriesLook(series.latest, usesStandIns ? standInLook : realLook),
   );
-  let expanded = $state(false);
-  let hasOpened = $state(false);
+  let hasOpened = $state(untrack(() => expanded));
 
   function toggle(trigger: HTMLButtonElement): void {
     if (
