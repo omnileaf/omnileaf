@@ -21,6 +21,9 @@ val keepDeprecationsAsWarnings = "-Xwarning-level=DEPRECATION:warning"
 
 val releaseKeystore: String? = System.getenv("ANDROID_KEYSTORE_PATH")
 
+/** Crash reports name their functions from the native library's symbols, so a release keeps them. */
+val everyNativeLibrary = "**/*.so"
+
 val isBuiltWithUpdateCheck = providers.environmentVariable("OMNILEAF_UPDATE_CHECK").orNull == "on"
 
 val isAppTestBuild = providers.environmentVariable("OMNILEAF_ANDROID_TEST_BUILD").orNull == "1"
@@ -103,6 +106,8 @@ androidComponents {
     }
 
     onVariants(selector().withBuildType("release")) { variant ->
+        variant.packaging.jniLibs.useLegacyPackaging.set(true)
+        variant.packaging.jniLibs.keepDebugSymbols.add(everyNativeLibrary)
         if (isAppTestBuild) {
             variant.sources.manifests.addStaticManifestFile("src/releaseTest/AndroidManifest.xml")
         }
