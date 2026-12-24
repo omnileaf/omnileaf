@@ -413,6 +413,8 @@ export const DEFAULT_BACKEND: FakeBackend = {
     automaticBackupsWith(
       applyBackupSettings(DEFAULT_AUTOMATIC_BACKUPS, settings),
     ),
+  backupWork: () => ({ revision: 0, works: [] }),
+  takeBackupResult: () => true,
   backUpNow: () => ({ kind: "written", place: "homeBackups" }),
   saveBackupCopy: () => ({ kind: "cancelled" }),
   chooseBackup: () => ({ kind: "cancelled" }),

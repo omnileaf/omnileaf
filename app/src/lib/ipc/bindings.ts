@@ -302,6 +302,10 @@ export const commands = {
 	checkStorage: () => typedError<StorageUse, IpcError>(__TAURI_INVOKE("check_storage")),
 	automaticBackups: () => typedError<BackupStatus, IpcError>(__TAURI_INVOKE("automatic_backups")),
 	changeAutomaticBackups: (settings: BackupSettingsChange_Deserialize) => typedError<BackupStatus, IpcError>(__TAURI_INVOKE("change_automatic_backups", { settings })),
+	/**  Every piece of backup work under way, with the results nobody was told of yet. */
+	backupWork: () => __TAURI_INVOKE<BackupWorkList>("backup_work"),
+	/**  Takes the result of a piece of work that ended, answering whether it was still there to take, so only one page ever tells it. */
+	takeBackupResult: (id: number) => typedError<boolean, IpcError>(__TAURI_INVOKE("take_backup_result", { id })),
 	backUpNow: () => typedError<BackUpNow, IpcError>(__TAURI_INVOKE("back_up_now")),
 	saveBackupCopy: (password: string | null) => typedError<SavedCopy, IpcError>(__TAURI_INVOKE("save_backup_copy", { password })),
 	chooseBackup: () => typedError<ChosenBackup, IpcError>(__TAURI_INVOKE("choose_backup")),
@@ -334,6 +338,7 @@ export const commands = {
 
 /** Events */
 export const events = {
+	backupWorkChanged: makeEvent<BackupWorkChanged>("backup-work-changed"),
 	fileOpenRequested: makeEvent<FileOpenRequested>("file-open-requested"),
 	folderCountVisibilityChanged: makeEvent<FolderCountVisibilityChanged>("folder-count-visibility-changed"),
 	folderScanChanged: makeEvent<FolderScanChanged>("folder-scan-changed"),
@@ -447,6 +452,13 @@ export type BackupSettingsChange_Serialize = {
 	keep?: Keep | null,
 };
 
+/**  Where a backup to restore was asked for from. */
+export type BackupSource = { kind: "file" } | { kind: "recent"; id: RecentId } | { kind: "home" };
+
+export type BackupStage = 
+/**  A system picker is open, so the work waits for the person. */
+"picking" | "gettingFile" | "checking" | "keepingCopy" | "restoring" | "saving";
+
 /**  What the Backups page shows about automatic backups. */
 export type BackupStatus = {
 	settings: AutomaticBackups,
@@ -462,6 +474,40 @@ export type BackupStatus = {
 	/**  When backups began failing, finding no folder or running late, whichever came first, crossing as a plain number. */
 	stoppedSinceMs: number | null,
 };
+
+/**  One piece of backup work, running until it has an outcome. */
+export type BackupWork = {
+	id: number,
+	kind: BackupWorkKind,
+	stage: BackupStage,
+	/**  Crosses as a plain number, which holds every such date exactly. */
+	beganAtMs: number,
+	fetched: Fetched | null,
+	outcome: BackupWorkOutcome | null,
+};
+
+export type BackupWorkChanged = BackupWorkList;
+
+export type BackupWorkKind = { kind: "gettingFile"; source: BackupSource } | 
+/**  A restore, with the backup its confirmation showed, which a restore an earlier run of the app began no longer has. */
+{ kind: "restoring"; source: BackupSource; previewed: Previewed | null } | 
+/**  The restore of a safety copy, with what its confirmation showed when one was chosen from Recent. */
+{ kind: "undoing"; previewed: Previewed | null } | { kind: "backingUp" } | { kind: "savingCopy" } | { kind: "automaticRun" };
+
+/**  Every piece of work in the order it began, with a number that grows at each change, so a list read late never replaces a newer one heard first. */
+export type BackupWorkList = {
+	revision: number,
+	works: BackupWork[],
+};
+
+/**  How a piece of work ended, as its command answers it. */
+export type BackupWorkOutcome = { kind: "chosen"; chosen: ChosenBackup } | { kind: "chosenAtHome"; home: HomeBackupChosen } | { kind: "restoreEnded"; outcome: RestoreOutcome } | 
+/**  The app was closed during a restore or its Undo, which changed nothing. */
+{ kind: "notFinished" } | { kind: "undoEnded"; outcome: UndoOutcome } | { kind: "backedUp"; outcome: BackUpNow } | { kind: "copySaved"; outcome: SavedCopy } | 
+/**  An automatic run ended, which the status on the Backups page tells and no notice does. */
+{ kind: "automaticRunEnded" } | 
+/**  The work stopped on an error of the app's own. */
+{ kind: "broke" };
 
 /**  What's wrong with a book that opens with fewer pages than its file promises, the pages past the last one in `pages` being the ones lost. */
 export type BookDamage = {
@@ -714,6 +760,13 @@ export type Every = "sixHours" | "twelveHours" | "day" | "week";
 export type FailureKind = "outOfSpace" | "unwritable" | 
 /**  The run stopped on an error of the app's own, its native library failing to load included. */
 "crashed";
+
+/**  How much of a file has arrived, and the size its provider lists when it lists one, which may be wrong. */
+export type Fetched = {
+	/**  Crosses as a plain number, which holds every size a backup may have exactly. */
+	bytes: number,
+	listedBytes: number | null,
+};
 
 /**  Each count is left out, unless it is zero, while 18+ series are, since a file changed or unread could be one of theirs. */
 export type FileChanges = {
@@ -1271,6 +1324,12 @@ export type PanelPreviewRequest = {
 };
 
 export type Platform = "android" | "ios" | "macos" | "windows" | "linux";
+
+/**  A backup as its confirmation showed it, with the handle it is kept under should the restore be refused for now. */
+export type Previewed = {
+	handle: string,
+	preview: RestorePreview,
+};
 
 /**  A format the webview may be unable to show, which it tries before asking for pages, limited to the formats pages can be transcoded from. */
 export type ProbedFormat = "webp" | "jxl";

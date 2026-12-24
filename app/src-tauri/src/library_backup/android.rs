@@ -13,16 +13,23 @@ use omnileaf_backup_job::{
 };
 use omnileaf_engine::{
     BackupMaking, BackupPassword, BackupRefusal, Library, LibraryBackup, LibraryError,
-    RestoreRefused, read_home_tree,
+    RestorePreview, RestoreRefused, Restored, read_home_tree,
 };
 use serde::{Deserialize, Serialize};
-use tauri::{AppHandle, Manager, Runtime};
+use tauri::{AppHandle, Manager, Runtime, ipc::Channel};
 
 use super::{
     ChosenBackup, CopyFailure, HomeBackupChosen, OpenedBackup, Refusal, RestoreOutcome,
     SafetyCopyId, SavedCopy, UndoOutcome,
     chosen::{Choice, Chosen, KEPT_FOR},
-    copy_failure, holds_nothing, kept_for_another_try, newest_that_opens, refusal_of,
+    copy_failure, holds_nothing, kept_for_another_try, newest_that_opens,
+    noted::{self, Untold},
+    refusal_of,
+    transfers::{Staged, Transfers},
+    work::{
+        BackupSource, BackupStage, BackupWorkKind, BackupWorkOutcome, BackupWorks, Fetched,
+        Previewed, Progress, Working, lists_automatic_runs,
+    },
 };
 use crate::{automatic_backups::ask, ipc_error::IpcError, own_places::cache_folder};
 
@@ -30,29 +37,36 @@ const TRANSFERS: &str = "backup-transfers";
 /// Larger than the largest file a backup's format allows, a sealed one with every chunk it may hold, so a reader refuses any file past it unread.
 const LARGEST_BACKUP_BYTES: u64 = 300 * 1024 * 1024;
 
-type ChosenBackups = Mutex<Chosen<LibraryBackup, Staged>>;
+type ChosenBackups = Mutex<Chosen<Arrived, SealedFile>>;
 
-/// A file copied into the app's cache for one step, deleted when dropped.
-pub(crate) struct Staged(PathBuf);
+/// A backup read whole, with what its confirmation shows and where it was asked for from.
+pub(crate) struct Arrived {
+    backup: LibraryBackup,
+    preview: RestorePreview,
+    source: BackupSource,
+}
 
-impl Drop for Staged {
-    fn drop(&mut self) {
-        drop(fs::remove_file(&self.0));
-    }
+/// A backup copied into the app's cache that waits for its password.
+pub(crate) struct SealedFile {
+    staged: Staged,
+    source: BackupSource,
+}
+
+fn transfers_folder<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<PathBuf> {
+    Ok(cache_folder(app, None)?.join(TRANSFERS))
+}
+
+fn stage<R: Runtime>(app: &AppHandle<R>) -> Result<Staged, IpcError> {
+    let folder = transfers_folder(app).map_err(|error| IpcError::internal(&error))?;
+    app.state::<Transfers>()
+        .stage(&folder, &new_handle()?)
+        .map_err(|error| IpcError::internal(&error))
 }
 
 impl Staged {
-    fn new<R: Runtime>(app: &AppHandle<R>) -> Result<Self, IpcError> {
-        let folder = cache_folder(app, None)
-            .map_err(|error| IpcError::internal(&error))?
-            .join(TRANSFERS);
-        fs::create_dir_all(&folder).map_err(|error| IpcError::internal(&error))?;
-        Ok(Self(folder.join(new_handle()?)))
-    }
-
     fn read(&self, password: Option<&BackupPassword>) -> Result<LibraryBackup, LibraryError> {
-        let file = File::open(&self.0).map_err(|error| LibraryError::FolderUnreadable {
-            path: self.0.clone(),
+        let file = File::open(self.path()).map_err(|error| LibraryError::FolderUnreadable {
+            path: self.path().to_owned(),
             source: error,
         })?;
         let file = io::BufReader::new(file);
@@ -61,23 +75,31 @@ impl Staged {
             None => LibraryBackup::read(file),
         }
     }
+
     fn read_safety(&self, kept: &KeptBackup) -> Result<LibraryBackup, Refusal> {
-        let file = File::open(&self.0).map_err(|_| Refusal::Unreadable)?;
+        let file = File::open(self.path()).map_err(|_| Refusal::Unreadable)?;
         super::read_checked_safety_copy(io::BufReader::new(file), kept)
     }
 }
 
-/// Lets go of the chosen backup and every copied file, as the page that chose it is reloaded or closed; the folder is found off the UI thread, since finding it asks the Android side, which answers only on that thread.
+fn works<R: Runtime>(app: &AppHandle<R>) -> BackupWorks {
+    app.state::<BackupWorks>().inner().clone()
+}
+
+/// Lets go of the backup previewed and every copied file nothing uses any more, as the page that chose it is reloaded or closed; one that arrived with no page to preview it is kept for the next. The folder is found off the UI thread, since finding it asks the Android side, which answers only on that thread.
 pub(crate) fn expire_choices<R: Runtime>(app: &AppHandle<R>) {
-    if let Some(chosen) = app.try_state::<ChosenBackups>()
-        && let Ok(mut chosen) = chosen.lock()
-    {
-        chosen.forget_all();
-    }
+    let works = app.try_state::<BackupWorks>();
+    with_chosen(app, |chosen| {
+        chosen.forget_unless(|handle| {
+            works
+                .as_ref()
+                .is_some_and(|works| works.awaits_preview(handle))
+        });
+    });
     let app = app.clone();
     tauri::async_runtime::spawn_blocking(move || {
-        if let Ok(cache) = cache_folder(&app, None) {
-            drop(fs::remove_dir_all(cache.join(TRANSFERS)));
+        if let Ok(folder) = transfers_folder(&app) {
+            app.state::<Transfers>().sweep(&folder);
         }
     });
 }
@@ -122,6 +144,7 @@ struct Answered {
 struct SaveRequest<'a> {
     path: &'a Path,
     name: &'a str,
+    progress: Channel<Fetched>,
 }
 
 #[derive(Deserialize)]
@@ -143,6 +166,7 @@ struct ChooseRequest<'a> {
     path: &'a Path,
     limit: u64,
     start_tree: Option<String>,
+    progress: Channel<Fetched>,
 }
 
 #[derive(Serialize)]
@@ -152,6 +176,22 @@ struct ReadRequest<'a> {
     file: &'a str,
     path: &'a Path,
     limit: u64,
+    progress: Channel<Fetched>,
+}
+
+/// A channel the Android side tells how many bytes it has copied through, which `follow` hears; anything it cannot read is left out.
+fn copying(follow: impl Fn(Fetched) + Send + Sync + 'static) -> Channel<Fetched> {
+    Channel::new(move |told| {
+        if let Ok(copied) = told.deserialize() {
+            follow(copied);
+        }
+        Ok(())
+    })
+}
+
+fn fetching(progress: &Progress) -> Channel<Fetched> {
+    let progress = progress.clone();
+    copying(move |fetched| progress.fetched(fetched))
 }
 
 #[derive(Deserialize)]
@@ -177,6 +217,15 @@ async fn making<R: Runtime>(app: &AppHandle<R>) -> Result<Making, IpcError> {
 }
 
 pub(super) async fn back_up_now<R: Runtime>(
+    app: &AppHandle<R>,
+    library: &Library,
+) -> Result<BackUpNow, IpcError> {
+    let working = works(app).begin(BackupWorkKind::BackingUp, BackupStage::Saving);
+    let backed_up = write_backup(app, library).await;
+    working.answered(backed_up, |outcome| BackupWorkOutcome::BackedUp { outcome })
+}
+
+async fn write_backup<R: Runtime>(
     app: &AppHandle<R>,
     library: &Library,
 ) -> Result<BackUpNow, IpcError> {
@@ -218,6 +267,17 @@ pub(super) async fn save_copy<R: Runtime>(
     library: &Library,
     password: Option<String>,
 ) -> Result<SavedCopy, IpcError> {
+    let working = works(app).begin(BackupWorkKind::SavingCopy, BackupStage::Saving);
+    let saved = write_copy(app, library, password, &working).await;
+    working.answered(saved, |outcome| BackupWorkOutcome::CopySaved { outcome })
+}
+
+async fn write_copy<R: Runtime>(
+    app: &AppHandle<R>,
+    library: &Library,
+    password: Option<String>,
+    progress: &Progress,
+) -> Result<SavedCopy, IpcError> {
     let failed = |failure| Ok(SavedCopy::Failed { failure });
     let password = match password.map(BackupPassword::for_save).transpose() {
         Ok(password) => password,
@@ -231,17 +291,20 @@ pub(super) async fn save_copy<R: Runtime>(
         Ok(bytes) => bytes,
         Err(error) => return failed(copy_failure(&error)),
     };
-    let staged = Staged::new(app)?;
-    if fs::write(&staged.0, bytes).is_err() {
+    let staged = stage(app)?;
+    if fs::write(staged.path(), bytes).is_err() {
         return failed(CopyFailure::Unwritable);
     }
     let name = backup_name(making.made_at_ms, making.utc_offset_minutes);
+    progress.reached(BackupStage::Picking);
+    let picked = progress.clone();
     let reply = ask(
         app,
         "saveCopy",
         SaveRequest {
-            path: &staged.0,
+            path: staged.path(),
             name: &name,
+            progress: copying(move |_| picked.reached(BackupStage::Saving)),
         },
     )
     .await?;
@@ -266,19 +329,40 @@ pub(super) async fn choose<R: Runtime>(
     library: &Library,
     database_folder: &Path,
 ) -> Result<ChosenBackup, IpcError> {
-    let staged = Staged::new(app)?;
+    let working = getting_file(app, BackupSource::File, BackupStage::Picking);
+    let chosen = pick(app, library, database_folder, &working).await;
+    working.answered(chosen, |chosen| BackupWorkOutcome::Chosen { chosen })
+}
+
+fn getting_file<R: Runtime>(
+    app: &AppHandle<R>,
+    source: BackupSource,
+    stage: BackupStage,
+) -> Working {
+    works(app).begin(BackupWorkKind::GettingFile { source }, stage)
+}
+
+async fn pick<R: Runtime>(
+    app: &AppHandle<R>,
+    library: &Library,
+    database_folder: &Path,
+    progress: &Progress,
+) -> Result<ChosenBackup, IpcError> {
+    let staged = stage(app)?;
     let start_tree = read_home_tree(database_folder).ok().flatten();
     let copied: CopyReply = ask(
         app,
         "chooseBackup",
         ChooseRequest {
-            path: &staged.0,
+            path: staged.path(),
             limit: LARGEST_BACKUP_BYTES,
             start_tree,
+            progress: fetching(progress),
         },
     )
     .await?;
-    chosen_from(app, library, (copied, staged), None).await
+    let source = BackupSource::File;
+    chosen_from(app, library, (copied, staged), (source, None), progress).await
 }
 
 /// Reads a backup Recent lists, which this device recorded writing, the way a chosen file is read.
@@ -288,14 +372,27 @@ pub(super) async fn choose_recent<R: Runtime>(
     database_folder: &Path,
     id: &RecentId,
 ) -> Result<ChosenBackup, IpcError> {
+    let source = BackupSource::Recent { id: id.clone() };
+    let working = getting_file(app, source, BackupStage::GettingFile);
+    let chosen = read_recent(app, library, database_folder, (id, &working)).await;
+    working.answered(chosen, |chosen| BackupWorkOutcome::Chosen { chosen })
+}
+
+async fn read_recent<R: Runtime>(
+    app: &AppHandle<R>,
+    library: &Library,
+    database_folder: &Path,
+    (id, progress): (&RecentId, &Progress),
+) -> Result<ChosenBackup, IpcError> {
     let Some((kept, kind)) = recorded_with_kind(database_folder, id) else {
         return Ok(ChosenBackup::Refused {
             refusal: Refusal::Unreadable,
         });
     };
-    let (copied, staged) = copy_recorded(app, database_folder, &kept).await?;
+    let copy = copy_recorded(app, database_folder, &kept, progress).await?;
     let trusted = (kind == RecentKind::BeforeRestoring && kept.digest.is_some()).then_some(kept);
-    chosen_from(app, library, (copied, staged), trusted).await
+    let source = BackupSource::Recent { id: id.clone() };
+    chosen_from(app, library, copy, (source, trusted), progress).await
 }
 
 /// Reads the newest backup an earlier install left in the home folder that opens, the way a chosen file is read.
@@ -303,19 +400,31 @@ pub(super) async fn choose_home_backup<R: Runtime>(
     app: &AppHandle<R>,
     library: &Library,
 ) -> Result<HomeBackupChosen, IpcError> {
+    let working = getting_file(app, BackupSource::Home, BackupStage::GettingFile);
+    let chosen = read_newest_at_home(app, library, &working).await;
+    working.answered(chosen, |home| BackupWorkOutcome::ChosenAtHome { home })
+}
+
+async fn read_newest_at_home<R: Runtime>(
+    app: &AppHandle<R>,
+    library: &Library,
+    progress: &Progress,
+) -> Result<HomeBackupChosen, IpcError> {
     newest_that_opens(left_in_home(app).await?, |left| async move {
-        let staged = Staged::new(app)?;
-        let copied = copy_from_home(app, &left.tree, &left.file, &staged).await?;
-        chosen_from(app, library, (copied, staged), None).await
+        let staged = stage(app)?;
+        progress.reached(BackupStage::GettingFile);
+        let copied = copy_from_home(app, (&left.tree, &left.file), &staged, progress).await?;
+        let source = BackupSource::Home;
+        chosen_from(app, library, (copied, staged), (source, None), progress).await
     })
     .await
 }
 
 async fn copy_from_home<R: Runtime>(
     app: &AppHandle<R>,
-    tree: &str,
-    file: &str,
+    (tree, file): (&str, &str),
     staged: &Staged,
+    progress: &Progress,
 ) -> Result<CopyReply, IpcError> {
     ask(
         app,
@@ -323,8 +432,9 @@ async fn copy_from_home<R: Runtime>(
         ReadRequest {
             tree,
             file,
-            path: &staged.0,
+            path: staged.path(),
             limit: LARGEST_BACKUP_BYTES,
+            progress: fetching(progress),
         },
     )
     .await
@@ -334,13 +444,14 @@ async fn copy_recorded<R: Runtime>(
     app: &AppHandle<R>,
     database_folder: &Path,
     kept: &KeptBackup,
+    progress: &Progress,
 ) -> Result<(CopyReply, Staged), IpcError> {
-    let staged = Staged::new(app)?;
+    let staged = stage(app)?;
     let copied = if let Some(tree) = kept.folder.as_deref() {
-        copy_from_home(app, tree, &kept.file, &staged).await?
+        copy_from_home(app, (tree, &kept.file), &staged, progress).await?
     } else {
         let file = database_folder.join(PRIVATE_FOLDER).join(&kept.file);
-        if fs::copy(file, &staged.0).is_ok() {
+        if fs::copy(file, staged.path()).is_ok() {
             CopyReply::Copied
         } else {
             CopyReply::Failed
@@ -361,7 +472,8 @@ async fn chosen_from<R: Runtime>(
     app: &AppHandle<R>,
     library: &Library,
     (copied, staged): (CopyReply, Staged),
-    trusted: Option<KeptBackup>,
+    (source, trusted): (BackupSource, Option<KeptBackup>),
+    progress: &Progress,
 ) -> Result<ChosenBackup, IpcError> {
     let refused = |refusal| Ok(ChosenBackup::Refused { refusal });
     match copied {
@@ -370,7 +482,9 @@ async fn chosen_from<R: Runtime>(
         CopyReply::TooLarge => return refused(Refusal::NotABackup),
         CopyReply::Failed => return refused(Refusal::Unreadable),
     }
+    progress.reached(BackupStage::Checking);
     with_chosen(app, Chosen::forget_all);
+    forget_let_go(app);
     let (read, staged) = tauri::async_runtime::spawn_blocking(move || {
         let read = match trusted {
             Some(kept) => match staged.read_safety(&kept) {
@@ -393,16 +507,27 @@ async fn chosen_from<R: Runtime>(
     match read {
         CopiedBackup::Opened(backup) => {
             let preview = library.restore_preview(&backup).await?;
-            hold(app, handle.clone(), Choice::Opened(backup));
+            let arrived = Arrived {
+                backup,
+                preview: preview.clone(),
+                source,
+            };
+            hold(app, handle.clone(), Choice::Opened(arrived));
             Ok(ChosenBackup::Preview { handle, preview })
         }
         CopiedBackup::SafetyCopy(backup) => {
             let preview = library.restore_preview(&backup).await?;
-            hold(app, handle.clone(), Choice::SafetyCopy(backup));
+            let arrived = Arrived {
+                backup,
+                preview: preview.clone(),
+                source,
+            };
+            hold(app, handle.clone(), Choice::SafetyCopy(arrived));
             Ok(ChosenBackup::SafetyCopy { handle, preview })
         }
         CopiedBackup::Sealed => {
-            hold(app, handle.clone(), Choice::Sealed(staged));
+            let sealed = SealedFile { staged, source };
+            hold(app, handle.clone(), Choice::Sealed(sealed));
             Ok(ChosenBackup::NeedsPassword { handle })
         }
         CopiedBackup::Refused(refusal) => refused(refusal),
@@ -418,10 +543,10 @@ pub(super) async fn open_sealed<R: Runtime>(
     let Some(choice) = take(app, &handle) else {
         return Ok(OpenedBackup::Expired);
     };
-    let staged = match choice {
-        Choice::Opened(backup) => {
-            let preview = library.restore_preview(&backup).await;
-            put_back(app, handle.clone(), Choice::Opened(backup));
+    let SealedFile { staged, source } = match choice {
+        Choice::Opened(arrived) => {
+            let preview = library.restore_preview(&arrived.backup).await;
+            put_back(app, handle.clone(), Choice::Opened(arrived));
             return Ok(OpenedBackup::Preview {
                 handle,
                 preview: preview?,
@@ -431,12 +556,12 @@ pub(super) async fn open_sealed<R: Runtime>(
             put_back(app, handle, safety);
             return Ok(OpenedBackup::Expired);
         }
-        Choice::Sealed(staged) => staged,
+        Choice::Sealed(sealed) => sealed,
     };
     let password = match BackupPassword::new(password) {
         Ok(password) => password,
         Err(error) => {
-            put_back(app, handle, Choice::Sealed(staged));
+            put_back(app, handle, Choice::Sealed(SealedFile { staged, source }));
             return Ok(
                 kept_for_another_try(&LibraryError::from(error)).unwrap_or(OpenedBackup::Damaged)
             );
@@ -449,16 +574,18 @@ pub(super) async fn open_sealed<R: Runtime>(
     match read {
         Ok(backup) => {
             drop(staged);
-            let preview = library.restore_preview(&backup).await;
-            put_back(app, handle.clone(), Choice::Opened(backup));
-            Ok(OpenedBackup::Preview {
-                handle,
-                preview: preview?,
-            })
+            let preview = library.restore_preview(&backup).await?;
+            let arrived = Arrived {
+                backup,
+                preview: preview.clone(),
+                source,
+            };
+            put_back(app, handle.clone(), Choice::Opened(arrived));
+            Ok(OpenedBackup::Preview { handle, preview })
         }
         Err(error) => Ok(match kept_for_another_try(&error) {
             Some(outcome) => {
-                put_back(app, handle, Choice::Sealed(staged));
+                put_back(app, handle, Choice::Sealed(SealedFile { staged, source }));
                 outcome
             }
             None => OpenedBackup::Damaged,
@@ -472,69 +599,106 @@ pub(super) async fn restore<R: Runtime>(
     library: &Library,
     handle: String,
 ) -> Result<RestoreOutcome, IpcError> {
-    let backup = match take(app, &handle) {
-        Some(Choice::Opened(backup)) => backup,
-        Some(Choice::SafetyCopy(backup)) => {
-            return Ok(match undo_parsed(app, library, backup).await {
+    let ended = |outcome| BackupWorkOutcome::RestoreEnded { outcome };
+    match take(app, &handle) {
+        Some(Choice::Opened(arrived)) => {
+            let is_first_launch = !library.first_launch_finished().await.unwrap_or(true);
+            let kind = BackupWorkKind::Restoring {
+                source: arrived.source.clone(),
+                previewed: Some(Previewed {
+                    handle: handle.clone(),
+                    preview: arrived.preview.clone(),
+                }),
+            };
+            let stage = if is_first_launch {
+                BackupStage::Restoring
+            } else {
+                BackupStage::KeepingCopy
+            };
+            let working = works(app).begin(kind, stage);
+            let restored =
+                restore_arrived(app, library, (handle, arrived), (is_first_launch, &working)).await;
+            working.answered(restored, ended)
+        }
+        Some(Choice::SafetyCopy(arrived)) => {
+            let kind = BackupWorkKind::Undoing {
+                previewed: Some(Previewed {
+                    handle,
+                    preview: arrived.preview,
+                }),
+            };
+            let working = works(app).begin(kind, BackupStage::Restoring);
+            let outcome = match undo_parsed(app, library, arrived.backup, &working).await {
                 UndoOutcome::Undone => RestoreOutcome::Undone,
                 UndoOutcome::BookOpen => RestoreOutcome::BookOpen,
                 UndoOutcome::Failed => RestoreOutcome::Failed,
-            });
+            };
+            working.answered(Ok(outcome), ended)
         }
         Some(sealed @ Choice::Sealed(_)) => {
             put_back(app, handle, sealed);
-            return Ok(RestoreOutcome::Expired);
+            Ok(RestoreOutcome::Expired)
         }
-        None => return Ok(RestoreOutcome::Expired),
+        None => Ok(RestoreOutcome::Expired),
+    }
+}
+
+async fn restore_arrived<R: Runtime>(
+    app: &AppHandle<R>,
+    library: &Library,
+    (handle, arrived): (String, Arrived),
+    (is_first_launch, progress): (bool, &Progress),
+) -> Result<RestoreOutcome, IpcError> {
+    let Arrived {
+        backup,
+        preview,
+        source,
+    } = arrived;
+    let kept_back = |backup: LibraryBackup| {
+        let arrived = Arrived {
+            backup,
+            preview: preview.clone(),
+            source: source.clone(),
+        };
+        put_back(app, handle.clone(), Choice::Opened(arrived));
     };
     let making = match making(app).await {
-        Ok(making) => making,
+        Ok(making) => making.backup(app),
         Err(error) => {
-            put_back(app, handle, Choice::Opened(backup));
+            kept_back(backup);
             return Err(error);
         }
     };
-    let is_first_launch = !library.first_launch_finished().await.unwrap_or(true);
-    let restored = library
-        .restore_backup_keeping(backup, making.backup(app), |copy| async move {
-            if is_first_launch && holds_nothing(&copy) {
+    let places = app.state::<crate::storage::StoragePlaces>();
+    let restored = noted::restore(
+        library,
+        &places.database_folder,
+        progress,
+        (backup, making),
+        |copy| async move {
+            if is_first_launch && holds_nothing(&copy.bytes) {
                 return Ok(None);
             }
-            keep_safety_copy(app, copy).await.map(Some)
-        })
-        .await;
-    let kept_back =
-        |backup: Box<LibraryBackup>| put_back(app, handle.clone(), Choice::Opened(*backup));
+            progress.reached(BackupStage::KeepingCopy);
+            keep_safety_copy(app, copy.bytes).await.map(Some)
+        },
+    )
+    .await;
     match restored {
-        Ok(restored) => {
-            let places = app.state::<crate::storage::StoragePlaces>();
-            Ok(super::restored_outcome(
-                restored,
-                |named| async {
-                    places
-                        .change_restored_folders(move |stored| {
-                            *stored = RestoredFolders::named(named);
-                        })
-                        .await
-                },
-                |named| async move { library.folders_to_link(&named).await },
-                library.tells_counts(),
-            )
-            .await)
-        }
+        Ok(restored) => Ok(tell_restored(app, library, restored).await),
         Err(RestoreRefused::BookOpen(backup)) => {
-            kept_back(backup);
+            kept_back(*backup);
             Ok(RestoreOutcome::BookOpen)
         }
         Err(RestoreRefused::NotExported(error, backup)) => {
             tracing::warn!(error = %omnileaf_engine::describe_error(&error), "read the library for a safety copy");
-            kept_back(backup);
+            kept_back(*backup);
             Ok(RestoreOutcome::SafetyCopyNotKept {
                 failure: FailureKind::Unwritable,
             })
         }
         Err(RestoreRefused::NotKept(failure, backup)) => {
-            kept_back(backup);
+            kept_back(*backup);
             Ok(RestoreOutcome::SafetyCopyNotKept { failure })
         }
         Err(RestoreRefused::Failed(error, copy)) => {
@@ -547,12 +711,91 @@ pub(super) async fn restore<R: Runtime>(
     }
 }
 
+/// Remembers the folders a restore named and says how it ended.
+async fn tell_restored<R: Runtime>(
+    app: &AppHandle<R>,
+    library: &Library,
+    restored: Restored<Option<KeptBackup>>,
+) -> RestoreOutcome {
+    let places = app.state::<crate::storage::StoragePlaces>();
+    super::restored_outcome(
+        restored,
+        |named| async {
+            places
+                .change_restored_folders(move |stored| {
+                    *stored = RestoredFolders::named(named);
+                })
+                .await
+        },
+        |named| async move { library.folders_to_link(&named).await },
+        library.tells_counts(),
+    )
+    .await
+}
+
+async fn forget_restored_folders<R: Runtime>(app: &AppHandle<R>) {
+    drop(
+        app.state::<crate::storage::StoragePlaces>()
+            .change_restored_folders(|stored| *stored = RestoredFolders::default())
+            .await,
+    );
+}
+
+/// Finds how a restore or an Undo ended that the app was closed in or before telling of, so its result is listed before any page asks: a library that was replaced is told as it would have been then, and the copy written for a restore that changed nothing is deleted.
+pub(crate) async fn settle_untold(app: &AppHandle, library: &Library, works: &BackupWorks) {
+    omnileaf_backup_job::follow_automatic_runs(lists_automatic_runs(works.clone()));
+    let noting = noted::NOTING.lock().await;
+    let places = app.state::<crate::storage::StoragePlaces>();
+    let Some((mark, untold)) = noted::untold(library, &places.database_folder).await else {
+        return;
+    };
+    let restore = BackupWorkKind::Restoring {
+        source: BackupSource::File,
+        previewed: None,
+    };
+    let undo = BackupWorkKind::Undoing { previewed: None };
+    let works = works.clone();
+    let listed = move |kind| {
+        let working = works.begin(kind, BackupStage::Restoring);
+        working.marked(mark);
+        working
+    };
+    match untold {
+        Untold::Restored(restored) => {
+            let outcome = tell_restored(app, library, restored).await;
+            listed(restore).ended(BackupWorkOutcome::RestoreEnded { outcome });
+        }
+        Untold::Undone => {
+            forget_restored_folders(app).await;
+            listed(undo).ended(BackupWorkOutcome::UndoEnded {
+                outcome: UndoOutcome::Undone,
+            });
+        }
+        Untold::UndoNotFinished => listed(undo).ended(BackupWorkOutcome::NotFinished),
+        Untold::RestoreNotFinished { unused_copies } => {
+            let app = app.clone();
+            tauri::async_runtime::spawn(async move {
+                let _noting = noting;
+                for copy in unused_copies {
+                    let dropped =
+                        folder_request(&app, &FolderRequest::DropBeforeRestore { copy }).await;
+                    if !matches!(dropped, Ok(FolderReply::Dropped)) {
+                        tracing::warn!("delete the copy written for a restore that never finished");
+                        return;
+                    }
+                }
+                listed(restore).ended(BackupWorkOutcome::NotFinished);
+            });
+        }
+    }
+}
+
 async fn keep_safety_copy<R: Runtime>(
     app: &AppHandle<R>,
     copy: Vec<u8>,
 ) -> Result<KeptBackup, FailureKind> {
-    let staged = Staged::new(app).map_err(|_| FailureKind::Unwritable)?;
-    fs::write(&staged.0, copy).map_err(|error| {
+    let staged = stage(app).map_err(|_| FailureKind::Unwritable)?;
+    fs::write(staged.path(), copy).map_err(|error| {
         if error.kind() == io::ErrorKind::StorageFull {
             FailureKind::OutOfSpace
         } else {
@@ -560,7 +803,7 @@ async fn keep_safety_copy<R: Runtime>(
         }
     })?;
     let request = FolderRequest::KeepBeforeRestore {
-        staged: staged.0.clone(),
+        staged: staged.path().to_owned(),
     };
     match folder_request(app, &request).await {
         Ok(FolderReply::Kept { copy }) => Ok(copy),
@@ -577,36 +820,46 @@ pub(super) async fn undo<R: Runtime>(
     database_folder: &Path,
     safety_copy: &SafetyCopyId,
 ) -> Result<UndoOutcome, IpcError> {
+    let kind = BackupWorkKind::Undoing { previewed: None };
+    let working = works(app).begin(kind, BackupStage::GettingFile);
+    let undone = read_and_undo(app, library, database_folder, (safety_copy, &working)).await;
+    working.answered(undone, |outcome| BackupWorkOutcome::UndoEnded { outcome })
+}
+
+async fn read_and_undo<R: Runtime>(
+    app: &AppHandle<R>,
+    library: &Library,
+    database_folder: &Path,
+    (safety_copy, progress): (&SafetyCopyId, &Progress),
+) -> Result<UndoOutcome, IpcError> {
     let Some(kept) = recorded_safety_copy(database_folder, &safety_copy.id, &safety_copy.digest)
     else {
         return Ok(UndoOutcome::Failed);
     };
-    let (copied, staged) = copy_recorded(app, database_folder, &kept).await?;
+    let (copied, staged) = copy_recorded(app, database_folder, &kept, progress).await?;
     if !matches!(copied, CopyReply::Copied) {
         return Ok(UndoOutcome::Failed);
     }
+    progress.reached(BackupStage::Checking);
     let read = tauri::async_runtime::spawn_blocking(move || staged.read_safety(&kept))
         .await
         .map_err(|error| IpcError::internal(&error))?;
     let Ok(backup) = read else {
         return Ok(UndoOutcome::Failed);
     };
-    Ok(undo_parsed(app, library, backup).await)
+    Ok(undo_parsed(app, library, backup, progress).await)
 }
 
 async fn undo_parsed<R: Runtime>(
     app: &AppHandle<R>,
     library: &Library,
     backup: LibraryBackup,
+    progress: &Progress,
 ) -> UndoOutcome {
-    match library.restore_backup(backup).await {
+    let places = app.state::<crate::storage::StoragePlaces>();
+    match noted::undo(library, &places.database_folder, progress, backup).await {
         Ok(()) => {
-            drop(
-                app.state::<crate::storage::StoragePlaces>()
-                    .change_restored_folders(|stored| *stored = RestoredFolders::default())
-                    .await,
-            );
-
+            forget_restored_folders(app).await;
             UndoOutcome::Undone
         }
         Err(error) if error.is_book_open() => UndoOutcome::BookOpen,
@@ -625,19 +878,19 @@ fn new_handle() -> Result<String, IpcError> {
 
 fn with_chosen<R: Runtime, T>(
     app: &AppHandle<R>,
-    act: impl FnOnce(&mut Chosen<LibraryBackup, Staged>) -> T,
+    act: impl FnOnce(&mut Chosen<Arrived, SealedFile>) -> T,
 ) -> Option<T> {
     let chosen = app.try_state::<ChosenBackups>()?;
     let mut chosen = chosen.lock().ok()?;
     Some(act(&mut chosen))
 }
 
-fn take<R: Runtime>(app: &AppHandle<R>, handle: &str) -> Option<Choice<LibraryBackup, Staged>> {
+fn take<R: Runtime>(app: &AppHandle<R>, handle: &str) -> Option<Choice<Arrived, SealedFile>> {
     with_chosen(app, |chosen| chosen.take(handle, Instant::now())).flatten()
 }
 
 /// Holds a backup taken for a step that changed nothing again, and lets go of it once it goes untouched for as long as one is kept.
-fn put_back<R: Runtime>(app: &AppHandle<R>, handle: String, choice: Choice<LibraryBackup, Staged>) {
+fn put_back<R: Runtime>(app: &AppHandle<R>, handle: String, choice: Choice<Arrived, SealedFile>) {
     with_chosen(app, |chosen| {
         chosen.put_back(handle, choice, Instant::now());
     });
@@ -645,7 +898,7 @@ fn put_back<R: Runtime>(app: &AppHandle<R>, handle: String, choice: Choice<Libra
 }
 
 /// Holds a chosen backup and lets go of it once it has gone untouched for as long as one is kept, so its memory and copied file never outlive the preview.
-fn hold<R: Runtime>(app: &AppHandle<R>, handle: String, choice: Choice<LibraryBackup, Staged>) {
+fn hold<R: Runtime>(app: &AppHandle<R>, handle: String, choice: Choice<Arrived, SealedFile>) {
     with_chosen(app, |chosen| chosen.hold(handle, choice, Instant::now()));
     expire_later(app);
 }
@@ -655,10 +908,22 @@ fn expire_later<R: Runtime>(app: &AppHandle<R>) {
     tauri::async_runtime::spawn(async move {
         tokio::time::sleep(KEPT_FOR).await;
         with_chosen(&app, |chosen| chosen.forget_stale(Instant::now()));
+        forget_let_go(&app);
     });
+}
+
+/// Forgets the result of getting a backup that is no longer held, whose preview could restore nothing.
+fn forget_let_go<R: Runtime>(app: &AppHandle<R>) {
+    works(app)
+        .forget_let_go(|handle| with_chosen(app, |chosen| chosen.holds(handle)).unwrap_or(false));
 }
 
 /// The store the commands hold their one chosen backup in.
 pub(crate) fn chosen_backups() -> ChosenBackups {
     Mutex::default()
+}
+
+/// The files backup work has in the app's cache.
+pub(crate) fn transfers() -> Transfers {
+    Transfers::default()
 }

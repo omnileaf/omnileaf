@@ -1,0 +1,221 @@
+import type { FakeBackend } from "./fake-backend.ts";
+
+type Answered<Name extends keyof FakeBackend> = Awaited<
+  ReturnType<FakeBackend[Name]>
+>;
+
+export type FakeBackupWorkList = Answered<"backupWork">;
+type Work = FakeBackupWorkList["works"][number];
+type Kind = Work["kind"];
+type Outcome = NonNullable<Work["outcome"]>;
+type Source = Extract<Kind, { kind: "gettingFile" }>["source"];
+type Previewed = NonNullable<Extract<Kind, { kind: "restoring" }>["previewed"]>;
+type Chosen = Answered<"chooseBackup">;
+
+type Tracked = Pick<
+  FakeBackend,
+  | "backUpNow"
+  | "saveBackupCopy"
+  | "chooseBackup"
+  | "chooseRecentBackup"
+  | "chooseHomeBackup"
+  | "openSealedBackup"
+  | "restoreBackup"
+  | "undoRestore"
+>;
+
+interface Held {
+  readonly source: Source;
+  readonly isSafetyCopy: boolean;
+  readonly previewed: Previewed | null;
+}
+
+/** Whether the person ended the work themselves, so nothing waits to be told, as in the core. */
+function tellsNothing(outcome: Outcome): boolean {
+  return (
+    outcome.kind === "automaticRunEnded" ||
+    (outcome.kind === "chosen" && outcome.chosen.kind === "cancelled") ||
+    (outcome.kind === "copySaved" && outcome.outcome.kind === "cancelled")
+  );
+}
+
+/** Lists backup work as the core does: running from the moment its command is asked, and its result kept until one asker takes it. */
+export class FakeBackupWork {
+  #list: FakeBackupWorkList = { revision: 0, works: [] };
+  #lastId = 0;
+  readonly #held = new Map<string, Held>();
+
+  constructor(
+    private readonly tell: (
+      list: FakeBackupWorkList,
+    ) => void | Promise<void> = () => undefined,
+  ) {}
+
+  readonly commands: {
+    readonly backupWork: () => FakeBackupWorkList;
+    readonly takeBackupResult: (id: number) => boolean;
+  } = {
+    backupWork: () => this.#list,
+    takeBackupResult: (id) => {
+      const isThere = this.#list.works.some(
+        (work) => work.id === id && work.outcome !== null,
+      );
+      if (isThere) {
+        this.#change(this.#list.works.filter((work) => work.id !== id));
+      }
+      return isThere;
+    },
+  };
+
+  /** Lists a result no command of this page's asked for, as one from before the app was closed. */
+  leave(kind: Kind, outcome: Outcome): void {
+    this.#end(this.#begin(kind, "restoring"), outcome);
+  }
+
+  tracking(answers: Tracked): Tracked {
+    return {
+      backUpNow: () =>
+        this.#run(
+          { kind: "backingUp" },
+          "saving",
+          answers.backUpNow,
+          [],
+          (outcome) => ({ kind: "backedUp", outcome }),
+        ),
+      saveBackupCopy: (...asked) =>
+        this.#run(
+          { kind: "savingCopy" },
+          "saving",
+          answers.saveBackupCopy,
+          asked,
+          (outcome) => ({ kind: "copySaved", outcome }),
+        ),
+      chooseBackup: () =>
+        this.#fetch({ kind: "file" }, answers.chooseBackup, []),
+      chooseRecentBackup: (...asked) =>
+        this.#fetch(
+          { kind: "recent", id: asked[0] },
+          answers.chooseRecentBackup,
+          asked,
+        ),
+      chooseHomeBackup: () =>
+        this.#run(
+          { kind: "gettingFile", source: { kind: "home" } },
+          "gettingFile",
+          answers.chooseHomeBackup,
+          [],
+          (home) => {
+            this.#hold({ kind: "home" }, home.chosen);
+            return { kind: "chosenAtHome", home };
+          },
+        ),
+      openSealedBackup: async (...asked) => {
+        const opened = await answers.openSealedBackup(...asked);
+        const held = this.#held.get(asked[0]);
+        if (opened.kind === "preview" && held !== undefined) {
+          this.#held.set(asked[0], { ...held, previewed: opened });
+        }
+        return opened;
+      },
+      restoreBackup: (...asked) => {
+        const held = this.#held.get(asked[0]);
+        const previewed = held?.previewed ?? null;
+        return this.#run(
+          held?.isSafetyCopy === true
+            ? { kind: "undoing", previewed }
+            : {
+                kind: "restoring",
+                source: held?.source ?? { kind: "file" },
+                previewed,
+              },
+          "restoring",
+          answers.restoreBackup,
+          asked,
+          (outcome) => ({ kind: "restoreEnded", outcome }),
+        );
+      },
+      undoRestore: (...asked) =>
+        this.#run(
+          { kind: "undoing", previewed: null },
+          "restoring",
+          answers.undoRestore,
+          asked,
+          (outcome) => ({ kind: "undoEnded", outcome }),
+        ),
+    };
+  }
+
+  #fetch<Args extends unknown[]>(
+    source: Source,
+    command: (...asked: Args) => Chosen | Promise<Chosen>,
+    asked: Args,
+  ): Promise<Chosen> {
+    return this.#run(
+      { kind: "gettingFile", source },
+      source.kind === "file" ? "picking" : "gettingFile",
+      command,
+      asked,
+      (chosen) => {
+        this.#hold(source, chosen);
+        return { kind: "chosen", chosen };
+      },
+    );
+  }
+
+  #hold(source: Source, chosen: Chosen): void {
+    if (chosen.kind === "cancelled" || chosen.kind === "refused") {
+      return;
+    }
+    this.#held.set(chosen.handle, {
+      source,
+      isSafetyCopy: chosen.kind === "safetyCopy",
+      previewed:
+        chosen.kind === "needsPassword"
+          ? null
+          : { handle: chosen.handle, preview: chosen.preview },
+    });
+  }
+
+  async #run<Args extends unknown[], Answer>(
+    kind: Kind,
+    stage: Work["stage"],
+    command: (...asked: Args) => Answer | Promise<Answer>,
+    asked: Args,
+    outcomeOf: (answer: Answer) => Outcome,
+  ): Promise<Answer> {
+    const id = this.#begin(kind, stage);
+    let outcome: Outcome = { kind: "broke" };
+    try {
+      const answer = await command(...asked);
+      outcome = outcomeOf(answer);
+      return answer;
+    } finally {
+      this.#end(id, outcome);
+    }
+  }
+
+  #begin(kind: Kind, stage: Work["stage"]): number {
+    this.#lastId += 1;
+    const id = this.#lastId;
+    this.#change([
+      ...this.#list.works,
+      { id, kind, stage, beganAtMs: 0, fetched: null, outcome: null },
+    ]);
+    return id;
+  }
+
+  #end(id: number, outcome: Outcome): void {
+    this.#change(
+      tellsNothing(outcome)
+        ? this.#list.works.filter((work) => work.id !== id)
+        : this.#list.works.map((work) =>
+            work.id === id ? { ...work, outcome } : work,
+          ),
+    );
+  }
+
+  #change(works: Work[]): void {
+    this.#list = { revision: this.#list.revision + 1, works };
+    void this.tell(this.#list);
+  }
+}

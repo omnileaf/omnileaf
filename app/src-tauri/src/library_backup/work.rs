@@ -1,0 +1,702 @@
+//! Every piece of backup work the app has under way or whose result nobody was told yet, kept here rather than with the page that began it, since a page can go while the work goes on.
+
+use std::{
+    sync::{Arc, Mutex, MutexGuard, PoisonError},
+    time::Instant,
+};
+
+use omnileaf_backup_job::{AutomaticRun, BackUpNow, RecentId, RestoreMark};
+use omnileaf_engine::RestorePreview;
+use serde::{Deserialize, Serialize};
+use specta::Type;
+use tokio::sync::watch;
+
+use super::{ChosenBackup, HomeBackupChosen, RestoreOutcome, SavedCopy, UndoOutcome};
+use crate::automatic_backups::now_ms;
+
+/// Every piece of work in the order it began, with a number that grows at each change, so a list read late never replaces a newer one heard first.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct BackupWorkList {
+    pub(crate) revision: u32,
+    pub(crate) works: Vec<BackupWork>,
+}
+
+/// One piece of backup work, running until it has an outcome.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct BackupWork {
+    pub(crate) id: u32,
+    pub(crate) kind: BackupWorkKind,
+    pub(crate) stage: BackupStage,
+    /// Crosses as a plain number, which holds every such date exactly.
+    #[specta(type = i32)]
+    began_at_ms: i64,
+    pub(crate) fetched: Option<Fetched>,
+    pub(crate) outcome: Option<BackupWorkOutcome>,
+    /// The mark of the restore this is, whose note is kept until its result is told.
+    #[serde(skip)]
+    pub(crate) mark: Option<RestoreMark>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Type)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+#[cfg_attr(
+    not(target_os = "android"),
+    expect(dead_code, reason = "only Android offers backups so far")
+)]
+pub(crate) enum BackupWorkKind {
+    GettingFile {
+        source: BackupSource,
+    },
+    /// A restore, with the backup its confirmation showed, which a restore an earlier run of the app began no longer has.
+    Restoring {
+        source: BackupSource,
+        previewed: Option<Previewed>,
+    },
+    /// The restore of a safety copy, with what its confirmation showed when one was chosen from Recent.
+    Undoing {
+        previewed: Option<Previewed>,
+    },
+    BackingUp,
+    SavingCopy,
+    AutomaticRun,
+}
+
+impl BackupWorkKind {
+    const fn name(&self) -> &'static str {
+        match self {
+            Self::GettingFile { .. } => "getting a file",
+            Self::Restoring { .. } => "restoring",
+            Self::Undoing { .. } => "undoing",
+            Self::BackingUp => "backing up",
+            Self::SavingCopy => "saving a copy",
+            Self::AutomaticRun => "automatic run",
+        }
+    }
+}
+
+/// A backup as its confirmation showed it, with the handle it is kept under should the restore be refused for now.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct Previewed {
+    pub(crate) handle: String,
+    pub(crate) preview: RestorePreview,
+}
+
+/// Where a backup to restore was asked for from.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Type)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+#[cfg_attr(
+    not(target_os = "android"),
+    expect(dead_code, reason = "only Android offers backups so far")
+)]
+pub(crate) enum BackupSource {
+    File,
+    Recent { id: RecentId },
+    Home,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(
+    not(any(target_os = "android", test)),
+    expect(dead_code, reason = "only Android offers backups so far")
+)]
+pub(crate) enum BackupStage {
+    /// A system picker is open, so the work waits for the person.
+    Picking,
+    GettingFile,
+    Checking,
+    KeepingCopy,
+    Restoring,
+    Saving,
+}
+
+/// How much of a file has arrived, and the size its provider lists when it lists one, which may be wrong.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct Fetched {
+    /// Crosses as a plain number, which holds every size a backup may have exactly.
+    #[specta(type = u32)]
+    pub(crate) bytes: u64,
+    #[specta(type = Option<u32>)]
+    pub(crate) listed_bytes: Option<u64>,
+}
+
+/// How a piece of work ended, as its command answers it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Type)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+#[cfg_attr(
+    not(target_os = "android"),
+    expect(dead_code, reason = "only Android offers backups so far")
+)]
+pub(crate) enum BackupWorkOutcome {
+    Chosen {
+        chosen: ChosenBackup,
+    },
+    ChosenAtHome {
+        home: HomeBackupChosen,
+    },
+    RestoreEnded {
+        outcome: RestoreOutcome,
+    },
+    /// The app was closed during a restore or its Undo, which changed nothing.
+    NotFinished,
+    UndoEnded {
+        outcome: UndoOutcome,
+    },
+    BackedUp {
+        outcome: BackUpNow,
+    },
+    CopySaved {
+        outcome: SavedCopy,
+    },
+    /// An automatic run ended, which the status on the Backups page tells and no notice does.
+    AutomaticRunEnded,
+    /// The work stopped on an error of the app's own.
+    Broke,
+}
+
+impl BackupWorkOutcome {
+    /// Whether the person ended the work themselves, or it is told where it always is, so nothing waits to be told.
+    const fn tells_nothing(&self) -> bool {
+        matches!(
+            self,
+            Self::AutomaticRunEnded
+                | Self::Chosen {
+                    chosen: ChosenBackup::Cancelled
+                }
+                | Self::CopySaved {
+                    outcome: SavedCopy::Cancelled
+                }
+        )
+    }
+
+    /// The handle of a backup that arrived and waits to be previewed.
+    fn handle(&self) -> Option<&str> {
+        match self {
+            Self::Chosen { chosen } => chosen.handle(),
+            Self::ChosenAtHome { home } => home.chosen.handle(),
+            _ => None,
+        }
+    }
+}
+
+/// The one list of backup work in the app, which every clone shares.
+#[derive(Clone)]
+pub(crate) struct BackupWorks {
+    kept: Arc<Mutex<Kept>>,
+    told: watch::Sender<BackupWorkList>,
+}
+
+#[derive(Default)]
+struct Kept {
+    list: BackupWorkList,
+    last_id: u32,
+    stages_began: Vec<(u32, Instant)>,
+}
+
+impl Default for BackupWorks {
+    fn default() -> Self {
+        Self {
+            kept: Arc::default(),
+            told: watch::Sender::new(BackupWorkList::default()),
+        }
+    }
+}
+
+impl BackupWorks {
+    pub(crate) fn current(&self) -> BackupWorkList {
+        self.kept().list.clone()
+    }
+
+    pub(crate) fn subscribe(&self) -> watch::Receiver<BackupWorkList> {
+        self.told.subscribe()
+    }
+
+    /// Takes the result of work that ended, answering true to the first who asks alone, so each result is told once whoever tells it.
+    pub(crate) fn take(&self, id: u32) -> Option<BackupWork> {
+        let mut kept = self.kept();
+        let at = kept
+            .list
+            .works
+            .iter()
+            .position(|work| work.id == id && work.outcome.is_some())?;
+        let taken = kept.list.works.remove(at);
+        self.tell(kept);
+        Some(taken)
+    }
+
+    fn kept(&self) -> MutexGuard<'_, Kept> {
+        self.kept.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn tell(&self, mut kept: MutexGuard<'_, Kept>) {
+        kept.list.revision = kept.list.revision.saturating_add(1);
+        self.told.send_replace(kept.list.clone());
+    }
+}
+
+#[cfg_attr(
+    not(any(target_os = "android", test)),
+    expect(dead_code, reason = "only Android offers backups so far")
+)]
+impl BackupWorks {
+    /// Lists work as running until the returned guard ends it or is dropped, so work whose command failed, panicked or went away never stays running.
+    pub(crate) fn begin(&self, kind: BackupWorkKind, stage: BackupStage) -> Working {
+        let mut kept = self.kept();
+        kept.last_id = kept.last_id.saturating_add(1);
+        let id = kept.last_id;
+        kept.stages_began.push((id, Instant::now()));
+        kept.list.works.push(BackupWork {
+            id,
+            kind,
+            stage,
+            began_at_ms: now_ms(),
+            fetched: None,
+            outcome: None,
+            mark: None,
+        });
+        self.tell(kept);
+        Working(Progress {
+            works: self.clone(),
+            id,
+        })
+    }
+
+    /// Whether the backup under `handle` arrived and no page has shown it yet.
+    pub(crate) fn awaits_preview(&self, handle: &str) -> bool {
+        self.kept().list.works.iter().any(|work| {
+            work.outcome
+                .as_ref()
+                .is_some_and(|outcome| outcome.handle() == Some(handle))
+        })
+    }
+
+    /// Forgets the backups that arrived and are no longer held, since their preview could restore nothing.
+    pub(crate) fn forget_let_go(&self, is_held: impl Fn(&str) -> bool) {
+        let mut kept = self.kept();
+        let before = kept.list.works.len();
+        kept.list.works.retain(|work| {
+            work.outcome
+                .as_ref()
+                .and_then(BackupWorkOutcome::handle)
+                .is_none_or(&is_held)
+        });
+        if kept.list.works.len() != before {
+            self.tell(kept);
+        }
+    }
+
+    fn change(&self, id: u32, change: impl FnOnce(&mut BackupWork, &mut Instant) -> bool) {
+        let mut kept = self.kept();
+        let Kept {
+            list, stages_began, ..
+        } = &mut *kept;
+        let running = list
+            .works
+            .iter_mut()
+            .find(|work| work.id == id && work.outcome.is_none());
+        let began = stages_began.iter_mut().find(|(of, _)| *of == id);
+        if let (Some(work), Some((_, began))) = (running, began)
+            && change(work, began)
+        {
+            self.tell(kept);
+        }
+    }
+
+    fn end(&self, id: u32, outcome: BackupWorkOutcome) {
+        let mut kept = self.kept();
+        let Kept {
+            list, stages_began, ..
+        } = &mut *kept;
+        let running = list
+            .works
+            .iter()
+            .position(|work| work.id == id && work.outcome.is_none());
+        let began = stages_began.iter().position(|(of, _)| *of == id);
+        let (Some(at), Some(began)) = (running, began) else {
+            return;
+        };
+        let (_, began) = stages_began.swap_remove(began);
+        let mut work = list.works.remove(at);
+        log_stage(&work, began);
+        if !outcome.tells_nothing() {
+            work.outcome = Some(outcome);
+            list.works.insert(at, work);
+        }
+        self.tell(kept);
+    }
+}
+
+/// Says how long a stage took and how much arrived, never what or from where.
+fn log_stage(work: &BackupWork, began: Instant) {
+    tracing::info!(
+        work = work.kind.name(),
+        stage = ?work.stage,
+        ms = u64::try_from(began.elapsed().as_millis()).unwrap_or(u64::MAX),
+        bytes = work.fetched.map(|fetched| fetched.bytes),
+        "a stage of backup work ended"
+    );
+}
+
+/// Notes how work under way is going, from wherever a part of it runs; once the work ended it notes nothing.
+#[derive(Clone)]
+pub(crate) struct Progress {
+    works: BackupWorks,
+    id: u32,
+}
+
+#[cfg_attr(
+    not(any(target_os = "android", test)),
+    expect(dead_code, reason = "only Android offers backups so far")
+)]
+impl Progress {
+    pub(crate) fn reached(&self, stage: BackupStage) {
+        self.works.change(self.id, |work, began| {
+            if work.stage == stage {
+                return false;
+            }
+            log_stage(work, *began);
+            *began = Instant::now();
+            work.stage = stage;
+            true
+        });
+    }
+
+    pub(crate) fn marked(&self, mark: RestoreMark) {
+        self.works.change(self.id, |work, _| {
+            work.mark = Some(mark);
+            false
+        });
+    }
+
+    /// Notes how much of the file has arrived, the first time as the end of the picking.
+    pub(crate) fn fetched(&self, fetched: Fetched) {
+        self.reached(BackupStage::GettingFile);
+        self.works.change(self.id, |work, _| {
+            let has_changed = work.fetched != Some(fetched);
+            work.fetched = Some(fetched);
+            has_changed
+        });
+    }
+}
+
+/// Work under way, which ends as broken when dropped before it is said to have ended.
+pub(crate) struct Working(Progress);
+
+impl std::ops::Deref for Working {
+    type Target = Progress;
+
+    fn deref(&self) -> &Progress {
+        &self.0
+    }
+}
+
+#[cfg_attr(
+    not(any(target_os = "android", test)),
+    expect(dead_code, reason = "only Android offers backups so far")
+)]
+impl Working {
+    pub(crate) fn ended(self, outcome: BackupWorkOutcome) {
+        self.works.end(self.id, outcome);
+    }
+
+    /// Ends the work as its command answers, an error of the app's own as broken.
+    pub(crate) fn answered<T: Clone, E>(
+        self,
+        answer: Result<T, E>,
+        outcome: impl FnOnce(T) -> BackupWorkOutcome,
+    ) -> Result<T, E> {
+        if let Ok(answer) = &answer {
+            self.ended(outcome(answer.clone()));
+        }
+        answer
+    }
+}
+
+impl Drop for Working {
+    fn drop(&mut self) {
+        self.works.end(self.id, BackupWorkOutcome::Broke);
+    }
+}
+
+/// Lists each automatic run for as long as it runs; two may overlap for a moment, as one finds the folders taken by the other.
+#[cfg_attr(
+    not(any(target_os = "android", test)),
+    expect(dead_code, reason = "only Android offers backups so far")
+)]
+pub(crate) fn lists_automatic_runs(works: BackupWorks) -> impl Fn(AutomaticRun) + Send + Sync {
+    let running = Mutex::new(Vec::new());
+    move |step| {
+        let mut running = running.lock().unwrap_or_else(PoisonError::into_inner);
+        match step {
+            AutomaticRun::Began => {
+                running.push(works.begin(BackupWorkKind::AutomaticRun, BackupStage::Saving));
+            }
+            AutomaticRun::Ended(_) => {
+                if let Some(working) = running.pop() {
+                    working.ended(BackupWorkOutcome::AutomaticRunEnded);
+                }
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::panic::{AssertUnwindSafe, catch_unwind};
+
+    use omnileaf_backup_job::{BackupPlace, FailureKind};
+
+    use super::{
+        super::{CopyFailure, Refusal},
+        *,
+    };
+
+    fn backed_up() -> BackupWorkOutcome {
+        BackupWorkOutcome::BackedUp {
+            outcome: BackUpNow::Written {
+                place: BackupPlace::InsideApp,
+            },
+        }
+    }
+
+    fn refused() -> BackupWorkOutcome {
+        BackupWorkOutcome::Chosen {
+            chosen: ChosenBackup::Refused {
+                refusal: Refusal::Damaged,
+            },
+        }
+    }
+
+    fn arrived(handle: &str) -> BackupWorkOutcome {
+        BackupWorkOutcome::Chosen {
+            chosen: ChosenBackup::NeedsPassword {
+                handle: handle.to_owned(),
+            },
+        }
+    }
+
+    fn preview() -> RestorePreview {
+        RestorePreview {
+            made_at_ms: None,
+            utc_offset_minutes: None,
+            device: None,
+            holds: None,
+            newest_history_at_ms: None,
+            read_since: false,
+        }
+    }
+
+    fn getting_file() -> BackupWorkKind {
+        BackupWorkKind::GettingFile {
+            source: BackupSource::File,
+        }
+    }
+
+    fn told(works: &BackupWorks) -> Vec<(BackupStage, Option<BackupWorkOutcome>)> {
+        works
+            .current()
+            .works
+            .into_iter()
+            .map(|work| (work.stage, work.outcome))
+            .collect()
+    }
+
+    #[test]
+    fn work_goes_through_its_stages_in_order_and_ends_with_its_result() {
+        let works = BackupWorks::default();
+        let mut stages = Vec::new();
+        let mut note = || stages.push(works.current().works[0].stage);
+
+        let working = works.begin(
+            BackupWorkKind::Restoring {
+                source: BackupSource::File,
+                previewed: Some(Previewed {
+                    handle: "held".to_owned(),
+                    preview: preview(),
+                }),
+            },
+            BackupStage::KeepingCopy,
+        );
+        note();
+        working.reached(BackupStage::Restoring);
+        note();
+        working.ended(BackupWorkOutcome::RestoreEnded {
+            outcome: RestoreOutcome::Failed,
+        });
+
+        assert_eq!(stages, [BackupStage::KeepingCopy, BackupStage::Restoring]);
+        assert_eq!(
+            told(&works),
+            [(
+                BackupStage::Restoring,
+                Some(BackupWorkOutcome::RestoreEnded {
+                    outcome: RestoreOutcome::Failed
+                })
+            )]
+        );
+    }
+
+    #[test]
+    fn a_fetch_and_a_backup_run_at_once_and_end_apart() {
+        let works = BackupWorks::default();
+        let fetch = works.begin(getting_file(), BackupStage::Picking);
+        let backup = works.begin(BackupWorkKind::BackingUp, BackupStage::Saving);
+
+        fetch.fetched(Fetched {
+            bytes: 5,
+            listed_bytes: Some(10),
+        });
+        backup.ended(backed_up());
+
+        let works_now = works.current().works;
+        assert_ne!(works_now[0].id, works_now[1].id);
+        assert_eq!(works_now[0].stage, BackupStage::GettingFile);
+        assert_eq!(works_now[0].fetched.map(|fetched| fetched.bytes), Some(5));
+        assert_eq!(works_now[0].outcome, None);
+        assert_eq!(works_now[1].outcome, Some(backed_up()));
+        fetch.ended(refused());
+        assert_eq!(works.current().works[0].outcome, Some(refused()));
+    }
+
+    #[test]
+    fn work_ends_on_every_way_out_of_its_command() {
+        let works = BackupWorks::default();
+        let begin = || works.begin(BackupWorkKind::BackingUp, BackupStage::Saving);
+
+        let answer = begin().answered(Ok::<_, ()>(FailureKind::OutOfSpace), |failure| {
+            BackupWorkOutcome::BackedUp {
+                outcome: BackUpNow::Failed { failure },
+            }
+        });
+        let error = begin().answered(Err::<FailureKind, _>("stopped"), |_| backed_up());
+        drop(begin());
+        let panicked = catch_unwind(AssertUnwindSafe(|| {
+            let _working = begin();
+            panic!("the command panics");
+        }));
+
+        assert_eq!(answer, Ok(FailureKind::OutOfSpace));
+        assert_eq!(error, Err("stopped"));
+        assert!(panicked.is_err());
+        let outcomes: Vec<_> = works
+            .current()
+            .works
+            .into_iter()
+            .map(|work| work.outcome)
+            .collect();
+        assert_eq!(
+            outcomes,
+            [
+                Some(BackupWorkOutcome::BackedUp {
+                    outcome: BackUpNow::Failed {
+                        failure: FailureKind::OutOfSpace
+                    }
+                }),
+                Some(BackupWorkOutcome::Broke),
+                Some(BackupWorkOutcome::Broke),
+                Some(BackupWorkOutcome::Broke),
+            ]
+        );
+    }
+
+    #[test]
+    fn work_the_person_cancelled_or_never_asked_for_leaves_no_result() {
+        let works = BackupWorks::default();
+
+        works
+            .begin(getting_file(), BackupStage::Picking)
+            .ended(BackupWorkOutcome::Chosen {
+                chosen: ChosenBackup::Cancelled,
+            });
+        works
+            .begin(BackupWorkKind::SavingCopy, BackupStage::Saving)
+            .ended(BackupWorkOutcome::CopySaved {
+                outcome: SavedCopy::Cancelled,
+            });
+        works
+            .begin(BackupWorkKind::AutomaticRun, BackupStage::Saving)
+            .ended(BackupWorkOutcome::AutomaticRunEnded);
+
+        assert!(works.current().works.is_empty());
+    }
+
+    #[test]
+    fn a_result_is_handed_over_once_and_never_while_the_work_runs() {
+        let works = BackupWorks::default();
+        let working = works.begin(BackupWorkKind::SavingCopy, BackupStage::Saving);
+        let id = works.current().works[0].id;
+
+        let early = works.take(id);
+        working.ended(BackupWorkOutcome::CopySaved {
+            outcome: SavedCopy::Failed {
+                failure: CopyFailure::Unwritable,
+            },
+        });
+        let first = works.take(id);
+        let second = works.take(id);
+
+        assert_eq!(early, None);
+        assert!(first.is_some());
+        assert_eq!(second, None);
+    }
+
+    #[tokio::test]
+    async fn every_change_is_told_with_a_higher_revision() {
+        let works = BackupWorks::default();
+        let mut told = works.subscribe();
+        let before = told.borrow_and_update().revision;
+
+        let working = works.begin(BackupWorkKind::BackingUp, BackupStage::Saving);
+        told.changed().await.unwrap();
+        let begun = told.borrow_and_update().clone();
+        working.reached(BackupStage::Saving);
+        let is_quiet = !told.has_changed().unwrap();
+        working.ended(backed_up());
+        told.changed().await.unwrap();
+        let ended = told.borrow_and_update().clone();
+
+        assert!(before < begun.revision && begun.revision < ended.revision);
+        assert!(is_quiet);
+        assert_eq!(ended, works.current());
+    }
+
+    #[test]
+    fn automatic_runs_are_listed_while_they_run_and_leave_no_result() {
+        use omnileaf_backup_job::BackupRun;
+
+        let works = BackupWorks::default();
+        let follow = lists_automatic_runs(works.clone());
+
+        follow(AutomaticRun::Began);
+        follow(AutomaticRun::Began);
+        let overlapping = works.current().works.len();
+        follow(AutomaticRun::Ended(BackupRun::Busy));
+        follow(AutomaticRun::Ended(BackupRun::Unchanged));
+
+        assert_eq!(overlapping, 2);
+        assert!(works.current().works.is_empty());
+    }
+
+    #[test]
+    fn a_backup_that_arrived_waits_for_its_preview_until_it_is_let_go() {
+        let works = BackupWorks::default();
+        works
+            .begin(getting_file(), BackupStage::Checking)
+            .ended(arrived("held"));
+        works
+            .begin(BackupWorkKind::BackingUp, BackupStage::Saving)
+            .ended(backed_up());
+
+        works.forget_let_go(|handle| handle == "held");
+        let while_held = works.awaits_preview("held");
+        works.forget_let_go(|_| false);
+
+        assert!(while_held);
+        assert!(!works.awaits_preview("held"));
+        assert_eq!(works.current().works.len(), 1);
+    }
+}
