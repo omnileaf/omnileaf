@@ -1076,6 +1076,8 @@
     infinite;
   --animate-ready-grow: ready-grow var(--transition-duration-grow)
     var(--ease-emphasized) backwards;
+  --animate-ready-grow-spring: ready-grow
+    var(--transition-duration-fast-spatial) var(--ease-fast-spatial) backwards;
   --animate-ready-draw: ready-draw var(--transition-duration-move)
     var(--ease-emphasized) var(--delay-ready-check) backwards;
   --animate-ready-leaf: ready-leaf var(--transition-duration-move)
