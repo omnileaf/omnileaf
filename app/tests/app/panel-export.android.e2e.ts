@@ -38,7 +38,8 @@ const PROMPT_OPENS_MS = 5_000;
 const BACK_KEY = 4;
 const HOME_KEY = 3;
 const PIN = "1234";
-const PANEL = "Omnileaf panel.png";
+const PLAIN_PANEL = "Omnileaf panel.png";
+const PANEL = "Sample Series 01 Volume 1 p1.png";
 const SHARES = "cache/panel-share";
 const SHARE_FOLDER =
   /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u;
@@ -49,6 +50,7 @@ const OPEN_SHARE_SHEET =
   /Hist\s+#\d+: ActivityRecord\{[^}]*(ResolverActivity|ChooserActivity)/u;
 
 const LARGE_SERIES = "Sample Series 90";
+const LARGE_PANEL = `${LARGE_SERIES} Volume 1 p1.png`;
 const LARGE_PAGE = { width: 2600, height: 3400 };
 const LARGE_COVER = xpath(
   `//ul[@aria-label='Series']//a[.//*[normalize-space()='${LARGE_SERIES}']]`,
@@ -65,7 +67,6 @@ const SHARE = xpath("//*[@role='dialog']//button[normalize-space()='Share']");
 const CROPPING = xpath(
   "//*[@role='dialog']//h2[normalize-space()='Save a panel']",
 );
-const DONE = xpath("//button[normalize-space()='Done']");
 const PIN_ENTRY = xpath(
   "//*[@resource-id='com.android.systemui:id/lockPassword' or @resource-id='com.android.systemui:id/key_enter']",
 );
@@ -91,7 +92,9 @@ const PREVIEWED_BYTES = `const image = document.querySelector("[role=dialog] img
 if (image === null || !image.complete || image.naturalWidth === 0) { throw new Error("the preview is not drawn"); }
 return image.src.replace("data:image/png;base64,", "");`;
 
-const IS_SETTLED = `return [...document.querySelectorAll("[role=dialog] [role=status]")].some((status) => status.textContent.trim() !== "");`;
+const SAVED_NOTICE = `[...document.querySelectorAll("[data-sonner-toast]")].some((notice) => notice.textContent.includes("Image saved."))`;
+const IS_SAVED = `return document.querySelector("[role=dialog]") === null && ${SAVED_NOTICE};`;
+const IS_SETTLED = `return ${SAVED_NOTICE} || [...document.querySelectorAll("[role=dialog] [role=status]")].some((status) => status.textContent.trim() !== "");`;
 /** The page is shown again as the picker closes, a moment before the write starts, so the first delays may be too short for this device. */
 const MODE_DELAYS_MS = [100, 200, 300, 400, 600, 800];
 const screenshotModeAfterReturning = (delayMs: number): string =>
@@ -104,8 +107,8 @@ const screenshotModeAfterReturning = (delayMs: number): string =>
 /** Says so as soon as the file holds something, and gives up after a while within what one device command may take. */
 const watchForBytesIn = (file: string): string =>
   `end=$(($(date +%s) + 15)); while [ $(date +%s) -lt $end ]; do [ -s '${file}' ] && echo written && break; done; true`;
-const linkTo = (share: string): string =>
-  `content://${ANDROID_TEST_APP_ID}.panelshares/panels/${share}/${encodeURIComponent(PANEL)}`;
+const linkTo = (share: string, panel = PANEL): string =>
+  `content://${ANDROID_TEST_APP_ID}.panelshares/panels/${share}/${encodeURIComponent(panel)}`;
 const digest = (bytes: Buffer): string =>
   createHash("sha256").update(bytes).digest("hex");
 const newIn = (
@@ -276,12 +279,12 @@ describeOnEmulator("saving and sharing a panel", (appSession) => {
 
       await press(SAVE);
       await saveInPicker(appSession(), folder.name);
-      await appSession().waitUntil(says("Image saved."), "the crop saved");
+      await appSession().waitUntil(IS_SAVED, "the crop saved");
 
       expect(await filesIn(folder)).toEqual([PANEL]);
       expect(await adbFile(`${folder.path}/${PANEL}`)).toEqual(shown);
       expect(newIn(await shares(), sharedBefore)).toEqual([]);
-      await press(DONE);
+      expect(await appSession().run(IN_THE_READER)).toBe(true);
     },
     TEST_TIMEOUT_MS,
   );
@@ -300,21 +303,51 @@ describeOnEmulator("saving and sharing a panel", (appSession) => {
     TEST_TIMEOUT_MS,
   );
 
+  async function putFile(
+    folder: DocumentsFixture,
+    bytes: number,
+  ): Promise<void> {
+    await adbShell(
+      `head -c ${String(bytes)} /dev/urandom > '${folder.path}/${PANEL}'`,
+    );
+  }
+
+  for (const [size, difference] of [
+    ["smaller", -1_000],
+    ["larger", 1_000],
+  ] as const) {
+    test(
+      `replaces a ${size} file the reader chooses in the picker`,
+      async () => {
+        const folder = await newFolder();
+        await openReview();
+        const shown = await previewed();
+        await putFile(folder, shown.length + difference);
+
+        await press(SAVE);
+        await saveOverInPicker(appSession(), folder.name, PANEL);
+        await appSession().waitUntil(IS_SAVED, "the crop saved");
+
+        expect(await filesIn(folder)).toEqual([PANEL]);
+        expect(await adbFile(`${folder.path}/${PANEL}`)).toEqual(shown);
+      },
+      TEST_TIMEOUT_MS,
+    );
+  }
+
   test(
-    "leaves a file the reader taps in the picker as it is",
+    "keeps the file the reader chose once Screenshot mode turns on behind the picker",
     async () => {
       const folder = await newFolder();
-      await adbShell(`echo another file > '${folder.path}/${PANEL}'`);
+      await putFile(folder, 1_000);
       const other = await adbFile(`${folder.path}/${PANEL}`);
       await openReview();
 
       await press(SAVE);
+      await call("set_screenshot_mode", { on: true });
       await saveOverInPicker(appSession(), folder.name, PANEL);
 
-      await appSession().waitUntil(
-        says("A file with that name is already there. Choose another name."),
-        "the taken name told",
-      );
+      await appSession().waitUntil(says(EXPIRED), "the crop taken back");
       expect(await filesIn(folder)).toEqual([PANEL]);
       expect(await adbFile(`${folder.path}/${PANEL}`)).toEqual(other);
     },
@@ -343,7 +376,7 @@ describeOnEmulator("saving and sharing a panel", (appSession) => {
       let outcome = "";
       for (const delayMs of MODE_DELAYS_MS) {
         const folder = await newFolder();
-        const file = `${folder.path}/${PANEL}`;
+        const file = `${folder.path}/${LARGE_PANEL}`;
         await openReview(LARGE_COVER);
         await appSession().run(screenshotModeAfterReturning(delayMs));
         await press(SAVE);
@@ -358,7 +391,7 @@ describeOnEmulator("saving and sharing a panel", (appSession) => {
 
         const wasStopped = (await appSession().run(says(EXPIRED))) === true;
         outcome = `${wasStopped ? "stopped" : "not stopped"}, ${written || "never written"}`;
-        expect(await filesIn(folder)).toEqual(wasStopped ? [] : [PANEL]);
+        expect(await filesIn(folder)).toEqual(wasStopped ? [] : [LARGE_PANEL]);
         if (outcome !== "stopped, never written") {
           break;
         }
@@ -414,9 +447,9 @@ describeOnEmulator("saving and sharing a panel", (appSession) => {
   );
 
   /** Reads a link as an app that was given it, which only the system's own root user can stand in for. */
-  async function readLink(share: string): Promise<string> {
+  async function readLink(share: string, panel = PANEL): Promise<string> {
     const answer = await adbShell(
-      `su 0 content read --uri '${linkTo(share)}' 2>&1 | sha256sum`,
+      `su 0 content read --uri '${linkTo(share, panel)}' 2>&1 | sha256sum`,
     );
     return answer.split(" ")[0] ?? "";
   }
@@ -636,19 +669,18 @@ describeOnEmulator("saving and sharing a panel", (appSession) => {
 
         await press(SAVE);
         await saveInPicker(appSession(), folder.name);
-        await appSession().waitUntil(IS_SETTLED, "the save ended");
-        expect(await filesIn(folder)).toEqual([PANEL]);
-        expect(await adbFile(`${folder.path}/${PANEL}`)).toEqual(saved);
-        await press(DONE);
+        await appSession().waitUntil(IS_SAVED, "the crop saved");
+        expect(await filesIn(folder)).toEqual([PLAIN_PANEL]);
+        expect(await adbFile(`${folder.path}/${PLAIN_PANEL}`)).toEqual(saved);
         await reviewAPanel();
         const shown = digest(await previewed());
         const share = await openShareSheet();
         await chooseTheReceivingApp();
 
-        expect(await readLink(share)).toBe(shown);
+        expect(await readLink(share, PLAIN_PANEL)).toBe(shown);
         await adbShell("am", "start", "-W", "-n", ANDROID_TEST_MAIN_COMPONENT);
         await appSession().waitFor(CROPPING);
-        expect(await readLink(share)).toBe(shown);
+        expect(await readLink(share, PLAIN_PANEL)).toBe(shown);
       }),
     TEST_TIMEOUT_MS,
   );
