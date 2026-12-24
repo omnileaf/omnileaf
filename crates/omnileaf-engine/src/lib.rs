@@ -70,6 +70,7 @@ mod page_path;
 mod page_sizes;
 mod page_thumbnail_path;
 mod pages;
+mod panel_file_name;
 mod placement;
 mod problem_report;
 mod project_link;
@@ -217,6 +218,7 @@ pub use page_panels::{
 pub use page_path::{MalformedPagePath, PageCrop, PagePath};
 pub use page_thumbnail_path::{MalformedPageThumbnailPath, PageThumbnailPath};
 pub use pages::OpenBookError;
+pub use panel_file_name::PLAIN_PANEL_FILE_NAME;
 pub use problem_report::{ProblemReport, ProblemReportPreview};
 pub use project_link::ProjectLink;
 pub use reading_progress::{ReadingArrival, ReadingSaved};

@@ -355,7 +355,10 @@ pub(crate) struct BookToOpen {
     pub(crate) place: PlaceInSeries,
 }
 
-fn veils_book(connection: &Connection, book: BookId) -> Result<bool, omnileaf_db::Error> {
+pub(crate) fn veils_book(
+    connection: &Connection,
+    book: BookId,
+) -> Result<bool, omnileaf_db::Error> {
     let rating = book_rating(connection, book.0)?;
     Ok(AdultSeen::stored_setting(connection)?.veils(rating))
 }
