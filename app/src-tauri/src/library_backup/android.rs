@@ -810,14 +810,20 @@ pub(crate) async fn settle_untold(app: &AppHandle, library: &Library, works: &Ba
         working.marked(mark);
         working.ended(outcome);
     };
-    if let Untold::Restored { .. } | Untold::Undone = untold {
-        list(settled(app, library, untold).await);
-        return;
-    }
+    let (unused_copies, outcome) = match untold {
+        Untold::RestoreNotFinished { unused_copies } => {
+            (unused_copies, BackupWorkOutcome::NotFinished)
+        }
+        Untold::RestoreFailed { unused_copies } => (unused_copies, RESTORE_FAILED),
+        untold => {
+            list(settled(app, library, untold).await);
+            return;
+        }
+    };
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
         let _noting = noting;
-        list(settled(&app, &app.state::<Library>(), untold).await);
+        list(once_dropped(&app, unused_copies, outcome).await);
     });
 }
 
@@ -839,7 +845,11 @@ async fn settle_stopped<R: Runtime>(
     }
 }
 
-/// Does what is left of a restore or an Undo that nobody was told the end of and says how it ended, as broken while a copy that undoes nothing is still there, so its note stays and the next launch tries again.
+const RESTORE_FAILED: BackupWorkOutcome = BackupWorkOutcome::RestoreEnded {
+    outcome: RestoreOutcome::Failed,
+};
+
+/// Does what is left of a restore or an Undo that nobody was told the end of and says how it ended.
 async fn settled<R: Runtime>(
     app: &AppHandle<R>,
     library: &Library,
@@ -856,22 +866,28 @@ async fn settled<R: Runtime>(
             }
         }
         Untold::RestoreNotFinished { unused_copies } => {
-            if drop_unused(app, unused_copies).await {
-                BackupWorkOutcome::NotFinished
-            } else {
-                BackupWorkOutcome::Broke
-            }
+            once_dropped(app, unused_copies, BackupWorkOutcome::NotFinished).await
         }
         Untold::RestoreFailed { unused_copies } => {
-            drop_unused(app, unused_copies).await;
-            BackupWorkOutcome::RestoreEnded {
-                outcome: RestoreOutcome::Failed,
-            }
+            once_dropped(app, unused_copies, RESTORE_FAILED).await
         }
         Untold::UndoNotFinished => BackupWorkOutcome::NotFinished,
         Untold::UndoFailed => BackupWorkOutcome::UndoEnded {
             outcome: UndoOutcome::Failed,
         },
+    }
+}
+
+/// Ends a restore that changed nothing with `outcome` once its copies are let go of, or as broken until they are, so its note stays and the next launch tries again.
+async fn once_dropped<R: Runtime>(
+    app: &AppHandle<R>,
+    unused_copies: Vec<KeptBackup>,
+    outcome: BackupWorkOutcome,
+) -> BackupWorkOutcome {
+    if drop_unused(app, unused_copies).await {
+        outcome
+    } else {
+        BackupWorkOutcome::Broke
     }
 }
 
