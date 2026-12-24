@@ -133,10 +133,10 @@ function hasNativeScreen(app: AppUnderTest): boolean {
   return app.capabilities.platformName !== undefined;
 }
 
+type LeaveTest = (session: Session, test: FinishedTest) => Promise<void>;
+
 /** Vitest runs a spec's own `afterEach` before the one here, so a spec that changes the screen after a test passes that step in, to run once a failed screen is saved. */
-export function useAppSession(
-  leaveTest?: (session: Session, test: FinishedTest) => Promise<void>,
-): () => Session {
+export function useAppSession(leaveTest?: LeaveTest): () => Session {
   let session: Session | undefined;
 
   beforeAll(async () => {
@@ -191,8 +191,9 @@ export function onPhysicalDevice(): boolean {
 export function describeOnEmulator(
   name: string,
   body: (appSession: () => Session) => void,
+  leaveTest?: LeaveTest,
 ): void {
   describe.skipIf(onPhysicalDevice())(name, () => {
-    body(useAppSession());
+    body(useAppSession(leaveTest));
   });
 }

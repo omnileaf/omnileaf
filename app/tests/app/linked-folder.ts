@@ -1,8 +1,15 @@
 import { setTimeout as delay } from "node:timers/promises";
 
+import { bringAppBack } from "./app-in-background.ts";
 import { mainNavigationLink, openLibraryPage } from "./app-session.ts";
+import { closeThePickerIfOpen } from "./documents-picker.ts";
 import { ON_THE_BOOK } from "./sample-book.ts";
-import { pollUntil, type Session, xpath } from "./webdriver.ts";
+import {
+  pollUntil,
+  type Session,
+  untilScriptAnswers,
+  xpath,
+} from "./webdriver.ts";
 
 export const RETURN_TIMEOUT_MS = 60_000;
 const BACK_SETTLES_MS = 1_000;
@@ -36,35 +43,33 @@ export function problemRow(title: string): string {
 
 async function leaveTheReader(session: Session): Promise<void> {
   await pollUntil(
-    async () => {
-      if ((await session.run(ON_THE_BOOK)) !== true) {
-        return true;
-      }
-      await session.back();
-      await delay(BACK_SETTLES_MS);
-      return undefined;
-    },
+    () =>
+      untilScriptAnswers(async () => {
+        if ((await session.run(ON_THE_BOOK)) !== true) {
+          return true;
+        }
+        await session.back();
+        await delay(BACK_SETTLES_MS);
+        return undefined;
+      }),
     RETURN_TIMEOUT_MS,
     "out of the reader",
   );
 }
 
-/** Leaves the reader and unlinks every folder a test linked, so the next one starts on a page with the tabs and none missing. */
-export async function unlinkingFoldersAfter(
-  session: Session,
-  use: () => Promise<void>,
-): Promise<void> {
-  try {
-    await use();
-  } finally {
-    await leaveTheReader(session);
-    await session.run(
-      `const { invoke } = window.__TAURI_INTERNALS__;
-      return invoke("library_folders", { after: null })
-        .then(({ folders }) => Promise.all(folders.filter(({ kind }) => kind === "linked").map(({ id }) => invoke("remove_library_folder", { id }))))
-        .then(() => true);`,
-    );
-  }
+/** Leaves whatever a test ended on, Settings, the folder picker or the reader, and unlinks every folder it linked, so the next one starts on a page with the tabs and none missing. */
+export async function unlinkEveryFolder(session: Session): Promise<void> {
+  await bringAppBack(session);
+  await closeThePickerIfOpen(session);
+  await leaveTheReader(session);
+  await session.waitUntil(
+    `const { invoke } = window.__TAURI_INTERNALS__;
+    return invoke("library_folders", { after: null })
+      .then(({ folders }) => Promise.all(folders.filter(({ kind }) => kind === "linked").map(({ id }) => invoke("remove_library_folder", { id }))))
+      .then(() => true);`,
+    "every linked folder to be unlinked",
+    RETURN_TIMEOUT_MS,
+  );
 }
 
 export async function openFirstBook(session: Session): Promise<void> {
