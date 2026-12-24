@@ -155,7 +155,10 @@ mod tests {
     use proptest::{collection::vec, prelude::*, sample::subsequence};
 
     use super::*;
-    use crate::migration::{self, MIGRATIONS};
+    use crate::{
+        migration::{self, MIGRATIONS},
+        sql_functions::add_sql_functions,
+    };
 
     fn address() -> Address {
         Address {
@@ -168,6 +171,7 @@ mod tests {
 
     fn migrated() -> Connection {
         let mut connection = Connection::open_in_memory().unwrap();
+        add_sql_functions(&connection).unwrap();
         migration::apply(&mut connection, Path::new(":memory:"), MIGRATIONS).unwrap();
         connection
     }

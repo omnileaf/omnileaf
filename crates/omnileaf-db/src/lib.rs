@@ -2,6 +2,7 @@ pub mod adult_content;
 mod backup;
 mod book_order;
 pub mod catalog;
+mod chapter_title;
 mod checkpoint;
 mod config;
 mod connection;
@@ -25,6 +26,7 @@ mod reading_order;
 pub mod reading_speed;
 #[cfg(test)]
 mod scratch;
+mod sql_functions;
 pub mod store;
 mod title_key;
 mod workers;

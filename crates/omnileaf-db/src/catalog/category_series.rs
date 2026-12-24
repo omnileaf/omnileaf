@@ -315,6 +315,7 @@ mod tests {
             Database,
             migration::{self, MIGRATIONS},
             scratch::ScratchLibrary,
+            sql_functions::add_sql_functions,
             store::projector::set_category_membership,
         };
 
@@ -357,6 +358,7 @@ mod tests {
 
         fn migrated() -> Connection {
             let mut connection = Connection::open_in_memory().unwrap();
+            add_sql_functions(&connection).unwrap();
             migration::apply(&mut connection, Path::new(":memory:"), MIGRATIONS).unwrap();
             connection
         }
