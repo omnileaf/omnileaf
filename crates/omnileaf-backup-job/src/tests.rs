@@ -1205,6 +1205,17 @@ async fn a_copy_saved_over_a_backup_and_just_as_long_is_never_deleted() {
     assert_eq!(home.names().len(), 4);
 }
 
+#[tokio::test]
+async fn backups_made_while_the_clock_ran_ahead_go_in_the_order_they_were_written() {
+    let (library, scratch) = keeping_three("job-clock-ahead").await;
+    let home = HomeBackups::in_scratch(&scratch);
+    backed_up_by_hand(&library, &home, 400..403);
+
+    let real = backed_up_by_hand(&library, &home, 0..4);
+
+    assert_eq!(home.names(), real[1..]);
+}
+
 /// Lists every file as holding nothing, as a provider that tells no size may.
 struct UnsizedFolder(PathFolder);
 

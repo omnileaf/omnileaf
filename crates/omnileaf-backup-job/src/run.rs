@@ -660,7 +660,7 @@ impl Run<'_> {
         self.record.written.extend(automatic);
     }
 
-    /// Deletes this device's automatic backups in this folder past the number kept, the oldest first, never the one just written, never a file this device did not record writing or that no longer holds what it wrote, and never one written into another folder, so a saved copy, even one saved over an automatic backup, another device's backups and files left in an earlier home folder stay; it counts by the listing, reads only the backup it is about to delete, and leaves the rest to a later run once a restore waits.
+    /// Deletes this device's automatic backups in this folder past the number kept, the first written first whatever the clock said then, never the one just written, never a file this device did not record writing or that no longer holds what it wrote, and never one written into another folder, so a saved copy, even one saved over an automatic backup, another device's backups and files left in an earlier home folder stay; it counts by the listing, reads only the backup it is about to delete, and leaves the rest to a later run once a restore waits.
     fn prune(&mut self, target: &Target<'_>, written: &str) {
         let Ok(files) = target.folder.files() else {
             return;
@@ -669,19 +669,15 @@ impl Run<'_> {
         self.record.forget_written(place, tree, |kept| {
             kept.file == written || kept.is_listed_in(&files)
         });
-        let mut older: Vec<KeptBackup> = self
+        let older: Vec<KeptBackup> = self
             .record
             .written_in(place, tree)
             .filter(|kept| kept.file != written && kept.is_identified())
             .cloned()
             .collect();
-        older.sort_unstable_by(|left, right| {
-            (right.at_ms, &right.file).cmp(&(left.at_ms, &left.file))
-        });
         let kept_besides_written = self.settings.keep.count().saturating_sub(1);
-        while older.len() > kept_besides_written
-            && let Some(oldest) = older.pop()
-        {
+        let past_the_limit = older.len().saturating_sub(kept_besides_written);
+        for oldest in older.into_iter().take(past_the_limit) {
             if (self.is_waited_for)() {
                 return;
             }

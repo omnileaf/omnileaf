@@ -23,7 +23,7 @@ pub struct BackupRecord {
     /// Why backups go inside the app instead of the home folder's Backups folder, until a backup reaches that folder again.
     pub folder_problem: Option<FolderProblem>,
     pub history_left_out: Option<HistoryLeftOut>,
-    /// The automatic backups this device wrote and still keeps, the only files pruning ever deletes.
+    /// The automatic backups this device wrote and still keeps, in the order it wrote them, the only files pruning ever deletes.
     pub written: Vec<KeptBackup>,
     /// Files this device began writing and neither named nor deleted, which a later run deletes.
     pub unfinished: Vec<KeptBackup>,
