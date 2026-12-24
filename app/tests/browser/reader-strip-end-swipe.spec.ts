@@ -1,6 +1,7 @@
 import type { Locator, Page } from "@playwright/test";
 
 import type { WireOpening } from "./reader-book.ts";
+import { fakeProtocolRoute } from "./fake-backend.ts";
 import {
   boxOf,
   DEFAULT_BACKEND,
@@ -15,6 +16,7 @@ import {
   markStripSeen,
   NEXT_BOOK,
   NOT_STARTED,
+  pageIndexOf,
   pinchTo,
   readerBackend,
   readerBook,
@@ -33,10 +35,16 @@ const JUST_PAST_THE_SLOP_PX = 30;
 const LEFT_TO_SCROLL_PX = 80;
 const BOUNCE_PX = 60;
 const PINCHED = 2;
+const TALLER_THAN_ITS_PLACEHOLDER = { width: 800, height: 6000 };
+const CLOSE_SHARE = 0.1;
+
+type LastPicture = Promise<void> | "fails";
 
 let sizes: readonly (typeof SHORT_PAGE)[] = [];
 let opening: WireOpening = NOT_STARTED;
 let heard: string[] = [];
+let recordedLast: typeof SHORT_PAGE | null | undefined;
+let lastPicture: LastPicture = Promise.resolve();
 
 test.use({
   reducedMotion: "reduce",
@@ -49,7 +57,10 @@ test.use({
         id,
         pages: book.pages.map((entry, index) => ({
           ...entry,
-          size: sizes[index] ?? SHORT_PAGE,
+          size:
+            index === sizes.length - 1 && recordedLast !== undefined
+              ? recordedLast
+              : (sizes[index] ?? SHORT_PAGE),
         })),
       };
     },
@@ -74,6 +85,8 @@ test.beforeEach(() => {
   sizes = [SHORT_PAGE];
   opening = NOT_STARTED;
   heard = [];
+  recordedLast = undefined;
+  lastPicture = Promise.resolve();
 });
 
 type Touch = "touchstart" | "touchmove" | "touchend" | "touchcancel";
@@ -172,18 +185,41 @@ async function drag(
   await framesPassed(page);
 }
 
-async function openStrip(page: Page): Promise<void> {
+async function openUnsettledStrip(
+  page: Page,
+  cropsBorders = true,
+  stored: Record<string, string> = {},
+): Promise<void> {
   await markStripSeen(page, {
     [`omnileaf.readingDirection.${BOOK_SERIES_ID}`]: "longStrip",
+    "omnileaf.readerSettings.all": JSON.stringify({ cropsBorders }),
+    ...stored,
   });
   await servePages(page);
+  const last = sizes.length - 1;
   for (const [index, size] of sizes.entries()) {
-    await servePageSized(page, index, size);
+    await servePageSized(
+      page,
+      index,
+      size,
+      index < last || lastPicture === "fails" ? undefined : lastPicture,
+    );
+  }
+  if (lastPicture === "fails") {
+    await page.route(fakeProtocolRoute("omni"), async (route) => {
+      await (pageIndexOf(route.request().url()) === last
+        ? route.fulfill({ status: 500 })
+        : route.fallback());
+    });
   }
   await page.goto(`/read/${BOOK_ID}`);
   await waitForTheBook(page);
   await expect(strip(page)).toBeVisible();
   await expect.poll(() => heard).toHaveLength(1);
+}
+
+async function openStrip(page: Page): Promise<void> {
+  await openUnsettledStrip(page);
   const heightOfAll = sizes.reduce(
     (height, size) => height + size.height / size.width,
     0,
@@ -209,6 +245,22 @@ async function expectStillReading(
   await framesPassed(page);
   await expect(upNext(page)).toHaveCount(0);
   expect(heard).toEqual(reports);
+}
+
+async function scrollToTheEnd(page: Page): Promise<void> {
+  await strip(page).evaluate((element) => {
+    element.scrollTop = element.scrollHeight;
+  });
+  await framesPassed(page);
+}
+
+function shapeOfPage(page: Page, number: number): Promise<number> {
+  return strip(page)
+    .locator(`img[alt="Page ${String(number)}"]`)
+    .evaluate((image) => {
+      const { width, height } = image.getBoundingClientRect();
+      return height / width;
+    });
 }
 
 const UP = [{ x: 0, y: -SWIPE_PX }];
@@ -273,6 +325,80 @@ test.describe("a swipe up at the end of a strip", { tag: "@native" }, () => {
     expect(heard).toEqual([...read, "past end"]);
   });
 
+  for (const { shape, recorded, cropsBorders } of [
+    { shape: "has no recorded size", recorded: null, cropsBorders: false },
+    { shape: "is yet to be cropped", recorded: TALL_PAGE, cropsBorders: true },
+  ]) {
+    test(`waits for the picture of a last page that ${shape}`, async ({
+      page,
+      browserName,
+    }) => {
+      sizes = [SHORT_PAGE, SHORT_PAGE, TALLER_THAN_ITS_PLACEHOLDER];
+      recordedLast = recorded;
+      let release = (): void => {};
+      lastPicture = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      await openUnsettledStrip(page, cropsBorders);
+      await scrollToTheEnd(page);
+      const read = ["restored 1", "shown 3"];
+      await expect.poll(() => heard).toEqual(read);
+      const send = await touchesOn(page, browserName);
+
+      await drag(page, send, UP);
+      await expectStillReading(page, read);
+
+      release();
+      await expect
+        .poll(() => shapeOfPage(page, 3))
+        .toBeGreaterThan(TALL_PAGE.height / TALL_PAGE.width + CLOSE_SHARE);
+      await scrollToTheEnd(page);
+      await drag(page, send, UP);
+      await expect(upNext(page)).toBeVisible();
+      expect(heard).toEqual([...read, "past end"]);
+    });
+  }
+
+  for (const { last, picture, recorded } of [
+    {
+      last: "of no recorded size whose picture fails",
+      picture: "fails",
+      recorded: null,
+    },
+    {
+      last: "of a known size whose picture is still to come",
+      picture: new Promise<void>(() => undefined),
+      recorded: TALL_PAGE,
+    },
+  ] as const satisfies readonly {
+    readonly last: string;
+    readonly picture: LastPicture;
+    readonly recorded: typeof SHORT_PAGE | null;
+  }[]) {
+    test(`finishes a strip with a last page ${last}`, async ({
+      page,
+      browserName,
+    }) => {
+      sizes = [SHORT_PAGE, SHORT_PAGE, TALL_PAGE];
+      recordedLast = recorded;
+      lastPicture = picture;
+      const failed =
+        picture === "fails"
+          ? page.waitForResponse((response) => response.status() === 500)
+          : undefined;
+      await openUnsettledStrip(page, false);
+      await scrollToTheEnd(page);
+      await failed;
+      await framesPassed(page);
+      await expect.poll(() => heard).toEqual(["restored 1", "shown 3"]);
+
+      await drag(page, await touchesOn(page, browserName), UP);
+
+      await expect(upNext(page)).toBeVisible();
+      expect(heard).toEqual(["restored 1", "shown 3", "past end"]);
+    });
+  }
+
   for (const { finger, stops } of [
     {
       finger: "comes back to where it began",
@@ -325,6 +451,31 @@ test.describe("a swipe up at the end of a strip", { tag: "@native" }, () => {
       await expectStillReading(page, ["restored 1"]);
     });
   }
+
+  test("finishes a strip whose pages Screenshot mode blanks", async ({
+    page,
+    browserName,
+  }) => {
+    recordedLast = null;
+    await openUnsettledStrip(page, true, {
+      "omnileaf.screenshotMode": JSON.stringify({
+        activity: { kind: "on" },
+        options: {
+          blankReaderPages: true,
+          showLabel: true,
+          turnOffAfterAnHour: false,
+        },
+      }),
+    });
+    await expect(strip(page).locator("img")).toHaveCount(0);
+    await scrollToTheEnd(page);
+
+    await drag(page, await touchesOn(page, browserName), UP);
+
+    await expect(
+      page.getByRole("heading", { name: "Book 2 finished", level: 2 }),
+    ).toBeVisible();
+  });
 
   test("reads nothing when the system takes the touch away", async ({
     page,
