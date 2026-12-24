@@ -884,6 +884,7 @@
   "history_earlier": "Earlier",
   "history_series_line": "{books} · {when}",
   "history_entry_line": "{book} · {where} · {when}",
+  "history_left_off": "{where} · {when}",
   "history_entry_name": "Continue {series}, {line}",
   "history_entry_place": "{book} · {where}",
   "history_entry_page": "page {page} of {count}",

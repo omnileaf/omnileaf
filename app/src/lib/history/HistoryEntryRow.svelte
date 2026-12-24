@@ -19,7 +19,7 @@
   import {
     historyLine,
     leftOffWords,
-    LINE_SEPARATOR,
+    TITLE_END,
     type WhenFormats,
   } from "./history-line.ts";
   import HistoryEntryMenu from "./HistoryEntryMenu.svelte";
@@ -87,7 +87,7 @@
       {#if isTextEnlarged}
         <span class={["flex flex-wrap", look.line]}>
           <span class="line-clamp-2 trailing-space min-inline-none">
-            {entry.bookTitle}{LINE_SEPARATOR.trimEnd()}
+            {entry.bookTitle}{TITLE_END}
           </span>
           <span>{leftOffWords(entry, group, formats)}</span>
         </span>
