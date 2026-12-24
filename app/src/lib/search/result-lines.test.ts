@@ -16,6 +16,10 @@ const WRITER: SeriesMatch = {
   name: "Author Harbour",
   role: "writer",
 };
+const CHAPTER_TITLE: SeriesMatch = {
+  field: "chapterTitle",
+  title: "Harbour Gate at Night",
+};
 const PLACE = {
   book: "book-3",
   position: 3,
@@ -37,6 +41,8 @@ describe("matchedLine", () => {
       shown(matchedLine([{ field: "title" }], "harbour", false)),
       shown(matchedLine([TAG], "harbour", false)),
       shown(matchedLine([TAG, WRITER], "harbour", false)),
+      shown(matchedLine([CHAPTER_TITLE], "gate", false)),
+      shown(matchedLine([TAG, CHAPTER_TITLE], "harbour", false)),
       shown(
         matchedLine(
           [{ field: "person", name: "Author A", role: null }],
@@ -48,6 +54,8 @@ describe("matchedLine", () => {
       "Title",
       "Tag: [Harbour] life",
       "Tag: [Harbour] life · Writer: Author [Harbour]",
+      "Chapter title: Harbour [Gate] at Night",
+      "Tag: [Harbour] life · Chapter title: [Harbour] Gate at Night",
       "Creator: [Author] A",
     ]);
   });
@@ -65,6 +73,12 @@ describe("matchedLine", () => {
     const line = shown(matchedLine([TAG, WRITER], "harbour", true));
 
     expect(line).toBe("Tag: Tag 3 · Writer: Writer 05");
+  });
+
+  it("leaves a chapter's title out in Screenshot mode, saying only that one matched", () => {
+    expect(shown(matchedLine([CHAPTER_TITLE], "harbour", true))).toBe(
+      "Chapter title",
+    );
   });
 });
 
@@ -94,9 +108,17 @@ describe("resultName", () => {
         "harbour",
         false,
       ),
+      resultName(
+        "Sample Series 04",
+        { matched: [CHAPTER_TITLE] },
+        "8 volumes",
+        "harbour",
+        false,
+      ),
       resultName("Sample Series 01", { matched: [] }, "12 volumes", "", false),
     ]).toEqual([
       "Sample Series 01, Tag: Harbour life · Writer: Author Harbour, 12 volumes",
+      "Sample Series 04, Chapter title: Harbour Gate at Night, 8 volumes",
       "Sample Series 01, 12 volumes",
     ]);
   });

@@ -384,7 +384,7 @@ async fn finds_series_by_text_only_in_the_format_chosen_and_none_for_the_book_fo
         series_by_format,
         [
             vec![LANTERNS.to_owned()],
-            vec![FORBIDDEN.to_owned()],
+            vec![FORBIDDEN.to_owned(), HARBOUR.to_owned()],
             Vec::new(),
         ]
     );

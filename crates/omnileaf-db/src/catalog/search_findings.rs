@@ -1,3 +1,5 @@
+use std::collections::BTreeMap;
+
 use omnileaf_sync_proto::BookId;
 use rusqlite::{Connection, Row, named_params};
 
@@ -5,12 +7,14 @@ use crate::{
     Error,
     catalog::{
         Numbering, PersonRole,
+        index_matches::matches_in_places,
         numbering::stored_numbering,
         search_text::{Lookup, SearchText},
         series_books::book_up_next,
         series_page::SeriesSummary,
         staged_rows::snapshot,
         stored_id::stored_id,
+        value_list::json_numbers,
     },
     letter_case::fold_case,
 };
@@ -37,6 +41,18 @@ const LISTED_FIELDS: &str =
     UNION ALL
     SELECT listed.at, 2, series_person.name, series_person.role FROM listed
         JOIN series_person ON series_person.series_local_id = listed.local_id";
+
+/// A chapter title's row in its index is numbered by its series, and below these bits by the title.
+const BITS_WITHIN_A_SERIES: u32 = 32;
+
+const CHAPTER_TITLE_MATCHES_FROM: &str = "SELECT rowid FROM series_chapter_title_fts
+    WHERE series_chapter_title_fts MATCH :phrases AND rowid >= :from ORDER BY rowid";
+
+const MATCHED_CHAPTER_TITLES: &str = "SELECT matched.value >> 32, book.reading_order_key, book.id,
+        book_title_search.title
+    FROM json_each(:matches) AS matched
+    CROSS JOIN book_title_search ON book_title_search.id = matched.value & 0xffffffff
+    CROSS JOIN book ON book.id = book_title_search.book_id";
 
 /// The book each listed series continues from, where it was opened and left on a known page.
 const READING_PLACES: &str = concat!(
@@ -68,6 +84,10 @@ pub enum MatchedField {
         name: String,
         role: Option<PersonRole>,
     },
+    /// The first chapter in reading order whose own title, from its file's details, matched.
+    ChapterTitle {
+        title: String,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -84,7 +104,7 @@ pub struct ReadingPlace {
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct SeriesFindings {
-    /// The first fields that matched, title first, then tags, then people.
+    /// The first fields that matched, title first, then tags, then people, then a chapter's title.
     pub matched: Vec<MatchedField>,
     pub place: Option<ReadingPlace>,
 }
@@ -110,7 +130,7 @@ pub fn search_findings(
         return Ok(findings);
     }
     let _snapshot = snapshot(connection)?;
-    let series = local_ids(found);
+    let series = json_numbers(found.iter().map(|one| one.local_number));
     match text.map(|text| &text.0) {
         None => {}
         Some(Lookup::Characters(_)) => {
@@ -121,20 +141,13 @@ pub fn search_findings(
         Some(Lookup::Phrases(query)) => {
             let phrases = Lookup::folded_phrases(query);
             note_matched_fields(connection, &phrases, &series, &mut findings)?;
+            note_chapter_titles(connection, query, found, &mut findings)?;
         }
     }
     if found.iter().any(|one| one.continues_from.is_some()) {
         note_reading_places(connection, &series, &mut findings)?;
     }
     Ok(findings)
-}
-
-fn local_ids(found: &[SeriesSummary]) -> String {
-    let ids: Vec<String> = found
-        .iter()
-        .map(|one| one.local_number.to_string())
-        .collect();
-    format!("[{}]", ids.join(","))
 }
 
 struct MatchedRow {
@@ -179,6 +192,58 @@ fn note_matched_fields(
         let field = matched_field(row)?;
         if !matched.iter().any(|named| names_the_same(named, &field)) {
             matched.push(field);
+        }
+    }
+    Ok(())
+}
+
+struct ChapterTitle {
+    place: ReadingOrderPlace,
+    title: String,
+}
+
+/// A book's key in its series' reading order, then the book's id, which orders books sharing a key.
+type ReadingOrderPlace = (Vec<u8>, Vec<u8>);
+
+/// Names a chapter for the series that still have room for a reason, since the reasons before it are the ones shown.
+fn note_chapter_titles(
+    connection: &Connection,
+    phrases: &str,
+    found: &[SeriesSummary],
+    findings: &mut [SeriesFindings],
+) -> Result<(), Error> {
+    let mut unexplained: BTreeMap<u32, &mut SeriesFindings> = found
+        .iter()
+        .zip(findings)
+        .filter(|(_, one)| one.matched.len() < MATCHED_FIELDS_NAMED)
+        .map(|(series, one)| (series.local_number, one))
+        .collect();
+    let matches = matches_in_places(
+        connection,
+        CHAPTER_TITLE_MATCHES_FROM,
+        phrases,
+        &unexplained.keys().copied().map(i64::from).collect(),
+        BITS_WITHIN_A_SERIES,
+    )?;
+    let mut earliest: BTreeMap<u32, ChapterTitle> = BTreeMap::new();
+    let mut statement = connection.prepare_cached(MATCHED_CHAPTER_TITLES)?;
+    let mut rows = statement.query(named_params! { ":matches": json_numbers(matches) })?;
+    while let Some(row) = rows.next()? {
+        let series = row.get(0)?;
+        let place = (row.get(1)?, row.get(2)?);
+        if earliest
+            .get(&series)
+            .is_none_or(|named| place < named.place)
+        {
+            let title = row.get(3)?;
+            earliest.insert(series, ChapterTitle { place, title });
+        }
+    }
+    for (series, chapter) in earliest {
+        if let Some(one) = unexplained.get_mut(&series) {
+            one.matched.push(MatchedField::ChapterTitle {
+                title: chapter.title,
+            });
         }
     }
     Ok(())
@@ -288,6 +353,26 @@ mod tests {
         ];
 
         assert_eq!(scratch.query_plan(LISTED_FIELDS), expected);
+    }
+
+    #[test]
+    fn reads_the_matched_chapters_in_the_order_of_their_index_and_each_title_by_its_key() {
+        let scratch = ScratchLibrary::new("matched-chapter-titles-plan");
+
+        assert_eq!(
+            [
+                scratch.query_plan(CHAPTER_TITLE_MATCHES_FROM),
+                scratch.query_plan(MATCHED_CHAPTER_TITLES),
+            ],
+            [
+                vec!["SCAN series_chapter_title_fts VIRTUAL TABLE INDEX 64:M1>"],
+                vec![
+                    "SCAN matched VIRTUAL TABLE INDEX 1:",
+                    "SEARCH book_title_search USING INTEGER PRIMARY KEY (rowid=?)",
+                    "SEARCH book USING PRIMARY KEY (id=?)",
+                ],
+            ]
+        );
     }
 
     #[test]

@@ -116,6 +116,10 @@ pub enum SeriesMatch {
         name: String,
         role: Option<CreditRole>,
     },
+    /// The first chapter in reading order whose own title, from its file's details, holds the words.
+    ChapterTitle {
+        title: String,
+    },
 }
 
 /// The book a series is being read in and the page it was left on, as its Continue card names them.
@@ -137,7 +141,7 @@ pub struct ReadingPlace {
 #[serde(rename_all = "camelCase")]
 pub struct FoundSeries {
     pub series: LibrarySeries,
-    /// The first fields the words matched, the title first, then tags, then people; empty for a search with no words.
+    /// The first fields the words matched, the title first, then tags, then people, then a chapter's title; empty for a search with no words.
     pub matched: Vec<SeriesMatch>,
     pub place: Option<ReadingPlace>,
 }
@@ -158,6 +162,7 @@ impl From<catalog::MatchedField> for SeriesMatch {
                 name,
                 role: role.map(Into::into),
             },
+            catalog::MatchedField::ChapterTitle { title } => Self::ChapterTitle { title },
         }
     }
 }
@@ -303,6 +308,9 @@ mod tests {
                 name: "Author B".to_owned(),
                 role: None,
             },
+            catalog::MatchedField::ChapterTitle {
+                title: "Harbour Gate at Night".to_owned(),
+            },
         ];
 
         let json: Vec<serde_json::Value> = fields
@@ -317,6 +325,7 @@ mod tests {
                 json!({ "field": "tag", "name": "Sea" }),
                 json!({ "field": "person", "name": "Author A", "role": "writer" }),
                 json!({ "field": "person", "name": "Author B", "role": null }),
+                json!({ "field": "chapterTitle", "title": "Harbour Gate at Night" }),
             ]
         );
     }

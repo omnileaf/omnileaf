@@ -58,19 +58,23 @@ function fieldName(match: SeriesMatch): string {
       return match.role === null
         ? m.search_matched_creator()
         : ROLE_NAMES[match.role]();
+    case "chapterTitle":
+      return m.search_matched_chapter_title();
   }
 }
 
-function shownName(
-  match: Exclude<SeriesMatch, { field: "title" }>,
-  usesStandIns: boolean,
-): string {
-  if (!usesStandIns) {
-    return match.name;
+/** The words the field holds, or none where the field's own name says it all: a series' title is above the line, and a chapter's title has no stand-in to show in its place. */
+function shownWords(match: SeriesMatch, usesStandIns: boolean): string | null {
+  switch (match.field) {
+    case "title":
+      return null;
+    case "tag":
+      return usesStandIns ? tagStandIn(match.name) : match.name;
+    case "person":
+      return usesStandIns ? writerStandIn(match.name) : match.name;
+    case "chapterTitle":
+      return usesStandIns ? null : match.title;
   }
-  return match.field === "tag"
-    ? tagStandIn(match.name)
-    : writerStandIn(match.name);
 }
 
 function fieldParts(
@@ -78,13 +82,13 @@ function fieldParts(
   typed: string,
   usesStandIns: boolean,
 ): TitlePart[] {
-  if (match.field === "title") {
+  const words = shownWords(match, usesStandIns);
+  if (words === null) {
     return plain(fieldName(match));
   }
-  const name = shownName(match, usesStandIns);
   return filled(
     m.search_matched_in({ field: fieldName(match), words: FIRST_SLOT }),
-    usesStandIns ? plain(name) : matchedWords(name, typed),
+    usesStandIns ? plain(words) : matchedWords(words, typed),
   );
 }
 

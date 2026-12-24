@@ -11,19 +11,19 @@ use crate::{
     },
 };
 
-/// The series whose title, or one tag or one person's name, holds every phrase.
+/// The series whose title, or one tag, one person's name or one chapter's title, holds every phrase.
 macro_rules! matching_series {
     () => {
         concat!(
             "SELECT rowid AS local_id FROM series_fts WHERE series_fts MATCH :phrases
             UNION ALL ",
-            named_series!()
+            series_matching_beyond_title!()
         )
     };
 }
 
-/// The series one of whose tags or people's names holds every phrase.
-macro_rules! named_series {
+/// The series one of whose tags, people's names or chapters' titles holds every phrase.
+macro_rules! series_matching_beyond_title {
     () => {
         "SELECT series_tag.series_local_id FROM search_name_fts
             JOIN search_name ON search_name.id = search_name_fts.rowid AND search_name.kind = 'tag'
@@ -40,7 +40,10 @@ macro_rules! named_series {
         SELECT series_person.series_local_id FROM search_name_fts
             JOIN search_name ON search_name.id = search_name_fts.rowid AND search_name.kind = 'person'
             JOIN series_person ON series_person.name = search_name.name
-            WHERE search_name_fts MATCH :phrases"
+            WHERE search_name_fts MATCH :phrases
+        UNION ALL
+        SELECT rowid >> 32 FROM series_chapter_title_fts
+            WHERE series_chapter_title_fts MATCH :phrases"
     };
 }
 
@@ -72,20 +75,22 @@ const CONTAINING: Listing<TitlePlace> = listing! {
     sort_position: title_place,
 };
 
-/// Counts the series matched by title from the title index's own matches, then those matched only by a tag or a person.
+/// Counts the series matched by nothing but their titles straight from the title index, and any others from one list of every field's matches, so a series matched in several ways is counted once.
 const MATCHED_COUNT: &str = concat!(
-    "SELECT (SELECT count(*) FROM series_fts
+    "SELECT CASE WHEN EXISTS (",
+    series_matching_beyond_title!(),
+    ") THEN (SELECT count(*) FROM series NOT INDEXED
+        WHERE local_id IN (",
+    matching_series!(),
+    ")
+            AND reading_stage IN (:unstarted, :in_progress, :finished)",
+    counted_conditions!(),
+    ") ELSE (SELECT count(*) FROM series_fts
         CROSS JOIN series ON series.local_id = series_fts.rowid
         WHERE series_fts MATCH :phrases
             AND series.reading_stage IN (:unstarted, :in_progress, :finished)",
     counted_conditions!(),
-    ") + (SELECT count(*) FROM (SELECT DISTINCT series_local_id AS local_id FROM (",
-    named_series!(),
-    ")) AS named
-        CROSS JOIN series ON series.local_id = named.local_id
-        WHERE series.reading_stage IN (:unstarted, :in_progress, :finished)",
-    counted_conditions!(),
-    " AND series.local_id NOT IN (SELECT rowid FROM series_fts WHERE series_fts MATCH :phrases))"
+    ") END"
 );
 
 const CONTAINING_COUNT: &str = concat!(
@@ -235,7 +240,7 @@ mod tests {
     const FIRST_TITLES: &str =
         "SEARCH series USING INDEX series_by_stage_and_title (reading_stage=?)";
     const TITLES_AFTER: &str = "SEARCH series USING INDEX series_by_stage_and_title (reading_stage=? AND (title_key,id)>(?,?))";
-    const MATCHING_TITLES_TAGS_AND_PEOPLE: [&str; 17] = [
+    const MATCHING_FIELDS: [&str; 19] = [
         "COMPOUND QUERY",
         "LEFT-MOST SUBQUERY",
         "SCAN series_fts VIRTUAL TABLE INDEX 0:M1",
@@ -253,12 +258,14 @@ mod tests {
         "SCAN search_name_fts VIRTUAL TABLE INDEX 0:M1",
         "SEARCH search_name USING INTEGER PRIMARY KEY (rowid=?)",
         "SEARCH series_person USING COVERING INDEX series_person_by_name (name=?)",
+        "UNION ALL",
+        "SCAN series_chapter_title_fts VIRTUAL TABLE INDEX 0:M1",
     ];
 
-    /// A count reads the list straight from the union, whose four parts each build a bloom filter.
-    fn matching_titles_tags_and_people_for_a_count() -> Vec<String> {
-        let bloom_filter_after = [2, 6, 12, 16];
-        MATCHING_TITLES_TAGS_AND_PEOPLE
+    /// Asking whether any series is found reads the list straight from the union, whose five parts each build a bloom filter.
+    fn matching_fields_for_any() -> Vec<String> {
+        let bloom_filter_after = [2, 6, 12, 16, 18];
+        MATCHING_FIELDS
             .iter()
             .enumerate()
             .flat_map(|(at, &step)| {
@@ -317,12 +324,12 @@ mod tests {
     }
 
     #[test]
-    fn notes_the_matches_of_the_title_tags_and_people_once_for_the_page() {
+    fn notes_the_matches_of_every_field_once_for_the_page() {
         let scratch = ScratchLibrary::new("note-matches-plan");
 
         assert_eq!(
             scratch.query_plan_after(KEEP_MATCHES, NOTE_MATCHES),
-            MATCHING_TITLES_TAGS_AND_PEOPLE
+            MATCHING_FIELDS
         );
     }
 
@@ -362,49 +369,33 @@ mod tests {
     }
 
     #[test]
-    fn counts_the_titles_from_the_title_index_and_then_the_series_matched_only_by_a_name() {
+    fn counts_from_the_title_index_unless_another_field_matches_and_then_from_one_list_of_all() {
         let scratch = ScratchLibrary::new("search-count-matched-plan");
 
         let plan = scratch.query_plan(MATCHED_COUNT);
 
         let series = "SEARCH series USING INTEGER PRIMARY KEY (rowid=?)";
-        let named = ["COMPOUND QUERY", "LEFT-MOST SUBQUERY"]
-            .into_iter()
-            .chain(MATCHING_TITLES_TAGS_AND_PEOPLE.into_iter().skip(4));
         let expected: Vec<String> = [
             "SCAN CONSTANT ROW",
-            "SCALAR SUBQUERY 3",
-            "SCAN series_fts VIRTUAL TABLE INDEX 0:M1",
-            series,
+            "SCALAR SUBQUERY 4",
+            "COMPOUND QUERY",
+            "LEFT-MOST SUBQUERY",
         ]
         .into_iter()
+        .chain(MATCHING_FIELDS.into_iter().skip(4))
+        .chain(["SCALAR SUBQUERY 12", series, "LIST SUBQUERY 9"])
+        .chain(MATCHING_FIELDS)
         .map(ToOwned::to_owned)
-        .chain(tag_list_steps(2))
+        .chain(tag_list_steps(11))
         .chain(
             [
-                "SCALAR SUBQUERY 11",
-                "CO-ROUTINE named",
-                "CO-ROUTINE (subquery-6)",
-            ]
-            .into_iter()
-            .chain(named)
-            .chain([
-                "SCAN (subquery-6)",
-                "USE TEMP B-TREE FOR DISTINCT",
-                "SCAN named",
-                series,
-            ])
-            .map(ToOwned::to_owned),
-        )
-        .chain(tag_list_steps(9))
-        .chain(
-            [
-                "LIST SUBQUERY 10",
+                "SCALAR SUBQUERY 15",
                 "SCAN series_fts VIRTUAL TABLE INDEX 0:M1",
-                "CREATE BLOOM FILTER",
+                series,
             ]
             .map(ToOwned::to_owned),
         )
+        .chain(tag_list_steps(14))
         .collect();
         assert_eq!(plan, expected);
     }
@@ -427,13 +418,13 @@ mod tests {
             [
                 [
                     "SCAN CONSTANT ROW".to_owned(),
-                    "SCALAR SUBQUERY 7".to_owned(),
+                    "SCALAR SUBQUERY 8".to_owned(),
                     matched_by_stage.to_owned(),
-                    "LIST SUBQUERY 4".to_owned(),
+                    "LIST SUBQUERY 5".to_owned(),
                 ]
                 .into_iter()
-                .chain(matching_titles_tags_and_people_for_a_count())
-                .chain(tag_list_steps(6))
+                .chain(matching_fields_for_any())
+                .chain(tag_list_steps(7))
                 .collect::<Vec<_>>(),
                 [
                     "SCAN CONSTANT ROW".to_owned(),
