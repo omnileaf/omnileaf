@@ -516,7 +516,7 @@ export class RestoreFlow {
         this.#warn(m.backups_book_open());
         break;
       case "failed":
-        this.notices().show(failureNotice(m.backups_undo_failed()));
+        this.#fail(failureNotice(m.backups_undo_failed()));
         break;
       default:
         assertNever(answer);
@@ -538,13 +538,20 @@ export class RestoreFlow {
   }
 
   #warn(title: string): void {
-    this.notices().show(failureNotice(title, MAY_LAPSE));
+    this.#fail(failureNotice(title, MAY_LAPSE));
+  }
+
+  #fail(failure: Notice): void {
+    this.notices().show(failure);
+    this.#works.toldFailure("restoring", () => {
+      this.notices().withdraw(failure);
+    });
   }
 
   #failed(title: string = m.backups_restore_failed()): void {
     const source = this.#source;
     if (!this.#isActive() || this.manner.offersRetry === false) {
-      this.notices().show(failureNotice(title));
+      this.#fail(failureNotice(title));
       return;
     }
     this.#retry = {
@@ -560,7 +567,7 @@ export class RestoreFlow {
         },
       },
     };
-    this.notices().show(this.#retry);
+    this.#fail(this.#retry);
   }
 
   /** Takes away the notice offering another try, once the person has left where it belongs. */

@@ -4,6 +4,7 @@ import type {
   AutomaticBackups,
   BackupWork,
   BackupWorkList,
+  FailureKind,
 } from "#lib/ipc/bindings.ts";
 import { FakeBackupWork } from "#lib/ipc/fake-backup-work.ts";
 import type { Notice, UndoOffer } from "#lib/notices/notices.ts";
@@ -70,7 +71,11 @@ function app(scenario: Scenario = {}) {
       return await command(...args);
     };
   const tracked = work.tracking({
-    backUpNow: gated(commands.backUpNow),
+    backUpNow: gated(() =>
+      nextBackup.failure === undefined
+        ? commands.backUpNow()
+        : { kind: "failed" as const, failure: nextBackup.failure },
+    ),
     saveBackupCopy: gated(commands.saveBackupCopy),
     chooseBackup: gated(commands.chooseBackup),
     chooseRecentBackup: gated(commands.chooseRecentBackup),
@@ -99,18 +104,26 @@ function app(scenario: Scenario = {}) {
     recentBackups: answered(commands.recentBackups),
     foldersToLink: answered(commands.foldersToLink),
     putOffLinkingFolders: answered(commands.putOffLinkingFolders),
-    automaticBackups: answered(() => automaticBackupsWith(DAILY_BACKUPS)),
+    automaticBackups: answered(() => {
+      statusReads += 1;
+      return automaticBackupsWith(DAILY_BACKUPS);
+    }),
     changeAutomaticBackups: answered(() => {
       throw new Error("the page under test changes no settings");
     }),
   };
   const shown: Notice[] = [];
   const offers: UndoOffer[] = [];
+  const withdrawn: Notice[] = [];
+  const nextBackup: { failure?: FailureKind | undefined } = {};
+  let statusReads = 0;
   const notices = {
     show: (notice: Notice) => {
       shown.push(notice);
     },
-    withdraw: vi.fn(),
+    withdraw: (notice: Notice) => {
+      withdrawn.push(notice);
+    },
     offerUndo: (offer: UndoOffer) => {
       offers.push(offer);
     },
@@ -133,7 +146,7 @@ function app(scenario: Scenario = {}) {
     const stop = works.start(
       backupResultsTeller({
         commands: asked,
-        works,
+        works: works.unheld,
         notices: () => notices,
         offersUndo: () => scenario.isFirstLaunch !== true,
         isUndoOn: () => true,
@@ -166,6 +179,9 @@ function app(scenario: Scenario = {}) {
     sight,
     shown,
     offers,
+    withdrawn,
+    nextBackup,
+    statusReads: () => statusReads,
     discarded,
     restoreFlow,
     copy,
@@ -475,6 +491,87 @@ test("a backup let go while nobody saw it arrive asks to be chosen again", async
   expect(titles(at.shown)).toEqual([
     "Couldn’t restore. Choose the backup again.",
   ]);
+});
+
+/** Back up now failed once its page was left, so the app said so. */
+async function failedOnceLeft() {
+  const at = app();
+  at.nextBackup.failure = "crashed";
+  const left = at.backupsPage();
+  at.hold();
+  void left.backUpNow();
+  left.dispose();
+  at.letThrough();
+  await vi.waitFor(() => {
+    expect(at.shown).toHaveLength(1);
+  });
+  at.nextBackup.failure = undefined;
+  return { ...at, failure: at.shown[0] as Notice };
+}
+
+test("new work takes back the failure the app told of the same work before", async () => {
+  const at = await failedOnceLeft();
+  const other = at.copy();
+  other.open();
+  await other.saveCopy();
+  const afterOtherWork = at.withdrawn.length;
+
+  await at.backupsPage().backUpNow();
+
+  expect(at.failure.title).toBe("Couldn’t back up. Nothing was saved.");
+  expect(afterOtherWork).toBe(0);
+  expect(at.withdrawn).toEqual([at.failure]);
+  expect(titles(at.shown).at(-1)).toBe("Backed up");
+});
+
+test("a restore takes back a failure told of an earlier one, whichever way it was begun", async () => {
+  const at = app({ restore: "fails" });
+  const left = at.restoreFlow();
+  await left.choose({ kind: "file" });
+  at.hold();
+  void left.confirm();
+  left.dispose();
+  at.letThrough();
+  await vi.waitFor(() => {
+    expect(at.shown).toHaveLength(1);
+  });
+
+  await at.restoreFlow().choose({ kind: "file" });
+
+  expect(titles(at.withdrawn)).toEqual(["Couldn’t restore. Nothing changed."]);
+});
+
+test("a backup tried again from the app's notice is busy on the open page, which tells its end", async () => {
+  const at = await failedOnceLeft();
+  const page = at.backupsPage();
+  at.hold();
+
+  at.failure.action?.run();
+  await vi.waitFor(() => {
+    expect(at.works.unattended("backingUp")).toBeDefined();
+  });
+  const resuming = page.resume();
+  const wasBusy = page.isBackingUp;
+  const readBefore = at.statusReads();
+  at.letThrough();
+  await resuming;
+  await settled();
+
+  expect(wasBusy).toBe(true);
+  expect(page.isBackingUp).toBe(false);
+  expect(at.statusReads()).toBeGreaterThan(readBefore);
+  expect(page.recent.length).toBeGreaterThan(0);
+  expect(titles(at.shown).slice(1)).toEqual(["Backed up"]);
+});
+
+test("a backup tried again from the app's notice with no page open is told by the app", async () => {
+  const at = await failedOnceLeft();
+
+  at.failure.action?.run();
+  await settled();
+
+  expect(at.withdrawn).toContain(at.failure);
+  expect(titles(at.shown).slice(1)).toEqual(["Backed up"]);
 });
 
 test("a file refused after its page was left is told in the usual words", async () => {

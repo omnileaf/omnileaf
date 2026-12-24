@@ -111,8 +111,7 @@ export class SaveCopy {
         this.password === "" ? null : this.password,
       );
       answer = saved.status === "error" ? undefined : saved.data;
-      isOwn =
-        (await attending.claim(answer?.kind !== "saved")) !== "elsewhere";
+      isOwn = (await attending.claim(answer?.kind !== "saved")) !== "elsewhere";
     } finally {
       this.isSaving = false;
     }
@@ -177,20 +176,24 @@ export class SaveCopy {
 
   #fail(title: string): void {
     this.close();
-    if (!this.#isActive()) {
-      this.notices().show(failureNotice(title, MAY_LAPSE));
-      return;
+    const failure: Notice = this.#isActive()
+      ? {
+          ...failureNotice(title, MAY_LAPSE),
+          action: {
+            label: m.backups_try_again(),
+            run: () => {
+              this.open();
+            },
+          },
+        }
+      : failureNotice(title, MAY_LAPSE);
+    if (this.#isActive()) {
+      this.#retry = failure;
     }
-    this.#retry = {
-      ...failureNotice(title, MAY_LAPSE),
-      action: {
-        label: m.backups_try_again(),
-        run: () => {
-          this.open();
-        },
-      },
-    };
-    this.notices().show(this.#retry);
+    this.notices().show(failure);
+    this.works.toldFailure("savingCopy", () => {
+      this.notices().withdraw(failure);
+    });
   }
 
   #withdrawRetry(): void {

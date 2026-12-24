@@ -241,7 +241,7 @@ export class BackupsPage {
   }
 
   #fail(title: string, offersRetry: boolean): void {
-    this.#shownFailure = offersRetry
+    const failure = offersRetry
       ? {
           ...failureNotice(title),
           action: {
@@ -252,7 +252,11 @@ export class BackupsPage {
           },
         }
       : failureNotice(title, MAY_LAPSE);
-    this.notices().show(this.#shownFailure);
+    this.#shownFailure = failure;
+    this.notices().show(failure);
+    this.works.toldFailure("backingUp", () => {
+      this.notices().withdraw(failure);
+    });
   }
 
   #withdrawFailure(): void {

@@ -579,7 +579,7 @@
         ? backupWorks.start(
             backupResultsTeller({
               commands,
-              works: backupWorks,
+              works: backupWorks.unheld,
               notices: () => notices,
               offersUndo: () => !data.isFirstLaunch,
               isUndoOn: () => undo.rules.isOffered,

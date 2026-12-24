@@ -65,6 +65,14 @@ export interface PageBackupWork {
     ...kinds: readonly BackupWorkKind[]
   ) => BackupWork | undefined;
   readonly follow: (work: BackupWork) => Following;
+  /** Takes a failure's notice back once new work of its kind begins, whoever began it. */
+  readonly toldFailure: (kind: BackupWorkKind, withdraw: () => void) => void;
+}
+
+/** The app's backup work as its pages share it. */
+export interface SharedBackupWork extends PageBackupWork {
+  /** For work begun away from any page of its own, as from a notice: no page holds it, so an open page can take it on and the app tells it otherwise. */
+  readonly unheld: PageBackupWork;
 }
 
 /** The work of a page whose results nothing else follows, so each is its own to tell. */
@@ -78,12 +86,33 @@ export const UNFOLLOWED_WORK: PageBackupWork = {
     result: () => Promise.resolve(undefined),
     leave: () => undefined,
   }),
+  toldFailure: () => undefined,
 };
+
+const RESTORES: readonly BackupWorkKind[] = [
+  "gettingFile",
+  "restoring",
+  "undoing",
+];
+
+/** Whether work of one kind makes a failure of the other old news, as each step of bringing a backup back does for the rest. */
+function takesOver(begun: BackupWorkKind, failed: BackupWorkKind): boolean {
+  return (
+    begun === failed || (RESTORES.includes(begun) && RESTORES.includes(failed))
+  );
+}
 
 interface Hold {
   readonly matches: (work: BackupWork) => boolean;
   /** Whether the work was ever listed, so its absence tells that it was taken off. */
   wasListed: boolean;
+}
+
+interface ToldFailure {
+  readonly kind: BackupWorkKind;
+  /** The newest work known as the failure was told, which it may itself be about. */
+  readonly after: number;
+  readonly withdraw: () => void;
 }
 
 function hasEnded(work: BackupWork): work is EndedWork {
@@ -127,10 +156,11 @@ export function isFailure(outcome: BackupWorkOutcome): boolean {
 }
 
 /** Every piece of backup work the app has, wherever the reader is: what runs, and each result told once, by the page that waits for it or else by the app. */
-export class BackupWorks implements PageBackupWork {
+export class BackupWorks implements SharedBackupWork {
   #list: BackupWorkList = $state.raw({ revision: 0, works: [] });
   #newestId = 0;
   #held: readonly Hold[] = [];
+  #failures: readonly ToldFailure[] = [];
   #waiting: readonly (() => boolean)[] = [];
   #telling: readonly number[] = [];
   #taken: readonly number[] = [];
@@ -186,7 +216,35 @@ export class BackupWorks implements PageBackupWork {
     );
   }
 
+  toldFailure(kind: BackupWorkKind, withdraw: () => void): void {
+    this.#failures = [
+      ...this.#failures,
+      { kind, after: this.#newestId, withdraw },
+    ];
+  }
+
+  get unheld(): PageBackupWork {
+    return {
+      attend: (kind) => {
+        this.#takeBackFailures((failure) => takesOver(kind, failure.kind));
+        return {
+          claim: async () => {
+            await this.#readAgain();
+            return "elsewhere";
+          },
+          leave: () => undefined,
+        };
+      },
+      unattended: (...kinds) => this.unattended(...kinds),
+      follow: (work) => this.follow(work),
+      toldFailure: (kind, withdraw) => {
+        this.toldFailure(kind, withdraw);
+      },
+    };
+  }
+
   attend(kind: BackupWorkKind): Attending {
+    this.#takeBackFailures((failure) => takesOver(kind, failure.kind));
     const earlier = this.#newestId;
     const hold = this.#hold(
       (work) => work.kind.kind === kind && work.id > earlier,
@@ -267,6 +325,14 @@ export class BackupWorks implements PageBackupWork {
     return this.#held.some(({ matches }) => matches(work));
   }
 
+  #takeBackFailures(isOld: (failure: ToldFailure) => boolean): void {
+    const old = this.#failures.filter(isOld);
+    this.#failures = this.#failures.filter((failure) => !old.includes(failure));
+    for (const { withdraw } of old) {
+      withdraw();
+    }
+  }
+
   #mayTell(isFailure: boolean): boolean {
     return this.times.isSeen() && (isFailure || !this.times.isBookOpen());
   }
@@ -306,6 +372,11 @@ export class BackupWorks implements PageBackupWork {
     for (const hold of this.#held) {
       hold.wasListed ||= this.#list.works.some(hold.matches);
     }
+    this.#takeBackFailures(({ kind, after }) =>
+      this.#list.works.some(
+        (work) => work.id > after && takesOver(work.kind.kind, kind),
+      ),
+    );
     this.check();
   }
 
@@ -350,4 +421,5 @@ export class BackupWorks implements PageBackupWork {
   }
 }
 
-export const [getBackupWorks, setBackupWorks] = createContext<PageBackupWork>();
+export const [getBackupWorks, setBackupWorks] =
+  createContext<SharedBackupWork>();

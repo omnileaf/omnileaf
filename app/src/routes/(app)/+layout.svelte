@@ -235,7 +235,7 @@
       folderFinder,
       notices,
       screenshotMode,
-      backupWorks,
+      backupWorks.unheld,
     ).then(() => needsAttention.gather());
   }
 
