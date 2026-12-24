@@ -162,12 +162,14 @@ export class SeriesReadingDirection {
     return this.#chosen ?? "automatic";
   }
 
-  /** The choice a preset saved now carries, where a series nothing was chosen for brings the mode it follows unless its books say it. */
+  /** The choice a preset saved now carries, where a series nothing was chosen for brings the mode set for new series unless its books or its folder name one. */
   get presetChoice(): ReadingModeChoice {
+    const isNamedForIt =
+      this.#saidByBooks !== undefined || this.#fromFolder !== undefined;
     return (
       this.#triedChoice ??
       this.#chosen ??
-      (this.#saidByBooks === undefined ? this.#automatic : "automatic")
+      (isNamedForIt ? "automatic" : this.newSeries.choice)
     );
   }
 

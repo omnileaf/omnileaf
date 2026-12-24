@@ -339,6 +339,33 @@ test("saves the mode a series follows by default, but leaves one its books say t
   expect(shownPreset({ settings, reading: written() }).mode).toBe("automatic");
 });
 
+test.each(["rightToLeft", "longStrip"] as const)(
+  "leaves %s to the app when the folder names it, so applying to all keeps the mode for new series",
+  (folderMode) => {
+    const store = memoryStore();
+    store.setItem(NEW_SERIES, "leftToRight");
+    const target = {
+      settings: new ReaderSettings(store, SERIES),
+      reading: new SeriesReadingDirection(
+        store,
+        SERIES,
+        null,
+        false,
+        folderMode,
+      ),
+    };
+    const before = [target.reading.mode, target.reading.direction];
+    const saved = shownPreset(target);
+    expect(saved.mode).toBe("automatic");
+
+    target.settings.applyTo("all");
+    applyPreset(target, saved);
+
+    expect(store.values.get(NEW_SERIES)).toBe("leftToRight");
+    expect([target.reading.mode, target.reading.direction]).toEqual(before);
+  },
+);
+
 test("keeps a filter still being tried unless the applied preset brings its own", () => {
   const { settings, reading } = reader(memoryStore());
   settings.previewPageFilter("paper");
