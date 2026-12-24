@@ -13,6 +13,7 @@
   import { m } from "#lib/paraglide/messages.js";
   import { bookWords } from "#lib/series-sections/book-number-words.ts";
 
+  import { readyContinueBook } from "./ready-continue-book.svelte.ts";
   import { standInBook } from "./series-stand-ins.ts";
 
   const ICON_SIZE = 16;
@@ -33,6 +34,8 @@
     isWaiting?: boolean;
     onFind: (book: SeriesBook) => void;
   } = $props();
+
+  readyContinueBook(() => book);
 
   const platform = currentPlatform();
   const width = new WindowWidth();
