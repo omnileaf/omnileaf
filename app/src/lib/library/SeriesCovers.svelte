@@ -45,13 +45,14 @@
     type Reveal,
   } from "#lib/virtual-grid/grid-keys.ts";
   import { WindowWidth } from "#lib/page/breakpoints.ts";
+  import { AndroidMotion, fadeIn } from "#lib/page/android-motion.svelte.ts";
   import { currentPlatform, isPhone } from "#lib/page/platform.ts";
   import { showFolderLabel } from "#lib/page/show-file.ts";
   import { TextScale } from "#lib/page/text-scale.svelte.ts";
   import VirtualGrid from "#lib/virtual-grid/VirtualGrid.svelte";
 
   import { AndroidPhone } from "./android-phone.svelte.ts";
-  import { CoverMoves } from "./cover-moves.ts";
+  import { CoverMoves, VIEW_FADE } from "./cover-moves.ts";
   import { coverTileName } from "./cover-tile-name.ts";
   import CoverBadges from "./CoverBadges.svelte";
   import ContinueDisc from "./ContinueDisc.svelte";
@@ -302,6 +303,8 @@
     !usesStandIns && animations?.moves("navigation") === true,
   );
   const moves = new CoverMoves();
+  const viewMotion = new AndroidMotion("navigation");
+  let viewFade: Animation | undefined;
   let drawnSeries = untrack(() => series);
   let drawnView = untrack(() => view);
   let settledChange: LayoutChange | undefined = place?.settledChange;
@@ -372,6 +375,9 @@
           ?.dataset.seriesId
       : undefined;
     const wasMoving = moves.stop();
+    viewFade?.cancel();
+    const isSwitched =
+      (view.display === "list") !== (drawnView.display === "list");
     const from =
       change?.moves === true &&
       !place.isScrolling &&
@@ -394,6 +400,9 @@
     }
     if (from !== undefined && canMoveCovers) {
       moves.play(grid, from);
+    }
+    if (isSwitched) {
+      viewFade = fadeIn(grid, VIEW_FADE, viewMotion.allowed);
     }
   }
 

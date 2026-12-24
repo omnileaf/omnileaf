@@ -11,6 +11,7 @@ import {
 import { scrollerOf } from "#lib/virtual-grid/scroller.ts";
 
 export const COVER_MOVE = "library-cover-move";
+export const VIEW_FADE = "library-view-fade";
 
 const CELL = "[data-series-id]";
 const FARTHEST_OF_VIEW = 0.75;
