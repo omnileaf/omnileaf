@@ -10,12 +10,11 @@ import {
 import type { ListState } from "#lib/paging/paged-list.svelte.ts";
 import type { LeftReading } from "#lib/reader/left-reading.ts";
 
+import { NOTE_KEPT_MS } from "./note-kept.ts";
+
 type BookId = SeriesBook["id"];
 
 export const READING_NOTED = "series-reading-noted";
-
-/** Long enough for a list to measure itself and scroll back to the book, and too short for the reader to have scrolled there. */
-const NOTE_KEPT_MS = 2000;
 
 interface Note {
   readonly book: BookId;

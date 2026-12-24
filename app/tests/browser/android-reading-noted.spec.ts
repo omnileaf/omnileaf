@@ -1,6 +1,7 @@
 import type { Locator, Page } from "@playwright/test";
 
 import { ANIMATIONS_PREFERENCE_KEY } from "../../src/lib/appearance/animations-preference.ts";
+import { NOTE_KEPT_MS } from "../../src/lib/series/note-kept.ts";
 import type { FakeBackend } from "./fake-backend.ts";
 import {
   DEFAULT_BACKEND,
@@ -89,6 +90,29 @@ test.use({
     pageShown: save,
   } satisfies FakeBackend,
 });
+
+/** Holds back only the timer that drops a note, as holding the page's clock would hold its frames too. */
+async function holdNotes(page: Page): Promise<void> {
+  await page.addInitScript((keptMs) => {
+    const start = window.setTimeout.bind(window);
+    const held: (() => void)[] = [];
+    Object.assign(window, {
+      dropNotes: () => {
+        for (const drop of held.splice(0)) {
+          drop();
+        }
+      },
+      setTimeout: (run: () => void, ms?: number, ...rest: unknown[]) =>
+        ms === keptMs ? -held.push(run) : start(run, ms, ...rest),
+    });
+  }, NOTE_KEPT_MS);
+}
+
+async function dropNotes(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    (window as unknown as { dropNotes: () => void }).dropNotes();
+  });
+}
 
 function row(page: Page, index: number): Locator {
   return page.locator('a[data-slot="item"]', {
@@ -322,6 +346,7 @@ test.describe(
     }) => {
       booksAround = LONG_SHELF;
       shelf = shelfReadTo(START_PAGE);
+      await holdNotes(page);
       await notePlayedMotions(page);
       await openSeries(page);
       await scrollToBook(page, readingAt());
@@ -354,6 +379,7 @@ test.describe(
     }) => {
       booksAround = LONG_SHELF;
       shelf = shelfReadTo(START_PAGE);
+      await holdNotes(page);
       await notePlayedMotions(page);
       await openSeries(page);
       await markBook(page, 0, "Mark unread");
@@ -367,6 +393,32 @@ test.describe(
       await expect(row(page, 0)).toBeVisible();
       await framesPassed(page);
       expect(await playedMotions(page, READING_NOTED)).toHaveLength(1);
+    });
+
+    test("lets a note go when its book is not drawn in time", async ({
+      page,
+    }) => {
+      booksAround = LONG_SHELF;
+      shelf = shelfReadTo(START_PAGE);
+      await holdNotes(page);
+      await notePlayedMotions(page);
+      await openSeries(page);
+      await scrollToBook(page, readingAt());
+      await openBook(page);
+      await turnPages(page, 2);
+      await page.goBack();
+      await expect(
+        page.getByRole("list", { name: "Books" }).getByRole("listitem").first(),
+      ).toBeVisible();
+      await scrollList(page, 0);
+      await expect(row(page, 0)).toContainText("Read");
+      await framesPassed(page);
+      await forgetPlayedMotions(page);
+      await dropNotes(page);
+
+      await scrollToBook(page, readingAt());
+      await framesPassed(page);
+      expect(await playedMotions(page, READING_NOTED)).toEqual([]);
     });
   },
 );
