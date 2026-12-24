@@ -156,6 +156,9 @@ async function addThenOpenLibrary(page: Page, add: FakeAdd): Promise<void> {
   await expect(back.or(library).first()).toBeVisible();
   if (await back.isVisible()) {
     await back.click();
+    await expect(
+      page.getByRole("heading", { level: 1, name: "Settings" }),
+    ).toBeFocused();
   }
   await goToLibrary(page);
 }
