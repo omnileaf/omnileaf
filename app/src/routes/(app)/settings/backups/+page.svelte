@@ -159,6 +159,15 @@
     });
   });
 
+  const toldBefore = works.toldByApp;
+  $effect(() => {
+    if (works.toldByApp !== toldBefore) {
+      untrack(() => {
+        void page.load();
+      });
+    }
+  });
+
   const clock = $derived({ now: Date.now(), hourCycle: timeFormat.hourCycle });
   const homePlace = $derived(homeBackupsPlace(homeName, screenshotMode.isOn));
   const status = $derived(page.status);

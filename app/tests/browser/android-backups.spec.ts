@@ -785,6 +785,32 @@ test.describe(
         await expect(notice(page, "Restore undone")).toBeVisible();
       });
 
+      test("an Undo begun from the app's notice is seen on the open page once it ends", async ({
+        page,
+      }) => {
+        await backups(page);
+        await page.getByRole("button", { name: "Restore…" }).tap();
+        await page
+          .getByRole("alertdialog")
+          .getByRole("button", { name: "Restore" })
+          .tap();
+        await expect(
+          page.getByRole("button", { name: "Restoring…" }),
+        ).toBeVisible();
+        await page.goto("/settings");
+        await finish();
+        const restored = notice(page, "Library restored");
+        await expect(restored).toBeVisible();
+        await page.getByRole("link", { name: /^Backups/ }).tap();
+        const card = page.getByRole("button", { name: "Not now" });
+        await expect(card).toBeVisible();
+
+        await restored.getByRole("button", { name: "Undo" }).tap();
+
+        await expect(notice(page, "Restore undone")).toBeVisible();
+        await expect(card).toHaveCount(0);
+      });
+
       /** Waits until the work has ended and the page has nothing left to ask about it. */
       async function expectEndedUntold(page: Page): Promise<void> {
         await expect
