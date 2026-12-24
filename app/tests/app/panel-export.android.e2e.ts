@@ -53,6 +53,7 @@ const LARGE_PAGE = { width: 2600, height: 3400 };
 const LARGE_COVER = xpath(
   `//ul[@aria-label='Series']//a[.//*[normalize-space()='${LARGE_SERIES}']]`,
 );
+const LIBRARY_PAGE = xpath("//main");
 const FIRST_BOOK = xpath("(//main//a[starts-with(@href, '/read/')])[1]");
 const MORE = xpath("//button[starts-with(@aria-label, 'More for ')]");
 const SHOW_CONTROLS = xpath("//button[@aria-label='Show the controls']");
@@ -409,6 +410,37 @@ describeOnEmulator("saving and sharing a panel", (appSession) => {
       ).resolves.toMatch(/Permission Denial|SecurityException/u);
       await pressKey(BACK_KEY);
       await appSession().waitFor(CROPPING);
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  async function listedSeries(): Promise<string[]> {
+    const listing = await call("library_listing", {});
+    const page = (await call("library_series", { after: null, listing })) as {
+      series: { title: string }[];
+    };
+    return page.series.map((series) => series.title);
+  }
+
+  test(
+    "lists no shared panel in the library once its folders are checked again",
+    async () => {
+      const before = await listedSeries();
+      await openReview();
+      const share = await openShareSheet();
+      await pressKey(BACK_KEY);
+      await appSession().waitFor(CROPPING);
+      await leaveTheReader();
+      expect(await shares()).toContain(share);
+
+      await call("rescan_library_folders", {});
+
+      expect(await listedSeries()).toEqual(before);
+      expect(before).not.toContain("panel-share");
+      await openLibraryPage(appSession());
+      const library = await appSession().waitFor(LIBRARY_PAGE);
+      expect(await library.text()).not.toContain("panel-share");
+      expect(await shares()).toContain(share);
     },
     TEST_TIMEOUT_MS,
   );
