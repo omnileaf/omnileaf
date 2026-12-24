@@ -3,6 +3,8 @@ package app.omnileaf
 import android.app.Activity
 import android.content.ActivityNotFoundException
 import android.content.Intent
+import android.net.Uri
+import android.provider.DocumentsContract
 import android.webkit.WebView
 import androidx.activity.result.ActivityResult
 import androidx.appcompat.app.AppCompatActivity
@@ -44,7 +46,7 @@ class PanelExportPlugin(
     private val activity: Activity,
 ) : Plugin(activity) {
     private val previews: PanelPreviews = NativePanelPreviews
-    private val picked = AtomicReference<PickedDocument>()
+    private val picked = AtomicReference<PickedPanel.Usable>()
     private val sheet = PanelShareSheet(activity.applicationContext)
 
     override fun load(webView: WebView) {
@@ -83,26 +85,42 @@ class PanelExportPlugin(
         when (pickedBackup(isAccepted, isCancelled, uri?.scheme)) {
             PickedBackup.Cancelled -> answer(invoke, PanelEnding.Cancelled)
             PickedBackup.Failed -> answer(invoke, PanelEnding.Failed)
-            PickedBackup.Ready -> keep(invoke, ProviderDocument(ResolverAccess(requireNotNull(uri), activity.applicationContext)))
+            PickedBackup.Ready -> keep(invoke, requireNotNull(uri))
         }
     }
 
     private fun keep(
         invoke: Invoke,
-        document: PickedDocument,
+        uri: Uri,
     ) {
+        val context = activity.applicationContext
+        val document = ProviderDocument(ResolverAccess(uri, context))
+        val pick = { document.picked { DocumentsContract.isDocumentUri(context, uri) && !DocumentsContract.isTreeUri(uri) } }
         PANEL_WORK.execute {
-            val ending = TimedSteps().run(transferLimit(0), document::picked) ?: PanelEnding.Failed
-            if (ending == PanelEnding.Picked) picked.set(document)
+            val ending =
+                when (val panel = TimedSteps().run(transferLimit(0), pick)) {
+                    null -> {
+                        PanelEnding.Failed
+                    }
+
+                    PickedPanel.Unknown -> {
+                        PanelEnding.PlaceRefused
+                    }
+
+                    is PickedPanel.Usable -> {
+                        picked.set(panel)
+                        PanelEnding.Picked
+                    }
+                }
             answer(invoke, ending)
         }
     }
 
     @Command
     fun discardPanelDocument(invoke: Invoke) {
-        val document = picked.getAndSet(null)
+        val panel = picked.getAndSet(null)
         PANEL_WORK.execute {
-            document?.let { TimedSteps().run(transferLimit(0), { it.discard() }) }
+            panel?.let { TimedSteps().run(transferLimit(0), { it.discard() }) }
             answer(invoke, PanelEnding.Cancelled)
         }
     }
@@ -110,7 +128,7 @@ class PanelExportPlugin(
     @Command
     fun savePanel(invoke: Invoke) {
         val token = invoke.parseArgs(ApprovedPanelArgs::class.java).token
-        val document = picked.getAndSet(null) ?: return answer(invoke, PanelEnding.Failed)
+        val panel = picked.getAndSet(null) ?: return answer(invoke, PanelEnding.Failed)
         PANEL_WORK.execute {
             val png = previews.png(token)
             val isAwaited = AtomicBoolean(true)
@@ -118,8 +136,8 @@ class PanelExportPlugin(
             val ending =
                 TimedSteps().run(
                     transferLimit(2L * (png?.size ?: 0)),
-                    { savePanel(document, png, permission) },
-                    { late -> if (late == PanelEnding.Saved) document.delete() },
+                    { savePanel(panel, png, permission) },
+                    { late -> if (late == PanelEnding.Saved) panel.undoLate() },
                 )
             isAwaited.set(false)
             answer(invoke, ending ?: PanelEnding.Failed)

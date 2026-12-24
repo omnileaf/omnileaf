@@ -3,7 +3,7 @@ package app.omnileaf
 import java.io.InputStream
 import java.io.OutputStream
 
-/** What a picked document is known to hold; only one known to hold nothing is ever written to. */
+/** What a picked document is known to hold. */
 internal enum class DocumentContent {
     NOTHING,
     SOMETHING,
@@ -19,7 +19,13 @@ internal interface PickedDocument {
     /** Opens the document without emptying it, so an open that comes late cannot undo a save made since. */
     fun write(): OutputStream?
 
+    /** Opens the document and empties it, though a provider may leave what it held. */
+    fun replace(): OutputStream?
+
     fun read(): InputStream?
+
+    /** The size the provider gives the document, or null where it gives none or two that differ. */
+    fun size(): Long?
 
     fun delete()
 }

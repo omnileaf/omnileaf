@@ -18,6 +18,9 @@ internal interface DocumentAccess {
     /** A regular file opened here is on its storage once it has closed without failing. */
     fun openToWrite(): OutputStream?
 
+    /** Opens it the same way, asking the provider to empty it first. */
+    fun openToReplace(): OutputStream?
+
     fun delete()
 }
 
@@ -36,11 +39,13 @@ internal class ProviderDocument(
         }
     }
 
-    fun size(): Long? = sizes().filter { it >= 0 }.distinct().singleOrNull()
+    override fun size(): Long? = sizes().filter { it >= 0 }.distinct().singleOrNull()
 
     private fun sizes(): List<Long> = listOfNotNull(reached(access::listedSize), reached(access::fileSize))
 
     override fun write() = access.openToWrite()
+
+    override fun replace() = access.openToReplace()
 
     override fun read() = access.openToRead()
 
@@ -60,8 +65,12 @@ internal class ResolverAccess(
 
     override fun openToRead() = resolver.openInputStream(uri)
 
-    override fun openToWrite(): OutputStream? =
-        resolver.openAssetFileDescriptor(uri, "w")?.let { opened ->
+    override fun openToWrite() = open("w")
+
+    override fun openToReplace() = open("wt")
+
+    private fun open(mode: String): OutputStream? =
+        resolver.openAssetFileDescriptor(uri, mode)?.let { opened ->
             val file = opened.parcelFileDescriptor
             syncedOutput(opened.createOutputStream(), file.statSize) { file.fileDescriptor.sync() }
         }

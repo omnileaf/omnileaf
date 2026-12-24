@@ -89,6 +89,8 @@ private class FolderDocument(
         }
     }
 
+    override fun replace(): OutputStream? = throw AssertionError("a backup never empties a document that holds something")
+
     override fun read(): InputStream? = folder.readBack(folder.fileAt(name).bytes)
 
     override fun delete() {

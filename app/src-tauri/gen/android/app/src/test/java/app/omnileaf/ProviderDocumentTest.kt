@@ -24,6 +24,11 @@ private class ProviderAnswers(
         return null
     }
 
+    override fun openToReplace(): OutputStream? {
+        changes += "replace"
+        return null
+    }
+
     override fun delete() {
         changes += "delete"
     }
@@ -87,17 +92,13 @@ class ProviderDocumentTest {
         for (stream in listOf(offline, nothing)) {
             val answers = ProviderAnswers(stream = stream)
             val document = ProviderDocument(answers)
-            val taken = SavePermission(isLive = { false })
+            val made = PickedPanel.Made(document)
 
-            val endings =
-                listOf(
-                    document.picked(),
-                    savePanel(document, byteArrayOf(1), SavePermission(isLive = { true })),
-                    savePanel(document, png = null, taken),
-                )
-            document.discard()
+            val ending = savePanel(made, byteArrayOf(1), SavePermission(isLive = { true }))
+            made.discard()
 
-            assertEquals(List(endings.size) { PanelEnding.PlaceRefused }, endings)
+            assertEquals(PickedPanel.Unknown, document.picked { true })
+            assertEquals(PanelEnding.PlaceRefused, ending)
             assertEquals(emptyList<String>(), answers.changes)
         }
     }

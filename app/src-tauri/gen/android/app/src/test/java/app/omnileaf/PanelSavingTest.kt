@@ -14,9 +14,10 @@ import java.io.OutputStream
 
 private class MemoryDocument(
     private var content: ByteArray? = ByteArray(0),
+    private val isEmptiedToReplace: Boolean = true,
+    private val listedSize: (Int) -> Long? = { it.toLong() },
 ) : PickedDocument {
-    var wasOpenedToWrite = false
-        private set
+    val changes = mutableListOf<String>()
     var written = 0
         private set
     val bytes: ByteArray?
@@ -24,9 +25,21 @@ private class MemoryDocument(
 
     override fun content() = if (content?.isNotEmpty() == true) DocumentContent.SOMETHING else DocumentContent.NOTHING
 
+    override fun size() = listedSize(content?.size ?: 0)
+
     override fun write(): OutputStream {
-        wasOpenedToWrite = true
-        content = ByteArray(0)
+        changes += "write"
+        return output()
+    }
+
+    override fun replace(): OutputStream {
+        changes += "replace"
+        if (isEmptiedToReplace) content = ByteArray(0)
+        return output()
+    }
+
+    private fun output(): OutputStream {
+        val held = content ?: throw IOException("deleted")
         return object : ByteArrayOutputStream() {
             override fun write(
                 buffer: ByteArray,
@@ -34,7 +47,7 @@ private class MemoryDocument(
                 length: Int,
             ) {
                 super.write(buffer, offset, length)
-                content = toByteArray()
+                content = toByteArray() + held.drop(size())
                 written = size()
             }
         }
@@ -43,12 +56,14 @@ private class MemoryDocument(
     override fun read(): InputStream = ByteArrayInputStream(content ?: throw IOException("deleted"))
 
     override fun delete() {
+        changes += "delete"
         content = null
     }
 }
 
 class PanelSavingTest {
     private val png = ByteArray(3 * DEFAULT_BUFFER_SIZE) { it.toByte() }
+    private val older = ByteArray(png.size + 1) { 1 }
 
     @Test
     fun writesExactlyTheApprovedBytes() {
@@ -67,7 +82,7 @@ class PanelSavingTest {
         val ending = savePanel(document, png) { false }
 
         assertEquals(PanelEnding.Expired, ending)
-        assertFalse(document.wasOpenedToWrite)
+        assertFalse("write" in document.changes)
         assertNull(document.bytes)
     }
 
@@ -78,7 +93,7 @@ class PanelSavingTest {
         val ending = savePanel(document, png = null) { true }
 
         assertEquals(PanelEnding.Expired, ending)
-        assertFalse(document.wasOpenedToWrite)
+        assertFalse("write" in document.changes)
         assertNull(document.bytes)
     }
 
@@ -115,23 +130,124 @@ class PanelSavingTest {
     }
 
     @Test
-    fun aSaveNeverReplacesOrDeletesAFileThatIsAlreadyThere() {
-        val other = "another file".toByteArray()
-        val document = MemoryDocument(other)
+    fun aFileTheReaderPickedIsEmptiedAndHoldsExactlyTheApprovedBytes() {
+        val document = MemoryDocument(older)
 
-        val endings = listOf(savePanel(document, png) { true }, savePanel(document, png = null) { false })
-        document.discard()
+        val ending = savePanel(document, png) { true }
 
-        assertEquals(listOf(PanelEnding.NameTaken, PanelEnding.NameTaken), endings)
-        assertFalse(document.wasOpenedToWrite)
-        assertArrayEquals(other, document.bytes)
+        assertEquals(PanelEnding.Saved, ending)
+        assertArrayEquals(png, document.bytes)
+        assertEquals(listOf("replace"), document.changes)
+    }
+
+    @Test
+    fun aFileTheReaderPickedIsUntouchedOnceThePreviewMayNotLeave() {
+        val document = MemoryDocument(older)
+
+        val endings = listOf(savePanel(document, png) { false }, savePanel(document, png = null) { true })
+        PickedPanel.Existing(document).discard()
+
+        assertEquals(listOf(PanelEnding.Expired, PanelEnding.Expired), endings)
+        assertEquals(emptyList<String>(), document.changes)
+        assertArrayEquals(older, document.bytes)
+    }
+
+    @Test
+    fun aPreviewTakenBackJustBeforeTheWriteLeavesTheFileUntouched() {
+        val document = MemoryDocument(older)
+        var asked = 0
+
+        val ending = savePanel(document, png) { ++asked == 1 }
+
+        assertEquals(PanelEnding.Expired, ending)
+        assertEquals(emptyList<String>(), document.changes)
+        assertArrayEquals(older, document.bytes)
+    }
+
+    @Test
+    fun aFileItsProviderDidNotEmptyIsAFailedSaveAndIsKept() {
+        val document = MemoryDocument(older, isEmptiedToReplace = false)
+
+        val ending = savePanel(document, png) { true }
+
+        assertEquals(PanelEnding.Failed, ending)
+        assertEquals(listOf("replace"), document.changes)
+        assertEquals(older.size, document.bytes?.size)
+    }
+
+    @Test
+    fun aFileItsProviderListsAsLargerThanThePictureIsAFailedSaveThoughItReadsBack() {
+        val document = MemoryDocument(older, listedSize = { older.size.toLong() })
+
+        val ending = savePanel(document, png) { true }
+
+        assertEquals(PanelEnding.Failed, ending)
+        assertEquals(listOf("replace"), document.changes)
+    }
+
+    @Test
+    fun aProviderThatGivesNoSizeIsTakenByWhatItReadsBack() {
+        val document = MemoryDocument(older, listedSize = { null })
+
+        assertEquals(PanelEnding.Saved, savePanel(document, png) { true })
+    }
+
+    @Test
+    fun aReplacementTakenBackHalfwayLeavesTheFileEmptyAndNeverDeletesIt() {
+        val document = MemoryDocument(older)
+        var isLive = true
+
+        val ending =
+            savePanel(document, png) {
+                isLive = isLive && document.written == 0
+                isLive
+            }
+
+        assertEquals(PanelEnding.Expired, ending)
+        assertTrue(document.written in 1 until png.size)
+        assertEquals(listOf("replace", "replace"), document.changes)
+        assertArrayEquals(ByteArray(0), document.bytes)
+    }
+
+    @Test
+    fun aReplacementNobodyWaitsForAnyMoreLeavesTheFileToTheSaveAfterIt() {
+        val document = MemoryDocument(older)
+
+        savePanel(document, png, SavePermission(isLive = { true }, isAwaited = { document.written == 0 }))
+        PickedPanel.Existing(document).undoLate()
+
+        assertEquals(listOf("replace"), document.changes)
+    }
+
+    @Test
+    fun aFileFromOutsideADocumentsProviderIsNeverReplaced() {
+        val file = MemoryDocument(older).picked { false }
+        val made = MemoryDocument().picked { false }
+
+        assertEquals(PickedPanel.Unknown, file)
+        assertTrue(made is PickedPanel.Made)
+    }
+
+    @Test
+    fun aDocumentThePickerMadeThatWasFilledSinceIsNeitherWrittenNorDeleted() {
+        val document = MemoryDocument()
+        val made = document.picked { true } as PickedPanel.Usable
+        document.write().use { it.write(older) }
+        document.changes.clear()
+
+        val ending = savePanel(made, png, SavePermission(isLive = { true }))
+        made.discard()
+
+        assertEquals(PanelEnding.Failed, ending)
+        assertEquals(emptyList<String>(), document.changes)
+        assertArrayEquals(older, document.bytes)
     }
 
     @Test
     fun givesBackADocumentTheReaderMadeAndDidNotUse() {
         val document = MemoryDocument()
 
-        document.discard()
+        PickedPanel.Made(document).discard()
 
         assertNull(document.bytes)
     }
@@ -143,7 +259,7 @@ class PanelSavingTest {
         val ending = savePanel(document, png, SavePermission(isLive = { true }, isAwaited = { false }))
 
         assertEquals(PanelEnding.Failed, ending)
-        assertFalse(document.wasOpenedToWrite)
+        assertFalse("write" in document.changes)
         assertArrayEquals(ByteArray(0), document.bytes)
     }
 
@@ -154,7 +270,7 @@ class PanelSavingTest {
 
         savePanel(document, png, SavePermission(isLive = { true }, isAwaited = { ++asked == 1 }))
 
-        assertFalse(document.wasOpenedToWrite)
+        assertFalse("write" in document.changes)
         assertArrayEquals(ByteArray(0), document.bytes)
     }
 
@@ -194,14 +310,22 @@ class PanelSavingTest {
     @Test
     fun aDocumentThatCannotBeReadIsNeitherWrittenNorDeleted() {
         val unread = UnreadDocument()
+        val picks = listOf(PickedPanel.Made(unread), PickedPanel.Existing(unread))
 
-        val endings = listOf(unread.picked(), savePanel(unread, png) { true }, savePanel(unread, png = null) { false })
-        unread.discard()
+        val endings = picks.map { savePanel(it, png, SavePermission(isLive = { true })) }
+        picks.forEach { it.discard() }
 
-        assertEquals(List(endings.size) { PanelEnding.PlaceRefused }, endings)
+        assertEquals(PickedPanel.Unknown, unread.picked { true })
+        assertEquals(List(picks.size) { PanelEnding.PlaceRefused }, endings)
         assertEquals(emptyList<String>(), unread.changes)
     }
 }
+
+private fun savePanel(
+    document: PickedDocument,
+    png: ByteArray?,
+    permission: SavePermission,
+) = savePanel(document.picked { true } as PickedPanel.Usable, png, permission)
 
 private fun savePanel(
     document: PickedDocument,
@@ -218,6 +342,13 @@ private class UnreadDocument : PickedDocument {
         changes += "write"
         return ByteArrayOutputStream()
     }
+
+    override fun replace(): OutputStream {
+        changes += "replace"
+        return ByteArrayOutputStream()
+    }
+
+    override fun size(): Long? = null
 
     override fun read(): InputStream = throw IOException("offline")
 
