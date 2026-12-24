@@ -104,6 +104,7 @@
 
   const DRAG_ZONES = `[data-sheet-handle], [${SHEET_DRAG_ZONE}]`;
   const READER_DRAG_HANDLE = "[data-sheet-handle]";
+  const TAB = '[role="tab"]';
   const HANDLE =
     "mbs-sheet-handle-gap shrink-0 self-center rounded-full bg-sheet-handle block-sheet-handle-block inline-sheet-handle";
   const READER_HANDLE =
@@ -319,13 +320,26 @@
 
   function hasReaderHeaderAction(target: Element): boolean {
     const button = target.closest("button");
-    return button !== null && !button.matches(READER_DRAG_HANDLE);
+    return button !== null && !button.matches(`${READER_DRAG_HANDLE}, ${TAB}`);
+  }
+
+  function scrollsTabsSideways(target: Element): boolean {
+    const row = target.closest('[role="tablist"]');
+    return (
+      row !== null &&
+      row.scrollWidth > row.clientWidth &&
+      !readerDrag.isDragging
+    );
   }
 
   function consumeTouchMove(event: TouchEvent): void {
     if (
       event.cancelable &&
-      !(event.target instanceof Element && hasReaderHeaderAction(event.target))
+      !(
+        event.target instanceof Element &&
+        (hasReaderHeaderAction(event.target) ||
+          scrollsTabsSideways(event.target))
+      )
     ) {
       event.preventDefault();
     }
