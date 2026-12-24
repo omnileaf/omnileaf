@@ -74,6 +74,9 @@ const TAPS_APART_MS = 150;
 const BUSY_MS = 400;
 const TOUCH_HANDOVER_MS = 10;
 const SHORT_DRAG_PX = -30;
+const BUSY_REQUEST = "/busy-until-answered";
+const EARLY_LANDINGS_MS = [0, 100, 300];
+const FINGER_HANDOVER_MS = 50;
 const AWAY_FROM_THE_TAP = { x: 60, y: 160 };
 const ARROW_RIGHT = {
   key: "ArrowRight",
@@ -1484,6 +1487,93 @@ test(
   { tag: "@native" },
   async ({ page }) => {
     await expectZoomedPagePans(page);
+  },
+);
+
+/** Holds the page busy from the second press until the returned call lets it go, on a request it waits for, so it uses no processor time. */
+async function holdBusyFromTheSecondPress(
+  page: Page,
+): Promise<{ isBusy: Promise<undefined>; letGo: () => void }> {
+  const busy = Promise.withResolvers<undefined>();
+  const held = Promise.withResolvers<undefined>();
+  await page.route(`**${BUSY_REQUEST}`, async (route) => {
+    busy.resolve(undefined);
+    await held.promise;
+    await route.fulfill({ body: "" });
+  });
+  await page.evaluate((url) => {
+    let presses = 0;
+    addEventListener(
+      "pointerdown",
+      () => {
+        presses += 1;
+        if (presses === 2) {
+          const request = new XMLHttpRequest();
+          request.open("GET", url, false);
+          request.send();
+        }
+      },
+      { capture: true },
+    );
+  }, BUSY_REQUEST);
+  return {
+    isBusy: busy.promise,
+    letGo: () => {
+      held.resolve(undefined);
+    },
+  };
+}
+
+interface EarlyFinger {
+  readonly landsAfterMs: number;
+  readonly gesture: (from: Point) => Promise<void>[];
+}
+
+/** Double taps the middle of a page that is then busy, and lets the page go once the finger has made its gesture. */
+async function doubleTapThenLandEarly(
+  page: Page,
+  session: CDPSession,
+  { landsAfterMs, gesture }: EarlyFinger,
+): Promise<Point> {
+  const middle = await centreOf(
+    page.getByRole("button", { name: "Show the controls" }),
+  );
+  const { isBusy, letGo } = await holdBusyFromTheSecondPress(page);
+  await tap(session, middle);
+  const pressed = fingerDown(session, middle);
+  await isBusy;
+  const lifted = liftFinger(session);
+  await new Promise((landed) => setTimeout(landed, landsAfterMs));
+  const moves = gesture(middle);
+  await new Promise((handedOver) => setTimeout(handedOver, FINGER_HANDOVER_MS));
+  letGo();
+  await Promise.all([pressed, lifted, ...moves]);
+  return middle;
+}
+
+test.describe(
+  "a finger back on the page before a busy page has zoomed it",
+  { tag: "@native" },
+  () => {
+    for (const landsAfterMs of EARLY_LANDINGS_MS) {
+      test(`keeps the zoom when the finger lands ${String(landsAfterMs)} ms after the double tap`, async ({
+        page,
+      }) => {
+        await servePages(page);
+        await openBookWith(page, { pageTurn: "slide" });
+        const session = await page.context().newCDPSession(page);
+        await hideControls(page, session);
+
+        await doubleTapThenLandEarly(page, session, {
+          landsAfterMs,
+          gesture: (at) => [fingerDown(session, at)],
+        });
+        await waitPastDoubleTap(page);
+        await liftFinger(session);
+
+        await expect(page.getByText("200%", { exact: false })).toBeVisible();
+      });
+    }
   },
 );
 

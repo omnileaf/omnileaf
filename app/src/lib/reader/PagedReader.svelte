@@ -181,6 +181,12 @@
     PageTurn,
     number
   >;
+  interface ReaderPress {
+    readonly pointerId: number;
+    readonly isInWindow: boolean;
+    readonly isSecondTap: boolean;
+  }
+
   const PREVIOUS_BOOK_AT = -1;
   const TURNS_BEFORE_UP_NEXT = 2;
   const LATE_TIMER_MS = 16;
@@ -1907,9 +1913,8 @@
   let waitingTap: ReturnType<typeof setTimeout> | undefined;
   let tappedWith = "";
   let applyMouseZoomPoint: (() => void) | undefined;
-  let isSecondTap = false;
-  /** A page that was busy can get both presses of a double tap before either click. */
-  let isPressInWindow = false;
+  /** The last two presses, newest first, since a busy page can get the press after a tap before that tap's click. */
+  let presses: readonly ReaderPress[] = [];
   let isUntouchedSincePagedInto = untrack(() => isPagedInto);
   let isSecondTapOfTheTurnIn = false;
 
@@ -1951,15 +1956,16 @@
     if (event.currentTarget instanceof HTMLElement) {
       event.currentTarget.blur();
     }
+    const press = pressOf(event);
     const isZoomTap =
-      isSecondTap || (isPressInWindow && waitingTap !== undefined);
+      press !== undefined &&
+      (press.isSecondTap || (press.isInWindow && waitingTap !== undefined));
+    presses = presses.filter((kept) => kept !== press);
     dropWaitingTap();
-    isSecondTap = false;
     if (swipe.isClickASwipe()) {
       return;
     }
     if (isZoomTap) {
-      isPressInWindow = false;
       zoomOnDoubleTap(event);
       return;
     }
@@ -1985,6 +1991,13 @@
   function dropWaitingTap(): void {
     clearTimeout(waitingTap);
     waitingTap = undefined;
+  }
+
+  /** WebKit and Chromium name the finger behind a click, and a click that names none belongs to the last press. */
+  function pressOf(click: MouseEvent): ReaderPress | undefined {
+    const pointerId =
+      click instanceof PointerEvent ? click.pointerId : undefined;
+    return presses.find((press) => press.pointerId === pointerId) ?? presses[0];
   }
 
   function zoomOnDoubleTap(event: MouseEvent): void {
@@ -2075,9 +2088,10 @@
     swipe.started(event);
     tappedWith = event.pointerType;
     dragFrom = 0;
-    const press = notePress(event);
-    isPressInWindow = !isOffPages && tapWindow.isSecondTap(press);
-    isSecondTap = isPressInWindow && waitingTap !== undefined;
+    const isInWindow = tapWindow.isSecondTap(notePress(event)) && !isOffPages;
+    const isSecondTap = isInWindow && waitingTap !== undefined;
+    const { pointerId } = event;
+    presses = [{ pointerId, isInWindow, isSecondTap }, ...presses.slice(0, 1)];
     if (isSecondTap) {
       dropWaitingTap();
     }
