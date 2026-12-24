@@ -1,5 +1,13 @@
 <script lang="ts">
   import { OutlinedSelect } from "./index.ts";
+
+  let {
+    onChoose = () => undefined,
+    onChoiceSettled = () => undefined,
+  }: {
+    onChoose?: (value: string) => void;
+    onChoiceSettled?: () => void;
+  } = $props();
 </script>
 
 <div class="bg-background p-lg">
@@ -10,6 +18,7 @@
       { value: "longStrip", label: "Long strip" },
     ]}
     value="paged"
-    onChoose={() => undefined}
+    {onChoose}
+    {onChoiceSettled}
   />
 </div>
