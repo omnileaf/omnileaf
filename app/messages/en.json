@@ -1641,6 +1641,23 @@
       }
     }
   ],
+  "stand_in_series_gap_note": [
+    {
+      "declarations": [
+        "input count",
+        "input gaps",
+        "local countPlural = count: plural",
+        "local formattedCount = count: number",
+        "local gapsPlural = gaps: plural"
+      ],
+      "selectors": ["countPlural", "gapsPlural"],
+      "match": {
+        "countPlural=one, gapsPlural=*": "{formattedCount} book isn’t in the folder. The gap keeps the others in place.",
+        "countPlural=other, gapsPlural=one": "{formattedCount} books aren’t in the folder. The gap keeps the others in place.",
+        "countPlural=other, gapsPlural=other": "{formattedCount} books aren’t in the folder. The gaps keep the others in place."
+      }
+    }
+  ],
   "stand_in_unnumbered_book": "{series} · Book",
   "stand_in_writer": "Writer {number}",
   "stand_in_artist": "Artist {number}",

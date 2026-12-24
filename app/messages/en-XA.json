@@ -1641,6 +1641,23 @@
       }
     }
   ],
+  "stand_in_series_gap_note": [
+    {
+      "declarations": [
+        "input count",
+        "input gaps",
+        "local countPlural = count: plural",
+        "local formattedCount = count: number",
+        "local gapsPlural = gaps: plural"
+      ],
+      "selectors": ["countPlural", "gapsPlural"],
+      "match": {
+        "countPlural=one, gapsPlural=*": "⟦{formattedCount} ƀööķ íšñ’ţ íñ ţĥé ƒöļðéŕ. Ţĥé ĝáþ ķééþš ţĥé öţĥéŕš íñ þļáçé.·······························⟧",
+        "countPlural=other, gapsPlural=one": "⟦{formattedCount} ƀööķš áŕéñ’ţ íñ ţĥé ƒöļðéŕ. Ţĥé ĝáþ ķééþš ţĥé öţĥéŕš íñ þļáçé.································⟧",
+        "countPlural=other, gapsPlural=other": "⟦{formattedCount} ƀööķš áŕéñ’ţ íñ ţĥé ƒöļðéŕ. Ţĥé ĝáþš ķééþ ţĥé öţĥéŕš íñ þļáçé.································⟧"
+      }
+    }
+  ],
   "stand_in_unnumbered_book": "⟦{series} · Ɓööķ······⟧",
   "stand_in_writer": "⟦Ŵŕíţéŕ {number}······⟧",
   "stand_in_artist": "⟦Áŕţíšţ {number}······⟧",

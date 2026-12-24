@@ -95,7 +95,7 @@
 </script>
 
 {#if noted !== undefined}
-  <SectionNote section={noted} {series} />
+  <SectionNote section={noted} {series} {usesStandIns} />
 {/if}
 {#if view === "books"}
   {#if books !== undefined}
