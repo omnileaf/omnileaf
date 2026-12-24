@@ -16,7 +16,7 @@ const AFTER_IT = 2;
 
 interface CoreAsked {
   readonly order: string[];
-  readonly readied: [string, string][];
+  readonly readied: [string, string, string][];
   readonly generations: string[];
   readonly dropped: string[];
 }
@@ -44,9 +44,9 @@ test.use({
     },
     seriesBooks: (id, listing, after) =>
       shelf.backend().seriesBooks(id, listing, after),
-    readyBook: (id, crop, generation) => {
+    readyBook: (id, crop, cause, generation) => {
       asked.order.push("ready");
-      asked.readied.push([id, crop]);
+      asked.readied.push([id, crop, cause]);
       asked.generations.push(generation);
       return null;
     },
@@ -86,7 +86,7 @@ test.describe("readying the book Continue names", { tag: "@native" }, () => {
 
     await expect
       .poll(() => asked.readied)
-      .toEqual([[idOf(CONTINUED), "whole"]]);
+      .toEqual([[idOf(CONTINUED), "whole", "seriesShown"]]);
     expect(asked.dropped).toEqual([]);
   });
 
@@ -127,7 +127,7 @@ test.describe("readying the book Continue names", { tag: "@native" }, () => {
 
     await emitFakeEvent(page, LIBRARY_CHANGED);
 
-    await expect.poll(() => asked.readied.at(-1)).toEqual([next, "whole"]);
+    await expect.poll(() => asked.readied.at(-1)).toEqual([next, "whole", "seriesShown"]);
     expect(asked.dropped).toContain(stale);
   });
 
@@ -145,13 +145,13 @@ test.describe("readying the book Continue names", { tag: "@native" }, () => {
     await expect(page.locator("[aria-busy=true]").first()).toBeVisible();
     await framesPassed(page);
 
-    expect(asked.readied).toEqual([[idOf(CONTINUED), "whole"]]);
+    expect(asked.readied).toEqual([[idOf(CONTINUED), "whole", "seriesShown"]]);
     releaseEvery(seriesReads);
     await expect
       .poll(() => asked.readied)
       .toEqual([
-        [idOf(CONTINUED), "whole"],
-        [idOf(AFTER_IT), "whole"],
+        [idOf(CONTINUED), "whole", "seriesShown"],
+        [idOf(AFTER_IT), "whole", "seriesShown"],
       ]);
   });
 

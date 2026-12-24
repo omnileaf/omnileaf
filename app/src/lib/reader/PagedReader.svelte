@@ -759,7 +759,7 @@
       return;
     }
     const generation = nextBookGeneration();
-    void commands.readyBook(nextBookId, crop, generation);
+    void commands.readyBook(nextBookId, crop, "upNext", generation);
     return () => {
       void commands.dropReadyBook(generation);
     };

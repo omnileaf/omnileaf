@@ -96,7 +96,7 @@ async fn opens_the_book_continue_names_made_ready_on_its_series_page_within_4_ms
             async |(shelf, next)| {
                 let book = shelf.books[*next];
                 *next += 1;
-                shelf.ready(book).await;
+                shelf.ready_as_its_series_shows(book).await;
                 book
             },
             async |(shelf, _), book| {

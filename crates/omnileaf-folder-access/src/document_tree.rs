@@ -405,8 +405,8 @@ mod tests {
     use std::io::{Seek, SeekFrom};
 
     use omnileaf_engine::{
-        BookId, Library, LibraryListing, PageCrop, ReadyBookRequest, ResourceRouter, RootLocator,
-        SeriesBookListing, SystemClock,
+        BookId, Library, LibraryListing, PageCrop, ReadyBookRequest, ReadyCause, ResourceRouter,
+        RootLocator, SeriesBookListing, SystemClock,
     };
     use omnileaf_testkit::{ScratchFolder, write_sample_library};
 
@@ -1074,6 +1074,9 @@ mod tests {
         );
     }
 
+    const ON_DEVICE: &str = "com.android.externalstorage.documents";
+    const IN_A_CLOUD: &str = "documents.test";
+
     struct SharedShelf {
         documents: Arc<FakeDocuments>,
         library: Library,
@@ -1082,7 +1085,7 @@ mod tests {
     }
 
     impl SharedShelf {
-        async fn just_launched() -> Self {
+        async fn just_launched(provider: &str) -> Self {
             let documents = FakeDocuments::new();
             write_sample_library(documents.folder.path()).unwrap();
             let folders = ["shelf-home", "shelf-cache", "shelf-copies"].map(ScratchFolder::new);
@@ -1107,7 +1110,7 @@ mod tests {
                         kept_copies.clone(),
                     ))
                 }));
-            let uri = TreeUri::parse("content://documents.test/tree/primary%3AComics".to_owned());
+            let uri = TreeUri::parse(format!("content://{provider}/tree/primary%3AComics"));
             let tree = AndroidTree::new(uri.unwrap(), TREE_NAME.to_owned(), String::new()).unwrap();
             library
                 .add_folder(RootLocator::AndroidTree(tree))
@@ -1122,40 +1125,48 @@ mod tests {
             }
         }
 
-        async fn ready(&self, book: BookId) {
+        async fn ready(&self, book: BookId, cause: ReadyCause) -> (usize, usize) {
             let request = ReadyBookRequest {
                 book,
                 crop: PageCrop::Whole,
+                cause,
                 generation: 1,
             };
+            let before = self.asked();
             self.router.ready_book(&self.library, request).await;
+            self.asked_since(before)
+        }
+
+        fn asked(&self) -> (usize, usize) {
+            (
+                self.documents.listings.load(Ordering::SeqCst),
+                self.documents.opens.load(Ordering::SeqCst),
+            )
+        }
+
+        fn asked_since(&self, (listings, opens): (usize, usize)) -> (usize, usize) {
+            let now = self.asked();
+            (now.0 - listings, now.1 - opens)
         }
 
         async fn listings_and_opens_to_open(&self, book: BookId) -> (usize, usize) {
-            let asked = || {
-                (
-                    self.documents.listings.load(Ordering::SeqCst),
-                    self.documents.opens.load(Ordering::SeqCst),
-                )
-            };
-            let before = asked();
+            let before = self.asked();
             self.router
                 .open_book(&self.library, book, Vec::new())
                 .await
                 .unwrap();
-            let after = asked();
-            (after.0 - before.0, after.1 - before.1)
+            self.asked_since(before)
         }
     }
 
     #[tokio::test]
     async fn opens_any_book_of_a_series_without_listing_a_folder_once_one_was_made_ready() {
-        let cold = SharedShelf::just_launched().await;
-        let warm = SharedShelf::just_launched().await;
+        let cold = SharedShelf::just_launched(ON_DEVICE).await;
+        let warm = SharedShelf::just_launched(ON_DEVICE).await;
         let [first, other] = first_two_books(&warm.library).await;
         let unready = cold.listings_and_opens_to_open(other).await.0;
 
-        warm.ready(first).await;
+        warm.ready(first, ReadyCause::SeriesShown).await;
         let another = warm.listings_and_opens_to_open(other).await.0;
 
         assert_eq!((unready, another), (3, 0));
@@ -1163,9 +1174,19 @@ mod tests {
 
     #[tokio::test]
     async fn opens_the_book_made_ready_by_only_checking_that_its_file_is_still_the_same() {
-        let shelf = SharedShelf::just_launched().await;
+        let shelf = SharedShelf::just_launched(ON_DEVICE).await;
         let [first, _] = first_two_books(&shelf.library).await;
-        shelf.ready(first).await;
+        shelf.ready(first, ReadyCause::SeriesShown).await;
+
+        assert_eq!(shelf.listings_and_opens_to_open(first).await, (0, 1));
+    }
+
+    #[tokio::test]
+    async fn makes_the_book_up_next_ready_in_a_cloud_folder() {
+        let shelf = SharedShelf::just_launched(IN_A_CLOUD).await;
+        let [first, _] = first_two_books(&shelf.library).await;
+
+        shelf.ready(first, ReadyCause::UpNext).await;
 
         assert_eq!(shelf.listings_and_opens_to_open(first).await, (0, 1));
     }

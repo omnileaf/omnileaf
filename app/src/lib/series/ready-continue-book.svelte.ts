@@ -21,7 +21,9 @@ export function readyContinueBook(book: () => SeriesBook | undefined): void {
       return undefined;
     }
     const generation = nextBookGeneration();
-    commands.readyBook(next.id, "whole", generation).catch(leaveUnready);
+    commands
+      .readyBook(next.id, "whole", "seriesShown", generation)
+      .catch(leaveUnready);
     return () => {
       if (!isOpeningABook) {
         commands.dropReadyBook(generation).catch(leaveUnready);

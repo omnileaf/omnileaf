@@ -15,7 +15,7 @@ use std::{
 
 use omnileaf_engine::{
     AndroidTree, BookId, Library, LibraryListing, PageCrop, ReadingArrival, ReadyBookRequest,
-    Resource, ResourceRouter, RootLocator, SeriesBookListing, TreeUri, UtcOffset,
+    ReadyCause, Resource, ResourceRouter, RootLocator, SeriesBookListing, TreeUri, UtcOffset,
 };
 use omnileaf_testkit::{ArchiveEntry, Compression, FixtureError, GENERATED_LIBRARY_NAME, cbz};
 
@@ -26,7 +26,8 @@ use crate::{
 
 pub(crate) const OPEN_LATENCY: Duration = Duration::from_millis(5);
 const SERIES: &str = "Sample Series 01";
-const GENERATED_TREE: &str = "content://documents.test/tree/primary%3ADocuments%2FGenerated";
+const GENERATED_TREE: &str =
+    "content://com.android.externalstorage.documents/tree/primary%3ADocuments%2FGenerated";
 const INTERNAL_DOCUMENTS: &str = "Internal storage › Documents";
 
 pub(crate) struct Shelf {
@@ -143,6 +144,7 @@ impl Shelf {
         ReadyBookRequest {
             book,
             crop: PageCrop::Whole,
+            cause: ReadyCause::UpNext,
             generation: self.generation.fetch_add(1, Ordering::Relaxed) + 1,
         }
     }
@@ -151,6 +153,14 @@ impl Shelf {
         let request = self.request(book);
         self.router.ready_book(&self.library, request).await;
         request.generation
+    }
+
+    pub(crate) async fn ready_as_its_series_shows(&self, book: BookId) {
+        let request = ReadyBookRequest {
+            cause: ReadyCause::SeriesShown,
+            ..self.request(book)
+        };
+        self.router.ready_book(&self.library, request).await;
     }
 
     pub(crate) async fn read_through(&self, book: BookId) {

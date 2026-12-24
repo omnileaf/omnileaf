@@ -2120,6 +2120,7 @@ mod tests {
                 ReadyBookRequest {
                     generation: 1,
                     book: books[0],
+                    cause: crate::ReadyCause::UpNext,
                     crop: PageCrop::Whole,
                 },
             )
@@ -2188,6 +2189,7 @@ mod tests {
                 ReadyBookRequest {
                     generation: 1,
                     book: books[0],
+                    cause: crate::ReadyCause::UpNext,
                     crop: PageCrop::Whole,
                 },
             )
