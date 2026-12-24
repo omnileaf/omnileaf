@@ -257,7 +257,7 @@ test.describe("in Settings > Reader", () => {
 
     await expect(
       page.getByText(
-        "For every series, unless the book says otherwise or it’s changed in the reader.",
+        "For every series, unless its book, its folder or the reader says otherwise.",
       ),
     ).toBeVisible();
   });
