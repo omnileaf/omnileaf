@@ -99,6 +99,7 @@ function overview(): SeriesOverview {
     title: "Hidden Story",
     bookCount: 8,
     readCount: 2,
+    firstPosition: 5,
     bookmarkCount: 0,
     connection: { kind: "connected" },
     cover: null,
