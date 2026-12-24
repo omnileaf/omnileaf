@@ -126,6 +126,12 @@ todo = "warn"
 unimplemented = "warn"
 unwrap_used = "warn"
 
+# The speed gates link many test binaries, so they leave out the release's link-time optimization.
+[profile.speed-gate]
+inherits = "release"
+codegen-units = 16
+lto = false
+
 [profile.dev.package]
 argon2.opt-level = 3
 blake2.opt-level = 3
