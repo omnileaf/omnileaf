@@ -521,7 +521,7 @@
       <div class="android:pbs-md">
         {@render presetForm()}
       </div>
-    {:else}
+    {:else if tab !== "notes"}
       {@render presetAnd(pageRows)}
     {/if}
   </TabsContent>
