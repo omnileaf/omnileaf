@@ -31,6 +31,7 @@
     labelledBy,
     usesAndroidRow = false,
     group = "navigation",
+    isDivided = false,
   }: {
     settings: {
       readonly look: Pick<ReaderLook, TapZoneSetting>;
@@ -42,6 +43,7 @@
     labelledBy?: string;
     usesAndroidRow?: boolean;
     group?: AnimationGroup;
+    isDivided?: boolean;
   } = $props();
 
   const id = $props.id();
@@ -143,6 +145,7 @@
 
 <DependentSettings
   {group}
+  {isDivided}
   isShown={mapping !== undefined}
   class="flex flex-col"
 >

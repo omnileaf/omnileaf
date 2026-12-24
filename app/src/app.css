@@ -1830,6 +1830,12 @@
   }
 }
 
+@utility divide-through {
+  :where(& > *) {
+    border-block-end: 1px solid var(--border);
+  }
+}
+
 @utility transition-paint {
   transition-property: fill, stroke;
   transition-timing-function: var(--tw-ease, ease);

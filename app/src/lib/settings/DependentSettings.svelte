@@ -16,14 +16,19 @@
   let {
     isShown,
     group = "navigation",
+    isDivided = false,
     class: className,
     children,
   }: {
     isShown: boolean;
     group?: AnimationGroup;
+    isDivided?: boolean;
     class?: ClassValue;
     children: Snippet;
   } = $props();
+
+  /** A column that draws a line under each setting reaches only its own children, not the ones this wrapper stands around. */
+  const LINED = "divide-through";
 
   const phone = new AndroidPhone();
   const isOnAndroid = currentPlatform() === "android";
@@ -143,7 +148,7 @@
     bind:this={panel}
     data-dependent-settings
     inert={!isShown}
-    class={phone.isOn ? className : "contents"}
+    class={phone.isOn ? className : ["contents", isDivided && LINED]}
   >
     {@render children()}
   </div>

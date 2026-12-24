@@ -188,6 +188,44 @@ test.each([
   },
 );
 
+function lineUnder(row: Element | null | undefined): string {
+  const style = row == null ? undefined : getComputedStyle(row);
+  return `${style?.borderBottomWidth ?? "no row"} ${style?.borderBottomStyle ?? ""}`;
+}
+
+async function choose(field: string, option: string): Promise<void> {
+  await page.getByRole("combobox", { name: field, exact: true }).click();
+  await page.getByRole("option", { name: option, exact: true }).click();
+}
+
+test("draws the line above Page turn under an Android tablet's tap zone preview", async () => {
+  await openSheet("android", TABLET);
+
+  await choose("Tap zones", "Left hand");
+  const preview = page.getByRole("list", { name: "Tap zone preview" });
+  expect(lineUnder(preview.element().parentElement)).toBe("1px solid");
+});
+
+test("draws a line under each part of an Android tablet's Auto scroll speed", async () => {
+  await openSheet("android", TABLET);
+
+  await choose("Reading mode", "Long strip");
+  await page.getByRole("radio", { name: "Set speed" }).click();
+  const savedFor = page.getByRole("group", { name: "Save the speed for" });
+  expect(
+    lineUnder(savedFor.element().closest('[data-slot="setting-row"]')),
+  ).toBe("1px solid");
+  const slider = page.getByRole("slider", { name: /per minute|a minute/ });
+  expect(
+    lineUnder(
+      slider.element().closest("[data-dependent-settings]")?.firstElementChild,
+    ),
+  ).toBe("1px solid");
+  expect(
+    lineUnder(page.getByRole("button", { name: /^Use the default/ }).element()),
+  ).toBe("1px solid");
+});
+
 function modeSelect(): HTMLElement {
   return asElement(
     page.getByRole("combobox", { name: "Reading mode" }).element(),
