@@ -2371,15 +2371,22 @@ impl Library {
             .await?)
     }
 
-    /// Whether the library blurs or leaves out the book's series as 18+. From now on `veiled` runs once any write makes it so for one of the `watched` books, before that write's caller hears of it, until there are none.
-    pub async fn watch_for_veil(
+    /// Whether the library blurs or leaves out the book's series as 18+.
+    pub async fn is_veiled(&self, book: BookId) -> Result<bool, LibraryError> {
+        Ok(self
+            .store
+            .database()
+            .read(move |connection| veils_book(connection, book))
+            .await?)
+    }
+
+    /// Runs `veiled` once any write leaves one of the `watched` books blurred or left out as 18+, before that write's caller hears of it. It watches until there are none, so a book that already was belongs in none of them.
+    pub fn watch_for_veil(
         &self,
-        book: BookId,
         watched: impl Fn() -> Vec<BookId> + Send + 'static,
         veiled: impl Fn() + Send + 'static,
-    ) -> Result<bool, LibraryError> {
-        let database = self.store.database();
-        database.watch_commits(move |connection| {
+    ) {
+        self.store.database().watch_commits(move |connection| {
             let books = watched();
             if books.is_empty() {
                 ControlFlow::Break(())
@@ -2393,9 +2400,6 @@ impl Library {
                 ControlFlow::Continue(())
             }
         });
-        Ok(database
-            .read(move |connection| veils_book(connection, book))
-            .await?)
     }
 
     #[tracing::instrument(skip_all)]

@@ -113,15 +113,11 @@ pub(crate) enum PanelExportOutcome {
     Busy,
     /// Too many shared crops can still be read by the apps they went to.
     #[cfg_attr(
-        not(target_os = "android"),
+        not(any(target_os = "android", all(desktop, test))),
         expect(dead_code, reason = "only Android shares a crop")
     )]
     TooManyShares,
     Saved,
-    #[cfg_attr(
-        not(target_os = "android"),
-        expect(dead_code, reason = "only Android shares a crop")
-    )]
     Shared,
     Unavailable,
 }
@@ -134,7 +130,7 @@ pub(crate) struct PanelExportCapabilities {
 
 const CAPABILITIES: PanelExportCapabilities = PanelExportCapabilities {
     save: cfg!(any(desktop, target_os = "android")),
-    share: cfg!(target_os = "android"),
+    share: cfg!(any(target_os = "android", all(desktop, test))),
 };
 
 /// Keeps one crop and one delivery under way at a time.
@@ -187,23 +183,25 @@ pub(crate) async fn preview_panel_export<R: Runtime>(
     };
     let previews = app.state::<Arc<PanelPreviews>>();
     let source: PagePanelCropRequest = request.into();
-    let Some(rendering) = previews.begin(source) else {
+    let book = source.path.book_id();
+    let was_veiled = library.is_veiled(book).await?;
+    let Some(rendering) = previews.begin(source, was_veiled) else {
         return Ok(PanelPreview::Expired);
     };
     if library.screenshot_mode() {
         return Ok(PanelPreview::Expired);
     }
     let (watched, hidden) = (Arc::clone(&previews), app.clone());
-    library
-        .watch_for_veil(
-            source.path.book_id(),
-            move || watched.books_in_use(),
-            move || {
-                hidden.state::<Arc<PanelPreviews>>().hide();
-                end_shares(&hidden);
-            },
-        )
-        .await?;
+    library.watch_for_veil(
+        move || watched.books_to_watch(),
+        move || {
+            hidden.state::<Arc<PanelPreviews>>().hide();
+            end_shares(&hidden);
+        },
+    );
+    if !was_veiled && library.is_veiled(book).await? {
+        return Ok(PanelPreview::Expired);
+    }
     let png = match router.crop_panel(&library, source).await {
         Ok(Some(png)) => png,
         Ok(None) => return Ok(PanelPreview::Expired),
@@ -225,6 +223,7 @@ pub(crate) async fn preview_panel_export<R: Runtime>(
     let approved = rendering.approve(Preview {
         token: token.clone(),
         source,
+        was_veiled,
         png,
         expires: Instant::now() + PREVIEW_LIFETIME,
     });
@@ -316,11 +315,13 @@ pub(crate) async fn share_panel_export<R: Runtime>(
     let Some(preview) = valid(&app, &token).await? else {
         return Ok(PanelExportOutcome::Expired);
     };
-    app.state::<Arc<PanelPreviews>>().share(
-        preview.source.path.book_id(),
-        Instant::now() + SHARE_WATCHED,
-    );
-    Ok(destination::share(&app, preview).await)
+    let previews = app.state::<Arc<PanelPreviews>>();
+    previews.share(&preview, Instant::now() + SHARE_WATCHED);
+    let outcome = destination::share(&app, preview).await;
+    if outcome != PanelExportOutcome::Shared {
+        previews.share_failed(&token);
+    }
+    Ok(outcome)
 }
 
 /// Ends every share still open once something in the app hides what was shared.

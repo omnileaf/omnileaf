@@ -10,6 +10,8 @@ use omnileaf_engine::{BookId, PagePanelCropRequest};
 pub struct Preview {
     pub token: String,
     pub source: PagePanelCropRequest,
+    /// Whether the reader cropped it from a book already blurred or hidden as 18+, which can then no longer become so.
+    pub was_veiled: bool,
     pub png: Vec<u8>,
     pub expires: Instant,
 }
@@ -27,15 +29,22 @@ pub struct PanelPreviews(Mutex<Slot>);
 #[derive(Debug, Default)]
 struct Slot {
     revision: u64,
-    rendering: Option<PagePanelCropRequest>,
+    rendering: Option<Crop>,
     preview: Option<Arc<Preview>>,
     captures: usize,
     shared: Vec<SharedBook>,
 }
 
+#[derive(Clone, Copy, Debug)]
+struct Crop {
+    source: PagePanelCropRequest,
+    was_veiled: bool,
+}
+
 /// A book with a crop that another app may be reading until `ends`.
 #[derive(Debug)]
 struct SharedBook {
+    token: String,
     book: BookId,
     ends: Instant,
 }
@@ -85,15 +94,27 @@ impl PanelPreviews {
         slot.hide();
     }
 
-    /// Keeps a book in use until `ends`, while an app may read a crop of it.
-    pub fn share(&self, book: BookId, ends: Instant) {
-        self.slot().shared.push(SharedBook { book, ends });
+    /// Watches the preview's book until `ends`, while an app may read the crop.
+    pub fn share(&self, preview: &Preview, ends: Instant) {
+        if !preview.was_veiled {
+            self.slot().shared.push(SharedBook {
+                token: preview.token.clone(),
+                book: preview.source.path.book_id(),
+                ends,
+            });
+        }
+    }
+
+    /// Forgets a share that no app was given.
+    pub fn share_failed(&self, token: &str) {
+        self.slot().shared.retain(|shared| shared.token != token);
     }
 
     pub fn closed(&self, opening: Opening) {
         let mut slot = self.slot();
         let shown = slot
             .rendering
+            .map(|crop| crop.source)
             .or(slot.preview.as_ref().map(|preview| preview.source));
         if shown.is_some_and(|source| opening.shows(source)) {
             slot.revoke();
@@ -109,28 +130,32 @@ impl PanelPreviews {
     }
 
     /// Starts a new crop, which replaces the last preview, or answers None during a report capture.
-    pub fn begin(&self, source: PagePanelCropRequest) -> Option<Rendering<'_>> {
+    pub fn begin(&self, source: PagePanelCropRequest, was_veiled: bool) -> Option<Rendering<'_>> {
         let mut slot = self.slot();
         if slot.captures > 0 {
             return None;
         }
         slot.revoke();
-        slot.rendering = Some(source);
+        slot.rendering = Some(Crop { source, was_veiled });
         Some(Rendering {
             previews: self,
             revision: slot.revision,
         })
     }
 
-    /// The books a crop is being made of, or whose crop could still leave the app or be read by another one.
-    pub fn books_in_use(&self) -> Vec<BookId> {
+    /// The books that must not become veiled as 18+ unnoticed: those a crop is being made of, or whose crop could still leave the app or be read by another one.
+    pub fn books_to_watch(&self) -> Vec<BookId> {
         let mut slot = self.slot();
         slot.drop_expired(Instant::now());
-        let previewed = slot.preview.as_ref().map(|preview| preview.source);
+        let previewed = slot.preview.as_ref().map(|preview| Crop {
+            source: preview.source,
+            was_veiled: preview.was_veiled,
+        });
         slot.rendering
             .into_iter()
             .chain(previewed)
-            .map(|source| source.path.book_id())
+            .filter(|crop| !crop.was_veiled)
+            .map(|crop| crop.source.path.book_id())
             .chain(slot.shared.iter().map(|shared| shared.book))
             .collect()
     }
@@ -245,6 +270,7 @@ mod tests {
         Preview {
             token: token.to_owned(),
             source: source(3),
+            was_veiled: false,
             png: vec![1, 2, 3],
             expires: Instant::now() + LIFETIME,
         }
@@ -252,7 +278,12 @@ mod tests {
 
     fn approved(token: &str) -> PanelPreviews {
         let previews = PanelPreviews::default();
-        assert!(previews.begin(source(3)).unwrap().approve(preview(token)));
+        assert!(
+            previews
+                .begin(source(3), false)
+                .unwrap()
+                .approve(preview(token))
+        );
         previews
     }
 
@@ -275,7 +306,7 @@ mod tests {
     fn a_new_crop_replaces_the_preview_before_it() {
         let previews = approved("first");
 
-        let crop = previews.begin(source(3)).unwrap();
+        let crop = previews.begin(source(3), false).unwrap();
 
         assert!(previews.live("first").is_none());
         assert!(crop.approve(preview("second")));
@@ -286,7 +317,7 @@ mod tests {
     fn hiding_the_page_takes_back_the_preview_and_the_crop_still_being_made() {
         let previews = approved("approved");
         let rendering = PanelPreviews::default();
-        let crop = rendering.begin(source(3)).unwrap();
+        let crop = rendering.begin(source(3), false).unwrap();
 
         previews.hide_while(|| {});
         rendering.hide_while(|| {});
@@ -306,7 +337,7 @@ mod tests {
         assert!(previews.live("approved").is_none());
 
         let rendering = PanelPreviews::default();
-        let crop = rendering.begin(source(3)).unwrap();
+        let crop = rendering.begin(source(3), false).unwrap();
         rendering.closed(opening(0));
         assert!(!crop.approve(preview("late")));
     }
@@ -318,9 +349,9 @@ mod tests {
         let capture = previews.begin_capture();
 
         assert!(previews.live("approved").is_none());
-        assert!(previews.begin(source(3)).is_none());
+        assert!(previews.begin(source(3), false).is_none());
         drop(capture);
-        assert!(previews.begin(source(3)).is_some());
+        assert!(previews.begin(source(3), false).is_some());
     }
 
     #[test]
@@ -342,15 +373,15 @@ mod tests {
     }
 
     #[test]
-    fn a_book_is_in_use_only_while_a_crop_or_its_preview_is_live() {
+    fn a_book_is_watched_only_while_a_crop_or_its_preview_is_live() {
         let book = opening(3).book;
         let previews = PanelPreviews::default();
-        let crop = previews.begin(source(3)).unwrap();
-        let while_cropping = previews.books_in_use();
+        let crop = previews.begin(source(3), false).unwrap();
+        let while_cropping = previews.books_to_watch();
         drop(crop);
-        let given_up = previews.books_in_use();
+        let given_up = previews.books_to_watch();
         let approved = approved("approved");
-        let while_approved = approved.books_in_use();
+        let while_approved = approved.books_to_watch();
         assert!(approved.finish("approved"));
 
         assert_eq!(
@@ -358,36 +389,69 @@ mod tests {
                 while_cropping,
                 given_up,
                 while_approved,
-                approved.books_in_use()
+                approved.books_to_watch()
             ],
             [vec![book], vec![], vec![book], vec![]]
         );
     }
 
     #[test]
-    fn a_shared_book_stays_in_use_through_other_previews_until_its_share_ends() {
+    fn a_shared_book_is_watched_through_other_previews_until_its_share_ends() {
         let previews = approved("approved");
         let book = opening(3).book;
         let now = Instant::now();
-        previews.share(book, now + LIFETIME);
+        previews.share(&preview("approved"), now + LIFETIME);
         assert!(previews.finish("approved"));
 
         previews.revoke();
-        let while_shared = previews.books_in_use();
+        let while_shared = previews.books_to_watch();
         previews.drop_expired(now + LIFETIME);
 
         assert_eq!(while_shared, [book]);
-        assert_eq!(previews.books_in_use(), []);
+        assert_eq!(previews.books_to_watch(), []);
     }
 
     #[test]
-    fn hiding_a_shared_book_ends_its_use() {
+    fn hiding_a_shared_book_ends_its_watch() {
         let previews = PanelPreviews::default();
-        previews.share(opening(3).book, Instant::now() + LIFETIME);
+        previews.share(&preview("approved"), Instant::now() + LIFETIME);
 
         previews.hide();
 
-        assert_eq!(previews.books_in_use(), []);
+        assert_eq!(previews.books_to_watch(), []);
+    }
+
+    #[test]
+    fn a_crop_of_a_book_already_veiled_is_never_watched() {
+        let veiled = Preview {
+            was_veiled: true,
+            ..preview("veiled")
+        };
+        let previews = PanelPreviews::default();
+        let crop = previews.begin(source(3), true).unwrap();
+
+        let while_cropping = previews.books_to_watch();
+        previews.share(&veiled, Instant::now() + LIFETIME);
+        assert!(crop.approve(veiled));
+
+        assert_eq!(while_cropping, []);
+        assert_eq!(previews.books_to_watch(), []);
+        assert!(previews.live("veiled").is_some());
+    }
+
+    #[test]
+    fn a_share_no_app_was_given_ends_only_its_own_watch() {
+        let previews = PanelPreviews::default();
+        let ends = Instant::now() + LIFETIME;
+        previews.share(&preview("given"), ends);
+        previews.share(&preview("failed"), ends);
+
+        previews.share_failed("failed");
+        let watched = previews.books_to_watch();
+        previews.share_failed("given");
+
+        assert_eq!(watched, [opening(3).book]);
+        assert_eq!(previews.books_to_watch(), []);
     }
 
     #[test]
