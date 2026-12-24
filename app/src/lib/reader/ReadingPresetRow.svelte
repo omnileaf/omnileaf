@@ -4,7 +4,7 @@
 
   import { Button } from "#lib/components/ui/button/index.ts";
   import { NativeSelect } from "#lib/components/ui/native-select/index.ts";
-  import { FILTER_SETTING_LABEL_TYPE } from "#lib/library/filter-sheet-look.ts";
+  import { OutlinedSelect } from "#lib/components/ui/outlined-field/index.ts";
   import { m } from "#lib/paraglide/messages.js";
   import { getScreenshotMode } from "#lib/screenshot-mode/screenshot-mode.svelte.ts";
 
@@ -23,6 +23,7 @@
   import { BUILT_IN_PRESET_NAMES } from "./reader-names.ts";
   import { revealInSettings } from "./reveal-in-settings.ts";
   import type { SettingChoiceControl } from "./setting-choice-control.ts";
+  import { SHEET_SELECT, SHEET_SELECT_ROW } from "./sheet-select-look.ts";
 
   interface Choice {
     readonly value: string;
@@ -49,6 +50,7 @@
   const ICON_SIZE = 20;
   const TARGET = "shrink-0 min-block-native-target min-inline-native-target";
   const id = $props.id();
+  const isOutlined = $derived(control === "pills");
   const screenshotMode = getScreenshotMode();
   const hidesSaved = $derived(screenshotMode.isOn);
   const choices: readonly Choice[] = $derived([
@@ -90,6 +92,12 @@
       : []),
     ...choices,
   ]);
+  const select = $derived({
+    id,
+    value: selected?.value ?? CUSTOM,
+    choices: options,
+    onChoose: choose,
+  });
 
   export function focus(): void {
     const picker = document.getElementById(id);
@@ -148,29 +156,34 @@
 
 <div
   data-slot="setting-row"
-  class={["flex flex-col gap-sm py-setting-grid-pad", className]}
+  class={[
+    isOutlined ? SHEET_SELECT_ROW : "flex flex-col gap-sm py-setting-grid-pad",
+    className,
+  ]}
 >
-  <label
-    id="{id}-label"
-    for={id}
-    class={control === "pills"
-      ? FILTER_SETTING_LABEL_TYPE
-      : "text-small font-medium"}
-  >
-    {m.reader_preset()}
-  </label>
+  {#if !isOutlined}
+    <label id="{id}-label" for={id} class="text-small font-medium">
+      {m.reader_preset()}
+    </label>
+  {/if}
   <div class="flex items-center gap-2xs min-block-native-target">
-    <NativeSelect
-      {id}
-      aria-labelledby="{id}-label"
-      class="flex-1 min-inline-none"
-      fieldClass="touch:min-block-native-target"
-      optionClass="touch:min-block-native-target"
-      usesAppMenu
-      value={selected?.value ?? CUSTOM}
-      choices={options}
-      onChoose={choose}
-    />
+    {#if isOutlined}
+      <OutlinedSelect
+        {...SHEET_SELECT}
+        {...select}
+        label={m.reader_preset()}
+        class="flex-1"
+      />
+    {:else}
+      <NativeSelect
+        {...select}
+        aria-labelledby="{id}-label"
+        class="flex-1 min-inline-none"
+        fieldClass="touch:min-block-native-target"
+        optionClass="touch:min-block-native-target"
+        usesAppMenu
+      />
+    {/if}
     {#if selected?.savedAs !== undefined}
       {@const name = selected.savedAs}
       <Button

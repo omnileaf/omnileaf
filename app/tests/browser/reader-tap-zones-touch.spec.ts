@@ -419,6 +419,27 @@ test.describe("L-shaped tap zones elsewhere", () => {
   }
 });
 
+/** A phone sets each zone in a choice dialog, as its other settings, and a tablet in a menu under a field. */
+async function assignZone(
+  page: Page,
+  zone: string,
+  action: string,
+): Promise<void> {
+  if (isPhoneWide(page)) {
+    await page.getByRole("button", { name: new RegExp(`^${zone} `) }).tap();
+    await page
+      .getByRole("dialog", { name: zone })
+      .getByRole("radio", { name: action, exact: true })
+      .tap();
+    return;
+  }
+  await page.getByRole("combobox", { name: zone, exact: true }).tap();
+  await page
+    .getByRole("listbox", { name: zone })
+    .getByRole("option", { name: action, exact: true })
+    .tap();
+}
+
 test.describe("custom tap zones on Android", { tag: "@native" }, () => {
   test.use({ backend: androidReader });
 
@@ -434,16 +455,8 @@ test.describe("custom tap zones on Android", { tag: "@native" }, () => {
       .getByRole("dialog", { name: "Tap zones" })
       .getByRole("radio", { name: "Custom" })
       .tap();
-    await page.getByRole("combobox", { name: "Left", exact: true }).tap();
-    await page
-      .getByRole("listbox", { name: "Left" })
-      .getByRole("option", { name: "Menu", exact: true })
-      .tap();
-    await page.getByRole("combobox", { name: "Middle", exact: true }).tap();
-    await page
-      .getByRole("listbox", { name: "Middle" })
-      .getByRole("option", { name: "Next page", exact: true })
-      .tap();
+    await assignZone(page, "Left", "Menu");
+    await assignZone(page, "Middle", "Next page");
 
     await servePages(page);
     await page.goto(`/read/${BOOK_ID}`);

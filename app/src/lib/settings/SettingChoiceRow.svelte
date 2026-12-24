@@ -28,11 +28,11 @@
     bleed?: string;
     disabled?: boolean;
     onChoose: (value: Value) => void;
-  } & DataAttributes = $props();
+  } & RowAttributes = $props();
 
-  type DataAttributes = Pick<
+  type RowAttributes = Pick<
     HTMLAttributes<HTMLButtonElement>,
-    `data-${string}`
+    `data-${string}` | "aria-describedby"
   >;
 
   let isOpen = $state(false);

@@ -15,6 +15,7 @@ import {
 } from "./reader-book.ts";
 
 const SECOND = 1000;
+const MENU_CLOSES_WITHIN = 500;
 const FIVE_MINUTES = 300 * SECOND;
 const WIDE = { width: 1280, height: 800 };
 const COMPACT = { width: 390, height: 844 };
@@ -62,6 +63,8 @@ function remaining(session: Locator): Locator {
 async function startFiveMinutes(page: Page, session: Locator): Promise<void> {
   await session.getByRole("combobox", { name: "Duration" }).click();
   await page.getByRole("option", { name: "5 minutes", exact: true }).click();
+  await page.clock.runFor(MENU_CLOSES_WITHIN);
+  await expect(page.getByRole("listbox")).toHaveCount(0);
   await session.getByRole("button", { name: "Start", exact: true }).click();
 }
 

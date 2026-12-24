@@ -7,6 +7,7 @@
   import { Icon as SharedIcon } from "#lib/components/ui/icon/index.ts";
   import {
     choiceOf,
+    ChoiceSettling,
     type SelectChoice,
     type SelectName,
     SelectMenu,
@@ -69,8 +70,7 @@
   );
   const chosenLabel = $derived(choiceOf(choices, value)?.label ?? "");
 
-  let isMenuPresent = false;
-  let hasPendingChoice = false;
+  const settling = new ChoiceSettling(() => onChoiceSettled?.());
 
   function choose(picked: string): void {
     const choice = choiceOf(choices, picked);
@@ -79,24 +79,8 @@
     }
     const changed = choice.value !== value;
     onChoose(choice.value);
-    if (!changed) {
-      return;
-    }
-    if (isMenuPresent) {
-      hasPendingChoice = true;
-    } else {
-      onChoiceSettled?.();
-    }
-  }
-
-  function finishMenuChange(open: boolean): void {
-    if (open) {
-      return;
-    }
-    isMenuPresent = false;
-    if (hasPendingChoice) {
-      hasPendingChoice = false;
-      onChoiceSettled?.();
+    if (changed) {
+      settling.choiceChanged();
     }
   }
 </script>
@@ -109,10 +93,14 @@
       onValueChange={choose}
       onOpenChange={(open: boolean) => {
         if (open) {
-          isMenuPresent = true;
+          settling.menuOpened();
         }
       }}
-      onOpenChangeComplete={finishMenuChange}
+      onOpenChangeComplete={(open: boolean) => {
+        if (!open) {
+          settling.menuClosed();
+        }
+      }}
       items={[...choices]}
     >
       <SelectPrimitive.Trigger

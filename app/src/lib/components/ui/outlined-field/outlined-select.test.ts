@@ -192,3 +192,34 @@ test.each([
     expect(arrowTurn()).toBe("none");
   },
 );
+
+async function pickAndHear(option: string): Promise<string[]> {
+  followCorePlatform("android");
+  await page.viewport(400, 800);
+  const told: string[] = [];
+  const menuState = () =>
+    page.getByRole("listbox").query()?.getAttribute("data-state") ?? "gone";
+  await render(OutlinedSelectHarness, {
+    onChoose: (value: string) => {
+      told.push(`chose ${value}, menu ${menuState()}`);
+    },
+    onChoiceSettled: () => {
+      told.push(`settled, menu ${menuState()}`);
+    },
+  });
+  await page.getByRole("combobox").click();
+  await page.getByRole("option", { name: option }).click();
+  await expect.element(page.getByRole("listbox")).not.toBeInTheDocument();
+  return told;
+}
+
+test("says a changed choice has settled once the menu has closed", async () => {
+  expect(await pickAndHear("Long strip")).toEqual([
+    "chose longStrip, menu open",
+    "settled, menu closed",
+  ]);
+});
+
+test("says nothing has settled when the shown choice is picked again", async () => {
+  expect(await pickAndHear("Paged")).not.toContain("settled, menu closed");
+});
