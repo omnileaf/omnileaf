@@ -126,6 +126,10 @@ todo = "warn"
 unimplemented = "warn"
 unwrap_used = "warn"
 
+[profile.release]
+codegen-units = 1
+lto = "fat"
+
 # The speed gates link many test binaries, so they leave out the release's link-time optimization.
 [profile.speed-gate]
 inherits = "release"
