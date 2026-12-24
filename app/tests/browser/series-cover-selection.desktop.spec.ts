@@ -172,6 +172,52 @@ test.describe("picking a series' covers", () => {
   });
 });
 
+test.describe("picking every cover while the rest still load", () => {
+  const FIRST_COVERS = 3;
+  const covers = new SectionShelf([...volumes(1, 2, 3, 4, 5)]).backend();
+  let laterCovers = Promise.withResolvers<undefined>();
+  let laterAsked = 0;
+  test.use({
+    backend: {
+      ...covers,
+      seriesBooks: async (id, listing, after) => {
+        const { books } = await covers.seriesBooks(id, listing, null);
+        if (after === null) {
+          return {
+            books: books.slice(0, FIRST_COVERS),
+            next: String(FIRST_COVERS),
+          };
+        }
+        laterAsked += 1;
+        await laterCovers.promise;
+        return { books: books.slice(FIRST_COVERS), next: null };
+      },
+    },
+  });
+  test.beforeEach(() => {
+    laterCovers = Promise.withResolvers<undefined>();
+    laterAsked = 0;
+  });
+
+  test("picks nothing once Escape has let the covers go", async ({ page }) => {
+    await openSeries(page);
+    await ctrlClick(page, "Volume 1");
+    await page.keyboard.press("ControlOrMeta+a");
+    await expect.poll(() => laterAsked).toBeGreaterThan(0);
+
+    await page.keyboard.press("Escape");
+    await expect(volumeCovers(page).getByRole("checkbox")).toHaveCount(0);
+    laterCovers.resolve(undefined);
+    await expect(volumeCovers(page).getByRole("link")).toHaveCount(5);
+    await ctrlClick(page, "Volume 5");
+
+    await expect(pickBox(page, "Volume 5")).toBeChecked();
+    await expect(
+      volumeCovers(page).getByRole("checkbox", { checked: true }),
+    ).toHaveCount(1);
+  });
+});
+
 test.describe("picking every cover and letting them go", () => {
   const shelf = new SectionShelf(
     [...volumes(1), READ_VOLUME_TWO, ...volumes(3, 4, 7)],

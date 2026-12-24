@@ -179,10 +179,14 @@
 
   async function pickAll(): Promise<void> {
     selection.begin();
+    const { round } = selection;
     isPickingAll = true;
     try {
       await onLoadAll();
       await tick();
+      if (round !== selection.round) {
+        return;
+      }
       selection.pickAll(pickKeysOf(tiles));
     } finally {
       isPickingAll = false;
