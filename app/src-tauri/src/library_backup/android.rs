@@ -409,7 +409,11 @@ pub(super) async fn choose_home_backup<R: Runtime>(
     app: &AppHandle<R>,
     library: &Library,
 ) -> Result<HomeBackupChosen, IpcError> {
-    let working = getting_file(app, BackupSource::Home, BackupStage::GettingFile);
+    let working = getting_file(
+        app,
+        BackupSource::Home { older_day: None },
+        BackupStage::GettingFile,
+    );
     let chosen = read_newest_at_home(app, library, &working).await;
     working.arrived(
         chosen,
@@ -423,11 +427,11 @@ async fn read_newest_at_home<R: Runtime>(
     library: &Library,
     progress: &Progress,
 ) -> Result<HomeBackupChosen, IpcError> {
-    newest_that_opens(left_in_home(app).await?, |left| async move {
+    newest_that_opens(left_in_home(app).await?, |left, older_day| async move {
         let staged = stage(app)?;
         progress.reached(BackupStage::GettingFile);
         let copied = copy_from_home(app, (&left.tree, &left.file), &staged, progress).await?;
-        let source = BackupSource::Home;
+        let source = BackupSource::Home { older_day };
         chosen_from(app, library, (copied, staged), (source, None), progress).await
     })
     .await

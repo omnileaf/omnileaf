@@ -86,15 +86,24 @@ pub(crate) struct Previewed {
 
 /// Where a backup to restore was asked for from.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Type)]
-#[serde(tag = "kind", rename_all = "camelCase")]
+#[serde(
+    tag = "kind",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
 #[cfg_attr(
     not(target_os = "android"),
     expect(dead_code, reason = "only Android offers backups so far")
 )]
 pub(crate) enum BackupSource {
     File,
-    Recent { id: RecentId },
-    Home,
+    Recent {
+        id: RecentId,
+    },
+    Home {
+        /// The day in the backup's name once newer ones there could not be read, which the result names.
+        older_day: Option<String>,
+    },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Type)]

@@ -453,7 +453,9 @@ export type BackupSettingsChange_Serialize = {
 };
 
 /**  Where a backup to restore was asked for from. */
-export type BackupSource = { kind: "file" } | { kind: "recent"; id: RecentId } | { kind: "home" };
+export type BackupSource = { kind: "file" } | { kind: "recent"; id: RecentId } | { kind: "home"; 
+/**  The day in the backup's name once newer ones there could not be read, which the result names. */
+olderDay: string | null };
 
 export type BackupStage = 
 /**  A system picker is open, so the work waits for the person. */

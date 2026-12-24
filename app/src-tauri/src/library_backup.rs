@@ -552,7 +552,7 @@ where
 )]
 async fn newest_that_opens<Opening>(
     left: Vec<LeftInHome>,
-    open: impl Fn(LeftInHome) -> Opening,
+    open: impl Fn(LeftInHome, Option<String>) -> Opening,
 ) -> Result<HomeBackupChosen, IpcError>
 where
     Opening: Future<Output = Result<ChosenBackup, IpcError>>,
@@ -560,7 +560,8 @@ where
     let mut newest_refused = None;
     for backup in left {
         let made_on = Some(backup.made_on.clone());
-        let chosen = open(backup).await?;
+        let older_day = newest_refused.as_ref().and(made_on.clone());
+        let chosen = open(backup, older_day).await?;
         let is_passed_over = matches!(
             chosen,
             ChosenBackup::Refused { refusal } if refusal != Refusal::FromNewerApp
@@ -1019,7 +1020,7 @@ mod tests {
 
     async fn opened(days: &[&str], answers: &[(&str, ChosenBackup)]) -> (HomeBackupChosen, usize) {
         let tried = std::cell::Cell::new(0);
-        let chosen = newest_that_opens(left(days), async |backup: LeftInHome| {
+        let chosen = newest_that_opens(left(days), async |backup: LeftInHome, _| {
             tried.set(tried.get() + 1);
             Ok(answers
                 .iter()
@@ -1062,6 +1063,23 @@ mod tests {
                 2
             )
         );
+    }
+
+    #[tokio::test]
+    async fn a_backup_at_home_is_opened_with_its_day_only_once_a_newer_one_was_refused() {
+        let days = std::cell::RefCell::new(Vec::new());
+
+        newest_that_opens(
+            left(&["2026-10-12", "2026-10-11"]),
+            async |_, older_day: Option<String>| {
+                days.borrow_mut().push(older_day);
+                Ok(refused(Refusal::Damaged))
+            },
+        )
+        .await
+        .unwrap();
+
+        assert_eq!(days.into_inner(), [None, Some("2026-10-11".to_owned())]);
     }
 
     #[tokio::test]

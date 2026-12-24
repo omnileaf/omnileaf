@@ -100,12 +100,13 @@ export class FakeBackupWork {
         ),
       chooseHomeBackup: () =>
         this.#run(
-          { kind: "gettingFile", source: { kind: "home" } },
+          { kind: "gettingFile", source: { kind: "home", olderDay: null } },
           "gettingFile",
           answers.chooseHomeBackup,
           [],
           (home) => {
-            this.#hold({ kind: "home" }, home.chosen);
+            const olderDay = home.skippedNewer ? home.madeOn : null;
+            this.#hold({ kind: "home", olderDay }, home.chosen);
             return { kind: "chosenAtHome", home };
           },
         ),
