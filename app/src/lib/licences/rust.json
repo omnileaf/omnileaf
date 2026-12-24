@@ -5,7 +5,7 @@
       "version": "0.11.4",
       "licence": "BSD-2-Clause",
       "texts": [
-        44
+        42
       ]
     },
     {
@@ -21,7 +21,7 @@
       "version": "1.1.5",
       "licence": "Unlicense OR MIT",
       "texts": [
-        136
+        134
       ]
     },
     {
@@ -29,7 +29,7 @@
       "version": "2.0.4",
       "licence": "BSD-3-Clause",
       "texts": [
-        48
+        46
       ]
     },
     {
@@ -37,7 +37,7 @@
       "version": "3.0.0",
       "licence": "BSD-3-Clause",
       "texts": [
-        48
+        46
       ]
     },
     {
@@ -45,7 +45,7 @@
       "version": "0.2.4",
       "licence": "BSD-3-Clause",
       "texts": [
-        50
+        48
       ]
     },
     {
@@ -53,7 +53,7 @@
       "version": "0.3.0",
       "licence": "BSD-3-Clause",
       "texts": [
-        50
+        48
       ]
     },
     {
@@ -61,7 +61,7 @@
       "version": "0.1.6",
       "licence": "MIT OR Apache-2.0",
       "texts": [
-        43
+        41
       ]
     },
     {
@@ -69,7 +69,7 @@
       "version": "1.0.105",
       "licence": "MIT OR Apache-2.0",
       "texts": [
-        43
+        41
       ]
     },
     {
@@ -77,7 +77,7 @@
       "version": "3.6.1",
       "licence": "MIT OR Apache-2.0",
       "texts": [
-        43
+        41
       ]
     },
     {
@@ -85,7 +85,7 @@
       "version": "0.5.3",
       "licence": "MIT OR Apache-2.0",
       "texts": [
-        32
+        31
       ]
     },
     {
@@ -93,7 +93,7 @@
       "version": "0.7.8",
       "licence": "MIT OR Apache-2.0",
       "texts": [
-        29
+        28
       ]
     },
     {
@@ -109,7 +109,7 @@
       "version": "2.5.0",
       "licence": "Apache-2.0 OR MIT",
       "texts": [
-        29
+        28
       ]
     },
     {
@@ -117,7 +117,7 @@
       "version": "1.14.1",
       "licence": "Apache-2.0 OR MIT",
       "texts": [
-        29
+        28
       ]
     },
     {
@@ -125,7 +125,7 @@
       "version": "2.6.0",
       "licence": "Apache-2.0 OR MIT",
       "texts": [
-        29
+        28
       ]
     },
     {
@@ -133,7 +133,7 @@
       "version": "3.4.2",
       "licence": "Apache-2.0 OR MIT",
       "texts": [
-        29
+        28
       ]
     },
     {
@@ -141,7 +141,7 @@
       "version": "2.5.0",
       "licence": "Apache-2.0 OR MIT",
       "texts": [
-        29
+        28
       ]
     },
     {
@@ -149,7 +149,7 @@
       "version": "1.1.1",
       "licence": "MIT OR Apache-2.0",
       "texts": [
-        28
+        27
       ]
     },
     {
@@ -157,7 +157,7 @@
       "version": "0.2.14",
       "licence": "Apache-2.0 OR MIT",
       "texts": [
-        29
+        28
       ]
     },
     {
@@ -165,7 +165,7 @@
       "version": "4.7.1",
       "licence": "Apache-2.0 OR MIT",
       "texts": [
-        29
+        28
       ]
     },
     {
@@ -173,23 +173,23 @@
       "version": "0.1.92",
       "licence": "MIT OR Apache-2.0",
       "texts": [
-        43
+        41
       ]
     },
     {
       "name": "atk",
-      "version": "0.18.2",
+      "version": "0.19.0",
       "licence": "MIT",
       "texts": [
-        131
+        129
       ]
     },
     {
       "name": "atk-sys",
-      "version": "0.18.2",
+      "version": "0.19.0",
       "licence": "MIT",
       "texts": [
-        131
+        129
       ]
     },
     {
@@ -197,7 +197,7 @@
       "version": "1.1.2",
       "licence": "Apache-2.0 OR MIT",
       "texts": [
-        29
+        28
       ]
     },
     {
@@ -205,7 +205,7 @@
       "version": "0.21.7",
       "licence": "MIT OR Apache-2.0",
       "texts": [
-        29
+        28
       ]
     },
     {
@@ -213,7 +213,7 @@
       "version": "0.23.1",
       "licence": "MIT OR Apache-2.0",
       "texts": [
-        29
+        28
       ]
     },
     {
@@ -221,7 +221,7 @@
       "version": "1.8.3",
       "licence": "Apache-2.0 OR MIT",
       "texts": [
-        32
+        31
       ]
     },
     {
@@ -229,7 +229,7 @@
       "version": "0.11.1",
       "licence": "Apache-2.0 OR MIT",
       "texts": [
-        31
+        30
       ]
     },
     {
@@ -237,15 +237,7 @@
       "version": "0.10.1",
       "licence": "Apache-2.0 OR MIT",
       "texts": [
-        31
-      ]
-    },
-    {
-      "name": "bitflags",
-      "version": "1.3.2",
-      "licence": "MIT OR Apache-2.0",
-      "texts": [
-        29
+        30
       ]
     },
     {
@@ -253,7 +245,7 @@
       "version": "2.13.2",
       "licence": "MIT OR Apache-2.0",
       "texts": [
-        29
+        28
       ]
     },
     {
@@ -261,7 +253,7 @@
       "version": "0.10.6",
       "licence": "MIT OR Apache-2.0",
       "texts": [
-        32
+        31
       ]
     },
     {
@@ -269,7 +261,7 @@
       "version": "1.8.7",
       "licence": "CC0-1.0 OR Apache-2.0 OR Apache-2.0 WITH LLVM-exception",
       "texts": [
-        43
+        41
       ]
     },
     {
@@ -277,7 +269,7 @@
       "version": "0.10.4",
       "licence": "MIT OR Apache-2.0",
       "texts": [
-        32
+        31
       ]
     },
     {
@@ -285,7 +277,7 @@
       "version": "0.12.1",
       "licence": "MIT OR Apache-2.0",
       "texts": [
-        32
+        31
       ]
     },
     {
@@ -293,7 +285,7 @@
       "version": "0.6.2",
       "licence": "MIT",
       "texts": [
-        126
+        124
       ]
     },
     {
@@ -301,7 +293,7 @@
       "version": "1.7.0",
       "licence": "Apache-2.0 OR MIT",
       "texts": [
-        29
+        28
       ]
     },
     {
@@ -309,8 +301,8 @@
       "version": "9.0.0",
       "licence": "BSD-3-Clause AND MIT",
       "texts": [
-        48,
-        80
+        46,
+        78
       ]
     },
     {
@@ -318,7 +310,7 @@
       "version": "5.0.3",
       "licence": "BSD-3-Clause OR MIT",
       "texts": [
-        48
+        46
       ]
     },
     {
@@ -326,7 +318,7 @@
       "version": "6.0.1",
       "licence": "BSD-3-Clause OR MIT",
       "texts": [
-        48
+        46
       ]
     },
     {
@@ -334,7 +326,7 @@
       "version": "1.25.2",
       "licence": "Zlib OR Apache-2.0 OR MIT",
       "texts": [
-        42
+        40
       ]
     },
     {
@@ -342,7 +334,7 @@
       "version": "1.5.0",
       "licence": "Unlicense OR MIT",
       "texts": [
-        136
+        134
       ]
     },
     {
@@ -350,7 +342,7 @@
       "version": "0.1.0",
       "licence": "Unlicense OR MIT",
       "texts": [
-        136
+        134
       ]
     },
     {
@@ -358,23 +350,23 @@
       "version": "1.12.1",
       "licence": "MIT",
       "texts": [
-        95
+        93
       ]
     },
     {
       "name": "cairo-rs",
-      "version": "0.18.5",
+      "version": "0.22.11",
       "licence": "MIT",
       "texts": [
-        131
+        129
       ]
     },
     {
       "name": "cairo-sys-rs",
-      "version": "0.18.2",
+      "version": "0.22.9",
       "licence": "MIT",
       "texts": [
-        131
+        129
       ]
     },
     {
@@ -382,7 +374,7 @@
       "version": "1.2.6",
       "licence": "MIT OR Apache-2.0",
       "texts": [
-        29
+        28
       ]
     },
     {
@@ -390,7 +382,7 @@
       "version": "0.3.3",
       "licence": "MIT OR Apache-2.0",
       "texts": [
-        34
+        33
       ]
     },
     {
@@ -398,7 +390,7 @@
       "version": "0.23.1",
       "licence": "MIT",
       "texts": [
-        129
+        127
       ]
     },
     {
@@ -406,7 +398,7 @@
       "version": "1.1.0",
       "licence": "Apache-2.0 OR MIT",
       "texts": [
-        43
+        41
       ]
     },
     {
@@ -414,7 +406,7 @@
       "version": "0.14.0",
       "licence": "MIT",
       "texts": [
-        114
+        112
       ]
     },
     {
@@ -422,7 +414,7 @@
       "version": "1.0.5",
       "licence": "MIT OR Apache-2.0",
       "texts": [
-        29
+        28
       ]
     },
     {
@@ -430,7 +422,7 @@
       "version": "5.4.3",
       "licence": "BSL-1.0",
       "texts": [
-        53
+        51
       ]
     },
     {
@@ -438,7 +430,7 @@
       "version": "4.6.8",
       "licence": "MIT",
       "texts": [
-        139
+        137
       ]
     },
     {
@@ -446,7 +438,7 @@
       "version": "2.5.0",
       "licence": "Apache-2.0 OR MIT",
       "texts": [
-        29
+        28
       ]
     },
     {
@@ -454,7 +446,7 @@
       "version": "0.10.2",
       "licence": "Apache-2.0 OR MIT",
       "texts": [
-        32
+        31
       ]
     },
     {
@@ -462,7 +454,7 @@
       "version": "0.4.2",
       "licence": "CC0-1.0 OR MIT-0 OR Apache-2.0",
       "texts": [
-        43
+        41
       ]
     },
     {
@@ -470,7 +462,7 @@
       "version": "0.6.1",
       "licence": "CC0-1.0 OR MIT-0 OR Apache-2.0",
       "texts": [
-        43
+        41
       ]
     },
     {
@@ -486,7 +478,7 @@
       "version": "0.10.1",
       "licence": "MIT OR Apache-2.0",
       "texts": [
-        29
+        28
       ]
     },
     {
@@ -494,7 +486,7 @@
       "version": "0.8.7",
       "licence": "MIT OR Apache-2.0",
       "texts": [
-        29
+        28
       ]
     },
     {
@@ -502,7 +494,7 @@
       "version": "0.25.0",
       "licence": "MIT OR Apache-2.0",
       "texts": [
-        29
+        28
       ]
     },
     {
@@ -510,7 +502,7 @@
       "version": "0.2.0",
       "licence": "MIT OR Apache-2.0",
       "texts": [
-        29
+        28
       ]
     },
     {
@@ -518,7 +510,7 @@
       "version": "0.2.17",
       "licence": "MIT OR Apache-2.0",
       "texts": [
-        32
+        31
       ]
     },
     {
@@ -526,7 +518,7 @@
       "version": "0.3.1",
       "licence": "MIT OR Apache-2.0",
       "texts": [
-        32
+        31
       ]
     },
     {
@@ -542,7 +534,7 @@
       "version": "0.5.17",
       "licence": "MIT OR Apache-2.0",
       "texts": [
-        29
+        28
       ]
     },
     {
@@ -550,7 +542,7 @@
       "version": "0.8.8",
       "licence": "MIT OR Apache-2.0",
       "texts": [
-        29
+        28
       ]
     },
     {
@@ -558,7 +550,7 @@
       "version": "0.9.21",
       "licence": "MIT OR Apache-2.0",
       "texts": [
-        29
+        28
       ]
     },
     {
@@ -566,7 +558,7 @@
       "version": "0.8.23",
       "licence": "MIT OR Apache-2.0",
       "texts": [
-        29
+        28
       ]
     },
     {
@@ -574,7 +566,7 @@
       "version": "0.1.7",
       "licence": "MIT OR Apache-2.0",
       "texts": [
-        32
+        31
       ]
     },
     {
@@ -582,7 +574,7 @@
       "version": "0.2.2",
       "licence": "MIT OR Apache-2.0",
       "texts": [
-        32
+        31
       ]
     },
     {
@@ -590,7 +582,7 @@
       "version": "0.38.0",
       "licence": "MPL-2.0",
       "texts": [
-        150
+        148
       ]
     },
     {
@@ -598,7 +590,7 @@
       "version": "0.7.1",
       "licence": "MPL-2.0",
       "texts": [
-        150
+        148
       ]
     },
     {
@@ -606,7 +598,7 @@
       "version": "1.0.13",
       "licence": "Apache-2.0 OR MIT",
       "texts": [
-        41
+        39
       ]
     },
     {
@@ -614,7 +606,7 @@
       "version": "0.23.0",
       "licence": "MIT",
       "texts": [
-        115
+        113
       ]
     },
     {
@@ -622,7 +614,7 @@
       "version": "0.24.1",
       "licence": "MIT",
       "texts": [
-        115
+        113
       ]
     },
     {
@@ -630,7 +622,7 @@
       "version": "0.23.0",
       "licence": "MIT",
       "texts": [
-        115
+        113
       ]
     },
     {
@@ -638,7 +630,7 @@
       "version": "0.24.1",
       "licence": "MIT",
       "texts": [
-        115
+        113
       ]
     },
     {
@@ -646,7 +638,7 @@
       "version": "0.23.0",
       "licence": "MIT",
       "texts": [
-        115
+        113
       ]
     },
     {
@@ -654,7 +646,7 @@
       "version": "0.24.1",
       "licence": "MIT",
       "texts": [
-        115
+        113
       ]
     },
     {
@@ -662,7 +654,7 @@
       "version": "0.9.12",
       "licence": "Apache-2.0 OR MIT",
       "texts": [
-        38
+        37
       ]
     },
     {
@@ -678,7 +670,7 @@
       "version": "2.1.1",
       "licence": "MIT",
       "texts": [
-        140
+        138
       ]
     },
     {
@@ -686,7 +678,7 @@
       "version": "2.1.1",
       "licence": "MIT",
       "texts": [
-        140
+        138
       ]
     },
     {
@@ -694,7 +686,7 @@
       "version": "0.10.7",
       "licence": "MIT OR Apache-2.0",
       "texts": [
-        32
+        31
       ]
     },
     {
@@ -702,7 +694,7 @@
       "version": "0.11.3",
       "licence": "MIT OR Apache-2.0",
       "texts": [
-        32
+        31
       ]
     },
     {
@@ -710,7 +702,7 @@
       "version": "7.0.0",
       "licence": "MIT OR Apache-2.0",
       "texts": [
-        43
+        41
       ]
     },
     {
@@ -718,7 +710,7 @@
       "version": "0.5.0",
       "licence": "MIT OR Apache-2.0",
       "texts": [
-        43
+        41
       ]
     },
     {
@@ -726,7 +718,7 @@
       "version": "0.3.1",
       "licence": "Zlib OR Apache-2.0 OR MIT",
       "texts": [
-        43
+        41
       ]
     },
     {
@@ -734,7 +726,7 @@
       "version": "0.2.7",
       "licence": "MIT OR Apache-2.0",
       "texts": [
-        29
+        28
       ]
     },
     {
@@ -742,7 +734,7 @@
       "version": "0.5.3",
       "licence": "MIT",
       "texts": [
-        88
+        86
       ]
     },
     {
@@ -750,7 +742,7 @@
       "version": "0.8.2",
       "licence": "MIT",
       "texts": [
-        126
+        124
       ]
     },
     {
@@ -758,7 +750,7 @@
       "version": "0.4.3",
       "licence": "MIT",
       "texts": [
-        126
+        124
       ]
     },
     {
@@ -766,15 +758,15 @@
       "version": "0.2.12",
       "licence": "MIT OR Apache-2.0",
       "texts": [
-        43
+        41
       ]
     },
     {
       "name": "dom_query",
-      "version": "0.29.0",
+      "version": "0.30.1",
       "licence": "MIT",
       "texts": [
-        124
+        122
       ]
     },
     {
@@ -782,7 +774,7 @@
       "version": "1.2.1",
       "licence": "MIT OR Apache-2.0",
       "texts": [
-        31
+        30
       ]
     },
     {
@@ -790,8 +782,8 @@
       "version": "0.1.2",
       "licence": "Apache-2.0 AND MIT",
       "texts": [
-        40,
-        126
+        38,
+        124
       ]
     },
     {
@@ -799,7 +791,7 @@
       "version": "1.0.11",
       "licence": "MIT OR Apache-2.0",
       "texts": [
-        43
+        41
       ]
     },
     {
@@ -807,7 +799,7 @@
       "version": "0.3.5",
       "licence": "MPL-2.0",
       "texts": [
-        149
+        147
       ]
     },
     {
@@ -815,7 +807,7 @@
       "version": "1.0.5",
       "licence": "CC0-1.0 OR MIT-0 OR Apache-2.0",
       "texts": [
-        43
+        41
       ]
     },
     {
@@ -823,7 +815,7 @@
       "version": "1.0.20",
       "licence": "MIT OR Apache-2.0",
       "texts": [
-        43
+        41
       ]
     },
     {
@@ -831,7 +823,7 @@
       "version": "1.18.0",
       "licence": "MIT OR Apache-2.0",
       "texts": [
-        29
+        28
       ]
     },
     {
@@ -847,7 +839,7 @@
       "version": "1.1.1",
       "licence": "MIT",
       "texts": [
-        129
+        127
       ]
     },
     {
@@ -855,7 +847,7 @@
       "version": "0.7.12",
       "licence": "MIT OR Apache-2.0",
       "texts": [
-        36
+        35
       ]
     },
     {
@@ -863,7 +855,7 @@
       "version": "0.7.12",
       "licence": "MIT OR Apache-2.0",
       "texts": [
-        37
+        36
       ]
     },
     {
@@ -871,7 +863,7 @@
       "version": "1.0.2",
       "licence": "Apache-2.0 OR MIT",
       "texts": [
-        29
+        28
       ]
     },
     {
@@ -879,7 +871,7 @@
       "version": "0.4.10",
       "licence": "MIT OR Apache-2.0",
       "texts": [
-        43
+        41
       ]
     },
     {
@@ -887,7 +879,7 @@
       "version": "0.3.14",
       "licence": "MIT OR Apache-2.0",
       "texts": [
-        29
+        28
       ]
     },
     {
@@ -895,7 +887,7 @@
       "version": "3.4.0",
       "licence": "BSL-1.0",
       "texts": [
-        52
+        50
       ]
     },
     {
@@ -903,7 +895,7 @@
       "version": "5.4.2",
       "licence": "Apache-2.0 OR MIT",
       "texts": [
-        29
+        28
       ]
     },
     {
@@ -911,7 +903,7 @@
       "version": "0.5.4",
       "licence": "Apache-2.0 OR MIT",
       "texts": [
-        29
+        28
       ]
     },
     {
@@ -943,7 +935,7 @@
       "version": "2.5.0",
       "licence": "Apache-2.0 OR MIT",
       "texts": [
-        29
+        28
       ]
     },
     {
@@ -951,7 +943,7 @@
       "version": "0.2.7",
       "licence": "MIT",
       "texts": [
-        110
+        108
       ]
     },
     {
@@ -959,7 +951,7 @@
       "version": "0.3.7",
       "licence": "MIT OR Apache-2.0",
       "texts": [
-        43
+        41
       ]
     },
     {
@@ -967,7 +959,7 @@
       "version": "0.3.6",
       "licence": "MIT OR Apache-2.0",
       "texts": [
-        43
+        41
       ]
     },
     {
@@ -975,7 +967,7 @@
       "version": "0.5.7",
       "licence": "MIT OR Apache-2.0",
       "texts": [
-        29
+        28
       ]
     },
     {
@@ -983,7 +975,7 @@
       "version": "1.1.11",
       "licence": "MIT OR Apache-2.0",
       "texts": [
-        29
+        28
       ]
     },
     {
@@ -991,7 +983,7 @@
       "version": "1.0.7",
       "licence": "Apache-2.0  OR  MIT",
       "texts": [
-        29
+        28
       ]
     },
     {
@@ -999,7 +991,7 @@
       "version": "0.1.5",
       "licence": "Zlib",
       "texts": [
-        154
+        152
       ]
     },
     {
@@ -1007,7 +999,7 @@
       "version": "0.2.0",
       "licence": "Zlib",
       "texts": [
-        154
+        152
       ]
     },
     {
@@ -1039,7 +1031,7 @@
       "version": "1.2.3",
       "licence": "MIT OR Apache-2.0",
       "texts": [
-        29
+        28
       ]
     },
     {
@@ -1079,7 +1071,7 @@
       "version": "2.6.1",
       "licence": "Apache-2.0 OR MIT",
       "texts": [
-        29
+        28
       ]
     },
     {
@@ -1116,58 +1108,58 @@
     },
     {
       "name": "gdk",
-      "version": "0.18.2",
+      "version": "0.19.0",
       "licence": "MIT",
       "texts": [
-        131
+        129
       ]
     },
     {
       "name": "gdk-pixbuf",
-      "version": "0.18.5",
+      "version": "0.22.11",
       "licence": "MIT",
       "texts": [
-        131
+        129
       ]
     },
     {
       "name": "gdk-pixbuf-sys",
-      "version": "0.18.0",
+      "version": "0.22.9",
       "licence": "MIT",
       "texts": [
-        131
+        129
       ]
     },
     {
       "name": "gdk-sys",
-      "version": "0.18.2",
+      "version": "0.19.0",
       "licence": "MIT",
       "texts": [
-        131
+        129
       ]
     },
     {
       "name": "gdkwayland-sys",
-      "version": "0.18.2",
+      "version": "0.19.0",
       "licence": "MIT",
       "texts": [
-        131
+        129
       ]
     },
     {
       "name": "gdkx11",
-      "version": "0.18.2",
+      "version": "0.19.0",
       "licence": "MIT",
       "texts": [
-        131
+        129
       ]
     },
     {
       "name": "gdkx11-sys",
-      "version": "0.18.2",
+      "version": "0.19.0",
       "licence": "MIT",
       "texts": [
-        131
+        129
       ]
     },
     {
@@ -1175,7 +1167,7 @@
       "version": "0.14.7",
       "licence": "MIT",
       "texts": [
-        147
+        145
       ]
     },
     {
@@ -1183,7 +1175,7 @@
       "version": "1.1.0",
       "licence": "Apache-2.0",
       "texts": [
-        29
+        28
       ]
     },
     {
@@ -1191,7 +1183,7 @@
       "version": "0.2.17",
       "licence": "MIT OR Apache-2.0",
       "texts": [
-        33
+        32
       ]
     },
     {
@@ -1199,7 +1191,7 @@
       "version": "0.3.4",
       "licence": "MIT OR Apache-2.0",
       "texts": [
-        33
+        32
       ]
     },
     {
@@ -1207,47 +1199,47 @@
       "version": "0.4.4",
       "licence": "MIT OR Apache-2.0",
       "texts": [
-        33
+        32
       ]
     },
     {
       "name": "gio",
-      "version": "0.18.4",
+      "version": "0.22.11",
       "licence": "MIT",
       "texts": [
-        131
+        129
       ]
     },
     {
       "name": "gio-sys",
-      "version": "0.18.1",
+      "version": "0.22.11",
       "licence": "MIT",
       "texts": [
-        131
+        129
       ]
     },
     {
       "name": "glib",
-      "version": "0.18.5",
+      "version": "0.22.11",
       "licence": "MIT",
       "texts": [
-        131
+        129
       ]
     },
     {
       "name": "glib-macros",
-      "version": "0.18.5",
+      "version": "0.22.11",
       "licence": "MIT",
       "texts": [
-        131
+        129
       ]
     },
     {
       "name": "glib-sys",
-      "version": "0.18.1",
+      "version": "0.22.11",
       "licence": "MIT",
       "texts": [
-        131
+        129
       ]
     },
     {
@@ -1255,39 +1247,39 @@
       "version": "0.3.4",
       "licence": "MIT OR Apache-2.0",
       "texts": [
-        29
+        28
       ]
     },
     {
       "name": "gobject-sys",
-      "version": "0.18.0",
+      "version": "0.22.9",
       "licence": "MIT",
       "texts": [
-        131
+        129
       ]
     },
     {
       "name": "gtk",
-      "version": "0.18.2",
+      "version": "0.19.0",
       "licence": "MIT",
       "texts": [
-        131
+        129
       ]
     },
     {
       "name": "gtk-sys",
-      "version": "0.18.2",
+      "version": "0.19.0",
       "licence": "MIT",
       "texts": [
-        131
+        129
       ]
     },
     {
       "name": "gtk3-macros",
-      "version": "0.18.2",
+      "version": "0.19.0",
       "licence": "MIT",
       "texts": [
-        131
+        129
       ]
     },
     {
@@ -1295,7 +1287,7 @@
       "version": "0.4.20",
       "licence": "MIT",
       "texts": [
-        94
+        92
       ]
     },
     {
@@ -1303,7 +1295,7 @@
       "version": "2.7.1",
       "licence": "MIT OR Apache-2.0",
       "texts": [
-        43
+        41
       ]
     },
     {
@@ -1311,7 +1303,7 @@
       "version": "0.15.5",
       "licence": "MIT OR Apache-2.0",
       "texts": [
-        29
+        28
       ]
     },
     {
@@ -1319,20 +1311,12 @@
       "version": "0.17.1",
       "licence": "MIT OR Apache-2.0",
       "texts": [
-        29
+        28
       ]
     },
     {
       "name": "hashlink",
       "version": "0.12.2",
-      "licence": "MIT OR Apache-2.0",
-      "texts": [
-        30
-      ]
-    },
-    {
-      "name": "heck",
-      "version": "0.4.1",
       "licence": "MIT OR Apache-2.0",
       "texts": [
         29
@@ -1343,7 +1327,7 @@
       "version": "0.5.0",
       "licence": "MIT OR Apache-2.0",
       "texts": [
-        29
+        28
       ]
     },
     {
@@ -1359,7 +1343,7 @@
       "version": "0.40.1",
       "licence": "MIT OR Apache-2.0",
       "texts": [
-        29
+        28
       ]
     },
     {
@@ -1375,7 +1359,7 @@
       "version": "1.1.0",
       "licence": "MIT",
       "texts": [
-        103
+        101
       ]
     },
     {
@@ -1383,7 +1367,7 @@
       "version": "0.1.5",
       "licence": "MIT",
       "texts": [
-        103
+        101
       ]
     },
     {
@@ -1391,7 +1375,7 @@
       "version": "1.10.1",
       "licence": "MIT OR Apache-2.0",
       "texts": [
-        29
+        28
       ]
     },
     {
@@ -1399,7 +1383,7 @@
       "version": "0.4.15",
       "licence": "MIT OR Apache-2.0",
       "texts": [
-        32
+        31
       ]
     },
     {
@@ -1407,7 +1391,7 @@
       "version": "1.11.1",
       "licence": "MIT",
       "texts": [
-        84
+        82
       ]
     },
     {
@@ -1415,7 +1399,7 @@
       "version": "0.27.10",
       "licence": "Apache-2.0 OR ISC OR MIT",
       "texts": [
-        29
+        28
       ]
     },
     {
@@ -1423,7 +1407,7 @@
       "version": "0.1.21",
       "licence": "MIT",
       "texts": [
-        104
+        102
       ]
     },
     {
@@ -1431,7 +1415,7 @@
       "version": "0.6.0",
       "licence": "MIT",
       "texts": [
-        116
+        114
       ]
     },
     {
@@ -1439,7 +1423,7 @@
       "version": "2.4.0",
       "licence": "Unicode-3.0",
       "texts": [
-        153
+        151
       ]
     },
     {
@@ -1447,7 +1431,7 @@
       "version": "2.4.0",
       "licence": "Unicode-3.0",
       "texts": [
-        153
+        151
       ]
     },
     {
@@ -1455,7 +1439,7 @@
       "version": "2.4.1",
       "licence": "Unicode-3.0",
       "texts": [
-        153
+        151
       ]
     },
     {
@@ -1463,7 +1447,7 @@
       "version": "2.4.0",
       "licence": "Unicode-3.0",
       "texts": [
-        153
+        151
       ]
     },
     {
@@ -1471,7 +1455,7 @@
       "version": "2.4.0",
       "licence": "Unicode-3.0",
       "texts": [
-        153
+        151
       ]
     },
     {
@@ -1479,7 +1463,7 @@
       "version": "2.4.0",
       "licence": "Unicode-3.0",
       "texts": [
-        153
+        151
       ]
     },
     {
@@ -1487,7 +1471,7 @@
       "version": "2.4.0",
       "licence": "Unicode-3.0",
       "texts": [
-        153
+        151
       ]
     },
     {
@@ -1495,7 +1479,7 @@
       "version": "2.4.0",
       "licence": "Unicode-3.0",
       "texts": [
-        153
+        151
       ]
     },
     {
@@ -1503,7 +1487,7 @@
       "version": "2.4.0",
       "licence": "Unicode-3.0",
       "texts": [
-        153
+        151
       ]
     },
     {
@@ -1511,7 +1495,7 @@
       "version": "2.4.0",
       "licence": "Unicode-3.0",
       "texts": [
-        153
+        151
       ]
     },
     {
@@ -1519,7 +1503,7 @@
       "version": "2.4.0",
       "licence": "Unicode-3.0",
       "texts": [
-        153
+        151
       ]
     },
     {
@@ -1527,7 +1511,7 @@
       "version": "2.4.0",
       "licence": "Unicode-3.0",
       "texts": [
-        153
+        151
       ]
     },
     {
@@ -1535,7 +1519,7 @@
       "version": "2.4.0",
       "licence": "Unicode-3.0",
       "texts": [
-        153
+        151
       ]
     },
     {
@@ -1543,7 +1527,7 @@
       "version": "1.0.1",
       "licence": "MIT OR Apache-2.0",
       "texts": [
-        43
+        41
       ]
     },
     {
@@ -1551,7 +1535,7 @@
       "version": "1.1.0",
       "licence": "MIT OR Apache-2.0",
       "texts": [
-        29
+        28
       ]
     },
     {
@@ -1559,7 +1543,7 @@
       "version": "1.2.2",
       "licence": "Apache-2.0 OR MIT",
       "texts": [
-        29
+        28
       ]
     },
     {
@@ -1567,7 +1551,7 @@
       "version": "0.25.10",
       "licence": "MIT OR Apache-2.0",
       "texts": [
-        43
+        41
       ]
     },
     {
@@ -1575,7 +1559,7 @@
       "version": "0.2.5",
       "licence": "MIT OR Apache-2.0",
       "texts": [
-        43
+        41
       ]
     },
     {
@@ -1583,7 +1567,7 @@
       "version": "0.15.0",
       "licence": "MIT",
       "texts": [
-        113
+        111
       ]
     },
     {
@@ -1591,7 +1575,7 @@
       "version": "2.14.2",
       "licence": "Apache-2.0 OR MIT",
       "texts": [
-        29
+        28
       ]
     },
     {
@@ -1599,7 +1583,7 @@
       "version": "0.22.0",
       "licence": "MIT",
       "texts": [
-        118
+        116
       ]
     },
     {
@@ -1607,7 +1591,7 @@
       "version": "0.11.5",
       "licence": "ISC",
       "texts": [
-        74
+        72
       ]
     },
     {
@@ -1615,7 +1599,7 @@
       "version": "0.1.8",
       "licence": "ISC",
       "texts": [
-        73
+        71
       ]
     },
     {
@@ -1631,7 +1615,7 @@
       "version": "0.2.0",
       "licence": "MIT",
       "texts": [
-        125
+        123
       ]
     },
     {
@@ -1639,7 +1623,7 @@
       "version": "0.4.0",
       "licence": "MIT",
       "texts": [
-        125
+        123
       ]
     },
     {
@@ -1647,23 +1631,23 @@
       "version": "1.0.18",
       "licence": "MIT OR Apache-2.0",
       "texts": [
-        43
+        41
       ]
     },
     {
       "name": "javascriptcore-rs",
-      "version": "1.1.2",
+      "version": "2.1.0",
       "licence": "MIT",
       "texts": [
-        133
+        131
       ]
     },
     {
       "name": "javascriptcore-rs-sys",
-      "version": "1.1.1",
+      "version": "2.1.0",
       "licence": "MIT",
       "texts": [
-        132
+        130
       ]
     },
     {
@@ -1671,7 +1655,7 @@
       "version": "1.0.1",
       "licence": "Unlicense OR MIT",
       "texts": [
-        136
+        134
       ]
     },
     {
@@ -1679,7 +1663,7 @@
       "version": "1.0.1",
       "licence": "Unlicense OR MIT",
       "texts": [
-        136
+        134
       ]
     },
     {
@@ -1687,7 +1671,7 @@
       "version": "0.21.1",
       "licence": "MIT OR Apache-2.0",
       "texts": [
-        29
+        28
       ]
     },
     {
@@ -1695,7 +1679,7 @@
       "version": "0.22.4",
       "licence": "MIT OR Apache-2.0",
       "texts": [
-        43
+        41
       ]
     },
     {
@@ -1703,7 +1687,7 @@
       "version": "0.22.4",
       "licence": "MIT OR Apache-2.0",
       "texts": [
-        43
+        41
       ]
     },
     {
@@ -1727,7 +1711,7 @@
       "version": "0.4.1",
       "licence": "MIT OR Apache-2.0",
       "texts": [
-        43
+        41
       ]
     },
     {
@@ -1735,7 +1719,7 @@
       "version": "0.3.2",
       "licence": "MIT OR Apache-2.0",
       "texts": [
-        29
+        28
       ]
     },
     {
@@ -1743,13 +1727,13 @@
       "version": "0.7.1",
       "licence": "(MIT OR Apache-2.0) AND IJG",
       "texts": [
-        35,
-        56
+        34,
+        54
       ]
     },
     {
       "name": "json-patch",
-      "version": "4.2.0",
+      "version": "5.0.0",
       "licence": "MIT OR Apache-2.0",
       "texts": [
         15
@@ -1757,7 +1741,7 @@
     },
     {
       "name": "jsonptr",
-      "version": "0.7.1",
+      "version": "0.8.2",
       "licence": "MIT OR Apache-2.0",
       "texts": [
         18
@@ -1768,7 +1752,7 @@
       "version": "1.1.0",
       "licence": "MIT OR Apache-2.0",
       "texts": [
-        43
+        41
       ]
     },
     {
@@ -1776,7 +1760,7 @@
       "version": "1.0.1",
       "licence": "MIT OR Apache-2.0",
       "texts": [
-        43
+        41
       ]
     },
     {
@@ -1784,7 +1768,7 @@
       "version": "0.11.0",
       "licence": "MIT OR Apache-2.0",
       "texts": [
-        43
+        41
       ]
     },
     {
@@ -1792,7 +1776,7 @@
       "version": "0.13.3",
       "licence": "MIT OR Apache-2.0",
       "texts": [
-        43
+        41
       ]
     },
     {
@@ -1800,7 +1784,7 @@
       "version": "0.6.2",
       "licence": "MIT OR Apache-2.0",
       "texts": [
-        43
+        41
       ]
     },
     {
@@ -1808,7 +1792,7 @@
       "version": "0.13.0",
       "licence": "MIT OR Apache-2.0",
       "texts": [
-        43
+        41
       ]
     },
     {
@@ -1816,7 +1800,7 @@
       "version": "0.2.1",
       "licence": "MIT OR Apache-2.0",
       "texts": [
-        43
+        41
       ]
     },
     {
@@ -1824,7 +1808,7 @@
       "version": "0.11.3",
       "licence": "MIT OR Apache-2.0",
       "texts": [
-        43
+        41
       ]
     },
     {
@@ -1832,7 +1816,7 @@
       "version": "0.12.6",
       "licence": "MIT OR Apache-2.0",
       "texts": [
-        43
+        41
       ]
     },
     {
@@ -1840,7 +1824,7 @@
       "version": "1.0.0",
       "licence": "MIT OR Apache-2.0",
       "texts": [
-        43
+        41
       ]
     },
     {
@@ -1848,7 +1832,7 @@
       "version": "0.12.4",
       "licence": "MIT OR Apache-2.0",
       "texts": [
-        43
+        41
       ]
     },
     {
@@ -1856,7 +1840,7 @@
       "version": "1.0.0",
       "licence": "MIT OR Apache-2.0",
       "texts": [
-        43
+        41
       ]
     },
     {
@@ -1864,7 +1848,7 @@
       "version": "0.11.1",
       "licence": "MIT OR Apache-2.0",
       "texts": [
-        43
+        41
       ]
     },
     {
@@ -1872,7 +1856,7 @@
       "version": "0.8.3",
       "licence": "MIT OR Apache-2.0",
       "texts": [
-        28
+        27
       ]
     },
     {
@@ -1880,7 +1864,7 @@
       "version": "1.2.1",
       "licence": "MIT",
       "texts": [
-        92
+        90
       ]
     },
     {
@@ -1888,7 +1872,7 @@
       "version": "1.1.2",
       "licence": "MIT",
       "texts": [
-        92
+        90
       ]
     },
     {
@@ -1896,23 +1880,23 @@
       "version": "1.5.0",
       "licence": "MIT OR Apache-2.0",
       "texts": [
-        29
+        28
       ]
     },
     {
       "name": "libappindicator",
-      "version": "0.9.0",
+      "version": "0.10.0",
       "licence": "Apache-2.0 OR MIT",
       "texts": [
-        29
+        28
       ]
     },
     {
       "name": "libappindicator-sys",
-      "version": "0.9.0",
+      "version": "0.10.0",
       "licence": "Apache-2.0 OR MIT",
       "texts": [
-        43
+        41
       ]
     },
     {
@@ -1920,8 +1904,8 @@
       "version": "3.8.10",
       "licence": "BSD-2-Clause AND BSD-3-Clause AND ISC AND PostgreSQL AND CC0-1.0 AND Unicode-3.0",
       "texts": [
-        155,
-        156
+        153,
+        154
       ]
     },
     {
@@ -1929,7 +1913,7 @@
       "version": "0.2.191",
       "licence": "MIT OR Apache-2.0",
       "texts": [
-        43
+        41
       ]
     },
     {
@@ -1937,7 +1921,7 @@
       "version": "0.2.7",
       "licence": "Apache-2.0 OR MIT",
       "texts": [
-        38
+        37
       ]
     },
     {
@@ -1945,7 +1929,15 @@
       "version": "0.7.4",
       "licence": "ISC",
       "texts": [
-        76
+        74
+      ]
+    },
+    {
+      "name": "libloading",
+      "version": "0.9.1",
+      "licence": "ISC",
+      "texts": [
+        74
       ]
     },
     {
@@ -1953,7 +1945,7 @@
       "version": "0.41.0",
       "licence": "MIT",
       "texts": [
-        82
+        80
       ]
     },
     {
@@ -1962,7 +1954,7 @@
       "licence": "Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT",
       "texts": [
         4,
-        29
+        28
       ]
     },
     {
@@ -1970,7 +1962,7 @@
       "version": "0.8.3",
       "licence": "Unicode-3.0",
       "texts": [
-        153
+        151
       ]
     },
     {
@@ -1978,7 +1970,7 @@
       "version": "1.0.0",
       "licence": "MIT OR Apache-2.0",
       "texts": [
-        43
+        41
       ]
     },
     {
@@ -1986,7 +1978,7 @@
       "version": "0.4.14",
       "licence": "MIT OR Apache-2.0",
       "texts": [
-        29
+        28
       ]
     },
     {
@@ -1994,7 +1986,7 @@
       "version": "0.4.34",
       "licence": "MIT OR Apache-2.0",
       "texts": [
-        29
+        28
       ]
     },
     {
@@ -2010,7 +2002,7 @@
       "version": "0.40.0",
       "licence": "MIT OR Apache-2.0",
       "texts": [
-        29
+        28
       ]
     },
     {
@@ -2018,7 +2010,7 @@
       "version": "2.8.3",
       "licence": "Unlicense OR MIT",
       "texts": [
-        136
+        134
       ]
     },
     {
@@ -2026,7 +2018,7 @@
       "version": "0.9.1",
       "licence": "MIT",
       "texts": [
-        93
+        91
       ]
     },
     {
@@ -2034,7 +2026,7 @@
       "version": "0.3.17",
       "licence": "MIT OR Apache-2.0",
       "texts": [
-        29
+        28
       ]
     },
     {
@@ -2042,7 +2034,7 @@
       "version": "0.8.9",
       "licence": "MIT OR Zlib OR Apache-2.0",
       "texts": [
-        43
+        41
       ]
     },
     {
@@ -2050,7 +2042,7 @@
       "version": "0.9.1",
       "licence": "MIT OR Zlib OR Apache-2.0",
       "texts": [
-        43
+        41
       ]
     },
     {
@@ -2058,7 +2050,7 @@
       "version": "1.2.6",
       "licence": "MIT",
       "texts": [
-        81
+        79
       ]
     },
     {
@@ -2071,10 +2063,10 @@
     },
     {
       "name": "muda",
-      "version": "0.21.2",
+      "version": "0.22.3",
       "licence": "Apache-2.0 OR MIT",
       "texts": [
-        29
+        28
       ]
     },
     {
@@ -2082,7 +2074,7 @@
       "version": "0.9.0",
       "licence": "MIT OR Apache-2.0",
       "texts": [
-        43
+        41
       ]
     },
     {
@@ -2090,7 +2082,7 @@
       "version": "0.1.1",
       "licence": "MIT OR Apache-2.0",
       "texts": [
-        43
+        41
       ]
     },
     {
@@ -2098,7 +2090,7 @@
       "version": "0.6.0+11769913",
       "licence": "MIT OR Apache-2.0",
       "texts": [
-        43
+        41
       ]
     },
     {
@@ -2106,7 +2098,7 @@
       "version": "1.0.6",
       "licence": "MIT",
       "texts": [
-        87
+        85
       ]
     },
     {
@@ -2114,7 +2106,7 @@
       "version": "0.31.3",
       "licence": "MIT",
       "texts": [
-        137
+        135
       ]
     },
     {
@@ -2122,7 +2114,7 @@
       "version": "8.0.0",
       "licence": "MIT",
       "texts": [
-        83
+        81
       ]
     },
     {
@@ -2130,7 +2122,7 @@
       "version": "9.0.0",
       "licence": "CC0-1.0",
       "texts": [
-        54
+        52
       ]
     },
     {
@@ -2138,7 +2130,7 @@
       "version": "2.3.1",
       "licence": "MIT OR Apache-2.0",
       "texts": [
-        27
+        26
       ]
     },
     {
@@ -2146,7 +2138,7 @@
       "version": "0.50.3",
       "licence": "MIT",
       "texts": [
-        146
+        144
       ]
     },
     {
@@ -2154,7 +2146,7 @@
       "version": "0.2.2",
       "licence": "MIT OR Apache-2.0",
       "texts": [
-        43
+        41
       ]
     },
     {
@@ -2162,7 +2154,7 @@
       "version": "0.2.19",
       "licence": "MIT OR Apache-2.0",
       "texts": [
-        29
+        28
       ]
     },
     {
@@ -2170,7 +2162,7 @@
       "version": "0.7.6",
       "licence": "BSD-3-Clause OR MIT OR Apache-2.0",
       "texts": [
-        43
+        41
       ]
     },
     {
@@ -2178,7 +2170,7 @@
       "version": "0.7.6",
       "licence": "BSD-3-Clause OR MIT OR Apache-2.0",
       "texts": [
-        43
+        41
       ]
     },
     {
@@ -2186,7 +2178,7 @@
       "version": "0.6.4",
       "licence": "MIT",
       "texts": [
-        126
+        124
       ]
     },
     {
@@ -2194,7 +2186,7 @@
       "version": "0.3.2",
       "licence": "Zlib OR Apache-2.0 OR MIT",
       "texts": [
-        43
+        41
       ]
     },
     {
@@ -2202,7 +2194,7 @@
       "version": "0.3.2",
       "licence": "Zlib OR Apache-2.0 OR MIT",
       "texts": [
-        43
+        41
       ]
     },
     {
@@ -2210,7 +2202,7 @@
       "version": "0.3.2",
       "licence": "Zlib OR Apache-2.0 OR MIT",
       "texts": [
-        43
+        41
       ]
     },
     {
@@ -2218,7 +2210,7 @@
       "version": "0.3.2",
       "licence": "Zlib OR Apache-2.0 OR MIT",
       "texts": [
-        43
+        41
       ]
     },
     {
@@ -2226,7 +2218,7 @@
       "version": "0.3.2",
       "licence": "Zlib OR Apache-2.0 OR MIT",
       "texts": [
-        43
+        41
       ]
     },
     {
@@ -2234,7 +2226,7 @@
       "version": "0.3.2",
       "licence": "Zlib OR Apache-2.0 OR MIT",
       "texts": [
-        43
+        41
       ]
     },
     {
@@ -2242,7 +2234,7 @@
       "version": "0.3.2",
       "licence": "Zlib OR Apache-2.0 OR MIT",
       "texts": [
-        43
+        41
       ]
     },
     {
@@ -2250,7 +2242,7 @@
       "version": "0.3.2",
       "licence": "Zlib OR Apache-2.0 OR MIT",
       "texts": [
-        43
+        41
       ]
     },
     {
@@ -2258,7 +2250,7 @@
       "version": "0.3.2",
       "licence": "Zlib OR Apache-2.0 OR MIT",
       "texts": [
-        43
+        41
       ]
     },
     {
@@ -2266,7 +2258,7 @@
       "version": "4.1.0",
       "licence": "MIT",
       "texts": [
-        126
+        124
       ]
     },
     {
@@ -2274,7 +2266,7 @@
       "version": "0.1.1",
       "licence": "Zlib OR Apache-2.0 OR MIT",
       "texts": [
-        43
+        41
       ]
     },
     {
@@ -2282,7 +2274,7 @@
       "version": "0.3.2",
       "licence": "MIT",
       "texts": [
-        126
+        124
       ]
     },
     {
@@ -2290,7 +2282,7 @@
       "version": "0.3.2",
       "licence": "Zlib OR Apache-2.0 OR MIT",
       "texts": [
-        43
+        41
       ]
     },
     {
@@ -2298,7 +2290,7 @@
       "version": "0.3.2",
       "licence": "Zlib OR Apache-2.0 OR MIT",
       "texts": [
-        43
+        41
       ]
     },
     {
@@ -2306,7 +2298,7 @@
       "version": "0.3.2",
       "licence": "Zlib OR Apache-2.0 OR MIT",
       "texts": [
-        43
+        41
       ]
     },
     {
@@ -2314,7 +2306,7 @@
       "version": "0.3.2",
       "licence": "Zlib OR Apache-2.0 OR MIT",
       "texts": [
-        43
+        41
       ]
     },
     {
@@ -2322,7 +2314,7 @@
       "version": "1.21.4",
       "licence": "MIT OR Apache-2.0",
       "texts": [
-        29
+        28
       ]
     },
     {
@@ -2330,7 +2322,7 @@
       "version": "5.4.4",
       "licence": "MIT",
       "texts": [
-        145
+        143
       ]
     },
     {
@@ -2338,7 +2330,7 @@
       "version": "0.2.2",
       "licence": "MIT OR Apache-2.0",
       "texts": [
-        29
+        28
       ]
     },
     {
@@ -2346,7 +2338,7 @@
       "version": "0.2.0",
       "licence": "MPL-2.0",
       "texts": [
-        151
+        149
       ]
     },
     {
@@ -2354,7 +2346,7 @@
       "version": "0.2.0",
       "licence": "MIT OR Apache-2.0",
       "texts": [
-        29
+        28
       ]
     },
     {
@@ -2362,7 +2354,7 @@
       "version": "3.15.0",
       "licence": "MIT",
       "texts": [
-        143
+        141
       ]
     },
     {
@@ -2370,23 +2362,23 @@
       "version": "1.2.3",
       "licence": "MIT",
       "texts": [
-        144
+        142
       ]
     },
     {
       "name": "pango",
-      "version": "0.18.3",
+      "version": "0.22.9",
       "licence": "MIT",
       "texts": [
-        131
+        129
       ]
     },
     {
       "name": "pango-sys",
-      "version": "0.18.0",
+      "version": "0.22.11",
       "licence": "MIT",
       "texts": [
-        131
+        129
       ]
     },
     {
@@ -2394,7 +2386,7 @@
       "version": "2.2.1",
       "licence": "Apache-2.0 OR MIT",
       "texts": [
-        29
+        28
       ]
     },
     {
@@ -2402,7 +2394,7 @@
       "version": "0.12.5",
       "licence": "MIT OR Apache-2.0",
       "texts": [
-        29
+        28
       ]
     },
     {
@@ -2410,7 +2402,7 @@
       "version": "0.9.12",
       "licence": "MIT OR Apache-2.0",
       "texts": [
-        29
+        28
       ]
     },
     {
@@ -2418,7 +2410,7 @@
       "version": "1.0.15",
       "licence": "MIT OR Apache-2.0",
       "texts": [
-        43
+        41
       ]
     },
     {
@@ -2426,7 +2418,7 @@
       "version": "2.3.2",
       "licence": "MIT OR Apache-2.0",
       "texts": [
-        29
+        28
       ]
     },
     {
@@ -2434,15 +2426,7 @@
       "version": "0.8.3",
       "licence": "MIT OR Apache-2.0",
       "texts": [
-        29
-      ]
-    },
-    {
-      "name": "phf",
-      "version": "0.13.1",
-      "licence": "MIT",
-      "texts": [
-        135
+        28
       ]
     },
     {
@@ -2450,15 +2434,7 @@
       "version": "0.14.0",
       "licence": "MIT",
       "texts": [
-        135
-      ]
-    },
-    {
-      "name": "phf_generator",
-      "version": "0.13.1",
-      "licence": "MIT",
-      "texts": [
-        135
+        133
       ]
     },
     {
@@ -2466,15 +2442,7 @@
       "version": "0.14.0",
       "licence": "MIT",
       "texts": [
-        135
-      ]
-    },
-    {
-      "name": "phf_macros",
-      "version": "0.13.1",
-      "licence": "MIT",
-      "texts": [
-        135
+        133
       ]
     },
     {
@@ -2482,15 +2450,7 @@
       "version": "0.14.0",
       "licence": "MIT",
       "texts": [
-        135
-      ]
-    },
-    {
-      "name": "phf_shared",
-      "version": "0.13.1",
-      "licence": "MIT",
-      "texts": [
-        135
+        133
       ]
     },
     {
@@ -2498,7 +2458,7 @@
       "version": "0.14.0",
       "licence": "MIT",
       "texts": [
-        135
+        133
       ]
     },
     {
@@ -2506,7 +2466,7 @@
       "version": "0.2.19",
       "licence": "Apache-2.0 OR MIT",
       "texts": [
-        43
+        41
       ]
     },
     {
@@ -2514,7 +2474,7 @@
       "version": "0.2.5",
       "licence": "MIT OR Apache-2.0",
       "texts": [
-        29
+        28
       ]
     },
     {
@@ -2522,7 +2482,7 @@
       "version": "1.10.1",
       "licence": "MIT",
       "texts": [
-        85
+        83
       ]
     },
     {
@@ -2530,7 +2490,7 @@
       "version": "0.18.1",
       "licence": "MIT OR Apache-2.0",
       "texts": [
-        29
+        28
       ]
     },
     {
@@ -2538,7 +2498,7 @@
       "version": "3.11.0",
       "licence": "Apache-2.0 OR MIT",
       "texts": [
-        29
+        28
       ]
     },
     {
@@ -2546,7 +2506,7 @@
       "version": "0.4.0",
       "licence": "Apache-2.0 OR MIT",
       "texts": [
-        29
+        28
       ]
     },
     {
@@ -2554,7 +2514,7 @@
       "version": "0.1.6",
       "licence": "Unicode-3.0",
       "texts": [
-        153
+        151
       ]
     },
     {
@@ -2570,23 +2530,7 @@
       "version": "0.1.1",
       "licence": "MIT",
       "texts": [
-        112
-      ]
-    },
-    {
-      "name": "proc-macro-crate",
-      "version": "1.3.1",
-      "licence": "MIT OR Apache-2.0",
-      "texts": [
-        34
-      ]
-    },
-    {
-      "name": "proc-macro-crate",
-      "version": "2.0.2",
-      "licence": "MIT OR Apache-2.0",
-      "texts": [
-        34
+        110
       ]
     },
     {
@@ -2594,23 +2538,7 @@
       "version": "3.5.0",
       "licence": "MIT OR Apache-2.0",
       "texts": [
-        34
-      ]
-    },
-    {
-      "name": "proc-macro-error",
-      "version": "1.0.4",
-      "licence": "MIT OR Apache-2.0",
-      "texts": [
-        25
-      ]
-    },
-    {
-      "name": "proc-macro-error-attr",
-      "version": "1.0.4",
-      "licence": "MIT OR Apache-2.0",
-      "texts": [
-        25
+        33
       ]
     },
     {
@@ -2618,7 +2546,7 @@
       "version": "1.0.107",
       "licence": "MIT OR Apache-2.0",
       "texts": [
-        43
+        41
       ]
     },
     {
@@ -2642,7 +2570,7 @@
       "version": "0.41.0",
       "licence": "MIT",
       "texts": [
-        141
+        139
       ]
     },
     {
@@ -2650,7 +2578,7 @@
       "version": "0.42.0",
       "licence": "MIT",
       "texts": [
-        141
+        139
       ]
     },
     {
@@ -2658,7 +2586,7 @@
       "version": "1.0.47",
       "licence": "MIT OR Apache-2.0",
       "texts": [
-        43
+        41
       ]
     },
     {
@@ -2666,7 +2594,7 @@
       "version": "0.6.2",
       "licence": "MIT OR Apache-2.0 OR Zlib",
       "texts": [
-        43
+        41
       ]
     },
     {
@@ -2674,7 +2602,7 @@
       "version": "1.12.0",
       "licence": "MIT OR Apache-2.0",
       "texts": [
-        29
+        28
       ]
     },
     {
@@ -2682,7 +2610,7 @@
       "version": "1.13.0",
       "licence": "MIT OR Apache-2.0",
       "texts": [
-        29
+        28
       ]
     },
     {
@@ -2690,7 +2618,7 @@
       "version": "1.13.1",
       "licence": "MIT OR Apache-2.0",
       "texts": [
-        29
+        28
       ]
     },
     {
@@ -2698,7 +2626,7 @@
       "version": "0.4.18",
       "licence": "MIT OR Apache-2.0",
       "texts": [
-        29
+        28
       ]
     },
     {
@@ -2706,7 +2634,7 @@
       "version": "0.8.11",
       "licence": "MIT OR Apache-2.0",
       "texts": [
-        29
+        28
       ]
     },
     {
@@ -2722,8 +2650,8 @@
       "version": "0.17.2",
       "licence": "MIT",
       "texts": [
-        121,
-        123
+        119,
+        121
       ]
     },
     {
@@ -2732,9 +2660,11 @@
       "licence": "Apache-2.0 AND ISC",
       "texts": [
         5,
-        29,
-        57,
+        28,
+        55,
+        56,
         58,
+        59,
         60,
         61,
         62,
@@ -2746,9 +2676,7 @@
         68,
         69,
         70,
-        71,
-        72,
-        75
+        73
       ]
     },
     {
@@ -2756,7 +2684,7 @@
       "version": "0.44.0",
       "licence": "MIT",
       "texts": [
-        82
+        80
       ]
     },
     {
@@ -2764,7 +2692,7 @@
       "version": "2.1.3",
       "licence": "Apache-2.0 OR MIT",
       "texts": [
-        43
+        41
       ]
     },
     {
@@ -2773,7 +2701,7 @@
       "licence": "Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT",
       "texts": [
         4,
-        29
+        28
       ]
     },
     {
@@ -2781,7 +2709,7 @@
       "version": "0.23.49",
       "licence": "Apache-2.0 OR ISC OR MIT",
       "texts": [
-        29
+        28
       ]
     },
     {
@@ -2789,7 +2717,7 @@
       "version": "0.8.5",
       "licence": "Apache-2.0 OR ISC OR MIT",
       "texts": [
-        29
+        28
       ]
     },
     {
@@ -2797,7 +2725,7 @@
       "version": "1.15.1",
       "licence": "MIT OR Apache-2.0",
       "texts": [
-        26
+        25
       ]
     },
     {
@@ -2813,7 +2741,7 @@
       "version": "0.2.0",
       "licence": "MIT OR Apache-2.0",
       "texts": [
-        43
+        41
       ]
     },
     {
@@ -2821,7 +2749,7 @@
       "version": "0.103.16",
       "licence": "ISC",
       "texts": [
-        77
+        75
       ]
     },
     {
@@ -2829,7 +2757,7 @@
       "version": "1.0.23",
       "licence": "MIT OR Apache-2.0",
       "texts": [
-        43
+        41
       ]
     },
     {
@@ -2837,7 +2765,7 @@
       "version": "1.0.6",
       "licence": "Unlicense OR MIT",
       "texts": [
-        142
+        140
       ]
     },
     {
@@ -2845,7 +2773,7 @@
       "version": "0.1.30",
       "licence": "MIT",
       "texts": [
-        89
+        87
       ]
     },
     {
@@ -2853,7 +2781,7 @@
       "version": "0.8.22",
       "licence": "MIT",
       "texts": [
-        119
+        117
       ]
     },
     {
@@ -2861,8 +2789,8 @@
       "version": "0.8.22",
       "licence": "MIT",
       "texts": [
-        79,
-        119
+        77,
+        117
       ]
     },
     {
@@ -2870,7 +2798,7 @@
       "version": "1.0.1",
       "licence": "MIT OR Apache-2.0",
       "texts": [
-        29
+        28
       ]
     },
     {
@@ -2878,7 +2806,7 @@
       "version": "1.2.0",
       "licence": "MIT OR Apache-2.0",
       "texts": [
-        29
+        28
       ]
     },
     {
@@ -2886,7 +2814,7 @@
       "version": "3.7.0",
       "licence": "MIT OR Apache-2.0",
       "texts": [
-        29
+        28
       ]
     },
     {
@@ -2894,7 +2822,7 @@
       "version": "2.17.0",
       "licence": "MIT OR Apache-2.0",
       "texts": [
-        29
+        28
       ]
     },
     {
@@ -2902,7 +2830,7 @@
       "version": "0.41.0",
       "licence": "MPL-2.0",
       "texts": [
-        151
+        149
       ]
     },
     {
@@ -2910,7 +2838,7 @@
       "version": "1.0.28",
       "licence": "MIT OR Apache-2.0",
       "texts": [
-        43
+        41
       ]
     },
     {
@@ -2918,7 +2846,7 @@
       "version": "1.0.230",
       "licence": "MIT OR Apache-2.0",
       "texts": [
-        43
+        41
       ]
     },
     {
@@ -2926,7 +2854,7 @@
       "version": "0.1.9",
       "licence": "MIT OR Apache-2.0",
       "texts": [
-        43
+        41
       ]
     },
     {
@@ -2934,7 +2862,7 @@
       "version": "1.0.230",
       "licence": "MIT OR Apache-2.0",
       "texts": [
-        43
+        41
       ]
     },
     {
@@ -2942,7 +2870,7 @@
       "version": "1.0.230",
       "licence": "MIT OR Apache-2.0",
       "texts": [
-        43
+        41
       ]
     },
     {
@@ -2950,7 +2878,7 @@
       "version": "0.29.1",
       "licence": "MIT OR Apache-2.0",
       "texts": [
-        43
+        41
       ]
     },
     {
@@ -2958,7 +2886,7 @@
       "version": "1.0.157",
       "licence": "MIT OR Apache-2.0",
       "texts": [
-        43
+        41
       ]
     },
     {
@@ -2966,7 +2894,7 @@
       "version": "0.1.21",
       "licence": "MIT OR Apache-2.0",
       "texts": [
-        43
+        41
       ]
     },
     {
@@ -2982,7 +2910,7 @@
       "version": "3.24.0",
       "licence": "MIT OR Apache-2.0",
       "texts": [
-        29
+        28
       ]
     },
     {
@@ -2990,7 +2918,7 @@
       "version": "3.24.0",
       "licence": "MIT OR Apache-2.0",
       "texts": [
-        29
+        28
       ]
     },
     {
@@ -3014,7 +2942,7 @@
       "version": "0.5.0",
       "licence": "MIT OR Apache-2.0",
       "texts": [
-        29
+        28
       ]
     },
     {
@@ -3027,18 +2955,10 @@
     },
     {
       "name": "sha2",
-      "version": "0.10.9",
-      "licence": "MIT OR Apache-2.0",
-      "texts": [
-        32
-      ]
-    },
-    {
-      "name": "sha2",
       "version": "0.11.3",
       "licence": "MIT OR Apache-2.0",
       "texts": [
-        32
+        31
       ]
     },
     {
@@ -3046,7 +2966,7 @@
       "version": "0.1.7",
       "licence": "MIT",
       "texts": [
-        99
+        97
       ]
     },
     {
@@ -3054,7 +2974,7 @@
       "version": "1.4.8",
       "licence": "MIT OR Apache-2.0",
       "texts": [
-        29
+        28
       ]
     },
     {
@@ -3062,7 +2982,7 @@
       "version": "0.3.10",
       "licence": "MIT",
       "texts": [
-        128
+        126
       ]
     },
     {
@@ -3070,7 +2990,7 @@
       "version": "1.2.0",
       "licence": "Apache-2.0 OR MIT",
       "texts": [
-        29
+        28
       ]
     },
     {
@@ -3078,7 +2998,7 @@
       "version": "0.1.5",
       "licence": "MIT OR Apache-2.0",
       "texts": [
-        43
+        41
       ]
     },
     {
@@ -3094,7 +3014,7 @@
       "version": "0.4.12",
       "licence": "MIT",
       "texts": [
-        98
+        96
       ]
     },
     {
@@ -3102,7 +3022,7 @@
       "version": "1.16.2",
       "licence": "MIT OR Apache-2.0",
       "texts": [
-        29
+        28
       ]
     },
     {
@@ -3110,31 +3030,23 @@
       "version": "0.6.5",
       "licence": "MIT OR Apache-2.0",
       "texts": [
-        29
-      ]
-    },
-    {
-      "name": "softbuffer",
-      "version": "0.4.8",
-      "licence": "MIT OR Apache-2.0",
-      "texts": [
-        39
+        28
       ]
     },
     {
       "name": "soup3",
-      "version": "0.5.0",
+      "version": "0.9.0",
       "licence": "MIT",
       "texts": [
-        132
+        130
       ]
     },
     {
       "name": "soup3-sys",
-      "version": "0.5.0",
+      "version": "0.9.0",
       "licence": "MIT",
       "texts": [
-        132
+        130
       ]
     },
     {
@@ -3142,7 +3054,7 @@
       "version": "2.0.0-rc.25",
       "licence": "MIT",
       "texts": [
-        126
+        124
       ]
     },
     {
@@ -3150,7 +3062,7 @@
       "version": "2.0.0-rc.25",
       "licence": "MIT",
       "texts": [
-        126
+        124
       ]
     },
     {
@@ -3158,7 +3070,7 @@
       "version": "0.0.12",
       "licence": "MIT",
       "texts": [
-        126
+        124
       ]
     },
     {
@@ -3166,7 +3078,7 @@
       "version": "0.0.12",
       "licence": "MIT",
       "texts": [
-        126
+        124
       ]
     },
     {
@@ -3174,7 +3086,7 @@
       "version": "0.0.12",
       "licence": "MIT",
       "texts": [
-        126
+        124
       ]
     },
     {
@@ -3182,7 +3094,7 @@
       "version": "1.2.1",
       "licence": "MIT OR Apache-2.0",
       "texts": [
-        29
+        28
       ]
     },
     {
@@ -3190,7 +3102,7 @@
       "version": "0.11.0",
       "licence": "MIT OR Apache-2.0",
       "texts": [
-        29
+        28
       ]
     },
     {
@@ -3198,7 +3110,7 @@
       "version": "0.11.1",
       "licence": "MIT",
       "texts": [
-        138
+        136
       ]
     },
     {
@@ -3206,7 +3118,7 @@
       "version": "2.6.1",
       "licence": "BSD-3-Clause",
       "texts": [
-        49
+        47
       ]
     },
     {
@@ -3219,18 +3131,10 @@
     },
     {
       "name": "syn",
-      "version": "1.0.109",
-      "licence": "MIT OR Apache-2.0",
-      "texts": [
-        29
-      ]
-    },
-    {
-      "name": "syn",
       "version": "2.0.119",
       "licence": "MIT OR Apache-2.0",
       "texts": [
-        43
+        41
       ]
     },
     {
@@ -3238,7 +3142,7 @@
       "version": "3.0.10",
       "licence": "MIT OR Apache-2.0",
       "texts": [
-        43
+        41
       ]
     },
     {
@@ -3246,7 +3150,7 @@
       "version": "1.0.2",
       "licence": "Apache-2.0",
       "texts": [
-        43
+        41
       ]
     },
     {
@@ -3254,15 +3158,15 @@
       "version": "0.14.0",
       "licence": "MIT",
       "texts": [
-        107
+        105
       ]
     },
     {
       "name": "tao",
-      "version": "0.37.1",
+      "version": "0.38.0",
       "licence": "Apache-2.0",
       "texts": [
-        40
+        38
       ]
     },
     {
@@ -3270,31 +3174,31 @@
       "version": "0.1.4",
       "licence": "MIT OR Apache-2.0",
       "texts": [
-        29
+        28
       ]
     },
     {
       "name": "tauri",
-      "version": "2.12.7",
+      "version": "2.13.1",
       "licence": "Apache-2.0 OR MIT",
       "texts": [
-        43
+        41
       ]
     },
     {
       "name": "tauri-codegen",
-      "version": "2.7.6",
+      "version": "2.8.1",
       "licence": "Apache-2.0 OR MIT",
       "texts": [
-        43
+        41
       ]
     },
     {
       "name": "tauri-macros",
-      "version": "2.7.6",
+      "version": "2.8.1",
       "licence": "Apache-2.0 OR MIT",
       "texts": [
-        43
+        41
       ]
     },
     {
@@ -3302,7 +3206,7 @@
       "version": "2.5.0",
       "licence": "Apache-2.0 OR MIT",
       "texts": [
-        43
+        41
       ]
     },
     {
@@ -3310,7 +3214,7 @@
       "version": "2.8.4",
       "licence": "Apache-2.0 OR MIT",
       "texts": [
-        43
+        41
       ]
     },
     {
@@ -3318,7 +3222,7 @@
       "version": "2.7.1",
       "licence": "Apache-2.0 OR MIT",
       "texts": [
-        43
+        41
       ]
     },
     {
@@ -3326,7 +3230,7 @@
       "version": "2.7.3",
       "licence": "Apache-2.0 OR MIT",
       "texts": [
-        43
+        41
       ]
     },
     {
@@ -3334,23 +3238,23 @@
       "version": "2.5.5",
       "licence": "Apache-2.0 OR MIT",
       "texts": [
-        43
+        41
       ]
     },
     {
       "name": "tauri-runtime",
-      "version": "2.12.4",
+      "version": "2.13.1",
       "licence": "Apache-2.0 OR MIT",
       "texts": [
-        43
+        41
       ]
     },
     {
       "name": "tauri-runtime-wry",
-      "version": "2.12.5",
+      "version": "2.14.0",
       "licence": "Apache-2.0 OR MIT",
       "texts": [
-        43
+        41
       ]
     },
     {
@@ -3358,7 +3262,7 @@
       "version": "2.0.0-rc.25",
       "licence": "MIT",
       "texts": [
-        126
+        124
       ]
     },
     {
@@ -3366,15 +3270,15 @@
       "version": "2.0.0-rc.25",
       "licence": "MIT",
       "texts": [
-        126
+        124
       ]
     },
     {
       "name": "tauri-utils",
-      "version": "2.10.4",
+      "version": "2.11.1",
       "licence": "Apache-2.0 OR MIT",
       "texts": [
-        43
+        41
       ]
     },
     {
@@ -3382,7 +3286,7 @@
       "version": "3.27.0",
       "licence": "MIT OR Apache-2.0",
       "texts": [
-        29
+        28
       ]
     },
     {
@@ -3390,7 +3294,7 @@
       "version": "0.5.1",
       "licence": "MIT OR Apache-2.0",
       "texts": [
-        29
+        28
       ]
     },
     {
@@ -3398,7 +3302,7 @@
       "version": "1.0.69",
       "licence": "MIT OR Apache-2.0",
       "texts": [
-        43
+        41
       ]
     },
     {
@@ -3406,7 +3310,7 @@
       "version": "2.0.21",
       "licence": "MIT OR Apache-2.0",
       "texts": [
-        43
+        41
       ]
     },
     {
@@ -3414,7 +3318,7 @@
       "version": "1.0.69",
       "licence": "MIT OR Apache-2.0",
       "texts": [
-        43
+        41
       ]
     },
     {
@@ -3422,7 +3326,7 @@
       "version": "2.0.21",
       "licence": "MIT OR Apache-2.0",
       "texts": [
-        43
+        41
       ]
     },
     {
@@ -3430,7 +3334,7 @@
       "version": "1.1.10",
       "licence": "MIT OR Apache-2.0",
       "texts": [
-        29
+        28
       ]
     },
     {
@@ -3438,7 +3342,7 @@
       "version": "0.11.3",
       "licence": "MIT",
       "texts": [
-        117
+        115
       ]
     },
     {
@@ -3446,7 +3350,7 @@
       "version": "0.3.55",
       "licence": "MIT OR Apache-2.0",
       "texts": [
-        43
+        41
       ]
     },
     {
@@ -3454,7 +3358,7 @@
       "version": "0.1.9",
       "licence": "MIT OR Apache-2.0",
       "texts": [
-        43
+        41
       ]
     },
     {
@@ -3462,7 +3366,7 @@
       "version": "0.2.32",
       "licence": "MIT OR Apache-2.0",
       "texts": [
-        43
+        41
       ]
     },
     {
@@ -3470,7 +3374,7 @@
       "version": "0.8.5",
       "licence": "Unicode-3.0",
       "texts": [
-        153
+        151
       ]
     },
     {
@@ -3486,7 +3390,7 @@
       "version": "1.55.0",
       "licence": "MIT",
       "texts": [
-        127
+        125
       ]
     },
     {
@@ -3494,7 +3398,7 @@
       "version": "2.7.2",
       "licence": "MIT",
       "texts": [
-        120
+        118
       ]
     },
     {
@@ -3510,7 +3414,7 @@
       "version": "0.7.19",
       "licence": "MIT",
       "texts": [
-        127
+        125
       ]
     },
     {
@@ -3523,31 +3427,7 @@
     },
     {
       "name": "toml_datetime",
-      "version": "0.6.3",
-      "licence": "MIT OR Apache-2.0",
-      "texts": [
-        29
-      ]
-    },
-    {
-      "name": "toml_datetime",
       "version": "1.1.1+spec-1.1.0",
-      "licence": "MIT OR Apache-2.0",
-      "texts": [
-        16
-      ]
-    },
-    {
-      "name": "toml_edit",
-      "version": "0.19.15",
-      "licence": "MIT OR Apache-2.0",
-      "texts": [
-        16
-      ]
-    },
-    {
-      "name": "toml_edit",
-      "version": "0.20.2",
       "licence": "MIT OR Apache-2.0",
       "texts": [
         16
@@ -3582,7 +3462,7 @@
       "version": "0.5.3",
       "licence": "MIT",
       "texts": [
-        101
+        99
       ]
     },
     {
@@ -3590,7 +3470,7 @@
       "version": "0.6.11",
       "licence": "MIT",
       "texts": [
-        102
+        100
       ]
     },
     {
@@ -3598,7 +3478,7 @@
       "version": "0.3.3",
       "licence": "MIT",
       "texts": [
-        101
+        99
       ]
     },
     {
@@ -3606,7 +3486,7 @@
       "version": "0.3.3",
       "licence": "MIT",
       "texts": [
-        101
+        99
       ]
     },
     {
@@ -3614,7 +3494,7 @@
       "version": "0.1.45",
       "licence": "MIT",
       "texts": [
-        100
+        98
       ]
     },
     {
@@ -3622,7 +3502,7 @@
       "version": "0.1.32",
       "licence": "MIT",
       "texts": [
-        100
+        98
       ]
     },
     {
@@ -3630,8 +3510,8 @@
       "version": "0.1.36",
       "licence": "MIT",
       "texts": [
-        100,
-        134
+        98,
+        132
       ]
     },
     {
@@ -3639,7 +3519,7 @@
       "version": "0.2.0",
       "licence": "MIT",
       "texts": [
-        100
+        98
       ]
     },
     {
@@ -3647,7 +3527,7 @@
       "version": "0.3.24",
       "licence": "MIT",
       "texts": [
-        100
+        98
       ]
     },
     {
@@ -3655,15 +3535,15 @@
       "version": "5.4.2",
       "licence": "MIT",
       "texts": [
-        108
+        106
       ]
     },
     {
       "name": "tray-icon",
-      "version": "0.26.1",
+      "version": "0.27.0",
       "licence": "MIT OR Apache-2.0",
       "texts": [
-        29
+        28
       ]
     },
     {
@@ -3671,7 +3551,7 @@
       "version": "3.2.2",
       "licence": "MIT",
       "texts": [
-        111
+        109
       ]
     },
     {
@@ -3679,7 +3559,7 @@
       "version": "0.2.5",
       "licence": "MIT",
       "texts": [
-        97
+        95
       ]
     },
     {
@@ -3687,7 +3567,7 @@
       "version": "0.13.0",
       "licence": "MIT OR Apache-2.0",
       "texts": [
-        43
+        41
       ]
     },
     {
@@ -3695,7 +3575,7 @@
       "version": "1.0.3",
       "licence": "MIT OR Apache-2.0",
       "texts": [
-        43
+        41
       ]
     },
     {
@@ -3711,7 +3591,7 @@
       "version": "1.2.1",
       "licence": "MIT",
       "texts": [
-        78
+        76
       ]
     },
     {
@@ -3719,8 +3599,8 @@
       "version": "1.0.26",
       "licence": "(MIT OR Apache-2.0) AND Unicode-3.0",
       "texts": [
-        43,
-        152
+        41,
+        150
       ]
     },
     {
@@ -3728,8 +3608,8 @@
       "version": "0.1.26",
       "licence": "(MIT OR Apache-2.0) AND Unicode-3.0",
       "texts": [
-        29,
-        152
+        28,
+        150
       ]
     },
     {
@@ -3737,7 +3617,7 @@
       "version": "1.13.3",
       "licence": "MIT OR Apache-2.0",
       "texts": [
-        29
+        28
       ]
     },
     {
@@ -3745,7 +3625,7 @@
       "version": "0.9.0",
       "licence": "ISC",
       "texts": [
-        59
+        57
       ]
     },
     {
@@ -3753,7 +3633,7 @@
       "version": "2.5.9",
       "licence": "MIT OR Apache-2.0",
       "texts": [
-        29
+        28
       ]
     },
     {
@@ -3761,7 +3641,7 @@
       "version": "2.1.3",
       "licence": "MIT",
       "texts": [
-        148
+        146
       ]
     },
     {
@@ -3769,7 +3649,7 @@
       "version": "0.6.0",
       "licence": "MIT",
       "texts": [
-        122
+        120
       ]
     },
     {
@@ -3793,7 +3673,7 @@
       "version": "1.29.3",
       "licence": "Apache-2.0 OR MIT",
       "texts": [
-        29
+        28
       ]
     },
     {
@@ -3801,7 +3681,7 @@
       "version": "2.5.0",
       "licence": "Unlicense OR MIT",
       "texts": [
-        136
+        134
       ]
     },
     {
@@ -3809,7 +3689,7 @@
       "version": "0.3.1",
       "licence": "MIT",
       "texts": [
-        96
+        94
       ]
     },
     {
@@ -3817,7 +3697,7 @@
       "version": "0.3.17",
       "licence": "MIT",
       "texts": [
-        86
+        84
       ]
     },
     {
@@ -3825,7 +3705,7 @@
       "version": "0.31.15",
       "licence": "MIT",
       "texts": [
-        86
+        84
       ]
     },
     {
@@ -3833,8 +3713,8 @@
       "version": "0.32.13",
       "licence": "MIT",
       "texts": [
-        86,
-        109
+        84,
+        107
       ]
     },
     {
@@ -3842,7 +3722,7 @@
       "version": "0.3.12",
       "licence": "MIT",
       "texts": [
-        86
+        84
       ]
     },
     {
@@ -3850,7 +3730,7 @@
       "version": "0.31.11",
       "licence": "MIT",
       "texts": [
-        86
+        84
       ]
     },
     {
@@ -3858,7 +3738,7 @@
       "version": "0.31.11",
       "licence": "MIT",
       "texts": [
-        86
+        84
       ]
     },
     {
@@ -3874,23 +3754,23 @@
       "version": "0.3.0",
       "licence": "MIT OR Apache-2.0",
       "texts": [
-        29
+        28
       ]
     },
     {
       "name": "webkit2gtk",
-      "version": "2.0.2",
+      "version": "3.1.0",
       "licence": "MIT",
       "texts": [
-        91
+        89
       ]
     },
     {
       "name": "webkit2gtk-sys",
-      "version": "2.0.2",
+      "version": "3.1.0",
       "licence": "MIT",
       "texts": [
-        90
+        88
       ]
     },
     {
@@ -3898,7 +3778,7 @@
       "version": "1.0.12",
       "licence": "CDLA-Permissive-2.0",
       "texts": [
-        55
+        53
       ]
     },
     {
@@ -3906,7 +3786,7 @@
       "version": "0.39.1",
       "licence": "MIT",
       "texts": [
-        126
+        124
       ]
     },
     {
@@ -3914,7 +3794,7 @@
       "version": "0.8.1",
       "licence": "MIT",
       "texts": [
-        126
+        124
       ]
     },
     {
@@ -3922,7 +3802,7 @@
       "version": "0.39.1",
       "licence": "MIT",
       "texts": [
-        126
+        124
       ]
     },
     {
@@ -3930,7 +3810,7 @@
       "version": "0.1.12",
       "licence": "MIT OR Apache-2.0",
       "texts": [
-        28
+        27
       ]
     },
     {
@@ -3946,7 +3826,7 @@
       "version": "0.1.11",
       "licence": "Unlicense OR MIT",
       "texts": [
-        142
+        140
       ]
     },
     {
@@ -3954,7 +3834,7 @@
       "version": "0.8.1",
       "licence": "Apache-2.0 OR MIT",
       "texts": [
-        29
+        28
       ]
     },
     {
@@ -4063,7 +3943,7 @@
     },
     {
       "name": "windows-sys",
-      "version": "0.52.0",
+      "version": "0.59.0",
       "licence": "MIT OR Apache-2.0",
       "texts": [
         7
@@ -4135,18 +4015,10 @@
     },
     {
       "name": "winnow",
-      "version": "0.5.40",
-      "licence": "MIT",
-      "texts": [
-        130
-      ]
-    },
-    {
-      "name": "winnow",
       "version": "1.0.4",
       "licence": "MIT",
       "texts": [
-        130
+        128
       ]
     },
     {
@@ -4154,7 +4026,7 @@
       "version": "0.9.4",
       "licence": "MIT OR Apache-2.0",
       "texts": [
-        29
+        28
       ]
     },
     {
@@ -4170,15 +4042,15 @@
       "version": "0.6.4",
       "licence": "Unicode-3.0",
       "texts": [
-        153
+        151
       ]
     },
     {
       "name": "wry",
-      "version": "0.57.3",
+      "version": "0.58.2",
       "licence": "Apache-2.0 OR MIT",
       "texts": [
-        29
+        28
       ]
     },
     {
@@ -4186,7 +4058,7 @@
       "version": "2.21.0",
       "licence": "MIT",
       "texts": [
-        129
+        127
       ]
     },
     {
@@ -4194,7 +4066,7 @@
       "version": "2.21.0",
       "licence": "MIT",
       "texts": [
-        129
+        127
       ]
     },
     {
@@ -4218,7 +4090,7 @@
       "version": "0.8.21",
       "licence": "BSL-1.0",
       "texts": [
-        52
+        50
       ]
     },
     {
@@ -4226,7 +4098,7 @@
       "version": "0.8.4",
       "licence": "Unicode-3.0",
       "texts": [
-        153
+        151
       ]
     },
     {
@@ -4234,7 +4106,7 @@
       "version": "0.8.4",
       "licence": "Unicode-3.0",
       "texts": [
-        153
+        151
       ]
     },
     {
@@ -4242,7 +4114,7 @@
       "version": "5.19.0",
       "licence": "MIT",
       "texts": [
-        105
+        103
       ]
     },
     {
@@ -4250,7 +4122,7 @@
       "version": "5.19.0",
       "licence": "MIT",
       "texts": [
-        105
+        103
       ]
     },
     {
@@ -4258,7 +4130,7 @@
       "version": "4.3.4",
       "licence": "MIT",
       "texts": [
-        105
+        103
       ]
     },
     {
@@ -4266,7 +4138,7 @@
       "version": "1.1.0",
       "licence": "MIT",
       "texts": [
-        106
+        104
       ]
     },
     {
@@ -4290,7 +4162,7 @@
       "version": "0.1.8",
       "licence": "Unicode-3.0",
       "texts": [
-        153
+        151
       ]
     },
     {
@@ -4298,7 +4170,7 @@
       "version": "0.1.8",
       "licence": "Unicode-3.0",
       "texts": [
-        153
+        151
       ]
     },
     {
@@ -4322,7 +4194,7 @@
       "version": "0.2.5",
       "licence": "Unicode-3.0",
       "texts": [
-        153
+        151
       ]
     },
     {
@@ -4330,7 +4202,7 @@
       "version": "0.11.9",
       "licence": "Unicode-3.0",
       "texts": [
-        153
+        151
       ]
     },
     {
@@ -4338,7 +4210,7 @@
       "version": "0.11.7",
       "licence": "Unicode-3.0",
       "texts": [
-        153
+        151
       ]
     },
     {
@@ -4346,7 +4218,7 @@
       "version": "9.9.0",
       "licence": "MIT",
       "texts": [
-        134
+        132
       ]
     },
     {
@@ -4354,7 +4226,7 @@
       "version": "1.0.23",
       "licence": "MIT",
       "texts": [
-        129
+        127
       ]
     },
     {
@@ -4362,7 +4234,7 @@
       "version": "0.13.6",
       "licence": "BSD-3-Clause",
       "texts": [
-        46
+        44
       ]
     },
     {
@@ -4370,7 +4242,7 @@
       "version": "7.4.2",
       "licence": "BSD-3-Clause",
       "texts": [
-        46
+        44
       ]
     },
     {
@@ -4378,10 +4250,10 @@
       "version": "2.2.0+zstd.1.6.0",
       "licence": "BSD-3-Clause AND BSD-2-Clause",
       "texts": [
+        43,
+        44,
         45,
-        46,
-        47,
-        51
+        49
       ]
     },
     {
@@ -4405,7 +4277,7 @@
       "version": "5.15.0",
       "licence": "MIT",
       "texts": [
-        105
+        103
       ]
     },
     {
@@ -4413,7 +4285,7 @@
       "version": "5.15.0",
       "licence": "MIT",
       "texts": [
-        105
+        103
       ]
     },
     {
@@ -4421,7 +4293,7 @@
       "version": "4.2.0",
       "licence": "MIT",
       "texts": [
-        129
+        127
       ]
     }
   ],
@@ -4528,10 +4400,6 @@
     },
     {
       "licence": "Apache-2.0",
-      "text": "                              Apache License\n                        Version 2.0, January 2004\n                     http://www.apache.org/licenses/\n\nTERMS AND CONDITIONS FOR USE, REPRODUCTION, AND DISTRIBUTION\n\n1. Definitions.\n\n   \"License\" shall mean the terms and conditions for use, reproduction,\n   and distribution as defined by Sections 1 through 9 of this document.\n\n   \"Licensor\" shall mean the copyright owner or entity authorized by\n   the copyright owner that is granting the License.\n\n   \"Legal Entity\" shall mean the union of the acting entity and all\n   other entities that control, are controlled by, or are under common\n   control with that entity. For the purposes of this definition,\n   \"control\" means (i) the power, direct or indirect, to cause the\n   direction or management of such entity, whether by contract or\n   otherwise, or (ii) ownership of fifty percent (50%) or more of the\n   outstanding shares, or (iii) beneficial ownership of such entity.\n\n   \"You\" (or \"Your\") shall mean an individual or Legal Entity\n   exercising permissions granted by this License.\n\n   \"Source\" form shall mean the preferred form for making modifications,\n   including but not limited to software source code, documentation\n   source, and configuration files.\n\n   \"Object\" form shall mean any form resulting from mechanical\n   transformation or translation of a Source form, including but\n   not limited to compiled object code, generated documentation,\n   and conversions to other media types.\n\n   \"Work\" shall mean the work of authorship, whether in Source or\n   Object form, made available under the License, as indicated by a\n   copyright notice that is included in or attached to the work\n   (an example is provided in the Appendix below).\n\n   \"Derivative Works\" shall mean any work, whether in Source or Object\n   form, that is based on (or derived from) the Work and for which the\n   editorial revisions, annotations, elaborations, or other modifications\n   represent, as a whole, an original work of authorship. For the purposes\n   of this License, Derivative Works shall not include works that remain\n   separable from, or merely link (or bind by name) to the interfaces of,\n   the Work and Derivative Works thereof.\n\n   \"Contribution\" shall mean any work of authorship, including\n   the original version of the Work and any modifications or additions\n   to that Work or Derivative Works thereof, that is intentionally\n   submitted to Licensor for inclusion in the Work by the copyright owner\n   or by an individual or Legal Entity authorized to submit on behalf of\n   the copyright owner. For the purposes of this definition, \"submitted\"\n   means any form of electronic, verbal, or written communication sent\n   to the Licensor or its representatives, including but not limited to\n   communication on electronic mailing lists, source code control systems,\n   and issue tracking systems that are managed by, or on behalf of, the\n   Licensor for the purpose of discussing and improving the Work, but\n   excluding communication that is conspicuously marked or otherwise\n   designated in writing by the copyright owner as \"Not a Contribution.\"\n\n   \"Contributor\" shall mean Licensor and any individual or Legal Entity\n   on behalf of whom a Contribution has been received by Licensor and\n   subsequently incorporated within the Work.\n\n2. Grant of Copyright License. Subject to the terms and conditions of\n   this License, each Contributor hereby grants to You a perpetual,\n   worldwide, non-exclusive, no-charge, royalty-free, irrevocable\n   copyright license to reproduce, prepare Derivative Works of,\n   publicly display, publicly perform, sublicense, and distribute the\n   Work and such Derivative Works in Source or Object form.\n\n3. Grant of Patent License. Subject to the terms and conditions of\n   this License, each Contributor hereby grants to You a perpetual,\n   worldwide, non-exclusive, no-charge, royalty-free, irrevocable\n   (except as stated in this section) patent license to make, have made,\n   use, offer to sell, sell, import, and otherwise transfer the Work,\n   where such license applies only to those patent claims licensable\n   by such Contributor that are necessarily infringed by their\n   Contribution(s) alone or by combination of their Contribution(s)\n   with the Work to which such Contribution(s) was submitted. If You\n   institute patent litigation against any entity (including a\n   cross-claim or counterclaim in a lawsuit) alleging that the Work\n   or a Contribution incorporated within the Work constitutes direct\n   or contributory patent infringement, then any patent licenses\n   granted to You under this License for that Work shall terminate\n   as of the date such litigation is filed.\n\n4. Redistribution. You may reproduce and distribute copies of the\n   Work or Derivative Works thereof in any medium, with or without\n   modifications, and in Source or Object form, provided that You\n   meet the following conditions:\n\n   (a) You must give any other recipients of the Work or\n       Derivative Works a copy of this License; and\n\n   (b) You must cause any modified files to carry prominent notices\n       stating that You changed the files; and\n\n   (c) You must retain, in the Source form of any Derivative Works\n       that You distribute, all copyright, patent, trademark, and\n       attribution notices from the Source form of the Work,\n       excluding those notices that do not pertain to any part of\n       the Derivative Works; and\n\n   (d) If the Work includes a \"NOTICE\" text file as part of its\n       distribution, then any Derivative Works that You distribute must\n       include a readable copy of the attribution notices contained\n       within such NOTICE file, excluding those notices that do not\n       pertain to any part of the Derivative Works, in at least one\n       of the following places: within a NOTICE text file distributed\n       as part of the Derivative Works; within the Source form or\n       documentation, if provided along with the Derivative Works; or,\n       within a display generated by the Derivative Works, if and\n       wherever such third-party notices normally appear. The contents\n       of the NOTICE file are for informational purposes only and\n       do not modify the License. You may add Your own attribution\n       notices within Derivative Works that You distribute, alongside\n       or as an addendum to the NOTICE text from the Work, provided\n       that such additional attribution notices cannot be construed\n       as modifying the License.\n\n   You may add Your own copyright statement to Your modifications and\n   may provide additional or different license terms and conditions\n   for use, reproduction, or distribution of Your modifications, or\n   for any such Derivative Works as a whole, provided Your use,\n   reproduction, and distribution of the Work otherwise complies with\n   the conditions stated in this License.\n\n5. Submission of Contributions. Unless You explicitly state otherwise,\n   any Contribution intentionally submitted for inclusion in the Work\n   by You to the Licensor shall be under the terms and conditions of\n   this License, without any additional terms or conditions.\n   Notwithstanding the above, nothing herein shall supersede or modify\n   the terms of any separate license agreement you may have executed\n   with Licensor regarding such Contributions.\n\n6. Trademarks. This License does not grant permission to use the trade\n   names, trademarks, service marks, or product names of the Licensor,\n   except as required for reasonable and customary use in describing the\n   origin of the Work and reproducing the content of the NOTICE file.\n\n7. Disclaimer of Warranty. Unless required by applicable law or\n   agreed to in writing, Licensor provides the Work (and each\n   Contributor provides its Contributions) on an \"AS IS\" BASIS,\n   WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or\n   implied, including, without limitation, any warranties or conditions\n   of TITLE, NON-INFRINGEMENT, MERCHANTABILITY, or FITNESS FOR A\n   PARTICULAR PURPOSE. You are solely responsible for determining the\n   appropriateness of using or redistributing the Work and assume any\n   risks associated with Your exercise of permissions under this License.\n\n8. Limitation of Liability. In no event and under no legal theory,\n   whether in tort (including negligence), contract, or otherwise,\n   unless required by applicable law (such as deliberate and grossly\n   negligent acts) or agreed to in writing, shall any Contributor be\n   liable to You for damages, including any direct, indirect, special,\n   incidental, or consequential damages of any character arising as a\n   result of this License or out of the use or inability to use the\n   Work (including but not limited to damages for loss of goodwill,\n   work stoppage, computer failure or malfunction, or any and all\n   other commercial damages or losses), even if such Contributor\n   has been advised of the possibility of such damages.\n\n9. Accepting Warranty or Additional Liability. While redistributing\n   the Work or Derivative Works thereof, You may choose to offer,\n   and charge a fee for, acceptance of support, warranty, indemnity,\n   or other liability obligations and/or rights consistent with this\n   License. However, in accepting such obligations, You may act only\n   on Your own behalf and on Your sole responsibility, not on behalf\n   of any other Contributor, and only if You agree to indemnify,\n   defend, and hold each Contributor harmless for any liability\n   incurred by, or claims asserted against, such Contributor by reason\n   of your accepting any such warranty or additional liability.\n\nEND OF TERMS AND CONDITIONS\n\nAPPENDIX: How to apply the Apache License to your work.\n\n   To apply the Apache License to your work, attach the following\n   boilerplate notice, with the fields enclosed by brackets \"[]\"\n   replaced with your own identifying information. (Don't include\n   the brackets!)  The text should be enclosed in the appropriate\n   comment syntax for the file format. We also recommend that a\n   file or class name and description of purpose be included on the\n   same \"printed page\" as the copyright notice for easier\n   identification within third-party archives.\n\nCopyright 2019-2020 CreepySkeleton <creepy-skeleton@yandex.ru>\n\nLicensed under the Apache License, Version 2.0 (the \"License\");\nyou may not use this file except in compliance with the License.\nYou may obtain a copy of the License at\n\n    http://www.apache.org/licenses/LICENSE-2.0\n\nUnless required by applicable law or agreed to in writing, software\ndistributed under the License is distributed on an \"AS IS\" BASIS,\nWITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.\nSee the License for the specific language governing permissions and\nlimitations under the License.\n"
-    },
-    {
-      "licence": "Apache-2.0",
       "text": "                              Apache License\n                        Version 2.0, January 2004\n                     http://www.apache.org/licenses/\n\nTERMS AND CONDITIONS FOR USE, REPRODUCTION, AND DISTRIBUTION\n\n1. Definitions.\n\n   \"License\" shall mean the terms and conditions for use, reproduction,\n   and distribution as defined by Sections 1 through 9 of this document.\n\n   \"Licensor\" shall mean the copyright owner or entity authorized by\n   the copyright owner that is granting the License.\n\n   \"Legal Entity\" shall mean the union of the acting entity and all\n   other entities that control, are controlled by, or are under common\n   control with that entity. For the purposes of this definition,\n   \"control\" means (i) the power, direct or indirect, to cause the\n   direction or management of such entity, whether by contract or\n   otherwise, or (ii) ownership of fifty percent (50%) or more of the\n   outstanding shares, or (iii) beneficial ownership of such entity.\n\n   \"You\" (or \"Your\") shall mean an individual or Legal Entity\n   exercising permissions granted by this License.\n\n   \"Source\" form shall mean the preferred form for making modifications,\n   including but not limited to software source code, documentation\n   source, and configuration files.\n\n   \"Object\" form shall mean any form resulting from mechanical\n   transformation or translation of a Source form, including but\n   not limited to compiled object code, generated documentation,\n   and conversions to other media types.\n\n   \"Work\" shall mean the work of authorship, whether in Source or\n   Object form, made available under the License, as indicated by a\n   copyright notice that is included in or attached to the work\n   (an example is provided in the Appendix below).\n\n   \"Derivative Works\" shall mean any work, whether in Source or Object\n   form, that is based on (or derived from) the Work and for which the\n   editorial revisions, annotations, elaborations, or other modifications\n   represent, as a whole, an original work of authorship. For the purposes\n   of this License, Derivative Works shall not include works that remain\n   separable from, or merely link (or bind by name) to the interfaces of,\n   the Work and Derivative Works thereof.\n\n   \"Contribution\" shall mean any work of authorship, including\n   the original version of the Work and any modifications or additions\n   to that Work or Derivative Works thereof, that is intentionally\n   submitted to Licensor for inclusion in the Work by the copyright owner\n   or by an individual or Legal Entity authorized to submit on behalf of\n   the copyright owner. For the purposes of this definition, \"submitted\"\n   means any form of electronic, verbal, or written communication sent\n   to the Licensor or its representatives, including but not limited to\n   communication on electronic mailing lists, source code control systems,\n   and issue tracking systems that are managed by, or on behalf of, the\n   Licensor for the purpose of discussing and improving the Work, but\n   excluding communication that is conspicuously marked or otherwise\n   designated in writing by the copyright owner as \"Not a Contribution.\"\n\n   \"Contributor\" shall mean Licensor and any individual or Legal Entity\n   on behalf of whom a Contribution has been received by Licensor and\n   subsequently incorporated within the Work.\n\n2. Grant of Copyright License. Subject to the terms and conditions of\n   this License, each Contributor hereby grants to You a perpetual,\n   worldwide, non-exclusive, no-charge, royalty-free, irrevocable\n   copyright license to reproduce, prepare Derivative Works of,\n   publicly display, publicly perform, sublicense, and distribute the\n   Work and such Derivative Works in Source or Object form.\n\n3. Grant of Patent License. Subject to the terms and conditions of\n   this License, each Contributor hereby grants to You a perpetual,\n   worldwide, non-exclusive, no-charge, royalty-free, irrevocable\n   (except as stated in this section) patent license to make, have made,\n   use, offer to sell, sell, import, and otherwise transfer the Work,\n   where such license applies only to those patent claims licensable\n   by such Contributor that are necessarily infringed by their\n   Contribution(s) alone or by combination of their Contribution(s)\n   with the Work to which such Contribution(s) was submitted. If You\n   institute patent litigation against any entity (including a\n   cross-claim or counterclaim in a lawsuit) alleging that the Work\n   or a Contribution incorporated within the Work constitutes direct\n   or contributory patent infringement, then any patent licenses\n   granted to You under this License for that Work shall terminate\n   as of the date such litigation is filed.\n\n4. Redistribution. You may reproduce and distribute copies of the\n   Work or Derivative Works thereof in any medium, with or without\n   modifications, and in Source or Object form, provided that You\n   meet the following conditions:\n\n   (a) You must give any other recipients of the Work or\n       Derivative Works a copy of this License; and\n\n   (b) You must cause any modified files to carry prominent notices\n       stating that You changed the files; and\n\n   (c) You must retain, in the Source form of any Derivative Works\n       that You distribute, all copyright, patent, trademark, and\n       attribution notices from the Source form of the Work,\n       excluding those notices that do not pertain to any part of\n       the Derivative Works; and\n\n   (d) If the Work includes a \"NOTICE\" text file as part of its\n       distribution, then any Derivative Works that You distribute must\n       include a readable copy of the attribution notices contained\n       within such NOTICE file, excluding those notices that do not\n       pertain to any part of the Derivative Works, in at least one\n       of the following places: within a NOTICE text file distributed\n       as part of the Derivative Works; within the Source form or\n       documentation, if provided along with the Derivative Works; or,\n       within a display generated by the Derivative Works, if and\n       wherever such third-party notices normally appear. The contents\n       of the NOTICE file are for informational purposes only and\n       do not modify the License. You may add Your own attribution\n       notices within Derivative Works that You distribute, alongside\n       or as an addendum to the NOTICE text from the Work, provided\n       that such additional attribution notices cannot be construed\n       as modifying the License.\n\n   You may add Your own copyright statement to Your modifications and\n   may provide additional or different license terms and conditions\n   for use, reproduction, or distribution of Your modifications, or\n   for any such Derivative Works as a whole, provided Your use,\n   reproduction, and distribution of the Work otherwise complies with\n   the conditions stated in this License.\n\n5. Submission of Contributions. Unless You explicitly state otherwise,\n   any Contribution intentionally submitted for inclusion in the Work\n   by You to the Licensor shall be under the terms and conditions of\n   this License, without any additional terms or conditions.\n   Notwithstanding the above, nothing herein shall supersede or modify\n   the terms of any separate license agreement you may have executed\n   with Licensor regarding such Contributions.\n\n6. Trademarks. This License does not grant permission to use the trade\n   names, trademarks, service marks, or product names of the Licensor,\n   except as required for reasonable and customary use in describing the\n   origin of the Work and reproducing the content of the NOTICE file.\n\n7. Disclaimer of Warranty. Unless required by applicable law or\n   agreed to in writing, Licensor provides the Work (and each\n   Contributor provides its Contributions) on an \"AS IS\" BASIS,\n   WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or\n   implied, including, without limitation, any warranties or conditions\n   of TITLE, NON-INFRINGEMENT, MERCHANTABILITY, or FITNESS FOR A\n   PARTICULAR PURPOSE. You are solely responsible for determining the\n   appropriateness of using or redistributing the Work and assume any\n   risks associated with Your exercise of permissions under this License.\n\n8. Limitation of Liability. In no event and under no legal theory,\n   whether in tort (including negligence), contract, or otherwise,\n   unless required by applicable law (such as deliberate and grossly\n   negligent acts) or agreed to in writing, shall any Contributor be\n   liable to You for damages, including any direct, indirect, special,\n   incidental, or consequential damages of any character arising as a\n   result of this License or out of the use or inability to use the\n   Work (including but not limited to damages for loss of goodwill,\n   work stoppage, computer failure or malfunction, or any and all\n   other commercial damages or losses), even if such Contributor\n   has been advised of the possibility of such damages.\n\n9. Accepting Warranty or Additional Liability. While redistributing\n   the Work or Derivative Works thereof, You may choose to offer,\n   and charge a fee for, acceptance of support, warranty, indemnity,\n   or other liability obligations and/or rights consistent with this\n   License. However, in accepting such obligations, You may act only\n   on Your own behalf and on Your sole responsibility, not on behalf\n   of any other Contributor, and only if You agree to indemnify,\n   defend, and hold each Contributor harmless for any liability\n   incurred by, or claims asserted against, such Contributor by reason\n   of your accepting any such warranty or additional liability.\n\nEND OF TERMS AND CONDITIONS\n\nAPPENDIX: How to apply the Apache License to your work.\n\n   To apply the Apache License to your work, attach the following\n   boilerplate notice, with the fields enclosed by brackets \"[]\"\n   replaced with your own identifying information. (Don't include\n   the brackets!)  The text should be enclosed in the appropriate\n   comment syntax for the file format. We also recommend that a\n   file or class name and description of purpose be included on the\n   same \"printed page\" as the copyright notice for easier\n   identification within third-party archives.\n\nCopyright 2023 Dirkjan Ochtman\n\nLicensed under the Apache License, Version 2.0 (the \"License\");\nyou may not use this file except in compliance with the License.\nYou may obtain a copy of the License at\n\n\thttp://www.apache.org/licenses/LICENSE-2.0\n\nUnless required by applicable law or agreed to in writing, software\ndistributed under the License is distributed on an \"AS IS\" BASIS,\nWITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.\nSee the License for the specific language governing permissions and\nlimitations under the License.\n"
     },
     {
@@ -4581,10 +4449,6 @@
     {
       "licence": "Apache-2.0",
       "text": "Apache License\n                           Version 2.0, January 2004\n                        http://www.apache.org/licenses/\n\n   TERMS AND CONDITIONS FOR USE, REPRODUCTION, AND DISTRIBUTION\n\n   1. Definitions.\n\n      \"License\" shall mean the terms and conditions for use, reproduction,\n      and distribution as defined by Sections 1 through 9 of this document.\n\n      \"Licensor\" shall mean the copyright owner or entity authorized by\n      the copyright owner that is granting the License.\n\n      \"Legal Entity\" shall mean the union of the acting entity and all\n      other entities that control, are controlled by, or are under common\n      control with that entity. For the purposes of this definition,\n      \"control\" means (i) the power, direct or indirect, to cause the\n      direction or management of such entity, whether by contract or\n      otherwise, or (ii) ownership of fifty percent (50%) or more of the\n      outstanding shares, or (iii) beneficial ownership of such entity.\n\n      \"You\" (or \"Your\") shall mean an individual or Legal Entity\n      exercising permissions granted by this License.\n\n      \"Source\" form shall mean the preferred form for making modifications,\n      including but not limited to software source code, documentation\n      source, and configuration files.\n\n      \"Object\" form shall mean any form resulting from mechanical\n      transformation or translation of a Source form, including but\n      not limited to compiled object code, generated documentation,\n      and conversions to other media types.\n\n      \"Work\" shall mean the work of authorship, whether in Source or\n      Object form, made available under the License, as indicated by a\n      copyright notice that is included in or attached to the work\n      (an example is provided in the Appendix below).\n\n      \"Derivative Works\" shall mean any work, whether in Source or Object\n      form, that is based on (or derived from) the Work and for which the\n      editorial revisions, annotations, elaborations, or other modifications\n      represent, as a whole, an original work of authorship. For the purposes\n      of this License, Derivative Works shall not include works that remain\n      separable from, or merely link (or bind by name) to the interfaces of,\n      the Work and Derivative Works thereof.\n\n      \"Contribution\" shall mean any work of authorship, including\n      the original version of the Work and any modifications or additions\n      to that Work or Derivative Works thereof, that is intentionally\n      submitted to Licensor for inclusion in the Work by the copyright owner\n      or by an individual or Legal Entity authorized to submit on behalf of\n      the copyright owner. For the purposes of this definition, \"submitted\"\n      means any form of electronic, verbal, or written communication sent\n      to the Licensor or its representatives, including but not limited to\n      communication on electronic mailing lists, source code control systems,\n      and issue tracking systems that are managed by, or on behalf of, the\n      Licensor for the purpose of discussing and improving the Work, but\n      excluding communication that is conspicuously marked or otherwise\n      designated in writing by the copyright owner as \"Not a Contribution.\"\n\n      \"Contributor\" shall mean Licensor and any individual or Legal Entity\n      on behalf of whom a Contribution has been received by Licensor and\n      subsequently incorporated within the Work.\n\n   2. Grant of Copyright License. Subject to the terms and conditions of\n      this License, each Contributor hereby grants to You a perpetual,\n      worldwide, non-exclusive, no-charge, royalty-free, irrevocable\n      copyright license to reproduce, prepare Derivative Works of,\n      publicly display, publicly perform, sublicense, and distribute the\n      Work and such Derivative Works in Source or Object form.\n\n   3. Grant of Patent License. Subject to the terms and conditions of\n      this License, each Contributor hereby grants to You a perpetual,\n      worldwide, non-exclusive, no-charge, royalty-free, irrevocable\n      (except as stated in this section) patent license to make, have made,\n      use, offer to sell, sell, import, and otherwise transfer the Work,\n      where such license applies only to those patent claims licensable\n      by such Contributor that are necessarily infringed by their\n      Contribution(s) alone or by combination of their Contribution(s)\n      with the Work to which such Contribution(s) was submitted. If You\n      institute patent litigation against any entity (including a\n      cross-claim or counterclaim in a lawsuit) alleging that the Work\n      or a Contribution incorporated within the Work constitutes direct\n      or contributory patent infringement, then any patent licenses\n      granted to You under this License for that Work shall terminate\n      as of the date such litigation is filed.\n\n   4. Redistribution. You may reproduce and distribute copies of the\n      Work or Derivative Works thereof in any medium, with or without\n      modifications, and in Source or Object form, provided that You\n      meet the following conditions:\n\n      (a) You must give any other recipients of the Work or\n          Derivative Works a copy of this License; and\n\n      (b) You must cause any modified files to carry prominent notices\n          stating that You changed the files; and\n\n      (c) You must retain, in the Source form of any Derivative Works\n          that You distribute, all copyright, patent, trademark, and\n          attribution notices from the Source form of the Work,\n          excluding those notices that do not pertain to any part of\n          the Derivative Works; and\n\n      (d) If the Work includes a \"NOTICE\" text file as part of its\n          distribution, then any Derivative Works that You distribute must\n          include a readable copy of the attribution notices contained\n          within such NOTICE file, excluding those notices that do not\n          pertain to any part of the Derivative Works, in at least one\n          of the following places: within a NOTICE text file distributed\n          as part of the Derivative Works; within the Source form or\n          documentation, if provided along with the Derivative Works; or,\n          within a display generated by the Derivative Works, if and\n          wherever such third-party notices normally appear. The contents\n          of the NOTICE file are for informational purposes only and\n          do not modify the License. You may add Your own attribution\n          notices within Derivative Works that You distribute, alongside\n          or as an addendum to the NOTICE text from the Work, provided\n          that such additional attribution notices cannot be construed\n          as modifying the License.\n\n      You may add Your own copyright statement to Your modifications and\n      may provide additional or different license terms and conditions\n      for use, reproduction, or distribution of Your modifications, or\n      for any such Derivative Works as a whole, provided Your use,\n      reproduction, and distribution of the Work otherwise complies with\n      the conditions stated in this License.\n\n   5. Submission of Contributions. Unless You explicitly state otherwise,\n      any Contribution intentionally submitted for inclusion in the Work\n      by You to the Licensor shall be under the terms and conditions of\n      this License, without any additional terms or conditions.\n      Notwithstanding the above, nothing herein shall supersede or modify\n      the terms of any separate license agreement you may have executed\n      with Licensor regarding such Contributions.\n\n   6. Trademarks. This License does not grant permission to use the trade\n      names, trademarks, service marks, or product names of the Licensor,\n      except as required for reasonable and customary use in describing the\n      origin of the Work and reproducing the content of the NOTICE file.\n\n   7. Disclaimer of Warranty. Unless required by applicable law or\n      agreed to in writing, Licensor provides the Work (and each\n      Contributor provides its Contributions) on an \"AS IS\" BASIS,\n      WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or\n      implied, including, without limitation, any warranties or conditions\n      of TITLE, NON-INFRINGEMENT, MERCHANTABILITY, or FITNESS FOR A\n      PARTICULAR PURPOSE. You are solely responsible for determining the\n      appropriateness of using or redistributing the Work and assume any\n      risks associated with Your exercise of permissions under this License.\n\n   8. Limitation of Liability. In no event and under no legal theory,\n      whether in tort (including negligence), contract, or otherwise,\n      unless required by applicable law (such as deliberate and grossly\n      negligent acts) or agreed to in writing, shall any Contributor be\n      liable to You for damages, including any direct, indirect, special,\n      incidental, or consequential damages of any character arising as a\n      result of this License or out of the use or inability to use the\n      Work (including but not limited to damages for loss of goodwill,\n      work stoppage, computer failure or malfunction, or any and all\n      other commercial damages or losses), even if such Contributor\n      has been advised of the possibility of such damages.\n\n   9. Accepting Warranty or Additional Liability. While redistributing\n      the Work or Derivative Works thereof, You may choose to offer,\n      and charge a fee for, acceptance of support, warranty, indemnity,\n      or other liability obligations and/or rights consistent with this\n      License. However, in accepting such obligations, You may act only\n      on Your own behalf and on Your sole responsibility, not on behalf\n      of any other Contributor, and only if You agree to indemnify,\n      defend, and hold each Contributor harmless for any liability\n      incurred by, or claims asserted against, such Contributor by reason\n      of your accepting any such warranty or additional liability.\n\n   END OF TERMS AND CONDITIONS\n\n   APPENDIX: How to apply the Apache License to your work.\n\n      To apply the Apache License to your work, attach the following\n      boilerplate notice, with the fields enclosed by brackets \"{}\"\n      replaced with your own identifying information. (Don't include\n      the brackets!)  The text should be enclosed in the appropriate\n      comment syntax for the file format. We also recommend that a\n      file or class name and description of purpose be included on the\n      same \"printed page\" as the copyright notice for easier\n      identification within third-party archives.\n\n   Copyright 2014-2018 David Henningsson <diwic@ubuntu.com> and other contributors\n\n   Licensed under the Apache License, Version 2.0 (the \"License\");\n   you may not use this file except in compliance with the License.\n   You may obtain a copy of the License at\n\n       http://www.apache.org/licenses/LICENSE-2.0\n\n   Unless required by applicable law or agreed to in writing, software\n   distributed under the License is distributed on an \"AS IS\" BASIS,\n   WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.\n   See the License for the specific language governing permissions and\n   limitations under the License.\n\n"
-    },
-    {
-      "licence": "Apache-2.0",
-      "text": "Apache License\n                           Version 2.0, January 2004\n                        http://www.apache.org/licenses/\n\n   TERMS AND CONDITIONS FOR USE, REPRODUCTION, AND DISTRIBUTION\n\n   1. Definitions.\n\n      \"License\" shall mean the terms and conditions for use, reproduction,\n      and distribution as defined by Sections 1 through 9 of this document.\n\n      \"Licensor\" shall mean the copyright owner or entity authorized by\n      the copyright owner that is granting the License.\n\n      \"Legal Entity\" shall mean the union of the acting entity and all\n      other entities that control, are controlled by, or are under common\n      control with that entity. For the purposes of this definition,\n      \"control\" means (i) the power, direct or indirect, to cause the\n      direction or management of such entity, whether by contract or\n      otherwise, or (ii) ownership of fifty percent (50%) or more of the\n      outstanding shares, or (iii) beneficial ownership of such entity.\n\n      \"You\" (or \"Your\") shall mean an individual or Legal Entity\n      exercising permissions granted by this License.\n\n      \"Source\" form shall mean the preferred form for making modifications,\n      including but not limited to software source code, documentation\n      source, and configuration files.\n\n      \"Object\" form shall mean any form resulting from mechanical\n      transformation or translation of a Source form, including but\n      not limited to compiled object code, generated documentation,\n      and conversions to other media types.\n\n      \"Work\" shall mean the work of authorship, whether in Source or\n      Object form, made available under the License, as indicated by a\n      copyright notice that is included in or attached to the work\n      (an example is provided in the Appendix below).\n\n      \"Derivative Works\" shall mean any work, whether in Source or Object\n      form, that is based on (or derived from) the Work and for which the\n      editorial revisions, annotations, elaborations, or other modifications\n      represent, as a whole, an original work of authorship. For the purposes\n      of this License, Derivative Works shall not include works that remain\n      separable from, or merely link (or bind by name) to the interfaces of,\n      the Work and Derivative Works thereof.\n\n      \"Contribution\" shall mean any work of authorship, including\n      the original version of the Work and any modifications or additions\n      to that Work or Derivative Works thereof, that is intentionally\n      submitted to Licensor for inclusion in the Work by the copyright owner\n      or by an individual or Legal Entity authorized to submit on behalf of\n      the copyright owner. For the purposes of this definition, \"submitted\"\n      means any form of electronic, verbal, or written communication sent\n      to the Licensor or its representatives, including but not limited to\n      communication on electronic mailing lists, source code control systems,\n      and issue tracking systems that are managed by, or on behalf of, the\n      Licensor for the purpose of discussing and improving the Work, but\n      excluding communication that is conspicuously marked or otherwise\n      designated in writing by the copyright owner as \"Not a Contribution.\"\n\n      \"Contributor\" shall mean Licensor and any individual or Legal Entity\n      on behalf of whom a Contribution has been received by Licensor and\n      subsequently incorporated within the Work.\n\n   2. Grant of Copyright License. Subject to the terms and conditions of\n      this License, each Contributor hereby grants to You a perpetual,\n      worldwide, non-exclusive, no-charge, royalty-free, irrevocable\n      copyright license to reproduce, prepare Derivative Works of,\n      publicly display, publicly perform, sublicense, and distribute the\n      Work and such Derivative Works in Source or Object form.\n\n   3. Grant of Patent License. Subject to the terms and conditions of\n      this License, each Contributor hereby grants to You a perpetual,\n      worldwide, non-exclusive, no-charge, royalty-free, irrevocable\n      (except as stated in this section) patent license to make, have made,\n      use, offer to sell, sell, import, and otherwise transfer the Work,\n      where such license applies only to those patent claims licensable\n      by such Contributor that are necessarily infringed by their\n      Contribution(s) alone or by combination of their Contribution(s)\n      with the Work to which such Contribution(s) was submitted. If You\n      institute patent litigation against any entity (including a\n      cross-claim or counterclaim in a lawsuit) alleging that the Work\n      or a Contribution incorporated within the Work constitutes direct\n      or contributory patent infringement, then any patent licenses\n      granted to You under this License for that Work shall terminate\n      as of the date such litigation is filed.\n\n   4. Redistribution. You may reproduce and distribute copies of the\n      Work or Derivative Works thereof in any medium, with or without\n      modifications, and in Source or Object form, provided that You\n      meet the following conditions:\n\n      (a) You must give any other recipients of the Work or\n          Derivative Works a copy of this License; and\n\n      (b) You must cause any modified files to carry prominent notices\n          stating that You changed the files; and\n\n      (c) You must retain, in the Source form of any Derivative Works\n          that You distribute, all copyright, patent, trademark, and\n          attribution notices from the Source form of the Work,\n          excluding those notices that do not pertain to any part of\n          the Derivative Works; and\n\n      (d) If the Work includes a \"NOTICE\" text file as part of its\n          distribution, then any Derivative Works that You distribute must\n          include a readable copy of the attribution notices contained\n          within such NOTICE file, excluding those notices that do not\n          pertain to any part of the Derivative Works, in at least one\n          of the following places: within a NOTICE text file distributed\n          as part of the Derivative Works; within the Source form or\n          documentation, if provided along with the Derivative Works; or,\n          within a display generated by the Derivative Works, if and\n          wherever such third-party notices normally appear. The contents\n          of the NOTICE file are for informational purposes only and\n          do not modify the License. You may add Your own attribution\n          notices within Derivative Works that You distribute, alongside\n          or as an addendum to the NOTICE text from the Work, provided\n          that such additional attribution notices cannot be construed\n          as modifying the License.\n\n      You may add Your own copyright statement to Your modifications and\n      may provide additional or different license terms and conditions\n      for use, reproduction, or distribution of Your modifications, or\n      for any such Derivative Works as a whole, provided Your use,\n      reproduction, and distribution of the Work otherwise complies with\n      the conditions stated in this License.\n\n   5. Submission of Contributions. Unless You explicitly state otherwise,\n      any Contribution intentionally submitted for inclusion in the Work\n      by You to the Licensor shall be under the terms and conditions of\n      this License, without any additional terms or conditions.\n      Notwithstanding the above, nothing herein shall supersede or modify\n      the terms of any separate license agreement you may have executed\n      with Licensor regarding such Contributions.\n\n   6. Trademarks. This License does not grant permission to use the trade\n      names, trademarks, service marks, or product names of the Licensor,\n      except as required for reasonable and customary use in describing the\n      origin of the Work and reproducing the content of the NOTICE file.\n\n   7. Disclaimer of Warranty. Unless required by applicable law or\n      agreed to in writing, Licensor provides the Work (and each\n      Contributor provides its Contributions) on an \"AS IS\" BASIS,\n      WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or\n      implied, including, without limitation, any warranties or conditions\n      of TITLE, NON-INFRINGEMENT, MERCHANTABILITY, or FITNESS FOR A\n      PARTICULAR PURPOSE. You are solely responsible for determining the\n      appropriateness of using or redistributing the Work and assume any\n      risks associated with Your exercise of permissions under this License.\n\n   8. Limitation of Liability. In no event and under no legal theory,\n      whether in tort (including negligence), contract, or otherwise,\n      unless required by applicable law (such as deliberate and grossly\n      negligent acts) or agreed to in writing, shall any Contributor be\n      liable to You for damages, including any direct, indirect, special,\n      incidental, or consequential damages of any character arising as a\n      result of this License or out of the use or inability to use the\n      Work (including but not limited to damages for loss of goodwill,\n      work stoppage, computer failure or malfunction, or any and all\n      other commercial damages or losses), even if such Contributor\n      has been advised of the possibility of such damages.\n\n   9. Accepting Warranty or Additional Liability. While redistributing\n      the Work or Derivative Works thereof, You may choose to offer,\n      and charge a fee for, acceptance of support, warranty, indemnity,\n      or other liability obligations and/or rights consistent with this\n      License. However, in accepting such obligations, You may act only\n      on Your own behalf and on Your sole responsibility, not on behalf\n      of any other Contributor, and only if You agree to indemnify,\n      defend, and hold each Contributor harmless for any liability\n      incurred by, or claims asserted against, such Contributor by reason\n      of your accepting any such warranty or additional liability.\n\n   END OF TERMS AND CONDITIONS\n\n   APPENDIX: How to apply the Apache License to your work.\n\n      To apply the Apache License to your work, attach the following\n      boilerplate notice, with the fields enclosed by brackets \"{}\"\n      replaced with your own identifying information. (Don't include\n      the brackets!)  The text should be enclosed in the appropriate\n      comment syntax for the file format. We also recommend that a\n      file or class name and description of purpose be included on the\n      same \"printed page\" as the copyright notice for easier\n      identification within third-party archives.\n\n   Copyright 2022 Kirill Chibisov\n\n   Licensed under the Apache License, Version 2.0 (the \"License\");\n   you may not use this file except in compliance with the License.\n   You may obtain a copy of the License at\n\n       http://www.apache.org/licenses/LICENSE-2.0\n\n   Unless required by applicable law or agreed to in writing, software\n   distributed under the License is distributed on an \"AS IS\" BASIS,\n   WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.\n   See the License for the specific language governing permissions and\n   limitations under the License.\n"
     },
     {
       "licence": "Apache-2.0",
