@@ -77,6 +77,8 @@ const SHORT_DRAG_PX = -30;
 const BUSY_REQUEST = "/busy-until-answered";
 const EARLY_LANDINGS_MS = [0, 100, 300];
 const FINGER_HANDOVER_MS = 50;
+const FLICK_PX = -90;
+const FINGER_SLOP_PX = 20;
 const AWAY_FROM_THE_TAP = { x: 60, y: 160 };
 const ARROW_RIGHT = {
   key: "ArrowRight",
@@ -401,6 +403,13 @@ async function moveFinger(
     });
     await afterEachMove();
   }
+}
+
+async function moveFingerAtOnce(session: CDPSession, to: Point): Promise<void> {
+  await session.send("Input.dispatchTouchEvent", {
+    type: "touchMove",
+    touchPoints: [to],
+  });
 }
 
 /** Moves the finger once a frame, as a real one does, since Chromium leaves any scroller short of moves that bunch up in one frame. */
@@ -1572,6 +1581,69 @@ test.describe(
         await liftFinger(session);
 
         await expect(page.getByText("200%", { exact: false })).toBeVisible();
+      });
+
+      test(`keeps the zoom and the page through a flick ${String(landsAfterMs)} ms after the double tap`, async ({
+        page,
+      }) => {
+        await servePages(page);
+        await openBookWith(page, { pageTurn: "slide" });
+        const session = await page.context().newCDPSession(page);
+        await hideControls(page, session);
+
+        await doubleTapThenLandEarly(page, session, {
+          landsAfterMs,
+          gesture: (from) => [
+            fingerDown(session, from),
+            moveFingerAtOnce(session, movedBy(from, { x: FLICK_PX, y: 0 })),
+            liftFinger(session),
+          ],
+        });
+        await waitPastDoubleTap(page);
+
+        await expect(page.getByText("200%", { exact: false })).toBeVisible();
+        await expectOnPage(page, 14);
+      });
+
+      test(`pans the zoomed page both ways under a finger that landed ${String(landsAfterMs)} ms after the double tap`, async ({
+        page,
+      }) => {
+        await servePages(page);
+        await openBookWith(page, { pageTurn: "slide" });
+        const session = await page.context().newCDPSession(page);
+        await hideControls(page, session);
+        const pan = { x: PAN_ACROSS_PX, y: PAN_DOWN_PX };
+        const halfway = { x: pan.x / 2, y: pan.y / 2 };
+
+        const from = await doubleTapThenLandEarly(page, session, {
+          landsAfterMs,
+          gesture: (at) => [fingerDown(session, at)],
+        });
+        await expect(page.getByText("200%", { exact: false })).toBeVisible();
+        await waitFrames(page, FRAMES_TO_SETTLE);
+        const zoomed = await pageOffset(page, 14);
+        await panFinger(page, session, { from, to: movedBy(from, halfway) });
+        const before = await pageOffset(page, 14);
+        await panFinger(page, session, {
+          from: movedBy(from, halfway),
+          to: movedBy(from, pan),
+        });
+        const panned = await pageOffset(page, 14);
+        await liftFinger(session);
+
+        expect(Math.abs(before.x - zoomed.x - halfway.x)).toBeLessThan(
+          FINGER_SLOP_PX,
+        );
+        expect(Math.abs(before.y - zoomed.y - halfway.y)).toBeLessThan(
+          FINGER_SLOP_PX,
+        );
+        expect(Math.abs(panned.x - before.x - halfway.x)).toBeLessThan(
+          CLOSE_PX,
+        );
+        expect(Math.abs(panned.y - before.y - halfway.y)).toBeLessThan(
+          CLOSE_PX,
+        );
+        await expectOnPage(page, 14);
       });
     }
 

@@ -905,6 +905,16 @@
     return heldPoint !== undefined && heldPoint.appliedZoom === undefined;
   }
 
+  /** Scrolls the zoomed page, or says it can't while the zoom has yet to come to rest on the point it holds. */
+  export function panBy(by: { x: number; y: number }): boolean {
+    if (isHoldPending()) {
+      return false;
+    }
+    heldPoint = undefined;
+    scroller?.scrollBy({ left: by.x, top: by.y, behavior: "instant" });
+    return true;
+  }
+
   const releasesZoomAnchor: Attachment<HTMLDivElement> = (element) => {
     const release = () => {
       heldPoint = undefined;
