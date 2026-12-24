@@ -1366,6 +1366,7 @@
     if (androidPhone.isOn) {
       place.hold("removal");
     }
+    const listedBefore = loaded?.series.items;
     const removed = await commands.removeFromLibrary(targets, deleteFiles);
     isRemoving = false;
     removing = undefined;
@@ -1378,6 +1379,14 @@
         MAY_LAPSE,
       );
       return;
+    }
+    const listedNow = loaded?.series.items ?? [];
+    if (
+      androidPhone.isOn &&
+      listedNow !== listedBefore &&
+      targets.some(({ id }) => listedNow.some((one) => one.id === id))
+    ) {
+      place.hold("removal");
     }
     if (
       androidPhone.isOn &&

@@ -18,9 +18,11 @@ import {
   ANDROID_FAST_SPATIAL_MS,
   easingOf,
   finishHeldMotions,
+  forgetPlayedMotions,
   notePlayedMotions,
   playedMotions,
 } from "./played-motion.ts";
+import { untilUnhurried } from "./deep-library.ts";
 import { sampleSeries, type WireSeries } from "./series-catalog.ts";
 
 const COVER_MOVE = "library-cover-move";
@@ -31,6 +33,7 @@ const NEXT = 1;
 let library: readonly WireSeries[] = sampleSeries(COUNT);
 let isRemovalRefused = false;
 let filesDeleted: Promise<void> | undefined;
+let scanRunning: Promise<void> | undefined;
 let responses: string[] = [];
 
 test.use({
@@ -43,6 +46,7 @@ test.use({
       if (isRemovalRefused) {
         throw new CommandFailure({ code: "internal", message: "not removed" });
       }
+      await scanRunning;
       const gone = new Set<string>(targets.map(({ id }) => id));
       library = library.filter(({ id }) => !gone.has(id));
       await filesDeleted;
@@ -97,6 +101,7 @@ test.describe(
       library = sampleSeries(COUNT);
       isRemovalRefused = false;
       filesDeleted = undefined;
+      scanRunning = undefined;
       responses = [];
     });
 
@@ -176,6 +181,31 @@ test.describe(
       await expect.poll(() => responses).toContain("confirm");
       await framesPassed(page);
       expect(await playedMotions(page, COVER_MOVE)).toEqual(moved);
+    });
+
+    test("closes the gap though a scan listed the library again while the removal waited", async ({
+      page,
+    }) => {
+      const scanning = Promise.withResolvers<undefined>();
+      scanRunning = scanning.promise;
+      await notePlayedMotions(page);
+      await openLibrary(page);
+      await removeFirst(page);
+      library = [...library, ...sampleSeries(1, COUNT + 1)];
+      await emitFakeEvent(page, "library-changed");
+      await expect(
+        page
+          .getByRole("list", { name: "Series", includeHidden: true })
+          .locator("[data-series-id]"),
+      ).toHaveCount(COUNT + 1);
+      await untilUnhurried(page);
+      await forgetPlayedMotions(page);
+
+      scanning.resolve(undefined);
+      await expect(card(page, REMOVED)).toHaveCount(0);
+      await expect
+        .poll(() => playedMotions(page, COVER_MOVE))
+        .not.toHaveLength(0);
     });
 
     test("moves nothing for a later change once a removal has failed", async ({
