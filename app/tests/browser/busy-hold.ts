@@ -18,6 +18,7 @@ export interface BusyHold {
 export interface HandedOverTouch {
   readonly heldMs: number;
   readonly across?: number;
+  readonly movesOnlyAtTheLift?: boolean;
 }
 
 export async function centreOf(target: Locator): Promise<Point> {
@@ -91,12 +92,12 @@ async function touchABusyPage(
 /** Sends the events a page that was busy gets, the whole touch in one go, each stamped with when the finger moved, for WebKit, which takes no touches from DevTools, and for a touch that must not count as held, since a browser can now and then hand a real lift over late. */
 export async function handOverAtOnce(
   target: Locator,
-  { heldMs, across = 0 }: HandedOverTouch,
+  { heldMs, across = 0, movesOnlyAtTheLift = false }: HandedOverTouch,
 ): Promise<void> {
   const page = target.page();
   const at = await centreOf(target);
   await page.evaluate(
-    async ({ from, travel, held, finger }) => {
+    async ({ from, travel, held, finger, hearsTheMove }) => {
       const pressedAt = performance.now() - held;
       const pressed = document.elementFromPoint(from.x, from.y);
       const send = (
@@ -117,7 +118,7 @@ export async function handOverAtOnce(
         to?.dispatchEvent(event);
       };
       send("pointerdown", from.x, pressedAt);
-      if (travel !== 0) {
+      if (hearsTheMove) {
         send("pointermove", from.x + travel, pressedAt + held);
       }
       const lifted = pressedAt + held;
@@ -138,7 +139,13 @@ export async function handOverAtOnce(
         }),
       );
     },
-    { from: at, travel: across, held: heldMs, finger: POINTER_TOUCH },
+    {
+      from: at,
+      travel: across,
+      held: heldMs,
+      finger: POINTER_TOUCH,
+      hearsTheMove: across !== 0 && !movesOnlyAtTheLift,
+    },
   );
   await framesPassed(page);
 }

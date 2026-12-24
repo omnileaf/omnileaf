@@ -1,6 +1,8 @@
 import type { Locator, Page } from "@playwright/test";
 import { setTimeout as delay } from "node:timers/promises";
 
+import type { Platform } from "../../src/lib/ipc/bindings.ts";
+
 import {
   BUSY_MS,
   type BusyFrom,
@@ -26,6 +28,10 @@ const TOUCH_HANDOVER_MS = 10;
 const SETTLED_MS = 2_000;
 const FINGER_ID = 1;
 const LONG_PRESS_KEY = "omnileaf.longPress";
+const MOVES_AWAY = [
+  { told: "told as it moves", movesOnlyAtTheLift: false },
+  { told: "told only at the lift", movesOnlyAtTheLift: true },
+] as const;
 
 const books = new FakeShelf([
   { state: "notStarted" },
@@ -175,21 +181,24 @@ test.describe("a Library cover on a busy page", { tag: "@native" }, () => {
     await expect(page).toHaveURL(/\/$/);
   });
 
-  test("is neither selected nor opened by a finger that moved away", async ({
-    page,
-    platform,
-  }) => {
-    test.skip(platform === undefined, "a phone's tabs, swiped sideways");
-    await openLibrary(page);
+  for (const { told, movesOnlyAtTheLift } of MOVES_AWAY) {
+    test(`is neither selected nor opened by a finger that moved away, ${told}`, async ({
+      page,
+      platform,
+    }) => {
+      test.skip(platform === undefined, "a phone's tabs, swiped sideways");
+      await openLibrary(page);
 
-    await handOverAtOnce(seriesCover(page, 1), {
-      heldMs: HELD_MS,
-      across: PAST_SLOP_PX,
+      await handOverAtOnce(seriesCover(page, 1), {
+        heldMs: HELD_MS,
+        across: PAST_SLOP_PX,
+        movesOnlyAtTheLift,
+      });
+
+      await expect(page.getByRole("checkbox")).toHaveCount(0);
+      await expect(page).toHaveURL(/\/$/);
     });
-
-    await expect(page.getByRole("checkbox")).toHaveCount(0);
-    await expect(page).toHaveURL(/\/$/);
-  });
+  }
 });
 
 test.describe("a series' book on a busy page", { tag: "@native" }, () => {
@@ -210,14 +219,10 @@ test.describe("a series' book on a busy page", { tag: "@native" }, () => {
       .getByRole("link");
   }
 
-  test("is picked, or shows its menu on an iPhone, and is not opened by a hold", async ({
-    page,
-    platform,
-  }) => {
-    await page.goto(`/series/${SERIES_ID}`);
-
-    await holdOnABusyPage(bookLink(page, 1), { heldMs: HELD_MS });
-
+  async function expectHeld(
+    page: Page,
+    platform: Platform | undefined,
+  ): Promise<void> {
     if (platform === "ios") {
       await expect(page.getByRole("menu")).toHaveAccessibleName(
         new RegExp(books.titleOf(1)),
@@ -230,8 +235,39 @@ test.describe("a series' book on a busy page", { tag: "@native" }, () => {
         }),
       ).toBeChecked();
     }
+  }
+
+  test("is picked, or shows its menu on an iPhone, and is not opened by a hold", async ({
+    page,
+    platform,
+  }) => {
+    await page.goto(`/series/${SERIES_ID}`);
+
+    await holdOnABusyPage(bookLink(page, 1), { heldMs: HELD_MS });
+
+    await expectHeld(page, platform);
     await expect(page).toHaveURL(new RegExp(`/series/${SERIES_ID}$`));
   });
+
+  for (const { told, movesOnlyAtTheLift } of MOVES_AWAY) {
+    test(`is neither picked nor opened by a finger that moved away, ${told}`, async ({
+      page,
+      platform,
+    }) => {
+      test.skip(platform === undefined, "a phone's book rows");
+      await page.goto(`/series/${SERIES_ID}`);
+
+      await handOverAtOnce(bookLink(page, 1), {
+        heldMs: HELD_MS,
+        across: PAST_SLOP_PX,
+        movesOnlyAtTheLift,
+      });
+
+      await expect(page.getByRole("checkbox")).toHaveCount(0);
+      await expect(page.getByRole("menu")).toHaveCount(0);
+      await expect(page).toHaveURL(new RegExp(`/series/${SERIES_ID}$`));
+    });
+  }
 
   test("is opened by a tap", async ({ page }) => {
     await page.goto(`/series/${SERIES_ID}`);
