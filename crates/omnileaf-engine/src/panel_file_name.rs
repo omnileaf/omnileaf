@@ -1,4 +1,7 @@
+use std::ops::RangeInclusive;
+
 use omnileaf_db::catalog::book_to_read;
+use unicode_segmentation::UnicodeSegmentation;
 
 use crate::{
     BookKind, BookNumber, Library, LibraryError, NumberRange, PagePath, library::veils_book,
@@ -24,6 +27,19 @@ const DOT_AND_SPACE: [char; 2] = ['.', ' '];
 const WINDOWS_DEVICES: [&str; 6] = ["CON", "PRN", "AUX", "NUL", "CONIN$", "CONOUT$"];
 const WINDOWS_PORTS: [&str; 2] = ["COM", "LPT"];
 const PORT_DIGITS: &str = "0123456789¹²³";
+/// The scripts that put no space between words: Thai to Tibetan, Burmese, Khmer, kana, bopomofo and Han.
+const UNSPACED: [RangeInclusive<char>; 10] = [
+    '\u{e00}'..='\u{fff}',
+    '\u{1000}'..='\u{109f}',
+    '\u{1780}'..='\u{17ff}',
+    '\u{3005}'..='\u{3007}',
+    '\u{3040}'..='\u{312f}',
+    '\u{31a0}'..='\u{31ff}',
+    '\u{3400}'..='\u{9fff}',
+    '\u{f900}'..='\u{faff}',
+    '\u{ff66}'..='\u{ff9f}',
+    '\u{20000}'..='\u{3ffff}',
+];
 const DIGITS_IN_A_GROUP: usize = 3;
 const THOUSANDTHS: u32 = 1_000;
 
@@ -89,12 +105,17 @@ impl Room {
         }
     }
 
+    /// Cuts between characters as they are read, each of which can be several to a computer.
     fn cut(self, text: &str) -> &str {
         let end = text
-            .char_indices()
-            .map(|(start, sign)| start + sign.len_utf8())
-            .take(self.characters)
-            .take_while(|&end| end <= self.bytes)
+            .grapheme_indices(true)
+            .map(|(start, shown)| start + shown.len())
+            .take_while(|&end| {
+                end <= self.bytes
+                    && text
+                        .get(..end)
+                        .is_some_and(|cut| cut.chars().count() <= self.characters)
+            })
             .last()
             .unwrap_or_default();
         text.get(..end)
@@ -118,9 +139,28 @@ fn kept_of(name: &str) -> String {
     spaced.trim_matches(DOT_AND_SPACE).to_owned()
 }
 
+/// Whether the series' name stands whole at the start of the book's, not as part of a longer word or number.
 fn starts_with_name(book: &str, series: &str) -> bool {
-    book.strip_prefix(series)
-        .is_some_and(|rest| !rest.starts_with(char::is_alphanumeric))
+    let Some(rest) = book.strip_prefix(series) else {
+        return false;
+    };
+    let before = series
+        .graphemes(true)
+        .next_back()
+        .and_then(|shown| shown.chars().next());
+    let (Some(before), Some(after)) = (before, rest.chars().next()) else {
+        return true;
+    };
+    let is_between_characters = book
+        .grapheme_indices(true)
+        .any(|(start, _)| start == series.len());
+    is_between_characters
+        && !(is_spaced_letter(before) && is_spaced_letter(after))
+        && !(before.is_numeric() && after.is_numeric())
+}
+
+fn is_spaced_letter(sign: char) -> bool {
+    sign.is_alphabetic() && !UNSPACED.iter().any(|script| script.contains(&sign))
 }
 
 fn is_kept_by_windows(name: &str) -> bool {
@@ -339,6 +379,48 @@ mod tests {
             named("Sample Series 0", "Sample Series 03"),
             "Sample Series 0 Sample Series 03 p14.png"
         );
+    }
+
+    #[test]
+    fn says_the_series_once_in_scripts_that_put_no_space_between_words() {
+        for (series, book) in [
+            ("サンプル", "サンプル外伝"),
+            ("示例", "示例番外篇"),
+            ("ตัวอย่าง", "ตัวอย่างพิเศษ"),
+            ("サンプル", "サンプル2"),
+            ("Sample 2", "Sample 2外伝"),
+        ] {
+            assert_eq!(named(series, book), format!("{book} p14.png"));
+        }
+        for (series, book) in [
+            ("Sample", "Samples"),
+            ("Sample 1", "Sample 12"),
+            ("샘플", "샘플집"),
+        ] {
+            assert_eq!(named(series, book), format!("{series} {book} p14.png"));
+        }
+    }
+
+    #[test]
+    fn shortens_a_name_between_characters_as_they_are_read() {
+        let room = MOST_CHARACTERS - " p14.png".len();
+        for cluster in [
+            "e\u{301}",
+            "か\u{3099}",
+            "ที่",
+            "👩\u{200d}🚀",
+            "👍\u{1f3fd}",
+            "🇯🇵",
+            "✌\u{fe0f}",
+        ] {
+            for shift in 0..cluster.chars().count() {
+                let before = "a".repeat(room - shift);
+
+                let name = named("", &format!("{before}{cluster}{cluster}"));
+
+                assert_eq!(name, format!("{before} p14.png"), "{cluster} at {shift}");
+            }
+        }
     }
 
     #[test]
