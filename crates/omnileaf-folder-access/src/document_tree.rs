@@ -405,8 +405,8 @@ mod tests {
     use std::io::{Seek, SeekFrom};
 
     use omnileaf_engine::{
-        BookId, Library, LibraryListing, ResourceRouter, RootLocator, SeriesBookListing,
-        SystemClock,
+        BookId, Library, LibraryListing, PageCrop, ReadyBookRequest, ResourceRouter, RootLocator,
+        SeriesBookListing, SystemClock,
     };
     use omnileaf_testkit::{ScratchFolder, write_sample_library};
 
@@ -1072,6 +1072,102 @@ mod tests {
             Some(now_named),
             "{opened:?}"
         );
+    }
+
+    struct SharedShelf {
+        documents: Arc<FakeDocuments>,
+        library: Library,
+        router: ResourceRouter,
+        _folders: [ScratchFolder; 3],
+    }
+
+    impl SharedShelf {
+        async fn just_launched() -> Self {
+            let documents = FakeDocuments::new();
+            write_sample_library(documents.folder.path()).unwrap();
+            let folders = ["shelf-home", "shelf-cache", "shelf-copies"].map(ScratchFolder::new);
+            let [home, cache, copies] = &folders;
+            let (scanned, kept) = (Arc::clone(&documents), Arc::clone(&documents));
+            let (scan_copies, kept_copies) =
+                (copies.path().to_path_buf(), copies.path().to_path_buf());
+            let library = Library::open(home.path().to_path_buf(), SystemClock)
+                .await
+                .unwrap()
+                .reading_trees_with(Arc::new(move |tree: &AndroidTree| {
+                    Arc::new(DocumentTree::new(
+                        Arc::clone(&scanned),
+                        tree,
+                        scan_copies.clone(),
+                    ))
+                }))
+                .keeping_trees_with(Arc::new(move |tree: &AndroidTree| {
+                    Arc::new(DocumentTree::kept(
+                        Arc::clone(&kept),
+                        tree,
+                        kept_copies.clone(),
+                    ))
+                }));
+            let uri = TreeUri::parse("content://documents.test/tree/primary%3AComics".to_owned());
+            let tree = AndroidTree::new(uri.unwrap(), TREE_NAME.to_owned(), String::new()).unwrap();
+            library
+                .add_folder(RootLocator::AndroidTree(tree))
+                .await
+                .unwrap();
+            let router = ResourceRouter::open(cache.path()).unwrap();
+            Self {
+                documents,
+                library,
+                router,
+                _folders: folders,
+            }
+        }
+
+        async fn ready(&self, book: BookId) {
+            let request = ReadyBookRequest {
+                book,
+                crop: PageCrop::Whole,
+                generation: 1,
+            };
+            self.router.ready_book(&self.library, request).await;
+        }
+
+        async fn listings_and_opens_to_open(&self, book: BookId) -> (usize, usize) {
+            let asked = || {
+                (
+                    self.documents.listings.load(Ordering::SeqCst),
+                    self.documents.opens.load(Ordering::SeqCst),
+                )
+            };
+            let before = asked();
+            self.router
+                .open_book(&self.library, book, Vec::new())
+                .await
+                .unwrap();
+            let after = asked();
+            (after.0 - before.0, after.1 - before.1)
+        }
+    }
+
+    #[tokio::test]
+    async fn opens_any_book_of_a_series_without_listing_a_folder_once_one_was_made_ready() {
+        let cold = SharedShelf::just_launched().await;
+        let warm = SharedShelf::just_launched().await;
+        let [first, other] = first_two_books(&warm.library).await;
+        let unready = cold.listings_and_opens_to_open(other).await.0;
+
+        warm.ready(first).await;
+        let another = warm.listings_and_opens_to_open(other).await.0;
+
+        assert_eq!((unready, another), (3, 0));
+    }
+
+    #[tokio::test]
+    async fn opens_the_book_made_ready_by_only_checking_that_its_file_is_still_the_same() {
+        let shelf = SharedShelf::just_launched().await;
+        let [first, _] = first_two_books(&shelf.library).await;
+        shelf.ready(first).await;
+
+        assert_eq!(shelf.listings_and_opens_to_open(first).await, (0, 1));
     }
 
     fn names_in(entries: &[Entry]) -> Vec<String> {
