@@ -20,6 +20,6 @@ where
         .transpose()
 }
 
-fn malformed_id(index: usize, error: IdError) -> rusqlite::Error {
+pub(crate) fn malformed_id(index: usize, error: IdError) -> rusqlite::Error {
     rusqlite::Error::FromSqlConversionFailure(index, Type::Blob, Box::new(error))
 }

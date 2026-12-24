@@ -22,6 +22,7 @@ pub(crate) mod folder_groups;
 mod folder_joins;
 mod folder_series;
 mod fts_terms;
+mod gathered_ids;
 pub(crate) mod gathering;
 mod hidden_series;
 mod home_root;
@@ -106,6 +107,7 @@ pub use folder_joins::{
     ReplacementFolderAliases, replacement_folder_aliases, resolve_replacement_folders,
 };
 pub use folder_series::{folder_series_count, folder_series_page};
+pub(crate) use gathered_ids::add_gathered_ids;
 pub use hidden_series::hidden_series_count;
 pub use home_root::{home_root, keep_home_root_as_linked, set_home_root};
 pub use labels::{

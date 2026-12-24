@@ -6,6 +6,7 @@ use crate::{
     catalog::{
         category_series::members_of_category,
         categoryless_series::in_no_category_candidates,
+        gathered_ids::series_ids_in,
         series_connection::keep_connected,
         series_count::series_with_books,
         series_listing::{FilterParams, SeriesFilter, TagParams, counted_conditions},
@@ -14,29 +15,31 @@ use crate::{
             series_listed_without_writer,
         },
         staged_rows::snapshot,
-        stored_id::stored_id,
     },
 };
 
-const IN_LIBRARY: &str = concat!("SELECT series.id", series_with_books!());
+const IN_LIBRARY: &str = concat!("SELECT gathered_ids(series.id)", series_with_books!());
 
 const IN_CATEGORY: &str = concat!(
-    "SELECT series.id",
+    "SELECT gathered_ids(series.id)",
     members_of_category!(),
     counted_conditions!()
 );
 
 const IN_NO_CATEGORY: &str = concat!(
-    "SELECT series.id",
+    "SELECT gathered_ids(series.id)",
     in_no_category_candidates!(),
     counted_conditions!()
 );
 
-const IN_FOLDER: &str = concat!("SELECT series.id", series_listed_in_folder!());
+const IN_FOLDER: &str = concat!("SELECT gathered_ids(series.id)", series_listed_in_folder!());
 
-const NAMING_WRITER: &str = concat!("SELECT series.id", series_listed_by_writer!());
+const NAMING_WRITER: &str = concat!("SELECT gathered_ids(series.id)", series_listed_by_writer!());
 
-const NAMING_NO_WRITER: &str = concat!("SELECT series.id", series_listed_without_writer!());
+const NAMING_NO_WRITER: &str = concat!(
+    "SELECT gathered_ids(series.id)",
+    series_listed_without_writer!()
+);
 
 const fn ids_in(section: &SeriesSection) -> &'static str {
     match section {
@@ -63,8 +66,9 @@ pub fn section_series_ids(
     params.extend(section.named());
     let ids = connection
         .prepare(ids_in(section))?
-        .query_map(params.as_slice(), |row| stored_id(row, "id"))?
-        .collect::<rusqlite::Result<Vec<SeriesId>>>()?;
+        .query_row(params.as_slice(), |row| {
+            series_ids_in(row.get_ref(0)?.as_blob()?)
+        })?;
     keep_connected(connection, ids)
 }
 
