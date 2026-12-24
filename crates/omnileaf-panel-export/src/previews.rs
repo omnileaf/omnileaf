@@ -10,7 +10,7 @@ use omnileaf_engine::{BookId, PagePanelCropRequest};
 pub struct Preview {
     pub token: String,
     pub source: PagePanelCropRequest,
-    /// Whether the reader cropped it from a book already blurred or hidden as 18+, which can then no longer become so.
+    /// Whether its book was already blurred or hidden as 18+ as the crop began, which leaves the book unwatched, whatever happens to it later.
     pub was_veiled: bool,
     pub png: Vec<u8>,
     pub expires: Instant,

@@ -3,4 +3,4 @@ type: fix
 area: reader
 credit: [kaiserbh]
 ---
-A shared panel's link stops working when the app locks, when Screenshot mode turns on, or when its book is hidden or blurred as 18+. An app that has already opened the picture keeps it.
+A shared panel's link stops working early when Omnileaf locks or Screenshot mode turns on, and usually when its book becomes blurred or hidden as 18+. An app that has already opened the picture keeps it.
