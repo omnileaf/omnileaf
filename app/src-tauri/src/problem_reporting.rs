@@ -177,13 +177,10 @@ fn report_folder(app: &AppHandle) -> io::Result<(PathBuf, SavedPlace)> {
     Ok((folder, SavedPlace::Folder { folder: shown }))
 }
 
-/// The Files app shows the app's documents folder as On My iPhone › Omnileaf.
 #[cfg(target_os = "ios")]
 fn report_folder(app: &AppHandle) -> io::Result<(PathBuf, SavedPlace)> {
     const REPORTS_FOLDER: &str = "Reports";
-    let folder = app
-        .path()
-        .document_dir()
+    let folder = crate::own_places::documents_folder(app)
         .map_err(io::Error::other)?
         .join(REPORTS_FOLDER);
     std::fs::create_dir_all(&folder)?;

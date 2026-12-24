@@ -36,6 +36,11 @@ const REMOVE_BOOKMARK: &str = "DELETE FROM book_bookmark WHERE book_id = ?1 AND 
 
 const PROJECT_REMOVED: &str = "INSERT OR IGNORE INTO book_removed (book_id) VALUES (?1)";
 const REMOVE_REMOVED: &str = "DELETE FROM book_removed WHERE book_id = ?1";
+pub(crate) const ERASE_BOOK: [&str; 3] = [
+    "DELETE FROM book_state WHERE book_id = ?1",
+    "DELETE FROM book_bookmark WHERE book_id = ?1",
+    REMOVE_REMOVED,
+];
 
 const NAMED_REGISTERS: &str = "SELECT field, value FROM sync_register
     WHERE entity = ?1 AND id = ?2 AND profile IN (?3, ?4)";
@@ -683,6 +688,14 @@ pub(crate) fn project(connection: &Connection, key: Key, value: &Value) -> Resul
         found: value.clone(),
     })?;
     projection.apply(connection)?;
+    Ok(())
+}
+
+/// Removes what is projected of `book`, whose registers have to be erased in the same transaction, so a rebuild finds nothing to bring back.
+pub(crate) fn erase_book(connection: &Connection, book: BookId) -> Result<(), Error> {
+    for erase in ERASE_BOOK {
+        connection.execute(erase, [book.as_bytes()])?;
+    }
     Ok(())
 }
 

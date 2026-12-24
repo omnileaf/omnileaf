@@ -29,6 +29,7 @@ mod labels;
 mod library_roots;
 pub(crate) mod native_path;
 mod numbering;
+mod own_files;
 mod page;
 mod page_dimensions;
 mod person_series;
@@ -112,11 +113,12 @@ pub use labels::{
 };
 pub(crate) use labels::{metadata_tags_of_series, personal_labels_of_series};
 pub use library_roots::{
-    BookmarkedRoot, bookmarked_roots, library_root, library_roots, missing_roots,
+    BookmarkedRoot, bookmarked_roots, every_root, library_root, library_roots, missing_roots,
 };
 pub use numbering::{
     BookKind, BookNumber, BookSection, NumberRange, Numbering, Sourced, ValueSource,
 };
+pub use own_files::forget_own_files;
 pub use page::{Page, PageRequest, PageSize};
 pub use page_dimensions::{PageDimensions, page_dimensions, store_page_dimensions};
 pub use person_series::{PersonSeries, person_series};

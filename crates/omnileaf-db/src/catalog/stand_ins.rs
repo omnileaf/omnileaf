@@ -5,7 +5,7 @@ use rusqlite::{Connection, OptionalExtension, ToSql, Transaction, named_params};
 use crate::{
     Error,
     catalog::{
-        LibraryRoot, PageRequest, PageSize, library_roots, native_path,
+        every_root, native_path,
         root_names::{PLACE_SEPARATOR, shown_root_location, shown_root_name},
         share_address::{share_host_and_path, share_server},
         value_list::json_list,
@@ -70,7 +70,6 @@ const STAND_INS_OF_KIND: &str = "SELECT name FROM stand_in WHERE kind = ?1";
 const FORGET: &str = "DELETE FROM stand_in WHERE kind = ?1 AND name = ?2";
 const FILE_LOCATIONS: &str = "SELECT location FROM book_file";
 const SERIES_FOLDER_LOCATIONS: &str = "SELECT location FROM series_folder";
-const ROOTS_PER_READ: u16 = 100;
 const PATH_SEPARATORS: [&str; 2] = ["/", "\\"];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -342,25 +341,6 @@ pub fn shown_root_names(connection: &Connection) -> Result<Vec<String>, Error> {
         .iter()
         .map(|root| shown_root_name(&root.locator))
         .collect())
-}
-
-fn every_root(connection: &Connection) -> Result<Vec<LibraryRoot>, Error> {
-    let mut roots = Vec::new();
-    let mut after = None;
-    loop {
-        let page = library_roots(
-            connection,
-            &PageRequest {
-                after,
-                size: PageSize::try_from(ROOTS_PER_READ)?,
-            },
-        )?;
-        roots.extend(page.items);
-        match page.next {
-            Some(next) => after = Some(next),
-            None => return Ok(roots),
-        }
-    }
 }
 
 fn folder_parts(folder: &Path) -> impl Iterator<Item = String> + '_ {

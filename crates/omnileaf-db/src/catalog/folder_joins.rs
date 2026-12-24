@@ -287,7 +287,7 @@ pub fn resolve_replacement_folders(
     Ok(())
 }
 
-fn locations_inside(folder: &Path) -> (Vec<u8>, Vec<u8>) {
+pub(crate) fn locations_inside(folder: &Path) -> (Vec<u8>, Vec<u8>) {
     let mut first_inside = native_path::to_bytes(folder);
     first_inside.extend(native_path::to_bytes(Path::new(MAIN_SEPARATOR_STR)));
     let mut past_inside = first_inside.clone();

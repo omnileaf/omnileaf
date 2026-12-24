@@ -60,6 +60,8 @@ const ADD_OR_RENAME_SERIES: &str = insert_series!(concat!(
     " ON CONFLICT DO NOTHING"
 ));
 const FOLDER_KEY_SEPARATOR: &str = "/";
+const AFTER_FOLDER_KEY_SEPARATOR: &str = "0";
+const AFTER_FOLDER_SUFFIX: &str = "\u{1}";
 const NAMED_KEY_SEPARATOR: &str = "\n";
 const SEPARATOR_WITHIN_A_FOLDER_NAME: &str = "\u{ff0f}";
 const FOLDER_KEY_HOLDER: &str = "SELECT id FROM series WHERE source_id = ?1 AND natural_key = ?2";
@@ -437,6 +439,25 @@ fn folder_key<P: AsRef<str>>(linked_folder: &str, location: &[P]) -> String {
         folder_key_part(linked_folder),
         location.join(FOLDER_KEY_SEPARATOR)
     )
+}
+
+/// The spans of keys, each up to but not including its end, that every series filed in `folder` or inside it has.
+pub(crate) fn folder_series_keys(linked_folder: &str, folder: &Path) -> Vec<(String, String)> {
+    let location: Vec<_> = folder.iter().map(OsStr::to_string_lossy).collect();
+    let key = folder_key(linked_folder, &location);
+    let inside = |folder: &str| {
+        (
+            format!("{folder}{FOLDER_KEY_SEPARATOR}"),
+            format!("{folder}{AFTER_FOLDER_KEY_SEPARATOR}"),
+        )
+    };
+    match key.strip_suffix(FOLDER_KEY_SEPARATOR) {
+        Some(whole_folder) => vec![inside(whole_folder)],
+        None => vec![
+            (key.clone(), format!("{key}{AFTER_FOLDER_SUFFIX}")),
+            inside(&key),
+        ],
+    }
 }
 
 fn folder_key_part(folder: &str) -> String {

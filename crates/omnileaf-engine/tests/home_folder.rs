@@ -19,7 +19,7 @@ use omnileaf_db::{
     rusqlite::{Connection, OpenFlags},
     store::{Store, reading_state},
 };
-use omnileaf_engine::{FolderKind, Library, LibraryFolders, LibraryListing};
+use omnileaf_engine::{FolderKind, Library, LibraryFolders, LibraryListing, OwnPlaces};
 use omnileaf_sync_proto::BookId;
 use support::{FixedClock, ScratchFolder};
 
@@ -38,6 +38,7 @@ async fn open_apart(database: &Path, home: &Path) -> Library {
     let folders = LibraryFolders {
         database: database.to_path_buf(),
         home: home.to_path_buf(),
+        own: OwnPlaces::default(),
     };
     Library::open(folders, FixedClock).await.unwrap()
 }

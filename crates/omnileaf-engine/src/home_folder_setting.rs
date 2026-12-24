@@ -317,7 +317,7 @@ fn write_whole(path: &Path, text: &[u8]) -> io::Result<()> {
 }
 
 /// Canonicalizing resolves links and, on Windows, gives a `\\?\` verbatim path, so a folder not made yet is compared through its nearest folder that exists.
-fn canonical(folder: &Path) -> PathBuf {
+pub(crate) fn canonical(folder: &Path) -> PathBuf {
     let mut not_made_yet = Vec::new();
     let mut existing = folder;
     loop {

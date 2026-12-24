@@ -130,6 +130,7 @@ Test-driven by default. A change with behaviour starts with a failing test.
 - **Pagination:** every list command paginates with an opaque cursor from the start.
 - **Versioning:** contracts that are expensive to change are versioned from day one, and changes within a version are additive only. That covers the database schema, IPC types, protocol URLs and sync messages.
 - **Config** is parsed once at startup into one typed value. Nothing else reads the environment.
+- **The app's own files stay out of the library:** ask `own_places` in `app/src-tauri/src/own_places.rs` for a folder of the app's own. Add any new folder written beside the reader's books to its list, as a private one when it can hold a picture.
 
 ## Security
 

@@ -39,6 +39,7 @@ mod library_problem;
 mod main_window;
 mod omni_protocol;
 mod open_with;
+mod own_places;
 mod panel_export;
 mod power_mode;
 mod problem_reporting;
@@ -81,10 +82,7 @@ mod wallpaper_colours;
 mod whats_new;
 mod window_backdrop;
 
-use std::{
-    error::Error,
-    path::{Path, PathBuf},
-};
+use std::{error::Error, path::Path};
 
 #[cfg(desktop)]
 use omnileaf_engine::HomeFolderSetting;
@@ -98,12 +96,11 @@ use tracing_subscriber::{Layer, layer::SubscriberExt, util::SubscriberInitExt};
 use crate::{
     library_events::LibraryChangesForwarding,
     library_problem::{LibraryAtLaunch, LibraryProblem},
+    own_places::{cache_folder, data_folder, own_places},
     runtime_config::RuntimeConfig,
     scheduled_rescans::ScheduledRescans,
     storage::StoragePlaces,
 };
-
-const CACHE_FOLDER: &str = "cache";
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 #[expect(
@@ -272,9 +269,7 @@ fn open_library(app: &App, config: &RuntimeConfig) -> Result<Option<HomeArrival>
     android_folder_import::release_unused_at_launch(app.handle().clone());
     app.manage(ScheduledRescans::start(app.handle().clone()));
     #[cfg(desktop)]
-    app.manage(folder_watch::FolderWatching::start(
-        app, &folders, data_dir,
-    )?);
+    app.manage(folder_watch::FolderWatching::start(app, folders));
     #[cfg(target_os = "ios")]
     folder_access::reopen_picked_folders_in_background(app.handle().clone());
     #[cfg(target_os = "macos")]
@@ -295,14 +290,12 @@ fn library_folders(
     app: &App,
     data_dir: Option<&Path>,
 ) -> Result<(LibraryFolders, Option<HomeArrival>), Box<dyn Error>> {
-    let data_folder = match data_dir {
-        Some(data_dir) => data_dir.to_path_buf(),
-        None => app.path().app_data_dir()?,
-    };
-    let setting = HomeFolderSetting::in_folder(data_folder);
+    let setting = HomeFolderSetting::in_folder(data_folder(app, data_dir)?);
     app.manage(setting.clone());
     let launch = tauri::async_runtime::block_on(setting.home_at_launch())?;
-    Ok((LibraryFolders::from(launch.home), launch.arrival))
+    let own = own_places(app, data_dir, &launch.home)?;
+    let folders = LibraryFolders::from(launch.home).with_own(own);
+    Ok((folders, launch.arrival))
 }
 
 /// On iOS the Files app shows the documents folder as On My iPhone › Omnileaf, so the database stays out of it.
@@ -311,27 +304,27 @@ fn library_folders(
     app: &App,
     data_dir: Option<&Path>,
 ) -> tauri::Result<(LibraryFolders, Option<HomeArrival>)> {
-    if let Some(data_dir) = data_dir {
-        return Ok((LibraryFolders::from(data_dir.to_path_buf()), None));
-    }
-    let database = app.path().app_data_dir()?;
-    let home = if cfg!(target_os = "ios") {
-        app.path().document_dir()?
-    } else {
-        database.clone()
+    let database = data_folder(app, data_dir)?;
+    #[cfg(target_os = "ios")]
+    let home = match data_dir {
+        Some(data_dir) => data_dir.to_path_buf(),
+        None => own_places::documents_folder(app)?,
     };
-    Ok((LibraryFolders { database, home }, None))
+    #[cfg(target_os = "android")]
+    let home = database.clone();
+    let own = own_places(app, data_dir, &home)?;
+    Ok((
+        LibraryFolders {
+            database,
+            home,
+            own,
+        },
+        None,
+    ))
 }
 
 fn open_resources(app: &App, data_dir: Option<&Path>) -> Result<ResourceRouter, Box<dyn Error>> {
     Ok(ResourceRouter::open(&cache_folder(app, data_dir)?)?)
-}
-
-fn cache_folder(app: &App, data_dir: Option<&Path>) -> tauri::Result<PathBuf> {
-    match data_dir {
-        Some(data_dir) => Ok(data_dir.join(CACHE_FOLDER)),
-        None => app.path().app_cache_dir(),
-    }
 }
 
 fn core_of_this_build(window_backdrop: WindowBackdrop) -> Core {

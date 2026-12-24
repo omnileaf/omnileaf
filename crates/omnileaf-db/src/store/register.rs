@@ -1,7 +1,12 @@
-use omnileaf_sync_proto::{Hlc, MergeClass, NODE_ID_LENGTH, NodeId, Register, Stamp};
+use omnileaf_sync_proto::{
+    BookId, Hlc, MergeClass, NODE_ID_LENGTH, NodeId, ProfileId, Register, Stamp, Value,
+};
 use rusqlite::{Connection, OptionalExtension};
 
-use crate::{Error, store::key::Address};
+use crate::{
+    Error,
+    store::{key::Address, writer::book_halves},
+};
 
 const LAST_WRITER_WINS: &str = "lww";
 const MAXIMUM: &str = "max";
@@ -20,6 +25,17 @@ const UPSERT: &str =
 
 const REMOVE: &str =
     "DELETE FROM sync_register WHERE profile = ?1 AND entity = ?2 AND id = ?3 AND field = ?4";
+
+pub(crate) const ERASE_BOOK: &str =
+    "DELETE FROM sync_register WHERE profile = ?1 AND entity = 'book' AND id = ?2";
+pub(crate) const ERASE_BOOKMARKS_OF_BOOK: &str = "DELETE FROM sync_register
+    WHERE profile = ?1 AND entity = 'bookmark' AND id IN (
+        SELECT high.id FROM sync_register AS high
+        JOIN sync_register AS low
+            ON low.profile = high.profile AND low.entity = high.entity AND low.id = high.id
+        WHERE high.profile = ?1 AND high.entity = 'bookmark' AND high.field = 'book_hi'
+            AND high.value = ?2 AND low.field = 'book_lo' AND low.value = ?3
+    )";
 
 const KEPT: &str = "SELECT rank, hlc, node, value FROM sync_register
     WHERE profile = ?1 AND entity = ?2 AND id = ?3 AND field = ?4";
@@ -109,6 +125,25 @@ pub(crate) fn remove(connection: &Connection, address: &Address) -> Result<(), E
         address.id,
         &*address.field,
     ))?;
+    Ok(())
+}
+
+/// Removes the registers of `book` and of its bookmarks, which leaves what is projected from them for the projector to erase.
+pub(crate) fn erase_book(
+    connection: &Connection,
+    profile: ProfileId,
+    book: BookId,
+) -> Result<(), Error> {
+    let (high, low) = book_halves(book);
+    connection.execute(
+        ERASE_BOOKMARKS_OF_BOOK,
+        (
+            profile.as_bytes(),
+            Value::Unsigned(high).to_cbor(),
+            Value::Unsigned(low).to_cbor(),
+        ),
+    )?;
+    connection.execute(ERASE_BOOK, (profile.as_bytes(), book.as_bytes()))?;
     Ok(())
 }
 

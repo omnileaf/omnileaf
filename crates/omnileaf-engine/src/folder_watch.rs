@@ -25,12 +25,6 @@ const ARMING_TIMEOUT: Duration = Duration::from_secs(5);
 /// Windows ends a watch without a word once changes overflow its buffer, so each burst's watch is set up again before its rescan.
 const IS_WATCH_ENDED_BY_A_BURST: bool = cfg!(windows);
 
-#[derive(Clone, Debug)]
-pub struct AppFiles {
-    pub library: LibraryFolders,
-    pub folders: Vec<PathBuf>,
-}
-
 #[derive(Debug)]
 pub struct FolderWatchSwitch {
     is_on: watch::Sender<bool>,
@@ -75,12 +69,12 @@ impl FolderWatchSwitch {
 impl Library {
     pub async fn watch_folders(
         &self,
-        app_files: &AppFiles,
+        app: &LibraryFolders,
         switch: &FolderWatchSwitch,
     ) -> FolderWatch<'_> {
         let mut watch = FolderWatch {
             library: self,
-            roots: Arc::new(Roots::new(app_files)),
+            roots: Arc::new(Roots::new(app)),
             heard: Arc::default(),
             folders: WatchedFolders::default(),
             watcher: None,

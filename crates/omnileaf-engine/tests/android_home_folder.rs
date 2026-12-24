@@ -9,8 +9,8 @@ mod tree_of_folder;
 use std::{fs, path::Path, sync::Arc};
 
 use omnileaf_engine::{
-    AndroidTree, FolderKind, HomeChoice, Library, LibraryError, LibraryFolder, RescanOutcome,
-    RootLocator, TreeUri, home_tree_location,
+    AndroidTree, FolderKind, HomeChoice, Library, LibraryError, LibraryFolder, LibraryFolders,
+    OwnPlaces, RescanOutcome, RootLocator, TreeUri, home_tree_location,
 };
 use omnileaf_testkit::{SAMPLE_LIBRARY_NAME, write_sample_library};
 use support::{FixedClock, ScratchFolder};
@@ -153,22 +153,22 @@ async fn keeps_the_tree_as_the_home_folder_when_the_library_opens_again() {
 }
 
 #[tokio::test]
-async fn keeps_the_books_left_in_app_storage_as_a_linked_folder() {
+async fn drops_the_app_storage_whatever_is_in_it_once_the_home_folder_moves_to_a_tree() {
     let app_storage = ScratchFolder::new("tree-home-left-storage");
     write_sample_library(app_storage.path()).unwrap();
     let trees = TreeOfFolder::new("tree-home-left-comics");
-    let library = open_reading(app_storage.path(), &trees).await;
+    let private = OwnPlaces::new(vec![app_storage.path().to_path_buf()], Vec::new());
+    let folders = LibraryFolders::from(app_storage.path().to_path_buf()).with_own(private);
+    let library = Library::open(folders, FixedClock)
+        .await
+        .unwrap()
+        .reading_trees_with(trees.opener());
     let old_home = home(&library).await;
     library.rescan_folder(old_home.id).await.unwrap();
 
     library.move_home_to_tree(tree(COMICS_TREE)).await.unwrap();
 
-    let linked = folder_of(&library, FolderKind::Linked).await.unwrap();
-    assert_eq!(linked.id, old_home.id);
-    assert_eq!(
-        library.folder_book_count(linked.id).await.unwrap(),
-        SAMPLE_BOOKS
-    );
+    assert!(folder_of(&library, FolderKind::Linked).await.is_none());
 }
 
 #[tokio::test]
