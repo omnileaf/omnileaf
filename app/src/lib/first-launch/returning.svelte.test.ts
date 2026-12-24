@@ -1,6 +1,12 @@
 import { expect, test, vi } from "vitest";
 
+import {
+  type EndedWork,
+  type PageBackupWork,
+  UNFOLLOWED_WORK,
+} from "#lib/backups/backup-work.svelte.ts";
 import type {
+  BackupWork,
   ChosenBackup,
   FoldersToLink,
   HomeBackupChosen,
@@ -49,6 +55,7 @@ function later<Value>() {
 function returningFrom(
   first: FirstLaunchStep,
   answers: Partial<ReturningCommands> = {},
+  works: PageBackupWork = UNFOLLOWED_WORK,
 ) {
   const steps: FirstLaunchStep[] = [first];
   const shown: Notice[] = [];
@@ -96,6 +103,7 @@ function returningFrom(
       back,
     },
     false,
+    works,
   );
   return { returning, steps, shown, withdrawn, discarded };
 }
@@ -312,4 +320,79 @@ test("says which older backup was restored in a notice that stays until closed",
   expect(newest.shown.map(({ title, tone }) => [title, tone])).toEqual([
     ["Library restored", "plain"],
   ]);
+});
+
+/** The work of an app loaded again while `kind` was under way, which ends as told. */
+function underWay(kind: BackupWork["kind"], ended: Promise<EndedWork>) {
+  const work: BackupWork = {
+    id: 1,
+    kind,
+    stage: "restoring",
+    beganAtMs: 1,
+    fetched: null,
+    outcome: null,
+  };
+  let isFollowed = false;
+  return {
+    work,
+    works: {
+      ...UNFOLLOWED_WORK,
+      unattended: () => (isFollowed ? undefined : work),
+      follow: () => {
+        isFollowed = true;
+        return { result: () => ended, leave: () => undefined };
+      },
+    } satisfies PageBackupWork,
+  };
+}
+
+test("goes on with the restore of a chosen file that was under way as the page was loaded again", async () => {
+  const restoring = later<EndedWork>();
+  const { work, works } = underWay(
+    {
+      kind: "restoring",
+      source: { kind: "file" },
+      previewed: { handle: "file", preview: PREVIEW },
+    },
+    restoring.promise,
+  );
+  const { returning, steps } = returningFrom("your-backup", {}, works);
+
+  const resumed = returning.resume();
+  const during = {
+    heldAt: returning.restoringAt,
+    preview: returning.preview,
+  };
+  restoring.settle({
+    ...work,
+    outcome: { kind: "restoreEnded", outcome: RESTORED },
+  });
+  await resumed;
+
+  expect(during).toEqual({ heldAt: "your-backup", preview: PREVIEW });
+  expect(returning.isRestored).toBe(true);
+  expect(returning.foldersToLink).toEqual([FOLDER]);
+  expect(steps).toEqual(["welcome", "home"]);
+});
+
+test("restores the newest backup at home that was still being read as the page was loaded again", async () => {
+  const reading = later<EndedWork>();
+  const { work, works } = underWay(
+    { kind: "gettingFile", source: { kind: "home" } },
+    reading.promise,
+  );
+  const restoreBackup = vi.fn(() => Promise.resolve(ok(RESTORED)));
+  const { returning, steps } = returningFrom("home", { restoreBackup }, works);
+
+  const resumed = returning.resume();
+  const wasRestoringNewest = returning.isRestoringNewest;
+  reading.settle({
+    ...work,
+    outcome: { kind: "chosenAtHome", home: home(chosen("home")) },
+  });
+  await resumed;
+
+  expect(wasRestoringNewest).toBe(true);
+  expect(restoreBackup).toHaveBeenCalledWith("home");
+  expect(steps).toEqual(["welcome", "home", "link"]);
 });

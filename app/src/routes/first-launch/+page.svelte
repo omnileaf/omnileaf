@@ -7,6 +7,7 @@
   import { page } from "$app/state";
   import { getAnimationsSetting } from "#lib/appearance/animations.svelte.ts";
   import { getThemeSetting } from "#lib/appearance/theme.svelte.ts";
+  import { getBackupWorks } from "#lib/backups/backup-work.svelte.ts";
   import BackupPasswordDialog from "#lib/backups/BackupPasswordDialog.svelte";
   import BackupsHereStep from "#lib/first-launch/BackupsHereStep.svelte";
   import ChoicesStep from "#lib/first-launch/ChoicesStep.svelte";
@@ -140,7 +141,15 @@
       },
     },
     restoredBefore(),
+    getBackupWorks(),
   );
+  $effect(() => {
+    if (returning.flow.toResume !== undefined) {
+      untrack(() => {
+        void returning.resume();
+      });
+    }
+  });
   const step: FirstLaunchStep = $derived(
     isLeaving ? "ready" : (returning.restoringAt ?? steppedTo),
   );
