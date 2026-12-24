@@ -4,8 +4,13 @@
   import { on } from "svelte/events";
   import { SvelteMap, SvelteSet } from "svelte/reactivity";
 
-  import type { BookPage, PageCrop } from "#lib/ipc/bindings.ts";
+  import type { BookPage, PageCrop, PagePanelRect } from "#lib/ipc/bindings.ts";
+  import { isSameValue } from "#lib/library/same-value.ts";
   import { omniUrl } from "#lib/omni/omni-url.ts";
+  import {
+    AndroidMotion,
+    rearrangeTiming,
+  } from "#lib/page/android-motion.svelte.ts";
   import { WindowWidth } from "#lib/page/breakpoints.ts";
   import { currentPlatform, phoneOf } from "#lib/page/platform.ts";
   import { m } from "#lib/paraglide/messages.js";
@@ -54,6 +59,7 @@
     SPINNER_DELAY_MS,
   } from "#lib/reader/show-when-slow.ts";
   import PageProblem from "#lib/reader/PageProblem.svelte";
+  import { PageReframe, type PageViews } from "#lib/reader/page-reframe.ts";
   import { AskedImages } from "#lib/reader/asked-images.svelte.ts";
   import { pageLoads } from "#lib/reader/image-loads.svelte.ts";
   import { pagesByUrgency } from "#lib/reader/page-requests.ts";
@@ -179,6 +185,13 @@
     readonly top: number;
   }
 
+  interface Framing {
+    readonly shown: number;
+    readonly rotation: PageRotation;
+    readonly fit: PageFit;
+    readonly part: PagePanelRect | undefined;
+  }
+
   interface TurnedSpread {
     readonly spread: Spread;
     readonly position: number;
@@ -227,6 +240,11 @@
       }
     | undefined;
   let heldMiddle: HeldMiddle | undefined;
+  const motion = new AndroidMotion("reader");
+  const reframe = new PageReframe();
+  let framed = untrack(framedNow);
+  let viewsBefore: PageViews | undefined;
+  let isRedrawn = false;
   let heading: Heading = $state("forward");
   let turnsAgainstHeading = 0;
   let drawn: Spread | undefined = $state.raw();
@@ -292,6 +310,32 @@
     if (isAtRest && held === undefined) {
       parting = undefined;
     }
+  });
+
+  $effect.pre(() => {
+    const now = framedNow();
+    untrack(() => {
+      const was = framed;
+      framed = now;
+      if (isDrawnAlike(was, now)) {
+        return;
+      }
+      isRedrawn = true;
+      const cell = shownCell();
+      viewsBefore =
+        motion.allowed === "moves" &&
+        now.shown === was.shown &&
+        !isBlank &&
+        flight === undefined &&
+        slide === 0 &&
+        cell !== undefined
+          ? reframe.views(cell, was.rotation)
+          : undefined;
+      const couldScroll = was.fit !== "screen" || zoom !== RESTING_ZOOM;
+      if (isAndroidPhone && now.fit !== was.fit && couldScroll) {
+        holdRotationAnchor();
+      }
+    });
   });
 
   $effect.pre(() => {
@@ -388,6 +432,9 @@
   });
 
   onDestroy(stopFlying);
+  onDestroy(() => {
+    reframe.stop();
+  });
   onDestroy(() => {
     thumb.letGo();
   });
@@ -528,6 +575,23 @@
       page,
       usesDeliveredSize ? deliveredSizes.get(page.path) : undefined,
     );
+  }
+
+  function framedNow(): Framing {
+    return { shown, rotation, fit, part: guidedPanel?.rect };
+  }
+
+  function isDrawnAlike(one: Framing, other: Framing): boolean {
+    return (
+      one.shown === other.shown &&
+      one.rotation === other.rotation &&
+      one.fit === other.fit &&
+      isSameValue(one.part, other.part)
+    );
+  }
+
+  function shownCell(): Element | undefined {
+    return scroller?.querySelector('[data-turns="0"]') ?? undefined;
   }
 
   function turnedNow(): TurnedSpread {
@@ -849,9 +913,30 @@
   }
 
   $effect(() => {
-    const angle = rotation;
+    const { rotation: angle } = framedNow();
     untrack(() => {
+      if (!isRedrawn) {
+        return;
+      }
+      const before = viewsBefore;
+      isRedrawn = false;
+      viewsBefore = undefined;
+      reframe.stop();
       restoreRotationAnchor(angle);
+      const cell = shownCell();
+      if (
+        before !== undefined &&
+        cell !== undefined &&
+        scroller !== undefined
+      ) {
+        reframe.play(
+          cell,
+          before,
+          angle,
+          viewportCentre(scroller),
+          rearrangeTiming(scroller),
+        );
+      }
     });
   });
 
@@ -1028,6 +1113,12 @@
   }
 
   function pointInTheMiddle(element: HTMLDivElement): PointOnPage | undefined {
+    return reframe.asLaidOut(() => nearestToTheMiddle(element));
+  }
+
+  function nearestToTheMiddle(
+    element: HTMLDivElement,
+  ): PointOnPage | undefined {
     const centre = viewportCentre(element);
     let nearest = Number.POSITIVE_INFINITY;
     let found: PointOnPage | undefined;
