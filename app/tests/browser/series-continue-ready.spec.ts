@@ -127,7 +127,9 @@ test.describe("readying the book Continue names", { tag: "@native" }, () => {
 
     await emitFakeEvent(page, LIBRARY_CHANGED);
 
-    await expect.poll(() => asked.readied.at(-1)).toEqual([next, "whole", "seriesShown"]);
+    await expect
+      .poll(() => asked.readied.at(-1))
+      .toEqual([next, "whole", "seriesShown"]);
     expect(asked.dropped).toContain(stale);
   });
 
