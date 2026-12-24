@@ -450,3 +450,51 @@ fn replacement_id(
     }
     Ok(candidate)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const FORMER: &str = "a628e688-6224-87e6-8325-ec35e2974987";
+    const BOOKS_OUT_OF_ORDER: [&str; 2] = [
+        "de95dbc0-b4a5-80c4-9a4a-8d81e4acbe58",
+        "a9874d5a-1607-8103-9c82-2ffaf786c06c",
+    ];
+
+    fn replacement_guarding(guarded: &[String]) -> String {
+        let books = BOOKS_OUT_OF_ORDER.map(|book| book.parse().unwrap());
+        let guarded = guarded
+            .iter()
+            .map(|id| (id.parse().unwrap(), None))
+            .collect();
+        replacement_id(FORMER.parse().unwrap(), &BTreeSet::from(books), &guarded)
+            .unwrap()
+            .to_string()
+    }
+
+    #[test]
+    fn derives_a_replacement_id_from_the_former_id_and_the_book_ids_in_order() {
+        assert_eq!(
+            replacement_guarding(&[]),
+            "6d9db338-d47a-8e95-9385-9b29658817d0"
+        );
+    }
+
+    #[test]
+    fn numbers_the_collisions_of_a_replacement_id_that_is_guarded() {
+        let mut guarded = Vec::new();
+
+        for _ in 0..=11 {
+            guarded.push(replacement_guarding(&guarded));
+        }
+
+        assert_eq!(
+            [1, 2, 11].map(|collisions| guarded[collisions].as_str()),
+            [
+                "8e796a08-473b-8c97-8b96-999ef4de42e1",
+                "65e405d5-dfa2-8795-8ff9-f9b10adfe8e2",
+                "099223e6-7821-8757-93d5-ba36604d98ed"
+            ]
+        );
+    }
+}

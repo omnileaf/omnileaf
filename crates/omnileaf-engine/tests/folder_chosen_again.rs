@@ -782,6 +782,32 @@ async fn a_recreated_old_folder_gets_its_own_unlabelled_series_on_each_reuse() {
 }
 
 #[tokio::test]
+async fn numbers_the_ids_of_the_series_recreated_in_a_folder_whose_own_id_moved_away() {
+    let shelf = Shelf::new("series-recreated-ids", Kind::Disk).await;
+    let series_02 = shelf.comics().join(SERIES_02);
+    let mut ids = vec![shelf.series_id(SERIES_02).await.to_string()];
+
+    for seed in 10..=20 {
+        let moved_to = format!("{SERIES_02} Moved {seed}");
+        fs::rename(&series_02, shelf.comics().join(moved_to)).unwrap();
+        shelf.rescan(shelf.linked).await;
+        write_book(&series_02.join("v01.cbz"), seed);
+        shelf.rescan(shelf.linked).await;
+        ids.push(shelf.series_id(SERIES_02).await.to_string());
+    }
+
+    assert_eq!(
+        [0, 1, 2, 11].map(|times_recreated| ids[times_recreated].as_str()),
+        [
+            "a628e688-6224-87e6-8325-ec35e2974987",
+            "674ba817-4622-8465-98a9-6cd722505769",
+            "d5a174b3-a833-8473-a16d-80621f831d5f",
+            "4a77166d-c006-86aa-84c1-fdaa57f4f3dd"
+        ]
+    );
+}
+
+#[tokio::test]
 async fn reusing_the_old_name_after_a_rename_with_the_same_normalized_key_keeps_labels_separate() {
     let shelf = Shelf::new("series-rename-same-key", Kind::Disk).await;
     let comics = shelf.comics();

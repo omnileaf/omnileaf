@@ -25,7 +25,7 @@ use details::stored_details;
 use omnileaf_db::rusqlite::types::Value;
 use omnileaf_engine::{
     FileChanges, FolderBeingAdded, FolderScan, FolderScanState, Library, LibraryError,
-    RescanOutcome, ScanCount, ScanTask,
+    LibraryListing, RescanOutcome, ScanCount, ScanTask,
 };
 #[cfg(not(feature = "rar"))]
 use omnileaf_engine::{FileType, SkippedType};
@@ -398,6 +398,27 @@ async fn keeps_the_same_series_folder_in_two_linked_folders_apart() {
         scanned.series(),
         owned(&[("Sample Series 02", 1), ("Sample Series 02", 1)])
     );
+}
+
+#[tokio::test]
+async fn files_the_same_series_folder_in_two_linked_folders_of_one_name_in_one_series() {
+    let places = ["scan-first-of-one-name", "scan-second-of-one-name"].map(ScratchFolder::new);
+    let [first, second] = places.each_ref().map(|place| place.path().join("Comics"));
+    write_book(&first.join("Sample Series 02/v01.cbz"), 1);
+    write_book(&second.join("Sample Series 02/v01.cbz"), 2);
+    let (scanned, _, _) = Scanned::folder("scan-two-folders-of-one-name", &first).await;
+
+    scanned.library.add_folder(second).await.unwrap();
+
+    let listed = scanned
+        .library
+        .series(LibraryListing::default(), None)
+        .await
+        .unwrap()
+        .series;
+    let ids: Vec<String> = listed.iter().map(|series| series.id.to_string()).collect();
+    assert_eq!(ids, ["a628e688-6224-87e6-8325-ec35e2974987"]);
+    assert_eq!(scanned.series(), owned(&[("Sample Series 02", 2)]));
 }
 
 #[tokio::test]
