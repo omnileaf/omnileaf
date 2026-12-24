@@ -47,7 +47,9 @@
 >
   {#each tabs as tab (tab)}
     <TabsTrigger value={tab} class={look.trigger}>
-      {TAB_NAMES[tab]()}
+      <span class={look.words} data-label={TAB_NAMES[tab]()}>
+        {TAB_NAMES[tab]()}
+      </span>
     </TabsTrigger>
   {/each}
 </TabsList>

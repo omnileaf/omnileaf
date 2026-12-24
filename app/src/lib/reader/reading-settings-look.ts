@@ -13,6 +13,7 @@ const LIST_START = "pbs-lg";
 export interface ReadingSettingsTabsLook {
   readonly list: string;
   readonly trigger: string;
+  readonly words?: string;
 }
 
 export interface ReadingSettingsSheetLook {
@@ -54,7 +55,8 @@ const PHONE_LOOKS: Readonly<Record<PhonePlatform, ReadingSettingsSheetLook>> = {
     tabs: {
       list: TAB_COLUMNS,
       trigger:
-        "px-sm min-inline-native-target aria-selected:after:inset-x-none aria-selected:after:block-2xs",
+        "px-[min(0.5em,var(--spacing-sm))] min-inline-native-target aria-selected:after:inset-x-none aria-selected:after:block-2xs aria-selected:after:rounded-none aria-selected:font-semibold",
+      words: "room-for-semibold-label",
     },
   },
   ios: {
