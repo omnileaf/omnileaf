@@ -2,7 +2,13 @@ import type { Locator, Page } from "@playwright/test";
 
 import { ANIMATIONS_PREFERENCE_KEY } from "../../src/lib/appearance/animations-preference.ts";
 import type { FakeBackend } from "./fake-backend.ts";
-import { DEFAULT_BACKEND, expect, framesPassed, test } from "./fixtures.ts";
+import {
+  DEFAULT_BACKEND,
+  expect,
+  framesPassed,
+  settle,
+  test,
+} from "./fixtures.ts";
 import {
   ANDROID_EFFECTS_MS,
   easingOf,
@@ -17,10 +23,18 @@ import { FakeShelf, SERIES_ID, SERIES_TITLE } from "./series-shelf.ts";
 const READING_NOTED = "series-reading-noted";
 const PAGES = 9;
 const READING = 1;
+const LONG_SHELF = 40;
+const PHONE = { width: 390, height: 844 };
+const WIDER = { width: 844, height: 390 };
 const START_PAGE = 3;
 
 let shelf = new FakeShelf([]);
 let pageSaved = START_PAGE;
+let booksAround = READING;
+
+function readingAt(): number {
+  return booksAround;
+}
 
 function started(page: number) {
   return { state: "started", page } as const;
@@ -28,7 +42,17 @@ function started(page: number) {
 
 function shelfReadTo(page: number): FakeShelf {
   return new FakeShelf(
-    [{ state: "read" }, started(page), { state: "notStarted" }],
+    [
+      ...Array.from(
+        { length: booksAround },
+        () => ({ state: "read" }) as const,
+      ),
+      started(page),
+      ...Array.from(
+        { length: booksAround },
+        () => ({ state: "notStarted" }) as const,
+      ),
+    ],
     {},
     PAGES,
   );
@@ -58,7 +82,7 @@ test.use({
         PAGES,
       ),
       id,
-      title: shelf.titleOf(READING),
+      title: shelf.titleOf(readingAt()),
       series: SERIES_ID,
       seriesTitle: SERIES_TITLE,
     }),
@@ -78,17 +102,52 @@ async function openSeries(page: Page): Promise<void> {
 }
 
 async function markRead(page: Page, index: number): Promise<void> {
+  await markBook(page, index, "Mark read");
+}
+
+async function markBook(
+  page: Page,
+  index: number,
+  action: "Mark read" | "Mark unread",
+): Promise<void> {
   await page
     .getByRole("button", { name: `More for ${shelf.titleOf(index)}` })
     .click();
   await page
     .getByRole("dialog", { name: shelf.titleOf(index) })
-    .getByRole("button", { name: "Mark read" })
+    .getByRole("button", { name: action })
     .click();
 }
 
+async function scrollList(page: Page, top: number): Promise<void> {
+  await page.getByRole("main").evaluate((main, to) => {
+    main.scrollTo({ top: to, behavior: "instant" });
+  }, top);
+}
+
+/** Steps down from the top until the book's row is drawn, as only the rows in view are. */
+async function scrollToBook(page: Page, index: number): Promise<void> {
+  await scrollList(page, 0);
+  await expect
+    .poll(
+      async () => {
+        if (await row(page, index).isVisible()) {
+          return true;
+        }
+        await page.getByRole("main").evaluate((main) => {
+          main.scrollBy({ top: main.clientHeight, behavior: "instant" });
+        });
+        await framesPassed(page);
+        return false;
+      },
+      { intervals: [0] },
+    )
+    .toBe(true);
+  await row(page, index).scrollIntoViewIfNeeded();
+}
+
 async function openBook(page: Page): Promise<void> {
-  await row(page, READING).click();
+  await row(page, readingAt()).click();
   await expect(
     page.getByRole("img", { name: `Page ${String(pageSaved)}`, exact: true }),
   ).toBeVisible();
@@ -96,6 +155,12 @@ async function openBook(page: Page): Promise<void> {
 
 async function readOneBook(page: Page, turns: number): Promise<void> {
   await openBook(page);
+  await turnPages(page, turns);
+  await page.goBack();
+  await expect(row(page, readingAt())).toBeVisible();
+}
+
+async function turnPages(page: Page, turns: number): Promise<void> {
   for (let turn = 0; turn < turns; turn += 1) {
     const next = pageSaved + 1;
     await page.keyboard.press("ArrowRight");
@@ -104,8 +169,6 @@ async function readOneBook(page: Page, turns: number): Promise<void> {
     ).toBeVisible();
     await expect.poll(() => pageSaved).toBe(next);
   }
-  await page.goBack();
-  await expect(row(page, READING)).toBeVisible();
 }
 
 test.describe(
@@ -115,6 +178,7 @@ test.describe(
     test.beforeEach(async ({ page, platform }) => {
       test.skip(platform !== "android", "Android phones' motion");
       pageSaved = START_PAGE;
+      booksAround = READING;
       shelf = shelfReadTo(START_PAGE);
       await servePages(page);
     });
@@ -238,6 +302,58 @@ test.describe(
       await expect(row(page, READING)).toContainText("Page 3 of 9");
       await framesPassed(page);
       expect(await playedMotions(page, READING_NOTED)).toEqual([]);
+    });
+
+    test("notes a book far down a long list once it is drawn, and never again on that visit", async ({
+      page,
+    }) => {
+      booksAround = LONG_SHELF;
+      shelf = shelfReadTo(START_PAGE);
+      await notePlayedMotions(page);
+      await openSeries(page);
+      await scrollToBook(page, readingAt());
+      await openBook(page);
+      await turnPages(page, 2);
+      await page.goBack();
+      await expect(
+        row(page, 0).or(row(page, readingAt())).first(),
+      ).toBeVisible();
+      await scrollToBook(page, readingAt());
+      await expect
+        .poll(() => playedMotions(page, READING_NOTED))
+        .toHaveLength(2);
+
+      await settle(row(page, readingAt()));
+      await forgetPlayedMotions(page);
+      await scrollList(page, 0);
+      await expect(row(page, readingAt())).toHaveCount(0);
+      await scrollToBook(page, readingAt());
+      await page.setViewportSize(WIDER);
+      await framesPassed(page);
+      await page.setViewportSize(PHONE);
+      await framesPassed(page);
+      await scrollToBook(page, readingAt());
+      expect(await playedMotions(page, READING_NOTED)).toEqual([]);
+    });
+
+    test("plays a marked book's note once, though its row leaves the screen and comes back", async ({
+      page,
+    }) => {
+      booksAround = LONG_SHELF;
+      shelf = shelfReadTo(START_PAGE);
+      await notePlayedMotions(page);
+      await openSeries(page);
+      await markBook(page, 0, "Mark unread");
+      await expect
+        .poll(() => playedMotions(page, READING_NOTED))
+        .toHaveLength(1);
+      await settle(row(page, 0));
+      await scrollToBook(page, readingAt());
+      await expect(row(page, 0)).toHaveCount(0);
+      await scrollList(page, 0);
+      await expect(row(page, 0)).toBeVisible();
+      await framesPassed(page);
+      expect(await playedMotions(page, READING_NOTED)).toHaveLength(1);
     });
   },
 );

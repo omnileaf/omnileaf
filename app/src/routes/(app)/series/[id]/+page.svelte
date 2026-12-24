@@ -388,7 +388,7 @@
         if (reading.hasFinished) {
           justRead = reading.book;
         }
-        acknowledgement.onceListed(reading.book);
+        acknowledgement.onceReturned(reading);
         readAgain();
       }
     });
