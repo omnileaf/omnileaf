@@ -30,6 +30,7 @@ import {
   servePages,
   type WireOpening,
 } from "./reader-book.ts";
+import { showReadingSettingsTab } from "./reading-settings-tabs.ts";
 
 type OpenedBook = ReturnType<typeof readerBook>;
 type VolumeKeyCall = "capture" | "release";
@@ -147,6 +148,7 @@ async function openSettings(page: Page): Promise<Locator> {
   const panel = settingsPanel(page);
   await expect(panel).toBeVisible();
   await settle(panel);
+  await showReadingSettingsTab(page, "Controls");
   return panel;
 }
 
@@ -293,9 +295,23 @@ test.describe("on Android", () => {
     await expect.poll(() => calls).toEqual(["capture", "release"]);
   });
 
-  test("shows the volume keys row last in Screen with its help", async ({
+  test("shows the volume keys row turned off, with its help", async ({
     page,
   }) => {
+    await openBookWith(page, {});
+    const row = volumeKeysRow(await openSettings(page));
+
+    await expect(row).toHaveAccessibleDescription(VOLUME_KEYS_HELP);
+    await expect(row).not.toBeChecked();
+  });
+
+  test("lists the volume keys row last in Screen where there are no tabs", async ({
+    page,
+  }) => {
+    test.skip(
+      viewportOf(page).width < MEDIUM_MIN_WIDTH,
+      "A phone sorts the rows into tabs",
+    );
     await openBookWith(page, {});
     const panel = await openSettings(page);
 
@@ -307,8 +323,6 @@ test.describe("on Android", () => {
     await expect(rows.nth(1)).toHaveAccessibleName(/^Crop white borders/);
     await expect(rows.nth(2)).toHaveAccessibleName("Show page count");
     await expect(rows.last()).toHaveAccessibleName(VOLUME_KEYS_ROW);
-    await expect(rows.last()).toHaveAccessibleDescription(VOLUME_KEYS_HELP);
-    await expect(rows.last()).not.toBeChecked();
   });
 
   for (const colorScheme of COLOR_SCHEMES) {
