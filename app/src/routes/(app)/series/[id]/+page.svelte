@@ -65,11 +65,12 @@
     countedByVolumes,
     SERIES_CONTINUE_WORDS,
   } from "#lib/series/continue-card.ts";
-  import {
-    finishedReading,
-    type FinishedReading,
-  } from "#lib/reader/finished-reading.ts";
+  import { type LeftReading, leftReading } from "#lib/reader/left-reading.ts";
   import { READER_ROUTE_ID } from "#lib/reader/reader-route.ts";
+  import {
+    BookAcknowledgement,
+    setBookAcknowledgement,
+  } from "#lib/series/book-acknowledgement.svelte.ts";
   import { seriesReadingDirection } from "#lib/reader/reading-direction.svelte.ts";
   import ContinueCard from "#lib/series/ContinueCard.svelte";
   import {
@@ -363,25 +364,31 @@
     }
   });
 
-  let finished = $state<FinishedReading>();
+  const acknowledgement = new BookAcknowledgement(() => books?.list);
+  setBookAcknowledgement(acknowledgement);
+  let left = $state.raw<LeftReading>();
+  const finished = $derived(left?.hasFinished === true ? left : undefined);
   let justRead = $state<SeriesBook["id"]>();
   afterNavigate(({ complete, shallow }) => {
     if (!shallow) {
       justRead = undefined;
-      finished = finishedReading.get(complete);
-      finishedReading.delete(complete);
+      left = leftReading.get(complete);
+      leftReading.delete(complete);
     }
   });
 
   $effect(() => {
-    const reading = finished;
+    const reading = left;
     if (reading === undefined || !isAndroidPhone) {
       return;
     }
     let isHere = true;
     void reading.reported.then((saved) => {
-      if (isHere && saved && finished === reading) {
-        justRead = reading.book;
+      if (isHere && saved && left === reading) {
+        if (reading.hasFinished) {
+          justRead = reading.book;
+        }
+        acknowledgement.onceListed(reading.book);
         readAgain();
       }
     });
@@ -397,6 +404,7 @@
     notices,
     readAgain,
     onMarked: (picked, mark, before) => {
+      acknowledgement.onceMarked(picked);
       const book = finished?.book;
       if (book === undefined || !picked.includes(book)) {
         return;
@@ -410,7 +418,7 @@
           ? justRead === book
           : prior.reading.state === "read";
       if (wasRead !== (mark === "read")) {
-        finished = undefined;
+        left = undefined;
         justRead = undefined;
       }
     },

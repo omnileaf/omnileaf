@@ -44,7 +44,7 @@
   import { COMPACT_SIDE_QUERY } from "#lib/page/breakpoints.ts";
   import { getLocale } from "#lib/paraglide/runtime.js";
   import { getBookPresence } from "#lib/reader/book-presence.svelte.ts";
-  import { finishedReading } from "#lib/reader/finished-reading.ts";
+  import { leftReading } from "#lib/reader/left-reading.ts";
   import { saysWhereABookOpened } from "#lib/reader/opening-notice.ts";
   import type { ReaderOrientation } from "#lib/reader/reader-orientation.svelte.ts";
   import { getSmartFeatures } from "#lib/reader/smart-features.svelte.ts";
@@ -2351,6 +2351,12 @@
 
   const openingReading = untrack(() => book.reading);
   let showedEarlierPage = false;
+  let firstPageSaved: number | undefined;
+
+  /** Progress kept locked never reaches the report, so browsing under the lock is not reading on. */
+  function hasReadOn(): boolean {
+    return firstPageSaved !== undefined && report.lastPage !== firstPageSaved;
+  }
 
   function justFinished(): boolean {
     const reached = report.lastPage;
@@ -2388,15 +2394,17 @@
         }),
       );
     }
+    const hasFinished = justFinished();
     if (
       !shallow &&
       platform === "android" &&
       book.isInLibrary &&
-      justFinished() &&
+      (hasFinished || hasReadOn()) &&
       to?.url.pathname === seriesHref
     ) {
-      finishedReading.set(complete, {
+      leftReading.set(complete, {
         book: book.id,
+        hasFinished,
         reported: complete.then(savedByReading, () => false),
       });
     }
@@ -2414,6 +2422,7 @@
     if (lockedProgress === undefined && !isTryingPreset) {
       untrack(() => {
         report.show(page, reached);
+        firstPageSaved ??= report.lastPage;
         showedEarlierPage ||= (report.lastPage ?? page) < pageCount - 1;
       });
     }

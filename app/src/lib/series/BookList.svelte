@@ -36,6 +36,7 @@
   } from "#lib/series-sections/chapter-runs.ts";
   import VirtualGrid from "#lib/virtual-grid/VirtualGrid.svelte";
 
+  import { bookAcknowledgement } from "./book-acknowledgement.svelte.ts";
   import { bookActions } from "./book-actions";
   import type { BookRows } from "./book-listing";
   import BookMenu from "./BookMenu.svelte";
@@ -195,6 +196,7 @@
       ? chapterRuns(books)
       : books.map((book) => ({ kind: "book", key: book.id, book })),
   );
+  const acknowledgement = bookAcknowledgement();
   const grid = $derived({
     items: listedRows,
     key: (listed: ChapterRow) => listed.key,
@@ -619,6 +621,7 @@
       <div
         role="presentation"
         {@attach watchRow}
+        {@attach isJustRead ? acknowledgement?.ground(book.id) : undefined}
         data-swiped
         class={[
           "relative flex touch-pan-y items-center select-none",

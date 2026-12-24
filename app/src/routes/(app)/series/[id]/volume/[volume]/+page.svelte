@@ -39,6 +39,10 @@
   import { VOLUME_MARK_ALL_WORDS } from "#lib/series/mark-all-words.ts";
   import { markEveryBook } from "#lib/series/mark-every-book.ts";
   import { getReaderBookmarks } from "#lib/reader/reader-bookmarks.svelte.ts";
+  import {
+    BookAcknowledgement,
+    setBookAcknowledgement,
+  } from "#lib/series/book-acknowledgement.svelte.ts";
   import { seriesBookCommands } from "#lib/series/series-book-commands.ts";
   import { SERIES_OVERVIEW } from "#lib/series/series-overview.ts";
   import {
@@ -124,12 +128,18 @@
     void readAgainOrLeave();
   }
 
+  const acknowledgement = new BookAcknowledgement(() => books?.list);
+  setBookAcknowledgement(acknowledgement);
+
   const bookCommands = seriesBookCommands({
     bookmarks: getReaderBookmarks(),
     listName: () => `volume ${String(volumeNumber)} of series ${seriesId}`,
     listed: () => books?.list,
     notices,
     readAgain,
+    onMarked: (picked) => {
+      acknowledgement.onceMarked(picked);
+    },
   });
 
   const folderFinder = noticingFolderFinder(
