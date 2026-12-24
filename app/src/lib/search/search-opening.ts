@@ -9,6 +9,16 @@ export const SEARCH_OPENING = "search-field-opening";
 /** Carries the Library's search button into the field of the search it opens, which starts where the button stood. */
 class SearchOpening {
   #button: DOMRect | undefined;
+  #wasLeftByKey = false;
+
+  /** Whether a key was still held as Search was left, as it is when a hardware keyboard leaves it and never when a finger does, however much was typed. */
+  get wasLeftByKey(): boolean {
+    return this.#wasLeftByKey;
+  }
+
+  leave(isByKey: boolean): void {
+    this.#wasLeftByKey = isByKey;
+  }
 
   begin(button: Element, complete: Promise<void>): void {
     const box = button.getBoundingClientRect();

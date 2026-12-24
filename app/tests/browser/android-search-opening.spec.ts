@@ -89,6 +89,38 @@ test.describe("opening Search on an Android phone", { tag: "@native" }, () => {
     await expect(entry(page)).toBeFocused();
   });
 
+  test("shows neither the button's name nor a focus ring to a finger that typed and went back", async ({
+    page,
+  }) => {
+    await openLibrary(page);
+    await entry(page).tap();
+    await expect(field(page)).toBeFocused();
+    await field(page).fill("sample");
+    await page.keyboard.press("s");
+    await page.goBack();
+    await expect(entry(page)).toBeFocused();
+    await framesPassed(page);
+
+    expect(
+      await entry(page).evaluate((link) => link.matches(":focus-visible")),
+    ).toBe(false);
+    await expect(page.locator("[data-tooltip-content]")).toHaveCount(0);
+  });
+
+  test("keeps the focus ring for someone who leaves with a keyboard", async ({
+    page,
+  }) => {
+    await openLibrary(page);
+    await entry(page).tap();
+    await expect(field(page)).toBeFocused();
+    await page.keyboard.press("s");
+    await page.keyboard.press("Escape");
+    await expect(entry(page)).toBeFocused();
+    expect(
+      await entry(page).evaluate((link) => link.matches(":focus-visible")),
+    ).toBe(true);
+  });
+
   for (const [name, hold] of [
     [
       "under reduced motion",

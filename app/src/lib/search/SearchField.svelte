@@ -2,6 +2,7 @@
   import { Search, X } from "@lucide/svelte";
   import { onMount } from "svelte";
 
+  import { beforeNavigate } from "$app/navigation";
   import { Button } from "#lib/components/ui/button/index.ts";
   import { Icon } from "#lib/components/ui/icon/index.ts";
   import { Input } from "#lib/components/ui/input/index.ts";
@@ -86,6 +87,11 @@
   }));
 
   const motion = new AndroidMotion("navigation");
+  let isKeyHeld = false;
+
+  beforeNavigate(() => {
+    searchOpening.leave(isKeyHeld);
+  });
 
   onMount(() => {
     input?.setSelectionRange(text.length, text.length);
@@ -156,6 +162,18 @@
     }
   }
 </script>
+
+<svelte:window
+  onkeydowncapture={() => {
+    isKeyHeld = true;
+  }}
+  onkeyupcapture={() => {
+    isKeyHeld = false;
+  }}
+  onpointerdowncapture={() => {
+    isKeyHeld = false;
+  }}
+/>
 
 <InputGroup bind:ref={group} class={fieldClass}>
   {#if platform === "android" && !android.isOn}

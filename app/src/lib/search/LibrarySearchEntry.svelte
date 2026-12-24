@@ -45,6 +45,10 @@
     ),
   );
 
+  const isFocusedQuietly = $derived(
+    takesFocusBack && !searchOpening.wasLeftByKey,
+  );
+
   afterNavigate(() => {
     takesFocusBack = false;
   });
@@ -82,14 +86,18 @@
   })}
 />
 
-<Tooltip {label}>
+<Tooltip label={isFocusedQuietly ? undefined : label}>
   {#snippet child({ props })}
     <a
       {...props}
       bind:this={entry}
       href={resolve(SEARCH_ROUTE_ID)}
       aria-label={label}
-      data-arrival-focus={takesFocusBack ? "" : undefined}
+      data-arrival-focus={takesFocusBack
+        ? isFocusedQuietly
+          ? "quiet"
+          : ""
+        : undefined}
       class={[
         "flex items-center justify-center rounded-full transition-control hover:tint-hover active:tint-pressed search-field:hidden",
         isPhone(platform, width.current)
