@@ -6,7 +6,8 @@ import java.util.concurrent.atomic.AtomicInteger
 import kotlin.concurrent.thread
 
 private const val MINUTE_MS = 60_000L
-private const val LOCKS = 200_000
+private const val LOOKS_WHILE_LOCKED = 10_000
+private const val LOOKING_LIMIT_MS = 60_000L
 
 class LockStateTest {
     private var clock = 0L
@@ -252,9 +253,10 @@ class LockStateTest {
         assertEquals(false, covers)
     }
 
-    @Test
+    @Test(timeout = LOOKING_LIMIT_MS)
     fun `never looks open to another thread between falling due and being unlocked`() {
         val phase = AtomicInteger()
+        val looks = AtomicInteger()
         val timesOpen = AtomicInteger()
         startedOpen()
         val looker =
@@ -262,11 +264,14 @@ class LockStateTest {
                 while (phase.get() >= 0) {
                     val before = phase.get()
                     val isLocked = state.isLocked(isOn = true, LockAfter.IMMEDIATELY)
-                    if (before % 2 == 1 && phase.get() == before && !isLocked) timesOpen.incrementAndGet()
+                    if (before % 2 == 1 && phase.get() == before) {
+                        looks.incrementAndGet()
+                        if (!isLocked) timesOpen.incrementAndGet()
+                    }
                 }
             }
 
-        repeat(LOCKS) {
+        while (looks.get() < LOOKS_WHILE_LOCKED) {
             state.left(isStillInTheApp = false, isScreenOn = true)
             phase.incrementAndGet()
             state.returned(isOn = true, LockAfter.IMMEDIATELY)
