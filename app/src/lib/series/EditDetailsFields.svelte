@@ -104,6 +104,7 @@
     isMacos = false,
     onDraft,
     offerUndo,
+    onRemoved,
   }: {
     details: SeriesDetails;
     countsAgeRatings: boolean;
@@ -114,6 +115,7 @@
     isMacos?: boolean;
     onDraft: (draft: DetailDraft) => void;
     offerUndo: (offer: UndoOffer) => void;
+    onRemoved: (name: string) => void;
   } = $props();
 
   const id = $props.id();
@@ -199,10 +201,11 @@
   const toggleAdult = (): void => {
     setAdult(!draft.isMarkedAdult);
   };
-  const adder: Snippet<[string, (name: string) => void]> = addDetail;
+  const tagAdder: Snippet = addTagChip;
   const personAdder: Snippet = addPersonChip;
   let isAddingPerson = $state(false);
   let addPersonButton = $state<HTMLElement>();
+  let addTagButton = $state<HTMLElement>();
   let isShowingEveryone = $state(false);
   let peopleChips = $state<HTMLElement>();
   let tagChips = $state<HTMLElement>();
@@ -268,9 +271,12 @@
 
   function removeChip(chip: PersonChip, shownAt: number): void {
     onDraft({ ...draft, people: withoutChip(draft.people, chip) });
-    if (removesByCross) {
-      void focusAfterRemoval(peopleChips, shownAt);
-    }
+    onRemoved(chipLabel(chip));
+    void focusAfterRemoval(
+      () => peopleChips,
+      shownAt,
+      () => addPersonButton,
+    );
   }
 
   function addPerson(name: string, word: RoleWord): void {
@@ -288,9 +294,12 @@
 
   function removeTag(tag: string, at: number): void {
     onDraft({ ...draft, tags: draft.tags.filter((kept) => kept !== tag) });
-    if (removesByCross) {
-      void focusAfterRemoval(tagChips, at);
-    }
+    onRemoved(tag);
+    void focusAfterRemoval(
+      () => tagChips,
+      at,
+      () => addTagButton,
+    );
   }
 </script>
 
@@ -323,6 +332,7 @@
   {:else}
     <button
       type="button"
+      data-chip-remove
       aria-label={removeLabel}
       class={cn(DETAIL_CHIP, "pe-sm", chipExtras)}
       onclick={onRemove}
@@ -399,8 +409,16 @@
   {@render undoInField("summary")}
 {/snippet}
 
-{#snippet addDetail(label: string, onAdd: (name: string) => void)}
-  <AddDetailChip {isGrouped} {isAndroid} {isMacos} {isSheet} {label} {onAdd} />
+{#snippet addTagChip()}
+  <AddDetailChip
+    bind:ref={addTagButton}
+    {isGrouped}
+    {isAndroid}
+    {isMacos}
+    {isSheet}
+    label={m.edit_details_add_tag()}
+    onAdd={addTag}
+  />
 {/snippet}
 
 {#snippet addPersonChip()}
@@ -564,12 +582,12 @@
             )}
           {/each}
           {#if !isSheet}
-            {@render adder(m.edit_details_add_tag(), addTag)}
+            {@render tagAdder()}
           {/if}
         </div>
       {/if}
       {#if isSheet}
-        {@render adder(m.edit_details_add_tag(), addTag)}
+        {@render tagAdder()}
       {/if}
     </DetailBox>
     {#if fromFile.tags !== undefined}

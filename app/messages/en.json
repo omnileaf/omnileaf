@@ -2695,6 +2695,7 @@
   "edit_details_summary_left_empty": "Left empty, the file’s summary shows.",
   "edit_details_person": "{role} · {name}",
   "edit_details_remove_named": "Remove {name}",
+  "edit_details_removed": "{name} removed",
   "edit_details_remove_story": "Remove {name} as story",
   "edit_details_remove_art": "Remove {name} as art",
   "edit_details_remove_colours": "Remove {name} as colours",

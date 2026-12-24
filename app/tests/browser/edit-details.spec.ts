@@ -663,6 +663,68 @@ test("takes a tag off, adds one, and saves the tags over the file's", async ({
     .toEqual([["Seinen", "Slice of life"]]);
 });
 
+test.describe(
+  "taking a person or a tag off with the keyboard",
+  { tag: "@native" },
+  () => {
+    test("says each tag is removed and moves on to the next, the one before, then Add a tag", async ({
+      page,
+      platform,
+    }) => {
+      details = {
+        ...FROM_FILES,
+        tags: { fromFile: ["Seinen", "Sea", "Slice of life"], edited: null },
+      };
+      const shown = await openEditor(page, platform);
+      const remove = (tag: string) =>
+        shown.getByRole("button", { name: `Remove ${tag}`, exact: true });
+      const removed = (tag: string) =>
+        shown.getByRole("status").getByText(`${tag} removed`, { exact: true });
+
+      await remove("Sea").focus();
+      await page.keyboard.press("Enter");
+      await expect(removed("Sea")).toHaveCount(1);
+      await expect(remove("Slice of life")).toBeFocused();
+
+      await page.keyboard.press("Enter");
+      await expect(removed("Slice of life")).toHaveCount(1);
+      await expect(remove("Seinen")).toBeFocused();
+
+      await page.keyboard.press("Enter");
+      await expect(removed("Seinen")).toHaveCount(1);
+      await expect(
+        shown.getByRole("button", { name: "Add a tag" }),
+      ).toBeFocused();
+    });
+
+    test("says each person is removed with their role and ends on Add a person", async ({
+      page,
+      platform,
+    }) => {
+      const shown = await openEditor(page, platform);
+      const people = shown.getByRole("group", { name: "People" });
+      const status = shown.getByRole("status");
+
+      await people.getByRole("button", { name: /Author A/u }).focus();
+      await page.keyboard.press("Enter");
+      await expect(
+        status.getByText("Story · Author A removed", { exact: true }),
+      ).toHaveCount(1);
+      await expect(
+        people.getByRole("button", { name: /Author C/u }),
+      ).toBeFocused();
+
+      await page.keyboard.press("Enter");
+      await expect(
+        status.getByText("Art · Author C removed", { exact: true }),
+      ).toHaveCount(1);
+      await expect(
+        shown.getByRole("button", { name: "Add a person" }),
+      ).toBeFocused();
+    });
+  },
+);
+
 test("asks before leaving with unsaved changes, and Keep editing stays", async ({
   page,
 }) => {

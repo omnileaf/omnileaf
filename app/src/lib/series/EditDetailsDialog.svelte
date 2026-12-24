@@ -42,6 +42,8 @@
   import DiscardDetailsDialog from "./DiscardDetailsDialog.svelte";
   import EditDetailsFields from "./EditDetailsFields.svelte";
   import type { EditedSeries } from "./edited-series.ts";
+  import type { RemovedDetail } from "./removed-detail.ts";
+  import RemovedDetailWords from "./RemovedDetailWords.svelte";
 
   let {
     series,
@@ -66,9 +68,11 @@
   const isIosPhone = $derived(phoneOf(platform, width.current) === "ios");
   const detailFields: Snippet<[boolean, boolean]> = fields;
   const undoNotice: Snippet<[boolean]> = undoToast;
+  const removedWords: Snippet = removedDetail;
   let editing = $state<DetailsBeingEdited | undefined>();
   let isAsking = $state(false);
   let undoOffer = $state<UndoOffer | undefined>();
+  let removed = $state.raw<RemovedDetail | undefined>();
   let problem = $state<{ readonly message: string; readonly at: string }>();
   const draftState = $derived(
     editing === undefined ? undefined : JSON.stringify(editing.draft),
@@ -90,6 +94,7 @@
       editing = undefined;
       isAsking = false;
       undoOffer = undefined;
+      removed = undefined;
       problem = undefined;
       if (id !== undefined) {
         void load(id);
@@ -204,13 +209,26 @@
       offerUndo={(offer: UndoOffer) => {
         undoOffer = offer;
       }}
+      onRemoved={(name: string) => {
+        removed = { name };
+      }}
     />
   {/if}
+{/snippet}
+
+{#snippet removedDetail()}
+  <RemovedDetailWords
+    {removed}
+    onSaid={() => {
+      removed = undefined;
+    }}
+  />
 {/snippet}
 
 {#snippet undoToast(isOverBar: boolean)}
   <DetailUndoToast
     offer={undoOffer}
+    said={removedWords}
     {isOverBar}
     onDone={() => {
       undoOffer = undefined;

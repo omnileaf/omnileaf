@@ -8,10 +8,12 @@
 
   let {
     offer,
+    said,
     isOverBar = false,
     onDone,
   }: {
     offer: UndoOffer | undefined;
+    said?: Snippet;
     isOverBar?: boolean;
     onDone: () => void;
   } = $props();
@@ -46,6 +48,7 @@
     ? "pointer-events-none absolute inset-x-sm inset-bs-native-sheet-notice-top z-10 flex"
     : "pointer-events-none sticky inset-be-md flex justify-end pbs-md"}
 >
+  {@render said?.()}
   {#if offer !== undefined}
     <div class={["pointer-events-auto", isOverBar && "flex-1"]}>
       <ToastCard
