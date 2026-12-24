@@ -427,6 +427,19 @@ impl Working {
         }
         answer
     }
+
+    /// Ends getting a backup as its command answers, and forgets a result whose backup was let go before it was listed.
+    pub(crate) fn arrived<T: Clone, E>(
+        self,
+        answer: Result<T, E>,
+        outcome: impl FnOnce(T) -> BackupWorkOutcome,
+        is_held: impl Fn(&str) -> bool,
+    ) -> Result<T, E> {
+        let works = self.works.clone();
+        let answer = self.answered(answer, outcome);
+        works.forget_let_go(is_held);
+        answer
+    }
 }
 
 impl Drop for Working {
@@ -730,5 +743,19 @@ mod tests {
         });
 
         assert!(was_free.get());
+    }
+
+    #[test]
+    fn a_backup_let_go_before_its_result_was_listed_is_offered_to_no_page() {
+        let works = BackupWorks::default();
+        let begin = || works.begin(getting_file(), BackupStage::Checking);
+
+        let let_go = begin().arrived(Ok::<_, ()>("gone"), arrived, |_| false);
+        let after_let_go = works.current().works.len();
+        let held = begin().arrived(Ok::<_, ()>("held"), arrived, |handle| handle == "held");
+
+        assert_eq!(after_let_go, 0);
+        assert_eq!((let_go, held), (Ok("gone"), Ok("held")));
+        assert!(works.awaits_preview("held"));
     }
 }

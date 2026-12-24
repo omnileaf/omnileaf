@@ -332,7 +332,11 @@ pub(super) async fn choose<R: Runtime>(
 ) -> Result<ChosenBackup, IpcError> {
     let working = getting_file(app, BackupSource::File, BackupStage::Picking);
     let chosen = pick(app, library, database_folder, &working).await;
-    working.answered(chosen, |chosen| BackupWorkOutcome::Chosen { chosen })
+    working.arrived(
+        chosen,
+        |chosen| BackupWorkOutcome::Chosen { chosen },
+        |handle| is_held(app, handle),
+    )
 }
 
 fn getting_file<R: Runtime>(
@@ -376,7 +380,11 @@ pub(super) async fn choose_recent<R: Runtime>(
     let source = BackupSource::Recent { id: id.clone() };
     let working = getting_file(app, source, BackupStage::GettingFile);
     let chosen = read_recent(app, library, database_folder, (id, &working)).await;
-    working.answered(chosen, |chosen| BackupWorkOutcome::Chosen { chosen })
+    working.arrived(
+        chosen,
+        |chosen| BackupWorkOutcome::Chosen { chosen },
+        |handle| is_held(app, handle),
+    )
 }
 
 async fn read_recent<R: Runtime>(
@@ -403,7 +411,11 @@ pub(super) async fn choose_home_backup<R: Runtime>(
 ) -> Result<HomeBackupChosen, IpcError> {
     let working = getting_file(app, BackupSource::Home, BackupStage::GettingFile);
     let chosen = read_newest_at_home(app, library, &working).await;
-    working.answered(chosen, |home| BackupWorkOutcome::ChosenAtHome { home })
+    working.arrived(
+        chosen,
+        |home| BackupWorkOutcome::ChosenAtHome { home },
+        |handle| is_held(app, handle),
+    )
 }
 
 async fn read_newest_at_home<R: Runtime>(
@@ -915,8 +927,11 @@ fn expire_later<R: Runtime>(app: &AppHandle<R>) {
 
 /// Forgets the result of getting a backup that is no longer held, whose preview could restore nothing.
 fn forget_let_go<R: Runtime>(app: &AppHandle<R>) {
-    works(app)
-        .forget_let_go(|handle| with_chosen(app, |chosen| chosen.holds(handle)).unwrap_or(false));
+    works(app).forget_let_go(|handle| is_held(app, handle));
+}
+
+fn is_held<R: Runtime>(app: &AppHandle<R>, handle: &str) -> bool {
+    with_chosen(app, |chosen| chosen.holds(handle)).unwrap_or(false)
 }
 
 /// The store the commands hold their one chosen backup in.
