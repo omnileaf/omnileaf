@@ -69,7 +69,11 @@ impl NamedPage<'_> {
             bytes: MOST_BYTES,
         }
         .beside(&ending);
-        let name = format!("{}{ending}", room.fit(series, &book));
+        let fitted = room.fit(series, &book);
+        if fitted.is_empty() {
+            return PLAIN_PANEL_FILE_NAME.to_owned();
+        }
+        let name = format!("{fitted}{ending}");
         if is_kept_by_windows(&name) {
             format!("_{}{ending}", room.beside("_").fit(series, &book))
         } else {
@@ -348,6 +352,8 @@ mod tests {
     fn is_the_plain_name_when_nothing_of_the_names_is_left() {
         assert_eq!(named("???", "..."), PLAIN_PANEL_FILE_NAME);
         assert_eq!(named("", ""), PLAIN_PANEL_FILE_NAME);
+        let one_long_character = format!("e{}", "\u{301}".repeat(MOST_CHARACTERS));
+        assert_eq!(named("", &one_long_character), PLAIN_PANEL_FILE_NAME);
         assert_eq!(named("???", "Volume 2"), "Volume 2 p14.png");
         assert_eq!(named("Sample Series 03", "?"), "Sample Series 03 p14.png");
     }
