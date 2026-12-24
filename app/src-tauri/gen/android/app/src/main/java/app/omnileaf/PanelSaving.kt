@@ -12,6 +12,9 @@ internal enum class PanelEnding(
     Shared("shared"),
     TooManyShares("tooManyShares"),
     PlaceRefused("placeRefused"),
+
+    /** The file the reader agreed to replace was emptied, and the picture is not in it. */
+    OldFileGone("oldFileGone"),
     Failed("failed"),
 }
 
@@ -59,11 +62,39 @@ internal class SavePermission(
     fun mayLeave(): Boolean = isAwaited() && isLive()
 }
 
-/** Writes the approved bytes and reads them back, stopping as soon as they may not leave, and never deletes a file that held something. */
+/** Whether the file the reader agreed to replace still holds what it held, which outlives a save nobody waits for. */
+internal class OldFile {
+    private var isLeftAlone = false
+
+    @get:Synchronized
+    var isGone = false
+        private set
+
+    /** Answers false once the save was given up, so no file is emptied after the reader was told it is whole. */
+    @Synchronized
+    fun mayGo(): Boolean {
+        if (!isLeftAlone) isGone = true
+        return isGone
+    }
+
+    @Synchronized
+    fun found(holdsSomething: Boolean) {
+        if (!isLeftAlone) isGone = !holdsSomething
+    }
+
+    @Synchronized
+    fun endingOnceGivenUp(): PanelEnding {
+        isLeftAlone = true
+        return if (isGone) PanelEnding.OldFileGone else PanelEnding.Failed
+    }
+}
+
+/** Writes the approved bytes and reads them back, finishing a file once it was emptied, and never deletes one that held something. */
 internal fun savePanel(
     panel: PickedPanel.Usable,
     png: ByteArray?,
     permission: SavePermission,
+    older: OldFile = OldFile(),
 ): PanelEnding {
     val content = panel.document.content()
     val wasFilledSince = panel is PickedPanel.Made && content == DocumentContent.SOMETHING
@@ -82,7 +113,7 @@ internal fun savePanel(
         }
 
         else -> {
-            fill(panel, png, permission)
+            fill(panel, png, permission, older)
         }
     }
 }
@@ -91,22 +122,27 @@ private fun fill(
     panel: PickedPanel.Usable,
     png: ByteArray,
     permission: SavePermission,
+    older: OldFile,
 ): PanelEnding {
-    val document = panel.document
     var hasWritten = false
-    val bytes = { GuardedBytes(png.inputStream(), permission::mayLeave) { hasWritten = true } }
+    val mayGoOn = { if (older.isGone) permission.isAwaited() else permission.mayLeave() }
+    val bytes = { GuardedBytes(png.inputStream(), mayGoOn) { hasWritten = true } }
     val transfer =
         saveVerified(
             png.size.toLong(),
             bytes,
-            { if (permission.mayLeave()) panel.open() else null },
-            { if (document.isLargerThan(png)) null else document.read() },
+            { if (permission.mayLeave()) panel.open(permission, older) else null },
+            panel.document::read,
             { panel.undo(permission, hasWritten) },
         )
-    val isAllowed = permission.mayLeave()
+    val isAllowed = mayGoOn()
     return when {
         transfer == BackupTransfer.Copied && isAllowed -> {
             PanelEnding.Saved
+        }
+
+        older.isGone -> {
+            PanelEnding.OldFileGone
         }
 
         transfer == BackupTransfer.Copied -> {
@@ -120,24 +156,41 @@ private fun fill(
     }
 }
 
-private fun PickedPanel.Usable.open(): OutputStream? =
+private fun PickedPanel.Usable.open(
+    permission: SavePermission,
+    older: OldFile,
+): OutputStream? =
     when (this) {
         is PickedPanel.Made -> document.write()
-        is PickedPanel.Existing -> document.replace()
+        is PickedPanel.Existing -> document.replace(permission, older)
     }
 
-/** A provider that did not empty the document leaves the end of what it held after the picture. */
-private fun PickedDocument.isLargerThan(png: ByteArray): Boolean = size()?.let { it > png.size } == true
+/** Reads a file that was not opened, since a provider can refuse to empty it, or empty it just by opening it. */
+private fun PickedDocument.replace(
+    permission: SavePermission,
+    older: OldFile,
+): OutputStream? {
+    val opened = reached { replace { permission.mayLeave() && older.mayGo() } }
+    if (opened == null) stillHolds()?.let(older::found)
+    return opened
+}
 
-/** Empties a replaced file only of a picture that was taken back, and only while no later save may have written to it. */
+/** Null where neither is sure: a size can be stale, and a read can end at once because the provider failed. */
+private fun PickedDocument.stillHolds(): Boolean? =
+    when {
+        reached { read()?.use { it.read() >= 0 } } == true -> true
+        content() == DocumentContent.NOTHING -> false
+        else -> null
+    }
+
+/** Takes back a document the picker made; a file the reader agreed to replace keeps whatever it holds. */
 private fun PickedPanel.Usable.undo(
     permission: SavePermission,
     hasWritten: Boolean,
 ) {
-    val isAwaited = permission.isAwaited()
     when (this) {
-        is PickedPanel.Made -> if (hasWritten || isAwaited) document.delete()
-        is PickedPanel.Existing -> if (hasWritten && isAwaited && !permission.isLive()) reached { document.replace()?.close() }
+        is PickedPanel.Made -> if (hasWritten || permission.isAwaited()) document.delete()
+        is PickedPanel.Existing -> Unit
     }
 }
 

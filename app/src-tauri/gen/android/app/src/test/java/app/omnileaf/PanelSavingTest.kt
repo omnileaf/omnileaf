@@ -6,60 +6,10 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
-
-private class MemoryDocument(
-    private var content: ByteArray? = ByteArray(0),
-    private val isEmptiedToReplace: Boolean = true,
-    private val listedSize: (Int) -> Long? = { it.toLong() },
-) : PickedDocument {
-    val changes = mutableListOf<String>()
-    var written = 0
-        private set
-    val bytes: ByteArray?
-        get() = content
-
-    override fun content() = if (content?.isNotEmpty() == true) DocumentContent.SOMETHING else DocumentContent.NOTHING
-
-    override fun size() = listedSize(content?.size ?: 0)
-
-    override fun write(): OutputStream {
-        changes += "write"
-        return output()
-    }
-
-    override fun replace(): OutputStream {
-        changes += "replace"
-        if (isEmptiedToReplace) content = ByteArray(0)
-        return output()
-    }
-
-    private fun output(): OutputStream {
-        val held = content ?: throw IOException("deleted")
-        return object : ByteArrayOutputStream() {
-            override fun write(
-                buffer: ByteArray,
-                offset: Int,
-                length: Int,
-            ) {
-                super.write(buffer, offset, length)
-                content = toByteArray() + held.drop(size())
-                written = size()
-            }
-        }
-    }
-
-    override fun read(): InputStream = ByteArrayInputStream(content ?: throw IOException("deleted"))
-
-    override fun delete() {
-        changes += "delete"
-        content = null
-    }
-}
 
 class PanelSavingTest {
     private val png = ByteArray(3 * DEFAULT_BUFFER_SIZE) { it.toByte() }
@@ -165,48 +115,92 @@ class PanelSavingTest {
     }
 
     @Test
-    fun aFileItsProviderDidNotEmptyIsAFailedSaveAndIsKept() {
+    fun aFileItsProviderDidNotEmptyHoldsNeitherPictureAndSaysSo() {
         val document = MemoryDocument(older, isEmptiedToReplace = false)
 
         val ending = savePanel(document, png) { true }
 
-        assertEquals(PanelEnding.Failed, ending)
+        assertEquals(PanelEnding.OldFileGone, ending)
         assertEquals(listOf("replace"), document.changes)
         assertEquals(older.size, document.bytes?.size)
     }
 
     @Test
-    fun aFileItsProviderListsAsLargerThanThePictureIsAFailedSaveThoughItReadsBack() {
+    fun aFileItsProviderStillListsWithItsOldSizeIsSavedOnceItReadsBack() {
         val document = MemoryDocument(older, listedSize = { older.size.toLong() })
 
         val ending = savePanel(document, png) { true }
 
-        assertEquals(PanelEnding.Failed, ending)
-        assertEquals(listOf("replace"), document.changes)
+        assertEquals(PanelEnding.Saved, ending)
+        assertArrayEquals(png, document.bytes)
     }
 
     @Test
-    fun aProviderThatGivesNoSizeIsTakenByWhatItReadsBack() {
-        val document = MemoryDocument(older, listedSize = { null })
-
-        assertEquals(PanelEnding.Saved, savePanel(document, png) { true })
-    }
-
-    @Test
-    fun aReplacementTakenBackHalfwayLeavesTheFileEmptyAndNeverDeletesIt() {
+    fun aPreviewTakenBackAsTheFileOpensLeavesItWhole() {
         val document = MemoryDocument(older)
         var isLive = true
+        document.beforeEmptying = { isLive = false }
 
-        val ending =
-            savePanel(document, png) {
-                isLive = isLive && document.written == 0
-                isLive
-            }
+        val ending = savePanel(document, png) { isLive }
 
         assertEquals(PanelEnding.Expired, ending)
-        assertTrue(document.written in 1 until png.size)
-        assertEquals(listOf("replace", "replace"), document.changes)
-        assertArrayEquals(ByteArray(0), document.bytes)
+        assertEquals(emptyList<String>(), document.changes)
+        assertArrayEquals(older, document.bytes)
+    }
+
+    @Test
+    fun aReplacementIsFinishedOnceTheFileIsEmptiedThoughThePreviewIsTakenBack() {
+        for (takenBackAt in listOf(0, DEFAULT_BUFFER_SIZE, png.size)) {
+            val document = MemoryDocument(older)
+
+            val ending = savePanel(document, png) { document.changes.isEmpty() || document.written < takenBackAt }
+
+            assertEquals(PanelEnding.Saved, ending)
+            assertEquals(listOf("replace"), document.changes)
+            assertArrayEquals(png, document.bytes)
+        }
+    }
+
+    @Test
+    fun aReplacementThatFailsAfterTheFileWasEmptiedSaysTheOldOneIsGone() {
+        val full = MemoryDocument(older).apply { beforeWrite = { if (written > 0) throw IOException("no space left") } }
+        val gone = MemoryDocument(older).apply { beforeRead = { if (written > 0) throw IOException("the provider is gone") } }
+
+        val endings = listOf(full, gone).map { savePanel(it, png) { true } }
+
+        assertEquals(listOf(PanelEnding.OldFileGone, PanelEnding.OldFileGone), endings)
+        assertEquals(listOf(listOf("replace"), listOf("replace")), listOf(full.changes, gone.changes))
+    }
+
+    @Test
+    fun aFileThatCouldNotBeOpenedIsOnlyAFailedSave() {
+        val document = MemoryDocument(older).apply { beforeEmptying = { throw IOException("locked") } }
+
+        assertEquals(PanelEnding.Failed, savePanel(document, png) { true })
+        assertArrayEquals(older, document.bytes)
+    }
+
+    @Test
+    fun aFileItsProviderCouldNotEmptyIsOnlyAFailedSaveWhileItHoldsWhatItHeld() {
+        val document = MemoryDocument(older)
+        val refusing =
+            object : PickedDocument by document {
+                override fun replace(mayEmpty: () -> Boolean): OutputStream? = if (mayEmpty()) throw IOException("read only") else null
+            }
+
+        assertEquals(PanelEnding.Failed, savePanel(refusing, png) { true })
+    }
+
+    @Test
+    fun aFileItsProviderEmptiedByOpeningItIsGoneThoughThePreviewWasTakenBack() {
+        val document = MemoryDocument(older)
+        var isLive = true
+        document.beforeEmptying = {
+            document.lose()
+            isLive = false
+        }
+
+        assertEquals(PanelEnding.OldFileGone, savePanel(document, png) { isLive })
     }
 
     @Test
@@ -334,6 +328,7 @@ private fun savePanel(
 ) = savePanel(document, png, SavePermission(isLive))
 
 private class UnreadDocument : PickedDocument {
+    override val id = "unread"
     val changes = mutableListOf<String>()
 
     override fun content() = DocumentContent.UNKNOWN
@@ -343,7 +338,7 @@ private class UnreadDocument : PickedDocument {
         return ByteArrayOutputStream()
     }
 
-    override fun replace(): OutputStream {
+    override fun replace(mayEmpty: () -> Boolean): OutputStream {
         changes += "replace"
         return ByteArrayOutputStream()
     }

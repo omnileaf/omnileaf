@@ -14,13 +14,16 @@ internal enum class DocumentContent {
 
 /** The document the reader made, or an existing one they tapped, in the system's Save picker. */
 internal interface PickedDocument {
+    /** One for each link to the document, though a provider can name a file twice, as `home:X` and `primary:Documents/X`. */
+    val id: String
+
     fun content(): DocumentContent
 
     /** Opens the document without emptying it, so an open that comes late cannot undo a save made since. */
     fun write(): OutputStream?
 
-    /** Opens the document and empties it, though a provider may leave what it held. */
-    fun replace(): OutputStream?
+    /** Opens the document and empties it once [mayEmpty] allows it, asked last of all, though a provider may leave what it held. */
+    fun replace(mayEmpty: () -> Boolean): OutputStream?
 
     fun read(): InputStream?
 

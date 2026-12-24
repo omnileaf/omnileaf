@@ -17,9 +17,6 @@ internal class ProviderBackup(
     private val resolver = context.contentResolver
     private val documentId = reached { DocumentsContract.getDocumentId(uri) }
 
-    /** One for the picker's link and a folder's, though a provider can name a file twice, as `home:X` and `primary:Documents/X`. */
-    override val id = documentId?.let { "${uri.authority} $it" } ?: uri.toString()
-
     override fun makeBeside(): Beside {
         val place = storedPlace(uri.authority, documentId)
         val given = givenFolders().firstOrNull { place?.isIn(DocumentsContract.getTreeDocumentId(it)) == true }

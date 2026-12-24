@@ -17,13 +17,15 @@ import app.tauri.plugin.JSObject
 import app.tauri.plugin.Plugin
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
-import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 
 internal const val PNG_TYPE = "image/png"
 
 internal val PANEL_WORK: ExecutorService =
     Executors.newCachedThreadPool { run -> Thread(run, "panel-export").apply { isDaemon = true } }
+
+/** One for the app, since a save the reader was told had failed can outlive the screen that began it. */
+private val SAVES = PanelSaves()
 
 @InvokeArg
 class ProposedPanelArgs {
@@ -120,7 +122,7 @@ class PanelExportPlugin(
     fun discardPanelDocument(invoke: Invoke) {
         val panel = picked.getAndSet(null)
         PANEL_WORK.execute {
-            panel?.let { TimedSteps().run(transferLimit(0), { it.discard() }) }
+            panel?.let { SAVES.discard(it, transferLimit(0)) }
             answer(invoke, PanelEnding.Cancelled)
         }
     }
@@ -131,16 +133,8 @@ class PanelExportPlugin(
         val panel = picked.getAndSet(null) ?: return answer(invoke, PanelEnding.Failed)
         PANEL_WORK.execute {
             val png = previews.png(token)
-            val isAwaited = AtomicBoolean(true)
-            val permission = SavePermission(isLive = { previews.isLive(token) }, isAwaited = isAwaited::get)
-            val ending =
-                TimedSteps().run(
-                    transferLimit(2L * (png?.size ?: 0)),
-                    { savePanel(panel, png, permission) },
-                    { late -> if (late == PanelEnding.Saved) panel.undoLate() },
-                )
-            isAwaited.set(false)
-            answer(invoke, ending ?: PanelEnding.Failed)
+            val limit = transferLimit(2L * (png?.size ?: 0))
+            answer(invoke, SAVES.save(panel, png, limit) { previews.isLive(token) })
         }
     }
 
