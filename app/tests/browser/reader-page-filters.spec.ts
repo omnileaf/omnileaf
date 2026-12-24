@@ -1,5 +1,6 @@
 import type { Locator, Page } from "@playwright/test";
 
+import { ANIMATIONS_PREFERENCE_KEY } from "../../src/lib/appearance/animations-preference.ts";
 import { boxOf, DEFAULT_BACKEND, expect, settle, test } from "./fixtures.ts";
 import {
   BOOK_ID,
@@ -115,13 +116,23 @@ async function savedLook(page: Page): Promise<Record<string, string | null>> {
 test.describe("page filters", { tag: "@native" }, () => {
   test.use({ backend: readerBackend(DEFAULT_BACKEND) });
 
-  for (const reducedMotion of ["no-preference", "reduce"] as const) {
-    test(`takes a filter on ${reducedMotion === "reduce" ? "at once under reduced motion" : "over the effects time"} on an Android phone`, async ({
+  for (const [motion, isStill] of [
+    ["over the effects time", false],
+    ["at once under reduced motion", true],
+    ["at once with Reader controls off", true],
+  ] as const) {
+    test(`takes a filter on ${motion} on an Android phone`, async ({
       page,
       platform,
     }) => {
       test.skip(platform !== "android", "Android phones' motion");
-      await page.emulateMedia({ reducedMotion });
+      if (motion === "at once under reduced motion") {
+        await page.emulateMedia({ reducedMotion: "reduce" });
+      } else if (isStill) {
+        await page.addInitScript((key) => {
+          localStorage.setItem(key, "reader");
+        }, ANIMATIONS_PREFERENCE_KEY);
+      }
       await page.addInitScript(() => {
         localStorage.setItem("omnileaf.readerGuide.leftToRight", "seen");
       });
@@ -131,7 +142,7 @@ test.describe("page filters", { tag: "@native" }, () => {
       await expect(artwork).toBeVisible();
       await openSettings(page);
       const started = artwork.evaluate(
-        (image, isStill) =>
+        (image, plays) =>
           new Promise<{ ms: number; easing: string } | null>((resolve) => {
             image.addEventListener("transitionrun", (event) => {
               const running = image
@@ -152,7 +163,7 @@ test.describe("page filters", { tag: "@native" }, () => {
                 });
               }
             });
-            if (isStill) {
+            if (!plays) {
               const watched = new MutationObserver(() => {
                 requestAnimationFrame(() => {
                   requestAnimationFrame(() => {
@@ -163,13 +174,13 @@ test.describe("page filters", { tag: "@native" }, () => {
               watched.observe(image, { attributeFilter: ["style"] });
             }
           }),
-        reducedMotion === "reduce",
+        !isStill,
       );
 
       await choose(page, "Sepia");
 
       expect(await started).toEqual(
-        reducedMotion === "reduce"
+        isStill
           ? null
           : { ms: 233, easing: expect.stringMatching(/^linear\(/) },
       );

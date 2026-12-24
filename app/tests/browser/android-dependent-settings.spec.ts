@@ -22,23 +22,31 @@ import {
 } from "./played-motion.ts";
 import {
   BOOK_ID,
+  BOOK_SERIES_ID,
   markStripSeen,
-  readerBackend,
+  NOT_STARTED,
+  readerBook,
   servePages,
+  tallStripBook,
   waitForTheBook,
 } from "./reader-book.ts";
 
 const SETTINGS_REVEAL = "dependent-settings-reveal";
+const STRIP_MODE = `omnileaf.readingDirection.${BOOK_SERIES_ID}`;
+const MY_PACE_S = 20;
 const PART_CLOSED_MS = 60;
 const ALMOST_ENDED_MS = 382.99;
 const PHONE = { width: 390, height: 844 };
 const WIDER = { width: 844, height: 390 };
 
 let lock: AppLock = NEW_APP_LOCK;
+let isStrip = false;
 
 test.use({
   backend: {
-    ...readerBackend(DEFAULT_BACKEND),
+    ...DEFAULT_BACKEND,
+    openBook: () =>
+      isStrip ? tallStripBook(MY_PACE_S) : readerBook(NOT_STARTED),
     appLock: () => lock,
     turnAppLockOn: () => {
       lock = { ...lock, isOn: true };
@@ -83,6 +91,7 @@ test.describe(
     test.beforeEach(({ platform }) => {
       test.skip(platform !== "android", "Android phones' motion");
       lock = NEW_APP_LOCK;
+      isStrip = false;
     });
 
     test("open under their setting on the fast spatial spring, the switch staying where it is", async ({
@@ -224,6 +233,9 @@ test.describe(
       const sheet = (page: Page) =>
         page.getByRole("dialog", { name: "Reading settings" });
 
+      const useDefault = (page: Page) =>
+        sheet(page).getByRole("button", { name: /^Use the default/ });
+
       async function chooseZones(page: Page, zones: string): Promise<void> {
         await sheet(page).getByRole("combobox", { name: "Tap zones" }).click();
         await page.getByRole("option", { name: zones }).click();
@@ -239,7 +251,7 @@ test.describe(
           },
           { key: ANIMATIONS_PREFERENCE_KEY, group: still },
         );
-        await markStripSeen(page);
+        await markStripSeen(page, isStrip ? { [STRIP_MODE]: "longStrip" } : {});
         await servePages(page);
         await page.goto(`/read/${BOOK_ID}`);
         await waitForTheBook(page);
@@ -269,6 +281,28 @@ test.describe(
             expect(played.length > 0).toBe(plays);
           },
         );
+      }
+
+      for (const [still, plays] of [
+        ["reader", false],
+        ["navigation", true],
+      ] as const) {
+        test(`${plays ? "open" : "show at once"} under Auto scroll's speed with only ${still} still`, async ({
+          page,
+        }) => {
+          isStrip = true;
+          await notePlayedMotions(page);
+          await openSheet(page, still);
+          await forgetPlayedMotions(page);
+          await sheet(page).getByRole("radio", { name: "My pace" }).click();
+          await expect(useDefault(page)).toHaveCount(0);
+          await forgetPlayedMotions(page);
+          await sheet(page).getByRole("radio", { name: "Set speed" }).click();
+          await expect(useDefault(page)).toBeVisible();
+          await framesPassed(page);
+          const played = await playedMotions(page, SETTINGS_REVEAL);
+          expect(played.length > 0).toBe(plays);
+        });
       }
 
       test("move what is under them from where it was, and back, without a jump", async ({
