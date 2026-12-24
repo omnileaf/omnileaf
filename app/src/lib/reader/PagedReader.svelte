@@ -190,6 +190,18 @@
     PageTurn,
     number
   >;
+  interface ReaderPress {
+    readonly pointerId: number;
+    readonly isInWindow: boolean;
+    readonly isSecondTap: boolean;
+  }
+
+  interface FingerPan {
+    readonly pointerId: number;
+    readonly x: number;
+    readonly y: number;
+  }
+
   const PREVIOUS_BOOK_AT = -1;
   const TURNS_BEFORE_UP_NEXT = 2;
   const LATE_TIMER_MS = 16;
@@ -512,6 +524,7 @@
           point: { x: number; y: number },
           staysThroughResize: boolean,
         ) => void;
+        panBy: (by: { x: number; y: number }) => { x: number; y: number };
         imageState: (
           path: PagePanelsRequest["path"],
         ) => Size | "failed" | undefined;
@@ -1924,9 +1937,11 @@
   let waitingTap: ReturnType<typeof setTimeout> | undefined;
   let tappedWith = "";
   let applyMouseZoomPoint: (() => void) | undefined;
-  let isSecondTap = false;
-  /** A page that was busy can get both presses of a double tap before either click. */
-  let isPressInWindow = false;
+  /** Presses whose click is still due, newest first, since a busy page can get many presses before the first one's click. */
+  let presses: readonly ReaderPress[] = [];
+  let isZoomLanding = $state(false);
+  let zoomExpectation: ReturnType<typeof setTimeout> | undefined;
+  let fingerPan: FingerPan | undefined;
   let isUntouchedSincePagedInto = untrack(() => isPagedInto);
   let isSecondTapOfTheTurnIn = false;
 
@@ -1940,8 +1955,11 @@
 
   /** Leaves no tapped zone focused, so Space goes on turning pages rather than pressing the zone tapped last. */
   function onZone(event: MouseEvent, zone: ReaderAction): void {
-    if (isPointerClick(event) && event.currentTarget instanceof HTMLElement) {
-      event.currentTarget.blur();
+    if (isPointerClick(event)) {
+      presses = pressesDueAfter(event);
+      if (event.currentTarget instanceof HTMLElement) {
+        event.currentTarget.blur();
+      }
     }
     const action = zoneAction(zone, viewportScale);
     const wasSecondTapOfTheTurnIn = isSecondTapOfTheTurnIn;
@@ -1968,30 +1986,54 @@
     if (event.currentTarget instanceof HTMLElement) {
       event.currentTarget.blur();
     }
+    const press = pressOf(event);
     const isZoomTap =
-      isSecondTap || (isPressInWindow && waitingTap !== undefined);
+      press !== undefined &&
+      (press.isSecondTap || (press.isInWindow && waitingTap !== undefined));
+    const isNamed = pointerIdOf(event) !== undefined;
+    presses = isZoomTap && !isNamed ? [] : pressesDueAfter(event);
     dropWaitingTap();
-    isSecondTap = false;
     if (swipe.isClickASwipe()) {
       return;
     }
     if (isZoomTap) {
-      isPressInWindow = false;
       zoomOnDoubleTap(event);
       return;
     }
-    const waitMs = Math.max(
-      tapWindow.leftAfter(performance.now()),
-      WAITING_TOUCH_MS,
+    const second = presses.findLast((due) => due.isInWindow);
+    if (second === undefined) {
+      endZoomLanding();
+    } else if (isNamed && press !== undefined) {
+      presses = presses.map((due) =>
+        due === second ? { ...due, isSecondTap: true } : due,
+      );
+      return;
+    }
+    waitForTouch(
+      Math.max(tapWindow.leftAfter(performance.now()), WAITING_TOUCH_MS),
+      toggleOnWaitingTap,
+      (timer) => {
+        waitingTap = timer;
+      },
     );
+  }
+
+  /** Gives a touch that already waits time to arrive when a busy page runs the timer late. */
+  function waitForTouch(
+    waitMs: number,
+    done: () => void,
+    keep: (timer: ReturnType<typeof setTimeout>) => void,
+  ): void {
     const endsAt = performance.now() + waitMs;
-    waitingTap = setTimeout(() => {
-      if (performance.now() - endsAt > LATE_TIMER_MS) {
-        waitingTap = setTimeout(toggleOnWaitingTap, WAITING_TOUCH_MS);
-        return;
-      }
-      toggleOnWaitingTap();
-    }, waitMs);
+    keep(
+      setTimeout(() => {
+        if (performance.now() - endsAt > LATE_TIMER_MS) {
+          keep(setTimeout(done, WAITING_TOUCH_MS));
+          return;
+        }
+        done();
+      }, waitMs),
+    );
   }
 
   function toggleOnWaitingTap(): void {
@@ -2002,6 +2044,73 @@
   function dropWaitingTap(): void {
     clearTimeout(waitingTap);
     waitingTap = undefined;
+  }
+
+  /** Safari names the finger behind a click only from iOS 18.2, so on an older one the last press stands for every click. */
+  function pressOf(click: MouseEvent): ReaderPress | undefined {
+    const pointerId = pointerIdOf(click);
+    return pointerId === undefined
+      ? presses[0]
+      : presses.find((press) => press.pointerId === pointerId);
+  }
+
+  /** Clicks come in the order of their presses, so one that names its finger settles every press before it too. */
+  function pressesDueAfter(click: MouseEvent): readonly ReaderPress[] {
+    if (pointerIdOf(click) === undefined) {
+      return presses.slice(0, 1);
+    }
+    const press = pressOf(click);
+    return press === undefined
+      ? presses
+      : presses.slice(0, presses.indexOf(press));
+  }
+
+  function pointerIdOf(click: MouseEvent): number | undefined {
+    return click instanceof PointerEvent ? click.pointerId : undefined;
+  }
+
+  function dropPress(event: PointerEvent): void {
+    presses = presses.filter(({ pointerId }) => pointerId !== event.pointerId);
+  }
+
+  /** Has the page follow a finger itself until the zoomed page is drawn, since the browser holds a touch to the ways the page could move when it landed. */
+  function expectZoom(): void {
+    isZoomLanding = true;
+    clearTimeout(zoomExpectation);
+    waitForTouch(WAITING_TOUCH_MS, endZoomLanding, (timer) => {
+      zoomExpectation = timer;
+    });
+  }
+
+  function endZoomLanding(): void {
+    clearTimeout(zoomExpectation);
+    isZoomLanding = false;
+  }
+
+  function landZoom(): void {
+    clearTimeout(zoomExpectation);
+    isZoomLanding = true;
+    slide = 0;
+    requestAnimationFrame(() => {
+      requestAnimationFrame(endZoomLanding);
+    });
+  }
+
+  function isPannedHere(event: PointerEvent): boolean {
+    return (
+      fingerPan?.pointerId === event.pointerId && (isZoomLanding || zoom > 1)
+    );
+  }
+
+  function panUnderFinger(event: PointerEvent): void {
+    if (fingerPan === undefined || zoom <= 1) {
+      return;
+    }
+    const { pointerId, x, y } = fingerPan;
+    const panned = paged?.panBy({ x: x - event.clientX, y: y - event.clientY });
+    if (panned !== undefined) {
+      fingerPan = { pointerId, x: x - panned.x, y: y - panned.y };
+    }
   }
 
   function zoomOnDoubleTap(event: MouseEvent): void {
@@ -2023,6 +2132,9 @@
     }
     applyMouseZoomPoint = undefined;
     zoomTo(ZOOM_DOUBLE);
+    if (tappedWith !== "mouse") {
+      landZoom();
+    }
   }
 
   function isPointerClick(event: MouseEvent): boolean {
@@ -2033,6 +2145,13 @@
     return (
       event.target instanceof Element &&
       event.target.closest(UP_NEXT_CONTROLS) !== null
+    );
+  }
+
+  function isOnMiddleZone(event: Event): boolean {
+    return (
+      event.target instanceof Element &&
+      event.target.closest("[data-middle-zone]") !== null
     );
   }
 
@@ -2092,9 +2211,11 @@
     swipe.started(event);
     tappedWith = event.pointerType;
     dragFrom = 0;
-    const press = notePress(event);
-    isPressInWindow = !isOffPages && tapWindow.isSecondTap(press);
-    isSecondTap = isPressInWindow && waitingTap !== undefined;
+    const isInWindow = tapWindow.isSecondTap(notePress(event)) && !isOffPages;
+    const isSecondTap = isInWindow && waitingTap !== undefined;
+    const { pointerId, clientX: x, clientY: y } = event;
+    presses = [{ pointerId, isInWindow, isSecondTap }, ...presses];
+    fingerPan = isZoomLanding ? { pointerId, x, y } : undefined;
     if (isSecondTap) {
       dropWaitingTap();
     }
@@ -2118,6 +2239,10 @@
   }
 
   function onSwipeMove(event: PointerEvent): void {
+    if (isPannedHere(event)) {
+      panUnderFinger(event);
+      return;
+    }
     const across = swipe.moved(event);
     if (across === undefined || hasLeft || keepsArtworkStill) {
       return;
@@ -2135,11 +2260,41 @@
 
   function onSwipeEnd(event: PointerEvent): void {
     noteLift(event);
+    if (isPannedHere(event)) {
+      panUnderFinger(event);
+      fingerPan = undefined;
+      if (swipe.ended(event) !== undefined) {
+        dropPress(event);
+      }
+      swipe.cancelled();
+      settleSlide();
+      return;
+    }
+    const isSwiper = swipe.isMadeBy(event);
     const turn = swipe.ended(event);
+    if (turn !== undefined) {
+      dropPress(event);
+    } else if (
+      event.pointerType !== "mouse" &&
+      isSecondPress(event) &&
+      isOnMiddleZone(event) &&
+      !isPagePanning
+    ) {
+      expectZoom();
+    }
     if (turn !== undefined && !isPagePanning && !pansOriginalAcross) {
       turnBy(TURN_STEPS[inReadingOrder(turn, reading.direction)]);
     }
-    settleSlide();
+    if (isSwiper) {
+      settleSlide();
+    }
+  }
+
+  function isSecondPress(event: PointerEvent): boolean {
+    return presses.some(
+      ({ pointerId, isInWindow }) =>
+        isInWindow && pointerId === event.pointerId,
+    );
   }
 
   function swallowClickOfASwipe(event: MouseEvent): void {
@@ -2154,9 +2309,15 @@
     onpointerdown: onSwipeStart,
     onpointermove: onSwipeMove,
     onpointerup: onSwipeEnd,
-    onpointercancel: () => {
-      swipe.cancelled();
-      settleSlide();
+    onpointercancel: (event: PointerEvent) => {
+      dropPress(event);
+      if (fingerPan?.pointerId === event.pointerId) {
+        fingerPan = undefined;
+      }
+      if (swipe.isMadeBy(event)) {
+        swipe.cancelled();
+        settleSlide();
+      }
     },
   };
 
@@ -2505,9 +2666,11 @@
     class={[
       "absolute inset-none",
       look.tapZones === "lShape" ? L_SHAPE_GRIDS[lShapeBottom] : "flex",
-      isPagePanning || pansOriginalAcross
-        ? "touch-manipulation"
-        : "touch-pan-y touch-pinch-zoom",
+      isZoomLanding
+        ? "touch-none"
+        : isPagePanning || pansOriginalAcross
+          ? "touch-manipulation"
+          : "touch-pan-y touch-pinch-zoom",
     ]}
   >
     {#each zoneLayout as zone, index (index)}
@@ -2534,6 +2697,7 @@
             zone.place ?? "flex-1",
             "focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-reader-accent",
           ]}
+          data-middle-zone
           onclick={onMiddleTap}
           ondblclick={(event) => {
             if (tappedWith === "mouse") {

@@ -900,11 +900,34 @@
     heldPoint = pointInArtwork(point, staysThroughResize);
   }
 
+  /** A zoom still on its way to the point it holds keeps that point when a finger lands. */
+  function isHoldPending(): boolean {
+    return heldPoint !== undefined && heldPoint.appliedZoom === undefined;
+  }
+
+  /** Scrolls the zoomed page by whole pixels, the most WebKit takes, and returns how many of those asked for it used: none while the zoom has yet to come to rest on the point it holds. */
+  export function panBy(by: { x: number; y: number }): {
+    x: number;
+    y: number;
+  } {
+    if (isHoldPending()) {
+      return { x: 0, y: 0 };
+    }
+    heldPoint = undefined;
+    const whole = { x: Math.trunc(by.x), y: Math.trunc(by.y) };
+    scroller?.scrollBy({ left: whole.x, top: whole.y, behavior: "instant" });
+    return whole;
+  }
+
   const releasesZoomAnchor: Attachment<HTMLDivElement> = (element) => {
     const release = () => {
       heldPoint = undefined;
     };
-    const stopPointer = on(element, "pointerdown", release);
+    const stopPointer = on(element, "pointerdown", () => {
+      if (!isHoldPending()) {
+        release();
+      }
+    });
     const stopWheel = on(element, "wheel", release);
     const stopKey = on(element, "keydown", release);
     return () => {
