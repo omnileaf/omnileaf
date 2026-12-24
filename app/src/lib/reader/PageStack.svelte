@@ -245,6 +245,7 @@
   const reframe = new PageReframe();
   let framed = untrack(framedNow);
   let viewsBefore: PageViews | undefined;
+  let viewsCaught: PageViews | undefined;
   let isRedrawn = false;
   let heading: Heading = $state("forward");
   let turnsAgainstHeading = 0;
@@ -323,6 +324,8 @@
       }
       isRedrawn = true;
       const cell = shownCell();
+      const caught = viewsCaught;
+      viewsCaught = undefined;
       viewsBefore =
         motion.allowed === "moves" &&
         now.shown === was.shown &&
@@ -330,11 +333,12 @@
         flight === undefined &&
         slide === 0 &&
         cell !== undefined
-          ? reframe.views(cell, was.rotation)
+          ? (caught ?? reframe.views(cell, was.rotation))
           : undefined;
       const couldScroll = was.fit !== "screen" || zoom !== RESTING_ZOOM;
       if (isAndroidPhone && now.fit !== was.fit && couldScroll) {
         holdRotationAnchor();
+        viewsCaught = undefined;
       }
     });
   });
@@ -856,7 +860,40 @@
     );
   }
 
+  function reframeFrom(before: PageViews | undefined): void {
+    const cell = shownCell();
+    if (before !== undefined && cell !== undefined && scroller !== undefined) {
+      reframe.play(
+        cell,
+        before,
+        rotation,
+        viewportCentre(scroller),
+        rearrangeTiming(scroller),
+      );
+    }
+  }
+
+  /** Ends a move so the page can be measured where it is laid out, and says how it was drawn. */
+  function catchReframe(): PageViews | undefined {
+    const cell = shownCell();
+    const caught =
+      reframe.isPlaying && cell !== undefined
+        ? reframe.views(cell, rotation)
+        : undefined;
+    reframe.stop();
+    return caught;
+  }
+
+  /** Reads or sets the scroll place of the page as laid out, then lets a move go on from how the page was drawn. */
+  function onSettledLayout<Result>(run: () => Result): Result {
+    const caught = catchReframe();
+    const result = run();
+    reframeFrom(caught);
+    return result;
+  }
+
   export function holdRotationAnchor(): void {
+    viewsCaught = catchReframe();
     rotationAnchor = undefined;
     heldPoint = undefined;
     if (!canScroll || scroller === undefined) {
@@ -924,20 +961,7 @@
       viewsBefore = undefined;
       reframe.stop();
       restoreRotationAnchor(angle);
-      const cell = shownCell();
-      if (
-        before !== undefined &&
-        cell !== undefined &&
-        scroller !== undefined
-      ) {
-        reframe.play(
-          cell,
-          before,
-          angle,
-          viewportCentre(scroller),
-          rearrangeTiming(scroller),
-        );
-      }
+      reframeFrom(before);
     });
   });
 
@@ -1229,7 +1253,7 @@
     const room = { width: spaceWidth, height: spaceHeight };
     untrack(() => {
       if (room.width > 0 && room.height > 0) {
-        returnToMiddle();
+        onSettledLayout(returnToMiddle);
       }
     });
   });
@@ -1247,23 +1271,27 @@
   }
 
   export function place(): SpreadPlace | undefined {
-    return scroller === undefined
+    const surface = scroller;
+    return surface === undefined
       ? undefined
-      : {
+      : onSettledLayout(() => ({
           kind: "spread",
           page: shown,
-          shareDown: shareOf(scroller.scrollTop, rangeDown(scroller)),
-          shareAcross: shareOf(scroller.scrollLeft, rangeAcross(scroller)),
-        };
+          shareDown: shareOf(surface.scrollTop, rangeDown(surface)),
+          shareAcross: shareOf(surface.scrollLeft, rangeAcross(surface)),
+        }));
   }
 
   export function restorePlace(target: SpreadPlace): boolean {
     if (!isSpreadSettled || target.page !== shown || scroller === undefined) {
       return false;
     }
-    scroller.scrollTop = target.shareDown * rangeDown(scroller);
-    scroller.scrollLeft = target.shareAcross * rangeAcross(scroller);
-    holdMiddle();
+    const surface = scroller;
+    onSettledLayout(() => {
+      surface.scrollTop = target.shareDown * rangeDown(surface);
+      surface.scrollLeft = target.shareAcross * rangeAcross(surface);
+      holdMiddle();
+    });
     return true;
   }
 

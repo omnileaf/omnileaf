@@ -180,6 +180,12 @@ function partFrames(
 export class PageReframe {
   #playing: Animation[] = [];
 
+  get isPlaying(): boolean {
+    return this.#playing.some(
+      ({ playState }) => playState === "running" || playState === "paused",
+    );
+  }
+
   views(cell: Element, angle: PageRotation): PageViews {
     const shownScale = measurableScaleOf(cell);
     const views = new Map<HTMLImageElement, PageView>();

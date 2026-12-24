@@ -1,8 +1,15 @@
 import type { Locator, Page } from "@playwright/test";
 
 import { ANIMATIONS_PREFERENCE_KEY } from "../../src/lib/appearance/animations-preference.ts";
-import type { PagePanels } from "../../src/lib/ipc/bindings.ts";
-import { type FakeBackend, type FakeChannel } from "./fake-backend.ts";
+import type {
+  PagePanels,
+  ReadingDirection,
+} from "../../src/lib/ipc/bindings.ts";
+import {
+  type FakeBackend,
+  type FakeChannel,
+  fakeProtocolRoute,
+} from "./fake-backend.ts";
 import {
   boxOf,
   DEFAULT_BACKEND,
@@ -44,12 +51,28 @@ const PANELS: PagePanels = {
   panels: [LEFT, RIGHT],
 };
 
+const WIDE = { width: 1800, height: 1200 };
+const PRESETS = "omnileaf.readingPresets";
+const PART_TURNED_MS = 60;
+const WIDE_PAGES = 4;
+
 let systemMotions: FakeChannel<boolean> | undefined;
+let wideFrom: ReadingDirection | undefined;
 
 test.use({
   backend: {
     ...DEFAULT_BACKEND,
-    openBook: () => readerBook(NOT_STARTED),
+    openBook: () => {
+      if (wideFrom === undefined) {
+        return readerBook(NOT_STARTED);
+      }
+      const book = readerBook(NOT_STARTED, WIDE_PAGES);
+      return {
+        ...book,
+        readingDirection: wideFrom,
+        pages: book.pages.map((entry) => ({ ...entry, size: WIDE })),
+      };
+    },
     pagePanels: () => PANELS,
     watchSystemReducedMotion: (channel) => {
       systemMotions = channel;
@@ -70,10 +93,84 @@ async function openBook(page: Page, look: object = {}): Promise<void> {
   await markStripSeen(page, {
     [LOOK]: JSON.stringify({ layout: "one", pageTurn: "instant", ...look }),
   });
-  await servePages(page);
+  if (wideFrom === undefined) {
+    await servePages(page);
+  } else {
+    await page.route(fakeProtocolRoute("omni"), (route) =>
+      route.fulfill({
+        contentType: "image/svg+xml",
+        body: `<svg xmlns="http://www.w3.org/2000/svg" width="${String(WIDE.width)}" height="${String(WIDE.height)}"><rect width="100%" height="100%" fill="white"/></svg>`,
+      }),
+    );
+  }
   await page.goto(`/read/${BOOK_ID}`);
   await waitForTheBook(page);
   await expect(firstPage(page)).toBeVisible();
+}
+
+function pageImage(page: Page, number: number): Locator {
+  return page.locator(`img[alt="Page ${String(number)}"]`);
+}
+
+/** Which half of a wide page its frame shows, read from where the page is drawn against it. */
+function halfShown(page: Page, number: number): Promise<"left" | "right"> {
+  return pageImage(page, number).evaluate((image) => {
+    const drawn = image.getBoundingClientRect();
+    const frame = image.parentElement?.getBoundingClientRect();
+    return frame !== undefined && drawn.left < frame.left - 1
+      ? "right"
+      : "left";
+  });
+}
+
+/** Notes, on every frame, which half of which page is painted. */
+async function watchHalvesOf(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    const seen: string[] = [];
+    Object.assign(window, { halvesSeen: seen });
+    const look = (): void => {
+      const image = document.querySelector<HTMLImageElement>(
+        '[data-turns="0"] img[data-guided-panel][data-decoded]',
+      );
+      const frame = image?.parentElement?.getBoundingClientRect();
+      if (image !== null && frame !== undefined) {
+        const isRight = image.getBoundingClientRect().left < frame.left - 1;
+        const half = `${image.alt} ${isRight ? "right" : "left"}`;
+        if (seen.at(-1) !== half) {
+          seen.push(half);
+        }
+      }
+      requestAnimationFrame(look);
+    };
+    look();
+  });
+}
+
+function halvesSeen(page: Page): Promise<string[]> {
+  return page.evaluate(
+    () => (window as unknown as { halvesSeen: string[] }).halvesSeen,
+  );
+}
+
+async function holdReframeAt(page: Page, ms: number): Promise<void> {
+  await page.evaluate(
+    ({ id, at }) => {
+      for (const motion of document.getAnimations()) {
+        if (motion.id === id) {
+          motion.currentTime = at;
+        }
+      }
+    },
+    { id: PAGE_REFRAME, at: ms },
+  );
+}
+
+async function splitSpread(page: Page): Promise<void> {
+  await showControls(page);
+  await page.getByRole("button", { name: READER_MORE }).click();
+  await settle(page.getByRole("dialog", { name: BOOK_TITLE }));
+  await page.getByText("Split spread", { exact: true }).click();
+  await expect(page.getByText("Half 1 of 2")).toBeVisible();
 }
 
 async function showControls(page: Page): Promise<void> {
@@ -151,6 +248,7 @@ test.describe("a page reframed on an Android phone", { tag: "@native" }, () => {
   test.beforeEach(({ platform }) => {
     test.skip(platform !== "android", "Android phones' motion");
     systemMotions = undefined;
+    wideFrom = undefined;
   });
 
   test("carries the same image from one panel to the next on the fast spatial spring", async ({
@@ -275,6 +373,121 @@ test.describe("a page reframed on an Android phone", { tag: "@native" }, () => {
     expectNear(await placeOf(firstPage(page)), drawn);
     await finishHeldMotions(page, PAGE_REFRAME);
     expect(await placeOf(firstPage(page))).not.toEqual(drawn);
+  });
+
+  for (const from of ["leftToRight", "rightToLeft"] as const) {
+    test(`opens each wide page on the half read next, read ${from}`, async ({
+      page,
+    }) => {
+      wideFrom = from;
+      await notePlayedMotions(page, { held: true });
+      await openBook(page);
+      await splitSpread(page);
+      const onward = from === "leftToRight" ? "ArrowRight" : "ArrowLeft";
+      const back = from === "leftToRight" ? "ArrowLeft" : "ArrowRight";
+      const firstHalf = from === "leftToRight" ? "left" : "right";
+      const lastHalf = from === "leftToRight" ? "right" : "left";
+      await expect.poll(() => halfShown(page, 1)).toBe(firstHalf);
+      await page.keyboard.press(onward);
+      await finishHeldMotions(page, PAGE_REFRAME);
+      expect(await halfShown(page, 1)).toBe(lastHalf);
+      await framesPassed(page);
+      await watchHalvesOf(page);
+      await forgetPlayedMotions(page);
+
+      await page.keyboard.press(onward);
+      await expect(pageImage(page, 2)).toHaveAttribute("data-guided-panel", "");
+      await framesPassed(page);
+      expect(await halfShown(page, 2)).toBe(firstHalf);
+      await page.keyboard.press(back);
+      await expect(pageImage(page, 1)).toHaveAttribute("data-guided-panel", "");
+      await framesPassed(page);
+      expect(await halfShown(page, 1)).toBe(lastHalf);
+
+      expect(await playedMotions(page, PAGE_REFRAME)).toEqual([]);
+      expect(await halvesSeen(page)).toEqual([
+        `Page 1 ${lastHalf}`,
+        `Page 2 ${firstHalf}`,
+        `Page 1 ${lastHalf}`,
+      ]);
+    });
+  }
+
+  test("comes back to the same place when a preset with a larger fit is cancelled", async ({
+    page,
+  }) => {
+    await page.addInitScript(
+      ({ key, presets }) => {
+        localStorage.setItem(key, presets);
+      },
+      {
+        key: PRESETS,
+        presets: JSON.stringify([
+          { name: "Large scans", preset: { fit: "original" } },
+        ]),
+      },
+    );
+    await openBook(page, { fit: "height" });
+    const sheet = await openSettings(page);
+    const surface = page.locator("[data-shown-page]");
+    const before = await surface.evaluate((element) => {
+      element.scrollLeft = (element.scrollWidth - element.clientWidth) / 2;
+      return element.scrollLeft;
+    });
+    expect(before).toBeGreaterThan(0);
+
+    await sheet.getByRole("combobox", { name: "Preset", exact: true }).click();
+    await page
+      .getByRole("option", { name: "Large scans", exact: true })
+      .click();
+    await expect
+      .poll(() => surface.evaluate((element) => element.scrollHeight))
+      .toBeGreaterThan(PAGE_HEIGHT - NEAR_PX);
+    await settle(frameOf(page));
+    await page.getByRole("button", { name: "Cancel preset preview" }).click();
+    await expect
+      .poll(() => surface.evaluate((element) => element.scrollHeight))
+      .toBeLessThan(PAGE_HEIGHT / 2);
+    await settle(frameOf(page));
+
+    const after = await surface.evaluate((element) => element.scrollLeft);
+    expect(Math.abs(after - before)).toBeLessThanOrEqual(NEAR_PX);
+  });
+
+  test("holds the reading point through quick taps on Rotate", async ({
+    page,
+  }) => {
+    await notePlayedMotions(page, { held: true });
+    await openBook(page, { fit: "original" });
+    const sheet = await openSettings(page);
+    const surface = page.locator("[data-shown-page]");
+    const scrollToPoint = () =>
+      surface.evaluate((element) => {
+        element.scrollTo({ left: 300, top: 500 });
+      });
+    const place = () =>
+      surface.evaluate((element) => [element.scrollLeft, element.scrollTop]);
+    const turnAtRest = async () => {
+      await rotateRow(sheet).click();
+      await finishHeldMotions(page, PAGE_REFRAME);
+    };
+
+    await scrollToPoint();
+    await turnAtRest();
+    await turnAtRest();
+    const slow = await place();
+    await turnAtRest();
+    await turnAtRest();
+    expect(await shownAngle(page)).toBe(0);
+
+    await scrollToPoint();
+    await rotateRow(sheet).click();
+    await holdReframeAt(page, PART_TURNED_MS);
+    const tilted = await placeOf(firstPage(page));
+    await rotateRow(sheet).click();
+    expectNear(await placeOf(firstPage(page)), tilted);
+    await finishHeldMotions(page, PAGE_REFRAME);
+    expectNear(await place(), slow);
   });
 
   for (const [name, hold] of [

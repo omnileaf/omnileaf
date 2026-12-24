@@ -995,18 +995,30 @@
           : m.reader_panels_unavailable(),
   );
 
+  const partsOpened = $derived({
+    path: pageMode === "split" ? modePath : guidedPath,
+    isSplit: pageMode === "split",
+    direction: reading.direction,
+    jump: modeJump,
+  });
+  let enteredPart = 0;
+
+  /** Settles which part a page opens on before that page is drawn, so it is never painted on the part the last one was left on. */
+  $effect.pre(() => {
+    const { path, isSplit } = partsOpened;
+    untrack(() => {
+      enteredPart = modeEntry?.path === path ? (modeEntry?.part ?? 0) : 0;
+      modeEntry = undefined;
+      partIndex = isSplit ? Math.min(enteredPart, 1) : 0;
+    });
+  });
+
   $effect(() => {
+    const { direction, jump } = partsOpened;
     const path = guidedPath;
-    const direction = reading.direction;
-    const jump = modeJump;
-    const split = pageMode === "split";
-    const entryPath = split ? modePath : path;
-    const entryPart =
-      modeEntry?.path === entryPath ? (modeEntry?.part ?? 0) : 0;
-    modeEntry = undefined;
+    const entryPart = enteredPart;
     panelReply = undefined;
     retryPanels = undefined;
-    partIndex = split ? Math.min(entryPart, 1) : 0;
     if (path === undefined) {
       return;
     }
@@ -2400,7 +2412,9 @@
       platform === "android" &&
       book.isInLibrary &&
       (hasFinished || hasReadOn()) &&
-      to?.url.pathname === seriesHref
+      to?.params?.id === book.series &&
+      (to.route.id === "/(app)/series/[id]" ||
+        to.route.id === "/(app)/series/[id]/volume/[volume]")
     ) {
       leftReading.set(complete, {
         book: book.id,
