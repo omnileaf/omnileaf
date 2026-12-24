@@ -113,6 +113,7 @@
     }
   });
 
+  const backupWorks = getBackupWorks();
   const pickerQuestion = new PickerQuestion(
     () => data.appInfo.platform === "android",
   );
@@ -141,12 +142,19 @@
       },
     },
     restoredBefore(),
-    getBackupWorks(),
+    backupWorks,
   );
   $effect(() => {
     if (returning.flow.toResume !== undefined) {
       untrack(() => {
         void returning.resume();
+      });
+    }
+  });
+  $effect(() => {
+    if (backupWorks.toldByApp?.outcome.kind === "restoreEnded") {
+      untrack(() => {
+        void returning.goOnIfRestored();
       });
     }
   });

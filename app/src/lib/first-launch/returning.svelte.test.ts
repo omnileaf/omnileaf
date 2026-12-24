@@ -485,3 +485,24 @@ test("a file still being fetched as the page was loaded again is shown as if cho
   expect(returning.preview).toEqual(PREVIEW);
   expect(steps).toEqual(["welcome", "welcome-back", "your-backup"]);
 });
+
+test("a restore the app told of itself takes the first launch on to its home folder step", async () => {
+  const folders: FoldersToLink = {
+    restored: true,
+    folders: [FOLDER],
+    putOff: false,
+  };
+  const at = returningFrom("welcome", {
+    foldersToLink: () => Promise.resolve(ok(folders)),
+  });
+  const untold = returningFrom("welcome");
+
+  await at.returning.goOnIfRestored();
+  await untold.returning.goOnIfRestored();
+
+  expect(at.returning.isRestored).toBe(true);
+  expect(at.returning.foldersToLink).toEqual([FOLDER]);
+  expect(at.steps).toEqual(["welcome", "home"]);
+  expect(untold.returning.isRestored).toBe(false);
+  expect(untold.steps).toEqual(["welcome"]);
+});

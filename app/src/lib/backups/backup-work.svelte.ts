@@ -67,6 +67,8 @@ export interface PageBackupWork {
   readonly follow: (work: BackupWork) => Following;
   /** Takes a failure's notice back once new work of its kind begins, whoever began it. */
   readonly toldFailure: (kind: BackupWorkKind, withdraw: () => void) => void;
+  /** The result the app told last because no page held it. */
+  readonly toldByApp: EndedWork | undefined;
 }
 
 /** The app's backup work as its pages share it. */
@@ -87,6 +89,7 @@ export const UNFOLLOWED_WORK: PageBackupWork = {
     leave: () => undefined,
   }),
   toldFailure: () => undefined,
+  toldByApp: undefined,
 };
 
 const RESTORES: readonly BackupWorkKind[] = [
@@ -157,6 +160,7 @@ export function isFailure(outcome: BackupWorkOutcome): boolean {
 
 /** Every piece of backup work the app has, wherever the reader is: what runs, and each result told once, by the page that waits for it or else by the app. */
 export class BackupWorks implements SharedBackupWork {
+  toldByApp: EndedWork | undefined = $state.raw();
   #list: BackupWorkList = $state.raw({ revision: 0, works: [] });
   #newestId = 0;
   #held: readonly Hold[] = [];
@@ -224,6 +228,7 @@ export class BackupWorks implements SharedBackupWork {
   }
 
   get unheld(): PageBackupWork {
+    const works = (): PageBackupWork => this;
     return {
       attend: (kind) => {
         this.#takeBackFailures((failure) => takesOver(kind, failure.kind));
@@ -239,6 +244,9 @@ export class BackupWorks implements SharedBackupWork {
       follow: (work) => this.follow(work),
       toldFailure: (kind, withdraw) => {
         this.toldFailure(kind, withdraw);
+      },
+      get toldByApp() {
+        return works().toldByApp;
       },
     };
   }
@@ -414,6 +422,7 @@ export class BackupWorks implements SharedBackupWork {
     try {
       if (await this.#take(work.id)) {
         tell(work);
+        this.toldByApp = work;
       }
     } catch (error) {
       reportError(error);

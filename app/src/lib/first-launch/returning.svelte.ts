@@ -221,6 +221,25 @@ export class Returning {
     }
   }
 
+  /** Goes on to the home folder step once the library was restored with this page none the wiser. */
+  async goOnIfRestored(): Promise<void> {
+    if (this.isRestored) {
+      return;
+    }
+    const folders = await this.restoring.foldersToLink();
+    if (
+      folders.status === "ok" &&
+      folders.data.restored &&
+      !this.#isRestoredNow()
+    ) {
+      await this.#restored(folders.data.folders);
+    }
+  }
+
+  #isRestoredNow(): boolean {
+    return this.isRestored;
+  }
+
   async open(password: string): Promise<void> {
     await this.#settleAfter(this.flow.open(password));
   }
