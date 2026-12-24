@@ -106,6 +106,24 @@ pub(crate) fn note_connections<'a>(
     Ok(())
 }
 
+pub(crate) fn keep_connected(
+    connection: &Connection,
+    series: Vec<SeriesId>,
+) -> Result<Vec<SeriesId>, Error> {
+    if !is_some_folder_missing(connection)? {
+        return Ok(series);
+    }
+    let mut statement = connection.prepare_cached(IS_NOT_CONNECTED)?;
+    let mut connected = Vec::with_capacity(series.len());
+    for id in series {
+        let is_not_connected: bool = statement.query_row([id.as_bytes()], |row| row.get(0))?;
+        if !is_not_connected {
+            connected.push(id);
+        }
+    }
+    Ok(connected)
+}
+
 pub(crate) fn note_book_connections<'a>(
     connection: &Connection,
     books: impl Iterator<Item = (BookId, &'a mut bool)>,

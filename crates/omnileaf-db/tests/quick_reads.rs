@@ -18,12 +18,12 @@ use omnileaf_db::{
         BookDetails, BookFile, BookPerson, Cursor, FolderGroup, Inclusion, NewRoot, NewSeries,
         Page, PageRequest, PageSize, PersonRole, RootId, RootKind, RootLocator, ScannedBook,
         SearchText, SeriesFilter, SeriesFolder, SeriesListing, SeriesNaming, SeriesOrder,
-        SeriesSearch, SeriesSort, SeriesSummary, Sourced, ValueSource, add_root,
+        SeriesSearch, SeriesSection, SeriesSort, SeriesSummary, Sourced, ValueSource, add_root,
         category_series_count, category_series_page, categoryless_series_count,
         categoryless_series_page, folder_group_series_count, folder_group_series_page,
         folder_series_count, folder_series_page, record_scanned_books, search_count, search_page,
-        series_count, series_page, writer_series_count, writer_series_page,
-        writerless_series_count, writerless_series_page,
+        section_series_ids, section_series_page, series_count, series_page, writer_series_count,
+        writer_series_page, writerless_series_count, writerless_series_page,
     },
     store::Store,
 };
@@ -321,6 +321,51 @@ impl Shelf {
             })
             .await
             .unwrap()
+    }
+}
+
+#[tokio::test]
+async fn reads_the_id_of_each_series_a_part_of_the_library_lists_through_a_filter() {
+    let shelf = Shelf::holding_counted_pages("section-ids").await;
+
+    for section in [
+        SeriesSection::All,
+        SeriesSection::Category(shelf.category),
+        SeriesSection::Categoryless,
+        SeriesSection::Folder(shelf.root),
+        SeriesSection::Writer(WRITER.to_owned()),
+        SeriesSection::Writerless,
+    ] {
+        for filter in [
+            SeriesFilter::NONE,
+            SeriesFilter::NONE.with_pages_left_at_most(Some(QUICK)),
+        ] {
+            let listing = SeriesListing {
+                sort: A_TO_Z,
+                filter: filter.clone(),
+            };
+            let part = section.clone();
+            let (mut ids, listed) = shelf
+                .store
+                .database()
+                .read(move |connection| {
+                    Ok((
+                        section_series_ids(connection, &part, &filter)?,
+                        drain(|request| section_series_page(connection, &part, &listing, request))?,
+                    ))
+                })
+                .await
+                .unwrap();
+
+            let mut expected: Vec<SeriesId> = (0..SHELF)
+                .filter(|&number| listed.contains(&series_name(number)))
+                .map(|number| new_series(number).id())
+                .collect();
+            ids.sort_unstable();
+            expected.sort_unstable();
+            assert!(!ids.is_empty(), "{section:?}");
+            assert_eq!(ids, expected, "{section:?}");
+        }
     }
 }
 

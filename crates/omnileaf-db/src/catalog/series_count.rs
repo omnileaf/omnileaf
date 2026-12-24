@@ -3,16 +3,24 @@ use rusqlite::Connection;
 use crate::{
     Error,
     catalog::{
-        series_listing::{FilterParams, SeriesFilter, TagParams, counted_conditions},
+        series_listing::{FilterParams, SeriesFilter, TagParams},
         staged_rows::snapshot,
     },
 };
 
-const SERIES_WITH_BOOKS: &str = concat!(
-    "SELECT count(*) FROM series INDEXED BY series_by_stage_and_time_left
-    WHERE reading_stage IN (:unstarted, :in_progress, :finished)",
-    counted_conditions!()
-);
+macro_rules! series_with_books {
+    () => {
+        concat!(
+            " FROM series INDEXED BY series_by_stage_and_time_left
+            WHERE reading_stage IN (:unstarted, :in_progress, :finished)",
+            $crate::catalog::series_listing::counted_conditions!()
+        )
+    };
+}
+
+pub(crate) use series_with_books;
+
+const SERIES_WITH_BOOKS: &str = concat!("SELECT count(*)", series_with_books!());
 
 pub fn series_count(connection: &Connection, filter: &SeriesFilter) -> Result<u32, Error> {
     let _snapshot = snapshot(connection)?;

@@ -46,6 +46,7 @@ mod root_share;
 mod scanned_book;
 mod search_findings;
 mod search_text;
+mod section_series_ids;
 mod sections_read;
 mod series;
 pub(crate) mod series_books;
@@ -159,6 +160,7 @@ pub use search_findings::{
     MATCHED_FIELDS_NAMED, MatchedField, ReadingPlace, SeriesFindings, in_one_read, search_findings,
 };
 pub use search_text::SearchText;
+pub use section_series_ids::section_series_ids;
 pub use sections_read::{SectionRead, series_sections_read};
 pub use series::{NamedSeries, NewSeries, SeriesFolder, SeriesNaming, add_series};
 pub use series_books::{
