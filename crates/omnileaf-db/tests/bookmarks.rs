@@ -489,3 +489,68 @@ async fn undoes_only_new_bookmarks_whose_revision_and_absence_of_a_note_still_ma
     );
     assert!(bookmarks(&store).await.contains(&(book(1), 11)));
 }
+
+async fn carry(store: &Store, from: BookId, to: BookId) {
+    store
+        .write(move |writer| writer.carry_reading_state(from, to))
+        .await
+        .unwrap();
+}
+
+async fn set_note(store: &Store, book: BookId, page: u32, note: &'static str) {
+    store
+        .write(move |writer| writer.set_bookmark_note(book, page, note))
+        .await
+        .unwrap();
+}
+
+#[tokio::test]
+async fn carries_bookmarks_and_their_notes_onto_another_book() {
+    let folder = ScratchFolder::new("bookmarks-carried");
+    let store = open_store(&folder, FakeClock::at(NOW_UNIX_MS));
+    set_bookmark(&store, book(1), 3, true).await;
+    set_note(&store, book(1), 5, "A sample note").await;
+    set_bookmark(&store, book(1), 7, true).await;
+    set_bookmark(&store, book(1), 7, false).await;
+
+    carry(&store, book(1), book(2)).await;
+
+    assert_eq!(
+        bookmarks(&store).await,
+        sorted(vec![(book(1), 3), (book(1), 5), (book(2), 3), (book(2), 5)])
+    );
+    let kept = [(5, "A sample note".to_owned())];
+    assert_eq!(notes(&store, book(2)).await, kept);
+    assert_eq!(notes(&store, book(1)).await, kept);
+}
+
+#[tokio::test]
+async fn leaves_the_bookmarks_of_a_book_that_has_its_own() {
+    let folder = ScratchFolder::new("bookmarks-of-its-own");
+    let store = open_store(&folder, FakeClock::at(NOW_UNIX_MS));
+    set_note(&store, book(1), 3, "A sample note").await;
+    set_bookmark(&store, book(2), 8, true).await;
+
+    carry(&store, book(1), book(2)).await;
+
+    assert_eq!(
+        bookmarks(&store).await,
+        sorted(vec![(book(1), 3), (book(2), 8)])
+    );
+    assert!(notes(&store, book(2)).await.is_empty());
+}
+
+#[tokio::test]
+async fn carries_no_bookmark_onto_a_book_already_being_read() {
+    let folder = ScratchFolder::new("bookmarks-of-a-book-in-reading");
+    let store = open_store(&folder, FakeClock::at(NOW_UNIX_MS));
+    set_bookmark(&store, book(1), 3, true).await;
+    store
+        .write(|writer| writer.set_position(book(2), 4))
+        .await
+        .unwrap();
+
+    carry(&store, book(1), book(2)).await;
+
+    assert_eq!(bookmarks(&store).await, [(book(1), 3)]);
+}

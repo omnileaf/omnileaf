@@ -22,11 +22,11 @@ use details::stored_details;
 use omnileaf_db::{
     Config, Database,
     catalog::{
-        BookListing, DETAILS_READER_VERSION, SeriesListing, SeriesOrder, SeriesSort, series_books,
-        series_page,
+        BookListing, DETAILS_READER_VERSION, SeriesListing, SeriesOrder, SeriesSort,
+        book_bookmarks, series_books, series_page,
     },
     rusqlite::{Connection, types::Value},
-    store::{ReadingState, Store, reading_state},
+    store::{ReadingState, Store, Writer, bookmark_notes, reading_state},
 };
 use omnileaf_engine::{
     FileChanges, FolderRescan, Library, LibraryFolder, RescanOutcome, ScanCount, ScanStep, ScanTask,
@@ -46,6 +46,7 @@ const SERIES_02: &str = "Sample Series 02";
 const SERIES_03: &str = "Sample Series 03";
 const CHANGED_AT: Duration = Duration::from_secs(1_800_000_001);
 const DATABASE_FILE: &str = "library.sqlite";
+const PAST_THE_LAST_PAGE: u32 = 40;
 const COMIC_INFO: &str = "<ComicInfo><Summary>A sample summary.</Summary></ComicInfo>";
 const UNKNOWN_RAR_SIGNATURE: &[u8] = b"Rar!\x1a\x07\x02\x00";
 
@@ -115,6 +116,14 @@ impl Rescanned {
     }
 
     async fn set_position(&self, book: BookId, page: u32) {
+        self.write(move |writer| writer.set_position(book, page))
+            .await;
+    }
+
+    async fn write(
+        &self,
+        job: impl FnOnce(&mut Writer<'_>) -> Result<(), omnileaf_db::Error> + Send + 'static,
+    ) {
         let home = self.scanned.home.path();
         let config = Config {
             path: home.join(DATABASE_FILE),
@@ -122,7 +131,7 @@ impl Rescanned {
             mmap_size_bytes: 0,
         };
         Store::new(Database::open(&config).unwrap(), FixedClock)
-            .write(move |writer| writer.set_position(book, page))
+            .write(job)
             .await
             .unwrap();
     }
@@ -614,6 +623,37 @@ async fn carries_the_reading_state_of_a_replaced_file_to_the_book_now_there() {
     let now_there = *folder.book_ids_in(SERIES_01).first().unwrap();
     assert!(!before.contains(&now_there));
     assert_eq!(folder.position_of(now_there), Some(6));
+}
+
+#[tokio::test]
+async fn carries_the_bookmarks_of_a_replaced_file_for_the_pages_the_new_one_has() {
+    let folder = Rescanned::new("rescan-replaced-bookmarks").await;
+    let before = *folder.book_ids_in(SERIES_01).first().unwrap();
+    folder
+        .write(move |writer| {
+            writer.set_bookmark(before, 0, true)?;
+            writer.set_bookmark_note(before, 1, "A sample note")?;
+            writer.set_bookmark(before, PAST_THE_LAST_PAGE, true)
+        })
+        .await;
+    let replaced = folder.path("Sample Series 01/v01.cbz");
+    write_book(&replaced, 9);
+    mark_changed(&replaced);
+
+    folder.rescan().await;
+
+    let now_there = *folder.book_ids_in(SERIES_01).first().unwrap();
+    assert_ne!(before, now_there);
+    let connection = folder.scanned.connection();
+    assert_eq!(book_bookmarks(&connection, now_there).unwrap(), [0, 1]);
+    let notes = bookmark_notes(&connection, now_there).unwrap();
+    assert_eq!(
+        notes
+            .iter()
+            .map(|(page, note)| (*page, note.as_str()))
+            .collect::<Vec<_>>(),
+        [(1, "A sample note")]
+    );
 }
 
 #[tokio::test]

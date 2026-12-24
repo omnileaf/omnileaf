@@ -13,7 +13,7 @@ use crate::{
     catalog::{book_bookmarks, series_of_book},
     store::{
         Changed,
-        bookmark_notes::{BookmarkNote, clear_note, is_bookmarked, put_note},
+        bookmark_notes::{BookmarkNote, clear_note, is_bookmarked, note_at, put_note},
         key::{BookmarkKey, Key, LatestKey, MaximumKey},
         local::LocalReplica,
         projector,
@@ -40,6 +40,8 @@ const STAGE_OF_BOOK: &str = concat!(
     " IS 1
     FROM book LEFT JOIN book_state ON book_state.book_id = book.id WHERE book.id = ?1"
 );
+
+const PAGE_COUNT_OF_BOOK: &str = "SELECT page_count FROM book WHERE id = ?1";
 
 type ReadingStage = (bool, bool);
 
@@ -140,6 +142,7 @@ impl<'t> Writer<'t> {
         if reading_state(self.connection, to)?.is_some() {
             return Ok(());
         }
+        self.carry_bookmarks(from, to)?;
         let Some(state) = reading_state(self.connection, from)? else {
             return Ok(());
         };
@@ -151,6 +154,27 @@ impl<'t> Writer<'t> {
         }
         if let Some(is_read) = state.is_read {
             self.set_read(to, is_read)?;
+        }
+        Ok(())
+    }
+
+    /// Copies the bookmarks and their notes for the pages `to` has, unless it has bookmarks of its own.
+    fn carry_bookmarks(&mut self, from: BookId, to: BookId) -> Result<(), Error> {
+        if !self.bookmarked_pages(to)?.is_empty() {
+            return Ok(());
+        }
+        let page_count = page_count_of(self.connection, to)?;
+        let profile = self.local.profile();
+        for page in self.bookmarked_pages(from)? {
+            if page_count.is_some_and(|count| page >= count) {
+                continue;
+            }
+            self.set_bookmark(to, page, true)?;
+            self.guarded(|writer| {
+                note_at(writer.connection, profile, from, page)?.map_or(Ok(()), |note| {
+                    put_note(writer.connection, profile, (to, page), &note)
+                })
+            })?;
         }
         Ok(())
     }
@@ -297,6 +321,14 @@ fn stage_of(connection: &Connection, book: BookId) -> Result<Option<ReadingStage
         .prepare_cached(STAGE_OF_BOOK)?
         .query_row([book.as_bytes()], |row| Ok((row.get(0)?, row.get(1)?)))
         .optional()?)
+}
+
+fn page_count_of(connection: &Connection, book: BookId) -> Result<Option<u32>, Error> {
+    Ok(connection
+        .prepare(PAGE_COUNT_OF_BOOK)?
+        .query_row([book.as_bytes()], |row| row.get(0))
+        .optional()?
+        .flatten())
 }
 
 pub(crate) fn book_halves(book: BookId) -> (u64, u64) {
