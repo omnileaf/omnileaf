@@ -498,3 +498,74 @@ test.describe("Continue on an Android phone", { tag: "@native" }, () => {
     });
   }
 });
+
+test.describe(
+  "language and reading progress on an Android phone's covers",
+  { tag: "@native" },
+  () => {
+    test.beforeEach(({ platform }) => {
+      test.skip(platform !== "android", "Android's covers");
+    });
+
+    async function set(page: Page, name: keyof OnCovers): Promise<void> {
+      const options = await openViewOptions(page);
+      await choose(options, SWITCHES[name]);
+      await page.keyboard.press("Escape");
+      await expect(options).toHaveCount(0);
+    }
+
+    test("Language puts a series' language on its cover and takes it off again", async ({
+      page,
+    }) => {
+      await openWith(page, {});
+      const language = seriesNamed(page, FIRST_TITLE).getByRole("img", {
+        name: "Japanese",
+        includeHidden: true,
+      });
+      await expect(language).toHaveCount(0);
+
+      await set(page, "showsLanguage");
+      await expect(language).toBeVisible();
+
+      await set(page, "showsLanguage");
+      await expect(language).toHaveCount(0);
+    });
+
+    test("Reading progress takes the bar off a started series' cover and puts it back", async ({
+      page,
+    }) => {
+      await openWith(page, {});
+      const progress = seriesNamed(page, FIRST_TITLE).getByRole("progressbar", {
+        includeHidden: true,
+      });
+      await expect(progress).toBeVisible();
+      await expect(progress).toHaveAttribute("aria-valuenow", "25");
+
+      await set(page, "showsReadingProgress");
+      await expect(progress).toHaveCount(0);
+
+      await set(page, "showsReadingProgress");
+      await expect(progress).toBeVisible();
+    });
+
+    for (const colorScheme of ["light", "dark"] as const) {
+      test(`covers with a language and reading progress have no accessibility violations in the ${colorScheme} theme`, async ({
+        page,
+      }) => {
+        await page.emulateMedia({ colorScheme });
+        await openWith(page, {
+          onCovers: { ...DEFAULT_LIBRARY_VIEW.onCovers, showsLanguage: true },
+        });
+        const first = seriesNamed(page, FIRST_TITLE);
+        await expect(
+          first.getByRole("img", { name: "Japanese", includeHidden: true }),
+        ).toBeVisible();
+        await expect(
+          first.getByRole("progressbar", { includeHidden: true }),
+        ).toBeVisible();
+
+        expect(await accessibilityViolations(page)).toEqual([]);
+      });
+    }
+  },
+);

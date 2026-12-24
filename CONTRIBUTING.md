@@ -84,6 +84,10 @@ Review goes through the same binary, never over HTTP: `omnileaf-relay reports li
 
 `crates/omnileaf-relay/Dockerfile` builds its image from the repository root, as in `docker buildx build -f crates/omnileaf-relay/Dockerfile .`.
 
+## Translating
+
+Interface text lives in `app/messages/`, one file per language. [Translating](docs/translating.md) explains the message format, how to use a translation tool and how to add a language.
+
 ## Checking your work
 
 `cargo xtask check` runs the same checks as CI, in groups. `--only <group>` runs one of them: `rust`, `portable`, `interface`, `browser`, `app`, `android` or `ios`. A plain `cargo xtask check` runs every group except `android` and `ios`, which need an emulator or a Simulator. `cargo xtask doctor` lists the tools the groups need and shows how to install any that are missing. Rust itself comes from `rust-toolchain.toml`, which rustup picks up automatically. `--step <name>` and `--skip <name>` narrow a group to the checks named, by the names it prints, and `--partition hash:<k>/<n>` runs one nextest partition of the tests; CI splits the Windows Rust gate across runners this way, and passes `rust gate (windows)` only when every part passes.

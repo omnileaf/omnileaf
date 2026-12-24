@@ -89,6 +89,17 @@ function surface(page: Page) {
   return page.locator("[data-shown-page]");
 }
 
+/** The page shrinks to fit above the settings sheet, following it as it opens and closes. */
+async function pageAtItsOwnSize(page: Page): Promise<void> {
+  await expect(
+    page.getByRole("button", { name: "Rotate", exact: true }),
+  ).toBeHidden();
+  await expect(page.locator("[data-reader-preview]")).toHaveCSS(
+    "transform",
+    "none",
+  );
+}
+
 test("draws a small page at its original size in the centre", async ({
   page,
 }) => {
@@ -604,6 +615,7 @@ test("fits both pages of a right-to-left spread and resets when layout changes",
   await expect(small).toHaveCSS("rotate", "90deg");
   await expect(large).toHaveCSS("filter", "grayscale(1)");
   await page.keyboard.press("Escape");
+  await pageAtItsOwnSize(page);
   const paintedLarge = await boxOf(image(page, 2));
   const paintedSmall = await boxOf(image(page, 3));
   expect(paintedLarge.width / paintedLarge.height).toBeCloseTo(1.5);
