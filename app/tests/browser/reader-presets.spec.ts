@@ -22,6 +22,7 @@ import {
   servePageSized,
   tallStripBook,
 } from "./reader-book.ts";
+import { stopTheClock } from "./stopped-clock.ts";
 
 const READER = `/read/${BOOK_ID}`;
 const ALL = "omnileaf.readerSettings.all";
@@ -35,6 +36,9 @@ const EVENING = {
   background: "white",
   pageFilter: "sepia",
 };
+const CLOCK_STEP_MS = 100;
+const PANE_OPENS_MS = 500;
+const LIST_CLOSES_MS = 500;
 const WIDE = { width: 1001, height: 700 };
 const SHORT = { width: 800, height: 200 };
 const TALL = { width: 800, height: 2400 };
@@ -161,9 +165,13 @@ async function showControls(page: Page): Promise<void> {
   }
 }
 
-async function openSettings(page: Page): Promise<void> {
+async function pressSettings(page: Page): Promise<void> {
   await showControls(page);
   await button(page, "Reading settings").click();
+}
+
+async function openSettings(page: Page): Promise<void> {
+  await pressSettings(page);
   await expect(picker(page)).toBeVisible();
   await settle(settingsPanel(page));
 }
@@ -173,12 +181,31 @@ async function closeSettings(page: Page): Promise<void> {
   await expect(settingsPanel(page)).toHaveCount(0);
 }
 
-async function pick(page: Page, name: string): Promise<void> {
+async function pressOption(page: Page, name: string): Promise<void> {
   await picker(page).click();
   await page.getByRole("option", { name, exact: true }).click();
+}
+
+async function expectListClosed(page: Page): Promise<void> {
   await expect(
     page.getByRole("listbox", { name: "Preset", includeHidden: true }),
   ).toHaveCount(0);
+}
+
+async function pick(page: Page, name: string): Promise<void> {
+  await pressOption(page, name);
+  await expectListClosed(page);
+}
+
+/** Steps a stopped clock on, so a notice that closes by itself has all but one step of its time left however long the page took to show it. */
+async function runTheClockUntilShown(
+  page: Page,
+  target: Locator,
+): Promise<void> {
+  await expect(async () => {
+    await page.clock.runFor(CLOCK_STEP_MS);
+    expect(await target.isVisible()).toBe(true);
+  }).toPass();
 }
 
 function kept(page: Page): Promise<Record<string, string>> {
@@ -646,13 +673,19 @@ test("ignores page turns, zoom and Start over while a preset is tried", async ({
 }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
   book = opened(3, 5);
+  await page.clock.install();
+  await stopTheClock(page);
   await open(page, stored(EVENING));
   const startOver = button(page, "Start over");
-  await expect(startOver).toBeVisible();
-  await openSettings(page);
-  await pick(page, "Evening scans");
+  await runTheClockUntilShown(page, startOver);
+  await pressSettings(page);
+  await page.clock.runFor(PANE_OPENS_MS);
+  await pressOption(page, "Evening scans");
+  await page.clock.runFor(LIST_CLOSES_MS);
+  await expectListClosed(page);
 
   await startOver.click();
+  await page.clock.resume();
   await page.keyboard.press("ArrowRight");
   await page.keyboard.press("End");
   await page.keyboard.press("Control+=");
