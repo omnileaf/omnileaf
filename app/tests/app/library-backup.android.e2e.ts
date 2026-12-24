@@ -2,7 +2,7 @@ import { execFile } from "node:child_process";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { promisify } from "node:util";
+import { isDeepStrictEqual, promisify } from "node:util";
 
 import { afterAll, expect, test } from "vitest";
 
@@ -690,8 +690,10 @@ const RESTORE_NOTE = "no_backup/restore-note.json";
 const BACKUP_RECORD = "no_backup/automatic-backup-record.json";
 /** Shell that reads the record's list of safety copies into `copies` without starting a process, so it keeps up with a restore. */
 const READ_COPIES = `read -r record < ${BACKUP_RECORD}; copies=\${record#*beforeRestore}; copies=\${copies%%]*}`;
-/** Long enough for the shell that watches the app's files to be watching. */
-const RESTORE_BEGINS_AFTER_MS = 1_500;
+const WATCHING = "no_backup/watching";
+/** Far longer than a restore takes and shorter than adb waits, so a moment that was missed ends the watch. */
+const WATCH_ENDS_AFTER_S = 20;
+const COMMITTED = `[ -e ${RESTORE_NOTE} ] && [ restored-folders.json -nt ${RESTORE_NOTE} ]`;
 
 /** The files that tell how far a restore has come, in the order it writes them. */
 const STOPPED_ONCE = [
@@ -709,7 +711,7 @@ const STOPPED_ONCE = [
   },
   {
     moment: "committed, with nobody told yet",
-    reached: `[ -e ${RESTORE_NOTE} ] && [ restored-folders.json -nt ${RESTORE_NOTE} ]`,
+    reached: COMMITTED,
     copiesRecorded: 1,
     isRestored: true,
   },
@@ -719,13 +721,48 @@ async function asTheApp(command: string): Promise<string> {
   return adbShell("run-as", ANDROID_TEST_APP_ID, "sh", "-c", `'${command}'`);
 }
 
+/** The restore went past the moment it was to be stopped at, which says nothing about the library. */
+class MomentMissedError extends Error {
+  constructor(moment: string, happened: string, cause?: unknown) {
+    super(`The moment was missed: "${moment}". ${happened}`, { cause });
+    this.name = "MomentMissedError";
+  }
+}
+
 /** Freezes the app the moment `reached` holds and only then stops it, since a restore takes less time than a stop does to arrive. */
-async function stopTheAppOnce(reached: string): Promise<void> {
+async function stopTheAppOnce(
+  { moment, reached }: { moment: string; reached: string },
+  beginRestore: () => Promise<unknown>,
+): Promise<void> {
   const pid = await adbShell("pidof", ANDROID_TEST_APP_ID);
-  await asTheApp(
-    `${READ_COPIES}; earlier=$copies; until ${reached}; do :; done; kill -STOP ${pid}`,
+  await asTheApp(`rm -f ${WATCHING}`);
+  const watched = asTheApp(
+    `${READ_COPIES}; earlier=$copies; : > ${WATCHING}; until ${reached}; do [ $SECONDS -lt ${String(WATCH_ENDS_AFTER_S)} ] || exit 0; done; kill -STOP ${pid}; echo stopped`,
   );
+  let refusal: unknown;
+  const begun = pollUntil(
+    async () => ((await isOnPhone(WATCHING)) ? true : undefined),
+    ANSWER_TIMEOUT_MS,
+    "the shell that watches the restore",
+  ).then(() => {
+    beginRestore().catch((error: unknown) => {
+      refusal = error;
+    });
+  });
+  const [answer] = await Promise.all([watched, begun]);
   await adbShell("am", "force-stop", ANDROID_TEST_APP_ID);
+  await asTheApp(`rm -f ${WATCHING}`);
+  if (answer !== "stopped") {
+    throw new MomentMissedError(moment, "The watch ended first.", refusal);
+  }
+}
+
+async function holdsForTheApp(condition: string): Promise<boolean> {
+  return (await asTheApp(`if ${condition}; then echo yes; fi`)) === "yes";
+}
+
+async function isOnPhone(file: string): Promise<boolean> {
+  return holdsForTheApp(`[ -e ${file} ]`);
 }
 
 async function safetyCopiesRecorded(): Promise<number> {
@@ -754,7 +791,7 @@ describeOnEmulator("an Android restore the app is stopped in", (appSession) => {
           await call(session, "back_up_now");
 
           for (const stop of STOPPED_ONCE) {
-            const { moment, reached, copiesRecorded, isRestored } = stop;
+            const { moment, copiesRecorded, isRestored } = stop;
             await session.run(SHELF_A_SERIES(`Shelf ${moment}`));
             const before = await categories(session);
             const copiesBefore = await safetyCopies();
@@ -764,17 +801,27 @@ describeOnEmulator("an Android restore the app is stopped in", (appSession) => {
               throw new Error(`expected a preview, got ${chosen.kind}`);
             }
 
-            await session.run(
-              `setTimeout(() => { ${started("restore_backup", { handle: chosen.handle })} }, ${String(RESTORE_BEGINS_AFTER_MS)}); return true;`,
+            await stopTheAppOnce(stop, () =>
+              session.run(started("restore_backup", { handle: chosen.handle })),
             );
-            await stopTheAppOnce(reached);
             const recorded = (await safetyCopiesRecorded()) - recordedBefore;
+            const isCommitted = await holdsForTheApp(COMMITTED);
+            if (recorded !== copiesRecorded || isCommitted !== isRestored) {
+              throw new MomentMissedError(
+                moment,
+                `Safety copies recorded: ${String(recorded)}. Committed: ${String(isCommitted)}.`,
+              );
+            }
             await reopenTestApp(session);
 
-            expect(await categories(session), moment).toEqual(
-              isRestored ? exported : before,
-            );
-            expect(recorded, moment).toBe(copiesRecorded);
+            const after = await categories(session);
+            if (!isRestored && isDeepStrictEqual(after, exported)) {
+              throw new MomentMissedError(
+                moment,
+                "The library was restored before its folders were noted.",
+              );
+            }
+            expect(after, moment).toEqual(isRestored ? exported : before);
             await session.waitFor(
               isRestored
                 ? xpath(`//*[normalize-space()='${RESTORED_NOTICE}']`)
@@ -782,11 +829,7 @@ describeOnEmulator("an Android restore the app is stopped in", (appSession) => {
               ANSWER_TIMEOUT_MS,
             );
             await pollUntil(
-              async () =>
-                (await asTheApp(`ls ${RESTORE_NOTE} 2>/dev/null || true`)) ===
-                ""
-                  ? true
-                  : undefined,
+              async () => ((await isOnPhone(RESTORE_NOTE)) ? undefined : true),
               ANSWER_TIMEOUT_MS,
               "the note of the restore to go once it is told",
             );
