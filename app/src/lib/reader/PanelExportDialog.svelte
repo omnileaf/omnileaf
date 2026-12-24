@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { Channel } from "@tauri-apps/api/core";
   import { Dialog } from "bits-ui";
   import { onDestroy, tick, untrack } from "svelte";
 
@@ -34,8 +35,7 @@
         readonly kind: "review";
         readonly shown: Shown;
         readonly delivering: Delivery | undefined;
-      }
-    | { readonly kind: "saved"; readonly shown: Shown };
+      };
 
   let {
     isOpen,
@@ -46,6 +46,8 @@
     canShare,
     onClose,
     onClosed,
+    onSaved,
+    onOldFileGone,
     onReturnFocus,
   }: {
     isOpen: boolean;
@@ -56,13 +58,17 @@
     canShare: boolean;
     onClose: () => void;
     onClosed: () => void;
+    onSaved: () => void;
+    onOldFileGone: () => void;
     onReturnFocus: () => void;
   } = $props();
 
   const EDITING: Stage = { kind: "editing", isPreparing: false };
   const DELIVERIES = {
     save: {
-      deliver: leavingTheApp(commands.savePanelExport),
+      deliver: leavingTheApp((token: string, onWriting: () => void) =>
+        commands.savePanelExport(token, new Channel(onWriting)),
+      ),
       failed: m.reader_crop_save_failed,
     },
     share: {
@@ -82,15 +88,29 @@
   let heading: HTMLHeadingElement | null = $state(null);
   /** Counts what was asked for, so an answer to something the reader has since cancelled is told apart. */
   let asked = 0;
+  /** Held until the dialog is gone, since a modal dialog keeps a screen reader from hearing a notice behind it. */
+  let hasSavedToTell = false;
+  /** Whether a save has gone past the picker, where taking its picture back could cost the file it replaces. */
+  let isWriting = false;
+  let isGone = false;
   const isBusy = $derived(
     stage.kind === "editing"
       ? stage.isPreparing
-      : stage.kind === "review" && stage.delivering !== undefined,
+      : stage.delivering !== undefined,
   );
 
   onDestroy(() => {
+    isGone = true;
     turnTo(EDITING);
+    tellSaved();
   });
+
+  function tellSaved(): void {
+    if (hasSavedToTell) {
+      hasSavedToTell = false;
+      onSaved();
+    }
+  }
 
   function forget(token: string): void {
     void commands.discardPanelExport(token).catch(() => undefined);
@@ -196,11 +216,26 @@
     turnTo({ kind: "review", shown, delivering: delivery });
     message = "";
     const answer = await DELIVERIES[delivery]
-      .deliver(shown.token)
+      .deliver(shown.token, () => {
+        isWriting = ask === asked && isBusy;
+      })
       .catch(() => undefined);
     const outcome = answer?.status === "ok" ? answer.data : "failed";
+    isWriting = false;
+    if (isGone) {
+      if (outcome === "saved") {
+        onSaved();
+      } else if (outcome === "oldFileGone") {
+        onOldFileGone();
+      }
+      return;
+    }
     if (ask !== asked) {
-      message = outcome === "saved" ? m.reader_crop_saved() : message;
+      if (outcome === "saved") {
+        message = m.reader_crop_saved();
+      } else if (outcome === "oldFileGone") {
+        message = m.reader_crop_old_file_gone();
+      }
       return;
     }
     settle(outcome, { shown, delivery });
@@ -217,9 +252,8 @@
   ): void {
     switch (outcome) {
       case "saved":
-        turnTo({ kind: "saved", shown });
-        message = m.reader_crop_saved();
-        void focusHeading();
+        hasSavedToTell = true;
+        close();
         return;
       case "shared":
       case "cancelled":
@@ -227,9 +261,6 @@
         return;
       case "expired":
         edit(m.reader_crop_expired());
-        return;
-      case "nameTaken":
-        keepReviewing(shown, m.reader_crop_name_taken());
         return;
       case "placeRefused":
         keepReviewing(shown, m.save_place_refused());
@@ -239,6 +270,9 @@
         return;
       case "tooManyShares":
         keepReviewing(shown, m.reader_crop_too_many_shares());
+        return;
+      case "oldFileGone":
+        keepReviewing(shown, m.reader_crop_old_file_gone());
         return;
       case "failed":
       case "unavailable":
@@ -258,8 +292,11 @@
     onClose();
   }
 
-  /** Backing out of a review returns to the crop, and out of the crop to the reader. */
+  /** Backing out of a review returns to the crop, and out of the crop to the reader, but not out of a save being written. */
   export function goBack(): void {
+    if (isWriting) {
+      return;
+    }
     if (stage.kind === "review") {
       edit();
     } else {
@@ -279,6 +316,7 @@
   }
   onOpenChangeComplete={(open) => {
     if (!open) {
+      tellSaved();
       onClosed();
     }
   }}
@@ -364,10 +402,6 @@
           }}
         >
           {m.reader_review_crop()}
-        </Button>
-      {:else if stage.kind === "saved"}
-        <Button type="button" look="dialog-primary" onclick={close}>
-          {m.reader_crop_done()}
         </Button>
       {:else}
         <Button

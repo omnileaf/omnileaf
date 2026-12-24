@@ -147,7 +147,7 @@ export const commands = {
 	panelExportCapabilities: () => __TAURI_INVOKE<PanelExportCapabilities>("panel_export_capabilities"),
 	previewPanelExport: (request: PanelPreviewRequest) => typedError<PanelPreview, IpcError>(__TAURI_INVOKE("preview_panel_export", { request })),
 	discardPanelExport: (token: string) => __TAURI_INVOKE<void>("discard_panel_export", { token }),
-	savePanelExport: (token: string) => typedError<PanelExportOutcome, IpcError>(__TAURI_INVOKE("save_panel_export", { token })),
+	savePanelExport: (token: string, onWriting: Channel<null>) => typedError<PanelExportOutcome, IpcError>(__TAURI_INVOKE("save_panel_export", { token, onWriting })),
 	sharePanelExport: (token: string) => typedError<PanelExportOutcome, IpcError>(__TAURI_INVOKE("share_panel_export", { token })),
 	dropReadyBook: (generation: string) => __TAURI_INVOKE<void>("drop_ready_book", { generation }),
 	fileToOpen: () => typedError<{
@@ -1211,10 +1211,10 @@ export type PanelExportCapabilities = {
 };
 
 export type PanelExportOutcome = "cancelled" | "expired" | "failed" | 
-/**  The chosen name belongs to a file that is already there, which was left as it was. */
-"nameTaken" | 
 /**  The chosen place does not say whether the name belongs to a file that is already there. */
 "placeRefused" | 
+/**  The file the reader agreed to replace was emptied, and the picture is not in it. */
+"oldFileGone" | 
 /**  The save or share before it has not ended. */
 "busy" | 
 /**  Too many shared crops can still be read by the apps they went to. */

@@ -8,8 +8,6 @@ import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.minutes
 
-internal const val PANEL_FILE_NAME = "Omnileaf panel.png"
-
 /** Long enough to choose an app and write a message in it before that app reads the picture. */
 internal val SHARE_LIFETIME = 5.minutes
 private const val SHARES_AT_ONCE = 8
@@ -33,15 +31,21 @@ internal class PanelShares(
     private val now: () -> Long,
     private val revoke: (File) -> Unit,
 ) {
-    fun stage(png: ByteArray): StagedShare =
+    fun stage(
+        png: ByteArray,
+        name: String,
+    ): StagedShare =
         synchronized(SHARES_LOCK) {
             prune()
-            if (folders().size < SHARES_AT_ONCE) write(png) else StagedShare.Refused(PanelEnding.TooManyShares)
+            if (folders().size < SHARES_AT_ONCE) write(png, name) else StagedShare.Refused(PanelEnding.TooManyShares)
         }
 
-    private fun write(png: ByteArray): StagedShare {
+    private fun write(
+        png: ByteArray,
+        name: String,
+    ): StagedShare {
         val folder = File(root, UUID.randomUUID().toString())
-        val file = File(folder, PANEL_FILE_NAME)
+        val file = File(folder, name)
         return try {
             if (!folder.mkdirs()) throw IOException("make the folder of a share")
             file.writeBytes(png)
@@ -54,16 +58,18 @@ internal class PanelShares(
     }
 
     fun remove(file: File) {
-        synchronized(SHARES_LOCK) {
-            revoke(file)
-            file.parentFile?.deleteRecursively()
-        }
+        synchronized(SHARES_LOCK) { file.parentFile?.let(::end) }
+    }
+
+    private fun end(share: File) {
+        share.listFiles().orEmpty().forEach(revoke)
+        share.deleteRecursively()
     }
 
     /** Ends every share before its time; an app that already opened one keeps what it has read, which nothing can recall. */
     fun endAll() {
         synchronized(SHARES_LOCK) {
-            folders().forEach { remove(File(it, PANEL_FILE_NAME)) }
+            folders().forEach(::end)
         }
     }
 
@@ -86,7 +92,7 @@ internal class PanelShares(
     private fun prune(): List<Duration> =
         folders().mapNotNull { folder ->
             val left = left(folder)
-            if (!left.isPositive()) remove(File(folder, PANEL_FILE_NAME))
+            if (!left.isPositive()) end(folder)
             left.takeIf { it.isPositive() }
         }
 

@@ -3,6 +3,7 @@ import type { BrowserContext, Locator, Page } from "@playwright/test";
 import type { Platform, ReadingDirection } from "../../src/lib/ipc/bindings.ts";
 import type { FakeBackend } from "./fake-backend.ts";
 import {
+  boxesOverlap,
   boxOf,
   DEFAULT_BACKEND,
   expect,
@@ -32,6 +33,7 @@ import {
   READER_MORE,
   servePages,
 } from "./reader-book.ts";
+import { stopTheClock } from "./stopped-clock.ts";
 
 type Preview = Awaited<ReturnType<FakeBackend["previewPanelExport"]>>;
 type Outcome = Awaited<ReturnType<FakeBackend["savePanelExport"]>>;
@@ -54,6 +56,9 @@ const FIRST_CROP = {
   width: 1350,
   height: 2026,
 };
+const FRAMES_MS = 50;
+const OLD_FILE_GONE =
+  "The image couldn't be saved, and the old one is gone. Try again.";
 const WIDE = { width: 1001, height: 700 };
 
 type Asked = [command: string, ...given: unknown[]][];
@@ -218,6 +223,31 @@ async function rotatePage(page: Page, angle: string): Promise<void> {
   await expect(rotateRow(page)).toHaveCount(0);
 }
 
+function notice(page: Page, words: string): Locator {
+  return page
+    .getByRole("region", { name: "Notifications F6" })
+    .getByRole("listitem")
+    .filter({ hasText: words });
+}
+
+const savedNotice = (page: Page): Locator => notice(page, "Image saved.");
+
+const bottomBar = (page: Page): Locator =>
+  page
+    .locator("main > div")
+    .filter({ has: page.getByRole("slider", { name: "Page", exact: true }) });
+
+async function revoke(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    dispatchEvent(new Event("omnileaf-panel-export-revoked"));
+  });
+}
+
+async function saveReviewed(page: Page): Promise<void> {
+  const review = await openReview(page);
+  await review.getByRole("button", { name: "Save", exact: true }).click();
+}
+
 async function expectNoCropOffered(page: Page): Promise<void> {
   await openMore(page);
   await expect(page.getByText("Jump to page", { exact: true })).toBeVisible();
@@ -280,13 +310,177 @@ test.describe("saving a panel", { tag: "@native" }, () => {
     }
 
     await review.getByRole("button", { name: "Save", exact: true }).click();
-    await expect(review.getByRole("status")).toHaveText("Image saved.");
+    await expect(savedNotice(page)).toBeVisible();
     expect(askedOf(asked, "savePanelExport")).toEqual([TOKEN]);
-    await review.getByRole("button", { name: "Done" }).click();
     await expect(page.getByRole("dialog")).toHaveCount(0);
     await expect(page.getByRole("button", { name: READER_MORE })).toBeFocused();
     await page.keyboard.press("ArrowRight");
     await expect(pageImage(page, 2)).toBeVisible();
+  });
+
+  test("says a saved panel is saved over the page as it was", async ({
+    context,
+    platform,
+  }) => {
+    const { page, asked } = await reading(
+      { savePanelExport: () => "saved" },
+      { fit: "width" },
+    )({ context, platform });
+    await expect(pageImage(page, 1)).toBeVisible();
+    await page.keyboard.press("ArrowRight");
+    await expect(pageImage(page, 2)).toBeVisible();
+    const unzoomed = await boxOf(pageImage(page, 2));
+    await page.keyboard.press(`${commandKey(platform)}+=`);
+    await expect
+      .poll(async () => (await boxOf(pageImage(page, 2))).width)
+      .toBeGreaterThan(unzoomed.width);
+    const before = await boxOf(pageImage(page, 2));
+    const dialog = await openCrop(page, 2);
+    await dialog.getByRole("button", { name: "Review crop" }).click();
+
+    await reviewDialog(page)
+      .getByRole("button", { name: "Save", exact: true })
+      .click();
+
+    await expect(savedNotice(page)).toBeVisible();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    expect(await boxOf(pageImage(page, 2))).toEqual(before);
+    expect(pagesShown(asked).filter((shown) => shown !== 0)).toEqual([1]);
+    await expect(savedNotice(page).getByRole("button")).toHaveAccessibleName(
+      "Dismiss",
+    );
+    await expect(
+      savedNotice(page).locator("xpath=ancestor::*[@aria-live='polite']"),
+    ).toHaveCount(1);
+  });
+
+  test("keeps the saved notice clear of the bottom bar, and in place without it", async ({
+    context,
+    platform,
+  }) => {
+    await context.clock.install();
+    const { page } = await reading({ savePanelExport: () => "saved" })({
+      context,
+      platform,
+    });
+    const review = await openReview(page);
+    await stopTheClock(page);
+
+    await review.getByRole("button", { name: "Save", exact: true }).click();
+    await expect
+      .poll(async () => {
+        await page.clock.runFor(FRAMES_MS);
+        return savedNotice(page).isVisible();
+      })
+      .toBe(true);
+
+    await expect(
+      page.getByRole("button", { name: "Hide the controls", exact: true }),
+    ).toBeVisible();
+    await expect
+      .poll(async () =>
+        boxesOverlap(
+          await boxOf(savedNotice(page)),
+          await boxOf(bottomBar(page)),
+        ),
+      )
+      .toBe(false);
+
+    await page.keyboard.press("m");
+    await expect(
+      page.getByRole("button", { name: "Show the controls", exact: true }),
+    ).toBeVisible();
+    await expect(savedNotice(page)).toBeInViewport({ ratio: 1 });
+  });
+
+  test("says a panel is saved even when the crop is taken away as it closes", async ({
+    context,
+    platform,
+  }) => {
+    const pending = Promise.withResolvers<Outcome>();
+    const { page } = await reading({
+      savePanelExport: () => pending.promise,
+    })({ context, platform });
+    await saveReviewed(page);
+    await page.evaluate(() => {
+      const watcher = new MutationObserver(() => {
+        if (document.querySelector('[role="dialog"][data-state="closed"]')) {
+          watcher.disconnect();
+          dispatchEvent(new Event("omnileaf-panel-export-revoked"));
+        }
+      });
+      watcher.observe(document.body, { attributes: true, subtree: true });
+    });
+
+    pending.resolve("saved");
+
+    await expect(savedNotice(page)).toBeVisible();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+  });
+
+  test("says a panel is saved when the reader goes as the save ends, and leaves a newer crop open", async ({
+    context,
+    platform,
+  }) => {
+    const pending = Promise.withResolvers<Outcome>();
+    const { page } = await reading({
+      savePanelExport: () => pending.promise,
+    })({ context, platform });
+    await saveReviewed(page);
+    await revoke(page);
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    const newer = await openCrop(page);
+
+    pending.resolve("saved");
+
+    await expect(page.getByText("Image saved.")).toBeAttached();
+    await expect(newer).toBeVisible();
+    await expect(
+      newer.getByRole("button", { name: "Review crop" }),
+    ).toBeEnabled();
+  });
+
+  test("says the old image is gone when the reader goes while the new one is written", async ({
+    context,
+    platform,
+  }) => {
+    const pending = Promise.withResolvers<Outcome>();
+    const told = Promise.withResolvers<null>();
+    const { page } = await reading({
+      savePanelExport: async (_token, onWriting) => {
+        await onWriting.send(null);
+        told.resolve(null);
+        return pending.promise;
+      },
+    })({ context, platform });
+    await saveReviewed(page);
+    await told.promise;
+    await revoke(page);
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+
+    pending.resolve("oldFileGone");
+
+    await expect(notice(page, OLD_FILE_GONE)).toBeVisible();
+    await expect(savedNotice(page)).toHaveCount(0);
+  });
+
+  test("says the old image is gone in the crop when Back came just before the writing began", async ({
+    context,
+    platform,
+  }) => {
+    const pending = Promise.withResolvers<Outcome>();
+    const { page } = await reading({
+      savePanelExport: () => pending.promise,
+    })({ context, platform });
+    await saveReviewed(page);
+    await page.keyboard.press("Escape");
+    await expect(cropDialog(page)).toBeVisible();
+
+    pending.resolve("oldFileGone");
+
+    await expect(cropDialog(page).getByRole("status")).toHaveText(
+      OLD_FILE_GONE,
+    );
   });
 
   test("crops and confirms with the keyboard alone", async ({
@@ -320,9 +514,7 @@ test.describe("saving a panel", { tag: "@native" }, () => {
       .getByRole("button", { name: "Save", exact: true })
       .press("Enter");
 
-    await expect(reviewDialog(page).getByRole("status")).toHaveText(
-      "Image saved.",
-    );
+    await expect(savedNotice(page)).toBeVisible();
     expect(askedOf(asked, "previewPanelExport")).toEqual([
       { ...FIRST_CROP, x: 235, y: 338, width: 1339, height: 2025 },
     ]);
@@ -511,7 +703,7 @@ test.describe("saving a panel", { tag: "@native" }, () => {
     context,
     platform,
   }) => {
-    const outcomes: Outcome[] = ["nameTaken", "failed", "cancelled"];
+    const outcomes: Outcome[] = ["placeRefused", "failed", "cancelled"];
     const { page, asked } = await reading({
       savePanelExport: () => outcomes.shift() ?? "failed",
     })({ context, platform });
@@ -520,7 +712,7 @@ test.describe("saving a panel", { tag: "@native" }, () => {
 
     await save.click();
     await expect(review.getByRole("status")).toHaveText(
-      "A file with that name is already there. Choose another name.",
+      "Can't save here. Choose another place.",
     );
     await save.click();
     await expect(review.getByRole("status")).toHaveText(
@@ -546,6 +738,7 @@ test.describe("saving a panel", { tag: "@native" }, () => {
 
   for (const [delivery, outcome, message] of [
     ["Save", "placeRefused", "Can't save here. Choose another place."],
+    ["Save", "oldFileGone", OLD_FILE_GONE],
     ["Save", "busy", "Still working on the last one."],
     ["Share", "tooManyShares", "Too many shares. Try again in a few minutes."],
     ["Share", "failed", "The image couldn't be shared. Try again."],
@@ -563,6 +756,7 @@ test.describe("saving a panel", { tag: "@native" }, () => {
       await review.getByRole("button", { name: delivery, exact: true }).click();
 
       await expect(review.getByRole("status")).toHaveText(message);
+      await expect(savedNotice(page)).toHaveCount(0);
       await expect(
         review.getByRole("img", { name: "Selected panel" }),
       ).toBeVisible();
@@ -593,10 +787,7 @@ test.describe("saving a panel", { tag: "@native" }, () => {
 
   const HIDING = {
     "Screenshot mode": pressScreenshotMode,
-    "the lock screen": (page: Page) =>
-      page.evaluate(() =>
-        dispatchEvent(new Event("omnileaf-panel-export-revoked")),
-      ),
+    "the lock screen": revoke,
   } as const;
 
   for (const [name, hide] of Object.entries(HIDING)) {
@@ -719,6 +910,48 @@ test.describe("saving a panel", { tag: "@native" }, () => {
     ).toBeEnabled();
     await expect(cropDialog(page).getByRole("status")).toHaveText("");
   });
+
+  for (const [ending, outcome] of [
+    ["ends in a notice", "saved"],
+    ["ends in a reason", "failed"],
+  ] as const) {
+    test(`a save being written keeps the dialog through Back until it ${ending}`, async ({
+      context,
+      platform,
+    }) => {
+      const pending = Promise.withResolvers<Outcome>();
+      const told = Promise.withResolvers<null>();
+      const { page, asked } = await reading({
+        savePanelExport: async (_token, onWriting) => {
+          await onWriting.send(null);
+          told.resolve(null);
+          return pending.promise;
+        },
+      })({ context, platform });
+      const review = await openReview(page);
+      const save = review.getByRole("button", { name: "Save", exact: true });
+      await save.click();
+      await told.promise;
+
+      await page.keyboard.press("Escape");
+      await page.keyboard.press("Escape");
+
+      await expect(review).toBeVisible();
+      await expect(save).toBeDisabled();
+      expect(askedOf(asked, "discardPanelExport")).toEqual([]);
+      pending.resolve(outcome);
+      if (outcome === "saved") {
+        await expect(savedNotice(page)).toBeVisible();
+        await expect(page.getByRole("dialog")).toHaveCount(0);
+      } else {
+        await expect(review.getByRole("status")).toHaveText(
+          "The image couldn't be saved. Try again.",
+        );
+        await page.keyboard.press("Escape");
+        await expect(cropDialog(page)).toBeVisible();
+      }
+    });
+  }
 });
 
 for (const stage of ["crop", "review"] as const) {

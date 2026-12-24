@@ -16,11 +16,6 @@ internal enum class BackupEnding(
 
 /** A document the reader picked for a backup, which may be an older backup they agreed to replace. */
 internal interface BackupDocument : PickedDocument {
-    val id: String
-
-    /** The size the provider gives the document, or null where it gives none or two that differ. */
-    fun size(): Long?
-
     /** Makes an empty document in the same folder. */
     fun makeBeside(): Beside
 

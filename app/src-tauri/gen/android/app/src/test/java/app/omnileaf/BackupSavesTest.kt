@@ -64,6 +64,8 @@ private class FolderDocument(
         return known ?: if (folder.fileAt(name).bytes.isEmpty()) DocumentContent.NOTHING else DocumentContent.SOMETHING
     }
 
+    override fun isEmptyFile() = folder.fileAt(name).bytes.isEmpty()
+
     override fun size() =
         folder
             .fileAt(name)
@@ -88,6 +90,9 @@ private class FolderDocument(
             }
         }
     }
+
+    override fun replace(mayEmpty: () -> Boolean): OutputStream? =
+        throw AssertionError("a backup never empties a document that holds something")
 
     override fun read(): InputStream? = folder.readBack(folder.fileAt(name).bytes)
 

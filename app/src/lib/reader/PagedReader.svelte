@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { BookOpen, Maximize, Languages } from "@lucide/svelte";
+  import { BookOpen, CircleCheck, Maximize, Languages } from "@lucide/svelte";
   import { onDestroy, onMount, tick, untrack } from "svelte";
   import type { Attachment } from "svelte/attachments";
   import { on } from "svelte/events";
@@ -31,7 +31,11 @@
   import ReaderBackSwipe from "#lib/navigation/ReaderBackSwipe.svelte";
   import type { SwipedScreen } from "#lib/navigation/swiped-screen.svelte.ts";
   import { offerLibraryUndo } from "#lib/notices/offer-library-undo.ts";
-  import { MAY_LAPSE, noticeFailureOf } from "#lib/notices/notice-failure.ts";
+  import {
+    MAY_LAPSE,
+    noticeFailure,
+    noticeFailureOf,
+  } from "#lib/notices/notice-failure.ts";
   import { getNotices } from "#lib/notices/notices.ts";
   import { getReaderBookmarks } from "#lib/reader/reader-bookmarks.svelte.ts";
   import { isPointer, phoneOf, usesCommandKey } from "#lib/page/platform.ts";
@@ -613,6 +617,14 @@
   function closePanelExport(): void {
     isPanelExportOpen = false;
     holdControls(false);
+  }
+
+  function sayPanelSaved(): void {
+    notices.show({
+      tone: "plain",
+      icon: CircleCheck,
+      title: m.reader_crop_saved(),
+    });
   }
 
   /** Takes the crop off the screen at once, with no motion that would still show it. */
@@ -3038,6 +3050,10 @@
         onClose={closePanelExport}
         onClosed={() => {
           panelExport = undefined;
+        }}
+        onSaved={sayPanelSaved}
+        onOldFileGone={() => {
+          noticeFailure(notices, m.reader_crop_old_file_gone());
         }}
         onReturnFocus={() => {
           moreMenu?.focusTrigger();

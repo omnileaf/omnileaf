@@ -3,6 +3,8 @@ package app.omnileaf
 import android.app.Activity
 import android.content.ActivityNotFoundException
 import android.content.Intent
+import android.net.Uri
+import android.provider.DocumentsContract
 import android.webkit.WebView
 import androidx.activity.result.ActivityResult
 import androidx.appcompat.app.AppCompatActivity
@@ -15,7 +17,6 @@ import app.tauri.plugin.JSObject
 import app.tauri.plugin.Plugin
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
-import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 
 internal const val PNG_TYPE = "image/png"
@@ -23,9 +24,23 @@ internal const val PNG_TYPE = "image/png"
 internal val PANEL_WORK: ExecutorService =
     Executors.newCachedThreadPool { run -> Thread(run, "panel-export").apply { isDaemon = true } }
 
+/** One for the app, since a save the reader was told had failed can outlive the screen that began it. */
+private val SAVES = PanelSaves()
+
+@InvokeArg
+class ProposedPanelArgs {
+    lateinit var name: String
+}
+
 @InvokeArg
 class ApprovedPanelArgs {
     lateinit var token: String
+}
+
+@InvokeArg
+class ApprovedShareArgs {
+    lateinit var token: String
+    lateinit var name: String
 }
 
 @TauriPlugin
@@ -33,7 +48,7 @@ class PanelExportPlugin(
     private val activity: Activity,
 ) : Plugin(activity) {
     private val previews: PanelPreviews = NativePanelPreviews
-    private val picked = AtomicReference<PickedDocument>()
+    private val picked = AtomicReference<PickedPanel.Usable>()
     private val sheet = PanelShareSheet(activity.applicationContext)
 
     override fun load(webView: WebView) {
@@ -46,11 +61,12 @@ class PanelExportPlugin(
 
     @Command
     fun pickPanelDocument(invoke: Invoke) {
+        val name = invoke.parseArgs(ProposedPanelArgs::class.java).name
         val picker =
             Intent(Intent.ACTION_CREATE_DOCUMENT)
                 .addCategory(Intent.CATEGORY_OPENABLE)
                 .setType(PNG_TYPE)
-                .putExtra(Intent.EXTRA_TITLE, PANEL_FILE_NAME)
+                .putExtra(Intent.EXTRA_TITLE, name)
         try {
             startActivityForResult(invoke, picker, "panelDocumentPicked")
         } catch (_: ActivityNotFoundException) {
@@ -71,26 +87,42 @@ class PanelExportPlugin(
         when (pickedBackup(isAccepted, isCancelled, uri?.scheme)) {
             PickedBackup.Cancelled -> answer(invoke, PanelEnding.Cancelled)
             PickedBackup.Failed -> answer(invoke, PanelEnding.Failed)
-            PickedBackup.Ready -> keep(invoke, ProviderDocument(ResolverAccess(requireNotNull(uri), activity.applicationContext)))
+            PickedBackup.Ready -> keep(invoke, requireNotNull(uri))
         }
     }
 
     private fun keep(
         invoke: Invoke,
-        document: PickedDocument,
+        uri: Uri,
     ) {
+        val context = activity.applicationContext
+        val document = ProviderDocument(ResolverAccess(uri, context))
+        val pick = { document.picked { DocumentsContract.isDocumentUri(context, uri) && !DocumentsContract.isTreeUri(uri) } }
         PANEL_WORK.execute {
-            val ending = TimedSteps().run(transferLimit(0), document::picked) ?: PanelEnding.Failed
-            if (ending == PanelEnding.Picked) picked.set(document)
+            val ending =
+                when (val panel = TimedSteps().run(transferLimit(0), pick)) {
+                    null -> {
+                        PanelEnding.Failed
+                    }
+
+                    PickedPanel.Unknown -> {
+                        PanelEnding.PlaceRefused
+                    }
+
+                    is PickedPanel.Usable -> {
+                        picked.set(panel)
+                        PanelEnding.Picked
+                    }
+                }
             answer(invoke, ending)
         }
     }
 
     @Command
     fun discardPanelDocument(invoke: Invoke) {
-        val document = picked.getAndSet(null)
+        val panel = picked.getAndSet(null)
         PANEL_WORK.execute {
-            document?.let { TimedSteps().run(transferLimit(0), { it.discard() }) }
+            panel?.let { SAVES.discard(it, transferLimit(0)) }
             answer(invoke, PanelEnding.Cancelled)
         }
     }
@@ -98,35 +130,27 @@ class PanelExportPlugin(
     @Command
     fun savePanel(invoke: Invoke) {
         val token = invoke.parseArgs(ApprovedPanelArgs::class.java).token
-        val document = picked.getAndSet(null) ?: return answer(invoke, PanelEnding.Failed)
+        val panel = picked.getAndSet(null) ?: return answer(invoke, PanelEnding.Failed)
         PANEL_WORK.execute {
             val png = previews.png(token)
-            val isAwaited = AtomicBoolean(true)
-            val permission = SavePermission(isLive = { previews.isLive(token) }, isAwaited = isAwaited::get)
-            val ending =
-                TimedSteps().run(
-                    transferLimit(2L * (png?.size ?: 0)),
-                    { savePanel(document, png, permission) },
-                    { late -> if (late == PanelEnding.Saved) document.delete() },
-                )
-            isAwaited.set(false)
-            answer(invoke, ending ?: PanelEnding.Failed)
+            val limit = transferLimit(2L * (png?.size ?: 0))
+            answer(invoke, SAVES.save(panel, png, limit) { previews.isLive(token) })
         }
     }
 
     @Command
     fun sharePanel(invoke: Invoke) {
-        val token = invoke.parseArgs(ApprovedPanelArgs::class.java).token
+        val share = invoke.parseArgs(ApprovedShareArgs::class.java)
         PANEL_WORK.execute {
-            val png = previews.png(token) ?: return@execute answer(invoke, PanelEnding.Expired)
-            when (val staged = sheet.shares.stage(png)) {
+            val png = previews.png(share.token) ?: return@execute answer(invoke, PanelEnding.Expired)
+            when (val staged = sheet.shares.stage(png, share.name)) {
                 is StagedShare.Refused -> {
                     answer(invoke, staged.ending)
                 }
 
                 is StagedShare.Ready -> {
                     activity.runOnUiThread {
-                        answer(invoke, sharePanel(staged.file, { previews.isLive(token) }, sheet.shares, sheet::open))
+                        answer(invoke, sharePanel(staged.file, { previews.isLive(share.token) }, sheet.shares, sheet::open))
                         PANEL_WORK.execute(sheet::endSharesInTime)
                     }
                 }
