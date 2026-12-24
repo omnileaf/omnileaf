@@ -2340,7 +2340,9 @@ fn stage_partial_v79_replacement(shelf: &Shelf, other: &Path, matching: BookId) 
         .unwrap();
     connection
         .execute_batch(
-            "DROP TRIGGER book_pages_kept_after_delete;
+            "DROP TRIGGER book_ever_held_after_insert;
+         DROP TABLE book_ever_held;
+         DROP TRIGGER book_pages_kept_after_delete;
          DROP TABLE kept_book_pages;
          DROP TABLE book_bookmark_note;
          DROP INDEX book_by_digested_content;
