@@ -179,6 +179,7 @@
   } from "#lib/page/top-bar.ts";
   import { phoneAction } from "#lib/page/action-group.ts";
   import { commandBarLook } from "#lib/page/command-bar-look.ts";
+  import { NewestRead } from "#lib/page/newest-read.ts";
   import { getNeedsAttention } from "#lib/problems/needs-attention.svelte.ts";
   import NeedsAttentionBarButton from "#lib/problems/NeedsAttentionBarButton.svelte";
   import NeedsAttentionDot from "#lib/problems/NeedsAttentionDot.svelte";
@@ -541,11 +542,17 @@
     )?.dataset.folderNoticeId;
   }
 
+  const folderReads = new NewestRead();
+
   async function loadMissingFolders(): Promise<void> {
+    const isNewest = folderReads.begin();
     const [missing, hidden] = await Promise.all([
       commands.missingLibraryFolders(),
       commands.libraryHiddenSeriesCount(),
     ]);
+    if (!isNewest()) {
+      return;
+    }
     if (missing.status === "ok") {
       const focusedId = focusedFolderNoticeId();
       if (
@@ -1548,6 +1555,7 @@
     }, reportFailure);
     return () => {
       stopListening();
+      folderReads.end();
       stopRestoringFolderNotices();
       folderNotices.withdrawAll();
     };

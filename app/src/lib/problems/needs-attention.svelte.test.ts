@@ -104,6 +104,57 @@ test("keeps what it had and reports the error when the folders can't be read", a
   ]);
 });
 
+type FoldersAnswer = Awaited<
+  ReturnType<ConstructorParameters<typeof NeedsAttention>[0]["missingFolders"]>
+>;
+
+function gatheringWhenAnswered() {
+  const answers: PromiseWithResolvers<FoldersAnswer>[] = [];
+  const reported: IpcError[] = [];
+  const attention = new NeedsAttention(
+    {
+      missingFolders: () => {
+        const answer = Promise.withResolvers<FoldersAnswer>();
+        answers.push(answer);
+        return answer.promise;
+      },
+      storageUse: () => undefined,
+    },
+    (error) => {
+      reported.push(error);
+    },
+  );
+  return { attention, answers, reported };
+}
+
+test("keeps to the newer answer when an older one comes after it", async () => {
+  const { attention, answers, reported } = gatheringWhenAnswered();
+  const older = attention.gather();
+  const middle = attention.gather();
+  const newer = attention.gather();
+
+  answers[2]?.resolve({ status: "ok", data: [] });
+  await newer;
+  answers[0]?.resolve({ status: "ok", data: [COMICS] });
+  answers[1]?.resolve({ status: "error", error: UNREADABLE });
+  await Promise.all([older, middle]);
+
+  expect([attention.problems, reported]).toEqual([[], []]);
+});
+
+test("drops an answer that comes once it has stopped, and one asked for since", async () => {
+  const { attention, answers, reported } = gatheringWhenAnswered();
+  const before = attention.gather();
+  attention.stop();
+  const since = attention.gather();
+
+  answers[0]?.resolve({ status: "ok", data: [COMICS] });
+  answers[1]?.resolve({ status: "error", error: UNREADABLE });
+  await Promise.all([before, since]);
+
+  expect([attention.problems, reported]).toEqual([[], []]);
+});
+
 const LOW: StorageUse = {
   omnileafBytes: 1_440_000_000,
   cachedPagesBytes: 1_200_000_000,

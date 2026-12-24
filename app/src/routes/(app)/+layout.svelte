@@ -271,7 +271,10 @@
     const stopListening = listenForLibraryChanges(() => {
       void needsAttention.gather();
     }, reportFailure);
-    return stopListening;
+    return () => {
+      stopListening();
+      needsAttention.stop();
+    };
   });
 </script>
 
