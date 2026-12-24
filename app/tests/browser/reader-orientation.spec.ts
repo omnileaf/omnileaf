@@ -16,6 +16,11 @@ import {
   servePages,
   waitForTheBook,
 } from "./reader-book.ts";
+import {
+  leaveBookmarkNotes,
+  openBookmarkNotes,
+  showReadingSettingsTab,
+} from "./reading-settings-tabs.ts";
 
 async function openReader(page: Page): Promise<void> {
   await servePages(page);
@@ -37,6 +42,7 @@ async function openSettings(page: Page): Promise<void> {
     page,
     page.getByRole("button", { name: "Reading settings", exact: true }),
   );
+  await showReadingSettingsTab(page, "Controls");
 }
 
 test.describe("reader orientation on Android", () => {
@@ -160,25 +166,21 @@ test.describe("reader orientation on Android", () => {
       name: "Orientation preference",
     });
     const landscape = group.getByRole("radio", { name: "Landscape" });
-    const notes = page.getByRole("button", {
-      name: "Bookmark notes",
-      exact: true,
-    });
     await landscape.click();
     await expect.poll(() => requests).toEqual(["followDevice", "landscape"]);
 
-    await notes.click();
+    await openBookmarkNotes(page);
     await expect(group).toHaveCount(0);
-    await notes.click();
+    await leaveBookmarkNotes(page, "Controls");
     await expect(landscape).toBeChecked();
 
-    await notes.click();
+    await openBookmarkNotes(page);
     supported = false;
     await page.setViewportSize({ width: 392, height: 844 });
     await expect
       .poll(() => requests)
       .toEqual(["followDevice", "landscape", "followDevice"]);
-    await notes.click();
+    await leaveBookmarkNotes(page, "Controls");
     await expect(
       page.getByText("Orientation preferences are unavailable in this window."),
     ).toBeVisible();
