@@ -3,4 +3,4 @@ type: fix
 area: reader
 credit: [kaiserbh]
 ---
-On Android, sharing a panel now ends as soon as Omnileaf locks, Screenshot mode turns on or the book becomes hidden as 18+. The app you shared to can no longer open the picture, and no share sheet stays open over the lock.
+A shared panel's link stops working when the app locks, when Screenshot mode turns on, or when its book is hidden or blurred as 18+. An app that has already opened the picture keeps it.
