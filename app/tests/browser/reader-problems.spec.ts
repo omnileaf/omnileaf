@@ -22,6 +22,8 @@ import {
 const PLACE = {
   id: BOOK_ID,
   title: BOOK_TITLE,
+  kind: null,
+  numbers: null,
   series: BOOK_SERIES_ID,
   seriesNumber: 1,
   seriesTitle: BOOK_SERIES_TITLE,

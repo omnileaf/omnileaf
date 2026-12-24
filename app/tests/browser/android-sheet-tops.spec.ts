@@ -192,6 +192,7 @@ function bookAt(index: number): WireBook {
     id: `0190a3e4-0000-8000-8000-0000000000${(0xb0 + index).toString(16)}`,
     position: index + 1,
     title: `${BOOK_SERIES_TITLE} v${String(index + 1).padStart(2, "0")}`,
+    ownTitle: null,
     addedAtMs: 0,
     reading: { state: "notStarted" },
     pageCount: 30,

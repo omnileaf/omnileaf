@@ -53,6 +53,7 @@ import {
   lastVolume,
   missingVolumes,
   numberingSummary,
+  ownTitleOf,
   sectionsOf,
   volumeCountOf,
   volumesReadOf,
@@ -1850,6 +1851,7 @@ export function sampleBackend(
         return {
           id,
           title: book.title,
+          ...kindAndNumbersOf(book),
           series: sampleSeriesId(series.number),
           seriesNumber: series.number,
           seriesTitle: titleOf(series),
@@ -2023,6 +2025,7 @@ export function sampleBackend(
       id,
       position: index + 1,
       title: book.title,
+      ownTitle: ownTitleOf(book),
       cover: foundCoverOf(series, book, index),
       addedAtMs: addedAt(series) - (series.books.length - index) * DAY_MS,
       reading: wireReading(book.reading),
@@ -2063,6 +2066,7 @@ export function sampleBackend(
       : {
           id: bookIdIn(series, index),
           title: book.title,
+          ownTitle: ownTitleOf(book),
           cover: foundCoverOf(series, book, index),
           reading: wireReading(book.reading),
           ...kindAndNumbersOf(book),
@@ -2092,6 +2096,7 @@ export function sampleBackend(
           {
             book: bookIdIn(series, index),
             bookTitle: book.title,
+            ...kindAndNumbersOf(book),
             series: sampleSeriesId(series.number),
             seriesNumber: series.number,
             seriesTitle,

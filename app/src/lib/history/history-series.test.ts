@@ -26,6 +26,8 @@ function readOn(
     seriesNumber,
     seriesTitle: "Same title",
     bookTitle: `Volume ${String(bookNumber)}`,
+    kind: null,
+    numbers: null,
     position: bookNumber,
     cover: null,
     startedAtMs: 0,

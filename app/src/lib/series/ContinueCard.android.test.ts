@@ -24,6 +24,7 @@ const BOOK: SeriesBook = {
   id: "0190a3e4-0000-8000-8000-0000000000b1" as SeriesBook["id"],
   position: 3,
   title: "Volume 3",
+  ownTitle: null,
   cover: null,
   addedAtMs: 0,
   reading: { state: "started", page: 14 },

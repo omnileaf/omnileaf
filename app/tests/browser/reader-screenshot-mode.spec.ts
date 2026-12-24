@@ -36,6 +36,8 @@ const REAL_NAMES = [
 const PLACE = {
   id: BOOK_ID,
   title: BOOK_TITLE,
+  kind: null,
+  numbers: null,
   series: BOOK_SERIES_ID,
   seriesNumber: 1,
   seriesTitle: BOOK_SERIES_TITLE,
@@ -56,6 +58,7 @@ function shelfBook(index: number, title: string, id: string): WireBook {
     id,
     position: index + 1,
     title,
+    ownTitle: null,
     addedAtMs: 0,
     reading: { state: "notStarted" },
     pageCount: PAGE_COUNT,

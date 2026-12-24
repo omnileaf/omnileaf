@@ -110,6 +110,7 @@ export class SectionShelf {
       id: `0190a3e4-0000-8000-8000-${String(index + 1).padStart(12, "0")}`,
       position: index + 1,
       title: fileName(book),
+      ownTitle: null,
       cover: null,
       addedAtMs: ADDED_AT_MS,
       reading: book.reading ?? { state: "notStarted" },

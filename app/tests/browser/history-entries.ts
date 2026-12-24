@@ -32,6 +32,8 @@ export function entry(
   return {
     book: bookId(number),
     bookTitle: bookTitle(number),
+    kind: null,
+    numbers: null,
     series: seriesId(number),
     seriesNumber: number,
     seriesTitle: seriesTitle(number),

@@ -62,6 +62,8 @@ function withFileItCantOpen(platform: (typeof PLATFORMS)[number]): FakeBackend {
     bookPlace: () => ({
       id: BOOK_ID,
       title: LONG_FOLDER_NAME,
+      kind: null,
+      numbers: null,
       series: BOOK_SERIES_ID,
       seriesNumber: 1,
       seriesTitle: BOOK_SERIES_TITLE,

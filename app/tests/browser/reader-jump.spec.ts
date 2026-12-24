@@ -45,6 +45,7 @@ function bookAt(index: number, change: Partial<WireBook> = {}): WireBook {
     id,
     position: index + 1,
     title: `${BOOK_SERIES_TITLE} v${String(index + 1).padStart(2, "0")}`,
+    ownTitle: null,
     addedAtMs: 0,
     reading: index === 0 ? { state: "read" } : { state: "notStarted" },
     pageCount: PAGES,

@@ -21,6 +21,7 @@ function bookNumbered(position: number): SeriesBook {
     id: `0190a3e4-0000-8000-8000-00000000b${String(position).padStart(3, "0")}` as BookId,
     position,
     title: `Volume ${String(position)}`,
+    ownTitle: null,
     cover: null,
     addedAtMs: 0,
     reading: { state: "notStarted" },
