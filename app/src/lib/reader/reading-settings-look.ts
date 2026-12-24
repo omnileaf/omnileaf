@@ -20,6 +20,7 @@ export interface ReadingSettingsSheetLook {
   readonly body: string;
   readonly list: string;
   readonly height?: string;
+  readonly handle?: string;
   readonly surface: string;
   readonly phone?: PhonePlatform;
   readonly tabs?: ReadingSettingsTabsLook;
@@ -39,7 +40,8 @@ const PHONE_LOOKS: Readonly<Record<PhonePlatform, ReadingSettingsSheetLook>> = {
   android: {
     phone: "android",
     backdrop: "clear",
-    header: "flex items-center ps-lg pe-sm",
+    handle: "absolute inset-bs-none pbs-reader-sheet-grip",
+    header: "flex items-center ps-lg pe-sm pbs-md",
     title: "flex-1 text-title font-semibold",
     body: ANDROID_SHEET_INLINE,
     list: "",

@@ -81,6 +81,7 @@
     backdrop = "dimmed",
     ground = "plain",
     readerStops,
+    readerHandle,
     reportsGenericHeight = false,
     onReaderHeight,
     movesWith = "sheets",
@@ -96,6 +97,7 @@
     backdrop?: SheetBackdrop;
     ground?: SheetGround;
     readerStops?: boolean | undefined;
+    readerHandle?: string | undefined;
     reportsGenericHeight?: boolean;
     onReaderHeight?: ((height: number) => void) | undefined;
     movesWith?: "sheets" | "reader";
@@ -197,7 +199,7 @@
               readerDrag.keyPressed(event, readerSizes);
             }
           },
-          class: READER_HANDLE,
+          class: cn(READER_HANDLE, readerHandle),
         }
       : isAndroidPhone
         ? {

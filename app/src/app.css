@@ -751,6 +751,7 @@
   );
   --spacing-reader-settings-room: calc(var(--spacing-safe-end) + 24.5rem);
   --spacing-reader-sheet: 85dvh;
+  --spacing-reader-sheet-grip: 0.625rem;
   --spacing-reader-light: 17.5rem;
   --spacing-reader-light-card: 18rem;
   --spacing-reader-menu: 17.5rem;
