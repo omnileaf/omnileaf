@@ -12,6 +12,7 @@ import {
 
 const SHARED = "omnileaf.readerSettings.all";
 const SERIES = `omnileaf.readerSettings.series.${BOOK_SERIES_ID}`;
+const BESIDE_THE_MENU = 8;
 const READER_FILTER = "Page filter";
 
 function setting(page: Page): Locator {
@@ -227,7 +228,7 @@ test.describe("page filters", { tag: "@native" }, () => {
           page.getByRole("heading", { name: "Reading settings" }),
         );
         await page.mouse.click(
-          heading.x + heading.width / 2,
+          heading.x - BESIDE_THE_MENU,
           heading.y + heading.height / 2,
         );
       } else {

@@ -2,7 +2,7 @@
   import { tick } from "svelte";
   import { Button } from "#lib/components/ui/button/index.ts";
   import { NativeSelect } from "#lib/components/ui/native-select/index.ts";
-  import { FILTER_SETTING_LABEL_TYPE } from "#lib/library/filter-sheet-look.ts";
+  import { OutlinedSelect } from "#lib/components/ui/outlined-field/index.ts";
   import { m } from "#lib/paraglide/messages.js";
 
   import { getReaderChrome } from "./reader-chrome.svelte.ts";
@@ -13,6 +13,7 @@
   } from "./reader-settings.svelte.ts";
   import { revealInSettings } from "./reveal-in-settings.ts";
   import type { SettingChoiceControl } from "./setting-choice-control.ts";
+  import { SHEET_SELECT, SHEET_SELECT_ROW } from "./sheet-select-look.ts";
 
   let {
     settings,
@@ -20,6 +21,7 @@
   }: { settings: ReaderSettings; control: SettingChoiceControl } = $props();
 
   const id = $props.id();
+  const isOutlined = $derived(control === "pills");
   let actions = $state<HTMLDivElement>();
   const chrome = getReaderChrome();
   const targetClass = $derived(
@@ -73,33 +75,41 @@
     settings.applyPageFilter();
     void focusTrigger();
   }
+
+  const select = $derived({
+    id,
+    value: settings.visiblePageFilter,
+    choices,
+    onChoiceSettled,
+    onChoose: preview,
+  });
 </script>
 
 <div
   data-slot="setting-row"
-  class="grid grid-cols-setting-grid items-center gap-x-md gap-y-sm py-setting-grid-pad min-block-setting-grid-row"
+  class={isOutlined
+    ? SHEET_SELECT_ROW
+    : "grid grid-cols-setting-grid items-center gap-x-md gap-y-sm py-setting-grid-pad min-block-setting-grid-row"}
 >
-  <label
-    id="{id}-label"
-    for={id}
-    class={control === "pills"
-      ? FILTER_SETTING_LABEL_TYPE
-      : "text-small font-medium"}
-  >
-    {m.reader_page_filter()}
-  </label>
-  <NativeSelect
-    {id}
-    aria-labelledby="{id}-label"
-    class="inline-setting-control max-inline-full"
-    fieldClass={targetClass}
-    optionClass={targetClass}
-    usesAppMenu
-    value={settings.visiblePageFilter}
-    {choices}
-    {onChoiceSettled}
-    onChoose={preview}
-  />
+  {#if isOutlined}
+    <OutlinedSelect
+      {...SHEET_SELECT}
+      {...select}
+      label={m.reader_page_filter()}
+    />
+  {:else}
+    <label id="{id}-label" for={id} class="text-small font-medium">
+      {m.reader_page_filter()}
+    </label>
+    <NativeSelect
+      {...select}
+      aria-labelledby="{id}-label"
+      class="inline-setting-control max-inline-full"
+      fieldClass={targetClass}
+      optionClass={targetClass}
+      usesAppMenu
+    />
+  {/if}
   {#if settings.hasPageFilterPreview}
     <div
       bind:this={actions}

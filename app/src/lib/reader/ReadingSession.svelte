@@ -1,17 +1,28 @@
 <script lang="ts">
   import { Button } from "#lib/components/ui/button/index.ts";
   import { NativeSelect } from "#lib/components/ui/native-select/index.ts";
+  import { OutlinedSelect } from "#lib/components/ui/outlined-field/index.ts";
   import { Progress } from "#lib/components/ui/progress/index.ts";
   import { m } from "#lib/paraglide/messages.js";
   import { getLocale } from "#lib/paraglide/runtime.js";
 
+  import type { SettingChoiceControl } from "./setting-choice-control.ts";
   import {
     SESSION_DURATIONS,
     type SessionDuration,
     type SessionTimer,
   } from "./session-timer.svelte.ts";
+  import { SHEET_SELECT } from "./sheet-select-look.ts";
 
-  let { timer, heading }: { timer: SessionTimer; heading: string } = $props();
+  let {
+    timer,
+    heading,
+    control,
+  }: {
+    timer: SessionTimer;
+    heading: string;
+    control: SettingChoiceControl;
+  } = $props();
 
   const id = $props.id();
   const SECONDS_PER_MINUTE = 60;
@@ -49,6 +60,15 @@
     paused: m.reader_session_resume,
     finished: m.reader_session_start,
   } satisfies Record<SessionTimer["phase"], () => string>;
+  const select = $derived({
+    id: `${id}-duration`,
+    disabled: isRunning,
+    value: timer.duration,
+    choices,
+    onChoose: (duration: SessionDuration) => {
+      timer.choose(duration);
+    },
+  });
 </script>
 
 <section aria-labelledby="{id}-session" class="mbs-xl flex flex-col gap-sm">
@@ -67,25 +87,28 @@
     track="continuous"
     class="*:transition-none!"
   />
-  <div class="flex flex-wrap items-center justify-between gap-sm">
-    <label id="{id}-label" for="{id}-duration" class="text-small font-medium">
-      {m.reader_session_duration()}
-    </label>
-    <NativeSelect
-      id="{id}-duration"
-      aria-labelledby="{id}-label"
-      class="flex-1 max-inline-setting-control"
-      usesAppMenu
-      disabled={isRunning}
-      fieldClass="min-block-touch-target disabled:opacity-50"
-      optionClass={TARGET}
-      value={timer.duration}
-      {choices}
-      onChoose={(duration: SessionDuration) => {
-        timer.choose(duration);
-      }}
+  {#if control === "pills"}
+    <OutlinedSelect
+      {...SHEET_SELECT}
+      {...select}
+      label={m.reader_session_duration()}
+      class={["my-sm", isRunning && "opacity-50"]}
     />
-  </div>
+  {:else}
+    <div class="flex flex-wrap items-center justify-between gap-sm">
+      <label id="{id}-label" for={select.id} class="text-small font-medium">
+        {m.reader_session_duration()}
+      </label>
+      <NativeSelect
+        {...select}
+        aria-labelledby="{id}-label"
+        class="flex-1 max-inline-setting-control"
+        usesAppMenu
+        fieldClass="min-block-touch-target disabled:opacity-50"
+        optionClass={TARGET}
+      />
+    </div>
+  {/if}
   <div class="flex flex-wrap gap-sm">
     <Button
       type="button"

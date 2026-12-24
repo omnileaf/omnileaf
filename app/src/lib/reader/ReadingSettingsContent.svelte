@@ -429,7 +429,7 @@
           look={switchRow}
         />
       {/if}
-      <ReadingSession {timer} heading={content.heading} />
+      <ReadingSession {timer} {control} heading={content.heading} />
     </div>
   </div>
 {/if}

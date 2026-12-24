@@ -58,7 +58,7 @@ const ANDROID_PHONE_LOOK: ReadingSettingsContentLook = {
   helper: ROW_SUBTITLE_MUTED_TYPE,
   pagedNote:
     "text-native-group-footer/native-group-footer tracking-native-group-footer text-muted",
-  firstRow: "pbs-none",
+  firstRow: "text-native-group-footer/native-group-footer pbs-[0.5lh]",
   smartFeatures: "",
   smartFeaturesSize: "flat",
   switchRow: ANDROID_SHEET_SWITCH_ROW,

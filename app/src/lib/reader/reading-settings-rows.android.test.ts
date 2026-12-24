@@ -189,23 +189,28 @@ test("sets a paged book's Apply to note and zoom hint at 12px on a 16px line, an
   expect(helperType(PAGE_TURN_HELP)).toEqual(HELPER_TYPE);
 });
 
-test("starts Preset immediately below the sheet's draggable header", async () => {
-  await openSheet();
-  const title = asElement(
-    page.getByRole("heading", { name: "Reading settings" }).element(),
-  );
-  const header = asElement(title.closest("[data-sheet-drag]"));
-  const preset = asElement(
-    page.getByText("Preset", { exact: true }).element(),
-  ).getBoundingClientRect();
+test.each([1, 2])(
+  "starts Preset's label immediately below the sheet's draggable header at %sx text",
+  async (scale) => {
+    await openSheet();
+    document.documentElement.style.setProperty("--text-scale", String(scale));
+    await framesPassed();
+    const title = asElement(
+      page.getByRole("heading", { name: "Reading settings" }).element(),
+    );
+    const header = asElement(title.closest("[data-sheet-drag]"));
+    const preset = asElement(
+      page.getByText("Preset", { exact: true }).element(),
+    ).getBoundingClientRect();
 
-  expect(preset.top).toBe(header.getBoundingClientRect().bottom);
-});
+    expect(preset.top).toBe(header.getBoundingClientRect().bottom);
+  },
+);
 
 test("tracks the sheet's setting labels 0.1px, as a headline", async () => {
   await openSheet();
 
-  for (const label of ["Apply to", "Page turn", "Brightness", "Warmth"]) {
+  for (const label of ["Apply to", "Page layout", "Brightness", "Warmth"]) {
     expect(
       getComputedStyle(
         asElement(page.getByText(label, { exact: true }).element()),
