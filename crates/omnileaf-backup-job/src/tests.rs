@@ -1205,6 +1205,45 @@ async fn a_copy_saved_over_a_backup_and_just_as_long_is_never_deleted() {
     assert_eq!(home.names().len(), 4);
 }
 
+/// Lists every file as holding nothing, as a provider that tells no size may.
+struct UnsizedFolder(PathFolder);
+
+impl BackupFolder for UnsizedFolder {
+    fn files(&self) -> io::Result<Vec<ListedFile>> {
+        let mut files = self.0.files()?;
+        for file in &mut files {
+            file.size = Some(0);
+        }
+        Ok(files)
+    }
+
+    fn put(&self, name: &str, bytes: &[u8]) -> io::Result<()> {
+        self.0.put(name, bytes)
+    }
+
+    fn read(&self, name: &str, limit: u64) -> io::Result<Vec<u8>> {
+        self.0.read(name, limit)
+    }
+
+    fn rename(&self, from: &str, to: &str) -> io::Result<()> {
+        self.0.rename(from, to)
+    }
+
+    fn delete(&self, name: &str) -> io::Result<()> {
+        self.0.delete(name)
+    }
+}
+
+#[tokio::test]
+async fn a_folder_that_lists_every_size_as_nothing_is_still_pruned() {
+    let (library, scratch) = keeping_three("job-unsized").await;
+    let folder = UnsizedFolder(PathFolder(scratch.path().join("Backups")));
+
+    let written = backed_up_by_hand(&library, &Fixed(&folder), 0..5);
+
+    assert_eq!(names_in(&folder.0.0), written[2..]);
+}
+
 /// A provider that stalls on every read, or on every delete, until told to go on, and says when each begins.
 struct StallingFolder {
     inner: PathFolder,
@@ -1461,7 +1500,10 @@ async fn a_file_saved_under_the_name_an_unrecorded_backup_was_given_is_not_taken
     fs::write(path.join(&named), &as_long).unwrap();
     folder.ends.set(RenameEnds::Heard);
 
-    backed_up_by_hand(&library, &Fixed(&folder), 1..6);
+    backed_up_by_hand(&library, &Fixed(&folder), 1..2);
+    let mut recorded = library.record().written.into_iter();
+    assert!(!recorded.any(|kept| kept.place == BackupPlace::HomeBackups && kept.file == named));
+    backed_up_by_hand(&library, &Fixed(&folder), 2..6);
 
     assert_eq!(fs::read(path.join(&named)).unwrap(), as_long);
     assert_eq!(names_in(&path).len(), 4);
@@ -1624,21 +1666,17 @@ async fn a_backup_recorded_twice_counts_once() {
     let home = HomeBackups::in_scratch(&scratch);
     let written = backed_up_by_hand(&library, &home, 0..2);
     let mut record = library.record();
-    let mut stale = record.written[1].clone();
+    let [first, latest] = record.written.clone().try_into().unwrap();
+    let mut stale = latest.clone();
     stale.digest = Some("0718".to_owned());
     record.written.insert(0, stale);
     record.written.push(record.written[1].clone());
     record.save(library.path()).unwrap();
 
-    let recorded: Vec<String> = library
-        .record()
-        .written
-        .into_iter()
-        .map(|kept| kept.file)
-        .collect();
+    let recorded = library.record().written;
     let next = backed_up_by_hand(&library, &home, 2..3);
 
-    assert_eq!(recorded, [written[1].clone(), written[0].clone()]);
+    assert_eq!(recorded, [latest, first]);
     assert_eq!(
         home.names(),
         [written[0].clone(), written[1].clone(), next[0].clone()]
