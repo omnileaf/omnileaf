@@ -719,8 +719,8 @@ test("goes back to the same zoom and place on the page", async ({ page }) => {
   await shownPage(page).evaluate((element) => {
     element.scrollTo({ left: 40, top: 120, behavior: "instant" });
   });
-  const before = await place();
   await openSettings(page);
+  const before = await place();
 
   await pick(page, "Evening scans");
   await expect(page.locator("[data-strip]")).toBeVisible();

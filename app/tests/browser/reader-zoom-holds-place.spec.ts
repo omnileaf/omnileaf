@@ -1,0 +1,374 @@
+import type { Locator, Page } from "@playwright/test";
+
+import type { ReadingDirection } from "../../src/lib/ipc/bindings.ts";
+import { hideKeyboard, showKeyboard } from "./android-keyboard.ts";
+import {
+  boxOf,
+  DEFAULT_BACKEND,
+  expect,
+  framesPassed,
+  settle,
+  test,
+} from "./fixtures.ts";
+import {
+  BOOK_ID,
+  BOOK_SERIES_ID,
+  markStripSeen,
+  NOT_STARTED,
+  readerBook,
+  READER_MORE,
+  servePages,
+  waitForTheBook,
+} from "./reader-book.ts";
+
+const UPRIGHT = { width: 426, height: 952 };
+const UPRIGHT_WITH_KEYBOARD = { width: 426, height: 578 };
+const UPRIGHT_SPLIT_SCREEN = { width: 426, height: 470 };
+const TURNED = { width: 952, height: 426 };
+const TURNED_SPLIT_SCREEN = { width: 470, height: 426 };
+const NEAR_SHARE = 0.004;
+const RESTING_SHARE = 0.5;
+
+type Window = typeof UPRIGHT;
+
+interface Shares {
+  readonly across: number;
+  readonly down: number;
+}
+
+test.use({
+  backend: { ...DEFAULT_BACKEND, openBook: () => readerBook(NOT_STARTED) },
+});
+
+function reader(page: Page): Locator {
+  return page.locator("[data-shown-page]");
+}
+
+function artwork(page: Page, number: number): Locator {
+  return page.locator(
+    `[data-shown-page] img[alt="Page ${String(number)}"][data-decoded]`,
+  );
+}
+
+async function openReader(
+  page: Page,
+  look: object = {},
+  direction: ReadingDirection = "leftToRight",
+): Promise<void> {
+  await markStripSeen(page, {
+    [`omnileaf.readingDirection.${BOOK_SERIES_ID}`]: direction,
+    "omnileaf.readerGuide.leftToRight": "seen",
+    "omnileaf.readerGuide.rightToLeft": "seen",
+    "omnileaf.readerSettings.all": JSON.stringify({
+      layout: "one",
+      pageTurn: "instant",
+      ...look,
+    }),
+  });
+  await servePages(page);
+  await page.goto(`/read/${BOOK_ID}`);
+  await waitForTheBook(page);
+  await expect(artwork(page, 1)).toBeVisible();
+}
+
+/** Where the middle of the reader falls on a page, as shares of the page from its top left. */
+async function middleOn(page: Page, number: number): Promise<Shares> {
+  const view = await boxOf(reader(page));
+  const picture = await boxOf(artwork(page, number));
+  return {
+    across: (view.x + view.width / 2 - picture.x) / picture.width,
+    down: (view.y + view.height / 2 - picture.y) / picture.height,
+  };
+}
+
+async function expectMiddle(
+  page: Page,
+  number: number,
+  wanted: Shares,
+): Promise<void> {
+  await framesPassed(page);
+  await expect(async () => {
+    const found = await middleOn(page, number);
+    for (const [axis, share] of Object.entries(wanted)) {
+      const gap = Math.abs(found[axis as keyof Shares] - share);
+      expect(gap, `${axis} from ${String(share)}`).toBeLessThan(NEAR_SHARE);
+    }
+  }).toPass({ timeout: 3000 });
+}
+
+async function zoomAt(page: Page, across: number, down: number): Promise<void> {
+  const { x, y, width, height } = await boxOf(reader(page));
+  await page.mouse.dblclick(x + width * across, y + height * down);
+  await expect(page.getByText(/^200%/u)).toBeVisible();
+  await framesPassed(page);
+}
+
+async function scrollBy(page: Page, left: number, top: number): Promise<void> {
+  await reader(page).evaluate(
+    (element, by) => {
+      element.scrollBy({ ...by, behavior: "instant" });
+    },
+    { left, top },
+  );
+  await framesPassed(page);
+}
+
+async function resizeTo(page: Page, window: Window): Promise<void> {
+  await page.setViewportSize(window);
+  await expect
+    .poll(async () => {
+      const { width, height } = await boxOf(reader(page));
+      return width <= window.width && height <= window.height;
+    })
+    .toBe(true);
+}
+
+async function showControls(page: Page): Promise<void> {
+  const show = page.getByRole("button", { name: "Show the controls" });
+  if (await show.isVisible()) {
+    await page.keyboard.press("m");
+  }
+  await settle(page.getByRole("button", { name: READER_MORE }));
+}
+
+async function rotateOnce(page: Page): Promise<void> {
+  await showControls(page);
+  await page
+    .getByRole("button", { name: "Reading settings", exact: true })
+    .click();
+  const row = page.getByRole("button", { name: "Rotate", exact: true });
+  await row.press("Enter");
+  await page.keyboard.press("Escape");
+  await expect(row).toBeHidden();
+  await expect(artwork(page, 1)).toHaveCSS("rotate", "90deg");
+}
+
+const READINGS = [
+  { name: "one page", opened: UPRIGHT, zoomed: [0.55, 0.6], number: 1 },
+  {
+    name: "a rotated page",
+    opened: UPRIGHT,
+    isRotated: true,
+    zoomed: [0.6, 0.52],
+    number: 1,
+  },
+  {
+    name: "two pages side by side",
+    opened: TURNED,
+    look: { layout: "two" },
+    zoomed: [0.55, 0.6],
+    number: 3,
+  },
+  {
+    name: "two pages side by side from right to left",
+    opened: TURNED,
+    look: { layout: "two" },
+    reading: "rightToLeft",
+    zoomed: [0.55, 0.6],
+    number: 2,
+  },
+] as const satisfies readonly {
+  readonly name: string;
+  readonly opened: Window;
+  readonly look?: object;
+  readonly reading?: ReadingDirection;
+  readonly isRotated?: boolean;
+  readonly zoomed: readonly [number, number];
+  readonly number: number;
+}[];
+
+test.describe("a zoomed page in a window that changes size", () => {
+  for (const reading of READINGS) {
+    test(
+      `keeps the middle of the view on ${reading.name} through every size and back`,
+      { tag: "@native" },
+      async ({ page }) => {
+        const direction =
+          "reading" in reading ? reading.reading : "leftToRight";
+        await page.setViewportSize(reading.opened);
+        await openReader(
+          page,
+          "look" in reading ? reading.look : {},
+          direction,
+        );
+        if ("isRotated" in reading) {
+          await rotateOnce(page);
+        }
+        if (reading.number > 1) {
+          await page.keyboard.press(
+            direction === "leftToRight" ? "ArrowRight" : "ArrowLeft",
+          );
+          await expect(artwork(page, reading.number)).toBeInViewport();
+        }
+        await zoomAt(page, reading.zoomed[0], reading.zoomed[1]);
+        const wanted = await middleOn(page, reading.number);
+
+        for (const window of [
+          UPRIGHT_WITH_KEYBOARD,
+          UPRIGHT_SPLIT_SCREEN,
+          TURNED,
+          TURNED_SPLIT_SCREEN,
+          UPRIGHT,
+        ]) {
+          await resizeTo(page, window);
+          await framesPassed(page);
+          await resizeTo(page, reading.opened);
+          await expectMiddle(page, reading.number, wanted);
+        }
+      },
+    );
+  }
+
+  test(
+    "holds the middle while the window is smaller, not only once it is back",
+    { tag: "@native" },
+    async ({ page }) => {
+      await page.setViewportSize(UPRIGHT);
+      await openReader(page);
+      await zoomAt(page, 0.55, 0.6);
+      const wanted = await middleOn(page, 1);
+
+      await resizeTo(page, UPRIGHT_WITH_KEYBOARD);
+      await expectMiddle(page, 1, wanted);
+      await resizeTo(page, UPRIGHT);
+      await expectMiddle(page, 1, wanted);
+
+      await resizeTo(page, TURNED);
+      await expectMiddle(page, 1, {
+        across: RESTING_SHARE,
+        down: wanted.down,
+      });
+      await resizeTo(page, UPRIGHT);
+      await expectMiddle(page, 1, wanted);
+    },
+  );
+
+  test(
+    "keeps the corner a reader panned to, through a window that cannot show it in the middle",
+    { tag: "@native" },
+    async ({ page }) => {
+      await page.setViewportSize(UPRIGHT);
+      await openReader(page);
+      await zoomAt(page, 0.5, 0.5);
+      await scrollBy(page, 5000, 5000);
+      const wanted = await middleOn(page, 1);
+
+      for (const window of [TURNED, UPRIGHT_WITH_KEYBOARD]) {
+        await resizeTo(page, window);
+        await resizeTo(page, UPRIGHT);
+        await expectMiddle(page, 1, wanted);
+      }
+    },
+  );
+
+  test(
+    "takes the place a reader pans to while the window is smaller",
+    { tag: "@native" },
+    async ({ page }) => {
+      await page.setViewportSize(UPRIGHT);
+      await openReader(page);
+      await zoomAt(page, 0.55, 0.6);
+      await resizeTo(page, UPRIGHT_WITH_KEYBOARD);
+      await framesPassed(page);
+      await scrollBy(page, -40, -120);
+      const wanted = await middleOn(page, 1);
+
+      await resizeTo(page, UPRIGHT);
+
+      await expectMiddle(page, 1, wanted);
+    },
+  );
+
+  test(
+    "keeps the middle of the view while Reading settings are open and once they close",
+    { tag: "@native" },
+    async ({ page }) => {
+      for (const window of [UPRIGHT, TURNED]) {
+        await page.setViewportSize(window);
+        await openReader(page);
+        await zoomAt(page, 0.5, 0.6);
+        const wanted = await middleOn(page, 1);
+
+        await showControls(page);
+        await page
+          .getByRole("button", { name: "Reading settings", exact: true })
+          .click();
+        const row = page.getByRole("button", { name: "Rotate", exact: true });
+        await expect(row).toBeVisible();
+        await settle(row);
+        await expectMiddle(page, 1, wanted);
+        await page.keyboard.press("Escape");
+        await expect(row).toBeHidden();
+
+        await expectMiddle(page, 1, wanted);
+      }
+    },
+  );
+
+  test(
+    "keeps the middle of the view when the keyboard opens for Jump to page and closes again",
+    { tag: "@native" },
+    async ({ page, platform }) => {
+      test.skip(platform !== "android", "Android's own keyboard");
+      await page.setViewportSize(UPRIGHT);
+      await openReader(page);
+      await zoomAt(page, 0.55, 0.6);
+      const wanted = await middleOn(page, 1);
+      await showControls(page);
+      await page.getByRole("button", { name: READER_MORE }).click();
+      await page
+        .getByRole("menuitem", { name: "Jump to page" })
+        .or(page.getByRole("button", { name: "Jump to page" }))
+        .click();
+      const dialog = page.getByRole("dialog", { name: "Jump to page" });
+      await expect(dialog).toBeVisible();
+
+      await showKeyboard(page);
+      await expectMiddle(page, 1, wanted);
+      await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
+      await expect(dialog).toBeHidden();
+      await hideKeyboard(page);
+
+      await expectMiddle(page, 1, wanted);
+    },
+  );
+
+  test(
+    "starts a page turned to while the window is smaller at its top",
+    { tag: "@native" },
+    async ({ page }) => {
+      await page.setViewportSize(UPRIGHT);
+      await openReader(page);
+      await zoomAt(page, 0.55, 0.6);
+      await resizeTo(page, UPRIGHT_WITH_KEYBOARD);
+      await page.keyboard.press("ArrowRight");
+      await expect(artwork(page, 2)).toBeInViewport();
+
+      await resizeTo(page, UPRIGHT);
+
+      await framesPassed(page);
+      expect(await reader(page).evaluate((element) => element.scrollTop)).toBe(
+        0,
+      );
+    },
+  );
+
+  test(
+    "leaves a page that is not zoomed where the window puts it",
+    { tag: "@native" },
+    async ({ page }) => {
+      await page.setViewportSize(UPRIGHT);
+      await openReader(page);
+      const resting = await boxOf(artwork(page, 1));
+
+      await resizeTo(page, UPRIGHT_WITH_KEYBOARD);
+      await expectMiddle(page, 1, {
+        across: RESTING_SHARE,
+        down: RESTING_SHARE,
+      });
+      await resizeTo(page, UPRIGHT);
+
+      await expect.poll(() => boxOf(artwork(page, 1))).toEqual(resting);
+    },
+  );
+});

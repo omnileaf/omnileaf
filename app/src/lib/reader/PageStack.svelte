@@ -168,6 +168,16 @@
     readonly appliedZoom?: number;
   }
 
+  interface PointOnPage {
+    readonly page: number;
+    readonly point: ArtworkPoint;
+  }
+
+  interface HeldMiddle extends PointOnPage {
+    readonly left: number;
+    readonly top: number;
+  }
+
   interface TurnedSpread {
     readonly spread: Spread;
     readonly position: number;
@@ -215,6 +225,7 @@
         readonly angle: PageRotation;
       }
     | undefined;
+  let heldMiddle: HeldMiddle | undefined;
   let heading: Heading = $state("forward");
   let turnsAgainstHeading = 0;
   let drawn: Spread | undefined = $state.raw();
@@ -818,17 +829,20 @@
     ) {
       return;
     }
-    const centre = viewportCentre(scroller);
-    const viewport = scroller.getBoundingClientRect();
     const box = artworkBox(anchor.image, angle);
     const point = turnArtworkPoint(anchor.point, anchor.angle, angle);
-    scroller.scrollBy({
-      left:
-        ((box.left + point.x * box.width - centre.x) * scroller.offsetWidth) /
-        viewport.width,
-      top:
-        ((box.top + point.y * box.height - centre.y) * scroller.offsetHeight) /
-        viewport.height,
+    scrollToMiddle(scroller, {
+      x: box.left + point.x * box.width,
+      y: box.top + point.y * box.height,
+    });
+  }
+
+  function scrollToMiddle(element: HTMLDivElement, point: ArtworkPoint): void {
+    const centre = viewportCentre(element);
+    const viewport = element.getBoundingClientRect();
+    element.scrollBy({
+      left: ((point.x - centre.x) * element.offsetWidth) / viewport.width,
+      top: ((point.y - centre.y) * element.offsetHeight) / viewport.height,
       behavior: "instant",
     });
   }
@@ -977,6 +991,126 @@
       scroller.scrollTo({ top: 0, left: 0 });
     }
     scroller.setAttribute("data-shown-page", String(page + 1));
+  });
+
+  function shownPageBox(page: number): DOMRect | undefined {
+    const box = scroller
+      ?.querySelector('[data-turns="0"]')
+      ?.children.item(spread.indexOf(page))
+      ?.getBoundingClientRect();
+    return box === undefined || box.width === 0 || box.height === 0
+      ? undefined
+      : new DOMRect(box.x - shiftInFlight(), box.y, box.width, box.height);
+  }
+
+  function pointInTheMiddle(element: HTMLDivElement): PointOnPage | undefined {
+    const centre = viewportCentre(element);
+    let nearest = Number.POSITIVE_INFINITY;
+    let found: PointOnPage | undefined;
+    for (const page of spread) {
+      const box = shownPageBox(page);
+      if (box === undefined) {
+        continue;
+      }
+      const x = Math.max(0, Math.min(1, (centre.x - box.left) / box.width));
+      const y = Math.max(0, Math.min(1, (centre.y - box.top) / box.height));
+      const distance = Math.hypot(
+        centre.x - box.left - x * box.width,
+        centre.y - box.top - y * box.height,
+      );
+      if (distance < nearest) {
+        nearest = distance;
+        found = { page, point: { x, y } };
+      }
+    }
+    return found;
+  }
+
+  function holdMiddle(): void {
+    const middle =
+      scroller === undefined || zoom <= RESTING_ZOOM
+        ? undefined
+        : pointInTheMiddle(scroller);
+    heldMiddle =
+      scroller === undefined || middle === undefined
+        ? undefined
+        : { ...middle, left: scroller.scrollLeft, top: scroller.scrollTop };
+  }
+
+  /** The browser also scrolls a page to keep it inside a window that changed size, which is no choice of the reader's, so only a scroll in the size already laid out moves the held point, and only along the way it went. */
+  function followMiddle(element: HTMLDivElement): void {
+    if (
+      heldMiddle === undefined ||
+      element.clientWidth !== spaceWidth ||
+      element.clientHeight !== spaceHeight
+    ) {
+      return;
+    }
+    const { scrollLeft: left, scrollTop: top } = element;
+    const wentAcross = Math.abs(left - heldMiddle.left) >= 1;
+    const wentDown = Math.abs(top - heldMiddle.top) >= 1;
+    if (!wentAcross && !wentDown) {
+      return;
+    }
+    const middle = pointInTheMiddle(element);
+    if (middle === undefined) {
+      return;
+    }
+    const { page, point } = heldMiddle;
+    const isOnAnotherPage = middle.page !== page;
+    heldMiddle = {
+      page: middle.page,
+      point: {
+        x: wentAcross || isOnAnotherPage ? middle.point.x : point.x,
+        y: wentDown || isOnAnotherPage ? middle.point.y : point.y,
+      },
+      left,
+      top,
+    };
+  }
+
+  function returnToMiddle(): void {
+    if (scroller === undefined || heldMiddle === undefined) {
+      return;
+    }
+    const box = shownPageBox(heldMiddle.page);
+    if (box === undefined || heldPoint !== undefined) {
+      holdMiddle();
+      return;
+    }
+    const { point } = heldMiddle;
+    scrollToMiddle(scroller, {
+      x: box.left + point.x * box.width,
+      y: box.top + point.y * box.height,
+    });
+    heldMiddle = {
+      ...heldMiddle,
+      left: scroller.scrollLeft,
+      top: scroller.scrollTop,
+    };
+  }
+
+  const followsScrolling: Attachment<HTMLDivElement> = (element) =>
+    on(element, "scroll", () => {
+      followMiddle(element);
+    });
+
+  $effect(() => {
+    const view = { zoom, shown, rotation, crop, fit };
+    untrack(() => {
+      if (view.zoom > RESTING_ZOOM || heldMiddle !== undefined) {
+        holdMiddle();
+      }
+    });
+  });
+
+  $effect(() => {
+    const room = { width: spaceWidth, height: spaceHeight };
+    untrack(() => {
+      if (room.width > 0 && room.height > 0) {
+        returnToMiddle();
+      }
+    });
   });
 
   function rangeDown(element: HTMLElement): number {
@@ -1278,6 +1412,7 @@
       : undefined}
     bind:this={scroller}
     {@attach releasesZoomAnchor}
+    {@attach followsScrolling}
     bind:clientWidth={spaceWidth}
     bind:clientHeight={spaceHeight}
     class={[
