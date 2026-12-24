@@ -23,11 +23,14 @@
     book,
     class: className,
     isStandIn = false,
+    isWaiting = false,
     onFind,
   }: {
     book: SeriesBook;
     class?: string;
     isStandIn?: boolean;
+    /** Whether the book to go on with is still being read again, so nothing can be followed yet. */
+    isWaiting?: boolean;
     onFind: (book: SeriesBook) => void;
   } = $props();
 
@@ -80,7 +83,17 @@
   }
 </script>
 
-{#if find !== undefined}
+{#if isWaiting}
+  <button
+    type="button"
+    disabled
+    aria-busy="true"
+    aria-label={m.series_continue_short()}
+    class={cn(look, "opacity-50", className)}
+  >
+    <span class="invisible truncate">{shortLabel(book)}</span>
+  </button>
+{:else if find !== undefined}
   <button
     type="button"
     aria-label={m.missing_find_folder_for({ title: book.title })}

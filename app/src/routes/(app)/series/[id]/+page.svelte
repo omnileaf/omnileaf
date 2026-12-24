@@ -1,10 +1,16 @@
 <script lang="ts">
   import { CircleAlert, RefreshCw, Unplug } from "@lucide/svelte";
-  import { onMount, tick } from "svelte";
+  import { onMount, tick, untrack } from "svelte";
   import { MediaQuery } from "svelte/reactivity";
 
-  import { afterNavigate, goto, invalidate } from "$app/navigation";
+  import {
+    afterNavigate,
+    beforeNavigate,
+    goto,
+    invalidate,
+  } from "$app/navigation";
   import { resolve } from "$app/paths";
+  import { navigating } from "$app/state";
   import type { ResolvedPathname } from "$app/types";
   import {
     type AdultTreatment,
@@ -62,14 +68,22 @@
     finishedReading,
     type FinishedReading,
   } from "#lib/reader/finished-reading.ts";
+  import { READER_ROUTE_ID } from "#lib/reader/reader-route.ts";
   import { seriesReadingDirection } from "#lib/reader/reading-direction.svelte.ts";
   import ContinueCard from "#lib/series/ContinueCard.svelte";
-  import { listedSeriesBooks } from "#lib/series/listed-series-books.svelte.ts";
+  import {
+    keptBooksReadTo,
+    listedSeriesBooks,
+  } from "#lib/series/listed-series-books.svelte.ts";
+  import { followsHistoryForBack } from "#lib/navigation/android-back.ts";
   import { focusPageHeading } from "#lib/navigation/page-heading.ts";
   import {
     SERIES_OVERVIEW,
     type SeriesShown,
   } from "#lib/series/series-overview.ts";
+  import { getSeriesReturn } from "#lib/series/series-return.ts";
+  import { SeriesView } from "#lib/series/series-view.svelte.ts";
+  import { readingReportsFor } from "#lib/reader/reading-report.ts";
   import { EVERY_BOOK_IN_ORDER } from "#lib/series/book-listing.ts";
   import type { BooksControls } from "#lib/series/books-controls.ts";
   import SeriesBooks from "#lib/series/SeriesBooks.svelte";
@@ -133,7 +147,21 @@
 
   let { data }: PageProps = $props();
 
-  let settled: { id: string; shown: SeriesShown } | undefined = $state();
+  const seriesReturn = getSeriesReturn();
+  const returnedTo = untrack(() => seriesReturn.take(navigating.type, data.id));
+  let settled:
+    | {
+        readonly id: string;
+        readonly shown: SeriesShown;
+        readonly isKept?: boolean;
+      }
+    | undefined = $state.raw(
+    returnedTo === undefined
+      ? undefined
+      : untrack(() => ({ id: data.id, shown: returnedTo.shown, isKept: true })),
+  );
+  const booksLeft = returnedTo?.booksLeft;
+  let isEveryBookSaved = $state(booksLeft === undefined);
   const shown = $derived(settled?.id === data.id ? settled.shown : undefined);
   const found = $derived(shown?.kind === "found" ? shown : undefined);
   const hasFailed = $derived(shown?.kind === "failed");
@@ -220,7 +248,32 @@
   const listedBooks = listedSeriesBooks(
     () => foundId,
     () => listed,
+    returnedTo?.books === undefined
+      ? undefined
+      : keptBooksReadTo(returnedTo.books, returnedTo.booksLeft),
   );
+  const seriesId = $derived(data.id);
+  let returningView = returnedTo?.view;
+  const view = $derived.by(() => {
+    const kept = returningView;
+    returningView = undefined;
+    return seriesId === returnedTo?.shown.overview.id && kept !== undefined
+      ? kept
+      : new SeriesView();
+  });
+  const isUpNextStale = $derived.by(() => {
+    if (settled?.isKept === true) {
+      return true;
+    }
+    const upNext = found?.overview.upNext;
+    return (
+      !isEveryBookSaved &&
+      upNext !== null &&
+      upNext !== undefined &&
+      upNext.reading.state !== "read" &&
+      booksLeft?.get(upNext.id)?.state === "read"
+    );
+  });
   const books = $derived(listedBooks.pages);
   const loadedBooks = $derived(
     books?.list.kind === "loaded"
@@ -261,8 +314,8 @@
         ? legacySources.sources
         : undefined),
   );
-  let keepsDetailEdits = $state(false);
-  let keepsLabels = $state(false);
+  let keepsDetailEdits = $state(returnedTo?.keepsDetailEdits ?? false);
+  let keepsLabels = $state(returnedTo?.keepsLabels ?? false);
   let isLabelling = $state(false);
   let labelsFrom = $state<LabelsFrom>("categories");
   const LabelEditor = $derived(
@@ -275,7 +328,9 @@
       editedSeries = undefined;
     }
   });
-  let adultTreatment: AdultTreatment | undefined = $state();
+  let adultTreatment: AdultTreatment | undefined = $state(
+    returnedTo?.adultTreatment,
+  );
   let barHeight = $state(0);
   let pickedCount: number | undefined = $state();
   let isTitleUnderBar = $state(false);
@@ -290,6 +345,21 @@
     void invalidate(SERIES_OVERVIEW);
     void books?.load();
   }
+
+  beforeNavigate(({ to }) => {
+    if (to?.route.id === READER_ROUTE_ID && found !== undefined) {
+      seriesReturn.keep({
+        shown: found,
+        view: followsHistoryForBack(data.appInfo.platform)
+          ? view.withoutSearch()
+          : view,
+        books: listedBooks.kept(),
+        adultTreatment,
+        keepsDetailEdits,
+        keepsLabels,
+      });
+    }
+  });
 
   let finished = $state<FinishedReading>();
   let justRead = $state<SeriesBook["id"]>();
@@ -477,7 +547,21 @@
     adultTreatment = read.data.treatment;
   }
 
+  /** The series may be read again before the book just closed is saved, and would then still name it as the next one. */
+  async function catchUpWithBooksLeft(): Promise<void> {
+    await readingReportsFor(document).settled;
+    await data.shown;
+    if (isUpNextStale) {
+      await invalidate(SERIES_OVERVIEW);
+      await data.shown;
+    }
+    isEveryBookSaved = true;
+  }
+
   onMount(() => {
+    if (!isEveryBookSaved) {
+      void catchUpWithBooksLeft();
+    }
     void readAdultTreatment();
     void loadDetailEditSupport();
     void loadLabelSupport();
@@ -564,6 +648,7 @@
     onFind={findBookFolder}
     place={continuePlace}
     usesStandIns={screenshotMode.isOn}
+    isWaiting={isUpNextStale}
   />
 {/snippet}
 
@@ -655,6 +740,7 @@
       {/snippet}
       <SeriesAbout
         bind:heading
+        {view}
         {overview}
         sources={detailSources}
         {cover}
@@ -687,70 +773,76 @@
             {@render continueReading(overview, cover)}
           {/if}
           {#key foundId}
-            <SeriesSections
-              sections={found.overview.sections}
-              missingVolumes={found.overview.missingVolumes}
-              lastVolume={found.overview.lastVolume}
-              volumesRead={found.overview.volumesRead}
-              readCount={found.overview.readCount}
-              chapterVolumes={{
-                counts: found.chapterVolumes,
-                pageOf: volumePage,
-              }}
-              listing={listed}
-              onListing={choose}
-              shownDirection={listedBooks.shownDirection}
-              {books}
-              {justRead}
-              usesStandIns={screenshotMode.isOn}
-              onMark={bookCommands.markWithUndo}
-              {bookCommands}
-              onNotConnected={sayBookNotConnected}
-              onPickedCount={(count: number | undefined) => {
-                pickedCount = count;
-              }}
-            >
-              {#snippet children(controls: BooksControls)}
-                {#if books?.list.kind === "failed"}
-                  <p class="text-body text-muted">{m.series_books_failed()}</p>
-                {:else if books?.list.kind === "loaded"}
-                  <SeriesBooks
-                    books={loadedBooks}
-                    {justRead}
-                    {sections}
-                    seriesTitle={overview.title}
-                    heading={isAndroidPhone && isChaptersOnly(sections)
-                      ? chaptersOnlyHeading(
-                          chapterCounts(found.overview),
-                          listing.direction,
-                        )
-                      : seriesBooksHeading(found.overview)}
-                    listing={listed}
-                    onListing={choose}
-                    orderedBy={listedBooks.shownDirection}
-                    isComplete={books.list.isComplete}
-                    onNearEnd={() => {
-                      void books.loadMore();
-                    }}
-                    onLoadAll={() => books.loadAll()}
-                    onMark={bookCommands.mark}
-                    onMarkWithUndo={bookCommands.markWithUndo}
-                    onBookmark={bookCommands.bookmark}
-                    onRemoveBookmarks={bookCommands.removeBookmarks}
-                    onRemove={bookCommands.remove}
-                    onShowInFolder={bookCommands.showFile}
-                    onNotConnected={sayBookNotConnected}
-                    onFindFolder={findBookFolder}
-                    platform={data.appInfo.platform}
-                    usesStandIns={screenshotMode.isOn}
-                    onPickedCount={(count: number | undefined) => {
-                      pickedCount = count;
-                    }}
-                    {controls}
-                  />
-                {/if}
-              {/snippet}
-            </SeriesSections>
+            <div class="contents" data-place-rows>
+              <SeriesSections
+                {view}
+                sections={found.overview.sections}
+                missingVolumes={found.overview.missingVolumes}
+                lastVolume={found.overview.lastVolume}
+                volumesRead={found.overview.volumesRead}
+                readCount={found.overview.readCount}
+                chapterVolumes={{
+                  counts: found.chapterVolumes,
+                  pageOf: volumePage,
+                }}
+                listing={listed}
+                onListing={choose}
+                shownDirection={listedBooks.shownDirection}
+                {books}
+                {justRead}
+                usesStandIns={screenshotMode.isOn}
+                onMark={bookCommands.markWithUndo}
+                {bookCommands}
+                onNotConnected={sayBookNotConnected}
+                onPickedCount={(count: number | undefined) => {
+                  pickedCount = count;
+                }}
+              >
+                {#snippet children(controls: BooksControls)}
+                  {#if books?.list.kind === "failed"}
+                    <p class="text-body text-muted">
+                      {m.series_books_failed()}
+                    </p>
+                  {:else if books?.list.kind === "loaded"}
+                    <SeriesBooks
+                      books={loadedBooks}
+                      {justRead}
+                      {sections}
+                      seriesTitle={overview.title}
+                      heading={isAndroidPhone && isChaptersOnly(sections)
+                        ? chaptersOnlyHeading(
+                            chapterCounts(found.overview),
+                            listing.direction,
+                          )
+                        : seriesBooksHeading(found.overview)}
+                      listing={listed}
+                      onListing={choose}
+                      orderedBy={listedBooks.shownDirection}
+                      isComplete={books.list.isComplete}
+                      onNearEnd={() => {
+                        void books.loadMore();
+                      }}
+                      onLoadAll={() => books.loadAll()}
+                      onMark={bookCommands.mark}
+                      onMarkWithUndo={bookCommands.markWithUndo}
+                      onBookmark={bookCommands.bookmark}
+                      onRemoveBookmarks={bookCommands.removeBookmarks}
+                      onRemove={bookCommands.remove}
+                      onShowInFolder={bookCommands.showFile}
+                      onNotConnected={sayBookNotConnected}
+                      onFindFolder={findBookFolder}
+                      platform={data.appInfo.platform}
+                      usesStandIns={screenshotMode.isOn}
+                      onPickedCount={(count: number | undefined) => {
+                        pickedCount = count;
+                      }}
+                      {controls}
+                      {view}
+                    />
+                  {/if}
+                {/snippet}
+              </SeriesSections>
+            </div>
           {/key}
         {/if}
         {#if adultTreatment !== undefined && !(isAndroidPhone && overview.bookCount === 0)}

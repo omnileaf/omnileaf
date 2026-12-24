@@ -6,6 +6,7 @@
     afterNavigate,
     beforeNavigate,
     type AfterNavigate,
+    type BeforeNavigate,
     type NavigationType,
     type OnNavigate,
     onNavigate,
@@ -35,13 +36,15 @@
   import {
     holdScrollPlace,
     holdScrollTop,
+    placeAmongRows,
     placeOf,
     type ScrollPlace,
   } from "./hold-scroll";
   import { isLeavingGuarded } from "./leave-guard";
   import { isMadeByApp } from "./navigate-to";
   import { followOverlayBack, willOverlayTakeBack } from "./overlay-back";
-  import { ScrollMemory } from "./scroll-memory";
+  import { getScrollMemory } from "./scroll-memory";
+  import { isInAppShell } from "./sections";
   import { focusArrival } from "./page-heading";
   import { areaStyle, getPreviousScreens, showCopy } from "./previous-screens";
   import { screenMotion, screenStep } from "./screen-transition";
@@ -94,7 +97,7 @@
   let isScrolled = $state(false);
   let stopHoldingScroll: (() => void) | undefined;
   let hasArrivedInShell = false;
-  const scrollMemory = new ScrollMemory();
+  const scrollMemory = getScrollMemory();
   const screenShown = $derived(
     `${page.url.pathname} ${language.resolved} ${width.current}`,
   );
@@ -133,6 +136,11 @@
     };
   }
 
+  function staysInShell(to: BeforeNavigate["to"]): boolean {
+    const route = to?.route.id;
+    return route === undefined || route === null || isInAppShell(route);
+  }
+
   beforeNavigate((navigation) => {
     const { from, to, complete } = navigation;
     fallbackTransition = undefined;
@@ -147,7 +155,13 @@
     }
     const tile = coverFlight.prepare(main, navigation, coverMotion());
     if (from !== null) {
-      scrollMemory.leave(from.url, placeOf(main, to?.url, tile));
+      scrollMemory.leave(
+        shownDepth,
+        from.url,
+        staysInShell(to)
+          ? placeOf(main, to?.url, tile)
+          : placeAmongRows(main, to?.url),
+      );
     }
     if (isIos || isAndroid) {
       previousScreens.keepAfterThisTask(page.url.pathname, main);
@@ -282,7 +296,7 @@
         ? undefined
         : coverFlight.returnsToOrigin(navigation)
           ? scrollMemory.take(to.url)
-          : scrollMemory.placeToRestore(type, to.url);
+          : scrollMemory.placeToRestore(type, depth.level, to.url);
     if (isArrival(type)) {
       focusArrival({
         preventScroll: landedOn !== undefined || restored !== undefined,

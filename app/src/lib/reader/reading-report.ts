@@ -43,6 +43,7 @@ export class ReadingReport {
   #isLocked = false;
   #isClosed = false;
   #hasTurnedPastEnd = false;
+  #hasTurnedPage = false;
   #heard = Promise.resolve(true);
   #wasHeard = true;
   readonly #queue: ReadingReportQueue;
@@ -70,6 +71,7 @@ export class ReadingReport {
       return;
     }
     this.#lastPage = reached;
+    this.#hasTurnedPage = true;
     this.#send(() => this.core.shown(this.book, reached));
   }
 
@@ -98,6 +100,10 @@ export class ReadingReport {
 
   get hasTurnedPastEnd(): boolean {
     return this.#hasTurnedPastEnd;
+  }
+
+  get hasTurnedPage(): boolean {
+    return this.#hasTurnedPage;
   }
 
   get settled(): Promise<boolean> {

@@ -6,10 +6,12 @@
     RotateCcwClock,
     Search,
   } from "@lucide/svelte";
-  import { onMount, tick } from "svelte";
+  import { onMount, tick, untrack } from "svelte";
+  import { SvelteSet } from "svelte/reactivity";
 
-  import { goto } from "$app/navigation";
+  import { beforeNavigate, goto } from "$app/navigation";
   import { resolve } from "$app/paths";
+  import { navigating, page } from "$app/state";
   import { Button } from "#lib/components/ui/button/index.ts";
   import { Icon } from "#lib/components/ui/icon/index.ts";
   import { Skeleton } from "#lib/components/ui/skeleton/index.ts";
@@ -33,6 +35,7 @@
     historyEntryLook,
   } from "#lib/history/history-entry-look.ts";
   import { historyList } from "#lib/history/history-list.svelte.ts";
+  import { getOpenGroupsMemory } from "#lib/history/open-groups.ts";
   import {
     deviceLocale,
     firstDayOfWeek,
@@ -42,6 +45,7 @@
   import { commands, type HistoryEntry } from "#lib/ipc/bindings.ts";
   import { AndroidPhone } from "#lib/library/android-phone.svelte.ts";
   import { listenForLibraryChanges } from "#lib/library/library-changes.ts";
+  import { depth } from "#lib/navigation/android-back.ts";
   import { MAY_LAPSE, noticeFailureOf } from "#lib/notices/notice-failure.ts";
   import { getNotices } from "#lib/notices/notices.ts";
   import { retryableUndo } from "#lib/notices/retryable-undo.ts";
@@ -92,6 +96,23 @@
   const entryLook = $derived(historyEntryLook(platform, width.current));
   const headingId = $props.id();
   const android = new AndroidPhone();
+
+  const openGroupsMemory = getOpenGroupsMemory();
+  const shownAtDepth = depth.level;
+  const openGroups = new SvelteSet(
+    untrack(() =>
+      openGroupsMemory.placeToRestore(
+        navigating.type ?? "enter",
+        shownAtDepth,
+        page.url,
+      ),
+    ),
+  );
+  beforeNavigate(({ from }) => {
+    if (from !== null) {
+      openGroupsMemory.leave(shownAtDepth, from.url, [...openGroups]);
+    }
+  });
 
   let matching = $state("");
   let isSearching = $state(false);
@@ -503,6 +524,16 @@
           {#each group.series as series (series.key)}
             <HistorySeriesRow
               {series}
+              bind:expanded={
+                () => openGroups.has(series.key),
+                (isOpen: boolean) => {
+                  if (isOpen) {
+                    openGroups.add(series.key);
+                  } else {
+                    openGroups.delete(series.key);
+                  }
+                }
+              }
               group={group.name}
               {formats}
               usesStandIns={screenshotMode.isOn}

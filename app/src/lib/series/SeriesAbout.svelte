@@ -61,6 +61,7 @@
   import SeriesDetailsList from "./SeriesDetailsList.svelte";
   import SeriesFolderLine from "./SeriesFolderLine.svelte";
   import SeriesSummary from "./SeriesSummary.svelte";
+  import { SeriesView } from "./series-view.svelte.ts";
   import {
     ABOUT_COLUMN,
     ABOUT_DETAILS_CARD,
@@ -129,6 +130,7 @@
     onLabel,
     editing,
     underHead,
+    view = new SeriesView(),
     heading = $bindable(null),
   }: {
     overview: SeriesOverview;
@@ -142,6 +144,7 @@
     onLabel?: (() => void) | undefined;
     editing: DetailEditing;
     underHead?: Snippet | undefined;
+    view?: SeriesView;
     heading?: HTMLHeadingElement | null;
   } = $props();
 
@@ -161,7 +164,6 @@
       : undefined,
   );
 
-  let areDetailsOpen = $state(false);
   let details: HTMLElement | undefined = $state();
 
   const isAndroidPhone = $derived(
@@ -179,7 +181,7 @@
   );
 
   async function showAllCreators(): Promise<void> {
-    areDetailsOpen = true;
+    view.areDetailsOpen = true;
     await tick();
     details?.scrollIntoView({ block: "nearest" });
     details?.focus({ preventScroll: true });
@@ -241,7 +243,7 @@
   {#if overview.bookCount > 0}
     <div class={ABOUT_SUMMARY_AND_DETAILS}>
       {#if overview.summary !== null}
-        <SeriesSummary summary={overview.summary} />
+        <SeriesSummary summary={overview.summary} {view} />
       {/if}
       {#if overview.tags.length > 0}
         <ul
@@ -321,7 +323,10 @@
           </CardContent>
         </Card>
       {:else}
-        <Collapsible bind:open={areDetailsOpen} class="flex flex-col gap-md">
+        <Collapsible
+          bind:open={view.areDetailsOpen}
+          class="flex flex-col gap-md"
+        >
           {#if detailsRow === undefined}
             <CollapsibleTrigger
               class={cn(SERIES_CONTROL, "justify-between text-foreground")}
@@ -330,7 +335,7 @@
                 <Info size={ICON_SIZE} aria-hidden="true" />
                 {m.series_details()}
               </span>
-              {#if areDetailsOpen}
+              {#if view.areDetailsOpen}
                 <ChevronUp size={ICON_SIZE} aria-hidden="true" />
               {:else}
                 <ChevronDown size={ICON_SIZE} aria-hidden="true" />
@@ -348,7 +353,7 @@
                       <ItemTitle>{m.series_details()}</ItemTitle>
                     </ItemContent>
                     <Icon
-                      name={areDetailsOpen
+                      name={view.areDetailsOpen
                         ? detailsRow.open
                         : detailsRow.closed}
                       class={["shrink-0", detailsRow.chevron]}

@@ -165,7 +165,12 @@
     forgetPagedInto,
     moveWithinReader,
   } from "#lib/reader/reader-origin.ts";
-  import type { ReaderWayBack } from "#lib/reader/reader-way-back.ts";
+  import {
+    leadsBackToSeries,
+    type ReaderWayBack,
+  } from "#lib/reader/reader-way-back.ts";
+  import { readingLeft } from "#lib/reader/reading-left.ts";
+  import { getSeriesReturn } from "#lib/series/series-return.ts";
   import { getSkipUpNextSetting } from "#lib/up-next/skip-up-next.svelte.ts";
   import UpNext from "#lib/up-next/UpNext.svelte";
 
@@ -2176,7 +2181,21 @@
     return reported && manualWritesResolved && manualReadMarks.size === 0;
   }
 
+  const seriesReturn = getSeriesReturn();
+
   onNavigate(({ to, complete, shallow }) => {
+    if (!shallow) {
+      seriesReturn.bookLeft(
+        book.id,
+        readingLeft({
+          openedAs: openingReading,
+          arrival,
+          pageCount,
+          report,
+          isMarkedRead: manualReadMarks.size > 0,
+        }),
+      );
+    }
     if (
       !shallow &&
       platform === "android" &&
@@ -2569,6 +2588,7 @@
       onBack={() => {
         void leaveReader();
       }}
+      goesBackToSeries={leadsBackToSeries(wayBack)}
       next={named.next}
       {nextHref}
       direction={reading.direction}
@@ -2804,6 +2824,7 @@
             backHref={wayBack.href}
             backLabel={wayBack.label}
             isBackToSeries={wayBack.isSeries}
+            goesBackToSeries={leadsBackToSeries(wayBack)}
             onBack={() => {
               void leaveReader();
             }}

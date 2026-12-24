@@ -54,6 +54,7 @@
     READER_ICON_SIZE,
     readerButton,
   } from "#lib/reader/reader-bar.ts";
+  import { onPlainClick } from "#lib/reader/reader-origin.ts";
   import ReaderBackArrow from "#lib/reader/ReaderBackArrow.svelte";
   import type { ReadingDirection } from "#lib/reader/reading-direction.svelte.ts";
   import { getSmartFeatures } from "#lib/reader/smart-features.svelte.ts";
@@ -130,6 +131,7 @@
     backHref,
     backLabel,
     onBack,
+    goesBackToSeries = false,
     next,
     nextHref,
     direction,
@@ -144,6 +146,8 @@
     backHref: ResolvedPathname;
     backLabel: string;
     onBack: () => void;
+    /** Whether going back lands on the series, so the links naming it go back too. */
+    goesBackToSeries?: boolean;
     next: SeriesNeighbour | null;
     nextHref: ResolvedPathname | undefined;
     direction: ReadingDirection;
@@ -152,6 +156,9 @@
     returnToPage?: Snippet;
   } = $props();
 
+  const goToSeries = $derived(
+    goesBackToSeries ? onPlainClick(onBack) : undefined,
+  );
   const skipUpNext = getSkipUpNextSetting();
   const platform = currentPlatform();
   const isWindows = platform === "windows";
@@ -282,6 +289,7 @@
       <BreadcrumbItem class="min-inline-none">
         <a
           href={seriesHref}
+          onclick={goToSeries}
           class="block truncate text-muted transition-control max-inline-reader-crumb-series hover:text-foreground"
         >
           {seriesTitle}
@@ -470,6 +478,7 @@
               </UpNextLink>
               <UpNextLink
                 href={seriesHref}
+                onclick={goToSeries}
                 class={actions.other}
                 hint={{
                   label: m.reader_back_to_the_series(),
@@ -509,7 +518,7 @@
               </CardHeader>
             {/if}
             <CardFooter class={cn(actions.group, cardLook.inset)}>
-              <a href={seriesHref} class={actions.main}>
+              <a href={seriesHref} onclick={goToSeries} class={actions.main}>
                 {@render buttonIcon("arrow-left", ArrowLeft)}
                 <span class={actionLabel}>{m.reader_back_to_the_series()}</span>
               </a>

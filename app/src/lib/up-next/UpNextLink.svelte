@@ -17,6 +17,7 @@
     href,
     class: className,
     replaceState = false,
+    onclick,
     hint,
     describedBy,
     children,
@@ -24,6 +25,7 @@
     href: ResolvedPathname;
     class: string;
     replaceState?: boolean;
+    onclick?: ((event: MouseEvent) => void) | undefined;
     hint?: KeyHint;
     describedBy?: string | undefined;
     children: Snippet;
@@ -33,7 +35,7 @@
   const anchor = $derived({
     href,
     class: className,
-    onclick: replaceState ? movesWithinReader(href) : undefined,
+    onclick: replaceState ? movesWithinReader(href) : onclick,
     "aria-keyshortcuts": isWindows ? hint?.shortcut : undefined,
     "aria-describedby": describedBy,
   });

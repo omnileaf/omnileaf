@@ -38,6 +38,7 @@
     type AndroidAppearance,
     type AndroidColours,
     commands,
+    type SeriesOverview,
   } from "#lib/ipc/bindings.ts";
   import {
     FolderOrderOffers,
@@ -58,8 +59,10 @@
     followHistoryEntries,
     setHistoryEntries,
   } from "#lib/navigation/back-goes-up.ts";
+  import { setOpenGroupsMemory } from "#lib/history/open-groups.ts";
   import { showOpeningPage } from "#lib/navigation/restored-route.ts";
   import { giveBackOverlayEntriesBeforeLeavingPage } from "#lib/navigation/overlay-back.ts";
+  import { READER_ROUTE_ID } from "#lib/reader/reader-route.ts";
   import { followReaderOrigin } from "#lib/reader/reader-origin.ts";
   import {
     LibraryReturn,
@@ -107,6 +110,11 @@
     setPreviousScreens,
   } from "#lib/navigation/previous-screens.ts";
   import {
+    ScreenMemory,
+    ScrollMemory,
+    setScrollMemory,
+  } from "#lib/navigation/scroll-memory.ts";
+  import {
     screenshotModeForDocument,
     setScreenshotMode,
   } from "#lib/screenshot-mode/screenshot-mode.svelte.ts";
@@ -117,6 +125,7 @@
     scheduledRescansSettingForDocument,
     setScheduledRescansSetting,
   } from "#lib/scheduled-rescans/scheduled-rescans.svelte.ts";
+  import { SeriesReturn, setSeriesReturn } from "#lib/series/series-return.ts";
   import {
     setSwipeActionsSetting,
     swipeActionsSettingForDocument,
@@ -270,6 +279,14 @@
       (pathname) => libraryReturn.comesBackAsLeft(pathname),
     ),
   );
+  setScrollMemory(new ScrollMemory());
+  setOpenGroupsMemory(new ScreenMemory());
+  const seriesReturn = setSeriesReturn(new SeriesReturn());
+  afterNavigate(({ to, shallow }) => {
+    if (!shallow && to?.route.id !== READER_ROUTE_ID) {
+      seriesReturn.forget();
+    }
+  });
   setHistoryEntries(followHistoryEntries());
   followHistoryForBack(() => data.appInfo.platform);
   followReaderOrigin();
@@ -500,6 +517,19 @@
   const width = new WindowWidth();
   const promptLook: PromptLook = $derived(
     isPhone(data.appInfo.platform, width.current) ? "phone" : "dialog",
+  );
+
+  async function overviewNow(
+    series: SeriesOverview["id"],
+  ): Promise<SeriesOverview | undefined> {
+    const read = await commands.seriesOverview(series);
+    return read.status === "ok" ? read.data : undefined;
+  }
+
+  onMount(() =>
+    listenForLibraryChanges(() => {
+      seriesReturn.forgetIfChanged(overviewNow).catch(reportFailure);
+    }, reportFailure),
   );
 
   onMount(() => {

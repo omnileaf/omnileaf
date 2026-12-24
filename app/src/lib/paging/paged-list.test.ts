@@ -310,3 +310,44 @@ test("keeps nothing of a list started again until its first page answers", async
     { items: [0], next: null },
   ]);
 });
+
+test("shows each page read again over the rest of the old ones, without what has gone", async () => {
+  const pages = [
+    { items: ["one again", "three again"], next: 1 },
+    { items: ["four again", "five again"], next: 2 },
+  ].map((data) => ({
+    data,
+    answer: Promise.withResolvers<PageResult<string, number>>(),
+  }));
+  const list = new PagedList<string, number>(
+    (after) =>
+      pages[after ?? 0]?.answer.promise ??
+      Promise.resolve({ status: "ok", data: { items: [], next: null } }),
+    { items: ["one", "two", "three", "four"], next: 4 },
+    (item) => item.split(" ")[0],
+  );
+  const answer = async (index: number): Promise<void> => {
+    const page = pages[index];
+    page?.answer.resolve({ status: "ok", data: page.data });
+    await new Promise((settled) => setTimeout(settled));
+  };
+
+  const loading = list.load();
+  await answer(0);
+  const shownMeanwhile = list.list;
+  await answer(1);
+  await loading;
+
+  expect([shownMeanwhile, list.list]).toEqual([
+    {
+      kind: "loaded",
+      items: ["one again", "three again", "four"],
+      isComplete: false,
+    },
+    {
+      kind: "loaded",
+      items: ["one again", "three again", "four again", "five again"],
+      isComplete: false,
+    },
+  ]);
+});

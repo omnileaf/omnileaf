@@ -45,6 +45,7 @@
   import { booksMatching } from "./book-search";
   import { type BookmarkAction, bookmarkToggleOf } from "./bookmark-toggle";
   import { type BooksControls, OWN_CONTROLS } from "./books-controls";
+  import { SeriesView } from "./series-view.svelte.ts";
   import { standInBook } from "./series-stand-ins.ts";
   import type { BooksHeading } from "./books-heading";
   import { bookmarksAnnounced, PickedBooks } from "./picked-books.svelte.ts";
@@ -102,6 +103,7 @@
     controls = OWN_CONTROLS,
     hasShownChoices = true,
     orderedBy,
+    view = new SeriesView(),
   }: {
     books: readonly SeriesBook[];
     justRead?: SeriesBook["id"] | undefined;
@@ -127,6 +129,7 @@
     controls?: BooksControls;
     hasShownChoices?: boolean;
     orderedBy?: SortDirection | undefined;
+    view?: SeriesView;
   } = $props();
 
   type Outcome =
@@ -192,11 +195,9 @@
   const dates = $derived(
     new Intl.DateTimeFormat(dateLocale(), { dateStyle: "medium" }),
   );
-  let ownSearch = $state("");
   const search = $derived(
-    controls.kind === "above" ? controls.search : ownSearch,
+    controls.kind === "above" ? controls.search : view.bookSearch,
   );
-  let isSearching = $state(false);
   let isShownCrowded = $state(false);
   const shownBooks = $derived(booksMatching(books, search, getLocale()));
   const ids = $derived(shownBooks.map((book) => book.id));
@@ -459,9 +460,9 @@
       controls.onSearch("");
       return;
     }
-    ownSearch = "";
+    view.bookSearch = "";
     if (searchPlace === "inPlaceOfShown") {
-      isSearching = false;
+      view.isFindingBooks = false;
     }
   }
 
@@ -630,7 +631,7 @@
       onChoose={onListing}
       {search}
       onSearch={(typed: string) => {
-        ownSearch = typed;
+        view.bookSearch = typed;
         if (!isComplete) {
           void onLoadAll();
         }
@@ -639,7 +640,7 @@
         isShownCrowded = isCrowded;
       }}
       {searchPlace}
-      bind:isSearching
+      bind:isSearching={view.isFindingBooks}
       head={headsListingChoices ? listingHead : undefined}
       {hasShownChoices}
     />
