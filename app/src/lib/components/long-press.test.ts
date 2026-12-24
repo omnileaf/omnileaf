@@ -409,3 +409,15 @@ test.each([
     expect(onHeld).toHaveBeenCalledOnce();
   },
 );
+
+test("leaves the click alone after a long touch with nothing to call back", () => {
+  const longPress = new LongPress(() => HELD_MS);
+  const ending = click();
+  longPress.pressed(fingerEvent("pointerdown", 0));
+
+  longPress.released(fingerEvent("pointerup", HELD_MS));
+  longPress.clicked(ending);
+
+  expect(longPress.wasHeld).toBe(false);
+  expect(ending.defaultPrevented).toBe(false);
+});
