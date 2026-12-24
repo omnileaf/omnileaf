@@ -393,6 +393,33 @@ test.describe("a History row's More on a busy page", { tag: "@native" }, () => {
     await expect(page.locator("[data-tooltip-content]")).toHaveCount(0);
   });
 
+  test("does not flash its label once a held finger has gone", async ({
+    page,
+  }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.goto("/history");
+    await expect(more(page)).toBeVisible();
+    const labels = await page.evaluateHandle((label) => {
+      const seen: Node[] = [];
+      new MutationObserver((changes) => {
+        seen.push(
+          ...changes
+            .flatMap(({ addedNodes }) => [...addedNodes])
+            .filter(
+              (added) =>
+                added instanceof Element &&
+                (added.matches(label) || added.querySelector(label) !== null),
+            ),
+        );
+      }).observe(document.body, { childList: true, subtree: true });
+      return seen;
+    }, "[data-tooltip-content]");
+
+    await holdOnABusyPage(more(page), { heldMs: HELD_MS });
+
+    expect(await labels.evaluate((seen) => seen.length)).toBe(0);
+  });
+
   test("opens its actions on a tap", async ({ page }) => {
     await page.goto("/history");
 

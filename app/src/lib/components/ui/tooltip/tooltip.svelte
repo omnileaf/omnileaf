@@ -77,7 +77,7 @@
       return;
     }
     longPress.pressed(event, () => {
-      open = true;
+      open = isPointerDown;
     });
   }
 
@@ -117,6 +117,7 @@
       data-pointer-down={isPointerDown ? "" : undefined}
       onpointerdown={press}
       onpointerup={(event) => {
+        isPointerDown = false;
         longPress.released(event);
         if (longPress.wasHeld) {
           event.preventDefault();
