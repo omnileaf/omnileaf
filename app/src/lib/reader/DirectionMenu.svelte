@@ -73,10 +73,14 @@
     });
   });
 
+  function automaticName(): string {
+    return reading.automaticMode === "longStrip"
+      ? m.reader_direction_automatic_long_strip()
+      : AUTOMATIC_NAMES[reading.automaticDirection]();
+  }
+
   function choiceName(choice: DirectionChoice): string {
-    return choice === "automatic"
-      ? AUTOMATIC_NAMES[reading.direction]()
-      : DIRECTION_NAMES[choice]();
+    return choice === "automatic" ? automaticName() : DIRECTION_NAMES[choice]();
   }
 
   function choose(value: string): void {

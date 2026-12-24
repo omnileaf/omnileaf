@@ -74,7 +74,9 @@ test("sets its cards 24px apart, the first 8px under the intro", async ({
 }) => {
   await page.goto("/settings/reading");
   const intro = await boxOf(
-    page.getByText("For every series, unless changed in the reader."),
+    page.getByText(
+      "For every series, unless its book, its folder or the reader says otherwise.",
+    ),
   );
   const boxes = await Promise.all(cards(page).map((card) => boxOf(card)));
 

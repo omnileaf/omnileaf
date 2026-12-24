@@ -1,10 +1,12 @@
 import type { Locator, Page } from "@playwright/test";
 
-import { DEFAULT_BACKEND, expect, test } from "./fixtures.ts";
+import { boxOf, DEFAULT_BACKEND, expect, test } from "./fixtures.ts";
 import {
   BOOK_ID,
   BOOK_SERIES_ID,
+  NOT_STARTED,
   readerBackend,
+  readerBook,
   servePages,
   tallStripBackend,
   waitForTheBook,
@@ -94,6 +96,22 @@ test.describe("a book of tall pages", () => {
     ).toHaveText("Automatic (long strip)");
   });
 
+  test("names the long strip under Automatic in the direction menu once a direction is chosen by hand", async ({
+    page,
+  }) => {
+    await openBook(page, {
+      [`omnileaf.readingDirection.${BOOK_SERIES_ID}`]: "leftToRight",
+    });
+
+    await page
+      .getByRole("button", { name: "Left to right", exact: true })
+      .press("Enter");
+
+    await expect(
+      page.getByRole("menuitemradio", { name: "Automatic (long strip)" }),
+    ).not.toBeChecked();
+  });
+
   test("pages through it once Pick paged or long strip for each series is off", async ({
     page,
   }) => {
@@ -127,6 +145,86 @@ test.describe("Settings > Reader", () => {
         `omnileaf.readingDirection.${BOOK_SERIES_ID}`,
       ),
     ).toBeNull();
+  });
+
+  test.describe("a series whose book says it reads right to left", () => {
+    test.use({
+      backend: {
+        ...readerBackend(DEFAULT_BACKEND),
+        openBook: () => ({
+          ...readerBook(NOT_STARTED),
+          readingDirection: "rightToLeft",
+        }),
+      },
+    });
+
+    async function chooseForNewSeries(page: Page, mode: string): Promise<void> {
+      await page.goto("/settings/reading");
+      await page
+        .getByRole("combobox", { name: "Reading mode", exact: true })
+        .selectOption({ label: mode });
+    }
+
+    test("turns to the next page on the left while new series read left to right", async ({
+      page,
+    }) => {
+      await chooseForNewSeries(page, "Left to right");
+      await openBook(page);
+
+      const next = page.getByRole("button", { name: "Next page", exact: true });
+      const { x, y, width, height } = await boxOf(next);
+      expect(x + width).toBeLessThan((page.viewportSize()?.width ?? 0) / 2);
+      await page.mouse.click(x + width / 2, y + height / 2);
+
+      await expect(
+        page.getByRole("img", { name: "Page 2", exact: true }),
+      ).toBeVisible();
+      await expect(strip(page)).toHaveCount(0);
+    });
+
+    test("stays a long strip while new series read as one", async ({
+      page,
+    }) => {
+      await chooseForNewSeries(page, "Long strip");
+      await openBook(page);
+
+      await expect(strip(page)).toBeVisible();
+      await expect(page.getByText("Reading right to left")).toHaveCount(0);
+    });
+
+    test("names the book's direction under Automatic after another is chosen by hand", async ({
+      page,
+    }) => {
+      await openBook(page, {
+        "omnileaf.readingMode.newSeries": "leftToRight",
+      });
+      await page
+        .getByRole("button", { name: "Right to left AUTO" })
+        .press("Enter");
+      await page
+        .getByRole("menuitemradio", { name: "Left to right", exact: true })
+        .press("Enter");
+      await page
+        .getByRole("button", { name: "Left to right", exact: true })
+        .press("Enter");
+      const automatic = page.getByRole("menuitemradio", {
+        name: "Automatic (right to left)",
+      });
+      await expect(automatic).not.toBeChecked();
+      await page.keyboard.press("Escape");
+      await page
+        .getByRole("button", { name: "Reading settings", exact: true })
+        .press("Enter");
+
+      const choice = page.getByRole("combobox", { name: "Reading mode" });
+      await expect(choice.locator("option").first()).toHaveText(
+        "Automatic (right to left)",
+      );
+      await choice.selectOption("automatic");
+      await expect(
+        page.getByRole("button", { name: "Right to left AUTO" }),
+      ).toBeAttached();
+    });
   });
 
   test("puts Skip Up next under End of a book", async ({ page }) => {

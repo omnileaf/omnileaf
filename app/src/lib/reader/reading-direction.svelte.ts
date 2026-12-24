@@ -5,6 +5,7 @@ import {
   StoredPreference,
 } from "#lib/preferences/stored-preference.ts";
 
+import { OUTSIDE_LIBRARY_KEY } from "./opened-book.ts";
 import { rememberPageTurnBeforeReaderHistory } from "./reader-settings.svelte.ts";
 
 export type { ReadingDirection };
@@ -77,122 +78,7 @@ function detectStrip(stored: StoredPreference, seen: boolean | null): boolean {
   return seen;
 }
 
-/** Which way one series reads, as chosen by hand or left to the app, which goes by what its books say. */
-export class SeriesReadingDirection {
-  #choice: ReadingModeChoice = $state("automatic");
-  #triedChoice: ReadingModeChoice | undefined = $state();
-
-  readonly #store: PreferenceStore | undefined;
-  readonly #stored: StoredPreference;
-  readonly #detected: ReadingDirection | undefined;
-  readonly #looksLikeStrip: boolean;
-
-  constructor(
-    store: PreferenceStore | undefined,
-    series: string,
-    written: ReadingDirection | null,
-    seenAsStrip: boolean | null,
-    folderChoice?: ReadingModeChoice,
-  ) {
-    this.#store = store;
-    this.#stored = new StoredPreference(store, `${KEY_PREFIX}${series}`);
-    const detectedStrip = new StoredPreference(
-      store,
-      `${STRIP_KEY_PREFIX}${series}`,
-    );
-    const inherited = new StoredPreference(
-      store,
-      `${SERIES_FOLDER_MODE_KEY_PREFIX}${series}`,
-    );
-    const explicit = this.#stored.read();
-    const explicitChoice =
-      explicit === null
-        ? undefined
-        : (parseReadingModeChoice(explicit) ?? "automatic");
-    const inheritedChoice = parseReadingModeChoice(inherited.read());
-    const folderDefault =
-      inheritedChoice ??
-      (detectedStrip.read() === null ? folderChoice : undefined);
-    if (
-      explicitChoice === undefined &&
-      inheritedChoice === undefined &&
-      folderDefault !== undefined &&
-      seenAsStrip !== null
-    ) {
-      inherited.writeIfPossible(folderDefault);
-    }
-    this.#choice =
-      explicitChoice ??
-      folderDefault ??
-      parseReadingModeChoice(
-        new StoredPreference(store, NEW_SERIES_KEY).read(),
-      ) ??
-      "automatic";
-    this.#detected = detectDirection(
-      new StoredPreference(store, `${DETECTED_KEY_PREFIX}${series}`),
-      written,
-    );
-    this.#looksLikeStrip = detectStrip(detectedStrip, seenAsStrip);
-  }
-
-  /** What the reader shows, which is the preset's choice while one is being tried. */
-  get choice(): ReadingModeChoice {
-    return this.#triedChoice ?? this.#choice;
-  }
-
-  get direction(): ReadingDirection {
-    return this.#directionOf(this.choice);
-  }
-
-  /** The direction the series reads in once a preset being tried is left. */
-  get keptDirection(): ReadingDirection {
-    return this.#directionOf(this.#choice);
-  }
-
-  #directionOf(choice: ReadingModeChoice): ReadingDirection {
-    return choice === "leftToRight" || choice === "rightToLeft"
-      ? choice
-      : (this.#detected ?? DEFAULT_DIRECTION);
-  }
-
-  get mode(): ReadingMode {
-    return this.#modeOf(this.choice);
-  }
-
-  /** The mode the series reads in once a preset being tried is left. */
-  get keptMode(): ReadingMode {
-    return this.#modeOf(this.#choice);
-  }
-
-  #modeOf(choice: ReadingModeChoice): ReadingMode {
-    return choice === "longStrip" ||
-      (choice === "automatic" && this.#looksLikeStrip)
-      ? "longStrip"
-      : "paged";
-  }
-
-  /** Whether the app reads the series as a long strip because its pages look like one. */
-  get isStripDetected(): boolean {
-    return this.choice === "automatic" && this.#looksLikeStrip;
-  }
-
-  /** Whether the direction left to the app comes from the series' books rather than the default. */
-  get isDetected(): boolean {
-    return this.choice === "automatic" && this.#detected !== undefined;
-  }
-
-  choose(choice: ReadingModeChoice): void {
-    rememberPageTurnBeforeReaderHistory(this.#store, [this.#stored.read()]);
-    this.#choice = choice;
-    this.#stored.writeIfPossible(choice);
-  }
-
-  tryChoice(choice: ReadingModeChoice | undefined): void {
-    this.#triedChoice = choice;
-  }
-}
-
-/** The reading mode a series starts in until one is chosen for it. */
+/** The reading mode of every series that none was chosen for, and whose books and folder name none. */
 export class NewSeriesReadingMode {
   choice: ReadingModeChoice = $state("automatic");
 
@@ -209,6 +95,163 @@ export class NewSeriesReadingMode {
     rememberPageTurnBeforeReaderHistory(this.#store, [this.#stored.read()]);
     this.choice = choice;
     this.#stored.writeIfPossible(choice);
+  }
+}
+
+/** Which way one series reads, as chosen by hand or left to the app, which goes by its books, then its folder, then the mode for new series. */
+export class SeriesReadingDirection {
+  #chosen: ReadingModeChoice | undefined = $state();
+  #triedChoice: ReadingModeChoice | undefined = $state();
+
+  readonly #store: PreferenceStore | undefined;
+  readonly #stored: StoredPreference;
+  readonly #detected: ReadingDirection | undefined;
+  readonly #looksLikeStrip: boolean;
+  readonly #fromFolder: ReadingModeChoice | undefined;
+
+  readonly newSeries: NewSeriesReadingMode;
+
+  constructor(
+    store: PreferenceStore | undefined,
+    series: string,
+    written: ReadingDirection | null,
+    seenAsStrip: boolean | null,
+    folderChoice?: ReadingModeChoice,
+  ) {
+    this.#store = store;
+    this.newSeries = new NewSeriesReadingMode(store);
+    this.#stored = new StoredPreference(store, `${KEY_PREFIX}${series}`);
+    const seenStore = series === OUTSIDE_LIBRARY_KEY ? undefined : store;
+    const detectedStrip = new StoredPreference(
+      seenStore,
+      `${STRIP_KEY_PREFIX}${series}`,
+    );
+    const inherited = new StoredPreference(
+      store,
+      `${SERIES_FOLDER_MODE_KEY_PREFIX}${series}`,
+    );
+    const chosen = this.#stored.read();
+    this.#chosen =
+      chosen === null
+        ? undefined
+        : (parseReadingModeChoice(chosen) ?? "automatic");
+    const inheritedChoice = parseReadingModeChoice(inherited.read());
+    this.#fromFolder =
+      inheritedChoice ??
+      (detectedStrip.read() === null ? folderChoice : undefined);
+    if (
+      inheritedChoice === undefined &&
+      this.#fromFolder !== undefined &&
+      seenAsStrip !== null
+    ) {
+      inherited.writeIfPossible(this.#fromFolder);
+    }
+    this.#detected = detectDirection(
+      new StoredPreference(seenStore, `${DETECTED_KEY_PREFIX}${series}`),
+      written,
+    );
+    this.#looksLikeStrip = detectStrip(detectedStrip, seenAsStrip);
+  }
+
+  /** What was chosen for the series, which is the preset's choice while one is being tried. */
+  get choice(): ReadingModeChoice {
+    return this.#triedChoice ?? this.#keptChoice;
+  }
+
+  get #keptChoice(): ReadingModeChoice {
+    return this.#chosen ?? "automatic";
+  }
+
+  /** The choice a preset saved now carries, where a series nothing was chosen for brings the mode set for new series unless its books or its folder name one. */
+  get presetChoice(): ReadingModeChoice {
+    const isNamedForIt =
+      this.#saidByBooks !== undefined || this.#fromFolder !== undefined;
+    return (
+      this.#triedChoice ??
+      this.#chosen ??
+      (isNamedForIt ? "automatic" : this.newSeries.choice)
+    );
+  }
+
+  /** What the books decide, where a direction only ever takes the place of another direction and leaves a long strip as it is. */
+  get #saidByBooks(): ReadingModeChoice | undefined {
+    if (this.#looksLikeStrip) {
+      return "longStrip";
+    }
+    return this.#withoutBooks === "longStrip" ? undefined : this.#detected;
+  }
+
+  get #withoutBooks(): ReadingModeChoice {
+    return this.#fromFolder ?? this.newSeries.choice;
+  }
+
+  /** The mode the series reads in when left to the app, still "automatic" when nothing names one. */
+  get #automatic(): ReadingModeChoice {
+    return this.#saidByBooks ?? this.#withoutBooks;
+  }
+
+  get direction(): ReadingDirection {
+    return this.#directionOf(this.choice);
+  }
+
+  /** The direction the series reads in once a preset being tried is left. */
+  get keptDirection(): ReadingDirection {
+    return this.#directionOf(this.#keptChoice);
+  }
+
+  /** The direction the series reads in when left to the app, whatever is chosen now. */
+  get automaticDirection(): ReadingDirection {
+    return this.#directionOf("automatic");
+  }
+
+  #directionOf(choice: ReadingModeChoice): ReadingDirection {
+    const mode = choice === "automatic" ? this.#automatic : choice;
+    return mode === "leftToRight" || mode === "rightToLeft"
+      ? mode
+      : (this.#detected ?? DEFAULT_DIRECTION);
+  }
+
+  get mode(): ReadingMode {
+    return this.#modeOf(this.choice);
+  }
+
+  /** The mode the series reads in once a preset being tried is left. */
+  get keptMode(): ReadingMode {
+    return this.#modeOf(this.#keptChoice);
+  }
+
+  /** The mode the series reads in when left to the app, whatever is chosen now. */
+  get automaticMode(): ReadingMode {
+    return this.#modeOf("automatic");
+  }
+
+  #modeOf(choice: ReadingModeChoice): ReadingMode {
+    const mode = choice === "automatic" ? this.#automatic : choice;
+    return mode === "longStrip" ? "longStrip" : "paged";
+  }
+
+  /** Whether the app reads the series as a long strip because its pages look like one. */
+  get isStripDetected(): boolean {
+    return this.choice === "automatic" && this.#looksLikeStrip;
+  }
+
+  /** Whether the direction left to the app comes from the series' books, which one inside a long strip chosen for its folder or new series doesn't count as. */
+  get isDetected(): boolean {
+    return (
+      this.choice === "automatic" &&
+      this.#saidByBooks !== undefined &&
+      this.#detected !== undefined
+    );
+  }
+
+  choose(choice: ReadingModeChoice): void {
+    rememberPageTurnBeforeReaderHistory(this.#store, [this.#stored.read()]);
+    this.#chosen = choice;
+    this.#stored.writeIfPossible(choice);
+  }
+
+  tryChoice(choice: ReadingModeChoice | undefined): void {
+    this.#triedChoice = choice;
   }
 }
 
