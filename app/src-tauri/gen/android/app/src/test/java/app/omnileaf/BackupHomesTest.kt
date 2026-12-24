@@ -44,4 +44,31 @@ class BackupHomesTest {
         assertEquals(false, steps.deleteWhileAwaited(limit, { null as String? }) { true })
         assertEquals(false, steps.deleteWhileAwaited(limit, { "backup" }) { throw SecurityException("refused") })
     }
+
+    private val undone = mutableListOf<String>()
+
+    private fun renamed(
+        rename: () -> String?,
+        nameOf: (String) -> String?,
+    ) = renameTo("copy", rename, nameOf, undone::add)
+
+    @Test
+    fun `undoes a rename that gave the backup another name`() {
+        assertEquals(RENAMED, renamed({ "document" }, { "copy" }))
+        assertEquals(RENAMED, renamed({ "document" }, { null }))
+        assertEquals(NOT_RENAMED, renamed({ null }, { "copy" }))
+        assertEquals(emptyList<String>(), undone)
+
+        assertEquals(NOT_RENAMED, renamed({ "document" }, { "copy (1)" }))
+        assertEquals(listOf("document"), undone)
+    }
+
+    @Test
+    fun `only a provider that refuses the rename itself cannot hold backups`() {
+        val refuses = { throw UnsupportedOperationException("never") }
+
+        assertEquals(RENAME_REFUSED, renamed(refuses) { "copy" })
+        assertEquals(RENAMED, renamed({ "document" }) { refuses() })
+        assertEquals(emptyList<String>(), undone)
+    }
 }

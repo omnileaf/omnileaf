@@ -12,7 +12,7 @@ private const val NOT_PUT = -1
 private const val CANNOT_HOLD_BACKUPS = -2
 internal const val RENAMED = 0
 internal const val NOT_RENAMED = 1
-private const val RENAME_REFUSED = 2
+internal const val RENAME_REFUSED = 2
 
 /** Listing, renaming or deleting takes well under a second on a local folder, so a minute bounds a slow provider. */
 private val STEP_LIMIT: Duration = Duration.ofMinutes(1)
@@ -111,12 +111,12 @@ internal class TreeBackupHomes(
         to: String,
     ): Int {
         val document = documents.file(tree, from) ?: return NOT_RENAMED
-        return try {
-            val renamed = DocumentsContract.renameDocument(resolver, document, to) ?: return NOT_RENAMED
-            settleRename(resolver.listedName(renamed), to) { reached { DocumentsContract.deleteDocument(resolver, renamed) } }
-        } catch (_: UnsupportedOperationException) {
-            RENAME_REFUSED
-        }
+        return renameTo(
+            to,
+            { DocumentsContract.renameDocument(resolver, document, to) },
+            resolver::listedName,
+            { reached { DocumentsContract.deleteDocument(resolver, it) } },
+        )
     }
 
     /** A write that finished after its run gave up is deleted, so the engine never names a file it stopped waiting for. */
@@ -137,15 +137,22 @@ internal fun <T : Any> TimedSteps.deleteWhileAwaited(
     return isDeleted == true
 }
 
-/** A provider that gives the backup another name has not renamed it, and undoing that keeps the record from naming another's file. */
-internal fun settleRename(
-    given: String?,
+/** Only the rename itself can refuse; a provider that then gives another name has not renamed the backup, and one that tells none has. */
+internal fun <T : Any> renameTo(
     wanted: String,
-    undo: () -> Unit,
+    rename: () -> T?,
+    nameOf: (T) -> String?,
+    undo: (T) -> Unit,
 ): Int {
-    if (given == null || given == wanted) return RENAMED
-    undo()
-    return NOT_RENAMED
+    val renamed =
+        try {
+            rename()
+        } catch (_: UnsupportedOperationException) {
+            return RENAME_REFUSED
+        }
+    val given = renamed?.let { reached { nameOf(it) } ?: wanted }
+    if (renamed != null && given != wanted) undo(renamed)
+    return if (given == wanted) RENAMED else NOT_RENAMED
 }
 
 /** A file's size, empty when the provider tells none, a slash and its name, so one listing crosses to the engine as plain strings. */
