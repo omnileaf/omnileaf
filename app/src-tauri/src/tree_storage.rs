@@ -26,6 +26,7 @@ pub(crate) fn read_trees(app: &App, library: Library, data_dir: Option<&Path>) -
     ));
     let copies = cache.join(STREAMED_COPIES_FOLDER);
     let (kept_access, kept_copies) = (access.clone(), copies.clone());
+    let asked = access.clone();
     library
         .reading_trees_with(Arc::new(move |tree: &AndroidTree| {
             Arc::new(DocumentTree::new(access.clone(), tree, copies.clone()))
@@ -36,5 +37,16 @@ pub(crate) fn read_trees(app: &App, library: Library, data_dir: Option<&Path>) -
                 tree,
                 kept_copies.clone(),
             ))
+        }))
+        .asking_after_trees_with(Arc::new(move |tree: &AndroidTree| {
+            asked
+                .standing(tree.uri())
+                .inspect_err(|error| {
+                    tracing::warn!(
+                        error = %describe_error(error),
+                        "ask Android how a folder stands"
+                    );
+                })
+                .ok()
         }))
 }
