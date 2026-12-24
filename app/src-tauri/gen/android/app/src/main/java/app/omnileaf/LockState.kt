@@ -12,19 +12,19 @@ internal enum class LockOutcome {
     TURN_OFF,
 }
 
+/** Every step is one turn, because another app opening a share asks [isLocked] from a thread of its own. */
 internal class LockState(
     private val now: () -> Long,
 ) {
-    @Volatile
     private var away: Away? = null
     private var hasStarted = false
     private var isOwnScreenOpening = false
 
-    @Volatile
     var isCovered = false
         private set
 
     /** A phone put down is left like any other, so only a screen that is on earns an own screen its allowance. */
+    @Synchronized
     fun left(
         isStillInTheApp: Boolean,
         isScreenOn: Boolean,
@@ -34,6 +34,7 @@ internal class LockState(
         isOwnScreenOpening = false
     }
 
+    @Synchronized
     fun returned(
         isOn: Boolean,
         lockAfter: LockAfter,
@@ -46,6 +47,7 @@ internal class LockState(
     }
 
     /** Whether the app is locked, counting from when its delay ran out rather than from when it is next opened. */
+    @Synchronized
     fun isLocked(
         isOn: Boolean,
         lockAfter: LockAfter,
@@ -59,6 +61,7 @@ internal class LockState(
         isOwnScreenOpening = false
     }
 
+    @Synchronized
     fun answered(answer: ScreenLockAnswer): LockOutcome {
         val outcome =
             when (answer) {
