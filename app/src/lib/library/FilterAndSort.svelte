@@ -19,6 +19,7 @@
   import { TABLET_QUERY, WindowWidth } from "#lib/page/breakpoints.ts";
   import { currentPlatform, phoneOf } from "#lib/page/platform.ts";
   import { m } from "#lib/paraglide/messages.js";
+  import NoticeRoom from "#lib/notices/NoticeRoom.svelte";
   import { marksActionRow } from "#lib/notices/toast-room.ts";
   import type { NameOf } from "#lib/screenshot-mode/stand-ins.ts";
   import { getLocale } from "#lib/paraglide/runtime.js";
@@ -371,6 +372,7 @@
               {onChoose}
               groups={isIos ? GROUPED_GROUP_LOOK : undefined}
             />
+            <NoticeRoom />
           </div>
           <div
             class={isAndroidPhone
