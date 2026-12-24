@@ -23,6 +23,8 @@ const HOLD_AHEAD_MS = 500;
 const WAIT_PAST_DOUBLE_TAP_MS = 600;
 const TAPS_APART_MS = 150;
 const TAPPED_MS = 40;
+const JUST_PAST_THE_LANDING_MS = 60;
+const TIMER_LATE_MS = 200;
 const LONG_AGO_MS = 1000;
 const FLICK_PX = -90;
 const SLOW_MOVES = 60;
@@ -207,6 +209,50 @@ test(
     await expectZoomedOnPage14(page);
   },
 );
+
+test(
+  "keeps the zoom and the page when the wait for a click runs out late",
+  { tag: "@native" },
+  async ({ page }) => {
+    const hand = await handOn(page);
+    await tapThenPressAgain(hand);
+    await page.clock.fastForward(TIMER_LATE_MS);
+
+    await hand.press({ id: C, at: hand.now + 2 * TAPS_APART_MS });
+    await hand.move({ id: C, across: FLICK_PX });
+    await hand.lift({ id: C, across: FLICK_PX });
+    await hand.click(B);
+
+    await expectZoomedOnPage14(page);
+  },
+);
+
+test(
+  "zooms square on the page when a drag had begun to slide it",
+  { tag: "@native" },
+  async ({ page }) => {
+    const hand = await handOn(page);
+    await tapThenPressAgain(hand);
+    await page.clock.runFor(JUST_PAST_THE_LANDING_MS);
+
+    await hand.press({ id: C, at: hand.now + 2 * TAPS_APART_MS });
+    await hand.move({ id: C, across: FLICK_PX });
+    await hand.click(B);
+    await page.clock.runFor(WAIT_PAST_DOUBLE_TAP_MS);
+
+    await expect(zoomed(page)).toBeVisible();
+    expect(await sidewaysShift(page)).toBe(0);
+  },
+);
+
+/** How far the shown page's place is moved aside by a page turn's drag. */
+async function sidewaysShift(page: Page): Promise<number> {
+  return page.locator('[data-turns="0"]').evaluate((cell) => {
+    const [across = "0"] = getComputedStyle(cell).translate.split(" ");
+    const shift = Number.parseFloat(across);
+    return Number.isNaN(shift) ? 0 : shift;
+  });
+}
 
 for (const { way, across } of [
   { way: "left", across: SLOW_MOVE_PX },

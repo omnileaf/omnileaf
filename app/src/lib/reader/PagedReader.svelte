@@ -2060,7 +2060,9 @@
   function expectZoom(): void {
     isZoomLanding = true;
     clearTimeout(zoomExpectation);
-    zoomExpectation = setTimeout(endZoomLanding, WAITING_TOUCH_MS);
+    waitForTouch(WAITING_TOUCH_MS, endZoomLanding, (timer) => {
+      zoomExpectation = timer;
+    });
   }
 
   function endZoomLanding(): void {
@@ -2071,6 +2073,7 @@
   function landZoom(): void {
     clearTimeout(zoomExpectation);
     isZoomLanding = true;
+    slide = 0;
     requestAnimationFrame(() => {
       requestAnimationFrame(endZoomLanding);
     });
