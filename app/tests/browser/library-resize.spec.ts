@@ -137,9 +137,18 @@ async function recordPainted(page: Page, followed?: number): Promise<Painted> {
     requestAnimationFrame(frame);
     return { frames, follows };
   }, followed);
+  const framesAtThisSize = async (): Promise<readonly PaintedFrame[]> => {
+    await expect
+      .poll(() =>
+        record.evaluate(({ frames }) => frames.at(-1)?.width === innerWidth),
+      )
+      .toBe(true);
+    return record.evaluate(({ frames }) => frames);
+  };
+  await framesAtThisSize();
   return {
     followed: await record.evaluate(({ follows }) => follows),
-    frames: () => record.evaluate(({ frames }) => frames),
+    frames: framesAtThisSize,
   };
 }
 
