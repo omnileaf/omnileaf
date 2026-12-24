@@ -1,8 +1,9 @@
 <script lang="ts">
-  import { tick } from "svelte";
+  import { tick, untrack } from "svelte";
   import type { Attachment } from "svelte/attachments";
 
   import type { CoverStackArtwork } from "./cover-stack-artwork.svelte.ts";
+  import { shownCovers } from "./shown-covers.ts";
 
   let {
     source,
@@ -16,8 +17,11 @@
     travelCover: "tile" | "heading" | undefined;
   } = $props();
 
+  const heldSource = untrack(() =>
+    shownCovers.isHeld(source) ? source : undefined,
+  );
   let failedSource = $state<string>();
-  let displayedSource = $state<string>();
+  let displayedSource = $state(heldSource);
   let fadingFrom = $state<string>();
   let fade: Promise<void> = Promise.resolve();
 
@@ -78,6 +82,7 @@
       }
     }
     failedSource = undefined;
+    shownCovers.note(src);
     if (displayedSource === undefined) {
       displayedSource = src;
     } else {
@@ -108,13 +113,13 @@
 {#each layers as src (src)}
   {@const isShown = src === displayedSource || src === fadingFrom}
   <img
+    loading={src === heldSource ? "eager" : "lazy"}
+    decoding={src === heldSource ? "sync" : "async"}
     {src}
     data-cover-endpoint={src === current ? travelCover : undefined}
     {@attach src === current ? artwork?.watch(src) : undefined}
     {@attach showsWhenLoaded(src)}
     alt=""
-    loading="lazy"
-    decoding="async"
     data-failed={failedSource === src || undefined}
     onerror={() => {
       failedSource = src;
