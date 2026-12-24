@@ -1,7 +1,11 @@
 //! Restores that leave word of themselves: each marks the library in its own transaction and notes itself beside it first, so the next launch can tell whether one the app was killed in happened.
 
 use std::{
+    future::poll_fn,
+    panic::{AssertUnwindSafe, catch_unwind},
     path::Path,
+    pin::pin,
+    task::Poll,
     time::{SystemTime, UNIX_EPOCH},
 };
 
@@ -32,6 +36,7 @@ pub(super) async fn restore<Kept>(
     data_folder: &Path,
     working: &Progress,
     (backup, making): (LibraryBackup, BackupMaking),
+    older_day: Option<String>,
     keep: impl FnOnce(SafetyCopy) -> Kept,
 ) -> Result<Restored<Option<KeptBackup>>, RestoreRefused<Option<KeptBackup>, FailureKind>>
 where
@@ -43,10 +48,12 @@ where
         data_folder,
         marks,
         linked_folders(backup.folders().to_vec()),
-    );
+    )
+    .from_older_day(older_day);
     save(data_folder, note.clone()).await;
     working.marked(note.mark);
     let mark = note.mark;
+    let failed = note.clone().failed();
     let restored = library
         .restore_backup_keeping(
             backup.marked_as(RestoreId::from_bytes(mark)),
@@ -67,10 +74,10 @@ where
             },
         )
         .await;
-    if let Err(refused) = &restored
-        && !matches!(refused, RestoreRefused::Failed(..))
-    {
-        forget(data_folder, mark).await;
+    match &restored {
+        Ok(_) => {}
+        Err(RestoreRefused::Failed(..)) => save(data_folder, failed).await,
+        Err(_) => forget(data_folder, mark).await,
     }
     restored
 }
@@ -84,28 +91,77 @@ pub(super) async fn undo(
 ) -> Result<(), LibraryError> {
     let _noting = NOTING.lock().await;
     let (mark, earlier_mark) = marks(library).await;
-    save(data_folder, RestoreNote::of_undo(mark, earlier_mark)).await;
+    let note = RestoreNote::of_undo(mark, earlier_mark);
+    save(data_folder, note.clone()).await;
     working.marked(mark);
     working.reached(BackupStage::Restoring);
     let undone = library
         .restore_backup(safety_copy.marked_as(RestoreId::from_bytes(mark)))
         .await;
-    if undone.as_ref().is_err_and(LibraryError::is_book_open) {
-        forget(data_folder, mark).await;
+    match &undone {
+        Ok(()) => {}
+        Err(error) if error.is_book_open() => forget(data_folder, mark).await,
+        Err(_) => save(data_folder, note.failed()).await,
     }
     undone
+}
+
+/// Runs a whole restore or Undo and answers as it does. Should any part of it panic, answers instead what the library's own mark tells became of it, since a panic after the commit leaves the library replaced, or nothing when neither the mark nor the note can tell.
+#[expect(
+    clippy::result_large_err,
+    reason = "the command that hears it settles it at once"
+)]
+pub(super) async fn run<Answer>(
+    library: &Library,
+    data_folder: &Path,
+    working: &Progress,
+    body: impl Future<Output = Answer>,
+) -> Result<Answer, Option<Untold>> {
+    if let Some(answer) = caught(body).await {
+        return Ok(answer);
+    }
+    tracing::error!("a restore or its undo panicked");
+    let Some(mark) = working.mark() else {
+        return Err(Some(Untold::RestoreNotFinished {
+            unused_copies: Vec::new(),
+        }));
+    };
+    let _noting = NOTING.lock().await;
+    let told = untold(library, data_folder).await;
+    Err(told.and_then(|(noted, untold)| (noted == mark).then_some(untold)))
+}
+
+/// Polls `body` to its answer, or to nothing once it panics, after which it is never polled again.
+async fn caught<Answer>(body: impl Future<Output = Answer>) -> Option<Answer> {
+    let mut body = pin!(body);
+    poll_fn(
+        |context| match catch_unwind(AssertUnwindSafe(|| body.as_mut().poll(context))) {
+            Ok(polled) => polled.map(Some),
+            Err(_) => Poll::Ready(None),
+        },
+    )
+    .await
 }
 
 /// What became of a restore or an Undo whose end nobody was told of before the app was closed.
 #[derive(Debug)]
 pub(super) enum Untold {
-    Restored(Restored<Option<KeptBackup>>),
+    /// Restored, with the day of the backup when newer ones could not be read.
+    Restored {
+        restored: Restored<Option<KeptBackup>>,
+        older_day: Option<String>,
+    },
     Undone,
     /// Nothing changed, so the copies written for the restore undo nothing.
     RestoreNotFinished {
         unused_copies: Vec<KeptBackup>,
     },
     UndoNotFinished,
+    /// The restore ended as failed, which changed nothing.
+    RestoreFailed {
+        unused_copies: Vec<KeptBackup>,
+    },
+    UndoFailed,
 }
 
 /// What this install's note and the library's own mark tell together; a missing or torn note, or a library neither knows, tells nothing.
@@ -119,26 +175,39 @@ pub(super) async fn untold(library: &Library, data_folder: &Path) -> Option<(Res
         }
     };
     let own_copies = note.own_copies(data_folder);
-    let untold = match (note.ending(library_mark)?, note.replacing) {
+    let unused_copies = || [own_copies.clone(), note.begun_copies(data_folder)].concat();
+    let untold = match (note.ending(library_mark)?, note.replacing.clone()) {
         (
             NotedEnding::Replaced,
             Replacing::Restore {
                 folders,
                 history_left_out,
+                older_day,
                 ..
             },
-        ) => Untold::Restored(Restored {
-            kept: own_copies.into_iter().next_back(),
-            folders: folders.into_iter().map(linked).collect(),
-            history_left_out: history_left_out.map(|left_out| omnileaf_engine::HistoryLeftOut {
-                sessions: left_out.sessions,
-                kept_from_ms: left_out.kept_from_ms,
-            }),
-        }),
-        (NotedEnding::Replaced, Replacing::Undo) => Untold::Undone,
-        (NotedEnding::NothingChanged, Replacing::Restore { .. }) => Untold::RestoreNotFinished {
-            unused_copies: own_copies,
+        ) => Untold::Restored {
+            restored: Restored {
+                kept: own_copies.into_iter().next_back(),
+                folders: folders.into_iter().map(linked).collect(),
+                history_left_out: history_left_out.map(|left_out| {
+                    omnileaf_engine::HistoryLeftOut {
+                        sessions: left_out.sessions,
+                        kept_from_ms: left_out.kept_from_ms,
+                    }
+                }),
+            },
+            older_day,
         },
+        (NotedEnding::Replaced, Replacing::Undo) => Untold::Undone,
+        (NotedEnding::NothingChanged, Replacing::Restore { .. }) if note.has_failed => {
+            Untold::RestoreFailed {
+                unused_copies: unused_copies(),
+            }
+        }
+        (NotedEnding::NothingChanged, Replacing::Restore { .. }) => Untold::RestoreNotFinished {
+            unused_copies: unused_copies(),
+        },
+        (NotedEnding::NothingChanged, Replacing::Undo) if note.has_failed => Untold::UndoFailed,
         (NotedEnding::NothingChanged, Replacing::Undo) => Untold::UndoNotFinished,
     };
     Some((note.mark, untold))
@@ -272,6 +341,7 @@ mod tests {
             data,
             &progress,
             (exported(library).await, making()),
+            Some("2026-12-20".to_owned()),
             |made| async move {
                 let keeps = killed != Killed::BeforeTheSafetyCopy && copy == Copy::Kept;
                 let kept = keeps.then(|| keep_copy(data, &made.bytes, 300));
@@ -333,9 +403,14 @@ mod tests {
             let library = open(data.path()).await;
             let (_, told) = untold(&library, data.path()).await.unwrap();
 
-            let Untold::Restored(restored) = told else {
+            let Untold::Restored {
+                restored,
+                older_day,
+            } = told
+            else {
                 panic!("{copy:?}: {told:?}");
             };
+            assert_eq!(older_day.as_deref(), Some("2026-12-20"));
             assert_eq!(restored.kept, recorded_copies(data.path()).pop());
             assert_eq!(restored.kept.is_some(), copy == Copy::Kept);
         }
@@ -392,6 +467,7 @@ mod tests {
             data.path(),
             &progress,
             (exported(&library).await, making()),
+            None,
             |_| async { Err(FailureKind::Unwritable) },
         )
         .await;
@@ -413,11 +489,163 @@ mod tests {
             &blocked,
             &progress,
             (exported(&library).await, making()),
+            None,
             |_| async { Ok(None) },
         )
         .await;
 
         assert!(restored.is_ok());
         assert!(untold(&library, &blocked).await.is_none());
+    }
+
+    /// A restore's own steps, up to the moment `killed` names, where the command that runs it panics.
+    async fn restore_panicking(
+        library: &Library,
+        data: &Path,
+        progress: &Progress,
+        killed: Killed,
+    ) {
+        let restored = restore(
+            library,
+            data,
+            progress,
+            (exported(library).await, making()),
+            None,
+            |made| async move {
+                assert_ne!(killed, Killed::BeforeTheSafetyCopy, "the command panics");
+                let kept = keep_copy(data, &made.bytes, 300);
+                assert_ne!(killed, Killed::AfterTheSafetyCopy, "the command panics");
+                Ok(Some(kept))
+            },
+        )
+        .await;
+        assert!(restored.is_ok());
+        panic!("the command panics once the restore has committed");
+    }
+
+    #[tokio::test]
+    async fn a_restore_whose_command_panics_after_its_commit_is_told_as_restored() {
+        let data = ScratchFolder::new("restore-panics-late");
+        let library = open(data.path()).await;
+        let progress = working();
+        let body = restore_panicking(&library, data.path(), &progress, Killed::AfterTheCommit);
+
+        let stopped = run(&library, data.path(), &progress, Box::pin(body)).await;
+
+        let Err(Some(Untold::Restored { restored, .. })) = stopped else {
+            panic!("{stopped:?}");
+        };
+        assert!(restored.kept.is_some());
+        assert_eq!(restored.kept, recorded_copies(data.path()).pop());
+    }
+
+    #[tokio::test]
+    async fn a_restore_whose_command_panics_before_its_commit_names_the_copy_it_leaves() {
+        for killed in [Killed::BeforeTheSafetyCopy, Killed::AfterTheSafetyCopy] {
+            let data = ScratchFolder::new("restore-panics-early");
+            let library = open(data.path()).await;
+            let progress = working();
+            let body = restore_panicking(&library, data.path(), &progress, killed);
+
+            let stopped = run(&library, data.path(), &progress, Box::pin(body)).await;
+
+            let Err(Some(Untold::RestoreNotFinished { unused_copies })) = stopped else {
+                panic!("{killed:?}: {stopped:?}");
+            };
+            assert_eq!(unused_copies, recorded_copies(data.path()));
+            assert!(NOTING.try_lock().is_ok());
+        }
+    }
+
+    #[tokio::test]
+    async fn an_undo_whose_command_panics_is_told_as_undone_only_after_its_commit() {
+        let data = ScratchFolder::new("undo-panics");
+        let library = open(data.path()).await;
+        let copy = exported(&library).await;
+        let early = working();
+        let before = run(&library, data.path(), &early, async {
+            panic!("the command panics before anything is noted")
+        });
+        let before: Result<(), _> = before.await;
+        let late = working();
+        let undoing = Box::pin(async {
+            undo(&library, data.path(), &late, copy).await.unwrap();
+            panic!("the command panics once the Undo has committed")
+        });
+        let after: Result<(), _> = run(&library, data.path(), &late, undoing).await;
+
+        assert!(matches!(
+            before,
+            Err(Some(Untold::RestoreNotFinished { unused_copies })) if unused_copies.is_empty()
+        ));
+        assert!(matches!(after, Err(Some(Untold::Undone))));
+    }
+
+    #[tokio::test]
+    async fn a_command_that_panics_is_never_told_with_the_note_of_another_restore() {
+        let data = ScratchFolder::new("restore-panics-unnoted");
+        let library = open(data.path()).await;
+        restore_killed(&library, data.path(), Killed::AfterTheCommit, Copy::Kept).await;
+        let progress = working();
+        progress.marked([9; 16]);
+
+        let stopped: Result<(), _> = run(&library, data.path(), &progress, async {
+            panic!("the command panics with its own note not saved")
+        })
+        .await;
+
+        assert!(matches!(stopped, Err(None)));
+    }
+
+    #[tokio::test]
+    async fn a_command_that_answers_is_answered_as_it_does() {
+        let data = ScratchFolder::new("restore-answers");
+        let library = open(data.path()).await;
+
+        let answer = run(&library, data.path(), &working(), async { "its own" }).await;
+
+        assert!(matches!(answer, Ok("its own")));
+    }
+
+    /// Makes every restore of the library in `data` fail in its transaction.
+    fn refuse_restores(data: &Path) {
+        rusqlite::Connection::open(data.join("library.sqlite"))
+            .unwrap()
+            .execute_batch(
+                "CREATE TRIGGER refuse_restore BEFORE INSERT ON sync_register
+                    BEGIN SELECT RAISE(ABORT, 'restore refused'); END",
+            )
+            .unwrap();
+    }
+
+    #[tokio::test]
+    async fn a_restore_that_failed_with_nobody_told_is_told_as_failed_at_the_next_launch() {
+        let data = ScratchFolder::new("restore-failed-untold");
+        let library = open(data.path()).await;
+        refuse_restores(data.path());
+
+        let failed = restore(
+            &library,
+            data.path(),
+            &working(),
+            (exported(&library).await, making()),
+            None,
+            |made| {
+                let kept = keep_copy(data.path(), &made.bytes, 400);
+                async move { Ok(Some(kept)) }
+            },
+        )
+        .await;
+        let (_, told) = untold(&library, data.path()).await.unwrap();
+        let undone = undo(&library, data.path(), &working(), exported(&library).await).await;
+        let (_, undo_told) = untold(&library, data.path()).await.unwrap();
+
+        assert!(matches!(failed, Err(RestoreRefused::Failed(..))));
+        let Untold::RestoreFailed { unused_copies } = told else {
+            panic!("{told:?}");
+        };
+        assert_eq!(unused_copies, recorded_copies(data.path()));
+        assert!(undone.is_err());
+        assert!(matches!(undo_told, Untold::UndoFailed), "{undo_told:?}");
     }
 }

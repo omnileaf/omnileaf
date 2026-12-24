@@ -504,11 +504,11 @@ export type BackupWorkList = {
 
 /**  How a piece of work ended, as its command answers it. */
 export type BackupWorkOutcome = { kind: "chosen"; chosen: ChosenBackup } | { kind: "chosenAtHome"; home: HomeBackupChosen } | { kind: "restoreEnded"; outcome: RestoreOutcome } | 
-/**  The app was closed during a restore or its Undo, which changed nothing. */
+/**  A restore or its Undo stopped before its end, as the app was closed or on an error of its own, and the library's own mark tells that nothing changed. */
 { kind: "notFinished" } | { kind: "undoEnded"; outcome: UndoOutcome } | { kind: "backedUp"; outcome: BackUpNow } | { kind: "copySaved"; outcome: SavedCopy } | 
 /**  An automatic run ended, which the status on the Backups page tells and no notice does. */
 { kind: "automaticRunEnded" } | 
-/**  The work stopped on an error of the app's own. */
+/**  The work stopped on an error of the app's own; of a restore or its Undo, nothing tells whether it happened. */
 { kind: "broke" };
 
 /**  What's wrong with a book that opens with fewer pages than its file promises, the pages past the last one in `pages` being the ones lost. */
@@ -1488,7 +1488,9 @@ historyLeftOut: HistoryLeftOutShown | null } | { kind: "undone" } | { kind: "boo
 /**  The safety copy could not be written, so nothing was restored. */
 { kind: "safetyCopyNotKept"; failure: FailureKind } | 
 /**  The restore rolled back and its safety copy was deleted; the backup must be chosen again. */
-{ kind: "failed" };
+{ kind: "failed" } | 
+/**  The app stopped on an error of its own before anything changed, as the library's own mark tells; the backup must be chosen again. */
+{ kind: "notFinished" };
 
 /**  What a restore preview tells of a backup on this device. */
 export type RestorePreview = {
@@ -1838,7 +1840,9 @@ export type TrayShortcut = {
 
 export type UndoOutcome = "undone" | "bookOpen" | 
 /**  Nothing changed, and the safety copy stays in Recent. */
-"failed";
+"failed" | 
+/**  The app stopped on an error of its own before anything changed, as the library's own mark tells. */
+"notFinished";
 
 export type UndoableCategoryRename = { kind: "renamed"; undo: number & { readonly __brand: "LibraryUndoId" } } | { kind: "nameEmpty" } | { kind: "nameTaken" } | { kind: "gone" };
 

@@ -39,6 +39,20 @@ pub(crate) struct BackupWork {
     pub(crate) mark: Option<RestoreMark>,
 }
 
+#[cfg_attr(
+    not(any(target_os = "android", test)),
+    expect(dead_code, reason = "only Android offers backups so far")
+)]
+impl BackupWork {
+    /// The mark of a restore whose end is known once this is told, so its note is needed no more; work that broke leaves its note, which the next launch compares with the library.
+    pub(crate) const fn told_mark(&self) -> Option<RestoreMark> {
+        match self.outcome {
+            Some(BackupWorkOutcome::Broke) => None,
+            _ => self.mark,
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Type)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 #[cfg_attr(
@@ -106,6 +120,27 @@ pub(crate) enum BackupSource {
     },
 }
 
+#[cfg_attr(
+    not(any(target_os = "android", test)),
+    expect(dead_code, reason = "only Android offers backups so far")
+)]
+impl BackupSource {
+    /// Where a restore that left word of `older_day` was asked for from.
+    pub(crate) fn noted(older_day: Option<String>) -> Self {
+        match older_day {
+            Some(_) => Self::Home { older_day },
+            None => Self::File,
+        }
+    }
+
+    pub(crate) fn older_day(&self) -> Option<&str> {
+        match self {
+            Self::Home { older_day } => older_day.as_deref(),
+            Self::File | Self::Recent { .. } => None,
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Type)]
 #[serde(rename_all = "camelCase")]
 #[cfg_attr(
@@ -150,7 +185,7 @@ pub(crate) enum BackupWorkOutcome {
     RestoreEnded {
         outcome: RestoreOutcome,
     },
-    /// The app was closed during a restore or its Undo, which changed nothing.
+    /// A restore or its Undo stopped before its end, as the app was closed or on an error of its own, and the library's own mark tells that nothing changed.
     NotFinished,
     UndoEnded {
         outcome: UndoOutcome,
@@ -163,8 +198,45 @@ pub(crate) enum BackupWorkOutcome {
     },
     /// An automatic run ended, which the status on the Backups page tells and no notice does.
     AutomaticRunEnded,
-    /// The work stopped on an error of the app's own.
+    /// The work stopped on an error of the app's own; of a restore or its Undo, nothing tells whether it happened.
     Broke,
+}
+
+#[cfg_attr(
+    not(any(target_os = "android", test)),
+    expect(dead_code, reason = "only Android offers backups so far")
+)]
+impl BackupWorkOutcome {
+    pub(crate) fn of_restore(outcome: RestoreOutcome) -> Self {
+        match outcome {
+            RestoreOutcome::NotFinished => Self::NotFinished,
+            outcome => Self::RestoreEnded { outcome },
+        }
+    }
+
+    pub(crate) const fn of_undo(outcome: UndoOutcome) -> Self {
+        match outcome {
+            UndoOutcome::NotFinished => Self::NotFinished,
+            outcome => Self::UndoEnded { outcome },
+        }
+    }
+
+    /// What the command of a restore that ended this way answers.
+    pub(crate) fn restore_answer(self) -> RestoreOutcome {
+        match self {
+            Self::RestoreEnded { outcome } => outcome,
+            Self::UndoEnded { outcome } => outcome.into(),
+            _ => RestoreOutcome::NotFinished,
+        }
+    }
+
+    /// What the command of an Undo that ended this way answers.
+    pub(crate) const fn undo_answer(&self) -> UndoOutcome {
+        match self {
+            Self::UndoEnded { outcome } => *outcome,
+            _ => UndoOutcome::NotFinished,
+        }
+    }
 }
 
 impl BackupWorkOutcome {
@@ -225,7 +297,7 @@ impl BackupWorks {
         self.told.subscribe()
     }
 
-    /// Takes the result of work that ended, answering true to the first who asks alone, so each result is told once whoever tells it.
+    /// Hands the work that ended, with its result, to the first who asks and nothing to anyone after, so each result is told once whoever tells it.
     pub(crate) fn take(&self, id: u32) -> Option<BackupWork> {
         let mut kept = self.kept();
         let at = kept
@@ -385,6 +457,25 @@ impl Progress {
             work.stage = stage;
             true
         });
+    }
+
+    /// Waits until the work is past `stage`, or no longer runs.
+    pub(crate) async fn left(&self, stage: BackupStage) {
+        let id = self.id;
+        let mut told = self.works.subscribe();
+        let is_past = |list: &BackupWorkList| {
+            list.works
+                .iter()
+                .all(|work| work.id != id || work.stage != stage || work.outcome.is_some())
+        };
+        drop(told.wait_for(is_past).await);
+    }
+
+    /// The mark of the restore this is, once it was noted.
+    pub(crate) fn mark(&self) -> Option<RestoreMark> {
+        let kept = self.works.kept();
+        let work = kept.list.works.iter().find(|work| work.id == self.id)?;
+        work.mark
     }
 
     pub(crate) fn marked(&self, mark: RestoreMark) {
@@ -766,5 +857,52 @@ mod tests {
         assert_eq!(after_let_go, 0);
         assert_eq!((let_go, held), (Ok("gone"), Ok("held")));
         assert!(works.awaits_preview("held"));
+    }
+
+    #[test]
+    fn a_restore_that_broke_leaves_its_note_and_one_that_ended_does_not() {
+        let works = BackupWorks::default();
+        let begin = || {
+            let working = works.begin(
+                BackupWorkKind::Undoing { previewed: None },
+                BackupStage::Restoring,
+            );
+            working.marked([3; 16]);
+            working
+        };
+
+        drop(begin());
+        begin().ended(BackupWorkOutcome::NotFinished);
+
+        let marks: Vec<_> = works
+            .current()
+            .works
+            .iter()
+            .map(BackupWork::told_mark)
+            .collect();
+        assert_eq!(marks, [None, Some([3; 16])]);
+    }
+
+    #[tokio::test]
+    async fn picking_is_left_at_the_first_word_of_the_file_and_when_the_work_ends() {
+        let works = BackupWorks::default();
+        let fetch = works.begin(getting_file(), BackupStage::Picking);
+        let cancelled = works.begin(getting_file(), BackupStage::Picking);
+        let (picked, gone) = (Progress::clone(&fetch), Progress::clone(&cancelled));
+
+        let before =
+            tokio::time::timeout(std::time::Duration::ZERO, picked.left(BackupStage::Picking))
+                .await;
+        fetch.fetched(Fetched {
+            bytes: 0,
+            listed_bytes: None,
+        });
+        cancelled.ended(BackupWorkOutcome::Chosen {
+            chosen: ChosenBackup::Cancelled,
+        });
+
+        assert!(before.is_err());
+        picked.left(BackupStage::Picking).await;
+        gone.left(BackupStage::Picking).await;
     }
 }

@@ -7,6 +7,8 @@ mod chosen;
 #[cfg(any(target_os = "android", test))]
 mod noted;
 #[cfg(any(target_os = "android", test))]
+mod pickers;
+#[cfg(any(target_os = "android", test))]
 mod transfers;
 pub(crate) mod work;
 
@@ -213,6 +215,19 @@ pub(crate) enum RestoreOutcome {
     },
     /// The restore rolled back and its safety copy was deleted; the backup must be chosen again.
     Failed,
+    /// The app stopped on an error of its own before anything changed, as the library's own mark tells; the backup must be chosen again.
+    NotFinished,
+}
+
+impl From<UndoOutcome> for RestoreOutcome {
+    fn from(undone: UndoOutcome) -> Self {
+        match undone {
+            UndoOutcome::Undone => Self::Undone,
+            UndoOutcome::BookOpen => Self::BookOpen,
+            UndoOutcome::Failed => Self::Failed,
+            UndoOutcome::NotFinished => Self::NotFinished,
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Type)]
@@ -226,6 +241,8 @@ pub(crate) enum UndoOutcome {
     BookOpen,
     /// Nothing changed, and the safety copy stays in Recent.
     Failed,
+    /// The app stopped on an error of its own before anything changed, as the library's own mark tells.
+    NotFinished,
 }
 
 /// The folders the last restored backup named that this library still lacks, for the card that asks for them to be linked again.
@@ -259,7 +276,7 @@ pub(crate) async fn take_backup_result(
 ) -> Result<bool, IpcError> {
     let taken = works.take(id);
     #[cfg(target_os = "android")]
-    if let Some(mark) = taken.as_ref().and_then(|work| work.mark) {
+    if let Some(mark) = taken.as_ref().and_then(work::BackupWork::told_mark) {
         noted::forget(&places.database_folder, mark).await;
     }
     #[cfg(not(target_os = "android"))]

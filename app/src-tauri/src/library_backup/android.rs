@@ -24,6 +24,7 @@ use super::{
     chosen::{Choice, Chosen, KEPT_FOR},
     copy_failure, holds_nothing, kept_for_another_try, newest_that_opens,
     noted::{self, Untold},
+    pickers::Pickers,
     refusal_of,
     transfers::{Staged, Transfers},
     work::{
@@ -34,6 +35,7 @@ use super::{
 use crate::{automatic_backups::ask, ipc_error::IpcError, own_places::cache_folder};
 
 const TRANSFERS: &str = "backup-transfers";
+static PICKERS: Pickers = Pickers::new();
 /// Larger than the largest file a backup's format allows, a sealed one with every chunk it may hold, so a reader refuses any file past it unread.
 const LARGEST_BACKUP_BYTES: u64 = 300 * 1024 * 1024;
 
@@ -299,7 +301,7 @@ async fn write_copy<R: Runtime>(
     let name = backup_name(making.made_at_ms, making.utc_offset_minutes);
     progress.reached(BackupStage::Picking);
     let picked = progress.clone();
-    let reply = ask(
+    let asking = ask(
         app,
         "saveCopy",
         SaveRequest {
@@ -307,9 +309,14 @@ async fn write_copy<R: Runtime>(
             name: &name,
             progress: copying(move |_| picked.reached(BackupStage::Saving)),
         },
-    )
-    .await?;
-    Ok(match reply {
+    );
+    let Some(reply) = PICKERS
+        .ask(asking, progress.left(BackupStage::Picking))
+        .await
+    else {
+        return Ok(SavedCopy::Cancelled);
+    };
+    Ok(match reply? {
         SaveReply::Saved { provider, folder } => SavedCopy::Saved { provider, folder },
         SaveReply::Cancelled => SavedCopy::Cancelled,
         SaveReply::NameTaken => SavedCopy::Failed {
@@ -355,7 +362,7 @@ async fn pick<R: Runtime>(
 ) -> Result<ChosenBackup, IpcError> {
     let staged = stage(app)?;
     let start_tree = read_home_tree(database_folder).ok().flatten();
-    let copied: CopyReply = ask(
+    let asking = ask(
         app,
         "chooseBackup",
         ChooseRequest {
@@ -364,8 +371,14 @@ async fn pick<R: Runtime>(
             start_tree,
             progress: fetching(progress),
         },
-    )
-    .await?;
+    );
+    let copied: CopyReply = match PICKERS
+        .ask(asking, progress.left(BackupStage::Picking))
+        .await
+    {
+        Some(copied) => copied?,
+        None => CopyReply::Cancelled,
+    };
     let source = BackupSource::File;
     chosen_from(app, library, (copied, staged), (source, None), progress).await
 }
@@ -610,13 +623,13 @@ pub(super) async fn open_sealed<R: Runtime>(
     }
 }
 
-/// Restores the chosen backup after writing a safety copy of the library where automatic backups go, deleting that copy again when the restore fails; the first launch keeps none of a library still holding nothing.
+/// Restores the chosen backup after writing a safety copy of the library where automatic backups go, deleting that copy again when the restore fails; the first launch keeps none of a library still holding nothing. An error of the app's own is answered with what the library's mark tells.
 pub(super) async fn restore<R: Runtime>(
     app: &AppHandle<R>,
     library: &Library,
     handle: String,
 ) -> Result<RestoreOutcome, IpcError> {
-    let ended = |outcome| BackupWorkOutcome::RestoreEnded { outcome };
+    let database_folder = &app.state::<crate::storage::StoragePlaces>().database_folder;
     match take(app, &handle) {
         Some(Choice::Opened(arrived)) => {
             let is_first_launch = !library.first_launch_finished().await.unwrap_or(true);
@@ -633,9 +646,19 @@ pub(super) async fn restore<R: Runtime>(
                 BackupStage::KeepingCopy
             };
             let working = works(app).begin(kind, stage);
-            let restored =
-                restore_arrived(app, library, (handle, arrived), (is_first_launch, &working)).await;
-            working.answered(restored, ended)
+            let restoring = Box::pin(restore_arrived(
+                app,
+                library,
+                (handle, arrived),
+                (is_first_launch, &working),
+            ));
+            let answer = match noted::run(library, database_folder, &working, restoring).await {
+                Ok(outcome) => Ok(outcome),
+                Err(stopped) => settle_stopped(app, library, stopped)
+                    .await
+                    .map(BackupWorkOutcome::restore_answer),
+            };
+            working.answered(answer, BackupWorkOutcome::of_restore)
         }
         Some(Choice::SafetyCopy(arrived)) => {
             let kind = BackupWorkKind::Undoing {
@@ -645,12 +668,14 @@ pub(super) async fn restore<R: Runtime>(
                 }),
             };
             let working = works(app).begin(kind, BackupStage::Restoring);
-            let outcome = match undo_parsed(app, library, arrived.backup, &working).await {
-                UndoOutcome::Undone => RestoreOutcome::Undone,
-                UndoOutcome::BookOpen => RestoreOutcome::BookOpen,
-                UndoOutcome::Failed => RestoreOutcome::Failed,
+            let undoing = Box::pin(undo_parsed(app, library, arrived.backup, &working));
+            let answer = match noted::run(library, database_folder, &working, undoing).await {
+                Ok(undone) => Ok(undone.into()),
+                Err(stopped) => settle_stopped(app, library, stopped)
+                    .await
+                    .map(BackupWorkOutcome::restore_answer),
             };
-            working.answered(Ok(outcome), ended)
+            working.answered(answer, BackupWorkOutcome::of_restore)
         }
         Some(sealed @ Choice::Sealed(_)) => {
             put_back(app, handle, sealed);
@@ -665,7 +690,7 @@ async fn restore_arrived<R: Runtime>(
     library: &Library,
     (handle, arrived): (String, Arrived),
     (is_first_launch, progress): (bool, &Progress),
-) -> Result<RestoreOutcome, IpcError> {
+) -> RestoreOutcome {
     let Arrived {
         backup,
         preview,
@@ -679,19 +704,19 @@ async fn restore_arrived<R: Runtime>(
         };
         put_back(app, handle.clone(), Choice::Opened(arrived));
     };
-    let making = match making(app).await {
-        Ok(making) => making.backup(app),
-        Err(error) => {
-            kept_back(backup);
-            return Err(error);
-        }
+    let Ok(making) = making(app).await else {
+        kept_back(backup);
+        return RestoreOutcome::SafetyCopyNotKept {
+            failure: FailureKind::Crashed,
+        };
     };
     let places = app.state::<crate::storage::StoragePlaces>();
     let restored = noted::restore(
         library,
         &places.database_folder,
         progress,
-        (backup, making),
+        (backup, making.backup(app)),
+        source.older_day().map(str::to_owned),
         |copy| async move {
             if is_first_launch && holds_nothing(&copy.bytes) {
                 return Ok(None);
@@ -702,28 +727,26 @@ async fn restore_arrived<R: Runtime>(
     )
     .await;
     match restored {
-        Ok(restored) => Ok(tell_restored(app, library, restored).await),
+        Ok(restored) => tell_restored(app, library, restored).await,
         Err(RestoreRefused::BookOpen(backup)) => {
             kept_back(*backup);
-            Ok(RestoreOutcome::BookOpen)
+            RestoreOutcome::BookOpen
         }
         Err(RestoreRefused::NotExported(error, backup)) => {
             tracing::warn!(error = %omnileaf_engine::describe_error(&error), "read the library for a safety copy");
             kept_back(*backup);
-            Ok(RestoreOutcome::SafetyCopyNotKept {
+            RestoreOutcome::SafetyCopyNotKept {
                 failure: FailureKind::Unwritable,
-            })
+            }
         }
         Err(RestoreRefused::NotKept(failure, backup)) => {
             kept_back(*backup);
-            Ok(RestoreOutcome::SafetyCopyNotKept { failure })
+            RestoreOutcome::SafetyCopyNotKept { failure }
         }
         Err(RestoreRefused::Failed(error, copy)) => {
             tracing::warn!(error = %omnileaf_engine::describe_error(&error), "restore a backup");
-            if let Some(copy) = copy {
-                drop(folder_request(app, &FolderRequest::DropBeforeRestore { copy }).await);
-            }
-            Ok(RestoreOutcome::Failed)
+            drop_unused(app, copy.into_iter().collect()).await;
+            RestoreOutcome::Failed
         }
     }
 }
@@ -758,7 +781,7 @@ async fn forget_restored_folders<R: Runtime>(app: &AppHandle<R>) {
     );
 }
 
-/// Finds how a restore or an Undo ended that the app was closed in or before telling of, so its result is listed before any page asks: a library that was replaced is told as it would have been then, and the copy written for a restore that changed nothing is deleted.
+/// Finds how a restore or an Undo ended that the app was closed in or before telling of, so its result is listed before any page asks: a library that was replaced is told as it would have been then. One that changed nothing is listed once the copy written for it is deleted, which is asked of the Android side and so cannot hold up the launch.
 pub(crate) async fn settle_untold(app: &AppHandle, library: &Library, works: &BackupWorks) {
     omnileaf_backup_job::follow_automatic_runs(lists_automatic_runs(works.clone()));
     let noting = noted::NOTING.lock().await;
@@ -766,45 +789,102 @@ pub(crate) async fn settle_untold(app: &AppHandle, library: &Library, works: &Ba
     let Some((mark, untold)) = noted::untold(library, &places.database_folder).await else {
         return;
     };
-    let restore = BackupWorkKind::Restoring {
-        source: BackupSource::File,
-        previewed: None,
+    let kind = match &untold {
+        Untold::Restored { older_day, .. } => BackupWorkKind::Restoring {
+            source: BackupSource::noted(older_day.clone()),
+            previewed: None,
+        },
+        Untold::RestoreNotFinished { .. } | Untold::RestoreFailed { .. } => {
+            BackupWorkKind::Restoring {
+                source: BackupSource::File,
+                previewed: None,
+            }
+        }
+        Untold::Undone | Untold::UndoNotFinished | Untold::UndoFailed => {
+            BackupWorkKind::Undoing { previewed: None }
+        }
     };
-    let undo = BackupWorkKind::Undoing { previewed: None };
     let works = works.clone();
-    let listed = move |kind| {
+    let list = move |outcome| {
         let working = works.begin(kind, BackupStage::Restoring);
         working.marked(mark);
-        working
+        working.ended(outcome);
     };
+    if let Untold::Restored { .. } | Untold::Undone = untold {
+        list(settled(app, library, untold).await);
+        return;
+    }
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        let _noting = noting;
+        list(settled(&app, &app.state::<Library>(), untold).await);
+    });
+}
+
+/// Says how a restore or an Undo ended whose command stopped on an error of the app's own, or answers an error while that can't be settled, which leaves its note for the next launch.
+async fn settle_stopped<R: Runtime>(
+    app: &AppHandle<R>,
+    library: &Library,
+    stopped: Option<Untold>,
+) -> Result<BackupWorkOutcome, IpcError> {
+    let outcome = match stopped {
+        Some(untold) => settled(app, library, untold).await,
+        None => BackupWorkOutcome::Broke,
+    };
+    match outcome {
+        BackupWorkOutcome::Broke => Err(IpcError::internal(&io::Error::other(
+            "a restore stopped before its end could be settled",
+        ))),
+        outcome => Ok(outcome),
+    }
+}
+
+/// Does what is left of a restore or an Undo that nobody was told the end of and says how it ended, as broken while a copy that undoes nothing is still there, so its note stays and the next launch tries again.
+async fn settled<R: Runtime>(
+    app: &AppHandle<R>,
+    library: &Library,
+    untold: Untold,
+) -> BackupWorkOutcome {
     match untold {
-        Untold::Restored(restored) => {
-            let outcome = tell_restored(app, library, restored).await;
-            listed(restore).ended(BackupWorkOutcome::RestoreEnded { outcome });
-        }
+        Untold::Restored { restored, .. } => BackupWorkOutcome::RestoreEnded {
+            outcome: tell_restored(app, library, restored).await,
+        },
         Untold::Undone => {
             forget_restored_folders(app).await;
-            listed(undo).ended(BackupWorkOutcome::UndoEnded {
+            BackupWorkOutcome::UndoEnded {
                 outcome: UndoOutcome::Undone,
-            });
+            }
         }
-        Untold::UndoNotFinished => listed(undo).ended(BackupWorkOutcome::NotFinished),
         Untold::RestoreNotFinished { unused_copies } => {
-            let app = app.clone();
-            tauri::async_runtime::spawn(async move {
-                let _noting = noting;
-                for copy in unused_copies {
-                    let dropped =
-                        folder_request(&app, &FolderRequest::DropBeforeRestore { copy }).await;
-                    if !matches!(dropped, Ok(FolderReply::Dropped)) {
-                        tracing::warn!("delete the copy written for a restore that never finished");
-                        return;
-                    }
-                }
-                listed(restore).ended(BackupWorkOutcome::NotFinished);
-            });
+            if drop_unused(app, unused_copies).await {
+                BackupWorkOutcome::NotFinished
+            } else {
+                BackupWorkOutcome::Broke
+            }
+        }
+        Untold::RestoreFailed { unused_copies } => {
+            drop_unused(app, unused_copies).await;
+            BackupWorkOutcome::RestoreEnded {
+                outcome: RestoreOutcome::Failed,
+            }
+        }
+        Untold::UndoNotFinished => BackupWorkOutcome::NotFinished,
+        Untold::UndoFailed => BackupWorkOutcome::UndoEnded {
+            outcome: UndoOutcome::Failed,
+        },
+    }
+}
+
+/// Deletes the copies written for a restore that changed nothing, which would undo nothing, answering whether each was let go of.
+async fn drop_unused<R: Runtime>(app: &AppHandle<R>, unused_copies: Vec<KeptBackup>) -> bool {
+    for copy in unused_copies {
+        let dropped = folder_request(app, &FolderRequest::DropBeforeRestore { copy }).await;
+        if !matches!(dropped, Ok(FolderReply::Dropped)) {
+            tracing::warn!("delete the copy written for a restore that changed nothing");
+            return false;
         }
     }
+    true
 }
 
 async fn keep_safety_copy<R: Runtime>(
@@ -839,32 +919,43 @@ pub(super) async fn undo<R: Runtime>(
 ) -> Result<UndoOutcome, IpcError> {
     let kind = BackupWorkKind::Undoing { previewed: None };
     let working = works(app).begin(kind, BackupStage::GettingFile);
-    let undone = read_and_undo(app, library, database_folder, (safety_copy, &working)).await;
-    working.answered(undone, |outcome| BackupWorkOutcome::UndoEnded { outcome })
+    let undoing = Box::pin(read_and_undo(
+        app,
+        library,
+        database_folder,
+        (safety_copy, &working),
+    ));
+    let answer = match noted::run(library, database_folder, &working, undoing).await {
+        Ok(undone) => Ok(undone),
+        Err(stopped) => settle_stopped(app, library, stopped)
+            .await
+            .map(|outcome| outcome.undo_answer()),
+    };
+    working.answered(answer, BackupWorkOutcome::of_undo)
 }
 
+/// Answers failed whatever goes wrong before the library is touched, since nothing changed then.
 async fn read_and_undo<R: Runtime>(
     app: &AppHandle<R>,
     library: &Library,
     database_folder: &Path,
     (safety_copy, progress): (&SafetyCopyId, &Progress),
-) -> Result<UndoOutcome, IpcError> {
+) -> UndoOutcome {
     let Some(kept) = recorded_safety_copy(database_folder, &safety_copy.id, &safety_copy.digest)
     else {
-        return Ok(UndoOutcome::Failed);
+        return UndoOutcome::Failed;
     };
-    let (copied, staged) = copy_recorded(app, database_folder, &kept, progress).await?;
-    if !matches!(copied, CopyReply::Copied) {
-        return Ok(UndoOutcome::Failed);
-    }
+    let Ok((CopyReply::Copied, staged)) =
+        copy_recorded(app, database_folder, &kept, progress).await
+    else {
+        return UndoOutcome::Failed;
+    };
     progress.reached(BackupStage::Checking);
-    let read = tauri::async_runtime::spawn_blocking(move || staged.read_safety(&kept))
-        .await
-        .map_err(|error| IpcError::internal(&error))?;
-    let Ok(backup) = read else {
-        return Ok(UndoOutcome::Failed);
+    let read = tauri::async_runtime::spawn_blocking(move || staged.read_safety(&kept)).await;
+    let Ok(Ok(backup)) = read else {
+        return UndoOutcome::Failed;
     };
-    Ok(undo_parsed(app, library, backup, progress).await)
+    undo_parsed(app, library, backup, progress).await
 }
 
 async fn undo_parsed<R: Runtime>(
