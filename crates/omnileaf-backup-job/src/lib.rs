@@ -8,6 +8,7 @@ mod recent;
 mod record;
 mod request;
 mod restored_folders;
+mod restore_note;
 mod run;
 mod saved_file;
 mod settings;
@@ -27,6 +28,7 @@ pub use record::{
 pub use request::{BackUpNow, FolderReply, FolderRequest, answer};
 pub use restored_folders::{FolderToLink, RestoredFolders};
 pub use run::{
+pub use restore_note::{NotedEnding, Replacing, RestoreMark, RestoreNote};
     BackupRun, EngineTurn, Making, SharedTurn, back_up_if_due, back_up_now, drop_before_restore,
     home_folder_chosen, keep_before_restore, record_crash,
 };
