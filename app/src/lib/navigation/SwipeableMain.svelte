@@ -43,8 +43,9 @@
   import { isLeavingGuarded } from "./leave-guard";
   import { isMadeByApp } from "./navigate-to";
   import { followOverlayBack, willOverlayTakeBack } from "./overlay-back";
+  import { SEARCH_ROUTE_ID } from "#lib/search/search-route.ts";
   import { getScrollMemory } from "./scroll-memory";
-  import { isInAppShell } from "./sections";
+  import { isInAppShell, SECTION_ROUTE_IDS } from "./sections";
   import { focusArrival } from "./page-heading";
   import { areaStyle, getPreviousScreens, showCopy } from "./previous-screens";
   import { screenMotion, screenStep } from "./screen-transition";
@@ -173,6 +174,17 @@
     return reported === "removed" || reported === "kept" ? reported : undefined;
   }
 
+  /** Opening Search from the Library is its field's own move, which the whole screen sliding would double. */
+  function opensSearch(
+    from: NonNullable<OnNavigate["from"]>,
+    to: NonNullable<OnNavigate["to"]>,
+  ): boolean {
+    return (
+      from.route.id === SECTION_ROUTE_IDS.library &&
+      to.route.id === SEARCH_ROUTE_ID
+    );
+  }
+
   function screenTransitionFor({
     from,
     to,
@@ -206,6 +218,9 @@
         prefersReducedMotion: matchMedia(REDUCED_MOTION).matches,
         systemMotion: systemMotion(),
       });
+      if (motion === "shared-axis" && opensSearch(from, to)) {
+        return;
+      }
       screenTransition.play(
         main,
         step,

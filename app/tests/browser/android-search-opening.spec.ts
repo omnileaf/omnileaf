@@ -1,0 +1,99 @@
+import type { Page } from "@playwright/test";
+
+import { ANIMATIONS_PREFERENCE_KEY } from "../../src/lib/appearance/animations-preference.ts";
+import { boxOf, expect, framesPassed, test } from "./fixtures.ts";
+import {
+  ANDROID_EFFECTS_MS,
+  easingOf,
+  finishHeldMotions,
+  notePlayedMotions,
+  playedMotions,
+} from "./played-motion.ts";
+
+const SEARCH_OPENING = "search-field-opening";
+
+function entry(page: Page) {
+  return page.getByRole("link", { name: "Search the library" });
+}
+
+function field(page: Page) {
+  return page.getByRole("searchbox", { name: "Search your library" });
+}
+
+function startOf(page: Page): Promise<number> {
+  return field(page)
+    .locator("xpath=..")
+    .evaluate((group) => group.getBoundingClientRect().left);
+}
+
+test.describe("opening Search on an Android phone", { tag: "@native" }, () => {
+  test.beforeEach(({ platform }) => {
+    test.skip(platform !== "android", "Android phones' motion");
+  });
+
+  test("carries the search button into the focused field on the effects spring", async ({
+    page,
+  }) => {
+    await notePlayedMotions(page, { held: true });
+    await page.goto("/");
+    const button = await boxOf(entry(page));
+
+    await entry(page).tap();
+    await expect(field(page)).toBeFocused();
+
+    expect(await playedMotions(page, SEARCH_OPENING)).toEqual([
+      expect.objectContaining({
+        ms: ANDROID_EFFECTS_MS,
+        easing: await easingOf(page, "effects"),
+      }),
+    ]);
+    expect(await startOf(page)).toBeCloseTo(button.x, 0);
+    await expect(page.getByRole("main")).toHaveCSS("translate", "none");
+    await expect(page.locator("[data-outgoing-screen]")).toHaveCount(0);
+    await finishHeldMotions(page, SEARCH_OPENING);
+    expect(await startOf(page)).toBeLessThan(button.x);
+  });
+
+  test("goes back to the Library with the focus on the search button", async ({
+    page,
+  }) => {
+    await page.goto("/");
+    await entry(page).tap();
+    await expect(field(page)).toBeFocused();
+    await page.goBack();
+    await expect(entry(page)).toBeFocused();
+  });
+
+  for (const [name, hold] of [
+    [
+      "under reduced motion",
+      (page: Page) => page.emulateMedia({ reducedMotion: "reduce" }),
+    ],
+    [
+      "with Navigation off",
+      (page: Page) =>
+        page.addInitScript((key) => {
+          localStorage.setItem(key, "navigation");
+        }, ANIMATIONS_PREFERENCE_KEY),
+    ],
+  ] as const) {
+    test(`opens the field where it rests ${name}`, async ({ page }) => {
+      await hold(page);
+      await notePlayedMotions(page);
+      await page.goto("/");
+      await entry(page).tap();
+      await expect(field(page)).toBeFocused();
+      await framesPassed(page);
+      expect(await playedMotions(page, SEARCH_OPENING)).toEqual([]);
+    });
+  }
+
+  test("opens the field where it rests when Search is not opened from the Library", async ({
+    page,
+  }) => {
+    await notePlayedMotions(page);
+    await page.goto("/search");
+    await expect(field(page)).toBeVisible();
+    expect(await playedMotions(page, SEARCH_OPENING)).toEqual([]);
+  });
+});
