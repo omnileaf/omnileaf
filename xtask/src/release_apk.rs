@@ -1,0 +1,443 @@
+use std::{
+    collections::BTreeMap,
+    fmt,
+    fs::{self, File},
+    path::Path,
+    thread,
+    time::{Duration, Instant},
+};
+
+use anyhow::Context;
+use zip::ZipArchive;
+
+use crate::{android, devices::adb_on, process::Machine, test_device};
+
+const NATIVE_LIBRARIES: &str = "lib/";
+const BYTES_PER_MB: u64 = 1_000_000;
+const SIZE_BUDGET: u64 = 25 * BYTES_PER_MB;
+
+const APP_ID: &str = "app.omnileaf";
+const MAIN_SCREEN: &str = "app.omnileaf/.MainActivity";
+const ENGLISH_MESSAGES: &str = "app/messages/en.json";
+const FIRST_SCREEN_TITLE: &str = "first_launch_welcome_title";
+const FIRST_SCREEN_TIMEOUT: Duration = Duration::from_secs(60);
+const FIRST_SCREEN_POLL: Duration = Duration::from_secs(1);
+const DUMP_SCREEN: &[&str] = &["exec-out", "uiautomator", "dump", "/dev/tty"];
+const CRASH_LOG: &[&str] = &["logcat", "-b", "crash", "-d", "-v", "brief"];
+/// What the app logs when R8 removed or renamed something that is looked up by name, which Tauri catches and turns into a failed command.
+const MISSING_BY_NAME: &[&str] = &[
+    "ClassNotFoundException",
+    "NoClassDefFoundError",
+    "NoSuchFieldError",
+    "NoSuchMethodError",
+    "NoSuchMethodException",
+    "UnsatisfiedLinkError",
+];
+
+/// How a release build's log line starts for a failure in the app's own Rust code, which leaves out what failed.
+const OWN_ERROR: &str = "ERROR omnileaf_";
+
+/// The package's size for phones of one ABI, as if it held no other ABI's native libraries.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct AbiSize {
+    abi: String,
+    bytes: u64,
+}
+
+impl AbiSize {
+    fn is_over_budget(&self) -> bool {
+        self.bytes > SIZE_BUDGET
+    }
+}
+
+impl fmt::Display for AbiSize {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{}: {}", self.abi, in_megabytes(self.bytes))
+    }
+}
+
+fn in_megabytes(bytes: u64) -> String {
+    let tenths = (bytes * 10).div_ceil(BYTES_PER_MB);
+    format!("{}.{} MB", tenths / 10, tenths % 10)
+}
+
+pub(crate) fn sizes(apk: &Path) -> anyhow::Result<Vec<AbiSize>> {
+    let file = File::open(apk).with_context(|| format!("open {}", apk.display()))?;
+    let whole = file
+        .metadata()
+        .with_context(|| format!("read the size of {}", apk.display()))?
+        .len();
+    let mut archive =
+        ZipArchive::new(file).with_context(|| format!("read {} as an APK", apk.display()))?;
+    let mut libraries: BTreeMap<String, u64> = BTreeMap::new();
+    for index in 0..archive.len() {
+        let entry = archive.by_index_raw(index)?;
+        let abi = entry
+            .name()?
+            .strip_prefix(NATIVE_LIBRARIES)
+            .and_then(|path| path.split_once('/'))
+            .map(|(abi, _)| abi.to_owned());
+        if let Some(abi) = abi {
+            *libraries.entry(abi).or_default() += entry.compressed_size();
+        }
+    }
+    anyhow::ensure!(
+        !libraries.is_empty(),
+        "{} holds no native libraries",
+        apk.display()
+    );
+    let shared = whole.saturating_sub(libraries.values().sum());
+    Ok(libraries
+        .into_iter()
+        .map(|(abi, bytes)| AbiSize {
+            abi,
+            bytes: shared + bytes,
+        })
+        .collect())
+}
+
+pub(crate) fn ensure_within_budget(sizes: &[AbiSize]) -> anyhow::Result<()> {
+    let over: Vec<String> = sizes
+        .iter()
+        .filter(|size| size.is_over_budget())
+        .map(ToString::to_string)
+        .collect();
+    anyhow::ensure!(
+        over.is_empty(),
+        "over the budget of {} for one ABI: {}",
+        in_megabytes(SIZE_BUDGET),
+        over.join(", ")
+    );
+    Ok(())
+}
+
+/// Installs the APK on an emulator with no data of its own, starts it, and fails unless the first screen is drawn and the log is free of crashes, of errors of its own and of lookups the shrinker broke.
+pub(crate) fn start(
+    machine: &impl Machine,
+    toolchain: &android::Toolchain,
+    root: &Path,
+    apk: &Path,
+    chosen: Option<&str>,
+) -> anyhow::Result<()> {
+    let title = first_screen_title(root)?;
+    let serial = test_device::ready_emulator(machine, toolchain, chosen)?;
+    let adb = toolchain.adb();
+    let on_device = |args: &[&str]| adb_on(machine, &adb, &serial, args);
+    let apk = apk
+        .to_str()
+        .with_context(|| format!("name {} to adb", apk.display()))?;
+    anyhow::ensure!(
+        on_device(&["shell", "pm", "path", APP_ID]).is_none(),
+        "{APP_ID} is already on {serial}; uninstall it first, because this check starts from a first launch and removes the app after"
+    );
+    on_device(&["install", apk]).with_context(|| format!("install the APK on {serial}"))?;
+    let outcome = first_launch(on_device, &title);
+    on_device(&["uninstall", APP_ID]).with_context(|| format!("remove {APP_ID} from {serial}"))?;
+    outcome
+}
+
+fn first_screen_title(root: &Path) -> anyhow::Result<String> {
+    let messages: BTreeMap<String, serde_json::Value> = serde_json::from_str(
+        &fs::read_to_string(root.join(ENGLISH_MESSAGES)).context("read the English messages")?,
+    )
+    .context("parse the English messages")?;
+    messages
+        .get(FIRST_SCREEN_TITLE)
+        .and_then(|message| message.as_str())
+        .map(str::to_owned)
+        .with_context(|| format!("find {FIRST_SCREEN_TITLE} in the English messages"))
+}
+
+fn first_launch(on_device: impl Fn(&[&str]) -> Option<String>, title: &str) -> anyhow::Result<()> {
+    on_device(&["logcat", "-b", "all", "-c"]).context("clear the device log")?;
+    on_device(&["shell", "am", "start", "-W", "-n", MAIN_SCREEN]).context("start the app")?;
+    let deadline = Instant::now() + FIRST_SCREEN_TIMEOUT;
+    let is_drawn = loop {
+        if on_device(DUMP_SCREEN).is_some_and(|screen| screen.contains(title)) {
+            break true;
+        }
+        if Instant::now() >= deadline {
+            break false;
+        }
+        thread::sleep(FIRST_SCREEN_POLL);
+    };
+    let crash = on_device(CRASH_LOG).context("read the crash log")?;
+    anyhow::ensure!(!crash.contains(APP_ID), "the app crashed:\n{crash}");
+    let pid = on_device(&["shell", "pidof", APP_ID]).context("find the app's process")?;
+    let log = on_device(&["logcat", "-d", "--pid", pid.trim()]).context("read the app's log")?;
+    let missing = lines_with(&log, MISSING_BY_NAME);
+    anyhow::ensure!(
+        missing.is_empty(),
+        "the app looked up something by name that is not in the APK; keep it in proguard-rules.pro:\n{}",
+        missing.join("\n")
+    );
+    let failed = lines_with(&log, &[OWN_ERROR]);
+    anyhow::ensure!(
+        failed.is_empty(),
+        "the app logged an error:\n{}",
+        failed.join("\n")
+    );
+    anyhow::ensure!(
+        is_drawn,
+        "the first screen was not drawn within {FIRST_SCREEN_TIMEOUT:?}:\n{log}"
+    );
+    Ok(())
+}
+
+fn lines_with<'log>(log: &'log str, any_of: &[&str]) -> Vec<&'log str> {
+    log.lines()
+        .filter(|line| any_of.iter().any(|text| line.contains(text)))
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use std::{cell::RefCell, env, ffi::OsStr, io::Write as _, path::PathBuf, process};
+
+    use zip::{CompressionMethod, ZipWriter, write::SimpleFileOptions};
+
+    use super::*;
+
+    const EMULATOR: &str = "emulator-5554";
+    const TITLE: &str = "Welcome";
+
+    fn scratch(name: &str) -> PathBuf {
+        let folder = env::temp_dir().join(format!("xtask-release-apk-{name}-{}", process::id()));
+        fs::create_dir_all(&folder).unwrap();
+        folder
+    }
+
+    fn apk_with(name: &str, entries: &[(&str, usize)]) -> PathBuf {
+        let path = scratch(name).join("app.apk");
+        let mut writer = ZipWriter::new(File::create(&path).unwrap());
+        let stored = SimpleFileOptions::default().compression_method(CompressionMethod::Stored);
+        for (entry, bytes) in entries {
+            writer.start_file(*entry, stored).unwrap();
+            writer.write_all(&vec![0; *bytes]).unwrap();
+        }
+        writer.finish().unwrap();
+        path
+    }
+
+    fn remove(apk: &Path) {
+        fs::remove_dir_all(apk.parent().unwrap()).unwrap();
+    }
+
+    #[test]
+    fn counts_the_shared_files_and_only_its_own_libraries_for_each_abi() {
+        let apk = apk_with(
+            "sizes",
+            &[
+                ("classes.dex", 1_000),
+                ("lib/arm64-v8a/libapp.so", 40_000),
+                ("lib/armeabi-v7a/libapp.so", 20_000),
+                ("lib/armeabi-v7a/libother.so", 5_000),
+            ],
+        );
+        let whole = fs::metadata(&apk).unwrap().len();
+
+        let sizes = sizes(&apk).unwrap();
+
+        remove(&apk);
+        assert_eq!(
+            sizes,
+            [
+                AbiSize {
+                    abi: "arm64-v8a".to_owned(),
+                    bytes: whole - 25_000,
+                },
+                AbiSize {
+                    abi: "armeabi-v7a".to_owned(),
+                    bytes: whole - 40_000,
+                },
+            ]
+        );
+    }
+
+    #[test]
+    fn refuses_an_apk_without_native_libraries() {
+        let apk = apk_with("no-libraries", &[("classes.dex", 10)]);
+
+        let sizes = sizes(&apk);
+
+        remove(&apk);
+        assert!(sizes.is_err());
+    }
+
+    fn of_bytes(bytes: u64) -> AbiSize {
+        AbiSize {
+            abi: "arm64-v8a".to_owned(),
+            bytes,
+        }
+    }
+
+    #[test]
+    fn passes_a_package_of_exactly_the_budget() {
+        assert!(ensure_within_budget(&[of_bytes(SIZE_BUDGET)]).is_ok());
+    }
+
+    #[test]
+    fn names_each_abi_over_the_budget_with_its_size_rounded_up() {
+        let over = ensure_within_budget(&[of_bytes(SIZE_BUDGET), of_bytes(SIZE_BUDGET + 1)]);
+
+        assert_eq!(
+            over.unwrap_err().to_string(),
+            "over the budget of 25.0 MB for one ABI: arm64-v8a: 25.1 MB"
+        );
+    }
+
+    struct FakeEmulator {
+        qemu: &'static str,
+        is_installed: bool,
+        screen: &'static str,
+        crash: &'static str,
+        log: &'static str,
+        calls: RefCell<Vec<String>>,
+    }
+
+    impl FakeEmulator {
+        fn showing(screen: &'static str) -> Self {
+            Self {
+                qemu: "1\n",
+                is_installed: false,
+                screen,
+                crash: "",
+                log: "",
+                calls: RefCell::default(),
+            }
+        }
+
+        fn has_run(&self, command: &str) -> bool {
+            self.calls.borrow().iter().any(|call| call == command)
+        }
+    }
+
+    impl Machine for FakeEmulator {
+        fn stdout_of(&self, _program: &OsStr, args: &[&str]) -> Option<String> {
+            if args == android::LIST_ATTACHED {
+                return Some(format!("List of devices attached\n{EMULATOR} device\n"));
+            }
+            let ["-s", serial, command @ ..] = args else {
+                return None;
+            };
+            assert_eq!(*serial, EMULATOR);
+            self.calls.borrow_mut().push(command.join(" "));
+            let output = match command {
+                ["shell", "getprop", "ro.boot.qemu"] => self.qemu,
+                ["shell", "getprop", "sys.boot_completed"] => "1",
+                ["shell", "pm", "path", _] if !self.is_installed => return None,
+                ["exec-out", "uiautomator", ..] => self.screen,
+                ["logcat", "-b", "crash", ..] => self.crash,
+                ["logcat", "-d", "--pid", "42"] => self.log,
+                ["shell", "pidof", _] => "42\n",
+                _ => "",
+            };
+            Some(output.to_owned())
+        }
+    }
+
+    fn start_on(emulator: &FakeEmulator, name: &str) -> anyhow::Result<()> {
+        let root = scratch(name);
+        let messages = root.join(ENGLISH_MESSAGES);
+        fs::create_dir_all(messages.parent().unwrap()).unwrap();
+        fs::write(
+            &messages,
+            format!(r#"{{"{FIRST_SCREEN_TITLE}": "{TITLE}"}}"#),
+        )
+        .unwrap();
+        let toolchain = android::Toolchain {
+            sdk: PathBuf::from("/sdk"),
+            ndk: android::NdkSearch::NoneInstalled,
+        };
+        let started = start(emulator, &toolchain, &root, Path::new("app.apk"), None);
+        fs::remove_dir_all(&root).unwrap();
+        started
+    }
+
+    #[test]
+    fn passes_once_the_first_screen_is_drawn_and_removes_the_app() {
+        let emulator = FakeEmulator::showing(r#"<node text="Welcome" />"#);
+
+        let started = start_on(&emulator, "drawn");
+
+        assert!(started.is_ok(), "{started:?}");
+        assert!(emulator.has_run("install app.apk"));
+        assert!(emulator.has_run("uninstall app.omnileaf"));
+    }
+
+    #[test]
+    fn fails_on_a_crash_of_the_app_and_still_removes_it() {
+        let emulator = FakeEmulator {
+            crash: "E/AndroidRuntime( 42): Process: app.omnileaf, PID: 42",
+            ..FakeEmulator::showing(TITLE)
+        };
+
+        let started = start_on(&emulator, "crash");
+
+        assert!(started.unwrap_err().to_string().contains("crashed"));
+        assert!(emulator.has_run("uninstall app.omnileaf"));
+    }
+
+    #[test]
+    fn leaves_a_crash_of_another_app_alone() {
+        let emulator = FakeEmulator {
+            crash: "E/AndroidRuntime( 7): Process: com.example, PID: 7",
+            ..FakeEmulator::showing(TITLE)
+        };
+
+        assert!(start_on(&emulator, "other-crash").is_ok());
+    }
+
+    #[test]
+    fn fails_when_the_app_looks_up_a_class_the_shrinker_removed() {
+        let emulator = FakeEmulator {
+            log: "I started\nE java.lang.ClassNotFoundException: app.omnileaf.SomePlugin\n",
+            ..FakeEmulator::showing(TITLE)
+        };
+
+        let failure = start_on(&emulator, "missing").unwrap_err().to_string();
+
+        assert!(failure.contains("app.omnileaf.SomePlugin"));
+        assert!(!failure.contains("I started"));
+    }
+
+    #[test]
+    fn fails_when_the_app_logs_an_error_of_its_own() {
+        let emulator = FakeEmulator {
+            log: "I RustStdoutStderr: ERROR omnileaf_app::ipc_error\nE chromium: [ERROR:socket.cc(182)] incorrect payload size 0\n",
+            ..FakeEmulator::showing(TITLE)
+        };
+
+        let failure = start_on(&emulator, "error").unwrap_err().to_string();
+
+        assert!(failure.contains("omnileaf_app::ipc_error"));
+        assert!(!failure.contains("socket.cc"));
+    }
+
+    #[test]
+    fn leaves_an_app_that_is_already_there_alone() {
+        let emulator = FakeEmulator {
+            is_installed: true,
+            ..FakeEmulator::showing(TITLE)
+        };
+
+        assert!(start_on(&emulator, "installed").is_err());
+        assert!(!emulator.has_run("uninstall app.omnileaf"));
+    }
+
+    #[test]
+    fn never_installs_on_a_phone() {
+        let phone = FakeEmulator {
+            qemu: "",
+            ..FakeEmulator::showing(TITLE)
+        };
+
+        assert!(start_on(&phone, "phone").is_err());
+        assert!(!phone.has_run("install app.apk"));
+    }
+
+    #[test]
+    fn waits_for_a_title_the_app_still_has() {
+        assert!(first_screen_title(&crate::workspace::root()).is_ok());
+    }
+}

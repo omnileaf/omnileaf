@@ -306,6 +306,17 @@ pub(crate) fn ready_android(
     })
 }
 
+/// Never settles on a phone, since the release check installs and removes the shipping app.
+pub(crate) fn ready_emulator(
+    machine: &impl Machine,
+    toolchain: &android::Toolchain,
+    chosen: Option<&str>,
+) -> anyhow::Result<String> {
+    let devices = devices::android_devices(machine, toolchain);
+    let picked = pick_android(&devices, chosen, PhysicalDevices::Refused)?;
+    ready_serial(machine, toolchain, &picked)
+}
+
 pub(crate) fn session_env(kind: Kind, serial: &str, fresh: bool) -> Vec<(&'static str, String)> {
     let allowance =
         (kind == Kind::AndroidDevice).then(|| (ALLOWED_PHYSICAL_SERIAL, serial.to_owned()));
