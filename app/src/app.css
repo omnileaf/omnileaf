@@ -746,6 +746,9 @@
   --spacing-reader-settings: 23rem;
   --spacing-reader-settings-drawer: 60dvh;
   --spacing-reader-settings-top: 4.75rem;
+  --spacing-reader-settings-top-wide: calc(
+    var(--spacing-safe-top) + var(--spacing-reader-settings-top)
+  );
   --spacing-reader-settings-room: calc(var(--spacing-safe-end) + 24.5rem);
   --spacing-reader-sheet: 85dvh;
   --spacing-reader-light: 17.5rem;

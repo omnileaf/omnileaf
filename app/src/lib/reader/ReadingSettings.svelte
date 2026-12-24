@@ -236,7 +236,7 @@
         "absolute inset-e-reader-edge me-safe-end flex flex-col",
         chrome.hasCompactCommandBar
           ? "inset-s-reader-edge inset-be-none block-reader-compact-settings"
-          : "inset-bs-reader-settings-top inset-be-reader-edge inline-reader-settings",
+          : "inset-bs-reader-settings-top inset-be-reader-edge inline-reader-settings android:inset-bs-reader-settings-top-wide",
       )}
     >
       <div

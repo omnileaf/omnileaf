@@ -8,6 +8,7 @@ import {
   framesPassed,
   onPlatform,
   settle,
+  targetOf,
   test,
   viewportOf,
 } from "./fixtures.ts";
@@ -34,6 +35,8 @@ const SPLIT_SCREEN = { width: 470, height: 426 };
 const IPHONE_LANDSCAPE = { width: 844, height: 390 };
 const CAMERA = 68;
 const SYSTEM_BAR = 24;
+const PLATFORM_GAP = 8;
+const ANDROID_TARGET = 48;
 const LAST_PAGES = {
   reading: { state: "started", page: 29 },
   startPage: 29,
@@ -194,6 +197,47 @@ test.describe("a reader turned on its side on Android", () => {
         const { x, width } = await boxOf(panel);
         expect(x + width / 2).toBeCloseTo(LANDSCAPE.width / 2, 0);
       }
+    },
+  );
+
+  test(
+    "opens Reading settings clear of the top bar and the camera",
+    { tag: "@native" },
+    async ({ page }) => {
+      await keepClearOf(page, { left: CAMERA, right: 0 });
+      await openReader(page);
+      await openSettings(page);
+
+      const more = page.getByRole("button", { name: READER_MORE });
+      const close = page.getByRole("button", {
+        name: "Close reading settings",
+      });
+      for (const control of [more, close]) {
+        const { width, height } = await targetOf(control);
+        expect(Math.min(width, height)).toBeGreaterThanOrEqual(ANDROID_TARGET);
+      }
+      const moreBox = await boxOf(more);
+      const closeBox = await boxOf(close);
+      const moreEnds =
+        moreBox.y + (moreBox.height + (await targetOf(more)).height) / 2;
+      const closeStarts =
+        closeBox.y + (closeBox.height - (await targetOf(close)).height) / 2;
+      expect(closeStarts - moreEnds).toBeGreaterThanOrEqual(PLATFORM_GAP);
+      await expectClearOnBothSides(page);
+    },
+  );
+
+  test(
+    "opens the list of books clear of the top bar and the camera",
+    { tag: "@native" },
+    async ({ page }) => {
+      await openReader(page);
+      await page.getByRole("button", { name: /Jump to a book$/ }).click();
+      const close = page.getByRole("button", { name: /^Close/ });
+      await expect(close).toBeVisible();
+      await settle(close);
+
+      await expectClearOnBothSides(page);
     },
   );
 
