@@ -11,7 +11,7 @@ use std::{
     fs,
     future::ready,
     path::{Path, PathBuf},
-    sync::Arc,
+    sync::{Arc, Mutex},
     time::{Duration, SystemTime},
 };
 
@@ -20,7 +20,8 @@ use omnileaf_engine::{
     Library, LibraryError, LibraryFolder, LibraryListing, OpenBookError, PagePanelCropRequest,
     PagePanelsRequest, PanelCrop, PanelCropSize, PanelRect, PowerMode, RESCAN_EVERY,
     ReadingDirection, RescanConditions, RescanOutcome, Resource, ResourceRouter, RootLocator,
-    SeriesBookListing, SeriesShown, ShareLookup, ShownInTree, TreeUri, UnreachableShare,
+    SeriesBookListing, SeriesShown, ShareLookup, ShownInTree, TreeStanding, TreeUri,
+    UnreachableShare,
 };
 use omnileaf_testkit::{GENEROUS_WAIT, SAMPLE_LIBRARY_NAME};
 use stepped_clock::SteppedClock;
@@ -909,24 +910,132 @@ async fn reports_an_android_folder_that_looks_empty_as_looking_empty_not_as_lost
     assert_eq!(problems, [FolderProblem::LooksEmpty]);
 }
 
-#[tokio::test]
-async fn still_reports_lost_access_when_the_grant_is_gone() {
-    let home = ScratchFolder::new("tree-grant-gone-home");
-    let tree = TreeOfFolder::new("tree-grant-gone-comics");
-    let library = open_reading(home.path(), &tree).await;
+const HELD: TreeStanding = TreeStanding {
+    is_volume_mounted: true,
+    is_granted: true,
+};
+const GRANT_GONE: TreeStanding = TreeStanding {
+    is_granted: false,
+    ..HELD
+};
+const CARD_OUT: TreeStanding = TreeStanding {
+    is_volume_mounted: false,
+    ..HELD
+};
+
+/// Android's answer for every tree, which a test may change while the library is open.
+struct StandingNow(Arc<Mutex<TreeStanding>>);
+
+impl StandingNow {
+    fn answering(library: Library, standing: TreeStanding) -> (Self, Library) {
+        let now = Arc::new(Mutex::new(standing));
+        let asked = Arc::clone(&now);
+        let library =
+            library.asking_after_trees_with(Arc::new(move |_| Some(*asked.lock().unwrap())));
+        (Self(now), library)
+    }
+
+    fn becomes(&self, standing: TreeStanding) {
+        *self.0.lock().unwrap() = standing;
+    }
+}
+
+async fn unreachable_phone_tree(
+    name: &str,
+    standing: TreeStanding,
+) -> (ScratchFolder, Arc<TreeOfFolder>, StandingNow, Library) {
+    let home = ScratchFolder::new(&format!("{name}-home"));
+    let tree = TreeOfFolder::new(&format!("{name}-comics"));
+    let (now, library) = StandingNow::answering(open_reading(home.path(), &tree).await, standing);
     library.add_folder(phone_storage_tree()).await.unwrap();
     tree.lose_access();
     assert_eq!(rescan_linked(&library).await, RescanOutcome::Unreachable);
+    (home, tree, now, library)
+}
+
+#[tokio::test]
+async fn still_reports_lost_access_when_the_grant_is_gone() {
+    let (_home, _tree, _now, library) = unreachable_phone_tree("tree-grant-gone", GRANT_GONE).await;
 
     let problems = problems_of(&library).await;
 
     assert_eq!(problems, [FolderProblem::LostAccess]);
 }
 
+#[tokio::test]
+async fn tells_of_an_android_folder_what_android_says_when_it_is_asked_not_what_the_scan_met() {
+    let (_home, _tree, now, library) = unreachable_phone_tree("tree-cause-changes", CARD_OUT).await;
+
+    let while_out = problems_of(&library).await;
+    now.becomes(HELD);
+    let once_in = problems_of(&library).await;
+    now.becomes(GRANT_GONE);
+    let once_refused = problems_of(&library).await;
+
+    assert_eq!(while_out, [FolderProblem::DriveDisconnected]);
+    assert_eq!(once_in, [FolderProblem::Missing]);
+    assert_eq!(once_refused, [FolderProblem::LostAccess]);
+}
+
+#[tokio::test]
+async fn tells_a_series_and_a_book_of_an_android_folder_the_same_cause() {
+    let home = ScratchFolder::new("tree-cause-shared-home");
+    let tree = TreeOfFolder::new("tree-cause-shared-comics");
+    let (_now, library) = StandingNow::answering(open_reading(home.path(), &tree).await, CARD_OUT);
+    library.add_folder(phone_storage_tree()).await.unwrap();
+    let series = library
+        .series(LibraryListing::default(), None)
+        .await
+        .unwrap()
+        .series
+        .remove(0);
+    let book = library
+        .series_books(series.id, SeriesBookListing::default(), None)
+        .await
+        .unwrap()
+        .books
+        .remove(0);
+    tree.lose_access();
+    assert_eq!(rescan_linked(&library).await, RescanOutcome::Unreachable);
+
+    let of_series = library
+        .missing_folder_of_series(series.id, &NoShares)
+        .await
+        .unwrap()
+        .unwrap();
+    let of_book = library
+        .missing_folder_of_book(book.id, &NoShares)
+        .await
+        .unwrap()
+        .unwrap();
+
+    assert_eq!(of_series.problem, FolderProblem::DriveDisconnected);
+    assert_eq!(of_book.problem, FolderProblem::DriveDisconnected);
+}
+
+#[tokio::test]
+async fn brings_an_android_folder_back_by_itself_once_its_card_is_in() {
+    let (_home, tree, now, library) = unreachable_phone_tree("tree-card-back", CARD_OUT).await;
+    let linked = linked_folder(&library).await;
+    now.becomes(HELD);
+    tree.regain_access();
+
+    let outcome = rescan_linked(&library).await;
+
+    assert!(
+        matches!(outcome, RescanOutcome::Rescanned { .. }),
+        "{outcome:?}"
+    );
+    assert_eq!(problems_of(&library).await, []);
+    let back = linked_folder(&library).await;
+    assert_eq!(back.id, linked.id);
+    assert!(back.is_available);
+}
+
 async fn emptied_phone_tree(name: &str) -> (ScratchFolder, Arc<TreeOfFolder>, Library) {
     let home = ScratchFolder::new(&format!("{name}-home"));
     let tree = TreeOfFolder::new(&format!("{name}-comics"));
-    let library = open_reading(home.path(), &tree).await;
+    let (_, library) = StandingNow::answering(open_reading(home.path(), &tree).await, GRANT_GONE);
     library.add_folder(phone_storage_tree()).await.unwrap();
     for entry in fs::read_dir(tree.scratch.path().join(SAMPLE_LIBRARY_NAME)).unwrap() {
         let path = entry.unwrap().path();

@@ -4,7 +4,9 @@ use std::{
 };
 
 use omnileaf_db::{
-    catalog::{LibraryRoot, RootLocator, hidden_series_count, root_looks_empty, root_share},
+    catalog::{
+        AndroidTree, LibraryRoot, RootLocator, hidden_series_count, root_looks_empty, root_share,
+    },
     rusqlite::Connection,
 };
 use serde::Serialize;
@@ -12,7 +14,8 @@ use specta::Type;
 use tokio::task::spawn_blocking;
 
 use crate::{
-    LibraryFolder, NetworkShare, ShareAddress, ShareLookup, ShareSignIn, UnreachableShare,
+    AskTreeStanding, LibraryFolder, NetworkShare, ShareAddress, ShareLookup, ShareSignIn,
+    TreeStanding, UnreachableShare,
     network_share::{share_of_tree, unreachable_share_of},
 };
 
@@ -56,6 +59,12 @@ impl From<UnreachableShare> for FolderProblem {
     }
 }
 
+/// Where a missing folder is asked after, once for each kind of place a folder can be.
+pub(crate) struct Places<'a, Shares> {
+    pub(crate) shares: &'a Shares,
+    pub(crate) trees: Option<&'a AskTreeStanding>,
+}
+
 pub(crate) struct MissingRoot {
     root: LibraryRoot,
     hidden_series: Option<u32>,
@@ -79,11 +88,14 @@ impl MissingRoot {
         })
     }
 
-    pub(crate) async fn into_missing_folder(self, shares: &impl ShareLookup) -> MissingFolder {
+    pub(crate) async fn into_missing_folder(
+        self,
+        places: &Places<'_, impl ShareLookup>,
+    ) -> MissingFolder {
         let problem = problem_of(
             &self.root.locator,
             self.remembered_share,
-            shares,
+            places,
             self.looks_empty,
         )
         .await;
@@ -99,7 +111,7 @@ impl MissingRoot {
 async fn problem_of(
     locator: &RootLocator,
     remembered: Option<ShareAddress>,
-    shares: &impl ShareLookup,
+    places: &Places<'_, impl ShareLookup>,
     looks_empty: bool,
 ) -> FolderProblem {
     match locator {
@@ -107,12 +119,13 @@ async fn problem_of(
             if looks_empty {
                 return FolderProblem::LooksEmpty;
             }
-            share_of_tree(tree).map_or(FolderProblem::LostAccess, |share| {
-                FolderProblem::ShareUnreachable { share }
-            })
+            match share_of_tree(tree) {
+                Some(share) => FolderProblem::ShareUnreachable { share },
+                None => problem_of_device_tree(standing_of(tree, places.trees).await),
+            }
         }
         RootLocator::Path(path) | RootLocator::AppleBookmark { path, .. } => {
-            if let Some(unreachable) = unreachable_share_of(path, remembered, shares).await {
+            if let Some(unreachable) = unreachable_share_of(path, remembered, places.shares).await {
                 return FolderProblem::from(unreachable);
             }
             if looks_empty {
@@ -130,6 +143,25 @@ async fn problem_of(
                 FolderProblem::DriveDisconnected
             }
         }
+    }
+}
+
+async fn standing_of(tree: &AndroidTree, ask: Option<&AskTreeStanding>) -> Option<TreeStanding> {
+    let (ask, tree) = (AskTreeStanding::clone(ask?), tree.clone());
+    spawn_blocking(move || ask(&tree)).await.ok().flatten()
+}
+
+/// A tree nobody could say anything of is called missing, whose words claim no cause.
+fn problem_of_device_tree(standing: Option<TreeStanding>) -> FolderProblem {
+    match standing {
+        Some(TreeStanding {
+            is_volume_mounted: false,
+            ..
+        }) => FolderProblem::DriveDisconnected,
+        Some(TreeStanding {
+            is_granted: false, ..
+        }) => FolderProblem::LostAccess,
+        Some(_) | None => FolderProblem::Missing,
     }
 }
 
@@ -171,9 +203,12 @@ pub(crate) fn drive_of(folder: &Path) -> Option<PathBuf> {
 
 #[cfg(test)]
 mod tests {
-    use std::path::{Path, PathBuf};
+    use std::{
+        path::{Path, PathBuf},
+        sync::Arc,
+    };
 
-    use omnileaf_db::catalog::{AndroidTree, TreeUri};
+    use omnileaf_db::catalog::TreeUri;
 
     use super::*;
 
@@ -220,6 +255,18 @@ mod tests {
         )
     }
 
+    const NOWHERE: Places<'_, NoShares> = Places {
+        shares: &NoShares,
+        trees: None,
+    };
+
+    fn at<Shares>(shares: &Shares) -> Places<'_, Shares> {
+        Places {
+            shares,
+            trees: None,
+        }
+    }
+
     fn folder() -> RootLocator {
         RootLocator::Path(PathBuf::from("/home/reader/Manga"))
     }
@@ -231,7 +278,7 @@ mod tests {
         let problem = problem_of(
             &folder(),
             None,
-            &UnreachableAt(ShareSignIn::System(address)),
+            &at(&UnreachableAt(ShareSignIn::System(address))),
             false,
         )
         .await;
@@ -244,7 +291,7 @@ mod tests {
         let problem = problem_of(
             &folder(),
             None,
-            &UnreachableAt(ShareSignIn::MountedBySystem),
+            &at(&UnreachableAt(ShareSignIn::MountedBySystem)),
             false,
         )
         .await;
@@ -254,7 +301,7 @@ mod tests {
 
     #[tokio::test]
     async fn calls_a_folder_that_reads_empty_on_no_share_looking_empty() {
-        let problem = problem_of(&folder(), None, &NoShares, true).await;
+        let problem = problem_of(&folder(), None, &NOWHERE, true).await;
 
         assert_eq!(problem, FolderProblem::LooksEmpty);
     }
@@ -264,7 +311,7 @@ mod tests {
         let problem = problem_of(
             &folder(),
             None,
-            &UnreachableAt(ShareSignIn::MountedBySystem),
+            &at(&UnreachableAt(ShareSignIn::MountedBySystem)),
             true,
         )
         .await;
@@ -274,21 +321,21 @@ mod tests {
 
     #[tokio::test]
     async fn calls_an_android_folder_that_reads_empty_looking_empty() {
-        let problem = problem_of(&tree("documents.test", "nas"), None, &NoShares, true).await;
+        let problem = problem_of(&tree("documents.test", "nas"), None, &NOWHERE, true).await;
 
         assert_eq!(problem, FolderProblem::LooksEmpty);
     }
 
     #[tokio::test]
     async fn calls_a_folder_on_no_share_and_no_drive_missing() {
-        let problem = problem_of(&folder(), None, &NoShares, false).await;
+        let problem = problem_of(&folder(), None, &NOWHERE, false).await;
 
         assert_eq!(problem, FolderProblem::Missing);
     }
 
     #[tokio::test]
     async fn names_the_share_an_android_folder_from_another_provider_is_on() {
-        let problem = problem_of(&tree("documents.test", "nas"), None, &NoShares, false).await;
+        let problem = problem_of(&tree("documents.test", "nas"), None, &NOWHERE, false).await;
 
         assert_eq!(
             problem,
@@ -298,7 +345,7 @@ mod tests {
 
     #[tokio::test]
     async fn names_an_android_share_by_its_folder_when_its_provider_has_no_name() {
-        let problem = problem_of(&tree("documents.test", ""), None, &NoShares, false).await;
+        let problem = problem_of(&tree("documents.test", ""), None, &NOWHERE, false).await;
 
         assert_eq!(
             problem,
@@ -311,28 +358,83 @@ mod tests {
         );
     }
 
+    const DEVICE_PROVIDERS: [&str; 3] = [
+        "com.android.externalstorage.documents",
+        "com.android.providers.downloads.documents",
+        "com.android.providers.media.documents",
+    ];
+
+    async fn problems_on_the_device(standing: Option<TreeStanding>) -> [FolderProblem; 3] {
+        let ask: AskTreeStanding = Arc::new(move |_| standing);
+        let places = Places {
+            shares: &NoShares,
+            trees: Some(&ask),
+        };
+        let [storage, downloads, media] = DEVICE_PROVIDERS.map(|provider| tree(provider, ""));
+        [
+            problem_of(&storage, None, &places, false).await,
+            problem_of(&downloads, None, &places, false).await,
+            problem_of(&media, None, &places, false).await,
+        ]
+    }
+
     #[tokio::test]
-    async fn says_android_took_away_a_folder_on_the_device() {
-        let problems = [
-            problem_of(
-                &tree("com.android.externalstorage.documents", ""),
-                None,
-                &NoShares,
-                false,
-            )
-            .await,
-            problem_of(
-                &tree("com.android.providers.downloads.documents", ""),
-                None,
-                &NoShares,
-                false,
-            )
-            .await,
-        ];
+    async fn says_android_took_away_a_folder_whose_grant_is_gone_from_a_mounted_volume() {
+        let problems = problems_on_the_device(Some(TreeStanding {
+            is_volume_mounted: true,
+            is_granted: false,
+        }))
+        .await;
+
+        assert_eq!(problems, [const { FolderProblem::LostAccess }; 3]);
+    }
+
+    #[tokio::test]
+    async fn calls_a_folder_still_granted_on_a_mounted_volume_missing() {
+        let problems = problems_on_the_device(Some(TreeStanding {
+            is_volume_mounted: true,
+            is_granted: true,
+        }))
+        .await;
+
+        assert_eq!(problems, [const { FolderProblem::Missing }; 3]);
+    }
+
+    #[tokio::test]
+    async fn calls_a_folder_whose_volume_is_out_disconnected_whether_or_not_its_grant_is_held() {
+        for is_granted in [true, false] {
+            let problems = problems_on_the_device(Some(TreeStanding {
+                is_volume_mounted: false,
+                is_granted,
+            }))
+            .await;
+
+            assert_eq!(problems, [const { FolderProblem::DriveDisconnected }; 3]);
+        }
+    }
+
+    #[tokio::test]
+    async fn blames_nothing_for_a_folder_on_the_device_nobody_could_ask_after() {
+        let unanswered = problems_on_the_device(None).await;
+        let unasked = problem_of(&tree(DEVICE_PROVIDERS[0], ""), None, &NOWHERE, false).await;
+
+        assert_eq!(unanswered, [const { FolderProblem::Missing }; 3]);
+        assert_eq!(unasked, FolderProblem::Missing);
+    }
+
+    #[tokio::test]
+    async fn never_asks_after_a_folder_from_another_provider() {
+        let ask: AskTreeStanding = Arc::new(|_| panic!("a cloud folder has no volume"));
+        let places = Places {
+            shares: &NoShares,
+            trees: Some(&ask),
+        };
+
+        let problem = problem_of(&tree("documents.test", "nas"), None, &places, false).await;
 
         assert_eq!(
-            problems,
-            [FolderProblem::LostAccess, FolderProblem::LostAccess]
+            problem,
+            FolderProblem::ShareUnreachable { share: nas_manga() }
         );
     }
 

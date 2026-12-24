@@ -61,18 +61,19 @@ use tokio::{
 };
 
 use crate::{
-    AdultContent, AppLanguage, BookCursor, BookFile, BookId, BookNumber, BookPlace, BookSessions,
-    BooksRemoval, CategoryId, ChapterCursor, ChapterHitPage, ChapterVolume, ClearedBookmarks,
-    CoversPerRowOutOfRange, CreatorSeries, DetailEdits, FileRemoval, FileType, FolderCursor,
-    FolderGroupCursor, FolderGroupId, FolderGroupPage, FolderId, FolderPage, FolderRescan,
-    FolderScan, FoundLibrary, HistoryCursor, HistoryMark, HistoryOf, HistoryPage, HistorySeries,
-    HomeChoice, LibraryChanges, LibraryFilter, LibraryFilterChoices, LibraryFolder,
-    LibraryFolderGroup, LibraryListing, LibrarySearch, LibrarySection, LibraryTab, LibraryView,
-    LibraryWriter, LocalDay, LogStandIns, MissingFolder, Platform, ReadMark, ReadingSummary,
-    ReadingWeek, RemovalPreview, RemovalReport, RemovalTarget, RescanOutcome, ResolvedBookmark,
-    ScanProgress, SeriesBook, SeriesBookListing, SeriesBookPage, SeriesCursor, SeriesDetails,
-    SeriesId, SeriesOverview, SeriesPage, SeriesVolume, ShareAddress, ShareLookup, StandInsAsked,
-    StandInsFound, UnreachableShare, UtcOffset, WriterCursor, WriterPage,
+    AdultContent, AppLanguage, AskTreeStanding, BookCursor, BookFile, BookId, BookNumber,
+    BookPlace, BookSessions, BooksRemoval, CategoryId, ChapterCursor, ChapterHitPage,
+    ChapterVolume, ClearedBookmarks, CoversPerRowOutOfRange, CreatorSeries, DetailEdits,
+    FileRemoval, FileType, FolderCursor, FolderGroupCursor, FolderGroupId, FolderGroupPage,
+    FolderId, FolderPage, FolderRescan, FolderScan, FoundLibrary, HistoryCursor, HistoryMark,
+    HistoryOf, HistoryPage, HistorySeries, HomeChoice, LibraryChanges, LibraryFilter,
+    LibraryFilterChoices, LibraryFolder, LibraryFolderGroup, LibraryListing, LibrarySearch,
+    LibrarySection, LibraryTab, LibraryView, LibraryWriter, LocalDay, LogStandIns, MissingFolder,
+    Platform, ReadMark, ReadingSummary, ReadingWeek, RemovalPreview, RemovalReport, RemovalTarget,
+    RescanOutcome, ResolvedBookmark, ScanProgress, SeriesBook, SeriesBookListing, SeriesBookPage,
+    SeriesCursor, SeriesDetails, SeriesId, SeriesOverview, SeriesPage, SeriesVolume, ShareAddress,
+    ShareLookup, StandInsAsked, StandInsFound, UnreachableShare, UtcOffset, WriterCursor,
+    WriterPage,
     adult_content::{AdultSeen, AdultView},
     android_imports::AndroidImports,
     bookmark_access::{AsRead, Reopened, note_bookmarks_opened},
@@ -96,7 +97,7 @@ use crate::{
     },
     library_tabs::arranged,
     macos_share::share_address_in_mount_table,
-    missing_folder::MissingRoot,
+    missing_folder::{MissingRoot, Places},
     moved_home::{move_home, settle_home},
     network_share::unreachable_share_of,
     open_books::BookFileAt,
@@ -194,6 +195,7 @@ pub struct Library {
     pub(crate) local_storage: Arc<dyn omnileaf_formats::Storage>,
     open_tree: Option<OpenTree>,
     keep_tree: Option<OpenTree>,
+    ask_tree_standing: Option<AskTreeStanding>,
     reading_trees: sync::Mutex<Vec<(AndroidTree, Arc<dyn omnileaf_formats::Storage>)>>,
     pub(crate) opened_files: OpenedFiles,
 }
@@ -645,6 +647,7 @@ impl Library {
             private_places,
             open_tree: None,
             keep_tree: None,
+            ask_tree_standing: None,
             reading_trees: sync::Mutex::default(),
             opened_files: OpenedFiles::default(),
         };
@@ -668,6 +671,15 @@ impl Library {
     pub fn keeping_trees_with(self, keep: OpenTree) -> Self {
         Self {
             keep_tree: Some(keep),
+            ..self
+        }
+    }
+
+    /// Asks after a tree that can't be read, so its problem names what became of it.
+    #[must_use]
+    pub fn asking_after_trees_with(self, ask: AskTreeStanding) -> Self {
+        Self {
+            ask_tree_standing: Some(ask),
             ..self
         }
     }
@@ -2842,9 +2854,10 @@ impl Library {
                     .collect::<Result<Vec<_>, _>>()
             })
             .await?;
+        let places = self.places(shares);
         let mut missing = Vec::with_capacity(roots.len());
         for root in roots {
-            missing.push(root.into_missing_folder(shares).await);
+            missing.push(root.into_missing_folder(&places).await);
         }
         Ok(missing)
     }
@@ -2873,6 +2886,13 @@ impl Library {
         .await
     }
 
+    fn places<'a, Shares: ShareLookup>(&'a self, shares: &'a Shares) -> Places<'a, Shares> {
+        Places {
+            shares,
+            trees: self.ask_tree_standing.as_ref(),
+        }
+    }
+
     async fn missing_folder_holding(
         &self,
         missing_root: impl FnOnce(&Connection) -> Result<Option<LibraryRoot>, omnileaf_db::Error>
@@ -2892,7 +2912,7 @@ impl Library {
             })
             .await?;
         Ok(match root {
-            Some(root) => Some(root.into_missing_folder(shares).await),
+            Some(root) => Some(root.into_missing_folder(&self.places(shares)).await),
             None => None,
         })
     }
