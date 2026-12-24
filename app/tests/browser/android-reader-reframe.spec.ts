@@ -354,6 +354,48 @@ test.describe("a page reframed on an Android phone", { tag: "@native" }, () => {
     expect(await shownAngle(page)).toBe(0);
   });
 
+  for (const taps of [2, 3]) {
+    test(`turns clockwise for ${String(taps)} taps on Rotate before a frame is drawn`, async ({
+      page,
+    }) => {
+      await notePlayedMotions(page, { held: true });
+      await openBook(page);
+      const sheet = await openSettings(page);
+      await rotateRow(sheet).evaluate((row, times) => {
+        for (let tap = 0; tap < times; tap += 1) {
+          (row as HTMLButtonElement).click();
+        }
+      }, taps);
+      await expect
+        .poll(() => playedMotions(page, PAGE_REFRAME))
+        .not.toEqual([]);
+
+      const last = (await playedMotions(page, PAGE_REFRAME)).at(-1);
+      expect(last?.from.rotate).toBe(`-${String(taps * QUARTER_TURN)}deg`);
+      expect(last?.to.rotate).toBe("0deg");
+    });
+  }
+
+  test("goes the shorter way back when a new page layout drops the rotation", async ({
+    page,
+  }) => {
+    await notePlayedMotions(page);
+    await openBook(page);
+    const sheet = await openSettings(page);
+    for (let quarter = 0; quarter < 3; quarter += 1) {
+      await rotateRow(sheet).click();
+      await settle(frameOf(page));
+    }
+    await forgetPlayedMotions(page);
+    await sheet.getByRole("radio", { name: "Automatic" }).first().click();
+    await expect.poll(() => shownAngle(page)).toBe(0);
+    await framesPassed(page);
+    const played = await playedMotions(page, PAGE_REFRAME);
+    expect(played.map(({ from }) => from.rotate)).toEqual([
+      `-${String(QUARTER_TURN)}deg`,
+    ]);
+  });
+
   test("grows a page to a new fit from the size it was", async ({ page }) => {
     await notePlayedMotions(page, { held: true });
     await openBook(page);

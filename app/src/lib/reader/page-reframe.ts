@@ -36,6 +36,12 @@ type PageView =
       readonly frame: Edges;
     };
 
+/** The point of the screen that stays where it is, and which way round a page turns about it. */
+export interface Hold {
+  readonly held: Point;
+  readonly way: TurnWay;
+}
+
 export type PageViews = ReadonlyMap<HTMLImageElement, PageView>;
 
 function centreOf(box: DOMRect): Point {
@@ -83,10 +89,14 @@ function wholeView(
   };
 }
 
-/** The shorter way round from one angle to another. */
-function turnBetween(from: number, to: number): number {
-  const turn = (((from - to) % FULL_TURN) + FULL_TURN) % FULL_TURN;
-  return turn > HALF_TURN ? turn - FULL_TURN : turn;
+export type TurnWay = "clockwise" | "shorter";
+
+/** How far back from `to` a page starts when it turns there from `from`. */
+function turnBetween(from: number, to: number, way: TurnWay): number {
+  const onward = (((to - from) % FULL_TURN) + FULL_TURN) % FULL_TURN;
+  return way === "shorter" && onward > HALF_TURN
+    ? FULL_TURN - onward
+    : 0 - onward;
 }
 
 function px(...lengths: readonly number[]): string {
@@ -97,11 +107,11 @@ function wholeFrames(
   box: HTMLElement,
   from: Extract<PageView, { kind: "whole" }>,
   to: Extract<PageView, { kind: "whole" }>,
-  held: Point,
+  { held, way }: Hold,
   shownScale: number,
 ): Keyframe[] | undefined {
   const scale = from.width / to.width;
-  const turn = turnBetween(from.angle, to.angle);
+  const turn = turnBetween(from.angle, to.angle, way);
   const radians = (turn * Math.PI) / HALF_TURN;
   const away = { x: to.centre.x - held.x, y: to.centre.y - held.y };
   const moved = {
@@ -225,12 +235,12 @@ export class PageReframe {
     return measured;
   }
 
-  /** Starts every page off where it was drawn, holding still the point of it at `held`. */
+  /** Starts every page off where it was drawn, holding still the point of it that `hold` names. */
   play(
     cell: Element,
     before: PageViews,
     angle: PageRotation,
-    held: Point,
+    hold: Hold,
     { duration, easing }: MotionTiming,
   ): void {
     this.stop();
@@ -246,7 +256,7 @@ export class PageReframe {
       }
       const frames =
         from.kind === "whole" && to.kind === "whole"
-          ? wholeFrames(box, from, to, held, shownScale)
+          ? wholeFrames(box, from, to, hold, shownScale)
           : from.kind === "part" && to.kind === "part"
             ? partFrames(box, from, to, shownScale)
             : undefined;

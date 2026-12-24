@@ -520,7 +520,7 @@
         restorePlace: (target: SpreadPlace) => boolean;
         shiftInFlight: () => number;
         canPanAcross: () => boolean;
-        holdRotationAnchor: () => void;
+        readyToTurn: () => void;
         holdPoint: (
           point: { x: number; y: number },
           staysThroughResize: boolean,
@@ -735,7 +735,7 @@
   );
 
   function rotatePage(): void {
-    paged?.holdRotationAnchor();
+    paged?.readyToTurn();
     turned = { scope: rotationScope, angle: turnPageClockwise(rotation) };
   }
 

@@ -60,7 +60,11 @@
   } from "#lib/reader/show-when-slow.ts";
   import { PAGE_FILTER_MOTION } from "#lib/reader/page-filter.ts";
   import PageProblem from "#lib/reader/PageProblem.svelte";
-  import { PageReframe, type PageViews } from "#lib/reader/page-reframe.ts";
+  import {
+    PageReframe,
+    type PageViews,
+    type TurnWay,
+  } from "#lib/reader/page-reframe.ts";
   import { AskedImages } from "#lib/reader/asked-images.svelte.ts";
   import { pageLoads } from "#lib/reader/image-loads.svelte.ts";
   import { pagesByUrgency } from "#lib/reader/page-requests.ts";
@@ -246,6 +250,7 @@
   let framed = untrack(framedNow);
   let viewsBefore: PageViews | undefined;
   let viewsCaught: PageViews | undefined;
+  let way: TurnWay = "shorter";
   let isRedrawn = false;
   let heading: Heading = $state("forward");
   let turnsAgainstHeading = 0;
@@ -867,7 +872,7 @@
         cell,
         before,
         rotation,
-        viewportCentre(scroller),
+        { held: viewportCentre(scroller), way },
         rearrangeTiming(scroller),
       );
     }
@@ -892,7 +897,13 @@
     return result;
   }
 
-  export function holdRotationAnchor(): void {
+  /** Gets the page ready for a quarter turn on from the Rotate row, however many come before one is drawn. */
+  export function readyToTurn(): void {
+    holdRotationAnchor();
+    way = "clockwise";
+  }
+
+  function holdRotationAnchor(): void {
     viewsCaught = catchReframe();
     rotationAnchor = undefined;
     heldPoint = undefined;
@@ -962,6 +973,7 @@
       reframe.stop();
       restoreRotationAnchor(angle);
       reframeFrom(before);
+      way = "shorter";
     });
   });
 
