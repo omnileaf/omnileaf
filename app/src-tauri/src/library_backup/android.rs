@@ -37,6 +37,7 @@ const TRANSFERS: &str = "backup-transfers";
 /// Larger than the largest file a backup's format allows, a sealed one with every chunk it may hold, so a reader refuses any file past it unread.
 const LARGEST_BACKUP_BYTES: u64 = 300 * 1024 * 1024;
 
+/// Locked before the list of backup work whenever both are needed, never while that list is.
 type ChosenBackups = Mutex<Chosen<Arrived, SealedFile>>;
 
 /// A backup read whole, with what its confirmation shows and where it was asked for from.

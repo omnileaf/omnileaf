@@ -186,6 +186,7 @@ impl BackupWorkOutcome {
 /// The one list of backup work in the app, which every clone shares.
 #[derive(Clone)]
 pub(crate) struct BackupWorks {
+    /// Held only to read or change the list, never while anything else is asked: the store of chosen backups is locked before it.
     kept: Arc<Mutex<Kept>>,
     told: watch::Sender<BackupWorkList>,
 }
@@ -276,17 +277,29 @@ impl BackupWorks {
 
     /// Forgets the backups that arrived and are no longer held, since their preview could restore nothing.
     pub(crate) fn forget_let_go(&self, is_held: impl Fn(&str) -> bool) {
+        let mut let_go = self.arrived();
+        let_go.retain(|(_, handle)| !is_held(handle));
+        if let_go.is_empty() {
+            return;
+        }
         let mut kept = self.kept();
         let before = kept.list.works.len();
-        kept.list.works.retain(|work| {
-            work.outcome
-                .as_ref()
-                .and_then(BackupWorkOutcome::handle)
-                .is_none_or(&is_held)
-        });
+        kept.list
+            .works
+            .retain(|work| let_go.iter().all(|(id, _)| *id != work.id));
         if kept.list.works.len() != before {
             self.tell(kept);
         }
+    }
+
+    /// The backups that arrived and wait to be previewed, by the work that got them and their handle.
+    fn arrived(&self) -> Vec<(u32, String)> {
+        self.kept()
+            .list
+            .works
+            .iter()
+            .filter_map(|work| Some((work.id, work.outcome.as_ref()?.handle()?.to_owned())))
+            .collect()
     }
 
     fn change(&self, id: u32, change: impl FnOnce(&mut BackupWork, &mut Instant) -> bool) {
@@ -446,7 +459,10 @@ pub(crate) fn lists_automatic_runs(works: BackupWorks) -> impl Fn(AutomaticRun) 
 
 #[cfg(test)]
 mod tests {
-    use std::panic::{AssertUnwindSafe, catch_unwind};
+    use std::{
+        cell::Cell,
+        panic::{AssertUnwindSafe, catch_unwind},
+    };
 
     use omnileaf_backup_job::{BackupPlace, FailureKind};
 
@@ -698,5 +714,21 @@ mod tests {
         assert!(while_held);
         assert!(!works.awaits_preview("held"));
         assert_eq!(works.current().works.len(), 1);
+    }
+
+    #[test]
+    fn the_list_is_free_while_the_store_of_chosen_backups_is_asked() {
+        let works = BackupWorks::default();
+        works
+            .begin(getting_file(), BackupStage::Checking)
+            .ended(arrived("held"));
+        let was_free = Cell::new(false);
+
+        works.forget_let_go(|_| {
+            was_free.set(works.kept.try_lock().is_ok());
+            true
+        });
+
+        assert!(was_free.get());
     }
 }
