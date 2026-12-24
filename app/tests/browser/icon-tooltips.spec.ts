@@ -527,4 +527,22 @@ test.describe("an icon action's tooltip", () => {
     ).toBeVisible();
     await expect(page.getByRole("tooltip")).toHaveCount(0);
   });
+
+  test("goes away when the screen turns, leaving the page as wide as the screen", async ({
+    page,
+  }) => {
+    const { width, height } = viewportOf(page);
+    await page.setViewportSize({ width: height, height: width });
+    await page.goto("/settings/library");
+    const remove = removeSampleComics(page);
+    await expect(remove).toBeVisible();
+    await page.getByRole("button", { name: "Rescan Sample Comics" }).focus();
+    await page.keyboard.press("Tab");
+    await expect(tooltipOf(page, REMOVE_FOLDER)).toBeVisible();
+
+    await page.setViewportSize({ width, height });
+
+    await expect(tooltipOf(page, REMOVE_FOLDER)).toHaveCount(0);
+    await expect.poll(() => page.evaluate(() => window.innerWidth)).toBe(width);
+  });
 });
