@@ -3610,14 +3610,15 @@ impl Library {
         unavailable_since_ms: Option<i64>,
         outcome: &RescanOutcome,
     ) -> Result<(), LibraryError> {
-        let has_another_cause = match (outcome, locator) {
-            (RescanOutcome::Unreachable, RootLocator::AndroidTree(tree)) => {
-                self.tree_standings.note_failed_scan(root, tree).await
-            }
-            _ => {
-                self.tree_standings.forget_failed_scan(root);
-                false
-            }
+        let has_another_cause = if let (
+            RescanOutcome::Unreachable,
+            RootLocator::AndroidTree(tree),
+        ) = (outcome, locator)
+        {
+            self.tree_standings.note_failed_scan(root, tree).await
+        } else {
+            self.tree_standings.forget_failed_scan(root);
+            false
         };
         let database = self.store.database();
         match (outcome, unavailable_since_ms) {
