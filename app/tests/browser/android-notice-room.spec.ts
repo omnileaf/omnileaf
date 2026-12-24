@@ -398,8 +398,14 @@ test.describe(
             return (await boxOf(card)).y - last;
           };
 
-          await expect.poll(gap).toBeGreaterThanOrEqual(GAP - ROUNDING);
-          expect(await gap()).toBeLessThanOrEqual(ROW_GAP + GAP + ROUNDING);
+          await expect
+            .poll(async () => {
+              const px = await gap();
+              return px >= GAP - ROUNDING && px <= ROW_GAP + GAP + ROUNDING
+                ? "just above"
+                : px;
+            })
+            .toBe("just above");
 
           const docked = await boxOf(bar);
           expect(docked.y + docked.height).toBeCloseTo(
