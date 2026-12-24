@@ -14,22 +14,29 @@ pub struct LeftInHome {
     pub made_on: String,
 }
 
-/// The newest backup in the home folder's Backups folder that this install did not write, told by names alone so no file is read.
+/// How many of the newest are worth opening when the ones before are refused, since each is copied whole first.
+const MOST_TRIED: usize = 3;
+
+/// The newest backups in the home folder's Backups folder that this install did not write, the newest first, told by names alone so no file is read.
 #[must_use]
-pub fn left_in_home(data_folder: &Path, homes: &dyn HomeFolders) -> Option<LeftInHome> {
-    let tree = omnileaf_engine::read_home_tree(data_folder)
-        .ok()
-        .flatten()?;
-    let names = homes.backups_in(&tree).names().ok()?;
+pub fn left_in_home(data_folder: &Path, homes: &dyn HomeFolders) -> Vec<LeftInHome> {
+    let Some(tree) = omnileaf_engine::read_home_tree(data_folder).ok().flatten() else {
+        return Vec::new();
+    };
+    let listed = homes.backups_in(&tree).files().unwrap_or_default();
     let record = BackupRecord::read(data_folder);
-    let (minute, file) = names
+    let mut left: Vec<_> = listed
         .into_iter()
-        .filter(|name| !record.wrote(&tree, name))
-        .filter_map(|name| Some((named_minute(&name)?, name)))
-        .max()?;
-    Some(LeftInHome {
-        tree,
-        file,
-        made_on: minute.day,
-    })
+        .filter(|file| !file.is_folder && !record.wrote(&tree, &file.name))
+        .filter_map(|file| Some((named_minute(&file.name)?, file.name)))
+        .collect();
+    left.sort_unstable_by(|earlier, later| later.cmp(earlier));
+    left.truncate(MOST_TRIED);
+    left.into_iter()
+        .map(|(minute, file)| LeftInHome {
+            tree: tree.clone(),
+            file,
+            made_on: minute.day,
+        })
+        .collect()
 }

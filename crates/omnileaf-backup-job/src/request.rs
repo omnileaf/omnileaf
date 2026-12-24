@@ -22,7 +22,7 @@ pub enum FolderRequest {
         copy: KeptBackup,
     },
     Recent,
-    /// Finds the newest backup an earlier install left in the home folder.
+    /// Finds the newest backups an earlier install left in the home folder.
     LeftInHome,
 }
 
@@ -43,7 +43,7 @@ pub enum FolderReply {
         backups: Vec<RecentBackup>,
     },
     LeftInHome {
-        backup: Option<LeftInHome>,
+        backups: Vec<LeftInHome>,
     },
     /// The Android side or the engine stopped on an error of its own before answering.
     Crashed,
@@ -114,7 +114,7 @@ pub fn answer(
             backups: recent(data_folder, homes, &making.device),
         },
         FolderRequest::LeftInHome => FolderReply::LeftInHome {
-            backup: left_in_home(data_folder, homes),
+            backups: left_in_home(data_folder, homes),
         },
     }
 }

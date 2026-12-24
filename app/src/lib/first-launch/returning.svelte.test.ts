@@ -3,6 +3,7 @@ import { expect, test, vi } from "vitest";
 import type {
   ChosenBackup,
   FoldersToLink,
+  HomeBackupChosen,
   RestoreOutcome,
   RestorePreview,
 } from "#lib/ipc/bindings.ts";
@@ -33,6 +34,10 @@ function chosen(handle: string): ChosenBackup {
   return { kind: "preview", handle, preview: PREVIEW };
 }
 
+function home(answer: ChosenBackup): HomeBackupChosen {
+  return { madeOn: "2026-10-12", chosen: answer };
+}
+
 function later<Value>() {
   let settle: (value: Value) => void = () => undefined;
   const promise = new Promise<Value>((resolve) => {
@@ -55,7 +60,7 @@ function returningFrom(
   const returning = new Returning(
     {
       chooseBackup: () => Promise.resolve(ok(chosen("file"))),
-      chooseHomeBackup: () => Promise.resolve(ok(chosen("home"))),
+      chooseHomeBackup: () => Promise.resolve(ok(home(chosen("home")))),
       chooseRecentBackup: () => Promise.resolve(ok({ kind: "cancelled" })),
       openSealedBackup: () => Promise.resolve(ok({ kind: "wrongPassword" })),
       discardChosenBackup: (handle) => {
@@ -119,7 +124,7 @@ test("never restores a home backup read only after the person left the step", as
   const reading = later<ChosenBackup>();
   const restoreBackup = vi.fn(() => Promise.resolve(ok(RESTORED)));
   const { returning, steps, discarded } = returningFrom("home", {
-    chooseHomeBackup: async () => ok(await reading.promise),
+    chooseHomeBackup: async () => ok(home(await reading.promise)),
     restoreBackup,
   });
 

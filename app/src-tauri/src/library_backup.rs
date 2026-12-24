@@ -8,7 +8,8 @@ mod chosen;
 #[cfg(target_os = "android")]
 pub(crate) use android::{chosen_backups, expire_choices};
 use omnileaf_backup_job::{
-    BackUpNow, FailureKind, FolderToLink, HistoryLeftOutShown, KeptBackup, RecentBackup, RecentId,
+    BackUpNow, FailureKind, FolderToLink, HistoryLeftOutShown, KeptBackup, LeftInHome,
+    RecentBackup, RecentId,
 };
 use omnileaf_engine::{
     BackupFolder, BackupFolderKind, BackupRefusal, BackupSaveFailure, Library, LibraryBackup,
@@ -91,6 +92,14 @@ pub(crate) enum ChosenBackup {
         handle: String,
         preview: RestorePreview,
     },
+}
+
+/// The backup taken from the ones an earlier install left in the home folder, with the day in its name.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct HomeBackupChosen {
+    made_on: Option<String>,
+    chosen: ChosenBackup,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Type)]
@@ -274,7 +283,11 @@ pub(crate) async fn choose_recent_backup(
 #[specta::specta]
 pub(crate) async fn home_backup_made_on(app: AppHandle) -> Result<Option<String>, IpcError> {
     #[cfg(target_os = "android")]
-    return Ok(android::left_in_home(&app).await?.map(|left| left.made_on));
+    return Ok(android::left_in_home(&app)
+        .await?
+        .into_iter()
+        .next()
+        .map(|left| left.made_on));
     #[cfg(not(target_os = "android"))]
     {
         let _ = app;
@@ -282,13 +295,13 @@ pub(crate) async fn home_backup_made_on(app: AppHandle) -> Result<Option<String>
     }
 }
 
-/// Chooses the newest backup an earlier install left in the home folder, as picking its file would.
+/// Chooses the newest backup an earlier install left in the home folder that reads as one, as picking its file would, or answers why the newest was refused when none of those tried does.
 #[tauri::command]
 #[specta::specta]
 pub(crate) async fn choose_home_backup(
     app: AppHandle,
     library: State<'_, Library>,
-) -> Result<ChosenBackup, IpcError> {
+) -> Result<HomeBackupChosen, IpcError> {
     #[cfg(target_os = "android")]
     return android::choose_home_backup(&app, &library).await;
     #[cfg(not(target_os = "android"))]
@@ -479,7 +492,38 @@ where
     }
 }
 
-/// Whether the library a restore is about to replace holds nothing of the person's, as its safety copy's own counts tell, so the first launch keeps no copy of it.
+/// Opens the backups left in the home folder, the newest first, until one is not refused; a password asked for is not a refusal.
+#[cfg_attr(
+    not(any(target_os = "android", test)),
+    expect(dead_code, reason = "only Android restores a backup so far")
+)]
+async fn newest_that_opens<Opening>(
+    left: Vec<LeftInHome>,
+    open: impl Fn(LeftInHome) -> Opening,
+) -> Result<HomeBackupChosen, IpcError>
+where
+    Opening: Future<Output = Result<ChosenBackup, IpcError>>,
+{
+    let mut newest_refused = None;
+    for backup in left {
+        let made_on = Some(backup.made_on.clone());
+        let chosen = open(backup).await?;
+        let is_refused = matches!(chosen, ChosenBackup::Refused { .. });
+        let answer = HomeBackupChosen { made_on, chosen };
+        if !is_refused {
+            return Ok(answer);
+        }
+        newest_refused.get_or_insert(answer);
+    }
+    Ok(newest_refused.unwrap_or(HomeBackupChosen {
+        made_on: None,
+        chosen: ChosenBackup::Refused {
+            refusal: Refusal::Unreadable,
+        },
+    }))
+}
+
+/// Whether the library a restore is about to replace holds nothing of the person's, as its safety copy's own counts tell, so the first launch keeps no copy of it; Library preferences have no count and are not looked at, since the backup's are what the person asked for.
 #[cfg_attr(
     not(any(target_os = "android", test)),
     expect(dead_code, reason = "only Android restores a backup so far")
@@ -900,6 +944,80 @@ mod tests {
             ],
             [true, false, false, false]
         );
+    }
+
+    fn left(days: &[&str]) -> Vec<LeftInHome> {
+        days.iter()
+            .map(|day| LeftInHome {
+                tree: "content://documents.test/tree/home".into(),
+                file: format!("omnileaf-{day}-0900.omnileaf-backup"),
+                made_on: (*day).to_owned(),
+            })
+            .collect()
+    }
+
+    async fn opened(days: &[&str], answers: &[(&str, ChosenBackup)]) -> (HomeBackupChosen, usize) {
+        let tried = std::cell::Cell::new(0);
+        let chosen = newest_that_opens(left(days), async |backup: LeftInHome| {
+            tried.set(tried.get() + 1);
+            Ok(answers
+                .iter()
+                .find(|(day, _)| *day == backup.made_on)
+                .map(|(_, answer)| answer.clone())
+                .unwrap())
+        })
+        .await
+        .unwrap();
+        (chosen, tried.get())
+    }
+
+    fn refused(refusal: Refusal) -> ChosenBackup {
+        ChosenBackup::Refused { refusal }
+    }
+
+    #[tokio::test]
+    async fn an_older_backup_at_home_opens_when_the_newer_ones_are_refused() {
+        let sealed = ChosenBackup::NeedsPassword {
+            handle: "sealed".into(),
+        };
+        let (chosen, tried) = opened(
+            &["2026-10-12", "2026-10-11", "2026-10-10"],
+            &[
+                ("2026-10-12", refused(Refusal::Damaged)),
+                ("2026-10-11", sealed.clone()),
+                ("2026-10-10", refused(Refusal::NotABackup)),
+            ],
+        )
+        .await;
+
+        assert_eq!(
+            (chosen, tried),
+            (
+                HomeBackupChosen {
+                    made_on: Some("2026-10-11".into()),
+                    chosen: sealed,
+                },
+                2
+            )
+        );
+    }
+
+    #[tokio::test]
+    async fn backups_at_home_that_all_fail_answer_why_the_newest_did() {
+        let (chosen, tried) = opened(
+            &["2026-10-12", "2026-10-11"],
+            &[
+                ("2026-10-12", refused(Refusal::FromNewerApp)),
+                ("2026-10-11", refused(Refusal::Damaged)),
+            ],
+        )
+        .await;
+        let (none_left, _) = opened(&[], &[]).await;
+
+        assert_eq!(chosen.chosen, refused(Refusal::FromNewerApp));
+        assert_eq!(chosen.made_on.as_deref(), Some("2026-10-12"));
+        assert_eq!(tried, 2);
+        assert_eq!(none_left.chosen, refused(Refusal::Unreadable));
     }
 
     #[test]

@@ -59,6 +59,9 @@ pub(crate) fn is_before_restore_name(name: &str) -> bool {
         .is_some_and(|rest| rest.starts_with(BEFORE_RESTORE))
 }
 
+/// The last year an app-named backup and an ISO date both write in four digits.
+const LAST_YEAR: u32 = 9999;
+
 /// When an app-named backup says it was made, in the order such backups were written.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub(crate) struct NamedMinute {
@@ -85,7 +88,8 @@ pub(crate) fn named_minute(name: &str) -> Option<NamedMinute> {
         minute: time,
         number,
     };
-    let is_real = (1..=12).contains(&month)
+    let is_real = year <= LAST_YEAR
+        && (1..=12).contains(&month)
         && (1..=days_in(year, month)).contains(&day)
         && time / 100 < 24
         && time % 100 < 60;

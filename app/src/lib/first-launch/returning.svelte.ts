@@ -14,8 +14,11 @@ import type { Notices } from "#lib/notices/notices.ts";
 
 import type { FirstLaunchStep } from "./steps.ts";
 
-export type ReturningCommands = Omit<RestoreCommands, "undoRestore"> &
-  Pick<typeof commands, "foldersToLink" | "homeBackupMadeOn" | "undoRestore">;
+export type ReturningCommands = Omit<RestoreCommands, "chooseAtHome"> &
+  Pick<
+    typeof commands,
+    "foldersToLink" | "homeBackupMadeOn" | "chooseHomeBackup"
+  >;
 
 /** The steps the first launch's history holds, as someone bringing their library back moves over them. */
 export interface StepHistory {
@@ -47,7 +50,7 @@ export class Returning {
   ) {
     this.isRestored = isRestored;
     this.flow = new RestoreFlow(
-      restoring,
+      { ...restoring, chooseAtHome: () => this.#chooseAtHome() },
       () => ({
         show: (notice) => {
           notices().show(notice);
@@ -140,6 +143,13 @@ export class Returning {
 
   dispose(): void {
     this.flow.dispose();
+  }
+
+  async #chooseAtHome(): ReturnType<(typeof commands)["chooseBackup"]> {
+    const answer = await this.restoring.chooseHomeBackup();
+    return answer.status === "error"
+      ? answer
+      : { status: "ok", data: answer.data.chosen };
   }
 
   /** Lets go of a backup read only once the person had left the step that asked for it. */

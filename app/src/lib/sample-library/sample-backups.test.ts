@@ -106,11 +106,15 @@ test("finds a backup an earlier install left in the home folder only when asked 
   const nothing = backendFor("launch=first");
 
   expect(await left.homeBackupMadeOn()).toBe("2026-10-12");
-  expect((await left.chooseHomeBackup()).kind).toBe("preview");
+  const chosen = await left.chooseHomeBackup();
+  expect([chosen.madeOn, chosen.chosen.kind]).toEqual([
+    "2026-10-12",
+    "preview",
+  ]);
   expect(await nothing.homeBackupMadeOn()).toBeNull();
   expect(await nothing.chooseHomeBackup()).toEqual({
-    kind: "refused",
-    refusal: "unreadable",
+    madeOn: null,
+    chosen: { kind: "refused", refusal: "unreadable" },
   });
 });
 

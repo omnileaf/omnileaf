@@ -20,12 +20,14 @@ export type RestoreCommands = Pick<
   typeof commands,
   | "chooseBackup"
   | "chooseRecentBackup"
-  | "chooseHomeBackup"
   | "openSealedBackup"
   | "discardChosenBackup"
   | "restoreBackup"
   | "undoRestore"
->;
+> & {
+  /** Reads the newest backup an earlier install left in the home folder, which only the first launch offers. */
+  readonly chooseAtHome?: (typeof commands)["chooseBackup"];
+};
 
 export type RestoreSource =
   | { readonly kind: "file" }
@@ -141,7 +143,10 @@ export class RestoreFlow {
       case "file":
         return this.restore.chooseBackup();
       case "home":
-        return this.restore.chooseHomeBackup();
+        return (
+          this.restore.chooseAtHome?.() ??
+          Promise.resolve({ status: "ok", data: { kind: "cancelled" } })
+        );
       case "recent":
         return this.restore.chooseRecentBackup(source.id);
       default:

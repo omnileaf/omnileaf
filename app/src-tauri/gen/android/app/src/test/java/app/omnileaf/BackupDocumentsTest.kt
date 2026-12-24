@@ -45,5 +45,6 @@ class BackupDocumentsTest {
         assertEquals("3/copy.omnileaf-backup", listed(3, "copy.omnileaf-backup"))
         assertEquals("/a/b", listed(null, "a/b"))
         assertEquals("/copy", listed(-1, "copy"))
+        assertEquals("folder/Older", listed(4096, "Older", isFolder = true))
     }
 }

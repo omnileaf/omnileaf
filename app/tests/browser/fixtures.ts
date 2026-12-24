@@ -420,7 +420,10 @@ export const DEFAULT_BACKEND: FakeBackend = {
   restoreBackup: () => ({ kind: "expired" }),
   undoRestore: () => "failed",
   homeBackupMadeOn: () => null,
-  chooseHomeBackup: () => ({ kind: "cancelled" }),
+  chooseHomeBackup: () => ({
+    madeOn: null,
+    chosen: { kind: "refused", refusal: "unreadable" },
+  }),
   recentBackups: () => [],
   foldersToLink: () => ({ restored: false, folders: [], putOff: false }),
   putOffLinkingFolders: () => null,

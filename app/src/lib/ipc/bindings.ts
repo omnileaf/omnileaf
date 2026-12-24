@@ -307,8 +307,8 @@ export const commands = {
 	undoRestore: (safetyCopy: SafetyCopyId) => typedError<UndoOutcome, IpcError>(__TAURI_INVOKE("undo_restore", { safetyCopy })),
 	/**  The day, as `2026-12-20`, of the newest backup an earlier install left in the home folder, when there is one. */
 	homeBackupMadeOn: () => typedError<string | null, IpcError>(__TAURI_INVOKE("home_backup_made_on")),
-	/**  Chooses the newest backup an earlier install left in the home folder, as picking its file would. */
-	chooseHomeBackup: () => typedError<ChosenBackup, IpcError>(__TAURI_INVOKE("choose_home_backup")),
+	/**  Chooses the newest backup an earlier install left in the home folder that reads as one, as picking its file would, or answers why the newest was refused when none of those tried does. */
+	chooseHomeBackup: () => typedError<HomeBackupChosen, IpcError>(__TAURI_INVOKE("choose_home_backup")),
 	recentBackups: () => typedError<RecentBackup[], IpcError>(__TAURI_INVOKE("recent_backups")),
 	foldersToLink: () => typedError<FoldersToLink, IpcError>(__TAURI_INVOKE("folders_to_link")),
 	putOffLinkingFolders: () => typedError<null, IpcError>(__TAURI_INVOKE("put_off_linking_folders")),
@@ -890,6 +890,12 @@ export type HistorySeries = {
 };
 
 export type HomeArrival = "moved" | "moveFailed";
+
+/**  The backup taken from the ones an earlier install left in the home folder, with the day in its name. */
+export type HomeBackupChosen = {
+	madeOn: string | null,
+	chosen: ChosenBackup,
+};
 
 export type HomeChoice = { kind: "current" } | { kind: "found"; library: FoundLibrary } | { kind: "foundFromANewerVersion" } | { kind: "overlapsHome" } | { kind: "empty" };
 

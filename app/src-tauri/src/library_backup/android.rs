@@ -19,10 +19,10 @@ use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager, Runtime};
 
 use super::{
-    ChosenBackup, CopyFailure, OpenedBackup, Refusal, RestoreOutcome, SafetyCopyId, SavedCopy,
-    UndoOutcome,
+    ChosenBackup, CopyFailure, HomeBackupChosen, OpenedBackup, Refusal, RestoreOutcome,
+    SafetyCopyId, SavedCopy, UndoOutcome,
     chosen::{Choice, Chosen, KEPT_FOR},
-    copy_failure, holds_nothing, kept_for_another_try, refusal_of,
+    copy_failure, holds_nothing, kept_for_another_try, newest_that_opens, refusal_of,
 };
 use crate::{automatic_backups::ask, ipc_error::IpcError, own_places::cache_folder};
 
@@ -200,12 +200,12 @@ pub(super) async fn recent<R: Runtime>(app: &AppHandle<R>) -> Result<Vec<RecentB
     }
 }
 
-/// The newest backup an earlier install left in the home folder's Backups folder.
+/// The newest backups an earlier install left in the home folder's Backups folder.
 pub(super) async fn left_in_home<R: Runtime>(
     app: &AppHandle<R>,
-) -> Result<Option<LeftInHome>, IpcError> {
+) -> Result<Vec<LeftInHome>, IpcError> {
     match folder_request(app, &FolderRequest::LeftInHome).await? {
-        FolderReply::LeftInHome { backup } => Ok(backup),
+        FolderReply::LeftInHome { backups } => Ok(backups),
         _ => Err(IpcError::internal(&io::Error::other(
             "Android's side of backups did not look in the home folder",
         ))),
@@ -298,19 +298,17 @@ pub(super) async fn choose_recent<R: Runtime>(
     chosen_from(app, library, (copied, staged), trusted).await
 }
 
-/// Reads the newest backup an earlier install left in the home folder, the way a chosen file is read.
+/// Reads the newest backup an earlier install left in the home folder that opens, the way a chosen file is read.
 pub(super) async fn choose_home_backup<R: Runtime>(
     app: &AppHandle<R>,
     library: &Library,
-) -> Result<ChosenBackup, IpcError> {
-    let Some(left) = left_in_home(app).await? else {
-        return Ok(ChosenBackup::Refused {
-            refusal: Refusal::Unreadable,
-        });
-    };
-    let staged = Staged::new(app)?;
-    let copied = copy_from_home(app, &left.tree, &left.file, &staged).await?;
-    chosen_from(app, library, (copied, staged), None).await
+) -> Result<HomeBackupChosen, IpcError> {
+    newest_that_opens(left_in_home(app).await?, |left| async move {
+        let staged = Staged::new(app)?;
+        let copied = copy_from_home(app, &left.tree, &left.file, &staged).await?;
+        chosen_from(app, library, (copied, staged), None).await
+    })
+    .await
 }
 
 async fn copy_from_home<R: Runtime>(

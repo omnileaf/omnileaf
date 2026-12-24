@@ -70,7 +70,9 @@ function sample(change: Partial<Choice> = {}) {
   return {
     chooseBackup: answered(commands.chooseBackup),
     chooseRecentBackup: answered(commands.chooseRecentBackup),
-    chooseHomeBackup: answered(commands.chooseHomeBackup),
+    chooseAtHome: answered(
+      async () => (await commands.chooseHomeBackup()).chosen,
+    ),
     openSealedBackup: answered(commands.openSealedBackup),
     discardChosenBackup: async (handle: string) => {
       await commands.discardChosenBackup(handle);

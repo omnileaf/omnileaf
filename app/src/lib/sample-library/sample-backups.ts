@@ -462,8 +462,11 @@ export function sampleBackupCommands(
       choice.leftInHome === true ? LEFT_IN_HOME_ON : null,
     chooseHomeBackup: () =>
       choice.leftInHome === true
-        ? choose()
-        : { kind: "refused", refusal: "unreadable" },
+        ? { madeOn: LEFT_IN_HOME_ON, chosen: choose() }
+        : {
+            madeOn: null,
+            chosen: { kind: "refused", refusal: "unreadable" },
+          },
     recentBackups: () => [
       ...manual,
       ...sampleRecent(choice.state, beforeRestoring),

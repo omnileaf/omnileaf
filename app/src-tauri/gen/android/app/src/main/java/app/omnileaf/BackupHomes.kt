@@ -70,7 +70,7 @@ internal class TreeBackupHomes(
                     ) {
                         emptyArray()
                     } else {
-                        documents.children(folder).map { (name, child) -> listed(child.size, name) }.toTypedArray()
+                        documents.children(folder).map { (name, child) -> listed(child.size, name, child.isFolder) }.toTypedArray()
                     }
                 }
             },
@@ -155,11 +155,12 @@ internal fun <T : Any> renameTo(
     return if (given == wanted) RENAMED else NOT_RENAMED
 }
 
-/** A file's size, empty when the provider tells none, a slash and its name, so one listing crosses to the engine as plain strings. */
+/** A file's size, empty when the provider tells none, or `folder`, a slash and the name, so a listing crosses as plain strings. */
 internal fun listed(
     size: Long?,
     name: String,
-): String = "${size?.takeIf { it >= 0 } ?: ""}/$name"
+    isFolder: Boolean = false,
+): String = "${if (isFolder) "folder" else size?.takeIf { it >= 0 } ?: ""}/$name"
 
 /** A minute for the step and a second for every 256 KiB moved, so a slow provider still finishes and a stalled one ends. */
 internal fun transferLimit(bytes: Long): Duration = STEP_LIMIT.plusSeconds(bytes / SLOWEST_WRITE_BYTES_PER_SECOND)
