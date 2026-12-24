@@ -15,6 +15,7 @@
 
   import { leavesFocusOnceClosed } from "../menu-closing-focus.ts";
   import { menuLook } from "../menu-look.ts";
+  import { ignoresRestingMouse } from "../menu-resting-mouse.ts";
   import { takesTapsUnderReveal } from "../menu-reveal-taps.ts";
   import MenuShield from "../MenuShield.svelte";
 
@@ -37,6 +38,7 @@
     {@attach closesOnBack}
     {@attach takesTapsUnderReveal}
     {@attach leavesFocusOnceClosed}
+    {@attach ignoresRestingMouse}
     collisionPadding={gapInsideSafeArea(SCREEN_EDGE_GAP_PX, safeArea)}
     class={cn(
       "z-menu flex flex-col overflow-x-hidden overflow-y-auto overscroll-contain rounded-menu border border-menu-edge bg-menu p-menu-pad text-foreground menu-grow fade-motion shadow-menu backdrop-blur-menu duration-flyout ease-flyout max-block-(--bits-context-menu-content-available-height) *:shrink-0 android:max-medium:fade-when-reduced android:medium:px-none android:medium:py-sm",

@@ -34,6 +34,49 @@ async function expectInside(item: Locator, menu: Locator): Promise<void> {
     .toBe(true);
 }
 
+const RESTING_MOUSE_REPORT_MS = 300;
+
+/** WebKit reports a move of a mouse at rest 100 ms after what lies under it scrolls. */
+async function pressAndHearTheRestingMouse(
+  menu: Locator,
+  key: string,
+): Promise<void> {
+  const reported = menu.evaluate(
+    (element, limit) =>
+      new Promise<void>((resolve) => {
+        element.addEventListener(
+          "pointermove",
+          () => {
+            requestAnimationFrame(() => {
+              resolve();
+            });
+          },
+          { once: true, capture: true },
+        );
+        setTimeout(resolve, limit);
+      }),
+    RESTING_MOUSE_REPORT_MS,
+  );
+  await menu.page().keyboard.press(key);
+  await reported;
+}
+
+async function expectKeysToWinOverARestingMouse(menu: Locator): Promise<void> {
+  const page = menu.page();
+  const items = menu.locator("[role=menuitem]:not([data-disabled])");
+  const resting = await boxOf(items.nth(1));
+  await page.mouse.move(resting.x + 20, resting.y + resting.height / 2);
+  await expect(items.nth(1)).toBeFocused();
+  const count = await items.count();
+  for (let index = 2; index < count; index += 1) {
+    await pressAndHearTheRestingMouse(menu, "ArrowDown");
+    await expect(items.nth(index)).toBeFocused();
+  }
+  await expectInside(items.last(), menu);
+  await page.mouse.move(resting.x + 24, resting.y + resting.height / 2);
+  await expect(items.last()).not.toBeFocused();
+}
+
 /** Checks a menu longer than its window: it stays in the window, its items keep its whole width, and the arrow keys bring each one into it. */
 async function expectToScrollInsideItself(menu: Locator): Promise<void> {
   const page = menu.page();
@@ -85,7 +128,10 @@ test.describe("a menu longer than its window", () => {
           .first();
         await cover.click({ button: "right", position: { x: 20, y: 20 } });
 
-        await expectToScrollInsideItself(await openMenu(page));
+        const menu = await openMenu(page);
+        await expectToScrollInsideItself(menu);
+        await page.keyboard.press("Home");
+        await expectKeysToWinOverARestingMouse(menu);
       },
       { viewport: SHORTEST_WINDOW },
     );
@@ -105,7 +151,10 @@ test.describe("a menu longer than its window", () => {
           .getByRole("button", { name: "More for Volume 1", exact: true })
           .click();
 
-        await expectToScrollInsideItself(await openMenu(page));
+        const menu = await openMenu(page);
+        await expectToScrollInsideItself(menu);
+        await page.keyboard.press("Home");
+        await expectKeysToWinOverARestingMouse(menu);
       },
       { viewport: SHORT_WINDOW },
     );

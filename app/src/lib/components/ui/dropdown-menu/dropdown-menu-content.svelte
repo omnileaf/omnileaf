@@ -16,6 +16,7 @@
 
   import { leavesFocusOnceClosed } from "../menu-closing-focus.ts";
   import { menuLook } from "../menu-look.ts";
+  import { ignoresRestingMouse } from "../menu-resting-mouse.ts";
   import { takesTapsUnderReveal } from "../menu-reveal-taps.ts";
   import MenuShield from "../MenuShield.svelte";
   import { openerOf, watchForOpener } from "./menu-opener.ts";
@@ -103,6 +104,7 @@
     {@attach closesOnBack}
     {@attach takesTapsUnderReveal}
     {@attach leavesFocusOnceClosed}
+    {@attach ignoresRestingMouse}
     sideOffset={OPENER_GAP_PX}
     collisionPadding={gapInsideSafeArea(screenEdgeGap, safeArea)}
     preventScroll={locksPageScroll}
