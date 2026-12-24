@@ -209,3 +209,27 @@ for (const order of orders(ASKERS)) {
     expect([rescans.mostInFlight, rescans.started.length]).toEqual([1, 2]);
   });
 }
+
+test("tells its listeners once each rescan has ended, whatever came of it, until they stop", async () => {
+  const rescans = new HeldRescans();
+  const coalesced = new CoalescedRescan(rescans.rescan, shownNotices());
+  let heard = 0;
+  const stop = coalesced.onRescanned(() => {
+    heard += 1;
+  });
+
+  void coalesced.request("quiet");
+  const whileRunning = heard;
+  await rescans.release({ status: "ok", data: [UNREACHABLE] });
+  const afterUnreachable = heard;
+  void coalesced.request("quiet");
+  await rescans.release({ status: "error", error: REFUSED });
+  const afterRefusal = heard;
+  stop();
+  void coalesced.request("quiet");
+  await rescans.release();
+
+  expect([whileRunning, afterUnreachable, afterRefusal, heard]).toEqual([
+    0, 1, 2, 2,
+  ]);
+});

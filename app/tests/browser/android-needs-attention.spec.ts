@@ -1,7 +1,9 @@
+import type { FakeBackend } from "./fake-backend.ts";
 import {
   boxOf,
   DEFAULT_BACKEND,
   expect,
+  leaveAndComeBack,
   MISSING_COMICS,
   test,
   tokenColour,
@@ -10,12 +12,23 @@ import { pagedSeries, sampleSeries } from "./series-catalog.ts";
 
 const LIBRARY = sampleSeries(6);
 
+type WireMissingFolders = Awaited<
+  ReturnType<FakeBackend["missingLibraryFolders"]>
+>;
+
+let missing: WireMissingFolders = [];
+let found: WireMissingFolders | undefined;
+
 test.use({
   backend: {
     ...DEFAULT_BACKEND,
     librarySeries: pagedSeries(() => LIBRARY),
     librarySeriesCount: () => LIBRARY.length,
-    missingLibraryFolders: () => [MISSING_COMICS],
+    missingLibraryFolders: () => missing,
+    rescanLibraryFolders: () => {
+      missing = found ?? missing;
+      return [];
+    },
     libraryHiddenSeriesCount: () => MISSING_COMICS.hiddenSeries,
   },
 });
@@ -23,6 +36,8 @@ test.use({
 test.describe("Needs attention on an Android phone", { tag: "@native" }, () => {
   test.beforeEach(({ platform }) => {
     test.skip(platform !== "android", "Android's top app bar");
+    missing = [MISSING_COMICS];
+    found = undefined;
   });
 
   test("sits in the top app bar as a warning button with a red count, before Search", async ({
@@ -73,5 +88,23 @@ test.describe("Needs attention on an Android phone", { tag: "@native" }, () => {
       await tokenColour(page, "--native-color-accent-soft"),
     );
     await expect(sheet.locator("span.bg-chip")).toBeHidden();
+  });
+
+  test("says what became of the folder by now in its open sheet once the app comes back", async ({
+    page,
+  }) => {
+    missing = [{ ...MISSING_COMICS, problem: { kind: "driveDisconnected" } }];
+    await page.goto("/");
+    await page.getByRole("button", { name: /need.*attention/i }).click();
+    const sheet = page.getByRole("dialog", { name: /Needs attention/i });
+    await expect(sheet).toContainText("Comics isn’t connected");
+
+    found = [{ ...MISSING_COMICS, problem: { kind: "lostAccess" } }];
+    await leaveAndComeBack(page);
+
+    await expect(sheet).toContainText("Omnileaf can’t open Comics");
+    await expect(
+      sheet.getByRole("button", { name: "Choose it again" }),
+    ).toBeVisible();
   });
 });

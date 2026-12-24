@@ -5,6 +5,7 @@ import {
   boxOf,
   DEFAULT_BACKEND,
   expect,
+  leaveAndComeBack,
   test,
   tokenColour,
 } from "./fixtures.ts";
@@ -29,6 +30,7 @@ const FOLDER_ID = "5a4d1e00-0000-4000-8002-000000000002";
 
 let missing: MissingFolder[] = [];
 let asked: string[] = [];
+let found: MissingFolder[] | undefined;
 
 function listed() {
   return missing.some((one) => one.isShownAnyway)
@@ -65,12 +67,17 @@ test.use({
       return null;
     },
     libraryFolderBookCount: () => 41,
+    rescanLibraryFolders: () => {
+      missing = found ?? missing;
+      return [];
+    },
   },
 });
 
 test.beforeEach(() => {
   missing = [comicsGone()];
   asked = [];
+  found = undefined;
 });
 
 test.describe(
@@ -292,6 +299,40 @@ test.describe(
       await card.getByRole("button", { name: "Dismiss" }).click();
 
       await expect(card).toHaveCount(0);
+    });
+
+    test("follows what became of the folder each time the app comes back, and goes once it's there", async ({
+      page,
+    }) => {
+      missing = [{ ...comicsGone(), problem: { kind: "driveDisconnected" } }];
+      await page.goto("/");
+      const card = page.getByRole("status").filter({ hasText: "Comics" });
+      await expect(card).toContainText("The drive with Comics isn’t connected");
+      await expect(card).toContainText(
+        "Connect it to see its 41 series again. Your reading progress is safe.",
+      );
+      await expect(
+        card.getByRole("button", { name: "Show them anyway" }),
+      ).toBeVisible();
+
+      found = [{ ...comicsGone(), problem: { kind: "lostAccess" } }];
+      await leaveAndComeBack(page);
+      await expect(card).toContainText("Omnileaf can’t open Comics");
+      await expect(
+        card.getByRole("button", { name: "Choose it again" }),
+      ).toBeVisible();
+
+      found = [comicsGone()];
+      await leaveAndComeBack(page);
+      await expect(card).toContainText("Comics isn’t there");
+      await expect(
+        card.getByRole("button", { name: "Find the folder" }),
+      ).toBeVisible();
+
+      found = [];
+      await leaveAndComeBack(page);
+      await expect(card).toHaveCount(0);
+      expect(asked).toEqual([]);
     });
 
     test.describe("once they are shown anyway", () => {

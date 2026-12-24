@@ -34,6 +34,7 @@
   import AddFolderButton from "#lib/library/AddFolderButton.svelte";
   import { CountFailures } from "#lib/library/count-failures.svelte.ts";
   import { categorySource } from "#lib/library/category-source.svelte.ts";
+  import { getEveryFolderRescan } from "#lib/library/coalesced-rescan.ts";
   import CategoryTabs from "#lib/library/CategoryTabs.svelte";
   import { TAB_ROW_ROOM } from "#lib/library/category-tabs-look.ts";
   import {
@@ -457,6 +458,7 @@
       opening.delete(folder.id);
     }
   }
+  const everyFolderRescan = getEveryFolderRescan();
   const folderNotices = new MissingFolderNotices(
     notices,
     folderHandlers,
@@ -1546,8 +1548,12 @@
       void unfilteredCounts.refresh();
       pages.refreshBeside();
     }, reportFailure);
+    const stopHearingRescans = everyFolderRescan.onRescanned(() => {
+      void loadMissingFolders();
+    });
     return () => {
       stopListening();
+      stopHearingRescans();
       stopRestoringFolderNotices();
       folderNotices.withdrawAll();
     };

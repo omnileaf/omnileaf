@@ -11,6 +11,7 @@ import {
   DEFAULT_BACKEND,
   expect,
   fakeAppInfo,
+  leaveAndComeBack,
   MEDIUM_MIN_WIDTH,
   onPlatform,
   rescanning,
@@ -36,6 +37,7 @@ type WireMissingFolder = Awaited<
 
 let missing: WireMissingFolder[] = [];
 let asked: string[] = [];
+let found: WireMissingFolder[] | undefined;
 
 function missingFolder(
   problem: FolderProblem,
@@ -283,6 +285,44 @@ test.describe("with a drive that isn't connected", () => {
     ).toContainText(
       "Connect it to see its 41 series again. Your reading progress is safe.",
     );
+  });
+
+  test.describe("once Android says otherwise", () => {
+    testOnlyInItsWebview("android");
+    test.use({
+      backend: {
+        ...backendMissing(folder),
+        appInfo: onPlatform("android").backend.appInfo,
+        rescanLibraryFolders: () => {
+          missing = found ?? missing;
+          return [];
+        },
+      },
+    });
+
+    test("changes the notice's words when the app comes back, and takes it away once the folder is there", async ({
+      page,
+    }) => {
+      found = undefined;
+      await page.goto("/");
+      await expect(
+        notice(page, "The drive with Comics isn’t connected"),
+      ).toBeVisible();
+
+      found = [{ ...folder, problem: { kind: "lostAccess" } }];
+      await leaveAndComeBack(page);
+      const lost = notice(page, "Omnileaf can’t open Comics");
+      await expect(
+        lost.getByRole("button", { name: "Choose it again" }),
+      ).toBeVisible();
+      await expect(
+        notice(page, "The drive with Comics isn’t connected"),
+      ).toHaveCount(0);
+
+      found = [];
+      await leaveAndComeBack(page);
+      await expect(lost).toHaveCount(0);
+    });
   });
 });
 
