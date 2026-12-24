@@ -2450,9 +2450,6 @@
       stripEndSwipe.moved(event);
     }}
     ontouchend={onStripTouchEnd}
-    ontouchcancel={() => {
-      stripEndSwipe.cancelled();
-    }}
   >
     <span id={pausesHintId} hidden>{m.reader_auto_scroll_zone_pauses()}</span>
     {#if look.tapToScroll === "topAndBottom"}

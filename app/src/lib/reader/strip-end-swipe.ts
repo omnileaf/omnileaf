@@ -34,8 +34,4 @@ export class StripEndSwipe {
     const up = start.clientY - finger.clientY;
     return up > TAP_SLOP_PX && up > Math.abs(finger.clientX - start.clientX);
   }
-
-  cancelled(): void {
-    this.#start = undefined;
-  }
 }
