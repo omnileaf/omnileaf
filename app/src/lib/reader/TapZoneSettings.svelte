@@ -1,5 +1,7 @@
 <script lang="ts">
   import { NativeSelect } from "#lib/components/ui/native-select/index.ts";
+  import { OutlinedSelect } from "#lib/components/ui/outlined-field/index.ts";
+  import { AndroidPhone } from "#lib/library/android-phone.svelte.ts";
   import { m } from "#lib/paraglide/messages.js";
   import SettingChoiceRow from "#lib/settings/SettingChoiceRow.svelte";
 
@@ -14,7 +16,9 @@
     TAP_ZONE_ACTIONS,
     TAP_ZONE_POSITIONS,
     type TapZoneAction,
+    type TapZonePosition,
   } from "./tap-zone-mapping.ts";
+  import { SHEET_SELECT, SHEET_SELECT_ROW } from "./sheet-select-look.ts";
   import { fixedTapZones } from "./tap-zones.ts";
 
   type TapZoneSetting = "tapZones" | "customTapZones";
@@ -36,6 +40,8 @@
   } = $props();
 
   const id = $props.id();
+  const androidPhone = new AndroidPhone();
+  const usesZoneRows = $derived(usesAndroidRow && androidPhone.isOn);
   const row =
     "grid grid-cols-2 items-center gap-x-md py-setting-grid-pad min-block-setting-grid-row";
   const field =
@@ -58,6 +64,13 @@
       label: TAP_ZONE_ACTION_NAMES[value](),
     })),
   );
+
+  function assign(position: TapZonePosition, action: TapZoneAction): void {
+    settings.change(
+      "customTapZones",
+      swapTapZone(look.customTapZones, position, action),
+    );
+  }
 
   function choose(zones: TapZones): void {
     settings.change("tapZones", zones);
@@ -83,6 +96,16 @@
     {choices}
     onChoose={choose}
   />
+{:else if androidPhone.isOn}
+  <div data-slot="setting-row" class={SHEET_SELECT_ROW}>
+    <OutlinedSelect
+      {...SHEET_SELECT}
+      label={m.reader_tap_zones()}
+      value={look.tapZones}
+      {choices}
+      onChoose={choose}
+    />
+  </div>
 {:else}
   <div data-slot="setting-row" class={row}>
     <label
@@ -106,39 +129,72 @@
   </div>
 {/if}
 
+{#snippet swapHelp()}
+  <p id="{id}-swap" class="text-caption text-muted">
+    {m.reader_tap_zones_swap()}
+  </p>
+{/snippet}
+
 {#if mapping !== undefined}
-  <div class={["flex flex-col gap-sm pbe-sm", usesAndroidRow && "px-lg"]}>
-    {#if look.tapZones === "custom"}
-      <p id="{id}-swap" class="text-caption text-muted">
-        {m.reader_tap_zones_swap()}
-      </p>
+  {#if look.tapZones === "custom" && usesZoneRows}
+    {@render swapHelp()}
+    {#each TAP_ZONE_POSITIONS as position (position)}
+      <SettingChoiceRow
+        aria-describedby="{id}-swap"
+        title={positionNames[position]()}
+        value={TAP_ZONE_ACTION_NAMES[look.customTapZones[position]]()}
+        choices={actions}
+        chosen={look.customTapZones[position]}
+        onChoose={(action: TapZoneAction) => {
+          assign(position, action);
+        }}
+      />
+    {/each}
+  {/if}
+  <div
+    class={[
+      "flex flex-col gap-sm pbe-sm",
+      usesAndroidRow && !usesZoneRows && "px-lg",
+    ]}
+  >
+    {#if look.tapZones === "custom" && !usesZoneRows}
+      {@render swapHelp()}
       {#each TAP_ZONE_POSITIONS as position (position)}
-        <div class={row}>
-          <label
-            id="{id}-{position}-label"
-            for="{id}-{position}"
-            class="text-small font-medium wrap-anywhere"
-          >
-            {positionNames[position]()}
-          </label>
-          <NativeSelect
-            id="{id}-{position}"
-            aria-labelledby="{id}-{position}-label"
-            aria-describedby="{id}-swap"
-            class="justify-self-end inline-full max-inline-setting-control"
-            fieldClass={field}
-            optionClass={option}
-            usesAppMenu
-            value={look.customTapZones[position]}
-            choices={actions}
-            onChoose={(action: TapZoneAction) => {
-              settings.change(
-                "customTapZones",
-                swapTapZone(look.customTapZones, position, action),
-              );
-            }}
+        {@const select = {
+          id: `${id}-${position}`,
+          "aria-describedby": `${id}-swap`,
+          value: look.customTapZones[position],
+          choices: actions,
+          onChoose: (action: TapZoneAction) => {
+            assign(position, action);
+          },
+        }}
+        {#if androidPhone.isOn}
+          <OutlinedSelect
+            {...SHEET_SELECT}
+            {...select}
+            label={positionNames[position]()}
+            class="mbs-sm"
           />
-        </div>
+        {:else}
+          <div class={row}>
+            <label
+              id="{select.id}-label"
+              for={select.id}
+              class="text-small font-medium wrap-anywhere"
+            >
+              {positionNames[position]()}
+            </label>
+            <NativeSelect
+              {...select}
+              aria-labelledby="{select.id}-label"
+              class="justify-self-end inline-full max-inline-setting-control"
+              fieldClass={field}
+              optionClass={option}
+              usesAppMenu
+            />
+          </div>
+        {/if}
       {/each}
     {/if}
     <ul
