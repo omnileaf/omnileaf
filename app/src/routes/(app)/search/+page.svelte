@@ -112,15 +112,31 @@
     readonly hasFailed: boolean;
   }
 
-  interface Answer {
-    readonly series: ListState<FoundSeries>;
-    readonly count: number | undefined;
+  interface SeriesPart {
+    readonly key: string;
     readonly words: string;
-    readonly chapters: ShownChapters;
-    readonly chapterAnswer: ChapterAnswer;
-    readonly chapterWords: string;
-    readonly chapterKey: string;
+    readonly list: ListState<FoundSeries>;
+    readonly count: number | undefined;
   }
+
+  interface ChapterPart {
+    readonly key: string;
+    readonly words: string;
+    readonly answer: ChapterAnswer;
+    readonly shown: ShownChapters;
+  }
+
+  interface DrawnAnswer {
+    readonly series: SeriesPart | undefined;
+    readonly chapters: ChapterPart | undefined;
+  }
+
+  const NO_CHAPTERS: ShownChapters = {
+    hits: [],
+    count: { value: 0, isAtLeast: false },
+    isComplete: true,
+    hasFailed: false,
+  };
 
   let { data }: PageProps = $props();
 
@@ -274,6 +290,9 @@
     readonly hits: readonly ChapterHit[];
   }>();
   const shownChapters: ShownChapters = $derived.by(() => {
+    if (!listsChapterTitles) {
+      return NO_CHAPTERS;
+    }
     const total = chapterTotal?.key === searchKey ? chapterTotal.count : null;
     const countOf = (listed: number, isComplete: boolean): ChapterCount =>
       total === null
@@ -334,61 +353,80 @@
       (shownSeries.kind === "loaded" &&
         (shownSeries.items.length > 0 || chapterAnswer !== "waiting")),
   );
-  const answer: Answer = $derived({
-    series: shownSeries,
+  const seriesPart: SeriesPart = $derived({
+    key: searchKey,
+    words: query.search.text,
+    list: shownSeries,
     count:
       found.reading.kind === "counting" &&
       shownSeries.kind === "loaded" &&
       shownSeries.isComplete
         ? shownSeries.items.length
         : found.count,
+  });
+  const chapterPart: ChapterPart = $derived({
+    key: searchKey,
     words: query.search.text,
-    chapters: shownChapters,
-    chapterAnswer,
-    chapterWords: query.search.text,
-    chapterKey: searchKey,
+    answer: chapterAnswer,
+    shown: shownChapters,
   });
-  let lastFound: Answer | undefined;
-  /** Keeps what the search before found on screen until the new one has its answer, so the list never empties between two letters. */
-  const drawnAnswer: Answer | undefined = $derived.by(() => {
-    if (!isLookingFor) {
-      lastFound = undefined;
-      return undefined;
-    }
-    if (!isAnswerReady) {
-      return lastFound;
-    }
-    const drawn = withChaptersKept(answer, lastFound);
-    lastFound = findsAny(drawn) ? drawn : undefined;
-    return drawn;
+  let kept: DrawnAnswer | undefined;
+  /** Each part keeps what the search before found until its own answer is in, so nothing empties between two letters. */
+  const drawnAnswer: DrawnAnswer | undefined = $derived.by(() => {
+    const now: DrawnAnswer = {
+      series: shownSeries.kind === "loading" ? kept?.series : seriesPart,
+      chapters: chapterAnswer === "waiting" ? kept?.chapters : chapterPart,
+    };
+    const isDrawn =
+      isLookingFor && (isAnswerReady || (kept !== undefined && findsAny(now)));
+    kept = isDrawn ? worthKeeping(now) : undefined;
+    return isDrawn ? now : undefined;
   });
-  const drawnSeries: readonly FoundSeries[] = $derived(
-    drawnAnswer?.series.kind === "loaded" ? drawnAnswer.series.items : [],
+  const drawsSeries = $derived(seriesFoundIn(drawnAnswer?.series).length > 0);
+  const leadingKey = $derived(
+    drawsSeries ? drawnAnswer?.series?.key : drawnAnswer?.chapters?.key,
   );
-  const drawsSeries = $derived(drawnSeries.length > 0);
+  let scrolledKey: string | undefined;
   let answerPane: HTMLDivElement | null | undefined = $state();
   let revealedPane: HTMLDivElement | undefined;
 
-  function findsAny({ series, chapters }: Answer): boolean {
+  function seriesFoundIn(part: SeriesPart | undefined): readonly FoundSeries[] {
+    return part?.list.kind === "loaded" ? part.list.items : [];
+  }
+
+  function findsAny({ series, chapters }: DrawnAnswer): boolean {
     return (
-      (series.kind === "loaded" && series.items.length > 0) ||
-      chapters.hits.length > 0
+      seriesFoundIn(series).length > 0 ||
+      (chapters !== undefined && chapters.shown.hits.length > 0)
     );
   }
 
-  function withChaptersKept(now: Answer, before: Answer | undefined): Answer {
-    return now.chapterAnswer === "waiting" &&
-      before !== undefined &&
-      before.chapters.hits.length > 0
-      ? {
-          ...now,
-          chapters: before.chapters,
-          chapterAnswer: before.chapterAnswer,
-          chapterWords: before.chapterWords,
-          chapterKey: before.chapterKey,
-        }
-      : now;
+  /** Leaves out a part that failed or found nothing, which says something of its own search alone. */
+  function worthKeeping({
+    series,
+    chapters,
+  }: DrawnAnswer): DrawnAnswer | undefined {
+    if (series?.list.kind === "failed") {
+      return undefined;
+    }
+    const worth: DrawnAnswer = {
+      series: seriesFoundIn(series).length > 0 ? series : undefined,
+      chapters: chapters?.answer === "some" ? chapters : undefined,
+    };
+    return findsAny(worth) ? worth : undefined;
   }
+
+  /** Starts a new search's results from their top once they lead the pane, however far the ones before were scrolled. */
+  $effect(() => {
+    const key = leadingKey;
+    if (key === undefined || key === scrolledKey) {
+      return;
+    }
+    if (scrolledKey !== undefined && answerPane != null) {
+      scrollerOf(answerPane).scrollTop = 0;
+    }
+    scrolledKey = key;
+  });
 
   $effect(() => {
     const pane = answerPane;
@@ -722,7 +760,6 @@
     const read = ++latestSeriesRead;
     listedSearch = query.search;
     const replacesAnswer = answeredKey !== key;
-    const replacesList = replacesAnswer && drawsSeries;
     if (replacesAnswer) {
       answeredKey = undefined;
       await results.start();
@@ -733,12 +770,6 @@
       return;
     }
     answeredKey = key;
-    if (replacesList) {
-      await showListFromItsStart();
-      if (read !== latestSeriesRead || key !== searchKey) {
-        return;
-      }
-    }
     if (!replacesAnswer || !shownLook.isListbox) {
       return;
     }
@@ -762,13 +793,6 @@
       ) {
         await revealResult?.(index);
       }
-    }
-  }
-
-  async function showListFromItsStart(): Promise<void> {
-    await tick();
-    if (answerPane != null) {
-      scrollerOf(answerPane).scrollTop = 0;
     }
   }
 
@@ -919,14 +943,14 @@
   />
 {/snippet}
 
-{#snippet chapterTitles({ chapters, chapterWords, chapterKey }: Answer)}
-  {@const { hits, count, isComplete, hasFailed } = chapters}
+{#snippet chapterTitles({ key, words, shown }: ChapterPart)}
+  {@const { hits, count, isComplete, hasFailed } = shown}
   <ChapterTitleResults
     hits={screenshotMode.isOn ? hits.map(standInChapterHit) : hits}
     {count}
     {isComplete}
     {hasFailed}
-    isCurrent={chapterKey === searchKey && chaptersAnsweredKey === searchKey}
+    isCurrent={key === searchKey && chaptersAnsweredKey === searchKey}
     onShowAll={() => {
       showAllChapters();
     }}
@@ -936,7 +960,7 @@
       });
     }}
     onFind={findChapterFolder}
-    words={chapterWords}
+    {words}
     {coverUrl}
     usesStandIns={screenshotMode.isOn}
     {adultTreatment}
@@ -1083,11 +1107,11 @@
           findsNothing && "flex-1",
         ]}
       >
-        {#if series.kind === "failed"}
+        {#if series?.list.kind === "failed"}
           <p class="text-body text-muted">{m.search_failed()}</p>
-        {:else if !drawsSeries && chapters.hits.length > 0}
-          {#key drawnAnswer.chapterKey}
-            {@render chapterTitles(drawnAnswer)}
+        {:else if !drawsSeries && chapters !== undefined && chapters.shown.hits.length > 0}
+          {#key chapters.key}
+            {@render chapterTitles(chapters)}
           {/key}
         {:else if !drawsSeries}
           {#if chaptersFailAlone}
@@ -1102,7 +1126,7 @@
               }}
             />
           {/if}
-        {:else if series.kind === "loaded"}
+        {:else if series?.list.kind === "loaded"}
           <SearchResults
             onActiveOptionChange={(id: string | undefined) => {
               drawnOptionId = id;
@@ -1110,9 +1134,9 @@
             onRevealReady={(reveal: Reveal) => {
               revealResult = reveal;
             }}
-            found={series.items}
-            count={drawnAnswer.count}
-            isComplete={series.isComplete}
+            found={series.list.items}
+            count={series.count}
+            isComplete={series.list.isComplete}
             onNearEnd={() => {
               if (isAnswered) {
                 void results.loadMore();
@@ -1126,17 +1150,17 @@
             onSelect={select}
             onFind={findSeriesFolder}
             onResultKey={isAndroidTablet ? navigateFromResult : undefined}
-            words={drawnAnswer.words}
+            words={series.words}
             {adultTreatment}
             view={libraryView.reading.kind === "read"
               ? libraryView.reading.value
               : undefined}
           />
-          {#if listsChapterTitles && chapters.hits.length > 0}
-            {#key drawnAnswer.chapterKey}
-              {@render chapterTitles(drawnAnswer)}
+          {#if chapters !== undefined && chapters.shown.hits.length > 0}
+            {#key chapters.key}
+              {@render chapterTitles(chapters)}
             {/key}
-          {:else if drawnAnswer.chapterAnswer === "failed"}
+          {:else if chapters?.answer === "failed"}
             <p class="text-body text-muted">{m.search_failed()}</p>
           {/if}
         {/if}

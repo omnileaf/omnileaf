@@ -7,10 +7,12 @@ import {
   type HeldReads,
   releaseEvery,
 } from "./held-reads.ts";
+import { typeWhereItIs } from "./search-typing.ts";
 import { sampleSeries } from "./series-catalog.ts";
 
 const WORD = "sample";
 const LONG_WORD = "s";
+const LONG_NEXT_WORD = "sa";
 const FOUND = sampleSeries(4);
 const LONG_LIST = sampleSeries(40);
 const NOTHING = "samplez";
@@ -33,11 +35,11 @@ declare global {
 let series: HeldReads;
 let chapterReads: HeldReads;
 let asked: string[];
-let findsLongList: boolean;
+let findsLongLists: boolean;
 
 function foundBy(text: string) {
-  if (text === LONG_WORD && findsLongList) {
-    return LONG_LIST;
+  if (findsLongLists) {
+    return text === LONG_WORD ? LONG_LIST : LONG_LIST.toReversed();
   }
   return WORD.startsWith(text) ? FOUND : [];
 }
@@ -82,7 +84,7 @@ test.beforeEach(() => {
   series = { isHolding: false, waiting: [] };
   chapterReads = { isHolding: false, waiting: [] };
   asked = [];
-  findsLongList = false;
+  findsLongLists = false;
 });
 
 function field(page: Page): Locator {
@@ -192,32 +194,32 @@ test("shows nothing from the last search once the field was cleared", async ({
   await expect(results(page)).toHaveCount(FOUND.length);
 });
 
-test("starts the new results from their top after the list before was scrolled", async ({
-  page,
-}) => {
-  findsLongList = true;
-  await openWithResults(page, LONG_WORD);
-  const main = page.getByRole("main");
-  await expect
-    .poll(() =>
-      main.evaluate((scroller) => {
-        scroller.scrollTop = 300;
-        return scroller.scrollTop;
-      }),
-    )
-    .toBeGreaterThan(0);
-  findsLongList = false;
+test(
+  "starts the new results from their top after the list before was scrolled",
+  { tag: "@native" },
+  async ({ page }) => {
+    findsLongLists = true;
+    await openWithResults(page, LONG_WORD);
+    const main = page.getByRole("main");
+    await expect
+      .poll(() =>
+        main.evaluate((scroller) => {
+          scroller.scrollTop = 300;
+          return scroller.scrollTop;
+        }),
+      )
+      .toBeGreaterThan(0);
 
-  await field(page).evaluate((input) => {
-    if (input instanceof HTMLInputElement) {
-      input.value = "sa";
-      input.dispatchEvent(new InputEvent("input", { bubbles: true }));
-    }
-  });
+    await typeWhereItIs(field(page), LONG_NEXT_WORD);
 
-  await expect(results(page)).toHaveCount(FOUND.length);
-  await expect.poll(() => main.evaluate(({ scrollTop }) => scrollTop)).toBe(0);
-});
+    await expect(page.locator(`${PANE} [aria-posinset='1']`)).toContainText(
+      LONG_LIST.at(-1)?.title ?? "",
+    );
+    await expect
+      .poll(() => main.evaluate(({ scrollTop }) => scrollTop))
+      .toBe(0);
+  },
+);
 
 test("opens a result kept from the search before when it is pressed", async ({
   page,
