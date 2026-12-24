@@ -467,6 +467,10 @@
       : element.scrollTop <= 0;
   }
 
+  export function isAtItsEnd(): boolean {
+    return scroller !== null && isAtEnd(1, scroller);
+  }
+
   /** Scrolls most of a screen down for a positive `step` or up for a negative one, false at that end of the strip. */
   export function scrollByScreen(step: number): boolean {
     if (scroller === null || isAtEnd(step, scroller)) {
