@@ -19,6 +19,9 @@ internal interface PickedDocument {
 
     fun content(): DocumentContent
 
+    /** Whether the provider hands over a regular file of no bytes, which a stale listing can deny. */
+    fun isEmptyFile(): Boolean
+
     /** Opens the document without emptying it, so an open that comes late cannot undo a save made since. */
     fun write(): OutputStream?
 

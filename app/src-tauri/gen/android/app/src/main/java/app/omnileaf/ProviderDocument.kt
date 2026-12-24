@@ -57,6 +57,8 @@ internal class ProviderDocument(
         }
     }
 
+    override fun isEmptyFile() = reached(access::fileSize) == 0L
+
     override fun size(): Long? = sizes().filter { it >= 0 }.distinct().singleOrNull()
 
     private fun sizes(): List<Long> = listOfNotNull(reached(access::listedSize), reached(access::fileSize))

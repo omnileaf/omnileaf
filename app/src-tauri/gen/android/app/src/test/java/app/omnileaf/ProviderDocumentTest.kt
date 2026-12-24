@@ -29,6 +29,7 @@ private class ProviderAnswers(
     private val file: () -> Long? = { null },
     private val written: OpenedAnswers? = null,
     private val replaced: OpenedAnswers? = null,
+    private val onOpen: () -> Unit = {},
     private val stream: () -> InputStream?,
 ) : DocumentAccess {
     val changes = mutableListOf<String>()
@@ -50,6 +51,7 @@ private class ProviderAnswers(
         document: OpenedAnswers?,
     ): OpenedDocument? {
         changes += change
+        onOpen()
         return document?.also { it.changes = changes }
     }
 
@@ -154,5 +156,23 @@ class ProviderDocumentTest {
         assertEquals(listOf("ask"), changesToReplace({ null }, OpenedAnswers(), mayEmpty = false))
         assertEquals(listOf("write", "ask", "close", "replace"), changesToReplace({ 3 }, OpenedAnswers(isRegularFile = false)))
         assertEquals(listOf("write", "ask", "empty", "close", "replace"), changesToReplace({ 3 }, uncut))
+    }
+
+    @Test
+    fun aFileEmptiedByOpeningItIsGoneThoughItsListingStillGivesTheOldSize() {
+        var held = byteArrayOf(1, 2, 3)
+        val answers =
+            ProviderAnswers(
+                listed = { 3 },
+                file = { held.size.toLong() },
+                written = OpenedAnswers(),
+                onOpen = { held = ByteArray(0) },
+                stream = { held.inputStream() },
+            )
+
+        val ending =
+            savePanel(PickedPanel.Existing(ProviderDocument(answers)), byteArrayOf(1), SavePermission(isLive = { held.isNotEmpty() }))
+
+        assertEquals(PanelEnding.OldFileGone, ending)
     }
 }

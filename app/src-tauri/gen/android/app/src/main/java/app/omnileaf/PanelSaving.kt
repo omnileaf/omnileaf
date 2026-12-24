@@ -175,13 +175,12 @@ private fun PickedDocument.replace(
     return opened
 }
 
-/** Null where neither is sure: a size can be stale, and a read can end at once because the provider failed. */
-private fun PickedDocument.stillHolds(): Boolean? =
-    when {
-        reached { read()?.use { it.read() >= 0 } } == true -> true
-        content() == DocumentContent.NOTHING -> false
-        else -> null
-    }
+/** Null where neither is sure: a listed size can be stale, and a read can end at once because the provider failed. */
+private fun PickedDocument.stillHolds(): Boolean? {
+    val hasBytes = reached { read()?.use { it.read() >= 0 } }
+    val isEmpty = content() == DocumentContent.NOTHING || (hasBytes == false && isEmptyFile())
+    return if (isEmpty) false else hasBytes?.takeIf { it }
+}
 
 /** Takes back a document the picker made; a file the reader agreed to replace keeps whatever it holds. */
 private fun PickedPanel.Usable.undo(

@@ -343,6 +343,8 @@ private class UnreadDocument : PickedDocument {
         return ByteArrayOutputStream()
     }
 
+    override fun isEmptyFile() = false
+
     override fun size(): Long? = null
 
     override fun read(): InputStream = throw IOException("offline")

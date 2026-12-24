@@ -64,6 +64,8 @@ private class FolderDocument(
         return known ?: if (folder.fileAt(name).bytes.isEmpty()) DocumentContent.NOTHING else DocumentContent.SOMETHING
     }
 
+    override fun isEmptyFile() = folder.fileAt(name).bytes.isEmpty()
+
     override fun size() =
         folder
             .fileAt(name)

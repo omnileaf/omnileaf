@@ -28,6 +28,8 @@ internal class MemoryDocument(
 
     override fun content() = if (content?.isNotEmpty() == true) DocumentContent.SOMETHING else DocumentContent.NOTHING
 
+    override fun isEmptyFile() = content?.isEmpty() == true
+
     override fun size() = listedSize(content?.size ?: 0)
 
     override fun write(): OutputStream {
