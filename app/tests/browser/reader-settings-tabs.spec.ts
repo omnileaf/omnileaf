@@ -43,6 +43,11 @@ const SAVED_NOTE = "Saved words";
 const SMALLEST_TAP = 24;
 const ROUNDING_PX = 1;
 const WHOLE_CONTROL = 0.8;
+const BOARD_HEADER = 60;
+const BOARD_GRIP_TOP = 10;
+const BOARD_LIST_START = 16;
+const TOUCH_TARGET = 48;
+const BOARD_WIDTHS = [360, 412] as const;
 
 const backSwipes = new BackSwipes();
 const library = {
@@ -214,6 +219,27 @@ async function toLowest(page: Page): Promise<void> {
   await settle(sheet(page));
 }
 
+/** How far under the tabs' rule the panel's topmost words or control start. */
+function listStart(page: Page): Promise<number> {
+  return sheet(page).evaluate((node) => {
+    const rule = node.querySelector("[role=tablist]")?.getBoundingClientRect();
+    const tops = [...node.querySelectorAll("[role=tabpanel] *")]
+      .filter(
+        (item) =>
+          item.matches("button, input, textarea, [role=progressbar]") ||
+          [...item.childNodes].some(
+            (child) =>
+              child.nodeType === Node.TEXT_NODE &&
+              child.textContent?.trim() !== "",
+          ),
+      )
+      .map((item) => item.getBoundingClientRect())
+      .filter(({ width, height }) => width > 1 && height > 1)
+      .map(({ top }) => top);
+    return Math.min(...tops) - (rule?.bottom ?? Number.NaN);
+  });
+}
+
 /** Names each tab whose words are cut or whose box reaches outside the row, unless the row scrolls sideways to it. */
 function tabsCut(row: Locator): Promise<string[]> {
   return row.evaluate((row, slack) => {
@@ -222,7 +248,10 @@ function tabsCut(row: Locator): Promise<string[]> {
     return [...row.querySelectorAll<HTMLElement>("[role=tab]")].flatMap(
       (item) => {
         const range = document.createRange();
-        range.selectNodeContents(item);
+        const text = document
+          .createTreeWalker(item, NodeFilter.SHOW_TEXT)
+          .nextNode();
+        range.selectNodeContents(text ?? item);
         const words = range.getBoundingClientRect();
         const box = item.getBoundingClientRect();
         const lines = new Set(
@@ -358,9 +387,16 @@ test.describe("a phone's Reading settings tabs", { tag: "@native" }, () => {
         expect(
           await chosen.evaluate((node) => {
             const line = getComputedStyle(node, "::after");
-            return [line.height, Number.parseFloat(line.width)];
+            return [
+              line.height,
+              Number.parseFloat(line.width),
+              line.borderStartStartRadius,
+              line.borderStartEndRadius,
+            ];
           }),
-        ).toEqual(["2px", expect.closeTo(widths[0] ?? 0, 0)]);
+        ).toEqual(["2px", expect.closeTo(widths[0] ?? 0, 0), "0px", "0px"]);
+        await expect(chosen).toHaveCSS("font-weight", "600");
+        await expect(tab(page, "Notes")).toHaveCSS("font-weight", "500");
         for (const box of boxes) {
           expect(box.height).toBeGreaterThanOrEqual(48);
         }
@@ -751,6 +787,123 @@ test.describe("a phone's Reading settings tabs", { tag: "@native" }, () => {
         "Session",
       ]);
       await expectChosen(page, "Page");
+    });
+  });
+
+  test.describe("as Android's board draws it", () => {
+    test.beforeEach(({ platform }) => {
+      test.skip(platform !== "android", "Android's board");
+    });
+
+    for (const [kind, backend] of [
+      ["a paged book", paged],
+      ["a long strip", strip],
+    ] as const) {
+      test.describe(kind, () => {
+        test.use({ backend });
+
+        for (const width of BOARD_WIDTHS) {
+          for (const scale of [1, LARGEST_TEXT_SCALE]) {
+            test(`starts every tab at the same distance under the rule at ${String(width)}px and ${String(scale * 100)}% text`, async ({
+              page,
+            }) => {
+              await setTextScale(page, scale);
+              await page.setViewportSize({ ...PHONE, width });
+              await open(page);
+              for (const name of TABS) {
+                await choose(page, name);
+                expect(await listStart(page), name).toBeCloseTo(
+                  BOARD_LIST_START,
+                  0,
+                );
+              }
+              await choose(page, "Page");
+              await sheet(page)
+                .getByRole("button", { name: "Save preset" })
+                .tap();
+              await expect(
+                sheet(page).getByRole("textbox", { name: "Preset name" }),
+              ).toBeVisible();
+              await list(page).evaluate((node) => {
+                node.scrollTop = 0;
+              });
+              expect(await listStart(page), "Save preset").toBeCloseTo(
+                BOARD_LIST_START,
+                0,
+              );
+            });
+          }
+        }
+      });
+    }
+
+    test.describe("its header", () => {
+      test.use({ backend: paged });
+
+      for (const width of BOARD_WIDTHS) {
+        test(`takes 60px above the tabs at ${String(width)}px with a whole Close and a grip that drags`, async ({
+          page,
+        }) => {
+          await page.setViewportSize({ ...PHONE, width });
+          await open(page);
+          const opened = await boxOf(sheet(page));
+          const widths = await Promise.all(
+            TABS.map((name) =>
+              boxOf(tab(page, name)).then(({ width }) => width),
+            ),
+          );
+          expect(Math.max(...widths) - Math.min(...widths)).toBeLessThan(
+            ROUNDING_PX,
+          );
+          expect((await boxOf(tabs(page))).y - opened.y).toBeCloseTo(
+            BOARD_HEADER,
+            0,
+          );
+          const grip = sheet(page).locator("[data-sheet-handle]");
+          expect((await boxOf(grip.locator("span"))).y - opened.y).toBeCloseTo(
+            BOARD_GRIP_TOP,
+            0,
+          );
+          const close = await boxOf(
+            sheet(page).getByRole("button", { name: "Close reading settings" }),
+          );
+          for (const target of [close, await boxOf(grip)]) {
+            expect(target.width).toBeGreaterThanOrEqual(TOUCH_TARGET);
+            expect(target.height).toBeGreaterThanOrEqual(TOUCH_TARGET);
+          }
+          const x = opened.x + opened.width / 2;
+          const y = opened.y + TOUCH_TARGET / 2;
+          await page.mouse.move(x, y);
+          await page.mouse.down();
+          await page.mouse.move(
+            x,
+            y - (HEIGHTS.high - HEIGHTS.medium) * PHONE.height,
+            { steps: 6 },
+          );
+          await page.mouse.up();
+          await expectHeight(page, "high");
+        });
+      }
+
+      test("keeps every tab's width when another is chosen in the largest text", async ({
+        page,
+      }) => {
+        await setTextScale(page, LARGEST_TEXT_SCALE);
+        await open(page);
+        const widths = () =>
+          Promise.all(
+            TABS.map((name) =>
+              boxOf(tab(page, name)).then(({ width }) => width),
+            ),
+          );
+        const before = await widths();
+        for (const name of TABS) {
+          await choose(page, name);
+          expect(await widths(), name).toEqual(
+            before.map((width): unknown => expect.closeTo(width, 0)),
+          );
+        }
+      });
     });
   });
 
