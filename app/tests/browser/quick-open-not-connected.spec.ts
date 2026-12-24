@@ -1,9 +1,6 @@
 import type { Locator, Page } from "@playwright/test";
 
-import type {
-  HistoryEntry,
-  MissingFolder,
-} from "../../src/lib/ipc/bindings.ts";
+import type { MissingFolder } from "../../src/lib/ipc/bindings.ts";
 
 import {
   accessibilityViolations,
@@ -12,6 +9,7 @@ import {
   MEDIUM_MIN_WIDTH,
   test,
 } from "./fixtures.ts";
+import type { WireEntry } from "./history-entries.ts";
 import { sampleSeries } from "./series-catalog.ts";
 import { foundByTitle } from "./found-series.ts";
 
@@ -24,10 +22,13 @@ const AWAY_SERIES_ID = AWAY_SERIES[0]?.id ?? "";
 const STARTED_AT_MS = 1_790_000_000_000;
 const AWAY_BOOK = "0190a3e4-0000-8000-8000-0000000000b1";
 
-const AWAY_ENTRY = {
+const AWAY_ENTRY: WireEntry = {
   book: AWAY_BOOK,
   bookTitle: "Volume 3",
+  kind: null,
+  numbers: null,
   series: "0190a3e4-0000-8000-8000-000000000004",
+  seriesNumber: 4,
   seriesTitle: "Sample Series 0004",
   position: 3,
   cover: null,
@@ -37,7 +38,7 @@ const AWAY_ENTRY = {
   readTo: { state: "page", page: 37, pageCount: 192 },
   reading: { state: "started", page: 37 },
   day: { day: Math.floor(STARTED_AT_MS / 86_400_000), readSeconds: 600 },
-} as HistoryEntry;
+};
 
 const FOLDER: MissingFolder = {
   folder: {
