@@ -52,6 +52,7 @@ function returningFrom(
 ) {
   const steps: FirstLaunchStep[] = [first];
   const shown: Notice[] = [];
+  const withdrawn: Notice[] = [];
   const discarded = vi.fn();
   const back = vi.fn(() => {
     steps.pop();
@@ -78,7 +79,9 @@ function returningFrom(
       show: (notice) => {
         shown.push(notice);
       },
-      withdraw: () => undefined,
+      withdraw: (notice) => {
+        withdrawn.push(notice);
+      },
     }),
     {
       step: () => steps.at(-1) ?? first,
@@ -94,7 +97,7 @@ function returningFrom(
     },
     false,
   );
-  return { returning, steps, shown, discarded };
+  return { returning, steps, shown, withdrawn, discarded };
 }
 
 test("previews a chosen file on its own step and restores it into the home folder step", async () => {
@@ -120,23 +123,74 @@ test("restores the newest backup of the home folder at once and goes on to its f
   expect(returning.isRestored).toBe(true);
 });
 
-test("never restores a home backup read only after the person left the step", async () => {
-  const reading = later<ChosenBackup>();
-  const restoreBackup = vi.fn(() => Promise.resolve(ok(RESTORED)));
-  const { returning, steps, discarded } = returningFrom("home", {
-    chooseHomeBackup: async () => ok(home(await reading.promise)),
-    restoreBackup,
+test("holds the home folder step while the newest is being read, whatever Back does", async () => {
+  const reading = later<HomeBackupChosen>();
+  const { returning, steps } = returningFrom("home", {
+    chooseHomeBackup: async () => ok(await reading.promise),
   });
 
   const asked = returning.restoreNewest();
   steps.splice(0, 1, "welcome");
-  reading.settle(chosen("home"));
+  returning.moved("home", "welcome");
+  const heldAt = returning.restoringAt;
+  reading.settle(home(chosen("home")));
   await asked;
 
-  expect(restoreBackup).not.toHaveBeenCalled();
+  expect(heldAt).toBe("home");
+  expect(returning.isRestored).toBe(true);
+  expect(steps).toEqual(["welcome", "home", "link"]);
+});
+
+test("puts the person back on the home folder step when a backup held by Back needs a password", async () => {
+  const reading = later<HomeBackupChosen>();
+  const { returning, steps } = returningFrom("home", {
+    chooseHomeBackup: async () => ok(await reading.promise),
+  });
+
+  const asked = returning.restoreNewest();
+  steps.splice(0, 1, "welcome");
+  reading.settle(home({ kind: "needsPassword", handle: "sealed" }));
+  await asked;
+
+  expect(steps).toEqual(["welcome", "home"]);
+  expect(returning.flow.step.kind).toBe("password");
+  expect(returning.restoringAt).toBeUndefined();
+});
+
+test("lets go of a kept backup and its notice when Back left the step during a refused restore", async () => {
+  const restoring = later<RestoreOutcome>();
+  const { returning, steps, shown, withdrawn, discarded } = returningFrom(
+    "welcome-back",
+    { restoreBackup: async () => ok(await restoring.promise) },
+  );
+  await returning.chooseFile();
+
+  const asked = returning.restore();
+  steps.pop();
+  returning.moved("your-backup", "welcome-back");
+  restoring.settle({ kind: "safetyCopyNotKept", failure: "outOfSpace" });
+  await asked;
+
+  expect(returning.flow.step.kind).toBe("idle");
+  expect(returning.preview).toBeUndefined();
+  expect(discarded).toHaveBeenCalledWith("file");
+  expect(withdrawn).toEqual(shown);
+});
+
+test("lets go of a kept home backup and its notice once another home folder is looked in", async () => {
+  const { returning, shown, withdrawn, discarded } = returningFrom("home", {
+    restoreBackup: () =>
+      Promise.resolve(ok({ kind: "safetyCopyNotKept", failure: "outOfSpace" })),
+  });
+  await returning.restoreNewest();
+  expect(returning.flow.step.kind).toBe("preview");
+
+  await returning.lookInHome();
+
+  expect(returning.flow.step.kind).toBe("idle");
   expect(discarded).toHaveBeenCalledWith("home");
-  expect(steps).toEqual(["welcome"]);
-  expect(returning.isRestored).toBe(false);
+  expect(shown).toHaveLength(1);
+  expect(withdrawn).toEqual(shown);
 });
 
 test("lets go of the previewed backup once Back leaves it, but not while it restores", async () => {
@@ -230,4 +284,32 @@ test("counts as restoring the newest only when that request was taken", async ()
   await asked;
 
   expect(whileReadingTheFile).toBe(false);
+});
+
+test("says which older backup was restored in a notice that stays until closed", async () => {
+  const older = returningFrom("home", {
+    chooseHomeBackup: () =>
+      Promise.resolve(
+        ok({
+          ...home(chosen("home")),
+          madeOn: "2026-10-11",
+          skippedNewer: true,
+        }),
+      ),
+  });
+  const newest = returningFrom("home");
+
+  await older.returning.restoreNewest();
+  await newest.returning.restoreNewest();
+
+  expect(older.shown.map(({ title }) => title)).toEqual([
+    expect.stringMatching(
+      /^Library restored from .*11.*2026\. Newer backups couldn’t be read\.$/u,
+    ),
+  ]);
+  expect(older.shown[0]?.tone).toBe("warning");
+  expect(older.shown[0]?.mayLapse).toBeUndefined();
+  expect(newest.shown.map(({ title, tone }) => [title, tone])).toEqual([
+    ["Library restored", "plain"],
+  ]);
 });

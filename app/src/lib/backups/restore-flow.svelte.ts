@@ -65,6 +65,8 @@ export interface RestoreManner {
   readonly retry?: (source: RestoreSource) => void;
   /** Tells why a file was refused in the page's own way, answering false to leave it to the usual words. */
   readonly tellRefusal?: (refusal: Refusal, source: RestoreSource) => boolean;
+  /** Says that the library was restored in the page's own way, answering nothing to leave it to the usual words. */
+  readonly restoredNotice?: () => Notice | undefined;
   /** Keeps a backup whose restore was refused for now previewed, so it can be restored again. */
   readonly keepsRefused?: boolean;
 }
@@ -320,7 +322,10 @@ export class RestoreFlow {
       case "restored": {
         this.step = IDLE;
         const { safetyCopy, historyLeftOut } = outcome;
-        if (safetyCopy === null) {
+        const own = this.manner.restoredNotice?.();
+        if (own !== undefined) {
+          this.notices().show(own);
+        } else if (safetyCopy === null) {
           this.notices().show({
             tone: "plain",
             icon: CircleCheck,

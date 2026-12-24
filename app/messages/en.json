@@ -3992,6 +3992,7 @@
   "backups_restore_confirm": "Restore",
   "backups_restoring": "Restoring…",
   "backups_restored": "Library restored",
+  "backups_restored_older": "Library restored from {day}. Newer backups couldn’t be read.",
   "backups_undo_loses_before": "Undo won’t bring back reading from before {date}.",
   "backups_undo_loses_oldest": "Undo won’t bring back the oldest reading.",
   "backups_restore_undone": "Restore undone",

@@ -562,6 +562,7 @@
           folders={folders.list}
           scan={rescans.status}
           isChanging={homeChange.isBusy || rescans.isBusy}
+          isReadingFile={returning.isReadingFile}
           isCounted={!returning.isRestored}
           onBack={back}
           onNext={next}

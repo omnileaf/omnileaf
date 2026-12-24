@@ -1,7 +1,7 @@
 <script lang="ts">
   import { ArchiveArrowUp } from "@lucide/svelte";
 
-  import { dateLocale } from "#lib/general/date-locale.ts";
+  import { namedDay } from "#lib/backups/backup-dates.ts";
   import { m } from "#lib/paraglide/messages.js";
 
   import ChangeHomeRow from "./ChangeHomeRow.svelte";
@@ -30,13 +30,6 @@
     onStartNew: () => void;
     onChange: () => void;
   } = $props();
-
-  const lastBackup = $derived(
-    new Intl.DateTimeFormat(dateLocale(), {
-      dateStyle: "long",
-      timeZone: "UTC",
-    }).format(new Date(madeOn)),
-  );
 </script>
 
 <StepFrame step="home" {onBack}>
@@ -49,7 +42,9 @@
   <HomeCard
     title={m.library_settings_home_folder()}
     {location}
-    facts={[{ term: m.first_launch_found_last_backup(), detail: lastBackup }]}
+    facts={[
+      { term: m.first_launch_found_last_backup(), detail: namedDay(madeOn) },
+    ]}
   >
     {#snippet change(titleId, pathId)}
       <ChangeHomeRow
