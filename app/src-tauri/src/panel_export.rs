@@ -300,37 +300,27 @@ pub(crate) async fn save_panel_export<R: Runtime>(
     if !CAPABILITIES.save {
         return Ok(PanelExportOutcome::Unavailable);
     }
-    save(&window, &token, || {
-        if let Err(error) = on_writing.send(()) {
-            tracing::warn!(%error, "tell the interface a panel is being written");
-        }
-    })
-    .await
-}
-
-/// Asks where the picture goes and writes it there, telling when the writing begins.
-async fn save(
-    window: &Window<impl Runtime>,
-    token: &str,
-    begun: impl FnOnce(),
-) -> Result<PanelExportOutcome, IpcError> {
     let app = window.app_handle();
     let exports = app.state::<PanelExports>();
     let Ok(_delivery) = exports.delivery.try_lock() else {
         return Ok(PanelExportOutcome::Busy);
     };
-    let Some(shown) = valid(app, token).await? else {
+    let Some(shown) = valid(app, &token).await? else {
         return Ok(PanelExportOutcome::Expired);
     };
     let name = file_name(app, &shown).await;
     drop(shown);
-    let target = match destination::pick(window, &name).await {
+    let target = match destination::pick(&window, &name).await {
         Ok(target) => target,
         Err(outcome) => return Ok(outcome),
     };
-    match valid(app, token).await {
+    match valid(app, &token).await {
         Ok(Some(preview)) => {
-            begun();
+            if destination::loses_the_old_file_first(app)
+                && let Err(error) = on_writing.send(())
+            {
+                tracing::warn!(%error, "tell the interface a panel is being written");
+            }
             Ok(destination::save(app, target, preview).await)
         }
         refused => {

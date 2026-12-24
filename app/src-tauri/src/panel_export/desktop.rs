@@ -42,12 +42,17 @@ pub(super) async fn save(
     target: PathBuf,
     preview: Arc<Preview>,
 ) -> PanelExportOutcome {
-    let previews = Arc::clone(&app.state::<Arc<PanelPreviews>>());
+    let app = app.clone();
     tauri::async_runtime::spawn_blocking(move || {
+        let previews = app.state::<Arc<PanelPreviews>>();
         if previews.live(&preview.token).is_none() {
             return PanelExportOutcome::Expired;
         }
-        let is_live = || previews.live(&preview.token).is_some();
+        let is_live = || {
+            #[cfg(test)]
+            super::ipc_tests::its_bytes_landed(&app);
+            previews.live(&preview.token).is_some()
+        };
         let outcome = write(&target, &preview.png, is_live);
         if outcome == PanelExportOutcome::Saved {
             previews.finish(&preview.token);
@@ -124,7 +129,13 @@ pub(super) fn discard(_app: &AppHandle<impl Runtime>, _target: PathBuf) -> Ready
 }
 
 #[cfg(test)]
-pub(super) use super::ipc_tests::{end_shares, share};
+pub(super) use super::ipc_tests::{end_shares, loses_the_old_file_first, share};
+
+/// The old file is whole until the new one takes its name, and storage that hangs is waited for without end.
+#[cfg(not(test))]
+pub(super) fn loses_the_old_file_first(_app: &AppHandle<impl Runtime>) -> bool {
+    false
+}
 
 #[cfg(not(test))]
 pub(super) fn share(

@@ -20,7 +20,7 @@ use omnileaf_testkit::{ArchiveEntry, Compression, PageShape, ScratchFolder, cbz,
 use serde_json::{Value, json};
 use tauri::{
     App, AppHandle, Manager, Runtime, State, WebviewWindow,
-    ipc::{CallbackFn, InvokeBody},
+    ipc::{CallbackFn, Channel, InvokeBody},
     test::{INVOKE_KEY, MockRuntime, get_ipc_response, mock_builder, mock_context, noop_assets},
     webview::InvokeRequest,
 };
@@ -77,6 +77,25 @@ pub(super) fn share(
 pub(super) fn end_shares(app: &AppHandle<impl Runtime>) {
     let receivers = app.state::<Receivers>();
     receivers.shares_ended.fetch_add(1, Ordering::Relaxed);
+}
+
+/// Holds the next save once its bytes are written, before it is allowed to stand.
+#[derive(Default)]
+struct HeldAsItsBytesLand(Mutex<Option<(mpsc::Sender<()>, mpsc::Receiver<()>)>>);
+
+pub(super) fn its_bytes_landed(app: &AppHandle<impl Runtime>) {
+    let held = app.state::<HeldAsItsBytesLand>().0.lock().unwrap().take();
+    if let Some((landed, release)) = held {
+        landed.send(()).unwrap();
+        release.recv_timeout(WAIT).unwrap();
+    }
+}
+
+/// Makes a save lose the older file before the new one is whole, as Android does.
+struct LosesTheOldFileFirst;
+
+pub(super) fn loses_the_old_file_first(app: &AppHandle<impl Runtime>) -> bool {
+    app.try_state::<LosesTheOldFileFirst>().is_some()
 }
 
 /// A series marked as 18+ just as the next crop starts.
@@ -206,6 +225,7 @@ impl Reader {
             .manage(Arc::new(PanelPreviews::default()))
             .manage(PanelExports::default())
             .manage(MarkedAsACropStarts::default())
+            .manage(HeldAsItsBytesLand::default())
             .manage(Receivers {
                 answer: Mutex::new(PanelExportOutcome::Shared),
                 named: Mutex::default(),
@@ -390,9 +410,17 @@ impl Reader {
         let preview = previews.live(&token).unwrap();
         let target = self.folder.path().join("under way.png");
         std::fs::write(&target, OLDER).unwrap();
-        let outcome = desktop::write(&target, &preview.png, || {
+        let (landed, has_landed) = mpsc::channel();
+        let (release, released) = mpsc::channel();
+        let held = self.app.state::<HeldAsItsBytesLand>();
+        *held.0.lock().unwrap() = Some((landed, released));
+        let save = desktop::save(self.app.handle(), target.clone(), preview);
+        let outcome = thread::scope(|scope| {
+            let save = scope.spawn(|| tauri::async_runtime::block_on(save));
+            has_landed.recv_timeout(WAIT).unwrap();
             meanwhile(self);
-            previews.live(&token).is_some()
+            release.send(()).unwrap();
+            save.join().unwrap()
         });
         (outcome, target)
     }
@@ -740,36 +768,52 @@ fn a_save_that_could_not_take_its_place_keeps_the_preview_to_try_again() {
     assert_eq!([failed, retried], ["failed", "saved"]);
 }
 
-#[test]
-fn says_a_save_is_being_written_only_once_its_place_is_picked_and_the_preview_still_stands() {
-    let reader = Reader::open("panel-writing-begun");
-    let window = reader.window.as_ref().window();
+/// Saves through the command itself and answers with whether the target existed at each word that writing had begun.
+fn save_noting_the_writing(reader: &Reader, is_cancelled: bool) -> (PanelExportOutcome, Vec<bool>) {
     let target = reader.folder.path().join("written.png");
-    let mut told = Vec::new();
-    for is_cancelled in [false, true] {
-        let token = reader.token();
-        let begun = Mutex::new(None);
-        let outcome = thread::scope(|scope| {
-            let save = scope.spawn(|| {
-                let is_there = || *begun.lock().unwrap() = Some(target.exists());
-                tauri::async_runtime::block_on(super::save(&window, &token, is_there))
-            });
-            reader.asked.recv_timeout(WAIT).unwrap();
-            assert_eq!(*begun.lock().unwrap(), None);
-            if is_cancelled {
-                reader.ask("discard_panel_export", json!({ "token": token }));
-            }
-            reader.answer.blocking_send(target.clone()).unwrap();
-            save.join().unwrap().unwrap()
-        });
-        told.push((outcome, begun.into_inner().unwrap()));
-    }
+    let token = reader.token();
+    let told = Arc::new(Mutex::new(Vec::new()));
+    let (noted, watched) = (Arc::clone(&told), target.clone());
+    let on_writing = Channel::new(move |_| {
+        noted.lock().unwrap().push(watched.exists());
+        Ok(())
+    });
+    let save = super::save_panel_export(reader.window.as_ref().window(), token.clone(), on_writing);
+    let outcome = thread::scope(|scope| {
+        let save = scope.spawn(|| tauri::async_runtime::block_on(save));
+        reader.asked.recv_timeout(WAIT).unwrap();
+        assert_eq!(*told.lock().unwrap(), [false; 0]);
+        if is_cancelled {
+            reader.ask("discard_panel_export", json!({ "token": token }));
+        }
+        reader.answer.blocking_send(target).unwrap();
+        save.join().unwrap().unwrap()
+    });
+    let told = told.lock().unwrap().clone();
+    (outcome, told)
+}
+
+#[test]
+fn says_a_save_is_being_written_once_its_place_is_picked_and_the_preview_still_stands() {
+    let reader = Reader::open("panel-writing-begun");
+    reader.app.manage(LosesTheOldFileFirst);
+
+    let told = [false, true].map(|is_cancelled| save_noting_the_writing(&reader, is_cancelled));
 
     assert_eq!(
         told,
         [
-            (PanelExportOutcome::Saved, Some(false)),
-            (PanelExportOutcome::Expired, None)
+            (PanelExportOutcome::Saved, vec![false]),
+            (PanelExportOutcome::Expired, vec![])
         ]
     );
+}
+
+#[test]
+fn a_save_that_keeps_the_old_file_until_the_new_one_is_whole_can_be_left_at_any_time() {
+    let reader = Reader::open("panel-writing-unsaid");
+
+    let told = save_noting_the_writing(&reader, false);
+
+    assert_eq!(told, (PanelExportOutcome::Saved, vec![]));
 }

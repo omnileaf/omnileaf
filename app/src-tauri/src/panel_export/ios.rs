@@ -24,6 +24,10 @@ pub(super) fn save(
     ready(PanelExportOutcome::Unavailable)
 }
 
+pub(super) fn loses_the_old_file_first(_app: &AppHandle<impl Runtime>) -> bool {
+    false
+}
+
 pub(super) fn discard(_app: &AppHandle<impl Runtime>, _target: Infallible) -> Ready<()> {
     ready(())
 }

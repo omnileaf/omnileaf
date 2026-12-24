@@ -94,6 +94,11 @@ pub(super) async fn save(
     deliver(app, "savePanel", Approved { token }, token).await
 }
 
+/// A chosen file is emptied before the new picture is whole, so taking a save back then could cost it.
+pub(super) fn loses_the_old_file_first(_app: &AppHandle<impl Runtime>) -> bool {
+    true
+}
+
 pub(super) async fn discard(app: &AppHandle<impl Runtime>, _document: PickedDocument) {
     ask(app, "discardPanelDocument", ()).await;
 }
