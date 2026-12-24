@@ -397,7 +397,7 @@ fn note_failure(record: &mut BackupRecord, kind: FailureKind, now_ms: i64) {
 }
 
 /// A run is due once the period, less the early share Android may run a periodic job at, has passed since the last check, or when the clock went back past it.
-fn is_due(checked_at_ms: Option<i64>, settings: AutomaticBackups, now_ms: i64) -> bool {
+pub(crate) fn is_due(checked_at_ms: Option<i64>, settings: AutomaticBackups, now_ms: i64) -> bool {
     checked_at_ms.is_none_or(|checked| {
         now_ms < checked
             || now_ms - checked >= settings.every.period_ms() - settings.every.flex_ms()

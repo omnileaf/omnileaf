@@ -1,20 +1,22 @@
 /// The entry points the Android job calls through JNI.
 #[cfg(target_os = "android")]
 pub mod android;
+mod automatic_runs;
 mod folder;
 mod left_in_home;
 mod names;
 mod recent;
 mod record;
 mod request;
-mod restored_folders;
 mod restore_note;
+mod restored_folders;
 mod run;
 mod saved_file;
 mod settings;
 mod status;
 mod this_install;
 
+pub use automatic_runs::{AutomaticRun, back_up_if_due_telling, follow_automatic_runs};
 pub use folder::{BackupFolder, FOLDER_STEPS, HomeFolders, ListedFile, PRIVATE_FOLDER, PathFolder};
 pub use left_in_home::{LeftInHome, left_in_home};
 pub use names::backup_name;
@@ -26,9 +28,9 @@ pub use record::{
     KeptBackup, LastFailure, LastSuccess,
 };
 pub use request::{BackUpNow, FolderReply, FolderRequest, answer};
+pub use restore_note::{NotedEnding, Replacing, RestoreMark, RestoreNote};
 pub use restored_folders::{FolderToLink, RestoredFolders};
 pub use run::{
-pub use restore_note::{NotedEnding, Replacing, RestoreMark, RestoreNote};
     BackupRun, EngineTurn, Making, SharedTurn, back_up_if_due, back_up_now, drop_before_restore,
     home_folder_chosen, keep_before_restore, record_crash,
 };

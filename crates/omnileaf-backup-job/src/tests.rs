@@ -499,6 +499,72 @@ async fn backs_up_only_when_due_and_changed() {
 }
 
 #[tokio::test]
+async fn tells_of_an_automatic_run_that_is_due_and_how_it_ended() {
+    use crate::AutomaticRun;
+
+    let library = TestLibrary::with_a_folder("job-telling").await;
+    let told_at = |now_ms: i64| {
+        let told = Mutex::new(Vec::new());
+        crate::back_up_if_due_telling(
+            library.path(),
+            &NoHomeFolders,
+            &making_at(now_ms),
+            (&Mutex::new(()), &FreeTurn),
+            |step| told.lock().unwrap().push(step),
+        );
+        told.into_inner().unwrap()
+    };
+
+    let due = told_at(FIRST_RUN_MS);
+    let too_soon = told_at(FIRST_RUN_MS + HOUR_MS);
+
+    assert_eq!(
+        due,
+        [
+            AutomaticRun::Began,
+            AutomaticRun::Ended(BackupRun::Written(BackupPlace::InsideApp)),
+        ]
+    );
+    assert!(too_soon.is_empty());
+}
+
+struct PanickingFolders;
+
+impl HomeFolders for PanickingFolders {
+    fn backups_in(&self, _tree: &str) -> Box<dyn BackupFolder + '_> {
+        panic!("the folder's provider panics")
+    }
+}
+
+#[tokio::test]
+async fn an_automatic_run_that_panics_is_told_as_ended() {
+    use crate::AutomaticRun;
+
+    let library = TestLibrary::with_a_folder("job-telling-panic").await;
+    library.home_on_android().await;
+    let told = Mutex::new(Vec::new());
+
+    let run = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        crate::back_up_if_due_telling(
+            library.path(),
+            &PanickingFolders,
+            &making_at(FIRST_RUN_MS),
+            (&Mutex::new(()), &FreeTurn),
+            |step| told.lock().unwrap().push(step),
+        )
+    }));
+
+    assert!(run.is_err());
+    assert_eq!(
+        told.into_inner().unwrap(),
+        [
+            AutomaticRun::Began,
+            AutomaticRun::Ended(BackupRun::Failed(FailureKind::Crashed)),
+        ]
+    );
+}
+
+#[tokio::test]
 async fn a_run_android_makes_early_in_its_period_counts_as_due() {
     let library = TestLibrary::with_a_folder("job-early").await;
     library.choose(AutomaticBackups {
@@ -2927,7 +2993,7 @@ async fn the_copy_kept_before_a_restore_undoes_it_from_recent_after_the_notice()
                 tells_counts: true,
             },
             |copy| {
-                fs::write(&staged, copy).unwrap();
+                fs::write(&staged, copy.bytes).unwrap();
                 let reply = crate::answer(
                     library.path(),
                     &NoHomeFolders,
