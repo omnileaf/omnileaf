@@ -2,6 +2,7 @@ import type { Locator, Page } from "@playwright/test";
 
 import { FakeBackupWork } from "../../src/lib/ipc/fake-backup-work.ts";
 import { FakeFolderScans } from "../../src/lib/ipc/fake-folder-scans.ts";
+import { sampleBookId } from "../../src/lib/sample-library/sample-library.ts";
 import {
   CommandFailure,
   commandsAsked,
@@ -626,6 +627,8 @@ test.describe(
       const waiting: (() => void)[] = [];
       const shown: { page?: Page } = {};
       let work = new FakeBackupWork();
+      let isCovered = false;
+      let fails = false;
       const held =
         <Args extends unknown[], Answer>(answer: (...asked: Args) => Answer) =>
         async (...asked: Args): Promise<Awaited<Answer>> => {
@@ -642,7 +645,11 @@ test.describe(
       sampleWith({ backups: "recent" }, (backend) => {
         const tracked = () =>
           work.tracking({
-            backUpNow: held(backend.backUpNow),
+            backUpNow: held(() =>
+              fails
+                ? { kind: "failed" as const, failure: "crashed" as const }
+                : backend.backUpNow(),
+            ),
             saveBackupCopy: held(backend.saveBackupCopy),
             chooseBackup: backend.chooseBackup,
             chooseRecentBackup: backend.chooseRecentBackup,
@@ -660,11 +667,14 @@ test.describe(
           undoRestore: (copy) => tracked().undoRestore(copy),
           backupWork: () => work.commands.backupWork(),
           takeBackupResult: (id) => work.commands.takeBackupResult(id),
+          appLockCovering: () => isCovered,
         };
       });
 
       test.beforeEach(({ page }) => {
         waiting.length = 0;
+        isCovered = false;
+        fails = false;
         shown.page = page;
         work = new FakeBackupWork(async (list) => {
           if (shown.page !== undefined) {
@@ -773,6 +783,100 @@ test.describe(
         await expect(restored).toHaveCount(1);
         await restored.getByRole("button", { name: "Undo" }).tap();
         await expect(notice(page, "Restore undone")).toBeVisible();
+      });
+
+      /** Waits until the work has ended and the page has nothing left to ask about it. */
+      async function expectEndedUntold(page: Page): Promise<void> {
+        await expect
+          .poll(() =>
+            work.commands
+              .backupWork()
+              .works.map(({ outcome }) => outcome?.kind),
+          )
+          .toHaveLength(1);
+        await expect
+          .poll(() => work.commands.backupWork().works[0]?.outcome)
+          .not.toBeNull();
+        await expect
+          .poll(async () => (await commandsAsked(page)).unanswered)
+          .toBe(0);
+        await expect(page.locator("[data-sonner-toast]")).toHaveCount(0);
+      }
+
+      test("a restore that ends under the lock screen says so, with its Undo, once the screen lifts", async ({
+        page,
+      }) => {
+        await backups(page);
+        await page.getByRole("button", { name: "Restore…" }).tap();
+        await page
+          .getByRole("alertdialog")
+          .getByRole("button", { name: "Restore" })
+          .tap();
+        const restoring = page.getByRole("button", { name: "Restoring…" });
+        await expect(restoring).toBeVisible();
+        isCovered = true;
+        await page.reload();
+        await expect(restoring).toBeVisible();
+
+        await finish();
+        await expectEndedUntold(page);
+        await page.evaluate(() => {
+          window.dispatchEvent(new Event("omnileaf-lock-cover-lifted"));
+        });
+
+        const restored = notice(page, "Library restored");
+        await expect(restored).toHaveCount(1);
+        await restored.getByRole("button", { name: "Undo" }).tap();
+        await expect(notice(page, "Restore undone")).toBeVisible();
+      });
+
+      test("a backup that ends while a book is open says so once the book is closed", async ({
+        page,
+      }) => {
+        await backups(page);
+        await page.getByRole("button", { name: "Back up now" }).tap();
+        await expect(
+          page.getByRole("button", { name: "Backing up…" }),
+        ).toBeVisible();
+        await page.goto(`/read/${sampleBookId(4, 3)}`);
+        const close = page.getByRole("link", { name: /^Back to / });
+        await expect(close).toBeVisible();
+
+        await finish();
+        await expectEndedUntold(page);
+        await close.tap();
+
+        await expect(page).not.toHaveURL(/\/read\//);
+        await expect(notice(page, "Backed up")).toBeVisible();
+      });
+
+      test("a backup tried again from the app's notice is busy on the open page", async ({
+        page,
+      }) => {
+        await backups(page);
+        fails = true;
+        await page.getByRole("button", { name: "Back up now" }).tap();
+        await page.goto("/settings");
+        await finish();
+        const failed = notice(page, "Couldn’t back up. Nothing was saved.");
+        await expect(failed).toBeVisible();
+        fails = false;
+        await page.getByRole("link", { name: /^Backups/ }).tap();
+        await expect(
+          page.getByRole("button", { name: "Back up now" }),
+        ).toBeEnabled();
+
+        await failed.getByRole("button", { name: "Try again" }).tap();
+
+        await expect(failed).toHaveCount(0);
+        await expect(
+          page.getByRole("button", { name: "Backing up…" }),
+        ).toBeVisible();
+        await finish();
+        await expect(notice(page, "Backed up")).toHaveCount(1);
+        await expect(
+          page.getByRole("button", { name: "Back up now" }),
+        ).toBeEnabled();
       });
 
       test("a restore that ends elsewhere in the app says so there, with its Undo", async ({

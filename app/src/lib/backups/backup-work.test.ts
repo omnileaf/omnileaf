@@ -255,6 +255,7 @@ test("a restore that ends after its page was left is told once, with its Undo", 
   });
   await settled();
   expect(offers).toHaveLength(1);
+  expect(offers[0]?.waitsWhileHidden).toBe(true);
   expect(shown).toHaveLength(1);
 });
 
