@@ -13,6 +13,7 @@
   import { AndroidPhone } from "#lib/library/android-phone.svelte.ts";
   import { getNotices } from "#lib/notices/notices.ts";
   import { m } from "#lib/paraglide/messages.js";
+  import DependentSettings from "#lib/settings/DependentSettings.svelte";
   import SectionHeading from "#lib/settings/SectionHeading.svelte";
   import SettingRadios from "#lib/settings/SettingRadios.svelte";
   import {
@@ -77,7 +78,7 @@
       }}
     />
   </section>
-  {#if lock.isOn}
+  <DependentSettings isShown={lock.isOn}>
     <div
       data-settings-group={phone.isOn ? "" : undefined}
       class={[android.isOn && "pbs-md"]}
@@ -97,5 +98,5 @@
         }}
       />
     </div>
-  {/if}
+  </DependentSettings>
 </div>
