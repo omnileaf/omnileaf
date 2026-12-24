@@ -73,8 +73,8 @@ function cardOf({ id, uuid }: CardVolume): SdCard {
     createFolder: async () => {
       const fixtureId = randomUUID();
       const name = `Omnileaf E2E ${fixtureId}`;
-      const path = `/storage/${uuid}/${name}`;
-      await adbShell("mkdir", `'${path}'`);
+      const path = `/storage/${uuid}/Documents/${name}`;
+      await adbShell("mkdir", "-p", `'${path}'`);
       return {
         id: fixtureId,
         name,
