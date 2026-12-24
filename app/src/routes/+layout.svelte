@@ -107,6 +107,10 @@
     setPreviousScreens,
   } from "#lib/navigation/previous-screens.ts";
   import {
+    ScrollMemory,
+    setScrollMemory,
+  } from "#lib/navigation/scroll-memory.ts";
+  import {
     screenshotModeForDocument,
     setScreenshotMode,
   } from "#lib/screenshot-mode/screenshot-mode.svelte.ts";
@@ -270,6 +274,7 @@
       (pathname) => libraryReturn.comesBackAsLeft(pathname),
     ),
   );
+  setScrollMemory(new ScrollMemory());
   setHistoryEntries(followHistoryEntries());
   followHistoryForBack(() => data.appInfo.platform);
   followReaderOrigin();
