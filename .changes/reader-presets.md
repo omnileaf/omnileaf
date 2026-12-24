@@ -4,4 +4,4 @@ area: reader
 credit: [kaiserbh]
 ---
 
-Save the reading mode, page layout, fit, page filter and background as a preset in Reading settings. Try a preset on the current page, then apply it to this series or all series, or cancel to go back to how it was. For all series, its reading mode also becomes the one for new series.
+Save the reading mode, page layout, fit, page filter and background as a preset in Reading settings. Try it on the page, then apply it to this series or all series, or cancel. Its reading mode is kept for the series you’re reading; applied to all series it also becomes the Reading mode in Settings.

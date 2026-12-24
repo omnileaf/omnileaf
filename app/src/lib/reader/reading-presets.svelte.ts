@@ -242,7 +242,7 @@ export function leavePreset({ settings, reading }: PresetTarget): void {
   reading.tryChoice(undefined);
 }
 
-/** Keeps the look of `preset` for the series the reader's settings apply to, and its reading mode for the series being read, which with all series is also the mode for new series. */
+/** Keeps the look of `preset` for the series the reader's settings apply to, and its reading mode for the series being read, which with all series is also the mode for new series unless it leaves the mode to the app. */
 export function applyPreset(
   target: PresetTarget,
   { mode, look }: ReadingPreset,
@@ -251,7 +251,7 @@ export function applyPreset(
   leavePreset(target);
   settings.applyPreset(look);
   if (mode !== undefined) {
-    if (settings.scope === "all") {
+    if (settings.scope === "all" && mode !== "automatic") {
       reading.newSeries.choose(mode);
     }
     reading.choose(mode);

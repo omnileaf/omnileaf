@@ -287,16 +287,41 @@ test("leaves the mode for new series alone while settings apply to this series o
   expect(store.values.has(NEW_SERIES)).toBe(false);
 });
 
-test("reads the series as every other once a preset leaving the mode to the app applies to all", () => {
+test.each(["rightToLeft", "longStrip"] as const)(
+  "keeps %s for new series once a preset leaving the mode to the app applies to all, as its preview showed",
+  (newSeries) => {
+    const store = memoryStore();
+    store.setItem(NEW_SERIES, newSeries);
+    const target = reader(store);
+    const before = [target.reading.mode, target.reading.direction];
+    const preset = { mode: "automatic", look: {} } as const;
+
+    tryPreset(target, preset);
+    expect([target.reading.mode, target.reading.direction]).toEqual(before);
+    applyPreset(target, preset);
+
+    expect(target.reading.choice).toBe("automatic");
+    expect(store.values.get(NEW_SERIES)).toBe(newSeries);
+    for (const { reading } of [
+      target,
+      reader(store),
+      reader(store, OTHER_SERIES),
+    ]) {
+      expect([reading.mode, reading.direction]).toEqual(before);
+    }
+  },
+);
+
+test("takes a chosen series back to Automatic with a preset leaving the mode to the app", () => {
   const store = memoryStore();
-  store.setItem(NEW_SERIES, "longStrip");
+  store.setItem(NEW_SERIES, "rightToLeft");
   const target = reader(store);
-  expect(target.reading.mode).toBe("longStrip");
+  target.reading.choose("leftToRight");
 
   applyPreset(target, { mode: "automatic", look: {} });
 
-  expect(target.reading.mode).toBe("paged");
-  expect(reader(store).reading.mode).toBe("paged");
+  expect(reader(store).reading.choice).toBe("automatic");
+  expect(reader(store).reading.direction).toBe("rightToLeft");
 });
 
 test("saves the mode a series follows by default, but leaves one its books say to the app", () => {

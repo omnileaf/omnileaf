@@ -308,6 +308,30 @@ test.describe("on every platform", { tag: "@native" }, () => {
     await expect(picker(page)).toHaveText("Comics");
   });
 
+  test("keeps the reading mode set in Settings when an Automatic preset applies to all series", async ({
+    page,
+  }) => {
+    const newSeries = "omnileaf.readingMode.newSeries";
+    await open(page, {
+      ...stored({ ...EVENING, mode: "automatic" }),
+      [newSeries]: "rightToLeft",
+    });
+    await openSettings(page);
+    await page.getByRole("radio", { name: /^All series/u }).click();
+    await pick(page, "Evening scans");
+    await button(page, "Apply preset").click();
+    await expect(button(page, "Apply preset")).toHaveCount(0);
+
+    const applied = await kept(page);
+    expect([applied[newSeries], applied[MODE]]).toEqual([
+      "rightToLeft",
+      "automatic",
+    ]);
+    await closeSettings(page);
+    await page.keyboard.press("ArrowLeft");
+    await expect(shownPage(page)).toHaveAttribute("data-shown-page", "2");
+  });
+
   test("leaves the preview when the settings close", async ({ page }) => {
     await open(page, stored(EVENING));
     await openSettings(page);
