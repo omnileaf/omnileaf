@@ -6,8 +6,9 @@ import { afterAll, beforeAll, expect, test } from "vitest";
 import { openLibraryPage, useAppSession } from "./app-session.ts";
 import { capability } from "./app-under-test.ts";
 import { onMyIphoneOmnileaf, relaunchOnSimulator } from "./ios-app-data.ts";
+import { waitUntilInBackground } from "./ios-background.ts";
 import { createSampleLibrary } from "./sample-library.ts";
-import { pollUntil, xpath } from "./webdriver.ts";
+import { xpath } from "./webdriver.ts";
 
 const ADDED_SERIES = "Series Added While Away";
 const SAMPLE_PAGE = join("Sample Series 03", "Chapter 01", "001.png");
@@ -15,8 +16,6 @@ const ADDED_BOOK = "Chapter 01";
 const RESCAN_TIMEOUT_MS = 60_000;
 const TEST_TIMEOUT_MS = 180_000;
 const STAYS_IN_THE_BACKGROUND = -1;
-const BACKGROUND_APP_STATES: ReadonlySet<unknown> = new Set([2, 3]);
-const LEAVE_SCREEN_TIMEOUT_MS = 30_000;
 
 const ADDED_SERIES_TITLE = xpath(
   `//main//*[normalize-space()='${ADDED_SERIES}']`,
@@ -29,14 +28,6 @@ async function removeAddedSeries(): Promise<void> {
     recursive: true,
     force: true,
   });
-}
-
-/** Asks the device rather than the page, since a page stops answering scripts once its app leaves the screen. */
-async function isInBackground(bundleId: string): Promise<true | undefined> {
-  const state = await appSession().runMobileCommand("queryAppState", {
-    bundleId,
-  });
-  return BACKGROUND_APP_STATES.has(state) ? true : undefined;
 }
 
 async function addOnePageBook(sample: string, series: string): Promise<void> {
@@ -64,11 +55,7 @@ test(
       await appSession().runMobileCommand("backgroundApp", {
         seconds: STAYS_IN_THE_BACKGROUND,
       });
-      await pollUntil(
-        () => isInBackground(bundleId),
-        LEAVE_SCREEN_TIMEOUT_MS,
-        "the app in the background",
-      );
+      await waitUntilInBackground(appSession(), bundleId);
       await addOnePageBook(sample.folder, join(home, ADDED_SERIES));
 
       await appSession().runMobileCommand("activateApp", { bundleId });
