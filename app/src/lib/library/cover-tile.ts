@@ -128,7 +128,7 @@ const PHONE_STACK: CoverStackLook = {
 };
 
 const ANDROID_SHEET =
-  "max-medium:in-aria-checked:hidden max-medium:not-forced-colors:border-0";
+  "max-medium:in-aria-checked:hidden max-medium:rounded-t-native-cover max-medium:not-forced-colors:border-0";
 
 const ANDROID_PHONE_STACK: CoverStackLook = {
   ...PHONE_STACK,

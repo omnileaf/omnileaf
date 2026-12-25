@@ -109,5 +109,21 @@ test.describe("the library as designed", { tag: "@native" }, () => {
 
   test.describe("stacked covers", () => {
     test.use({ backend: designsOnAndroid({ content: "designs-webtoon" }) });
+
+    test("rounds the covers behind a stack like the cover in front", async ({
+      page,
+    }) => {
+      await openLibrary(page);
+      await page.getByRole("button", { name: "View options" }).click();
+      await page.getByRole("switch", { name: /^Stack series covers/ }).click();
+      await page.keyboard.press("Escape");
+
+      const sheets = tiles(page).first().locator('[data-slot="cover-sheet"]');
+      await expect(sheets).toHaveCount(2);
+      for (const sheet of await sheets.all()) {
+        await expect(sheet).toHaveCSS("border-start-start-radius", "4px");
+        await expect(sheet).toHaveCSS("border-start-end-radius", "4px");
+      }
+    });
   });
 });
