@@ -10,6 +10,7 @@ import { sampleSeriesId } from "../../src/lib/sample-library/sample-library.ts";
 const LONG_TITLE = sampleSeriesId(19);
 const HIGHLIGHT_REACH = 4;
 const FIELD_ROOM = 16;
+const LINE_BELOW_CHIP = 6;
 
 test.describe("a series page as designed", { tag: "@native" }, () => {
   test.beforeEach(({ platform }) => {
@@ -137,6 +138,28 @@ test.describe("a series page as designed", { tag: "@native" }, () => {
           has: page.getByRole("button", { name: "Find the folder" }),
         }),
       ).toBeVisible();
+    });
+
+    test("lines the chip up with the words above it, 6 px over the folder", async ({
+      page,
+    }) => {
+      await openSeriesPage(page, MANGA);
+      const books = page.locator("h1 ~ p", {
+        has: page.locator('[data-slot="not-connected-tag"]'),
+      });
+      const count = await boxOf(books);
+      const shown = await boxOf(
+        books.locator('[data-slot="not-connected-tag"]'),
+      );
+      const folder = await boxOf(
+        page.getByRole("img", { name: "Folder", exact: true }),
+      );
+
+      expect(shown.x).toBeCloseTo(count.x, 1);
+      expect(folder.y - (shown.y + shown.height)).toBeCloseTo(
+        LINE_BELOW_CHIP,
+        1,
+      );
     });
   });
 });

@@ -18,6 +18,9 @@ export const ABOUT_LINES =
 export const ABOUT_TITLE =
   "line-clamp-3 text-native-series-title/native-series-title font-bold tracking-native-series-title text-balance expanded:text-pretty android:max-medium:mbe-xs android:max-medium:text-native-page-title/native-page-title android:max-medium:font-native-page-title android:max-medium:tracking-native-page-title";
 
+export const NOT_CONNECTED_META =
+  "android:max-medium:flex android:max-medium:flex-wrap android:max-medium:items-center android:max-medium:gap-x-xs";
+
 export const ABOUT_META =
   "text-native-series-meta/native-series-meta text-muted android:max-medium:text-native-row-subtitle";
 
