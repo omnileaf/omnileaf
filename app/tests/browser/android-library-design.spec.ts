@@ -296,6 +296,33 @@ test.describe("the library as designed", { tag: "@native" }, () => {
     });
   });
 
+  test.describe("categories", () => {
+    test.use({
+      backend: designsOnAndroid({ content: "designs-more-categories" }),
+    });
+
+    test("centres the check of the category shown on its name", async ({
+      page,
+    }) => {
+      await openLibrary(page);
+      await page.getByRole("button", { name: "Every category" }).click();
+      const chosen = page.getByRole("dialog").getByRole("radio", {
+        checked: true,
+      });
+      await expect(chosen).toBeVisible();
+
+      const offCentre = await chosen.evaluate((row) => {
+        const middleOf = (element: Element): number => {
+          const { top, height } = element.getBoundingClientRect();
+          return top + height / 2;
+        };
+        const check = row.querySelector('[data-icon="check"]') ?? row;
+        return check === row ? undefined : middleOf(check) - middleOf(row);
+      });
+      expect(offCentre).toBeCloseTo(0, 0);
+    });
+  });
+
   test.describe("stacked covers", () => {
     test.use({ backend: designsOnAndroid({ content: "designs-webtoon" }) });
 
