@@ -292,3 +292,8 @@ export function savedWords(place: string | undefined): string {
     ? m.backups_saved()
     : m.backups_saved_to({ place });
 }
+
+/** What to say of a restore or an Undo that stopped before its end and changed nothing, which is told without a word. */
+export function unfinishedRestoreWords(): string | undefined {
+  return undefined;
+}

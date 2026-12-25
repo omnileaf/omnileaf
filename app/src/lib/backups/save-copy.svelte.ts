@@ -1,11 +1,20 @@
 import { CircleCheck } from "@lucide/svelte";
 
 import { assertNever } from "#lib/assert-never.ts";
-import type { commands } from "#lib/ipc/bindings.ts";
+import type {
+  BackupWorkOutcome,
+  commands,
+  SavedCopy,
+} from "#lib/ipc/bindings.ts";
 import { failureNotice, MAY_LAPSE } from "#lib/notices/notice-failure.ts";
 import type { Notice, Notices } from "#lib/notices/notices.ts";
 import { m } from "#lib/paraglide/messages.js";
 
+import {
+  type EndedWork,
+  type PageBackupWork,
+  UNFOLLOWED_WORK,
+} from "./backup-work.svelte.ts";
 import { copyFailureWords, savedPlace, savedWords } from "./backup-words.ts";
 
 const ONLY_WHITE_SPACE = /^\p{White_Space}+$/u;
@@ -21,11 +30,13 @@ export class SaveCopy {
   isTooLong = $state(false);
   #active = true;
   #retry: Notice | undefined;
+  #leaveWork: (() => void) | undefined;
 
   constructor(
     private readonly save: SaveCopyCommand,
     private readonly notices: () => Pick<Notices, "show" | "withdraw">,
     private readonly usesStandIns: () => boolean,
+    private readonly works: PageBackupWork = UNFOLLOWED_WORK,
   ) {}
 
   get asksToConfirm(): boolean {
@@ -84,6 +95,7 @@ export class SaveCopy {
 
   dispose(): void {
     this.#active = false;
+    this.#leaveWork?.();
     this.isOpen = false;
     this.#clear();
     this.#withdrawRetry();
@@ -94,20 +106,57 @@ export class SaveCopy {
       return;
     }
     this.isSaving = true;
-    let saved: Awaited<ReturnType<SaveCopyCommand>>;
+    const attending = this.works.attend("savingCopy");
+    this.#leaveWork = attending.leave;
+    let answer: SavedCopy | undefined;
+    let isOwn: boolean;
     try {
-      saved = await this.save(this.password === "" ? null : this.password);
+      const outcome = await attending.ending(
+        this.save(this.password === "" ? null : this.password),
+        (saved): BackupWorkOutcome =>
+          saved.status === "error"
+            ? { kind: "broke" }
+            : { kind: "copySaved", outcome: saved.data },
+      );
+      answer = outcome.kind === "copySaved" ? outcome.outcome : undefined;
+      isOwn = (await attending.claim(answer?.kind !== "saved")) !== "elsewhere";
     } finally {
       this.isSaving = false;
     }
-    if (!this.#isActive()) {
+    if (isOwn) {
+      this.tell(answer);
+    }
+  }
+
+  /** Shows a copy still being saved since before the page was opened as the sheet shows its own. */
+  async resume(): Promise<void> {
+    const running = this.works.unattended("savingCopy");
+    if (running === undefined || !this.#isActive() || this.isSaving) {
       return;
     }
-    if (saved.status === "error") {
+    const following = this.works.follow(running);
+    this.#leaveWork = following.leave;
+    this.open();
+    this.isSaving = true;
+    let ended: EndedWork | "letGo" | undefined;
+    try {
+      ended = await following.result();
+    } finally {
+      this.isSaving = false;
+    }
+    if (ended !== undefined && ended !== "letGo") {
+      this.tell(
+        ended.outcome.kind === "copySaved" ? ended.outcome.outcome : undefined,
+      );
+    }
+  }
+
+  /** Says how saving the copy ended, nothing answered being an error of the app's own. */
+  tell(answer: SavedCopy | undefined): void {
+    if (answer === undefined) {
       this.#fail(m.backups_copy_failed());
       return;
     }
-    const answer = saved.data;
     switch (answer.kind) {
       case "cancelled":
         return;
@@ -122,7 +171,7 @@ export class SaveCopy {
         });
         return;
       case "failed":
-        if (answer.failure === "passwordTooLong") {
+        if (answer.failure === "passwordTooLong" && this.isOpen) {
           this.isTooLong = true;
           return;
         }
@@ -135,16 +184,24 @@ export class SaveCopy {
 
   #fail(title: string): void {
     this.close();
-    this.#retry = {
-      ...failureNotice(title, MAY_LAPSE),
-      action: {
-        label: m.backups_try_again(),
-        run: () => {
-          this.open();
-        },
-      },
-    };
-    this.notices().show(this.#retry);
+    const failure: Notice = this.#isActive()
+      ? {
+          ...failureNotice(title, MAY_LAPSE),
+          action: {
+            label: m.backups_try_again(),
+            run: () => {
+              this.open();
+            },
+          },
+        }
+      : failureNotice(title, MAY_LAPSE);
+    if (this.#isActive()) {
+      this.#retry = failure;
+    }
+    this.notices().show(failure);
+    this.works.toldFailure("savingCopy", () => {
+      this.notices().withdraw(failure);
+    });
   }
 
   #withdrawRetry(): void {

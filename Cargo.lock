@@ -3558,6 +3558,7 @@ dependencies = [
  "omnileaf-windows-probes",
  "os_info",
  "reqwest",
+ "rusqlite",
  "rustix",
  "rustls",
  "semver",

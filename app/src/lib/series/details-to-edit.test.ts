@@ -3,6 +3,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
 import { followTouches } from "#lib/haptics/touch-response.ts";
 import type { SeriesDetails } from "#lib/ipc/bindings.ts";
+import { readerReturnsFor } from "#lib/navigation/reader-returns.ts";
 import { Notices } from "#lib/notices/notices.ts";
 
 import { draftOf } from "./detail-edits.ts";
@@ -86,4 +87,19 @@ test("stays quiet when nothing changed or the save is refused", async () => {
 
   expect(refused.kind).toBe("failed");
   expect(played).not.toHaveBeenCalled();
+});
+
+test("lets go of what a search found once the details are saved, and again once that is undone", async () => {
+  const letGo = vi.spyOn(readerReturnsFor(document), "forgetFound");
+  const notices = new Notices();
+  const offerUndo = vi.spyOn(notices, "offerUndo");
+  save.mockReturnValueOnce(7).mockReturnValueOnce("restored");
+
+  await saveDetails(SERIES, editing("The Harbour Gate"), notices);
+  const onceSaved = letGo.mock.calls.length;
+  offerUndo.mock.calls[0]?.[0].undo();
+
+  await vi.waitFor(() => {
+    expect([onceSaved, letGo.mock.calls.length]).toEqual([1, 2]);
+  });
 });

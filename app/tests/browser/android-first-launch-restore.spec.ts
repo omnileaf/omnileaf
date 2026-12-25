@@ -1,7 +1,12 @@
 import type { Locator, Page } from "@playwright/test";
 
 import type { ChosenBackup } from "../../src/lib/ipc/bindings.ts";
-import { CommandFailure, type FakeBackend } from "./fake-backend.ts";
+import { FakeBackupWork } from "../../src/lib/ipc/fake-backup-work.ts";
+import {
+  CommandFailure,
+  emitFakeEvent,
+  type FakeBackend,
+} from "./fake-backend.ts";
 import { DEFAULT_BACKEND, expect, rescanning, test } from "./fixtures.ts";
 import { freshSampleLibraryOn, serveSampleArt } from "./screens.ts";
 import { turnOnScreenshotMode } from "./screenshot-mode-names.ts";
@@ -757,6 +762,92 @@ test.describe(
         await expect(button(page, "Choose a file")).toHaveCount(0);
         await button(page, "Back").tap();
         await expect(heading(page, "Welcome to Omnileaf")).toBeFocused();
+      });
+    });
+
+    test.describe("with the page loaded again during the restore", () => {
+      const restoring = new HeldRead();
+      const answer: { outcome: "failed" | "restored" } = { outcome: "failed" };
+      /** The page asks what was restored just before the restore ends. */
+      const firstLook = { isStale: false };
+      let work = new FakeBackupWork();
+
+      sampleWith({}, (backend) => {
+        const tracked = () =>
+          work.tracking({
+            ...backend,
+            restoreBackup: async (handle) => {
+              await restoring.held();
+              return answer.outcome === "failed"
+                ? { kind: "failed" }
+                : backend.restoreBackup(handle);
+            },
+          });
+        return {
+          ...backend,
+          foldersToLink: async () => {
+            const folders = await backend.foldersToLink();
+            const { isStale } = firstLook;
+            firstLook.isStale = false;
+            return isStale ? { ...folders, restored: false } : folders;
+          },
+          chooseBackup: () => tracked().chooseBackup(),
+          restoreBackup: (handle) => tracked().restoreBackup(handle),
+          backupWork: () => work.commands.backupWork(),
+          takeBackupResult: (id) => work.commands.takeBackupResult(id),
+        };
+      });
+
+      test.beforeEach(({ page }) => {
+        restoring.forget();
+        firstLook.isStale = false;
+        work = new FakeBackupWork(async (list) => {
+          await emitFakeEvent(page, "backup-work-changed", list).catch(
+            () => undefined,
+          );
+        });
+      });
+
+      test("says that it failed, on the step where a backup can be chosen again", async ({
+        page,
+      }) => {
+        answer.outcome = "failed";
+        await yourBackup(page);
+        await button(page, "Restore").tap();
+        await expect(button(page, "Restoring…")).toBeVisible();
+        await page.reload();
+        await expect(button(page, "Restoring…")).toBeVisible();
+
+        await restoring.finish();
+
+        await expect(
+          notice(page, "Couldn’t restore. Nothing changed."),
+        ).toBeVisible();
+        await expect(heading(page, "Welcome back")).toBeVisible();
+        await notice(page, "Couldn’t restore. Nothing changed.")
+          .getByRole("button", { name: "Try again" })
+          .tap();
+        await expect(heading(page, "Your backup")).toBeFocused();
+      });
+
+      test("goes on to the home folder when it ended before the page asked about it", async ({
+        page,
+      }) => {
+        answer.outcome = "restored";
+        await yourBackup(page);
+        await button(page, "Restore").tap();
+        await expect(button(page, "Restoring…")).toBeVisible();
+        await page.goto("about:blank");
+        await restoring.finish();
+        await expect
+          .poll(() => work.commands.backupWork().works[0]?.outcome?.kind)
+          .toBe("restoreEnded");
+        firstLook.isStale = true;
+
+        await page.goto("/first-launch");
+
+        await expect(notice(page, "Library restored")).toBeVisible();
+        await expect(heading(page, HOME_TITLE)).toBeVisible();
       });
     });
 

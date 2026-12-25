@@ -60,6 +60,8 @@
 
   let panel: HTMLDivElement | undefined = $state();
   let disclosure = $state<HTMLButtonElement | null>(null);
+  /** What the row stood at with one book, held once another joins it, so the rows below stay under the finger. */
+  let heldHeight: string | undefined = $state();
 
   async function focusSurvivingBook(): Promise<void> {
     await tick();
@@ -70,6 +72,11 @@
 
   $effect.pre(() => {
     const grouped = hasSeveral;
+    if (!grouped) {
+      heldHeight = undefined;
+    } else if (panel !== undefined && disclosure === null) {
+      heldHeight = getComputedStyle(panel).blockSize;
+    }
     const active = document.activeElement;
     if (
       grouped &&
@@ -87,7 +94,7 @@
 
 <li>
   {#if hasSeveral}
-    <div class="flex py-xs android:-me-sm">
+    <div class="flex py-xs android:-me-sm" style:min-block-size={heldHeight}>
       <button
         bind:this={disclosure}
         type="button"
