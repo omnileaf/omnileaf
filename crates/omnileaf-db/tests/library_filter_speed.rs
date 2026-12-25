@@ -12,11 +12,12 @@ use std::{num::NonZeroUsize, path::PathBuf, time::Duration};
 use omnileaf_db::{
     Database,
     catalog::{
-        Cursor, Inclusion, NewRoot, PageRequest, PageSize, RootKind, RootLocator, SeriesFilter,
-        SeriesFormat, SeriesListing, SeriesOrder, SeriesSection, SeriesSort, add_root,
-        category_series_count, category_series_page, categoryless_series_count,
-        categoryless_series_page, hidden_series_count, library_roots, missing_roots,
-        section_series_ids, section_series_page, series_count, series_page, series_place,
+        Cursor, Inclusion, NewRoot, PageRequest, PageSize, RootId, RootKind, RootLocator,
+        SeriesFilter, SeriesFormat, SeriesListing, SeriesOrder, SeriesSection, SeriesSort,
+        add_root, category_series_count, category_series_page, categoryless_series_count,
+        categoryless_series_page, hidden_series_count, library_roots, mark_root_unavailable,
+        missing_roots, section_series_ids, section_series_page, series_count, series_page,
+        series_place, show_root_while_missing,
     },
 };
 use omnileaf_sync_proto::{CategoryId, SeriesId};
@@ -47,6 +48,7 @@ const SESSION_PAGE_COUNT: u32 = 24;
 const EVERY_HUNDREDTH_COPIED: u32 = 100;
 const COPIED_REMAINDER: u32 = 2;
 const COPIES_FOLDER: &str = "/media/Copies";
+const SHELF_FOLDER: &str = "/media/Shelf";
 const EVERY_HUNDREDTH_IN_A_RARE_LANGUAGE: u32 = 100;
 const RARE_LANGUAGE_REMAINDER: u32 = 3;
 const RARE_LANGUAGE: &str = "ja";
@@ -287,6 +289,92 @@ async fn reads_each_sorted_page_of_10_000_series_in_a_missing_folder_within_2_ms
     }
 
     assert_eq!(over_budget, Vec::<String>::new());
+}
+
+#[tokio::test]
+#[expect(
+    clippy::print_stderr,
+    reason = "the gate logs the measured timings so each platform's margin under the budget shows on every run"
+)]
+#[ignore = "a timing budget means something only in an optimised build, so the gate runs it on its own in release"]
+async fn reads_the_ids_of_10_000_series_beside_a_missing_folder_within_2_ms_at_p95() {
+    let trial = trial_of("the ids of 10,000 series beside a missing folder");
+    let folder = ScratchFolder::new("missing-folder-ids-speed");
+    let database = Database::open(&library_config(&folder)).unwrap();
+    add_generated_library(&database).await;
+    store_every_book(&database).await;
+    let copies = lose_copies_folder(&database).await;
+
+    let mut over_budget = Vec::new();
+    for shows_while_missing in [false, true] {
+        database
+            .write(move |transaction| {
+                show_root_while_missing(transaction, copies, shows_while_missing)
+            })
+            .await
+            .unwrap();
+        let outcome = trial
+            .run(
+                async |_| (),
+                async |()| read_ids(&database, SeriesSection::All, SeriesFilter::NONE).await,
+            )
+            .await;
+        eprintln!("shown while missing {shows_while_missing}: {outcome}");
+        if !outcome.is_within_budget() {
+            over_budget.push(format!(
+                "shown while missing {shows_while_missing}: {outcome}"
+            ));
+        }
+    }
+
+    assert_eq!(over_budget, Vec::<String>::new());
+}
+
+/// Puts every book in one folder, since the generated library gives only its copied books a file and a series with no file is never in a missing folder.
+async fn store_every_book(database: &Database) {
+    database
+        .write(|transaction| {
+            add_root(
+                transaction,
+                &NewRoot {
+                    kind: RootKind::Linked,
+                    locator: RootLocator::Path(PathBuf::from(SHELF_FOLDER)),
+                    added_at_ms: 0,
+                },
+            )?;
+            transaction.execute(
+                "INSERT INTO book_file (book_id, root_id, location, size_bytes, modified_at_ms)
+                SELECT book.id, (SELECT max(id) FROM library_root),
+                    CAST(series.title || '/' || book.title AS BLOB), 1, 0
+                FROM book JOIN series ON series.local_id = book.series_local_id",
+                [],
+            )?;
+            Ok(())
+        })
+        .await
+        .unwrap();
+}
+
+async fn lose_copies_folder(database: &Database) -> RootId {
+    database
+        .write(|transaction| {
+            let lost = library_roots(
+                transaction,
+                &PageRequest {
+                    after: None,
+                    size: PageSize::try_from(PAGE_SIZE).unwrap(),
+                },
+            )?
+            .items
+            .into_iter()
+            .find(|root| root.locator == RootLocator::Path(PathBuf::from(COPIES_FOLDER)))
+            .unwrap()
+            .id;
+            mark_root_unavailable(transaction, lost, MISSING_SINCE_MS)?;
+            Ok(lost)
+        })
+        .await
+        .unwrap()
 }
 
 #[tokio::test]
