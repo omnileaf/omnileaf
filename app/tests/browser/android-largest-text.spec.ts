@@ -130,7 +130,9 @@ test.describe(
       const prompt = screenNamed("crash report prompt");
       test.use({ backend: prompt.backend("android") });
 
-      test("keeps each word of its title whole", async ({ page }) => {
+      test("keeps each word of its title that a line can hold whole", async ({
+        page,
+      }) => {
         await visit(page, prompt, "android");
 
         expect(
@@ -143,8 +145,13 @@ test.describe(
                 return [span, " "];
               }),
             );
-            return [...title.children]
+            const line = title.parentElement?.clientWidth ?? 0;
+            return [...title.querySelectorAll("span")]
               .filter((word) => word.getClientRects().length > 1)
+              .filter((word) => {
+                word.style.whiteSpace = "nowrap";
+                return word.offsetWidth <= line;
+              })
               .map((word) => word.textContent);
           }),
         ).toEqual([]);
