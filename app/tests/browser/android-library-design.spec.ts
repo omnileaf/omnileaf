@@ -1,6 +1,6 @@
 import type { Locator, Page } from "@playwright/test";
 
-import { designsOnAndroid } from "./android-design-screens.ts";
+import { boxOfBefore, designsOnAndroid } from "./android-design-screens.ts";
 import {
   boxOf,
   expect,
@@ -9,6 +9,10 @@ import {
   test,
 } from "./fixtures.ts";
 import { serveSampleArt } from "./screens.ts";
+
+const TILE_INSET = 2;
+const COVER_TO_PROGRESS = 8;
+const PICKED_ROOM_BELOW = 4;
 
 function tiles(page: Page): Locator {
   return page.getByRole("list", { name: "Series" }).getByRole("listitem");
@@ -87,6 +91,38 @@ test.describe("the library as designed", { tag: "@native" }, () => {
 
   test.describe("covers", () => {
     test.use({ backend: designsOnAndroid({ content: "designs-128-series" }) });
+
+    test("draws a selected tile’s highlight on the tile itself, with the cover 2 px inside", async ({
+      page,
+    }) => {
+      await openLibrary(page);
+      const tile = tiles(page).nth(1);
+      const before = await boxOf(tile);
+      await page.getByRole("button", { name: "More for the library" }).click();
+      await page.getByRole("menuitem", { name: "Select series" }).click();
+      const picked = tile.getByRole("checkbox");
+      await picked.click();
+      await expect(picked).toBeChecked();
+
+      const cell = await boxOf(tile);
+      expect(cell.height).toBe(before.height);
+      const highlight = await boxOfBefore(picked);
+      expect(highlight).toEqual(cell);
+      const cover = await boxOf(picked.locator("> div").first());
+      expect(cover.x - cell.x).toBeCloseTo(TILE_INSET, 1);
+      expect(cover.y - cell.y).toBeCloseTo(TILE_INSET, 1);
+      expect(cover.width).toBeCloseTo(cell.width - 2 * TILE_INSET, 1);
+      const progress = await boxOf(picked.locator("> div").nth(1));
+      expect(progress.y).toBeCloseTo(
+        cover.y + cover.height + COVER_TO_PROGRESS,
+        1,
+      );
+      const title = await boxOf(picked.locator("p").first());
+      expect(cell.y + cell.height - (title.y + title.height)).toBeCloseTo(
+        PICKED_ROOM_BELOW,
+        1,
+      );
+    });
 
     test("shades the title on a compact cover the way the designs do", async ({
       page,

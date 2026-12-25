@@ -10,8 +10,7 @@ import { drawnAs } from "../../../tests/components/icon-artwork.ts";
 import {
   boxesUnder,
   COVER_INSIDE_TILE,
-  FRAME_BELOW_TILE,
-  FRAME_BESIDE_TILE,
+  isWhereItBelongs,
   frameOf,
 } from "../../../tests/components/picked-frame";
 import { resolvedColour } from "../../../tests/components/resolved-colour";
@@ -516,12 +515,6 @@ function zoomText(scale: number): void {
   root.fontSize = `${String(scale * 100)}%`;
 }
 
-function remScale(): number {
-  return (
-    Number.parseFloat(getComputedStyle(document.documentElement).fontSize) / 16
-  );
-}
-
 function chapterVolume(
   volumeNumber: number,
   counts: ChapterVolume | undefined,
@@ -713,7 +706,7 @@ const STARTED_VOLUMES = [1, 2, 3, 4].map((first) =>
 );
 
 test.each([1, 1.3, 2])(
-  "leaves the gap less 4px across and 6px down between chosen Android volumes at %sx text",
+  "leaves the whole gap across and down between chosen Android volumes at %sx text",
   async (scale) => {
     zoomText(scale);
     const { list, selection } = await drawPicking(STARTED_VOLUMES);
@@ -721,23 +714,17 @@ test.each([1, 1.3, 2])(
     const [first, second, , below] = (
       await pickAll(list, selection, STARTED_VOLUMES)
     ).map(frameOf);
-    const rem = remScale();
 
     expect(Math.round((second?.left ?? 0) - (first?.right ?? 0))).toBe(
-      Math.round(
-        Number.parseFloat(grid.columnGap) - 2 * FRAME_BESIDE_TILE * rem,
-      ),
+      Math.round(Number.parseFloat(grid.columnGap)),
     );
     expect(Math.round((below?.top ?? 0) - (first?.bottom ?? 0))).toBe(
-      Math.round(
-        Number.parseFloat(grid.rowGap) -
-          (FRAME_BESIDE_TILE + FRAME_BELOW_TILE) * rem,
-      ),
+      Math.round(Number.parseFloat(grid.rowGap)),
     );
   },
 );
 
-test("moves nothing but a chosen Android volume's cover, 2px in at its sides and top", async () => {
+test("moves nothing but a chosen Android volume's cover, 2px in at its sides and top, and lifts its words with it", async () => {
   const { list, selection } = await drawPicking(STARTED_VOLUMES);
   const before = boxesUnder(list);
 
@@ -750,7 +737,7 @@ test("moves nothing but a chosen Android volume's cover, 2px in at its sides and
     ([element, box]) =>
       element !== chosen &&
       cover?.contains(element) !== true &&
-      before.get(element)?.join() !== box.join(),
+      !isWhereItBelongs(chosen.contains(element), before.get(element), box),
   );
   const was = (cover === null ? undefined : before.get(cover)) ?? [];
   const now = cover?.getBoundingClientRect();
@@ -773,13 +760,8 @@ test("moves nothing but a chosen Android volume's cover, 2px in at its sides and
       frame.right - link.right,
       link.top - frame.top,
       frame.bottom - link.bottom,
-    ].map(Math.round),
-  ).toEqual([
-    FRAME_BESIDE_TILE,
-    FRAME_BESIDE_TILE,
-    FRAME_BESIDE_TILE,
-    FRAME_BELOW_TILE,
-  ]);
+    ].map((gap) => Math.abs(Math.round(gap))),
+  ).toEqual([0, 0, 0, 0]);
 });
 
 test("ends chosen Android volumes' frames on one line when only some have a counts line", async () => {
