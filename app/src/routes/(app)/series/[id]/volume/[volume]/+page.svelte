@@ -1,9 +1,10 @@
 <script lang="ts">
-  import { onMount } from "svelte";
+  import { onMount, untrack } from "svelte";
   import { MediaQuery } from "svelte/reactivity";
 
-  import { afterNavigate, invalidate } from "$app/navigation";
+  import { afterNavigate, beforeNavigate, invalidate } from "$app/navigation";
   import { resolve } from "$app/paths";
+  import { navigating } from "$app/state";
   import {
     commands,
     type ReadMark,
@@ -17,6 +18,7 @@
   import { noticingFolderFinder } from "#lib/library/noticing-folder-finder.ts";
   import { realLook, standInLook } from "#lib/library/series-look.ts";
   import { getBackGoesUp } from "#lib/navigation/back-goes-up.ts";
+  import { getReaderReturns } from "#lib/navigation/reader-returns.ts";
   import { getNotices } from "#lib/notices/notices.ts";
   import { EXPANDED_QUERY, WindowWidth } from "#lib/page/breakpoints.ts";
   import { phoneOf } from "#lib/page/platform.ts";
@@ -35,10 +37,19 @@
     VOLUME_CONTINUE_WORDS,
   } from "#lib/series/continue-card.ts";
   import ContinueCard from "#lib/series/ContinueCard.svelte";
-  import { listedSeriesBooks } from "#lib/series/listed-series-books.svelte.ts";
+  import {
+    keptBooksReadTo,
+    listedSeriesBooks,
+  } from "#lib/series/listed-series-books.svelte.ts";
   import { VOLUME_MARK_ALL_WORDS } from "#lib/series/mark-all-words.ts";
   import { markEveryBook } from "#lib/series/mark-every-book.ts";
   import { type LeftReading, leftReading } from "#lib/reader/left-reading.ts";
+  import { READER_ROUTE_ID } from "#lib/reader/reader-route.ts";
+  import {
+    FoundBookReturn,
+    setFoundBookReturn,
+  } from "#lib/series/found-book.ts";
+  import { SeriesView } from "#lib/series/series-view.svelte.ts";
   import { getReaderBookmarks } from "#lib/reader/reader-bookmarks.svelte.ts";
   import {
     BookAcknowledgement,
@@ -68,7 +79,18 @@
   const seriesId = $derived(data.overview.id);
   const volumeNumber = $derived(data.volume.volume);
   const volumeKey = $derived(`${seriesId}:${String(volumeNumber)}`);
-  let chosen: { volume: string; change: ListingChange } | undefined = $state();
+  const volumeReturn = getReaderReturns().volume;
+  const returned = untrack(() => volumeReturn.take(navigating.type, volumeKey));
+  setFoundBookReturn(new FoundBookReturn(returned?.screen.foundBook));
+  const view = returned?.screen.view ?? new SeriesView();
+  let chosen: { volume: string; change: ListingChange } | undefined = $state(
+    returned === undefined
+      ? undefined
+      : untrack(() => ({
+          volume: volumeKey,
+          change: returned.screen.chosen,
+        })),
+  );
   const chosenHere = $derived(
     chosen?.volume === volumeKey ? chosen.change : {},
   );
@@ -84,7 +106,23 @@
   const listedBooks = listedSeriesBooks(
     () => seriesId,
     () => listing,
+    returned === undefined
+      ? undefined
+      : keptBooksReadTo(returned.screen.books, returned.booksLeft),
   );
+  beforeNavigate(({ to }) => {
+    const kept = listedBooks.kept();
+    if (to?.route.id === READER_ROUTE_ID && kept !== undefined) {
+      volumeReturn.keep(volumeKey, {
+        series: seriesId,
+        volume: volumeNumber,
+        bookCount: data.volume.bookCount,
+        books: kept,
+        chosen: chosenHere,
+        ...view.onTheWayBack(data.appInfo.platform, to),
+      });
+    }
+  });
   const books = $derived(listedBooks.pages);
   const overview = $derived(
     screenshotMode.isOn ? standInOverview(data.overview) : data.overview,
@@ -277,33 +315,36 @@
     {#if books?.list.kind === "failed"}
       <p class="text-body text-muted">{m.series_books_failed()}</p>
     {:else if books?.list.kind === "loaded"}
-      <SeriesBooks
-        books={screenshotMode.isOn
-          ? books.list.items.map(standInBook)
-          : books.list.items}
-        sections={[]}
-        seriesTitle={overview.title}
-        heading={volumeBooksHeading(data.volume)}
-        hasShownChoices={false}
-        {listing}
-        onListing={choose}
-        orderedBy={listedBooks.shownDirection}
-        isComplete={books.list.isComplete}
-        onNearEnd={() => {
-          void books.loadMore();
-        }}
-        onLoadAll={() => books.loadAll()}
-        onMark={bookCommands.mark}
-        onMarkWithUndo={bookCommands.markWithUndo}
-        onBookmark={bookCommands.bookmark}
-        onRemoveBookmarks={bookCommands.removeBookmarks}
-        onRemove={bookCommands.remove}
-        onShowInFolder={bookCommands.showFile}
-        onNotConnected={sayBookNotConnected}
-        onFindFolder={findBookFolder}
-        platform={data.appInfo.platform}
-        usesStandIns={screenshotMode.isOn}
-      />
+      <div class="contents" data-place-rows>
+        <SeriesBooks
+          books={screenshotMode.isOn
+            ? books.list.items.map(standInBook)
+            : books.list.items}
+          sections={[]}
+          seriesTitle={overview.title}
+          heading={volumeBooksHeading(data.volume)}
+          hasShownChoices={false}
+          {listing}
+          onListing={choose}
+          orderedBy={listedBooks.shownDirection}
+          isComplete={books.list.isComplete}
+          onNearEnd={() => {
+            void books.loadMore();
+          }}
+          onLoadAll={() => books.loadAll()}
+          onMark={bookCommands.mark}
+          onMarkWithUndo={bookCommands.markWithUndo}
+          onBookmark={bookCommands.bookmark}
+          onRemoveBookmarks={bookCommands.removeBookmarks}
+          onRemove={bookCommands.remove}
+          onShowInFolder={bookCommands.showFile}
+          onNotConnected={sayBookNotConnected}
+          onFindFolder={findBookFolder}
+          platform={data.appInfo.platform}
+          usesStandIns={screenshotMode.isOn}
+          {view}
+        />
+      </div>
     {/if}
   </div>
 </div>

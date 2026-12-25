@@ -7,6 +7,8 @@ import type {
   SortDirection,
 } from "#lib/ipc/bindings.ts";
 
+import { readingReportsFor } from "#lib/reader/reading-report.ts";
+
 import { isShownBy } from "./books-shown.ts";
 import { type KeptBookPages, seriesBookList } from "./series-books.svelte.ts";
 import type { SeriesId } from "./series-id";
@@ -84,6 +86,14 @@ export function listedSeriesBooks(
   );
   let startedFor: string | undefined;
 
+  /** The book just closed may not be saved yet, and would be listed as it was before. */
+  async function loadOnceSaved(list: SeriesBookPages): Promise<void> {
+    await readingReportsFor(document).settled;
+    if (pages === list) {
+      await list.load();
+    }
+  }
+
   $effect(() => {
     const list = pages;
     const startingFor = key;
@@ -92,7 +102,7 @@ export function listedSeriesBooks(
       startedFor = startingFor;
       if (list !== undefined) {
         returning = undefined;
-        void (isReturn ? list.load() : list.start());
+        void (isReturn ? loadOnceSaved(list) : list.start());
       }
     });
   });

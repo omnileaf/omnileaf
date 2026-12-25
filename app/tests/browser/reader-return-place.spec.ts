@@ -51,6 +51,7 @@ const BOOKS_IN_HISTORY = 40;
 const BOOK_ON_SCREEN = 6;
 const SHORT_BOOK_COUNT = 40;
 const BOOK_IN_THE_MIDDLE = 12;
+const BOOK_FAR_DOWN = 59;
 const FRAMES_WATCHED = 10;
 const LONG_SUMMARY =
   "A keeper of a lantern walks the shore each night and writes down every ship that passes. ".repeat(
@@ -757,6 +758,35 @@ test.describe(
       await expect(page).toHaveURL(SERIES_PAGE);
       await expectEveryFrameWhereItWas(page, book);
       await expect(field).toHaveValue("v2");
+    });
+
+    test("keeps a book found by a search on the screen once Back has closed the search", async ({
+      page,
+      platform,
+    }) => {
+      test.skip(platform !== "android", "only Android closes the search");
+      await openTheSeries(page);
+      const field = main(page).getByRole("searchbox");
+      if (!(await field.isVisible())) {
+        await main(page).getByRole("button", { name: "Find a book" }).click();
+      }
+      await field.fill(`v${String(BOOK_FAR_DOWN + 1)}`);
+      const href = `/read/${shelf.idOf(BOOK_FAR_DOWN)}`;
+      await expect(rowLink(page, href)).toBeVisible();
+      await framesPassed(page);
+      const book = await openFromItsRow(page, href);
+
+      await recordFrames(page, book);
+      await page.goBack();
+
+      await expect(page).toHaveURL(SERIES_PAGE);
+      await expectEveryFrameWhereItWas(page, book);
+      await expect(rowOf(page, book)).toBeInViewport();
+      await expect(
+        rowLink(page, `/read/${shelf.idOf(BOOK_FAR_DOWN - 1)}`),
+      ).toBeAttached();
+      await page.goBack();
+      await expect(page).toHaveURL(LIBRARY);
     });
 
     test("shows it where it was though reading changed the library", async ({

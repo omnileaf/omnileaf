@@ -38,7 +38,6 @@
     type AndroidAppearance,
     type AndroidColours,
     commands,
-    type SeriesOverview,
   } from "#lib/ipc/bindings.ts";
   import {
     FolderOrderOffers,
@@ -126,7 +125,10 @@
     scheduledRescansSettingForDocument,
     setScheduledRescansSetting,
   } from "#lib/scheduled-rescans/scheduled-rescans.svelte.ts";
-  import { SeriesReturn, setSeriesReturn } from "#lib/series/series-return.ts";
+  import {
+    ReaderReturns,
+    setReaderReturns,
+  } from "#lib/navigation/reader-returns.ts";
   import {
     setSwipeActionsSetting,
     swipeActionsSettingForDocument,
@@ -285,10 +287,15 @@
   );
   setScrollMemory(new ScrollMemory());
   setOpenGroupsMemory(new ScreenMemory());
-  const seriesReturn = setSeriesReturn(new SeriesReturn());
+  const readerReturns = setReaderReturns(new ReaderReturns());
+  onMount(() =>
+    screenshotMode.onMaskChanged(() => {
+      readerReturns.forgetLists();
+    }),
+  );
   afterNavigate(({ to, shallow }) => {
     if (!shallow && to?.route.id !== READER_ROUTE_ID) {
-      seriesReturn.forget();
+      readerReturns.forget();
     }
   });
   setHistoryEntries(followHistoryEntries());
@@ -521,16 +528,9 @@
     isPhone(data.appInfo.platform, width.current) ? "phone" : "dialog",
   );
 
-  async function overviewNow(
-    series: SeriesOverview["id"],
-  ): Promise<SeriesOverview | undefined> {
-    const read = await commands.seriesOverview(series);
-    return read.status === "ok" ? read.data : undefined;
-  }
-
   onMount(() =>
     listenForLibraryChanges(() => {
-      seriesReturn.forgetIfChanged(overviewNow).catch(reportFailure);
+      readerReturns.forgetIfChanged(commands).catch(reportFailure);
     }, reportFailure),
   );
 

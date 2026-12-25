@@ -41,6 +41,7 @@ const SCREEN: SeriesScreen = {
   shown: { kind: "found", overview: OVERVIEW, chapterVolumes: [] },
   books: undefined,
   view: new SeriesView(),
+  foundBook: undefined,
   adultTreatment: undefined,
   keepsDetailEdits: false,
   keepsLabels: true,
