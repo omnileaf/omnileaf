@@ -10,6 +10,7 @@ const LIST_BELOW_TOOLS = 8;
 const LIST_ABOVE_SHEET_END = 24;
 const TITLE_REACH = 194;
 const PRESSED_STRENGTH = "0.12";
+const ZONE_LINE = "2px 0px 0px 0px inset";
 
 test.describe("the reader as designed", { tag: "@native" }, () => {
   test.beforeEach(({ platform }) => {
@@ -99,6 +100,32 @@ test.describe("the reader as designed", { tag: "@native" }, () => {
 
   test.describe("the guide", () => {
     test.use({ backend: designsOnAndroid(), hasSeenReaderGuide: false });
+
+    test("draws one 2 px line between two tap zones", async ({ page }) => {
+      await continueReading(page, MANGA);
+      await expect(page.getByRole("note")).toBeVisible();
+
+      const zones = page.locator('main [aria-hidden="true"]', {
+        has: page.locator("> div", { hasText: "Show the controls" }),
+      });
+      const lines = await zones.locator("> div").evaluateAll((each) =>
+        each.map((zone) => {
+          const style = getComputedStyle(zone);
+          return [
+            style.borderTopWidth,
+            style.borderRightWidth,
+            style.borderBottomWidth,
+            style.borderLeftWidth,
+            style.boxShadow.replace(/^rgb\([^)]*\) /u, ""),
+          ];
+        }),
+      );
+      expect(lines).toEqual([
+        ["0px", "0px", "0px", "0px", "none"],
+        ["0px", "0px", "0px", "0px", ZONE_LINE],
+        ["0px", "0px", "0px", "0px", ZONE_LINE],
+      ]);
+    });
   });
 
   test.describe("a long strip", () => {

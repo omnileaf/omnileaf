@@ -2789,6 +2789,12 @@
   box-shadow: inset 0 -2px 0 var(--color-border);
 }
 
+@utility reader-zone-divider {
+  &:not(:first-child) {
+    box-shadow: inset 2px 0 0 var(--native-color-button-outline-edge);
+  }
+}
+
 @utility reader-zone-edge {
   box-shadow: inset 0 0 0 1px var(--native-color-button-outline-edge);
 }
