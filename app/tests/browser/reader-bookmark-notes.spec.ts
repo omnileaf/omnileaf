@@ -59,6 +59,22 @@ async function openNotes(page: Page): Promise<void> {
   await openBookmarkNotes(page);
 }
 
+/** Closing the settings beside the page moves the bar with both links back to the middle a moment later. */
+async function expectChapterStepsCentred(page: Page): Promise<void> {
+  await expect
+    .poll(async () => {
+      const previous = await boxOf(
+        page.getByRole("link", { name: /Previous chapter/u }),
+      );
+      const next = await boxOf(
+        page.getByRole("link", { name: /Next chapter/u }),
+      );
+      const middle = (previous.x + next.x + next.width) / 2;
+      return Math.abs(middle - viewportOf(page).width / 2);
+    })
+    .toBeLessThan(1);
+}
+
 function readingSettings(page: Page, platform: Platform | undefined) {
   const { width, height } = viewportOf(page);
   const isSheet = width < EXPANDED_MIN_WIDTH && platform !== "windows";
@@ -354,6 +370,7 @@ test.describe("private bookmark notes", { tag: "@native" }, () => {
 
     await page.keyboard.press("Escape");
     await revealControls(page);
+    await expectChapterStepsCentred(page);
     await page.getByRole("link", { name: /Next chapter/u }).click();
     await expect(
       page.getByRole("heading", { name: NEXT_BOOK.title }),
@@ -463,6 +480,7 @@ test.describe("private bookmark notes", { tag: "@native" }, () => {
       .click();
     await expect(savedPage(page, 1)).toContainText(PRIVATE_NOTE);
     await page.keyboard.press("Escape");
+    await expectChapterStepsCentred(page);
     await page.getByRole("link", { name: /Next chapter/u }).click();
     await expect(
       page.getByRole("heading", { name: NEXT_BOOK.title }),
@@ -833,6 +851,7 @@ test.describe("private bookmark notes", { tag: "@native" }, () => {
     await expect.poll(() => writes.length).toBe(1);
     await page.keyboard.press("Escape");
     await revealControls(page);
+    await expectChapterStepsCentred(page);
     await page.getByRole("link", { name: /Next chapter/u }).click();
     await expect(
       page.getByRole("heading", { name: NEXT_BOOK.title }),
